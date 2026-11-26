@@ -1,0 +1,11 @@
+[Unit]
+Description=Copia de seguridad diaria de GAFER (PostgreSQL + MinIO)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# Ajuste las rutas si el repositorio no está en /opt/gafer.
+Environment=BACKUP_DIR=/var/backups/gafer
+Environment=RETENTION_DAYS=35
+ExecStart=/opt/gafer/infra/prod/backup/backup.sh
