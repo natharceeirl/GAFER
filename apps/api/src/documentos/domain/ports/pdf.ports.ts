@@ -55,6 +55,10 @@ export interface InsumoPdf {
   registroDigesa: string;
   concentracion: string;
   presentacion: string;
+  /** Ficha técnica del catálogo al generar el PDF. Ausente o `null` = no consta: el PDF lo marca con "—". */
+  categoriaToxicologica?: string | null;
+  antidoto?: string | null;
+  periodoReingreso?: string | null;
 }
 
 export interface ServicioPdf {

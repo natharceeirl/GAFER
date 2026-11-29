@@ -2,12 +2,14 @@ import { Generated, ColumnType, RawBuilder } from 'kysely';
 
 import type {
   CargoPersonal,
+  CategoriaToxicologica,
   EstadoActivoInactivo,
   EstadoDocumento,
   EstadoInspeccion,
   EstadoOperativoEquipo,
   EstadoTrabajo,
   FrecuenciaServicio,
+  IngredienteActivo,
   Moneda,
   PresentacionInsumo,
   TipoEquipo,
@@ -99,6 +101,20 @@ export interface InsumosTable {
   hoja_msds_key: string;
   resolucion_key: string | null;
   proveedor: string | null;
+  // Ficha técnica y registro sanitario (010): todo opcional.
+  resolucion_registro: ColumnType<string | null, string | null | undefined, string | null>;
+  /** DATE como 'AAAA-MM-DD' (parser OID 1082). */
+  fecha_vencimiento_registro: ColumnType<string | null, string | null | undefined, string | null>;
+  categoria_toxicologica: ColumnType<CategoriaToxicologica | null, CategoriaToxicologica | null | undefined, CategoriaToxicologica | null>;
+  antidoto: ColumnType<string | null, string | null | undefined, string | null>;
+  periodo_reingreso: ColumnType<string | null, string | null | undefined, string | null>;
+  ingredientes_activos: ColumnType<IngredienteActivo[], string | undefined, string>;
+  formulacion: ColumnType<string | null, string | null | undefined, string | null>;
+  grupo_quimico: ColumnType<string | null, string | null | undefined, string | null>;
+  modo_accion: ColumnType<string | null, string | null | undefined, string | null>;
+  clase_uso: ColumnType<string | null, string | null | undefined, string | null>;
+  titular_registro: ColumnType<string | null, string | null | undefined, string | null>;
+  presentaciones_comerciales: ColumnType<string[], string | undefined, string>;
   estado: Generated<EstadoGeneral>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;

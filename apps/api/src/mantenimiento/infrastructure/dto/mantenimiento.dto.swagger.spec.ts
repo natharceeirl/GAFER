@@ -58,7 +58,7 @@ const documentados: [string, Parameters<typeof metadatosOpenApi>[0], { obligator
     CrearInsumoDto,
     {
       obligatorios: ['nombreComercial', 'principioActivo', 'presentacion', 'unidadMedida', 'registroDigesa', 'concentracion', 'dosisEstandar', 'fichaTecnicaKey', 'hojaMsdsKey'],
-      opcionales: ['resolucionKey', 'proveedor'],
+      opcionales: ['resolucionKey', 'proveedor', 'resolucionRegistro', 'fechaVencimientoRegistro', 'categoriaToxicologica', 'antidoto', 'periodoReingreso', 'ingredientesActivos', 'formulacion', 'grupoQuimico', 'modoAccion', 'claseUso', 'titularRegistro', 'presentacionesComerciales'],
     },
   ],
   [
@@ -66,7 +66,7 @@ const documentados: [string, Parameters<typeof metadatosOpenApi>[0], { obligator
     ActualizarInsumoDto,
     {
       obligatorios: [],
-      opcionales: ['nombreComercial', 'principioActivo', 'presentacion', 'unidadMedida', 'registroDigesa', 'concentracion', 'dosisEstandar', 'fichaTecnicaKey', 'hojaMsdsKey', 'resolucionKey', 'proveedor'],
+      opcionales: ['nombreComercial', 'principioActivo', 'presentacion', 'unidadMedida', 'registroDigesa', 'concentracion', 'dosisEstandar', 'fichaTecnicaKey', 'hojaMsdsKey', 'resolucionKey', 'proveedor', 'resolucionRegistro', 'fechaVencimientoRegistro', 'categoriaToxicologica', 'antidoto', 'periodoReingreso', 'ingredientesActivos', 'formulacion', 'grupoQuimico', 'modoAccion', 'claseUso', 'titularRegistro', 'presentacionesComerciales'],
     },
   ],
   [
@@ -126,6 +126,7 @@ describe('Swagger de los catálogos cerrados', () => {
   it('lista los valores permitidos de cada enum', () => {
     expect(metadatosOpenApi(CrearServicioContratadoDto).tipoServicio.enum).toEqual(['DSF', 'DSS', 'DRT', 'LRA', 'LTG', 'LTS', 'LAM']);
     expect(metadatosOpenApi(CrearInsumoDto).presentacion.enum).toEqual(['LIQUIDO', 'POLVO', 'BLOQUE', 'SOBRE', 'GEL', 'OTRO']);
+    expect(metadatosOpenApi(CrearInsumoDto).categoriaToxicologica.enum).toEqual(['IA', 'IB', 'II', 'III', 'U']);
     expect(metadatosOpenApi(CrearEquipoDto).estadoOperativo.enum).toEqual(['OPERATIVO', 'MANTENIMIENTO', 'FUERA_SERVICIO']);
     expect(metadatosOpenApi(CrearPersonalDto).cargo.enum).toEqual(['ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR']);
     expect(metadatosOpenApi(CambiarEstadoTrabajoServicioDto).estado.enum).toEqual(['PROGRAMADO', 'EJECUTADO', 'CONCLUIDO', 'CANCELADO']);

@@ -95,6 +95,29 @@ describe('db:seed:demo contra PostgreSQL', () => {
       expect(fila.vigencia_dias).toBe(servicio.vigenciaDias);
     });
 
+    it('siembra la ficha técnica de los insumos de ejemplo que la traen (registro, categoría OMS, antídoto, reingreso)', async () => {
+      await sembrarDatosDemo(db);
+      const conFicha = DATOS_DEMO.insumos.filter((i) => i.categoriaToxicologica);
+      expect(conFicha.length).toBeGreaterThan(0);
+      for (const insumo of conFicha) {
+        const fila = (
+          await app.db.query(
+            `SELECT to_char(fecha_vencimiento_registro, 'YYYY-MM-DD') AS vence, categoria_toxicologica, antidoto, periodo_reingreso, ingredientes_activos, presentaciones_comerciales
+               FROM insumos WHERE registro_digesa = $1`,
+            [insumo.registroDigesa],
+          )
+        ).rows[0];
+        expect(fila).toEqual({
+          vence: insumo.fechaVencimientoRegistro ?? null,
+          categoria_toxicologica: insumo.categoriaToxicologica,
+          antidoto: insumo.antidoto ?? null,
+          periodo_reingreso: insumo.periodoReingreso ?? null,
+          ingredientes_activos: insumo.ingredientesActivos ?? [],
+          presentaciones_comerciales: insumo.presentacionesComerciales ?? [],
+        });
+      }
+    });
+
     it('agrega los textos de ejemplo a los catálogos sin perder los que sembraron las migraciones', async () => {
       const antes = await catalogos();
 

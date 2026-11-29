@@ -109,6 +109,22 @@ export class CambiarEstadoTrabajoServicioDto extends createZodDtoDocumentado(Cam
   motivo: 'El cliente suspendió el contrato',
 }) {}
 
+/** Ejemplo ficticio de la ficha técnica (no corresponde a ningún producto real). */
+const EJEMPLO_FICHA_TECNICA_INSUMO = {
+  resolucionRegistro: 'R.D. N° 0000-2026/DEMO/SA',
+  fechaVencimientoRegistro: '2029-06-20',
+  categoriaToxicologica: 'II',
+  antidoto: 'No tiene antídoto específico; tratamiento sintomático.',
+  periodoReingreso: '2 a 4 horas',
+  ingredientesActivos: [{ nombre: 'Ingrediente Demo A', concentracion: '20%' }],
+  formulacion: 'Concentrado Emulsionable (EC)',
+  grupoQuimico: 'Grupo Demo',
+  modoAccion: 'IRAC 0Z (demo)',
+  claseUso: 'Plaguicida de uso industrial y salud pública',
+  titularRegistro: 'Titular Demo S.A.C.',
+  presentacionesComerciales: ['1 L', '4 L'],
+};
+
 export class CrearInsumoDto extends createZodDtoDocumentado(InsumoRegistroSchema, {
   nombreComercial: 'Cipermetrina 25%',
   principioActivo: 'Cipermetrina',
@@ -121,6 +137,7 @@ export class CrearInsumoDto extends createZodDtoDocumentado(InsumoRegistroSchema
   hojaMsdsKey: 'insumos/msds/cipermetrina-25.pdf',
   resolucionKey: 'insumos/resoluciones/rd-1425.pdf',
   proveedor: 'Bayer S.A.',
+  ...EJEMPLO_FICHA_TECNICA_INSUMO,
 }) {}
 
 export class ActualizarInsumoDto extends createZodDtoDocumentado(InsumoActualizacionSchema, {
@@ -135,6 +152,7 @@ export class ActualizarInsumoDto extends createZodDtoDocumentado(InsumoActualiza
   hojaMsdsKey: 'insumos/msds/cipermetrina-50.pdf',
   resolucionKey: 'insumos/resoluciones/rd-9999.pdf',
   proveedor: 'Bayer S.A.',
+  ...EJEMPLO_FICHA_TECNICA_INSUMO,
 }) {}
 
 export class CrearEquipoDto extends createZodDtoDocumentado(EquipoRegistroSchema, {

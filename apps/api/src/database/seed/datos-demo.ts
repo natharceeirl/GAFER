@@ -86,11 +86,42 @@ function insumo(
   };
 }
 
+/**
+ * Ficha técnica ficticia de dos insumos de ejemplo: una con el registro vigente y otra con el registro vencido,
+ * para ver el aviso de vigencia en Mantenimiento. No copia datos de ninguna ficha real.
+ */
+const FICHA_CIPER: Partial<InsumoRegistro> = {
+  resolucionRegistro: 'R.D. N° DEMO-0001-2026/SA',
+  fechaVencimientoRegistro: '2029-03-31',
+  categoriaToxicologica: 'II',
+  antidoto: 'Sin antídoto específico; tratamiento sintomático (dato de ejemplo).',
+  periodoReingreso: '2 a 4 horas',
+  ingredientesActivos: [{ nombre: 'Cipermetrina', concentracion: '25 % p/v' }],
+  formulacion: 'Concentrado emulsionable (EC)',
+  grupoQuimico: 'Piretroide',
+  modoAccion: 'IRAC 3A (dato de ejemplo)',
+  claseUso: 'Insecticida de uso industrial y salud pública',
+  titularRegistro: 'Titular de Ejemplo S.A.C.',
+  presentacionesComerciales: ['1 L', '4 L'],
+};
+
+const FICHA_DELTA: Partial<InsumoRegistro> = {
+  resolucionRegistro: 'R.D. N° DEMO-0004-2023/SA',
+  fechaVencimientoRegistro: '2026-01-15',
+  categoriaToxicologica: 'III',
+  antidoto: 'Sin antídoto específico; tratamiento sintomático (dato de ejemplo).',
+  periodoReingreso: '4 horas',
+  ingredientesActivos: [{ nombre: 'Deltametrina', concentracion: '5 % p/p' }],
+  formulacion: 'Polvo mojable (WP)',
+  grupoQuimico: 'Piretroide',
+  presentacionesComerciales: ['500 g', '1 kg'],
+};
+
 const INSUMOS: InsumoRegistro[] = [
-  insumo(1, 'DemoCiper 25 EC', 'Cipermetrina', 'LIQUIDO', 'L', '25 % p/v', '10 ml por litro de agua'),
+  { ...insumo(1, 'DemoCiper 25 EC', 'Cipermetrina', 'LIQUIDO', 'L', '25 % p/v', '10 ml por litro de agua'), ...FICHA_CIPER },
   insumo(2, 'DemoRaticida Bloque B', 'Brodifacoum', 'BLOQUE', 'BLOQUE', '0.005 %', '1 bloque (20 g) por estación'),
   insumo(3, 'DemoRaticida Bloque M', 'Bromadiolona', 'BLOQUE', 'BLOQUE', '0.005 %', '1 bloque (20 g) por estación'),
-  insumo(4, 'DemoDelta PM 5', 'Deltametrina', 'POLVO', 'KG', '5 % p/p', '2 g por litro de agua'),
+  { ...insumo(4, 'DemoDelta PM 5', 'Deltametrina', 'POLVO', 'KG', '5 % p/p', '2 g por litro de agua'), ...FICHA_DELTA },
   insumo(5, 'DemoGel Cucaracha', 'Imidacloprid', 'GEL', 'G', '2.15 % p/p', '1 g por punto de aplicación'),
   insumo(6, 'DemoCloro 5', 'Hipoclorito de sodio', 'LIQUIDO', 'L', '5 % p/v', '5 ml por litro de agua'),
   insumo(7, 'DemoQuat 10', 'Cloruro de didecildimetilamonio', 'LIQUIDO', 'L', '10 % p/v', '5 ml por litro de agua'),

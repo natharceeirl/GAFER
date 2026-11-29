@@ -160,6 +160,32 @@ describe('PdfkitInformeRenderer (sección 6.1)', () => {
     expect(texto).toContain('Nebulizadora ULV Vector Fog C-150');
   });
 
+  it('imprime la ficha de seguridad del insumo (categoría OMS, antídoto, reingreso) y marca con — lo que no consta', async () => {
+    const datos = datosBase();
+    datos.servicios[0].insumos = [
+      {
+        producto: 'Producto Demo 20 EC',
+        principioActivo: 'Ingrediente Demo A',
+        registroDigesa: 'DIGESA-0000-DEMO',
+        concentracion: '20%',
+        presentacion: 'LIQUIDO',
+        categoriaToxicologica: 'II',
+        antidoto: 'Tratamiento sintomático (demo)',
+        periodoReingreso: '2 a 4 horas',
+      },
+      { producto: 'Producto Demo Sin Ficha', principioActivo: 'Ingrediente Demo B', registroDigesa: 'DIGESA-0001-DEMO', concentracion: '5%', presentacion: 'POLVO' },
+    ];
+    const texto = (await leer(await renderer.renderizar(datos))).texto.replace(/\s+/g, ' ');
+    expect(texto).toContain('Cat. toxicológica (OMS)');
+    expect(texto).toContain('Antídoto');
+    expect(texto).toContain('Período de reingreso');
+    expect(texto).toContain('II — Moderadamente peligroso');
+    expect(texto).toContain('Tratamiento sintomático (demo)');
+    expect(texto).toContain('2 a 4 horas');
+    // La fila del insumo sin ficha: DIGESA presente y tres marcas de ausencia.
+    expect(texto).toMatch(/Producto Demo Sin Ficha DIGESA-0001-DEMO — — —/);
+  });
+
   it('sin firmas disponibles deja marcas claras, no firmas inventadas, y los anexos pendientes (GAF-55)', async () => {
     const pdf = await renderer.renderizar(datosBase());
     // pdf.js separa en renglones lo que pdfkit parte en la caja: se compara con espacios normalizados.
