@@ -162,7 +162,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
             <BandejaAprobacionPage onAbrirDocumento={setDocumentoAbierto} />
           )
         ) : null}
-        {pantalla === 'MAPA_MURINO' ? <MapaMurinoPage seleccion={mapaSeleccion} onSeleccionar={setMapaSeleccion} /> : null}
+        {pantalla === 'MAPA_MURINO' ? <MapaMurinoPage seleccion={mapaSeleccion} onSeleccionar={setMapaSeleccion} rol={sesion.rol} /> : null}
         {pantalla === 'MANTENIMIENTO' ? <MantenimientoPage rol={sesion.rol} /> : null}
         {pantalla === 'INVENTARIO' ? <InventarioPage rol={sesion.rol} /> : null}
         {pantalla === 'AUDITORIA' && sesion.rol === 'ADMINISTRADOR' ? <AuditoriaPage /> : null}
