@@ -9,7 +9,7 @@ import { DashboardPage } from '../features/estadisticas/pages/DashboardPage';
 import { ClientesModule } from '../features/cliente-expediente/pages/ClientesModule';
 import { BandejaAprobacionPage } from '../features/documentos/pages/BandejaAprobacionPage';
 import { DocumentoDetailPage } from '../features/documentos/pages/DocumentoDetailPage';
-import { useDocumentos } from '../features/documentos/model/documentos-context';
+import { useDocumentosLista } from '../features/documentos/api/use-documentos';
 import { MapaMurinoPage, type SeleccionMapa } from '../features/mapa-murino/pages/MapaMurinoPage';
 import { MantenimientoPage } from '../features/mantenimiento/pages/MantenimientoPage';
 import { InventarioPage } from '../features/inventario/pages/InventarioPage';
@@ -63,11 +63,13 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
   const [pantalla, setPantalla] = useState<Pantalla>('DASHBOARD');
   const [documentoAbierto, setDocumentoAbierto] = useState<string | null>(null);
   const [mapaSeleccion, setMapaSeleccion] = useState<SeleccionMapa | null>(null);
-  const { documentos } = useDocumentos();
+  /** GAF-99: Clientes se abre en el paso 1 del alta rápida cuando se llega por el acceso directo del panel. */
+  const [altaRapida, setAltaRapida] = useState(false);
+  /** El Dashboard recibe los documentos del API (sin datos mientras carga o si falla). */
+  const documentos = useDocumentosLista().data ?? [];
   const barra = useBarraLateral(sesion.usuario);
 
   const pantallasVisibles = PANTALLAS.filter((p) => sesion.rol === 'ADMINISTRADOR' || !SOLO_ADMINISTRADOR.includes(p.id));
-  const detalleAbierto = documentoAbierto ? documentos.find((d) => d.id === documentoAbierto) : undefined;
 
   function abrirDocumento(id: string) {
     setPantalla('DOCUMENTOS');
@@ -102,6 +104,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
                   onClick={() => {
                     setPantalla(item.id);
                     setDocumentoAbierto(null);
+                    setAltaRapida(false);
                   }}
                 >
                   {item.etiqueta}
@@ -125,7 +128,17 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
 
       {/* El contenido tiene su propio scroll; la clave lo reinicia al cambiar de pantalla o abrir un documento. */}
       <div className="app-shell__stage" key={`${pantalla}:${documentoAbierto ?? ''}`}>
-        {pantalla === 'DASHBOARD' ? <DashboardPage rol={sesion.rol} documentos={documentos} onAbrirDocumento={abrirDocumento} /> : null}
+        {pantalla === 'DASHBOARD' ? (
+          <DashboardPage
+            rol={sesion.rol}
+            documentos={documentos}
+            onAbrirDocumento={abrirDocumento}
+            onNuevoCliente={() => {
+              setAltaRapida(true);
+              setPantalla('CLIENTES');
+            }}
+          />
+        ) : null}
         {pantalla === 'PROGRAMACION' ? <ProgramacionPage usuario={sesion.usuario} rol={sesion.rol} /> : null}
         {pantalla === 'CLIENTES' ? (
           <ClientesModule
@@ -135,19 +148,18 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
               setMapaSeleccion({ clienteId });
               setPantalla('MAPA_MURINO');
             }}
+            iniciarEnAltaRapida={altaRapida}
+            onProgramarVisita={() => {
+              setAltaRapida(false);
+              setPantalla('PROGRAMACION');
+            }}
           />
         ) : null}
         {pantalla === 'DOCUMENTOS' ? (
-          detalleAbierto ? (
-            <DocumentoDetailPage
-              key={detalleAbierto.id}
-              detalle={detalleAbierto}
-              rol={sesion.rol}
-              usuario={sesion.usuario}
-              onVolver={() => setDocumentoAbierto(null)}
-            />
+          documentoAbierto ? (
+            <DocumentoDetailPage key={documentoAbierto} id={documentoAbierto} rol={sesion.rol} onVolver={() => setDocumentoAbierto(null)} />
           ) : (
-            <BandejaAprobacionPage documentos={documentos} onAbrirDocumento={setDocumentoAbierto} />
+            <BandejaAprobacionPage onAbrirDocumento={setDocumentoAbierto} />
           )
         ) : null}
         {pantalla === 'MAPA_MURINO' ? <MapaMurinoPage seleccion={mapaSeleccion} onSeleccionar={setMapaSeleccion} /> : null}

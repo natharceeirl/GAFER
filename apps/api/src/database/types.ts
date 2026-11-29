@@ -1,10 +1,12 @@
-import { Generated, ColumnType } from 'kysely';
+import { Generated, ColumnType, RawBuilder } from 'kysely';
 
 import type {
   CargoPersonal,
   EstadoActivoInactivo,
+  EstadoDocumento,
   EstadoInspeccion,
   EstadoOperativoEquipo,
+  EstadoTrabajo,
   FrecuenciaServicio,
   Moneda,
   PresentacionInsumo,
@@ -15,6 +17,7 @@ import type {
 
 export type {
   CargoPersonal,
+  EstadoDocumento,
   EstadoInspeccion,
   EstadoOperativoEquipo,
   FrecuenciaServicio,
@@ -77,6 +80,8 @@ export interface ServiciosContratadosTable {
   estado: Generated<EstadoGeneral>;
   monto: ColumnType<number | null, string | number | null, string | number | null>;
   moneda: ColumnType<Moneda | null, Moneda | null, Moneda | null>;
+  /** GAF-99 (migración 004): estado del trabajo, aparte de la baja lógica. */
+  estado_trabajo: Generated<EstadoTrabajo>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -188,6 +193,61 @@ export interface AuditoriaEventosTable {
   created_at: Generated<Date>;
 }
 
+export type TipoDocumentoDb = 'INFORME' | 'REPORTE' | 'CERTIFICADO';
+
+export interface DocumentosTable {
+  id: string;
+  cliente_id: string;
+  proyecto_id: string | null;
+  inspeccion_id: string | null;
+  tipo: TipoDocumentoDb;
+  codigo: string;
+  numero_correlativo: number;
+  estado: Generated<EstadoDocumento>;
+  fecha: ColumnType<Date, Date | RawBuilder<Date>, Date>;
+  creado_por_id: string | null;
+  creado_por_usuario: string | null;
+  /** Firma del responsable del cliente (data URL o clave de almacenamiento); '' = no disponible. */
+  firma_cliente: ColumnType<string, never, string>;
+  /** Firma del Director Técnico fijada en el documento; si es nula se usa la de Mantenimiento. */
+  firma_director: ColumnType<string | null, never, string | null>;
+  /** GAF-54 (migración 006): generación asíncrona del PDF. */
+  pdf_estado: ColumnType<'PENDIENTE' | 'GENERANDO' | 'GENERADO' | 'ERROR' | null, never, 'PENDIENTE' | 'GENERANDO' | 'GENERADO' | 'ERROR' | null>;
+  pdf_storage_key: ColumnType<string | null, never, string | null>;
+  pdf_generado_at: ColumnType<Date | null, never, Date | null>;
+  pdf_error: ColumnType<string | null, never, string | null>;
+  pdf_intentos: ColumnType<number, never, number>;
+  /** GAF-56 (migración 007): huella SHA-256 (hex) del PDF emitido. */
+  pdf_sha256: ColumnType<string | null, never, string | null>;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | RawBuilder<Date> | undefined, Date | RawBuilder<Date>>;
+}
+
+export interface DocumentosTransicionesTable {
+  id: Generated<string>;
+  documento_id: string;
+  estado_anterior: EstadoDocumento | null;
+  estado_nuevo: EstadoDocumento;
+  actor_id: string | null;
+  actor_usuario: string;
+  actor_rol: string;
+  motivo: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface CorrelativosTable {
+  cliente_id: string;
+  tipo: TipoDocumentoDb;
+  ultimo_numero: number;
+  updated_at: Generated<Date>;
+}
+
+export interface CorrelativosGlobalesTable {
+  tipo: 'CERTIFICADO';
+  ultimo_numero: number;
+  updated_at: Generated<Date>;
+}
+
 export interface GaferDatabase {
   clientes: ClientesTable;
   proyectos: ProyectosTable;
@@ -200,4 +260,8 @@ export interface GaferDatabase {
   catalogos_texto: CatalogosTextoTable;
   configuracion_sistema: ConfiguracionSistemaTable;
   auditoria_eventos: AuditoriaEventosTable;
+  documentos: DocumentosTable;
+  documentos_transiciones: DocumentosTransicionesTable;
+  correlativos: CorrelativosTable;
+  correlativos_globales: CorrelativosGlobalesTable;
 }

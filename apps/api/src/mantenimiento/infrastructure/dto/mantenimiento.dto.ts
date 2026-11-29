@@ -17,6 +17,7 @@ import {
   PersonalRegistroSchema,
   ProyectoActualizacionSchema,
   ProyectoRegistroSchema,
+  CambioEstadoTrabajoSchema,
   ServicioContratadoActualizacionSchema,
   ServicioContratadoRegistroSchema,
 } from '@gafer/contracts';
@@ -101,6 +102,11 @@ export class ActualizarServicioContratadoDto extends createZodDtoDocumentado(Ser
   vigenciaDias: 60,
   monto: 500,
   moneda: 'USD',
+}) {}
+
+export class CambiarEstadoTrabajoServicioDto extends createZodDtoDocumentado(CambioEstadoTrabajoSchema, {
+  estado: 'CANCELADO',
+  motivo: 'El cliente suspendió el contrato',
 }) {}
 
 export class CrearInsumoDto extends createZodDtoDocumentado(InsumoRegistroSchema, {
