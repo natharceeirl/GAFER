@@ -1,0 +1,164 @@
+# Producción GAFER — apto para cualquier VPS Linux con Docker (Compose v2).
+#   cp .env.example .env   # y completar TODOS los valores
+#   docker compose --env-file .env up -d --build
+# Solo Caddy publica puertos (80/443). Base de datos, Redis, MinIO, API y worker viven en la red interna "backend".
+name: gafer
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  caddy:
+    <<: *restart
+    # Imagen con la web estática ya construida + Caddyfile (HTTPS automático con Let's Encrypt).
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: ''
+    image: gafer-web:${GAFER_VERSION:-local}
+    container_name: gafer-caddy
+    environment:
+      DOMAIN: ${DOMAIN:?defina DOMAIN en .env}
+      STORAGE_DOMAIN: ${STORAGE_DOMAIN:?defina STORAGE_DOMAIN en .env}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      edge: {}
+      backend:
+        # La API firma URLs de MinIO con https://$STORAGE_DOMAIN y también las consume desde dentro:
+        # el alias hace que ese nombre resuelva hacia Caddy en la red interna (sin depender del DNS público).
+        aliases:
+          - ${STORAGE_DOMAIN}
+
+  api:
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    image: gafer-api:${GAFER_VERSION:-local}
+    container_name: gafer-api
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET (mínimo 32 caracteres)}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-gafer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-gafer}
+      REDIS_URL: redis://redis:6379
+      MINIO_ENDPOINT: https://${STORAGE_DOMAIN}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?defina MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?defina MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET:-gafer-docs}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks: [backend]
+
+  worker:
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: apps/worker/Dockerfile
+    image: gafer-worker:${GAFER_VERSION:-local}
+    container_name: gafer-worker
+    environment:
+      NODE_ENV: production
+      WORKER_PDF_CONCURRENCY: ${WORKER_PDF_CONCURRENCY:-2}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-gafer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-gafer}
+      REDIS_URL: redis://redis:6379
+      MINIO_ENDPOINT: https://${STORAGE_DOMAIN}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?defina MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?defina MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET:-gafer-docs}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks: [backend]
+
+  postgres:
+    <<: *restart
+    image: postgres:16-alpine
+    container_name: gafer-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gafer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-gafer}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+  redis:
+    <<: *restart
+    image: redis:7-alpine
+    container_name: gafer-redis
+    # AOF para no perder la cola de PDF ante un reinicio.
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+  minio:
+    <<: *restart
+    # Misma compilación comunitaria fijada por huella que usa el entorno de desarrollo (infra/docker-compose.yml).
+    image: ghcr.io/coollabsio/minio@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9
+    container_name: gafer-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?defina MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?defina MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+networks:
+  # Salida a Internet (Caddy necesita ACME). Único punto con puertos publicados.
+  edge: {}
+  # Red interna: sin salida a Internet ni puertos publicados.
+  backend:
+    internal: true
+
+volumes:
+  caddy_data:
+  caddy_config:
+  postgres_data:
+  redis_data:
+  minio_data:

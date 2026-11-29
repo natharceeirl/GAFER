@@ -1,0 +1,11 @@
+[Unit]
+Description=Ejecuta la copia de seguridad de GAFER todos los días
+
+[Timer]
+# 03:15 hora del servidor. Persistent=true recupera una ejecución perdida si el servidor estaba apagado.
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target
