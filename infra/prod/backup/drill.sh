@@ -36,7 +36,10 @@ SELECT md5(string_agg(t, '|' ORDER BY t)) FROM (
   FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE') s;
 SQL
 }
-huella_minio() { mcc "mc cat --recursive local/$BUCKET 2>/dev/null | md5sum | cut -d' ' -f1; mc ls --recursive local/$BUCKET | wc -l"; }
+huella_minio() {
+  # md5 del contenido de cada objeto (ordenado por nombre) + número de objetos.
+  mcc "for o in \$(mc find local/$BUCKET | sort); do echo \$o \$(mc cat \$o | md5sum | cut -d' ' -f1); done | tee /tmp/h.txt | md5sum | cut -d' ' -f1; wc -l < /tmp/h.txt"
+}
 
 log "Contenedores desechables"
 docker network create --internal "$RED" >/dev/null
