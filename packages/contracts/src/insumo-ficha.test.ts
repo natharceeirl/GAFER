@@ -75,6 +75,29 @@ describe('Ficha técnica del insumo', () => {
     esperarFallaEn(InsumoRegistroSchema, { ...base, presentacionesComerciales: ['1 L', ' '] }, 'presentacionesComerciales.1');
   });
 
+  describe('largo máximo de los textos, igual al de su columna en la base (migración 010)', () => {
+    const LARGOS = {
+      resolucionRegistro: 150,
+      periodoReingreso: 150,
+      formulacion: 150,
+      grupoQuimico: 150,
+      titularRegistro: 150,
+      claseUso: 250,
+    } as const;
+
+    for (const [campo, largo] of Object.entries(LARGOS)) {
+      it(`${campo} admite ${largo} caracteres y rechaza ${largo + 1}`, () => {
+        expect(InsumoRegistroSchema.safeParse({ ...base, [campo]: 'x'.repeat(largo) }).success).toBe(true);
+        esperarFallaEn(InsumoRegistroSchema, { ...base, [campo]: 'x'.repeat(largo + 1) }, campo);
+        esperarFallaEn(InsumoActualizacionSchema, { [campo]: 'x'.repeat(largo + 1) }, campo);
+      });
+    }
+
+    it('antídoto y modo de acción son TEXT en la base: no tienen tope', () => {
+      expect(InsumoRegistroSchema.safeParse({ ...base, antidoto: 'x'.repeat(2000), modoAccion: 'x'.repeat(2000) }).success).toBe(true);
+    });
+  });
+
   it('la edición acepta solo los campos de la ficha que cambian', () => {
     expect(InsumoActualizacionSchema.parse({ antidoto: null, categoriaToxicologica: 'III' })).toEqual({ antidoto: null, categoriaToxicologica: 'III' });
   });

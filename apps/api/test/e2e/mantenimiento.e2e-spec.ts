@@ -593,6 +593,36 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       expect((await http.patch(`/mantenimiento/insumos/${creado.body.id}`, { fechaVencimientoRegistro: '30/06/2029' })).status).toBe(400);
     });
 
+    it('rechaza con 400, nombrando el campo, un texto de la ficha más largo que su columna', async () => {
+      const base = {
+        nombreComercial: 'Producto Demo 40 SC',
+        principioActivo: 'Ingrediente Demo D',
+        presentacion: 'LIQUIDO',
+        unidadMedida: 'L',
+        registroDigesa: 'DIGESA-0003-DEMO',
+        concentracion: '40%',
+        dosisEstandar: '4 ml / L',
+        fichaTecnicaKey: 'insumos/fichas/demo-d.pdf',
+        hojaMsdsKey: 'insumos/msds/demo-d.pdf',
+      };
+      const largos = { resolucionRegistro: 150, periodoReingreso: 150, formulacion: 150, grupoQuimico: 150, titularRegistro: 150, claseUso: 250 };
+      const creado = await http.post('/mantenimiento/insumos', base);
+      expect(creado.status).toBe(201);
+
+      for (const [campo, largo] of Object.entries(largos)) {
+        const alta = await http.post('/mantenimiento/insumos', { ...base, registroDigesa: `DIGESA-L-${campo}`, [campo]: 'x'.repeat(largo + 1) });
+        expect({ campo, status: alta.status }).toEqual({ campo, status: 400 });
+        expect(JSON.stringify(alta.body.message)).toContain(campo);
+
+        const edicion = await http.patch(`/mantenimiento/insumos/${creado.body.id}`, { [campo]: 'x'.repeat(largo + 1) });
+        expect({ campo, status: edicion.status }).toEqual({ campo, status: 400 });
+        expect(JSON.stringify(edicion.body.message)).toContain(campo);
+
+        const justo = await http.patch(`/mantenimiento/insumos/${creado.body.id}`, { [campo]: 'x'.repeat(largo) });
+        expect({ campo, status: justo.status }).toEqual({ campo, status: 200 });
+      }
+    });
+
     it('rechaza insumo con código DIGESA duplicado', async () => {
       await http.post('/mantenimiento/insumos', {
         nombreComercial: 'Insumo Alfa',

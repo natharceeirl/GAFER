@@ -73,6 +73,31 @@ describe('Insumo — ficha técnica', () => {
     expect(() => insumo.actualizar({ categoriaToxicologica: 'X' as never })).toThrow('categoría toxicológica');
   });
 
+  describe('largo máximo de los textos (columnas VARCHAR de la migración 010)', () => {
+    const LARGOS = {
+      resolucionRegistro: 150,
+      periodoReingreso: 150,
+      formulacion: 150,
+      grupoQuimico: 150,
+      titularRegistro: 150,
+      claseUso: 250,
+    } as const;
+
+    for (const [campo, largo] of Object.entries(LARGOS)) {
+      it(`${campo}: admite ${largo} caracteres y rechaza ${largo + 1} en el alta y al actualizar`, () => {
+        expect((new Insumo({ ...base, [campo]: 'x'.repeat(largo) }) as unknown as Record<string, string>)[campo]).toHaveLength(largo);
+        expect(() => new Insumo({ ...base, [campo]: 'x'.repeat(largo + 1) })).toThrow(new RegExp(`${largo} caracteres`));
+        const insumo = new Insumo(base);
+        expect(() => insumo.actualizar({ [campo]: 'x'.repeat(largo + 1) })).toThrow(new RegExp(`${largo} caracteres`));
+        expect((insumo as unknown as Record<string, unknown>)[campo]).toBeNull();
+      });
+    }
+
+    it('cuenta el largo después de recortar los espacios', () => {
+      expect(new Insumo({ ...base, formulacion: `  ${'x'.repeat(150)}  ` }).formulacion).toHaveLength(150);
+    });
+  });
+
   it('informa la vigencia del registro a una fecha', () => {
     expect(new Insumo(base).vigenciaRegistro('2026-11-29')).toBe('SIN_FECHA');
     expect(new Insumo({ ...base, fechaVencimientoRegistro: '2026-11-01' }).vigenciaRegistro('2026-11-29')).toBe('VENCIDO');

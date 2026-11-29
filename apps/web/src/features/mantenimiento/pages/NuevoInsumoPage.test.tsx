@@ -219,6 +219,18 @@ describe('NuevoInsumoPage', () => {
       expect(onRegistrar.mock.calls[0][0].ingredientesActivos).toEqual([{ nombre: 'Sinergista Demo', concentracion: '2%' }]);
     });
 
+    it('un texto más largo que lo que admite la base no deja guardar y muestra el límite en su campo', () => {
+      montar({ inicial });
+      escribir('Formulación', 'x'.repeat(151));
+      escribir('Clase de uso', 'x'.repeat(251));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
+
+      expect(screen.getByText('Admite hasta 150 caracteres')).toBeInTheDocument();
+      expect(screen.getByText('Admite hasta 250 caracteres')).toBeInTheDocument();
+      expect(onRegistrar).not.toHaveBeenCalled();
+    });
+
     it('un ingrediente a medio llenar no deja guardar y explica qué falta', () => {
       montar({ inicial });
       fireEvent.click(screen.getByRole('button', { name: 'Agregar ingrediente activo' }));

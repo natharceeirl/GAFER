@@ -34,21 +34,41 @@ export const IngredienteActivoSchema = z.object({
 export type IngredienteActivo = z.infer<typeof IngredienteActivoSchema>;
 
 /**
+ * Largo máximo de los textos de la ficha técnica que la base guarda como VARCHAR (migración 010). Antídoto y modo de
+ * acción son TEXT y no tienen tope.
+ */
+export const LARGOS_MAXIMOS_FICHA_TECNICA = {
+  resolucionRegistro: 150,
+  periodoReingreso: 150,
+  formulacion: 150,
+  grupoQuimico: 150,
+  claseUso: 250,
+  titularRegistro: 150,
+} as const;
+
+const textoFicha = (campo: keyof typeof LARGOS_MAXIMOS_FICHA_TECNICA) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(LARGOS_MAXIMOS_FICHA_TECNICA[campo], `Admite hasta ${LARGOS_MAXIMOS_FICHA_TECNICA[campo]} caracteres`);
+
+/**
  * Datos de la ficha técnica y de la autorización sanitaria del insumo. Todos son opcionales: los insumos ya
  * registrados siguen siendo válidos sin ellos. Cada formulación con registro DIGESA propio es un insumo distinto.
  */
 const FichaTecnicaInsumoShape = {
-  resolucionRegistro: z.string().trim().min(1).nullish().describe('Resolución que otorga el registro sanitario'),
+  resolucionRegistro: textoFicha('resolucionRegistro').nullish().describe('Resolución que otorga el registro sanitario'),
   fechaVencimientoRegistro: FechaSchema.nullish().describe('Vencimiento del registro sanitario (AAAA-MM-DD); la autorización vale tres años'),
   categoriaToxicologica: CategoriaToxicologicaSchema.nullish().describe('Categoría toxicológica OMS'),
   antidoto: z.string().trim().min(1).nullish().describe('Antídoto o tratamiento médico'),
-  periodoReingreso: z.string().trim().min(1).nullish().describe('Período de reingreso al área tratada'),
+  periodoReingreso: textoFicha('periodoReingreso').nullish().describe('Período de reingreso al área tratada'),
   ingredientesActivos: z.array(IngredienteActivoSchema).optional().describe('Ingredientes activos con su concentración'),
-  formulacion: z.string().trim().min(1).nullish().describe('Formulación (por ejemplo, concentrado emulsionable)'),
-  grupoQuimico: z.string().trim().min(1).nullish().describe('Grupo químico'),
+  formulacion: textoFicha('formulacion').nullish().describe('Formulación (por ejemplo, concentrado emulsionable)'),
+  grupoQuimico: textoFicha('grupoQuimico').nullish().describe('Grupo químico'),
   modoAccion: z.string().trim().min(1).nullish().describe('Clasificación del modo de acción (IRAC / RRAC)'),
-  claseUso: z.string().trim().min(1).nullish().describe('Clase de uso'),
-  titularRegistro: z.string().trim().min(1).nullish().describe('Titular del registro sanitario'),
+  claseUso: textoFicha('claseUso').nullish().describe('Clase de uso'),
+  titularRegistro: textoFicha('titularRegistro').nullish().describe('Titular del registro sanitario'),
   presentacionesComerciales: z.array(z.string().trim().min(1)).optional().describe('Envases autorizados (por ejemplo, 1 L, 4 L)'),
 };
 

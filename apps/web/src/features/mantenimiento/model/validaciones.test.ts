@@ -30,6 +30,11 @@ const equipo: DatosEquipo = {
 const pdf = (nombre: string, tipo: string, bytes: number) => new File([new Uint8Array(bytes)], nombre, { type: tipo });
 
 describe('validarInsumo', () => {
+  it('marca los textos de la ficha que superan el largo de su columna', () => {
+    const errores = validarInsumo({ ...insumo, resolucionRegistro: 'x'.repeat(151), titularRegistro: 'x'.repeat(150), claseUso: 'x'.repeat(251) });
+    expect(errores).toEqual({ resolucionRegistro: 'Admite hasta 150 caracteres', claseUso: 'Admite hasta 250 caracteres' });
+  });
+
   it('un ingrediente activo a medio llenar pide completar nombre y concentración', () => {
     const errores = validarInsumo({ ...insumo, ingredientesActivos: [{ nombre: 'Ingrediente Demo A', concentracion: '' }] });
     expect(errores).toEqual({ ingredientesActivos: 'Complete el nombre y la concentración de cada ingrediente activo.' });

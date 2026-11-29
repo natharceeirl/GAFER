@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 
-import { CategoriaToxicologicaSchema, FechaSchema, vigenciaRegistro } from '@gafer/contracts';
+import { CategoriaToxicologicaSchema, FechaSchema, LARGOS_MAXIMOS_FICHA_TECNICA, vigenciaRegistro } from '@gafer/contracts';
 import type {
   CategoriaToxicologica,
   EstadoActivoInactivo,
@@ -41,10 +41,26 @@ const CAMPOS_TEXTO_FICHA = [
 ] as const;
 type CampoTextoFicha = (typeof CAMPOS_TEXTO_FICHA)[number];
 
-/** Texto opcional: recortado, y vacío cuenta como ausente. */
-function textoOpcional(valor: string | null | undefined): string | null {
+const ETIQUETAS_TEXTO_FICHA: Record<CampoTextoFicha, string> = {
+  resolucionRegistro: 'La resolución del registro',
+  antidoto: 'El antídoto',
+  periodoReingreso: 'El período de reingreso',
+  formulacion: 'La formulación',
+  grupoQuimico: 'El grupo químico',
+  modoAccion: 'El modo de acción',
+  claseUso: 'La clase de uso',
+  titularRegistro: 'El titular del registro',
+};
+
+/** Texto opcional: recortado, y vacío cuenta como ausente. No supera el largo de su columna en la base. */
+function textoOpcional(campo: CampoTextoFicha, valor: string | null | undefined): string | null {
   const limpio = valor?.trim() ?? '';
-  return limpio === '' ? null : limpio;
+  if (limpio === '') return null;
+  const maximo = (LARGOS_MAXIMOS_FICHA_TECNICA as Partial<Record<CampoTextoFicha, number>>)[campo];
+  if (maximo !== undefined && limpio.length > maximo) {
+    throw new Error(`${ETIQUETAS_TEXTO_FICHA[campo]} admite hasta ${maximo} caracteres (${campo})`);
+  }
+  return limpio;
 }
 
 function validarVencimiento(valor: string | null | undefined): string | null {
@@ -140,7 +156,7 @@ export class Insumo {
     this.hojaMsdsKey = props.hojaMsdsKey;
     this.resolucionKey = props.resolucionKey ?? null;
     this.proveedor = props.proveedor ?? null;
-    for (const campo of CAMPOS_TEXTO_FICHA) this[campo] = textoOpcional(props[campo]);
+    for (const campo of CAMPOS_TEXTO_FICHA) this[campo] = textoOpcional(campo, props[campo]);
     this.fechaVencimientoRegistro = validarVencimiento(props.fechaVencimientoRegistro);
     this.categoriaToxicologica = validarCategoria(props.categoriaToxicologica);
     this.ingredientesActivos = validarIngredientes(props.ingredientesActivos);
@@ -197,7 +213,7 @@ export class Insumo {
     const categoria = props.categoriaToxicologica !== undefined ? validarCategoria(props.categoriaToxicologica) : this.categoriaToxicologica;
     const ingredientes = props.ingredientesActivos !== undefined ? validarIngredientes(props.ingredientesActivos) : this.ingredientesActivos;
 
-    const textos: Array<[CampoTextoFicha, string | null]> = CAMPOS_TEXTO_FICHA.filter((c) => props[c] !== undefined).map((c) => [c, textoOpcional(props[c])]);
+    const textos: Array<[CampoTextoFicha, string | null]> = CAMPOS_TEXTO_FICHA.filter((c) => props[c] !== undefined).map((c) => [c, textoOpcional(c, props[c])]);
     for (const [campo, valor] of textos) this[campo] = valor;
     this.fechaVencimientoRegistro = vencimiento;
     this.categoriaToxicologica = categoria;
