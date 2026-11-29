@@ -3,6 +3,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -22,7 +23,11 @@ import {
   OperacionSync,
   LoteSyncResponse,
   ConflictoSync,
+  EstadoMapaSync,
 } from '@gafer/contracts';
+import { MAPA_SYNC_PORT, MapaSyncPort, OperacionAceptadaMapa } from '../domain/ports/mapa-sync.port';
+
+const TIPOS_ESTACION: ReadonlySet<string> = new Set(['REGISTRO_ESTACION', 'ACTUALIZACION_ESTACION']);
 
 /**
  * Mutex asíncrono por clave para serializar sincronizaciones sobre la misma inspección.
@@ -57,6 +62,7 @@ class KeyedMutex {
 @Injectable()
 export class SincronizarInspeccionUseCase {
   private readonly mutex = new KeyedMutex();
+  private readonly logger = new Logger(SincronizarInspeccionUseCase.name);
 
   constructor(
     @Inject(INSPECCION_REPOSITORY)
@@ -69,6 +75,9 @@ export class SincronizarInspeccionUseCase {
     @Optional()
     @Inject(KYSELY_DATABASE)
     private readonly db?: Kysely<GaferDatabase>,
+    @Optional()
+    @Inject(MAPA_SYNC_PORT)
+    private readonly mapaSync?: MapaSyncPort,
   ) {}
 
   async ejecutar(inspeccionId: string, operaciones: OperacionSync[]): Promise<LoteSyncResponse> {
@@ -117,14 +126,22 @@ export class SincronizarInspeccionUseCase {
     // Migración programada (Fase 3):
     // 1. Sustituir esta proyección de auditoría por consultas al nuevo EstacionRepository.
     // 2. Persistir cada cambio de estación en su tabla de dominio dedicada (mapa_murino_estaciones).
+    // GAF-62: el punto 2 ya se cubre como proyección: al final de cada lote las operaciones de estación aceptadas
+    // se llevan al Mapa Murino (MAPA_SYNC_PORT -> mapa_estaciones / mapa_visita_estaciones). La auditoría sigue
+    // siendo la fuente de verdad de la sincronización y de la detección de colisiones.
     // Mapa de último valor por número de estación
     const estacionesMap = new Map<number, { payload: any; actorId: string }>();
     const operacionesVistas = new Set<string>();
+    // Todo lo aceptado de la inspección, en orden, para llevarlo al Mapa Murino (GAF-62).
+    const aceptadasMapa: OperacionAceptadaMapa[] = [];
 
     for (const fila of auditoriaPrevia) {
       const payload = typeof fila.payload_nuevo === 'string'
         ? JSON.parse(fila.payload_nuevo)
         : (fila.payload_nuevo ?? {});
+      if (TIPOS_ESTACION.has(fila.accion)) {
+        aceptadasMapa.push({ tipo: fila.accion, payload });
+      }
 
       if (payload?.operationId) {
         operacionesVistas.add(payload.operationId);
@@ -188,6 +205,7 @@ export class SincronizarInspeccionUseCase {
           });
           operacionesVistas.add(op.operationId);
           procesadas.push(op.operationId);
+          if (TIPOS_ESTACION.has(op.tipo)) aceptadasMapa.push({ tipo: op.tipo, payload: payloadNuevo });
         } catch (error: any) {
           // BUG-08: Captura de violación de unicidad por índice único
           if (
@@ -204,15 +222,43 @@ export class SincronizarInspeccionUseCase {
       } else {
         operacionesVistas.add(op.operationId);
         procesadas.push(op.operationId);
+        if (TIPOS_ESTACION.has(op.tipo)) aceptadasMapa.push({ tipo: op.tipo, payload: payloadNuevo });
       }
     }
 
-    return {
+    const respuesta: LoteSyncResponse = {
       inspeccionId,
       procesadas,
       omitidasIdempotentes,
       conflictos,
       serverReceivedAt,
     };
+    if (this.mapaSync) {
+      const hayCambios = operaciones.some((op) => TIPOS_ESTACION.has(op.tipo) && procesadas.includes(op.operationId));
+      respuesta.mapa = await this.llevarAlMapa(inspeccionId, aceptadasMapa, hayCambios);
+    }
+    return respuesta;
+  }
+
+  /**
+   * El lote ya quedó aceptado en la auditoría (fuente de verdad); el mapa es una proyección que se recalcula con cada
+   * lote. Por eso un fallo del mapa no rechaza la sincronización: se informa PENDIENTE con el motivo.
+   */
+  private async llevarAlMapa(
+    inspeccionId: string,
+    aceptadas: OperacionAceptadaMapa[],
+    hayCambios: boolean,
+  ): Promise<EstadoMapaSync> {
+    try {
+      return await this.mapaSync!.ejecutar(inspeccionId, aceptadas, { hayCambios });
+    } catch (error) {
+      this.logger.error(`No se pudo llevar al mapa la inspección ${inspeccionId}`, error as Error);
+      return {
+        estado: 'PENDIENTE',
+        visitaId: null,
+        planos: [],
+        motivos: ['No se pudo actualizar el mapa por un error interno; se reintentará con el próximo lote'],
+      };
+    }
   }
 }
