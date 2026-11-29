@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, UseFilters } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
-import type { MapaVisita, Plano, VisitaDelPlano } from '@gafer/contracts';
+import type { EstadoMapaSync, MapaVisita, Plano, VisitaDelPlano } from '@gafer/contracts';
 import type { TokenPayload } from '../../auth/domain/ports/token.service.port';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { UsuarioActual } from '../../auth/infrastructure/decorators/usuario-actual.decorator';
@@ -8,6 +8,7 @@ import { BadRequestErrorDto, NotFoundErrorDto } from '../../shared/infrastructur
 import { CrearPlanoUseCase } from '../application/crear-plano.usecase';
 import { ListarPlanosUseCase } from '../application/listar-planos.usecase';
 import { ListarVisitasPlanoUseCase } from '../application/listar-visitas-plano.usecase';
+import { ObtenerEstadoMapaSyncUseCase } from '../application/obtener-estado-mapa-sync.usecase';
 import { ObtenerMapaVisitaUseCase } from '../application/obtener-mapa-visita.usecase';
 import { RegistrarVisitaMapaUseCase } from '../application/registrar-visita-mapa.usecase';
 import { PlanoMapa } from '../domain/ports/mapa.repository';
@@ -27,6 +28,7 @@ export class PlanosMapaController {
     private readonly listarVisitas: ListarVisitasPlanoUseCase,
     private readonly obtenerMapa: ObtenerMapaVisitaUseCase,
     private readonly registrarVisita: RegistrarVisitaMapaUseCase,
+    private readonly estadoSync: ObtenerEstadoMapaSyncUseCase,
   ) {}
 
   @Post('proyectos/:proyectoId/planos')
@@ -104,5 +106,21 @@ export class PlanosMapaController {
     @UsuarioActual() usuario: TokenPayload,
   ): Promise<MapaVisita> {
     return this.registrarVisita.ejecutar(planoId, visitaId, dto, { id: usuario.id, cargo: usuario.cargo });
+  }
+
+  @Get('inspecciones/:inspeccionId/sincronizacion')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR')
+  @ApiOperation({
+    summary: 'Cómo quedó en el mapa lo sincronizado de una inspección',
+    description:
+      'ACTUALIZADO: las estaciones sincronizadas ya figuran en el mapa de la visita. PENDIENTE: aún no; `motivos` dice por qué ' +
+      '(falta el plano o la posición, faltan estaciones del plano, visita en revisión...). Lo sincronizado nunca se pierde: ' +
+      'el mapa se recalcula con cada lote nuevo.',
+  })
+  @ApiParam({ name: 'inspeccionId', description: 'UUID de la inspección' })
+  @ApiOkResponse({ description: 'Estado del mapa de la inspección' })
+  @ApiResponse({ status: 404, description: 'La inspección aún no sincronizó estaciones', type: NotFoundErrorDto })
+  async sincronizacion(@Param('inspeccionId', new ParseUUIDPipe()) inspeccionId: string): Promise<EstadoMapaSync> {
+    return this.estadoSync.ejecutar(inspeccionId);
   }
 }

@@ -70,3 +70,58 @@ describe('Contrato sync.v1 (GAP-05)', () => {
     expect(() => LoteSyncResponseSchema.parse(respuesta)).not.toThrow();
   });
 });
+
+describe('Contrato sync.v1: estaciones hacia el Mapa Murino (GAF-62)', () => {
+  const base = { numeroEstacion: 3 };
+
+  it('sigue aceptando el payload anterior, sin plano ni posición (compatible hacia atrás)', () => {
+    expect(PayloadEstacionSyncSchema.safeParse({ ...base, estacionId: '44444444-4444-4444-4444-444444444444' }).success).toBe(true);
+  });
+
+  it('acepta planoId, posicion, tipoEstacion, retirada y los datos de la inspección de la estación', () => {
+    const r = PayloadEstacionSyncSchema.safeParse({
+      ...base,
+      estacionId: '44444444-4444-4444-4444-444444444444',
+      planoId: '55555555-5555-4555-8555-555555555555',
+      posicion: { x: 120.5, y: 80 },
+      tipoEstacion: 'TRAMPA_MECANICA',
+      retirada: false,
+      esInstalacion: false,
+      tipoCebo: 'BLOQUE_10G',
+      cantidadGramos: 20,
+      lote: 'L-1',
+      vencimiento: '2027-01-01',
+      huboConsumo: true,
+      porcentajeConsumo: 50,
+      cantidadReposicion: 10,
+      estadoFisico: 'BUENAS_CONDICIONES',
+    });
+    expect(r.success).toBe(true);
+  });
+
+  it('rechaza un planoId que no es UUID, una posición no finita o un tipo de estación desconocido', () => {
+    const id = { estacionId: '44444444-4444-4444-4444-444444444444' };
+    expect(PayloadEstacionSyncSchema.safeParse({ ...base, ...id, planoId: 'plano-1' }).success).toBe(false);
+    expect(PayloadEstacionSyncSchema.safeParse({ ...base, ...id, posicion: { x: Infinity, y: 0 } }).success).toBe(false);
+    expect(PayloadEstacionSyncSchema.safeParse({ ...base, ...id, tipoEstacion: 'JAULA' }).success).toBe(false);
+  });
+
+  it('la respuesta puede informar el estado del mapa; sin él sigue siendo válida', () => {
+    const respuesta = {
+      inspeccionId: '22222222-2222-2222-2222-222222222222',
+      procesadas: [],
+      omitidasIdempotentes: [],
+      conflictos: [],
+      serverReceivedAt: '2026-09-20T18:00:00.000Z',
+    };
+    expect(LoteSyncResponseSchema.safeParse(respuesta).success).toBe(true);
+    const conMapa = LoteSyncResponseSchema.safeParse({
+      ...respuesta,
+      mapa: { estado: 'PENDIENTE', visitaId: null, planos: [], motivos: ['Falta el plano'] },
+    });
+    expect(conMapa.success).toBe(true);
+    expect(
+      LoteSyncResponseSchema.safeParse({ ...respuesta, mapa: { estado: 'OTRO', visitaId: null, planos: [], motivos: [] } }).success,
+    ).toBe(false);
+  });
+});
