@@ -2,7 +2,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { MapaVisita, RegistrarVisitaMapa } from '@gafer/contracts';
 import { estadoDelMapa } from '../domain/mapa';
 import { MAPA_REPOSITORY, MapaRepository } from '../domain/ports/mapa.repository';
-import { claveDeOrden, ConflictoMapaError, construirEventos, ReglaMapaError } from '../domain/registro-visita';
+import { ActorMapa, claveDeOrden, ConflictoMapaError, construirEventos, ReglaMapaError, verificarPermisoDeRegistro } from '../domain/registro-visita';
 import { ObtenerMapaVisitaUseCase } from './obtener-mapa-visita.usecase';
 
 @Injectable()
@@ -16,12 +16,14 @@ export class RegistrarVisitaMapaUseCase {
   /**
    * Guarda lo que el técnico vio en el plano durante la visita y devuelve el mapa resultante. Volver a registrar
    * la misma visita la reemplaza mientras sea la más reciente del plano y no esté en revisión: el pasado no se reescribe.
+   * Un Técnico solo registra el mapa de una visita de la que es titular.
    */
-  async ejecutar(planoId: string, visitaId: string, datos: RegistrarVisitaMapa): Promise<MapaVisita> {
+  async ejecutar(planoId: string, visitaId: string, datos: RegistrarVisitaMapa, actor: ActorMapa): Promise<MapaVisita> {
     const plano = await this.repo.buscarPlano(planoId);
     if (!plano) throw new NotFoundException(`Plano ${planoId} no encontrado`);
     const visita = await this.repo.buscarVisita(visitaId);
     if (!visita) throw new NotFoundException(`Visita ${visitaId} no encontrada`);
+    verificarPermisoDeRegistro(actor, visita.tecnicoTitularId);
     if (visita.proyectoId !== plano.proyectoId) throw new ReglaMapaError('La visita no es del mismo proyecto que el plano');
     if (visita.estadoCampo === 'EN_REVISION') {
       throw new ConflictoMapaError(`La visita ${visitaId} está en revisión: su mapa no se puede modificar`);

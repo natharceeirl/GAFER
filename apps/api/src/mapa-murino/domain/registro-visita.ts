@@ -1,4 +1,4 @@
-import type { EstacionVisitaEntrada } from '@gafer/contracts';
+import type { CargoPersonal, EstacionVisitaEntrada } from '@gafer/contracts';
 import { EstacionEnMapa, EventoEstacion, LIMITES_MAPA, Punto } from './mapa';
 
 /** Datos que no cumplen las reglas del mapa (§5.1 a §5.3): responde 400. */
@@ -6,6 +6,26 @@ export class ReglaMapaError extends Error {}
 
 /** Se superó la capacidad de planos o de estaciones (§5.1): responde 409. */
 export class LimiteMapaExcedidoError extends Error {}
+
+/** El usuario no puede escribir el mapa de esa visita (por ejemplo, un Técnico que no es su titular): responde 403. */
+export class PermisoMapaError extends Error {}
+
+/** Quién registra el mapa: su id de personal y su cargo. */
+export interface ActorMapa {
+  id: string;
+  cargo: CargoPersonal;
+}
+
+/**
+ * Administrador y Supervisor registran el mapa de cualquier visita; un Técnico, solo el de una visita de la que es titular.
+ * Una visita sin titular solo la registran Administrador o Supervisor.
+ */
+export function verificarPermisoDeRegistro(actor: ActorMapa, tecnicoTitularId: string | null): void {
+  if (actor.cargo !== 'TECNICO_OPERADOR') return;
+  if (tecnicoTitularId === null || tecnicoTitularId !== actor.id) {
+    throw new PermisoMapaError('Solo el técnico titular de la visita puede registrar su mapa murino');
+  }
+}
 
 /** La operación choca con el estado actual del mapa (por ejemplo, reescribir el pasado): responde 409. */
 export class ConflictoMapaError extends Error {}
