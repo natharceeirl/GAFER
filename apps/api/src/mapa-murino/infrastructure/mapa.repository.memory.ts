@@ -33,6 +33,17 @@ export class MapaRepositoryMemory implements MapaRepository {
     if (visita) visita.estadoCampo = estadoCampo;
   }
 
+  /** Estaciones que alguna vez ocuparon un número en el plano (como la tabla `mapa_estaciones`). */
+  estacionesRegistradas(planoId: string): { id: string; numero: number; tipoEstacion: EventoEstacion['tipoEstacion'] }[] {
+    const tipos = new Map<string, EventoEstacion['tipoEstacion']>();
+    for (const eventos of this.eventos.get(planoId)?.values() ?? []) for (const e of eventos) tipos.set(e.estacionId, e.tipoEstacion);
+    return [...(this.numeros.get(planoId) ?? new Map<number, string>()).entries()].map(([numero, id]) => ({
+      id,
+      numero,
+      tipoEstacion: tipos.get(id) ?? 'CEBO_RATICIDA',
+    }));
+  }
+
   async proyectoExiste(proyectoId: string): Promise<boolean> {
     return this.proyectos.has(proyectoId);
   }

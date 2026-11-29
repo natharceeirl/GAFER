@@ -1,0 +1,113 @@
+import { MapaRepositoryMemory } from '../infrastructure/mapa.repository.memory';
+import { MapaSyncRepositoryMemory } from '../infrastructure/mapa-sync.repository.memory';
+import { ObtenerMapaVisitaUseCase } from './obtener-mapa-visita.usecase';
+import { ProyectarSyncEnMapaUseCase } from './proyectar-sync-en-mapa.usecase';
+import { RegistrarVisitaMapaUseCase } from './registrar-visita-mapa.usecase';
+
+const PROYECTO = 'p1';
+const INSP = 'i1';
+const P1 = '11111111-1111-4111-8111-111111111111';
+const P2 = '22222222-2222-4222-8222-222222222222';
+
+const inspeccion = { tipoCebo: 'BLOQUE_10G', cantidadGramos: 20, lote: 'L-1', vencimiento: '2027-01-01', huboConsumo: false, estadoFisico: 'BUENAS_CONDICIONES' };
+const instalar = (numero: number, extra: object = {}) => ({
+  tipo: 'REGISTRO_ESTACION',
+  payload: { numeroEstacion: numero, esInstalacion: true, tipoEstacion: 'CEBO_RATICIDA', posicion: { x: 10 * numero, y: 10 }, ...extra },
+});
+const inspeccionar = (numero: number, extra: object = {}) => ({ tipo: 'REGISTRO_ESTACION', payload: { numeroEstacion: numero, ...inspeccion, ...extra } });
+
+async function armar(planos: string[] = [P1]) {
+  const mapa = new MapaRepositoryMemory();
+  mapa.sembrarProyecto(PROYECTO);
+  for (const [i, id] of planos.entries()) await mapa.crearPlano({ id, proyectoId: PROYECTO, nombre: `Plano ${i + 1}`, puntos: [], cerrado: false });
+  mapa.sembrarVisita({ id: 'v1', proyectoId: PROYECTO, fecha: '2026-02-01', hora: '08:00', estadoCampo: 'EN_CURSO' });
+  mapa.sembrarVisita({ id: 'v2', proyectoId: PROYECTO, fecha: '2026-02-15', hora: '08:00', estadoCampo: 'EN_CURSO' });
+  const sync = new MapaSyncRepositoryMemory(mapa);
+  sync.sembrarInspeccion(INSP, { proyectoId: PROYECTO, visitaId: 'v1' });
+  let n = 0;
+  const uc = new ProyectarSyncEnMapaUseCase(mapa, sync, new RegistrarVisitaMapaUseCase(mapa), () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`);
+  return { mapa, sync, uc, obtener: new ObtenerMapaVisitaUseCase(mapa) };
+}
+
+describe('ProyectarSyncEnMapaUseCase (GAF-62)', () => {
+  it('lleva al mapa de la visita las estaciones instaladas y guarda el estado ACTUALIZADO', async () => {
+    const { uc, sync, obtener } = await armar();
+    const r = await uc.ejecutar(INSP, [instalar(1), instalar(2)], { hayCambios: true });
+    expect(r).toEqual({ estado: 'ACTUALIZADO', visitaId: 'v1', planos: [P1], motivos: [] });
+    expect(await sync.buscarEstado(INSP)).toEqual(r);
+    const visto = await obtener.ejecutar(P1, 'v1');
+    expect(visto.estaciones.map((e) => e.estacion.numero)).toEqual([1, 2]);
+  });
+
+  it('un segundo lote de la misma visita se suma al primero (el id de cada estación se conserva)', async () => {
+    const { uc, obtener } = await armar();
+    await uc.ejecutar(INSP, [instalar(1)], { hayCambios: true });
+    const primero = (await obtener.ejecutar(P1, 'v1')).estaciones[0].estacion.id;
+    await uc.ejecutar(INSP, [instalar(1), instalar(2)], { hayCambios: true });
+    const visto = await obtener.ejecutar(P1, 'v1');
+    expect(visto.estaciones.map((e) => e.estacion.numero)).toEqual([1, 2]);
+    expect(visto.estaciones[0].estacion.id).toBe(primero);
+  });
+
+  it('un lote parcial de la visita siguiente no retira estaciones: queda PENDIENTE y el mapa anterior intacto', async () => {
+    const { uc, sync, obtener } = await armar();
+    await uc.ejecutar(INSP, [instalar(1), instalar(2)], { hayCambios: true });
+    sync.sembrarInspeccion('i2', { proyectoId: PROYECTO, visitaId: 'v2' });
+
+    const parcial = await uc.ejecutar('i2', [inspeccionar(1)], { hayCambios: true });
+    expect(parcial.estado).toBe('PENDIENTE');
+    expect(parcial.motivos[0]).toContain('Faltan sincronizar las estaciones 2');
+    await expect(obtener.ejecutar(P1, 'v2')).rejects.toThrow();
+
+    const completo = await uc.ejecutar('i2', [inspeccionar(1), inspeccionar(2, { huboConsumo: true, porcentajeConsumo: 25, estadoFisico: undefined })], { hayCambios: true });
+    expect(completo.estado).toBe('ACTUALIZADO');
+    const visto = await obtener.ejecutar(P1, 'v2');
+    expect(visto.estaciones.map((e) => [e.estacion.numero, e.estacion.colorIcono])).toEqual([[1, 'VERDE'], [2, 'ROJO']]);
+  });
+
+  it('sin visita resoluble queda PENDIENTE con el motivo del contexto', async () => {
+    const { uc, sync } = await armar();
+    sync.sembrarInspeccion(INSP, { proyectoId: PROYECTO, visitaId: null, motivoSinVisita: 'No hay visita programada' });
+    const r = await uc.ejecutar(INSP, [instalar(1)], { hayCambios: true });
+    expect(r).toEqual({ estado: 'PENDIENTE', visitaId: null, planos: [], motivos: ['No hay visita programada'] });
+  });
+
+  it('con varios planos y sin planoId queda PENDIENTE; con planoId llega al plano indicado', async () => {
+    const { uc, obtener } = await armar([P1, P2]);
+    expect((await uc.ejecutar(INSP, [instalar(1)], { hayCambios: true })).estado).toBe('PENDIENTE');
+    const r = await uc.ejecutar(INSP, [instalar(1, { planoId: P2 })], { hayCambios: true });
+    expect(r).toMatchObject({ estado: 'ACTUALIZADO', planos: [P2] });
+    expect((await obtener.ejecutar(P2, 'v1')).estaciones).toHaveLength(1);
+  });
+
+  it('una regla del mapa incumplida queda PENDIENTE con su mensaje, sin lanzar', async () => {
+    const { uc, mapa } = await armar();
+    mapa.cambiarEstadoVisita('v1', 'EN_REVISION');
+    const r = await uc.ejecutar(INSP, [instalar(1)], { hayCambios: true });
+    expect(r.estado).toBe('PENDIENTE');
+    expect(r.motivos[0]).toContain('en revisión');
+  });
+
+  it('un error inesperado queda PENDIENTE con un motivo genérico, sin lanzar', async () => {
+    const { uc, mapa } = await armar();
+    jest.spyOn(mapa, 'listarPlanos').mockRejectedValueOnce(new Error('conexión perdida'));
+    const r = await uc.ejecutar(INSP, [instalar(1)], { hayCambios: true });
+    expect(r.estado).toBe('PENDIENTE');
+    expect(r.motivos[0]).toContain('se reintentará');
+  });
+
+  it('sin cambios nuevos y con el mapa ya ACTUALIZADO no vuelve a escribir', async () => {
+    const { uc, mapa } = await armar();
+    await uc.ejecutar(INSP, [instalar(1)], { hayCambios: true });
+    const espia = jest.spyOn(mapa, 'registrarEnVisita');
+    const r = await uc.ejecutar(INSP, [instalar(1)], { hayCambios: false });
+    expect(r.estado).toBe('ACTUALIZADO');
+    expect(espia).not.toHaveBeenCalled();
+  });
+
+  it('sin operaciones de estación informa SIN_ESTACIONES', async () => {
+    const { uc } = await armar();
+    const r = await uc.ejecutar(INSP, [{ tipo: 'REGISTRO_OBSERVACIONES', payload: { texto: 'x' } }], { hayCambios: true });
+    expect(r).toEqual({ estado: 'SIN_ESTACIONES', visitaId: 'v1', planos: [], motivos: [] });
+  });
+});

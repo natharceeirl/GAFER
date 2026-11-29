@@ -130,6 +130,8 @@ export interface PersonalTable {
 export interface InspeccionesTable {
   id: Generated<string>;
   servicio_id: string;
+  /** Visita programada a la que pertenece (columna de la migración 001; opcional al insertar). */
+  visita_id: ColumnType<string | null, string | null | undefined, string | null | undefined>;
   codigo_inspeccion: string;
   estado: Generated<EstadoInspeccion>;
   version_sync: Generated<number>;
@@ -284,11 +286,21 @@ export interface MapaVisitaEstacionesTable {
   created_at: Generated<Date>;
 }
 
+export interface MapaSyncInspeccionesTable {
+  inspeccion_id: string;
+  visita_id: string | null;
+  estado: 'ACTUALIZADO' | 'PENDIENTE' | 'SIN_ESTACIONES';
+  planos: ColumnType<unknown, string, string>;
+  motivos: ColumnType<unknown, string, string>;
+  updated_at: Generated<Date>;
+}
+
 export interface GaferDatabase {
   visitas: VisitasTable;
   planos: PlanosTable;
   mapa_estaciones: MapaEstacionesTable;
   mapa_visita_estaciones: MapaVisitaEstacionesTable;
+  mapa_sync_inspecciones: MapaSyncInspeccionesTable;
   clientes: ClientesTable;
   proyectos: ProyectosTable;
   servicios_contratados: ServiciosContratadosTable;

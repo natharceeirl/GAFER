@@ -7,6 +7,10 @@ import { ListarPlanosUseCase } from './application/listar-planos.usecase';
 import { ListarVisitasPlanoUseCase } from './application/listar-visitas-plano.usecase';
 import { ObtenerMapaVisitaUseCase } from './application/obtener-mapa-visita.usecase';
 import { RegistrarVisitaMapaUseCase } from './application/registrar-visita-mapa.usecase';
+import { ObtenerEstadoMapaSyncUseCase } from './application/obtener-estado-mapa-sync.usecase';
+import { ProyectarSyncEnMapaUseCase } from './application/proyectar-sync-en-mapa.usecase';
+import { MAPA_SYNC_REPOSITORY } from './domain/ports/mapa-sync.repository';
+import { KyselyMapaSyncRepository } from './infrastructure/kysely-mapa-sync.repository';
 import { ESTACION_REPOSITORY } from './domain/ports/estacion.repository';
 import { MAPA_REPOSITORY } from './domain/ports/mapa.repository';
 import { EstacionRepositoryMemory } from './infrastructure/estacion.repository.memory';
@@ -21,9 +25,12 @@ import { KyselyMapaRepository } from './infrastructure/kysely-mapa.repository';
     ListarVisitasPlanoUseCase,
     ObtenerMapaVisitaUseCase,
     RegistrarVisitaMapaUseCase,
+    ProyectarSyncEnMapaUseCase,
+    ObtenerEstadoMapaSyncUseCase,
+    { provide: MAPA_SYNC_REPOSITORY, useClass: KyselyMapaSyncRepository },
     { provide: ESTACION_REPOSITORY, useClass: EstacionRepositoryMemory },
     { provide: MAPA_REPOSITORY, useClass: KyselyMapaRepository },
   ],
-  exports: [RegistrarInspeccionEstacionUseCase, CrearPlanoUseCase, RegistrarVisitaMapaUseCase, ObtenerMapaVisitaUseCase],
+  exports: [RegistrarInspeccionEstacionUseCase, CrearPlanoUseCase, RegistrarVisitaMapaUseCase, ObtenerMapaVisitaUseCase, ProyectarSyncEnMapaUseCase],
 })
 export class MapaMurinoModule {}
