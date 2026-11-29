@@ -1,7 +1,9 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, UseFilters } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { EstadoMapaSync, MapaVisita, Plano, VisitaDelPlano } from '@gafer/contracts';
+import type { TokenPayload } from '../../auth/domain/ports/token.service.port';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
+import { UsuarioActual } from '../../auth/infrastructure/decorators/usuario-actual.decorator';
 import { BadRequestErrorDto, NotFoundErrorDto } from '../../shared/infrastructure/dto/error-response.dto';
 import { CrearPlanoUseCase } from '../application/crear-plano.usecase';
 import { ListarPlanosUseCase } from '../application/listar-planos.usecase';
@@ -87,20 +89,23 @@ export class PlanosMapaController {
     description:
       'Reemplaza el registro de la visita en ese plano (hasta 100 estaciones). La estación instalada no se inspecciona hasta la visita siguiente; ' +
       'una reubicada conserva su aura y guarda de dónde vino; una que no figura se considera retirada. ' +
-      'Responde 409 si la visita está en revisión o si ya hay visitas posteriores con registro en el plano.',
+      'Responde 409 si la visita está en revisión o si ya hay visitas posteriores con registro en el plano. ' +
+      'Un Técnico solo registra el mapa de una visita de la que es titular (403 en otro caso, también si la visita no tiene titular).',
   })
   @ApiParam({ name: 'planoId', description: 'UUID del plano' })
   @ApiParam({ name: 'visitaId', description: 'UUID de la visita' })
   @ApiOkResponse({ description: 'Mapa resultante de la visita' })
   @ApiResponse({ status: 400, description: 'Datos inválidos o reglas del mapa incumplidas', type: BadRequestErrorDto })
+  @ApiResponse({ status: 403, description: 'El Técnico no es el titular de la visita' })
   @ApiResponse({ status: 404, description: 'Plano o visita no encontrados', type: NotFoundErrorDto })
   @ApiResponse({ status: 409, description: 'Límite de 100 estaciones, número ya usado, visita en revisión o visitas posteriores' })
   async registrar(
     @Param('planoId', new ParseUUIDPipe()) planoId: string,
     @Param('visitaId', new ParseUUIDPipe()) visitaId: string,
     @Body() dto: RegistrarVisitaMapaDto,
+    @UsuarioActual() usuario: TokenPayload,
   ): Promise<MapaVisita> {
-    return this.registrarVisita.ejecutar(planoId, visitaId, dto);
+    return this.registrarVisita.ejecutar(planoId, visitaId, dto, { id: usuario.id, cargo: usuario.cargo });
   }
 
   @Get('inspecciones/:inspeccionId/sincronizacion')
