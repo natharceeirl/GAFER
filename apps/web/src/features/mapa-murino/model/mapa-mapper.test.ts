@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mapaVisitaApi, planoApi, visitaApi, estacionApi } from '../pruebas/api-mapa-simulada';
-import { creacionDePlano, mapaDeApi, planoDeApi, visitasDeApi } from './mapa-mapper';
+import { creacionDePlano, mapaDeApi, planoDeApi, puedeCrearPlanos, visitasDeApi } from './mapa-mapper';
 
 describe('mapa-mapper', () => {
   it('planoDeApi conserva el terreno del plano', () => {
@@ -34,5 +34,11 @@ describe('mapa-mapper', () => {
       puntos: [{ x: 0, y: 0 }],
       cerrado: true,
     });
+  });
+
+  it('solo Administrador y Supervisor crean planos', () => {
+    expect(puedeCrearPlanos('ADMINISTRADOR')).toBe(true);
+    expect(puedeCrearPlanos('SUPERVISOR')).toBe(true);
+    expect(puedeCrearPlanos('TECNICO_OPERADOR')).toBe(false);
   });
 });

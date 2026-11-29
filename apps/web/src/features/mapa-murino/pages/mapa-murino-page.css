@@ -286,6 +286,42 @@
   font-size: 14px;
   color: var(--gf-ink-soft);
 }
+.mapa-aviso--error {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  border-left-color: var(--gf-rojo);
+  color: var(--gf-rojo-ink);
+}
+.mapa-aviso--error p {
+  margin: 0;
+}
+
+.mapa-selectores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+
+.mapa-vacio,
+.mapa-nuevo-plano {
+  display: grid;
+  gap: 14px;
+}
+.mapa-nuevo-plano input {
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  color: var(--gf-ink);
+  font-family: var(--gf-font-ui);
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 .mapa-base__acciones {
   display: flex;
   flex-wrap: wrap;
