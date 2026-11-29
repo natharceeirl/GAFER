@@ -140,7 +140,7 @@ export class SincronizarInspeccionUseCase {
         ? JSON.parse(fila.payload_nuevo)
         : (fila.payload_nuevo ?? {});
       if (TIPOS_ESTACION.has(fila.accion)) {
-        aceptadasMapa.push({ tipo: fila.accion, payload });
+        aceptadasMapa.push({ tipo: fila.accion, payload, actorId: fila.actor_id });
       }
 
       if (payload?.operationId) {
@@ -205,7 +205,7 @@ export class SincronizarInspeccionUseCase {
           });
           operacionesVistas.add(op.operationId);
           procesadas.push(op.operationId);
-          if (TIPOS_ESTACION.has(op.tipo)) aceptadasMapa.push({ tipo: op.tipo, payload: payloadNuevo });
+          if (TIPOS_ESTACION.has(op.tipo)) aceptadasMapa.push({ tipo: op.tipo, payload: payloadNuevo, actorId: op.actorId });
         } catch (error: any) {
           // BUG-08: Captura de violación de unicidad por índice único
           if (
@@ -222,7 +222,7 @@ export class SincronizarInspeccionUseCase {
       } else {
         operacionesVistas.add(op.operationId);
         procesadas.push(op.operationId);
-        if (TIPOS_ESTACION.has(op.tipo)) aceptadasMapa.push({ tipo: op.tipo, payload: payloadNuevo });
+        if (TIPOS_ESTACION.has(op.tipo)) aceptadasMapa.push({ tipo: op.tipo, payload: payloadNuevo, actorId: op.actorId });
       }
     }
 

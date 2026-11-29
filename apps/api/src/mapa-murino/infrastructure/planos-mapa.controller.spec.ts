@@ -4,9 +4,11 @@ import { CrearPlanoUseCase } from '../application/crear-plano.usecase';
 import { ListarPlanosUseCase } from '../application/listar-planos.usecase';
 import { ListarVisitasPlanoUseCase } from '../application/listar-visitas-plano.usecase';
 import { ObtenerMapaVisitaUseCase } from '../application/obtener-mapa-visita.usecase';
+import { ObtenerEstadoMapaSyncUseCase } from '../application/obtener-estado-mapa-sync.usecase';
 import { RegistrarVisitaMapaUseCase } from '../application/registrar-visita-mapa.usecase';
 import { PermisoMapaError } from '../domain/registro-visita';
 import { MapaRepositoryMemory } from './mapa.repository.memory';
+import { MapaSyncRepositoryMemory } from './mapa-sync.repository.memory';
 import { PlanosMapaController } from './planos-mapa.controller';
 
 const PROYECTO = 'p1';
@@ -42,6 +44,7 @@ async function armar(tecnicoTitularId: string | null) {
     new ListarVisitasPlanoUseCase(repo),
     new ObtenerMapaVisitaUseCase(repo),
     new RegistrarVisitaMapaUseCase(repo),
+    new ObtenerEstadoMapaSyncUseCase(new MapaSyncRepositoryMemory(repo)),
   );
   const plano = await controller.crear(PROYECTO, { nombre: 'Planta', puntos: [], cerrado: true });
   const registrar = (actor: TokenPayload) => controller.registrar(plano.id, 'v1', { estaciones: [estacion] }, actor);

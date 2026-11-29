@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'crypto';
 import { createTestApp, TestApp } from '../support/app';
-import { autorizacion } from '../support/auth';
+import { autorizacion, crearUsuarioConClave } from '../support/auth';
 import { resetDb } from '../support/db';
 import { api, Api, crearEscenario, Escenario } from '../support/fixtures';
 
@@ -41,10 +41,11 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
     await t.close();
   });
 
-  async function crearVisita(fecha: string): Promise<string> {
+  /** Por defecto el técnico del escenario es el titular de la visita: solo el titular escribe su mapa. */
+  async function crearVisita(fecha: string, tecnicoTitularId: string | null = esc.tecnicoId): Promise<string> {
     const res = await t.db.query(
-      `INSERT INTO visitas (cliente_id, proyecto_id, servicio_id, fecha, hora) VALUES ($1, $2, $3, $4, '08:00') RETURNING id`,
-      [esc.clienteId, esc.proyectoId, esc.servicioId, fecha],
+      `INSERT INTO visitas (cliente_id, proyecto_id, servicio_id, fecha, hora, tecnico_titular_id) VALUES ($1, $2, $3, $4, '08:00', $5) RETURNING id`,
+      [esc.clienteId, esc.proyectoId, esc.servicioId, fecha, tecnicoTitularId],
     );
     return res.rows[0].id as string;
   }
@@ -246,6 +247,50 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
     expect(res.body.mapa.motivos[0]).toContain('no es del proyecto');
     const enMapa = await t.db.query('SELECT count(*)::int AS n FROM mapa_visita_estaciones');
     expect(enMapa.rows[0].n).toBe(0);
+  });
+
+  it('un técnico que no es el titular de la visita sincroniza, pero el mapa queda PENDIENTE con el motivo y sin escribir', async () => {
+    await crearPlano('Planta');
+    const titular = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
+    const visita = await crearVisita('2026-03-01', titular.id);
+    const insp = await abrirInspeccion(visita);
+
+    const res = await sincronizar(insp, [instalar(insp, 1)]);
+
+    expect(res.status).toBe(201);
+    expect(res.body.procesadas).toHaveLength(1);
+    expect(res.body.mapa.estado).toBe('PENDIENTE');
+    expect(res.body.mapa.motivos.join()).toContain('titular');
+    const enMapa = await t.db.query('SELECT count(*)::int AS n FROM mapa_visita_estaciones');
+    expect(enMapa.rows[0].n).toBe(0);
+    const estado = await http.get(`/mapa-murino/inspecciones/${insp}/sincronizacion`, tecnico);
+    expect(estado.body.estado).toBe('PENDIENTE');
+  });
+
+  it('en una visita sin titular el técnico tampoco escribe el mapa: queda PENDIENTE', async () => {
+    await crearPlano('Planta');
+    const visita = await crearVisita('2026-03-01', null);
+    const insp = await abrirInspeccion(visita);
+    const res = await sincronizar(insp, [instalar(insp, 1)]);
+    expect(res.status).toBe(201);
+    expect(res.body.mapa.estado).toBe('PENDIENTE');
+    expect(res.body.mapa.motivos.join()).toContain('titular');
+  });
+
+  it('un estacionId que ya pertenece a otro plano deja el mapa PENDIENTE con el motivo del conflicto, sin fallar la sincronización', async () => {
+    const almacen = await crearPlano('Almacén');
+    const patio = await crearPlano('Patio');
+    const visita = await crearVisita('2026-03-01');
+    const insp = await abrirInspeccion(visita);
+    const estacionId = randomUUID();
+    expect((await sincronizar(insp, [instalar(insp, 1, { planoId: almacen, estacionId })])).body.mapa.estado).toBe('ACTUALIZADO');
+
+    const res = await sincronizar(insp, [instalar(insp, 1, { planoId: almacen, estacionId }), instalar(insp, 2, { planoId: patio, estacionId })]);
+
+    expect(res.status).toBe(201);
+    expect(res.body.mapa.estado).toBe('PENDIENTE');
+    expect(res.body.mapa.motivos.join()).toContain('otro plano');
+    expect((await verMapa(patio, visita)).status).toBe(404);
   });
 
   it('consultar el estado de una inspección que no sincronizó estaciones responde 404 y sin sesión 401', async () => {

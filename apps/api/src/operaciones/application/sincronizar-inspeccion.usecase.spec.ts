@@ -127,9 +127,9 @@ describe('SincronizarInspeccionUseCase (GAP-02)', () => {
       useCase = new SincronizarInspeccionUseCase(mockInspeccionRepo, mockPersonalRepo, mockAuditoriaService, mockDb, mapaSync);
     });
 
-    it('envía al mapa las operaciones de estación acumuladas (auditoría previa y lote) e informa el resultado', async () => {
+    it('envía al mapa las operaciones de estación acumuladas (auditoría previa y lote) con su actor e informa el resultado', async () => {
       mockAuditoriaService.listarPorInspeccion.mockResolvedValue([
-        { accion: 'REGISTRO_ESTACION', actor_id: 'tec-1', payload_nuevo: { operationId: OP_A, numeroEstacion: 1, huboConsumo: true } },
+        { accion: 'REGISTRO_ESTACION', actor_id: 'tec-previo', payload_nuevo: { operationId: OP_A, numeroEstacion: 1, huboConsumo: true } },
         { accion: 'REGISTRO_OBSERVACIONES', actor_id: 'tec-1', payload_nuevo: { operationId: '44444444-4444-4444-8444-444444444444', texto: 'x' } },
       ]);
 
@@ -138,8 +138,8 @@ describe('SincronizarInspeccionUseCase (GAP-02)', () => {
       expect(mapaSync.ejecutar).toHaveBeenCalledWith(
         'insp-1',
         [
-          { tipo: 'REGISTRO_ESTACION', payload: expect.objectContaining({ numeroEstacion: 1, huboConsumo: true }) },
-          { tipo: 'ACTUALIZACION_ESTACION', payload: expect.objectContaining({ numeroEstacion: 2 }) },
+          { tipo: 'REGISTRO_ESTACION', actorId: 'tec-previo', payload: expect.objectContaining({ numeroEstacion: 1, huboConsumo: true }) },
+          { tipo: 'ACTUALIZACION_ESTACION', actorId: 'tec-1', payload: expect.objectContaining({ numeroEstacion: 2 }) },
         ],
         { hayCambios: true },
       );

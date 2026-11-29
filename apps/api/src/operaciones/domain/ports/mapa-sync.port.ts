@@ -4,6 +4,8 @@ import type { EstadoMapaSync } from '@gafer/contracts';
 export interface OperacionAceptadaMapa {
   tipo: string;
   payload: Record<string, unknown>;
+  /** Personal que hizo la operación en el campo: decide si puede escribir el mapa de la visita. */
+  actorId: string;
 }
 
 /**

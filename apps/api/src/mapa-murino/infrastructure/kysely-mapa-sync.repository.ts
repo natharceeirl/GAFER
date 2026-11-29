@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { EstadoMapaSync } from '@gafer/contracts';
+import type { CargoPersonal, EstadoMapaSync } from '@gafer/contracts';
 import { Kysely, sql } from 'kysely';
 import { KYSELY_DATABASE } from '../../database/database.module';
 import { GaferDatabase } from '../../database/types';
@@ -46,6 +46,12 @@ export class KyselyMapaSyncRepository implements MapaSyncRepository {
       .orderBy('numero')
       .execute();
     return filas.map((f) => ({ id: f.id, numero: f.numero, tipoEstacion: f.tipo_estacion }));
+  }
+
+  async cargosDePersonal(personalIds: readonly string[]): Promise<Map<string, CargoPersonal>> {
+    if (personalIds.length === 0) return new Map();
+    const filas = await this.db.selectFrom('personal').select(['id', 'cargo']).where('id', 'in', [...personalIds]).execute();
+    return new Map(filas.map((f) => [f.id, f.cargo]));
   }
 
   async guardarEstado(inspeccionId: string, estado: EstadoMapaSync): Promise<void> {

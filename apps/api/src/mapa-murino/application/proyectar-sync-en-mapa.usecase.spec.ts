@@ -10,19 +10,27 @@ const P1 = '11111111-1111-4111-8111-111111111111';
 const P2 = '22222222-2222-4222-8222-222222222222';
 
 const inspeccion = { tipoCebo: 'BLOQUE_10G', cantidadGramos: 20, lote: 'L-1', vencimiento: '2027-01-01', huboConsumo: false, estadoFisico: 'BUENAS_CONDICIONES' };
-const instalar = (numero: number, extra: object = {}) => ({
+const TECNICO = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const OTRO_TECNICO = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const SUPERVISOR = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+
+const instalar = (numero: number, extra: object = {}, actorId = TECNICO) => ({
   tipo: 'REGISTRO_ESTACION',
+  actorId,
   payload: { numeroEstacion: numero, esInstalacion: true, tipoEstacion: 'CEBO_RATICIDA', posicion: { x: 10 * numero, y: 10 }, ...extra },
 });
-const inspeccionar = (numero: number, extra: object = {}) => ({ tipo: 'REGISTRO_ESTACION', payload: { numeroEstacion: numero, ...inspeccion, ...extra } });
+const inspeccionar = (numero: number, extra: object = {}) => ({ tipo: 'REGISTRO_ESTACION', actorId: TECNICO, payload: { numeroEstacion: numero, ...inspeccion, ...extra } });
 
 async function armar(planos: string[] = [P1]) {
   const mapa = new MapaRepositoryMemory();
   mapa.sembrarProyecto(PROYECTO);
   for (const [i, id] of planos.entries()) await mapa.crearPlano({ id, proyectoId: PROYECTO, nombre: `Plano ${i + 1}`, puntos: [], cerrado: false });
-  mapa.sembrarVisita({ id: 'v1', proyectoId: PROYECTO, fecha: '2026-02-01', hora: '08:00', estadoCampo: 'EN_CURSO' });
-  mapa.sembrarVisita({ id: 'v2', proyectoId: PROYECTO, fecha: '2026-02-15', hora: '08:00', estadoCampo: 'EN_CURSO' });
+  mapa.sembrarVisita({ id: 'v1', proyectoId: PROYECTO, fecha: '2026-02-01', hora: '08:00', estadoCampo: 'EN_CURSO', tecnicoTitularId: TECNICO });
+  mapa.sembrarVisita({ id: 'v2', proyectoId: PROYECTO, fecha: '2026-02-15', hora: '08:00', estadoCampo: 'EN_CURSO', tecnicoTitularId: TECNICO });
   const sync = new MapaSyncRepositoryMemory(mapa);
+  sync.sembrarPersonal(TECNICO, 'TECNICO_OPERADOR');
+  sync.sembrarPersonal(OTRO_TECNICO, 'TECNICO_OPERADOR');
+  sync.sembrarPersonal(SUPERVISOR, 'SUPERVISOR');
   sync.sembrarInspeccion(INSP, { proyectoId: PROYECTO, visitaId: 'v1' });
   let n = 0;
   const uc = new ProyectarSyncEnMapaUseCase(mapa, sync, new RegistrarVisitaMapaUseCase(mapa), () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`);
@@ -107,7 +115,35 @@ describe('ProyectarSyncEnMapaUseCase (GAF-62)', () => {
 
   it('sin operaciones de estación informa SIN_ESTACIONES', async () => {
     const { uc } = await armar();
-    const r = await uc.ejecutar(INSP, [{ tipo: 'REGISTRO_OBSERVACIONES', payload: { texto: 'x' } }], { hayCambios: true });
+    const r = await uc.ejecutar(INSP, [{ tipo: 'REGISTRO_OBSERVACIONES', actorId: TECNICO, payload: { texto: 'x' } }], { hayCambios: true });
     expect(r).toEqual({ estado: 'SIN_ESTACIONES', visitaId: 'v1', planos: [], motivos: [] });
+  });
+
+  it('si un técnico que no es el titular registró estaciones, no escribe el mapa y queda PENDIENTE con el motivo', async () => {
+    const { uc, mapa } = await armar();
+    const espia = jest.spyOn(mapa, 'registrarEnVisita');
+    const r = await uc.ejecutar(INSP, [instalar(1), instalar(2, {}, OTRO_TECNICO)], { hayCambios: true });
+    expect(r).toEqual({
+      estado: 'PENDIENTE',
+      visitaId: 'v1',
+      planos: [],
+      motivos: [`El técnico ${OTRO_TECNICO} no es el titular de la visita: solo el titular registra su mapa murino`],
+    });
+    expect(espia).not.toHaveBeenCalled();
+  });
+
+  it('en una visita sin titular un técnico no escribe el mapa; un Supervisor sí', async () => {
+    const { uc, mapa, sync } = await armar();
+    mapa.sembrarVisita({ id: 'v3', proyectoId: PROYECTO, fecha: '2026-03-01', hora: '08:00', estadoCampo: 'EN_CURSO', tecnicoTitularId: null });
+    sync.sembrarInspeccion('i3', { proyectoId: PROYECTO, visitaId: 'v3' });
+    const delTecnico = await uc.ejecutar('i3', [instalar(1)], { hayCambios: true });
+    expect(delTecnico.estado).toBe('PENDIENTE');
+    expect(delTecnico.motivos[0]).toContain('no tiene técnico titular');
+    expect((await uc.ejecutar('i3', [instalar(1, {}, SUPERVISOR)], { hayCambios: true })).estado).toBe('ACTUALIZADO');
+  });
+
+  it('un Supervisor que sincroniza la visita de otro titular escribe el mapa', async () => {
+    const { uc } = await armar();
+    expect((await uc.ejecutar(INSP, [instalar(1, {}, SUPERVISOR)], { hayCambios: true })).estado).toBe('ACTUALIZADO');
   });
 });

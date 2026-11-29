@@ -5,11 +5,14 @@ import type { EstadoMapaSync } from '@gafer/contracts';
 import { estadoDelMapa } from '../domain/mapa';
 import { MAPA_REPOSITORY, MapaRepository } from '../domain/ports/mapa.repository';
 import { MAPA_SYNC_REPOSITORY, MapaSyncRepository } from '../domain/ports/mapa-sync.repository';
-import { ConflictoMapaError, LimiteMapaExcedidoError, ReglaMapaError } from '../domain/registro-visita';
-import { acumularEstaciones, OperacionEstacionSync, PlanoParaSync, traducirAlMapa } from '../domain/traduccion-sync';
+import { ActorMapa, ConflictoMapaError, LimiteMapaExcedidoError, PermisoMapaError, ReglaMapaError, verificarPermisoDeRegistro } from '../domain/registro-visita';
+import { acumularEstaciones, OperacionEstacionSync, PlanoParaSync, TIPOS_OPERACION_ESTACION, traducirAlMapa } from '../domain/traduccion-sync';
 import { RegistrarVisitaMapaUseCase } from './registrar-visita-mapa.usecase';
 
 export const GENERAR_ID_ESTACION = Symbol('GENERAR_ID_ESTACION');
+
+/** Operación aceptada con la persona que la hizo en el campo. */
+export type OperacionEstacionConActor = OperacionEstacionSync & { actorId: string };
 
 /**
  * Puente entre la sincronización de campo y el Mapa Murino (GAF-62).
@@ -37,7 +40,7 @@ export class ProyectarSyncEnMapaUseCase {
    * `hayCambios: false` (por ejemplo, un lote reenviado que ya se había procesado) no vuelve a escribir un mapa que
    * ya quedó ACTUALIZADO; si estaba pendiente, lo reintenta.
    */
-  async ejecutar(inspeccionId: string, operaciones: readonly OperacionEstacionSync[], opciones: { hayCambios: boolean }): Promise<EstadoMapaSync> {
+  async ejecutar(inspeccionId: string, operaciones: readonly OperacionEstacionConActor[], opciones: { hayCambios: boolean }): Promise<EstadoMapaSync> {
     if (!opciones.hayCambios) {
       const previo = await this.sync.buscarEstado(inspeccionId);
       if (previo?.estado === 'ACTUALIZADO') return previo;
@@ -52,7 +55,7 @@ export class ProyectarSyncEnMapaUseCase {
     return estado;
   }
 
-  private async calcular(inspeccionId: string, operaciones: readonly OperacionEstacionSync[]): Promise<EstadoMapaSync> {
+  private async calcular(inspeccionId: string, operaciones: readonly OperacionEstacionConActor[]): Promise<EstadoMapaSync> {
     let visitaId: string | null = null;
     const actualizados: string[] = [];
     try {
@@ -67,6 +70,9 @@ export class ProyectarSyncEnMapaUseCase {
       }
       const visita = contexto.visitaId;
 
+      const permiso = await this.actorQueRegistra(visita, operaciones);
+      if ('motivos' in permiso) return pendiente(visita, [], permiso.motivos);
+
       const planos = await this.planosParaSync(contexto.proyectoId, visita);
       const traduccion = traducirAlMapa(estaciones, planos, this.nuevoId);
       if (traduccion.tipo === 'PENDIENTE') return pendiente(visita, [], traduccion.motivos);
@@ -74,7 +80,7 @@ export class ProyectarSyncEnMapaUseCase {
       for (const grupo of traduccion.porPlano) {
         const datos = RegistrarVisitaMapaSchema.safeParse({ estaciones: grupo.estaciones });
         if (!datos.success) return pendiente(visita, actualizados, datos.error.issues.map((i) => i.message));
-        await this.registrar.ejecutar(grupo.planoId, visita, datos.data);
+        await this.registrar.ejecutar(grupo.planoId, visita, datos.data, permiso.actor);
         actualizados.push(grupo.planoId);
       }
       return { estado: 'ACTUALIZADO', visitaId: visita, planos: actualizados, motivos: [] };
@@ -83,6 +89,38 @@ export class ProyectarSyncEnMapaUseCase {
       this.logger.error(`No se pudo llevar al mapa la inspección ${inspeccionId}`, error as Error);
       return pendiente(visitaId, actualizados, ['No se pudo actualizar el mapa por un error interno; se reintentará con el próximo lote']);
     }
+  }
+
+  /**
+   * Solo el titular de la visita (o un Administrador o Supervisor) escribe su mapa: si alguna operación de estación la
+   * hizo otra persona sin ese permiso, el mapa no se escribe. Registra a nombre de quien hizo la última operación.
+   */
+  private async actorQueRegistra(visitaId: string, operaciones: readonly OperacionEstacionConActor[]): Promise<{ actor: ActorMapa } | { motivos: string[] }> {
+    const deEstacion = operaciones.filter((op) => (TIPOS_OPERACION_ESTACION as readonly string[]).includes(op.tipo));
+    const ids = [...new Set(deEstacion.map((op) => op.actorId))];
+    const [visita, cargos] = await Promise.all([this.mapa.buscarVisita(visitaId), this.sync.cargosDePersonal(ids)]);
+    const titular = visita?.tecnicoTitularId ?? null;
+    const motivos: string[] = [];
+    for (const id of ids) {
+      const cargo = cargos.get(id);
+      if (!cargo) {
+        motivos.push(`La persona ${id} que registró estaciones no existe en el personal`);
+        continue;
+      }
+      try {
+        verificarPermisoDeRegistro({ id, cargo }, titular);
+      } catch (error) {
+        if (!(error instanceof PermisoMapaError)) throw error;
+        motivos.push(
+          titular === null
+            ? `La visita no tiene técnico titular: el mapa lo registra un Supervisor o Administrador (operaciones de ${id})`
+            : `El técnico ${id} no es el titular de la visita: solo el titular registra su mapa murino`,
+        );
+      }
+    }
+    if (motivos.length > 0) return { motivos };
+    const ultimo = deEstacion[deEstacion.length - 1].actorId;
+    return { actor: { id: ultimo, cargo: cargos.get(ultimo)! } };
   }
 
   private async planosParaSync(proyectoId: string, visitaId: string): Promise<PlanoParaSync[]> {
@@ -109,4 +147,6 @@ const pendiente = (visitaId: string | null, planos: string[], motivos: string[])
 });
 
 const esErrorEsperado = (error: unknown) =>
-  error instanceof ReglaMapaError || error instanceof ConflictoMapaError || error instanceof LimiteMapaExcedidoError || error instanceof HttpException;
+  error instanceof ReglaMapaError ||
+  error instanceof PermisoMapaError ||
+  error instanceof ConflictoMapaError || error instanceof LimiteMapaExcedidoError || error instanceof HttpException;
