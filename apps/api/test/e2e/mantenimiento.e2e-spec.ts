@@ -511,6 +511,88 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       expect(actRes.body.estado).toBe('ACTIVO');
     });
 
+    it('registra, consulta y edita la ficha técnica del insumo; un insumo sin ficha sigue siendo válido', async () => {
+      // Datos ficticios: nunca se copian productos, registros ni titulares reales.
+      const crearRes = await http.post('/mantenimiento/insumos', {
+        nombreComercial: 'Producto Demo 20 EC',
+        principioActivo: 'Ingrediente Demo A',
+        presentacion: 'LIQUIDO',
+        unidadMedida: 'L',
+        registroDigesa: 'DIGESA-0000-DEMO',
+        concentracion: '20%',
+        dosisEstandar: '5 ml / L',
+        fichaTecnicaKey: 'insumos/fichas/demo.pdf',
+        hojaMsdsKey: 'insumos/msds/demo.pdf',
+        resolucionRegistro: 'R.D. N° 0000-2026/DEMO',
+        fechaVencimientoRegistro: '2029-06-20',
+        categoriaToxicologica: 'II',
+        antidoto: 'Tratamiento sintomático (demo)',
+        periodoReingreso: '2 a 4 horas',
+        ingredientesActivos: [{ nombre: 'Ingrediente Demo A', concentracion: '20%' }],
+        formulacion: 'Concentrado Emulsionable (EC)',
+        grupoQuimico: 'Grupo Demo',
+        modoAccion: 'IRAC 0Z (demo)',
+        claseUso: 'Uso industrial',
+        titularRegistro: 'Titular Demo S.A.C.',
+        presentacionesComerciales: ['1 L', '4 L'],
+      });
+      expect(crearRes.status).toBe(201);
+      expect(crearRes.body).toMatchObject({ categoriaToxicologica: 'II', fechaVencimientoRegistro: '2029-06-20', presentacionesComerciales: ['1 L', '4 L'] });
+      const id = crearRes.body.id;
+
+      const porId = await http.get(`/mantenimiento/insumos/${id}`);
+      expect(porId.body).toMatchObject({
+        resolucionRegistro: 'R.D. N° 0000-2026/DEMO',
+        antidoto: 'Tratamiento sintomático (demo)',
+        periodoReingreso: '2 a 4 horas',
+        ingredientesActivos: [{ nombre: 'Ingrediente Demo A', concentracion: '20%' }],
+        formulacion: 'Concentrado Emulsionable (EC)',
+        grupoQuimico: 'Grupo Demo',
+        modoAccion: 'IRAC 0Z (demo)',
+        claseUso: 'Uso industrial',
+        titularRegistro: 'Titular Demo S.A.C.',
+      });
+
+      const editar = await http.patch(`/mantenimiento/insumos/${id}`, { antidoto: null, categoriaToxicologica: 'III', periodoReingreso: '12 horas' });
+      expect(editar.status).toBe(200);
+      expect(editar.body).toMatchObject({ antidoto: null, categoriaToxicologica: 'III', periodoReingreso: '12 horas', fechaVencimientoRegistro: '2029-06-20' });
+
+      const lista = await http.get('/mantenimiento/insumos?busqueda=Producto Demo');
+      expect(lista.body.items[0]).toMatchObject({ categoriaToxicologica: 'III', periodoReingreso: '12 horas' });
+
+      const sinFicha = await http.post('/mantenimiento/insumos', {
+        nombreComercial: 'Producto Demo Sin Ficha',
+        principioActivo: 'Ingrediente Demo B',
+        presentacion: 'POLVO',
+        unidadMedida: 'KG',
+        registroDigesa: 'DIGESA-0001-DEMO',
+        concentracion: '5%',
+        dosisEstandar: '2 g / L',
+        fichaTecnicaKey: 'insumos/fichas/demo-b.pdf',
+        hojaMsdsKey: 'insumos/msds/demo-b.pdf',
+      });
+      expect(sinFicha.status).toBe(201);
+      expect(sinFicha.body).toMatchObject({ fechaVencimientoRegistro: null, categoriaToxicologica: null, ingredientesActivos: [], presentacionesComerciales: [] });
+    });
+
+    it('rechaza con 400 una categoría toxicológica o un vencimiento de registro inválidos', async () => {
+      const base = {
+        nombreComercial: 'Producto Demo 30 WP',
+        principioActivo: 'Ingrediente Demo C',
+        presentacion: 'POLVO',
+        unidadMedida: 'G',
+        registroDigesa: 'DIGESA-0002-DEMO',
+        concentracion: '30%',
+        dosisEstandar: '7 g / L',
+        fichaTecnicaKey: 'insumos/fichas/demo-c.pdf',
+        hojaMsdsKey: 'insumos/msds/demo-c.pdf',
+      };
+      expect((await http.post('/mantenimiento/insumos', { ...base, categoriaToxicologica: 'IV' })).status).toBe(400);
+      expect((await http.post('/mantenimiento/insumos', { ...base, fechaVencimientoRegistro: '2029-02-30' })).status).toBe(400);
+      const creado = await http.post('/mantenimiento/insumos', base);
+      expect((await http.patch(`/mantenimiento/insumos/${creado.body.id}`, { fechaVencimientoRegistro: '30/06/2029' })).status).toBe(400);
+    });
+
     it('rechaza insumo con código DIGESA duplicado', async () => {
       await http.post('/mantenimiento/insumos', {
         nombreComercial: 'Insumo Alfa',

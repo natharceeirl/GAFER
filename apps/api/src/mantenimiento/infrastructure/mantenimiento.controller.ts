@@ -51,6 +51,7 @@ import { AgregarItemCatalogoTextoUseCase } from '../application/agregar-item-cat
 import { ObtenerConfiguracionUseCase } from '../application/obtener-configuracion.usecase';
 import { ActualizarConfiguracionUseCase } from '../application/actualizar-configuracion.usecase';
 import { ConsultarAuditoriaUseCase } from '../application/consultar-auditoria.usecase';
+import { insumoAResponse } from './dto/insumo-response.mapper';
 import { TokenPayload } from '../../auth/domain/ports/token.service.port';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { UsuarioActual } from '../../auth/infrastructure/decorators/usuario-actual.decorator';
@@ -590,20 +591,7 @@ export class MantenimientoController {
   @ApiCrearInsumoDoc()
   async crearInsumo(@Body() dto: CrearInsumoDto): Promise<InsumoResponseDto> {
     const insumo = await this.registrarInsumoUseCase.execute(dto);
-    return {
-      id: insumo.id,
-      nombreComercial: insumo.nombreComercial,
-      registroDigesa: insumo.registroDigesa,
-      principioActivo: insumo.principioActivo,
-      presentacion: insumo.presentacion,
-      unidadMedida: insumo.unidadMedida,
-      concentracion: insumo.concentracion,
-      dosisEstandar: insumo.dosisEstandar,
-      fichaTecnicaKey: insumo.fichaTecnicaKey,
-      hojaMsdsKey: insumo.hojaMsdsKey,
-      proveedor: insumo.proveedor,
-      estado: insumo.getEstado(),
-    };
+    return insumoAResponse(insumo);
   }
 
   @Get('insumos')
@@ -632,21 +620,7 @@ export class MantenimientoController {
       total,
       limit,
       offset,
-      items: paginados.map((i) => ({
-        id: i.id,
-        nombreComercial: i.nombreComercial,
-        principioActivo: i.principioActivo,
-        presentacion: i.presentacion,
-        unidadMedida: i.unidadMedida,
-        registroDigesa: i.registroDigesa,
-        concentracion: i.concentracion,
-        dosisEstandar: i.dosisEstandar,
-        fichaTecnicaKey: i.fichaTecnicaKey,
-        hojaMsdsKey: i.hojaMsdsKey,
-        resolucionKey: i.resolucionKey,
-        proveedor: i.proveedor,
-        estado: i.getEstado(),
-      })),
+      items: paginados.map(insumoAResponse),
     };
   }
 
@@ -660,21 +634,7 @@ export class MantenimientoController {
     if (!insumo) {
       throw new NotFoundException(`Insumo con ID ${id} no encontrado`);
     }
-    return {
-      id: insumo.id,
-      nombreComercial: insumo.nombreComercial,
-      registroDigesa: insumo.registroDigesa,
-      principioActivo: insumo.principioActivo,
-      presentacion: insumo.presentacion,
-      unidadMedida: insumo.unidadMedida,
-      concentracion: insumo.concentracion,
-      dosisEstandar: insumo.dosisEstandar,
-      fichaTecnicaKey: insumo.fichaTecnicaKey,
-      hojaMsdsKey: insumo.hojaMsdsKey,
-      resolucionKey: insumo.resolucionKey,
-      proveedor: insumo.proveedor,
-      estado: insumo.getEstado(),
-    };
+    return insumoAResponse(insumo);
   }
 
   @Patch('insumos/:id')
@@ -688,21 +648,7 @@ export class MantenimientoController {
       id,
       ...dto,
     });
-    return {
-      id: insumo.id,
-      nombreComercial: insumo.nombreComercial,
-      registroDigesa: insumo.registroDigesa,
-      principioActivo: insumo.principioActivo,
-      presentacion: insumo.presentacion,
-      unidadMedida: insumo.unidadMedida,
-      concentracion: insumo.concentracion,
-      dosisEstandar: insumo.dosisEstandar,
-      fichaTecnicaKey: insumo.fichaTecnicaKey,
-      hojaMsdsKey: insumo.hojaMsdsKey,
-      resolucionKey: insumo.resolucionKey,
-      proveedor: insumo.proveedor,
-      estado: insumo.getEstado(),
-    };
+    return insumoAResponse(insumo);
   }
 
   @Patch('insumos/:id/desactivar')
