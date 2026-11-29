@@ -1,6 +1,7 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PROYECTO_REPOSITORY, ProyectoRepository } from '../domain/ports/proyecto.repository';
-import { Proyecto } from '../domain/proyecto';
+import { Moneda, Proyecto } from '../domain/proyecto';
+import { actualizarConCamposMonto } from './actualizar-con-campos-monto';
 
 export interface ActualizarProyectoCommand {
   id: string;
@@ -13,6 +14,8 @@ export interface ActualizarProyectoCommand {
   contactoCargo?: string;
   contactoTelefono?: string;
   observaciones?: string | null;
+  montoPresupuestado?: number | null;
+  moneda?: Moneda | null;
 }
 
 @Injectable()
@@ -40,7 +43,7 @@ export class ActualizarProyectoUseCase {
       }
     }
 
-    proyecto.actualizarDatos(command);
+    actualizarConCamposMonto(() => proyecto.actualizarDatos(command));
     await this.proyectoRepository.guardar(proyecto);
     return proyecto;
   }

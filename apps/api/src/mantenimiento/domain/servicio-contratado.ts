@@ -1,10 +1,11 @@
 import { randomUUID } from 'crypto';
 import { EstadoGeneral } from './cliente';
+import { validarMontoYMoneda } from './monto-moneda';
 
 import { EstadoTrabajoSchema, MOTIVO_MINIMO_CARACTERES, estadoVisibleDeServicio } from '@gafer/contracts';
-import type { EstadoTrabajo, EstadoVisibleTrabajo, FrecuenciaServicio, TipoServicio } from '@gafer/contracts';
+import type { EstadoTrabajo, EstadoVisibleTrabajo, FrecuenciaServicio, Moneda, TipoServicio } from '@gafer/contracts';
 
-export type { EstadoTrabajo, EstadoVisibleTrabajo, FrecuenciaServicio, TipoServicio };
+export type { EstadoTrabajo, EstadoVisibleTrabajo, FrecuenciaServicio, Moneda, TipoServicio };
 
 /**
  * Transiciones del estado de trabajo (GAF-99). CONCLUIDO y CANCELADO son finales: solo salen por una
@@ -45,6 +46,8 @@ export interface ServicioContratadoProps {
   dosisReferencial?: Record<string, string>;
   requiereCertificado?: boolean;
   vigenciaDias?: number | null;
+  monto?: number | null;
+  moneda?: Moneda | null;
   estado?: EstadoGeneral;
   estadoTrabajo?: EstadoTrabajo;
   /** Fecha (AAAA-MM-DD) de la próxima visita programada sin ejecutar; solo de lectura, no se guarda en el servicio. */
@@ -63,6 +66,8 @@ export class ServicioContratado {
   public dosisReferencial: Record<string, string>;
   public requiereCertificado: boolean;
   public vigenciaDias: number | null;
+  public monto: number | null;
+  public moneda: Moneda | null;
   private estado: EstadoGeneral;
   private estadoTrabajo: EstadoTrabajo;
   private readonly fechaProgramada: string | null;
@@ -89,6 +94,10 @@ export class ServicioContratado {
       throw new Error('Si el servicio requiere certificado ambiental, debe especificarse una vigencia en días mayor a 0');
     }
 
+    const monto = props.monto ?? null;
+    const moneda = props.moneda ?? null;
+    validarMontoYMoneda(monto, moneda, 'monto');
+
     this.id = props.id ?? randomUUID();
     this.proyectoId = props.proyectoId;
     this.tipoServicio = props.tipoServicio;
@@ -100,6 +109,8 @@ export class ServicioContratado {
     this.dosisReferencial = props.dosisReferencial ?? {};
     this.requiereCertificado = props.requiereCertificado ?? false;
     this.vigenciaDias = props.vigenciaDias ?? null;
+    this.monto = monto;
+    this.moneda = moneda;
     this.estado = props.estado ?? 'ACTIVO';
 
     const estadoTrabajo = props.estadoTrabajo ?? 'PROGRAMADO';
@@ -119,11 +130,16 @@ export class ServicioContratado {
     dosisReferencial?: Record<string, string>;
     requiereCertificado?: boolean;
     vigenciaDias?: number | null;
+    monto?: number | null;
+    moneda?: Moneda | null;
   }): void {
     const nuevaAreaTotal = props.areaTotalM2 !== undefined ? props.areaTotalM2 : this.areaTotalM2;
     const nuevaAreaTratar = props.areaTratarM2 !== undefined ? props.areaTratarM2 : this.areaTratarM2;
     const nuevoReqCert = props.requiereCertificado !== undefined ? props.requiereCertificado : this.requiereCertificado;
     const nuevaVigencia = props.vigenciaDias !== undefined ? props.vigenciaDias : this.vigenciaDias;
+    const nuevoMonto = props.monto !== undefined ? props.monto : this.monto;
+    const nuevaMoneda =
+      props.moneda !== undefined ? props.moneda : props.monto === null ? null : this.moneda;
 
     if (nuevaAreaTotal <= 0) {
       throw new Error('El área total debe ser mayor a 0 m²');
@@ -137,6 +153,7 @@ export class ServicioContratado {
     if (nuevoReqCert && (!nuevaVigencia || nuevaVigencia <= 0)) {
       throw new Error('Si el servicio requiere certificado ambiental, debe especificarse una vigencia en días mayor a 0');
     }
+    validarMontoYMoneda(nuevoMonto, nuevaMoneda, 'monto');
 
     if (props.frecuencia !== undefined) this.frecuencia = props.frecuencia;
     if (props.areaTotalM2 !== undefined) this.areaTotalM2 = props.areaTotalM2;
@@ -146,6 +163,8 @@ export class ServicioContratado {
     if (props.dosisReferencial !== undefined) this.dosisReferencial = props.dosisReferencial;
     if (props.requiereCertificado !== undefined) this.requiereCertificado = props.requiereCertificado;
     if (props.vigenciaDias !== undefined) this.vigenciaDias = props.vigenciaDias;
+    this.monto = nuevoMonto;
+    this.moneda = nuevaMoneda;
   }
 
   desactivar(): void {
