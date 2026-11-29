@@ -8,7 +8,7 @@
 |---|---|
 | `docker-compose.yml` | Caddy (HTTPS automático), api, worker, PostgreSQL 16, Redis y MinIO |
 | `caddy/Caddyfile` | Enrutado: web estática, `/api/*` hacia la API y el dominio de almacenamiento hacia MinIO |
-| `env.example` | Todas las variables, con marcadores (copiar a `.env`) |
+| `env.example` | Todas las variables; los secretos van vacíos (copiar a `.env` y completarlos) |
 | `backup/backup.sh`, `restore.sh` | Copia diaria y restauración verificada |
 | `backup/gafer-backup.service` y `.timer` | Programación con systemd (03:15) |
 | `backup/drill.sh` | Simulacro de restauración con contenedores desechables |
@@ -30,19 +30,25 @@ Solo Caddy publica puertos (80, 443). PostgreSQL, Redis, MinIO, API y worker viv
 git clone <repositorio> /opt/gafer && cd /opt/gafer/infra/prod
 cp env.example .env && chmod 600 .env
 # Editar .env: DOMAIN, STORAGE_DOMAIN, JWT_SECRET (openssl rand -hex 32), contraseñas, etc.
+# Los secretos vienen vacíos: mientras falte alguno, `docker compose` se detiene e indica cuál.
+# La API además no arranca si JWT_SECRET tiene menos de 32 caracteres o empieza con CAMBIAR_.
 docker compose config -q                 # valida el archivo y las variables obligatorias
 docker compose up -d --build
 docker compose ps                        # todos "healthy"/"running"
 docker compose run --rm api node dist/database/migrator.js up   # migraciones
 ```
 
-Crear el primer usuario administrador (ver `apps/api/src/database/crear-usuario.ts`):
+Crear el primer usuario administrador (ver `apps/api/src/database/crear-usuario.ts`). Todos los datos son
+obligatorios; la clave no se acepta por argumento: va en `GAFER_CLAVE` o se pide por consola sin mostrarla
+(el script no tiene `--help`):
 
 ```bash
-docker compose run --rm api node dist/database/crear-usuario.js --help
+docker compose run --rm -it api node dist/database/crear-usuario.js \
+  --usuario m.quispe --cargo ADMINISTRADOR --dni 45892312 \
+  --nombres Maria --apellidos "Quispe Rojas" --telefono 958123456
 ```
 
-> El script de usuario está pensado para `ts-node`; si la ruta compilada no coincide, valide el comando antes de depender de él (ver "Sin verificar").
+`dist/database/crear-usuario.js` lo genera `pnpm --filter @gafer/api build` y va en la imagen (se copia `apps/api/dist`).
 
 ## Actualizar
 
@@ -95,4 +101,4 @@ Para ensayar sin riesgo: `backup/drill.sh` (contenedores desechables, sin puerto
 
 ## Sin verificar
 
-Verificado localmente: construcción de imágenes, `docker compose config`, arranque de la API contra PostgreSQL y Redis desechables, y el simulacro de backup/restauración. **No verificado** (requiere servidor real, DNS y HTTPS): emisión de certificados por Caddy, el flujo completo de URLs prefirmadas de MinIO a través de `STORAGE_DOMAIN`, CORS con ese dominio, el comando de creación de usuario compilado y el timer de systemd.
+Verificado localmente: construcción de imágenes, `docker compose config`, arranque de la API contra PostgreSQL y Redis desechables, y el simulacro de backup/restauración. **No verificado** (requiere servidor real, DNS y HTTPS): emisión de certificados por Caddy, el flujo completo de URLs prefirmadas de MinIO a través de `STORAGE_DOMAIN`, CORS con ese dominio y el timer de systemd. El comando de creación de usuario se verificó compilado (`node dist/database/crear-usuario.js` tras `pnpm --filter @gafer/api build`, contra un PostgreSQL desechable), no dentro de la imagen; si fallara ahí, la alternativa de desarrollo es `pnpm db:crear-usuario` desde la raíz del monorepo con `DATABASE_URL` apuntando a la base.
