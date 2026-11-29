@@ -9,6 +9,61 @@ export type PresentacionInsumo = z.infer<typeof PresentacionInsumoSchema>;
 export const UnidadMedidaInsumoSchema = z.enum(['ML', 'L', 'G', 'KG', 'SOBRE', 'BLOQUE', 'UNIDAD']);
 export type UnidadMedidaInsumo = z.infer<typeof UnidadMedidaInsumoSchema>;
 
+/**
+ * Categoría toxicológica según la clasificación de peligro de la OMS:
+ * Ia extremadamente peligroso, Ib altamente peligroso, II moderadamente peligroso, III ligeramente peligroso,
+ * U improbable que presente peligro agudo.
+ */
+export const CategoriaToxicologicaSchema = z.enum(['IA', 'IB', 'II', 'III', 'U']);
+export type CategoriaToxicologica = z.infer<typeof CategoriaToxicologicaSchema>;
+
+/** Un ingrediente activo del producto con su concentración (una formulación puede tener varios). */
+export const IngredienteActivoSchema = z.object({
+  nombre: z.string().trim().min(1).describe('Nombre del ingrediente activo'),
+  concentracion: z.string().trim().min(1).describe('Concentración del ingrediente activo'),
+});
+export type IngredienteActivo = z.infer<typeof IngredienteActivoSchema>;
+
+/**
+ * Datos de la ficha técnica y de la autorización sanitaria del insumo. Todos son opcionales: los insumos ya
+ * registrados siguen siendo válidos sin ellos. Cada formulación con registro DIGESA propio es un insumo distinto.
+ */
+const FichaTecnicaInsumoShape = {
+  resolucionRegistro: z.string().trim().min(1).nullish().describe('Resolución que otorga el registro sanitario'),
+  fechaVencimientoRegistro: FechaSchema.nullish().describe('Vencimiento del registro sanitario (AAAA-MM-DD); la autorización vale tres años'),
+  categoriaToxicologica: CategoriaToxicologicaSchema.nullish().describe('Categoría toxicológica OMS'),
+  antidoto: z.string().trim().min(1).nullish().describe('Antídoto o tratamiento médico'),
+  periodoReingreso: z.string().trim().min(1).nullish().describe('Período de reingreso al área tratada'),
+  ingredientesActivos: z.array(IngredienteActivoSchema).optional().describe('Ingredientes activos con su concentración'),
+  formulacion: z.string().trim().min(1).nullish().describe('Formulación (por ejemplo, concentrado emulsionable)'),
+  grupoQuimico: z.string().trim().min(1).nullish().describe('Grupo químico'),
+  modoAccion: z.string().trim().min(1).nullish().describe('Clasificación del modo de acción (IRAC / RRAC)'),
+  claseUso: z.string().trim().min(1).nullish().describe('Clase de uso'),
+  titularRegistro: z.string().trim().min(1).nullish().describe('Titular del registro sanitario'),
+  presentacionesComerciales: z.array(z.string().trim().min(1)).optional().describe('Envases autorizados (por ejemplo, 1 L, 4 L)'),
+};
+
+/** Días antes del vencimiento del registro en que el insumo se marca "por vencer". */
+export const DIAS_AVISO_VENCIMIENTO_REGISTRO = 90;
+
+export type VigenciaRegistro = 'SIN_FECHA' | 'VIGENTE' | 'POR_VENCER' | 'VENCIDO';
+
+/**
+ * Vigencia del registro sanitario a una fecha dada (ambas AAAA-MM-DD). El día del vencimiento el registro todavía
+ * vale; desde el día siguiente está vencido.
+ */
+export function vigenciaRegistro(
+  fechaVencimiento: string | null | undefined,
+  hoy: string,
+  diasAviso: number = DIAS_AVISO_VENCIMIENTO_REGISTRO,
+): VigenciaRegistro {
+  if (!fechaVencimiento) return 'SIN_FECHA';
+  if (fechaVencimiento < hoy) return 'VENCIDO';
+  const limite = new Date(`${hoy}T00:00:00Z`);
+  limite.setUTCDate(limite.getUTCDate() + diasAviso);
+  return fechaVencimiento <= limite.toISOString().slice(0, 10) ? 'POR_VENCER' : 'VIGENTE';
+}
+
 export const InsumoSchema = z.object({
   id: z.string().uuid(),
   nombreComercial: z.string().min(1).describe('Nombre comercial'),
@@ -22,6 +77,7 @@ export const InsumoSchema = z.object({
   hojaMsdsKey: z.string().min(1).describe('Clave de la hoja MSDS en MinIO S3'),
   resolucionKey: z.string().nullish().describe('Clave de la resolución en MinIO S3'),
   proveedor: z.string().nullish().describe('Proveedor'),
+  ...FichaTecnicaInsumoShape,
   estado: EstadoActivoInactivoSchema,
 });
 export type Insumo = z.infer<typeof InsumoSchema>;
