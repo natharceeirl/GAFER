@@ -96,13 +96,21 @@ export class KyselyMapaRepository implements MapaRepository {
         'id',
         'proyecto_id',
         'estado_campo',
+        'tecnico_titular_id',
         sql<string>`to_char(fecha, 'YYYY-MM-DD')`.as('fecha'),
         sql<string>`to_char(hora, 'HH24:MI')`.as('hora'),
       ])
       .where('id', '=', visitaId)
       .executeTakeFirst();
     return fila
-      ? { id: fila.id, proyectoId: fila.proyecto_id, fecha: fila.fecha, hora: fila.hora, estadoCampo: fila.estado_campo }
+      ? {
+          id: fila.id,
+          proyectoId: fila.proyecto_id,
+          fecha: fila.fecha,
+          hora: fila.hora,
+          estadoCampo: fila.estado_campo,
+          tecnicoTitularId: fila.tecnico_titular_id,
+        }
       : null;
   }
 

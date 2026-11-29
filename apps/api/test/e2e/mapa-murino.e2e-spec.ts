@@ -7,7 +7,7 @@ import { randomUUID } from 'crypto';
 import { readFile } from 'fs/promises';
 import * as path from 'path';
 import { createTestApp, TestApp } from '../support/app';
-import { autorizacion } from '../support/auth';
+import { autorizacion, crearUsuarioConClave } from '../support/auth';
 import { resetDb } from '../support/db';
 import { api, Api, crearEscenario } from '../support/fixtures';
 
@@ -59,10 +59,10 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
     await t.close();
   });
 
-  async function crearVisita(fecha: string, hora = '08:00', proyecto = proyectoId): Promise<string> {
+  async function crearVisita(fecha: string, hora = '08:00', proyecto = proyectoId, tecnicoTitularId: string | null = null): Promise<string> {
     const res = await t.db.query(
-      `INSERT INTO visitas (cliente_id, proyecto_id, servicio_id, fecha, hora) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [clienteId, proyecto, servicioId, fecha, hora],
+      `INSERT INTO visitas (cliente_id, proyecto_id, servicio_id, fecha, hora, tecnico_titular_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [clienteId, proyecto, servicioId, fecha, hora, tecnicoTitularId],
     );
     return res.rows[0].id as string;
   }
@@ -71,8 +71,13 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
     return http.post(`/mapa-murino/proyectos/${proyecto}/planos`, { nombre, puntos: [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 300 }], cerrado: true });
   }
 
-  const registrar = (planoId: string, visitaId: string, estaciones: object[], cargo: 'ADMINISTRADOR' | 'SUPERVISOR' | 'TECNICO_OPERADOR' = 'TECNICO_OPERADOR') =>
-    http.put(`/mapa-murino/planos/${planoId}/visitas/${visitaId}`, { estaciones }, autorizacion(cargo));
+  const registrar = (
+    planoId: string,
+    visitaId: string,
+    estaciones: object[],
+    cargo: 'ADMINISTRADOR' | 'SUPERVISOR' | 'TECNICO_OPERADOR' = 'SUPERVISOR',
+    personalId?: string,
+  ) => http.put(`/mapa-murino/planos/${planoId}/visitas/${visitaId}`, { estaciones }, autorizacion(cargo, { id: personalId }));
 
   const verMapa = (planoId: string, visitaId: string) => http.get(`/mapa-murino/planos/${planoId}/visitas/${visitaId}`, autorizacion('TECNICO_OPERADOR'));
 
@@ -123,14 +128,39 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
   });
 
   describe('roles', () => {
-    it('el Técnico lee planos y mapas y registra lo visto, pero no crea planos', async () => {
+    it('el Técnico titular lee planos y mapas y registra lo visto, pero no crea planos', async () => {
       const plano = (await crearPlano()).body;
-      const visitaId = await crearVisita('2026-03-01');
+      const titular = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
+      const visitaId = await crearVisita('2026-03-01', '08:00', proyectoId, titular.id);
       const denegado = await http.post(`/mapa-murino/proyectos/${proyectoId}/planos`, { nombre: 'Otro' }, autorizacion('TECNICO_OPERADOR'));
       expect(denegado.status).toBe(403);
-      expect((await registrar(plano.id, visitaId, [instalar(A, 1)], 'TECNICO_OPERADOR')).status).toBe(200);
+      expect((await registrar(plano.id, visitaId, [instalar(A, 1)], 'TECNICO_OPERADOR', titular.id)).status).toBe(200);
       expect((await verMapa(plano.id, visitaId)).status).toBe(200);
       expect((await http.get(`/mapa-murino/planos/${plano.id}/visitas`, autorizacion('TECNICO_OPERADOR'))).status).toBe(200);
+    });
+
+    it('un Técnico que no es el titular recibe 403 y no se guarda nada; el Supervisor sí registra', async () => {
+      const plano = (await crearPlano()).body;
+      const titular = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
+      const otro = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
+      const visitaId = await crearVisita('2026-03-01', '08:00', proyectoId, titular.id);
+
+      const ajeno = await registrar(plano.id, visitaId, [instalar(A, 1)], 'TECNICO_OPERADOR', otro.id);
+      expect(ajeno.status).toBe(403);
+      expect(ajeno.body.message).toBe('Solo el técnico titular de la visita puede registrar su mapa murino');
+      expect((await verMapa(plano.id, visitaId)).status).toBe(404);
+
+      expect((await registrar(plano.id, visitaId, [instalar(A, 1)], 'SUPERVISOR')).status).toBe(200);
+      expect((await verMapa(plano.id, visitaId)).status).toBe(200);
+    });
+
+    it('una visita sin titular la registran el Supervisor y el Administrador, no un Técnico', async () => {
+      const plano = (await crearPlano()).body;
+      const tecnico = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
+      const visitaId = await crearVisita('2026-03-01');
+      expect((await registrar(plano.id, visitaId, [instalar(A, 1)], 'TECNICO_OPERADOR', tecnico.id)).status).toBe(403);
+      expect((await registrar(plano.id, visitaId, [instalar(A, 1)], 'SUPERVISOR')).status).toBe(200);
+      expect((await registrar(plano.id, visitaId, [instalar(A, 1), instalar(B, 2)], 'ADMINISTRADOR')).status).toBe(200);
     });
 
     it('el Supervisor crea planos y las peticiones sin sesión responden 401', async () => {

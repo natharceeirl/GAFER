@@ -17,6 +17,8 @@ export interface VisitaProgramadaMapa {
   /** HH:mm */
   hora: string;
   estadoCampo: 'PENDIENTE' | 'EN_CURSO' | 'EN_REVISION';
+  /** Personal titular de la visita; null si aún no se asignó. */
+  tecnicoTitularId: string | null;
 }
 
 /** Una visita en que el plano tuvo registro de estaciones, con lo que se vio ese día. */

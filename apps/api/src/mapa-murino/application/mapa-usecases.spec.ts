@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import type { EstacionVisitaEntrada } from '@gafer/contracts';
+import type { EstacionVisitaEntrada, RegistrarVisitaMapa } from '@gafer/contracts';
 import { ConflictoMapaError, LimiteMapaExcedidoError, ReglaMapaError } from '../domain/registro-visita';
 import { MapaRepositoryMemory } from '../infrastructure/mapa.repository.memory';
 import { CrearPlanoUseCase } from './crear-plano.usecase';
@@ -25,12 +25,15 @@ const nueva = (estacionId: string, numero: number, extra: Partial<EstacionVisita
 const insp = (estacionId: string, numero: number, consumo: boolean, extra: Partial<EstacionVisitaEntrada> = {}) =>
   nueva(estacionId, numero, { instalada: false, inspeccion: inspeccion(consumo), ...extra });
 
+const SUPERVISOR = { id: 'supervisor', cargo: 'SUPERVISOR' } as const;
+
 function armar() {
   const repo = new MapaRepositoryMemory();
+  const registrar = new RegistrarVisitaMapaUseCase(repo);
   repo.sembrarProyecto(PROYECTO);
   const visita = (n: number, hora = '08:00', proyectoId = PROYECTO) => {
     const id = `v${n}`;
-    repo.sembrarVisita({ id, proyectoId, fecha: `2026-02-${String(n).padStart(2, '0')}`, hora, estadoCampo: 'EN_CURSO' });
+    repo.sembrarVisita({ id, proyectoId, fecha: `2026-02-${String(n).padStart(2, '0')}`, hora, estadoCampo: 'EN_CURSO', tecnicoTitularId: null });
     return id;
   };
   return {
@@ -38,7 +41,7 @@ function armar() {
     visita,
     crearPlano: new CrearPlanoUseCase(repo),
     listarPlanos: new ListarPlanosUseCase(repo),
-    registrar: new RegistrarVisitaMapaUseCase(repo),
+    registrar: { ejecutar: (planoId: string, visitaId: string, datos: RegistrarVisitaMapa) => registrar.ejecutar(planoId, visitaId, datos, SUPERVISOR) },
     obtener: new ObtenerMapaVisitaUseCase(repo),
   };
 }
@@ -151,8 +154,8 @@ describe('RegistrarVisitaMapaUseCase y ObtenerMapaVisitaUseCase', () => {
 
   it('ordena por hora cuando dos visitas son del mismo día', async () => {
     const { registrar, repo, plano } = await conPlano();
-    repo.sembrarVisita({ id: 'tarde', proyectoId: PROYECTO, fecha: '2026-03-01', hora: '15:00', estadoCampo: 'EN_CURSO' });
-    repo.sembrarVisita({ id: 'manana', proyectoId: PROYECTO, fecha: '2026-03-01', hora: '08:00', estadoCampo: 'EN_CURSO' });
+    repo.sembrarVisita({ id: 'tarde', proyectoId: PROYECTO, fecha: '2026-03-01', hora: '15:00', estadoCampo: 'EN_CURSO', tecnicoTitularId: null });
+    repo.sembrarVisita({ id: 'manana', proyectoId: PROYECTO, fecha: '2026-03-01', hora: '08:00', estadoCampo: 'EN_CURSO', tecnicoTitularId: null });
     await registrar.ejecutar(plano.id, 'manana', { estaciones: [nueva(A, 1)] });
     await registrar.ejecutar(plano.id, 'tarde', { estaciones: [insp(A, 1, true)] });
     await expect(registrar.ejecutar(plano.id, 'manana', { estaciones: [nueva(A, 1)] })).rejects.toBeInstanceOf(ConflictoMapaError);
