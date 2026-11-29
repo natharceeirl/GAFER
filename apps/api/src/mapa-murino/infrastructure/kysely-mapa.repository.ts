@@ -13,7 +13,7 @@ import {
 import { ConflictoMapaError, LimiteMapaExcedidoError } from '../domain/registro-visita';
 
 /** Traduce una violación de las restricciones de la migración 008 a un error de dominio con mensaje claro. */
-function traducirErrorDeBase(error: unknown): unknown {
+export function traducirErrorDeBase(error: unknown): unknown {
   const e = error as { code?: string; constraint?: string };
   switch (e?.constraint) {
     case 'planos_limite_por_proyecto':
@@ -28,6 +28,9 @@ function traducirErrorDeBase(error: unknown): unknown {
       return new ConflictoMapaError('La visita está en revisión: su mapa no se puede modificar');
     case 'mapa_visita_mismo_proyecto':
       return new ConflictoMapaError('La visita y el plano no son del mismo proyecto');
+    case 'fk_mapa_visita_estacion':
+      // Solo ocurre si otra transacción registró el mismo id de estación en otro plano entre la verificación y el alta.
+      return new ConflictoMapaError('Una de las estaciones ya pertenece a otro plano');
     default:
       return error;
   }
@@ -126,6 +129,8 @@ export class KyselyMapaRepository implements MapaRepository {
           .where('plano_id', '=', planoId)
           .execute();
 
+        await this.verificarEstacionesExistentes(trx, planoId, eventos);
+
         for (const e of eventos) {
           await trx
             .insertInto('mapa_estaciones')
@@ -155,6 +160,33 @@ export class KyselyMapaRepository implements MapaRepository {
       });
     } catch (error) {
       throw traducirErrorDeBase(error);
+    }
+  }
+
+  /**
+   * Una estación ya guardada conserva su plano, número y tipo: si el cliente envía otros valores para el mismo id,
+   * el alta con ON CONFLICT DO NOTHING los descartaría en silencio (o fallaría la clave foránea si es de otro plano).
+   */
+  private async verificarEstacionesExistentes(ex: Kysely<GaferDatabase>, planoId: string, eventos: EventoEstacion[]): Promise<void> {
+    if (eventos.length === 0) return;
+    const existentes = await ex
+      .selectFrom('mapa_estaciones')
+      .select(['id', 'plano_id', 'numero', 'tipo_estacion'])
+      .where('id', 'in', eventos.map((e) => e.estacionId))
+      .execute();
+    const porId = new Map(existentes.map((f) => [f.id, f]));
+    for (const e of eventos) {
+      const guardada = porId.get(e.estacionId);
+      if (!guardada) continue;
+      if (guardada.plano_id !== planoId) {
+        throw new ConflictoMapaError(`La estación ${e.estacionId} ya pertenece a otro plano`);
+      }
+      if (guardada.numero !== e.numero) {
+        throw new ConflictoMapaError(`La estación ${e.estacionId} ya está registrada con el número ${guardada.numero}`);
+      }
+      if (guardada.tipo_estacion !== e.tipoEstacion) {
+        throw new ConflictoMapaError(`La estación ${e.numero} ya está registrada con el tipo ${guardada.tipo_estacion}`);
+      }
     }
   }
 

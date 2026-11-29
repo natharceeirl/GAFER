@@ -279,6 +279,44 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
       expect(reuso.body.message).toContain('número');
     });
 
+    it('responde 409 si el id de la estación ya pertenece a otro plano, sin guardar nada', async () => {
+      const otroPlano = (await crearPlano('Segundo piso')).body;
+      const plano = (await crearPlano()).body;
+      const v1 = await crearVisita('2026-03-01');
+      const v2 = await crearVisita('2026-03-10');
+      expect((await registrar(otroPlano.id, v1, [instalar(A, 1)])).status).toBe(200);
+
+      const choque = await registrar(plano.id, v2, [instalar(A, 1)]);
+      expect(choque.status).toBe(409);
+      expect(choque.body.message).toContain('otro plano');
+      expect((await verMapa(plano.id, v2)).status).toBe(404);
+    });
+
+    it('responde 409 si al volver a registrar la visita una estación ya guardada llega con otro número, y el mapa no cambia', async () => {
+      const plano = (await crearPlano()).body;
+      const v1 = await crearVisita('2026-03-01');
+      const guardado = (await registrar(plano.id, v1, [instalar(A, 1)])).body;
+
+      const otroNumero = await registrar(plano.id, v1, [instalar(A, 7)]);
+      expect(otroNumero.status).toBe(409);
+      expect(otroNumero.body.message).toContain('número');
+      expect((await verMapa(plano.id, v1)).body).toEqual(guardado);
+    });
+
+    it('responde 409 si una estación retirada vuelve con otro tipo, y el mapa no cambia', async () => {
+      const plano = (await crearPlano()).body;
+      const v1 = await crearVisita('2026-03-01');
+      const v2 = await crearVisita('2026-03-10');
+      const v3 = await crearVisita('2026-03-20');
+      await registrar(plano.id, v1, [instalar(A, 1), instalar(B, 2)]);
+      await registrar(plano.id, v2, [inspeccionar(B, 2, false)]);
+
+      const otroTipo = await registrar(plano.id, v3, [inspeccionar(B, 2, false), instalar(A, 1, { tipoEstacion: 'TRAMPA_MECANICA' })]);
+      expect(otroTipo.status).toBe(409);
+      expect(otroTipo.body.message).toContain('tipo');
+      expect((await verMapa(plano.id, v3)).status).toBe(404);
+    });
+
     it('una visita en revisión ya no admite cambios: el mapa queda como se vio', async () => {
       const plano = (await crearPlano()).body;
       const v1 = await crearVisita('2026-03-01');
