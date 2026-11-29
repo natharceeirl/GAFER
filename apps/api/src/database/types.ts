@@ -10,6 +10,7 @@ import type {
   EstadoTrabajo,
   FrecuenciaServicio,
   IngredienteActivo,
+  Moneda,
   PresentacionInsumo,
   TipoEquipo,
   TipoServicio,
@@ -22,6 +23,7 @@ export type {
   EstadoInspeccion,
   EstadoOperativoEquipo,
   FrecuenciaServicio,
+  Moneda,
   PresentacionInsumo,
   TipoEquipo,
   TipoServicio,
@@ -59,6 +61,8 @@ export interface ProyectosTable {
   contacto_telefono: string;
   estado: Generated<EstadoGeneral>;
   observaciones: string | null;
+  monto_presupuestado: ColumnType<number | null, string | number | null, string | number | null>;
+  moneda: ColumnType<Moneda | null, Moneda | null, Moneda | null>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -76,6 +80,8 @@ export interface ServiciosContratadosTable {
   requiere_certificado: Generated<boolean>;
   vigencia_dias: number | null;
   estado: Generated<EstadoGeneral>;
+  monto: ColumnType<number | null, string | number | null, string | number | null>;
+  moneda: ColumnType<Moneda | null, Moneda | null, Moneda | null>;
   /** GAF-99 (migración 004): estado del trabajo, aparte de la baja lógica. */
   estado_trabajo: Generated<EstadoTrabajo>;
   created_at: Generated<Date>;

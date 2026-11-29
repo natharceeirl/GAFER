@@ -86,22 +86,42 @@ describe('Database Migration and Schema Configuration (T2.1)', () => {
     });
   });
 
-  it('el repositorio trae 002 con la columna clave_hash de personal y su reversa', async () => {
+  it('el repositorio trae 002 y 003 con sus columnas y reversas', async () => {
     const up = await leerMigraciones('up');
     const down = await leerMigraciones('down');
+    expect(up.map((m) => m.nombre).slice(0, 3)).toEqual([
+      '001_initial_schema.up.sql',
+      '002_personal_clave_hash.up.sql',
+      '003_montos_opcionales.up.sql',
+    ]);
+    expect(down.map((m) => m.nombre).slice(-3)).toEqual([
+      '003_montos_opcionales.down.sql',
+      '002_personal_clave_hash.down.sql',
+      '001_initial_schema.down.sql',
+    ]);
     const subida = up.find((m) => m.nombre === '002_personal_clave_hash.up.sql');
     const bajada = down.find((m) => m.nombre === '002_personal_clave_hash.down.sql');
     expect(subida?.sql).toContain('ADD COLUMN IF NOT EXISTS clave_hash');
     expect(bajada?.sql).toContain('DROP COLUMN IF EXISTS clave_hash');
+    const montos = up.find((m) => m.nombre === '003_montos_opcionales.up.sql');
+    const montosDown = down.find((m) => m.nombre === '003_montos_opcionales.down.sql');
+    expect(montos?.sql).toContain('monto');
+    expect(montos?.sql).toContain('CHECK (monto IS NULL OR monto >= 0)');
+    expect(montos?.sql).toContain('CHECK (monto_presupuestado IS NULL OR monto_presupuestado >= 0)');
+    expect(montos?.sql).toContain('CHECK ((monto IS NULL) = (moneda IS NULL))');
+    expect(montos?.sql).toContain('CHECK ((monto_presupuestado IS NULL) = (moneda IS NULL))');
+    expect(montosDown?.sql).toContain('DROP COLUMN IF EXISTS monto');
+    expect(montosDown?.sql).toContain('DROP CONSTRAINT IF EXISTS chk_servicios_contratados_monto_no_negativo');
+    expect(montosDown?.sql).toContain('DROP CONSTRAINT IF EXISTS chk_proyectos_monto_presupuestado_no_negativo');
   });
 
-  it('el repositorio trae 004 (estado de trabajo del servicio, GAF-99) y su reversa; el hueco del 003 no altera el orden', async () => {
+  it('el repositorio trae 004 (estado de trabajo del servicio, GAF-99) y su reversa después de 003 y 002', async () => {
     const up = (await leerMigraciones('up')).map((m) => m.nombre);
     const down = (await leerMigraciones('down')).map((m) => m.nombre);
-    expect(up.slice(0, 2)).toEqual(['001_initial_schema.up.sql', '002_personal_clave_hash.up.sql']);
+    expect(up.slice(0, 3)).toEqual(['001_initial_schema.up.sql', '002_personal_clave_hash.up.sql', '003_montos_opcionales.up.sql']);
     expect(up).toContain('004_servicio_estado_trabajo.up.sql');
-    expect(up.indexOf('004_servicio_estado_trabajo.up.sql')).toBeGreaterThan(up.indexOf('002_personal_clave_hash.up.sql'));
-    expect(down.indexOf('004_servicio_estado_trabajo.down.sql')).toBeLessThan(down.indexOf('002_personal_clave_hash.down.sql'));
+    expect(up.indexOf('004_servicio_estado_trabajo.up.sql')).toBeGreaterThan(up.indexOf('003_montos_opcionales.up.sql'));
+    expect(down.indexOf('004_servicio_estado_trabajo.down.sql')).toBeLessThan(down.indexOf('003_montos_opcionales.down.sql'));
     expect(down.indexOf('005_documentos.down.sql')).toBeLessThan(down.indexOf('004_servicio_estado_trabajo.down.sql'));
     expect(down.slice(-2)).toEqual(['002_personal_clave_hash.down.sql', '001_initial_schema.down.sql']);
   });
