@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CategoriaToxicologicaSchema,
   DIAS_AVISO_VENCIMIENTO_REGISTRO,
+  ETIQUETAS_CATEGORIA_TOXICOLOGICA,
   InsumoActualizacionSchema,
   InsumoRegistroSchema,
   InsumoSchema,
@@ -100,5 +101,17 @@ describe('vigenciaRegistro', () => {
 
   it('el aviso se puede ajustar', () => {
     expect(vigenciaRegistro('2026-12-15', hoy, 10)).toBe('VIGENTE');
+  });
+});
+
+describe('ETIQUETAS_CATEGORIA_TOXICOLOGICA', () => {
+  it('nombra cada clase OMS con su código y su grado de peligro', () => {
+    expect(ETIQUETAS_CATEGORIA_TOXICOLOGICA).toEqual({
+      IA: 'Ia — Extremadamente peligroso',
+      IB: 'Ib — Altamente peligroso',
+      II: 'II — Moderadamente peligroso',
+      III: 'III — Ligeramente peligroso',
+      U: 'U — Improbable que presente peligro agudo',
+    });
   });
 });

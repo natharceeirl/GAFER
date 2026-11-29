@@ -223,6 +223,16 @@ describe('PDF del documento: API y datos (GAF-54, GAF-55)', () => {
       expect(d.fotos).toEqual([]);
     });
 
+    it('lleva al PDF la categoría toxicológica, el antídoto y el reingreso del insumo; sin ficha llegan nulos', async () => {
+      await http.patch('/mantenimiento/servicios-contratados/' + esc.servicioId, { insumosAutorizados: [esc.insumoId] });
+      const sinFicha = (await datos.cargar(await aprobado()))!.servicios[0].insumos[0];
+      expect(sinFicha).toMatchObject({ categoriaToxicologica: null, antidoto: null, periodoReingreso: null });
+
+      await http.patch('/mantenimiento/insumos/' + esc.insumoId, { categoriaToxicologica: 'III', antidoto: 'Tratamiento sintomático (demo)', periodoReingreso: '4 horas' });
+      const conFicha = (await datos.cargar(await aprobado()))!.servicios[0].insumos[0];
+      expect(conFicha).toMatchObject({ categoriaToxicologica: 'III', antidoto: 'Tratamiento sintomático (demo)', periodoReingreso: '4 horas' });
+    });
+
     describe('firmas (GAF-55)', () => {
       it('el Director Técnico: la firma configurada en Mantenimiento (data URL) llega como imagen', async () => {
         await t.db.query(`UPDATE configuracion_sistema SET director_firma = $1 WHERE id = 'global'`, [`data:image/png;base64,${PNG_B64}`]);

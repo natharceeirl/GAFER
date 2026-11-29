@@ -17,6 +17,15 @@ export type UnidadMedidaInsumo = z.infer<typeof UnidadMedidaInsumoSchema>;
 export const CategoriaToxicologicaSchema = z.enum(['IA', 'IB', 'II', 'III', 'U']);
 export type CategoriaToxicologica = z.infer<typeof CategoriaToxicologicaSchema>;
 
+/** Texto de pantalla y del PDF para cada categoría toxicológica. */
+export const ETIQUETAS_CATEGORIA_TOXICOLOGICA: Record<CategoriaToxicologica, string> = {
+  IA: 'Ia — Extremadamente peligroso',
+  IB: 'Ib — Altamente peligroso',
+  II: 'II — Moderadamente peligroso',
+  III: 'III — Ligeramente peligroso',
+  U: 'U — Improbable que presente peligro agudo',
+};
+
 /** Un ingrediente activo del producto con su concentración (una formulación puede tener varios). */
 export const IngredienteActivoSchema = z.object({
   nombre: z.string().trim().min(1).describe('Nombre del ingrediente activo'),

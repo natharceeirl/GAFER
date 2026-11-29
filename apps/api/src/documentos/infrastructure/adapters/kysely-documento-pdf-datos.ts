@@ -144,7 +144,18 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       insumos: s.insumos_autorizados.flatMap((id) => {
         const i = insumos.find((x) => x.id === id);
         return i
-          ? [{ producto: i.nombre_comercial, principioActivo: i.principio_activo, registroDigesa: i.registro_digesa, concentracion: i.concentracion, presentacion: i.presentacion }]
+          ? [
+              {
+                producto: i.nombre_comercial,
+                principioActivo: i.principio_activo,
+                registroDigesa: i.registro_digesa,
+                concentracion: i.concentracion,
+                presentacion: i.presentacion,
+                categoriaToxicologica: i.categoria_toxicologica,
+                antidoto: i.antidoto,
+                periodoReingreso: i.periodo_reingreso,
+              },
+            ]
           : [];
       }),
       equipos: s.equipos_autorizados.flatMap((id) => {

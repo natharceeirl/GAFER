@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import type { DatosInformePdf, FotoPdf, InsumoPdf } from '@gafer/api';
+import { ETIQUETAS_CATEGORIA_TOXICOLOGICA, type CategoriaToxicologica } from '@gafer/contracts';
 
 type Doc = InstanceType<typeof PDFDocument>;
 
@@ -242,6 +243,24 @@ function tablaInsumos(doc: Doc, insumos: InsumoPdf[]): void {
     ],
     insumos.map((i) => [i.producto, '—', '—', i.registroDigesa, '—', i.concentracion, '—']),
   );
+  doc.moveDown(0.6);
+  // Ficha de seguridad del catálogo: lo que no consta se marca, no se inventa.
+  tabla(
+    doc,
+    [
+      { titulo: 'Producto', ancho: 0.22 },
+      { titulo: 'N° DIGESA', ancho: 0.2 },
+      { titulo: 'Cat. toxicológica (OMS)', ancho: 0.2 },
+      { titulo: 'Antídoto', ancho: 0.22 },
+      { titulo: 'Período de reingreso', ancho: 0.16 },
+    ],
+    insumos.map((i) => [i.producto, i.registroDigesa, categoriaDe(i.categoriaToxicologica), i.antidoto?.trim() || '—', i.periodoReingreso?.trim() || '—']),
+  );
+}
+
+function categoriaDe(codigo: string | null | undefined): string {
+  if (!codigo) return '—';
+  return ETIQUETAS_CATEGORIA_TOXICOLOGICA[codigo as CategoriaToxicologica] ?? codigo;
 }
 
 function fotografias(doc: Doc, d: DatosInformePdf): void {
