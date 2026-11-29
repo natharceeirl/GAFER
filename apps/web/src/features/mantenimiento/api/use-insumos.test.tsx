@@ -4,7 +4,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useActivarInsumo, useActualizarInsumo, useCrearInsumo, useDesactivarInsumo, useInsumos } from './use-insumos';
 import { useSesion } from '../../../shared/api/sesion';
-import type { DatosInsumo } from '../model/insumo-mapper';
+import { FICHA_TECNICA_VACIA, type DatosInsumo } from '../model/insumo-mapper';
 
 const fetchMock = vi.fn();
 
@@ -37,6 +37,7 @@ const datos: DatosInsumo = {
   proveedor: '',
   fichaTecnicaKey: 'insumos/ficha-tecnica/a.pdf',
   hojaMsdsKey: 'insumos/hoja-msds/b.pdf',
+  ...FICHA_TECNICA_VACIA,
 };
 
 function json(status: number, cuerpo: unknown) {

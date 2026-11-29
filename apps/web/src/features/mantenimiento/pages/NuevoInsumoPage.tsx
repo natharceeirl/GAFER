@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
+import { CategoriaToxicologicaSchema, ETIQUETAS_CATEGORIA_TOXICOLOGICA } from '@gafer/contracts';
 import { AltaFormLayout } from '../../cliente-expediente/components/AltaForm';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { CampoPdf } from '../components/CampoPdf';
 import { PRESENTACIONES, UNIDADES_MEDIDA } from '../model/catalogos-etiquetas';
-import type { DatosInsumo } from '../model/insumo-mapper';
+import { FICHA_TECNICA_VACIA, type DatosInsumo, type IngredienteFormulario } from '../model/insumo-mapper';
 import { validarInsumo } from '../model/validaciones';
 
 interface Props {
@@ -35,7 +36,10 @@ const INICIAL: DatosInsumo = {
   proveedor: '',
   fichaTecnicaKey: '',
   hojaMsdsKey: '',
+  ...FICHA_TECNICA_VACIA,
 };
+
+type CampoTextoFicha = 'resolucionRegistro' | 'antidoto' | 'periodoReingreso' | 'titularRegistro' | 'formulacion' | 'grupoQuimico' | 'modoAccion' | 'claseUso' | 'presentacionesComerciales';
 
 /**
  * Alta y edición de insumo químico — spec §7.5. La ficha técnica y la hoja MSDS se suben en PDF y se anexan
@@ -64,6 +68,22 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
   function set<K extends keyof DatosInsumo>(campo: K, valor: DatosInsumo[K]) {
     setDatos((prev) => ({ ...prev, [campo]: valor }));
     setCorregidos((prev) => (prev.includes(campo) ? prev : [...prev, campo]));
+  }
+
+  function setIngrediente(indice: number, cambio: Partial<IngredienteFormulario>) {
+    set(
+      'ingredientesActivos',
+      datos.ingredientesActivos.map((x, i) => (i === indice ? { ...x, ...cambio } : x)),
+    );
+  }
+
+  /** Campo de texto libre de la ficha técnica. */
+  function texto(campo: CampoTextoFicha, id: string, label: string, opciones: { placeholder?: string; ayuda?: string; completo?: boolean } = {}) {
+    return (
+      <Campo id={id} label={label} error={visibles[campo]} ayuda={opciones.ayuda} ancho={opciones.completo ? 'completo' : undefined}>
+        <input {...ariaError(id, visibles[campo])} type="text" value={datos[campo]} onChange={(e) => set(campo, e.target.value)} placeholder={opciones.placeholder} />
+      </Campo>
+    );
   }
 
   function registrar() {
@@ -166,6 +186,71 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
             placeholder="Química Suiza S.A."
           />
         </Campo>
+      </Bloque>
+
+      <Bloque titulo="Registro sanitario y seguridad (opcional)">
+        {texto('resolucionRegistro', 'ins-resolucion', 'Resolución de registro', { placeholder: 'R.D. N° 0000-2026/DCEA/DIGESA/SA' })}
+        <Campo id="ins-vencimiento" label="Vencimiento del registro" error={visibles.fechaVencimientoRegistro} ayuda="La autorización sanitaria vale tres años desde su notificación.">
+          <input
+            {...ariaError('ins-vencimiento', visibles.fechaVencimientoRegistro)}
+            type="date"
+            value={datos.fechaVencimientoRegistro}
+            onChange={(e) => set('fechaVencimientoRegistro', e.target.value)}
+          />
+        </Campo>
+        <Campo id="ins-categoria" label="Categoría toxicológica (OMS)" error={visibles.categoriaToxicologica} ayuda="Se imprime en el informe del servicio.">
+          <select
+            {...ariaError('ins-categoria', visibles.categoriaToxicologica)}
+            value={datos.categoriaToxicologica}
+            onChange={(e) => set('categoriaToxicologica', e.target.value as DatosInsumo['categoriaToxicologica'])}
+          >
+            <option value="">Sin dato</option>
+            {CategoriaToxicologicaSchema.options.map((c) => (
+              <option key={c} value={c}>
+                {ETIQUETAS_CATEGORIA_TOXICOLOGICA[c]}
+              </option>
+            ))}
+          </select>
+        </Campo>
+        {texto('periodoReingreso', 'ins-reingreso', 'Período de reingreso', { placeholder: '2 a 4 horas', ayuda: 'Se imprime en el informe del servicio.' })}
+        {texto('antidoto', 'ins-antidoto', 'Antídoto', { placeholder: 'Tratamiento sintomático', ayuda: 'Se imprime en el informe del servicio.', completo: true })}
+        {texto('titularRegistro', 'ins-titular', 'Titular del registro', { completo: true })}
+      </Bloque>
+
+      <Bloque titulo="Ficha técnica (opcional)" error={visibles.ingredientesActivos}>
+        {texto('formulacion', 'ins-formulacion', 'Formulación', { placeholder: 'Concentrado emulsionable (EC)' })}
+        {texto('grupoQuimico', 'ins-grupo', 'Grupo químico', { placeholder: 'Piretroide' })}
+        {texto('modoAccion', 'ins-modo', 'Modo de acción (IRAC / RRAC)', { completo: true })}
+        {texto('claseUso', 'ins-clase', 'Clase de uso', { completo: true })}
+        {texto('presentacionesComerciales', 'ins-envases', 'Presentaciones comerciales', { placeholder: '1 L, 4 L, 20 L', ayuda: 'Envases autorizados, separados por comas.', completo: true })}
+        {datos.ingredientesActivos.map((ingrediente, i) => (
+          <div key={i} className="ff-campo ff-campo--completo mant-ingrediente">
+            <label htmlFor={`ins-ingrediente-${i}`}>{`Ingrediente activo ${i + 1}`}</label>
+            <div className="mant-ingrediente__fila">
+              <input id={`ins-ingrediente-${i}`} type="text" value={ingrediente.nombre} onChange={(e) => setIngrediente(i, { nombre: e.target.value })} />
+              <input
+                type="text"
+                aria-label={`Concentración del ingrediente ${i + 1}`}
+                placeholder="Concentración"
+                value={ingrediente.concentracion}
+                onChange={(e) => setIngrediente(i, { concentracion: e.target.value })}
+              />
+              <button
+                type="button"
+                className="mant-enlace"
+                aria-label={`Quitar ingrediente activo ${i + 1}`}
+                onClick={() => set('ingredientesActivos', datos.ingredientesActivos.filter((_, j) => j !== i))}
+              >
+                Quitar
+              </button>
+            </div>
+          </div>
+        ))}
+        <div className="ff-campo ff-campo--completo">
+          <button type="button" className="mant-enlace" onClick={() => set('ingredientesActivos', [...datos.ingredientesActivos, { nombre: '', concentracion: '' }])}>
+            Agregar ingrediente activo
+          </button>
+        </div>
       </Bloque>
 
       <Bloque titulo="Anexos del PDF">
