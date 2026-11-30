@@ -130,7 +130,9 @@ describe('Rutas protegidas por autenticación y roles (GAF-93)', () => {
         (r) =>
           r.ruta.startsWith('/api/mantenimiento/') &&
           r.metodo !== 'GET' &&
-          r.ruta !== '/api/mantenimiento/storage/download-url',
+          r.ruta !== '/api/mantenimiento/storage/download-url' &&
+          // El técnico sube sus evidencias; solo con claves de su inspección (ver prueba siguiente).
+          r.ruta !== '/api/mantenimiento/storage/upload-url',
       );
       expect(escrituras.length).toBeGreaterThanOrEqual(25);
 
@@ -141,6 +143,15 @@ describe('Rutas protegidas por autenticación y roles (GAF-93)', () => {
 
       const conteo = await app.db.query('SELECT (SELECT COUNT(*) FROM clientes) + (SELECT COUNT(*) FROM personal) AS total');
       expect(Number(conteo.rows[0].total)).toBe(0);
+    });
+
+    it('el Técnico solo sube evidencias con clave de inspección: cualquier otra clave recibe 403', async () => {
+      const ruta = protegidas.find((r) => r.ruta === '/api/mantenimiento/storage/upload-url')!;
+      const res = await request(app.baseUrl)
+        .post(ruta.ruta)
+        .set(autorizacion('TECNICO_OPERADOR'))
+        .send({ key: 'fichas/otra-cosa.pdf', contentType: 'application/pdf' });
+      esperarRechazoSinDatos(res, 403, 'POST upload-url con clave ajena como técnico');
     });
 
     it('el Supervisor no crea clientes ni proyectos: recibe 403 y no se guarda nada', async () => {
