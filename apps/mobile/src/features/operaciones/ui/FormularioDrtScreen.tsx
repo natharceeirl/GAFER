@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
   ActaServicioDrt,
+  ActaServicioDrtBorrador,
   ActaServicioDrtSchema,
   ActividadDrt,
   ActividadDrtSchema,
@@ -93,6 +94,19 @@ function fechaActualIso(): string {
   return `${year}-${month}-${day}`;
 }
 
+/** Texto de un campo numérico: vacío mientras el técnico no lo haya llenado. */
+function textoNumero(valor: number | undefined): string {
+  return valor === undefined ? '' : String(valor);
+}
+
+/** Número de un campo: undefined si el texto está vacío o no es un número (no se inventa un 0). */
+function numeroOVacio(texto: string): number | undefined {
+  const limpio = texto.trim().replace(',', '.');
+  if (limpio === '') return undefined;
+  const n = Number(limpio);
+  return Number.isFinite(n) ? n : undefined;
+}
+
 function horaActualIso(): string {
   const d = new Date();
   const hours = String(d.getHours()).padStart(2, '0');
@@ -112,47 +126,32 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({ onVolv
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
 
   // Inicializar estado del acta con datos guardados previamente o plantilla inicial
-  const servicioIdInicial = borrador?.servicioId || '00000000-0000-0000-0000-000000000001';
+  const servicioIdInicial = borrador?.servicioId ?? '';
 
-  const [acta, setActa] = useState<ActaServicioDrt>(() => {
+  const [acta, setActa] = useState<ActaServicioDrtBorrador>(() => {
     if (borrador?.datosDrt) {
       return borrador.datosDrt;
     }
 
-    const estacionesIniciales: ItemEstacionPlanilla[] = Array.from({ length: 5 }, (_, i) => ({
-      numero: i + 1,
-      estado: 'SIN_ACTIVIDAD',
-      consumoGramos: 0,
-      repuestoGramos: 0,
-    }));
-
+    // Nada se completa por defecto: lo que el técnico no llena queda vacío y bloquea el cierre del acta.
     return {
       servicioId: servicioIdInicial,
-      clienteRazonSocial: borrador?.clienteRazonSocial || 'Cliente Asignado',
-      sedeDireccion: borrador?.sedeNombre || 'Sede Principal',
+      clienteRazonSocial: borrador?.clienteRazonSocial ?? '',
+      sedeDireccion: borrador?.sedeNombre ?? '',
       fecha: fechaActualIso(),
-      areaTratadaM2: 500,
-      horaInicio: '08:30',
-      horaTermino: '11:00',
-      actividad: 'MONITOREO',
-      tipoCebo: 'BLOQUE_10G',
-      cebosInstalados: 20,
-      cebosConsumidos: 0,
-      cebosRepuestos: 0,
-      tipoTrampa: 'MECANICA',
-      trampasInstaladas: 5,
-      trampasActivadas: 0,
+      horaInicio: '',
+      horaTermino: '',
       roedoresDetectados: [],
       resultadosRecomendaciones: '',
       observacionesCliente: '',
       firmas: {
-        personalResponsableNombre: usuario ? `${usuario.nombres} ${usuario.apellidos}` : 'Técnico Operador',
-        personalResponsableCargo: usuario?.cargo || 'Técnico Saneamiento',
+        personalResponsableNombre: usuario ? `${usuario.nombres} ${usuario.apellidos}` : '',
+        personalResponsableCargo: usuario?.cargo ?? '',
         clienteConformidadNombre: '',
         clienteConformidadCargo: '',
         fecha: fechaActualIso(),
       },
-      planillaEstaciones: estacionesIniciales,
+      planillaEstaciones: [],
     };
   });
 
@@ -184,8 +183,12 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({ onVolv
 
   // Guarda el acta en SQLite. Devuelve false si no quedó en disco (el store expone el error).
   const guardarActa = useCallback(
-    async (actaAGuardar: ActaServicioDrt): Promise<boolean> => {
+    async (actaAGuardar: ActaServicioDrtBorrador): Promise<boolean> => {
       if (finalizandoRef.current || finalizadoRef.current) {
+        return false;
+      }
+      // Sin visita iniciada no hay a qué servicio asociar el acta: no se guarda bajo un id inventado.
+      if (!actaAGuardar.servicioId) {
         return false;
       }
       const promesa = actualizarDrt(actaAGuardar, {
@@ -460,8 +463,6 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({ onVolv
         nuevas.push({
           numero: ultimoNumero + i,
           estado: 'SIN_ACTIVIDAD',
-          consumoGramos: 0,
-          repuestoGramos: 0,
         });
       }
       return {
@@ -542,9 +543,9 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({ onVolv
                 <Text style={styles.campoEtiqueta}>Área Tratada (m²):</Text>
                 <TextInput
                   style={styles.inputTexto}
-                  value={acta.areaTratadaM2 ? String(acta.areaTratadaM2) : ''}
+                  value={textoNumero(acta.areaTratadaM2)}
                   keyboardType="numeric"
-                  onChangeText={(t) => setActa((p) => ({ ...p, areaTratadaM2: Number(t) || 0 }))}
+                  onChangeText={(t) => setActa((p) => ({ ...p, areaTratadaM2: numeroOVacio(t) }))}
                   placeholder="Ej. 1200"
                 />
               </View>
@@ -617,27 +618,27 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({ onVolv
                 <Text style={styles.campoEtiqueta}>Instalados:</Text>
                 <TextInput
                   style={styles.inputTexto}
-                  value={String(acta.cebosInstalados)}
+                  value={textoNumero(acta.cebosInstalados)}
                   keyboardType="numeric"
-                  onChangeText={(t) => setActa((p) => ({ ...p, cebosInstalados: Number(t) || 0 }))}
+                  onChangeText={(t) => setActa((p) => ({ ...p, cebosInstalados: numeroOVacio(t) }))}
                 />
               </View>
               <View style={styles.columnaTres}>
                 <Text style={styles.campoEtiqueta}>Consumidos:</Text>
                 <TextInput
                   style={styles.inputTexto}
-                  value={String(acta.cebosConsumidos)}
+                  value={textoNumero(acta.cebosConsumidos)}
                   keyboardType="numeric"
-                  onChangeText={(t) => setActa((p) => ({ ...p, cebosConsumidos: Number(t) || 0 }))}
+                  onChangeText={(t) => setActa((p) => ({ ...p, cebosConsumidos: numeroOVacio(t) }))}
                 />
               </View>
               <View style={styles.columnaTres}>
                 <Text style={styles.campoEtiqueta}>Repuestos:</Text>
                 <TextInput
                   style={styles.inputTexto}
-                  value={String(acta.cebosRepuestos)}
+                  value={textoNumero(acta.cebosRepuestos)}
                   keyboardType="numeric"
-                  onChangeText={(t) => setActa((p) => ({ ...p, cebosRepuestos: Number(t) || 0 }))}
+                  onChangeText={(t) => setActa((p) => ({ ...p, cebosRepuestos: numeroOVacio(t) }))}
                 />
               </View>
             </View>
@@ -676,18 +677,18 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({ onVolv
                 <Text style={styles.campoEtiqueta}>Trampas Instaladas:</Text>
                 <TextInput
                   style={styles.inputTexto}
-                  value={String(acta.trampasInstaladas)}
+                  value={textoNumero(acta.trampasInstaladas)}
                   keyboardType="numeric"
-                  onChangeText={(t) => setActa((p) => ({ ...p, trampasInstaladas: Number(t) || 0 }))}
+                  onChangeText={(t) => setActa((p) => ({ ...p, trampasInstaladas: numeroOVacio(t) }))}
                 />
               </View>
               <View style={styles.columnaInput}>
                 <Text style={styles.campoEtiqueta}>Trampas Activadas:</Text>
                 <TextInput
                   style={styles.inputTexto}
-                  value={String(acta.trampasActivadas)}
+                  value={textoNumero(acta.trampasActivadas)}
                   keyboardType="numeric"
-                  onChangeText={(t) => setActa((p) => ({ ...p, trampasActivadas: Number(t) || 0 }))}
+                  onChangeText={(t) => setActa((p) => ({ ...p, trampasActivadas: numeroOVacio(t) }))}
                 />
               </View>
             </View>

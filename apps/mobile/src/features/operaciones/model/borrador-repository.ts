@@ -5,7 +5,7 @@
  */
 
 import {
-  ActaServicioDrt,
+  ActaServicioDrtBorrador,
   ActaServicioDrtSchema,
   OperacionSync,
   OperacionSyncSchema,
@@ -37,7 +37,7 @@ export class BorradorRepository {
   }
 
   private mapearFilaABorrador(fila: FilaBorradorDb): BorradorInspeccion {
-    let datosDrt: ActaServicioDrt | undefined;
+    let datosDrt: ActaServicioDrtBorrador | undefined;
     if (fila.datos_json) {
       try {
         datosDrt = JSON.parse(fila.datos_json);
@@ -127,7 +127,7 @@ export class BorradorRepository {
    * Guarda de forma durable el formulario completo del Acta de Servicio DRT (§2.4).
    */
   async guardarDrt(
-    acta: ActaServicioDrt,
+    acta: ActaServicioDrtBorrador,
     metadata?: MetadataBorrador,
   ): Promise<BorradorInspeccion> {
     const db = this.getDb();
@@ -190,7 +190,7 @@ export class BorradorRepository {
    * y remueve el borrador activo localmente para dejar el terminal listo para el siguiente servicio.
    */
   async finalizarYEncolarDrt(
-    acta: ActaServicioDrt,
+    acta: ActaServicioDrtBorrador,
     usuarioId: string,
     deviceId = 'device-mobile-local',
   ): Promise<{ operationId: string }> {
