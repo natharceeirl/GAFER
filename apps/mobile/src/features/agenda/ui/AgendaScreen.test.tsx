@@ -26,6 +26,7 @@ import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sq
 import { MobileApiClient, ErrorDeConexion } from '../../../shared/api/api-client';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import { useAgendaStore } from '../model/agenda';
+import { crearVisitasDePrueba } from '../model/agenda.fixtures';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
 import { AgendaScreen } from './AgendaScreen';
 
@@ -34,6 +35,11 @@ const TECNICO_UUID = '33333333-3333-4000-8000-000000000001';
 describe('AgendaScreen (F1, F3, F6)', () => {
   beforeEach(async () => {
     rnTools.reset();
+    // La agenda llega del servidor: aquí se simula con las visitas de prueba de hoy.
+    vi.spyOn(MobileApiClient.prototype, 'obtenerAgenda').mockImplementation(async (fecha: string) => ({
+      fecha,
+      visitas: crearVisitasDePrueba(fecha, TECNICO_UUID) as never,
+    }));
     await cerrarBaseDeDatos();
     await inicializarBaseDeDatos();
     useAgendaStore.getState().reiniciarEstado();
@@ -80,6 +86,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       testRuntime.render(AgendaScreen);
       await flushMicrotasks();
 
+      await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
       const visita = useAgendaStore.getState().items[0];
       expect(visita).toBeDefined();
 
@@ -117,7 +124,8 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     testRuntime.render(AgendaScreen);
     await flushMicrotasks();
 
-    const visita = useAgendaStore.getState().items[0];
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
+      const visita = useAgendaStore.getState().items[0];
     await cerrarBaseDeDatos();
 
     const botonIniciar = testRuntime.getByTestId(`boton-atender-${visita.id}`);
@@ -160,7 +168,8 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     testRuntime.render(AgendaScreen);
     await flushMicrotasks();
 
-    const visita = useAgendaStore.getState().items[0];
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
+      const visita = useAgendaStore.getState().items[0];
     await (testRuntime.getByTestId(`boton-atender-${visita.id}`).props.onPress as () => Promise<void>)();
     await flushMicrotasks();
 

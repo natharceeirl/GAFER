@@ -1,0 +1,84 @@
+/**
+ * operaciones-agenda.e2e-spec.ts
+ * GAF-112 contra PostgreSQL real: GET /operaciones/agenda devuelve las visitas del día validadas contra el contrato,
+ * con el técnico viendo solo las suyas y las abiertas.
+ */
+import { randomUUID } from 'crypto';
+import { AgendaResponseSchema } from '@gafer/contracts';
+import { createTestApp, TestApp } from '../support/app';
+import { autorizacion } from '../support/auth';
+import { resetDb } from '../support/db';
+import { Api, api, crearEscenario } from '../support/fixtures';
+
+describe('GAF-112: agenda del técnico (PostgreSQL E2E)', () => {
+  let t: TestApp;
+  let http: Api;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    http = api(t.baseUrl);
+  });
+  beforeEach(async () => {
+    await resetDb(t.db);
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  async function visita(esc: { clienteId: string; proyectoId: string; servicioId: string }, titular: string | null, fecha: string, hora: string) {
+    const id = randomUUID();
+    await t.db.query(
+      `INSERT INTO visitas (id, cliente_id, proyecto_id, servicio_id, tecnico_titular_id, fecha, hora) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [id, esc.clienteId, esc.proyectoId, esc.servicioId, titular, fecha, hora],
+    );
+    return id;
+  }
+
+  it('el técnico ve sus visitas y las abiertas del día, no las de otro ni las de otra fecha', async () => {
+    const esc = await crearEscenario(http);
+    const otro = await crearEscenario(http);
+    const propia = await visita(esc, esc.tecnicoId, '2026-11-30', '09:30:00');
+    const abierta = await visita(esc, null, '2026-11-30', '08:00:00');
+    await visita(esc, otro.tecnicoId, '2026-11-30', '10:00:00');
+    await visita(esc, esc.tecnicoId, '2026-12-01', '09:00:00');
+
+    const res = await http.get('/operaciones/agenda?fecha=2026-11-30', autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId, usuario: 'JPEREZ' }));
+    expect(res.status).toBe(200);
+    const cuerpo = AgendaResponseSchema.parse(res.body);
+    expect(cuerpo.visitas.map((v) => v.id)).toEqual([abierta, propia]);
+    expect(cuerpo.visitas.map((v) => v.hora)).toEqual(['08:00', '09:30']);
+    expect(cuerpo.visitas[1].fecha).toBe('2026-11-30');
+    expect(cuerpo.visitas[1].tecnicoTitularNombre).toBe('Juan Perez Gomez');
+    expect(cuerpo.visitas[0].tecnicoTitularNombre).toBeNull();
+    expect(cuerpo.visitas[1].servicioTipo).toBe('DRT');
+    expect(cuerpo.visitas[1].sedeNombre).toMatch(/^PLANTA_/);
+  });
+
+  it('incluye insumos y equipos autorizados con su dosis', async () => {
+    const esc = await crearEscenario(http);
+    await t.db.query(`UPDATE servicios_contratados SET insumos_autorizados = $2::jsonb, equipos_autorizados = $3::jsonb WHERE id = $1`, [
+      esc.servicioId,
+      JSON.stringify([esc.insumoId]),
+      JSON.stringify([esc.equipoId]),
+    ]);
+    await visita(esc, esc.tecnicoId, '2026-11-30', '09:00:00');
+
+    const res = await http.get('/operaciones/agenda?fecha=2026-11-30', autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId, usuario: 'JPEREZ' }));
+    const [v] = AgendaResponseSchema.parse(res.body).visitas;
+    expect(v.insumosAutorizados).toHaveLength(1);
+    expect(v.insumosAutorizados[0]).toMatchObject({ insumoId: esc.insumoId, dosisReferencial: '5 ml/L', unidadMedida: 'L' });
+    expect(v.equiposAutorizados[0]).toMatchObject({ id: esc.equipoId });
+  });
+
+  it('administración ve todas las del día; sin fecha o con fecha inválida responde 400', async () => {
+    const esc = await crearEscenario(http);
+    const otro = await crearEscenario(http);
+    await visita(esc, esc.tecnicoId, '2026-11-30', '09:00:00');
+    await visita(otro, otro.tecnicoId, '2026-11-30', '10:00:00');
+
+    const todas = await http.get('/operaciones/agenda?fecha=2026-11-30');
+    expect(AgendaResponseSchema.parse(todas.body).visitas).toHaveLength(2);
+    expect((await http.get('/operaciones/agenda')).status).toBe(400);
+    expect((await http.get('/operaciones/agenda?fecha=ayer')).status).toBe(400);
+  });
+});

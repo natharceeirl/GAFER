@@ -35,6 +35,7 @@ import { ArchivosLocalRepository } from '../model/archivos-local.repository';
 import { BorradorRepository } from '../model/borrador-repository';
 import { useBorradorStore } from '../model/use-borrador-store';
 import { FormularioDrtScreen } from './FormularioDrtScreen';
+import { crearFuenteDePrueba } from '../../agenda/model/agenda.fixtures';
 
 const TECNICO_UUID = '33333333-3333-4000-8000-000000000001';
 const SERVICIO_UUID = 'd1111111-1111-4000-8000-000000000001';
@@ -315,7 +316,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
   });
 
   it('flujo completo desde visita semilla de agenda hasta finalizar y encolar OperacionSync válida (F3, F5)', async () => {
-    await useAgendaStore.getState().cargarAgenda(TECNICO_UUID);
+    await useAgendaStore.getState().cargarAgenda(TECNICO_UUID, crearFuenteDePrueba(TECNICO_UUID));
     const primeraVisita = useAgendaStore.getState().items[0];
     const iniciada = await useAgendaStore.getState().iniciarAtencionVisita(primeraVisita.id);
     expect(iniciada).toBe(true);

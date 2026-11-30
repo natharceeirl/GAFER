@@ -5,7 +5,7 @@
 
 import { SqliteDatabasePort } from './database-port';
 
-export const ESQUEMA_VERSION_ACTUAL = 3;
+export const ESQUEMA_VERSION_ACTUAL = 4;
 
 export interface Migracion {
   version: number;
@@ -190,6 +190,21 @@ export const MIGRACIONES: Migracion[] = [
 
         CREATE INDEX IF NOT EXISTS idx_borradores_usuario_actualizado
           ON borradores_inspeccion(usuario_id, actualizado_en);
+      `);
+    },
+  },
+  {
+    version: 4,
+    descripcion: 'Agenda del técnico: última agenda recibida del servidor por usuario y fecha, para trabajar sin conexión (GAF-112)',
+    ejecutar: async (db: SqliteDatabasePort) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS agenda_cache (
+          usuario_id TEXT NOT NULL,
+          fecha TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          actualizado_en TEXT NOT NULL,
+          PRIMARY KEY (usuario_id, fecha)
+        );
       `);
     },
   },

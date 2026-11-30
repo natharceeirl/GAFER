@@ -66,6 +66,7 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['PATCH /api/mantenimiento/configuracion', 'A'],
   ['GET /api/mantenimiento/auditoria', 'A'],
   // Operaciones
+  ['GET /api/operaciones/agenda', 'AST'],
   ['POST /api/operaciones/inspecciones', 'AST'],
   ['GET /api/operaciones/inspecciones', 'AST'],
   ['GET /api/operaciones/inspecciones/mis-servicios', 'AST'],
@@ -118,6 +119,7 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
       'AuthController',
       'MantenimientoController',
       'OperacionesController',
+      'AgendaController',
       'DocumentosController',
       'ClienteExpedienteController',
       'MapaMurinoController',
