@@ -22,6 +22,8 @@ import {
   ModoFiltroAgenda,
 } from '../model/agenda';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
+import { useSincronizacionStore } from '../../operaciones/model/use-sincronizacion-store';
+import { describirSincronizacion } from '../../operaciones/model/estado-sincronizacion';
 import { FormularioDrtScreen, FormularioCampoScreen, DetalleServicioCerradoModal } from '../../operaciones';
 import {
   etiquetaEstadoInspeccion,
@@ -52,6 +54,8 @@ export const AgendaScreen: React.FC = () => {
   } = useAgendaStore();
 
   const borrador = useBorradorStore((state) => state.borrador);
+  const sincronizando = useSincronizacionStore((state) => state.sincronizando);
+  const resultadosSync = useSincronizacionStore((state) => state.resultados);
   const limpiarBorrador = useBorradorStore((state) => state.limpiar);
   const descargarBorrador = useBorradorStore((state) => state.descargarDeMemoria);
   const errorPersistencia = useBorradorStore((state) => state.errorPersistencia);
@@ -216,6 +220,17 @@ export const AgendaScreen: React.FC = () => {
         <Text style={styles.sedeNombre}>{item.sedeNombre}</Text>
         <Text style={styles.direccionTexto}>{item.sedeDireccion}</Text>
         <Text style={styles.servicioTexto}>{item.servicioTipo}</Text>
+        {(() => {
+          const sync = describirSincronizacion(resultadosSync[item.servicioId]);
+          return sync ? (
+            <Text
+              testID={`estado-sync-${item.id}`}
+              style={[styles.estadoSyncTexto, sync.tono === 'ok' && styles.estadoSyncOk, sync.tono === 'error' && styles.estadoSyncError]}
+            >
+              {sync.texto}
+            </Text>
+          ) : null;
+        })()}
 
         {item.observaciones ? (
           <Text style={styles.observacionesTexto} numberOfLines={2}>
@@ -445,6 +460,10 @@ export const AgendaScreen: React.FC = () => {
           mensaje={error}
           style={styles.alertaMensaje}
         />
+      ) : null}
+
+      {sincronizando ? (
+        <AlertBanner tipo="info" mensaje="Enviando al servidor…" style={styles.alertaMensaje} />
       ) : null}
 
       {agendaDesactualizada ? (
@@ -907,6 +926,18 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: TOKENS.inkFaint,
     marginBottom: 6,
+  },
+  estadoSyncTexto: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: TOKENS.naranja,
+    marginTop: 4,
+  },
+  estadoSyncOk: {
+    color: TOKENS.verde,
+  },
+  estadoSyncError: {
+    color: TOKENS.rojo,
   },
   servicioTexto: {
     fontSize: 12,

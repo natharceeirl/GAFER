@@ -1,0 +1,42 @@
+import type { ResultadoSincronizacionServicio } from './sincronizador';
+
+export type TonoSincronizacion = 'ok' | 'espera' | 'error';
+
+export interface DescripcionSincronizacion {
+  texto: string;
+  tono: TonoSincronizacion;
+}
+
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+/**
+ * Lo que el técnico necesita saber de un servicio tras la última pasada de sincronización (GAF-111): si llegó al
+ * servidor, si faltan archivos, si el servicio se cerró y cómo quedó el Mapa Murino. null si no hay nada que decir.
+ */
+export function describirSincronizacion(r: ResultadoSincronizacionServicio | undefined): DescripcionSincronizacion | null {
+  if (!r || r.estado === 'SIN_PENDIENTES') return null;
+
+  switch (r.estado) {
+    case 'ARCHIVOS_PENDIENTES': {
+      const faltan = r.archivosFallidos?.length ?? 0;
+      return {
+        tono: 'espera',
+        texto: `Faltan subir ${plural(faltan, 'archivo', 'archivos')}: se reintenta solo al recuperar señal.`,
+      };
+    }
+    case 'INSPECCION_CERRADA':
+      return { tono: 'error', texto: 'El servicio ya está cerrado en el servidor: no admite más cambios.' };
+    case 'ERROR':
+      return { tono: 'espera', texto: 'No se pudo enviar todavía: se reintenta solo.' };
+    case 'SINCRONIZADO': {
+      const partes = ['Enviado al servidor'];
+      if (r.mapa?.estado === 'ACTUALIZADO') partes.push('mapa murino actualizado');
+      if (r.mapa?.estado === 'PENDIENTE') {
+        partes.push(`mapa murino pendiente${r.mapa.motivos.length ? ` (${r.mapa.motivos.join('; ')})` : ''}`);
+      }
+      if (r.conflictos) partes.push(`${plural(r.conflictos, 'conflicto', 'conflictos')} por revisar`);
+      const requiereAtencion = r.mapa?.estado === 'PENDIENTE' || Boolean(r.conflictos);
+      return { tono: requiereAtencion ? 'espera' : 'ok', texto: `${partes.join(' · ')}.` };
+    }
+  }
+}
