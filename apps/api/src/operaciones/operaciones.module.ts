@@ -9,16 +9,22 @@ import { KyselyInspeccionRepository } from './infrastructure/adapters/kysely-ins
 import { MantenimientoModule } from '../mantenimiento/mantenimiento.module';
 import { MapaMurinoModule } from '../mapa-murino/mapa-murino.module';
 import { ProyectarSyncEnMapaUseCase } from '../mapa-murino/application/proyectar-sync-en-mapa.usecase';
+import { AgendaController } from './infrastructure/agenda.controller';
+import { ListarAgendaUseCase } from './application/listar-agenda.usecase';
+import { AGENDA_REPOSITORY } from './domain/ports/agenda.repository';
+import { KyselyAgendaRepository } from './infrastructure/adapters/kysely-agenda.repository';
 import { MAPA_SYNC_PORT } from './domain/ports/mapa-sync.port';
 
 @Module({
   imports: [MantenimientoModule, MapaMurinoModule],
-  controllers: [OperacionesController],
+  controllers: [OperacionesController, AgendaController],
   providers: [
     RegistrarInspeccionUseCase,
     CerrarInspeccionUseCase,
     ObtenerInspeccionUseCase,
     SincronizarInspeccionUseCase,
+    ListarAgendaUseCase,
+    { provide: AGENDA_REPOSITORY, useClass: KyselyAgendaRepository },
     { provide: INSPECCION_REPOSITORY, useClass: KyselyInspeccionRepository },
     // Las estaciones sincronizadas desde el campo se llevan al Mapa Murino de la visita (GAF-62).
     { provide: MAPA_SYNC_PORT, useExisting: ProyectarSyncEnMapaUseCase },
