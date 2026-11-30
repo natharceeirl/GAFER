@@ -396,6 +396,7 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
       clienteRazonSocial: 'ALICORP S.A.A.',
       sedeDireccion: 'PLANTA_CALLAO',
       fecha: '2026-11-03',
+      areaTratadaM2: 300,
       horaInicio: '08:30',
       horaTermino: '10:30',
       actividad: 'MONITOREO',

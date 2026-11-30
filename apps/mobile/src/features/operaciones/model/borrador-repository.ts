@@ -5,7 +5,7 @@
  */
 
 import {
-  ActaServicioDrt,
+  ActaServicioDrtBorrador,
   ActaServicioDrtSchema,
   OperacionSync,
   OperacionSyncSchema,
@@ -21,7 +21,7 @@ import {
 } from './formulario-campo';
 
 interface DatosBorradorJson {
-  datosDrt?: ActaServicioDrt;
+  datosDrt?: ActaServicioDrtBorrador;
   datosCampo?: FormularioCampo;
   configServicio?: ConfigServicioBorrador;
 }
@@ -39,7 +39,7 @@ function parsearDatosJson(raw: string | null): DatosBorradorJson {
 
     if ('datosDrt' in parsed || 'datosCampo' in parsed || 'configServicio' in parsed) {
       return {
-        datosDrt: parsed.datosDrt as ActaServicioDrt | undefined,
+        datosDrt: parsed.datosDrt as ActaServicioDrtBorrador | undefined,
         datosCampo: parsed.datosCampo as FormularioCampo | undefined,
         configServicio: parsed.configServicio as ConfigServicioBorrador | undefined,
       };
@@ -47,7 +47,7 @@ function parsearDatosJson(raw: string | null): DatosBorradorJson {
 
     // Retrocompatibilidad con filas guardadas sin envoltorio compuesto.
     if (parsed.planillaEstaciones || parsed.actividad) {
-      return { datosDrt: parsed as ActaServicioDrt };
+      return { datosDrt: parsed as ActaServicioDrtBorrador };
     }
     if (parsed.insumos || parsed.metodos || parsed.clienteRazon) {
       return { datosCampo: parsed as FormularioCampo };
@@ -182,7 +182,7 @@ export class BorradorRepository {
    * Preserva `datosCampo` y `configServicio` coexistentes para el mismo `(servicio_id, usuario_id)`.
    */
   async guardarDrt(
-    acta: ActaServicioDrt,
+    acta: ActaServicioDrtBorrador,
     metadata?: MetadataBorrador,
   ): Promise<BorradorInspeccion> {
     return this.guardarFormulario({
@@ -236,7 +236,7 @@ export class BorradorRepository {
     numeroOrden?: string;
     servicioTipo?: string;
     observaciones: string;
-    datosDrt?: ActaServicioDrt;
+    datosDrt?: ActaServicioDrtBorrador;
     datosCampo?: FormularioCampo;
     configServicio?: ConfigServicioBorrador;
   }): Promise<BorradorInspeccion> {
@@ -330,7 +330,7 @@ export class BorradorRepository {
    * y remueve el borrador activo localmente para dejar el terminal listo para el siguiente servicio.
    */
   async finalizarYEncolarDrt(
-    acta: ActaServicioDrt,
+    acta: ActaServicioDrtBorrador,
     usuarioId: string,
     deviceId = 'device-mobile-local',
   ): Promise<{ operationId: string }> {
