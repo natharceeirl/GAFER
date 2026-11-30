@@ -303,4 +303,63 @@ export class MobileApiClient {
       );
     }
   }
+
+  /**
+   * Pide una URL prefirmada para subir un archivo al almacenamiento (POST /api/mantenimiento/storage/upload-url).
+   */
+  async solicitarUrlSubida(
+    key: string,
+    contentType: string,
+    token?: string,
+  ): Promise<{ key: string; uploadUrl: string }> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    let response: Response;
+    try {
+      response = await this.fetchFn(`${this.activeBaseUrl}/api/mantenimiento/storage/upload-url`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ key, contentType }),
+      });
+    } catch {
+      throw new ErrorDeConexion(`No se pudo conectar para solicitar la subida en ${this.activeBaseUrl}`);
+    }
+    if (!response.ok) {
+      let errorData: any = null;
+      try {
+        errorData = await response.json();
+      } catch {
+        // sin cuerpo JSON
+      }
+      throw new ApiError(
+        errorData?.message || `Error al solicitar la URL de subida (${response.status})`,
+        response.status,
+        errorData,
+      );
+    }
+    const datos = (await response.json()) as { key?: string; uploadUrl?: string };
+    if (!datos?.uploadUrl) throw new ApiError('Respuesta inválida al solicitar la URL de subida', 502);
+    return { key: datos.key ?? key, uploadUrl: datos.uploadUrl };
+  }
+
+  /** Sube los bytes a la URL prefirmada (PUT directo al almacenamiento). */
+  async subirAUrlPrefirmada(uploadUrl: string, bytes: Uint8Array, contentType: string): Promise<void> {
+    let response: Response;
+    try {
+      response = await this.fetchFn(uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType },
+        body: bytes as any,
+      });
+    } catch {
+      throw new ErrorDeConexion('No se pudo subir el archivo al almacenamiento.');
+    }
+    if (!response.ok) {
+      throw new ApiError(`El almacenamiento rechazó la subida (${response.status})`, response.status);
+    }
+  }
 }
