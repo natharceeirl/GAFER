@@ -305,6 +305,53 @@ export class MobileApiClient {
   }
 
   /**
+   * Devuelve la inspección del servidor para un servicio, creándola si todavía no existe.
+   * Si la inspección ya está cerrada no se crea otra: se informa el estado para que el teléfono la bloquee.
+   */
+  async asegurarInspeccion(
+    servicioId: string,
+    token?: string,
+  ): Promise<{ id: string; estado: string }> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const llamar = async (url: string, init: RequestInit): Promise<any> => {
+      let response: Response;
+      try {
+        response = await this.fetchFn(url, { ...init, headers });
+      } catch {
+        throw new ErrorDeConexion(`No se pudo conectar con ${this.activeBaseUrl}`);
+      }
+      if (!response.ok) {
+        let errorData: any = null;
+        try {
+          errorData = await response.json();
+        } catch {
+          // sin cuerpo JSON
+        }
+        throw new ApiError(
+          errorData?.message || `Error al consultar la inspección (${response.status})`,
+          response.status,
+          errorData,
+        );
+      }
+      try {
+        return await response.json();
+      } catch {
+        return null;
+      }
+    };
+
+    const base = `${this.activeBaseUrl}/api/operaciones/inspecciones`;
+    const existente = await llamar(`${base}?servicioId=${encodeURIComponent(servicioId)}`, { method: 'GET' });
+    if (existente?.id) return { id: existente.id, estado: existente.estado };
+
+    const creada = await llamar(base, { method: 'POST', body: JSON.stringify({ servicioId }) });
+    if (!creada?.id) throw new ApiError('Respuesta inválida al crear la inspección', 502);
+    return { id: creada.id, estado: creada.estado };
+  }
+
+  /**
    * Pide una URL prefirmada para subir un archivo al almacenamiento (POST /api/mantenimiento/storage/upload-url).
    */
   async solicitarUrlSubida(

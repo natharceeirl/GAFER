@@ -8,3 +8,5 @@ export * from './ui/DetalleServicioCerradoModal';
 export * from './ui/FormularioCampoScreen';
 export * from './ui/FirmaPadModal';
 export * from './model/archivos-uploader';
+export * from './model/sincronizador';
+export * from './model/use-sincronizacion-store';
