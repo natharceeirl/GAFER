@@ -43,6 +43,7 @@ export const AgendaScreen: React.FC = () => {
     items,
     sedesActivas,
     sedeSeleccionada,
+    visitaSeleccionada,
     cargando,
     error,
     agendaDesactualizada,
@@ -363,7 +364,10 @@ export const AgendaScreen: React.FC = () => {
   }
 
   if (modoFormularioDrt) {
-    return <FormularioDrtScreen onVolver={() => setModoFormularioDrt(false)} />;
+    return <FormularioDrtScreen
+        onVolver={() => setModoFormularioDrt(false)}
+        proyectoId={visitaSeleccionada?.proyectoId}
+      />;
   }
 
   return (

@@ -274,4 +274,26 @@ describe('MobileApiClient', () => {
       expect(err.statusCode).toBe(500);
     });
   });
+  describe('listarPlanos (GAF-111)', () => {
+    const plano = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', proyectoId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', nombre: 'Planta', puntos: [], cerrado: false };
+
+    it('pide los planos del proyecto con el token y valida la respuesta', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => [plano] });
+      const client = new MobileApiClient('http://test-server:3000', mockFetch as any);
+      expect(await client.listarPlanos(plano.proyectoId, 'jwt')).toEqual([plano]);
+      expect(mockFetch).toHaveBeenCalledWith(
+        `http://test-server:3000/api/mapa-murino/proyectos/${plano.proyectoId}/planos`,
+        expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer jwt' }) }),
+      );
+    });
+
+    it('distingue respuesta inválida, error del servidor y falta de conexión', async () => {
+      const malo = new MobileApiClient('http://s', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => [{ id: 1 }] }) as any);
+      await expect(malo.listarPlanos('p')).rejects.toBeInstanceOf(ApiError);
+      const e403 = new MobileApiClient('http://s', vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({}) }) as any);
+      await expect(e403.listarPlanos('p')).rejects.toMatchObject({ statusCode: 403 });
+      const caido = new MobileApiClient('http://s', vi.fn().mockRejectedValue(new Error('x')) as any);
+      await expect(caido.listarPlanos('p')).rejects.toBeInstanceOf(ErrorDeConexion);
+    });
+  });
 });
