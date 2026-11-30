@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { FechaSchema, HoraSchema } from './comun';
+import { TipoEstacionSchema } from './estacion';
+import { PuntoSchema } from './mapa';
 import { PorcentajeConsumoSchema, EstadoFisicoEstacionSchema } from './inspeccion';
 
 /**
@@ -69,6 +71,11 @@ export const ItemEstacionPlanillaSchema = z.object({
   estadoFisico: EstadoFisicoEstacionSchema.optional(),
   cantidadReposicion: z.number().nonnegative().optional(),
   esInstalacion: z.boolean().optional(),
+  // Ubicación en el Mapa Murino (GAF-62). Lo que no se declara no se envía: el servidor no inventa posiciones.
+  planoId: z.string().uuid().optional(),
+  posicion: PuntoSchema.optional(),
+  tipoEstacion: TipoEstacionSchema.optional(),
+  retirada: z.boolean().optional(),
 });
 export type ItemEstacionPlanilla = z.infer<typeof ItemEstacionPlanillaSchema>;
 

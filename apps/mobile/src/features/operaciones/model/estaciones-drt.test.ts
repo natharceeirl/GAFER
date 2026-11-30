@@ -316,8 +316,8 @@ describe('Estaciones DRT (§5.1, GAF-35)', () => {
   describe('validarEstacionesPlanilla', () => {
     it('pasa exitosamente para estaciones bien configuradas en primera visita', () => {
       const estaciones = [
-        estacionCompleta(1, { esInstalacion: true, estadoFisico: 'BUENAS_CONDICIONES' }),
-        estacionCompleta(2, { esInstalacion: true, estadoFisico: 'BUENAS_CONDICIONES' }),
+        estacionCompleta(1, { esInstalacion: true, tipoEstacion: 'CEBO_RATICIDA', estadoFisico: 'BUENAS_CONDICIONES' }),
+        estacionCompleta(2, { esInstalacion: true, tipoEstacion: 'CEBO_RATICIDA', estadoFisico: 'BUENAS_CONDICIONES' }),
       ];
 
       const res = validarEstacionesPlanilla(estaciones, true);
@@ -501,6 +501,31 @@ describe('Estaciones DRT (§5.1, GAF-35)', () => {
       expect(conConsumoFallback.huboConsumo).toBe(true);
       expect(conConsumoFallback.colorIcono).toBe('ROJO');
       expect(conConsumoFallback.colorAura).toBeUndefined();
+    });
+  });
+
+  describe('campos del Mapa Murino en el sync (GAF-62)', () => {
+    const PLANO = 'b1111111-1111-4111-8111-111111111111';
+
+    it('envía planoId, posición, tipo de estación y retiro solo cuando el técnico los declaró', () => {
+      const completa = construirPayloadEstacionSync(
+        estacionCompleta(1, { planoId: PLANO, posicion: { x: 120, y: 80 }, tipoEstacion: 'TRAMPA_MECANICA', retirada: true }),
+      );
+      expect(completa).toMatchObject({ planoId: PLANO, posicion: { x: 120, y: 80 }, tipoEstacion: 'TRAMPA_MECANICA', retirada: true });
+      expect(PayloadEstacionSyncSchema.safeParse(completa).success).toBe(true);
+
+      const sinMapa = construirPayloadEstacionSync(estacionCompleta(2));
+      for (const campo of ['planoId', 'posicion', 'tipoEstacion', 'retirada']) {
+        expect(sinMapa).not.toHaveProperty(campo);
+      }
+    });
+
+    it('al instalar una estación exige el tipo de estación (el servidor lo necesita para crearla en el mapa)', () => {
+      const sinTipo = validarEstacionesPlanilla([estacionCompleta(1, { esInstalacion: true })], true);
+      expect(sinTipo.valido).toBe(false);
+      expect(sinTipo.errores.join(' ')).toMatch(/tipo de estación/);
+      const conTipo = validarEstacionesPlanilla([estacionCompleta(1, { esInstalacion: true, tipoEstacion: 'CEBO_RATICIDA' })], true);
+      expect(conTipo.valido).toBe(true);
     });
   });
 });

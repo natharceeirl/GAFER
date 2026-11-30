@@ -74,6 +74,10 @@ export function crearEstacionDrt(
     estadoFisico: config?.estadoFisico,
     esInstalacion: config?.esInstalacion ?? false,
     observaciones: config?.observaciones ?? '',
+    ...(config?.planoId ? { planoId: config.planoId } : {}),
+    ...(config?.posicion ? { posicion: config.posicion } : {}),
+    ...(config?.tipoEstacion ? { tipoEstacion: config.tipoEstacion } : {}),
+    ...(config?.retirada ? { retirada: true } : {}),
   };
 }
 
@@ -300,6 +304,10 @@ export function validarEstacionesPlanilla(
       errores.push(`Estación #${est.numero}: Debe especificar una fecha de vencimiento válida (YYYY-MM-DD).`);
     }
 
+    if (est.esInstalacion && !est.tipoEstacion) {
+      errores.push(`Estación #${est.numero}: Debe indicar el tipo de estación (cebo raticida o trampa mecánica) al instalarla.`);
+    }
+
     if (!est.estadoFisico) {
       errores.push(`Estación #${est.numero}: Debe registrar el estado físico (Buenas / Malas condiciones).`);
     }
@@ -381,6 +389,11 @@ export function construirPayloadEstacionSync(
     vencimiento: est.vencimiento,
     estadoFisico: est.estadoFisico,
     esInstalacion,
+    // Mapa Murino: solo lo que el técnico declaró (planoId, posición, tipo de estación, retiro).
+    ...(est.planoId ? { planoId: est.planoId } : {}),
+    ...(est.posicion ? { posicion: est.posicion } : {}),
+    ...(est.tipoEstacion ? { tipoEstacion: est.tipoEstacion } : {}),
+    ...(est.retirada ? { retirada: true } : {}),
     colorIcono,
     ...(esInstalacion ? { colorAura: 'SIN_COLOR' as const } : {}),
     observaciones: est.observaciones ?? '',

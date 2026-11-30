@@ -507,6 +507,36 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({ onVolv
     }));
   };
 
+  const cambiarCampoEstacion = (numero: number, parche: Partial<ItemEstacionPlanilla>) => {
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((est) =>
+        est.numero === numero ? { ...est, ...parche } : est,
+      ),
+    }));
+  };
+
+  // Texto que el técnico escribe en cada coordenada; la posición solo se guarda cuando están las dos (no se inventan ceros).
+  const [posicionTexto, setPosicionTexto] = useState<Record<number, { x?: string; y?: string }>>({});
+
+  const textoPosicion = (est: ItemEstacionPlanilla, eje: 'x' | 'y'): string =>
+    posicionTexto[est.numero]?.[eje] ?? textoNumero(est.posicion?.[eje]);
+
+  const cambiarPosicionEstacion = (est: ItemEstacionPlanilla, eje: 'x' | 'y', texto: string) => {
+    const escrito = { ...posicionTexto[est.numero], [eje]: texto };
+    setPosicionTexto((prev) => ({ ...prev, [est.numero]: escrito }));
+    const x = numeroOVacio(escrito.x ?? textoNumero(est.posicion?.x));
+    const y = numeroOVacio(escrito.y ?? textoNumero(est.posicion?.y));
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((e) => {
+        if (e.numero !== est.numero) return e;
+        const { posicion: _anterior, ...resto } = e;
+        return x !== undefined && y !== undefined ? { ...resto, posicion: { x, y } } : resto;
+      }),
+    }));
+  };
+
   const cambiarCantidadGramosEstacion = (numero: number, gramos: number) => {
     setActa((prev) => ({
       ...prev,
@@ -1110,6 +1140,57 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({ onVolv
                       );
                     })}
                   </View>
+
+                  {/* Mapa Murino (GAF-62): lo que el técnico declara aquí viaja con la estación y llena el mapa */}
+                  <Text style={styles.campoEtiqueta}>Tipo de estación:</Text>
+                  <View style={styles.chipsContenedorCompacto}>
+                    {(['CEBO_RATICIDA', 'TRAMPA_MECANICA'] as const).map((tipo) => {
+                      const activo = est.tipoEstacion === tipo;
+                      return (
+                        <TouchableOpacity
+                          key={`tipo-${est.numero}-${tipo}`}
+                          testID={`chip-estacion-tipo-${est.numero}-${tipo}`}
+                          style={[styles.chipCompacto, activo && styles.chipCompactoActivoVerde]}
+                          onPress={() => cambiarCampoEstacion(est.numero, { tipoEstacion: tipo })}
+                        >
+                          <Text style={[styles.chipCompactoTexto, activo && styles.chipCompactoTextoActivo]}>
+                            {tipo === 'CEBO_RATICIDA' ? 'Cebo raticida' : 'Trampa mecánica'}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <View style={styles.filaInputs}>
+                    <View style={styles.columnaInput}>
+                      <Text style={styles.campoEtiqueta}>Posición X en el plano:</Text>
+                      <TextInput
+                        testID={`input-estacion-pos-x-${est.numero}`}
+                        style={styles.inputTexto}
+                        keyboardType="numeric"
+                        value={textoPosicion(est, 'x')}
+                        onChangeText={(t) => cambiarPosicionEstacion(est, 'x', t)}
+                      />
+                    </View>
+                    <View style={styles.columnaInput}>
+                      <Text style={styles.campoEtiqueta}>Posición Y en el plano:</Text>
+                      <TextInput
+                        testID={`input-estacion-pos-y-${est.numero}`}
+                        style={styles.inputTexto}
+                        keyboardType="numeric"
+                        value={textoPosicion(est, 'y')}
+                        onChangeText={(t) => cambiarPosicionEstacion(est, 'y', t)}
+                      />
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    testID={`toggle-estacion-retirada-${est.numero}`}
+                    style={[styles.chipCompacto, est.retirada && styles.chipCompactoActivoNaranja]}
+                    onPress={() => cambiarCampoEstacion(est.numero, { retirada: !est.retirada })}
+                  >
+                    <Text style={[styles.chipCompactoTexto, est.retirada && styles.chipCompactoTextoActivo]}>
+                      {est.retirada ? '✓ Estación retirada en esta visita' : 'Marcar como retirada'}
+                    </Text>
+                  </TouchableOpacity>
 
                   {/* Consumo (§5.1) */}
                   {!esPrimera ? (

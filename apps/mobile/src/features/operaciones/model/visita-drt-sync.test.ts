@@ -48,6 +48,7 @@ describe('Flujo E2E: Registro de Estaciones de Roedores y Sincronización (§5.1
         vencimiento: '2027-10-30',
         estadoFisico: 'BUENAS_CONDICIONES',
         esInstalacion: true,
+        tipoEstacion: 'CEBO_RATICIDA',
       }),
       crearEstacionDrt(2, {
         tipoCebo: 'BLOQUE_10G',
@@ -56,6 +57,7 @@ describe('Flujo E2E: Registro de Estaciones de Roedores y Sincronización (§5.1
         vencimiento: '2027-10-30',
         estadoFisico: 'BUENAS_CONDICIONES',
         esInstalacion: true,
+        tipoEstacion: 'TRAMPA_MECANICA',
       }),
     ];
 
