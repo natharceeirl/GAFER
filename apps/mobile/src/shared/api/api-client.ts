@@ -2,6 +2,8 @@ import {
   AgendaResponse,
   AgendaResponseSchema,
   LoginRequest,
+  Plano,
+  PlanoSchema,
   LoginResponse,
   LoginResponseSchema,
   ResumenServicioTecnico,
@@ -383,6 +385,38 @@ export class MobileApiClient {
     const creada = await llamar(base, { method: 'POST', body: JSON.stringify({ servicioId }) });
     if (!creada?.id) throw new ApiError('Respuesta inválida al crear la inspección', 502);
     return { id: creada.id, estado: creada.estado };
+  }
+
+  /** Planos del proyecto (GET /api/mapa-murino/proyectos/:id/planos) para ubicar las estaciones (GAF-111). */
+  async listarPlanos(proyectoId: string, token?: string): Promise<Plano[]> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
+    let response: Response;
+    try {
+      response = await this.fetchFn(
+        `${this.activeBaseUrl}/api/mapa-murino/proyectos/${encodeURIComponent(proyectoId)}/planos`,
+        { method: 'GET', headers, signal: controller.signal as any },
+      );
+    } catch {
+      throw new ErrorDeConexion(`No se pudo conectar para cargar los planos en ${this.activeBaseUrl}`);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+    if (!response.ok) {
+      let errorData: any = null;
+      try {
+        errorData = await response.json();
+      } catch {
+        // sin cuerpo JSON
+      }
+      throw new ApiError(errorData?.message || `Error al cargar los planos (${response.status})`, response.status, errorData);
+    }
+    const parsed = PlanoSchema.array().safeParse(await response.json());
+    if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al cargar los planos', 502);
+    return parsed.data;
   }
 
   /**

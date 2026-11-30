@@ -55,9 +55,16 @@ import { useAuthStore } from '../../auth/model/use-auth-store';
 import { useBorradorStore } from '../model/use-borrador-store';
 import { Button, AlertBanner } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
+import { MobileApiClient } from '../../../shared/api/api-client';
+import { PlanosCacheRepository } from '../model/planos-cache.repository';
+import { FuentePlanos, usePlanosProyecto } from '../model/use-planos-proyecto';
 
 interface FormularioDrtScreenProps {
   onVolver: () => void;
+  /** Proyecto (sede) de la visita: de ahí salen los planos donde se ubican las estaciones. */
+  proyectoId?: string;
+  /** Fuente de planos; por defecto el servidor con copia local. */
+  fuentePlanos?: FuentePlanos;
   archivosRepo?: ArchivosLocalRepository;
   capturadorFotos?: CapturadorFotosPort;
 }
@@ -140,10 +147,23 @@ function horaActualIso(): string {
 
 export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   onVolver,
+  proyectoId,
+  fuentePlanos,
   archivosRepo,
   capturadorFotos,
 }) => {
-  const { usuario } = useAuthStore();
+  const { usuario, token } = useAuthStore();
+  const fuentePlanosEfectiva = useMemo<FuentePlanos | undefined>(() => {
+    if (fuentePlanos) return fuentePlanos;
+    if (!proyectoId) return undefined;
+    const cliente = new MobileApiClient();
+    return {
+      obtener: (id) => cliente.listarPlanos(id, token || undefined),
+      cache: new PlanosCacheRepository(),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fuentePlanos, proyectoId, token]);
+  const { planos, desactualizados: planosDesactualizados } = usePlanosProyecto(proyectoId, fuentePlanosEfectiva);
   const borrador = useBorradorStore((state) => state.borrador);
   const revisionRemota = useBorradorStore((state) => state.revisionRemota);
   const actualizarDrt = useBorradorStore((state) => state.actualizarDrt);
@@ -755,6 +775,20 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
       planillaEstaciones: prev.planillaEstaciones.map((est) =>
         est.numero === numero ? actualizarEstadoFisicoEstacion(est, estadoFisico, undefined, meta) : est,
       ),
+    }));
+  };
+
+  /** Elegir de nuevo el mismo plano lo quita: la estación puede quedar sin plano, nada se asigna solo. */
+  const cambiarPlanoEstacion = (est: ItemEstacionPlanilla, planoId: string | undefined) => {
+    if (estaBloqueadaRef.current) return;
+    const meta = metaActualizacionEstacion();
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((e) => {
+        if (e.numero !== est.numero) return e;
+        const { planoId: _anterior, ...resto } = e;
+        return planoId ? { ...resto, planoId, ...meta } : { ...resto, ...meta };
+      }),
     }));
   };
 
@@ -1488,6 +1522,29 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                       );
                     })}
                   </View>
+                  {planos.length > 0 ? (
+                    <View>
+                      <Text style={styles.campoEtiqueta}>
+                        Plano{planosDesactualizados ? ' (lista guardada, sin conexión)' : ''}:
+                      </Text>
+                      <View style={styles.chipsContenedorCompacto}>
+                        {planos.map((plano) => {
+                          const activo = est.planoId === plano.id;
+                          return (
+                            <TouchableOpacity
+                              key={`plano-${est.numero}-${plano.id}`}
+                              testID={`chip-estacion-plano-${est.numero}-${plano.id}`}
+                              style={[styles.chipCompacto, activo && styles.chipCompactoActivoVerde]}
+                              disabled={estaBloqueada}
+                              onPress={() => cambiarPlanoEstacion(est, activo ? undefined : plano.id)}
+                            >
+                              <Text style={[styles.chipCompactoTexto, activo && styles.chipCompactoTextoActivo]}>{plano.nombre}</Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  ) : null}
                   <View style={styles.filaInputs}>
                     <View style={styles.columnaInput}>
                       <Text style={styles.campoEtiqueta}>Posición X en el plano:</Text>
