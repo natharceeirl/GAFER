@@ -85,6 +85,13 @@ function esErrorHttpPermanente(status: number): boolean {
   return [400, 404, 409, 410, 413, 422].includes(status);
 }
 
+export interface OpcionesEnvioLote {
+  /** Id con que se registraron las operaciones en el teléfono (el del servicio), si difiere del de la inspección. */
+  agregadoLocalId?: string;
+  /** Token de sesión del técnico. */
+  token?: string;
+}
+
 export class OutboxQueue {
   private cola: OutboxRecord[] = [];
   private readonly contadoresEnMemoria = new Map<string, number>();
@@ -387,16 +394,20 @@ export class OutboxQueue {
     inspeccionId: string,
     fetchFn: typeof fetch = fetch,
     onInspeccionCerrada?: (inspeccionId: string) => void | Promise<void>,
+    opciones?: OpcionesEnvioLote,
   ): Promise<LoteSyncResponse | null> {
     // Dentro de una inspección el orden lo da la secuencia, no la prioridad.
+    // En el teléfono las operaciones se agrupan por el id con que se registraron (el del servicio); al enviarlas
+    // se declaran con el id de la inspección del servidor.
+    const agregadoLocal = opciones?.agregadoLocalId ?? inspeccionId;
     const pendientes = this.obtenerPendientes()
-      .filter((r) => r.operacion.agregadoId === inspeccionId)
+      .filter((r) => r.operacion.agregadoId === agregadoLocal)
       .sort((a, b) => (a.aggregateSeq ?? 0) - (b.aggregateSeq ?? 0));
     if (pendientes.length === 0) return null;
 
     const loteRequest: LoteSyncRequest = {
       inspeccionId,
-      operaciones: pendientes.map((p) => p.operacion),
+      operaciones: pendientes.map((p) => ({ ...p.operacion, agregadoId: inspeccionId })),
     };
 
     let resBody: LoteSyncResponse;
@@ -405,7 +416,10 @@ export class OutboxQueue {
         `${apiUrl}/api/operaciones/inspecciones/${inspeccionId}/sincronizar`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(opciones?.token ? { Authorization: `Bearer ${opciones.token}` } : {}),
+          },
           body: JSON.stringify(loteRequest),
         },
       );

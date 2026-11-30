@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { StyleSheet, View, Text, ActivityIndicator, TouchableOpacity, AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuthStore } from './src/features/auth/model/use-auth-store';
 import { useBorradorStore } from './src/features/operaciones/model/use-borrador-store';
+import { useSincronizacionStore } from './src/features/operaciones/model/use-sincronizacion-store';
 import { inicializarBaseDeDatos } from './src/shared/db/sqlite';
 import { LoginScreen } from './src/features/auth/ui';
 import { AgendaScreen } from './src/features/agenda/ui';
@@ -72,6 +73,29 @@ function AppContent() {
       vigente = false;
     };
   }, [usuarioId, iniciando, errorAlmacenamiento]);
+
+  // 3. Sincronización: con sesión iniciada se envía lo pendiente al abrir, al volver a primer plano, cada minuto
+  //    y apenas el técnico encola algo. Sin señal falla en silencio y queda en el teléfono para el siguiente intento.
+  const token = useAuthStore((s) => s.token);
+  const colaEnvioPendiente = useBorradorStore((s) => s.colaEnvioPendiente);
+  useEffect(() => {
+    if (iniciando || errorAlmacenamiento || !usuarioId || !token || usuarioBorradorListo !== usuarioId) return;
+    const sincronizar = () => {
+      useSincronizacionStore
+        .getState()
+        .sincronizarAhora({ token, usuarioId })
+        .catch((error) => console.warn('Sincronización pendiente:', error));
+    };
+    sincronizar();
+    const intervalo = setInterval(sincronizar, 60_000);
+    const suscripcion = AppState.addEventListener('change', (estadoApp) => {
+      if (estadoApp === 'active') sincronizar();
+    });
+    return () => {
+      clearInterval(intervalo);
+      suscripcion.remove();
+    };
+  }, [iniciando, errorAlmacenamiento, usuarioId, token, usuarioBorradorListo, colaEnvioPendiente]);
 
   if (errorAlmacenamiento) {
     return (
