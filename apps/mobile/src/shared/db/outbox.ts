@@ -43,6 +43,7 @@ export interface OutboxRecord {
   operacion: OperacionSync;
   intentos: number;
   sincronizado: boolean;
+  rechazado?: boolean;
   ultimoError?: string;
   aggregateSeq?: number;
   priority?: string;
@@ -146,6 +147,7 @@ export class OutboxQueue {
           },
           intentos: fila.attempt_count,
           sincronizado: fila.status === 'SYNCED',
+          rechazado: fila.status === 'REJECTED',
           ultimoError: fila.last_error_message_sanitized ?? undefined,
           aggregateSeq: fila.aggregate_seq,
           priority: fila.priority,
@@ -318,6 +320,7 @@ export class OutboxQueue {
           ...record,
           aggregateSeq: existente.aggregate_seq,
           sincronizado: existente.status === 'SYNCED',
+          rechazado: existente.status === 'REJECTED',
         };
       }
     } else {
@@ -330,7 +333,11 @@ export class OutboxQueue {
   }
 
   obtenerPendientes(): OutboxRecord[] {
-    return this.cola.filter((op) => !op.sincronizado);
+    return this.cola.filter((op) => !op.sincronizado && !op.rechazado);
+  }
+
+  obtenerRechazadas(): OutboxRecord[] {
+    return this.cola.filter((op) => Boolean(op.rechazado));
   }
 
   async marcarSincronizadas(ids: string[]): Promise<void> {
@@ -379,6 +386,7 @@ export class OutboxQueue {
     apiUrl: string,
     inspeccionId: string,
     fetchFn: typeof fetch = fetch,
+    onInspeccionCerrada?: (inspeccionId: string) => void | Promise<void>,
   ): Promise<LoteSyncResponse | null> {
     // Dentro de una inspección el orden lo da la secuencia, no la prioridad.
     const pendientes = this.obtenerPendientes()
@@ -403,8 +411,21 @@ export class OutboxQueue {
       );
 
       if (!response.ok) {
-        const motivo = `HTTP ${response.status}: ${response.statusText}`;
-        if (esErrorHttpPermanente(response.status)) {
+        let detalleError = response.statusText;
+        try {
+          const jsonError = (await response.json()) as { message?: string } | undefined;
+          if (jsonError && typeof jsonError.message === 'string') {
+            detalleError = jsonError.message;
+          }
+        } catch {
+          // Fallback a statusText
+        }
+        const motivo = `HTTP ${response.status}: ${detalleError}`;
+
+        // Solo HTTP 409 Conflict indica cierre definitivo en servidor (§8.2);
+        // errores transitorios 500/503 nunca deben rechazar operaciones ni bloquear borradores.
+        const esInspeccionCerrada = response.status === 409;
+        if (!esInspeccionCerrada && esErrorHttpPermanente(response.status)) {
           // Reenviar lo mismo daría el mismo rechazo: se aparta con su motivo en vez de reintentar para siempre.
           await this.apartar(
             pendientes.map((p) => p.operacion.operationId),
@@ -412,7 +433,14 @@ export class OutboxQueue {
             motivo,
           );
         } else {
-          await this.registrarIntentoFallido(pendientes, motivo);
+          await this.registrarIntentoFallido(
+            pendientes,
+            motivo,
+            esInspeccionCerrada ? { inspeccionId } : undefined,
+          );
+          if (esInspeccionCerrada && onInspeccionCerrada) {
+            await onInspeccionCerrada(inspeccionId);
+          }
         }
         return null;
       }
@@ -476,8 +504,13 @@ export class OutboxQueue {
   /**
    * Registra un intento fallido (red o servidor). Escribe primero en SQLite y solo después
    * actualiza la memoria, para que ambas queden consistentes si la escritura falla.
+   * Con `cierre` (HTTP 409) las operaciones pasan a REJECTED y el borrador local se bloquea (§8.2).
    */
-  private async registrarIntentoFallido(pendientes: OutboxRecord[], errorMsg: string): Promise<void> {
+  private async registrarIntentoFallido(
+    pendientes: OutboxRecord[],
+    errorMsg: string,
+    cierre?: { inspeccionId: string },
+  ): Promise<void> {
     const ahora = new Date().toISOString();
     const siguientes = pendientes.map((item) => ({
       item,
@@ -492,9 +525,27 @@ export class OutboxQueue {
               `UPDATE sync_outbox 
                SET attempt_count = attempt_count + 1,
                    last_attempt_at = ?,
-                   last_error_message_sanitized = ?
+                   last_error_code = ?,
+                   last_error_message_sanitized = ?,
+                   status = ?
                WHERE operation_id = ?;`,
-              [ahora, errorMsg, item.operacion.operationId],
+              [
+                ahora,
+                cierre ? 'INSPECCION_CERRADA' : null,
+                errorMsg,
+                cierre ? 'REJECTED' : 'PENDING',
+                item.operacion.operationId,
+              ],
+            );
+          }
+
+          if (cierre) {
+            await tx.runAsync(
+              `UPDATE borradores_inspeccion 
+               SET sync_status = 'LOCKED',
+                   actualizado_en = ?
+               WHERE servicio_id = ?;`,
+              [ahora, cierre.inspeccionId],
             );
           }
         });
@@ -502,7 +553,13 @@ export class OutboxQueue {
       if (this.storage) {
         const copia = this.cola.map((r) => {
           const s = siguientes.find((x) => x.item === r);
-          return s ? { ...r, intentos: s.intentos, ultimoError: errorMsg } : r;
+          if (!s) return r;
+          return {
+            ...r,
+            intentos: s.intentos,
+            ultimoError: errorMsg,
+            ...(cierre ? { sincronizado: false, rechazado: true } : {}),
+          };
         });
         await this.storage.setItem(this.storageKey, JSON.stringify(copia));
       }
@@ -516,6 +573,10 @@ export class OutboxQueue {
     for (const { item, intentos } of siguientes) {
       item.intentos = intentos;
       item.ultimoError = errorMsg;
+      if (cierre) {
+        item.sincronizado = false;
+        item.rechazado = true;
+      }
     }
   }
 }

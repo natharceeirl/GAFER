@@ -71,6 +71,9 @@ export const ItemEstacionPlanillaSchema = z.object({
   estadoFisico: EstadoFisicoEstacionSchema.optional(),
   cantidadReposicion: z.number().nonnegative().optional(),
   esInstalacion: z.boolean().optional(),
+  // Trabajo colaborativo multi-técnico (§8.2, GAF-37):
+  actualizadoEn: z.string().optional(),
+  actualizadoPor: z.string().optional(),
   // Ubicación en el Mapa Murino (GAF-62). Lo que no se declara no se envía: el servidor no inventa posiciones.
   planoId: z.string().uuid().optional(),
   posicion: PuntoSchema.optional(),
@@ -177,6 +180,12 @@ const ActaServicioDrtBase = z.object({
 
   // 9. Fotografías de evidencia (§13, C15)
   fotos: z.array(FotoEvidenciaDrtSchema).default([]),
+
+  // 10. Metadatos de Trabajo Colaborativo y Cierre (§8.2, GAF-37)
+  actualizadoEn: z.string().optional(),
+  actualizadoPor: z.string().optional(),
+  cerradaEnRevision: z.boolean().optional(),
+  cerradoPor: z.string().optional(),
 });
 
 /**
