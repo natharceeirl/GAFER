@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { OperacionSyncSchema, type ActaServicioDrtBorrador } from '@gafer/contracts';
+import { OperacionSyncSchema, PayloadEstacionSyncSchema, type ActaServicioDrtBorrador } from '@gafer/contracts';
 import { flushMicrotasks, AlertButtonLike } from '../../../test-utils/rn-test-harness';
 
 const { testRuntime, rnTools } = await vi.hoisted(async () => {
@@ -72,10 +72,21 @@ async function llenarActaCompleta() {
       clienteConformidadCargo: '',
       fecha: '2026-11-03',
     },
-    planillaEstaciones: [
-      { numero: 1, estado: 'SIN_ACTIVIDAD' },
-      { numero: 2, estado: 'SIN_ACTIVIDAD' },
-    ],
+    planillaEstaciones: [1, 2].map((numero) => ({
+      numero,
+      estado: 'SIN_ACTIVIDAD' as const,
+      tipoCebo: 'BLOQUE_10G',
+      cantidadGramos: 20,
+      lote: 'L-TEST-01',
+      vencimiento: '2027-06-30',
+      estadoFisico: 'BUENAS_CONDICIONES' as const,
+      huboConsumo: false,
+      porcentajeConsumo: 0 as const,
+      consumoGramos: 0,
+      repuestoGramos: 0,
+      cantidadReposicion: 0,
+      esInstalacion: false,
+    })),
   };
   await useBorradorStore.getState().actualizarDrt(acta, {
     usuarioId: TECNICO_UUID,
@@ -154,6 +165,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
     expect(enDisco?.datosDrt?.planillaEstaciones[0].consumoGramos).toBe(15);
     expect(enDisco?.datosDrt?.planillaEstaciones[0].repuestoGramos).toBe(25);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].cantidadReposicion).toBe(25);
   });
 
   it('tras finalizarServicioDrt, el timer debounced (2.5s) y el botón atrás NO resucitan el borrador (F2)', async () => {
@@ -207,12 +219,19 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
       await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID),
     ).toBeNull();
 
-    // Solo existe 1 operación válida en sync_outbox (sin duplicados)
+    // Encola exactamente 5 REGISTRO_ESTACION + 1 REGISTRO_SERVICIO_DRT válidas (sin duplicados)
     const outbox = new OutboxQueue();
     await outbox.inicializar();
     const pendientes = outbox.obtenerPendientes();
-    expect(pendientes).toHaveLength(1);
-    expect(OperacionSyncSchema.safeParse(pendientes[0].operacion).success).toBe(true);
+    expect(pendientes).toHaveLength(3);
+    expect(pendientes.filter((p) => p.operacion.tipo === 'REGISTRO_ESTACION')).toHaveLength(2);
+    expect(pendientes.filter((p) => p.operacion.tipo === 'REGISTRO_SERVICIO_DRT')).toHaveLength(1);
+    for (const p of pendientes) {
+      expect(OperacionSyncSchema.safeParse(p.operacion).success).toBe(true);
+      if (p.operacion.tipo === 'REGISTRO_ESTACION') {
+        expect(PayloadEstacionSyncSchema.safeParse(p.operacion.payload).success).toBe(true);
+      }
+    }
   });
 
   it('impide finalizar si no existe usuario autenticado con UUID válido en vez de usar fallback "tecnico-local-01" (F5)', async () => {
@@ -260,10 +279,114 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     const outbox = new OutboxQueue();
     await outbox.inicializar();
     const pendientes = outbox.obtenerPendientes();
-    expect(pendientes).toHaveLength(1);
-    expect(OperacionSyncSchema.safeParse(pendientes[0].operacion).success).toBe(true);
-    expect(pendientes[0].operacion.agregadoId).toBe(primeraVisita.servicioId);
-    expect(pendientes[0].operacion.actorId).toBe(TECNICO_UUID);
+    expect(pendientes).toHaveLength(3);
+    expect(pendientes.filter((p) => p.operacion.tipo === 'REGISTRO_ESTACION')).toHaveLength(2);
+    expect(pendientes.filter((p) => p.operacion.tipo === 'REGISTRO_SERVICIO_DRT')).toHaveLength(1);
+    for (const p of pendientes) {
+      expect(OperacionSyncSchema.safeParse(p.operacion).success).toBe(true);
+      expect(p.operacion.agregadoId).toBe(primeraVisita.servicioId);
+      expect(p.operacion.actorId).toBe(TECNICO_UUID);
+      if (p.operacion.tipo === 'REGISTRO_ESTACION') {
+        expect(PayloadEstacionSyncSchema.safeParse(p.operacion.payload).success).toBe(true);
+      }
+    }
+  });
+
+  it('editar Gramos Base actualiza consumoGramos, repuestoGramos y cantidadReposicion en UI y sync (PR35-F1)', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    const onVolver = vi.fn();
+
+    testRuntime.render(FormularioDrtScreen, { onVolver });
+    completarConformidadCliente();
+
+    // Estación #1: marcar CON_CONSUMO y seleccionar 50% (base 20g -> consumo 10g, reposición 10g)
+    (testRuntime.getByTestId('chip-estacion-1-CON_CONSUMO').props.onPress as () => void)();
+    (testRuntime.getByTestId('chip-porcentaje-estacion-1-50').props.onPress as () => void)();
+
+    expect(testRuntime.getByTestId('input-consumo-estacion-1').props.value).toBe('10');
+    expect(testRuntime.getByTestId('input-repuesto-estacion-1').props.value).toBe('10');
+
+    // Corregir Gramos Base a 40g -> consumo 20g y reposición 20g tanto en UI como en sync
+    (testRuntime.getByTestId('input-gramos-base-estacion-1').props.onChangeText as (t: string) => void)('40');
+
+    expect(testRuntime.getByTestId('input-consumo-estacion-1').props.value).toBe('20');
+    expect(testRuntime.getByTestId('input-repuesto-estacion-1').props.value).toBe('20');
+
+    // Finalizar y comprobar payload sincronizado
+    await (testRuntime.getByTestId('boton-finalizar-drt').props.onPress as () => Promise<void>)();
+    const botones = rnTools.alertMock.mock.calls[0][2] as AlertButtonLike[];
+    await botones.find((b) => b.text === 'Concluir y Encolar')!.onPress!();
+    await flushMicrotasks();
+
+    const outbox = new OutboxQueue();
+    await outbox.inicializar();
+    const opEst1 = outbox
+      .obtenerPendientes()
+      .find(
+        (p) =>
+          p.operacion.tipo === 'REGISTRO_ESTACION' &&
+          (p.operacion.payload as Record<string, unknown>).numeroEstacion === 1,
+      );
+    expect(opEst1).toBeDefined();
+    expect(opEst1?.operacion.payload.consumoGramos).toBe(20);
+    expect(opEst1?.operacion.payload.cantidadReposicion).toBe(20);
+  });
+
+  it('mantiene coherencia entre estado de estación y consumo (CON_CONSUMO abre porcentajes >0%, SIN_ACCESO limpia consumo) (PR35-F2)', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    const onVolver = vi.fn();
+
+    testRuntime.render(FormularioDrtScreen, { onVolver });
+
+    // Tocar CON_CONSUMO abre porcentajes (25..100, sin 0%) y marca huboConsumo=true
+    (testRuntime.getByTestId('chip-estacion-1-CON_CONSUMO').props.onPress as () => void)();
+    expect(testRuntime.queryByTestId('chip-porcentaje-estacion-1-0')).toBeNull();
+    expect(testRuntime.getByTestId('chip-porcentaje-estacion-1-50')).toBeDefined();
+
+    // Seleccionar 50% (10g)
+    (testRuntime.getByTestId('chip-porcentaje-estacion-1-50').props.onPress as () => void)();
+    expect(testRuntime.getByTestId('input-consumo-estacion-1').props.value).toBe('10');
+
+    // Cambiar a SIN_ACCESO debe limpiar huboConsumo y cerrar controles de consumo
+    (testRuntime.getByTestId('chip-estacion-1-SIN_ACCESO').props.onPress as () => void)();
+    expect(testRuntime.queryByTestId('input-consumo-estacion-1')).toBeNull();
+
+    // Guardar borrador y verificar que no quedó consumo residual
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].estado).toBe('SIN_ACCESO');
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].huboConsumo).toBe(false);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].porcentajeConsumo).toBe(0);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].consumoGramos).toBe(0);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].cantidadReposicion).toBe(0);
+  });
+
+  it('activar Primera Visita preserva tipoCebo y cantidadGramos personalizados de las estaciones (PR35-F4)', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    const onVolver = vi.fn();
+
+    testRuntime.render(FormularioDrtScreen, { onVolver });
+
+    // Personalizar Estación #1 a PASTA y 40g
+    (testRuntime.getByTestId('input-tipo-cebo-estacion-1').props.onChangeText as (t: string) => void)('PASTA');
+    (testRuntime.getByTestId('input-gramos-base-estacion-1').props.onChangeText as (t: string) => void)('40');
+
+    // Alternar Primera Visita (Instalación)
+    (testRuntime.getByTestId('chip-primera-visita-true').props.onPress as () => void)();
+
+    expect(testRuntime.getByTestId('input-tipo-cebo-estacion-1').props.value).toBe('PASTA');
+    expect(testRuntime.getByTestId('input-gramos-base-estacion-1').props.value).toBe('40');
+
+    // Guardar borrador y verificar persistencia
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    expect(enDisco?.datosDrt?.primeraVisita).toBe(true);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].esInstalacion).toBe(true);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].tipoCebo).toBe('PASTA');
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].cantidadGramos).toBe(40);
   });
   it('un acta nueva arranca vacía, sin datos de ejemplo, y no deja finalizar hasta llenarla (Rainherz #32)', async () => {
     await prepararBorradorActivo();
@@ -292,5 +415,27 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     const outbox = new OutboxQueue();
     await outbox.inicializar();
     expect(outbox.obtenerPendientes()).toHaveLength(0);
+  });
+
+  it('captura tipo de estación, posición y retiro por estación y los guarda en el borrador (GAF-62)', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+    (testRuntime.getByTestId('chip-estacion-tipo-1-TRAMPA_MECANICA').props.onPress as () => void)();
+    (testRuntime.getByTestId('input-estacion-pos-x-1').props.onChangeText as (t: string) => void)('120');
+    // Con una sola coordenada no se guarda posición (no se inventa el otro eje).
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    let enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].tipoEstacion).toBe('TRAMPA_MECANICA');
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].posicion).toBeUndefined();
+
+    (testRuntime.getByTestId('input-estacion-pos-y-1').props.onChangeText as (t: string) => void)('80');
+    (testRuntime.getByTestId('toggle-estacion-retirada-2').props.onPress as () => void)();
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].posicion).toEqual({ x: 120, y: 80 });
+    expect(enDisco?.datosDrt?.planillaEstaciones[1].retirada).toBe(true);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].retirada).toBeUndefined();
   });
 });
