@@ -82,13 +82,13 @@ export const FirmaConformidadDrtSchema = z.object({
 });
 export type FirmaConformidadDrt = z.infer<typeof FirmaConformidadDrtSchema>;
 
-export const ActaServicioDrtSchema = z.object({
+const ActaServicioDrtBase = z.object({
   // 1. Datos Generales
   servicioId: z.string().uuid(),
   clienteRazonSocial: z.string().min(1),
   sedeDireccion: z.string().min(1),
   fecha: FechaSchema,
-  areaTratadaM2: z.number().nonnegative().nullish(),
+  areaTratadaM2: z.number().nonnegative(),
   horaInicio: HoraSchema,
   horaTermino: HoraSchema,
   primeraVisita: z.boolean().optional(),
@@ -98,14 +98,14 @@ export const ActaServicioDrtSchema = z.object({
 
   // 3. Cebos Químicos
   tipoCebo: TipoCeboDrtSchema,
-  cebosInstalados: z.number().int().nonnegative().default(0),
-  cebosConsumidos: z.number().int().nonnegative().default(0),
-  cebosRepuestos: z.number().int().nonnegative().default(0),
+  cebosInstalados: z.number().int().nonnegative(),
+  cebosConsumidos: z.number().int().nonnegative(),
+  cebosRepuestos: z.number().int().nonnegative(),
 
   // 4. Trampas Físicas
   tipoTrampa: TipoTrampaDrtSchema,
-  trampasInstaladas: z.number().int().nonnegative().default(0),
-  trampasActivadas: z.number().int().nonnegative().default(0),
+  trampasInstaladas: z.number().int().nonnegative(),
+  trampasActivadas: z.number().int().nonnegative(),
 
   // 5. Especies de Roedores
   roedoresDetectados: z.array(EspecieRoedorDrtSchema).default([]),
@@ -120,4 +120,41 @@ export const ActaServicioDrtSchema = z.object({
   // 8. Planilla de Estaciones de Control
   planillaEstaciones: z.array(ItemEstacionPlanillaSchema).default([]),
 });
+
+/**
+ * Reglas entre campos. Nada se completa por defecto: lo que el técnico no llenó falla la validación
+ * en lugar de guardarse como un valor inventado.
+ */
+export const ActaServicioDrtSchema = ActaServicioDrtBase.superRefine((acta, ctx) => {
+  if (acta.horaTermino <= acta.horaInicio) {
+    ctx.addIssue({ code: 'custom', path: ['horaTermino'], message: 'La hora de término debe ser posterior a la de inicio' });
+  }
+  if (acta.cebosConsumidos > acta.cebosInstalados + acta.cebosRepuestos) {
+    ctx.addIssue({ code: 'custom', path: ['cebosConsumidos'], message: 'Los cebos consumidos no pueden superar los instalados más los repuestos' });
+  }
+  if (acta.trampasActivadas > acta.trampasInstaladas) {
+    ctx.addIssue({ code: 'custom', path: ['trampasActivadas'], message: 'Las trampas activadas no pueden superar las instaladas' });
+  }
+  const vistos = new Set<number>();
+  acta.planillaEstaciones.forEach((est, i) => {
+    if (vistos.has(est.numero)) {
+      ctx.addIssue({ code: 'custom', path: ['planillaEstaciones', i, 'numero'], message: `La estación ${est.numero} está repetida en la planilla` });
+    }
+    vistos.add(est.numero);
+  });
+});
 export type ActaServicioDrt = z.infer<typeof ActaServicioDrtSchema>;
+
+/** Campos que el técnico debe elegir o escribir: en el borrador pueden estar vacíos, al finalizar son obligatorios. */
+type CamposVaciablesDrt =
+  | 'areaTratadaM2'
+  | 'actividad'
+  | 'tipoCebo'
+  | 'cebosInstalados'
+  | 'cebosConsumidos'
+  | 'cebosRepuestos'
+  | 'tipoTrampa'
+  | 'trampasInstaladas'
+  | 'trampasActivadas';
+export type ActaServicioDrtBorrador = Omit<ActaServicioDrt, CamposVaciablesDrt> &
+  Partial<Pick<ActaServicioDrt, CamposVaciablesDrt>>;

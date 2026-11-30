@@ -61,16 +61,17 @@ export function crearEstacionDrt(
   return {
     numero,
     estado: config?.estado ?? 'SIN_ACTIVIDAD',
-    tipoCebo: config?.tipoCebo ?? 'BLOQUE_10G',
-    cantidadGramos: config?.cantidadGramos ?? 20,
-    lote: config?.lote ?? 'LOTE-001',
-    vencimiento: config?.vencimiento ?? '2026-12-31',
+    // Cebo, lote, vencimiento y estado físico los declara el técnico: nada se inventa.
+    tipoCebo: config?.tipoCebo,
+    cantidadGramos: config?.cantidadGramos,
+    lote: config?.lote ?? '',
+    vencimiento: config?.vencimiento,
     huboConsumo: config?.huboConsumo ?? false,
     porcentajeConsumo: config?.porcentajeConsumo ?? 0,
     consumoGramos: config?.consumoGramos ?? 0,
     repuestoGramos: config?.repuestoGramos ?? 0,
     cantidadReposicion: config?.cantidadReposicion ?? 0,
-    estadoFisico: config?.estadoFisico ?? 'BUENAS_CONDICIONES',
+    estadoFisico: config?.estadoFisico,
     esInstalacion: config?.esInstalacion ?? false,
     observaciones: config?.observaciones ?? '',
   };
@@ -99,14 +100,14 @@ export function aplicarPrimeraVisita(
         repuestoGramos: 0,
         cantidadReposicion: 0,
         estado: 'SIN_ACTIVIDAD',
-        estadoFisico: est.estadoFisico || 'BUENAS_CONDICIONES',
-        tipoCebo: est.tipoCebo?.trim() ? est.tipoCebo : (ceboDefecto?.tipoCebo ?? 'BLOQUE_10G'),
+        estadoFisico: est.estadoFisico,
+        tipoCebo: est.tipoCebo?.trim() ? est.tipoCebo : ceboDefecto?.tipoCebo,
         cantidadGramos:
           est.cantidadGramos !== undefined && est.cantidadGramos > 0
             ? est.cantidadGramos
-            : (ceboDefecto?.cantidadGramos ?? 20),
-        lote: est.lote?.trim() ? est.lote : (ceboDefecto?.lote ?? 'LOTE-001'),
-        vencimiento: est.vencimiento?.trim() ? est.vencimiento : (ceboDefecto?.vencimiento ?? '2026-12-31'),
+            : ceboDefecto?.cantidadGramos,
+        lote: est.lote?.trim() ? est.lote : (ceboDefecto?.lote ?? ''),
+        vencimiento: est.vencimiento?.trim() ? est.vencimiento : ceboDefecto?.vencimiento,
       };
     } else {
       return {
@@ -372,13 +373,13 @@ export function construirPayloadEstacionSync(
     numeroEstacion: est.numero,
     huboConsumo,
     porcentajeConsumo: huboConsumo ? (est.porcentajeConsumo ?? 0) : 0,
-    cantidadGramos: est.cantidadGramos ?? 20,
+    cantidadGramos: est.cantidadGramos,
     consumoGramos: huboConsumo ? (est.consumoGramos ?? 0) : 0,
     cantidadReposicion: est.cantidadReposicion ?? est.repuestoGramos ?? 0,
-    tipoCebo: est.tipoCebo ?? 'BLOQUE_10G',
-    lote: est.lote ?? 'LOTE-DEFAULT',
-    vencimiento: est.vencimiento ?? '2026-12-31',
-    estadoFisico: est.estadoFisico ?? 'BUENAS_CONDICIONES',
+    tipoCebo: est.tipoCebo,
+    lote: est.lote,
+    vencimiento: est.vencimiento,
+    estadoFisico: est.estadoFisico,
     esInstalacion,
     colorIcono,
     ...(esInstalacion ? { colorAura: 'SIN_COLOR' as const } : {}),

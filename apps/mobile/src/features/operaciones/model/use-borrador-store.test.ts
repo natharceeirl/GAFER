@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ActaServicioDrt, OperacionSyncSchema } from '@gafer/contracts';
 import { useBorradorStore, MENSAJE_ERROR_PERSISTENCIA } from './use-borrador-store';
 import { BorradorRepository } from './borrador-repository';
-import { crearFormularioCampo, FormularioCampo } from './formulario-campo';
+import { crearFormularioCampo, EQUIPOS_CATALOGO_SEMILLA, FormularioCampo, INSUMOS_CATALOGO_SEMILLA } from './formulario-campo';
 import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sqlite';
 import { OutboxQueue } from '../../../shared/db/outbox';
 
@@ -114,6 +114,7 @@ describe('useBorradorStore (Mobile)', () => {
       clienteRazonSocial: 'BACKUS & JOHNSTON',
       sedeDireccion: 'Planta Ate',
       fecha: '2026-11-03',
+      areaTratadaM2: 300,
       horaInicio: '08:00',
       horaTermino: '10:00',
       actividad: 'MONITOREO',
@@ -160,6 +161,7 @@ describe('useBorradorStore (Mobile)', () => {
         tipo: 'DESINSECTACION Y DESRATIZACION',
         tipoServicio: 'DSS',
         requiereCertificado: false,
+        insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id],
       },
       tecnicoNombre: 'Marco Ipusari',
     });
@@ -368,10 +370,13 @@ describe('useBorradorStore (Mobile)', () => {
           id: servicioUuid,
           tipo: 'DESINFECCION AMBIENTAL',
           requiereCertificado: false,
+          insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id],
+          equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[0].id],
         },
         tecnicoNombre: 'Juan Perez',
         tecnicoId: usuarioUuid,
       });
+      f.insumos[0].aplicado = true;
       f.insumos[0].lote = 'L-STORE-01';
       f.insumos[0].vencimiento = '2027-12-31';
       f.insumos[0].cantidad = '12';

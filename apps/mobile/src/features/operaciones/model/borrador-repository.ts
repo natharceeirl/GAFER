@@ -5,7 +5,7 @@
  */
 
 import {
-  ActaServicioDrt,
+  ActaServicioDrtBorrador,
   ActaServicioDrtSchema,
   OperacionSync,
   OperacionSyncSchema,
@@ -22,7 +22,7 @@ import {
 } from './formulario-campo';
 
 interface DatosBorradorJson {
-  datosDrt?: ActaServicioDrt;
+  datosDrt?: ActaServicioDrtBorrador;
   datosCampo?: FormularioCampo;
   configServicio?: ConfigServicioBorrador;
 }
@@ -40,7 +40,7 @@ function parsearDatosJson(raw: string | null): DatosBorradorJson {
 
     if ('datosDrt' in parsed || 'datosCampo' in parsed || 'configServicio' in parsed) {
       return {
-        datosDrt: parsed.datosDrt as ActaServicioDrt | undefined,
+        datosDrt: parsed.datosDrt as ActaServicioDrtBorrador | undefined,
         datosCampo: parsed.datosCampo as FormularioCampo | undefined,
         configServicio: parsed.configServicio as ConfigServicioBorrador | undefined,
       };
@@ -48,7 +48,7 @@ function parsearDatosJson(raw: string | null): DatosBorradorJson {
 
     // Retrocompatibilidad con filas guardadas sin envoltorio compuesto.
     if (parsed.planillaEstaciones || parsed.actividad) {
-      return { datosDrt: parsed as ActaServicioDrt };
+      return { datosDrt: parsed as ActaServicioDrtBorrador };
     }
     if (parsed.insumos || parsed.metodos || parsed.clienteRazon) {
       return { datosCampo: parsed as FormularioCampo };
@@ -183,7 +183,7 @@ export class BorradorRepository {
    * Preserva `datosCampo` y `configServicio` coexistentes para el mismo `(servicio_id, usuario_id)`.
    */
   async guardarDrt(
-    acta: ActaServicioDrt,
+    acta: ActaServicioDrtBorrador,
     metadata?: MetadataBorrador,
   ): Promise<BorradorInspeccion> {
     return this.guardarFormulario({
@@ -237,7 +237,7 @@ export class BorradorRepository {
     numeroOrden?: string;
     servicioTipo?: string;
     observaciones: string;
-    datosDrt?: ActaServicioDrt;
+    datosDrt?: ActaServicioDrtBorrador;
     datosCampo?: FormularioCampo;
     configServicio?: ConfigServicioBorrador;
   }): Promise<BorradorInspeccion> {
@@ -313,8 +313,10 @@ export class BorradorRepository {
   }
 
   /**
-   * Encola las operaciones (en orden) y quita el borrador del servicio en UNA transacción:
+   * Encola las operaciones (en orden) y quita del borrador SOLO la sección que se cerró, en UNA transacción:
    * si la app se cierra a mitad, o quedan todos los cambios o ninguno.
+   * Un servicio puede tener a la vez acta DRT y formulario de campo: cerrar uno no debe borrar el otro. La fila se
+   * elimina únicamente cuando ya no queda ninguna sección con datos.
    */
   private async encolarYQuitarBorrador(
     servicioId: string,
@@ -325,16 +327,32 @@ export class BorradorRepository {
       aggregateType: string;
       priority: 'CRITICAL' | 'HIGH' | 'NORMAL' | 'LOW';
     }>,
+    seccionCerrada: 'datosDrt' | 'datosCampo',
   ): Promise<void> {
     await this.getDb().withExclusiveTransactionAsync(async (tx) => {
       const outbox = new OutboxQueue(tx);
       for (const { operacion, aggregateType, priority } of operaciones) {
         await outbox.encolar(operacion, { deviceId, aggregateType, priority });
       }
-      await tx.runAsync(
-        `DELETE FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`,
+
+      const fila = await tx.getFirstAsync<{ datos_json: string | null }>(
+        `SELECT datos_json FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`,
         [servicioId, usuarioId],
       );
+      const restante = parsearDatosJson(fila?.datos_json ?? null);
+      delete restante[seccionCerrada];
+
+      if (restante.datosDrt === undefined && restante.datosCampo === undefined) {
+        await tx.runAsync(
+          `DELETE FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`,
+          [servicioId, usuarioId],
+        );
+      } else {
+        await tx.runAsync(
+          `UPDATE borradores_inspeccion SET datos_json = ?, actualizado_en = ? WHERE servicio_id = ? AND usuario_id = ?;`,
+          [JSON.stringify(restante), new Date().toISOString(), servicioId, usuarioId],
+        );
+      }
     });
   }
 
@@ -344,7 +362,7 @@ export class BorradorRepository {
    * Opcionalmente encola operaciones individuales REGISTRO_ESTACION (§5.1, GAF-35).
    */
   async finalizarYEncolarDrt(
-    acta: ActaServicioDrt,
+    acta: ActaServicioDrtBorrador,
     usuarioId: string,
     deviceId = 'device-mobile-local',
     opciones?: { encolarEstacionesIndividuales?: boolean },
@@ -388,7 +406,7 @@ export class BorradorRepository {
         priority: 'NORMAL' as const,
       })),
       { operacion, aggregateType: 'SERVICIO_DRT', priority: 'HIGH' },
-    ]);
+    ], 'datosDrt');
 
     return {
       operationId,
@@ -424,7 +442,7 @@ export class BorradorRepository {
 
     await this.encolarYQuitarBorrador(cerrado.servicioId, usuarioId, deviceId, [
       { operacion, aggregateType: 'INSPECCION_CAMPO', priority: 'HIGH' },
-    ]);
+    ], 'datosCampo');
 
     return { operationId };
   }
