@@ -280,6 +280,76 @@ describe('Kysely Repositories contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)',
   });
 
   describe('KyselyInsumoRepository', () => {
+    it('guarda y recupera la ficha técnica; un insumo sin ficha vuelve con nulos y listas vacías', async () => {
+      // Datos ficticios: nunca se copian productos, registros ni titulares reales.
+      const conFicha = new Insumo({
+        nombreComercial: 'Producto Demo 20 EC',
+        principioActivo: 'Ingrediente Demo A',
+        presentacion: 'LIQUIDO',
+        unidadMedida: 'L',
+        registroDigesa: 'DIGESA-0000-DEMO',
+        concentracion: '20%',
+        dosisEstandar: '5 ml / L',
+        fichaTecnicaKey: 'fichas/demo.pdf',
+        hojaMsdsKey: 'msds/demo.pdf',
+        resolucionRegistro: 'R.D. N° 0000-2026/DEMO',
+        fechaVencimientoRegistro: '2029-06-20',
+        categoriaToxicologica: 'II',
+        antidoto: 'Tratamiento sintomático (demo)',
+        periodoReingreso: '2 a 4 horas',
+        ingredientesActivos: [
+          { nombre: 'Ingrediente Demo A', concentracion: '20%' },
+          { nombre: 'Sinergista Demo', concentracion: '2%' },
+        ],
+        formulacion: 'Concentrado Emulsionable (EC)',
+        grupoQuimico: 'Grupo Demo',
+        modoAccion: 'IRAC 0Z (demo)',
+        claseUso: 'Uso industrial',
+        titularRegistro: 'Titular Demo S.A.C.',
+        presentacionesComerciales: ['1 L', '4 L'],
+      });
+      const sinFicha = new Insumo({
+        nombreComercial: 'Producto Demo Sin Ficha',
+        principioActivo: 'Ingrediente Demo B',
+        presentacion: 'POLVO',
+        unidadMedida: 'KG',
+        registroDigesa: 'DIGESA-0001-DEMO',
+        concentracion: '5%',
+        dosisEstandar: '2 g / L',
+        fichaTecnicaKey: 'fichas/demo-b.pdf',
+        hojaMsdsKey: 'msds/demo-b.pdf',
+      });
+      await insumoRepo.guardar(conFicha);
+      await insumoRepo.guardar(sinFicha);
+
+      const leido = await insumoRepo.buscarPorId(conFicha.id);
+      expect(leido).toMatchObject({
+        resolucionRegistro: 'R.D. N° 0000-2026/DEMO',
+        fechaVencimientoRegistro: '2029-06-20',
+        categoriaToxicologica: 'II',
+        antidoto: 'Tratamiento sintomático (demo)',
+        periodoReingreso: '2 a 4 horas',
+        ingredientesActivos: [
+          { nombre: 'Ingrediente Demo A', concentracion: '20%' },
+          { nombre: 'Sinergista Demo', concentracion: '2%' },
+        ],
+        formulacion: 'Concentrado Emulsionable (EC)',
+        grupoQuimico: 'Grupo Demo',
+        modoAccion: 'IRAC 0Z (demo)',
+        claseUso: 'Uso industrial',
+        titularRegistro: 'Titular Demo S.A.C.',
+        presentacionesComerciales: ['1 L', '4 L'],
+      });
+
+      const vacio = await insumoRepo.buscarPorId(sinFicha.id);
+      expect(vacio).toMatchObject({ fechaVencimientoRegistro: null, categoriaToxicologica: null, antidoto: null, ingredientesActivos: [], presentacionesComerciales: [] });
+
+      // Quitar datos de la ficha con nulo también se persiste.
+      conFicha.actualizar({ antidoto: null, categoriaToxicologica: null, ingredientesActivos: [] });
+      await insumoRepo.guardar(conFicha);
+      expect(await insumoRepo.buscarPorId(conFicha.id)).toMatchObject({ antidoto: null, categoriaToxicologica: null, ingredientesActivos: [] });
+    });
+
     it('guarda, busca por ID y DIGESA, y lista activos y todos en PostgreSQL', async () => {
       const insumo1 = new Insumo({
         nombreComercial: 'Cipermetrina 25%',

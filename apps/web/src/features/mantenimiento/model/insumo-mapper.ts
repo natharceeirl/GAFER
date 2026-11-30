@@ -1,4 +1,4 @@
-import type { Insumo, InsumoActualizacion, InsumoRegistro, PresentacionInsumo, UnidadMedidaInsumo } from '@gafer/contracts';
+import type { CategoriaToxicologica, Insumo, InsumoActualizacion, InsumoRegistro, PresentacionInsumo, UnidadMedidaInsumo } from '@gafer/contracts';
 import { repartirError, type ErroresDeServidor } from '../../cliente-expediente/model/errores-servidor';
 
 /**
@@ -6,9 +6,51 @@ import { repartirError, type ErroresDeServidor } from '../../cliente-expediente/
  *  - El proveedor nulo se muestra como texto vacío y, vacío, se manda como nulo (para poder quitarlo).
  *  - El estado no viaja en el alta ni en la edición: tiene sus propias rutas (`activar` / `desactivar`).
  *  - La resolución del insumo (`resolucionKey`) no se edita desde esta pantalla: no se manda.
+ *  - Ficha técnica: todo opcional. Un texto vacío viaja como nulo (borra el dato); las presentaciones comerciales
+ *    se escriben separadas por comas; una fila de ingrediente activo totalmente vacía se descarta.
  */
 
-export interface DatosInsumo {
+export interface IngredienteFormulario {
+  nombre: string;
+  concentracion: string;
+}
+
+/** Campos de la ficha técnica y del registro sanitario, tal como los edita el formulario. */
+export interface DatosFichaTecnica {
+  resolucionRegistro: string;
+  /** AAAA-MM-DD o vacío. */
+  fechaVencimientoRegistro: string;
+  categoriaToxicologica: CategoriaToxicologica | '';
+  antidoto: string;
+  periodoReingreso: string;
+  ingredientesActivos: IngredienteFormulario[];
+  formulacion: string;
+  grupoQuimico: string;
+  modoAccion: string;
+  claseUso: string;
+  titularRegistro: string;
+  /** Envases separados por comas: "1 L, 4 L". */
+  presentacionesComerciales: string;
+}
+
+export const FICHA_TECNICA_VACIA: DatosFichaTecnica = {
+  resolucionRegistro: '',
+  fechaVencimientoRegistro: '',
+  categoriaToxicologica: '',
+  antidoto: '',
+  periodoReingreso: '',
+  ingredientesActivos: [],
+  formulacion: '',
+  grupoQuimico: '',
+  modoAccion: '',
+  claseUso: '',
+  titularRegistro: '',
+  presentacionesComerciales: '',
+};
+
+const TEXTOS_FICHA = ['resolucionRegistro', 'antidoto', 'periodoReingreso', 'formulacion', 'grupoQuimico', 'modoAccion', 'claseUso', 'titularRegistro'] as const;
+
+export interface DatosInsumo extends DatosFichaTecnica {
   nombreComercial: string;
   principioActivo: string;
   presentacion: PresentacionInsumo | '';
@@ -35,6 +77,38 @@ export function datosDeInsumo(i: Insumo): DatosInsumo {
     proveedor: i.proveedor ?? '',
     fichaTecnicaKey: i.fichaTecnicaKey,
     hojaMsdsKey: i.hojaMsdsKey,
+    ...fichaDeInsumo(i),
+  };
+}
+
+function fichaDeInsumo(i: Insumo): DatosFichaTecnica {
+  const ficha: DatosFichaTecnica = {
+    ...FICHA_TECNICA_VACIA,
+    fechaVencimientoRegistro: i.fechaVencimientoRegistro ?? '',
+    categoriaToxicologica: i.categoriaToxicologica ?? '',
+    ingredientesActivos: (i.ingredientesActivos ?? []).map((x) => ({ ...x })),
+    presentacionesComerciales: (i.presentacionesComerciales ?? []).join(', '),
+  };
+  for (const campo of TEXTOS_FICHA) ficha[campo] = i[campo] ?? '';
+  return ficha;
+}
+
+const nulo = (texto: string): string | null => (texto.trim() === '' ? null : texto.trim());
+
+/** Ficha técnica del cuerpo: los textos vacíos como nulo, sin filas de ingrediente vacías. */
+function fichaDelCuerpo(d: DatosFichaTecnica) {
+  const textos = Object.fromEntries(TEXTOS_FICHA.map((c) => [c, nulo(d[c])])) as Record<(typeof TEXTOS_FICHA)[number], string | null>;
+  return {
+    ...textos,
+    fechaVencimientoRegistro: nulo(d.fechaVencimientoRegistro),
+    categoriaToxicologica: d.categoriaToxicologica === '' ? null : d.categoriaToxicologica,
+    ingredientesActivos: d.ingredientesActivos
+      .map((x) => ({ nombre: x.nombre.trim(), concentracion: x.concentracion.trim() }))
+      .filter((x) => x.nombre !== '' || x.concentracion !== ''),
+    presentacionesComerciales: d.presentacionesComerciales
+      .split(',')
+      .map((p) => p.trim())
+      .filter((p) => p !== ''),
   };
 }
 
@@ -52,6 +126,7 @@ function ficha(d: DatosInsumo): InsumoRegistro {
     fichaTecnicaKey: d.fichaTecnicaKey,
     hojaMsdsKey: d.hojaMsdsKey,
     proveedor: proveedor === '' ? null : proveedor,
+    ...fichaDelCuerpo(d),
   };
 }
 
@@ -78,6 +153,11 @@ export function campoDeRutaInsumo(ruta: string): keyof DatosInsumo | null {
     'proveedor',
     'fichaTecnicaKey',
     'hojaMsdsKey',
+    ...TEXTOS_FICHA,
+    'fechaVencimientoRegistro',
+    'categoriaToxicologica',
+    'ingredientesActivos',
+    'presentacionesComerciales',
   ];
   return campos.find((c) => c === ruta) ?? null;
 }

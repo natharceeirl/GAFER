@@ -5,44 +5,47 @@ import { Insumo, PresentacionInsumo, UnidadMedidaInsumo } from '../../domain/ins
 import { EstadoGeneral } from '../../domain/cliente';
 import { InsumoRepository } from '../../domain/ports/insumo.repository';
 
+/** El driver entrega JSONB ya interpretado; se tolera texto por si llega sin parsear. */
+function listaJson<T>(valor: unknown): T[] {
+  const dato = typeof valor === 'string' ? JSON.parse(valor) : valor;
+  return Array.isArray(dato) ? (dato as T[]) : [];
+}
+
 @Injectable()
 export class KyselyInsumoRepository implements InsumoRepository {
   constructor(private readonly db: Kysely<GaferDatabase>) {}
 
   async guardar(insumo: Insumo): Promise<void> {
+    const columnas = {
+      nombre_comercial: insumo.nombreComercial,
+      principio_activo: insumo.principioActivo,
+      presentacion: insumo.presentacion,
+      unidad_medida: insumo.unidadMedida,
+      registro_digesa: insumo.registroDigesa,
+      concentracion: insumo.concentracion,
+      dosis_estandar: insumo.dosisEstandar,
+      ficha_tecnica_key: insumo.fichaTecnicaKey,
+      hoja_msds_key: insumo.hojaMsdsKey,
+      resolucion_key: insumo.resolucionKey,
+      proveedor: insumo.proveedor,
+      resolucion_registro: insumo.resolucionRegistro,
+      fecha_vencimiento_registro: insumo.fechaVencimientoRegistro,
+      categoria_toxicologica: insumo.categoriaToxicologica,
+      antidoto: insumo.antidoto,
+      periodo_reingreso: insumo.periodoReingreso,
+      ingredientes_activos: JSON.stringify(insumo.ingredientesActivos),
+      formulacion: insumo.formulacion,
+      grupo_quimico: insumo.grupoQuimico,
+      modo_accion: insumo.modoAccion,
+      clase_uso: insumo.claseUso,
+      titular_registro: insumo.titularRegistro,
+      presentaciones_comerciales: JSON.stringify(insumo.presentacionesComerciales),
+      estado: insumo.getEstado(),
+    };
     await this.db
       .insertInto('insumos')
-      .values({
-        id: insumo.id,
-        nombre_comercial: insumo.nombreComercial,
-        principio_activo: insumo.principioActivo,
-        presentacion: insumo.presentacion,
-        unidad_medida: insumo.unidadMedida,
-        registro_digesa: insumo.registroDigesa,
-        concentracion: insumo.concentracion,
-        dosis_estandar: insumo.dosisEstandar,
-        ficha_tecnica_key: insumo.fichaTecnicaKey,
-        hoja_msds_key: insumo.hojaMsdsKey,
-        resolucion_key: insumo.resolucionKey,
-        proveedor: insumo.proveedor,
-        estado: insumo.getEstado(),
-      })
-      .onConflict((oc) =>
-        oc.column('id').doUpdateSet({
-          nombre_comercial: insumo.nombreComercial,
-          principio_activo: insumo.principioActivo,
-          presentacion: insumo.presentacion,
-          unidad_medida: insumo.unidadMedida,
-          registro_digesa: insumo.registroDigesa,
-          concentracion: insumo.concentracion,
-          dosis_estandar: insumo.dosisEstandar,
-          ficha_tecnica_key: insumo.fichaTecnicaKey,
-          hoja_msds_key: insumo.hojaMsdsKey,
-          resolucion_key: insumo.resolucionKey,
-          proveedor: insumo.proveedor,
-          estado: insumo.getEstado(),
-        }),
-      )
+      .values({ id: insumo.id, ...columnas })
+      .onConflict((oc) => oc.column('id').doUpdateSet(columnas))
       .execute();
   }
 
@@ -101,6 +104,18 @@ export class KyselyInsumoRepository implements InsumoRepository {
       hojaMsdsKey: row.hoja_msds_key,
       resolucionKey: row.resolucion_key,
       proveedor: row.proveedor,
+      resolucionRegistro: row.resolucion_registro,
+      fechaVencimientoRegistro: row.fecha_vencimiento_registro ? String(row.fecha_vencimiento_registro) : null,
+      categoriaToxicologica: row.categoria_toxicologica,
+      antidoto: row.antidoto,
+      periodoReingreso: row.periodo_reingreso,
+      ingredientesActivos: listaJson(row.ingredientes_activos),
+      formulacion: row.formulacion,
+      grupoQuimico: row.grupo_quimico,
+      modoAccion: row.modo_accion,
+      claseUso: row.clase_uso,
+      titularRegistro: row.titular_registro,
+      presentacionesComerciales: listaJson(row.presentaciones_comerciales),
       estado: row.estado as EstadoGeneral,
     });
   }

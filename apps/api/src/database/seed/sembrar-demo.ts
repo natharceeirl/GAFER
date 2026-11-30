@@ -158,6 +158,18 @@ async function sembrarInsumos(trx: Trx, datos: DatosDemo, conteo: ConteoEntidad)
         hoja_msds_key: insumo.hojaMsdsKey,
         resolucion_key: insumo.resolucionKey ?? null,
         proveedor: insumo.proveedor ?? null,
+        resolucion_registro: insumo.resolucionRegistro ?? null,
+        fecha_vencimiento_registro: insumo.fechaVencimientoRegistro ?? null,
+        categoria_toxicologica: insumo.categoriaToxicologica ?? null,
+        antidoto: insumo.antidoto ?? null,
+        periodo_reingreso: insumo.periodoReingreso ?? null,
+        ingredientes_activos: JSON.stringify(insumo.ingredientesActivos ?? []),
+        formulacion: insumo.formulacion ?? null,
+        grupo_quimico: insumo.grupoQuimico ?? null,
+        modo_accion: insumo.modoAccion ?? null,
+        clase_uso: insumo.claseUso ?? null,
+        titular_registro: insumo.titularRegistro ?? null,
+        presentaciones_comerciales: JSON.stringify(insumo.presentacionesComerciales ?? []),
       })
       .returning('id')
       .executeTakeFirstOrThrow();
