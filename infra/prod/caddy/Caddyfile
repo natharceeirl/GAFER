@@ -1,0 +1,36 @@
+{
+	# Correo para avisos de Let's Encrypt (opcional; vacío = sin correo).
+	email {$ACME_EMAIL:}
+}
+
+# {$DOMAIN} y {$STORAGE_DOMAIN} vienen del entorno (.env). Caddy obtiene y renueva los certificados
+# solo (requiere DNS apuntando al servidor y los puertos 80/443 abiertos).
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# La API (NestJS) vive solo en la red interna; Caddy es el único punto de entrada.
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+
+	# Web estática (SPA): cualquier ruta desconocida vuelve a index.html.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Almacenamiento de objetos (S3 de MinIO): el navegador sube/descarga con URLs prefirmadas que apuntan aquí.
+# Solo se expone la API S3 (9000); la consola de MinIO (9001) NO se publica.
+{$STORAGE_DOMAIN} {
+	reverse_proxy minio:9000
+}

@@ -1,98 +1,84 @@
-import { useMemo } from 'react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
-import { fechaLocal } from '../../../shared/lib/fecha';
-import { useCartera } from '../../cliente-expediente/model/cartera-context';
-import { esClienteNuevo, proyectosDe } from '../../cliente-expediente/model/cartera';
-import { generarHistorial } from '../../estadisticas/model/historial-mock';
-import { mapasDeLaCartera, type MapaProyecto } from '../model/mapas-mock';
-import { MapaConVisitas } from '../components/MapaConVisitas';
-import { PlanoBaseEditor } from '../components/PlanoBaseEditor';
+import { useClientes } from '../../cliente-expediente/api/use-clientes';
+import { useSedes } from '../../cliente-expediente/api/use-sedes';
+import { CargandoMapa, ErrorLecturaMapa } from '../components/EstadoConsultaMapa';
+import { PlanosProyecto } from '../components/PlanosProyecto';
 import './mapa-murino-page.css';
 
 export interface SeleccionMapa {
   clienteId: string;
-  proyecto?: string;
+  /** Sede (proyecto) del cliente; sin ella se abre la primera. */
+  proyectoId?: string;
 }
 
 interface Props {
   seleccion: SeleccionMapa | null;
   onSeleccionar: (seleccion: SeleccionMapa) => void;
+  rol: string;
 }
 
-interface Opcion {
-  clienteId: string;
-  cliente: string;
-  proyecto: string;
-  mapa: MapaProyecto | null;
-}
+/** Mapa murino por sede (§5): hasta 20 planos por proyecto y, en cada plano, el mapa tal como quedó en cada visita. */
+export function MapaMurinoPage({ seleccion, onSeleccionar, rol }: Props) {
+  const clientes = useClientes();
+  const lista = clientes.data ?? [];
+  const cliente = lista.find((c) => c.id === seleccion?.clienteId) ?? lista[0] ?? null;
+  const sedes = useSedes(cliente?.id ?? null);
+  const listaSedes = sedes.data ?? [];
+  const sede = listaSedes.find((s) => s.id === seleccion?.proyectoId) ?? listaSedes[0] ?? null;
 
-const clave = (o: { clienteId: string; proyecto: string }) => `${o.clienteId}/${o.proyecto}`;
+  function contenido() {
+    if (clientes.isPending) return <CargandoMapa mensaje="Cargando clientes…" />;
+    if (clientes.isError) return <ErrorLecturaMapa error={clientes.error} recurso="los clientes" onReintentar={() => clientes.refetch()} />;
+    if (!cliente) return <p className="mapa-aviso">Todavía no hay clientes registrados.</p>;
 
-/** Mapa murino por proyecto (§5): hasta 20 planos, hasta 100 estaciones por plano, a lo largo de todas sus visitas. */
-export function MapaMurinoPage({ seleccion, onSeleccionar }: Props) {
-  const { cartera } = useCartera();
-  const hoy = fechaLocal();
-  const historial = useMemo(() => generarHistorial(hoy), [hoy]);
-  const mapas = useMemo(() => mapasDeLaCartera(historial, cartera.clientes), [historial, cartera.clientes]);
-
-  const opciones: Opcion[] = [
-    ...mapas.map((m) => ({ clienteId: m.clienteId, cliente: m.cliente, proyecto: m.proyecto, mapa: m })),
-    ...cartera.clientes
-      .filter((c) => esClienteNuevo(cartera, c.id))
-      .flatMap((c) =>
-        proyectosDe(cartera, c.id)
-          .filter((p) => p.estado === 'ACTIVO' && p.servicios.some((s) => s.tipoServicio === 'DRT'))
-          .map((p) => ({ clienteId: c.id, cliente: c.codigoCorto, proyecto: p.nombre, mapa: null })),
-      ),
-  ];
-
-  const actual =
-    opciones.find((o) => o.clienteId === seleccion?.clienteId && (!seleccion.proyecto || o.proyecto === seleccion.proyecto)) ?? opciones[0];
-  const cliente = actual ? cartera.clientes.find((c) => c.id === actual.clienteId) : undefined;
-
-  return (
-    <div className="mapa-page">
-      <TicketHeader
-        code={actual ? `${actual.cliente} · ${actual.proyecto}` : 'MAPA MURINO'}
-        title={cliente ? `Mapa murino · ${cliente.razonSocial}` : 'Mapa murino'}
-        meta={
-          actual?.mapa
-            ? `${actual.mapa.planos.length} ${actual.mapa.planos.length === 1 ? 'plano' : 'planos'} · ${actual.mapa.visitas.length} visitas de desratización`
-            : 'Programa de control de roedores'
-        }
-      />
-
-      <div className="mapa-page__body">
-        {opciones.length === 0 ? (
-          <p className="mapa-aviso">Ningún cliente tiene desratización contratada todavía.</p>
-        ) : (
-          <>
+    return (
+      <>
+        <div className="mapa-selectores">
+          <label className="mapa-selector">
+            <span>Cliente</span>
+            <select value={cliente.id} onChange={(e) => onSeleccionar({ clienteId: e.target.value })}>
+              {lista.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.codigoCorto} · {c.razonSocial}
+                </option>
+              ))}
+            </select>
+          </label>
+          {sede ? (
             <label className="mapa-selector">
-              <span>Proyecto</span>
-              <select
-                value={clave(actual)}
-                onChange={(e) => {
-                  const o = opciones.find((x) => clave(x) === e.target.value);
-                  if (o) onSeleccionar({ clienteId: o.clienteId, proyecto: o.proyecto });
-                }}
-              >
-                {opciones.map((o) => (
-                  <option key={clave(o)} value={clave(o)}>
-                    {o.cliente} · {o.proyecto}
-                    {o.mapa ? ` (${o.mapa.visitas.length} visitas)` : ' (sin visitas)'}
+              <span>Sede</span>
+              <select value={sede.id} onChange={(e) => onSeleccionar({ clienteId: cliente.id, proyectoId: e.target.value })}>
+                {listaSedes.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.nombre}
                   </option>
                 ))}
               </select>
             </label>
+          ) : null}
+        </div>
 
-            {actual.mapa ? (
-              <MapaConVisitas key={clave(actual)} mapa={actual.mapa} />
-            ) : (
-              <PlanoBaseEditor key={clave(actual)} proyecto={actual.proyecto} />
-            )}
-          </>
+        {sedes.isPending ? (
+          <CargandoMapa mensaje="Cargando sedes…" />
+        ) : sedes.isError ? (
+          <ErrorLecturaMapa error={sedes.error} recurso="las sedes del cliente" onReintentar={() => sedes.refetch()} />
+        ) : !sede ? (
+          <p className="mapa-aviso">Este cliente todavía no tiene sedes registradas.</p>
+        ) : (
+          <PlanosProyecto key={sede.id} proyectoId={sede.id} rol={rol} />
         )}
-      </div>
+      </>
+    );
+  }
+
+  return (
+    <div className="mapa-page">
+      <TicketHeader
+        code={cliente && sede ? `${cliente.codigoCorto} · ${sede.nombre}` : 'MAPA MURINO'}
+        title={cliente ? `Mapa murino · ${cliente.razonSocial}` : 'Mapa murino'}
+        meta="Programa de control de roedores"
+      />
+      <div className="mapa-page__body">{contenido()}</div>
     </div>
   );
 }

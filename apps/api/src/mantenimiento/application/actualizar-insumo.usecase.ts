@@ -5,9 +5,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { INSUMO_REPOSITORY, InsumoRepository } from '../domain/ports/insumo.repository';
-import { Insumo, PresentacionInsumo, UnidadMedidaInsumo } from '../domain/insumo';
+import { FichaTecnicaInsumo, Insumo, PresentacionInsumo, UnidadMedidaInsumo } from '../domain/insumo';
 
-export interface ActualizarInsumoCommand {
+export interface ActualizarInsumoCommand extends FichaTecnicaInsumo {
   id: string;
   nombreComercial?: string;
   principioActivo?: string;

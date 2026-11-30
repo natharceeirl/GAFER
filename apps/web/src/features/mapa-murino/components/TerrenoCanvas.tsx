@@ -450,7 +450,9 @@ export function TerrenoCanvas({
           onPointerLeave={() => setCursor(null)}
         />
         {puntos.length === 0 ? (
-          <p className="terreno-canvas__vacio">Haga clic en el lienzo para marcar el primer punto del terreno</p>
+          <p className="terreno-canvas__vacio">
+            {soloLectura ? 'Este plano no tiene contorno registrado' : 'Haga clic en el lienzo para marcar el primer punto del terreno'}
+          </p>
         ) : null}
         {!soloLectura && cerrado && !todasColocadas ? (
           <div className="terreno-canvas__aviso" aria-hidden="true">
@@ -458,7 +460,7 @@ export function TerrenoCanvas({
             ver su historial
           </div>
         ) : null}
-        {soloLectura ? null : todasColocadas && !seleccionadaId ? (
+        {soloLectura ? null : todasColocadas && estaciones.length > 0 && !seleccionadaId ? (
           <div className="terreno-canvas__sello" aria-hidden="true">
             {estaciones.length}/{estaciones.length} ESTACIONES UBICADAS
           </div>
@@ -474,7 +476,7 @@ export function TerrenoCanvas({
           <span className="terreno-canvas__conteo tabular">
             {puntos.length} {puntos.length === 1 ? 'punto' : 'puntos'}
             {cerrado
-              ? ` · cerrado · ${colocadas.length}/${estaciones.length} estaciones`
+              ? ` · cerrado${estaciones.length > 0 ? ` · ${colocadas.length}/${estaciones.length} estaciones` : ''}`
               : puntos.length >= 3
                 ? ' · haga clic en el primer punto para cerrar'
                 : ''}

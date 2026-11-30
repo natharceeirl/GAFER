@@ -9,10 +9,10 @@ const fetchMock = vi.fn();
 const onNuevo = vi.fn();
 const onEditar = vi.fn();
 
-function montar() {
+function montar(hoy?: string) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-      <InsumosSeccion onNuevo={onNuevo} onEditar={onEditar} />
+      <InsumosSeccion onNuevo={onNuevo} onEditar={onEditar} hoy={hoy} />
     </QueryClientProvider>,
   );
 }
@@ -41,6 +41,28 @@ describe('InsumosSeccion', () => {
     expect(within(fila).getByText('Líquido')).toBeInTheDocument();
     expect(within(fila).getByText('Activo')).toBeInTheDocument();
     expect(within(fila).getByText('DIG-1')).toBeInTheDocument();
+  });
+
+  it('marca el registro sanitario vencido o por vencer junto al N° DIGESA, con su fecha', async () => {
+    simularApiMantenimiento(
+      fetchMock,
+      crearEstadoApi({
+        insumos: [
+          insumoApi(1, { nombreComercial: 'Producto Demo Vencido', fechaVencimientoRegistro: '2026-11-01' }),
+          insumoApi(2, { nombreComercial: 'Producto Demo Por Vencer', fechaVencimientoRegistro: '2027-01-15' }),
+          insumoApi(3, { nombreComercial: 'Producto Demo Vigente', fechaVencimientoRegistro: '2029-06-20' }),
+          insumoApi(4, { nombreComercial: 'Producto Demo Sin Fecha' }),
+        ],
+      }),
+    );
+    montar('2026-11-29');
+
+    const fila = async (nombre: string) => (await screen.findByText(nombre)).closest('tr') as HTMLElement;
+    expect(within(await fila('Producto Demo Vencido')).getByText('Registro vencido')).toHaveAttribute('title', 'Venció el 2026-11-01');
+    expect(within(await fila('Producto Demo Por Vencer')).getByText('Registro por vencer')).toHaveAttribute('title', 'Vence el 2027-01-15');
+    expect(within(await fila('Producto Demo Vigente')).getByText('Vigente')).toHaveAttribute('title', 'Vence el 2029-06-20');
+    const sinFecha = await fila('Producto Demo Sin Fecha');
+    expect(within(sinFecha).queryByText(/Registro vencido|Registro por vencer|Vigente/)).toBeNull();
   });
 
   it('sin insumos invita a registrar el primero', async () => {
