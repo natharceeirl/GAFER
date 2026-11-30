@@ -7,3 +7,4 @@ export * from './ui/FormularioDrtScreen';
 export * from './ui/DetalleServicioCerradoModal';
 export * from './ui/FormularioCampoScreen';
 export * from './ui/FirmaPadModal';
+export * from './model/archivos-uploader';

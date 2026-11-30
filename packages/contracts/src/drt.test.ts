@@ -73,6 +73,7 @@ describe('Contrato ActaServicioDrt (GAF-103)', () => {
         clienteConformidadNombre: 'Cliente',
         clienteConformidadCargo: 'Supervisor',
         fecha: '2026-11-03',
+        firmaDigitalBase64: 'data:image/svg+xml;base64,PHN2Zz48cGF0aCBkPSJNIDAgMCBMIDEwIDEwIi8+PC9zdmc+',
       },
     };
 
@@ -111,6 +112,71 @@ describe('Contrato ActaServicioDrt (GAF-103)', () => {
       ];
       expect(ActaServicioDrtSchema.safeParse({ ...completa, planillaEstaciones }).success).toBe(false);
     });
+  });
+
+  it('exige nombre, cargo y firma del cliente cuando responsableNoDisponible es false (F6)', () => {
+    const baseActa = {
+      servicioId: 'a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d',
+      clienteRazonSocial: 'CLIENTE PRUEBA',
+      sedeDireccion: 'Calle 123',
+      fecha: '2026-11-03',
+      horaInicio: '09:00',
+      horaTermino: '10:00',
+      actividad: 'MONITOREO' as const,
+      tipoCebo: 'BLOQUE_10G' as const,
+      tipoTrampa: 'MECANICA' as const,
+      areaTratadaM2: 100,
+      cebosInstalados: 0,
+      cebosConsumidos: 0,
+      cebosRepuestos: 0,
+      trampasInstaladas: 0,
+      trampasActivadas: 0,
+      fotos: [],
+    };
+
+    const sinConformidad = ActaServicioDrtSchema.safeParse({
+      ...baseActa,
+      firmas: {
+        personalResponsableNombre: 'Tecnico',
+        personalResponsableCargo: 'Operador',
+        fecha: '2026-11-03',
+        responsableNoDisponible: false,
+      },
+    });
+    expect(sinConformidad.success).toBe(false);
+    if (!sinConformidad.success) {
+      const rutas = sinConformidad.error.issues.map((i) => i.path.join('.'));
+      expect(rutas).toContain('firmas.clienteConformidadNombre');
+      expect(rutas).toContain('firmas.clienteConformidadCargo');
+      expect(rutas).toContain('firmas.firmaDigitalBase64');
+    }
+
+    const conArchivoFirma = ActaServicioDrtSchema.safeParse({
+      ...baseActa,
+      firmas: {
+        personalResponsableNombre: 'Tecnico',
+        personalResponsableCargo: 'Operador',
+        clienteConformidadNombre: 'Carlos Gomez',
+        clienteConformidadCargo: 'Jefe de Planta',
+        fecha: '2026-11-03',
+        responsableNoDisponible: false,
+        firmaArchivoId: '11111111-2222-4333-8444-555555555555',
+        firmaRutaLocalRelativa: 'inspections/INS_1/signatures/SIG_1.png',
+      },
+    });
+    expect(conArchivoFirma.success).toBe(true);
+
+    const responsableAusente = ActaServicioDrtSchema.safeParse({
+      ...baseActa,
+      firmas: {
+        personalResponsableNombre: 'Tecnico',
+        personalResponsableCargo: 'Operador',
+        fecha: '2026-11-03',
+        responsableNoDisponible: true,
+        motivoNoDisponible: 'Sede sin supervisor en turno nocturno',
+      },
+    });
+    expect(responsableAusente.success).toBe(true);
   });
 
   it('rechaza estados de estación no soportados o números no enteros/positivos en ItemEstacionPlanillaSchema', () => {
@@ -160,6 +226,7 @@ describe('Contrato ActaServicioDrt (GAF-103)', () => {
         clienteConformidadNombre: 'Cliente',
         clienteConformidadCargo: 'Supervisor',
         fecha: '2026-11-03',
+        firmaDigitalBase64: 'data:image/svg+xml;base64,PHN2Zz48cGF0aCBkPSJNIDAgMCBMIDEwIDEwIi8+PC9zdmc+',
       },
     };
 
