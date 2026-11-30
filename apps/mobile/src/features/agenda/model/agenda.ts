@@ -1,5 +1,13 @@
 import { create } from 'zustand';
-import { AgendaResponse, VisitaProgramada, EstadoCampo, TipoServicio } from '@gafer/contracts';
+import {
+  AgendaResponse,
+  SedeAtencion,
+  SedesActivasResponse,
+  ServicioAtencion,
+  VisitaProgramada,
+  EstadoCampo,
+  TipoServicio,
+} from '@gafer/contracts';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
 import {
   EquipoCatalogoItem,
@@ -26,14 +34,28 @@ export interface ItemAgenda extends VisitaProgramada {
   numeroOrden?: string;
 }
 
+/** Sede activa para atender sin visita programada, con los servicios que el técnico puede elegir (GAF-113). */
 export interface SedeActiva {
+  /** Identificador del proyecto (la sede) en el servidor. */
   id: string;
   clienteId: string;
   clienteRazonSocial: string;
   nombre: string;
   direccionSede: string;
   distrito: string;
-  estado: 'ACTIVO' | 'INACTIVO';
+  servicios: ServicioAtencion[];
+}
+
+export function aSedeActiva(sede: SedeAtencion): SedeActiva {
+  return {
+    id: sede.proyectoId,
+    clienteId: sede.clienteId,
+    clienteRazonSocial: sede.clienteRazonSocial,
+    nombre: sede.sedeNombre,
+    direccionSede: sede.sedeDireccion,
+    distrito: sede.distrito,
+    servicios: sede.servicios,
+  };
 }
 
 /**
@@ -86,68 +108,16 @@ export function filtrarSedesActivas(
   busqueda: string,
 ): SedeActiva[] {
   const termino = busqueda.trim().toLowerCase();
-  if (!termino) {
-    return sedes.filter((s) => s.estado === 'ACTIVO');
-  }
+  if (!termino) return sedes;
 
   return sedes.filter(
     (s) =>
-      s.estado === 'ACTIVO' &&
-      (s.nombre.toLowerCase().includes(termino) ||
-        s.clienteRazonSocial.toLowerCase().includes(termino) ||
-        s.distrito.toLowerCase().includes(termino) ||
-        s.direccionSede.toLowerCase().includes(termino)),
+      s.nombre.toLowerCase().includes(termino) ||
+      s.clienteRazonSocial.toLowerCase().includes(termino) ||
+      s.distrito.toLowerCase().includes(termino) ||
+      s.direccionSede.toLowerCase().includes(termino),
   );
 }
-
-// Catálogo base de sedes y agenda demostrativa para contingencias y trabajo offline (§8.2)
-export const SEDES_ACTIVAS_SEMILLA: SedeActiva[] = [
-  {
-    id: 'b1a2c3d4-0001-4000-8000-000000000001',
-    clienteId: 'c1a2c3d4-0001-4000-8000-000000000001',
-    clienteRazonSocial: 'ALICORP S.A.A.',
-    nombre: 'PLANTA_CALLAO',
-    direccionSede: 'Av. Argentina 4793',
-    distrito: 'Carmen de la Legua Reynoso',
-    estado: 'ACTIVO',
-  },
-  {
-    id: 'b1a2c3d4-0002-4000-8000-000000000002',
-    clienteId: 'c1a2c3d4-0001-4000-8000-000000000001',
-    clienteRazonSocial: 'ALICORP S.A.A.',
-    nombre: 'CD_LURIN',
-    direccionSede: 'Km 38.5 Panamericana Sur',
-    distrito: 'Lurín',
-    estado: 'ACTIVO',
-  },
-  {
-    id: 'b1a2c3d4-0003-4000-8000-000000000003',
-    clienteId: 'c1a2c3d4-0002-4000-8000-000000000002',
-    clienteRazonSocial: 'GRUPO GLORIA S.A.',
-    nombre: 'PLANTA_HUACHIPA',
-    direccionSede: 'Autopista Ramiro Prialé Km 8.5',
-    distrito: 'Lurigancho',
-    estado: 'ACTIVO',
-  },
-  {
-    id: 'b1a2c3d4-0004-4000-8000-000000000004',
-    clienteId: 'c1a2c3d4-0003-4000-8000-000000000003',
-    clienteRazonSocial: 'PLAZA VEA / SUPERMERCADOS PERUANOS',
-    nombre: 'TIENDA_SAN_BORJA',
-    direccionSede: 'Av. Javier Prado Este 2050',
-    distrito: 'San Borja',
-    estado: 'ACTIVO',
-  },
-  {
-    id: 'b1a2c3d4-0005-4000-8000-000000000005',
-    clienteId: 'c1a2c3d4-0004-4000-8000-000000000004',
-    clienteRazonSocial: 'NESTLE PERU S.A.',
-    nombre: 'SEDE_CENTRAL_LIMA',
-    direccionSede: 'Av. Los Libertadores 210',
-    distrito: 'San Isidro',
-    estado: 'ACTIVO',
-  },
-];
 
 /** Fecha de hoy en la hora del celular (AAAA-MM-DD); toISOString daría el día siguiente por la tarde en Perú. */
 export function fechaLocalHoy(ahora: Date = new Date()): string {
@@ -164,9 +134,21 @@ export interface FuenteAgenda {
   };
 }
 
+/** De dónde salen las sedes: el servidor y la copia local para cuando no hay conexión. */
+export interface FuenteSedes {
+  obtener: () => Promise<SedesActivasResponse>;
+  cache: {
+    guardar: (sedes: SedesActivasResponse) => Promise<void>;
+    obtener: () => Promise<SedesActivasResponse | null>;
+  };
+}
+
 export interface AgendaState {
   items: ItemAgenda[];
   sedesActivas: SedeActiva[];
+  /** true si se muestran las últimas sedes guardadas porque no se pudo consultar al servidor. */
+  sedesDesactualizadas: boolean;
+  errorSedes: string | null;
   sedeSeleccionada: SedeActiva | null;
   visitaSeleccionada: ItemAgenda | null;
   filtroModo: ModoFiltroAgenda;
@@ -182,19 +164,22 @@ export interface AgendaState {
   seleccionarSede: (sede: SedeActiva | null) => void;
   seleccionarVisita: (visita: ItemAgenda | null) => void;
   cargarAgenda: (tecnicoId: string, fuente: FuenteAgenda) => Promise<void>;
+  cargarSedes: (fuente: FuenteSedes) => Promise<void>;
   /**
    * Abre la visita y su borrador. Resuelve a false si la visita no existe o si el
    * borrador no se pudo guardar en disco (la visita no pasa a EN_CURSO).
    */
   iniciarAtencionVisita: (visitaId: string) => Promise<boolean>;
   /** Resuelve a false si el borrador no se pudo guardar en disco. */
-  iniciarAtencionEnSede: (sede: SedeActiva, servicioId?: string) => Promise<boolean>;
+  iniciarAtencionEnSede: (sede: SedeActiva, servicio: ServicioAtencion) => Promise<boolean>;
   reiniciarEstado: () => void;
 }
 
 export const useAgendaStore = create<AgendaState>((set, get) => ({
   items: [],
-  sedesActivas: SEDES_ACTIVAS_SEMILLA,
+  sedesActivas: [],
+  sedesDesactualizadas: false,
+  errorSedes: null,
   sedeSeleccionada: null,
   visitaSeleccionada: null,
   filtroModo: 'MIS_VISITAS',
@@ -269,6 +254,22 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     }
   },
 
+  cargarSedes: async (fuente: FuenteSedes) => {
+    try {
+      const recibidas = await fuente.obtener();
+      await fuente.cache.guardar(recibidas).catch(() => undefined);
+      set({ sedesActivas: recibidas.sedes.map(aSedeActiva), sedesDesactualizadas: false, errorSedes: null });
+    } catch {
+      // Sin conexión: se usa la última lista guardada; sin ninguna, se informa y no se inventan sedes.
+      const guardadas = await fuente.cache.obtener().catch(() => null);
+      if (guardadas) {
+        set({ sedesActivas: guardadas.sedes.map(aSedeActiva), sedesDesactualizadas: true, errorSedes: null });
+      } else {
+        set({ sedesActivas: [], sedesDesactualizadas: false, errorSedes: 'No se pudieron cargar las sedes. Verifique su conexión.' });
+      }
+    }
+  },
+
   iniciarAtencionVisita: async (visitaId: string): Promise<boolean> => {
     const visita = get().items.find((v) => v.id === visitaId);
     if (!visita) return false;
@@ -309,32 +310,40 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         v.id === visitaId ? { ...v, estadoCampo: 'EN_CURSO' as EstadoCampo } : v,
       ),
       visitaSeleccionada: { ...visita, estadoCampo: 'EN_CURSO' },
+      sedeSeleccionada: null,
     }));
 
     return true;
   },
 
-  iniciarAtencionEnSede: async (sede: SedeActiva, servicioId?: string): Promise<boolean> => {
-    const idServicio = servicioId || generarUuid();
-    const guardado = await useBorradorStore.getState().iniciarBorrador(idServicio, {
+  iniciarAtencionEnSede: async (sede: SedeActiva, servicio: ServicioAtencion): Promise<boolean> => {
+    // El servicio es uno real de la sede: así lo registrado se puede sincronizar con el servidor.
+    const guardado = await useBorradorStore.getState().iniciarBorrador(servicio.servicioId, {
       usuarioId: get().tecnicoId ?? undefined,
       clienteRazonSocial: sede.clienteRazonSocial,
       sedeNombre: sede.nombre,
       numeroOrden: 'CONTINGENCIA',
-      servicioTipo: 'ATENCIÓN EN SEDE ACTIVA',
+      servicioTipo: servicio.tipoServicio,
       configServicio: {
-        requiereCertificado: false,
+        tipoServicio: servicio.tipoServicio,
+        requiereCertificado: servicio.requiereCertificado,
+        insumosAutorizados: servicio.insumosAutorizados,
+        dosisReferencial: servicio.dosisReferencial,
+        equiposAutorizados: servicio.equiposAutorizados,
       },
     });
     if (!guardado) return false;
 
-    set({ sedeSeleccionada: sede });
+    set({ sedeSeleccionada: sede, visitaSeleccionada: null });
     return true;
   },
 
   reiniciarEstado: () => {
     set({
       items: [],
+      sedesActivas: [],
+      sedesDesactualizadas: false,
+      errorSedes: null,
       sedeSeleccionada: null,
       visitaSeleccionada: null,
       filtroModo: 'MIS_VISITAS',

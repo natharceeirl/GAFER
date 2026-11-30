@@ -2,6 +2,8 @@ import {
   AgendaResponse,
   AgendaResponseSchema,
   LoginRequest,
+  SedesActivasResponse,
+  SedesActivasResponseSchema,
   Plano,
   PlanoSchema,
   LoginResponse,
@@ -416,6 +418,39 @@ export class MobileApiClient {
     }
     const parsed = PlanoSchema.array().safeParse(await response.json());
     if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al cargar los planos', 502);
+    return parsed.data;
+  }
+
+  /** Sedes activas con sus servicios atendibles (GET /api/operaciones/agenda/sedes-activas) para atender sin visita programada (GAF-113). */
+  async obtenerSedesActivas(token?: string): Promise<SedesActivasResponse> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
+    let response: Response;
+    try {
+      response = await this.fetchFn(`${this.activeBaseUrl}/api/operaciones/agenda/sedes-activas`, {
+        method: 'GET',
+        headers,
+        signal: controller.signal as any,
+      });
+    } catch {
+      throw new ErrorDeConexion(`No se pudo conectar para cargar las sedes en ${this.activeBaseUrl}`);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+    if (!response.ok) {
+      let errorData: any = null;
+      try {
+        errorData = await response.json();
+      } catch {
+        // sin cuerpo JSON
+      }
+      throw new ApiError(errorData?.message || `Error al cargar las sedes (${response.status})`, response.status, errorData);
+    }
+    const parsed = SedesActivasResponseSchema.safeParse(await response.json());
+    if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al cargar las sedes', 502);
     return parsed.data;
   }
 

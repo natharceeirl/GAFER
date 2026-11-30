@@ -5,7 +5,7 @@
 
 import { SqliteDatabasePort } from './database-port';
 
-export const ESQUEMA_VERSION_ACTUAL = 5;
+export const ESQUEMA_VERSION_ACTUAL = 6;
 
 export interface Migracion {
   version: number;
@@ -215,6 +215,19 @@ export const MIGRACIONES: Migracion[] = [
       await db.execAsync(`
         CREATE TABLE IF NOT EXISTS planos_cache (
           proyecto_id TEXT PRIMARY KEY,
+          payload_json TEXT NOT NULL,
+          actualizado_en TEXT NOT NULL
+        );
+      `);
+    },
+  },
+  {
+    version: 6,
+    descripcion: 'Sedes activas con sus servicios: última lista recibida, para atender en sede sin conexión (GAF-113)',
+    ejecutar: async (db: SqliteDatabasePort) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS sedes_cache (
+          clave TEXT PRIMARY KEY,
           payload_json TEXT NOT NULL,
           actualizado_en TEXT NOT NULL
         );

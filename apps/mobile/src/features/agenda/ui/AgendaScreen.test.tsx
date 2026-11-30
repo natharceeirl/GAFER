@@ -27,7 +27,7 @@ import { MobileApiClient, ErrorDeConexion } from '../../../shared/api/api-client
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import { useAgendaStore } from '../model/agenda';
 import { useSincronizacionStore } from '../../operaciones/model/use-sincronizacion-store';
-import { crearVisitasDePrueba } from '../model/agenda.fixtures';
+import { crearSedesDePrueba, crearVisitasDePrueba } from '../model/agenda.fixtures';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
 import { AgendaScreen } from './AgendaScreen';
 
@@ -41,6 +41,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       fecha,
       visitas: crearVisitasDePrueba(fecha, TECNICO_UUID) as never,
     }));
+    vi.spyOn(MobileApiClient.prototype, 'obtenerSedesActivas').mockImplementation(async () => crearSedesDePrueba());
     await cerrarBaseDeDatos();
     await inicializarBaseDeDatos();
     useAgendaStore.getState().reiniciarEstado();
@@ -177,8 +178,10 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     (tabSedes.props.onPress as () => void)();
     await flushMicrotasks();
 
+    await vi.waitFor(() => expect(useAgendaStore.getState().sedesActivas.length).toBeGreaterThan(0));
+    await flushMicrotasks();
     const sede = useAgendaStore.getState().sedesActivas[1]; // CD_LURIN
-    const botonSede = testRuntime.getByTestId(`boton-sede-${sede.id}`);
+    const botonSede = testRuntime.getByTestId(`boton-sede-${sede.id}-${sede.servicios[0].servicioId}`);
     await (botonSede.props.onPress as () => Promise<void>)();
     await flushMicrotasks();
 
@@ -189,6 +192,8 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     expect(borrador?.clienteRazonSocial).toBe(sede.clienteRazonSocial);
     expect(borrador?.sedeNombre).toBe(sede.nombre);
     expect(OperacionSyncSchema.shape.agregadoId.safeParse(borrador?.servicioId).success).toBe(true);
+    // Es el servicio real de la sede, no uno inventado en el celular.
+    expect(borrador?.servicioId).toBe(sede.servicios[0].servicioId);
   });
 
   it('al alternar entre FormularioCampoScreen y FormularioDrtScreen en el mismo servicio preserva ambos borradores (F1)', async () => {
@@ -243,6 +248,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       const tabCerrados = testRuntime.getByTestId('tab-cerrados');
       (tabCerrados.props.onPress as () => void)();
       await flushMicrotasks();
+      await vi.waitFor(() => expect(testRuntime.getTextContent()).not.toContain('Cargando servicios cerrados'));
 
       const texto = testRuntime.getTextContent();
       expect(texto).toContain('Sin servicios cerrados');
@@ -261,6 +267,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       const tabCerrados = testRuntime.getByTestId('tab-cerrados');
       (tabCerrados.props.onPress as () => void)();
       await flushMicrotasks();
+      await vi.waitFor(() => expect(testRuntime.getTextContent()).not.toContain('Cargando servicios cerrados'));
 
       const texto = testRuntime.getTextContent();
       expect(texto).toContain('Sin conexión al servidor de operaciones');
@@ -313,6 +320,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
 
       (testRuntime.getByTestId('tab-cerrados').props.onPress as () => void)();
       await flushMicrotasks();
+      await vi.waitFor(() => expect(testRuntime.getTextContent()).not.toContain('Cargando servicios cerrados'));
 
       const texto = testRuntime.getTextContent();
       expect(texto).toContain('KALLPA GENERACIÓN S.A.');

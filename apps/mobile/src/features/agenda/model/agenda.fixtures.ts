@@ -2,8 +2,8 @@ import {
   EQUIPOS_CATALOGO_SEMILLA,
   INSUMOS_CATALOGO_SEMILLA,
 } from '../../operaciones/model/formulario-campo';
-import { AgendaResponse } from '@gafer/contracts';
-import { FuenteAgenda, ItemAgenda, fechaLocalHoy } from './agenda';
+import { AgendaResponse, SedesActivasResponse } from '@gafer/contracts';
+import { FuenteAgenda, FuenteSedes, ItemAgenda, fechaLocalHoy } from './agenda';
 
 /** Visitas de ejemplo SOLO para pruebas: los identificadores no existen en ningún servidor. */
 export function crearVisitasDePrueba(hoy: string, tecnicoId: string): ItemAgenda[] {
@@ -118,3 +118,49 @@ export function crearFuenteDePrueba(
 }
 
 export { fechaLocalHoy };
+
+const sedePrueba = (n: number, clienteN: number, razon: string, nombre: string, direccion: string, distrito: string, tipo: 'DRT' | 'DSF' = 'DRT') => ({
+  proyectoId: `b1a2c3d4-000${n}-4000-8000-00000000000${n}`,
+  clienteId: `c1a2c3d4-000${clienteN}-4000-8000-00000000000${clienteN}`,
+  clienteRazonSocial: razon,
+  sedeNombre: nombre,
+  sedeDireccion: direccion,
+  distrito,
+  servicios: [
+    {
+      servicioId: `d2222222-000${n}-4000-8000-00000000000${n}`,
+      tipoServicio: tipo,
+      requiereCertificado: tipo === 'DRT',
+      insumosAutorizados: [],
+      dosisReferencial: {},
+      equiposAutorizados: [],
+    },
+  ],
+});
+
+/** Sedes de ejemplo SOLO para pruebas: los identificadores no existen en ningún servidor. */
+export function crearSedesDePrueba(): SedesActivasResponse {
+  return {
+    sedes: [
+      sedePrueba(1, 1, 'ALICORP S.A.A.', 'PLANTA_CALLAO', 'Av. Argentina 4793', 'Carmen de la Legua Reynoso'),
+      sedePrueba(2, 1, 'ALICORP S.A.A.', 'CD_LURIN', 'Km 38.5 Panamericana Sur', 'Lurín', 'DSF'),
+      sedePrueba(3, 2, 'GRUPO GLORIA S.A.', 'PLANTA_HUACHIPA', 'Autopista Ramiro Prialé Km 8.5', 'Lurigancho'),
+    ],
+  };
+}
+
+/** Fuente de sedes para pruebas, con copia local en memoria. */
+export function crearFuenteSedesDePrueba(opciones: { servidorCaido?: boolean } = {}): FuenteSedes & { copia: { valor: SedesActivasResponse | null } } {
+  const copia: { valor: SedesActivasResponse | null } = { valor: null };
+  return {
+    copia,
+    obtener: async () => {
+      if (opciones.servidorCaido) throw new Error('sin conexión');
+      return crearSedesDePrueba();
+    },
+    cache: {
+      guardar: async (sedes) => void (copia.valor = sedes),
+      obtener: async () => copia.valor,
+    },
+  };
+}
