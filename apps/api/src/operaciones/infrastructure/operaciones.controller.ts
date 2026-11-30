@@ -38,6 +38,25 @@ import { TokenPayload } from '../../auth/domain/ports/token.service.port';
 
 @ApiTags('Operaciones')
 @ApiBearerAuth()
+/**
+ * Un técnico solo debe ver lo necesario de sus servicios: el snapshot trae el personal con DNI de todos los
+ * participantes, y ese dato no sale hacia el técnico.
+ */
+function ocultarDniDelSnapshot(snapshot: Record<string, unknown>): Record<string, unknown> {
+  const personal = snapshot.personal;
+  if (!Array.isArray(personal)) return snapshot;
+  return {
+    ...snapshot,
+    personal: personal.map((p) => {
+      if (p && typeof p === 'object') {
+        const { dni: _dni, ...resto } = p as Record<string, unknown>;
+        return resto;
+      }
+      return p;
+    }),
+  };
+}
+
 @Controller('operaciones/inspecciones')
 export class OperacionesController {
   constructor(
@@ -115,6 +134,13 @@ export class OperacionesController {
     };
   }
 
+  @Get('solicitudes-correccion')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  async listarSolicitudesCorreccion() {
+    if (!this.auditoriaService) return [];
+    return this.auditoriaService.listarSolicitudesCorreccion();
+  }
+
   @Get('mis-servicios')
   @Roles('ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR')
   @ApiListarMisServiciosDoc()
@@ -127,7 +153,9 @@ export class OperacionesController {
     return inspecciones
       .filter((insp) => insp.getEstado() === 'CERRADO')
       .map((insp) => {
-        const snapshot = insp.getSnapshot();
+        const snapshotCompleto = insp.getSnapshot();
+        const snapshot =
+          user?.cargo === 'TECNICO_OPERADOR' ? ocultarDniDelSnapshot(snapshotCompleto) : snapshotCompleto;
         const clienteRazonSocial =
           (typeof snapshot.clienteRazonSocial === 'string' && snapshot.clienteRazonSocial) ||
           insp.clienteRazonSocial;
