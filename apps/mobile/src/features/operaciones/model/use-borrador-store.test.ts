@@ -113,6 +113,7 @@ describe('useBorradorStore (Mobile)', () => {
       clienteRazonSocial: 'BACKUS & JOHNSTON',
       sedeDireccion: 'Planta Ate',
       fecha: '2026-11-03',
+      areaTratadaM2: 300,
       horaInicio: '08:00',
       horaTermino: '10:00',
       actividad: 'MONITOREO',

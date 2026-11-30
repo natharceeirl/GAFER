@@ -102,7 +102,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       expect(inputSede.props.value).toBe(visita.sedeNombre);
       expect(useBorradorStore.getState().borrador?.servicioId).toBe(visita.servicioId);
       expect(
-        ActaServicioDrtSchema.shape.servicioId.safeParse(
+        ActaServicioDrtSchema.innerType().shape.servicioId.safeParse(
           useBorradorStore.getState().borrador?.servicioId,
         ).success,
       ).toBe(true);
@@ -148,6 +148,6 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     const borrador = useBorradorStore.getState().borrador;
     expect(borrador?.clienteRazonSocial).toBe(sede.clienteRazonSocial);
     expect(borrador?.sedeNombre).toBe(sede.nombre);
-    expect(ActaServicioDrtSchema.shape.servicioId.safeParse(borrador?.servicioId).success).toBe(true);
+    expect(ActaServicioDrtSchema.innerType().shape.servicioId.safeParse(borrador?.servicioId).success).toBe(true);
   });
 });

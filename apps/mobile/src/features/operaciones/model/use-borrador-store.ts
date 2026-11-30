@@ -8,7 +8,7 @@
  */
 
 import { create } from 'zustand';
-import { ActaServicioDrt } from '@gafer/contracts';
+import { ActaServicioDrt, ActaServicioDrtBorrador } from '@gafer/contracts';
 import { BorradorRepository } from './borrador-repository';
 
 export interface MetadataBorrador {
@@ -28,7 +28,7 @@ export interface BorradorInspeccion {
   sedeNombre?: string;
   numeroOrden?: string;
   servicioTipo?: string;
-  datosDrt?: ActaServicioDrt;
+  datosDrt?: ActaServicioDrtBorrador;
 }
 
 export const MENSAJE_ERROR_PERSISTENCIA =
@@ -51,7 +51,7 @@ interface BorradorStore {
   /** Devuelve false si no hay borrador activo o si no se pudo guardar en disco. */
   actualizarObservaciones: (observaciones: string) => Promise<boolean>;
   /** Guarda el acta DRT en disco y luego la muestra. Devuelve false si no se pudo guardar. */
-  actualizarDrt: (acta: ActaServicioDrt, metadata?: MetadataBorrador) => Promise<boolean>;
+  actualizarDrt: (acta: ActaServicioDrtBorrador, metadata?: MetadataBorrador) => Promise<boolean>;
   finalizarServicioDrt: (acta: ActaServicioDrt, usuarioId: string) => Promise<{ operationId: string }>;
   marcarComoPendienteDeSincronizar: () => void;
   restaurarBorrador: (borrador: BorradorInspeccion | null) => void;

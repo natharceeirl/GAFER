@@ -50,17 +50,23 @@ describe('Contrato ActaServicioDrt (GAF-103)', () => {
     expect(resultado.success).toBe(true);
   });
 
-  it('permite valores por defecto para campos de conteo y observaciones', () => {
-    const dataMinima = {
+  describe('nada se completa por defecto y las reglas entre campos se cumplen', () => {
+    const completa = {
       servicioId: 'a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d',
       clienteRazonSocial: 'CLIENTE PRUEBA',
       sedeDireccion: 'Calle 123',
       fecha: '2026-11-03',
+      areaTratadaM2: 100,
       horaInicio: '09:00',
       horaTermino: '10:00',
       actividad: 'EVALUACION',
       tipoCebo: 'NINGUNO',
+      cebosInstalados: 0,
+      cebosConsumidos: 0,
+      cebosRepuestos: 0,
       tipoTrampa: 'NINGUNA',
+      trampasInstaladas: 0,
+      trampasActivadas: 0,
       firmas: {
         personalResponsableNombre: 'Tecnico',
         personalResponsableCargo: 'Operador',
@@ -70,15 +76,41 @@ describe('Contrato ActaServicioDrt (GAF-103)', () => {
       },
     };
 
-    const resultado = ActaServicioDrtSchema.safeParse(dataMinima);
-    expect(resultado.success).toBe(true);
-    if (resultado.success) {
-      expect(resultado.data.cebosInstalados).toBe(0);
-      expect(resultado.data.trampasActivadas).toBe(0);
-      expect(resultado.data.roedoresDetectados).toEqual([]);
-      expect(resultado.data.resultadosRecomendaciones).toBe('');
-      expect(resultado.data.planillaEstaciones).toEqual([]);
-    }
+    it('acepta un acta completa; solo observaciones, roedores y planilla pueden quedar vacías', () => {
+      expect(ActaServicioDrtSchema.safeParse(completa).success).toBe(true);
+    });
+
+    it.each(['areaTratadaM2', 'cebosInstalados', 'cebosConsumidos', 'cebosRepuestos', 'trampasInstaladas', 'trampasActivadas'])(
+      'rechaza el acta si falta %s (no se convierte en 0)',
+      (campo) => {
+        const { [campo]: _omitido, ...sinCampo } = completa as Record<string, unknown>;
+        const r = ActaServicioDrtSchema.safeParse(sinCampo);
+        expect(r.success).toBe(false);
+        if (!r.success) expect(r.error.issues.some((i) => i.path[0] === campo)).toBe(true);
+      },
+    );
+
+    it('rechaza una hora de término igual o anterior a la de inicio', () => {
+      expect(ActaServicioDrtSchema.safeParse({ ...completa, horaTermino: '09:00' }).success).toBe(false);
+      expect(ActaServicioDrtSchema.safeParse({ ...completa, horaTermino: '08:00' }).success).toBe(false);
+    });
+
+    it('rechaza cebos consumidos por encima de los instalados más los repuestos', () => {
+      expect(ActaServicioDrtSchema.safeParse({ ...completa, cebosInstalados: 5, cebosConsumidos: 6 }).success).toBe(false);
+      expect(ActaServicioDrtSchema.safeParse({ ...completa, cebosInstalados: 5, cebosRepuestos: 1, cebosConsumidos: 6 }).success).toBe(true);
+    });
+
+    it('rechaza más trampas activadas que instaladas', () => {
+      expect(ActaServicioDrtSchema.safeParse({ ...completa, trampasInstaladas: 2, trampasActivadas: 3 }).success).toBe(false);
+    });
+
+    it('rechaza números de estación repetidos en la planilla', () => {
+      const planillaEstaciones = [
+        { numero: 1, estado: 'SIN_ACTIVIDAD' },
+        { numero: 1, estado: 'CON_CONSUMO' },
+      ];
+      expect(ActaServicioDrtSchema.safeParse({ ...completa, planillaEstaciones }).success).toBe(false);
+    });
   });
 
   it('rechaza estados de estación no soportados o números no enteros/positivos en ItemEstacionPlanillaSchema', () => {
