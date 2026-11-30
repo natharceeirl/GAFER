@@ -23,6 +23,11 @@ export class InspeccionRepositoryMemory implements InspeccionRepository {
     return null;
   }
 
+  async agregarParticipante(inspeccionId: string, tecnico: { id: string; nombre: string }): Promise<void> {
+    const inspeccion = this.store.get(inspeccionId);
+    if (inspeccion && inspeccion.getEstado() === 'BORRADOR') inspeccion.agregarParticipante(tecnico);
+  }
+
   async listarPorTecnico(tecnicoId: string): Promise<Inspeccion[]> {
     const res: Inspeccion[] = [];
     for (const inspeccion of this.store.values()) {

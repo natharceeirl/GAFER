@@ -72,8 +72,14 @@ export class OperacionesController {
   @Post()
   @Roles('ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR')
   @ApiCrearInspeccionDoc()
-  async crear(@Body() dto: CrearInspeccionDto) {
-    const inspeccion = await this.registrarInspeccion.ejecutar(dto.servicioId);
+  async crear(@Body() dto: CrearInspeccionDto, @UsuarioActual() user?: TokenPayload) {
+    // El técnico que abre (o se une a) la inspección queda como participante: así puede consultarla y sincronizar.
+    const participante =
+      user?.cargo === 'TECNICO_OPERADOR' ? { id: user.id, nombre: user.nombreCompleto || user.usuario } : undefined;
+    const inspeccion = await this.registrarInspeccion.ejecutar(
+      dto.servicioId,
+      participante ? { participante } : {},
+    );
     return {
       id: inspeccion.id,
       servicioId: inspeccion.servicioId,

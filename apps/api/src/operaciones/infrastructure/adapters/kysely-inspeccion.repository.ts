@@ -80,6 +80,21 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
     return row ? this.mapToDomain(row) : null;
   }
 
+  async agregarParticipante(inspeccionId: string, tecnico: { id: string; nombre: string }): Promise<void> {
+    const participante = JSON.stringify([{ id: tecnico.id, nombre: tecnico.nombre }]);
+    await this.db
+      .updateTable('inspecciones')
+      .set({
+        tecnicos_participantes: sql`tecnicos_participantes || ${participante}::jsonb`,
+      })
+      .where('id', '=', inspeccionId)
+      .where('estado', '=', 'BORRADOR')
+      .where(
+        sql<boolean>`NOT (tecnicos_participantes @> jsonb_build_array(jsonb_build_object('id', ${tecnico.id}::text)))`,
+      )
+      .execute();
+  }
+
   async listarPorTecnico(tecnicoId: string): Promise<Inspeccion[]> {
     const rows = await this.db
       .selectFrom('inspecciones')

@@ -103,6 +103,24 @@ export class Inspeccion {
     this.versionSync += 1;
   }
 
+  /** ¿El técnico figura entre los participantes de la inspección? */
+  participa(tecnicoId: string): boolean {
+    return this.tecnicosParticipantes.some((t) => t.id === tecnicoId);
+  }
+
+  /**
+   * Suma un técnico a la inspección mientras está en borrador (quien la abre o quien se une a ella en campo).
+   * Devuelve `false` si ya participaba. Al cerrar, la lista declarada en el cierre la reemplaza.
+   */
+  agregarParticipante(tecnico: { id: string; nombre: string }): boolean {
+    if (this.estado !== 'BORRADOR') {
+      throw new Error('La inspección ya está cerrada: no admite nuevos participantes');
+    }
+    if (this.participa(tecnico.id)) return false;
+    this.tecnicosParticipantes.push({ id: tecnico.id, nombre: tecnico.nombre });
+    return true;
+  }
+
   getEstado(): EstadoInspeccion {
     return this.estado;
   }

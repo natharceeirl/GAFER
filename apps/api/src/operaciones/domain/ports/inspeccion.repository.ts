@@ -5,6 +5,8 @@ export interface InspeccionRepository {
   buscarPorId(id: string): Promise<Inspeccion | null>;
   buscarPorServicioId(servicioId: string): Promise<Inspeccion | null>;
   listarPorTecnico(tecnicoId: string): Promise<Inspeccion[]>;
+  /** Suma un técnico a los participantes de una inspección en borrador, sin duplicarlo (operación atómica). */
+  agregarParticipante(inspeccionId: string, tecnico: { id: string; nombre: string }): Promise<void>;
   listarTodas?(): Promise<Inspeccion[]>;
 }
 

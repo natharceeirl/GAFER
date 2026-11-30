@@ -6,20 +6,29 @@ import {
   InspeccionRepository,
 } from '../domain/ports/inspeccion.repository';
 
+export interface OpcionesRegistroInspeccion {
+  /**
+   * Técnico que abre la inspección (o se une al borrador ya abierto). Queda como participante desde el inicio para
+   * que pueda consultarla, sincronizar y subir evidencias antes del cierre.
+   */
+  participante?: { id: string; nombre: string };
+}
+
 @Injectable()
 export class RegistrarInspeccionUseCase {
   constructor(
     @Inject(INSPECCION_REPOSITORY) private readonly repo: InspeccionRepository,
   ) {}
 
-  async ejecutar(servicioId: string): Promise<Inspeccion> {
+  async ejecutar(servicioId: string, opciones: OpcionesRegistroInspeccion = {}): Promise<Inspeccion> {
     const existente = await this.repo.buscarPorServicioId(servicioId);
     if (existente && existente.getEstado() === 'BORRADOR') {
-      return existente;
+      return this.sumarParticipante(existente, opciones.participante);
     }
 
     try {
       const inspeccion = new Inspeccion(randomUUID(), servicioId);
+      if (opciones.participante) inspeccion.agregarParticipante(opciones.participante);
       await this.repo.guardar(inspeccion);
       return inspeccion;
     } catch (error: any) {
@@ -29,10 +38,21 @@ export class RegistrarInspeccionUseCase {
       ) {
         const borrador = await this.repo.buscarPorServicioId(servicioId);
         if (borrador) {
-          return borrador;
+          return this.sumarParticipante(borrador, opciones.participante);
         }
       }
       throw error;
     }
+  }
+
+  private async sumarParticipante(
+    inspeccion: Inspeccion,
+    participante: OpcionesRegistroInspeccion['participante'],
+  ): Promise<Inspeccion> {
+    if (participante && !inspeccion.participa(participante.id)) {
+      await this.repo.agregarParticipante(inspeccion.id, participante);
+      inspeccion.agregarParticipante(participante);
+    }
+    return inspeccion;
   }
 }
