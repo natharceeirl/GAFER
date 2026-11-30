@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Inject,
   NotFoundException,
@@ -188,6 +189,10 @@ import {
 
 @ApiTags('Mantenimiento')
 @ApiBearerAuth()
+/** Clave de evidencia de campo: inspections/INS_<uuid>/photos|signatures/<archivo> (sin saltos de carpeta). */
+const CLAVE_EVIDENCIA_TECNICO =
+  /^inspections\/INS_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(photos|signatures)\/[A-Za-z0-9_-]+\.(jpg|jpeg|png)$/i;
+
 @Controller('mantenimiento')
 export class MantenimientoController {
   constructor(
@@ -977,9 +982,18 @@ export class MantenimientoController {
   // ==========================================
 
   @Post('storage/upload-url')
-  @Roles('ADMINISTRADOR')
+  @Roles('ADMINISTRADOR', 'TECNICO_OPERADOR')
   @ApiGenerarUploadUrlDoc()
-  async generarUploadUrl(@Body() dto: GenerarUploadUrlDto): Promise<UploadUrlResponseDto> {
+  async generarUploadUrl(
+    @Body() dto: GenerarUploadUrlDto,
+    @UsuarioActual() usuario?: TokenPayload,
+  ): Promise<UploadUrlResponseDto> {
+    // El técnico solo sube las evidencias de sus servicios (fotos y firmas); la clave libre es del administrador.
+    if (usuario?.cargo === 'TECNICO_OPERADOR' && !CLAVE_EVIDENCIA_TECNICO.test(dto.key)) {
+      throw new ForbiddenException(
+        'Un técnico solo puede subir fotos o firmas con la clave inspections/INS_<id>/photos|signatures/<archivo>',
+      );
+    }
     const uploadUrl = await this.storageService.generarPresignedUploadUrl(
       dto.key,
       dto.contentType,

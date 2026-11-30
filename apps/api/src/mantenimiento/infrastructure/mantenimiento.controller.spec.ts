@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { CargoPersonal } from '@gafer/contracts';
 import { TokenPayload } from '../../auth/domain/ports/token.service.port';
 import { MantenimientoController } from './mantenimiento.controller';
@@ -1053,6 +1054,31 @@ describe('MantenimientoController', () => {
 
       expect(res.uploadUrl).toBe('https://s3.gafer.pe/upload?signed=1');
       expect(res.bucket).toBe('gafer-test-bucket');
+    });
+
+    describe('subida de evidencias por el técnico', () => {
+      const tecnico = { id: 'u1', dni: '1', usuario: 'T', cargo: 'TECNICO_OPERADOR', nombreCompleto: 'T', exp: 0 } as TokenPayload;
+      const admin = { ...tecnico, cargo: 'ADMINISTRADOR' } as TokenPayload;
+      const claveValida = 'inspections/INS_11111111-2222-4333-8444-555555555555/photos/PH_abc-123.jpg';
+
+      it('permite al técnico subir una foto o firma con la clave de su inspección', async () => {
+        const res = await controller.generarUploadUrl({ key: claveValida, contentType: 'image/jpeg' }, tecnico);
+        expect(res.key).toBe(claveValida);
+      });
+
+      it.each([
+        'fichas/cipermetrina.pdf',
+        'inspections/INS_11111111-2222-4333-8444-555555555555/../../fichas/x.jpg',
+        'inspections/INS_11111111-2222-4333-8444-555555555555/photos/x.pdf',
+        'inspections/INS_no-es-uuid/photos/PH_1.jpg',
+      ])('niega al técnico la clave %s', async (key) => {
+        await expect(controller.generarUploadUrl({ key }, tecnico)).rejects.toThrow(ForbiddenException);
+      });
+
+      it('el administrador conserva la clave libre', async () => {
+        const res = await controller.generarUploadUrl({ key: 'fichas/cipermetrina.pdf' }, admin);
+        expect(res.key).toBe('fichas/cipermetrina.pdf');
+      });
     });
 
     it('debe generar presigned download URL', async () => {
