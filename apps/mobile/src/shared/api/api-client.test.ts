@@ -296,4 +296,24 @@ describe('MobileApiClient', () => {
       await expect(caido.listarPlanos('p')).rejects.toBeInstanceOf(ErrorDeConexion);
     });
   });
+  describe('obtenerSedesActivas (GAF-113)', () => {
+    it('pide las sedes con el token y valida la respuesta contra el contrato', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ sedes: [] }) });
+      const client = new MobileApiClient('http://test-server:3000', mockFetch as any);
+      expect(await client.obtenerSedesActivas('jwt')).toEqual({ sedes: [] });
+      expect(mockFetch).toHaveBeenCalledWith(
+        'http://test-server:3000/api/operaciones/agenda/sedes-activas',
+        expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer jwt' }) }),
+      );
+    });
+
+    it('distingue respuesta inválida, error del servidor y falta de conexión', async () => {
+      const malo = new MobileApiClient('http://s', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ sedes: 'x' }) }) as any);
+      await expect(malo.obtenerSedesActivas()).rejects.toBeInstanceOf(ApiError);
+      const e500 = new MobileApiClient('http://s', vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) }) as any);
+      await expect(e500.obtenerSedesActivas()).rejects.toMatchObject({ statusCode: 500 });
+      const caido = new MobileApiClient('http://s', vi.fn().mockRejectedValue(new Error('x')) as any);
+      await expect(caido.obtenerSedesActivas()).rejects.toBeInstanceOf(ErrorDeConexion);
+    });
+  });
 });

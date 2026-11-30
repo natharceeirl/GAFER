@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { VisitaAgenda } from '@gafer/contracts';
 import { GaferDatabase } from '../../../database/types';
+import { cargarCatalogoServicios } from './catalogo-servicio';
 import { AgendaRepository, FiltroAgenda } from '../../domain/ports/agenda.repository';
 
 @Injectable()
@@ -46,14 +47,7 @@ export class KyselyAgendaRepository implements AgendaRepository {
     const filas = await consulta.orderBy('visitas.hora').orderBy('visitas.id').execute();
     if (filas.length === 0) return [];
 
-    const idsInsumo = [...new Set(filas.flatMap((f) => f.insumos_autorizados))];
-    const idsEquipo = [...new Set(filas.flatMap((f) => f.equipos_autorizados))];
-    const insumos = idsInsumo.length
-      ? await this.db.selectFrom('insumos').select(['id', 'nombre_comercial', 'principio_activo', 'dosis_estandar', 'unidad_medida']).where('id', 'in', idsInsumo).execute()
-      : [];
-    const equipos = idsEquipo.length
-      ? await this.db.selectFrom('equipos').select(['id', 'nombre', 'codigo_interno', 'tipo']).where('id', 'in', idsEquipo).execute()
-      : [];
+    const catalogoDe = await cargarCatalogoServicios(this.db, filas);
 
     return filas.map((f) => ({
       id: f.id,
@@ -71,17 +65,8 @@ export class KyselyAgendaRepository implements AgendaRepository {
       servicioTipo: f.tipo_servicio,
       tipoServicio: f.tipo_servicio,
       requiereCertificado: f.requiere_certificado,
-      insumosAutorizados: f.insumos_autorizados.flatMap((id) => {
-        const i = insumos.find((x) => x.id === id);
-        return i
-          ? [{ insumoId: i.id, nombreComercial: i.nombre_comercial, principioActivo: i.principio_activo, dosisReferencial: f.dosis_referencial[id] ?? i.dosis_estandar, unidadMedida: i.unidad_medida }]
-          : [];
-      }),
+      ...catalogoDe(f),
       dosisReferencial: f.dosis_referencial,
-      equiposAutorizados: f.equipos_autorizados.flatMap((id) => {
-        const e = equipos.find((x) => x.id === id);
-        return e ? [{ id: e.id, nombre: e.nombre, codigoInterno: e.codigo_interno, tipo: e.tipo }] : [];
-      }),
       tecnicoTitularNombre: f.titular_nombres ? `${f.titular_nombres} ${f.titular_apellidos}` : null,
     }));
   }

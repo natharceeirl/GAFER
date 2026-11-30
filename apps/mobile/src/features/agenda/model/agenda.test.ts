@@ -12,7 +12,7 @@ import {
   SedeActiva,
 } from './agenda';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
-import { crearFuenteDePrueba } from './agenda.fixtures';
+import { crearFuenteDePrueba, crearFuenteSedesDePrueba } from './agenda.fixtures';
 import { fechaLocalHoy } from './agenda';
 
 describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
@@ -130,7 +130,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
         nombre: 'PLANTA_CALLAO',
         direccionSede: 'Av. Argentina',
         distrito: 'Callao',
-        estado: 'ACTIVO',
+        servicios: [],
       },
       {
         id: 's-2',
@@ -139,23 +139,13 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
         nombre: 'PLANTA_HUACHIPA',
         direccionSede: 'Prialé',
         distrito: 'Lurigancho',
-        estado: 'ACTIVO',
-      },
-      {
-        id: 's-3',
-        clienteId: 'c-3',
-        clienteRazonSocial: 'SEDE CLAUSURADA',
-        nombre: 'SEDE_INACTIVA',
-        direccionSede: 'Av. Lima',
-        distrito: 'Lima',
-        estado: 'INACTIVO',
+        servicios: [],
       },
     ];
 
-    it('excluye sedes inactivas por defecto', () => {
-      const resultado = filtrarSedesActivas(sedes, '');
-      expect(resultado).toHaveLength(2);
-      expect(resultado.some((s) => s.estado === 'INACTIVO')).toBe(false);
+    it('sin búsqueda devuelve todas las sedes recibidas', () => {
+      expect(filtrarSedesActivas(sedes, '')).toHaveLength(2);
+      expect(filtrarSedesActivas(sedes, '   ')).toHaveLength(2);
     });
 
     it('filtra sedes por coincidencia en razón social del cliente', () => {
@@ -272,18 +262,20 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
     });
 
     it('en sede de contingencia compartida el técnico B no hereda el borrador del técnico A (F2)', async () => {
+      await useAgendaStore.getState().cargarSedes(crearFuenteSedesDePrueba());
       const sede = useAgendaStore.getState().sedesActivas[0];
 
       await useAgendaStore.getState().cargarAgenda('tec-A', crearFuenteDePrueba('tec-A'));
-      await useAgendaStore.getState().iniciarAtencionEnSede(sede);
+      await useAgendaStore.getState().iniciarAtencionEnSede(sede, sede.servicios[0]);
       await useBorradorStore.getState().actualizarObservaciones('Hallazgo reservado de A');
 
       // Técnico A cierra sesión; técnico B abre la misma sede de contingencia.
       useBorradorStore.getState().descargarDeMemoria();
       useAgendaStore.getState().reiniciarEstado();
 
+      await useAgendaStore.getState().cargarSedes(crearFuenteSedesDePrueba());
       await useAgendaStore.getState().cargarAgenda('tec-B', crearFuenteDePrueba('tec-B'));
-      await useAgendaStore.getState().iniciarAtencionEnSede(sede);
+      await useAgendaStore.getState().iniciarAtencionEnSede(sede, sede.servicios[0]);
 
       const borradorB = useBorradorStore.getState().borrador;
       expect(borradorB?.usuarioId).toBe('tec-B');
@@ -305,18 +297,37 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       expect(useBorradorStore.getState().errorPersistencia).not.toBeNull();
     });
 
-    it('iniciarAtencionEnSede activa una sede y genera borrador para contingencia con servicioId UUID válido', async () => {
-      const store = useAgendaStore.getState();
-      const sede = store.sedesActivas[0];
+    it('iniciarAtencionEnSede abre el borrador con el servicio REAL elegido de la sede, no uno inventado (GAF-113)', async () => {
+      await useAgendaStore.getState().cargarSedes(crearFuenteSedesDePrueba());
+      const sede = useAgendaStore.getState().sedesActivas[1];
+      const servicio = sede.servicios[0];
 
-      const exito = await store.iniciarAtencionEnSede(sede);
+      const exito = await useAgendaStore.getState().iniciarAtencionEnSede(sede, servicio);
 
       expect(exito).toBe(true);
       expect(useAgendaStore.getState().sedeSeleccionada?.id).toBe(sede.id);
+      expect(useAgendaStore.getState().visitaSeleccionada).toBeNull();
       const borrador = useBorradorStore.getState().borrador;
-      expect(borrador).not.toBeNull();
       expect(borrador?.numeroOrden).toBe('CONTINGENCIA');
-      expect(ActaServicioDrtSchema.innerType().shape.servicioId.safeParse(borrador?.servicioId).success).toBe(true);
+      expect(borrador?.servicioId).toBe(servicio.servicioId);
+      expect(borrador?.sedeNombre).toBe('CD_LURIN');
+    });
+
+    it('cargarSedes guarda la lista; sin conexión usa la última guardada; sin ninguna informa y no inventa sedes (GAF-113)', async () => {
+      const fuente = crearFuenteSedesDePrueba();
+      await useAgendaStore.getState().cargarSedes(fuente);
+      expect(useAgendaStore.getState().sedesActivas).toHaveLength(3);
+      expect(useAgendaStore.getState().sedesDesactualizadas).toBe(false);
+
+      useAgendaStore.getState().reiniciarEstado();
+      await useAgendaStore.getState().cargarSedes({ ...fuente, obtener: async () => { throw new Error('sin conexión'); } });
+      expect(useAgendaStore.getState().sedesActivas).toHaveLength(3);
+      expect(useAgendaStore.getState().sedesDesactualizadas).toBe(true);
+
+      useAgendaStore.getState().reiniciarEstado();
+      await useAgendaStore.getState().cargarSedes(crearFuenteSedesDePrueba({ servidorCaido: true }));
+      expect(useAgendaStore.getState().sedesActivas).toEqual([]);
+      expect(useAgendaStore.getState().errorSedes).toMatch(/sedes/i);
     });
 
     it('todas las visitas semilla de cargarAgenda cumplen con UUID válido en servicioId y VisitaProgramadaSchema (F3)', async () => {

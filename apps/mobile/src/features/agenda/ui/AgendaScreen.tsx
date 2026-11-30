@@ -30,8 +30,10 @@ import {
   etiquetaTipoServicio,
   formatearHorarioServicio,
 } from '../../operaciones/model/formato-servicio';
+import type { ServicioAtencion } from '@gafer/contracts';
 import { MobileApiClient } from '../../../shared/api/api-client';
 import { AgendaCacheRepository } from '../model/agenda-cache.repository';
+import { SedesCacheRepository } from '../model/sedes-cache.repository';
 import { Button, AlertBanner } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
 
@@ -42,6 +44,9 @@ export const AgendaScreen: React.FC = () => {
   const {
     items,
     sedesActivas,
+    sedesDesactualizadas,
+    errorSedes,
+    cargarSedes,
     sedeSeleccionada,
     visitaSeleccionada,
     cargando,
@@ -79,12 +84,16 @@ export const AgendaScreen: React.FC = () => {
 
   useEffect(() => {
     const cliente = new MobileApiClient();
+    cargarSedes({
+      obtener: () => cliente.obtenerSedesActivas(token || undefined),
+      cache: new SedesCacheRepository(),
+    });
     const cache = new AgendaCacheRepository();
     cargarAgenda(tecnicoId, {
       obtener: (fecha) => cliente.obtenerAgenda(fecha, token || undefined),
       cache,
     });
-  }, [cargarAgenda, tecnicoId, token]);
+  }, [cargarAgenda, cargarSedes, tecnicoId, token]);
 
   // GAF-104: Cargar servicios cerrados reales desde la API
   const cargarServiciosCerrados = useCallback(async () => {
@@ -148,11 +157,11 @@ export const AgendaScreen: React.FC = () => {
     }
   };
 
-  const handleIniciarSede = async (sede: SedeActiva) => {
+  const handleIniciarSede = async (sede: SedeActiva, servicio: ServicioAtencion) => {
     if (iniciandoAtencionRef.current) return;
     iniciandoAtencionRef.current = true;
     try {
-      const iniciado = await iniciarAtencionEnSede(sede);
+      const iniciado = await iniciarAtencionEnSede(sede, servicio);
       if (iniciado) {
         setModoFormularioCampo(true);
       }
@@ -258,10 +267,6 @@ export const AgendaScreen: React.FC = () => {
   };
 
   const renderItemSede = ({ item }: { item: SedeActiva }) => {
-    const estaSeleccionada =
-      borrador?.numeroOrden === 'CONTINGENCIA' &&
-      (borrador?.sedeNombre === item.nombre || sedeSeleccionada?.id === item.id);
-
     return (
       <View style={styles.fichaOrden}>
         <View style={styles.fichaCabecera}>
@@ -277,19 +282,23 @@ export const AgendaScreen: React.FC = () => {
         </Text>
 
         <View style={styles.accionesVisita}>
-          {estaSeleccionada ? (
-            <View style={styles.badgeEnCurso}>
-              <Text style={styles.textoEnCurso}>● EN ATENCIÓN ACTIVA</Text>
-            </View>
-          ) : (
-            <Button
-              testID={`boton-sede-${item.id}`}
-              titulo="Atender en Sede (§8.2)"
-              onPress={() => handleIniciarSede(item)}
-              variante="secundario"
-              style={styles.botonAtender}
-            />
-          )}
+          {item.servicios.map((servicio) => {
+            const enAtencion = borrador?.servicioId === servicio.servicioId;
+            return enAtencion ? (
+              <View key={servicio.servicioId} style={styles.badgeEnCurso}>
+                <Text style={styles.textoEnCurso}>● EN ATENCIÓN: {etiquetaTipoServicio(servicio.tipoServicio)}</Text>
+              </View>
+            ) : (
+              <Button
+                key={servicio.servicioId}
+                testID={`boton-sede-${item.id}-${servicio.servicioId}`}
+                titulo={`Atender: ${etiquetaTipoServicio(servicio.tipoServicio)}`}
+                onPress={() => handleIniciarSede(item, servicio)}
+                variante="secundario"
+                style={styles.botonAtender}
+              />
+            );
+          })}
         </View>
       </View>
     );
@@ -366,7 +375,7 @@ export const AgendaScreen: React.FC = () => {
   if (modoFormularioDrt) {
     return <FormularioDrtScreen
         onVolver={() => setModoFormularioDrt(false)}
-        proyectoId={visitaSeleccionada?.proyectoId}
+        proyectoId={visitaSeleccionada?.proyectoId ?? sedeSeleccionada?.id}
       />;
   }
 
@@ -460,6 +469,18 @@ export const AgendaScreen: React.FC = () => {
           mensaje={error}
           style={styles.alertaMensaje}
         />
+      ) : null}
+
+      {vistaActiva === 'SEDES_ACTIVAS' && sedesDesactualizadas ? (
+        <AlertBanner
+          tipo="advertencia"
+          mensaje="Sin conexión: se muestran las últimas sedes guardadas."
+          style={styles.alertaMensaje}
+        />
+      ) : null}
+
+      {vistaActiva === 'SEDES_ACTIVAS' && errorSedes ? (
+        <AlertBanner tipo="error" mensaje={errorSedes} style={styles.alertaMensaje} />
       ) : null}
 
       {sincronizando ? (
