@@ -190,6 +190,42 @@ describe('OperacionesController', () => {
       });
     });
 
+    it('no entrega el DNI del personal al técnico, pero sí al administrador', async () => {
+      const insp = new Inspeccion({
+        id: INSP_1_UUID,
+        servicioId: SRV_1_UUID,
+        codigoInspeccion: 'GAFER-2026-DNI',
+        fechaEjecucion: '2026-11-03',
+        estado: 'CERRADO',
+        tecnicosParticipantes: [{ id: TEC_UUID, nombre: 'Juan Perez' }],
+        snapshotCatalogos: {
+          personal: [
+            { nombre: 'Juan Perez', dni: '12345678' },
+            { nombre: 'Carlos Ruiz', dni: '87654321' },
+          ],
+        },
+      });
+      mockObtener.ejecutarPorTecnico.mockResolvedValue([insp]);
+      mockObtener.ejecutarTodas.mockResolvedValue([insp]);
+
+      const paraTecnico = await controller.listarMisServicios(usuarioTecnico);
+      expect(JSON.stringify(paraTecnico)).not.toContain('12345678');
+      expect(JSON.stringify(paraTecnico)).not.toContain('87654321');
+      expect(JSON.stringify(paraTecnico)).toContain('Carlos Ruiz');
+
+      const paraAdmin = await controller.listarMisServicios(usuarioAdmin);
+      expect(JSON.stringify(paraAdmin)).toContain('87654321');
+    });
+
+    it('el supervisor consulta las solicitudes de corrección guardadas en auditoría', async () => {
+      const solicitudes = [{ inspeccionId: INSP_1_UUID, motivo: 'Dosis mal registrada' }];
+      const auditoria = { listarSolicitudesCorreccion: jest.fn().mockResolvedValue(solicitudes) };
+      const ctrl = new OperacionesController(
+        {} as never, {} as never, mockObtener as never, auditoria as never,
+      );
+      await expect(ctrl.listarSolicitudesCorreccion()).resolves.toEqual(solicitudes);
+    });
+
     it('debe listar todas las inspecciones cerradas cuando el rol es ADMINISTRADOR', async () => {
       const insp1 = new Inspeccion({
         id: INSP_1_UUID,

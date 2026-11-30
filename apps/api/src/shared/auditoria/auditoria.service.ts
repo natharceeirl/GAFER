@@ -89,6 +89,29 @@ export class AuditoriaService {
     return porUsuario ? porUsuario.id : null;
   }
 
+  /** Solicitudes de corrección registradas por los técnicos, de la más reciente a la más antigua (GAF-104). */
+  async listarSolicitudesCorreccion(limit = 100) {
+    if (!this.db) return [];
+    const filas = await this.db
+      .selectFrom('inspecciones_auditoria')
+      .select(['inspeccion_id', 'actor_id', 'payload_nuevo', 'server_received_at'])
+      .where('accion', '=', 'SOLICITUD_CORRECCION')
+      .orderBy('server_received_at', 'desc')
+      .limit(limit)
+      .execute();
+    return filas.map((f) => {
+      const nuevo =
+        typeof f.payload_nuevo === 'string' ? JSON.parse(f.payload_nuevo) : (f.payload_nuevo ?? {});
+      return {
+        inspeccionId: f.inspeccion_id,
+        solicitanteId: f.actor_id,
+        motivo: (nuevo as { motivo?: string }).motivo ?? '',
+        solicitadoPor: (nuevo as { solicitadoPor?: string }).solicitadoPor ?? '',
+        solicitadaEn: (nuevo as { fechaSolicitud?: string }).fechaSolicitud ?? String(f.server_received_at),
+      };
+    });
+  }
+
   async listarPorInspeccion(inspeccionId: string) {
     if (!this.db) return [];
     return this.db
