@@ -1,0 +1,188 @@
+import { describe, it, expect } from 'vitest';
+import {
+  ActaServicioDrtSchema,
+  ActividadDrtSchema,
+  TipoCeboDrtSchema,
+  TipoTrampaDrtSchema,
+  EspecieRoedorDrtSchema,
+  EstadoEstacionPlanillaSchema,
+  ItemEstacionPlanillaSchema,
+} from './drt';
+
+describe('Contrato ActaServicioDrt (GAF-103)', () => {
+  it('valida un acta completa con las 8 secciones oficiales', () => {
+    const dataValida = {
+      servicioId: 'a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d',
+      clienteRazonSocial: 'ALMACENES CENTRALES S.A.C.',
+      sedeDireccion: 'Av. Industrial 456, Callao',
+      fecha: '2026-11-03',
+      areaTratadaM2: 1250.5,
+      horaInicio: '08:30',
+      horaTermino: '11:45',
+      actividad: 'MONITOREO',
+      tipoCebo: 'BLOQUE_10G',
+      cebosInstalados: 50,
+      cebosConsumidos: 12,
+      cebosRepuestos: 12,
+      tipoTrampa: 'MECANICA',
+      trampasInstaladas: 20,
+      trampasActivadas: 3,
+      roedoresDetectados: ['R_NORVEGICUS', 'MUS_MUSCULUS'],
+      resultadosRecomendaciones: 'Se evidencia actividad leve en perímetro norte.',
+      observacionesCliente: 'Conforme con el cambio de cebos.',
+      firmas: {
+        personalResponsableNombre: 'Juan Perez',
+        personalResponsableCargo: 'Técnico Aplicador',
+        clienteConformidadNombre: 'Carlos Gomez',
+        clienteConformidadCargo: 'Jefe de Planta',
+        fecha: '2026-11-03',
+        firmaDigitalBase64: 'data:image/png;base64,mock',
+      },
+      planillaEstaciones: [
+        { numero: 1, estado: 'SIN_ACTIVIDAD' },
+        { numero: 2, estado: 'CON_CONSUMO', consumoGramos: 10, repuestoGramos: 10 },
+        { numero: 3, estado: 'SIN_ACCESO', observaciones: 'Puerta con candado' },
+        { numero: 4, estado: 'EXTRAVIADA', observaciones: 'Cebadera destruida por montacarga' },
+      ],
+    };
+
+    const resultado = ActaServicioDrtSchema.safeParse(dataValida);
+    expect(resultado.success).toBe(true);
+  });
+
+  describe('nada se completa por defecto y las reglas entre campos se cumplen', () => {
+    const completa = {
+      servicioId: 'a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d',
+      clienteRazonSocial: 'CLIENTE PRUEBA',
+      sedeDireccion: 'Calle 123',
+      fecha: '2026-11-03',
+      areaTratadaM2: 100,
+      horaInicio: '09:00',
+      horaTermino: '10:00',
+      actividad: 'EVALUACION',
+      tipoCebo: 'NINGUNO',
+      cebosInstalados: 0,
+      cebosConsumidos: 0,
+      cebosRepuestos: 0,
+      tipoTrampa: 'NINGUNA',
+      trampasInstaladas: 0,
+      trampasActivadas: 0,
+      firmas: {
+        personalResponsableNombre: 'Tecnico',
+        personalResponsableCargo: 'Operador',
+        clienteConformidadNombre: 'Cliente',
+        clienteConformidadCargo: 'Supervisor',
+        fecha: '2026-11-03',
+      },
+    };
+
+    it('acepta un acta completa; solo observaciones, roedores y planilla pueden quedar vacías', () => {
+      expect(ActaServicioDrtSchema.safeParse(completa).success).toBe(true);
+    });
+
+    it.each(['areaTratadaM2', 'cebosInstalados', 'cebosConsumidos', 'cebosRepuestos', 'trampasInstaladas', 'trampasActivadas'])(
+      'rechaza el acta si falta %s (no se convierte en 0)',
+      (campo) => {
+        const { [campo]: _omitido, ...sinCampo } = completa as Record<string, unknown>;
+        const r = ActaServicioDrtSchema.safeParse(sinCampo);
+        expect(r.success).toBe(false);
+        if (!r.success) expect(r.error.issues.some((i) => i.path[0] === campo)).toBe(true);
+      },
+    );
+
+    it('rechaza una hora de término igual o anterior a la de inicio', () => {
+      expect(ActaServicioDrtSchema.safeParse({ ...completa, horaTermino: '09:00' }).success).toBe(false);
+      expect(ActaServicioDrtSchema.safeParse({ ...completa, horaTermino: '08:00' }).success).toBe(false);
+    });
+
+    it('rechaza cebos consumidos por encima de los instalados más los repuestos', () => {
+      expect(ActaServicioDrtSchema.safeParse({ ...completa, cebosInstalados: 5, cebosConsumidos: 6 }).success).toBe(false);
+      expect(ActaServicioDrtSchema.safeParse({ ...completa, cebosInstalados: 5, cebosRepuestos: 1, cebosConsumidos: 6 }).success).toBe(true);
+    });
+
+    it('rechaza más trampas activadas que instaladas', () => {
+      expect(ActaServicioDrtSchema.safeParse({ ...completa, trampasInstaladas: 2, trampasActivadas: 3 }).success).toBe(false);
+    });
+
+    it('rechaza números de estación repetidos en la planilla', () => {
+      const planillaEstaciones = [
+        { numero: 1, estado: 'SIN_ACTIVIDAD' },
+        { numero: 1, estado: 'CON_CONSUMO' },
+      ];
+      expect(ActaServicioDrtSchema.safeParse({ ...completa, planillaEstaciones }).success).toBe(false);
+    });
+  });
+
+  it('rechaza estados de estación no soportados o números no enteros/positivos en ItemEstacionPlanillaSchema', () => {
+    expect(
+      ItemEstacionPlanillaSchema.safeParse({ numero: 1, estado: 'DESCONOCIDO' }).success,
+    ).toBe(false);
+    expect(
+      ItemEstacionPlanillaSchema.safeParse({ numero: -5, estado: 'SIN_ACTIVIDAD' }).success,
+    ).toBe(false);
+    expect(
+      ItemEstacionPlanillaSchema.safeParse({ numero: 0, estado: 'SIN_ACTIVIDAD' }).success,
+    ).toBe(false);
+    expect(
+      ItemEstacionPlanillaSchema.safeParse({ numero: 1.5, estado: 'SIN_ACTIVIDAD' }).success,
+    ).toBe(false);
+    expect(
+      ItemEstacionPlanillaSchema.safeParse({
+        numero: 1,
+        estado: 'CON_CONSUMO',
+        consumoGramos: -10,
+        repuestoGramos: 5,
+      }).success,
+    ).toBe(false);
+    expect(
+      ItemEstacionPlanillaSchema.safeParse({
+        numero: 1,
+        estado: 'CON_CONSUMO',
+        consumoGramos: 10,
+        repuestoGramos: -5,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rechaza servicioId que no cumpla formato UUID', () => {
+    const baseValida = {
+      clienteRazonSocial: 'CLIENTE PRUEBA',
+      sedeDireccion: 'Calle 123',
+      fecha: '2026-11-03',
+      horaInicio: '09:00',
+      horaTermino: '10:00',
+      actividad: 'EVALUACION' as const,
+      tipoCebo: 'NINGUNO' as const,
+      tipoTrampa: 'NINGUNA' as const,
+      firmas: {
+        personalResponsableNombre: 'Tecnico',
+        personalResponsableCargo: 'Operador',
+        clienteConformidadNombre: 'Cliente',
+        clienteConformidadCargo: 'Supervisor',
+        fecha: '2026-11-03',
+      },
+    };
+
+    expect(
+      ActaServicioDrtSchema.safeParse({
+        ...baseValida,
+        servicioId: 's1111111-1111-4000-8000-000000000001',
+      }).success,
+    ).toBe(false);
+    expect(
+      ActaServicioDrtSchema.safeParse({
+        ...baseValida,
+        servicioId: 'contingencia-b1a2c3d4',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('valida los enums oficiales de actividad, cebos, trampas y especies', () => {
+    expect(ActividadDrtSchema.options).toEqual(['EVALUACION', 'INSTALACION', 'MONITOREO', 'EMERGENCIA']);
+    expect(TipoCeboDrtSchema.options).toContain('BLOQUE_5G');
+    expect(TipoTrampaDrtSchema.options).toContain('PEGATINA');
+    expect(EspecieRoedorDrtSchema.options).toEqual(['R_RATTUS', 'R_NORVEGICUS', 'MUS_MUSCULUS']);
+    expect(EstadoEstacionPlanillaSchema.options).toContain('SIN_ACCESO');
+    expect(EstadoEstacionPlanillaSchema.options).toContain('EXTRAVIADA');
+  });
+});
