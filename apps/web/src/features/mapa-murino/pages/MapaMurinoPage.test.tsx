@@ -1,0 +1,222 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MapaMurinoPage, type SeleccionMapa } from './MapaMurinoPage';
+import { useSesion } from '../../../shared/api/sesion';
+import {
+  estacionApi,
+  json,
+  llamadasApi,
+  mapaVisitaApi,
+  PLANO_ID,
+  planoApi,
+  PROYECTO_ID,
+  simularApiMapa,
+  VISITA_1,
+  VISITA_2,
+  visitaApi,
+} from '../pruebas/api-mapa-simulada';
+
+const fetchMock = vi.fn();
+const CLIENTE_ID = 'f1111111-1111-4111-8111-111111111111';
+
+const cliente = {
+  id: CLIENTE_ID,
+  razonSocial: 'Kallpa Generación S.A.',
+  ruc: '20512345678',
+  codigoCorto: 'KALLPA',
+  estado: 'ACTIVO',
+  giroNegocio: 'Energía',
+};
+const sede = {
+  id: PROYECTO_ID,
+  clienteId: CLIENTE_ID,
+  nombre: 'PLANTA_CHILCA',
+  direccionSede: 'Km 62',
+  distrito: 'Chilca',
+  provincia: 'Cañete',
+  departamento: 'Lima',
+  contactoNombre: 'Luis Rojas',
+  contactoCargo: 'Jefe de Planta',
+  contactoTelefono: '999',
+  observaciones: null,
+  estado: 'ACTIVO',
+};
+
+/** El mapa se ubica por cliente y sede: se simula también la parte de Mantenimiento que los lista. */
+function simular(inicial: Parameters<typeof simularApiMapa>[1] = {}, { sedes = [sede] }: { sedes?: unknown[] } = {}) {
+  const estado = simularApiMapa(fetchMock, inicial);
+  const mapa = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    const ruta = new URL(String(url)).pathname.replace(/^\/api/, '');
+    if (ruta === '/mantenimiento/clientes') return json(200, { total: 1, items: [cliente] });
+    if (ruta === `/mantenimiento/proyectos/cliente/${CLIENTE_ID}`) return json(200, sedes);
+    if (ruta.startsWith('/mantenimiento/servicios-contratados/proyecto/')) return json(200, []);
+    return mapa(url, init);
+  });
+  return estado;
+}
+
+function montar(rol = 'ADMINISTRADOR', seleccion: SeleccionMapa | null = null) {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+      <MapaMurinoPage seleccion={seleccion} onSeleccionar={() => {}} rol={rol} />
+    </QueryClientProvider>,
+  );
+}
+
+const dosVisitas = {
+  visitas: { [PLANO_ID]: [visitaApi(), visitaApi({ visitaId: VISITA_2, fecha: '2026-10-15', estaciones: 2 })] },
+  mapas: {
+    [VISITA_1]: mapaVisitaApi(),
+    [VISITA_2]: mapaVisitaApi({
+      visitaId: VISITA_2,
+      fecha: '2026-10-15',
+      estaciones: [
+        estacionApi({ colorAura: 'VERDE', reubicadaDesde: { x: 50, y: 50 } }),
+        estacionApi({ id: 'e2222222-2222-4222-8222-222222222222', numero: 2, instaladaEnVisita: true }),
+      ],
+    }),
+  },
+};
+
+describe('MapaMurinoPage', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    // jsdom no dibuja en canvas: el lienzo se salta el dibujo si no hay contexto.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    sessionStorage.clear();
+    useSesion.setState({ token: 'jwt', usuario: null });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('muestra los planos de la sede y el mapa de la última visita', async () => {
+    simular(dosVisitas);
+    montar();
+
+    expect(await screen.findByRole('button', { name: /Planta baja/ })).toBeInTheDocument();
+    expect(await screen.findByText('Visita 2 de 2')).toBeInTheDocument();
+    const resumen = await screen.findByRole('region', { name: 'Resumen de Planta baja' });
+    expect(within(resumen).getByText('Estaciones').nextSibling).toHaveTextContent('2');
+    const grilla = screen.getByRole('region', { name: /Estaciones de Planta baja/ });
+    expect(within(grilla).getByText('reubicada')).toBeInTheDocument();
+    expect(within(grilla).getByText('nueva')).toBeInTheDocument();
+  });
+
+  it('al ir a la visita anterior muestra el mapa como se vio ese día', async () => {
+    simular(dosVisitas);
+    montar();
+
+    await screen.findByText('Visita 2 de 2');
+    fireEvent.click(screen.getByRole('button', { name: 'Visita anterior' }));
+
+    expect(await screen.findByText('Visita 1 de 2')).toBeInTheDocument();
+    expect(await screen.findByText(/Instalación: sin evaluación de consumo/)).toBeInTheDocument();
+    expect(llamadasApi(fetchMock, 'GET', `/planos/${PLANO_ID}/visitas/${VISITA_1}`)).toHaveLength(1);
+    const resumen = await screen.findByRole('region', { name: 'Resumen de Planta baja' });
+    expect(within(resumen).getByText('Estaciones').nextSibling).toHaveTextContent('1');
+  });
+
+  it('un plano sin visitas lo explica', async () => {
+    simular();
+    montar();
+    expect(await screen.findByText(/todavía no tiene visitas con estaciones registradas/)).toBeInTheDocument();
+  });
+
+  it('una sede sin planos lo explica y ofrece crear uno al Administrador', async () => {
+    simular({ planos: [] });
+    montar();
+    expect(await screen.findByText('Esta sede todavía no tiene planos.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Nuevo plano' })).toBeInTheDocument();
+  });
+
+  it('un rol sin gestión no ve la acción de crear planos', async () => {
+    simular({ planos: [] });
+    montar('TECNICO_OPERADOR');
+    expect(await screen.findByText('Esta sede todavía no tiene planos.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Nuevo plano' })).toBeNull();
+  });
+
+  it('crea un plano y lo deja seleccionado', async () => {
+    simular({ planos: [] });
+    montar('SUPERVISOR');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo plano' }));
+    fireEvent.change(screen.getByLabelText('Nombre del plano'), { target: { value: ' Almacén ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear plano' }));
+
+    expect(await screen.findByRole('button', { name: /Almacén/ })).toBeInTheDocument();
+    const [, init] = llamadasApi(fetchMock, 'POST', `/proyectos/${PROYECTO_ID}/planos`)[0];
+    expect(JSON.parse(String(init.body))).toEqual({ nombre: 'Almacén', puntos: [], cerrado: false });
+    expect(await screen.findByText(/todavía no tiene visitas con estaciones registradas/)).toBeInTheDocument();
+  });
+
+  it('muestra el mensaje del servidor si el plano no se puede crear (409)', async () => {
+    simular({ crear: json(409, { statusCode: 409, message: 'Ya existe un plano con ese nombre en el proyecto' }) });
+    montar();
+
+    fireEvent.click(await screen.findByRole('button', { name: '+ Plano' }));
+    fireEvent.change(screen.getByLabelText('Nombre del plano'), { target: { value: 'Planta baja' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear plano' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ya existe un plano con ese nombre en el proyecto');
+    expect(screen.getByLabelText('Nombre del plano')).toHaveValue('Planta baja');
+  });
+
+  it('muestra los mensajes de validación del servidor (400)', async () => {
+    simular({
+      planos: [],
+      crear: json(400, { statusCode: 400, message: 'Validation failed', errors: [{ path: 'nombre', message: 'El nombre del plano es obligatorio' }] }),
+    });
+    montar();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo plano' }));
+    fireEvent.change(screen.getByLabelText('Nombre del plano'), { target: { value: 'X' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear plano' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('El nombre del plano es obligatorio');
+  });
+
+  it('no envía un plano sin nombre', async () => {
+    simular({ planos: [] });
+    montar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo plano' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Crear plano' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Escriba el nombre del plano.');
+    expect(llamadasApi(fetchMock, 'POST', '/planos')).toHaveLength(0);
+  });
+
+  it('si fallan los planos lo avisa y permite reintentar', async () => {
+    simular({ listar: json(500, { message: 'boom' }) });
+    montar();
+    expect(await screen.findByRole('alert')).toHaveTextContent('El servidor no pudo completar la operación.');
+
+    simular();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByRole('button', { name: /Planta baja/ })).toBeInTheDocument();
+  });
+
+  it('un cliente sin sedes lo explica', async () => {
+    simular({}, { sedes: [] });
+    montar();
+    expect(await screen.findByText('Este cliente todavía no tiene sedes registradas.')).toBeInTheDocument();
+  });
+
+  it('respeta la sede elegida desde el expediente del cliente', async () => {
+    simular(dosVisitas);
+    montar('ADMINISTRADOR', { clienteId: CLIENTE_ID, proyectoId: PROYECTO_ID });
+    expect(await screen.findByText('Visita 2 de 2')).toBeInTheDocument();
+    expect(screen.getByLabelText('Sede')).toHaveValue(PROYECTO_ID);
+  });
+
+  it('un plano sin contorno lo indica en el lienzo de solo lectura', async () => {
+    simular({ planos: [planoApi({ puntos: [], cerrado: false })] });
+    montar();
+    expect(await screen.findByText('Este plano no tiene contorno registrado')).toBeInTheDocument();
+  });
+});

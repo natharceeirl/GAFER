@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/coverage
+**/.env
+**/.env.*
+.git
+.claude
+.codegraph
+.atl
+docs
+docs_empresa
+openspec
+infra/prod/*
+!infra/prod/caddy

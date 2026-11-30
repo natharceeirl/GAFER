@@ -1,6 +1,9 @@
 import type {
   EstadoActivoInactivo,
+  EstadoTrabajo,
+  EstadoVisibleTrabajo,
   FrecuenciaServicio,
+  Moneda,
   ServicioContratadoActualizacion,
   ServicioContratadoDetalle,
   ServicioContratadoRegistro,
@@ -16,6 +19,8 @@ import type { DatosServicio } from './validaciones';
  *  - El formulario trabaja con textos; el API recibe números (áreas, días de vigencia).
  *  - La vigencia del certificado se pide en días (`vigenciaDias`) y solo viaja si el servicio requiere certificado.
  *  - El estado no viaja en el alta ni en la edición: tiene sus propias rutas (`activar` / `desactivar`).
+ *  - El estado de trabajo (GAF-99) tampoco: cambia por `PATCH /:id/estado`; un servidor anterior que no lo envíe se lee como PROGRAMADO.
+ *  - El estado visible (PENDIENTE = programado con la fecha vencida) lo deriva el servidor; si no llega, se usa el guardado.
  */
 
 /** Servicio contratado en una sede (§7.3): lo que después se precarga en el formulario de campo (§8.2). */
@@ -33,6 +38,14 @@ export interface ServicioContratado {
   requiereCertificado: boolean;
   vigenciaDias: number | null;
   estado: EstadoActivoInactivo;
+  /** Estado guardado del trabajo, aparte de la baja lógica. */
+  estadoTrabajo: EstadoTrabajo;
+  /** Estado que se muestra: el guardado, o PENDIENTE si está programado y su fecha ya pasó. */
+  estadoVisible: EstadoVisibleTrabajo;
+  /** Fecha (AAAA-MM-DD) de la próxima visita programada, si la hay. */
+  fechaProgramada: string | null;
+  monto?: number | null;
+  moneda?: Moneda | null;
 }
 
 export function servicioDeApi(api: ServicioContratadoDetalle): ServicioContratado {
@@ -49,6 +62,11 @@ export function servicioDeApi(api: ServicioContratadoDetalle): ServicioContratad
     requiereCertificado: api.requiereCertificado ?? false,
     vigenciaDias: api.vigenciaDias ?? null,
     estado: api.estado,
+    estadoTrabajo: api.estadoTrabajo ?? 'PROGRAMADO',
+    estadoVisible: api.estadoVisible ?? api.estadoTrabajo ?? 'PROGRAMADO',
+    fechaProgramada: api.fechaProgramada ?? null,
+    ...(api.monto !== undefined ? { monto: api.monto } : {}),
+    ...(api.moneda !== undefined ? { moneda: api.moneda } : {}),
   };
 }
 
@@ -63,6 +81,8 @@ export function datosDeServicio(s: ServicioContratado): DatosServicio {
     equipos: s.equiposAutorizados,
     requiereCertificado: s.requiereCertificado,
     vigenciaDias: s.vigenciaDias === null ? '' : String(s.vigenciaDias),
+    monto: s.monto !== null && s.monto !== undefined ? String(s.monto) : '',
+    moneda: s.moneda ?? 'PEN',
   };
 }
 
@@ -71,7 +91,13 @@ function vigenciaDe(d: DatosServicio): number | null {
   return d.requiereCertificado === true && d.vigenciaDias.trim() !== '' ? Number(d.vigenciaDias) : null;
 }
 
+function montoDe(d: DatosServicio): number | null {
+  if (!d.monto || d.monto.trim() === '') return null;
+  return Number(d.monto);
+}
+
 function ficha(d: DatosServicio) {
+  const monto = montoDe(d);
   return {
     areaTotalM2: Number(d.areaTotal),
     areaTratarM2: Number(d.areaTratar),
@@ -81,12 +107,23 @@ function ficha(d: DatosServicio) {
     dosisReferencial: Object.fromEntries(d.insumos.map((id) => [id, (d.dosis[id] ?? '').trim()])),
     requiereCertificado: d.requiereCertificado === true,
     vigenciaDias: vigenciaDe(d),
+    monto,
+    moneda: monto !== null ? ((d.moneda as 'PEN' | 'USD') || 'PEN') : null,
   };
 }
 
 /** Cuerpo de `POST /mantenimiento/servicios-contratados`; quien llama garantiza tipo y frecuencia ya validados. */
 export function registroDeServicio(proyectoId: string, d: DatosServicio): ServicioContratadoRegistro {
-  return { proyectoId, tipoServicio: d.tipo as TipoServicio, frecuencia: d.frecuencia as FrecuenciaServicio, ...ficha(d) };
+  const { monto, moneda, ...resto } = ficha(d);
+  // Al registrar, un monto vacío se omite del cuerpo (no se envía null).
+  const montos = monto === null ? {} : { monto, moneda };
+  return {
+    proyectoId,
+    tipoServicio: d.tipo as TipoServicio,
+    frecuencia: d.frecuencia as FrecuenciaServicio,
+    ...resto,
+    ...montos,
+  };
 }
 
 /** Cuerpo de `PATCH /mantenimiento/servicios-contratados/:id`: el tipo y la sede no cambian. */
@@ -106,6 +143,8 @@ export function campoDeRutaServicio(ruta: string): keyof DatosServicio | null {
     dosisReferencial: 'dosis',
     requiereCertificado: 'requiereCertificado',
     vigenciaDias: 'vigenciaDias',
+    monto: 'monto',
+    moneda: 'moneda',
   };
   return campos[ruta.split('.')[0]] ?? null;
 }

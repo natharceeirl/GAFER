@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { InsumoActualizacionSchema, InsumoRegistroSchema, type Insumo } from '@gafer/contracts';
 import { ErrorApi } from '../../../shared/api/errores';
-import { actualizacionDeInsumo, camposDeErrorInsumo, campoDeRutaInsumo, datosDeInsumo, registroDeInsumo, type DatosInsumo } from './insumo-mapper';
+import { FICHA_TECNICA_VACIA, actualizacionDeInsumo, camposDeErrorInsumo, campoDeRutaInsumo, datosDeInsumo, registroDeInsumo, type DatosInsumo } from './insumo-mapper';
 
 const insumo: Insumo = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -30,6 +30,7 @@ const datos: DatosInsumo = {
   proveedor: '',
   fichaTecnicaKey: 'insumos/ficha-tecnica/a.pdf',
   hojaMsdsKey: 'insumos/hoja-msds/b.pdf',
+  ...FICHA_TECNICA_VACIA,
 };
 
 describe('insumo-mapper', () => {
@@ -68,5 +69,66 @@ describe('insumo-mapper', () => {
     const { campos, general } = camposDeErrorInsumo(error);
     expect(campos.registroDigesa).toMatch(/registro DIGESA/i);
     expect(general).toBeNull();
+  });
+
+  describe('ficha técnica (datos ficticios)', () => {
+    const conFicha: Insumo = {
+      ...insumo,
+      resolucionRegistro: 'R.D. N° 0000-2026/DEMO',
+      fechaVencimientoRegistro: '2029-06-20',
+      categoriaToxicologica: 'II',
+      antidoto: 'Tratamiento sintomático (demo)',
+      periodoReingreso: '2 a 4 horas',
+      ingredientesActivos: [
+        { nombre: 'Ingrediente Demo A', concentracion: '20%' },
+        { nombre: 'Sinergista Demo', concentracion: '2%' },
+      ],
+      formulacion: 'Concentrado Emulsionable (EC)',
+      grupoQuimico: 'Grupo Demo',
+      modoAccion: 'IRAC 0Z (demo)',
+      claseUso: 'Uso industrial',
+      titularRegistro: 'Titular Demo S.A.C.',
+      presentacionesComerciales: ['1 L', '4 L'],
+    };
+
+    it('un insumo sin ficha llega al formulario con todo vacío', () => {
+      expect(datosDeInsumo(insumo)).toMatchObject(FICHA_TECNICA_VACIA);
+    });
+
+    it('ida y vuelta: del API al formulario y de vuelta al cuerpo, sin perder datos', () => {
+      const formulario = datosDeInsumo(conFicha);
+      expect(formulario.presentacionesComerciales).toBe('1 L, 4 L');
+      expect(formulario.categoriaToxicologica).toBe('II');
+      const esperado: Record<string, unknown> = { ...conFicha, proveedor: null };
+      for (const ausente of ['id', 'estado', 'resolucionKey']) delete esperado[ausente];
+      expect(actualizacionDeInsumo(formulario)).toEqual(esperado);
+    });
+
+    it('los textos vacíos viajan como nulo para poder borrar el dato, y las filas de ingrediente vacías se descartan', () => {
+      const cuerpo = actualizacionDeInsumo({
+        ...datos,
+        antidoto: '   ',
+        categoriaToxicologica: '',
+        fechaVencimientoRegistro: '',
+        presentacionesComerciales: ' 1 L ,, 4 L ',
+        ingredientesActivos: [
+          { nombre: ' Ingrediente Demo A ', concentracion: ' 20% ' },
+          { nombre: ' ', concentracion: '' },
+        ],
+      });
+      expect(cuerpo).toMatchObject({
+        antidoto: null,
+        categoriaToxicologica: null,
+        fechaVencimientoRegistro: null,
+        presentacionesComerciales: ['1 L', '4 L'],
+        ingredientesActivos: [{ nombre: 'Ingrediente Demo A', concentracion: '20%' }],
+      });
+      expect(InsumoActualizacionSchema.safeParse(cuerpo).success).toBe(true);
+    });
+
+    it('traduce las rutas de la ficha a sus campos', () => {
+      expect(campoDeRutaInsumo('categoriaToxicologica')).toBe('categoriaToxicologica');
+      expect(campoDeRutaInsumo('ingredientesActivos')).toBe('ingredientesActivos');
+    });
   });
 });

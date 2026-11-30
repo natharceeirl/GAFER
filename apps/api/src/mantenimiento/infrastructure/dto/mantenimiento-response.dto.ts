@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import type { Moneda } from '@gafer/contracts';
 export * from '../../../shared/infrastructure/dto/error-response.dto';
 import { BadRequestErrorDto } from '../../../shared/infrastructure/dto/error-response.dto';
 
@@ -94,6 +95,12 @@ export class ProyectoResponseDto {
 
   @ApiProperty({ example: 'Requerido pase médico y EPP', nullable: true })
   observaciones!: string | null;
+
+  @ApiProperty({ example: 15000.5, nullable: true, required: false })
+  montoPresupuestado?: number | null;
+
+  @ApiProperty({ example: 'PEN', enum: ['PEN', 'USD'], nullable: true, required: false })
+  moneda?: Moneda | null;
 }
 
 export class ServicioContratadoResponseDto {
@@ -130,8 +137,44 @@ export class ServicioContratadoResponseDto {
   @ApiProperty({ example: 30, nullable: true })
   vigenciaDias!: number | null;
 
-  @ApiProperty({ example: 'ACTIVO', enum: ['ACTIVO', 'INACTIVO'] })
+  @ApiProperty({ example: 450.0, nullable: true, required: false })
+  monto?: number | null;
+
+  @ApiProperty({ example: 'PEN', enum: ['PEN', 'USD'], nullable: true, required: false })
+  moneda?: Moneda | null;
+
+  @ApiProperty({ example: 'ACTIVO', enum: ['ACTIVO', 'INACTIVO'], description: 'Baja lógica del servicio' })
   estado!: 'ACTIVO' | 'INACTIVO';
+
+  @ApiProperty({
+    example: 'EJECUTADO',
+    enum: ['PROGRAMADO', 'EJECUTADO', 'CONCLUIDO', 'CANCELADO'],
+    description: 'Estado guardado del trabajo del servicio (GAF-99)',
+  })
+  estadoTrabajo!: 'PROGRAMADO' | 'EJECUTADO' | 'CONCLUIDO' | 'CANCELADO';
+
+  @ApiProperty({
+    example: 'PENDIENTE',
+    enum: ['PROGRAMADO', 'PENDIENTE', 'EJECUTADO', 'CONCLUIDO', 'CANCELADO'],
+    description:
+      'Estado que se muestra: el guardado, o PENDIENTE si el servicio está PROGRAMADO y su fecha programada ya pasó (no se guarda ni se puede fijar a mano)',
+  })
+  estadoVisible!: 'PROGRAMADO' | 'PENDIENTE' | 'EJECUTADO' | 'CONCLUIDO' | 'CANCELADO';
+
+  @ApiProperty({
+    example: '2026-12-01',
+    nullable: true,
+    description: 'Fecha de la próxima visita programada del servicio sin ejecutar (AAAA-MM-DD); null si no tiene',
+  })
+  fechaProgramada!: string | null;
+}
+
+export class IngredienteActivoResponseDto {
+  @ApiProperty({ example: 'Ingrediente Demo A' })
+  nombre!: string;
+
+  @ApiProperty({ example: '20%' })
+  concentracion!: string;
 }
 
 export class InsumoResponseDto {
@@ -170,6 +213,42 @@ export class InsumoResponseDto {
 
   @ApiProperty({ example: 'Bayer S.A.', nullable: true })
   proveedor?: string | null;
+
+  @ApiProperty({ example: 'R.D. N° 0000-2026/DEMO/SA', nullable: true, description: 'Resolución que otorga el registro sanitario' })
+  resolucionRegistro!: string | null;
+
+  @ApiProperty({ example: '2029-06-20', nullable: true, description: 'Vencimiento del registro sanitario (AAAA-MM-DD)' })
+  fechaVencimientoRegistro!: string | null;
+
+  @ApiProperty({ example: 'II', nullable: true, enum: ['IA', 'IB', 'II', 'III', 'U'], description: 'Categoría toxicológica OMS' })
+  categoriaToxicologica!: string | null;
+
+  @ApiProperty({ example: 'No tiene antídoto específico; tratamiento sintomático.', nullable: true })
+  antidoto!: string | null;
+
+  @ApiProperty({ example: '2 a 4 horas', nullable: true, description: 'Período de reingreso al área tratada' })
+  periodoReingreso!: string | null;
+
+  @ApiProperty({ type: [IngredienteActivoResponseDto], description: 'Ingredientes activos con su concentración' })
+  ingredientesActivos!: IngredienteActivoResponseDto[];
+
+  @ApiProperty({ example: 'Concentrado Emulsionable (EC)', nullable: true })
+  formulacion!: string | null;
+
+  @ApiProperty({ example: 'Grupo Demo', nullable: true })
+  grupoQuimico!: string | null;
+
+  @ApiProperty({ example: 'IRAC 0Z (demo)', nullable: true, description: 'Clasificación del modo de acción (IRAC / RRAC)' })
+  modoAccion!: string | null;
+
+  @ApiProperty({ example: 'Plaguicida de uso industrial y salud pública', nullable: true })
+  claseUso!: string | null;
+
+  @ApiProperty({ example: 'Titular Demo S.A.C.', nullable: true })
+  titularRegistro!: string | null;
+
+  @ApiProperty({ example: ['1 L', '4 L'], type: [String], description: 'Envases autorizados' })
+  presentacionesComerciales!: string[];
 
   @ApiProperty({ example: 'ACTIVO', enum: ['ACTIVO', 'INACTIVO'] })
   estado!: 'ACTIVO' | 'INACTIVO';

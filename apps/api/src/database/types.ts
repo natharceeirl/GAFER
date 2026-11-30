@@ -1,11 +1,16 @@
-import { Generated, ColumnType } from 'kysely';
+import { Generated, ColumnType, RawBuilder } from 'kysely';
 
 import type {
   CargoPersonal,
+  CategoriaToxicologica,
   EstadoActivoInactivo,
+  EstadoDocumento,
   EstadoInspeccion,
   EstadoOperativoEquipo,
+  EstadoTrabajo,
   FrecuenciaServicio,
+  IngredienteActivo,
+  Moneda,
   PresentacionInsumo,
   TipoEquipo,
   TipoServicio,
@@ -14,9 +19,11 @@ import type {
 
 export type {
   CargoPersonal,
+  EstadoDocumento,
   EstadoInspeccion,
   EstadoOperativoEquipo,
   FrecuenciaServicio,
+  Moneda,
   PresentacionInsumo,
   TipoEquipo,
   TipoServicio,
@@ -54,6 +61,8 @@ export interface ProyectosTable {
   contacto_telefono: string;
   estado: Generated<EstadoGeneral>;
   observaciones: string | null;
+  monto_presupuestado: ColumnType<number | null, string | number | null, string | number | null>;
+  moneda: ColumnType<Moneda | null, Moneda | null, Moneda | null>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -71,6 +80,10 @@ export interface ServiciosContratadosTable {
   requiere_certificado: Generated<boolean>;
   vigencia_dias: number | null;
   estado: Generated<EstadoGeneral>;
+  monto: ColumnType<number | null, string | number | null, string | number | null>;
+  moneda: ColumnType<Moneda | null, Moneda | null, Moneda | null>;
+  /** GAF-99 (migración 004): estado del trabajo, aparte de la baja lógica. */
+  estado_trabajo: Generated<EstadoTrabajo>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -88,6 +101,20 @@ export interface InsumosTable {
   hoja_msds_key: string;
   resolucion_key: string | null;
   proveedor: string | null;
+  // Ficha técnica y registro sanitario (010): todo opcional.
+  resolucion_registro: ColumnType<string | null, string | null | undefined, string | null>;
+  /** DATE como 'AAAA-MM-DD' (parser OID 1082). */
+  fecha_vencimiento_registro: ColumnType<string | null, string | null | undefined, string | null>;
+  categoria_toxicologica: ColumnType<CategoriaToxicologica | null, CategoriaToxicologica | null | undefined, CategoriaToxicologica | null>;
+  antidoto: ColumnType<string | null, string | null | undefined, string | null>;
+  periodo_reingreso: ColumnType<string | null, string | null | undefined, string | null>;
+  ingredientes_activos: ColumnType<IngredienteActivo[], string | undefined, string>;
+  formulacion: ColumnType<string | null, string | null | undefined, string | null>;
+  grupo_quimico: ColumnType<string | null, string | null | undefined, string | null>;
+  modo_accion: ColumnType<string | null, string | null | undefined, string | null>;
+  clase_uso: ColumnType<string | null, string | null | undefined, string | null>;
+  titular_registro: ColumnType<string | null, string | null | undefined, string | null>;
+  presentaciones_comerciales: ColumnType<string[], string | undefined, string>;
   estado: Generated<EstadoGeneral>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
@@ -125,6 +152,8 @@ export interface PersonalTable {
 export interface InspeccionesTable {
   id: Generated<string>;
   servicio_id: string;
+  /** Visita programada a la que pertenece (columna de la migración 001; opcional al insertar). */
+  visita_id: ColumnType<string | null, string | null | undefined, string | null | undefined>;
   codigo_inspeccion: string;
   estado: Generated<EstadoInspeccion>;
   version_sync: Generated<number>;
@@ -182,7 +211,118 @@ export interface AuditoriaEventosTable {
   created_at: Generated<Date>;
 }
 
+export type TipoDocumentoDb = 'INFORME' | 'REPORTE' | 'CERTIFICADO';
+
+export interface DocumentosTable {
+  id: string;
+  cliente_id: string;
+  proyecto_id: string | null;
+  inspeccion_id: string | null;
+  tipo: TipoDocumentoDb;
+  codigo: string;
+  numero_correlativo: number;
+  estado: Generated<EstadoDocumento>;
+  fecha: ColumnType<Date, Date | RawBuilder<Date>, Date>;
+  creado_por_id: string | null;
+  creado_por_usuario: string | null;
+  /** Firma del responsable del cliente (data URL o clave de almacenamiento); '' = no disponible. */
+  firma_cliente: ColumnType<string, never, string>;
+  /** Firma del Director Técnico fijada en el documento; si es nula se usa la de Mantenimiento. */
+  firma_director: ColumnType<string | null, never, string | null>;
+  /** GAF-54 (migración 006): generación asíncrona del PDF. */
+  pdf_estado: ColumnType<'PENDIENTE' | 'GENERANDO' | 'GENERADO' | 'ERROR' | null, never, 'PENDIENTE' | 'GENERANDO' | 'GENERADO' | 'ERROR' | null>;
+  pdf_storage_key: ColumnType<string | null, never, string | null>;
+  pdf_generado_at: ColumnType<Date | null, never, Date | null>;
+  pdf_error: ColumnType<string | null, never, string | null>;
+  pdf_intentos: ColumnType<number, never, number>;
+  /** GAF-56 (migración 007): huella SHA-256 (hex) del PDF emitido. */
+  pdf_sha256: ColumnType<string | null, never, string | null>;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | RawBuilder<Date> | undefined, Date | RawBuilder<Date>>;
+}
+
+export interface DocumentosTransicionesTable {
+  id: Generated<string>;
+  documento_id: string;
+  estado_anterior: EstadoDocumento | null;
+  estado_nuevo: EstadoDocumento;
+  actor_id: string | null;
+  actor_usuario: string;
+  actor_rol: string;
+  motivo: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface CorrelativosTable {
+  cliente_id: string;
+  tipo: TipoDocumentoDb;
+  ultimo_numero: number;
+  updated_at: Generated<Date>;
+}
+
+export interface CorrelativosGlobalesTable {
+  tipo: 'CERTIFICADO';
+  ultimo_numero: number;
+  updated_at: Generated<Date>;
+}
+
+export interface VisitasTable {
+  id: Generated<string>;
+  cliente_id: string;
+  proyecto_id: string;
+  servicio_id: string;
+  tecnico_titular_id: string | null;
+  fecha: ColumnType<Date, string, string>;
+  hora: string;
+  estado_campo: 'PENDIENTE' | 'EN_CURSO' | 'EN_REVISION';
+  observaciones: Generated<string>;
+}
+
+export interface PlanosTable {
+  id: Generated<string>;
+  proyecto_id: string;
+  nombre: string;
+  puntos: ColumnType<unknown, string, string>;
+  cerrado: Generated<boolean>;
+  created_at: Generated<Date>;
+}
+
+export interface MapaEstacionesTable {
+  id: string;
+  plano_id: string;
+  numero: number;
+  tipo_estacion: 'CEBO_RATICIDA' | 'TRAMPA_MECANICA';
+  created_at: Generated<Date>;
+}
+
+export interface MapaVisitaEstacionesTable {
+  visita_id: string;
+  estacion_id: string;
+  plano_id: string;
+  pos_x: number;
+  pos_y: number;
+  instalada: boolean;
+  reubicada_desde_x: number | null;
+  reubicada_desde_y: number | null;
+  inspeccion: ColumnType<unknown, string | null, string | null>;
+  created_at: Generated<Date>;
+}
+
+export interface MapaSyncInspeccionesTable {
+  inspeccion_id: string;
+  visita_id: string | null;
+  estado: 'ACTUALIZADO' | 'PENDIENTE' | 'SIN_ESTACIONES';
+  planos: ColumnType<unknown, string, string>;
+  motivos: ColumnType<unknown, string, string>;
+  updated_at: Generated<Date>;
+}
+
 export interface GaferDatabase {
+  visitas: VisitasTable;
+  planos: PlanosTable;
+  mapa_estaciones: MapaEstacionesTable;
+  mapa_visita_estaciones: MapaVisitaEstacionesTable;
+  mapa_sync_inspecciones: MapaSyncInspeccionesTable;
   clientes: ClientesTable;
   proyectos: ProyectosTable;
   servicios_contratados: ServiciosContratadosTable;
@@ -194,4 +334,8 @@ export interface GaferDatabase {
   catalogos_texto: CatalogosTextoTable;
   configuracion_sistema: ConfiguracionSistemaTable;
   auditoria_eventos: AuditoriaEventosTable;
+  documentos: DocumentosTable;
+  documentos_transiciones: DocumentosTransicionesTable;
+  correlativos: CorrelativosTable;
+  correlativos_globales: CorrelativosGlobalesTable;
 }

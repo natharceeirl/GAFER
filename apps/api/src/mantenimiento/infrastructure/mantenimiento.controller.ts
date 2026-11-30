@@ -31,6 +31,7 @@ import { DesactivarProyectoUseCase } from '../application/desactivar-proyecto.us
 import { ActualizarServicioContratadoUseCase } from '../application/actualizar-servicio-contratado.usecase';
 import { ActivarServicioContratadoUseCase } from '../application/activar-servicio-contratado.usecase';
 import { DesactivarServicioContratadoUseCase } from '../application/desactivar-servicio-contratado.usecase';
+import { CambiarEstadoTrabajoServicioUseCase } from '../application/cambiar-estado-trabajo-servicio.usecase';
 import { ActualizarInsumoUseCase } from '../application/actualizar-insumo.usecase';
 import { DesactivarInsumoUseCase } from '../application/desactivar-insumo.usecase';
 import { ActivarInsumoUseCase } from '../application/activar-insumo.usecase';
@@ -50,6 +51,7 @@ import { AgregarItemCatalogoTextoUseCase } from '../application/agregar-item-cat
 import { ObtenerConfiguracionUseCase } from '../application/obtener-configuracion.usecase';
 import { ActualizarConfiguracionUseCase } from '../application/actualizar-configuracion.usecase';
 import { ConsultarAuditoriaUseCase } from '../application/consultar-auditoria.usecase';
+import { insumoAResponse } from './dto/insumo-response.mapper';
 import { TokenPayload } from '../../auth/domain/ports/token.service.port';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { UsuarioActual } from '../../auth/infrastructure/decorators/usuario-actual.decorator';
@@ -79,7 +81,7 @@ import {
   PERSONAL_REPOSITORY,
   PersonalRepository,
 } from '../domain/ports/personal.repository';
-import { ServicioContratado } from '../domain/servicio-contratado';
+import { Moneda, ServicioContratado } from '../domain/servicio-contratado';
 
 // S3 Storage
 import { S3StorageService } from '../../shared/infrastructure/storage/s3-storage.service';
@@ -92,6 +94,7 @@ import {
   ActualizarProyectoDto,
   CrearServicioContratadoDto,
   ActualizarServicioContratadoDto,
+  CambiarEstadoTrabajoServicioDto,
   CrearInsumoDto,
   ActualizarInsumoDto,
   CrearEquipoDto,
@@ -109,6 +112,7 @@ import {
   ConsultaAuditoriaDto,
 } from './dto/mantenimiento.dto';
 import { PaginacionQueryDto } from '../../shared/infrastructure/dto/paginacion.dto';
+import { fechaHoyLima } from '../../shared/fecha-hoy';
 
 // DTOs Response
 import {
@@ -151,6 +155,7 @@ import {
   ApiActualizarServicioContratadoDoc,
   ApiDesactivarServicioContratadoDoc,
   ApiActivarServicioContratadoDoc,
+  ApiCambiarEstadoTrabajoServicioDoc,
   ApiCrearInsumoDoc,
   ApiListarInsumosDoc,
   ApiObtenerInsumoDoc,
@@ -198,6 +203,7 @@ export class MantenimientoController {
     private readonly actualizarServicioContratadoUseCase: ActualizarServicioContratadoUseCase,
     private readonly activarServicioContratadoUseCase: ActivarServicioContratadoUseCase,
     private readonly desactivarServicioContratadoUseCase: DesactivarServicioContratadoUseCase,
+    private readonly cambiarEstadoTrabajoServicioUseCase: CambiarEstadoTrabajoServicioUseCase,
     private readonly registrarInsumoUseCase: RegistrarInsumoUseCase,
     private readonly actualizarInsumoUseCase: ActualizarInsumoUseCase,
     private readonly desactivarInsumoUseCase: DesactivarInsumoUseCase,
@@ -385,9 +391,10 @@ export class MantenimientoController {
   @ApiListarProyectosPorClienteDoc()
   async listarProyectosPorCliente(
     @Param('clienteId', new ParseUUIDPipe({ version: '4' })) clienteId: string,
+    @UsuarioActual() usuario: TokenPayload,
   ): Promise<ProyectoResponseDto[]> {
     const proyectos = await this.proyectoRepo.buscarPorClienteId(clienteId);
-    return proyectos.map((p) => this.mapProyectoResponse(p));
+    return proyectos.map((p) => this.mapProyectoResponse(p, this.puedeVerMontos(usuario)));
   }
 
   @Get('proyectos/:id')
@@ -395,12 +402,13 @@ export class MantenimientoController {
   @ApiObtenerProyectoDoc()
   async obtenerProyecto(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @UsuarioActual() usuario: TokenPayload,
   ): Promise<ProyectoResponseDto> {
     const proyecto = await this.proyectoRepo.buscarPorId(id);
     if (!proyecto) {
       throw new NotFoundException(`Sede/Proyecto ${id} no encontrado`);
     }
-    return this.mapProyectoResponse(proyecto);
+    return this.mapProyectoResponse(proyecto, this.puedeVerMontos(usuario));
   }
 
   @Patch('proyectos/:id')
@@ -437,20 +445,31 @@ export class MantenimientoController {
     return { id: proyecto.id, estado: proyecto.getEstado() };
   }
 
-  private mapProyectoResponse(p: {
-    id: string;
-    clienteId: string;
-    nombre: string;
-    direccionSede: string;
-    distrito: string;
-    provincia: string;
-    departamento: string;
-    contactoNombre: string;
-    contactoCargo: string;
-    contactoTelefono: string;
-    getEstado: () => 'ACTIVO' | 'INACTIVO';
-    observaciones: string | null;
-  }): ProyectoResponseDto {
+  /** Los montos pactados con el cliente solo los ven ADMINISTRADOR y SUPERVISOR; el técnico no (GAF-105). */
+  private puedeVerMontos(usuario: TokenPayload): boolean {
+    return usuario.cargo !== 'TECNICO_OPERADOR';
+  }
+
+  private mapProyectoResponse(
+    p: {
+      id: string;
+      clienteId: string;
+      nombre: string;
+      direccionSede: string;
+      distrito: string;
+      provincia: string;
+      departamento: string;
+      contactoNombre: string;
+      contactoCargo: string;
+      contactoTelefono: string;
+      getEstado: () => 'ACTIVO' | 'INACTIVO';
+      observaciones: string | null;
+      montoPresupuestado?: number | null;
+      moneda?: Moneda | null;
+    },
+    incluirMontos = true,
+  ): ProyectoResponseDto {
+    const montos = incluirMontos ? { montoPresupuestado: p.montoPresupuestado ?? null, moneda: p.moneda ?? null } : {};
     return {
       id: p.id,
       clienteId: p.clienteId,
@@ -464,6 +483,7 @@ export class MantenimientoController {
       contactoTelefono: p.contactoTelefono,
       estado: p.getEstado(),
       observaciones: p.observaciones,
+      ...montos,
     };
   }
 
@@ -486,9 +506,10 @@ export class MantenimientoController {
   @ApiListarServiciosPorProyectoDoc()
   async listarServiciosPorProyecto(
     @Param('proyectoId', new ParseUUIDPipe({ version: '4' })) proyectoId: string,
+    @UsuarioActual() usuario: TokenPayload,
   ): Promise<ServicioContratadoResponseDto[]> {
     const servicios = await this.servicioRepo.buscarPorProyectoId(proyectoId);
-    return servicios.map((s) => this.mapServicioResponse(s));
+    return servicios.map((s) => this.mapServicioResponse(s, this.puedeVerMontos(usuario)));
   }
 
   @Get('servicios-contratados/:id')
@@ -496,12 +517,13 @@ export class MantenimientoController {
   @ApiObtenerServicioContratadoDoc()
   async obtenerServicioContratado(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @UsuarioActual() usuario: TokenPayload,
   ): Promise<ServicioContratadoResponseDto> {
     const servicio = await this.servicioRepo.buscarPorId(id);
     if (!servicio) {
       throw new NotFoundException(`Servicio contratado ${id} no encontrado`);
     }
-    return this.mapServicioResponse(servicio);
+    return this.mapServicioResponse(servicio, this.puedeVerMontos(usuario));
   }
 
   @Patch('servicios-contratados/:id')
@@ -538,7 +560,26 @@ export class MantenimientoController {
     return { id: servicio.id, estado: servicio.getEstado() };
   }
 
-  private mapServicioResponse(s: ServicioContratado): ServicioContratadoResponseDto {
+  /** GAF-99: estado del trabajo (aparte de activar / desactivar); el actor sale del token y queda en la auditoría. */
+  @Patch('servicios-contratados/:id/estado')
+  @Roles('ADMINISTRADOR')
+  @ApiCambiarEstadoTrabajoServicioDoc()
+  async cambiarEstadoTrabajoServicio(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: CambiarEstadoTrabajoServicioDto,
+    @UsuarioActual() usuario: TokenPayload,
+  ): Promise<ServicioContratadoResponseDto> {
+    const servicio = await this.cambiarEstadoTrabajoServicioUseCase.execute({
+      id,
+      estado: dto.estado,
+      motivo: dto.motivo,
+      ...this.resolverActor(usuario),
+    });
+    return this.mapServicioResponse(servicio);
+  }
+
+  private mapServicioResponse(s: ServicioContratado, incluirMontos = true): ServicioContratadoResponseDto {
+    const montos = incluirMontos ? { monto: s.monto ?? null, moneda: s.moneda ?? null } : {};
     return {
       id: s.id,
       proyectoId: s.proyectoId,
@@ -551,7 +592,11 @@ export class MantenimientoController {
       dosisReferencial: s.dosisReferencial,
       requiereCertificado: s.requiereCertificado,
       vigenciaDias: s.vigenciaDias,
+      ...montos,
       estado: s.getEstado(),
+      estadoTrabajo: s.getEstadoTrabajo(),
+      estadoVisible: s.getEstadoVisible(fechaHoyLima()),
+      fechaProgramada: s.getFechaProgramada(),
     };
   }
 
@@ -564,20 +609,7 @@ export class MantenimientoController {
   @ApiCrearInsumoDoc()
   async crearInsumo(@Body() dto: CrearInsumoDto): Promise<InsumoResponseDto> {
     const insumo = await this.registrarInsumoUseCase.execute(dto);
-    return {
-      id: insumo.id,
-      nombreComercial: insumo.nombreComercial,
-      registroDigesa: insumo.registroDigesa,
-      principioActivo: insumo.principioActivo,
-      presentacion: insumo.presentacion,
-      unidadMedida: insumo.unidadMedida,
-      concentracion: insumo.concentracion,
-      dosisEstandar: insumo.dosisEstandar,
-      fichaTecnicaKey: insumo.fichaTecnicaKey,
-      hojaMsdsKey: insumo.hojaMsdsKey,
-      proveedor: insumo.proveedor,
-      estado: insumo.getEstado(),
-    };
+    return insumoAResponse(insumo);
   }
 
   @Get('insumos')
@@ -606,21 +638,7 @@ export class MantenimientoController {
       total,
       limit,
       offset,
-      items: paginados.map((i) => ({
-        id: i.id,
-        nombreComercial: i.nombreComercial,
-        principioActivo: i.principioActivo,
-        presentacion: i.presentacion,
-        unidadMedida: i.unidadMedida,
-        registroDigesa: i.registroDigesa,
-        concentracion: i.concentracion,
-        dosisEstandar: i.dosisEstandar,
-        fichaTecnicaKey: i.fichaTecnicaKey,
-        hojaMsdsKey: i.hojaMsdsKey,
-        resolucionKey: i.resolucionKey,
-        proveedor: i.proveedor,
-        estado: i.getEstado(),
-      })),
+      items: paginados.map(insumoAResponse),
     };
   }
 
@@ -634,21 +652,7 @@ export class MantenimientoController {
     if (!insumo) {
       throw new NotFoundException(`Insumo con ID ${id} no encontrado`);
     }
-    return {
-      id: insumo.id,
-      nombreComercial: insumo.nombreComercial,
-      registroDigesa: insumo.registroDigesa,
-      principioActivo: insumo.principioActivo,
-      presentacion: insumo.presentacion,
-      unidadMedida: insumo.unidadMedida,
-      concentracion: insumo.concentracion,
-      dosisEstandar: insumo.dosisEstandar,
-      fichaTecnicaKey: insumo.fichaTecnicaKey,
-      hojaMsdsKey: insumo.hojaMsdsKey,
-      resolucionKey: insumo.resolucionKey,
-      proveedor: insumo.proveedor,
-      estado: insumo.getEstado(),
-    };
+    return insumoAResponse(insumo);
   }
 
   @Patch('insumos/:id')
@@ -662,21 +666,7 @@ export class MantenimientoController {
       id,
       ...dto,
     });
-    return {
-      id: insumo.id,
-      nombreComercial: insumo.nombreComercial,
-      registroDigesa: insumo.registroDigesa,
-      principioActivo: insumo.principioActivo,
-      presentacion: insumo.presentacion,
-      unidadMedida: insumo.unidadMedida,
-      concentracion: insumo.concentracion,
-      dosisEstandar: insumo.dosisEstandar,
-      fichaTecnicaKey: insumo.fichaTecnicaKey,
-      hojaMsdsKey: insumo.hojaMsdsKey,
-      resolucionKey: insumo.resolucionKey,
-      proveedor: insumo.proveedor,
-      estado: insumo.getEstado(),
-    };
+    return insumoAResponse(insumo);
   }
 
   @Patch('insumos/:id/desactivar')
