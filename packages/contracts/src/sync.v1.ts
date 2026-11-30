@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { ColorAuraSchema, ColorIconoSchema } from './estacion';
+import { ColorAuraSchema, ColorIconoSchema, TipoEstacionSchema } from './estacion';
 import { PorcentajeConsumoSchema, EstadoFisicoEstacionSchema } from './inspeccion';
 import { FechaSchema } from './comun';
+import { PuntoSchema } from './mapa';
 
 export const TipoOperacionSyncSchema = z.enum([
   'REGISTRO_ESTACION',
@@ -25,6 +26,15 @@ export const PayloadArchivoSyncSchema = z.object({
 });
 export type PayloadArchivoSync = z.infer<typeof PayloadArchivoSyncSchema>;
 
+/**
+ * Lo que el técnico registra de una estación. El servidor lo lleva también al Mapa Murino (GAF-62):
+ * - `planoId` y `posicion` ubican la estación en el plano. Si faltan, el servidor usa la posición que la estación
+ *   ya tiene en el plano; una estación nueva sin posición deja el mapa de la visita pendiente (no se inventa).
+ * - `tipoEstacion` es obligatorio solo al instalar una estación nueva en el mapa.
+ * - `retirada: true` declara que la estación se retiró en esta visita. Una estación que no se envía NO se retira:
+ *   el mapa de la visita queda pendiente hasta que lleguen todas las estaciones del plano.
+ * - `colorIcono` y `colorAura` los calcula el servidor; los que envíe el dispositivo no se usan en el mapa.
+ */
 export const PayloadEstacionSyncSchema = z.object({
   estacionId: z.string().uuid().optional(),
   numeroEstacion: z.number().int().positive(),
@@ -41,6 +51,10 @@ export const PayloadEstacionSyncSchema = z.object({
   colorIcono: ColorIconoSchema.optional(),
   colorAura: ColorAuraSchema.optional(),
   observaciones: z.string().optional(),
+  planoId: z.string().uuid().optional().describe('Plano del proyecto donde está la estación (Mapa Murino)'),
+  posicion: PuntoSchema.optional().describe('Dónde queda la estación en el plano'),
+  tipoEstacion: TipoEstacionSchema.optional().describe('Obligatorio al instalar una estación nueva en el mapa'),
+  retirada: z.boolean().optional().describe('La estación se retiró en esta visita'),
 });
 export type PayloadEstacionSync = z.infer<typeof PayloadEstacionSyncSchema>;
 
@@ -75,11 +89,27 @@ export const ConflictoSyncSchema = z.object({
 });
 export type ConflictoSync = z.infer<typeof ConflictoSyncSchema>;
 
+/**
+ * Cómo quedó el Mapa Murino de la visita tras aceptar el lote (GAF-62). El lote se acepta aunque el mapa quede
+ * pendiente: lo sincronizado se conserva y el mapa se vuelve a calcular con cada lote nuevo.
+ * - ACTUALIZADO: las estaciones ya figuran en el mapa de la visita (`planos` dice en cuáles).
+ * - PENDIENTE: no se pudo llevar al mapa todavía; `motivos` explica por qué.
+ * - SIN_ESTACIONES: la inspección aún no tiene operaciones de estación.
+ */
+export const EstadoMapaSyncSchema = z.object({
+  estado: z.enum(['ACTUALIZADO', 'PENDIENTE', 'SIN_ESTACIONES']),
+  visitaId: z.string().uuid().nullable(),
+  planos: z.array(z.string().uuid()),
+  motivos: z.array(z.string()),
+});
+export type EstadoMapaSync = z.infer<typeof EstadoMapaSyncSchema>;
+
 export const LoteSyncResponseSchema = z.object({
   inspeccionId: z.string().uuid(),
   procesadas: z.array(z.string().uuid()),
   omitidasIdempotentes: z.array(z.string().uuid()),
   conflictos: z.array(ConflictoSyncSchema),
   serverReceivedAt: z.string().datetime(),
+  mapa: EstadoMapaSyncSchema.optional(),
 });
 export type LoteSyncResponse = z.infer<typeof LoteSyncResponseSchema>;

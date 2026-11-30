@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NuevoInsumoPage } from './NuevoInsumoPage';
 import { useSesion } from '../../../shared/api/sesion';
-import type { DatosInsumo } from '../model/insumo-mapper';
+import { FICHA_TECNICA_VACIA, type DatosInsumo } from '../model/insumo-mapper';
 
 const fetchMock = vi.fn();
 const URL_SUBIDA = 'http://localhost:9000/gafer-docs/pdf?firma=1';
@@ -23,6 +23,7 @@ const inicial: DatosInsumo = {
   proveedor: '',
   fichaTecnicaKey: 'insumos/ficha-tecnica/a.pdf',
   hojaMsdsKey: 'insumos/hoja-msds/b.pdf',
+  ...FICHA_TECNICA_VACIA,
 };
 
 const onRegistrar = vi.fn();
@@ -144,6 +145,101 @@ describe('NuevoInsumoPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
 
       expect(onRegistrar).toHaveBeenCalledWith({ ...inicial, concentracion: '0.01%' });
+    });
+  });
+
+  describe('ficha técnica (datos ficticios)', () => {
+    it('edita el registro sanitario, la seguridad y los ingredientes activos y los entrega al guardar', () => {
+      montar({ inicial });
+
+      escribir('Resolución de registro', 'R.D. N° 0000-2026/DEMO');
+      escribir('Vencimiento del registro', '2029-06-20');
+      escribir('Categoría toxicológica (OMS)', 'II');
+      escribir('Antídoto', 'Tratamiento sintomático (demo)');
+      escribir('Período de reingreso', '2 a 4 horas');
+      escribir('Titular del registro', 'Titular Demo S.A.C.');
+      escribir('Formulación', 'Concentrado Emulsionable (EC)');
+      escribir('Grupo químico', 'Grupo Demo');
+      escribir('Modo de acción (IRAC / RRAC)', 'IRAC 0Z (demo)');
+      escribir('Clase de uso', 'Uso industrial');
+      escribir('Presentaciones comerciales', '1 L, 4 L');
+      fireEvent.click(screen.getByRole('button', { name: 'Agregar ingrediente activo' }));
+      escribir('Ingrediente activo 1', 'Ingrediente Demo A');
+      escribir('Concentración del ingrediente 1', '20%');
+      fireEvent.click(screen.getByRole('button', { name: 'Agregar ingrediente activo' }));
+      escribir('Ingrediente activo 2', 'Sinergista Demo');
+      escribir('Concentración del ingrediente 2', '2%');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
+
+      expect(onRegistrar).toHaveBeenCalledWith({
+        ...inicial,
+        resolucionRegistro: 'R.D. N° 0000-2026/DEMO',
+        fechaVencimientoRegistro: '2029-06-20',
+        categoriaToxicologica: 'II',
+        antidoto: 'Tratamiento sintomático (demo)',
+        periodoReingreso: '2 a 4 horas',
+        titularRegistro: 'Titular Demo S.A.C.',
+        formulacion: 'Concentrado Emulsionable (EC)',
+        grupoQuimico: 'Grupo Demo',
+        modoAccion: 'IRAC 0Z (demo)',
+        claseUso: 'Uso industrial',
+        presentacionesComerciales: '1 L, 4 L',
+        ingredientesActivos: [
+          { nombre: 'Ingrediente Demo A', concentracion: '20%' },
+          { nombre: 'Sinergista Demo', concentracion: '2%' },
+        ],
+      });
+    });
+
+    it('la categoría toxicológica muestra las clases OMS con su grado de peligro', () => {
+      montar();
+      const opciones = within(screen.getByLabelText('Categoría toxicológica (OMS)')).getAllByRole('option').map((o) => o.textContent);
+      expect(opciones).toEqual(['Sin dato', 'Ia — Extremadamente peligroso', 'Ib — Altamente peligroso', 'II — Moderadamente peligroso', 'III — Ligeramente peligroso', 'U — Improbable que presente peligro agudo']);
+    });
+
+    it('precarga la ficha y permite quitar un ingrediente', () => {
+      montar({
+        inicial: {
+          ...inicial,
+          categoriaToxicologica: 'III',
+          antidoto: 'Vitamina K1 (demo)',
+          ingredientesActivos: [
+            { nombre: 'Ingrediente Demo A', concentracion: '20%' },
+            { nombre: 'Sinergista Demo', concentracion: '2%' },
+          ],
+        },
+      });
+      expect(screen.getByLabelText('Categoría toxicológica (OMS)')).toHaveValue('III');
+      expect(screen.getByLabelText('Antídoto')).toHaveValue('Vitamina K1 (demo)');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Quitar ingrediente activo 1' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
+
+      expect(onRegistrar.mock.calls[0][0].ingredientesActivos).toEqual([{ nombre: 'Sinergista Demo', concentracion: '2%' }]);
+    });
+
+    it('un texto más largo que lo que admite la base no deja guardar y muestra el límite en su campo', () => {
+      montar({ inicial });
+      escribir('Formulación', 'x'.repeat(151));
+      escribir('Clase de uso', 'x'.repeat(251));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
+
+      expect(screen.getByText('Admite hasta 150 caracteres')).toBeInTheDocument();
+      expect(screen.getByText('Admite hasta 250 caracteres')).toBeInTheDocument();
+      expect(onRegistrar).not.toHaveBeenCalled();
+    });
+
+    it('un ingrediente a medio llenar no deja guardar y explica qué falta', () => {
+      montar({ inicial });
+      fireEvent.click(screen.getByRole('button', { name: 'Agregar ingrediente activo' }));
+      escribir('Ingrediente activo 1', 'Ingrediente Demo A');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
+
+      expect(screen.getByText('Complete el nombre y la concentración de cada ingrediente activo.')).toBeInTheDocument();
+      expect(onRegistrar).not.toHaveBeenCalled();
     });
   });
 

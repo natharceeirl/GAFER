@@ -1,0 +1,301 @@
+/**
+ * sync-mapa-murino.e2e-spec.ts
+ * Puente entre la sincronización de campo (sync.v1) y el Mapa Murino contra la aplicación real y PostgreSQL (GAF-62):
+ * las estaciones registradas en el campo aparecen en el mapa de la visita sin perder datos ni retirar estaciones
+ * por un lote parcial.
+ */
+import { randomUUID } from 'crypto';
+import { createTestApp, TestApp } from '../support/app';
+import { autorizacion, crearUsuarioConClave } from '../support/auth';
+import { resetDb } from '../support/db';
+import { api, Api, crearEscenario, Escenario } from '../support/fixtures';
+
+const datosInspeccion = {
+  tipoCebo: 'BLOQUE_10G',
+  cantidadGramos: 20,
+  lote: 'L-1',
+  vencimiento: '2027-01-01',
+  huboConsumo: false,
+  estadoFisico: 'BUENAS_CONDICIONES',
+  cantidadReposicion: 0,
+};
+
+describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
+  let t: TestApp;
+  let http: Api;
+  let esc: Escenario;
+  let tecnico: Record<string, string>;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    http = api(t.baseUrl);
+  });
+
+  beforeEach(async () => {
+    await resetDb(t.db);
+    esc = await crearEscenario(http);
+    tecnico = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId });
+  });
+
+  afterAll(async () => {
+    await t.close();
+  });
+
+  /** Por defecto el técnico del escenario es el titular de la visita: solo el titular escribe su mapa. */
+  async function crearVisita(fecha: string, tecnicoTitularId: string | null = esc.tecnicoId): Promise<string> {
+    const res = await t.db.query(
+      `INSERT INTO visitas (cliente_id, proyecto_id, servicio_id, fecha, hora, tecnico_titular_id) VALUES ($1, $2, $3, $4, '08:00', $5) RETURNING id`,
+      [esc.clienteId, esc.proyectoId, esc.servicioId, fecha, tecnicoTitularId],
+    );
+    return res.rows[0].id as string;
+  }
+
+  async function crearPlano(nombre: string): Promise<string> {
+    const res = await http.post(`/mapa-murino/proyectos/${esc.proyectoId}/planos`, { nombre, puntos: [], cerrado: false });
+    expect(res.status).toBe(201);
+    return res.body.id as string;
+  }
+
+  /** Abre una inspección del servicio y la vincula a la visita (la API aún no expone ese vínculo). */
+  async function abrirInspeccion(visitaId?: string): Promise<string> {
+    const res = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, tecnico);
+    expect(res.status).toBe(201);
+    if (visitaId) await t.db.query('UPDATE inspecciones SET visita_id = $1 WHERE id = $2', [visitaId, res.body.id]);
+    return res.body.id as string;
+  }
+
+  async function cerrarInspeccion(id: string) {
+    expect((await http.post(`/operaciones/inspecciones/${id}/cerrar`, {}, tecnico)).status).toBe(201);
+  }
+
+  const operacion = (inspeccionId: string, payload: Record<string, unknown>, tipo = 'REGISTRO_ESTACION') => ({
+    operationId: randomUUID(),
+    tipo,
+    agregadoId: inspeccionId,
+    actorId: esc.tecnicoId,
+    clienteTimestamp: '2026-03-01T10:00:00.000Z',
+    payload,
+  });
+
+  const sincronizar = (inspeccionId: string, operaciones: object[]) =>
+    http.post(`/operaciones/inspecciones/${inspeccionId}/sincronizar`, { inspeccionId, operaciones }, tecnico);
+
+  const verMapa = (planoId: string, visitaId: string) => http.get(`/mapa-murino/planos/${planoId}/visitas/${visitaId}`, tecnico);
+
+  const instalar = (inspeccionId: string, numero: number, extra: object = {}) =>
+    operacion(inspeccionId, { numeroEstacion: numero, esInstalacion: true, tipoEstacion: 'CEBO_RATICIDA', posicion: { x: 10 * numero, y: 20 }, ...extra });
+
+  it('con planoId y posicion la estación aparece en el plano indicado del mapa de la visita', async () => {
+    await crearPlano('Almacén');
+    const patio = await crearPlano('Patio');
+    const visita = await crearVisita('2026-03-01');
+    const insp = await abrirInspeccion(visita);
+
+    const res = await sincronizar(insp, [instalar(insp, 1, { planoId: patio, posicion: { x: 120, y: 80 }, tipoEstacion: 'TRAMPA_MECANICA' })]);
+
+    expect(res.status).toBe(201);
+    expect(res.body.procesadas).toHaveLength(1);
+    expect(res.body.mapa).toEqual({ estado: 'ACTUALIZADO', visitaId: visita, planos: [patio], motivos: [] });
+    const mapa = await verMapa(patio, visita);
+    expect(mapa.status).toBe(200);
+    expect(mapa.body.estaciones).toHaveLength(1);
+    expect(mapa.body.estaciones[0]).toMatchObject({
+      estacion: { numero: 1, tipoEstacion: 'TRAMPA_MECANICA', colorIcono: 'VERDE', colorAura: 'SIN_COLOR' },
+      posicion: { x: 120, y: 80 },
+      instaladaEnVisita: true,
+    });
+  });
+
+  it('sin plano, en un proyecto con un solo plano, usa ese plano y la posición que la estación ya tiene', async () => {
+    const plano = await crearPlano('Planta');
+    const v1 = await crearVisita('2026-03-01');
+    const v2 = await crearVisita('2026-03-15');
+
+    const i1 = await abrirInspeccion(v1);
+    expect((await sincronizar(i1, [instalar(i1, 1, { posicion: { x: 40, y: 50 } })])).body.mapa.estado).toBe('ACTUALIZADO');
+    await cerrarInspeccion(i1);
+
+    const i2 = await abrirInspeccion(v2);
+    const res = await sincronizar(i2, [operacion(i2, { numeroEstacion: 1, ...datosInspeccion, huboConsumo: true, porcentajeConsumo: 50, estadoFisico: undefined })]);
+
+    expect(res.body.mapa).toEqual({ estado: 'ACTUALIZADO', visitaId: v2, planos: [plano], motivos: [] });
+    const mapa = await verMapa(plano, v2);
+    expect(mapa.body.estaciones[0]).toMatchObject({
+      estacion: { numero: 1, colorIcono: 'ROJO', colorAura: 'VERDE' },
+      posicion: { x: 40, y: 50 },
+      reubicadaDesde: null,
+    });
+    expect(mapa.body.estaciones[0].historial).toEqual([
+      {
+        tipoCebo: 'BLOQUE_10G',
+        cantidadGramos: 20,
+        lote: 'L-1',
+        vencimiento: '2027-01-01',
+        huboConsumo: true,
+        porcentajeConsumo: 50,
+        cantidadReposicion: 0,
+        fecha: '2026-03-15',
+      },
+    ]);
+  });
+
+  it('sin visita vinculada usa la única visita del servicio en la fecha de ejecución de la inspección', async () => {
+    const plano = await crearPlano('Planta');
+    const insp = await abrirInspeccion();
+    const { rows } = await t.db.query(`SELECT to_char(fecha_ejecucion, 'YYYY-MM-DD') AS fecha FROM inspecciones WHERE id = $1`, [insp]);
+    const visita = await crearVisita(rows[0].fecha);
+
+    const res = await sincronizar(insp, [instalar(insp, 1)]);
+
+    expect(res.body.mapa).toEqual({ estado: 'ACTUALIZADO', visitaId: visita, planos: [plano], motivos: [] });
+  });
+
+  it('con varios planos y sin planoId acepta el lote, deja el mapa PENDIENTE con un motivo visible y no escribe en el mapa', async () => {
+    await crearPlano('Almacén');
+    await crearPlano('Patio');
+    const visita = await crearVisita('2026-03-01');
+    const insp = await abrirInspeccion(visita);
+
+    const res = await sincronizar(insp, [instalar(insp, 1)]);
+
+    expect(res.status).toBe(201);
+    expect(res.body.procesadas).toHaveLength(1);
+    expect(res.body.mapa.estado).toBe('PENDIENTE');
+    expect(res.body.mapa.motivos.join(' ')).toContain('envíe planoId');
+
+    const estado = await http.get(`/mapa-murino/inspecciones/${insp}/sincronizacion`, tecnico);
+    expect(estado.status).toBe(200);
+    expect(estado.body).toEqual(res.body.mapa);
+
+    const enMapa = await t.db.query('SELECT count(*)::int AS n FROM mapa_visita_estaciones');
+    expect(enMapa.rows[0].n).toBe(0);
+    const auditoria = await t.db.query(`SELECT count(*)::int AS n FROM inspecciones_auditoria WHERE inspeccion_id = $1 AND accion = 'REGISTRO_ESTACION'`, [insp]);
+    expect(auditoria.rows[0].n).toBe(1);
+  });
+
+  it('un lote parcial no retira estaciones: queda PENDIENTE hasta que llega el resto y entonces registra la visita completa', async () => {
+    const plano = await crearPlano('Planta');
+    const v1 = await crearVisita('2026-03-01');
+    const v2 = await crearVisita('2026-03-15');
+    const i1 = await abrirInspeccion(v1);
+    await sincronizar(i1, [instalar(i1, 1), instalar(i1, 2)]);
+    await cerrarInspeccion(i1);
+
+    const i2 = await abrirInspeccion(v2);
+    const parcial = await sincronizar(i2, [operacion(i2, { numeroEstacion: 1, ...datosInspeccion })]);
+    expect(parcial.status).toBe(201);
+    expect(parcial.body.mapa.estado).toBe('PENDIENTE');
+    expect(parcial.body.mapa.motivos[0]).toContain('Faltan sincronizar las estaciones 2 del plano "Planta"');
+    expect((await verMapa(plano, v2)).status).toBe(404);
+    expect((await verMapa(plano, v1)).body.estaciones).toHaveLength(2);
+
+    const resto = await sincronizar(i2, [operacion(i2, { numeroEstacion: 2, ...datosInspeccion })]);
+    expect(resto.body.mapa).toEqual({ estado: 'ACTUALIZADO', visitaId: v2, planos: [plano], motivos: [] });
+    const mapa = await verMapa(plano, v2);
+    expect(mapa.body.estaciones.map((e: { estacion: { numero: number } }) => e.estacion.numero)).toEqual([1, 2]);
+  });
+
+  it('una estación declarada retirada sale del mapa; las demás siguen', async () => {
+    const plano = await crearPlano('Planta');
+    const v1 = await crearVisita('2026-03-01');
+    const v2 = await crearVisita('2026-03-15');
+    const i1 = await abrirInspeccion(v1);
+    await sincronizar(i1, [instalar(i1, 1), instalar(i1, 2)]);
+    await cerrarInspeccion(i1);
+
+    const i2 = await abrirInspeccion(v2);
+    const res = await sincronizar(i2, [operacion(i2, { numeroEstacion: 1, ...datosInspeccion }), operacion(i2, { numeroEstacion: 2, retirada: true })]);
+
+    expect(res.body.mapa.estado).toBe('ACTUALIZADO');
+    const mapa = await verMapa(plano, v2);
+    expect(mapa.body.estaciones.map((e: { estacion: { numero: number } }) => e.estacion.numero)).toEqual([1]);
+  });
+
+  it('reenviar el mismo lote es idempotente: no duplica auditoría ni cambia el mapa', async () => {
+    const plano = await crearPlano('Planta');
+    const visita = await crearVisita('2026-03-01');
+    const insp = await abrirInspeccion(visita);
+    const lote = [instalar(insp, 1), instalar(insp, 2)];
+
+    const primero = await sincronizar(insp, lote);
+    const mapaAntes = (await verMapa(plano, visita)).body;
+    const filasAntes = await t.db.query('SELECT estacion_id, pos_x, pos_y, instalada FROM mapa_visita_estaciones ORDER BY estacion_id');
+
+    const reenvio = await sincronizar(insp, lote);
+
+    expect(reenvio.status).toBe(201);
+    expect(reenvio.body.procesadas).toEqual([]);
+    expect(reenvio.body.omitidasIdempotentes).toEqual(primero.body.procesadas);
+    expect(reenvio.body.mapa).toEqual(primero.body.mapa);
+    expect((await verMapa(plano, visita)).body).toEqual(mapaAntes);
+    const filasDespues = await t.db.query('SELECT estacion_id, pos_x, pos_y, instalada FROM mapa_visita_estaciones ORDER BY estacion_id');
+    expect(filasDespues.rows).toEqual(filasAntes.rows);
+    const auditoria = await t.db.query(`SELECT count(*)::int AS n FROM inspecciones_auditoria WHERE inspeccion_id = $1 AND accion = 'REGISTRO_ESTACION'`, [insp]);
+    expect(auditoria.rows[0].n).toBe(2);
+  });
+
+  it('un planoId de otro proyecto no se usa: el mapa queda PENDIENTE', async () => {
+    await crearPlano('Planta');
+    const otro = await crearEscenario(http);
+    const ajeno = await http.post(`/mapa-murino/proyectos/${otro.proyectoId}/planos`, { nombre: 'Ajeno' });
+    const visita = await crearVisita('2026-03-01');
+    const insp = await abrirInspeccion(visita);
+
+    const res = await sincronizar(insp, [instalar(insp, 1, { planoId: ajeno.body.id })]);
+
+    expect(res.body.mapa.estado).toBe('PENDIENTE');
+    expect(res.body.mapa.motivos[0]).toContain('no es del proyecto');
+    const enMapa = await t.db.query('SELECT count(*)::int AS n FROM mapa_visita_estaciones');
+    expect(enMapa.rows[0].n).toBe(0);
+  });
+
+  it('un técnico que no es el titular de la visita sincroniza, pero el mapa queda PENDIENTE con el motivo y sin escribir', async () => {
+    await crearPlano('Planta');
+    const titular = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
+    const visita = await crearVisita('2026-03-01', titular.id);
+    const insp = await abrirInspeccion(visita);
+
+    const res = await sincronizar(insp, [instalar(insp, 1)]);
+
+    expect(res.status).toBe(201);
+    expect(res.body.procesadas).toHaveLength(1);
+    expect(res.body.mapa.estado).toBe('PENDIENTE');
+    expect(res.body.mapa.motivos.join()).toContain('titular');
+    const enMapa = await t.db.query('SELECT count(*)::int AS n FROM mapa_visita_estaciones');
+    expect(enMapa.rows[0].n).toBe(0);
+    const estado = await http.get(`/mapa-murino/inspecciones/${insp}/sincronizacion`, tecnico);
+    expect(estado.body.estado).toBe('PENDIENTE');
+  });
+
+  it('en una visita sin titular el técnico tampoco escribe el mapa: queda PENDIENTE', async () => {
+    await crearPlano('Planta');
+    const visita = await crearVisita('2026-03-01', null);
+    const insp = await abrirInspeccion(visita);
+    const res = await sincronizar(insp, [instalar(insp, 1)]);
+    expect(res.status).toBe(201);
+    expect(res.body.mapa.estado).toBe('PENDIENTE');
+    expect(res.body.mapa.motivos.join()).toContain('titular');
+  });
+
+  it('un estacionId que ya pertenece a otro plano deja el mapa PENDIENTE con el motivo del conflicto, sin fallar la sincronización', async () => {
+    const almacen = await crearPlano('Almacén');
+    const patio = await crearPlano('Patio');
+    const visita = await crearVisita('2026-03-01');
+    const insp = await abrirInspeccion(visita);
+    const estacionId = randomUUID();
+    expect((await sincronizar(insp, [instalar(insp, 1, { planoId: almacen, estacionId })])).body.mapa.estado).toBe('ACTUALIZADO');
+
+    const res = await sincronizar(insp, [instalar(insp, 1, { planoId: almacen, estacionId }), instalar(insp, 2, { planoId: patio, estacionId })]);
+
+    expect(res.status).toBe(201);
+    expect(res.body.mapa.estado).toBe('PENDIENTE');
+    expect(res.body.mapa.motivos.join()).toContain('otro plano');
+    expect((await verMapa(patio, visita)).status).toBe(404);
+  });
+
+  it('consultar el estado de una inspección que no sincronizó estaciones responde 404 y sin sesión 401', async () => {
+    const insp = await abrirInspeccion();
+    expect((await http.get(`/mapa-murino/inspecciones/${insp}/sincronizacion`, tecnico)).status).toBe(404);
+    expect((await api(t.baseUrl, null).get(`/mapa-murino/inspecciones/${insp}/sincronizacion`)).status).toBe(401);
+  });
+});

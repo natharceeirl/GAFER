@@ -134,6 +134,13 @@ describe('Autenticación y Roles (GAF-8 / Spec §12 y Decisión C10)', () => {
       expect(() => new TokenService()).toThrow(/32/);
     });
 
+    it('no arranca con el marcador de env.example aunque tenga 32 caracteres o más', () => {
+      process.env.JWT_SECRET = 'CAMBIAR_por_el_resultado_de_openssl_rand_hex_32';
+      expect(() => new TokenService()).toThrow(/marcador/);
+      process.env.JWT_SECRET = 'CAMBIAR_cualquier_otro_texto_de_al_menos_32_caracteres';
+      expect(() => new TokenService()).toThrow(/CAMBIAR_/);
+    });
+
     it('rechaza un token vencido y uno firmado con otro secreto', () => {
       const usuario = new Usuario('u1', '1', 'A', 'B', 'SUPERVISOR', '1', 'user', null);
       const token = tokenService.generarToken(usuario);

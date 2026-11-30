@@ -6,6 +6,7 @@ import {
   AgregarItemCatalogoTextoDto,
   AsignarClavePersonalDto,
   CambiarEstadoEquipoDto,
+  CambiarEstadoTrabajoServicioDto,
   ConsultaAuditoriaDto,
   CrearClienteDto,
   CrearEquipoDto,
@@ -41,7 +42,7 @@ const documentados: [string, Parameters<typeof metadatosOpenApi>[0], { obligator
     CrearProyectoDto,
     {
       obligatorios: ['clienteId', 'nombre', 'direccionSede', 'distrito', 'provincia', 'departamento', 'contactoNombre', 'contactoCargo', 'contactoTelefono'],
-      opcionales: ['observaciones'],
+      opcionales: ['observaciones', 'montoPresupuestado', 'moneda'],
     },
   ],
   [
@@ -49,7 +50,7 @@ const documentados: [string, Parameters<typeof metadatosOpenApi>[0], { obligator
     CrearServicioContratadoDto,
     {
       obligatorios: ['proyectoId', 'tipoServicio', 'frecuencia', 'areaTotalM2', 'areaTratarM2'],
-      opcionales: ['insumosAutorizados', 'equiposAutorizados', 'dosisReferencial', 'requiereCertificado', 'vigenciaDias'],
+      opcionales: ['insumosAutorizados', 'equiposAutorizados', 'dosisReferencial', 'requiereCertificado', 'vigenciaDias', 'monto', 'moneda'],
     },
   ],
   [
@@ -57,7 +58,7 @@ const documentados: [string, Parameters<typeof metadatosOpenApi>[0], { obligator
     CrearInsumoDto,
     {
       obligatorios: ['nombreComercial', 'principioActivo', 'presentacion', 'unidadMedida', 'registroDigesa', 'concentracion', 'dosisEstandar', 'fichaTecnicaKey', 'hojaMsdsKey'],
-      opcionales: ['resolucionKey', 'proveedor'],
+      opcionales: ['resolucionKey', 'proveedor', 'resolucionRegistro', 'fechaVencimientoRegistro', 'categoriaToxicologica', 'antidoto', 'periodoReingreso', 'ingredientesActivos', 'formulacion', 'grupoQuimico', 'modoAccion', 'claseUso', 'titularRegistro', 'presentacionesComerciales'],
     },
   ],
   [
@@ -65,7 +66,7 @@ const documentados: [string, Parameters<typeof metadatosOpenApi>[0], { obligator
     ActualizarInsumoDto,
     {
       obligatorios: [],
-      opcionales: ['nombreComercial', 'principioActivo', 'presentacion', 'unidadMedida', 'registroDigesa', 'concentracion', 'dosisEstandar', 'fichaTecnicaKey', 'hojaMsdsKey', 'resolucionKey', 'proveedor'],
+      opcionales: ['nombreComercial', 'principioActivo', 'presentacion', 'unidadMedida', 'registroDigesa', 'concentracion', 'dosisEstandar', 'fichaTecnicaKey', 'hojaMsdsKey', 'resolucionKey', 'proveedor', 'resolucionRegistro', 'fechaVencimientoRegistro', 'categoriaToxicologica', 'antidoto', 'periodoReingreso', 'ingredientesActivos', 'formulacion', 'grupoQuimico', 'modoAccion', 'claseUso', 'titularRegistro', 'presentacionesComerciales'],
     },
   ],
   [
@@ -77,6 +78,7 @@ const documentados: [string, Parameters<typeof metadatosOpenApi>[0], { obligator
     },
   ],
   ['CambiarEstadoEquipoDto', CambiarEstadoEquipoDto, { obligatorios: ['estadoOperativo'], opcionales: [] }],
+  ['CambiarEstadoTrabajoServicioDto', CambiarEstadoTrabajoServicioDto, { obligatorios: ['estado'], opcionales: ['motivo'] }],
   [
     'CrearPersonalDto',
     CrearPersonalDto,
@@ -124,8 +126,10 @@ describe('Swagger de los catálogos cerrados', () => {
   it('lista los valores permitidos de cada enum', () => {
     expect(metadatosOpenApi(CrearServicioContratadoDto).tipoServicio.enum).toEqual(['DSF', 'DSS', 'DRT', 'LRA', 'LTG', 'LTS', 'LAM']);
     expect(metadatosOpenApi(CrearInsumoDto).presentacion.enum).toEqual(['LIQUIDO', 'POLVO', 'BLOQUE', 'SOBRE', 'GEL', 'OTRO']);
+    expect(metadatosOpenApi(CrearInsumoDto).categoriaToxicologica.enum).toEqual(['IA', 'IB', 'II', 'III', 'U']);
     expect(metadatosOpenApi(CrearEquipoDto).estadoOperativo.enum).toEqual(['OPERATIVO', 'MANTENIMIENTO', 'FUERA_SERVICIO']);
     expect(metadatosOpenApi(CrearPersonalDto).cargo.enum).toEqual(['ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR']);
+    expect(metadatosOpenApi(CambiarEstadoTrabajoServicioDto).estado.enum).toEqual(['PROGRAMADO', 'EJECUTADO', 'CONCLUIDO', 'CANCELADO']);
   });
 
   it('documenta el formato de los campos con reglas de texto', () => {

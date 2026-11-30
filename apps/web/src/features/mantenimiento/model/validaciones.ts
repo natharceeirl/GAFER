@@ -25,6 +25,10 @@ export function validarInsumo(d: DatosInsumo, registrosDeOtrosInsumos: string[] 
     for (const incidencia of resultado.error.issues) {
       const campo = campoDeRutaInsumo(String(incidencia.path[0]));
       if (!campo || e[campo]) continue;
+      if (campo === 'ingredientesActivos') {
+        e[campo] = 'Complete el nombre y la concentración de cada ingrediente activo.';
+        continue;
+      }
       e[campo] = incidencia.code === 'too_small' || incidencia.code === 'invalid_type' || incidencia.code === 'invalid_enum_value' ? OBLIGATORIO : incidencia.message;
     }
   }
