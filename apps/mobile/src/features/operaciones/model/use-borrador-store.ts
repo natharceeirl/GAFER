@@ -179,10 +179,13 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     revisionEstado += 1;
     const repo = new BorradorRepository();
     const resultado = await repo.finalizarYEncolarDrt(acta, usuarioId);
+    // Solo se quitó la sección cerrada: si el servicio tiene también la otra (acta DRT o formulario de campo),
+    // su borrador sigue en disco y en pantalla.
+    const restante = await repo.obtenerPorServicioId(acta.servicioId, usuarioId).catch(() => null);
 
     revisionEstado += 1;
     set({
-      borrador: null,
+      borrador: restante,
       colaEnvioPendiente: true,
       errorPersistencia: null,
     });
@@ -194,10 +197,13 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     revisionEstado += 1;
     const repo = new BorradorRepository();
     const resultado = await repo.finalizarYEncolarCampo(formulario, usuarioId);
+    // Solo se quitó la sección cerrada: si el servicio tiene también la otra (acta DRT o formulario de campo),
+    // su borrador sigue en disco y en pantalla.
+    const restante = await repo.obtenerPorServicioId(formulario.servicioId, usuarioId).catch(() => null);
 
     revisionEstado += 1;
     set({
-      borrador: null,
+      borrador: restante,
       colaEnvioPendiente: true,
       errorPersistencia: null,
     });

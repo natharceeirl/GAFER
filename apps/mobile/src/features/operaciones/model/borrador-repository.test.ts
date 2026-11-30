@@ -445,6 +445,56 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     expect(trasCampo?.datosDrt?.planillaEstaciones).toHaveLength(1);
   });
 
+
+  it('cerrar el acta DRT no borra el borrador del formulario de campo del mismo servicio, (Rainherz #34)', async () => {
+    const servicioUuid = 'd6666666-6666-4000-8000-000000000006';
+    const usuarioUuid = '33333333-3333-4000-8000-000000000006';
+    const campo = crearFormularioCampo({
+      cliente: { razonSocial: 'ALICORP S.A.A.' },
+      sede: { nombre: 'PLANTA_CALLAO' },
+      servicio: { id: servicioUuid, tipo: 'DESINSECTACION Y DESRATIZACION', insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id] },
+      tecnicoNombre: 'Juan Perez',
+    });
+    campo.observacionesLibre = 'Notas de campo que no deben perderse';
+    const acta: ActaServicioDrt = {
+      servicioId: servicioUuid,
+      clienteRazonSocial: 'ALICORP S.A.A.',
+      sedeDireccion: 'PLANTA_CALLAO',
+      fecha: '2026-11-03',
+      areaTratadaM2: 300,
+      horaInicio: '08:30',
+      horaTermino: '10:30',
+      actividad: 'MONITOREO',
+      tipoCebo: 'BLOQUE_10G',
+      cebosInstalados: 10,
+      cebosConsumidos: 2,
+      cebosRepuestos: 2,
+      tipoTrampa: 'MECANICA',
+      trampasInstaladas: 4,
+      trampasActivadas: 1,
+      roedoresDetectados: [],
+      resultadosRecomendaciones: '',
+      observacionesCliente: '',
+      firmas: {
+        personalResponsableNombre: 'Juan Perez',
+        personalResponsableCargo: 'Técnico',
+        clienteConformidadNombre: 'Luis Vega',
+        clienteConformidadCargo: 'Supervisor',
+        fecha: '2026-11-03',
+      },
+      planillaEstaciones: [],
+    };
+    await repo.guardarCampo(campo, { usuarioId: usuarioUuid });
+    await repo.guardarDrt(acta, { usuarioId: usuarioUuid });
+
+    await repo.finalizarYEncolarDrt(acta, usuarioUuid);
+
+    const trasDrt = await repo.obtenerPorServicioId(servicioUuid, usuarioUuid);
+    expect(trasDrt).not.toBeNull();
+    expect(trasDrt?.datosDrt).toBeUndefined();
+    expect(trasDrt?.datosCampo?.observacionesLibre).toBe('Notas de campo que no deben perderse');
+  });
+
   it('elimina el borrador de SQLite al limpiar o finalizar', async () => {
     await repo.guardar('srv-test-03');
     await repo.eliminar('srv-test-03');

@@ -311,17 +311,37 @@ export class BorradorRepository {
     });
   }
 
-  /** Encola la operación y quita el borrador en UNA transacción (todo o nada). */
+  /**
+   * Encola la operación y quita del borrador SOLO la sección que se cerró, en UNA transacción (todo o nada).
+   * Un servicio puede tener a la vez acta DRT y formulario de campo: cerrar uno no debe borrar el otro. La fila se
+   * elimina únicamente cuando ya no queda ninguna sección con datos.
+   */
   private async encolarYQuitarBorrador(
     operacion: OperacionSync,
     opciones: { deviceId: string; aggregateType: string },
+    seccionCerrada: 'datosDrt' | 'datosCampo',
   ): Promise<void> {
     await this.getDb().withExclusiveTransactionAsync(async (tx) => {
       await new OutboxQueue(tx).encolar(operacion, { ...opciones, priority: 'HIGH' });
-      await tx.runAsync(
-        `DELETE FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`,
+
+      const fila = await tx.getFirstAsync<{ datos_json: string | null }>(
+        `SELECT datos_json FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`,
         [operacion.agregadoId, operacion.actorId],
       );
+      const restante = parsearDatosJson(fila?.datos_json ?? null);
+      delete restante[seccionCerrada];
+
+      if (restante.datosDrt === undefined && restante.datosCampo === undefined) {
+        await tx.runAsync(
+          `DELETE FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`,
+          [operacion.agregadoId, operacion.actorId],
+        );
+      } else {
+        await tx.runAsync(
+          `UPDATE borradores_inspeccion SET datos_json = ?, actualizado_en = ? WHERE servicio_id = ? AND usuario_id = ?;`,
+          [JSON.stringify(restante), new Date().toISOString(), operacion.agregadoId, operacion.actorId],
+        );
+      }
     });
   }
 
@@ -349,7 +369,7 @@ export class BorradorRepository {
 
     // Si la app se cierra a mitad, o quedan ambos cambios o ninguno
     // (no hay envío duplicado ni borrador huérfano).
-    await this.encolarYQuitarBorrador(operacion, { deviceId, aggregateType: 'SERVICIO_DRT' });
+    await this.encolarYQuitarBorrador(operacion, { deviceId, aggregateType: 'SERVICIO_DRT' }, 'datosDrt');
 
     return { operationId };
   }
@@ -377,10 +397,11 @@ export class BorradorRepository {
       payload: cerrado as unknown as Record<string, unknown>,
     });
 
-    await this.encolarYQuitarBorrador(operacion, {
-      deviceId,
-      aggregateType: 'INSPECCION_CAMPO',
-    });
+    await this.encolarYQuitarBorrador(
+      operacion,
+      { deviceId, aggregateType: 'INSPECCION_CAMPO' },
+      'datosCampo',
+    );
 
     return { operationId };
   }
