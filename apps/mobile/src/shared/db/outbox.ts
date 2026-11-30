@@ -79,6 +79,11 @@ export class ErrorPersistenciaLocal extends Error {
   }
 }
 
+/** Rechazos que no cambian al reintentar (datos inválidos, no existe, conflicto, demasiado grande). */
+function esErrorHttpPermanente(status: number): boolean {
+  return [400, 404, 409, 410, 413, 422].includes(status);
+}
+
 export class OutboxQueue {
   private cola: OutboxRecord[] = [];
   private readonly contadoresEnMemoria = new Map<string, number>();
@@ -119,15 +124,18 @@ export class OutboxQueue {
            created_at_local ASC;`,
       );
 
-      this.cola = filas.map((fila) => {
-        let payload: Record<string, unknown> = {};
+      const corruptas: string[] = [];
+      this.cola = filas.flatMap((fila) => {
+        let payload: Record<string, unknown>;
         try {
           payload = JSON.parse(fila.payload_json);
         } catch {
-          payload = {};
+          // Nunca se envía un payload vacío en su lugar: la operación se aparta para revisión.
+          corruptas.push(fila.operation_id);
+          return [];
         }
 
-        return {
+        return [{
           operacion: {
             operationId: fila.operation_id,
             tipo: fila.operation_type as any,
@@ -141,8 +149,11 @@ export class OutboxQueue {
           ultimoError: fila.last_error_message_sanitized ?? undefined,
           aggregateSeq: fila.aggregate_seq,
           priority: fila.priority,
-        };
+        }];
       });
+      if (corruptas.length > 0) {
+        await this.apartar(corruptas, 'FAILED', 'payload_json corrupto: la operación no se puede reenviar');
+      }
       return;
     }
 
@@ -392,7 +403,17 @@ export class OutboxQueue {
       );
 
       if (!response.ok) {
-        await this.registrarIntentoFallido(pendientes, `HTTP ${response.status}: ${response.statusText}`);
+        const motivo = `HTTP ${response.status}: ${response.statusText}`;
+        if (esErrorHttpPermanente(response.status)) {
+          // Reenviar lo mismo daría el mismo rechazo: se aparta con su motivo en vez de reintentar para siempre.
+          await this.apartar(
+            pendientes.map((p) => p.operacion.operationId),
+            'FAILED',
+            motivo,
+          );
+        } else {
+          await this.registrarIntentoFallido(pendientes, motivo);
+        }
         return null;
       }
 
@@ -410,6 +431,14 @@ export class OutboxQueue {
     try {
       const exitosos = [...resBody.procesadas, ...resBody.omitidasIdempotentes];
       await this.marcarSincronizadas(exitosos);
+      // El servidor ya resolvió estos conflictos (prevaleció otra versión): no se reenvían.
+      const resueltos = resBody.conflictos
+        .map((c) => c.operationId)
+        .filter((id) => !exitosos.includes(id));
+      if (resueltos.length > 0) {
+        const motivos = resBody.conflictos.map((c) => c.motivo).join(' | ');
+        await this.apartar(resueltos, 'CONFLICT', motivos);
+      }
       await this.limpiarSincronizados();
     } catch (causa) {
       throw new ErrorPersistenciaLocal(
@@ -418,6 +447,30 @@ export class OutboxQueue {
       );
     }
     return resBody;
+  }
+
+  /**
+   * Saca operaciones de la cola de envío sin borrarlas: quedan en SQLite con el estado y el motivo,
+   * para que se puedan revisar (FAILED o CONFLICT) y no se reenvíen.
+   */
+  private async apartar(ids: string[], estado: 'FAILED' | 'CONFLICT', motivo: string): Promise<void> {
+    if (ids.length === 0) return;
+    if (this.db) {
+      await this.db.withExclusiveTransactionAsync(async (tx) => {
+        for (const id of ids) {
+          await tx.runAsync(
+            `UPDATE sync_outbox SET status = ?, last_error_message_sanitized = ? WHERE operation_id = ?;`,
+            [estado, motivo, id],
+          );
+        }
+      });
+    }
+    const set = new Set(ids);
+    const siguiente = this.cola.filter((r) => !set.has(r.operacion.operationId));
+    if (this.storage) {
+      await this.storage.setItem(this.storageKey, JSON.stringify(siguiente));
+    }
+    this.cola = siguiente;
   }
 
   /**
