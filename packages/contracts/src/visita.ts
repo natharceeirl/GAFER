@@ -67,3 +67,29 @@ export const AgendaResponseSchema = z.object({
   visitas: z.array(VisitaAgendaSchema),
 });
 export type AgendaResponse = z.infer<typeof AgendaResponseSchema>;
+
+/** Servicio contratado activo de una sede, con lo que el técnico necesita para atenderlo sin visita programada (GAF-113). */
+export const ServicioAtencionSchema = z.object({
+  servicioId: z.string().uuid(),
+  tipoServicio: TipoServicioSchema,
+  requiereCertificado: z.boolean(),
+  insumosAutorizados: z.array(InsumoAgendaSchema),
+  dosisReferencial: z.record(z.string()),
+  equiposAutorizados: z.array(EquipoAgendaSchema),
+});
+export type ServicioAtencion = z.infer<typeof ServicioAtencionSchema>;
+
+/** Sede activa de un cliente activo con sus servicios atendibles. */
+export const SedeAtencionSchema = z.object({
+  proyectoId: z.string().uuid(),
+  clienteId: z.string().uuid(),
+  clienteRazonSocial: z.string(),
+  sedeNombre: z.string(),
+  sedeDireccion: z.string(),
+  distrito: z.string(),
+  servicios: z.array(ServicioAtencionSchema),
+});
+export type SedeAtencion = z.infer<typeof SedeAtencionSchema>;
+
+export const SedesActivasResponseSchema = z.object({ sedes: z.array(SedeAtencionSchema) });
+export type SedesActivasResponse = z.infer<typeof SedesActivasResponseSchema>;

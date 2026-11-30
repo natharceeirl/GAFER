@@ -4,7 +4,7 @@
  * con el técnico viendo solo las suyas y las abiertas.
  */
 import { randomUUID } from 'crypto';
-import { AgendaResponseSchema } from '@gafer/contracts';
+import { AgendaResponseSchema, SedesActivasResponseSchema } from '@gafer/contracts';
 import { createTestApp, TestApp } from '../support/app';
 import { autorizacion } from '../support/auth';
 import { resetDb } from '../support/db';
@@ -80,5 +80,74 @@ describe('GAF-112: agenda del técnico (PostgreSQL E2E)', () => {
     expect(AgendaResponseSchema.parse(todas.body).visitas).toHaveLength(2);
     expect((await http.get('/operaciones/agenda')).status).toBe(400);
     expect((await http.get('/operaciones/agenda?fecha=ayer')).status).toBe(400);
+  });
+});
+
+describe('GAF-113: sedes activas para atender sin visita programada (PostgreSQL E2E)', () => {
+  let t: TestApp;
+  let http: Api;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    http = api(t.baseUrl);
+  });
+  beforeEach(async () => {
+    await resetDb(t.db);
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it('lista sedes activas con sus servicios atendibles, insumos y equipos, validado contra el contrato', async () => {
+    const esc = await crearEscenario(http);
+    await t.db.query(`UPDATE servicios_contratados SET insumos_autorizados = $2::jsonb, equipos_autorizados = $3::jsonb WHERE id = $1`, [
+      esc.servicioId,
+      JSON.stringify([esc.insumoId]),
+      JSON.stringify([esc.equipoId]),
+    ]);
+
+    const res = await http.get('/operaciones/agenda/sedes-activas', autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId, usuario: 'JPEREZ' }));
+    expect(res.status).toBe(200);
+    const { sedes } = SedesActivasResponseSchema.parse(res.body);
+    expect(sedes).toHaveLength(1);
+    expect(sedes[0]).toMatchObject({ proyectoId: esc.proyectoId, clienteId: esc.clienteId, distrito: 'Mollendo' });
+    expect(sedes[0].servicios).toHaveLength(1);
+    expect(sedes[0].servicios[0]).toMatchObject({ servicioId: esc.servicioId, tipoServicio: 'DRT' });
+    expect(sedes[0].servicios[0].insumosAutorizados[0]).toMatchObject({ insumoId: esc.insumoId, dosisReferencial: '5 ml/L' });
+    expect(sedes[0].servicios[0].equiposAutorizados[0]).toMatchObject({ id: esc.equipoId });
+  });
+
+  it('excluye servicios inactivos, concluidos o cancelados, y sedes o clientes dados de baja', async () => {
+    const activa = await crearEscenario(http);
+    const inactivo = await crearEscenario(http);
+    const concluido = await crearEscenario(http);
+    const cancelado = await crearEscenario(http);
+    const sedeBaja = await crearEscenario(http);
+    const clienteBaja = await crearEscenario(http);
+    await t.db.query(`UPDATE servicios_contratados SET estado = 'INACTIVO' WHERE id = $1`, [inactivo.servicioId]);
+    await t.db.query(`UPDATE servicios_contratados SET estado_trabajo = 'CONCLUIDO' WHERE id = $1`, [concluido.servicioId]);
+    await t.db.query(`UPDATE servicios_contratados SET estado_trabajo = 'CANCELADO' WHERE id = $1`, [cancelado.servicioId]);
+    await t.db.query(`UPDATE proyectos SET estado = 'INACTIVO' WHERE id = $1`, [sedeBaja.proyectoId]);
+    await t.db.query(`UPDATE clientes SET estado = 'INACTIVO' WHERE id = $1`, [clienteBaja.clienteId]);
+
+    const res = await http.get('/operaciones/agenda/sedes-activas');
+    const { sedes } = SedesActivasResponseSchema.parse(res.body);
+    expect(sedes.map((s) => s.proyectoId)).toEqual([activa.proyectoId]);
+  });
+
+  it('una sede con dos servicios atendibles los agrupa bajo la misma sede', async () => {
+    const esc = await crearEscenario(http);
+    const otro = await http.post('/mantenimiento/servicios-contratados', {
+      proyectoId: esc.proyectoId,
+      tipoServicio: 'DSF',
+      frecuencia: 'MENSUAL',
+      areaTotalM2: 1000,
+      areaTratarM2: 500,
+    });
+    expect(otro.status).toBe(201);
+
+    const { sedes } = SedesActivasResponseSchema.parse((await http.get('/operaciones/agenda/sedes-activas')).body);
+    expect(sedes).toHaveLength(1);
+    expect(sedes[0].servicios.map((s) => s.tipoServicio).sort()).toEqual(['DRT', 'DSF']);
   });
 });
