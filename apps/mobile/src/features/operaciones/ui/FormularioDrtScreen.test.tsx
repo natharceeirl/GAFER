@@ -637,4 +637,36 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     expect(enDisco?.datosDrt?.planillaEstaciones[1].retirada).toBe(true);
     expect(enDisco?.datosDrt?.planillaEstaciones[0].retirada).toBeUndefined();
   });
+  it('elige el plano de cada estación entre los del proyecto, sin asignar ninguno por defecto, y lo guarda (GAF-111)', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    const PLANO_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const PLANO_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const planos = [
+      { id: PLANO_A, proyectoId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', nombre: 'Planta baja', puntos: [], cerrado: true },
+      { id: PLANO_B, proyectoId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', nombre: 'Azotea', puntos: [], cerrado: false },
+    ];
+    const fuentePlanos = {
+      obtener: vi.fn().mockResolvedValue(planos),
+      cache: { guardar: vi.fn().mockResolvedValue(undefined), obtener: vi.fn().mockResolvedValue(null) },
+    };
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn(), proyectoId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', fuentePlanos });
+    await vi.waitFor(() => expect(testRuntime.getByTestId(`chip-estacion-plano-1-${PLANO_A}`)).toBeDefined());
+
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    let enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].planoId).toBeUndefined();
+
+    (testRuntime.getByTestId(`chip-estacion-plano-1-${PLANO_B}`).props.onPress as () => void)();
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].planoId).toBe(PLANO_B);
+    expect(enDisco?.datosDrt?.planillaEstaciones[1].planoId).toBeUndefined();
+
+    // Tocar de nuevo el mismo plano lo quita.
+    (testRuntime.getByTestId(`chip-estacion-plano-1-${PLANO_B}`).props.onPress as () => void)();
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].planoId).toBeUndefined();
+  });
 });
