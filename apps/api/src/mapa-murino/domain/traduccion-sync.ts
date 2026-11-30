@@ -1,0 +1,191 @@
+import { InspeccionEntradaSchema, PayloadEstacionSyncSchema } from '@gafer/contracts';
+import type { EstacionVisitaEntrada, InspeccionEntrada, PayloadEstacionSync, TipoEstacion } from '@gafer/contracts';
+import { EstacionEnMapa, Punto } from './mapa';
+
+/**
+ * Traducción pura de lo sincronizado desde el campo (sync.v1) al registro del Mapa Murino de una visita (GAF-62).
+ *
+ * Reglas:
+ *  - Cada lote se suma a lo ya sincronizado de la inspección: el mapa se calcula con el estado ACUMULADO de cada
+ *    estación (último valor de cada campo), no solo con el lote que llega.
+ *  - Una estación que no llegó NO se da por retirada: si a un plano le faltan estaciones de la visita anterior,
+ *    el mapa queda pendiente hasta que lleguen o se declaren `retirada: true`.
+ *  - No se inventan datos: sin plano resoluble, sin posición o sin datos de inspección, la visita queda pendiente
+ *    con un motivo visible.
+ */
+
+export const TIPOS_OPERACION_ESTACION = ['REGISTRO_ESTACION', 'ACTUALIZACION_ESTACION'] as const;
+
+export interface OperacionEstacionSync {
+  tipo: string;
+  payload: Record<string, unknown>;
+}
+
+/** Un plano del proyecto con lo necesario para ubicar estaciones en él. */
+export interface PlanoParaSync {
+  id: string;
+  nombre: string;
+  /** Estado del plano al cierre de la visita registrada más reciente, sin contar la visita que se sincroniza. */
+  previo: EstacionEnMapa[];
+  /** Estaciones que alguna vez ocuparon un número en el plano (incluidas las retiradas y las de esta visita). */
+  registradas: { id: string; numero: number; tipoEstacion: TipoEstacion }[];
+}
+
+export type TraduccionMapa =
+  | { tipo: 'LISTA'; porPlano: { planoId: string; estaciones: EstacionVisitaEntrada[] }[] }
+  | { tipo: 'PENDIENTE'; motivos: string[] };
+
+const esTipoEstacion = (tipo: string) => (TIPOS_OPERACION_ESTACION as readonly string[]).includes(tipo);
+const mismoPunto = (a: Punto, b: Punto) => a.x === b.x && a.y === b.y;
+const CAMPOS_PAYLOAD = new Set(Object.keys(PayloadEstacionSyncSchema.shape));
+
+/** Estado acumulado de cada estación de la inspección, por número, en el orden en que llegaron. */
+export function acumularEstaciones(operaciones: readonly OperacionEstacionSync[]): Map<number, Record<string, unknown>> {
+  const acumulado = new Map<number, Record<string, unknown>>();
+  for (const op of operaciones) {
+    if (!esTipoEstacion(op.tipo)) continue;
+    const numero = op.payload?.numeroEstacion;
+    if (typeof numero !== 'number' || !Number.isInteger(numero)) continue;
+    const campos = Object.fromEntries(Object.entries(op.payload).filter(([k, v]) => CAMPOS_PAYLOAD.has(k) && v !== undefined));
+    acumulado.set(numero, { ...(acumulado.get(numero) ?? {}), ...campos });
+  }
+  return acumulado;
+}
+
+/** Lleva lo acumulado de la inspección a las entradas de `RegistrarVisitaMapa`, agrupadas por plano. */
+export function traducirAlMapa(
+  estaciones: ReadonlyMap<number, Record<string, unknown>>,
+  planos: readonly PlanoParaSync[],
+  nuevoId: () => string,
+): TraduccionMapa {
+  const motivos: string[] = [];
+  const porPlano = new Map<string, EstacionVisitaEntrada[]>();
+  const retiradasPorPlano = new Map<string, Set<number>>();
+
+  for (const [numero, crudo] of estaciones) {
+    const parseo = PayloadEstacionSyncSchema.safeParse(crudo);
+    if (!parseo.success) {
+      motivos.push(`Los datos de la estación ${numero} no son válidos: ${parseo.error.issues.map((i) => i.path.join('.') || i.message).join(', ')}`);
+      continue;
+    }
+    const p = parseo.data;
+
+    const plano = resolverPlano(p, planos, motivos);
+    if (!plano) continue;
+    const anterior = plano.previo.find((e) => e.estacion.numero === numero);
+
+    if (p.retirada) {
+      if (anterior) retiradasPorPlano.set(plano.id, (retiradasPorPlano.get(plano.id) ?? new Set()).add(numero));
+      continue;
+    }
+
+    const entrada = construirEntrada(p, plano, anterior, nuevoId, motivos);
+    if (entrada) porPlano.set(plano.id, [...(porPlano.get(plano.id) ?? []), entrada]);
+  }
+
+  for (const plano of planos) {
+    if (!porPlano.has(plano.id) && !retiradasPorPlano.has(plano.id)) continue;
+    const recibidas = new Set([...(porPlano.get(plano.id) ?? []).map((e) => e.numero), ...(retiradasPorPlano.get(plano.id) ?? [])]);
+    const faltan = plano.previo.map((e) => e.estacion.numero).filter((n) => !recibidas.has(n)).sort((a, b) => a - b);
+    if (faltan.length > 0) {
+      motivos.push(
+        `Faltan sincronizar las estaciones ${faltan.join(', ')} del plano "${plano.nombre}": el mapa de la visita se registra cuando ` +
+          'llegan todas (una estación que no se envía no se da por retirada; para retirarla envíe retirada: true)',
+      );
+    }
+  }
+
+  if (motivos.length > 0) return { tipo: 'PENDIENTE', motivos };
+  return {
+    tipo: 'LISTA',
+    porPlano: planos.filter((p) => porPlano.has(p.id)).map((p) => ({ planoId: p.id, estaciones: porPlano.get(p.id)! })),
+  };
+}
+
+function resolverPlano(p: PayloadEstacionSync, planos: readonly PlanoParaSync[], motivos: string[]): PlanoParaSync | null {
+  const n = p.numeroEstacion;
+  if (planos.length === 0) {
+    motivos.push(`El proyecto no tiene planos: cree el plano antes de llevar la estación ${n} al mapa`);
+    return null;
+  }
+  if (p.planoId) {
+    const plano = planos.find((pl) => pl.id === p.planoId);
+    if (!plano) motivos.push(`La estación ${n} indica un plano que no es del proyecto de la inspección`);
+    return plano ?? null;
+  }
+  if (!p.esInstalacion) {
+    const conEseNumero = planos.filter((pl) => pl.previo.some((e) => e.estacion.numero === n));
+    if (conEseNumero.length === 1) return conEseNumero[0];
+  }
+  if (planos.length === 1) return planos[0];
+  motivos.push(`No se sabe en qué plano está la estación ${n}: el proyecto tiene ${planos.length} planos; envíe planoId`);
+  return null;
+}
+
+function construirEntrada(
+  p: PayloadEstacionSync,
+  plano: PlanoParaSync,
+  anterior: EstacionEnMapa | undefined,
+  nuevoId: () => string,
+  motivos: string[],
+): EstacionVisitaEntrada | null {
+  const n = p.numeroEstacion;
+  const registrada = plano.registradas.find((r) => r.numero === n);
+  const idConocido = anterior?.estacion.id ?? registrada?.id;
+  if (p.estacionId && idConocido && p.estacionId !== idConocido) {
+    motivos.push(`La estación ${n} ya figura en el plano "${plano.nombre}" con otro identificador`);
+    return null;
+  }
+
+  const instalada = p.esInstalacion ?? !anterior;
+  const tipoEstacion = p.tipoEstacion ?? anterior?.estacion.tipoEstacion ?? registrada?.tipoEstacion;
+  if (!tipoEstacion) {
+    motivos.push(`La estación ${n} es nueva en el plano "${plano.nombre}" y no indica su tipoEstacion`);
+    return null;
+  }
+  const posicion = p.posicion ?? anterior?.posicion;
+  if (!posicion) {
+    motivos.push(`La estación ${n} es nueva en el plano "${plano.nombre}" y no trae su posición`);
+    return null;
+  }
+
+  let inspeccion: InspeccionEntrada | null = null;
+  if (!instalada) {
+    const r = InspeccionEntradaSchema.safeParse(inspeccionDe(p));
+    if (!r.success) {
+      const faltan = [...new Set(r.error.issues.map((i) => i.path.join('.')))].join(', ');
+      motivos.push(`Faltan datos de la inspección de la estación ${n}: ${faltan}`);
+      return null;
+    }
+    inspeccion = r.data;
+  }
+
+  return {
+    estacionId: p.estacionId ?? idConocido ?? nuevoId(),
+    numero: n,
+    tipoEstacion,
+    posicion,
+    instalada,
+    reubicada: !instalada && anterior !== undefined && !mismoPunto(anterior.posicion, posicion),
+    inspeccion,
+  };
+}
+
+/** Con consumo se registra porcentaje y reposición; sin consumo, la cantidad repuesta y el estado físico (§5.1). */
+function inspeccionDe(p: PayloadEstacionSync): Record<string, unknown> {
+  const base: Record<string, unknown> = {
+    tipoCebo: p.tipoCebo,
+    cantidadGramos: p.cantidadGramos,
+    lote: p.lote,
+    vencimiento: p.vencimiento,
+    huboConsumo: p.huboConsumo,
+    estadoFisico: p.estadoFisico,
+  };
+  if (p.huboConsumo) {
+    base.porcentajeConsumo = p.porcentajeConsumo;
+    base.cantidadReposicion = p.cantidadReposicion;
+  } else {
+    base.cantidadRepuesta = p.cantidadReposicion;
+  }
+  return Object.fromEntries(Object.entries(base).filter(([, v]) => v !== undefined));
+}

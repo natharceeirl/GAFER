@@ -458,6 +458,148 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
     });
   });
 
+  describe('Montos opcionales de sedes y servicios (GAF-105)', () => {
+    async function crearSedeYServicioConMontos() {
+      const cliente = await http.post('/mantenimiento/clientes', {
+        razonSocial: 'Agroindustrial Camana S.A.',
+        ruc: '20600000001',
+        codigoCorto: 'AGROCAM',
+        direccionFiscal: 'Av. Camana 100',
+        giroNegocio: 'Agroindustria',
+        contactoNombre: 'Rosa Huaman',
+        contactoCargo: 'Jefa de Planta',
+        contactoTelefono: '954111222',
+        contactoCorreo: 'rhuaman@agrocam.pe',
+      });
+      const sede = await http.post('/mantenimiento/proyectos', {
+        clienteId: cliente.body.id,
+        nombre: 'PLANTA_CAMANA',
+        direccionSede: 'Zona Industrial Camana',
+        distrito: 'Camana',
+        provincia: 'Camana',
+        departamento: 'Arequipa',
+        contactoNombre: 'Rosa Huaman',
+        contactoCargo: 'Jefa de Planta',
+        contactoTelefono: '954111222',
+        montoPresupuestado: 25000.5,
+        moneda: 'PEN',
+      });
+      const servicio = await http.post('/mantenimiento/servicios-contratados', {
+        proyectoId: sede.body.id,
+        tipoServicio: 'DSF',
+        frecuencia: 'MENSUAL',
+        areaTotalM2: 800,
+        areaTratarM2: 500,
+        insumosAutorizados: [],
+        equiposAutorizados: [],
+        dosisReferencial: {},
+        requiereCertificado: false,
+        monto: 1200.5,
+        moneda: 'USD',
+      });
+      expect(sede.status).toBe(201);
+      expect(servicio.status).toBe(201);
+      return { clienteId: cliente.body.id, sedeId: sede.body.id, servicioId: servicio.body.id };
+    }
+
+    it.each(['ADMINISTRADOR', 'SUPERVISOR'] as const)('%s lee montos y monedas de sedes y servicios', async (cargo) => {
+      const { clienteId, sedeId, servicioId } = await crearSedeYServicioConMontos();
+      const lector = api(t.baseUrl, cargo);
+
+      const sede = await lector.get(`/mantenimiento/proyectos/${sedeId}`);
+      const sedes = await lector.get(`/mantenimiento/proyectos/cliente/${clienteId}`);
+      const servicio = await lector.get(`/mantenimiento/servicios-contratados/${servicioId}`);
+      const servicios = await lector.get(`/mantenimiento/servicios-contratados/proyecto/${sedeId}`);
+
+      expect(sede.status).toBe(200);
+      expect(sede.body).toMatchObject({ montoPresupuestado: 25000.5, moneda: 'PEN' });
+      expect(sedes.body[0]).toMatchObject({ montoPresupuestado: 25000.5, moneda: 'PEN' });
+      expect(servicio.body).toMatchObject({ monto: 1200.5, moneda: 'USD' });
+      expect(servicios.body[0]).toMatchObject({ monto: 1200.5, moneda: 'USD' });
+    });
+
+    it('PATCH parcial incoherente responde 400 nombrando el campo moneda y no altera lo guardado', async () => {
+      const { sedeId, servicioId } = await crearSedeYServicioConMontos();
+      await http.patch(`/mantenimiento/proyectos/${sedeId}`, { montoPresupuestado: null });
+      await http.patch(`/mantenimiento/servicios-contratados/${servicioId}`, { monto: null });
+
+      const sede = await http.patch(`/mantenimiento/proyectos/${sedeId}`, { moneda: 'USD' });
+      const servicio = await http.patch(`/mantenimiento/servicios-contratados/${servicioId}`, { monto: 100 });
+
+      expect(sede.status).toBe(400);
+      expect(sede.body.errors).toEqual([{ path: 'moneda', message: expect.stringContaining('sin un presupuesto') }]);
+      expect(servicio.status).toBe(400);
+      expect(servicio.body.errors).toEqual([{ path: 'moneda', message: expect.stringContaining('indicar la moneda') }]);
+      const guardado = await http.get(`/mantenimiento/proyectos/${sedeId}`);
+      expect(guardado.body).toMatchObject({ montoPresupuestado: null, moneda: null });
+    });
+
+    it('PATCH parcial coherente con lo guardado se acepta (solo moneda o solo monto)', async () => {
+      const { sedeId, servicioId } = await crearSedeYServicioConMontos();
+
+      const sede = await http.patch(`/mantenimiento/proyectos/${sedeId}`, { moneda: 'USD' });
+      const servicio = await http.patch(`/mantenimiento/servicios-contratados/${servicioId}`, { monto: 300 });
+
+      expect(sede.status).toBe(200);
+      expect(sede.body).toMatchObject({ montoPresupuestado: 25000.5, moneda: 'USD' });
+      expect(servicio.status).toBe(200);
+      expect(servicio.body).toMatchObject({ monto: 300, moneda: 'USD' });
+    });
+
+    it('rechaza montos con más de 2 decimales en alta y modificación en lugar de redondearlos', async () => {
+      const { sedeId, servicioId } = await crearSedeYServicioConMontos();
+
+      const sede = await http.patch(`/mantenimiento/proyectos/${sedeId}`, { montoPresupuestado: 10.999, moneda: 'PEN' });
+      const servicio = await http.patch(`/mantenimiento/servicios-contratados/${servicioId}`, { monto: 10.999 });
+      const alta = await http.post('/mantenimiento/servicios-contratados', {
+        proyectoId: sedeId,
+        tipoServicio: 'DSF',
+        frecuencia: 'MENSUAL',
+        areaTotalM2: 800,
+        areaTratarM2: 500,
+        insumosAutorizados: [],
+        equiposAutorizados: [],
+        dosisReferencial: {},
+        requiereCertificado: false,
+        monto: 0.001,
+        moneda: 'PEN',
+      });
+
+      for (const [respuesta, campo] of [
+        [sede, 'montoPresupuestado'],
+        [servicio, 'monto'],
+        [alta, 'monto'],
+      ] as const) {
+        expect(respuesta.status).toBe(400);
+        expect(respuesta.body.errors[0].path).toBe(campo);
+      }
+      const guardado = await http.get(`/mantenimiento/proyectos/${sedeId}`);
+      expect(guardado.body.montoPresupuestado).toBe(25000.5);
+    });
+
+    it('TECNICO_OPERADOR lee sedes y servicios sin montos ni moneda', async () => {
+      const { clienteId, sedeId, servicioId } = await crearSedeYServicioConMontos();
+      const tecnico = api(t.baseUrl, 'TECNICO_OPERADOR');
+
+      const sede = await tecnico.get(`/mantenimiento/proyectos/${sedeId}`);
+      const sedes = await tecnico.get(`/mantenimiento/proyectos/cliente/${clienteId}`);
+      const servicio = await tecnico.get(`/mantenimiento/servicios-contratados/${servicioId}`);
+      const servicios = await tecnico.get(`/mantenimiento/servicios-contratados/proyecto/${sedeId}`);
+
+      for (const res of [sede, servicio]) expect(res.status).toBe(200);
+      for (const cuerpo of [sede.body, sedes.body[0]]) {
+        expect(cuerpo.nombre).toBe('PLANTA_CAMANA');
+        expect(cuerpo).not.toHaveProperty('montoPresupuestado');
+        expect(cuerpo).not.toHaveProperty('moneda');
+      }
+      for (const cuerpo of [servicio.body, servicios.body[0]]) {
+        expect(cuerpo.tipoServicio).toBe('DSF');
+        expect(cuerpo).not.toHaveProperty('monto');
+        expect(cuerpo).not.toHaveProperty('moneda');
+      }
+    });
+  });
+
   describe('Flujo de Catálogo de Insumos (GAF-22)', () => {
     it('crea, consulta, lista, actualiza y gestiona ciclo de vida de un insumo', async () => {
       // 1. Crear insumo
@@ -509,6 +651,118 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       const actRes = await http.patch(`/mantenimiento/insumos/${insumoId}/activar`);
       expect(actRes.status).toBe(200);
       expect(actRes.body.estado).toBe('ACTIVO');
+    });
+
+    it('registra, consulta y edita la ficha técnica del insumo; un insumo sin ficha sigue siendo válido', async () => {
+      // Datos ficticios: nunca se copian productos, registros ni titulares reales.
+      const crearRes = await http.post('/mantenimiento/insumos', {
+        nombreComercial: 'Producto Demo 20 EC',
+        principioActivo: 'Ingrediente Demo A',
+        presentacion: 'LIQUIDO',
+        unidadMedida: 'L',
+        registroDigesa: 'DIGESA-0000-DEMO',
+        concentracion: '20%',
+        dosisEstandar: '5 ml / L',
+        fichaTecnicaKey: 'insumos/fichas/demo.pdf',
+        hojaMsdsKey: 'insumos/msds/demo.pdf',
+        resolucionRegistro: 'R.D. N° 0000-2026/DEMO',
+        fechaVencimientoRegistro: '2029-06-20',
+        categoriaToxicologica: 'II',
+        antidoto: 'Tratamiento sintomático (demo)',
+        periodoReingreso: '2 a 4 horas',
+        ingredientesActivos: [{ nombre: 'Ingrediente Demo A', concentracion: '20%' }],
+        formulacion: 'Concentrado Emulsionable (EC)',
+        grupoQuimico: 'Grupo Demo',
+        modoAccion: 'IRAC 0Z (demo)',
+        claseUso: 'Uso industrial',
+        titularRegistro: 'Titular Demo S.A.C.',
+        presentacionesComerciales: ['1 L', '4 L'],
+      });
+      expect(crearRes.status).toBe(201);
+      expect(crearRes.body).toMatchObject({ categoriaToxicologica: 'II', fechaVencimientoRegistro: '2029-06-20', presentacionesComerciales: ['1 L', '4 L'] });
+      const id = crearRes.body.id;
+
+      const porId = await http.get(`/mantenimiento/insumos/${id}`);
+      expect(porId.body).toMatchObject({
+        resolucionRegistro: 'R.D. N° 0000-2026/DEMO',
+        antidoto: 'Tratamiento sintomático (demo)',
+        periodoReingreso: '2 a 4 horas',
+        ingredientesActivos: [{ nombre: 'Ingrediente Demo A', concentracion: '20%' }],
+        formulacion: 'Concentrado Emulsionable (EC)',
+        grupoQuimico: 'Grupo Demo',
+        modoAccion: 'IRAC 0Z (demo)',
+        claseUso: 'Uso industrial',
+        titularRegistro: 'Titular Demo S.A.C.',
+      });
+
+      const editar = await http.patch(`/mantenimiento/insumos/${id}`, { antidoto: null, categoriaToxicologica: 'III', periodoReingreso: '12 horas' });
+      expect(editar.status).toBe(200);
+      expect(editar.body).toMatchObject({ antidoto: null, categoriaToxicologica: 'III', periodoReingreso: '12 horas', fechaVencimientoRegistro: '2029-06-20' });
+
+      const lista = await http.get('/mantenimiento/insumos?busqueda=Producto Demo');
+      expect(lista.body.items[0]).toMatchObject({ categoriaToxicologica: 'III', periodoReingreso: '12 horas' });
+
+      const sinFicha = await http.post('/mantenimiento/insumos', {
+        nombreComercial: 'Producto Demo Sin Ficha',
+        principioActivo: 'Ingrediente Demo B',
+        presentacion: 'POLVO',
+        unidadMedida: 'KG',
+        registroDigesa: 'DIGESA-0001-DEMO',
+        concentracion: '5%',
+        dosisEstandar: '2 g / L',
+        fichaTecnicaKey: 'insumos/fichas/demo-b.pdf',
+        hojaMsdsKey: 'insumos/msds/demo-b.pdf',
+      });
+      expect(sinFicha.status).toBe(201);
+      expect(sinFicha.body).toMatchObject({ fechaVencimientoRegistro: null, categoriaToxicologica: null, ingredientesActivos: [], presentacionesComerciales: [] });
+    });
+
+    it('rechaza con 400 una categoría toxicológica o un vencimiento de registro inválidos', async () => {
+      const base = {
+        nombreComercial: 'Producto Demo 30 WP',
+        principioActivo: 'Ingrediente Demo C',
+        presentacion: 'POLVO',
+        unidadMedida: 'G',
+        registroDigesa: 'DIGESA-0002-DEMO',
+        concentracion: '30%',
+        dosisEstandar: '7 g / L',
+        fichaTecnicaKey: 'insumos/fichas/demo-c.pdf',
+        hojaMsdsKey: 'insumos/msds/demo-c.pdf',
+      };
+      expect((await http.post('/mantenimiento/insumos', { ...base, categoriaToxicologica: 'IV' })).status).toBe(400);
+      expect((await http.post('/mantenimiento/insumos', { ...base, fechaVencimientoRegistro: '2029-02-30' })).status).toBe(400);
+      const creado = await http.post('/mantenimiento/insumos', base);
+      expect((await http.patch(`/mantenimiento/insumos/${creado.body.id}`, { fechaVencimientoRegistro: '30/06/2029' })).status).toBe(400);
+    });
+
+    it('rechaza con 400, nombrando el campo, un texto de la ficha más largo que su columna', async () => {
+      const base = {
+        nombreComercial: 'Producto Demo 40 SC',
+        principioActivo: 'Ingrediente Demo D',
+        presentacion: 'LIQUIDO',
+        unidadMedida: 'L',
+        registroDigesa: 'DIGESA-0003-DEMO',
+        concentracion: '40%',
+        dosisEstandar: '4 ml / L',
+        fichaTecnicaKey: 'insumos/fichas/demo-d.pdf',
+        hojaMsdsKey: 'insumos/msds/demo-d.pdf',
+      };
+      const largos = { resolucionRegistro: 150, periodoReingreso: 150, formulacion: 150, grupoQuimico: 150, titularRegistro: 150, claseUso: 250 };
+      const creado = await http.post('/mantenimiento/insumos', base);
+      expect(creado.status).toBe(201);
+
+      for (const [campo, largo] of Object.entries(largos)) {
+        const alta = await http.post('/mantenimiento/insumos', { ...base, registroDigesa: `DIGESA-L-${campo}`, [campo]: 'x'.repeat(largo + 1) });
+        expect({ campo, status: alta.status }).toEqual({ campo, status: 400 });
+        expect(JSON.stringify(alta.body.message)).toContain(campo);
+
+        const edicion = await http.patch(`/mantenimiento/insumos/${creado.body.id}`, { [campo]: 'x'.repeat(largo + 1) });
+        expect({ campo, status: edicion.status }).toEqual({ campo, status: 400 });
+        expect(JSON.stringify(edicion.body.message)).toContain(campo);
+
+        const justo = await http.patch(`/mantenimiento/insumos/${creado.body.id}`, { [campo]: 'x'.repeat(largo) });
+        expect({ campo, status: justo.status }).toEqual({ campo, status: 200 });
+      }
     });
 
     it('rechaza insumo con código DIGESA duplicado', async () => {

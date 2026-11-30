@@ -109,4 +109,65 @@ describe('SincronizarInspeccionUseCase (GAP-02)', () => {
     expect(res.conflictos[0].operationId).toBe(opTecnicoB.operationId);
     expect(res.conflictos[0].valorDesplazado).toEqual({ numeroEstacion: 5, colorAura: 'VERDE' });
   });
+
+  describe('puente al Mapa Murino (GAF-62)', () => {
+    const opEstacion = (operationId: string, numeroEstacion: number, tipo: OperacionSync['tipo'] = 'REGISTRO_ESTACION'): OperacionSync => ({
+      ...dummyOp,
+      operationId,
+      tipo,
+      payload: { numeroEstacion, huboConsumo: false },
+    });
+    const OP_A = '22222222-2222-4222-8222-222222222222';
+    const OP_B = '33333333-3333-4333-8333-333333333333';
+    let mapaSync: { ejecutar: jest.Mock };
+
+    beforeEach(() => {
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(new Inspeccion('insp-1', 'srv-1'));
+      mapaSync = { ejecutar: jest.fn().mockResolvedValue({ estado: 'ACTUALIZADO', visitaId: 'v1', planos: ['p1'], motivos: [] }) };
+      useCase = new SincronizarInspeccionUseCase(mockInspeccionRepo, mockPersonalRepo, mockAuditoriaService, mockDb, mapaSync);
+    });
+
+    it('envía al mapa las operaciones de estación acumuladas (auditoría previa y lote) con su actor e informa el resultado', async () => {
+      mockAuditoriaService.listarPorInspeccion.mockResolvedValue([
+        { accion: 'REGISTRO_ESTACION', actor_id: 'tec-previo', payload_nuevo: { operationId: OP_A, numeroEstacion: 1, huboConsumo: true } },
+        { accion: 'REGISTRO_OBSERVACIONES', actor_id: 'tec-1', payload_nuevo: { operationId: '44444444-4444-4444-8444-444444444444', texto: 'x' } },
+      ]);
+
+      const res = await useCase.ejecutar('insp-1', [opEstacion(OP_B, 2, 'ACTUALIZACION_ESTACION')]);
+
+      expect(mapaSync.ejecutar).toHaveBeenCalledWith(
+        'insp-1',
+        [
+          { tipo: 'REGISTRO_ESTACION', actorId: 'tec-previo', payload: expect.objectContaining({ numeroEstacion: 1, huboConsumo: true }) },
+          { tipo: 'ACTUALIZACION_ESTACION', actorId: 'tec-1', payload: expect.objectContaining({ numeroEstacion: 2 }) },
+        ],
+        { hayCambios: true },
+      );
+      expect(res.mapa).toEqual({ estado: 'ACTUALIZADO', visitaId: 'v1', planos: ['p1'], motivos: [] });
+    });
+
+    it('un lote reenviado (todo idempotente) avisa al mapa que no hay cambios', async () => {
+      mockAuditoriaService.listarPorInspeccion.mockResolvedValue([
+        { accion: 'REGISTRO_ESTACION', actor_id: 'tec-1', payload_nuevo: { operationId: OP_A, numeroEstacion: 1 } },
+      ]);
+      const res = await useCase.ejecutar('insp-1', [opEstacion(OP_A, 1)]);
+      expect(res.omitidasIdempotentes).toEqual([OP_A]);
+      expect(mapaSync.ejecutar).toHaveBeenCalledWith('insp-1', [expect.objectContaining({ tipo: 'REGISTRO_ESTACION' })], { hayCambios: false });
+    });
+
+    it('si el mapa falla, el lote igual queda aceptado y el mapa se informa PENDIENTE', async () => {
+      mapaSync.ejecutar.mockRejectedValue(new Error('caído'));
+      const res = await useCase.ejecutar('insp-1', [opEstacion(OP_B, 2)]);
+      expect(res.procesadas).toEqual([OP_B]);
+      expect(mockAuditoriaService.persistirInspeccionAuditoria).toHaveBeenCalled();
+      expect(res.mapa).toMatchObject({ estado: 'PENDIENTE', visitaId: null, planos: [] });
+      expect(res.mapa?.motivos[0]).toContain('se reintentará');
+    });
+
+    it('sin el puente configurado la respuesta no informa mapa (compatible hacia atrás)', async () => {
+      useCase = new SincronizarInspeccionUseCase(mockInspeccionRepo, mockPersonalRepo, mockAuditoriaService, mockDb);
+      const res = await useCase.ejecutar('insp-1', [opEstacion(OP_B, 2)]);
+      expect(res).not.toHaveProperty('mapa');
+    });
+  });
 });

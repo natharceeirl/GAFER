@@ -1,0 +1,218 @@
+import { EstacionEnMapa } from './mapa';
+import { acumularEstaciones, PlanoParaSync, traducirAlMapa } from './traduccion-sync';
+
+const P1 = '11111111-1111-4111-8111-111111111111';
+const P2 = '22222222-2222-4222-8222-222222222222';
+const E1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+const E2 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
+const NUEVO = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+const inspeccionSinConsumo = {
+  tipoCebo: 'BLOQUE_10G',
+  cantidadGramos: 20,
+  lote: 'L-1',
+  vencimiento: '2027-01-01',
+  huboConsumo: false,
+  estadoFisico: 'BUENAS_CONDICIONES',
+  cantidadReposicion: 0,
+};
+
+function enMapa(id: string, numero: number, planoId: string, posicion = { x: 10 * numero, y: 10 }): EstacionEnMapa {
+  return {
+    estacion: { id, numero, tipoEstacion: 'CEBO_RATICIDA', colorIcono: 'VERDE', colorAura: 'SIN_COLOR' },
+    planoId,
+    posicion,
+    reubicadaDesde: null,
+    instaladaEnVisita: false,
+    reubicaciones: [],
+    historial: [],
+    consumosSeguidos: 0,
+  };
+}
+
+const plano = (id: string, previo: EstacionEnMapa[] = [], nombre = `Plano ${id.slice(0, 2)}`): PlanoParaSync => ({
+  id,
+  nombre,
+  previo,
+  registradas: previo.map((e) => ({ id: e.estacion.id, numero: e.estacion.numero, tipoEstacion: e.estacion.tipoEstacion })),
+});
+
+const op = (payload: Record<string, unknown>, tipo = 'REGISTRO_ESTACION') => ({ tipo, payload });
+const nuevoId = () => NUEVO;
+
+describe('acumularEstaciones (GAF-62)', () => {
+  it('fusiona en orden las operaciones de cada estación: el último valor de cada campo prevalece', () => {
+    const r = acumularEstaciones([
+      op({ numeroEstacion: 1, huboConsumo: false, lote: 'L-1' }),
+      op({ numeroEstacion: 2, huboConsumo: false }),
+      op({ numeroEstacion: 1, huboConsumo: true }, 'ACTUALIZACION_ESTACION'),
+    ]);
+    expect([...r.keys()]).toEqual([1, 2]);
+    expect(r.get(1)).toMatchObject({ numeroEstacion: 1, huboConsumo: true, lote: 'L-1' });
+  });
+
+  it('ignora operaciones que no son de estación y payloads sin número de estación', () => {
+    const r = acumularEstaciones([
+      op({ numeroEstacion: 1, observaciones: 'x' }, 'REGISTRO_OBSERVACIONES'),
+      op({ huboConsumo: true }),
+      op({ numeroEstacion: 'dos' }),
+    ]);
+    expect(r.size).toBe(0);
+  });
+
+  it('no arrastra campos técnicos de la auditoría (operationId, clienteTimestamp)', () => {
+    const r = acumularEstaciones([op({ numeroEstacion: 1, operationId: 'x', clienteTimestamp: 'y' })]);
+    expect(r.get(1)).toEqual({ numeroEstacion: 1 });
+  });
+});
+
+describe('traducirAlMapa (GAF-62)', () => {
+  it('con planoId y posicion instala la estación nueva en ese plano', () => {
+    const estaciones = acumularEstaciones([
+      op({ numeroEstacion: 1, estacionId: E1, planoId: P2, posicion: { x: 5, y: 6 }, tipoEstacion: 'TRAMPA_MECANICA', esInstalacion: true }),
+    ]);
+    const r = traducirAlMapa(estaciones, [plano(P1), plano(P2)], nuevoId);
+    expect(r).toEqual({
+      tipo: 'LISTA',
+      porPlano: [
+        {
+          planoId: P2,
+          estaciones: [
+            { estacionId: E1, numero: 1, tipoEstacion: 'TRAMPA_MECANICA', posicion: { x: 5, y: 6 }, instalada: true, reubicada: false, inspeccion: null },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('sin plano, en un proyecto con un solo plano, usa ese plano y la posición que la estación ya tiene', () => {
+    const estaciones = acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo })]);
+    const r = traducirAlMapa(estaciones, [plano(P1, [enMapa(E1, 1, P1, { x: 40, y: 50 })])], nuevoId);
+    expect(r).toEqual({
+      tipo: 'LISTA',
+      porPlano: [
+        {
+          planoId: P1,
+          estaciones: [
+            {
+              estacionId: E1,
+              numero: 1,
+              tipoEstacion: 'CEBO_RATICIDA',
+              posicion: { x: 40, y: 50 },
+              instalada: false,
+              reubicada: false,
+              inspeccion: {
+                tipoCebo: 'BLOQUE_10G',
+                cantidadGramos: 20,
+                lote: 'L-1',
+                vencimiento: '2027-01-01',
+                huboConsumo: false,
+                estadoFisico: 'BUENAS_CONDICIONES',
+                cantidadRepuesta: 0,
+              },
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('sin plano, ubica la estación en el único plano donde su número está activo', () => {
+    const estaciones = acumularEstaciones([op({ numeroEstacion: 2, ...inspeccionSinConsumo })]);
+    const r = traducirAlMapa(estaciones, [plano(P1, [enMapa(E1, 1, P1)]), plano(P2, [enMapa(E2, 2, P2)])], nuevoId);
+    expect(r.tipo).toBe('LISTA');
+    if (r.tipo === 'LISTA') expect(r.porPlano.map((g) => g.planoId)).toEqual([P2]);
+  });
+
+  it('sin plano y con varios planos posibles queda pendiente con un motivo visible', () => {
+    const estaciones = acumularEstaciones([op({ numeroEstacion: 7, esInstalacion: true, posicion: { x: 1, y: 1 }, tipoEstacion: 'CEBO_RATICIDA' })]);
+    const r = traducirAlMapa(estaciones, [plano(P1), plano(P2)], nuevoId);
+    expect(r.tipo).toBe('PENDIENTE');
+    if (r.tipo === 'PENDIENTE') expect(r.motivos.join(' ')).toMatch(/estación 7.*2 planos.*planoId/);
+  });
+
+  it('un proyecto sin planos deja el mapa pendiente', () => {
+    const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1 })]), [], nuevoId);
+    expect(r).toEqual({ tipo: 'PENDIENTE', motivos: [expect.stringContaining('no tiene planos')] });
+  });
+
+  it('un planoId que no es del proyecto queda pendiente', () => {
+    const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, planoId: P2 })]), [plano(P1)], nuevoId);
+    expect(r.tipo).toBe('PENDIENTE');
+    if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toContain('no es del proyecto');
+  });
+
+  it('no inventa posiciones: una estación nueva sin posición queda pendiente', () => {
+    const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, esInstalacion: true, tipoEstacion: 'CEBO_RATICIDA' })]), [plano(P1)], nuevoId);
+    expect(r.tipo).toBe('PENDIENTE');
+    if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toContain('posición');
+  });
+
+  it('una estación nueva sin tipo de estación queda pendiente', () => {
+    const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, esInstalacion: true, posicion: { x: 1, y: 1 } })]), [plano(P1)], nuevoId);
+    expect(r.tipo).toBe('PENDIENTE');
+    if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toContain('tipoEstacion');
+  });
+
+  it('una estación ya instalada sin los datos de la inspección queda pendiente y dice cuáles faltan', () => {
+    const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, huboConsumo: true })]), [plano(P1, [enMapa(E1, 1, P1)])], nuevoId);
+    expect(r.tipo).toBe('PENDIENTE');
+    if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toMatch(/estación 1.*tipoCebo/);
+  });
+
+  it('un lote parcial no retira estaciones: si falta alguna del plano queda pendiente', () => {
+    const previo = [enMapa(E1, 1, P1), enMapa(E2, 2, P1)];
+    const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo })]), [plano(P1, previo, 'Patio')], nuevoId);
+    expect(r.tipo).toBe('PENDIENTE');
+    if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toMatch(/Faltan.*2.*Patio/);
+  });
+
+  it('una estación declarada retirada cuenta como recibida y no se registra', () => {
+    const previo = [enMapa(E1, 1, P1), enMapa(E2, 2, P1)];
+    const estaciones = acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo }), op({ numeroEstacion: 2, retirada: true })]);
+    const r = traducirAlMapa(estaciones, [plano(P1, previo)], nuevoId);
+    expect(r.tipo).toBe('LISTA');
+    if (r.tipo === 'LISTA') expect(r.porPlano[0].estaciones.map((e) => e.numero)).toEqual([1]);
+  });
+
+  it('marca reubicada cuando la posición enviada difiere de la que tenía', () => {
+    const estaciones = acumularEstaciones([op({ numeroEstacion: 1, posicion: { x: 300, y: 200 }, ...inspeccionSinConsumo })]);
+    const r = traducirAlMapa(estaciones, [plano(P1, [enMapa(E1, 1, P1)])], nuevoId);
+    expect(r.tipo).toBe('LISTA');
+    if (r.tipo === 'LISTA') expect(r.porPlano[0].estaciones[0]).toMatchObject({ reubicada: true, posicion: { x: 300, y: 200 } });
+  });
+
+  it('reusa el id que la estación ya tiene en el plano y genera uno solo si es realmente nueva', () => {
+    const instalar = (numero: number) => op({ numeroEstacion: numero, esInstalacion: true, posicion: { x: 1, y: numero }, tipoEstacion: 'CEBO_RATICIDA' });
+    const p = plano(P1);
+    p.registradas.push({ id: E2, numero: 2, tipoEstacion: 'CEBO_RATICIDA' });
+    const r = traducirAlMapa(acumularEstaciones([instalar(1), instalar(2)]), [p], nuevoId);
+    expect(r.tipo).toBe('LISTA');
+    if (r.tipo === 'LISTA') expect(r.porPlano[0].estaciones.map((e) => e.estacionId)).toEqual([NUEVO, E2]);
+  });
+
+  it('un estacionId que no coincide con el de la estación del plano queda pendiente', () => {
+    const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, estacionId: E2, ...inspeccionSinConsumo })]), [plano(P1, [enMapa(E1, 1, P1)])], nuevoId);
+    expect(r.tipo).toBe('PENDIENTE');
+    if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toContain('otro identificador');
+  });
+
+  it('con consumo lleva porcentaje y reposición a la inspección del mapa', () => {
+    const estaciones = acumularEstaciones([
+      op({ numeroEstacion: 1, ...inspeccionSinConsumo, huboConsumo: true, porcentajeConsumo: 50, cantidadReposicion: 10, estadoFisico: undefined }),
+    ]);
+    const r = traducirAlMapa(estaciones, [plano(P1, [enMapa(E1, 1, P1)])], nuevoId);
+    expect(r.tipo).toBe('LISTA');
+    if (r.tipo === 'LISTA') {
+      expect(r.porPlano[0].estaciones[0].inspeccion).toEqual({
+        tipoCebo: 'BLOQUE_10G',
+        cantidadGramos: 20,
+        lote: 'L-1',
+        vencimiento: '2027-01-01',
+        huboConsumo: true,
+        porcentajeConsumo: 50,
+        cantidadReposicion: 10,
+      });
+    }
+  });
+});

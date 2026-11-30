@@ -1,4 +1,5 @@
-import type { Insumo } from '@gafer/contracts';
+import { vigenciaRegistro, type Insumo } from '@gafer/contracts';
+import { fechaLocal } from '../../../shared/lib/fecha';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
@@ -10,10 +11,30 @@ import { etiquetaEstadoActivo, etiquetaPresentacion } from '../model/catalogos-e
 interface Props {
   onNuevo: () => void;
   onEditar: (insumo: Insumo) => void;
+  /** Fecha de referencia (AAAA-MM-DD) para juzgar la vigencia del registro; por defecto, hoy. */
+  hoy?: string;
+}
+
+const VIGENCIA = {
+  VENCIDO: { texto: 'Registro vencido', clase: 'vencido', titulo: 'Venció el' },
+  POR_VENCER: { texto: 'Registro por vencer', clase: 'warn', titulo: 'Vence el' },
+  VIGENTE: { texto: 'Vigente', clase: 'ok', titulo: 'Vence el' },
+} as const;
+
+/** Aviso de vigencia del registro sanitario (vale tres años); sin fecha no se muestra nada. */
+function AvisoVigencia({ insumo, hoy }: { insumo: Insumo; hoy: string }) {
+  const estado = vigenciaRegistro(insumo.fechaVencimientoRegistro, hoy);
+  if (estado === 'SIN_FECHA') return null;
+  const v = VIGENCIA[estado];
+  return (
+    <span className={`mant-vigencia mant-estado mant-estado--${v.clase}`} title={`${v.titulo} ${insumo.fechaVencimientoRegistro}`}>
+      {v.texto}
+    </span>
+  );
 }
 
 /** Catálogo de insumos (§7.5): consulta, alta, edición, activación y acceso a la ficha técnica y la MSDS de cada uno. */
-export function InsumosSeccion({ onNuevo, onEditar }: Props) {
+export function InsumosSeccion({ onNuevo, onEditar, hoy = fechaLocal() }: Props) {
   const insumos = useInsumos();
   const activar = useActivarInsumo();
   const desactivar = useDesactivarInsumo();
@@ -64,7 +85,10 @@ export function InsumosSeccion({ onNuevo, onEditar }: Props) {
                 <td>{i.principioActivo}</td>
                 <td>{etiquetaPresentacion(i.presentacion)}</td>
                 <td>{i.concentracion}</td>
-                <td className="mant-tabla__mono">{i.registroDigesa}</td>
+                <td className="mant-tabla__mono">
+                  {i.registroDigesa}
+                  <AvisoVigencia insumo={i} hoy={hoy} />
+                </td>
                 <td>{i.dosisEstandar}</td>
                 <td className="mant-tabla__anexos">
                   <button type="button" className="mant-enlace" aria-label={`Ver ficha técnica de ${i.nombreComercial}`} disabled={abrir.isPending} onClick={() => abrir.mutate(i.fichaTecnicaKey)}>

@@ -85,6 +85,15 @@
 .mant-estado--off {
   color: var(--gf-ink-faint);
 }
+.mant-estado--vencido {
+  color: var(--gf-rojo);
+}
+/* Aviso de vigencia del registro sanitario, debajo del N° DIGESA. */
+.mant-vigencia {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--gf-font-ui);
+}
 
 .mant-catalogos-grid {
   display: grid;
@@ -293,4 +302,17 @@
 }
 .mant-lectura dd {
   margin: 0;
+}
+
+/* Fila de un ingrediente activo en el formulario de insumo: nombre, concentración y quitar. */
+.mant-ingrediente__fila {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+@media (max-width: 480px) {
+  .mant-ingrediente__fila {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
