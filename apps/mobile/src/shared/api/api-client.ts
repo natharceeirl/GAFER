@@ -1,4 +1,6 @@
 import {
+  AgendaResponse,
+  AgendaResponseSchema,
   LoginRequest,
   LoginResponse,
   LoginResponseSchema,
@@ -302,6 +304,38 @@ export class MobileApiClient {
         response.status,
       );
     }
+  }
+
+  /** Agenda del día del técnico autenticado (GET /api/operaciones/agenda?fecha=), validada contra el contrato (GAF-112). */
+  async obtenerAgenda(fecha: string, token?: string): Promise<AgendaResponse> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
+    let response: Response;
+    try {
+      response = await this.fetchFn(
+        `${this.activeBaseUrl}/api/operaciones/agenda?fecha=${encodeURIComponent(fecha)}`,
+        { method: 'GET', headers, signal: controller.signal as any },
+      );
+    } catch {
+      throw new ErrorDeConexion(`No se pudo conectar para cargar la agenda en ${this.activeBaseUrl}`);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+    if (!response.ok) {
+      let errorData: any = null;
+      try {
+        errorData = await response.json();
+      } catch {
+        // sin cuerpo JSON
+      }
+      throw new ApiError(errorData?.message || `Error al cargar la agenda (${response.status})`, response.status, errorData);
+    }
+    const parsed = AgendaResponseSchema.safeParse(await response.json());
+    if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al cargar la agenda', 502);
+    return parsed.data;
   }
 
   /**

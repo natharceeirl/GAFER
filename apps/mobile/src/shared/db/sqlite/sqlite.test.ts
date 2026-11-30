@@ -111,7 +111,7 @@ describe('SQLite Port & Migraciones', () => {
     expect(filas.every((f) => f.value.endsWith('-ok'))).toBe(true);
   });
 
-  it('migra de v1 a v3 agregando usuario_id y PK compuesta sin perder borradores existentes', async () => {
+  it('migra de v1 a la última versión agregando usuario_id y PK compuesta sin perder borradores existentes', async () => {
     const { MIGRACIONES } = await import('./migrations');
     const adapter = new MemorySqliteAdapter();
     await MIGRACIONES[0].ejecutar(adapter);

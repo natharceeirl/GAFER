@@ -249,4 +249,29 @@ describe('MobileApiClient', () => {
       expect(err).not.toBeInstanceOf(ErrorDeConexion);
     });
   });
+  describe('obtenerAgenda (GAF-112)', () => {
+    it('pide la agenda de la fecha con el token y valida la respuesta contra el contrato', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ fecha: '2026-11-30', visitas: [] }) });
+      const client = new MobileApiClient('http://test-server:3000', mockFetch as any);
+      const res = await client.obtenerAgenda('2026-11-30', 'jwt');
+      expect(res).toEqual({ fecha: '2026-11-30', visitas: [] });
+      expect(mockFetch).toHaveBeenCalledWith(
+        'http://test-server:3000/api/operaciones/agenda?fecha=2026-11-30',
+        expect.objectContaining({ method: 'GET', headers: expect.objectContaining({ Authorization: 'Bearer jwt' }) }),
+      );
+    });
+
+    it('rechaza una respuesta que no cumple el contrato, y distingue sin conexión de error del servidor', async () => {
+      const malo = new MobileApiClient('http://s', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ visitas: 'x' }) }) as any);
+      await expect(malo.obtenerAgenda('2026-11-30')).rejects.toBeInstanceOf(ApiError);
+
+      const caido = new MobileApiClient('http://s', vi.fn().mockRejectedValue(new Error('Network')) as any);
+      await expect(caido.obtenerAgenda('2026-11-30')).rejects.toBeInstanceOf(ErrorDeConexion);
+
+      const e500 = new MobileApiClient('http://s', vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({ message: 'boom' }) }) as any);
+      const err = await e500.obtenerAgenda('2026-11-30').catch((e) => e);
+      expect(err).toBeInstanceOf(ApiError);
+      expect(err.statusCode).toBe(500);
+    });
+  });
 });

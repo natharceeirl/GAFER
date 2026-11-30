@@ -29,6 +29,7 @@ import {
   formatearHorarioServicio,
 } from '../../operaciones/model/formato-servicio';
 import { MobileApiClient } from '../../../shared/api/api-client';
+import { AgendaCacheRepository } from '../model/agenda-cache.repository';
 import { Button, AlertBanner } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
 
@@ -42,6 +43,7 @@ export const AgendaScreen: React.FC = () => {
     sedeSeleccionada,
     cargando,
     error,
+    agendaDesactualizada,
     cargarAgenda,
     iniciarAtencionVisita,
     iniciarAtencionEnSede,
@@ -71,8 +73,13 @@ export const AgendaScreen: React.FC = () => {
   const tecnicoId = usuario?.id || 'tecnico-defecto-id';
 
   useEffect(() => {
-    cargarAgenda(tecnicoId);
-  }, [cargarAgenda, tecnicoId]);
+    const cliente = new MobileApiClient();
+    const cache = new AgendaCacheRepository();
+    cargarAgenda(tecnicoId, {
+      obtener: (fecha) => cliente.obtenerAgenda(fecha, token || undefined),
+      cache,
+    });
+  }, [cargarAgenda, tecnicoId, token]);
 
   // GAF-104: Cargar servicios cerrados reales desde la API
   const cargarServiciosCerrados = useCallback(async () => {
@@ -432,6 +439,14 @@ export const AgendaScreen: React.FC = () => {
         <AlertBanner
           tipo="error"
           mensaje={error}
+          style={styles.alertaMensaje}
+        />
+      ) : null}
+
+      {agendaDesactualizada ? (
+        <AlertBanner
+          tipo="advertencia"
+          mensaje="Sin conexión: se muestra la última agenda guardada."
           style={styles.alertaMensaje}
         />
       ) : null}

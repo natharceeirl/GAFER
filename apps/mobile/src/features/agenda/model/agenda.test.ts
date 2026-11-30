@@ -12,6 +12,8 @@ import {
   SedeActiva,
 } from './agenda';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
+import { crearFuenteDePrueba } from './agenda.fixtures';
+import { fechaLocalHoy } from './agenda';
 
 describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
   const tecnicoId = 'tec-1234-uuid';
@@ -172,16 +174,42 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
   describe('useAgendaStore', () => {
     it('carga la agenda y la ordena cronológicamente', async () => {
       const store = useAgendaStore.getState();
-      await store.cargarAgenda(tecnicoId);
+      await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
 
       const items = useAgendaStore.getState().items;
       expect(items.length).toBeGreaterThan(0);
       expect(items[0].hora <= items[1].hora).toBe(true);
     });
 
+    it('guarda la agenda recibida y, sin conexión, muestra la última guardada avisando que está desactualizada (GAF-112)', async () => {
+      const fuente = crearFuenteDePrueba(tecnicoId);
+      await useAgendaStore.getState().cargarAgenda(tecnicoId, fuente);
+      expect(useAgendaStore.getState().agendaDesactualizada).toBe(false);
+      const cantidad = useAgendaStore.getState().items.length;
+      expect(fuente.copias.size).toBe(1);
+
+      useAgendaStore.getState().reiniciarEstado();
+      await useAgendaStore.getState().cargarAgenda(tecnicoId, { ...fuente, obtener: async () => { throw new Error('sin conexión'); } });
+      expect(useAgendaStore.getState().items).toHaveLength(cantidad);
+      expect(useAgendaStore.getState().agendaDesactualizada).toBe(true);
+      expect(useAgendaStore.getState().error).toBeNull();
+    });
+
+    it('sin conexión y sin agenda guardada informa el error y no inventa visitas (GAF-112)', async () => {
+      await useAgendaStore.getState().cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId, { servidorCaido: true }));
+      const estado = useAgendaStore.getState();
+      expect(estado.items).toEqual([]);
+      expect(estado.cargando).toBe(false);
+      expect(estado.error).toMatch(/agenda/i);
+    });
+
+    it('fechaLocalHoy usa la fecha del celular, no la UTC', () => {
+      expect(fechaLocalHoy(new Date(2026, 10, 30, 21, 30))).toBe('2026-11-30');
+    });
+
     it('iniciarAtencionVisita cambia estado a EN_CURSO y vincula con useBorradorStore', async () => {
       const store = useAgendaStore.getState();
-      await store.cargarAgenda(tecnicoId);
+      await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
 
       const primeraVisita = useAgendaStore.getState().items[0];
       const exito = await store.iniciarAtencionVisita(primeraVisita.id);
@@ -197,7 +225,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
     });
 
     it('reabrir una visita tras cerrar la app conserva las notas del técnico (hallazgos 1 y 2 del PR #29)', async () => {
-      await useAgendaStore.getState().cargarAgenda(tecnicoId);
+      await useAgendaStore.getState().cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
       const visita = useAgendaStore.getState().items[0];
 
       await useAgendaStore.getState().iniciarAtencionVisita(visita.id);
@@ -208,7 +236,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       useAgendaStore.getState().reiniciarEstado();
       const restaurado = await new BorradorRepository().obtenerActivo(tecnicoId);
       useBorradorStore.getState().restaurarBorrador(restaurado);
-      await useAgendaStore.getState().cargarAgenda(tecnicoId);
+      await useAgendaStore.getState().cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
 
       // El técnico vuelve a tocar la visita para seguir.
       await useAgendaStore.getState().iniciarAtencionVisita(visita.id);
@@ -224,7 +252,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
     });
 
     it('al reabrir la app cargarAgenda restaura el borrador de SQLite y marca la visita EN_CURSO (F3)', async () => {
-      await useAgendaStore.getState().cargarAgenda(tecnicoId);
+      await useAgendaStore.getState().cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
       const visita = useAgendaStore.getState().items[0];
       await useAgendaStore.getState().iniciarAtencionVisita(visita.id);
       await useBorradorStore.getState().actualizarObservaciones('Notas previas al cierre');
@@ -233,7 +261,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       useBorradorStore.getState().descargarDeMemoria();
       useAgendaStore.getState().reiniciarEstado();
 
-      await useAgendaStore.getState().cargarAgenda(tecnicoId);
+      await useAgendaStore.getState().cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
 
       const visitaRecargada = useAgendaStore
         .getState()
@@ -246,7 +274,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
     it('en sede de contingencia compartida el técnico B no hereda el borrador del técnico A (F2)', async () => {
       const sede = useAgendaStore.getState().sedesActivas[0];
 
-      await useAgendaStore.getState().cargarAgenda('tec-A');
+      await useAgendaStore.getState().cargarAgenda('tec-A', crearFuenteDePrueba('tec-A'));
       await useAgendaStore.getState().iniciarAtencionEnSede(sede);
       await useBorradorStore.getState().actualizarObservaciones('Hallazgo reservado de A');
 
@@ -254,7 +282,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       useBorradorStore.getState().descargarDeMemoria();
       useAgendaStore.getState().reiniciarEstado();
 
-      await useAgendaStore.getState().cargarAgenda('tec-B');
+      await useAgendaStore.getState().cargarAgenda('tec-B', crearFuenteDePrueba('tec-B'));
       await useAgendaStore.getState().iniciarAtencionEnSede(sede);
 
       const borradorB = useBorradorStore.getState().borrador;
@@ -266,7 +294,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
     });
 
     it('si el borrador no se guarda en disco la visita no pasa a EN_CURSO', async () => {
-      await useAgendaStore.getState().cargarAgenda(tecnicoId);
+      await useAgendaStore.getState().cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
       const visita = useAgendaStore.getState().items[0];
       await cerrarBaseDeDatos();
 
@@ -293,7 +321,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
 
     it('todas las visitas semilla de cargarAgenda cumplen con UUID válido en servicioId y VisitaProgramadaSchema (F3)', async () => {
       const tecnicoUuid = '33333333-3333-4000-8000-000000000001';
-      await useAgendaStore.getState().cargarAgenda(tecnicoUuid);
+      await useAgendaStore.getState().cargarAgenda(tecnicoUuid, crearFuenteDePrueba(tecnicoUuid));
 
       const items = useAgendaStore.getState().items;
       expect(items.length).toBeGreaterThan(0);
