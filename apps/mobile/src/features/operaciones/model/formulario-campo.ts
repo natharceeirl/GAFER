@@ -392,59 +392,38 @@ export function crearFormularioCampo({
   const insumosConfig = servicio.insumosAutorizados || [];
   const insumosAplicados: InsumoAplicado[] = [];
 
-  if (insumosConfig.length > 0) {
-    for (const item of insumosConfig) {
-      const insumoId = typeof item === 'string' ? item : item.insumoId;
-      const catalogoItem = INSUMOS_CATALOGO_SEMILLA.find((i) => i.id === insumoId);
-      const nombreComercial =
-        typeof item === 'object' && item.nombreComercial
-          ? item.nombreComercial
-          : catalogoItem?.nombreComercial || `Insumo ${insumoId.slice(0, 8)}`;
-      const principioActivo =
-        typeof item === 'object' && item.principioActivo
-          ? item.principioActivo
-          : catalogoItem?.principioActivo || '';
-      const dosisRef =
-        (servicio.dosisReferencial && servicio.dosisReferencial[insumoId]) ||
-        (typeof item === 'object' && item.dosisReferencial) ||
-        catalogoItem?.dosisReferencial ||
-        'Dosis estándar de catálogo';
+  // Solo se listan los insumos que el servicio tiene autorizados. Nada se precarga como aplicado ni con una
+  // dosis real copiada de la referencia: el técnico declara qué aplicó, cuánto y de qué lote.
+  for (const item of insumosConfig) {
+    const insumoId = typeof item === 'string' ? item : item.insumoId;
+    const catalogoItem = INSUMOS_CATALOGO_SEMILLA.find((i) => i.id === insumoId);
+    const nombreComercial =
+      typeof item === 'object' && item.nombreComercial
+        ? item.nombreComercial
+        : catalogoItem?.nombreComercial || `Insumo ${insumoId.slice(0, 8)}`;
+    const principioActivo =
+      typeof item === 'object' && item.principioActivo
+        ? item.principioActivo
+        : catalogoItem?.principioActivo || '';
+    const dosisRef =
+      (servicio.dosisReferencial && servicio.dosisReferencial[insumoId]) ||
+      (typeof item === 'object' && item.dosisReferencial) ||
+      catalogoItem?.dosisReferencial ||
+      undefined;
 
-      insumosAplicados.push({
-        insumoId,
-        nombreComercial,
-        principioActivo,
-        dosisReferencial: dosisRef,
-        dosisReal: dosisRef,
-        aplicado: true,
-        lote: '',
-        vencimiento: '',
-        cantidad: '',
-        unidad: catalogoItem?.unidadMedida?.toLowerCase() || 'l',
-        zonas: '',
-      });
-    }
-  } else {
-    // Si el servicio no tiene insumos explícitos en su contrato, precarga insumos sugeridos por tipo
-    const sugeridos = tipoServicio === 'DRT'
-      ? [INSUMOS_CATALOGO_SEMILLA[1]] // Brodifacoum
-      : [INSUMOS_CATALOGO_SEMILLA[0]]; // Cipermetrina
-
-    for (const cat of sugeridos) {
-      insumosAplicados.push({
-        insumoId: cat.id,
-        nombreComercial: cat.nombreComercial,
-        principioActivo: cat.principioActivo,
-        dosisReferencial: cat.dosisReferencial,
-        dosisReal: cat.dosisReferencial,
-        aplicado: true,
-        lote: '',
-        vencimiento: '',
-        cantidad: '',
-        unidad: cat.unidadMedida?.toLowerCase() || 'l',
-        zonas: '',
-      });
-    }
+    insumosAplicados.push({
+      insumoId,
+      nombreComercial,
+      principioActivo,
+      dosisReferencial: dosisRef,
+      dosisReal: '',
+      aplicado: false,
+      lote: '',
+      vencimiento: '',
+      cantidad: '',
+      unidad: catalogoItem?.unidadMedida?.toLowerCase() || '',
+      zonas: '',
+    });
   }
 
   // Resolver equipos autorizados (conservando metadatos de equipos fuera de la semilla)
@@ -471,10 +450,8 @@ export function crearFormularioCampo({
         equiposCatalogo.push(eq);
       }
     }
-  } else {
-    // Equipos sugeridos
-    equiposIds.push(EQUIPOS_CATALOGO_SEMILLA[0].id); // Motomochila o aspersora
   }
+  // Sin equipos autorizados la lista queda vacía: no se asigna ninguno por defecto.
 
   const personalInicial: string[] = [];
   if (tecnicoNombre || tecnicoId) {

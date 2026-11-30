@@ -342,9 +342,11 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
         tipo: 'DESINFECCION AMBIENTAL',
         tipoServicio: 'DSF',
         requiereCertificado: false,
+        insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id],
       },
       tecnicoNombre: 'Marco Ipusari',
     });
+    f.insumos[0].aplicado = true;
     f.insumos[0].lote = 'L-01';
     f.insumos[0].vencimiento = '2027-10-01';
     f.insumos[0].cantidad = '10';
@@ -385,6 +387,7 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
       servicio: {
         id: servicioUuid,
         tipo: 'DESINSECTACION Y DESRATIZACION',
+        insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id],
       },
       tecnicoNombre: 'Juan Perez',
     });

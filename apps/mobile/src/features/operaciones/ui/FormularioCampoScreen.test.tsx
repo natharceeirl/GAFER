@@ -55,6 +55,8 @@ async function prepararBorrador(opciones?: {
 }
 
 function llenarBloquesMinimosSinCertificado(insumoId: string) {
+  // El insumo autorizado llega sin marcar: el técnico declara que lo aplicó antes de llenar sus datos.
+  (testRuntime.getByTestId(`insumo-toggle-aplicado-${insumoId}`).props.onPress as () => void)();
   (testRuntime.getByTestId(`input-lote-${insumoId}`).props.onChangeText as (t: string) => void)(
     'L-2026-99',
   );
@@ -207,6 +209,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       configServicio: {
         requiereCertificado: false,
         insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id],
+        equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[0].id],
       },
     });
     const onVolver = vi.fn();
@@ -286,6 +289,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       configServicio: {
         requiereCertificado: false,
         insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id],
+        equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[0].id],
       },
     });
     useAuthStore.setState({ usuario: null });

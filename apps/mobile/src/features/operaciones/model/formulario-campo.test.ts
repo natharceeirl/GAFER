@@ -114,13 +114,25 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(f.requiereCertificado).toBe(true);
     });
 
-    it('precarga insumos autorizados con su dosis referencial (§8.2)', () => {
+    it('lista los insumos autorizados con su dosis referencial, sin marcarlos como aplicados ni copiar la dosis (§8.2)', () => {
       const f = formularioBase();
       expect(f.insumos).toHaveLength(1);
       expect(f.insumos[0].insumoId).toBe(INSUMOS_CATALOGO_SEMILLA[1].id);
       expect(f.insumos[0].dosisReferencial).toBe('1 bloque (20 g) por estación');
       expect(f.insumos[0].nombreComercial).toBe('DemoRaticida Bloque B');
-      expect(f.insumos[0].aplicado).toBe(true);
+      expect(f.insumos[0].aplicado).toBe(false);
+      expect(f.insumos[0].dosisReal).toBe('');
+    });
+
+    it('sin insumos ni equipos autorizados no precarga ninguno (nada inventado)', () => {
+      const f = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        servicio: { id: 'd1111111-1111-4000-8000-000000000009', tipo: 'DESRATIZACION' },
+      });
+      expect(f.insumos).toEqual([]);
+      expect(f.equipos).toEqual([]);
+      expect(f.equiposCatalogo).toBeUndefined();
     });
 
     it('precarga equipos autorizados asignados', () => {
@@ -270,7 +282,6 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       });
       expect(fCombinado.tipoServicio).toBe('DRT');
       expect(fCombinado.metodos).toContain('Cebado');
-      expect(fCombinado.insumos[0].principioActivo).toBe('Brodifacoum');
       expect(tipoDocumentoDe(fCombinado.tipoServicio)).toBe('REPORTE');
     });
 
