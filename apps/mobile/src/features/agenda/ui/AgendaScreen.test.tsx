@@ -26,6 +26,7 @@ import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sq
 import { MobileApiClient, ErrorDeConexion } from '../../../shared/api/api-client';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import { useAgendaStore } from '../model/agenda';
+import { useSincronizacionStore } from '../../operaciones/model/use-sincronizacion-store';
 import { crearVisitasDePrueba } from '../model/agenda.fixtures';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
 import { AgendaScreen } from './AgendaScreen';
@@ -66,6 +67,32 @@ describe('AgendaScreen (F1, F3, F6)', () => {
   afterEach(async () => {
     testRuntime.unmount();
     await cerrarBaseDeDatos();
+  });
+
+  it('muestra en la visita cómo quedó su sincronización y el estado del mapa, y avisa mientras envía (GAF-111)', async () => {
+    useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
+    const visita = useAgendaStore.getState().items[0];
+    expect(testRuntime.getTextContent()).not.toContain('Enviado al servidor');
+
+    useSincronizacionStore.setState({
+      resultados: {
+        [visita.servicioId]: {
+          servicioId: visita.servicioId,
+          estado: 'SINCRONIZADO',
+          mapa: { estado: 'PENDIENTE', visitaId: null, planos: [], motivos: ['Estación 2 sin plano'] },
+        },
+      },
+    });
+    await flushMicrotasks();
+    expect(testRuntime.getByTestId(`estado-sync-${visita.id}`)).toBeDefined();
+    expect(testRuntime.getTextContent()).toContain('Enviado al servidor · mapa murino pendiente (Estación 2 sin plano).');
+
+    useSincronizacionStore.setState({ sincronizando: true });
+    await flushMicrotasks();
+    expect(testRuntime.getTextContent()).toContain('Enviando al servidor');
+    useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
   });
 
   it('espera a persistir el borrador antes de montar FormularioCampoScreen con los datos reales de la visita (F1, F2, F5)', async () => {
