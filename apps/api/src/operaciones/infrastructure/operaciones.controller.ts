@@ -36,8 +36,6 @@ import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { UsuarioActual } from '../../auth/infrastructure/decorators/usuario-actual.decorator';
 import { TokenPayload } from '../../auth/domain/ports/token.service.port';
 
-@ApiTags('Operaciones')
-@ApiBearerAuth()
 /**
  * Un técnico solo debe ver lo necesario de sus servicios: el snapshot trae el personal con DNI de todos los
  * participantes, y ese dato no sale hacia el técnico.
@@ -57,6 +55,8 @@ function ocultarDniDelSnapshot(snapshot: Record<string, unknown>): Record<string
   };
 }
 
+@ApiTags('Operaciones')
+@ApiBearerAuth()
 @Controller('operaciones/inspecciones')
 export class OperacionesController {
   constructor(
