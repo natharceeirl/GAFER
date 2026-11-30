@@ -1,7 +1,6 @@
 /**
- * GAFER Mobile — Utilidades de captura y serialización de firma de conformidad (SVG + Base64)
- * Genera data URIs `data:image/svg+xml;base64,...` válidos a partir de trazos táctiles reales
- * sin dependencias nativas externas.
+ * GAFER Mobile — Tipos de trazos de firma, utilidades Base64 y validación del data URI de la firma.
+ * La imagen PNG de la firma se genera en `firma-png.ts`.
  */
 
 export interface PuntoFirma {
@@ -121,10 +120,6 @@ export function decodificarBase64Utf8(base64: string): string | null {
   return resultado;
 }
 
-function redondear(n: number): number {
-  return Math.round(n * 10) / 10;
-}
-
 /**
  * Comprueba si los trazos contienen al menos un trazo válido con movimiento (>= 2 puntos).
  */
@@ -132,37 +127,13 @@ export function tieneTrazosValidos(trazos: TrazoFirma[]): boolean {
   return trazos.some((trazo) => trazo.length >= 2);
 }
 
-/**
- * Serializa trazos táctiles reales en un SVG válido codificado en Base64 (`data:image/svg+xml;base64,...`).
- */
-export function generarSvgFirmaBase64(
-  trazos: TrazoFirma[],
-  ancho = 320,
-  alto = 160,
-): string {
-  const trazosValidos = trazos.filter((trazo) => trazo.length >= 2);
-  if (trazosValidos.length === 0) {
-    throw new Error('Debe dibujar al menos un trazo en el recuadro de firma antes de confirmar.');
-  }
-
-  const paths = trazosValidos
-    .map((trazo) => {
-      const comandos = trazo
-        .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${redondear(p.x)} ${redondear(p.y)}`)
-        .join(' ');
-      return `<path d="${comandos}" fill="none" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`;
-    })
-    .join('');
-
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${ancho}" height="${alto}" viewBox="0 0 ${ancho} ${alto}"><rect width="100%" height="100%" fill="#ffffff"/>${paths}</svg>`;
-  return `data:image/svg+xml;base64,${codificarBase64Utf8(svg)}`;
-}
-
-const REGEX_FIRMA_DATA_URI = /^data:image\/(svg\+xml|png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/;
+const REGEX_FIRMA_DATA_URI = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/;
+/** Primeros bytes en Base64 de un PNG (89 50 4E 47 0D 0A 1A 0A) y de un JPEG (FF D8 FF). */
+const PREFIJO_BASE64: Record<string, string> = { png: 'iVBORw0KGgo', jpeg: '/9j/' };
 
 /**
- * Valida que la firma almacenada sea un data URI de imagen con Base64 válido
- * (y si es SVG, que contenga un documento `<svg>` con al menos un `<path>`).
+ * Valida que la firma almacenada sea un data URI PNG o JPEG con Base64 válido y con la cabecera de ese formato.
+ * El PDF del informe solo dibuja PNG y JPEG: una firma SVG (formato anterior) ya no es válida y hay que volver a firmar.
  */
 export function esFirmaDataUriValida(firma: string | null | undefined): boolean {
   if (!firma || typeof firma !== 'string') return false;
@@ -172,12 +143,5 @@ export function esFirmaDataUriValida(firma: string | null | undefined): boolean 
   const tipo = match[1];
   const base64 = match[2];
   if (base64.length === 0 || base64.length % 4 !== 0) return false;
-
-  if (tipo === 'svg+xml') {
-    const svg = decodificarBase64Utf8(base64);
-    if (!svg) return false;
-    return svg.includes('<svg') && svg.includes('<path');
-  }
-
-  return true;
+  return base64.startsWith(PREFIJO_BASE64[tipo]);
 }

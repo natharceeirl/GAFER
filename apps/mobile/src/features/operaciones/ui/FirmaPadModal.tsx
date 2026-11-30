@@ -7,8 +7,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { generarPngFirmaBase64 } from '../model/firma-png';
 import {
-  generarSvgFirmaBase64,
   PuntoFirma,
   tieneTrazosValidos,
   TrazoFirma,
@@ -132,7 +132,7 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
     }
 
     try {
-      const firmaDataUri = generarSvgFirmaBase64(trazos, ANCHO_LIENZO, ALTO_LIENZO);
+      const firmaDataUri = generarPngFirmaBase64(trazos, ANCHO_LIENZO, ALTO_LIENZO);
       handleLimpiar();
       onConfirmar(firmaDataUri);
     } catch (err: unknown) {

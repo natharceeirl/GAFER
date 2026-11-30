@@ -11,13 +11,10 @@ import {
   INSUMOS_CATALOGO_SEMILLA,
   EQUIPOS_CATALOGO_SEMILLA,
 } from './formulario-campo';
-import {
-  decodificarBase64Utf8,
-  esFirmaDataUriValida,
-  generarSvgFirmaBase64,
-} from './firma-svg';
+import { esFirmaDataUriValida } from './firma-svg';
+import { generarPngFirmaBase64 } from './firma-png';
 
-const FIRMA_SVG_VALIDA = generarSvgFirmaBase64([
+const FIRMA_VALIDA = generarPngFirmaBase64([
   [
     { x: 10, y: 20 },
     { x: 80, y: 60 },
@@ -94,7 +91,7 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       observaciones: ['Acceso normal a todas las zonas asignadas'],
       observacionesLibre: 'Cebaderos perimetrales inspeccionados.',
       recomendaciones: ['Mantener despejada la franja de 30 cm de los zócalos'],
-      firma: FIRMA_SVG_VALIDA,
+      firma: FIRMA_VALIDA,
       firmanteNombre: 'Julio Valdivia',
       firmanteCargo: 'Supervisor de Planta',
       certificadoNumero: 'CERT-ALICORP-001-2026',
@@ -305,21 +302,20 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(f.equiposCatalogo).toEqual([equipoCustom]);
     });
 
-    it('genera SVG Base64 real y rechaza firmas simuladas o corruptas en validarCierre (F7)', () => {
-      expect(() => generarSvgFirmaBase64([])).toThrow();
-      expect(() => generarSvgFirmaBase64([[{ x: 1, y: 1 }]])).toThrow();
-      expect(esFirmaDataUriValida(FIRMA_SVG_VALIDA)).toBe(true);
-      const svg = decodificarBase64Utf8(
-        FIRMA_SVG_VALIDA.replace('data:image/svg+xml;base64,', ''),
-      );
-      expect(svg).toContain('<svg');
-      expect(svg).toContain('<path');
+    it('genera un PNG real y rechaza firmas simuladas, SVG o corruptas en validarCierre (F7)', () => {
+      expect(() => generarPngFirmaBase64([])).toThrow();
+      expect(() => generarPngFirmaBase64([[{ x: 1, y: 1 }]])).toThrow();
+      expect(esFirmaDataUriValida(FIRMA_VALIDA)).toBe(true);
+      expect(FIRMA_VALIDA.startsWith('data:image/png;base64,iVBORw0KGgo')).toBe(true);
 
-      const conMock = {
-        ...formularioCompleto(),
-        firma: 'data:image/svg+xml;base64,mockFirmaTrace-1700000000000',
-      };
-      expect(validarCierre(conMock).conformidad).toBeDefined();
+      for (const firma of [
+        'data:image/png;base64,mockFirmaTrace-1700000000000',
+        'data:image/svg+xml;base64,PHN2Zz48cGF0aC8+PC9zdmc+',
+        'data:image/png;base64,AAAAAAAAAAAA',
+      ]) {
+        expect(esFirmaDataUriValida(firma)).toBe(false);
+        expect(validarCierre({ ...formularioCompleto(), firma }).conformidad).toBeDefined();
+      }
     });
 
     it('valida formato ISO calendario AAAA-MM-DD en vencimiento de insumos y fechas de certificado (F9)', () => {
