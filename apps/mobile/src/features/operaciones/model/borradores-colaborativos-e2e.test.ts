@@ -12,6 +12,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   ActaServicioDrt,
+  ActaServicioDrtBorrador,
   ActaServicioDrtSchema,
   ItemEstacionPlanilla,
 } from '@gafer/contracts';
@@ -504,7 +505,7 @@ describe('E2E: Borradores y Trabajo Colaborativo Multi-Técnico (§8.2, GAF-37)'
       campo.observacionesLibre = 'Notas de campo preservadas tras fusión LWW';
       await repo1.guardarCampo(campo, { usuarioId });
 
-      const actaLocal: ActaServicioDrt = {
+      const actaLocal: ActaServicioDrtBorrador = {
         servicioId,
         clienteRazonSocial: 'SAN FERNANDO S.A.',
         sedeDireccion: 'Granja 04, Huaral',
@@ -539,7 +540,7 @@ describe('E2E: Borradores y Trabajo Colaborativo Multi-Técnico (§8.2, GAF-37)'
 
       await repo1.guardarDrt(actaLocal, { usuarioId, tecnicoNombre: 'Juan Quispe' });
 
-      const actaRemota: ActaServicioDrt = {
+      const actaRemota: ActaServicioDrtBorrador = {
         ...actaLocal,
         roedoresDetectados: ['R_RATTUS'],
         cebosConsumidos: 3,

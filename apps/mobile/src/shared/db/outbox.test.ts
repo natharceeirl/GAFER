@@ -461,4 +461,78 @@ describe('OutboxQueue (Móvil Offline-First con sync.v1 - GAP-05)', () => {
       expect(await intentosEnDb(db)).toBe(1);
     });
   });
+
+  describe('operaciones que no se pueden reenviar (Rainherz #29)', () => {
+    const insp = '22222222-2222-2222-2222-22222222cccc';
+    const op = (n: number): OperacionSync => ({
+      ...dummyOperacion,
+      operationId: `11111111-1111-1111-1111-${String(n).padStart(12, '0')}`,
+      agregadoId: insp,
+      payload: { numeroEstacion: n, huboConsumo: false },
+    });
+    async function crearCola() {
+      const { MemorySqliteAdapter, ejecutarMigraciones } = await import('./sqlite');
+      const db = new MemorySqliteAdapter();
+      await ejecutarMigraciones(db);
+      return { db, queue: new OutboxQueue(db) };
+    }
+    const estadoEnDb = async (db: any, id: string) =>
+      (await db.getFirstAsync('SELECT status, last_error_message_sanitized AS error FROM sync_outbox WHERE operation_id = ?;', [id])) as
+        | { status: string; error: string | null }
+        | null;
+
+    it('un rechazo permanente (422) aparta la operación con su motivo y no se reenvía', async () => {
+      const { db, queue } = await crearCola();
+      await queue.encolar(op(1));
+      const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 422, statusText: 'Unprocessable' });
+      await queue.enviarLote('http://api', insp, fetchMock as any);
+
+      expect(queue.obtenerPendientes()).toHaveLength(0);
+      expect(await estadoEnDb(db, op(1).operationId)).toEqual({ status: 'FAILED', error: 'HTTP 422: Unprocessable' });
+      expect(await queue.enviarLote('http://api', insp, fetchMock as any)).toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('un error del servidor (503) sigue como pendiente para reintentar', async () => {
+      const { queue } = await crearCola();
+      await queue.encolar(op(1));
+      const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 503, statusText: 'Unavailable' });
+      await queue.enviarLote('http://api', insp, fetchMock as any);
+      expect(queue.obtenerPendientes()).toHaveLength(1);
+    });
+
+    it('un conflicto que reporta el servidor se cierra y no se reenvía', async () => {
+      const { db, queue } = await crearCola();
+      await queue.encolar(op(1));
+      await queue.encolar(op(2));
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          inspeccionId: insp,
+          procesadas: [op(1).operationId],
+          omitidasIdempotentes: [],
+          conflictos: [{ operationId: op(2).operationId, motivo: 'Prevalece actualización más reciente' }],
+          serverReceivedAt: '2026-09-20T18:00:01.000Z',
+        }),
+      });
+      await queue.enviarLote('http://api', insp, fetchMock as any);
+      expect(queue.obtenerPendientes()).toHaveLength(0);
+      expect((await estadoEnDb(db, op(2).operationId))?.status).toBe('CONFLICT');
+    });
+
+    it('un payload_json corrupto no se envía como {}: se aparta con su error', async () => {
+      const { db, queue } = await crearCola();
+      await queue.encolar(op(1));
+      await queue.encolar(op(2));
+      await db.runAsync('UPDATE sync_outbox SET payload_json = ? WHERE operation_id = ?;', ['{no es json', op(1).operationId]);
+
+      const reabierta = new OutboxQueue(db);
+      await reabierta.inicializar();
+      expect(reabierta.obtenerPendientes().map((r) => r.operacion.operationId)).toEqual([op(2).operationId]);
+      const fila = await estadoEnDb(db, op(1).operationId);
+      expect(fila?.status).toBe('FAILED');
+      expect(fila?.error).toMatch(/corrupto/);
+    });
+  });
 });

@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
   ActaServicioDrt,
+  ActaServicioDrtBorrador,
   ActaServicioDrtSchema,
   ActividadDrt,
   ActividadDrtSchema,
@@ -117,6 +118,19 @@ function fechaActualIso(): string {
   return `${year}-${month}-${day}`;
 }
 
+/** Texto de un campo numérico: vacío mientras el técnico no lo haya llenado. */
+function textoNumero(valor: number | undefined): string {
+  return valor === undefined ? '' : String(valor);
+}
+
+/** Número de un campo: undefined si el texto está vacío o no es un número (no se inventa un 0). */
+function numeroOVacio(texto: string): number | undefined {
+  const limpio = texto.trim().replace(',', '.');
+  if (limpio === '') return undefined;
+  const n = Number(limpio);
+  return Number.isFinite(n) ? n : undefined;
+}
+
 function horaActualIso(): string {
   const d = new Date();
   const hours = String(d.getHours()).padStart(2, '0');
@@ -142,53 +156,33 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
 
   // Inicializar estado del acta con datos guardados previamente o plantilla inicial
-  const servicioIdInicial = borrador?.servicioId || '00000000-0000-0000-0000-000000000001';
+  const servicioIdInicial = borrador?.servicioId ?? '';
 
-  const [acta, setActa] = useState<ActaServicioDrt>(() => {
+  const [acta, setActa] = useState<ActaServicioDrtBorrador>(() => {
     if (borrador?.datosDrt) {
       return borrador.datosDrt;
     }
 
-    const estacionesIniciales: ItemEstacionPlanilla[] = Array.from({ length: 5 }, (_, i) =>
-      crearEstacionDrt(i + 1, {
-        tipoCebo: 'BLOQUE_10G',
-        cantidadGramos: 20,
-        lote: 'L-2026-01',
-        vencimiento: '2026-12-31',
-        estadoFisico: 'BUENAS_CONDICIONES',
-        esInstalacion: false,
-      }),
-    );
-
+    // Nada se completa por defecto: lo que el técnico no llena queda vacío y bloquea el cierre del acta.
     return {
       servicioId: servicioIdInicial,
-      clienteRazonSocial: borrador?.clienteRazonSocial || 'Cliente Asignado',
-      sedeDireccion: borrador?.sedeNombre || 'Sede Principal',
+      clienteRazonSocial: borrador?.clienteRazonSocial ?? '',
+      sedeDireccion: borrador?.sedeNombre ?? '',
       fecha: fechaActualIso(),
-      areaTratadaM2: 500,
-      horaInicio: '08:30',
-      horaTermino: '11:00',
-      primeraVisita: false,
-      actividad: 'MONITOREO',
-      tipoCebo: 'BLOQUE_10G',
-      cebosInstalados: 20,
-      cebosConsumidos: 0,
-      cebosRepuestos: 0,
-      tipoTrampa: 'MECANICA',
-      trampasInstaladas: 5,
-      trampasActivadas: 0,
+      horaInicio: '',
+      horaTermino: '',
       roedoresDetectados: [],
       resultadosRecomendaciones: '',
       observacionesCliente: '',
       firmas: {
-        personalResponsableNombre: usuario ? `${usuario.nombres} ${usuario.apellidos}` : 'Técnico Operador',
-        personalResponsableCargo: usuario?.cargo || 'Técnico Saneamiento',
+        personalResponsableNombre: usuario ? `${usuario.nombres} ${usuario.apellidos}` : '',
+        personalResponsableCargo: usuario?.cargo ?? '',
         clienteConformidadNombre: '',
         clienteConformidadCargo: '',
         fecha: fechaActualIso(),
         responsableNoDisponible: false,
       },
-      planillaEstaciones: estacionesIniciales,
+      planillaEstaciones: [],
       fotos: [],
     };
   });
@@ -255,8 +249,12 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
 
   // Guarda el acta en SQLite. Devuelve false si no quedó en disco (el store expone el error).
   const guardarActa = useCallback(
-    async (actaAGuardar: ActaServicioDrt): Promise<boolean> => {
+    async (actaAGuardar: ActaServicioDrtBorrador): Promise<boolean> => {
       if (estaBloqueadaRef.current || finalizandoRef.current || finalizadoRef.current) {
+        return false;
+      }
+      // Sin visita iniciada no hay a qué servicio asociar el acta: no se guarda bajo un id inventado.
+      if (!actaAGuardar.servicioId) {
         return false;
       }
       const promesa = actualizarDrt(actaAGuardar, {
@@ -623,7 +621,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   };
 
   // Mutadores de campos
-  const actualizarCampoActa = (updater: (prev: ActaServicioDrt) => ActaServicioDrt) => {
+  const actualizarCampoActa = (updater: (prev: ActaServicioDrtBorrador) => ActaServicioDrtBorrador) => {
     if (estaBloqueadaRef.current) return;
     setActa(updater);
   };
@@ -649,10 +647,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
       const estacionesActualizadas = aplicarPrimeraVisita(
         prev.planillaEstaciones,
         esPrimera,
-        {
-          tipoCebo: prev.tipoCebo,
-          cantidadGramos: 20,
-        },
+        { tipoCebo: prev.tipoCebo },
         meta,
       );
       return {
@@ -668,11 +663,20 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     if (estaBloqueadaRef.current) return;
     if (acta.planillaEstaciones.length === 0) return;
     const ref = acta.planillaEstaciones[0];
+    const tipoCebo = ref.tipoCebo || acta.tipoCebo;
+    // Solo se replica lo que el técnico ya declaró en la primera estación: no se completa nada por defecto.
+    if (!tipoCebo || !ref.cantidadGramos || !ref.lote?.trim() || !ref.vencimiento) {
+      Alert.alert(
+        'Complete la primera estación',
+        'Indique tipo de cebo, gramos, lote y vencimiento de la primera estación antes de replicarlos a las demás.',
+      );
+      return;
+    }
     const cebo = {
-      tipoCebo: ref.tipoCebo || acta.tipoCebo || 'BLOQUE_10G',
-      cantidadGramos: ref.cantidadGramos || 20,
-      lote: ref.lote || 'LOTE-001',
-      vencimiento: ref.vencimiento || '2026-12-31',
+      tipoCebo,
+      cantidadGramos: ref.cantidadGramos,
+      lote: ref.lote,
+      vencimiento: ref.vencimiento,
     };
     const meta = metaActualizacionEstacion();
 
@@ -706,6 +710,29 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
       planillaEstaciones: prev.planillaEstaciones.map((est) =>
         est.numero === numero ? actualizarConsumoEstacion(est, huboConsumo, porcentaje, meta) : est,
       ),
+    }));
+  };
+
+  // Texto que el técnico escribe en cada coordenada; la posición solo se guarda cuando están las dos (no se inventan ceros).
+  const [posicionTexto, setPosicionTexto] = useState<Record<number, { x?: string; y?: string }>>({});
+
+  const textoPosicion = (est: ItemEstacionPlanilla, eje: 'x' | 'y'): string =>
+    posicionTexto[est.numero]?.[eje] ?? textoNumero(est.posicion?.[eje]);
+
+  const cambiarPosicionEstacion = (est: ItemEstacionPlanilla, eje: 'x' | 'y', texto: string) => {
+    if (estaBloqueadaRef.current) return;
+    const meta = metaActualizacionEstacion();
+    const escrito = { ...posicionTexto[est.numero], [eje]: texto };
+    setPosicionTexto((prev) => ({ ...prev, [est.numero]: escrito }));
+    const x = numeroOVacio(escrito.x ?? textoNumero(est.posicion?.x));
+    const y = numeroOVacio(escrito.y ?? textoNumero(est.posicion?.y));
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((e) => {
+        if (e.numero !== est.numero) return e;
+        const { posicion: _anterior, ...resto } = e;
+        return x !== undefined && y !== undefined ? { ...resto, posicion: { x, y }, ...meta } : { ...resto, ...meta };
+      }),
     }));
   };
 
@@ -794,11 +821,6 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
       for (let i = 1; i <= cantidad; i++) {
         nuevas.push(
           crearEstacionDrt(ultimoNumero + i, {
-            tipoCebo: ref?.tipoCebo || prev.tipoCebo || 'BLOQUE_10G',
-            cantidadGramos: ref?.cantidadGramos || 20,
-            lote: ref?.lote || 'L-2026-01',
-            vencimiento: ref?.vencimiento || '2026-12-31',
-            estadoFisico: 'BUENAS_CONDICIONES',
             esInstalacion: !!prev.primeraVisita,
             ...meta,
           }),
@@ -906,9 +928,9 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                 <TextInput
                   style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
                   editable={!estaBloqueada}
-                  value={acta.areaTratadaM2 ? String(acta.areaTratadaM2) : ''}
+                  value={textoNumero(acta.areaTratadaM2)}
                   keyboardType="numeric"
-                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, areaTratadaM2: Number(t) || 0 }))}
+                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, areaTratadaM2: numeroOVacio(t) }))}
                   placeholder="Ej. 1200"
                 />
               </View>
@@ -987,9 +1009,9 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                 <TextInput
                   style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
                   editable={!estaBloqueada}
-                  value={String(acta.cebosInstalados)}
+                  value={textoNumero(acta.cebosInstalados)}
                   keyboardType="numeric"
-                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, cebosInstalados: Number(t) || 0 }))}
+                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, cebosInstalados: numeroOVacio(t) }))}
                 />
               </View>
               <View style={styles.columnaTres}>
@@ -997,9 +1019,9 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                 <TextInput
                   style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
                   editable={!estaBloqueada}
-                  value={String(acta.cebosConsumidos)}
+                  value={textoNumero(acta.cebosConsumidos)}
                   keyboardType="numeric"
-                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, cebosConsumidos: Number(t) || 0 }))}
+                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, cebosConsumidos: numeroOVacio(t) }))}
                 />
               </View>
               <View style={styles.columnaTres}>
@@ -1007,9 +1029,9 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                 <TextInput
                   style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
                   editable={!estaBloqueada}
-                  value={String(acta.cebosRepuestos)}
+                  value={textoNumero(acta.cebosRepuestos)}
                   keyboardType="numeric"
-                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, cebosRepuestos: Number(t) || 0 }))}
+                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, cebosRepuestos: numeroOVacio(t) }))}
                 />
               </View>
             </View>
@@ -1054,9 +1076,9 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                 <TextInput
                   style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
                   editable={!estaBloqueada}
-                  value={String(acta.trampasInstaladas)}
+                  value={textoNumero(acta.trampasInstaladas)}
                   keyboardType="numeric"
-                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, trampasInstaladas: Number(t) || 0 }))}
+                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, trampasInstaladas: numeroOVacio(t) }))}
                 />
               </View>
               <View style={styles.columnaInput}>
@@ -1064,9 +1086,9 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                 <TextInput
                   style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
                   editable={!estaBloqueada}
-                  value={String(acta.trampasActivadas)}
+                  value={textoNumero(acta.trampasActivadas)}
                   keyboardType="numeric"
-                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, trampasActivadas: Number(t) || 0 }))}
+                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, trampasActivadas: numeroOVacio(t) }))}
                 />
               </View>
             </View>
@@ -1407,7 +1429,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                         style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
                         editable={!estaBloqueada}
                         value={est.vencimiento || ''}
-                        placeholder="2026-12-31"
+                        placeholder="AAAA-MM-DD"
                         onChangeText={(t) => cambiarDatoEstacion(est.numero, 'vencimiento', t)}
                       />
                     </View>
@@ -1445,6 +1467,61 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                       );
                     })}
                   </View>
+
+                  {/* Mapa Murino (GAF-62): lo que el técnico declara aquí viaja con la estación y llena el mapa */}
+                  <Text style={styles.campoEtiqueta}>Tipo de estación:</Text>
+                  <View style={styles.chipsContenedorCompacto}>
+                    {(['CEBO_RATICIDA', 'TRAMPA_MECANICA'] as const).map((tipo) => {
+                      const activo = est.tipoEstacion === tipo;
+                      return (
+                        <TouchableOpacity
+                          key={`tipo-${est.numero}-${tipo}`}
+                          testID={`chip-estacion-tipo-${est.numero}-${tipo}`}
+                          style={[styles.chipCompacto, activo && styles.chipCompactoActivoVerde]}
+                          disabled={estaBloqueada}
+                          onPress={() => cambiarDatoEstacion(est.numero, 'tipoEstacion', tipo)}
+                        >
+                          <Text style={[styles.chipCompactoTexto, activo && styles.chipCompactoTextoActivo]}>
+                            {tipo === 'CEBO_RATICIDA' ? 'Cebo raticida' : 'Trampa mecánica'}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <View style={styles.filaInputs}>
+                    <View style={styles.columnaInput}>
+                      <Text style={styles.campoEtiqueta}>Posición X en el plano:</Text>
+                      <TextInput
+                        testID={`input-estacion-pos-x-${est.numero}`}
+                        style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
+                        editable={!estaBloqueada}
+                        keyboardType="numeric"
+                        value={textoPosicion(est, 'x')}
+                        onChangeText={(t) => cambiarPosicionEstacion(est, 'x', t)}
+                      />
+                    </View>
+                    <View style={styles.columnaInput}>
+                      <Text style={styles.campoEtiqueta}>Posición Y en el plano:</Text>
+                      <TextInput
+                        testID={`input-estacion-pos-y-${est.numero}`}
+                        style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
+                        editable={!estaBloqueada}
+                        keyboardType="numeric"
+                        value={textoPosicion(est, 'y')}
+                        onChangeText={(t) => cambiarPosicionEstacion(est, 'y', t)}
+                      />
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    testID={`toggle-estacion-retirada-${est.numero}`}
+                    style={[styles.chipCompacto, est.retirada && styles.chipCompactoActivoNaranja]}
+                    disabled={estaBloqueada}
+                    onPress={() => cambiarDatoEstacion(est.numero, 'retirada', !est.retirada)}
+                  >
+                    <Text style={[styles.chipCompactoTexto, est.retirada && styles.chipCompactoTextoActivo]}>
+                      {est.retirada ? '✓ Estación retirada en esta visita' : 'Marcar como retirada'}
+                    </Text>
+                  </TouchableOpacity>
 
                   {/* Consumo (§5.1) */}
                   {!esPrimera ? (

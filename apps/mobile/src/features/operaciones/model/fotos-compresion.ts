@@ -345,12 +345,12 @@ export function extensionFirmaPorMime(mimeType: string): 'svg' | 'png' | 'jpg' {
 
 /**
  * Genera la ruta relativa canónica para una firma según la jerarquía de §5.3,
- * coherente con el formato real del archivo (por defecto SVG de FirmaPadModal).
+ * coherente con el formato real del archivo (por defecto PNG de FirmaPadModal).
  */
 export function generarRutaFirma(
   inspectionId: string,
   fileId: string,
-  mimeType: string = 'image/svg+xml',
+  mimeType: string = 'image/png',
 ): string {
   const ext = extensionFirmaPorMime(mimeType);
   return `inspections/INS_${inspectionId}/signatures/SIG_${fileId}.${ext}`;

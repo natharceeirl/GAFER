@@ -8,7 +8,7 @@
  */
 
 import { create } from 'zustand';
-import { ActaServicioDrt } from '@gafer/contracts';
+import { ActaServicioDrt, ActaServicioDrtBorrador } from '@gafer/contracts';
 import { BorradorRepository } from './borrador-repository';
 import { ConfigServicioBorrador, FormularioCampo } from './formulario-campo';
 
@@ -35,7 +35,7 @@ export interface BorradorInspeccion {
   numeroOrden?: string;
   servicioTipo?: string;
   configServicio?: ConfigServicioBorrador;
-  datosDrt?: ActaServicioDrt;
+  datosDrt?: ActaServicioDrtBorrador;
   datosCampo?: FormularioCampo;
   actualizadoEn?: string;
   guardadoPor?: {
@@ -70,13 +70,13 @@ interface BorradorStore {
   /** Devuelve false si no hay borrador activo o si no se pudo guardar en disco. */
   actualizarObservaciones: (observaciones: string) => Promise<boolean>;
   /** Guarda el acta DRT en disco y luego la muestra. Devuelve false si no se pudo guardar. */
-  actualizarDrt: (acta: ActaServicioDrt, metadata?: MetadataBorrador) => Promise<boolean>;
+  actualizarDrt: (acta: ActaServicioDrtBorrador, metadata?: MetadataBorrador) => Promise<boolean>;
   /** Guarda el formulario de campo en disco y luego lo muestra. Devuelve false si no se pudo guardar. */
   actualizarCampo: (formulario: FormularioCampo, metadata?: MetadataBorrador) => Promise<boolean>;
   /** Fusiona de forma atómica un acta remota (LWW) en SQLite y refresca el borrador activo en memoria (§8.2). */
   fusionarBorradorRemoto: (
     servicioId: string,
-    actaRemota: ActaServicioDrt,
+    actaRemota: ActaServicioDrtBorrador,
     metadata?: MetadataBorrador,
   ) => Promise<BorradorInspeccion | null>;
   /** Bloquea durablemente la inspección en SQLite y refleja el modo solo lectura en el borrador activo (§8.2). */
@@ -266,10 +266,11 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     revisionEstado += 1;
     const repo = new BorradorRepository();
     const resultado = await repo.finalizarYEncolarDrt(acta, usuarioId, undefined, opciones);
+    const restante = await repo.obtenerPorServicioId(acta.servicioId, usuarioId).catch(() => null);
 
     revisionEstado += 1;
     set({
-      borrador: null,
+      borrador: restante,
       colaEnvioPendiente: true,
       errorPersistencia: null,
     });
@@ -281,10 +282,13 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     revisionEstado += 1;
     const repo = new BorradorRepository();
     const resultado = await repo.finalizarYEncolarCampo(formulario, usuarioId);
+    // Solo se quitó la sección cerrada: si el servicio tiene también la otra (acta DRT o formulario de campo),
+    // su borrador sigue en disco y en pantalla.
+    const restante = await repo.obtenerPorServicioId(formulario.servicioId, usuarioId).catch(() => null);
 
     revisionEstado += 1;
     set({
-      borrador: null,
+      borrador: restante,
       colaEnvioPendiente: true,
       errorPersistencia: null,
     });

@@ -56,7 +56,7 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['PATCH /api/mantenimiento/personal/:id/desactivar', 'A'],
   ['PATCH /api/mantenimiento/personal/:id/activar', 'A'],
   ['PATCH /api/mantenimiento/personal/:id/clave', 'A'],
-  ['POST /api/mantenimiento/storage/upload-url', 'A'],
+  ['POST /api/mantenimiento/storage/upload-url', 'AT'],
   ['POST /api/mantenimiento/storage/download-url', 'AT'],
   ['GET /api/mantenimiento/catalogos-texto', 'AST'],
   ['GET /api/mantenimiento/catalogos-texto/:id', 'AST'],
@@ -69,6 +69,7 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['POST /api/operaciones/inspecciones', 'AST'],
   ['GET /api/operaciones/inspecciones', 'AST'],
   ['GET /api/operaciones/inspecciones/mis-servicios', 'AST'],
+  ['GET /api/operaciones/inspecciones/solicitudes-correccion', 'AS'],
   ['GET /api/operaciones/inspecciones/:id', 'AST'],
   ['POST /api/operaciones/inspecciones/:id/cerrar', 'AST'],
   ['POST /api/operaciones/inspecciones/:id/solicitar-correccion', 'AST'],
@@ -177,7 +178,12 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
 
   it('el Técnico no escribe en Mantenimiento y el Supervisor solo escribe en catálogos de texto', () => {
     const escrituras = rutas.filter(
-      (r) => r.ruta.startsWith('/api/mantenimiento/') && r.metodo !== 'GET' && !r.ruta.endsWith('/storage/download-url'),
+      (r) =>
+        r.ruta.startsWith('/api/mantenimiento/') &&
+        r.metodo !== 'GET' &&
+        !r.ruta.endsWith('/storage/download-url') &&
+        // El técnico sube sus fotos y firmas; el controlador limita su clave a inspections/INS_<id>/photos|signatures.
+        !r.ruta.endsWith('/storage/upload-url'),
     );
 
     for (const ruta of escrituras) {

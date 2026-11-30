@@ -3,6 +3,7 @@ import {
   ItemEstacionPlanilla,
   FotoEvidenciaDrt,
   ActaServicioDrt,
+  ActaServicioDrtBorrador,
 } from '@gafer/contracts';
 import {
   fusionarEstacionesLww,
@@ -301,7 +302,7 @@ describe('Trabajo Colaborativo Multi-Técnico y Resolución de Conflictos LWW (�
     });
 
     it('preserva una firma manuscrita local válida (Base64 o archivo local) si el acta remota marca responsableNoDisponible: true (F4)', () => {
-      const base: ActaServicioDrt = {
+      const base: ActaServicioDrtBorrador = {
         servicioId: 'a0000000-0000-0000-0000-000000000002',
         clienteRazonSocial: 'ALICORP S.A.A.',
         sedeDireccion: 'Planta Callao',
@@ -332,7 +333,7 @@ describe('Trabajo Colaborativo Multi-Técnico y Resolución de Conflictos LWW (�
         fotos: [],
       };
 
-      const remotaAusente: ActaServicioDrt = {
+      const remotaAusente: ActaServicioDrtBorrador = {
         ...base,
         firmas: {
           ...base.firmas,
@@ -350,7 +351,7 @@ describe('Trabajo Colaborativo Multi-Técnico y Resolución de Conflictos LWW (�
       expect(resBase64.acta.firmas.responsableNoDisponible).toBe(false);
 
       // Caso 2: firma local respaldada por archivo (§13.2 / PR #36)
-      const localConArchivo: ActaServicioDrt = {
+      const localConArchivo: ActaServicioDrtBorrador = {
         ...base,
         firmas: {
           ...base.firmas,
@@ -367,7 +368,7 @@ describe('Trabajo Colaborativo Multi-Técnico y Resolución de Conflictos LWW (�
     });
 
     it('es idempotente al fusionar observaciones/recomendaciones y no descarta roedoresDetectados ni contadores remotos (F7)', () => {
-      const local: ActaServicioDrt = {
+      const local: ActaServicioDrtBorrador = {
         servicioId: 'a0000000-0000-0000-0000-000000000003',
         clienteRazonSocial: 'GLORIA S.A.',
         sedeDireccion: 'Huachipa',
@@ -398,7 +399,7 @@ describe('Trabajo Colaborativo Multi-Técnico y Resolución de Conflictos LWW (�
         actualizadoEn: '2026-11-03T09:00:00Z',
       };
 
-      const remota: ActaServicioDrt = {
+      const remota: ActaServicioDrtBorrador = {
         ...local,
         cebosInstalados: 30,
         cebosConsumidos: 6,

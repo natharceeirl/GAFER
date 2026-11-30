@@ -8,8 +8,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { generarPngFirmaBase64 } from '../model/firma-png';
 import {
-  generarSvgFirmaBase64,
   PuntoFirma,
   tieneTrazosValidos,
   TrazoFirma,
@@ -87,7 +87,7 @@ function limitarPunto(x: number, y: number): PuntoFirma {
  * Modal táctil unificado de captura de firma de conformidad en campo (§13, GAF-34/GAF-36).
  * Soporta tanto la interfaz directa (`onConfirmar`/`onCancelar` de FormularioCampoScreen)
  * como la interfaz con opción de ausencia (`onGuardar`/`onCerrar` de FormularioDrtScreen).
- * Serializa trazos reales a `data:image/svg+xml;base64,...` sin usar el global Node `Buffer`.
+ * Serializa trazos reales a un PNG `data:image/png;base64,...` sin usar el global Node `Buffer`.
  */
 export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
   visible,
@@ -211,7 +211,7 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
     }
 
     try {
-      const firmaDataUri = generarSvgFirmaBase64(trazos, ANCHO_LIENZO, ALTO_LIENZO);
+      const firmaDataUri = generarPngFirmaBase64(trazos, ANCHO_LIENZO, ALTO_LIENZO);
       if (onGuardar) {
         await onGuardar({
           firmaBase64: firmaDataUri,

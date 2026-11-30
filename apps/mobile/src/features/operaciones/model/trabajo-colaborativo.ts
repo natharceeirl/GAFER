@@ -10,7 +10,7 @@
  */
 
 import {
-  ActaServicioDrt,
+  ActaServicioDrtBorrador,
   ItemEstacionPlanilla,
   FotoEvidenciaDrt,
 } from '@gafer/contracts';
@@ -163,7 +163,7 @@ const ESTADOS_INSPECCION_BLOQUEADOS = new Set([
 
 const SYNC_STATUS_BLOQUEADOS = new Set(['LOCKED', 'CLOSED']);
 
-function tieneFirmaManuscrita(firmas?: ActaServicioDrt['firmas']): boolean {
+function tieneFirmaManuscrita(firmas?: ActaServicioDrtBorrador['firmas']): boolean {
   if (!firmas) return false;
   const tieneBase64 = Boolean(
     firmas.firmaDigitalBase64 && firmas.firmaDigitalBase64.trim().length > 0,
@@ -187,10 +187,12 @@ function fusionarTextoColaborativo(textoLocal?: string, textoRemoto?: string): s
 }
 
 function fusionarContador(
-  valorLocal: number,
+  valorLocal: number | undefined,
   valorRemoto: number | undefined,
   diffActa: number,
-): number {
+): number | undefined {
+  // Un contador que nadie declaró sigue sin declarar: no se completa con 0.
+  if (valorLocal === undefined) return valorRemoto;
   if (valorRemoto === undefined) return valorLocal;
   if (diffActa > 0) return valorRemoto;
   if (diffActa < 0) return valorLocal;
@@ -201,7 +203,7 @@ function fusionarContador(
  * Evalúa si una inspección está bloqueada para edición de campo (§8.2).
  */
 export function verificarBloqueoInspeccion(
-  acta: Partial<ActaServicioDrt> & {
+  acta: Partial<ActaServicioDrtBorrador> & {
     bloqueada?: boolean;
     syncStatus?: string;
     estado?: string;
@@ -232,9 +234,9 @@ export function verificarBloqueoInspeccion(
  * - Bloquea el acta resultante si cualquiera de las dos fue cerrada (§8.2).
  */
 export function fusionarActasColaborativas(
-  actaLocal: ActaServicioDrt,
-  actaRemota: ActaServicioDrt,
-): { acta: ActaServicioDrt; conflictos: ConflictoEstacionResuelto[]; fueBloqueada: boolean } {
+  actaLocal: ActaServicioDrtBorrador,
+  actaRemota: ActaServicioDrtBorrador,
+): { acta: ActaServicioDrtBorrador; conflictos: ConflictoEstacionResuelto[]; fueBloqueada: boolean } {
   // 1. Verificar si alguna fue cerrada
   const bloqueoLocal = verificarBloqueoInspeccion(actaLocal);
   const bloqueoRemoto = verificarBloqueoInspeccion(actaRemota);
@@ -282,7 +284,7 @@ export function fusionarActasColaborativas(
     actaRemota.resultadosRecomendaciones,
   );
 
-  const actaResultado: ActaServicioDrt = {
+  const actaResultado: ActaServicioDrtBorrador = {
     ...actaLocal,
     cebosInstalados: fusionarContador(actaLocal.cebosInstalados, actaRemota.cebosInstalados, diffActa),
     cebosConsumidos: fusionarContador(actaLocal.cebosConsumidos, actaRemota.cebosConsumidos, diffActa),

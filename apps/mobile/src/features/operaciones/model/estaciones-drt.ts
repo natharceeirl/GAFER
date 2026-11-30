@@ -84,20 +84,25 @@ export function crearEstacionDrt(
   return {
     numero,
     estado: config?.estado ?? 'SIN_ACTIVIDAD',
-    tipoCebo: config?.tipoCebo ?? 'BLOQUE_10G',
-    cantidadGramos: config?.cantidadGramos ?? 20,
-    lote: config?.lote ?? 'LOTE-001',
-    vencimiento: config?.vencimiento ?? '2026-12-31',
+    // Cebo, lote, vencimiento y estado físico los declara el técnico: nada se inventa.
+    tipoCebo: config?.tipoCebo,
+    cantidadGramos: config?.cantidadGramos,
+    lote: config?.lote ?? '',
+    vencimiento: config?.vencimiento,
     huboConsumo: config?.huboConsumo ?? false,
     porcentajeConsumo: config?.porcentajeConsumo ?? 0,
     consumoGramos: config?.consumoGramos ?? 0,
     repuestoGramos: config?.repuestoGramos ?? 0,
     cantidadReposicion: config?.cantidadReposicion ?? 0,
-    estadoFisico: config?.estadoFisico ?? 'BUENAS_CONDICIONES',
+    estadoFisico: config?.estadoFisico,
     esInstalacion: config?.esInstalacion ?? false,
     observaciones: config?.observaciones ?? '',
     ...(config?.actualizadoEn !== undefined ? { actualizadoEn: config.actualizadoEn } : {}),
     ...(config?.actualizadoPor !== undefined ? { actualizadoPor: config.actualizadoPor } : {}),
+    ...(config?.planoId ? { planoId: config.planoId } : {}),
+    ...(config?.posicion ? { posicion: config.posicion } : {}),
+    ...(config?.tipoEstacion ? { tipoEstacion: config.tipoEstacion } : {}),
+    ...(config?.retirada ? { retirada: true } : {}),
   };
 }
 
@@ -131,14 +136,14 @@ export function aplicarPrimeraVisita(
           repuestoGramos: 0,
           cantidadReposicion: 0,
           estado: 'SIN_ACTIVIDAD',
-          estadoFisico: est.estadoFisico || 'BUENAS_CONDICIONES',
-          tipoCebo: est.tipoCebo?.trim() ? est.tipoCebo : (ceboDefecto?.tipoCebo ?? 'BLOQUE_10G'),
+          estadoFisico: est.estadoFisico,
+          tipoCebo: est.tipoCebo?.trim() ? est.tipoCebo : ceboDefecto?.tipoCebo,
           cantidadGramos:
             est.cantidadGramos !== undefined && est.cantidadGramos > 0
               ? est.cantidadGramos
-              : (ceboDefecto?.cantidadGramos ?? 20),
-          lote: est.lote?.trim() ? est.lote : (ceboDefecto?.lote ?? 'LOTE-001'),
-          vencimiento: est.vencimiento?.trim() ? est.vencimiento : (ceboDefecto?.vencimiento ?? '2026-12-31'),
+              : ceboDefecto?.cantidadGramos,
+          lote: est.lote?.trim() ? est.lote : (ceboDefecto?.lote ?? ''),
+          vencimiento: est.vencimiento?.trim() ? est.vencimiento : ceboDefecto?.vencimiento,
         },
         metaResuelta,
       );
@@ -187,7 +192,8 @@ export function actualizarConsumoEstacion(
   }
 
   const p = porcentaje;
-  const gramosBase = estacion.cantidadGramos ?? 20;
+  // Sin cantidad declarada no se inventa una base: el consumo en gramos queda en 0 hasta que el técnico la indique.
+  const gramosBase = estacion.cantidadGramos ?? 0;
   const cGramos = calcularConsumoGramos(gramosBase, p);
 
   return sellarActualizacionEstacion(
@@ -369,6 +375,10 @@ export function validarEstacionesPlanilla(
       errores.push(`Estación #${est.numero}: Debe especificar una fecha de vencimiento válida (YYYY-MM-DD).`);
     }
 
+    if (est.esInstalacion && !est.tipoEstacion) {
+      errores.push(`Estación #${est.numero}: Debe indicar el tipo de estación (cebo raticida o trampa mecánica) al instalarla.`);
+    }
+
     if (!est.estadoFisico) {
       errores.push(`Estación #${est.numero}: Debe registrar el estado físico (Buenas / Malas condiciones).`);
     }
@@ -442,14 +452,19 @@ export function construirPayloadEstacionSync(
     numeroEstacion: est.numero,
     huboConsumo,
     porcentajeConsumo: huboConsumo ? (est.porcentajeConsumo ?? 0) : 0,
-    cantidadGramos: est.cantidadGramos ?? 20,
+    cantidadGramos: est.cantidadGramos,
     consumoGramos: huboConsumo ? (est.consumoGramos ?? 0) : 0,
     cantidadReposicion: est.cantidadReposicion ?? est.repuestoGramos ?? 0,
-    tipoCebo: est.tipoCebo ?? 'BLOQUE_10G',
-    lote: est.lote ?? 'LOTE-DEFAULT',
-    vencimiento: est.vencimiento ?? '2026-12-31',
-    estadoFisico: est.estadoFisico ?? 'BUENAS_CONDICIONES',
+    tipoCebo: est.tipoCebo,
+    lote: est.lote,
+    vencimiento: est.vencimiento,
+    estadoFisico: est.estadoFisico,
     esInstalacion,
+    // Mapa Murino: solo lo que el técnico declaró (planoId, posición, tipo de estación, retiro).
+    ...(est.planoId ? { planoId: est.planoId } : {}),
+    ...(est.posicion ? { posicion: est.posicion } : {}),
+    ...(est.tipoEstacion ? { tipoEstacion: est.tipoEstacion } : {}),
+    ...(est.retirada ? { retirada: true } : {}),
     colorIcono,
     ...(esInstalacion ? { colorAura: 'SIN_COLOR' as const } : {}),
     observaciones: est.observaciones ?? '',

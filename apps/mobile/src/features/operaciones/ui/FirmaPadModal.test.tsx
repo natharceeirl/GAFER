@@ -63,7 +63,7 @@ describe('FirmaPadModal (Prioridad 0a, F3, F4, F10)', () => {
     expect(onGuardar).toHaveBeenCalledTimes(1);
     const resultado = onGuardar.mock.calls[0][0];
     expect(resultado.responsableNoDisponible).toBe(false);
-    expect(resultado.firmaBase64).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect(resultado.firmaBase64).toMatch(/^data:image\/png;base64,/);
     expect(esFirmaDataUriValida(resultado.firmaBase64)).toBe(true);
     expect(onCerrar).toHaveBeenCalledTimes(1);
   });
