@@ -15,7 +15,7 @@ import {
   INSUMOS_CATALOGO_SEMILLA,
   EQUIPOS_CATALOGO_SEMILLA,
 } from './formulario-campo';
-import { generarSvgFirmaBase64 } from './firma-svg';
+import { generarPngFirmaBase64 } from './firma-png';
 
 const SERVICIO_UUID = 'd1111111-1111-4000-8000-000000000001';
 const TECNICO_UUID = '33333333-3333-4000-8000-000000000001';
@@ -139,11 +139,11 @@ describe('Flujo de Inspección Móvil de Punta a Punta (DoD GAF-34)', () => {
     formulario.observacionesLibre = 'Monitoreo preventivo ejecutado según cronograma mensual.';
     formulario.recomendaciones = ['Mantener despejada la franja de 30 cm de los zócalos'];
 
-    // Bloque 7: Conformidad del cliente con firma real SVG en Base64
+    // Bloque 7: Conformidad del cliente con firma real PNG en Base64
     formulario.responsableNoDisponible = false;
     formulario.firmanteNombre = 'Carlos Paredes';
     formulario.firmanteCargo = 'Jefe de Seguridad y Calidad';
-    formulario.firma = generarSvgFirmaBase64([
+    formulario.firma = generarPngFirmaBase64([
       [
         { x: 15, y: 80 },
         { x: 90, y: 40 },
@@ -191,7 +191,7 @@ describe('Flujo de Inspección Móvil de Punta a Punta (DoD GAF-34)', () => {
     expect(payload.clienteRazon).toBe('ALICORP S.A.A.');
     expect(payload.insumos[0].lote).toBe('L-ALICORP-2026-X');
     expect(payload.insumos[0].cantidad).toBe('12');
-    expect(payload.firma).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect(payload.firma).toMatch(/^data:image\/png;base64,/);
     expect(payload.certificadoNumero).toBe('CERT-ALICORP-CALLAO-042-2026');
 
     // 9. Mapeo al contrato estándar CerrarInspeccion (@gafer/contracts)

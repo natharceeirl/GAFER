@@ -34,7 +34,7 @@ import {
   generarRutaFoto,
   generarRutaFirma,
 } from './fotos-compresion';
-import { generarSvgFirmaBase64 } from './firma-svg';
+import { generarPngFirmaBase64 } from './firma-png';
 
 function crearCompresorE2e(): CompresorImagenPort {
   return {
@@ -121,7 +121,7 @@ describe('E2E: Fotos con Compresión C15 y Firma en Pantalla (GAF-36)', () => {
         'inspections/INS_srv-100/photos/PH_foto-999.jpg',
       );
       expect(generarRutaFirma('srv-100', 'sig-888')).toBe(
-        'inspections/INS_srv-100/signatures/SIG_sig-888.svg',
+        'inspections/INS_srv-100/signatures/SIG_sig-888.png',
       );
       expect(generarRutaFirma('srv-100', 'sig-888', 'image/png')).toBe(
         'inspections/INS_srv-100/signatures/SIG_sig-888.png',
@@ -157,8 +157,8 @@ describe('E2E: Fotos con Compresión C15 y Firma en Pantalla (GAF-36)', () => {
       expect(filaDb?.upload_status).toBe('PENDING');
     });
 
-    it('guarda firma SVG del cliente en pantalla con flag pinned = 1, extensión .svg y estado PENDING', async () => {
-      const firmaSvgBase64 = generarSvgFirmaBase64([
+    it('guarda firma PNG del cliente en pantalla con flag pinned = 1, extensión .png y estado PENDING', async () => {
+      const firmaSvgBase64 = generarPngFirmaBase64([
         [
           { x: 15, y: 70 },
           { x: 140, y: 50 },
@@ -175,9 +175,9 @@ describe('E2E: Fotos con Compresión C15 y Firma en Pantalla (GAF-36)', () => {
 
       expect(firmaGuardada.file_type).toBe('SIGNATURE');
       expect(firmaGuardada.pinned).toBe(1);
-      expect(firmaGuardada.mime_type).toBe('image/svg+xml');
+      expect(firmaGuardada.mime_type).toBe('image/png');
       expect(firmaGuardada.upload_status).toBe('PENDING');
-      expect(firmaGuardada.local_path_relative).toMatch(/\/signatures\/SIG_.*\.svg$/);
+      expect(firmaGuardada.local_path_relative).toMatch(/\/signatures\/SIG_.*\.png$/);
       expect(await fs.existe(firmaGuardada.local_path_relative)).toBe(true);
 
       const filaDb = await archivosRepo.obtenerPorId(firmaGuardada.file_id);
@@ -278,7 +278,7 @@ describe('E2E: Fotos con Compresión C15 y Firma en Pantalla (GAF-36)', () => {
         actorId: tecnicoId,
       });
 
-      const firmaSvgBase64 = generarSvgFirmaBase64([
+      const firmaSvgBase64 = generarPngFirmaBase64([
         [
           { x: 25, y: 80 },
           { x: 180, y: 40 },
@@ -390,7 +390,7 @@ describe('E2E: Fotos con Compresión C15 y Firma en Pantalla (GAF-36)', () => {
       expect(firmas).toHaveLength(1);
       expect(firmas[0].upload_status).toBe('PENDING');
       expect(firmas[0].pinned).toBe(1);
-      expect(firmas[0].mime_type).toBe('image/svg+xml');
+      expect(firmas[0].mime_type).toBe('image/png');
 
       for (const archivo of archivos) {
         expect(await fs.existe(archivo.local_path_relative)).toBe(true);

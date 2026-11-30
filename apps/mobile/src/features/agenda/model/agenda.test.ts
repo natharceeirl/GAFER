@@ -288,7 +288,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       const borrador = useBorradorStore.getState().borrador;
       expect(borrador).not.toBeNull();
       expect(borrador?.numeroOrden).toBe('CONTINGENCIA');
-      expect(ActaServicioDrtSchema.shape.servicioId.safeParse(borrador?.servicioId).success).toBe(true);
+      expect(ActaServicioDrtSchema.innerType().shape.servicioId.safeParse(borrador?.servicioId).success).toBe(true);
     });
 
     it('todas las visitas semilla de cargarAgenda cumplen con UUID válido en servicioId y VisitaProgramadaSchema (F3)', async () => {
@@ -299,7 +299,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       expect(items.length).toBeGreaterThan(0);
       for (const item of items) {
         expect(VisitaProgramadaSchema.safeParse(item).success).toBe(true);
-        expect(ActaServicioDrtSchema.shape.servicioId.safeParse(item.servicioId).success).toBe(true);
+        expect(ActaServicioDrtSchema.innerType().shape.servicioId.safeParse(item.servicioId).success).toBe(true);
       }
     });
   });

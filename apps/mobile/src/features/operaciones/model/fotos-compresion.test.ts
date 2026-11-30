@@ -267,7 +267,7 @@ describe('Compresión y Procesamiento de Fotos (§13.1, Decisión C15)', () => {
         `inspections/INS_${inspId}/photos/PH_${fileId}.jpg`,
       );
       expect(generarRutaFirma(inspId, fileId)).toBe(
-        `inspections/INS_${inspId}/signatures/SIG_${fileId}.svg`,
+        `inspections/INS_${inspId}/signatures/SIG_${fileId}.png`,
       );
       expect(generarRutaFirma(inspId, fileId, 'image/svg+xml')).toBe(
         `inspections/INS_${inspId}/signatures/SIG_${fileId}.svg`,

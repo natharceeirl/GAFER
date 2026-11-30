@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { OperacionSyncSchema, PayloadEstacionSyncSchema } from '@gafer/contracts';
+import { OperacionSyncSchema, PayloadEstacionSyncSchema, type ActaServicioDrtBorrador } from '@gafer/contracts';
 import { flushMicrotasks, AlertButtonLike } from '../../../test-utils/rn-test-harness';
 
 const { testRuntime, rnTools } = await vi.hoisted(async () => {
@@ -45,6 +45,61 @@ async function prepararBorradorActivo(servicioId = SERVICIO_UUID) {
     clienteRazonSocial: 'ALICORP S.A.A.',
     sedeNombre: 'PLANTA_CALLAO',
     numeroOrden: 'ORD-2026-001',
+    servicioTipo: 'DESRATIZACION_DRT',
+  });
+}
+
+/** Acta llenada por el técnico: el formulario no trae ningún valor de fábrica, así que las pruebas la completan. */
+async function llenarActaCompleta() {
+  const borrador = useBorradorStore.getState().borrador!;
+  const acta: ActaServicioDrtBorrador = {
+    servicioId: borrador.servicioId,
+    clienteRazonSocial: borrador.clienteRazonSocial ?? 'ALICORP S.A.A.',
+    sedeDireccion: borrador.sedeNombre ?? 'PLANTA_CALLAO',
+    fecha: '2026-11-03',
+    areaTratadaM2: 640,
+    horaInicio: '08:15',
+    horaTermino: '10:40',
+    actividad: 'MONITOREO',
+    tipoCebo: 'BLOQUE_10G',
+    cebosInstalados: 12,
+    cebosConsumidos: 0,
+    cebosRepuestos: 0,
+    tipoTrampa: 'MECANICA',
+    trampasInstaladas: 3,
+    trampasActivadas: 0,
+    roedoresDetectados: [],
+    resultadosRecomendaciones: '',
+    observacionesCliente: '',
+    fotos: [],
+    firmas: {
+      personalResponsableNombre: 'Juan Perez',
+      personalResponsableCargo: 'TECNICO_OPERADOR',
+      clienteConformidadNombre: '',
+      clienteConformidadCargo: '',
+      responsableNoDisponible: false,
+      fecha: '2026-11-03',
+    },
+    planillaEstaciones: [1, 2].map((numero) => ({
+      numero,
+      estado: 'SIN_ACTIVIDAD' as const,
+      tipoCebo: 'BLOQUE_10G',
+      cantidadGramos: 20,
+      lote: 'L-TEST-01',
+      vencimiento: '2027-06-30',
+      estadoFisico: 'BUENAS_CONDICIONES' as const,
+      huboConsumo: false,
+      porcentajeConsumo: 0 as const,
+      consumoGramos: 0,
+      repuestoGramos: 0,
+      cantidadReposicion: 0,
+      esInstalacion: false,
+    })),
+  };
+  await useBorradorStore.getState().actualizarDrt(acta, {
+    usuarioId: TECNICO_UUID,
+    clienteRazonSocial: acta.clienteRazonSocial,
+    sedeNombre: acta.sedeDireccion,
     servicioTipo: 'DESRATIZACION_DRT',
   });
 }
@@ -109,6 +164,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
 
   it('permite registrar gramos de consumo y de repuesto de forma independiente por estación (F4)', async () => {
     await prepararBorradorActivo();
+    await llenarActaCompleta();
     const onVolver = vi.fn();
 
     testRuntime.render(FormularioDrtScreen, { onVolver });
@@ -140,6 +196,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
 
   it('tras finalizarServicioDrt, el timer debounced (2.5s) y el botón atrás NO resucitan el borrador (F2)', async () => {
     await prepararBorradorActivo();
+    await llenarActaCompleta();
     const onVolver = vi.fn();
 
     testRuntime.render(FormularioDrtScreen, { onVolver });
@@ -192,9 +249,9 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     const outbox = new OutboxQueue();
     await outbox.inicializar();
     const pendientes = outbox.obtenerPendientes();
-    expect(pendientes).toHaveLength(7);
+    expect(pendientes).toHaveLength(4);
     expect(pendientes.filter((p) => p.operacion.tipo === 'REGISTRO_ARCHIVO')).toHaveLength(1);
-    expect(pendientes.filter((p) => p.operacion.tipo === 'REGISTRO_ESTACION')).toHaveLength(5);
+    expect(pendientes.filter((p) => p.operacion.tipo === 'REGISTRO_ESTACION')).toHaveLength(2);
     expect(pendientes.filter((p) => p.operacion.tipo === 'REGISTRO_SERVICIO_DRT')).toHaveLength(1);
     for (const p of pendientes) {
       expect(OperacionSyncSchema.safeParse(p.operacion).success).toBe(true);
@@ -204,7 +261,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     }
   });
 
-  it('persiste la firma capturada en FirmaPadModal en files_local (.svg) y filesystem sin duplicar Base64 en el acta (F5)', async () => {
+  it('persiste la firma capturada en FirmaPadModal en files_local (.png) y filesystem sin duplicar Base64 en el acta (F5)', async () => {
     await prepararBorradorActivo();
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
 
@@ -214,11 +271,11 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     const archivosRepo = new ArchivosLocalRepository();
     const firmas = await archivosRepo.listarPorInspeccion(SERVICIO_UUID, 'SIGNATURE');
     expect(firmas).toHaveLength(1);
-    expect(firmas[0].mime_type).toBe('image/svg+xml');
-    expect(firmas[0].local_path_relative).toMatch(/\/signatures\/SIG_.*\.svg$/);
+    expect(firmas[0].mime_type).toBe('image/png');
+    expect(firmas[0].local_path_relative).toMatch(/\/signatures\/SIG_.*\.png$/);
     expect(firmas[0].pinned).toBe(1);
     expect(await fsMock.existe(firmas[0].local_path_relative)).toBe(true);
-    expect(await fsMock.leer(firmas[0].local_path_relative)).toContain('<svg');
+    expect(await fsMock.obtenerTamanoBytes(firmas[0].local_path_relative)).toBeGreaterThan(8);
 
     // Guardar borrador y verificar que referencia el archivo sin duplicar Base64 (§13.2)
     await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
@@ -235,6 +292,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
 
   it('impide finalizar si no existe usuario autenticado con UUID válido en vez de usar fallback "tecnico-local-01" (F5)', async () => {
     await prepararBorradorActivo();
+    await llenarActaCompleta();
     useAuthStore.setState({ usuario: null });
     const onVolver = vi.fn();
 
@@ -261,6 +319,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     const primeraVisita = useAgendaStore.getState().items[0];
     const iniciada = await useAgendaStore.getState().iniciarAtencionVisita(primeraVisita.id);
     expect(iniciada).toBe(true);
+    await llenarActaCompleta();
 
     const onVolver = vi.fn();
     testRuntime.render(FormularioDrtScreen, { onVolver });
@@ -279,9 +338,9 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     const outbox = new OutboxQueue();
     await outbox.inicializar();
     const pendientes = outbox.obtenerPendientes();
-    expect(pendientes).toHaveLength(7);
+    expect(pendientes).toHaveLength(4);
     expect(pendientes.filter((p) => p.operacion.tipo === 'REGISTRO_ARCHIVO')).toHaveLength(1);
-    expect(pendientes.filter((p) => p.operacion.tipo === 'REGISTRO_ESTACION')).toHaveLength(5);
+    expect(pendientes.filter((p) => p.operacion.tipo === 'REGISTRO_ESTACION')).toHaveLength(2);
     expect(pendientes.filter((p) => p.operacion.tipo === 'REGISTRO_SERVICIO_DRT')).toHaveLength(1);
     for (const p of pendientes) {
       expect(OperacionSyncSchema.safeParse(p.operacion).success).toBe(true);
@@ -295,6 +354,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
 
   it('editar Gramos Base actualiza consumoGramos, repuestoGramos y cantidadReposicion en UI y sync (PR35-F1)', async () => {
     await prepararBorradorActivo();
+    await llenarActaCompleta();
     const onVolver = vi.fn();
 
     testRuntime.render(FormularioDrtScreen, { onVolver });
@@ -335,6 +395,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
 
   it('mantiene coherencia entre estado de estación y consumo (CON_CONSUMO abre porcentajes >0%, SIN_ACCESO limpia consumo) (PR35-F2)', async () => {
     await prepararBorradorActivo();
+    await llenarActaCompleta();
     const onVolver = vi.fn();
 
     testRuntime.render(FormularioDrtScreen, { onVolver });
@@ -364,6 +425,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
 
   it('activar Primera Visita preserva tipoCebo y cantidadGramos personalizados de las estaciones (PR35-F4)', async () => {
     await prepararBorradorActivo();
+    await llenarActaCompleta();
     const onVolver = vi.fn();
 
     testRuntime.render(FormularioDrtScreen, { onVolver });
@@ -385,5 +447,55 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     expect(enDisco?.datosDrt?.planillaEstaciones[0].esInstalacion).toBe(true);
     expect(enDisco?.datosDrt?.planillaEstaciones[0].tipoCebo).toBe('PASTA');
     expect(enDisco?.datosDrt?.planillaEstaciones[0].cantidadGramos).toBe(40);
+  });
+  it('un acta nueva arranca vacía, sin datos de ejemplo, y no deja finalizar hasta llenarla (Rainherz #32)', async () => {
+    await prepararBorradorActivo();
+    const onVolver = vi.fn();
+
+    testRuntime.render(FormularioDrtScreen, { onVolver });
+    completarConformidadCliente();
+
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    const acta = enDisco!.datosDrt!;
+    expect(acta.servicioId).toBe(SERVICIO_UUID);
+    expect(acta.clienteRazonSocial).toBe('ALICORP S.A.A.');
+    expect(acta.areaTratadaM2).toBeUndefined();
+    expect(acta.horaInicio).toBe('');
+    expect(acta.horaTermino).toBe('');
+    expect(acta.actividad).toBeUndefined();
+    expect(acta.tipoCebo).toBeUndefined();
+    expect(acta.cebosInstalados).toBeUndefined();
+    expect(acta.tipoTrampa).toBeUndefined();
+    expect(acta.trampasInstaladas).toBeUndefined();
+    expect(acta.planillaEstaciones).toEqual([]);
+
+    await (testRuntime.getByTestId('boton-finalizar-drt').props.onPress as () => Promise<void>)();
+    expect(rnTools.alertMock.mock.calls[0][0]).toBe('Formulario Incompleto');
+    const outbox = new OutboxQueue();
+    await outbox.inicializar();
+    expect(outbox.obtenerPendientes()).toHaveLength(0);
+  });
+
+  it('captura tipo de estación, posición y retiro por estación y los guarda en el borrador (GAF-62)', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+    (testRuntime.getByTestId('chip-estacion-tipo-1-TRAMPA_MECANICA').props.onPress as () => void)();
+    (testRuntime.getByTestId('input-estacion-pos-x-1').props.onChangeText as (t: string) => void)('120');
+    // Con una sola coordenada no se guarda posición (no se inventa el otro eje).
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    let enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].tipoEstacion).toBe('TRAMPA_MECANICA');
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].posicion).toBeUndefined();
+
+    (testRuntime.getByTestId('input-estacion-pos-y-1').props.onChangeText as (t: string) => void)('80');
+    (testRuntime.getByTestId('toggle-estacion-retirada-2').props.onPress as () => void)();
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].posicion).toEqual({ x: 120, y: 80 });
+    expect(enDisco?.datosDrt?.planillaEstaciones[1].retirada).toBe(true);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].retirada).toBeUndefined();
   });
 });

@@ -27,7 +27,7 @@ import { OutboxQueue } from '../../../shared/db/outbox';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import { BorradorRepository } from '../model/borrador-repository';
 import { useBorradorStore } from '../model/use-borrador-store';
-import { decodificarBase64Utf8, esFirmaDataUriValida } from '../model/firma-svg';
+import { esFirmaDataUriValida } from '../model/firma-svg';
 import {
   INSUMOS_CATALOGO_SEMILLA,
   EQUIPOS_CATALOGO_SEMILLA,
@@ -55,6 +55,8 @@ async function prepararBorrador(opciones?: {
 }
 
 function llenarBloquesMinimosSinCertificado(insumoId: string) {
+  // El insumo autorizado llega sin marcar: el técnico declara que lo aplicó antes de llenar sus datos.
+  (testRuntime.getByTestId(`insumo-toggle-aplicado-${insumoId}`).props.onPress as () => void)();
   (testRuntime.getByTestId(`input-lote-${insumoId}`).props.onChangeText as (t: string) => void)(
     'L-2026-99',
   );
@@ -196,10 +198,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(firma).not.toContain('mockFirmaTrace');
     expect(esFirmaDataUriValida(firma)).toBe(true);
 
-    const base64 = firma!.replace('data:image/svg+xml;base64,', '');
-    const svg = decodificarBase64Utf8(base64);
-    expect(svg).toContain('<svg');
-    expect(svg).toContain('<path d="M 20 80 L 110 45 L 210 95"');
+    // La firma se guarda como PNG real: es el formato que dibuja el PDF del informe.
+    expect(firma!.startsWith('data:image/png;base64,iVBORw0KGgo')).toBe(true);
   });
 
   it('tras finalizarServicioCampo, el timer debounced (1.5s), Volver y BackHandler NO resucitan el borrador (F3)', async () => {
@@ -207,6 +207,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       configServicio: {
         requiereCertificado: false,
         insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id],
+        equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[0].id],
       },
     });
     const onVolver = vi.fn();
@@ -286,6 +287,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       configServicio: {
         requiereCertificado: false,
         insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id],
+        equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[0].id],
       },
     });
     useAuthStore.setState({ usuario: null });

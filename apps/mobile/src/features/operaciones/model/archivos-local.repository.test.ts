@@ -9,7 +9,7 @@ import { OutboxQueue } from '../../../shared/db/outbox';
 import { MemoryFilesystemAdapter } from '../../../shared/storage/filesystem';
 import { ArchivosLocalRepository } from './archivos-local.repository';
 import { CompresorImagenPort, MAX_TAMANO_FOTO_BYTES } from './fotos-compresion';
-import { generarSvgFirmaBase64 } from './firma-svg';
+import { generarPngFirmaBase64 } from './firma-png';
 
 const INSPECCION_UUID = '11111111-2222-4333-8444-555555555555';
 const TECNICO_UUID = '33333333-3333-4000-8000-000000000001';
@@ -80,8 +80,8 @@ describe('ArchivosLocalRepository (files_local, Filesystem y sync_outbox)', () =
     expect(pendientes[0].operacion.payload.fileId).toBe(resultado.file_id);
   });
 
-  it('guarda firma SVG con extensión .svg y mime_type image/svg+xml sin usar Buffer (F3, F5)', async () => {
-    const firmaSvg = generarSvgFirmaBase64([
+  it('guarda firma PNG con extensión .png y mime_type image/png sin usar Buffer (F3, F5)', async () => {
+    const firmaSvg = generarPngFirmaBase64([
       [
         { x: 10, y: 20 },
         { x: 120, y: 60 },
@@ -105,15 +105,13 @@ describe('ArchivosLocalRepository (files_local, Filesystem y sync_outbox)', () =
       expect(llamadasBase64OBinario).toHaveLength(0);
       expect(resultado.file_type).toBe('SIGNATURE');
       expect(resultado.pinned).toBe(1);
-      expect(resultado.mime_type).toBe('image/svg+xml');
+      expect(resultado.mime_type).toBe('image/png');
       expect(resultado.local_path_relative).toMatch(
-        new RegExp(`^inspections/INS_${INSPECCION_UUID}/signatures/SIG_.*\\.svg$`),
+        new RegExp(`^inspections/INS_${INSPECCION_UUID}/signatures/SIG_.*\\.png$`),
       );
 
       expect(await fs.existe(resultado.local_path_relative)).toBe(true);
-      const contenidoGuardado = await fs.leer(resultado.local_path_relative);
-      expect(contenidoGuardado).toContain('<svg');
-      expect(contenidoGuardado).toContain('<path');
+      expect(await fs.obtenerTamanoBytes(resultado.local_path_relative)).toBeGreaterThan(8);
     } finally {
       bufferFromSpy.mockRestore();
     }
@@ -197,7 +195,7 @@ describe('ArchivosLocalRepository (files_local, Filesystem y sync_outbox)', () =
     });
     await repo.guardarFirma({
       inspectionId: INSPECCION_UUID,
-      firmaBase64: generarSvgFirmaBase64([[{ x: 0, y: 0 }, { x: 10, y: 10 }]]),
+      firmaBase64: generarPngFirmaBase64([[{ x: 0, y: 0 }, { x: 10, y: 10 }]]),
       actorId: TECNICO_UUID,
     });
 
