@@ -187,12 +187,12 @@ import {
   ApiConsultarAuditoriaDoc,
 } from './mantenimiento.controller.doc';
 
-@ApiTags('Mantenimiento')
-@ApiBearerAuth()
 /** Clave de evidencia de campo: inspections/INS_<uuid>/photos|signatures/<archivo> (sin saltos de carpeta). */
 const CLAVE_EVIDENCIA_TECNICO =
   /^inspections\/INS_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(photos|signatures)\/[A-Za-z0-9_-]+\.(jpg|jpeg|png)$/i;
 
+@ApiTags('Mantenimiento')
+@ApiBearerAuth()
 @Controller('mantenimiento')
 export class MantenimientoController {
   constructor(
