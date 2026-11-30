@@ -4,6 +4,8 @@ import { TokenPayload, TokenServicePort } from '../domain/ports/token.service.po
 import { Usuario } from '../domain/usuario';
 
 const SECRETO_LARGO_MINIMO = 32;
+/** Prefijo de los valores de ejemplo de infra/prod/env.example: nunca es un secreto real. */
+const PREFIJO_MARCADOR = 'CAMBIAR_';
 
 @Injectable()
 export class TokenService implements TokenServicePort {
@@ -24,6 +26,12 @@ export class TokenService implements TokenServicePort {
     if (secreto.length < SECRETO_LARGO_MINIMO) {
       throw new Error(
         `JWT_SECRET es demasiado corto: debe tener al menos ${SECRETO_LARGO_MINIMO} caracteres.`,
+      );
+    }
+    if (secreto.startsWith(PREFIJO_MARCADOR)) {
+      throw new Error(
+        `JWT_SECRET conserva un marcador de env.example (empieza con "${PREFIJO_MARCADOR}"): ` +
+          'reemplácelo por un secreto aleatorio, por ejemplo el resultado de `openssl rand -hex 32`.',
       );
     }
     return secreto;

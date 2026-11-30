@@ -28,6 +28,10 @@ import { Insumo } from '../domain/insumo';
 import { Equipo } from '../domain/equipo';
 import { Personal } from '../domain/personal';
 
+function usuarioConCargo(cargo: CargoPersonal): TokenPayload {
+  return { id: 'u-1', usuario: 'USUARIO', cargo, tokenVersion: 1 };
+}
+
 describe('MantenimientoController', () => {
   let controller: MantenimientoController;
 
@@ -43,6 +47,7 @@ describe('MantenimientoController', () => {
   let mockServicioUseCase: jest.Mocked<RegistrarServicioContratadoUseCase>;
   let mockActualizarServicioUseCase: jest.Mocked<any>;
   let mockActivarServicioUseCase: jest.Mocked<any>;
+  let mockCambiarEstadoTrabajoUseCase: jest.Mocked<any>;
   let mockDesactivarServicioUseCase: jest.Mocked<any>;
   let mockInsumoUseCase: jest.Mocked<RegistrarInsumoUseCase>;
   let mockActualizarInsumoUseCase: jest.Mocked<any>;
@@ -86,6 +91,7 @@ describe('MantenimientoController', () => {
     mockActualizarServicioUseCase = { execute: jest.fn() } as any;
     mockActivarServicioUseCase = { execute: jest.fn() } as any;
     mockDesactivarServicioUseCase = { execute: jest.fn() } as any;
+    mockCambiarEstadoTrabajoUseCase = { execute: jest.fn() } as any;
     mockInsumoUseCase = { execute: jest.fn() } as any;
     mockActualizarInsumoUseCase = { execute: jest.fn() } as any;
     mockDesactivarInsumoUseCase = { execute: jest.fn() } as any;
@@ -166,6 +172,7 @@ describe('MantenimientoController', () => {
       mockActualizarServicioUseCase,
       mockActivarServicioUseCase,
       mockDesactivarServicioUseCase,
+      mockCambiarEstadoTrabajoUseCase,
       mockInsumoUseCase,
       mockActualizarInsumoUseCase,
       mockDesactivarInsumoUseCase,
@@ -331,9 +338,54 @@ describe('MantenimientoController', () => {
       });
       mockProyectoRepo.buscarPorId.mockResolvedValue(mockProyecto);
 
-      const res = await controller.obtenerProyecto('p-1');
+      const res = await controller.obtenerProyecto('p-1', usuarioConCargo('ADMINISTRADOR'));
       expect(res.id).toBe('p-1');
       expect(res.nombre).toBe('PLANTA_SUR');
+    });
+
+    describe('visibilidad de montos por cargo (GAF-105)', () => {
+      const proyectoConMonto = () =>
+        new Proyecto({
+          id: 'p-1',
+          clienteId: 'c-1',
+          nombre: 'PLANTA_SUR',
+          direccionSede: 'Carretera Costanera Km 12',
+          distrito: 'Mollendo',
+          provincia: 'Islay',
+          departamento: 'Arequipa',
+          contactoNombre: 'Mario Vargas',
+          contactoCargo: 'Supervisor de Planta',
+          contactoTelefono: '954987654',
+          montoPresupuestado: 25000,
+          moneda: 'PEN',
+        });
+
+      it.each(['ADMINISTRADOR', 'SUPERVISOR'] as const)('%s ve el monto en obtenerProyecto y en el listado por cliente', async (cargo) => {
+        mockProyectoRepo.buscarPorId.mockResolvedValue(proyectoConMonto());
+        mockProyectoRepo.buscarPorClienteId.mockResolvedValue([proyectoConMonto()]);
+
+        const uno = await controller.obtenerProyecto('p-1', usuarioConCargo(cargo));
+        const lista = await controller.listarProyectosPorCliente('c-1', usuarioConCargo(cargo));
+
+        expect(uno.montoPresupuestado).toBe(25000);
+        expect(uno.moneda).toBe('PEN');
+        expect(lista[0].montoPresupuestado).toBe(25000);
+        expect(lista[0].moneda).toBe('PEN');
+      });
+
+      it('TECNICO_OPERADOR no recibe monto ni moneda en obtenerProyecto ni en el listado por cliente', async () => {
+        mockProyectoRepo.buscarPorId.mockResolvedValue(proyectoConMonto());
+        mockProyectoRepo.buscarPorClienteId.mockResolvedValue([proyectoConMonto()]);
+
+        const uno = await controller.obtenerProyecto('p-1', usuarioConCargo('TECNICO_OPERADOR'));
+        const lista = await controller.listarProyectosPorCliente('c-1', usuarioConCargo('TECNICO_OPERADOR'));
+
+        for (const proyecto of [uno, lista[0]]) {
+          expect(proyecto).not.toHaveProperty('montoPresupuestado');
+          expect(proyecto).not.toHaveProperty('moneda');
+          expect(proyecto.nombre).toBe('PLANTA_SUR');
+        }
+      });
     });
 
     it('debe actualizar un proyecto', async () => {
@@ -355,6 +407,101 @@ describe('MantenimientoController', () => {
         nombre: 'PLANTA_SUR_MOD',
       });
       expect(res.nombre).toBe('PLANTA_SUR_MOD');
+    });
+
+    it('debe registrar y retornar montoPresupuestado y moneda opcionales (GAF-105)', async () => {
+      const mockProyecto = new Proyecto({
+        id: 'p-1',
+        clienteId: 'c-1',
+        nombre: 'PLANTA_SUR',
+        direccionSede: 'Carretera Costanera Km 12',
+        distrito: 'Mollendo',
+        provincia: 'Islay',
+        departamento: 'Arequipa',
+        contactoNombre: 'Mario Vargas',
+        contactoCargo: 'Supervisor de Planta',
+        contactoTelefono: '954987654',
+        montoPresupuestado: 25000,
+        moneda: 'PEN',
+      });
+      mockProyectoUseCase.execute.mockResolvedValue(mockProyecto);
+
+      const payload = {
+        clienteId: 'c-1',
+        nombre: 'PLANTA_SUR',
+        direccionSede: 'Carretera Costanera Km 12',
+        distrito: 'Mollendo',
+        provincia: 'Islay',
+        departamento: 'Arequipa',
+        contactoNombre: 'Mario Vargas',
+        contactoCargo: 'Supervisor de Planta',
+        contactoTelefono: '954987654',
+        montoPresupuestado: 25000,
+        moneda: 'PEN' as const,
+      };
+      const res = await controller.crearProyecto(payload);
+
+      expect(mockProyectoUseCase.execute).toHaveBeenCalledWith(payload);
+      expect(res.montoPresupuestado).toBe(25000);
+      expect(res.moneda).toBe('PEN');
+    });
+
+    it('debe actualizar y limpiar montoPresupuestado y moneda en actualizarProyecto (GAF-105)', async () => {
+      const proyectoConMonto = new Proyecto({
+        id: 'p-1',
+        clienteId: 'c-1',
+        nombre: 'PLANTA_SUR',
+        direccionSede: 'Carretera Costanera Km 12',
+        distrito: 'Mollendo',
+        provincia: 'Islay',
+        departamento: 'Arequipa',
+        contactoNombre: 'Mario Vargas',
+        contactoCargo: 'Supervisor de Planta',
+        contactoTelefono: '954987654',
+        montoPresupuestado: 30000,
+        moneda: 'USD',
+      });
+      mockActualizarProyectoUseCase.execute.mockResolvedValueOnce(proyectoConMonto);
+
+      const actualizado = await controller.actualizarProyecto('p-1', {
+        montoPresupuestado: 30000,
+        moneda: 'USD',
+      });
+      expect(mockActualizarProyectoUseCase.execute).toHaveBeenCalledWith({
+        id: 'p-1',
+        montoPresupuestado: 30000,
+        moneda: 'USD',
+      });
+      expect(actualizado.montoPresupuestado).toBe(30000);
+      expect(actualizado.moneda).toBe('USD');
+
+      const proyectoSinMonto = new Proyecto({
+        id: 'p-1',
+        clienteId: 'c-1',
+        nombre: 'PLANTA_SUR',
+        direccionSede: 'Carretera Costanera Km 12',
+        distrito: 'Mollendo',
+        provincia: 'Islay',
+        departamento: 'Arequipa',
+        contactoNombre: 'Mario Vargas',
+        contactoCargo: 'Supervisor de Planta',
+        contactoTelefono: '954987654',
+        montoPresupuestado: null,
+        moneda: null,
+      });
+      mockActualizarProyectoUseCase.execute.mockResolvedValueOnce(proyectoSinMonto);
+
+      const limpiado = await controller.actualizarProyecto('p-1', {
+        montoPresupuestado: null,
+        moneda: null,
+      });
+      expect(mockActualizarProyectoUseCase.execute).toHaveBeenCalledWith({
+        id: 'p-1',
+        montoPresupuestado: null,
+        moneda: null,
+      });
+      expect(limpiado.montoPresupuestado).toBeNull();
+      expect(limpiado.moneda).toBeNull();
     });
   });
 
@@ -410,11 +557,186 @@ describe('MantenimientoController', () => {
       });
       mockServicioRepo.buscarPorId.mockResolvedValue(mockServicio);
 
-      const res = await controller.obtenerServicioContratado('s-1');
+      const res = await controller.obtenerServicioContratado('s-1', usuarioConCargo('ADMINISTRADOR'));
       expect(res.id).toBe('s-1');
       expect(res.tipoServicio).toBe('DRT');
       expect(res.insumosAutorizados).toEqual(['i-2']);
       expect(res.dosisReferencial).toEqual({ 'i-2': '1 bloque' });
+      expect(res.estadoTrabajo).toBe('PROGRAMADO');
+      expect(res.estadoVisible).toBe('PROGRAMADO');
+      expect(res.fechaProgramada).toBeNull();
+    });
+
+    it('expone PENDIENTE como estado visible cuando el servicio programado ya venció (GAF-99)', async () => {
+      const { ServicioContratado } = await import('../domain/servicio-contratado');
+      const servicio = new ServicioContratado({
+        id: 's-2',
+        proyectoId: 'p-1',
+        tipoServicio: 'DRT',
+        frecuencia: 'QUINCENAL',
+        areaTotalM2: 1000,
+        areaTratarM2: 500,
+        estadoTrabajo: 'PROGRAMADO',
+        fechaProgramada: '2020-01-01',
+      });
+      mockCambiarEstadoTrabajoUseCase.execute.mockResolvedValue(servicio);
+      const usuario = { id: 'u-1', usuario: 'ADMIN.GAFER', cargo: 'ADMINISTRADOR' } as any;
+
+      const res = await controller.cambiarEstadoTrabajoServicio('s-2', { estado: 'PROGRAMADO' } as any, usuario);
+
+      expect(res).toEqual(expect.objectContaining({ estadoTrabajo: 'PROGRAMADO', estadoVisible: 'PENDIENTE', fechaProgramada: '2020-01-01' }));
+    });
+
+    it('debe cambiar el estado de trabajo con el actor del token y devolver el servicio (GAF-99)', async () => {
+      const { ServicioContratado } = await import('../domain/servicio-contratado');
+      const servicio = new ServicioContratado({
+        id: 's-1',
+        proyectoId: 'p-1',
+        tipoServicio: 'DRT',
+        frecuencia: 'QUINCENAL',
+        areaTotalM2: 1000,
+        areaTratarM2: 500,
+        estadoTrabajo: 'CANCELADO',
+      });
+      mockCambiarEstadoTrabajoUseCase.execute.mockResolvedValue(servicio);
+      const usuario = { id: 'u-1', usuario: 'ADMIN.GAFER', cargo: 'ADMINISTRADOR' } as any;
+
+      const res = await controller.cambiarEstadoTrabajoServicio('s-1', { estado: 'CANCELADO', motivo: 'Cliente suspendió' } as any, usuario);
+
+      expect(mockCambiarEstadoTrabajoUseCase.execute).toHaveBeenCalledWith({
+        id: 's-1',
+        estado: 'CANCELADO',
+        motivo: 'Cliente suspendió',
+        actorId: 'u-1',
+        actorUsuario: 'ADMIN.GAFER',
+        actorRol: 'ADMINISTRADOR',
+      });
+      expect(res).toEqual(expect.objectContaining({ id: 's-1', estado: 'ACTIVO', estadoTrabajo: 'CANCELADO' }));
+    });
+
+    describe('visibilidad de montos por cargo (GAF-105)', () => {
+      const servicioConMonto = () =>
+        new ServicioContratado({
+          id: 's-1',
+          proyectoId: 'p-1',
+          tipoServicio: 'DRT',
+          frecuencia: 'QUINCENAL',
+          areaTotalM2: 1000,
+          areaTratarM2: 500,
+          insumosAutorizados: ['i-2'],
+          equiposAutorizados: ['e-2'],
+          dosisReferencial: { 'i-2': '1 bloque' },
+          monto: 1200.5,
+          moneda: 'USD',
+        });
+
+      it.each(['ADMINISTRADOR', 'SUPERVISOR'] as const)('%s ve el monto en obtenerServicioContratado y en el listado por sede', async (cargo) => {
+        mockServicioRepo.buscarPorId.mockResolvedValue(servicioConMonto());
+        mockServicioRepo.buscarPorProyectoId.mockResolvedValue([servicioConMonto()]);
+
+        const uno = await controller.obtenerServicioContratado('s-1', usuarioConCargo(cargo));
+        const lista = await controller.listarServiciosPorProyecto('p-1', usuarioConCargo(cargo));
+
+        expect(uno.monto).toBe(1200.5);
+        expect(uno.moneda).toBe('USD');
+        expect(lista[0].monto).toBe(1200.5);
+        expect(lista[0].moneda).toBe('USD');
+      });
+
+      it('TECNICO_OPERADOR no recibe monto ni moneda en obtenerServicioContratado ni en el listado por sede', async () => {
+        mockServicioRepo.buscarPorId.mockResolvedValue(servicioConMonto());
+        mockServicioRepo.buscarPorProyectoId.mockResolvedValue([servicioConMonto()]);
+
+        const uno = await controller.obtenerServicioContratado('s-1', usuarioConCargo('TECNICO_OPERADOR'));
+        const lista = await controller.listarServiciosPorProyecto('p-1', usuarioConCargo('TECNICO_OPERADOR'));
+
+        for (const servicio of [uno, lista[0]]) {
+          expect(servicio).not.toHaveProperty('monto');
+          expect(servicio).not.toHaveProperty('moneda');
+          expect(servicio.tipoServicio).toBe('DRT');
+        }
+      });
+    });
+
+    it('debe registrar y retornar monto y moneda opcionales (GAF-105)', async () => {
+      const { ServicioContratado } = await import('../domain/servicio-contratado');
+      const mockServicio = new ServicioContratado({
+        id: 's-1',
+        proyectoId: 'p-1',
+        tipoServicio: 'DSF',
+        frecuencia: 'MENSUAL',
+        areaTotalM2: 5000,
+        areaTratarM2: 3500,
+        monto: 1200.5,
+        moneda: 'USD',
+      });
+      mockServicioUseCase.execute.mockResolvedValue(mockServicio);
+
+      const payload = {
+        proyectoId: 'p-1',
+        tipoServicio: 'DSF' as const,
+        frecuencia: 'MENSUAL' as const,
+        areaTotalM2: 5000,
+        areaTratarM2: 3500,
+        monto: 1200.5,
+        moneda: 'USD' as const,
+      };
+      const res = await controller.crearServicioContratado(payload);
+
+      expect(mockServicioUseCase.execute).toHaveBeenCalledWith(payload);
+      expect(res.monto).toBe(1200.5);
+      expect(res.moneda).toBe('USD');
+    });
+
+    it('debe actualizar y limpiar monto y moneda en actualizarServicioContratado (GAF-105)', async () => {
+      const { ServicioContratado } = await import('../domain/servicio-contratado');
+      const servicioConMonto = new ServicioContratado({
+        id: 's-1',
+        proyectoId: 'p-1',
+        tipoServicio: 'DSF',
+        frecuencia: 'MENSUAL',
+        areaTotalM2: 5000,
+        areaTratarM2: 3500,
+        monto: 1500,
+        moneda: 'PEN',
+      });
+      mockActualizarServicioUseCase.execute.mockResolvedValueOnce(servicioConMonto);
+
+      const actualizado = await controller.actualizarServicioContratado('s-1', {
+        monto: 1500,
+        moneda: 'PEN',
+      });
+      expect(mockActualizarServicioUseCase.execute).toHaveBeenCalledWith({
+        id: 's-1',
+        monto: 1500,
+        moneda: 'PEN',
+      });
+      expect(actualizado.monto).toBe(1500);
+      expect(actualizado.moneda).toBe('PEN');
+
+      const servicioSinMonto = new ServicioContratado({
+        id: 's-1',
+        proyectoId: 'p-1',
+        tipoServicio: 'DSF',
+        frecuencia: 'MENSUAL',
+        areaTotalM2: 5000,
+        areaTratarM2: 3500,
+        monto: null,
+        moneda: null,
+      });
+      mockActualizarServicioUseCase.execute.mockResolvedValueOnce(servicioSinMonto);
+
+      const limpiado = await controller.actualizarServicioContratado('s-1', {
+        monto: null,
+        moneda: null,
+      });
+      expect(mockActualizarServicioUseCase.execute).toHaveBeenCalledWith({
+        id: 's-1',
+        monto: null,
+        moneda: null,
+      });
+      expect(limpiado.monto).toBeNull();
+      expect(limpiado.moneda).toBeNull();
     });
   });
 

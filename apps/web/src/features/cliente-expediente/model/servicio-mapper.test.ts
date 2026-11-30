@@ -31,6 +31,9 @@ const detalle: ServicioContratadoDetalle = {
   requiereCertificado: true,
   vigenciaDias: 180,
   estado: 'ACTIVO',
+  estadoTrabajo: 'EJECUTADO',
+  estadoVisible: 'EJECUTADO',
+  fechaProgramada: null,
 };
 
 const datos: DatosServicio = {
@@ -48,6 +51,11 @@ const datos: DatosServicio = {
 describe('servicio-mapper', () => {
   it('servicioDeApi conserva los códigos del contrato y completa lo que falte', () => {
     expect(servicioDeApi(detalle)).toEqual(detalle);
+  });
+
+  it('servicioDeApi toma PROGRAMADO si un servidor anterior no envía el estado de trabajo (GAF-99)', () => {
+    const anterior = servicioDeApi({ ...detalle, estadoTrabajo: undefined, estadoVisible: undefined, fechaProgramada: undefined });
+    expect(anterior).toMatchObject({ estadoTrabajo: 'PROGRAMADO', estadoVisible: 'PROGRAMADO', fechaProgramada: null });
     const parcial = { ...detalle, insumosAutorizados: undefined, equiposAutorizados: undefined, dosisReferencial: undefined, requiereCertificado: undefined, vigenciaDias: undefined };
     expect(servicioDeApi(parcial)).toMatchObject({
       insumosAutorizados: [],
@@ -56,6 +64,15 @@ describe('servicio-mapper', () => {
       requiereCertificado: false,
       vigenciaDias: null,
     });
+  });
+
+  it('servicioDeApi conserva el estado visible PENDIENTE que deriva el servidor y la fecha programada', () => {
+    const vencido = servicioDeApi({ ...detalle, estadoTrabajo: 'PROGRAMADO', estadoVisible: 'PENDIENTE', fechaProgramada: '2026-11-01' });
+    expect(vencido).toMatchObject({ estadoTrabajo: 'PROGRAMADO', estadoVisible: 'PENDIENTE', fechaProgramada: '2026-11-01' });
+  });
+
+  it('servicioDeApi sin estado visible usa el estado guardado', () => {
+    expect(servicioDeApi({ ...detalle, estadoTrabajo: 'CONCLUIDO', estadoVisible: undefined }).estadoVisible).toBe('CONCLUIDO');
   });
 
   it('datosDeServicio pasa los números a texto para el formulario', () => {
@@ -69,6 +86,8 @@ describe('servicio-mapper', () => {
       equipos: [EQUIPO],
       requiereCertificado: true,
       vigenciaDias: '180',
+      monto: '',
+      moneda: 'PEN',
     });
     expect(datosDeServicio(servicioDeApi({ ...detalle, requiereCertificado: false, vigenciaDias: null })).vigenciaDias).toBe('');
   });
@@ -88,6 +107,31 @@ describe('servicio-mapper', () => {
       vigenciaDias: 180,
     });
     expect(ServicioContratadoRegistroSchema.safeParse(cuerpo).success).toBe(true);
+  });
+
+  it('mapea monto y moneda cuando están presentes (GAF-105)', () => {
+    const conMonto: ServicioContratadoDetalle = {
+      ...detalle,
+      monto: 850.5,
+      moneda: 'USD',
+    };
+    const serv = servicioDeApi(conMonto);
+    expect(serv.monto).toBe(850.5);
+    expect(serv.moneda).toBe('USD');
+
+    const datosForm = datosDeServicio(serv);
+    expect(datosForm.monto).toBe('850.5');
+    expect(datosForm.moneda).toBe('USD');
+
+    const reg = registroDeServicio(PROYECTO, { ...datosForm, monto: '1200', moneda: 'PEN' });
+    expect(reg.monto).toBe(1200);
+    expect(reg.moneda).toBe('PEN');
+    expect(ServicioContratadoRegistroSchema.safeParse(reg).success).toBe(true);
+
+    const act = actualizacionDeServicio({ ...datosForm, monto: '', moneda: 'PEN' });
+    expect(act.monto).toBeNull();
+    expect(act.moneda).toBeNull();
+    expect(ServicioContratadoActualizacionSchema.safeParse(act).success).toBe(true);
   });
 
   it('sin certificado la vigencia viaja como null aunque el campo tenga texto', () => {

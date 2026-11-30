@@ -17,6 +17,7 @@ import {
   PersonalRegistroSchema,
   ProyectoActualizacionSchema,
   ProyectoRegistroSchema,
+  CambioEstadoTrabajoSchema,
   ServicioContratadoActualizacionSchema,
   ServicioContratadoRegistroSchema,
 } from '@gafer/contracts';
@@ -57,6 +58,8 @@ export class CrearProyectoDto extends createZodDtoDocumentado(ProyectoRegistroSc
   contactoCargo: 'Supervisor de Planta',
   contactoTelefono: '954987654',
   observaciones: 'Requerido pase médico y EPP',
+  montoPresupuestado: 15000.5,
+  moneda: 'PEN',
 }) {}
 
 export class ActualizarProyectoDto extends createZodDtoDocumentado(ProyectoActualizacionSchema, {
@@ -69,6 +72,8 @@ export class ActualizarProyectoDto extends createZodDtoDocumentado(ProyectoActua
   contactoCargo: 'Jefe de Planta',
   contactoTelefono: '954999888',
   observaciones: 'Acceso por garita 2',
+  montoPresupuestado: 18000,
+  moneda: 'USD',
 }) {}
 
 export class CrearServicioContratadoDto extends createZodDtoDocumentado(ServicioContratadoRegistroSchema, {
@@ -82,6 +87,8 @@ export class CrearServicioContratadoDto extends createZodDtoDocumentado(Servicio
   dosisReferencial: { 'i1111111-1111-4111-8111-111111111111': '5 ml / Litro de agua' },
   requiereCertificado: true,
   vigenciaDias: 30,
+  monto: 450.0,
+  moneda: 'PEN',
 }) {}
 
 export class ActualizarServicioContratadoDto extends createZodDtoDocumentado(ServicioContratadoActualizacionSchema, {
@@ -93,7 +100,30 @@ export class ActualizarServicioContratadoDto extends createZodDtoDocumentado(Ser
   dosisReferencial: { 'i1111111-1111-4111-8111-111111111111': '10 ml / Litro de agua' },
   requiereCertificado: true,
   vigenciaDias: 60,
+  monto: 500,
+  moneda: 'USD',
 }) {}
+
+export class CambiarEstadoTrabajoServicioDto extends createZodDtoDocumentado(CambioEstadoTrabajoSchema, {
+  estado: 'CANCELADO',
+  motivo: 'El cliente suspendió el contrato',
+}) {}
+
+/** Ejemplo ficticio de la ficha técnica (no corresponde a ningún producto real). */
+const EJEMPLO_FICHA_TECNICA_INSUMO = {
+  resolucionRegistro: 'R.D. N° 0000-2026/DEMO/SA',
+  fechaVencimientoRegistro: '2029-06-20',
+  categoriaToxicologica: 'II',
+  antidoto: 'No tiene antídoto específico; tratamiento sintomático.',
+  periodoReingreso: '2 a 4 horas',
+  ingredientesActivos: [{ nombre: 'Ingrediente Demo A', concentracion: '20%' }],
+  formulacion: 'Concentrado Emulsionable (EC)',
+  grupoQuimico: 'Grupo Demo',
+  modoAccion: 'IRAC 0Z (demo)',
+  claseUso: 'Plaguicida de uso industrial y salud pública',
+  titularRegistro: 'Titular Demo S.A.C.',
+  presentacionesComerciales: ['1 L', '4 L'],
+};
 
 export class CrearInsumoDto extends createZodDtoDocumentado(InsumoRegistroSchema, {
   nombreComercial: 'Cipermetrina 25%',
@@ -107,6 +137,7 @@ export class CrearInsumoDto extends createZodDtoDocumentado(InsumoRegistroSchema
   hojaMsdsKey: 'insumos/msds/cipermetrina-25.pdf',
   resolucionKey: 'insumos/resoluciones/rd-1425.pdf',
   proveedor: 'Bayer S.A.',
+  ...EJEMPLO_FICHA_TECNICA_INSUMO,
 }) {}
 
 export class ActualizarInsumoDto extends createZodDtoDocumentado(InsumoActualizacionSchema, {
@@ -121,6 +152,7 @@ export class ActualizarInsumoDto extends createZodDtoDocumentado(InsumoActualiza
   hojaMsdsKey: 'insumos/msds/cipermetrina-50.pdf',
   resolucionKey: 'insumos/resoluciones/rd-9999.pdf',
   proveedor: 'Bayer S.A.',
+  ...EJEMPLO_FICHA_TECNICA_INSUMO,
 }) {}
 
 export class CrearEquipoDto extends createZodDtoDocumentado(EquipoRegistroSchema, {
