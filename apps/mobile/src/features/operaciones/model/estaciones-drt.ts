@@ -151,7 +151,8 @@ export function actualizarConsumoEstacion(
   }
 
   const p = porcentaje;
-  const gramosBase = estacion.cantidadGramos ?? 20;
+  // Sin cantidad declarada no se inventa una base: el consumo en gramos queda en 0 hasta que el técnico la indique.
+  const gramosBase = estacion.cantidadGramos ?? 0;
   const cGramos = calcularConsumoGramos(gramosBase, p);
 
   return {
