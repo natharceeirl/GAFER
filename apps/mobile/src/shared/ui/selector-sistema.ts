@@ -20,9 +20,9 @@ export function abrirSelectorSistema(
       value: valorInicial,
       mode: modo,
       is24Hour: true,
-      onChange: (evento: { type: string }, fecha?: Date) => {
-        if (evento.type === 'set' && fecha) onElegir(fecha);
-      },
+      // API vigente de la librería (onChange quedó obsoleto): solo se actúa al confirmar; cancelar no cambia nada.
+      onValueChange: (_evento: unknown, fecha: Date) => onElegir(fecha),
+      onDismiss: () => undefined,
     });
     return true;
   } catch {
