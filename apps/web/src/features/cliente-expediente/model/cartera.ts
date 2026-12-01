@@ -3,7 +3,7 @@ import { PROYECTOS_MOCK } from './expediente-mock';
 import type { ProyectoExpediente } from './proyecto-mapper';
 
 /**
- * Clientes y sedes de ejemplo que todavía usan la programación, el tablero y el mapa murino.
+ * Clientes y sedes de ejemplo que todavía usan el tablero y el mapa murino (la programación ya usa el API, GAF-72).
  * La cartera real, con sus sedes y servicios, viene del API (`useClientes`, `useSedes`).
  */
 export interface CarteraEstado {
@@ -25,15 +25,4 @@ export function esClienteNuevo(estado: CarteraEstado, clienteId: string): boolea
 
 export function proyectosDe(estado: CarteraEstado, clienteId: string): ProyectoExpediente[] {
   return esClienteDeEjemplo(estado, clienteId) ? PROYECTOS_MOCK : [];
-}
-
-/** Sedes activas de clientes activos: el técnico puede atender cualquiera (§3, §8.2). */
-export function sedesActivas(estado: CarteraEstado): Array<{ cliente: ClienteFila; proyecto: ProyectoExpediente }> {
-  return estado.clientes
-    .filter((c) => c.estado === 'ACTIVO')
-    .flatMap((cliente) =>
-      proyectosDe(estado, cliente.id)
-        .filter((p) => p.estado === 'ACTIVO')
-        .map((proyecto) => ({ cliente, proyecto })),
-    );
 }

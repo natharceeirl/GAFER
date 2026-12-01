@@ -131,6 +131,40 @@
   justify-content: flex-end;
 }
 
+.prog-fila__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px 10px 80px;
+}
+.prog-fila__nota {
+  margin: 0;
+  padding: 0 16px 10px 80px;
+  font-size: 12.5px;
+  color: var(--gf-ink-faint);
+}
+.prog-edicion {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  padding: 0 16px 10px 80px;
+}
+.prog-edicion > .prog-fila__acciones,
+.prog-edicion > .prog-fila__nota,
+.prog-edicion > .prog-error {
+  grid-column: 1 / -1;
+  padding-left: 0;
+}
+.prog-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--gf-radius);
+  background: var(--gf-rojo);
+  color: var(--gf-rojo-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
 @media (max-width: 900px) {
   .prog-page__cuerpo {
     grid-template-columns: 1fr;
@@ -144,7 +178,13 @@
       '. servicio servicio'
       '. tecnico tecnico';
   }
-  .prog-fila__obs {
+  .prog-fila__obs,
+  .prog-fila__acciones,
+  .prog-fila__nota,
+  .prog-edicion {
     padding-left: 16px;
+  }
+  .prog-edicion {
+    grid-template-columns: 1fr;
   }
 }

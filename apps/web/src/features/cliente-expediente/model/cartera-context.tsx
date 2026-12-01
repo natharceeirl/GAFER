@@ -7,7 +7,7 @@ interface CarteraContexto {
 
 const Contexto = createContext<CarteraContexto | null>(null);
 
-/** Vive por encima del login: entrega los clientes de ejemplo que aún usan programación, tablero y mapa murino. */
+/** Vive por encima del login: entrega los clientes de ejemplo que aún usan el tablero y el mapa murino. */
 export function CarteraProvider({ children }: { children: ReactNode }) {
   const [cartera] = useState<CarteraEstado>(estadoInicialCartera);
   return <Contexto.Provider value={{ cartera }}>{children}</Contexto.Provider>;

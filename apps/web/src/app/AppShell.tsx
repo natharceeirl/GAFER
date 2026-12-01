@@ -139,7 +139,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
             }}
           />
         ) : null}
-        {pantalla === 'PROGRAMACION' ? <ProgramacionPage usuario={sesion.usuario} rol={sesion.rol} /> : null}
+        {pantalla === 'PROGRAMACION' ? <ProgramacionPage /> : null}
         {pantalla === 'CLIENTES' ? (
           <ClientesModule
             usuario={sesion.usuario}
