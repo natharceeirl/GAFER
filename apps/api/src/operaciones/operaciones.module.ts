@@ -17,10 +17,17 @@ import { ListarAgendaUseCase } from './application/listar-agenda.usecase';
 import { AGENDA_REPOSITORY } from './domain/ports/agenda.repository';
 import { KyselyAgendaRepository } from './infrastructure/adapters/kysely-agenda.repository';
 import { MAPA_SYNC_PORT } from './domain/ports/mapa-sync.port';
+import { VisitasController } from './infrastructure/visitas.controller';
+import { ProgramarVisitaUseCase } from './application/programar-visita.usecase';
+import { ActualizarVisitaUseCase } from './application/actualizar-visita.usecase';
+import { CancelarVisitaUseCase } from './application/cancelar-visita.usecase';
+import { ConsultarProgramacionUseCase } from './application/consultar-programacion.usecase';
+import { VISITA_PROGRAMACION_REPOSITORY } from './domain/ports/visita-programacion.repository';
+import { KyselyVisitaProgramacionRepository } from './infrastructure/adapters/kysely-visita-programacion.repository';
 
 @Module({
   imports: [MantenimientoModule, MapaMurinoModule],
-  controllers: [OperacionesController, AgendaController],
+  controllers: [OperacionesController, AgendaController, VisitasController],
   providers: [
     RegistrarInspeccionUseCase,
     CerrarInspeccionUseCase,
@@ -28,6 +35,11 @@ import { MAPA_SYNC_PORT } from './domain/ports/mapa-sync.port';
     SincronizarInspeccionUseCase,
     ListarAgendaUseCase,
     ListarSedesAtencionUseCase,
+    ProgramarVisitaUseCase,
+    ActualizarVisitaUseCase,
+    CancelarVisitaUseCase,
+    ConsultarProgramacionUseCase,
+    { provide: VISITA_PROGRAMACION_REPOSITORY, useClass: KyselyVisitaProgramacionRepository },
     { provide: SEDES_ATENCION_REPOSITORY, useClass: KyselySedesAtencionRepository },
     { provide: AGENDA_REPOSITORY, useClass: KyselyAgendaRepository },
     { provide: INSPECCION_REPOSITORY, useClass: KyselyInspeccionRepository },

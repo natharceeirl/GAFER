@@ -20,6 +20,7 @@ export * from './catalogos';
 export * from './almacenamiento';
 export * from './estacion';
 export * from './visita';
+export * from './visita-programacion';
 export * from './inspeccion';
 export * from './documento';
 export * from './sync.v1';
