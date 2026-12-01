@@ -153,6 +153,21 @@ describe('OperacionesController', () => {
     });
   });
 
+  it('cierra a nombre del usuario de la sesión (quien queda en el historial del informe emitido)', async () => {
+    const inspeccion = new Inspeccion('insp-1', 'srv-1');
+    inspeccion.cerrar([]);
+    mockCerrar.execute.mockResolvedValue(inspeccion);
+
+    await controller.cerrar('insp-1', undefined, usuarioTecnico);
+
+    expect(mockCerrar.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inspeccionId: 'insp-1',
+        actor: { id: usuarioTecnico.id, usuario: usuarioTecnico.usuario, rol: 'TECNICO_OPERADOR' },
+      }),
+    );
+  });
+
   // Tests GAF-104: Mis servicios, restricción de acceso y solicitud de corrección
   describe('GAF-104: Mis servicios y correcciones', () => {
     it('debe listar solo los servicios cerrados del técnico cumpliendo ResumenServicioTecnicoSchema e incluyendo metadatos reales', async () => {

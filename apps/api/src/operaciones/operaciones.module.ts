@@ -19,9 +19,13 @@ import { KyselyAgendaRepository } from './infrastructure/adapters/kysely-agenda.
 import { MAPA_SYNC_PORT } from './domain/ports/mapa-sync.port';
 import { EVIDENCIA_REPOSITORY } from './domain/ports/evidencia.repository';
 import { KyselyEvidenciaRepository } from './infrastructure/adapters/kysely-evidencia.repository';
+import { DocumentosModule } from '../documentos/documentos.module';
+import { EmitirInformeInspeccionUseCase } from '../documentos/application/emitir-informe-inspeccion.usecase';
+import { TRANSACCION } from '../documentos/domain/ports/transaccion.port';
+import { INFORME_INSPECCION, TRANSACCION_CIERRE } from './domain/ports/informe-inspeccion.port';
 
 @Module({
-  imports: [MantenimientoModule, MapaMurinoModule],
+  imports: [MantenimientoModule, MapaMurinoModule, DocumentosModule],
   controllers: [OperacionesController, AgendaController],
   providers: [
     RegistrarInspeccionUseCase,
@@ -37,6 +41,9 @@ import { KyselyEvidenciaRepository } from './infrastructure/adapters/kysely-evid
     { provide: EVIDENCIA_REPOSITORY, useClass: KyselyEvidenciaRepository },
     // Las estaciones sincronizadas desde el campo se llevan al Mapa Murino de la visita (GAF-62).
     { provide: MAPA_SYNC_PORT, useExisting: ProyectarSyncEnMapaUseCase },
+    // Cerrar la inspección emite su informe para revisión (GAF-47), en la misma transacción.
+    { provide: INFORME_INSPECCION, useExisting: EmitirInformeInspeccionUseCase },
+    { provide: TRANSACCION_CIERRE, useExisting: TRANSACCION },
   ],
   exports: [
     RegistrarInspeccionUseCase,

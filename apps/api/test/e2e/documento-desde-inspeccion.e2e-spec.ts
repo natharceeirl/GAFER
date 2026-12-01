@@ -1,0 +1,240 @@
+/**
+ * documento-desde-inspeccion.e2e-spec.ts
+ * El cierre de una inspección emite su INFORME, vinculado a ella y en la cola de revisión del Supervisor; el PDF de
+ * ese documento carga la firma del cliente y las fotos sincronizadas. También el vínculo explícito al crear un
+ * documento desde la web. Contra la aplicación real y PostgreSQL; el almacenamiento va en memoria (t.almacen).
+ */
+import { randomUUID } from 'crypto';
+import { createTestApp, TestApp } from '../support/app';
+import { autorizacion, autorizacionDePersonal } from '../support/auth';
+import { resetDb, sembrarInspeccionCerrada } from '../support/db';
+import { leerMigraciones } from '../../src/database/migrator';
+import { api, Api, crearEscenario, Escenario } from '../support/fixtures';
+import { DOCUMENTO_PDF_DATOS, DocumentoPdfDatosPort } from '../../src/documentos/domain/ports/pdf.ports';
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY44YAAAAASUVORK5CYII=', 'base64');
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0xff, 0xd9]);
+
+describe('Documento desde la inspección (cierre → informe en la cola de revisión)', () => {
+  let t: TestApp;
+  let http: Api;
+  let esc: Escenario;
+  let tecnico: Record<string, string>;
+  let supervisor: Record<string, string>;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    http = api(t.baseUrl);
+  });
+
+  beforeEach(async () => {
+    await resetDb(t.db);
+    t.almacen.vaciar();
+    esc = await crearEscenario(http);
+    tecnico = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId, usuario: 'TEC.CIERRE' });
+    supervisor = await autorizacionDePersonal(t.db, 'SUPERVISOR', 'SUP.DOCINSP');
+  });
+
+  afterAll(async () => {
+    await t.close();
+  });
+
+  async function abrirInspeccion(): Promise<string> {
+    const res = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, tecnico);
+    expect(res.status).toBe(201);
+    return res.body.id as string;
+  }
+
+  const cerrar = (inspeccionId: string) => http.post(`/operaciones/inspecciones/${inspeccionId}/cerrar`, {}, tecnico);
+
+  async function documentosDe(inspeccionId: string) {
+    const { rows } = await t.db.query('SELECT id, tipo, estado, cliente_id, proyecto_id FROM documentos WHERE inspeccion_id = $1', [inspeccionId]);
+    return rows;
+  }
+
+  function registroArchivo(inspeccionId: string, tipo: 'PHOTO' | 'SIGNATURE', capturedAt: string) {
+    const fileId = randomUUID();
+    const ruta =
+      tipo === 'PHOTO'
+        ? `inspections/INS_${esc.servicioId}/photos/PH_${fileId}.jpg`
+        : `inspections/INS_${esc.servicioId}/signatures/SIG_${fileId}.png`;
+    return {
+      clave: ruta.replace(`INS_${esc.servicioId}`, `INS_${inspeccionId}`),
+      operacion: {
+        operationId: randomUUID(),
+        tipo: 'REGISTRO_ARCHIVO',
+        agregadoId: inspeccionId,
+        actorId: esc.tecnicoId,
+        clienteTimestamp: capturedAt,
+        payload: {
+          fileId,
+          fileType: tipo,
+          localPathRelative: ruta,
+          sha256: 'c'.repeat(64),
+          sizeBytes: 100,
+          mimeType: tipo === 'PHOTO' ? 'image/jpeg' : 'image/png',
+          pinned: tipo === 'SIGNATURE',
+          capturedAt,
+        },
+      },
+    };
+  }
+
+  it('la migración 012 es idempotente', async () => {
+    const migraciones = await leerMigraciones('up');
+    expect(migraciones.map((m) => m.nombre)).toContain('012_documento_inspeccion_unico.up.sql');
+    for (let vuelta = 0; vuelta < 3; vuelta++) for (const m of migraciones) await t.db.query(m.sql);
+  });
+
+  it('la base no admite dos documentos para la misma inspección', async () => {
+    const insp = await abrirInspeccion();
+    expect((await cerrar(insp)).status).toBe(201);
+    const [doc] = await documentosDe(insp);
+    await expect(
+      t.db.query(
+        `INSERT INTO documentos (cliente_id, inspeccion_id, tipo, codigo, numero_correlativo) VALUES ($1, $2, 'REPORTE', 'REPORTE-DUP-001-2026', 1)`,
+        [doc.cliente_id, insp],
+      ),
+    ).rejects.toMatchObject({ code: '23505', constraint: 'uq_documentos_inspeccion' });
+  });
+
+  it('cerrar la inspección deja exactamente un INFORME vinculado en la cola de revisión, a nombre del técnico', async () => {
+    const insp = await abrirInspeccion();
+
+    expect((await cerrar(insp)).status).toBe(201);
+
+    const docs = await documentosDe(insp);
+    expect(docs).toEqual([
+      { id: expect.any(String), tipo: 'INFORME', estado: 'ENVIADO_A_REVISION', cliente_id: esc.clienteId, proyecto_id: esc.proyectoId },
+    ]);
+    const cola = await http.get('/documentos?estado=ENVIADO_A_REVISION', supervisor);
+    expect(cola.status).toBe(200);
+    expect(cola.body).toEqual([expect.objectContaining({ id: docs[0].id, tipo: 'INFORME', inspeccionId: insp, clienteId: esc.clienteId })]);
+    const detalle = await http.get(`/documentos/${docs[0].id}`, supervisor);
+    expect(detalle.body.numeroCorrelativo).toBe(1);
+    expect(detalle.body.transiciones.map((x: { estadoNuevo: string; actorUsuario: string }) => [x.estadoNuevo, x.actorUsuario])).toEqual([
+      ['BORRADOR', 'TEC.CIERRE'],
+      ['CERRADO', 'TEC.CIERRE'],
+      ['ENVIADO_A_REVISION', 'TEC.CIERRE'],
+    ]);
+  });
+
+  it('cerrar dos veces (reintento) responde 409 y sigue habiendo un solo documento, sin gastar números', async () => {
+    const insp = await abrirInspeccion();
+    expect((await cerrar(insp)).status).toBe(201);
+
+    expect((await cerrar(insp)).status).toBe(409);
+
+    expect(await documentosDe(insp)).toHaveLength(1);
+    const { rows } = await t.db.query('SELECT ultimo_numero FROM correlativos WHERE cliente_id = $1 AND tipo = $2', [esc.clienteId, 'INFORME']);
+    expect(rows).toEqual([{ ultimo_numero: 1 }]);
+  });
+
+  it('dos cierres simultáneos dejan una sola inspección cerrada con un solo documento', async () => {
+    const insp = await abrirInspeccion();
+
+    const estados = (await Promise.all([cerrar(insp), cerrar(insp), cerrar(insp)])).map((r) => r.status).sort();
+
+    expect(estados).toEqual([201, 409, 409]);
+    expect(await documentosDe(insp)).toHaveLength(1);
+    const { rows } = await t.db.query('SELECT ultimo_numero FROM correlativos WHERE cliente_id = $1 AND tipo = $2', [esc.clienteId, 'INFORME']);
+    expect(rows).toEqual([{ ultimo_numero: 1 }]);
+  });
+
+  it('si el informe no se puede emitir, la inspección no queda cerrada y el número no se gasta', async () => {
+    const insp = await abrirInspeccion();
+    // Un trigger temporal hace fallar el guardado del documento (simula una falla de la base a mitad del cierre).
+    await t.db.query(`CREATE OR REPLACE FUNCTION fn_prueba_falla_documento() RETURNS trigger AS $$
+      BEGIN RAISE EXCEPTION 'falla simulada'; END; $$ LANGUAGE plpgsql`);
+    await t.db.query('CREATE TRIGGER tg_prueba_falla_documento BEFORE INSERT ON documentos FOR EACH ROW EXECUTE FUNCTION fn_prueba_falla_documento()');
+    try {
+      expect((await cerrar(insp)).status).toBe(500);
+    } finally {
+      await t.db.query('DROP TRIGGER IF EXISTS tg_prueba_falla_documento ON documentos');
+      await t.db.query('DROP FUNCTION IF EXISTS fn_prueba_falla_documento()');
+    }
+
+    const { rows } = await t.db.query('SELECT estado FROM inspecciones WHERE id = $1', [insp]);
+    expect(rows).toEqual([{ estado: 'BORRADOR' }]);
+    expect((await t.db.query('SELECT 1 FROM correlativos WHERE cliente_id = $1', [esc.clienteId])).rows).toEqual([]);
+
+    // El reintento funciona y el informe toma el número 1.
+    expect((await cerrar(insp)).status).toBe(201);
+    const [doc] = await documentosDe(insp);
+    expect((await http.get(`/documentos/${doc.id}`, supervisor)).body.numeroCorrelativo).toBe(1);
+  });
+
+  it('los datos del PDF del informe emitido traen la firma del cliente y las fotos sincronizadas', async () => {
+    const insp = await abrirInspeccion();
+    const foto = registroArchivo(insp, 'PHOTO', '2026-11-30T14:05:00.000Z');
+    const firma = registroArchivo(insp, 'SIGNATURE', '2026-11-30T14:10:00.000Z');
+    const sync = await http.post(`/operaciones/inspecciones/${insp}/sincronizar`, { inspeccionId: insp, operaciones: [foto.operacion, firma.operacion] }, tecnico);
+    expect(sync.status).toBe(201);
+    await t.almacen.guardar(foto.clave, JPEG);
+    await t.almacen.guardar(firma.clave, PNG);
+    expect((await cerrar(insp)).status).toBe(201);
+    const [doc] = await documentosDe(insp);
+
+    const cargados = await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(doc.id);
+
+    expect(cargados!.firmaCliente?.equals(PNG)).toBe(true);
+    expect(cargados!.fotos.map((f) => f.imagen.equals(JPEG))).toEqual([true]);
+  });
+
+  describe('vínculo explícito al crear el documento (POST /documentos con inspeccionId)', () => {
+    async function inspeccionCerradaSinDocumento(): Promise<string> {
+      const id = randomUUID();
+      await sembrarInspeccionCerrada(t.db, { id, servicioId: esc.servicioId, codigo: `INSP-${id.slice(0, 8)}`, snapshot: {} });
+      return id;
+    }
+
+    const crear = (cuerpo: Record<string, unknown>) => http.post('/documentos', { tipo: 'INFORME', ...cuerpo }, supervisor);
+
+    it('vincula una inspección cerrada del mismo cliente y toma su proyecto', async () => {
+      const insp = await inspeccionCerradaSinDocumento();
+
+      const res = await crear({ clienteId: esc.clienteId, inspeccionId: insp });
+
+      expect(res.status).toBe(201);
+      expect(res.body.estado).toBe('BORRADOR');
+      expect(await documentosDe(insp)).toEqual([
+        { id: res.body.id, tipo: 'INFORME', estado: 'BORRADOR', cliente_id: esc.clienteId, proyecto_id: esc.proyectoId },
+      ]);
+      expect((await http.get(`/documentos/${res.body.id}`, supervisor)).body.inspeccionId).toBe(insp);
+    });
+
+    it('409 si la inspección ya tiene documento (p. ej. el emitido al cerrarla), sin gastar número', async () => {
+      const insp = await abrirInspeccion();
+      expect((await cerrar(insp)).status).toBe(201);
+
+      const res = await crear({ clienteId: esc.clienteId, inspeccionId: insp });
+
+      expect(res.status).toBe(409);
+      expect((await crear({ clienteId: esc.clienteId })).body.numeroCorrelativo).toBe(2);
+    });
+
+    it('dos vínculos simultáneos a la misma inspección: uno gana y el otro recibe 409', async () => {
+      const insp = await inspeccionCerradaSinDocumento();
+
+      const estados = (await Promise.all([1, 2, 3].map(() => crear({ clienteId: esc.clienteId, inspeccionId: insp })))).map((r) => r.status).sort();
+
+      expect(estados).toEqual([201, 409, 409]);
+      expect(await documentosDe(insp)).toHaveLength(1);
+    });
+
+    it('409 si la inspección sigue abierta', async () => {
+      const insp = await abrirInspeccion();
+      expect((await crear({ clienteId: esc.clienteId, inspeccionId: insp })).status).toBe(409);
+    });
+
+    it('400 si la inspección es de otro cliente o de otro proyecto; 404 si no existe', async () => {
+      const insp = await inspeccionCerradaSinDocumento();
+      const otro = await crearEscenario(http);
+
+      expect((await crear({ clienteId: otro.clienteId, inspeccionId: insp })).status).toBe(400);
+      expect((await crear({ clienteId: esc.clienteId, proyectoId: otro.proyectoId, inspeccionId: insp })).status).toBe(400);
+      expect((await crear({ clienteId: esc.clienteId, inspeccionId: randomUUID() })).status).toBe(404);
+      expect(await documentosDe(insp)).toEqual([]);
+    });
+  });
+});

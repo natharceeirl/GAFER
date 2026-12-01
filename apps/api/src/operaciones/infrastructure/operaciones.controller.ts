@@ -231,12 +231,16 @@ export class OperacionesController {
   async cerrar(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto?: CerrarInspeccionDto,
+    @UsuarioActual() user?: TokenPayload,
   ) {
+    // Quien cierra queda en el historial del informe que el cierre emite para revisión.
+    const actor = user ? { id: user.id, usuario: user.usuario, rol: user.cargo } : undefined;
     const inspeccion = await this.cerrarInspeccion.execute({
       inspeccionId: id,
       consumos: dto?.consumos,
       equiposIds: dto?.equiposIds,
       personalIds: dto?.personalIds,
+      ...(actor ? { actor } : {}),
     });
     return {
       id: inspeccion.id,

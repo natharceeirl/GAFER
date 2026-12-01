@@ -1,5 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { Kysely, sql } from 'kysely';
+import { Kysely, sql, Transaction } from 'kysely';
 import { GaferDatabase } from '../../../database/types';
 import { Inspeccion, EstadoInspeccion } from '../../domain/inspeccion';
 import { InspeccionRepository } from '../../domain/ports/inspeccion.repository';
@@ -8,9 +8,10 @@ import { InspeccionRepository } from '../../domain/ports/inspeccion.repository';
 export class KyselyInspeccionRepository implements InspeccionRepository {
   constructor(private readonly db: Kysely<GaferDatabase>) {}
 
-  async guardar(inspeccion: Inspeccion): Promise<void> {
+  async guardar(inspeccion: Inspeccion, contexto?: unknown): Promise<void> {
+    const ejecutor = (contexto as Transaction<GaferDatabase> | undefined) ?? this.db;
     if (inspeccion.getEstado() === 'CERRADO') {
-      const result = await this.db
+      const result = await ejecutor
         .updateTable('inspecciones')
         .set({
           estado: inspeccion.getEstado(),
@@ -32,7 +33,7 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
       return;
     }
 
-    await this.db
+    await ejecutor
       .insertInto('inspecciones')
       .values({
         id: inspeccion.id,
