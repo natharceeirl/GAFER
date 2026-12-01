@@ -18,6 +18,13 @@ vi.mock('react-native', () => rnTools.rnMock);
 vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: (props: Record<string, unknown>) => ({ type: 'SafeAreaView', props }),
 }));
+// El reloj y el calendario del sistema son nativos: en pruebas "eligen" siempre 30-nov-2026 a la 01:05 (GAF-120).
+vi.mock('../../../shared/ui/selector-sistema', () => ({
+  abrirSelectorSistema: vi.fn((_modo: string, _valor: Date, onElegir: (d: Date) => void) => {
+    onElegir(new Date(2026, 10, 30, 1, 5));
+    return true;
+  }),
+}));
 vi.mock('expo-status-bar', () => ({
   StatusBar: (props: Record<string, unknown>) => ({ type: 'StatusBar', props }),
 }));
@@ -679,8 +686,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
 
     expect(testRuntime.getTextContent()).toContain('--:--');
-    (testRuntime.getByTestId('selector-hora-inicio-mas-hora').props.onPress as () => void)();
-    (testRuntime.getByTestId('selector-hora-inicio-mas-min').props.onPress as () => void)();
+    (testRuntime.getByTestId('selector-hora-inicio-abrir').props.onPress as () => void)();
     expect(testRuntime.getTextContent()).toContain('01:05');
     (testRuntime.getByTestId('selector-hora-termino-ahora').props.onPress as () => void)();
 

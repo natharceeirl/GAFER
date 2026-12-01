@@ -56,3 +56,26 @@ export function fechaLegible(valor: string | undefined): string {
   const d = new Date(anio, mes - 1, dia);
   return `${DIAS[d.getDay()]} ${dia} ${MESES[mes - 1]} ${anio}`;
 }
+
+/** "HH:MM" como fecha de hoy a esa hora (para abrir el reloj del sistema en el valor actual). */
+export function horaADate(valor: string | undefined, ahora: Date = new Date()): Date {
+  const [h, m] = esHoraValida(valor) ? valor.split(':').map(Number) : [ahora.getHours(), ahora.getMinutes()];
+  return new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), h, m);
+}
+
+/** Hora local "HH:MM" de una fecha elegida en el reloj del sistema. */
+export function dateAHora(d: Date): string {
+  return horaAhora(d);
+}
+
+/** "AAAA-MM-DD" como fecha local (para abrir el calendario del sistema en el valor actual). */
+export function fechaADate(valor: string | undefined, ahora: Date = new Date()): Date {
+  const base = esFechaValida(valor) ? valor : fechaHoy(ahora);
+  const [anio, mes, dia] = base.split('-').map(Number);
+  return new Date(anio, mes - 1, dia);
+}
+
+/** Fecha local "AAAA-MM-DD" de una fecha elegida en el calendario del sistema. */
+export function dateAFecha(d: Date): string {
+  return fechaHoy(d);
+}

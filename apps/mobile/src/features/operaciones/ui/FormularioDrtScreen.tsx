@@ -1047,8 +1047,9 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, areaTratadaM2: numeroOVacio(t) }))}
               placeholder="Ej. 1200"
             />
-
-            <SelectorHora
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <SelectorHora
               testID="selector-hora-inicio"
               label="Hora de inicio"
               valor={acta.horaInicio}
@@ -1056,7 +1057,9 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               error={errorDe('horaInicio')}
               onCambio={(h) => actualizarCampoActa((p) => ({ ...p, horaInicio: h }))}
             />
-            <SelectorHora
+              </View>
+              <View style={{ flex: 1 }}>
+                <SelectorHora
               testID="selector-hora-termino"
               label="Hora de término"
               valor={acta.horaTermino}
@@ -1064,6 +1067,8 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               error={errorDe('horaTermino')}
               onCambio={(h) => actualizarCampoActa((p) => ({ ...p, horaTermino: h }))}
             />
+              </View>
+            </View>
           </SeccionPlegable>
 
           {/* 2. ACTIVIDAD */}

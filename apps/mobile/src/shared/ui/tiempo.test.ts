@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ajustarFecha, ajustarHora, esFechaValida, esHoraValida, fechaHoy, fechaLegible, horaAhora } from './tiempo';
+import { ajustarFecha, ajustarHora, dateAFecha, dateAHora, fechaADate, horaADate, esFechaValida, esHoraValida, fechaHoy, fechaLegible, horaAhora } from './tiempo';
 
 describe('selectores de hora y fecha (GAF-118)', () => {
   it('ajusta la hora por minutos y da la vuelta a las 24 h', () => {
@@ -38,5 +38,13 @@ describe('selectores de hora y fecha (GAF-118)', () => {
   it('muestra la fecha en palabras', () => {
     expect(fechaLegible('2026-11-30')).toBe('lun 30 nov 2026');
     expect(fechaLegible('')).toBe('');
+  });
+
+  it('convierte entre texto y las fechas del reloj y calendario del sistema, en hora local', () => {
+    const base = new Date(2026, 10, 30, 9, 0);
+    expect(dateAHora(horaADate('08:30', base))).toBe('08:30');
+    expect(dateAHora(horaADate(undefined, base))).toBe('09:00');
+    expect(dateAFecha(fechaADate('2026-12-25', base))).toBe('2026-12-25');
+    expect(dateAFecha(fechaADate('', new Date(2026, 10, 30, 23, 30)))).toBe('2026-11-30');
   });
 });

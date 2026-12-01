@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { TOKENS } from '../theme/tokens';
-import { ajustarFecha, esFechaValida, fechaHoy, fechaLegible } from './tiempo';
+import { abrirSelectorSistema } from './selector-sistema';
+import { dateAFecha, esFechaValida, fechaADate, fechaHoy, fechaLegible } from './tiempo';
 
 export interface SelectorFechaProps {
   label: string;
@@ -15,39 +16,53 @@ export interface SelectorFechaProps {
   testID?: string;
 }
 
-/** La fecha se elige con botones, no se escribe: sin teclado y sin formatos inválidos (GAF-118). */
+/**
+ * Una sola línea: al tocar la fecha se abre el calendario del sistema; "Hoy" pone la de hoy.
+ * No se escribe a mano, así que no hay formatos inválidos (GAF-118, GAF-120).
+ */
 export const SelectorFecha: React.FC<SelectorFechaProps> = ({ label, valor, onCambio, onQuitar, error, deshabilitado, testID }) => {
   const tiene = esFechaValida(valor);
-  const boton = (titulo: string, onPress: () => void, id: string, ancho?: 'ancho') => (
-    <TouchableOpacity
-      testID={testID ? `${testID}-${id}` : undefined}
-      disabled={deshabilitado}
-      style={[styles.boton, ancho && styles.botonAncho, deshabilitado && styles.inactivo]}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${label}: ${titulo}`}
-    >
-      <Text style={styles.botonTexto}>{titulo}</Text>
-    </TouchableOpacity>
-  );
+  const abrir = () => abrirSelectorSistema('date', fechaADate(valor), (d) => onCambio(dateAFecha(d)));
+  const id = (sufijo: string) => (testID ? `${testID}-${sufijo}` : undefined);
 
   return (
     <View style={styles.contenedor}>
       <Text style={styles.label}>{label}</Text>
       <View style={styles.fila}>
-        {boton('◀', () => onCambio(ajustarFecha(valor, -1)), 'menos-dia')}
-        <View style={[styles.valorCaja, error ? styles.valorError : null]}>
-          <Text testID={testID ? `${testID}-valor` : undefined} style={[styles.valor, !tiene && styles.valorVacio]}>
+        <TouchableOpacity
+          testID={id('abrir')}
+          disabled={deshabilitado}
+          style={[styles.campo, error ? styles.campoError : null, deshabilitado && styles.inactivo]}
+          onPress={abrir}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: elegir fecha`}
+        >
+          <Text testID={id('valor')} style={[styles.valor, !tiene && styles.valorVacio]}>
             {tiene ? fechaLegible(valor) : 'Elegir fecha'}
           </Text>
-        </View>
-        {boton('▶', () => onCambio(ajustarFecha(valor, 1)), 'mas-dia')}
-      </View>
-      <View style={styles.fila}>
-        {boton('Hoy', () => onCambio(fechaHoy()), 'hoy', 'ancho')}
-        {boton('+1 semana', () => onCambio(ajustarFecha(valor, 7)), 'mas-semana', 'ancho')}
-        {boton('+1 mes', () => onCambio(ajustarFecha(valor, 30)), 'mas-mes', 'ancho')}
-        {onQuitar && tiene ? boton('Quitar', onQuitar, 'quitar', 'ancho') : null}
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID={id('hoy')}
+          disabled={deshabilitado}
+          style={[styles.atajo, deshabilitado && styles.inactivo]}
+          onPress={() => onCambio(fechaHoy())}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: usar la fecha de hoy`}
+        >
+          <Text style={styles.atajoTexto}>Hoy</Text>
+        </TouchableOpacity>
+        {onQuitar && tiene ? (
+          <TouchableOpacity
+            testID={id('quitar')}
+            disabled={deshabilitado}
+            style={[styles.atajoSecundario, deshabilitado && styles.inactivo]}
+            onPress={onQuitar}
+            accessibilityRole="button"
+            accessibilityLabel={`${label}: quitar la fecha`}
+          >
+            <Text style={styles.atajoSecundarioTexto}>Quitar</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
@@ -55,12 +70,12 @@ export const SelectorFecha: React.FC<SelectorFechaProps> = ({ label, valor, onCa
 };
 
 const styles = StyleSheet.create({
-  contenedor: { marginVertical: 6 },
-  label: { fontSize: 12, fontWeight: '700', color: TOKENS.inkSoft, marginBottom: 4 },
-  fila: { flexDirection: 'row', gap: 6, marginTop: 4, alignItems: 'center' },
-  valorCaja: {
+  contenedor: { marginVertical: 4 },
+  label: { fontSize: 12, fontWeight: '700', color: TOKENS.inkSoft, marginBottom: 3 },
+  fila: { flexDirection: 'row', gap: 6, alignItems: 'center' },
+  campo: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: TOKENS.panelRaised,
@@ -68,22 +83,29 @@ const styles = StyleSheet.create({
     borderColor: TOKENS.ruleStrong,
     borderRadius: TOKENS.radius,
   },
-  valorError: { borderColor: TOKENS.rojo },
-  valor: { fontSize: 17, fontWeight: '700', color: TOKENS.ink },
+  campoError: { borderColor: TOKENS.rojo, borderWidth: 2 },
+  valor: { fontSize: 16, fontWeight: '700', color: TOKENS.ink },
   valorVacio: { color: TOKENS.inkFaint, fontWeight: '500' },
-  boton: {
-    minWidth: 48,
+  atajo: {
     minHeight: 44,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: TOKENS.marca,
+    borderRadius: TOKENS.radius,
+  },
+  atajoTexto: { color: TOKENS.marcaInk, fontWeight: '700', fontSize: 12 },
+  atajoSecundario: {
+    minHeight: 44,
+    paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: TOKENS.panel,
     borderWidth: 1,
     borderColor: TOKENS.rule,
     borderRadius: TOKENS.radius,
-    paddingHorizontal: 8,
   },
-  botonAncho: { flex: 1 },
-  botonTexto: { fontSize: 13, fontWeight: '700', color: TOKENS.ink },
+  atajoSecundarioTexto: { color: TOKENS.ink, fontWeight: '700', fontSize: 12 },
   inactivo: { opacity: 0.5 },
-  error: { color: TOKENS.rojo, fontSize: 12, marginTop: 4 },
+  error: { color: TOKENS.rojo, fontSize: 12, marginTop: 3 },
 });

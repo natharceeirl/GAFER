@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { TOKENS } from '../theme/tokens';
-import { ajustarHora, esHoraValida, horaAhora } from './tiempo';
+import { abrirSelectorSistema } from './selector-sistema';
+import { dateAHora, esHoraValida, horaADate, horaAhora } from './tiempo';
 
 export interface SelectorHoraProps {
   label: string;
@@ -13,45 +14,40 @@ export interface SelectorHoraProps {
   testID?: string;
 }
 
-/** La hora se elige con botones, no se escribe: sin teclado y sin formatos inválidos (GAF-118). */
+/**
+ * Una sola línea: al tocar la hora se abre el reloj del sistema; "Ahora" pone la hora actual.
+ * No se escribe a mano, así que no hay formatos inválidos (GAF-118, GAF-120).
+ */
 export const SelectorHora: React.FC<SelectorHoraProps> = ({ label, valor, onCambio, error, deshabilitado, testID }) => {
-  const mover = (minutos: number) => onCambio(ajustarHora(valor, minutos));
-  const paso = (titulo: string, minutos: number, id: string) => (
-    <TouchableOpacity
-      testID={testID ? `${testID}-${id}` : undefined}
-      disabled={deshabilitado}
-      style={[styles.paso, deshabilitado && styles.inactivo]}
-      onPress={() => mover(minutos)}
-      accessibilityRole="button"
-      accessibilityLabel={`${label}: ${titulo}`}
-    >
-      <Text style={styles.pasoTexto}>{titulo}</Text>
-    </TouchableOpacity>
-  );
+  const abrir = () => abrirSelectorSistema('time', horaADate(valor), (d) => onCambio(dateAHora(d)));
+  const id = (sufijo: string) => (testID ? `${testID}-${sufijo}` : undefined);
 
   return (
     <View style={styles.contenedor}>
       <Text style={styles.label}>{label}</Text>
-      <View style={[styles.valorFila, error ? styles.valorError : null]}>
-        <Text testID={testID ? `${testID}-valor` : undefined} style={[styles.valor, !esHoraValida(valor) && styles.valorVacio]}>
-          {esHoraValida(valor) ? valor : '--:--'}
-        </Text>
+      <View style={styles.fila}>
         <TouchableOpacity
-          testID={testID ? `${testID}-ahora` : undefined}
+          testID={id('abrir')}
           disabled={deshabilitado}
-          style={[styles.ahora, deshabilitado && styles.inactivo]}
+          style={[styles.campo, error ? styles.campoError : null, deshabilitado && styles.inactivo]}
+          onPress={abrir}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: elegir hora`}
+        >
+          <Text testID={id('valor')} style={[styles.valor, !esHoraValida(valor) && styles.valorVacio]}>
+            {esHoraValida(valor) ? valor : '--:--'}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID={id('ahora')}
+          disabled={deshabilitado}
+          style={[styles.atajo, deshabilitado && styles.inactivo]}
           onPress={() => onCambio(horaAhora())}
           accessibilityRole="button"
           accessibilityLabel={`${label}: usar la hora actual`}
         >
-          <Text style={styles.ahoraTexto}>Ahora</Text>
+          <Text style={styles.atajoTexto}>Ahora</Text>
         </TouchableOpacity>
-      </View>
-      <View style={styles.pasos}>
-        {paso('−1 h', -60, 'menos-hora')}
-        {paso('+1 h', 60, 'mas-hora')}
-        {paso('−5 min', -5, 'menos-min')}
-        {paso('+5 min', 5, 'mas-min')}
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
@@ -59,36 +55,31 @@ export const SelectorHora: React.FC<SelectorHoraProps> = ({ label, valor, onCamb
 };
 
 const styles = StyleSheet.create({
-  contenedor: { marginVertical: 6 },
-  label: { fontSize: 12, fontWeight: '700', color: TOKENS.inkSoft, marginBottom: 4 },
-  valorFila: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: TOKENS.panelRaised,
-    borderWidth: 1,
-    borderColor: TOKENS.ruleStrong,
-    borderRadius: TOKENS.radius,
-    paddingHorizontal: 12,
-    minHeight: 48,
-  },
-  valorError: { borderColor: TOKENS.rojo },
-  valor: { fontSize: 22, fontWeight: '700', color: TOKENS.ink },
-  valorVacio: { color: TOKENS.inkFaint },
-  ahora: { paddingVertical: 8, paddingHorizontal: 12, backgroundColor: TOKENS.marca, borderRadius: TOKENS.radius },
-  ahoraTexto: { color: TOKENS.marcaInk, fontWeight: '700', fontSize: 13 },
-  pasos: { flexDirection: 'row', gap: 6, marginTop: 6 },
-  paso: {
+  contenedor: { marginVertical: 4 },
+  label: { fontSize: 12, fontWeight: '700', color: TOKENS.inkSoft, marginBottom: 3 },
+  fila: { flexDirection: 'row', gap: 6, alignItems: 'center' },
+  campo: {
     flex: 1,
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: TOKENS.panel,
+    backgroundColor: TOKENS.panelRaised,
     borderWidth: 1,
-    borderColor: TOKENS.rule,
+    borderColor: TOKENS.ruleStrong,
     borderRadius: TOKENS.radius,
   },
-  pasoTexto: { fontSize: 13, fontWeight: '700', color: TOKENS.ink },
+  campoError: { borderColor: TOKENS.rojo, borderWidth: 2 },
+  valor: { fontSize: 18, fontWeight: '700', color: TOKENS.ink },
+  valorVacio: { color: TOKENS.inkFaint, fontWeight: '500' },
+  atajo: {
+    minHeight: 44,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: TOKENS.marca,
+    borderRadius: TOKENS.radius,
+  },
+  atajoTexto: { color: TOKENS.marcaInk, fontWeight: '700', fontSize: 12 },
   inactivo: { opacity: 0.5 },
-  error: { color: TOKENS.rojo, fontSize: 12, marginTop: 4 },
+  error: { color: TOKENS.rojo, fontSize: 12, marginTop: 3 },
 });

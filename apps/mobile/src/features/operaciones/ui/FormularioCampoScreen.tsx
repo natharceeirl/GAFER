@@ -601,18 +601,24 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               valor={formulario.fecha}
               onCambio={(f) => cambiar('fecha', f)}
             />
-            <SelectorHora
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <SelectorHora
               testID="selector-hora-inicio"
               label="Hora de inicio"
               valor={formulario.horaInicio}
               onCambio={(h) => cambiar('horaInicio', h)}
             />
-            <SelectorHora
+              </View>
+              <View style={{ flex: 1 }}>
+                <SelectorHora
               testID="selector-hora-fin"
               label="Hora de término"
               valor={formulario.horaFin}
               onCambio={(h) => cambiar('horaFin', h)}
             />
+              </View>
+            </View>
 
             <Text style={styles.subtituloSeccion}>Personal que Intervino en Campo (*)</Text>
             <View style={styles.contenedorChips}>
