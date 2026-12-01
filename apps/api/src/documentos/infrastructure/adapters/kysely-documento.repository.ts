@@ -1,5 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Kysely, sql, Transaction } from 'kysely';
+import { ConflictException, Inject, Injectable } from '@nestjs/common';
+import { Kysely, Selectable, sql, Transaction } from 'kysely';
 import { KYSELY_DATABASE } from '../../../database/database.module';
 import { GaferDatabase } from '../../../database/types';
 import { Documento } from '../../domain/documento';
@@ -12,6 +12,14 @@ import {
 import { ContextoTransaccional } from '../../domain/ports/numerador-correlativo.port';
 
 type Ejecutor = Kysely<GaferDatabase> | Transaction<GaferDatabase>;
+
+/** Índice único de 012: una inspección tiene a lo sumo un documento. */
+const INDICE_DOCUMENTO_POR_INSPECCION = 'uq_documentos_inspeccion';
+
+function esDocumentoDuplicadoDeInspeccion(error: unknown): boolean {
+  const e = error as { code?: string; constraint?: string } | null;
+  return e?.code === '23505' && e.constraint === INDICE_DOCUMENTO_POR_INSPECCION;
+}
 
 @Injectable()
 export class KyselyDocumentoRepository implements DocumentoRepository {
@@ -29,7 +37,7 @@ export class KyselyDocumentoRepository implements DocumentoRepository {
           id: documento.id,
           cliente_id: documento.clienteId,
           proyecto_id: documento.proyectoId,
-          inspeccion_id: null,
+          inspeccion_id: documento.inspeccionId,
           tipo: documento.tipo,
           codigo: documento.codigo,
           numero_correlativo: documento.numeroCorrelativo,
@@ -73,20 +81,42 @@ export class KyselyDocumentoRepository implements DocumentoRepository {
     };
 
     // Sin contexto externo, documento y transiciones se guardan juntos en su propia transacción.
-    if (contexto) await guardarEn(this.ejecutor(contexto));
-    else await this.db.transaction().execute(guardarEn);
+    try {
+      if (contexto) await guardarEn(this.ejecutor(contexto));
+      else await this.db.transaction().execute(guardarEn);
+    } catch (error) {
+      // Carrera entre dos vínculos a la misma inspección: el índice único decide y la transacción perdedora se
+      // deshace entera (también su número correlativo).
+      if (esDocumentoDuplicadoDeInspeccion(error)) {
+        throw new ConflictException(`La inspección ${documento.inspeccionId} ya tiene un documento`);
+      }
+      throw error;
+    }
   }
 
   async buscarPorId(id: string, contexto?: ContextoTransaccional): Promise<Documento | null> {
     let consulta = this.ejecutor(contexto).selectFrom('documentos').selectAll().where('id', '=', id);
     if (contexto) consulta = consulta.forUpdate();
     const fila = await consulta.executeTakeFirst();
-    if (!fila) return null;
+    return fila ? this.aDominio(fila) : null;
+  }
+
+  async buscarPorInspeccion(inspeccionId: string, contexto?: ContextoTransaccional): Promise<Documento | null> {
+    const fila = await this.ejecutor(contexto)
+      .selectFrom('documentos')
+      .selectAll()
+      .where('inspeccion_id', '=', inspeccionId)
+      .executeTakeFirst();
+    return fila ? this.aDominio(fila) : null;
+  }
+
+  private aDominio(fila: Selectable<GaferDatabase['documentos']>): Documento {
     return new Documento(fila.id, fila.cliente_id, fila.numero_correlativo, {
       tipo: fila.tipo,
       codigo: fila.codigo,
       estado: fila.estado,
       proyectoId: fila.proyecto_id,
+      inspeccionId: fila.inspeccion_id,
       fecha: fila.fecha,
       pdf: {
         estado: fila.pdf_estado,
@@ -149,6 +179,7 @@ export class KyselyDocumentoRepository implements DocumentoRepository {
         'd.cliente_id as clienteId',
         'c.razon_social as cliente',
         'p.nombre as proyecto',
+        'd.inspeccion_id as inspeccionId',
         'd.tipo as tipo',
         'd.numero_correlativo as numeroCorrelativo',
         'd.estado as estado',

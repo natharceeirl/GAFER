@@ -10,6 +10,8 @@ export interface DocumentoResumenLectura {
   cliente: string;
   /** Nombre de la sede/proyecto, si el documento tiene uno. */
   proyecto: string | null;
+  /** Inspección de campo de la que sale el documento (fotos y firma del PDF), si tiene una. */
+  inspeccionId: string | null;
   tipo: TipoDocumento;
   numeroCorrelativo: number;
   estado: EstadoDocumento;
@@ -53,6 +55,8 @@ export interface DocumentoRepository {
   guardar(documento: Documento, contexto?: ContextoTransaccional): Promise<void>;
   /** Con contexto transaccional bloquea la fila hasta cerrar la transacción. */
   buscarPorId(id: string, contexto?: ContextoTransaccional): Promise<Documento | null>;
+  /** Documento vinculado a la inspección (a lo sumo uno), o `null`. */
+  buscarPorInspeccion(inspeccionId: string, contexto?: ContextoTransaccional): Promise<Documento | null>;
   listar(filtro: FiltroDocumentos): Promise<DocumentoResumenLectura[]>;
   obtenerDetalle(id: string): Promise<DocumentoDetalleLectura | null>;
 }

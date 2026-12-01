@@ -17,6 +17,14 @@ export const CrearDocumentoSchema = z.object({
     .enum(TipoDocumentoSchema.options, { errorMap: () => ({ message: MENSAJE_TIPO }) })
     .describe('Tipo de documento: INFORME o REPORTE (la numeración es independiente por cliente y tipo)'),
   proyectoId: z.string().uuid('El proyectoId debe ser un UUID válido').optional().describe('Sede o proyecto del documento'),
+  inspeccionId: z
+    .string()
+    .uuid('El inspeccionId debe ser un UUID válido')
+    .optional()
+    .describe(
+      'Inspección cerrada de la que sale el documento (sus fotos y la firma del cliente van al PDF). Debe ser del mismo ' +
+        'cliente (y proyecto, si se indica) y no tener ya un documento',
+    ),
 });
 
 export const TransicionarDocumentoSchema = z.object({
@@ -34,6 +42,7 @@ export class CrearDocumentoDto extends createZodDtoDocumentado(CrearDocumentoSch
   clienteId: 'a1111111-1111-4111-8111-111111111111',
   tipo: 'INFORME',
   proyectoId: 'b1111111-1111-4111-8111-111111111111',
+  inspeccionId: 'c1111111-1111-4111-8111-111111111111',
 }) {}
 
 export class TransicionarDocumentoDto extends createZodDtoDocumentado(TransicionarDocumentoSchema, {
