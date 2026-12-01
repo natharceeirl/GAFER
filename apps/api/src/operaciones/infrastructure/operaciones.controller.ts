@@ -327,10 +327,19 @@ export class OperacionesController {
   async sincronizar(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: SincronizarLoteDto,
+    @UsuarioActual() user?: TokenPayload,
   ) {
     if (!this.sincronizarInspeccion) {
       throw new Error('SincronizarInspeccionUseCase no configurado');
     }
-    return this.sincronizarInspeccion.ejecutar(id, dto.operaciones);
+    // Administrador y Supervisor sincronizan cualquier inspección; el técnico solo aquellas donde participa.
+    const inspeccion = await this.obtenerInspeccion.ejecutarPorId(id);
+    this.verificarPermisoTecnico(
+      inspeccion,
+      user,
+      'No participa en esta inspección: no puede sincronizarla',
+    );
+    // La auditoría y la regla del titular del mapa usan a la persona de la sesión, no el actorId del lote.
+    return this.sincronizarInspeccion.ejecutar(id, dto.operaciones, user ? { id: user.id } : undefined);
   }
 }

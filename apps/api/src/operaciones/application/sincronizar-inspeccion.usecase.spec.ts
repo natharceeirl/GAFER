@@ -170,4 +170,40 @@ describe('SincronizarInspeccionUseCase (GAP-02)', () => {
       expect(res).not.toHaveProperty('mapa');
     });
   });
+
+  describe('actor de la sesión', () => {
+    it('registra la operación a nombre de quien sincroniza y conserva el actorId declarado si difiere', async () => {
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(new Inspeccion('insp-1', 'srv-1'));
+      mockPersonalRepo.buscarPorId.mockResolvedValue({ id: 'tec-2' });
+
+      const res = await useCase.ejecutar('insp-1', [{ ...dummyOp, actorId: 'titular' }], { id: 'tec-2' });
+
+      expect(res.procesadas).toEqual([dummyOp.operationId]);
+      expect(mockPersonalRepo.buscarPorId).toHaveBeenCalledWith('tec-2');
+      expect(mockAuditoriaService.persistirInspeccionAuditoria).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: 'tec-2',
+          payloadNuevo: expect.objectContaining({ actorIdDeclarado: 'titular' }),
+        }),
+      );
+    });
+
+    it('si el actorId declarado coincide con la sesión no agrega actorIdDeclarado', async () => {
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(new Inspeccion('insp-1', 'srv-1'));
+
+      await useCase.ejecutar('insp-1', [dummyOp], { id: 'tec-1' });
+
+      const registro = mockAuditoriaService.persistirInspeccionAuditoria.mock.calls[0][0];
+      expect(registro.actorId).toBe('tec-1');
+      expect(registro.payloadNuevo).not.toHaveProperty('actorIdDeclarado');
+    });
+
+    it('rechaza el lote si la persona de la sesión no existe en el personal', async () => {
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(new Inspeccion('insp-1', 'srv-1'));
+      mockPersonalRepo.buscarPorId.mockResolvedValue(null);
+
+      await expect(useCase.ejecutar('insp-1', [dummyOp], { id: 'fantasma' })).rejects.toThrow('no existe en el personal');
+      expect(mockAuditoriaService.persistirInspeccionAuditoria).not.toHaveBeenCalled();
+    });
+  });
 });
