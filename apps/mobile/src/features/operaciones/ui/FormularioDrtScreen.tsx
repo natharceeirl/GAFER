@@ -549,7 +549,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               setGuardando(false);
               Alert.alert(
                 'Servicio Registrado con Éxito',
-                `El acta DRT fue guardada en SQLite y encolada en Outbox (Op: ${res.operationId.substring(0, 8)}). Se sincronizará automáticamente al detectar conexión.`,
+                'El acta quedó cerrada y guardada en este celular. Se enviará sola cuando haya conexión; verá su estado en la agenda.',
                 [{ text: 'OK', onPress: onVolver }],
               );
             } catch (err: unknown) {

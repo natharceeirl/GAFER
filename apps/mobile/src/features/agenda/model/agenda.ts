@@ -9,6 +9,8 @@ import {
   TipoServicio,
 } from '@gafer/contracts';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
+import { BorradorRepository } from '../../operaciones/model/borrador-repository';
+import { OutboxQueue } from '../../../shared/db/outbox';
 import {
   EquipoCatalogoItem,
   EQUIPOS_CATALOGO_SEMILLA,
@@ -156,6 +158,8 @@ export interface AgendaState {
   error: string | null;
   /** true si se muestra la última agenda guardada porque no se pudo consultar al servidor. */
   agendaDesactualizada: boolean;
+  /** Servicios que el técnico ya cerró en este celular (esperan envío o ya se enviaron): no se vuelven a abrir como borrador (GAF-115). */
+  serviciosCerrados: string[];
   fechaAgenda: string;
   /** Técnico de la sesión para el que se cargó la agenda; dueño de los borradores que abra. */
   tecnicoId: string | null;
@@ -169,6 +173,8 @@ export interface AgendaState {
    * Abre la visita y su borrador. Resuelve a false si la visita no existe o si el
    * borrador no se pudo guardar en disco (la visita no pasa a EN_CURSO).
    */
+  marcarServicioCerrado: (servicioId: string) => void;
+  refrescarServiciosCerrados: () => Promise<void>;
   iniciarAtencionVisita: (visitaId: string) => Promise<boolean>;
   /** Resuelve a false si el borrador no se pudo guardar en disco. */
   iniciarAtencionEnSede: (sede: SedeActiva, servicio: ServicioAtencion) => Promise<boolean>;
@@ -186,6 +192,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
   cargando: false,
   error: null,
   agendaDesactualizada: false,
+  serviciosCerrados: [],
   fechaAgenda: fechaLocalHoy(),
   tecnicoId: null,
 
@@ -270,9 +277,46 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     }
   },
 
+  marcarServicioCerrado: (servicioId: string) => {
+    if (get().serviciosCerrados.includes(servicioId)) return;
+    set((estado) => ({ serviciosCerrados: [...estado.serviciosCerrados, servicioId] }));
+  },
+
+  refrescarServiciosCerrados: async () => {
+    const tecnicoId = get().tecnicoId;
+    const cerrados = new Set<string>(get().serviciosCerrados);
+    try {
+      // Cerrados que aún esperan envío: están en la cola de salida.
+      const outbox = new OutboxQueue();
+      await outbox.inicializar();
+      for (const registro of outbox.obtenerPendientes()) {
+        const tipo = registro.operacion.tipo;
+        if (tipo === 'REGISTRO_SERVICIO_DRT' || tipo === 'REGISTRO_SERVICIO_CAMPO') {
+          cerrados.add(registro.operacion.agregadoId);
+        }
+      }
+      // Cerrados que ya se enviaron: su borrador quedó bloqueado al confirmarlos el servidor.
+      if (tecnicoId) {
+        const repo = new BorradorRepository();
+        const ids = new Set<string>([
+          ...get().items.map((v) => v.servicioId),
+          ...get().sedesActivas.flatMap((s) => s.servicios.map((x) => x.servicioId)),
+        ]);
+        for (const id of ids) {
+          const borrador = await repo.obtenerPorServicioId(id, tecnicoId).catch(() => null);
+          if (borrador?.bloqueada) cerrados.add(id);
+        }
+      }
+    } catch {
+      // Sin acceso al almacenamiento: se conserva lo ya sabido en esta sesión.
+    }
+    set({ serviciosCerrados: [...cerrados] });
+  },
+
   iniciarAtencionVisita: async (visitaId: string): Promise<boolean> => {
     const visita = get().items.find((v) => v.id === visitaId);
     if (!visita) return false;
+    if (get().serviciosCerrados.includes(visita.servicioId)) return false;
 
     const tieneConfigServicio =
       visita.tipoServicio !== undefined ||
@@ -317,6 +361,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
   },
 
   iniciarAtencionEnSede: async (sede: SedeActiva, servicio: ServicioAtencion): Promise<boolean> => {
+    if (get().serviciosCerrados.includes(servicio.servicioId)) return false;
     // El servicio es uno real de la sede: así lo registrado se puede sincronizar con el servidor.
     const guardado = await useBorradorStore.getState().iniciarBorrador(servicio.servicioId, {
       usuarioId: get().tecnicoId ?? undefined,
@@ -350,6 +395,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       cargando: false,
       error: null,
       agendaDesactualizada: false,
+      serviciosCerrados: [],
       tecnicoId: null,
     });
   },
