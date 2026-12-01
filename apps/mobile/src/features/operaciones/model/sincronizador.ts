@@ -73,6 +73,7 @@ export async function sincronizarServicio(
     fs: deps.fs,
     api: deps.api,
     token: deps.token,
+    inspeccionServidorId: inspeccionId,
   });
   if (subida.fallidos.length > 0) {
     return {
