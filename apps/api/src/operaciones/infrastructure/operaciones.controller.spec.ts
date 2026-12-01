@@ -154,6 +154,7 @@ describe('OperacionesController', () => {
   });
 
   it('cierra a nombre del usuario de la sesión (quien queda en el historial del informe emitido)', async () => {
+    mockObtener.ejecutarPorId.mockResolvedValue(abiertaCon([TEC_UUID]));
     const inspeccion = new Inspeccion('insp-1', 'srv-1');
     inspeccion.cerrar([]);
     mockCerrar.execute.mockResolvedValue(inspeccion);
@@ -166,6 +167,59 @@ describe('OperacionesController', () => {
         actor: { id: usuarioTecnico.id, usuario: usuarioTecnico.usuario, rol: 'TECNICO_OPERADOR' },
       }),
     );
+  });
+
+  function abiertaCon(participantes: string[]): Inspeccion {
+    return new Inspeccion({
+      id: 'insp-1',
+      servicioId: 'srv-1',
+      codigoInspeccion: 'INSP-1',
+      fechaEjecucion: '2026-11-30',
+      tecnicosParticipantes: participantes.map((id) => ({ id, nombre: id })),
+    });
+  }
+
+  describe('cierre: el técnico operador solo cierra inspecciones donde participa', () => {
+    beforeEach(() => {
+      const cerrada = new Inspeccion('insp-1', 'srv-1');
+      cerrada.cerrar([]);
+      mockCerrar.execute.mockResolvedValue(cerrada);
+    });
+
+    it('un técnico que no participa recibe 403 y no se cierra nada', async () => {
+      mockObtener.ejecutarPorId.mockResolvedValue(abiertaCon([OTRO_TEC_UUID]));
+
+      await expect(controller.cerrar('insp-1', undefined, usuarioTecnico)).rejects.toThrow(ForbiddenException);
+      expect(mockCerrar.execute).not.toHaveBeenCalled();
+    });
+
+    it('el técnico participante no puede dejarse fuera del personal del cierre (400, no se cierra)', async () => {
+      mockObtener.ejecutarPorId.mockResolvedValue(abiertaCon([TEC_UUID]));
+
+      await expect(controller.cerrar('insp-1', { personalIds: [OTRO_TEC_UUID] }, usuarioTecnico)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(mockCerrar.execute).not.toHaveBeenCalled();
+    });
+
+    it('el técnico participante cierra con un personal que lo incluye', async () => {
+      mockObtener.ejecutarPorId.mockResolvedValue(abiertaCon([TEC_UUID]));
+
+      await controller.cerrar('insp-1', { personalIds: [OTRO_TEC_UUID, TEC_UUID] }, usuarioTecnico);
+
+      expect(mockCerrar.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ inspeccionId: 'insp-1', personalIds: [OTRO_TEC_UUID, TEC_UUID] }),
+      );
+    });
+
+    it('administrador o supervisor cierran aunque no participen y con cualquier personal', async () => {
+      mockObtener.ejecutarPorId.mockResolvedValue(abiertaCon([OTRO_TEC_UUID]));
+
+      await controller.cerrar('insp-1', { personalIds: [TEC_UUID] }, usuarioAdmin);
+      await controller.cerrar('insp-1', undefined, { ...usuarioAdmin, cargo: 'SUPERVISOR' });
+
+      expect(mockCerrar.execute).toHaveBeenCalledTimes(2);
+    });
   });
 
   // Tests GAF-104: Mis servicios, restricción de acceso y solicitud de corrección

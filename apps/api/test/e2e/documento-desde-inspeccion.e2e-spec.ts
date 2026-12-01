@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'crypto';
 import { createTestApp, TestApp } from '../support/app';
-import { autorizacion, autorizacionDePersonal } from '../support/auth';
+import { autorizacion, autorizacionDePersonal, crearUsuarioConClave } from '../support/auth';
 import { resetDb, sembrarInspeccionCerrada } from '../support/db';
 import { leerMigraciones } from '../../src/database/migrator';
 import { api, Api, crearEscenario, Escenario } from '../support/fixtures';
@@ -117,6 +117,55 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
       ['CERRADO', 'TEC.CIERRE'],
       ['ENVIADO_A_REVISION', 'TEC.CIERRE'],
     ]);
+  });
+
+  describe('quién puede cerrar (el cierre emite el informe y consume número)', () => {
+    const numerosConsumidos = async () =>
+      (await t.db.query('SELECT ultimo_numero FROM correlativos WHERE cliente_id = $1', [esc.clienteId])).rows;
+
+    it('un técnico que no participa en la inspección recibe 403: no se cierra, no hay documento ni número', async () => {
+      const insp = await abrirInspeccion();
+      const otro = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
+      const otroTecnico = autorizacion('TECNICO_OPERADOR', { id: otro.id, usuario: otro.usuario });
+
+      const res = await http.post(`/operaciones/inspecciones/${insp}/cerrar`, {}, otroTecnico);
+
+      expect(res.status).toBe(403);
+      expect((await t.db.query('SELECT estado FROM inspecciones WHERE id = $1', [insp])).rows).toEqual([{ estado: 'BORRADOR' }]);
+      expect(await documentosDe(insp)).toEqual([]);
+      expect(await numerosConsumidos()).toEqual([]);
+    });
+
+    it('el técnico participante no puede cerrar con un personal que lo deja fuera (400, sin documento ni número)', async () => {
+      const insp = await abrirInspeccion();
+      const otro = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
+
+      const res = await http.post(`/operaciones/inspecciones/${insp}/cerrar`, { personalIds: [otro.id] }, tecnico);
+
+      expect(res.status).toBe(400);
+      expect(await documentosDe(insp)).toEqual([]);
+      expect(await numerosConsumidos()).toEqual([]);
+    });
+
+    it('el técnico participante cierra con un personal que lo incluye y sigue como participante', async () => {
+      const insp = await abrirInspeccion();
+      const otro = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
+
+      const res = await http.post(`/operaciones/inspecciones/${insp}/cerrar`, { personalIds: [otro.id, esc.tecnicoId] }, tecnico);
+
+      expect(res.status).toBe(201);
+      expect(res.body.tecnicosParticipantes.map((p: { id: string }) => p.id)).toEqual([otro.id, esc.tecnicoId]);
+      expect(await documentosDe(insp)).toHaveLength(1);
+    });
+
+    it('el supervisor cierra una inspección en la que no participa: 201 y un INFORME', async () => {
+      const insp = await abrirInspeccion();
+
+      const res = await http.post(`/operaciones/inspecciones/${insp}/cerrar`, {}, supervisor);
+
+      expect(res.status).toBe(201);
+      expect(await documentosDe(insp)).toEqual([expect.objectContaining({ tipo: 'INFORME', estado: 'ENVIADO_A_REVISION' })]);
+    });
   });
 
   it('cerrar dos veces (reintento) responde 409 y sigue habiendo un solo documento, sin gastar números', async () => {
