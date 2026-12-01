@@ -420,7 +420,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
               Alert.alert(
                 'Inspección Cerrada Exitosamente',
-                `El servicio ha concluido. Operación #${operationId.slice(0, 8)} encolada en Outbox de SQLite y lista para revisión del supervisor.`,
+                'El servicio quedó cerrado y guardado en este celular. Se enviará solo cuando haya conexión; verá su estado en la agenda.',
                 [{ text: 'Aceptar', onPress: onVolver }],
               );
             } catch (err: unknown) {

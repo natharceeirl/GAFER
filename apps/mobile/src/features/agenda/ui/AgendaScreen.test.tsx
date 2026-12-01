@@ -29,6 +29,7 @@ import { useAgendaStore } from '../model/agenda';
 import { useSincronizacionStore } from '../../operaciones/model/use-sincronizacion-store';
 import { crearSedesDePrueba, crearVisitasDePrueba } from '../model/agenda.fixtures';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
+import { OutboxQueue } from '../../../shared/db/outbox';
 import { AgendaScreen } from './AgendaScreen';
 
 const TECNICO_UUID = '33333333-3333-4000-8000-000000000001';
@@ -94,6 +95,36 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await flushMicrotasks();
     expect(testRuntime.getTextContent()).toContain('Enviando al servidor');
     useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
+  });
+
+  it('un servicio cerrado en este celular se ve cerrado y no se puede abrir otra vez como borrador vacío (GAF-115)', async () => {
+    useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
+    const visita = useAgendaStore.getState().items[0];
+    expect(testRuntime.getByTestId(`boton-atender-${visita.id}`)).toBeDefined();
+
+    // El técnico finalizó el acta: queda en la cola de envío.
+    const outbox = new OutboxQueue();
+    await outbox.inicializar();
+    await outbox.encolar({
+      operationId: '55555555-5555-4555-8555-555555555555',
+      tipo: 'REGISTRO_SERVICIO_DRT',
+      agregadoId: visita.servicioId,
+      actorId: TECNICO_UUID,
+      clienteTimestamp: new Date().toISOString(),
+      payload: { servicioId: visita.servicioId },
+    });
+
+    await useAgendaStore.getState().refrescarServiciosCerrados();
+    await flushMicrotasks();
+
+    expect(testRuntime.getByTestId(`servicio-cerrado-${visita.id}`)).toBeDefined();
+    expect(testRuntime.getTextContent()).toContain('SERVICIO CERRADO');
+    expect(testRuntime.getTextContent()).toContain('Cerrado en este celular');
+    expect(() => testRuntime.getByTestId(`boton-atender-${visita.id}`)).toThrow();
+    // Aunque algo intente abrirlo, no se crea un borrador nuevo.
+    expect(await useAgendaStore.getState().iniciarAtencionVisita(visita.id)).toBe(false);
   });
 
   it('espera a persistir el borrador antes de montar FormularioCampoScreen con los datos reales de la visita (F1, F2, F5)', async () => {
