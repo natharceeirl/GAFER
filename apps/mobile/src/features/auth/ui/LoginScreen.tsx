@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   StyleSheet,
   Text,
+  TextInput,
   View,
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -23,6 +23,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginExitoso }) => {
   const [clave, setClave] = useState('');
   const [errorUsuario, setErrorUsuario] = useState<string | null>(null);
   const [errorClave, setErrorClave] = useState<string | null>(null);
+  const claveRef = useRef<TextInput>(null);
 
   const { estado, error: errorAuth, iniciarSesion, limpiarError } = useAuthStore();
   const estaCargando = estado === 'CARGANDO';
@@ -47,13 +48,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginExitoso }) => {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
       <StatusBar style="dark" />
-      <KeyboardAvoidingView
-        style={styles.keyboardContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      {/* 'padding' también en Android: con la arquitectura nueva de Expo el sistema ya no reduce la pantalla
+          solo, y sin esto el teclado tapaba la contraseña y el botón (GAF-116). */}
+      <KeyboardAvoidingView style={styles.keyboardContainer} behavior="padding">
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
           {/* Cabecera de Garita de Control Industrial */}
           <View style={styles.header}>
@@ -96,6 +97,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginExitoso }) => {
               error={errorUsuario}
               autoCapitalize="none"
               keyboardType="email-address"
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => claveRef.current?.focus()}
               deshabilitado={estaCargando}
             />
 
@@ -110,6 +114,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginExitoso }) => {
               }}
               error={errorClave}
               esClave
+              inputRef={claveRef}
+              returnKeyType="go"
+              onSubmitEditing={handleSubmit}
               deshabilitado={estaCargando}
             />
 
