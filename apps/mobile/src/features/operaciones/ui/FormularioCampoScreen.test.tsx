@@ -202,6 +202,32 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(firma!.startsWith('data:image/png;base64,iVBORw0KGgo')).toBe(true);
   });
 
+  it('los bloques se pliegan sin perder lo escrito y, al faltar datos, se abren los que faltan y se marcan (GAF-117, GAF-119)', async () => {
+    await prepararBorrador({
+      configServicio: {
+        requiereCertificado: false,
+        insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id],
+        equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[0].id],
+      },
+    });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+    // Nada en rojo hasta intentar cerrar; la fecha y las horas se eligen, no se escriben.
+    expect(() => testRuntime.getByTestId('bloque-insumos-pendientes')).toThrow();
+    (testRuntime.getByTestId('selector-hora-inicio-ahora').props.onPress as () => void)();
+    expect(testRuntime.getByTestId('selector-fecha-servicio-valor')).toBeDefined();
+
+    // Cerrar un bloque no lo borra (sigue montado, oculto).
+    (testRuntime.getByTestId('bloque-personal-cabecera').props.onPress as () => void)();
+    expect(testRuntime.getByTestId('selector-hora-inicio-valor')).toBeDefined();
+
+    // Cerrar la inspección sin llenarla: marca los bloques con faltantes.
+    (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
+    await flushMicrotasks();
+    expect(testRuntime.getByTestId('bloque-insumos-pendientes')).toBeDefined();
+    expect(rnTools.alertMock).not.toHaveBeenCalled();
+  });
+
   it('tras finalizarServicioCampo, el timer debounced (1.5s), Volver y BackHandler NO resucitan el borrador (F3)', async () => {
     await prepararBorrador({
       configServicio: {
