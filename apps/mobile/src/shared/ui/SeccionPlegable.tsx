@@ -1,0 +1,86 @@
+import React from 'react';
+import { LayoutChangeEvent, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { TOKENS } from '../theme/tokens';
+
+export interface SeccionPlegableProps {
+  titulo: string;
+  abierta: boolean;
+  onAlternar: () => void;
+  /** Campos que faltan en la sección; si es 0 se muestra como completa. undefined = no se sabe. */
+  pendientes?: number;
+  /** Línea corta bajo el título cuando está cerrada (por ejemplo "Hora 08:30 – 10:00"). */
+  resumen?: string;
+  onLayout?: (evento: LayoutChangeEvent) => void;
+  testID?: string;
+  children?: React.ReactNode;
+}
+
+/**
+ * Sección del acta que se abre y se cierra. Cerrada sigue montada (display none): lo escrito no se pierde y el
+ * guardado automático no cambia (GAF-119).
+ */
+export const SeccionPlegable: React.FC<SeccionPlegableProps> = ({
+  titulo,
+  abierta,
+  onAlternar,
+  pendientes,
+  resumen,
+  onLayout,
+  testID,
+  children,
+}) => {
+  const conPendientes = (pendientes ?? 0) > 0;
+  return (
+    <View style={[styles.tarjeta, conPendientes && styles.tarjetaPendiente]} onLayout={onLayout} testID={testID}>
+      <TouchableOpacity
+        testID={testID ? `${testID}-cabecera` : undefined}
+        style={styles.cabecera}
+        onPress={onAlternar}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: abierta }}
+        accessibilityLabel={titulo}
+      >
+        <View style={styles.cabeceraTextos}>
+          <Text style={styles.titulo}>{titulo}</Text>
+          {!abierta && resumen ? <Text style={styles.resumen}>{resumen}</Text> : null}
+        </View>
+        {pendientes === undefined ? null : conPendientes ? (
+          <View testID={testID ? `${testID}-pendientes` : undefined} style={styles.badgePendiente}>
+            <Text style={styles.badgePendienteTexto}>
+              {pendientes === 1 ? 'Falta 1' : `Faltan ${pendientes}`}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.badgeCompleta}>
+            <Text style={styles.badgeCompletaTexto}>✓</Text>
+          </View>
+        )}
+        <Text style={styles.flecha}>{abierta ? '▲' : '▼'}</Text>
+      </TouchableOpacity>
+      <View style={abierta ? styles.contenido : styles.contenidoOculto}>{children}</View>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  tarjeta: {
+    backgroundColor: TOKENS.panelRaised,
+    borderWidth: 1,
+    borderColor: TOKENS.rule,
+    borderRadius: TOKENS.radiusMd,
+    marginBottom: 12,
+    overflow: 'hidden',
+  },
+  tarjetaPendiente: { borderColor: TOKENS.rojo },
+  cabecera: { flexDirection: 'row', alignItems: 'center', padding: 14, minHeight: 56, gap: 8 },
+  cabeceraTextos: { flex: 1 },
+  titulo: { fontSize: 14, fontWeight: '800', color: TOKENS.ink },
+  resumen: { fontSize: 12, color: TOKENS.inkFaint, marginTop: 2 },
+  badgePendiente: { backgroundColor: TOKENS.rojo, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
+  badgePendienteTexto: { color: TOKENS.rojoInk, fontSize: 11, fontWeight: '800' },
+  badgeCompleta: { backgroundColor: TOKENS.verde, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
+  badgeCompletaTexto: { color: TOKENS.verdeInk, fontSize: 11, fontWeight: '800' },
+  flecha: { fontSize: 12, color: TOKENS.inkSoft, width: 18, textAlign: 'center' },
+  contenido: { paddingHorizontal: 14, paddingBottom: 14 },
+  contenidoOculto: { display: 'none' },
+});
