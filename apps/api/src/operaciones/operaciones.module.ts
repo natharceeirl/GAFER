@@ -17,6 +17,8 @@ import { ListarAgendaUseCase } from './application/listar-agenda.usecase';
 import { AGENDA_REPOSITORY } from './domain/ports/agenda.repository';
 import { KyselyAgendaRepository } from './infrastructure/adapters/kysely-agenda.repository';
 import { MAPA_SYNC_PORT } from './domain/ports/mapa-sync.port';
+import { EVIDENCIA_REPOSITORY } from './domain/ports/evidencia.repository';
+import { KyselyEvidenciaRepository } from './infrastructure/adapters/kysely-evidencia.repository';
 
 @Module({
   imports: [MantenimientoModule, MapaMurinoModule],
@@ -31,6 +33,8 @@ import { MAPA_SYNC_PORT } from './domain/ports/mapa-sync.port';
     { provide: SEDES_ATENCION_REPOSITORY, useClass: KyselySedesAtencionRepository },
     { provide: AGENDA_REPOSITORY, useClass: KyselyAgendaRepository },
     { provide: INSPECCION_REPOSITORY, useClass: KyselyInspeccionRepository },
+    // Fotos y firmas sincronizadas (REGISTRO_ARCHIVO) como evidencia de la inspección.
+    { provide: EVIDENCIA_REPOSITORY, useClass: KyselyEvidenciaRepository },
     // Las estaciones sincronizadas desde el campo se llevan al Mapa Murino de la visita (GAF-62).
     { provide: MAPA_SYNC_PORT, useExisting: ProyectarSyncEnMapaUseCase },
   ],

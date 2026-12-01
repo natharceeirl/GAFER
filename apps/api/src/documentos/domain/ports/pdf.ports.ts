@@ -114,7 +114,10 @@ export interface DatosInformePdf {
    * al momento del servicio (o firma aún no capturada): el PDF lo marca, nunca dibuja otra firma.
    */
   firmaCliente: Buffer | null;
-  /** Hasta 20 fotos seleccionadas (sección 7). Vacío mientras no exista la selección de fotos. */
+  /**
+   * Hasta 20 fotos (sección 7): las sincronizadas desde la app para la inspección del documento, en orden de captura.
+   * Vacío si el documento no está vinculado a una inspección o no hay fotos utilizables.
+   */
   fotos: FotoPdf[];
 }
 

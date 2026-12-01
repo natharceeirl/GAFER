@@ -176,6 +176,20 @@ export interface InspeccionesAuditoriaTable {
   server_received_at: Generated<Date>;
 }
 
+export interface InspeccionesEvidenciasTable {
+  id: string;
+  inspeccion_id: string;
+  tipo: 'PHOTO' | 'SIGNATURE' | 'PLAN';
+  storage_key: string;
+  sha256: string;
+  size_bytes: number;
+  mime_type: string;
+  capturada_en: ColumnType<Date, string, string>;
+  actor_id: string | null;
+  operation_id: string;
+  created_at: Generated<Date>;
+}
+
 export interface CatalogosTextoTable {
   id: string;
   titulo: string;
@@ -331,6 +345,7 @@ export interface GaferDatabase {
   personal: PersonalTable;
   inspecciones: InspeccionesTable;
   inspecciones_auditoria: InspeccionesAuditoriaTable;
+  inspecciones_evidencias: InspeccionesEvidenciasTable;
   catalogos_texto: CatalogosTextoTable;
   configuracion_sistema: ConfiguracionSistemaTable;
   auditoria_eventos: AuditoriaEventosTable;

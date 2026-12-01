@@ -10,10 +10,20 @@ import {
   DatosInformePdf,
   DocumentoPdfDatosPort,
   EmpresaPdf,
+  FotoPdf,
   InspeccionPdf,
   PersonalPdf,
   ServicioPdf,
 } from '../../domain/ports/pdf.ports';
+
+/** El PDF lleva hasta 20 fotografías (sección 7). */
+const MAX_FOTOS_PDF = 20;
+
+/** Fecha y hora de captura en la hora de Perú (UTC-5, sin horario de verano), como se muestran en el PDF. */
+function fechaHoraLima(capturada: Date): { fecha: string; hora: string } {
+  const lima = new Date(capturada.getTime() - 5 * 60 * 60 * 1000).toISOString();
+  return { fecha: lima.slice(0, 10), hora: lima.slice(11, 16) };
+}
 
 /** Datos de GAFER que aún no tienen columnas propias viven en `configuracion_sistema.parametros.empresa`. */
 function empresaDe(parametros: Record<string, unknown> | undefined): EmpresaPdf {
@@ -55,6 +65,44 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     return bytes;
   }
 
+  /** Evidencias de la inspección del documento, de la más antigua a la más reciente. */
+  private async evidencias(inspeccionId: string | null, tipo: 'PHOTO' | 'SIGNATURE') {
+    if (!inspeccionId) return [];
+    return this.db
+      .selectFrom('inspecciones_evidencias')
+      .select(['storage_key', 'mime_type', 'capturada_en'])
+      .where('inspeccion_id', '=', inspeccionId)
+      .where('tipo', '=', tipo)
+      .orderBy('capturada_en')
+      .orderBy('id')
+      .execute();
+  }
+
+  /**
+   * Firma del responsable del cliente: la guardada en el documento; si no hay, la última firma capturada en la
+   * inspección del documento (sincronizada desde la app).
+   */
+  private async valorFirmaCliente(firmaDocumento: string | null, inspeccionId: string | null): Promise<string | null> {
+    if (firmaDocumento?.trim()) return firmaDocumento;
+    const firmas = await this.evidencias(inspeccionId, 'SIGNATURE');
+    return firmas.length > 0 ? firmas[firmas.length - 1].storage_key : null;
+  }
+
+  /** Fotos de la inspección del documento. Una foto ausente en el almacenamiento o que no sea PNG/JPEG se omite. */
+  private async fotos(inspeccionId: string | null): Promise<FotoPdf[]> {
+    const fotos: FotoPdf[] = [];
+    for (const evidencia of await this.evidencias(inspeccionId, 'PHOTO')) {
+      if (fotos.length >= MAX_FOTOS_PDF) break;
+      const imagen = await this.almacen.obtener(evidencia.storage_key);
+      if (!imagen || !esImagenFirma(imagen)) {
+        this.logger.warn(`La foto ${evidencia.storage_key} ${imagen ? 'no es una imagen PNG/JPEG válida' : 'no existe en el almacenamiento'}: se omite`);
+        continue;
+      }
+      fotos.push({ imagen, ...fechaHoraLima(new Date(evidencia.capturada_en)) });
+    }
+    return fotos;
+  }
+
   async cargar(documentoId: string): Promise<DatosInformePdf | null> {
     const doc = await this.db
       .selectFrom('documentos as d')
@@ -94,12 +142,15 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
         .executeTakeFirst(),
     ]);
 
-    const [personalAprobador, firmaDirector, firmaCliente] = await Promise.all([
+    const [personalAprobador, firmaDirector, firmaCliente, fotos] = await Promise.all([
       aprobacion
         ? this.db.selectFrom('personal').select(['nombres', 'apellidos']).where('usuario', '=', aprobacion.actor_usuario).executeTakeFirst()
         : undefined,
       this.resolverFirma(doc.firma_director?.trim() ? doc.firma_director : config?.director_firma, 'Director Técnico'),
-      this.resolverFirma(doc.firma_cliente, 'responsable del cliente'),
+      this.valorFirmaCliente(doc.firma_cliente, doc.inspeccion_id).then((valor) =>
+        this.resolverFirma(valor, 'responsable del cliente'),
+      ),
+      this.fotos(doc.inspeccion_id),
     ]);
     const datosAprobacion: AprobacionPdf | null = aprobacion
       ? {
@@ -198,7 +249,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       inspeccion: datosInspeccion,
       aprobacion: datosAprobacion,
       firmaCliente,
-      fotos: [],
+      fotos,
     };
   }
 }

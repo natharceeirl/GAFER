@@ -26,6 +26,8 @@ import {
   EstadoMapaSync,
 } from '@gafer/contracts';
 import { MAPA_SYNC_PORT, MapaSyncPort, OperacionAceptadaMapa } from '../domain/ports/mapa-sync.port';
+import { EVIDENCIA_REPOSITORY, EvidenciaRepository } from '../domain/ports/evidencia.repository';
+import { evidenciaDesdeOperacion } from '../domain/evidencia';
 
 /**
  * Quien sincroniza, según la sesión (JWT). La auditoría y la regla del titular del Mapa Murino usan esta persona,
@@ -86,6 +88,9 @@ export class SincronizarInspeccionUseCase {
     @Optional()
     @Inject(MAPA_SYNC_PORT)
     private readonly mapaSync?: MapaSyncPort,
+    @Optional()
+    @Inject(EVIDENCIA_REPOSITORY)
+    private readonly evidencias?: EvidenciaRepository,
   ) {}
 
   /**
@@ -210,7 +215,18 @@ export class SincronizarInspeccionUseCase {
         estacionesMap.set(numeroEstacion, { payload: op.payload, actorId });
       }
 
-      // 4. Persistir en auditoría con su operationId
+      // 4. Fotos y firmas (REGISTRO_ARCHIVO) quedan como evidencia de la inspección para el PDF. Se registran antes
+      // que la auditoría: si fallan, la operación no queda aceptada y el teléfono la reenvía en el próximo lote.
+      if (op.tipo === 'REGISTRO_ARCHIVO') {
+        const evidencia = evidenciaDesdeOperacion(op, inspeccionId, actorId);
+        if (!evidencia) {
+          this.logger.warn(`La operación ${op.operationId} no describe una foto o firma válida: solo queda en la auditoría`);
+        } else if (this.evidencias) {
+          await this.evidencias.registrar(evidencia);
+        }
+      }
+
+      // 5. Persistir en auditoría con su operationId
       const payloadNuevo = {
         ...op.payload,
         operationId: op.operationId,
