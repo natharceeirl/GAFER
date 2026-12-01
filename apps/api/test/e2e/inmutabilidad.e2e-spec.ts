@@ -170,17 +170,21 @@ describe('Sección 13: inmutabilidad de inspecciones cerradas', () => {
       expect((await leer(id)).body).toEqual(antes.body);
     });
 
-    // Las dos formas de consultar la inspección deben dar los mismos datos, incluso después de editar el catálogo.
-    it('consultar por identificador o por servicio devuelve la misma copia guardada', async () => {
+    // Las formas de consultar la inspección cerrada deben dar los mismos datos, incluso después de editar el catálogo.
+    // La consulta por servicio solo devuelve la inspección abierta (servicios recurrentes), así que no la incluye.
+    it('consultar por identificador o en el listado de servicios cerrados devuelve la misma copia guardada', async () => {
       const esc = await crearEscenario(http);
       const { id, snapshot } = await sembrarCerrada(esc);
       await editarInsumoEnCatalogo(t.db, esc.insumoId, CAMBIOS_REFORMULACION);
 
       const porId = await leer(id);
+      const cerradas = await http.get('/operaciones/inspecciones/mis-servicios');
+      const enListado = cerradas.body.find((i: { id: string }) => i.id === id);
       const porServicio = await http.get(`/operaciones/inspecciones?servicioId=${esc.servicioId}`);
 
       expect(porId.body.snapshotCatalogos).toEqual(snapshot);
-      expect(porServicio.body.snapshotCatalogos).toEqual(snapshot);
+      expect(enListado.snapshotCatalogos).toEqual(snapshot);
+      expect(porServicio.body?.id).toBeUndefined();
     });
 
     // La base de datos debe impedir el borrado, para no perder el historial.

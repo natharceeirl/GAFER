@@ -21,7 +21,7 @@ export class RegistrarInspeccionUseCase {
   ) {}
 
   async ejecutar(servicioId: string, opciones: OpcionesRegistroInspeccion = {}): Promise<Inspeccion> {
-    const existente = await this.repo.buscarPorServicioId(servicioId);
+    const existente = await this.repo.buscarAbiertaPorServicio(servicioId);
     if (existente && existente.getEstado() === 'BORRADOR') {
       return this.sumarParticipante(existente, opciones.participante);
     }
@@ -36,7 +36,7 @@ export class RegistrarInspeccionUseCase {
         error?.code === '23505' ||
         error?.message?.includes('idx_inspecciones_servicio_borrador_unico')
       ) {
-        const borrador = await this.repo.buscarPorServicioId(servicioId);
+        const borrador = await this.repo.buscarAbiertaPorServicio(servicioId);
         if (borrador) {
           return this.sumarParticipante(borrador, opciones.participante);
         }

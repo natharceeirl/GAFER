@@ -51,4 +51,26 @@ describe('Sincronización de campo: participantes, servicios recurrentes y titul
       expect(ajenoPorId.status).toBe(403);
     });
   });
+
+  describe('servicios recurrentes: una inspección cerrada no bloquea la visita siguiente', () => {
+    it('tras cerrar, la consulta por servicio no devuelve la cerrada y el técnico abre un borrador nuevo', async () => {
+      const primera = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, tecnico);
+      expect(primera.status).toBe(201);
+      const cierre = await http.post(`/operaciones/inspecciones/${primera.body.id}/cerrar`, {}, tecnico);
+      expect(cierre.status).toBe(201);
+
+      const consulta = await http.get(`/operaciones/inspecciones?servicioId=${esc.servicioId}`, tecnico);
+      expect(consulta.status).toBe(200);
+      expect(consulta.body?.id).toBeUndefined();
+
+      const segunda = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, tecnico);
+      expect(segunda.status).toBe(201);
+      expect(segunda.body.id).not.toBe(primera.body.id);
+      expect(segunda.body.estado).toBe('BORRADOR');
+
+      const abierta = await http.get(`/operaciones/inspecciones?servicioId=${esc.servicioId}`, tecnico);
+      expect(abierta.status).toBe(200);
+      expect(abierta.body).toMatchObject({ id: segunda.body.id, estado: 'BORRADOR' });
+    });
+  });
 });

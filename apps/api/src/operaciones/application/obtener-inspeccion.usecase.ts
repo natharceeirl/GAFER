@@ -20,7 +20,7 @@ export class ObtenerInspeccionUseCase {
   }
 
   async ejecutarPorServicioId(servicioId: string): Promise<Inspeccion | null> {
-    return this.repo.buscarPorServicioId(servicioId);
+    return this.repo.buscarAbiertaPorServicio(servicioId);
   }
 
   async ejecutarPorTecnico(tecnicoId: string): Promise<Inspeccion[]> {

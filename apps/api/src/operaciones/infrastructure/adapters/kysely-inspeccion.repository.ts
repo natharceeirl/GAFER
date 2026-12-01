@@ -69,11 +69,12 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
     return row ? this.mapToDomain(row) : null;
   }
 
-  async buscarPorServicioId(servicioId: string): Promise<Inspeccion | null> {
+  async buscarAbiertaPorServicio(servicioId: string): Promise<Inspeccion | null> {
     const row = await this.db
       .selectFrom('inspecciones')
       .selectAll()
       .where('servicio_id', '=', servicioId)
+      .where('estado', '=', 'BORRADOR')
       .orderBy('created_at', 'desc')
       .executeTakeFirst();
 

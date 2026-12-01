@@ -14,9 +14,9 @@ export class InspeccionRepositoryMemory implements InspeccionRepository {
     return this.store.get(id) ?? null;
   }
 
-  async buscarPorServicioId(servicioId: string): Promise<Inspeccion | null> {
+  async buscarAbiertaPorServicio(servicioId: string): Promise<Inspeccion | null> {
     for (const inspeccion of this.store.values()) {
-      if (inspeccion.servicioId === servicioId) {
+      if (inspeccion.servicioId === servicioId && inspeccion.getEstado() === 'BORRADOR') {
         return inspeccion;
       }
     }

@@ -103,11 +103,13 @@ export function ApiConsultarInspeccionDoc() {
   return applyDecorators(
     ApiOperation({
       summary: 'Consultar inspección activa por servicioId (usado por frontend web/móvil)',
-      description: 'Permite a apps/web consultar si existe una inspección en curso vinculada a un servicio contratado.',
+      description:
+        'Devuelve la inspección abierta (BORRADOR) del servicio. Las inspecciones cerradas de visitas anteriores no se ' +
+        'devuelven: en servicios recurrentes la app abre un borrador nuevo para la visita siguiente.',
     }),
     ApiResponse({
       status: 200,
-      description: 'Inspección asociada al servicio (o null si no existe)',
+      description: 'Inspección abierta del servicio (o null si no hay ninguna abierta)',
       type: InspeccionResponseDto,
     }),
     ApiResponse({
