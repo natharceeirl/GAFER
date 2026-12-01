@@ -18,6 +18,8 @@ export interface InsumoSnapshotItem {
 export interface InspeccionProps {
   id: string;
   servicioId: string;
+  /** Visita programada que atiende la inspección (`null` si se abrió sin visita). */
+  visitaId?: string | null;
   codigoInspeccion: string;
   fechaEjecucion: string;
   horaInicio?: string | null;
@@ -34,6 +36,7 @@ export interface InspeccionProps {
 export class Inspeccion {
   public readonly id: string;
   public readonly servicioId: string;
+  private _visitaId: string | null;
   public readonly codigoInspeccion: string;
   public readonly fechaEjecucion: string;
   public readonly horaInicio: string | null;
@@ -52,6 +55,7 @@ export class Inspeccion {
     if (typeof propsOrId === 'string') {
       this.id = propsOrId;
       this.servicioId = servicioId!;
+      this._visitaId = null;
       this.codigoInspeccion = codigoInspeccion || `INSP-${propsOrId.slice(0, 8)}`;
       this.fechaEjecucion = new Date().toISOString().split('T')[0];
       this.horaInicio = null;
@@ -72,6 +76,7 @@ export class Inspeccion {
 
       this.id = props.id;
       this.servicioId = props.servicioId;
+      this._visitaId = props.visitaId ?? null;
       this.codigoInspeccion = props.codigoInspeccion.trim();
       this.fechaEjecucion = props.fechaEjecucion;
       this.horaInicio = props.horaInicio ?? null;
@@ -101,6 +106,21 @@ export class Inspeccion {
 
     this.estado = 'CERRADO';
     this.versionSync += 1;
+  }
+
+  get visitaId(): string | null {
+    return this._visitaId;
+  }
+
+  /** Vincula la inspección abierta a la visita programada que atiende. Una vez vinculada, no cambia de visita. */
+  vincularVisita(visitaId: string): void {
+    if (this.estado !== 'BORRADOR') {
+      throw new Error('La inspección ya está cerrada: no se puede vincular a una visita');
+    }
+    if (this._visitaId && this._visitaId !== visitaId) {
+      throw new Error('La inspección ya está vinculada a otra visita');
+    }
+    this._visitaId = visitaId;
   }
 
   /** ¿El técnico figura entre los participantes de la inspección? */

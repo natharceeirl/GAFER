@@ -75,6 +75,106 @@ describe('Sincronización de campo: participantes, servicios recurrentes y titul
     });
   });
 
+  describe('vínculo con la visita programada (visitaId)', () => {
+    async function visita(fecha: string, servicioId = esc.servicioId, proyectoId = esc.proyectoId, clienteId = esc.clienteId) {
+      const res = await t.db.query(
+        `INSERT INTO visitas (cliente_id, proyecto_id, servicio_id, fecha, hora, tecnico_titular_id) VALUES ($1, $2, $3, $4, '08:00', $5) RETURNING id`,
+        [clienteId, proyectoId, servicioId, fecha, esc.tecnicoId],
+      );
+      return res.rows[0].id as string;
+    }
+
+    const abrir = (body: object, sesion = tecnico) => http.post('/operaciones/inspecciones', body, sesion);
+
+    it('guarda la visita y el mapa usa esa visita aunque haya varias el mismo día', async () => {
+      const plano = await http.post(`/mapa-murino/proyectos/${esc.proyectoId}/planos`, { nombre: 'Planta', puntos: [], cerrado: false });
+      const { rows } = await t.db.query(`SELECT to_char(CURRENT_DATE, 'YYYY-MM-DD') AS hoy`);
+      await visita(rows[0].hoy);
+      const segunda = await visita(rows[0].hoy);
+
+      const creada = await abrir({ servicioId: esc.servicioId, visitaId: segunda });
+      expect(creada.status).toBe(201);
+      expect(creada.body.visitaId).toBe(segunda);
+      const guardada = await t.db.query('SELECT visita_id FROM inspecciones WHERE id = $1', [creada.body.id]);
+      expect(guardada.rows[0].visita_id).toBe(segunda);
+
+      const insp = creada.body.id as string;
+      const res = await http.post(
+        `/operaciones/inspecciones/${insp}/sincronizar`,
+        {
+          inspeccionId: insp,
+          operaciones: [
+            {
+              operationId: randomUUID(),
+              tipo: 'REGISTRO_ESTACION',
+              agregadoId: insp,
+              actorId: esc.tecnicoId,
+              clienteTimestamp: '2026-03-01T10:00:00.000Z',
+              payload: { numeroEstacion: 1, esInstalacion: true, tipoEstacion: 'CEBO_RATICIDA', posicion: { x: 1, y: 2 } },
+            },
+          ],
+        },
+        tecnico,
+      );
+      expect(res.body.mapa).toEqual({ estado: 'ACTUALIZADO', visitaId: segunda, planos: [plano.body.id], motivos: [] });
+    });
+
+    it('rechaza 400 una visita de otro servicio', async () => {
+      const otro = await crearEscenario(http);
+      const ajena = await visita('2026-03-01', otro.servicioId, otro.proyectoId, otro.clienteId);
+
+      const res = await abrir({ servicioId: esc.servicioId, visitaId: ajena });
+
+      expect(res.status).toBe(400);
+      const { rows } = await t.db.query('SELECT count(*)::int AS n FROM inspecciones');
+      expect(rows[0].n).toBe(0);
+    });
+
+    it('la consulta por visita devuelve la inspección de esa visita, también cerrada; la visita siguiente abre la suya', async () => {
+      const v1 = await visita('2026-03-01');
+      const v2 = await visita('2026-03-15');
+      const primera = await abrir({ servicioId: esc.servicioId, visitaId: v1 });
+      expect((await http.post(`/operaciones/inspecciones/${primera.body.id}/cerrar`, {}, tecnico)).status).toBe(201);
+
+      const deV1 = await http.get(`/operaciones/inspecciones?servicioId=${esc.servicioId}&visitaId=${v1}`, tecnico);
+      expect(deV1.status).toBe(200);
+      expect(deV1.body).toMatchObject({ id: primera.body.id, estado: 'CERRADO', visitaId: v1 });
+
+      const deV2 = await http.get(`/operaciones/inspecciones?servicioId=${esc.servicioId}&visitaId=${v2}`, tecnico);
+      expect(deV2.status).toBe(200);
+      expect(deV2.body?.id).toBeUndefined();
+
+      const segunda = await abrir({ servicioId: esc.servicioId, visitaId: v2 });
+      expect(segunda.status).toBe(201);
+      expect(segunda.body).toMatchObject({ estado: 'BORRADOR', visitaId: v2 });
+      expect(segunda.body.id).not.toBe(primera.body.id);
+
+      // Reabrir la visita ya cerrada no crea otra inspección.
+      const reabrir = await abrir({ servicioId: esc.servicioId, visitaId: v1 });
+      expect(reabrir.status).toBe(409);
+    });
+
+    it('un borrador abierto sin visita se vincula a la visita que indica la app', async () => {
+      const v1 = await visita('2026-03-01');
+      const sinVisita = await abrir({ servicioId: esc.servicioId });
+
+      const vinculada = await abrir({ servicioId: esc.servicioId, visitaId: v1 });
+
+      expect(vinculada.status).toBe(201);
+      expect(vinculada.body).toMatchObject({ id: sinVisita.body.id, visitaId: v1 });
+    });
+
+    it('rechaza 409 abrir otra visita mientras el servicio tiene abierta la inspección de una visita distinta', async () => {
+      const v1 = await visita('2026-03-01');
+      const v2 = await visita('2026-03-15');
+      expect((await abrir({ servicioId: esc.servicioId, visitaId: v1 })).status).toBe(201);
+
+      const res = await abrir({ servicioId: esc.servicioId, visitaId: v2 });
+
+      expect(res.status).toBe(409);
+    });
+  });
+
   describe('sincronizar: el actor sale de la sesión, no del lote', () => {
     async function crearVisita(fecha: string): Promise<string> {
       const res = await t.db.query(

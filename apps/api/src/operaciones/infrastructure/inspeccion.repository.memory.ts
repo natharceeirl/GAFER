@@ -5,6 +5,8 @@ import { InspeccionRepository } from '../domain/ports/inspeccion.repository';
 @Injectable()
 export class InspeccionRepositoryMemory implements InspeccionRepository {
   private readonly store = new Map<string, Inspeccion>();
+  /** visitaId -> servicioId de las visitas programadas conocidas (solo pruebas). */
+  readonly visitas = new Map<string, string>();
 
   async guardar(inspeccion: Inspeccion): Promise<void> {
     this.store.set(inspeccion.id, inspeccion);
@@ -21,6 +23,20 @@ export class InspeccionRepositoryMemory implements InspeccionRepository {
       }
     }
     return null;
+  }
+
+  async buscarPorVisita(servicioId: string, visitaId: string): Promise<Inspeccion | null> {
+    const deVisita = [...this.store.values()].filter((i) => i.servicioId === servicioId && i.visitaId === visitaId);
+    return deVisita[deVisita.length - 1] ?? null;
+  }
+
+  async vincularVisita(inspeccionId: string, visitaId: string): Promise<void> {
+    const inspeccion = this.store.get(inspeccionId);
+    if (inspeccion && inspeccion.getEstado() === 'BORRADOR' && !inspeccion.visitaId) inspeccion.vincularVisita(visitaId);
+  }
+
+  async visitaEsDelServicio(visitaId: string, servicioId: string): Promise<boolean> {
+    return this.visitas.get(visitaId) === servicioId;
   }
 
   async agregarParticipante(inspeccionId: string, tecnico: { id: string; nombre: string }): Promise<void> {

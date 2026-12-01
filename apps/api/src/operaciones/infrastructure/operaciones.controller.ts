@@ -76,13 +76,14 @@ export class OperacionesController {
     // El técnico que abre (o se une a) la inspección queda como participante: así puede consultarla y sincronizar.
     const participante =
       user?.cargo === 'TECNICO_OPERADOR' ? { id: user.id, nombre: user.nombreCompleto || user.usuario } : undefined;
-    const inspeccion = await this.registrarInspeccion.ejecutar(
-      dto.servicioId,
-      participante ? { participante } : {},
-    );
+    const inspeccion = await this.registrarInspeccion.ejecutar(dto.servicioId, {
+      ...(participante ? { participante } : {}),
+      ...(dto.visitaId ? { visitaId: dto.visitaId } : {}),
+    });
     return {
       id: inspeccion.id,
       servicioId: inspeccion.servicioId,
+      visitaId: inspeccion.visitaId,
       codigoInspeccion: inspeccion.codigoInspeccion,
       estado: inspeccion.getEstado(),
       versionSync: inspeccion.getVersionSync(),
@@ -110,11 +111,12 @@ export class OperacionesController {
   async consultar(
     @Query('servicioId') servicioId?: string,
     @UsuarioActual() user?: TokenPayload,
+    @Query('visitaId', new ParseUUIDPipe({ optional: true })) visitaId?: string,
   ) {
     if (!servicioId) {
       return null;
     }
-    const inspeccion = await this.obtenerInspeccion.ejecutarPorServicioId(servicioId);
+    const inspeccion = await this.obtenerInspeccion.ejecutarPorServicioId(servicioId, visitaId);
     if (!inspeccion) {
       return null;
     }
@@ -129,6 +131,7 @@ export class OperacionesController {
     return {
       id: inspeccion.id,
       servicioId: inspeccion.servicioId,
+      visitaId: inspeccion.visitaId,
       codigoInspeccion: inspeccion.codigoInspeccion,
       estado: inspeccion.getEstado(),
       versionSync: inspeccion.getVersionSync(),
@@ -210,6 +213,7 @@ export class OperacionesController {
     return {
       id: inspeccion.id,
       servicioId: inspeccion.servicioId,
+      visitaId: inspeccion.visitaId,
       codigoInspeccion: inspeccion.codigoInspeccion,
       estado: inspeccion.getEstado(),
       versionSync: inspeccion.getVersionSync(),

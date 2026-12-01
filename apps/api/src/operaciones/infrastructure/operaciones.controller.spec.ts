@@ -95,7 +95,7 @@ describe('OperacionesController', () => {
     expect(res).not.toBeNull();
     expect(res?.id).toBe('insp-1');
     expect(res?.servicioId).toBe('srv-1');
-    expect(mockObtener.ejecutarPorServicioId).toHaveBeenCalledWith('srv-1');
+    expect(mockObtener.ejecutarPorServicioId).toHaveBeenCalledWith('srv-1', undefined);
   });
 
   it('debe retornar null al consultar con servicioId sin inspección activa', async () => {

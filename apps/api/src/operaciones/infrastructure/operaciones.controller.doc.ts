@@ -1,5 +1,5 @@
 import { applyDecorators } from '@nestjs/common';
-import { ApiOperation, ApiParam, ApiResponse } from '@nestjs/swagger';
+import { ApiOperation, ApiParam, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import {
   InspeccionResponseDto,
   InspeccionCerradaResponseDto,
@@ -15,7 +15,10 @@ export function ApiCrearInspeccionDoc() {
   return applyDecorators(
     ApiOperation({
       summary: 'Registrar nueva inspección en estado BORRADOR',
-      description: 'Crea una orden o reporte de inspección de campo vinculada a un servicio contratado.',
+      description:
+        'Crea (o devuelve) el borrador de inspección del servicio. El técnico que llama queda como participante. ' +
+        'Con visitaId la inspección se vincula a esa visita programada (del mismo servicio); un borrador abierto sin ' +
+        'visita se vincula a ella.',
     }),
     ApiResponse({
       status: 201,
@@ -24,8 +27,13 @@ export function ApiCrearInspeccionDoc() {
     }),
     ApiResponse({
       status: 400,
-      description: 'Datos de inspección inválidos o faltantes',
+      description: 'Datos de inspección inválidos o faltantes, o visita que no pertenece al servicio',
       type: BadRequestErrorDto,
+    }),
+    ApiResponse({
+      status: 409,
+      description: 'La inspección de esa visita ya está cerrada, o el servicio tiene abierta la de otra visita',
+      type: ConflictErrorDto,
     }),
     ApiResponse({
       status: 404,
@@ -104,9 +112,12 @@ export function ApiConsultarInspeccionDoc() {
     ApiOperation({
       summary: 'Consultar inspección activa por servicioId (usado por frontend web/móvil)',
       description:
-        'Devuelve la inspección abierta (BORRADOR) del servicio. Las inspecciones cerradas de visitas anteriores no se ' +
-        'devuelven: en servicios recurrentes la app abre un borrador nuevo para la visita siguiente.',
+        'Sin visitaId: devuelve la inspección abierta (BORRADOR) del servicio; las cerradas de visitas anteriores no se ' +
+        'devuelven y la app abre un borrador nuevo para la visita siguiente. Con visitaId: devuelve la inspección de esa ' +
+        'visita, también si ya está cerrada, para que la app bloquee esa visita.',
     }),
+    ApiQuery({ name: 'servicioId', required: true, description: 'Servicio contratado' }),
+    ApiQuery({ name: 'visitaId', required: false, description: 'Visita programada que se atiende (UUID)' }),
     ApiResponse({
       status: 200,
       description: 'Inspección abierta del servicio (o null si no hay ninguna abierta)',
