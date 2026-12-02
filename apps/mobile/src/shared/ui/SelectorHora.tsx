@@ -1,0 +1,85 @@
+import React from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { TOKENS } from '../theme/tokens';
+import { abrirSelectorSistema } from './selector-sistema';
+import { dateAHora, esHoraValida, horaADate, horaAhora } from './tiempo';
+
+export interface SelectorHoraProps {
+  label: string;
+  /** Hora "HH:MM" (24 h). */
+  valor: string;
+  onCambio: (hora: string) => void;
+  error?: string | null;
+  deshabilitado?: boolean;
+  testID?: string;
+}
+
+/**
+ * Una sola línea: al tocar la hora se abre el reloj del sistema; "Ahora" pone la hora actual.
+ * No se escribe a mano, así que no hay formatos inválidos (GAF-118, GAF-120).
+ */
+export const SelectorHora: React.FC<SelectorHoraProps> = ({ label, valor, onCambio, error, deshabilitado, testID }) => {
+  const abrir = () => abrirSelectorSistema('time', horaADate(valor), (d) => onCambio(dateAHora(d)));
+  const id = (sufijo: string) => (testID ? `${testID}-${sufijo}` : undefined);
+
+  return (
+    <View style={styles.contenedor}>
+      <Text style={styles.label}>{label}</Text>
+      <View style={styles.fila}>
+        <TouchableOpacity
+          testID={id('abrir')}
+          disabled={deshabilitado}
+          style={[styles.campo, error ? styles.campoError : null, deshabilitado && styles.inactivo]}
+          onPress={abrir}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: elegir hora`}
+        >
+          <Text testID={id('valor')} style={[styles.valor, !esHoraValida(valor) && styles.valorVacio]}>
+            {esHoraValida(valor) ? valor : '--:--'}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID={id('ahora')}
+          disabled={deshabilitado}
+          style={[styles.atajo, deshabilitado && styles.inactivo]}
+          onPress={() => onCambio(horaAhora())}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: usar la hora actual`}
+        >
+          <Text style={styles.atajoTexto}>Ahora</Text>
+        </TouchableOpacity>
+      </View>
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  contenedor: { marginVertical: 4 },
+  label: { fontSize: 12, fontWeight: '700', color: TOKENS.inkSoft, marginBottom: 3 },
+  fila: { flexDirection: 'row', gap: 6, alignItems: 'center' },
+  campo: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: TOKENS.panelRaised,
+    borderWidth: 1,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radius,
+  },
+  campoError: { borderColor: TOKENS.rojo, borderWidth: 2 },
+  valor: { fontSize: 18, fontWeight: '700', color: TOKENS.ink },
+  valorVacio: { color: TOKENS.inkFaint, fontWeight: '500' },
+  atajo: {
+    minHeight: 44,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: TOKENS.marca,
+    borderRadius: TOKENS.radius,
+  },
+  atajoTexto: { color: TOKENS.marcaInk, fontWeight: '700', fontSize: 12 },
+  inactivo: { opacity: 0.5 },
+  error: { color: TOKENS.rojo, fontSize: 12, marginTop: 3 },
+});

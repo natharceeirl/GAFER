@@ -19,6 +19,8 @@ export interface InputProps extends Omit<TextInputProps, 'style'> {
   esClave?: boolean;
   deshabilitado?: boolean;
   contenedorStyle?: ViewStyle;
+  /** Referencia al campo de texto, para pasar el foco al siguiente campo desde el teclado. */
+  inputRef?: React.Ref<TextInput>;
 }
 
 export const Input: React.FC<InputProps> = ({
@@ -34,6 +36,7 @@ export const Input: React.FC<InputProps> = ({
   autoCapitalize = 'none',
   keyboardType = 'default',
   testID,
+  inputRef,
   ...resto
 }) => {
   const [claveVisible, setClaveVisible] = useState(false);
@@ -46,6 +49,7 @@ export const Input: React.FC<InputProps> = ({
 
       <View style={[styles.campoContenedor, tieneError && styles.campoError]}>
         <TextInput
+          ref={inputRef}
           testID={testID}
           style={styles.input}
           value={valor}

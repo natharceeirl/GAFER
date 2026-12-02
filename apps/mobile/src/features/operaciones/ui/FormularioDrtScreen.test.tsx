@@ -18,6 +18,13 @@ vi.mock('react-native', () => rnTools.rnMock);
 vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: (props: Record<string, unknown>) => ({ type: 'SafeAreaView', props }),
 }));
+// El reloj y el calendario del sistema son nativos: en pruebas "eligen" siempre 30-nov-2026 a la 01:05 (GAF-120).
+vi.mock('../../../shared/ui/selector-sistema', () => ({
+  abrirSelectorSistema: vi.fn((_modo: string, _valor: Date, onElegir: (d: Date) => void) => {
+    onElegir(new Date(2026, 10, 30, 1, 5));
+    return true;
+  }),
+}));
 vi.mock('expo-status-bar', () => ({
   StatusBar: (props: Record<string, unknown>) => ({ type: 'StatusBar', props }),
 }));
@@ -432,13 +439,12 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     testRuntime.render(FormularioDrtScreen, { onVolver });
 
     // Personalizar Estación #1 a PASTA y 40g
-    (testRuntime.getByTestId('input-tipo-cebo-estacion-1').props.onChangeText as (t: string) => void)('PASTA');
+    (testRuntime.getByTestId('chip-cebo-estacion-1-PASTA').props.onPress as () => void)();
     (testRuntime.getByTestId('input-gramos-base-estacion-1').props.onChangeText as (t: string) => void)('40');
 
     // Alternar Primera Visita (Instalación)
     (testRuntime.getByTestId('chip-primera-visita-true').props.onPress as () => void)();
 
-    expect(testRuntime.getByTestId('input-tipo-cebo-estacion-1').props.value).toBe('PASTA');
     expect(testRuntime.getByTestId('input-gramos-base-estacion-1').props.value).toBe('40');
 
     // Guardar borrador y verificar persistencia
@@ -610,7 +616,12 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     expect(acta.planillaEstaciones).toEqual([]);
 
     await (testRuntime.getByTestId('boton-finalizar-drt').props.onPress as () => Promise<void>)();
-    expect(rnTools.alertMock.mock.calls.at(-1)![0]).toBe('Formulario Incompleto');
+    // Dice cuántos datos faltan y lleva al primero; no una lista de códigos (GAF-117).
+    expect(String(rnTools.alertMock.mock.calls.at(-1)![0])).toMatch(/^Faltan \d+ datos$/);
+    expect(String(rnTools.alertMock.mock.calls.at(-1)![1])).toContain('Área tratada');
+    expect(testRuntime.getByTestId('tira-faltantes')).toBeDefined();
+    expect(testRuntime.getByTestId('seccion-1-pendientes')).toBeDefined();
+    expect(testRuntime.getByTestId('faltantes-seccion-1')).toBeDefined();
     const outbox = new OutboxQueue();
     await outbox.inicializar();
     expect(outbox.obtenerPendientes()).toHaveLength(0);
@@ -668,5 +679,40 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
     enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
     expect(enDisco?.datosDrt?.planillaEstaciones[0].planoId).toBeUndefined();
+  });
+
+  it('las horas y la fecha se eligen con selectores, no se escriben (GAF-118)', async () => {
+    await prepararBorradorActivo();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+    expect(testRuntime.getTextContent()).toContain('--:--');
+    (testRuntime.getByTestId('selector-hora-inicio-abrir').props.onPress as () => void)();
+    expect(testRuntime.getTextContent()).toContain('01:05');
+    (testRuntime.getByTestId('selector-hora-termino-ahora').props.onPress as () => void)();
+
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    expect(enDisco?.datosDrt?.horaInicio).toBe('01:05');
+  });
+
+  it('las secciones se abren y cierran sin perder lo escrito, y la planilla muestra una estación a la vez (GAF-119)', async () => {
+    await prepararBorradorActivo();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+    (testRuntime.getByTestId('cantidad-agregar-5').props.onPress as () => void)();
+    (testRuntime.getByTestId('boton-agregar-estacion-1').props.onPress as () => void)();
+    await flushMicrotasks();
+    expect(testRuntime.getTextContent()).toContain('Estación #5');
+
+    // Solo una estación está abierta (la primera agregada); las demás son filas resumidas.
+    expect(testRuntime.getByTestId('estacion-detalle-1').props.style).toBeUndefined();
+    expect(testRuntime.getByTestId('estacion-detalle-5').props.style).toBeDefined();
+    (testRuntime.getByTestId('estacion-cabecera-5').props.onPress as () => void)();
+    expect(testRuntime.getByTestId('estacion-detalle-5').props.style).toBeUndefined();
+    expect(testRuntime.getByTestId('estacion-detalle-1').props.style).toBeDefined();
+
+    // Cerrar una sección no borra lo que tiene dentro.
+    (testRuntime.getByTestId('seccion-1-cabecera').props.onPress as () => void)();
+    expect(testRuntime.getByTestId('selector-fecha-valor')).toBeDefined();
   });
 });

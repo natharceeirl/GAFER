@@ -31,7 +31,7 @@ import {
   validarCierre,
 } from '../model/formulario-campo';
 import { FirmaPadModal } from './FirmaPadModal';
-import { Button, AlertBanner } from '../../../shared/ui';
+import { Button, AlertBanner, SeccionPlegable, SelectorFecha, SelectorHora } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
 
 export interface FormularioCampoScreenProps {
@@ -122,6 +122,19 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   );
 
   const scrollRef = useRef<ScrollView>(null);
+  // Bloques plegables (GAF-119): solo el primero empieza abierto; al intentar cerrar se abren los que faltan.
+  const [bloquesAbiertos, setBloquesAbiertos] = useState<Partial<Record<BloqueCierre, boolean>>>({ personal: true });
+  const [intentoCierre, setIntentoCierre] = useState(false);
+  const posicionesBloque = useRef<Partial<Record<BloqueCierre, number>>>({});
+  const bloqueProps = (clave: BloqueCierre) => ({
+    testID: `bloque-${clave}`,
+    abierta: !!bloquesAbiertos[clave],
+    onAlternar: () => setBloquesAbiertos((prev) => ({ ...prev, [clave]: !prev[clave] })),
+    pendientes: intentoCierre ? (erroresBloque[clave] ? 1 : 0) : undefined,
+    onLayout: (e: { nativeEvent: { layout: { y: number } } }) => {
+      posicionesBloque.current[clave] = e.nativeEvent.layout.y;
+    },
+  });
   const ultimoFormularioRef = useRef(formulario);
   ultimoFormularioRef.current = formulario;
   const servicioIdCargadoRef = useRef<string>(formulario.servicioId);
@@ -368,7 +381,17 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       setErrorValidacion(
         `Faltan ${cantidad} bloque(s) por completar para cerrar la inspección: ${primerError}`,
       );
-      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      setIntentoCierre(true);
+      const clavesConError = Object.keys(errores) as BloqueCierre[];
+      setBloquesAbiertos((prev) => {
+        const nuevo = { ...prev };
+        clavesConError.forEach((c) => {
+          nuevo[c] = true;
+        });
+        return nuevo;
+      });
+      const yPrimero = posicionesBloque.current[clavesConError[0]];
+      setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, (yPrimero ?? 0) - 8), animated: true }), 60);
       return;
     }
 
@@ -420,7 +443,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
               Alert.alert(
                 'Inspección Cerrada Exitosamente',
-                `El servicio ha concluido. Operación #${operationId.slice(0, 8)} encolada en Outbox de SQLite y lista para revisión del supervisor.`,
+                'El servicio quedó cerrado y guardado en este celular. Se enviará solo cuando haya conexión; verá su estado en la agenda.',
                 [{ text: 'Aceptar', onPress: onVolver }],
               );
             } catch (err: unknown) {
@@ -514,7 +537,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       <StatusBar style="dark" />
       <KeyboardAvoidingView
         style={styles.flex1}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
       >
         {/* Cabecera Principal */}
         <View style={styles.cabecera}>
@@ -561,11 +584,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           keyboardShouldPersistTaps="handled"
         >
           {/* Bloque 1: Identificación y Personal */}
-          <View style={[styles.bloque, erroresBloque.personal && styles.bloqueConError]}>
-            <View style={styles.bloqueHeader}>
-              <Text style={styles.bloqueNumero}>1</Text>
-              <Text style={styles.bloqueTitulo}>Datos del Servicio y Personal Técnico</Text>
-            </View>
+          <SeccionPlegable titulo="1. Datos del Servicio y Personal Técnico" {...bloqueProps('personal')}>
 
             <View style={styles.cardInfo}>
               <Text style={styles.labelFijo}>Cliente:</Text>
@@ -576,43 +595,28 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               <Text style={styles.valorFijo}>{formulario.servicioEtiqueta}</Text>
             </View>
 
-            <View style={styles.filaHoras}>
-              <View style={styles.campoMitad}>
-                <Text style={styles.labelInput}>Fecha del Servicio</Text>
-                <TextInput
-                  testID="input-fecha-servicio"
-                  style={styles.inputTexto}
-                  value={formulario.fecha}
-                  onChangeText={(t) => cambiar('fecha', t)}
-                  placeholder="AAAA-MM-DD"
-                  placeholderTextColor={TOKENS.inkFaint}
-                />
+            <SelectorFecha
+              testID="selector-fecha-servicio"
+              label="Fecha del servicio"
+              valor={formulario.fecha}
+              onCambio={(f) => cambiar('fecha', f)}
+            />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <SelectorHora
+              testID="selector-hora-inicio"
+              label="Hora de inicio"
+              valor={formulario.horaInicio}
+              onCambio={(h) => cambiar('horaInicio', h)}
+            />
               </View>
-
-              <View style={styles.campoMitad}>
-                <Text style={styles.labelInput}>Hora Inicio</Text>
-                <TextInput
-                  testID="input-hora-inicio"
-                  style={styles.inputTexto}
-                  value={formulario.horaInicio}
-                  onChangeText={(t) => cambiar('horaInicio', t)}
-                  placeholder="HH:MM"
-                  placeholderTextColor={TOKENS.inkFaint}
-                />
-              </View>
-            </View>
-
-            <View style={styles.filaHoras}>
-              <View style={styles.campoMitad}>
-                <Text style={styles.labelInput}>Hora Término</Text>
-                <TextInput
-                  testID="input-hora-fin"
-                  style={styles.inputTexto}
-                  value={formulario.horaFin}
-                  onChangeText={(t) => cambiar('horaFin', t)}
-                  placeholder="HH:MM"
-                  placeholderTextColor={TOKENS.inkFaint}
-                />
+              <View style={{ flex: 1 }}>
+                <SelectorHora
+              testID="selector-hora-fin"
+              label="Hora de término"
+              valor={formulario.horaFin}
+              onCambio={(h) => cambiar('horaFin', h)}
+            />
               </View>
             </View>
 
@@ -651,14 +655,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             {erroresBloque.personal ? (
               <Text style={styles.textoErrorCampo}>{erroresBloque.personal}</Text>
             ) : null}
-          </View>
+          </SeccionPlegable>
 
           {/* Bloque 2: Herramientas y Equipos Asignados */}
-          <View style={[styles.bloque, erroresBloque.equipos && styles.bloqueConError]}>
-            <View style={styles.bloqueHeader}>
-              <Text style={styles.bloqueNumero}>2</Text>
-              <Text style={styles.bloqueTitulo}>Herramientas y Equipos Asignados (§8.2)</Text>
-            </View>
+          <SeccionPlegable titulo="2. Herramientas y Equipos Asignados (§8.2)" {...bloqueProps('equipos')}>
             <Text style={styles.indicacionBloque}>
               Marque los equipos efectivamente utilizados durante la atención:
             </Text>
@@ -702,14 +702,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             {erroresBloque.equipos ? (
               <Text style={styles.textoErrorCampo}>{erroresBloque.equipos}</Text>
             ) : null}
-          </View>
+          </SeccionPlegable>
 
           {/* Bloque 3: Insumos Químicos Autorizados y Dosis (§8.2) */}
-          <View style={[styles.bloque, erroresBloque.insumos && styles.bloqueConError]}>
-            <View style={styles.bloqueHeader}>
-              <Text style={styles.bloqueNumero}>3</Text>
-              <Text style={styles.bloqueTitulo}>Insumos Químicos y Dosis Autorizadas (§8.2)</Text>
-            </View>
+          <SeccionPlegable titulo="3. Insumos Químicos y Dosis Autorizadas (§8.2)" {...bloqueProps('insumos')}>
             <Text style={styles.indicacionBloque}>
               Insumos precargados del servicio. Registre lote, vencimiento y consumo real:
             </Text>
@@ -883,14 +879,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             {erroresBloque.insumos ? (
               <Text style={styles.textoErrorCampo}>{erroresBloque.insumos}</Text>
             ) : null}
-          </View>
+          </SeccionPlegable>
 
           {/* Bloque 4: Métodos de Aplicación */}
-          <View style={[styles.bloque, erroresBloque.metodos && styles.bloqueConError]}>
-            <View style={styles.bloqueHeader}>
-              <Text style={styles.bloqueNumero}>4</Text>
-              <Text style={styles.bloqueTitulo}>Métodos de Aplicación (*)</Text>
-            </View>
+          <SeccionPlegable titulo="4. Métodos de Aplicación (*)" {...bloqueProps('metodos')}>
             <View style={styles.contenedorChips}>
               {METODOS_APLICACION.map((metodo) => {
                 const activo = formulario.metodos.includes(metodo);
@@ -917,14 +909,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             {erroresBloque.metodos ? (
               <Text style={styles.textoErrorCampo}>{erroresBloque.metodos}</Text>
             ) : null}
-          </View>
+          </SeccionPlegable>
 
           {/* Bloque 5: Condiciones Ambientales */}
-          <View style={[styles.bloque, erroresBloque.condiciones && styles.bloqueConError]}>
-            <View style={styles.bloqueHeader}>
-              <Text style={styles.bloqueNumero}>5</Text>
-              <Text style={styles.bloqueTitulo}>Condiciones Ambientales (*)</Text>
-            </View>
+          <SeccionPlegable titulo="5. Condiciones Ambientales (*)" {...bloqueProps('condiciones')}>
             <View style={styles.filaTripleInput}>
               <View style={styles.campoTercio}>
                 <Text style={styles.labelInput}>Temp. (°C)</Text>
@@ -968,14 +956,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             {erroresBloque.condiciones ? (
               <Text style={styles.textoErrorCampo}>{erroresBloque.condiciones}</Text>
             ) : null}
-          </View>
+          </SeccionPlegable>
 
           {/* Bloque 6: Diagnóstico y Hallazgos */}
-          <View style={[styles.bloque, erroresBloque.diagnostico && styles.bloqueConError]}>
-            <View style={styles.bloqueHeader}>
-              <Text style={styles.bloqueNumero}>6</Text>
-              <Text style={styles.bloqueTitulo}>Diagnóstico y Hallazgos (*)</Text>
-            </View>
+          <SeccionPlegable titulo="6. Diagnóstico y Hallazgos (*)" {...bloqueProps('diagnostico')}>
 
             <Text style={styles.labelInput}>Estado General del Establecimiento (*)</Text>
             <View style={styles.filaBotonesSeleccion}>
@@ -1075,14 +1059,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             {erroresBloque.diagnostico ? (
               <Text style={styles.textoErrorCampo}>{erroresBloque.diagnostico}</Text>
             ) : null}
-          </View>
+          </SeccionPlegable>
 
           {/* Bloque 7: Conformidad del Cliente y Firma */}
-          <View style={[styles.bloque, erroresBloque.conformidad && styles.bloqueConError]}>
-            <View style={styles.bloqueHeader}>
-              <Text style={styles.bloqueNumero}>7</Text>
-              <Text style={styles.bloqueTitulo}>Conformidad del Cliente y Firma (*)</Text>
-            </View>
+          <SeccionPlegable titulo="7. Conformidad del Cliente y Firma (*)" {...bloqueProps('conformidad')}>
 
             <TouchableOpacity
               testID="toggle-responsable-no-disponible"
@@ -1163,15 +1143,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             {erroresBloque.conformidad ? (
               <Text style={styles.textoErrorCampo}>{erroresBloque.conformidad}</Text>
             ) : null}
-          </View>
+          </SeccionPlegable>
 
           {/* Bloque 8: Certificado de Saneamiento (si aplica) */}
           {formulario.requiereCertificado ? (
-            <View style={[styles.bloque, erroresBloque.certificado && styles.bloqueConError]}>
-              <View style={styles.bloqueHeader}>
-                <Text style={styles.bloqueNumero}>8</Text>
-                <Text style={styles.bloqueTitulo}>Certificado de Saneamiento (*)</Text>
-              </View>
+            <SeccionPlegable titulo="8. Certificado de Saneamiento (*)" {...bloqueProps('certificado')}>
 
               <View style={styles.campoLleno}>
                 <Text style={styles.labelInput}>Número de Certificado (*)</Text>
@@ -1213,7 +1189,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               {erroresBloque.certificado ? (
                 <Text style={styles.textoErrorCampo}>{erroresBloque.certificado}</Text>
               ) : null}
-            </View>
+            </SeccionPlegable>
           ) : null}
 
           {/* Botón de acceso a Planilla DRT si corresponde */}

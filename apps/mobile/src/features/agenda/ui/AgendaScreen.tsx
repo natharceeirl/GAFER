@@ -47,6 +47,8 @@ export const AgendaScreen: React.FC = () => {
     sedesDesactualizadas,
     errorSedes,
     cargarSedes,
+    serviciosCerrados: serviciosCerradosLocal,
+    refrescarServiciosCerrados,
     sedeSeleccionada,
     visitaSeleccionada,
     cargando,
@@ -94,6 +96,11 @@ export const AgendaScreen: React.FC = () => {
       cache,
     });
   }, [cargarAgenda, cargarSedes, tecnicoId, token]);
+
+  // GAF-115: saber qué servicios ya se cerraron en este celular (en cola o ya enviados).
+  useEffect(() => {
+    refrescarServiciosCerrados();
+  }, [items, sedesActivas, resultadosSync, refrescarServiciosCerrados]);
 
   // GAF-104: Cargar servicios cerrados reales desde la API
   const cargarServiciosCerrados = useCallback(async () => {
@@ -198,7 +205,8 @@ export const AgendaScreen: React.FC = () => {
   const renderItemVisita = ({ item }: { item: ItemAgenda }) => {
     const esTitular = item.tecnicoTitularId === tecnicoId;
     const esAbierta = item.tecnicoTitularId === null;
-    const estaEnCurso = borrador?.servicioId === item.servicioId;
+    const estaCerrado = serviciosCerradosLocal.includes(item.servicioId);
+    const estaEnCurso = !estaCerrado && borrador?.servicioId === item.servicioId;
 
     return (
       <View style={styles.fichaOrden}>
@@ -231,6 +239,13 @@ export const AgendaScreen: React.FC = () => {
         <Text style={styles.servicioTexto}>{item.servicioTipo}</Text>
         {(() => {
           const sync = describirSincronizacion(resultadosSync[item.servicioId]);
+          if (!sync && estaCerrado) {
+            return (
+              <Text testID={`estado-sync-${item.id}`} style={styles.estadoSyncTexto}>
+                Cerrado en este celular. Se enviará solo cuando haya conexión.
+              </Text>
+            );
+          }
           return sync ? (
             <Text
               testID={`estado-sync-${item.id}`}
@@ -248,7 +263,11 @@ export const AgendaScreen: React.FC = () => {
         ) : null}
 
         <View style={styles.accionesVisita}>
-          {estaEnCurso ? (
+          {estaCerrado ? (
+            <View testID={`servicio-cerrado-${item.id}`} style={styles.badgeEnCurso}>
+              <Text style={styles.textoEnCurso}>✔ SERVICIO CERRADO</Text>
+            </View>
+          ) : estaEnCurso ? (
             <View style={styles.badgeEnCurso}>
               <Text style={styles.textoEnCurso}>● EN ATENCIÓN ACTIVA</Text>
             </View>
@@ -283,6 +302,13 @@ export const AgendaScreen: React.FC = () => {
 
         <View style={styles.accionesVisita}>
           {item.servicios.map((servicio) => {
+            if (serviciosCerradosLocal.includes(servicio.servicioId)) {
+              return (
+                <View key={servicio.servicioId} testID={`servicio-cerrado-${servicio.servicioId}`} style={styles.badgeEnCurso}>
+                  <Text style={styles.textoEnCurso}>✔ CERRADO: {etiquetaTipoServicio(servicio.tipoServicio)}</Text>
+                </View>
+              );
+            }
             const enAtencion = borrador?.servicioId === servicio.servicioId;
             return enAtencion ? (
               <View key={servicio.servicioId} style={styles.badgeEnCurso}>
@@ -363,7 +389,10 @@ export const AgendaScreen: React.FC = () => {
   if (modoFormularioCampo) {
     return (
       <FormularioCampoScreen
-        onVolver={() => setModoFormularioCampo(false)}
+        onVolver={() => {
+          setModoFormularioCampo(false);
+          refrescarServiciosCerrados();
+        }}
         onAbrirPlanillaDrt={() => {
           setModoFormularioCampo(false);
           setModoFormularioDrt(true);
@@ -374,7 +403,10 @@ export const AgendaScreen: React.FC = () => {
 
   if (modoFormularioDrt) {
     return <FormularioDrtScreen
-        onVolver={() => setModoFormularioDrt(false)}
+        onVolver={() => {
+          setModoFormularioDrt(false);
+          refrescarServiciosCerrados();
+        }}
         proyectoId={visitaSeleccionada?.proyectoId ?? sedeSeleccionada?.id}
       />;
   }
