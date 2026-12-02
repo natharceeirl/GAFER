@@ -17,6 +17,13 @@ describe('DTOs de documentos', () => {
     );
   });
 
+  it('crear acepta opcionalmente la inspección de la que sale el documento (UUID)', () => {
+    expect(CrearDocumentoSchema.safeParse({ clienteId: UUID, tipo: 'INFORME', inspeccionId: UUID }).data).toMatchObject({ inspeccionId: UUID });
+    expect(mensajes(CrearDocumentoSchema.safeParse({ clienteId: UUID, tipo: 'INFORME', inspeccionId: 'x' }))).toContain(
+      'inspeccionId: El inspeccionId debe ser un UUID válido',
+    );
+  });
+
   it('transicionar exige un estado conocido y acepta un motivo corto', () => {
     expect(TransicionarDocumentoSchema.safeParse({ nuevoEstado: 'CERRADO', motivo: 'ok' }).success).toBe(true);
     expect(mensajes(TransicionarDocumentoSchema.safeParse({ nuevoEstado: 'EMITIDO' }))).toContain('nuevoEstado: Estado desconocido');

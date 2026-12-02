@@ -91,3 +91,21 @@ describe('construirCodigoDocumento', () => {
     expect(construirCodigoDocumento({ tipo: 'CERTIFICADO', codigoCliente: 'KALLPA', numero: 7, anio: 2026 })).toBe('CERTIFICADO-007-2026');
   });
 });
+
+describe('Documento - historial en el mismo instante', () => {
+  it('varias transiciones seguidas quedan con fechas estrictamente crecientes (el historial se ordena por fecha)', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-11-30T15:00:00.000Z'));
+    try {
+      const doc = new Documento('d1', 'c1', 1, { inspeccionId: 'i1' });
+      doc.registrarCreacion({ id: null, usuario: 'TEC', rol: 'TECNICO_OPERADOR' });
+      doc.transicionarA('CERRADO');
+      doc.transicionarA('ENVIADO_A_REVISION');
+      const fechas = doc.vaciarTransicionesPendientes().map((t) => t.fecha.getTime());
+      expect(fechas[1]).toBeGreaterThan(fechas[0]);
+      expect(fechas[2]).toBeGreaterThan(fechas[1]);
+      expect(doc.inspeccionId).toBe('i1');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});

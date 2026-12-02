@@ -48,7 +48,9 @@ export function ApiCerrarInspeccionDoc() {
     ApiOperation({
       summary: 'Cerrar inspección y congelar snapshot inmutable (Sección 13)',
       description:
-        'Cierra la inspección de campo, bloqueándola permanentemente contra modificaciones y congelando una copia exacta (snapshot JSONB) del catálogo de insumos utilizados.',
+        'Cierra la inspección de campo, bloqueándola permanentemente contra modificaciones y congelando una copia exacta (snapshot JSONB) del catálogo de insumos utilizados. ' +
+        'En la misma transacción emite el INFORME de la inspección (cliente y proyecto de su servicio, vinculado a ella para que el PDF lleve sus fotos y la firma del cliente) ' +
+        'y lo deja en ENVIADO_A_REVISION, en la cola del Supervisor. Si el informe no se puede emitir, la inspección no se cierra. Una inspección tiene un solo documento.',
     }),
     ApiParam({
       name: 'id',

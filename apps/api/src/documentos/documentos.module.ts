@@ -18,6 +18,9 @@ import { KyselyDocumentoPdfDatos } from './infrastructure/adapters/kysely-docume
 import { AlmacenPdfS3 } from './infrastructure/adapters/almacen-pdf-s3';
 import { ColaPdfBullmq } from './infrastructure/adapters/cola-pdf-bullmq';
 import { KyselyClienteCodigo } from './infrastructure/adapters/kysely-cliente-codigo';
+import { EmitirInformeInspeccionUseCase } from './application/emitir-informe-inspeccion.usecase';
+import { INSPECCION_ORIGEN } from './domain/ports/inspeccion-origen.port';
+import { KyselyInspeccionOrigen } from './infrastructure/adapters/kysely-inspeccion-origen';
 
 @Module({
   controllers: [DocumentosController],
@@ -28,6 +31,8 @@ import { KyselyClienteCodigo } from './infrastructure/adapters/kysely-cliente-co
     ObtenerDocumentoUseCase,
     SolicitarPdfDocumentoUseCase,
     ObtenerPdfDocumentoUseCase,
+    EmitirInformeInspeccionUseCase,
+    { provide: INSPECCION_ORIGEN, useClass: KyselyInspeccionOrigen },
     { provide: DOCUMENTO_PDF_DATOS, useClass: KyselyDocumentoPdfDatos },
     { provide: ALMACEN_PDF, useClass: AlmacenPdfS3 },
     { provide: COLA_PDF, useClass: ColaPdfBullmq },
@@ -41,6 +46,8 @@ import { KyselyClienteCodigo } from './infrastructure/adapters/kysely-cliente-co
     TransicionarDocumentoUseCase,
     ListarDocumentosUseCase,
     ObtenerDocumentoUseCase,
+    // Operaciones emite el informe al cerrar una inspección, en la transacción del cierre.
+    EmitirInformeInspeccionUseCase,
     // El worker arma su propio caso de uso de generación con estos puertos (apps/worker).
     DOCUMENTO_REPOSITORY,
     TRANSACCION,

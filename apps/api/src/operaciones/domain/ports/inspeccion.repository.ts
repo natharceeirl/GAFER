@@ -1,7 +1,8 @@
 import { Inspeccion } from '../inspeccion';
 
 export interface InspeccionRepository {
-  guardar(inspeccion: Inspeccion): Promise<void>;
+  /** `contexto`: transacción abierta (opaca) en la que guardar, p. ej. la del cierre con su informe. */
+  guardar(inspeccion: Inspeccion, contexto?: unknown): Promise<void>;
   buscarPorId(id: string): Promise<Inspeccion | null>;
   /**
    * Inspección abierta (BORRADOR) del servicio, o `null`. En servicios recurrentes las inspecciones cerradas de

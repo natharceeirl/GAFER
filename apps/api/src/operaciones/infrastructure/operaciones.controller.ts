@@ -231,12 +231,26 @@ export class OperacionesController {
   async cerrar(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto?: CerrarInspeccionDto,
+    @UsuarioActual() user?: TokenPayload,
   ) {
+    // El cierre emite el informe a revisión y consume número: el técnico operador solo cierra donde participa.
+    if (user?.cargo === 'TECNICO_OPERADOR') {
+      const abierta = await this.obtenerInspeccion.ejecutarPorId(id);
+      this.verificarPermisoTecnico(abierta, user, 'No tiene permisos para cerrar servicios de otros técnicos');
+      // personalIds reemplaza a los participantes: el técnico que cierra no puede quedar fuera (perdería el acceso
+      // a su propia inspección y el informe quedaría a nombre de otros).
+      if (dto?.personalIds?.length && !dto.personalIds.includes(user.id)) {
+        throw new BadRequestException('El personal del cierre debe incluir al técnico que cierra la inspección');
+      }
+    }
+    // Quien cierra queda en el historial del informe que el cierre emite para revisión.
+    const actor = user ? { id: user.id, usuario: user.usuario, rol: user.cargo } : undefined;
     const inspeccion = await this.cerrarInspeccion.execute({
       inspeccionId: id,
       consumos: dto?.consumos,
       equiposIds: dto?.equiposIds,
       personalIds: dto?.personalIds,
+      ...(actor ? { actor } : {}),
     });
     return {
       id: inspeccion.id,

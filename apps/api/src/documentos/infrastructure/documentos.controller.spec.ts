@@ -49,7 +49,7 @@ describe('DocumentosController', () => {
         numeroCorrelativo: 101,
         estado: 'BORRADOR',
       });
-      expect(mockCrear.ejecutar).toHaveBeenCalledWith(CLIENTE, 'INFORME', ACTOR, null);
+      expect(mockCrear.ejecutar).toHaveBeenCalledWith(CLIENTE, 'INFORME', ACTOR, null, null);
       expect(auditoria.registrarEvento).toHaveBeenCalledWith(
         expect.objectContaining({ modulo: 'DOCUMENTOS', accion: 'CREAR', entidad: 'documento', entidadId: 'doc-1', actorUsuario: 'SUP.UNO' }),
       );
@@ -59,7 +59,14 @@ describe('DocumentosController', () => {
       mockCrear.ejecutar.mockResolvedValue(new Documento('doc-2', CLIENTE, 1, { tipo: 'REPORTE' }));
       const proyectoId = '33333333-3333-4333-8333-333333333333';
       await controller.crear({ clienteId: CLIENTE, tipo: 'REPORTE', proyectoId }, USUARIO);
-      expect(mockCrear.ejecutar).toHaveBeenCalledWith(CLIENTE, 'REPORTE', ACTOR, proyectoId);
+      expect(mockCrear.ejecutar).toHaveBeenCalledWith(CLIENTE, 'REPORTE', ACTOR, proyectoId, null);
+    });
+
+    it('pasa la inspección cuando el documento se crea para una inspección cerrada', async () => {
+      mockCrear.ejecutar.mockResolvedValue(new Documento('doc-3', CLIENTE, 1, { tipo: 'INFORME' }));
+      const inspeccionId = '44444444-4444-4444-8444-444444444444';
+      await controller.crear({ clienteId: CLIENTE, tipo: 'INFORME', inspeccionId }, USUARIO);
+      expect(mockCrear.ejecutar).toHaveBeenCalledWith(CLIENTE, 'INFORME', ACTOR, null, inspeccionId);
     });
   });
 
