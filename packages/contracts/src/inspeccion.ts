@@ -39,6 +39,8 @@ export type TecnicoParticipante = z.infer<typeof TecnicoParticipanteSchema>;
 export const InspeccionSchema = z.object({
   id: z.string().uuid(),
   servicioId: z.string().uuid(),
+  /** Visita programada a la que pertenece la inspección; `null` si se abrió sin visita. */
+  visitaId: z.string().uuid().nullish(),
   codigoInspeccion: z.string().min(1),
   estado: EstadoInspeccionSchema,
   versionSync: z.number().int().min(1),
@@ -70,6 +72,11 @@ export type CerrarInspeccion = z.infer<typeof CerrarInspeccionSchema>;
 /** Apertura de una inspección en borrador para un servicio contratado. */
 export const CrearInspeccionSchema = z.object({
   servicioId: z.string().uuid().describe('ID del servicio contratado'),
+  visitaId: z
+    .string()
+    .uuid()
+    .optional()
+    .describe('Visita programada que se atiende (debe ser del mismo servicio). Vincula la inspección a esa visita.'),
 });
 export type CrearInspeccion = z.infer<typeof CrearInspeccionSchema>;
 

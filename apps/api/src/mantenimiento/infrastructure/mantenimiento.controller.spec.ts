@@ -22,6 +22,7 @@ import { InsumoRepository } from '../domain/ports/insumo.repository';
 import { EquipoRepository } from '../domain/ports/equipo.repository';
 import { PersonalRepository } from '../domain/ports/personal.repository';
 import { S3StorageService } from '../../shared/infrastructure/storage/s3-storage.service';
+import { AutorizarEvidenciaUseCase } from '../application/autorizar-evidencia.usecase';
 import { Cliente } from '../domain/cliente';
 import { Proyecto } from '../domain/proyecto';
 import { ServicioContratado } from '../domain/servicio-contratado';
@@ -200,6 +201,10 @@ describe('MantenimientoController', () => {
       mockEquipoRepo,
       mockPersonalRepo,
       mockStorageService,
+      new AutorizarEvidenciaUseCase({
+        buscar: async (id: string) =>
+          id === '11111111-2222-4333-8444-555555555555' ? { estado: 'BORRADOR', participantes: ['u1'] } : null,
+      }),
     );
   });
 
@@ -1061,7 +1066,7 @@ describe('MantenimientoController', () => {
       const admin = { ...tecnico, cargo: 'ADMINISTRADOR' } as TokenPayload;
       const claveValida = 'inspections/INS_11111111-2222-4333-8444-555555555555/photos/PH_abc-123.jpg';
 
-      it('permite al técnico subir una foto o firma con la clave de su inspección', async () => {
+      it('permite al técnico subir una foto o firma con la clave de la inspección abierta donde participa', async () => {
         const res = await controller.generarUploadUrl({ key: claveValida, contentType: 'image/jpeg' }, tecnico);
         expect(res.key).toBe(claveValida);
       });
@@ -1071,6 +1076,7 @@ describe('MantenimientoController', () => {
         'inspections/INS_11111111-2222-4333-8444-555555555555/../../fichas/x.jpg',
         'inspections/INS_11111111-2222-4333-8444-555555555555/photos/x.pdf',
         'inspections/INS_no-es-uuid/photos/PH_1.jpg',
+        'inspections/INS_99999999-2222-4333-8444-555555555555/photos/PH_1.jpg',
       ])('niega al técnico la clave %s', async (key) => {
         await expect(controller.generarUploadUrl({ key }, tecnico)).rejects.toThrow(ForbiddenException);
       });
@@ -1087,6 +1093,13 @@ describe('MantenimientoController', () => {
       });
 
       expect(res.downloadUrl).toBe('https://s3.gafer.pe/download?signed=1');
+    });
+
+    it('niega al técnico la descarga de claves que no son evidencias de sus inspecciones', async () => {
+      const tecnico = { id: 'u1', dni: '1', usuario: 'T', cargo: 'TECNICO_OPERADOR', nombreCompleto: 'T', exp: 0 } as TokenPayload;
+      await expect(controller.generarDownloadUrl({ key: 'documentos/x/INF-001.pdf' }, tecnico)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 

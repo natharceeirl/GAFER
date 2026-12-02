@@ -72,11 +72,18 @@ export class OperacionesController {
   @Post()
   @Roles('ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR')
   @ApiCrearInspeccionDoc()
-  async crear(@Body() dto: CrearInspeccionDto) {
-    const inspeccion = await this.registrarInspeccion.ejecutar(dto.servicioId);
+  async crear(@Body() dto: CrearInspeccionDto, @UsuarioActual() user?: TokenPayload) {
+    // El técnico que abre (o se une a) la inspección queda como participante: así puede consultarla y sincronizar.
+    const participante =
+      user?.cargo === 'TECNICO_OPERADOR' ? { id: user.id, nombre: user.nombreCompleto || user.usuario } : undefined;
+    const inspeccion = await this.registrarInspeccion.ejecutar(dto.servicioId, {
+      ...(participante ? { participante } : {}),
+      ...(dto.visitaId ? { visitaId: dto.visitaId } : {}),
+    });
     return {
       id: inspeccion.id,
       servicioId: inspeccion.servicioId,
+      visitaId: inspeccion.visitaId,
       codigoInspeccion: inspeccion.codigoInspeccion,
       estado: inspeccion.getEstado(),
       versionSync: inspeccion.getVersionSync(),
@@ -104,11 +111,12 @@ export class OperacionesController {
   async consultar(
     @Query('servicioId') servicioId?: string,
     @UsuarioActual() user?: TokenPayload,
+    @Query('visitaId', new ParseUUIDPipe({ optional: true })) visitaId?: string,
   ) {
     if (!servicioId) {
       return null;
     }
-    const inspeccion = await this.obtenerInspeccion.ejecutarPorServicioId(servicioId);
+    const inspeccion = await this.obtenerInspeccion.ejecutarPorServicioId(servicioId, visitaId);
     if (!inspeccion) {
       return null;
     }
@@ -123,6 +131,7 @@ export class OperacionesController {
     return {
       id: inspeccion.id,
       servicioId: inspeccion.servicioId,
+      visitaId: inspeccion.visitaId,
       codigoInspeccion: inspeccion.codigoInspeccion,
       estado: inspeccion.getEstado(),
       versionSync: inspeccion.getVersionSync(),
@@ -204,6 +213,7 @@ export class OperacionesController {
     return {
       id: inspeccion.id,
       servicioId: inspeccion.servicioId,
+      visitaId: inspeccion.visitaId,
       codigoInspeccion: inspeccion.codigoInspeccion,
       estado: inspeccion.getEstado(),
       versionSync: inspeccion.getVersionSync(),
@@ -321,10 +331,19 @@ export class OperacionesController {
   async sincronizar(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: SincronizarLoteDto,
+    @UsuarioActual() user?: TokenPayload,
   ) {
     if (!this.sincronizarInspeccion) {
       throw new Error('SincronizarInspeccionUseCase no configurado');
     }
-    return this.sincronizarInspeccion.ejecutar(id, dto.operaciones);
+    // Administrador y Supervisor sincronizan cualquier inspección; el técnico solo aquellas donde participa.
+    const inspeccion = await this.obtenerInspeccion.ejecutarPorId(id);
+    this.verificarPermisoTecnico(
+      inspeccion,
+      user,
+      'No participa en esta inspección: no puede sincronizarla',
+    );
+    // La auditoría y la regla del titular del mapa usan a la persona de la sesión, no el actorId del lote.
+    return this.sincronizarInspeccion.ejecutar(id, dto.operaciones, user ? { id: user.id } : undefined);
   }
 }

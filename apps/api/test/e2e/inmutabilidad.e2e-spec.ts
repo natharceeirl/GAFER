@@ -62,8 +62,8 @@ describe('Sección 13: inmutabilidad de inspecciones cerradas', () => {
     cantidadUtilizada: 2.5,
   });
 
-  async function crearInspeccion(esc: Escenario): Promise<string> {
-    const res = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId });
+  async function crearInspeccion(esc: Escenario, sesion?: Record<string, string>): Promise<string> {
+    const res = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, sesion);
     expect(res.status).toBe(201);
     return res.body.id as string;
   }
@@ -170,17 +170,21 @@ describe('Sección 13: inmutabilidad de inspecciones cerradas', () => {
       expect((await leer(id)).body).toEqual(antes.body);
     });
 
-    // Las dos formas de consultar la inspección deben dar los mismos datos, incluso después de editar el catálogo.
-    it('consultar por identificador o por servicio devuelve la misma copia guardada', async () => {
+    // Las formas de consultar la inspección cerrada deben dar los mismos datos, incluso después de editar el catálogo.
+    // La consulta por servicio solo devuelve la inspección abierta (servicios recurrentes), así que no la incluye.
+    it('consultar por identificador o en el listado de servicios cerrados devuelve la misma copia guardada', async () => {
       const esc = await crearEscenario(http);
       const { id, snapshot } = await sembrarCerrada(esc);
       await editarInsumoEnCatalogo(t.db, esc.insumoId, CAMBIOS_REFORMULACION);
 
       const porId = await leer(id);
+      const cerradas = await http.get('/operaciones/inspecciones/mis-servicios');
+      const enListado = cerradas.body.find((i: { id: string }) => i.id === id);
       const porServicio = await http.get(`/operaciones/inspecciones?servicioId=${esc.servicioId}`);
 
       expect(porId.body.snapshotCatalogos).toEqual(snapshot);
-      expect(porServicio.body.snapshotCatalogos).toEqual(snapshot);
+      expect(enListado.snapshotCatalogos).toEqual(snapshot);
+      expect(porServicio.body?.id).toBeUndefined();
     });
 
     // La base de datos debe impedir el borrado, para no perder el historial.
@@ -619,7 +623,9 @@ describe('Sección 13: inmutabilidad de inspecciones cerradas', () => {
   describe('G. Brechas resueltas: Sincronización de Campo (GAP-02)', () => {
     it('dos técnicos sincronizan estaciones distintas en paralelo y ambas cargas se conservan (GAP-02)', async () => {
       const esc = await crearEscenario(http);
-      const id = await crearInspeccion(esc);
+      // El técnico abre la inspección y sincroniza con su propia sesión (el actor sale del token).
+      const tec1 = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId });
+      const id = await crearInspeccion(esc, tec1);
 
       // Crear segundo técnico
       const tec2Res = await http.post('/mantenimiento/personal', {
@@ -632,6 +638,9 @@ describe('Sección 13: inmutabilidad de inspecciones cerradas', () => {
       });
       expect(tec2Res.status).toBe(201);
       const tec2Id = tec2Res.body.id;
+      const tec2 = autorizacion('TECNICO_OPERADOR', { id: tec2Id });
+      // El segundo técnico se suma a la inspección abierta antes de sincronizar.
+      expect((await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, tec2)).status).toBe(201);
 
       // Técnico 1 carga estaciones 1 y 2
       const op1Id = randomUUID();
@@ -655,7 +664,7 @@ describe('Sección 13: inmutabilidad de inspecciones cerradas', () => {
             payload: { numeroEstacion: 2, huboConsumo: true, colorAura: 'AMARILLO' },
           },
         ],
-      });
+      }, tec1);
       expect(syncTec1.status).toBe(201);
       expect(syncTec1.body.procesadas).toEqual([op1Id, op2Id]);
 
@@ -681,7 +690,7 @@ describe('Sección 13: inmutabilidad de inspecciones cerradas', () => {
             payload: { numeroEstacion: 52, huboConsumo: true, colorAura: 'ROJO' },
           },
         ],
-      });
+      }, tec2);
       expect(syncTec2.status).toBe(201);
       expect(syncTec2.body.procesadas).toEqual([op3Id, op4Id]);
 
@@ -695,7 +704,9 @@ describe('Sección 13: inmutabilidad de inspecciones cerradas', () => {
 
     it('dos técnicos modifican la misma estación: prevalece el cambio más reciente y el desplazado se archiva (GAP-02)', async () => {
       const esc = await crearEscenario(http);
-      const id = await crearInspeccion(esc);
+      // El técnico abre la inspección y sincroniza con su propia sesión (el actor sale del token).
+      const tec1 = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId });
+      const id = await crearInspeccion(esc, tec1);
 
       const opAId = randomUUID();
       await http.post(`/operaciones/inspecciones/${id}/sincronizar`, {
@@ -709,7 +720,7 @@ describe('Sección 13: inmutabilidad de inspecciones cerradas', () => {
             payload: { numeroEstacion: 10, huboConsumo: false, colorAura: 'VERDE' },
           },
         ],
-      });
+      }, tec1);
 
       // Técnico B envía actualización para la misma estación 10
       const opBId = randomUUID();
@@ -724,7 +735,7 @@ describe('Sección 13: inmutabilidad de inspecciones cerradas', () => {
             payload: { numeroEstacion: 10, huboConsumo: true, colorAura: 'ROJO' },
           },
         ],
-      });
+      }, tec1);
 
       expect(syncColision.status).toBe(201);
       expect(syncColision.body.procesadas).toContain(opBId);
@@ -738,7 +749,9 @@ describe('Sección 13: inmutabilidad de inspecciones cerradas', () => {
 
     it('re-enviar una operación con el mismo operationId se procesa de forma idempotente (GAP-02)', async () => {
       const esc = await crearEscenario(http);
-      const id = await crearInspeccion(esc);
+      // El técnico abre la inspección y sincroniza con su propia sesión (el actor sale del token).
+      const tec1 = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId });
+      const id = await crearInspeccion(esc, tec1);
       const opId = randomUUID();
 
       const operacion = {
@@ -752,13 +765,13 @@ describe('Sección 13: inmutabilidad de inspecciones cerradas', () => {
 
       const primera = await http.post(`/operaciones/inspecciones/${id}/sincronizar`, {
         operaciones: [operacion],
-      });
+      }, tec1);
       expect(primera.status).toBe(201);
       expect(primera.body.procesadas).toContain(opId);
 
       const segunda = await http.post(`/operaciones/inspecciones/${id}/sincronizar`, {
         operaciones: [operacion],
-      });
+      }, tec1);
       expect(segunda.status).toBe(201);
       expect(segunda.body.omitidasIdempotentes).toContain(opId);
       expect(segunda.body.procesadas).toHaveLength(0);
@@ -766,7 +779,9 @@ describe('Sección 13: inmutabilidad de inspecciones cerradas', () => {
 
     it('tras el cierre de inspección, cualquier intento de sincronización se rechaza con 409 (GAP-02)', async () => {
       const esc = await crearEscenario(http);
-      const id = await crearInspeccion(esc);
+      // El técnico abre la inspección y sincroniza con su propia sesión (el actor sale del token).
+      const tec1 = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId });
+      const id = await crearInspeccion(esc, tec1);
 
       await http.post(`/operaciones/inspecciones/${id}/cerrar`, {
         consumos: [consumoDe(esc)],
@@ -785,7 +800,7 @@ describe('Sección 13: inmutabilidad de inspecciones cerradas', () => {
             payload: { numeroEstacion: 1 },
           },
         ],
-      });
+      }, tec1);
 
       expect(res.status).toBe(409);
       expect(res.body.message).toContain('cerrada y no acepta más sincronizaciones');

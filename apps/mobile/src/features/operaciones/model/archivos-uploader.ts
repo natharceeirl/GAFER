@@ -1,3 +1,4 @@
+import { claveEvidenciaDeInspeccion } from '@gafer/contracts';
 import type { FilesystemPort } from '../../../shared/storage/filesystem';
 import type { ArchivosLocalRepository, FilaFileLocal } from './archivos-local.repository';
 
@@ -13,12 +14,19 @@ export interface ResultadoSubida {
 }
 
 /**
- * Sube fotos y firmas pendientes. El archivo local NUNCA se borra aquí: solo se marca UPLOADED cuando el
+ * Sube fotos y firmas pendientes. El archivo se guardó en el teléfono con el id local (`INS_<servicioId>`); la clave
+ * remota usa el id de la inspección del servidor (`inspeccionServidorId`), que es la que el servidor autoriza. El archivo local NUNCA se borra aquí: solo se marca UPLOADED cuando el
  * almacenamiento confirmó el PUT. Si algo falla queda PENDING y se reintenta en la siguiente pasada.
  */
 export async function subirArchivosPendientes(
   inspectionId: string,
-  deps: { repo: ArchivosLocalRepository; fs: FilesystemPort; api: ClienteSubidaArchivos; token?: string },
+  deps: {
+    repo: ArchivosLocalRepository;
+    fs: FilesystemPort;
+    api: ClienteSubidaArchivos;
+    token?: string;
+    inspeccionServidorId: string;
+  },
 ): Promise<ResultadoSubida> {
   const archivos: FilaFileLocal[] = await deps.repo.listarPorInspeccion(inspectionId);
   const resultado: ResultadoSubida = { subidos: [], fallidos: [] };
@@ -27,8 +35,11 @@ export async function subirArchivosPendientes(
     if (archivo.upload_status === 'UPLOADED') continue;
     try {
       const bytes = await deps.fs.leerBytes(archivo.local_path_relative);
+      const claveRemota =
+        claveEvidenciaDeInspeccion(archivo.local_path_relative, deps.inspeccionServidorId) ??
+        archivo.local_path_relative;
       const { key, uploadUrl } = await deps.api.solicitarUrlSubida(
-        archivo.local_path_relative,
+        claveRemota,
         archivo.mime_type,
         deps.token,
       );

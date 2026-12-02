@@ -73,7 +73,17 @@ describe('OperacionesController', () => {
 
     expect(res.id).toBe('insp-1');
     expect(res.estado).toBe('BORRADOR');
-    expect(mockRegistrar.ejecutar).toHaveBeenCalledWith('srv-1');
+    expect(mockRegistrar.ejecutar).toHaveBeenCalledWith('srv-1', {});
+  });
+
+  it('el técnico que abre la inspección se registra como participante', async () => {
+    mockRegistrar.ejecutar.mockResolvedValue(new Inspeccion('insp-1', 'srv-1'));
+
+    await controller.crear({ servicioId: 'srv-1' }, usuarioTecnico);
+
+    expect(mockRegistrar.ejecutar).toHaveBeenCalledWith('srv-1', {
+      participante: { id: TEC_UUID, nombre: 'Juan Perez' },
+    });
   });
 
   it('debe consultar una inspección por servicioId (usado por frontend web)', async () => {
@@ -85,7 +95,7 @@ describe('OperacionesController', () => {
     expect(res).not.toBeNull();
     expect(res?.id).toBe('insp-1');
     expect(res?.servicioId).toBe('srv-1');
-    expect(mockObtener.ejecutarPorServicioId).toHaveBeenCalledWith('srv-1');
+    expect(mockObtener.ejecutarPorServicioId).toHaveBeenCalledWith('srv-1', undefined);
   });
 
   it('debe retornar null al consultar con servicioId sin inspección activa', async () => {

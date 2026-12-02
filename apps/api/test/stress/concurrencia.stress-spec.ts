@@ -24,6 +24,7 @@ import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createTestApp, TestApp } from '../support/app';
+import { autorizacion } from '../support/auth';
 import { resetDb } from '../support/db';
 import { Api, api, crearEscenario, Escenario } from '../support/fixtures';
 
@@ -76,8 +77,11 @@ describe('T3.2: Estrés y concurrencia de sincronización de campo', () => {
     await t.close();
   });
 
+  /** Sesión del técnico del escenario: abre la inspección (queda como participante) y sincroniza a su nombre. */
+  const tecnico = (esc: Escenario) => autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId });
+
   async function crearInspeccion(esc: Escenario): Promise<string> {
-    const res = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId });
+    const res = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, tecnico(esc));
     return res.body.id as string;
   }
 
@@ -100,7 +104,7 @@ describe('T3.2: Estrés y concurrencia de sincronización de campo', () => {
     const inicio = Date.now();
     const respuestas = await Promise.all(
       Array.from({ length: N }, (_, i) =>
-        http.post(`/operaciones/inspecciones/${id}/sincronizar`, { operaciones: [operacion(id, esc.tecnicoId, i)] }),
+        http.post(`/operaciones/inspecciones/${id}/sincronizar`, { operaciones: [operacion(id, esc.tecnicoId, i)] }, tecnico(esc)),
       ),
     );
     const duracionMs = Date.now() - inicio;
@@ -132,8 +136,8 @@ describe('T3.2: Estrés y concurrencia de sincronización de campo', () => {
       const id = await crearInspeccion(esc);
       const op = operacion(id, esc.tecnicoId, 1);
       await Promise.all([
-        http.post(`/operaciones/inspecciones/${id}/sincronizar`, { operaciones: [op] }),
-        http.post(`/operaciones/inspecciones/${id}/sincronizar`, { operaciones: [op] }),
+        http.post(`/operaciones/inspecciones/${id}/sincronizar`, { operaciones: [op] }, tecnico(esc)),
+        http.post(`/operaciones/inspecciones/${id}/sincronizar`, { operaciones: [op] }, tecnico(esc)),
       ]);
       const { rows } = await t.db.query(
         `SELECT count(*)::int AS n FROM inspecciones_auditoria WHERE inspeccion_id = $1 AND payload_nuevo->>'operationId' = $2`,
@@ -166,8 +170,8 @@ describe('T3.2: Estrés y concurrencia de sincronización de campo', () => {
     for (let i = 0; i < REPS; i++) {
       const id = await crearInspeccion(esc);
       const [rx, ry] = await Promise.all([
-        http.post(`/operaciones/inspecciones/${id}/sincronizar`, { operaciones: [operacion(id, esc.tecnicoId, 1)] }),
-        http.post(`/operaciones/inspecciones/${id}/sincronizar`, { operaciones: [operacion(id, esc.tecnicoId, 1)] }),
+        http.post(`/operaciones/inspecciones/${id}/sincronizar`, { operaciones: [operacion(id, esc.tecnicoId, 1)] }, tecnico(esc)),
+        http.post(`/operaciones/inspecciones/${id}/sincronizar`, { operaciones: [operacion(id, esc.tecnicoId, 1)] }, tecnico(esc)),
       ]);
       const huboConflicto = (rx.body.conflictos?.length ?? 0) > 0 || (ry.body.conflictos?.length ?? 0) > 0;
       if (!huboConflicto) sinDetectar++;

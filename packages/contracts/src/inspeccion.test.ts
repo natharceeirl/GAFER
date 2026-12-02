@@ -96,6 +96,11 @@ describe('CrearInspeccionSchema', () => {
     esperarFallaEn(CrearInspeccionSchema, {}, 'servicioId');
     esperarFallaEn(CrearInspeccionSchema, { servicioId: 's1' }, 'servicioId');
   });
+  it('acepta opcionalmente la visita programada que se atiende', () => {
+    expect(CrearInspeccionSchema.parse({ servicioId: id, visitaId: id })).toEqual({ servicioId: id, visitaId: id });
+    expect(CrearInspeccionSchema.parse({ servicioId: id })).toEqual({ servicioId: id });
+  });
+  it('rechaza una visita sin formato UUID', () => esperarFallaEn(CrearInspeccionSchema, { servicioId: id, visitaId: 'v1' }, 'visitaId'));
 });
 
 describe('SolicitudCorreccionSchema (GAF-104)', () => {
