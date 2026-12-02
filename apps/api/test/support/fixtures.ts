@@ -29,6 +29,7 @@ export function api(baseUrl: string, cargo: CargoPersonal | null = 'ADMINISTRADO
       con(request(baseUrl).put(`/api${url}`), headers).send(body ?? {}),
     patch: (url: string, body?: object, headers?: Record<string, string>) =>
       con(request(baseUrl).patch(`/api${url}`), headers).send(body ?? {}),
+    delete: (url: string, headers?: Record<string, string>) => con(request(baseUrl).delete(`/api${url}`), headers),
   };
 }
 export type Api = ReturnType<typeof api>;

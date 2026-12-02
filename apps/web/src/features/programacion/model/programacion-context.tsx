@@ -1,7 +1,11 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { fechaLocal } from '../../../shared/lib/fecha';
-import { agregarVisita, type DatosVisita, type VisitaProgramada } from './programacion';
+import type { VisitaProgramada } from './programacion';
 
+/**
+ * Visitas de ejemplo que aún usan el tablero ("Servicios de hoy") y la vista del técnico del expediente, ambos sobre
+ * la cartera de ejemplo. La pantalla de Programación ya trabaja contra el API (GAF-72) y no usa este contexto.
+ */
 function visitasIniciales(): VisitaProgramada[] {
   const hoy = fechaLocal();
   const manana = fechaLocal(1);
@@ -15,16 +19,13 @@ function visitasIniciales(): VisitaProgramada[] {
 
 interface ProgramacionContexto {
   visitas: VisitaProgramada[];
-  programar: (d: DatosVisita) => void;
 }
 
 const Contexto = createContext<ProgramacionContexto | null>(null);
 
 export function ProgramacionProvider({ children }: { children: ReactNode }) {
-  const [visitas, setVisitas] = useState<VisitaProgramada[]>(visitasIniciales);
-  return (
-    <Contexto.Provider value={{ visitas, programar: (d) => setVisitas((prev) => agregarVisita(prev, d)) }}>{children}</Contexto.Provider>
-  );
+  const [visitas] = useState<VisitaProgramada[]>(visitasIniciales);
+  return <Contexto.Provider value={{ visitas }}>{children}</Contexto.Provider>;
 }
 
 export function useProgramacion(): ProgramacionContexto {

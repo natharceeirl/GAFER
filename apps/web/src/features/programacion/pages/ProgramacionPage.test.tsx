@@ -1,0 +1,284 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ProgramacionPage } from './ProgramacionPage';
+import { useSesion } from '../../../shared/api/sesion';
+import { fechaLocal } from '../../../shared/lib/fecha';
+import { servicioEjemplo } from '../../cliente-expediente/pruebas/api-expediente-simulada';
+import {
+  CLIENTE_ID,
+  cuerpoDe,
+  json,
+  llamadasApi,
+  OTRO_TECNICO_ID,
+  SEDE_ID,
+  SERVICIO_ID,
+  simularApiProgramacion,
+  TECNICO_ID,
+  VISITA_ID,
+  visitaApi,
+} from '../pruebas/api-programacion-simulada';
+
+const fetchMock = vi.fn();
+const HOY = fechaLocal();
+const MANANA = fechaLocal(1);
+
+function montar() {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+      <ProgramacionPage />
+    </QueryClientProvider>,
+  );
+}
+
+async function filaDe(hora: string): Promise<HTMLElement> {
+  return (await screen.findByText(hora)).closest('li') as HTMLElement;
+}
+
+/** Elige cliente, sede y servicio en el formulario, esperando cada carga del API. */
+async function elegirServicio() {
+  const cliente = await screen.findByLabelText('Cliente');
+  await within(cliente).findByRole('option', { name: /KALLPA/ });
+  fireEvent.change(cliente, { target: { value: CLIENTE_ID } });
+  const sede = screen.getByLabelText('Sede');
+  await within(sede).findByRole('option', { name: 'PLANTA_NORTE' });
+  fireEvent.change(sede, { target: { value: SEDE_ID } });
+  const servicio = screen.getByLabelText('Servicio');
+  await within(servicio).findByRole('option', { name: /DRT/ });
+  fireEvent.change(servicio, { target: { value: SERVICIO_ID } });
+}
+
+describe('ProgramacionPage (GAF-72)', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    sessionStorage.clear();
+    useSesion.setState({ token: 'jwt', usuario: null });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  describe('agenda', () => {
+    it('muestra las visitas reales del día con cliente, sede, servicio, titular y estado', async () => {
+      simularApiProgramacion(fetchMock, {
+        visitas: [
+          visitaApi({ fecha: HOY }),
+          visitaApi({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', fecha: HOY, hora: '15:00', tecnicoTitularId: null, tecnicoTitularNombre: null }),
+        ],
+      });
+      montar();
+
+      expect(screen.getByText('Cargando visitas…')).toBeInTheDocument();
+      const fila = await filaDe('08:30');
+      expect(within(fila).getByText(/KALLPA/)).toBeInTheDocument();
+      expect(within(fila).getByText(/PLANTA_NORTE/)).toBeInTheDocument();
+      expect(within(fila).getByText(/DRT/)).toBeInTheDocument();
+      expect(within(fila).getByText('Juan Perez Gomez')).toBeInTheDocument();
+      expect(within(fila).getByText('Pendiente')).toBeInTheDocument();
+      expect(within(await filaDe('15:00')).getByText('Sin titular · cualquier técnico')).toBeInTheDocument();
+
+      const [consulta] = llamadasApi(fetchMock, 'GET', '/operaciones/visitas');
+      const parametros = new URL(String(consulta[0])).searchParams;
+      expect(parametros.get('desde')).toBe(HOY);
+      expect(parametros.get('hasta')).toBe(HOY);
+    });
+
+    it('sin visitas en la fecha lo dice; al cambiar la fecha consulta esa fecha', async () => {
+      simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: MANANA })] });
+      montar();
+
+      expect(await screen.findByText('No hay visitas programadas para esta fecha.')).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Ver agenda del'), { target: { value: MANANA } });
+      expect(await screen.findByText('08:30')).toBeInTheDocument();
+    });
+
+    it('si falla la lectura muestra el error y permite reintentar', async () => {
+      simularApiProgramacion(fetchMock, { respuestas: { lista: json(500, {}) } });
+      montar();
+
+      const alerta = await screen.findByRole('alert');
+      expect(alerta).toHaveTextContent('El servidor no pudo completar la operación');
+      simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: HOY })] });
+      fireEvent.click(within(alerta).getByRole('button', { name: 'Reintentar' }));
+      expect(await screen.findByText('08:30')).toBeInTheDocument();
+    });
+
+    it('una visita con inspección iniciada no ofrece cambios', async () => {
+      simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: HOY, editable: false, estadoCampo: 'EN_CURSO' })] });
+      montar();
+
+      const fila = await filaDe('08:30');
+      expect(within(fila).getByText('Con inspección iniciada: no se puede cambiar')).toBeInTheDocument();
+      expect(within(fila).queryByRole('button', { name: 'Editar' })).toBeNull();
+      expect(within(fila).queryByRole('button', { name: 'Cancelar visita' })).toBeNull();
+    });
+  });
+
+  describe('programar', () => {
+    it('ofrece clientes, sedes y servicios reales, y técnicos activos como titulares', async () => {
+      simularApiProgramacion(fetchMock, {
+        servicios: [
+          servicioEjemplo(),
+          servicioEjemplo({ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', tipoServicio: 'DSF', estadoTrabajo: 'CONCLUIDO' }),
+          servicioEjemplo({ id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', tipoServicio: 'LRA', estado: 'INACTIVO' }),
+        ],
+      });
+      montar();
+      await elegirServicio();
+
+      const servicios = within(screen.getByLabelText('Servicio')).getAllByRole('option').map((o) => o.textContent);
+      expect(servicios.filter((s) => /DSF|LRA/.test(s ?? ''))).toEqual([]);
+      const titulares = within(screen.getByLabelText('Técnico titular (opcional)')).getAllByRole('option').map((o) => o.textContent);
+      expect(titulares).toEqual(['Sin titular', 'Juan Perez Gomez', 'Ana Torres Ruiz']);
+    });
+
+    it('programa la visita en el servidor y la muestra en la agenda de esa fecha', async () => {
+      simularApiProgramacion(fetchMock);
+      montar();
+      await elegirServicio();
+      fireEvent.change(screen.getByLabelText('Fecha'), { target: { value: MANANA } });
+      fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '09:15' } });
+      fireEvent.change(screen.getByLabelText('Técnico titular (opcional)'), { target: { value: TECNICO_ID } });
+      fireEvent.change(screen.getByLabelText('Observaciones previas (opcional)'), { target: { value: '  Traer EPP  ' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
+
+      expect(await screen.findByText(`Visita programada: KALLPA · PLANTA_NORTE, ${MANANA} a las 09:15.`)).toHaveAttribute('role', 'status');
+      const [alta] = llamadasApi(fetchMock, 'POST', '/operaciones/visitas');
+      expect(cuerpoDe(alta)).toEqual({ servicioId: SERVICIO_ID, fecha: MANANA, hora: '09:15', tecnicoTitularId: TECNICO_ID, observaciones: 'Traer EPP' });
+      expect(await screen.findByText('09:15')).toBeInTheDocument();
+      expect(screen.getByLabelText('Ver agenda del')).toHaveValue(MANANA);
+    });
+
+    it('sin titular envía tecnicoTitularId null', async () => {
+      simularApiProgramacion(fetchMock);
+      montar();
+      await elegirServicio();
+      fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '07:00' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
+
+      await screen.findByText(/Visita programada/);
+      expect(cuerpoDe(llamadasApi(fetchMock, 'POST', '/operaciones/visitas')[0])).toEqual({
+        servicioId: SERVICIO_ID,
+        fecha: HOY,
+        hora: '07:00',
+        tecnicoTitularId: null,
+      });
+    });
+
+    it('valida en la pantalla antes de enviar', async () => {
+      simularApiProgramacion(fetchMock);
+      montar();
+      await screen.findByLabelText('Cliente');
+      fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
+
+      expect(await screen.findByText('Seleccione el cliente y la sede.')).toBeInTheDocument();
+      expect(llamadasApi(fetchMock, 'POST', '/operaciones/visitas')).toHaveLength(0);
+    });
+
+    it('muestra en su campo el error 400 del servidor', async () => {
+      simularApiProgramacion(fetchMock, {
+        respuestas: {
+          post: json(400, {
+            message: ['tecnicoTitularId: El técnico titular está inactivo.'],
+            errors: [{ path: 'tecnicoTitularId', message: 'El técnico titular está inactivo.' }],
+          }),
+        },
+      });
+      montar();
+      await elegirServicio();
+      fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '07:00' } });
+      fireEvent.change(screen.getByLabelText('Técnico titular (opcional)'), { target: { value: OTRO_TECNICO_ID } });
+      fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
+
+      expect(await screen.findByText('El técnico titular está inactivo.')).toBeInTheDocument();
+      expect(screen.getByLabelText('Técnico titular (opcional)')).toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('muestra el mensaje 409 del servidor', async () => {
+      simularApiProgramacion(fetchMock, {
+        respuestas: { post: json(409, { message: 'El servicio está CONCLUIDO: no admite visitas. Reábralo desde su ficha antes de programar.' }) },
+      });
+      montar();
+      await elegirServicio();
+      fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '07:00' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
+
+      expect(await screen.findByText(/El servicio está CONCLUIDO/)).toBeInTheDocument();
+    });
+  });
+
+  describe('reprogramar, cambiar titular y cancelar', () => {
+    it('reprograma fecha y hora enviando solo lo que cambió', async () => {
+      simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: HOY })] });
+      montar();
+      fireEvent.click(within(await filaDe('08:30')).getByRole('button', { name: 'Editar' }));
+      fireEvent.change(screen.getByLabelText('Nueva fecha'), { target: { value: MANANA } });
+      fireEvent.change(screen.getByLabelText('Nueva hora'), { target: { value: '11:45' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      await waitFor(() => expect(llamadasApi(fetchMock, 'PATCH', `/operaciones/visitas/${VISITA_ID}`)).toHaveLength(1));
+      expect(cuerpoDe(llamadasApi(fetchMock, 'PATCH', `/operaciones/visitas/${VISITA_ID}`)[0])).toEqual({ fecha: MANANA, hora: '11:45' });
+      expect(await screen.findByText('No hay visitas programadas para esta fecha.')).toBeInTheDocument();
+    });
+
+    it('quita el titular', async () => {
+      simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: HOY })] });
+      montar();
+      fireEvent.click(within(await filaDe('08:30')).getByRole('button', { name: 'Editar' }));
+      fireEvent.change(screen.getByLabelText('Técnico titular'), { target: { value: '' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      expect(await screen.findByText('Sin titular · cualquier técnico')).toBeInTheDocument();
+      expect(cuerpoDe(llamadasApi(fetchMock, 'PATCH', `/operaciones/visitas/${VISITA_ID}`)[0])).toEqual({ tecnicoTitularId: null });
+    });
+
+    it('sin cambios no llama al servidor', async () => {
+      simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: HOY })] });
+      montar();
+      fireEvent.click(within(await filaDe('08:30')).getByRole('button', { name: 'Editar' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      expect(await screen.findByText('No hay cambios para guardar.')).toBeInTheDocument();
+      expect(llamadasApi(fetchMock, 'PATCH', `/operaciones/visitas/${VISITA_ID}`)).toHaveLength(0);
+    });
+
+    it('muestra el 409 si la inspección se inició mientras tanto', async () => {
+      simularApiProgramacion(fetchMock, {
+        visitas: [visitaApi({ fecha: HOY })],
+        respuestas: { patch: json(409, { message: 'La visita ya tiene una inspección iniciada: no se puede reprogramar, cambiar ni cancelar.' }) },
+      });
+      montar();
+      fireEvent.click(within(await filaDe('08:30')).getByRole('button', { name: 'Editar' }));
+      fireEvent.change(screen.getByLabelText('Nueva hora'), { target: { value: '10:00' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      expect(await screen.findByText(/ya tiene una inspección iniciada/)).toBeInTheDocument();
+    });
+
+    it('cancela la visita tras confirmar y la saca de la agenda', async () => {
+      simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: HOY })] });
+      montar();
+      fireEvent.click(within(await filaDe('08:30')).getByRole('button', { name: 'Cancelar visita' }));
+      expect(llamadasApi(fetchMock, 'DELETE', `/operaciones/visitas/${VISITA_ID}`)).toHaveLength(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Sí, cancelar visita' }));
+
+      expect(await screen.findByText('No hay visitas programadas para esta fecha.')).toBeInTheDocument();
+      expect(llamadasApi(fetchMock, 'DELETE', `/operaciones/visitas/${VISITA_ID}`)).toHaveLength(1);
+    });
+
+    it('si el servidor rechaza la cancelación muestra su mensaje', async () => {
+      simularApiProgramacion(fetchMock, {
+        visitas: [visitaApi({ fecha: HOY })],
+        respuestas: { delete: json(409, { message: 'La visita ya tiene una inspección iniciada: no se puede reprogramar, cambiar ni cancelar.' }) },
+      });
+      montar();
+      fireEvent.click(within(await filaDe('08:30')).getByRole('button', { name: 'Cancelar visita' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Sí, cancelar visita' }));
+
+      expect(await screen.findByText(/ya tiene una inspección iniciada/)).toBeInTheDocument();
+      expect(screen.getByText('08:30')).toBeInTheDocument();
+    });
+  });
+});

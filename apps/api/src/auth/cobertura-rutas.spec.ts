@@ -68,6 +68,12 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // Operaciones
   ['GET /api/operaciones/agenda', 'AST'],
   ['GET /api/operaciones/agenda/sedes-activas', 'AST'],
+  // Programación de visitas (GAF-72): la hacen Administración y Supervisión; el Técnico las ve en su agenda
+  ['POST /api/operaciones/visitas', 'AS'],
+  ['GET /api/operaciones/visitas', 'AS'],
+  ['GET /api/operaciones/visitas/tecnicos', 'AS'],
+  ['PATCH /api/operaciones/visitas/:id', 'AS'],
+  ['DELETE /api/operaciones/visitas/:id', 'AS'],
   ['POST /api/operaciones/inspecciones', 'AST'],
   ['GET /api/operaciones/inspecciones', 'AST'],
   ['GET /api/operaciones/inspecciones/mis-servicios', 'AST'],
@@ -121,6 +127,7 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
       'MantenimientoController',
       'OperacionesController',
       'AgendaController',
+      'VisitasController',
       'DocumentosController',
       'ClienteExpedienteController',
       'MapaMurinoController',

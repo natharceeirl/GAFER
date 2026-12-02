@@ -288,8 +288,10 @@ export interface VisitasTable {
   tecnico_titular_id: string | null;
   fecha: ColumnType<Date, string, string>;
   hora: string;
-  estado_campo: 'PENDIENTE' | 'EN_CURSO' | 'EN_REVISION';
+  estado_campo: Generated<'PENDIENTE' | 'EN_CURSO' | 'EN_REVISION'>;
   observaciones: Generated<string>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
 }
 
 export interface PlanosTable {
