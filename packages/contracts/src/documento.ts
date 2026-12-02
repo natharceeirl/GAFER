@@ -11,6 +11,38 @@ export const EstadoDocumentoSchema = z.enum([
 ]);
 export type EstadoDocumento = z.infer<typeof EstadoDocumentoSchema>;
 
+/** Largo mínimo (sin espacios al inicio ni al final) del motivo con que se observa un documento (GAF-48). */
+export const MOTIVO_OBSERVACION_MINIMO = 10;
+export const MOTIVO_TRANSICION_MAXIMO = 500;
+
+/**
+ * Cuerpo de `POST /documentos/:id/transicion`. Las reglas de qué estado sigue a cuál viven en el dominio del
+ * servidor; aquí solo la forma: observar devuelve el documento al técnico y exige explicarle qué corregir.
+ */
+export const TransicionDocumentoSchema = z
+  .object({
+    nuevoEstado: z
+      .enum(EstadoDocumentoSchema.options, { errorMap: () => ({ message: 'Estado desconocido' }) })
+      .describe('Estado al que pasa el documento'),
+    motivo: z
+      .string()
+      .trim()
+      .max(MOTIVO_TRANSICION_MAXIMO, `El motivo no puede superar ${MOTIVO_TRANSICION_MAXIMO} caracteres`)
+      .optional()
+      .describe(`Motivo de la transición; obligatorio al observar (mínimo ${MOTIVO_OBSERVACION_MINIMO} caracteres)`),
+  })
+  .superRefine((transicion, ctx) => {
+    if (transicion.nuevoEstado !== 'OBSERVADO') return;
+    if ((transicion.motivo ?? '').length < MOTIVO_OBSERVACION_MINIMO) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['motivo'],
+        message: `El motivo es obligatorio para observar el documento (mínimo ${MOTIVO_OBSERVACION_MINIMO} caracteres)`,
+      });
+    }
+  });
+export type TransicionDocumento = z.infer<typeof TransicionDocumentoSchema>;
+
 export const TipoDocumentoSchema = z.enum(['INFORME', 'REPORTE']);
 export type TipoDocumento = z.infer<typeof TipoDocumentoSchema>;
 
