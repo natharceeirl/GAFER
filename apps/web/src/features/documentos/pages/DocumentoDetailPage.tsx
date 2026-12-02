@@ -2,14 +2,21 @@ import { useState } from 'react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { StateStamp } from '../../../shared/ui/molecules/StateStamp';
 import { Button } from '../../../shared/ui/atoms/Button';
-import { mensajeDeError } from '../../../shared/api/errores';
+import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import type { Rol } from '../../auth/model/roles';
 import { useDescargarPdf, useDocumento, useSolicitarPdf, useTransicionarDocumento } from '../api/use-documentos';
 import { CargandoDocumentos, ErrorLecturaDocumentos } from '../components/EstadoConsultaDocumentos';
 import { ETIQUETA_ESTADO } from '../components/EstadoBadge';
+import { DialogoObservacion } from '../components/DialogoObservacion';
 import { PdfDocumentoSeccion } from '../components/PdfDocumentoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
-import { puedeGenerarPdf, puedeGestionarPdf } from '../model/documento-mapper';
+import {
+  puedeGenerarPdf,
+  puedeGestionarPdf,
+  puedeMarcarEnviado,
+  puedeRevisarDocumento,
+  ultimaObservacion,
+} from '../model/documento-mapper';
 import './documento-detail-page.css';
 
 interface DocumentoDetailPageProps {
@@ -20,11 +27,13 @@ interface DocumentoDetailPageProps {
   guardarArchivo?: (blob: Blob, nombre: string) => void;
 }
 
+type Accion = 'aprobar' | 'observar' | 'enviar';
+
 const fechaHora = (iso: string) => new Date(iso).toLocaleString('es-PE');
 
 /**
- * Revisión de un documento: datos, historial de estados, aprobación (solo en revisión) y PDF.
- * Observar o devolver para corrección llega con GAF-48; el envío al cliente y las firmas, en entregas posteriores.
+ * Revisión de un documento: datos, historial de estados, aprobación u observación (en revisión), PDF y envío al
+ * cliente (aprobado con PDF emitido). Observar exige motivo y devuelve el documento al técnico (GAF-48).
  */
 export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guardarArchivoNavegador }: DocumentoDetailPageProps) {
   const consulta = useDocumento(id);
@@ -32,10 +41,11 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
   const solicitarPdf = useSolicitarPdf();
   const descargarPdf = useDescargarPdf();
 
-  const [confirmando, setConfirmando] = useState(false);
+  const [accion, setAccion] = useState<Accion | null>(null);
   const [motivo, setMotivo] = useState('');
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorMotivo, setErrorMotivo] = useState<string | undefined>(undefined);
   const [animar, setAnimar] = useState(false);
 
   const volver = <Volver onVolver={onVolver} />;
@@ -64,19 +74,30 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
 
   const { fila: doc, historial, pdf } = consulta.data;
   const gestionaPdf = puedeGestionarPdf(rol);
+  const revisa = puedeRevisarDocumento(rol);
+  const observacion = ultimaObservacion(historial);
 
-  async function aprobar() {
+  function abrir(nueva: Accion | null) {
+    setAccion(nueva);
     setError(null);
+    setErrorMotivo(undefined);
+  }
+
+  async function cambiarEstado(nuevoEstado: 'APROBADO' | 'OBSERVADO' | 'ENVIADO', mensaje: string, motivoTransicion?: string) {
+    setError(null);
+    setErrorMotivo(undefined);
     setAviso(null);
     try {
-      await transicionar.mutateAsync({ id, nuevoEstado: 'APROBADO', motivo });
-      setConfirmando(false);
+      await transicionar.mutateAsync({ id, nuevoEstado, motivo: motivoTransicion });
+      setAccion(null);
       setMotivo('');
-      setAviso('Documento aprobado.');
+      setAviso(mensaje);
       setAnimar(true);
       window.setTimeout(() => setAnimar(false), 260);
     } catch (e) {
-      setError(mensajeDeError(e));
+      const deMotivo = e instanceof ErrorApi ? e.campos.motivo : undefined;
+      if (deMotivo) setErrorMotivo(deMotivo);
+      else setError(mensajeDeError(e));
     }
   }
 
@@ -100,6 +121,9 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
     }
   }
 
+  const enRevision = doc.estado === 'ENVIADO_A_REVISION';
+  const enviable = revisa && puedeMarcarEnviado(doc.estado, pdf);
+
   return (
     <div className="documento-page">
       <TicketHeader code={doc.codigo} title={`${doc.cliente} · ${doc.proyecto}`} meta={`${doc.tipo} · ${doc.fecha}`} action={volver} />
@@ -122,6 +146,19 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
 
         {doc.estado === 'BORRADOR' || doc.estado === 'CERRADO' ? (
           <p className="documento-nota">El técnico todavía no lo ha enviado a revisión. Aparecerá para aprobar cuando lo envíe desde la app Android.</p>
+        ) : null}
+        {doc.estado === 'OBSERVADO' ? (
+          <p className="documento-nota">Se devolvió al técnico para que lo corrija. Volverá a la bandeja cuando lo cierre de nuevo desde la app.</p>
+        ) : null}
+
+        {observacion ? (
+          <section className="documento-seccion documento-observacion" aria-labelledby="observacion-titulo">
+            <h2 id="observacion-titulo">Última observación</h2>
+            <p className="documento-observacion__motivo">{observacion.motivo}</p>
+            <p className="documento-historial__meta">
+              {observacion.usuario} · {observacion.rol} · <span className="tabular">{fechaHora(observacion.fecha)}</span>
+            </p>
+          </section>
         ) : null}
 
         <section className="documento-seccion" aria-labelledby="datos-titulo">
@@ -172,9 +209,9 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
           onDescargar={() => void descargar()}
         />
 
-        {doc.estado === 'ENVIADO_A_REVISION' ? (
+        {enRevision || enviable ? (
           <section className="documento-acciones" aria-label="Acciones del documento">
-            {confirmando ? (
+            {accion === 'aprobar' ? (
               <div className="documento-confirmacion">
                 <label htmlFor="doc-motivo-aprobacion">Motivo (opcional)</label>
                 <textarea
@@ -186,19 +223,56 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
                   placeholder="Puede dejar una nota para el historial…"
                 />
                 <div className="documento-confirmacion__botones">
-                  <Button variant="secondary" onClick={() => setConfirmando(false)} disabled={transicionar.isPending}>
+                  <Button variant="secondary" onClick={() => abrir(null)} disabled={transicionar.isPending}>
                     Cancelar
                   </Button>
-                  <Button variant="primary" onClick={() => void aprobar()} disabled={transicionar.isPending}>
+                  <Button variant="primary" onClick={() => void cambiarEstado('APROBADO', 'Documento aprobado.', motivo)} disabled={transicionar.isPending}>
                     Confirmar aprobación
+                  </Button>
+                </div>
+              </div>
+            ) : accion === 'observar' ? (
+              <DialogoObservacion
+                enviando={transicionar.isPending}
+                errorMotivo={errorMotivo}
+                onConfirmar={(texto) => void cambiarEstado('OBSERVADO', 'Documento observado: se devolvió al técnico para que lo corrija.', texto)}
+                onVolver={() => abrir(null)}
+              />
+            ) : accion === 'enviar' ? (
+              <div className="documento-confirmacion" role="dialog" aria-labelledby="doc-enviar-titulo">
+                <p id="doc-enviar-titulo" className="documento-confirmacion__titulo">
+                  Marcar como enviado al cliente
+                </p>
+                <p className="documento-ayuda">
+                  Confirme que ya entregó al cliente el PDF de {doc.codigo}. El documento quedará como Enviado y no se podrá
+                  deshacer.
+                </p>
+                <div className="documento-confirmacion__botones">
+                  <Button variant="secondary" onClick={() => abrir(null)} disabled={transicionar.isPending}>
+                    Volver
+                  </Button>
+                  <Button variant="primary" onClick={() => void cambiarEstado('ENVIADO', 'Documento marcado como enviado al cliente.')} disabled={transicionar.isPending}>
+                    Confirmar envío
                   </Button>
                 </div>
               </div>
             ) : (
               <div className="documento-acciones__botones">
-                <Button variant="primary" onClick={() => setConfirmando(true)}>
-                  Aprobar documento
-                </Button>
+                {enRevision && revisa ? (
+                  <Button variant="secondary" onClick={() => abrir('observar')}>
+                    Observar documento
+                  </Button>
+                ) : null}
+                {enRevision ? (
+                  <Button variant="primary" onClick={() => abrir('aprobar')}>
+                    Aprobar documento
+                  </Button>
+                ) : null}
+                {enviable ? (
+                  <Button variant="primary" onClick={() => abrir('enviar')}>
+                    Marcar como enviado
+                  </Button>
+                ) : null}
               </div>
             )}
           </section>

@@ -45,8 +45,17 @@ export function simularApiDocumentos(
     const metodo = init?.method ?? 'GET';
     if (metodo === 'POST' && ruta.endsWith('/transicion')) {
       if (inicial.transicion) return inicial.transicion;
-      const { nuevoEstado } = JSON.parse(String(init?.body));
-      estado.detalle = { ...estado.detalle, estado: nuevoEstado };
+      const { nuevoEstado, motivo } = JSON.parse(String(init?.body));
+      const transicion = {
+        estadoAnterior: estado.detalle.estado,
+        estadoNuevo: nuevoEstado,
+        actorId: null,
+        actorUsuario: 'SUP.UNO',
+        actorRol: 'SUPERVISOR',
+        motivo: motivo ?? null,
+        fecha: '2026-11-25T09:00:00.000Z',
+      };
+      estado.detalle = { ...estado.detalle, estado: nuevoEstado, transiciones: [...estado.detalle.transiciones, transicion] };
       estado.lista = estado.lista.map((d) => ({ ...d, estado: nuevoEstado }));
       return json(200, { id: estado.detalle.id, estado: nuevoEstado });
     }
