@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  ForbiddenException,
   Get,
   Inject,
   NotFoundException,
@@ -86,6 +85,7 @@ import { Moneda, ServicioContratado } from '../domain/servicio-contratado';
 
 // S3 Storage
 import { S3StorageService } from '../../shared/infrastructure/storage/s3-storage.service';
+import { AutorizarEvidenciaUseCase } from '../application/autorizar-evidencia.usecase';
 
 // DTOs Request
 import {
@@ -187,10 +187,6 @@ import {
   ApiConsultarAuditoriaDoc,
 } from './mantenimiento.controller.doc';
 
-/** Clave de evidencia de campo: inspections/INS_<uuid>/photos|signatures/<archivo> (sin saltos de carpeta). */
-const CLAVE_EVIDENCIA_TECNICO =
-  /^inspections\/INS_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(photos|signatures)\/[A-Za-z0-9_-]+\.(jpg|jpeg|png)$/i;
-
 @ApiTags('Mantenimiento')
 @ApiBearerAuth()
 @Controller('mantenimiento')
@@ -242,6 +238,7 @@ export class MantenimientoController {
     @Inject(PERSONAL_REPOSITORY)
     private readonly personalRepo: PersonalRepository,
     private readonly storageService: S3StorageService,
+    private readonly autorizarEvidencia: AutorizarEvidenciaUseCase,
   ) {}
 
   // ==========================================
@@ -988,12 +985,8 @@ export class MantenimientoController {
     @Body() dto: GenerarUploadUrlDto,
     @UsuarioActual() usuario?: TokenPayload,
   ): Promise<UploadUrlResponseDto> {
-    // El técnico solo sube las evidencias de sus servicios (fotos y firmas); la clave libre es del administrador.
-    if (usuario?.cargo === 'TECNICO_OPERADOR' && !CLAVE_EVIDENCIA_TECNICO.test(dto.key)) {
-      throw new ForbiddenException(
-        'Un técnico solo puede subir fotos o firmas con la clave inspections/INS_<id>/photos|signatures/<archivo>',
-      );
-    }
+    // El técnico solo sube fotos y firmas de inspecciones abiertas donde participa; la clave libre es del administrador.
+    await this.autorizarEvidencia.paraSubir(dto.key, usuario);
     const uploadUrl = await this.storageService.generarPresignedUploadUrl(
       dto.key,
       dto.contentType,
@@ -1009,7 +1002,12 @@ export class MantenimientoController {
   @Post('storage/download-url')
   @Roles('ADMINISTRADOR', 'TECNICO_OPERADOR')
   @ApiGenerarDownloadUrlDoc()
-  async generarDownloadUrl(@Body() dto: GenerarDownloadUrlDto): Promise<DownloadUrlResponseDto> {
+  async generarDownloadUrl(
+    @Body() dto: GenerarDownloadUrlDto,
+    @UsuarioActual() usuario?: TokenPayload,
+  ): Promise<DownloadUrlResponseDto> {
+    // El técnico solo lee fotos y firmas de inspecciones donde participa (nunca documentos ni fichas).
+    await this.autorizarEvidencia.paraDescargar(dto.key, usuario);
     const downloadUrl = await this.storageService.generarPresignedDownloadUrl(
       dto.key,
     );

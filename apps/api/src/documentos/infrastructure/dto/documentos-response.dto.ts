@@ -45,6 +45,14 @@ export class DocumentoResumenResponseDto {
   @ApiProperty({ example: 'PLANTA', nullable: true, type: String, description: 'Sede o proyecto, si el documento tiene uno' })
   proyecto!: string | null;
 
+  @ApiProperty({
+    example: 'c1111111-1111-4111-8111-111111111111',
+    nullable: true,
+    type: String,
+    description: 'Inspección de campo de la que sale el documento (fotos y firma del PDF), si tiene una',
+  })
+  inspeccionId!: string | null;
+
   @ApiProperty({ enum: TIPOS, example: 'INFORME' })
   tipo!: string;
 

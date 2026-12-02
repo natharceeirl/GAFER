@@ -147,13 +147,22 @@ export class DocumentosController {
     summary: 'Crear documento y asignar su número correlativo',
     description:
       'Informes y reportes se numeran por cliente y tipo; el contador nunca se reinicia por año. ' +
-      'El número lo asigna la base de datos de forma atómica.',
+      'El número lo asigna la base de datos de forma atómica. Con `inspeccionId` el documento queda vinculado a esa ' +
+      'inspección cerrada (su PDF lleva las fotos y la firma del cliente); el cierre de una inspección ya emite su informe, ' +
+      'así que esto sirve para inspecciones cerradas que aún no tienen documento.',
   })
   @ApiCreatedResponse({ type: DocumentoCreadoResponseDto })
-  @ApiResponse({ status: 400, description: 'Datos inválidos', type: BadRequestErrorDto })
-  @ApiResponse({ status: 404, description: 'Cliente no encontrado', type: NotFoundErrorDto })
+  @ApiResponse({ status: 400, description: 'Datos inválidos, o la inspección es de otro cliente o proyecto', type: BadRequestErrorDto })
+  @ApiResponse({ status: 404, description: 'Cliente o inspección no encontrados', type: NotFoundErrorDto })
+  @ApiResponse({ status: 409, description: 'La inspección aún no está cerrada o ya tiene un documento' })
   async crear(@Body() dto: CrearDocumentoDto, @UsuarioActual() usuario: TokenPayload): Promise<DocumentoCreadoResponseDto> {
-    const documento = await this.crearDocumento.ejecutar(dto.clienteId, dto.tipo, actorDe(usuario), dto.proyectoId ?? null);
+    const documento = await this.crearDocumento.ejecutar(
+      dto.clienteId,
+      dto.tipo,
+      actorDe(usuario),
+      dto.proyectoId ?? null,
+      dto.inspeccionId ?? null,
+    );
     await this.auditoria?.registrarEvento({
       actorId: usuario.id,
       actorUsuario: usuario.usuario,
@@ -162,7 +171,12 @@ export class DocumentosController {
       accion: 'CREAR',
       entidad: 'documento',
       entidadId: documento.id,
-      payloadNuevo: { codigo: documento.codigo, tipo: documento.tipo, estado: documento.getEstado() },
+      payloadNuevo: {
+        codigo: documento.codigo,
+        tipo: documento.tipo,
+        estado: documento.getEstado(),
+        ...(documento.inspeccionId ? { inspeccionId: documento.inspeccionId } : {}),
+      },
     });
     return {
       id: documento.id,

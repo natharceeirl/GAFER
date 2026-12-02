@@ -83,6 +83,8 @@ describe('Motor de sincronización', () => {
     expect(r.inspeccionId).toBe(INSPECCION);
     expect(r.mapa?.estado).toBe('ACTUALIZADO');
     expect(r.archivosSubidos).toBe(1);
+    // La clave remota usa la inspección del servidor, no el id local (servicio) con que se guardó la foto.
+    expect(api.solicitarUrlSubida.mock.calls[0][0]).toMatch(new RegExp(`^inspections/INS_${INSPECCION}/photos/PH_`));
 
     const [url, init] = fetchFn.mock.calls[0];
     expect(url).toBe(`${URL_API}/api/operaciones/inspecciones/${INSPECCION}/sincronizar`);

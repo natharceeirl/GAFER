@@ -59,6 +59,8 @@ export interface DocumentoProps {
   codigo?: string;
   estado?: EstadoDocumento;
   proyectoId?: string | null;
+  /** Inspección de la que sale el documento (fotos y firma del PDF). Se fija al crearlo y no cambia. */
+  inspeccionId?: string | null;
   fecha?: Date;
   creadoPor?: ActorDocumento | null;
   pdf?: Partial<PdfDocumento>;
@@ -71,6 +73,7 @@ export class Documento {
   readonly tipo: TipoDocumento;
   readonly codigo: string;
   readonly proyectoId: string | null;
+  readonly inspeccionId: string | null;
   readonly fecha: Date | null;
   readonly creadoPor: ActorDocumento | null;
 
@@ -84,6 +87,7 @@ export class Documento {
     this.tipo = props.tipo ?? 'INFORME';
     this.codigo = props.codigo ?? '';
     this.proyectoId = props.proyectoId ?? null;
+    this.inspeccionId = props.inspeccionId ?? null;
     this.fecha = props.fecha ?? null;
     this.creadoPor = props.creadoPor ?? null;
     this.pdf = { estado: null, storageKey: null, generadoAt: null, error: null, intentos: 0, sha256: null, ...props.pdf };
@@ -136,8 +140,18 @@ export class Documento {
       estadoNuevo: this.estado,
       actor,
       motivo: null,
-      fecha: new Date(),
+      fecha: this.fechaSiguiente(),
     });
+  }
+
+  /**
+   * Ahora, pero siempre posterior a la última transición pendiente: el historial se ordena por fecha y varias
+   * transiciones en el mismo milisegundo (p. ej. al emitir el informe de una inspección) no deben desordenarse.
+   */
+  private fechaSiguiente(): Date {
+    const ahora = new Date();
+    const ultima = this.transicionesPendientes[this.transicionesPendientes.length - 1]?.fecha;
+    return ultima && ahora.getTime() <= ultima.getTime() ? new Date(ultima.getTime() + 1) : ahora;
   }
 
   transicionarA(nuevoEstado: EstadoDocumento, actor: ActorDocumento = ACTOR_SISTEMA, motivo?: string | null): void {
@@ -150,7 +164,7 @@ export class Documento {
       estadoNuevo: nuevoEstado,
       actor,
       motivo: motivo ?? null,
-      fecha: new Date(),
+      fecha: this.fechaSiguiente(),
     });
     this.estado = nuevoEstado;
   }

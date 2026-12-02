@@ -56,11 +56,10 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
     return res.body.id as string;
   }
 
-  /** Abre una inspección del servicio y la vincula a la visita (la API aún no expone ese vínculo). */
+  /** Abre una inspección del servicio, vinculada a la visita si se indica (visitaId del contrato). */
   async function abrirInspeccion(visitaId?: string): Promise<string> {
-    const res = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, tecnico);
+    const res = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId, ...(visitaId ? { visitaId } : {}) }, tecnico);
     expect(res.status).toBe(201);
-    if (visitaId) await t.db.query('UPDATE inspecciones SET visita_id = $1 WHERE id = $2', [visitaId, res.body.id]);
     return res.body.id as string;
   }
 

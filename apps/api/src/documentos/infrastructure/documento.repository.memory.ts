@@ -35,6 +35,10 @@ export class DocumentoRepositoryMemory implements DocumentoRepository {
     return this.store.get(id) ?? null;
   }
 
+  async buscarPorInspeccion(inspeccionId: string): Promise<Documento | null> {
+    return [...this.store.values()].find((d) => d.inspeccionId === inspeccionId) ?? null;
+  }
+
   async listar(filtro: FiltroDocumentos): Promise<DocumentoResumenLectura[]> {
     return [...this.store.values()]
       .filter((d) => (!filtro.estado || d.getEstado() === filtro.estado) && (!filtro.tipo || d.tipo === filtro.tipo))
@@ -60,6 +64,7 @@ export class DocumentoRepositoryMemory implements DocumentoRepository {
       clienteId: d.clienteId,
       cliente: d.clienteId,
       proyecto: null,
+      inspeccionId: d.inspeccionId,
       tipo: d.tipo,
       numeroCorrelativo: d.numeroCorrelativo,
       estado: d.getEstado(),

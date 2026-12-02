@@ -24,10 +24,17 @@ import {
   PERSONAL_REPOSITORY,
   PersonalRepository,
 } from '../../mantenimiento/domain/ports/personal.repository';
+import {
+  ActorCierre,
+  INFORME_INSPECCION,
+  InformeInspeccionPort,
+  TRANSACCION_CIERRE,
+  TransaccionCierrePort,
+} from '../domain/ports/informe-inspeccion.port';
 
 export type ConsumoInsumoCommand = ConsumoInsumo;
 
-export type CerrarInspeccionCommand = CerrarInspeccion & { inspeccionId: string };
+export type CerrarInspeccionCommand = CerrarInspeccion & { inspeccionId: string; actor?: ActorCierre };
 
 @Injectable()
 export class CerrarInspeccionUseCase {
@@ -42,6 +49,12 @@ export class CerrarInspeccionUseCase {
     @Optional()
     @Inject(PERSONAL_REPOSITORY)
     private readonly personalRepo?: PersonalRepository,
+    @Optional()
+    @Inject(INFORME_INSPECCION)
+    private readonly informe?: InformeInspeccionPort,
+    @Optional()
+    @Inject(TRANSACCION_CIERRE)
+    private readonly transaccion?: TransaccionCierrePort,
   ) {}
 
   async execute(command: CerrarInspeccionCommand): Promise<Inspeccion> {
@@ -147,7 +160,16 @@ export class CerrarInspeccionUseCase {
     };
 
     inspeccion.cerrar(snapshotFinal, tecnicosParticipantes);
-    await this.inspeccionRepo.guardar(inspeccion);
+
+    // Cierre e informe para revisión van en la misma transacción: si el informe no se puede emitir, la inspección
+    // sigue abierta y el cierre se puede reintentar; nunca queda una inspección cerrada sin su documento. Un segundo
+    // cierre choca con la actualización condicional del repositorio (409) antes de pedir número.
+    const cerrarYEmitir = async (contexto?: unknown) => {
+      await this.inspeccionRepo.guardar(inspeccion, contexto);
+      if (this.informe) await this.informe.emitirParaInspeccionCerrada(inspeccion.id, command.actor, contexto);
+    };
+    if (this.transaccion) await this.transaccion.ejecutar(cerrarYEmitir);
+    else await cerrarYEmitir();
     return inspeccion;
   }
 

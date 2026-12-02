@@ -50,6 +50,14 @@ export class InspeccionResponseDto {
   @ApiProperty({ example: 's1111111-1111-1111-1111-111111111111' })
   servicioId!: string;
 
+  @ApiProperty({
+    example: 'c1111111-1111-4111-8111-111111111111',
+    nullable: true,
+    required: false,
+    description: 'Visita programada que atiende la inspección; null si se abrió sin visita',
+  })
+  visitaId?: string | null;
+
   @ApiProperty({ example: 'GAFER-2026-KALLPA-001' })
   codigoInspeccion!: string;
 

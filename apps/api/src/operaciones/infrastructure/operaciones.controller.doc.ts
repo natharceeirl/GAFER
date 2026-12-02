@@ -1,5 +1,5 @@
 import { applyDecorators } from '@nestjs/common';
-import { ApiOperation, ApiParam, ApiResponse } from '@nestjs/swagger';
+import { ApiOperation, ApiParam, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import {
   InspeccionResponseDto,
   InspeccionCerradaResponseDto,
@@ -15,7 +15,10 @@ export function ApiCrearInspeccionDoc() {
   return applyDecorators(
     ApiOperation({
       summary: 'Registrar nueva inspección en estado BORRADOR',
-      description: 'Crea una orden o reporte de inspección de campo vinculada a un servicio contratado.',
+      description:
+        'Crea (o devuelve) el borrador de inspección del servicio. El técnico que llama queda como participante. ' +
+        'Con visitaId la inspección se vincula a esa visita programada (del mismo servicio); un borrador abierto sin ' +
+        'visita se vincula a ella.',
     }),
     ApiResponse({
       status: 201,
@@ -24,8 +27,13 @@ export function ApiCrearInspeccionDoc() {
     }),
     ApiResponse({
       status: 400,
-      description: 'Datos de inspección inválidos o faltantes',
+      description: 'Datos de inspección inválidos o faltantes, o visita que no pertenece al servicio',
       type: BadRequestErrorDto,
+    }),
+    ApiResponse({
+      status: 409,
+      description: 'La inspección de esa visita ya está cerrada, o el servicio tiene abierta la de otra visita',
+      type: ConflictErrorDto,
     }),
     ApiResponse({
       status: 404,
@@ -40,7 +48,9 @@ export function ApiCerrarInspeccionDoc() {
     ApiOperation({
       summary: 'Cerrar inspección y congelar snapshot inmutable (Sección 13)',
       description:
-        'Cierra la inspección de campo, bloqueándola permanentemente contra modificaciones y congelando una copia exacta (snapshot JSONB) del catálogo de insumos utilizados.',
+        'Cierra la inspección de campo, bloqueándola permanentemente contra modificaciones y congelando una copia exacta (snapshot JSONB) del catálogo de insumos utilizados. ' +
+        'En la misma transacción emite el INFORME de la inspección (cliente y proyecto de su servicio, vinculado a ella para que el PDF lleve sus fotos y la firma del cliente) ' +
+        'y lo deja en ENVIADO_A_REVISION, en la cola del Supervisor. Si el informe no se puede emitir, la inspección no se cierra. Una inspección tiene un solo documento.',
     }),
     ApiParam({
       name: 'id',
@@ -103,11 +113,16 @@ export function ApiConsultarInspeccionDoc() {
   return applyDecorators(
     ApiOperation({
       summary: 'Consultar inspección activa por servicioId (usado por frontend web/móvil)',
-      description: 'Permite a apps/web consultar si existe una inspección en curso vinculada a un servicio contratado.',
+      description:
+        'Sin visitaId: devuelve la inspección abierta (BORRADOR) del servicio; las cerradas de visitas anteriores no se ' +
+        'devuelven y la app abre un borrador nuevo para la visita siguiente. Con visitaId: devuelve la inspección de esa ' +
+        'visita, también si ya está cerrada, para que la app bloquee esa visita.',
     }),
+    ApiQuery({ name: 'servicioId', required: true, description: 'Servicio contratado' }),
+    ApiQuery({ name: 'visitaId', required: false, description: 'Visita programada que se atiende (UUID)' }),
     ApiResponse({
       status: 200,
-      description: 'Inspección asociada al servicio (o null si no existe)',
+      description: 'Inspección abierta del servicio (o null si no hay ninguna abierta)',
       type: InspeccionResponseDto,
     }),
     ApiResponse({

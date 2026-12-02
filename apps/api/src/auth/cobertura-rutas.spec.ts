@@ -192,7 +192,8 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
         r.ruta.startsWith('/api/mantenimiento/') &&
         r.metodo !== 'GET' &&
         !r.ruta.endsWith('/storage/download-url') &&
-        // El técnico sube sus fotos y firmas; el controlador limita su clave a inspections/INS_<id>/photos|signatures.
+        // El técnico sube y lee fotos y firmas: AutorizarEvidenciaUseCase limita la clave a
+        // inspections/INS_<id>/photos|signatures de inspecciones donde participa (subida solo si está abierta).
         !r.ruta.endsWith('/storage/upload-url'),
     );
 
