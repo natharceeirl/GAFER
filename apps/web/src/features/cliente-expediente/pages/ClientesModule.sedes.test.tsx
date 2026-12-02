@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClientesModule } from './ClientesModule';
 import { CarteraProvider } from '../model/cartera-context';
 import { AuditoriaProvider } from '../../auditoria/model/auditoria-context';
-import { ProgramacionProvider } from '../../programacion/model/programacion-context';
 import { useSesion } from '../../../shared/api/sesion';
 import type { Rol } from '../../auth/model/roles';
 
@@ -190,9 +189,7 @@ function montar(rol: Rol = 'ADMINISTRADOR') {
     <QueryClientProvider client={queryClient}>
       <AuditoriaProvider>
         <CarteraProvider>
-          <ProgramacionProvider>
-            <ClientesModule usuario="r.agarate" rol={rol} onAbrirMapaMurino={() => {}} />
-          </ProgramacionProvider>
+          <ClientesModule usuario="r.agarate" rol={rol} onAbrirMapaMurino={() => {}} />
         </CarteraProvider>
       </AuditoriaProvider>
     </QueryClientProvider>,

@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  agendaDelDia,
   cambiosDeVisita,
   registroDeVisita,
   serviciosProgramables,
   validarEdicion,
   validarVisita,
   type DatosVisita,
-  type VisitaProgramada,
 } from './programacion';
 import { servicioDeApi } from '../../cliente-expediente/model/servicio-mapper';
 import { servicioEjemplo } from '../../cliente-expediente/pruebas/api-expediente-simulada';
@@ -86,17 +84,5 @@ describe('serviciosProgramables (GAF-72)', () => {
       servicioEjemplo({ id: 'e', estado: 'INACTIVO' }),
     ].map((s) => servicioDeApi(s as unknown as ServicioContratadoDetalle));
     expect(serviciosProgramables(servicios).map((s) => s.id)).toEqual(['a', 'b']);
-  });
-});
-
-const visitas: VisitaProgramada[] = [
-  { id: 'v1', fecha: '2026-09-23', hora: '15:00', clienteId: 'c1', proyectoId: 'p1', servicioId: 's1', tecnicoTitularId: null, observaciones: '', estadoCampo: 'PENDIENTE' },
-  { id: 'v2', fecha: '2026-09-23', hora: '08:00', clienteId: 'c1', proyectoId: 'p1', servicioId: 's2', tecnicoTitularId: 'p2', observaciones: '', estadoCampo: 'EN_REVISION' },
-  { id: 'v3', fecha: '2026-09-24', hora: '09:00', clienteId: 'c2', proyectoId: 'p2', servicioId: 's3', tecnicoTitularId: null, observaciones: '', estadoCampo: 'PENDIENTE' },
-];
-
-describe('agendaDelDia', () => {
-  it('devuelve solo las visitas de esa fecha, ordenadas por hora', () => {
-    expect(agendaDelDia(visitas, '2026-09-23').map((v) => v.id)).toEqual(['v2', 'v1']);
   });
 });

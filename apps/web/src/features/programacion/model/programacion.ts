@@ -1,4 +1,4 @@
-import type { VisitaActualizacion, VisitaProgramacion, VisitaProgramada, VisitaRegistro } from '@gafer/contracts';
+import type { VisitaActualizacion, VisitaProgramacion, VisitaRegistro } from '@gafer/contracts';
 import type { ServicioContratado } from '../../cliente-expediente/model/servicio-mapper';
 
 export type { EstadoCampo, VisitaProgramacion, VisitaProgramada } from '@gafer/contracts';
@@ -70,9 +70,4 @@ export function cambiosDeVisita(original: VisitaProgramacion, e: DatosEdicion): 
 /** Un servicio admite visitas si está activo y no concluido ni cancelado (el servidor aplica la misma regla). */
 export function serviciosProgramables(servicios: ServicioContratado[]): ServicioContratado[] {
   return servicios.filter((s) => s.estado === 'ACTIVO' && s.estadoTrabajo !== 'CONCLUIDO' && s.estadoTrabajo !== 'CANCELADO');
-}
-
-/** Visitas de una fecha ordenadas por hora (lo usan el tablero y la vista del técnico de ejemplo). */
-export function agendaDelDia<T extends Pick<VisitaProgramada, 'fecha' | 'hora'>>(visitas: T[], fecha: string): T[] {
-  return visitas.filter((v) => v.fecha === fecha).sort((a, b) => a.hora.localeCompare(b.hora));
 }
