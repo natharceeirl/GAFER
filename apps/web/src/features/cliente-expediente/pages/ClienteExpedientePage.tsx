@@ -19,7 +19,7 @@ import { DialogoEstadoTrabajo } from '../components/DialogoEstadoTrabajo';
 import { EstadoCargando, EstadoError } from '../components/EstadoConsulta';
 import { alertaVencimiento, carpetaDelCliente, correlativos, historialPorProyecto, type PdfCarpeta } from '../model/expediente';
 import type { EstacionCritica, ServicioRegistro } from '../../estadisticas/model/estadisticas';
-import type { SedeTecnico } from '../model/vista-tecnico';
+import type { EstadoVisitasHoy, SedeTecnico } from '../model/vista-tecnico';
 import { VistaTecnicoApp } from '../components/VistaTecnicoApp';
 import './cliente-expediente-page.css';
 
@@ -32,7 +32,7 @@ interface Props {
   /** Solo se pasa si el cliente tiene Desratización contratada (§5). */
   programaRoedores: { estacionesRojo: EstacionCritica[] } | null;
   /** Maqueta de lo que ve el técnico en la app Android (C10). */
-  vistaApp: { sedes: SedeTecnico[]; tecnico: string };
+  vistaApp: { sedes: SedeTecnico[]; tecnico: string; estadoVisitasHoy: EstadoVisitasHoy };
   /** Las sedes y sus servicios se están leyendo del API. */
   cargandoProyectos?: boolean;
   /** Motivo por el que no se pudieron leer las sedes. */
@@ -493,7 +493,12 @@ export function ClienteExpedientePage({
         </FoldPanel>
       </div>
 
-      {verApp ? <VistaTecnicoApp cliente={cliente} sedes={vistaApp.sedes} tecnico={vistaApp.tecnico} onCerrar={() => setVerApp(false)} /> : null}
+      {verApp ? <VistaTecnicoApp
+          cliente={cliente}
+          sedes={vistaApp.sedes}
+          tecnico={vistaApp.tecnico}
+          estadoVisitasHoy={vistaApp.estadoVisitasHoy}
+          onCerrar={() => setVerApp(false)} /> : null}
     </div>
   );
 }

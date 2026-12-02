@@ -14,8 +14,8 @@ export function useVisitasDelDia(fecha: string) {
 }
 
 /** Técnicos operadores activos que pueden quedar como titulares. */
-export function useTecnicosProgramables() {
-  return useQuery({ queryKey: programacionKeys.tecnicos, queryFn: listarTecnicosProgramables });
+export function useTecnicosProgramables(activa = true) {
+  return useQuery({ queryKey: programacionKeys.tecnicos, queryFn: listarTecnicosProgramables, enabled: activa });
 }
 
 /** Toda alta, cambio o cancelación deja obsoletas las agendas ya leídas (la visita puede moverse de fecha). */

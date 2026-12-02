@@ -9,11 +9,9 @@ import { NOMBRE_ROL, type Rol } from '../../auth/model/roles';
 import { EstadoBadge } from '../../documentos/components/EstadoBadge';
 import type { DocumentoFila } from '../../documentos/model/documento-mapper';
 import { useCartera } from '../../cliente-expediente/model/cartera-context';
-import { proyectosDe } from '../../cliente-expediente/model/cartera';
-import { useProgramacion } from '../../programacion/model/programacion-context';
-import { agendaDelDia, type EstadoCampo } from '../../programacion/model/programacion';
-import { PERSONAL_MOCK } from '../../mantenimiento/model/mantenimiento-mock';
-import { nombreCompleto } from '../../mantenimiento/model/personal-mapper';
+import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
+import { useVisitasDelDia } from '../../programacion/api/use-programacion';
+import type { EstadoCampo } from '../../programacion/model/programacion';
 import { alertasActivas, clientesSinServicio, type Alerta } from '../model/estadisticas';
 import { generarHistorial, vencimientosDe } from '../model/historial-mock';
 import { estacionesRojoDe } from '../../mapa-murino/model/mapas-mock';
@@ -67,7 +65,7 @@ function exportarAlertas(alertas: Alerta[], hoy: string) {
 export function DashboardPage({ rol, documentos, onAbrirDocumento, onNuevoCliente }: DashboardPageProps) {
   const hoy = fechaLocal();
   const { cartera } = useCartera();
-  const { visitas } = useProgramacion();
+  const visitasHoy = useVisitasDelDia(hoy);
   const [pestana, setPestana] = useState<Pestana>('hoy');
   const historial = useMemo(() => generarHistorial(hoy), [hoy]);
   const estacionesRojo = useMemo(() => estacionesRojoDe(historial, cartera.clientes), [historial, cartera.clientes]);
@@ -81,18 +79,8 @@ export function DashboardPage({ rol, documentos, onAbrirDocumento, onNuevoClient
     sinServicio: clientesSinServicio(historial, cartera.clientes, hoy, null),
   });
 
-  const agenda = agendaDelDia(visitas, hoy).map((v) => {
-    const cliente = cartera.clientes.find((c) => c.id === v.clienteId);
-    const proyecto = cliente ? proyectosDe(cartera, cliente.id).find((p) => p.id === v.proyectoId) : undefined;
-    const titular = PERSONAL_MOCK.find((p) => p.id === v.tecnicoTitularId);
-    return {
-      ...v,
-      cliente: cliente?.codigoCorto ?? '—',
-      proyecto: proyecto?.nombre ?? '—',
-      tipo: proyecto?.servicios.find((s) => s.id === v.servicioId)?.tipoServicio ?? '—',
-      tecnico: titular ? nombreCompleto(titular) : 'Sin titular',
-    };
-  });
+  /** El API ya entrega las visitas de hoy ordenadas por hora y con los nombres para mostrarlas (GAF-72). */
+  const agenda = visitasHoy.data ?? [];
   const cerrados = agenda.filter((v) => v.estadoCampo === 'EN_REVISION').length;
 
   return (
@@ -151,7 +139,11 @@ export function DashboardPage({ rol, documentos, onAbrirDocumento, onNuevoClient
                     ({cerrados}/{agenda.length} completados)
                   </span>
                 </h2>
-                {agenda.length === 0 ? (
+                {visitasHoy.isPending ? (
+                  <EstadoCargando mensaje="Cargando los servicios de hoy…" />
+                ) : visitasHoy.isError ? (
+                  <EstadoError mensaje="No se pudieron cargar los servicios de hoy." onReintentar={() => void visitasHoy.refetch()} />
+                ) : agenda.length === 0 ? (
                   <p className="dashboard-empty">No hay visitas programadas para hoy.</p>
                 ) : (
                   <ul className="dashboard-servicios">
@@ -160,10 +152,10 @@ export function DashboardPage({ rol, documentos, onAbrirDocumento, onNuevoClient
                         <div className={`dashboard-servicio ${s.estadoCampo === 'EN_REVISION' ? 'dashboard-servicio--completado' : ''}`}>
                           <span className="dashboard-servicio__hora tabular">{s.hora}</span>
                           <span className="dashboard-servicio__cliente">
-                            {s.cliente} <span className="dashboard-servicio__proyecto">· {s.proyecto}</span>
+                            {s.clienteCodigoCorto} <span className="dashboard-servicio__proyecto">· {s.sedeNombre}</span>
                           </span>
-                          <span className="dashboard-servicio__tipo">{s.tipo}</span>
-                          <span className="dashboard-servicio__tecnico">{s.tecnico}</span>
+                          <span className="dashboard-servicio__tipo">{s.servicioTipo}</span>
+                          <span className="dashboard-servicio__tecnico">{s.tecnicoTitularNombre ?? 'Sin titular'}</span>
                           <span className="dashboard-servicio__estado">
                             <Badge color={ESTADO_VISITA[s.estadoCampo].color}>{ESTADO_VISITA[s.estadoCampo].etiqueta}</Badge>
                           </span>
