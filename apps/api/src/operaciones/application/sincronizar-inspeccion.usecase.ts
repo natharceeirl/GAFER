@@ -119,7 +119,8 @@ export class SincronizarInspeccionUseCase {
       throw new NotFoundException(`Inspección ${inspeccionId} no encontrada`);
     }
 
-    if (inspeccion.getEstado() === 'CERRADO') {
+    // Solo un borrador o una inspección devuelta al técnico (OBSERVADO, GAF-48) admiten trabajo de campo.
+    if (!inspeccion.esEditable()) {
       throw new ConflictException(
         'La inspección está cerrada y no acepta más sincronizaciones de campo (Sección 8.2)',
       );

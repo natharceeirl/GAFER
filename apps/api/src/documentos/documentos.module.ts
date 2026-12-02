@@ -21,6 +21,7 @@ import { KyselyClienteCodigo } from './infrastructure/adapters/kysely-cliente-co
 import { EmitirInformeInspeccionUseCase } from './application/emitir-informe-inspeccion.usecase';
 import { INSPECCION_ORIGEN } from './domain/ports/inspeccion-origen.port';
 import { KyselyInspeccionOrigen } from './infrastructure/adapters/kysely-inspeccion-origen';
+import { ConsultarObservacionesInspeccionUseCase } from './application/consultar-observaciones-inspeccion.usecase';
 
 @Module({
   controllers: [DocumentosController],
@@ -32,6 +33,7 @@ import { KyselyInspeccionOrigen } from './infrastructure/adapters/kysely-inspecc
     SolicitarPdfDocumentoUseCase,
     ObtenerPdfDocumentoUseCase,
     EmitirInformeInspeccionUseCase,
+    ConsultarObservacionesInspeccionUseCase,
     { provide: INSPECCION_ORIGEN, useClass: KyselyInspeccionOrigen },
     { provide: DOCUMENTO_PDF_DATOS, useClass: KyselyDocumentoPdfDatos },
     { provide: ALMACEN_PDF, useClass: AlmacenPdfS3 },
@@ -48,6 +50,8 @@ import { KyselyInspeccionOrigen } from './infrastructure/adapters/kysely-inspecc
     ObtenerDocumentoUseCase,
     // Operaciones emite el informe al cerrar una inspección, en la transacción del cierre.
     EmitirInformeInspeccionUseCase,
+    // Operaciones muestra al técnico por qué se observó el informe de su inspección (GAF-48).
+    ConsultarObservacionesInspeccionUseCase,
     // El worker arma su propio caso de uso de generación con estos puertos (apps/worker).
     DOCUMENTO_REPOSITORY,
     TRANSACCION,

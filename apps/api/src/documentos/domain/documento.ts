@@ -17,6 +17,14 @@ const TRANSICIONES_PERMITIDAS: Record<EstadoDocumento, EstadoDocumento[]> = {
   ENVIADO: [],
 };
 
+/** Falta el motivo que exige la transición (observar). La capa HTTP lo traduce a 400. */
+export class MotivoObligatorioError extends Error {
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = 'MotivoObligatorioError';
+  }
+}
+
 /** Quién ejecuta una acción sobre el documento (sale del token de la sesión). */
 export interface ActorDocumento {
   id: string | null;
@@ -154,16 +162,29 @@ export class Documento {
     return ultima && ahora.getTime() <= ultima.getTime() ? new Date(ultima.getTime() + 1) : ahora;
   }
 
-  transicionarA(nuevoEstado: EstadoDocumento, actor: ActorDocumento = ACTOR_SISTEMA, motivo?: string | null): void {
+  /**
+   * Verifica, sin cambiar nada, que la transición sea posible. Sirve para validar antes de efectos que acompañan a
+   * la transición (p. ej. devolver la inspección al técnico al observar).
+   */
+  exigirTransicion(nuevoEstado: EstadoDocumento, motivo?: string | null): void {
     const permitidas = TRANSICIONES_PERMITIDAS[this.estado];
     if (!permitidas.includes(nuevoEstado)) {
       throw new Error(`No se puede pasar de ${this.estado} a ${nuevoEstado}`);
     }
+    // Observar devuelve el documento (y su inspección) al técnico: sin motivo no sabría qué corregir (GAF-48).
+    if (nuevoEstado === 'OBSERVADO' && !motivo?.trim()) {
+      throw new MotivoObligatorioError('El motivo es obligatorio para observar el documento');
+    }
+  }
+
+  transicionarA(nuevoEstado: EstadoDocumento, actor: ActorDocumento = ACTOR_SISTEMA, motivo?: string | null): void {
+    this.exigirTransicion(nuevoEstado, motivo);
+    const motivoLimpio = motivo?.trim() || null;
     this.transicionesPendientes.push({
       estadoAnterior: this.estado,
       estadoNuevo: nuevoEstado,
       actor,
-      motivo: motivo ?? null,
+      motivo: motivoLimpio,
       fecha: this.fechaSiguiente(),
     });
     this.estado = nuevoEstado;

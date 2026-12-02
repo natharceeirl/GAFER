@@ -130,7 +130,7 @@ describe('aprobar un documento encola su PDF', () => {
     const doc = await crear.ejecutar('cli-1', 'INFORME', ACTOR);
     await transicionar.ejecutar(doc.id, 'CERRADO', ACTOR);
     await transicionar.ejecutar(doc.id, 'ENVIADO_A_REVISION', ACTOR);
-    await transicionar.ejecutar(doc.id, 'OBSERVADO', ACTOR);
+    await transicionar.ejecutar(doc.id, 'OBSERVADO', ACTOR, 'Falta la firma del cliente');
     await transicionar.ejecutar(doc.id, 'ENVIADO_A_REVISION', ACTOR);
     expect(cola.trabajos).toHaveLength(0);
     await transicionar.ejecutar(doc.id, 'APROBADO', ACTOR);

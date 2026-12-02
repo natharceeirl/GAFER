@@ -4,6 +4,11 @@ import { GaferDatabase } from '../../../database/types';
 import { Inspeccion, EstadoInspeccion } from '../../domain/inspeccion';
 import { InspeccionRepository } from '../../domain/ports/inspeccion.repository';
 
+/** Lo que el técnico ve en "mis servicios": sus inspecciones cerradas y las devueltas para corregir (GAF-48). */
+const ESTADOS_VISIBLES_TECNICO: EstadoInspeccion[] = ['CERRADO', 'OBSERVADO'];
+/** Estados en que la inspección admite trabajo de campo (ver `Inspeccion.esEditable`). */
+const ESTADOS_EDITABLES: EstadoInspeccion[] = ['BORRADOR', 'OBSERVADO'];
+
 @Injectable()
 export class KyselyInspeccionRepository implements InspeccionRepository {
   constructor(private readonly db: Kysely<GaferDatabase>) {}
@@ -11,6 +16,8 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
   async guardar(inspeccion: Inspeccion, contexto?: unknown): Promise<void> {
     const ejecutor = (contexto as Transaction<GaferDatabase> | undefined) ?? this.db;
     if (inspeccion.getEstado() === 'CERRADO') {
+      // Cierre condicional: desde un borrador o desde una inspección devuelta al técnico (OBSERVADO). Dos cierres
+      // simultáneos: el segundo no encuentra la fila en un estado editable y responde 409.
       const result = await ejecutor
         .updateTable('inspecciones')
         .set({
@@ -22,7 +29,7 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
           snapshot_catalogos: JSON.stringify(inspeccion.getSnapshot()),
         })
         .where('id', '=', inspeccion.id)
-        .where('estado', '=', 'BORRADOR')
+        .where('estado', 'in', ESTADOS_EDITABLES)
         .executeTakeFirst();
 
       if (Number(result.numUpdatedRows ?? 0) === 0) {
@@ -124,7 +131,7 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
         tecnicos_participantes: sql`tecnicos_participantes || ${participante}::jsonb`,
       })
       .where('id', '=', inspeccionId)
-      .where('estado', '=', 'BORRADOR')
+      .where('estado', 'in', ESTADOS_EDITABLES)
       .where(
         sql<boolean>`NOT (tecnicos_participantes @> jsonb_build_array(jsonb_build_object('id', ${tecnico.id}::text)))`,
       )
@@ -153,7 +160,7 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
         'proyectos.nombre as sede_nombre',
         'servicios_contratados.tipo_servicio as servicio_tipo',
       ])
-      .where('inspecciones.estado', '=', 'CERRADO')
+      .where('inspecciones.estado', 'in', ESTADOS_VISIBLES_TECNICO)
       .where(
         sql<boolean>`inspecciones.tecnicos_participantes @> jsonb_build_array(jsonb_build_object('id', ${tecnicoId}::text))`,
       )
@@ -186,7 +193,7 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
         'proyectos.nombre as sede_nombre',
         'servicios_contratados.tipo_servicio as servicio_tipo',
       ])
-      .where('inspecciones.estado', '=', 'CERRADO')
+      .where('inspecciones.estado', 'in', ESTADOS_VISIBLES_TECNICO)
       .orderBy('inspecciones.fecha_ejecucion', 'desc')
       .orderBy('inspecciones.created_at', 'desc')
       .execute();

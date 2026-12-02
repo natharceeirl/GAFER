@@ -1,6 +1,7 @@
 import { applyDecorators } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import {
+  InspeccionDetalleResponseDto,
   InspeccionResponseDto,
   InspeccionCerradaResponseDto,
   LoteSyncResponseDto,
@@ -50,7 +51,8 @@ export function ApiCerrarInspeccionDoc() {
       description:
         'Cierra la inspección de campo, bloqueándola permanentemente contra modificaciones y congelando una copia exacta (snapshot JSONB) del catálogo de insumos utilizados. ' +
         'En la misma transacción emite el INFORME de la inspección (cliente y proyecto de su servicio, vinculado a ella para que el PDF lleve sus fotos y la firma del cliente) ' +
-        'y lo deja en ENVIADO_A_REVISION, en la cola del Supervisor. Si el informe no se puede emitir, la inspección no se cierra. Una inspección tiene un solo documento.',
+        'y lo deja en ENVIADO_A_REVISION, en la cola del Supervisor. Si el informe no se puede emitir, la inspección no se cierra. Una inspección tiene un solo documento. ' +
+        'GAF-48: una inspección OBSERVADO (devuelta al técnico al observar su informe) se vuelve a cerrar igual; el snapshot se congela de nuevo con los datos corregidos y el MISMO informe vuelve a ENVIADO_A_REVISION (mismo número).',
     }),
     ApiParam({
       name: 'id',
@@ -84,7 +86,9 @@ export function ApiObtenerInspeccionPorIdDoc() {
   return applyDecorators(
     ApiOperation({
       summary: 'Obtener detalle completo de una inspección por ID',
-      description: 'Retorna estado, participantes y el snapshot_catalogos congelado de la Sección 13.',
+      description:
+        'Retorna estado, participantes y el snapshot_catalogos congelado de la Sección 13. Con estado OBSERVADO (devuelta al ' +
+        'técnico, GAF-48) incluye `observacion` con el motivo; en otro estado `observacion` es null.',
     }),
     ApiParam({
       name: 'id',
@@ -94,7 +98,7 @@ export function ApiObtenerInspeccionPorIdDoc() {
     ApiResponse({
       status: 200,
       description: 'Inspección encontrada',
-      type: InspeccionResponseDto,
+      type: InspeccionDetalleResponseDto,
     }),
     ApiResponse({
       status: 400,
@@ -162,7 +166,8 @@ export function ApiSincronizarInspeccionDoc() {
     ApiOperation({
       summary: 'Sincronizar lote de operaciones offline de campo (sync.v1 - GAP-02)',
       description:
-        'Recibe y procesa idempotentemente un lote de operaciones capturadas en campo por técnicos, resolviendo colisiones y registrando auditoría.',
+        'Recibe y procesa idempotentemente un lote de operaciones capturadas en campo por técnicos, resolviendo colisiones y registrando auditoría. ' +
+        'Acepta inspecciones en BORRADOR y en OBSERVADO (devueltas al técnico para corregir, GAF-48).',
     }),
     ApiParam({
       name: 'id',
@@ -186,7 +191,7 @@ export function ApiSincronizarInspeccionDoc() {
     }),
     ApiResponse({
       status: 409,
-      description: 'La inspección ya está cerrada y no acepta sincronizaciones',
+      description: 'La inspección no está en BORRADOR ni OBSERVADO (cerrada) y no acepta sincronizaciones',
       type: ConflictErrorDto,
     }),
   );
@@ -195,9 +200,10 @@ export function ApiSincronizarInspeccionDoc() {
 export function ApiListarMisServiciosDoc() {
   return applyDecorators(
     ApiOperation({
-      summary: 'Listar servicios cerrados del técnico autenticado (GAF-104)',
+      summary: 'Listar servicios cerrados u observados del técnico autenticado (GAF-104, GAF-48)',
       description:
-        'Devuelve la lista de servicios/inspecciones cerrados donde el técnico participó, en modo solo lectura.',
+        'Devuelve las inspecciones CERRADO donde el técnico participó (solo lectura) y las OBSERVADO, devueltas para corregir: ' +
+        'estas traen `observacion` {motivo, fecha, autor, documentoId, documentoCodigo}; en las demás `observacion` es null.',
     }),
     ApiResponse({
       status: 200,

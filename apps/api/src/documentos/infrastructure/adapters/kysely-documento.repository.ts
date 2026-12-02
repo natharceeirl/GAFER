@@ -8,6 +8,7 @@ import {
   DocumentoRepository,
   DocumentoResumenLectura,
   FiltroDocumentos,
+  ObservacionVigenteLectura,
 } from '../../domain/ports/documento.repository';
 import { ContextoTransaccional } from '../../domain/ports/numerador-correlativo.port';
 
@@ -102,12 +103,45 @@ export class KyselyDocumentoRepository implements DocumentoRepository {
   }
 
   async buscarPorInspeccion(inspeccionId: string, contexto?: ContextoTransaccional): Promise<Documento | null> {
-    const fila = await this.ejecutor(contexto)
-      .selectFrom('documentos')
-      .selectAll()
-      .where('inspeccion_id', '=', inspeccionId)
-      .executeTakeFirst();
+    let consulta = this.ejecutor(contexto).selectFrom('documentos').selectAll().where('inspeccion_id', '=', inspeccionId);
+    // Al reenviar un documento observado (GAF-48) se serializa con cualquier otra transición del mismo documento.
+    if (contexto) consulta = consulta.forUpdate();
+    const fila = await consulta.executeTakeFirst();
     return fila ? this.aDominio(fila) : null;
+  }
+
+  async observacionesVigentes(inspeccionIds: string[]): Promise<ObservacionVigenteLectura[]> {
+    if (inspeccionIds.length === 0) return [];
+    const filas = await this.db
+      .selectFrom('documentos as d')
+      .innerJoin('documentos_transiciones as t', 't.documento_id', 'd.id')
+      .select([
+        'd.inspeccion_id as inspeccionId',
+        'd.id as documentoId',
+        'd.codigo as documentoCodigo',
+        't.motivo as motivo',
+        't.actor_usuario as actorUsuario',
+        't.actor_rol as actorRol',
+        't.created_at as fecha',
+      ])
+      .where('d.inspeccion_id', 'in', inspeccionIds)
+      .where('d.estado', '=', 'OBSERVADO')
+      .where('t.estado_nuevo', '=', 'OBSERVADO')
+      // La última observación de cada documento.
+      .distinctOn('d.id')
+      .orderBy('d.id')
+      .orderBy('t.created_at', 'desc')
+      .orderBy('t.id', 'desc')
+      .execute();
+    return filas.map((f) => ({
+      inspeccionId: f.inspeccionId as string,
+      documentoId: f.documentoId,
+      documentoCodigo: f.documentoCodigo,
+      motivo: f.motivo ?? '',
+      actorUsuario: f.actorUsuario,
+      actorRol: f.actorRol,
+      fecha: f.fecha.toISOString(),
+    }));
   }
 
   private aDominio(fila: Selectable<GaferDatabase['documentos']>): Documento {

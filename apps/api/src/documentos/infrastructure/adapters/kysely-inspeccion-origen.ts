@@ -1,9 +1,13 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Kysely, Transaction } from 'kysely';
+import { ConflictException, Inject, Injectable } from '@nestjs/common';
+import { Kysely, sql, Transaction } from 'kysely';
 import { KYSELY_DATABASE } from '../../../database/database.module';
 import { GaferDatabase } from '../../../database/types';
 import { ContextoTransaccional } from '../../domain/ports/numerador-correlativo.port';
-import { InspeccionOrigen, InspeccionOrigenPort } from '../../domain/ports/inspeccion-origen.port';
+import {
+  InspeccionOrigen,
+  InspeccionOrigenPort,
+  mensajeInspeccionNoDevolvible,
+} from '../../domain/ports/inspeccion-origen.port';
 
 @Injectable()
 export class KyselyInspeccionOrigen implements InspeccionOrigenPort {
@@ -21,5 +25,21 @@ export class KyselyInspeccionOrigen implements InspeccionOrigenPort {
     if (contexto) consulta = consulta.forUpdate('i');
     const fila = await consulta.executeTakeFirst();
     return fila ?? null;
+  }
+
+  async devolverParaCorreccion(inspeccionId: string, contexto?: ContextoTransaccional): Promise<void> {
+    const ejecutor = (contexto as Transaction<GaferDatabase> | undefined) ?? this.db;
+    // Actualización condicional: solo una inspección cerrada vuelve al técnico. Sube version_sync para que la app
+    // note el cambio; snapshot, participantes y evidencias no se tocan (la 013 permite corregir el snapshot al
+    // volver a cerrar).
+    const resultado = await ejecutor
+      .updateTable('inspecciones')
+      .set({ estado: 'OBSERVADO', version_sync: sql`version_sync + 1`, updated_at: sql`now()` })
+      .where('id', '=', inspeccionId)
+      .where('estado', '=', 'CERRADO')
+      .executeTakeFirst();
+    if (Number(resultado.numUpdatedRows ?? 0) === 0) {
+      throw new ConflictException(mensajeInspeccionNoDevolvible(inspeccionId));
+    }
   }
 }

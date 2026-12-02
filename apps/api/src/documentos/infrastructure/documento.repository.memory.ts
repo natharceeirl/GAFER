@@ -5,6 +5,7 @@ import {
   DocumentoRepository,
   DocumentoResumenLectura,
   FiltroDocumentos,
+  ObservacionVigenteLectura,
   TransicionLectura,
 } from '../domain/ports/documento.repository';
 
@@ -55,6 +56,26 @@ export class DocumentoRepositoryMemory implements DocumentoRepository {
       transiciones: [...(this.historial.get(id) ?? [])],
       pdf: { estado: pdf.estado, generadoAt: pdf.generadoAt?.toISOString() ?? null, error: pdf.error, sha256: pdf.sha256 },
     };
+  }
+
+  async observacionesVigentes(inspeccionIds: string[]): Promise<ObservacionVigenteLectura[]> {
+    return [...this.store.values()]
+      .filter((d) => d.inspeccionId !== null && inspeccionIds.includes(d.inspeccionId) && d.getEstado() === 'OBSERVADO')
+      .flatMap((d) => {
+        const ultima = [...(this.historial.get(d.id) ?? [])].reverse().find((t) => t.estadoNuevo === 'OBSERVADO');
+        if (!ultima) return [];
+        return [
+          {
+            inspeccionId: d.inspeccionId as string,
+            documentoId: d.id,
+            documentoCodigo: d.codigo,
+            motivo: ultima.motivo ?? '',
+            actorUsuario: ultima.actorUsuario,
+            actorRol: ultima.actorRol,
+            fecha: ultima.fecha,
+          },
+        ];
+      });
   }
 
   private resumen(d: Documento): DocumentoResumenLectura {

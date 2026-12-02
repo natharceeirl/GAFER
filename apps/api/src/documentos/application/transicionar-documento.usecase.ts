@@ -1,6 +1,7 @@
-import { Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
-import { ACTOR_SISTEMA, ActorDocumento, Documento, EstadoDocumento } from '../domain/documento';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { ACTOR_SISTEMA, ActorDocumento, Documento, EstadoDocumento, MotivoObligatorioError } from '../domain/documento';
 import { DOCUMENTO_REPOSITORY, DocumentoRepository } from '../domain/ports/documento.repository';
+import { INSPECCION_ORIGEN, InspeccionOrigenPort } from '../domain/ports/inspeccion-origen.port';
 import { TRANSACCION, TransaccionPort } from '../domain/ports/transaccion.port';
 import { SolicitarPdfDocumentoUseCase } from './solicitar-pdf-documento.usecase';
 
@@ -10,6 +11,7 @@ export class TransicionarDocumentoUseCase {
     @Inject(DOCUMENTO_REPOSITORY) private readonly repo: DocumentoRepository,
     @Inject(TRANSACCION) private readonly transaccion: TransaccionPort,
     @Optional() private readonly solicitarPdf?: SolicitarPdfDocumentoUseCase,
+    @Optional() @Inject(INSPECCION_ORIGEN) private readonly inspecciones?: InspeccionOrigenPort,
   ) {}
 
   private readonly logger = new Logger(TransicionarDocumentoUseCase.name);
@@ -25,6 +27,17 @@ export class TransicionarDocumentoUseCase {
       const documento = await this.repo.buscarPorId(id, contexto);
       if (!documento) {
         throw new NotFoundException(`Documento ${id} no encontrado`);
+      }
+      try {
+        documento.exigirTransicion(nuevoEstado, motivo);
+      } catch (error) {
+        if (error instanceof MotivoObligatorioError) throw new BadRequestException(error.message);
+        throw error;
+      }
+      // GAF-48: observar el informe de una inspección la devuelve al técnico en la misma transacción. Si la
+      // inspección no se puede devolver (409), el documento tampoco queda observado.
+      if (nuevoEstado === 'OBSERVADO' && documento.inspeccionId && this.inspecciones) {
+        await this.inspecciones.devolverParaCorreccion(documento.inspeccionId, contexto);
       }
       documento.transicionarA(nuevoEstado, actor, motivo);
       await this.repo.guardar(documento, contexto);

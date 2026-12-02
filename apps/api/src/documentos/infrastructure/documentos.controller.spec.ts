@@ -117,8 +117,11 @@ describe('DocumentosController', () => {
       expect(auditoria.registrarEvento).not.toHaveBeenCalled();
     });
 
+    const SHA = 'a'.repeat(64);
+    const descargable = { contenido: Buffer.from('%PDF-x'), nombreArchivo: 'INFORME-KAL-001-2026.pdf', codigo: 'INFORME-KAL-001-2026', sha256: SHA };
+
     it('GET :id/pdf entrega el archivo con sus cabeceras', async () => {
-      mockObtenerPdf.ejecutar.mockResolvedValue({ contenido: Buffer.from('%PDF-x'), nombreArchivo: 'INFORME-KAL-001-2026.pdf' });
+      mockObtenerPdf.ejecutar.mockResolvedValue(descargable);
       const end = jest.fn();
       const set = jest.fn().mockReturnValue({ end });
       const res = { status: jest.fn().mockReturnValue({ set }) } as any;
@@ -127,6 +130,31 @@ describe('DocumentosController', () => {
         expect.objectContaining({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="INFORME-KAL-001-2026.pdf"', 'Content-Length': '6' }),
       );
       expect(end).toHaveBeenCalledWith(Buffer.from('%PDF-x'));
+    });
+
+    it('GET :id/pdf audita cada descarga con quién, el documento y la huella SHA-256 servida (GAF-52)', async () => {
+      mockObtenerPdf.ejecutar.mockResolvedValue(descargable);
+      const end = jest.fn();
+      const res = { status: jest.fn().mockReturnValue({ set: jest.fn().mockReturnValue({ end }) }) } as any;
+      await controller.descargarPdf('doc-1', res, USUARIO);
+      expect(auditoria.registrarEvento).toHaveBeenCalledWith({
+        actorId: USUARIO.id,
+        actorUsuario: 'SUP.UNO',
+        actorRol: 'SUPERVISOR',
+        modulo: 'DOCUMENTOS',
+        accion: 'DESCARGAR_PDF',
+        entidad: 'documento',
+        entidadId: 'doc-1',
+        payloadNuevo: { codigo: 'INFORME-KAL-001-2026', sha256: SHA },
+      });
+    });
+
+    it('GET :id/pdf: si la auditoría falla, la descarga no se entrega (no hay descargas sin rastro)', async () => {
+      mockObtenerPdf.ejecutar.mockResolvedValue(descargable);
+      auditoria.registrarEvento.mockRejectedValue(new Error('base caída'));
+      const res = { status: jest.fn() } as any;
+      await expect(controller.descargarPdf('doc-1', res, USUARIO)).rejects.toThrow('base caída');
+      expect(res.status).not.toHaveBeenCalled();
     });
 
     it('GET :id/pdf audita y propaga el 500 cuando el archivo no coincide con su huella (GAF-56)', async () => {

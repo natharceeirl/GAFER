@@ -73,7 +73,7 @@ export class DocumentosController {
     summary: 'Descargar el PDF del documento',
     description:
       'Entrega el PDF ya generado (`application/pdf`) tras verificar que sus bytes coinciden con la huella SHA-256 guardada; ' +
-      'si no coinciden responde 500 y registra un evento de auditoría. Responde 409 mientras no esté generado (o si la generación falló, ' +
+      'si no coinciden responde 500 y registra un evento de auditoría. Cada descarga entregada queda auditada (DESCARGAR_PDF: quién, cuándo, documento y SHA-256). Responde 409 mientras no esté generado (o si la generación falló, ' +
       'con el motivo) y 404 si el documento no existe.',
   })
   @ApiParam({ name: 'id', description: 'UUID del documento' })
@@ -101,6 +101,18 @@ export class DocumentosController {
       }
       throw error;
     }
+    // GAF-52: cada descarga queda registrada (quién, cuándo, qué documento y la huella de los bytes servidos). Se audita
+    // antes de entregar: si no se puede dejar constancia, la descarga no ocurre.
+    await this.auditoria?.registrarEvento({
+      actorId: usuario.id,
+      actorUsuario: usuario.usuario,
+      actorRol: usuario.cargo,
+      modulo: 'DOCUMENTOS',
+      accion: 'DESCARGAR_PDF',
+      entidad: 'documento',
+      entidadId: id,
+      payloadNuevo: { codigo: pdf.codigo, sha256: pdf.sha256 },
+    });
     res
       .status(200)
       .set({
@@ -193,7 +205,10 @@ export class DocumentosController {
     summary: 'Cambiar el estado de un documento',
     description:
       'BORRADOR → CERRADO → ENVIADO_A_REVISION → (OBSERVADO | APROBADO) → ENVIADO. ' +
-      'Una transición no permitida responde 400. Cada cambio queda en el historial.',
+      'Una transición no permitida responde 400. Cada cambio queda en el historial. Observar (Administrador o Supervisor) exige ' +
+      '`motivo` (mínimo 10 caracteres; si falta responde 400 nombrando el campo) y, si el documento sale de una inspección, ' +
+      'la devuelve al técnico (inspección OBSERVADO) en la misma transacción; al volver a cerrarla, el mismo documento regresa a ' +
+      'ENVIADO_A_REVISION. APROBADO → ENVIADO marca el documento como enviado al cliente.',
   })
   @ApiParam({ name: 'id', description: 'UUID del documento' })
   @ApiOkResponse({ type: DocumentoTransicionadoResponseDto })

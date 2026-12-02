@@ -19,7 +19,8 @@ export class AutorizarEvidenciaUseCase {
       usuario.id,
       'Un técnico solo puede subir fotos o firmas con la clave inspections/INS_<id>/photos|signatures/<archivo> de una inspección donde participa',
     );
-    if (inspeccion.estado !== 'BORRADOR') {
+    // Abierta: un borrador, o una inspección devuelta al técnico para corregir (OBSERVADO, GAF-48).
+    if (inspeccion.estado !== 'BORRADOR' && inspeccion.estado !== 'OBSERVADO') {
       throw new ForbiddenException('La inspección ya está cerrada: no admite nuevas evidencias');
     }
   }

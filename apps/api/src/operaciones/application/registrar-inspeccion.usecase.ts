@@ -51,8 +51,8 @@ export class RegistrarInspeccionUseCase {
 
   /**
    * Inspección que ya atiende el pedido, o `null` si hay que abrir una nueva.
-   * - Con visita: la inspección de esa visita (si ya se cerró, 409); si no tiene, el borrador abierto del servicio
-   *   sin visita se vincula a ella; un borrador de otra visita impide abrir esta (409: un borrador por servicio).
+   * - Con visita: la inspección de esa visita (si ya se cerró, 409; si se devolvió al técnico, se retoma); si no
+   *   tiene, el borrador abierto del servicio sin visita se vincula a ella; un borrador de otra visita impide abrir esta (409: un borrador por servicio).
    * - Sin visita: el borrador abierto del servicio.
    */
   private async inspeccionExistente(
@@ -67,7 +67,8 @@ export class RegistrarInspeccionUseCase {
 
     const deVisita = await this.repo.buscarPorVisita(servicioId, visitaId);
     if (deVisita) {
-      if (deVisita.getEstado() !== 'BORRADOR') {
+      // Un borrador, o la inspección devuelta al técnico para corregir (OBSERVADO, GAF-48), se retoma.
+      if (!deVisita.esEditable()) {
         throw new ConflictException('La inspección de esta visita ya está cerrada: no se abre otra');
       }
       return this.sumarParticipante(deVisita, participante);
