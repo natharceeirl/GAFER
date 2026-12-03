@@ -1,9 +1,9 @@
-import type { Equipo, Insumo, TipoServicio } from '@gafer/contracts';
+import type { Equipo, Insumo, TipoServicio, VisitaProgramacion } from '@gafer/contracts';
 import type { ClienteFila } from './clientes-mock';
 import type { ProyectoExpediente } from './proyecto-mapper';
 import { etiquetaFrecuencia, etiquetaTipoServicio } from './catalogos-servicio';
 import type { VisitaProgramada } from '../../programacion/model/programacion';
-import type { EstacionCritica, ServicioRegistro } from '../../estadisticas/model/estadisticas';
+import type { EstacionRoja } from './expediente';
 
 export interface ServicioTecnico {
   id: string;
@@ -27,18 +27,19 @@ export interface SedeTecnico {
   direccion: string;
   servicios: ServicioTecnico[];
   visitasHoy: Array<Pick<VisitaDelDia, 'id' | 'hora'>>;
-  estacionesRojo: EstacionCritica[];
+  estacionesRojo: EstacionRoja[];
 }
 
 interface Entrada {
   cliente: ClienteFila;
   proyectos: ProyectoExpediente[];
-  historial: ServicioRegistro[];
+  /** Visitas del cliente del último año (GET /operaciones/visitas): las EN_REVISION ya se atendieron en campo. */
+  historial: VisitaProgramacion[];
   visitas: VisitaDelDia[];
   hoy: string;
   insumos: Insumo[];
   equipos: Equipo[];
-  estacionesRojo: EstacionCritica[];
+  estacionesRojo: EstacionRoja[];
 }
 
 /**
@@ -59,12 +60,12 @@ export function vistaTecnico({ cliente, proyectos, historial, visitas, hoy, insu
       nombre: p.nombre,
       direccion: p.distrito ? `${p.direccion}, ${p.distrito}` : p.direccion,
       visitasHoy: deHoy.filter((v) => v.proyectoId === p.id),
-      estacionesRojo: estacionesRojo.filter((e) => e.cliente === cliente.codigoCorto && e.proyecto === p.nombre),
+      estacionesRojo: estacionesRojo.filter((e) => e.proyectoId === p.id),
       servicios: p.servicios
         .filter((s) => s.estado === 'ACTIVO')
         .map((s) => {
         const ultima = historial
-          .filter((h) => h.clienteId === cliente.id && h.ejecutado && h.proyecto === p.nombre && h.tipo === s.tipoServicio)
+          .filter((v) => v.servicioId === s.id && v.estadoCampo === 'EN_REVISION')
           .sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
         return {
           id: s.id,
@@ -79,7 +80,7 @@ export function vistaTecnico({ cliente, proyectos, historial, visitas, hoy, insu
             const equipo = equipos.find((e) => e.id === id);
             return equipo ? [{ nombre: equipo.nombre, codigo: equipo.codigoInterno, operativo: equipo.estadoOperativo === 'OPERATIVO' }] : [];
           }),
-          ultimaVisita: ultima ? { fecha: ultima.fecha, tecnico: ultima.tecnico } : null,
+          ultimaVisita: ultima ? { fecha: ultima.fecha, tecnico: ultima.tecnicoTitularNombre } : null,
         };
       }),
     }));

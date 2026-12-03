@@ -9,7 +9,6 @@ import { PasosAltaRapida } from '../components/PasosAltaRapida';
 import { ResumenAltaRapida } from '../components/ResumenAltaRapida';
 import type { ClienteFila } from '../model/clientes-mock';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
-import { useCartera } from '../model/cartera-context';
 import { camposDeError, conResumen, datosDeFila, periodoDelResumen } from '../model/cliente-mapper';
 import { camposDeErrorProyecto, datosDeProyecto } from '../model/proyecto-mapper';
 import { camposDeErrorServicio, datosDeServicio } from '../model/servicio-mapper';
@@ -37,8 +36,10 @@ import { useResumenClientes } from '../../estadisticas/api/use-estadisticas';
 import { useCatalogosTexto } from '../../mantenimiento/api/use-catalogos-texto';
 import { useTecnicosProgramables, useVisitasDelDia } from '../../programacion/api/use-programacion';
 import { vistaTecnico } from '../model/vista-tecnico';
-import { generarHistorial } from '../../estadisticas/model/historial-mock';
-import { estacionesRojoDe } from '../../mapa-murino/model/mapas-mock';
+import { estacionesRojasDelCliente, periodoDelHistorial } from '../model/expediente';
+import { useAlertasDelExpediente, useDocumentosDelCliente, useVisitasDelCliente } from '../api/use-expediente';
+import { useDescargarPdf } from '../../documentos/api/use-documentos';
+import { guardarArchivo } from '../../documentos/model/descarga';
 import { useAuditoria } from '../../auditoria/model/auditoria-context';
 import type { AccionAuditoria } from '../../auditoria/model/evento';
 import type { Rol } from '../../auth/model/roles';
@@ -82,7 +83,6 @@ export function ClientesModule({
   iniciarEnAltaRapida = false,
   clienteInicial = null,
 }: ClientesModuleProps) {
-  const { cartera } = useCartera();
   /** Giros del negocio: salen del catálogo de texto editable (§7.7), de modo que un cambio en Mantenimiento se ve aquí. */
   const giros = useCatalogosTexto().data?.find((c) => c.id === 'giros')?.items ?? [];
   const { registrar } = useAuditoria();
@@ -96,8 +96,6 @@ export function ClientesModule({
         : { tipo: 'lista' },
   );
   const hoy = fechaLocal();
-  const historial = useMemo(() => generarHistorial(hoy), [hoy]);
-  const estacionesRojo = useMemo(() => estacionesRojoDe(historial, cartera.clientes), [historial, cartera.clientes]);
   /** El API entrega insumos y equipos solo a Administrador y Técnico: el Supervisor no los consulta. */
   const puedeLeerCatalogos = rol === 'ADMINISTRADOR';
 
@@ -110,6 +108,12 @@ export function ClientesModule({
   /** Visitas de hoy (GAF-72) y técnicos activos para la vista del técnico; solo se consultan con un expediente abierto. */
   const visitasHoy = useVisitasDelDia(clienteIdAbierto === null ? '' : hoy);
   const tecnicos = useTecnicosProgramables(clienteIdAbierto !== null);
+  /** Datos reales del expediente: documentos, visitas del último año y estaciones en rojo (alertas del panel). */
+  const documentos = useDocumentosDelCliente(clienteIdAbierto);
+  const historial = useVisitasDelCliente(clienteIdAbierto, periodoDelHistorial(hoy));
+  const alertas = useAlertasDelExpediente(clienteIdAbierto !== null);
+  const descargarPdf = useDescargarPdf();
+  const [descargando, setDescargando] = useState<string | null>(null);
   const insumos = useInsumos(puedeLeerCatalogos && clienteIdAbierto !== null);
   const equipos = useEquipos(puedeLeerCatalogos && clienteIdAbierto !== null);
   const crear = useCrearCliente();
@@ -259,6 +263,17 @@ export function ClientesModule({
     activarServicio.reset();
     desactivarServicio.reset();
     (activa ? activarServicio : desactivarServicio).mutate(servicioId);
+  }
+
+  async function descargar(documentoId: string, nombre: string) {
+    setDescargando(documentoId);
+    try {
+      guardarArchivo(await descargarPdf.mutateAsync(documentoId), nombre);
+    } catch {
+      // El error queda en la mutación y se muestra en la carpeta.
+    } finally {
+      setDescargando(null);
+    }
   }
 
   /** GAF-99: resuelve `true` si el servidor aceptó el cambio; el error queda en la mutación para mostrarlo. */
@@ -465,6 +480,7 @@ export function ClientesModule({
   }
 
   if (vista.tipo !== 'lista' && vista.tipo !== 'alta-cliente' && cliente) {
+    const estacionesRojo = estacionesRojasDelCliente(alertas.data?.alertas, cliente.id);
     const contrataDesratizacion = proyectos.some((p) =>
       p.estado === 'ACTIVO' && p.servicios.some((s) => s.estado === 'ACTIVO' && s.tipoServicio === 'DRT'),
     );
@@ -477,18 +493,39 @@ export function ClientesModule({
         onReintentarProyectos={() => void sedes.refetch()}
         cambiandoEstado={cambiandoEstado}
         errorEstado={errorEstado ? mensajeDeError(errorEstado) : null}
-        historial={historial}
+        documentos={{
+          datos: documentos.data ?? [],
+          cargando: documentos.isPending,
+          error: documentos.isError ? mensajeDeError(documentos.error) : null,
+          onReintentar: () => void documentos.refetch(),
+        }}
+        historial={{
+          datos: historial.data ?? [],
+          cargando: historial.isPending,
+          error: historial.isError ? mensajeDeError(historial.error) : null,
+          onReintentar: () => void historial.refetch(),
+        }}
         hoy={hoy}
         programaRoedores={
-          contrataDesratizacion ? { estacionesRojo: estacionesRojo.filter((e) => e.cliente === cliente.codigoCorto) } : null
+          contrataDesratizacion
+            ? {
+                datos: estacionesRojo,
+                cargando: alertas.isPending,
+                error: alertas.isError ? mensajeDeError(alertas.error) : null,
+                onReintentar: () => void alertas.refetch(),
+              }
+            : null
         }
+        onDescargarPdf={(id, nombre) => void descargar(id, nombre)}
+        descargandoPdf={descargando}
+        errorDescarga={descargarPdf.isError ? mensajeDeError(descargarPdf.error) : null}
         vistaApp={{
           tecnico: tecnicos.data?.[0]?.nombreCompleto ?? TECNICO_GENERICO,
           estadoVisitasHoy: visitasHoy.isPending ? 'cargando' : visitasHoy.isError ? 'error' : 'listo',
           sedes: vistaTecnico({
             cliente,
             proyectos,
-            historial,
+            historial: historial.data ?? [],
             visitas: visitasHoy.data ?? [],
             hoy,
             insumos: insumos.data ?? [],

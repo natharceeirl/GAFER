@@ -13,11 +13,16 @@ const RUTA = '/operaciones/visitas';
 const POR_PAGINA = 100;
 
 /** Visitas de una fecha, recorriendo todas las páginas (el servidor ya las ordena por hora). */
-export async function listarVisitasDelDia(fecha: string): Promise<VisitaProgramacion[]> {
+export function listarVisitasDelDia(fecha: string): Promise<VisitaProgramacion[]> {
+  return listarVisitas({ desde: fecha, hasta: fecha });
+}
+
+/** Visitas que cumplen el filtro, recorriendo todas las páginas. */
+export async function listarVisitas(filtro: { desde: string; hasta: string; clienteId?: string }): Promise<VisitaProgramacion[]> {
   const items: VisitaProgramacion[] = [];
   let total = 0;
   do {
-    const pagina = await apiFetch<VisitasPagina>(RUTA, { consulta: { desde: fecha, hasta: fecha, limit: POR_PAGINA, offset: items.length } });
+    const pagina = await apiFetch<VisitasPagina>(RUTA, { consulta: { ...filtro, limit: POR_PAGINA, offset: items.length } });
     total = pagina.total;
     if (pagina.items.length === 0) break;
     items.push(...pagina.items);

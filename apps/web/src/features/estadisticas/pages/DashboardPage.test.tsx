@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DashboardPage } from './DashboardPage';
-import { CarteraProvider } from '../../cliente-expediente/model/cartera-context';
 import { useSesion } from '../../../shared/api/sesion';
 import { fechaLocal } from '../../../shared/lib/fecha';
 import { json, llamadasApi, simularApiProgramacion, visitaApi } from '../../programacion/pruebas/api-programacion-simulada';
@@ -27,9 +26,7 @@ function montar() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <CarteraProvider>
-        <DashboardPage rol="ADMINISTRADOR" onAbrirDocumento={acciones.documento} onAbrirCliente={acciones.cliente} onAbrirMapa={acciones.mapa} />
-      </CarteraProvider>
+      <DashboardPage rol="ADMINISTRADOR" onAbrirDocumento={acciones.documento} onAbrirCliente={acciones.cliente} onAbrirMapa={acciones.mapa} />
     </QueryClientProvider>,
   );
 }
@@ -185,15 +182,13 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     const inventario = vi.fn();
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <CarteraProvider>
-          <DashboardPage
-            rol="SUPERVISOR"
-            onAbrirDocumento={acciones.documento}
-            onAbrirCliente={acciones.cliente}
-            onAbrirMapa={acciones.mapa}
-            onAbrirInventario={inventario}
-          />
-        </CarteraProvider>
+        <DashboardPage
+          rol="SUPERVISOR"
+          onAbrirDocumento={acciones.documento}
+          onAbrirCliente={acciones.cliente}
+          onAbrirMapa={acciones.mapa}
+          onAbrirInventario={inventario}
+        />
       </QueryClientProvider>,
     );
 
