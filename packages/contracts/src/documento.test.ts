@@ -5,7 +5,9 @@ import {
   DocumentoSchema,
   EstadoDocumentoSchema,
   MOTIVO_OBSERVACION_MINIMO,
+  ReabrirDocumentoSchema,
   TransicionDocumentoSchema,
+  VersionPdfDocumentoSchema,
 } from './documento';
 import { esperarFallaEn } from './pruebas';
 
@@ -100,5 +102,46 @@ describe('DocumentoDetalleSchema', () => {
   });
   it('rechaza un insumo usado sin lote', () => {
     esperarFallaEn(DocumentoDetalleSchema, { ...detalle, insumosUsados: [{ producto: 'K', cantidad: '1', concentracion: '1' }] }, 'insumosUsados.0.lote');
+  });
+});
+
+describe('ReabrirDocumentoSchema (GAF-51: el Administrador reabre un aprobado con motivo)', () => {
+  it('exige un motivo de al menos el mínimo de la observación, sin contar espacios', () => {
+    for (const cuerpo of [{}, { motivo: '' }, { motivo: '   corto   ' }, { motivo: 'x'.repeat(MOTIVO_OBSERVACION_MINIMO - 1) }]) {
+      const r = ReabrirDocumentoSchema.safeParse(cuerpo);
+      expect(r.success).toBe(false);
+      if (!r.success) expect(r.error.issues[0]?.path).toEqual(['motivo']);
+    }
+  });
+
+  it('acepta un motivo válido y lo devuelve sin espacios sobrantes', () => {
+    const r = ReabrirDocumentoSchema.parse({ motivo: '  El cliente reporta un error en el lote  ' });
+    expect(r).toEqual({ motivo: 'El cliente reporta un error en el lote' });
+  });
+
+  it('rechaza un motivo demasiado largo', () => {
+    expect(ReabrirDocumentoSchema.safeParse({ motivo: 'x'.repeat(501) }).success).toBe(false);
+  });
+});
+
+describe('VersionPdfDocumentoSchema (GAF-51: PDF anteriores del documento)', () => {
+  const version = {
+    version: 1,
+    sha256: 'a'.repeat(64),
+    generadoAt: '2026-11-24T15:00:00.000Z',
+    aprobadoPor: { usuario: 'SUP.UNO', rol: 'SUPERVISOR' },
+    reemplazadoPor: { usuario: 'ADM.UNO', rol: 'ADMINISTRADOR' },
+    motivo: 'El cliente reporta un error en el lote',
+    reemplazadoAt: '2026-11-25T10:00:00.000Z',
+  };
+
+  it('acepta una versión completa, con aprobador y fecha de emisión opcionales (nulos)', () => {
+    expect(VersionPdfDocumentoSchema.parse(version)).toEqual(version);
+    expect(VersionPdfDocumentoSchema.safeParse({ ...version, aprobadoPor: null, generadoAt: null }).success).toBe(true);
+  });
+
+  it('rechaza una huella que no es SHA-256 hexadecimal o una versión no positiva', () => {
+    expect(VersionPdfDocumentoSchema.safeParse({ ...version, sha256: 'abc' }).success).toBe(false);
+    expect(VersionPdfDocumentoSchema.safeParse({ ...version, version: 0 }).success).toBe(false);
   });
 });

@@ -43,6 +43,37 @@ export const TransicionDocumentoSchema = z
   });
 export type TransicionDocumento = z.infer<typeof TransicionDocumentoSchema>;
 
+/**
+ * Cuerpo de `POST /documentos/:id/reabrir` (GAF-51, decisión C4). Solo el Administrador modifica un documento aprobado:
+ * lo reabre con un motivo (mismas reglas que al observar), que queda en el historial y en la auditoría.
+ */
+export const ReabrirDocumentoSchema = z.object({
+  motivo: z
+    .string({
+      required_error: `El motivo es obligatorio para reabrir el documento (mínimo ${MOTIVO_OBSERVACION_MINIMO} caracteres)`,
+      invalid_type_error: 'El motivo debe ser texto',
+    })
+    .trim()
+    .min(MOTIVO_OBSERVACION_MINIMO, `El motivo es obligatorio para reabrir el documento (mínimo ${MOTIVO_OBSERVACION_MINIMO} caracteres)`)
+    .max(MOTIVO_TRANSICION_MAXIMO, `El motivo no puede superar ${MOTIVO_TRANSICION_MAXIMO} caracteres`)
+    .describe(`Por qué se modifica el documento aprobado (mínimo ${MOTIVO_OBSERVACION_MINIMO} caracteres)`),
+});
+export type ReabrirDocumento = z.infer<typeof ReabrirDocumentoSchema>;
+
+const ActorResumenSchema = z.object({ usuario: z.string().min(1), rol: z.string() });
+
+/** PDF emitido que quedó reemplazado al reabrir el documento (GAF-51). Se conserva con su huella original. */
+export const VersionPdfDocumentoSchema = z.object({
+  version: z.number().int().positive(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/, 'La huella debe ser un SHA-256 hexadecimal'),
+  generadoAt: z.string().nullable(),
+  aprobadoPor: ActorResumenSchema.nullable(),
+  reemplazadoPor: ActorResumenSchema,
+  motivo: z.string(),
+  reemplazadoAt: z.string(),
+});
+export type VersionPdfDocumento = z.infer<typeof VersionPdfDocumentoSchema>;
+
 export const TipoDocumentoSchema = z.enum(['INFORME', 'REPORTE']);
 export type TipoDocumento = z.infer<typeof TipoDocumentoSchema>;
 
