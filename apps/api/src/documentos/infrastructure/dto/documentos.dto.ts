@@ -1,4 +1,4 @@
-import { EstadoDocumentoSchema, TipoDocumentoSchema, TransicionDocumentoSchema } from '@gafer/contracts';
+import { EstadoDocumentoSchema, ReabrirDocumentoSchema, TipoDocumentoSchema, TransicionDocumentoSchema } from '@gafer/contracts';
 import { z } from 'zod';
 import { createZodDtoDocumentado } from '../../../shared/infrastructure/dto/zod-dto-documentado';
 
@@ -52,4 +52,9 @@ export class ListarDocumentosQueryDto extends createZodDtoDocumentado(ListarDocu
   estado: 'ENVIADO_A_REVISION',
   tipo: 'INFORME',
   clienteId: 'a1111111-1111-4111-8111-111111111111',
+}) {}
+
+/** GAF-51: el motivo es obligatorio (mínimo 10 caracteres) y el 400 nombra el campo `motivo`. */
+export class ReabrirDocumentoDto extends createZodDtoDocumentado(ReabrirDocumentoSchema, {
+  motivo: 'El cliente reporta un error en el lote del cebo',
 }) {}

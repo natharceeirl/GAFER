@@ -3,8 +3,26 @@ import { MOTIVO_OBSERVACION_MINIMO, MOTIVO_TRANSICION_MAXIMO } from '@gafer/cont
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 
+/** Textos del diálogo: el mismo formulario sirve para observar y para reabrir un aprobado (GAF-51). */
+export interface TextosDialogoMotivo {
+  titulo: string;
+  etiqueta: string;
+  ayuda: string;
+  placeholder: string;
+  confirmar: string;
+}
+
+const TEXTOS_OBSERVACION: TextosDialogoMotivo = {
+  titulo: 'Observar y devolver al técnico',
+  etiqueta: 'Motivo de la observación',
+  ayuda: 'El técnico lo verá en la app para corregir; queda en el historial.',
+  placeholder: 'Qué debe corregir el técnico…',
+  confirmar: 'Confirmar observación',
+};
+
 interface Props {
   enviando: boolean;
+  textos?: TextosDialogoMotivo;
   /** Error del servidor sobre el motivo. */
   errorMotivo?: string;
   onConfirmar: (motivo: string) => void;
@@ -15,7 +33,7 @@ interface Props {
  * Observar un documento en revisión (GAF-48): el motivo es obligatorio porque el técnico lo recibe para saber qué
  * corregir. Si el documento sale de una inspección, esta vuelve a la app del técnico.
  */
-export function DialogoObservacion({ enviando, errorMotivo, onConfirmar, onVolver }: Props) {
+export function DialogoObservacion({ enviando, textos = TEXTOS_OBSERVACION, errorMotivo, onConfirmar, onVolver }: Props) {
   const id = useId();
   const [motivo, setMotivo] = useState('');
   const [errorLocal, setErrorLocal] = useState<string | undefined>(undefined);
@@ -34,13 +52,13 @@ export function DialogoObservacion({ enviando, errorMotivo, onConfirmar, onVolve
   return (
     <div className="documento-confirmacion" role="dialog" aria-labelledby={`${id}-titulo`}>
       <p id={`${id}-titulo`} className="documento-confirmacion__titulo">
-        Observar y devolver al técnico
+        {textos.titulo}
       </p>
       <Campo
         id={`${id}-motivo`}
-        label="Motivo de la observación"
+        label={textos.etiqueta}
         error={error}
-        ayuda="El técnico lo verá en la app para corregir; queda en el historial."
+        ayuda={textos.ayuda}
         ancho="completo"
       >
         <textarea
@@ -52,7 +70,7 @@ export function DialogoObservacion({ enviando, errorMotivo, onConfirmar, onVolve
             setMotivo(e.target.value);
             setErrorLocal(undefined);
           }}
-          placeholder="Qué debe corregir el técnico…"
+          placeholder={textos.placeholder}
         />
       </Campo>
       <div className="documento-confirmacion__botones">
@@ -60,7 +78,7 @@ export function DialogoObservacion({ enviando, errorMotivo, onConfirmar, onVolve
           Volver
         </Button>
         <Button type="button" onClick={enviar} disabled={enviando}>
-          Confirmar observación
+          {textos.confirmar}
         </Button>
       </div>
     </div>

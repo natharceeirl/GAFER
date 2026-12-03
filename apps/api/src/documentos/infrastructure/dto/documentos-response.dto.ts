@@ -112,6 +112,51 @@ export class PdfDocumentoResponseDto {
     description: 'Huella SHA-256 (hex) del PDF emitido; nulo hasta que se genere. El PDF aprobado no se regenera.',
   })
   sha256!: string | null;
+
+  @ApiProperty({ example: 1, description: 'Versión del PDF vigente: sube cada vez que el Administrador reabre el documento con un PDF emitido (GAF-51)' })
+  version!: number;
+}
+
+export class ActorResumenResponseDto {
+  @ApiProperty({ example: 'SUP.UNO' })
+  usuario!: string;
+
+  @ApiProperty({ example: 'SUPERVISOR' })
+  rol!: string;
+}
+
+export class VersionPdfResponseDto {
+  @ApiProperty({ example: 1 })
+  version!: number;
+
+  @ApiProperty({ example: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08', description: 'Huella SHA-256 original' })
+  sha256!: string;
+
+  @ApiProperty({ nullable: true, type: String, example: '2026-11-24T15:00:00.000Z' })
+  generadoAt!: string | null;
+
+  @ApiProperty({ type: ActorResumenResponseDto, nullable: true, description: 'Quién aprobó esa versión' })
+  aprobadoPor!: ActorResumenResponseDto | null;
+
+  @ApiProperty({ type: ActorResumenResponseDto, description: 'Administrador que reabrió el documento' })
+  reemplazadoPor!: ActorResumenResponseDto;
+
+  @ApiProperty({ example: 'El cliente reporta un error en el lote del cebo' })
+  motivo!: string;
+
+  @ApiProperty({ example: '2026-11-25T10:00:00.000Z' })
+  reemplazadoAt!: string;
+}
+
+export class DocumentoReabiertoResponseDto {
+  @ApiProperty({ example: 'd1111111-1111-4111-8111-111111111111' })
+  id!: string;
+
+  @ApiProperty({ enum: ESTADOS, example: 'OBSERVADO' })
+  estado!: string;
+
+  @ApiProperty({ example: 2, description: 'Versión que tendrá el PDF de la próxima aprobación' })
+  versionPdf!: number;
 }
 
 export class PdfSolicitadoResponseDto {
@@ -128,4 +173,7 @@ export class DocumentoDetalleResponseDto extends DocumentoResumenResponseDto {
 
   @ApiProperty({ type: PdfDocumentoResponseDto })
   pdf!: PdfDocumentoResponseDto;
+
+  @ApiProperty({ type: [VersionPdfResponseDto], description: 'PDF anteriores (reemplazados al reabrir), de la más antigua a la más reciente' })
+  versionesPdf!: VersionPdfResponseDto[];
 }

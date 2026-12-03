@@ -23,6 +23,8 @@ import { EmitirInformeInspeccionUseCase } from './application/emitir-informe-ins
 import { INSPECCION_ORIGEN } from './domain/ports/inspeccion-origen.port';
 import { KyselyInspeccionOrigen } from './infrastructure/adapters/kysely-inspeccion-origen';
 import { ConsultarObservacionesInspeccionUseCase } from './application/consultar-observaciones-inspeccion.usecase';
+import { ReabrirDocumentoUseCase } from './application/reabrir-documento.usecase';
+import { ObtenerPdfVersionDocumentoUseCase } from './application/obtener-pdf-version-documento.usecase';
 
 @Module({
   controllers: [DocumentosController],
@@ -35,6 +37,8 @@ import { ConsultarObservacionesInspeccionUseCase } from './application/consultar
     ObtenerPdfDocumentoUseCase,
     EmitirInformeInspeccionUseCase,
     ConsultarObservacionesInspeccionUseCase,
+    ReabrirDocumentoUseCase,
+    ObtenerPdfVersionDocumentoUseCase,
     { provide: INSPECCION_ORIGEN, useClass: KyselyInspeccionOrigen },
     { provide: DOCUMENTO_PDF_DATOS, useClass: KyselyDocumentoPdfDatos },
     { provide: ALMACEN_PDF, useClass: AlmacenPdfS3 },

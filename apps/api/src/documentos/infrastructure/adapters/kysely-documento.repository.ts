@@ -9,6 +9,7 @@ import {
   DocumentoResumenLectura,
   FiltroDocumentos,
   ObservacionVigenteLectura,
+  VersionPdfAlmacenada,
 } from '../../domain/ports/documento.repository';
 import { ContextoTransaccional } from '../../domain/ports/numerador-correlativo.port';
 
@@ -32,6 +33,44 @@ export class KyselyDocumentoRepository implements DocumentoRepository {
 
   async guardar(documento: Documento, contexto?: ContextoTransaccional): Promise<void> {
     const guardarEn = async (ex: Ejecutor) => {
+      // GAF-51: el PDF reemplazado se archiva ANTES de liberar el vigente; la base (014) solo deja liberarlo si ya está
+      // archivado con su misma clave y huella. Una reapertura solo ocurre sobre un documento ya guardado.
+      const versiones = documento.vaciarVersionesPdfPendientes();
+      for (const v of versiones) {
+        await ex
+          .insertInto('documentos_versiones_pdf')
+          .values((eb) => ({
+            documento_id: documento.id,
+            version: v.version,
+            storage_key: v.storageKey,
+            sha256: v.sha256,
+            generado_at: v.generadoAt,
+            // Quién aprobó esa versión: la última aprobación registrada en el historial.
+            aprobado_por_usuario: eb
+              .selectFrom('documentos_transiciones')
+              .select('actor_usuario')
+              .where('documento_id', '=', documento.id)
+              .where('estado_nuevo', '=', 'APROBADO')
+              .orderBy('created_at', 'desc')
+              .orderBy('id', 'desc')
+              .limit(1),
+            aprobado_por_rol: eb
+              .selectFrom('documentos_transiciones')
+              .select('actor_rol')
+              .where('documento_id', '=', documento.id)
+              .where('estado_nuevo', '=', 'APROBADO')
+              .orderBy('created_at', 'desc')
+              .orderBy('id', 'desc')
+              .limit(1),
+            reemplazado_por_id: v.reemplazadoPor.id,
+            reemplazado_por_usuario: v.reemplazadoPor.usuario,
+            reemplazado_por_rol: v.reemplazadoPor.rol,
+            motivo: v.motivo,
+            created_at: v.fecha,
+          }))
+          .execute();
+      }
+
       await ex
         .insertInto('documentos')
         .values({
@@ -56,6 +95,7 @@ export class KyselyDocumentoRepository implements DocumentoRepository {
             pdf_error: documento.getPdf().error,
             pdf_intentos: documento.getPdf().intentos,
             pdf_sha256: documento.getPdf().sha256,
+            pdf_version: documento.getVersionPdf(),
             updated_at: sql<Date>`now()`,
           }),
         )
@@ -160,6 +200,7 @@ export class KyselyDocumentoRepository implements DocumentoRepository {
         intentos: fila.pdf_intentos,
         sha256: fila.pdf_sha256,
       },
+      versionPdf: fila.pdf_version,
       creadoPor: fila.creado_por_usuario ? { id: fila.creado_por_id, usuario: fila.creado_por_usuario, rol: '' } : null,
     });
   }
@@ -177,7 +218,7 @@ export class KyselyDocumentoRepository implements DocumentoRepository {
     if (!resumen) return null;
     const pdf = await this.db
       .selectFrom('documentos')
-      .select(['pdf_estado', 'pdf_generado_at', 'pdf_error', 'pdf_sha256'])
+      .select(['pdf_estado', 'pdf_generado_at', 'pdf_error', 'pdf_sha256', 'pdf_version'])
       .where('id', '=', id)
       .executeTakeFirstOrThrow();
     const filas = await this.db
@@ -187,9 +228,30 @@ export class KyselyDocumentoRepository implements DocumentoRepository {
       .orderBy('created_at', 'asc')
       .orderBy('id', 'asc')
       .execute();
+    const versiones = await this.db
+      .selectFrom('documentos_versiones_pdf')
+      .selectAll()
+      .where('documento_id', '=', id)
+      .orderBy('version', 'asc')
+      .execute();
     return {
       ...resumen,
-      pdf: { estado: pdf.pdf_estado, generadoAt: pdf.pdf_generado_at?.toISOString() ?? null, error: pdf.pdf_error, sha256: pdf.pdf_sha256 },
+      pdf: {
+        estado: pdf.pdf_estado,
+        generadoAt: pdf.pdf_generado_at?.toISOString() ?? null,
+        error: pdf.pdf_error,
+        sha256: pdf.pdf_sha256,
+        version: pdf.pdf_version,
+      },
+      versionesPdf: versiones.map((v) => ({
+        version: v.version,
+        sha256: v.sha256,
+        generadoAt: v.generado_at?.toISOString() ?? null,
+        aprobadoPor: v.aprobado_por_usuario ? { usuario: v.aprobado_por_usuario, rol: v.aprobado_por_rol ?? '' } : null,
+        reemplazadoPor: { usuario: v.reemplazado_por_usuario, rol: v.reemplazado_por_rol },
+        motivo: v.motivo,
+        reemplazadoAt: v.created_at.toISOString(),
+      })),
       transiciones: filas.map((f) => ({
         estadoAnterior: f.estado_anterior,
         estadoNuevo: f.estado_nuevo,
@@ -200,6 +262,17 @@ export class KyselyDocumentoRepository implements DocumentoRepository {
         fecha: f.created_at.toISOString(),
       })),
     };
+  }
+
+  async buscarVersionPdf(documentoId: string, version: number): Promise<VersionPdfAlmacenada | null> {
+    const fila = await this.db
+      .selectFrom('documentos_versiones_pdf as v')
+      .innerJoin('documentos as d', 'd.id', 'v.documento_id')
+      .select(['v.version as version', 'd.codigo as codigo', 'v.storage_key as storageKey', 'v.sha256 as sha256'])
+      .where('v.documento_id', '=', documentoId)
+      .where('v.version', '=', version)
+      .executeTakeFirst();
+    return fila ?? null;
   }
 
   private consultaResumen() {

@@ -359,4 +359,114 @@ describe('DocumentoDetailPage', () => {
       expect(screen.queryByRole('button', { name: 'Marcar como enviado' })).toBeNull();
     });
   });
+
+  describe('reabrir para modificar (GAF-51)', () => {
+    const MOTIVO = 'El cliente reporta un error en el lote del cebo';
+    const conPdf = () => aprobado({ estado: 'GENERADO', generadoAt: '2026-11-24T20:00:00.000Z', version: 1 });
+
+    async function abrirDialogo() {
+      fireEvent.click(await screen.findByRole('button', { name: 'Reabrir para modificar' }));
+      return screen.getByRole('dialog', { name: 'Reabrir el documento aprobado' });
+    }
+
+    it('solo el Administrador ve la acción; el Supervisor no', async () => {
+      simularApiDocumentos(fetchMock, { detalle: conPdf() });
+      montar('SUPERVISOR');
+      expect(await screen.findByRole('button', { name: 'Descargar PDF' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reabrir para modificar' })).toBeNull();
+      cleanup();
+
+      simularApiDocumentos(fetchMock, { detalle: conPdf() });
+      montar('ADMINISTRADOR');
+      expect(await screen.findByRole('button', { name: 'Reabrir para modificar' })).toBeInTheDocument();
+    });
+
+    it('no se ofrece en un documento en revisión ni mientras el PDF se genera', async () => {
+      simularApiDocumentos(fetchMock, { detalle: aprobado({ estado: 'GENERANDO' }) });
+      montar('ADMINISTRADOR');
+      expect(await screen.findByText(/El PDF se está preparando/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reabrir para modificar' })).toBeNull();
+      cleanup();
+
+      simularApiDocumentos(fetchMock);
+      montar('ADMINISTRADOR');
+      expect(await screen.findByRole('button', { name: 'Aprobar documento' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reabrir para modificar' })).toBeNull();
+    });
+
+    it('exige un motivo: con uno muy corto avisa y no llama al API', async () => {
+      simularApiDocumentos(fetchMock, { detalle: conPdf() });
+      montar('ADMINISTRADOR');
+      const dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la modificación'), { target: { value: ' corto ' } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar reapertura' }));
+
+      expect(within(dialogo).getByText('Indique un motivo de al menos 10 caracteres.')).toBeInTheDocument();
+      expect(llamadasApi(fetchMock, 'POST', '/reabrir')).toHaveLength(0);
+    });
+
+    it('con motivo reabre: avisa, queda Observado y lista el PDF anterior', async () => {
+      simularApiDocumentos(fetchMock, { detalle: conPdf() });
+      montar('ADMINISTRADOR');
+      const dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la modificación'), { target: { value: `  ${MOTIVO}  ` } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar reapertura' }));
+
+      expect(await screen.findByText(/Documento reabierto para modificar/)).toBeInTheDocument();
+      const [post] = llamadasApi(fetchMock, 'POST', '/reabrir');
+      expect(JSON.parse(post[1].body)).toEqual({ motivo: MOTIVO });
+      const versiones = (await screen.findByRole('heading', { name: 'Versiones anteriores del PDF' })).closest('section') as HTMLElement;
+      const items = within(versiones).getAllByRole('listitem');
+      expect(items).toHaveLength(1);
+      expect(items[0]).toHaveTextContent('Versión 1');
+      expect(items[0]).toHaveTextContent(MOTIVO);
+      expect(items[0]).toHaveTextContent('ADM.UNO · Administrador');
+      expect(items[0]).toHaveTextContent('aaaaaaaaaaaa');
+      expect(screen.queryByRole('button', { name: 'Reabrir para modificar' })).toBeNull();
+    });
+
+    it('el error del servidor sobre el motivo se muestra en el campo; otro error, como alerta', async () => {
+      simularApiDocumentos(fetchMock, {
+        detalle: conPdf(),
+        reabrir: json(400, { message: 'Validation failed', errors: [{ path: 'motivo', message: 'El motivo es obligatorio para reabrir el documento (mínimo 10 caracteres)' }] }),
+      });
+      montar('ADMINISTRADOR');
+      let dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la modificación'), { target: { value: MOTIVO } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar reapertura' }));
+      expect(await within(dialogo).findByText(/El motivo es obligatorio para reabrir el documento/)).toBeInTheDocument();
+      cleanup();
+
+      simularApiDocumentos(fetchMock, { detalle: conPdf(), reabrir: json(409, { message: 'El PDF del documento se está generando: espere a que termine para reabrirlo' }) });
+      montar('ADMINISTRADOR');
+      dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la modificación'), { target: { value: MOTIVO } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar reapertura' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('se está generando');
+    });
+
+    it('descarga una versión anterior del PDF con su número de versión en el nombre', async () => {
+      const detalle = {
+        ...detalleApi({ estado: 'OBSERVADO' }, { version: 2 }),
+        versionesPdf: [
+          {
+            version: 1,
+            sha256: 'b'.repeat(64),
+            generadoAt: '2026-11-24T20:00:00.000Z',
+            aprobadoPor: { usuario: 'SUP.UNO', rol: 'SUPERVISOR' },
+            reemplazadoPor: { usuario: 'ADM.UNO', rol: 'ADMINISTRADOR' },
+            motivo: MOTIVO,
+            reemplazadoAt: '2026-11-25T09:00:00.000Z',
+          },
+        ],
+      };
+      simularApiDocumentos(fetchMock, { detalle });
+      montar('SUPERVISOR');
+      fireEvent.click(await screen.findByRole('button', { name: 'Descargar versión 1' }));
+
+      await waitFor(() => expect(guardar).toHaveBeenCalledTimes(1));
+      expect(guardar.mock.calls[0][1]).toBe('INFORME-KALLPA-014-2026-v1.pdf');
+      expect(llamadasApi(fetchMock, 'GET', '/pdf/versiones/1')).toHaveLength(1);
+    });
+  });
 });

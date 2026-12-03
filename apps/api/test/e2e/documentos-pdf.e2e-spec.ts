@@ -77,7 +77,7 @@ describe('PDF del documento: API y datos (GAF-54, GAF-55)', () => {
       await transicionar(id, 'APROBADO');
       expect(t.cola.trabajos).toEqual([id]);
       const detalle = await http.get(`/documentos/${id}`, autorizacion('SUPERVISOR'));
-      expect(detalle.body.pdf).toEqual({ estado: 'PENDIENTE', generadoAt: null, error: null, sha256: null });
+      expect(detalle.body.pdf).toEqual({ estado: 'PENDIENTE', generadoAt: null, error: null, sha256: null, version: 1 });
     });
 
     it('si Redis está caído la aprobación responde 201 y el error del PDF queda visible', async () => {
