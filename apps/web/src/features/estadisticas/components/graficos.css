@@ -111,10 +111,6 @@
   align-items: center;
   gap: 6px;
 }
-.graf-leyenda__unidad {
-  margin-left: auto;
-  color: var(--gf-ink-faint);
-}
 .graf-muestra {
   display: inline-block;
   width: 12px;

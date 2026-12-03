@@ -173,4 +173,15 @@ describe('Database Migration and Schema Configuration (T2.1)', () => {
     expect(down.sql).toContain('DROP TABLE IF EXISTS documentos_versiones_pdf');
     expect(down.sql).toContain('DROP COLUMN IF EXISTS pdf_version');
   });
+
+  it('015 versiona la imagen del plano y sus ubicaciones de forma idempotente (GAF-101)', async () => {
+    const up = (await leerMigraciones('up')).find((m) => m.nombre === '015_plano_imagen.up.sql')!;
+    const down = (await leerMigraciones('down')).find((m) => m.nombre === '015_plano_imagen.down.sql')!;
+    expect(up.sql).toContain('CREATE TABLE IF NOT EXISTS planos_imagenes');
+    expect(up.sql).toContain('CREATE TABLE IF NOT EXISTS planos_imagen_ubicaciones');
+    expect(up.sql).toContain('DROP TRIGGER IF EXISTS trg_planos_imagenes_inmutable');
+    expect(up.sql).toContain('DROP TRIGGER IF EXISTS trg_ubicacion_sobre_imagen_vigente');
+    expect(down.sql).toContain('DROP TABLE IF EXISTS planos_imagen_ubicaciones');
+    expect(down.sql).toContain('DROP TABLE IF EXISTS planos_imagenes');
+  });
 });
