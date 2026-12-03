@@ -6,15 +6,15 @@ import type { DatosCliente } from '../model/validaciones';
 const GIROS = ['Alimentos', 'Energía', 'Salud'];
 
 const existente: DatosCliente = {
-  razonSocial: 'Kallpa Energía S.A.',
+  razonSocial: 'Kappa Energía S.A.',
   ruc: '20512345678',
-  codigoCorto: 'KALLPA',
+  codigoCorto: 'KAPPA',
   direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
   giro: 'Energía',
-  contactoNombre: 'Rosa Contreras',
+  contactoNombre: 'Rosa Quiroz',
   contactoCargo: 'Jefa de Planta',
   contactoTelefono: '959 214 380',
-  contactoCorreo: 'rcontreras@kallpa.pe',
+  contactoCorreo: 'rquiroz@kappa.pe',
   estado: 'ACTIVO',
 };
 
@@ -23,15 +23,15 @@ function escribir(etiqueta: string, valor: string) {
 }
 
 function completarAlta() {
-  escribir('Razón social', 'Molinos del Sur S.A.C.');
+  escribir('Razón social', 'Muestra Alimentos S.A.C.');
   escribir('RUC', '20611122233');
-  escribir('Código corto', 'molisur');
+  escribir('Código corto', 'muestra');
   escribir('Dirección fiscal', 'Av. Ejército 101');
   escribir('Giro del negocio', 'Alimentos');
   escribir('Nombre', 'Carla Pinto');
   escribir('Cargo', 'Jefa de Calidad');
   escribir('Teléfono', '959 123 456');
-  escribir('Correo', 'cpinto@molisur.pe');
+  escribir('Correo', 'cpinto@muestra.pe');
 }
 
 function enviar(texto: string) {
@@ -48,7 +48,7 @@ describe('NuevoClientePage — alta', () => {
     enviar('Registrar cliente');
 
     expect(onRegistrar).toHaveBeenCalledTimes(1);
-    expect(onRegistrar.mock.calls[0][0]).toMatchObject({ ruc: '20611122233', codigoCorto: 'MOLISUR', giro: 'Alimentos', estado: 'ACTIVO' });
+    expect(onRegistrar.mock.calls[0][0]).toMatchObject({ ruc: '20611122233', codigoCorto: 'MUESTRA', giro: 'Alimentos', estado: 'ACTIVO' });
     expect(onRegistrar.mock.calls[0][1]).toBe(60);
   });
 
@@ -120,7 +120,7 @@ describe('NuevoClientePage — edición de la ficha', () => {
     expect(screen.getByLabelText('RUC')).toBeDisabled();
     expect(screen.getByLabelText('RUC')).toHaveValue('20512345678');
     expect(screen.getByLabelText('Código corto')).toBeDisabled();
-    expect(screen.getByLabelText('Código corto')).toHaveValue('KALLPA');
+    expect(screen.getByLabelText('Código corto')).toHaveValue('KAPPA');
     expect(screen.getByLabelText('Avisar el vencimiento del certificado con')).toHaveValue('45');
     expect(screen.getByRole('radiogroup', { name: 'Estado' })).toBeInTheDocument();
   });
@@ -129,11 +129,11 @@ describe('NuevoClientePage — edición de la ficha', () => {
     const onRegistrar = vi.fn();
     render(<NuevoClientePage giros={GIROS} inicial={existente} onRegistrar={onRegistrar} onCancelar={() => {}} />);
 
-    escribir('Razón social', 'Kallpa Energía S.A.C.');
+    escribir('Razón social', 'Kappa Energía S.A.C.');
     fireEvent.click(screen.getByRole('radio', { name: 'Inactivo' }));
     enviar('Guardar ficha');
 
-    expect(onRegistrar.mock.calls[0][0]).toMatchObject({ razonSocial: 'Kallpa Energía S.A.C.', ruc: '20512345678', estado: 'INACTIVO' });
+    expect(onRegistrar.mock.calls[0][0]).toMatchObject({ razonSocial: 'Kappa Energía S.A.C.', ruc: '20512345678', estado: 'INACTIVO' });
   });
 
   it('conserva un giro que ya no está en el catálogo para no perderlo al guardar', () => {

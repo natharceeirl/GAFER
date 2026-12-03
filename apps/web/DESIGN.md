@@ -160,12 +160,12 @@ A full dark-mode mirror exists via `prefers-color-scheme`, remapping every token
 - **Title** (Archivo, 800, 15px, uppercase, 0.03em tracking): compartment/section titles (`.compartimento__titulo`, `.dashboard-section__title`).
 - **Body** (Archivo, 400–600, 13–15px): running UI text, table cells, form inputs.
 - **Stamp** (Big Shoulders Display, 800, uppercase, 0.06–0.08em tracking): `StateStamp`, `Badge`, `CancelledStampOverlay` text only — never page prose.
-- **Code/Mono** (JetBrains Mono, 400–600, 12–13px): ticket codes (`INFORME-KALLPA-014-2026`), station icon numerals, tabular numeric counts (`.tabular` applies `font-variant-numeric: tabular-nums` to the UI font for counts; JetBrains Mono is reserved for actual codes, not all numerals).
+- **Code/Mono** (JetBrains Mono, 400–600, 12–13px): ticket codes (`INFORME-KAPPA-014-2026`), station icon numerals, tabular numeric counts (`.tabular` applies `font-variant-numeric: tabular-nums` to the UI font for counts; JetBrains Mono is reserved for actual codes, not all numerals).
 
 ### Named Rules
 **The Stamp-Face Containment Rule.** Big Shoulders Display renders only inside `StateStamp`, `Badge`, and `CancelledStampOverlay` (plus the station-tag icon numeral, which uses mono, not stamp). It never appears on a page heading, section title, or body copy — a defect from an earlier build pass, corrected before this documentation. Do not reintroduce the display face into running headings.
 
-**The Ticket-Code Rule.** Any human-facing correlativo or ticket identifier (`INFORME-KALLPA-014-2026`) renders in JetBrains Mono at reduced size and faint ink color — it reads as a stamped-on serial number, distinct from both prose and stamp text.
+**The Ticket-Code Rule.** Any human-facing correlativo or ticket identifier (`INFORME-KAPPA-014-2026`) renders in JetBrains Mono at reduced size and faint ink color — it reads as a stamped-on serial number, distinct from both prose and stamp text.
 
 ## Layout
 

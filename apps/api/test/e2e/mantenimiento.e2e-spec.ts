@@ -201,13 +201,13 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       const clienteRes = await http.post('/mantenimiento/clientes', {
         razonSocial: 'Agroexportadora del Sur S.A.',
         ruc: '20509998887',
-        codigoCorto: 'AGROSUR',
+        codigoCorto: 'AGRODEMO',
         direccionFiscal: 'Valle de Tambo',
         giroNegocio: 'Agrícola',
         contactoNombre: 'Hugo Paz',
         contactoCargo: 'Gerente',
         contactoTelefono: '958777666',
-        contactoCorreo: 'hpaz@agrosur.pe',
+        contactoCorreo: 'hpaz@agrodemo.pe',
       });
       const clienteId = clienteRes.body.id;
 
@@ -466,10 +466,10 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         codigoCorto: 'AGROCAM',
         direccionFiscal: 'Av. Camana 100',
         giroNegocio: 'Agroindustria',
-        contactoNombre: 'Rosa Huaman',
+        contactoNombre: 'Rosa Quiroz',
         contactoCargo: 'Jefa de Planta',
         contactoTelefono: '954111222',
-        contactoCorreo: 'rhuaman@agrocam.pe',
+        contactoCorreo: 'rquiroz@agrodemo.pe',
       });
       const sede = await http.post('/mantenimiento/proyectos', {
         clienteId: cliente.body.id,
@@ -478,7 +478,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         distrito: 'Camana',
         provincia: 'Camana',
         departamento: 'Arequipa',
-        contactoNombre: 'Rosa Huaman',
+        contactoNombre: 'Rosa Quiroz',
         contactoCargo: 'Jefa de Planta',
         contactoTelefono: '954111222',
         montoPresupuestado: 25000.5,
@@ -614,7 +614,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         fichaTecnicaKey: 'insumos/fichas/cipermetrina.pdf',
         hojaMsdsKey: 'insumos/msds/cipermetrina.pdf',
         resolucionKey: 'insumos/resoluciones/rd-001.pdf',
-        proveedor: 'Bayer S.A.',
+        proveedor: 'Proveedor Demo S.A.',
       });
       expect(crearRes.status).toBe(201);
       const insumoId = crearRes.body.id;
@@ -901,10 +901,10 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       const crearSupRes = await http.post('/mantenimiento/personal', {
         dni: '45892312',
         nombres: 'Daniel',
-        apellidos: 'Amamani Cruz',
+        apellidos: 'Rivas Cruz',
         cargo: 'SUPERVISOR',
         telefono: '958111222',
-        usuario: 'DAMAMANI_NEW',
+        usuario: 'DRIVAS_NEW',
       });
       expect(crearSupRes.status).toBe(201);
       const supervisorId = crearSupRes.body.id;
@@ -916,10 +916,10 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       const porIdRes = await http.get(`/mantenimiento/personal/${supervisorId}`);
       expect(porIdRes.status).toBe(200);
       expect(porIdRes.body.dni).toBe('45892312');
-      expect(porIdRes.body.usuario).toBe('DAMAMANI_NEW');
+      expect(porIdRes.body.usuario).toBe('DRIVAS_NEW');
 
       // 3. Listar personal
-      const listaRes = await http.get('/mantenimiento/personal?busqueda=Amamani');
+      const listaRes = await http.get('/mantenimiento/personal?busqueda=Rivas');
       expect(listaRes.status).toBe(200);
       expect(listaRes.body.total).toBe(1);
       expect(listaRes.body.items[0].id).toBe(supervisorId);
@@ -935,15 +935,15 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
 
       // 5. Sin clave guardada no hay sesión; con la clave (db:crear-usuario) sí
       const loginSinClaveRes = await http.post('/auth/login', {
-        usuario: 'DAMAMANI_NEW',
+        usuario: 'DRIVAS_NEW',
         clave: CLAVE_PRUEBA,
         cliente: 'web',
       });
       expect(loginSinClaveRes.status).toBe(401);
 
-      await asignarClavePrueba(t.db, 'DAMAMANI_NEW');
+      await asignarClavePrueba(t.db, 'DRIVAS_NEW');
       const loginRes = await http.post('/auth/login', {
-        usuario: 'DAMAMANI_NEW',
+        usuario: 'DRIVAS_NEW',
         clave: CLAVE_PRUEBA,
         cliente: 'web',
       });
@@ -957,7 +957,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       expect(desactRes.body.estado).toBe('INACTIVO');
 
       const loginInactivoRes = await http.post('/auth/login', {
-        usuario: 'DAMAMANI_NEW',
+        usuario: 'DRIVAS_NEW',
         clave: CLAVE_PRUEBA,
         cliente: 'web',
       });
@@ -1013,7 +1013,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       const personalId = crearRes.body.id;
 
       // 1. Asignar clave vía PATCH /personal/:id/clave
-      const adminAuth = await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'R.AGARATE');
+      const adminAuth = await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'R.SALAS');
       const claveRes = await http.patch(
         `/mantenimiento/personal/${personalId}/clave`,
         {
@@ -1103,7 +1103,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
             'MOSCA DOMESTICA (Musca domestica)',
           ],
         },
-        await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'R.AGARATE'),
+        await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'R.SALAS'),
       );
       expect(resPut.status).toBe(200);
       expect(resPut.body.items).toEqual([
@@ -1120,7 +1120,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       const resPostItem = await http.post(
         '/mantenimiento/catalogos-texto/hallazgos/items',
         { item: 'ROEDOR DE TECHO (Rattus rattus)' },
-        await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'R.AGARATE'),
+        await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'R.SALAS'),
       );
       expect(resPostItem.status).toBe(201);
       expect(resPostItem.body.items).toHaveLength(3);
@@ -1148,7 +1148,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       const resGet = await http.get('/mantenimiento/configuracion');
       expect(resGet.status).toBe(200);
       expect(resGet.body.id).toBe('global');
-      expect(resGet.body.director.nombre).toBe('Ing. Carlos Medina Ruiz');
+      expect(resGet.body.director.nombre).toBe('Ing. Director Demo');
       expect(resGet.body.director.cip).toBe('84512');
       expect(resGet.body.resolucionSanitaria).toBe('0023-2024-DESA/MINSA');
 
@@ -1169,14 +1169,14 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         '/mantenimiento/configuracion',
         {
           director: {
-            nombre: 'Ing. Carlos Medina Ruiz',
+            nombre: 'Ing. Director Demo',
             cip: '84512',
             firma: firmaMock,
           },
           resolucionSanitaria: '0023-2024-DESA/MINSA',
           parametros: { diasVigenciaCertificado: 30, versionPlantilla: '2.0' },
         },
-        await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'R.AGARATE'),
+        await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'R.SALAS'),
       );
       expect(resPatchOk.status).toBe(200);
       expect(resPatchOk.body.director.firma).toBe(firmaMock);
@@ -1196,7 +1196,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         {
           director: null,
         },
-        await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'R.AGARATE'),
+        await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'R.SALAS'),
       );
       expect(resPatchNull.status).toBe(200);
       expect(resPatchNull.body.director).toBeNull();
@@ -1303,7 +1303,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         catalogos: {
           hallazgos: ['CUCARACHA HISTORICA', 'MOSCA HISTORICA'],
           directorTecnico: {
-            nombre: 'Ing. Carlos Medina Ruiz (Histórico)',
+            nombre: 'Ing. Director Demo (Histórico)',
             cip: '84512',
           },
         },
@@ -1338,7 +1338,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         'MOSCA HISTORICA',
       ]);
       expect(snapshotParseado.catalogos.directorTecnico.nombre).toBe(
-        'Ing. Carlos Medina Ruiz (Histórico)',
+        'Ing. Director Demo (Histórico)',
       );
       expect(snapshotEnBd).not.toContain('VECTOR MODERNO 2026');
       expect(snapshotEnBd).not.toContain('Ing. Nuevo Director 2027');

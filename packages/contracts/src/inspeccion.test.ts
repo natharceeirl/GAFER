@@ -61,7 +61,7 @@ describe('EstadoInspeccionSchema', () => {
 const inspeccion = {
   id,
   servicioId: '22222222-2222-2222-2222-222222222222',
-  codigoInspeccion: 'GAFER-2026-KALLPA-001',
+  codigoInspeccion: 'GAFER-2026-KAPPA-001',
   estado: 'BORRADOR',
   versionSync: 1,
   fechaEjecucion: '2026-09-28',
@@ -141,7 +141,7 @@ describe('ResumenServicioTecnicoSchema (GAF-104)', () => {
     const resumen = {
       id,
       servicioId: '22222222-2222-2222-2222-222222222222',
-      codigoInspeccion: 'GAFER-2026-KALLPA-001',
+      codigoInspeccion: 'GAFER-2026-KAPPA-001',
       estado: 'CERRADO',
       versionSync: 2,
       fechaEjecucion: '2026-09-28',
@@ -160,7 +160,7 @@ describe('ResumenServicioTecnicoSchema (GAF-104)', () => {
     const base = {
       id,
       servicioId: '22222222-2222-2222-2222-222222222222',
-      codigoInspeccion: 'GAFER-2026-KALLPA-001',
+      codigoInspeccion: 'GAFER-2026-KAPPA-001',
       estado: 'CERRADO',
       versionSync: 2,
       fechaEjecucion: '2026-09-28',
@@ -179,7 +179,7 @@ describe('ObservacionInspeccionSchema (GAF-48: devolución al técnico)', () => 
     fecha: '2026-12-02T15:30:00.000Z',
     autor: { usuario: 'SUP.UNO', rol: 'SUPERVISOR' },
     documentoId: '44444444-4444-4444-8444-444444444444',
-    documentoCodigo: 'INFORME-KALLPA-001-2026',
+    documentoCodigo: 'INFORME-KAPPA-001-2026',
   };
   it('acepta una observación completa', () => expect(ObservacionInspeccionSchema.safeParse(observacion).success).toBe(true));
   it('rechaza un motivo vacío y una fecha que no es ISO 8601', () => {
@@ -194,7 +194,7 @@ describe('ObservacionInspeccionSchema (GAF-48: devolución al técnico)', () => 
     const resumen = {
       id,
       servicioId: '22222222-2222-2222-2222-222222222222',
-      codigoInspeccion: 'GAFER-2026-KALLPA-001',
+      codigoInspeccion: 'GAFER-2026-KAPPA-001',
       estado: 'OBSERVADO',
       versionSync: 3,
       fechaEjecucion: '2026-09-28',

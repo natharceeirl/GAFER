@@ -188,18 +188,18 @@ describe('MantenimientoPage', () => {
       expect(screen.getByText(/La clave de acceso no se define en esta pantalla/)).toBeInTheDocument();
       escribir('DNI', '45892312');
       escribir('Nombres', 'Marco Antonio');
-      escribir('Apellidos', 'Ipusari Quispe');
+      escribir('Apellidos', 'Ponce Quispe');
       escribir('Cargo', 'TECNICO_OPERADOR');
       escribir('Teléfono', '958123456');
       fireEvent.click(screen.getByRole('button', { name: 'Registrar persona' }));
 
       expect(await screen.findByText('Persona registrada.')).toBeInTheDocument();
-      const fila = screen.getByText('Marco Antonio Ipusari Quispe').closest('tr') as HTMLElement;
+      const fila = screen.getByText('Marco Antonio Ponce Quispe').closest('tr') as HTMLElement;
       expect(within(fila).getByText('Técnico Operador')).toBeInTheDocument();
       expect(llamadasA(fetchMock, 'POST', '/personal')[0].cuerpo).toEqual({
         dni: '45892312',
         nombres: 'Marco Antonio',
-        apellidos: 'Ipusari Quispe',
+        apellidos: 'Ponce Quispe',
         cargo: 'TECNICO_OPERADOR',
         telefono: '958123456',
         usuario: null,
@@ -270,11 +270,11 @@ describe('MantenimientoPage', () => {
 
       irA('Equipos');
       fireEvent.click(await screen.findByRole('button', { name: 'Editar equipo Equipo 1' }));
-      escribir('Marca y modelo (opcional)', 'Jacto XP-20');
+      escribir('Marca y modelo (opcional)', 'Modelo XP-20');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar equipo' }));
 
       expect(await screen.findByText('Equipo actualizado.')).toBeInTheDocument();
-      expect(screen.getByText('Jacto XP-20')).toBeInTheDocument();
+      expect(screen.getByText('Modelo XP-20')).toBeInTheDocument();
     });
 
     it('al volver de un formulario conserva la sección en la que estaba', async () => {

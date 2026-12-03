@@ -13,7 +13,7 @@ const ACTOR = { id: '11111111-1111-4111-8111-111111111111', usuario: 'SUP.UNO', 
 function montar() {
   const repo = new DocumentoRepositoryMemory();
   const numerador = new NumeradorCorrelativoMemory();
-  const clientes = new ClienteCodigoMemory({ 'cli-1': 'KALLPA', 'cli-2': 'SAMAY' });
+  const clientes = new ClienteCodigoMemory({ 'cli-1': 'KAPPA', 'cli-2': 'SIGMA' });
   const tx = new TransaccionMemory();
   return {
     repo,
@@ -33,8 +33,8 @@ describe('CrearDocumentoUseCase', () => {
     const d = await crear.ejecutar('cli-2', 'INFORME', ACTOR);
 
     expect([a.numeroCorrelativo, b.numeroCorrelativo, c.numeroCorrelativo, d.numeroCorrelativo]).toEqual([1, 2, 1, 1]);
-    expect(a.codigo).toMatch(/^INFORME-KALLPA-001-\d{4}$/);
-    expect(d.codigo).toMatch(/^INFORME-SAMAY-001-\d{4}$/);
+    expect(a.codigo).toMatch(/^INFORME-KAPPA-001-\d{4}$/);
+    expect(d.codigo).toMatch(/^INFORME-SIGMA-001-\d{4}$/);
 
     const detalle = await obtener.ejecutar(a.id);
     expect(detalle.transiciones).toHaveLength(1);

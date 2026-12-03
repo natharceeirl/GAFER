@@ -12,8 +12,8 @@ const PERIODO = { desde: '2026-11-01', hasta: '2026-11-30' };
 function cliente(parcial: Partial<ResumenClienteDatos> = {}): ResumenClienteDatos {
   return {
     clienteId: '11111111-1111-4111-8111-111111111111',
-    codigoCorto: 'KALLPA',
-    razonSocial: 'Kallpa Energía S.A.',
+    codigoCorto: 'KAPPA',
+    razonSocial: 'Kappa Energía S.A.',
     ultimoServicio: '2026-11-10',
     proximaVisita: '2026-11-25',
     proximoVencimiento: '2026-12-10',
@@ -45,15 +45,15 @@ function repo(datos: { clientes?: ResumenClienteDatos[]; actividad?: ActividadTe
 
 describe('ObtenerResumenClientesUseCase (GAF-71)', () => {
   it('consulta el período con la fecha de hoy y calcula el cumplimiento en porcentaje entero', async () => {
-    const r = repo({ clientes: [cliente(), cliente({ clienteId: 'otro', codigoCorto: 'SAMAY', visitasProgramadas: 3, visitasEjecutadas: 2 })] });
+    const r = repo({ clientes: [cliente(), cliente({ clienteId: 'otro', codigoCorto: 'SIGMA', visitasProgramadas: 3, visitasEjecutadas: 2 })] });
     const resultado = await new ObtenerResumenClientesUseCase(r).ejecutar(PERIODO, HOY);
 
     expect(r.resumenClientes).toHaveBeenCalledWith({ ...PERIODO, hoy: HOY });
     expect(resultado.desde).toBe(PERIODO.desde);
     expect(resultado.hasta).toBe(PERIODO.hasta);
     expect(resultado.clientes.map((c) => [c.codigoCorto, c.cumplimiento])).toEqual([
-      ['KALLPA', 75],
-      ['SAMAY', 67],
+      ['KAPPA', 75],
+      ['SIGMA', 67],
     ]);
   });
 

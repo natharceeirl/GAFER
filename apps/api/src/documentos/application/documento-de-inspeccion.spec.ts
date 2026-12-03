@@ -17,10 +17,10 @@ const SUPERVISOR = { id: '11111111-1111-4111-8111-111111111111', usuario: 'SUP.U
 function montar() {
   const repo = new DocumentoRepositoryMemory();
   const numerador = new NumeradorCorrelativoMemory();
-  const clientes = new ClienteCodigoMemory({ 'cli-1': 'KALLPA', 'cli-2': 'SAMAY' });
+  const clientes = new ClienteCodigoMemory({ 'cli-1': 'KAPPA', 'cli-2': 'SIGMA' });
   const inspecciones = new InspeccionOrigenMemory();
-  inspecciones.agregar({ id: 'insp-cerrada', codigo: 'GAFER-2026-KALLPA-001', clienteId: 'cli-1', proyectoId: 'proy-1', estado: 'CERRADO' });
-  inspecciones.agregar({ id: 'insp-abierta', codigo: 'GAFER-2026-KALLPA-002', clienteId: 'cli-1', proyectoId: 'proy-1', estado: 'BORRADOR' });
+  inspecciones.agregar({ id: 'insp-cerrada', codigo: 'GAFER-2026-KAPPA-001', clienteId: 'cli-1', proyectoId: 'proy-1', estado: 'CERRADO' });
+  inspecciones.agregar({ id: 'insp-abierta', codigo: 'GAFER-2026-KAPPA-002', clienteId: 'cli-1', proyectoId: 'proy-1', estado: 'BORRADOR' });
   const tx = new TransaccionMemory();
   const crear = new CrearDocumentoUseCase(repo, numerador, clientes, tx, inspecciones);
   return {
@@ -65,7 +65,7 @@ describe('Observar el informe de una inspección (GAF-48: devolución al técnic
   it('si la inspección ya no está cerrada (409), el documento no queda observado', async () => {
     const { emitir, transicionar, inspecciones, obtener } = montar();
     const doc = await emitir.ejecutar('insp-cerrada', TECNICO);
-    inspecciones.agregar({ id: 'insp-cerrada', codigo: 'GAFER-2026-KALLPA-001', clienteId: 'cli-1', proyectoId: 'proy-1', estado: 'APROBADO' });
+    inspecciones.agregar({ id: 'insp-cerrada', codigo: 'GAFER-2026-KAPPA-001', clienteId: 'cli-1', proyectoId: 'proy-1', estado: 'APROBADO' });
 
     await expect(transicionar.ejecutar(doc.id, 'OBSERVADO', SUPERVISOR, MOTIVO)).rejects.toThrow(ConflictException);
 
@@ -89,7 +89,7 @@ describe('Observar el informe de una inspección (GAF-48: devolución al técnic
     const original = await emitir.ejecutar('insp-cerrada', TECNICO);
     await transicionar.ejecutar(original.id, 'OBSERVADO', SUPERVISOR, MOTIVO);
     // El técnico corrige y cierra de nuevo (Operaciones deja la inspección en CERRADO y vuelve a emitir).
-    inspecciones.agregar({ id: 'insp-cerrada', codigo: 'GAFER-2026-KALLPA-001', clienteId: 'cli-1', proyectoId: 'proy-1', estado: 'CERRADO' });
+    inspecciones.agregar({ id: 'insp-cerrada', codigo: 'GAFER-2026-KAPPA-001', clienteId: 'cli-1', proyectoId: 'proy-1', estado: 'CERRADO' });
 
     const reenviado = await emitir.ejecutar('insp-cerrada', TECNICO);
 
@@ -103,7 +103,7 @@ describe('Observar el informe de una inspección (GAF-48: devolución al técnic
       ['ENVIADO_A_REVISION', 'OBSERVADO', 'SUP.UNO'],
       ['OBSERVADO', 'ENVIADO_A_REVISION', 'TEC.UNO'],
     ]);
-    expect(historial.at(-1)?.motivo).toContain('GAFER-2026-KALLPA-001');
+    expect(historial.at(-1)?.motivo).toContain('GAFER-2026-KAPPA-001');
     expect((await crear.ejecutar('cli-1', 'INFORME', SUPERVISOR)).numeroCorrelativo).toBe(2);
   });
 });
@@ -130,7 +130,7 @@ describe('ConsultarObservacionesInspeccionUseCase (lo que ve el técnico)', () =
     const { emitir, transicionar, inspecciones, observaciones } = montar();
     const doc = await emitir.ejecutar('insp-cerrada', TECNICO);
     await transicionar.ejecutar(doc.id, 'OBSERVADO', SUPERVISOR, MOTIVO);
-    inspecciones.agregar({ id: 'insp-cerrada', codigo: 'GAFER-2026-KALLPA-001', clienteId: 'cli-1', proyectoId: 'proy-1', estado: 'CERRADO' });
+    inspecciones.agregar({ id: 'insp-cerrada', codigo: 'GAFER-2026-KAPPA-001', clienteId: 'cli-1', proyectoId: 'proy-1', estado: 'CERRADO' });
     await emitir.ejecutar('insp-cerrada', TECNICO);
 
     expect((await observaciones.ejecutar(['insp-cerrada'])).size).toBe(0);
@@ -146,7 +146,7 @@ describe('EmitirInformeInspeccionUseCase (cierre de la inspección)', () => {
 
     expect(emitido).toMatchObject({ tipo: 'INFORME', clienteId: 'cli-1', proyectoId: 'proy-1', inspeccionId: 'insp-cerrada' });
     expect(emitido.getEstado()).toBe('ENVIADO_A_REVISION');
-    expect(emitido.codigo).toMatch(/^INFORME-KALLPA-001-\d{4}$/);
+    expect(emitido.codigo).toMatch(/^INFORME-KAPPA-001-\d{4}$/);
     const cola = await listar.ejecutar({ estado: 'ENVIADO_A_REVISION' });
     expect(cola.map((d) => d.id)).toEqual([emitido.id]);
     const detalle = await obtener.ejecutar(emitido.id);
@@ -156,7 +156,7 @@ describe('EmitirInformeInspeccionUseCase (cierre de la inspección)', () => {
       ['BORRADOR', 'CERRADO', 'TEC.UNO'],
       ['CERRADO', 'ENVIADO_A_REVISION', 'TEC.UNO'],
     ]);
-    expect(detalle.transiciones[1].motivo).toContain('GAFER-2026-KALLPA-001');
+    expect(detalle.transiciones[1].motivo).toContain('GAFER-2026-KAPPA-001');
   });
 
   it('es idempotente: repetir devuelve el mismo documento y no consume otro número', async () => {

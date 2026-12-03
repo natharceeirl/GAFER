@@ -8,7 +8,7 @@ export class Cliente {
     private estado: EstadoActivoInactivo = 'ACTIVO',
   ) {
     if (!/^[A-Z0-9]{4,10}$/.test(codigoCorto)) {
-      throw new Error('El código corto debe tener 4 a 10 caracteres en mayúsculas (ej. KALLPA)');
+      throw new Error('El código corto debe tener 4 a 10 caracteres en mayúsculas (ej. KAPPA)');
     }
   }
 

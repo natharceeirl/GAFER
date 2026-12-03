@@ -32,13 +32,13 @@ describe('PersonalSeccion', () => {
   });
 
   it('muestra el personal con nombre completo y cargo con su etiqueta', async () => {
-    simularApiMantenimiento(fetchMock, crearEstadoApi({ personal: [personalApi(1, { nombres: 'Marco', apellidos: 'Ipusari', usuario: 'M.IPUSARI' })] }));
+    simularApiMantenimiento(fetchMock, crearEstadoApi({ personal: [personalApi(1, { nombres: 'Marco', apellidos: 'Ponce', usuario: 'M.PONCE' })] }));
     montar();
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando personal…');
-    const fila = (await screen.findByText('Marco Ipusari')).closest('tr') as HTMLElement;
+    const fila = (await screen.findByText('Marco Ponce')).closest('tr') as HTMLElement;
     expect(within(fila).getByText('Técnico Operador')).toBeInTheDocument();
-    expect(within(fila).getByText('M.IPUSARI')).toBeInTheDocument();
+    expect(within(fila).getByText('M.PONCE')).toBeInTheDocument();
     expect(within(fila).getByText('Activo')).toBeInTheDocument();
   });
 

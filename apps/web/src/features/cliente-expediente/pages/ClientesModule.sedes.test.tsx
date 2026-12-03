@@ -13,14 +13,14 @@ const EQUIPO = '22222222-2222-4222-8222-222222222222';
 
 const cliente = {
   id: CLIENTE,
-  razonSocial: 'Kallpa Energía S.A.',
+  razonSocial: 'Kappa Energía S.A.',
   ruc: '20512345678',
-  codigoCorto: 'KALLPA',
+  codigoCorto: 'KAPPA',
   estado: 'ACTIVO',
   giroNegocio: 'Energía',
-  contactoNombre: 'Rosa Contreras',
+  contactoNombre: 'Rosa Quiroz',
   contactoTelefono: '959 214 380',
-  contactoCorreo: 'rcontreras@kallpa.pe',
+  contactoCorreo: 'rquiroz@kappa.pe',
   direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
   contactoCargo: 'Jefa de Planta',
   camposExtra: { anticipacionAlertaDias: 45 },
@@ -191,7 +191,7 @@ function montar(rol: Rol = 'ADMINISTRADOR') {
 }
 
 async function abrirExpediente() {
-  fireEvent.click(await screen.findByRole('button', { name: /Kallpa Energía S\.A\./ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Kappa Energía S\.A\./ }));
   await screen.findByRole('heading', { name: 'Ficha del cliente' });
 }
 

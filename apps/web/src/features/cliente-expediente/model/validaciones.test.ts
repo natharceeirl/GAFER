@@ -10,15 +10,15 @@ import {
 } from './validaciones';
 
 const clienteValido: DatosCliente = {
-  razonSocial: 'Molinos del Sur S.A.C.',
+  razonSocial: 'Muestra Alimentos S.A.C.',
   ruc: '20611122233',
-  codigoCorto: 'MOLISUR',
+  codigoCorto: 'MUESTRA',
   direccionFiscal: 'Av. Ejército 101, Yanahuara',
   giro: 'Alimentos',
   contactoNombre: 'Carla Pinto',
   contactoCargo: 'Jefa de Calidad',
   contactoTelefono: '959 123 456',
-  contactoCorreo: 'cpinto@molisur.pe',
+  contactoCorreo: 'cpinto@muestra.pe',
   estado: 'ACTIVO',
 };
 
@@ -55,9 +55,9 @@ describe('validarCliente (§7.1)', () => {
 
   it('pide un código corto de 4 a 10 mayúsculas o números', () => {
     expect(validarCliente({ ...clienteValido, codigoCorto: 'MOL' }).codigoCorto).toBeDefined();
-    expect(validarCliente({ ...clienteValido, codigoCorto: 'MOLINOSDELSUR' }).codigoCorto).toBeDefined();
-    expect(validarCliente({ ...clienteValido, codigoCorto: 'MOLI_SUR' }).codigoCorto).toBeDefined();
-    expect(validarCliente({ ...clienteValido, codigoCorto: 'MOLISUR2' }).codigoCorto).toBeUndefined();
+    expect(validarCliente({ ...clienteValido, codigoCorto: 'MUESTRAALIMENTOS' }).codigoCorto).toBeDefined();
+    expect(validarCliente({ ...clienteValido, codigoCorto: 'MUES_TRA' }).codigoCorto).toBeDefined();
+    expect(validarCliente({ ...clienteValido, codigoCorto: 'MUESTRA2' }).codigoCorto).toBeUndefined();
   });
 
   it('valida el formato del correo y del teléfono', () => {
@@ -86,7 +86,7 @@ describe('validarCliente (§7.1)', () => {
 
 describe('normalizarCodigo', () => {
   it('pasa a mayúsculas y quita espacios', () => {
-    expect(normalizarCodigo(' moli sur ')).toBe('MOLISUR');
+    expect(normalizarCodigo(' mues tra ')).toBe('MUESTRA');
   });
 });
 

@@ -3,15 +3,15 @@ import { ClienteActualizacionSchema, ClienteDetalleSchema, ClienteRegistroSchema
 import { esperarFallaEn } from './pruebas';
 
 const registro = {
-  razonSocial: 'Kallpa Generación S.A.',
+  razonSocial: 'Kappa Renovación S.A.',
   ruc: '20508565434',
-  codigoCorto: 'KALLPA',
+  codigoCorto: 'KAPPA',
   direccionFiscal: 'Av. Las Palmas 123, Mollendo',
   giroNegocio: 'Generación eléctrica',
   contactoNombre: 'Carlos Ramos',
   contactoCargo: 'Jefe de SSOMA',
   contactoTelefono: '958123456',
-  contactoCorreo: 'cramos@kallpa.pe',
+  contactoCorreo: 'cramos@kappa.pe',
 };
 
 describe('ClienteRegistroSchema (Spec §7.1)', () => {
@@ -22,7 +22,7 @@ describe('ClienteRegistroSchema (Spec §7.1)', () => {
 
   it('rechaza un RUC que no tiene 11 dígitos', () => esperarFallaEn(ClienteRegistroSchema, { ...registro, ruc: '2050856' }, 'ruc'));
 
-  it.each(['KAL', 'KALLPAENERGIA', 'kallpa', 'KALL PA', 'KALL_PA'])('rechaza el código corto %j', (codigo) =>
+  it.each(['KAL', 'KAPPAENERGIA', 'kappa', 'KALL PA', 'KALL_PA'])('rechaza el código corto %j', (codigo) =>
     esperarFallaEn(ClienteRegistroSchema, { ...registro, codigoCorto: codigo }, 'codigoCorto'),
   );
 
@@ -49,7 +49,7 @@ describe('ClienteDetalleSchema', () => {
 
   it('tolera códigos históricos de 3 caracteres o con guion bajo (regla de la base de datos)', () => {
     expect(ClienteDetalleSchema.safeParse({ ...detalle, codigoCorto: 'ABC' }).success).toBe(true);
-    expect(ClienteDetalleSchema.safeParse({ ...detalle, codigoCorto: 'SAMAY_1' }).success).toBe(true);
+    expect(ClienteDetalleSchema.safeParse({ ...detalle, codigoCorto: 'SIGMA_1' }).success).toBe(true);
   });
 
   it('rechaza id no UUID y estado desconocido', () => {
@@ -66,13 +66,13 @@ describe('ClienteDetalleSchema', () => {
 describe('ClienteActualizacionSchema', () => {
   it('acepta cualquier subconjunto de los datos editables, incluso vacío', () => {
     expect(ClienteActualizacionSchema.safeParse({}).success).toBe(true);
-    expect(ClienteActualizacionSchema.safeParse({ razonSocial: 'Kallpa S.A.C.', contactoCorreo: 'nuevo@kallpa.pe' }).success).toBe(true);
+    expect(ClienteActualizacionSchema.safeParse({ razonSocial: 'Kappa S.A.C.', contactoCorreo: 'nuevo@kappa.pe' }).success).toBe(true);
     expect(ClienteActualizacionSchema.safeParse({ camposExtra: { sector: 'energía' } }).success).toBe(true);
   });
 
   it('descarta el RUC y el código corto, que no se editan después del alta', () => {
-    const res = ClienteActualizacionSchema.parse({ razonSocial: 'Kallpa S.A.C.', ruc: '20508565434', codigoCorto: 'OTRO' });
-    expect(res).toEqual({ razonSocial: 'Kallpa S.A.C.' });
+    const res = ClienteActualizacionSchema.parse({ razonSocial: 'Kappa S.A.C.', ruc: '20508565434', codigoCorto: 'OTRO' });
+    expect(res).toEqual({ razonSocial: 'Kappa S.A.C.' });
   });
 
   it('mantiene las reglas del alta en los campos que llegan', () => {

@@ -18,8 +18,8 @@ const alerta = (parcial: Partial<Alerta>): Alerta => ({
   id: 'a',
   categoria: 'CLIENTE_SIN_SERVICIO',
   severidad: 'BAJA',
-  entidad: { tipo: 'CLIENTE', clienteId: CLIENTE, codigoCorto: 'KALLPA', servicioId: null },
-  mensaje: 'KALLPA: sin servicio hace 95 días',
+  entidad: { tipo: 'CLIENTE', clienteId: CLIENTE, codigoCorto: 'KAPPA', servicioId: null },
+  mensaje: 'KAPPA: sin servicio hace 95 días',
   fecha: '2026-08-30',
   ...parcial,
 });
@@ -88,7 +88,7 @@ describe('enlaceDeAlerta (GAF-69)', () => {
   it('lleva al documento, al mapa de la sede o a la ficha del cliente', () => {
     const documentoId = '33333333-3333-4333-8333-333333333333';
     expect(
-      enlaceDeAlerta(alerta({ entidad: { tipo: 'DOCUMENTO', documentoId, codigo: 'INF-1', clienteId: CLIENTE, codigoCorto: 'KALLPA' } })),
+      enlaceDeAlerta(alerta({ entidad: { tipo: 'DOCUMENTO', documentoId, codigo: 'INF-1', clienteId: CLIENTE, codigoCorto: 'KAPPA' } })),
     ).toEqual({ tipo: 'documento', documentoId });
     expect(
       enlaceDeAlerta(
@@ -102,7 +102,7 @@ describe('enlaceDeAlerta (GAF-69)', () => {
             proyectoId: PROYECTO,
             proyectoNombre: 'PLANTA_NORTE',
             clienteId: CLIENTE,
-            codigoCorto: 'KALLPA',
+            codigoCorto: 'KAPPA',
           },
         }),
       ),

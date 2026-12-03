@@ -16,14 +16,14 @@ type Fila = Record<string, unknown> & { id: string };
 
 export const clienteApi = (cambios: Partial<Fila> = {}): Fila => ({
   id: CLIENTE_ID,
-  razonSocial: 'Kallpa Energía S.A.',
+  razonSocial: 'Kappa Energía S.A.',
   ruc: '20512345678',
-  codigoCorto: 'KALLPA',
+  codigoCorto: 'KAPPA',
   estado: 'ACTIVO',
   giroNegocio: 'Energía',
-  contactoNombre: 'Rosa Contreras',
+  contactoNombre: 'Rosa Quiroz',
   contactoTelefono: '959 214 380',
-  contactoCorreo: 'rcontreras@kallpa.pe',
+  contactoCorreo: 'rquiroz@kappa.pe',
   ...cambios,
 });
 
@@ -43,8 +43,8 @@ export function visitaApi(cambios: Partial<VisitaProgramacion> = {}): VisitaProg
     tecnicoTitularId: TECNICO_ID,
     observaciones: '',
     estadoCampo: 'PENDIENTE',
-    clienteRazonSocial: 'Kallpa Energía S.A.',
-    clienteCodigoCorto: 'KALLPA',
+    clienteRazonSocial: 'Kappa Energía S.A.',
+    clienteCodigoCorto: 'KAPPA',
     sedeNombre: 'PLANTA_NORTE',
     servicioTipo: 'DRT',
     tecnicoTitularNombre: 'Juan Perez Gomez',

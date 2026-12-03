@@ -28,7 +28,7 @@ function montar() {
   const inspecciones = new InspeccionOrigenMemory();
   const solicitar = new SolicitarPdfDocumentoUseCase(repo, tx, cola);
   const transicionar = new TransicionarDocumentoUseCase(repo, tx, solicitar, inspecciones);
-  const crear = new CrearDocumentoUseCase(repo, new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KALLPA' }), tx);
+  const crear = new CrearDocumentoUseCase(repo, new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA' }), tx);
   let emision = 0;
   const renderer = {
     // Cada emisión es distinta (fecha de aprobación, datos corregidos): bytes y huella distintos.

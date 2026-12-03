@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ClienteFila } from '../model/clientes-mock';
+import type { ClienteFila } from '../model/cliente-fila';
 import type { EstadoVisitasHoy, SedeTecnico } from '../model/vista-tecnico';
 import './vista-tecnico-app.css';
 

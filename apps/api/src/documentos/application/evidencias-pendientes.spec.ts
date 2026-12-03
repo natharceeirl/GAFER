@@ -22,9 +22,9 @@ const CLAVE_FIRMA = 'inspections/INS_x/signatures/SIG_1.png';
 function montar() {
   const repo = new DocumentoRepositoryMemory();
   const inspecciones = new InspeccionOrigenMemory();
-  inspecciones.agregar({ id: INSP, codigo: 'GAFER-2026-KALLPA-001', clienteId: 'cli-1', proyectoId: 'proy-1', estado: 'CERRADO' });
+  inspecciones.agregar({ id: INSP, codigo: 'GAFER-2026-KAPPA-001', clienteId: 'cli-1', proyectoId: 'proy-1', estado: 'CERRADO' });
   const tx = new TransaccionMemory();
-  const crear = new CrearDocumentoUseCase(repo, new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KALLPA' }), tx, inspecciones);
+  const crear = new CrearDocumentoUseCase(repo, new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA' }), tx, inspecciones);
   const evidencias = new EvidenciasInspeccionMemory();
   evidencias.agregar(INSP, { id: 'foto-1', tipo: 'PHOTO', storageKey: CLAVE_FOTO, capturadaEn: '2026-11-30T14:05:00.000Z' });
   evidencias.agregar(INSP, { id: 'firma-1', tipo: 'SIGNATURE', storageKey: CLAVE_FIRMA, capturadaEn: '2026-11-30T14:10:00.000Z' });

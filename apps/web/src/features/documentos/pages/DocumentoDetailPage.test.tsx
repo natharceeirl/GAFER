@@ -38,8 +38,8 @@ describe('DocumentoDetailPage', () => {
     montar();
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando documento…');
-    expect(await screen.findByText('INFORME-KALLPA-014-2026')).toBeInTheDocument();
-    expect(screen.getByText(/Kallpa Generación S\.A\. · Planta Chilca/)).toBeInTheDocument();
+    expect(await screen.findByText('INFORME-KAPPA-014-2026')).toBeInTheDocument();
+    expect(screen.getByText(/Kappa Renovación S\.A\. · Planta Chilca/)).toBeInTheDocument();
     const historial = screen.getByRole('list', { name: 'Historial de estados' });
     const items = within(historial).getAllByRole('listitem');
     expect(items).toHaveLength(2);
@@ -57,7 +57,7 @@ describe('DocumentoDetailPage', () => {
 
     simularApiDocumentos(fetchMock);
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByText('INFORME-KALLPA-014-2026')).toBeInTheDocument();
+    expect(await screen.findByText('INFORME-KAPPA-014-2026')).toBeInTheDocument();
   });
 
   it('volver a la bandeja', async () => {
@@ -129,7 +129,7 @@ describe('DocumentoDetailPage', () => {
     it('solo un documento en revisión se puede aprobar', async () => {
       simularApiDocumentos(fetchMock, { detalle: aprobado() });
       montar();
-      await screen.findByText('INFORME-KALLPA-014-2026');
+      await screen.findByText('INFORME-KAPPA-014-2026');
       expect(screen.queryByRole('button', { name: 'Aprobar documento' })).toBeNull();
     });
 
@@ -181,7 +181,7 @@ describe('DocumentoDetailPage', () => {
       await waitFor(() => expect(guardar).toHaveBeenCalledTimes(1));
       // Por forma y no con instanceof: jsdom y Node tienen su propio Blob según la versión.
       expect(Object.prototype.toString.call(guardar.mock.calls[0][0])).toBe('[object Blob]');
-      expect(guardar.mock.calls[0][1]).toBe('INFORME-KALLPA-014-2026.pdf');
+      expect(guardar.mock.calls[0][1]).toBe('INFORME-KAPPA-014-2026.pdf');
     });
 
     it('si la descarga responde 409 muestra el motivo', async () => {
@@ -323,7 +323,7 @@ describe('DocumentoDetailPage', () => {
           <DocumentoDetailPage id={ID_DOC} rol={'TECNICO_OPERADOR' as never} onVolver={onVolver} guardarArchivo={guardar} />
         </QueryClientProvider>,
       );
-      await screen.findByText('INFORME-KALLPA-014-2026');
+      await screen.findByText('INFORME-KAPPA-014-2026');
       expect(screen.queryByRole('button', { name: 'Observar documento' })).toBeNull();
     });
   });
@@ -336,7 +336,7 @@ describe('DocumentoDetailPage', () => {
       montar('ADMINISTRADOR');
       fireEvent.click(await screen.findByRole('button', { name: 'Marcar como enviado' }));
       const dialogo = screen.getByRole('dialog', { name: 'Marcar como enviado al cliente' });
-      expect(within(dialogo).getByText(/INFORME-KALLPA-014-2026/)).toBeInTheDocument();
+      expect(within(dialogo).getByText(/INFORME-KAPPA-014-2026/)).toBeInTheDocument();
       fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar envío' }));
 
       expect(await screen.findByText('Documento marcado como enviado al cliente.')).toBeInTheDocument();
@@ -371,7 +371,7 @@ describe('DocumentoDetailPage', () => {
     ])('no se ofrece %s', async (_caso, detalle) => {
       simularApiDocumentos(fetchMock, { detalle });
       montar();
-      await screen.findByText('INFORME-KALLPA-014-2026');
+      await screen.findByText('INFORME-KAPPA-014-2026');
       expect(screen.queryByRole('button', { name: 'Marcar como enviado' })).toBeNull();
     });
 
@@ -492,7 +492,7 @@ describe('DocumentoDetailPage', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Descargar versión 1' }));
 
       await waitFor(() => expect(guardar).toHaveBeenCalledTimes(1));
-      expect(guardar.mock.calls[0][1]).toBe('INFORME-KALLPA-014-2026-v1.pdf');
+      expect(guardar.mock.calls[0][1]).toBe('INFORME-KAPPA-014-2026-v1.pdf');
       expect(llamadasApi(fetchMock, 'GET', '/pdf/versiones/1')).toHaveLength(1);
     });
   });

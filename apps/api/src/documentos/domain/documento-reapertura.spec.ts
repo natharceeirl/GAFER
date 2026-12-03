@@ -6,13 +6,13 @@ const MOTIVO = 'El cliente reporta un error en el lote del cebo';
 const GENERADO_AT = new Date('2026-11-24T15:00:00Z');
 
 function aprobadoConPdf(): Documento {
-  const doc = new Documento('d1', 'c1', 1, { codigo: 'INFORME-KALLPA-001-2026' });
+  const doc = new Documento('d1', 'c1', 1, { codigo: 'INFORME-KAPPA-001-2026' });
   doc.transicionarA('CERRADO');
   doc.transicionarA('ENVIADO_A_REVISION');
   doc.transicionarA('APROBADO');
   doc.solicitarPdf();
   doc.iniciarGeneracionPdf();
-  doc.marcarPdfGenerado(clavePdfDocumento('d1', 'INFORME-KALLPA-001-2026'), GENERADO_AT, HUELLA);
+  doc.marcarPdfGenerado(clavePdfDocumento('d1', 'INFORME-KAPPA-001-2026'), GENERADO_AT, HUELLA);
   doc.vaciarTransicionesPendientes();
   return doc;
 }
@@ -40,7 +40,7 @@ describe('Documento - reapertura para modificar un documento aprobado (GAF-51)',
     expect(doc.vaciarVersionesPdfPendientes()).toEqual([
       {
         version: 1,
-        storageKey: 'documentos/d1/INFORME-KALLPA-001-2026.pdf',
+        storageKey: 'documentos/d1/INFORME-KAPPA-001-2026.pdf',
         sha256: HUELLA,
         generadoAt: GENERADO_AT,
         reemplazadoPor: ADMIN,

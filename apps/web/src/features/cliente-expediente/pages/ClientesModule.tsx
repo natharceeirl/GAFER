@@ -7,7 +7,7 @@ import { NuevoServicioPage } from './NuevoServicioPage';
 import { EstadoCargando, EstadoError } from '../components/EstadoConsulta';
 import { PasosAltaRapida } from '../components/PasosAltaRapida';
 import { ResumenAltaRapida } from '../components/ResumenAltaRapida';
-import type { ClienteFila } from '../model/clientes-mock';
+import type { ClienteFila } from '../model/cliente-fila';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { camposDeError, conResumen, datosDeFila, periodoDelResumen } from '../model/cliente-mapper';
 import { camposDeErrorProyecto, datosDeProyecto } from '../model/proyecto-mapper';

@@ -61,7 +61,7 @@ describe('Sección 13: Regla de Inmutabilidad Contractual (T2.3)', () => {
     const inspeccion = new Inspeccion({
       id: 'insp-001',
       servicioId: 'serv-001',
-      codigoInspeccion: 'GAFER-2026-KALLPA-001',
+      codigoInspeccion: 'GAFER-2026-KAPPA-001',
       fechaEjecucion: '2026-09-19',
     });
     await inspeccionRepo.guardar(inspeccion);
@@ -139,7 +139,7 @@ describe('Sección 13: Regla de Inmutabilidad Contractual (T2.3)', () => {
     const inspeccion = new Inspeccion({
       id: 'insp-002',
       servicioId: 'serv-001',
-      codigoInspeccion: 'GAFER-2026-KALLPA-002',
+      codigoInspeccion: 'GAFER-2026-KAPPA-002',
       fechaEjecucion: '2026-09-19',
     });
     await inspeccionRepo.guardar(inspeccion);

@@ -29,7 +29,7 @@ function montar(rol: Rol = 'ADMINISTRADOR') {
 async function abrirExpediente(estado: EstadoSimulado, rol: Rol = 'ADMINISTRADOR') {
   simularApiExpediente(fetchMock, estado);
   montar(rol);
-  fireEvent.click(await screen.findByRole('button', { name: /Kallpa Energía S\.A\./ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Kappa Energía S\.A\./ }));
   return (await screen.findByText('PLANTA_NORTE')).closest('li') as HTMLElement;
 }
 

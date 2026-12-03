@@ -1,25 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { vistaTecnico } from './vista-tecnico';
-import type { ClienteFila } from './clientes-mock';
+import { clienteDePrueba } from '../pruebas/fabricas';
 import type { ProyectoExpediente } from './proyecto-mapper';
 import { equipoDePrueba, insumoDePrueba } from '../../mantenimiento/pruebas/fabricas';
 import type { VisitaProgramada } from '../../programacion/model/programacion';
 import type { VisitaProgramacion } from '@gafer/contracts';
 import type { EstacionRoja } from './expediente';
 
-const cliente: ClienteFila = {
-  id: 'c1',
-  codigoCorto: 'DEMO',
-  razonSocial: 'Empresa Demo S.A.C.',
-  ruc: '20000000001',
-  giro: 'Alimentos',
-  direccionFiscal: 'Av. Principal 100',
-  contacto: { nombre: 'Contacto Demo', cargo: 'Jefe de Planta', telefono: '900 000 001', correo: 'contacto@demo.pe' },
-  ultimoServicio: null,
-  proximoVencimiento: null,
-  anticipacionAlertaDias: 30,
-  estado: 'ACTIVO',
-};
+const cliente = clienteDePrueba();
 
 const insumos = [
   insumoDePrueba({ id: 'i1', nombreComercial: 'Brodifacoum', principioActivo: 'B', registroDigesa: 'DIG-1', dosisEstandar: '' }),

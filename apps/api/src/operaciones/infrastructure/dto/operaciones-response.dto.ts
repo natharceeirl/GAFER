@@ -58,7 +58,7 @@ export class InspeccionResponseDto {
   })
   visitaId?: string | null;
 
-  @ApiProperty({ example: 'GAFER-2026-KALLPA-001' })
+  @ApiProperty({ example: 'GAFER-2026-KAPPA-001' })
   codigoInspeccion!: string;
 
   @ApiProperty({ example: 'BORRADOR', enum: ['BORRADOR', 'CERRADO', 'ENVIADO_A_REVISION', 'OBSERVADO', 'APROBADO'] })
@@ -129,7 +129,7 @@ export class ObservacionInspeccionDto {
   @ApiProperty({ example: 'd1111111-1111-4111-8111-111111111111', description: 'Informe observado' })
   documentoId!: string;
 
-  @ApiProperty({ example: 'INFORME-KALLPA-001-2026' })
+  @ApiProperty({ example: 'INFORME-KAPPA-001-2026' })
   documentoCodigo!: string;
 }
 

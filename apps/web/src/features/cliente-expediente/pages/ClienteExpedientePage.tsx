@@ -4,7 +4,7 @@ import { FoldPanel } from '../../../shared/ui/molecules/FoldPanel';
 import { PerforatedDivider } from '../../../shared/ui/molecules/PerforatedDivider';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Badge } from '../../../shared/ui/atoms/Badge';
-import type { ClienteFila } from '../model/clientes-mock';
+import type { ClienteFila } from '../model/cliente-fila';
 import type { ProyectoExpediente } from '../model/proyecto-mapper';
 import type { EstadoTrabajo } from '@gafer/contracts';
 import {

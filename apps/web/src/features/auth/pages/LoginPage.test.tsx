@@ -12,7 +12,7 @@ const usuarioApi = {
   nombres: 'Rosa',
   apellidos: 'Agárate',
   cargo: 'ADMINISTRADOR',
-  usuario: 'r.agarate',
+  usuario: 'r.salas',
 };
 
 function json(status: number, cuerpo: unknown) {
@@ -55,7 +55,7 @@ describe('LoginPage', () => {
     fetchMock.mockResolvedValue(json(200, { token: 'jwt-1', usuario: usuarioApi }));
     montar();
 
-    completar('r.agarate', 'clave-secreta');
+    completar('r.salas', 'clave-secreta');
 
     await waitFor(() => expect(useSesion.getState().usuario?.cargo).toBe('ADMINISTRADOR'));
     expect(useSesion.getState().token).toBe('jwt-1');
@@ -65,7 +65,7 @@ describe('LoginPage', () => {
     fetchMock.mockResolvedValue(json(401, { statusCode: 401, message: 'Credenciales inválidas' }));
     montar();
 
-    completar('r.agarate', 'mala');
+    completar('r.salas', 'mala');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Credenciales inválidas');
     expect(useSesion.getState().token).toBeNull();
@@ -87,7 +87,7 @@ describe('LoginPage', () => {
     fetchMock.mockReturnValue(new Promise<Response>((res) => (resolver = res)));
     montar();
 
-    completar('r.agarate', 'clave');
+    completar('r.salas', 'clave');
 
     expect(await screen.findByRole('button', { name: 'Ingresando…' })).toBeDisabled();
     resolver(json(401, { statusCode: 401, message: 'Credenciales inválidas' }));

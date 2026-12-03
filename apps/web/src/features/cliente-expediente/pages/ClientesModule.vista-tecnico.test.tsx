@@ -60,7 +60,7 @@ describe('expediente: vista del técnico con las visitas de hoy del API', () => 
     simularApi([visitaApi({ fecha: hoy, hora: '08:30' }), visitaApi({ id: 'otra', fecha: hoy, hora: '11:00', clienteId: 'otro-cliente' })]);
     montar();
 
-    fireEvent.click(await screen.findByRole('button', { name: /Kallpa Energía S\.A\./ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Kappa Energía S\.A\./ }));
     await screen.findByRole('heading', { name: 'Ficha del cliente' });
     fireEvent.click(screen.getByRole('button', { name: 'Vista del técnico (app)' }));
 

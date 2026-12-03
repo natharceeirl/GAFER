@@ -71,7 +71,7 @@ export class Inspeccion {
       }
 
       if (!props.codigoInspeccion || props.codigoInspeccion.trim().length === 0) {
-        throw new Error('El código de inspección es obligatorio (ej. GAFER-2026-KALLPA-001)');
+        throw new Error('El código de inspección es obligatorio (ej. GAFER-2026-KAPPA-001)');
       }
 
       this.id = props.id;

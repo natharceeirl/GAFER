@@ -23,15 +23,15 @@ const id = '11111111-1111-1111-1111-111111111111';
 
 const insumo = {
   id,
-  nombreComercial: 'Klerat Bloque',
+  nombreComercial: 'Producto X Bloque',
   principioActivo: 'Brodifacoum',
   presentacion: 'BLOQUE',
   unidadMedida: 'BLOQUE',
   registroDigesa: 'HS-2020-0001',
   concentracion: '0.005%',
   dosisEstandar: '1 bloque por estación',
-  fichaTecnicaKey: 'insumos/klerat/ficha.pdf',
-  hojaMsdsKey: 'insumos/klerat/msds.pdf',
+  fichaTecnicaKey: 'insumos/producto-x/ficha.pdf',
+  hojaMsdsKey: 'insumos/producto-x/msds.pdf',
   estado: 'ACTIVO',
 };
 
@@ -137,7 +137,7 @@ describe('InsumoActualizacionSchema', () => {
   });
 
   it('descarta el id y el estado, que no se editan por esta vía', () => {
-    expect(InsumoActualizacionSchema.parse({ proveedor: 'Bayer S.A.', id, estado: 'INACTIVO' })).toEqual({ proveedor: 'Bayer S.A.' });
+    expect(InsumoActualizacionSchema.parse({ proveedor: 'Proveedor Demo S.A.', id, estado: 'INACTIVO' })).toEqual({ proveedor: 'Proveedor Demo S.A.' });
   });
 
   it('mantiene las reglas del alta en los campos que llegan', () => {
@@ -238,7 +238,7 @@ describe('DirectorTecnicoSchema y ConfiguracionSistemaSchema (Spec §6.1, C7 / G
   it('valida Director Técnico con CIP numérico de 4 a 7 dígitos', () => {
     expect(
       DirectorTecnicoSchema.safeParse({
-        nombre: 'Ing. Carlos Medina Ruiz',
+        nombre: 'Ing. Director Demo',
         cip: '84512',
         firma: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAE...',
       }).success,

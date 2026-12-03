@@ -7,7 +7,7 @@ const inicial: DatosEquipo = {
   codigoInterno: 'EQ-022',
   nombre: 'Aspersora de mochila 20L',
   tipo: 'ASPERSION',
-  marcaModelo: 'Jacto XP',
+  marcaModelo: 'Modelo XP',
   fechaAdquisicion: '2024-03-10',
   ultimoMantenimiento: '',
   proximoMantenimiento: '',
@@ -66,7 +66,7 @@ describe('NuevoEquipoPage', () => {
     montar({ inicial });
 
     expect(screen.getByRole('heading', { name: 'Editar equipo' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Marca y modelo (opcional)')).toHaveValue('Jacto XP');
+    expect(screen.getByLabelText('Marca y modelo (opcional)')).toHaveValue('Modelo XP');
     expect(screen.getByLabelText('Fecha de adquisición (opcional)')).toHaveValue('2024-03-10');
     expect(screen.queryByLabelText(/Estado operativo/)).toBeNull();
 

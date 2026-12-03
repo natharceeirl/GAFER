@@ -46,7 +46,7 @@ describe('insumo-mapper', () => {
   });
 
   it('manda el proveedor cuando se indica', () => {
-    expect(registroDeInsumo({ ...datos, proveedor: ' Bayer ' }).proveedor).toBe('Bayer');
+    expect(registroDeInsumo({ ...datos, proveedor: ' Proveedor Demo ' }).proveedor).toBe('Proveedor Demo');
   });
 
   it('arma un cuerpo de edición que cumple el esquema de actualización', () => {

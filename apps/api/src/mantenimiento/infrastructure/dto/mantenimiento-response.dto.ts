@@ -9,13 +9,13 @@ export class ClienteResponseDto {
   @ApiProperty({ example: 'c1111111-1111-1111-1111-111111111111', description: 'Identificador único UUID' })
   id!: string;
 
-  @ApiProperty({ example: 'Kallpa Generacion S.A.', description: 'Razón social legal' })
+  @ApiProperty({ example: 'Kappa Renovacion S.A.', description: 'Razón social legal' })
   razonSocial!: string;
 
   @ApiProperty({ example: '20508565434', description: 'RUC exacto de 11 dígitos' })
   ruc!: string;
 
-  @ApiProperty({ example: 'KALLPA', description: 'Código corto alfanumérico GAFER' })
+  @ApiProperty({ example: 'KAPPA', description: 'Código corto alfanumérico GAFER' })
   codigoCorto!: string;
 
   @ApiProperty({ example: 'ACTIVO', enum: ['ACTIVO', 'INACTIVO'] })
@@ -30,7 +30,7 @@ export class ClienteResponseDto {
   @ApiProperty({ example: '958123456' })
   contactoTelefono!: string;
 
-  @ApiProperty({ example: 'cramos@kallpa.pe' })
+  @ApiProperty({ example: 'cramos@kappa.pe' })
   contactoCorreo!: string;
 }
 
@@ -211,7 +211,7 @@ export class InsumoResponseDto {
   @ApiProperty({ example: 'insumos/resoluciones/rd-1425.pdf', nullable: true })
   resolucionKey?: string | null;
 
-  @ApiProperty({ example: 'Bayer S.A.', nullable: true })
+  @ApiProperty({ example: 'Proveedor Demo S.A.', nullable: true })
   proveedor?: string | null;
 
   @ApiProperty({ example: 'R.D. N° 0000-2026/DEMO/SA', nullable: true, description: 'Resolución que otorga el registro sanitario' })
@@ -418,7 +418,7 @@ export class CatalogoTextoResponseDto {
 }
 
 export class DirectorTecnicoResponseDto {
-  @ApiProperty({ example: 'Ing. Carlos Medina Ruiz', description: 'Nombre completo del Director Técnico' })
+  @ApiProperty({ example: 'Ing. Director Demo', description: 'Nombre completo del Director Técnico' })
   nombre!: string;
 
   @ApiProperty({ example: '84512', description: 'Número de CIP (Colegio de Ingenieros del Perú)' })

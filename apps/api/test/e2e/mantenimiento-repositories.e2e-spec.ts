@@ -362,7 +362,7 @@ describe('Kysely Repositories contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)',
         fichaTecnicaKey: 'fichas/ciper.pdf',
         hojaMsdsKey: 'msds/ciper.pdf',
         resolucionKey: 'res/rd-1001.pdf',
-        proveedor: 'Bayer S.A.',
+        proveedor: 'Proveedor Demo S.A.',
         estado: 'ACTIVO',
       });
       const insumo2 = new Insumo({
@@ -539,7 +539,7 @@ describe('Kysely Repositories contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)',
     it('obtiene configuración global por defecto y actualiza Director Técnico y parámetros', async () => {
       const config = await configRepo.obtener();
       expect(config.id).toBe('global');
-      expect(config.directorNombre).toBe('Ing. Carlos Medina Ruiz');
+      expect(config.directorNombre).toBe('Ing. Director Demo');
       expect(config.directorCip).toBe('84512');
 
       config.actualizarDirector('Ing. Roberto Mendoza', '99881', 'data:image/png;base64,firmaprueba');

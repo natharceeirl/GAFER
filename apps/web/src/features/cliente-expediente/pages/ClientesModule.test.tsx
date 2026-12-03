@@ -11,14 +11,14 @@ const ID = '3f0c6d5e-0d1a-4f43-9d0e-2f3a8f6f9a11';
 
 const resumen = {
   id: ID,
-  razonSocial: 'Kallpa Energía S.A.',
+  razonSocial: 'Kappa Energía S.A.',
   ruc: '20512345678',
-  codigoCorto: 'KALLPA',
+  codigoCorto: 'KAPPA',
   estado: 'ACTIVO',
   giroNegocio: 'Energía',
-  contactoNombre: 'Rosa Contreras',
+  contactoNombre: 'Rosa Quiroz',
   contactoTelefono: '959 214 380',
-  contactoCorreo: 'rcontreras@kallpa.pe',
+  contactoCorreo: 'rquiroz@kappa.pe',
 };
 
 const detalle = {
@@ -119,7 +119,7 @@ describe('ClientesModule conectado al API', () => {
     montar();
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando clientes…');
-    fireEvent.click(await screen.findByRole('button', { name: /Kallpa Energía S\.A\./ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Kappa Energía S\.A\./ }));
 
     expect(await screen.findByRole('heading', { name: 'Ficha del cliente' })).toBeInTheDocument();
     expect(screen.getByText('45 días antes')).toBeInTheDocument();
@@ -130,7 +130,7 @@ describe('ClientesModule conectado al API', () => {
     simularApi();
     montar();
 
-    const fila = await screen.findByRole('button', { name: /Kallpa Energía S\.A\./ });
+    const fila = await screen.findByRole('button', { name: /Kappa Energía S\.A\./ });
     await waitFor(() => expect(fila).toHaveTextContent(/20 nov\.? 2026/));
     expect(fila).toHaveTextContent(/19 may\.? 2027/);
     const consulta = fetchMock.mock.calls.map(([url]) => String(url)).find((url) => url.includes('/estadisticas/clientes/resumen'));
@@ -161,7 +161,7 @@ describe('ClientesModule conectado al API', () => {
     simularApi();
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
 
-    expect(await screen.findByRole('button', { name: /Kallpa Energía S\.A\./ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Kappa Energía S\.A\./ })).toBeInTheDocument();
   });
 
   it('da de alta un cliente real: envía el cuerpo del contrato, pasa a registrar su sede y, al salir, abre su expediente', async () => {
@@ -169,29 +169,29 @@ describe('ClientesModule conectado al API', () => {
     montar();
     fireEvent.click(await screen.findByRole('button', { name: 'Nuevo cliente' }));
 
-    escribir('Razón social', 'Molinos del Sur S.A.C.');
+    escribir('Razón social', 'Muestra Alimentos S.A.C.');
     escribir('RUC', '20611122233');
-    escribir('Código corto', 'molisur');
+    escribir('Código corto', 'muestra');
     escribir('Dirección fiscal', 'Av. Ejército 101');
     escribir('Giro del negocio', 'Alimentos');
     escribir('Nombre', 'Carla Pinto');
     escribir('Cargo', 'Jefa de Calidad');
     escribir('Teléfono', '959 123 456');
-    escribir('Correo', 'cpinto@molisur.pe');
+    escribir('Correo', 'cpinto@muestra.pe');
     escribir('Avisar el vencimiento del certificado con', '60');
     fireEvent.click(screen.getByRole('button', { name: 'Registrar cliente' }));
 
-    expect(await screen.findByText(/Cliente MOLISUR registrado/)).toBeInTheDocument();
+    expect(await screen.findByText(/Cliente MUESTRA registrado/)).toBeInTheDocument();
     expect(JSON.parse(llamadas('POST')[0][1].body)).toEqual({
-      razonSocial: 'Molinos del Sur S.A.C.',
+      razonSocial: 'Muestra Alimentos S.A.C.',
       ruc: '20611122233',
-      codigoCorto: 'MOLISUR',
+      codigoCorto: 'MUESTRA',
       direccionFiscal: 'Av. Ejército 101',
       giroNegocio: 'Alimentos',
       contactoNombre: 'Carla Pinto',
       contactoCargo: 'Jefa de Calidad',
       contactoTelefono: '959 123 456',
-      contactoCorreo: 'cpinto@molisur.pe',
+      contactoCorreo: 'cpinto@muestra.pe',
       camposExtra: { anticipacionAlertaDias: 60 },
     });
     // GAF-99: el alta continúa en el paso 2 (sede); salir deja el cliente guardado y abre su expediente.
@@ -214,7 +214,7 @@ describe('ClientesModule conectado al API', () => {
     simularApi();
     montar();
     fireEvent.click(await screen.findByRole('button', { name: 'Nuevo cliente' }));
-    escribir('Razón social', 'Otra Kallpa');
+    escribir('Razón social', 'Otra Kappa');
     escribir('RUC', '20512345678');
     escribir('Código corto', 'OTRA');
     escribir('Dirección fiscal', 'Av. 1');
@@ -234,12 +234,12 @@ describe('ClientesModule conectado al API', () => {
   it('edita la ficha sin tocar RUC ni código y desactiva al cliente', async () => {
     const clientes = simularApi();
     montar();
-    fireEvent.click(await screen.findByRole('button', { name: /Kallpa Energía S\.A\./ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Kappa Energía S\.A\./ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Editar ficha' }));
 
     expect(screen.getByLabelText('RUC')).toBeDisabled();
     expect(screen.getByLabelText('Código corto')).toBeDisabled();
-    escribir('Razón social', 'Kallpa Generación S.A.');
+    escribir('Razón social', 'Kappa Renovación S.A.');
     escribir('Avisar el vencimiento del certificado con', '15');
     fireEvent.click(screen.getByRole('radio', { name: 'Inactivo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar ficha' }));
@@ -248,9 +248,9 @@ describe('ClientesModule conectado al API', () => {
     const cuerpo = JSON.parse(llamadas('PATCH')[0][1].body);
     expect(cuerpo).not.toHaveProperty('ruc');
     expect(cuerpo).not.toHaveProperty('codigoCorto');
-    expect(cuerpo).toMatchObject({ razonSocial: 'Kallpa Generación S.A.', camposExtra: { anticipacionAlertaDias: 15 } });
+    expect(cuerpo).toMatchObject({ razonSocial: 'Kappa Renovación S.A.', camposExtra: { anticipacionAlertaDias: 15 } });
     expect(llamadas('PATCH')[1][0]).toMatch(/\/desactivar$/);
-    expect(clientes[0]).toMatchObject({ estado: 'INACTIVO', razonSocial: 'Kallpa Generación S.A.' });
+    expect(clientes[0]).toMatchObject({ estado: 'INACTIVO', razonSocial: 'Kappa Renovación S.A.' });
     const ficha = screen.getByRole('region', { name: 'Ficha del cliente' });
     expect(within(ficha).getByText('Inactivo')).toBeInTheDocument();
     expect(within(ficha).getByText('15 días antes')).toBeInTheDocument();
@@ -260,14 +260,14 @@ describe('ClientesModule conectado al API', () => {
     simularApi();
     montar('SUPERVISOR');
 
-    await screen.findByRole('button', { name: /Kallpa Energía S\.A\./ });
+    await screen.findByRole('button', { name: /Kappa Energía S\.A\./ });
     expect(screen.queryByRole('button', { name: 'Nuevo cliente' })).not.toBeInTheDocument();
   });
 
   it('si no carga la ficha ofrece reintentar y volver', async () => {
     simularApi();
     montar();
-    const fila = await screen.findByRole('button', { name: /Kallpa Energía S\.A\./ });
+    const fila = await screen.findByRole('button', { name: /Kappa Energía S\.A\./ });
     fetchMock.mockResolvedValueOnce(json(500, { statusCode: 500, message: 'x' }));
     fireEvent.click(fila);
 

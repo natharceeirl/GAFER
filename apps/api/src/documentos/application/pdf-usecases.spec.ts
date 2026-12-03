@@ -51,7 +51,7 @@ function montar() {
   const crear = new CrearDocumentoUseCase(
     repo,
     new NumeradorCorrelativoMemory(),
-    new ClienteCodigoMemory({ 'cli-1': 'KALLPA' }),
+    new ClienteCodigoMemory({ 'cli-1': 'KAPPA' }),
     tx,
   );
   const renderizados: string[] = [];

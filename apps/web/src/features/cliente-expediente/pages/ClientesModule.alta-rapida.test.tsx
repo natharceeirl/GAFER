@@ -45,15 +45,15 @@ const pasoActual = () => screen.getByRole('navigation', { name: 'Alta rápida de
 
 async function llenarCliente() {
   await waitFor(() => expect(within(screen.getByLabelText('Giro del negocio')).getByRole('option', { name: 'Alimentos' })).toBeInTheDocument());
-  escribir('Razón social', 'Molinos del Sur S.A.C.');
+  escribir('Razón social', 'Muestra Alimentos S.A.C.');
   escribir('RUC', '20611122233');
-  escribir('Código corto', 'molisur');
+  escribir('Código corto', 'muestra');
   escribir('Dirección fiscal', 'Av. Ejército 101');
   escribir('Giro del negocio', 'Alimentos');
   escribir('Nombre', 'Carla Pinto');
   escribir('Cargo', 'Jefa de Calidad');
   escribir('Teléfono', '959 123 456');
-  escribir('Correo', 'cpinto@molisur.pe');
+  escribir('Correo', 'cpinto@muestra.pe');
 }
 
 function llenarSede() {
@@ -113,9 +113,9 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
 
     expect(await screen.findByRole('heading', { name: 'Nueva sede' })).toBeInTheDocument();
     expect(pasoActual()).toHaveTextContent('Paso 2 de 3');
-    expect(screen.getByText(/Cliente MOLISUR registrado/)).toHaveAttribute('role', 'status');
+    expect(screen.getByText(/Cliente MUESTRA registrado/)).toHaveAttribute('role', 'status');
     const clienteCreado = cuerpoDe(llamadasA(fetchMock, 'POST', '/clientes')[0]) as { codigoCorto: string };
-    expect(clienteCreado.codigoCorto).toBe('MOLISUR');
+    expect(clienteCreado.codigoCorto).toBe('MUESTRA');
 
     llenarSede();
     pulsar(screen.getByRole('button', { name: 'Registrar sede' }));
@@ -142,7 +142,7 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     await recorrerAlta();
 
     const resumen = screen.getByRole('region', { name: 'Resumen del alta' });
-    expect(within(resumen).getByText('Molinos del Sur S.A.C.')).toBeInTheDocument();
+    expect(within(resumen).getByText('Muestra Alimentos S.A.C.')).toBeInTheDocument();
     expect(within(resumen).getByText('PLANTA_NORTE')).toBeInTheDocument();
     expect(within(resumen).getByText(/DSF — Desinfección/)).toBeInTheDocument();
     expect(within(resumen).getByText('Programado')).toBeInTheDocument();
@@ -200,7 +200,7 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     fireEvent.click(screen.getByRole('button', { name: 'Salir del alta rápida' }));
 
     expect(await screen.findByRole('heading', { name: 'Ficha del cliente' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Molinos del Sur S.A.C.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Muestra Alimentos S.A.C.' })).toBeInTheDocument();
     expect(screen.getByText('60 días antes')).toBeInTheDocument();
     expect(await screen.findByText(/Este cliente todavía no tiene sedes/)).toBeInTheDocument();
   });

@@ -9,7 +9,7 @@ const usuario = (cargo: 'ADMINISTRADOR' | 'SUPERVISOR') => ({
   nombres: 'Rosa',
   apellidos: 'Agárate',
   cargo,
-  usuario: 'r.agarate',
+  usuario: 'r.salas',
 });
 
 describe('App: acceso según la sesión del API', () => {
@@ -171,7 +171,7 @@ describe('App: barra lateral plegable', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ocultar menú' }));
     unmount();
 
-    useSesion.getState().iniciar('jwt', { ...usuario('SUPERVISOR'), usuario: 'd.amamani' });
+    useSesion.getState().iniciar('jwt', { ...usuario('SUPERVISOR'), usuario: 'd.rivas' });
     render(<App />);
 
     expect(screen.getByRole('button', { name: 'Ocultar menú' })).toBeInTheDocument();
@@ -184,10 +184,10 @@ describe('App: barra lateral plegable', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ocultar menú' }));
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar menú' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
-    window.localStorage.setItem('gafer-barra-lateral:r.agarate', 'oculta');
+    window.localStorage.setItem('gafer-barra-lateral:r.salas', 'oculta');
 
     act(() => {
-      useSesion.getState().iniciar('jwt', { ...usuario('SUPERVISOR'), usuario: 'd.amamani' });
+      useSesion.getState().iniciar('jwt', { ...usuario('SUPERVISOR'), usuario: 'd.rivas' });
     });
 
     expect(screen.getByRole('button', { name: 'Ocultar menú' })).toBeInTheDocument();

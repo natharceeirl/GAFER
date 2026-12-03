@@ -39,7 +39,7 @@ export class Cliente {
     }
 
     if (!/^[A-Z0-9_]{3,10}$/.test(props.codigoCorto)) {
-      throw new Error('El código corto debe tener entre 3 y 10 caracteres alfanuméricos en mayúsculas (ej. KALLPA, SAMAY_1)');
+      throw new Error('El código corto debe tener entre 3 y 10 caracteres alfanuméricos en mayúsculas (ej. KAPPA, SIGMA_1)');
     }
 
     if (!props.razonSocial || props.razonSocial.trim().length === 0) {

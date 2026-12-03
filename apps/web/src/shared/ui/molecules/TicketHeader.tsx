@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import './ticket-header.css';
 
 interface TicketHeaderProps {
-  /** Código de ticket, ej. INFORME-KALLPA-014-2026 */
+  /** Código de ticket, ej. INFORME-KAPPA-014-2026 */
   code: string;
   title: string;
   meta: string;

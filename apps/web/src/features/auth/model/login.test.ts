@@ -11,7 +11,7 @@ const usuarioApi = {
   nombres: 'Rosa',
   apellidos: 'Agárate',
   cargo: 'ADMINISTRADOR',
-  usuario: 'r.agarate',
+  usuario: 'r.salas',
 };
 
 function json(status: number, cuerpo: unknown) {
@@ -32,20 +32,20 @@ describe('ingreso con usuario y clave', () => {
   it('envía las credenciales como cliente web y guarda la sesión', async () => {
     fetchMock.mockResolvedValue(json(200, { token: 'jwt-1', usuario: usuarioApi }));
 
-    const usuario = await ingresar('r.agarate', 'clave-secreta');
+    const usuario = await ingresar('r.salas', 'clave-secreta');
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toMatch(/\/api\/auth\/login$/);
-    expect(JSON.parse(init.body)).toEqual({ usuario: 'r.agarate', clave: 'clave-secreta', cliente: 'web' });
+    expect(JSON.parse(init.body)).toEqual({ usuario: 'r.salas', clave: 'clave-secreta', cliente: 'web' });
     expect(usuario.cargo).toBe('ADMINISTRADOR');
     expect(useSesion.getState().token).toBe('jwt-1');
-    expect(useSesion.getState().usuario?.usuario).toBe('r.agarate');
+    expect(useSesion.getState().usuario?.usuario).toBe('r.salas');
   });
 
   it('credenciales inválidas: lanza el error del servidor y no deja sesión', async () => {
     fetchMock.mockResolvedValue(json(401, { statusCode: 401, message: 'Credenciales inválidas' }));
 
-    await expect(ingresar('r.agarate', 'mala')).rejects.toMatchObject({ tipo: 'no-autenticado', message: 'Credenciales inválidas' });
+    await expect(ingresar('r.salas', 'mala')).rejects.toMatchObject({ tipo: 'no-autenticado', message: 'Credenciales inválidas' });
     expect(useSesion.getState().token).toBeNull();
   });
 

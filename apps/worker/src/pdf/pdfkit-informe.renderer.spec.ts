@@ -41,7 +41,7 @@ function datosBase(extra: Partial<DatosInformePdf> = {}): DatosInformePdf {
   return {
     documento: { id: 'd1', tipo: 'INFORME', codigo: 'INFORME-QA001-001-2026', numeroCorrelativo: 1, estado: 'APROBADO', fecha: '2026-11-24' },
     empresa: { razonSocial: null, ruc: null, direccion: null, telefono: null },
-    director: { nombre: 'Ing. Carlos Medina Ruiz', cip: '84512', firma: null },
+    director: { nombre: 'Ing. Director Demo', cip: '84512', firma: null },
     cliente: {
       razonSocial: 'Cliente Prueba 001 S.A.',
       ruc: '20000000001',
@@ -117,7 +117,7 @@ describe('PdfkitInformeRenderer (sección 6.1)', () => {
     expect(texto).toContain('INFORME-QA001-001-2026');
     expect(texto).toContain('Cliente Prueba 001 S.A.');
     expect(texto).toContain('20000000001');
-    expect(texto).toContain('Ing. Carlos Medina Ruiz');
+    expect(texto).toContain('Ing. Director Demo');
     expect(texto).toContain('84512');
     expect(texto).toContain('Logo GAFER');
     expect(texto).toMatch(/Razón social:\s*No configurado/);
@@ -253,14 +253,14 @@ describe('PdfkitInformeRenderer (sección 6.1)', () => {
   });
 
   it('estampa la firma del Director Técnico y la del responsable del cliente cuando existen (GAF-55)', async () => {
-    const solo = datosBase({ director: { nombre: 'Ing. Carlos Medina Ruiz', cip: '84512', firma: png1x1() } });
+    const solo = datosBase({ director: { nombre: 'Ing. Director Demo', cip: '84512', firma: png1x1() } });
     const pdfDirector = await renderer.renderizar(solo);
     expect(await contarImagenes(pdfDirector)).toBe(1);
     const textoDirector = (await leer(pdfDirector)).texto;
     expect(textoDirector).not.toContain('Firma del Director Técnico no configurada');
     expect(textoDirector).toContain('Responsable no disponible');
 
-    const ambas = datosBase({ director: { nombre: 'Ing. Carlos Medina Ruiz', cip: '84512', firma: png1x1() }, firmaCliente: png1x1() });
+    const ambas = datosBase({ director: { nombre: 'Ing. Director Demo', cip: '84512', firma: png1x1() }, firmaCliente: png1x1() });
     const pdfAmbas = await renderer.renderizar(ambas);
     expect(await contarImagenes(pdfAmbas)).toBe(2);
     expect((await leer(pdfAmbas)).texto).not.toContain('Responsable no disponible');

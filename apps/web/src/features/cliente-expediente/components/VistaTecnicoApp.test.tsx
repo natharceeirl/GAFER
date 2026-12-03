@@ -1,22 +1,10 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { VistaTecnicoApp } from './VistaTecnicoApp';
-import type { ClienteFila } from '../model/clientes-mock';
+import { clienteDePrueba } from '../pruebas/fabricas';
 import type { EstadoVisitasHoy, SedeTecnico } from '../model/vista-tecnico';
 
-const cliente: ClienteFila = {
-  id: 'c1',
-  codigoCorto: 'DEMO',
-  razonSocial: 'Empresa Demo S.A.C.',
-  ruc: '20000000001',
-  giro: 'Alimentos',
-  direccionFiscal: 'Av. Principal 100',
-  contacto: { nombre: 'Contacto Demo', cargo: 'Jefe de Planta', telefono: '900 000 001', correo: 'contacto@demo.pe' },
-  ultimoServicio: null,
-  proximoVencimiento: null,
-  anticipacionAlertaDias: 30,
-  estado: 'ACTIVO',
-};
+const cliente = clienteDePrueba();
 
 const sede = (visitasHoy: SedeTecnico['visitasHoy'] = []): SedeTecnico => ({
   id: 'p1',

@@ -27,7 +27,7 @@ const usuario = {
   nombres: 'Rosa',
   apellidos: 'Agárate',
   cargo: 'ADMINISTRADOR' as const,
-  usuario: 'r.agarate',
+  usuario: 'r.salas',
 };
 
 describe('cliente HTTP', () => {

@@ -1,6 +1,6 @@
 import type { ClienteActualizacion, ClienteDetalle, ClienteRegistro, ResumenClienteFila, ResumenClientesQuery } from '@gafer/contracts';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
-import type { ClienteFila } from './clientes-mock';
+import type { ClienteFila } from './cliente-fila';
 import type { DatosCliente, Errores } from './validaciones';
 
 /**

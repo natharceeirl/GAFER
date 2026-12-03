@@ -34,7 +34,7 @@ describe('ConfiguracionSeccion', () => {
     montar(crearEstadoApi());
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando configuración…');
-    expect(await screen.findByLabelText('Nombre completo')).toHaveValue('Ing. Carlos Medina Ruiz');
+    expect(await screen.findByLabelText('Nombre completo')).toHaveValue('Ing. Director Demo');
     expect(screen.getByLabelText('N° de CIP')).toHaveValue('84512');
     expect(screen.getByLabelText('Resolución sanitaria de GAFER')).toHaveValue('0023-2024-DESA/MINSA');
   });
@@ -117,7 +117,7 @@ describe('ConfiguracionSeccion', () => {
   it('el Supervisor solo lee: sin campos editables ni botón de guardar', async () => {
     montar(crearEstadoApi({ rol: 'SUPERVISOR' }), true);
 
-    expect(await screen.findByText('Ing. Carlos Medina Ruiz')).toBeInTheDocument();
+    expect(await screen.findByText('Ing. Director Demo')).toBeInTheDocument();
     expect(screen.getByText('84512')).toBeInTheDocument();
     expect(screen.getByText('0023-2024-DESA/MINSA')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).toBeNull();

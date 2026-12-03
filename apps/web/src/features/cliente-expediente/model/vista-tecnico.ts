@@ -1,5 +1,5 @@
 import type { Equipo, Insumo, TipoServicio, VisitaProgramacion } from '@gafer/contracts';
-import type { ClienteFila } from './clientes-mock';
+import type { ClienteFila } from './cliente-fila';
 import type { ProyectoExpediente } from './proyecto-mapper';
 import { etiquetaFrecuencia, etiquetaTipoServicio } from './catalogos-servicio';
 import type { VisitaProgramada } from '../../programacion/model/programacion';

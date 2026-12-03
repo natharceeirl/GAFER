@@ -4,8 +4,8 @@ import { ClientesListPage } from './ClientesListPage';
 import type { ClienteListado } from '../model/cliente-mapper';
 
 const clientes: ClienteListado[] = [
-  { id: 'a', codigoCorto: 'KALLPA', razonSocial: 'Kallpa Energía S.A.', ruc: '20512345678', giro: 'Energía', ultimoServicio: null, proximoVencimiento: null, estado: 'ACTIVO' },
-  { id: 'b', codigoCorto: 'PLASTIQ', razonSocial: 'Plastiq Industrial S.A.', ruc: '20567123489', giro: 'Construcción', ultimoServicio: null, proximoVencimiento: null, estado: 'INACTIVO' },
+  { id: 'a', codigoCorto: 'KAPPA', razonSocial: 'Kappa Energía S.A.', ruc: '20512345678', giro: 'Energía', ultimoServicio: null, proximoVencimiento: null, estado: 'ACTIVO' },
+  { id: 'b', codigoCorto: 'PHI', razonSocial: 'Phi Industrial S.A.', ruc: '20567123489', giro: 'Construcción', ultimoServicio: null, proximoVencimiento: null, estado: 'INACTIVO' },
 ];
 
 function montar(props: Partial<React.ComponentProps<typeof ClientesListPage>> = {}) {
@@ -31,7 +31,7 @@ describe('ClientesListPage', () => {
   it('lista los clientes y abre la ficha al elegir uno', () => {
     const { onAbrirCliente } = montar();
 
-    fireEvent.click(screen.getByRole('button', { name: /Kallpa Energía S\.A\./ }));
+    fireEvent.click(screen.getByRole('button', { name: /Kappa Energía S\.A\./ }));
 
     expect(onAbrirCliente).toHaveBeenCalledWith(clientes[0]);
     expect(screen.getByText('INACTIVO')).toBeInTheDocument();

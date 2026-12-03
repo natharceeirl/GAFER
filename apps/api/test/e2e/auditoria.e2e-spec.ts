@@ -155,12 +155,12 @@ describe('Registro de auditoría (GAF-75)', () => {
     });
 
     it('busca texto libre en el usuario, la entidad y los valores anterior y nuevo, sin interpretar comodines', async () => {
-      await insertarEvento(t, { accion: 'CON_TEXTO', anterior: { razonSocial: 'Kallpa Generación' }, nuevo: { razonSocial: 'Kallpa S.A.' } });
-      await insertarEvento(t, { accion: 'SIN_TEXTO', nuevo: { razonSocial: 'Samay' } });
+      await insertarEvento(t, { accion: 'CON_TEXTO', anterior: { razonSocial: 'Kappa Renovación' }, nuevo: { razonSocial: 'Kappa S.A.' } });
+      await insertarEvento(t, { accion: 'SIN_TEXTO', nuevo: { razonSocial: 'Sigma' } });
       await insertarEvento(t, { accion: 'CON_PORCENTAJE', nuevo: { descuento: '100%' } });
 
-      const kallpa = await http.get(`/auditoria?texto=${encodeURIComponent('kallpa generación')}`, admin);
-      expect(kallpa.body.items.map((e: { accion: string }) => e.accion)).toEqual(['CON_TEXTO']);
+      const kappa = await http.get(`/auditoria?texto=${encodeURIComponent('kappa renovación')}`, admin);
+      expect(kappa.body.items.map((e: { accion: string }) => e.accion)).toEqual(['CON_TEXTO']);
 
       const porcentaje = await http.get(`/auditoria?texto=${encodeURIComponent('%')}`, admin);
       expect(porcentaje.body.items.map((e: { accion: string }) => e.accion)).toEqual(['CON_PORCENTAJE']);
@@ -178,8 +178,8 @@ describe('Registro de auditoría (GAF-75)', () => {
       await insertarEvento(t, {
         accion: 'ACTUALIZAR_CLIENTE',
         entidadId: 'c-1',
-        anterior: { razonSocial: 'Kallpa; "Antigua"' },
-        nuevo: { razonSocial: 'Kallpa Nueva' },
+        anterior: { razonSocial: 'Kappa; "Antigua"' },
+        nuevo: { razonSocial: 'Kappa Nueva' },
         createdAt: '2026-05-02T15:04:05Z',
       });
       await insertarEvento(t, { modulo: 'DOCUMENTOS', accion: 'DESCARGAR_PDF', entidad: 'documento', entidadId: 'd-1' });
@@ -199,7 +199,7 @@ describe('Registro de auditoría (GAF-75)', () => {
       expect(lineas[0]).toBe('Fecha (Lima);Usuario;Rol;Módulo;Acción;Entidad;ID entidad;Valor anterior;Valor nuevo;Detalles;ID evento');
       expect(lineas).toHaveLength(3); // cabecera, un evento y la línea vacía final
       expect(lineas[1]).toMatch(
-        /^2026-05-02 10:04:05;ADMIN\.UNO;ADMINISTRADOR;MANTENIMIENTO;ACTUALIZAR_CLIENTE;cliente;c-1;"\{""razonSocial"":""Kallpa; \\""Antigua\\""""\}";"\{""razonSocial"":""Kallpa Nueva""\}";\{\};[0-9a-f-]{36}$/,
+        /^2026-05-02 10:04:05;ADMIN\.UNO;ADMINISTRADOR;MANTENIMIENTO;ACTUALIZAR_CLIENTE;cliente;c-1;"\{""razonSocial"":""Kappa; \\""Antigua\\""""\}";"\{""razonSocial"":""Kappa Nueva""\}";\{\};[0-9a-f-]{36}$/,
       );
 
       const exportacion = await t.db.query(

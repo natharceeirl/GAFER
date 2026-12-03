@@ -52,8 +52,8 @@ describe('Respuestas de estadísticas (GAF-71)', () => {
       clientes: [
         {
           clienteId: CLIENTE,
-          codigoCorto: 'KALLPA',
-          razonSocial: 'Kallpa Energía S.A.',
+          codigoCorto: 'KAPPA',
+          razonSocial: 'Kappa Energía S.A.',
           ultimoServicio: '2026-11-20',
           proximaVisita: null,
           proximoVencimiento: '2026-12-20',

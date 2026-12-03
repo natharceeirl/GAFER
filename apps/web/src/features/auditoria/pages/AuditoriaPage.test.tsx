@@ -38,8 +38,8 @@ const editarCliente = evento({
   accion: 'ACTUALIZAR_CLIENTE',
   entidad: 'cliente',
   entidadId: 'c-1',
-  payloadAnterior: { razonSocial: 'Kallpa', estado: 'ACTIVO' },
-  payloadNuevo: { razonSocial: 'Kallpa S.A.', estado: 'ACTIVO' },
+  payloadAnterior: { razonSocial: 'Kappa', estado: 'ACTIVO' },
+  payloadNuevo: { razonSocial: 'Kappa S.A.', estado: 'ACTIVO' },
   createdAt: '2026-05-01T13:00:00.000Z',
 });
 
@@ -170,8 +170,8 @@ describe('AuditoriaPage (GAF-75)', () => {
     const detalle = screen.getByRole('dialog', { name: 'Detalle del evento' });
     expect(within(detalle).getByText('ADMIN.UNO')).toBeInTheDocument();
     const razon = within(detalle).getByText('razonSocial').closest('tr') as HTMLElement;
-    expect(within(razon).getByText('Kallpa')).toBeInTheDocument();
-    expect(within(razon).getByText('Kallpa S.A.')).toBeInTheDocument();
+    expect(within(razon).getByText('Kappa')).toBeInTheDocument();
+    expect(within(razon).getByText('Kappa S.A.')).toBeInTheDocument();
     expect(razon).toHaveClass('aud-diff__fila--modificado');
     expect(within(detalle).getByText('estado').closest('tr')).toHaveClass('aud-diff__fila--igual');
 

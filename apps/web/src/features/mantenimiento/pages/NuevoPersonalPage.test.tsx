@@ -6,10 +6,10 @@ import type { DatosPersonal } from '../model/personal-mapper';
 const inicial: DatosPersonal = {
   dni: '45892312',
   nombres: 'Marco Antonio',
-  apellidos: 'Ipusari Quispe',
+  apellidos: 'Ponce Quispe',
   cargo: 'TECNICO_OPERADOR',
   telefono: '958123456',
-  usuario: 'M.IPUSARI',
+  usuario: 'M.PONCE',
 };
 
 const onRegistrar = vi.fn();
@@ -41,13 +41,13 @@ describe('NuevoPersonalPage', () => {
     montar();
     escribir('DNI', '45892312');
     escribir('Nombres', 'Marco Antonio');
-    escribir('Apellidos', 'Ipusari Quispe');
+    escribir('Apellidos', 'Ponce Quispe');
     escribir('Cargo', 'TECNICO_OPERADOR');
     escribir('Teléfono', '958123456');
 
     fireEvent.click(screen.getByRole('button', { name: 'Registrar persona' }));
 
-    expect(onRegistrar).toHaveBeenCalledWith({ dni: '45892312', nombres: 'Marco Antonio', apellidos: 'Ipusari Quispe', cargo: 'TECNICO_OPERADOR', telefono: '958123456', usuario: '' });
+    expect(onRegistrar).toHaveBeenCalledWith({ dni: '45892312', nombres: 'Marco Antonio', apellidos: 'Ponce Quispe', cargo: 'TECNICO_OPERADOR', telefono: '958123456', usuario: '' });
   });
 
   it('el cargo se elige con etiquetas de pantalla', () => {
@@ -67,7 +67,7 @@ describe('NuevoPersonalPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Editar persona' })).toBeInTheDocument();
     expect(screen.getByLabelText('Nombres')).toHaveValue('Marco Antonio');
-    expect(screen.getByLabelText('Usuario (opcional)')).toHaveValue('M.IPUSARI');
+    expect(screen.getByLabelText('Usuario (opcional)')).toHaveValue('M.PONCE');
     expect(screen.getByText(/La clave de acceso no se define en esta pantalla/)).toBeInTheDocument();
 
     escribir('Teléfono', '999888777');

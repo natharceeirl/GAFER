@@ -10,9 +10,9 @@ const ID = 'd1111111-1111-4111-8111-111111111111';
 
 const resumen = {
   id: ID,
-  codigo: 'INFORME-KALLPA-014-2026',
+  codigo: 'INFORME-KAPPA-014-2026',
   clienteId: 'a1111111-1111-4111-8111-111111111111',
-  cliente: 'Kallpa Generación S.A.',
+  cliente: 'Kappa Renovación S.A.',
   proyecto: null,
   tipo: 'INFORME',
   numeroCorrelativo: 14,

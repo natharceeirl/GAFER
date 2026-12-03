@@ -51,7 +51,7 @@ describe('DocumentoSchema (contrato original)', () => {
 const resumen = {
   id: 'd1',
   codigo: 'INF-2026-0001',
-  cliente: 'KALLPA',
+  cliente: 'KAPPA',
   proyecto: 'PLANTA_SUR',
   tipo: 'INFORME',
   estado: 'ENVIADO_A_REVISION',
@@ -71,7 +71,7 @@ const detalle = {
   ...resumen,
   diagnostico: 'Actividad de roedores en almacén',
   trabajosRealizados: 'Reposición de cebos',
-  insumosUsados: [{ producto: 'Klerat', lote: 'L-1', cantidad: '200 g', concentracion: '0.005%' }],
+  insumosUsados: [{ producto: 'Producto X', lote: 'L-1', cantidad: '200 g', concentracion: '0.005%' }],
   personal: [{ nombre: 'Luis Quispe', cargo: 'Técnico Operador' }],
   accionesCorrectivas: ['Sellar ingresos'],
   observaciones: '',

@@ -99,13 +99,13 @@ describe('Documento - historial de transiciones', () => {
 
 describe('construirCodigoDocumento', () => {
   it('informes y reportes usan TIPO-CLIENTE-NNN-AÑO, con el año solo como etiqueta', () => {
-    expect(construirCodigoDocumento({ tipo: 'INFORME', codigoCliente: 'KALLPA', numero: 14, anio: 2026 })).toBe('INFORME-KALLPA-014-2026');
-    expect(construirCodigoDocumento({ tipo: 'REPORTE', codigoCliente: 'KALLPA', numero: 5, anio: 2027 })).toBe('REPORTE-KALLPA-005-2027');
-    expect(construirCodigoDocumento({ tipo: 'INFORME', codigoCliente: 'KALLPA', numero: 1234, anio: 2026 })).toBe('INFORME-KALLPA-1234-2026');
+    expect(construirCodigoDocumento({ tipo: 'INFORME', codigoCliente: 'KAPPA', numero: 14, anio: 2026 })).toBe('INFORME-KAPPA-014-2026');
+    expect(construirCodigoDocumento({ tipo: 'REPORTE', codigoCliente: 'KAPPA', numero: 5, anio: 2027 })).toBe('REPORTE-KAPPA-005-2027');
+    expect(construirCodigoDocumento({ tipo: 'INFORME', codigoCliente: 'KAPPA', numero: 1234, anio: 2026 })).toBe('INFORME-KAPPA-1234-2026');
   });
 
   it('el certificado lleva la secuencia global y no el código del cliente', () => {
-    expect(construirCodigoDocumento({ tipo: 'CERTIFICADO', codigoCliente: 'KALLPA', numero: 7, anio: 2026 })).toBe('CERTIFICADO-007-2026');
+    expect(construirCodigoDocumento({ tipo: 'CERTIFICADO', codigoCliente: 'KAPPA', numero: 7, anio: 2026 })).toBe('CERTIFICADO-007-2026');
   });
 });
 
