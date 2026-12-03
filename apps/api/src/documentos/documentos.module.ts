@@ -13,9 +13,10 @@ import { KyselyNumeradorCorrelativo } from './infrastructure/adapters/kysely-num
 import { KyselyTransaccion } from './infrastructure/adapters/kysely-transaccion';
 import { SolicitarPdfDocumentoUseCase } from './application/solicitar-pdf-documento.usecase';
 import { ObtenerPdfDocumentoUseCase } from './application/obtener-pdf-documento.usecase';
-import { ALMACEN_PDF, COLA_PDF, DOCUMENTO_PDF_DATOS } from './domain/ports/pdf.ports';
+import { ALMACEN_PDF, COLA_PDF, DOCUMENTO_PDF_DATOS, LECTOR_ANEXOS } from './domain/ports/pdf.ports';
 import { KyselyDocumentoPdfDatos } from './infrastructure/adapters/kysely-documento-pdf-datos';
 import { AlmacenPdfS3 } from './infrastructure/adapters/almacen-pdf-s3';
+import { LectorAnexosS3 } from './infrastructure/adapters/lector-anexos-s3';
 import { ColaPdfBullmq } from './infrastructure/adapters/cola-pdf-bullmq';
 import { KyselyClienteCodigo } from './infrastructure/adapters/kysely-cliente-codigo';
 import { EmitirInformeInspeccionUseCase } from './application/emitir-informe-inspeccion.usecase';
@@ -37,6 +38,7 @@ import { ConsultarObservacionesInspeccionUseCase } from './application/consultar
     { provide: INSPECCION_ORIGEN, useClass: KyselyInspeccionOrigen },
     { provide: DOCUMENTO_PDF_DATOS, useClass: KyselyDocumentoPdfDatos },
     { provide: ALMACEN_PDF, useClass: AlmacenPdfS3 },
+    { provide: LECTOR_ANEXOS, useClass: LectorAnexosS3 },
     { provide: COLA_PDF, useClass: ColaPdfBullmq },
     { provide: DOCUMENTO_REPOSITORY, useClass: KyselyDocumentoRepository },
     { provide: NUMERADOR_CORRELATIVO, useClass: KyselyNumeradorCorrelativo },
@@ -57,6 +59,8 @@ import { ConsultarObservacionesInspeccionUseCase } from './application/consultar
     TRANSACCION,
     DOCUMENTO_PDF_DATOS,
     ALMACEN_PDF,
+    // El worker une al PDF los anexos de los insumos consumidos (GAF-50).
+    LECTOR_ANEXOS,
   ],
 })
 export class DocumentosModule {}
