@@ -1,7 +1,9 @@
 import {
+  anexosDesdeSnapshot,
   equiposDesdeSnapshot,
   insumosDeCatalogoSinRepetir,
   insumosDesdeSnapshot,
+  insumosSinAnexosCongelados,
   observacionesDesdeRegistro,
   personalDesdeInspeccion,
 } from './contenido-pdf-inspeccion';
@@ -134,5 +136,48 @@ describe('Contenido del PDF desde la inspección vinculada (GAF-107, GAF-108)', 
       expect(observacionesDesdeRegistro('REGISTRO_SERVICIO_DRT', { observacionesCliente: '', resultadosRecomendaciones: '  ' })).toEqual(vacio);
       expect(observacionesDesdeRegistro('REGISTRO_SERVICIO_CAMPO', { observaciones: 42, recomendaciones: [null] })).toEqual(vacio);
     });
+  });
+});
+
+describe('Anexos de los insumos consumidos en la inspección (GAF-50)', () => {
+  const conClaves = (id: string, nombre: string, claves: Record<string, string | null>) => ({
+    ...insumoCongelado,
+    insumoId: id,
+    nombreHistorico: nombre,
+    registroDigesa: `RD-${id}`,
+    ...claves,
+  });
+
+  it('un insumo por id, en orden de consumo, con las claves congeladas al cierre', () => {
+    const snapshot = {
+      insumos: [
+        conClaves('ins-1', 'Producto A', { fichaTecnicaKey: 'f/a.pdf', hojaMsdsKey: 'm/a.pdf', resolucionKey: null }),
+        conClaves('ins-2', 'Producto B', { fichaTecnicaKey: 'f/b.pdf', hojaMsdsKey: 'm/b.pdf', resolucionKey: 'r/b.pdf' }),
+        // Segundo consumo del mismo insumo: sus anexos se adjuntan una sola vez.
+        conClaves('ins-1', 'Producto A', { fichaTecnicaKey: 'f/a.pdf', hojaMsdsKey: 'm/a.pdf', resolucionKey: null }),
+      ],
+    };
+    expect(anexosDesdeSnapshot(snapshot)).toEqual([
+      { producto: 'Producto A', registroDigesa: 'RD-ins-1', claves: { FICHA_TECNICA: 'f/a.pdf', HOJA_MSDS: 'm/a.pdf', RESOLUCION: null } },
+      { producto: 'Producto B', registroDigesa: 'RD-ins-2', claves: { FICHA_TECNICA: 'f/b.pdf', HOJA_MSDS: 'm/b.pdf', RESOLUCION: 'r/b.pdf' } },
+    ]);
+  });
+
+  it('una clave congelada vacía cuenta como no registrada', () => {
+    const snapshot = { insumos: [conClaves('ins-1', 'Producto A', { fichaTecnicaKey: '  ', hojaMsdsKey: 'm/a.pdf', resolucionKey: null })] };
+    expect(anexosDesdeSnapshot(snapshot)[0].claves).toEqual({ FICHA_TECNICA: null, HOJA_MSDS: 'm/a.pdf', RESOLUCION: null });
+  });
+
+  it('un snapshot cerrado antes de congelar las claves usa las del catálogo; sin catálogo, no registradas', () => {
+    const antiguo = { insumos: [insumoCongelado] };
+    expect(insumosSinAnexosCongelados(antiguo)).toEqual(['ins-1']);
+    expect(insumosSinAnexosCongelados({ insumos: [conClaves('ins-2', 'B', { fichaTecnicaKey: 'f', hojaMsdsKey: 'm', resolucionKey: null })] })).toEqual([]);
+    const catalogo = new Map([['ins-1', { FICHA_TECNICA: 'f/actual.pdf', HOJA_MSDS: 'm/actual.pdf', RESOLUCION: null }]]);
+    expect(anexosDesdeSnapshot(antiguo, catalogo)[0].claves).toEqual({ FICHA_TECNICA: 'f/actual.pdf', HOJA_MSDS: 'm/actual.pdf', RESOLUCION: null });
+    expect(anexosDesdeSnapshot(antiguo)[0].claves).toEqual({ FICHA_TECNICA: null, HOJA_MSDS: null, RESOLUCION: null });
+  });
+
+  it('sin insumos consumidos no hay anexos', () => {
+    expect(anexosDesdeSnapshot({})).toEqual([]);
   });
 });

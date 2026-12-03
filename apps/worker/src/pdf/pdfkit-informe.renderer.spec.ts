@@ -78,6 +78,7 @@ function datosBase(extra: Partial<DatosInformePdf> = {}): DatosInformePdf {
     aprobacion: { usuario: 'SUP.UNO', nombre: 'Sara Supervisora Demo', cargo: 'SUPERVISOR', fecha: '2026-11-25T20:30:00.000Z' },
     firmaCliente: null,
     fotos: [],
+    anexos: { conInspeccion: false, insumos: [] },
     ...extra,
   };
 }
@@ -223,6 +224,18 @@ describe('PdfkitInformeRenderer (sección 6.1)', () => {
     expect(texto).toContain('Certificado de saneamiento ambiental');
     expect(texto).toContain('Resolución de licencia');
     expect(texto).toContain('Anexo pendiente');
+  });
+
+  it('la sección Anexos remite al índice de anexos de los insumos consumidos; sin inspección dice que no se adjuntan (GAF-50)', async () => {
+    const normalizar = async (d: DatosInformePdf) => (await leer(await renderer.renderizar(d))).texto.replace(/\s+/g, ' ');
+    const sinInspeccion = await normalizar(datosBase());
+    expect(sinInspeccion).toContain('Documento sin inspección vinculada: no se adjuntan anexos de insumos.');
+    expect(sinInspeccion).not.toContain('Fichas técnicas de productos — Anexo pendiente');
+
+    const conInspeccion = await normalizar(
+      datosBase({ anexos: { conInspeccion: true, insumos: [{ producto: 'P', registroDigesa: 'R', claves: { FICHA_TECNICA: 'f', HOJA_MSDS: null, RESOLUCION: null } }] } }),
+    );
+    expect(conInspeccion).toContain('Fichas técnicas, hojas de seguridad (MSDS) y resoluciones DIGESA de los insumos consumidos: se adjuntan al final, según el índice de anexos.');
   });
 
   it('el Supervisor de Operaciones aparece con nombre, rol y fecha/hora de aprobación en hora de Lima (GAF-55)', async () => {

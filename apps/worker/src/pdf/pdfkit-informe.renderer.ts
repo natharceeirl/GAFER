@@ -30,7 +30,7 @@ const SERVICIOS: Record<string, string> = {
  * Motor de PDF: pdfkit (PoC GAF-41). Solo Node, sin navegador ni binarios: cabe en un VPS chico, dibuja
  * texto, tablas e imágenes y entiende tildes y ñ con las fuentes estándar del PDF (WinAnsi).
  * Sigue la estructura de la sección 6.1; lo que todavía no tiene fuente de datos queda como
- * marcador visible (firmas: GAF-55; anexos: biblioteca de anexos), nunca como dato inventado.
+ * marcador visible, nunca como dato inventado. Los anexos de insumos los une `InformeConAnexosRenderer` (GAF-50).
  */
 @Injectable()
 export class PdfkitInformeRenderer {
@@ -111,7 +111,7 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
   else fotografias(doc, d);
 
   cierre(doc, d);
-  anexos(doc);
+  anexos(doc, d);
 }
 
 function encabezado(doc: Doc, d: DatosInformePdf): void {
@@ -404,19 +404,19 @@ function fechaHoraLima(iso: string): string {
   return `${partes.day}/${partes.month}/${partes.year} ${partes.hour}:${partes.minute}`;
 }
 
-function anexos(doc: Doc): void {
+function anexos(doc: Doc, d: DatosInformePdf): void {
   seccion(doc, 'Anexos');
-  const lista = [
-    'Certificado de saneamiento ambiental',
-    'Hoja de conformidad de servicios',
-    'Fichas técnicas de productos',
-    'Hojas de seguridad (MSDS)',
-    'Resolución de licencia',
-  ];
   doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO);
-  for (const nombre of lista) {
+  // Biblioteca de anexos (GAF-50): el worker une estos archivos al final del PDF, después del índice de anexos.
+  const insumos = d.anexos.conInspeccion
+    ? 'Fichas técnicas, hojas de seguridad (MSDS) y resoluciones DIGESA de los insumos consumidos: se adjuntan al final, según el índice de anexos.'
+    : 'Documento sin inspección vinculada: no se adjuntan anexos de insumos.';
+  asegurarEspacio(doc, 28);
+  doc.text(`•  ${insumos}`, MARGEN + 4, doc.y, { width: ANCHO_UTIL - 4 });
+  // Documentos de GAFER que todavía no tienen fuente de datos: se marcan, no se inventan.
+  for (const nombre of ['Certificado de saneamiento ambiental', 'Hoja de conformidad de servicios', 'Resolución de licencia']) {
     asegurarEspacio(doc, 14);
-    doc.text(`•  ${nombre}  —  Anexo pendiente (biblioteca de anexos)`, MARGEN + 4, doc.y, { width: ANCHO_UTIL - 4 });
+    doc.text(`•  ${nombre}  —  Anexo pendiente`, MARGEN + 4, doc.y, { width: ANCHO_UTIL - 4 });
   }
 }
 

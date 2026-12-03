@@ -1,4 +1,55 @@
+import { Readable } from 'stream';
 import { S3StorageService } from './s3-storage.service';
+
+describe('S3StorageService.obtenerBufferLimitado: lectura con tope de bytes (GAF-50)', () => {
+  function conRespuesta(respuesta: (destruir: jest.Mock) => unknown) {
+    const servicio = new S3StorageService();
+    const destruir = jest.fn();
+    const send = jest.fn(async () => respuesta(destruir));
+    (servicio as unknown as { client: { send: typeof send } }).client = { send };
+    return { servicio, destruir };
+  }
+
+  function cuerpo(trozos: Buffer[], destruir: jest.Mock) {
+    const flujo = Readable.from(trozos);
+    const original = flujo.destroy.bind(flujo);
+    flujo.destroy = ((error?: Error) => {
+      destruir();
+      return original(error);
+    }) as typeof flujo.destroy;
+    return flujo;
+  }
+
+  it('lee el archivo completo si no supera el tope', async () => {
+    const { servicio } = conRespuesta((d) => ({ ContentLength: 6, Body: cuerpo([Buffer.from('abc'), Buffer.from('def')], d) }));
+    const lectura = await servicio.obtenerBufferLimitado('k', 6);
+    expect(lectura.estado).toBe('LEIDO');
+    expect(lectura.estado === 'LEIDO' && lectura.contenido.toString()).toBe('abcdef');
+  });
+
+  it('no descarga un archivo cuyo tamaño declarado supera el tope', async () => {
+    const { servicio, destruir } = conRespuesta((d) => ({ ContentLength: 100, Body: cuerpo([Buffer.alloc(100)], d) }));
+    expect(await servicio.obtenerBufferLimitado('k', 10)).toEqual({ estado: 'EXCEDE_LIMITE' });
+    expect(destruir).toHaveBeenCalled();
+  });
+
+  it('corta la lectura apenas lo recibido supera el tope, aunque no declare tamaño', async () => {
+    const { servicio, destruir } = conRespuesta((d) => ({ Body: cuerpo([Buffer.alloc(8), Buffer.alloc(8), Buffer.alloc(8)], d) }));
+    expect(await servicio.obtenerBufferLimitado('k', 10)).toEqual({ estado: 'EXCEDE_LIMITE' });
+    expect(destruir).toHaveBeenCalled();
+  });
+
+  it('una clave inexistente es NO_EXISTE; otro error del almacenamiento se propaga', async () => {
+    const noExiste = conRespuesta(() => {
+      throw Object.assign(new Error('no existe'), { name: 'NoSuchKey' });
+    });
+    expect(await noExiste.servicio.obtenerBufferLimitado('k', 10)).toEqual({ estado: 'NO_EXISTE' });
+    const caido = conRespuesta(() => {
+      throw new Error('conexión rechazada');
+    });
+    await expect(caido.servicio.obtenerBufferLimitado('k', 10)).rejects.toThrow('conexión rechazada');
+  });
+});
 
 describe('S3StorageService: configuración del endpoint (GAF-110)', () => {
   const original = process.env.MINIO_ENDPOINT;

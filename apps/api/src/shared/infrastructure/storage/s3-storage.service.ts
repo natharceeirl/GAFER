@@ -149,4 +149,38 @@ export class S3StorageService implements OnApplicationBootstrap {
       throw error;
     }
   }
+
+  /**
+   * Descarga un objeto por partes con un tope de bytes (anexos de insumos, GAF-50). Si el tamaño declarado o lo
+   * recibido supera el tope, corta la descarga y no retiene lo leído. Un error que no sea "no existe" se propaga.
+   */
+  async obtenerBufferLimitado(
+    key: string,
+    maxBytes: number,
+  ): Promise<{ estado: 'LEIDO'; contenido: Buffer } | { estado: 'NO_EXISTE' } | { estado: 'EXCEDE_LIMITE' }> {
+    let respuesta;
+    try {
+      respuesta = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    } catch (error) {
+      if (error instanceof NoSuchKey || (error as { name?: string }).name === 'NoSuchKey') return { estado: 'NO_EXISTE' };
+      throw error;
+    }
+    const cuerpo = respuesta.Body as (AsyncIterable<Uint8Array> & { destroy?: () => void }) | undefined;
+    if (!cuerpo) return { estado: 'LEIDO', contenido: Buffer.alloc(0) };
+    if (typeof respuesta.ContentLength === 'number' && respuesta.ContentLength > maxBytes) {
+      cuerpo.destroy?.();
+      return { estado: 'EXCEDE_LIMITE' };
+    }
+    const partes: Buffer[] = [];
+    let total = 0;
+    for await (const parte of cuerpo) {
+      total += parte.length;
+      if (total > maxBytes) {
+        cuerpo.destroy?.();
+        return { estado: 'EXCEDE_LIMITE' };
+      }
+      partes.push(Buffer.from(parte));
+    }
+    return { estado: 'LEIDO', contenido: Buffer.concat(partes, total) };
+  }
 }

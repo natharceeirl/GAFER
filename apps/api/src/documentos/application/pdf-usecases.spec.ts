@@ -37,6 +37,7 @@ function datosDe(id: string, codigo: string): DatosInformePdf {
     aprobacion: null,
     firmaCliente: null,
     fotos: [],
+    anexos: { conInspeccion: false, insumos: [] },
   };
 }
 

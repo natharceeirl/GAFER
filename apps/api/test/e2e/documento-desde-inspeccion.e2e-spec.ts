@@ -281,6 +281,86 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
     expect(d.personal).toEqual([{ nombre: 'Juan Perez Gomez', cargo: 'TECNICO_OPERADOR' }]);
   });
 
+  describe('anexos de los insumos consumidos (GAF-50)', () => {
+    async function segundoInsumo(): Promise<string> {
+      const res = await http.post('/mantenimiento/insumos', {
+        nombreComercial: 'Producto Anexos Demo',
+        principioActivo: 'Activo demo',
+        registroDigesa: 'RD-DEMO-ANEXOS',
+        concentracion: '10%',
+        presentacion: 'LIQUIDO',
+        unidadMedida: 'L',
+        dosisEstandar: '1 ml/L',
+        fichaTecnicaKey: 'insumos/ficha-tecnica/demo-b.pdf',
+        hojaMsdsKey: 'insumos/hoja-msds/demo-b.pdf',
+        resolucionKey: 'insumos/resolucion/demo-b.pdf',
+      });
+      expect(res.status).toBe(201);
+      return res.body.id as string;
+    }
+
+    it('lleva cada insumo consumido una sola vez, con las claves congeladas al cierre', async () => {
+      const otroId = await segundoInsumo();
+      const insp = await abrirInspeccion();
+      const consumo = (insumoId: string, lote: string) => ({ insumoId, dosisAplicada: '1 ml/L', lote, cantidadUtilizada: 1 });
+      const cierre = await http.post(
+        `/operaciones/inspecciones/${insp}/cerrar`,
+        { consumos: [consumo(esc.insumoId, 'L-1'), consumo(otroId, 'L-2'), consumo(esc.insumoId, 'L-3')] },
+        tecnico,
+      );
+      expect(cierre.status).toBe(201);
+      const [doc] = await documentosDe(insp);
+
+      // Reemplazar el archivo en el catálogo después del cierre no cambia los anexos de este informe.
+      expect((await http.patch(`/mantenimiento/insumos/${esc.insumoId}`, { fichaTecnicaKey: 'insumos/ficha-tecnica/reemplazo.pdf' })).status).toBe(200);
+
+      const d = (await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(doc.id))!;
+      expect(d.anexos).toEqual({
+        conInspeccion: true,
+        insumos: [
+          {
+            producto: esc.insumoOriginal.nombreComercial,
+            registroDigesa: esc.insumoOriginal.registroDigesa,
+            claves: { FICHA_TECNICA: 'insumos/fichas/cipermetrina-25.pdf', HOJA_MSDS: 'insumos/msds/cipermetrina-25.pdf', RESOLUCION: null },
+          },
+          {
+            producto: 'Producto Anexos Demo',
+            registroDigesa: 'RD-DEMO-ANEXOS',
+            claves: { FICHA_TECNICA: 'insumos/ficha-tecnica/demo-b.pdf', HOJA_MSDS: 'insumos/hoja-msds/demo-b.pdf', RESOLUCION: 'insumos/resolucion/demo-b.pdf' },
+          },
+        ],
+      });
+    });
+
+    it('una inspección cerrada antes de congelar las claves toma las del catálogo actual', async () => {
+      const id = randomUUID();
+      await sembrarInspeccionCerrada(t.db, {
+        id,
+        servicioId: esc.servicioId,
+        codigo: `GAFER-2026-ANEXO-${id.slice(0, 4)}`,
+        snapshot: { insumos: [{ insumoId: esc.insumoId, nombreHistorico: 'Nombre al cierre', registroDigesa: 'RD-AL-CIERRE' }] },
+      });
+      const doc = await http.post('/documentos', { clienteId: esc.clienteId, tipo: 'INFORME', inspeccionId: id }, supervisor);
+      expect(doc.status).toBe(201);
+
+      const d = (await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(doc.body.id))!;
+      expect(d.anexos.insumos).toEqual([
+        {
+          producto: 'Nombre al cierre',
+          registroDigesa: 'RD-AL-CIERRE',
+          claves: { FICHA_TECNICA: 'insumos/fichas/cipermetrina-25.pdf', HOJA_MSDS: 'insumos/msds/cipermetrina-25.pdf', RESOLUCION: null },
+        },
+      ]);
+    });
+
+    it('un documento sin inspección no adjunta anexos de insumos', async () => {
+      const doc = await http.post('/documentos', { clienteId: esc.clienteId, tipo: 'INFORME', proyectoId: esc.proyectoId }, supervisor);
+      expect(doc.status).toBe(201);
+      const d = (await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(doc.body.id))!;
+      expect(d.anexos).toEqual({ conInspeccion: false, insumos: [] });
+    });
+  });
+
   describe('observaciones y recomendaciones registradas (GAF-109)', () => {
     const registroServicio = (inspeccionId: string, tipo: 'REGISTRO_SERVICIO_CAMPO' | 'REGISTRO_SERVICIO_DRT', payload: Record<string, unknown>, cuando: string) => ({
       operationId: randomUUID(),

@@ -80,6 +80,7 @@ services:
     environment:
       NODE_ENV: production
       WORKER_PDF_CONCURRENCY: ${WORKER_PDF_CONCURRENCY:-2}
+      PDF_ANEXOS_MAX_MB: ${PDF_ANEXOS_MAX_MB:-40}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_USER: ${POSTGRES_USER:-gafer}
