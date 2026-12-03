@@ -1,4 +1,5 @@
-import type { ResultadoSincronizacionServicio } from './sincronizador';
+import { MENSAJE_SESION_VENCIDA } from '../../../shared/api/api-client';
+import { MENSAJE_CIERRE_DENEGADO, type ResultadoSincronizacionServicio } from './sincronizador';
 
 export type TonoSincronizacion = 'ok' | 'espera' | 'error';
 
@@ -26,6 +27,12 @@ export function describirSincronizacion(r: ResultadoSincronizacionServicio | und
     }
     case 'INSPECCION_CERRADA':
       return { tono: 'error', texto: 'El servicio ya está cerrado en el servidor: no admite más cambios.' };
+    case 'CERRADO':
+      return { tono: 'ok', texto: 'Servicio cerrado y enviado a revisión.' };
+    case 'CIERRE_DENEGADO':
+      return { tono: 'error', texto: r.error ?? MENSAJE_CIERRE_DENEGADO };
+    case 'SESION_VENCIDA':
+      return { tono: 'error', texto: MENSAJE_SESION_VENCIDA };
     case 'ERROR':
       return { tono: 'espera', texto: 'No se pudo enviar todavía: se reintenta solo.' };
     case 'SINCRONIZADO': {

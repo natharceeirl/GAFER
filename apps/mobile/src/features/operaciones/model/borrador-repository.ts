@@ -13,6 +13,7 @@ import {
 } from '@gafer/contracts';
 import { SqliteDatabasePort, obtenerBaseDeDatos } from '../../../shared/db/sqlite';
 import { OutboxQueue } from '../../../shared/db/outbox';
+import { EnviosServicioRepository } from './envios-servicio.repository';
 import { generarUuid } from '../../../shared/utils/uuid';
 import { BorradorInspeccion, MetadataBorrador } from './use-borrador-store';
 import {
@@ -635,7 +636,13 @@ export class BorradorRepository {
       const restante = parsearDatosJson(fila?.datos_json ?? null);
       delete restante[seccionCerrada];
 
-      if (restante.datosDrt === undefined && restante.datosCampo === undefined) {
+      const quedanSeccionesAbiertas = restante.datosDrt !== undefined || restante.datosCampo !== undefined;
+      // Sin secciones abiertas el servicio queda listo para cerrarse en el servidor cuando se envíe todo lo demás.
+      await new EnviosServicioRepository(tx).registrarSeccionFinalizada(servicioId, usuarioId, {
+        quedanSeccionesAbiertas,
+      });
+
+      if (!quedanSeccionesAbiertas) {
         await tx.runAsync(
           `DELETE FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`,
           [servicioId, usuarioId],

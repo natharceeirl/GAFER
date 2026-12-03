@@ -6,6 +6,7 @@ import {
 } from '../../../shared/db/sqlite';
 import { OutboxQueue } from '../../../shared/db/outbox';
 import { BorradorRepository } from './borrador-repository';
+import { EnviosServicioRepository } from './envios-servicio.repository';
 import { useBorradorStore } from './use-borrador-store';
 import {
   crearFormularioCampo,
@@ -590,6 +591,27 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     expect(trasDrt).not.toBeNull();
     expect(trasDrt?.datosDrt).toBeUndefined();
     expect(trasDrt?.datosCampo?.observacionesLibre).toBe('Notas de campo que no deben perderse');
+
+    // Queda el formulario de campo abierto: todavía no se pide cerrar la inspección en el servidor.
+    const envios = new EnviosServicioRepository();
+    expect((await envios.obtener(servicioUuid))?.cierre).toBe('ESPERANDO_SECCIONES');
+
+    // Al finalizar la última sección abierta, el cierre queda pendiente en la misma transacción del encolado.
+    campo.metodos = ['Nebulización'];
+    campo.temperatura = '20';
+    campo.humedad = '70';
+    campo.viento = '10';
+    campo.estadoGeneral = 'Bueno';
+    campo.nivelInfestacion = 'Nulo';
+    campo.responsableNoDisponible = true;
+    campo.equipos = [EQUIPOS_CATALOGO_SEMILLA[1].id];
+    campo.insumos = campo.insumos.map((i) => ({
+      ...i, aplicado: true, lote: 'L-1', vencimiento: '2027-10-01', cantidad: '5', unidad: 'l', zonas: 'Almacén',
+    }));
+    await repo.finalizarYEncolarCampo(campo, usuarioUuid);
+    expect(await repo.obtenerPorServicioId(servicioUuid, usuarioUuid)).toBeNull();
+    expect((await envios.obtener(servicioUuid))?.cierre).toBe('PENDIENTE');
+    expect(await envios.listarCierresPendientes()).toEqual([servicioUuid]);
   });
 
   it('elimina el borrador de SQLite al limpiar o finalizar', async () => {

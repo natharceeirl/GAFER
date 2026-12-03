@@ -1,19 +1,34 @@
 import type { EstadoMapaSync } from '@gafer/contracts';
 import type { OutboxQueue } from '../../../shared/db/outbox';
 import type { FilesystemPort } from '../../../shared/storage/filesystem';
+import { ApiError, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
 import type { ArchivosLocalRepository } from './archivos-local.repository';
 import { subirArchivosPendientes, type ClienteSubidaArchivos } from './archivos-uploader';
+import type { EnviosServicioRepository } from './envios-servicio.repository';
 
 /** Lo que el sincronizador necesita del cliente HTTP (MobileApiClient lo cumple). */
 export interface ClienteSincronizacion extends ClienteSubidaArchivos {
-  asegurarInspeccion(servicioId: string, token?: string): Promise<{ id: string; estado: string }>;
+  asegurarInspeccion(
+    servicioId: string,
+    token?: string,
+    visitaId?: string | null,
+  ): Promise<{ id: string; estado: string }>;
+  /** Cierra la inspección; resuelve también cuando ya estaba cerrada (409). */
+  cerrarInspeccion?(inspeccionId: string, token?: string): Promise<{ estado: string; yaEstabaCerrada: boolean }>;
 }
 
 export type EstadoSincronizacionServicio =
   | 'SINCRONIZADO'
   | 'SIN_PENDIENTES'
   | 'ARCHIVOS_PENDIENTES'
+  /** Otro técnico (o la oficina) cerró la inspección antes de que llegaran estos datos: el borrador se bloquea. */
   | 'INSPECCION_CERRADA'
+  /** Todo llegó y la inspección quedó cerrada en el servidor (su informe pasó a revisión). */
+  | 'CERRADO'
+  /** El servidor no deja cerrar: el técnico no participa en la inspección (403). Nada se borra. */
+  | 'CIERRE_DENEGADO'
+  /** El token venció (401): se reintenta al volver a iniciar sesión. Nada se borra. */
+  | 'SESION_VENCIDA'
   | 'ERROR';
 
 export interface ResultadoSincronizacionServicio {
@@ -32,6 +47,8 @@ export interface DepsSincronizador {
   api: ClienteSincronizacion;
   outbox: OutboxQueue;
   archivos: ArchivosLocalRepository;
+  /** Visita, inspección y cierre pendiente de cada servicio. Sin él no se cierra nada en el servidor. */
+  envios?: EnviosServicioRepository;
   fs: FilesystemPort;
   apiUrl: string;
   token?: string;
@@ -40,86 +57,146 @@ export interface DepsSincronizador {
   onInspeccionCerrada?: (servicioId: string) => void | Promise<void>;
 }
 
+export const MENSAJE_CIERRE_DENEGADO =
+  'Solo un técnico que participa en el servicio puede cerrarlo. Los datos siguen guardados en el teléfono; avise a su supervisor.';
+
+const MENSAJE_OPERACIONES_RECHAZADAS =
+  'El servidor rechazó parte de los datos de este servicio: no se cierra hasta revisarlos. Avise a su supervisor.';
+
 /**
  * Sincroniza un servicio con el servidor, en este orden:
- * 1. resuelve (o crea) la inspección del servidor;
+ * 1. resuelve (o crea) la inspección del servidor, ligada a la visita atendida si la hay;
  * 2. sube fotos y firmas a su URL firmada;
- * 3. envía el lote de operaciones.
+ * 3. envía el lote de operaciones;
+ * 4. si el técnico ya finalizó el servicio, cierra la inspección (su informe pasa a revisión).
  *
  * Si algún archivo no subió no se envía el lote: así el servidor nunca registra un archivo que no existe en el
- * almacenamiento. Todo queda en el teléfono y se reintenta en la próxima pasada.
+ * almacenamiento. El cierre es lo último: solo se pide cuando no queda nada pendiente ni rechazado del servicio.
+ * Todo queda en el teléfono y se reintenta en la próxima pasada; cerrar dos veces es inofensivo (409 = ya cerrada).
  */
 export async function sincronizarServicio(
   servicioId: string,
   deps: DepsSincronizador,
 ): Promise<ResultadoSincronizacionServicio> {
   const pendientes = deps.outbox.obtenerPendientes().filter((p) => p.operacion.agregadoId === servicioId);
-  if (pendientes.length === 0) return { servicioId, estado: 'SIN_PENDIENTES' };
+  const envio = deps.envios ? await deps.envios.obtener(servicioId) : null;
+  const cierrePendiente = envio?.cierre === 'PENDIENTE';
+  if (pendientes.length === 0 && !cierrePendiente) return { servicioId, estado: 'SIN_PENDIENTES' };
 
-  let inspeccionId: string;
   try {
-    const inspeccion = await deps.api.asegurarInspeccion(servicioId, deps.token);
-    inspeccionId = inspeccion.id;
-    if (inspeccion.estado === 'CERRADO') {
-      await deps.onInspeccionCerrada?.(servicioId);
-      return { servicioId, inspeccionId, estado: 'INSPECCION_CERRADA' };
-    }
-  } catch (error) {
-    return { servicioId, estado: 'ERROR', error: mensaje(error) };
-  }
-
-  const subida = await subirArchivosPendientes(servicioId, {
-    repo: deps.archivos,
-    fs: deps.fs,
-    api: deps.api,
-    token: deps.token,
-    inspeccionServidorId: inspeccionId,
-  });
-  if (subida.fallidos.length > 0) {
-    return {
-      servicioId,
-      inspeccionId,
-      estado: 'ARCHIVOS_PENDIENTES',
-      archivosSubidos: subida.subidos.length,
-      archivosFallidos: subida.fallidos,
-    };
-  }
-
-  let cerrada = false;
-  try {
-    const respuesta = await deps.outbox.enviarLote(
-      deps.apiUrl,
-      inspeccionId,
-      deps.fetchFn,
-      async () => {
-        cerrada = true;
+    let inspeccionId: string;
+    if (envio?.inspeccionId) {
+      // La inspección ya se resolvió en una pasada anterior: no se vuelve a buscar ni a crear otra.
+      inspeccionId = envio.inspeccionId;
+    } else {
+      const inspeccion = await deps.api.asegurarInspeccion(servicioId, deps.token, envio?.visitaId ?? null);
+      inspeccionId = inspeccion.id;
+      if (inspeccion.estado === 'CERRADO') {
+        if (pendientes.length === 0 && cierrePendiente) {
+          // Un cierre anterior llegó al servidor pero no su respuesta: ya está hecho.
+          await deps.envios?.marcarCerrado(servicioId);
+          return { servicioId, inspeccionId, estado: 'CERRADO' };
+        }
         await deps.onInspeccionCerrada?.(servicioId);
-      },
-      { agregadoLocalId: servicioId, token: deps.token },
-    );
-    if (cerrada) return { servicioId, inspeccionId, estado: 'INSPECCION_CERRADA' };
-    if (!respuesta) {
-      return { servicioId, inspeccionId, estado: 'ERROR', error: 'El servidor no aceptó el lote; se reintentará.' };
+        return { servicioId, inspeccionId, estado: 'INSPECCION_CERRADA' };
+      }
+      await deps.envios?.guardarInspeccion(servicioId, inspeccionId);
     }
-    return {
+
+    const subida = await subirArchivosPendientes(servicioId, {
+      repo: deps.archivos,
+      fs: deps.fs,
+      api: deps.api,
+      token: deps.token,
+      inspeccionServidorId: inspeccionId,
+    });
+    if (subida.fallidos.length > 0) {
+      return {
+        servicioId,
+        inspeccionId,
+        estado: 'ARCHIVOS_PENDIENTES',
+        archivosSubidos: subida.subidos.length,
+        archivosFallidos: subida.fallidos,
+      };
+    }
+
+    let resultado: ResultadoSincronizacionServicio = {
       servicioId,
       inspeccionId,
       estado: 'SINCRONIZADO',
-      mapa: respuesta.mapa,
       archivosSubidos: subida.subidos.length,
-      conflictos: respuesta.conflictos.length,
     };
+
+    if (pendientes.length > 0) {
+      let cerrada = false;
+      const respuesta = await deps.outbox.enviarLote(
+        deps.apiUrl,
+        inspeccionId,
+        deps.fetchFn,
+        async () => {
+          cerrada = true;
+          await deps.onInspeccionCerrada?.(servicioId);
+        },
+        { agregadoLocalId: servicioId, token: deps.token },
+      );
+      if (cerrada) return { servicioId, inspeccionId, estado: 'INSPECCION_CERRADA' };
+      if (!respuesta) {
+        return { servicioId, inspeccionId, estado: 'ERROR', error: 'El servidor no aceptó el lote; se reintentará.' };
+      }
+      resultado = { ...resultado, mapa: respuesta.mapa, conflictos: respuesta.conflictos.length };
+    }
+
+    if (!cierrePendiente || !envio || !deps.envios) return resultado;
+    return await cerrarSiCorresponde(servicioId, inspeccionId, resultado, { ...deps, envios: deps.envios });
   } catch (error) {
-    return { servicioId, inspeccionId, estado: 'ERROR', error: mensaje(error) };
+    if (error instanceof SesionVencidaError) {
+      return { servicioId, estado: 'SESION_VENCIDA', error: MENSAJE_SESION_VENCIDA };
+    }
+    return { servicioId, estado: 'ERROR', error: mensaje(error) };
   }
 }
 
-/** Sincroniza todos los servicios que tienen operaciones pendientes, uno por uno. */
+/** Último paso: cerrar la inspección, solo si todo lo del servicio llegó al servidor. */
+async function cerrarSiCorresponde(
+  servicioId: string,
+  inspeccionId: string,
+  resultado: ResultadoSincronizacionServicio,
+  deps: DepsSincronizador & { envios: EnviosServicioRepository },
+): Promise<ResultadoSincronizacionServicio> {
+  const quedanPendientes = deps.outbox.obtenerPendientes().some((p) => p.operacion.agregadoId === servicioId);
+  if (quedanPendientes) return resultado;
+  if ((await deps.outbox.contarRechazadas(servicioId)) > 0) {
+    await deps.envios.registrarFalloCierre(servicioId, MENSAJE_OPERACIONES_RECHAZADAS);
+    return { ...resultado, estado: 'ERROR', error: MENSAJE_OPERACIONES_RECHAZADAS };
+  }
+  if (!deps.api.cerrarInspeccion) return resultado;
+
+  try {
+    await deps.api.cerrarInspeccion(inspeccionId, deps.token);
+  } catch (error) {
+    if (error instanceof SesionVencidaError) throw error;
+    if (error instanceof ApiError && error.statusCode === 403) {
+      await deps.envios.registrarFalloCierre(servicioId, MENSAJE_CIERRE_DENEGADO);
+      return { ...resultado, estado: 'CIERRE_DENEGADO', error: MENSAJE_CIERRE_DENEGADO };
+    }
+    await deps.envios.registrarFalloCierre(servicioId, mensaje(error));
+    return { ...resultado, estado: 'ERROR', error: mensaje(error) };
+  }
+  await deps.envios.marcarCerrado(servicioId);
+  return { ...resultado, estado: 'CERRADO' };
+}
+
+/** Sincroniza todos los servicios con operaciones pendientes o con el cierre pendiente, uno por uno. */
 export async function sincronizarPendientes(deps: DepsSincronizador): Promise<ResultadoSincronizacionServicio[]> {
-  const servicios = [...new Set(deps.outbox.obtenerPendientes().map((p) => p.operacion.agregadoId))];
+  const conOperaciones = deps.outbox.obtenerPendientes().map((p) => p.operacion.agregadoId);
+  const porCerrar = deps.envios ? await deps.envios.listarCierresPendientes() : [];
+  const servicios = [...new Set([...conOperaciones, ...porCerrar])];
   const resultados: ResultadoSincronizacionServicio[] = [];
   for (const servicioId of servicios) {
-    resultados.push(await sincronizarServicio(servicioId, deps));
+    const resultado = await sincronizarServicio(servicioId, deps);
+    resultados.push(resultado);
+    // Con la sesión vencida ningún otro servicio pasará: se espera a que el técnico vuelva a iniciar sesión.
+    if (resultado.estado === 'SESION_VENCIDA') break;
   }
   return resultados;
 }
