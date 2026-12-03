@@ -323,12 +323,12 @@ export function formatearDetalleBorrador(
     if (Number.isNaN(fecha.getTime())) {
       return `Guardado en ${actualizadoEn}`;
     }
-    const year = fecha.getFullYear();
-    const month = String(fecha.getMonth() + 1).padStart(2, '0');
-    const day = String(fecha.getDate()).padStart(2, '0');
     const hours = String(fecha.getHours()).padStart(2, '0');
     const minutes = String(fecha.getMinutes()).padStart(2, '0');
-    const fechaStr = `${year}-${month}-${day}`;
+    const fechaStr = fecha
+      .toLocaleDateString('es-PE', { day: 'numeric', month: 'short', year: 'numeric' })
+      .replace(/\./g, '')
+      .replace(/\s+de\s+/g, ' ');
     const horaStr = `${hours}:${minutes}`;
     const autor = tecnicoNombre ? ` por ${tecnicoNombre}` : '';
     return `Guardado el ${fechaStr} a las ${horaStr}${autor}`;

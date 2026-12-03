@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { FotoEvidenciaDrt } from '@gafer/contracts';
+import { flushMicrotasks, type AlertButtonLike } from '../../../test-utils/rn-test-harness';
 
 const { testRuntime, rnTools } = await vi.hoisted(async () => {
   const { createReactTestRuntime, createReactNativeMock } = await import(
@@ -81,7 +82,7 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
     expect(rnTools.alertMock).not.toHaveBeenCalled();
   });
 
-  it('muestra badge "C15 VÁLIDO" solo cuando tamanoBytes <= 1 MB y "EXCEDE C15" cuando supera 1 MB (F9)', () => {
+  it('muestra "Tamaño válido" solo cuando tamanoBytes <= 1 MB y "Excede 1 MB" cuando lo supera (F9)', () => {
     const fotoValida: FotoEvidenciaDrt = {
       id: '11111111-1111-4000-8000-000000000001',
       nombre: 'foto_ok.jpg',
@@ -109,11 +110,11 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
     });
 
     const badgeValido = testRuntime.getByTestId(`badge-c15-${fotoValida.id}`);
-    expect(testRuntime.getTextContent(badgeValido)).toBe('C15 VÁLIDO');
+    expect(testRuntime.getTextContent(badgeValido)).toBe('Tamaño válido');
 
     const badgeExcedido = testRuntime.getByTestId(`badge-c15-${fotoExcedida.id}`);
-    expect(testRuntime.getTextContent(badgeExcedido)).toBe('EXCEDE C15');
-    expect(testRuntime.getTextContent(badgeExcedido)).not.toContain('C15 VÁLIDO');
+    expect(testRuntime.getTextContent(badgeExcedido)).toBe('Excede 1 MB');
+    expect(testRuntime.getTextContent(badgeExcedido)).not.toContain('Tamaño válido');
   });
 
   it('ExpoImagePickerCapturador solicita permisos y delega a expo-image-picker (F2)', async () => {
@@ -144,6 +145,59 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
     expect(foto?.nombre).toBe('IMG_001.jpg');
 
     await expect(capturador.seleccionarDeGaleria()).rejects.toThrow(/permiso de galería/i);
+  });
+
+  it('eliminar una foto pide confirmación y solo la quita al confirmar', async () => {
+    const jpegReal = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0xff, 0xd9]);
+    const guardada = await archivosRepo.guardarFoto({
+      inspectionId: SERVICIO_UUID,
+      nombre: 'foto_borrar.jpg',
+      buffer: jpegReal,
+      mimeType: 'image/jpeg',
+      actorId: TECNICO_UUID,
+    });
+    const foto: FotoEvidenciaDrt = {
+      id: guardada.file_id,
+      nombre: 'foto_borrar.jpg',
+      rutaLocalRelativa: guardada.local_path_relative,
+      tamanoBytes: guardada.size_bytes,
+      sha256: guardada.sha256,
+      mimeType: guardada.mime_type,
+      capturadaEn: guardada.captured_at,
+    };
+    const onFotosChange = vi.fn();
+
+    testRuntime.render(GaleriaEvidenciasFotos, {
+      inspectionId: SERVICIO_UUID,
+      fotos: [foto],
+      onFotosChange,
+      actorId: TECNICO_UUID,
+      archivosRepo,
+    });
+
+    const btn = testRuntime.getByTestId(`boton-eliminar-foto-${foto.id}`);
+    expect(btn.props.accessibilityLabel).toBe('Eliminar foto 1');
+    (btn.props.onPress as () => void)();
+
+    expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
+    const [titulo, mensaje, botones] = rnTools.alertMock.mock.calls[0] as [
+      string,
+      string,
+      AlertButtonLike[],
+    ];
+    expect(titulo).toBe('¿Eliminar esta foto?');
+    expect(mensaje).toBe('Se quita del registro del servicio.');
+    expect(botones.map((b) => b.text)).toEqual(['Cancelar', 'Eliminar']);
+    expect(botones[1].style).toBe('destructive');
+
+    // Sin confirmar no se toca nada.
+    expect(onFotosChange).not.toHaveBeenCalled();
+    expect(await fs.existe(foto.rutaLocalRelativa)).toBe(true);
+
+    await botones[1].onPress!();
+    await flushMicrotasks(20);
+    expect(onFotosChange).toHaveBeenCalledWith([]);
+    expect(await fs.existe(foto.rutaLocalRelativa)).toBe(false);
   });
 
   it('en modo soloLectura deshabilita cámara, galería y borrado e impide mutar fotos locales (PR37-F3)', async () => {

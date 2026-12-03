@@ -33,6 +33,7 @@ import {
   EQUIPOS_CATALOGO_SEMILLA,
   ConfigServicioBorrador,
 } from '../model/formulario-campo';
+import { crearFormularioCampo } from '../model/formulario-campo';
 import { FormularioCampoScreen } from './FormularioCampoScreen';
 
 const TECNICO_UUID = '33333333-3333-4000-8000-000000000001';
@@ -60,9 +61,7 @@ function llenarBloquesMinimosSinCertificado(insumoId: string) {
   (testRuntime.getByTestId(`input-lote-${insumoId}`).props.onChangeText as (t: string) => void)(
     'L-2026-99',
   );
-  (testRuntime.getByTestId(`input-vencimiento-${insumoId}`).props.onChangeText as (t: string) => void)(
-    '2028-06-30',
-  );
+  (testRuntime.getByTestId(`input-vencimiento-${insumoId}-hoy`).props.onPress as () => void)();
   (testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.onChangeText as (t: string) => void)(
     '15',
   );
@@ -246,7 +245,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
 
     const botones = rnTools.alertMock.mock.calls[0][2] as AlertButtonLike[];
-    const botonConfirmar = botones.find((b) => b.text === 'Cerrar e Iniciar Sincronización');
+    const botonConfirmar = botones.find((b) => b.text === 'Finalizar servicio');
     expect(botonConfirmar?.onPress).toBeDefined();
 
     await botonConfirmar!.onPress!();
@@ -254,7 +253,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
     // Alert de éxito abierto, usuario aún no pulsa Aceptar
     expect(rnTools.alertMock).toHaveBeenCalledTimes(2);
-    expect(rnTools.alertMock.mock.calls[1][0]).toBe('Inspección Cerrada Exitosamente');
+    expect(rnTools.alertMock.mock.calls[1][0]).toBe('Servicio finalizado');
     expect(useBorradorStore.getState().borrador).toBeNull();
     expect(
       await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID),
@@ -324,12 +323,81 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
 
     expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
-    expect(rnTools.alertMock.mock.calls[0][0]).toBe('Sesión de Técnico Requerida');
+    expect(rnTools.alertMock.mock.calls[0][0]).toBe('Inicie sesión de nuevo');
 
     const outbox = new OutboxQueue();
     await outbox.inicializar();
     expect(outbox.obtenerPendientes()).toHaveLength(0);
     expect(useBorradorStore.getState().borrador?.servicioId).toBe(SERVICIO_UUID);
+  });
+
+  it('muestra la barra de estado de envío bajo la cabecera y el botón final dice "Finalizar servicio"', async () => {
+    await prepararBorrador({ configServicio: { requiereCertificado: false } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+    expect(testRuntime.queryByTestId('barra-sincronizacion')).not.toBeNull();
+    const texto = testRuntime.getTextContent();
+    expect(texto).toContain('Finalizar servicio');
+    expect(texto).toContain('Guardar borrador');
+    expect(texto).not.toMatch(/§|C15|SQLite|Durable/);
+  });
+
+  it('el error de un bloque se limpia al editar un campo de ese bloque', async () => {
+    await prepararBorrador({
+      configServicio: {
+        requiereCertificado: false,
+        insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id],
+        equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[0].id],
+      },
+    });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+    (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('bloque-insumos-pendientes')).not.toBeNull();
+    expect(testRuntime.queryByTestId('bloque-condiciones-pendientes')).not.toBeNull();
+
+    // Editar un campo de condiciones solo limpia ese bloque.
+    (testRuntime.getByTestId('input-temperatura').props.onChangeText as (t: string) => void)('22');
+    expect(testRuntime.queryByTestId('bloque-condiciones-pendientes')).toBeNull();
+    expect(testRuntime.queryByTestId('bloque-insumos-pendientes')).not.toBeNull();
+
+    (testRuntime.getByTestId(`insumo-toggle-aplicado-${INSUMOS_CATALOGO_SEMILLA[1].id}`).props.onPress as () => void)();
+    expect(testRuntime.queryByTestId('bloque-insumos-pendientes')).toBeNull();
+  });
+
+  it('borrar la firma del cliente pide confirmación y solo la borra al confirmar', async () => {
+    const base = crearFormularioCampo({
+      cliente: { razonSocial: 'Cliente Demo' },
+      sede: { nombre: 'Sede Demo' },
+      servicio: { id: SERVICIO_UUID, tipo: 'Inspección', requiereCertificado: false },
+      tecnicoNombre: 'Juan Perez',
+      tecnicoId: TECNICO_UUID,
+    });
+    testRuntime.render(FormularioCampoScreen, {
+      onVolver: vi.fn(),
+      formularioInicial: {
+        ...base,
+        firmanteNombre: 'Julio Valdivia',
+        firmanteCargo: 'Jefe de Planta',
+        firma: 'data:image/png;base64,AAAA',
+      },
+    });
+
+    (testRuntime.getByTestId('boton-borrar-firma').props.onPress as () => void)();
+    expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
+    const [titulo, mensaje, botones] = rnTools.alertMock.mock.calls[0] as [string, string, AlertButtonLike[]];
+    expect(titulo).toBe('¿Borrar la firma del cliente?');
+    expect(mensaje).toBe('Tendrá que pedirle que firme de nuevo.');
+    expect(botones.map((b) => b.text)).toEqual(['Cancelar', 'Borrar firma']);
+    expect(botones[0].style).toBe('cancel');
+    expect(botones[1].style).toBe('destructive');
+
+    // Sin confirmar, la firma sigue ahí.
+    expect(testRuntime.queryByTestId('boton-borrar-firma')).not.toBeNull();
+    botones[1].onPress!();
+    expect(testRuntime.queryByTestId('boton-borrar-firma')).toBeNull();
+    expect(testRuntime.queryByTestId('boton-firmar-cliente')).not.toBeNull();
   });
 
   it('sin borrador activo no inyecta datos ficticios ALICORP/PLANTA_CALLAO ni sobrescribe SQLite (F2)', async () => {

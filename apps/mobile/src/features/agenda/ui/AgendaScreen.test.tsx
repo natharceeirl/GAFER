@@ -30,6 +30,7 @@ import { useSincronizacionStore } from '../../operaciones/model/use-sincronizaci
 import { crearSedesDePrueba, crearVisitasDePrueba } from '../model/agenda.fixtures';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
 import { OutboxQueue } from '../../../shared/db/outbox';
+import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
 import { AgendaScreen } from './AgendaScreen';
 
 const TECNICO_UUID = '33333333-3333-4000-8000-000000000001';
@@ -93,7 +94,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
 
     useSincronizacionStore.setState({ sincronizando: true });
     await flushMicrotasks();
-    expect(testRuntime.getTextContent()).toContain('Enviando al servidor');
+    expect(testRuntime.getTextContent()).toContain('Enviando datos al servidor');
     useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
   });
 
@@ -120,7 +121,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await flushMicrotasks();
 
     expect(testRuntime.getByTestId(`servicio-cerrado-${visita.id}`)).toBeDefined();
-    expect(testRuntime.getTextContent()).toContain('SERVICIO CERRADO');
+    expect(testRuntime.getTextContent()).toContain('Servicio cerrado');
     expect(testRuntime.getTextContent()).toContain('Cerrado en este celular');
     expect(() => testRuntime.getByTestId(`boton-atender-${visita.id}`)).toThrow();
     // Aunque algo intente abrirlo, no se crea un borrador nuevo.
@@ -203,9 +204,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await flushMicrotasks();
 
     // Cambiar a la pestaña SEDES
-    const tabSedes = testRuntime.findAll(
-      (n) => n.type === 'TouchableOpacity' && testRuntime.getTextContent(n).includes('SEDES'),
-    )[0];
+    const tabSedes = testRuntime.getByTestId('tab-sedes');
     (tabSedes.props.onPress as () => void)();
     await flushMicrotasks();
 
@@ -253,9 +252,9 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await (testRuntime.getByTestId('boton-volver-drt').props.onPress as () => Promise<void>)();
     await flushMicrotasks();
 
-    // Reabrir FormularioCampoScreen desde la placa activa
-    (testRuntime.getByTestId('boton-abrir-formulario-campo').props.onPress as () => void)();
-    await flushMicrotasks();
+    // El acta se abrió desde el formulario de campo: al volver se regresa a él, no a la agenda.
+    expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).not.toBeNull();
+    expect(testRuntime.queryByTestId('boton-abrir-formulario-campo')).toBeNull();
 
     expect(testRuntime.getByTestId('input-observaciones-libre').props.value).toBe(
       'Observación de campo persistente',
@@ -263,6 +262,117 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     const borrador = useBorradorStore.getState().borrador;
     expect(borrador?.datosCampo?.observacionesLibre).toBe('Observación de campo persistente');
     expect(borrador?.datosDrt?.firmas.clienteConformidadNombre).toBe('Elena Ruiz');
+  });
+
+  it('el acta DRT abierta desde la agenda vuelve a la agenda; abierta desde el formulario vuelve al formulario', async () => {
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
+    const visita = useAgendaStore.getState().items[0];
+    await (testRuntime.getByTestId(`boton-atender-${visita.id}`).props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+
+    // Desde el formulario -> acta -> vuelve al formulario.
+    await (testRuntime.getByTestId('boton-abrir-planilla-drt').props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+    await (testRuntime.getByTestId('boton-volver-drt').props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).not.toBeNull();
+
+    // Del formulario a la agenda, y de la placa al acta -> vuelve a la agenda.
+    await (testRuntime.getByTestId('boton-volver-formulario').props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('boton-abrir-acta-drt')).not.toBeNull();
+    (testRuntime.getByTestId('boton-abrir-acta-drt').props.onPress as () => void)();
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('boton-finalizar-drt')).not.toBeNull();
+    await (testRuntime.getByTestId('boton-volver-drt').props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('boton-abrir-acta-drt')).not.toBeNull();
+    expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).toBeNull();
+  });
+
+  it('la placa del servicio en curso ofrece "Acta DRT" solo si el servicio es DRT', async () => {
+    const ID_DSS = '55555555-5555-4000-8000-000000000001';
+    const ID_DRT = '55555555-5555-4000-8000-000000000002';
+
+    await useBorradorStore.getState().iniciarBorrador(ID_DSS, { servicioTipo: 'DSS' });
+    testRuntime.render(AgendaScreen);
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('boton-abrir-formulario-campo')).not.toBeNull();
+    expect(testRuntime.queryByTestId('boton-abrir-acta-drt')).toBeNull();
+
+    useBorradorStore.setState({ borrador: null });
+    await useBorradorStore.getState().iniciarBorrador(ID_DRT, { servicioTipo: 'DRT' });
+    testRuntime.render(AgendaScreen);
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('boton-abrir-acta-drt')).not.toBeNull();
+  });
+
+  it('descartar el borrador pide confirmación y solo limpia al confirmar', async () => {
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
+    const visita = useAgendaStore.getState().items[0];
+    await (testRuntime.getByTestId(`boton-atender-${visita.id}`).props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+    await (testRuntime.getByTestId('boton-volver-formulario').props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+
+    expect(testRuntime.getTextContent()).toContain('Descartar borrador');
+    (testRuntime.getByTestId('boton-concluir-inspeccion').props.onPress as () => void)();
+    expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
+    const [titulo, mensaje, botones] = rnTools.alertMock.mock.calls[0];
+    expect(titulo).toBe('¿Descartar este borrador?');
+    expect(mensaje).toContain('No se puede deshacer');
+    expect(botones?.[0]).toMatchObject({ text: 'Seguir con el servicio', style: 'cancel' });
+    expect(botones?.[1]).toMatchObject({ text: 'Descartar', style: 'destructive' });
+    expect(useBorradorStore.getState().borrador).not.toBeNull();
+
+    await botones?.[1].onPress?.();
+    await vi.waitFor(() => expect(useBorradorStore.getState().borrador).toBeNull());
+  });
+
+  it('el botón atrás de Android vuelve a "Mi agenda" desde otra pestaña y en "Mi agenda" deja el comportamiento normal', async () => {
+    testRuntime.render(AgendaScreen);
+    await flushMicrotasks();
+    const ultimoManejador = () => {
+      const llamadas = rnTools.rnMock.BackHandler.addEventListener.mock.calls;
+      return llamadas[llamadas.length - 1][1] as () => boolean;
+    };
+    const seleccionada = (id: string) =>
+      (testRuntime.getByTestId(id).props.accessibilityState as { selected: boolean }).selected;
+
+    expect(seleccionada('tab-mi-agenda')).toBe(true);
+    expect(ultimoManejador()()).toBe(false);
+
+    (testRuntime.getByTestId('tab-sedes').props.onPress as () => void)();
+    await flushMicrotasks();
+    expect(seleccionada('tab-sedes')).toBe(true);
+    expect(ultimoManejador()()).toBe(true);
+    await flushMicrotasks();
+    expect(seleccionada('tab-mi-agenda')).toBe(true);
+    expect(ultimoManejador()()).toBe(false);
+  });
+
+  it('el estado vacío de cada pestaña ofrece el siguiente paso útil', async () => {
+    vi.spyOn(MobileApiClient.prototype, 'obtenerAgenda').mockImplementation(async (fecha: string) => ({
+      fecha,
+      visitas: [] as never,
+    }));
+    testRuntime.render(AgendaScreen);
+    await flushMicrotasks();
+    await vi.waitFor(() => expect(testRuntime.getTextContent()).toContain('No tiene visitas programadas para hoy.'));
+    expect(testRuntime.queryByTestId('boton-vacio-ver-abiertas')).not.toBeNull();
+
+    (testRuntime.getByTestId('boton-vacio-ver-abiertas').props.onPress as () => void)();
+    await flushMicrotasks();
+    expect(testRuntime.getTextContent()).toContain('No hay visitas sin técnico asignado para hoy.');
+    expect(testRuntime.queryByTestId('boton-vacio-ver-abiertas')).toBeNull();
+
+    (testRuntime.getByTestId('boton-vacio-ver-sedes').props.onPress as () => void)();
+    await flushMicrotasks();
+    expect(
+      (testRuntime.getByTestId('tab-sedes').props.accessibilityState as { selected: boolean }).selected,
+    ).toBe(true);
   });
 
   describe('Pestaña CERRADOS (GAF-104: F1, F3, F5, F6, F7)', () => {
@@ -376,6 +486,47 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       await flushMicrotasks();
       expect(testRuntime.queryByTestId('formulario-correccion')).not.toBeNull();
       expect(testRuntime.queryByTestId('input-motivo-correccion')).not.toBeNull();
+    });
+
+    it('sin señal muestra la última lista descargada con su hora; al descargar bien la guarda', async () => {
+      const servicio = {
+        id: 'c1111111-2222-4000-8000-000000000021',
+        servicioId: 'd1111111-1111-4000-8000-000000000021',
+        codigoInspeccion: 'GAFER-2026-CACHE-001',
+        estado: 'CERRADO',
+        versionSync: 2,
+        fechaEjecucion: '2026-11-03',
+        horaInicio: '09:00',
+        horaFin: '11:30',
+        tecnicosParticipantes: [{ id: TECNICO_UUID, nombre: 'Juan Perez' }],
+        puedeSolicitarCorreccion: false,
+        clienteRazonSocial: 'CLIENTE EN CACHÉ S.A.',
+        sedeNombre: 'SEDE_CACHE',
+        servicioTipo: 'DSF',
+      };
+      const obtener = vi
+        .spyOn(MobileApiClient.prototype, 'obtenerMisServicios')
+        .mockResolvedValueOnce([servicio] as never)
+        .mockRejectedValue(new ErrorDeConexion('Sin conexión al servidor de operaciones'));
+
+      testRuntime.render(AgendaScreen);
+      await flushMicrotasks();
+      (testRuntime.getByTestId('tab-cerrados').props.onPress as () => void)();
+      await flushMicrotasks();
+      await vi.waitFor(() => expect(testRuntime.getTextContent()).toContain('CLIENTE EN CACHÉ S.A.'));
+      expect(testRuntime.getTextContent()).not.toContain('Mostrando lo último descargado');
+      const guardado = await new CerradosCacheRepository().obtener(TECNICO_UUID);
+      expect(guardado?.servicios[0].codigoInspeccion).toBe('GAFER-2026-CACHE-001');
+
+      // Segunda carga sin señal: se ve la copia guardada y el aviso con la hora.
+      await (testRuntime.getByTestId('tab-mi-agenda').props.onPress as () => void)();
+      await flushMicrotasks();
+      (testRuntime.getByTestId('tab-cerrados').props.onPress as () => void)();
+      await flushMicrotasks();
+      await vi.waitFor(() => expect(testRuntime.getTextContent()).toMatch(/Mostrando lo último descargado \(\d{2}:\d{2}\)\. Sin señal para actualizar\./));
+      expect(testRuntime.getTextContent()).toContain('CLIENTE EN CACHÉ S.A.');
+      expect(testRuntime.getTextContent()).not.toContain('Sin conexión al servidor de operaciones');
+      expect(obtener).toHaveBeenCalledTimes(2);
     });
   });
 });

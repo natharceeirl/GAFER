@@ -31,6 +31,7 @@ import {
   validarCierre,
 } from '../model/formulario-campo';
 import { FirmaPadModal } from './FirmaPadModal';
+import { BarraSincronizacion } from './BarraSincronizacion';
 import { Button, AlertBanner, SeccionPlegable, SelectorFecha, SelectorHora } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
 
@@ -45,6 +46,29 @@ interface UsuarioBasico {
   nombres: string;
   apellidos: string;
 }
+
+// Bloque de cierre al que pertenece cada campo (para limpiar su error al editarlo).
+const BLOQUE_POR_CAMPO: Partial<Record<keyof FormularioCampo, BloqueCierre>> = {
+  personal: 'personal',
+  equipos: 'equipos',
+  insumos: 'insumos',
+  metodos: 'metodos',
+  temperatura: 'condiciones',
+  humedad: 'condiciones',
+  viento: 'condiciones',
+  estadoGeneral: 'diagnostico',
+  nivelInfestacion: 'diagnostico',
+  hallazgos: 'diagnostico',
+  hallazgosDetalle: 'diagnostico',
+  observacionesLibre: 'diagnostico',
+  responsableNoDisponible: 'conformidad',
+  firmanteNombre: 'conformidad',
+  firmanteCargo: 'conformidad',
+  firma: 'conformidad',
+  certificadoNumero: 'certificado',
+  certificadoEmision: 'certificado',
+  certificadoVencimiento: 'certificado',
+};
 
 function construirFormularioInicial(
   borrador: BorradorInspeccion | null,
@@ -266,10 +290,22 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     return Array.from(mapa.values());
   }, [formulario.equiposCatalogo, formulario.equipos]);
 
+  // Al editar un campo, el error de su bloque deja de mostrarse (el técnico ya está corrigiendo).
+  const limpiarErrorBloque = (bloque: BloqueCierre) => {
+    setErroresBloque((prev) => {
+      if (!prev[bloque]) return prev;
+      const resto = { ...prev };
+      delete resto[bloque];
+      return resto;
+    });
+  };
+
   // Manejo de cambios en el formulario
   const cambiar = <K extends keyof FormularioCampo>(campo: K, valor: FormularioCampo[K]) => {
     setFormulario((prev) => ({ ...prev, [campo]: valor }));
     setErrorValidacion(null);
+    const bloque = BLOQUE_POR_CAMPO[campo];
+    if (bloque) limpiarErrorBloque(bloque);
   };
 
   const cambiarInsumo = (insumoId: string, cambio: Partial<InsumoAplicado>) => {
@@ -280,6 +316,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       ),
     }));
     setErrorValidacion(null);
+    limpiarErrorBloque('insumos');
   };
 
   const toggleEquipo = (equipoId: string) => {
@@ -291,6 +328,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       return { ...prev, equipos: nuevosEquipos };
     });
     setErrorValidacion(null);
+    limpiarErrorBloque('equipos');
   };
 
   const toggleMetodo = (metodo: string) => {
@@ -302,6 +340,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       return { ...prev, metodos: nuevos };
     });
     setErrorValidacion(null);
+    limpiarErrorBloque('metodos');
   };
 
   const toggleItemCatalogo = (
@@ -316,6 +355,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         : [...actual, item];
       return { ...prev, [campo]: nuevos };
     });
+    limpiarErrorBloque('diagnostico');
   };
 
   const agregarColega = () => {
@@ -328,6 +368,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       }));
     }
     setNuevoColega('');
+    limpiarErrorBloque('personal');
   };
 
   const removerColega = (nombre: string) => {
@@ -335,6 +376,14 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       ...prev,
       personal: prev.personal.filter((p) => p !== nombre),
     }));
+    limpiarErrorBloque('personal');
+  };
+
+  const confirmarBorrarFirma = () => {
+    Alert.alert('¿Borrar la firma del cliente?', 'Tendrá que pedirle que firme de nuevo.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Borrar firma', style: 'destructive', onPress: () => cambiar('firma', null) },
+    ]);
   };
 
   const handleGuardarBorrador = async () => {
@@ -346,10 +395,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     try {
       const ok = await guardarFormulario(ultimoFormularioRef.current);
       if (!ok) {
-        throw new Error('No se pudo guardar el formulario en SQLite');
+        throw new Error('No se pudo guardar el formulario en el teléfono');
       }
       const ahora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      setMensajeGuardado(`Borrador guardado en SQLite local a las ${ahora} hrs.`);
+      setMensajeGuardado(`Borrador guardado en este celular a las ${ahora}.`);
       if (mensajeTimerRef.current !== null) {
         clearTimeout(mensajeTimerRef.current);
       }
@@ -360,7 +409,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         }
       }, 4000);
     } catch {
-      setErrorValidacion('Error al guardar el borrador en la base de datos local.');
+      setErrorValidacion('No se pudo guardar el borrador en el teléfono. Inténtelo de nuevo.');
     } finally {
       setGuardando(false);
     }
@@ -379,7 +428,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       const cantidad = Object.keys(errores).length;
       const primerError = Object.values(errores)[0];
       setErrorValidacion(
-        `Faltan ${cantidad} bloque(s) por completar para cerrar la inspección: ${primerError}`,
+        `${cantidad === 1 ? 'Falta completar 1 bloque' : `Faltan por completar ${cantidad} bloques`} para finalizar el servicio. ${primerError}`,
       );
       setIntentoCierre(true);
       const clavesConError = Object.keys(errores) as BloqueCierre[];
@@ -399,8 +448,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     const agregadoIdCheck = OperacionSyncSchema.shape.agregadoId.safeParse(formActual.servicioId);
     if (!agregadoIdCheck.success) {
       Alert.alert(
-        'Servicio No Válido',
-        'El identificador del servicio no es un UUID válido. Vuelva a iniciar la visita desde la agenda.',
+        'Servicio no válido',
+        'No se reconoce este servicio. Vuelva a iniciar la visita desde la agenda.',
       );
       return;
     }
@@ -408,20 +457,20 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     const actorIdCheck = OperacionSyncSchema.shape.actorId.safeParse(usuario?.id);
     if (!actorIdCheck.success) {
       Alert.alert(
-        'Sesión de Técnico Requerida',
-        'No se pudo identificar al técnico autenticado para registrar la operación. Vuelva a iniciar sesión e intente nuevamente.',
+        'Inicie sesión de nuevo',
+        'No se pudo identificar al técnico. Vuelva a iniciar sesión e inténtelo otra vez.',
       );
       return;
     }
     const actorId = actorIdCheck.data;
 
     Alert.alert(
-      'Cierre de Inspección en Campo',
-      '¿Está seguro de cerrar y firmar la inspección? Al cerrarse se generará el documento, se bloqueará la edición y quedará encolada para sincronización.',
+      'Finalizar servicio',
+      'Se generará el documento, ya no podrá editarlo y se enviará cuando haya conexión.',
       [
         { text: 'Revisar datos', style: 'cancel' },
         {
-          text: 'Cerrar e Iniciar Sincronización',
+          text: 'Finalizar servicio',
           style: 'default',
           onPress: async () => {
             if (finalizandoRef.current || finalizadoRef.current) {
@@ -442,8 +491,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               setFinalizado(true);
 
               Alert.alert(
-                'Inspección Cerrada Exitosamente',
-                'El servicio quedó cerrado y guardado en este celular. Se enviará solo cuando haya conexión; verá su estado en la agenda.',
+                'Servicio finalizado',
+                'Quedó guardado en este celular. Se enviará cuando haya conexión; verá su estado en la agenda.',
                 [{ text: 'Aceptar', onPress: onVolver }],
               );
             } catch (err: unknown) {
@@ -481,9 +530,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     if (!ok) {
       Alert.alert(
         'No se pudo guardar',
-        'El formulario no quedó guardado en el teléfono. Si sale ahora puede perder los últimos cambios.',
+        'Los últimos cambios no se guardaron en el teléfono. Si sale ahora, se pierden.',
         [
-          { text: 'Permanecer', style: 'cancel' },
+          { text: 'Quedarme', style: 'cancel' },
           { text: 'Salir de todos modos', style: 'destructive', onPress: onVolver },
         ],
       );
@@ -512,7 +561,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       if (!ok) {
         Alert.alert(
           'No se pudo guardar',
-          'No se pudieron guardar los últimos cambios antes de abrir la Planilla DRT.',
+          'No se guardaron los últimos cambios. Inténtelo de nuevo antes de abrir la planilla DRT.',
         );
         return;
       }
@@ -523,8 +572,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const firmarConformidad = () => {
     if (!formulario.firmanteNombre.trim() || !formulario.firmanteCargo.trim()) {
       Alert.alert(
-        'Datos del Contacto Requeridos',
-        'Por favor ingrese el nombre y cargo del contacto del cliente antes de estampar la firma.',
+        'Faltan datos del contacto',
+        'Escriba el nombre y el cargo del contacto del cliente antes de pedirle la firma.',
       );
       return;
     }
@@ -545,6 +594,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             testID="boton-volver-formulario"
             onPress={handleVolver}
             style={styles.botonRetroceso}
+            accessibilityRole="button"
+            accessibilityLabel="Volver"
           >
             <Text style={styles.textoBotonRetroceso}>← Volver</Text>
           </TouchableOpacity>
@@ -559,9 +610,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           </View>
 
           <View style={styles.badgeEstado}>
-            <Text style={styles.textoBadgeEstado}>BORRADOR</Text>
+            <Text style={styles.textoBadgeEstado}>Borrador</Text>
           </View>
         </View>
+
+        <BarraSincronizacion />
 
         {/* Notificaciones y Alertas */}
         {mensajeGuardado ? (
@@ -584,14 +637,14 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           keyboardShouldPersistTaps="handled"
         >
           {/* Bloque 1: Identificación y Personal */}
-          <SeccionPlegable titulo="1. Datos del Servicio y Personal Técnico" {...bloqueProps('personal')}>
+          <SeccionPlegable titulo="1. Datos del servicio y personal técnico" {...bloqueProps('personal')}>
 
             <View style={styles.cardInfo}>
-              <Text style={styles.labelFijo}>Cliente:</Text>
+              <Text style={styles.labelFijo}>Cliente</Text>
               <Text style={styles.valorFijo}>{formulario.clienteRazon}</Text>
-              <Text style={styles.labelFijo}>Sede / Proyecto:</Text>
+              <Text style={styles.labelFijo}>Sede o proyecto</Text>
               <Text style={styles.valorFijo}>{formulario.proyectoNombre}</Text>
-              <Text style={styles.labelFijo}>Tipo de Servicio:</Text>
+              <Text style={styles.labelFijo}>Tipo de servicio</Text>
               <Text style={styles.valorFijo}>{formulario.servicioEtiqueta}</Text>
             </View>
 
@@ -620,15 +673,18 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               </View>
             </View>
 
-            <Text style={styles.subtituloSeccion}>Personal que Intervino en Campo (*)</Text>
+            <Text style={styles.subtituloSeccion}>Personal que intervino (*)</Text>
             <View style={styles.contenedorChips}>
               {formulario.personal.map((tecnico) => (
                 <View key={tecnico} style={styles.chipTecnico}>
-                  <Text style={styles.textoChipTecnico}>👤 {tecnico}</Text>
+                  <Text style={styles.textoChipTecnico}>{tecnico}</Text>
                   {formulario.personal.length > 1 ? (
                     <TouchableOpacity
                       onPress={() => removerColega(tecnico)}
                       style={styles.botonRemoverChip}
+                      hitSlop={TOKENS.hitSlop}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Quitar ${tecnico}`}
                     >
                       <Text style={styles.textoRemoverChip}>✕</Text>
                     </TouchableOpacity>
@@ -642,14 +698,17 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 style={[styles.inputTexto, styles.inputFlex]}
                 value={nuevoColega}
                 onChangeText={setNuevoColega}
-                placeholder="Nombre de técnico de apoyo..."
-                placeholderTextColor={TOKENS.inkFaint}
+                placeholder="Nombre del técnico de apoyo"
+                placeholderTextColor={TOKENS.placeholder}
+                accessibilityLabel="Nombre del técnico de apoyo"
               />
               <TouchableOpacity
                 onPress={agregarColega}
                 style={styles.botonAgregarColega}
+                accessibilityRole="button"
+                accessibilityLabel="Agregar técnico"
               >
-                <Text style={styles.textoBotonAgregarColega}>+ Agregar</Text>
+                <Text style={styles.textoBotonAgregarColega}>Agregar</Text>
               </TouchableOpacity>
             </View>
             {erroresBloque.personal ? (
@@ -658,9 +717,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           </SeccionPlegable>
 
           {/* Bloque 2: Herramientas y Equipos Asignados */}
-          <SeccionPlegable titulo="2. Herramientas y Equipos Asignados (§8.2)" {...bloqueProps('equipos')}>
+          <SeccionPlegable titulo="2. Herramientas y equipos" {...bloqueProps('equipos')}>
             <Text style={styles.indicacionBloque}>
-              Marque los equipos efectivamente utilizados durante la atención:
+              Marque los equipos que usó en la atención.
             </Text>
 
             <View style={styles.listaEquipos}>
@@ -675,6 +734,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                       styles.itemEquipo,
                       seleccionado && styles.itemEquipoSeleccionado,
                     ]}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: seleccionado }}
+                    accessibilityLabel={eq.nombre}
                   >
                     <View style={styles.checkboxEquipo}>
                       <Text style={styles.textoCheckboxEquipo}>
@@ -705,9 +767,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           </SeccionPlegable>
 
           {/* Bloque 3: Insumos Químicos Autorizados y Dosis (§8.2) */}
-          <SeccionPlegable titulo="3. Insumos Químicos y Dosis Autorizadas (§8.2)" {...bloqueProps('insumos')}>
+          <SeccionPlegable titulo="3. Insumos químicos y dosis" {...bloqueProps('insumos')}>
             <Text style={styles.indicacionBloque}>
-              Insumos precargados del servicio. Registre lote, vencimiento y consumo real:
+              Insumos del servicio. Registre lote, vencimiento y consumo real.
             </Text>
 
             {formulario.insumos.map((ins, index) => {
@@ -739,6 +801,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                         styles.toggleInsumo,
                         ins.aplicado ? styles.toggleInsumoActivo : styles.toggleInsumoInactivo,
                       ]}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: !!ins.aplicado }}
+                      accessibilityLabel={`${ins.nombreComercial || 'Insumo químico'}: aplicado`}
                     >
                       <Text
                         style={[
@@ -753,7 +818,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
                   {/* Dosis referencial de contrato */}
                   <View style={styles.dosisRefBox}>
-                    <Text style={styles.dosisRefEtiqueta}>Dosis Referencial Oficial:</Text>
+                    <Text style={styles.dosisRefEtiqueta}>Dosis de referencia</Text>
                     <Text style={styles.dosisRefTexto}>
                       {ins.dosisReferencial || 'Estándar según ficha técnica'}
                     </Text>
@@ -761,39 +826,30 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
                   {ins.aplicado ? (
                     <View style={styles.camposInsumo}>
-                      <View style={styles.filaDobleInput}>
-                        <View style={styles.campoMitad}>
-                          <Text style={styles.labelInput}>N° de Lote (*)</Text>
-                          <TextInput
-                            testID={`input-lote-${ins.insumoId}`}
-                            style={styles.inputTexto}
-                            value={ins.lote}
-                            onChangeText={(t) =>
-                              cambiarInsumo(ins.insumoId, { lote: t })
-                            }
-                            placeholder="Ej. L-2451-SA"
-                            placeholderTextColor={TOKENS.inkFaint}
-                          />
-                        </View>
-
-                        <View style={styles.campoMitad}>
-                          <Text style={styles.labelInput}>Vencimiento (*)</Text>
-                          <TextInput
-                            testID={`input-vencimiento-${ins.insumoId}`}
-                            style={styles.inputTexto}
-                            value={ins.vencimiento}
-                            onChangeText={(t) =>
-                              cambiarInsumo(ins.insumoId, { vencimiento: t })
-                            }
-                            placeholder="AAAA-MM-DD"
-                            placeholderTextColor={TOKENS.inkFaint}
-                          />
-                        </View>
+                      <View style={styles.campoLleno}>
+                        <Text style={styles.labelInput}>N° de lote (*)</Text>
+                        <TextInput
+                          testID={`input-lote-${ins.insumoId}`}
+                          style={styles.inputTexto}
+                          value={ins.lote}
+                          onChangeText={(t) =>
+                            cambiarInsumo(ins.insumoId, { lote: t })
+                          }
+                          placeholder="Ej. L-2451-SA"
+                          placeholderTextColor={TOKENS.placeholder}
+                        />
                       </View>
 
+                      <SelectorFecha
+                        testID={`input-vencimiento-${ins.insumoId}`}
+                        label="Vencimiento (*)"
+                        valor={ins.vencimiento}
+                        onCambio={(f) => cambiarInsumo(ins.insumoId, { vencimiento: f })}
+                      />
+
                       <View style={styles.filaDobleInput}>
                         <View style={styles.campoMitad}>
-                          <Text style={styles.labelInput}>Cantidad Utilizada (*)</Text>
+                          <Text style={styles.labelInput}>Cantidad utilizada (*)</Text>
                           <TextInput
                             testID={`input-cantidad-${ins.insumoId}`}
                             style={styles.inputTexto}
@@ -801,14 +857,14 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                             onChangeText={(t) =>
                               cambiarInsumo(ins.insumoId, { cantidad: t })
                             }
-                            placeholder="0.00"
+                            placeholder="Ej. 2,5"
                             keyboardType="numeric"
-                            placeholderTextColor={TOKENS.inkFaint}
+                            placeholderTextColor={TOKENS.placeholder}
                           />
                         </View>
 
                         <View style={styles.campoMitad}>
-                          <Text style={styles.labelInput}>Unidad de Medida</Text>
+                          <Text style={styles.labelInput}>Unidad de medida</Text>
                           <View style={styles.selectorUnidad}>
                             {UNIDADES.map((unid) => {
                               const unidLower = unid.toLowerCase();
@@ -823,6 +879,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                                     styles.chipUnidad,
                                     activa && styles.chipUnidadActivo,
                                   ]}
+                                  accessibilityRole="button"
+                                  accessibilityState={{ selected: !!activa }}
+                                  accessibilityLabel={`Unidad ${unidLower}`}
                                 >
                                   <Text
                                     style={[
@@ -840,7 +899,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                       </View>
 
                       <View style={styles.campoLleno}>
-                        <Text style={styles.labelInput}>Dosis Real Aplicada</Text>
+                        <Text style={styles.labelInput}>Dosis real aplicada</Text>
                         <TextInput
                           testID={`input-dosis-real-${ins.insumoId}`}
                           style={styles.inputTexto}
@@ -848,18 +907,18 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                           onChangeText={(t) =>
                             cambiarInsumo(ins.insumoId, { dosisReal: t })
                           }
-                          placeholder="Dosis real en campo..."
-                          placeholderTextColor={TOKENS.inkFaint}
+                          placeholder="Dosis real en campo"
+                          placeholderTextColor={TOKENS.placeholder}
                         />
                         {advertenciaDosis ? (
                           <Text style={styles.avisoDosisModificada}>
-                            ⚠️ La dosis ingresada difiere de la referencial autorizada.
+                            La dosis ingresada es distinta de la de referencia.
                           </Text>
                         ) : null}
                       </View>
 
                       <View style={styles.campoLleno}>
-                        <Text style={styles.labelInput}>Zonas o Áreas Tratadas (*)</Text>
+                        <Text style={styles.labelInput}>Zonas o áreas tratadas (*)</Text>
                         <TextInput
                           testID={`input-zonas-${ins.insumoId}`}
                           style={styles.inputTexto}
@@ -868,7 +927,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                             cambiarInsumo(ins.insumoId, { zonas: t })
                           }
                           placeholder="Ej. Almacén 1, perímetro y garita principal"
-                          placeholderTextColor={TOKENS.inkFaint}
+                          placeholderTextColor={TOKENS.placeholder}
                         />
                       </View>
                     </View>
@@ -882,7 +941,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           </SeccionPlegable>
 
           {/* Bloque 4: Métodos de Aplicación */}
-          <SeccionPlegable titulo="4. Métodos de Aplicación (*)" {...bloqueProps('metodos')}>
+          <SeccionPlegable titulo="4. Métodos de aplicación (*)" {...bloqueProps('metodos')}>
             <View style={styles.contenedorChips}>
               {METODOS_APLICACION.map((metodo) => {
                 const activo = formulario.metodos.includes(metodo);
@@ -892,6 +951,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     testID={`metodo-chip-${metodo}`}
                     onPress={() => toggleMetodo(metodo)}
                     style={[styles.chipMetodo, activo && styles.chipMetodoActivo]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: activo }}
+                    accessibilityLabel={metodo}
                   >
                     <Text
                       style={[
@@ -912,7 +974,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           </SeccionPlegable>
 
           {/* Bloque 5: Condiciones Ambientales */}
-          <SeccionPlegable titulo="5. Condiciones Ambientales (*)" {...bloqueProps('condiciones')}>
+          <SeccionPlegable titulo="5. Condiciones ambientales (*)" {...bloqueProps('condiciones')}>
             <View style={styles.filaTripleInput}>
               <View style={styles.campoTercio}>
                 <Text style={styles.labelInput}>Temp. (°C)</Text>
@@ -921,9 +983,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                   style={styles.inputTexto}
                   value={formulario.temperatura}
                   onChangeText={(t) => cambiar('temperatura', t)}
-                  placeholder="22"
+                  placeholder="Ej. 22"
                   keyboardType="numeric"
-                  placeholderTextColor={TOKENS.inkFaint}
+                  placeholderTextColor={TOKENS.placeholder}
                 />
               </View>
 
@@ -934,9 +996,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                   style={styles.inputTexto}
                   value={formulario.humedad}
                   onChangeText={(t) => cambiar('humedad', t)}
-                  placeholder="65"
+                  placeholder="Ej. 65"
                   keyboardType="numeric"
-                  placeholderTextColor={TOKENS.inkFaint}
+                  placeholderTextColor={TOKENS.placeholder}
                 />
               </View>
 
@@ -947,9 +1009,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                   style={styles.inputTexto}
                   value={formulario.viento}
                   onChangeText={(t) => cambiar('viento', t)}
-                  placeholder="10"
+                  placeholder="Ej. 10"
                   keyboardType="numeric"
-                  placeholderTextColor={TOKENS.inkFaint}
+                  placeholderTextColor={TOKENS.placeholder}
                 />
               </View>
             </View>
@@ -959,9 +1021,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           </SeccionPlegable>
 
           {/* Bloque 6: Diagnóstico y Hallazgos */}
-          <SeccionPlegable titulo="6. Diagnóstico y Hallazgos (*)" {...bloqueProps('diagnostico')}>
+          <SeccionPlegable titulo="6. Diagnóstico y hallazgos (*)" {...bloqueProps('diagnostico')}>
 
-            <Text style={styles.labelInput}>Estado General del Establecimiento (*)</Text>
+            <Text style={styles.labelInput}>Estado general del establecimiento (*)</Text>
             <View style={styles.filaBotonesSeleccion}>
               {ESTADOS_GENERALES.map((est) => (
                 <TouchableOpacity
@@ -972,6 +1034,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     styles.botonOpcion,
                     formulario.estadoGeneral === est && styles.botonOpcionActivo,
                   ]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: formulario.estadoGeneral === est }}
+                  accessibilityLabel={`Estado general: ${est}`}
                 >
                   <Text
                     style={[
@@ -985,7 +1050,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               ))}
             </View>
 
-            <Text style={styles.labelInput}>Nivel de Infestación (*)</Text>
+            <Text style={styles.labelInput}>Nivel de infestación (*)</Text>
             <View style={styles.filaBotonesSeleccion}>
               {NIVELES_INFESTACION.map((niv) => (
                 <TouchableOpacity
@@ -996,6 +1061,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     styles.botonOpcion,
                     formulario.nivelInfestacion === niv && styles.botonOpcionActivo,
                   ]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: formulario.nivelInfestacion === niv }}
+                  accessibilityLabel={`Nivel de infestación: ${niv}`}
                 >
                   <Text
                     style={[
@@ -1009,7 +1077,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               ))}
             </View>
 
-            <Text style={styles.labelInput}>Hallazgos Observados (Catálogo Rápido)</Text>
+            <Text style={styles.labelInput}>Hallazgos observados</Text>
             <View style={styles.contenedorChips}>
               {CATALOGOS_CAMPO_DEFECTO.hallazgos.map((h) => {
                 const activo = formulario.hallazgos.includes(h);
@@ -1018,6 +1086,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     key={h}
                     onPress={() => toggleItemCatalogo('hallazgos', h)}
                     style={[styles.chipTexto, activo && styles.chipTextoActivo]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: activo }}
+                    accessibilityLabel={h}
                   >
                     <Text
                       style={[
@@ -1033,26 +1104,26 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               })}
             </View>
 
-            <Text style={styles.labelInput}>Detalle de Hallazgos y Acciones</Text>
+            <Text style={styles.labelInput}>Detalle de hallazgos y acciones</Text>
             <TextInput
               testID="input-hallazgos-detalle"
               style={[styles.inputTexto, styles.inputArea]}
               value={formulario.hallazgosDetalle}
               onChangeText={(t) => cambiar('hallazgosDetalle', t)}
-              placeholder="Detalle los hallazgos específicos encontrados..."
-              placeholderTextColor={TOKENS.inkFaint}
+              placeholder="Detalle los hallazgos encontrados"
+              placeholderTextColor={TOKENS.placeholder}
               multiline
               numberOfLines={3}
             />
 
-            <Text style={styles.labelInput}>Observaciones Libres de Campo</Text>
+            <Text style={styles.labelInput}>Observaciones de campo</Text>
             <TextInput
               testID="input-observaciones-libre"
               style={[styles.inputTexto, styles.inputArea]}
               value={formulario.observacionesLibre}
               onChangeText={(t) => cambiar('observacionesLibre', t)}
-              placeholder="Notas u observaciones de campo..."
-              placeholderTextColor={TOKENS.inkFaint}
+              placeholder="Notas de campo"
+              placeholderTextColor={TOKENS.placeholder}
               multiline
               numberOfLines={2}
             />
@@ -1062,7 +1133,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           </SeccionPlegable>
 
           {/* Bloque 7: Conformidad del Cliente y Firma */}
-          <SeccionPlegable titulo="7. Conformidad del Cliente y Firma (*)" {...bloqueProps('conformidad')}>
+          <SeccionPlegable titulo="7. Conformidad del cliente y firma (*)" {...bloqueProps('conformidad')}>
 
             <TouchableOpacity
               testID="toggle-responsable-no-disponible"
@@ -1073,12 +1144,15 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 styles.itemDisponibilidad,
                 formulario.responsableNoDisponible && styles.itemDisponibilidadActivo,
               ]}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: formulario.responsableNoDisponible }}
+              accessibilityLabel="El responsable del cliente no estuvo disponible"
             >
               <Text style={styles.textoCheckboxDisponibilidad}>
                 {formulario.responsableNoDisponible ? '☑' : '☐'}
               </Text>
               <Text style={styles.textoDisponibilidad}>
-                Responsable del cliente NO estuvo disponible al momento del servicio
+                El responsable del cliente no estuvo disponible durante el servicio
               </Text>
             </TouchableOpacity>
 
@@ -1086,26 +1160,26 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               <View style={styles.seccionFirma}>
                 <View style={styles.filaDobleInput}>
                   <View style={styles.campoMitad}>
-                    <Text style={styles.labelInput}>Nombre del Contacto (*)</Text>
+                    <Text style={styles.labelInput}>Nombre del contacto (*)</Text>
                     <TextInput
                       testID="input-firmante-nombre"
                       style={styles.inputTexto}
                       value={formulario.firmanteNombre}
                       onChangeText={(t) => cambiar('firmanteNombre', t)}
-                      placeholder="Nombre del responsable"
-                      placeholderTextColor={TOKENS.inkFaint}
+                      placeholder="Nombre"
+                      placeholderTextColor={TOKENS.placeholder}
                     />
                   </View>
 
                   <View style={styles.campoMitad}>
-                    <Text style={styles.labelInput}>Cargo del Contacto (*)</Text>
+                    <Text style={styles.labelInput}>Cargo del contacto (*)</Text>
                     <TextInput
                       testID="input-firmante-cargo"
                       style={styles.inputTexto}
                       value={formulario.firmanteCargo}
                       onChangeText={(t) => cambiar('firmanteCargo', t)}
                       placeholder="Ej. Jefe de Planta"
-                      placeholderTextColor={TOKENS.inkFaint}
+                      placeholderTextColor={TOKENS.placeholder}
                     />
                   </View>
                 </View>
@@ -1114,19 +1188,22 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                   {formulario.firma ? (
                     <View style={styles.estadoFirmaRegistrada}>
                       <Text style={styles.textoFirmaRegistrada}>
-                        ✓ Firma Digital Registrada por {formulario.firmanteNombre}
+                        ✓ Firma registrada de {formulario.firmanteNombre}
                       </Text>
                       <TouchableOpacity
-                        onPress={() => cambiar('firma', null)}
+                        testID="boton-borrar-firma"
+                        onPress={confirmarBorrarFirma}
                         style={styles.botonLimpiarFirma}
+                        accessibilityRole="button"
+                        accessibilityLabel="Borrar firma del cliente"
                       >
-                        <Text style={styles.textoLimpiarFirma}>Borrar Firma</Text>
+                        <Text style={styles.textoLimpiarFirma}>Borrar firma</Text>
                       </TouchableOpacity>
                     </View>
                   ) : (
                     <Button
                       testID="boton-firmar-cliente"
-                      titulo="✍ Capturar Firma de Conformidad"
+                      titulo="Capturar firma de conformidad"
                       onPress={firmarConformidad}
                       variante="secundario"
                     />
@@ -1136,7 +1213,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             ) : (
               <View style={styles.cajaNoDisponibleAviso}>
                 <Text style={styles.textoNoDisponibleAviso}>
-                  ℹ Se dejará constancia en el documento oficial de que no hubo personal responsable disponible para recepcionar la firma.
+                  Se dejará constancia en el documento de que no había un responsable disponible para firmar.
                 </Text>
               </View>
             )}
@@ -1147,45 +1224,32 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
           {/* Bloque 8: Certificado de Saneamiento (si aplica) */}
           {formulario.requiereCertificado ? (
-            <SeccionPlegable titulo="8. Certificado de Saneamiento (*)" {...bloqueProps('certificado')}>
+            <SeccionPlegable titulo="8. Certificado de saneamiento (*)" {...bloqueProps('certificado')}>
 
               <View style={styles.campoLleno}>
-                <Text style={styles.labelInput}>Número de Certificado (*)</Text>
+                <Text style={styles.labelInput}>Número de certificado (*)</Text>
                 <TextInput
                   testID="input-certificado-numero"
                   style={styles.inputTexto}
                   value={formulario.certificadoNumero || ''}
                   onChangeText={(t) => cambiar('certificadoNumero', t)}
                   placeholder="Ej. CERT-2026-001"
-                  placeholderTextColor={TOKENS.inkFaint}
+                  placeholderTextColor={TOKENS.placeholder}
                 />
               </View>
 
-              <View style={styles.filaDobleInput}>
-                <View style={styles.campoMitad}>
-                  <Text style={styles.labelInput}>Fecha de Emisión (*)</Text>
-                  <TextInput
-                    testID="input-certificado-emision"
-                    style={styles.inputTexto}
-                    value={formulario.certificadoEmision || ''}
-                    onChangeText={(t) => cambiar('certificadoEmision', t)}
-                    placeholder="AAAA-MM-DD"
-                    placeholderTextColor={TOKENS.inkFaint}
-                  />
-                </View>
-
-                <View style={styles.campoMitad}>
-                  <Text style={styles.labelInput}>Fecha de Vencimiento (*)</Text>
-                  <TextInput
-                    testID="input-certificado-vencimiento"
-                    style={styles.inputTexto}
-                    value={formulario.certificadoVencimiento || ''}
-                    onChangeText={(t) => cambiar('certificadoVencimiento', t)}
-                    placeholder="AAAA-MM-DD"
-                    placeholderTextColor={TOKENS.inkFaint}
-                  />
-                </View>
-              </View>
+              <SelectorFecha
+                testID="input-certificado-emision"
+                label="Fecha de emisión (*)"
+                valor={formulario.certificadoEmision}
+                onCambio={(f) => cambiar('certificadoEmision', f)}
+              />
+              <SelectorFecha
+                testID="input-certificado-vencimiento"
+                label="Fecha de vencimiento (*)"
+                valor={formulario.certificadoVencimiento}
+                onCambio={(f) => cambiar('certificadoVencimiento', f)}
+              />
               {erroresBloque.certificado ? (
                 <Text style={styles.textoErrorCampo}>{erroresBloque.certificado}</Text>
               ) : null}
@@ -1197,7 +1261,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             <View style={styles.bloquePlanillaDrt}>
               <Button
                 testID="boton-abrir-planilla-drt"
-                titulo="📋 Abrir Planilla de Estaciones DRT / Cebaderos"
+                titulo="Abrir planilla de estaciones DRT"
                 onPress={handleAbrirPlanillaDrt}
                 variante="secundario"
               />
@@ -1208,7 +1272,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           <View style={styles.accionesFinales}>
             <Button
               testID="boton-guardar-borrador"
-              titulo={guardando ? 'Guardando en SQLite...' : '💾 Guardar Borrador (Durable)'}
+              titulo={guardando ? 'Guardando...' : 'Guardar borrador'}
               onPress={handleGuardarBorrador}
               cargando={guardando}
               variante="secundario"
@@ -1217,7 +1281,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
             <Button
               testID="boton-cerrar-inspeccion"
-              titulo="🔒 Cerrar e Iniciar Revisión"
+              titulo="Finalizar servicio"
               onPress={handleCerrarInspeccion}
               deshabilitado={guardando}
               variante="primario"
@@ -1234,13 +1298,13 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           onConfirmar={(firmaDataUri) => {
             cambiar('firma', firmaDataUri);
             setModalFirmaVisible(false);
-            Alert.alert('Firma Registrada', 'Firma de conformidad capturada con éxito.');
           }}
         />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
+
 
 const styles = StyleSheet.create({
   safeArea: {
@@ -1253,18 +1317,19 @@ const styles = StyleSheet.create({
   cabecera: {
     backgroundColor: TOKENS.panelRaised,
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
     borderBottomWidth: 1,
     borderBottomColor: TOKENS.rule,
   },
   botonRetroceso: {
-    paddingVertical: 6,
-    paddingRight: 10,
+    minHeight: TOKENS.toque,
+    justifyContent: 'center',
+    paddingRight: 12,
   },
   textoBotonRetroceso: {
-    fontSize: 14,
+    fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.marca,
     fontWeight: '700',
   },
@@ -1272,26 +1337,26 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   tituloCabecera: {
-    fontSize: 16,
+    fontSize: TOKENS.fs.destacado,
     fontWeight: '800',
     color: TOKENS.ink,
   },
   subtituloCabecera: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.inkFaint,
   },
   badgeEstado: {
-    backgroundColor: '#fef3c7',
+    backgroundColor: TOKENS.amarilloInk,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 4,
+    borderRadius: TOKENS.radius,
     borderWidth: 1,
-    borderColor: '#f59e0b',
+    borderColor: TOKENS.amarillo,
   },
   textoBadgeEstado: {
-    fontSize: 10,
+    fontSize: TOKENS.fs.nota,
     fontWeight: '800',
-    color: '#92400e',
+    color: TOKENS.amarillo,
   },
   alerta: {
     marginHorizontal: 16,
@@ -1306,7 +1371,7 @@ const styles = StyleSheet.create({
   },
   bloque: {
     backgroundColor: TOKENS.panel,
-    borderRadius: 6,
+    borderRadius: TOKENS.radiusMd,
     padding: 14,
     marginBottom: 16,
     borderWidth: 1,
@@ -1326,15 +1391,15 @@ const styles = StyleSheet.create({
     height: 24,
     borderRadius: 12,
     backgroundColor: TOKENS.marca,
-    color: '#fff',
+    color: TOKENS.sobreColor,
     textAlign: 'center',
     lineHeight: 24,
     fontWeight: '800',
-    fontSize: 13,
+    fontSize: TOKENS.fs.etiqueta,
     marginRight: 8,
   },
   bloqueTitulo: {
-    fontSize: 15,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
     color: TOKENS.ink,
     flex: 1,
@@ -1342,19 +1407,18 @@ const styles = StyleSheet.create({
   cardInfo: {
     backgroundColor: TOKENS.panelRaised,
     padding: 10,
-    borderRadius: 4,
+    borderRadius: TOKENS.radius,
     marginBottom: 12,
     borderWidth: 1,
     borderColor: TOKENS.rule,
   },
   labelFijo: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.inkFaint,
     fontWeight: '700',
-    textTransform: 'uppercase',
   },
   valorFijo: {
-    fontSize: 13,
+    fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.ink,
     fontWeight: '600',
     marginBottom: 4,
@@ -1383,27 +1447,28 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   labelInput: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '700',
     color: TOKENS.inkSoft,
     marginBottom: 4,
   },
   inputTexto: {
-    backgroundColor: '#fff',
+    backgroundColor: TOKENS.sobreColor,
     borderWidth: 1,
-    borderColor: TOKENS.rule,
-    borderRadius: 4,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radius,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    fontSize: 14,
+    minHeight: TOKENS.toque,
+    fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.ink,
   },
   inputArea: {
-    minHeight: 60,
+    minHeight: 80,
     textAlignVertical: 'top',
   },
   subtituloSeccion: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '800',
     color: TOKENS.inkSoft,
     marginTop: 8,
@@ -1416,28 +1481,34 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   chipTecnico: {
-    backgroundColor: '#dcfce7',
+    backgroundColor: TOKENS.verdeInk,
     borderWidth: 1,
-    borderColor: '#86efac',
-    borderRadius: 16,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
+    borderColor: TOKENS.verde,
+    borderRadius: 24,
+    minHeight: TOKENS.toque,
+    paddingLeft: 14,
+    paddingRight: 4,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
   },
   textoChipTecnico: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
-    color: '#166534',
+    color: TOKENS.verde,
+    paddingRight: 10,
   },
   botonRemoverChip: {
-    padding: 2,
+    minWidth: TOKENS.toque,
+    minHeight: TOKENS.toque,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: -10,
   },
   textoRemoverChip: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.destacado,
     fontWeight: '800',
-    color: '#166534',
+    color: TOKENS.verde,
   },
   filaAgregarColega: {
     flexDirection: 'row',
@@ -1450,19 +1521,20 @@ const styles = StyleSheet.create({
   botonAgregarColega: {
     backgroundColor: TOKENS.panelRaised,
     borderWidth: 1,
-    borderColor: TOKENS.rule,
-    borderRadius: 4,
-    paddingHorizontal: 12,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radius,
+    minHeight: TOKENS.toque,
+    paddingHorizontal: 14,
     justifyContent: 'center',
   },
   textoBotonAgregarColega: {
-    fontSize: 13,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
     color: TOKENS.ink,
   },
   indicacionBloque: {
-    fontSize: 12,
-    color: TOKENS.inkFaint,
+    fontSize: TOKENS.fs.cuerpo,
+    color: TOKENS.inkSoft,
     marginBottom: 10,
   },
   listaEquipos: {
@@ -1472,28 +1544,29 @@ const styles = StyleSheet.create({
     backgroundColor: TOKENS.panelRaised,
     borderWidth: 1,
     borderColor: TOKENS.rule,
-    borderRadius: 4,
+    borderRadius: TOKENS.radius,
+    minHeight: TOKENS.toque,
     padding: 10,
     flexDirection: 'row',
     alignItems: 'center',
   },
   itemEquipoSeleccionado: {
     borderColor: TOKENS.marca,
-    backgroundColor: '#eef8f2',
+    backgroundColor: TOKENS.verdeInk,
   },
   checkboxEquipo: {
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: '#fff',
+    backgroundColor: TOKENS.sobreColor,
     borderWidth: 1,
-    borderColor: TOKENS.rule,
+    borderColor: TOKENS.ruleStrong,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
   },
   textoCheckboxEquipo: {
-    fontSize: 14,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
     color: TOKENS.marca,
   },
@@ -1501,7 +1574,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   nombreEquipo: {
-    fontSize: 13,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
     color: TOKENS.ink,
   },
@@ -1509,12 +1582,12 @@ const styles = StyleSheet.create({
     color: TOKENS.marca,
   },
   codigoEquipo: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.nota,
     color: TOKENS.inkFaint,
   },
   tarjetaInsumo: {
     backgroundColor: TOKENS.panelRaised,
-    borderRadius: 4,
+    borderRadius: TOKENS.radius,
     borderWidth: 1,
     borderColor: TOKENS.rule,
     padding: 12,
@@ -1531,53 +1604,54 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   nombreInsumo: {
-    fontSize: 14,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
     color: TOKENS.ink,
   },
   principioInsumo: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.inkFaint,
   },
   toggleInsumo: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
+    minHeight: TOKENS.toque,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    borderRadius: TOKENS.radius,
     borderWidth: 1,
   },
   toggleInsumoActivo: {
-    backgroundColor: '#dcfce7',
-    borderColor: '#22c55e',
+    backgroundColor: TOKENS.verdeInk,
+    borderColor: TOKENS.verde,
   },
   toggleInsumoInactivo: {
-    backgroundColor: '#f1f5f9',
-    borderColor: '#cbd5e1',
+    backgroundColor: TOKENS.panel,
+    borderColor: TOKENS.ruleStrong,
   },
   textoToggleInsumo: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '700',
-    color: '#64748b',
+    color: TOKENS.inkSoft,
   },
   textoToggleInsumoActivo: {
-    color: '#15803d',
+    color: TOKENS.verde,
   },
   dosisRefBox: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: TOKENS.panel,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 4,
+    borderColor: TOKENS.rule,
+    borderRadius: TOKENS.radius,
     padding: 8,
     marginBottom: 10,
   },
   dosisRefEtiqueta: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '700',
-    color: '#475569',
+    color: TOKENS.inkSoft,
   },
   dosisRefTexto: {
-    fontSize: 13,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
-    color: '#0f172a',
+    color: TOKENS.ink,
   },
   camposInsumo: {
     marginTop: 4,
@@ -1588,45 +1662,49 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   chipUnidad: {
-    backgroundColor: '#fff',
+    backgroundColor: TOKENS.sobreColor,
     borderWidth: 1,
-    borderColor: TOKENS.rule,
-    borderRadius: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 4,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radius,
+    minHeight: TOKENS.toque,
+    minWidth: TOKENS.toque,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
   },
   chipUnidadActivo: {
     backgroundColor: TOKENS.marca,
     borderColor: TOKENS.marca,
   },
   textoChipUnidad: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
     color: TOKENS.ink,
   },
   textoChipUnidadActivo: {
-    color: '#fff',
+    color: TOKENS.sobreColor,
   },
   avisoDosisModificada: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.naranja,
     fontWeight: '600',
     marginTop: 4,
   },
   chipMetodo: {
-    backgroundColor: '#fff',
+    backgroundColor: TOKENS.sobreColor,
     borderWidth: 1,
-    borderColor: TOKENS.rule,
-    borderRadius: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radius,
+    minHeight: TOKENS.toque,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
   },
   chipMetodoActivo: {
-    backgroundColor: '#eef8f2',
+    backgroundColor: TOKENS.verdeInk,
     borderColor: TOKENS.marca,
   },
   textoChipMetodo: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
     color: TOKENS.ink,
   },
@@ -1635,16 +1713,19 @@ const styles = StyleSheet.create({
   },
   filaBotonesSeleccion: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     marginBottom: 10,
   },
   botonOpcion: {
     flex: 1,
-    backgroundColor: '#fff',
+    minWidth: 80,
+    backgroundColor: TOKENS.sobreColor,
     borderWidth: 1,
-    borderColor: TOKENS.rule,
-    borderRadius: 4,
-    paddingVertical: 8,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radius,
+    minHeight: TOKENS.toque,
+    justifyContent: 'center',
     alignItems: 'center',
   },
   botonOpcionActivo: {
@@ -1652,28 +1733,29 @@ const styles = StyleSheet.create({
     borderColor: TOKENS.marca,
   },
   textoBotonOpcion: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
     color: TOKENS.ink,
   },
   textoBotonOpcionActivo: {
-    color: '#fff',
+    color: TOKENS.sobreColor,
   },
   chipTexto: {
-    backgroundColor: '#fff',
+    backgroundColor: TOKENS.sobreColor,
     borderWidth: 1,
-    borderColor: TOKENS.rule,
-    borderRadius: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radius,
+    minHeight: TOKENS.toque,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
     marginBottom: 4,
   },
   chipTextoActivo: {
-    backgroundColor: '#eef8f2',
+    backgroundColor: TOKENS.verdeInk,
     borderColor: TOKENS.marca,
   },
   textoChipTexto: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.ink,
   },
   textoChipTextoActivo: {
@@ -1683,24 +1765,25 @@ const styles = StyleSheet.create({
   itemDisponibilidad: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: TOKENS.sobreColor,
     borderWidth: 1,
-    borderColor: TOKENS.rule,
-    borderRadius: 4,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radius,
+    minHeight: TOKENS.toque,
     padding: 10,
     marginBottom: 10,
   },
   itemDisponibilidadActivo: {
     borderColor: TOKENS.amarillo,
-    backgroundColor: '#fefce8',
+    backgroundColor: TOKENS.amarilloInk,
   },
   textoCheckboxDisponibilidad: {
-    fontSize: 18,
+    fontSize: TOKENS.fs.titulo,
     marginRight: 8,
     color: TOKENS.ink,
   },
   textoDisponibilidad: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
     color: TOKENS.ink,
     flex: 1,
@@ -1712,38 +1795,42 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   estadoFirmaRegistrada: {
-    backgroundColor: '#dcfce7',
+    backgroundColor: TOKENS.verdeInk,
     borderWidth: 1,
-    borderColor: '#86efac',
-    borderRadius: 4,
+    borderColor: TOKENS.verde,
+    borderRadius: TOKENS.radius,
     padding: 12,
     alignItems: 'center',
   },
   textoFirmaRegistrada: {
-    fontSize: 13,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
-    color: '#166534',
+    color: TOKENS.verde,
     marginBottom: 6,
   },
   botonLimpiarFirma: {
-    paddingVertical: 4,
+    minHeight: TOKENS.toque,
+    minWidth: TOKENS.toque,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   textoLimpiarFirma: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.rojo,
     fontWeight: '700',
   },
   cajaNoDisponibleAviso: {
-    backgroundColor: '#eff6ff',
+    backgroundColor: TOKENS.infoInk,
     borderWidth: 1,
-    borderColor: '#bfdbfe',
-    borderRadius: 4,
+    borderColor: TOKENS.info,
+    borderRadius: TOKENS.radius,
     padding: 10,
     marginTop: 4,
   },
   textoNoDisponibleAviso: {
-    fontSize: 12,
-    color: '#1e40af',
+    fontSize: TOKENS.fs.cuerpo,
+    color: TOKENS.info,
   },
   bloquePlanillaDrt: {
     marginBottom: 16,
@@ -1754,9 +1841,10 @@ const styles = StyleSheet.create({
   },
   botonAccion: {
     width: '100%',
+    height: TOKENS.toquePrincipal,
   },
   textoErrorCampo: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.rojo,
     fontWeight: '700',
     marginTop: 4,

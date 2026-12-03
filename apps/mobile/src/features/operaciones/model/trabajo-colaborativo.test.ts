@@ -433,14 +433,14 @@ describe('Trabajo Colaborativo Multi-Técnico y Resolución de Conflictos LWW (�
   describe('6. Formato de Detalle de Guardado', () => {
     it('formatea texto legible de guardado con técnico, fecha y hora en zona local consistente (F6)', () => {
       const texto = formatearDetalleBorrador('2026-11-03T14:30:00Z', 'Carlos Prado');
-      expect(texto).toContain('2026-11-03');
+      expect(texto).toContain('3 nov 2026');
       expect(texto).toContain('Carlos Prado');
 
       // Guardado nocturno local (ej. 21:45 local -> siguiente día en UTC en zonas con offset negativo como Perú UTC-5):
       // la fecha formateada debe coincidir con el día local, nunca adelantarse 1 día por mezclar UTC y local.
       const fechaNocturnaLocal = new Date(2026, 10, 3, 21, 45, 0);
       const formateado = formatearDetalleBorrador(fechaNocturnaLocal.toISOString(), 'Mario Silva');
-      expect(formateado).toBe('Guardado el 2026-11-03 a las 21:45 por Mario Silva');
+      expect(formateado).toBe('Guardado el 3 nov 2026 a las 21:45 por Mario Silva');
 
       expect(formatearDetalleBorrador(undefined, 'Mario Silva')).toBe('Borrador sin guardar');
     });

@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { TOKENS } from '../theme/tokens';
 import { abrirSelectorSistema } from './selector-sistema';
 import { dateAHora, esHoraValida, horaADate, horaAhora } from './tiempo';
@@ -19,7 +19,12 @@ export interface SelectorHoraProps {
  * No se escribe a mano, así que no hay formatos inválidos (GAF-118, GAF-120).
  */
 export const SelectorHora: React.FC<SelectorHoraProps> = ({ label, valor, onCambio, error, deshabilitado, testID }) => {
-  const abrir = () => abrirSelectorSistema('time', horaADate(valor), (d) => onCambio(dateAHora(d)));
+  const abrir = () => {
+    const abierto = abrirSelectorSistema('time', horaADate(valor), (d) => onCambio(dateAHora(d)));
+    if (!abierto) {
+      Alert.alert('No se pudo abrir el selector', 'Intente de nuevo. Si sigue fallando, reinicie la app.');
+    }
+  };
   const id = (sufijo: string) => (testID ? `${testID}-${sufijo}` : undefined);
 
   return (
@@ -56,11 +61,11 @@ export const SelectorHora: React.FC<SelectorHoraProps> = ({ label, valor, onCamb
 
 const styles = StyleSheet.create({
   contenedor: { marginVertical: 4 },
-  label: { fontSize: 12, fontWeight: '700', color: TOKENS.inkSoft, marginBottom: 3 },
+  label: { fontSize: TOKENS.fs.etiqueta, fontWeight: '700', color: TOKENS.inkSoft, marginBottom: 3 },
   fila: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   campo: {
     flex: 1,
-    minHeight: 44,
+    minHeight: TOKENS.toque,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: TOKENS.panelRaised,
@@ -72,14 +77,14 @@ const styles = StyleSheet.create({
   valor: { fontSize: 18, fontWeight: '700', color: TOKENS.ink },
   valorVacio: { color: TOKENS.inkFaint, fontWeight: '500' },
   atajo: {
-    minHeight: 44,
+    minHeight: TOKENS.toque,
     paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: TOKENS.marca,
     borderRadius: TOKENS.radius,
   },
-  atajoTexto: { color: TOKENS.marcaInk, fontWeight: '700', fontSize: 12 },
+  atajoTexto: { color: TOKENS.marcaInk, fontWeight: '700', fontSize: TOKENS.fs.cuerpo },
   inactivo: { opacity: 0.5 },
-  error: { color: TOKENS.rojo, fontSize: 12, marginTop: 3 },
+  error: { color: TOKENS.rojo, fontSize: TOKENS.fs.etiqueta, marginTop: 3 },
 });

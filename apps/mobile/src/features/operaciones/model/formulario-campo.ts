@@ -532,10 +532,10 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
     );
     if (tieneCamposIncompletos) {
       errores.insumos =
-        'Complete lote, fecha de vencimiento (AAAA-MM-DD), cantidad (> 0) y zonas tratadas de cada insumo aplicado.';
+        'Complete lote, fecha de vencimiento, cantidad (> 0) y zonas tratadas de cada insumo aplicado.';
     } else if (aplicados.some((i) => !esFechaIsoValida(i.vencimiento))) {
       errores.insumos =
-        'La fecha de vencimiento de cada insumo aplicado debe ser una fecha válida en formato AAAA-MM-DD.';
+        'La fecha de vencimiento de cada insumo aplicado debe ser una fecha válida. Elija la fecha con el selector.';
     }
   }
 
@@ -584,7 +584,7 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
       !esFechaIsoValida(f.certificadoVencimiento)
     ) {
       errores.certificado =
-        'Las fechas de emisión y vencimiento del certificado deben ser fechas válidas en formato AAAA-MM-DD.';
+        'Las fechas de emisión y vencimiento del certificado deben ser fechas válidas. Elija la fecha con el selector.';
     } else if (
       f.certificadoVencimiento!.trim() <= f.certificadoEmision!.trim()
     ) {

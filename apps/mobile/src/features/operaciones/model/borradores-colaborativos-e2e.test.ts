@@ -112,7 +112,7 @@ describe('E2E: Borradores y Trabajo Colaborativo Multi-Técnico (§8.2, GAF-37)'
       // Formato legible de fecha y hora en zona local (F6)
       const detalleTexto = formatearDetalleBorrador(borradorDb?.actualizadoEn, borradorDb?.guardadoPor?.nombre);
       const fechaEsperadaLocal = new Date(borradorDb!.actualizadoEn!);
-      const fechaLocalStr = `${fechaEsperadaLocal.getFullYear()}-${String(fechaEsperadaLocal.getMonth() + 1).padStart(2, '0')}-${String(fechaEsperadaLocal.getDate()).padStart(2, '0')}`;
+      const fechaLocalStr = `${fechaEsperadaLocal.getDate()} ${['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'][fechaEsperadaLocal.getMonth()]} ${fechaEsperadaLocal.getFullYear()}`;
       expect(detalleTexto).toContain('Mario Silva');
       expect(detalleTexto).toContain(fechaLocalStr);
     });

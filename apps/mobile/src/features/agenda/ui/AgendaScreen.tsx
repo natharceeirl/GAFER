@@ -8,6 +8,7 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
+  BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -34,10 +35,30 @@ import type { ServicioAtencion } from '@gafer/contracts';
 import { MobileApiClient } from '../../../shared/api/api-client';
 import { AgendaCacheRepository } from '../model/agenda-cache.repository';
 import { SedesCacheRepository } from '../model/sedes-cache.repository';
+import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
+import { BarraSincronizacion } from '../../operaciones/ui/BarraSincronizacion';
 import { Button, AlertBanner } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
+import { clasificarTipoServicio } from '../../operaciones/model/formulario-campo';
 
 type VistaAgenda = 'MIS_VISITAS' | 'DISPONIBLES' | 'SEDES_ACTIVAS' | 'CERRADOS';
+
+const PESTANAS: { vista: VistaAgenda; titulo: string; testID: string }[] = [
+  { vista: 'MIS_VISITAS', titulo: 'Mi agenda', testID: 'tab-mi-agenda' },
+  { vista: 'DISPONIBLES', titulo: 'Abiertas', testID: 'tab-abiertas' },
+  { vista: 'SEDES_ACTIVAS', titulo: 'Sedes', testID: 'tab-sedes' },
+  { vista: 'CERRADOS', titulo: 'Cerrados', testID: 'tab-cerrados' },
+];
+
+const minusculaInicial = (texto: string) => texto.charAt(0).toLowerCase() + texto.slice(1);
+const capitalizarPrimera = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
+
+/** "hh:mm" local de una fecha ISO. */
+const horaCorta = (iso: string) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '--:--';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
 
 export const AgendaScreen: React.FC = () => {
   const { usuario, token, cerrarSesion } = useAuthStore();
@@ -61,7 +82,6 @@ export const AgendaScreen: React.FC = () => {
   } = useAgendaStore();
 
   const borrador = useBorradorStore((state) => state.borrador);
-  const sincronizando = useSincronizacionStore((state) => state.sincronizando);
   const resultadosSync = useSincronizacionStore((state) => state.resultados);
   const limpiarBorrador = useBorradorStore((state) => state.limpiar);
   const descargarBorrador = useBorradorStore((state) => state.descargarDeMemoria);
@@ -72,12 +92,16 @@ export const AgendaScreen: React.FC = () => {
   const [busquedaSede, setBusquedaSede] = useState('');
   const [modoFormularioDrt, setModoFormularioDrt] = useState(false);
   const [modoFormularioCampo, setModoFormularioCampo] = useState(false);
+  // Desde dónde se abrió el acta DRT: al volver se regresa a ese mismo lugar.
+  const [origenDrt, setOrigenDrt] = useState<'AGENDA' | 'FORMULARIO'>('AGENDA');
   const iniciandoAtencionRef = useRef(false);
 
   // GAF-104: Estado de servicios cerrados en solo lectura
   const [serviciosCerrados, setServiciosCerrados] = useState<ResumenServicioTecnico[]>([]);
   const [cargandoCerrados, setCargandoCerrados] = useState(false);
   const [errorCerrados, setErrorCerrados] = useState<string | null>(null);
+  // Si hay valor, la lista de cerrados viene de la copia guardada (no se pudo descargar).
+  const [cerradosDescargadoEn, setCerradosDescargadoEn] = useState<string | null>(null);
   const [servicioDetalle, setServicioDetalle] = useState<ResumenServicioTecnico | null>(null);
   const [modalDetalleVisible, setModalDetalleVisible] = useState(false);
   const [abrirModalConCorreccion, setAbrirModalConCorreccion] = useState(false);
@@ -102,7 +126,7 @@ export const AgendaScreen: React.FC = () => {
     refrescarServiciosCerrados();
   }, [items, sedesActivas, resultadosSync, refrescarServiciosCerrados]);
 
-  // GAF-104: Cargar servicios cerrados reales desde la API
+  // GAF-104: Cargar servicios cerrados reales desde la API; sin señal se muestra la última lista descargada.
   const cargarServiciosCerrados = useCallback(async () => {
     setCargandoCerrados(true);
     setErrorCerrados(null);
@@ -110,17 +134,35 @@ export const AgendaScreen: React.FC = () => {
       const client = new MobileApiClient();
       const res = await client.obtenerMisServicios(token || undefined);
       setServiciosCerrados(res);
+      setCerradosDescargadoEn(null);
+      try {
+        await new CerradosCacheRepository().guardar(tecnicoId, res);
+      } catch (errCache) {
+        console.warn('No se pudo guardar la lista de cerrados:', errCache);
+      }
     } catch (err: unknown) {
-      setServiciosCerrados([]);
-      const mensaje =
-        err instanceof Error && err.message
-          ? err.message
-          : 'No se pudieron cargar los servicios cerrados. Verifique su conexión.';
-      setErrorCerrados(mensaje);
+      let guardado = null;
+      try {
+        guardado = await new CerradosCacheRepository().obtener(tecnicoId);
+      } catch {
+        guardado = null;
+      }
+      if (guardado) {
+        setServiciosCerrados(guardado.servicios);
+        setCerradosDescargadoEn(guardado.actualizadoEn);
+      } else {
+        setServiciosCerrados([]);
+        setCerradosDescargadoEn(null);
+        const mensaje =
+          err instanceof Error && err.message
+            ? err.message
+            : 'No se pudieron cargar los servicios cerrados. Revise la señal e intente de nuevo.';
+        setErrorCerrados(mensaje);
+      }
     } finally {
       setCargandoCerrados(false);
     }
-  }, [token]);
+  }, [token, tecnicoId]);
 
   useEffect(() => {
     if (vistaActiva === 'CERRADOS') {
@@ -128,17 +170,31 @@ export const AgendaScreen: React.FC = () => {
     }
   }, [vistaActiva, cargarServiciosCerrados]);
 
+  // Botón atrás de Android: desde otra pestaña vuelve a "Mi agenda"; en "Mi agenda" deja el comportamiento normal.
+  // Con un formulario abierto o el detalle de un cerrado, esas pantallas manejan su propio "atrás".
+  useEffect(() => {
+    if (modoFormularioCampo || modoFormularioDrt || modalDetalleVisible) return;
+    const suscripcion = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (vistaActiva !== 'MIS_VISITAS') {
+        setVistaActiva('MIS_VISITAS');
+        return true;
+      }
+      return false;
+    });
+    return () => suscripcion.remove();
+  }, [modoFormularioCampo, modoFormularioDrt, modalDetalleVisible, vistaActiva]);
+
   // Guarda de cierre de sesión para prevención de pérdida de datos offline
   const handleCerrarSesion = () => {
     const tieneBorrador = Boolean(borrador);
     const mensajeAdvertencia = tieneBorrador
-      ? 'Tiene una inspección activa en borrador sin sincronizar. Además, si se encuentra sin conexión no podrá volver a ingresar hasta tener red. ¿Seguro que desea salir?'
-      : 'Si se encuentra en campo sin conexión a internet, no podrá volver a iniciar sesión hasta contar con red Wi-Fi o datos móviles. ¿Desea cerrar sesión?';
+      ? 'Tiene un servicio en curso que aún no se envió; se queda guardado en el teléfono. Sin señal no podrá volver a ingresar hasta tener red. ¿Cerrar sesión?'
+      : 'Sin señal no podrá volver a ingresar hasta tener Wi-Fi o datos móviles. ¿Cerrar sesión?';
 
-    Alert.alert('Cerrar Sesión de Campo', mensajeAdvertencia, [
-      { text: 'Permanecer en App', style: 'cancel' },
+    Alert.alert('Cerrar sesión', mensajeAdvertencia, [
+      { text: 'Seguir en la app', style: 'cancel' },
       {
-        text: 'Cerrar Sesión',
+        text: 'Cerrar sesión',
         style: 'destructive',
         onPress: async () => {
           // El borrador queda en disco (no se pierde trabajo sin sincronizar), pero sale
@@ -177,14 +233,14 @@ export const AgendaScreen: React.FC = () => {
     }
   };
 
-  const handleConcluirInspeccion = () => {
+  const handleDescartarBorrador = () => {
     Alert.alert(
-      'Concluir Inspección',
-      '¿Desea finalizar la atención de esta visita en su terminal móvil?',
+      '¿Descartar este borrador?',
+      'Se borra del teléfono todo lo registrado en este servicio que aún no se envió. No se puede deshacer.',
       [
-        { text: 'Permanecer en servicio', style: 'cancel' },
+        { text: 'Seguir con el servicio', style: 'cancel' },
         {
-          text: 'Concluir',
+          text: 'Descartar',
           style: 'destructive',
           onPress: () => {
             limpiarBorrador();
@@ -220,15 +276,15 @@ export const AgendaScreen: React.FC = () => {
 
           {esTitular ? (
             <View style={styles.badgeTitular}>
-              <Text style={styles.textoBadgeTitular}>ASIGNADA (TITULAR)</Text>
+              <Text style={styles.textoBadgeTitular}>Asignada a usted</Text>
             </View>
           ) : esAbierta ? (
             <View style={styles.badgeAbierta}>
-              <Text style={styles.textoBadgeAbierta}>ABIERTA (SIN TITULAR)</Text>
+              <Text style={styles.textoBadgeAbierta}>Abierta, sin técnico asignado</Text>
             </View>
           ) : (
             <View style={styles.badgeColega}>
-              <Text style={styles.textoBadgeColega}>OTRO TÉCNICO</Text>
+              <Text style={styles.textoBadgeColega}>Otro técnico</Text>
             </View>
           )}
         </View>
@@ -265,16 +321,16 @@ export const AgendaScreen: React.FC = () => {
         <View style={styles.accionesVisita}>
           {estaCerrado ? (
             <View testID={`servicio-cerrado-${item.id}`} style={styles.badgeEnCurso}>
-              <Text style={styles.textoEnCurso}>✔ SERVICIO CERRADO</Text>
+              <Text style={styles.textoEnCurso}>✔ Servicio cerrado</Text>
             </View>
           ) : estaEnCurso ? (
             <View style={styles.badgeEnCurso}>
-              <Text style={styles.textoEnCurso}>● EN ATENCIÓN ACTIVA</Text>
+              <Text style={styles.textoEnCurso}>● En atención</Text>
             </View>
           ) : (
             <Button
               testID={`boton-atender-${item.id}`}
-              titulo={esTitular ? 'Atender Visita' : 'Tomar Visita (C12)'}
+              titulo={esTitular ? 'Atender visita' : 'Tomar visita'}
               onPress={() => handleIniciarVisita(item)}
               variante={esTitular ? 'primario' : 'secundario'}
               style={styles.botonAtender}
@@ -288,14 +344,8 @@ export const AgendaScreen: React.FC = () => {
   const renderItemSede = ({ item }: { item: SedeActiva }) => {
     return (
       <View style={styles.fichaOrden}>
-        <View style={styles.fichaCabecera}>
-          <Text style={styles.sedeTitulo}>{item.nombre}</Text>
-          <View style={styles.badgeActivo}>
-            <Text style={styles.textoBadgeActivo}>SEDE ACTIVA</Text>
-          </View>
-        </View>
-
         <Text style={styles.clienteNombre}>{item.clienteRazonSocial}</Text>
+        <Text style={styles.sedeNombre}>{item.nombre}</Text>
         <Text style={styles.direccionTexto}>
           {item.direccionSede} · {item.distrito}
         </Text>
@@ -305,20 +355,20 @@ export const AgendaScreen: React.FC = () => {
             if (serviciosCerradosLocal.includes(servicio.servicioId)) {
               return (
                 <View key={servicio.servicioId} testID={`servicio-cerrado-${servicio.servicioId}`} style={styles.badgeEnCurso}>
-                  <Text style={styles.textoEnCurso}>✔ CERRADO: {etiquetaTipoServicio(servicio.tipoServicio)}</Text>
+                  <Text style={styles.textoEnCurso}>✔ Cerrado: {etiquetaTipoServicio(servicio.tipoServicio)}</Text>
                 </View>
               );
             }
             const enAtencion = borrador?.servicioId === servicio.servicioId;
             return enAtencion ? (
               <View key={servicio.servicioId} style={styles.badgeEnCurso}>
-                <Text style={styles.textoEnCurso}>● EN ATENCIÓN: {etiquetaTipoServicio(servicio.tipoServicio)}</Text>
+                <Text style={styles.textoEnCurso}>● En atención: {etiquetaTipoServicio(servicio.tipoServicio)}</Text>
               </View>
             ) : (
               <Button
                 key={servicio.servicioId}
                 testID={`boton-sede-${item.id}-${servicio.servicioId}`}
-                titulo={`Atender: ${etiquetaTipoServicio(servicio.tipoServicio)}`}
+                titulo={`Atender ${minusculaInicial(etiquetaTipoServicio(servicio.tipoServicio))}`}
                 onPress={() => handleIniciarSede(item, servicio)}
                 variante="secundario"
                 style={styles.botonAtender}
@@ -338,7 +388,7 @@ export const AgendaScreen: React.FC = () => {
         <View style={styles.cabeceraCerrado}>
           <Text style={styles.codigoCerrado}>{item.codigoInspeccion}</Text>
           <View style={styles.badgeCerradoSoloLectura}>
-            <Text style={styles.textoBadgeCerrado}>🔒 {etiquetaEstado}</Text>
+            <Text style={styles.textoBadgeCerrado}>{etiquetaEstado}</Text>
           </View>
         </View>
 
@@ -352,7 +402,7 @@ export const AgendaScreen: React.FC = () => {
           Servicio: {etiquetaTipoServicio(item.servicioTipo)}
         </Text>
         <Text style={styles.horarioCerrado}>
-          📅 {item.fechaEjecucion} · {formatearHorarioServicio(item.horaInicio, item.horaFin)}
+          {item.fechaEjecucion} · {formatearHorarioServicio(item.horaInicio, item.horaFin)}
         </Text>
 
         <View style={styles.accionesCerrado}>
@@ -364,8 +414,10 @@ export const AgendaScreen: React.FC = () => {
               setServicioDetalle(item);
               setModalDetalleVisible(true);
             }}
+            accessibilityRole="button"
+            accessibilityLabel={`Ver reporte de ${item.codigoInspeccion}`}
           >
-            <Text style={styles.textoBotonVerReporte}>👁️ Ver Reporte</Text>
+            <Text style={styles.textoBotonVerReporte}>Ver reporte</Text>
           </TouchableOpacity>
 
           {item.puedeSolicitarCorreccion ? (
@@ -377,8 +429,10 @@ export const AgendaScreen: React.FC = () => {
                 setServicioDetalle(item);
                 setModalDetalleVisible(true);
               }}
+              accessibilityRole="button"
+              accessibilityLabel={`Pedir corrección de ${item.codigoInspeccion}`}
             >
-              <Text style={styles.textoBotonPedirCorreccion}>📝 Pedir Corrección</Text>
+              <Text style={styles.textoBotonPedirCorreccion}>Pedir corrección</Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -394,6 +448,7 @@ export const AgendaScreen: React.FC = () => {
           refrescarServiciosCerrados();
         }}
         onAbrirPlanillaDrt={() => {
+          setOrigenDrt('FORMULARIO');
           setModoFormularioCampo(false);
           setModoFormularioDrt(true);
         }}
@@ -405,6 +460,8 @@ export const AgendaScreen: React.FC = () => {
     return <FormularioDrtScreen
         onVolver={() => {
           setModoFormularioDrt(false);
+          // Si el acta se abrió desde el formulario de campo, se vuelve a él y no a la agenda.
+          if (origenDrt === 'FORMULARIO') setModoFormularioCampo(true);
           refrescarServiciosCerrados();
         }}
         proyectoId={visitaSeleccionada?.proyectoId ?? sedeSeleccionada?.id}
@@ -418,16 +475,18 @@ export const AgendaScreen: React.FC = () => {
       {/* Cabecera superior con estilo de Garita de Control */}
       <View style={styles.header}>
         <View style={styles.headerInfo}>
-          <Text style={styles.appTitulo}>GAFER SANEAMIENTO AMBIENTAL</Text>
+          <Text style={styles.appTitulo}>GAFER Saneamiento Ambiental</Text>
           <Text style={styles.usuarioNombre}>
             {usuario ? `${usuario.nombres} ${usuario.apellidos}` : 'Técnico Operador'}
           </Text>
           <Text style={styles.fechaTexto}>
-            {new Date().toLocaleDateString('es-PE', {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-            })}
+            {capitalizarPrimera(
+              new Date().toLocaleDateString('es-PE', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+              }),
+            )}
           </Text>
         </View>
 
@@ -436,34 +495,38 @@ export const AgendaScreen: React.FC = () => {
           style={styles.botonSalir}
           onPress={handleCerrarSesion}
           accessibilityRole="button"
-          accessibilityLabel="Cerrar sesión de campo"
+          accessibilityLabel="Cerrar sesión"
         >
-          <Text style={styles.textoSalir}>SALIR</Text>
+          <Text style={styles.textoSalir}>Salir</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Placa de Inspección Activa en Garita */}
+      <BarraSincronizacion />
+
+      {/* Placa de servicio en curso */}
       {borrador ? (
         <View style={styles.placaInspeccionActiva}>
           <TouchableOpacity
             style={styles.placaInspeccionInfo}
             onPress={() => setModoFormularioCampo(true)}
             activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Continuar el servicio en curso"
           >
             <View style={styles.indicadorEnServicio}>
               <View style={styles.puntoVerdeActivo} />
-              <Text style={styles.indicadorTexto}>EN SERVICIO ACTIVO (TOCA PARA EDITAR)</Text>
+              <Text style={styles.indicadorTexto}>Servicio en curso · toque para continuar</Text>
             </View>
             <Text style={styles.placaClienteTexto} numberOfLines={1}>
-              {borrador.clienteRazonSocial || 'Atención en Sede'}
+              {borrador.clienteRazonSocial || 'Atención en sede'}
               {borrador.sedeNombre ? ` · ${borrador.sedeNombre}` : ''}
             </Text>
             <Text style={styles.placaDetalleTexto} numberOfLines={1}>
-              {borrador.servicioTipo || 'Inspección de Saneamiento'}
+              {borrador.servicioTipo || 'Inspección de saneamiento'}
               {borrador.numeroOrden ? ` · ${borrador.numeroOrden}` : ''}
             </Text>
           </TouchableOpacity>
-          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+          <View style={styles.placaBotones}>
             <TouchableOpacity
               testID="boton-abrir-formulario-campo"
               onPress={() => setModoFormularioCampo(true)}
@@ -471,25 +534,31 @@ export const AgendaScreen: React.FC = () => {
               accessibilityRole="button"
               accessibilityLabel="Abrir formulario de campo"
             >
-              <Text style={styles.textoBotonAbrirActaDrt}>FORMULARIO</Text>
+              <Text style={styles.textoBotonAbrirActaDrt}>Formulario</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              testID="boton-abrir-acta-drt"
-              onPress={() => setModoFormularioDrt(true)}
-              style={[styles.botonAbrirActaDrt, { backgroundColor: '#3b82f6' }]}
-              accessibilityRole="button"
-              accessibilityLabel="Abrir acta de servicio DRT"
-            >
-              <Text style={styles.textoBotonAbrirActaDrt}>ACTA DRT</Text>
-            </TouchableOpacity>
+            {!borrador.servicioTipo ||
+            clasificarTipoServicio(borrador.servicioTipo, borrador.configServicio?.tipoServicio) === 'DRT' ? (
+              <TouchableOpacity
+                testID="boton-abrir-acta-drt"
+                onPress={() => {
+                  setOrigenDrt('AGENDA');
+                  setModoFormularioDrt(true);
+                }}
+                style={[styles.botonAbrirActaDrt, { backgroundColor: TOKENS.info }]}
+                accessibilityRole="button"
+                accessibilityLabel="Abrir acta de servicio DRT"
+              >
+                <Text style={styles.textoBotonAbrirActaDrt}>Acta DRT</Text>
+              </TouchableOpacity>
+            ) : null}
             <TouchableOpacity
               testID="boton-concluir-inspeccion"
-              onPress={handleConcluirInspeccion}
+              onPress={handleDescartarBorrador}
               style={styles.botonConcluir}
               accessibilityRole="button"
-              accessibilityLabel="Concluir inspección activa"
+              accessibilityLabel="Descartar borrador del servicio en curso"
             >
-              <Text style={styles.textoBotonConcluir}>CERRAR</Text>
+              <Text style={styles.textoBotonConcluir}>Descartar borrador</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -515,10 +584,6 @@ export const AgendaScreen: React.FC = () => {
         <AlertBanner tipo="error" mensaje={errorSedes} style={styles.alertaMensaje} />
       ) : null}
 
-      {sincronizando ? (
-        <AlertBanner tipo="info" mensaje="Enviando al servidor…" style={styles.alertaMensaje} />
-      ) : null}
-
       {agendaDesactualizada ? (
         <AlertBanner
           tipo="advertencia"
@@ -536,6 +601,21 @@ export const AgendaScreen: React.FC = () => {
         />
       ) : null}
 
+      {vistaActiva === 'CERRADOS' && cerradosDescargadoEn ? (
+        <View style={styles.alertaMensaje}>
+          <AlertBanner
+            tipo="advertencia"
+            mensaje={`Mostrando lo último descargado (${horaCorta(cerradosDescargadoEn)}). Sin señal para actualizar.`}
+          />
+          <Button
+            testID="boton-reintentar-cerrados"
+            titulo="Reintentar"
+            onPress={cargarServiciosCerrados}
+            variante="secundario"
+          />
+        </View>
+      ) : null}
+
       {vistaActiva === 'CERRADOS' && errorCerrados ? (
         <View style={styles.alertaMensaje}>
           <AlertBanner
@@ -545,60 +625,30 @@ export const AgendaScreen: React.FC = () => {
           />
           <Button
             testID="boton-reintentar-cerrados"
-            titulo="Reintentar carga"
+            titulo="Reintentar"
             onPress={cargarServiciosCerrados}
             variante="secundario"
-            style={{ marginTop: 6 }}
           />
         </View>
       ) : null}
 
-      {/* Pestañas de control de visitas (Decisión C12 + Sedes Activas §8.2 + Cerrados GAF-104) */}
-      <View style={styles.tabsContainer}>
-        <TouchableOpacity
-          style={[styles.tab, vistaActiva === 'MIS_VISITAS' && styles.tabActivo]}
-          onPress={() => setVistaActiva('MIS_VISITAS')}
-        >
-          <Text
-            style={[styles.tabTexto, vistaActiva === 'MIS_VISITAS' && styles.tabTextoActivo]}
-          >
-            MI AGENDA
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.tab, vistaActiva === 'DISPONIBLES' && styles.tabActivo]}
-          onPress={() => setVistaActiva('DISPONIBLES')}
-        >
-          <Text
-            style={[styles.tabTexto, vistaActiva === 'DISPONIBLES' && styles.tabTextoActivo]}
-          >
-            ABIERTAS
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.tab, vistaActiva === 'SEDES_ACTIVAS' && styles.tabActivo]}
-          onPress={() => setVistaActiva('SEDES_ACTIVAS')}
-        >
-          <Text
-            style={[styles.tabTexto, vistaActiva === 'SEDES_ACTIVAS' && styles.tabTextoActivo]}
-          >
-            SEDES
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          testID="tab-cerrados"
-          style={[styles.tab, vistaActiva === 'CERRADOS' && styles.tabActivo]}
-          onPress={() => setVistaActiva('CERRADOS')}
-        >
-          <Text
-            style={[styles.tabTexto, vistaActiva === 'CERRADOS' && styles.tabTextoActivo]}
-          >
-            CERRADOS
-          </Text>
-        </TouchableOpacity>
+      {/* Pestañas de la agenda */}
+      <View style={styles.tabsContainer} accessibilityRole="tablist">
+        {PESTANAS.map((pestana) => {
+          const seleccionada = vistaActiva === pestana.vista;
+          return (
+            <TouchableOpacity
+              key={pestana.vista}
+              testID={pestana.testID}
+              style={[styles.tab, seleccionada && styles.tabActivo]}
+              onPress={() => setVistaActiva(pestana.vista)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: seleccionada }}
+            >
+              <Text style={[styles.tabTexto, seleccionada && styles.tabTextoActivo]}>{pestana.titulo}</Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {/* Buscador de Sedes Activas en modo Contingencia */}
@@ -607,8 +657,9 @@ export const AgendaScreen: React.FC = () => {
           <TextInput
             testID="input-buscar-sede"
             style={styles.inputBuscador}
-            placeholder="Buscar por sede, cliente o distrito..."
-            placeholderTextColor={TOKENS.inkFaint}
+            placeholder="Buscar por sede, cliente o distrito"
+            accessibilityLabel="Buscar sede"
+            placeholderTextColor={TOKENS.placeholder}
             value={busquedaSede}
             onChangeText={setBusquedaSede}
           />
@@ -622,8 +673,8 @@ export const AgendaScreen: React.FC = () => {
             <ActivityIndicator size="large" color={TOKENS.marca} />
             <Text style={styles.cargandoTexto}>
               {vistaActiva === 'CERRADOS'
-                ? 'Cargando servicios cerrados en solo lectura...'
-                : 'Cargando agenda de operaciones...'}
+                ? 'Cargando servicios cerrados…'
+                : 'Cargando agenda…'}
             </Text>
           </View>
         ) : vistaActiva === 'CERRADOS' ? (
@@ -635,9 +686,7 @@ export const AgendaScreen: React.FC = () => {
             ListEmptyComponent={
               <View style={styles.vacioContenedor}>
                 <Text style={styles.vacioTitulo}>Sin servicios cerrados</Text>
-                <Text style={styles.vacioSubtitulo}>
-                  Aún no cuenta con reportes de servicio cerrados en su terminal móvil.
-                </Text>
+                <Text style={styles.vacioSubtitulo}>Todavía no tiene servicios cerrados.</Text>
               </View>
             }
           />
@@ -651,7 +700,7 @@ export const AgendaScreen: React.FC = () => {
               <View style={styles.vacioContenedor}>
                 <Text style={styles.vacioTitulo}>Sin sedes encontradas</Text>
                 <Text style={styles.vacioSubtitulo}>
-                  Verifique el término de búsqueda o la conexión con la base central.
+                  Revise lo que escribió en la búsqueda o la señal, e intente de nuevo.
                 </Text>
               </View>
             }
@@ -664,12 +713,30 @@ export const AgendaScreen: React.FC = () => {
             contentContainerStyle={styles.listaContenido}
             ListEmptyComponent={
               <View style={styles.vacioContenedor}>
-                <Text style={styles.vacioTitulo}>Sin visitas programadas</Text>
+                <Text style={styles.vacioTitulo}>
+                  {vistaActiva === 'MIS_VISITAS' ? 'Sin visitas para hoy' : 'Sin visitas abiertas'}
+                </Text>
                 <Text style={styles.vacioSubtitulo}>
                   {vistaActiva === 'MIS_VISITAS'
-                    ? 'No tiene visitas asignadas como titular para hoy. Puede revisar las visitas abiertas o elegir una sede activa.'
-                    : 'No hay visitas abiertas disponibles sin titular para esta fecha.'}
+                    ? 'No tiene visitas programadas para hoy.'
+                    : 'No hay visitas sin técnico asignado para hoy.'}
                 </Text>
+                <Button
+                  testID="boton-vacio-ver-sedes"
+                  titulo="Ver sedes"
+                  onPress={() => setVistaActiva('SEDES_ACTIVAS')}
+                  variante="secundario"
+                  style={styles.botonVacio}
+                />
+                {vistaActiva === 'MIS_VISITAS' ? (
+                  <Button
+                    testID="boton-vacio-ver-abiertas"
+                    titulo="Ver abiertas"
+                    onPress={() => setVistaActiva('DISPONIBLES')}
+                    variante="secundario"
+                    style={styles.botonVacio}
+                  />
+                ) : null}
               </View>
             }
           />
@@ -707,44 +774,43 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     borderBottomWidth: 1.5,
-    borderBottomColor: '#034527',
+    borderBottomColor: TOKENS.marcaBorde,
   },
   headerInfo: {
     flex: 1,
   },
   appTitulo: {
-    color: TOKENS.hoja,
-    fontSize: 10,
+    color: TOKENS.marcaInkSoft,
+    fontSize: TOKENS.fs.nota,
     fontWeight: '800',
-    letterSpacing: 0.8,
   },
   usuarioNombre: {
     color: TOKENS.marcaInk,
-    fontSize: 17,
+    fontSize: TOKENS.fs.destacado,
     fontWeight: '900',
     marginTop: 2,
-    letterSpacing: 0.2,
   },
   fechaTexto: {
-    color: '#a3e635',
-    fontSize: 11,
+    color: TOKENS.marcaInkSoft,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '700',
     marginTop: 1,
-    textTransform: 'capitalize',
   },
   botonSalir: {
-    backgroundColor: '#034527',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    backgroundColor: TOKENS.marcaBorde,
+    minWidth: TOKENS.toque,
+    minHeight: TOKENS.toque,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: TOKENS.radiusSm,
     borderWidth: 1,
-    borderColor: '#056036',
+    borderColor: TOKENS.marcaInkSoft,
   },
   textoSalir: {
     color: TOKENS.marcaInk,
-    fontSize: 11,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
-    letterSpacing: 0.6,
   },
   placaInspeccionActiva: {
     backgroundColor: TOKENS.panelRaised,
@@ -752,13 +818,17 @@ const styles = StyleSheet.create({
     borderBottomColor: TOKENS.ruleStrong,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
   },
   placaInspeccionInfo: {
-    flex: 1,
-    marginRight: 10,
+    minHeight: TOKENS.toque,
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  placaBotones: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    alignItems: 'center',
   },
   indicadorEnServicio: {
     flexDirection: 'row',
@@ -773,46 +843,47 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   indicadorTexto: {
-    fontSize: 9,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '800',
     color: TOKENS.verde,
-    letterSpacing: 0.6,
   },
   placaClienteTexto: {
-    fontSize: 13,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
     color: TOKENS.ink,
   },
   placaDetalleTexto: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.inkSoft,
     marginTop: 1,
   },
   botonAbrirActaDrt: {
     backgroundColor: TOKENS.marca,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: TOKENS.toque,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: TOKENS.radiusSm,
   },
   textoBotonAbrirActaDrt: {
-    color: '#ffffff',
-    fontSize: 10,
+    color: TOKENS.sobreColor,
+    fontSize: 14,
     fontWeight: '800',
-    letterSpacing: 0.5,
   },
   botonConcluir: {
     backgroundColor: TOKENS.panel,
     borderWidth: 1.5,
     borderColor: TOKENS.ruleStrong,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: TOKENS.toque,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: TOKENS.radiusSm,
   },
   textoBotonConcluir: {
     color: TOKENS.ink,
-    fontSize: 10,
+    fontSize: 14,
     fontWeight: '800',
-    letterSpacing: 0.5,
   },
   alertaMensaje: {
     marginHorizontal: 14,
@@ -827,8 +898,10 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
+    minHeight: TOKENS.toque,
     paddingVertical: 10,
     alignItems: 'center',
+    justifyContent: 'center',
     borderBottomWidth: 3,
     borderBottomColor: 'transparent',
   },
@@ -837,10 +910,9 @@ const styles = StyleSheet.create({
     backgroundColor: TOKENS.panelRaised,
   },
   tabTexto: {
-    fontSize: 10,
+    fontSize: 14,
     fontWeight: '700',
     color: TOKENS.inkFaint,
-    letterSpacing: 0.3,
   },
   tabTextoActivo: {
     color: TOKENS.marca,
@@ -856,9 +928,9 @@ const styles = StyleSheet.create({
   inputBuscador: {
     backgroundColor: TOKENS.panelRaised,
     borderRadius: TOKENS.radius,
-    height: 40,
+    minHeight: TOKENS.toque,
     paddingHorizontal: 12,
-    fontSize: 13,
+    fontSize: 16,
     color: TOKENS.ink,
     borderWidth: 1,
     borderColor: TOKENS.ruleStrong,
@@ -874,7 +946,7 @@ const styles = StyleSheet.create({
   },
   cargandoTexto: {
     marginTop: 10,
-    fontSize: 13,
+    fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.inkSoft,
     fontWeight: '600',
   },
@@ -888,7 +960,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     borderWidth: 1.5,
     borderColor: TOKENS.ruleStrong,
-    shadowColor: '#000',
+    shadowColor: TOKENS.ink,
     shadowOffset: { width: 0, height: 1.5 },
     shadowOpacity: 0.06,
     shadowRadius: 2,
@@ -906,7 +978,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   numeroOrdenTexto: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.nota,
     fontWeight: '800',
     color: TOKENS.ink,
     backgroundColor: TOKENS.panelRaised,
@@ -917,37 +989,35 @@ const styles = StyleSheet.create({
     borderColor: TOKENS.rule,
   },
   horaTexto: {
-    fontSize: 13,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
     color: TOKENS.marca,
   },
   badgeTitular: {
-    backgroundColor: '#ecfdf5',
-    borderColor: '#10b981',
+    backgroundColor: TOKENS.verdeInk,
+    borderColor: TOKENS.verde,
     borderWidth: 1,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: TOKENS.radiusSm,
   },
   textoBadgeTitular: {
-    color: '#047857',
-    fontSize: 9,
+    color: TOKENS.verde,
+    fontSize: TOKENS.fs.nota,
     fontWeight: '800',
-    letterSpacing: 0.4,
   },
   badgeAbierta: {
-    backgroundColor: '#fffbeb',
-    borderColor: '#f59e0b',
+    backgroundColor: TOKENS.amarilloInk,
+    borderColor: TOKENS.amarillo,
     borderWidth: 1,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: TOKENS.radiusSm,
   },
   textoBadgeAbierta: {
-    color: '#b45309',
-    fontSize: 9,
+    color: TOKENS.amarillo,
+    fontSize: TOKENS.fs.nota,
     fontWeight: '800',
-    letterSpacing: 0.4,
   },
   badgeColega: {
     backgroundColor: TOKENS.panelRaised,
@@ -959,29 +1029,28 @@ const styles = StyleSheet.create({
   },
   textoBadgeColega: {
     color: TOKENS.inkFaint,
-    fontSize: 9,
+    fontSize: TOKENS.fs.nota,
     fontWeight: '800',
-    letterSpacing: 0.4,
   },
   clienteNombre: {
-    fontSize: 15,
+    fontSize: TOKENS.fs.destacado,
     fontWeight: '800',
     color: TOKENS.ink,
     marginBottom: 2,
   },
   sedeNombre: {
-    fontSize: 13,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
     color: TOKENS.inkSoft,
     marginBottom: 2,
   },
   direccionTexto: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.inkFaint,
     marginBottom: 6,
   },
   estadoSyncTexto: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '700',
     color: TOKENS.naranja,
     marginTop: 4,
@@ -993,12 +1062,12 @@ const styles = StyleSheet.create({
     color: TOKENS.rojo,
   },
   servicioTexto: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
     color: TOKENS.marca,
   },
   observacionesTexto: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.inkSoft,
     fontStyle: 'italic',
     marginBottom: 6,
@@ -1007,57 +1076,41 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   botonAtender: {
-    height: 42,
     marginVertical: 2,
   },
   badgeEnCurso: {
     backgroundColor: TOKENS.verdeInk,
     borderColor: TOKENS.verde,
     borderWidth: 1,
-    paddingVertical: 8,
+    minHeight: TOKENS.toque,
+    justifyContent: 'center',
     borderRadius: TOKENS.radiusSm,
     alignItems: 'center',
   },
   textoEnCurso: {
     color: TOKENS.verde,
-    fontSize: 11,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
-    letterSpacing: 0.5,
-  },
-  sedeTitulo: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: TOKENS.ink,
-  },
-  badgeActivo: {
-    backgroundColor: TOKENS.verdeInk,
-    borderColor: TOKENS.verde,
-    borderWidth: 1,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: TOKENS.radiusSm,
-  },
-  textoBadgeActivo: {
-    color: TOKENS.verde,
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.4,
   },
   vacioContenedor: {
     padding: 30,
     alignItems: 'center',
   },
   vacioTitulo: {
-    fontSize: 14,
+    fontSize: TOKENS.fs.destacado,
     fontWeight: '800',
     color: TOKENS.inkSoft,
     marginBottom: 4,
   },
   vacioSubtitulo: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.inkFaint,
     textAlign: 'center',
-    lineHeight: 16,
+    lineHeight: 21,
+    marginBottom: 12,
+  },
+  botonVacio: {
+    alignSelf: 'stretch',
   },
 
   // Estilos GAF-104: Tarjetas de servicios cerrados
@@ -1068,7 +1121,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     borderWidth: 1.5,
     borderColor: TOKENS.ruleStrong,
-    shadowColor: '#000',
+    shadowColor: TOKENS.ink,
     shadowOffset: { width: 0, height: 1.5 },
     shadowOpacity: 0.06,
     shadowRadius: 2,
@@ -1081,41 +1134,40 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   codigoCerrado: {
-    fontSize: 13,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
     color: TOKENS.ink,
   },
   badgeCerradoSoloLectura: {
-    backgroundColor: '#334155',
+    backgroundColor: TOKENS.inkSoft,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 4,
+    borderRadius: TOKENS.radius,
   },
   textoBadgeCerrado: {
-    color: '#f8fafc',
-    fontSize: 10,
+    color: TOKENS.panelRaised,
+    fontSize: TOKENS.fs.nota,
     fontWeight: '800',
-    letterSpacing: 0.4,
   },
   clienteCerrado: {
-    fontSize: 14,
+    fontSize: TOKENS.fs.destacado,
     fontWeight: '800',
     color: TOKENS.ink,
     marginBottom: 2,
   },
   sedeCerrado: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.inkSoft,
     marginBottom: 4,
   },
   servicioCerrado: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.marca,
     fontWeight: '700',
     marginBottom: 4,
   },
   horarioCerrado: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.inkFaint,
     marginBottom: 10,
   },
@@ -1129,25 +1181,27 @@ const styles = StyleSheet.create({
     backgroundColor: TOKENS.panelRaised,
     borderWidth: 1,
     borderColor: TOKENS.ruleStrong,
-    paddingVertical: 8,
-    borderRadius: 6,
+    minHeight: TOKENS.toque,
+    justifyContent: 'center',
+    borderRadius: TOKENS.radiusMd,
     alignItems: 'center',
   },
   textoBotonVerReporte: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
     color: TOKENS.ink,
   },
   botonPedirCorreccion: {
     flex: 1,
-    backgroundColor: '#0284c7',
-    paddingVertical: 8,
-    borderRadius: 6,
+    backgroundColor: TOKENS.info,
+    minHeight: TOKENS.toque,
+    justifyContent: 'center',
+    borderRadius: TOKENS.radiusMd,
     alignItems: 'center',
   },
   textoBotonPedirCorreccion: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
-    color: '#ffffff',
+    color: TOKENS.sobreColor,
   },
 });

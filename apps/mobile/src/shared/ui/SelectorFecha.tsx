@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { TOKENS } from '../theme/tokens';
 import { abrirSelectorSistema } from './selector-sistema';
 import { dateAFecha, esFechaValida, fechaADate, fechaHoy, fechaLegible } from './tiempo';
@@ -22,7 +22,12 @@ export interface SelectorFechaProps {
  */
 export const SelectorFecha: React.FC<SelectorFechaProps> = ({ label, valor, onCambio, onQuitar, error, deshabilitado, testID }) => {
   const tiene = esFechaValida(valor);
-  const abrir = () => abrirSelectorSistema('date', fechaADate(valor), (d) => onCambio(dateAFecha(d)));
+  const abrir = () => {
+    const abierto = abrirSelectorSistema('date', fechaADate(valor), (d) => onCambio(dateAFecha(d)));
+    if (!abierto) {
+      Alert.alert('No se pudo abrir el selector', 'Intente de nuevo. Si sigue fallando, reinicie la app.');
+    }
+  };
   const id = (sufijo: string) => (testID ? `${testID}-${sufijo}` : undefined);
 
   return (
@@ -71,11 +76,11 @@ export const SelectorFecha: React.FC<SelectorFechaProps> = ({ label, valor, onCa
 
 const styles = StyleSheet.create({
   contenedor: { marginVertical: 4 },
-  label: { fontSize: 12, fontWeight: '700', color: TOKENS.inkSoft, marginBottom: 3 },
+  label: { fontSize: TOKENS.fs.etiqueta, fontWeight: '700', color: TOKENS.inkSoft, marginBottom: 3 },
   fila: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   campo: {
     flex: 1,
-    minHeight: 44,
+    minHeight: TOKENS.toque,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: TOKENS.panelRaised,
@@ -87,16 +92,16 @@ const styles = StyleSheet.create({
   valor: { fontSize: 16, fontWeight: '700', color: TOKENS.ink },
   valorVacio: { color: TOKENS.inkFaint, fontWeight: '500' },
   atajo: {
-    minHeight: 44,
+    minHeight: TOKENS.toque,
     paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: TOKENS.marca,
     borderRadius: TOKENS.radius,
   },
-  atajoTexto: { color: TOKENS.marcaInk, fontWeight: '700', fontSize: 12 },
+  atajoTexto: { color: TOKENS.marcaInk, fontWeight: '700', fontSize: TOKENS.fs.cuerpo },
   atajoSecundario: {
-    minHeight: 44,
+    minHeight: TOKENS.toque,
     paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -105,7 +110,7 @@ const styles = StyleSheet.create({
     borderColor: TOKENS.rule,
     borderRadius: TOKENS.radius,
   },
-  atajoSecundarioTexto: { color: TOKENS.ink, fontWeight: '700', fontSize: 12 },
+  atajoSecundarioTexto: { color: TOKENS.ink, fontWeight: '700', fontSize: TOKENS.fs.cuerpo },
   inactivo: { opacity: 0.5 },
-  error: { color: TOKENS.rojo, fontSize: 12, marginTop: 3 },
+  error: { color: TOKENS.rojo, fontSize: TOKENS.fs.etiqueta, marginTop: 3 },
 });
