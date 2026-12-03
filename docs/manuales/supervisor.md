@@ -1,0 +1,451 @@
+# Manual de usuario: rol Supervisor
+
+Este manual describe lo que el **Supervisor** puede hacer en el sistema web de GAFER (backoffice). Está pensado para personas sin conocimientos técnicos. Los nombres de botones, menús y campos aparecen en **negrita** tal como se ven en pantalla.
+
+## Contenido
+
+1. [Propósito del rol](#1-propósito-del-rol)
+2. [Ingreso al sistema](#2-ingreso-al-sistema)
+3. [Menú lateral](#3-menú-lateral)
+4. [Documentos: revisión y aprobación](#4-documentos-revisión-y-aprobación)
+5. [Programación de visitas](#5-programación-de-visitas)
+6. [Mapa Murino](#6-mapa-murino)
+7. [Panel de control](#7-panel-de-control)
+8. [Clientes (consulta)](#8-clientes-consulta)
+9. [Inventario (consulta)](#9-inventario-consulta)
+10. [Mantenimiento](#10-mantenimiento)
+11. [Lo que el Supervisor no puede hacer](#11-lo-que-el-supervisor-no-puede-hacer)
+12. [Limitaciones conocidas](#12-limitaciones-conocidas)
+13. [Preguntas frecuentes y mensajes de error](#13-preguntas-frecuentes-y-mensajes-de-error)
+
+---
+
+## 1. Propósito del rol
+
+El Supervisor controla la calidad de lo que se trabaja en campo y organiza la agenda de los técnicos. En el día a día:
+
+- Revisa los documentos que envían los técnicos desde la app Android y los **aprueba** o los **observa** (los devuelve para corregir).
+- Marca como enviados al cliente los documentos aprobados.
+- Programa, reprograma y cancela visitas, y asigna el técnico titular.
+- Gestiona los planos del Mapa Murino y genera el Reporte de Inspección de Roedores.
+- Consulta el panel de control, la cartera de clientes y el inventario.
+- Mantiene los catálogos de texto que usan los formularios.
+
+El Supervisor trabaja solo desde la web. Los técnicos operadores trabajan desde la app Android y no entran a la web.
+
+---
+
+## 2. Ingreso al sistema
+
+Para ingresar:
+
+1. Abrir la dirección web del sistema en el navegador.
+2. En la pantalla **Ingreso al sistema**, escribir el **Usuario** y la **Clave**.
+3. Pulsar **Ingresar**. El botón se activa solo cuando ambos campos tienen contenido.
+
+Al ingresar se abre el **Panel de control**. El nombre de usuario y el rol (**Supervisor**) aparecen en la parte inferior del menú lateral.
+
+Para salir, pulsar **Cerrar sesión** en la parte inferior del menú lateral.
+
+Notas:
+
+- Cada pestaña del navegador tiene su propia sesión. Si se cierra la pestaña, hay que volver a ingresar.
+- Si la sesión vence, el sistema muestra **Su sesión expiró. Ingrese nuevamente.** y regresa a la pantalla de ingreso.
+- El botón con el ícono de tema (sol/luna) cambia entre modo claro y modo oscuro. Está disponible también en la pantalla de ingreso.
+
+---
+
+## 3. Menú lateral
+
+El menú lateral muestra las siguientes opciones para el Supervisor:
+
+| Opción | Para qué sirve |
+|---|---|
+| **Panel de control** | Alertas, servicios del día, documentos pendientes y estadísticas. |
+| **Programación** | Agenda de visitas: programar, reprogramar, cambiar titular y cancelar. |
+| **Clientes** | Consulta de la cartera de clientes y de su expediente. |
+| **Documentos** | Bandeja de aprobación de documentos. |
+| **Mapa Murino** | Planos, estaciones, historial por visita y reporte de roedores. |
+| **Mantenimiento** | Catálogos de texto (edición) y Configuración (solo lectura). |
+| **Inventario** | Stock de insumos y alertas (solo consulta). |
+
+La opción **Auditoría** no aparece para el Supervisor: es exclusiva del Administrador.
+
+Para ganar espacio en pantalla, pulsar **Ocultar menú** (« ). Para volver a verlo, pulsar **Mostrar menú** ( »). El sistema recuerda esta preferencia para cada usuario.
+
+---
+
+## 4. Documentos: revisión y aprobación
+
+### 4.1 Estados de un documento
+
+| Estado | Significado |
+|---|---|
+| **Borrador** / **Cerrado** | El técnico todavía no lo envía a revisión. |
+| **En revisión** | Espera la decisión del Supervisor o del Administrador. |
+| **Observado** | Se devolvió al técnico para que lo corrija. |
+| **Aprobado** | Revisado y conforme. Se genera su PDF. |
+| **Enviado** | El PDF ya se entregó al cliente. Es el estado final. |
+
+### 4.2 Bandeja de aprobación
+
+Para consultar los documentos:
+
+1. Pulsar **Documentos** en el menú lateral. Se abre la **Bandeja de aprobación**. En la cabecera se indica cuántos documentos están pendientes.
+2. Usar los filtros **Todos**, **En revisión**, **Observado**, **Aprobado** o **Enviado** para acotar la lista.
+3. Pulsar una fila para abrir el detalle del documento.
+
+Para volver a la lista desde un documento, pulsar **← Bandeja de documentos**.
+
+El detalle muestra:
+
+- **Datos del documento**: Cliente, Sede, Tipo y Fecha.
+- **Historial**: cada cambio de estado con usuario, rol, fecha y motivo.
+- **Última observación**, si el documento fue observado alguna vez.
+- **Fotos y firmas**: cada evidencia de la inspección, marcada como **Pendiente** o **Recibida**.
+- **PDF del informe** y, si existen, **Versiones anteriores del PDF**.
+
+### 4.3 Aprobar un documento
+
+Para aprobar un documento:
+
+1. Abrir un documento en estado **En revisión**.
+2. Verificar en **Fotos y firmas** que todas las evidencias figuren como **Recibida**.
+3. Pulsar **Aprobar documento**.
+4. Opcionalmente, escribir una nota en **Motivo (opcional)**; queda en el historial.
+5. Pulsar **Confirmar aprobación**. Aparece el aviso **Documento aprobado.**
+
+Al aprobar, el sistema empieza a generar el PDF automáticamente.
+
+**Bloqueo por fotos o firmas pendientes.** Si alguna foto o firma aún no llega al servidor, el botón **Aprobar documento** aparece desactivado con la nota **Se podrá aprobar cuando lleguen todas las fotos y firmas.** La app del técnico sube las evidencias cuando tiene conexión. Hay que esperar y volver a abrir el documento más tarde. Este bloqueo existe porque el PDF aprobado no se puede modificar después.
+
+### 4.4 Observar un documento (devolverlo al técnico)
+
+Para observar un documento:
+
+1. Abrir un documento en estado **En revisión**.
+2. Pulsar **Observar documento**.
+3. En **Motivo de la observación**, describir qué debe corregir el técnico. El motivo es obligatorio, con un mínimo de 10 y un máximo de 500 caracteres.
+4. Pulsar **Confirmar observación**. Para desistir, pulsar **Volver**.
+
+El documento pasa a **Observado** y el técnico ve el motivo en la app. Cuando el técnico lo corrige y lo cierra de nuevo, el documento vuelve a la bandeja como **En revisión**.
+
+### 4.5 Marcar como enviado al cliente
+
+Esta acción solo aparece cuando el documento está **Aprobado** y su PDF figura como **Generado**.
+
+Para marcar un documento como enviado:
+
+1. Entregar al cliente el PDF por el medio habitual (el sistema no lo envía por correo).
+2. Abrir el documento y pulsar **Marcar como enviado**.
+3. Leer la confirmación y pulsar **Confirmar envío**. Para desistir, pulsar **Volver**.
+
+El documento queda como **Enviado**. Esta acción **no se puede deshacer**.
+
+### 4.6 Descargar el PDF
+
+En la sección **PDF del informe** se ve el estado del PDF: **Sin generar**, **Pendiente**, **Generando**, **Generado** o **Con error**.
+
+- Para descargarlo, pulsar **Descargar PDF** (solo cuando está **Generado**). El archivo se guarda con el código del documento.
+- Mientras se prepara, aparece **El PDF se está preparando. Esta pantalla se actualiza sola.**
+- Si figura **Con error** o **Sin generar**, pulsar **Generar PDF** para volver a intentarlo.
+
+Los documentos que no están aprobados muestran **Se genera cuando el documento está aprobado.**
+
+### 4.7 Descargar versiones anteriores del PDF
+
+Cuando el Administrador reabre un documento aprobado, el PDF anterior se conserva como versión anterior. La sección **Versiones anteriores del PDF** muestra cada versión con su fecha de emisión, quién la aprobó, quién la reabrió, el motivo y su huella SHA-256.
+
+Para descargar una versión anterior, pulsar **Descargar** en la versión que corresponda. El archivo se guarda como `<código>-v<número>.pdf`.
+
+---
+
+## 5. Programación de visitas
+
+Lo que se programa aquí aparece en la agenda de la app Android de los técnicos.
+
+### 5.1 Consultar la agenda
+
+1. Pulsar **Programación** en el menú lateral.
+2. En **Ver agenda del**, elegir la fecha. Por defecto se muestra el día de hoy.
+
+Cada visita muestra la hora, el cliente y la sede, el servicio, el estado (**Pendiente**, **En curso** o **En revisión**) y el técnico titular (o **Sin titular · cualquier técnico**).
+
+### 5.2 Programar una visita
+
+1. En el bloque **Programar visita**, elegir el **Cliente** (solo aparecen clientes activos).
+2. Elegir la **Sede** (solo sedes activas).
+3. Elegir el **Servicio**. Solo aparecen servicios activos que no estén concluidos ni cancelados.
+4. Indicar la **Fecha** (no se admiten fechas pasadas) y la **Hora**.
+5. Opcionalmente, elegir el **Técnico titular (opcional)**. El titular solo ordena su agenda: cualquier técnico activo puede atender la visita.
+6. Opcionalmente, escribir **Observaciones previas (opcional)** (hasta 1000 caracteres), por ejemplo indicaciones de ingreso o equipo de protección.
+7. Pulsar **Programar visita**.
+
+Aparece el aviso **Visita programada: …** y la agenda salta a la fecha de la visita.
+
+### 5.3 Reprogramar o cambiar el técnico titular
+
+1. En la agenda, pulsar **Editar** en la visita.
+2. Cambiar **Nueva fecha**, **Nueva hora** o **Técnico titular**. Para quitar el titular, elegir **Sin titular**.
+3. Pulsar **Guardar cambios**. Para salir sin guardar, pulsar **Cerrar**.
+
+Una visita vencida puede cambiar de titular sin moverla de fecha; si se le asigna una fecha nueva, esta debe ser de hoy en adelante.
+
+### 5.4 Cancelar una visita
+
+1. Pulsar **Cancelar visita** en la visita.
+2. Confirmar con **Sí, cancelar visita**. Para desistir, pulsar **No, volver**.
+
+El técnico deja de ver la visita en su agenda.
+
+Una visita con la nota **Con inspección iniciada: no se puede cambiar** ya no admite edición ni cancelación.
+
+---
+
+## 6. Mapa Murino
+
+El Mapa Murino muestra, por sede, los planos del programa de control de roedores y cómo quedaron las estaciones en cada visita. Cada sede puede tener hasta 20 planos.
+
+### 6.1 Elegir cliente, sede y plano
+
+1. Pulsar **Mapa Murino** en el menú lateral.
+2. Elegir el **Cliente** y la **Sede** en los selectores superiores.
+3. Elegir el plano en las pestañas de planos. A la derecha se indica cuántos planos tiene la sede (por ejemplo, **3/20 planos**).
+
+También se llega al Mapa Murino desde una alerta de estación en aura roja del Panel de control (**Ver mapa →**) o con **Abrir Mapa Murino** en el expediente de un cliente.
+
+### 6.2 Crear un plano
+
+1. Pulsar **+ Plano** (o **Nuevo plano** si la sede todavía no tiene planos).
+2. Escribir el **Nombre del plano**.
+3. Opcionalmente, marcar el contorno del local haciendo clic punto por punto en el lienzo, y volver a hacer clic en el primer punto para cerrarlo. Los botones **Deshacer punto**, **Reabrir terreno** y **Limpiar** permiten corregir el trazo.
+4. Pulsar **Crear plano**. Para desistir, pulsar **Cancelar**.
+
+Las estaciones no se ubican al crear el plano: las registra el técnico desde la app en cada visita.
+
+### 6.3 Consultar las visitas de un plano
+
+Si el plano ya tiene visitas, se muestra la última. Para recorrer las anteriores, usar los botones **◀** y **▶** o la barra deslizante. Se indica **Visita N de M** y la fecha. La primera visita se marca como **Instalación: sin evaluación de consumo**, y la más reciente como **Última visita**.
+
+Para interpretar el mapa:
+
+- **Ícono**: estado en esa visita (verde sin consumo, rojo con consumo).
+- **Aura**: tendencia de las últimas 4 inspecciones; sube o baja un nivel por visita y se cuenta desde la visita siguiente a la instalación.
+- En azul punteado, una **flecha** indica desde dónde se reubicó una estación y un **anillo** marca las instaladas en esa visita.
+
+Debajo del mapa hay un resumen con el total de **Estaciones**, **Círculos · cebo raticida**, **Cuadrados · otra trampa**, **Ícono verde / rojo**, **Período de la data** y el conteo por aura.
+
+### 6.4 Ver el historial de una estación
+
+1. Pulsar una estación en el mapa o en la cuadrícula de estaciones bajo el resumen.
+2. Se abre un panel con el número y tipo de estación, su aura, su ícono y las **Últimas inspecciones** (hasta 3): fecha, consumo, tipo de cebo, gramos, lote, reposición, estado físico y observaciones.
+3. Pulsar **✕** para cerrar el panel.
+
+El historial es solo de consulta; las inspecciones se registran desde la app Android.
+
+### 6.5 Subir o reemplazar la imagen del plano
+
+Se puede usar como fondo un plano dibujado (exportado como imagen) o una captura satelital.
+
+1. Con el plano elegido, pulsar **Subir imagen del plano** (o **Reemplazar imagen del plano** si ya tiene una).
+2. Elegir un archivo **PNG o JPEG, hasta 10 MB**.
+
+Reemplazar la imagen no borra la anterior: las visitas pasadas se siguen viendo con la imagen que tenían en su día.
+
+### 6.6 Ubicar estaciones sobre la imagen
+
+Esta opción aparece solo si el plano tiene imagen y se está viendo la **Última visita**.
+
+1. Pulsar **Ubicar estaciones en la imagen**.
+2. Para mover una estación, arrastrarla a su nueva posición.
+3. Para ubicar una estación que falta, elegirla en la lista **Sin ubicar en la imagen** y hacer clic en la imagen donde está.
+4. Al terminar, pulsar **Terminar de ubicar**.
+
+Cada cambio se guarda al soltar la estación o al hacer clic en la imagen.
+
+### 6.7 Generar el Reporte de Inspección de Roedores
+
+1. Elegir el **Cliente** y la **Sede**.
+2. Pulsar **Generar reporte de roedores**.
+3. Aparece el aviso **Reporte <código> (visita del <fecha>) creado y enviado a revisión. Su PDF se genera al aprobarlo.**
+
+El reporte toma la última visita registrada de la sede y queda **En revisión** en **Documentos**, donde se aprueba como cualquier otro documento (ver la sección 4.3).
+
+Si la sede todavía no tiene visitas con estaciones registradas, el sistema muestra un mensaje y no crea el reporte.
+
+---
+
+## 7. Panel de control
+
+Es la pantalla inicial. En la cabecera se muestra la fecha y el botón **Exportar alertas**, que descarga las alertas activas en un archivo CSV (se desactiva si no hay alertas).
+
+El panel tiene cinco pestañas.
+
+### 7.1 Hoy
+
+- **Alertas activas**: tarjetas por categoría con su cantidad:
+  - **Estaciones en aura roja**
+  - **Certificados vencidos o por vencer**
+  - **Insumos con stock bajo**
+  - **Documentos en revisión +48 h**
+  - **Consumos sin descontar**
+  - **Clientes sin servicio 90+ días**
+
+  Para ver el detalle, pulsar una tarjeta; para cerrarlo, pulsar **Ocultar**. Cada alerta lleva a su destino: **Abrir documento →**, **Ver mapa →**, **Ver cliente →** o **Ver inventario →**.
+- **Servicios de hoy**: visitas del día con hora, cliente, sede, servicio, técnico y estado, y el conteo de completados.
+- **Documentos pendientes**: documentos **En revisión** y **Observado**. Para abrir uno, pulsar su fila.
+
+### 7.2 Estadísticas
+
+Gráficos de **Servicios ejecutados vs. programados**, **Servicios por técnico**, **Vencimientos de certificados**, **Estaciones con aura roja** y **Clientes sin servicio en 90+ días**.
+
+### 7.3 DRT
+
+Gráficos de desratización: **Situación actual**, **Últimas 5 inspecciones**, **Resumen mensual**, **Consumo mensual de cebo** y **Estaciones por área**. Se pueden filtrar por **Cliente**, **Sede**, **Área** y período (**Desde** / **Hasta**). Para volver a los valores iniciales, pulsar **Limpiar filtros**.
+
+### 7.4 Resumen de clientes
+
+Tabla de clientes activos con último servicio, **Próxima visita**, **Próximo vencimiento** y **Cumplimiento** del período elegido (**Desde** / **Hasta**).
+
+### 7.5 Control de actividades
+
+Tabla por técnico con **Visitas programadas**, **Visitas ejecutadas**, **Cumplimiento**, **Inspecciones cerradas** e **Inspecciones abiertas**. Se puede filtrar por **Técnico** y período. Para volver a los valores iniciales, pulsar **Limpiar filtros**.
+
+Si la fecha **Hasta** es anterior a **Desde**, se muestra **Indique un período válido: la fecha final no puede ser anterior a la inicial.**
+
+---
+
+## 8. Clientes (consulta)
+
+El Supervisor consulta la cartera, pero no crea ni modifica clientes, sedes ni servicios.
+
+Para consultar un cliente:
+
+1. Pulsar **Clientes** en el menú lateral. Se abre la **Cartera de clientes**.
+2. Buscar por razón social, código o RUC en el buscador. Para ordenar, pulsar los encabezados **Cliente** o **Vencimiento**.
+3. Pulsar un cliente para abrir su expediente.
+
+El expediente muestra la **Ficha del cliente**, la numeración del último informe y reporte, los **Proyectos activos** (sedes con sus servicios y estado de trabajo) y, si contrata desratización, el panel **Programa de control de roedores** con el botón **Abrir Mapa Murino**. El botón **Vista del técnico (app)** muestra una vista previa de lo que el técnico ve en la app.
+
+Para volver a la lista, pulsar **← Volver a la cartera**.
+
+---
+
+## 9. Inventario (consulta)
+
+Para consultar el inventario:
+
+1. Pulsar **Inventario** en el menú lateral.
+2. Revisar los avisos superiores: insumos en o por debajo del umbral mínimo, y **Consumos sin descontar por la unidad registrada (pendientes de ajuste)**.
+3. Revisar la tabla: **Producto**, **Cantidad disponible**, **Umbral mínimo**, **Estado** (**Ok** o **Reponer**) y **Último movimiento**.
+4. Para ver solo lo que hay que reponer, marcar **Solo stock bajo**.
+
+El stock se descuenta automáticamente al cerrar cada servicio en la app. Las entradas de stock y los umbrales los registra el Administrador.
+
+---
+
+## 10. Mantenimiento
+
+El Supervisor ve dos secciones: **Catálogos de texto** (se abre primero) y **Configuración**.
+
+### 10.1 Catálogos de texto
+
+Son las listas de textos que usan los formularios (por ejemplo, observaciones y recomendaciones). Los catálogos reservados al Administrador no aparecen para el Supervisor.
+
+- **Agregar un texto**: escribirlo en **Agregar texto al catálogo…** y pulsar **Agregar** (o la tecla Enter).
+- **Modificar un texto**: pulsar **Editar**, cambiar el texto y pulsar **Guardar** (o **Cancelar**).
+- **Quitar un texto**: pulsar **×** junto al texto. Se quita de inmediato, sin confirmación.
+
+Los cambios se aplican a los formularios desde ese momento y no alteran lo ya registrado en visitas y documentos. No se permiten textos vacíos ni repetidos.
+
+### 10.2 Configuración (solo lectura)
+
+Muestra los datos de la **Firma estampada en los PDF**: nombre completo y N° de CIP del Director Técnico, **Resolución sanitaria de GAFER** y la firma gráfica. Solo el Administrador puede modificarla.
+
+---
+
+## 11. Lo que el Supervisor no puede hacer
+
+Estas acciones están reservadas al **Administrador**:
+
+- **Reabrir un documento aprobado o enviado** para modificarlo.
+- Consultar o exportar la **Auditoría** (la opción no aparece en el menú).
+- Crear, editar, activar o desactivar **clientes, sedes y servicios**, y cambiar el estado de trabajo de un servicio.
+- Registrar **entradas de stock** y definir **umbrales mínimos** en el inventario.
+- Gestionar **Insumos**, **Equipos** y **Personal** en Mantenimiento (usuarios, claves, altas y bajas).
+- Modificar la **Configuración** (firma del Director Técnico y resolución sanitaria).
+- Editar los catálogos de texto reservados al Administrador.
+
+Además, nadie puede hacer desde la web lo siguiente:
+
+- Registrar inspecciones o estaciones: se hace solo desde la app Android.
+- Volver atrás un documento **Enviado**.
+- Cambiar o cancelar una visita cuya inspección ya se inició.
+
+---
+
+## 12. Limitaciones conocidas
+
+- **No se envía el PDF por correo.** **Marcar como enviado** solo registra que el PDF ya se entregó al cliente por otro medio.
+- **Aprobación bloqueada por evidencias.** Mientras la app no termine de subir las fotos y firmas, el documento no se puede aprobar.
+- **Contorno del plano.** El contorno del terreno solo se dibuja al crear el plano. Una vez creado, el plano se muestra en solo lectura y no hay una opción para dibujar o corregir el contorno.
+- **Ubicación de estaciones sobre la imagen.** Solo se hace sobre la última visita y requiere que el plano tenga imagen.
+- **Reporte de roedores.** Siempre se genera con la última visita registrada de la sede; no se puede elegir otra visita desde la pantalla.
+- **Expediente del cliente.** Las secciones **Historial de servicios por proyecto**, la numeración **Último informe** / **Último reporte** y la lista de estaciones en rojo del **Programa de control de roedores** pueden no reflejar los datos reales. Para información confiable, consultar **Documentos**, **Mapa Murino** y el **Panel de control**.
+- **Sesión por pestaña.** Al cerrar la pestaña se pierde la sesión; al abrir una pestaña nueva hay que volver a ingresar.
+- **Quitar un texto de un catálogo** no pide confirmación.
+
+---
+
+## 13. Preguntas frecuentes y mensajes de error
+
+**¿Por qué no puedo aprobar un documento?**
+Si **Aprobar documento** está desactivado o aparece **No se puede aprobar el documento: … aún no llega al servidor (pendientes) …**, faltan fotos o firmas. Esperar a que la app del técnico las suba (necesita conexión) y volver a intentarlo.
+
+**¿Por qué no veo el botón Marcar como enviado?**
+El documento debe estar **Aprobado** y su PDF debe figurar como **Generado**. Si el PDF figura **Con error**, pulsar **Generar PDF**.
+
+**Aprobé un documento con un error. ¿Cómo lo corrijo?**
+El Supervisor no puede reabrir documentos aprobados. Pedirlo al Administrador, indicando el código del documento y el motivo.
+
+**Al observar aparece «Indique un motivo de al menos 10 caracteres.»**
+Escribir un motivo más detallado. El técnico lo leerá para saber qué corregir.
+
+**No aparece el botón «Ubicar estaciones en la imagen».**
+Verificar que el plano tenga imagen y que se esté viendo la **Última visita**.
+
+**Al generar el reporte de roedores aparece «El proyecto todavía no tiene visitas con estaciones registradas en su mapa murino».**
+La sede aún no tiene visitas con estaciones. El técnico debe registrarlas desde la app antes de generar el reporte.
+
+**Al subir la imagen del plano aparece «La imagen del plano debe ser PNG o JPEG.» o «La imagen del plano no puede superar 10 MB.»**
+Exportar el plano en PNG o JPEG y reducir su tamaño antes de volver a subirlo.
+
+**Al programar aparece «No se puede programar una visita en una fecha pasada.»**
+Elegir la fecha de hoy o una posterior.
+
+**Al editar una visita aparece «La visita ya tiene una inspección iniciada: no se puede reprogramar, cambiar ni cancelar.»**
+El técnico ya comenzó la inspección. No es posible modificar esa visita.
+
+**Al programar aparece «El servicio está dado de baja…», «La sede está dada de baja…» o «El cliente está dado de baja…»**
+El servicio, la sede o el cliente está inactivo. Consultarlo con el Administrador.
+
+**En Programación aparece «El técnico titular está inactivo.»**
+Elegir otro técnico o dejar la visita **Sin titular**.
+
+**«Su sesión expiró. Ingrese nuevamente.»**
+Volver a ingresar con usuario y clave.
+
+**«Credenciales inválidas»**
+Revisar el usuario y la clave. Si el problema continúa, pedir al Administrador que verifique la cuenta.
+
+**«El usuario se encuentra inactivo»**
+La cuenta fue desactivada. Comunicarse con el Administrador.
+
+**«No tiene permiso para ver …» o «No tiene permiso para realizar esta acción.»**
+La acción está reservada al Administrador. Si es necesaria, solicitarla al Administrador.
+
+**«No se pudo conectar con el servidor. Revise su conexión e intente de nuevo.»**
+Verificar la conexión a internet y pulsar **Reintentar** cuando aparezca.
+
+**«El servidor no pudo completar la operación. Intente de nuevo en unos minutos.»**
+Esperar unos minutos y repetir la acción. Si el error persiste, avisar al Administrador.
