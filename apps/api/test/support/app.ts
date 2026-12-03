@@ -16,6 +16,8 @@ import { KYSELY_DATABASE } from '../../src/database/database.module';
 import { DomainExceptionFilter } from '../../src/shared/infrastructure/filters/domain-exception.filter';
 import { ALMACEN_PDF, COLA_PDF } from '../../src/documentos/domain/ports/pdf.ports';
 import { AlmacenPdfMemory, ColaPdfMemory } from '../../src/documentos/infrastructure/pdf.memory';
+import { ALMACEN_IMAGEN_PLANO } from '../../src/mapa-murino/domain/ports/almacen-imagen-plano';
+import { AlmacenImagenPlanoMemory } from '../../src/mapa-murino/infrastructure/almacen-imagen-plano.memory';
 import { TEST_DATABASE_URL } from './config';
 
 export interface TestApp {
@@ -27,6 +29,8 @@ export interface TestApp {
   /** Cola y almacenamiento del PDF en memoria: las pruebas HTTP no necesitan Redis ni MinIO. */
   cola: ColaPdfMemory;
   almacen: AlmacenPdfMemory;
+  /** Imágenes de los planos en memoria (GAF-101): `guardar` hace lo que haría el PUT del navegador. */
+  imagenesPlano: AlmacenImagenPlanoMemory;
   close(): Promise<void>;
 }
 
@@ -34,11 +38,14 @@ export interface TestApp {
 export async function createTestApp(): Promise<TestApp> {
   const cola = new ColaPdfMemory();
   const almacen = new AlmacenPdfMemory();
+  const imagenesPlano = new AlmacenImagenPlanoMemory();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(COLA_PDF)
     .useValue(cola)
     .overrideProvider(ALMACEN_PDF)
     .useValue(almacen)
+    .overrideProvider(ALMACEN_IMAGEN_PLANO)
+    .useValue(imagenesPlano)
     .compile();
   const app = moduleRef.createNestApplication({ logger: false });
 
@@ -55,6 +62,7 @@ export async function createTestApp(): Promise<TestApp> {
     db,
     cola,
     almacen,
+    imagenesPlano,
     async close() {
       await db.end();
       // Cierra las conexiones a la base para que Jest termine sin esperar.

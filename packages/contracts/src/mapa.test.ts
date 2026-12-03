@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { CrearPlanoSchema, LIMITES_MAPA, RegistrarVisitaMapaSchema } from './mapa';
+import {
+  CrearPlanoSchema,
+  LIMITES_IMAGEN_PLANO,
+  LIMITES_MAPA,
+  PlanoSchema,
+  RegistrarVisitaMapaSchema,
+  SolicitarSubidaImagenPlanoSchema,
+  UbicarEstacionEnImagenSchema,
+} from './mapa';
+import { esperarFallaEn } from './pruebas';
 
 const estacion = {
   estacionId: '11111111-1111-4111-8111-111111111111',
@@ -65,5 +74,43 @@ describe('RegistrarVisitaMapaSchema', () => {
   it('la inspección no lleva fecha: la pone el servidor con la de la visita', () => {
     const r = RegistrarVisitaMapaSchema.parse({ estaciones: [{ ...estacion, instalada: false, inspeccion: { ...inspeccion, fecha: '2020-01-01' } }] });
     expect(r.estaciones[0].inspeccion).not.toHaveProperty('fecha');
+  });
+});
+
+describe('Plano con imagen de fondo (GAF-101)', () => {
+  it('solicita la subida de una imagen PNG o JPEG de hasta 10 MB', () => {
+    expect(LIMITES_IMAGEN_PLANO.maxBytes).toBe(10 * 1024 * 1024);
+    expect(SolicitarSubidaImagenPlanoSchema.safeParse({ contentType: 'image/png', tamanoBytes: 1024 }).success).toBe(true);
+    expect(SolicitarSubidaImagenPlanoSchema.safeParse({ contentType: 'image/jpeg', tamanoBytes: LIMITES_IMAGEN_PLANO.maxBytes }).success).toBe(true);
+  });
+
+  it('rechaza otros formatos y archivos vacíos o de más de 10 MB', () => {
+    esperarFallaEn(SolicitarSubidaImagenPlanoSchema, { contentType: 'image/gif', tamanoBytes: 10 }, 'contentType');
+    esperarFallaEn(SolicitarSubidaImagenPlanoSchema, { contentType: 'application/pdf', tamanoBytes: 10 }, 'contentType');
+    esperarFallaEn(SolicitarSubidaImagenPlanoSchema, { contentType: 'image/png', tamanoBytes: 0 }, 'tamanoBytes');
+    const grande = SolicitarSubidaImagenPlanoSchema.safeParse({ contentType: 'image/png', tamanoBytes: LIMITES_IMAGEN_PLANO.maxBytes + 1 });
+    expect(grande.success).toBe(false);
+    expect(JSON.stringify(grande.error?.issues)).toContain('10 MB');
+  });
+
+  it('la ubicación de una estación es relativa a la imagen: x e y entre 0 y 1', () => {
+    expect(UbicarEstacionEnImagenSchema.safeParse({ posicion: { x: 0, y: 1 } }).success).toBe(true);
+    expect(UbicarEstacionEnImagenSchema.safeParse({ posicion: { x: 0.25, y: 0.5 } }).success).toBe(true);
+    esperarFallaEn(UbicarEstacionEnImagenSchema, { posicion: { x: 1.2, y: 0.5 } }, 'posicion.x');
+    esperarFallaEn(UbicarEstacionEnImagenSchema, { posicion: { x: 0.5, y: -0.1 } }, 'posicion.y');
+  });
+
+  it('un plano sin imagen sigue siendo válido (la app ya guardó planos sin este campo)', () => {
+    const plano = { id: '11111111-1111-4111-8111-111111111111', proyectoId: '22222222-2222-4222-8222-222222222222', nombre: 'P', puntos: [], cerrado: false };
+    expect(PlanoSchema.safeParse(plano).success).toBe(true);
+    expect(PlanoSchema.safeParse({ ...plano, imagen: null }).success).toBe(true);
+    const imagen = {
+      version: 1,
+      url: 'https://almacen.example/planos/x.png',
+      contentType: 'image/png',
+      vigenteDesde: '2026-12-01',
+      ubicaciones: [{ estacionId: '33333333-3333-4333-8333-333333333333', posicion: { x: 0.5, y: 0.5 } }],
+    };
+    expect(PlanoSchema.safeParse({ ...plano, imagen }).success).toBe(true);
   });
 });
