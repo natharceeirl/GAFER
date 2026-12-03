@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { OperacionSyncSchema } from '@gafer/contracts';
 import { flushMicrotasks } from '../../../test-utils/rn-test-harness';
+import { irAlPaso } from '../../../test-utils/drt-pasos';
 
 const { testRuntime, rnTools } = await vi.hoisted(async () => {
   const { createReactTestRuntime, createReactNativeMock } = await import(
@@ -248,13 +249,14 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await (testRuntime.getByTestId('boton-abrir-planilla-drt').props.onPress as () => Promise<void>)();
     await flushMicrotasks();
 
-    expect(testRuntime.queryByTestId('boton-finalizar-drt')).not.toBeNull();
+    expect(testRuntime.queryByTestId('progreso-pasos')).not.toBeNull();
 
-    // Editar conformidad en FormularioDrtScreen y volver (guarda datosDrt)
+    // Editar conformidad en FormularioDrtScreen (último paso) y volver (guarda datosDrt)
+    irAlPaso(testRuntime, 9);
     (testRuntime.getByTestId('input-cliente-conformidad-nombre').props.onChangeText as (t: string) => void)(
       'Elena Ruiz',
     );
-    await (testRuntime.getByTestId('boton-volver-drt').props.onPress as () => Promise<void>)();
+    await (testRuntime.getByTestId('cabecera-drt-volver').props.onPress as () => Promise<void>)();
     await flushMicrotasks();
 
     // El acta se abrió desde el formulario de campo: al volver se regresa a él, no a la agenda.
@@ -279,7 +281,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     // Desde el formulario -> acta -> vuelve al formulario.
     await (testRuntime.getByTestId('boton-abrir-planilla-drt').props.onPress as () => Promise<void>)();
     await flushMicrotasks();
-    await (testRuntime.getByTestId('boton-volver-drt').props.onPress as () => Promise<void>)();
+    await (testRuntime.getByTestId('cabecera-drt-volver').props.onPress as () => Promise<void>)();
     await flushMicrotasks();
     expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).not.toBeNull();
 
@@ -289,8 +291,8 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     expect(testRuntime.queryByTestId('boton-abrir-acta-drt')).not.toBeNull();
     (testRuntime.getByTestId('boton-abrir-acta-drt').props.onPress as () => void)();
     await flushMicrotasks();
-    expect(testRuntime.queryByTestId('boton-finalizar-drt')).not.toBeNull();
-    await (testRuntime.getByTestId('boton-volver-drt').props.onPress as () => Promise<void>)();
+    expect(testRuntime.queryByTestId('progreso-pasos')).not.toBeNull();
+    await (testRuntime.getByTestId('cabecera-drt-volver').props.onPress as () => Promise<void>)();
     await flushMicrotasks();
     expect(testRuntime.queryByTestId('boton-abrir-acta-drt')).not.toBeNull();
     expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).toBeNull();

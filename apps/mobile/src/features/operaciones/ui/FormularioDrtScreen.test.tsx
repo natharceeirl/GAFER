@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { OperacionSyncSchema, PayloadEstacionSyncSchema, type ActaServicioDrtBorrador } from '@gafer/contracts';
 import { flushMicrotasks, AlertButtonLike } from '../../../test-utils/rn-test-harness';
+import { irAlPaso } from '../../../test-utils/drt-pasos';
 
 const { testRuntime, rnTools } = await vi.hoisted(async () => {
   const { createReactTestRuntime, createReactNativeMock } = await import(
@@ -43,6 +44,7 @@ import { BorradorRepository } from '../model/borrador-repository';
 import { useBorradorStore } from '../model/use-borrador-store';
 import { FormularioDrtScreen } from './FormularioDrtScreen';
 import { crearFuenteDePrueba } from '../../agenda/model/agenda.fixtures';
+import type { FormularioCampo } from '../model/formulario-campo';
 
 const TECNICO_UUID = '33333333-3333-4000-8000-000000000001';
 const SERVICIO_UUID = 'd1111111-1111-4000-8000-000000000001';
@@ -113,6 +115,7 @@ async function llenarActaCompleta() {
 }
 
 async function completarConformidadCliente() {
+  irAlPaso(testRuntime, 9);
   const inputNombre = testRuntime.getByTestId('input-cliente-conformidad-nombre');
   (inputNombre.props.onChangeText as (t: string) => void)('Carlos Gomez');
   const inputCargo = testRuntime.getByTestId('input-cliente-conformidad-cargo');
@@ -176,6 +179,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     const onVolver = vi.fn();
 
     testRuntime.render(FormularioDrtScreen, { onVolver });
+    irAlPaso(testRuntime, 6);
 
     // Marcar Estación #1 como CON_CONSUMO
     const chipConsumo = testRuntime.getByTestId('chip-estado-estacion-CON_CONSUMO');
@@ -247,7 +251,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     ).toBeNull();
 
     // 2) Pulsar botón ← VOLVER y botón atrás de hardware en Android mientras sigue abierta la alerta
-    const botonVolver = testRuntime.getByTestId('boton-volver-drt');
+    const botonVolver = testRuntime.getByTestId('cabecera-drt-volver');
     await (botonVolver.props.onPress as () => Promise<void>)();
     rnTools.triggerHardwareBack();
     await flushMicrotasks();
@@ -372,6 +376,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
 
     testRuntime.render(FormularioDrtScreen, { onVolver });
     await completarConformidadCliente();
+    irAlPaso(testRuntime, 6);
 
     // Estación #1: marcar CON_CONSUMO y seleccionar 50% (base 20g -> consumo 10g, reposición 10g)
     (testRuntime.getByTestId('chip-estado-estacion-CON_CONSUMO').props.onPress as () => void)();
@@ -387,6 +392,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     expect(testRuntime.getByTestId('input-repuesto-estacion-1').props.value).toBe('20');
 
     // Finalizar y comprobar payload sincronizado
+    irAlPaso(testRuntime, 9);
     await (testRuntime.getByTestId('boton-finalizar-drt').props.onPress as () => Promise<void>)();
     const botones = rnTools.alertMock.mock.calls[0][2] as AlertButtonLike[];
     await botones.find((b) => b.text === 'Finalizar servicio')!.onPress!();
@@ -412,6 +418,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     const onVolver = vi.fn();
 
     testRuntime.render(FormularioDrtScreen, { onVolver });
+    irAlPaso(testRuntime, 6);
 
     // Tocar CON_CONSUMO abre porcentajes (25..100, sin 0%) y marca huboConsumo=true
     (testRuntime.getByTestId('chip-estado-estacion-CON_CONSUMO').props.onPress as () => void)();
@@ -442,6 +449,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     const onVolver = vi.fn();
 
     testRuntime.render(FormularioDrtScreen, { onVolver });
+    irAlPaso(testRuntime, 6);
 
     // Personalizar Estación #1 a PASTA y 40g
     (testRuntime.getByTestId('chip-cebo-estacion-1-PASTA').props.onPress as () => void)();
@@ -486,25 +494,37 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     expect(testRuntime.queryByTestId('boton-guardar-borrador')).toBeNull();
     expect(testRuntime.queryByTestId('boton-finalizar-drt')).toBeNull();
 
-    // Todos los TextInput deben quedar editable=false y rechazar ediciones
-    const textInputs = testRuntime.findAll((n) => n.type === 'TextInput');
-    expect(textInputs.length).toBeGreaterThan(5);
-    for (const input of textInputs) {
-      expect(input.props.editable).toBe(false);
+    // Todos los TextInput de todos los pasos deben quedar editable=false y rechazar ediciones
+    let totalInputs = 0;
+    for (const n of [1, 3, 4, 6, 8, 9]) {
+      irAlPaso(testRuntime, n);
+      const textInputs = testRuntime.findAll((x) => x.type === 'TextInput');
+      totalInputs += textInputs.length;
+      for (const input of textInputs) {
+        expect(input.props.editable).toBe(false);
+      }
     }
+    expect(totalInputs).toBeGreaterThan(5);
+    irAlPaso(testRuntime, 1);
     (testRuntime.getByTestId('input-cliente-razon-social').props.onChangeText as (t: string) => void)(
       'INTENTO MUTACION',
     );
     expect(testRuntime.getByTestId('input-cliente-razon-social').props.value).toBe('ALICORP ORIGINAL');
 
     // Chips, selector de estación, +1, botón de firma y galería deben estar deshabilitados
+    irAlPaso(testRuntime, 2);
     expect(testRuntime.getByTestId('chip-actividad-EVALUACION').props.disabled).toBe(true);
+    irAlPaso(testRuntime, 6);
     expect(testRuntime.getByTestId('chip-estado-estacion-CON_CONSUMO').props.disabled).toBe(true);
     expect(testRuntime.getByTestId('chip-primera-visita-true').props.disabled).toBe(true);
     expect(testRuntime.getByTestId('boton-agregar-estacion-1').props.disabled).toBe(true);
-    expect(testRuntime.getByTestId('boton-abrir-firma').props.disabled).toBe(true);
+    irAlPaso(testRuntime, 7);
     expect(testRuntime.getByTestId('boton-capturar-camara').props.disabled).toBe(true);
     expect(testRuntime.getByTestId('boton-seleccionar-galeria').props.disabled).toBe(true);
+    irAlPaso(testRuntime, 9);
+    expect(testRuntime.getByTestId('boton-abrir-firma').props.disabled).toBe(true);
+    // En solo lectura se puede recorrer el acta, pero no hay "Finalizar servicio".
+    expect(testRuntime.queryByTestId('boton-finalizar-drt')).toBeNull();
 
     // Intentar abrir firma no debe abrir FirmaPadModal
     (testRuntime.getByTestId('boton-abrir-firma').props.onPress as () => void)();
@@ -523,6 +543,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await prepararBorradorActivo();
     await llenarActaCompleta();
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    irAlPaso(testRuntime, 6);
 
     (testRuntime.getByTestId('chip-estado-estacion-CON_CONSUMO').props.onPress as () => void)();
     (testRuntime.getByTestId('input-consumo-estacion-1').props.onChangeText as (t: string) => void)('12');
@@ -580,6 +601,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await flushMicrotasks();
 
     // La estación #6 fusionada desde el colaborador debe aparecer en pantalla
+    irAlPaso(testRuntime, 6);
     expect(testRuntime.queryByTestId('tile-estacion-6')).not.toBeNull();
     (testRuntime.getByTestId('tile-estacion-6').props.onPress as () => void)();
     expect(testRuntime.queryByTestId('input-consumo-estacion-6')).not.toBeNull();
@@ -627,7 +649,8 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     expect(String(rnTools.alertMock.mock.calls.at(-1)![0])).toMatch(/^Faltan \d+ datos$/);
     expect(String(rnTools.alertMock.mock.calls.at(-1)![1])).toContain('Área tratada');
     expect(testRuntime.getByTestId('tira-faltantes')).toBeDefined();
-    expect(testRuntime.getByTestId('seccion-1-pendientes')).toBeDefined();
+    expect(String(rnTools.alertMock.mock.calls.at(-1)![1])).toMatch(/^Lo llevamos al primero: .+ \(paso 1, Datos generales\)\./);
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'))).toBe('Paso 1 de 9 · Datos generales');
     expect(testRuntime.getByTestId('faltantes-seccion-1')).toBeDefined();
     const outbox = new OutboxQueue();
     await outbox.inicializar();
@@ -638,6 +661,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await prepararBorradorActivo();
     await llenarActaCompleta();
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    irAlPaso(testRuntime, 6);
 
     (testRuntime.getByTestId('chip-estacion-tipo-1-TRAMPA_MECANICA').props.onPress as () => void)();
     (testRuntime.getByTestId('input-estacion-pos-x-1').props.onChangeText as (t: string) => void)('120');
@@ -671,6 +695,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
       cache: { guardar: vi.fn().mockResolvedValue(undefined), obtener: vi.fn().mockResolvedValue(null) },
     };
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn(), proyectoId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', fuentePlanos });
+    irAlPaso(testRuntime, 6);
     await vi.waitFor(() => expect(testRuntime.getByTestId(`chip-estacion-plano-1-${PLANO_A}`)).toBeDefined());
 
     await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
@@ -704,10 +729,11 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     expect(enDisco?.datosDrt?.horaInicio).toBe('01:05');
   });
 
-  it('las secciones se abren y cierran sin perder lo escrito, y la planilla muestra una estación a la vez (GAF-119)', async () => {
+  it('los pasos conservan lo escrito, y la planilla muestra una estación a la vez (GAF-119)', async () => {
     await prepararBorradorActivo();
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
 
+    irAlPaso(testRuntime, 6);
     (testRuntime.getByTestId('cantidad-agregar-5').props.onPress as () => void)();
     (testRuntime.getByTestId('boton-agregar-estacion-1').props.onPress as () => void)();
     await flushMicrotasks();
@@ -720,14 +746,19 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     expect(testRuntime.getByTestId('estacion-card-5')).toBeDefined();
     expect(testRuntime.queryByTestId('estacion-card-1')).toBeNull();
 
-    // Cerrar una sección no borra lo que tiene dentro.
-    (testRuntime.getByTestId('seccion-1-cabecera').props.onPress as () => void)();
+    // Cambiar de paso no borra lo que se escribió en otro.
+    irAlPaso(testRuntime, 1);
+    (testRuntime.getByTestId('input-cliente-razon-social').props.onChangeText as (t: string) => void)('CLIENTE EDITADO');
+    irAlPaso(testRuntime, 6);
+    irAlPaso(testRuntime, 1);
+    expect(testRuntime.getByTestId('input-cliente-razon-social').props.value).toBe('CLIENTE EDITADO');
     expect(testRuntime.getByTestId('selector-fecha-valor')).toBeDefined();
   });
 
   it('el tablero dibuja una casilla por estación con etiqueta accesible y leyenda en palabras completas (Fase B)', async () => {
     await prepararBorradorActivo();
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    irAlPaso(testRuntime, 6);
 
     (testRuntime.getByTestId('cantidad-agregar-5').props.onPress as () => void)();
     (testRuntime.getByTestId('boton-agregar-estacion-1').props.onPress as () => void)();
@@ -749,6 +780,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await prepararBorradorActivo();
     await llenarActaCompleta();
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    irAlPaso(testRuntime, 6);
 
     expect(testRuntime.getByTestId('tile-estacion-1').props.accessibilityLabel).toBe('Estación 1, intacta, completa');
     (testRuntime.getByTestId('chip-estado-estacion-CON_CONSUMO').props.onPress as () => void)();
@@ -764,6 +796,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await prepararBorradorActivo();
     await llenarActaCompleta();
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    irAlPaso(testRuntime, 6);
 
     // Ya no existe la pregunta repetida "¿Hubo consumo de cebo?".
     expect(testRuntime.queryByTestId('chip-consumo-si-estacion-1')).toBeNull();
@@ -800,6 +833,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await prepararBorradorActivo();
     await llenarActaCompleta();
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    irAlPaso(testRuntime, 6);
 
     expect(testRuntime.getTextContent(testRuntime.getByTestId('estacion-card-1'))).toContain('Estación 1 de 2');
     expect((testRuntime.getByTestId('boton-estacion-anterior').props.accessibilityState as { disabled: boolean }).disabled).toBe(true);
@@ -816,6 +850,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
   it('el vencimiento del cebo no ofrece "Hoy" y finalizar con datos pendientes lleva a esa estación (Fase B)', async () => {
     await prepararBorradorActivo();
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    irAlPaso(testRuntime, 6);
     (testRuntime.getByTestId('cantidad-agregar-5').props.onPress as () => void)();
     (testRuntime.getByTestId('boton-agregar-estacion-1').props.onPress as () => void)();
     await flushMicrotasks();
@@ -831,6 +866,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await llenarActaCompleta();
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
     await completarConformidadCliente();
+    irAlPaso(testRuntime, 6);
 
     // La estación 2 se queda sin lote; el técnico vuelve a la 1 y toca "Finalizar servicio".
     (testRuntime.getByTestId('boton-estacion-siguiente').props.onPress as () => void)();
@@ -839,6 +875,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     (testRuntime.getByTestId('boton-estacion-anterior').props.onPress as () => void)();
     expect(testRuntime.getByTestId('estacion-card-1')).toBeDefined();
 
+    irAlPaso(testRuntime, 9);
     await (testRuntime.getByTestId('boton-finalizar-drt').props.onPress as () => Promise<void>)();
     expect(testRuntime.getByTestId('estacion-card-2')).toBeDefined();
     expect(testRuntime.queryByTestId('estacion-card-1')).toBeNull();
@@ -863,6 +900,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await prepararBorradorActivo();
     await llenarActaCompleta();
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    irAlPaso(testRuntime, 6);
 
     const inputBase = testRuntime.getByTestId('input-gramos-base-estacion-1');
     expect(inputBase.props.keyboardType).toBe('decimal-pad');
@@ -891,6 +929,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await prepararBorradorActivo();
     await llenarActaCompleta();
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    irAlPaso(testRuntime, 6);
 
     const teclear = (t: string) =>
       (testRuntime.getByTestId('input-gramos-base-estacion-1').props.onChangeText as (t: string) => void)(t);
@@ -909,5 +948,171 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
     const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
     expect(enDisco?.datosDrt?.planillaEstaciones[0].cantidadGramos).toBe(0.5);
+  });
+
+  describe('acta por pasos (Fase B)', () => {
+    const textoProgreso = () => testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'));
+    const pulsar = (id: string) => (testRuntime.getByTestId(id).props.onPress as () => void)();
+
+    it('empieza en el paso 1, muestra el progreso y recorre los pasos con Siguiente y Anterior', async () => {
+      await prepararBorradorActivo();
+      testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+      expect(textoProgreso()).toBe('Paso 1 de 9 · Datos generales');
+      expect(testRuntime.queryByTestId('boton-paso-anterior')).toBeNull();
+      expect(testRuntime.queryByTestId('input-cliente-razon-social')).not.toBeNull();
+      expect(testRuntime.queryByTestId('chip-actividad-EVALUACION')).toBeNull();
+
+      pulsar('boton-paso-siguiente');
+      expect(textoProgreso()).toBe('Paso 2 de 9 · Actividad');
+      expect(testRuntime.queryByTestId('chip-actividad-EVALUACION')).not.toBeNull();
+      expect(testRuntime.queryByTestId('input-cliente-razon-social')).toBeNull();
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-titulo'))).toBe('Actividad');
+
+      pulsar('boton-paso-anterior');
+      expect(textoProgreso()).toBe('Paso 1 de 9 · Datos generales');
+
+      const nombres = ['Datos generales', 'Actividad', 'Cebos', 'Trampas', 'Especies', 'Estaciones', 'Fotos de evidencia', 'Resultados y recomendaciones', 'Firmas y conformidad'];
+      for (let n = 2; n <= 9; n++) {
+        pulsar('boton-paso-siguiente');
+        expect(textoProgreso()).toBe(`Paso ${n} de 9 · ${nombres[n - 1]}`);
+      }
+    });
+
+    it('la lista de pasos deja saltar a cualquiera y dice el estado de cada uno', async () => {
+      await prepararBorradorActivo();
+      testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+      expect(testRuntime.queryByTestId('lista-pasos')).toBeNull();
+      pulsar('progreso-pasos');
+      expect(testRuntime.queryByTestId('lista-pasos')).not.toBeNull();
+      const fila = (n: number) => testRuntime.getTextContent(testRuntime.getByTestId(`paso-fila-${n}`));
+      expect(fila(1)).toContain('Faltan');
+      expect(fila(4)).toContain('Trampas');
+      expect(fila(4)).toContain('Sin revisar');
+      expect(testRuntime.getByTestId('paso-fila-4').props.accessibilityState).toEqual({ selected: false });
+      expect(testRuntime.getByTestId('paso-fila-1').props.accessibilityState).toEqual({ selected: true });
+
+      pulsar('paso-fila-6');
+      expect(textoProgreso()).toBe('Paso 6 de 9 · Estaciones');
+      expect(testRuntime.queryByTestId('lista-pasos')).toBeNull();
+      expect(testRuntime.queryByTestId('boton-agregar-estacion-1')).not.toBeNull();
+
+      // Navegar nunca depende de que el paso anterior esté completo.
+      irAlPaso(testRuntime, 9);
+      expect(textoProgreso()).toBe('Paso 9 de 9 · Firmas y conformidad');
+    });
+
+    it('solo el último paso ofrece "Finalizar servicio"; antes hay "Siguiente"', async () => {
+      await prepararBorradorActivo();
+      testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+      irAlPaso(testRuntime, 8);
+      expect(testRuntime.queryByTestId('boton-finalizar-drt')).toBeNull();
+      expect(testRuntime.queryByTestId('boton-paso-siguiente')).not.toBeNull();
+
+      irAlPaso(testRuntime, 9);
+      expect(testRuntime.queryByTestId('boton-paso-siguiente')).toBeNull();
+      const finalizar = testRuntime.getByTestId('boton-finalizar-drt');
+      expect(finalizar.props.accessibilityLabel).toBe('Finalizar servicio');
+      expect(testRuntime.queryByTestId('boton-guardar-borrador')).not.toBeNull();
+    });
+
+    it('al finalizar con datos pendientes lleva al paso del primero y "Ir al siguiente" pasa al paso con más pendientes', async () => {
+      await prepararBorradorActivo();
+      await llenarActaCompleta();
+      const base = useBorradorStore.getState().borrador!.datosDrt!;
+      await useBorradorStore.getState().actualizarDrt(
+        { ...base, tipoTrampa: undefined },
+        { usuarioId: TECNICO_UUID, servicioTipo: 'DESRATIZACION_DRT' },
+      );
+      testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+      irAlPaso(testRuntime, 9);
+      await (testRuntime.getByTestId('boton-finalizar-drt').props.onPress as () => Promise<void>)();
+
+      expect(textoProgreso()).toBe('Paso 4 de 9 · Trampas');
+      expect(String(rnTools.alertMock.mock.calls.at(-1)![1])).toContain('(paso 4, Trampas)');
+      expect(testRuntime.getByTestId('faltantes-seccion-4')).toBeDefined();
+      expect(testRuntime.getByTestId('segmento-paso-4')).toBeDefined();
+
+      // Los datos de conformidad del cliente faltan en el paso 9: "Ir al siguiente" lleva allí.
+      pulsar('tira-faltantes');
+      expect(textoProgreso()).toBe('Paso 9 de 9 · Firmas y conformidad');
+      expect(testRuntime.getByTestId('faltantes-seccion-7')).toBeDefined();
+    });
+
+    it('al cambiar de paso lo escrito se conserva y el paso visitado queda como completo', async () => {
+      await prepararBorradorActivo();
+      testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+      pulsar('boton-paso-siguiente');
+      (testRuntime.getByTestId('chip-actividad-INSTALACION').props.onPress as () => void)();
+      pulsar('boton-paso-siguiente');
+      pulsar('boton-paso-anterior');
+      expect((testRuntime.getByTestId('chip-actividad-INSTALACION').props.accessibilityState as { selected: boolean }).selected).toBe(true);
+
+      pulsar('progreso-pasos');
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-2'))).toContain('Completo');
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-3'))).toContain('Falta');
+    });
+  });
+
+  describe('datos reutilizados del formulario general', () => {
+    const formularioGeneral = (extra: { fecha: string; horaInicio: string }) =>
+      ({
+        servicioId: SERVICIO_UUID,
+        clienteRazon: 'ALICORP S.A.A.',
+        proyectoNombre: 'PLANTA_CALLAO',
+        servicioEtiqueta: 'Desratización',
+        observaciones: [],
+        ...extra,
+      }) as unknown as FormularioCampo;
+
+    it('un acta nueva toma fecha y hora de inicio del formulario general del mismo servicio', async () => {
+      await prepararBorradorActivo();
+      await useBorradorStore
+        .getState()
+        .actualizarCampo(formularioGeneral({ fecha: '2026-11-20', horaInicio: '07:45' }), { usuarioId: TECNICO_UUID });
+      testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+      await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+      const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+      expect(enDisco?.datosDrt?.fecha).toBe('2026-11-20');
+      expect(enDisco?.datosDrt?.horaInicio).toBe('07:45');
+      expect(enDisco?.datosDrt?.horaTermino).toBe('');
+      expect(testRuntime.getTextContent()).toContain('07:45');
+    });
+
+    it('un acta existente con la hora de inicio vacía la completa, pero nunca pisa lo ya puesto', async () => {
+      await prepararBorradorActivo();
+      await llenarActaCompleta();
+      const base = useBorradorStore.getState().borrador!.datosDrt!;
+      await useBorradorStore.getState().actualizarDrt(
+        { ...base, fecha: '2026-11-03', horaInicio: '' },
+        { usuarioId: TECNICO_UUID, servicioTipo: 'DESRATIZACION_DRT' },
+      );
+      await useBorradorStore
+        .getState()
+        .actualizarCampo(formularioGeneral({ fecha: '2026-11-20', horaInicio: '07:45' }), { usuarioId: TECNICO_UUID });
+      testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+      await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+      let enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+      expect(enDisco?.datosDrt?.horaInicio).toBe('07:45');
+      // La fecha del acta ya estaba puesta: se respeta.
+      expect(enDisco?.datosDrt?.fecha).toBe('2026-11-03');
+
+      // Con la hora ya puesta en el acta, el formulario general no la cambia.
+      testRuntime.unmount();
+      await useBorradorStore
+        .getState()
+        .actualizarCampo(formularioGeneral({ fecha: '2026-11-25', horaInicio: '06:00' }), { usuarioId: TECNICO_UUID });
+      testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+      await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+      enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+      expect(enDisco?.datosDrt?.horaInicio).toBe('07:45');
+      expect(enDisco?.datosDrt?.fecha).toBe('2026-11-03');
+    });
   });
 });
