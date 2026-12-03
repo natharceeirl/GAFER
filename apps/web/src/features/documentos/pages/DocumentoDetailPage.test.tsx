@@ -82,6 +82,33 @@ describe('DocumentoDetailPage', () => {
       expect(screen.getByRole('button', { name: 'Generar PDF' })).toBeInTheDocument();
     });
 
+    it('GAF-39: con fotos pendientes las muestra como pendientes y no ofrece aprobar', async () => {
+      const evidencias = [
+        { id: 'f1', tipo: 'PHOTO' as const, storageKey: 'k1', capturadaEn: '2026-11-30T14:05:00.000Z', estado: 'RECIBIDA' as const, recibidaEn: '2026-11-30T15:00:00.000Z' },
+        { id: 'f2', tipo: 'PHOTO' as const, storageKey: 'k2', capturadaEn: '2026-11-30T14:06:00.000Z', estado: 'PENDIENTE' as const, recibidaEn: null },
+      ];
+      simularApiDocumentos(fetchMock, { detalle: detalleApi({ evidencias }) });
+      montar();
+
+      const lista = await screen.findByRole('list', { name: 'Fotos y firmas de la inspección' });
+      const items = within(lista).getAllByRole('listitem');
+      expect(items[0]).toHaveTextContent('Recibida');
+      expect(items[1]).toHaveTextContent('Pendiente');
+      expect(screen.getByText(/1 evidencia aún no llega al servidor/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Aprobar documento' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Observar documento' })).toBeEnabled();
+    });
+
+    it('GAF-39: con todas las evidencias recibidas se aprueba normalmente', async () => {
+      const evidencias = [
+        { id: 'f1', tipo: 'PHOTO' as const, storageKey: 'k1', capturadaEn: '2026-11-30T14:05:00.000Z', estado: 'RECIBIDA' as const, recibidaEn: '2026-11-30T15:00:00.000Z' },
+      ];
+      simularApiDocumentos(fetchMock, { detalle: detalleApi({ evidencias }) });
+      montar();
+      expect(await screen.findByRole('button', { name: 'Aprobar documento' })).toBeEnabled();
+      expect(screen.queryByText(/aún no llega/)).toBeNull();
+    });
+
     it('cancelar vuelve sin llamar al API', async () => {
       simularApiDocumentos(fetchMock);
       montar();
