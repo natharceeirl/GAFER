@@ -79,7 +79,7 @@ describe('Estado del PDF en PostgreSQL (GAF-54)', () => {
       const cols = await t.db.query(
         `SELECT column_name FROM information_schema.columns WHERE table_name = 'documentos' AND column_name LIKE 'pdf_%' ORDER BY 1`,
       );
-      expect(cols.rows.map((r) => r.column_name)).toEqual(['pdf_error', 'pdf_estado', 'pdf_generado_at', 'pdf_intentos', 'pdf_sha256', 'pdf_storage_key']);
+      expect(cols.rows.map((r) => r.column_name)).toEqual(['pdf_error', 'pdf_estado', 'pdf_generado_at', 'pdf_intentos', 'pdf_sha256', 'pdf_storage_key', 'pdf_version']);
     });
 
     it('la reversa se aplica dos veces y se puede volver a subir', async () => {
@@ -133,6 +133,6 @@ describe('Estado del PDF en PostgreSQL (GAF-54)', () => {
     doc.solicitarPdf();
     await repo.guardar(doc);
     const detalle = await repo.obtenerDetalle(id);
-    expect(detalle!.pdf).toEqual({ estado: 'PENDIENTE', generadoAt: null, error: null, sha256: null });
+    expect(detalle!.pdf).toEqual({ estado: 'PENDIENTE', generadoAt: null, error: null, sha256: null, version: 1 });
   });
 });

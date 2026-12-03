@@ -251,6 +251,8 @@ export interface DocumentosTable {
   pdf_intentos: ColumnType<number, never, number>;
   /** GAF-56 (migración 007): huella SHA-256 (hex) del PDF emitido. */
   pdf_sha256: ColumnType<string | null, never, string | null>;
+  /** GAF-51 (migración 014): versión del PDF vigente; sube al reabrir un documento con PDF emitido. */
+  pdf_version: ColumnType<number, never, number>;
   created_at: Generated<Date>;
   updated_at: ColumnType<Date, Date | RawBuilder<Date> | undefined, Date | RawBuilder<Date>>;
 }
@@ -264,6 +266,23 @@ export interface DocumentosTransicionesTable {
   actor_usuario: string;
   actor_rol: string;
   motivo: string | null;
+  created_at: Generated<Date>;
+}
+
+/** GAF-51 (migración 014): PDF anteriores de un documento reabierto. Las filas no se modifican ni se borran. */
+export interface DocumentosVersionesPdfTable {
+  id: Generated<string>;
+  documento_id: string;
+  version: number;
+  storage_key: string;
+  sha256: string;
+  generado_at: Date | null;
+  aprobado_por_usuario: string | null;
+  aprobado_por_rol: string | null;
+  reemplazado_por_id: string | null;
+  reemplazado_por_usuario: string;
+  reemplazado_por_rol: string;
+  motivo: string;
   created_at: Generated<Date>;
 }
 
@@ -353,6 +372,7 @@ export interface GaferDatabase {
   auditoria_eventos: AuditoriaEventosTable;
   documentos: DocumentosTable;
   documentos_transiciones: DocumentosTransicionesTable;
+  documentos_versiones_pdf: DocumentosVersionesPdfTable;
   correlativos: CorrelativosTable;
   correlativos_globales: CorrelativosGlobalesTable;
 }

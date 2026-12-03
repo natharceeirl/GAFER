@@ -162,4 +162,15 @@ describe('Database Migration and Schema Configuration (T2.1)', () => {
     expect(down.sql).toContain('DROP TABLE IF EXISTS documentos_transiciones');
     expect(down.sql).toContain('DROP TABLE IF EXISTS correlativos_globales');
   });
+
+  it('014 guarda las versiones anteriores del PDF de forma idempotente y solo deja liberar un PDF ya archivado (GAF-51)', async () => {
+    const up = (await leerMigraciones('up')).find((m) => m.nombre === '014_documento_versiones_pdf.up.sql')!;
+    const down = (await leerMigraciones('down')).find((m) => m.nombre === '014_documento_versiones_pdf.down.sql')!;
+    expect(up.sql).toContain('CREATE TABLE IF NOT EXISTS documentos_versiones_pdf');
+    expect(up.sql).toContain('ADD COLUMN IF NOT EXISTS pdf_version');
+    expect(up.sql).toContain('CREATE OR REPLACE FUNCTION documentos_pdf_inmutable');
+    expect(up.sql).toContain('DROP TRIGGER IF EXISTS trg_documentos_versiones_pdf_inmutable');
+    expect(down.sql).toContain('DROP TABLE IF EXISTS documentos_versiones_pdf');
+    expect(down.sql).toContain('DROP COLUMN IF EXISTS pdf_version');
+  });
 });

@@ -5,6 +5,8 @@ import { ListarDocumentosUseCase } from '../application/listar-documentos.usecas
 import { ObtenerDocumentoUseCase } from '../application/obtener-documento.usecase';
 import { SolicitarPdfDocumentoUseCase } from '../application/solicitar-pdf-documento.usecase';
 import { ObtenerPdfDocumentoUseCase, PdfIntegridadException } from '../application/obtener-pdf-documento.usecase';
+import { ReabrirDocumentoUseCase } from '../application/reabrir-documento.usecase';
+import { ObtenerPdfVersionDocumentoUseCase } from '../application/obtener-pdf-version-documento.usecase';
 import { Documento } from '../domain/documento';
 import { AuditoriaService } from '../../shared/auditoria/auditoria.service';
 import { TokenPayload } from '../../auth/domain/ports/token.service.port';
@@ -21,6 +23,8 @@ describe('DocumentosController', () => {
   let mockObtener: jest.Mocked<ObtenerDocumentoUseCase>;
   let mockSolicitarPdf: jest.Mocked<SolicitarPdfDocumentoUseCase>;
   let mockObtenerPdf: jest.Mocked<ObtenerPdfDocumentoUseCase>;
+  let mockReabrir: jest.Mocked<ReabrirDocumentoUseCase>;
+  let mockObtenerPdfVersion: jest.Mocked<ObtenerPdfVersionDocumentoUseCase>;
   let auditoria: jest.Mocked<Pick<AuditoriaService, 'registrarEvento'>>;
 
   beforeEach(() => {
@@ -30,9 +34,21 @@ describe('DocumentosController', () => {
     mockObtener = { ejecutar: jest.fn() } as any;
     mockSolicitarPdf = { ejecutar: jest.fn() } as any;
     mockObtenerPdf = { ejecutar: jest.fn() } as any;
+    mockReabrir = { ejecutar: jest.fn() } as any;
+    mockObtenerPdfVersion = { ejecutar: jest.fn() } as any;
     auditoria = { registrarEvento: jest.fn().mockResolvedValue(null) } as any;
 
-    controller = new DocumentosController(mockCrear, mockTransicionar, mockListar, mockObtener, auditoria as any, mockSolicitarPdf, mockObtenerPdf);
+    controller = new DocumentosController(
+      mockCrear,
+      mockTransicionar,
+      mockListar,
+      mockObtener,
+      auditoria as any,
+      mockSolicitarPdf,
+      mockObtenerPdf,
+      mockReabrir,
+      mockObtenerPdfVersion,
+    );
   });
 
   describe('crear (POST /documentos)', () => {
@@ -171,6 +187,73 @@ describe('DocumentosController', () => {
       mockObtenerPdf.ejecutar.mockRejectedValue(new Error('todavía no está generado'));
       await expect(controller.descargarPdf('doc-1', { status: jest.fn() } as any, USUARIO)).rejects.toThrow('todavía');
       expect(auditoria.registrarEvento).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reabrir para modificar (GAF-51)', () => {
+    const ADMIN = { id: '55555555-5555-4555-8555-555555555555', usuario: 'ADM.UNO', cargo: 'ADMINISTRADOR' } as TokenPayload;
+    const MOTIVO = 'El cliente reporta un error en el lote del cebo';
+    const SHA = 'c'.repeat(64);
+
+    it('POST :id/reabrir reabre con el actor y el motivo, y audita valor anterior y nuevo', async () => {
+      const doc = new Documento('doc-1', CLIENTE, 1, { codigo: 'INFORME-KAL-001-2026', estado: 'OBSERVADO', versionPdf: 2 });
+      mockReabrir.ejecutar.mockResolvedValue({
+        documento: doc,
+        anterior: { estado: 'APROBADO', pdf: { estado: 'GENERADO', version: 1, sha256: SHA, storageKey: 'documentos/doc-1/x.pdf' } },
+      });
+
+      const res = await controller.reabrir('doc-1', { motivo: MOTIVO }, ADMIN);
+
+      expect(res).toEqual({ id: 'doc-1', estado: 'OBSERVADO', versionPdf: 2 });
+      expect(mockReabrir.ejecutar).toHaveBeenCalledWith('doc-1', { id: ADMIN.id, usuario: 'ADM.UNO', rol: 'ADMINISTRADOR' }, MOTIVO);
+      expect(auditoria.registrarEvento).toHaveBeenCalledWith({
+        actorId: ADMIN.id,
+        actorUsuario: 'ADM.UNO',
+        actorRol: 'ADMINISTRADOR',
+        modulo: 'DOCUMENTOS',
+        accion: 'REABRIR_PARA_MODIFICAR',
+        entidad: 'documento',
+        entidadId: 'doc-1',
+        payloadAnterior: { estado: 'APROBADO', pdfEstado: 'GENERADO', pdfVersion: 1, pdfSha256: SHA, pdfStorageKey: 'documentos/doc-1/x.pdf' },
+        payloadNuevo: { estado: 'OBSERVADO', pdfEstado: null, pdfVersion: 2, pdfSha256: null, pdfStorageKey: null },
+        detalles: { motivo: MOTIVO },
+      });
+    });
+
+    it('GET :id/pdf/versiones/:version entrega la versión anterior y audita la descarga con su versión y huella', async () => {
+      mockObtenerPdfVersion.ejecutar.mockResolvedValue({
+        contenido: Buffer.from('%PDF-v1'),
+        nombreArchivo: 'INFORME-KAL-001-2026-v1.pdf',
+        codigo: 'INFORME-KAL-001-2026',
+        sha256: SHA,
+        version: 1,
+      });
+      const end = jest.fn();
+      const set = jest.fn().mockReturnValue({ end });
+      const res = { status: jest.fn().mockReturnValue({ set }) } as any;
+
+      await controller.descargarPdfVersion('doc-1', 1, res, USUARIO);
+
+      expect(mockObtenerPdfVersion.ejecutar).toHaveBeenCalledWith('doc-1', 1);
+      expect(set).toHaveBeenCalledWith(expect.objectContaining({ 'Content-Disposition': 'inline; filename="INFORME-KAL-001-2026-v1.pdf"' }));
+      expect(end).toHaveBeenCalledWith(Buffer.from('%PDF-v1'));
+      expect(auditoria.registrarEvento).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accion: 'DESCARGAR_PDF_VERSION',
+          entidadId: 'doc-1',
+          payloadNuevo: { codigo: 'INFORME-KAL-001-2026', version: 1, sha256: SHA },
+        }),
+      );
+    });
+
+    it('GET :id/pdf/versiones/:version audita el fallo de integridad y no entrega nada', async () => {
+      mockObtenerPdfVersion.ejecutar.mockRejectedValue(new PdfIntegridadException('doc-1', 'no coincide con su huella SHA-256'));
+      const res = { status: jest.fn() } as any;
+      await expect(controller.descargarPdfVersion('doc-1', 1, res, USUARIO)).rejects.toThrow('huella');
+      expect(res.status).not.toHaveBeenCalled();
+      expect(auditoria.registrarEvento).toHaveBeenCalledWith(
+        expect.objectContaining({ accion: 'PDF_INTEGRIDAD_FALLIDA', entidadId: 'doc-1', payloadNuevo: { motivo: 'no coincide con su huella SHA-256', version: 1 } }),
+      );
     });
   });
 });

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Optional, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Optional, Param, ParseIntPipe, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiCreatedResponse, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CrearDocumentoUseCase } from '../application/crear-documento.usecase';
@@ -6,18 +6,21 @@ import { TransicionarDocumentoUseCase } from '../application/transicionar-docume
 import { ListarDocumentosUseCase } from '../application/listar-documentos.usecase';
 import { ObtenerDocumentoUseCase } from '../application/obtener-documento.usecase';
 import { SolicitarPdfDocumentoUseCase } from '../application/solicitar-pdf-documento.usecase';
-import { ObtenerPdfDocumentoUseCase, PdfIntegridadException } from '../application/obtener-pdf-documento.usecase';
+import { ObtenerPdfDocumentoUseCase, PdfDescargable, PdfIntegridadException } from '../application/obtener-pdf-documento.usecase';
+import { ReabrirDocumentoUseCase } from '../application/reabrir-documento.usecase';
+import { ObtenerPdfVersionDocumentoUseCase } from '../application/obtener-pdf-version-documento.usecase';
 import { ActorDocumento } from '../domain/documento';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { UsuarioActual } from '../../auth/infrastructure/decorators/usuario-actual.decorator';
 import { TokenPayload } from '../../auth/domain/ports/token.service.port';
 import { AuditoriaService } from '../../shared/auditoria/auditoria.service';
 import { BadRequestErrorDto, NotFoundErrorDto } from '../../shared/infrastructure/dto/error-response.dto';
-import { CrearDocumentoDto, ListarDocumentosQueryDto, TransicionarDocumentoDto } from './dto/documentos.dto';
+import { CrearDocumentoDto, ListarDocumentosQueryDto, ReabrirDocumentoDto, TransicionarDocumentoDto } from './dto/documentos.dto';
 import {
   DocumentoCreadoResponseDto,
   DocumentoDetalleResponseDto,
   DocumentoResumenResponseDto,
+  DocumentoReabiertoResponseDto,
   DocumentoTransicionadoResponseDto,
   PdfSolicitadoResponseDto,
 } from './dto/documentos-response.dto';
@@ -38,6 +41,8 @@ export class DocumentosController {
     @Optional() @Inject(AuditoriaService) private readonly auditoria: AuditoriaService | undefined,
     private readonly solicitarPdf: SolicitarPdfDocumentoUseCase,
     private readonly obtenerPdf: ObtenerPdfDocumentoUseCase,
+    private readonly reabrirDocumento: ReabrirDocumentoUseCase,
+    private readonly obtenerPdfVersion: ObtenerPdfVersionDocumentoUseCase,
   ) {}
 
   @Get()
@@ -113,15 +118,58 @@ export class DocumentosController {
       entidadId: id,
       payloadNuevo: { codigo: pdf.codigo, sha256: pdf.sha256 },
     });
-    res
-      .status(200)
-      .set({
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': `inline; filename="${pdf.nombreArchivo}"`,
-        'Content-Length': String(pdf.contenido.length),
-        'Cache-Control': 'private, no-store',
-      })
-      .end(pdf.contenido);
+    entregarPdf(res, pdf);
+  }
+
+  @Get(':id/pdf/versiones/:version')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @ApiOperation({
+    summary: 'Descargar una versión anterior del PDF del documento (GAF-51)',
+    description:
+      'Cuando el Administrador reabre un documento aprobado, su PDF emitido se conserva como versión anterior: nunca se borra ' +
+      'ni se sobrescribe. Se entrega tras verificar su huella SHA-256 (si no coincide responde 500 y se audita). Cada descarga ' +
+      'queda auditada (DESCARGAR_PDF_VERSION: quién, cuándo, documento, versión y SHA-256). 404 si la versión no existe.',
+  })
+  @ApiParam({ name: 'id', description: 'UUID del documento' })
+  @ApiParam({ name: 'version', description: 'Número de la versión anterior (1, 2, ...)' })
+  @ApiOkResponse({ description: 'Archivo PDF', content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } } })
+  @ApiResponse({ status: 404, description: 'Documento o versión no encontrados', type: NotFoundErrorDto })
+  @ApiResponse({ status: 500, description: 'El archivo almacenado no coincide con su huella SHA-256 (se audita y no se entrega)' })
+  async descargarPdfVersion(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('version', new ParseIntPipe()) version: number,
+    @Res() res: Response,
+    @UsuarioActual() usuario: TokenPayload,
+  ): Promise<void> {
+    let pdf;
+    try {
+      pdf = await this.obtenerPdfVersion.ejecutar(id, version);
+    } catch (error) {
+      if (error instanceof PdfIntegridadException) {
+        await this.auditoria?.registrarEvento({
+          actorId: usuario.id,
+          actorUsuario: usuario.usuario,
+          actorRol: usuario.cargo,
+          modulo: 'DOCUMENTOS',
+          accion: 'PDF_INTEGRIDAD_FALLIDA',
+          entidad: 'documento',
+          entidadId: id,
+          payloadNuevo: { motivo: error.message, version },
+        });
+      }
+      throw error;
+    }
+    await this.auditoria?.registrarEvento({
+      actorId: usuario.id,
+      actorUsuario: usuario.usuario,
+      actorRol: usuario.cargo,
+      modulo: 'DOCUMENTOS',
+      accion: 'DESCARGAR_PDF_VERSION',
+      entidad: 'documento',
+      entidadId: id,
+      payloadNuevo: { codigo: pdf.codigo, version: pdf.version, sha256: pdf.sha256 },
+    });
+    entregarPdf(res, pdf);
   }
 
   @Post(':id/pdf')
@@ -233,4 +281,68 @@ export class DocumentosController {
     });
     return { id: documento.id, estado: documento.getEstado() };
   }
+
+  @Post(':id/reabrir')
+  @Roles('ADMINISTRADOR')
+  @ApiOperation({
+    summary: 'Reabrir un documento aprobado para modificarlo (solo Administrador, GAF-51)',
+    description:
+      'Decisión C4: solo el Administrador modifica un documento APROBADO (o ya ENVIADO al cliente), y debe dar el motivo ' +
+      '(mínimo 10 caracteres; si falta responde 400). El documento vuelve a OBSERVADO con el mismo número y código; si sale de ' +
+      'una inspección, esta vuelve al técnico (OBSERVADO) para que la corrija y la cierre otra vez, y el documento regresa a la ' +
+      'cola de revisión. El PDF emitido se conserva como versión anterior (con su huella SHA-256) y la nueva aprobación emite ' +
+      'otro PDF. Queda en el historial (con el motivo) y en la auditoría (REABRIR_PARA_MODIFICAR, con valor anterior y nuevo). ' +
+      'El Supervisor y el Técnico no pueden (403). 409 si el documento no está aprobado o su PDF se está generando.',
+  })
+  @ApiParam({ name: 'id', description: 'UUID del documento' })
+  @ApiCreatedResponse({ type: DocumentoReabiertoResponseDto })
+  @ApiResponse({ status: 400, description: 'Falta el motivo o es muy corto', type: BadRequestErrorDto })
+  @ApiResponse({ status: 403, description: 'Solo el Administrador puede reabrir un documento aprobado' })
+  @ApiResponse({ status: 404, description: 'Documento no encontrado', type: NotFoundErrorDto })
+  @ApiResponse({ status: 409, description: 'El documento no está aprobado, su PDF se está generando o su inspección no se puede devolver' })
+  async reabrir(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: ReabrirDocumentoDto,
+    @UsuarioActual() usuario: TokenPayload,
+  ): Promise<DocumentoReabiertoResponseDto> {
+    const { documento, anterior } = await this.reabrirDocumento.ejecutar(id, actorDe(usuario), dto.motivo);
+    const pdf = documento.getPdf();
+    await this.auditoria?.registrarEvento({
+      actorId: usuario.id,
+      actorUsuario: usuario.usuario,
+      actorRol: usuario.cargo,
+      modulo: 'DOCUMENTOS',
+      accion: 'REABRIR_PARA_MODIFICAR',
+      entidad: 'documento',
+      entidadId: documento.id,
+      payloadAnterior: {
+        estado: anterior.estado,
+        pdfEstado: anterior.pdf.estado,
+        pdfVersion: anterior.pdf.version,
+        pdfSha256: anterior.pdf.sha256,
+        pdfStorageKey: anterior.pdf.storageKey,
+      },
+      payloadNuevo: {
+        estado: documento.getEstado(),
+        pdfEstado: pdf.estado,
+        pdfVersion: documento.getVersionPdf(),
+        pdfSha256: pdf.sha256,
+        pdfStorageKey: pdf.storageKey,
+      },
+      detalles: { motivo: dto.motivo },
+    });
+    return { id: documento.id, estado: documento.getEstado(), versionPdf: documento.getVersionPdf() };
+  }
+}
+
+function entregarPdf(res: Response, pdf: PdfDescargable): void {
+  res
+    .status(200)
+    .set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${pdf.nombreArchivo}"`,
+      'Content-Length': String(pdf.contenido.length),
+      'Cache-Control': 'private, no-store',
+    })
+    .end(pdf.contenido);
 }
