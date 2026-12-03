@@ -2,6 +2,9 @@ import type {
   AlertasResponse,
   ControlActividadesQuery,
   ControlActividadesResponse,
+  EstadisticasDrtQuery,
+  EstadisticasDrtResponse,
+  ProyectoDetalle,
   ResumenClientesQuery,
   ResumenClientesResponse,
 } from '@gafer/contracts';
@@ -17,6 +20,18 @@ export function obtenerControlActividades(filtro: ControlActividadesQuery): Prom
   return apiFetch<ControlActividadesResponse>('/estadisticas/actividades', {
     consulta: { desde: filtro.desde, hasta: filtro.hasta, tecnicoId: filtro.tecnicoId },
   });
+}
+
+/** GAF-106: gráficos DRT del período, con los filtros opcionales de cliente, sede y área. */
+export function obtenerEstadisticasDrt(filtro: EstadisticasDrtQuery): Promise<EstadisticasDrtResponse> {
+  return apiFetch<EstadisticasDrtResponse>('/estadisticas/drt', {
+    consulta: { desde: filtro.desde, hasta: filtro.hasta, clienteId: filtro.clienteId, proyectoId: filtro.proyectoId, area: filtro.area },
+  });
+}
+
+/** GAF-106: sedes de un cliente para el filtro (solo la lista; sin sus servicios). */
+export function listarSedesDeCliente(clienteId: string): Promise<Array<Pick<ProyectoDetalle, 'id' | 'nombre'>>> {
+  return apiFetch<ProyectoDetalle[]>(`/mantenimiento/proyectos/cliente/${clienteId}`);
 }
 
 /** GAF-74: alertas activas del panel, calculadas por el servidor en cada consulta. */

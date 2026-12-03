@@ -1,5 +1,5 @@
 import type { Mock } from 'vitest';
-import type { ActividadTecnico, Alerta, ResumenClienteFila } from '@gafer/contracts';
+import type { ActividadTecnico, Alerta, EstadisticasDrtResponse, ResumenClienteFila } from '@gafer/contracts';
 import type { DocumentoResumenApi } from '../../documentos/model/documento-mapper';
 
 export const TECNICO_ID = '55555555-5555-4555-8555-555555555555';
@@ -106,6 +106,7 @@ interface Respuestas {
   tecnicos?: Response;
   alertas?: Response;
   documentos?: Response;
+  drt?: Response;
 }
 
 /**
@@ -119,6 +120,10 @@ export function simularApiEstadisticas(
     tecnicos?: ActividadTecnico[];
     alertas?: Alerta[];
     documentos?: DocumentoResumenApi[];
+    drt?: EstadisticasDrtResponse;
+    /** Cartera de clientes y sedes de cada cliente para los filtros (GAF-106). */
+    cartera?: Array<{ id: string; codigoCorto: string; razonSocial: string }>;
+    sedes?: Record<string, Array<{ id: string; nombre: string }>>;
     respuestas?: Respuestas;
   } = {},
 ) {
@@ -150,8 +155,68 @@ export function simularApiEstadisticas(
       );
     }
     if (url.pathname.endsWith('/operaciones/visitas')) return json(200, { total: 0, items: [] });
+    if (url.pathname.endsWith('/estadisticas/drt')) {
+      return datos.respuestas?.drt ?? json(200, datos.drt ?? respuestaDrtVacia(consulta.desde, consulta.hasta));
+    }
+    if (url.pathname.endsWith('/mantenimiento/clientes')) {
+      const items = (datos.cartera ?? []).map((c) => ({ ...c, ruc: '20000000001', giroNegocio: 'Industria', estado: 'ACTIVO' }));
+      return json(200, { total: items.length, items });
+    }
+    const sedesDe = url.pathname.match(/\/mantenimiento\/proyectos\/cliente\/([^/]+)$/);
+    if (sedesDe) return json(200, datos.sedes?.[sedesDe[1]] ?? []);
     return json(404, { statusCode: 404, message: 'Ruta no simulada' });
   });
+}
+
+/** GAF-106: respuesta DRT sin inspecciones en el período. */
+export function respuestaDrtVacia(desde: string, hasta: string): EstadisticasDrtResponse {
+  return {
+    desde,
+    hasta,
+    situacionActual: { inspecciones: 0, puntosControl: 0, sinMovimiento: 0, conConsumo: 0, sinAcceso: 0, extraviadas: 0, trampasActivadas: 0 },
+    ultimasInspecciones: [],
+    resumenMensual: [],
+    consumoMensualCebo: [],
+    porArea: [],
+    areasDisponibles: [],
+  };
+}
+
+/** GAF-106: respuesta DRT de ejemplo con dos inspecciones de una sede y dos áreas (datos ficticios). */
+export function respuestaDrt(): EstadisticasDrtResponse {
+  const conteo = { puntosControl: 10, sinMovimiento: 6, conConsumo: 2, sinAcceso: 1, extraviadas: 1 };
+  const cebo = { ceboColocadoGramos: 400, ceboConsumidoGramos: 50, ceboRepuestoGramos: 45 };
+  const inspeccion = {
+    proyectoId: PROYECTO_ID,
+    proyectoNombre: 'SEDE_NORTE',
+    clienteCodigoCorto: 'QA1',
+    especiesDetectadas: [],
+    trampasActivadas: 1,
+    ...conteo,
+    ...cebo,
+  };
+  return {
+    desde: '2026-10-01',
+    hasta: '2026-11-20',
+    situacionActual: { inspecciones: 1, ...conteo, trampasActivadas: 1 },
+    ultimasInspecciones: [
+      { ...inspeccion, inspeccionId: 'c1111111-1111-4111-8111-111111111111', codigoInspeccion: 'INS-0001', fecha: '2026-10-15' },
+      { ...inspeccion, inspeccionId: 'c2222222-2222-4222-8222-222222222222', codigoInspeccion: 'INS-0002', fecha: '2026-11-12' },
+    ],
+    resumenMensual: [
+      { mes: '2026-10', inspecciones: 1, ...conteo, trampasActivadas: 1, inspeccionesConRoedores: 0 },
+      { mes: '2026-11', inspecciones: 1, ...conteo, trampasActivadas: 1, inspeccionesConRoedores: 0 },
+    ],
+    consumoMensualCebo: [
+      { mes: '2026-10', ...cebo },
+      { mes: '2026-11', ...cebo },
+    ],
+    porArea: [
+      { area: 'Almacén', puntosControl: 12, sinMovimiento: 8, conConsumo: 3, sinAcceso: 1, extraviadas: 0, ceboConsumidoGramos: 70 },
+      { area: null, puntosControl: 8, sinMovimiento: 4, conConsumo: 1, sinAcceso: 1, extraviadas: 2, ceboConsumidoGramos: 30 },
+    ],
+    areasDisponibles: ['Almacén'],
+  };
 }
 
 /** Parámetros de consulta de las llamadas a una ruta. */

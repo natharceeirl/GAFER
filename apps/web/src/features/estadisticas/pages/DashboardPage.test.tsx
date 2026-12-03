@@ -16,6 +16,7 @@ import {
   filaCliente,
   filaTecnico,
   json as jsonEstadisticas,
+  respuestaDrt,
   simularApiEstadisticas,
 } from '../pruebas/api-estadisticas-simulada';
 
@@ -112,6 +113,19 @@ describe('DashboardPage: servicios de hoy desde el API', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Control de actividades' }));
     expect(await screen.findByText('Juan Perez Gomez', { selector: 'td' })).toBeInTheDocument();
     expect(consultasA(fetchMock, '/estadisticas/actividades')[0].get('hasta')).toBe(hoy);
+  });
+
+  it('la pestaña DRT muestra los gráficos de las planillas DRT con datos del API (GAF-106)', async () => {
+    simularApiEstadisticas(fetchMock, { drt: respuestaDrt() });
+    montar();
+    expect(consultasA(fetchMock, '/estadisticas/drt')).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'DRT' }));
+    expect(await screen.findByRole('heading', { name: 'Situación actual' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Últimas 5 inspecciones' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Resumen mensual' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Consumo mensual de cebo' })).toBeInTheDocument();
+    expect(consultasA(fetchMock, '/estadisticas/drt')[0].get('hasta')).toBe(hoy);
   });
 });
 

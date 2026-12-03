@@ -137,6 +137,127 @@ export function BarrasAgrupadas({ datos, descripcion }: BarrasAgrupadasProps) {
   );
 }
 
+/** Colores de las series y porciones (clases `graf-serie--*`). */
+export type TonoSerie = 'verde' | 'naranja' | 'amarillo' | 'rojo' | 'marca' | 'info' | 'hueca';
+
+export interface Serie {
+  nombre: string;
+  tono: TonoSerie;
+}
+
+interface BarrasSeriesProps {
+  /** Un grupo de barras por elemento; `valores` va en el orden de `series`. */
+  grupos: Array<{ clave: string; etiqueta: string; valores: number[] }>;
+  series: Serie[];
+  descripcion: string;
+  /** Unidad que se agrega al valor en el detalle de cada barra (por ejemplo, " g"). */
+  unidad?: string;
+}
+
+/** Barras agrupadas con varias series por grupo (GAF-106: inspecciones y meses de las planillas DRT). */
+export function BarrasSeries({ grupos, series, descripcion, unidad = '' }: BarrasSeriesProps) {
+  const max = escalaMax(Math.max(1, ...grupos.flatMap((g) => g.valores)));
+  const alto = H - ARR - ABA;
+  const y = (v: number) => ARR + alto - (v / max) * alto;
+  const ancho = (W - IZQ - DER) / Math.max(1, grupos.length);
+  const barra = Math.min(18, (ancho * 0.8) / series.length);
+  return (
+    <figure className="graf">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={descripcion}>
+        <Eje max={max}>
+          {grupos.map((g, i) => {
+            const inicio = IZQ + ancho * i + (ancho - barra * series.length) / 2;
+            return (
+              <g key={g.clave}>
+                {series.map((s, j) => (
+                  <rect
+                    key={s.nombre}
+                    x={inicio + barra * j}
+                    y={y(g.valores[j] ?? 0)}
+                    width={Math.max(1, barra - 2)}
+                    height={H - ABA - y(g.valores[j] ?? 0)}
+                    className={`graf-barra graf-serie--${s.tono}`}
+                  >
+                    <title>{`${g.etiqueta} · ${s.nombre}: ${fmt(g.valores[j] ?? 0)}${unidad}`}</title>
+                  </rect>
+                ))}
+                <text x={IZQ + ancho * i + ancho / 2} y={H - ABA + 16} className="graf-tick" textAnchor="middle">
+                  {g.etiqueta}
+                </text>
+              </g>
+            );
+          })}
+        </Eje>
+      </svg>
+      <figcaption className="graf-leyenda">
+        {series.map((s) => (
+          <span key={s.nombre}>
+            <i className={`graf-muestra graf-serie--${s.tono}`} /> {s.nombre}
+          </span>
+        ))}
+      </figcaption>
+    </figure>
+  );
+}
+
+interface TortaProps {
+  porciones: Array<Serie & { valor: number }>;
+  descripcion: string;
+  vacio: string;
+}
+
+/** Punto del borde del círculo en la fracción `f` de la vuelta, empezando arriba y en sentido horario. */
+function puntoEnCirculo(f: number, r: number, c: number): [number, number] {
+  const angulo = 2 * Math.PI * f - Math.PI / 2;
+  return [c + r * Math.cos(angulo), c + r * Math.sin(angulo)];
+}
+
+/** Gráfico de torta con la leyenda de cada porción: valor y porcentaje (GAF-106: situación actual). */
+export function Torta({ porciones, descripcion, vacio }: TortaProps) {
+  const total = porciones.reduce((s, p) => s + p.valor, 0);
+  if (total === 0) return <p className="graf-vacio">{vacio}</p>;
+  const lado = 200;
+  const c = lado / 2;
+  const r = c - 4;
+  let acumulado = 0;
+  return (
+    <figure className="graf graf-torta">
+      <svg viewBox={`0 0 ${lado} ${lado}`} role="img" aria-label={descripcion}>
+        {porciones
+          .filter((p) => p.valor > 0)
+          .map((p) => {
+            const desde = acumulado / total;
+            acumulado += p.valor;
+            const hasta = acumulado / total;
+            const clase = `graf-porcion graf-serie--${p.tono}`;
+            if (hasta - desde >= 1) return <circle key={p.nombre} cx={c} cy={c} r={r} className={clase} />;
+            const [x1, y1] = puntoEnCirculo(desde, r, c);
+            const [x2, y2] = puntoEnCirculo(hasta, r, c);
+            const arcoLargo = hasta - desde > 0.5 ? 1 : 0;
+            return (
+              <path key={p.nombre} d={`M ${c} ${c} L ${x1} ${y1} A ${r} ${r} 0 ${arcoLargo} 1 ${x2} ${y2} Z`} className={clase}>
+                <title>{`${p.nombre}: ${p.valor}`}</title>
+              </path>
+            );
+          })}
+      </svg>
+      <figcaption>
+        <ul className="graf-torta__leyenda">
+          {porciones.map((p) => (
+            <li key={p.nombre}>
+              <i className={`graf-muestra graf-serie--${p.tono}`} />
+              <span>{p.nombre}</span>
+              <b className="tabular">
+                {p.valor} ({Math.round((p.valor / total) * 100)} %)
+              </b>
+            </li>
+          ))}
+        </ul>
+      </figcaption>
+    </figure>
+  );
+}
+
 interface BarrasHorizontalesProps {
   datos: Array<{ etiqueta: string; detalle?: string; valor: number }>;
   vacio: string;
@@ -145,7 +266,8 @@ interface BarrasHorizontalesProps {
 /** Barras horizontales con el valor rotulado (§10.1: servicios por tipo y por técnico). */
 export function BarrasHorizontales({ datos, vacio }: BarrasHorizontalesProps) {
   if (datos.length === 0) return <p className="graf-vacio">{vacio}</p>;
-  const max = Math.max(...datos.map((d) => d.valor));
+  // Con todos los valores en cero las barras quedan vacías (sin dividir entre cero).
+  const max = Math.max(1, ...datos.map((d) => d.valor));
   return (
     <ul className="graf-hbarras">
       {datos.map((d) => (
