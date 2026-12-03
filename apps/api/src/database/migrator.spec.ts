@@ -184,4 +184,15 @@ describe('Database Migration and Schema Configuration (T2.1)', () => {
     expect(down.sql).toContain('DROP TABLE IF EXISTS planos_imagen_ubicaciones');
     expect(down.sql).toContain('DROP TABLE IF EXISTS planos_imagenes');
   });
+
+  it('020 deja un director por defecto neutro y solo reemplaza filas que conservan el nombre anterior', async () => {
+    const up = (await leerMigraciones('up')).find((m) => m.nombre === '020_director_por_defecto_neutro.up.sql')!;
+    const down = (await leerMigraciones('down')).find((m) => m.nombre === '020_director_por_defecto_neutro.down.sql')!;
+    expect(up.sql).toContain("ALTER COLUMN director_nombre SET DEFAULT 'Ing. Director Demo'");
+    expect(up.sql).toMatch(
+      /UPDATE configuracion_sistema\s+SET director_nombre = 'Ing\. Director Demo'\s+WHERE director_nombre = 'Ing\. Carlos Medina Ruiz'/,
+    );
+    expect(down.sql).toContain("ALTER COLUMN director_nombre SET DEFAULT ''");
+    expect(down.sql).not.toContain('UPDATE');
+  });
 });
