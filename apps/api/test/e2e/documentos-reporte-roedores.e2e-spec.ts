@@ -170,6 +170,79 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
     expect(datosPdf?.reporteRoedores?.planos[0].estaciones.map((e) => e.estacion.colorAura)).toEqual(['NARANJA', 'SIN_COLOR']);
   });
 
+  describe('plano con imagen de fondo (GAF-101)', () => {
+    /** Basta la firma PNG para que el servidor acepte la subida (imagen generada en la prueba). */
+    const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52]);
+
+    /** Sube una versión de la imagen (lo que haría el navegador con la URL prefirmada) y devuelve su clave. */
+    async function subirImagen(planoId: string): Promise<string> {
+      const subida = await http.post(`/mapa-murino/planos/${planoId}/imagen/subida`, { contentType: 'image/png', tamanoBytes: PNG.length }, autorizacion('SUPERVISOR'));
+      expect(subida.status).toBe(201);
+      t.imagenesPlano.guardar(subida.body.key, PNG);
+      const confirmada = await http.put(`/mapa-murino/planos/${planoId}/imagen`, { key: subida.body.key }, autorizacion('SUPERVISOR'));
+      expect(confirmada.status).toBe(200);
+      return subida.body.key as string;
+    }
+
+    const ubicar = async (planoId: string, estacionId: string, posicion: { x: number; y: number }) => {
+      const res = await http.put(`/mapa-murino/planos/${planoId}/estaciones/${estacionId}/ubicacion`, { posicion }, autorizacion('SUPERVISOR'));
+      expect(res.status).toBe(200);
+    };
+
+    const datosDe = async (documentoId: string) =>
+      (await t.db.query('SELECT datos FROM reportes_roedores WHERE documento_id = $1', [documentoId])).rows[0].datos;
+
+    it('congela la versión de la imagen con que la web muestra la visita y las posiciones de sus estaciones sobre ella', async () => {
+      const { planoId, visitas } = await mapaConVisitas();
+      const clave = await subirImagen(planoId);
+      await ubicar(planoId, A, { x: 0.25, y: 0.5 });
+
+      const res = await generar({ proyectoId, visitaId: visitas[3] });
+      expect(res.status).toBe(201);
+      const web = (await http.get(`/mapa-murino/planos/${planoId}/visitas/${visitas[3]}`)).body;
+      const { imagen } = (await datosDe(res.body.id)).planos[0];
+      expect(imagen).toEqual({
+        version: 1,
+        storageKey: clave,
+        contentType: 'image/png',
+        vigenteDesde: web.imagen.vigenteDesde,
+        ubicaciones: [{ estacionId: A, posicion: { x: 0.25, y: 0.5 } }],
+      });
+      expect(web.imagen.version).toBe(imagen.version);
+      expect(web.imagen.ubicaciones).toEqual(imagen.ubicaciones);
+    });
+
+    it('mover estaciones o reemplazar la imagen después no cambia el reporte ya creado', async () => {
+      const { planoId, visitas } = await mapaConVisitas();
+      await subirImagen(planoId);
+      await ubicar(planoId, A, { x: 0.25, y: 0.5 });
+      const res = await generar({ proyectoId, visitaId: visitas[3] });
+      const antes = await datosDe(res.body.id);
+
+      await ubicar(planoId, A, { x: 0.9, y: 0.9 });
+      await ubicar(planoId, B, { x: 0.1, y: 0.1 });
+      await subirImagen(planoId);
+      await ubicar(planoId, A, { x: 0.3, y: 0.3 });
+
+      expect(await datosDe(res.body.id)).toEqual(antes);
+      expect(antes.planos[0].imagen).toMatchObject({ version: 1, ubicaciones: [{ estacionId: A, posicion: { x: 0.25, y: 0.5 } }] });
+    });
+
+    it('el PDF lleva los bytes de la imagen congelada; si el archivo no está, el plano queda sin imagen (cuadrícula)', async () => {
+      const { planoId, visitas } = await mapaConVisitas();
+      const clave = await subirImagen(planoId);
+      const res = await generar({ proyectoId, visitaId: visitas[3] });
+      const pdf = t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS);
+
+      expect((await pdf.cargar(res.body.id))?.imagenesPlanos).toEqual({});
+
+      await t.almacen.guardar(clave, Buffer.from(PNG));
+      const conImagen = await pdf.cargar(res.body.id);
+      expect(conImagen?.reporteRoedores?.planos[0].imagen?.storageKey).toBe(clave);
+      expect(Buffer.from(conImagen?.imagenesPlanos?.[planoId] ?? []).equals(Buffer.from(PNG))).toBe(true);
+    });
+  });
+
   it('un informe no lleva datos de reporte de roedores', async () => {
     const informe = await http.post('/documentos', { clienteId, tipo: 'INFORME', proyectoId }, gestion.ADMINISTRADOR);
     const datosPdf = await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(informe.body.id);
