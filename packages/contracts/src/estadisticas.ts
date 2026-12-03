@@ -12,9 +12,10 @@ import { FechaSchema } from './comun';
  * - Cumplimiento: ejecutadas / programadas en porcentaje entero; null si no hubo visitas programadas.
  * - Último servicio: la fecha de ejecución más reciente de una inspección cerrada del cliente (sin límite de período).
  * - Próxima visita: la visita más cercana desde hoy que todavía no se ejecutó.
- * - Próximo vencimiento: por cada servicio activo que requiere certificado, el último certificado emitido (documento
- *   CERTIFICADO APROBADO o ENVIADO, vinculado a una inspección del servicio) vence en su fecha más la vigencia del
- *   servicio; se muestra el más cercano de los servicios del cliente (puede estar ya vencido).
+ * - Próximo vencimiento (certificado): por cada servicio activo que requiere certificado y tiene vigencia, la última
+ *   inspección cerrada del servicio más `vigencia_dias`; se muestra el más cercano de los servicios del cliente (puede
+ *   estar ya vencido). Se parte de la inspección porque el documento CERTIFICADO no se puede vincular a un servicio:
+ *   no tiene columna de servicio y cada inspección admite un único documento, su INFORME (migración 012).
  */
 
 /** Un año como máximo: acota lo que recorre cada consulta. */
