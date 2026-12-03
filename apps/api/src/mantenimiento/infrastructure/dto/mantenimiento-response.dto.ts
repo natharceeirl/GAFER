@@ -365,6 +365,21 @@ export class UploadUrlResponseDto {
   expiresInSeconds!: number;
 }
 
+/** GAF-39: respuesta de confirmar la llegada de una foto o firma. */
+export class EvidenciaConfirmadaResponseDto {
+  @ApiProperty({ example: 'inspections/INS_a1111111-1111-4111-8111-111111111111/photos/PH_f1.jpg' })
+  key!: string;
+
+  @ApiProperty({ enum: ['RECIBIDA'], example: 'RECIBIDA', description: 'El archivo existe en el almacenamiento' })
+  estado!: 'RECIBIDA';
+
+  @ApiProperty({
+    example: true,
+    description: 'false si la sincronización todavía no registró la evidencia: se asociará a su inspección cuando llegue',
+  })
+  registrada!: boolean;
+}
+
 export class DownloadUrlResponseDto {
   @ApiProperty({ example: 'insumos/fichas/ficha-cipermetrina.pdf' })
   key!: string;

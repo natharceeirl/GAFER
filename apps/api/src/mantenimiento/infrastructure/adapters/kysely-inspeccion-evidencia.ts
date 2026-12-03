@@ -24,4 +24,24 @@ export class KyselyInspeccionEvidencia implements InspeccionEvidenciaPort {
       participantes: tecnicos.map((t) => String(t?.id ?? '')).filter((id) => id !== ''),
     };
   }
+
+  async buscarEvidencia(clave: string): Promise<{ recibida: boolean } | null> {
+    const fila = await this.db
+      .selectFrom('inspecciones_evidencias')
+      .select('recibida_en')
+      .where('storage_key', '=', clave)
+      .executeTakeFirst();
+    return fila ? { recibida: fila.recibida_en !== null } : null;
+  }
+
+  async marcarRecibida(clave: string): Promise<boolean> {
+    // Solo las pendientes cambian: una evidencia recibida conserva la fecha de la primera comprobación.
+    await this.db
+      .updateTable('inspecciones_evidencias')
+      .set({ recibida_en: new Date() })
+      .where('storage_key', '=', clave)
+      .where('recibida_en', 'is', null)
+      .execute();
+    return (await this.buscarEvidencia(clave)) !== null;
+  }
 }

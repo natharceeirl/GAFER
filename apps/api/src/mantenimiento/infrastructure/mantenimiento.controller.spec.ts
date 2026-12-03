@@ -24,6 +24,7 @@ import { PersonalRepository } from '../domain/ports/personal.repository';
 import { S3StorageService } from '../../shared/infrastructure/storage/s3-storage.service';
 import { AutorizarEvidenciaUseCase } from '../application/autorizar-evidencia.usecase';
 import { AuditoriaService } from '../../shared/auditoria/auditoria.service';
+import { ConfirmarEvidenciaUseCase } from '../application/confirmar-evidencia.usecase';
 import { Cliente } from '../domain/cliente';
 import { Proyecto } from '../domain/proyecto';
 import { ServicioContratado } from '../domain/servicio-contratado';
@@ -208,7 +209,10 @@ describe('MantenimientoController', () => {
       new AutorizarEvidenciaUseCase({
         buscar: async (id: string) =>
           id === '11111111-2222-4333-8444-555555555555' ? { estado: 'BORRADOR', participantes: ['u1'] } : null,
+        buscarEvidencia: async () => null,
+        marcarRecibida: async () => false,
       }),
+      { ejecutar: jest.fn() } as unknown as ConfirmarEvidenciaUseCase,
       mockAuditoria as unknown as AuditoriaService,
     );
   });

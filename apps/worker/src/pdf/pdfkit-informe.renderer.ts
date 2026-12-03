@@ -107,6 +107,7 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
   observacionesYRecomendaciones(doc, d.observaciones);
 
   seccion(doc, '7. Fotografías');
+  fotosPendientes(doc, d.fotosPendientes ?? 0);
   if (d.fotos.length === 0) vacio(doc, 'Hasta 20 fotografías seleccionadas por el Supervisor.');
   else fotografias(doc, d);
 
@@ -166,6 +167,21 @@ function seccion(doc: Doc, titulo: string): void {
   doc.font('Helvetica-Bold').fontSize(10).fillColor(COLOR_TEXTO).text(titulo, MARGEN + 6, y + 4, { width: ANCHO_UTIL - 12 });
   doc.y = y + 17 + 5;
   doc.x = MARGEN;
+}
+
+/**
+ * GAF-39: fotos registradas en campo cuyo archivo aún no llegó al servidor. La aprobación se bloquea mientras haya
+ * alguna, pero si un PDF se genera igual (documento aprobado antes de esa regla), lo dice en vez de omitirlas en silencio.
+ */
+function fotosPendientes(doc: Doc, pendientes: number): void {
+  if (pendientes <= 0) return;
+  const texto =
+    pendientes === 1
+      ? '1 foto pendiente: registrada en campo, aún no llegaba al servidor al emitir este PDF.'
+      : `${pendientes} fotos pendientes: registradas en campo, aún no llegaban al servidor al emitir este PDF.`;
+  doc.font('Helvetica-Oblique').fontSize(8.5).fillColor(COLOR_SUAVE);
+  doc.text(texto, MARGEN, doc.y, { width: ANCHO_UTIL });
+  doc.moveDown(0.3);
 }
 
 function vacio(doc: Doc, ayuda?: string): void {

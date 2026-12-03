@@ -11,6 +11,7 @@ import {
   EquipoRegistroSchema,
   GenerarDownloadUrlSchema,
   GenerarUploadUrlSchema,
+  ConfirmarEvidenciaSchema,
   InsumoActualizacionSchema,
   InsumoRegistroSchema,
   PersonalActualizacionSchema,
@@ -202,6 +203,10 @@ export class AsignarClavePersonalDto extends createZodDtoDocumentado(AsignarClav
 export class GenerarUploadUrlDto extends createZodDtoDocumentado(GenerarUploadUrlSchema, {
   key: 'insumos/fichas/ficha-cipermetrina.pdf',
   contentType: 'application/pdf',
+}) {}
+
+export class ConfirmarEvidenciaDto extends createZodDtoDocumentado(ConfirmarEvidenciaSchema, {
+  key: 'inspections/INS_a1111111-1111-4111-8111-111111111111/photos/PH_f1.jpg',
 }) {}
 
 export class GenerarDownloadUrlDto extends createZodDtoDocumentado(GenerarDownloadUrlSchema, {

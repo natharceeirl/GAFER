@@ -89,6 +89,7 @@ import { Moneda, ServicioContratado } from '../domain/servicio-contratado';
 // S3 Storage
 import { S3StorageService } from '../../shared/infrastructure/storage/s3-storage.service';
 import { AutorizarEvidenciaUseCase } from '../application/autorizar-evidencia.usecase';
+import { ConfirmarEvidenciaUseCase } from '../application/confirmar-evidencia.usecase';
 
 // DTOs Request
 import {
@@ -109,6 +110,7 @@ import {
   AsignarClavePersonalDto,
 
   GenerarUploadUrlDto,
+  ConfirmarEvidenciaDto,
   GenerarDownloadUrlDto,
   ActualizarCatalogoTextoDto,
   AgregarItemCatalogoTextoDto,
@@ -132,6 +134,7 @@ import {
   PersonalResponseDto,
   PersonalPaginadoResponseDto,
   UploadUrlResponseDto,
+  EvidenciaConfirmadaResponseDto,
   DownloadUrlResponseDto,
   EstadoSimpleResponseDto,
   CatalogoTextoResponseDto,
@@ -180,6 +183,7 @@ import {
   ApiAsignarClavePersonalDoc,
 
   ApiGenerarUploadUrlDoc,
+  ApiConfirmarEvidenciaDoc,
   ApiGenerarDownloadUrlDoc,
   ApiListarCatalogosTextoDoc,
   ApiObtenerCatalogoTextoDoc,
@@ -242,6 +246,7 @@ export class MantenimientoController {
     private readonly personalRepo: PersonalRepository,
     private readonly storageService: S3StorageService,
     private readonly autorizarEvidencia: AutorizarEvidenciaUseCase,
+    private readonly confirmarEvidencia: ConfirmarEvidenciaUseCase,
     @Optional() private readonly auditoria?: AuditoriaService,
   ) {}
 
@@ -1074,6 +1079,17 @@ export class MantenimientoController {
       bucket: this.storageService.getBucketName(),
       expiresInSeconds: 900,
     };
+  }
+
+  @Post('storage/evidencias/confirmar')
+  @Roles('ADMINISTRADOR', 'TECNICO_OPERADOR')
+  @ApiConfirmarEvidenciaDoc()
+  async confirmarEvidenciaSubida(
+    @Body() dto: ConfirmarEvidenciaDto,
+    @UsuarioActual() usuario?: TokenPayload,
+  ): Promise<EvidenciaConfirmadaResponseDto> {
+    // GAF-39: el servidor comprueba en el almacenamiento que el archivo llegó; confirmar dos veces es inofensivo.
+    return this.confirmarEvidencia.ejecutar(dto.key, usuario);
   }
 
   @Post('storage/download-url')

@@ -16,6 +16,7 @@ import { CargandoDocumentos, ErrorLecturaDocumentos } from '../components/Estado
 import { ETIQUETA_ESTADO } from '../components/EstadoBadge';
 import { DialogoObservacion, type TextosDialogoMotivo } from '../components/DialogoObservacion';
 import { VersionesPdfSeccion } from '../components/VersionesPdfSeccion';
+import { EvidenciasSeccion } from '../components/EvidenciasSeccion';
 import { PdfDocumentoSeccion } from '../components/PdfDocumentoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
 import {
@@ -93,7 +94,9 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
     );
   }
 
-  const { fila: doc, historial, pdf, versionesPdf } = consulta.data;
+  const { fila: doc, historial, pdf, versionesPdf, evidencias } = consulta.data;
+  // GAF-39: el PDF aprobado es inmutable; con fotos o firmas pendientes el API rechaza la aprobación (409).
+  const conPendientes = evidencias.pendientes > 0;
   const gestionaPdf = puedeGestionarPdf(rol);
   const revisa = puedeRevisarDocumento(rol);
   const observacion = ultimaObservacion(historial);
@@ -249,6 +252,8 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
           </ol>
         </section>
 
+        <EvidenciasSeccion evidencias={evidencias} />
+
         <PdfDocumentoSeccion
           pdf={pdf}
           aprobado={puedeGenerarPdf(doc.estado)}
@@ -328,9 +333,12 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
                   </Button>
                 ) : null}
                 {enRevision ? (
-                  <Button variant="primary" onClick={() => abrir('aprobar')}>
+                  <Button variant="primary" onClick={() => abrir('aprobar')} disabled={conPendientes}>
                     Aprobar documento
                   </Button>
+                ) : null}
+                {enRevision && conPendientes ? (
+                  <span className="documento-acciones__nota">Se podrá aprobar cuando lleguen todas las fotos y firmas.</span>
                 ) : null}
                 {enviable ? (
                   <Button variant="primary" onClick={() => abrir('enviar')}>
