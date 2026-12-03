@@ -114,4 +114,25 @@ describe('CerrarInspeccionUseCase: snapshot de los insumos aplicados (GAF-107, G
     const [insumo] = (cerrada.getSnapshot() as { insumos: Record<string, unknown>[] }).insumos;
     expect(insumo).toMatchObject({ vencimiento: null, unidad: null, zonas: null, categoriaToxicologica: null, antidoto: null, periodoReingreso: null });
   });
+
+  it('congela las claves de los anexos del insumo (ficha técnica, MSDS, resolución) para el PDF (GAF-50)', async () => {
+    const catalogo = {
+      buscarPorId: jest.fn(async () => ({
+        id: 'ins-1',
+        nombreComercial: 'Producto Demo',
+        unidadMedida: 'L',
+        fichaTecnicaKey: 'insumos/ficha-tecnica/a.pdf',
+        hojaMsdsKey: 'insumos/hoja-msds/b.pdf',
+        resolucionKey: null,
+      })),
+    } as unknown as InsumoRepository;
+    const repo = new InspeccionRepositoryMemory();
+    await inspeccionAbierta(repo);
+    const cerrada = await new CerrarInspeccionUseCase(repo, catalogo).execute({
+      inspeccionId: 'insp-1',
+      consumos: [{ insumoId: 'ins-1', dosisAplicada: '1 ml', lote: 'L-1', cantidadUtilizada: 1 }],
+    });
+    const [insumo] = (cerrada.getSnapshot() as { insumos: Record<string, unknown>[] }).insumos;
+    expect(insumo).toMatchObject({ fichaTecnicaKey: 'insumos/ficha-tecnica/a.pdf', hojaMsdsKey: 'insumos/hoja-msds/b.pdf', resolucionKey: null });
+  });
 });

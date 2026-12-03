@@ -90,6 +90,11 @@ export class CerrarInspeccionUseCase {
           categoriaToxicologica: insumoCatalogo.categoriaToxicologica ?? null,
           antidoto: insumoCatalogo.antidoto ?? null,
           periodoReingreso: insumoCatalogo.periodoReingreso ?? null,
+          // Claves de los anexos vigentes al cierre (GAF-50): reemplazar el archivo en el catálogo después no cambia
+          // los anexos que lleva el PDF de esta inspección.
+          fichaTecnicaKey: insumoCatalogo.fichaTecnicaKey ?? null,
+          hojaMsdsKey: insumoCatalogo.hojaMsdsKey ?? null,
+          resolucionKey: insumoCatalogo.resolucionKey ?? null,
           // Lo registrado en campo (GAF-108); lo que no se registró queda nulo.
           dosisAplicada: consumo.dosisAplicada,
           lote: consumo.lote,
