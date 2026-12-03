@@ -1,6 +1,12 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
-import type { ControlActividadesQuery, ResumenClientesQuery } from '@gafer/contracts';
-import { obtenerAlertas, obtenerControlActividades, obtenerResumenClientes } from './estadisticas-api';
+import type { ControlActividadesQuery, EstadisticasDrtQuery, ResumenClientesQuery } from '@gafer/contracts';
+import {
+  listarSedesDeCliente,
+  obtenerAlertas,
+  obtenerControlActividades,
+  obtenerEstadisticasDrt,
+  obtenerResumenClientes,
+} from './estadisticas-api';
 import { periodoValido } from '../model/periodo';
 import type { PeriodoMensual } from '../model/estadisticas';
 
@@ -8,6 +14,9 @@ export const estadisticasKeys = {
   resumenClientes: (periodo: ResumenClientesQuery) => ['estadisticas', 'clientes', periodo.desde, periodo.hasta] as const,
   actividades: (filtro: ControlActividadesQuery) => ['estadisticas', 'actividades', filtro.desde, filtro.hasta, filtro.tecnicoId ?? ''] as const,
   alertas: ['estadisticas', 'alertas'] as const,
+  drt: (filtro: EstadisticasDrtQuery) =>
+    ['estadisticas', 'drt', filtro.desde, filtro.hasta, filtro.clienteId ?? '', filtro.proyectoId ?? '', filtro.area ?? ''] as const,
+  sedes: (clienteId: string) => ['estadisticas', 'sedes', clienteId] as const,
 };
 
 export function useResumenClientes(periodo: ResumenClientesQuery) {
@@ -44,6 +53,25 @@ export function useActividadesMensuales(periodos: readonly PeriodoMensual[], tec
       isError: resultados.some((r) => r.isError),
       reintentar: () => resultados.filter((r) => r.isError).forEach((r) => void r.refetch()),
     }),
+  });
+}
+
+/** GAF-106: gráficos DRT; un período inválido no se consulta. */
+export function useEstadisticasDrt(filtro: EstadisticasDrtQuery) {
+  return useQuery({
+    queryKey: estadisticasKeys.drt(filtro),
+    queryFn: () => obtenerEstadisticasDrt(filtro),
+    enabled: periodoValido(filtro),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** GAF-106: sedes del cliente elegido en el filtro DRT; sin cliente no consulta. */
+export function useSedesDeCliente(clienteId: string) {
+  return useQuery({
+    queryKey: estadisticasKeys.sedes(clienteId),
+    queryFn: () => listarSedesDeCliente(clienteId),
+    enabled: clienteId !== '',
   });
 }
 

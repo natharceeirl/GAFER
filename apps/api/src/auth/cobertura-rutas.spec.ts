@@ -116,6 +116,8 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['GET /api/estadisticas/actividades', 'AS'],
   // GAF-74: alertas activas del panel de control, calculadas en cada consulta (solo lectura).
   ['GET /api/estadisticas/alertas', 'AS'],
+  // GAF-106: gráficos DRT del panel de control (solo lectura).
+  ['GET /api/estadisticas/drt', 'AS'],
   // Inventario (Fase 5, decisión C5): entradas y umbrales solo el Administrador; Supervisor consulta y recibe alertas.
   // El descuento por consumo no tiene ruta: ocurre al cerrar cada inspección (GAF-78).
   ['GET /api/inventario/stock', 'AS'],

@@ -1,12 +1,13 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { AlertasResponse, ControlActividadesResponse, ResumenClientesResponse } from '@gafer/contracts';
+import { AlertasResponse, ControlActividadesResponse, EstadisticasDrtResponse, ResumenClientesResponse } from '@gafer/contracts';
 import { ObtenerResumenClienteUseCase } from '../application/obtener-resumen-cliente.usecase';
 import { ObtenerResumenClientesUseCase } from '../application/obtener-resumen-clientes.usecase';
 import { ObtenerControlActividadesUseCase } from '../application/obtener-control-actividades.usecase';
 import { ObtenerAlertasUseCase } from '../application/obtener-alertas.usecase';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
-import { ControlActividadesQueryDto, ResumenClientesQueryDto } from './dto/panel-estadisticas.dto';
+import { ObtenerEstadisticasDrtUseCase } from '../application/obtener-estadisticas-drt.usecase';
+import { ControlActividadesQueryDto, EstadisticasDrtQueryDto, ResumenClientesQueryDto } from './dto/panel-estadisticas.dto';
 
 @ApiTags('Fase 4 - Estadísticas')
 @ApiBearerAuth()
@@ -17,6 +18,7 @@ export class EstadisticasController {
     private readonly obtenerResumenClientes: ObtenerResumenClientesUseCase,
     private readonly obtenerControlActividades: ObtenerControlActividadesUseCase,
     private readonly obtenerAlertas: ObtenerAlertasUseCase,
+    private readonly obtenerEstadisticasDrt: ObtenerEstadisticasDrtUseCase,
   ) {}
 
   @Get('alertas')
@@ -61,6 +63,22 @@ export class EstadisticasController {
   @ApiResponse({ status: 400, description: 'Período o técnico inválido (errors señala el campo)' })
   async actividades(@Query() filtro: ControlActividadesQueryDto): Promise<ControlActividadesResponse> {
     return this.obtenerControlActividades.ejecutar(filtro);
+  }
+
+  @Get('drt')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @ApiOperation({
+    summary: 'Estadísticas DRT con los gráficos de las planillas de GAFER (GAF-106)',
+    description:
+      'Del último acta DRT sincronizado de cada inspección ejecutada (CERRADO, ENVIADO_A_REVISION o APROBADO) del ' +
+      'período: situación actual (última inspección de cada sede), últimas 5 inspecciones, resumen mensual, consumo ' +
+      'mensual de cebo en gramos y desglose por área (plano del Mapa Murino). Filtros opcionales de cliente, sede y ' +
+      'área. Período máximo de 366 días. Las definiciones de cada métrica están en @gafer/contracts (estadisticas-drt.ts).',
+  })
+  @ApiResponse({ status: 200, description: '{ desde, hasta, situacionActual, ultimasInspecciones, resumenMensual, consumoMensualCebo, porArea, areasDisponibles }' })
+  @ApiResponse({ status: 400, description: 'Período, cliente, sede o área inválidos (errors señala el campo)' })
+  async drt(@Query() filtro: EstadisticasDrtQueryDto): Promise<EstadisticasDrtResponse> {
+    return this.obtenerEstadisticasDrt.ejecutar(filtro);
   }
 
   @Get('clientes/:id/resumen')

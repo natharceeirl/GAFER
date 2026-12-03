@@ -22,12 +22,13 @@ import { FechaSchema } from './comun';
 const DIAS_MAXIMOS_PERIODO = 366;
 const DIA_MS = 86_400_000;
 
-const PeriodoBaseSchema = z.object({
+/** Período común de las estadísticas del panel; se valida con `validarPeriodo`. */
+export const PeriodoBaseSchema = z.object({
   desde: FechaSchema.describe('Inicio del período, inclusive (AAAA-MM-DD)'),
   hasta: FechaSchema.describe('Fin del período, inclusive (AAAA-MM-DD)'),
 });
 
-function validarPeriodo(periodo: { desde: string; hasta: string }, ctx: z.RefinementCtx) {
+export function validarPeriodo(periodo: { desde: string; hasta: string }, ctx: z.RefinementCtx) {
   if (periodo.hasta < periodo.desde) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['hasta'], message: 'La fecha final no puede ser anterior a la inicial' });
     return;

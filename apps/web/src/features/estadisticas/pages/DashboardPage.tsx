@@ -14,16 +14,18 @@ import type { EstadoCampo } from '../../programacion/model/programacion';
 import { useAlertas } from '../api/use-estadisticas';
 import type { EnlaceAlerta } from '../model/estadisticas';
 import { EstadisticasPanel } from '../components/EstadisticasPanel';
+import { EstadisticasDrt } from '../components/EstadisticasDrt';
 import { ResumenClientes } from '../components/ResumenClientes';
 import { ControlActividades } from '../components/ControlActividades';
 import { AlertasResumen } from '../components/AlertasResumen';
 import './dashboard-page.css';
 
-type Pestana = 'hoy' | 'estadisticas' | 'clientes' | 'actividades';
+type Pestana = 'hoy' | 'estadisticas' | 'drt' | 'clientes' | 'actividades';
 
 const PESTANAS: Array<{ id: Pestana; etiqueta: string }> = [
   { id: 'hoy', etiqueta: 'Hoy' },
   { id: 'estadisticas', etiqueta: 'Estadísticas' },
+  { id: 'drt', etiqueta: 'DRT' },
   { id: 'clientes', etiqueta: 'Resumen de clientes' },
   { id: 'actividades', etiqueta: 'Control de actividades' },
 ];
@@ -219,6 +221,7 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
           ) : null}
 
           {pestana === 'estadisticas' ? <EstadisticasPanel hoy={hoy} /> : null}
+          {pestana === 'drt' ? <EstadisticasDrt hoy={hoy} /> : null}
           {pestana === 'clientes' ? <ResumenClientes hoy={hoy} /> : null}
           {pestana === 'actividades' ? <ControlActividades hoy={hoy} /> : null}
         </div>
