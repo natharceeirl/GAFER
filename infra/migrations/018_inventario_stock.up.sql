@@ -13,7 +13,8 @@
 
 CREATE TABLE IF NOT EXISTS inventario_movimientos (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    insumo_id UUID NOT NULL REFERENCES insumos(id) ON DELETE RESTRICT,
+    -- Sin clave foránea a insumos, como el snapshot de la inspección: el kardex es historia y no depende del catálogo.
+    insumo_id UUID NOT NULL,
     tipo VARCHAR(20) NOT NULL CHECK (tipo IN ('ENTRADA', 'CONSUMO', 'AJUSTE_CONSUMO', 'AJUSTE')),
     cantidad NUMERIC(14, 3) NOT NULL CHECK (cantidad <> 0),
     unidad VARCHAR(20) NOT NULL CHECK (unidad IN ('ML', 'L', 'G', 'KG', 'SOBRE', 'BLOQUE', 'UNIDAD')),
