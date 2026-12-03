@@ -74,6 +74,8 @@ async function paginas(buffer: Buffer): Promise<string[]> {
 }
 
 describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final del PDF (GAF-50, decisión C14)', () => {
+  // Cada caso renderiza el informe dos veces y lo vuelve a leer con pdf.js: en CI cargado puede pasar de 5 s.
+  jest.setTimeout(30_000);
   const informe = new PdfkitInformeRenderer();
   let avisos: jest.SpyInstance;
 
