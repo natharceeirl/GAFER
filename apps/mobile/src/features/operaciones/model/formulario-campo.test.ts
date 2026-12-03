@@ -245,6 +245,8 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(payload.consumos?.[0].insumoId).toBe(INSUMOS_CATALOGO_SEMILLA[1].id);
       expect(payload.consumos?.[0].lote).toBe('L-2026-09A');
       expect(payload.consumos?.[0].cantidadUtilizada).toBe(200);
+      // GAF-108: el informe muestra vencimiento, unidad y zonas tal como se registraron en campo.
+      expect(payload.consumos?.[0]).toMatchObject({ vencimiento: '2027-11-01', unidad: 'g', zonas: 'Perímetro exterior y garita 2' });
       expect(payload.equiposIds).toEqual([EQUIPOS_CATALOGO_SEMILLA[0].id]);
     });
   });

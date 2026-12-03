@@ -230,6 +230,147 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
     expect(cargados!.fotos.map((f) => f.imagen.equals(JPEG))).toEqual([true]);
   });
 
+  it('los datos del PDF usan lo congelado al cierre y lo registrado en campo, no el catálogo actual (GAF-107, GAF-108)', async () => {
+    // El insumo también lo autoriza un segundo servicio del proyecto: antes salía repetido en la tabla.
+    await http.patch(`/mantenimiento/servicios-contratados/${esc.servicioId}`, { insumosAutorizados: [esc.insumoId], equiposAutorizados: [esc.equipoId] });
+    const otroServicio = await http.post('/mantenimiento/servicios-contratados', {
+      proyectoId: esc.proyectoId,
+      tipoServicio: 'DSF',
+      frecuencia: 'MENSUAL',
+      areaTotalM2: 100,
+      areaTratarM2: 80,
+      requiereCertificado: false,
+      vigenciaDias: 30,
+    });
+    expect(otroServicio.status).toBe(201);
+    expect((await http.patch(`/mantenimiento/servicios-contratados/${otroServicio.body.id}`, { insumosAutorizados: [esc.insumoId] })).status).toBe(200);
+
+    const insp = await abrirInspeccion();
+    const cierre = await http.post(
+      `/operaciones/inspecciones/${insp}/cerrar`,
+      {
+        consumos: [
+          { insumoId: esc.insumoId, dosisAplicada: '5 ml/L', lote: 'L-DEMO-2026', cantidadUtilizada: 2.5, vencimiento: '2027-04-30', unidad: 'L', zonas: 'Almacén y perímetro' },
+        ],
+        equiposIds: [esc.equipoId],
+        personalIds: [esc.tecnicoId],
+      },
+      tecnico,
+    );
+    expect(cierre.status).toBe(201);
+    const [doc] = await documentosDe(insp);
+
+    // Renombrar el insumo y el equipo después del cierre no cambia el informe.
+    expect((await http.patch(`/mantenimiento/insumos/${esc.insumoId}`, { nombreComercial: 'Nombre cambiado después del cierre' })).status).toBe(200);
+    expect((await http.patch(`/mantenimiento/equipos/${esc.equipoId}`, { nombre: 'Equipo renombrado' })).status).toBe(200);
+
+    const d = (await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(doc.id))!;
+
+    expect(d.insumos).toEqual([
+      expect.objectContaining({
+        producto: esc.insumoOriginal.nombreComercial,
+        registroDigesa: esc.insumoOriginal.registroDigesa,
+        lote: 'L-DEMO-2026',
+        vencimiento: '2027-04-30',
+        cantidad: '2.5 L',
+        zonas: 'Almacén y perímetro',
+      }),
+    ]);
+    expect(d.servicios).toHaveLength(1);
+    expect(d.servicios[0].equipos).toEqual([expect.stringContaining('Nebulizadora')]);
+    expect(d.personal).toEqual([{ nombre: 'Juan Perez Gomez', cargo: 'TECNICO_OPERADOR' }]);
+  });
+
+  describe('observaciones y recomendaciones registradas (GAF-109)', () => {
+    const registroServicio = (inspeccionId: string, tipo: 'REGISTRO_SERVICIO_CAMPO' | 'REGISTRO_SERVICIO_DRT', payload: Record<string, unknown>, cuando: string) => ({
+      operationId: randomUUID(),
+      tipo,
+      agregadoId: inspeccionId,
+      actorId: esc.tecnicoId,
+      clienteTimestamp: cuando,
+      payload,
+    });
+
+    async function datosDelInforme(inspeccionId: string) {
+      expect((await cerrar(inspeccionId)).status).toBe(201);
+      const [doc] = await documentosDe(inspeccionId);
+      return (await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(doc.id))!;
+    }
+
+    it('formulario de campo: el PDF conserva el texto registrado aunque el catálogo se edite después', async () => {
+      const agregado = await http.post('/mantenimiento/catalogos-texto/observaciones/items', { item: 'Observación de catálogo (demo)' }, supervisor);
+      expect([200, 201]).toContain(agregado.status);
+      const catalogo = await http.get('/mantenimiento/catalogos-texto/observaciones', supervisor);
+      expect(catalogo.body.items).toContain('Observación de catálogo (demo)');
+
+      const insp = await abrirInspeccion();
+      const sync = await http.post(
+        `/operaciones/inspecciones/${insp}/sincronizar`,
+        {
+          inspeccionId: insp,
+          operaciones: [
+            registroServicio(
+              insp,
+              'REGISTRO_SERVICIO_CAMPO',
+              { observaciones: ['Observación de catálogo (demo)'], observacionesLibre: 'Nota libre del técnico', recomendaciones: ['Recomendación demo'] },
+              '2026-11-30T15:00:00.000Z',
+            ),
+          ],
+        },
+        tecnico,
+      );
+      expect(sync.status).toBe(201);
+
+      const editado = await http.put('/mantenimiento/catalogos-texto/observaciones', {
+        items: (catalogo.body.items as string[]).map((i) => (i === 'Observación de catálogo (demo)' ? 'Texto del catálogo editado' : i)),
+      }, supervisor);
+      expect(editado.status).toBe(200);
+
+      const d = await datosDelInforme(insp);
+
+      expect(d.observaciones).toEqual({
+        observaciones: ['Observación de catálogo (demo)', 'Nota libre del técnico'],
+        recomendaciones: ['Recomendación demo'],
+      });
+    });
+
+    it('acta DRT: usa el último registro sincronizado (observaciones del cliente y resultados/recomendaciones)', async () => {
+      const insp = await abrirInspeccion();
+      const sync = await http.post(
+        `/operaciones/inspecciones/${insp}/sincronizar`,
+        {
+          inspeccionId: insp,
+          operaciones: [
+            registroServicio(insp, 'REGISTRO_SERVICIO_DRT', { observacionesCliente: 'Primera versión', resultadosRecomendaciones: 'Primera' }, '2026-11-30T15:00:00.000Z'),
+            registroServicio(insp, 'REGISTRO_SERVICIO_DRT', { observacionesCliente: 'Cliente conforme', resultadosRecomendaciones: 'Mantener orden en almacén' }, '2026-11-30T16:00:00.000Z'),
+          ],
+        },
+        tecnico,
+      );
+      expect(sync.status).toBe(201);
+
+      const d = await datosDelInforme(insp);
+
+      expect(d.observaciones).toEqual({ observaciones: ['Cliente conforme'], recomendaciones: ['Mantener orden en almacén'] });
+    });
+
+    it('sin registro sincronizado las listas llegan vacías (el PDF dice que no hay información)', async () => {
+      const insp = await abrirInspeccion();
+      expect((await datosDelInforme(insp)).observaciones).toEqual({ observaciones: [], recomendaciones: [] });
+    });
+  });
+
+  it('cerrada sin personal explícito, el PDF lleva al técnico participante (GAF-108)', async () => {
+    const insp = await abrirInspeccion();
+    expect((await cerrar(insp)).status).toBe(201);
+    const [doc] = await documentosDe(insp);
+
+    const d = (await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(doc.id))!;
+
+    expect(d.personal).toEqual([{ nombre: expect.any(String), cargo: 'TECNICO_OPERADOR' }]);
+    expect(d.insumos).toEqual([]);
+  });
+
   describe('vínculo explícito al crear el documento (POST /documentos con inspeccionId)', () => {
     async function inspeccionCerradaSinDocumento(): Promise<string> {
       const id = randomUUID();

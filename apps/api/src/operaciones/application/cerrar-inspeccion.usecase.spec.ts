@@ -58,3 +58,60 @@ describe('CerrarInspeccionUseCase: el cierre emite el informe para revisión', (
     expect(informe.emitirParaInspeccionCerrada).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('CerrarInspeccionUseCase: snapshot de los insumos aplicados (GAF-107, GAF-108)', () => {
+  it('congela lo registrado en campo (lote, vencimiento, cantidad, unidad, zonas) y la ficha de seguridad del catálogo', async () => {
+    const catalogo = {
+      buscarPorId: jest.fn(async () => ({
+        id: 'ins-1',
+        nombreComercial: 'Producto Demo 10 EC',
+        principioActivo: 'Activo demo',
+        presentacion: 'LIQUIDO',
+        unidadMedida: 'L',
+        registroDigesa: 'RD-DEMO-0001',
+        concentracion: '10%',
+        categoriaToxicologica: 'III',
+        antidoto: 'Tratamiento sintomático (demo)',
+        periodoReingreso: '4 horas',
+      })),
+    } as unknown as InsumoRepository;
+    const repo = new InspeccionRepositoryMemory();
+    await inspeccionAbierta(repo);
+    const usecase = new CerrarInspeccionUseCase(repo, catalogo);
+
+    const cerrada = await usecase.execute({
+      inspeccionId: 'insp-1',
+      consumos: [
+        { insumoId: 'ins-1', dosisAplicada: '10 ml/L', lote: 'L-DEMO-1', cantidadUtilizada: 2.5, vencimiento: '2027-04-30', unidad: 'L', zonas: 'Almacén' },
+      ],
+    });
+
+    const [insumo] = (cerrada.getSnapshot() as { insumos: Record<string, unknown>[] }).insumos;
+    expect(insumo).toMatchObject({
+      insumoId: 'ins-1',
+      nombreHistorico: 'Producto Demo 10 EC',
+      lote: 'L-DEMO-1',
+      vencimiento: '2027-04-30',
+      cantidadUtilizada: 2.5,
+      unidad: 'L',
+      zonas: 'Almacén',
+      categoriaToxicologica: 'III',
+      antidoto: 'Tratamiento sintomático (demo)',
+      periodoReingreso: '4 horas',
+    });
+  });
+
+  it('lo que el técnico no registró queda nulo, no se inventa', async () => {
+    const catalogo = {
+      buscarPorId: jest.fn(async () => ({ id: 'ins-1', nombreComercial: 'Producto Demo', unidadMedida: 'KG', categoriaToxicologica: null, antidoto: null, periodoReingreso: null })),
+    } as unknown as InsumoRepository;
+    const repo = new InspeccionRepositoryMemory();
+    await inspeccionAbierta(repo);
+    const cerrada = await new CerrarInspeccionUseCase(repo, catalogo).execute({
+      inspeccionId: 'insp-1',
+      consumos: [{ insumoId: 'ins-1', dosisAplicada: '1 g', lote: 'L-2', cantidadUtilizada: 1 }],
+    });
+    const [insumo] = (cerrada.getSnapshot() as { insumos: Record<string, unknown>[] }).insumos;
+    expect(insumo).toMatchObject({ vencimiento: null, unidad: null, zonas: null, categoriaToxicologica: null, antidoto: null, periodoReingreso: null });
+  });
+});

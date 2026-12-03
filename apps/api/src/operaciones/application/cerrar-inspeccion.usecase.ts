@@ -86,9 +86,17 @@ export class CerrarInspeccionUseCase {
           unidadMedida: insumoCatalogo.unidadMedida,
           registroDigesa: insumoCatalogo.registroDigesa,
           concentracion: insumoCatalogo.concentracion,
+          // Ficha de seguridad vigente al cierre: el PDF la toma de aquí, no del catálogo actual (GAF-107).
+          categoriaToxicologica: insumoCatalogo.categoriaToxicologica ?? null,
+          antidoto: insumoCatalogo.antidoto ?? null,
+          periodoReingreso: insumoCatalogo.periodoReingreso ?? null,
+          // Lo registrado en campo (GAF-108); lo que no se registró queda nulo.
           dosisAplicada: consumo.dosisAplicada,
           lote: consumo.lote,
+          vencimiento: consumo.vencimiento ?? null,
           cantidadUtilizada: consumo.cantidadUtilizada,
+          unidad: consumo.unidad ?? null,
+          zonas: consumo.zonas ?? null,
           congeladoEn: new Date().toISOString(),
         });
       }

@@ -650,6 +650,10 @@ export function aCerrarInspeccionPayload(f: FormularioCampo): CerrarInspeccion {
       dosisAplicada: i.dosisReal || i.dosisReferencial || 'Dosis aplicada en campo',
       lote: i.lote,
       cantidadUtilizada: Number(i.cantidad),
+      // Lo registrado en campo que el informe muestra (GAF-108); un campo vacío no se envía.
+      ...(FechaSchema.safeParse(i.vencimiento).success ? { vencimiento: i.vencimiento } : {}),
+      ...(i.unidad?.trim() ? { unidad: i.unidad.trim() } : {}),
+      ...(i.zonas?.trim() ? { zonas: i.zonas.trim() } : {}),
     }));
 
   return {

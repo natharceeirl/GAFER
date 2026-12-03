@@ -72,7 +72,7 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
       ['Tipo de servicio', SERVICIOS[s.tipoServicio] ?? s.tipoServicio],
       ['Frecuencia', s.frecuencia],
       ['Área total / a tratar', `${s.areaTotalM2} m² / ${s.areaTratarM2} m²`],
-      ['Equipos', s.equipos.length ? s.equipos.join('; ') : 'Sin equipos autorizados'],
+      ['Equipos', s.equipos.length ? s.equipos.join('; ') : 'Sin equipos registrados'],
     ]);
     doc.moveDown(0.4);
   }
@@ -85,9 +85,8 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
   }
 
   seccion(doc, '3. Insumos');
-  const insumos = d.servicios.flatMap((s) => s.insumos);
-  if (insumos.length === 0) vacio(doc);
-  else tablaInsumos(doc, insumos);
+  if (d.insumos.length === 0) vacio(doc);
+  else tablaInsumos(doc, d.insumos);
 
   seccion(doc, '4. Personal');
   if (d.personal.length === 0) vacio(doc, 'Nombre y cargo de cada persona que intervino.');
@@ -98,14 +97,14 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
         { titulo: 'Nombre', ancho: 0.6 },
         { titulo: 'Cargo', ancho: 0.4 },
       ],
-      d.personal.map((p) => [p.nombre, p.cargo]),
+      d.personal.map((p) => [p.nombre, CARGOS[p.cargo] ?? p.cargo]),
     );
 
   seccion(doc, '5. Acciones correctivas');
   vacio(doc, 'Acciones ejecutadas vinculadas al hallazgo y tipo de servicio.');
 
   seccion(doc, '6. Observaciones y recomendaciones');
-  vacio(doc, 'Observaciones técnicas y recomendaciones al cliente.');
+  observacionesYRecomendaciones(doc, d.observaciones);
 
   seccion(doc, '7. Fotografías');
   if (d.fotos.length === 0) vacio(doc, 'Hasta 20 fotografías seleccionadas por el Supervisor.');
@@ -174,6 +173,25 @@ function vacio(doc: Doc, ayuda?: string): void {
   doc.text(`Sin información registrada${ayuda ? `. ${ayuda}` : '.'}`, MARGEN, doc.y, { width: ANCHO_UTIL });
 }
 
+/** Sección 6 (GAF-109): solo lo registrado en la inspección; sin registro, la marca de ausencia, nunca relleno. */
+function observacionesYRecomendaciones(doc: Doc, o: DatosInformePdf['observaciones']): void {
+  if (o.observaciones.length === 0 && o.recomendaciones.length === 0) {
+    vacio(doc);
+    return;
+  }
+  const bloque = (titulo: string, textos: string[]) => {
+    if (textos.length === 0) return;
+    asegurarEspacio(doc, 30);
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor(COLOR_SUAVE).text(titulo, MARGEN, doc.y, { width: ANCHO_UTIL });
+    doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO);
+    for (const t of textos) doc.text(`• ${t}`, MARGEN + 8, doc.y, { width: ANCHO_UTIL - 8 });
+    doc.moveDown(0.4);
+  };
+  bloque('Observaciones', o.observaciones);
+  bloque('Recomendaciones', o.recomendaciones);
+  doc.x = MARGEN;
+}
+
 function filaDatos(doc: Doc, filas: Array<[string, string]>): void {
   for (const [clave, valor] of filas) {
     asegurarEspacio(doc, 16);
@@ -229,7 +247,7 @@ function tabla(doc: Doc, columnas: Columna[], filas: string[][]): void {
 }
 
 function tablaInsumos(doc: Doc, insumos: InsumoPdf[]): void {
-  // Lote, vencimiento, cantidad y zonas salen del registro de campo (aún sin tabla propia): se dejan en blanco.
+  // Lote, vencimiento, cantidad y zonas: lo registrado en la inspección; lo que no consta se marca con "—".
   tabla(
     doc,
     [
@@ -241,7 +259,7 @@ function tablaInsumos(doc: Doc, insumos: InsumoPdf[]): void {
       { titulo: 'Concentración', ancho: 0.13 },
       { titulo: 'Zonas', ancho: 0.13 },
     ],
-    insumos.map((i) => [i.producto, '—', '—', i.registroDigesa, '—', i.concentracion, '—']),
+    insumos.map((i) => [i.producto, oGuion(i.lote), oGuion(i.vencimiento), i.registroDigesa, oGuion(i.cantidad), i.concentracion, oGuion(i.zonas)]),
   );
   doc.moveDown(0.6);
   // Ficha de seguridad del catálogo: lo que no consta se marca, no se inventa.
@@ -256,6 +274,10 @@ function tablaInsumos(doc: Doc, insumos: InsumoPdf[]): void {
     ],
     insumos.map((i) => [i.producto, i.registroDigesa, categoriaDe(i.categoriaToxicologica), i.antidoto?.trim() || '—', i.periodoReingreso?.trim() || '—']),
   );
+}
+
+function oGuion(valor: string | null | undefined): string {
+  return valor?.trim() || '—';
 }
 
 function categoriaDe(codigo: string | null | undefined): string {

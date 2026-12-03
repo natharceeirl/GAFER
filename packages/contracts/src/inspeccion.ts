@@ -77,6 +77,9 @@ export const ConsumoInsumoSchema = z.object({
   dosisAplicada: z.string().min(1).describe('Dosis real aplicada en campo'),
   lote: z.string().min(1).describe('Número de lote del fabricante'),
   cantidadUtilizada: z.number().min(0.01).describe('Cantidad consumida'),
+  vencimiento: FechaSchema.optional().describe('Vencimiento del lote aplicado (AAAA-MM-DD)'),
+  unidad: z.string().trim().min(1).optional().describe('Unidad de la cantidad registrada en campo (g, ml, L...)'),
+  zonas: z.string().trim().min(1).optional().describe('Zonas tratadas con el insumo'),
 });
 export type ConsumoInsumo = z.infer<typeof ConsumoInsumoSchema>;
 
