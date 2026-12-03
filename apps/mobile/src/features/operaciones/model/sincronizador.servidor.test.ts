@@ -14,6 +14,7 @@ import { OutboxQueue } from '../../../shared/db/outbox';
 import { MemoryFilesystemAdapter } from '../../../shared/storage/filesystem';
 import { MobileApiClient } from '../../../shared/api/api-client';
 import { ArchivosLocalRepository } from './archivos-local.repository';
+import { EnviosServicioRepository } from './envios-servicio.repository';
 import { sincronizarServicio } from './sincronizador';
 
 const API = process.env.GAFER_E2E_API_URL;
@@ -96,16 +97,21 @@ describe.skipIf(!API || !SECRETO)('Sincronización contra la API real (GAF-111)'
     const planos = await cliente_api.listarPlanos(proyecto.body.id, tokenTecnico);
     expect(planos.map((p) => p.id)).toContain(plano.body.id);
 
+    let visitaId: string | null = null;
     if (conVisitaProgramada) {
       const hoy = new Date();
       const fecha = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
-      execFileSync('docker', [
-        'exec', PG_CONTENEDOR!, 'psql', '-U', 'gafer', '-d', PG_BASE, '-c',
-        `INSERT INTO visitas (cliente_id, proyecto_id, servicio_id, tecnico_titular_id, fecha, hora) VALUES ('${cliente.body.id}', '${proyecto.body.id}', '${srv.servicioId}', '${tecnico.body.id}', '${fecha}', '09:00');`,
-      ]);
+      const salida = execFileSync('docker', [
+        'exec', PG_CONTENEDOR!, 'psql', '-U', 'gafer', '-d', PG_BASE, '-t', '-A', '-q', '-c',
+        `INSERT INTO visitas (cliente_id, proyecto_id, servicio_id, tecnico_titular_id, fecha, hora) VALUES ('${cliente.body.id}', '${proyecto.body.id}', '${srv.servicioId}', '${tecnico.body.id}', '${fecha}', '09:00') RETURNING id;`,
+      ]).toString();
+      visitaId = salida.match(/[0-9a-f-]{36}/)?.[0] ?? null;
+      expect(visitaId, salida).not.toBeNull();
     }
 
     const db = await inicializarBaseDeDatos();
+    // La app recuerda qué visita se atiende (null en sede sin visita) para ligar la inspección a ella.
+    await new EnviosServicioRepository(db).registrarAtencion(srv.servicioId, { usuarioId: tecnico.body.id, visitaId });
     const fs = new MemoryFilesystemAdapter();
     const archivos = new ArchivosLocalRepository(db, fs);
     const outbox = new OutboxQueue(db);
@@ -131,12 +137,17 @@ describe.skipIf(!API || !SECRETO)('Sincronización contra la API real (GAF-111)'
       actorId: tecnico.body.id,
     });
     await outbox.inicializar();
+    // El técnico finalizó el servicio: tras enviar todo, la app cierra la inspección en el servidor.
+    const envios = new EnviosServicioRepository(db);
+    await envios.registrarSeccionFinalizada(srv.servicioId, tecnico.body.id, { quedanSeccionesAbiertas: false });
 
     const r = await sincronizarServicio(srv.servicioId, {
-      api: cliente_api, outbox, archivos, fs, apiUrl: API!, token: tokenTecnico,
+      api: cliente_api, outbox, archivos, envios, fs, apiUrl: API!, token: tokenTecnico,
     });
 
-    expect(r, JSON.stringify(r)).toMatchObject({ estado: 'SINCRONIZADO', archivosSubidos: 1 });
+    expect(r, JSON.stringify(r)).toMatchObject({ estado: 'CERRADO', archivosSubidos: 1 });
+    expect((await envios.obtener(srv.servicioId))?.cierre).toBe('CERRADO');
+    expect((await archivos.listarPorInspeccion(srv.servicioId))[0].confirmed_at).not.toBeNull();
     expect(r.inspeccionId).toBeDefined();
     expect((await archivos.listarPorInspeccion(srv.servicioId))[0].upload_status).toBe('UPLOADED');
     expect(outbox.obtenerPendientes()).toHaveLength(0);
@@ -144,6 +155,15 @@ describe.skipIf(!API || !SECRETO)('Sincronización contra la API real (GAF-111)'
     // --- Lo que ve la oficina
     const inspeccion = await http('GET', `/operaciones/inspecciones/${r.inspeccionId}`, tk);
     expect(inspeccion.status).toBe(200);
+    expect(inspeccion.body.estado).toBe('CERRADO');
+    expect(inspeccion.body.visitaId ?? null).toBe(visitaId);
+    // El cierre emitió el informe a la cola de revisión del Supervisor.
+    const enRevision = await http('GET', '/documentos?estado=ENVIADO_A_REVISION', tk);
+    expect(enRevision.status).toBe(200);
+    expect(JSON.stringify(enRevision.body)).toContain(r.inspeccionId as string);
+    // El técnico lo ve en su pestaña CERRADOS.
+    const misServicios = await cliente_api.obtenerMisServicios(tokenTecnico);
+    expect(misServicios.find((s) => s.id === r.inspeccionId)?.estado).toBe('CERRADO');
     const visitas = await http('GET', `/mapa-murino/planos/${plano.body.id}/visitas`, tk);
     expect(visitas.status).toBe(200);
     if (conVisitaProgramada) {
@@ -157,12 +177,56 @@ describe.skipIf(!API || !SECRETO)('Sincronización contra la API real (GAF-111)'
 
     // --- Una segunda pasada no duplica nada (idempotencia con el servidor real)
     const otra = await sincronizarServicio(srv.servicioId, {
-      api: cliente_api, outbox, archivos, fs, apiUrl: API!, token: tokenTecnico,
+      api: cliente_api, outbox, archivos, envios, fs, apiUrl: API!, token: tokenTecnico,
     });
     expect(['SIN_PENDIENTES', 'SINCRONIZADO']).toContain(otra.estado);
+
+    return { tk, tokenTecnico, cliente_api, outbox, archivos, envios, fs, servicioId: srv.servicioId, tecnicoId: tecnico.body.id, inspeccionId: r.inspeccionId! };
   }
 
   it('atención en sede sin visita programada: todo llega al servidor y el mapa queda pendiente avisando el motivo', () => recorrido(false));
 
   it.skipIf(!PG_CONTENEDOR)('con visita programada del servicio ese día: todo llega y el mapa se actualiza', () => recorrido(true));
+
+  it('un servicio OBSERVADO se corrige, se reenvía a la misma inspección y se vuelve a cerrar', async () => {
+    const { tk, tokenTecnico, cliente_api, outbox, archivos, envios, fs, servicioId, tecnicoId, inspeccionId } =
+      await recorrido(false);
+
+    // --- El Supervisor observa el informe: la inspección vuelve al técnico.
+    const enRevision = await http('GET', '/documentos?estado=ENVIADO_A_REVISION', tk);
+    const informe = (enRevision.body as Array<{ id: string; inspeccionId?: string }>).find((d) => d.inspeccionId === inspeccionId);
+    expect(informe, JSON.stringify(enRevision.body)).toBeDefined();
+    const observar = await http('POST', `/documentos/${informe!.id}/transicion`, tk, {
+      nuevoEstado: 'OBSERVADO',
+      motivo: 'Falta la firma del cliente en el acta',
+    });
+    expect(observar.status, JSON.stringify(observar.body)).toBeLessThan(300);
+
+    const observado = (await cliente_api.obtenerMisServicios(tokenTecnico)).find((s) => s.id === inspeccionId);
+    expect(observado?.estado).toBe('OBSERVADO');
+    expect(observado?.observacion?.motivo).toBe('Falta la firma del cliente en el acta');
+
+    // --- El técnico lo reabre, corrige y finaliza otra vez.
+    await envios.reabrirParaCorreccion(servicioId, { usuarioId: tecnicoId, inspeccionId, visitaId: null });
+    await outbox.encolar({
+      operationId: randomUUID(),
+      tipo: 'REGISTRO_OBSERVACIONES',
+      agregadoId: servicioId,
+      actorId: tecnicoId,
+      clienteTimestamp: new Date().toISOString(),
+      payload: { observaciones: 'Se recogió la firma del cliente' },
+    });
+    await envios.registrarSeccionFinalizada(servicioId, tecnicoId, { quedanSeccionesAbiertas: false });
+    await outbox.inicializar();
+
+    const r = await sincronizarServicio(servicioId, {
+      api: cliente_api, outbox, archivos, envios, fs, apiUrl: API!, token: tokenTecnico,
+    });
+
+    expect(r, JSON.stringify(r)).toMatchObject({ estado: 'CERRADO', inspeccionId });
+    expect((await http('GET', `/operaciones/inspecciones/${inspeccionId}`, tk)).body.estado).toBe('CERRADO');
+    // El mismo informe vuelve a la cola de revisión.
+    const otraVez = await http('GET', '/documentos?estado=ENVIADO_A_REVISION', tk);
+    expect((otraVez.body as Array<{ id: string }>).map((d) => d.id)).toContain(informe!.id);
+  });
 });
