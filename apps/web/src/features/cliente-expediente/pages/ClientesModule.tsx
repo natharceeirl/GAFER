@@ -65,20 +65,35 @@ interface ClientesModuleProps {
   onProgramarVisita?: () => void;
   /** Abre directamente el paso 1 del alta rápida (acceso desde el panel de control); solo para el Administrador. */
   iniciarEnAltaRapida?: boolean;
+  /** Abre directamente el expediente de este cliente (enlace desde una alerta del panel de control, GAF-69). */
+  clienteInicial?: string | null;
 }
 
 /** Nombre con el que se muestra la maqueta de la app mientras no hay técnicos activos que mostrar. */
 const TECNICO_GENERICO = 'Técnico operador';
 
 /** Jerarquía CLIENTE → PROYECTO (sede) → SERVICIO (§7); clientes, sedes y servicios vienen del API. */
-export function ClientesModule({ usuario, rol, onAbrirMapaMurino, onProgramarVisita, iniciarEnAltaRapida = false }: ClientesModuleProps) {
+export function ClientesModule({
+  usuario,
+  rol,
+  onAbrirMapaMurino,
+  onProgramarVisita,
+  iniciarEnAltaRapida = false,
+  clienteInicial = null,
+}: ClientesModuleProps) {
   const { cartera } = useCartera();
   /** Giros del negocio: salen del catálogo de texto editable (§7.7), de modo que un cambio en Mantenimiento se ve aquí. */
   const giros = useCatalogosTexto().data?.find((c) => c.id === 'giros')?.items ?? [];
   const { registrar } = useAuditoria();
   /** Solo el Administrador da de alta clientes, sedes y servicios (§12, decisión C1). */
   const puedeDarDeAlta = rol === 'ADMINISTRADOR';
-  const [vista, setVista] = useState<Vista>(iniciarEnAltaRapida && puedeDarDeAlta ? { tipo: 'alta-cliente' } : { tipo: 'lista' });
+  const [vista, setVista] = useState<Vista>(() =>
+    iniciarEnAltaRapida && puedeDarDeAlta
+      ? { tipo: 'alta-cliente' }
+      : clienteInicial
+        ? { tipo: 'expediente', clienteId: clienteInicial, aviso: null }
+        : { tipo: 'lista' },
+  );
   const hoy = fechaLocal();
   const historial = useMemo(() => generarHistorial(hoy), [hoy]);
   const estacionesRojo = useMemo(() => estacionesRojoDe(historial, cartera.clientes), [historial, cartera.clientes]);
