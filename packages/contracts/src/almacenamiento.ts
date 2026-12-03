@@ -27,6 +27,42 @@ export function inspeccionDeClaveEvidencia(clave: string): string | null {
 }
 
 /**
+ * Cuerpo de `POST /mantenimiento/storage/evidencias/confirmar` (GAF-39, decisión C15): después de subir una foto o firma
+ * con la URL firmada, el teléfono confirma que llegó. El servidor comprueba en el almacenamiento que el archivo existe y
+ * la marca como recibida. Confirmar varias veces es inofensivo.
+ */
+export const ConfirmarEvidenciaSchema = z.object({
+  key: z
+    .string()
+    .min(1)
+    .refine((clave) => inspeccionDeClaveEvidencia(clave) !== null, {
+      message: 'La clave debe ser de una evidencia: inspections/INS_<id>/photos|signatures/<archivo>',
+    })
+    .describe('Clave de la foto o firma en el almacenamiento'),
+});
+export type ConfirmarEvidencia = z.infer<typeof ConfirmarEvidenciaSchema>;
+
+/**
+ * Una evidencia referenciada por la sincronización está PENDIENTE hasta que su archivo existe en el almacenamiento;
+ * entonces queda RECIBIDA (con la fecha en que el servidor lo comprobó).
+ */
+export const EstadoEvidenciaSchema = z.enum(['PENDIENTE', 'RECIBIDA']);
+export type EstadoEvidencia = z.infer<typeof EstadoEvidenciaSchema>;
+
+/** Evidencia de la inspección de un documento, tal como la muestra el detalle del documento. */
+export const EvidenciaDocumentoSchema = z.object({
+  id: z.string().uuid(),
+  tipo: z.enum(['PHOTO', 'SIGNATURE', 'PLAN']),
+  storageKey: z.string().min(1),
+  /** ISO 8601 de la captura en el teléfono. */
+  capturadaEn: z.string(),
+  estado: EstadoEvidenciaSchema,
+  /** ISO 8601 de la comprobación del servidor; `null` mientras está pendiente. */
+  recibidaEn: z.string().nullable(),
+});
+export type EvidenciaDocumento = z.infer<typeof EvidenciaDocumentoSchema>;
+
+/**
  * El teléfono guarda cada evidencia en `inspections/INS_<id local>/...` antes de conocer la inspección del servidor.
  * Al subirla y al registrarla, la clave remota usa el id de la inspección del servidor. `null` si la ruta no es de
  * evidencia.
