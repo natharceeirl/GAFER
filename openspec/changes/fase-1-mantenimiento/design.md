@@ -107,7 +107,7 @@ graph TD
 - **`inspecciones`**:
   - `id` UUID PRIMARY KEY DEFAULT gen_random_uuid()
   - `servicio_id` UUID NOT NULL REFERENCES servicios_contratados(id)
-  - `codigo_inspeccion` VARCHAR(50) NOT NULL UNIQUE -- Ej: GAFER-2026-KALLPA-001
+  - `codigo_inspeccion` VARCHAR(50) NOT NULL UNIQUE -- Ej: GAFER-2026-KAPPA-001
   - `estado` VARCHAR(30) NOT NULL DEFAULT 'BORRADOR' -- BORRADOR, CERRADO, ENVIADO_A_REVISION, OBSERVADO, APROBADO
   - `version_sync` INT NOT NULL DEFAULT 1
   - `fecha_ejecucion` DATE NOT NULL

@@ -385,7 +385,7 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
         ],
         equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[1].id],
       },
-      tecnicoNombre: 'Marco Ipusari',
+      tecnicoNombre: 'Marco Ponce',
       tecnicoId: usuarioUuid,
     });
 
@@ -436,7 +436,7 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
         requiereCertificado: false,
         insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id],
       },
-      tecnicoNombre: 'Marco Ipusari',
+      tecnicoNombre: 'Marco Ponce',
     });
     f.insumos[0].aplicado = true;
     f.insumos[0].lote = 'L-01';

@@ -434,7 +434,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
         {
           id: idCerrado,
           servicioId: 'd1111111-1111-4000-8000-000000000011',
-          codigoInspeccion: 'GAFER-2026-KALLPA-099',
+          codigoInspeccion: 'GAFER-2026-KAPPA-099',
           estado: 'CERRADO',
           versionSync: 2,
           fechaEjecucion: '2026-11-03',
@@ -442,7 +442,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
           horaFin: '11:30',
           tecnicosParticipantes: [{ id: TECNICO_UUID, nombre: 'Juan Perez' }],
           puedeSolicitarCorreccion: true,
-          clienteRazonSocial: 'KALLPA GENERACIÓN S.A.',
+          clienteRazonSocial: 'KAPPA RENOVACIÓN S.A.',
           sedeNombre: 'CENTRAL_CHILCA',
           servicioTipo: 'DSF',
           snapshotCatalogos: {
@@ -474,7 +474,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       await vi.waitFor(() => expect(testRuntime.getTextContent()).not.toContain('Cargando servicios cerrados'));
 
       const texto = testRuntime.getTextContent();
-      expect(texto).toContain('KALLPA GENERACIÓN S.A.');
+      expect(texto).toContain('KAPPA RENOVACIÓN S.A.');
       expect(texto).toContain('CENTRAL_CHILCA');
       expect(texto).toContain('Desinfección (DSF)');
       expect(texto).toContain('OBSERVADO');

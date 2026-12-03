@@ -71,7 +71,7 @@ describe('Flujo de Inspección Móvil de Punta a Punta (DoD GAF-34)', () => {
         direccion: 'Av. Argentina 4793',
       },
       servicio: servicioEjemplo,
-      tecnicoNombre: 'Marco Ipusari',
+      tecnicoNombre: 'Marco Ponce',
       tecnicoId: TECNICO_UUID,
     });
 
@@ -84,7 +84,7 @@ describe('Flujo de Inspección Móvil de Punta a Punta (DoD GAF-34)', () => {
     expect(formulario.insumos[0].nombreComercial).toBe('DemoRaticida Bloque B');
     expect(formulario.insumos[0].dosisReferencial).toBe('1 bloque (20 g) por estación');
     expect(formulario.equipos).toHaveLength(2);
-    expect(formulario.personal).toEqual(['Marco Ipusari']);
+    expect(formulario.personal).toEqual(['Marco Ponce']);
 
     // 2. Persistencia inicial vía useBorradorStore -> SQLite ("Durable before visible")
     const iniciado = await useBorradorStore.getState().iniciarBorrador(SERVICIO_UUID, {
@@ -107,7 +107,7 @@ describe('Flujo de Inspección Móvil de Punta a Punta (DoD GAF-34)', () => {
     // Bloque 1: Horas y personal
     formulario.horaInicio = '08:30';
     formulario.horaFin = '11:00';
-    formulario.personal.push('Diana Amamani'); // Técnico acompañante
+    formulario.personal.push('Diana Rivas'); // Técnico acompañante
 
     // Bloque 2: Herramientas y equipos (utilizó la motomochila)
     formulario.equipos = [EQUIPOS_CATALOGO_SEMILLA[0].id];
