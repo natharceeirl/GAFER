@@ -12,7 +12,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { OperacionSyncSchema } from '@gafer/contracts';
+import {
+  ActaServicioDrt,
+  ActaServicioDrtBorrador,
+  ActaServicioDrtSchema,
+  EspecieRoedorDrt,
+  OperacionSyncSchema,
+} from '@gafer/contracts';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import { BorradorInspeccion, useBorradorStore } from '../model/use-borrador-store';
 import {
@@ -29,13 +35,34 @@ import {
   crearFormularioCampo,
   validarCierre,
 } from '../model/formulario-campo';
+import { calcularFaltantes } from '../model/acta-faltantes';
+import { sincronizarActaConFormulario } from '../model/acta-prellenado';
+import { MAX_TAMANO_FOTO_BYTES } from '../model/fotos-compresion';
+import { fusionarFotosEvidencia } from '../model/trabajo-colaborativo';
 import { ArchivosLocalRepository } from '../model/archivos-local.repository';
 import { CapturadorFotosPort } from '../model/captura-fotos';
+import { PlanosCacheRepository } from '../model/planos-cache.repository';
+import { FuentePlanos, usePlanosProyecto } from '../model/use-planos-proyecto';
+import { MobileApiClient } from '../../../shared/api/api-client';
 import { FirmaPadModal } from './FirmaPadModal';
 import { GaleriaEvidenciasFotos } from './GaleriaEvidenciasFotos';
 import { BarraSincronizacion } from './BarraSincronizacion';
 import { ProgresoPasos } from './pasos/ProgresoPasos';
-import { pasosCampo, primerPasoConError, resumirPasosCampo } from './campo/pasos';
+import {
+  clavePasoDeFaltanteDrt,
+  pasosCampo,
+  primerPasoConError,
+  resumirPasosCampo,
+} from './campo/pasos';
+import { CampoDecimal } from './drt/CampoDecimal';
+import {
+  PasoActividadDrt,
+  PasoCebosDrt,
+  PasoEspeciesDrt,
+  PasoEstacionesDrt,
+  PasoTrampasDrt,
+  useEstacionesDrt,
+} from './drt/pasos/index';
 import {
   Button,
   AlertBanner,
@@ -51,6 +78,8 @@ export interface FormularioCampoScreenProps {
   onVolver: () => void;
   onAbrirPlanillaDrt?: () => void;
   formularioInicial?: FormularioCampo;
+  proyectoId?: string;
+  fuentePlanos?: FuentePlanos;
   archivosRepo?: ArchivosLocalRepository;
   capturadorFotos?: CapturadorFotosPort;
 }
@@ -59,6 +88,7 @@ interface UsuarioBasico {
   id: string;
   nombres: string;
   apellidos: string;
+  cargo?: string;
 }
 
 // Bloque de cierre al que pertenece cada campo (para limpiar su error al editarlo).
@@ -84,13 +114,33 @@ const BLOQUE_POR_CAMPO: Partial<Record<keyof FormularioCampo, BloqueCierre>> = {
   certificadoVencimiento: 'certificado',
 };
 
+function hidratarFormularioDesdeActa(
+  base: FormularioCampo,
+  datosDrt: ActaServicioDrtBorrador | undefined,
+): FormularioCampo {
+  if (!datosDrt) return base;
+  const fotosUnificadas = fusionarFotosEvidencia(base.fotos ?? [], datosDrt.fotos ?? []);
+  return {
+    ...base,
+    fecha: base.fecha || datosDrt.fecha,
+    horaInicio: base.horaInicio || datosDrt.horaInicio,
+    horaFin: base.horaFin || datosDrt.horaTermino,
+    fotos: fotosUnificadas,
+    firmanteNombre: base.firmanteNombre || datosDrt.firmas?.clienteConformidadNombre || '',
+    firmanteCargo: base.firmanteCargo || datosDrt.firmas?.clienteConformidadCargo || '',
+    responsableNoDisponible:
+      base.responsableNoDisponible || Boolean(datosDrt.firmas?.responsableNoDisponible),
+    firma: base.firma || datosDrt.firmas?.firmaDigitalBase64 || null,
+  };
+}
+
 function construirFormularioInicial(
   borrador: BorradorInspeccion | null,
   usuario: UsuarioBasico | null,
   formularioInicial?: FormularioCampo,
 ): FormularioCampo {
   if (borrador?.datosCampo) {
-    return borrador.datosCampo;
+    return hidratarFormularioDesdeActa(borrador.datosCampo, borrador.datosDrt);
   }
   if (formularioInicial) {
     return formularioInicial;
@@ -115,7 +165,7 @@ function construirFormularioInicial(
   }
 
   const cfg = borrador.configServicio;
-  return crearFormularioCampo({
+  const creado = crearFormularioCampo({
     cliente: {
       razonSocial: borrador.clienteRazonSocial || 'Cliente no especificado',
     },
@@ -134,19 +184,62 @@ function construirFormularioInicial(
     tecnicoNombre,
     tecnicoId: usuario?.id,
   });
+  return hidratarFormularioDesdeActa(creado, borrador.datosDrt);
+}
+
+function construirActaInicial(
+  borrador: BorradorInspeccion | null,
+  formulario: FormularioCampo,
+  usuario: UsuarioBasico | null,
+): ActaServicioDrtBorrador {
+  const tecnico = {
+    nombre: usuario ? `${usuario.nombres} ${usuario.apellidos}` : undefined,
+    cargo: usuario?.cargo,
+  };
+  if (borrador?.datosDrt) {
+    return sincronizarActaConFormulario(borrador.datosDrt, formulario, tecnico);
+  }
+  const nueva: ActaServicioDrtBorrador = {
+    servicioId: formulario.servicioId,
+    clienteRazonSocial: formulario.clienteRazon,
+    sedeDireccion: borrador?.sedeNombre || formulario.proyectoNombre,
+    fecha: formulario.fecha,
+    horaInicio: formulario.horaInicio,
+    horaTermino: formulario.horaFin,
+    roedoresDetectados: [],
+    resultadosRecomendaciones: '',
+    observacionesCliente: '',
+    firmas: {
+      personalResponsableNombre: tecnico.nombre || formulario.personal[0] || 'Técnico Operador',
+      personalResponsableCargo: tecnico.cargo || 'Técnico Operador',
+      clienteConformidadNombre: formulario.firmanteNombre,
+      clienteConformidadCargo: formulario.firmanteCargo,
+      fecha: formulario.fecha,
+      responsableNoDisponible: formulario.responsableNoDisponible,
+    },
+    planillaEstaciones: [],
+    fotos: formulario.fotos ?? [],
+  };
+  return sincronizarActaConFormulario(nueva, formulario, tecnico);
 }
 
 export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   onVolver,
   onAbrirPlanillaDrt,
   formularioInicial,
+  proyectoId,
+  fuentePlanos,
   archivosRepo,
   capturadorFotos,
 }) => {
-  const { usuario } = useAuthStore();
+  const { usuario, token } = useAuthStore();
   const borrador = useBorradorStore((state) => state.borrador);
+  const revisionRemota = useBorradorStore((state) => state.revisionRemota);
   const actualizarCampo = useBorradorStore((state) => state.actualizarCampo);
+  const actualizarUnificado = useBorradorStore((state) => state.actualizarUnificado);
   const finalizarServicioCampo = useBorradorStore((state) => state.finalizarServicioCampo);
+  const finalizarServicioUnificado = useBorradorStore((state) => state.finalizarServicioUnificado);
+  const repoArchivos = useMemo(() => archivosRepo ?? new ArchivosLocalRepository(), [archivosRepo]);
 
   const [guardando, setGuardando] = useState(false);
   const [finalizado, setFinalizado] = useState(false);
@@ -160,6 +253,37 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const [formulario, setFormulario] = useState<FormularioCampo>(() =>
     construirFormularioInicial(borrador, usuario, formularioInicial),
   );
+  const [acta, setActa] = useState<ActaServicioDrtBorrador>(() =>
+    construirActaInicial(borrador, formulario, usuario),
+  );
+
+  const esDrt = formulario.tipoServicio === 'DRT';
+  const tecnicoNombre = usuario ? `${usuario.nombres} ${usuario.apellidos}` : 'Técnico Operador';
+  const tecnicoCargo = usuario?.cargo;
+
+  const fuentePlanosEfectiva = useMemo<FuentePlanos | undefined>(() => {
+    if (!esDrt) return undefined;
+    if (fuentePlanos) return fuentePlanos;
+    if (!proyectoId) return undefined;
+    const cliente = new MobileApiClient();
+    return {
+      obtener: (id) => cliente.listarPlanos(id, token || undefined),
+      cache: new PlanosCacheRepository(),
+    };
+  }, [esDrt, fuentePlanos, proyectoId, token]);
+  const { planos, desactualizados: planosDesactualizados } = usePlanosProyecto(
+    esDrt ? proyectoId : undefined,
+    fuentePlanosEfectiva,
+  );
+
+  const actaSincronizada = useMemo(
+    () =>
+      sincronizarActaConFormulario(acta, formulario, {
+        nombre: tecnicoNombre,
+        cargo: tecnicoCargo,
+      }),
+    [acta, formulario, tecnicoNombre, tecnicoCargo],
+  );
 
   const scrollRef = useRef<ScrollView>(null);
   const [paso, setPaso] = useState(1);
@@ -168,8 +292,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const [intentoCierre, setIntentoCierre] = useState(false);
 
   const pasos = useMemo(
-    () => pasosCampo(formulario.requiereCertificado),
-    [formulario.requiereCertificado],
+    () => pasosCampo(formulario.requiereCertificado, esDrt),
+    [formulario.requiereCertificado, esDrt],
   );
   const totalPasos = pasos.length;
   const pasoActualNumero = Math.min(paso, totalPasos);
@@ -177,10 +301,35 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const esUltimoPaso = pasoActualNumero === totalPasos;
 
   const erroresActuales = useMemo(() => validarCierre(formulario), [formulario]);
-  const resumenPasos = useMemo(
-    () => resumirPasosCampo(pasos, erroresActuales, visitados, intentoCierre),
-    [pasos, erroresActuales, visitados, intentoCierre],
+  const faltantesDrt = useMemo(
+    () => (esDrt ? calcularFaltantes(actaSincronizada) : []),
+    [esDrt, actaSincronizada],
   );
+  const faltantesDrtVisibles = useMemo(
+    () => (intentoCierre ? faltantesDrt : []),
+    [intentoCierre, faltantesDrt],
+  );
+  const resumenPasos = useMemo(
+    () => resumirPasosCampo(pasos, erroresActuales, visitados, intentoCierre, faltantesDrt),
+    [pasos, erroresActuales, visitados, intentoCierre, faltantesDrt],
+  );
+
+  const estaBloqueada = Boolean(borrador?.bloqueada) || Boolean(acta.cerradaEnRevision) || finalizado;
+  const estaBloqueadaRef = useRef(estaBloqueada);
+  estaBloqueadaRef.current = estaBloqueada;
+
+  const estacionesUi = useEstacionesDrt({
+    acta: actaSincronizada,
+    setActa,
+    estaBloqueadaRef,
+    tecnicoNombre,
+    faltantes: faltantesDrt,
+    faltantesVisibles: faltantesDrtVisibles,
+    scrollRef,
+  });
+
+  const errorDrtDe = (campo: string): string | null =>
+    faltantesDrtVisibles.find((f) => f.campo === campo)?.mensaje ?? null;
 
   // Cada paso empieza arriba del todo.
   useEffect(() => {
@@ -202,6 +351,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   );
   const ultimoFormularioRef = useRef(formulario);
   ultimoFormularioRef.current = formulario;
+  const ultimaActaRef = useRef(actaSincronizada);
+  ultimaActaRef.current = actaSincronizada;
+  const esDrtRef = useRef(esDrt);
+  esDrtRef.current = esDrt;
   const servicioIdCargadoRef = useRef<string>(formulario.servicioId);
   const montadoRef = useRef(true);
   const finalizandoRef = useRef(false);
@@ -209,6 +362,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mensajeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const guardadoEnCursoRef = useRef<Promise<boolean> | null>(null);
+  const guardadoFirmaEnCursoRef = useRef<Promise<void> | null>(null);
 
   const usuarioId = usuario?.id ?? borrador?.usuarioId;
 
@@ -241,7 +395,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     }
     if (borrador.servicioId !== servicioIdCargadoRef.current) {
       servicioIdCargadoRef.current = borrador.servicioId;
-      setFormulario(construirFormularioInicial(borrador, usuario));
+      const nuevoForm = construirFormularioInicial(borrador, usuario);
+      setFormulario(nuevoForm);
+      setActa(construirActaInicial(borrador, nuevoForm, usuario));
       setPaso(1);
       setVisitados({ 1: true });
       setListaPasosAbierta(false);
@@ -250,9 +406,31 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     }
   }, [borrador, formularioInicial, usuario]);
 
-  // Guarda el formulario en SQLite. Nunca escribe si no hay servicioId válido o si está cerrando/cerrado.
+  // Reflejar fusiones remotas LWW de estaciones/acta DRT (§8.2, GAF-37)
+  useEffect(() => {
+    if (revisionRemota === 0 || !esDrtRef.current) {
+      return;
+    }
+    if (borrador?.servicioId === ultimoFormularioRef.current.servicioId && borrador.datosDrt) {
+      cancelarAutoGuardado();
+      setActa(
+        sincronizarActaConFormulario(borrador.datosDrt, ultimoFormularioRef.current, {
+          nombre: tecnicoNombre,
+          cargo: tecnicoCargo,
+        }),
+      );
+    }
+  }, [revisionRemota, borrador, cancelarAutoGuardado, tecnicoNombre, tecnicoCargo]);
+
+  // Guarda el formulario (y el acta DRT si aplica) en SQLite. Nunca escribe si no hay servicioId válido o si está cerrando/cerrado.
   const guardarFormulario = useCallback(
-    async (formularioAGuardar: FormularioCampo): Promise<boolean> => {
+    async (
+      formularioAGuardar: FormularioCampo,
+      actaAGuardar?: ActaServicioDrtBorrador,
+    ): Promise<boolean> => {
+      if (guardadoFirmaEnCursoRef.current) {
+        await guardadoFirmaEnCursoRef.current;
+      }
       if (
         finalizandoRef.current ||
         finalizadoRef.current ||
@@ -260,12 +438,23 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       ) {
         return false;
       }
-      const promesa = actualizarCampo(formularioAGuardar, {
+      const metadata = {
         usuarioId,
         clienteRazonSocial: formularioAGuardar.clienteRazon,
         sedeNombre: formularioAGuardar.proyectoNombre,
         servicioTipo: formularioAGuardar.servicioEtiqueta,
-      });
+        tecnicoId: usuarioId,
+        tecnicoNombre,
+        tecnicoCargo,
+      };
+      const promesa =
+        formularioAGuardar.tipoServicio === 'DRT'
+          ? actualizarUnificado(
+              formularioAGuardar,
+              actaAGuardar ?? ultimaActaRef.current,
+              metadata,
+            )
+          : actualizarCampo(formularioAGuardar, metadata);
       guardadoEnCursoRef.current = promesa;
       try {
         return await promesa;
@@ -275,7 +464,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         }
       }
     },
-    [actualizarCampo, usuarioId],
+    [actualizarCampo, actualizarUnificado, usuarioId, tecnicoNombre, tecnicoCargo],
   );
 
   // Guardado periódico automático en SQLite durable ("Durable before visible").
@@ -297,7 +486,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       if (finalizandoRef.current || finalizadoRef.current) {
         return;
       }
-      guardarFormulario(ultimoFormularioRef.current).then((ok) => {
+      guardarFormulario(ultimoFormularioRef.current, ultimaActaRef.current).then((ok) => {
         if (!montadoRef.current || finalizandoRef.current || finalizadoRef.current) {
           return;
         }
@@ -310,7 +499,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     }, 1500);
 
     return cancelarAutoGuardado;
-  }, [formulario, finalizado, guardarFormulario, cancelarAutoGuardado]);
+  }, [formulario, acta, finalizado, guardarFormulario, cancelarAutoGuardado]);
 
   // Equipos a renderizar en Bloque 2: combina catálogo autorizado del servicio + catálogo semilla + IDs seleccionados
   const equiposDisponibles = useMemo<EquipoCatalogoItem[]>(() => {
@@ -425,10 +614,143 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     limpiarErrorBloque('personal');
   };
 
+  const actualizarCampoActa = (
+    updater: (prev: ActaServicioDrtBorrador) => ActaServicioDrtBorrador,
+  ) => {
+    if (estaBloqueadaRef.current) return;
+    setActa(updater);
+    setErrorValidacion(null);
+  };
+
+  const toggleEspecieRoedor = (esp: EspecieRoedorDrt) => {
+    actualizarCampoActa((prev) => {
+      const yaExiste = prev.roedoresDetectados.includes(esp);
+      return {
+        ...prev,
+        roedoresDetectados: yaExiste
+          ? prev.roedoresDetectados.filter((e) => e !== esp)
+          : [...prev.roedoresDetectados, esp],
+      };
+    });
+  };
+
+  const limpiarArchivoFirmaDrt = async () => {
+    const archivoPrevioId = ultimaActaRef.current.firmas.firmaArchivoId;
+    if (archivoPrevioId) {
+      try {
+        await repoArchivos.eliminar(archivoPrevioId);
+      } catch {
+        // El archivo puede no existir ya en disco.
+      }
+    }
+    setActa((prev) => ({
+      ...prev,
+      firmas: {
+        ...prev.firmas,
+        firmaDigitalBase64: undefined,
+        firmaArchivoId: undefined,
+        firmaRutaLocalRelativa: undefined,
+      },
+    }));
+  };
+
+  const handleConfirmarFirma = async (firmaDataUri: string) => {
+    cambiar('firma', firmaDataUri);
+    setModalFirmaVisible(false);
+
+    if (!esDrtRef.current) {
+      return;
+    }
+
+    const servicioId = ultimoFormularioRef.current.servicioId.trim();
+    if (!servicioId) {
+      setActa((prev) => ({
+        ...prev,
+        firmas: {
+          ...prev.firmas,
+          firmaDigitalBase64: firmaDataUri,
+          firmaArchivoId: undefined,
+          firmaRutaLocalRelativa: undefined,
+          responsableNoDisponible: false,
+        },
+      }));
+      return;
+    }
+
+    const tarea = (async () => {
+      const archivoPrevioId = ultimaActaRef.current.firmas.firmaArchivoId;
+      try {
+        const firmaGuardada = await repoArchivos.guardarFirma({
+          inspectionId: servicioId,
+          firmaBase64: firmaDataUri,
+          firmanteNombre: ultimoFormularioRef.current.firmanteNombre,
+          firmanteCargo: ultimoFormularioRef.current.firmanteCargo,
+          actorId: usuario?.id,
+        });
+        if (archivoPrevioId && archivoPrevioId !== firmaGuardada.file_id) {
+          try {
+            await repoArchivos.eliminar(archivoPrevioId);
+          } catch {
+            // El archivo nuevo ya quedó durable en disco y SQLite.
+          }
+        }
+        const firmasActualizadas = {
+          ...ultimaActaRef.current.firmas,
+          firmaDigitalBase64: undefined,
+          firmaArchivoId: firmaGuardada.file_id,
+          firmaRutaLocalRelativa: firmaGuardada.local_path_relative,
+          responsableNoDisponible: false,
+        };
+        ultimaActaRef.current = {
+          ...ultimaActaRef.current,
+          firmas: firmasActualizadas,
+        };
+        setActa((prev) => ({
+          ...prev,
+          firmas: {
+            ...prev.firmas,
+            firmaDigitalBase64: undefined,
+            firmaArchivoId: firmaGuardada.file_id,
+            firmaRutaLocalRelativa: firmaGuardada.local_path_relative,
+            responsableNoDisponible: false,
+          },
+        }));
+      } catch {
+        // Si el guardado binario falla en un entorno sin storage, conservar el data URI como respaldo.
+        setActa((prev) => ({
+          ...prev,
+          firmas: {
+            ...prev.firmas,
+            firmaDigitalBase64: firmaDataUri,
+            responsableNoDisponible: false,
+          },
+        }));
+      }
+    })();
+
+    guardadoFirmaEnCursoRef.current = tarea;
+    try {
+      await tarea;
+    } finally {
+      if (guardadoFirmaEnCursoRef.current === tarea) {
+        guardadoFirmaEnCursoRef.current = null;
+      }
+    }
+  };
+
   const confirmarBorrarFirma = () => {
     Alert.alert('¿Borrar la firma del cliente?', 'Tendrá que pedirle que firme de nuevo.', [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Borrar firma', style: 'destructive', onPress: () => cambiar('firma', null) },
+      {
+        text: 'Borrar firma',
+        style: 'destructive',
+        onPress: () => {
+          cambiar('firma', null);
+          if (esDrtRef.current) {
+            void limpiarArchivoFirmaDrt();
+          }
+        },
+      },
     ]);
   };
 
@@ -467,23 +789,72 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     }
 
     const formActual = ultimoFormularioRef.current;
+    const actaActual = sincronizarActaConFormulario(ultimaActaRef.current, formActual, {
+      nombre: tecnicoNombre,
+      cargo: tecnicoCargo,
+    });
     const errores = validarCierre(formActual);
     setErroresBloque(errores);
 
-    if (Object.keys(errores).length > 0) {
-      const cantidad = Object.keys(errores).length;
-      const primerPaso = primerPasoConError(pasos, errores);
-      const primerError =
-        (primerPaso && primerPaso.clave !== 'fotos' ? errores[primerPaso.clave] : undefined) ??
-        Object.values(errores)[0];
+    const faltantesActa = esDrtRef.current ? calcularFaltantes(actaActual) : [];
+    const parseActa = esDrtRef.current ? ActaServicioDrtSchema.safeParse(actaActual) : null;
+    const tieneErroresCampo = Object.keys(errores).length > 0;
+    const tieneErroresDrt =
+      esDrtRef.current && (faltantesActa.length > 0 || (parseActa !== null && !parseActa.success));
+
+    if (tieneErroresCampo || tieneErroresDrt) {
+      const primerPaso = primerPasoConError(pasos, errores, faltantesActa);
+      const primerFaltanteDrt = primerPaso
+        ? faltantesActa.find((f) => clavePasoDeFaltanteDrt(f) === primerPaso.clave)
+        : faltantesActa[0];
+      const errorCampoPaso =
+        primerPaso && primerPaso.clave in errores
+          ? errores[primerPaso.clave as BloqueCierre]
+          : undefined;
+      const detallePrimero =
+        errorCampoPaso ??
+        (primerFaltanteDrt
+          ? `${primerFaltanteDrt.etiqueta}: ${primerFaltanteDrt.mensaje}.`
+          : Object.values(errores)[0] ?? 'Revise los pasos marcados en rojo.');
+
+      const pasosConFaltantes = resumenPasos.filter((r) => {
+        const p = pasos[r.numero - 1];
+        if (!p) return false;
+        const errC = p.clave in errores && Boolean(errores[p.clave as BloqueCierre]);
+        const errD = faltantesActa.some((f) => clavePasoDeFaltanteDrt(f) === p.clave);
+        return errC || errD;
+      }).length;
+      const cantidad = Math.max(1, pasosConFaltantes);
+
       setErrorValidacion(
-        `${cantidad === 1 ? 'Falta completar 1 bloque' : `Faltan por completar ${cantidad} bloques`} para finalizar el servicio. ${primerError}`,
+        `${cantidad === 1 ? 'Falta completar 1 bloque' : `Faltan por completar ${cantidad} bloques`} para finalizar el servicio. ${detallePrimero}`,
       );
       setIntentoCierre(true);
       if (primerPaso) {
         irAlPaso(primerPaso.numero);
+        if (primerPaso.clave === 'drt_estaciones' && primerFaltanteDrt) {
+          const matchEstacion = /^estacion\.(\d+)$/.exec(primerFaltanteDrt.campo);
+          if (matchEstacion) {
+            estacionesUi.seleccionarEstacion(Number(matchEstacion[1]));
+          }
+        }
       }
       return;
+    }
+
+    if (esDrtRef.current) {
+      for (const foto of formActual.fotos || []) {
+        if (foto.tamanoBytes > MAX_TAMANO_FOTO_BYTES) {
+          setErrorValidacion(
+            `La foto ${foto.nombre} supera 1 MB (${Math.round(foto.tamanoBytes / 1024)} KB). Elimínela o tome una más liviana.`,
+          );
+          Alert.alert(
+            'Foto demasiado grande',
+            `La foto ${foto.nombre} supera el tamaño máximo de 1 MB.`,
+          );
+          return;
+        }
+      }
     }
 
     // Validar UUID del servicio y sesión del técnico antes de encolar en sync_outbox (F6)
@@ -522,13 +893,35 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             cancelarAutoGuardado();
             setGuardando(true);
             try {
+              if (guardadoFirmaEnCursoRef.current) {
+                await guardadoFirmaEnCursoRef.current;
+              }
               if (guardadoEnCursoRef.current) {
                 await guardadoEnCursoRef.current;
               }
-              const { operationId } = await finalizarServicioCampo(
-                ultimoFormularioRef.current,
-                actorId,
-              );
+              if (esDrtRef.current) {
+                const actaFinal = sincronizarActaConFormulario(
+                  ultimaActaRef.current,
+                  ultimoFormularioRef.current,
+                  { nombre: tecnicoNombre, cargo: tecnicoCargo },
+                );
+                const parsedFinal = ActaServicioDrtSchema.parse(actaFinal);
+                const actaParaCierre: ActaServicioDrt = {
+                  ...parsedFinal,
+                  cerradaEnRevision: true,
+                  cerradoPor: tecnicoNombre,
+                  actualizadoEn: new Date().toISOString(),
+                  actualizadoPor: tecnicoNombre,
+                };
+                await finalizarServicioUnificado(
+                  ultimoFormularioRef.current,
+                  actaParaCierre,
+                  actorId,
+                  { encolarEstacionesIndividuales: true },
+                );
+              } else {
+                await finalizarServicioCampo(ultimoFormularioRef.current, actorId);
+              }
               finalizadoRef.current = true;
               setFinalizado(true);
 
@@ -568,7 +961,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       return;
     }
 
-    const ok = await guardarFormulario(ultimoFormularioRef.current);
+    const ok = await guardarFormulario(ultimoFormularioRef.current, ultimaActaRef.current);
     if (!ok) {
       Alert.alert(
         'No se pudo guardar',
@@ -624,7 +1017,19 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   };
 
   const errorPasoActual =
-    pasoActivo.clave !== 'fotos' ? erroresBloque[pasoActivo.clave] : undefined;
+    pasoActivo.clave in erroresBloque
+      ? erroresBloque[pasoActivo.clave as BloqueCierre]
+      : undefined;
+
+  const faltantesDrtPasoActual = useMemo(() => {
+    if (!esDrt || faltantesDrtVisibles.length === 0) return [];
+    return faltantesDrtVisibles.filter((f) => {
+      if (f.campo.startsWith('estacion.')) return false;
+      if (clavePasoDeFaltanteDrt(f) !== pasoActivo.clave) return false;
+      if (pasoActivo.clave === 'conformidad' && errorPasoActual) return false;
+      return true;
+    });
+  }, [esDrt, faltantesDrtVisibles, pasoActivo.clave, errorPasoActual]);
 
   const renderCuerpoPaso = () => {
     switch (pasoActivo.clave) {
@@ -657,13 +1062,32 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               </View>
               <View style={{ flex: 1 }}>
                 <SelectorHora
-              testID="selector-hora-fin"
-              label="Hora de término"
-              valor={formulario.horaFin}
-              onCambio={(h) => cambiar('horaFin', h)}
-            />
+                  testID="selector-hora-fin"
+                  label="Hora de término"
+                  valor={formulario.horaFin}
+                  error={esDrt ? errorDrtDe('horaTermino') : null}
+                  onCambio={(h) => cambiar('horaFin', h)}
+                />
               </View>
             </View>
+
+            {esDrt ? (
+              <View style={styles.campoLleno}>
+                <Text style={styles.labelInput}>Área tratada (m²) (*)</Text>
+                <CampoDecimal
+                  testID="input-area-tratada"
+                  style={[
+                    styles.inputTexto,
+                    errorDrtDe('areaTratadaM2') ? styles.inputConError : null,
+                  ]}
+                  editable={!estaBloqueada}
+                  valor={actaSincronizada.areaTratadaM2}
+                  onCambio={(n) => actualizarCampoActa((p) => ({ ...p, areaTratadaM2: n }))}
+                  placeholder="Ej. 1200"
+                  placeholderTextColor={TOKENS.placeholder}
+                />
+              </View>
+            ) : null}
 
             <Text style={styles.subtituloSeccion}>Personal que intervino (*)</Text>
             <View style={styles.contenedorChips}>
@@ -1119,6 +1543,94 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           </View>
         );
 
+      case 'drt_actividad':
+        return (
+          <PasoActividadDrt
+            actividad={actaSincronizada.actividad}
+            bloqueada={estaBloqueada}
+            onCambiarActividad={(act) => actualizarCampoActa((p) => ({ ...p, actividad: act }))}
+          />
+        );
+
+      case 'drt_cebos':
+        return (
+          <PasoCebosDrt
+            tipoCebo={actaSincronizada.tipoCebo}
+            cebosInstalados={actaSincronizada.cebosInstalados}
+            cebosConsumidos={actaSincronizada.cebosConsumidos}
+            cebosRepuestos={actaSincronizada.cebosRepuestos}
+            bloqueada={estaBloqueada}
+            conConsumoEstaciones={estacionesUi.metricasEstaciones.conConsumo}
+            totalConsumoGramos={estacionesUi.metricasEstaciones.totalConsumoGramos}
+            errorDe={errorDrtDe}
+            onCambiarTipoCebo={(tc) => actualizarCampoActa((p) => ({ ...p, tipoCebo: tc }))}
+            onCambiarCebosInstalados={(v) =>
+              actualizarCampoActa((p) => ({ ...p, cebosInstalados: v }))
+            }
+            onCambiarCebosConsumidos={(v) =>
+              actualizarCampoActa((p) => ({ ...p, cebosConsumidos: v }))
+            }
+            onCambiarCebosRepuestos={(v) =>
+              actualizarCampoActa((p) => ({ ...p, cebosRepuestos: v }))
+            }
+            onActualizarDesdePlanilla={estacionesUi.actualizarConteoDesdePlanilla}
+          />
+        );
+
+      case 'drt_trampas':
+        return (
+          <PasoTrampasDrt
+            tipoTrampa={actaSincronizada.tipoTrampa}
+            trampasInstaladas={actaSincronizada.trampasInstaladas}
+            trampasActivadas={actaSincronizada.trampasActivadas}
+            bloqueada={estaBloqueada}
+            errorDe={errorDrtDe}
+            onCambiarTipoTrampa={(tt) => actualizarCampoActa((p) => ({ ...p, tipoTrampa: tt }))}
+            onCambiarTrampasInstaladas={(v) =>
+              actualizarCampoActa((p) => ({ ...p, trampasInstaladas: v }))
+            }
+            onCambiarTrampasActivadas={(v) =>
+              actualizarCampoActa((p) => ({ ...p, trampasActivadas: v }))
+            }
+          />
+        );
+
+      case 'drt_especies':
+        return (
+          <PasoEspeciesDrt
+            roedoresDetectados={actaSincronizada.roedoresDetectados}
+            bloqueada={estaBloqueada}
+            onToggleEspecie={toggleEspecieRoedor}
+          />
+        );
+
+      case 'drt_estaciones':
+        return (
+          <PasoEstacionesDrt
+            primeraVisita={!!actaSincronizada.primeraVisita}
+            estaciones={actaSincronizada.planillaEstaciones}
+            bloqueada={estaBloqueada}
+            estacionSeleccionada={estacionesUi.estacionSeleccionada}
+            estacionActiva={estacionesUi.estacionActiva}
+            vecinas={estacionesUi.vecinas}
+            faltantesPorEstacion={estacionesUi.faltantesPorEstacion}
+            mensajesEstacionActiva={estacionesUi.mensajesEstacionActiva}
+            resumenEstaciones={estacionesUi.resumenEstaciones}
+            planos={planos}
+            planosDesactualizados={planosDesactualizados}
+            cantidadAgregar={estacionesUi.cantidadAgregar}
+            textoPosicion={estacionesUi.textoPosicion}
+            accionesEstacion={estacionesUi.accionesEstacion}
+            onTogglePrimeraVisita={estacionesUi.handleTogglePrimeraVisita}
+            onSeleccionarEstacion={estacionesUi.seleccionarEstacion}
+            onCambiarCantidadAgregar={estacionesUi.setCantidadAgregar}
+            onAgregarEstaciones={estacionesUi.agregarEstaciones}
+            onCopiarCeboATodas={estacionesUi.handleCopiarCeboATodas}
+            onLayoutCuerpo={estacionesUi.onLayoutCuerpoEstaciones}
+            onLayoutTarjeta={estacionesUi.onLayoutTarjetaEstacion}
+          />
+        );
+
       case 'fotos':
         return (
           <View style={styles.pasoCuerpo}>
@@ -1126,7 +1638,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               inspectionId={formulario.servicioId}
               fotos={formulario.fotos ?? []}
               actorId={usuario?.id}
-              archivosRepo={archivosRepo}
+              archivosRepo={repoArchivos}
               capturador={capturadorFotos}
               soloLectura={finalizado || !formulario.servicioId.trim()}
               onFotosChange={(fotosActualizadas) => cambiar('fotos', fotosActualizadas)}
@@ -1139,9 +1651,13 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           <View style={styles.pasoCuerpo}>
             <TouchableOpacity
               testID="toggle-responsable-no-disponible"
-              onPress={() =>
-                cambiar('responsableNoDisponible', !formulario.responsableNoDisponible)
-              }
+              onPress={() => {
+                const proximo = !formulario.responsableNoDisponible;
+                cambiar('responsableNoDisponible', proximo);
+                if (proximo && esDrtRef.current) {
+                  void limpiarArchivoFirmaDrt();
+                }
+              }}
               style={[
                 styles.itemDisponibilidad,
                 formulario.responsableNoDisponible && styles.itemDisponibilidadActivo,
@@ -1314,6 +1830,16 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             </View>
           ) : null}
 
+          {faltantesDrtPasoActual.length > 0 ? (
+            <View testID={`faltantes-paso-${pasoActivo.clave}`} style={styles.cajaErrorPaso}>
+              {faltantesDrtPasoActual.map((f) => (
+                <Text key={`${f.campo}-${f.mensaje}`} style={styles.textoErrorCampo}>
+                  • {f.etiqueta}: {f.mensaje}
+                </Text>
+              ))}
+            </View>
+          ) : null}
+
           {renderCuerpoPaso()}
         </ScrollView>
 
@@ -1380,8 +1906,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         firmanteCargo={formulario.firmanteCargo}
         onCancelar={() => setModalFirmaVisible(false)}
         onConfirmar={(firmaDataUri) => {
-          cambiar('firma', firmaDataUri);
-          setModalFirmaVisible(false);
+          void handleConfirmarFirma(firmaDataUri);
         }}
       />
     </View>
@@ -1548,6 +2073,10 @@ const styles = StyleSheet.create({
     fontSize: TOKENS.fs.cuerpo,
     ...fuente('400'),
     color: TOKENS.ink,
+  },
+  inputConError: {
+    borderColor: TOKENS.rojo,
+    borderWidth: 2,
   },
   inputArea: {
     minHeight: 80,

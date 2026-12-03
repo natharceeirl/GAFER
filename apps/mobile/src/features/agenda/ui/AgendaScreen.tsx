@@ -41,7 +41,6 @@ import { BarraSincronizacion } from '../../operaciones/ui/BarraSincronizacion';
 import { Button, AlertBanner } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
-import { clasificarTipoServicio } from '../../operaciones/model/formulario-campo';
 
 type VistaAgenda = 'MIS_VISITAS' | 'DISPONIBLES' | 'SEDES_ACTIVAS' | 'CERRADOS';
 
@@ -530,11 +529,7 @@ export const AgendaScreen: React.FC = () => {
           setModoFormularioCampo(false);
           refrescarServiciosCerrados();
         }}
-        onAbrirPlanillaDrt={() => {
-          setOrigenDrt('FORMULARIO');
-          setModoFormularioCampo(false);
-          setModoFormularioDrt(true);
-        }}
+        proyectoId={visitaSeleccionada?.proyectoId ?? sedeSeleccionada?.id}
       />
     );
   }
@@ -615,12 +610,11 @@ export const AgendaScreen: React.FC = () => {
               onPress={() => setModoFormularioCampo(true)}
               style={styles.botonAbrirActaDrt}
               accessibilityRole="button"
-              accessibilityLabel="Abrir formulario de campo"
+              accessibilityLabel="Continuar servicio en curso"
             >
-              <Text style={styles.textoBotonAbrirActaDrt}>Formulario</Text>
+              <Text style={styles.textoBotonAbrirActaDrt}>Continuar servicio</Text>
             </TouchableOpacity>
-            {!borrador.servicioTipo ||
-            clasificarTipoServicio(borrador.servicioTipo, borrador.configServicio?.tipoServicio) === 'DRT' ? (
+            {borrador.datosDrt && (!borrador.datosCampo || borrador.bloqueada) ? (
               <TouchableOpacity
                 testID="boton-abrir-acta-drt"
                 onPress={() => {
@@ -629,9 +623,15 @@ export const AgendaScreen: React.FC = () => {
                 }}
                 style={[styles.botonAbrirActaDrt, { backgroundColor: TOKENS.info }]}
                 accessibilityRole="button"
-                accessibilityLabel="Abrir acta de servicio DRT"
+                accessibilityLabel={
+                  borrador.bloqueada
+                    ? 'Ver acta de servicio DRT en solo lectura'
+                    : 'Abrir acta de servicio DRT guardada'
+                }
               >
-                <Text style={styles.textoBotonAbrirActaDrt}>Acta DRT</Text>
+                <Text style={styles.textoBotonAbrirActaDrt}>
+                  {borrador.bloqueada ? 'Ver acta DRT' : 'Acta DRT'}
+                </Text>
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity

@@ -17,31 +17,9 @@ import {
   ActaServicioDrt,
   ActaServicioDrtBorrador,
   ActaServicioDrtSchema,
-  ActividadDrt,
-  ActividadDrtSchema,
-  TipoCeboDrt,
-  TipoCeboDrtSchema,
-  TipoTrampaDrt,
-  TipoTrampaDrtSchema,
   EspecieRoedorDrt,
-  EspecieRoedorDrtSchema,
-  EstadoEstacionPlanilla,
-  ItemEstacionPlanilla,
-  PorcentajeConsumo,
-  EstadoFisicoEstacion,
-  FotoEvidenciaDrt,
   OperacionSyncSchema,
 } from '@gafer/contracts';
-import {
-  crearEstacionDrt,
-  aplicarPrimeraVisita,
-  actualizarConsumoEstacion,
-  actualizarEstadoEstacion,
-  actualizarCantidadGramosEstacion,
-  actualizarEstadoFisicoEstacion,
-  copiarCeboALote,
-  validarEstacionesPlanilla,
-} from '../model/estaciones-drt';
 import { MAX_TAMANO_FOTO_BYTES } from '../model/fotos-compresion';
 import { formatearDetalleBorrador } from '../model/trabajo-colaborativo';
 import { ArchivosLocalRepository } from '../model/archivos-local.repository';
@@ -51,11 +29,8 @@ import { GaleriaEvidenciasFotos } from './GaleriaEvidenciasFotos';
 import { BarraSincronizacion } from './BarraSincronizacion';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import { useBorradorStore } from '../model/use-borrador-store';
-import { Button, AlertBanner, ChipGroup, OpcionChip, ScreenHeader, SelectorFecha, SelectorHora } from '../../../shared/ui';
-import { CampoDecimal, numeroOVacio } from './drt/CampoDecimal';
-import { AccionesEstacion, EstacionCard } from './drt/EstacionCard';
-import { TableroEstaciones } from './drt/TableroEstaciones';
-import type { ResumenEstaciones } from './drt/estaciones-ui';
+import { Button, AlertBanner, ScreenHeader, SelectorFecha, SelectorHora } from '../../../shared/ui';
+import { CampoDecimal } from './drt/CampoDecimal';
 import { calcularFaltantes, type Faltante } from '../model/acta-faltantes';
 import { prellenarActaDesdeFormulario } from '../model/acta-prellenado';
 import { ProgresoPasos } from './pasos/ProgresoPasos';
@@ -68,6 +43,14 @@ import {
   tituloDelPaso,
   type PasoActa,
 } from './drt/pasos';
+import {
+  PasoActividadDrt,
+  PasoCebosDrt,
+  PasoEspeciesDrt,
+  PasoEstacionesDrt,
+  PasoTrampasDrt,
+  useEstacionesDrt,
+} from './drt/pasos/index';
 import { fuente } from '../../../shared/theme/tipografia';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { MobileApiClient } from '../../../shared/api/api-client';
@@ -84,64 +67,12 @@ interface FormularioDrtScreenProps {
   capturadorFotos?: CapturadorFotosPort;
 }
 
-const LABELS_ACTIVIDAD: Record<ActividadDrt, string> = {
-  EVALUACION: 'Evaluación',
-  INSTALACION: 'Instalación',
-  MONITOREO: 'Monitoreo',
-  EMERGENCIA: 'Emergencia',
-};
-
-const LABELS_CEBO: Record<TipoCeboDrt, string> = {
-  BLOQUE_5G: 'Bloque 5g',
-  BLOQUE_10G: 'Bloque 10g',
-  PELLETS: 'Pellets',
-  PASTA: 'Pasta',
-  LIQUIDO: 'Líquido',
-  NINGUNO: 'Ninguno',
-};
-
-const LABELS_TRAMPA: Record<TipoTrampaDrt, string> = {
-  MECANICA: 'Mecánica',
-  PEGATINA: 'Pegatina',
-  JAULA: 'Jaula',
-  NINGUNA: 'Ninguna',
-};
-
-const LABELS_ROEDOR: Record<EspecieRoedorDrt, string> = {
-  R_RATTUS: 'R. rattus (Tejado)',
-  R_NORVEGICUS: 'R. norvegicus (Alcantarilla)',
-  MUS_MUSCULUS: 'Mus musculus (Casero)',
-};
-
-const OPCIONES_CEBO: OpcionChip<TipoCeboDrt>[] = TipoCeboDrtSchema.options.map((tc) => ({
-  valor: tc,
-  etiqueta: LABELS_CEBO[tc],
-}));
-
-type CantidadTexto = '1' | '5' | '10';
-const OPCIONES_CANTIDAD: OpcionChip<CantidadTexto>[] = [
-  { valor: '1', etiqueta: '1' },
-  { valor: '5', etiqueta: '5' },
-  { valor: '10', etiqueta: '10' },
-];
-
 function fechaActualIso(): string {
   const d = new Date();
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
-}
-
-/** Texto de un campo numérico: vacío mientras el técnico no lo haya llenado. */
-function textoNumero(valor: number | undefined): string {
-  return valor === undefined ? '' : String(valor);
-}
-
-/** Entero de un campo de conteo: solo dígitos, sin decimales ni signos; undefined si está vacío. */
-function enteroOVacio(texto: string): number | undefined {
-  const digitos = texto.replace(/\D/g, '');
-  return digitos === '' ? undefined : Number(digitos);
 }
 
 function horaActualIso(): string {
@@ -271,11 +202,6 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   const tecnicoNombre = usuario ? `${usuario.nombres} ${usuario.apellidos}` : 'Técnico Operador';
   const tecnicoCargo = usuario?.cargo;
 
-  const metaActualizacionEstacion = () => ({
-    actualizadoEn: new Date().toISOString(),
-    actualizadoPor: tecnicoNombre,
-  });
-
   // Guarda el acta en SQLite. Devuelve false si no quedó en disco (el store expone el error).
   const guardarActa = useCallback(
     async (actaAGuardar: ActaServicioDrtBorrador): Promise<boolean> => {
@@ -374,46 +300,6 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     });
     return () => sub.remove();
   }, [handleVolver]);
-
-  // Resumen en vivo de estaciones de la planilla
-  const metricasEstaciones = useMemo(() => {
-    let sinActividad = 0;
-    let conConsumo = 0;
-    let sinAcceso = 0;
-    let extraviada = 0;
-    let totalConsumoGramos = 0;
-    let totalRepuestoGramos = 0;
-
-    for (const est of acta.planillaEstaciones) {
-      if (est.estado === 'SIN_ACTIVIDAD') sinActividad++;
-      else if (est.estado === 'CON_CONSUMO') {
-        conConsumo++;
-        totalConsumoGramos += est.consumoGramos || 0;
-        totalRepuestoGramos += est.cantidadReposicion ?? est.repuestoGramos ?? 0;
-      } else if (est.estado === 'SIN_ACCESO') sinAcceso++;
-      else if (est.estado === 'EXTRAVIADA') extraviada++;
-    }
-
-    return {
-      total: acta.planillaEstaciones.length,
-      sinActividad,
-      conConsumo,
-      sinAcceso,
-      extraviada,
-      totalConsumoGramos,
-      totalRepuestoGramos,
-    };
-  }, [acta.planillaEstaciones]);
-
-  // Sincronizar automáticamente conteos de cebos si el técnico usa la planilla
-  const actualizarConteoDesdePlanilla = () => {
-    if (estaBloqueadaRef.current) return;
-    setActa((prev) => ({
-      ...prev,
-      cebosConsumidos: metricasEstaciones.conConsumo,
-      cebosRepuestos: metricasEstaciones.conConsumo,
-    }));
-  };
 
   const handleGuardarBorradorManual = async () => {
     if (estaBloqueadaRef.current) {
@@ -642,253 +528,11 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     });
   };
 
-  // Mutadores de primera visita y planilla §5.1 (con marca temporal y autor para LWW §8.2)
-  const handleTogglePrimeraVisita = (esPrimera: boolean) => {
-    if (estaBloqueadaRef.current) return;
-    const meta = metaActualizacionEstacion();
-    setActa((prev) => {
-      const estacionesActualizadas = aplicarPrimeraVisita(
-        prev.planillaEstaciones,
-        esPrimera,
-        { tipoCebo: prev.tipoCebo },
-        meta,
-      );
-      return {
-        ...prev,
-        primeraVisita: esPrimera,
-        actividad: esPrimera ? 'INSTALACION' : (prev.actividad === 'INSTALACION' ? 'MONITOREO' : prev.actividad),
-        planillaEstaciones: estacionesActualizadas,
-      };
-    });
-  };
-
-  const handleCopiarCeboATodas = () => {
-    if (estaBloqueadaRef.current) return;
-    if (acta.planillaEstaciones.length === 0) return;
-    const ref = acta.planillaEstaciones[0];
-    const tipoCebo = ref.tipoCebo || acta.tipoCebo;
-    // Solo se replica lo que el técnico ya declaró en la primera estación: no se completa nada por defecto.
-    if (!tipoCebo || !ref.cantidadGramos || !ref.lote?.trim() || !ref.vencimiento) {
-      Alert.alert(
-        'Complete la primera estación',
-        'Indique tipo de cebo, gramos, lote y vencimiento de la primera estación antes de replicarlos a las demás.',
-      );
-      return;
-    }
-    const cebo = {
-      tipoCebo,
-      cantidadGramos: ref.cantidadGramos,
-      lote: ref.lote,
-      vencimiento: ref.vencimiento,
-    };
-    const meta = metaActualizacionEstacion();
-
-    setActa((prev) => ({
-      ...prev,
-      planillaEstaciones: copiarCeboALote(prev.planillaEstaciones, cebo, meta),
-    }));
-
-    Alert.alert(
-      'Cebo replicado',
-      `Se aplicó la formulación (${LABELS_CEBO[cebo.tipoCebo as TipoCeboDrt] ?? cebo.tipoCebo}, ${cebo.cantidadGramos} g, lote ${cebo.lote}, venc. ${cebo.vencimiento}) a todas las estaciones.`,
-    );
-  };
-
-  const cambiarEstadoEstacion = (numero: number, nuevoEstado: EstadoEstacionPlanilla) => {
-    if (estaBloqueadaRef.current) return;
-    const meta = metaActualizacionEstacion();
-    setActa((prev) => ({
-      ...prev,
-      planillaEstaciones: prev.planillaEstaciones.map((est) =>
-        est.numero === numero ? actualizarEstadoEstacion(est, nuevoEstado, meta) : est,
-      ),
-    }));
-  };
-
-  const cambiarConsumoPorcentaje = (numero: number, huboConsumo: boolean, porcentaje?: PorcentajeConsumo) => {
-    if (estaBloqueadaRef.current) return;
-    const meta = metaActualizacionEstacion();
-    setActa((prev) => ({
-      ...prev,
-      planillaEstaciones: prev.planillaEstaciones.map((est) =>
-        est.numero === numero ? actualizarConsumoEstacion(est, huboConsumo, porcentaje, meta) : est,
-      ),
-    }));
-  };
-
-  // Texto que el técnico escribe en cada coordenada; la posición solo se guarda cuando están las dos (no se inventan ceros).
-  const [posicionTexto, setPosicionTexto] = useState<Record<number, { x?: string; y?: string }>>({});
-
-  const textoPosicion = (est: ItemEstacionPlanilla, eje: 'x' | 'y'): string =>
-    posicionTexto[est.numero]?.[eje] ?? textoNumero(est.posicion?.[eje]);
-
-  const cambiarPosicionEstacion = (est: ItemEstacionPlanilla, eje: 'x' | 'y', texto: string) => {
-    if (estaBloqueadaRef.current) return;
-    const meta = metaActualizacionEstacion();
-    const escrito = { ...posicionTexto[est.numero], [eje]: texto };
-    setPosicionTexto((prev) => ({ ...prev, [est.numero]: escrito }));
-    const x = numeroOVacio(escrito.x ?? textoNumero(est.posicion?.x));
-    const y = numeroOVacio(escrito.y ?? textoNumero(est.posicion?.y));
-    setActa((prev) => ({
-      ...prev,
-      planillaEstaciones: prev.planillaEstaciones.map((e) => {
-        if (e.numero !== est.numero) return e;
-        const { posicion: _anterior, ...resto } = e;
-        return x !== undefined && y !== undefined ? { ...resto, posicion: { x, y }, ...meta } : { ...resto, ...meta };
-      }),
-    }));
-  };
-
-  const cambiarCantidadGramosEstacion = (numero: number, gramos: number) => {
-    if (estaBloqueadaRef.current) return;
-    const meta = metaActualizacionEstacion();
-    setActa((prev) => ({
-      ...prev,
-      planillaEstaciones: prev.planillaEstaciones.map((est) =>
-        est.numero === numero ? actualizarCantidadGramosEstacion(est, gramos, meta) : est,
-      ),
-    }));
-  };
-
-  const cambiarEstadoFisico = (numero: number, estadoFisico: EstadoFisicoEstacion) => {
-    if (estaBloqueadaRef.current) return;
-    const meta = metaActualizacionEstacion();
-    setActa((prev) => ({
-      ...prev,
-      planillaEstaciones: prev.planillaEstaciones.map((est) =>
-        est.numero === numero ? actualizarEstadoFisicoEstacion(est, estadoFisico, undefined, meta) : est,
-      ),
-    }));
-  };
-
-  /** Elegir de nuevo el mismo plano lo quita: la estación puede quedar sin plano, nada se asigna solo. */
-  const cambiarPlanoEstacion = (est: ItemEstacionPlanilla, planoId: string | undefined) => {
-    if (estaBloqueadaRef.current) return;
-    const meta = metaActualizacionEstacion();
-    setActa((prev) => ({
-      ...prev,
-      planillaEstaciones: prev.planillaEstaciones.map((e) => {
-        if (e.numero !== est.numero) return e;
-        const { planoId: _anterior, ...resto } = e;
-        return planoId ? { ...resto, planoId, ...meta } : { ...resto, ...meta };
-      }),
-    }));
-  };
-
-  const cambiarDatoEstacion = <K extends keyof ItemEstacionPlanilla>(
-    numero: number,
-    campo: K,
-    valor: ItemEstacionPlanilla[K],
-  ) => {
-    if (estaBloqueadaRef.current) return;
-    const meta = metaActualizacionEstacion();
-    setActa((prev) => ({
-      ...prev,
-      planillaEstaciones: prev.planillaEstaciones.map((est) =>
-        est.numero === numero ? { ...est, [campo]: valor, ...meta } : est,
-      ),
-    }));
-  };
-
-  const cambiarConsumoEstacion = (numero: number, gramos: number) => {
-    if (estaBloqueadaRef.current) return;
-    const valorSeguro = Number.isFinite(gramos) && gramos >= 0 ? gramos : 0;
-    const meta = metaActualizacionEstacion();
-    setActa((prev) => ({
-      ...prev,
-      planillaEstaciones: prev.planillaEstaciones.map((est) =>
-        est.numero === numero ? { ...est, consumoGramos: valorSeguro, ...meta } : est,
-      ),
-    }));
-  };
-
-  const cambiarRepuestoEstacion = (numero: number, gramos: number) => {
-    if (estaBloqueadaRef.current) return;
-    const valorSeguro = Number.isFinite(gramos) && gramos >= 0 ? gramos : 0;
-    const meta = metaActualizacionEstacion();
-    setActa((prev) => ({
-      ...prev,
-      planillaEstaciones: prev.planillaEstaciones.map((est) =>
-        est.numero === numero
-          ? { ...est, repuestoGramos: valorSeguro, cantidadReposicion: valorSeguro, ...meta }
-          : est,
-      ),
-    }));
-  };
-
-  const cambiarNotaEstacion = (numero: number, observaciones: string) => {
-    if (estaBloqueadaRef.current) return;
-    const meta = metaActualizacionEstacion();
-    setActa((prev) => ({
-      ...prev,
-      planillaEstaciones: prev.planillaEstaciones.map((est) =>
-        est.numero === numero ? { ...est, observaciones, ...meta } : est,
-      ),
-    }));
-  };
-
-  const agregarEstaciones = (cantidad = 1) => {
-    if (estaBloqueadaRef.current) return;
-    const ultima = ultimaActaRef.current.planillaEstaciones;
-    setEstacionSeleccionada((ultima.length > 0 ? ultima[ultima.length - 1].numero : 0) + 1);
-    const meta = metaActualizacionEstacion();
-    setActa((prev) => {
-      const actuales = [...prev.planillaEstaciones];
-      const ultimoNumero = actuales.length > 0 ? actuales[actuales.length - 1].numero : 0;
-      const ref = actuales[0];
-      const nuevas: ItemEstacionPlanilla[] = [];
-      for (let i = 1; i <= cantidad; i++) {
-        nuevas.push(
-          crearEstacionDrt(ultimoNumero + i, {
-            esInstalacion: !!prev.primeraVisita,
-            ...meta,
-          }),
-        );
-      }
-      return {
-        ...prev,
-        planillaEstaciones: [...actuales, ...nuevas],
-      };
-    });
-  };
-
-  // Acciones de la estación con identidad estable: la tarjeta memoizada no se redibuja por cambios ajenos.
-  const accionesRef = useRef<AccionesEstacion | null>(null);
-  accionesRef.current = {
-    cambiarDato: cambiarDatoEstacion,
-    cambiarEstado: cambiarEstadoEstacion,
-    cambiarPorcentaje: (numero, porcentaje) => cambiarConsumoPorcentaje(numero, true, porcentaje),
-    cambiarGramosBase: cambiarCantidadGramosEstacion,
-    cambiarEstadoFisico,
-    cambiarConsumo: cambiarConsumoEstacion,
-    cambiarRepuesto: cambiarRepuestoEstacion,
-    cambiarNota: cambiarNotaEstacion,
-    cambiarPlano: cambiarPlanoEstacion,
-    cambiarPosicion: cambiarPosicionEstacion,
-  };
-  const accionesEstacion = useMemo<AccionesEstacion>(
-    () => ({
-      cambiarDato: (numero, campo, valor) => accionesRef.current?.cambiarDato(numero, campo, valor),
-      cambiarEstado: (numero, estado) => accionesRef.current?.cambiarEstado(numero, estado),
-      cambiarPorcentaje: (numero, p) => accionesRef.current?.cambiarPorcentaje(numero, p),
-      cambiarGramosBase: (numero, g) => accionesRef.current?.cambiarGramosBase(numero, g),
-      cambiarEstadoFisico: (numero, ef) => accionesRef.current?.cambiarEstadoFisico(numero, ef),
-      cambiarConsumo: (numero, g) => accionesRef.current?.cambiarConsumo(numero, g),
-      cambiarRepuesto: (numero, g) => accionesRef.current?.cambiarRepuesto(numero, g),
-      cambiarNota: (numero, t) => accionesRef.current?.cambiarNota(numero, t),
-      cambiarPlano: (est, planoId) => accionesRef.current?.cambiarPlano(est, planoId),
-      cambiarPosicion: (est, eje, t) => accionesRef.current?.cambiarPosicion(est, eje, t),
-    }),
-    [],
-  );
-
   // ---- Faltantes, secciones plegables y tablero de estaciones (GAF-117, GAF-119)
   const [intentoFinalizar, setIntentoFinalizar] = useState(false);
   const [paso, setPaso] = useState(1);
   const [visitados, setVisitados] = useState<Record<number, boolean>>({ 1: true });
   const [listaPasosAbierta, setListaPasosAbierta] = useState(false);
-  const [estacionSeleccionada, setEstacionSeleccionada] = useState<number | null>(null);
-  const [cantidadAgregar, setCantidadAgregar] = useState(1);
   const scrollRef = useRef<ScrollView>(null);
 
   const faltantes = useMemo(() => calcularFaltantes(acta), [acta]);
@@ -899,6 +543,16 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     [faltantes, visitados, intentoFinalizar],
   );
 
+  const estacionesUi = useEstacionesDrt({
+    acta,
+    setActa,
+    estaBloqueadaRef,
+    tecnicoNombre,
+    faltantes,
+    faltantesVisibles,
+    scrollRef,
+  });
+
   // Cada paso empieza arriba del todo.
   useEffect(() => {
     try {
@@ -908,88 +562,6 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     }
   }, [paso]);
 
-  // Datos que faltan por estación (siempre, no solo tras intentar finalizar: el tablero marca las incompletas).
-  const faltantesPorEstacion = useMemo(() => {
-    const cuenta = new Map<number, number>();
-    for (const f of faltantes) {
-      const m = /^estacion\.(\d+)$/.exec(f.campo);
-      if (m) cuenta.set(Number(m[1]), (cuenta.get(Number(m[1])) ?? 0) + 1);
-    }
-    return cuenta;
-  }, [faltantes]);
-
-  const estacionActiva = useMemo(
-    () => acta.planillaEstaciones.find((e) => e.numero === estacionSeleccionada) ?? null,
-    [acta.planillaEstaciones, estacionSeleccionada],
-  );
-  const vecinas = useMemo(() => {
-    const lista = acta.planillaEstaciones;
-    const i = lista.findIndex((e) => e.numero === estacionSeleccionada);
-    return {
-      anterior: i > 0 ? lista[i - 1].numero : null,
-      siguiente: i >= 0 && i < lista.length - 1 ? lista[i + 1].numero : null,
-    };
-  }, [acta.planillaEstaciones, estacionSeleccionada]);
-  const mensajesEstacionActiva = useMemo(
-    () => faltantesVisibles.filter((f) => f.campo === `estacion.${estacionSeleccionada}`).map((f) => f.mensaje),
-    [faltantesVisibles, estacionSeleccionada],
-  );
-  // Los estados cuentan solo estaciones completas; las incompletas solo suman en "incompletas".
-  const resumenEstaciones = useMemo<ResumenEstaciones>(() => {
-    const r: ResumenEstaciones = {
-      total: acta.planillaEstaciones.length,
-      intactas: 0,
-      conConsumo: 0,
-      sinAcceso: 0,
-      extraviadas: 0,
-      incompletas: 0,
-    };
-    for (const est of acta.planillaEstaciones) {
-      if (faltantesPorEstacion.has(est.numero)) {
-        r.incompletas++;
-      } else if (est.estado === 'SIN_ACTIVIDAD') r.intactas++;
-      else if (est.estado === 'CON_CONSUMO') r.conConsumo++;
-      else if (est.estado === 'SIN_ACCESO') r.sinAcceso++;
-      else if (est.estado === 'EXTRAVIADA') r.extraviadas++;
-    }
-    return r;
-  }, [acta.planillaEstaciones, faltantesPorEstacion]);
-
-  // Estación elegida por defecto: la primera incompleta (o la primera). Si la elegida deja de existir, se vuelve a elegir.
-  useEffect(() => {
-    const lista = acta.planillaEstaciones;
-    if (lista.length === 0) {
-      if (estacionSeleccionada !== null) setEstacionSeleccionada(null);
-      return;
-    }
-    if (estacionSeleccionada === null || !lista.some((e) => e.numero === estacionSeleccionada)) {
-      setEstacionSeleccionada((lista.find((e) => faltantesPorEstacion.has(e.numero)) ?? lista[0]).numero);
-    }
-  }, [acta.planillaEstaciones, estacionSeleccionada, faltantesPorEstacion]);
-
-  // Lleva la tarjeta de la estación elegida al borde superior (el tablero puede ser largo). La posición viene de
-  // onLayout del envoltorio de la tarjeta, que es hijo directo del cuerpo del paso (cuya posición también se mide).
-  const yTarjetaEstacion = useRef<number | null>(null);
-  const yCuerpoPaso = useRef(0);
-  const desplazarATarjetaEstacion = useCallback(() => {
-    setTimeout(() => {
-      try {
-        const y = yTarjetaEstacion.current;
-        if (y === null) return;
-        scrollRef.current?.scrollTo({ y: Math.max(0, yCuerpoPaso.current + y - 8), animated: true });
-      } catch {
-        // Sin ScrollView montado la estación queda elegida igual; solo no se desplaza la pantalla.
-      }
-    }, 80);
-  }, []);
-
-  const seleccionarEstacion = useCallback(
-    (numero: number) => {
-      setEstacionSeleccionada(numero);
-      desplazarATarjetaEstacion();
-    },
-    [desplazarATarjetaEstacion],
-  );
   const errorDe = (campo: string): string | null => faltantesVisibles.find((f) => f.campo === campo)?.mensaje ?? null;
 
   const irAlPaso = useCallback((numero: number) => {
@@ -1002,7 +574,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   const irAFaltante = (f: Faltante, destino: number) => {
     irAlPaso(destino);
     const estacion = /^estacion\.(\d+)$/.exec(f.campo);
-    if (estacion) seleccionarEstacion(Number(estacion[1]));
+    if (estacion) estacionesUi.seleccionarEstacion(Number(estacion[1]));
   };
 
   /** "Ir al siguiente": el próximo paso (hacia delante, dando la vuelta) que tiene datos pendientes. */
@@ -1102,313 +674,80 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
 
       case 2:
         return (
-          <View style={styles.pasoCuerpo}>
-            <View style={styles.chipsContenedor}>
-              {ActividadDrtSchema.options.map((act) => {
-                const seleccionado = acta.actividad === act;
-                return (
-                  <TouchableOpacity
-                    key={`act-${act}`}
-                    testID={`chip-actividad-${act}`}
-                    disabled={estaBloqueada}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: seleccionado, disabled: estaBloqueada }}
-                    style={[styles.chip, seleccionado && styles.chipActivo, estaBloqueada && styles.controlBloqueado]}
-                    onPress={() => actualizarCampoActa((p) => ({ ...p, actividad: act }))}
-                  >
-                    <Text style={[styles.chipTexto, seleccionado && styles.chipTextoActivo]}>
-                      {LABELS_ACTIVIDAD[act]}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
+          <PasoActividadDrt
+            actividad={acta.actividad}
+            bloqueada={estaBloqueada}
+            onCambiarActividad={(act) => actualizarCampoActa((p) => ({ ...p, actividad: act }))}
+          />
         );
 
       case 3:
         return (
-          <View style={styles.pasoCuerpo}>
-            <Text style={styles.campoEtiqueta}>Formulación de cebo</Text>
-            <View style={styles.chipsContenedor}>
-              {TipoCeboDrtSchema.options.map((tc) => {
-                const seleccionado = acta.tipoCebo === tc;
-                return (
-                  <TouchableOpacity
-                    key={`cebo-${tc}`}
-                    disabled={estaBloqueada}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: seleccionado, disabled: estaBloqueada }}
-                    style={[styles.chip, seleccionado && styles.chipActivo, estaBloqueada && styles.controlBloqueado]}
-                    onPress={() => actualizarCampoActa((p) => ({ ...p, tipoCebo: tc }))}
-                  >
-                    <Text style={[styles.chipTexto, seleccionado && styles.chipTextoActivo]}>
-                      {LABELS_CEBO[tc]}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <View style={styles.filaInputs}>
-              <View style={styles.columnaInput}>
-                <Text style={styles.campoEtiqueta}>Instalados</Text>
-                <TextInput
-                  style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado, errorDe('cebosInstalados') ? styles.inputConError : null]}
-                  editable={!estaBloqueada}
-                  value={textoNumero(acta.cebosInstalados)}
-                  keyboardType="number-pad"
-                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, cebosInstalados: enteroOVacio(t) }))}
-                />
-              </View>
-              <View style={styles.columnaInput}>
-                <Text style={styles.campoEtiqueta}>Consumidos</Text>
-                <TextInput
-                  style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado, errorDe('cebosConsumidos') ? styles.inputConError : null]}
-                  editable={!estaBloqueada}
-                  value={textoNumero(acta.cebosConsumidos)}
-                  keyboardType="number-pad"
-                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, cebosConsumidos: enteroOVacio(t) }))}
-                />
-              </View>
-              <View style={styles.columnaInput}>
-                <Text style={styles.campoEtiqueta}>Repuestos</Text>
-                <TextInput
-                  style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado, errorDe('cebosRepuestos') ? styles.inputConError : null]}
-                  editable={!estaBloqueada}
-                  value={textoNumero(acta.cebosRepuestos)}
-                  keyboardType="number-pad"
-                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, cebosRepuestos: enteroOVacio(t) }))}
-                />
-              </View>
-            </View>
-            {metricasEstaciones.conConsumo > 0 ? (
-              <TouchableOpacity
-                style={[styles.botonAutoSuma, estaBloqueada && styles.controlBloqueado]}
-                disabled={estaBloqueada}
-                accessibilityRole="button"
-                accessibilityLabel="Actualizar conteo de cebos con la suma de la planilla"
-                onPress={actualizarConteoDesdePlanilla}
-              >
-                <Text style={styles.textoAutoSuma}>
-                  Actualizar con suma de planilla ({metricasEstaciones.conConsumo} consumos / {metricasEstaciones.totalConsumoGramos} g)
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
+          <PasoCebosDrt
+            tipoCebo={acta.tipoCebo}
+            cebosInstalados={acta.cebosInstalados}
+            cebosConsumidos={acta.cebosConsumidos}
+            cebosRepuestos={acta.cebosRepuestos}
+            bloqueada={estaBloqueada}
+            conConsumoEstaciones={estacionesUi.metricasEstaciones.conConsumo}
+            totalConsumoGramos={estacionesUi.metricasEstaciones.totalConsumoGramos}
+            errorDe={errorDe}
+            onCambiarTipoCebo={(tc) => actualizarCampoActa((p) => ({ ...p, tipoCebo: tc }))}
+            onCambiarCebosInstalados={(v) => actualizarCampoActa((p) => ({ ...p, cebosInstalados: v }))}
+            onCambiarCebosConsumidos={(v) => actualizarCampoActa((p) => ({ ...p, cebosConsumidos: v }))}
+            onCambiarCebosRepuestos={(v) => actualizarCampoActa((p) => ({ ...p, cebosRepuestos: v }))}
+            onActualizarDesdePlanilla={estacionesUi.actualizarConteoDesdePlanilla}
+          />
         );
 
       case 4:
         return (
-          <View style={styles.pasoCuerpo}>
-            <Text style={styles.campoEtiqueta}>Tipo de trampa</Text>
-            <View style={styles.chipsContenedor}>
-              {TipoTrampaDrtSchema.options.map((tt) => {
-                const seleccionado = acta.tipoTrampa === tt;
-                return (
-                  <TouchableOpacity
-                    key={`trampa-${tt}`}
-                    disabled={estaBloqueada}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: seleccionado, disabled: estaBloqueada }}
-                    style={[styles.chip, seleccionado && styles.chipActivo, estaBloqueada && styles.controlBloqueado]}
-                    onPress={() => actualizarCampoActa((p) => ({ ...p, tipoTrampa: tt }))}
-                  >
-                    <Text style={[styles.chipTexto, seleccionado && styles.chipTextoActivo]}>
-                      {LABELS_TRAMPA[tt]}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <View style={styles.filaInputs}>
-              <View style={styles.columnaInput}>
-                <Text style={styles.campoEtiqueta}>Trampas instaladas</Text>
-                <TextInput
-                  style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado, errorDe('trampasInstaladas') ? styles.inputConError : null]}
-                  editable={!estaBloqueada}
-                  value={textoNumero(acta.trampasInstaladas)}
-                  keyboardType="number-pad"
-                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, trampasInstaladas: enteroOVacio(t) }))}
-                />
-              </View>
-              <View style={styles.columnaInput}>
-                <Text style={styles.campoEtiqueta}>Trampas activadas</Text>
-                <TextInput
-                  style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado, errorDe('trampasActivadas') ? styles.inputConError : null]}
-                  editable={!estaBloqueada}
-                  value={textoNumero(acta.trampasActivadas)}
-                  keyboardType="number-pad"
-                  onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, trampasActivadas: enteroOVacio(t) }))}
-                />
-              </View>
-            </View>
-          </View>
+          <PasoTrampasDrt
+            tipoTrampa={acta.tipoTrampa}
+            trampasInstaladas={acta.trampasInstaladas}
+            trampasActivadas={acta.trampasActivadas}
+            bloqueada={estaBloqueada}
+            errorDe={errorDe}
+            onCambiarTipoTrampa={(tt) => actualizarCampoActa((p) => ({ ...p, tipoTrampa: tt }))}
+            onCambiarTrampasInstaladas={(v) => actualizarCampoActa((p) => ({ ...p, trampasInstaladas: v }))}
+            onCambiarTrampasActivadas={(v) => actualizarCampoActa((p) => ({ ...p, trampasActivadas: v }))}
+          />
         );
 
       case 5:
         return (
-          <View style={styles.pasoCuerpo}>
-            <Text style={styles.instruccionTexto}>Seleccione las especies identificadas durante la inspección.</Text>
-            <View style={styles.chipsContenedor}>
-              {EspecieRoedorDrtSchema.options.map((esp) => {
-                const marcada = acta.roedoresDetectados.includes(esp);
-                return (
-                  <TouchableOpacity
-                    key={`esp-${esp}`}
-                    disabled={estaBloqueada}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: marcada, disabled: estaBloqueada }}
-                    style={[styles.chip, marcada && styles.chipActivo, estaBloqueada && styles.controlBloqueado]}
-                    onPress={() => toggleEspecieRoedor(esp)}
-                  >
-                    <Text style={[styles.chipTexto, marcada && styles.chipTextoActivo]}>
-                      {marcada ? '✓ ' : '+ '}
-                      {LABELS_ROEDOR[esp]}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
+          <PasoEspeciesDrt
+            roedoresDetectados={acta.roedoresDetectados}
+            bloqueada={estaBloqueada}
+            onToggleEspecie={toggleEspecieRoedor}
+          />
         );
 
       case 6:
         return (
-          <View style={styles.pasoCuerpo} onLayout={(e) => { yCuerpoPaso.current = e.nativeEvent.layout.y; }}>
-            {/* Selector de Primera Visita (Instalación Inicial) */}
-            <View style={styles.contenedorPrimeraVisita}>
-              <View style={styles.filaPrimeraVisita}>
-                <Text style={styles.etiquetaPrimeraVisita}>Tipo de visita:</Text>
-                <View style={styles.chipsContenedorCompacto}>
-                  <TouchableOpacity
-                    testID="chip-primera-visita-false"
-                    disabled={estaBloqueada}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: !acta.primeraVisita, disabled: estaBloqueada }}
-                    style={[
-                      styles.chipCompacto,
-                      !acta.primeraVisita && styles.chipCompactoActivoVerde,
-                      estaBloqueada && styles.controlBloqueado,
-                    ]}
-                    onPress={() => handleTogglePrimeraVisita(false)}
-                  >
-                    <Text
-                      style={[
-                        styles.chipCompactoTexto,
-                        !acta.primeraVisita && styles.chipCompactoTextoActivo,
-                      ]}
-                    >
-                      Monitoreo / regular
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    testID="chip-primera-visita-true"
-                    disabled={estaBloqueada}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: !!acta.primeraVisita, disabled: estaBloqueada }}
-                    style={[
-                      styles.chipCompacto,
-                      acta.primeraVisita && styles.chipCompactoActivoVerde,
-                      estaBloqueada && styles.controlBloqueado,
-                    ]}
-                    onPress={() => handleTogglePrimeraVisita(true)}
-                  >
-                    <Text
-                      style={[
-                        styles.chipCompactoTexto,
-                        acta.primeraVisita && styles.chipCompactoTextoActivo,
-                      ]}
-                    >
-                      Primera visita (instalación)
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              {acta.primeraVisita ? (
-                <View style={styles.bannerPrimeraVisita}>
-                  <Text style={styles.bannerPrimeraVisitaTexto}>
-                    Modo instalación inicial: se instalan estaciones y se registra cebo, lote, vencimiento y estado físico. No se evalúa consumo.
-                  </Text>
-                </View>
-              ) : null}
-
-            </View>
-
-            {/* Tablero: una casilla por estación; la elegida se edita debajo */}
-            {acta.planillaEstaciones.length > 0 ? (
-              <TableroEstaciones
-                estaciones={acta.planillaEstaciones}
-                faltantesPorEstacion={faltantesPorEstacion}
-                seleccionada={estacionSeleccionada}
-                primeraVisita={!!acta.primeraVisita}
-                resumen={resumenEstaciones}
-                onSeleccionar={seleccionarEstacion}
-              />
-            ) : null}
-            {estacionActiva ? (
-              <View onLayout={(e) => { yTarjetaEstacion.current = e.nativeEvent.layout.y; }}>
-                <EstacionCard
-                  est={estacionActiva}
-                  total={acta.planillaEstaciones.length}
-                  anteriorNumero={vecinas.anterior}
-                  siguienteNumero={vecinas.siguiente}
-                  onSeleccionar={seleccionarEstacion}
-                  bloqueada={estaBloqueada}
-                  esPrimera={!!acta.primeraVisita || !!estacionActiva.esInstalacion}
-                  faltantes={faltantesPorEstacion.get(estacionActiva.numero) ?? 0}
-                  mensajes={mensajesEstacionActiva}
-                  opcionesCebo={OPCIONES_CEBO}
-                  planos={planos}
-                  planosDesactualizados={planosDesactualizados}
-                  textoX={textoPosicion(estacionActiva, 'x')}
-                  textoY={textoPosicion(estacionActiva, 'y')}
-                  acciones={accionesEstacion}
-                />
-              </View>
-            ) : null}
-            <View style={styles.panelAgregarEstaciones}>
-              <Text style={styles.agregarEstacionesTitulo}>¿Cuántas estaciones desea agregar?</Text>
-              <View style={styles.agregarEstacionesFila}>
-                <ChipGroup
-                  opciones={OPCIONES_CANTIDAD}
-                  valor={String(cantidadAgregar) as CantidadTexto}
-                  onCambio={(c) => setCantidadAgregar(Number(c))}
-                  accesibleEtiqueta="Cantidad de estaciones a agregar"
-                  testIDPrefix="cantidad-agregar"
-                  deshabilitado={estaBloqueada}
-                />
-              </View>
-              <TouchableOpacity
-                testID="boton-agregar-estacion-1"
-                disabled={estaBloqueada}
-                accessibilityRole="button"
-                style={[styles.botonAgregarEstacionGrande, estaBloqueada && styles.controlBloqueado]}
-                onPress={() => agregarEstaciones(cantidadAgregar)}
-              >
-                <Text style={styles.textoBotonAgregarGrande}>
-                  ＋ Agregar {cantidadAgregar === 1 ? '1 estación' : `${cantidadAgregar} estaciones`}
-                </Text>
-              </TouchableOpacity>
-              {acta.planillaEstaciones.length > 0 ? (
-                <View>
-              {/* Botón rápido para replicar cebo a todas las estaciones */}
-              <TouchableOpacity
-                disabled={estaBloqueada}
-                accessibilityRole="button"
-                accessibilityLabel="Replicar cebo, lote y vencimiento de la primera estación a todas"
-                style={[styles.botonCopiarCebo, estaBloqueada && styles.controlBloqueado]}
-                onPress={handleCopiarCeboATodas}
-              >
-                <Text style={styles.textoBotonCopiarCebo}>Replicar cebo, lote y vencimiento a todas</Text>
-              </TouchableOpacity>
-                </View>
-              ) : null}
-            </View>
-
-          </View>
+          <PasoEstacionesDrt
+            primeraVisita={!!acta.primeraVisita}
+            estaciones={acta.planillaEstaciones}
+            bloqueada={estaBloqueada}
+            estacionSeleccionada={estacionesUi.estacionSeleccionada}
+            estacionActiva={estacionesUi.estacionActiva}
+            vecinas={estacionesUi.vecinas}
+            faltantesPorEstacion={estacionesUi.faltantesPorEstacion}
+            mensajesEstacionActiva={estacionesUi.mensajesEstacionActiva}
+            resumenEstaciones={estacionesUi.resumenEstaciones}
+            planos={planos}
+            planosDesactualizados={planosDesactualizados}
+            cantidadAgregar={estacionesUi.cantidadAgregar}
+            textoPosicion={estacionesUi.textoPosicion}
+            accionesEstacion={estacionesUi.accionesEstacion}
+            onTogglePrimeraVisita={estacionesUi.handleTogglePrimeraVisita}
+            onSeleccionarEstacion={estacionesUi.seleccionarEstacion}
+            onCambiarCantidadAgregar={estacionesUi.setCantidadAgregar}
+            onAgregarEstaciones={estacionesUi.agregarEstaciones}
+            onCopiarCeboATodas={estacionesUi.handleCopiarCeboATodas}
+            onLayoutCuerpo={estacionesUi.onLayoutCuerpoEstaciones}
+            onLayoutTarjeta={estacionesUi.onLayoutTarjetaEstacion}
+          />
         );
 
       case 7:

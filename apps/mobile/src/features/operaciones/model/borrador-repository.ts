@@ -496,6 +496,54 @@ export class BorradorRepository {
   }
 
   /**
+   * Guarda de forma durable y atómica tanto el formulario de campo como el acta DRT
+   * en una única transacción SQLite (flujo unificado DRT).
+   */
+  async guardarUnificado(
+    formulario: FormularioCampo,
+    acta: ActaServicioDrtBorrador,
+    metadata?: MetadataBorrador,
+  ): Promise<BorradorInspeccion> {
+    const ahora = new Date().toISOString();
+    const guardadoPor: GuardadoPorBorrador = {
+      tecnicoId: metadata?.tecnicoId ?? metadata?.usuarioId,
+      nombre:
+        metadata?.tecnicoNombre ??
+        acta.actualizadoPor ??
+        acta.firmas?.personalResponsableNombre,
+      cargo: metadata?.tecnicoCargo ?? acta.firmas?.personalResponsableCargo,
+    };
+    const actaConMetadata: ActaServicioDrtBorrador = {
+      ...acta,
+      actualizadoEn: ahora,
+      actualizadoPor:
+        metadata?.tecnicoNombre ??
+        acta.actualizadoPor ??
+        acta.firmas?.personalResponsableNombre,
+    };
+    const observaciones =
+      formulario.observacionesLibre ||
+      (formulario.observaciones.length > 0 ? formulario.observaciones.join('. ') : '') ||
+      acta.resultadosRecomendaciones ||
+      '';
+
+    return this.guardarFormulario({
+      servicioId: formulario.servicioId,
+      usuarioId: metadata?.usuarioId,
+      clienteRazonSocial: metadata?.clienteRazonSocial ?? formulario.clienteRazon,
+      sedeNombre: metadata?.sedeNombre ?? formulario.proyectoNombre,
+      numeroOrden: metadata?.numeroOrden,
+      servicioTipo: metadata?.servicioTipo ?? formulario.servicioEtiqueta,
+      observaciones,
+      datosCampo: formulario,
+      datosDrt: actaConMetadata,
+      configServicio: metadata?.configServicio,
+      guardadoPor,
+      bloquear: Boolean(acta.cerradaEnRevision),
+    });
+  }
+
+  /**
    * Upsert del formulario de un borrador (acta DRT y/o formulario de campo).
    * Fusiona `datos_json` dentro de la misma transacción exclusiva para que `datosDrt`,
    * `datosCampo` y `configServicio` coexistan sin sobrescribirse destructivamente.
@@ -768,6 +816,106 @@ export class BorradorRepository {
     ], 'datosCampo', aCerrarInspeccionPayload(cerrado));
 
     return { operationId };
+  }
+
+  /**
+   * Finaliza de forma atómica un servicio DRT unificado: valida el formulario general Y el acta DRT,
+   * encola en una sola transacción las estaciones individuales (`REGISTRO_ESTACION`), el acta
+   * (`REGISTRO_SERVICIO_DRT`) y el formulario de campo (`REGISTRO_SERVICIO_CAMPO`), y elimina el
+   * borrador local para dejar el celular listo para el siguiente servicio.
+   */
+  async finalizarYEncolarUnificado(
+    formulario: FormularioCampo,
+    acta: ActaServicioDrtBorrador,
+    usuarioId: string,
+    deviceId = 'device-mobile-local',
+    opciones?: { encolarEstacionesIndividuales?: boolean },
+  ): Promise<{
+    operationIdCampo: string;
+    operationIdDrt: string;
+    estacionesOperacionesIds?: string[];
+  }> {
+    const ahora = new Date().toISOString();
+    const cerrado = cerrarFormulario(formulario, usuarioId, ahora);
+    const parsedActa = ActaServicioDrtSchema.parse(acta);
+    const actaCerrada: ActaServicioDrt = {
+      ...parsedActa,
+      cerradaEnRevision: true,
+      cerradoPor: parsedActa.cerradoPor || parsedActa.firmas.personalResponsableNombre,
+      actualizadoEn: parsedActa.actualizadoEn || ahora,
+    };
+
+    const operacionesEstaciones: OperacionSync[] = [];
+    if (opciones?.encolarEstacionesIndividuales && actaCerrada.planillaEstaciones.length > 0) {
+      for (const est of actaCerrada.planillaEstaciones) {
+        const estOpId = generarUuid();
+        const payloadEstacion = construirPayloadEstacionSync(est, Boolean(actaCerrada.primeraVisita));
+        const opEstacion: OperacionSync = OperacionSyncSchema.parse({
+          operationId: estOpId,
+          tipo: 'REGISTRO_ESTACION',
+          agregadoId: actaCerrada.servicioId,
+          actorId: usuarioId,
+          clienteTimestamp: ahora,
+          payload: payloadEstacion as unknown as Record<string, unknown>,
+        });
+        operacionesEstaciones.push(opEstacion);
+      }
+    }
+
+    const operationIdDrt = generarUuid();
+    const opDrt: OperacionSync = OperacionSyncSchema.parse({
+      operationId: operationIdDrt,
+      tipo: 'REGISTRO_SERVICIO_DRT',
+      agregadoId: actaCerrada.servicioId,
+      actorId: usuarioId,
+      clienteTimestamp: ahora,
+      payload: actaCerrada as unknown as Record<string, unknown>,
+    });
+
+    const operationIdCampo = generarUuid();
+    const opCampo: OperacionSync = OperacionSyncSchema.parse({
+      operationId: operationIdCampo,
+      tipo: 'REGISTRO_SERVICIO_CAMPO',
+      agregadoId: cerrado.servicioId,
+      actorId: usuarioId,
+      clienteTimestamp: ahora,
+      payload: cerrado as unknown as Record<string, unknown>,
+    });
+
+    await this.getDb().withExclusiveTransactionAsync(async (tx) => {
+      const outbox = new OutboxQueue(tx);
+      for (const opEst of operacionesEstaciones) {
+        await outbox.encolar(opEst, {
+          deviceId,
+          aggregateType: 'ESTACION_CONTROL',
+          priority: 'NORMAL',
+        });
+      }
+      await outbox.encolar(opDrt, {
+        deviceId,
+        aggregateType: 'SERVICIO_DRT',
+        priority: 'HIGH',
+      });
+      await outbox.encolar(opCampo, {
+        deviceId,
+        aggregateType: 'INSPECCION_CAMPO',
+        priority: 'HIGH',
+      });
+
+      await tx.runAsync(
+        `DELETE FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`,
+        [cerrado.servicioId, usuarioId],
+      );
+    });
+
+    return {
+      operationIdCampo,
+      operationIdDrt,
+      estacionesOperacionesIds:
+        operacionesEstaciones.length > 0
+          ? operacionesEstaciones.map((op) => op.operationId)
+          : undefined,
+    };
   }
 
   /**

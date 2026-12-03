@@ -74,6 +74,12 @@ interface BorradorStore {
   actualizarDrt: (acta: ActaServicioDrtBorrador, metadata?: MetadataBorrador) => Promise<boolean>;
   /** Guarda el formulario de campo en disco y luego lo muestra. Devuelve false si no se pudo guardar. */
   actualizarCampo: (formulario: FormularioCampo, metadata?: MetadataBorrador) => Promise<boolean>;
+  /** Guarda formulario de campo y acta DRT juntos en una sola transacción SQLite. */
+  actualizarUnificado: (
+    formulario: FormularioCampo,
+    acta: ActaServicioDrtBorrador,
+    metadata?: MetadataBorrador,
+  ) => Promise<boolean>;
   /** Fusiona de forma atómica un acta remota (LWW) en SQLite y refresca el borrador activo en memoria (§8.2). */
   fusionarBorradorRemoto: (
     servicioId: string,
@@ -91,6 +97,16 @@ interface BorradorStore {
     opciones?: { encolarEstacionesIndividuales?: boolean },
   ) => Promise<{ operationId: string; estacionesOperacionesIds?: string[] }>;
   finalizarServicioCampo: (formulario: FormularioCampo, usuarioId: string) => Promise<{ operationId: string }>;
+  finalizarServicioUnificado: (
+    formulario: FormularioCampo,
+    acta: ActaServicioDrtBorrador,
+    usuarioId: string,
+    opciones?: { encolarEstacionesIndividuales?: boolean },
+  ) => Promise<{
+    operationIdCampo: string;
+    operationIdDrt: string;
+    estacionesOperacionesIds?: string[];
+  }>;
   marcarComoPendienteDeSincronizar: () => void;
   restaurarBorrador: (borrador: BorradorInspeccion | null) => void;
   /**
@@ -212,6 +228,25 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     }
   },
 
+  actualizarUnificado: async (formulario, acta, metadata) => {
+    const revisionPropia = ++revisionEstado;
+    try {
+      const repo = new BorradorRepository();
+      const persistido = await repo.guardarUnificado(formulario, acta, {
+        ...metadata,
+        usuarioId: metadata?.usuarioId ?? get().borrador?.usuarioId,
+      });
+      if (revisionEstado !== revisionPropia) {
+        return true;
+      }
+      set({ borrador: persistido, errorPersistencia: null });
+      return true;
+    } catch (error) {
+      set({ errorPersistencia: describirError(error) });
+      return false;
+    }
+  },
+
   fusionarBorradorRemoto: async (servicioId, actaRemota, metadata) => {
     const revisionPropia = ++revisionEstado;
     try {
@@ -296,6 +331,27 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     revisionEstado += 1;
     set({
       borrador: restante,
+      colaEnvioPendiente: true,
+      errorPersistencia: null,
+    });
+
+    return resultado;
+  },
+
+  finalizarServicioUnificado: async (formulario, acta, usuarioId, opciones) => {
+    revisionEstado += 1;
+    const repo = new BorradorRepository();
+    const resultado = await repo.finalizarYEncolarUnificado(
+      formulario,
+      acta,
+      usuarioId,
+      undefined,
+      opciones,
+    );
+
+    revisionEstado += 1;
+    set({
+      borrador: null,
       colaEnvioPendiente: true,
       errorPersistencia: null,
     });

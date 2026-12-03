@@ -1,0 +1,206 @@
+import React from 'react';
+import { Text, TouchableOpacity, View } from 'react-native';
+import type { ItemEstacionPlanilla } from '@gafer/contracts';
+import { ChipGroup } from '../../../../../shared/ui';
+import { AccionesEstacion, EstacionCard, PlanoOpcion } from '../EstacionCard';
+import { TableroEstaciones } from '../TableroEstaciones';
+import type { ResumenEstaciones } from '../estaciones-ui';
+import {
+  CantidadTexto,
+  OPCIONES_CANTIDAD,
+  OPCIONES_CEBO,
+  pasosDrtStyles as styles,
+} from './constantes';
+
+export interface PasoEstacionesDrtProps {
+  primeraVisita: boolean;
+  estaciones: readonly ItemEstacionPlanilla[];
+  bloqueada: boolean;
+  estacionSeleccionada: number | null;
+  estacionActiva: ItemEstacionPlanilla | null;
+  vecinas: { anterior: number | null; siguiente: number | null };
+  faltantesPorEstacion: ReadonlyMap<number, number>;
+  mensajesEstacionActiva: readonly string[];
+  resumenEstaciones: ResumenEstaciones;
+  planos: readonly PlanoOpcion[];
+  planosDesactualizados: boolean;
+  cantidadAgregar: number;
+  textoPosicion: (est: ItemEstacionPlanilla, eje: 'x' | 'y') => string;
+  accionesEstacion: AccionesEstacion;
+  onTogglePrimeraVisita: (esPrimera: boolean) => void;
+  onSeleccionarEstacion: (numero: number) => void;
+  onCambiarCantidadAgregar: (cantidad: number) => void;
+  onAgregarEstaciones: (cantidad: number) => void;
+  onCopiarCeboATodas: () => void;
+  onLayoutCuerpo: (y: number) => void;
+  onLayoutTarjeta: (y: number) => void;
+}
+
+export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
+  primeraVisita,
+  estaciones,
+  bloqueada,
+  estacionSeleccionada,
+  estacionActiva,
+  vecinas,
+  faltantesPorEstacion,
+  mensajesEstacionActiva,
+  resumenEstaciones,
+  planos,
+  planosDesactualizados,
+  cantidadAgregar,
+  textoPosicion,
+  accionesEstacion,
+  onTogglePrimeraVisita,
+  onSeleccionarEstacion,
+  onCambiarCantidadAgregar,
+  onAgregarEstaciones,
+  onCopiarCeboATodas,
+  onLayoutCuerpo,
+  onLayoutTarjeta,
+}) => (
+  <View
+    style={styles.pasoCuerpo}
+    onLayout={(e) => {
+      onLayoutCuerpo(e.nativeEvent.layout.y);
+    }}
+  >
+    {/* Selector de Primera Visita (Instalación Inicial) */}
+    <View style={styles.contenedorPrimeraVisita}>
+      <View style={styles.filaPrimeraVisita}>
+        <Text style={styles.etiquetaPrimeraVisita}>Tipo de visita:</Text>
+        <View style={styles.chipsContenedorCompacto}>
+          <TouchableOpacity
+            testID="chip-primera-visita-false"
+            disabled={bloqueada}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: !primeraVisita, disabled: bloqueada }}
+            style={[
+              styles.chipCompacto,
+              !primeraVisita && styles.chipCompactoActivoVerde,
+              bloqueada && styles.controlBloqueado,
+            ]}
+            onPress={() => onTogglePrimeraVisita(false)}
+          >
+            <Text
+              style={[
+                styles.chipCompactoTexto,
+                !primeraVisita && styles.chipCompactoTextoActivo,
+              ]}
+            >
+              Monitoreo / regular
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="chip-primera-visita-true"
+            disabled={bloqueada}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: primeraVisita, disabled: bloqueada }}
+            style={[
+              styles.chipCompacto,
+              primeraVisita && styles.chipCompactoActivoVerde,
+              bloqueada && styles.controlBloqueado,
+            ]}
+            onPress={() => onTogglePrimeraVisita(true)}
+          >
+            <Text
+              style={[
+                styles.chipCompactoTexto,
+                primeraVisita && styles.chipCompactoTextoActivo,
+              ]}
+            >
+              Primera visita (instalación)
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {primeraVisita ? (
+        <View style={styles.bannerPrimeraVisita}>
+          <Text style={styles.bannerPrimeraVisitaTexto}>
+            Modo instalación inicial: se instalan estaciones y se registra cebo, lote, vencimiento y
+            estado físico. No se evalúa consumo.
+          </Text>
+        </View>
+      ) : null}
+    </View>
+
+    {/* Tablero: una casilla por estación; la elegida se edita debajo */}
+    {estaciones.length > 0 ? (
+      <TableroEstaciones
+        estaciones={estaciones}
+        faltantesPorEstacion={faltantesPorEstacion}
+        seleccionada={estacionSeleccionada}
+        primeraVisita={primeraVisita}
+        resumen={resumenEstaciones}
+        onSeleccionar={onSeleccionarEstacion}
+      />
+    ) : null}
+
+    {estacionActiva ? (
+      <View
+        onLayout={(e) => {
+          onLayoutTarjeta(e.nativeEvent.layout.y);
+        }}
+      >
+        <EstacionCard
+          est={estacionActiva}
+          total={estaciones.length}
+          anteriorNumero={vecinas.anterior}
+          siguienteNumero={vecinas.siguiente}
+          onSeleccionar={onSeleccionarEstacion}
+          bloqueada={bloqueada}
+          esPrimera={primeraVisita || !!estacionActiva.esInstalacion}
+          faltantes={faltantesPorEstacion.get(estacionActiva.numero) ?? 0}
+          mensajes={mensajesEstacionActiva}
+          opcionesCebo={OPCIONES_CEBO}
+          planos={planos}
+          planosDesactualizados={planosDesactualizados}
+          textoX={textoPosicion(estacionActiva, 'x')}
+          textoY={textoPosicion(estacionActiva, 'y')}
+          acciones={accionesEstacion}
+        />
+      </View>
+    ) : null}
+
+    <View style={styles.panelAgregarEstaciones}>
+      <Text style={styles.agregarEstacionesTitulo}>¿Cuántas estaciones desea agregar?</Text>
+      <View style={styles.agregarEstacionesFila}>
+        <ChipGroup
+          opciones={OPCIONES_CANTIDAD}
+          valor={String(cantidadAgregar) as CantidadTexto}
+          onCambio={(c) => onCambiarCantidadAgregar(Number(c))}
+          accesibleEtiqueta="Cantidad de estaciones a agregar"
+          testIDPrefix="cantidad-agregar"
+          deshabilitado={bloqueada}
+        />
+      </View>
+      <TouchableOpacity
+        testID="boton-agregar-estacion-1"
+        disabled={bloqueada}
+        accessibilityRole="button"
+        style={[styles.botonAgregarEstacionGrande, bloqueada && styles.controlBloqueado]}
+        onPress={() => onAgregarEstaciones(cantidadAgregar)}
+      >
+        <Text style={styles.textoBotonAgregarGrande}>
+          ＋ Agregar {cantidadAgregar === 1 ? '1 estación' : `${cantidadAgregar} estaciones`}
+        </Text>
+      </TouchableOpacity>
+      {estaciones.length > 0 ? (
+        <View>
+          <TouchableOpacity
+            disabled={bloqueada}
+            accessibilityRole="button"
+            accessibilityLabel="Replicar cebo, lote y vencimiento de la primera estación a todas"
+            style={[styles.botonCopiarCebo, bloqueada && styles.controlBloqueado]}
+            onPress={onCopiarCeboATodas}
+          >
+            <Text style={styles.textoBotonCopiarCebo}>
+              Replicar cebo, lote y vencimiento a todas
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+    </View>
+  </View>
+);

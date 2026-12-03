@@ -61,7 +61,7 @@ async function prepararBorrador(opciones?: {
     clienteRazonSocial: 'ALICORP S.A.A.',
     sedeNombre: 'PLANTA_CALLAO',
     numeroOrden: opciones?.numeroOrden ?? 'ORD-2026-001',
-    servicioTipo: opciones?.servicioTipo ?? 'DESINSECTACION Y DESRATIZACION',
+    servicioTipo: opciones?.servicioTipo ?? 'DESINSECTACION',
     configServicio: opciones?.configServicio,
   });
 }
@@ -153,14 +153,12 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     });
 
     // Sin códigos internos ni términos técnicos en lo que ve el técnico.
-    expect(testRuntime.getTextContent()).not.toMatch(/§|C1\d|SQLite|Durable/);
+    expect(testRuntime.getTextContent()).not.toMatch(/§|\bC1\d\b|SQLite|Durable/);
     expect(testRuntime.getTextContent()).toContain('Guardar borrador');
-    // F4: servicio combinado DRT ofrece botón de planilla DRT en la lista de pasos
+    // F4: servicio combinado DRT muestra los 13 pasos unificados (8 base + 5 DRT) sin certificado
     abrirListaPasos(testRuntime);
-    expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).not.toBeNull();
-    // F5: requiereCertificado: false tiene 8 pasos (sin paso de Certificado)
-    expect(testRuntime.queryByTestId('paso-fila-8')).not.toBeNull();
-    expect(testRuntime.queryByTestId('paso-fila-9')).toBeNull();
+    expect(testRuntime.queryByTestId('paso-fila-13')).not.toBeNull();
+    expect(testRuntime.queryByTestId('paso-fila-14')).toBeNull();
 
     // F5: equipo autorizado fuera de la semilla renderizado y seleccionable en Paso 2
     (testRuntime.getByTestId('paso-fila-2').props.onPress as () => void)();
@@ -409,7 +407,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     const base = crearFormularioCampo({
       cliente: { razonSocial: 'Cliente Demo' },
       sede: { nombre: 'Sede Demo' },
-      servicio: { id: SERVICIO_UUID, tipo: 'Inspección', requiereCertificado: false },
+      servicio: { id: SERVICIO_UUID, tipo: 'DESINSECTACION', requiereCertificado: false },
       tecnicoNombre: 'Juan Perez',
       tecnicoId: TECNICO_UUID,
     });
@@ -692,6 +690,273 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       abrirListaPasos(testRuntime);
       expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-3'))).toContain('Completo');
       expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-5'))).toContain('Falta 1 dato');
+    });
+  });
+
+  describe('flujo unificado DRT (13 pasos, una sola firma y un solo Finalizar servicio)', () => {
+    const textoProgreso = () =>
+      testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'));
+
+    it('muestra 13 pasos (8 + 5 DRT) y Área tratada en Paso 1 solo para DRT; no-DRT mantiene 8 pasos', async () => {
+      await prepararBorrador({
+        servicioTipo: 'DESRATIZACION',
+        configServicio: { requiereCertificado: false },
+      });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+      expect(textoProgreso()).toBe('Paso 1 de 13 · Datos del servicio');
+      expect(testRuntime.queryByTestId('input-area-tratada')).not.toBeNull();
+
+      abrirListaPasos(testRuntime);
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-6'))).toContain(
+        'Diagnóstico y hallazgos',
+      );
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-7'))).toContain(
+        'Actividad',
+      );
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-8'))).toContain('Cebos');
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-9'))).toContain(
+        'Trampas',
+      );
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-10'))).toContain(
+        'Especies',
+      );
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-11'))).toContain(
+        'Estaciones',
+      );
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-12'))).toContain(
+        'Fotos de evidencia',
+      );
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-13'))).toContain(
+        'Conformidad y firma',
+      );
+      expect(testRuntime.queryByTestId('paso-fila-14')).toBeNull();
+
+      testRuntime.unmount();
+      await prepararBorrador({
+        servicioId: 'd3333333-3333-4000-8000-000000000003',
+        servicioTipo: 'DESINSECTACION',
+        configServicio: { requiereCertificado: false },
+      });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+      expect(textoProgreso()).toBe('Paso 1 de 8 · Datos del servicio');
+      expect(testRuntime.queryByTestId('input-area-tratada')).toBeNull();
+    });
+
+    it('una sola firma y una sola galería de fotos llenan formulario y acta sin duplicar archivos, y Paso 1 espeja los datos generales del acta', async () => {
+      await prepararBorrador({
+        servicioTipo: 'DESRATIZACION',
+        configServicio: {
+          requiereCertificado: false,
+          insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id],
+          equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[0].id],
+        },
+      });
+      const fs = new MemoryFilesystemAdapter();
+      const archivosRepo = new ArchivosLocalRepository(undefined, fs);
+      const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0xff, 0xd9]);
+      const capturadorFotos: CapturadorFotosPort = {
+        capturarDesdeCamara: vi.fn(async () => ({
+          uri: 'file:///camera/drt_unificada.jpg',
+          nombre: 'drt_unificada.jpg',
+          mimeType: 'image/jpeg',
+          buffer: jpeg,
+        })),
+        seleccionarDeGaleria: vi.fn(async () => null),
+      };
+
+      testRuntime.render(FormularioCampoScreen, {
+        onVolver: vi.fn(),
+        archivosRepo,
+        capturadorFotos,
+      });
+
+      // Paso 1: Área tratada (m²)
+      (testRuntime.getByTestId('input-area-tratada').props.onChangeText as (t: string) => void)(
+        '1250',
+      );
+
+      // Paso 12: Una sola foto de evidencia
+      irAlPaso(testRuntime, 12);
+      await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
+
+      // Paso 13: Una sola firma del cliente
+      irAlPaso(testRuntime, 13);
+      (testRuntime.getByTestId('input-firmante-nombre').props.onChangeText as (t: string) => void)(
+        'Rosa Mendoza',
+      );
+      (testRuntime.getByTestId('input-firmante-cargo').props.onChangeText as (t: string) => void)(
+        'Supervisora de Calidad',
+      );
+      (testRuntime.getByTestId('boton-firmar-cliente').props.onPress as () => void)();
+      const lienzo = testRuntime.getByTestId('lienzo-firma');
+      (lienzo.props.onPanResponderGrant as (e: unknown) => void)({
+        nativeEvent: { locationX: 15, locationY: 60 },
+      });
+      (lienzo.props.onPanResponderMove as (e: unknown) => void)({
+        nativeEvent: { locationX: 140, locationY: 30 },
+      });
+      (lienzo.props.onPanResponderRelease as () => void)();
+      (testRuntime.getByTestId('boton-confirmar-firma').props.onPress as () => void)();
+      await flushMicrotasks(20);
+
+      // Guardar borrador y verificar ambos modelos en SQLite
+      await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+      const enDisco = await new BorradorRepository().obtenerPorServicioId(
+        SERVICIO_UUID,
+        TECNICO_UUID,
+      );
+
+      // Datos generales espejados desde Paso 1
+      expect(enDisco?.datosDrt?.clienteRazonSocial).toBe('ALICORP S.A.A.');
+      expect(enDisco?.datosDrt?.sedeDireccion).toBe('PLANTA_CALLAO');
+      expect(enDisco?.datosDrt?.fecha).toBe(enDisco?.datosCampo?.fecha);
+      expect(enDisco?.datosDrt?.horaInicio).toBe(enDisco?.datosCampo?.horaInicio);
+      expect(enDisco?.datosDrt?.areaTratadaM2).toBe(1250);
+
+      // Fotos compartidas: referenciadas en ambos, pero 1 solo archivo en files_local y 1 solo REGISTRO_ARCHIVO
+      expect(enDisco?.datosCampo?.fotos).toHaveLength(1);
+      expect(enDisco?.datosDrt?.fotos).toHaveLength(1);
+      expect(enDisco?.datosDrt?.fotos[0].id).toBe(enDisco?.datosCampo?.fotos[0].id);
+      expect(await archivosRepo.listarPorInspeccion(SERVICIO_UUID, 'PHOTO')).toHaveLength(1);
+
+      // Firma compartida: 1 firma en ambos + 1 archivo SIGNATURE en files_local
+      expect(esFirmaDataUriValida(enDisco?.datosCampo?.firma)).toBe(true);
+      expect(enDisco?.datosDrt?.firmas.clienteConformidadNombre).toBe('Rosa Mendoza');
+      expect(enDisco?.datosDrt?.firmas.clienteConformidadCargo).toBe('Supervisora de Calidad');
+      expect(enDisco?.datosDrt?.firmas.personalResponsableNombre).toBe('Juan Perez');
+      expect(enDisco?.datosDrt?.firmas.firmaArchivoId).toBeTruthy();
+      expect(await archivosRepo.listarPorInspeccion(SERVICIO_UUID, 'SIGNATURE')).toHaveLength(1);
+    });
+
+    it('Finalizar servicio valida ambos formularios, navega al paso DRT faltante y al completar encola estaciones, DRT y campo en orden', async () => {
+      const insumoId = INSUMOS_CATALOGO_SEMILLA[1].id;
+      const base = crearFormularioCampo({
+        cliente: { razonSocial: 'ALICORP S.A.A.' },
+        sede: { nombre: 'PLANTA_CALLAO' },
+        servicio: {
+          id: SERVICIO_UUID,
+          tipo: 'DESRATIZACION',
+          tipoServicio: 'DRT',
+          requiereCertificado: false,
+          insumosAutorizados: [insumoId],
+          equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[0].id],
+        },
+        fecha: '2026-04-15',
+        horaInicio: '08:00',
+        horaFin: '09:30',
+        tecnicoNombre: 'Juan Perez',
+        tecnicoId: TECNICO_UUID,
+      });
+      await prepararBorrador({
+        servicioTipo: 'DESRATIZACION',
+        configServicio: {
+          tipoServicio: 'DRT',
+          requiereCertificado: false,
+          insumosAutorizados: [insumoId],
+          equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[0].id],
+        },
+      });
+      await useBorradorStore.getState().actualizarCampo(
+        {
+          ...base,
+          insumos: base.insumos.map((i) => ({
+            ...i,
+            aplicado: true,
+            lote: 'L-100',
+            vencimiento: '2027-06-15',
+            cantidad: '10',
+            zonas: 'Perímetro',
+          })),
+          temperatura: '22',
+          humedad: '60',
+          viento: '8',
+          estadoGeneral: 'Bueno',
+          nivelInfestacion: 'Bajo',
+          responsableNoDisponible: true,
+        },
+        { usuarioId: TECNICO_UUID },
+      );
+
+      const onVolver = vi.fn();
+      testRuntime.render(FormularioCampoScreen, { onVolver });
+
+      // Llenar Área tratada en Paso 1, pero dejar Actividad/Cebos/Trampas vacíos y pulsar Finalizar en Paso 13
+      (testRuntime.getByTestId('input-area-tratada').props.onChangeText as (t: string) => void)(
+        '800',
+      );
+      irAlPaso(testRuntime, 13);
+      (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
+      await flushMicrotasks();
+
+      // Debe saltar al Paso 7 (Actividad DRT) sin abrir Alert de confirmación
+      expect(textoProgreso()).toBe('Paso 7 de 13 · Actividad');
+      expect(testRuntime.queryByTestId('faltantes-paso-drt_actividad')).not.toBeNull();
+      expect(rnTools.alertMock).not.toHaveBeenCalled();
+
+      // Completar Actividad (7), Cebos (8), Trampas (9) y 1 Estación (11)
+      (testRuntime.getByTestId('chip-actividad-MONITOREO').props.onPress as () => void)();
+
+      irAlPaso(testRuntime, 8);
+      (testRuntime.getByTestId('chip-cebo-BLOQUE_10G').props.onPress as () => void)();
+      (testRuntime.getByTestId('input-cebos-instalados').props.onChangeText as (t: string) => void)(
+        '10',
+      );
+      (testRuntime.getByTestId('input-cebos-consumidos').props.onChangeText as (t: string) => void)(
+        '0',
+      );
+      (testRuntime.getByTestId('input-cebos-repuestos').props.onChangeText as (t: string) => void)(
+        '0',
+      );
+
+      irAlPaso(testRuntime, 9);
+      (testRuntime.getByTestId('chip-trampa-NINGUNA').props.onPress as () => void)();
+      (testRuntime.getByTestId('input-trampas-instaladas').props.onChangeText as (t: string) => void)(
+        '0',
+      );
+      (testRuntime.getByTestId('input-trampas-activadas').props.onChangeText as (t: string) => void)(
+        '0',
+      );
+
+      irAlPaso(testRuntime, 11);
+      (testRuntime.getByTestId('boton-agregar-estacion-1').props.onPress as () => void)();
+      (
+        testRuntime.getByTestId('chip-cebo-estacion-1-BLOQUE_10G').props.onPress as () => void
+      )();
+      (
+        testRuntime.getByTestId('input-gramos-base-estacion-1').props.onChangeText as (
+          t: string,
+        ) => void
+      )('20');
+      (
+        testRuntime.getByTestId('input-lote-estacion-1').props.onChangeText as (t: string) => void
+      )('L-EST-1');
+      (testRuntime.getByTestId('selector-vencimiento-1-abrir').props.onPress as () => void)();
+      (
+        testRuntime.getByTestId('chip-estado-fisico-estacion-1-BUENAS_CONDICIONES').props
+          .onPress as () => void
+      )();
+
+      // Ahora Finalizar servicio en Paso 13 debe abrir confirmación y encolar en orden
+      irAlPaso(testRuntime, 13);
+      (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
+      expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
+      const botones = rnTools.alertMock.mock.calls[0][2] as AlertButtonLike[];
+      await botones.find((b) => b.text === 'Finalizar servicio')!.onPress!();
+      await flushMicrotasks();
+
+      expect(useBorradorStore.getState().borrador).toBeNull();
+      const outbox = new OutboxQueue();
+      await outbox.inicializar();
+      const tipos = outbox
+        .obtenerPendientes()
+        .sort((a, b) => (a.aggregateSeq ?? 0) - (b.aggregateSeq ?? 0))
+        .map((r) => r.operacion.tipo);
+      expect(tipos).toEqual([
+        'REGISTRO_ESTACION',
+        'REGISTRO_SERVICIO_DRT',
+        'REGISTRO_SERVICIO_CAMPO',
+      ]);
     });
   });
 });

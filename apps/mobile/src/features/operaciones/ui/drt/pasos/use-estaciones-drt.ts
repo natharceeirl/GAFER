@@ -1,0 +1,471 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, ScrollView } from 'react-native';
+import type {
+  ActaServicioDrtBorrador,
+  EstadoEstacionPlanilla,
+  EstadoFisicoEstacion,
+  ItemEstacionPlanilla,
+  PorcentajeConsumo,
+  TipoCeboDrt,
+} from '@gafer/contracts';
+import {
+  actualizarCantidadGramosEstacion,
+  actualizarConsumoEstacion,
+  actualizarEstadoEstacion,
+  actualizarEstadoFisicoEstacion,
+  aplicarPrimeraVisita,
+  copiarCeboALote,
+  crearEstacionDrt,
+} from '../../../model/estaciones-drt';
+import type { Faltante } from '../../../model/acta-faltantes';
+import { numeroOVacio } from '../CampoDecimal';
+import type { AccionesEstacion } from '../EstacionCard';
+import type { ResumenEstaciones } from '../estaciones-ui';
+import { LABELS_CEBO, textoNumero } from './constantes';
+
+export interface UseEstacionesDrtParams {
+  acta: ActaServicioDrtBorrador;
+  setActa: React.Dispatch<React.SetStateAction<ActaServicioDrtBorrador>>;
+  estaBloqueadaRef: React.MutableRefObject<boolean>;
+  tecnicoNombre: string;
+  faltantes: readonly Faltante[];
+  faltantesVisibles: readonly Faltante[];
+  scrollRef: React.RefObject<ScrollView | null>;
+}
+
+/**
+ * Estado y mutadores compartidos de la planilla de estaciones DRT (tablero, tarjeta activa,
+ * primera visita, réplica de cebo, posiciones y scroll a tarjeta). Reutilizado por el flujo
+ * unificado en FormularioCampoScreen y por FormularioDrtScreen.
+ */
+export function useEstacionesDrt({
+  acta,
+  setActa,
+  estaBloqueadaRef,
+  tecnicoNombre,
+  faltantes,
+  faltantesVisibles,
+  scrollRef,
+}: UseEstacionesDrtParams) {
+  const [estacionSeleccionada, setEstacionSeleccionada] = useState<number | null>(null);
+  const [cantidadAgregar, setCantidadAgregar] = useState(1);
+  const [posicionTexto, setPosicionTexto] = useState<Record<number, { x?: string; y?: string }>>({});
+  const yTarjetaEstacion = useRef<number | null>(null);
+  const yCuerpoPaso = useRef(0);
+  const ultimaActaRef = useRef(acta);
+  ultimaActaRef.current = acta;
+
+  const metaActualizacionEstacion = useCallback(
+    () => ({
+      actualizadoEn: new Date().toISOString(),
+      actualizadoPor: tecnicoNombre,
+    }),
+    [tecnicoNombre],
+  );
+
+  const metricasEstaciones = useMemo(() => {
+    let sinActividad = 0;
+    let conConsumo = 0;
+    let sinAcceso = 0;
+    let extraviada = 0;
+    let totalConsumoGramos = 0;
+    let totalRepuestoGramos = 0;
+
+    for (const est of acta.planillaEstaciones) {
+      if (est.estado === 'SIN_ACTIVIDAD') sinActividad++;
+      else if (est.estado === 'CON_CONSUMO') {
+        conConsumo++;
+        totalConsumoGramos += est.consumoGramos || 0;
+        totalRepuestoGramos += est.cantidadReposicion ?? est.repuestoGramos ?? 0;
+      } else if (est.estado === 'SIN_ACCESO') sinAcceso++;
+      else if (est.estado === 'EXTRAVIADA') extraviada++;
+    }
+
+    return {
+      total: acta.planillaEstaciones.length,
+      sinActividad,
+      conConsumo,
+      sinAcceso,
+      extraviada,
+      totalConsumoGramos,
+      totalRepuestoGramos,
+    };
+  }, [acta.planillaEstaciones]);
+
+  const actualizarConteoDesdePlanilla = useCallback(() => {
+    if (estaBloqueadaRef.current) return;
+    setActa((prev) => ({
+      ...prev,
+      cebosConsumidos: metricasEstaciones.conConsumo,
+      cebosRepuestos: metricasEstaciones.conConsumo,
+    }));
+  }, [estaBloqueadaRef, metricasEstaciones.conConsumo, setActa]);
+
+  const handleTogglePrimeraVisita = useCallback(
+    (esPrimera: boolean) => {
+      if (estaBloqueadaRef.current) return;
+      const meta = metaActualizacionEstacion();
+      setActa((prev) => {
+        const estacionesActualizadas = aplicarPrimeraVisita(
+          prev.planillaEstaciones,
+          esPrimera,
+          { tipoCebo: prev.tipoCebo },
+          meta,
+        );
+        return {
+          ...prev,
+          primeraVisita: esPrimera,
+          actividad: esPrimera
+            ? 'INSTALACION'
+            : prev.actividad === 'INSTALACION'
+              ? 'MONITOREO'
+              : prev.actividad,
+          planillaEstaciones: estacionesActualizadas,
+        };
+      });
+    },
+    [estaBloqueadaRef, metaActualizacionEstacion, setActa],
+  );
+
+  const handleCopiarCeboATodas = useCallback(() => {
+    if (estaBloqueadaRef.current) return;
+    const actual = ultimaActaRef.current;
+    if (actual.planillaEstaciones.length === 0) return;
+    const ref = actual.planillaEstaciones[0];
+    const tipoCebo = ref.tipoCebo || actual.tipoCebo;
+    if (!tipoCebo || !ref.cantidadGramos || !ref.lote?.trim() || !ref.vencimiento) {
+      Alert.alert(
+        'Complete la primera estación',
+        'Indique tipo de cebo, gramos, lote y vencimiento de la primera estación antes de replicarlos a las demás.',
+      );
+      return;
+    }
+    const cebo = {
+      tipoCebo,
+      cantidadGramos: ref.cantidadGramos,
+      lote: ref.lote,
+      vencimiento: ref.vencimiento,
+    };
+    const meta = metaActualizacionEstacion();
+
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: copiarCeboALote(prev.planillaEstaciones, cebo, meta),
+    }));
+
+    Alert.alert(
+      'Cebo replicado',
+      `Se aplicó la formulación (${LABELS_CEBO[cebo.tipoCebo as TipoCeboDrt] ?? cebo.tipoCebo}, ${cebo.cantidadGramos} g, lote ${cebo.lote}, venc. ${cebo.vencimiento}) a todas las estaciones.`,
+    );
+  }, [estaBloqueadaRef, metaActualizacionEstacion, setActa]);
+
+  const cambiarEstadoEstacion = (numero: number, nuevoEstado: EstadoEstacionPlanilla) => {
+    if (estaBloqueadaRef.current) return;
+    const meta = metaActualizacionEstacion();
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((est) =>
+        est.numero === numero ? actualizarEstadoEstacion(est, nuevoEstado, meta) : est,
+      ),
+    }));
+  };
+
+  const cambiarConsumoPorcentaje = (
+    numero: number,
+    huboConsumo: boolean,
+    porcentaje?: PorcentajeConsumo,
+  ) => {
+    if (estaBloqueadaRef.current) return;
+    const meta = metaActualizacionEstacion();
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((est) =>
+        est.numero === numero ? actualizarConsumoEstacion(est, huboConsumo, porcentaje, meta) : est,
+      ),
+    }));
+  };
+
+  const textoPosicion = useCallback(
+    (est: ItemEstacionPlanilla, eje: 'x' | 'y'): string =>
+      posicionTexto[est.numero]?.[eje] ?? textoNumero(est.posicion?.[eje]),
+    [posicionTexto],
+  );
+
+  const cambiarPosicionEstacion = (est: ItemEstacionPlanilla, eje: 'x' | 'y', texto: string) => {
+    if (estaBloqueadaRef.current) return;
+    const meta = metaActualizacionEstacion();
+    const escrito = { ...posicionTexto[est.numero], [eje]: texto };
+    setPosicionTexto((prev) => ({ ...prev, [est.numero]: escrito }));
+    const x = numeroOVacio(escrito.x ?? textoNumero(est.posicion?.x));
+    const y = numeroOVacio(escrito.y ?? textoNumero(est.posicion?.y));
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((e) => {
+        if (e.numero !== est.numero) return e;
+        const { posicion: _anterior, ...resto } = e;
+        return x !== undefined && y !== undefined
+          ? { ...resto, posicion: { x, y }, ...meta }
+          : { ...resto, ...meta };
+      }),
+    }));
+  };
+
+  const cambiarCantidadGramosEstacion = (numero: number, gramos: number) => {
+    if (estaBloqueadaRef.current) return;
+    const meta = metaActualizacionEstacion();
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((est) =>
+        est.numero === numero ? actualizarCantidadGramosEstacion(est, gramos, meta) : est,
+      ),
+    }));
+  };
+
+  const cambiarEstadoFisico = (numero: number, estadoFisico: EstadoFisicoEstacion) => {
+    if (estaBloqueadaRef.current) return;
+    const meta = metaActualizacionEstacion();
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((est) =>
+        est.numero === numero
+          ? actualizarEstadoFisicoEstacion(est, estadoFisico, undefined, meta)
+          : est,
+      ),
+    }));
+  };
+
+  const cambiarPlanoEstacion = (est: ItemEstacionPlanilla, planoId: string | undefined) => {
+    if (estaBloqueadaRef.current) return;
+    const meta = metaActualizacionEstacion();
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((e) => {
+        if (e.numero !== est.numero) return e;
+        const { planoId: _anterior, ...resto } = e;
+        return planoId ? { ...resto, planoId, ...meta } : { ...resto, ...meta };
+      }),
+    }));
+  };
+
+  const cambiarDatoEstacion = <K extends keyof ItemEstacionPlanilla>(
+    numero: number,
+    campo: K,
+    valor: ItemEstacionPlanilla[K],
+  ) => {
+    if (estaBloqueadaRef.current) return;
+    const meta = metaActualizacionEstacion();
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((est) =>
+        est.numero === numero ? { ...est, [campo]: valor, ...meta } : est,
+      ),
+    }));
+  };
+
+  const cambiarConsumoEstacion = (numero: number, gramos: number) => {
+    if (estaBloqueadaRef.current) return;
+    const valorSeguro = Number.isFinite(gramos) && gramos >= 0 ? gramos : 0;
+    const meta = metaActualizacionEstacion();
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((est) =>
+        est.numero === numero ? { ...est, consumoGramos: valorSeguro, ...meta } : est,
+      ),
+    }));
+  };
+
+  const cambiarRepuestoEstacion = (numero: number, gramos: number) => {
+    if (estaBloqueadaRef.current) return;
+    const valorSeguro = Number.isFinite(gramos) && gramos >= 0 ? gramos : 0;
+    const meta = metaActualizacionEstacion();
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((est) =>
+        est.numero === numero
+          ? { ...est, repuestoGramos: valorSeguro, cantidadReposicion: valorSeguro, ...meta }
+          : est,
+      ),
+    }));
+  };
+
+  const cambiarNotaEstacion = (numero: number, observaciones: string) => {
+    if (estaBloqueadaRef.current) return;
+    const meta = metaActualizacionEstacion();
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((est) =>
+        est.numero === numero ? { ...est, observaciones, ...meta } : est,
+      ),
+    }));
+  };
+
+  const agregarEstaciones = useCallback(
+    (cantidad = 1) => {
+      if (estaBloqueadaRef.current) return;
+      const ultima = ultimaActaRef.current.planillaEstaciones;
+      setEstacionSeleccionada((ultima.length > 0 ? ultima[ultima.length - 1].numero : 0) + 1);
+      const meta = metaActualizacionEstacion();
+      setActa((prev) => {
+        const actuales = [...prev.planillaEstaciones];
+        const ultimoNumero = actuales.length > 0 ? actuales[actuales.length - 1].numero : 0;
+        const nuevas: ItemEstacionPlanilla[] = [];
+        for (let i = 1; i <= cantidad; i++) {
+          nuevas.push(
+            crearEstacionDrt(ultimoNumero + i, {
+              esInstalacion: !!prev.primeraVisita,
+              ...meta,
+            }),
+          );
+        }
+        return {
+          ...prev,
+          planillaEstaciones: [...actuales, ...nuevas],
+        };
+      });
+    },
+    [estaBloqueadaRef, metaActualizacionEstacion, setActa],
+  );
+
+  const accionesRef = useRef<AccionesEstacion | null>(null);
+  accionesRef.current = {
+    cambiarDato: cambiarDatoEstacion,
+    cambiarEstado: cambiarEstadoEstacion,
+    cambiarPorcentaje: (numero, porcentaje) => cambiarConsumoPorcentaje(numero, true, porcentaje),
+    cambiarGramosBase: cambiarCantidadGramosEstacion,
+    cambiarEstadoFisico,
+    cambiarConsumo: cambiarConsumoEstacion,
+    cambiarRepuesto: cambiarRepuestoEstacion,
+    cambiarNota: cambiarNotaEstacion,
+    cambiarPlano: cambiarPlanoEstacion,
+    cambiarPosicion: cambiarPosicionEstacion,
+  };
+  const accionesEstacion = useMemo<AccionesEstacion>(
+    () => ({
+      cambiarDato: (numero, campo, valor) => accionesRef.current?.cambiarDato(numero, campo, valor),
+      cambiarEstado: (numero, estado) => accionesRef.current?.cambiarEstado(numero, estado),
+      cambiarPorcentaje: (numero, p) => accionesRef.current?.cambiarPorcentaje(numero, p),
+      cambiarGramosBase: (numero, g) => accionesRef.current?.cambiarGramosBase(numero, g),
+      cambiarEstadoFisico: (numero, ef) => accionesRef.current?.cambiarEstadoFisico(numero, ef),
+      cambiarConsumo: (numero, g) => accionesRef.current?.cambiarConsumo(numero, g),
+      cambiarRepuesto: (numero, g) => accionesRef.current?.cambiarRepuesto(numero, g),
+      cambiarNota: (numero, t) => accionesRef.current?.cambiarNota(numero, t),
+      cambiarPlano: (est, planoId) => accionesRef.current?.cambiarPlano(est, planoId),
+      cambiarPosicion: (est, eje, t) => accionesRef.current?.cambiarPosicion(est, eje, t),
+    }),
+    [],
+  );
+
+  const faltantesPorEstacion = useMemo(() => {
+    const cuenta = new Map<number, number>();
+    for (const f of faltantes) {
+      const m = /^estacion\.(\d+)$/.exec(f.campo);
+      if (m) cuenta.set(Number(m[1]), (cuenta.get(Number(m[1])) ?? 0) + 1);
+    }
+    return cuenta;
+  }, [faltantes]);
+
+  const estacionActiva = useMemo(
+    () => acta.planillaEstaciones.find((e) => e.numero === estacionSeleccionada) ?? null,
+    [acta.planillaEstaciones, estacionSeleccionada],
+  );
+
+  const vecinas = useMemo(() => {
+    const lista = acta.planillaEstaciones;
+    const i = lista.findIndex((e) => e.numero === estacionSeleccionada);
+    return {
+      anterior: i > 0 ? lista[i - 1].numero : null,
+      siguiente: i >= 0 && i < lista.length - 1 ? lista[i + 1].numero : null,
+    };
+  }, [acta.planillaEstaciones, estacionSeleccionada]);
+
+  const mensajesEstacionActiva = useMemo(
+    () =>
+      faltantesVisibles
+        .filter((f) => f.campo === `estacion.${estacionSeleccionada}`)
+        .map((f) => f.mensaje),
+    [faltantesVisibles, estacionSeleccionada],
+  );
+
+  const resumenEstaciones = useMemo<ResumenEstaciones>(() => {
+    const r: ResumenEstaciones = {
+      total: acta.planillaEstaciones.length,
+      intactas: 0,
+      conConsumo: 0,
+      sinAcceso: 0,
+      extraviadas: 0,
+      incompletas: 0,
+    };
+    for (const est of acta.planillaEstaciones) {
+      if (faltantesPorEstacion.has(est.numero)) {
+        r.incompletas++;
+      } else if (est.estado === 'SIN_ACTIVIDAD') r.intactas++;
+      else if (est.estado === 'CON_CONSUMO') r.conConsumo++;
+      else if (est.estado === 'SIN_ACCESO') r.sinAcceso++;
+      else if (est.estado === 'EXTRAVIADA') r.extraviadas++;
+    }
+    return r;
+  }, [acta.planillaEstaciones, faltantesPorEstacion]);
+
+  useEffect(() => {
+    const lista = acta.planillaEstaciones;
+    if (lista.length === 0) {
+      if (estacionSeleccionada !== null) setEstacionSeleccionada(null);
+      return;
+    }
+    if (estacionSeleccionada === null || !lista.some((e) => e.numero === estacionSeleccionada)) {
+      setEstacionSeleccionada((lista.find((e) => faltantesPorEstacion.has(e.numero)) ?? lista[0]).numero);
+    }
+  }, [acta.planillaEstaciones, estacionSeleccionada, faltantesPorEstacion]);
+
+  const desplazarATarjetaEstacion = useCallback(() => {
+    setTimeout(() => {
+      try {
+        const y = yTarjetaEstacion.current;
+        if (y === null) return;
+        scrollRef.current?.scrollTo({
+          y: Math.max(0, yCuerpoPaso.current + y - 8),
+          animated: true,
+        });
+      } catch {
+        // Sin ScrollView montado la estación queda elegida igual; solo no se desplaza la pantalla.
+      }
+    }, 80);
+  }, [scrollRef]);
+
+  const seleccionarEstacion = useCallback(
+    (numero: number) => {
+      setEstacionSeleccionada(numero);
+      desplazarATarjetaEstacion();
+    },
+    [desplazarATarjetaEstacion],
+  );
+
+  const onLayoutCuerpoEstaciones = useCallback((y: number) => {
+    yCuerpoPaso.current = y;
+  }, []);
+
+  const onLayoutTarjetaEstacion = useCallback((y: number) => {
+    yTarjetaEstacion.current = y;
+  }, []);
+
+  return {
+    metricasEstaciones,
+    actualizarConteoDesdePlanilla,
+    handleTogglePrimeraVisita,
+    handleCopiarCeboATodas,
+    agregarEstaciones,
+    accionesEstacion,
+    estacionSeleccionada,
+    seleccionarEstacion,
+    cantidadAgregar,
+    setCantidadAgregar,
+    estacionActiva,
+    vecinas,
+    mensajesEstacionActiva,
+    faltantesPorEstacion,
+    resumenEstaciones,
+    textoPosicion,
+    onLayoutCuerpoEstaciones,
+    onLayoutTarjetaEstacion,
+  };
+}
