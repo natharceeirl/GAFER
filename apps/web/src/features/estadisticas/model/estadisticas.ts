@@ -186,59 +186,6 @@ export function clientesSinServicio(
     .sort((a, b) => b.dias - a.dias);
 }
 
-export function resumenClientes(
-  servicios: ServicioRegistro[],
-  clientes: Array<ClienteBasico & { razonSocial: string; proximoVencimiento: string | null }>,
-  hoy: string,
-) {
-  return clientes
-    .filter((c) => c.estado === 'ACTIVO')
-    .map((c) => {
-      const propios = servicios.filter((s) => s.clienteId === c.id).sort((a, b) => a.fecha.localeCompare(b.fecha));
-      const consumos = new Map<string, { cantidad: number; unidad: string }>();
-      for (const s of propios) {
-        const dias = diasEntre(s.fecha, hoy);
-        if (!s.ejecutado || dias < 0 || dias > 30) continue;
-        for (const k of s.consumos) {
-          const previo = consumos.get(k.producto);
-          consumos.set(k.producto, { cantidad: redondear((previo?.cantidad ?? 0) + k.cantidad), unidad: k.unidad });
-        }
-      }
-      return {
-        cliente: c.codigoCorto,
-        razonSocial: c.razonSocial,
-        ultimoServicio: ultimoEjecutado(propios),
-        proximoVencimiento: c.proximoVencimiento,
-        consumoReciente: [...consumos.entries()].map(([producto, v]) => `${producto}: ${v.cantidad} ${v.unidad}`),
-      };
-    });
-}
-
-export interface FiltroActividades {
-  tecnico?: string;
-  clienteId?: string;
-  proyecto?: string;
-  tipo?: TipoServicio;
-  desde?: string;
-  hasta?: string;
-}
-
-/** Servicios realizados, del más reciente al más antiguo (§11, control de actividades). */
-export function filtrarActividades(servicios: ServicioRegistro[], f: FiltroActividades): ServicioRegistro[] {
-  return servicios
-    .filter(
-      (s) =>
-        s.ejecutado &&
-        (!f.tecnico || s.tecnico === f.tecnico) &&
-        (!f.clienteId || s.clienteId === f.clienteId) &&
-        (!f.proyecto || s.proyecto === f.proyecto) &&
-        (!f.tipo || s.tipo === f.tipo) &&
-        (!f.desde || s.fecha >= f.desde) &&
-        (!f.hasta || s.fecha <= f.hasta),
-    )
-    .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id.localeCompare(a.id));
-}
-
 interface EntradaAlertas {
   hoy: string;
   vencimientos: VencimientoCertificado[];

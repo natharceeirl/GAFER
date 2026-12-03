@@ -1,0 +1,81 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ControlActividades } from './ControlActividades';
+import { useSesion } from '../../../shared/api/sesion';
+import { OTRO_TECNICO_ID, consultasA, filaTecnico, json, simularApiEstadisticas } from '../pruebas/api-estadisticas-simulada';
+
+const fetchMock = vi.fn();
+const HOY = '2026-11-20';
+
+function montar() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ControlActividades hoy={HOY} />
+    </QueryClientProvider>,
+  );
+}
+
+const tecnicos = [
+  filaTecnico({ tecnicoId: OTRO_TECNICO_ID, tecnicoNombre: 'Ana Torres Ruiz', visitasProgramadas: 0, visitasEjecutadas: 0, cumplimiento: null, inspeccionesCerradas: 2, inspeccionesAbiertas: 0 }),
+  filaTecnico(),
+  filaTecnico({ tecnicoId: null, tecnicoNombre: null, visitasProgramadas: 2, visitasEjecutadas: 0, cumplimiento: 0, inspeccionesCerradas: 0, inspeccionesAbiertas: 0 }),
+];
+
+describe('ControlActividades: actividad por técnico desde el API (GAF-71)', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    useSesion.setState({ token: 'jwt', usuario: null });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('lista visitas, cumplimiento e inspecciones de cada técnico del mes en curso', async () => {
+    simularApiEstadisticas(fetchMock, { tecnicos });
+    montar();
+
+    expect(screen.getByRole('status')).toHaveTextContent('Cargando el control de actividades…');
+    const filas = (await screen.findAllByRole('row')).slice(1);
+    expect(filas).toHaveLength(3);
+    expect(filas[0]).toHaveTextContent('Ana Torres Ruiz');
+    expect(filas[0]).toHaveTextContent('—');
+    expect(filas[1]).toHaveTextContent('Juan Perez Gomez');
+    expect(within(filas[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Juan Perez Gomez', '4', '3', '75 %', '5', '1']);
+    expect(filas[2]).toHaveTextContent('Sin titular');
+    expect(filas[2]).toHaveTextContent('0 %');
+
+    const [consulta] = consultasA(fetchMock, '/estadisticas/actividades');
+    expect(consulta.get('desde')).toBe('2026-11-01');
+    expect(consulta.get('hasta')).toBe(HOY);
+    expect(consulta.get('tecnicoId')).toBeNull();
+  });
+
+  it('filtra por técnico y por período', async () => {
+    simularApiEstadisticas(fetchMock, { tecnicos });
+    montar();
+    await screen.findByText('Juan Perez Gomez', { selector: 'td' });
+
+    fireEvent.change(await screen.findByLabelText('Técnico'), { target: { value: OTRO_TECNICO_ID } });
+    await waitFor(() => expect(consultasA(fetchMock, '/estadisticas/actividades').at(-1)?.get('tecnicoId')).toBe(OTRO_TECNICO_ID));
+    await waitFor(() => expect(screen.getAllByRole('row').slice(1)).toHaveLength(1));
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Ana Torres Ruiz');
+
+    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-11-15' } });
+    await waitFor(() => expect(consultasA(fetchMock, '/estadisticas/actividades').at(-1)?.get('hasta')).toBe('2026-11-15'));
+  });
+
+  it('avisa cuando no hay actividad y cuando el API falla', async () => {
+    simularApiEstadisticas(fetchMock, { tecnicos: [] });
+    const { unmount } = montar();
+    expect(await screen.findByText('Sin actividad de técnicos en el período.')).toBeInTheDocument();
+    unmount();
+
+    simularApiEstadisticas(fetchMock, { respuestas: { actividades: json(500, { statusCode: 500, message: 'Error interno' }) } });
+    montar();
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cargar el control de actividades.');
+  });
+});

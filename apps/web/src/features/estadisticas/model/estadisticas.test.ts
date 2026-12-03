@@ -6,9 +6,7 @@ import {
   consumoMensual,
   ejecutadosVsProgramados,
   estacionesCriticas,
-  filtrarActividades,
   mesesHasta,
-  resumenClientes,
   serviciosPorTecnico,
   serviciosPorTipo,
   vencimientosCertificados,
@@ -127,28 +125,6 @@ describe('clientes sin servicio en 90+ días (§10.1, §11)', () => {
   });
   it('filtra por tipo de servicio contratado', () => {
     expect(clientesSinServicio(servicios, clientes, '2026-09-23', 'DRT')).toEqual([]);
-  });
-});
-
-describe('resumen de clientes (§11)', () => {
-  it('muestra último servicio, próximo vencimiento y consumo de los últimos 30 días', () => {
-    const [kallpa] = resumenClientes(servicios, [{ id: 'c1', codigoCorto: 'KALLPA', razonSocial: 'Kallpa', estado: 'ACTIVO', proximoVencimiento: '2026-10-14' }], '2026-09-23');
-    expect(kallpa).toEqual({
-      cliente: 'KALLPA',
-      razonSocial: 'Kallpa',
-      ultimoServicio: '2026-09-18',
-      proximoVencimiento: '2026-10-14',
-      consumoReciente: ['Hipoclorito: 6 L', 'Brodifacoum: 0.7 kg'],
-    });
-  });
-});
-
-describe('control de actividades (§11)', () => {
-  it('filtra servicios realizados por técnico, cliente, proyecto, tipo y fecha, del más reciente al más antiguo', () => {
-    expect(filtrarActividades(servicios, {}).map((x) => x.id)).toEqual(['4', '3', '1', '5']);
-    expect(filtrarActividades(servicios, { tecnico: 'Jorge Huamán' }).map((x) => x.id)).toEqual(['3']);
-    expect(filtrarActividades(servicios, { desde: '2026-09-01', hasta: '2026-09-10' }).map((x) => x.id)).toEqual(['3']);
-    expect(filtrarActividades(servicios, { proyecto: 'ALMACEN_02' }).map((x) => x.id)).toEqual(['5']);
   });
 });
 

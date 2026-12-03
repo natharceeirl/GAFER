@@ -28,3 +28,4 @@ export * from './auth';
 export * from './auditoria';
 export * from './drt';
 export * from './mapa';
+export * from './estadisticas';

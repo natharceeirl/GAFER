@@ -197,8 +197,8 @@ export function DashboardPage({ rol, documentos, onAbrirDocumento, onNuevoClient
           ) : null}
 
           {pestana === 'estadisticas' ? <EstadisticasPanel historial={historial} hoy={hoy} clientes={cartera.clientes} /> : null}
-          {pestana === 'clientes' ? <ResumenClientes historial={historial} hoy={hoy} clientes={cartera.clientes} /> : null}
-          {pestana === 'actividades' ? <ControlActividades historial={historial} /> : null}
+          {pestana === 'clientes' ? <ResumenClientes hoy={hoy} /> : null}
+          {pestana === 'actividades' ? <ControlActividades hoy={hoy} /> : null}
         </div>
       </div>
     </div>
