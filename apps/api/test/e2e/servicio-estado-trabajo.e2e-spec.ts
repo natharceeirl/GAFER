@@ -63,7 +63,8 @@ describe('Estado de trabajo del servicio contratado (GAF-99)', () => {
 
     const auditoria = await http.get(`/mantenimiento/auditoria?entidad=servicio_contratado&entidadId=${servicioId}`, admin);
     expect(auditoria.status).toBe(200);
-    const eventos = [...auditoria.body.items].reverse();
+    // GAF-75: el alta del servicio también queda auditada; aquí interesan solo los cambios de estado.
+    const eventos = [...auditoria.body.items].reverse().filter((e: { accion: string }) => e.accion !== 'CREAR_SERVICIO_CONTRATADO');
     expect(eventos.map((e: Record<string, unknown>) => [e.accion, e.payloadAnterior, e.payloadNuevo, e.actorUsuario, e.actorRol])).toEqual([
       ['CAMBIAR_ESTADO_TRABAJO_SERVICIO', { estadoTrabajo: 'PROGRAMADO' }, { estadoTrabajo: 'EJECUTADO', motivo: null }, 'ADMIN.GAF99', 'ADMINISTRADOR'],
       ['CAMBIAR_ESTADO_TRABAJO_SERVICIO', { estadoTrabajo: 'EJECUTADO' }, { estadoTrabajo: 'CONCLUIDO', motivo: null }, 'ADMIN.GAF99', 'ADMINISTRADOR'],
@@ -104,7 +105,8 @@ describe('Estado de trabajo del servicio contratado (GAF-99)', () => {
 
     expect((await http.get(`/mantenimiento/servicios-contratados/${servicioId}`, admin)).body.estadoTrabajo).toBe('CANCELADO');
     const auditoria = await http.get(`/mantenimiento/auditoria?entidad=servicio_contratado&entidadId=${servicioId}`, admin);
-    expect(auditoria.body.total).toBe(1);
+    // GAF-75: el alta del servicio y la cancelación; los intentos rechazados no dejan evento.
+    expect(auditoria.body.items.map((e: { accion: string }) => e.accion)).toEqual(['CAMBIAR_ESTADO_TRABAJO_SERVICIO', 'CREAR_SERVICIO_CONTRATADO']);
   });
 
   it('404 si el servicio no existe', async () => {

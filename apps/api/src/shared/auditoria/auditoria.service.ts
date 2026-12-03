@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { Kysely, sql } from 'kysely';
 import { GaferDatabase } from '../../database/types';
 import { KYSELY_DATABASE } from '../../database/database.module';
 import {
@@ -21,6 +21,8 @@ export interface RegistroAuditoriaParams {
   payloadAnterior?: Record<string, unknown> | null;
   payloadNuevo?: Record<string, unknown> | null;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function parseJsonb<T = Record<string, unknown>>(val: unknown, fallback: T | null = null): T | null {
   if (!val) return fallback;
@@ -142,10 +144,17 @@ export class AuditoriaService {
       return null;
     }
 
+    // El actor se vincula solo si existe en personal; si no (p. ej. un token de servicio), el evento se registra igual
+    // con su usuario y rol y sin actor_id, en lugar de fallar por la clave foránea (GAF-75).
+    const actorId =
+      params.actorId && UUID.test(params.actorId)
+        ? sql<string>`(SELECT id FROM personal WHERE id = ${params.actorId}::uuid)`
+        : null;
+
     const row = await this.db
       .insertInto('auditoria_eventos')
       .values({
-        actor_id: params.actorId ?? null,
+        actor_id: actorId,
         actor_usuario: params.actorUsuario.toUpperCase(),
         actor_rol: params.actorRol,
         modulo: params.modulo,
