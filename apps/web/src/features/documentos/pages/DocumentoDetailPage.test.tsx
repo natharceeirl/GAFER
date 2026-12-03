@@ -60,10 +60,10 @@ describe('DocumentoDetailPage', () => {
     expect(await screen.findByText('INFORME-KAPPA-014-2026')).toBeInTheDocument();
   });
 
-  it('volver a la bandeja', async () => {
+  it('volver a Documentos', async () => {
     simularApiDocumentos(fetchMock);
     montar();
-    fireEvent.click(await screen.findByRole('button', { name: /Bandeja de documentos/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '← Documentos' }));
     expect(onVolver).toHaveBeenCalled();
   });
 

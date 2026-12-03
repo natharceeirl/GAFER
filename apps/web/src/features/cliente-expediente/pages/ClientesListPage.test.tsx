@@ -34,7 +34,9 @@ describe('ClientesListPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Kappa Energía S\.A\./ }));
 
     expect(onAbrirCliente).toHaveBeenCalledWith(clientes[0]);
-    expect(screen.getByText('INACTIVO')).toBeInTheDocument();
+    expect(screen.getByText('Inactivo')).toBeInTheDocument();
+    expect(screen.getByText('Activo')).toBeInTheDocument();
+    expect(screen.queryByText('INACTIVO')).toBeNull();
   });
 
   it('muestra “—” donde el API no entrega último servicio ni vencimiento', () => {

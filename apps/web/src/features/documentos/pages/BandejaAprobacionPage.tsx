@@ -32,7 +32,7 @@ export function BandejaAprobacionPage({ onAbrirDocumento }: BandejaAprobacionPag
     <div className="bandeja-page">
       <TicketHeader
         code={`${pendientes} pendientes`}
-        title="Bandeja de aprobación"
+        title="Documentos"
         meta="Documentos generados en campo, ordenados por fecha"
       />
 

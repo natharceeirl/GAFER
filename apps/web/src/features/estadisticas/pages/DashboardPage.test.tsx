@@ -68,7 +68,8 @@ describe('DashboardPage: servicios de hoy desde el API', () => {
     expect(filas[1]).toHaveTextContent('KAPPA · PLANTA_NORTE');
     expect(filas[1]).toHaveTextContent('DRT');
     expect(filas[1]).toHaveTextContent('Juan Perez Gomez');
-    expect(filas[1]).toHaveTextContent('Cerrado');
+    expect(filas[1]).toHaveTextContent('En revisión');
+    expect(filas[1]).not.toHaveTextContent('Cerrado');
     expect(screen.getByRole('heading', { name: /Servicios de hoy/ })).toHaveTextContent('(1/2 completados)');
 
     const [llamada] = llamadasApi(fetchMock, 'GET', '/operaciones/visitas');

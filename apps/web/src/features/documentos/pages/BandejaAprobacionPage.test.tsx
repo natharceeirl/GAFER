@@ -44,6 +44,8 @@ describe('BandejaAprobacionPage', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando documentos…');
     const fila = (await screen.findByText('INFORME-KAPPA-014-2026')).closest('button') as HTMLElement;
+    // Mismo nombre que en el menú: «Documentos».
+    expect(screen.getByRole('heading', { name: 'Documentos' })).toBeInTheDocument();
     expect(within(fila).getByText(/Kappa Renovación S\.A\./)).toBeInTheDocument();
     expect(within(fila).getByText(/Planta Chilca/)).toBeInTheDocument();
     expect(within(fila).getByText('En revisión')).toBeInTheDocument();

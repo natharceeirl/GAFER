@@ -5,6 +5,7 @@ import { Badge } from '../../../shared/ui/atoms/Badge';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { EstadoCargando, EstadoError } from '../components/EstadoConsulta';
 import type { ClienteListado } from '../model/cliente-mapper';
+import { ETIQUETA_ESTADO } from '../model/catalogos-servicio';
 import './clientes-list-page.css';
 
 type Columna = 'razonSocial' | 'proximoVencimiento';
@@ -127,7 +128,7 @@ export function ClientesListPage({ clientes, cargando, error, onReintentar, onAb
                         {formatearFecha(c.proximoVencimiento)}
                       </span>
                       <span className="clientes-tabla__estado">
-                        <Badge color={c.estado === 'ACTIVO' ? 'VERDE' : 'SIN_COLOR'}>{c.estado}</Badge>
+                        <Badge color={c.estado === 'ACTIVO' ? 'VERDE' : 'SIN_COLOR'}>{ETIQUETA_ESTADO[c.estado]}</Badge>
                       </span>
                     </button>
                     {i < filas.length - 1 && <PerforatedDivider />}
