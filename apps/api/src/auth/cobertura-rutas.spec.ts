@@ -101,6 +101,9 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // GAF-62: estado del mapa de lo sincronizado desde el campo; lo consulta quien puede sincronizar.
   ['GET /api/mapa-murino/inspecciones/:inspeccionId/sincronizacion', 'AST'],
   ['GET /api/estadisticas/clientes/:id/resumen', 'AS'],
+  // GAF-71: resumen de clientes y control de actividades del panel de control (solo lectura).
+  ['GET /api/estadisticas/clientes/resumen', 'AS'],
+  ['GET /api/estadisticas/actividades', 'AS'],
   ['POST /api/inventario/insumos/:id/descuento', 'A'],
 ];
 
