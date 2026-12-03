@@ -30,7 +30,7 @@ export interface EstadoApi {
 
 export const configuracionApi = (extra: Partial<Registro> = {}): Registro => ({
   id: 'global',
-  director: { nombre: 'Ing. Carlos Medina Ruiz', cip: '84512', firma: null },
+  director: { nombre: 'Ing. Director Demo', cip: '84512', firma: null },
   resolucionSanitaria: '0023-2024-DESA/MINSA',
   parametros: {},
   actualizadoPor: null,
@@ -181,13 +181,19 @@ export function simularApiMantenimiento(fetchMock: Mock, estado: EstadoApi) {
       return json(201, creado);
     }
 
-    const recurso = ruta.match(new RegExp(`^/${coleccion}/([^/]+)(?:/(activar|desactivar|estado))?$`));
+    const recurso = ruta.match(new RegExp(`^/${coleccion}/([^/]+)(?:/(activar|desactivar|estado|clave))?$`));
     const registro = recurso ? registros.find((r) => r.id === recurso[1]) : undefined;
     if (!recurso || !registro) return json(404, { statusCode: 404, message: 'No encontrado' });
 
     if (recurso[2] === 'activar' || recurso[2] === 'desactivar') {
       registro.estado = recurso[2] === 'activar' ? 'ACTIVO' : 'INACTIVO';
       return json(200, { id: registro.id, estado: registro.estado });
+    }
+    if (recurso[2] === 'clave') {
+      if (!registro.usuario) {
+        return json(400, { statusCode: 400, message: 'El personal debe tener un nombre de usuario asignado antes de definir su clave' });
+      }
+      return json(200, { id: registro.id, usuario: registro.usuario, mensaje: 'Clave actualizada correctamente' });
     }
     if (recurso[2] === 'estado') {
       registro.estadoOperativo = cuerpo.estadoOperativo;

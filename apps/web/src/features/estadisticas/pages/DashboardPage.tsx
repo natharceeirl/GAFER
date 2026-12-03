@@ -33,7 +33,7 @@ const PESTANAS: Array<{ id: Pestana; etiqueta: string }> = [
 const ESTADO_VISITA: Record<EstadoCampo, { etiqueta: string; color: ColorAura }> = {
   PENDIENTE: { etiqueta: 'Pendiente', color: 'SIN_COLOR' },
   EN_CURSO: { etiqueta: 'En curso', color: 'AMARILLO' },
-  EN_REVISION: { etiqueta: 'Cerrado', color: 'VERDE' },
+  EN_REVISION: { etiqueta: 'En revisión', color: 'VERDE' },
 };
 
 const SEVERIDAD: Record<Alerta['severidad'], string> = { ALTA: 'Alta', MEDIA: 'Media', BAJA: 'Baja' };

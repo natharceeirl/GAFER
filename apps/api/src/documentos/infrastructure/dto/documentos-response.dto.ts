@@ -8,7 +8,7 @@ export class DocumentoCreadoResponseDto {
   @ApiProperty({ example: 'd1111111-1111-4111-8111-111111111111' })
   id!: string;
 
-  @ApiProperty({ example: 'INFORME-KALLPA-014-2026', description: 'TIPO-CLIENTE-N°-AÑO; el año es solo una etiqueta' })
+  @ApiProperty({ example: 'INFORME-KAPPA-014-2026', description: 'TIPO-CLIENTE-N°-AÑO; el año es solo una etiqueta' })
   codigo!: string;
 
   @ApiProperty({ enum: TIPOS, example: 'INFORME' })
@@ -33,13 +33,13 @@ export class DocumentoResumenResponseDto {
   @ApiProperty({ example: 'd1111111-1111-4111-8111-111111111111' })
   id!: string;
 
-  @ApiProperty({ example: 'INFORME-KALLPA-014-2026' })
+  @ApiProperty({ example: 'INFORME-KAPPA-014-2026' })
   codigo!: string;
 
   @ApiProperty({ example: 'a1111111-1111-4111-8111-111111111111' })
   clienteId!: string;
 
-  @ApiProperty({ example: 'Kallpa Generación S.A.', description: 'Razón social del cliente' })
+  @ApiProperty({ example: 'Kappa Renovación S.A.', description: 'Razón social del cliente' })
   cliente!: string;
 
   @ApiProperty({ example: 'PLANTA', nullable: true, type: String, description: 'Sede o proyecto, si el documento tiene uno' })

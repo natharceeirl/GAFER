@@ -221,28 +221,28 @@ describe('MantenimientoController', () => {
     it('debe registrar un cliente a través del use case', async () => {
       const mockCliente = new Cliente({
         id: 'c-1',
-        razonSocial: 'Kallpa Generacion',
+        razonSocial: 'Kappa Renovacion',
         ruc: '20508565434',
-        codigoCorto: 'KALLPA',
+        codigoCorto: 'KAPPA',
         direccionFiscal: 'Mollendo',
         giroNegocio: 'Energia',
         contactoNombre: 'Carlos',
         contactoCargo: 'Jefe',
         contactoTelefono: '958123456',
-        contactoCorreo: 'carlos@kallpa.pe',
+        contactoCorreo: 'carlos@kappa.pe',
       });
       mockClienteUseCase.execute.mockResolvedValue(mockCliente);
 
       const res = await controller.crearCliente({
-        razonSocial: 'Kallpa Generacion',
+        razonSocial: 'Kappa Renovacion',
         ruc: '20508565434',
-        codigoCorto: 'KALLPA',
+        codigoCorto: 'KAPPA',
         direccionFiscal: 'Mollendo',
         giroNegocio: 'Energia',
         contactoNombre: 'Carlos',
         contactoCargo: 'Jefe',
         contactoTelefono: '958123456',
-        contactoCorreo: 'carlos@kallpa.pe',
+        contactoCorreo: 'carlos@kappa.pe',
       });
 
       expect(res.id).toBe('c-1');
@@ -261,39 +261,39 @@ describe('MantenimientoController', () => {
     it('debe actualizar datos de un cliente existente', async () => {
       const clienteActualizado = new Cliente({
         id: 'c-1',
-        razonSocial: 'Kallpa Generacion S.A.C.',
+        razonSocial: 'Kappa Renovacion S.A.C.',
         ruc: '20508565434',
-        codigoCorto: 'KALLPA',
+        codigoCorto: 'KAPPA',
         direccionFiscal: 'Nueva Direccion 123',
         giroNegocio: 'Energia',
         contactoNombre: 'Carlos',
         contactoCargo: 'Jefe',
         contactoTelefono: '958123456',
-        contactoCorreo: 'carlos@kallpa.pe',
+        contactoCorreo: 'carlos@kappa.pe',
       });
       mockActualizarClienteUseCase.execute.mockResolvedValue(clienteActualizado);
 
       const res = await controller.actualizarCliente('c-1', {
-        razonSocial: 'Kallpa Generacion S.A.C.',
+        razonSocial: 'Kappa Renovacion S.A.C.',
         direccionFiscal: 'Nueva Direccion 123',
       });
 
-      expect(res.razonSocial).toBe('Kallpa Generacion S.A.C.');
+      expect(res.razonSocial).toBe('Kappa Renovacion S.A.C.');
       expect(res.direccionFiscal).toBe('Nueva Direccion 123');
     });
 
     it('debe desactivar un cliente', async () => {
       const clienteInactivo = new Cliente({
         id: 'c-1',
-        razonSocial: 'Kallpa Generacion',
+        razonSocial: 'Kappa Renovacion',
         ruc: '20508565434',
-        codigoCorto: 'KALLPA',
+        codigoCorto: 'KAPPA',
         direccionFiscal: 'Mollendo',
         giroNegocio: 'Energia',
         contactoNombre: 'Carlos',
         contactoCargo: 'Jefe',
         contactoTelefono: '958123456',
-        contactoCorreo: 'carlos@kallpa.pe',
+        contactoCorreo: 'carlos@kappa.pe',
         estado: 'INACTIVO',
       });
       mockDesactivarClienteUseCase.execute.mockResolvedValue(clienteInactivo);
@@ -1197,7 +1197,7 @@ describe('MantenimientoController', () => {
     it('debe obtener y actualizar configuración del sistema', async () => {
       mockObtenerConfiguracionUseCase.execute.mockResolvedValue({
         id: 'global',
-        directorNombre: 'Ing. Carlos Medina Ruiz',
+        directorNombre: 'Ing. Director Demo',
         directorCip: '84512',
         directorFirma: null,
         resolucionSanitaria: '0023-2024-DESA/MINSA',
@@ -1207,12 +1207,12 @@ describe('MantenimientoController', () => {
       });
 
       const getRes = await controller.obtenerConfiguracion();
-      expect(getRes.director?.nombre).toBe('Ing. Carlos Medina Ruiz');
+      expect(getRes.director?.nombre).toBe('Ing. Director Demo');
       expect(getRes.resolucionSanitaria).toBe('0023-2024-DESA/MINSA');
 
       mockActualizarConfiguracionUseCase.execute.mockResolvedValue({
         id: 'global',
-        directorNombre: 'Ing. Carlos Medina Ruiz',
+        directorNombre: 'Ing. Director Demo',
         directorCip: '84512',
         directorFirma: 'data:image/png;base64,abc',
         resolucionSanitaria: '0023-2024-DESA/MINSA',
@@ -1223,7 +1223,7 @@ describe('MantenimientoController', () => {
 
       const usuario = usuarioSesion('ADMINISTRADOR');
       const patchRes = await controller.actualizarConfiguracion(
-        { director: { nombre: 'Ing. Carlos Medina Ruiz', cip: '84512', firma: 'data:image/png;base64,abc' } } as any,
+        { director: { nombre: 'Ing. Director Demo', cip: '84512', firma: 'data:image/png;base64,abc' } } as any,
         usuario,
       );
       expect(patchRes.director?.firma).toBe('data:image/png;base64,abc');
@@ -1267,15 +1267,15 @@ describe('MantenimientoController', () => {
   describe('Auditoría de altas y cambios con valor anterior y nuevo (GAF-75)', () => {
     const admin = usuarioConCargo('ADMINISTRADOR');
     const datosCliente = {
-      razonSocial: 'Kallpa Generacion',
+      razonSocial: 'Kappa Renovacion',
       ruc: '20508565434',
-      codigoCorto: 'KALLPA',
+      codigoCorto: 'KAPPA',
       direccionFiscal: 'Mollendo',
       giroNegocio: 'Energia',
       contactoNombre: 'Carlos',
       contactoCargo: 'Jefe',
       contactoTelefono: '958123456',
-      contactoCorreo: 'carlos@kallpa.pe',
+      contactoCorreo: 'carlos@kappa.pe',
     };
     const actor = { actorId: 'u-1', actorUsuario: 'USUARIO', actorRol: 'ADMINISTRADOR', modulo: 'MANTENIMIENTO' };
 
@@ -1290,7 +1290,7 @@ describe('MantenimientoController', () => {
         entidad: 'cliente',
         entidadId: 'c-1',
         payloadAnterior: null,
-        payloadNuevo: expect.objectContaining({ id: 'c-1', razonSocial: 'Kallpa Generacion', estado: 'ACTIVO' }),
+        payloadNuevo: expect.objectContaining({ id: 'c-1', razonSocial: 'Kappa Renovacion', estado: 'ACTIVO' }),
       });
     });
 
@@ -1299,16 +1299,16 @@ describe('MantenimientoController', () => {
       const cliente = new Cliente({ id: 'c-1', ...datosCliente });
       mockClienteRepo.buscarPorId.mockResolvedValue(cliente);
       mockActualizarClienteUseCase.execute.mockImplementation(async () => {
-        cliente.actualizarDatos({ razonSocial: 'Kallpa S.A.' });
+        cliente.actualizarDatos({ razonSocial: 'Kappa S.A.' });
         return cliente;
       });
 
-      await controller.actualizarCliente('c-1', { razonSocial: 'Kallpa S.A.' }, admin);
+      await controller.actualizarCliente('c-1', { razonSocial: 'Kappa S.A.' }, admin);
 
       const evento = mockAuditoria.registrarEvento.mock.calls[0][0];
       expect(evento).toEqual(expect.objectContaining({ ...actor, accion: 'ACTUALIZAR_CLIENTE', entidad: 'cliente', entidadId: 'c-1' }));
-      expect(evento.payloadAnterior.razonSocial).toBe('Kallpa Generacion');
-      expect(evento.payloadNuevo.razonSocial).toBe('Kallpa S.A.');
+      expect(evento.payloadAnterior.razonSocial).toBe('Kappa Renovacion');
+      expect(evento.payloadNuevo.razonSocial).toBe('Kappa S.A.');
     });
 
     it('desactivar y activar dejan el estado anterior y el nuevo', async () => {

@@ -11,9 +11,9 @@ import {
 
 const resumen: DocumentoResumenApi = {
   id: 'd1111111-1111-4111-8111-111111111111',
-  codigo: 'INFORME-KALLPA-014-2026',
+  codigo: 'INFORME-KAPPA-014-2026',
   clienteId: 'a1111111-1111-4111-8111-111111111111',
-  cliente: 'Kallpa Generación S.A.',
+  cliente: 'Kappa Renovación S.A.',
   proyecto: 'Planta Chilca',
   tipo: 'INFORME',
   numeroCorrelativo: 14,
@@ -26,7 +26,7 @@ describe('filaDeApi', () => {
     expect(filaDeApi(resumen)).toEqual({
       id: resumen.id,
       codigo: resumen.codigo,
-      cliente: 'Kallpa Generación S.A.',
+      cliente: 'Kappa Renovación S.A.',
       proyecto: 'Planta Chilca',
       tipo: 'INFORME',
       estado: 'ENVIADO_A_REVISION',

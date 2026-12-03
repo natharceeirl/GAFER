@@ -10,22 +10,22 @@ describe('Mantenimiento Domain Entities — Business Rules (T2.2)', () => {
   describe('Cliente Entity', () => {
     const validProps = {
       id: 'c1111111-1111-1111-1111-111111111111',
-      razonSocial: 'Kallpa Generacion S.A.',
+      razonSocial: 'Kappa Renovacion S.A.',
       ruc: '20508565434',
-      codigoCorto: 'KALLPA',
+      codigoCorto: 'KAPPA',
       direccionFiscal: 'Av. Las Palmas 123',
       giroNegocio: 'Energía',
       contactoNombre: 'Carlos Ramos',
       contactoCargo: 'Jefe SSOMA',
       contactoTelefono: '958123456',
-      contactoCorreo: 'cramos@kallpa.pe',
+      contactoCorreo: 'cramos@kappa.pe',
     };
 
     it('should create a valid Cliente entity', () => {
       const cliente = new Cliente(validProps);
       expect(cliente.id).toBe(validProps.id);
       expect(cliente.ruc).toBe('20508565434');
-      expect(cliente.codigoCorto).toBe('KALLPA');
+      expect(cliente.codigoCorto).toBe('KAPPA');
       expect(cliente.getEstado()).toBe('ACTIVO');
     });
 
@@ -39,7 +39,7 @@ describe('Mantenimiento Domain Entities — Business Rules (T2.2)', () => {
     });
 
     it('should throw an error if codigoCorto format is invalid', () => {
-      expect(() => new Cliente({ ...validProps, codigoCorto: 'kallpa' })).toThrow(
+      expect(() => new Cliente({ ...validProps, codigoCorto: 'kappa' })).toThrow(
         'El código corto debe tener entre 3 y 10 caracteres alfanuméricos en mayúsculas',
       );
       expect(() => new Cliente({ ...validProps, codigoCorto: 'K' })).toThrow(

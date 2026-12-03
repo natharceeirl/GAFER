@@ -1,28 +1,4 @@
-import type { ActividadTecnico, Alerta, CategoriaAlerta, TipoServicio } from '@gafer/contracts';
-
-/**
- * Historial de servicios de la maqueta. Ya no alimenta el panel de control (GAF-69): solo lo siguen usando el
- * expediente del cliente y el Mapa Murino de demostración.
- */
-export interface ServicioRegistro {
-  id: string;
-  fecha: string;
-  clienteId: string;
-  cliente: string;
-  proyecto: string;
-  tipo: TipoServicio;
-  tecnico: string | null;
-  ejecutado: boolean;
-  consumos: Array<{ producto: string; cantidad: number; unidad: string }>;
-}
-
-export interface EstacionCritica {
-  cliente: string;
-  proyecto: string;
-  plano: string;
-  estacion: number;
-  visitasConsecutivas: number;
-}
+import type { ActividadTecnico, Alerta, CategoriaAlerta } from '@gafer/contracts';
 
 export interface Serie {
   etiqueta: string;

@@ -34,8 +34,8 @@ describe('ResumenClientes: datos reales del API (GAF-71)', () => {
         filaCliente(),
         filaCliente({
           clienteId: '22222222-2222-4222-8222-222222222222',
-          codigoCorto: 'SAMAY',
-          razonSocial: 'Samay S.A.',
+          codigoCorto: 'SIGMA',
+          razonSocial: 'Sigma S.A.',
           ultimoServicio: null,
           proximaVisita: null,
           proximoVencimiento: '2026-11-15',
@@ -49,20 +49,20 @@ describe('ResumenClientes: datos reales del API (GAF-71)', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando el resumen de clientes…');
     const filas = await screen.findAllByRole('row');
-    const [kallpa, samay] = filas.slice(1);
-    expect(kallpa).toHaveTextContent('KALLPA');
-    expect(kallpa).toHaveTextContent('Kallpa Energía S.A.');
-    expect(kallpa).toHaveTextContent('2026-11-10');
-    expect(kallpa).toHaveTextContent('hace 10 días');
-    expect(kallpa).toHaveTextContent('2026-11-25');
-    expect(kallpa).toHaveTextContent('en 5 días');
-    expect(kallpa).toHaveTextContent('2026-12-10');
-    expect(kallpa).toHaveTextContent('75 %');
-    expect(kallpa).toHaveTextContent('3 de 4 visitas');
-    expect(samay).toHaveTextContent('Sin servicios');
-    expect(samay).toHaveTextContent('Sin visitas programadas');
-    expect(samay).toHaveTextContent('vencido hace 5 días');
-    expect(samay).toHaveTextContent('Sin visitas en el período');
+    const [kappa, sigma] = filas.slice(1);
+    expect(kappa).toHaveTextContent('KAPPA');
+    expect(kappa).toHaveTextContent('Kappa Energía S.A.');
+    expect(kappa).toHaveTextContent('2026-11-10');
+    expect(kappa).toHaveTextContent('hace 10 días');
+    expect(kappa).toHaveTextContent('2026-11-25');
+    expect(kappa).toHaveTextContent('en 5 días');
+    expect(kappa).toHaveTextContent('2026-12-10');
+    expect(kappa).toHaveTextContent('75 %');
+    expect(kappa).toHaveTextContent('3 de 4 visitas');
+    expect(sigma).toHaveTextContent('Sin servicios');
+    expect(sigma).toHaveTextContent('Sin visitas programadas');
+    expect(sigma).toHaveTextContent('vencido hace 5 días');
+    expect(sigma).toHaveTextContent('Sin visitas en el período');
 
     const [consulta] = consultasA(fetchMock, '/estadisticas/clientes/resumen');
     expect(consulta.get('desde')).toBe('2026-11-01');
@@ -72,7 +72,7 @@ describe('ResumenClientes: datos reales del API (GAF-71)', () => {
   it('vuelve a consultar al cambiar el período', async () => {
     simularApiEstadisticas(fetchMock, { clientes: [filaCliente()] });
     montar();
-    await screen.findByText('KALLPA');
+    await screen.findByText('KAPPA');
 
     fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-09-01' } });
     await waitFor(() => expect(consultasA(fetchMock, '/estadisticas/clientes/resumen').at(-1)?.get('desde')).toBe('2026-09-01'));
@@ -93,6 +93,6 @@ describe('ResumenClientes: datos reales del API (GAF-71)', () => {
 
     simularApiEstadisticas(fetchMock, { clientes: [filaCliente()] });
     fireEvent.click(within(alerta).getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByText('KALLPA')).toBeInTheDocument();
+    expect(await screen.findByText('KAPPA')).toBeInTheDocument();
   });
 });

@@ -53,7 +53,7 @@ None exist yet. No official GAFER logo or brand palette has been supplied — co
 ## Evidence on Hand
 
 - The full functional specification (`GAFER_Especificaciones_Sistema_v6_Actualizado.pdf`, repo root) is the authority for field names, catalog contents, states, and business rules used on these screens.
-- No real Informe/Reporte PDF sample, no real client roster, and no real service photos exist yet — the source specification itself names these as pending developer inputs for later phases. Screens must use realistic placeholder data of the kind the spec itself illustrates (e.g. client codes KALLPA, SAMAY, PETROPERU, given as examples in the source document), clearly not represented as real customer data.
+- No real Informe/Reporte PDF sample, no real client roster, and no real service photos exist yet — the source specification itself names these as pending developer inputs for later phases. Screens must use realistic placeholder data of the kind the spec itself illustrates (e.g. client codes KAPPA, SIGMA, OMEGA, given as examples in the source document), clearly not represented as real customer data.
 
 ## Product Principles
 

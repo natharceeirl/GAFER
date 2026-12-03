@@ -208,7 +208,7 @@ describe('PDF del documento: API y datos (GAF-54, GAF-55)', () => {
       expect(d.documento.codigo).toMatch(/^INFORME-QA\d{3}-001-\d{4}$/);
       expect(d.cliente).toMatchObject({ ruc: expect.stringMatching(/^20\d{9}$/), giroNegocio: 'Generación Eléctrica' });
       expect(d.sede).toMatchObject({ distrito: 'Mollendo', departamento: 'Arequipa' });
-      expect(d.director).toEqual({ nombre: 'Ing. Carlos Medina Ruiz', cip: '84512', firma: null });
+      expect(d.director).toEqual({ nombre: 'Ing. Director Demo', cip: '84512', firma: null });
       expect(d.aprobacion).toEqual({ usuario: 'SUP.UNO', nombre: 'Usuario De Prueba', cargo: 'SUPERVISOR', fecha: expect.any(String) });
       expect(new Date(d.aprobacion!.fecha).getTime()).toBeGreaterThan(Date.now() - 60_000);
       expect(d.firmaCliente).toBeNull();

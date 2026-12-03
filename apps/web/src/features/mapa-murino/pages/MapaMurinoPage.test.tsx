@@ -23,9 +23,9 @@ const CLIENTE_ID = 'f1111111-1111-4111-8111-111111111111';
 
 const cliente = {
   id: CLIENTE_ID,
-  razonSocial: 'Kallpa Generación S.A.',
+  razonSocial: 'Kappa Renovación S.A.',
   ruc: '20512345678',
-  codigoCorto: 'KALLPA',
+  codigoCorto: 'KAPPA',
   estado: 'ACTIVO',
   giroNegocio: 'Energía',
 };
@@ -121,6 +121,29 @@ describe('MapaMurinoPage', () => {
     expect(llamadasApi(fetchMock, 'GET', `/planos/${PLANO_ID}/visitas/${VISITA_1}`)).toHaveLength(1);
     const resumen = await screen.findByRole('region', { name: 'Resumen de Planta baja' });
     expect(within(resumen).getByText('Estaciones').nextSibling).toHaveTextContent('1');
+  });
+
+  it('el reporte de roedores se genera con la visita que se está viendo en el mapa', async () => {
+    simular(dosVisitas);
+    const mapa = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      new URL(String(url)).pathname === '/api/documentos/reportes-roedores'
+        ? new Response(
+            JSON.stringify({ id: 'd1111111-1111-4111-8111-111111111111', codigo: 'REPORTE-DEMO-001-2026', numeroCorrelativo: 1, estado: 'ENVIADO_A_REVISION', visitaId: VISITA_1, fechaVisita: '2026-10-01' }),
+            { status: 201, headers: { 'Content-Type': 'application/json' } },
+          )
+        : mapa(url, init),
+    );
+    montar();
+
+    await screen.findByText('Visita 2 de 2');
+    fireEvent.click(screen.getByRole('button', { name: 'Visita anterior' }));
+    await screen.findByText('Visita 1 de 2');
+    fireEvent.click(await screen.findByRole('button', { name: 'Generar reporte de roedores (visita del 01/10/2026)' }));
+
+    await screen.findByText(/Reporte REPORTE-DEMO-001-2026/);
+    const [, init] = llamadasApi(fetchMock, 'POST', '/documentos/reportes-roedores')[0];
+    expect(JSON.parse(String(init.body))).toEqual({ proyectoId: PROYECTO_ID, visitaId: VISITA_1 });
   });
 
   it('al seleccionar una estación muestra sus últimas 3 inspecciones con cebo, cantidad, estado físico y observaciones (§5.6)', async () => {
@@ -219,6 +242,16 @@ describe('MapaMurinoPage', () => {
     montar('TECNICO_OPERADOR');
     expect(await screen.findByText('Esta sede todavía no tiene planos.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Nuevo plano' })).toBeNull();
+  });
+
+  it('al crear un plano avisa que el contorno se dibuja ahora: después no se puede agregar', async () => {
+    simular({ planos: [] });
+    montar('SUPERVISOR');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo plano' }));
+
+    expect(screen.getByText(/El contorno solo se puede dibujar al crear el plano/)).toBeInTheDocument();
+    expect(screen.queryByText(/dibujarlo después/)).toBeNull();
   });
 
   it('crea un plano y lo deja seleccionado', async () => {

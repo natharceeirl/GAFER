@@ -3,7 +3,7 @@ import { MONTO_MAXIMO } from '@gafer/contracts';
 import { AltaFormLayout } from '../components/AltaForm';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { validarProyecto, type DatosProyecto, type Errores } from '../model/validaciones';
-import type { ClienteFila } from '../model/clientes-mock';
+import type { ClienteFila } from '../model/cliente-fila';
 
 interface Props {
   cliente: ClienteFila;
@@ -109,7 +109,7 @@ export function NuevoProyectoPage({
             maxLength={20}
             value={datos.nombre}
             onChange={(e) => set('nombre', e.target.value.toUpperCase().replace(/\s+/g, '_'))}
-            placeholder="PLANTA_NORTE"
+            placeholder="Ej.: PLANTA_NORTE"
           />
         </Campo>
         <Campo
@@ -124,7 +124,7 @@ export function NuevoProyectoPage({
             type="text"
             value={datos.direccion}
             onChange={(e) => set('direccion', e.target.value)}
-            placeholder="Parque Industrial Río Seco Mz. B Lote 2"
+            placeholder="Ej.: Av. Industrial 456"
           />
         </Campo>
         <Campo id="pro-distrito" label="Distrito" error={visibles.distrito}>
@@ -133,7 +133,7 @@ export function NuevoProyectoPage({
             type="text"
             value={datos.distrito}
             onChange={(e) => set('distrito', e.target.value)}
-            placeholder="Cerro Colorado"
+            placeholder="Ej.: Distrito"
           />
         </Campo>
         <Campo id="pro-provincia" label="Provincia" error={visibles.provincia}>
@@ -161,7 +161,7 @@ export function NuevoProyectoPage({
             type="text"
             value={datos.contactoNombre}
             onChange={(e) => set('contactoNombre', e.target.value)}
-            placeholder="Luis Rojas"
+            placeholder="Ej.: Nombre Apellido"
           />
         </Campo>
         <Campo id="pro-contacto-cargo" label="Cargo" error={visibles.contactoCargo}>
@@ -170,7 +170,7 @@ export function NuevoProyectoPage({
             type="text"
             value={datos.contactoCargo}
             onChange={(e) => set('contactoCargo', e.target.value)}
-            placeholder="Jefe de Planta"
+            placeholder="Ej.: Jefe de Planta"
           />
         </Campo>
         <Campo id="pro-contacto-telefono" label="Teléfono" error={visibles.contactoTelefono}>
@@ -179,7 +179,7 @@ export function NuevoProyectoPage({
             type="tel"
             value={datos.contactoTelefono}
             onChange={(e) => set('contactoTelefono', e.target.value)}
-            placeholder="054 223344"
+            placeholder="Ej.: 054 000000"
           />
         </Campo>
         <Campo

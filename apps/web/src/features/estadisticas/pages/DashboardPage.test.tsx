@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DashboardPage } from './DashboardPage';
-import { CarteraProvider } from '../../cliente-expediente/model/cartera-context';
 import { useSesion } from '../../../shared/api/sesion';
 import { fechaLocal } from '../../../shared/lib/fecha';
 import { json, llamadasApi, simularApiProgramacion, visitaApi } from '../../programacion/pruebas/api-programacion-simulada';
@@ -27,9 +26,7 @@ function montar() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <CarteraProvider>
-        <DashboardPage rol="ADMINISTRADOR" onAbrirDocumento={acciones.documento} onAbrirCliente={acciones.cliente} onAbrirMapa={acciones.mapa} />
-      </CarteraProvider>
+      <DashboardPage rol="ADMINISTRADOR" onAbrirDocumento={acciones.documento} onAbrirCliente={acciones.cliente} onAbrirMapa={acciones.mapa} />
     </QueryClientProvider>,
   );
 }
@@ -64,14 +61,15 @@ describe('DashboardPage: servicios de hoy desde el API', () => {
     const filas = await within(seccionServicios()).findAllByRole('listitem');
     expect(filas).toHaveLength(2);
     expect(filas[0]).toHaveTextContent('08:00');
-    expect(filas[0]).toHaveTextContent('KALLPA · ALMACEN_SUR');
+    expect(filas[0]).toHaveTextContent('KAPPA · ALMACEN_SUR');
     expect(filas[0]).toHaveTextContent('Sin titular');
     expect(filas[0]).toHaveTextContent('Pendiente');
     expect(filas[1]).toHaveTextContent('10:30');
-    expect(filas[1]).toHaveTextContent('KALLPA · PLANTA_NORTE');
+    expect(filas[1]).toHaveTextContent('KAPPA · PLANTA_NORTE');
     expect(filas[1]).toHaveTextContent('DRT');
     expect(filas[1]).toHaveTextContent('Juan Perez Gomez');
-    expect(filas[1]).toHaveTextContent('Cerrado');
+    expect(filas[1]).toHaveTextContent('En revisión');
+    expect(filas[1]).not.toHaveTextContent('Cerrado');
     expect(screen.getByRole('heading', { name: /Servicios de hoy/ })).toHaveTextContent('(1/2 completados)');
 
     const [llamada] = llamadasApi(fetchMock, 'GET', '/operaciones/visitas');
@@ -105,7 +103,7 @@ describe('DashboardPage: servicios de hoy desde el API', () => {
     montar();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Resumen de clientes' }));
-    expect(await screen.findByText('Kallpa Energía S.A.')).toBeInTheDocument();
+    expect(await screen.findByText('Kappa Energía S.A.')).toBeInTheDocument();
     const [clientes] = consultasA(fetchMock, '/estadisticas/clientes/resumen');
     expect(clientes.get('desde')).toBe(`${hoy.slice(0, 8)}01`);
     expect(clientes.get('hasta')).toBe(hoy);
@@ -168,7 +166,7 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     expect(acciones.documento).toHaveBeenCalledWith(ALERTAS.documento.entidad.documentoId);
 
     fireEvent.click(screen.getByRole('button', { name: /Clientes sin servicio 90\+ días/ }));
-    fireEvent.click(screen.getByRole('button', { name: /SAMAY: sin servicio hace 95 días/ }));
+    fireEvent.click(screen.getByRole('button', { name: /SIGMA: sin servicio hace 95 días/ }));
     expect(acciones.cliente).toHaveBeenLastCalledWith(ALERTAS.sinServicio.entidad.clienteId);
   });
 
@@ -185,15 +183,13 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     const inventario = vi.fn();
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <CarteraProvider>
-          <DashboardPage
-            rol="SUPERVISOR"
-            onAbrirDocumento={acciones.documento}
-            onAbrirCliente={acciones.cliente}
-            onAbrirMapa={acciones.mapa}
-            onAbrirInventario={inventario}
-          />
-        </CarteraProvider>
+        <DashboardPage
+          rol="SUPERVISOR"
+          onAbrirDocumento={acciones.documento}
+          onAbrirCliente={acciones.cliente}
+          onAbrirMapa={acciones.mapa}
+          onAbrirInventario={inventario}
+        />
       </QueryClientProvider>,
     );
 
@@ -223,15 +219,15 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
   it('lista los documentos en revisión y los observados, y abre cada uno', async () => {
     simularApiEstadisticas(fetchMock, {
       documentos: [
-        documentoApi({ id: 'doc-revision', codigo: 'INFORME-KALLPA-014-2026' }),
-        documentoApi({ id: 'doc-observado', codigo: 'REPORTE-KALLPA-003-2026', estado: 'OBSERVADO', tipo: 'REPORTE' }),
-        documentoApi({ id: 'doc-aprobado', codigo: 'INFORME-KALLPA-010-2026', estado: 'APROBADO' }),
+        documentoApi({ id: 'doc-revision', codigo: 'INFORME-KAPPA-014-2026' }),
+        documentoApi({ id: 'doc-observado', codigo: 'REPORTE-KAPPA-003-2026', estado: 'OBSERVADO', tipo: 'REPORTE' }),
+        documentoApi({ id: 'doc-aprobado', codigo: 'INFORME-KAPPA-010-2026', estado: 'APROBADO' }),
       ],
     });
     montar();
 
     const filas = await within(seccion(/Documentos pendientes/)).findAllByRole('button');
-    expect(filas.map((f) => f.textContent)).toEqual([expect.stringContaining('INFORME-KALLPA-014-2026'), expect.stringContaining('REPORTE-KALLPA-003-2026')]);
+    expect(filas.map((f) => f.textContent)).toEqual([expect.stringContaining('INFORME-KAPPA-014-2026'), expect.stringContaining('REPORTE-KAPPA-003-2026')]);
     expect(screen.getByRole('heading', { name: /Documentos pendientes/ })).toHaveTextContent('(2)');
     expect(consultasA(fetchMock, '/documentos').map((c) => c.get('estado')).sort()).toEqual(['ENVIADO_A_REVISION', 'OBSERVADO']);
 
@@ -253,7 +249,7 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
   it('la pestaña de estadísticas usa datos reales y ya no muestra gráficos sin fuente', async () => {
     simularApiEstadisticas(fetchMock, {
       alertas: Object.values(ALERTAS),
-      clientes: [filaCliente({ codigoCorto: 'KALLPA', proximoVencimiento: hoy })],
+      clientes: [filaCliente({ codigoCorto: 'KAPPA', proximoVencimiento: hoy })],
       tecnicos: [filaTecnico(), filaTecnico({ tecnicoId: null, tecnicoNombre: null, visitasProgramadas: 1, visitasEjecutadas: 0 })],
     });
     montar();
@@ -269,12 +265,12 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     expect(await within(tecnicos).findByText('Juan Perez Gomez')).toBeInTheDocument();
 
     const vencimientos = screen.getByRole('heading', { name: 'Vencimientos de certificados' }).closest('section') as HTMLElement;
-    expect(await within(vencimientos).findByText('KALLPA')).toBeInTheDocument();
+    expect(await within(vencimientos).findByText('KAPPA')).toBeInTheDocument();
 
     const rojas = screen.getByRole('heading', { name: 'Estaciones con aura roja' }).closest('section') as HTMLElement;
     expect(await within(rojas).findByText(/estación 7/)).toBeInTheDocument();
     const sinServicio = screen.getByRole('heading', { name: 'Clientes sin servicio en 90+ días' }).closest('section') as HTMLElement;
-    expect(within(sinServicio).getByText('SAMAY')).toBeInTheDocument();
+    expect(within(sinServicio).getByText('SIGMA')).toBeInTheDocument();
 
     expect(screen.queryByRole('heading', { name: 'Servicios por tipo' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Consumo mensual de insumos' })).not.toBeInTheDocument();

@@ -5,7 +5,7 @@ import { EstadoCargando, EstadoError } from '../components/EstadoConsulta';
 import { Bloque, Campo, Opciones, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { FRECUENCIAS, TIPOS_SERVICIO, etiquetaTipoServicio } from '../model/catalogos-servicio';
 import { validarServicio, type DatosServicio, type Errores } from '../model/validaciones';
-import type { ClienteFila } from '../model/clientes-mock';
+import type { ClienteFila } from '../model/cliente-fila';
 import type { ProyectoExpediente } from '../model/proyecto-mapper';
 import { etiquetaEstadoOperativo, etiquetaTipoEquipo } from '../../mantenimiento/model/catalogos-etiquetas';
 

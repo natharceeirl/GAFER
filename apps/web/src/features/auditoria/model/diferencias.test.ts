@@ -4,14 +4,14 @@ import { diferenciasDeEvento, textoDeValor } from './diferencias';
 describe('diferenciasDeEvento (GAF-75)', () => {
   it('compara campo por campo y marca lo modificado, lo agregado, lo quitado y lo que no cambió', () => {
     const filas = diferenciasDeEvento(
-      { razonSocial: 'Kallpa', estado: 'ACTIVO', contacto: 'Ana' },
-      { razonSocial: 'Kallpa S.A.', estado: 'ACTIVO', telefono: '958123456' },
+      { razonSocial: 'Kappa', estado: 'ACTIVO', contacto: 'Ana' },
+      { razonSocial: 'Kappa S.A.', estado: 'ACTIVO', telefono: '958123456' },
     );
 
     expect(filas).toEqual([
       { campo: 'contacto', anterior: 'Ana', nuevo: null, cambio: 'quitado' },
       { campo: 'estado', anterior: 'ACTIVO', nuevo: 'ACTIVO', cambio: 'igual' },
-      { campo: 'razonSocial', anterior: 'Kallpa', nuevo: 'Kallpa S.A.', cambio: 'modificado' },
+      { campo: 'razonSocial', anterior: 'Kappa', nuevo: 'Kappa S.A.', cambio: 'modificado' },
       { campo: 'telefono', anterior: null, nuevo: '958123456', cambio: 'agregado' },
     ]);
   });
@@ -38,7 +38,7 @@ describe('diferenciasDeEvento (GAF-75)', () => {
 
 describe('textoDeValor', () => {
   it('muestra textos tal cual, números y booleanos como texto, y objetos como JSON', () => {
-    expect(textoDeValor('Kallpa')).toBe('Kallpa');
+    expect(textoDeValor('Kappa')).toBe('Kappa');
     expect(textoDeValor(12.5)).toBe('12.5');
     expect(textoDeValor(true)).toBe('Sí');
     expect(textoDeValor(false)).toBe('No');

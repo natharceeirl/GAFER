@@ -5,6 +5,8 @@ import { actualizarVisita, cancelarVisita, listarTecnicosProgramables, listarVis
 export const programacionKeys = {
   visitas: ['programacion', 'dia'] as const,
   delDia: (fecha: string) => ['programacion', 'dia', fecha] as const,
+  /** Cuelga de `visitas` para que programar, reprogramar o cancelar también la invalide. */
+  delCliente: (clienteId: string, desde: string, hasta: string) => ['programacion', 'dia', 'cliente', clienteId, desde, hasta] as const,
   tecnicos: ['programacion', 'tecnicos'] as const,
 };
 

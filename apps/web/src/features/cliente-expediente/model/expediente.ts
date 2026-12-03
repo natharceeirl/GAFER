@@ -1,57 +1,97 @@
-import type { TipoDocumento } from '@gafer/contracts';
-import { diasEntre, type ServicioRegistro } from '../../estadisticas/model/estadisticas';
+import type { Alerta, TipoDocumento, TipoServicio, VisitaProgramacion } from '@gafer/contracts';
+import { diasEntre } from '../../estadisticas/model/estadisticas';
+import type { DocumentoFila, TipoDocumentoApi } from '../../documentos/model/documento-mapper';
+import { periodoDelResumen } from './cliente-mapper';
 
+/** PDF de la carpeta del cliente: un documento ya aprobado o enviado (§3). */
 export interface PdfCarpeta {
-  servicioId: string;
+  id: string;
   nombre: string;
   codigo: string;
-  tipoDocumento: TipoDocumento;
+  tipo: TipoDocumentoApi;
   ruta: string;
-  proyecto: string;
   fecha: string;
 }
 
-const pad = (n: number) => String(n).padStart(3, '0');
+/** Estados en que el documento ya tiene su PDF definitivo. */
+const CON_PDF_DEFINITIVO = new Set(['APROBADO', 'ENVIADO']);
 
-/**
- * Un PDF por servicio ejecutado. Desratización genera Reporte y el resto
- * Informe (§2); cada tipo lleva su correlativo continuo por cliente, en orden
- * cronológico. La carpeta sigue CLIENTE / PROYECTO / SERVICIO / AÑO (§3).
- */
-export function carpetaDelCliente(historial: ServicioRegistro[], clienteId: string, codigoCorto: string): PdfCarpeta[] {
-  const contador: Record<TipoDocumento, number> = { INFORME: 0, REPORTE: 0 };
-  return historial
-    .filter((s) => s.clienteId === clienteId && s.ejecutado)
-    .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id.localeCompare(b.id))
-    .map((s) => {
-      const tipoDocumento: TipoDocumento = s.tipo === 'DRT' ? 'REPORTE' : 'INFORME';
-      contador[tipoDocumento] += 1;
-      const anio = s.fecha.slice(0, 4);
-      const codigo = `${tipoDocumento}-${codigoCorto}-${pad(contador[tipoDocumento])}-${anio}`;
-      return {
-        servicioId: s.id,
-        nombre: `${codigo}.pdf`,
-        codigo,
-        tipoDocumento,
-        ruta: `${codigoCorto} / ${s.proyecto} / ${s.tipo} / ${anio}`,
-        proyecto: s.proyecto,
-        fecha: s.fecha,
-      };
-    })
-    .reverse();
+const masReciente = <T extends { fecha: string }>(a: T, b: T) => b.fecha.localeCompare(a.fecha);
+
+/** Documentos aprobados o enviados del cliente, del más reciente al más antiguo; la ruta es PROYECTO / TIPO / AÑO (§3). */
+export function carpetaDelCliente(documentos: readonly DocumentoFila[]): PdfCarpeta[] {
+  return documentos
+    .filter((d) => CON_PDF_DEFINITIVO.has(d.estado))
+    .sort((a, b) => masReciente(a, b) || b.codigo.localeCompare(a.codigo))
+    .map((d) => ({
+      id: d.id,
+      nombre: `${d.codigo}.pdf`,
+      codigo: d.codigo,
+      tipo: d.tipo,
+      ruta: `${d.proyecto} / ${d.tipo} / ${d.fecha.slice(0, 4)}`,
+      fecha: d.fecha,
+    }));
 }
 
-/** Último correlativo emitido de cada tipo de documento (§3, numeración independiente por tipo). */
-export function correlativos(carpeta: PdfCarpeta[]): Record<TipoDocumento, string | null> {
-  const ultimo = (tipo: TipoDocumento) => carpeta.find((d) => d.tipoDocumento === tipo)?.codigo ?? null;
+/** Último correlativo emitido de cada tipo de documento (§3): el código se asigna al crear el documento. */
+export function correlativos(documentos: readonly DocumentoFila[]): Record<TipoDocumento, string | null> {
+  const ultimo = (tipo: TipoDocumento) =>
+    [...documentos].filter((d) => d.tipo === tipo).sort((a, b) => masReciente(a, b) || b.codigo.localeCompare(a.codigo))[0]?.codigo ?? null;
   return { INFORME: ultimo('INFORME'), REPORTE: ultimo('REPORTE') };
 }
 
-/** Historial cronológico de servicios ejecutados, por proyecto (§3). */
-export function historialPorProyecto(historial: ServicioRegistro[], clienteId: string) {
-  const propios = historial.filter((s) => s.clienteId === clienteId && s.ejecutado).sort((a, b) => b.fecha.localeCompare(a.fecha));
-  const proyectos = [...new Set(propios.map((s) => s.proyecto))].sort();
-  return proyectos.map((proyecto) => ({ proyecto, servicios: propios.filter((s) => s.proyecto === proyecto) }));
+/** Servicio atendido en campo, tal como se muestra en el historial. */
+export interface ServicioHistorial {
+  id: string;
+  fecha: string;
+  tipo: TipoServicio;
+  /** Técnico titular de la visita; null si no tenía. */
+  tecnico: string | null;
+}
+
+/** El historial del expediente cubre el último año, igual que el resumen de clientes. */
+export const periodoDelHistorial = periodoDelResumen;
+
+/** Historial cronológico por sede (§3): las visitas que ya tienen su inspección cerrada en campo (EN_REVISION). */
+export function historialPorProyecto(visitas: readonly VisitaProgramacion[]): Array<{ proyecto: string; servicios: ServicioHistorial[] }> {
+  const atendidas = visitas.filter((v) => v.estadoCampo === 'EN_REVISION').sort(masReciente);
+  const proyectos = [...new Set(atendidas.map((v) => v.sedeNombre))].sort();
+  return proyectos.map((proyecto) => ({
+    proyecto,
+    servicios: atendidas
+      .filter((v) => v.sedeNombre === proyecto)
+      .map((v) => ({ id: v.id, fecha: v.fecha, tipo: v.servicioTipo, tecnico: v.tecnicoTitularNombre })),
+  }));
+}
+
+/** Estación en rojo en la última visita de su plano (alerta ESTACION_AURA_ROJA del panel, GAF-74). */
+export interface EstacionRoja {
+  id: string;
+  numero: number;
+  plano: string;
+  proyectoId: string;
+  proyecto: string;
+  /** Visita en que quedó en rojo. */
+  fecha: string;
+}
+
+export function estacionesRojasDelCliente(alertas: readonly Alerta[] | undefined, clienteId: string): EstacionRoja[] {
+  return (alertas ?? [])
+    .flatMap((a) =>
+      a.categoria === 'ESTACION_AURA_ROJA' && a.entidad.tipo === 'ESTACION' && a.entidad.clienteId === clienteId
+        ? [
+            {
+              id: a.id,
+              numero: a.entidad.numero,
+              plano: a.entidad.planoNombre,
+              proyectoId: a.entidad.proyectoId,
+              proyecto: a.entidad.proyectoNombre,
+              fecha: a.fecha,
+            },
+          ]
+        : [],
+    )
+    .sort((a, b) => a.proyecto.localeCompare(b.proyecto) || a.plano.localeCompare(b.plano) || a.numero - b.numero);
 }
 
 /** Alerta de vencimiento según la anticipación configurada del cliente (§3). */

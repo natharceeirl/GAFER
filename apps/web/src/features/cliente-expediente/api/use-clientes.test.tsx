@@ -31,29 +31,29 @@ const resumen = (n: number) => ({
 
 const detalle = {
   id: ID,
-  razonSocial: 'Kallpa Energía S.A.',
+  razonSocial: 'Kappa Energía S.A.',
   ruc: '20512345678',
-  codigoCorto: 'KALLPA',
+  codigoCorto: 'KAPPA',
   direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
   giroNegocio: 'Energía',
-  contactoNombre: 'Rosa Contreras',
+  contactoNombre: 'Rosa Quiroz',
   contactoCargo: 'Jefa de Planta',
   contactoTelefono: '959 214 380',
-  contactoCorreo: 'rcontreras@kallpa.pe',
+  contactoCorreo: 'rquiroz@kappa.pe',
   estado: 'ACTIVO',
   camposExtra: { anticipacionAlertaDias: 45 },
 };
 
 const datos: DatosCliente = {
-  razonSocial: 'Kallpa Energía S.A.C.',
+  razonSocial: 'Kappa Energía S.A.C.',
   ruc: '20512345678',
-  codigoCorto: 'KALLPA',
+  codigoCorto: 'KAPPA',
   direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
   giro: 'Energía',
-  contactoNombre: 'Rosa Contreras',
+  contactoNombre: 'Rosa Quiroz',
   contactoCargo: 'Jefa de Planta',
   contactoTelefono: '959 214 380',
-  contactoCorreo: 'rcontreras@kallpa.pe',
+  contactoCorreo: 'rquiroz@kappa.pe',
   estado: 'ACTIVO',
 };
 
@@ -142,7 +142,7 @@ describe('hooks de clientes', () => {
       });
 
       const [post] = llamadas('POST');
-      expect(JSON.parse(post[1].body)).toMatchObject({ ruc: '20512345678', codigoCorto: 'KALLPA', giroNegocio: 'Energía', camposExtra: { anticipacionAlertaDias: 60 } });
+      expect(JSON.parse(post[1].body)).toMatchObject({ ruc: '20512345678', codigoCorto: 'KAPPA', giroNegocio: 'Energía', camposExtra: { anticipacionAlertaDias: 60 } });
       expect(creado).toMatchObject({ id: resumen(1).id });
       await waitFor(() => expect(llamadas('GET')).toHaveLength(2));
     });
@@ -179,8 +179,8 @@ describe('hooks de clientes', () => {
       const cuerpo = JSON.parse(patch[1].body);
       expect(cuerpo).not.toHaveProperty('ruc');
       expect(cuerpo).not.toHaveProperty('codigoCorto');
-      expect(cuerpo).toMatchObject({ razonSocial: 'Kallpa Energía S.A.C.', camposExtra: { anticipacionAlertaDias: 15 } });
-      expect(cliente.getQueryData(['clientes', 'detalle', ID])).toMatchObject({ razonSocial: 'Kallpa Energía S.A.C.' });
+      expect(cuerpo).toMatchObject({ razonSocial: 'Kappa Energía S.A.C.', camposExtra: { anticipacionAlertaDias: 15 } });
+      expect(cliente.getQueryData(['clientes', 'detalle', ID])).toMatchObject({ razonSocial: 'Kappa Energía S.A.C.' });
       await waitFor(() => expect(llamadas('GET')).toHaveLength(2));
     });
   });

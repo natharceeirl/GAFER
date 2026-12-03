@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { NuevoProyectoPage } from './NuevoProyectoPage';
-import { CLIENTES_MOCK } from '../model/clientes-mock';
+import { clienteDePrueba } from '../pruebas/fabricas';
 import type { DatosProyecto } from '../model/validaciones';
 
-const cliente = CLIENTES_MOCK[0];
+const cliente = clienteDePrueba();
 
 const existente: DatosProyecto = {
   nombre: 'PLANTA_NORTE',

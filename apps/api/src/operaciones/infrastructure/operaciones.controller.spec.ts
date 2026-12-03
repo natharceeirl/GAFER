@@ -472,7 +472,7 @@ describe('OperacionesController', () => {
       fecha: '2026-12-02T15:30:00.000Z',
       autor: { usuario: 'SUP.UNO', rol: 'SUPERVISOR' },
       documentoId: '55555555-5555-4555-8555-555555555555',
-      documentoCodigo: 'INFORME-KALLPA-001-2026',
+      documentoCodigo: 'INFORME-KAPPA-001-2026',
     };
     const inspeccionEn = (id: string, estado: 'CERRADO' | 'OBSERVADO') =>
       new Inspeccion({

@@ -10,9 +10,9 @@ export const ID_DOC = 'd1111111-1111-4111-8111-111111111111';
 export function resumenApi(parcial: Partial<DocumentoResumenApi> = {}): DocumentoResumenApi {
   return {
     id: ID_DOC,
-    codigo: 'INFORME-KALLPA-014-2026',
+    codigo: 'INFORME-KAPPA-014-2026',
     clienteId: 'a1111111-1111-4111-8111-111111111111',
-    cliente: 'Kallpa Generación S.A.',
+    cliente: 'Kappa Renovación S.A.',
     proyecto: 'Planta Chilca',
     tipo: 'INFORME',
     numeroCorrelativo: 14,

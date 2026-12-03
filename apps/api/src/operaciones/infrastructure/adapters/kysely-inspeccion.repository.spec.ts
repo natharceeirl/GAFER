@@ -57,7 +57,7 @@ describe('KyselyInspeccionRepository (F2, F3, F5, F7)', () => {
   const filaPostgres = {
     id: INSP_UUID,
     servicio_id: SRV_UUID,
-    codigo_inspeccion: 'GAFER-2026-KALLPA-001',
+    codigo_inspeccion: 'GAFER-2026-KAPPA-001',
     estado: 'CERRADO',
     version_sync: 2,
     fecha_ejecucion: new Date('2026-11-03T00:00:00.000Z'),
@@ -78,7 +78,7 @@ describe('KyselyInspeccionRepository (F2, F3, F5, F7)', () => {
       equipos: [],
       fechaCierre: '2026-11-03T16:45:00.000Z',
     },
-    cliente_razon_social: 'KALLPA GENERACIÓN S.A.',
+    cliente_razon_social: 'KAPPA RENOVACIÓN S.A.',
     sede_nombre: 'CENTRAL_CHILCA',
     servicio_tipo: 'DRT',
   };
@@ -105,7 +105,7 @@ describe('KyselyInspeccionRepository (F2, F3, F5, F7)', () => {
     expect(insp.fechaEjecucion).toBe('2026-11-03');
     expect(insp.horaInicio).toBe('08:30');
     expect(insp.horaFin).toBe('11:45');
-    expect(insp.clienteRazonSocial).toBe('KALLPA GENERACIÓN S.A.');
+    expect(insp.clienteRazonSocial).toBe('KAPPA RENOVACIÓN S.A.');
     expect(insp.sedeNombre).toBe('CENTRAL_CHILCA');
     expect(insp.servicioTipo).toBe('DRT');
 
@@ -142,7 +142,7 @@ describe('KyselyInspeccionRepository (F2, F3, F5, F7)', () => {
     expect(executed[0].sql).toContain('left join "proyectos"');
     expect(executed[0].sql).toContain('left join "clientes"');
     expect(executed[0].parameters).toEqual(['CERRADO', 'OBSERVADO']);
-    expect(resultados[0].clienteRazonSocial).toBe('KALLPA GENERACIÓN S.A.');
+    expect(resultados[0].clienteRazonSocial).toBe('KAPPA RENOVACIÓN S.A.');
     expect(resultados[0].horaInicio).toBe('08:30');
   });
 

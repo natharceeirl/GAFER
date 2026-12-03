@@ -17,7 +17,7 @@ function montar(rol: string) {
 
 const creado = {
   id: 'd1111111-1111-4111-8111-111111111111',
-  codigo: 'REPORTE-KALLPA-003-2026',
+  codigo: 'REPORTE-KAPPA-003-2026',
   numeroCorrelativo: 3,
   estado: 'ENVIADO_A_REVISION',
   visitaId: VISITA_2,
@@ -43,7 +43,7 @@ describe('GenerarReporteRoedores (GAF-63)', () => {
       montar(rol);
       fireEvent.click(screen.getByRole('button', { name: 'Generar reporte de roedores' }));
       expect(await screen.findByRole('status')).toHaveTextContent(
-        'Reporte REPORTE-KALLPA-003-2026 (visita del 15/10/2026) creado y enviado a revisión. Su PDF se genera al aprobarlo.',
+        'Reporte REPORTE-KAPPA-003-2026 (visita del 15/10/2026) creado y enviado a revisión. Su PDF se genera al aprobarlo.',
       );
       const [url, init] = fetchMock.mock.calls[0];
       expect(new URL(String(url)).pathname).toBe('/api/documentos/reportes-roedores');
@@ -51,6 +51,20 @@ describe('GenerarReporteRoedores (GAF-63)', () => {
       expect(JSON.parse(init.body)).toEqual({ proyectoId: PROYECTO_ID });
       cleanup();
     }
+  });
+
+  it('con una visita elegida en el mapa genera el reporte de esa visita', async () => {
+    fetchMock.mockImplementation(async () => json(201, creado));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+        <GenerarReporteRoedores proyectoId={PROYECTO_ID} rol="SUPERVISOR" visita={{ id: VISITA_2, fecha: '2026-10-15' }} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generar reporte de roedores (visita del 15/10/2026)' }));
+
+    await screen.findByRole('status');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ proyectoId: PROYECTO_ID, visitaId: VISITA_2 });
   });
 
   it('el Técnico Operador no ve el botón', () => {

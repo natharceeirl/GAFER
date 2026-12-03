@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ClienteFila } from '../model/clientes-mock';
+import type { ClienteFila } from '../model/cliente-fila';
 import type { EstadoVisitasHoy, SedeTecnico } from '../model/vista-tecnico';
 import './vista-tecnico-app.css';
 
@@ -128,7 +128,9 @@ export function VistaTecnicoApp({ cliente, sedes, tecnico, estadoVisitasHoy, onC
                               </span>
                             ))}
                             {s.estacionesRojo.length > 0 ? (
-                              <span className="vta__chip vta__chip--rojo">{s.estacionesRojo.length} estaciones en rojo</span>
+                              <span className="vta__chip vta__chip--rojo">
+                                {s.estacionesRojo.length} {s.estacionesRojo.length === 1 ? 'estación' : 'estaciones'} en rojo
+                              </span>
                             ) : null}
                           </span>
                         </button>
@@ -209,11 +211,11 @@ export function VistaTecnicoApp({ cliente, sedes, tecnico, estadoVisitasHoy, onC
                     ) : (
                       <ul className="vta__items">
                         {sede.estacionesRojo.map((e) => (
-                          <li key={`${e.plano}-${e.estacion}`}>
+                          <li key={e.id}>
                             <span className="vta__fuerte vta__mono">
-                              E-{String(e.estacion).padStart(2, '0')} · {e.plano}
+                              E-{String(e.numero).padStart(2, '0')} · {e.plano}
                             </span>
-                            <span className="vta__chip vta__chip--rojo">{e.visitasConsecutivas} visitas con consumo</span>
+                            <span className="vta__chip vta__chip--rojo">En rojo desde el {fechaCorta(e.fecha)}</span>
                           </li>
                         ))}
                       </ul>

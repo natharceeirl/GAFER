@@ -38,7 +38,7 @@ async function filaDe(hora: string): Promise<HTMLElement> {
 /** Elige cliente, sede y servicio en el formulario, esperando cada carga del API. */
 async function elegirServicio() {
   const cliente = await screen.findByLabelText('Cliente');
-  await within(cliente).findByRole('option', { name: /KALLPA/ });
+  await within(cliente).findByRole('option', { name: /KAPPA/ });
   fireEvent.change(cliente, { target: { value: CLIENTE_ID } });
   const sede = screen.getByLabelText('Sede');
   await within(sede).findByRole('option', { name: 'PLANTA_NORTE' });
@@ -72,7 +72,7 @@ describe('ProgramacionPage (GAF-72)', () => {
 
       expect(screen.getByText('Cargando visitas…')).toBeInTheDocument();
       const fila = await filaDe('08:30');
-      expect(within(fila).getByText(/KALLPA/)).toBeInTheDocument();
+      expect(within(fila).getByText(/KAPPA/)).toBeInTheDocument();
       expect(within(fila).getByText(/PLANTA_NORTE/)).toBeInTheDocument();
       expect(within(fila).getByText(/DRT/)).toBeInTheDocument();
       expect(within(fila).getByText('Juan Perez Gomez')).toBeInTheDocument();
@@ -144,7 +144,7 @@ describe('ProgramacionPage (GAF-72)', () => {
       fireEvent.change(screen.getByLabelText('Observaciones previas (opcional)'), { target: { value: '  Traer EPP  ' } });
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
 
-      expect(await screen.findByText(`Visita programada: KALLPA · PLANTA_NORTE, ${MANANA} a las 09:15.`)).toHaveAttribute('role', 'status');
+      expect(await screen.findByText(`Visita programada: KAPPA · PLANTA_NORTE, ${MANANA} a las 09:15.`)).toHaveAttribute('role', 'status');
       const [alta] = llamadasApi(fetchMock, 'POST', '/operaciones/visitas');
       expect(cuerpoDe(alta)).toEqual({ servicioId: SERVICIO_ID, fecha: MANANA, hora: '09:15', tecnicoTitularId: TECNICO_ID, observaciones: 'Traer EPP' });
       expect(await screen.findByText('09:15')).toBeInTheDocument();

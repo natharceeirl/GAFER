@@ -1,10 +1,10 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { VistaTecnicoApp } from './VistaTecnicoApp';
-import { CLIENTES_MOCK } from '../model/clientes-mock';
+import { clienteDePrueba } from '../pruebas/fabricas';
 import type { EstadoVisitasHoy, SedeTecnico } from '../model/vista-tecnico';
 
-const cliente = CLIENTES_MOCK.find((c) => c.codigoCorto === 'KALLPA')!;
+const cliente = clienteDePrueba();
 
 const sede = (visitasHoy: SedeTecnico['visitasHoy'] = []): SedeTecnico => ({
   id: 'p1',
@@ -16,7 +16,7 @@ const sede = (visitasHoy: SedeTecnico['visitasHoy'] = []): SedeTecnico => ({
 });
 
 function mostrar(sedes: SedeTecnico[], estadoVisitasHoy: EstadoVisitasHoy) {
-  render(<VistaTecnicoApp cliente={cliente} sedes={sedes} tecnico="Juan Perez Gomez" estadoVisitasHoy={estadoVisitasHoy} onCerrar={() => {}} />);
+  render(<VistaTecnicoApp cliente={cliente} sedes={sedes} tecnico="Técnico Demo" estadoVisitasHoy={estadoVisitasHoy} onCerrar={() => {}} />);
 }
 
 describe('VistaTecnicoApp: visitas de hoy', () => {
@@ -49,5 +49,24 @@ describe('VistaTecnicoApp: visitas de hoy', () => {
     mostrar([sede([{ id: 'v1', hora: '08:30' }])], 'listo');
     expect(screen.getByText('Hoy 08:30')).toBeInTheDocument();
     expect(screen.queryByText('Sin visitas programadas para hoy.')).not.toBeInTheDocument();
+  });
+});
+
+describe('VistaTecnicoApp: estaciones en rojo', () => {
+  afterEach(cleanup);
+
+  it('lista las estaciones en rojo de la sede (alertas del panel) en un servicio DRT', () => {
+    const conDrt: SedeTecnico = {
+      ...sede(),
+      servicios: [{ id: 's1', tipoId: 'DRT', tipo: 'DRT — Desratización', frecuencia: 'Quincenal', insumos: [], equipos: [], ultimaVisita: null }],
+      estacionesRojo: [{ id: 'r1', numero: 4, plano: 'Plano general', proyectoId: 'p1', proyecto: 'CSF_SUNNY', fecha: '2026-11-28' }],
+    };
+    mostrar([conDrt], 'listo');
+
+    expect(screen.getByText('1 estación en rojo')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /CSF_SUNNY/ }));
+    fireEvent.click(screen.getByRole('button', { name: /DRT — Desratización/ }));
+    expect(screen.getByText('E-04 · Plano general')).toBeInTheDocument();
+    expect(screen.getByText(/en rojo desde el 28\W+(de )?nov/i)).toBeInTheDocument();
   });
 });

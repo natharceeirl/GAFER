@@ -2,8 +2,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClientesModule } from './ClientesModule';
-import { CarteraProvider } from '../model/cartera-context';
-import { AuditoriaProvider } from '../../auditoria/model/auditoria-context';
 import { useSesion } from '../../../shared/api/sesion';
 import { fechaLocal } from '../../../shared/lib/fecha';
 import { estadoConServicios, simularApiExpediente } from '../pruebas/api-expediente-simulada';
@@ -32,11 +30,7 @@ function montar() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <AuditoriaProvider>
-        <CarteraProvider>
-          <ClientesModule usuario="r.agarate" rol="ADMINISTRADOR" onAbrirMapaMurino={() => {}} />
-        </CarteraProvider>
-      </AuditoriaProvider>
+      <ClientesModule rol="ADMINISTRADOR" onAbrirMapaMurino={() => {}} />
     </QueryClientProvider>,
   );
 }
@@ -66,7 +60,7 @@ describe('expediente: vista del técnico con las visitas de hoy del API', () => 
     simularApi([visitaApi({ fecha: hoy, hora: '08:30' }), visitaApi({ id: 'otra', fecha: hoy, hora: '11:00', clienteId: 'otro-cliente' })]);
     montar();
 
-    fireEvent.click(await screen.findByRole('button', { name: /Kallpa Energía S\.A\./ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Kappa Energía S\.A\./ }));
     await screen.findByRole('heading', { name: 'Ficha del cliente' });
     fireEvent.click(screen.getByRole('button', { name: 'Vista del técnico (app)' }));
 

@@ -108,7 +108,7 @@ export function NuevoClientePage({
             type="text"
             value={datos.razonSocial}
             onChange={(e) => set('razonSocial', e.target.value)}
-            placeholder="Molinos del Sur S.A.C."
+            placeholder="Ej.: Empresa Demo S.A.C."
             autoComplete="organization"
           />
         </Campo>
@@ -129,7 +129,7 @@ export function NuevoClientePage({
             disabled={edicion}
             value={datos.ruc}
             onChange={(e) => set('ruc', e.target.value.replace(/\D/g, ''))}
-            placeholder="20611122233"
+            placeholder="Ej.: 20000000001"
           />
         </Campo>
         <Campo
@@ -150,7 +150,7 @@ export function NuevoClientePage({
             disabled={edicion}
             value={datos.codigoCorto}
             onChange={(e) => set('codigoCorto', normalizarCodigo(e.target.value))}
-            placeholder="MOLISUR"
+            placeholder="Ej.: DEMO"
           />
         </Campo>
         <Campo id="cli-direccion" label="Dirección fiscal" error={visibles.direccionFiscal} ancho="completo">
@@ -159,7 +159,7 @@ export function NuevoClientePage({
             type="text"
             value={datos.direccionFiscal}
             onChange={(e) => set('direccionFiscal', e.target.value)}
-            placeholder="Av. Ejército 101, Yanahuara, Arequipa"
+            placeholder="Ej.: Av. Principal 123, distrito, provincia"
           />
         </Campo>
         <Campo id="cli-giro" label="Giro del negocio" error={visibles.giro} ayuda="Se edita en Mantenimiento → Catálogos de texto.">
@@ -192,7 +192,7 @@ export function NuevoClientePage({
             type="text"
             value={datos.contactoNombre}
             onChange={(e) => set('contactoNombre', e.target.value)}
-            placeholder="Carla Pinto"
+            placeholder="Ej.: Nombre Apellido"
           />
         </Campo>
         <Campo id="cli-contacto-cargo" label="Cargo" error={visibles.contactoCargo}>
@@ -201,7 +201,7 @@ export function NuevoClientePage({
             type="text"
             value={datos.contactoCargo}
             onChange={(e) => set('contactoCargo', e.target.value)}
-            placeholder="Jefa de Calidad"
+            placeholder="Ej.: Jefe de Calidad"
           />
         </Campo>
         <Campo id="cli-contacto-telefono" label="Teléfono" error={visibles.contactoTelefono}>
@@ -210,7 +210,7 @@ export function NuevoClientePage({
             type="tel"
             value={datos.contactoTelefono}
             onChange={(e) => set('contactoTelefono', e.target.value)}
-            placeholder="959 123 456"
+            placeholder="Ej.: 900 000 000"
           />
         </Campo>
         <Campo id="cli-contacto-correo" label="Correo" error={visibles.contactoCorreo}>
@@ -219,7 +219,7 @@ export function NuevoClientePage({
             type="email"
             value={datos.contactoCorreo}
             onChange={(e) => set('contactoCorreo', e.target.value)}
-            placeholder="cpinto@molisur.pe"
+            placeholder="Ej.: contacto@empresa.pe"
           />
         </Campo>
       </Bloque>

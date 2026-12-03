@@ -18,7 +18,7 @@ function montar() {
 
 const otro = resumenApi({
   id: 'd2222222-2222-4222-8222-222222222222',
-  codigo: 'REPORTE-KALLPA-003-2026',
+  codigo: 'REPORTE-KAPPA-003-2026',
   tipo: 'REPORTE',
   estado: 'APROBADO',
   proyecto: null,
@@ -43,8 +43,10 @@ describe('BandejaAprobacionPage', () => {
     montar();
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando documentos…');
-    const fila = (await screen.findByText('INFORME-KALLPA-014-2026')).closest('button') as HTMLElement;
-    expect(within(fila).getByText(/Kallpa Generación S\.A\./)).toBeInTheDocument();
+    const fila = (await screen.findByText('INFORME-KAPPA-014-2026')).closest('button') as HTMLElement;
+    // Mismo nombre que en el menú: «Documentos».
+    expect(screen.getByRole('heading', { name: 'Documentos' })).toBeInTheDocument();
+    expect(within(fila).getByText(/Kappa Renovación S\.A\./)).toBeInTheDocument();
     expect(within(fila).getByText(/Planta Chilca/)).toBeInTheDocument();
     expect(within(fila).getByText('En revisión')).toBeInTheDocument();
     expect(within(fila).getByText('2026-11-24')).toBeInTheDocument();
@@ -55,12 +57,12 @@ describe('BandejaAprobacionPage', () => {
   it('el filtro por estado muestra solo los de ese estado', async () => {
     simularApiDocumentos(fetchMock, { lista: [resumenApi(), otro] });
     montar();
-    await screen.findByText('INFORME-KALLPA-014-2026');
+    await screen.findByText('INFORME-KAPPA-014-2026');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Aprobado' }));
 
-    expect(screen.queryByText('INFORME-KALLPA-014-2026')).toBeNull();
-    expect(screen.getByText('REPORTE-KALLPA-003-2026')).toBeInTheDocument();
+    expect(screen.queryByText('INFORME-KAPPA-014-2026')).toBeNull();
+    expect(screen.getByText('REPORTE-KAPPA-003-2026')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Observado' }));
     expect(screen.getByText('Ningún documento en este estado.')).toBeInTheDocument();
@@ -69,7 +71,7 @@ describe('BandejaAprobacionPage', () => {
   it('abrir una fila entrega el id del documento', async () => {
     simularApiDocumentos(fetchMock, { lista: [resumenApi()] });
     montar();
-    fireEvent.click((await screen.findByText('INFORME-KALLPA-014-2026')).closest('button') as HTMLElement);
+    fireEvent.click((await screen.findByText('INFORME-KAPPA-014-2026')).closest('button') as HTMLElement);
     expect(onAbrir).toHaveBeenCalledWith('d1111111-1111-4111-8111-111111111111');
   });
 
@@ -86,7 +88,7 @@ describe('BandejaAprobacionPage', () => {
 
     simularApiDocumentos(fetchMock, { lista: [resumenApi()] });
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByText('INFORME-KALLPA-014-2026')).toBeInTheDocument();
+    expect(await screen.findByText('INFORME-KAPPA-014-2026')).toBeInTheDocument();
   });
 
   it('un 403 indica que no hay permiso, sin ofrecer reintentar', async () => {

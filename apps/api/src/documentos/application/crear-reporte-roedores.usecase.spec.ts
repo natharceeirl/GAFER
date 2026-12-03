@@ -47,7 +47,7 @@ function montar(origen: ReporteRoedoresOrigenPort) {
   const repo = new DocumentoRepositoryMemory();
   const reportes = new ReporteRoedoresRepositoryMemory();
   const tx = new TransaccionMemory();
-  const crear = new CrearDocumentoUseCase(repo, new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KALLPA' }), tx);
+  const crear = new CrearDocumentoUseCase(repo, new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA' }), tx);
   return { repo, reportes, uc: new CrearReporteRoedoresUseCase(crear, origen, reportes, tx), obtener: new ObtenerDocumentoUseCase(repo) };
 }
 
@@ -60,7 +60,7 @@ describe('CrearReporteRoedoresUseCase (GAF-63)', () => {
 
     expect(origen.llamadas).toEqual([['proy-1', 'v4']]);
     expect(documento.tipo).toBe('REPORTE');
-    expect(documento.codigo).toMatch(/^REPORTE-KALLPA-001-\d{4}$/);
+    expect(documento.codigo).toMatch(/^REPORTE-KAPPA-001-\d{4}$/);
     expect(documento.proyectoId).toBe('proy-1');
     expect(documento.inspeccionId).toBeNull();
     expect(documento.getEstado()).toBe('ENVIADO_A_REVISION');

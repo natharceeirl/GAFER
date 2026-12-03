@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { CatalogoTexto } from '@gafer/contracts';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { Button } from '../../../shared/ui/atoms/Button';
@@ -6,6 +6,7 @@ import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsul
 import { useActualizarCatalogoTexto, useAgregarItemCatalogo, useCatalogosTexto } from '../api/use-catalogos-texto';
 import { ErrorLectura } from '../components/ErrorLectura';
 import { quitarItem, reemplazarItem, validarItem } from '../model/catalogo-texto';
+import '../../cliente-expediente/components/dialogo-estado-trabajo.css';
 
 interface EdicionItem {
   posicion: number;
@@ -19,6 +20,9 @@ function TarjetaCatalogo({ catalogo }: { catalogo: CatalogoTexto }) {
   const [nuevo, setNuevo] = useState('');
   const [edicion, setEdicion] = useState<EdicionItem | null>(null);
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
+  /** Posición del texto que espera confirmación para quitarse. */
+  const [porQuitar, setPorQuitar] = useState<number | null>(null);
+  const idConfirmacion = useId();
 
   const ocupado = agregar.isPending || reemplazar.isPending;
   const error = errorLocal ?? (agregar.error ? mensajeDeError(agregar.error) : reemplazar.error ? mensajeDeError(reemplazar.error) : null);
@@ -54,9 +58,15 @@ function TarjetaCatalogo({ catalogo }: { catalogo: CatalogoTexto }) {
     reemplazar.mutate({ id: catalogo.id, items: reemplazarItem(catalogo.items, edicion.posicion, edicion.texto) }, { onSuccess: () => setEdicion(null) });
   }
 
+  function pedirConfirmacion(posicion: number) {
+    limpiarErrores();
+    setEdicion(null);
+    setPorQuitar(posicion);
+  }
+
   function quitar(posicion: number) {
     limpiarErrores();
-    reemplazar.mutate({ id: catalogo.id, items: quitarItem(catalogo.items, posicion) });
+    reemplazar.mutate({ id: catalogo.id, items: quitarItem(catalogo.items, posicion) }, { onSettled: () => setPorQuitar(null) });
   }
 
   return (
@@ -89,13 +99,31 @@ function TarjetaCatalogo({ catalogo }: { catalogo: CatalogoTexto }) {
               <>
                 <span>{item}</span>
                 <span className="mant-acciones">
-                  <button type="button" className="mant-enlace" aria-label={`Editar ${item}`} onClick={() => { limpiarErrores(); setEdicion({ posicion: i, texto: item }); }} disabled={ocupado}>
+                  <button type="button" className="mant-enlace" aria-label={`Editar ${item}`} onClick={() => { limpiarErrores(); setPorQuitar(null); setEdicion({ posicion: i, texto: item }); }} disabled={ocupado}>
                     Editar
                   </button>
-                  <button type="button" className="mant-catalogo__quitar" aria-label={`Quitar ${item}`} onClick={() => quitar(i)} disabled={ocupado}>
+                  <button type="button" className="mant-catalogo__quitar" aria-label={`Quitar ${item}`} onClick={() => pedirConfirmacion(i)} disabled={ocupado}>
                     ×
                   </button>
                 </span>
+                {porQuitar === i ? (
+                  <div className="dialogo-estado" role="dialog" aria-labelledby={`${idConfirmacion}-titulo`}>
+                    <p id={`${idConfirmacion}-titulo`} className="dialogo-estado__titulo">
+                      ¿Quitar «{item}» de {catalogo.titulo}?
+                    </p>
+                    <p className="mant-barra__texto">
+                      Deja de ofrecerse en los formularios desde ahora; los cambios no alteran lo ya registrado en visitas y documentos.
+                    </p>
+                    <div className="dialogo-estado__acciones">
+                      <Button type="button" onClick={() => quitar(i)} disabled={ocupado}>
+                        Sí, quitar
+                      </Button>
+                      <Button type="button" variant="secondary" onClick={() => setPorQuitar(null)} disabled={ocupado}>
+                        Volver
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
               </>
             )}
           </li>

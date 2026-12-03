@@ -1,6 +1,6 @@
 import type { ClienteDetalle } from '@gafer/contracts';
 import { apiFetch } from '../../../shared/api/http-client';
-import type { ClienteFila } from '../model/clientes-mock';
+import type { ClienteFila } from '../model/cliente-fila';
 import {
   actualizacionDeDatos,
   filaDeApi,

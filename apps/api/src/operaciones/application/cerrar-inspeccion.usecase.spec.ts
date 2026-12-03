@@ -20,12 +20,12 @@ function montar(informe: InformeInspeccionPort) {
 }
 
 async function inspeccionAbierta(repo: InspeccionRepositoryMemory): Promise<void> {
-  await repo.guardar(new Inspeccion({ id: 'insp-1', servicioId: 'serv-1', codigoInspeccion: 'GAFER-2026-KALLPA-001', fechaEjecucion: '2026-11-30' }));
+  await repo.guardar(new Inspeccion({ id: 'insp-1', servicioId: 'serv-1', codigoInspeccion: 'GAFER-2026-KAPPA-001', fechaEjecucion: '2026-11-30' }));
 }
 
 describe('CerrarInspeccionUseCase: el cierre emite el informe para revisión', () => {
   it('cierra la inspección y emite su informe en la misma transacción, a nombre de quien cierra', async () => {
-    const informe: InformeInspeccionPort = { emitirParaInspeccionCerrada: jest.fn(async () => ({ id: 'doc-1', codigo: 'INFORME-KALLPA-001-2026' })) };
+    const informe: InformeInspeccionPort = { emitirParaInspeccionCerrada: jest.fn(async () => ({ id: 'doc-1', codigo: 'INFORME-KAPPA-001-2026' })) };
     const { repo, guardar, usecase } = montar(informe);
     await inspeccionAbierta(repo);
     guardar.mockClear();

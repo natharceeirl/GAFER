@@ -4,5 +4,5 @@ import { createZodDtoDocumentado } from './zod-dto-documentado';
 export class PaginacionQueryDto extends createZodDtoDocumentado(PaginacionQuerySchema, {
   limit: 20,
   offset: 0,
-  busqueda: 'KALLPA',
+  busqueda: 'KAPPA',
 }) {}

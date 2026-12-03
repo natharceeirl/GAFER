@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LIMITES_MAPA } from '@gafer/contracts';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { usePlanos } from '../api/use-mapa';
@@ -6,18 +6,27 @@ import { puedeCrearPlanos } from '../model/mapa-mapper';
 import { CargandoMapa, ErrorLecturaMapa } from './EstadoConsultaMapa';
 import { MapaDelPlano } from './MapaDelPlano';
 import { NuevoPlanoForm } from './NuevoPlanoForm';
+import type { VisitaElegida } from './GenerarReporteRoedores';
 
 interface Props {
   proyectoId: string;
   rol: string;
+  /** Visita que se ve en el mapa del plano activo. */
+  onVisitaVista?: (visita: VisitaElegida | null) => void;
 }
 
 /** Planos de una sede (hasta 20, §5.1): pestañas para elegir uno y, para la gestión, el alta de uno nuevo. */
-export function PlanosProyecto({ proyectoId, rol }: Props) {
+export function PlanosProyecto({ proyectoId, rol, onVisitaVista }: Props) {
   const planos = usePlanos(proyectoId);
   const [planoId, setPlanoId] = useState<string | null>(null);
   const [creando, setCreando] = useState(false);
   const gestiona = puedeCrearPlanos(rol);
+  const sinMapa = creando || (planos.data !== undefined && planos.data.length === 0);
+
+  // Sin un mapa a la vista no hay visita elegida: el reporte vuelve a tomar la última.
+  useEffect(() => {
+    if (sinMapa) onVisitaVista?.(null);
+  }, [sinMapa, onVisitaVista]);
 
   if (planos.isPending) return <CargandoMapa mensaje="Cargando planos…" />;
   if (planos.isError) return <ErrorLecturaMapa error={planos.error} recurso="los planos" onReintentar={() => planos.refetch()} />;
@@ -84,7 +93,7 @@ export function PlanosProyecto({ proyectoId, rol }: Props) {
         </span>
       </nav>
 
-      <MapaDelPlano key={activo.id} plano={activo} proyectoId={proyectoId} gestiona={gestiona} />
+      <MapaDelPlano key={activo.id} plano={activo} proyectoId={proyectoId} gestiona={gestiona} onVisitaVista={onVisitaVista} />
     </>
   );
 }

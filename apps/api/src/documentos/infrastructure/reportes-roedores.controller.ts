@@ -18,7 +18,7 @@ export class ReporteRoedoresCreadoResponseDto {
   @ApiProperty({ example: 'd1111111-1111-4111-8111-111111111111' })
   id!: string;
 
-  @ApiProperty({ example: 'REPORTE-KALLPA-003-2026', description: 'REPORTE-CLIENTE-N°-AÑO; numeración propia de los reportes del cliente' })
+  @ApiProperty({ example: 'REPORTE-KAPPA-003-2026', description: 'REPORTE-CLIENTE-N°-AÑO; numeración propia de los reportes del cliente' })
   codigo!: string;
 
   @ApiProperty({ example: 3 })

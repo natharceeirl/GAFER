@@ -67,7 +67,7 @@ function datosBase(extra: Partial<DatosInformePdf> = {}): DatosInformePdf {
   return {
     documento: { id: 'd1', tipo: 'REPORTE', codigo: 'REPORTE-QA001-001-2026', numeroCorrelativo: 1, estado: 'APROBADO', fecha: '2026-04-06' },
     empresa: { razonSocial: 'GAFER DEMO S.A.C.', ruc: null, direccion: null, telefono: null },
-    director: { nombre: 'Ing. Carlos Medina Ruiz', cip: '84512', firma: null },
+    director: { nombre: 'Ing. Director Demo', cip: '84512', firma: null },
     cliente: {
       razonSocial: 'Cliente Prueba 001 S.A.',
       ruc: '20000000001',

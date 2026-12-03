@@ -200,7 +200,7 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
           <p className="documento-nota">El técnico todavía no lo ha enviado a revisión. Aparecerá para aprobar cuando lo envíe desde la app Android.</p>
         ) : null}
         {doc.estado === 'OBSERVADO' ? (
-          <p className="documento-nota">Se devolvió al técnico para que lo corrija. Volverá a la bandeja cuando lo cierre de nuevo desde la app.</p>
+          <p className="documento-nota">Se devolvió al técnico para que lo corrija. Volverá a Documentos en revisión cuando lo cierre de nuevo desde la app.</p>
         ) : null}
 
         {observacion ? (
@@ -362,7 +362,7 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
 function Volver({ onVolver }: { onVolver: () => void }) {
   return (
     <button type="button" className="documento-volver" onClick={onVolver}>
-      ← Bandeja de documentos
+      ← Documentos
     </button>
   );
 }
