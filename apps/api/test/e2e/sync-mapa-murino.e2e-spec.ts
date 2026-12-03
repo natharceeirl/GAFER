@@ -138,6 +138,28 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
     ]);
   });
 
+  it('las observaciones del técnico sobre la estación quedan en su historial del mapa (§5.6)', async () => {
+    const plano = await crearPlano('Planta');
+    const v1 = await crearVisita('2026-03-01');
+    const v2 = await crearVisita('2026-03-15');
+
+    const i1 = await abrirInspeccion(v1);
+    await sincronizar(i1, [instalar(i1, 1)]);
+    await cerrarInspeccion(i1);
+
+    const i2 = await abrirInspeccion(v2);
+    const res = await sincronizar(i2, [
+      operacion(i2, { numeroEstacion: 1, ...datosInspeccion, estadoFisico: 'MALAS_CONDICIONES', observaciones: 'Caja con humedad' }),
+    ]);
+
+    expect(res.body.mapa.estado).toBe('ACTUALIZADO');
+    const mapa = await http.get(`/mapa-murino/planos/${plano}/visitas/${v2}`, autorizacion('SUPERVISOR'));
+    expect(mapa.status).toBe(200);
+    expect(mapa.body.estaciones[0].historial).toEqual([
+      expect.objectContaining({ fecha: '2026-03-15', tipoCebo: 'BLOQUE_10G', estadoFisico: 'MALAS_CONDICIONES', observaciones: 'Caja con humedad' }),
+    ]);
+  });
+
   it('sin visita vinculada usa la única visita del servicio en la fecha de ejecución de la inspección', async () => {
     const plano = await crearPlano('Planta');
     const insp = await abrirInspeccion();
