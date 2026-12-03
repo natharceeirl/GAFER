@@ -341,7 +341,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     const texto = testRuntime.getTextContent();
     expect(texto).not.toContain('ALICORP S.A.A.');
     expect(texto).not.toContain('PLANTA_CALLAO');
-    expect(texto).not.toContain('Marco Ipusari');
+    expect(texto).not.toContain('Marco Ponce');
 
     // Avanzar más allá de 1.5s: NO debe escribir ningún borrador ficticio en SQLite ni en el store
     await vi.advanceTimersByTimeAsync(3000);

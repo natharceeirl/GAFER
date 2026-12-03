@@ -24,7 +24,7 @@ import { DetalleServicioCerradoModal } from './DetalleServicioCerradoModal';
 const SERVICIO_CERRADO: ResumenServicioTecnico = {
   id: '11111111-1111-4111-8111-111111111111',
   servicioId: '22222222-2222-4222-8222-222222222222',
-  codigoInspeccion: 'GAFER-2026-KALLPA-001',
+  codigoInspeccion: 'GAFER-2026-KAPPA-001',
   estado: 'CERRADO',
   versionSync: 2,
   fechaEjecucion: '2026-11-03',
@@ -32,7 +32,7 @@ const SERVICIO_CERRADO: ResumenServicioTecnico = {
   horaFin: '10:15',
   tecnicosParticipantes: [{ id: '33333333-3333-4333-8333-333333333333', nombre: 'Juan Perez' }],
   puedeSolicitarCorreccion: true,
-  clienteRazonSocial: 'KALLPA GENERACIÓN S.A.',
+  clienteRazonSocial: 'KAPPA RENOVACIÓN S.A.',
   sedeNombre: 'CENTRAL_CHILCA',
   servicioTipo: 'DRT',
   snapshotCatalogos: {
@@ -87,7 +87,7 @@ describe('DetalleServicioCerradoModal (GAF-104: F3, F5, F6, F7)', () => {
     });
 
     const texto = testRuntime.getTextContent();
-    expect(texto).toContain('KALLPA GENERACIÓN S.A.');
+    expect(texto).toContain('KAPPA RENOVACIÓN S.A.');
     expect(texto).toContain('CENTRAL_CHILCA');
     expect(texto).toContain('Desratización (DRT)');
     expect(texto).toContain('08:30 - 10:15');
