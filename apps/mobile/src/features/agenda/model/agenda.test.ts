@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ActaServicioDrtSchema, VisitaProgramadaSchema } from '@gafer/contracts';
 import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sqlite';
 import { BorradorRepository } from '../../operaciones/model/borrador-repository';
+import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
 import {
   clasificarPrioridadVisita,
   ordenarAgendaPorHora,
@@ -212,6 +213,37 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       expect(borrador?.servicioId).toBe(primeraVisita.servicioId);
       expect(borrador?.usuarioId).toBe(tecnicoId);
       expect(borrador?.observaciones).toBe(primeraVisita.observaciones);
+    });
+
+    it('al atender una visita recuerda su id para ligar la inspección del servidor; en sede sin visita no', async () => {
+      const store = useAgendaStore.getState();
+      await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
+      const visita = useAgendaStore.getState().items[0];
+      await store.iniciarAtencionVisita(visita.id);
+      expect(await new EnviosServicioRepository().obtener(visita.servicioId)).toMatchObject({
+        visitaId: visita.id,
+        usuarioId: tecnicoId,
+        cierre: 'SIN_SOLICITAR',
+      });
+
+      await store.cargarSedes(crearFuenteSedesDePrueba());
+      const sede = useAgendaStore.getState().sedesActivas[0];
+      await useAgendaStore.getState().iniciarAtencionEnSede(sede, sede.servicios[0]);
+      expect((await new EnviosServicioRepository().obtener(sede.servicios[0].servicioId))?.visitaId).toBeNull();
+    });
+
+    it('un servicio con el cierre pendiente o ya cerrado en el servidor figura como cerrado en el celular', async () => {
+      const store = useAgendaStore.getState();
+      await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
+      const [a, b] = useAgendaStore.getState().items;
+      const envios = new EnviosServicioRepository();
+      await envios.registrarSeccionFinalizada(a.servicioId, tecnicoId, { quedanSeccionesAbiertas: false });
+      await envios.registrarSeccionFinalizada(b.servicioId, tecnicoId, { quedanSeccionesAbiertas: false });
+      await envios.marcarCerrado(b.servicioId);
+
+      await useAgendaStore.getState().refrescarServiciosCerrados();
+
+      expect(useAgendaStore.getState().serviciosCerrados).toEqual(expect.arrayContaining([a.servicioId, b.servicioId]));
     });
 
     it('reabrir una visita tras cerrar la app conserva las notas del técnico (hallazgos 1 y 2 del PR #29)', async () => {

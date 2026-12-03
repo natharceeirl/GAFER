@@ -212,6 +212,9 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await vi.waitFor(() => expect(useAgendaStore.getState().sedesActivas.length).toBeGreaterThan(0));
     await flushMicrotasks();
     const sede = useAgendaStore.getState().sedesActivas[1]; // CD_LURIN
+    // La lista de sedes se muestra cuando terminó de cargar la agenda del día.
+    await vi.waitFor(() => expect(useAgendaStore.getState().cargando).toBe(false));
+    await flushMicrotasks();
     const botonSede = testRuntime.getByTestId(`boton-sede-${sede.id}-${sede.servicios[0].servicioId}`);
     await (botonSede.props.onPress as () => Promise<void>)();
     await flushMicrotasks();
