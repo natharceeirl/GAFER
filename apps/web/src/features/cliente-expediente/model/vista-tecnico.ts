@@ -2,8 +2,7 @@ import type { Equipo, Insumo, TipoServicio } from '@gafer/contracts';
 import type { ClienteFila } from './clientes-mock';
 import type { ProyectoExpediente } from './proyecto-mapper';
 import { etiquetaFrecuencia, etiquetaTipoServicio } from './catalogos-servicio';
-
-import { agendaDelDia, type VisitaProgramada } from '../../programacion/model/programacion';
+import type { VisitaProgramada } from '../../programacion/model/programacion';
 import type { EstacionCritica, ServicioRegistro } from '../../estadisticas/model/estadisticas';
 
 export interface ServicioTecnico {
@@ -16,12 +15,18 @@ export interface ServicioTecnico {
   ultimaVisita: { fecha: string; tecnico: string | null } | null;
 }
 
+/** Lo que la vista del técnico necesita de una visita del día (sale de `GET /operaciones/visitas`). */
+export type VisitaDelDia = Pick<VisitaProgramada, 'id' | 'fecha' | 'hora' | 'clienteId' | 'proyectoId'>;
+
+/** Estado de la consulta de las visitas de hoy al API. */
+export type EstadoVisitasHoy = 'cargando' | 'error' | 'listo';
+
 export interface SedeTecnico {
   id: string;
   nombre: string;
   direccion: string;
   servicios: ServicioTecnico[];
-  visitasHoy: VisitaProgramada[];
+  visitasHoy: Array<Pick<VisitaDelDia, 'id' | 'hora'>>;
   estacionesRojo: EstacionCritica[];
 }
 
@@ -29,7 +34,7 @@ interface Entrada {
   cliente: ClienteFila;
   proyectos: ProyectoExpediente[];
   historial: ServicioRegistro[];
-  visitas: VisitaProgramada[];
+  visitas: VisitaDelDia[];
   hoy: string;
   insumos: Insumo[];
   equipos: Equipo[];
@@ -43,7 +48,9 @@ interface Entrada {
  */
 export function vistaTecnico({ cliente, proyectos, historial, visitas, hoy, insumos, equipos, estacionesRojo }: Entrada): { sedes: SedeTecnico[] } {
   if (cliente.estado !== 'ACTIVO') return { sedes: [] };
-  const deHoy = agendaDelDia(visitas, hoy).filter((v) => v.clienteId === cliente.id);
+  const deHoy = visitas
+    .filter((v) => v.fecha === hoy && v.clienteId === cliente.id)
+    .sort((a, b) => a.hora.localeCompare(b.hora));
 
   const sedes = proyectos
     .filter((p) => p.estado === 'ACTIVO')

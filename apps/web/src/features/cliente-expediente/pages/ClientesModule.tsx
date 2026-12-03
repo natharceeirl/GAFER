@@ -34,9 +34,7 @@ import {
 import { useEquipos } from '../../mantenimiento/api/use-equipos';
 import { useInsumos } from '../../mantenimiento/api/use-insumos';
 import { useCatalogosTexto } from '../../mantenimiento/api/use-catalogos-texto';
-import { PERSONAL_MOCK } from '../../mantenimiento/model/mantenimiento-mock';
-import { nombreCompleto } from '../../mantenimiento/model/personal-mapper';
-import { useProgramacion } from '../../programacion/model/programacion-context';
+import { useTecnicosProgramables, useVisitasDelDia } from '../../programacion/api/use-programacion';
 import { vistaTecnico } from '../model/vista-tecnico';
 import { generarHistorial } from '../../estadisticas/model/historial-mock';
 import { estacionesRojoDe } from '../../mapa-murino/model/mapas-mock';
@@ -63,15 +61,14 @@ interface ClientesModuleProps {
   usuario: string;
   rol: Rol;
   onAbrirMapaMurino: (clienteId: string) => void;
-  /** Abre la pantalla de Programación (hoy una maqueta sin conexión al API) desde el resumen del alta rápida. */
+  /** Abre la pantalla de Programación desde el resumen del alta rápida. */
   onProgramarVisita?: () => void;
   /** Abre directamente el paso 1 del alta rápida (acceso desde el panel de control); solo para el Administrador. */
   iniciarEnAltaRapida?: boolean;
 }
 
-/** Técnico con el que se muestra la maqueta de la app. */
-const TECNICO_DEMO_PERSONAL = PERSONAL_MOCK.find((p) => p.cargo === 'TECNICO_OPERADOR' && p.estado === 'ACTIVO');
-const TECNICO_DEMO = TECNICO_DEMO_PERSONAL ? nombreCompleto(TECNICO_DEMO_PERSONAL) : 'Técnico operador';
+/** Nombre con el que se muestra la maqueta de la app mientras no hay técnicos activos que mostrar. */
+const TECNICO_GENERICO = 'Técnico operador';
 
 /** Jerarquía CLIENTE → PROYECTO (sede) → SERVICIO (§7); clientes, sedes y servicios vienen del API. */
 export function ClientesModule({ usuario, rol, onAbrirMapaMurino, onProgramarVisita, iniciarEnAltaRapida = false }: ClientesModuleProps) {
@@ -79,7 +76,6 @@ export function ClientesModule({ usuario, rol, onAbrirMapaMurino, onProgramarVis
   /** Giros del negocio: salen del catálogo de texto editable (§7.7), de modo que un cambio en Mantenimiento se ve aquí. */
   const giros = useCatalogosTexto().data?.find((c) => c.id === 'giros')?.items ?? [];
   const { registrar } = useAuditoria();
-  const { visitas } = useProgramacion();
   /** Solo el Administrador da de alta clientes, sedes y servicios (§12, decisión C1). */
   const puedeDarDeAlta = rol === 'ADMINISTRADOR';
   const [vista, setVista] = useState<Vista>(iniciarEnAltaRapida && puedeDarDeAlta ? { tipo: 'alta-cliente' } : { tipo: 'lista' });
@@ -93,6 +89,9 @@ export function ClientesModule({ usuario, rol, onAbrirMapaMurino, onProgramarVis
   const clienteIdAbierto = vista.tipo === 'lista' || vista.tipo === 'alta-cliente' ? null : vista.clienteId;
   const ficha = useCliente(clienteIdAbierto);
   const sedes = useSedes(clienteIdAbierto);
+  /** Visitas de hoy (GAF-72) y técnicos activos para la vista del técnico; solo se consultan con un expediente abierto. */
+  const visitasHoy = useVisitasDelDia(clienteIdAbierto === null ? '' : hoy);
+  const tecnicos = useTecnicosProgramables(clienteIdAbierto !== null);
   const insumos = useInsumos(puedeLeerCatalogos && clienteIdAbierto !== null);
   const equipos = useEquipos(puedeLeerCatalogos && clienteIdAbierto !== null);
   const crear = useCrearCliente();
@@ -466,12 +465,13 @@ export function ClientesModule({ usuario, rol, onAbrirMapaMurino, onProgramarVis
           contrataDesratizacion ? { estacionesRojo: estacionesRojo.filter((e) => e.cliente === cliente.codigoCorto) } : null
         }
         vistaApp={{
-          tecnico: TECNICO_DEMO,
+          tecnico: tecnicos.data?.[0]?.nombreCompleto ?? TECNICO_GENERICO,
+          estadoVisitasHoy: visitasHoy.isPending ? 'cargando' : visitasHoy.isError ? 'error' : 'listo',
           sedes: vistaTecnico({
             cliente,
             proyectos,
             historial,
-            visitas,
+            visitas: visitasHoy.data ?? [],
             hoy,
             insumos: insumos.data ?? [],
             equipos: equipos.data ?? [],
