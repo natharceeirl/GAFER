@@ -890,7 +890,6 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   const [estacionSeleccionada, setEstacionSeleccionada] = useState<number | null>(null);
   const [cantidadAgregar, setCantidadAgregar] = useState(1);
   const scrollRef = useRef<ScrollView>(null);
-  const tarjetaEstacionRef = useRef<View>(null);
 
   const faltantes = useMemo(() => calcularFaltantes(acta), [acta]);
   // Mientras el técnico no intente finalizar no se le marca nada en rojo: el formulario nuevo está vacío a propósito.
@@ -935,17 +934,26 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     () => faltantesVisibles.filter((f) => f.campo === `estacion.${estacionSeleccionada}`).map((f) => f.mensaje),
     [faltantesVisibles, estacionSeleccionada],
   );
-  const resumenEstaciones = useMemo<ResumenEstaciones>(
-    () => ({
-      total: metricasEstaciones.total,
-      intactas: metricasEstaciones.sinActividad,
-      conConsumo: metricasEstaciones.conConsumo,
-      sinAcceso: metricasEstaciones.sinAcceso,
-      extraviadas: metricasEstaciones.extraviada,
-      incompletas: faltantesPorEstacion.size,
-    }),
-    [metricasEstaciones, faltantesPorEstacion],
-  );
+  // Los estados cuentan solo estaciones completas; las incompletas solo suman en "incompletas".
+  const resumenEstaciones = useMemo<ResumenEstaciones>(() => {
+    const r: ResumenEstaciones = {
+      total: acta.planillaEstaciones.length,
+      intactas: 0,
+      conConsumo: 0,
+      sinAcceso: 0,
+      extraviadas: 0,
+      incompletas: 0,
+    };
+    for (const est of acta.planillaEstaciones) {
+      if (faltantesPorEstacion.has(est.numero)) {
+        r.incompletas++;
+      } else if (est.estado === 'SIN_ACTIVIDAD') r.intactas++;
+      else if (est.estado === 'CON_CONSUMO') r.conConsumo++;
+      else if (est.estado === 'SIN_ACCESO') r.sinAcceso++;
+      else if (est.estado === 'EXTRAVIADA') r.extraviadas++;
+    }
+    return r;
+  }, [acta.planillaEstaciones, faltantesPorEstacion]);
 
   // Estación elegida por defecto: la primera incompleta (o la primera). Si la elegida deja de existir, se vuelve a elegir.
   useEffect(() => {
@@ -959,20 +967,18 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     }
   }, [acta.planillaEstaciones, estacionSeleccionada, faltantesPorEstacion]);
 
-  // Lleva la tarjeta de la estación elegida al borde superior de la pantalla (el tablero puede ser largo).
+  // Lleva la tarjeta de la estación elegida al borde superior (el tablero puede ser largo). La posición viene de
+  // onLayout del envoltorio de la tarjeta, que es hijo directo del cuerpo del paso (cuya posición también se mide).
+  const yTarjetaEstacion = useRef<number | null>(null);
+  const yCuerpoPaso = useRef(0);
   const desplazarATarjetaEstacion = useCallback(() => {
     setTimeout(() => {
       try {
-        const interior = scrollRef.current?.getInnerViewNode();
-        const tarjeta = tarjetaEstacionRef.current;
-        if (!interior || !tarjeta) return;
-        tarjeta.measureLayout(
-          interior,
-          (_x, y) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true }),
-          () => undefined,
-        );
+        const y = yTarjetaEstacion.current;
+        if (y === null) return;
+        scrollRef.current?.scrollTo({ y: Math.max(0, yCuerpoPaso.current + y - 8), animated: true });
       } catch {
-        // Sin medida disponible la estación queda elegida igual; solo no se desplaza la pantalla.
+        // Sin ScrollView montado la estación queda elegida igual; solo no se desplaza la pantalla.
       }
     }, 80);
   }, []);
@@ -1270,32 +1276,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
 
       case 6:
         return (
-          <View style={styles.pasoCuerpo}>
-            <View style={styles.panelAgregarEstaciones}>
-              <Text style={styles.agregarEstacionesTitulo}>¿Cuántas estaciones desea agregar?</Text>
-              <View style={styles.agregarEstacionesFila}>
-                <ChipGroup
-                  opciones={OPCIONES_CANTIDAD}
-                  valor={String(cantidadAgregar) as CantidadTexto}
-                  onCambio={(c) => setCantidadAgregar(Number(c))}
-                  accesibleEtiqueta="Cantidad de estaciones a agregar"
-                  testIDPrefix="cantidad-agregar"
-                  deshabilitado={estaBloqueada}
-                />
-              </View>
-              <TouchableOpacity
-                testID="boton-agregar-estacion-1"
-                disabled={estaBloqueada}
-                accessibilityRole="button"
-                style={[styles.botonAgregarEstacionGrande, estaBloqueada && styles.controlBloqueado]}
-                onPress={() => agregarEstaciones(cantidadAgregar)}
-              >
-                <Text style={styles.textoBotonAgregarGrande}>
-                  ＋ Agregar {cantidadAgregar === 1 ? '1 estación' : `${cantidadAgregar} estaciones`}
-                </Text>
-              </TouchableOpacity>
-            </View>
-
+          <View style={styles.pasoCuerpo} onLayout={(e) => { yCuerpoPaso.current = e.nativeEvent.layout.y; }}>
             {/* Selector de Primera Visita (Instalación Inicial) */}
             <View style={styles.contenedorPrimeraVisita}>
               <View style={styles.filaPrimeraVisita}>
@@ -1354,29 +1335,21 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                 </View>
               ) : null}
 
-              {/* Botón rápido para replicar cebo a todas las estaciones */}
-              <TouchableOpacity
-                disabled={estaBloqueada}
-                accessibilityRole="button"
-                accessibilityLabel="Replicar cebo, lote y vencimiento de la primera estación a todas"
-                style={[styles.botonCopiarCebo, estaBloqueada && styles.controlBloqueado]}
-                onPress={handleCopiarCeboATodas}
-              >
-                <Text style={styles.textoBotonCopiarCebo}>Replicar cebo, lote y vencimiento a todas</Text>
-              </TouchableOpacity>
             </View>
 
             {/* Tablero: una casilla por estación; la elegida se edita debajo */}
-            <TableroEstaciones
-              estaciones={acta.planillaEstaciones}
-              faltantesPorEstacion={faltantesPorEstacion}
-              seleccionada={estacionSeleccionada}
-              primeraVisita={!!acta.primeraVisita}
-              resumen={resumenEstaciones}
-              onSeleccionar={seleccionarEstacion}
-            />
+            {acta.planillaEstaciones.length > 0 ? (
+              <TableroEstaciones
+                estaciones={acta.planillaEstaciones}
+                faltantesPorEstacion={faltantesPorEstacion}
+                seleccionada={estacionSeleccionada}
+                primeraVisita={!!acta.primeraVisita}
+                resumen={resumenEstaciones}
+                onSeleccionar={seleccionarEstacion}
+              />
+            ) : null}
             {estacionActiva ? (
-              <View ref={tarjetaEstacionRef} collapsable={false}>
+              <View onLayout={(e) => { yTarjetaEstacion.current = e.nativeEvent.layout.y; }}>
                 <EstacionCard
                   est={estacionActiva}
                   total={acta.planillaEstaciones.length}
@@ -1396,6 +1369,45 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                 />
               </View>
             ) : null}
+            <View style={styles.panelAgregarEstaciones}>
+              <Text style={styles.agregarEstacionesTitulo}>¿Cuántas estaciones desea agregar?</Text>
+              <View style={styles.agregarEstacionesFila}>
+                <ChipGroup
+                  opciones={OPCIONES_CANTIDAD}
+                  valor={String(cantidadAgregar) as CantidadTexto}
+                  onCambio={(c) => setCantidadAgregar(Number(c))}
+                  accesibleEtiqueta="Cantidad de estaciones a agregar"
+                  testIDPrefix="cantidad-agregar"
+                  deshabilitado={estaBloqueada}
+                />
+              </View>
+              <TouchableOpacity
+                testID="boton-agregar-estacion-1"
+                disabled={estaBloqueada}
+                accessibilityRole="button"
+                style={[styles.botonAgregarEstacionGrande, estaBloqueada && styles.controlBloqueado]}
+                onPress={() => agregarEstaciones(cantidadAgregar)}
+              >
+                <Text style={styles.textoBotonAgregarGrande}>
+                  ＋ Agregar {cantidadAgregar === 1 ? '1 estación' : `${cantidadAgregar} estaciones`}
+                </Text>
+              </TouchableOpacity>
+              {acta.planillaEstaciones.length > 0 ? (
+                <View>
+              {/* Botón rápido para replicar cebo a todas las estaciones */}
+              <TouchableOpacity
+                disabled={estaBloqueada}
+                accessibilityRole="button"
+                accessibilityLabel="Replicar cebo, lote y vencimiento de la primera estación a todas"
+                style={[styles.botonCopiarCebo, estaBloqueada && styles.controlBloqueado]}
+                onPress={handleCopiarCeboATodas}
+              >
+                <Text style={styles.textoBotonCopiarCebo}>Replicar cebo, lote y vencimiento a todas</Text>
+              </TouchableOpacity>
+                </View>
+              ) : null}
+            </View>
+
           </View>
         );
 
@@ -1617,9 +1629,6 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
             <AlertBanner tipo="error" mensaje={errorValidacion} style={styles.alertaError} />
           ) : null}
 
-          <Text testID="paso-titulo" style={styles.pasoTitulo} accessibilityRole="header">
-            {pasoActivo.titulo}
-          </Text>
           {faltantesDelPaso(pasoActivo)}
           {renderCuerpoPaso()}
         </ScrollView>
@@ -1909,11 +1918,6 @@ const styles = StyleSheet.create({
   flex1: { flex: 1 },
   pasoCuerpo: {
     gap: TOKENS.esp.xs,
-  },
-  pasoTitulo: {
-    ...fuente('700'),
-    fontSize: TOKENS.fs.titulo,
-    color: TOKENS.ink,
   },
   barraSegura: {
     backgroundColor: TOKENS.panelRaised,

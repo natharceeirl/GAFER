@@ -771,7 +771,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
       expect(tile.props.accessibilityRole).toBe('button');
     }
     expect(testRuntime.getTextContent(testRuntime.getByTestId('leyenda-estaciones'))).toBe(
-      '5 estaciones · 5 intactas · 0 con consumo · 0 sin acceso · 0 extraviadas · 5 incompletas',
+      '5 estaciones · 5 incompletas',
     );
     expect(testRuntime.getTextContent()).not.toContain('Sin act.');
   });
@@ -788,7 +788,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     expect(testRuntime.getByTestId('tile-estacion-1').props.accessibilityLabel).toBe('Estación 1, con consumo, completa');
     expect(testRuntime.getByTestId('tile-estacion-2').props.accessibilityLabel).toBe('Estación 2, intacta, completa');
     expect(testRuntime.getTextContent(testRuntime.getByTestId('leyenda-estaciones'))).toBe(
-      '2 estaciones · 1 intacta · 1 con consumo · 0 sin acceso · 0 extraviadas · 0 incompletas',
+      '2 estaciones · 1 intacta · 1 con consumo',
     );
   });
 
@@ -967,7 +967,6 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
       expect(textoProgreso()).toBe('Paso 2 de 9 · Actividad');
       expect(testRuntime.queryByTestId('chip-actividad-EVALUACION')).not.toBeNull();
       expect(testRuntime.queryByTestId('input-cliente-razon-social')).toBeNull();
-      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-titulo'))).toBe('Actividad');
 
       pulsar('boton-paso-anterior');
       expect(textoProgreso()).toBe('Paso 1 de 9 · Datos generales');
