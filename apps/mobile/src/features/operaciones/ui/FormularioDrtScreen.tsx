@@ -58,7 +58,7 @@ import { TableroEstaciones } from './drt/TableroEstaciones';
 import type { ResumenEstaciones } from './drt/estaciones-ui';
 import { calcularFaltantes, type Faltante } from '../model/acta-faltantes';
 import { prellenarActaDesdeFormulario } from '../model/acta-prellenado';
-import { ProgresoActa } from './drt/ProgresoActa';
+import { ProgresoPasos } from './pasos/ProgresoPasos';
 import {
   PASOS_ACTA,
   TOTAL_PASOS,
@@ -1587,11 +1587,12 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
       <BarraSincronizacion />
 
       <KeyboardAvoidingView style={styles.flex1} behavior="padding">
-        <ProgresoActa
+        <ProgresoPasos
           pasoActual={paso}
           pasos={resumenPasos}
           intentoFinalizar={intentoFinalizar}
           listaAbierta={listaPasosAbierta}
+          tituloLista="Pasos del acta"
           onAbrirLista={() => setListaPasosAbierta(true)}
           onCerrarLista={() => setListaPasosAbierta(false)}
           onIrAlPaso={irAlPaso}

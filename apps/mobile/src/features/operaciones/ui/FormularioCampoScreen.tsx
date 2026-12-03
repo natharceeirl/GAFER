@@ -9,7 +9,6 @@ import {
   TextInput,
   BackHandler,
   KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -35,11 +34,12 @@ import { CapturadorFotosPort } from '../model/captura-fotos';
 import { FirmaPadModal } from './FirmaPadModal';
 import { GaleriaEvidenciasFotos } from './GaleriaEvidenciasFotos';
 import { BarraSincronizacion } from './BarraSincronizacion';
+import { ProgresoPasos } from './pasos/ProgresoPasos';
+import { pasosCampo, primerPasoConError, resumirPasosCampo } from './campo/pasos';
 import {
   Button,
   AlertBanner,
   ScreenHeader,
-  SeccionPlegable,
   SelectorFecha,
   SelectorHora,
   StatusBadge,
@@ -54,8 +54,6 @@ export interface FormularioCampoScreenProps {
   archivosRepo?: ArchivosLocalRepository;
   capturadorFotos?: CapturadorFotosPort;
 }
-
-type BloquePlegable = BloqueCierre | 'fotos';
 
 interface UsuarioBasico {
   id: string;
@@ -164,19 +162,44 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   );
 
   const scrollRef = useRef<ScrollView>(null);
-  // Bloques plegables (GAF-119): solo el primero empieza abierto; al intentar cerrar se abren los que faltan.
-  const [bloquesAbiertos, setBloquesAbiertos] = useState<Partial<Record<BloquePlegable, boolean>>>({ personal: true });
+  const [paso, setPaso] = useState(1);
+  const [visitados, setVisitados] = useState<Record<number, boolean>>({ 1: true });
+  const [listaPasosAbierta, setListaPasosAbierta] = useState(false);
   const [intentoCierre, setIntentoCierre] = useState(false);
-  const posicionesBloque = useRef<Partial<Record<BloquePlegable, number>>>({});
-  const bloqueProps = (clave: BloqueCierre) => ({
-    testID: `bloque-${clave}`,
-    abierta: !!bloquesAbiertos[clave],
-    onAlternar: () => setBloquesAbiertos((prev) => ({ ...prev, [clave]: !prev[clave] })),
-    pendientes: intentoCierre ? (erroresBloque[clave] ? 1 : 0) : undefined,
-    onLayout: (e: { nativeEvent: { layout: { y: number } } }) => {
-      posicionesBloque.current[clave] = e.nativeEvent.layout.y;
+
+  const pasos = useMemo(
+    () => pasosCampo(formulario.requiereCertificado),
+    [formulario.requiereCertificado],
+  );
+  const totalPasos = pasos.length;
+  const pasoActualNumero = Math.min(paso, totalPasos);
+  const pasoActivo = pasos[pasoActualNumero - 1] ?? pasos[0];
+  const esUltimoPaso = pasoActualNumero === totalPasos;
+
+  const erroresActuales = useMemo(() => validarCierre(formulario), [formulario]);
+  const resumenPasos = useMemo(
+    () => resumirPasosCampo(pasos, erroresActuales, visitados, intentoCierre),
+    [pasos, erroresActuales, visitados, intentoCierre],
+  );
+
+  // Cada paso empieza arriba del todo.
+  useEffect(() => {
+    try {
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    } catch {
+      // Sin ScrollView montado no hay nada que desplazar.
+    }
+  }, [pasoActualNumero]);
+
+  const irAlPaso = useCallback(
+    (numero: number) => {
+      const destino = Math.min(totalPasos, Math.max(1, numero));
+      setPaso(destino);
+      setVisitados((prev) => (prev[destino] ? prev : { ...prev, [destino]: true }));
+      setListaPasosAbierta(false);
     },
-  });
+    [totalPasos],
+  );
   const ultimoFormularioRef = useRef(formulario);
   ultimoFormularioRef.current = formulario;
   const servicioIdCargadoRef = useRef<string>(formulario.servicioId);
@@ -219,6 +242,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     if (borrador.servicioId !== servicioIdCargadoRef.current) {
       servicioIdCargadoRef.current = borrador.servicioId;
       setFormulario(construirFormularioInicial(borrador, usuario));
+      setPaso(1);
+      setVisitados({ 1: true });
+      setListaPasosAbierta(false);
+      setIntentoCierre(false);
+      setErroresBloque({});
     }
   }, [borrador, formularioInicial, usuario]);
 
@@ -416,7 +444,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         throw new Error('No se pudo guardar el formulario en el teléfono');
       }
       const ahora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      setMensajeGuardado(`Borrador guardado en este celular a las ${ahora}.`);
+      setMensajeGuardado(`Borrador guardado · ${ahora}`);
       if (mensajeTimerRef.current !== null) {
         clearTimeout(mensajeTimerRef.current);
       }
@@ -444,21 +472,17 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
     if (Object.keys(errores).length > 0) {
       const cantidad = Object.keys(errores).length;
-      const primerError = Object.values(errores)[0];
+      const primerPaso = primerPasoConError(pasos, errores);
+      const primerError =
+        (primerPaso && primerPaso.clave !== 'fotos' ? errores[primerPaso.clave] : undefined) ??
+        Object.values(errores)[0];
       setErrorValidacion(
         `${cantidad === 1 ? 'Falta completar 1 bloque' : `Faltan por completar ${cantidad} bloques`} para finalizar el servicio. ${primerError}`,
       );
       setIntentoCierre(true);
-      const clavesConError = Object.keys(errores) as BloqueCierre[];
-      setBloquesAbiertos((prev) => {
-        const nuevo = { ...prev };
-        clavesConError.forEach((c) => {
-          nuevo[c] = true;
-        });
-        return nuevo;
-      });
-      const yPrimero = posicionesBloque.current[clavesConError[0]];
-      setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, (yPrimero ?? 0) - 8), animated: true }), 60);
+      if (primerPaso) {
+        irAlPaso(primerPaso.numero);
+      }
       return;
     }
 
@@ -599,49 +623,14 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     setModalFirmaVisible(true);
   };
 
-  return (
-    <View style={styles.safeArea}>
-      <StatusBar style="light" />
-      {/* Cabecera Principal */}
-      <ScreenHeader
-        testID="cabecera-formulario"
-        titulo={formulario.clienteRazon}
-        subtitulo={`${formulario.proyectoNombre} · ${formulario.servicioEtiqueta}`}
-        onVolver={handleVolver}
-        derecha={<StatusBadge tono="neutro" texto="Borrador" />}
-      />
+  const errorPasoActual =
+    pasoActivo.clave !== 'fotos' ? erroresBloque[pasoActivo.clave] : undefined;
 
-      <BarraSincronizacion />
-
-      <KeyboardAvoidingView
-        style={styles.flex1}
-        behavior="padding"
-      >
-        <SafeAreaView style={styles.flex1} edges={['bottom', 'left', 'right']}>
-
-        {/* Notificaciones y Alertas */}
-        {mensajeGuardado ? (
-          <AlertBanner mensaje={mensajeGuardado} tipo="info" style={styles.alerta} />
-        ) : null}
-
-        {errorValidacion ? (
-          <AlertBanner
-            mensaje={errorValidacion}
-            tipo="error"
-            onCerrar={() => setErrorValidacion(null)}
-            style={styles.alerta}
-          />
-        ) : null}
-
-        <ScrollView
-          ref={scrollRef}
-          style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Bloque 1: Identificación y Personal */}
-          <SeccionPlegable titulo="1. Datos del servicio y personal técnico" {...bloqueProps('personal')}>
-
+  const renderCuerpoPaso = () => {
+    switch (pasoActivo.clave) {
+      case 'personal':
+        return (
+          <View style={styles.pasoCuerpo}>
             <View style={styles.cardInfo}>
               <Text style={styles.labelFijo}>Cliente</Text>
               <Text style={styles.valorFijo}>{formulario.clienteRazon}</Text>
@@ -714,13 +703,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 <Text style={styles.textoBotonAgregarColega}>Agregar</Text>
               </TouchableOpacity>
             </View>
-            {erroresBloque.personal ? (
-              <Text style={styles.textoErrorCampo}>{erroresBloque.personal}</Text>
-            ) : null}
-          </SeccionPlegable>
+          </View>
+        );
 
-          {/* Bloque 2: Herramientas y Equipos Asignados */}
-          <SeccionPlegable titulo="2. Herramientas y equipos" {...bloqueProps('equipos')}>
+      case 'equipos':
+        return (
+          <View style={styles.pasoCuerpo}>
             <Text style={styles.indicacionBloque}>
               Marque los equipos que usó en la atención.
             </Text>
@@ -764,13 +752,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 );
               })}
             </View>
-            {erroresBloque.equipos ? (
-              <Text style={styles.textoErrorCampo}>{erroresBloque.equipos}</Text>
-            ) : null}
-          </SeccionPlegable>
+          </View>
+        );
 
-          {/* Bloque 3: Insumos Químicos Autorizados y Dosis (§8.2) */}
-          <SeccionPlegable titulo="3. Insumos químicos y dosis" {...bloqueProps('insumos')}>
+      case 'insumos':
+        return (
+          <View style={styles.pasoCuerpo}>
             <Text style={styles.indicacionBloque}>
               Insumos del servicio. Registre lote, vencimiento y consumo real.
             </Text>
@@ -941,13 +928,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 </View>
               );
             })}
-            {erroresBloque.insumos ? (
-              <Text style={styles.textoErrorCampo}>{erroresBloque.insumos}</Text>
-            ) : null}
-          </SeccionPlegable>
+          </View>
+        );
 
-          {/* Bloque 4: Métodos de Aplicación */}
-          <SeccionPlegable titulo="4. Métodos de aplicación (*)" {...bloqueProps('metodos')}>
+      case 'metodos':
+        return (
+          <View style={styles.pasoCuerpo}>
             <View style={styles.contenedorChips}>
               {METODOS_APLICACION.map((metodo) => {
                 const activo = formulario.metodos.includes(metodo);
@@ -974,13 +960,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 );
               })}
             </View>
-            {erroresBloque.metodos ? (
-              <Text style={styles.textoErrorCampo}>{erroresBloque.metodos}</Text>
-            ) : null}
-          </SeccionPlegable>
+          </View>
+        );
 
-          {/* Bloque 5: Condiciones Ambientales */}
-          <SeccionPlegable titulo="5. Condiciones ambientales (*)" {...bloqueProps('condiciones')}>
+      case 'condiciones':
+        return (
+          <View style={styles.pasoCuerpo}>
             <View style={styles.filaTripleInput}>
               <View style={styles.campoTercio}>
                 <Text style={styles.labelInput}>Temp. (°C)</Text>
@@ -1021,14 +1006,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 />
               </View>
             </View>
-            {erroresBloque.condiciones ? (
-              <Text style={styles.textoErrorCampo}>{erroresBloque.condiciones}</Text>
-            ) : null}
-          </SeccionPlegable>
+          </View>
+        );
 
-          {/* Bloque 6: Diagnóstico y Hallazgos */}
-          <SeccionPlegable titulo="6. Diagnóstico y hallazgos (*)" {...bloqueProps('diagnostico')}>
-
+      case 'diagnostico':
+        return (
+          <View style={styles.pasoCuerpo}>
             <Text style={styles.labelInput}>Estado general del establecimiento (*)</Text>
             <View style={styles.filaBotonesSeleccion}>
               {ESTADOS_GENERALES.map((est) => (
@@ -1133,26 +1116,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               multiline
               numberOfLines={2}
             />
-            {erroresBloque.diagnostico ? (
-              <Text style={styles.textoErrorCampo}>{erroresBloque.diagnostico}</Text>
-            ) : null}
-          </SeccionPlegable>
+          </View>
+        );
 
-          {/* Bloque 7: Fotos de evidencia */}
-          <SeccionPlegable
-            testID="bloque-fotos"
-            titulo="7. Fotos de evidencia"
-            abierta={!!bloquesAbiertos.fotos}
-            onAlternar={() => setBloquesAbiertos((prev) => ({ ...prev, fotos: !prev.fotos }))}
-            resumen={
-              (formulario.fotos?.length ?? 0) > 0
-                ? `${formulario.fotos.length} ${formulario.fotos.length === 1 ? 'foto' : 'fotos'}`
-                : undefined
-            }
-            onLayout={(e) => {
-              posicionesBloque.current.fotos = e.nativeEvent.layout.y;
-            }}
-          >
+      case 'fotos':
+        return (
+          <View style={styles.pasoCuerpo}>
             <GaleriaEvidenciasFotos
               inspectionId={formulario.servicioId}
               fotos={formulario.fotos ?? []}
@@ -1162,11 +1131,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               soloLectura={finalizado || !formulario.servicioId.trim()}
               onFotosChange={(fotosActualizadas) => cambiar('fotos', fotosActualizadas)}
             />
-          </SeccionPlegable>
+          </View>
+        );
 
-          {/* Bloque 8: Conformidad del Cliente y Firma */}
-          <SeccionPlegable titulo="8. Conformidad del cliente y firma (*)" {...bloqueProps('conformidad')}>
-
+      case 'conformidad':
+        return (
+          <View style={styles.pasoCuerpo}>
             <TouchableOpacity
               testID="toggle-responsable-no-disponible"
               onPress={() =>
@@ -1249,17 +1219,14 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 </Text>
               </View>
             )}
-            {erroresBloque.conformidad ? (
-              <Text style={styles.textoErrorCampo}>{erroresBloque.conformidad}</Text>
-            ) : null}
-          </SeccionPlegable>
+          </View>
+        );
 
-          {/* Bloque 9: Certificado de Saneamiento (si aplica) */}
-          {formulario.requiereCertificado ? (
-            <SeccionPlegable titulo="9. Certificado de saneamiento (*)" {...bloqueProps('certificado')}>
-
-              <View style={styles.campoLleno}>
-                <Text style={styles.labelInput}>Número de certificado (*)</Text>
+      case 'certificado':
+        return (
+          <View style={styles.pasoCuerpo}>
+            <View style={styles.campoLleno}>
+              <Text style={styles.labelInput}>Número de certificado (*)</Text>
                 <TextInput
                   testID="input-certificado-numero"
                   style={styles.inputTexto}
@@ -1282,58 +1249,141 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 valor={formulario.certificadoVencimiento}
                 onCambio={(f) => cambiar('certificadoVencimiento', f)}
               />
-              {erroresBloque.certificado ? (
-                <Text style={styles.textoErrorCampo}>{erroresBloque.certificado}</Text>
-              ) : null}
-            </SeccionPlegable>
-          ) : null}
+          </View>
+        );
+    }
+  };
 
-          {/* Botón de acceso a Planilla DRT si corresponde */}
-          {formulario.tipoServicio === 'DRT' && onAbrirPlanillaDrt ? (
-            <View style={styles.bloquePlanillaDrt}>
+  return (
+    <View style={styles.safeArea}>
+      <StatusBar style="light" />
+      {/* Cabecera Principal */}
+      <ScreenHeader
+        testID="cabecera-formulario"
+        titulo={formulario.clienteRazon}
+        subtitulo={`${formulario.proyectoNombre} · ${formulario.servicioEtiqueta}`}
+        onVolver={handleVolver}
+        derecha={<StatusBadge tono="neutro" texto="Borrador" />}
+      />
+
+      <BarraSincronizacion />
+
+      <KeyboardAvoidingView style={styles.flex1} behavior="padding">
+        <ProgresoPasos
+          pasoActual={pasoActualNumero}
+          pasos={resumenPasos}
+          intentoFinalizar={intentoCierre}
+          listaAbierta={listaPasosAbierta}
+          tituloLista="Pasos del formulario"
+          accionSecundaria={
+            formulario.tipoServicio === 'DRT' && onAbrirPlanillaDrt ? (
               <Button
                 testID="boton-abrir-planilla-drt"
                 titulo="Abrir planilla de estaciones DRT"
-                onPress={handleAbrirPlanillaDrt}
+                onPress={async () => {
+                  setListaPasosAbierta(false);
+                  await handleAbrirPlanillaDrt();
+                }}
                 variante="secundario"
               />
+            ) : undefined
+          }
+          onAbrirLista={() => setListaPasosAbierta(true)}
+          onCerrarLista={() => setListaPasosAbierta(false)}
+          onIrAlPaso={irAlPaso}
+        />
+
+        <ScrollView
+          ref={scrollRef}
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {errorValidacion ? (
+            <AlertBanner
+              mensaje={errorValidacion}
+              tipo="error"
+              onCerrar={() => setErrorValidacion(null)}
+              style={styles.alerta}
+            />
+          ) : null}
+
+          {errorPasoActual ? (
+            <View testID={`error-bloque-${pasoActivo.clave}`} style={styles.cajaErrorPaso}>
+              <Text style={styles.textoErrorCampo}>{errorPasoActual}</Text>
             </View>
           ) : null}
 
-          {/* Botones de Acción */}
-          <View style={styles.accionesFinales}>
-            <Button
-              testID="boton-guardar-borrador"
-              titulo={guardando ? 'Guardando...' : 'Guardar borrador'}
-              onPress={handleGuardarBorrador}
-              cargando={guardando}
-              variante="secundario"
-              style={styles.botonAccion}
-            />
-
-            <Button
-              testID="boton-cerrar-inspeccion"
-              titulo="Finalizar servicio"
-              onPress={handleCerrarInspeccion}
-              deshabilitado={guardando}
-              variante="primario"
-              style={styles.botonAccion}
-            />
-          </View>
+          {renderCuerpoPaso()}
         </ScrollView>
 
-        <FirmaPadModal
-          visible={modalFirmaVisible}
-          firmanteNombre={formulario.firmanteNombre}
-          firmanteCargo={formulario.firmanteCargo}
-          onCancelar={() => setModalFirmaVisible(false)}
-          onConfirmar={(firmaDataUri) => {
-            cambiar('firma', firmaDataUri);
-            setModalFirmaVisible(false);
-          }}
-        />
+        {/* Barra de acciones fija inferior */}
+        <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.barraSegura}>
+          <View style={styles.barraAccionesFija}>
+            <View style={styles.filaNavegacion}>
+              {pasoActualNumero > 1 ? (
+                <Button
+                  testID="boton-paso-anterior"
+                  titulo="Anterior"
+                  onPress={() => irAlPaso(pasoActualNumero - 1)}
+                  variante="secundario"
+                  style={styles.botonBarra}
+                />
+              ) : null}
+              {!esUltimoPaso ? (
+                <Button
+                  testID="boton-paso-siguiente"
+                  titulo="Siguiente"
+                  onPress={() => irAlPaso(pasoActualNumero + 1)}
+                  variante="primario"
+                  style={styles.botonBarra}
+                />
+              ) : (
+                <Button
+                  testID="boton-cerrar-inspeccion"
+                  titulo="Finalizar servicio"
+                  onPress={handleCerrarInspeccion}
+                  deshabilitado={guardando || finalizado}
+                  cargando={guardando}
+                  variante="primario"
+                  style={styles.botonBarra}
+                />
+              )}
+            </View>
+            <View style={styles.filaBorrador}>
+              <Button
+                testID="boton-guardar-borrador"
+                titulo={guardando ? 'Guardando...' : 'Guardar borrador'}
+                onPress={handleGuardarBorrador}
+                deshabilitado={guardando || finalizado}
+                cargando={guardando}
+                variante="secundario"
+                style={styles.botonBorrador}
+              />
+              {mensajeGuardado ? (
+                <Text
+                  testID="confirmacion-borrador-guardado"
+                  style={styles.confirmacionGuardadoTexto}
+                  accessibilityLiveRegion="polite"
+                >
+                  {mensajeGuardado}
+                </Text>
+              ) : null}
+            </View>
+          </View>
         </SafeAreaView>
       </KeyboardAvoidingView>
+
+      <FirmaPadModal
+        visible={modalFirmaVisible}
+        firmanteNombre={formulario.firmanteNombre}
+        firmanteCargo={formulario.firmanteCargo}
+        onCancelar={() => setModalFirmaVisible(false)}
+        onConfirmar={(firmaDataUri) => {
+          cambiar('firma', firmaDataUri);
+          setModalFirmaVisible(false);
+        }}
+      />
     </View>
   );
 };
@@ -1348,8 +1398,54 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   alerta: {
-    marginHorizontal: 16,
-    marginTop: 8,
+    marginBottom: TOKENS.esp.sm,
+  },
+  pasoCuerpo: {
+    gap: TOKENS.esp.xs,
+  },
+  cajaErrorPaso: {
+    backgroundColor: TOKENS.rojoInk,
+    borderWidth: 1,
+    borderColor: TOKENS.rojo,
+    borderRadius: TOKENS.radius,
+    padding: TOKENS.esp.sm,
+    marginBottom: TOKENS.esp.sm,
+  },
+  barraSegura: {
+    backgroundColor: TOKENS.panelRaised,
+    borderTopWidth: 1,
+    borderColor: TOKENS.ruleStrong,
+  },
+  barraAccionesFija: {
+    padding: TOKENS.esp.md,
+    flexDirection: 'column',
+    gap: TOKENS.esp.xs,
+  },
+  filaNavegacion: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    gap: TOKENS.esp.sm,
+  },
+  botonBarra: {
+    flex: 1,
+    minHeight: TOKENS.toquePrincipal,
+    height: TOKENS.toquePrincipal,
+  },
+  filaBorrador: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: TOKENS.esp.md,
+  },
+  botonBorrador: {
+    minHeight: TOKENS.toque,
+    height: TOKENS.toque,
+  },
+  confirmacionGuardadoTexto: {
+    fontSize: TOKENS.fs.etiqueta,
+    ...fuente('700'),
+    color: TOKENS.verde,
+    flex: 1,
   },
   scroll: {
     flex: 1,

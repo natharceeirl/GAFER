@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { OperacionSyncSchema } from '@gafer/contracts';
 import { flushMicrotasks } from '../../../test-utils/rn-test-harness';
-import { irAlPaso } from '../../../test-utils/drt-pasos';
+import { abrirListaPasos, irAlPaso } from '../../../test-utils/pasos';
 
 const { testRuntime, rnTools } = await vi.hoisted(async () => {
   const { createReactTestRuntime, createReactNativeMock } = await import(
@@ -157,7 +157,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       const promesaClick = (botonIniciar.props.onPress as () => Promise<void>)();
 
       // Mientras SQLite aún no confirmó el borrador, FormularioCampoScreen NO debe montarse
-      expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).toBeNull();
+      expect(testRuntime.queryByTestId('cabecera-formulario')).toBeNull();
       expect(testRuntime.queryByTestId('boton-finalizar-drt')).toBeNull();
 
       // Ahora sí termina la persistencia en SQLite
@@ -166,12 +166,14 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       await flushMicrotasks();
 
       // FormularioCampoScreen se montó con los datos reales de la visita y botón Planilla DRT habilitado
-      expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).not.toBeNull();
-      expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).not.toBeNull();
+      expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
       const texto = testRuntime.getTextContent();
       expect(texto).toContain(visita.clienteRazonSocial);
       expect(texto).toContain(visita.sedeNombre);
-      expect(texto).toContain('DemoRaticida Bloque B');
+      abrirListaPasos(testRuntime);
+      expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).not.toBeNull();
+      (testRuntime.getByTestId('paso-fila-3').props.onPress as () => void)();
+      expect(testRuntime.getTextContent()).toContain('DemoRaticida Bloque B');
       expect(useBorradorStore.getState().borrador?.servicioId).toBe(visita.servicioId);
       expect(
         OperacionSyncSchema.shape.agregadoId.safeParse(
@@ -195,7 +197,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await (botonIniciar.props.onPress as () => Promise<void>)();
     await flushMicrotasks();
 
-    expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).toBeNull();
+    expect(testRuntime.queryByTestId('cabecera-formulario')).toBeNull();
     expect(testRuntime.queryByTestId('boton-finalizar-drt')).toBeNull();
     expect(useBorradorStore.getState().borrador).toBeNull();
     expect(useBorradorStore.getState().errorPersistencia).not.toBeNull();
@@ -221,8 +223,10 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await (botonSede.props.onPress as () => Promise<void>)();
     await flushMicrotasks();
 
-    expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).not.toBeNull();
-    // Contingencia no exige bloque de certificado por defecto
+    expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
+    // Contingencia no exige bloque de certificado por defecto (8 pasos)
+    abrirListaPasos(testRuntime);
+    expect(testRuntime.queryByTestId('paso-fila-9')).toBeNull();
     expect(testRuntime.queryByTestId('input-certificado-numero')).toBeNull();
     const borrador = useBorradorStore.getState().borrador;
     expect(borrador?.clienteRazonSocial).toBe(sede.clienteRazonSocial);
@@ -241,15 +245,17 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await (testRuntime.getByTestId(`boton-atender-${visita.id}`).props.onPress as () => Promise<void>)();
     await flushMicrotasks();
 
-    // Editar observación en FormularioCampoScreen
+    // Editar observación en FormularioCampoScreen (Paso 6: Diagnóstico y hallazgos)
+    irAlPaso(testRuntime, 6);
     const inputObs = testRuntime.getByTestId('input-observaciones-libre');
     (inputObs.props.onChangeText as (t: string) => void)('Observación de campo persistente');
 
-    // Abrir Planilla DRT desde el botón integrado (debe guardar datosCampo antes de cambiar)
+    // Abrir Planilla DRT desde la lista de pasos (debe guardar datosCampo antes de cambiar)
+    abrirListaPasos(testRuntime);
     await (testRuntime.getByTestId('boton-abrir-planilla-drt').props.onPress as () => Promise<void>)();
     await flushMicrotasks();
 
-    expect(testRuntime.queryByTestId('progreso-pasos')).not.toBeNull();
+    expect(testRuntime.queryByTestId('cabecera-drt')).not.toBeNull();
 
     // Editar conformidad en FormularioDrtScreen (último paso) y volver (guarda datosDrt)
     irAlPaso(testRuntime, 9);
@@ -260,9 +266,10 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await flushMicrotasks();
 
     // El acta se abrió desde el formulario de campo: al volver se regresa a él, no a la agenda.
-    expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).not.toBeNull();
+    expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
     expect(testRuntime.queryByTestId('boton-abrir-formulario-campo')).toBeNull();
 
+    irAlPaso(testRuntime, 6);
     expect(testRuntime.getByTestId('input-observaciones-libre').props.value).toBe(
       'Observación de campo persistente',
     );
@@ -279,11 +286,12 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await flushMicrotasks();
 
     // Desde el formulario -> acta -> vuelve al formulario.
+    abrirListaPasos(testRuntime);
     await (testRuntime.getByTestId('boton-abrir-planilla-drt').props.onPress as () => Promise<void>)();
     await flushMicrotasks();
     await (testRuntime.getByTestId('cabecera-drt-volver').props.onPress as () => Promise<void>)();
     await flushMicrotasks();
-    expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).not.toBeNull();
+    expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
 
     // Del formulario a la agenda, y de la placa al acta -> vuelve a la agenda.
     await (testRuntime.getByTestId('cabecera-formulario-volver').props.onPress as () => Promise<void>)();
@@ -291,11 +299,11 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     expect(testRuntime.queryByTestId('boton-abrir-acta-drt')).not.toBeNull();
     (testRuntime.getByTestId('boton-abrir-acta-drt').props.onPress as () => void)();
     await flushMicrotasks();
-    expect(testRuntime.queryByTestId('progreso-pasos')).not.toBeNull();
+    expect(testRuntime.queryByTestId('cabecera-drt')).not.toBeNull();
     await (testRuntime.getByTestId('cabecera-drt-volver').props.onPress as () => Promise<void>)();
     await flushMicrotasks();
     expect(testRuntime.queryByTestId('boton-abrir-acta-drt')).not.toBeNull();
-    expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).toBeNull();
+    expect(testRuntime.queryByTestId('cabecera-formulario')).toBeNull();
   });
 
   it('la placa del servicio en curso ofrece "Acta DRT" solo si el servicio es DRT', async () => {

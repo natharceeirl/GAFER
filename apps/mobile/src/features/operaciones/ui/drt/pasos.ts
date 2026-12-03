@@ -3,6 +3,9 @@
  * Los números de sección del modelo (acta-faltantes.ts) no cambian: cada paso apunta a su sección.
  */
 import type { Faltante } from '../../model/acta-faltantes';
+import { textoEstadoPaso, type EstadoPaso, type ResumenPaso } from '../pasos/tipos';
+
+export { textoEstadoPaso, type EstadoPaso, type ResumenPaso };
 
 export interface PasoActa {
   numero: number;
@@ -65,22 +68,6 @@ export function siguienteFaltante(
     if (mejor === null || distancia < mejor.distancia) mejor = { faltante: f, paso, distancia };
   }
   return mejor ? { faltante: mejor.faltante, paso: mejor.paso } : null;
-}
-
-export type EstadoPaso = 'completo' | 'faltan' | 'sinRevisar';
-
-export interface ResumenPaso {
-  numero: number;
-  titulo: string;
-  estado: EstadoPaso;
-  faltan: number;
-  texto: string;
-}
-
-export function textoEstadoPaso(estado: EstadoPaso, faltan: number): string {
-  if (estado === 'completo') return 'Completo';
-  if (estado === 'sinRevisar') return 'Sin revisar';
-  return faltan === 1 ? 'Falta 1 dato' : `Faltan ${faltan} datos`;
 }
 
 /**
