@@ -59,6 +59,16 @@ export interface InsumoPdf {
   categoriaToxicologica?: string | null;
   antidoto?: string | null;
   periodoReingreso?: string | null;
+  /**
+   * Lo que el técnico registró en campo (inspección vinculada, GAF-108). Ausente o `null` = no consta (documento
+   * sin inspección o dato no registrado): el PDF lo marca con "—".
+   */
+  lote?: string | null;
+  /** AAAA-MM-DD */
+  vencimiento?: string | null;
+  /** Cantidad con su unidad, p. ej. "2.5 L". */
+  cantidad?: string | null;
+  zonas?: string | null;
 }
 
 export interface ServicioPdf {
@@ -66,12 +76,13 @@ export interface ServicioPdf {
   frecuencia: string;
   areaTotalM2: number;
   areaTratarM2: number;
-  insumos: InsumoPdf[];
+  /** Con inspección vinculada: los equipos usados, congelados al cierre. Sin inspección: los autorizados. */
   equipos: string[];
 }
 
 export interface PersonalPdf {
   nombre: string;
+  /** Código del cargo (`TECNICO_OPERADOR`, `SUPERVISOR`...); el renderizador muestra su etiqueta. */
   cargo: string;
 }
 
@@ -105,6 +116,11 @@ export interface DatosInformePdf {
   cliente: ClientePdf;
   sede: SedePdf | null;
   servicios: ServicioPdf[];
+  /**
+   * Sección 3. Con inspección vinculada: los insumos aplicados, tal como quedaron congelados al cierre (GAF-107/108).
+   * Sin inspección: los autorizados en los servicios activos del proyecto, sin repetir.
+   */
+  insumos: InsumoPdf[];
   personal: PersonalPdf[];
   inspeccion: InspeccionPdf | null;
   /** Quién aprobó el documento y cuándo (historial de transiciones), si consta. */

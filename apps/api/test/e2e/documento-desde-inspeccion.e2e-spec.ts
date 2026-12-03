@@ -230,6 +230,68 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
     expect(cargados!.fotos.map((f) => f.imagen.equals(JPEG))).toEqual([true]);
   });
 
+  it('los datos del PDF usan lo congelado al cierre y lo registrado en campo, no el catálogo actual (GAF-107, GAF-108)', async () => {
+    // El insumo también lo autoriza un segundo servicio del proyecto: antes salía repetido en la tabla.
+    await http.patch(`/mantenimiento/servicios-contratados/${esc.servicioId}`, { insumosAutorizados: [esc.insumoId], equiposAutorizados: [esc.equipoId] });
+    const otroServicio = await http.post('/mantenimiento/servicios-contratados', {
+      proyectoId: esc.proyectoId,
+      tipoServicio: 'DSF',
+      frecuencia: 'MENSUAL',
+      areaTotalM2: 100,
+      areaTratarM2: 80,
+      requiereCertificado: false,
+      vigenciaDias: 30,
+    });
+    expect(otroServicio.status).toBe(201);
+    expect((await http.patch(`/mantenimiento/servicios-contratados/${otroServicio.body.id}`, { insumosAutorizados: [esc.insumoId] })).status).toBe(200);
+
+    const insp = await abrirInspeccion();
+    const cierre = await http.post(
+      `/operaciones/inspecciones/${insp}/cerrar`,
+      {
+        consumos: [
+          { insumoId: esc.insumoId, dosisAplicada: '5 ml/L', lote: 'L-DEMO-2026', cantidadUtilizada: 2.5, vencimiento: '2027-04-30', unidad: 'L', zonas: 'Almacén y perímetro' },
+        ],
+        equiposIds: [esc.equipoId],
+        personalIds: [esc.tecnicoId],
+      },
+      tecnico,
+    );
+    expect(cierre.status).toBe(201);
+    const [doc] = await documentosDe(insp);
+
+    // Renombrar el insumo y el equipo después del cierre no cambia el informe.
+    expect((await http.patch(`/mantenimiento/insumos/${esc.insumoId}`, { nombreComercial: 'Nombre cambiado después del cierre' })).status).toBe(200);
+    expect((await http.patch(`/mantenimiento/equipos/${esc.equipoId}`, { nombre: 'Equipo renombrado' })).status).toBe(200);
+
+    const d = (await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(doc.id))!;
+
+    expect(d.insumos).toEqual([
+      expect.objectContaining({
+        producto: esc.insumoOriginal.nombreComercial,
+        registroDigesa: esc.insumoOriginal.registroDigesa,
+        lote: 'L-DEMO-2026',
+        vencimiento: '2027-04-30',
+        cantidad: '2.5 L',
+        zonas: 'Almacén y perímetro',
+      }),
+    ]);
+    expect(d.servicios).toHaveLength(1);
+    expect(d.servicios[0].equipos).toEqual([expect.stringContaining('Nebulizadora')]);
+    expect(d.personal).toEqual([{ nombre: 'Juan Perez Gomez', cargo: 'TECNICO_OPERADOR' }]);
+  });
+
+  it('cerrada sin personal explícito, el PDF lleva al técnico participante (GAF-108)', async () => {
+    const insp = await abrirInspeccion();
+    expect((await cerrar(insp)).status).toBe(201);
+    const [doc] = await documentosDe(insp);
+
+    const d = (await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(doc.id))!;
+
+    expect(d.personal).toEqual([{ nombre: expect.any(String), cargo: 'TECNICO_OPERADOR' }]);
+    expect(d.insumos).toEqual([]);
+  });
+
   describe('vínculo explícito al crear el documento (POST /documentos con inspeccionId)', () => {
     async function inspeccionCerradaSinDocumento(): Promise<string> {
       const id = randomUUID();

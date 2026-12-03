@@ -214,7 +214,7 @@ describe('PDF del documento: API y datos (GAF-54, GAF-55)', () => {
       expect(d.firmaCliente).toBeNull();
       expect(d.servicios).toHaveLength(1);
       expect(d.servicios[0]).toMatchObject({ tipoServicio: 'DRT', areaTotalM2: 5000, areaTratarM2: 3500 });
-      expect(d.servicios[0].insumos[0]).toMatchObject({
+      expect(d.insumos[0]).toMatchObject({
         producto: esc.insumoOriginal.nombreComercial,
         registroDigesa: esc.insumoOriginal.registroDigesa,
         concentracion: esc.insumoOriginal.concentracion,
@@ -225,12 +225,34 @@ describe('PDF del documento: API y datos (GAF-54, GAF-55)', () => {
 
     it('lleva al PDF la categoría toxicológica, el antídoto y el reingreso del insumo; sin ficha llegan nulos', async () => {
       await http.patch('/mantenimiento/servicios-contratados/' + esc.servicioId, { insumosAutorizados: [esc.insumoId] });
-      const sinFicha = (await datos.cargar(await aprobado()))!.servicios[0].insumos[0];
+      const sinFicha = (await datos.cargar(await aprobado()))!.insumos[0];
       expect(sinFicha).toMatchObject({ categoriaToxicologica: null, antidoto: null, periodoReingreso: null });
 
       await http.patch('/mantenimiento/insumos/' + esc.insumoId, { categoriaToxicologica: 'III', antidoto: 'Tratamiento sintomático (demo)', periodoReingreso: '4 horas' });
-      const conFicha = (await datos.cargar(await aprobado()))!.servicios[0].insumos[0];
+      const conFicha = (await datos.cargar(await aprobado()))!.insumos[0];
       expect(conFicha).toMatchObject({ categoriaToxicologica: 'III', antidoto: 'Tratamiento sintomático (demo)', periodoReingreso: '4 horas' });
+    });
+
+    it('sin inspección: un insumo autorizado por dos servicios del proyecto aparece una sola vez y no hay personal (GAF-108)', async () => {
+      await http.patch('/mantenimiento/servicios-contratados/' + esc.servicioId, { insumosAutorizados: [esc.insumoId] });
+      const otro = await http.post('/mantenimiento/servicios-contratados', {
+        proyectoId: esc.proyectoId,
+        tipoServicio: 'DSF',
+        frecuencia: 'MENSUAL',
+        areaTotalM2: 100,
+        areaTratarM2: 80,
+        requiereCertificado: false,
+        vigenciaDias: 30,
+      });
+      expect(otro.status).toBe(201);
+      await http.patch('/mantenimiento/servicios-contratados/' + otro.body.id, { insumosAutorizados: [esc.insumoId] });
+
+      const d = (await datos.cargar(await aprobado()))!;
+
+      expect(d.servicios).toHaveLength(2);
+      expect(d.insumos.map((i) => i.producto)).toEqual([esc.insumoOriginal.nombreComercial]);
+      expect([d.insumos[0].lote ?? null, d.insumos[0].cantidad ?? null]).toEqual([null, null]);
+      expect(d.personal).toEqual([]);
     });
 
     describe('firmas (GAF-55)', () => {

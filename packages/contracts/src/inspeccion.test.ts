@@ -88,6 +88,13 @@ describe('CerrarInspeccionSchema (Spec §13)', () => {
     expect(ConsumoInsumoSchema.safeParse({ ...consumo, cantidadUtilizada: 0.01 }).success).toBe(true);
     esperarFallaEn(ConsumoInsumoSchema, { ...consumo, lote: '' }, 'lote');
   });
+  it('acepta opcionalmente el vencimiento del lote, la unidad y las zonas tratadas (GAF-108)', () => {
+    const completo = { ...consumo, vencimiento: '2027-04-30', unidad: 'L', zonas: 'Almacén y perímetro' };
+    expect(ConsumoInsumoSchema.parse(completo)).toEqual(completo);
+    esperarFallaEn(ConsumoInsumoSchema, { ...consumo, vencimiento: '2027-13-01' }, 'vencimiento');
+    esperarFallaEn(ConsumoInsumoSchema, { ...consumo, zonas: '' }, 'zonas');
+    esperarFallaEn(ConsumoInsumoSchema, { ...consumo, unidad: '' }, 'unidad');
+  });
   it('rechaza ids de equipo no UUID', () => esperarFallaEn(CerrarInspeccionSchema, { equiposIds: ['e1'] }, 'equiposIds.0'));
 });
 

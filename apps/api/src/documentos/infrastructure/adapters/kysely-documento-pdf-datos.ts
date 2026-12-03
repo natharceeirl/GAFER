@@ -1,7 +1,14 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { Kysely, sql } from 'kysely';
+import { Kysely, Selectable, sql } from 'kysely';
 import { KYSELY_DATABASE } from '../../../database/database.module';
-import { GaferDatabase } from '../../../database/types';
+import { GaferDatabase, ServiciosContratadosTable } from '../../../database/types';
+import {
+  equiposDesdeSnapshot,
+  insumosDeCatalogoSinRepetir,
+  insumosDesdeSnapshot,
+  insumosSinFichaCongelada,
+  personalDesdeInspeccion,
+} from '../../domain/contenido-pdf-inspeccion';
 import { interpretarFirma, esImagenFirma } from '../../domain/firma-imagen';
 import {
   ALMACEN_PDF,
@@ -12,6 +19,7 @@ import {
   EmpresaPdf,
   FotoPdf,
   InspeccionPdf,
+  InsumoPdf,
   PersonalPdf,
   ServicioPdf,
 } from '../../domain/ports/pdf.ports';
@@ -34,6 +42,33 @@ function empresaDe(parametros: Record<string, unknown> | undefined): EmpresaPdf 
     ruc: texto(crudo.ruc),
     direccion: texto(crudo.direccion),
     telefono: texto(crudo.telefono),
+  };
+}
+
+interface ContenidoPdf {
+  servicios: ServicioPdf[];
+  insumos: InsumoPdf[];
+  personal: PersonalPdf[];
+}
+
+/** Columnas JSONB: el driver las entrega ya interpretadas, pero se aceptan también como texto. */
+function jsonDe<T>(valor: unknown, porDefecto: T): T {
+  if (typeof valor === 'string') {
+    try {
+      return JSON.parse(valor) as T;
+    } catch {
+      return porDefecto;
+    }
+  }
+  return (valor ?? porDefecto) as T;
+}
+
+function datosServicio(s: Selectable<ServiciosContratadosTable>): Omit<ServicioPdf, 'equipos'> {
+  return {
+    tipoServicio: s.tipo_servicio,
+    frecuencia: s.frecuencia,
+    areaTotalM2: Number(s.area_total_m2),
+    areaTratarM2: Number(s.area_tratar_m2),
   };
 }
 
@@ -103,6 +138,77 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     return fotos;
   }
 
+  /**
+   * Documento vinculado a una inspección: insumos, equipos y personal tal como quedaron congelados al cierre y lo
+   * registrado en campo (GAF-107, GAF-108). El catálogo actual solo completa la ficha de seguridad de snapshots
+   * cerrados antes de que se congelara.
+   */
+  private async contenidoDeInspeccion(
+    filasServicio: Selectable<ServiciosContratadosTable>[],
+    inspeccion: { snapshot_catalogos: unknown; tecnicos_participantes: unknown },
+  ): Promise<ContenidoPdf> {
+    const snapshot = jsonDe<Record<string, unknown>>(inspeccion.snapshot_catalogos, {});
+    const tecnicos = jsonDe<Array<{ nombre: string }>>(inspeccion.tecnicos_participantes, []);
+    const sinFicha = insumosSinFichaCongelada(snapshot);
+    const fichas = sinFicha.length
+      ? await this.db.selectFrom('insumos').select(['id', 'categoria_toxicologica', 'antidoto', 'periodo_reingreso']).where('id', 'in', sinFicha).execute()
+      : [];
+    const fichasPorId = new Map(
+      fichas.map((f) => [f.id, { categoriaToxicologica: f.categoria_toxicologica, antidoto: f.antidoto, periodoReingreso: f.periodo_reingreso }]),
+    );
+    const equipos = equiposDesdeSnapshot(snapshot);
+    return {
+      servicios: filasServicio.map((s) => ({ ...datosServicio(s), equipos })),
+      insumos: insumosDesdeSnapshot(snapshot, fichasPorId),
+      personal: personalDesdeInspeccion(snapshot, Array.isArray(tecnicos) ? tecnicos : []),
+    };
+  }
+
+  /**
+   * Documento sin inspección: lo autorizado en los servicios activos del proyecto según el catálogo actual (no hay
+   * registro de campo que mostrar). Un insumo autorizado por varios servicios aparece una sola vez; sin personal.
+   */
+  private async contenidoDeCatalogo(filasServicio: Selectable<ServiciosContratadosTable>[]): Promise<ContenidoPdf> {
+    const idsInsumo = [...new Set(filasServicio.flatMap((s) => s.insumos_autorizados))];
+    const idsEquipo = [...new Set(filasServicio.flatMap((s) => s.equipos_autorizados))];
+    const insumos = idsInsumo.length ? await this.db.selectFrom('insumos').selectAll().where('id', 'in', idsInsumo).execute() : [];
+    const equipos = idsEquipo.length ? await this.db.selectFrom('equipos').select(['id', 'nombre', 'codigo_interno']).where('id', 'in', idsEquipo).execute() : [];
+    const porServicio = filasServicio.map((s) =>
+      s.insumos_autorizados.flatMap((id) => {
+        const i = insumos.find((x) => x.id === id);
+        return i
+          ? [
+              {
+                id,
+                producto: i.nombre_comercial,
+                principioActivo: i.principio_activo,
+                registroDigesa: i.registro_digesa,
+                concentracion: i.concentracion,
+                presentacion: i.presentacion,
+                categoriaToxicologica: i.categoria_toxicologica,
+                antidoto: i.antidoto,
+                periodoReingreso: i.periodo_reingreso,
+              },
+            ]
+          : [];
+      }),
+    );
+    return {
+      servicios: filasServicio.map((s) => ({
+        ...datosServicio(s),
+        equipos: s.equipos_autorizados.flatMap((id) => {
+          const e = equipos.find((x) => x.id === id);
+          return e ? [`${e.nombre} (${e.codigo_interno})`] : [];
+        }),
+      })),
+      insumos: insumosDeCatalogoSinRepetir(porServicio).map(({ id, ...insumo }) => {
+        void id;
+        return insumo;
+      }),
+      personal: [],
+    };
+  }
+
   async cargar(documentoId: string): Promise<DatosInformePdf | null> {
     const doc = await this.db
       .selectFrom('documentos as d')
@@ -169,6 +275,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
             'hora_inicio',
             'hora_fin',
             'tecnicos_participantes',
+            'snapshot_catalogos',
             'servicio_id',
             sql<string>`to_char(fecha_ejecucion, 'YYYY-MM-DD')`.as('fecha_ejecucion'),
           ])
@@ -182,40 +289,10 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     else if (doc.proyecto_id) consultaServicios = consultaServicios.where('proyecto_id', '=', doc.proyecto_id).where('estado', '=', 'ACTIVO');
     const filasServicio = doc.proyecto_id || inspeccion ? await consultaServicios.execute() : [];
 
-    const idsInsumo = [...new Set(filasServicio.flatMap((s) => s.insumos_autorizados))];
-    const idsEquipo = [...new Set(filasServicio.flatMap((s) => s.equipos_autorizados))];
-    const insumos = idsInsumo.length ? await this.db.selectFrom('insumos').selectAll().where('id', 'in', idsInsumo).execute() : [];
-    const equipos = idsEquipo.length ? await this.db.selectFrom('equipos').select(['id', 'nombre', 'codigo_interno']).where('id', 'in', idsEquipo).execute() : [];
+    const { servicios, insumos, personal } = inspeccion
+      ? await this.contenidoDeInspeccion(filasServicio, inspeccion)
+      : await this.contenidoDeCatalogo(filasServicio);
 
-    const servicios: ServicioPdf[] = filasServicio.map((s) => ({
-      tipoServicio: s.tipo_servicio,
-      frecuencia: s.frecuencia,
-      areaTotalM2: Number(s.area_total_m2),
-      areaTratarM2: Number(s.area_tratar_m2),
-      insumos: s.insumos_autorizados.flatMap((id) => {
-        const i = insumos.find((x) => x.id === id);
-        return i
-          ? [
-              {
-                producto: i.nombre_comercial,
-                principioActivo: i.principio_activo,
-                registroDigesa: i.registro_digesa,
-                concentracion: i.concentracion,
-                presentacion: i.presentacion,
-                categoriaToxicologica: i.categoria_toxicologica,
-                antidoto: i.antidoto,
-                periodoReingreso: i.periodo_reingreso,
-              },
-            ]
-          : [];
-      }),
-      equipos: s.equipos_autorizados.flatMap((id) => {
-        const e = equipos.find((x) => x.id === id);
-        return e ? [`${e.nombre} (${e.codigo_interno})`] : [];
-      }),
-    }));
-
-    const personal: PersonalPdf[] = (inspeccion?.tecnicos_participantes ?? []).map((t) => ({ nombre: t.nombre, cargo: 'Técnico Operador' }));
     const datosInspeccion: InspeccionPdf | null = inspeccion
       ? { codigo: inspeccion.codigo_inspeccion, fechaEjecucion: inspeccion.fecha_ejecucion, horaInicio: inspeccion.hora_inicio, horaFin: inspeccion.hora_fin }
       : null;
@@ -245,6 +322,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
           }
         : null,
       servicios,
+      insumos,
       personal,
       inspeccion: datosInspeccion,
       aprobacion: datosAprobacion,

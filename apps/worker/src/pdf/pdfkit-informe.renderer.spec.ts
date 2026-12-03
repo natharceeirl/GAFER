@@ -66,13 +66,13 @@ function datosBase(extra: Partial<DatosInformePdf> = {}): DatosInformePdf {
         frecuencia: 'MENSUAL',
         areaTotalM2: 5000,
         areaTratarM2: 3500,
-        insumos: [
-          { producto: 'Cipermetrina 25%', principioActivo: 'Cipermetrina', registroDigesa: 'RD-1425-2024/DIGESA/SA', concentracion: '25% p/v', presentacion: 'LIQUIDO' },
-        ],
         equipos: ['Nebulizadora ULV Vector Fog C-150 (EQ-NEB-001)'],
       },
     ],
-    personal: [{ nombre: 'Juan Perez Gomez', cargo: 'Técnico Operador' }],
+    insumos: [
+      { producto: 'Cipermetrina 25%', principioActivo: 'Cipermetrina', registroDigesa: 'RD-1425-2024/DIGESA/SA', concentracion: '25% p/v', presentacion: 'LIQUIDO' },
+    ],
+    personal: [{ nombre: 'Juan Perez Gomez', cargo: 'TECNICO_OPERADOR' }],
     inspeccion: null,
     aprobacion: { usuario: 'SUP.UNO', nombre: 'Sara Supervisora Demo', cargo: 'SUPERVISOR', fecha: '2026-11-25T20:30:00.000Z' },
     firmaCliente: null,
@@ -160,9 +160,31 @@ describe('PdfkitInformeRenderer (sección 6.1)', () => {
     expect(texto).toContain('Nebulizadora ULV Vector Fog C-150');
   });
 
+  it('la tabla de insumos trae lote, vencimiento, cantidad y zonas registrados en campo; lo no registrado se marca con — (GAF-108)', async () => {
+    const datos = datosBase({
+      insumos: [
+        {
+          producto: 'Producto Demo 10 EC',
+          principioActivo: 'Activo demo',
+          registroDigesa: 'RD-DEMO-0001',
+          concentracion: '10%',
+          presentacion: 'LIQUIDO',
+          lote: 'L-DEMO-26',
+          vencimiento: '2027-04-30',
+          cantidad: '2.5 L',
+          zonas: 'Almacén',
+        },
+        { producto: 'Producto Demo Sin Campo', principioActivo: 'Activo demo', registroDigesa: 'RD-DEMO-0002', concentracion: '5%', presentacion: 'POLVO' },
+      ],
+    });
+    const texto = (await leer(await renderer.renderizar(datos))).texto.replace(/\s+/g, ' ');
+    expect(texto).toMatch(/Producto Demo 10 EC L-DEMO-26 2027-04-30 RD-DEMO-0001 2.5 L 10% Almacén/);
+    expect(texto).toMatch(/Producto Demo Sin Campo — — RD-DEMO-0002 — 5% —/);
+  });
+
   it('imprime la ficha de seguridad del insumo (categoría OMS, antídoto, reingreso) y marca con — lo que no consta', async () => {
     const datos = datosBase();
-    datos.servicios[0].insumos = [
+    datos.insumos = [
       {
         producto: 'Producto Demo 20 EC',
         principioActivo: 'Ingrediente Demo A',
@@ -250,7 +272,7 @@ describe('PdfkitInformeRenderer (sección 6.1)', () => {
       presentacion: 'LIQUIDO',
     }));
     const datos = datosBase();
-    datos.servicios[0].insumos = muchos;
+    datos.insumos = muchos;
     const { texto, paginas } = await leer(await renderer.renderizar(datos));
     expect(paginas).toBeGreaterThan(1);
     for (let p = 1; p <= paginas; p++) expect(texto).toContain(`Página ${p} de ${paginas}`);

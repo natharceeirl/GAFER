@@ -13,6 +13,9 @@ const consumoDeEjemplo = {
   dosisAplicada: '10 ml/L',
   lote: 'LOTE-2026-X',
   cantidadUtilizada: 2.5,
+  vencimiento: '2027-04-30',
+  unidad: 'L',
+  zonas: 'Almacén y perímetro',
 };
 
 const operacionDeEjemplo = {

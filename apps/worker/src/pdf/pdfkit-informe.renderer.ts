@@ -72,7 +72,7 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
       ['Tipo de servicio', SERVICIOS[s.tipoServicio] ?? s.tipoServicio],
       ['Frecuencia', s.frecuencia],
       ['Área total / a tratar', `${s.areaTotalM2} m² / ${s.areaTratarM2} m²`],
-      ['Equipos', s.equipos.length ? s.equipos.join('; ') : 'Sin equipos autorizados'],
+      ['Equipos', s.equipos.length ? s.equipos.join('; ') : 'Sin equipos registrados'],
     ]);
     doc.moveDown(0.4);
   }
@@ -85,9 +85,8 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
   }
 
   seccion(doc, '3. Insumos');
-  const insumos = d.servicios.flatMap((s) => s.insumos);
-  if (insumos.length === 0) vacio(doc);
-  else tablaInsumos(doc, insumos);
+  if (d.insumos.length === 0) vacio(doc);
+  else tablaInsumos(doc, d.insumos);
 
   seccion(doc, '4. Personal');
   if (d.personal.length === 0) vacio(doc, 'Nombre y cargo de cada persona que intervino.');
@@ -98,7 +97,7 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
         { titulo: 'Nombre', ancho: 0.6 },
         { titulo: 'Cargo', ancho: 0.4 },
       ],
-      d.personal.map((p) => [p.nombre, p.cargo]),
+      d.personal.map((p) => [p.nombre, CARGOS[p.cargo] ?? p.cargo]),
     );
 
   seccion(doc, '5. Acciones correctivas');
@@ -229,7 +228,7 @@ function tabla(doc: Doc, columnas: Columna[], filas: string[][]): void {
 }
 
 function tablaInsumos(doc: Doc, insumos: InsumoPdf[]): void {
-  // Lote, vencimiento, cantidad y zonas salen del registro de campo (aún sin tabla propia): se dejan en blanco.
+  // Lote, vencimiento, cantidad y zonas: lo registrado en la inspección; lo que no consta se marca con "—".
   tabla(
     doc,
     [
@@ -241,7 +240,7 @@ function tablaInsumos(doc: Doc, insumos: InsumoPdf[]): void {
       { titulo: 'Concentración', ancho: 0.13 },
       { titulo: 'Zonas', ancho: 0.13 },
     ],
-    insumos.map((i) => [i.producto, '—', '—', i.registroDigesa, '—', i.concentracion, '—']),
+    insumos.map((i) => [i.producto, oGuion(i.lote), oGuion(i.vencimiento), i.registroDigesa, oGuion(i.cantidad), i.concentracion, oGuion(i.zonas)]),
   );
   doc.moveDown(0.6);
   // Ficha de seguridad del catálogo: lo que no consta se marca, no se inventa.
@@ -256,6 +255,10 @@ function tablaInsumos(doc: Doc, insumos: InsumoPdf[]): void {
     ],
     insumos.map((i) => [i.producto, i.registroDigesa, categoriaDe(i.categoriaToxicologica), i.antidoto?.trim() || '—', i.periodoReingreso?.trim() || '—']),
   );
+}
+
+function oGuion(valor: string | null | undefined): string {
+  return valor?.trim() || '—';
 }
 
 function categoriaDe(codigo: string | null | undefined): string {
