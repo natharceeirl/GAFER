@@ -1,12 +1,13 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, UseFilters } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
-import type { EstadoMapaSync, MapaVisita, Plano, VisitaDelPlano } from '@gafer/contracts';
+import type { EstadoMapaSync, ImagenDelPlano, MapaVisita, Plano, VisitaDelPlano } from '@gafer/contracts';
 import type { TokenPayload } from '../../auth/domain/ports/token.service.port';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { UsuarioActual } from '../../auth/infrastructure/decorators/usuario-actual.decorator';
 import { BadRequestErrorDto, NotFoundErrorDto } from '../../shared/infrastructure/dto/error-response.dto';
 import { CrearPlanoUseCase } from '../application/crear-plano.usecase';
 import { ListarPlanosUseCase } from '../application/listar-planos.usecase';
+import { LeerImagenPlanoUseCase } from '../application/leer-imagen-plano.usecase';
 import { ListarVisitasPlanoUseCase } from '../application/listar-visitas-plano.usecase';
 import { ObtenerEstadoMapaSyncUseCase } from '../application/obtener-estado-mapa-sync.usecase';
 import { ObtenerMapaVisitaUseCase } from '../application/obtener-mapa-visita.usecase';
@@ -15,7 +16,14 @@ import { PlanoMapa } from '../domain/ports/mapa.repository';
 import { CrearPlanoDto, RegistrarVisitaMapaDto } from './dto/mapa.dto';
 import { MapaErroresFilter } from './mapa-errores.filter';
 
-const aPlano = (p: PlanoMapa): Plano => ({ id: p.id, proyectoId: p.proyectoId, nombre: p.nombre, puntos: p.puntos, cerrado: p.cerrado });
+const aPlano = (p: PlanoMapa, imagen: ImagenDelPlano | null): Plano => ({
+  id: p.id,
+  proyectoId: p.proyectoId,
+  nombre: p.nombre,
+  puntos: p.puntos,
+  cerrado: p.cerrado,
+  imagen,
+});
 
 @ApiTags('Fase 3 - Mapa Murino')
 @ApiBearerAuth()
@@ -29,7 +37,13 @@ export class PlanosMapaController {
     private readonly obtenerMapa: ObtenerMapaVisitaUseCase,
     private readonly registrarVisita: RegistrarVisitaMapaUseCase,
     private readonly estadoSync: ObtenerEstadoMapaSyncUseCase,
+    private readonly imagen: LeerImagenPlanoUseCase,
   ) {}
+
+  /** El mapa de la visita con la imagen con que se ve ese día (GAF-101); `null` en un plano de cuadrícula. */
+  private async conImagen(mapa: MapaVisita): Promise<MapaVisita> {
+    return { ...mapa, imagen: await this.imagen.paraFecha(mapa.planoId, mapa.fecha) };
+  }
 
   @Post('proyectos/:proyectoId/planos')
   @Roles('ADMINISTRADOR', 'SUPERVISOR')
@@ -42,7 +56,7 @@ export class PlanosMapaController {
   @ApiResponse({ status: 404, description: 'Proyecto no encontrado', type: NotFoundErrorDto })
   @ApiResponse({ status: 409, description: 'El proyecto ya tiene 20 planos o el nombre ya existe' })
   async crear(@Param('proyectoId', new ParseUUIDPipe()) proyectoId: string, @Body() dto: CrearPlanoDto): Promise<Plano> {
-    return aPlano(await this.crearPlano.ejecutar(proyectoId, dto));
+    return aPlano(await this.crearPlano.ejecutar(proyectoId, dto), null);
   }
 
   @Get('proyectos/:proyectoId/planos')
@@ -51,7 +65,8 @@ export class PlanosMapaController {
   @ApiParam({ name: 'proyectoId', description: 'UUID del proyecto' })
   @ApiResponse({ status: 404, description: 'Proyecto no encontrado', type: NotFoundErrorDto })
   async listar(@Param('proyectoId', new ParseUUIDPipe()) proyectoId: string): Promise<Plano[]> {
-    return (await this.listarPlanos.ejecutar(proyectoId)).map(aPlano);
+    const planos = await this.listarPlanos.ejecutar(proyectoId);
+    return Promise.all(planos.map(async (p) => aPlano(p, await this.imagen.vigente(p.id))));
   }
 
   @Get('planos/:planoId/visitas')
@@ -79,7 +94,7 @@ export class PlanosMapaController {
     @Param('planoId', new ParseUUIDPipe()) planoId: string,
     @Param('visitaId', new ParseUUIDPipe()) visitaId: string,
   ): Promise<MapaVisita> {
-    return this.obtenerMapa.ejecutar(planoId, visitaId);
+    return this.conImagen(await this.obtenerMapa.ejecutar(planoId, visitaId));
   }
 
   @Put('planos/:planoId/visitas/:visitaId')
@@ -105,7 +120,7 @@ export class PlanosMapaController {
     @Body() dto: RegistrarVisitaMapaDto,
     @UsuarioActual() usuario: TokenPayload,
   ): Promise<MapaVisita> {
-    return this.registrarVisita.ejecutar(planoId, visitaId, dto, { id: usuario.id, cargo: usuario.cargo });
+    return this.conImagen(await this.registrarVisita.ejecutar(planoId, visitaId, dto, { id: usuario.id, cargo: usuario.cargo }));
   }
 
   @Get('inspecciones/:inspeccionId/sincronizacion')

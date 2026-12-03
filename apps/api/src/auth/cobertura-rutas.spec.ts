@@ -101,6 +101,10 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['GET /api/mapa-murino/planos/:planoId/visitas', 'AST'],
   ['GET /api/mapa-murino/planos/:planoId/visitas/:visitaId', 'AST'],
   ['PUT /api/mapa-murino/planos/:planoId/visitas/:visitaId', 'AST'],
+  // GAF-101: imagen de fondo del plano y estaciones ubicadas sobre ella; la gestiona Administración/Supervisión, todos la ven en el listado.
+  ['POST /api/mapa-murino/planos/:planoId/imagen/subida', 'AS'],
+  ['PUT /api/mapa-murino/planos/:planoId/imagen', 'AS'],
+  ['PUT /api/mapa-murino/planos/:planoId/estaciones/:estacionId/ubicacion', 'AS'],
   // GAF-62: estado del mapa de lo sincronizado desde el campo; lo consulta quien puede sincronizar.
   ['GET /api/mapa-murino/inspecciones/:inspeccionId/sincronizacion', 'AST'],
   ['GET /api/estadisticas/clientes/:id/resumen', 'AS'],

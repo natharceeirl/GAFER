@@ -151,6 +151,27 @@ export class S3StorageService implements OnApplicationBootstrap {
   }
 
   /**
+   * Tamaño real y primeros `bytes` de un objeto, sin descargarlo entero (validar una imagen subida, GAF-101).
+   * Devuelve `null` si la clave no existe; un objeto vacío mide 0. Otro error se propaga.
+   */
+  async leerInicio(key: string, bytes: number): Promise<{ tamanoBytes: number; inicio: Uint8Array } | null> {
+    let respuesta;
+    try {
+      respuesta = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key, Range: `bytes=0-${bytes - 1}` }));
+    } catch (error) {
+      const nombre = (error as { name?: string }).name;
+      if (error instanceof NoSuchKey || nombre === 'NoSuchKey') return null;
+      if (nombre === 'InvalidRange') return { tamanoBytes: 0, inicio: new Uint8Array() };
+      throw error;
+    }
+    const partes: Buffer[] = [];
+    for await (const parte of (respuesta.Body as AsyncIterable<Uint8Array> | undefined) ?? []) partes.push(Buffer.from(parte));
+    const inicio = new Uint8Array(Buffer.concat(partes)).slice(0, bytes);
+    const total = /\/(\d+)$/.exec(respuesta.ContentRange ?? '')?.[1];
+    return { tamanoBytes: total !== undefined ? Number(total) : (respuesta.ContentLength ?? inicio.length), inicio };
+  }
+
+  /**
    * Descarga un objeto por partes con un tope de bytes (anexos de insumos, GAF-50). Si el tamaño declarado o lo
    * recibido supera el tope, corta la descarga y no retiene lo leído. Un error que no sea "no existe" se propaga.
    */
