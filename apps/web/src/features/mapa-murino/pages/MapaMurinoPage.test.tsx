@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MapaMurinoPage, type SeleccionMapa } from './MapaMurinoPage';
 import { useSesion } from '../../../shared/api/sesion';
 import {
   estacionApi,
+  imagenApi,
   json,
   llamadasApi,
   mapaVisitaApi,
@@ -296,5 +297,108 @@ describe('MapaMurinoPage', () => {
     simular({ planos: [planoApi({ puntos: [], cerrado: false })] });
     montar();
     expect(await screen.findByText('Este plano no tiene contorno registrado')).toBeInTheDocument();
+  });
+
+  describe('plano con imagen de fondo (GAF-101)', () => {
+    const E1 = 'e1111111-1111-4111-8111-111111111111';
+    const E2 = 'e2222222-2222-4222-8222-222222222222';
+    const imagen = imagenApi({ ubicaciones: [{ estacionId: E1, posicion: { x: 0.25, y: 0.5 } }] });
+    const conImagen = {
+      planos: [planoApi({ imagen })],
+      visitas: { [PLANO_ID]: [visitaApi({ estaciones: 2 })] },
+      mapas: {
+        [VISITA_1]: mapaVisitaApi({
+          imagen,
+          estaciones: [estacionApi({ instaladaEnVisita: true }), estacionApi({ id: E2, numero: 2, instaladaEnVisita: true })],
+        }),
+      },
+    };
+
+    beforeEach(() => {
+      // jsdom 24 no tiene PointerEvent: sin él los eventos de puntero pierden clientX y clientY.
+      class PointerEventDePrueba extends MouseEvent {
+        readonly pointerId: number;
+        constructor(tipo: string, init: PointerEventInit = {}) {
+          super(tipo, init);
+          this.pointerId = init.pointerId ?? 1;
+        }
+      }
+      vi.stubGlobal('PointerEvent', PointerEventDePrueba);
+    });
+
+    /** jsdom no mide: el área de la imagen mide 400 x 200 desde el origen de la pantalla. */
+    function medirImagen() {
+      const area = screen.getByTestId('plano-imagen-area');
+      vi.spyOn(area, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 400, height: 200 } as DOMRect);
+      return area;
+    }
+
+    it('dibuja las estaciones sobre la imagen con su posición relativa y lista las que faltan ubicar', async () => {
+      simular(conImagen);
+      montar('TECNICO_OPERADOR');
+
+      const fondo = await screen.findByRole('img', { name: 'Imagen de fondo de Planta baja' });
+      expect(fondo).toHaveAttribute('src', imagen.url);
+      const estacion = screen.getByRole('button', { name: 'Estación 1' });
+      expect(estacion).toHaveStyle({ left: '25%', top: '50%' });
+      expect(screen.getByText(/Sin ubicar en la imagen/)).toHaveTextContent('N.° 2');
+      expect(screen.queryByLabelText('Subir imagen del plano')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Ubicar estaciones en la imagen' })).toBeNull();
+    });
+
+    it('un plano sin imagen sigue mostrando la cuadrícula', async () => {
+      simular(dosVisitas);
+      montar();
+      await screen.findByRole('region', { name: 'Resumen de Planta baja' });
+      expect(screen.queryByRole('img', { name: /Imagen de fondo/ })).toBeNull();
+      expect(document.querySelector('canvas')).not.toBeNull();
+    });
+
+    it('el Administrador sube una imagen PNG y el plano la muestra', async () => {
+      simular();
+      montar('ADMINISTRADOR');
+
+      const campo = await screen.findByLabelText('Subir imagen del plano');
+      const archivo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'plano.png', { type: 'image/png' });
+      fireEvent.change(campo, { target: { files: [archivo] } });
+
+      expect(await screen.findByRole('img', { name: 'Imagen de fondo de Planta baja' })).toBeInTheDocument();
+      expect(llamadasApi(fetchMock, 'PUT', `/planos/${PLANO_ID}/imagen`)).toHaveLength(1);
+      expect(screen.getByLabelText('Reemplazar imagen del plano')).toBeInTheDocument();
+    });
+
+    it('avisa sin enviar nada si el archivo no es PNG ni JPEG', async () => {
+      simular();
+      montar('SUPERVISOR');
+      const campo = await screen.findByLabelText('Subir imagen del plano');
+      fireEvent.change(campo, { target: { files: [new File(['x'], 'plano.gif', { type: 'image/gif' })] } });
+      expect(await screen.findByRole('alert')).toHaveTextContent('La imagen del plano debe ser PNG o JPEG.');
+      expect(llamadasApi(fetchMock, 'POST', '/imagen/subida')).toHaveLength(0);
+    });
+
+    it('el Supervisor arrastra una estación y ubica otra con un clic; las posiciones se guardan relativas a la imagen', async () => {
+      simular(conImagen);
+      montar('SUPERVISOR');
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Ubicar estaciones en la imagen' }));
+      const area = medirImagen();
+
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Estación 1' }), { clientX: 100, clientY: 100, pointerId: 1 });
+      fireEvent.pointerMove(area, { clientX: 200, clientY: 120, pointerId: 1 });
+      fireEvent.pointerUp(area, { clientX: 300, clientY: 150, pointerId: 1 });
+      await waitFor(() => expect(llamadasApi(fetchMock, 'PUT', `/estaciones/${E1}/ubicacion`)).toHaveLength(1));
+      const [, arrastre] = llamadasApi(fetchMock, 'PUT', `/estaciones/${E1}/ubicacion`)[0];
+      expect(JSON.parse(String(arrastre.body))).toEqual({ posicion: { x: 0.75, y: 0.75 } });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Ubicar la estación N.° 2' }));
+      fireEvent.click(area, { clientX: 40, clientY: 20 });
+      await waitFor(() => expect(llamadasApi(fetchMock, 'PUT', `/estaciones/${E2}/ubicacion`)).toHaveLength(1));
+      const [, clic] = llamadasApi(fetchMock, 'PUT', `/estaciones/${E2}/ubicacion`)[0];
+      expect(JSON.parse(String(clic.body))).toEqual({ posicion: { x: 0.1, y: 0.1 } });
+
+      // Al volver a leer el plano (como tras recargar), las dos quedan donde se dejaron.
+      expect(await screen.findByRole('button', { name: 'Estación 2' })).toHaveStyle({ left: '10%', top: '10%' });
+      expect(screen.getByRole('button', { name: 'Estación 1' })).toHaveStyle({ left: '75%', top: '75%' });
+    });
   });
 });

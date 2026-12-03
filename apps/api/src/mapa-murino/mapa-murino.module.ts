@@ -1,6 +1,15 @@
 import { Module } from '@nestjs/common';
 import { MapaMurinoController } from './infrastructure/mapa-murino.controller';
 import { PlanosMapaController } from './infrastructure/planos-mapa.controller';
+import { ImagenPlanoController } from './infrastructure/imagen-plano.controller';
+import { LeerImagenPlanoUseCase } from './application/leer-imagen-plano.usecase';
+import { SolicitarSubidaImagenPlanoUseCase } from './application/solicitar-subida-imagen-plano.usecase';
+import { ConfirmarImagenPlanoUseCase } from './application/confirmar-imagen-plano.usecase';
+import { UbicarEstacionEnImagenUseCase } from './application/ubicar-estacion-en-imagen.usecase';
+import { IMAGEN_PLANO_REPOSITORY } from './domain/ports/imagen-plano.repository';
+import { ALMACEN_IMAGEN_PLANO } from './domain/ports/almacen-imagen-plano';
+import { KyselyImagenPlanoRepository } from './infrastructure/kysely-imagen-plano.repository';
+import { AlmacenImagenPlanoS3 } from './infrastructure/almacen-imagen-plano.s3';
 import { RegistrarInspeccionEstacionUseCase } from './application/registrar-inspeccion-estacion.usecase';
 import { CrearPlanoUseCase } from './application/crear-plano.usecase';
 import { ListarPlanosUseCase } from './application/listar-planos.usecase';
@@ -18,7 +27,7 @@ import { EstacionRepositoryMemory } from './infrastructure/estacion.repository.m
 import { KyselyMapaRepository } from './infrastructure/kysely-mapa.repository';
 
 @Module({
-  controllers: [MapaMurinoController, PlanosMapaController],
+  controllers: [MapaMurinoController, PlanosMapaController, ImagenPlanoController],
   providers: [
     RegistrarInspeccionEstacionUseCase,
     CrearPlanoUseCase,
@@ -29,6 +38,12 @@ import { KyselyMapaRepository } from './infrastructure/kysely-mapa.repository';
     RegistrarVisitaMapaUseCase,
     ProyectarSyncEnMapaUseCase,
     ObtenerEstadoMapaSyncUseCase,
+    LeerImagenPlanoUseCase,
+    SolicitarSubidaImagenPlanoUseCase,
+    ConfirmarImagenPlanoUseCase,
+    UbicarEstacionEnImagenUseCase,
+    { provide: IMAGEN_PLANO_REPOSITORY, useClass: KyselyImagenPlanoRepository },
+    { provide: ALMACEN_IMAGEN_PLANO, useClass: AlmacenImagenPlanoS3 },
     { provide: MAPA_SYNC_REPOSITORY, useClass: KyselyMapaSyncRepository },
     { provide: ESTACION_REPOSITORY, useClass: EstacionRepositoryMemory },
     { provide: MAPA_REPOSITORY, useClass: KyselyMapaRepository },

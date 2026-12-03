@@ -6,7 +6,10 @@ import { ListarVisitasPlanoUseCase } from '../application/listar-visitas-plano.u
 import { ObtenerMapaVisitaUseCase } from '../application/obtener-mapa-visita.usecase';
 import { ObtenerEstadoMapaSyncUseCase } from '../application/obtener-estado-mapa-sync.usecase';
 import { RegistrarVisitaMapaUseCase } from '../application/registrar-visita-mapa.usecase';
+import { LeerImagenPlanoUseCase } from '../application/leer-imagen-plano.usecase';
 import { PermisoMapaError } from '../domain/registro-visita';
+import { AlmacenImagenPlanoMemory } from './almacen-imagen-plano.memory';
+import { ImagenPlanoRepositoryMemory } from './imagen-plano.repository.memory';
 import { MapaRepositoryMemory } from './mapa.repository.memory';
 import { MapaSyncRepositoryMemory } from './mapa-sync.repository.memory';
 import { PlanosMapaController } from './planos-mapa.controller';
@@ -45,6 +48,7 @@ async function armar(tecnicoTitularId: string | null) {
     new ObtenerMapaVisitaUseCase(repo),
     new RegistrarVisitaMapaUseCase(repo),
     new ObtenerEstadoMapaSyncUseCase(new MapaSyncRepositoryMemory(repo)),
+    new LeerImagenPlanoUseCase(new ImagenPlanoRepositoryMemory(), new AlmacenImagenPlanoMemory()),
   );
   const plano = await controller.crear(PROYECTO, { nombre: 'Planta', puntos: [], cerrado: true });
   const registrar = (actor: TokenPayload) => controller.registrar(plano.id, 'v1', { estaciones: [estacion] }, actor);
@@ -79,5 +83,13 @@ describe('PlanosMapaController: quién registra el mapa de una visita', () => {
     const { registrar, controller, plano } = await armar(TITULAR);
     await registrar(usuario('SUPERVISOR'));
     expect((await controller.mapa(plano.id, 'v1')).estaciones).toHaveLength(1);
+  });
+
+  it('un plano sin imagen se lista y se ve con imagen null (GAF-101)', async () => {
+    const { registrar, controller, plano } = await armar(TITULAR);
+    expect(plano.imagen).toBeNull();
+    expect((await controller.listar(PROYECTO))[0].imagen).toBeNull();
+    await registrar(usuario('SUPERVISOR'));
+    expect((await controller.mapa(plano.id, 'v1')).imagen).toBeNull();
   });
 });
