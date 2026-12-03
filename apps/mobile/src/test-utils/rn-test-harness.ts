@@ -365,6 +365,7 @@ export function createReactTestRuntime() {
       useLayoutEffect: useEffect,
       useSyncExternalStore,
       useDebugValue: () => undefined,
+      memo: <T,>(componente: T): T => componente,
     },
     createElement,
     Fragment: ({ children }: { children?: unknown }) => children ?? null,
@@ -376,6 +377,7 @@ export function createReactTestRuntime() {
     useLayoutEffect: useEffect,
     useSyncExternalStore,
     useDebugValue: () => undefined,
+    memo: <T,>(componente: T): T => componente,
   };
 
   const createZustandMock = () => ({

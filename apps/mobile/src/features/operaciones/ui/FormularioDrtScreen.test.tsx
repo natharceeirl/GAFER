@@ -178,7 +178,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     testRuntime.render(FormularioDrtScreen, { onVolver });
 
     // Marcar Estación #1 como CON_CONSUMO
-    const chipConsumo = testRuntime.getByTestId('chip-estacion-1-CON_CONSUMO');
+    const chipConsumo = testRuntime.getByTestId('chip-estado-estacion-CON_CONSUMO');
     (chipConsumo.props.onPress as () => void)();
 
     // Ingresar 15g de consumo y 25g de repuesto
@@ -374,7 +374,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await completarConformidadCliente();
 
     // Estación #1: marcar CON_CONSUMO y seleccionar 50% (base 20g -> consumo 10g, reposición 10g)
-    (testRuntime.getByTestId('chip-estacion-1-CON_CONSUMO').props.onPress as () => void)();
+    (testRuntime.getByTestId('chip-estado-estacion-CON_CONSUMO').props.onPress as () => void)();
     (testRuntime.getByTestId('chip-porcentaje-estacion-1-50').props.onPress as () => void)();
 
     expect(testRuntime.getByTestId('input-consumo-estacion-1').props.value).toBe('10');
@@ -414,7 +414,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     testRuntime.render(FormularioDrtScreen, { onVolver });
 
     // Tocar CON_CONSUMO abre porcentajes (25..100, sin 0%) y marca huboConsumo=true
-    (testRuntime.getByTestId('chip-estacion-1-CON_CONSUMO').props.onPress as () => void)();
+    (testRuntime.getByTestId('chip-estado-estacion-CON_CONSUMO').props.onPress as () => void)();
     expect(testRuntime.queryByTestId('chip-porcentaje-estacion-1-0')).toBeNull();
     expect(testRuntime.getByTestId('chip-porcentaje-estacion-1-50')).toBeDefined();
 
@@ -423,7 +423,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     expect(testRuntime.getByTestId('input-consumo-estacion-1').props.value).toBe('10');
 
     // Cambiar a SIN_ACCESO debe limpiar huboConsumo y cerrar controles de consumo
-    (testRuntime.getByTestId('chip-estacion-1-SIN_ACCESO').props.onPress as () => void)();
+    (testRuntime.getByTestId('chip-estado-estacion-SIN_ACCESO').props.onPress as () => void)();
     expect(testRuntime.queryByTestId('input-consumo-estacion-1')).toBeNull();
 
     // Guardar borrador y verificar que no quedó consumo residual
@@ -499,7 +499,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
 
     // Chips, selector de estación, +1, botón de firma y galería deben estar deshabilitados
     expect(testRuntime.getByTestId('chip-actividad-EVALUACION').props.disabled).toBe(true);
-    expect(testRuntime.getByTestId('chip-estacion-1-CON_CONSUMO').props.disabled).toBe(true);
+    expect(testRuntime.getByTestId('chip-estado-estacion-CON_CONSUMO').props.disabled).toBe(true);
     expect(testRuntime.getByTestId('chip-primera-visita-true').props.disabled).toBe(true);
     expect(testRuntime.getByTestId('boton-agregar-estacion-1').props.disabled).toBe(true);
     expect(testRuntime.getByTestId('boton-abrir-firma').props.disabled).toBe(true);
@@ -524,7 +524,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await llenarActaCompleta();
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
 
-    (testRuntime.getByTestId('chip-estacion-1-CON_CONSUMO').props.onPress as () => void)();
+    (testRuntime.getByTestId('chip-estado-estacion-CON_CONSUMO').props.onPress as () => void)();
     (testRuntime.getByTestId('input-consumo-estacion-1').props.onChangeText as (t: string) => void)('12');
     await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
 
@@ -580,6 +580,8 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await flushMicrotasks();
 
     // La estación #6 fusionada desde el colaborador debe aparecer en pantalla
+    expect(testRuntime.queryByTestId('tile-estacion-6')).not.toBeNull();
+    (testRuntime.getByTestId('tile-estacion-6').props.onPress as () => void)();
     expect(testRuntime.queryByTestId('input-consumo-estacion-6')).not.toBeNull();
 
     await completarConformidadCliente();
@@ -646,6 +648,8 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     expect(enDisco?.datosDrt?.planillaEstaciones[0].posicion).toBeUndefined();
 
     (testRuntime.getByTestId('input-estacion-pos-y-1').props.onChangeText as (t: string) => void)('80');
+    // El editor muestra una estación a la vez: se pasa a la 2 con "Estación siguiente".
+    (testRuntime.getByTestId('boton-estacion-siguiente').props.onPress as () => void)();
     (testRuntime.getByTestId('toggle-estacion-retirada-2').props.onPress as () => void)();
     await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
     enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
@@ -707,18 +711,138 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     (testRuntime.getByTestId('cantidad-agregar-5').props.onPress as () => void)();
     (testRuntime.getByTestId('boton-agregar-estacion-1').props.onPress as () => void)();
     await flushMicrotasks();
-    expect(testRuntime.getTextContent()).toContain('Estación #5');
-
-    // Solo una estación está abierta (la primera agregada); las demás son filas resumidas.
-    expect(testRuntime.getByTestId('estacion-detalle-1').props.style).toBeUndefined();
-    expect(testRuntime.getByTestId('estacion-detalle-5').props.style).toBeDefined();
-    (testRuntime.getByTestId('estacion-cabecera-5').props.onPress as () => void)();
-    expect(testRuntime.getByTestId('estacion-detalle-5').props.style).toBeUndefined();
-    expect(testRuntime.getByTestId('estacion-detalle-1').props.style).toBeDefined();
+    // El tablero tiene una casilla por estación y solo se edita la elegida (la primera agregada).
+    expect(testRuntime.getByTestId('tile-estacion-5')).toBeDefined();
+    expect(testRuntime.getByTestId('estacion-card-1')).toBeDefined();
+    expect(testRuntime.queryByTestId('estacion-card-5')).toBeNull();
+    expect(testRuntime.queryByTestId('input-gramos-base-estacion-5')).toBeNull();
+    (testRuntime.getByTestId('tile-estacion-5').props.onPress as () => void)();
+    expect(testRuntime.getByTestId('estacion-card-5')).toBeDefined();
+    expect(testRuntime.queryByTestId('estacion-card-1')).toBeNull();
 
     // Cerrar una sección no borra lo que tiene dentro.
     (testRuntime.getByTestId('seccion-1-cabecera').props.onPress as () => void)();
     expect(testRuntime.getByTestId('selector-fecha-valor')).toBeDefined();
+  });
+
+  it('el tablero dibuja una casilla por estación con etiqueta accesible y leyenda en palabras completas (Fase B)', async () => {
+    await prepararBorradorActivo();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+    (testRuntime.getByTestId('cantidad-agregar-5').props.onPress as () => void)();
+    (testRuntime.getByTestId('boton-agregar-estacion-1').props.onPress as () => void)();
+    await flushMicrotasks();
+
+    expect(testRuntime.getByTestId('tablero-estaciones')).toBeDefined();
+    for (const n of [1, 2, 3, 4, 5]) {
+      const tile = testRuntime.getByTestId(`tile-estacion-${n}`);
+      expect(tile.props.accessibilityLabel).toBe(`Estación ${n}, intacta, incompleta`);
+      expect(tile.props.accessibilityRole).toBe('button');
+    }
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('leyenda-estaciones'))).toBe(
+      '5 estaciones · 5 intactas · 0 con consumo · 0 sin acceso · 0 extraviadas · 5 incompletas',
+    );
+    expect(testRuntime.getTextContent()).not.toContain('Sin act.');
+  });
+
+  it('una estación completa con consumo lo dice en la etiqueta de su casilla y en la leyenda (Fase B)', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+    expect(testRuntime.getByTestId('tile-estacion-1').props.accessibilityLabel).toBe('Estación 1, intacta, completa');
+    (testRuntime.getByTestId('chip-estado-estacion-CON_CONSUMO').props.onPress as () => void)();
+
+    expect(testRuntime.getByTestId('tile-estacion-1').props.accessibilityLabel).toBe('Estación 1, con consumo, completa');
+    expect(testRuntime.getByTestId('tile-estacion-2').props.accessibilityLabel).toBe('Estación 2, intacta, completa');
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('leyenda-estaciones'))).toBe(
+      '2 estaciones · 1 intacta · 1 con consumo · 0 sin acceso · 0 extraviadas · 0 incompletas',
+    );
+  });
+
+  it('un solo control "Estado de la estación" escribe los mismos datos que antes escribían estado y consumo (Fase B)', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+    // Ya no existe la pregunta repetida "¿Hubo consumo de cebo?".
+    expect(testRuntime.queryByTestId('chip-consumo-si-estacion-1')).toBeNull();
+    expect(testRuntime.queryByTestId('chip-consumo-no-estacion-1')).toBeNull();
+    expect(testRuntime.queryByTestId('chip-porcentaje-estacion-1-25')).toBeNull();
+
+    // Con consumo: estado + huboConsumo + 25 % (base 20 g -> 5 g), y aparecen porcentajes y gramos.
+    (testRuntime.getByTestId('chip-estado-estacion-CON_CONSUMO').props.onPress as () => void)();
+    expect(testRuntime.getByTestId('chip-porcentaje-estacion-1-25')).toBeDefined();
+    expect(testRuntime.getByTestId('input-consumo-estacion-1').props.value).toBe('5');
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    let enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    let est1 = enDisco?.datosDrt?.planillaEstaciones[0];
+    expect(est1?.estado).toBe('CON_CONSUMO');
+    expect(est1?.huboConsumo).toBe(true);
+    expect(est1?.porcentajeConsumo).toBe(25);
+    expect(est1?.consumoGramos).toBe(5);
+    expect(est1?.cantidadReposicion).toBe(5);
+
+    // Intacta: sin consumo, todo en cero y se ocultan los campos de consumo.
+    (testRuntime.getByTestId('chip-estado-estacion-SIN_ACTIVIDAD').props.onPress as () => void)();
+    expect(testRuntime.queryByTestId('input-consumo-estacion-1')).toBeNull();
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    est1 = enDisco?.datosDrt?.planillaEstaciones[0];
+    expect(est1?.estado).toBe('SIN_ACTIVIDAD');
+    expect(est1?.huboConsumo).toBe(false);
+    expect(est1?.porcentajeConsumo).toBe(0);
+    expect(est1?.consumoGramos).toBe(0);
+    expect(est1?.repuestoGramos).toBe(0);
+  });
+
+  it('Estación anterior y siguiente recorren la planilla y se desactivan en los extremos (Fase B)', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('estacion-card-1'))).toContain('Estación 1 de 2');
+    expect((testRuntime.getByTestId('boton-estacion-anterior').props.accessibilityState as { disabled: boolean }).disabled).toBe(true);
+
+    (testRuntime.getByTestId('boton-estacion-siguiente').props.onPress as () => void)();
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('estacion-card-2'))).toContain('Estación 2 de 2');
+    expect((testRuntime.getByTestId('boton-estacion-siguiente').props.accessibilityState as { disabled: boolean }).disabled).toBe(true);
+    expect((testRuntime.getByTestId('tile-estacion-2').props.accessibilityState as { selected: boolean }).selected).toBe(true);
+
+    (testRuntime.getByTestId('boton-estacion-anterior').props.onPress as () => void)();
+    expect(testRuntime.getByTestId('estacion-card-1')).toBeDefined();
+  });
+
+  it('el vencimiento del cebo no ofrece "Hoy" y finalizar con datos pendientes lleva a esa estación (Fase B)', async () => {
+    await prepararBorradorActivo();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    (testRuntime.getByTestId('cantidad-agregar-5').props.onPress as () => void)();
+    (testRuntime.getByTestId('boton-agregar-estacion-1').props.onPress as () => void)();
+    await flushMicrotasks();
+
+    expect(testRuntime.getByTestId('selector-vencimiento-1-abrir')).toBeDefined();
+    expect(testRuntime.queryByTestId('selector-vencimiento-1-hoy')).toBeNull();
+    expect((testRuntime.getByTestId('cantidad-agregar-10').props.accessibilityRole as string)).toBe('radio');
+
+  });
+
+  it('al finalizar con datos pendientes en una estación, el editor pasa a esa estación (Fase B)', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    await completarConformidadCliente();
+
+    // La estación 2 se queda sin lote; el técnico vuelve a la 1 y toca "Finalizar servicio".
+    (testRuntime.getByTestId('boton-estacion-siguiente').props.onPress as () => void)();
+    (testRuntime.getByTestId('input-lote-estacion-2').props.onChangeText as (t: string) => void)('');
+    expect(testRuntime.getByTestId('tile-estacion-2').props.accessibilityLabel).toBe('Estación 2, intacta, incompleta');
+    (testRuntime.getByTestId('boton-estacion-anterior').props.onPress as () => void)();
+    expect(testRuntime.getByTestId('estacion-card-1')).toBeDefined();
+
+    await (testRuntime.getByTestId('boton-finalizar-drt').props.onPress as () => Promise<void>)();
+    expect(testRuntime.getByTestId('estacion-card-2')).toBeDefined();
+    expect(testRuntime.queryByTestId('estacion-card-1')).toBeNull();
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('estacion-card-2'))).toContain('Debe especificar el lote');
   });
 
   it('guardar borrador manualmente muestra confirmación en línea sin abrir Alert bloqueante (Fase A)', async () => {
@@ -744,7 +868,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     expect(inputBase.props.keyboardType).toBe('decimal-pad');
     (inputBase.props.onChangeText as (t: string) => void)('12,5');
 
-    (testRuntime.getByTestId('chip-estacion-1-CON_CONSUMO').props.onPress as () => void)();
+    (testRuntime.getByTestId('chip-estado-estacion-CON_CONSUMO').props.onPress as () => void)();
 
     const inputConsumo = testRuntime.getByTestId('input-consumo-estacion-1');
     expect(inputConsumo.props.keyboardType).toBe('decimal-pad');

@@ -26,7 +26,6 @@ import {
   EspecieRoedorDrt,
   EspecieRoedorDrtSchema,
   EstadoEstacionPlanilla,
-  EstadoEstacionPlanillaSchema,
   ItemEstacionPlanilla,
   PorcentajeConsumo,
   EstadoFisicoEstacion,
@@ -42,8 +41,6 @@ import {
   actualizarEstadoFisicoEstacion,
   copiarCeboALote,
   validarEstacionesPlanilla,
-  PORCENTAJES_CON_CONSUMO,
-  ESTADOS_FISICOS,
 } from '../model/estaciones-drt';
 import { MAX_TAMANO_FOTO_BYTES } from '../model/fotos-compresion';
 import { formatearDetalleBorrador } from '../model/trabajo-colaborativo';
@@ -54,7 +51,11 @@ import { GaleriaEvidenciasFotos } from './GaleriaEvidenciasFotos';
 import { BarraSincronizacion } from './BarraSincronizacion';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import { useBorradorStore } from '../model/use-borrador-store';
-import { Button, AlertBanner, SeccionPlegable, SelectorFecha, SelectorHora } from '../../../shared/ui';
+import { Button, AlertBanner, ChipGroup, OpcionChip, SeccionPlegable, SelectorFecha, SelectorHora } from '../../../shared/ui';
+import { CampoDecimal, numeroOVacio } from './drt/CampoDecimal';
+import { AccionesEstacion, EstacionCard } from './drt/EstacionCard';
+import { TableroEstaciones } from './drt/TableroEstaciones';
+import type { ResumenEstaciones } from './drt/estaciones-ui';
 import { fechaLegible } from '../../../shared/ui/tiempo';
 import { NOMBRE_SECCION, calcularFaltantes, contarPorSeccion } from '../model/acta-faltantes';
 import { TOKENS } from '../../../shared/theme/tokens';
@@ -101,15 +102,17 @@ const LABELS_ROEDOR: Record<EspecieRoedorDrt, string> = {
   MUS_MUSCULUS: 'Mus musculus (Casero)',
 };
 
-const LABELS_ESTADO_ESTACION: Record<
-  EstadoEstacionPlanilla,
-  { label: string; color: string; textColor: string; badge: string }
-> = {
-  SIN_ACTIVIDAD: { label: 'Sin actividad', color: TOKENS.verde, textColor: TOKENS.sobreColor, badge: 'Intacta' },
-  CON_CONSUMO: { label: 'Con consumo', color: TOKENS.naranja, textColor: TOKENS.sobreColor, badge: 'Actividad' },
-  SIN_ACCESO: { label: 'Sin acceso', color: TOKENS.amarilloRelleno, textColor: TOKENS.ink, badge: 'Bloqueada' },
-  EXTRAVIADA: { label: 'Extraviada', color: TOKENS.rojo, textColor: TOKENS.sobreColor, badge: 'Extraviada' },
-};
+const OPCIONES_CEBO: OpcionChip<TipoCeboDrt>[] = TipoCeboDrtSchema.options.map((tc) => ({
+  valor: tc,
+  etiqueta: LABELS_CEBO[tc],
+}));
+
+type CantidadTexto = '1' | '5' | '10';
+const OPCIONES_CANTIDAD: OpcionChip<CantidadTexto>[] = [
+  { valor: '1', etiqueta: '1' },
+  { valor: '5', etiqueta: '5' },
+  { valor: '10', etiqueta: '10' },
+];
 
 function fechaActualIso(): string {
   const d = new Date();
@@ -122,49 +125,6 @@ function fechaActualIso(): string {
 /** Texto de un campo numérico: vacío mientras el técnico no lo haya llenado. */
 function textoNumero(valor: number | undefined): string {
   return valor === undefined ? '' : String(valor);
-}
-
-/** Número de un campo: undefined si el texto está vacío o no es un número (no se inventa un 0). */
-function numeroOVacio(texto: string): number | undefined {
-  const limpio = texto.trim().replace(',', '.');
-  if (limpio === '') return undefined;
-  const n = Number(limpio);
-  return Number.isFinite(n) ? n : undefined;
-}
-
-/**
- * Entrada decimal que conserva lo que el técnico teclea ("12," o "0,") mientras escribe: si el campo mostrara
- * siempre el número ya convertido, la coma se borraría en cada tecla y "12,5" sería imposible de escribir.
- * Solo se resincroniza con `valor` cuando este cambia desde fuera (p. ej. al restaurar un borrador).
- */
-function CampoDecimal({
-  valor,
-  onCambio,
-  vacioComo,
-  ...props
-}: Omit<React.ComponentProps<typeof TextInput>, 'value' | 'onChangeText' | 'keyboardType'> & {
-  valor: number | undefined;
-  onCambio: (n: number | undefined) => void;
-  /** Valor que el modelo guarda cuando el campo queda vacío (p. ej. 0 en gramos); se muestra como vacío. */
-  vacioComo?: number;
-}) {
-  const aTexto = (v: number | undefined) => (v === undefined || v === vacioComo ? '' : String(v));
-  const [texto, setTexto] = useState(() => aTexto(valor));
-  useEffect(() => {
-    setTexto((actual) => ((numeroOVacio(actual) ?? vacioComo) === valor ? actual : aTexto(valor)));
-    // aTexto depende solo de vacioComo, que es constante para cada campo.
-  }, [valor, vacioComo]);
-  return (
-    <TextInput
-      {...props}
-      keyboardType="decimal-pad"
-      value={texto}
-      onChangeText={(t) => {
-        setTexto(t);
-        onCambio(numeroOVacio(t) ?? vacioComo);
-      }}
-    />
-  );
 }
 
 /** Entero de un campo de conteo: solo dígitos, sin decimales ni signos; undefined si está vacío. */
@@ -865,7 +825,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   const agregarEstaciones = (cantidad = 1) => {
     if (estaBloqueadaRef.current) return;
     const ultima = ultimaActaRef.current.planillaEstaciones;
-    setEstacionAbierta((ultima.length > 0 ? ultima[ultima.length - 1].numero : 0) + 1);
+    setEstacionSeleccionada((ultima.length > 0 ? ultima[ultima.length - 1].numero : 0) + 1);
     const meta = metaActualizacionEstacion();
     setActa((prev) => {
       const actuales = [...prev.planillaEstaciones];
@@ -887,25 +847,135 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     });
   };
 
-  // ---- Faltantes, secciones plegables y estaciones desplegables (GAF-117, GAF-119)
+  // Acciones de la estación con identidad estable: la tarjeta memoizada no se redibuja por cambios ajenos.
+  const accionesRef = useRef<AccionesEstacion | null>(null);
+  accionesRef.current = {
+    cambiarDato: cambiarDatoEstacion,
+    cambiarEstado: cambiarEstadoEstacion,
+    cambiarPorcentaje: (numero, porcentaje) => cambiarConsumoPorcentaje(numero, true, porcentaje),
+    cambiarGramosBase: cambiarCantidadGramosEstacion,
+    cambiarEstadoFisico,
+    cambiarConsumo: cambiarConsumoEstacion,
+    cambiarRepuesto: cambiarRepuestoEstacion,
+    cambiarNota: cambiarNotaEstacion,
+    cambiarPlano: cambiarPlanoEstacion,
+    cambiarPosicion: cambiarPosicionEstacion,
+  };
+  const accionesEstacion = useMemo<AccionesEstacion>(
+    () => ({
+      cambiarDato: (numero, campo, valor) => accionesRef.current?.cambiarDato(numero, campo, valor),
+      cambiarEstado: (numero, estado) => accionesRef.current?.cambiarEstado(numero, estado),
+      cambiarPorcentaje: (numero, p) => accionesRef.current?.cambiarPorcentaje(numero, p),
+      cambiarGramosBase: (numero, g) => accionesRef.current?.cambiarGramosBase(numero, g),
+      cambiarEstadoFisico: (numero, ef) => accionesRef.current?.cambiarEstadoFisico(numero, ef),
+      cambiarConsumo: (numero, g) => accionesRef.current?.cambiarConsumo(numero, g),
+      cambiarRepuesto: (numero, g) => accionesRef.current?.cambiarRepuesto(numero, g),
+      cambiarNota: (numero, t) => accionesRef.current?.cambiarNota(numero, t),
+      cambiarPlano: (est, planoId) => accionesRef.current?.cambiarPlano(est, planoId),
+      cambiarPosicion: (est, eje, t) => accionesRef.current?.cambiarPosicion(est, eje, t),
+    }),
+    [],
+  );
+
+  // ---- Faltantes, secciones plegables y tablero de estaciones (GAF-117, GAF-119)
   const [intentoFinalizar, setIntentoFinalizar] = useState(false);
   const [seccionesAbiertas, setSeccionesAbiertas] = useState<Record<number, boolean>>({ 1: true });
-  const [estacionAbierta, setEstacionAbierta] = useState<number | null>(null);
+  const [estacionSeleccionada, setEstacionSeleccionada] = useState<number | null>(null);
   const [cantidadAgregar, setCantidadAgregar] = useState(1);
   const scrollRef = useRef<ScrollView>(null);
+  const tarjetaEstacionRef = useRef<View>(null);
   const posicionesSeccion = useRef<Record<number, number>>({});
 
   const faltantes = useMemo(() => calcularFaltantes(acta), [acta]);
   // Mientras el técnico no intente finalizar no se le marca nada en rojo: el formulario nuevo está vacío a propósito.
   const faltantesVisibles = useMemo(() => (intentoFinalizar ? faltantes : []), [intentoFinalizar, faltantes]);
   const pendientesPorSeccion = useMemo(() => contarPorSeccion(faltantesVisibles), [faltantesVisibles]);
+
+  // Datos que faltan por estación (siempre, no solo tras intentar finalizar: el tablero marca las incompletas).
+  const faltantesPorEstacion = useMemo(() => {
+    const cuenta = new Map<number, number>();
+    for (const f of faltantes) {
+      const m = /^estacion\.(\d+)$/.exec(f.campo);
+      if (m) cuenta.set(Number(m[1]), (cuenta.get(Number(m[1])) ?? 0) + 1);
+    }
+    return cuenta;
+  }, [faltantes]);
+
+  const estacionActiva = useMemo(
+    () => acta.planillaEstaciones.find((e) => e.numero === estacionSeleccionada) ?? null,
+    [acta.planillaEstaciones, estacionSeleccionada],
+  );
+  const vecinas = useMemo(() => {
+    const lista = acta.planillaEstaciones;
+    const i = lista.findIndex((e) => e.numero === estacionSeleccionada);
+    return {
+      anterior: i > 0 ? lista[i - 1].numero : null,
+      siguiente: i >= 0 && i < lista.length - 1 ? lista[i + 1].numero : null,
+    };
+  }, [acta.planillaEstaciones, estacionSeleccionada]);
+  const mensajesEstacionActiva = useMemo(
+    () => faltantesVisibles.filter((f) => f.campo === `estacion.${estacionSeleccionada}`).map((f) => f.mensaje),
+    [faltantesVisibles, estacionSeleccionada],
+  );
+  const resumenEstaciones = useMemo<ResumenEstaciones>(
+    () => ({
+      total: metricasEstaciones.total,
+      intactas: metricasEstaciones.sinActividad,
+      conConsumo: metricasEstaciones.conConsumo,
+      sinAcceso: metricasEstaciones.sinAcceso,
+      extraviadas: metricasEstaciones.extraviada,
+      incompletas: faltantesPorEstacion.size,
+    }),
+    [metricasEstaciones, faltantesPorEstacion],
+  );
+
+  // Estación elegida por defecto: la primera incompleta (o la primera). Si la elegida deja de existir, se vuelve a elegir.
+  useEffect(() => {
+    const lista = acta.planillaEstaciones;
+    if (lista.length === 0) {
+      if (estacionSeleccionada !== null) setEstacionSeleccionada(null);
+      return;
+    }
+    if (estacionSeleccionada === null || !lista.some((e) => e.numero === estacionSeleccionada)) {
+      setEstacionSeleccionada((lista.find((e) => faltantesPorEstacion.has(e.numero)) ?? lista[0]).numero);
+    }
+  }, [acta.planillaEstaciones, estacionSeleccionada, faltantesPorEstacion]);
+
+  // Lleva la tarjeta de la estación elegida al borde superior de la pantalla (el tablero puede ser largo).
+  const desplazarATarjetaEstacion = useCallback(() => {
+    setTimeout(() => {
+      try {
+        const interior = scrollRef.current?.getInnerViewNode();
+        const tarjeta = tarjetaEstacionRef.current;
+        if (!interior || !tarjeta) return;
+        tarjeta.measureLayout(
+          interior,
+          (_x, y) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true }),
+          () => undefined,
+        );
+      } catch {
+        // Sin medida disponible la estación queda elegida igual; solo no se desplaza la pantalla.
+      }
+    }, 80);
+  }, []);
+
+  const seleccionarEstacion = useCallback(
+    (numero: number) => {
+      setEstacionSeleccionada(numero);
+      desplazarATarjetaEstacion();
+    },
+    [desplazarATarjetaEstacion],
+  );
   const errorDe = (campo: string): string | null => faltantesVisibles.find((f) => f.campo === campo)?.mensaje ?? null;
 
   const alternarSeccion = (n: number) => setSeccionesAbiertas((prev) => ({ ...prev, [n]: !prev[n] }));
 
   const irASeccion = (n: number, estacion?: number) => {
     setSeccionesAbiertas((prev) => ({ ...prev, [n]: true }));
-    if (estacion !== undefined) setEstacionAbierta(estacion);
+    if (estacion !== undefined) {
+      seleccionarEstacion(estacion);
+      return;
+    }
     const y = posicionesSeccion.current[n];
     if (y !== undefined) {
       setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true }), 60);
@@ -1413,20 +1483,14 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
             <View style={styles.panelAgregarEstaciones}>
               <Text style={styles.agregarEstacionesTitulo}>¿Cuántas estaciones desea agregar?</Text>
               <View style={styles.agregarEstacionesFila}>
-                {[1, 5, 10].map((n) => (
-                  <TouchableOpacity
-                    key={`cantidad-${n}`}
-                    testID={`cantidad-agregar-${n}`}
-                    disabled={estaBloqueada}
-                    accessibilityRole="radio"
-                    accessibilityLabel={`Agregar ${n} ${n === 1 ? 'estación' : 'estaciones'}`}
-                    accessibilityState={{ selected: cantidadAgregar === n, disabled: estaBloqueada }}
-                    style={[styles.chipCompacto, cantidadAgregar === n && styles.chipCompactoActivoVerde, estaBloqueada && styles.controlBloqueado]}
-                    onPress={() => setCantidadAgregar(n)}
-                  >
-                    <Text style={[styles.chipCompactoTexto, cantidadAgregar === n && styles.chipCompactoTextoActivo]}>{n}</Text>
-                  </TouchableOpacity>
-                ))}
+                <ChipGroup
+                  opciones={OPCIONES_CANTIDAD}
+                  valor={String(cantidadAgregar) as CantidadTexto}
+                  onCambio={(c) => setCantidadAgregar(Number(c))}
+                  accesibleEtiqueta="Cantidad de estaciones a agregar"
+                  testIDPrefix="cantidad-agregar"
+                  deshabilitado={estaBloqueada}
+                />
               </View>
               <TouchableOpacity
                 testID="boton-agregar-estacion-1"
@@ -1511,463 +1575,36 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               </TouchableOpacity>
             </View>
 
-            {/* Resumen de Métricas de la Planilla */}
-            <View style={styles.panelMetricasPlanilla}>
-              <Text style={styles.metricasPlanillaTexto}>
-                Total: <Text style={styles.metricaNegrita}>{metricasEstaciones.total}</Text> | Sin act.:{' '}
-                <Text style={{ color: TOKENS.verde, fontWeight: '700' }}>{metricasEstaciones.sinActividad}</Text> | Con cons.:{' '}
-                <Text style={{ color: TOKENS.naranja, fontWeight: '700' }}>{metricasEstaciones.conConsumo}</Text> | Sin acceso:{' '}
-                <Text style={{ color: TOKENS.amarillo, fontWeight: '700' }}>{metricasEstaciones.sinAcceso}</Text> | Extrav.:{' '}
-                <Text style={{ color: TOKENS.rojo, fontWeight: '700' }}>{metricasEstaciones.extraviada}</Text>
-              </Text>
-            </View>
-
-            {acta.planillaEstaciones.map((est) => {
-              const confEstado = LABELS_ESTADO_ESTACION[est.estado];
-              const esPrimera = !!acta.primeraVisita || !!est.esInstalacion;
-              return (
-                <View key={`estacion-row-${est.numero}`} style={styles.filaEstacionCard}>
-                  <TouchableOpacity
-                    testID={`estacion-cabecera-${est.numero}`}
-                    style={styles.estacionHeader}
-                    onPress={() => setEstacionAbierta(estacionAbierta === est.numero ? null : est.numero)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Estación ${est.numero}, ${esPrimera ? 'instalación' : confEstado.label}`}
-                    accessibilityState={{ expanded: estacionAbierta === est.numero }}
-                  >
-                    <Text style={styles.estacionNumero}>Estación #{est.numero}</Text>
-                    <View style={{ flexDirection: 'row', gap: 4 }}>
-                      {esPrimera ? (
-                        <View style={[styles.badgeEstado, { backgroundColor: TOKENS.verde }]}>
-                          <Text style={styles.badgeEstadoTexto}>Instalación</Text>
-                        </View>
-                      ) : (
-                        <View style={[styles.badgeEstado, { backgroundColor: confEstado.color }]}>
-                          <Text style={[styles.badgeEstadoTexto, { color: confEstado.textColor }]}>{confEstado.badge}</Text>
-                        </View>
-                      )}
-                      <View
-                        style={[
-                          styles.badgeEstado,
-                          {
-                            backgroundColor:
-                              est.estadoFisico === 'MALAS_CONDICIONES' ? TOKENS.rojo : TOKENS.verde,
-                          },
-                        ]}
-                      >
-                        <Text style={styles.badgeEstadoTexto}>
-                          {est.estadoFisico === 'MALAS_CONDICIONES' ? 'Mal estado' : 'Buen estado'}
-                        </Text>
-                      </View>
-                    </View>
-                    <Text style={styles.estacionFlecha}>{estacionAbierta === est.numero ? '▲' : '▼'}</Text>
-                  </TouchableOpacity>
-                  {(() => {
-                    const delaEstacion = faltantes.filter((f) => f.campo === `estacion.${est.numero}`);
-                    return delaEstacion.length === 0 ? (
-                      <Text style={styles.tagEstacionOk}>✓ Completa</Text>
-                    ) : (
-                      <Text testID={`estacion-estado-${est.numero}`} style={styles.tagEstacionPendiente}>
-                        {delaEstacion.length === 1 ? 'Falta 1 dato' : `Faltan ${delaEstacion.length} datos`}
-                      </Text>
-                    );
-                  })()}
-                  <View
-                    testID={`estacion-detalle-${est.numero}`}
-                    style={estacionAbierta === est.numero ? undefined : styles.estacionOculta}
-                  >
-                  {faltantesVisibles
-                    .filter((f) => f.campo === `estacion.${est.numero}`)
-                    .map((f) => (
-                      <Text key={`falta-${est.numero}-${f.mensaje}`} style={styles.textoErrorCampo}>
-                        • {f.mensaje}
-                      </Text>
-                    ))}
-
-                  {/* Fila 1: Cebo y Gramos */}
-                  <View style={styles.filaInputs}>
-                    <View style={styles.columnaInput}>
-                      <Text style={styles.campoEtiqueta}>Formulación de cebo:</Text>
-                      <View style={styles.chipsContenedorCompacto}>
-                        {TipoCeboDrtSchema.options.map((tc) => {
-                          const activo = est.tipoCebo === tc;
-                          return (
-                            <TouchableOpacity
-                              key={`cebo-est-${est.numero}-${tc}`}
-                              testID={`chip-cebo-estacion-${est.numero}-${tc}`}
-                              disabled={estaBloqueada}
-                              accessibilityRole="radio"
-                              accessibilityState={{ selected: activo, disabled: estaBloqueada }}
-                              style={[styles.chipCompacto, activo && styles.chipCompactoActivoVerde, estaBloqueada && styles.controlBloqueado]}
-                              onPress={() => cambiarDatoEstacion(est.numero, 'tipoCebo', tc)}
-                            >
-                              <Text style={[styles.chipCompactoTexto, activo && styles.chipCompactoTextoActivo]}>{LABELS_CEBO[tc]}</Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
-                    <View style={[styles.columnaInput, { maxWidth: 110 }]}>
-                      <Text style={styles.campoEtiqueta}>Gramos base:</Text>
-                      <CampoDecimal
-                        testID={`input-gramos-base-estacion-${est.numero}`}
-                        style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
-                        editable={!estaBloqueada}
-                        valor={est.cantidadGramos}
-                        vacioComo={0}
-                        placeholder="Ej. 20"
-                        placeholderTextColor={TOKENS.placeholder}
-                        onCambio={(n) => cambiarCantidadGramosEstacion(est.numero, n ?? 0)}
-                      />
-                    </View>
-                  </View>
-
-                  {/* Fila 2: Lote y Vencimiento */}
-                  <View style={styles.filaInputs}>
-                    <View style={styles.columnaInput}>
-                      <Text style={styles.campoEtiqueta}>Lote:</Text>
-                      <TextInput
-                        style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
-                        editable={!estaBloqueada}
-                        value={est.lote || ''}
-                        placeholder="Ej. L-2026-01"
-                        placeholderTextColor={TOKENS.placeholder}
-                        onChangeText={(t) => cambiarDatoEstacion(est.numero, 'lote', t)}
-                      />
-                    </View>
-                  </View>
-                  <SelectorFecha
-                    testID={`selector-vencimiento-${est.numero}`}
-                    label="Vencimiento del cebo"
-                    valor={est.vencimiento}
-                    deshabilitado={estaBloqueada}
-                    onCambio={(f) => cambiarDatoEstacion(est.numero, 'vencimiento', f)}
-                    onQuitar={() => cambiarDatoEstacion(est.numero, 'vencimiento', undefined)}
-                  />
-
-                  {/* Selector de Estado Físico (§5.1) */}
-                  <Text style={styles.campoEtiqueta}>Estado físico de la estación:</Text>
-                  <View style={styles.chipsContenedorCompacto}>
-                    {ESTADOS_FISICOS.map((ef) => {
-                      const activo = est.estadoFisico === ef;
-                      const esMalo = ef === 'MALAS_CONDICIONES';
-                      return (
-                        <TouchableOpacity
-                          key={`ef-${est.numero}-${ef}`}
-                          disabled={estaBloqueada}
-                          accessibilityRole="radio"
-                          accessibilityState={{ selected: activo, disabled: estaBloqueada }}
-                          style={[
-                            styles.chipCompacto,
-                            activo && {
-                              backgroundColor: esMalo ? TOKENS.rojo : TOKENS.verde,
-                              borderColor: esMalo ? TOKENS.rojo : TOKENS.verde,
-                            },
-                            estaBloqueada && styles.controlBloqueado,
-                          ]}
-                          onPress={() => cambiarEstadoFisico(est.numero, ef)}
-                        >
-                          <Text
-                            style={[
-                              styles.chipCompactoTexto,
-                              activo && styles.chipCompactoTextoActivo,
-                            ]}
-                          >
-                            {ef === 'BUENAS_CONDICIONES' ? '✓ Buenas condiciones' : 'Malas condiciones'}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-
-                  {/* Mapa Murino (GAF-62): lo que el técnico declara aquí viaja con la estación y llena el mapa */}
-                  <Text style={styles.campoEtiqueta}>Tipo de estación:</Text>
-                  <View style={styles.chipsContenedorCompacto}>
-                    {(['CEBO_RATICIDA', 'TRAMPA_MECANICA'] as const).map((tipo) => {
-                      const activo = est.tipoEstacion === tipo;
-                      return (
-                        <TouchableOpacity
-                          key={`tipo-${est.numero}-${tipo}`}
-                          testID={`chip-estacion-tipo-${est.numero}-${tipo}`}
-                          accessibilityRole="radio"
-                          accessibilityState={{ selected: activo, disabled: estaBloqueada }}
-                          style={[styles.chipCompacto, activo && styles.chipCompactoActivoVerde, estaBloqueada && styles.controlBloqueado]}
-                          disabled={estaBloqueada}
-                          onPress={() => cambiarDatoEstacion(est.numero, 'tipoEstacion', tipo)}
-                        >
-                          <Text style={[styles.chipCompactoTexto, activo && styles.chipCompactoTextoActivo]}>
-                            {tipo === 'CEBO_RATICIDA' ? 'Cebo raticida' : 'Trampa mecánica'}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                  {planos.length > 0 ? (
-                    <View>
-                      <Text style={styles.campoEtiqueta}>
-                        Plano{planosDesactualizados ? ' (lista guardada, sin conexión)' : ''}:
-                      </Text>
-                      <View style={styles.chipsContenedorCompacto}>
-                        {planos.map((plano) => {
-                          const activo = est.planoId === plano.id;
-                          return (
-                            <TouchableOpacity
-                              key={`plano-${est.numero}-${plano.id}`}
-                              testID={`chip-estacion-plano-${est.numero}-${plano.id}`}
-                              accessibilityRole="radio"
-                              accessibilityState={{ selected: activo, disabled: estaBloqueada }}
-                              style={[styles.chipCompacto, activo && styles.chipCompactoActivoVerde, estaBloqueada && styles.controlBloqueado]}
-                              disabled={estaBloqueada}
-                              onPress={() => cambiarPlanoEstacion(est, activo ? undefined : plano.id)}
-                            >
-                              <Text style={[styles.chipCompactoTexto, activo && styles.chipCompactoTextoActivo]}>{plano.nombre}</Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
-                  ) : null}
-                  <View style={styles.filaInputs}>
-                    <View style={styles.columnaInput}>
-                      <Text style={styles.campoEtiqueta}>Posición en el plano X (opcional)</Text>
-                      <TextInput
-                        testID={`input-estacion-pos-x-${est.numero}`}
-                        style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
-                        editable={!estaBloqueada}
-                        keyboardType="decimal-pad"
-                        value={textoPosicion(est, 'x')}
-                        onChangeText={(t) => cambiarPosicionEstacion(est, 'x', t)}
-                      />
-                    </View>
-                    <View style={styles.columnaInput}>
-                      <Text style={styles.campoEtiqueta}>Y (opcional)</Text>
-                      <TextInput
-                        testID={`input-estacion-pos-y-${est.numero}`}
-                        style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
-                        editable={!estaBloqueada}
-                        keyboardType="decimal-pad"
-                        value={textoPosicion(est, 'y')}
-                        onChangeText={(t) => cambiarPosicionEstacion(est, 'y', t)}
-                      />
-                    </View>
-                  </View>
-                  <Text style={styles.pistaCampo}>
-                    Coordenadas del plano si corresponde; complete X e Y para guardar la ubicación.
-                  </Text>
-                  <TouchableOpacity
-                    testID={`toggle-estacion-retirada-${est.numero}`}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: !!est.retirada, disabled: estaBloqueada }}
-                    style={[styles.chipCompacto, est.retirada && styles.chipCompactoActivoNaranja, estaBloqueada && styles.controlBloqueado]}
-                    disabled={estaBloqueada}
-                    onPress={() => cambiarDatoEstacion(est.numero, 'retirada', !est.retirada)}
-                  >
-                    <Text style={[styles.chipCompactoTexto, est.retirada && styles.chipCompactoTextoActivo]}>
-                      {est.retirada ? '✓ Estación retirada en esta visita' : 'Marcar como retirada'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  {/* Consumo (§5.1) */}
-                  {!esPrimera ? (
-                    <View style={styles.contenedorConsumo}>
-                      <Text style={styles.campoEtiqueta}>Estado del punto de control:</Text>
-                      <View style={styles.chipsContenedorCompacto}>
-                        {EstadoEstacionPlanillaSchema.options.map((estOpcion) => {
-                          const estaActivo = est.estado === estOpcion;
-                          const opcionConf = LABELS_ESTADO_ESTACION[estOpcion];
-                          return (
-                            <TouchableOpacity
-                              key={`opcion-${est.numero}-${estOpcion}`}
-                              testID={`chip-estacion-${est.numero}-${estOpcion}`}
-                              disabled={estaBloqueada}
-                              accessibilityRole="radio"
-                              accessibilityState={{ selected: estaActivo, disabled: estaBloqueada }}
-                              style={[
-                                styles.chipCompacto,
-                                estaActivo && {
-                                  backgroundColor: opcionConf.color,
-                                  borderColor: opcionConf.color,
-                                },
-                                estaBloqueada && styles.controlBloqueado,
-                              ]}
-                              onPress={() => cambiarEstadoEstacion(est.numero, estOpcion)}
-                            >
-                              <Text
-                                style={[
-                                  styles.chipCompactoTexto,
-                                  estaActivo && { color: opcionConf.textColor },
-                                ]}
-                              >
-                                {opcionConf.label}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-
-                      {/* Consumo Sí / No */}
-                      <Text style={styles.campoEtiqueta}>¿Hubo consumo de cebo?:</Text>
-                      <View style={styles.chipsContenedorCompacto}>
-                        <TouchableOpacity
-                          testID={`chip-consumo-no-estacion-${est.numero}`}
-                          disabled={estaBloqueada}
-                          accessibilityRole="radio"
-                          accessibilityState={{ selected: !est.huboConsumo, disabled: estaBloqueada }}
-                          style={[
-                            styles.chipCompacto,
-                            !est.huboConsumo && styles.chipCompactoActivoVerde,
-                            estaBloqueada && styles.controlBloqueado,
-                          ]}
-                          onPress={() => cambiarConsumoPorcentaje(est.numero, false)}
-                        >
-                          <Text
-                            style={[
-                              styles.chipCompactoTexto,
-                              !est.huboConsumo && styles.chipCompactoTextoActivo,
-                            ]}
-                          >
-                            No (0%)
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          testID={`chip-consumo-si-estacion-${est.numero}`}
-                          disabled={estaBloqueada}
-                          accessibilityRole="radio"
-                          accessibilityState={{ selected: !!est.huboConsumo, disabled: estaBloqueada }}
-                          style={[
-                            styles.chipCompacto,
-                            est.huboConsumo && styles.chipCompactoActivoNaranja,
-                            estaBloqueada && styles.controlBloqueado,
-                          ]}
-                          onPress={() =>
-                            cambiarConsumoPorcentaje(
-                              est.numero,
-                              true,
-                              est.porcentajeConsumo && est.porcentajeConsumo > 0 ? est.porcentajeConsumo : 25,
-                            )
-                          }
-                        >
-                          <Text
-                            style={[
-                              styles.chipCompactoTexto,
-                              est.huboConsumo && styles.chipCompactoTextoActivo,
-                            ]}
-                          >
-                            Sí (hubo consumo)
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      {/* Porcentaje de Consumo en pasos de 25 (> 0%) + gramos independientes */}
-                      {est.huboConsumo ? (
-                        <View style={styles.seccionPorcentaje}>
-                          <Text style={styles.campoEtiqueta}>Porcentaje de consumo:</Text>
-                          <View style={styles.chipsContenedorCompacto}>
-                            {PORCENTAJES_CON_CONSUMO.map((p) => {
-                              const activo = est.porcentajeConsumo === p;
-                              return (
-                                <TouchableOpacity
-                                  key={`porc-${est.numero}-${p}`}
-                                  testID={`chip-porcentaje-estacion-${est.numero}-${p}`}
-                                  disabled={estaBloqueada}
-                                  accessibilityRole="radio"
-                                  accessibilityState={{ selected: activo, disabled: estaBloqueada }}
-                                  style={[
-                                    styles.chipCompacto,
-                                    activo && styles.chipCompactoActivoNaranja,
-                                    estaBloqueada && styles.controlBloqueado,
-                                  ]}
-                                  onPress={() => cambiarConsumoPorcentaje(est.numero, true, p)}
-                                >
-                                  <Text
-                                    style={[
-                                      styles.chipCompactoTexto,
-                                      activo && styles.chipCompactoTextoActivo,
-                                    ]}
-                                  >
-                                    {p}%
-                                  </Text>
-                                </TouchableOpacity>
-                              );
-                            })}
-                          </View>
-
-                          <View style={styles.filaInputs}>
-                            <View style={styles.columnaInput}>
-                              <Text style={styles.campoEtiqueta}>Consumo (gramos):</Text>
-                              <CampoDecimal
-                                testID={`input-consumo-estacion-${est.numero}`}
-                                style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
-                                editable={!estaBloqueada}
-                                valor={est.consumoGramos}
-                                vacioComo={0}
-                                placeholder="Ej. 10"
-                                placeholderTextColor={TOKENS.placeholder}
-                                onCambio={(n) => cambiarConsumoEstacion(est.numero, n ?? 0)}
-                              />
-                            </View>
-                            <View style={styles.columnaInput}>
-                              <Text style={styles.campoEtiqueta}>Repuesto (gramos):</Text>
-                              <CampoDecimal
-                                testID={`input-repuesto-estacion-${est.numero}`}
-                                style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
-                                editable={!estaBloqueada}
-                                valor={est.cantidadReposicion ?? est.repuestoGramos}
-                                vacioComo={0}
-                                placeholder="Ej. 10"
-                                placeholderTextColor={TOKENS.placeholder}
-                                onCambio={(n) => cambiarRepuestoEstacion(est.numero, n ?? 0)}
-                              />
-                            </View>
-                          </View>
-
-                          <View style={styles.panelCalculoConsumo}>
-                            <Text style={styles.textoCalculoConsumo}>
-                              Consumo: <Text style={{ fontWeight: '800' }}>{est.consumoGramos ?? 0} g</Text> ({est.porcentajeConsumo ?? 0}%)
-                              {'  '}|{'  '}
-                              Reposición: <Text style={{ fontWeight: '800' }}>{est.cantidadReposicion ?? est.repuestoGramos ?? 0} g</Text>
-                            </Text>
-                          </View>
-                        </View>
-                      ) : null}
-                    </View>
-                  ) : (
-                    <View style={styles.bannerPrimeraVisitaEstacion}>
-                      <Text style={styles.bannerPrimeraVisitaEstacionTexto}>
-                        Instalación inicial: cebo instalado al 100%. No se evalúa consumo.
-                      </Text>
-                    </View>
-                  )}
-
-                  {/* Observaciones */}
-                  {(est.estadoFisico === 'MALAS_CONDICIONES' ||
-                    est.estado === 'SIN_ACCESO' ||
-                    est.estado === 'EXTRAVIADA' ||
-                    est.observaciones) ? (
-                    <View style={{ marginTop: 6 }}>
-                      <Text style={styles.campoEtiqueta}>
-                        {est.estadoFisico === 'MALAS_CONDICIONES'
-                          ? 'Detalle del daño físico (requerido):'
-                          : est.estado === 'SIN_ACCESO'
-                            ? 'Motivo de falta de acceso (requerido):'
-                            : est.estado === 'EXTRAVIADA'
-                              ? 'Detalle de extravío (requerido):'
-                              : 'Observación:'}
-                      </Text>
-                      <TextInput
-                        style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
-                        editable={!estaBloqueada}
-                        value={est.observaciones || ''}
-                        placeholder="Indique motivo o detalle del daño..."
-                        placeholderTextColor={TOKENS.placeholder}
-                        onChangeText={(t) => cambiarNotaEstacion(est.numero, t)}
-                      />
-                    </View>
-                  ) : null}
-                  </View>
-                </View>
-              );
-            })}
+            {/* Tablero: una casilla por estación; la elegida se edita debajo */}
+            <TableroEstaciones
+              estaciones={acta.planillaEstaciones}
+              faltantesPorEstacion={faltantesPorEstacion}
+              seleccionada={estacionSeleccionada}
+              primeraVisita={!!acta.primeraVisita}
+              resumen={resumenEstaciones}
+              onSeleccionar={seleccionarEstacion}
+            />
+            {estacionActiva ? (
+              <View ref={tarjetaEstacionRef} collapsable={false}>
+                <EstacionCard
+                  est={estacionActiva}
+                  total={acta.planillaEstaciones.length}
+                  anteriorNumero={vecinas.anterior}
+                  siguienteNumero={vecinas.siguiente}
+                  onSeleccionar={seleccionarEstacion}
+                  bloqueada={estaBloqueada}
+                  esPrimera={!!acta.primeraVisita || !!estacionActiva.esInstalacion}
+                  faltantes={faltantesPorEstacion.get(estacionActiva.numero) ?? 0}
+                  mensajes={mensajesEstacionActiva}
+                  opcionesCebo={OPCIONES_CEBO}
+                  planos={planos}
+                  planosDesactualizados={planosDesactualizados}
+                  textoX={textoPosicion(estacionActiva, 'x')}
+                  textoY={textoPosicion(estacionActiva, 'y')}
+                  acciones={accionesEstacion}
+                />
+              </View>
+            ) : null}
           </SeccionPlegable>
 
           {/* 9. EVIDENCIAS FOTOGRÁFICAS (§13, C15) */}
