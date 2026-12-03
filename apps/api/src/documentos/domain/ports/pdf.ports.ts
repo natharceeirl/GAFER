@@ -1,3 +1,5 @@
+import type { ReporteRoedores } from '@gafer/contracts';
+
 /**
  * Puertos de la generación asíncrona del PDF (GAF-54 / PoC GAF-41).
  * El servidor HTTP solo encola; `apps/worker` renderiza. El motor concreto vive detrás de
@@ -163,6 +165,11 @@ export interface DatosInformePdf {
   fotos: FotoPdf[];
   /** Biblioteca de anexos (GAF-50): solo claves; el worker lee los archivos y los une al final del PDF. */
   anexos: AnexosPdf;
+  /**
+   * GAF-63: datos congelados del Reporte de Inspección de Roedores. Solo los documentos REPORTE creados desde el mapa
+   * murino los tienen; con ellos el worker dibuja el reporte de roedores en vez del informe de servicio.
+   */
+  reporteRoedores?: ReporteRoedores | null;
 }
 
 export interface PdfRendererPort {

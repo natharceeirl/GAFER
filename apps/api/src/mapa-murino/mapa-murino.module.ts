@@ -25,6 +25,7 @@ import { KyselyMapaRepository } from './infrastructure/kysely-mapa.repository';
     ListarPlanosUseCase,
     ListarVisitasPlanoUseCase,
     ObtenerMapaVisitaUseCase,
+    ObtenerDatosReporteRoedoresUseCase,
     RegistrarVisitaMapaUseCase,
     ProyectarSyncEnMapaUseCase,
     ObtenerEstadoMapaSyncUseCase,

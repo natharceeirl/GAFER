@@ -286,6 +286,18 @@ export interface DocumentosVersionesPdfTable {
   created_at: Generated<Date>;
 }
 
+/**
+ * GAF-63 (migración 019): datos del Reporte de Inspección de Roedores, congelados al crear el documento. El JSON sigue
+ * `ReporteRoedoresSchema` (@gafer/contracts). Las filas no se modifican ni se borran.
+ */
+export interface ReportesRoedoresTable {
+  documento_id: string;
+  proyecto_id: string;
+  visita_id: string;
+  datos: ColumnType<unknown, string, never>;
+  created_at: Generated<Date>;
+}
+
 export interface CorrelativosTable {
   cliente_id: string;
   tipo: TipoDocumentoDb;
@@ -373,6 +385,7 @@ export interface GaferDatabase {
   documentos: DocumentosTable;
   documentos_transiciones: DocumentosTransicionesTable;
   documentos_versiones_pdf: DocumentosVersionesPdfTable;
+  reportes_roedores: ReportesRoedoresTable;
   correlativos: CorrelativosTable;
   correlativos_globales: CorrelativosGlobalesTable;
 }

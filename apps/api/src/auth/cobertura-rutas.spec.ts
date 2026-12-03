@@ -93,6 +93,8 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // GAF-51 (C4): solo el Administrador modifica (reabre) un documento aprobado; sus PDF anteriores los descargan A y S
   ['POST /api/documentos/:id/reabrir', 'A'],
   ['GET /api/documentos/:id/pdf/versiones/:version', 'AS'],
+  // GAF-63: el Reporte de Inspección de Roedores lo generan Administración y Supervisión desde el mapa murino.
+  ['POST /api/documentos/reportes-roedores', 'AS'],
   ['POST /api/cliente-expediente/clientes', 'A'],
   ['POST /api/mapa-murino/estaciones/:id/inspeccion', 'AST'],
   // Mapa Murino por proyecto (GAF-62): planos los define Administración/Supervisión; el Técnico lee y registra lo visto en la visita

@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { Kysely, Selectable, sql } from 'kysely';
 import { KYSELY_DATABASE } from '../../../database/database.module';
 import { GaferDatabase, ServiciosContratadosTable } from '../../../database/types';
@@ -30,6 +30,7 @@ import {
   PersonalPdf,
   ServicioPdf,
 } from '../../domain/ports/pdf.ports';
+import { REPORTE_ROEDORES_REPOSITORY, ReporteRoedoresRepository } from '../../domain/ports/reporte-roedores.port';
 
 /** El PDF lleva hasta 20 fotografías (sección 7). */
 const MAX_FOTOS_PDF = 20;
@@ -87,6 +88,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
   constructor(
     @Inject(KYSELY_DATABASE) private readonly db: Kysely<GaferDatabase>,
     @Inject(ALMACEN_PDF) private readonly almacen: AlmacenPdfPort,
+    @Optional() @Inject(REPORTE_ROEDORES_REPOSITORY) private readonly reportesRoedores?: ReporteRoedoresRepository,
   ) {}
 
   /**
@@ -333,6 +335,9 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       ? await this.contenidoDeInspeccion(filasServicio, inspeccion)
       : await this.contenidoDeCatalogo(filasServicio);
 
+    // GAF-63: un reporte de roedores lleva los datos del mapa congelados al crearlo, no el mapa vivo.
+    const reporteRoedores = doc.tipo === 'REPORTE' && this.reportesRoedores ? await this.reportesRoedores.buscar(doc.id) : null;
+
     const datosInspeccion: InspeccionPdf | null = inspeccion
       ? { codigo: inspeccion.codigo_inspeccion, fechaEjecucion: inspeccion.fecha_ejecucion, horaInicio: inspeccion.hora_inicio, horaFin: inspeccion.hora_fin }
       : null;
@@ -370,6 +375,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       firmaCliente,
       fotos,
       anexos,
+      reporteRoedores,
     };
   }
 }
