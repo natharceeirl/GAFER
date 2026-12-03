@@ -7,6 +7,9 @@ import { ESTADISTICAS_REPOSITORY } from './domain/ports/estadisticas.repository'
 import { PANEL_ESTADISTICAS_REPOSITORY } from './domain/ports/panel-estadisticas.repository';
 import { EstadisticasRepositoryMemory } from './infrastructure/estadisticas.repository.memory';
 import { KyselyPanelEstadisticasRepository } from './infrastructure/adapters/kysely-panel-estadisticas.repository';
+import { KyselyAlertasRepository } from './infrastructure/adapters/kysely-alertas.repository';
+import { ObtenerAlertasUseCase } from './application/obtener-alertas.usecase';
+import { ALERTAS_REPOSITORY } from './domain/ports/alertas.repository';
 
 @Module({
   controllers: [EstadisticasController],
@@ -17,6 +20,9 @@ import { KyselyPanelEstadisticasRepository } from './infrastructure/adapters/kys
     { provide: ESTADISTICAS_REPOSITORY, useClass: EstadisticasRepositoryMemory },
     // GAF-71: resumen de clientes y control de actividades, leídos de PostgreSQL.
     { provide: PANEL_ESTADISTICAS_REPOSITORY, useClass: KyselyPanelEstadisticasRepository },
+    // GAF-74: alertas del panel, calculadas en cada consulta.
+    ObtenerAlertasUseCase,
+    { provide: ALERTAS_REPOSITORY, useClass: KyselyAlertasRepository },
   ],
 })
 export class EstadisticasModule {}

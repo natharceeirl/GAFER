@@ -107,6 +107,8 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // GAF-71: resumen de clientes y control de actividades del panel de control (solo lectura).
   ['GET /api/estadisticas/clientes/resumen', 'AS'],
   ['GET /api/estadisticas/actividades', 'AS'],
+  // GAF-74: alertas activas del panel de control, calculadas en cada consulta (solo lectura).
+  ['GET /api/estadisticas/alertas', 'AS'],
   ['POST /api/inventario/insumos/:id/descuento', 'A'],
 ];
 
