@@ -281,6 +281,85 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
     expect(d.personal).toEqual([{ nombre: 'Juan Perez Gomez', cargo: 'TECNICO_OPERADOR' }]);
   });
 
+  describe('observaciones y recomendaciones registradas (GAF-109)', () => {
+    const registroServicio = (inspeccionId: string, tipo: 'REGISTRO_SERVICIO_CAMPO' | 'REGISTRO_SERVICIO_DRT', payload: Record<string, unknown>, cuando: string) => ({
+      operationId: randomUUID(),
+      tipo,
+      agregadoId: inspeccionId,
+      actorId: esc.tecnicoId,
+      clienteTimestamp: cuando,
+      payload,
+    });
+
+    async function datosDelInforme(inspeccionId: string) {
+      expect((await cerrar(inspeccionId)).status).toBe(201);
+      const [doc] = await documentosDe(inspeccionId);
+      return (await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(doc.id))!;
+    }
+
+    it('formulario de campo: el PDF conserva el texto registrado aunque el catálogo se edite después', async () => {
+      const agregado = await http.post('/mantenimiento/catalogos-texto/observaciones/items', { item: 'Observación de catálogo (demo)' }, supervisor);
+      expect([200, 201]).toContain(agregado.status);
+      const catalogo = await http.get('/mantenimiento/catalogos-texto/observaciones', supervisor);
+      expect(catalogo.body.items).toContain('Observación de catálogo (demo)');
+
+      const insp = await abrirInspeccion();
+      const sync = await http.post(
+        `/operaciones/inspecciones/${insp}/sincronizar`,
+        {
+          inspeccionId: insp,
+          operaciones: [
+            registroServicio(
+              insp,
+              'REGISTRO_SERVICIO_CAMPO',
+              { observaciones: ['Observación de catálogo (demo)'], observacionesLibre: 'Nota libre del técnico', recomendaciones: ['Recomendación demo'] },
+              '2026-11-30T15:00:00.000Z',
+            ),
+          ],
+        },
+        tecnico,
+      );
+      expect(sync.status).toBe(201);
+
+      const editado = await http.put('/mantenimiento/catalogos-texto/observaciones', {
+        items: (catalogo.body.items as string[]).map((i) => (i === 'Observación de catálogo (demo)' ? 'Texto del catálogo editado' : i)),
+      }, supervisor);
+      expect(editado.status).toBe(200);
+
+      const d = await datosDelInforme(insp);
+
+      expect(d.observaciones).toEqual({
+        observaciones: ['Observación de catálogo (demo)', 'Nota libre del técnico'],
+        recomendaciones: ['Recomendación demo'],
+      });
+    });
+
+    it('acta DRT: usa el último registro sincronizado (observaciones del cliente y resultados/recomendaciones)', async () => {
+      const insp = await abrirInspeccion();
+      const sync = await http.post(
+        `/operaciones/inspecciones/${insp}/sincronizar`,
+        {
+          inspeccionId: insp,
+          operaciones: [
+            registroServicio(insp, 'REGISTRO_SERVICIO_DRT', { observacionesCliente: 'Primera versión', resultadosRecomendaciones: 'Primera' }, '2026-11-30T15:00:00.000Z'),
+            registroServicio(insp, 'REGISTRO_SERVICIO_DRT', { observacionesCliente: 'Cliente conforme', resultadosRecomendaciones: 'Mantener orden en almacén' }, '2026-11-30T16:00:00.000Z'),
+          ],
+        },
+        tecnico,
+      );
+      expect(sync.status).toBe(201);
+
+      const d = await datosDelInforme(insp);
+
+      expect(d.observaciones).toEqual({ observaciones: ['Cliente conforme'], recomendaciones: ['Mantener orden en almacén'] });
+    });
+
+    it('sin registro sincronizado las listas llegan vacías (el PDF dice que no hay información)', async () => {
+      const insp = await abrirInspeccion();
+      expect((await datosDelInforme(insp)).observaciones).toEqual({ observaciones: [], recomendaciones: [] });
+    });
+  });
+
   it('cerrada sin personal explícito, el PDF lleva al técnico participante (GAF-108)', async () => {
     const insp = await abrirInspeccion();
     expect((await cerrar(insp)).status).toBe(201);

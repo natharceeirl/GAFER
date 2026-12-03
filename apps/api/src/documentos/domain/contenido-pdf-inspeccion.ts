@@ -96,3 +96,37 @@ export function insumosDeCatalogoSinRepetir<T extends { id: string }>(porServici
   }
   return resultado;
 }
+
+/** Sección 6 del PDF: los textos tal como quedaron registrados en la inspección (GAF-109). */
+export interface ObservacionesInforme {
+  observaciones: string[];
+  recomendaciones: string[];
+}
+
+/** Operaciones de sincronización que llevan el registro completo del servicio. */
+export const ACCIONES_REGISTRO_SERVICIO = ['REGISTRO_SERVICIO_DRT', 'REGISTRO_SERVICIO_CAMPO'] as const;
+
+/** Acepta una lista de textos o un texto libre; descarta lo vacío. */
+function textos(...valores: unknown[]): string[] {
+  return valores
+    .flatMap((valor) => (Array.isArray(valor) ? valor : [valor]))
+    .flatMap((v) => {
+      const t = texto(v);
+      return t ? [t] : [];
+    });
+}
+
+/**
+ * Observaciones y recomendaciones del último registro del servicio sincronizado (acta DRT o formulario de campo).
+ * Los textos del catálogo se copian por valor al registrarse: editar el catálogo después no cambia el informe.
+ */
+export function observacionesDesdeRegistro(accion: string | null, payload: unknown): ObservacionesInforme {
+  if (!esRegistro(payload)) return { observaciones: [], recomendaciones: [] };
+  if (accion === 'REGISTRO_SERVICIO_DRT') {
+    return { observaciones: textos(payload.observacionesCliente), recomendaciones: textos(payload.resultadosRecomendaciones) };
+  }
+  if (accion === 'REGISTRO_SERVICIO_CAMPO') {
+    return { observaciones: textos(payload.observaciones, payload.observacionesLibre), recomendaciones: textos(payload.recomendaciones) };
+  }
+  return { observaciones: [], recomendaciones: [] };
+}

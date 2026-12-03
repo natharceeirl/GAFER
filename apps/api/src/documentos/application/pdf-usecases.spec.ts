@@ -32,6 +32,7 @@ function datosDe(id: string, codigo: string): DatosInformePdf {
     servicios: [],
     insumos: [],
     personal: [],
+    observaciones: { observaciones: [], recomendaciones: [] },
     inspeccion: null,
     aprobacion: null,
     firmaCliente: null,

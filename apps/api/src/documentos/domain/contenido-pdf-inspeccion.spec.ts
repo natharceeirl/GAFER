@@ -2,6 +2,7 @@ import {
   equiposDesdeSnapshot,
   insumosDeCatalogoSinRepetir,
   insumosDesdeSnapshot,
+  observacionesDesdeRegistro,
   personalDesdeInspeccion,
 } from './contenido-pdf-inspeccion';
 
@@ -102,5 +103,36 @@ describe('Contenido del PDF desde la inspección vinculada (GAF-107, GAF-108)', 
     const a = { id: 'ins-1', producto: 'A' };
     const b = { id: 'ins-2', producto: 'B' };
     expect(insumosDeCatalogoSinRepetir([[a, b], [a]])).toEqual([a, b]);
+  });
+
+  describe('observacionesDesdeRegistro (GAF-109)', () => {
+    it('acta DRT: observaciones del cliente y resultados/recomendaciones, tal como se registraron', () => {
+      expect(
+        observacionesDesdeRegistro('REGISTRO_SERVICIO_DRT', { observacionesCliente: ' Texto del cliente ', resultadosRecomendaciones: 'Mantener orden' }),
+      ).toEqual({ observaciones: ['Texto del cliente'], recomendaciones: ['Mantener orden'] });
+    });
+
+    it('formulario de campo: observaciones elegidas más la libre, y recomendaciones', () => {
+      expect(
+        observacionesDesdeRegistro('REGISTRO_SERVICIO_CAMPO', {
+          observaciones: ['Acceso normal', ''],
+          observacionesLibre: 'Nota libre',
+          recomendaciones: ['Reparar puertas'],
+        }),
+      ).toEqual({ observaciones: ['Acceso normal', 'Nota libre'], recomendaciones: ['Reparar puertas'] });
+    });
+
+    it('formulario de campo con textos libres (copiados por valor del catálogo) en vez de listas', () => {
+      expect(
+        observacionesDesdeRegistro('REGISTRO_SERVICIO_CAMPO', { observaciones: 'Texto copiado del catálogo', recomendaciones: 'Recomendación editada' }),
+      ).toEqual({ observaciones: ['Texto copiado del catálogo'], recomendaciones: ['Recomendación editada'] });
+    });
+
+    it('sin registro o con campos vacíos devuelve listas vacías', () => {
+      const vacio = { observaciones: [], recomendaciones: [] };
+      expect(observacionesDesdeRegistro(null, null)).toEqual(vacio);
+      expect(observacionesDesdeRegistro('REGISTRO_SERVICIO_DRT', { observacionesCliente: '', resultadosRecomendaciones: '  ' })).toEqual(vacio);
+      expect(observacionesDesdeRegistro('REGISTRO_SERVICIO_CAMPO', { observaciones: 42, recomendaciones: [null] })).toEqual(vacio);
+    });
   });
 });

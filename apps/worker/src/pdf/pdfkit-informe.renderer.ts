@@ -104,7 +104,7 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
   vacio(doc, 'Acciones ejecutadas vinculadas al hallazgo y tipo de servicio.');
 
   seccion(doc, '6. Observaciones y recomendaciones');
-  vacio(doc, 'Observaciones técnicas y recomendaciones al cliente.');
+  observacionesYRecomendaciones(doc, d.observaciones);
 
   seccion(doc, '7. Fotografías');
   if (d.fotos.length === 0) vacio(doc, 'Hasta 20 fotografías seleccionadas por el Supervisor.');
@@ -171,6 +171,25 @@ function seccion(doc: Doc, titulo: string): void {
 function vacio(doc: Doc, ayuda?: string): void {
   doc.font('Helvetica-Oblique').fontSize(8.5).fillColor(COLOR_SUAVE);
   doc.text(`Sin información registrada${ayuda ? `. ${ayuda}` : '.'}`, MARGEN, doc.y, { width: ANCHO_UTIL });
+}
+
+/** Sección 6 (GAF-109): solo lo registrado en la inspección; sin registro, la marca de ausencia, nunca relleno. */
+function observacionesYRecomendaciones(doc: Doc, o: DatosInformePdf['observaciones']): void {
+  if (o.observaciones.length === 0 && o.recomendaciones.length === 0) {
+    vacio(doc);
+    return;
+  }
+  const bloque = (titulo: string, textos: string[]) => {
+    if (textos.length === 0) return;
+    asegurarEspacio(doc, 30);
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor(COLOR_SUAVE).text(titulo, MARGEN, doc.y, { width: ANCHO_UTIL });
+    doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO);
+    for (const t of textos) doc.text(`• ${t}`, MARGEN + 8, doc.y, { width: ANCHO_UTIL - 8 });
+    doc.moveDown(0.4);
+  };
+  bloque('Observaciones', o.observaciones);
+  bloque('Recomendaciones', o.recomendaciones);
+  doc.x = MARGEN;
 }
 
 function filaDatos(doc: Doc, filas: Array<[string, string]>): void {

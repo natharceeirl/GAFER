@@ -73,6 +73,7 @@ function datosBase(extra: Partial<DatosInformePdf> = {}): DatosInformePdf {
       { producto: 'Cipermetrina 25%', principioActivo: 'Cipermetrina', registroDigesa: 'RD-1425-2024/DIGESA/SA', concentracion: '25% p/v', presentacion: 'LIQUIDO' },
     ],
     personal: [{ nombre: 'Juan Perez Gomez', cargo: 'TECNICO_OPERADOR' }],
+    observaciones: { observaciones: [], recomendaciones: [] },
     inspeccion: null,
     aprobacion: { usuario: 'SUP.UNO', nombre: 'Sara Supervisora Demo', cargo: 'SUPERVISOR', fecha: '2026-11-25T20:30:00.000Z' },
     firmaCliente: null,
@@ -256,6 +257,29 @@ describe('PdfkitInformeRenderer (sección 6.1)', () => {
     const pdf = await renderer.renderizar(datosBase({ firmaCliente: Buffer.from('no es una imagen') }));
     expect(await contarImagenes(pdf)).toBe(0);
     expect((await leer(pdf)).texto).toContain('Responsable no disponible');
+  });
+
+  it('la sección 6 imprime las observaciones y recomendaciones registradas en la inspección (GAF-109)', async () => {
+    const datos = datosBase({
+      observaciones: { observaciones: ['Acceso normal a las zonas (demo)', 'Nota libre del técnico'], recomendaciones: ['Mantener orden en almacén'] },
+    });
+    const texto = (await leer(await renderer.renderizar(datos))).texto.replace(/\s+/g, ' ');
+    const inicio = texto.indexOf('6. Observaciones y recomendaciones');
+    const fin = texto.indexOf('7. Fotografías');
+    const seccion = texto.slice(inicio, fin);
+    expect(seccion).toContain('Acceso normal a las zonas (demo)');
+    expect(seccion).toContain('Nota libre del técnico');
+    expect(seccion).toContain('Recomendaciones');
+    expect(seccion).toContain('Mantener orden en almacén');
+    expect(seccion).not.toContain('Sin información registrada');
+    expect(seccion).not.toContain('Observaciones técnicas y recomendaciones al cliente');
+  });
+
+  it('la sección 6 sin textos registrados dice que no hay información, sin texto de relleno (GAF-109)', async () => {
+    const texto = (await leer(await renderer.renderizar(datosBase()))).texto.replace(/\s+/g, ' ');
+    const seccion = texto.slice(texto.indexOf('6. Observaciones y recomendaciones'), texto.indexOf('7. Fotografías'));
+    expect(seccion).toContain('Sin información registrada.');
+    expect(seccion).not.toContain('Observaciones técnicas y recomendaciones al cliente');
   });
 
   it('las secciones sin datos dicen que no hay información en vez de quedar vacías', async () => {

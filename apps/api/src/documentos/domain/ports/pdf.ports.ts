@@ -122,6 +122,11 @@ export interface DatosInformePdf {
    */
   insumos: InsumoPdf[];
   personal: PersonalPdf[];
+  /**
+   * Sección 6 (GAF-109): los textos registrados en la inspección vinculada (acta DRT o formulario de campo), copiados
+   * por valor del catálogo. Listas vacías si no hay inspección o no se registró nada: el PDF lo marca, no rellena.
+   */
+  observaciones: { observaciones: string[]; recomendaciones: string[] };
   inspeccion: InspeccionPdf | null;
   /** Quién aprobó el documento y cuándo (historial de transiciones), si consta. */
   aprobacion: AprobacionPdf | null;

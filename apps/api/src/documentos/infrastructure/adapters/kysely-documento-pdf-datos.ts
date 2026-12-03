@@ -3,10 +3,13 @@ import { Kysely, Selectable, sql } from 'kysely';
 import { KYSELY_DATABASE } from '../../../database/database.module';
 import { GaferDatabase, ServiciosContratadosTable } from '../../../database/types';
 import {
+  ACCIONES_REGISTRO_SERVICIO,
   equiposDesdeSnapshot,
   insumosDeCatalogoSinRepetir,
   insumosDesdeSnapshot,
   insumosSinFichaCongelada,
+  ObservacionesInforme,
+  observacionesDesdeRegistro,
   personalDesdeInspeccion,
 } from '../../domain/contenido-pdf-inspeccion';
 import { interpretarFirma, esImagenFirma } from '../../domain/firma-imagen';
@@ -121,6 +124,24 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     if (firmaDocumento?.trim()) return firmaDocumento;
     const firmas = await this.evidencias(inspeccionId, 'SIGNATURE');
     return firmas.length > 0 ? firmas[firmas.length - 1].storage_key : null;
+  }
+
+  /**
+   * Sección 6 (GAF-109): el último registro del servicio sincronizado (acta DRT o formulario de campo). La auditoría
+   * de la inspección es la fuente de verdad de lo que llegó desde la app; el catálogo de textos no se consulta.
+   */
+  private async observaciones(inspeccionId: string | null): Promise<ObservacionesInforme> {
+    if (!inspeccionId) return observacionesDesdeRegistro(null, null);
+    const ultimo = await this.db
+      .selectFrom('inspecciones_auditoria')
+      .select(['accion', 'payload_nuevo'])
+      .where('inspeccion_id', '=', inspeccionId)
+      .where('accion', 'in', [...ACCIONES_REGISTRO_SERVICIO])
+      .orderBy('server_received_at', 'desc')
+      .orderBy(sql`payload_nuevo->>'clienteTimestamp'`, 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return observacionesDesdeRegistro(ultimo?.accion ?? null, jsonDe<unknown>(ultimo?.payload_nuevo, null));
   }
 
   /** Fotos de la inspección del documento. Una foto ausente en el almacenamiento o que no sea PNG/JPEG se omite. */
@@ -248,7 +269,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
         .executeTakeFirst(),
     ]);
 
-    const [personalAprobador, firmaDirector, firmaCliente, fotos] = await Promise.all([
+    const [personalAprobador, firmaDirector, firmaCliente, fotos, observaciones] = await Promise.all([
       aprobacion
         ? this.db.selectFrom('personal').select(['nombres', 'apellidos']).where('usuario', '=', aprobacion.actor_usuario).executeTakeFirst()
         : undefined,
@@ -257,6 +278,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
         this.resolverFirma(valor, 'responsable del cliente'),
       ),
       this.fotos(doc.inspeccion_id),
+      this.observaciones(doc.inspeccion_id),
     ]);
     const datosAprobacion: AprobacionPdf | null = aprobacion
       ? {
@@ -324,6 +346,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       servicios,
       insumos,
       personal,
+      observaciones,
       inspeccion: datosInspeccion,
       aprobacion: datosAprobacion,
       firmaCliente,
