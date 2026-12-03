@@ -10,6 +10,8 @@ import {
 } from '@gafer/api';
 import { WorkerModule } from '../worker.module';
 import { InformeConAnexosRenderer } from '../pdf/informe-con-anexos.renderer';
+import { PdfkitReporteRoedoresRenderer } from '../pdf/reporte-roedores.renderer';
+import { RendererPorTipo } from '../pdf/renderer-por-tipo';
 import { GenerarPdfConsumer } from './generar-pdf.consumer';
 
 describe('GenerarPdfConsumer', () => {
@@ -26,7 +28,7 @@ describe('GenerarPdfConsumer', () => {
     await expect(consumer.procesar({ documentoId: 'doc-1' })).rejects.toThrow('MinIO caído');
   });
 
-  it('el módulo del worker arma el caso de uso con el informe y sus anexos detrás del puerto (GAF-50)', async () => {
+  it('el módulo del worker arma el caso de uso con el informe y sus anexos, y el reporte de roedores, detrás del puerto (GAF-50, GAF-63)', async () => {
     // Sin PostgreSQL: la conexión y el repositorio se sustituyen por dobles en memoria.
     const moduleRef = await Test.createTestingModule({ imports: [WorkerModule] })
       .overrideProvider(KYSELY_DATABASE)
@@ -38,7 +40,10 @@ describe('GenerarPdfConsumer', () => {
       .compile();
     expect(moduleRef.get(GenerarPdfConsumer)).toBeInstanceOf(GenerarPdfConsumer);
     expect(moduleRef.get(GenerarPdfDocumentoUseCase)).toBeInstanceOf(GenerarPdfDocumentoUseCase);
-    expect(moduleRef.get(PDF_RENDERER)).toBeInstanceOf(InformeConAnexosRenderer);
+    const renderer = moduleRef.get(PDF_RENDERER);
+    expect(renderer).toBeInstanceOf(RendererPorTipo);
+    expect(renderer.informe).toBeInstanceOf(InformeConAnexosRenderer);
+    expect(renderer.reporteRoedores).toBeInstanceOf(PdfkitReporteRoedoresRenderer);
     await moduleRef.close();
   });
 });

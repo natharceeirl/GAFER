@@ -25,9 +25,19 @@ import { KyselyInspeccionOrigen } from './infrastructure/adapters/kysely-inspecc
 import { ConsultarObservacionesInspeccionUseCase } from './application/consultar-observaciones-inspeccion.usecase';
 import { ReabrirDocumentoUseCase } from './application/reabrir-documento.usecase';
 import { ObtenerPdfVersionDocumentoUseCase } from './application/obtener-pdf-version-documento.usecase';
+import { CrearReporteRoedoresUseCase } from './application/crear-reporte-roedores.usecase';
+import { REPORTE_ROEDORES_ORIGEN, REPORTE_ROEDORES_REPOSITORY } from './domain/ports/reporte-roedores.port';
+import { KyselyReporteRoedoresRepository, MapaMurinoReporteRoedoresOrigen } from './infrastructure/adapters/kysely-reporte-roedores';
+import { ReportesRoedoresController } from './infrastructure/reportes-roedores.controller';
+import { MapaMurinoModule } from '../mapa-murino/mapa-murino.module';
+import { VerificarEvidenciasUseCase } from './application/verificar-evidencias.usecase';
+import { EVIDENCIAS_INSPECCION } from './domain/ports/evidencias-inspeccion.port';
+import { KyselyEvidenciasInspeccion } from './infrastructure/adapters/kysely-evidencias-inspeccion';
 
 @Module({
-  controllers: [DocumentosController],
+  // GAF-63: el Reporte de Inspección de Roedores toma los datos del mapa murino.
+  imports: [MapaMurinoModule],
+  controllers: [DocumentosController, ReportesRoedoresController],
   providers: [
     CrearDocumentoUseCase,
     TransicionarDocumentoUseCase,
@@ -39,6 +49,12 @@ import { ObtenerPdfVersionDocumentoUseCase } from './application/obtener-pdf-ver
     ConsultarObservacionesInspeccionUseCase,
     ReabrirDocumentoUseCase,
     ObtenerPdfVersionDocumentoUseCase,
+    CrearReporteRoedoresUseCase,
+    { provide: REPORTE_ROEDORES_ORIGEN, useClass: MapaMurinoReporteRoedoresOrigen },
+    { provide: REPORTE_ROEDORES_REPOSITORY, useClass: KyselyReporteRoedoresRepository },
+    // GAF-39: fotos y firmas pendientes de llegar (detalle del documento y bloqueo de la aprobación).
+    VerificarEvidenciasUseCase,
+    { provide: EVIDENCIAS_INSPECCION, useClass: KyselyEvidenciasInspeccion },
     { provide: INSPECCION_ORIGEN, useClass: KyselyInspeccionOrigen },
     { provide: DOCUMENTO_PDF_DATOS, useClass: KyselyDocumentoPdfDatos },
     { provide: ALMACEN_PDF, useClass: AlmacenPdfS3 },

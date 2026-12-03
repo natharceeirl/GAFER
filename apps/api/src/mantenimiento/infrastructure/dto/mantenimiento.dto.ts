@@ -11,6 +11,7 @@ import {
   EquipoRegistroSchema,
   GenerarDownloadUrlSchema,
   GenerarUploadUrlSchema,
+  ConfirmarEvidenciaSchema,
   InsumoActualizacionSchema,
   InsumoRegistroSchema,
   PersonalActualizacionSchema,
@@ -204,6 +205,10 @@ export class GenerarUploadUrlDto extends createZodDtoDocumentado(GenerarUploadUr
   contentType: 'application/pdf',
 }) {}
 
+export class ConfirmarEvidenciaDto extends createZodDtoDocumentado(ConfirmarEvidenciaSchema, {
+  key: 'inspections/INS_a1111111-1111-4111-8111-111111111111/photos/PH_f1.jpg',
+}) {}
+
 export class GenerarDownloadUrlDto extends createZodDtoDocumentado(GenerarDownloadUrlSchema, {
   key: 'insumos/fichas/ficha-cipermetrina.pdf',
 }) {}
@@ -228,9 +233,12 @@ export class ActualizarConfiguracionDto extends createZodDtoDocumentado(Configur
 
 export class ConsultaAuditoriaDto extends createZodDtoDocumentado(ConsultaAuditoriaFiltrosSchema, {
   modulo: 'MANTENIMIENTO',
+  accion: 'ACTUALIZAR_CATALOGO_TEXTO',
   entidad: 'catalogo_texto',
   entidadId: 'hallazgos',
   actorUsuario: 'ADMIN',
+  actorRol: 'ADMINISTRADOR',
+  texto: 'Roedores',
   desde: '2026-01-01',
   hasta: '2026-12-31',
   limit: 20,

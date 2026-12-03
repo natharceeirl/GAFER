@@ -167,7 +167,38 @@ export class PdfSolicitadoResponseDto {
   pdfEstado!: string;
 }
 
+/** GAF-39: foto o firma de la inspección del documento y si su archivo ya llegó al servidor. */
+export class EvidenciaDocumentoResponseDto {
+  @ApiProperty({ example: 'f1111111-1111-4111-8111-111111111111', description: 'fileId generado en el teléfono' })
+  id!: string;
+
+  @ApiProperty({ enum: ['PHOTO', 'SIGNATURE', 'PLAN'], example: 'PHOTO' })
+  tipo!: 'PHOTO' | 'SIGNATURE' | 'PLAN';
+
+  @ApiProperty({ example: 'inspections/INS_a1111111-1111-4111-8111-111111111111/photos/PH_f1.jpg' })
+  storageKey!: string;
+
+  @ApiProperty({ example: '2026-11-30T14:05:00.000Z', description: 'Captura en el teléfono' })
+  capturadaEn!: string;
+
+  @ApiProperty({
+    enum: ['PENDIENTE', 'RECIBIDA'],
+    example: 'PENDIENTE',
+    description: 'PENDIENTE: la sincronización la registró pero el archivo aún no está en el almacenamiento',
+  })
+  estado!: 'PENDIENTE' | 'RECIBIDA';
+
+  @ApiProperty({ nullable: true, type: String, example: null, description: 'Cuándo comprobó el servidor que el archivo existe' })
+  recibidaEn!: string | null;
+}
+
 export class DocumentoDetalleResponseDto extends DocumentoResumenResponseDto {
+  @ApiProperty({
+    type: [EvidenciaDocumentoResponseDto],
+    description: 'Fotos y firmas de la inspección del documento, en orden de captura (vacío si no sale de una inspección)',
+  })
+  evidencias!: EvidenciaDocumentoResponseDto[];
+
   @ApiProperty({ type: [TransicionDocumentoResponseDto], description: 'Historial en orden cronológico' })
   transiciones!: TransicionDocumentoResponseDto[];
 

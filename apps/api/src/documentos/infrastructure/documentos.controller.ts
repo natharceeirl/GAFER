@@ -256,18 +256,27 @@ export class DocumentosController {
       'Una transición no permitida responde 400. Cada cambio queda en el historial. Observar (Administrador o Supervisor) exige ' +
       '`motivo` (mínimo 10 caracteres; si falta responde 400 nombrando el campo) y, si el documento sale de una inspección, ' +
       'la devuelve al técnico (inspección OBSERVADO) en la misma transacción; al volver a cerrarla, el mismo documento regresa a ' +
-      'ENVIADO_A_REVISION. APROBADO → ENVIADO marca el documento como enviado al cliente.',
+      'ENVIADO_A_REVISION. APROBADO → ENVIADO marca el documento como enviado al cliente. ' +
+      'GAF-39: no se aprueba un documento cuya inspección tiene fotos o firmas pendientes de llegar al servidor (409): ' +
+      'el PDF aprobado es inmutable y no debe salir sin ellas.',
   })
   @ApiParam({ name: 'id', description: 'UUID del documento' })
   @ApiOkResponse({ type: DocumentoTransicionadoResponseDto })
   @ApiResponse({ status: 400, description: 'Transición no permitida o datos inválidos', type: BadRequestErrorDto })
   @ApiResponse({ status: 404, description: 'Documento no encontrado', type: NotFoundErrorDto })
+  @ApiResponse({ status: 409, description: 'Aprobar con fotos o firmas de la inspección pendientes, o inspección que no se puede devolver' })
   async transicionar(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: TransicionarDocumentoDto,
     @UsuarioActual() usuario: TokenPayload,
   ): Promise<DocumentoTransicionadoResponseDto> {
-    const documento = await this.transicionarDocumento.ejecutar(id, dto.nuevoEstado, actorDe(usuario), dto.motivo);
+    const { documento, estadoAnterior } = await this.transicionarDocumento.ejecutarConAnterior(
+      id,
+      dto.nuevoEstado,
+      actorDe(usuario),
+      dto.motivo,
+    );
+    // Aprobar, observar y marcar como enviado al cliente quedan aquí, con el estado anterior y el nuevo (GAF-75).
     await this.auditoria?.registrarEvento({
       actorId: usuario.id,
       actorUsuario: usuario.usuario,
@@ -276,6 +285,7 @@ export class DocumentosController {
       accion: 'TRANSICION',
       entidad: 'documento',
       entidadId: documento.id,
+      payloadAnterior: { estado: estadoAnterior },
       payloadNuevo: { estado: documento.getEstado() },
       detalles: dto.motivo ? { motivo: dto.motivo } : {},
     });

@@ -15,6 +15,7 @@ import { CrearPlanoUseCase } from './application/crear-plano.usecase';
 import { ListarPlanosUseCase } from './application/listar-planos.usecase';
 import { ListarVisitasPlanoUseCase } from './application/listar-visitas-plano.usecase';
 import { ObtenerMapaVisitaUseCase } from './application/obtener-mapa-visita.usecase';
+import { ObtenerDatosReporteRoedoresUseCase } from './application/obtener-datos-reporte-roedores.usecase';
 import { RegistrarVisitaMapaUseCase } from './application/registrar-visita-mapa.usecase';
 import { ObtenerEstadoMapaSyncUseCase } from './application/obtener-estado-mapa-sync.usecase';
 import { ProyectarSyncEnMapaUseCase } from './application/proyectar-sync-en-mapa.usecase';
@@ -33,6 +34,7 @@ import { KyselyMapaRepository } from './infrastructure/kysely-mapa.repository';
     ListarPlanosUseCase,
     ListarVisitasPlanoUseCase,
     ObtenerMapaVisitaUseCase,
+    ObtenerDatosReporteRoedoresUseCase,
     RegistrarVisitaMapaUseCase,
     ProyectarSyncEnMapaUseCase,
     ObtenerEstadoMapaSyncUseCase,
@@ -46,6 +48,14 @@ import { KyselyMapaRepository } from './infrastructure/kysely-mapa.repository';
     { provide: ESTACION_REPOSITORY, useClass: EstacionRepositoryMemory },
     { provide: MAPA_REPOSITORY, useClass: KyselyMapaRepository },
   ],
-  exports: [RegistrarInspeccionEstacionUseCase, CrearPlanoUseCase, RegistrarVisitaMapaUseCase, ObtenerMapaVisitaUseCase, ProyectarSyncEnMapaUseCase],
+  exports: [
+    RegistrarInspeccionEstacionUseCase,
+    CrearPlanoUseCase,
+    RegistrarVisitaMapaUseCase,
+    ObtenerMapaVisitaUseCase,
+    ProyectarSyncEnMapaUseCase,
+    // Documentos congela con esto los datos del Reporte de Inspección de Roedores (GAF-63).
+    ObtenerDatosReporteRoedoresUseCase,
+  ],
 })
 export class MapaMurinoModule {}

@@ -1,3 +1,5 @@
+import type { ReporteRoedores } from '@gafer/contracts';
+
 /**
  * Puertos de la generación asíncrona del PDF (GAF-54 / PoC GAF-41).
  * El servidor HTTP solo encola; `apps/worker` renderiza. El motor concreto vive detrás de
@@ -161,8 +163,19 @@ export interface DatosInformePdf {
    * Vacío si el documento no está vinculado a una inspección o no hay fotos utilizables.
    */
   fotos: FotoPdf[];
+  /**
+   * GAF-39: fotos que la sincronización registró pero cuyo archivo aún no llegó al almacenamiento. La aprobación se
+   * bloquea mientras haya alguna, así que en un PDF aprobado es 0; si aun así llega uno (PDF regenerado de un documento
+   * aprobado antes de esta regla), el PDF lo dice ("foto pendiente") en vez de omitirlas en silencio. Ausente = 0.
+   */
+  fotosPendientes?: number;
   /** Biblioteca de anexos (GAF-50): solo claves; el worker lee los archivos y los une al final del PDF. */
   anexos: AnexosPdf;
+  /**
+   * GAF-63: datos congelados del Reporte de Inspección de Roedores. Solo los documentos REPORTE creados desde el mapa
+   * murino los tienen; con ellos el worker dibuja el reporte de roedores en vez del informe de servicio.
+   */
+  reporteRoedores?: ReporteRoedores | null;
 }
 
 export interface PdfRendererPort {

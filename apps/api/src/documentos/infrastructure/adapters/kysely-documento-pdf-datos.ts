@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { Kysely, Selectable, sql } from 'kysely';
 import { KYSELY_DATABASE } from '../../../database/database.module';
 import { GaferDatabase, ServiciosContratadosTable } from '../../../database/types';
@@ -30,6 +30,7 @@ import {
   PersonalPdf,
   ServicioPdf,
 } from '../../domain/ports/pdf.ports';
+import { REPORTE_ROEDORES_REPOSITORY, ReporteRoedoresRepository } from '../../domain/ports/reporte-roedores.port';
 
 /** El PDF lleva hasta 20 fotografías (sección 7). */
 const MAX_FOTOS_PDF = 20;
@@ -87,6 +88,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
   constructor(
     @Inject(KYSELY_DATABASE) private readonly db: Kysely<GaferDatabase>,
     @Inject(ALMACEN_PDF) private readonly almacen: AlmacenPdfPort,
+    @Optional() @Inject(REPORTE_ROEDORES_REPOSITORY) private readonly reportesRoedores?: ReporteRoedoresRepository,
   ) {}
 
   /**
@@ -149,19 +151,28 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     return observacionesDesdeRegistro(ultimo?.accion ?? null, jsonDe<unknown>(ultimo?.payload_nuevo, null));
   }
 
-  /** Fotos de la inspección del documento. Una foto ausente en el almacenamiento o que no sea PNG/JPEG se omite. */
-  private async fotos(inspeccionId: string | null): Promise<FotoPdf[]> {
+  /**
+   * Fotos de la inspección del documento. Una foto que no sea PNG/JPEG se omite; una cuyo archivo aún no llegó al
+   * almacenamiento se cuenta como pendiente (GAF-39).
+   */
+  private async fotos(inspeccionId: string | null): Promise<{ fotos: FotoPdf[]; pendientes: number }> {
     const fotos: FotoPdf[] = [];
+    let pendientes = 0;
     for (const evidencia of await this.evidencias(inspeccionId, 'PHOTO')) {
       if (fotos.length >= MAX_FOTOS_PDF) break;
       const imagen = await this.almacen.obtener(evidencia.storage_key);
-      if (!imagen || !esImagenFirma(imagen)) {
-        this.logger.warn(`La foto ${evidencia.storage_key} ${imagen ? 'no es una imagen PNG/JPEG válida' : 'no existe en el almacenamiento'}: se omite`);
+      if (!imagen) {
+        this.logger.warn(`La foto ${evidencia.storage_key} aún no llegó al almacenamiento: queda pendiente`);
+        pendientes++;
+        continue;
+      }
+      if (!esImagenFirma(imagen)) {
+        this.logger.warn(`La foto ${evidencia.storage_key} no es una imagen PNG/JPEG válida: se omite`);
         continue;
       }
       fotos.push({ imagen, ...fechaHoraLima(new Date(evidencia.capturada_en)) });
     }
-    return fotos;
+    return { fotos, pendientes };
   }
 
   /**
@@ -333,6 +344,9 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       ? await this.contenidoDeInspeccion(filasServicio, inspeccion)
       : await this.contenidoDeCatalogo(filasServicio);
 
+    // GAF-63: un reporte de roedores lleva los datos del mapa congelados al crearlo, no el mapa vivo.
+    const reporteRoedores = doc.tipo === 'REPORTE' && this.reportesRoedores ? await this.reportesRoedores.buscar(doc.id) : null;
+
     const datosInspeccion: InspeccionPdf | null = inspeccion
       ? { codigo: inspeccion.codigo_inspeccion, fechaEjecucion: inspeccion.fecha_ejecucion, horaInicio: inspeccion.hora_inicio, horaFin: inspeccion.hora_fin }
       : null;
@@ -368,8 +382,10 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       inspeccion: datosInspeccion,
       aprobacion: datosAprobacion,
       firmaCliente,
-      fotos,
+      fotos: fotos.fotos,
+      fotosPendientes: fotos.pendientes,
       anexos,
+      reporteRoedores,
     };
   }
 }

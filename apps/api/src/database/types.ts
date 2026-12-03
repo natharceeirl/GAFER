@@ -187,6 +187,8 @@ export interface InspeccionesEvidenciasTable {
   capturada_en: ColumnType<Date, string, string>;
   actor_id: string | null;
   operation_id: string;
+  /** GAF-39 (migración 016): cuándo comprobó el servidor que el archivo existe; `null` = pendiente. */
+  recibida_en: ColumnType<Date | null, Date | null | undefined, Date | null>;
   created_at: Generated<Date>;
 }
 
@@ -326,6 +328,18 @@ export interface InventarioConsumosPendientesTable {
   created_at: Generated<Date>;
 }
 
+/**
+ * GAF-63 (migración 019): datos del Reporte de Inspección de Roedores, congelados al crear el documento. El JSON sigue
+ * `ReporteRoedoresSchema` (@gafer/contracts). Las filas no se modifican ni se borran.
+ */
+export interface ReportesRoedoresTable {
+  documento_id: string;
+  proyecto_id: string;
+  visita_id: string;
+  datos: ColumnType<unknown, string, never>;
+  created_at: Generated<Date>;
+}
+
 export interface CorrelativosTable {
   cliente_id: string;
   tipo: TipoDocumentoDb;
@@ -438,6 +452,7 @@ export interface GaferDatabase {
   inventario_movimientos: InventarioMovimientosTable;
   inventario_umbrales: InventarioUmbralesTable;
   inventario_consumos_pendientes: InventarioConsumosPendientesTable;
+  reportes_roedores: ReportesRoedoresTable;
   correlativos: CorrelativosTable;
   correlativos_globales: CorrelativosGlobalesTable;
 }
