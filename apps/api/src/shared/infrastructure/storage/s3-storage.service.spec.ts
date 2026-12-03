@@ -51,6 +51,44 @@ describe('S3StorageService.obtenerBufferLimitado: lectura con tope de bytes (GAF
   });
 });
 
+describe('S3StorageService.leerInicio: tamaño real y primeros bytes de un archivo (GAF-101)', () => {
+  function conRespuesta(respuesta: () => unknown) {
+    const servicio = new S3StorageService();
+    const send = jest.fn(async () => respuesta());
+    (servicio as unknown as { client: { send: typeof send } }).client = { send };
+    return { servicio, send };
+  }
+
+  it('pide solo el rango inicial y toma el tamaño total del Content-Range', async () => {
+    const { servicio, send } = conRespuesta(() => ({ ContentRange: 'bytes 0-3/2048', Body: Readable.from([Buffer.from([1, 2, 3, 4])]) }));
+    const archivo = await servicio.leerInicio('planos/p/x.png', 4);
+    expect(archivo).not.toBeNull();
+    expect(archivo!.tamanoBytes).toBe(2048);
+    expect(Array.from(archivo!.inicio)).toEqual([1, 2, 3, 4]);
+    expect((send.mock.calls[0] as unknown[])[0]).toMatchObject({ input: { Key: 'planos/p/x.png', Range: 'bytes=0-3' } });
+  });
+
+  it('sin Content-Range usa el tamaño de la respuesta', async () => {
+    const { servicio } = conRespuesta(() => ({ ContentLength: 2, Body: Readable.from([Buffer.from([7, 8])]) }));
+    expect((await servicio.leerInicio('k', 8))?.tamanoBytes).toBe(2);
+  });
+
+  it('una clave inexistente es null; un archivo vacío mide 0; otro error se propaga', async () => {
+    const noExiste = conRespuesta(() => {
+      throw Object.assign(new Error('no existe'), { name: 'NoSuchKey' });
+    });
+    expect(await noExiste.servicio.leerInicio('k', 8)).toBeNull();
+    const vacio = conRespuesta(() => {
+      throw Object.assign(new Error('rango'), { name: 'InvalidRange' });
+    });
+    expect((await vacio.servicio.leerInicio('k', 8))?.tamanoBytes).toBe(0);
+    const caido = conRespuesta(() => {
+      throw new Error('conexión rechazada');
+    });
+    await expect(caido.servicio.leerInicio('k', 8)).rejects.toThrow('conexión rechazada');
+  });
+});
+
 describe('S3StorageService: configuración del endpoint (GAF-110)', () => {
   const original = process.env.MINIO_ENDPOINT;
 

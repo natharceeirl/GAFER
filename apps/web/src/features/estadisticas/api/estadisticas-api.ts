@@ -1,4 +1,5 @@
 import type {
+  AlertasResponse,
   ControlActividadesQuery,
   ControlActividadesResponse,
   ResumenClientesQuery,
@@ -16,4 +17,9 @@ export function obtenerControlActividades(filtro: ControlActividadesQuery): Prom
   return apiFetch<ControlActividadesResponse>('/estadisticas/actividades', {
     consulta: { desde: filtro.desde, hasta: filtro.hasta, tecnicoId: filtro.tecnicoId },
   });
+}
+
+/** GAF-74: alertas activas del panel, calculadas por el servidor en cada consulta. */
+export function obtenerAlertas(): Promise<AlertasResponse> {
+  return apiFetch<AlertasResponse>('/estadisticas/alertas');
 }

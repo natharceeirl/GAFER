@@ -1,13 +1,20 @@
 import { useState } from 'react';
 import { StationTag } from '../../../shared/ui/molecules/StationTag';
-import { useMapaVisita, useVisitasPlano } from '../api/use-mapa';
-import type { MapaVisitaVista, PlanoVista } from '../model/mapa-mapper';
+import { Button } from '../../../shared/ui/atoms/Button';
+import { mensajeDeError } from '../../../shared/api/errores';
+import { useMapaVisita, useUbicarEstacionEnImagen, useVisitasPlano } from '../api/use-mapa';
+import type { ImagenPlanoVista, MapaVisitaVista, PlanoVista } from '../model/mapa-mapper';
 import { CargandoMapa, ErrorLecturaMapa } from './EstadoConsultaMapa';
 import { HistorialEstacionPanel } from './HistorialEstacionPanel';
+import { PlanoConImagen } from './PlanoConImagen';
+import { SubirImagenPlano } from './SubirImagenPlano';
 import { TerrenoCanvas } from './TerrenoCanvas';
 
 interface Props {
   plano: PlanoVista;
+  proyectoId: string;
+  /** Administración y Supervisión suben la imagen del plano y ubican las estaciones sobre ella (GAF-101). */
+  gestiona?: boolean;
 }
 
 const fechaCorta = (f: string) =>
@@ -23,15 +30,30 @@ const AURAS = [
 
 const sinAcciones = () => {};
 
-/** El lienzo en solo lectura: el terreno del plano y, si hay mapa, sus estaciones como quedaron en la visita. */
+/**
+ * El lienzo en solo lectura: si el plano tiene imagen, las estaciones sobre la imagen con que se ve la visita (GAF-101);
+ * si no, el terreno sobre la cuadrícula, como siempre. Si hay mapa, las estaciones como quedaron en la visita.
+ */
 interface LienzoProps {
   plano: PlanoVista;
   mapa: MapaVisitaVista | null;
+  imagen: ImagenPlanoVista | null;
   seleccionadaId: string | null;
   onSeleccionar: (id: string) => void;
 }
 
-function Lienzo({ plano, mapa, seleccionadaId, onSeleccionar }: LienzoProps) {
+function Lienzo({ plano, mapa, imagen, seleccionadaId, onSeleccionar }: LienzoProps) {
+  if (imagen) {
+    return (
+      <PlanoConImagen
+        nombre={plano.nombre}
+        imagen={imagen}
+        estaciones={mapa?.estaciones ?? []}
+        seleccionadaId={seleccionadaId}
+        onSeleccionar={onSeleccionar}
+      />
+    );
+  }
   return (
     <TerrenoCanvas
       puntos={plano.puntos}
@@ -56,10 +78,12 @@ function Lienzo({ plano, mapa, seleccionadaId, onSeleccionar }: LienzoProps) {
  * Mapa de un plano a lo largo de sus visitas (§5). El servidor reconstruye cómo quedaron las estaciones al
  * cierre de cada visita: la posición la decide el técnico en campo y el aura acompaña a la estación si se reubica.
  */
-export function MapaDelPlano({ plano }: Props) {
+export function MapaDelPlano({ plano, proyectoId, gestiona = false }: Props) {
   const visitas = useVisitasPlano(plano.id);
+  const ubicar = useUbicarEstacionEnImagen();
   const [elegido, setElegido] = useState<number | null>(null);
   const [seleccionadaId, setSeleccionadaId] = useState<string | null>(null);
+  const [ubicando, setUbicando] = useState(false);
 
   const lista = visitas.data ?? [];
   const ultima = lista.length - 1;
@@ -70,14 +94,17 @@ export function MapaDelPlano({ plano }: Props) {
   if (visitas.isPending) return <CargandoMapa mensaje="Cargando visitas del plano…" />;
   if (visitas.isError) return <ErrorLecturaMapa error={visitas.error} recurso="las visitas del plano" onReintentar={() => visitas.refetch()} />;
 
+  const imagenDelPlano = gestiona ? <SubirImagenPlano proyectoId={proyectoId} planoId={plano.id} tieneImagen={plano.imagen !== null} /> : null;
+
   if (!visita) {
     return (
       <>
+        {imagenDelPlano}
         <p className="mapa-aviso">
           {plano.nombre} todavía no tiene visitas con estaciones registradas. El técnico las registra desde la app en campo; desde la visita
           siguiente a la instalación se empieza a calcular el aura.
         </p>
-        <Lienzo plano={plano} mapa={null} seleccionadaId={null} onSeleccionar={sinAcciones} />
+        <Lienzo plano={plano} mapa={null} imagen={plano.imagen} seleccionadaId={null} onSeleccionar={sinAcciones} />
       </>
     );
   }
@@ -85,15 +112,19 @@ export function MapaDelPlano({ plano }: Props) {
   function irA(i: number) {
     setElegido(Math.min(ultima, Math.max(0, i)));
     setSeleccionadaId(null);
+    setUbicando(false);
   }
 
   const datos = mapa.data ?? null;
   const seleccionada = datos?.estaciones.find((e) => e.estacion.id === seleccionadaId) ?? null;
   const nuevas = indice === 0 ? [] : (datos?.nuevas ?? []);
   const reubicadas = datos?.reubicaciones ?? [];
+  // Las estaciones se ubican sobre la imagen vigente, con las estaciones de la última visita.
+  const puedeUbicar = gestiona && plano.imagen !== null && indice === ultima;
 
   return (
     <>
+      {imagenDelPlano}
       <section className="mapa-visitas" aria-label="Visitas del plano">
         <div className="mapa-visitas__control">
           <button type="button" className="mapa-visitas__paso" onClick={() => irA(indice - 1)} disabled={indice === 0} aria-label="Visita anterior">
@@ -156,13 +187,41 @@ export function MapaDelPlano({ plano }: Props) {
         <ErrorLecturaMapa error={mapa.error} recurso="el mapa de la visita" onReintentar={() => mapa.refetch()} />
       ) : datos ? (
         <>
+          {puedeUbicar ? (
+            <div className="mapa-imagen">
+              <Button type="button" variant="secondary" onClick={() => setUbicando(!ubicando)}>
+                {ubicando ? 'Terminar de ubicar' : 'Ubicar estaciones en la imagen'}
+              </Button>
+              {ubicando && plano.imagen && datos.imagen?.version !== plano.imagen.version ? (
+                <span className="mapa-terreno__ayuda">Se muestra la imagen vigente; esta visita se ve con la imagen de su día.</span>
+              ) : null}
+            </div>
+          ) : null}
+          {ubicar.isError ? (
+            <div className="mapa-aviso mapa-aviso--error" role="alert">
+              <p>{mensajeDeError(ubicar.error)}</p>
+            </div>
+          ) : null}
           <div className="mapa-page__lienzo-fila">
-            <Lienzo
-              plano={plano}
-              mapa={{ ...datos, nuevas }}
-              seleccionadaId={seleccionadaId}
-              onSeleccionar={setSeleccionadaId}
-            />
+            {ubicando && puedeUbicar && plano.imagen ? (
+              <PlanoConImagen
+                nombre={plano.nombre}
+                imagen={plano.imagen}
+                estaciones={datos.estaciones}
+                seleccionadaId={seleccionadaId}
+                onSeleccionar={setSeleccionadaId}
+                editable
+                onUbicar={(estacionId, posicion) => ubicar.mutate({ proyectoId, planoId: plano.id, estacionId, posicion })}
+              />
+            ) : (
+              <Lienzo
+                plano={plano}
+                mapa={{ ...datos, nuevas }}
+                imagen={datos.imagen}
+                seleccionadaId={seleccionadaId}
+                onSeleccionar={setSeleccionadaId}
+              />
+            )}
             {seleccionada ? (
               <HistorialEstacionPanel
                 estacion={seleccionada.estacion}
