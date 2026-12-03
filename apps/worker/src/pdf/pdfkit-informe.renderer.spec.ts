@@ -325,6 +325,17 @@ describe('PdfkitInformeRenderer (sección 6.1)', () => {
     expect(con.texto).toContain('2026-11-24 05:30');
   });
 
+  it('GAF-39: si alguna foto no llegó al servidor, la sección 7 lo dice ("foto pendiente") en vez de omitirla en silencio', async () => {
+    const sin = await leer(await renderer.renderizar(datosBase()));
+    expect(sin.texto).not.toContain('foto pendiente');
+    const una = await leer(await renderer.renderizar(datosBase({ fotosPendientes: 1 })));
+    expect(una.texto).toContain('1 foto pendiente');
+    const fotos = [{ imagen: png1x1(), fecha: '2026-11-24', hora: '10:00' }];
+    const varias = await leer(await renderer.renderizar(datosBase({ fotos, fotosPendientes: 3 })));
+    expect(varias.texto).toContain('3 fotos pendientes');
+    expect(varias.texto).toContain('Foto 1');
+  });
+
   it('una foto corrupta no tumba el PDF: queda un aviso en su lugar', async () => {
     const { texto } = await leer(await renderer.renderizar(datosBase({ fotos: [{ imagen: Buffer.from('no es una imagen'), fecha: '2026-11-24', hora: '10:00' }] })));
     expect(texto).toContain('Foto 1');
