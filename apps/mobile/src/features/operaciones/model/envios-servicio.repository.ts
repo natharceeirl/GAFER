@@ -23,6 +23,8 @@ export interface EnvioServicio {
   cierre: EstadoCierreServicio;
   /** Insumos aplicados y equipos usados que el cierre congela en el informe (del formulario de campo). */
   datosCierre: CerrarInspeccion | null;
+  /** Aviso para el técnico y la oficina sobre el cierre (por ejemplo, insumos que el servidor no conoce). */
+  avisoCierre: string | null;
   intentosCierre: number;
   ultimoError: string | null;
   actualizadoEn: string;
@@ -35,6 +37,7 @@ interface FilaEnvioServicio {
   inspeccion_id: string | null;
   cierre: string;
   cierre_payload_json: string | null;
+  aviso_cierre: string | null;
   intentos_cierre: number;
   ultimo_error: string | null;
   actualizado_en: string;
@@ -48,6 +51,7 @@ function mapear(fila: FilaEnvioServicio): EnvioServicio {
     inspeccionId: fila.inspeccion_id,
     cierre: fila.cierre as EstadoCierreServicio,
     datosCierre: leerDatosCierre(fila.cierre_payload_json),
+    avisoCierre: fila.aviso_cierre ?? null,
     intentosCierre: Number(fila.intentos_cierre ?? 0),
     ultimoError: fila.ultimo_error,
     actualizadoEn: fila.actualizado_en,
@@ -110,16 +114,18 @@ export class EnviosServicioRepository {
   async registrarSeccionFinalizada(
     servicioId: string,
     usuarioId: string,
-    opciones: { quedanSeccionesAbiertas: boolean; datosCierre?: CerrarInspeccion },
+    opciones: { quedanSeccionesAbiertas: boolean; datosCierre?: CerrarInspeccion; avisoCierre?: string | null },
   ): Promise<void> {
     const cierre: EstadoCierreServicio = opciones.quedanSeccionesAbiertas ? 'ESPERANDO_SECCIONES' : 'PENDIENTE';
     // Los datos del cierre los aporta el formulario de campo; finalizar el acta DRT no los borra.
     await this.getDb().runAsync(
-      `INSERT INTO envios_servicio (servicio_id, usuario_id, cierre, cierre_payload_json, actualizado_en)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO envios_servicio (servicio_id, usuario_id, cierre, cierre_payload_json, aviso_cierre, actualizado_en)
+       VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(servicio_id) DO UPDATE SET
          usuario_id = excluded.usuario_id,
          cierre = excluded.cierre,
+         aviso_cierre = CASE WHEN excluded.cierre_payload_json IS NULL THEN envios_servicio.aviso_cierre
+           ELSE excluded.aviso_cierre END,
          cierre_payload_json = COALESCE(excluded.cierre_payload_json, envios_servicio.cierre_payload_json),
          intentos_cierre = 0,
          ultimo_error = NULL,
@@ -129,6 +135,7 @@ export class EnviosServicioRepository {
         usuarioId,
         cierre,
         opciones.datosCierre ? JSON.stringify(opciones.datosCierre) : null,
+        opciones.avisoCierre ?? null,
         new Date().toISOString(),
       ],
     );
@@ -169,11 +176,22 @@ export class EnviosServicioRepository {
     return filas.map((f) => f.servicio_id);
   }
 
-  async marcarCerrado(servicioId: string): Promise<void> {
+  /** El servidor confirmó el cierre. `aviso` queda visible en la tarjeta del servicio cerrado. */
+  async marcarCerrado(servicioId: string, aviso?: string): Promise<void> {
     await this.getDb().runAsync(
-      `UPDATE envios_servicio SET cierre = 'CERRADO', ultimo_error = NULL, actualizado_en = ? WHERE servicio_id = ?;`,
-      [new Date().toISOString(), servicioId],
+      `UPDATE envios_servicio
+       SET cierre = 'CERRADO', ultimo_error = NULL, aviso_cierre = COALESCE(?, aviso_cierre), actualizado_en = ?
+       WHERE servicio_id = ?;`,
+      [aviso ?? null, new Date().toISOString(), servicioId],
     );
+  }
+
+  /** Avisos de cierre por servicio (para mostrarlos en las tarjetas de servicios cerrados). */
+  async listarAvisosCierre(): Promise<Record<string, string>> {
+    const filas = await this.getDb().getAllAsync<{ servicio_id: string; aviso_cierre: string }>(
+      `SELECT servicio_id, aviso_cierre FROM envios_servicio WHERE aviso_cierre IS NOT NULL;`,
+    );
+    return Object.fromEntries(filas.map((f) => [f.servicio_id, f.aviso_cierre]));
   }
 
   async registrarFalloCierre(servicioId: string, motivo: string): Promise<void> {

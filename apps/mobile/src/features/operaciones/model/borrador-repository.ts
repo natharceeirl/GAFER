@@ -24,7 +24,9 @@ import {
 import { construirPayloadEstacionSync } from './estaciones-drt';
 import {
   aCerrarInspeccionPayload,
+  AVISO_INSUMOS_NO_REGISTRADOS,
   cerrarFormulario,
+  datosCierreConIdsDelServidor,
   ConfigServicioBorrador,
   FormularioCampo,
 } from './formulario-campo';
@@ -627,6 +629,16 @@ export class BorradorRepository {
     datosCierre?: CerrarInspeccion,
   ): Promise<void> {
     await this.getDb().withExclusiveTransactionAsync(async (tx) => {
+      // El cierre solo lleva insumos y equipos que el servidor conoce (los de la configuración recibida del servidor).
+      let cierre: { datos: CerrarInspeccion; omitidos: number } | undefined;
+      if (datosCierre) {
+        const previa = await tx.getFirstAsync<{ datos_json: string | null }>(
+          `SELECT datos_json FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`,
+          [servicioId, usuarioId],
+        );
+        cierre = datosCierreConIdsDelServidor(datosCierre, parsearDatosJson(previa?.datos_json ?? null).configServicio);
+      }
+
       const outbox = new OutboxQueue(tx);
       for (const { operacion, aggregateType, priority } of operaciones) {
         await outbox.encolar(operacion, { deviceId, aggregateType, priority });
@@ -643,7 +655,8 @@ export class BorradorRepository {
       // Sin secciones abiertas el servicio queda listo para cerrarse en el servidor cuando se envíe todo lo demás.
       await new EnviosServicioRepository(tx).registrarSeccionFinalizada(servicioId, usuarioId, {
         quedanSeccionesAbiertas,
-        datosCierre,
+        datosCierre: cierre?.datos,
+        avisoCierre: cierre && cierre.omitidos > 0 ? AVISO_INSUMOS_NO_REGISTRADOS : null,
       });
 
       if (!quedanSeccionesAbiertas) {

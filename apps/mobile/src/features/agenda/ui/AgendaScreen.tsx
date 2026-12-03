@@ -80,6 +80,8 @@ export const AgendaScreen: React.FC = () => {
   const [serviciosCerrados, setServiciosCerrados] = useState<ResumenServicioTecnico[]>([]);
   const [cargandoCerrados, setCargandoCerrados] = useState(false);
   const [errorCerrados, setErrorCerrados] = useState<string | null>(null);
+  // Avisos del cierre hecho desde este teléfono (por ejemplo, insumos que el servidor no conocía), por servicio.
+  const [avisosCierre, setAvisosCierre] = useState<Record<string, string>>({});
   const [servicioDetalle, setServicioDetalle] = useState<ResumenServicioTecnico | null>(null);
   const [modalDetalleVisible, setModalDetalleVisible] = useState(false);
   const [abrirModalConCorreccion, setAbrirModalConCorreccion] = useState(false);
@@ -114,6 +116,7 @@ export const AgendaScreen: React.FC = () => {
       const client = new MobileApiClient();
       const res = await client.obtenerMisServicios(token || undefined);
       setServiciosCerrados(res);
+      setAvisosCierre(await new EnviosServicioRepository().listarAvisosCierre().catch(() => ({})));
     } catch (err: unknown) {
       setServiciosCerrados([]);
       const mensaje =
@@ -396,6 +399,12 @@ export const AgendaScreen: React.FC = () => {
         <Text style={styles.horarioCerrado}>
           📅 {item.fechaEjecucion} · {formatearHorarioServicio(item.horaInicio, item.horaFin)}
         </Text>
+
+        {avisosCierre[item.servicioId] && item.estado !== 'OBSERVADO' ? (
+          <Text testID={`aviso-cierre-${item.id}`} style={styles.avisoCierre}>
+            ⚠ {avisosCierre[item.servicioId]}
+          </Text>
+        ) : null}
 
         {item.estado === 'OBSERVADO' && item.observacion ? (
           <View testID={`motivo-observacion-${item.id}`} style={styles.cajaObservacion}>
@@ -1188,6 +1197,12 @@ const styles = StyleSheet.create({
   horarioCerrado: {
     fontSize: 11,
     color: TOKENS.inkFaint,
+    marginBottom: 10,
+  },
+  avisoCierre: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: TOKENS.amarilloInk,
     marginBottom: 10,
   },
   cajaObservacion: {

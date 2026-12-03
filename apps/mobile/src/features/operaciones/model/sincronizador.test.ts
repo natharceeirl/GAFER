@@ -264,6 +264,36 @@ describe('Motor de sincronización: cierre de la inspección en el servidor', ()
     expect(outbox.obtenerPendientes()).toHaveLength(0);
   });
 
+  it('si el servidor rechaza los insumos/equipos del cierre (400), cierra igual sin ellos y deja el aviso', async () => {
+    await servicioFinalizado();
+    api.cerrarInspeccion
+      .mockRejectedValueOnce(new ApiError('El insumo con ID x no existe en el catálogo', 400))
+      .mockResolvedValueOnce({ estado: 'CERRADO', yaEstabaCerrada: false });
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
+
+    expect(r.estado).toBe('CERRADO');
+    expect(r.aviso).toBe('Insumos o equipos no registrados en el servidor; avise a la oficina.');
+    expect(api.cerrarInspeccion).toHaveBeenCalledTimes(2);
+    expect(api.cerrarInspeccion).toHaveBeenNthCalledWith(1, INSPECCION, 'tok', DATOS_CIERRE);
+    expect(api.cerrarInspeccion).toHaveBeenNthCalledWith(2, INSPECCION, 'tok', null);
+    expect(await envios.obtener(SERVICIO)).toMatchObject({
+      cierre: 'CERRADO',
+      avisoCierre: 'Insumos o equipos no registrados en el servidor; avise a la oficina.',
+    });
+  });
+
+  it('un 400 al cerrar sin insumos ni equipos no se reintenta: queda pendiente con el motivo', async () => {
+    await envios.registrarSeccionFinalizada(SERVICIO, ACTOR, { quedanSeccionesAbiertas: false });
+    api.cerrarInspeccion.mockRejectedValue(new ApiError('Datos inválidos', 400));
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
+
+    expect(r.estado).toBe('ERROR');
+    expect(api.cerrarInspeccion).toHaveBeenCalledTimes(1);
+    expect((await envios.obtener(SERVICIO))?.cierre).toBe('PENDIENTE');
+  });
+
   it('el 409 al cerrar (ya estaba cerrada) cuenta como cierre exitoso', async () => {
     await servicioFinalizado();
     api.cerrarInspeccion.mockResolvedValue({ estado: 'CERRADO', yaEstabaCerrada: true });

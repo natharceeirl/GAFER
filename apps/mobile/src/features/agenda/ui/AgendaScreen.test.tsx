@@ -560,6 +560,20 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       });
     });
 
+    it('si el cierre se hizo sin los insumos/equipos, la tarjeta del cerrado lo avisa', async () => {
+      const envios = new EnviosServicioRepository();
+      await envios.registrarSeccionFinalizada(observado.servicioId, TECNICO_UUID, { quedanSeccionesAbiertas: false });
+      await envios.marcarCerrado(observado.servicioId, 'Insumos o equipos no registrados en el servidor; avise a la oficina.');
+      vi.spyOn(MobileApiClient.prototype, 'obtenerMisServicios').mockResolvedValue([
+        { ...observado, estado: 'CERRADO', observacion: null, puedeSolicitarCorreccion: true },
+      ]);
+      await abrirCerrados();
+      await vi.waitFor(() => expect(testRuntime.queryByTestId(`aviso-cierre-${observado.id}`)).not.toBeNull());
+      expect(testRuntime.getTextContent(testRuntime.getByTestId(`aviso-cierre-${observado.id}`))).toContain(
+        'Insumos o equipos no registrados en el servidor; avise a la oficina.',
+      );
+    });
+
     it('un servicio CERRADO no ofrece corregir y reenviar', async () => {
       vi.spyOn(MobileApiClient.prototype, 'obtenerMisServicios').mockResolvedValue([
         { ...observado, estado: 'CERRADO', observacion: null, puedeSolicitarCorreccion: true },

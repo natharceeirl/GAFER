@@ -38,6 +38,12 @@ describe('describirSincronizacion (GAF-111)', () => {
       tono: 'ok',
       texto: 'Servicio cerrado y enviado a revisión.',
     });
+    expect(
+      describirSincronizacion({ ...base, estado: 'CERRADO', aviso: 'Insumos o equipos no registrados en el servidor; avise a la oficina.' }),
+    ).toEqual({
+      tono: 'espera',
+      texto: 'Servicio cerrado y enviado a revisión. Insumos o equipos no registrados en el servidor; avise a la oficina.',
+    });
     const denegado = describirSincronizacion({ ...base, estado: 'CIERRE_DENEGADO', error: 'Solo un técnico que participa...' });
     expect(denegado).toEqual({ tono: 'error', texto: 'Solo un técnico que participa...' });
     expect(describirSincronizacion({ ...base, estado: 'SESION_VENCIDA' })).toEqual({

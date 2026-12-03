@@ -55,7 +55,7 @@ describe.skipIf(!API || !SECRETO)('Sincronización contra la API real (GAF-111)'
   });
   afterEach(async () => cerrarBaseDeDatos());
 
-  async function recorrido(conVisitaProgramada: boolean) {
+  async function recorrido(conVisitaProgramada: boolean, opciones: { insumoDesconocido?: boolean } = {}) {
     const n = String(Date.now()).slice(-7);
     const tk = admin();
 
@@ -139,13 +139,23 @@ describe.skipIf(!API || !SECRETO)('Sincronización contra la API real (GAF-111)'
     await outbox.inicializar();
     // El técnico finalizó el servicio: tras enviar todo, la app cierra la inspección en el servidor.
     const envios = new EnviosServicioRepository(db);
-    await envios.registrarSeccionFinalizada(srv.servicioId, tecnico.body.id, { quedanSeccionesAbiertas: false });
+    await envios.registrarSeccionFinalizada(srv.servicioId, tecnico.body.id, {
+      quedanSeccionesAbiertas: false,
+      // Un insumo que el servidor no conoce: el cierre no debe quedar trabado por él.
+      ...(opciones.insumoDesconocido
+        ? { datosCierre: { consumos: [{ insumoId: randomUUID(), dosisAplicada: '5 ml/L', lote: 'L-1', cantidadUtilizada: 2 }] } }
+        : {}),
+    });
 
     const r = await sincronizarServicio(srv.servicioId, {
       api: cliente_api, outbox, archivos, envios, fs, apiUrl: API!, token: tokenTecnico,
     });
 
     expect(r, JSON.stringify(r)).toMatchObject({ estado: 'CERRADO', archivosSubidos: 1 });
+    if (opciones.insumoDesconocido) {
+      expect(r.aviso).toMatch(/no registrados en el servidor/);
+      expect((await envios.obtener(srv.servicioId))?.avisoCierre).toMatch(/avise a la oficina/);
+    }
     expect((await envios.obtener(srv.servicioId))?.cierre).toBe('CERRADO');
     expect((await archivos.listarPorInspeccion(srv.servicioId))[0].confirmed_at).not.toBeNull();
     expect(r.inspeccionId).toBeDefined();
@@ -185,6 +195,9 @@ describe.skipIf(!API || !SECRETO)('Sincronización contra la API real (GAF-111)'
   }
 
   it('atención en sede sin visita programada: todo llega al servidor y el mapa queda pendiente avisando el motivo', () => recorrido(false));
+
+  it('si el servidor no conoce un insumo del cierre, cierra igual sin él y deja el aviso', () =>
+    recorrido(false, { insumoDesconocido: true }));
 
   it.skipIf(!PG_CONTENEDOR)('con visita programada del servicio ese día: todo llega y el mapa se actualiza', () => recorrido(true));
 

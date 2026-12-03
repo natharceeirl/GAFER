@@ -247,6 +247,7 @@ export const MIGRACIONES: Migracion[] = [
           inspeccion_id TEXT,
           cierre TEXT NOT NULL DEFAULT 'SIN_SOLICITAR',
           cierre_payload_json TEXT,
+          aviso_cierre TEXT,
           intentos_cierre INTEGER NOT NULL DEFAULT 0,
           ultimo_error TEXT,
           actualizado_en TEXT NOT NULL

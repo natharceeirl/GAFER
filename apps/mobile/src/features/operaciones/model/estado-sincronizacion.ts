@@ -28,7 +28,9 @@ export function describirSincronizacion(r: ResultadoSincronizacionServicio | und
     case 'INSPECCION_CERRADA':
       return { tono: 'error', texto: 'El servicio ya está cerrado en el servidor: no admite más cambios.' };
     case 'CERRADO':
-      return { tono: 'ok', texto: 'Servicio cerrado y enviado a revisión.' };
+      return r.aviso
+        ? { tono: 'espera', texto: `Servicio cerrado y enviado a revisión. ${r.aviso}` }
+        : { tono: 'ok', texto: 'Servicio cerrado y enviado a revisión.' };
     case 'CIERRE_DENEGADO':
       return { tono: 'error', texto: r.error ?? MENSAJE_CIERRE_DENEGADO };
     case 'SESION_VENCIDA':

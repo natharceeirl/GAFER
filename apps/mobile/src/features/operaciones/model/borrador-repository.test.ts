@@ -551,6 +551,14 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
       tecnicoNombre: 'Juan Perez',
     });
     campo.observacionesLibre = 'Notas de campo que no deben perderse';
+    // Configuración del servicio recibida del servidor con la agenda.
+    await repo.guardar(servicioUuid, {
+      usuarioId: usuarioUuid,
+      configServicio: {
+        insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id],
+        equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[1].id],
+      },
+    });
     const acta: ActaServicioDrt = {
       servicioId: servicioUuid,
       clienteRazonSocial: 'ALICORP S.A.A.',
@@ -616,6 +624,45 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     expect(datosCierre?.equiposIds).toEqual([EQUIPOS_CATALOGO_SEMILLA[1].id]);
     expect(datosCierre?.consumos?.[0]).toMatchObject({ lote: 'L-1', cantidadUtilizada: 5, zonas: 'Almacén' });
     expect(await envios.listarCierresPendientes()).toEqual([servicioUuid]);
+    expect((await envios.obtener(servicioUuid))?.avisoCierre).toBeNull();
+  });
+
+  it('el cierre solo lleva insumos y equipos que vinieron del servidor; lo demás se omite con aviso', async () => {
+    const servicioUuid = 'd7777777-7777-4000-8000-000000000007';
+    const usuarioUuid = '33333333-3333-4000-8000-000000000007';
+    const insumoServidor = INSUMOS_CATALOGO_SEMILLA[1].id;
+    const equipoServidor = EQUIPOS_CATALOGO_SEMILLA[1].id;
+    // Configuración del servicio tal como llegó con la agenda: solo esto es conocido por el servidor.
+    await repo.guardar(servicioUuid, {
+      usuarioId: usuarioUuid,
+      configServicio: { insumosAutorizados: [insumoServidor], equiposAutorizados: [equipoServidor] },
+    });
+    const campo = crearFormularioCampo({
+      cliente: { razonSocial: 'ALICORP S.A.A.' },
+      sede: { nombre: 'PLANTA_CALLAO' },
+      servicio: { id: servicioUuid, tipo: 'DESINFECCION', insumosAutorizados: [insumoServidor, INSUMOS_CATALOGO_SEMILLA[2].id] },
+      tecnicoNombre: 'Juan Perez',
+    });
+    campo.metodos = ['Nebulización'];
+    campo.temperatura = '20';
+    campo.humedad = '70';
+    campo.viento = '10';
+    campo.estadoGeneral = 'Bueno';
+    campo.nivelInfestacion = 'Nulo';
+    campo.responsableNoDisponible = true;
+    // Un equipo del catálogo local de ejemplo, que el servidor no conoce.
+    campo.equipos = [equipoServidor, EQUIPOS_CATALOGO_SEMILLA[3].id];
+    campo.insumos = campo.insumos.map((i) => ({
+      ...i, aplicado: true, lote: 'L-1', vencimiento: '2027-10-01', cantidad: '5', unidad: 'l', zonas: 'Almacén',
+    }));
+    await repo.guardarCampo(campo, { usuarioId: usuarioUuid });
+
+    await repo.finalizarYEncolarCampo(campo, usuarioUuid);
+
+    const envio = await new EnviosServicioRepository().obtener(servicioUuid);
+    expect(envio?.datosCierre?.equiposIds).toEqual([equipoServidor]);
+    expect(envio?.datosCierre?.consumos?.map((c) => c.insumoId)).toEqual([insumoServidor]);
+    expect(envio?.avisoCierre).toBe('Insumos o equipos no registrados en el servidor; avise a la oficina.');
   });
 
   it('elimina el borrador de SQLite al limpiar o finalizar', async () => {

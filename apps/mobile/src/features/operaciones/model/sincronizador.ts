@@ -5,6 +5,7 @@ import { ApiError, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../s
 import type { ArchivosLocalRepository } from './archivos-local.repository';
 import { subirArchivosPendientes, type ClienteSubidaArchivos } from './archivos-uploader';
 import type { EnviosServicioRepository } from './envios-servicio.repository';
+import { AVISO_INSUMOS_NO_REGISTRADOS } from './formulario-campo';
 
 /** Lo que el sincronizador necesita del cliente HTTP (MobileApiClient lo cumple). */
 export interface ClienteSincronizacion extends ClienteSubidaArchivos {
@@ -45,6 +46,8 @@ export interface ResultadoSincronizacionServicio {
   archivosFallidos?: { fileId: string; error: string }[];
   conflictos?: number;
   error?: string;
+  /** Algo que el técnico debe saber aunque el envío terminó bien (por ejemplo, insumos no registrados). */
+  aviso?: string;
 }
 
 export interface DepsSincronizador {
@@ -179,8 +182,19 @@ async function cerrarSiCorresponde(
   }
   if (!deps.api.cerrarInspeccion) return resultado;
 
+  const cerrar = deps.api.cerrarInspeccion.bind(deps.api);
+  let aviso: string | undefined;
   try {
-    await deps.api.cerrarInspeccion(inspeccionId, deps.token, datosCierre);
+    try {
+      await cerrar(inspeccionId, deps.token, datosCierre);
+    } catch (error) {
+      // Cerrar la inspección importa más que los insumos: si el servidor rechaza los insumos o equipos (400), se
+      // cierra una vez sin ellos y queda el aviso para que la oficina los registre.
+      if (!(error instanceof ApiError && error.statusCode === 400 && tieneInsumosOEquipos(datosCierre))) throw error;
+      console.warn(`Cierre de ${inspeccionId} sin insumos/equipos: el servidor los rechazó (${error.message}).`);
+      await cerrar(inspeccionId, deps.token, null);
+      aviso = AVISO_INSUMOS_NO_REGISTRADOS;
+    }
   } catch (error) {
     if (error instanceof SesionVencidaError) throw error;
     if (error instanceof ApiError && error.statusCode === 403) {
@@ -190,8 +204,12 @@ async function cerrarSiCorresponde(
     await deps.envios.registrarFalloCierre(servicioId, mensaje(error));
     return { ...resultado, estado: 'ERROR', error: mensaje(error) };
   }
-  await deps.envios.marcarCerrado(servicioId);
-  return { ...resultado, estado: 'CERRADO' };
+  await deps.envios.marcarCerrado(servicioId, aviso);
+  return { ...resultado, estado: 'CERRADO', ...(aviso ? { aviso } : {}) };
+}
+
+function tieneInsumosOEquipos(datos: CerrarInspeccion | null): boolean {
+  return Boolean(datos && ((datos.consumos?.length ?? 0) > 0 || (datos.equiposIds?.length ?? 0) > 0));
 }
 
 /** Sincroniza todos los servicios con operaciones pendientes o con el cierre pendiente, uno por uno. */
