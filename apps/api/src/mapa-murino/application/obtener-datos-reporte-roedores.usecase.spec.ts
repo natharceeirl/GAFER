@@ -1,5 +1,6 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { EstacionVisitaEntrada } from '@gafer/contracts';
+import { ImagenPlanoRepositoryMemory } from '../infrastructure/imagen-plano.repository.memory';
 import { MapaRepositoryMemory } from '../infrastructure/mapa.repository.memory';
 import { CrearPlanoUseCase } from './crear-plano.usecase';
 import { ObtenerDatosReporteRoedoresUseCase } from './obtener-datos-reporte-roedores.usecase';
@@ -42,7 +43,17 @@ async function armar() {
   const terreno = { puntos: [{ x: 0, y: 0 }, { x: 320, y: 0 }, { x: 320, y: 256 }], cerrado: true };
   const planta = await crearPlano.ejecutar(PROYECTO, { nombre: 'Planta baja', ...terreno });
   const almacen = await crearPlano.ejecutar(PROYECTO, { nombre: 'Almacén', ...terreno });
-  return { repo, visita, registrar, planta, almacen, uc: new ObtenerDatosReporteRoedoresUseCase(repo), mapaWeb: new ObtenerMapaVisitaUseCase(repo) };
+  const imagenes = new ImagenPlanoRepositoryMemory();
+  return {
+    repo,
+    imagenes,
+    visita,
+    registrar,
+    planta,
+    almacen,
+    uc: new ObtenerDatosReporteRoedoresUseCase(repo, imagenes),
+    mapaWeb: new ObtenerMapaVisitaUseCase(repo),
+  };
 }
 
 describe('ObtenerDatosReporteRoedoresUseCase (GAF-63)', () => {
@@ -120,5 +131,49 @@ describe('ObtenerDatosReporteRoedoresUseCase (GAF-63)', () => {
     const sinVisitas = await uc.ejecutar(PROYECTO).catch((e) => e);
     expect(sinVisitas).toBeInstanceOf(ConflictException);
     expect(sinVisitas.message).toBe('El proyecto todavía no tiene visitas con estaciones registradas en su mapa murino');
+  });
+
+  describe('plano con imagen de fondo (GAF-101)', () => {
+    const subir = (imagenes: ImagenPlanoRepositoryMemory, planoId: string, n: number, vigenteDesde: string) =>
+      imagenes.agregarVersion(planoId, {
+        storageKey: `planos/${planoId}/0000000${n}-0000-4000-8000-000000000000.png`,
+        contentType: 'image/png',
+        tamanoBytes: 1024,
+        vigenteDesde,
+        subidaPor: 'supervisor',
+      });
+
+    it('congela la versión de la imagen que aplica a la visita y las posiciones de sus estaciones sobre ella', async () => {
+      const { imagenes, visita, registrar, planta, almacen, uc } = await armar();
+      const [v1, v2, v3] = [visita(1), visita(2), visita(3)];
+      await registrar(planta.id, v1, [nueva(A, 1), nueva(B, 2)]);
+      await registrar(planta.id, v2, [insp(A, 1, true), insp(B, 2, false)]);
+      await registrar(planta.id, v3, [insp(A, 1, true)]);
+      await subir(imagenes, planta.id, 1, '2026-02-02');
+      await imagenes.ubicarEnVigente(planta.id, A, { x: 0.1, y: 0.2 });
+      await subir(imagenes, planta.id, 2, '2026-02-03');
+      await imagenes.ubicarEnVigente(planta.id, A, { x: 0.5, y: 0.5 });
+      await imagenes.ubicarEnVigente(planta.id, B, { x: 0.9, y: 0.9 });
+
+      const enV2 = (await uc.ejecutar(PROYECTO, v2)).planos[0];
+      expect(enV2.imagen).toEqual({
+        version: 1,
+        storageKey: `planos/${planta.id}/00000001-0000-4000-8000-000000000000.png`,
+        contentType: 'image/png',
+        vigenteDesde: '2026-02-02',
+        ubicaciones: [{ estacionId: A, posicion: { x: 0.1, y: 0.2 } }],
+      });
+
+      // B se retiró en la tercera visita: su ubicación sobre la imagen no viaja en el reporte.
+      const enV3 = (await uc.ejecutar(PROYECTO, v3)).planos[0];
+      expect(enV3.imagen).toMatchObject({ version: 2, vigenteDesde: '2026-02-03', ubicaciones: [{ estacionId: A, posicion: { x: 0.5, y: 0.5 } }] });
+
+      // Una visita anterior a la primera imagen se ve con la primera.
+      expect((await uc.ejecutar(PROYECTO, v1)).planos[0].imagen).toMatchObject({ version: 1 });
+
+      await registrar(almacen.id, v3, [nueva(C, 1)]);
+      const sinImagen = (await uc.ejecutar(PROYECTO, v3)).planos.find((p) => p.planoId === almacen.id);
+      expect(sinImagen?.imagen).toBeNull();
+    });
   });
 });

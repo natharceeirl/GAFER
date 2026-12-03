@@ -1,5 +1,5 @@
 import { HISTORIAL_REPORTE_ROEDORES } from '@gafer/contracts';
-import type { PlanoReporteRoedores, ReporteRoedores } from '@gafer/contracts';
+import type { ImagenPlanoReporteRoedores, PlanoReporteRoedores, ReporteRoedores } from '@gafer/contracts';
 import { estadoDelMapa, irradiacionDelMapa, resumenDelMapa, type VisitaMapa } from './mapa';
 import { claveDeOrden } from './registro-visita';
 
@@ -21,8 +21,19 @@ export interface VisitaParaReporte extends VisitaMapa {
   hora: string;
 }
 
-/** Mapa del plano al cierre de la visita, o `null` si el plano no tuvo estaciones registradas en ella. */
-export function planoDelReporte(plano: PlanoParaReporte, historial: readonly VisitaMapa[], visitaId: string): PlanoReporteRoedores | null {
+/** Versión de la imagen del plano que aplica a la visita (GAF-101), con todas sus estaciones ubicadas. */
+export type ImagenParaReporte = ImagenPlanoReporteRoedores;
+
+/**
+ * Mapa del plano al cierre de la visita, o `null` si el plano no tuvo estaciones registradas en ella. Con imagen, solo
+ * se conservan las ubicaciones de las estaciones presentes en el reporte.
+ */
+export function planoDelReporte(
+  plano: PlanoParaReporte,
+  historial: readonly VisitaMapa[],
+  visitaId: string,
+  imagen: ImagenParaReporte | null = null,
+): PlanoReporteRoedores | null {
   const indice = historial.findIndex((v) => v.id === visitaId);
   if (indice < 0) return null;
   const estaciones = estadoDelMapa(historial, indice).sort((a, b) => a.estacion.numero - b.estacion.numero);
@@ -38,6 +49,19 @@ export function planoDelReporte(plano: PlanoParaReporte, historial: readonly Vis
     })),
     resumen: resumenDelMapa(estaciones, historial, indice),
     irradiacion: irradiacionDelMapa(estaciones).map(({ planoId: _plano, ...resto }) => resto),
+    imagen: imagen ? imagenDelReporte(imagen, new Set(estaciones.map((e) => e.estacion.id))) : null,
+  };
+}
+
+function imagenDelReporte(imagen: ImagenParaReporte, presentes: ReadonlySet<string>): ImagenPlanoReporteRoedores {
+  return {
+    version: imagen.version,
+    storageKey: imagen.storageKey,
+    contentType: imagen.contentType,
+    vigenteDesde: imagen.vigenteDesde,
+    ubicaciones: imagen.ubicaciones
+      .filter((u) => presentes.has(u.estacionId))
+      .map((u) => ({ estacionId: u.estacionId, posicion: { x: u.posicion.x, y: u.posicion.y } })),
   };
 }
 
@@ -57,12 +81,12 @@ export function ultimaVisitaConRegistro(historiales: ReadonlyArray<readonly Visi
 export function reporteRoedores(datos: {
   proyectoId: string;
   visita: { id: string; fecha: string };
-  planos: ReadonlyArray<{ plano: PlanoParaReporte; historial: readonly VisitaMapa[] }>;
+  planos: ReadonlyArray<{ plano: PlanoParaReporte; historial: readonly VisitaMapa[]; imagen?: ImagenParaReporte | null }>;
 }): ReporteRoedores | null {
   const conRegistro: PlanoReporteRoedores[] = [];
   const sinRegistro: string[] = [];
-  for (const { plano, historial } of datos.planos) {
-    const delReporte = planoDelReporte(plano, historial, datos.visita.id);
+  for (const { plano, historial, imagen } of datos.planos) {
+    const delReporte = planoDelReporte(plano, historial, datos.visita.id, imagen ?? null);
     if (delReporte) conRegistro.push(delReporte);
     else sinRegistro.push(plano.nombre);
   }

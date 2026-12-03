@@ -1,5 +1,6 @@
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
+import { deflateSync } from 'zlib';
 import { estadoDelMapa, reporteRoedores, type DatosInformePdf, type EventoEstacion, type VisitaMapa } from '@gafer/api';
 import type { InspeccionRegistrada, ReporteRoedores } from '@gafer/contracts';
 import { COLORES_AURA, COLORES_ICONO, PdfkitReporteRoedoresRenderer } from './reporte-roedores.renderer';
@@ -124,6 +125,80 @@ async function coloresDeRelleno(buffer: Buffer): Promise<Set<string>> {
   return colores;
 }
 
+/** PNG RGB de `ancho` x `alto` píxeles, armado a mano para no depender de archivos binarios en el repositorio. */
+function png(ancho: number, alto: number): Buffer {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (buf: Buffer) => {
+    let c = 0xffffffff;
+    for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const trozo = (tipo: string, datos: Buffer) => {
+    const largo = Buffer.alloc(4);
+    largo.writeUInt32BE(datos.length);
+    const cuerpo = Buffer.concat([Buffer.from(tipo), datos]);
+    const suma = Buffer.alloc(4);
+    suma.writeUInt32BE(crc(cuerpo));
+    return Buffer.concat([largo, cuerpo, suma]);
+  };
+  const cabecera = Buffer.alloc(13);
+  cabecera.writeUInt32BE(ancho, 0);
+  cabecera.writeUInt32BE(alto, 4);
+  cabecera[8] = 8;
+  cabecera[9] = 2;
+  const fila = Buffer.concat([Buffer.from([0]), Buffer.alloc(ancho * 3, 0xd0)]);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    trozo('IHDR', cabecera),
+    trozo('IDAT', deflateSync(Buffer.concat(Array.from({ length: alto }, () => fila)))),
+    trozo('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+/** Cada imagen dibujada en el PDF, con el ancho y el alto con que se pintó (matriz `cm` previa al `Do`). */
+async function imagenesDibujadas(buffer: Buffer): Promise<Array<{ ancho: number; alto: number }>> {
+  const documento = await abrir(buffer);
+  const imagenes: Array<{ ancho: number; alto: number }> = [];
+  for (let n = 1; n <= documento.numPages; n++) {
+    const { fnArray, argsArray } = await (await documento.getPage(n)).getOperatorList();
+    let ultima: number[] = [1, 0, 0, 1, 0, 0];
+    fnArray.forEach((fn: number, i: number) => {
+      if (fn === pdfjs.OPS.transform) ultima = argsArray[i];
+      if (fn === pdfjs.OPS.paintImageXObject) imagenes.push({ ancho: Math.abs(ultima[0]), alto: Math.abs(ultima[3]) });
+    });
+  }
+  return imagenes;
+}
+
+/** El reporte del fixture con la imagen del plano congelada: E1 y E2 ubicadas sobre ella, E3 y E4 sin ubicar. */
+function reporteConImagen(): ReporteRoedores {
+  const base = reporte();
+  const [planta, ...resto] = base.planos;
+  return {
+    ...base,
+    planos: [
+      {
+        ...planta,
+        imagen: {
+          version: 2,
+          storageKey: 'planos/plano-1/imagen.png',
+          contentType: 'image/png',
+          vigenteDesde: '2026-03-01',
+          ubicaciones: [
+            { estacionId: 'e1', posicion: { x: 0.2, y: 0.3 } },
+            { estacionId: 'e2', posicion: { x: 0.7, y: 0.6 } },
+          ],
+        },
+      },
+      ...resto,
+    ],
+  };
+}
+
 const AURA_TEXTO: Record<string, string> = { SIN_COLOR: 'Sin aura', VERDE: 'Verde', AMARILLO: 'Amarillo', NARANJA: 'Naranja', ROJO: 'Rojo' };
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -226,5 +301,57 @@ describe('PdfkitReporteRoedoresRenderer (GAF-63)', () => {
 
   it('sin datos de reporte de roedores no renderiza (no es un reporte de roedores)', async () => {
     await expect(renderer.renderizar(datosBase({ reporteRoedores: null }))).rejects.toThrow(/no tiene datos de reporte de roedores/);
+  });
+
+  describe('plano con imagen de fondo (GAF-101)', () => {
+    it('dibuja la imagen congelada como fondo, ajustada al área del mapa sin deformarla, con el aura y las leyendas', async () => {
+      const pdfConImagen = await renderer.renderizar(datosBase({ reporteRoedores: reporteConImagen(), imagenesPlanos: { 'plano-1': png(40, 20) } }));
+      const imagenes = await imagenesDibujadas(pdfConImagen);
+      expect(imagenes).toHaveLength(1);
+      expect(imagenes[0].ancho / imagenes[0].alto).toBeCloseTo(2, 3);
+
+      const { texto: t } = await leer(pdfConImagen);
+      expect(t).toContain('Ícono: estado de la última inspección');
+      expect(t).toContain('Aura: tendencia de las últimas 4 inspecciones');
+      expect(t).toMatch(/E-1 Cebo raticida Con consumo Rojo/);
+      expect(t).toContain('Historial de consumo');
+      expect(t).not.toContain('Imagen del plano no disponible');
+
+      const colores = await coloresDeRelleno(pdfConImagen);
+      expect(colores).toContain(COLORES_AURA.ROJO);
+      expect(colores).toContain(COLORES_ICONO.ROJO);
+    });
+
+    it('lista bajo el plano las estaciones que no tienen posición sobre la imagen', async () => {
+      const pdfConImagen = await renderer.renderizar(datosBase({ reporteRoedores: reporteConImagen(), imagenesPlanos: { 'plano-1': png(40, 20) } }));
+      const { texto: t } = await leer(pdfConImagen);
+      expect(t).toContain('Estaciones sin ubicar en la imagen: E-3, E-4');
+    });
+
+    it('sin los bytes de la imagen, dibuja la cuadrícula y lo indica con una nota', async () => {
+      const sinBytes = await renderer.renderizar(datosBase({ reporteRoedores: reporteConImagen(), imagenesPlanos: {} }));
+      expect(await imagenesDibujadas(sinBytes)).toHaveLength(0);
+      const { texto: t } = await leer(sinBytes);
+      expect(t).toContain('Imagen del plano no disponible');
+      expect(t).not.toContain('sin ubicar en la imagen');
+      expect(t).toContain('Ícono: estado de la última inspección');
+    });
+
+    it('con bytes que no se pueden abrir como imagen, también vuelve a la cuadrícula con la nota', async () => {
+      const rota = Buffer.concat([png(4, 4).subarray(0, 8), Buffer.from('basura')]);
+      const conRota = await renderer.renderizar(datosBase({ reporteRoedores: reporteConImagen(), imagenesPlanos: { 'plano-1': rota } }));
+      expect(await imagenesDibujadas(conRota)).toHaveLength(0);
+      expect((await leer(conRota)).texto).toContain('Imagen del plano no disponible');
+    });
+
+    it('un reporte congelado antes de GAF-101 (sin imagen en sus planos) sigue dibujándose sobre la cuadrícula, sin nota', async () => {
+      const antiguo = reporte();
+      for (const p of antiguo.planos) delete (p as { imagen?: unknown }).imagen;
+      const pdfAntiguo = await renderer.renderizar(datosBase({ reporteRoedores: antiguo }));
+      expect(await imagenesDibujadas(pdfAntiguo)).toHaveLength(0);
+      const { texto: t } = await leer(pdfAntiguo);
+      expect(t).toContain('Planta baja');
+      expect(t).not.toContain('Imagen del plano no disponible');
+    });
   });
 });

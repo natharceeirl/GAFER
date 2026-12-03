@@ -5,8 +5,10 @@ import type {
   ColorAura,
   ColorIcono,
   EstacionReporteRoedores,
+  ImagenPlanoReporteRoedores,
   InspeccionRegistrada,
   PlanoReporteRoedores,
+  PosicionEnImagen,
   Punto,
   ReporteRoedores,
   TipoEstacion,
@@ -44,6 +46,12 @@ const RADIO_ESTACION = 10;
 const RADIO_AURA = 17;
 /** Opacidad del halo propio de cada estación (igual que el lienzo web). */
 const OPACIDAD_HALO = 0.28;
+/**
+ * Sobre la imagen del plano (GAF-101) no hay escala del terreno: como en la web, la estación mide lo mismo con
+ * cualquier imagen. Una unidad del plano se dibuja como un píxel CSS (0,75 pt): la estación queda del tamaño de la web
+ * (22 px) y el mapa de calor conserva su radio de irradiación.
+ */
+const ESCALA_SOBRE_IMAGEN = 0.75;
 
 const TEXTO_AURA: Record<ColorAura, string> = { SIN_COLOR: 'Sin aura', VERDE: 'Verde', AMARILLO: 'Amarillo', NARANJA: 'Naranja', ROJO: 'Rojo' };
 const NIVELES: ColorAura[] = ['SIN_COLOR', 'VERDE', 'AMARILLO', 'NARANJA', 'ROJO'];
@@ -60,7 +68,7 @@ const SIN_DATO = '—';
 
 /**
  * Reporte de Inspección de Roedores (GAF-63) con pdfkit, dibujado en vectores (sin navegador). Por cada plano: el mapa
- * murino sobre su cuadrícula, el mapa de calor (aura de las últimas 4 inspecciones con irradiación, igual que el lienzo
+ * murino sobre su cuadrícula o sobre la imagen del plano (GAF-101), el mapa de calor (aura de las últimas 4 inspecciones con irradiación, igual que el lienzo
  * web), las leyendas del ícono y del aura por separado, las estaciones y el historial de consumo; al inicio, el resumen.
  *
  * Usa solo los datos congelados al crear el reporte (`datos.reporteRoedores`), nunca el mapa vivo. El modelo oficial del
@@ -87,7 +95,7 @@ export class PdfkitReporteRoedoresRenderer implements PdfRendererPort {
       try {
         encabezado(doc, datos, reporte);
         resumen(doc, reporte);
-        for (const plano of reporte.planos) dibujarPlano(doc, plano);
+        for (const plano of reporte.planos) dibujarPlano(doc, plano, datos.imagenesPlanos?.[plano.planoId]);
         numerarPaginas(doc, datos.documento.codigo);
         doc.end();
       } catch (error) {
@@ -177,13 +185,25 @@ function resumen(doc: Doc, r: ReporteRoedores): void {
 // Plano: mapa, mapa de calor, leyendas, estaciones e historial
 // ---------------------------------------------------------------------------
 
-function dibujarPlano(doc: Doc, plano: PlanoReporteRoedores): void {
-  // El mapa y sus leyendas van juntos en la misma hoja.
-  if (doc.y + 40 + ALTO_MAPA + 90 > BAJO_MARGEN) doc.addPage();
+function dibujarPlano(doc: Doc, plano: PlanoReporteRoedores, bytesImagen: Buffer | undefined): void {
+  // El mapa, su nota y sus leyendas van juntos en la misma hoja.
+  if (doc.y + 40 + ALTO_MAPA + 110 > BAJO_MARGEN) doc.addPage();
   titulo(doc, `Plano: ${plano.nombre}`);
   const y = doc.y + 2;
-  mapa(doc, plano, { x: MARGEN, y, ancho: ANCHO_UTIL, alto: ALTO_MAPA });
-  doc.y = y + ALTO_MAPA + 10;
+  const marco = { x: MARGEN, y, ancho: ANCHO_UTIL, alto: ALTO_MAPA };
+  const imagen = plano.imagen && bytesImagen ? abrirImagen(doc, bytesImagen) : null;
+  if (plano.imagen && imagen) {
+    const alto = mapaConImagen(doc, plano, plano.imagen, imagen, marco);
+    doc.y = y + alto + 6;
+    const ubicadas = new Set(plano.imagen.ubicaciones.map((u) => u.estacionId));
+    const sinUbicar = plano.estaciones.filter((e) => !ubicadas.has(e.estacion.id)).map((e) => `E-${e.estacion.numero}`);
+    if (sinUbicar.length > 0) nota(doc, `Estaciones sin ubicar en la imagen: ${sinUbicar.join(', ')}`);
+  } else {
+    mapa(doc, plano, marco);
+    doc.y = y + ALTO_MAPA + 6;
+    if (plano.imagen) nota(doc, 'Imagen del plano no disponible: las estaciones se muestran sobre la cuadrícula.');
+  }
+  doc.y += 4;
   leyendas(doc);
 
   titulo(doc, 'Estaciones');
@@ -265,7 +285,7 @@ function mapa(doc: Doc, plano: PlanoReporteRoedores, marco: Marco): void {
   doc.save().rect(marco.x, marco.y, marco.ancho, marco.alto).fill(PAPEL).restore();
   doc.save();
   doc.rect(marco.x, marco.y, marco.ancho, marco.alto).clip();
-  fondoDelPlano(doc, plano, e);
+  fondoDelPlano(doc, e);
 
   const poligono = plano.puntos.map((p) => e.a(p)).map((p) => [p.x, p.y] as [number, number]);
   const cerrado = plano.cerrado && poligono.length >= 3;
@@ -275,16 +295,7 @@ function mapa(doc: Doc, plano: PlanoReporteRoedores, marco: Marco): void {
     // superponen el color se intensifica. Recortado al terreno, igual que el lienzo web.
     doc.save();
     doc.polygon(...poligono).clip();
-    for (const h of plano.irradiacion) {
-      if (h.colorAura === 'SIN_COLOR') continue;
-      const color = COLORES_AURA[h.colorAura];
-      const c = e.a(h.posicion);
-      const radio = h.radio * e.s;
-      const gradiente = doc.radialGradient(c.x, c.y, 0, c.x, c.y, radio);
-      gradiente.stop(0, color, h.intensidad);
-      gradiente.stop(1, color, 0);
-      doc.circle(c.x, c.y, radio).fill(gradiente);
-    }
+    mapaDeCalor(doc, plano.irradiacion.map((h) => ({ ...h, centro: e.a(h.posicion) })), e.s);
     doc.restore();
   }
   if (poligono.length >= 2) {
@@ -297,31 +308,116 @@ function mapa(doc: Doc, plano: PlanoReporteRoedores, marco: Marco): void {
     doc.restore();
   }
 
-  const k = Math.max(e.s, 0.55);
-  for (const est of plano.estaciones) {
-    const c = e.a(est.posicion);
-    if (est.estacion.colorAura !== 'SIN_COLOR') {
-      doc.save().circle(c.x, c.y, RADIO_AURA * k).fillOpacity(OPACIDAD_HALO).fill(COLORES_AURA[est.estacion.colorAura]).restore();
-    }
-    doc.save();
-    formaEstacion(doc, c, RADIO_ESTACION * k, est.estacion.tipoEstacion);
-    doc.lineWidth(2 * k).fillAndStroke(PAPEL, COLORES_ICONO[est.estacion.colorIcono]);
-    doc.restore();
-    const tamano = Math.max(6, 8 * k);
-    doc.font('Helvetica-Bold').fontSize(tamano).fillColor(TINTA);
-    doc.text(String(est.estacion.numero), c.x - 15, c.y - tamano / 2 + 0.5, { width: 30, align: 'center', lineBreak: false });
-  }
+  estacionesEn(doc, plano.estaciones.map((est) => ({ estacion: est.estacion, centro: e.a(est.posicion) })), Math.max(e.s, 0.55));
   doc.restore();
   doc.save().rect(marco.x, marco.y, marco.ancho, marco.alto).lineWidth(0.6).strokeColor(COLOR_LINEA).stroke().restore();
 }
 
+/** Imagen abierta por pdfkit (`openImage`): ancho y alto del archivo, antes de aplicar la orientación EXIF. */
+interface ImagenAbierta {
+  width: number;
+  height: number;
+  orientation?: number;
+}
+
+/** pdfkit abre y dibuja una imagen ya abierta, pero sus tipos no lo declaran. */
+type DocConImagenes = {
+  openImage(src: Buffer): ImagenAbierta;
+  image(src: ImagenAbierta, x: number, y: number, opciones: { width: number; height: number }): unknown;
+};
+
+/** Abre los bytes como imagen; `null` si pdfkit no los puede interpretar (el plano vuelve a la cuadrícula). */
+function abrirImagen(doc: Doc, bytes: Buffer): ImagenAbierta | null {
+  try {
+    const imagen = (doc as unknown as DocConImagenes).openImage(bytes);
+    return imagen.width > 0 && imagen.height > 0 ? imagen : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Fondo del plano. Hoy los planos son de cuadrícula: se dibuja la cuadrícula de 32 unidades, igual que el lienzo web.
- * Punto de extensión (GAF-101, planos con imagen): para dibujar la imagen hay que congelar en el reporte la versión que
- * aplica a la visita (clave y ubicaciones relativas 0 a 1 de cada estación), leer sus bytes al armar el PDF y ubicar las
- * estaciones con esas posiciones relativas, como el lienzo web; la cuadrícula queda como respaldo.
+ * Plano con imagen de fondo (GAF-101), como `PlanoConImagen` de la web: la imagen ocupa el ancho disponible sin
+ * deformarse (a lo sumo el alto del mapa) y cada estación se ubica con su posición relativa a la imagen (0 a 1). El
+ * mapa de calor irradia desde esas mismas posiciones, recortado a la imagen. Devuelve el alto dibujado.
  */
-function fondoDelPlano(doc: Doc, _plano: PlanoReporteRoedores, e: Escala): void {
+function mapaConImagen(doc: Doc, plano: PlanoReporteRoedores, congelada: ImagenPlanoReporteRoedores, imagen: ImagenAbierta, marco: Marco): number {
+  // pdfkit gira la imagen según su orientación EXIF (como el navegador): se ajusta con las medidas ya giradas.
+  const girada = (imagen.orientation ?? 1) > 4;
+  const anchoImagen = girada ? imagen.height : imagen.width;
+  const altoImagen = girada ? imagen.width : imagen.height;
+  const escala = Math.min(marco.ancho / anchoImagen, marco.alto / altoImagen);
+  const ancho = anchoImagen * escala;
+  const alto = altoImagen * escala;
+  const x = marco.x + (marco.ancho - ancho) / 2;
+  const y = marco.y;
+  const a = (p: PosicionEnImagen): Punto => ({ x: x + p.x * ancho, y: y + p.y * alto });
+  const posiciones = new Map(congelada.ubicaciones.map((u) => [u.estacionId, u.posicion]));
+
+  doc.save();
+  doc.rect(x, y, ancho, alto).clip();
+  (doc as unknown as DocConImagenes).image(imagen, x, y, { width: ancho, height: alto });
+  mapaDeCalor(
+    doc,
+    plano.irradiacion.flatMap((h) => {
+      const posicion = posiciones.get(h.estacionId);
+      return posicion ? [{ ...h, centro: a(posicion) }] : [];
+    }),
+    ESCALA_SOBRE_IMAGEN,
+  );
+  estacionesEn(
+    doc,
+    plano.estaciones.flatMap((est) => {
+      const posicion = posiciones.get(est.estacion.id);
+      return posicion ? [{ estacion: est.estacion, centro: a(posicion) }] : [];
+    }),
+    ESCALA_SOBRE_IMAGEN,
+  );
+  doc.restore();
+  doc.save().rect(x, y, ancho, alto).lineWidth(0.6).strokeColor(COLOR_LINEA).stroke().restore();
+  return alto;
+}
+
+type IrradiacionDibujada = PlanoReporteRoedores['irradiacion'][number] & { centro: Punto };
+
+/**
+ * Mapa de calor (§5.4): cada estación con aura irradia un halo que se desvanece con la distancia; donde dos se
+ * superponen el color se intensifica. `escala` pasa el radio (unidades del plano) a puntos.
+ */
+function mapaDeCalor(doc: Doc, irradiacion: readonly IrradiacionDibujada[], escala: number): void {
+  for (const h of irradiacion) {
+    if (h.colorAura === 'SIN_COLOR') continue;
+    const color = COLORES_AURA[h.colorAura];
+    const c = h.centro;
+    const radio = h.radio * escala;
+    const gradiente = doc.radialGradient(c.x, c.y, 0, c.x, c.y, radio);
+    gradiente.stop(0, color, h.intensidad);
+    gradiente.stop(1, color, 0);
+    doc.circle(c.x, c.y, radio).fill(gradiente);
+  }
+}
+
+/** Ícono de cada estación (forma por tipo, borde por la última inspección), su halo de aura y su número. */
+function estacionesEn(doc: Doc, estaciones: ReadonlyArray<{ estacion: EstacionReporteRoedores['estacion']; centro: Punto }>, k: number): void {
+  for (const { estacion, centro: c } of estaciones) {
+    if (estacion.colorAura !== 'SIN_COLOR') {
+      doc.save().circle(c.x, c.y, RADIO_AURA * k).fillOpacity(OPACIDAD_HALO).fill(COLORES_AURA[estacion.colorAura]).restore();
+    }
+    doc.save();
+    formaEstacion(doc, c, RADIO_ESTACION * k, estacion.tipoEstacion);
+    doc.lineWidth(2 * k).fillAndStroke(PAPEL, COLORES_ICONO[estacion.colorIcono]);
+    doc.restore();
+    const tamano = Math.max(6, 8 * k);
+    doc.font('Helvetica-Bold').fontSize(tamano).fillColor(TINTA);
+    doc.text(String(estacion.numero), c.x - 15, c.y - tamano / 2 + 0.5, { width: 30, align: 'center', lineBreak: false });
+  }
+}
+
+/**
+ * Fondo de un plano sin imagen (o cuya imagen no se pudo leer): la cuadrícula de 32 unidades, igual que el lienzo web.
+ * Los planos con imagen (GAF-101) se dibujan en `mapaConImagen`.
+ */
+function fondoDelPlano(doc: Doc, e: Escala): void {
   doc.save().lineWidth(0.5).strokeColor(COLOR_CUADRICULA).strokeOpacity(0.5);
   for (let x = e.minX; x <= e.maxX; x += TAMANO_CUADRICULA) {
     const a = e.a({ x, y: e.minY });

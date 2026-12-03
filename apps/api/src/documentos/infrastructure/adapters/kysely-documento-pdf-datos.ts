@@ -16,6 +16,7 @@ import {
   personalDesdeInspeccion,
 } from '../../domain/contenido-pdf-inspeccion';
 import { interpretarFirma, esImagenFirma } from '../../domain/firma-imagen';
+import { imagenesDelReporteRoedores } from '../../domain/imagenes-reporte-roedores';
 import {
   ALMACEN_PDF,
   AlmacenPdfPort,
@@ -27,6 +28,8 @@ import {
   FotoPdf,
   InspeccionPdf,
   InsumoPdf,
+  LECTOR_ANEXOS,
+  LectorAnexosPort,
   PersonalPdf,
   ServicioPdf,
 } from '../../domain/ports/pdf.ports';
@@ -89,6 +92,8 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     @Inject(KYSELY_DATABASE) private readonly db: Kysely<GaferDatabase>,
     @Inject(ALMACEN_PDF) private readonly almacen: AlmacenPdfPort,
     @Optional() @Inject(REPORTE_ROEDORES_REPOSITORY) private readonly reportesRoedores?: ReporteRoedoresRepository,
+    // GAF-101: la imagen de fondo de los planos del reporte de roedores se lee con el mismo tope por partes que los anexos.
+    @Optional() @Inject(LECTOR_ANEXOS) private readonly lector?: LectorAnexosPort,
   ) {}
 
   /**
@@ -346,6 +351,8 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
 
     // GAF-63: un reporte de roedores lleva los datos del mapa congelados al crearlo, no el mapa vivo.
     const reporteRoedores = doc.tipo === 'REPORTE' && this.reportesRoedores ? await this.reportesRoedores.buscar(doc.id) : null;
+    const imagenesPlanos =
+      reporteRoedores && this.lector ? await imagenesDelReporteRoedores(reporteRoedores, this.lector, (m) => this.logger.warn(m)) : {};
 
     const datosInspeccion: InspeccionPdf | null = inspeccion
       ? { codigo: inspeccion.codigo_inspeccion, fechaEjecucion: inspeccion.fecha_ejecucion, horaInicio: inspeccion.hora_inicio, horaFin: inspeccion.hora_fin }
@@ -386,6 +393,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       fotosPendientes: fotos.pendientes,
       anexos,
       reporteRoedores,
+      imagenesPlanos,
     };
   }
 }
