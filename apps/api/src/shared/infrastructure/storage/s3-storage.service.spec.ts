@@ -51,6 +51,37 @@ describe('S3StorageService.obtenerBufferLimitado: lectura con tope de bytes (GAF
   });
 });
 
+describe('S3StorageService.existeObjeto: ¿llegó el archivo? (GAF-39)', () => {
+  function conSend(send: jest.Mock) {
+    const servicio = new S3StorageService();
+    (servicio as unknown as { client: { send: jest.Mock } }).client = { send };
+    return servicio;
+  }
+
+  it('consulta solo la cabecera del objeto y responde true si existe', async () => {
+    const send = jest.fn(async (_comando: unknown) => ({ ContentLength: 10 }));
+    expect(await conSend(send).existeObjeto('inspections/INS_x/photos/a.jpg')).toBe(true);
+    const comando = send.mock.calls[0][0] as { constructor: { name: string }; input: { Key: string } };
+    expect(comando.constructor.name).toBe('HeadObjectCommand');
+    expect(comando.input.Key).toBe('inspections/INS_x/photos/a.jpg');
+  });
+
+  it('un objeto inexistente (NotFound o 404) responde false; otro error se propaga', async () => {
+    const noEncontrado = jest.fn(async () => {
+      throw Object.assign(new Error('NotFound'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } });
+    });
+    expect(await conSend(noEncontrado).existeObjeto('k')).toBe(false);
+    const solo404 = jest.fn(async () => {
+      throw Object.assign(new Error('Unknown'), { name: 'Unknown', $metadata: { httpStatusCode: 404 } });
+    });
+    expect(await conSend(solo404).existeObjeto('k')).toBe(false);
+    const caido = jest.fn(async () => {
+      throw new Error('conexión rechazada');
+    });
+    await expect(conSend(caido).existeObjeto('k')).rejects.toThrow('conexión rechazada');
+  });
+});
+
 describe('S3StorageService: configuración del endpoint (GAF-110)', () => {
   const original = process.env.MINIO_ENDPOINT;
 

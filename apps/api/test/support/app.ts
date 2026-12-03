@@ -16,6 +16,7 @@ import { KYSELY_DATABASE } from '../../src/database/database.module';
 import { DomainExceptionFilter } from '../../src/shared/infrastructure/filters/domain-exception.filter';
 import { ALMACEN_PDF, COLA_PDF } from '../../src/documentos/domain/ports/pdf.ports';
 import { AlmacenPdfMemory, ColaPdfMemory } from '../../src/documentos/infrastructure/pdf.memory';
+import { ARCHIVO_ALMACENADO } from '../../src/shared/ports/archivo-almacenado.port';
 import { TEST_DATABASE_URL } from './config';
 
 export interface TestApp {
@@ -38,6 +39,9 @@ export async function createTestApp(): Promise<TestApp> {
     .overrideProvider(COLA_PDF)
     .useValue(cola)
     .overrideProvider(ALMACEN_PDF)
+    .useValue(almacen)
+    // GAF-39: la llegada de fotos y firmas se comprueba en el mismo almacenamiento en memoria.
+    .overrideProvider(ARCHIVO_ALMACENADO)
     .useValue(almacen)
     .compile();
   const app = moduleRef.createNestApplication({ logger: false });

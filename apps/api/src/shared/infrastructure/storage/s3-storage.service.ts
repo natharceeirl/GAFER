@@ -4,6 +4,7 @@ import {
   PutObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  HeadObjectCommand,
   CreateBucketCommand,
   NoSuchKey,
 } from '@aws-sdk/client-s3';
@@ -137,6 +138,21 @@ export class S3StorageService implements OnApplicationBootstrap {
     });
 
     await this.client.send(command);
+  }
+
+  /**
+   * ¿Existe el objeto? Solo pide la cabecera (HEAD), sin descargar el archivo (GAF-39: llegada de una foto o firma).
+   * Un error que no sea "no existe" se propaga: quien llama decide si lo trata como pendiente.
+   */
+  async existeObjeto(key: string): Promise<boolean> {
+    try {
+      await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+      return true;
+    } catch (error) {
+      const { name, $metadata } = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+      if (name === 'NotFound' || name === 'NoSuchKey' || $metadata?.httpStatusCode === 404) return false;
+      throw error;
+    }
   }
 
   /** Descarga un objeto completo en memoria (PDF). Devuelve `null` si la clave no existe. */

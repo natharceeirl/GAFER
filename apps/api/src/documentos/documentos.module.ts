@@ -25,6 +25,9 @@ import { KyselyInspeccionOrigen } from './infrastructure/adapters/kysely-inspecc
 import { ConsultarObservacionesInspeccionUseCase } from './application/consultar-observaciones-inspeccion.usecase';
 import { ReabrirDocumentoUseCase } from './application/reabrir-documento.usecase';
 import { ObtenerPdfVersionDocumentoUseCase } from './application/obtener-pdf-version-documento.usecase';
+import { VerificarEvidenciasUseCase } from './application/verificar-evidencias.usecase';
+import { EVIDENCIAS_INSPECCION } from './domain/ports/evidencias-inspeccion.port';
+import { KyselyEvidenciasInspeccion } from './infrastructure/adapters/kysely-evidencias-inspeccion';
 
 @Module({
   controllers: [DocumentosController],
@@ -39,6 +42,9 @@ import { ObtenerPdfVersionDocumentoUseCase } from './application/obtener-pdf-ver
     ConsultarObservacionesInspeccionUseCase,
     ReabrirDocumentoUseCase,
     ObtenerPdfVersionDocumentoUseCase,
+    // GAF-39: fotos y firmas pendientes de llegar (detalle del documento y bloqueo de la aprobación).
+    VerificarEvidenciasUseCase,
+    { provide: EVIDENCIAS_INSPECCION, useClass: KyselyEvidenciasInspeccion },
     { provide: INSPECCION_ORIGEN, useClass: KyselyInspeccionOrigen },
     { provide: DOCUMENTO_PDF_DATOS, useClass: KyselyDocumentoPdfDatos },
     { provide: ALMACEN_PDF, useClass: AlmacenPdfS3 },

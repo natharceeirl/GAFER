@@ -15,6 +15,7 @@ import {
   CrearServicioContratadoDto,
   GenerarDownloadUrlDto,
   GenerarUploadUrlDto,
+  ConfirmarEvidenciaDto,
 } from './mantenimiento.dto';
 import { rutasRechazadas, validarDto } from '../../../shared/infrastructure/dto/validar-dto.spec-helper';
 
@@ -252,6 +253,14 @@ describe('GenerarUploadUrlDto y GenerarDownloadUrlDto', () => {
   it('rechazan una clave vacía', () => {
     expect(rutasRechazadas(GenerarUploadUrlDto, { key: '' })).toEqual(['key']);
     expect(rutasRechazadas(GenerarDownloadUrlDto, { key: '' })).toEqual(['key']);
+  });
+});
+
+describe('ConfirmarEvidenciaDto (GAF-39)', () => {
+  it('acepta la clave de una foto o firma y rechaza otra clave', () => {
+    const key = 'inspections/INS_11111111-2222-4333-8444-555555555555/photos/PH_a1.jpg';
+    expect(validarDto(ConfirmarEvidenciaDto, { key })).toEqual({ key });
+    expect(rutasRechazadas(ConfirmarEvidenciaDto, { key: 'insumos/fichas/ficha.pdf' })).toEqual(['key']);
   });
 });
 
