@@ -13,6 +13,9 @@ import { ALERTAS_REPOSITORY } from './domain/ports/alertas.repository';
 import { InventarioModule } from '../inventario/inventario.module';
 import { ConsultarInventarioUseCase } from '../inventario/application/consultar-inventario.usecase';
 import { INVENTARIO_ALERTAS } from './domain/ports/inventario-alertas.port';
+import { ObtenerEstadisticasDrtUseCase } from './application/obtener-estadisticas-drt.usecase';
+import { ESTADISTICAS_DRT_REPOSITORY } from './domain/ports/estadisticas-drt.repository';
+import { KyselyEstadisticasDrtRepository } from './infrastructure/adapters/kysely-estadisticas-drt.repository';
 
 @Module({
   imports: [InventarioModule],
@@ -29,6 +32,9 @@ import { INVENTARIO_ALERTAS } from './domain/ports/inventario-alertas.port';
     { provide: ALERTAS_REPOSITORY, useClass: KyselyAlertasRepository },
     // GAF-79: el panel también muestra el stock bajo y los consumos sin conversión del Inventario.
     { provide: INVENTARIO_ALERTAS, useExisting: ConsultarInventarioUseCase },
+    // GAF-106: gráficos DRT, leídos de las actas DRT sincronizadas.
+    ObtenerEstadisticasDrtUseCase,
+    { provide: ESTADISTICAS_DRT_REPOSITORY, useClass: KyselyEstadisticasDrtRepository },
   ],
 })
 export class EstadisticasModule {}
