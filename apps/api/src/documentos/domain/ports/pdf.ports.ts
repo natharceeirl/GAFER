@@ -176,6 +176,12 @@ export interface DatosInformePdf {
    * murino los tienen; con ellos el worker dibuja el reporte de roedores en vez del informe de servicio.
    */
   reporteRoedores?: ReporteRoedores | null;
+  /**
+   * GAF-63 / GAF-101: bytes (PNG/JPEG, hasta 10 MB) de la imagen de fondo de cada plano del reporte de roedores, por
+   * `planoId`, leídos con la clave congelada en el reporte. Un plano con imagen congelada que no figura aquí (archivo
+   * ausente o ilegible) se dibuja sobre la cuadrícula con la nota "Imagen del plano no disponible".
+   */
+  imagenesPlanos?: Record<string, Buffer>;
 }
 
 export interface PdfRendererPort {
