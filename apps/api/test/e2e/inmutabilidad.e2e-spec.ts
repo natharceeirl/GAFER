@@ -747,6 +747,136 @@ describe('Sección 13: inmutabilidad de inspecciones cerradas', () => {
       });
     });
 
+    describe('GAF-40: dos dispositivos con relojes desfasados registran la misma estación', () => {
+      // Un teléfono con el reloj adelantado años y otro atrasado años: el reloj del cliente no decide nada.
+      const RELOJ_FUTURO = '2099-12-31T23:59:59.000Z';
+      const RELOJ_PASADO = '2001-01-01T00:00:00.000Z';
+      const ESTACION = 33;
+
+      /** Abre la inspección con dos técnicos participantes, cada uno con su propia sesión (su dispositivo). */
+      async function inspeccionConDosDispositivos() {
+        const esc = await crearEscenario(http);
+        const tec1 = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId });
+        const id = await crearInspeccion(esc, tec1);
+        const tec2Res = await http.post('/mantenimiento/personal', {
+          dni: '76543210',
+          nombres: 'Lucia',
+          apellidos: 'Quispe',
+          cargo: 'TECNICO_OPERADOR',
+          telefono: '999111222',
+          usuario: 'LQUISPE',
+        });
+        expect(tec2Res.status).toBe(201);
+        const tec2Id = tec2Res.body.id as string;
+        const tec2 = autorizacion('TECNICO_OPERADOR', { id: tec2Id });
+        expect((await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, tec2)).status).toBe(201);
+        return {
+          id,
+          dispositivoA: { sesion: tec1, actorId: esc.tecnicoId },
+          dispositivoB: { sesion: tec2, actorId: tec2Id },
+        };
+      }
+
+      function enviar(
+        id: string,
+        dispositivo: { sesion: Record<string, string>; actorId: string },
+        clienteTimestamp: string,
+        payload: Record<string, unknown>,
+      ) {
+        const operationId = randomUUID();
+        const peticion = http.post(
+          `/operaciones/inspecciones/${id}/sincronizar`,
+          {
+            operaciones: [
+              { operationId, tipo: 'REGISTRO_ESTACION', agregadoId: id, actorId: dispositivo.actorId, clienteTimestamp, payload },
+            ],
+          },
+          dispositivo.sesion,
+        );
+        return peticion.then((res) => ({ res, operationId }));
+      }
+
+      /**
+       * Valor vigente de la estación según el servidor: una operación de sondeo posterior lo desplaza y el servidor lo
+       * informa en `conflictos[].valorDesplazado`.
+       */
+      async function valorVigente(id: string, dispositivo: { sesion: Record<string, string>; actorId: string }) {
+        const { res } = await enviar(id, dispositivo, new Date().toISOString(), { numeroEstacion: ESTACION, colorAura: 'SONDEO' });
+        expect(res.status).toBe(201);
+        expect(res.body.conflictos).toHaveLength(1);
+        return res.body.conflictos[0].valorDesplazado as Record<string, unknown>;
+      }
+
+      it.each([
+        ['el de reloj adelantado llega primero y el de reloj atrasado después', RELOJ_FUTURO, RELOJ_PASADO],
+        ['el de reloj atrasado llega primero y el de reloj adelantado después', RELOJ_PASADO, RELOJ_FUTURO],
+      ])('%s: gana siempre el último recibido por el servidor, en cada repetición', async (_caso, relojPrimero, relojSegundo) => {
+        for (let ronda = 0; ronda < 3; ronda++) {
+          await resetDb(t.db);
+          const { id, dispositivoA, dispositivoB } = await inspeccionConDosDispositivos();
+
+          const primero = await enviar(id, dispositivoA, relojPrimero, { numeroEstacion: ESTACION, huboConsumo: false, colorAura: 'VERDE' });
+          expect(primero.res.status).toBe(201);
+          expect(primero.res.body.conflictos).toEqual([]);
+
+          const segundo = await enviar(id, dispositivoB, relojSegundo, { numeroEstacion: ESTACION, huboConsumo: true, colorAura: 'ROJO' });
+          expect(segundo.res.status).toBe(201);
+          expect(segundo.res.body.procesadas).toEqual([segundo.operationId]);
+          // El segundo en llegar desplaza al primero, sea cual sea la hora de cada teléfono; el desplazado queda archivado.
+          expect(segundo.res.body.conflictos).toHaveLength(1);
+          expect(segundo.res.body.conflictos[0]).toMatchObject({
+            operationId: segundo.operationId,
+            valorDesplazado: { numeroEstacion: ESTACION, colorAura: 'VERDE', operationId: primero.operationId, clienteTimestamp: relojPrimero },
+          });
+
+          // El valor vigente es el del último recibido (ROJO), no el de la hora de cliente más reciente.
+          expect(await valorVigente(id, dispositivoA)).toMatchObject({
+            numeroEstacion: ESTACION,
+            colorAura: 'ROJO',
+            operationId: segundo.operationId,
+            clienteTimestamp: relojSegundo,
+          });
+
+          // La auditoría guarda el orden de llegada del servidor y conserva la hora del cliente solo como dato.
+          const { rows } = await t.db.query(
+            `SELECT actor_id, payload_nuevo->>'operationId' AS op, payload_nuevo->>'clienteTimestamp' AS reloj,
+                    payload_anterior->>'operationId' AS desplazado
+               FROM inspecciones_auditoria
+              WHERE inspeccion_id = $1 AND accion = 'REGISTRO_ESTACION'
+              ORDER BY server_received_at ASC, id ASC`,
+            [id],
+          );
+          expect(rows.slice(0, 2)).toEqual([
+            { actor_id: dispositivoA.actorId, op: primero.operationId, reloj: relojPrimero, desplazado: null },
+            { actor_id: dispositivoB.actorId, op: segundo.operationId, reloj: relojSegundo, desplazado: primero.operationId },
+          ]);
+        }
+      });
+
+      it('dentro de un mismo lote también gana la operación que el servidor procesa al final, no la de hora más reciente', async () => {
+        const { id, dispositivoA } = await inspeccionConDosDispositivos();
+        const adelantada = randomUUID();
+        const atrasada = randomUUID();
+
+        const res = await http.post(
+          `/operaciones/inspecciones/${id}/sincronizar`,
+          {
+            operaciones: [
+              { operationId: adelantada, tipo: 'REGISTRO_ESTACION', agregadoId: id, actorId: dispositivoA.actorId, clienteTimestamp: RELOJ_FUTURO, payload: { numeroEstacion: ESTACION, colorAura: 'VERDE' } },
+              { operationId: atrasada, tipo: 'REGISTRO_ESTACION', agregadoId: id, actorId: dispositivoA.actorId, clienteTimestamp: RELOJ_PASADO, payload: { numeroEstacion: ESTACION, colorAura: 'ROJO' } },
+            ],
+          },
+          dispositivoA.sesion,
+        );
+
+        expect(res.status).toBe(201);
+        expect(res.body.conflictos).toEqual([
+          expect.objectContaining({ operationId: atrasada, valorDesplazado: expect.objectContaining({ colorAura: 'VERDE' }) }),
+        ]);
+        expect(await valorVigente(id, dispositivoA)).toMatchObject({ colorAura: 'ROJO', operationId: atrasada });
+      });
+    });
+
     it('re-enviar una operación con el mismo operationId se procesa de forma idempotente (GAP-02)', async () => {
       const esc = await crearEscenario(http);
       // El técnico abre la inspección y sincroniza con su propia sesión (el actor sale del token).

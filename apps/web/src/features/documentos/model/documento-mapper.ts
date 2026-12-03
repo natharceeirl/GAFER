@@ -1,4 +1,4 @@
-import type { EstadoDocumento, VersionPdfDocumento } from '@gafer/contracts';
+import type { EstadoDocumento, EstadoEvidencia, EvidenciaDocumento, VersionPdfDocumento } from '@gafer/contracts';
 
 /**
  * Único punto de traducción entre el API de documentos (`/documentos`) y el modelo de vista.
@@ -46,6 +46,23 @@ export interface DocumentoDetalleApi extends DocumentoResumenApi {
   pdf: PdfApi;
   /** PDF anteriores, reemplazados al reabrir el documento (GAF-51). */
   versionesPdf?: VersionPdfDocumento[];
+  /** Fotos y firmas de la inspección y si su archivo ya llegó al servidor (GAF-39). */
+  evidencias?: EvidenciaDocumento[];
+}
+
+/** Foto o firma de la inspección, lista para mostrar (GAF-39). */
+export interface EvidenciaVista {
+  id: string;
+  etiqueta: 'Foto' | 'Firma' | 'Plano';
+  capturadaEn: string;
+  estado: EstadoEvidencia;
+  recibidaEn: string | null;
+}
+
+export interface EvidenciasVista {
+  items: EvidenciaVista[];
+  /** Cuántas siguen sin llegar: mientras haya alguna, el documento no se aprueba (el API responde 409). */
+  pendientes: number;
 }
 
 /** Fila de la bandeja y del Dashboard. */
@@ -86,6 +103,26 @@ export interface DocumentoVista {
   historial: EventoHistorial[];
   pdf: PdfApi;
   versionesPdf: VersionPdfVista[];
+  evidencias: EvidenciasVista;
+}
+
+const ETIQUETA_EVIDENCIA: Record<EvidenciaDocumento['tipo'], EvidenciaVista['etiqueta']> = {
+  PHOTO: 'Foto',
+  SIGNATURE: 'Firma',
+  PLAN: 'Plano',
+};
+
+function evidenciasDeApi(evidencias: EvidenciaDocumento[] = []): EvidenciasVista {
+  return {
+    items: evidencias.map((e) => ({
+      id: e.id,
+      etiqueta: ETIQUETA_EVIDENCIA[e.tipo],
+      capturadaEn: e.capturadaEn,
+      estado: e.estado,
+      recibidaEn: e.recibidaEn,
+    })),
+    pendientes: evidencias.filter((e) => e.estado === 'PENDIENTE').length,
+  };
 }
 
 const ROL: Record<string, string> = {
@@ -127,6 +164,7 @@ export function detalleDeApi(d: DocumentoDetalleApi): DocumentoVista {
       motivo: v.motivo,
       reemplazadoAt: v.reemplazadoAt,
     })),
+    evidencias: evidenciasDeApi(d.evidencias),
   };
 }
 

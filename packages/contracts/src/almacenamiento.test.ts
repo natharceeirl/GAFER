@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   claveEvidenciaDeInspeccion,
+  ConfirmarEvidenciaSchema,
+  EstadoEvidenciaSchema,
+  EvidenciaDocumentoSchema,
   GenerarDownloadUrlSchema,
   GenerarUploadUrlSchema,
   inspeccionDeClaveEvidencia,
@@ -55,4 +58,32 @@ describe('claves de evidencia de campo', () => {
 describe('GenerarDownloadUrlSchema', () => {
   it('acepta la clave del archivo', () => expect(GenerarDownloadUrlSchema.safeParse({ key }).success).toBe(true));
   it('rechaza una clave vacía', () => esperarFallaEn(GenerarDownloadUrlSchema, { key: '' }, 'key'));
+});
+
+describe('ConfirmarEvidenciaSchema (GAF-39)', () => {
+  const clave = 'inspections/INS_11111111-2222-4333-8444-555555555555/photos/PH_abc-1.jpg';
+  it('acepta solo una clave de evidencia de campo', () => {
+    expect(ConfirmarEvidenciaSchema.safeParse({ key: clave }).success).toBe(true);
+    esperarFallaEn(ConfirmarEvidenciaSchema, {}, 'key');
+    esperarFallaEn(ConfirmarEvidenciaSchema, { key: 'insumos/fichas/ficha.pdf' }, 'key');
+  });
+});
+
+describe('EvidenciaDocumentoSchema (GAF-39)', () => {
+  const base = {
+    id: '11111111-2222-4333-8444-555555555555',
+    tipo: 'PHOTO',
+    storageKey: 'inspections/INS_11111111-2222-4333-8444-555555555555/photos/PH_abc-1.jpg',
+    capturadaEn: '2026-11-30T14:05:00.000Z',
+  };
+  it('una evidencia pendiente no tiene fecha de recepción; una recibida sí', () => {
+    expect(EvidenciaDocumentoSchema.safeParse({ ...base, estado: 'PENDIENTE', recibidaEn: null }).success).toBe(true);
+    expect(
+      EvidenciaDocumentoSchema.safeParse({ ...base, estado: 'RECIBIDA', recibidaEn: '2026-11-30T15:00:00.000Z' }).success,
+    ).toBe(true);
+    expect(EstadoEvidenciaSchema.options).toEqual(['PENDIENTE', 'RECIBIDA']);
+  });
+  it('rechaza un estado desconocido', () => {
+    esperarFallaEn(EvidenciaDocumentoSchema, { ...base, estado: 'PERDIDA', recibidaEn: null }, 'estado');
+  });
 });

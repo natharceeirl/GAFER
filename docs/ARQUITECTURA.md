@@ -50,3 +50,15 @@ gafer/
 | **`apps/mobile`** | React Native, Expo (Bridgeless), FSD | Aplicación de campo para técnicos en Android: formularios dinámicos, operación offline, firma en pantalla y captura de fotos. |
 | **`packages/contracts`** | Zod, TypeScript | Definición de tipos y validadores canónicos para todo el monorepo. |
 | **`infra`** | Docker Compose | Postgres 16 (datos), Redis 7 (colas/locks), MinIO (object storage local para PDFs y fotos). |
+
+---
+
+## 4. Fotos pendientes y conflictos de sincronización (GAF-39, GAF-40)
+
+**Llegada de una foto o firma (decisión C15).** La sincronización registra la evidencia (`inspecciones_evidencias`) por su clave de almacenamiento, antes o después de que el archivo suba. La evidencia está **pendiente** mientras `recibida_en` es `NULL`.
+
+- **Cómo se detecta la llegada:** el servidor no confía en lo que diga el teléfono; comprueba con un `HEAD` en el almacenamiento que el objeto existe y guarda la fecha en `recibida_en` (migración 016). Lo comprueba en dos momentos: cuando el teléfono llama a `POST /api/mantenimiento/storage/evidencias/confirmar` después del `PUT`, y cada vez que se consulta el detalle de un documento o se intenta aprobarlo. Así la app actual, que no confirma, también queda cubierta. Una evidencia recibida no vuelve a pendiente ni cambia su fecha.
+- **Subida reanudable e idempotente:** pedir otra URL firmada para la misma clave está permitido; con la inspección ya cerrada, solo para una evidencia registrada que sigue pendiente (una ya recibida responde 409 y no se reemplaza). Confirmar dos veces responde lo mismo. Si el almacenamiento no responde, la evidencia sigue pendiente: nunca se da por llegado un archivo que no se pudo comprobar.
+- **Aprobación con evidencias pendientes:** se bloquea con 409 y un mensaje que dice cuántas fotos y firmas faltan. El PDF aprobado es inmutable (GAF-56); emitirlo sin las fotos obligaría a reabrir el documento para corregirlo. Observar el documento sigue permitido. Si aun así se genera un PDF con fotos pendientes (documento aprobado antes de esta regla), la sección 7 dice "foto pendiente" en vez de omitirlas en silencio.
+
+**Conflictos de estaciones (principio 7).** Gana el último cambio que recibe el servidor, en el orden en que lo procesa; `clienteTimestamp` se guarda solo como dato y el valor desplazado queda en `conflictos[].valorDesplazado` y en `payload_anterior` de la auditoría. La prueba e2e de la sección G de `inmutabilidad.e2e-spec.ts` lo comprueba con dos dispositivos cuyos relojes están adelantados y atrasados.
