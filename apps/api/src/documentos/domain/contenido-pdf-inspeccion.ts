@@ -3,7 +3,7 @@
  * El PDF refleja lo congelado al cierre (`snapshot_catalogos`) y lo registrado en campo; nunca el catálogo actual,
  * para que renombrar un insumo después del cierre no cambie un informe ya emitido.
  */
-import type { InsumoPdf, PersonalPdf } from './ports/pdf.ports';
+import type { AnexoInsumoPdf, InsumoPdf, PersonalPdf, TipoAnexoInsumo } from './ports/pdf.ports';
 
 type Registro = Record<string, unknown>;
 
@@ -63,6 +63,48 @@ export function insumosSinFichaCongelada(snapshot: Registro): string[] {
     .filter((insumo) => CAMPOS_FICHA.some((campo) => !(campo in insumo)))
     .map((insumo) => insumo.insumoId)
     .filter((id): id is string => typeof id === 'string');
+}
+
+/** Campo del snapshot donde se congela la clave de cada tipo de anexo (GAF-50). */
+const CAMPOS_ANEXO: Record<TipoAnexoInsumo, string> = {
+  FICHA_TECNICA: 'fichaTecnicaKey',
+  HOJA_MSDS: 'hojaMsdsKey',
+  RESOLUCION: 'resolucionKey',
+};
+
+export type ClavesAnexo = AnexoInsumoPdf['claves'];
+
+/** Ids de insumos congelados sin las claves de sus anexos (snapshots cerrados antes de GAF-50). */
+export function insumosSinAnexosCongelados(snapshot: Registro): string[] {
+  return lista(snapshot.insumos)
+    .filter((insumo) => Object.values(CAMPOS_ANEXO).some((campo) => !(campo in insumo)))
+    .map((insumo) => insumo.insumoId)
+    .filter((id): id is string => typeof id === 'string');
+}
+
+/**
+ * Anexos de los insumos consumidos en la inspección (decisión C14): cada insumo una sola vez, en el orden del primer
+ * consumo, con las claves congeladas al cierre. Un snapshot anterior a GAF-50 toma las claves del catálogo actual.
+ */
+export function anexosDesdeSnapshot(snapshot: Registro, clavesCatalogo?: ReadonlyMap<string, ClavesAnexo>): AnexoInsumoPdf[] {
+  const vistos = new Set<string>();
+  const anexos: AnexoInsumoPdf[] = [];
+  for (const insumo of lista(snapshot.insumos)) {
+    const id = typeof insumo.insumoId === 'string' ? insumo.insumoId : null;
+    if (id) {
+      if (vistos.has(id)) continue;
+      vistos.add(id);
+    }
+    const catalogo = id ? clavesCatalogo?.get(id) : undefined;
+    const claves = Object.fromEntries(
+      (Object.entries(CAMPOS_ANEXO) as Array<[TipoAnexoInsumo, string]>).map(([tipo, campo]) => [
+        tipo,
+        campo in insumo ? texto(insumo[campo]) : (catalogo?.[tipo] ?? null),
+      ]),
+    ) as ClavesAnexo;
+    anexos.push({ producto: texto(insumo.nombreHistorico) ?? '', registroDigesa: texto(insumo.registroDigesa) ?? '', claves });
+  }
+  return anexos;
 }
 
 /** Equipos usados en la inspección, con el nombre y código congelados al cierre. */

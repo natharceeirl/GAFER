@@ -99,6 +99,27 @@ export interface FotoPdf {
   hora: string;
 }
 
+/** Documentos de la biblioteca de anexos de un insumo, en el orden en que se adjuntan al PDF (GAF-50). */
+export const TIPOS_ANEXO_INSUMO = ['FICHA_TECNICA', 'HOJA_MSDS', 'RESOLUCION'] as const;
+export type TipoAnexoInsumo = (typeof TIPOS_ANEXO_INSUMO)[number];
+
+/** Un insumo consumido en el servicio y las claves de sus anexos en el almacenamiento. */
+export interface AnexoInsumoPdf {
+  producto: string;
+  registroDigesa: string;
+  /** Clave del PDF por tipo; `null` = el insumo no tiene ese archivo registrado. */
+  claves: Record<TipoAnexoInsumo, string | null>;
+}
+
+/**
+ * Anexos que se adjuntan al final del PDF (decisión C14): los de los insumos consumidos en la inspección vinculada,
+ * con las claves congeladas al cierre. Un documento sin inspección no adjunta anexos de insumos.
+ */
+export interface AnexosPdf {
+  conInspeccion: boolean;
+  insumos: AnexoInsumoPdf[];
+}
+
 /** Todo lo que el renderizador necesita: datos ya resueltos, sin acceso a la base. */
 export interface DatosInformePdf {
   documento: {
@@ -140,6 +161,8 @@ export interface DatosInformePdf {
    * Vacío si el documento no está vinculado a una inspección o no hay fotos utilizables.
    */
   fotos: FotoPdf[];
+  /** Biblioteca de anexos (GAF-50): solo claves; el worker lee los archivos y los une al final del PDF. */
+  anexos: AnexosPdf;
 }
 
 export interface PdfRendererPort {
@@ -160,6 +183,23 @@ export interface AlmacenPdfPort {
   obtener(clave: string): Promise<Buffer | null>;
 }
 export const ALMACEN_PDF = Symbol('ALMACEN_PDF');
+
+/** Resultado de leer un anexo con un tope de bytes. */
+export type LecturaAnexo =
+  | { estado: 'LEIDO'; contenido: Buffer }
+  | { estado: 'NO_EXISTE' }
+  /** El archivo supera el tope pedido: no se termina de descargar. */
+  | { estado: 'EXCEDE_LIMITE' };
+
+/**
+ * Lectura de los anexos de insumos (fichas técnicas, MSDS, resoluciones). Lee por partes y corta apenas el archivo
+ * supera `maxBytes`, para que un archivo enorme no llene la memoria del worker. Un error del almacenamiento que no sea
+ * "no existe" se propaga: la cola reintenta en vez de emitir un PDF inmutable sin anexos por una caída pasajera.
+ */
+export interface LectorAnexosPort {
+  leer(clave: string, maxBytes: number): Promise<LecturaAnexo>;
+}
+export const LECTOR_ANEXOS = Symbol('LECTOR_ANEXOS');
 
 /** Cola de trabajos (Redis). Encolar puede fallar: quien llama debe dejar constancia del error. */
 export interface ColaPdfPort {

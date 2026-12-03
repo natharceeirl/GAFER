@@ -4,9 +4,12 @@ import { KYSELY_DATABASE } from '../../../database/database.module';
 import { GaferDatabase, ServiciosContratadosTable } from '../../../database/types';
 import {
   ACCIONES_REGISTRO_SERVICIO,
+  anexosDesdeSnapshot,
+  ClavesAnexo,
   equiposDesdeSnapshot,
   insumosDeCatalogoSinRepetir,
   insumosDesdeSnapshot,
+  insumosSinAnexosCongelados,
   insumosSinFichaCongelada,
   ObservacionesInforme,
   observacionesDesdeRegistro,
@@ -16,6 +19,7 @@ import { interpretarFirma, esImagenFirma } from '../../domain/firma-imagen';
 import {
   ALMACEN_PDF,
   AlmacenPdfPort,
+  AnexosPdf,
   AprobacionPdf,
   DatosInformePdf,
   DocumentoPdfDatosPort,
@@ -52,6 +56,7 @@ interface ContenidoPdf {
   servicios: ServicioPdf[];
   insumos: InsumoPdf[];
   personal: PersonalPdf[];
+  anexos: AnexosPdf;
 }
 
 /** Columnas JSONB: el driver las entrega ya interpretadas, pero se aceptan también como texto. */
@@ -171,17 +176,28 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     const snapshot = jsonDe<Record<string, unknown>>(inspeccion.snapshot_catalogos, {});
     const tecnicos = jsonDe<Array<{ nombre: string }>>(inspeccion.tecnicos_participantes, []);
     const sinFicha = insumosSinFichaCongelada(snapshot);
-    const fichas = sinFicha.length
-      ? await this.db.selectFrom('insumos').select(['id', 'categoria_toxicologica', 'antidoto', 'periodo_reingreso']).where('id', 'in', sinFicha).execute()
+    const sinAnexos = insumosSinAnexosCongelados(snapshot);
+    const delCatalogo = [...new Set([...sinFicha, ...sinAnexos])];
+    const fichas = delCatalogo.length
+      ? await this.db
+          .selectFrom('insumos')
+          .select(['id', 'categoria_toxicologica', 'antidoto', 'periodo_reingreso', 'ficha_tecnica_key', 'hoja_msds_key', 'resolucion_key'])
+          .where('id', 'in', delCatalogo)
+          .execute()
       : [];
     const fichasPorId = new Map(
       fichas.map((f) => [f.id, { categoriaToxicologica: f.categoria_toxicologica, antidoto: f.antidoto, periodoReingreso: f.periodo_reingreso }]),
+    );
+    // Snapshots cerrados antes de GAF-50: las claves de los anexos salen del catálogo actual.
+    const clavesPorId = new Map<string, ClavesAnexo>(
+      fichas.map((f) => [f.id, { FICHA_TECNICA: f.ficha_tecnica_key, HOJA_MSDS: f.hoja_msds_key, RESOLUCION: f.resolucion_key }]),
     );
     const equipos = equiposDesdeSnapshot(snapshot);
     return {
       servicios: filasServicio.map((s) => ({ ...datosServicio(s), equipos })),
       insumos: insumosDesdeSnapshot(snapshot, fichasPorId),
       personal: personalDesdeInspeccion(snapshot, Array.isArray(tecnicos) ? tecnicos : []),
+      anexos: { conInspeccion: true, insumos: anexosDesdeSnapshot(snapshot, clavesPorId) },
     };
   }
 
@@ -227,6 +243,8 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
         return insumo;
       }),
       personal: [],
+      // Sin inspección no hay insumos consumidos: no se adjuntan anexos (decisión C14).
+      anexos: { conInspeccion: false, insumos: [] },
     };
   }
 
@@ -311,7 +329,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     else if (doc.proyecto_id) consultaServicios = consultaServicios.where('proyecto_id', '=', doc.proyecto_id).where('estado', '=', 'ACTIVO');
     const filasServicio = doc.proyecto_id || inspeccion ? await consultaServicios.execute() : [];
 
-    const { servicios, insumos, personal } = inspeccion
+    const { servicios, insumos, personal, anexos } = inspeccion
       ? await this.contenidoDeInspeccion(filasServicio, inspeccion)
       : await this.contenidoDeCatalogo(filasServicio);
 
@@ -351,6 +369,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       aprobacion: datosAprobacion,
       firmaCliente,
       fotos,
+      anexos,
     };
   }
 }
