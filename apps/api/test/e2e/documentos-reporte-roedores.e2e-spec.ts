@@ -1,0 +1,208 @@
+/**
+ * documentos-reporte-roedores.e2e-spec.ts
+ * Reporte de Inspección de Roedores (GAF-63) contra la aplicación real y PostgreSQL: crea el documento REPORTE desde el
+ * mapa murino, congela sus datos (migración 019) igual que el mapa web de la visita y los entrega al armar el PDF.
+ */
+import { randomUUID } from 'crypto';
+import { leerMigraciones } from '../../src/database/migrator';
+import { DOCUMENTO_PDF_DATOS, DocumentoPdfDatosPort } from '../../src/documentos/domain/ports/pdf.ports';
+import { createTestApp, TestApp } from '../support/app';
+import { autorizacion, autorizacionDePersonal } from '../support/auth';
+import { resetDb } from '../support/db';
+import { api, Api, crearEscenario } from '../support/fixtures';
+
+const inspeccion = (huboConsumo: boolean) => ({
+  tipoCebo: 'Bloque',
+  cantidadGramos: 20,
+  lote: 'L-1',
+  vencimiento: '2027-01-01',
+  huboConsumo,
+  ...(huboConsumo ? { porcentajeConsumo: 50 } : { estadoFisico: 'BUENAS_CONDICIONES' }),
+});
+const instalar = (estacionId: string, numero: number) => ({
+  estacionId,
+  numero,
+  tipoEstacion: 'CEBO_RATICIDA',
+  posicion: { x: 64 * numero, y: 64 },
+  instalada: true,
+  reubicada: false,
+  inspeccion: null,
+});
+const inspeccionar = (estacionId: string, numero: number, huboConsumo: boolean) => ({
+  ...instalar(estacionId, numero),
+  instalada: false,
+  inspeccion: inspeccion(huboConsumo),
+});
+
+describe('Reporte de Inspección de Roedores (GAF-63)', () => {
+  let t: TestApp;
+  let http: Api;
+  let clienteId: string;
+  let proyectoId: string;
+  let servicioId: string;
+  /** Las transiciones guardan quién las hizo con clave foránea a `personal`: el actor debe existir. */
+  let gestion: Record<'ADMINISTRADOR' | 'SUPERVISOR', Record<string, string>>;
+  const A = randomUUID();
+  const B = randomUUID();
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    http = api(t.baseUrl);
+  });
+
+  beforeEach(async () => {
+    await resetDb(t.db);
+    const esc = await crearEscenario(http);
+    clienteId = esc.clienteId;
+    proyectoId = esc.proyectoId;
+    servicioId = esc.servicioId;
+    gestion = {
+      ADMINISTRADOR: await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'ADM.ROE'),
+      SUPERVISOR: await autorizacionDePersonal(t.db, 'SUPERVISOR', 'SUP.ROE'),
+    };
+  });
+
+  afterAll(async () => {
+    await t.close();
+  });
+
+  async function crearVisita(fecha: string): Promise<string> {
+    const res = await t.db.query(
+      `INSERT INTO visitas (cliente_id, proyecto_id, servicio_id, fecha, hora) VALUES ($1, $2, $3, $4, '08:00') RETURNING id`,
+      [clienteId, proyectoId, servicioId, fecha],
+    );
+    return res.rows[0].id as string;
+  }
+
+  async function crearPlano(nombre: string): Promise<string> {
+    const res = await http.post(`/mapa-murino/proyectos/${proyectoId}/planos`, {
+      nombre,
+      puntos: [{ x: 0, y: 0 }, { x: 320, y: 0 }, { x: 320, y: 256 }, { x: 0, y: 256 }],
+      cerrado: true,
+    });
+    expect(res.status).toBe(201);
+    return res.body.id as string;
+  }
+
+  const registrar = async (planoId: string, visitaId: string, estaciones: object[]) => {
+    const res = await http.put(`/mapa-murino/planos/${planoId}/visitas/${visitaId}`, { estaciones }, autorizacion('SUPERVISOR'));
+    expect(res.status).toBe(200);
+  };
+
+  /** Cuatro visitas: instalación y tres inspecciones (A consume siempre, B solo en la tercera). */
+  async function mapaConVisitas() {
+    const planoId = await crearPlano('Planta baja');
+    await crearPlano('Almacén');
+    const visitas = [await crearVisita('2026-03-01'), await crearVisita('2026-03-08'), await crearVisita('2026-03-15'), await crearVisita('2026-03-22')];
+    await registrar(planoId, visitas[0], [instalar(A, 1), instalar(B, 2)]);
+    await registrar(planoId, visitas[1], [inspeccionar(A, 1, true), inspeccionar(B, 2, false)]);
+    await registrar(planoId, visitas[2], [inspeccionar(A, 1, true), inspeccionar(B, 2, true)]);
+    await registrar(planoId, visitas[3], [inspeccionar(A, 1, true), inspeccionar(B, 2, false)]);
+    return { planoId, visitas };
+  }
+
+  const generar = (body: object, cargo: 'ADMINISTRADOR' | 'SUPERVISOR' | 'TECNICO_OPERADOR' = 'SUPERVISOR') =>
+    http.post('/documentos/reportes-roedores', body, cargo === 'TECNICO_OPERADOR' ? autorizacion(cargo) : gestion[cargo]);
+
+  it('la migración 019 es idempotente y existe en la lista', async () => {
+    const migraciones = await leerMigraciones('up');
+    expect(migraciones.map((m) => m.nombre)).toContain('019_reportes_roedores.up.sql');
+    for (let vuelta = 0; vuelta < 2; vuelta++) for (const m of migraciones) await t.db.query(m.sql);
+  });
+
+  it('crea el REPORTE en revisión con los datos del mapa tal como los muestra la web para esa visita', async () => {
+    const { planoId, visitas } = await mapaConVisitas();
+
+    const res = await generar({ proyectoId, visitaId: visitas[3] });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ estado: 'ENVIADO_A_REVISION', numeroCorrelativo: 1, visitaId: visitas[3], fechaVisita: '2026-03-22' });
+    expect(res.body.codigo).toMatch(/^REPORTE-QA\d{3}-001-\d{4}$/);
+
+    const doc = await http.get(`/documentos/${res.body.id}`);
+    expect(doc.body).toMatchObject({ tipo: 'REPORTE', estado: 'ENVIADO_A_REVISION' });
+
+    const web = (await http.get(`/mapa-murino/planos/${planoId}/visitas/${visitas[3]}`)).body;
+    const fila = await t.db.query('SELECT proyecto_id, visita_id, datos FROM reportes_roedores WHERE documento_id = $1', [res.body.id]);
+    expect(fila.rows).toHaveLength(1);
+    expect(fila.rows[0]).toMatchObject({ proyecto_id: proyectoId, visita_id: visitas[3] });
+    const datos = fila.rows[0].datos;
+    expect(datos.planos).toHaveLength(1);
+    expect(datos.planosSinRegistro).toEqual(['Almacén']);
+    expect(datos.planos[0].estaciones.map((e: { estacion: unknown }) => e.estacion)).toEqual(web.estaciones.map((e: { estacion: unknown }) => e.estacion));
+    expect(datos.planos[0].resumen).toEqual(web.resumen);
+    expect(datos.planos[0].irradiacion).toEqual(web.irradiacion);
+    expect(datos.planos[0].estaciones.map((e: { estacion: { colorAura: string } }) => e.estacion.colorAura)).toEqual(['NARANJA', 'SIN_COLOR']);
+    expect(datos.planos[0].estaciones[0].historial).toHaveLength(3);
+
+    const auditoria = await t.db.query(`SELECT accion, payload_nuevo FROM auditoria_eventos WHERE entidad_id = $1`, [res.body.id]);
+    expect(auditoria.rows).toEqual([expect.objectContaining({ accion: 'CREAR', payload_nuevo: expect.objectContaining({ tipo: 'REPORTE', visitaId: visitas[3] }) })]);
+  });
+
+  it('sin visita toma la última con estaciones registradas', async () => {
+    const { visitas } = await mapaConVisitas();
+    await crearVisita('2026-04-01'); // programada, sin registro
+    const res = await generar({ proyectoId }, 'ADMINISTRADOR');
+    expect(res.status).toBe(201);
+    expect(res.body.visitaId).toBe(visitas[3]);
+  });
+
+  it('los datos quedan congelados: corregir después la visita no cambia el reporte y la base impide modificarlos', async () => {
+    const { planoId, visitas } = await mapaConVisitas();
+    const res = await generar({ proyectoId, visitaId: visitas[3] });
+    const antes = (await t.db.query('SELECT datos FROM reportes_roedores WHERE documento_id = $1', [res.body.id])).rows[0].datos;
+
+    await registrar(planoId, visitas[3], [inspeccionar(A, 1, false), inspeccionar(B, 2, true)]);
+    const despues = (await t.db.query('SELECT datos FROM reportes_roedores WHERE documento_id = $1', [res.body.id])).rows[0].datos;
+    expect(despues).toEqual(antes);
+
+    await expect(t.db.query(`UPDATE reportes_roedores SET datos = '{}'::jsonb WHERE documento_id = $1`, [res.body.id])).rejects.toThrow(/no se modifican/);
+    await expect(t.db.query('DELETE FROM reportes_roedores WHERE documento_id = $1', [res.body.id])).rejects.toThrow(/no se modifican/);
+  });
+
+  it('el PDF se arma con los datos congelados del reporte', async () => {
+    const { planoId, visitas } = await mapaConVisitas();
+    const res = await generar({ proyectoId, visitaId: visitas[3] });
+    await registrar(planoId, visitas[3], [inspeccionar(A, 1, false), inspeccionar(B, 2, true)]);
+
+    const datosPdf = await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(res.body.id);
+    expect(datosPdf?.documento).toMatchObject({ tipo: 'REPORTE', codigo: res.body.codigo });
+    expect(datosPdf?.reporteRoedores?.visitaId).toBe(visitas[3]);
+    expect(datosPdf?.reporteRoedores?.planos[0].estaciones.map((e) => e.estacion.colorAura)).toEqual(['NARANJA', 'SIN_COLOR']);
+  });
+
+  it('un informe no lleva datos de reporte de roedores', async () => {
+    const informe = await http.post('/documentos', { clienteId, tipo: 'INFORME', proyectoId }, gestion.ADMINISTRADOR);
+    const datosPdf = await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(informe.body.id);
+    expect(datosPdf?.reporteRoedores ?? null).toBeNull();
+  });
+
+  it('sigue el mismo ciclo del informe: al aprobarlo se pide su PDF', async () => {
+    const { visitas } = await mapaConVisitas();
+    const res = await generar({ proyectoId, visitaId: visitas[3] });
+    const aprobado = await http.post(`/documentos/${res.body.id}/transicion`, { nuevoEstado: 'APROBADO' }, gestion.SUPERVISOR);
+    expect(aprobado.status).toBe(201);
+    const doc = await http.get(`/documentos/${res.body.id}`);
+    expect(doc.body.estado).toBe('APROBADO');
+    expect(['PENDIENTE', 'ERROR']).toContain(doc.body.pdf.estado);
+  });
+
+  it('responde 404, 409 y 400 sin consumir número, y el Técnico no puede generarlo (403)', async () => {
+    expect((await generar({ proyectoId: randomUUID() })).status).toBe(404);
+    expect((await generar({ proyectoId, visitaId: randomUUID() })).status).toBe(404);
+
+    const sinRegistro = await generar({ proyectoId });
+    expect(sinRegistro.status).toBe(409);
+    expect(sinRegistro.body.message).toBe('El proyecto todavía no tiene visitas con estaciones registradas en su mapa murino');
+    const visitaVacia = await crearVisita('2026-05-01');
+    expect((await generar({ proyectoId, visitaId: visitaVacia })).status).toBe(409);
+
+    const invalido = await generar({ proyectoId: 'x' });
+    expect(invalido.status).toBe(400);
+    expect(JSON.stringify(invalido.body.message)).toContain('proyectoId');
+
+    await mapaConVisitas();
+    expect((await generar({ proyectoId }, 'TECNICO_OPERADOR')).status).toBe(403);
+    const primero = await generar({ proyectoId });
+    expect(primero.body.numeroCorrelativo).toBe(1);
+  });
+});

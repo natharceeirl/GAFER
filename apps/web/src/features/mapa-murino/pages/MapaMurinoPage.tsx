@@ -3,6 +3,7 @@ import { useClientes } from '../../cliente-expediente/api/use-clientes';
 import { useSedes } from '../../cliente-expediente/api/use-sedes';
 import { CargandoMapa, ErrorLecturaMapa } from '../components/EstadoConsultaMapa';
 import { PlanosProyecto } from '../components/PlanosProyecto';
+import { GenerarReporteRoedores } from '../components/GenerarReporteRoedores';
 import './mapa-murino-page.css';
 
 export interface SeleccionMapa {
@@ -65,7 +66,10 @@ export function MapaMurinoPage({ seleccion, onSeleccionar, rol }: Props) {
         ) : !sede ? (
           <p className="mapa-aviso">Este cliente todavía no tiene sedes registradas.</p>
         ) : (
-          <PlanosProyecto key={sede.id} proyectoId={sede.id} rol={rol} />
+          <>
+            <GenerarReporteRoedores key={`reporte-${sede.id}`} proyectoId={sede.id} rol={rol} />
+            <PlanosProyecto key={sede.id} proyectoId={sede.id} rol={rol} />
+          </>
         )}
       </>
     );

@@ -29,4 +29,5 @@ export * from './auditoria';
 export * from './drt';
 export * from './mapa';
 export * from './estadisticas';
+export * from './reporte-roedores';
 export * from './alertas';

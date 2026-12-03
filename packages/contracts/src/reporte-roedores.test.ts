@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CrearReporteRoedoresSchema,
+  HISTORIAL_REPORTE_ROEDORES,
+  ReporteRoedoresSchema,
+  type ReporteRoedores,
+} from './reporte-roedores';
+
+const PROYECTO = '11111111-1111-4111-8111-111111111111';
+const VISITA = '22222222-2222-4222-8222-222222222222';
+
+const inspeccion = (fecha: string, huboConsumo: boolean) => ({
+  fecha,
+  tipoCebo: 'Bloque',
+  cantidadGramos: 20,
+  lote: 'L-1',
+  vencimiento: '2027-01-01',
+  huboConsumo,
+});
+
+function reporte(extra: Partial<ReporteRoedores> = {}): ReporteRoedores {
+  return {
+    version: 1,
+    proyectoId: PROYECTO,
+    visitaId: VISITA,
+    fechaVisita: '2026-03-04',
+    periodo: { desde: '2026-03-01', hasta: '2026-03-04' },
+    planos: [
+      {
+        planoId: 'plano-1',
+        nombre: 'Planta baja',
+        puntos: [
+          { x: 0, y: 0 },
+          { x: 320, y: 0 },
+          { x: 320, y: 256 },
+        ],
+        cerrado: true,
+        estaciones: [
+          {
+            estacion: { id: '33333333-3333-4333-8333-333333333333', numero: 1, tipoEstacion: 'CEBO_RATICIDA', colorIcono: 'ROJO', colorAura: 'AMARILLO' },
+            posicion: { x: 64, y: 64 },
+            historial: [inspeccion('2026-03-02', true), inspeccion('2026-03-03', true)],
+          },
+        ],
+        resumen: {
+          estaciones: 1,
+          circulos: 1,
+          cuadrados: 0,
+          icono: { VERDE: 0, ROJO: 1 },
+          aura: { SIN_COLOR: 0, VERDE: 0, AMARILLO: 1, NARANJA: 0, ROJO: 0 },
+          desde: '2026-03-01',
+          hasta: '2026-03-04',
+        },
+        irradiacion: [
+          {
+            estacionId: '33333333-3333-4333-8333-333333333333',
+            posicion: { x: 64, y: 64 },
+            colorAura: 'AMARILLO',
+            radio: 100,
+            intensidad: 0.22,
+          },
+        ],
+      },
+    ],
+    planosSinRegistro: [],
+    ...extra,
+  };
+}
+
+describe('CrearReporteRoedoresSchema', () => {
+  it('pide el proyecto y, opcionalmente, la visita del reporte', () => {
+    expect(CrearReporteRoedoresSchema.parse({ proyectoId: PROYECTO, visitaId: VISITA })).toEqual({ proyectoId: PROYECTO, visitaId: VISITA });
+    expect(CrearReporteRoedoresSchema.parse({ proyectoId: PROYECTO })).toEqual({ proyectoId: PROYECTO });
+  });
+
+  it('rechaza un proyecto o una visita que no son UUID, nombrando el campo', () => {
+    const sinProyecto = CrearReporteRoedoresSchema.safeParse({});
+    expect(sinProyecto.success).toBe(false);
+    expect(sinProyecto.error?.issues[0]).toMatchObject({ path: ['proyectoId'], message: 'El campo proyectoId es obligatorio' });
+
+    const visitaMala = CrearReporteRoedoresSchema.safeParse({ proyectoId: PROYECTO, visitaId: 'v1' });
+    expect(visitaMala.success).toBe(false);
+    expect(visitaMala.error?.issues[0]).toMatchObject({ path: ['visitaId'], message: 'El visitaId debe ser un UUID válido' });
+  });
+});
+
+describe('ReporteRoedoresSchema (datos congelados del reporte)', () => {
+  it('acepta el mapa de cada plano con su resumen, su irradiación y el historial de cada estación', () => {
+    expect(ReporteRoedoresSchema.parse(reporte())).toEqual(reporte());
+  });
+
+  it('el historial de consumo de una estación lleva a lo sumo las últimas 4 inspecciones', () => {
+    expect(HISTORIAL_REPORTE_ROEDORES).toBe(4);
+    const base = reporte();
+    const cinco = ['2026-02-01', '2026-02-02', '2026-02-03', '2026-02-04', '2026-02-05'].map((f) => inspeccion(f, false));
+    const conCinco = { ...base, planos: [{ ...base.planos[0], estaciones: [{ ...base.planos[0].estaciones[0], historial: cinco }] }] };
+    expect(ReporteRoedoresSchema.safeParse(conCinco).success).toBe(false);
+  });
+
+  it('exige al menos un plano con registro en la visita', () => {
+    expect(ReporteRoedoresSchema.safeParse(reporte({ planos: [] })).success).toBe(false);
+  });
+
+  it('solo admite la versión 1 del formato', () => {
+    expect(ReporteRoedoresSchema.safeParse({ ...reporte(), version: 2 }).success).toBe(false);
+  });
+});
