@@ -221,6 +221,16 @@ describe('MapaMurinoPage', () => {
     expect(screen.queryByRole('button', { name: 'Nuevo plano' })).toBeNull();
   });
 
+  it('al crear un plano avisa que el contorno se dibuja ahora: después no se puede agregar', async () => {
+    simular({ planos: [] });
+    montar('SUPERVISOR');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo plano' }));
+
+    expect(screen.getByText(/El contorno solo se puede dibujar al crear el plano/)).toBeInTheDocument();
+    expect(screen.queryByText(/dibujarlo después/)).toBeNull();
+  });
+
   it('crea un plano y lo deja seleccionado', async () => {
     simular({ planos: [] });
     montar('SUPERVISOR');
