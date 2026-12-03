@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClientesModule } from './ClientesModule';
-import { AuditoriaProvider } from '../../auditoria/model/auditoria-context';
 import { useSesion } from '../../../shared/api/sesion';
 import type { Rol } from '../../auth/model/roles';
 import { cuerpoDe, estadoSoloCliente, llamadasA, simularApiExpediente, type EstadoSimulado } from '../pruebas/api-expediente-simulada';
@@ -20,15 +19,13 @@ function montar(estado: EstadoSimulado, { rol = 'ADMINISTRADOR', iniciarEnAltaRa
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <AuditoriaProvider>
-        <ClientesModule
-          usuario="r.agarate"
-          rol={rol}
-          onAbrirMapaMurino={() => {}}
-          onProgramarVisita={onProgramarVisita}
-          iniciarEnAltaRapida={iniciarEnAltaRapida}
-        />
-      </AuditoriaProvider>
+      <ClientesModule
+       
+        rol={rol}
+        onAbrirMapaMurino={() => {}}
+        onProgramarVisita={onProgramarVisita}
+        iniciarEnAltaRapida={iniciarEnAltaRapida}
+      />
     </QueryClientProvider>,
   );
 }

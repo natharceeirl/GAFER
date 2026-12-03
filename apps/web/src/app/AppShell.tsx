@@ -152,7 +152,6 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
         {pantalla === 'PROGRAMACION' ? <ProgramacionPage /> : null}
         {pantalla === 'CLIENTES' ? (
           <ClientesModule
-            usuario={sesion.usuario}
             rol={sesion.rol}
             onAbrirMapaMurino={(clienteId) => {
               setMapaSeleccion({ clienteId });

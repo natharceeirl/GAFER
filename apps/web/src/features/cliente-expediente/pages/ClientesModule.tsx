@@ -40,10 +40,8 @@ import { estacionesRojasDelCliente, periodoDelHistorial } from '../model/expedie
 import { useAlertasDelExpediente, useDocumentosDelCliente, useVisitasDelCliente } from '../api/use-expediente';
 import { useDescargarPdf } from '../../documentos/api/use-documentos';
 import { guardarArchivo } from '../../documentos/model/descarga';
-import { useAuditoria } from '../../auditoria/model/auditoria-context';
-import type { AccionAuditoria } from '../../auditoria/model/evento';
 import type { Rol } from '../../auth/model/roles';
-import { ahora, fechaLocal } from '../../../shared/lib/fecha';
+import { fechaLocal } from '../../../shared/lib/fecha';
 
 type Vista =
   | { tipo: 'lista' }
@@ -60,7 +58,6 @@ type Vista =
   | { tipo: 'editar-servicio'; clienteId: string; proyectoId: string; servicioId: string };
 
 interface ClientesModuleProps {
-  usuario: string;
   rol: Rol;
   onAbrirMapaMurino: (clienteId: string) => void;
   /** Abre la pantalla de Programación desde el resumen del alta rápida. */
@@ -76,7 +73,6 @@ const TECNICO_GENERICO = 'Técnico operador';
 
 /** Jerarquía CLIENTE → PROYECTO (sede) → SERVICIO (§7); clientes, sedes y servicios vienen del API. */
 export function ClientesModule({
-  usuario,
   rol,
   onAbrirMapaMurino,
   onProgramarVisita,
@@ -85,7 +81,6 @@ export function ClientesModule({
 }: ClientesModuleProps) {
   /** Giros del negocio: salen del catálogo de texto editable (§7.7), de modo que un cambio en Mantenimiento se ve aquí. */
   const giros = useCatalogosTexto().data?.find((c) => c.id === 'giros')?.items ?? [];
-  const { registrar } = useAuditoria();
   /** Solo el Administrador da de alta clientes, sedes y servicios (§12, decisión C1). */
   const puedeDarDeAlta = rol === 'ADMINISTRADOR';
   const [vista, setVista] = useState<Vista>(() =>
@@ -149,11 +144,6 @@ export function ClientesModule({
   const errorEstado = activarSede.error ?? desactivarSede.error ?? activarServicio.error ?? desactivarServicio.error;
   const errorCatalogos = insumos.error ?? equipos.error;
 
-  function auditar(accion: AccionAuditoria, referencia: string, detalle: string) {
-    const fechaHora = ahora();
-    registrar({ id: `${fechaHora}-${accion}-${referencia}`, fechaHora, usuario, rol, accion, referencia, detalle });
-  }
-
   function irA(siguiente: Vista) {
     for (const mutacion of [
       crear,
@@ -178,7 +168,6 @@ export function ClientesModule({
   async function registrarCliente(d: DatosCliente, anticipacion: number) {
     try {
       const creado = await crear.mutateAsync({ datos: d, anticipacionAlertaDias: anticipacion });
-      auditar('Alta de cliente', d.codigoCorto, `${d.razonSocial.trim()} · RUC ${d.ruc}`);
       irA({ tipo: 'alta-sede', clienteId: creado.id, aviso: `Cliente ${d.codigoCorto} registrado. Ahora agregue su primera sede.` });
     } catch {
       // El error queda en la mutación y el formulario lo muestra por campo.
@@ -189,7 +178,6 @@ export function ClientesModule({
     try {
       await actualizar.mutateAsync({ id: cliente.id, datos: d, anticipacionAlertaDias: anticipacion });
       if (d.estado !== cliente.estado) await (d.estado === 'ACTIVO' ? activar : desactivar).mutateAsync(cliente.id);
-      auditar('Edición de ficha de cliente', cliente.codigoCorto, d.razonSocial.trim());
       irA({ tipo: 'expediente', clienteId: cliente.id, aviso: 'Ficha del cliente actualizada.' });
     } catch {
       // El error queda en la mutación y el formulario lo muestra por campo.

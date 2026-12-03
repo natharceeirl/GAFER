@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClientesModule } from './ClientesModule';
-import { AuditoriaProvider } from '../../auditoria/model/auditoria-context';
 import { useSesion } from '../../../shared/api/sesion';
 import type { Rol } from '../../auth/model/roles';
 
@@ -91,9 +90,7 @@ function montar(rol: Rol = 'ADMINISTRADOR', clienteInicial: string | null = null
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={cliente}>
-      <AuditoriaProvider>
-        <ClientesModule usuario="r.agarate" rol={rol} onAbrirMapaMurino={() => {}} clienteInicial={clienteInicial} />
-      </AuditoriaProvider>
+      <ClientesModule rol={rol} onAbrirMapaMurino={() => {}} clienteInicial={clienteInicial} />
     </QueryClientProvider>,
   );
 }

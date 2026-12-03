@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Alerta, VisitaProgramacion } from '@gafer/contracts';
 import { ClientesModule } from './ClientesModule';
-import { AuditoriaProvider } from '../../auditoria/model/auditoria-context';
 import { useSesion } from '../../../shared/api/sesion';
 import { CLIENTE_ID, SEDE_ID, SERVICIO_ID, estadoConServicios, simularApiExpediente } from '../pruebas/api-expediente-simulada';
 import { json } from '../../programacion/pruebas/api-programacion-simulada';
@@ -97,9 +96,7 @@ function montar() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <AuditoriaProvider>
-        <ClientesModule usuario="usuario.demo" rol="SUPERVISOR" onAbrirMapaMurino={() => {}} clienteInicial={CLIENTE_ID} />
-      </AuditoriaProvider>
+      <ClientesModule rol="SUPERVISOR" onAbrirMapaMurino={() => {}} clienteInicial={CLIENTE_ID} />
     </QueryClientProvider>,
   );
 }

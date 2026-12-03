@@ -2,7 +2,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClientesModule } from './ClientesModule';
-import { AuditoriaProvider } from '../../auditoria/model/auditoria-context';
 import { useSesion } from '../../../shared/api/sesion';
 import { fechaLocal } from '../../../shared/lib/fecha';
 import { estadoConServicios, simularApiExpediente } from '../pruebas/api-expediente-simulada';
@@ -31,9 +30,7 @@ function montar() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <AuditoriaProvider>
-        <ClientesModule usuario="r.agarate" rol="ADMINISTRADOR" onAbrirMapaMurino={() => {}} />
-      </AuditoriaProvider>
+      <ClientesModule rol="ADMINISTRADOR" onAbrirMapaMurino={() => {}} />
     </QueryClientProvider>,
   );
 }
