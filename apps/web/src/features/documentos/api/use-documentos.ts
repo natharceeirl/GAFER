@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { EstadoDocumento } from '@gafer/contracts';
+import type { CrearReporteRoedores, EstadoDocumento } from '@gafer/contracts';
 import {
+  crearReporteRoedores,
   descargarPdf,
   descargarPdfVersion,
   listarDocumentos,
@@ -72,4 +73,13 @@ export function useReabrirDocumento() {
 
 export function useDescargarPdfVersion() {
   return useMutation({ mutationFn: ({ id, version }: { id: string; version: number }) => descargarPdfVersion(id, version) });
+}
+
+/** GAF-63: genera el Reporte de Inspección de Roedores de una sede; el nuevo documento aparece en la bandeja. */
+export function useCrearReporteRoedores() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (datos: CrearReporteRoedores) => crearReporteRoedores(datos),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: documentosKeys.todos }),
+  });
 }
