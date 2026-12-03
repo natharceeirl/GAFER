@@ -4,6 +4,7 @@ import {
   Get,
   Inject,
   NotFoundException,
+  Optional,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -12,6 +13,8 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { AuditoriaService } from '../../shared/auditoria/auditoria.service';
+import { instantaneaAuditable } from './instantanea-auditoria';
 
 // Use Cases - Creación
 import { RegistrarClienteUseCase } from '../application/registrar-cliente.usecase';
@@ -244,6 +247,7 @@ export class MantenimientoController {
     private readonly storageService: S3StorageService,
     private readonly autorizarEvidencia: AutorizarEvidenciaUseCase,
     private readonly confirmarEvidencia: ConfirmarEvidenciaUseCase,
+    @Optional() private readonly auditoria?: AuditoriaService,
   ) {}
 
   // ==========================================
@@ -253,8 +257,12 @@ export class MantenimientoController {
   @Post('clientes')
   @Roles('ADMINISTRADOR')
   @ApiCrearClienteDoc()
-  async crearCliente(@Body() dto: CrearClienteDto): Promise<ClienteResponseDto> {
+  async crearCliente(
+    @Body() dto: CrearClienteDto,
+    @UsuarioActual() usuario?: TokenPayload,
+  ): Promise<ClienteResponseDto> {
     const cliente = await this.registrarClienteUseCase.execute(dto);
+    await this.auditar(usuario, 'CREAR_CLIENTE', 'cliente', null, cliente);
     return {
       id: cliente.id,
       razonSocial: cliente.razonSocial,
@@ -340,11 +348,14 @@ export class MantenimientoController {
   async actualizarCliente(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: ActualizarClienteDto,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<ClienteDetalleResponseDto> {
+    const anterior = instantaneaAuditable(await this.clienteRepo.buscarPorId(id));
     const cliente = await this.actualizarClienteUseCase.execute({
       id,
       ...dto,
     });
+    await this.auditar(usuario, 'ACTUALIZAR_CLIENTE', 'cliente', anterior, cliente);
     return {
       id: cliente.id,
       razonSocial: cliente.razonSocial,
@@ -366,8 +377,11 @@ export class MantenimientoController {
   @ApiDesactivarClienteDoc()
   async desactivarCliente(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<EstadoSimpleResponseDto> {
+    const anterior = instantaneaAuditable(await this.clienteRepo.buscarPorId(id));
     const cliente = await this.desactivarClienteUseCase.execute(id);
+    await this.auditar(usuario, 'DESACTIVAR_CLIENTE', 'cliente', anterior, cliente);
     return { id: cliente.id, estado: cliente.getEstado() };
   }
 
@@ -376,8 +390,11 @@ export class MantenimientoController {
   @ApiActivarClienteDoc()
   async activarCliente(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<EstadoSimpleResponseDto> {
+    const anterior = instantaneaAuditable(await this.clienteRepo.buscarPorId(id));
     const cliente = await this.activarClienteUseCase.execute(id);
+    await this.auditar(usuario, 'ACTIVAR_CLIENTE', 'cliente', anterior, cliente);
     return { id: cliente.id, estado: cliente.getEstado() };
   }
 
@@ -388,8 +405,12 @@ export class MantenimientoController {
   @Post('proyectos')
   @Roles('ADMINISTRADOR')
   @ApiCrearProyectoDoc()
-  async crearProyecto(@Body() dto: CrearProyectoDto): Promise<ProyectoResponseDto> {
+  async crearProyecto(
+    @Body() dto: CrearProyectoDto,
+    @UsuarioActual() usuario?: TokenPayload,
+  ): Promise<ProyectoResponseDto> {
     const proyecto = await this.registrarProyectoUseCase.execute(dto);
+    await this.auditar(usuario, 'CREAR_PROYECTO', 'proyecto', null, proyecto);
     return this.mapProyectoResponse(proyecto);
   }
 
@@ -424,11 +445,14 @@ export class MantenimientoController {
   async actualizarProyecto(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: ActualizarProyectoDto,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<ProyectoResponseDto> {
+    const anterior = instantaneaAuditable(await this.proyectoRepo.buscarPorId(id));
     const proyecto = await this.actualizarProyectoUseCase.execute({
       id,
       ...dto,
     });
+    await this.auditar(usuario, 'ACTUALIZAR_PROYECTO', 'proyecto', anterior, proyecto);
     return this.mapProyectoResponse(proyecto);
   }
 
@@ -437,8 +461,11 @@ export class MantenimientoController {
   @ApiDesactivarProyectoDoc()
   async desactivarProyecto(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<EstadoSimpleResponseDto> {
+    const anterior = instantaneaAuditable(await this.proyectoRepo.buscarPorId(id));
     const proyecto = await this.desactivarProyectoUseCase.execute(id);
+    await this.auditar(usuario, 'DESACTIVAR_PROYECTO', 'proyecto', anterior, proyecto);
     return { id: proyecto.id, estado: proyecto.getEstado() };
   }
 
@@ -447,8 +474,11 @@ export class MantenimientoController {
   @ApiActivarProyectoDoc()
   async activarProyecto(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<EstadoSimpleResponseDto> {
+    const anterior = instantaneaAuditable(await this.proyectoRepo.buscarPorId(id));
     const proyecto = await this.activarProyectoUseCase.execute(id);
+    await this.auditar(usuario, 'ACTIVAR_PROYECTO', 'proyecto', anterior, proyecto);
     return { id: proyecto.id, estado: proyecto.getEstado() };
   }
 
@@ -503,8 +533,10 @@ export class MantenimientoController {
   @ApiCrearServicioContratadoDoc()
   async crearServicioContratado(
     @Body() dto: CrearServicioContratadoDto,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<ServicioContratadoResponseDto> {
     const servicio = await this.registrarServicioContratadoUseCase.execute(dto);
+    await this.auditar(usuario, 'CREAR_SERVICIO_CONTRATADO', 'servicio_contratado', null, servicio);
     return this.mapServicioResponse(servicio);
   }
 
@@ -539,11 +571,14 @@ export class MantenimientoController {
   async actualizarServicioContratado(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: ActualizarServicioContratadoDto,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<ServicioContratadoResponseDto> {
+    const anterior = instantaneaAuditable(await this.servicioRepo.buscarPorId(id));
     const servicio = await this.actualizarServicioContratadoUseCase.execute({
       id,
       ...dto,
     });
+    await this.auditar(usuario, 'ACTUALIZAR_SERVICIO_CONTRATADO', 'servicio_contratado', anterior, servicio);
     return this.mapServicioResponse(servicio);
   }
 
@@ -552,8 +587,11 @@ export class MantenimientoController {
   @ApiDesactivarServicioContratadoDoc()
   async desactivarServicioContratado(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<EstadoSimpleResponseDto> {
+    const anterior = instantaneaAuditable(await this.servicioRepo.buscarPorId(id));
     const servicio = await this.desactivarServicioContratadoUseCase.execute(id);
+    await this.auditar(usuario, 'DESACTIVAR_SERVICIO_CONTRATADO', 'servicio_contratado', anterior, servicio);
     return { id: servicio.id, estado: servicio.getEstado() };
   }
 
@@ -562,8 +600,11 @@ export class MantenimientoController {
   @ApiActivarServicioContratadoDoc()
   async activarServicioContratado(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<EstadoSimpleResponseDto> {
+    const anterior = instantaneaAuditable(await this.servicioRepo.buscarPorId(id));
     const servicio = await this.activarServicioContratadoUseCase.execute(id);
+    await this.auditar(usuario, 'ACTIVAR_SERVICIO_CONTRATADO', 'servicio_contratado', anterior, servicio);
     return { id: servicio.id, estado: servicio.getEstado() };
   }
 
@@ -614,8 +655,12 @@ export class MantenimientoController {
   @Post('insumos')
   @Roles('ADMINISTRADOR')
   @ApiCrearInsumoDoc()
-  async crearInsumo(@Body() dto: CrearInsumoDto): Promise<InsumoResponseDto> {
+  async crearInsumo(
+    @Body() dto: CrearInsumoDto,
+    @UsuarioActual() usuario?: TokenPayload,
+  ): Promise<InsumoResponseDto> {
     const insumo = await this.registrarInsumoUseCase.execute(dto);
+    await this.auditar(usuario, 'CREAR_INSUMO', 'insumo', null, insumo);
     return insumoAResponse(insumo);
   }
 
@@ -668,11 +713,14 @@ export class MantenimientoController {
   async actualizarInsumo(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: ActualizarInsumoDto,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<InsumoResponseDto> {
+    const anterior = instantaneaAuditable(await this.insumoRepo.buscarPorId(id));
     const insumo = await this.actualizarInsumoUseCase.execute({
       id,
       ...dto,
     });
+    await this.auditar(usuario, 'ACTUALIZAR_INSUMO', 'insumo', anterior, insumo);
     return insumoAResponse(insumo);
   }
 
@@ -681,8 +729,11 @@ export class MantenimientoController {
   @ApiDesactivarInsumoDoc()
   async desactivarInsumo(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<EstadoSimpleResponseDto> {
+    const anterior = instantaneaAuditable(await this.insumoRepo.buscarPorId(id));
     const insumo = await this.desactivarInsumoUseCase.execute(id);
+    await this.auditar(usuario, 'DESACTIVAR_INSUMO', 'insumo', anterior, insumo);
     return { id: insumo.id, estado: insumo.getEstado() };
   }
 
@@ -691,8 +742,11 @@ export class MantenimientoController {
   @ApiActivarInsumoDoc()
   async activarInsumo(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<EstadoSimpleResponseDto> {
+    const anterior = instantaneaAuditable(await this.insumoRepo.buscarPorId(id));
     const insumo = await this.activarInsumoUseCase.execute(id);
+    await this.auditar(usuario, 'ACTIVAR_INSUMO', 'insumo', anterior, insumo);
     return { id: insumo.id, estado: insumo.getEstado() };
   }
 
@@ -703,8 +757,12 @@ export class MantenimientoController {
   @Post('equipos')
   @Roles('ADMINISTRADOR')
   @ApiCrearEquipoDoc()
-  async crearEquipo(@Body() dto: CrearEquipoDto): Promise<EquipoResponseDto> {
+  async crearEquipo(
+    @Body() dto: CrearEquipoDto,
+    @UsuarioActual() usuario?: TokenPayload,
+  ): Promise<EquipoResponseDto> {
     const equipo = await this.registrarEquipoUseCase.execute(dto);
+    await this.auditar(usuario, 'CREAR_EQUIPO', 'equipo', null, equipo);
     return {
       id: equipo.id,
       codigoInterno: equipo.codigoInterno,
@@ -787,11 +845,14 @@ export class MantenimientoController {
   async actualizarEquipo(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: ActualizarEquipoDto,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<EquipoResponseDto> {
+    const anterior = instantaneaAuditable(await this.equipoRepo.buscarPorId(id));
     const equipo = await this.actualizarEquipoUseCase.execute({
       id,
       ...dto,
     });
+    await this.auditar(usuario, 'ACTUALIZAR_EQUIPO', 'equipo', anterior, equipo);
     return {
       id: equipo.id,
       codigoInterno: equipo.codigoInterno,
@@ -811,11 +872,14 @@ export class MantenimientoController {
   async cambiarEstadoEquipo(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: CambiarEstadoEquipoDto,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<EquipoResponseDto> {
+    const anterior = instantaneaAuditable(await this.equipoRepo.buscarPorId(id));
     const equipo = await this.actualizarEstadoEquipoUseCase.execute(
       id,
       dto.estadoOperativo,
     );
+    await this.auditar(usuario, 'CAMBIAR_ESTADO_EQUIPO', 'equipo', anterior, equipo);
     return {
       id: equipo.id,
       codigoInterno: equipo.codigoInterno,
@@ -836,8 +900,12 @@ export class MantenimientoController {
   @Post('personal')
   @Roles('ADMINISTRADOR')
   @ApiCrearPersonalDoc()
-  async crearPersonal(@Body() dto: CrearPersonalDto): Promise<PersonalResponseDto> {
+  async crearPersonal(
+    @Body() dto: CrearPersonalDto,
+    @UsuarioActual() usuario?: TokenPayload,
+  ): Promise<PersonalResponseDto> {
     const personal = await this.registrarPersonalUseCase.execute(dto);
+    await this.auditar(usuario, 'CREAR_PERSONAL', 'personal', null, personal);
     return {
       id: personal.id,
       dni: personal.dni,
@@ -917,11 +985,14 @@ export class MantenimientoController {
   async actualizarPersonal(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: ActualizarPersonalDto,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<PersonalResponseDto> {
+    const anterior = instantaneaAuditable(await this.personalRepo.buscarPorId(id));
     const personal = await this.actualizarPersonalUseCase.execute({
       id,
       ...dto,
     });
+    await this.auditar(usuario, 'ACTUALIZAR_PERSONAL', 'personal', anterior, personal);
     return {
       id: personal.id,
       dni: personal.dni,
@@ -939,8 +1010,11 @@ export class MantenimientoController {
   @ApiDesactivarPersonalDoc()
   async desactivarPersonal(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<EstadoSimpleResponseDto> {
+    const anterior = instantaneaAuditable(await this.personalRepo.buscarPorId(id));
     const personal = await this.desactivarPersonalUseCase.execute(id);
+    await this.auditar(usuario, 'DESACTIVAR_PERSONAL', 'personal', anterior, personal);
     return { id: personal.id, estado: personal.getEstado() };
   }
 
@@ -949,8 +1023,11 @@ export class MantenimientoController {
   @ApiActivarPersonalDoc()
   async activarPersonal(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @UsuarioActual() usuario?: TokenPayload,
   ): Promise<EstadoSimpleResponseDto> {
+    const anterior = instantaneaAuditable(await this.personalRepo.buscarPorId(id));
     const personal = await this.activarPersonalUseCase.execute(id);
+    await this.auditar(usuario, 'ACTIVAR_PERSONAL', 'personal', anterior, personal);
     return { id: personal.id, estado: personal.getEstado() };
   }
 
@@ -1200,6 +1277,31 @@ export class MantenimientoController {
   // ==========================================
   // HELPER DE ACTOR
   // ==========================================
+
+  /**
+   * GAF-75: deja en la auditoría el alta o el cambio de un registro de Mantenimiento, con el valor anterior (copiado antes
+   * de ejecutar el caso de uso) y el nuevo. Solo se llama cuando el caso de uso terminó bien.
+   */
+  private async auditar(
+    usuario: TokenPayload | undefined,
+    accion: string,
+    entidad: string,
+    anterior: Record<string, unknown> | null,
+    nuevo: { id: string },
+  ): Promise<void> {
+    if (!this.auditoria) return;
+    await this.auditoria.registrarEvento({
+      actorId: usuario?.id ?? null,
+      actorUsuario: usuario?.usuario ?? 'DESCONOCIDO',
+      actorRol: usuario?.cargo ?? 'DESCONOCIDO',
+      modulo: 'MANTENIMIENTO',
+      accion,
+      entidad,
+      entidadId: nuevo.id,
+      payloadAnterior: anterior,
+      payloadNuevo: instantaneaAuditable(nuevo),
+    });
+  }
 
   /** El actor sale siempre de la sesión validada por AuthGuard; ningún encabezado puede suplantarlo. */
   private resolverActor(usuario: TokenPayload): { actorId: string; actorUsuario: string; actorRol: string } {

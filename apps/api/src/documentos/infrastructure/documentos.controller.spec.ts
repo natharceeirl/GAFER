@@ -29,7 +29,7 @@ describe('DocumentosController', () => {
 
   beforeEach(() => {
     mockCrear = { ejecutar: jest.fn() } as any;
-    mockTransicionar = { ejecutar: jest.fn() } as any;
+    mockTransicionar = { ejecutar: jest.fn(), ejecutarConAnterior: jest.fn() } as any;
     mockListar = { ejecutar: jest.fn() } as any;
     mockObtener = { ejecutar: jest.fn() } as any;
     mockSolicitarPdf = { ejecutar: jest.fn() } as any;
@@ -87,17 +87,22 @@ describe('DocumentosController', () => {
   });
 
   describe('transicionar (POST /documentos/:id/transicion)', () => {
-    it('transiciona con el actor y el motivo, y lo audita', async () => {
+    it('transiciona con el actor y el motivo, y lo audita con el estado anterior y el nuevo (GAF-75)', async () => {
       const doc = new Documento('doc-1', CLIENTE, 101);
       doc.transicionarA('CERRADO');
-      mockTransicionar.ejecutar.mockResolvedValue(doc);
+      mockTransicionar.ejecutarConAnterior.mockResolvedValue({ documento: doc, estadoAnterior: 'BORRADOR' });
 
       const res = await controller.transicionar('doc-1', { nuevoEstado: 'CERRADO', motivo: 'Listo' }, USUARIO);
 
       expect(res).toEqual({ id: 'doc-1', estado: 'CERRADO' });
-      expect(mockTransicionar.ejecutar).toHaveBeenCalledWith('doc-1', 'CERRADO', ACTOR, 'Listo');
+      expect(mockTransicionar.ejecutarConAnterior).toHaveBeenCalledWith('doc-1', 'CERRADO', ACTOR, 'Listo');
       expect(auditoria.registrarEvento).toHaveBeenCalledWith(
-        expect.objectContaining({ modulo: 'DOCUMENTOS', accion: 'TRANSICION', payloadNuevo: { estado: 'CERRADO' } }),
+        expect.objectContaining({
+          modulo: 'DOCUMENTOS',
+          accion: 'TRANSICION',
+          payloadAnterior: { estado: 'BORRADOR' },
+          payloadNuevo: { estado: 'CERRADO' },
+        }),
       );
     });
   });

@@ -115,6 +115,9 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // GAF-74: alertas activas del panel de control, calculadas en cada consulta (solo lectura).
   ['GET /api/estadisticas/alertas', 'AS'],
   ['POST /api/inventario/insumos/:id/descuento', 'A'],
+  // GAF-75 (C6): el registro de auditoría completo solo lo consulta y lo exporta el Administrador.
+  ['GET /api/auditoria', 'A'],
+  ['GET /api/auditoria/exportar', 'A'],
 ];
 
 /**
@@ -147,6 +150,7 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
       'PlanosMapaController',
       'EstadisticasController',
       'InventarioController',
+      'RegistroAuditoriaController',
     ]) {
       expect(controladores).toContain(esperado);
     }

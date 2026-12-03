@@ -23,6 +23,7 @@ import { EquipoRepository } from '../domain/ports/equipo.repository';
 import { PersonalRepository } from '../domain/ports/personal.repository';
 import { S3StorageService } from '../../shared/infrastructure/storage/s3-storage.service';
 import { AutorizarEvidenciaUseCase } from '../application/autorizar-evidencia.usecase';
+import { AuditoriaService } from '../../shared/auditoria/auditoria.service';
 import { ConfirmarEvidenciaUseCase } from '../application/confirmar-evidencia.usecase';
 import { Cliente } from '../domain/cliente';
 import { Proyecto } from '../domain/proyecto';
@@ -81,7 +82,10 @@ describe('MantenimientoController', () => {
   let mockPersonalRepo: jest.Mocked<PersonalRepository>;
   let mockStorageService: jest.Mocked<S3StorageService>;
 
+  let mockAuditoria: { registrarEvento: jest.Mock };
+
   beforeEach(() => {
+    mockAuditoria = { registrarEvento: jest.fn().mockResolvedValue(null) };
     mockClienteUseCase = { execute: jest.fn() } as any;
     mockActualizarClienteUseCase = { execute: jest.fn() } as any;
     mockDesactivarClienteUseCase = { execute: jest.fn() } as any;
@@ -209,6 +213,7 @@ describe('MantenimientoController', () => {
         marcarRecibida: async () => false,
       }),
       { ejecutar: jest.fn() } as unknown as ConfirmarEvidenciaUseCase,
+      mockAuditoria as unknown as AuditoriaService,
     );
   });
 
@@ -1256,6 +1261,102 @@ describe('MantenimientoController', () => {
         filtros: { limit: 10, offset: 0 },
         actorRol: 'ADMINISTRADOR',
       });
+    });
+  });
+
+  describe('Auditoría de altas y cambios con valor anterior y nuevo (GAF-75)', () => {
+    const admin = usuarioConCargo('ADMINISTRADOR');
+    const datosCliente = {
+      razonSocial: 'Kallpa Generacion',
+      ruc: '20508565434',
+      codigoCorto: 'KALLPA',
+      direccionFiscal: 'Mollendo',
+      giroNegocio: 'Energia',
+      contactoNombre: 'Carlos',
+      contactoCargo: 'Jefe',
+      contactoTelefono: '958123456',
+      contactoCorreo: 'carlos@kallpa.pe',
+    };
+    const actor = { actorId: 'u-1', actorUsuario: 'USUARIO', actorRol: 'ADMINISTRADOR', modulo: 'MANTENIMIENTO' };
+
+    it('crear un cliente deja CREAR_CLIENTE sin valor anterior y con el cliente creado', async () => {
+      mockClienteUseCase.execute.mockResolvedValue(new Cliente({ id: 'c-1', ...datosCliente }));
+
+      await controller.crearCliente(datosCliente, admin);
+
+      expect(mockAuditoria.registrarEvento).toHaveBeenCalledWith({
+        ...actor,
+        accion: 'CREAR_CLIENTE',
+        entidad: 'cliente',
+        entidadId: 'c-1',
+        payloadAnterior: null,
+        payloadNuevo: expect.objectContaining({ id: 'c-1', razonSocial: 'Kallpa Generacion', estado: 'ACTIVO' }),
+      });
+    });
+
+    it('editar un cliente guarda una copia del valor anterior antes de que el caso de uso lo cambie', async () => {
+      // El repositorio y el caso de uso comparten el mismo objeto, como en el repositorio en memoria.
+      const cliente = new Cliente({ id: 'c-1', ...datosCliente });
+      mockClienteRepo.buscarPorId.mockResolvedValue(cliente);
+      mockActualizarClienteUseCase.execute.mockImplementation(async () => {
+        cliente.actualizarDatos({ razonSocial: 'Kallpa S.A.' });
+        return cliente;
+      });
+
+      await controller.actualizarCliente('c-1', { razonSocial: 'Kallpa S.A.' }, admin);
+
+      const evento = mockAuditoria.registrarEvento.mock.calls[0][0];
+      expect(evento).toEqual(expect.objectContaining({ ...actor, accion: 'ACTUALIZAR_CLIENTE', entidad: 'cliente', entidadId: 'c-1' }));
+      expect(evento.payloadAnterior.razonSocial).toBe('Kallpa Generacion');
+      expect(evento.payloadNuevo.razonSocial).toBe('Kallpa S.A.');
+    });
+
+    it('desactivar y activar dejan el estado anterior y el nuevo', async () => {
+      const cliente = new Cliente({ id: 'c-1', ...datosCliente });
+      mockClienteRepo.buscarPorId.mockResolvedValue(cliente);
+      mockDesactivarClienteUseCase.execute.mockImplementation(async () => {
+        cliente.desactivar();
+        return cliente;
+      });
+
+      await controller.desactivarCliente('c-1', admin);
+
+      const evento = mockAuditoria.registrarEvento.mock.calls[0][0];
+      expect(evento.accion).toBe('DESACTIVAR_CLIENTE');
+      expect([evento.payloadAnterior.estado, evento.payloadNuevo.estado]).toEqual(['ACTIVO', 'INACTIVO']);
+    });
+
+    it('cambiar el estado operativo de un equipo deja CAMBIAR_ESTADO_EQUIPO', async () => {
+      const equipo = new Equipo({ id: 'eq-1', codigoInterno: 'EQ-01', nombre: 'Nebulizador', tipo: 'NEBULIZACION', estadoOperativo: 'OPERATIVO' });
+      mockEquipoRepo.buscarPorId.mockResolvedValue(equipo);
+      mockActualizarEstadoEquipoUseCase.execute.mockResolvedValue(
+        new Equipo({ id: 'eq-1', codigoInterno: 'EQ-01', nombre: 'Nebulizador', tipo: 'NEBULIZACION', estadoOperativo: 'MANTENIMIENTO' }),
+      );
+
+      await controller.cambiarEstadoEquipo('eq-1', { estadoOperativo: 'MANTENIMIENTO' }, admin);
+
+      const evento = mockAuditoria.registrarEvento.mock.calls[0][0];
+      expect(evento).toEqual(expect.objectContaining({ accion: 'CAMBIAR_ESTADO_EQUIPO', entidad: 'equipo', entidadId: 'eq-1' }));
+      expect([evento.payloadAnterior.estadoOperativo, evento.payloadNuevo.estadoOperativo]).toEqual(['OPERATIVO', 'MANTENIMIENTO']);
+    });
+
+    it('editar personal deja ACTUALIZAR_PERSONAL', async () => {
+      const datos = { id: 'p-1', dni: '45892312', nombres: 'Juan', apellidos: 'Perez', cargo: 'TECNICO_OPERADOR' as const, telefono: '958123456' };
+      mockPersonalRepo.buscarPorId.mockResolvedValue(new Personal(datos));
+      mockActualizarPersonalUseCase.execute.mockResolvedValue(new Personal({ ...datos, cargo: 'SUPERVISOR' }));
+
+      await controller.actualizarPersonal('p-1', { cargo: 'SUPERVISOR' }, admin);
+
+      const evento = mockAuditoria.registrarEvento.mock.calls[0][0];
+      expect(evento).toEqual(expect.objectContaining({ accion: 'ACTUALIZAR_PERSONAL', entidad: 'personal', entidadId: 'p-1' }));
+      expect([evento.payloadAnterior.cargo, evento.payloadNuevo.cargo]).toEqual(['TECNICO_OPERADOR', 'SUPERVISOR']);
+    });
+
+    it('si el caso de uso falla no se audita nada', async () => {
+      mockActualizarClienteUseCase.execute.mockRejectedValue(new Error('no existe'));
+
+      await expect(controller.actualizarCliente('c-9', { razonSocial: 'X' }, admin)).rejects.toThrow('no existe');
+      expect(mockAuditoria.registrarEvento).not.toHaveBeenCalled();
     });
   });
 });
