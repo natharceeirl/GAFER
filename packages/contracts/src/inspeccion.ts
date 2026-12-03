@@ -27,6 +27,8 @@ export const InspeccionRegistradaSchema = z.object({
   cantidadReposicion: z.number().nonnegative().optional(),
   estadoFisico: EstadoFisicoEstacionSchema.optional(),
   cantidadRepuesta: z.number().nonnegative().optional(),
+  /** Lo que el técnico anotó de la estación en esa inspección (§5.6). */
+  observaciones: z.string().trim().min(1, 'Las observaciones no pueden estar vacías').optional(),
 });
 export type InspeccionRegistrada = z.infer<typeof InspeccionRegistradaSchema>;
 

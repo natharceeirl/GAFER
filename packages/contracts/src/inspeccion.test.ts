@@ -42,6 +42,14 @@ describe('InspeccionRegistradaSchema (Spec Mapas §5.1)', () => {
     esperarFallaEn(InspeccionRegistradaSchema, { ...base, cantidadGramos: -1 }, 'cantidadGramos');
     esperarFallaEn(InspeccionRegistradaSchema, { ...base, vencimiento: '2027-13-01' }, 'vencimiento');
   });
+  it('conserva las observaciones del técnico sobre la estación (§5.6), recortadas', () => {
+    const r = InspeccionRegistradaSchema.parse({ ...base, observaciones: '  Caja con humedad  ' });
+    expect(r.observaciones).toBe('Caja con humedad');
+    expect(InspeccionRegistradaSchema.parse(base).observaciones).toBeUndefined();
+  });
+  it('rechaza observaciones vacías', () => {
+    esperarFallaEn(InspeccionRegistradaSchema, { ...base, observaciones: '   ' }, 'observaciones');
+  });
 });
 
 describe('EstadoInspeccionSchema', () => {
