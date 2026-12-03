@@ -180,6 +180,8 @@ function inspeccionDe(p: PayloadEstacionSync): Record<string, unknown> {
     vencimiento: p.vencimiento,
     huboConsumo: p.huboConsumo,
     estadoFisico: p.estadoFisico,
+    // Una nota en blanco no es una observación: no se guarda.
+    observaciones: p.observaciones?.trim() || undefined,
   };
   if (p.huboConsumo) {
     base.porcentajeConsumo = p.porcentajeConsumo;
