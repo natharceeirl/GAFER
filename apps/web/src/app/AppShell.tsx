@@ -9,7 +9,6 @@ import { DashboardPage } from '../features/estadisticas/pages/DashboardPage';
 import { ClientesModule } from '../features/cliente-expediente/pages/ClientesModule';
 import { BandejaAprobacionPage } from '../features/documentos/pages/BandejaAprobacionPage';
 import { DocumentoDetailPage } from '../features/documentos/pages/DocumentoDetailPage';
-import { useDocumentosLista } from '../features/documentos/api/use-documentos';
 import { MapaMurinoPage, type SeleccionMapa } from '../features/mapa-murino/pages/MapaMurinoPage';
 import { MantenimientoPage } from '../features/mantenimiento/pages/MantenimientoPage';
 import { InventarioPage } from '../features/inventario/pages/InventarioPage';
@@ -65,8 +64,8 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
   const [mapaSeleccion, setMapaSeleccion] = useState<SeleccionMapa | null>(null);
   /** GAF-99: Clientes se abre en el paso 1 del alta rápida cuando se llega por el acceso directo del panel. */
   const [altaRapida, setAltaRapida] = useState(false);
-  /** El Dashboard recibe los documentos del API (sin datos mientras carga o si falla). */
-  const documentos = useDocumentosLista().data ?? [];
+  /** GAF-69: una alerta del panel abre el expediente de su cliente. */
+  const [clienteAbierto, setClienteAbierto] = useState<string | null>(null);
   const barra = useBarraLateral(sesion.usuario);
 
   const pantallasVisibles = PANTALLAS.filter((p) => sesion.rol === 'ADMINISTRADOR' || !SOLO_ADMINISTRADOR.includes(p.id));
@@ -105,6 +104,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
                     setPantalla(item.id);
                     setDocumentoAbierto(null);
                     setAltaRapida(false);
+                    setClienteAbierto(null);
                   }}
                 >
                   {item.etiqueta}
@@ -131,9 +131,18 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
         {pantalla === 'DASHBOARD' ? (
           <DashboardPage
             rol={sesion.rol}
-            documentos={documentos}
             onAbrirDocumento={abrirDocumento}
+            onAbrirCliente={(clienteId) => {
+              setAltaRapida(false);
+              setClienteAbierto(clienteId);
+              setPantalla('CLIENTES');
+            }}
+            onAbrirMapa={(clienteId, proyectoId) => {
+              setMapaSeleccion({ clienteId, proyectoId });
+              setPantalla('MAPA_MURINO');
+            }}
             onNuevoCliente={() => {
+              setClienteAbierto(null);
               setAltaRapida(true);
               setPantalla('CLIENTES');
             }}
@@ -149,6 +158,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
               setPantalla('MAPA_MURINO');
             }}
             iniciarEnAltaRapida={altaRapida}
+            clienteInicial={clienteAbierto}
             onProgramarVisita={() => {
               setAltaRapida(false);
               setPantalla('PROGRAMACION');
