@@ -23,7 +23,9 @@ vi.mock('expo-status-bar', () => ({
 }));
 
 import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sqlite';
-import { MobileApiClient, ErrorDeConexion } from '../../../shared/api/api-client';
+import { MobileApiClient, ErrorDeConexion, SesionVencidaError, MENSAJE_SESION_VENCIDA } from '../../../shared/api/api-client';
+import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
+import { crearFormularioCampo } from '../../operaciones/model/formulario-campo';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import { useAgendaStore } from '../model/agenda';
 import { useSincronizacionStore } from '../../operaciones/model/use-sincronizacion-store';
@@ -212,6 +214,9 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await vi.waitFor(() => expect(useAgendaStore.getState().sedesActivas.length).toBeGreaterThan(0));
     await flushMicrotasks();
     const sede = useAgendaStore.getState().sedesActivas[1]; // CD_LURIN
+    // La lista de sedes se muestra cuando terminó de cargar la agenda del día.
+    await vi.waitFor(() => expect(useAgendaStore.getState().cargando).toBe(false));
+    await flushMicrotasks();
     const botonSede = testRuntime.getByTestId(`boton-sede-${sede.id}-${sede.servicios[0].servicioId}`);
     await (botonSede.props.onPress as () => Promise<void>)();
     await flushMicrotasks();
@@ -263,6 +268,121 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     const borrador = useBorradorStore.getState().borrador;
     expect(borrador?.datosCampo?.observacionesLibre).toBe('Observación de campo persistente');
     expect(borrador?.datosDrt?.firmas.clienteConformidadNombre).toBe('Elena Ruiz');
+  });
+
+  describe('Descartar el borrador activo desde la franja verde', () => {
+    async function abrirVisita() {
+      useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
+      testRuntime.render(AgendaScreen);
+      await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
+      await vi.waitFor(() => expect(useAgendaStore.getState().cargando).toBe(false));
+      const visita = useAgendaStore.getState().items[0];
+      await useAgendaStore.getState().iniciarAtencionVisita(visita.id);
+      await flushMicrotasks();
+      return visita;
+    }
+
+    const botones = () => rnTools.alertMock.mock.calls.at(-1)?.[2] ?? [];
+    const boton = (texto: string) => botones().find((b) => b.text === texto);
+
+    it('ya no dice CERRAR: el botón es "Descartar borrador" y pide confirmación antes de borrar', async () => {
+      await abrirVisita();
+      expect(testRuntime.getTextContent()).not.toMatch(/\bCERRAR\b/);
+      const descartar = testRuntime.getByTestId('boton-descartar-borrador');
+      expect(testRuntime.getTextContent(descartar)).toBe('Descartar borrador');
+
+      (descartar.props.onPress as () => void)();
+      await flushMicrotasks();
+
+      const [titulo, mensaje] = rnTools.alertMock.mock.calls.at(-1)!;
+      expect(titulo).toBe('Descartar borrador');
+      expect(mensaje).toMatch(/no se enviaron/);
+      expect(mensaje).toMatch(/no se puede deshacer/);
+      // Nada se borra sin confirmar.
+      expect(useBorradorStore.getState().borrador).not.toBeNull();
+      expect(boton('Descartar')?.style).toBe('destructive');
+      expect(boton('Cancelar')?.style).toBe('cancel');
+    });
+
+    it('con datos sin enviar ofrece "Finalizar y enviar", que abre el formulario sin borrar nada', async () => {
+      const visita = await abrirVisita();
+      const formulario = crearFormularioCampo({
+        cliente: { razonSocial: visita.clienteRazonSocial },
+        sede: { nombre: visita.sedeNombre },
+        servicio: { id: visita.servicioId, tipo: visita.servicioTipo },
+        tecnicoNombre: 'Juan Perez',
+        tecnicoId: TECNICO_UUID,
+      });
+      expect(await useBorradorStore.getState().actualizarCampo(formulario, { usuarioId: TECNICO_UUID })).toBe(true);
+      await flushMicrotasks();
+
+      (testRuntime.getByTestId('boton-descartar-borrador').props.onPress as () => void)();
+      await flushMicrotasks();
+      expect(boton('Finalizar y enviar')).toBeDefined();
+
+      await boton('Finalizar y enviar')!.onPress!();
+      await flushMicrotasks();
+
+      expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).not.toBeNull();
+      expect(useBorradorStore.getState().borrador?.datosCampo).toBeDefined();
+    });
+
+    it('al confirmar borra solo el borrador; si una parte ya se finalizó, el servicio se cierra con lo enviado', async () => {
+      const visita = await abrirVisita();
+      const envios = new EnviosServicioRepository();
+      await envios.registrarSeccionFinalizada(visita.servicioId, TECNICO_UUID, { quedanSeccionesAbiertas: true });
+      const outbox = new OutboxQueue();
+      await outbox.inicializar();
+      await outbox.encolar({
+        operationId: '55555555-5555-4555-8555-555555555556',
+        tipo: 'REGISTRO_SERVICIO_DRT',
+        agregadoId: visita.servicioId,
+        actorId: TECNICO_UUID,
+        clienteTimestamp: new Date().toISOString(),
+        payload: { servicioId: visita.servicioId },
+      });
+
+      (testRuntime.getByTestId('boton-descartar-borrador').props.onPress as () => void)();
+      await flushMicrotasks();
+      const [, mensaje] = rnTools.alertMock.mock.calls.at(-1)!;
+      expect(mensaje).toMatch(/ya finalizó se enviará/);
+
+      await boton('Descartar')!.onPress!();
+      await flushMicrotasks();
+
+      expect(useBorradorStore.getState().borrador).toBeNull();
+      expect((await envios.obtener(visita.servicioId))?.cierre).toBe('PENDIENTE');
+      // Lo que estaba en la cola de envío no se toca.
+      await outbox.inicializar();
+      expect(outbox.obtenerPendientes()).toHaveLength(1);
+    });
+  });
+
+  it('no muestra códigos internos en las etiquetas de la agenda', async () => {
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(useAgendaStore.getState().cargando).toBe(false));
+    (testRuntime.findAll((n) => n.type === 'TouchableOpacity' && testRuntime.getTextContent(n) === 'ABIERTAS')[0].props
+      .onPress as () => void)();
+    await flushMicrotasks();
+    const texto = testRuntime.getTextContent();
+    expect(texto).toContain('Tomar visita');
+    expect(texto).not.toMatch(/\(C1\d\)|§/);
+  });
+
+  it('con la sesión vencida lo dice claramente y no pierde nada (401)', async () => {
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
+    const visita = useAgendaStore.getState().items[0];
+    useSincronizacionStore.setState({
+      resultados: {
+        [visita.servicioId]: { servicioId: visita.servicioId, estado: 'SESION_VENCIDA', error: MENSAJE_SESION_VENCIDA },
+      },
+    });
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('aviso-sesion-vencida')).not.toBeNull();
+    expect(testRuntime.getTextContent()).toContain('Su sesión venció. Inicie sesión nuevamente cuando tenga señal.');
+    useSincronizacionStore.setState({ resultados: {} });
   });
 
   describe('Pestaña CERRADOS (GAF-104: F1, F3, F5, F6, F7)', () => {
@@ -376,6 +496,97 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       await flushMicrotasks();
       expect(testRuntime.queryByTestId('formulario-correccion')).not.toBeNull();
       expect(testRuntime.queryByTestId('input-motivo-correccion')).not.toBeNull();
+    });
+
+    const observado = {
+      id: 'c1111111-2222-4000-8000-000000000013',
+      servicioId: 'd1111111-1111-4000-8000-000000000013',
+      codigoInspeccion: 'GAFER-2026-OBS-002',
+      estado: 'OBSERVADO' as const,
+      versionSync: 3,
+      fechaEjecucion: '2026-11-02',
+      horaInicio: null,
+      horaFin: null,
+      tecnicosParticipantes: [{ id: TECNICO_UUID, nombre: 'Juan Perez' }],
+      puedeSolicitarCorreccion: false,
+      clienteRazonSocial: 'MINERA SUR S.A.',
+      sedeNombre: 'CAMPAMENTO_NORTE',
+      servicioTipo: 'DRT',
+      observacion: {
+        motivo: 'Falta la firma del cliente en el acta',
+        fecha: '2026-11-04T15:00:00.000Z',
+        autor: { usuario: 'SUPERVISOR1', rol: 'SUPERVISOR' },
+        documentoId: 'e1111111-2222-4000-8000-000000000001',
+        documentoCodigo: 'INF-2026-0007',
+      },
+    };
+
+    async function abrirCerrados() {
+      testRuntime.render(AgendaScreen);
+      await flushMicrotasks();
+      (testRuntime.getByTestId('tab-cerrados').props.onPress as () => void)();
+      await flushMicrotasks();
+      await vi.waitFor(() => expect(testRuntime.getTextContent()).not.toContain('Cargando servicios cerrados'));
+    }
+
+    it('un servicio OBSERVADO muestra el motivo de la devolución', async () => {
+      vi.spyOn(MobileApiClient.prototype, 'obtenerMisServicios').mockResolvedValue([observado]);
+      await abrirCerrados();
+
+      const motivo = testRuntime.getByTestId(`motivo-observacion-${observado.id}`);
+      expect(testRuntime.getTextContent(motivo)).toContain('Falta la firma del cliente en el acta');
+      expect(testRuntime.getTextContent(motivo)).toContain('SUPERVISOR1');
+      expect(testRuntime.getTextContent(motivo)).toContain('INF-2026-0007');
+    });
+
+    it('un servicio OBSERVADO se reabre como borrador para corregir y reenviar a la misma inspección', async () => {
+      vi.spyOn(MobileApiClient.prototype, 'obtenerMisServicios').mockResolvedValue([observado]);
+      useAgendaStore.setState({ serviciosCerrados: [observado.servicioId] });
+      await abrirCerrados();
+
+      await (testRuntime.getByTestId(`boton-corregir-${observado.id}`).props.onPress as () => Promise<void>)();
+      await flushMicrotasks();
+
+      expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).not.toBeNull();
+      const borrador = useBorradorStore.getState().borrador;
+      expect(borrador?.servicioId).toBe(observado.servicioId);
+      expect(borrador?.usuarioId).toBe(TECNICO_UUID);
+      expect(borrador?.clienteRazonSocial).toBe('MINERA SUR S.A.');
+      expect(useAgendaStore.getState().serviciosCerrados).not.toContain(observado.servicioId);
+      // Al sincronizar se usa la inspección observada (no se crea otra) y al finalizar se vuelve a cerrar.
+      expect(await new EnviosServicioRepository().obtener(observado.servicioId)).toMatchObject({
+        inspeccionId: observado.id,
+        cierre: 'SIN_SOLICITAR',
+      });
+    });
+
+    it('si el cierre se hizo sin los insumos/equipos, la tarjeta del cerrado lo avisa', async () => {
+      const envios = new EnviosServicioRepository();
+      await envios.registrarSeccionFinalizada(observado.servicioId, TECNICO_UUID, { quedanSeccionesAbiertas: false });
+      await envios.marcarCerrado(observado.servicioId, 'Insumos o equipos no registrados en el servidor; avise a la oficina.');
+      vi.spyOn(MobileApiClient.prototype, 'obtenerMisServicios').mockResolvedValue([
+        { ...observado, estado: 'CERRADO', observacion: null, puedeSolicitarCorreccion: true },
+      ]);
+      await abrirCerrados();
+      await vi.waitFor(() => expect(testRuntime.queryByTestId(`aviso-cierre-${observado.id}`)).not.toBeNull());
+      expect(testRuntime.getTextContent(testRuntime.getByTestId(`aviso-cierre-${observado.id}`))).toContain(
+        'Insumos o equipos no registrados en el servidor; avise a la oficina.',
+      );
+    });
+
+    it('un servicio CERRADO no ofrece corregir y reenviar', async () => {
+      vi.spyOn(MobileApiClient.prototype, 'obtenerMisServicios').mockResolvedValue([
+        { ...observado, estado: 'CERRADO', observacion: null, puedeSolicitarCorreccion: true },
+      ]);
+      await abrirCerrados();
+      expect(testRuntime.queryByTestId(`boton-corregir-${observado.id}`)).toBeNull();
+      expect(testRuntime.queryByTestId(`motivo-observacion-${observado.id}`)).toBeNull();
+    });
+
+    it('si la sesión venció al cargar los cerrados, lo dice claramente', async () => {
+      vi.spyOn(MobileApiClient.prototype, 'obtenerMisServicios').mockRejectedValue(new SesionVencidaError());
+      await abrirCerrados();
+      expect(testRuntime.getTextContent()).toContain(MENSAJE_SESION_VENCIDA);
     });
   });
 });

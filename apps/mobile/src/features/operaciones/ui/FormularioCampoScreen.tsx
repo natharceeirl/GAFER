@@ -346,10 +346,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     try {
       const ok = await guardarFormulario(ultimoFormularioRef.current);
       if (!ok) {
-        throw new Error('No se pudo guardar el formulario en SQLite');
+        throw new Error('No se pudo guardar el formulario en el teléfono');
       }
       const ahora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      setMensajeGuardado(`Borrador guardado en SQLite local a las ${ahora} hrs.`);
+      setMensajeGuardado(`Borrador guardado en el teléfono a las ${ahora} h.`);
       if (mensajeTimerRef.current !== null) {
         clearTimeout(mensajeTimerRef.current);
       }
@@ -658,7 +658,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           </SeccionPlegable>
 
           {/* Bloque 2: Herramientas y Equipos Asignados */}
-          <SeccionPlegable titulo="2. Herramientas y Equipos Asignados (§8.2)" {...bloqueProps('equipos')}>
+          <SeccionPlegable titulo="2. Herramientas y equipos asignados" {...bloqueProps('equipos')}>
             <Text style={styles.indicacionBloque}>
               Marque los equipos efectivamente utilizados durante la atención:
             </Text>
@@ -705,7 +705,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           </SeccionPlegable>
 
           {/* Bloque 3: Insumos Químicos Autorizados y Dosis (§8.2) */}
-          <SeccionPlegable titulo="3. Insumos Químicos y Dosis Autorizadas (§8.2)" {...bloqueProps('insumos')}>
+          <SeccionPlegable titulo="3. Insumos químicos y dosis autorizadas" {...bloqueProps('insumos')}>
             <Text style={styles.indicacionBloque}>
               Insumos precargados del servicio. Registre lote, vencimiento y consumo real:
             </Text>
@@ -1208,7 +1208,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           <View style={styles.accionesFinales}>
             <Button
               testID="boton-guardar-borrador"
-              titulo={guardando ? 'Guardando en SQLite...' : '💾 Guardar Borrador (Durable)'}
+              titulo={guardando ? 'Guardando…' : '💾 Guardar borrador'}
               onPress={handleGuardarBorrador}
               cargando={guardando}
               variante="secundario"

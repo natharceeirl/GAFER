@@ -244,7 +244,7 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
             </Text>
           ) : (
             <Text style={styles.subtituloSecundario}>
-              Captura de firma en pantalla sin conexión (§13, C15)
+              Firme en la pantalla; funciona sin conexión
             </Text>
           )}
 

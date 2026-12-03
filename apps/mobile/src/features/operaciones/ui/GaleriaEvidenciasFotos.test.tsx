@@ -81,7 +81,7 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
     expect(rnTools.alertMock).not.toHaveBeenCalled();
   });
 
-  it('muestra badge "C15 VÁLIDO" solo cuando tamanoBytes <= 1 MB y "EXCEDE C15" cuando supera 1 MB (F9)', () => {
+  it('muestra "Tamaño correcto" solo cuando la foto pesa <= 1 MB y "Supera 1 MB" cuando la excede (F9)', () => {
     const fotoValida: FotoEvidenciaDrt = {
       id: '11111111-1111-4000-8000-000000000001',
       nombre: 'foto_ok.jpg',
@@ -109,11 +109,13 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
     });
 
     const badgeValido = testRuntime.getByTestId(`badge-c15-${fotoValida.id}`);
-    expect(testRuntime.getTextContent(badgeValido)).toBe('C15 VÁLIDO');
+    expect(testRuntime.getTextContent(badgeValido)).toBe('Tamaño correcto');
 
     const badgeExcedido = testRuntime.getByTestId(`badge-c15-${fotoExcedida.id}`);
-    expect(testRuntime.getTextContent(badgeExcedido)).toBe('EXCEDE C15');
-    expect(testRuntime.getTextContent(badgeExcedido)).not.toContain('C15 VÁLIDO');
+    expect(testRuntime.getTextContent(badgeExcedido)).toBe('Supera 1 MB');
+    expect(testRuntime.getTextContent(badgeExcedido)).not.toContain('Tamaño correcto');
+    // Sin códigos internos (C15, §13) en lo que ve el técnico.
+    expect(testRuntime.getTextContent()).not.toMatch(/C15|§/);
   });
 
   it('ExpoImagePickerCapturador solicita permisos y delega a expo-image-picker (F2)', async () => {

@@ -149,7 +149,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
     <View style={styles.contenedor}>
       <View style={styles.cabecera}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.titulo}>Evidencias Fotográficas (§13, C15)</Text>
+          <Text style={styles.titulo}>Evidencias fotográficas</Text>
           <Text style={styles.subtitulo}>
             Compresión local obligatoria a un máximo de 1 MB por imagen.
           </Text>
@@ -227,7 +227,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
                           !cumpleC15 && styles.badgeC15TextoInvalido,
                         ]}
                       >
-                        {cumpleC15 ? 'C15 VÁLIDO' : 'EXCEDE C15'}
+                        {cumpleC15 ? 'Tamaño correcto' : 'Supera 1 MB'}
                       </Text>
                     </View>
                   </View>

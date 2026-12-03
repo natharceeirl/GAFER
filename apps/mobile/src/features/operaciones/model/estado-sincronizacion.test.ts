@@ -32,4 +32,26 @@ describe('describirSincronizacion (GAF-111)', () => {
     expect(describirSincronizacion({ ...base, estado: 'INSPECCION_CERRADA' })?.tono).toBe('error');
     expect(describirSincronizacion({ ...base, estado: 'ERROR', error: 'timeout' })?.tono).toBe('espera');
   });
+
+  it('cerrado en el servidor, cierre denegado, sesión vencida y error con motivo', () => {
+    expect(describirSincronizacion({ ...base, estado: 'CERRADO' })).toEqual({
+      tono: 'ok',
+      texto: 'Servicio cerrado y enviado a revisión.',
+    });
+    expect(
+      describirSincronizacion({ ...base, estado: 'CERRADO', aviso: 'Insumos o equipos no registrados en el servidor; avise a la oficina.' }),
+    ).toEqual({
+      tono: 'espera',
+      texto: 'Servicio cerrado y enviado a revisión. Insumos o equipos no registrados en el servidor; avise a la oficina.',
+    });
+    const denegado = describirSincronizacion({ ...base, estado: 'CIERRE_DENEGADO', error: 'Solo un técnico que participa...' });
+    expect(denegado).toEqual({ tono: 'error', texto: 'Solo un técnico que participa...' });
+    expect(describirSincronizacion({ ...base, estado: 'SESION_VENCIDA' })).toEqual({
+      tono: 'error',
+      texto: 'Su sesión venció. Inicie sesión nuevamente cuando tenga señal.',
+    });
+    expect(describirSincronizacion({ ...base, estado: 'ERROR', error: 'El servidor rechazó parte de los datos' })?.texto).toBe(
+      'No se pudo enviar todavía: se reintenta solo.',
+    );
+  });
 });

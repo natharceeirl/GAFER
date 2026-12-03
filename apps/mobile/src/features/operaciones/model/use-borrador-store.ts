@@ -10,6 +10,7 @@
 import { create } from 'zustand';
 import { ActaServicioDrt, ActaServicioDrtBorrador } from '@gafer/contracts';
 import { BorradorRepository } from './borrador-repository';
+import { EnviosServicioRepository } from './envios-servicio.repository';
 import { ConfigServicioBorrador, FormularioCampo } from './formulario-campo';
 
 export interface MetadataBorrador {
@@ -108,6 +109,12 @@ interface BorradorStore {
   descargarDeMemoria: () => void;
   /** Elimina el borrador activo del disco y de la pantalla. */
   limpiar: () => Promise<void>;
+  /**
+   * El técnico descarta lo que no envió del servicio activo. Solo borra el borrador: lo que ya está en la cola de
+   * envío no se toca. Si otra sección del servicio ya se finalizó, el servicio queda para cerrarse con lo enviado.
+   * Devuelve false si no se pudo borrar del disco.
+   */
+  descartarBorrador: () => Promise<boolean>;
   limpiarErrorPersistencia: () => void;
 }
 
@@ -343,6 +350,22 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
 
     revisionEstado += 1;
     set({ borrador: null, colaEnvioPendiente: false, errorPersistencia: null });
+  },
+
+  descartarBorrador: async () => {
+    const actual = get().borrador;
+    if (!actual) return true;
+    let cierrePendiente = false;
+    try {
+      await new BorradorRepository().eliminar(actual.servicioId, actual.usuarioId);
+      cierrePendiente = await new EnviosServicioRepository().solicitarCierreSiHayEnviado(actual.servicioId);
+    } catch (error) {
+      set({ errorPersistencia: describirError(error) });
+      return false;
+    }
+    revisionEstado += 1;
+    set({ borrador: null, colaEnvioPendiente: cierrePendiente, errorPersistencia: null });
+    return true;
   },
 
   limpiarErrorPersistencia: () => set({ errorPersistencia: null }),

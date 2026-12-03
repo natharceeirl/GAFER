@@ -136,6 +136,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     });
 
     const texto = testRuntime.getTextContent();
+    // Sin códigos internos ni términos técnicos en lo que ve el técnico.
+    expect(texto).not.toMatch(/§|\bC1\d\b|SQLite|Durable/);
+    expect(texto).toContain('Guardar borrador');
     // F4: servicio combinado DRT muestra botón de planilla DRT
     expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).not.toBeNull();
     // F5: insumos y dosis referencial personalizada precargados
