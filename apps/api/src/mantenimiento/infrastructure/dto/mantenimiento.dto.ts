@@ -228,9 +228,12 @@ export class ActualizarConfiguracionDto extends createZodDtoDocumentado(Configur
 
 export class ConsultaAuditoriaDto extends createZodDtoDocumentado(ConsultaAuditoriaFiltrosSchema, {
   modulo: 'MANTENIMIENTO',
+  accion: 'ACTUALIZAR_CATALOGO_TEXTO',
   entidad: 'catalogo_texto',
   entidadId: 'hallazgos',
   actorUsuario: 'ADMIN',
+  actorRol: 'ADMINISTRADOR',
+  texto: 'Roedores',
   desde: '2026-01-01',
   hasta: '2026-12-31',
   limit: 20,
