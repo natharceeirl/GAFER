@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { TOKENS } from '../../../shared/theme/tokens';
+import { fuente } from '../../../shared/theme/tipografia';
 import { resumirSincronizacion } from '../model/estado-sincronizacion';
 import { useSincronizacionStore } from '../model/use-sincronizacion-store';
 import { useBorradorStore } from '../model/use-borrador-store';
@@ -54,6 +55,6 @@ const styles = StyleSheet.create({
     flex: 1,
     color: TOKENS.marcaInk,
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '600',
+    ...fuente('600'),
   },
 });

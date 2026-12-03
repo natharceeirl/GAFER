@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View, ViewStyle, TouchableOpacity } from 'react-native';
 import { TOKENS } from '../theme/tokens';
+import { fuente } from '../theme/tipografia';
 
 export interface AlertBannerProps {
   mensaje: string;
@@ -74,7 +75,7 @@ const styles = StyleSheet.create({
   textoBase: {
     fontSize: TOKENS.fs.cuerpo,
     lineHeight: 20,
-    fontWeight: '600',
+    ...fuente('600'),
   },
   filaContenido: {
     flexDirection: 'row',
@@ -93,7 +94,7 @@ const styles = StyleSheet.create({
   },
   textoCerrar: {
     fontSize: TOKENS.fs.destacado,
-    fontWeight: '800',
+    ...fuente('800'),
   },
   contenedorError: {
     backgroundColor: TOKENS.rojoInk,

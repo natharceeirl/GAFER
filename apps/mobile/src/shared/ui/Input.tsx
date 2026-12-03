@@ -9,6 +9,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { TOKENS } from '../theme/tokens';
+import { fuente } from '../theme/tipografia';
 
 export interface InputProps extends Omit<TextInputProps, 'style'> {
   label: string;
@@ -96,7 +97,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.inkSoft,
     marginBottom: 5,
   },
@@ -120,7 +121,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     minHeight: TOKENS.toque,
     color: TOKENS.ink,
-    fontWeight: '500',
+    ...fuente('500'),
   },
   botonVisibilidad: {
     paddingHorizontal: 8,
@@ -131,16 +132,17 @@ const styles = StyleSheet.create({
   },
   textoVisibilidad: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.marca,
   },
   textoError: {
     fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.rojo,
     marginTop: 4,
-    fontWeight: '600',
+    ...fuente('600'),
   },
   textoAyuda: {
+    ...fuente('400'),
     fontSize: TOKENS.fs.nota,
     color: TOKENS.inkFaint,
     marginTop: 4,

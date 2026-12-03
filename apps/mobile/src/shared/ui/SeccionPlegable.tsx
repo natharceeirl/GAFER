@@ -1,6 +1,7 @@
 import React from 'react';
 import { LayoutChangeEvent, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { TOKENS } from '../theme/tokens';
+import { fuente } from '../theme/tipografia';
 
 export interface SeccionPlegableProps {
   titulo: string;
@@ -74,13 +75,13 @@ const styles = StyleSheet.create({
   tarjetaPendiente: { borderColor: TOKENS.rojo },
   cabecera: { flexDirection: 'row', alignItems: 'center', padding: 14, minHeight: TOKENS.toque, gap: 8 },
   cabeceraTextos: { flex: 1 },
-  titulo: { fontSize: TOKENS.fs.destacado, fontWeight: '800', color: TOKENS.ink },
-  resumen: { fontSize: TOKENS.fs.etiqueta, color: TOKENS.inkFaint, marginTop: 2 },
+  titulo: { fontSize: TOKENS.fs.destacado, ...fuente('800'), color: TOKENS.ink },
+  resumen: { ...fuente('400'), fontSize: TOKENS.fs.etiqueta, color: TOKENS.inkFaint, marginTop: 2 },
   badgePendiente: { backgroundColor: TOKENS.rojo, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
-  badgePendienteTexto: { color: TOKENS.rojoInk, fontSize: TOKENS.fs.nota, fontWeight: '800' },
+  badgePendienteTexto: { color: TOKENS.rojoInk, fontSize: TOKENS.fs.nota, ...fuente('800') },
   badgeCompleta: { backgroundColor: TOKENS.verde, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
-  badgeCompletaTexto: { color: TOKENS.verdeInk, fontSize: TOKENS.fs.nota, fontWeight: '800' },
-  flecha: { fontSize: 12, color: TOKENS.inkSoft, width: 18, textAlign: 'center' },
+  badgeCompletaTexto: { color: TOKENS.verdeInk, fontSize: TOKENS.fs.nota, ...fuente('800') },
+  flecha: { ...fuente('400'), fontSize: 12, color: TOKENS.inkSoft, width: 18, textAlign: 'center' },
   contenido: { paddingHorizontal: 14, paddingBottom: 14 },
   contenidoOculto: { display: 'none' },
 });

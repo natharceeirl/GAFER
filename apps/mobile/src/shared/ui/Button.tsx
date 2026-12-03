@@ -2,12 +2,13 @@ import React from 'react';
 import {
   StyleSheet,
   Text,
-  TouchableOpacity,
+  Pressable,
   ActivityIndicator,
   ViewStyle,
   TextStyle,
 } from 'react-native';
 import { TOKENS } from '../theme/tokens';
+import { fuente } from '../theme/tipografia';
 
 export interface ButtonProps {
   titulo: string;
@@ -57,15 +58,27 @@ export const Button: React.FC<ButtonProps> = ({
     }
   };
 
+  const getEstiloPresionado = () => {
+    switch (variante) {
+      case 'secundario':
+        return styles.presionadoSecundario;
+      case 'peligro':
+        return styles.presionadoPeligro;
+      case 'primario':
+      default:
+        return styles.presionadoPrimario;
+    }
+  };
+
   return (
-    <TouchableOpacity
+    <Pressable
       testID={testID}
-      activeOpacity={0.85}
       onPress={onPress}
       disabled={estaInactivo}
-      style={[
+      style={({ pressed }) => [
         styles.base,
         getEstiloContenedor(),
+        pressed && !estaInactivo ? getEstiloPresionado() : null,
         estaInactivo && styles.deshabilitado,
         style,
       ]}
@@ -83,7 +96,7 @@ export const Button: React.FC<ButtonProps> = ({
           {titulo}
         </Text>
       )}
-    </TouchableOpacity>
+    </Pressable>
   );
 };
 
@@ -109,12 +122,22 @@ const styles = StyleSheet.create({
     backgroundColor: TOKENS.rojo,
     borderColor: TOKENS.rojoBorde,
   },
+  presionadoPrimario: {
+    backgroundColor: TOKENS.marcaBorde,
+  },
+  presionadoSecundario: {
+    backgroundColor: TOKENS.panel,
+    borderColor: TOKENS.ink,
+  },
+  presionadoPeligro: {
+    backgroundColor: TOKENS.rojoBorde,
+  },
   deshabilitado: {
     opacity: 0.55,
   },
   textoBase: {
     fontSize: 16,
-    fontWeight: '700',
+    ...fuente('700'),
   },
   textoPrimario: {
     color: TOKENS.marcaInk,

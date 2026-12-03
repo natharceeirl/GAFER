@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, Text, ActivityIndicator, TouchableOpacity, AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuthStore } from './src/features/auth/model/use-auth-store';
 import { useBorradorStore } from './src/features/operaciones/model/use-borrador-store';
@@ -9,6 +10,7 @@ import { inicializarBaseDeDatos } from './src/shared/db/sqlite';
 import { LoginScreen } from './src/features/auth/ui';
 import { AgendaScreen } from './src/features/agenda/ui';
 import { TOKENS } from './src/shared/theme/tokens';
+import { FUENTES_APP } from './src/shared/theme/fuentes-assets';
 
 function AppContent() {
   const { estado, usuario, restaurarSesion } = useAuthStore();
@@ -16,6 +18,9 @@ function AppContent() {
   const [errorAlmacenamiento, setErrorAlmacenamiento] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
   const [usuarioBorradorListo, setUsuarioBorradorListo] = useState<string | null>(null);
+  // Tipografía Atkinson Hyperlegible. Si no carga, la app sigue con la fuente del sistema (nunca bloquea).
+  const [fuentesCargadas, errorFuentes] = useFonts(FUENTES_APP);
+  const fuentesResueltas = fuentesCargadas || errorFuentes !== null;
 
   // 1. Base de datos local y sesión. Sin SQLite no se deja trabajar: lo que el técnico
   //    registre no quedaría en disco (regla "durable antes que visible").
@@ -121,7 +126,7 @@ function AppContent() {
 
   const restaurandoBorrador = usuarioId !== null && usuarioBorradorListo !== usuarioId;
 
-  if (iniciando || restaurandoBorrador) {
+  if (iniciando || restaurandoBorrador || !fuentesResueltas) {
     return (
       <View style={styles.splashContenedor}>
         <StatusBar style="light" />

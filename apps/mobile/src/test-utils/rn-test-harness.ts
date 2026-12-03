@@ -499,6 +499,17 @@ export function createReactNativeMock() {
     Text: makeHost('Text'),
     ScrollView: makeHost('ScrollView'),
     TouchableOpacity: makeHost('TouchableOpacity'),
+    // Pressable acepta `style` como función ({ pressed }); aquí se resuelve en reposo (pressed=false).
+    Pressable: (props: Record<string, unknown>) => ({
+      type: 'Pressable',
+      props: {
+        ...props,
+        style:
+          typeof props.style === 'function'
+            ? (props.style as (s: { pressed: boolean }) => unknown)({ pressed: false })
+            : props.style,
+      },
+    }),
     TextInput: makeHost('TextInput'),
     ActivityIndicator: makeHost('ActivityIndicator'),
     KeyboardAvoidingView: makeHost('KeyboardAvoidingView'),
