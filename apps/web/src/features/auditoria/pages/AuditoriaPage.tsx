@@ -1,105 +1,242 @@
-import { useMemo, useState } from 'react';
+import { useState, type FormEvent } from 'react';
+import type { EventoAuditoriaListado } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
-import { useAuditoria } from '../model/auditoria-context';
-import type { AccionAuditoria } from '../model/evento';
+import { Button } from '../../../shared/ui/atoms/Button';
+import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
+import { guardarArchivo as guardarArchivoNavegador } from '../../documentos/model/descarga';
+import { POR_PAGINA, type FiltrosAuditoria } from '../api/auditoria-api';
+import { useExportarAuditoria, useRegistroAuditoria } from '../api/use-auditoria';
+import { DetalleEventoDrawer } from '../components/DetalleEventoDrawer';
+import { fechaHoraLima, NOMBRE_MODULO, NOMBRE_ROL_AUDITORIA, nombreDe } from '../model/etiquetas';
 import './auditoria-page.css';
 
-const ROL: Record<string, string> = {
-  ADMINISTRADOR: 'Administrador',
-  SUPERVISOR: 'Supervisor',
-  TECNICO_OPERADOR: 'Técnico Operador (app)',
-};
+const CAMPOS_TEXTO: Array<{ id: keyof FiltrosAuditoria; etiqueta: string; placeholder: string }> = [
+  { id: 'actorUsuario', etiqueta: 'Usuario', placeholder: 'p. ej. SUP.UNO' },
+  { id: 'accion', etiqueta: 'Acción', placeholder: 'p. ej. TRANSICION' },
+  { id: 'entidad', etiqueta: 'Entidad', placeholder: 'p. ej. documento' },
+  { id: 'entidadId', etiqueta: 'ID de la entidad', placeholder: 'UUID o código' },
+];
+
+const dos = (n: number) => String(n).padStart(2, '0');
+
+function nombreArchivo(ahora = new Date()): string {
+  const fecha = `${ahora.getFullYear()}${dos(ahora.getMonth() + 1)}${dos(ahora.getDate())}`;
+  return `auditoria-${fecha}-${dos(ahora.getHours())}${dos(ahora.getMinutes())}.csv`;
+}
+
+/** Quita los filtros vacíos y los espacios sobrantes. */
+function limpiar(filtros: FiltrosAuditoria): FiltrosAuditoria {
+  const limpios: FiltrosAuditoria = {};
+  for (const [clave, valor] of Object.entries(filtros) as Array<[keyof FiltrosAuditoria, string | undefined]>) {
+    const texto = valor?.trim();
+    if (texto) limpios[clave] = texto;
+  }
+  return limpios;
+}
+
+interface Props {
+  /** Entrega el CSV al navegador; se puede reemplazar en las pruebas. */
+  guardarArchivo?: (archivo: Blob, nombre: string) => void;
+}
 
 /**
- * Bitácora de auditoría (§8.4), exclusiva del Administrador (decisión C6).
- * Es de solo lectura: no hay forma de editar ni borrar un evento.
+ * Registro de auditoría completo (GAF-75), exclusivo del Administrador (decisión C6). Solo lectura: nadie puede
+ * editar ni borrar un evento (la base de datos lo impide). Filtra, pagina, muestra el detalle y exporta a CSV.
  */
-export function AuditoriaPage() {
-  const { eventos } = useAuditoria();
-  const [accion, setAccion] = useState<'' | AccionAuditoria>('');
-  const [busqueda, setBusqueda] = useState('');
+export function AuditoriaPage({ guardarArchivo = guardarArchivoNavegador }: Props) {
+  const [borrador, setBorrador] = useState<FiltrosAuditoria>({});
+  const [filtros, setFiltros] = useState<FiltrosAuditoria>({});
+  const [offset, setOffset] = useState(0);
+  const [abierto, setAbierto] = useState<EventoAuditoriaListado | null>(null);
 
-  const acciones = useMemo(() => Array.from(new Set(eventos.map((e) => e.accion))).sort(), [eventos]);
-  const filas = useMemo(() => {
-    const texto = busqueda.trim().toLowerCase();
-    return [...eventos]
-      .filter((e) => (accion === '' || e.accion === accion) && (texto === '' || `${e.usuario} ${e.referencia} ${e.detalle}`.toLowerCase().includes(texto)))
-      .sort((a, b) => b.fechaHora.localeCompare(a.fechaHora));
-  }, [eventos, accion, busqueda]);
+  const consulta = useRegistroAuditoria(filtros, offset);
+  const exportar = useExportarAuditoria();
+
+  const cambiar = (campo: keyof FiltrosAuditoria, valor: string) => setBorrador((prev) => ({ ...prev, [campo]: valor }));
+
+  function buscar(e: FormEvent) {
+    e.preventDefault();
+    setFiltros(limpiar(borrador));
+    setOffset(0);
+    exportar.reset();
+  }
+
+  function limpiarFiltros() {
+    setBorrador({});
+    setFiltros({});
+    setOffset(0);
+    exportar.reset();
+  }
+
+  function exportarCsv() {
+    exportar.mutate(filtros, { onSuccess: (archivo) => guardarArchivo(archivo, nombreArchivo()) });
+  }
+
+  const pagina = consulta.data;
+  const total = pagina?.total ?? 0;
 
   return (
     <div className="aud-page">
       <TicketHeader
-        code={`${eventos.length} EVENTOS`}
-        title="Bitácora de auditoría"
-        meta="Solo lectura · ningún usuario puede modificar ni eliminar un registro"
+        code="SOLO ADMINISTRADOR"
+        title="Registro de auditoría"
+        meta="Solo lectura · ningún usuario puede modificar ni eliminar un evento"
+        action={
+          <Button type="button" onClick={exportarCsv} disabled={exportar.isPending}>
+            {exportar.isPending ? 'Exportando…' : 'Exportar CSV'}
+          </Button>
+        }
       />
       <div className="aud-page__cuerpo">
-        <div className="aud-filtros">
+        <form className="aud-filtros" onSubmit={buscar} aria-label="Filtros del registro">
           <label>
-            <span>Acción</span>
-            <select id="aud-accion" value={accion} onChange={(e) => setAccion(e.target.value as '' | AccionAuditoria)}>
-              <option value="">Todas</option>
-              {acciones.map((a) => (
-                <option key={a} value={a}>
-                  {a}
+            <span>Desde</span>
+            <input type="date" value={borrador.desde ?? ''} onChange={(e) => cambiar('desde', e.target.value)} />
+          </label>
+          <label>
+            <span>Hasta</span>
+            <input type="date" value={borrador.hasta ?? ''} onChange={(e) => cambiar('hasta', e.target.value)} />
+          </label>
+          <label>
+            <span>Rol</span>
+            <select value={borrador.actorRol ?? ''} onChange={(e) => cambiar('actorRol', e.target.value)}>
+              <option value="">Todos</option>
+              {Object.entries(NOMBRE_ROL_AUDITORIA).map(([valor, nombre]) => (
+                <option key={valor} value={valor}>
+                  {nombre}
                 </option>
               ))}
             </select>
           </label>
+          <label>
+            <span>Módulo</span>
+            <select value={borrador.modulo ?? ''} onChange={(e) => cambiar('modulo', e.target.value)}>
+              <option value="">Todos</option>
+              {Object.entries(NOMBRE_MODULO).map(([valor, nombre]) => (
+                <option key={valor} value={valor}>
+                  {nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+          {CAMPOS_TEXTO.map((campo) => (
+            <label key={campo.id}>
+              <span>{campo.etiqueta}</span>
+              <input
+                type="text"
+                value={borrador[campo.id] ?? ''}
+                placeholder={campo.placeholder}
+                onChange={(e) => cambiar(campo.id, e.target.value)}
+              />
+            </label>
+          ))}
           <label className="aud-filtros__busqueda">
-            <span>Buscar</span>
+            <span>Buscar texto</span>
             <input
-              id="aud-busqueda"
               type="search"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Usuario, documento o detalle…"
+              value={borrador.texto ?? ''}
+              placeholder="En usuario, acción, entidad o valores…"
+              onChange={(e) => cambiar('texto', e.target.value)}
             />
           </label>
-        </div>
+          <div className="aud-filtros__acciones">
+            <Button type="submit">Buscar</Button>
+            <Button type="button" variant="secondary" onClick={limpiarFiltros}>
+              Limpiar
+            </Button>
+          </div>
+        </form>
 
-        <div className="aud-tabla-marco">
-          <table className="aud-tabla">
-            <thead>
-              <tr>
-                <th>Fecha y hora</th>
-                <th>Usuario</th>
-                <th>Acción</th>
-                <th>Referencia</th>
-                <th>Detalle</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filas.map((e) => (
-                <tr key={e.id}>
-                  <td className="aud-tabla__mono">{e.fechaHora}</td>
-                  <td>
-                    <span className="aud-tabla__mono">{e.usuario}</span>
-                    <span className="aud-tabla__rol">{ROL[e.rol]}</span>
-                  </td>
-                  <td className="aud-tabla__accion">{e.accion}</td>
-                  <td className="aud-tabla__mono">{e.referencia}</td>
-                  <td>
-                    {e.campo ? (
-                      <span className="aud-cambio">
-                        <strong>{e.campo}:</strong> <del>{e.valorAnterior || '(vacío)'}</del> → <ins>{e.valorNuevo || '(vacío)'}</ins>
-                      </span>
-                    ) : null}
-                    <span className="aud-detalle">{e.detalle}</span>
-                    {e.autorizo ? (
-                      <span className="aud-detalle">
-                        Autorizó {e.autorizo} · ejecutó {e.ejecuto}
-                      </span>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {filas.length === 0 ? <p className="aud-vacio">Ningún evento coincide con el filtro.</p> : null}
-        </div>
+        {exportar.isError ? (
+          <p className="aud-aviso" role="alert">
+            {mensajeDeError(exportar.error)}
+          </p>
+        ) : null}
+
+        {consulta.isPending ? (
+          <p className="aud-vacio" role="status">
+            Cargando eventos…
+          </p>
+        ) : consulta.isError ? (
+          <div className="aud-aviso" role="alert">
+            <p>
+              {consulta.error instanceof ErrorApi && consulta.error.tipo === 'prohibido'
+                ? 'Solo el Administrador puede consultar el registro de auditoría.'
+                : mensajeDeError(consulta.error)}
+            </p>
+            <Button type="button" variant="secondary" onClick={() => consulta.refetch()}>
+              Reintentar
+            </Button>
+          </div>
+        ) : (
+          <>
+            <div className="aud-resumen">
+              <span>{total === 1 ? '1 evento' : `${total} eventos`}</span>
+              {total > 0 ? (
+                <span>
+                  Eventos {offset + 1}–{Math.min(offset + POR_PAGINA, total)} de {total}
+                </span>
+              ) : null}
+            </div>
+            <div className="aud-tabla-marco">
+              <table className="aud-tabla">
+                <thead>
+                  <tr>
+                    <th>Fecha (Lima)</th>
+                    <th>Usuario</th>
+                    <th>Rol</th>
+                    <th>Módulo</th>
+                    <th>Acción</th>
+                    <th>Entidad</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagina?.items.map((e) => (
+                    <tr key={e.id}>
+                      <td className="aud-tabla__mono">{fechaHoraLima(e.createdAt)}</td>
+                      <td className="aud-tabla__mono">{e.actorUsuario}</td>
+                      <td>{nombreDe(NOMBRE_ROL_AUDITORIA, e.actorRol)}</td>
+                      <td>{nombreDe(NOMBRE_MODULO, e.modulo)}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="aud-tabla__accion"
+                          aria-label={`Ver detalle de ${e.accion}`}
+                          onClick={() => setAbierto(e)}
+                        >
+                          {e.accion}
+                        </button>
+                      </td>
+                      <td className="aud-tabla__mono">{`${e.entidad} · ${e.entidadId}`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {total === 0 ? <p className="aud-vacio">Ningún evento coincide con los filtros.</p> : null}
+            </div>
+            <nav className="aud-paginacion" aria-label="Páginas del registro">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={offset === 0 || consulta.isFetching}
+                onClick={() => setOffset((o) => Math.max(0, o - POR_PAGINA))}
+              >
+                Anterior
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={offset + POR_PAGINA >= total || consulta.isFetching}
+                onClick={() => setOffset((o) => o + POR_PAGINA)}
+              >
+                Siguiente
+              </Button>
+            </nav>
+          </>
+        )}
       </div>
+
+      {abierto ? <DetalleEventoDrawer evento={abierto} onCerrar={() => setAbierto(null)} /> : null}
     </div>
   );
 }

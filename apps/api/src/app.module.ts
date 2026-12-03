@@ -13,6 +13,7 @@ import { ClienteExpedienteModule } from './cliente-expediente/cliente-expediente
 import { MantenimientoModule } from './mantenimiento/mantenimiento.module';
 import { EstadisticasModule } from './estadisticas/estadisticas.module';
 import { InventarioModule } from './inventario/inventario.module';
+import { RegistroAuditoriaModule } from './auditoria/registro-auditoria.module';
 import { PROVEEDOR_VALIDACION_ZOD } from './shared/infrastructure/pipes/validacion-zod.pipe';
 
 @Module({
@@ -33,6 +34,8 @@ import { PROVEEDOR_VALIDACION_ZOD } from './shared/infrastructure/pipes/validaci
     EstadisticasModule,
     // Fase 5
     InventarioModule,
+    // GAF-75: registro de auditoría completo (solo Administrador)
+    RegistroAuditoriaModule,
   ],
   providers: [
     PROVEEDOR_VALIDACION_ZOD,

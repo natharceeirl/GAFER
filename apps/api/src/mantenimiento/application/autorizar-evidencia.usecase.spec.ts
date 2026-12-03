@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { AutorizarEvidenciaUseCase } from './autorizar-evidencia.usecase';
 import { InspeccionDeEvidencia, InspeccionEvidenciaPort } from '../domain/ports/inspeccion-evidencia.port';
 import { TokenPayload } from '../../auth/domain/ports/token.service.port';
@@ -21,9 +21,33 @@ describe('AutorizarEvidenciaUseCase', () => {
     [AJENA]: { estado: 'BORRADOR', participantes: ['t-2'] },
     [OBSERVADA]: { estado: 'OBSERVADO', participantes: [TECNICO] },
   };
-  const puerto: InspeccionEvidenciaPort = { buscar: async (id) => inspecciones[id] ?? null };
+  // GAF-39: evidencias que la sincronización registró en la inspección cerrada (una pendiente, otra ya recibida).
+  const PENDIENTE = `inspections/INS_${CERRADA}/photos/PH_pendiente.jpg`;
+  const RECIBIDA = `inspections/INS_${CERRADA}/photos/PH_recibida.jpg`;
+  const evidencias: Record<string, { recibida: boolean }> = { [PENDIENTE]: { recibida: false }, [RECIBIDA]: { recibida: true } };
+  const puerto: InspeccionEvidenciaPort = {
+    buscar: async (id) => inspecciones[id] ?? null,
+    buscarEvidencia: async (clave) => evidencias[clave] ?? null,
+    marcarRecibida: async (clave) => clave in evidencias,
+  };
   const usecase = new AutorizarEvidenciaUseCase(puerto);
   const tecnico = usuario('TECNICO_OPERADOR');
+
+  describe('subida reanudable de una evidencia pendiente (GAF-39)', () => {
+    it('con la inspección cerrada, el técnico puede volver a pedir la URL de una evidencia aún pendiente', async () => {
+      await expect(usecase.paraSubir(PENDIENTE, tecnico)).resolves.toBeUndefined();
+      await expect(usecase.paraSubir(PENDIENTE, tecnico)).resolves.toBeUndefined();
+    });
+
+    it('una evidencia ya recibida no se vuelve a subir a una inspección cerrada (409)', async () => {
+      await expect(usecase.paraSubir(RECIBIDA, tecnico)).rejects.toThrow(ConflictException);
+      await expect(usecase.paraSubir(RECIBIDA, tecnico)).rejects.toThrow('ya llegó al servidor');
+    });
+
+    it('un técnico ajeno no sube la evidencia pendiente de otra inspección', async () => {
+      await expect(usecase.paraSubir(PENDIENTE, usuario('TECNICO_OPERADOR', 't-2'))).rejects.toThrow(ForbiddenException);
+    });
+  });
 
   describe('subida', () => {
     it('permite al técnico participante subir a su inspección abierta', async () => {

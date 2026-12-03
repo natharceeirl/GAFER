@@ -132,7 +132,9 @@ describe('Rutas protegidas por autenticación y roles (GAF-93)', () => {
           r.metodo !== 'GET' &&
           r.ruta !== '/api/mantenimiento/storage/download-url' &&
           // El técnico sube sus evidencias; solo con claves de su inspección (ver prueba siguiente).
-          r.ruta !== '/api/mantenimiento/storage/upload-url',
+          r.ruta !== '/api/mantenimiento/storage/upload-url' &&
+          // GAF-39: confirma la llegada de sus evidencias (cubierto en fotos-pendientes.e2e-spec).
+          r.ruta !== '/api/mantenimiento/storage/evidencias/confirmar',
       );
       expect(escrituras.length).toBeGreaterThanOrEqual(25);
 

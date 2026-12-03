@@ -57,6 +57,7 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['PATCH /api/mantenimiento/personal/:id/activar', 'A'],
   ['PATCH /api/mantenimiento/personal/:id/clave', 'A'],
   ['POST /api/mantenimiento/storage/upload-url', 'AT'],
+  ['POST /api/mantenimiento/storage/evidencias/confirmar', 'AT'],
   ['POST /api/mantenimiento/storage/download-url', 'AT'],
   ['GET /api/mantenimiento/catalogos-texto', 'AST'],
   ['GET /api/mantenimiento/catalogos-texto/:id', 'AST'],
@@ -116,6 +117,9 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // GAF-74: alertas activas del panel de control, calculadas en cada consulta (solo lectura).
   ['GET /api/estadisticas/alertas', 'AS'],
   ['POST /api/inventario/insumos/:id/descuento', 'A'],
+  // GAF-75 (C6): el registro de auditoría completo solo lo consulta y lo exporta el Administrador.
+  ['GET /api/auditoria', 'A'],
+  ['GET /api/auditoria/exportar', 'A'],
 ];
 
 /**
@@ -148,6 +152,7 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
       'PlanosMapaController',
       'EstadisticasController',
       'InventarioController',
+      'RegistroAuditoriaController',
     ]) {
       expect(controladores).toContain(esperado);
     }
@@ -208,7 +213,9 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
         !r.ruta.endsWith('/storage/download-url') &&
         // El técnico sube y lee fotos y firmas: AutorizarEvidenciaUseCase limita la clave a
         // inspections/INS_<id>/photos|signatures de inspecciones donde participa (subida solo si está abierta).
-        !r.ruta.endsWith('/storage/upload-url'),
+        !r.ruta.endsWith('/storage/upload-url') &&
+        // GAF-39: confirma la llegada de sus fotos y firmas (misma regla de clave y participación).
+        !r.ruta.endsWith('/storage/evidencias/confirmar'),
     );
 
     for (const ruta of escrituras) {

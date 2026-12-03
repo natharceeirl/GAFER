@@ -217,3 +217,27 @@
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
+
+/* GAF-39: fotos y firmas pendientes de llegar al servidor */
+.documento-evidencias__aviso {
+  margin-bottom: 12px;
+}
+
+.documento-evidencias__estado {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: var(--gf-radius);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.documento-evidencias__estado--pendiente {
+  background: var(--gf-amarillo);
+  color: var(--gf-amarillo-ink);
+}
+
+.documento-evidencias__estado--recibida {
+  background: var(--gf-verde);
+  color: var(--gf-verde-ink);
+}

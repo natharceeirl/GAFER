@@ -18,6 +18,8 @@ export class ColaPdfMemory implements ColaPdfPort {
 export class AlmacenPdfMemory implements AlmacenPdfPort {
   private readonly objetos = new Map<string, Buffer>();
   fallar: Error | null = null;
+  /** Simula un almacenamiento caído al comprobar si un archivo existe. */
+  fallarExiste: Error | null = null;
 
   async guardar(clave: string, contenido: Buffer): Promise<void> {
     if (this.fallar) throw this.fallar;
@@ -26,6 +28,12 @@ export class AlmacenPdfMemory implements AlmacenPdfPort {
 
   async obtener(clave: string): Promise<Buffer | null> {
     return this.objetos.get(clave) ?? null;
+  }
+
+  /** También hace de `ArchivoAlmacenadoPort` en las pruebas (GAF-39: ¿llegó la foto?). */
+  async existe(clave: string): Promise<boolean> {
+    if (this.fallarExiste) throw this.fallarExiste;
+    return this.objetos.has(clave);
   }
 
   vaciar(): void {

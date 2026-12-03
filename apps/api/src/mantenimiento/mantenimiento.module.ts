@@ -62,6 +62,7 @@ import { KyselyCatalogoTextoRepository } from './infrastructure/adapters/kysely-
 import { KyselyConfiguracionRepository } from './infrastructure/adapters/kysely-configuracion.repository';
 import { AuthModule } from '../auth/auth.module';
 import { AutorizarEvidenciaUseCase } from './application/autorizar-evidencia.usecase';
+import { ConfirmarEvidenciaUseCase } from './application/confirmar-evidencia.usecase';
 import { INSPECCION_EVIDENCIA_PORT } from './domain/ports/inspeccion-evidencia.port';
 import { KyselyInspeccionEvidencia } from './infrastructure/adapters/kysely-inspeccion-evidencia';
 
@@ -106,6 +107,8 @@ import { KyselyInspeccionEvidencia } from './infrastructure/adapters/kysely-insp
     ActualizarConfiguracionUseCase,
     ConsultarAuditoriaUseCase,
     AutorizarEvidenciaUseCase,
+    // GAF-39: el teléfono confirma la llegada de una foto o firma (el servidor lo comprueba en el almacenamiento).
+    ConfirmarEvidenciaUseCase,
 
     // Adaptadores Kysely enlazados a sus Puertos
     { provide: CLIENTE_REPOSITORY, useClass: KyselyClienteRepository },

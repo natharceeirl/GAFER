@@ -151,19 +151,28 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     return observacionesDesdeRegistro(ultimo?.accion ?? null, jsonDe<unknown>(ultimo?.payload_nuevo, null));
   }
 
-  /** Fotos de la inspección del documento. Una foto ausente en el almacenamiento o que no sea PNG/JPEG se omite. */
-  private async fotos(inspeccionId: string | null): Promise<FotoPdf[]> {
+  /**
+   * Fotos de la inspección del documento. Una foto que no sea PNG/JPEG se omite; una cuyo archivo aún no llegó al
+   * almacenamiento se cuenta como pendiente (GAF-39).
+   */
+  private async fotos(inspeccionId: string | null): Promise<{ fotos: FotoPdf[]; pendientes: number }> {
     const fotos: FotoPdf[] = [];
+    let pendientes = 0;
     for (const evidencia of await this.evidencias(inspeccionId, 'PHOTO')) {
       if (fotos.length >= MAX_FOTOS_PDF) break;
       const imagen = await this.almacen.obtener(evidencia.storage_key);
-      if (!imagen || !esImagenFirma(imagen)) {
-        this.logger.warn(`La foto ${evidencia.storage_key} ${imagen ? 'no es una imagen PNG/JPEG válida' : 'no existe en el almacenamiento'}: se omite`);
+      if (!imagen) {
+        this.logger.warn(`La foto ${evidencia.storage_key} aún no llegó al almacenamiento: queda pendiente`);
+        pendientes++;
+        continue;
+      }
+      if (!esImagenFirma(imagen)) {
+        this.logger.warn(`La foto ${evidencia.storage_key} no es una imagen PNG/JPEG válida: se omite`);
         continue;
       }
       fotos.push({ imagen, ...fechaHoraLima(new Date(evidencia.capturada_en)) });
     }
-    return fotos;
+    return { fotos, pendientes };
   }
 
   /**
@@ -373,7 +382,8 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       inspeccion: datosInspeccion,
       aprobacion: datosAprobacion,
       firmaCliente,
-      fotos,
+      fotos: fotos.fotos,
+      fotosPendientes: fotos.pendientes,
       anexos,
       reporteRoedores,
     };

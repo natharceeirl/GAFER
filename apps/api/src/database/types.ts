@@ -187,6 +187,8 @@ export interface InspeccionesEvidenciasTable {
   capturada_en: ColumnType<Date, string, string>;
   actor_id: string | null;
   operation_id: string;
+  /** GAF-39 (migración 016): cuándo comprobó el servidor que el archivo existe; `null` = pendiente. */
+  recibida_en: ColumnType<Date | null, Date | null | undefined, Date | null>;
   created_at: Generated<Date>;
 }
 

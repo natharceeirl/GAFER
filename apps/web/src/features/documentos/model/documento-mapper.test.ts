@@ -62,6 +62,28 @@ describe('detalleDeApi', () => {
     expect(r.pdf).toEqual({ estado: null, generadoAt: null, error: null });
   });
 
+  it('GAF-39: resume las evidencias de la inspección con sus pendientes; sin evidencias, lista vacía', () => {
+    const evidencia = (id: string, tipo: 'PHOTO' | 'SIGNATURE', estado: 'PENDIENTE' | 'RECIBIDA') => ({
+      id,
+      tipo,
+      storageKey: `inspections/INS_x/photos/${id}.jpg`,
+      capturadaEn: '2026-11-30T14:05:00.000Z',
+      estado,
+      recibidaEn: estado === 'RECIBIDA' ? '2026-11-30T15:00:00.000Z' : null,
+    });
+    const r = detalleDeApi({
+      ...detalle,
+      evidencias: [evidencia('f1', 'PHOTO', 'RECIBIDA'), evidencia('f2', 'PHOTO', 'PENDIENTE'), evidencia('s1', 'SIGNATURE', 'PENDIENTE')],
+    });
+    expect(r.evidencias.items.map((e) => [e.id, e.etiqueta, e.estado])).toEqual([
+      ['f1', 'Foto', 'RECIBIDA'],
+      ['f2', 'Foto', 'PENDIENTE'],
+      ['s1', 'Firma', 'PENDIENTE'],
+    ]);
+    expect(r.evidencias.pendientes).toBe(2);
+    expect(detalleDeApi(detalle).evidencias).toEqual({ items: [], pendientes: 0 });
+  });
+
   it('un rol desconocido se muestra tal cual', () => {
     const r = detalleDeApi({ ...detalle, transiciones: [{ ...detalle.transiciones[0], actorRol: 'OTRO' }] });
     expect(r.historial[0].rol).toBe('OTRO');
