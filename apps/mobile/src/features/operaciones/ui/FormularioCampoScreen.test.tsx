@@ -24,7 +24,11 @@ vi.mock('expo-status-bar', () => ({
 
 import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sqlite';
 import { OutboxQueue } from '../../../shared/db/outbox';
+import { MemoryFilesystemAdapter } from '../../../shared/storage/filesystem';
+import { TOKENS } from '../../../shared/theme/tokens';
 import { useAuthStore } from '../../auth/model/use-auth-store';
+import { ArchivosLocalRepository } from '../model/archivos-local.repository';
+import { CapturadorFotosPort } from '../model/captura-fotos';
 import { BorradorRepository } from '../model/borrador-repository';
 import { useBorradorStore } from '../model/use-borrador-store';
 import { esFirmaDataUriValida } from '../model/firma-svg';
@@ -417,5 +421,122 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
     expect(useBorradorStore.getState().borrador).toBeNull();
     expect(await new BorradorRepository().obtenerActivo(TECNICO_UUID)).toBeNull();
+  });
+
+  it('permite adjuntar fotos desde cámara y galería en el formulario general, persiste en SQLite/outbox y confirma al eliminar (B3)', async () => {
+    await prepararBorrador({
+      servicioTipo: 'DESINSECTACION',
+      configServicio: { requiereCertificado: false },
+    });
+
+    const fs = new MemoryFilesystemAdapter();
+    const archivosRepo = new ArchivosLocalRepository(undefined, fs);
+    const jpegCamara = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0xff, 0xd9]);
+    const jpegGaleria = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x47, 0xff, 0xd9]);
+    const capturadorFotos: CapturadorFotosPort = {
+      capturarDesdeCamara: vi.fn(async () => ({
+        uri: 'file:///camera/dss_evidencia.jpg',
+        nombre: 'dss_evidencia.jpg',
+        mimeType: 'image/jpeg',
+        buffer: jpegCamara,
+      })),
+      seleccionarDeGaleria: vi.fn(async () => ({
+        uri: 'file:///gallery/dss_galeria.jpg',
+        nombre: 'dss_galeria.jpg',
+        mimeType: 'image/jpeg',
+        buffer: jpegGaleria,
+      })),
+    };
+
+    testRuntime.render(FormularioCampoScreen, {
+      onVolver: vi.fn(),
+      archivosRepo,
+      capturadorFotos,
+    });
+
+    // El bloque de fotos existe antes de "Conformidad del cliente y firma"
+    expect(testRuntime.queryByTestId('bloque-fotos')).not.toBeNull();
+    const texto = testRuntime.getTextContent();
+    expect(texto.indexOf('7. Fotos de evidencia')).toBeGreaterThan(-1);
+    expect(texto.indexOf('8. Conformidad del cliente y firma')).toBeGreaterThan(
+      texto.indexOf('7. Fotos de evidencia'),
+    );
+
+    // Capturar desde cámara y galería
+    await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
+    await (testRuntime.getByTestId('boton-seleccionar-galeria').props.onPress as () => Promise<void>)();
+
+    // Guardar borrador y verificar persistencia en borrador + files_local + outbox REGISTRO_ARCHIVO
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    expect(enDisco?.datosCampo?.fotos).toHaveLength(2);
+    expect(enDisco?.datosCampo?.fotos.map((f) => f.nombre)).toEqual([
+      'dss_evidencia.jpg',
+      'dss_galeria.jpg',
+    ]);
+
+    const archivosGuardados = await archivosRepo.listarPorInspeccion(SERVICIO_UUID, 'PHOTO');
+    expect(archivosGuardados).toHaveLength(2);
+
+    const outbox = new OutboxQueue();
+    await outbox.inicializar();
+    const opsArchivo = outbox
+      .obtenerPendientes()
+      .filter((p) => p.operacion.tipo === 'REGISTRO_ARCHIVO' && p.operacion.agregadoId === SERVICIO_UUID);
+    expect(opsArchivo).toHaveLength(2);
+
+    // Eliminar la primera foto pide confirmación (Cancelar primero, Eliminar destructivo)
+    const primeraFotoId = enDisco!.datosCampo!.fotos[0].id;
+    (testRuntime.getByTestId(`boton-eliminar-foto-${primeraFotoId}`).props.onPress as () => void)();
+    expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
+    const [, , botones] = rnTools.alertMock.mock.calls[0] as [string, string, AlertButtonLike[]];
+    expect(botones[0].style).toBe('cancel');
+    expect(botones[1].style).toBe('destructive');
+
+    botones[1].onPress!();
+    await flushMicrotasks(20);
+
+    expect(testRuntime.queryByTestId(`tarjeta-foto-${primeraFotoId}`)).toBeNull();
+    expect(await archivosRepo.listarPorInspeccion(SERVICIO_UUID, 'PHOTO')).toHaveLength(1);
+  });
+
+  it('muestra Cantidad utilizada y Unidad de medida en filas separadas de ancho completo con chips >= 48 dp y gap TOKENS.esp.sm (B3)', async () => {
+    const insumoId = INSUMOS_CATALOGO_SEMILLA[0].id;
+    await prepararBorrador({
+      servicioTipo: 'DESINSECTACION',
+      configServicio: {
+        requiereCertificado: false,
+        insumosAutorizados: [insumoId],
+      },
+    });
+
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+    // Marcar insumo como aplicado para mostrar sus campos
+    (testRuntime.getByTestId(`insumo-toggle-aplicado-${insumoId}`).props.onPress as () => void)();
+
+    const selectorUnidad = testRuntime.getByTestId(`selector-unidad-${insumoId}`);
+    const selectorStyle = selectorUnidad.props.style as {
+      flexDirection?: string;
+      flexWrap?: string;
+      gap?: number;
+    };
+    expect(selectorStyle.flexDirection).toBe('row');
+    expect(selectorStyle.flexWrap).toBe('wrap');
+    expect(selectorStyle.gap).toBe(TOKENS.esp.sm);
+
+    // Cada chip de unidad cumple minHeight >= 48 y cambia la unidad seleccionada
+    const chipMl = testRuntime.getByTestId(`unidad-chip-${insumoId}-ml`);
+    const chipStyles = Array.isArray(chipMl.props.style) ? chipMl.props.style : [chipMl.props.style];
+    const minHeight = chipStyles.find(
+      (s): s is { minHeight: number } => Boolean(s && typeof s === 'object' && 'minHeight' in s),
+    )?.minHeight;
+    expect(minHeight).toBeGreaterThanOrEqual(48);
+
+    (chipMl.props.onPress as () => void)();
+    const chipMlActualizado = testRuntime.getByTestId(`unidad-chip-${insumoId}-ml`);
+    expect(
+      (chipMlActualizado.props.accessibilityState as { selected?: boolean })?.selected,
+    ).toBe(true);
   });
 });

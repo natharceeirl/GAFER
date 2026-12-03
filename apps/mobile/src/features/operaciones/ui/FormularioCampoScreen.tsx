@@ -30,7 +30,10 @@ import {
   crearFormularioCampo,
   validarCierre,
 } from '../model/formulario-campo';
+import { ArchivosLocalRepository } from '../model/archivos-local.repository';
+import { CapturadorFotosPort } from '../model/captura-fotos';
 import { FirmaPadModal } from './FirmaPadModal';
+import { GaleriaEvidenciasFotos } from './GaleriaEvidenciasFotos';
 import { BarraSincronizacion } from './BarraSincronizacion';
 import { Button, AlertBanner, SeccionPlegable, SelectorFecha, SelectorHora } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
@@ -39,7 +42,11 @@ export interface FormularioCampoScreenProps {
   onVolver: () => void;
   onAbrirPlanillaDrt?: () => void;
   formularioInicial?: FormularioCampo;
+  archivosRepo?: ArchivosLocalRepository;
+  capturadorFotos?: CapturadorFotosPort;
 }
+
+type BloquePlegable = BloqueCierre | 'fotos';
 
 interface UsuarioBasico {
   id: string;
@@ -126,6 +133,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   onVolver,
   onAbrirPlanillaDrt,
   formularioInicial,
+  archivosRepo,
+  capturadorFotos,
 }) => {
   const { usuario } = useAuthStore();
   const borrador = useBorradorStore((state) => state.borrador);
@@ -147,9 +156,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
   const scrollRef = useRef<ScrollView>(null);
   // Bloques plegables (GAF-119): solo el primero empieza abierto; al intentar cerrar se abren los que faltan.
-  const [bloquesAbiertos, setBloquesAbiertos] = useState<Partial<Record<BloqueCierre, boolean>>>({ personal: true });
+  const [bloquesAbiertos, setBloquesAbiertos] = useState<Partial<Record<BloquePlegable, boolean>>>({ personal: true });
   const [intentoCierre, setIntentoCierre] = useState(false);
-  const posicionesBloque = useRef<Partial<Record<BloqueCierre, number>>>({});
+  const posicionesBloque = useRef<Partial<Record<BloquePlegable, number>>>({});
   const bloqueProps = (clave: BloqueCierre) => ({
     testID: `bloque-${clave}`,
     abierta: !!bloquesAbiertos[clave],
@@ -847,54 +856,56 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                         onCambio={(f) => cambiarInsumo(ins.insumoId, { vencimiento: f })}
                       />
 
-                      <View style={styles.filaDobleInput}>
-                        <View style={styles.campoMitad}>
-                          <Text style={styles.labelInput}>Cantidad utilizada (*)</Text>
-                          <TextInput
-                            testID={`input-cantidad-${ins.insumoId}`}
-                            style={styles.inputTexto}
-                            value={ins.cantidad}
-                            onChangeText={(t) =>
-                              cambiarInsumo(ins.insumoId, { cantidad: t })
-                            }
-                            placeholder="Ej. 2,5"
-                            keyboardType="numeric"
-                            placeholderTextColor={TOKENS.placeholder}
-                          />
-                        </View>
+                      <View style={styles.campoLleno}>
+                        <Text style={styles.labelInput}>Cantidad utilizada (*)</Text>
+                        <TextInput
+                          testID={`input-cantidad-${ins.insumoId}`}
+                          style={styles.inputTexto}
+                          value={ins.cantidad}
+                          onChangeText={(t) =>
+                            cambiarInsumo(ins.insumoId, { cantidad: t })
+                          }
+                          placeholder="Ej. 2,5"
+                          keyboardType="numeric"
+                          placeholderTextColor={TOKENS.placeholder}
+                        />
+                      </View>
 
-                        <View style={styles.campoMitad}>
-                          <Text style={styles.labelInput}>Unidad de medida</Text>
-                          <View style={styles.selectorUnidad}>
-                            {UNIDADES.map((unid) => {
-                              const unidLower = unid.toLowerCase();
-                              const activa = ins.unidad?.toLowerCase() === unidLower;
-                              return (
-                                <TouchableOpacity
-                                  key={unid}
-                                  onPress={() =>
-                                    cambiarInsumo(ins.insumoId, { unidad: unidLower })
-                                  }
+                      <View style={styles.campoLleno}>
+                        <Text style={styles.labelInput}>Unidad de medida</Text>
+                        <View
+                          testID={`selector-unidad-${ins.insumoId}`}
+                          style={styles.selectorUnidad}
+                        >
+                          {UNIDADES.map((unid) => {
+                            const unidLower = unid.toLowerCase();
+                            const activa = ins.unidad?.toLowerCase() === unidLower;
+                            return (
+                              <TouchableOpacity
+                                key={unid}
+                                testID={`unidad-chip-${ins.insumoId}-${unidLower}`}
+                                onPress={() =>
+                                  cambiarInsumo(ins.insumoId, { unidad: unidLower })
+                                }
+                                style={[
+                                  styles.chipUnidad,
+                                  activa && styles.chipUnidadActivo,
+                                ]}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: !!activa }}
+                                accessibilityLabel={`Unidad ${unidLower}`}
+                              >
+                                <Text
                                   style={[
-                                    styles.chipUnidad,
-                                    activa && styles.chipUnidadActivo,
+                                    styles.textoChipUnidad,
+                                    activa && styles.textoChipUnidadActivo,
                                   ]}
-                                  accessibilityRole="button"
-                                  accessibilityState={{ selected: !!activa }}
-                                  accessibilityLabel={`Unidad ${unidLower}`}
                                 >
-                                  <Text
-                                    style={[
-                                      styles.textoChipUnidad,
-                                      activa && styles.textoChipUnidadActivo,
-                                    ]}
-                                  >
-                                    {unidLower}
-                                  </Text>
-                                </TouchableOpacity>
-                              );
-                            })}
-                          </View>
+                                  {unidLower}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
                         </View>
                       </View>
 
@@ -1132,8 +1143,34 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             ) : null}
           </SeccionPlegable>
 
-          {/* Bloque 7: Conformidad del Cliente y Firma */}
-          <SeccionPlegable titulo="7. Conformidad del cliente y firma (*)" {...bloqueProps('conformidad')}>
+          {/* Bloque 7: Fotos de evidencia */}
+          <SeccionPlegable
+            testID="bloque-fotos"
+            titulo="7. Fotos de evidencia"
+            abierta={!!bloquesAbiertos.fotos}
+            onAlternar={() => setBloquesAbiertos((prev) => ({ ...prev, fotos: !prev.fotos }))}
+            resumen={
+              (formulario.fotos?.length ?? 0) > 0
+                ? `${formulario.fotos.length} ${formulario.fotos.length === 1 ? 'foto' : 'fotos'}`
+                : undefined
+            }
+            onLayout={(e) => {
+              posicionesBloque.current.fotos = e.nativeEvent.layout.y;
+            }}
+          >
+            <GaleriaEvidenciasFotos
+              inspectionId={formulario.servicioId}
+              fotos={formulario.fotos ?? []}
+              actorId={usuario?.id}
+              archivosRepo={archivosRepo}
+              capturador={capturadorFotos}
+              soloLectura={finalizado || !formulario.servicioId.trim()}
+              onFotosChange={(fotosActualizadas) => cambiar('fotos', fotosActualizadas)}
+            />
+          </SeccionPlegable>
+
+          {/* Bloque 8: Conformidad del Cliente y Firma */}
+          <SeccionPlegable titulo="8. Conformidad del cliente y firma (*)" {...bloqueProps('conformidad')}>
 
             <TouchableOpacity
               testID="toggle-responsable-no-disponible"
@@ -1222,9 +1259,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             ) : null}
           </SeccionPlegable>
 
-          {/* Bloque 8: Certificado de Saneamiento (si aplica) */}
+          {/* Bloque 9: Certificado de Saneamiento (si aplica) */}
           {formulario.requiereCertificado ? (
-            <SeccionPlegable titulo="8. Certificado de saneamiento (*)" {...bloqueProps('certificado')}>
+            <SeccionPlegable titulo="9. Certificado de saneamiento (*)" {...bloqueProps('certificado')}>
 
               <View style={styles.campoLleno}>
                 <Text style={styles.labelInput}>Número de certificado (*)</Text>
@@ -1659,7 +1696,7 @@ const styles = StyleSheet.create({
   selectorUnidad: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 4,
+    gap: TOKENS.esp.sm,
   },
   chipUnidad: {
     backgroundColor: TOKENS.sobreColor,

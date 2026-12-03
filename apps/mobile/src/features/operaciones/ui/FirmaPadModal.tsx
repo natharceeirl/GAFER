@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
+  LayoutChangeEvent,
   Modal,
   PanResponder,
   ScrollView,
@@ -42,8 +43,8 @@ export interface FirmaPadModalProps {
   permitirNoDisponible?: boolean;
 }
 
-const ANCHO_LIENZO = 320;
-const ALTO_LIENZO = 160;
+const ANCHO_LIENZO_DEFECTO = 320;
+const ALTO_LIENZO = 220;
 
 interface SegmentoTrazo {
   key: string;
@@ -78,10 +79,10 @@ function construirSegmentos(trazos: TrazoFirma[]): SegmentoTrazo[] {
   return segmentos;
 }
 
-function limitarPunto(x: number, y: number): PuntoFirma {
+function limitarPunto(x: number, y: number, ancho: number, alto: number): PuntoFirma {
   return {
-    x: Math.max(0, Math.min(ANCHO_LIENZO, x)),
-    y: Math.max(0, Math.min(ALTO_LIENZO, y)),
+    x: Math.max(0, Math.min(ancho, x)),
+    y: Math.max(0, Math.min(alto, y)),
   };
 }
 
@@ -109,14 +110,32 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
 
   const [trazos, setTrazos] = useState<TrazoFirma[]>([]);
   const [errorTrazo, setErrorTrazo] = useState<string | null>(null);
+  const [tamanoLienzo, setTamanoLienzo] = useState({
+    ancho: ANCHO_LIENZO_DEFECTO,
+    alto: ALTO_LIENZO,
+  });
   const [noDisponible, setNoDisponible] = useState<boolean>(
     mostrarOpcionNoDisponible ? responsableNoDisponibleInicial : false,
   );
   const [motivo, setMotivo] = useState<string>(motivoNoDisponibleInicial);
 
   const trazoActivoRef = useRef<TrazoFirma>([]);
+  const tamanoLienzoRef = useRef(tamanoLienzo);
+  tamanoLienzoRef.current = tamanoLienzo;
   const noDisponibleRef = useRef<boolean>(noDisponible);
   noDisponibleRef.current = mostrarOpcionNoDisponible ? noDisponible : false;
+
+  const handleLayoutLienzo = (evt: LayoutChangeEvent) => {
+    const ancho = Math.round(evt.nativeEvent.layout.width);
+    const alto = Math.round(evt.nativeEvent.layout.height);
+    if (ancho > 0 && alto > 0) {
+      const siguiente = { ancho, alto };
+      tamanoLienzoRef.current = siguiente;
+      setTamanoLienzo((prev) =>
+        prev.ancho === ancho && prev.alto === alto ? prev : siguiente,
+      );
+    }
+  };
 
   // Resincronizar estado local al abrir el modal o cuando cambian las props iniciales (F4)
   useEffect(() => {
@@ -141,14 +160,16 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
         onMoveShouldSetPanResponder: () => !noDisponibleRef.current,
         onPanResponderGrant: (evt) => {
           if (noDisponibleRef.current) return;
-          const punto = limitarPunto(evt.nativeEvent.locationX, evt.nativeEvent.locationY);
+          const { ancho, alto } = tamanoLienzoRef.current;
+          const punto = limitarPunto(evt.nativeEvent.locationX, evt.nativeEvent.locationY, ancho, alto);
           trazoActivoRef.current = [punto];
           setErrorTrazo(null);
           setTrazos((prev) => [...prev, [punto]]);
         },
         onPanResponderMove: (evt) => {
           if (noDisponibleRef.current) return;
-          const punto = limitarPunto(evt.nativeEvent.locationX, evt.nativeEvent.locationY);
+          const { ancho, alto } = tamanoLienzoRef.current;
+          const punto = limitarPunto(evt.nativeEvent.locationX, evt.nativeEvent.locationY, ancho, alto);
           trazoActivoRef.current = [...trazoActivoRef.current, punto];
           setTrazos((prev) => {
             if (prev.length === 0) return [[punto]];
@@ -213,7 +234,8 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
     }
 
     try {
-      const firmaDataUri = generarPngFirmaBase64(trazos, ANCHO_LIENZO, ALTO_LIENZO);
+      const { ancho, alto } = tamanoLienzoRef.current;
+      const firmaDataUri = generarPngFirmaBase64(trazos, ancho, alto);
       if (onGuardar) {
         await onGuardar({
           firmaBase64: firmaDataUri,
@@ -310,6 +332,7 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
               <View
                 testID="lienzo-firma"
                 style={styles.lienzo}
+                onLayout={handleLayoutLienzo}
                 accessibilityLabel="Recuadro de firma"
                 {...panResponder.panHandlers}
               >
@@ -396,7 +419,7 @@ const styles = StyleSheet.create({
   },
   tarjeta: {
     width: '100%',
-    maxWidth: 380,
+    maxWidth: 480,
     maxHeight: '100%',
     backgroundColor: TOKENS.panel,
     borderRadius: TOKENS.radiusMd,
@@ -491,9 +514,8 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   lienzo: {
-    width: ANCHO_LIENZO,
+    width: '100%',
     height: ALTO_LIENZO,
-    alignSelf: 'center',
     backgroundColor: TOKENS.sobreColor,
     borderWidth: 1.5,
     borderColor: TOKENS.ruleStrong,

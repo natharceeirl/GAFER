@@ -3,7 +3,14 @@
  * Reutiliza las reglas contractuales probadas en el prototipo web.
  */
 
-import { FechaSchema, type CerrarInspeccion, type ConsumoInsumo, type TipoDocumento, type TipoServicio } from '@gafer/contracts';
+import {
+  FechaSchema,
+  type CerrarInspeccion,
+  type ConsumoInsumo,
+  type FotoEvidenciaDrt,
+  type TipoDocumento,
+  type TipoServicio,
+} from '@gafer/contracts';
 import { esFirmaDataUriValida } from './firma-svg';
 
 export type EstadoFormulario = 'BORRADOR' | 'ENVIADO_A_REVISION' | 'CERRADO';
@@ -22,11 +29,7 @@ export interface InsumoAplicado {
   zonas: string;
 }
 
-export interface FotoCampo {
-  id: string;
-  nombre: string;
-  url: string;
-}
+export type FotoCampo = FotoEvidenciaDrt;
 
 export interface EventoFormulario {
   usuario: string;
