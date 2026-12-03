@@ -141,6 +141,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
               setMapaSeleccion({ clienteId, proyectoId });
               setPantalla('MAPA_MURINO');
             }}
+            onAbrirInventario={() => setPantalla('INVENTARIO')}
             onNuevoCliente={() => {
               setClienteAbierto(null);
               setAltaRapida(true);

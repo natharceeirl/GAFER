@@ -40,4 +40,22 @@ describe('ObtenerAlertasUseCase (GAF-74)', () => {
       `CLIENTE_SIN_SERVICIO:${CLIENTE}`,
     ]);
   });
+
+  it('suma las alertas de inventario (stock bajo) leídas del módulo de Inventario', async () => {
+    const insumoId = '44444444-4444-4444-8444-444444444444';
+    const inventario = {
+      alertas: jest.fn().mockResolvedValue({
+        total: 1,
+        items: [{ tipo: 'STOCK_BAJO', insumoId, nombreComercial: 'Producto Demo', unidadMedida: 'L', cantidadDisponible: 0, umbralMinimo: 2 }],
+      }),
+    };
+    const r = repo({ ultimosServicios: [{ clienteId: CLIENTE, codigoCorto: 'QA001', ultimoServicio: '2026-01-10', alta: '2025-01-01' }] });
+
+    const { alertas } = await new ObtenerAlertasUseCase(r, inventario).ejecutar(AHORA);
+
+    expect(alertas.map((a) => [a.id, a.severidad])).toEqual([
+      [`STOCK_BAJO:${insumoId}`, 'ALTA'],
+      [`CLIENTE_SIN_SERVICIO:${CLIENTE}`, 'BAJA'],
+    ]);
+  });
 });

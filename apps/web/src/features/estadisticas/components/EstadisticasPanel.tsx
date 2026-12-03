@@ -190,7 +190,7 @@ export function EstadisticasPanel({ hoy }: Props) {
               {sinServicio.map((a) => (
                 <li key={a.id}>
                   <span>
-                    <strong>{a.entidad.codigoCorto}</strong> · desde {a.fecha}
+                    <strong>{a.entidad.tipo === 'CLIENTE' ? a.entidad.codigoCorto : ''}</strong> · desde {a.fecha}
                   </span>
                   <span className="dash-lista__dato tabular">{diasEntre(a.fecha, hoy)} días</span>
                 </li>

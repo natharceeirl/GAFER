@@ -305,14 +305,14 @@
   background: var(--gf-panel);
 }
 
-/* alertas: cuatro tarjetas fijas + detalle desplegable, sin importar cuántas haya */
+/* alertas: seis tarjetas fijas + detalle desplegable, sin importar cuántas haya */
 .alertas {
   display: grid;
   gap: 10px;
 }
 .alertas__tarjetas {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 .alertas__tarjeta {

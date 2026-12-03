@@ -56,18 +56,26 @@ describe('fechas del panel', () => {
 });
 
 describe('agruparAlertas (GAF-69)', () => {
-  it('resume en cuatro categorías fijas, en orden de gravedad, aunque alguna esté vacía', () => {
+  it('resume en categorías fijas, en orden de gravedad, aunque alguna esté vacía', () => {
     const grupos = agruparAlertas([
       alerta({ id: 'c1' }),
       alerta({ id: 'e1', categoria: 'ESTACION_AURA_ROJA', severidad: 'ALTA' }),
       alerta({ id: 'v1', categoria: 'CERTIFICADO_POR_VENCER', severidad: 'MEDIA' }),
+      alerta({ id: 's1', categoria: 'STOCK_BAJO', severidad: 'MEDIA' }),
     ]);
     expect(grupos.map((g) => [g.categoria, g.titulo, g.tono, g.alertas.map((a) => a.id)])).toEqual([
       ['ESTACION_AURA_ROJA', 'Estaciones en aura roja', 'rojo', ['e1']],
       ['CERTIFICADO_POR_VENCER', 'Certificados vencidos o por vencer', 'amarillo', ['v1']],
+      ['STOCK_BAJO', 'Insumos con stock bajo', 'amarillo', ['s1']],
       ['DOCUMENTO_PENDIENTE', 'Documentos en revisión +48 h', 'amarillo', []],
+      ['CONSUMO_SIN_CONVERSION', 'Consumos sin descontar', 'ink', []],
       ['CLIENTE_SIN_SERVICIO', 'Clientes sin servicio 90+ días', 'ink', ['c1']],
     ]);
+  });
+
+  it('el stock bajo se marca en rojo cuando algún insumo ya no tiene stock', () => {
+    const grupos = agruparAlertas([alerta({ categoria: 'STOCK_BAJO', severidad: 'ALTA' })]);
+    expect(grupos.find((g) => g.categoria === 'STOCK_BAJO')?.tono).toBe('rojo');
   });
 
   it('los certificados se marcan en rojo cuando alguno ya venció', () => {
@@ -100,6 +108,11 @@ describe('enlaceDeAlerta (GAF-69)', () => {
       ),
     ).toEqual({ tipo: 'mapa', clienteId: CLIENTE, proyectoId: PROYECTO });
     expect(enlaceDeAlerta(alerta({}))).toEqual({ tipo: 'cliente', clienteId: CLIENTE });
+    expect(
+      enlaceDeAlerta(
+        alerta({ categoria: 'STOCK_BAJO', entidad: { tipo: 'INSUMO', insumoId: PROYECTO, nombreComercial: 'Producto Demo', inspeccionId: null } }),
+      ),
+    ).toEqual({ tipo: 'inventario' });
   });
 });
 

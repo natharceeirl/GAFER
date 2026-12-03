@@ -53,6 +53,20 @@ describe('AlertaSchema (GAF-74)', () => {
     expect(AlertaSchema.parse(estacion)).toEqual(estacion);
   });
 
+  it('valida las alertas de inventario sobre un insumo (GAF-79)', () => {
+    const stockBajo = {
+      id: `STOCK_BAJO:${PLANO}`,
+      categoria: 'STOCK_BAJO',
+      severidad: 'MEDIA',
+      entidad: { tipo: 'INSUMO', insumoId: PLANO, nombreComercial: 'Producto Demo', inspeccionId: null },
+      mensaje: 'Producto Demo: quedan 2 L (umbral 5 L)',
+      fecha: '2026-12-03',
+    };
+    expect(AlertaSchema.parse(stockBajo)).toEqual(stockBajo);
+    const sinConversion = { ...stockBajo, categoria: 'CONSUMO_SIN_CONVERSION', entidad: { ...stockBajo.entidad, inspeccionId: SERVICIO } };
+    expect(AlertaSchema.parse(sinConversion)).toEqual(sinConversion);
+  });
+
   it('rechaza una categoría o severidad desconocida, una fecha mal formada y un id de entidad inválido', () => {
     esperarFallaEn(AlertaSchema, { ...certificado, categoria: 'OTRA' }, 'categoria');
     esperarFallaEn(AlertaSchema, { ...certificado, severidad: 'CRITICA' }, 'severidad');

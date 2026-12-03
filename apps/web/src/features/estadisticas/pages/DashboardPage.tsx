@@ -44,6 +44,8 @@ interface DashboardPageProps {
   onAbrirCliente: (clienteId: string) => void;
   /** Abre el Mapa Murino en la sede de la estación (alertas de aura roja). */
   onAbrirMapa: (clienteId: string, proyectoId: string) => void;
+  /** Abre el Inventario (alertas de stock bajo y de consumos sin descontar, GAF-79). */
+  onAbrirInventario?: () => void;
   /** GAF-99: acceso directo al alta rápida de cliente; solo se ofrece al Administrador. */
   onNuevoCliente?: () => void;
 }
@@ -64,7 +66,7 @@ function exportarAlertas(alertas: Alerta[], hoy: string) {
  * Dashboard (§11): la pestaña "Hoy" es la vista por defecto (alertas del servidor, servicios del día y documentos
  * pendientes); el resto cubre las estadísticas de §10.1, el resumen de clientes y el control de actividades.
  */
-export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMapa, onNuevoCliente }: DashboardPageProps) {
+export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMapa, onAbrirInventario, onNuevoCliente }: DashboardPageProps) {
   const hoy = fechaLocal();
   const visitasHoy = useVisitasDelDia(hoy);
   const consultaAlertas = useAlertas();
@@ -85,6 +87,7 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
   function abrir(enlace: EnlaceAlerta) {
     if (enlace.tipo === 'documento') onAbrirDocumento(enlace.documentoId);
     else if (enlace.tipo === 'mapa') onAbrirMapa(enlace.clienteId, enlace.proyectoId);
+    else if (enlace.tipo === 'inventario') onAbrirInventario?.();
     else onAbrirCliente(enlace.clienteId);
   }
 

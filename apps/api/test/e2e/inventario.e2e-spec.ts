@@ -226,9 +226,15 @@ describe('Inventario (GAF-78, GAF-79, GAF-80)', () => {
         { tipo: 'STOCK_BAJO', insumoId: esc.insumoId, nombreComercial: esc.insumoOriginal.nombreComercial, unidadMedida: 'L', cantidadDisponible: 9, umbralMinimo: 9 },
       ]);
       expect((await stockDelInsumo()).bajoUmbral).toBe(true);
+      const delPanel = async () =>
+        ((await http.get('/estadisticas/alertas', supervisor)).body.alertas as Array<{ id: string; categoria: string }>).filter(
+          (a) => a.categoria === 'STOCK_BAJO',
+        );
+      expect(await delPanel()).toEqual([expect.objectContaining({ id: `STOCK_BAJO:${esc.insumoId}`, severidad: 'MEDIA' })]);
 
       expect((await entrada(0.5)).status).toBe(201);
       expect((await alertas()).items).toEqual([]);
+      expect(await delPanel()).toEqual([]);
 
       const eventos = await t.db.query(
         `SELECT payload_anterior, payload_nuevo FROM auditoria_eventos WHERE modulo = 'INVENTARIO' AND accion = 'UMBRAL_STOCK'`,
