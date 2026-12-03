@@ -1,17 +1,24 @@
 import { useState } from 'react';
-import { agruparAlertas, type Alerta, type CategoriaAlerta } from '../model/estadisticas';
+import type { Alerta, CategoriaAlerta } from '@gafer/contracts';
+import { agruparAlertas, enlaceDeAlerta, type EnlaceAlerta } from '../model/estadisticas';
 
 interface Props {
   alertas: Alerta[];
-  onAbrirDocumento: (id: string) => void;
+  onAbrir: (enlace: EnlaceAlerta) => void;
 }
 
+const DESTINO: Record<EnlaceAlerta['tipo'], string> = {
+  documento: 'Abrir documento →',
+  mapa: 'Ver mapa →',
+  cliente: 'Ver cliente →',
+};
+
 /**
- * Alertas activas (§11) resumidas en cinco tarjetas fijas: el espacio no
- * crece con la cantidad de alertas. Cada tarjeta despliega su lista en filas
- * de una línea, con scroll propio.
+ * Alertas activas (§11, GAF-74) resumidas en cuatro tarjetas fijas: el espacio no crece con la cantidad de alertas.
+ * Cada tarjeta despliega su lista en filas de una línea, con scroll propio; cada fila lleva a su documento, al mapa
+ * de la sede o a la ficha del cliente.
  */
-export function AlertasResumen({ alertas, onAbrirDocumento }: Props) {
+export function AlertasResumen({ alertas, onAbrir }: Props) {
   const grupos = agruparAlertas(alertas);
   const [abierta, setAbierta] = useState<CategoriaAlerta | null>(null);
   const grupo = grupos.find((g) => g.categoria === abierta);
@@ -23,7 +30,7 @@ export function AlertasResumen({ alertas, onAbrirDocumento }: Props) {
           const vacia = g.alertas.length === 0;
           const clases = [
             'alertas__tarjeta',
-            `alertas__tarjeta--${g.severidad}`,
+            `alertas__tarjeta--${g.tono}`,
             vacia ? 'alertas__tarjeta--vacia' : '',
             abierta === g.categoria ? 'alertas__tarjeta--abierta' : '',
           ]
@@ -47,7 +54,7 @@ export function AlertasResumen({ alertas, onAbrirDocumento }: Props) {
       </div>
 
       {grupo ? (
-        <div className={`alertas__detalle alertas__detalle--${grupo.severidad}`} id="alertas-detalle">
+        <div className={`alertas__detalle alertas__detalle--${grupo.tono}`} id="alertas-detalle">
           <div className="alertas__detalle-cabecera">
             <h3>
               {grupo.titulo} <span className="tabular">({grupo.alertas.length})</span>
@@ -57,24 +64,20 @@ export function AlertasResumen({ alertas, onAbrirDocumento }: Props) {
             </button>
           </div>
           <ul className="alertas__lista">
-            {grupo.alertas.map((a) => (
-              <li key={a.id}>
-                {a.documentoId ? (
-                  <button type="button" className="alertas__fila alertas__fila--accion" onClick={() => onAbrirDocumento(a.documentoId!)}>
-                    <span className="alertas__texto">{a.texto}</span>
-                    <span className="alertas__detalle-texto" title={a.detalle}>{a.detalle}</span>
+            {grupo.alertas.map((a) => {
+              const enlace = enlaceDeAlerta(a);
+              return (
+                <li key={a.id}>
+                  <button type="button" className="alertas__fila alertas__fila--accion" onClick={() => onAbrir(enlace)}>
+                    <span className="alertas__texto">{a.mensaje}</span>
+                    <span className="alertas__detalle-texto tabular">{a.fecha}</span>
                     <span className="alertas__ir" aria-hidden="true">
-                      Abrir →
+                      {DESTINO[enlace.tipo]}
                     </span>
                   </button>
-                ) : (
-                  <div className="alertas__fila">
-                    <span className="alertas__texto">{a.texto}</span>
-                    <span className="alertas__detalle-texto" title={a.detalle}>{a.detalle}</span>
-                  </div>
-                )}
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}

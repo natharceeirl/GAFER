@@ -1,4 +1,4 @@
-import type { CrearPlano, Estacion, MapaVisita, Plano, ResumenMapa, VisitaDelPlano } from '@gafer/contracts';
+import type { CrearPlano, Estacion, ImagenDelPlano, MapaVisita, Plano, ResumenMapa, VisitaDelPlano } from '@gafer/contracts';
 import type { InspeccionRegistrada, Punto } from './aura';
 
 /**
@@ -7,11 +7,21 @@ import type { InspeccionRegistrada, Punto } from './aura';
  * separa lo que el lienzo dibuja aparte (flechas de reubicación y anillos de las recién instaladas).
  */
 
+/** Imagen de fondo de un plano (GAF-101). Las ubicaciones son relativas a la imagen (0 a 1), por id de estación. */
+export interface ImagenPlanoVista {
+  version: number;
+  url: string;
+  vigenteDesde: string;
+  ubicaciones: Record<string, Punto>;
+}
+
 export interface PlanoVista {
   id: string;
   nombre: string;
   puntos: Punto[];
   cerrado: boolean;
+  /** Imagen vigente; `null` si el plano se dibuja sobre la cuadrícula. */
+  imagen: ImagenPlanoVista | null;
 }
 
 export interface VisitaPlanoVista {
@@ -35,6 +45,8 @@ export interface MapaVisitaVista {
   resumen: ResumenMapa;
   reubicaciones: Array<{ id: string; desde: Punto }>;
   nuevas: string[];
+  /** Imagen con que se ve el plano en esta visita (la vigente ese día); `null` en un plano de cuadrícula. */
+  imagen: ImagenPlanoVista | null;
 }
 
 export interface DatosPlano {
@@ -44,7 +56,18 @@ export interface DatosPlano {
 }
 
 export function planoDeApi(api: Plano): PlanoVista {
-  return { id: api.id, nombre: api.nombre, puntos: api.puntos, cerrado: api.cerrado };
+  return { id: api.id, nombre: api.nombre, puntos: api.puntos, cerrado: api.cerrado, imagen: imagenDeApi(api.imagen) };
+}
+
+/** Imagen de fondo con las estaciones ubicadas por id; `null` si el plano se dibuja sobre la cuadrícula. */
+export function imagenDeApi(api: ImagenDelPlano | null | undefined): ImagenPlanoVista | null {
+  if (!api) return null;
+  return {
+    version: api.version,
+    url: api.url,
+    vigenteDesde: api.vigenteDesde,
+    ubicaciones: Object.fromEntries(api.ubicaciones.map((u) => [u.estacionId, u.posicion])),
+  };
 }
 
 export function visitasDeApi(api: VisitaDelPlano[]): VisitaPlanoVista[] {
@@ -68,6 +91,7 @@ export function mapaDeApi(api: MapaVisita): MapaVisitaVista {
     resumen: api.resumen,
     reubicaciones: estaciones.flatMap((e) => (e.reubicadaDesde ? [{ id: e.estacion.id, desde: e.reubicadaDesde }] : [])),
     nuevas: estaciones.filter((e) => e.instaladaEnVisita).map((e) => e.estacion.id),
+    imagen: imagenDeApi(api.imagen),
   };
 }
 

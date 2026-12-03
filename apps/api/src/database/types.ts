@@ -354,9 +354,31 @@ export interface MapaSyncInspeccionesTable {
   updated_at: Generated<Date>;
 }
 
+export interface PlanosImagenesTable {
+  plano_id: string;
+  version: number;
+  storage_key: string;
+  content_type: 'image/png' | 'image/jpeg';
+  tamano_bytes: number;
+  vigente_desde: ColumnType<Date, string, string>;
+  subida_por: string;
+  created_at: Generated<Date>;
+}
+
+export interface PlanosImagenUbicacionesTable {
+  plano_id: string;
+  version: number;
+  estacion_id: string;
+  x: number;
+  y: number;
+  updated_at: Generated<Date>;
+}
+
 export interface GaferDatabase {
   visitas: VisitasTable;
   planos: PlanosTable;
+  planos_imagenes: PlanosImagenesTable;
+  planos_imagen_ubicaciones: PlanosImagenUbicacionesTable;
   mapa_estaciones: MapaEstacionesTable;
   mapa_visita_estaciones: MapaVisitaEstacionesTable;
   mapa_sync_inspecciones: MapaSyncInspeccionesTable;

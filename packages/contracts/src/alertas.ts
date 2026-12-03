@@ -1,0 +1,92 @@
+import { z } from 'zod';
+import { FechaSchema } from './comun';
+
+/**
+ * GAF-74 — alertas del panel de control (Administrador y Supervisor). Las calcula el servidor en cada consulta;
+ * no se guardan: una alerta aparece y desaparece sola según los datos.
+ *
+ * Reglas (solo clientes ACTIVO):
+ * - CERTIFICADO_POR_VENCER: por cada servicio ACTIVO que requiere certificado y tiene vigencia, el vencimiento es la
+ *   última inspección cerrada del servicio + `vigencia_dias` (misma definición que el resumen de clientes, GAF-71).
+ *   Alerta cuando faltan `anticipación` días o menos (incluye los ya vencidos). La anticipación es la de la ficha del
+ *   cliente (`camposExtra.anticipacionAlertaDias`, entero positivo); si no la tiene, la del sistema
+ *   (`configuracion_sistema.parametros.diasAnticipacionAlertaCertificado`) y, si tampoco existe, 30 días.
+ *   Severidad ALTA si ya venció; MEDIA si todavía no.
+ * - DOCUMENTO_PENDIENTE: documento en ENVIADO_A_REVISION hace más de 48 horas, contadas desde su última transición a
+ *   ese estado (documentos_transiciones). Severidad MEDIA.
+ * - CLIENTE_SIN_SERVICIO: 90 días o más desde el último servicio (última inspección cerrada del cliente, GAF-71). Un
+ *   cliente que nunca recibió servicio cuenta desde su fecha de alta, para no alertar a un cliente recién registrado.
+ *   Severidad BAJA.
+ * - ESTACION_AURA_ROJA: estación en aura ROJO en la última visita registrada de su plano (proyecto ACTIVO), con la
+ *   misma regla del Mapa Murino (un nivel por visita). Severidad ALTA.
+ */
+
+export const REGLAS_ALERTAS = {
+  anticipacionCertificadoPorDefecto: 30,
+  horasDocumentoPendiente: 48,
+  diasClienteSinServicio: 90,
+  claveAnticipacionCliente: 'anticipacionAlertaDias',
+  claveAnticipacionSistema: 'diasAnticipacionAlertaCertificado',
+} as const;
+
+export const CategoriaAlertaSchema = z.enum(['CERTIFICADO_POR_VENCER', 'DOCUMENTO_PENDIENTE', 'CLIENTE_SIN_SERVICIO', 'ESTACION_AURA_ROJA']);
+export type CategoriaAlerta = z.infer<typeof CategoriaAlertaSchema>;
+
+export const SeveridadAlertaSchema = z.enum(['ALTA', 'MEDIA', 'BAJA']);
+export type SeveridadAlerta = z.infer<typeof SeveridadAlertaSchema>;
+
+const Uuid = z.string().uuid();
+
+/** A qué apunta la alerta, con los ids para enlazar a la ficha del cliente, al documento o al mapa. */
+export const EntidadAlertaSchema = z.discriminatedUnion('tipo', [
+  z.object({
+    tipo: z.literal('CLIENTE'),
+    clienteId: Uuid,
+    codigoCorto: z.string(),
+    /** Solo en vencimientos de certificado: el servicio que vence. */
+    servicioId: Uuid.nullable(),
+  }),
+  z.object({
+    tipo: z.literal('DOCUMENTO'),
+    documentoId: Uuid,
+    codigo: z.string(),
+    clienteId: Uuid,
+    codigoCorto: z.string(),
+  }),
+  z.object({
+    tipo: z.literal('ESTACION'),
+    estacionId: Uuid,
+    numero: z.number().int().positive(),
+    planoId: Uuid,
+    planoNombre: z.string(),
+    proyectoId: Uuid,
+    proyectoNombre: z.string(),
+    clienteId: Uuid,
+    codigoCorto: z.string(),
+  }),
+]);
+export type EntidadAlerta = z.infer<typeof EntidadAlertaSchema>;
+
+export const AlertaSchema = z.object({
+  /** Estable entre consultas: categoría y entidad. */
+  id: z.string().min(1),
+  categoria: CategoriaAlertaSchema,
+  severidad: SeveridadAlertaSchema,
+  entidad: EntidadAlertaSchema,
+  mensaje: z.string().min(1),
+  /**
+   * Fecha de referencia: vencimiento del certificado, envío a revisión del documento, último servicio (o alta) del
+   * cliente, o visita en que la estación quedó en rojo.
+   */
+  fecha: FechaSchema,
+});
+export type Alerta = z.infer<typeof AlertaSchema>;
+
+export const AlertasResponseSchema = z.object({
+  /** Fecha de Lima con que se calcularon las alertas. */
+  hoy: FechaSchema,
+  anticipacionCertificadoPorDefecto: z.number().int().positive(),
+  /** De la más grave a la más leve. */
+  alertas: z.array(AlertaSchema),
+});
+export type AlertasResponse = z.infer<typeof AlertasResponseSchema>;

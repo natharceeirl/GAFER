@@ -69,13 +69,13 @@ function simularApi() {
   return clientes;
 }
 
-function montar(rol: Rol = 'ADMINISTRADOR') {
+function montar(rol: Rol = 'ADMINISTRADOR', clienteInicial: string | null = null) {
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={cliente}>
       <AuditoriaProvider>
         <CarteraProvider>
-          <ClientesModule usuario="r.agarate" rol={rol} onAbrirMapaMurino={() => {}} />
+          <ClientesModule usuario="r.agarate" rol={rol} onAbrirMapaMurino={() => {}} clienteInicial={clienteInicial} />
         </CarteraProvider>
       </AuditoriaProvider>
     </QueryClientProvider>,
@@ -110,6 +110,14 @@ describe('ClientesModule conectado al API', () => {
 
     expect(await screen.findByRole('heading', { name: 'Ficha del cliente' })).toBeInTheDocument();
     expect(screen.getByText('45 días antes')).toBeInTheDocument();
+    expect(screen.getByText('Av. Víctor Andrés Belaúnde 147')).toBeInTheDocument();
+  });
+
+  it('abre directamente el expediente del cliente indicado (enlace desde una alerta del panel, GAF-69)', async () => {
+    simularApi();
+    montar('SUPERVISOR', ID);
+
+    expect(await screen.findByRole('heading', { name: 'Ficha del cliente' })).toBeInTheDocument();
     expect(screen.getByText('Av. Víctor Andrés Belaúnde 147')).toBeInTheDocument();
   });
 
