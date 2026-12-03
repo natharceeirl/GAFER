@@ -4,6 +4,7 @@ import { Inspeccion } from '../domain/inspeccion';
 import { InspeccionRepositoryMemory } from '../infrastructure/inspeccion.repository.memory';
 import { InformeInspeccionPort, TransaccionCierrePort } from '../domain/ports/informe-inspeccion.port';
 import { InsumoRepository } from '../../mantenimiento/domain/ports/insumo.repository';
+import { DescuentoInventarioPort } from '../domain/ports/descuento-inventario.port';
 
 const ACTOR = { id: '22222222-2222-4222-8222-222222222222', usuario: 'TEC.UNO', rol: 'TECNICO_OPERADOR' };
 const CONTEXTO = { trx: 'unica' };
@@ -134,5 +135,59 @@ describe('CerrarInspeccionUseCase: snapshot de los insumos aplicados (GAF-107, G
     });
     const [insumo] = (cerrada.getSnapshot() as { insumos: Record<string, unknown>[] }).insumos;
     expect(insumo).toMatchObject({ fichaTecnicaKey: 'insumos/ficha-tecnica/a.pdf', hojaMsdsKey: 'insumos/hoja-msds/b.pdf', resolucionKey: null });
+  });
+});
+
+describe('CerrarInspeccionUseCase: descuento de inventario (GAF-78)', () => {
+  const catalogo = {
+    buscarPorId: jest.fn(async (id: string) => ({ id, nombreComercial: 'Producto Demo', unidadMedida: 'L' })),
+  } as unknown as InsumoRepository;
+
+  function montarConInventario(descontar: DescuentoInventarioPort['descontarConsumosDeInspeccion']) {
+    const repo = new InspeccionRepositoryMemory();
+    const transaccion: TransaccionCierrePort = { ejecutar: jest.fn((trabajo) => trabajo(CONTEXTO)) };
+    const informe: InformeInspeccionPort = { emitirParaInspeccionCerrada: jest.fn(async () => ({ id: 'doc-1', codigo: 'X' })) };
+    const inventario: DescuentoInventarioPort = { descontarConsumosDeInspeccion: jest.fn(descontar) };
+    const usecase = new CerrarInspeccionUseCase(repo, catalogo, undefined, undefined, informe, transaccion, inventario);
+    return { repo, usecase, inventario };
+  }
+
+  it('descuenta lo consumido según el snapshot, en la misma transacción del cierre y a nombre de quien cierra', async () => {
+    const { repo, usecase, inventario } = montarConInventario(async () => undefined);
+    await inspeccionAbierta(repo);
+
+    await usecase.execute({
+      inspeccionId: 'insp-1',
+      actor: ACTOR,
+      consumos: [
+        { insumoId: 'ins-1', dosisAplicada: '10 ml/L', lote: 'L-1', cantidadUtilizada: 500, unidad: 'ml' },
+        { insumoId: 'ins-2', dosisAplicada: '1 g', lote: 'L-2', cantidadUtilizada: 2 },
+      ],
+    });
+
+    expect(inventario.descontarConsumosDeInspeccion).toHaveBeenCalledWith(
+      'insp-1',
+      [
+        { insumoId: 'ins-1', lote: 'L-1', cantidad: 500, unidad: 'ml' },
+        { insumoId: 'ins-2', lote: 'L-2', cantidad: 2, unidad: null },
+      ],
+      ACTOR,
+      CONTEXTO,
+    );
+  });
+
+  it('cerrar sin consumos también se informa: un recierre sin consumos devuelve lo descontado antes', async () => {
+    const { repo, usecase, inventario } = montarConInventario(async () => undefined);
+    await inspeccionAbierta(repo);
+    await usecase.execute({ inspeccionId: 'insp-1', actor: ACTOR });
+    expect(inventario.descontarConsumosDeInspeccion).toHaveBeenCalledWith('insp-1', [], ACTOR, CONTEXTO);
+  });
+
+  it('si el descuento falla, el error sube para que la transacción deshaga el cierre', async () => {
+    const { repo, usecase } = montarConInventario(async () => {
+      throw new Error('base de datos no disponible');
+    });
+    await inspeccionAbierta(repo);
+    await expect(usecase.execute({ inspeccionId: 'insp-1', actor: ACTOR })).rejects.toThrow('base de datos no disponible');
   });
 });

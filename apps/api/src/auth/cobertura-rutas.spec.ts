@@ -116,7 +116,13 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['GET /api/estadisticas/actividades', 'AS'],
   // GAF-74: alertas activas del panel de control, calculadas en cada consulta (solo lectura).
   ['GET /api/estadisticas/alertas', 'AS'],
-  ['POST /api/inventario/insumos/:id/descuento', 'A'],
+  // Inventario (Fase 5, decisión C5): entradas y umbrales solo el Administrador; Supervisor consulta y recibe alertas.
+  // El descuento por consumo no tiene ruta: ocurre al cerrar cada inspección (GAF-78).
+  ['GET /api/inventario/stock', 'AS'],
+  ['POST /api/inventario/entradas', 'A'],
+  ['PUT /api/inventario/insumos/:id/umbral', 'A'],
+  ['GET /api/inventario/movimientos', 'AS'],
+  ['GET /api/inventario/alertas', 'AS'],
   // GAF-75 (C6): el registro de auditoría completo solo lo consulta y lo exporta el Administrador.
   ['GET /api/auditoria', 'A'],
   ['GET /api/auditoria/exportar', 'A'],
@@ -233,10 +239,17 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
     }
   });
 
-  it('la auditoría y el stock son solo del Administrador', () => {
-    const sensibles = rutas.filter((r) => /auditoria|\/inventario\//.test(r.ruta));
+  it('la auditoría y los cambios de stock son solo del Administrador (decisión C5)', () => {
+    const sensibles = rutas.filter((r) => /auditoria/.test(r.ruta) || (/\/inventario\//.test(r.ruta) && r.metodo !== 'GET'));
 
-    expect(sensibles.length).toBeGreaterThanOrEqual(3);
+    expect(sensibles.length).toBeGreaterThanOrEqual(4);
     for (const ruta of sensibles) expect(ruta.roles).toEqual(['ADMINISTRADOR']);
+  });
+
+  it('el inventario no lo ve el Técnico Operador: el Supervisor consulta y recibe las alertas (decisión C5)', () => {
+    const lecturas = rutas.filter((r) => /\/inventario\//.test(r.ruta) && r.metodo === 'GET');
+
+    expect(lecturas.length).toBeGreaterThanOrEqual(3);
+    for (const ruta of lecturas) expect([...ruta.roles].sort()).toEqual(['ADMINISTRADOR', 'SUPERVISOR']);
   });
 });

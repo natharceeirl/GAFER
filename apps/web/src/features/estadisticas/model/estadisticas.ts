@@ -70,11 +70,14 @@ export type TonoAlerta = 'rojo' | 'amarillo' | 'ink';
 const CATEGORIAS: Array<{ categoria: CategoriaAlerta; titulo: string; tono: TonoAlerta }> = [
   { categoria: 'ESTACION_AURA_ROJA', titulo: 'Estaciones en aura roja', tono: 'rojo' },
   { categoria: 'CERTIFICADO_POR_VENCER', titulo: 'Certificados vencidos o por vencer', tono: 'amarillo' },
+  // GAF-79: alertas del inventario (stock bajo y consumos que no se pudieron descontar por la unidad).
+  { categoria: 'STOCK_BAJO', titulo: 'Insumos con stock bajo', tono: 'amarillo' },
   { categoria: 'DOCUMENTO_PENDIENTE', titulo: 'Documentos en revisión +48 h', tono: 'amarillo' },
+  { categoria: 'CONSUMO_SIN_CONVERSION', titulo: 'Consumos sin descontar', tono: 'ink' },
   { categoria: 'CLIENTE_SIN_SERVICIO', titulo: 'Clientes sin servicio 90+ días', tono: 'ink' },
 ];
 
-/** Alertas del API en cuatro categorías fijas: ocupan lo mismo con 4 o con 400 alertas. */
+/** Alertas del API en categorías fijas: ocupan lo mismo con 6 o con 600 alertas. */
 export function agruparAlertas(alertas: readonly Alerta[]) {
   return CATEGORIAS.map((c) => {
     const propias = alertas.filter((a) => a.categoria === c.categoria);
@@ -87,13 +90,15 @@ export function agruparAlertas(alertas: readonly Alerta[]) {
 export type EnlaceAlerta =
   | { tipo: 'documento'; documentoId: string }
   | { tipo: 'mapa'; clienteId: string; proyectoId: string }
-  | { tipo: 'cliente'; clienteId: string };
+  | { tipo: 'cliente'; clienteId: string }
+  | { tipo: 'inventario' };
 
-/** A dónde lleva cada alerta: al documento, al mapa de la sede de la estación o a la ficha del cliente. */
+/** A dónde lleva cada alerta: al documento, al mapa de la sede de la estación, al inventario o a la ficha del cliente. */
 export function enlaceDeAlerta(alerta: Alerta): EnlaceAlerta {
   const e = alerta.entidad;
   if (e.tipo === 'DOCUMENTO') return { tipo: 'documento', documentoId: e.documentoId };
   if (e.tipo === 'ESTACION') return { tipo: 'mapa', clienteId: e.clienteId, proyectoId: e.proyectoId };
+  if (e.tipo === 'INSUMO') return { tipo: 'inventario' };
   return { tipo: 'cliente', clienteId: e.clienteId };
 }
 

@@ -10,8 +10,12 @@ import { KyselyPanelEstadisticasRepository } from './infrastructure/adapters/kys
 import { KyselyAlertasRepository } from './infrastructure/adapters/kysely-alertas.repository';
 import { ObtenerAlertasUseCase } from './application/obtener-alertas.usecase';
 import { ALERTAS_REPOSITORY } from './domain/ports/alertas.repository';
+import { InventarioModule } from '../inventario/inventario.module';
+import { ConsultarInventarioUseCase } from '../inventario/application/consultar-inventario.usecase';
+import { INVENTARIO_ALERTAS } from './domain/ports/inventario-alertas.port';
 
 @Module({
+  imports: [InventarioModule],
   controllers: [EstadisticasController],
   providers: [
     ObtenerResumenClienteUseCase,
@@ -23,6 +27,8 @@ import { ALERTAS_REPOSITORY } from './domain/ports/alertas.repository';
     // GAF-74: alertas del panel, calculadas en cada consulta.
     ObtenerAlertasUseCase,
     { provide: ALERTAS_REPOSITORY, useClass: KyselyAlertasRepository },
+    // GAF-79: el panel también muestra el stock bajo y los consumos sin conversión del Inventario.
+    { provide: INVENTARIO_ALERTAS, useExisting: ConsultarInventarioUseCase },
   ],
 })
 export class EstadisticasModule {}

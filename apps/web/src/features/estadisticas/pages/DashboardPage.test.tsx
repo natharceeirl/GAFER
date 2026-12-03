@@ -6,7 +6,7 @@ import { CarteraProvider } from '../../cliente-expediente/model/cartera-context'
 import { useSesion } from '../../../shared/api/sesion';
 import { fechaLocal } from '../../../shared/lib/fecha';
 import { json, llamadasApi, simularApiProgramacion, visitaApi } from '../../programacion/pruebas/api-programacion-simulada';
-import type { VisitaProgramacion } from '@gafer/contracts';
+import type { Alerta, VisitaProgramacion } from '@gafer/contracts';
 import {
   ALERTAS,
   CLIENTE_ID,
@@ -156,6 +156,41 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Clientes sin servicio 90\+ días/ }));
     fireEvent.click(screen.getByRole('button', { name: /SAMAY: sin servicio hace 95 días/ }));
     expect(acciones.cliente).toHaveBeenLastCalledWith(ALERTAS.sinServicio.entidad.clienteId);
+  });
+
+  it('muestra el stock bajo del inventario en su tarjeta y lleva al Inventario (GAF-79)', async () => {
+    const stockBajo: Alerta = {
+      id: 'STOCK_BAJO:i1',
+      categoria: 'STOCK_BAJO',
+      severidad: 'MEDIA',
+      entidad: { tipo: 'INSUMO', insumoId: '77777777-7777-4777-8777-777777777777', nombreComercial: 'Producto Demo', inspeccionId: null },
+      mensaje: 'Producto Demo: quedan 2 L (umbral mínimo 5 L)',
+      fecha: hoy,
+    };
+    simularApiEstadisticas(fetchMock, { alertas: [stockBajo] });
+    const inventario = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <CarteraProvider>
+          <DashboardPage
+            rol="SUPERVISOR"
+            onAbrirDocumento={acciones.documento}
+            onAbrirCliente={acciones.cliente}
+            onAbrirMapa={acciones.mapa}
+            onAbrirInventario={inventario}
+          />
+        </CarteraProvider>
+      </QueryClientProvider>,
+    );
+
+    const tarjeta = await within(seccion(/Alertas activas/)).findByRole('button', { name: /Insumos con stock bajo/ });
+    expect(tarjeta).toHaveTextContent('1');
+    expect(screen.getByRole('button', { name: /Consumos sin descontar/ })).toBeDisabled();
+
+    fireEvent.click(tarjeta);
+    fireEvent.click(screen.getByRole('button', { name: /Producto Demo: quedan 2 L/ }));
+    expect(inventario).toHaveBeenCalledTimes(1);
+    expect(acciones.cliente).not.toHaveBeenCalled();
   });
 
   it('sin alertas lo dice, y si el API falla permite reintentar', async () => {

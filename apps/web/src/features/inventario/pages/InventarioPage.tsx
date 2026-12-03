@@ -1,96 +1,137 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import type { AlertaInventario } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { fechaLocal } from '../../../shared/lib/fecha';
+import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import type { Rol } from '../../auth/model/roles';
-import { STOCK_MOCK } from '../model/inventario-mock';
-import { estaBajoUmbral, type StockInsumo } from '../model/tipos';
-import { puedeRegistrarEntradas, registrarEntrada, validarEntrada, type DatosEntrada } from '../model/entradas';
+import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
+import { useAlertasInventario, useRegistrarEntrada, useStock } from '../api/use-inventario';
+import { aEntradaStock, formatearCantidad, puedeGestionarInventario, validarEntrada, type DatosEntrada } from '../model/entradas';
+import { CeldaUmbral } from '../components/CeldaUmbral';
 import './inventario-page.css';
 
 interface InventarioPageProps {
   rol: Rol;
 }
 
-/** Inventario (Fase 5): entradas del Administrador, consulta y alertas para el Supervisor (decisión C5). */
+type AlertaSinConversion = Extract<AlertaInventario, { tipo: 'CONSUMO_SIN_CONVERSION' }>;
+
+const entradaVacia = (): DatosEntrada => ({ insumoId: '', lote: '', cantidad: '', fecha: fechaLocal(), proveedor: '' });
+
+/**
+ * Inventario (Fase 5): entradas y umbrales del Administrador; consulta y alertas para el Supervisor (decisión C5).
+ * El consumo se descuenta solo al cerrar cada servicio (GAF-78).
+ */
 export function InventarioPage({ rol }: InventarioPageProps) {
-  const [stock, setStock] = useState<StockInsumo[]>(STOCK_MOCK);
+  const stock = useStock();
+  const alertas = useAlertasInventario();
+  const registrar = useRegistrarEntrada();
   const [soloStockBajo, setSoloStockBajo] = useState(false);
-  const [entrada, setEntrada] = useState<DatosEntrada>({ stockId: '', lote: '', cantidad: '', fecha: fechaLocal(), proveedor: '' });
+  const [entrada, setEntrada] = useState<DatosEntrada>(entradaVacia);
   const [intentado, setIntentado] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
 
-  const bajos = stock.filter(estaBajoUmbral);
-  const filas = useMemo(() => (soloStockBajo ? stock.filter(estaBajoUmbral) : stock), [stock, soloStockBajo]);
+  const insumos = useMemo(() => stock.data ?? [], [stock.data]);
+  const filas = useMemo(() => (soloStockBajo ? insumos.filter((s) => s.bajoUmbral) : insumos), [insumos, soloStockBajo]);
+  const stockBajo = (alertas.data?.items ?? []).filter((a) => a.tipo === 'STOCK_BAJO');
+  const sinConversion = (alertas.data?.items ?? []).filter((a): a is AlertaSinConversion => a.tipo === 'CONSUMO_SIN_CONVERSION');
   const errores = intentado ? validarEntrada(entrada) : {};
-  const elegido = stock.find((s) => s.id === entrada.stockId);
-  const puedeRegistrar = puedeRegistrarEntradas(rol);
+  const camposServidor = registrar.error instanceof ErrorApi ? registrar.error.campos : {};
+  const elegido = insumos.find((s) => s.insumoId === entrada.insumoId);
+  const gestiona = puedeGestionarInventario(rol);
 
   function set<K extends keyof DatosEntrada>(campo: K, valor: DatosEntrada[K]) {
     setEntrada((prev) => ({ ...prev, [campo]: valor }));
     setAviso(null);
+    setErrorEnvio(null);
   }
 
-  function registrar(e: FormEvent) {
+  function enviar(e: FormEvent) {
     e.preventDefault();
     setIntentado(true);
     if (Object.keys(validarEntrada(entrada)).length > 0 || !elegido) return;
-    setStock((prev) => registrarEntrada(prev, entrada));
-    setAviso(`Entrada registrada: ${entrada.cantidad} ${elegido.unidad} de ${elegido.producto}, lote ${entrada.lote.trim().toUpperCase()}.`);
-    setEntrada({ stockId: '', lote: '', cantidad: '', fecha: fechaLocal(), proveedor: '' });
-    setIntentado(false);
+    const cuerpo = aEntradaStock(entrada);
+    registrar.mutate(cuerpo, {
+      onSuccess: () => {
+        setAviso(`Entrada registrada: ${formatearCantidad(cuerpo.cantidad)} ${elegido.unidadMedida} de ${elegido.nombreComercial}, lote ${cuerpo.lote}.`);
+        setEntrada(entradaVacia());
+        setIntentado(false);
+      },
+      onError: (err) => setErrorEnvio(mensajeDeError(err)),
+    });
   }
 
   return (
     <div className="inv-page">
       <TicketHeader
-        code={`${bajos.length} bajo umbral`}
+        code={`${stockBajo.length} bajo umbral`}
         title="Inventario"
         meta={
-          puedeRegistrar
-            ? 'Entradas de stock del Administrador · descuento automático por servicio cerrado en la app'
+          gestiona
+            ? 'Entradas de stock y umbrales del Administrador · descuento automático por servicio cerrado en la app'
             : 'Consulta y alertas · las entradas de stock las registra el Administrador'
         }
       />
 
       <div className="inv-page__body">
-        {bajos.length > 0 ? (
+        {stockBajo.length > 0 ? (
           <p className="inv-alerta" role="status">
-            {bajos.length === 1 ? '1 insumo está' : `${bajos.length} insumos están`} en o por debajo del umbral mínimo:{' '}
-            {bajos.map((s) => s.producto).join(', ')}.
+            {stockBajo.length === 1 ? '1 insumo está' : `${stockBajo.length} insumos están`} en o por debajo del umbral mínimo:{' '}
+            {stockBajo.map((a) => a.nombreComercial).join(', ')}.
           </p>
         ) : null}
 
-        {puedeRegistrar ? (
-          <form className="inv-entrada" onSubmit={registrar} noValidate>
+        {sinConversion.length > 0 ? (
+          <div className="inv-alerta" role="status">
+            <p className="inv-alerta__titulo">Consumos sin descontar por la unidad registrada (pendientes de ajuste):</p>
+            <ul>
+              {sinConversion.map((a) => (
+                <li key={`${a.inspeccionId}-${a.insumoId}-${a.lote ?? ''}`}>
+                  {a.nombreComercial}: {formatearCantidad(a.cantidadRegistrada)} {a.unidadRegistrada ?? ''}
+                  {a.lote ? ` (lote ${a.lote})` : ''} — {a.motivo}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {gestiona && insumos.length > 0 ? (
+          <form className="inv-entrada" onSubmit={enviar} noValidate>
             {aviso ? (
               <p className="inv-aviso" role="status">
                 {aviso}
               </p>
             ) : null}
+            {errorEnvio ? (
+              <p className="inv-error" role="alert">
+                {errorEnvio}
+              </p>
+            ) : null}
             <Bloque titulo="Registrar entrada de stock">
-              <Campo id="inv-producto" label="Producto" error={errores.stockId} ancho="completo">
-                <select {...ariaError('inv-producto', errores.stockId)} value={entrada.stockId} onChange={(e) => set('stockId', e.target.value)}>
+              <Campo id="inv-producto" label="Producto" error={errores.insumoId ?? camposServidor.insumoId} ancho="completo">
+                <select {...ariaError('inv-producto', errores.insumoId)} value={entrada.insumoId} onChange={(e) => set('insumoId', e.target.value)}>
                   <option value="">Seleccione el producto…</option>
-                  {STOCK_MOCK.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.producto}
+                  {insumos.map((s) => (
+                    <option key={s.insumoId} value={s.insumoId}>
+                      {s.nombreComercial}
                     </option>
                   ))}
                 </select>
               </Campo>
-              <Campo id="inv-lote" label="Lote" error={errores.lote}>
+              <Campo id="inv-lote" label="Lote" error={errores.lote ?? camposServidor.lote}>
                 <input
                   {...ariaError('inv-lote', errores.lote)}
                   type="text"
                   className="ff-campo__mono"
                   value={entrada.lote}
                   onChange={(e) => set('lote', e.target.value.toUpperCase())}
-                  placeholder="L-2600"
+                  placeholder="L-0001"
                 />
               </Campo>
-              <Campo id="inv-cantidad" label="Cantidad" error={errores.cantidad}>
+              <Campo id="inv-cantidad" label="Cantidad" error={errores.cantidad ?? camposServidor.cantidad}>
                 <div className="ff-sufijo">
                   <input
                     {...ariaError('inv-cantidad', errores.cantidad)}
@@ -101,24 +142,24 @@ export function InventarioPage({ rol }: InventarioPageProps) {
                     onChange={(e) => set('cantidad', e.target.value)}
                     placeholder="0"
                   />
-                  <span>{elegido?.unidad ?? '—'}</span>
+                  <span>{elegido?.unidadMedida ?? '—'}</span>
                 </div>
               </Campo>
-              <Campo id="inv-fecha" label="Fecha de ingreso" error={errores.fecha}>
+              <Campo id="inv-fecha" label="Fecha de ingreso" error={errores.fecha ?? camposServidor.fecha}>
                 <input {...ariaError('inv-fecha', errores.fecha)} type="date" value={entrada.fecha} onChange={(e) => set('fecha', e.target.value)} />
               </Campo>
-              <Campo id="inv-proveedor" label="Proveedor" error={errores.proveedor}>
+              <Campo id="inv-proveedor" label="Proveedor" error={errores.proveedor ?? camposServidor.proveedor}>
                 <input
                   {...ariaError('inv-proveedor', errores.proveedor)}
                   type="text"
                   value={entrada.proveedor}
                   onChange={(e) => set('proveedor', e.target.value)}
-                  placeholder="Química Suiza"
+                  placeholder="Nombre del proveedor"
                 />
               </Campo>
             </Bloque>
             <div className="inv-entrada__acciones">
-              <Button type="submit" variant="primary">
+              <Button type="submit" variant="primary" disabled={registrar.isPending}>
                 Registrar entrada
               </Button>
             </div>
@@ -130,40 +171,49 @@ export function InventarioPage({ rol }: InventarioPageProps) {
           Solo stock bajo
         </label>
 
-        {filas.length === 0 ? (
-          <p className="inv-empty">Ningún insumo por debajo de su umbral mínimo.</p>
+        {stock.isPending ? (
+          <EstadoCargando mensaje="Cargando inventario…" />
+        ) : stock.isError ? (
+          <EstadoError mensaje={mensajeDeError(stock.error)} onReintentar={() => void stock.refetch()} />
+        ) : filas.length === 0 ? (
+          <p className="inv-empty">{soloStockBajo ? 'Ningún insumo por debajo de su umbral mínimo.' : 'No hay insumos activos en el catálogo.'}</p>
         ) : (
           <table className="inv-tabla tabular">
             <thead>
               <tr>
                 <th>Producto</th>
-                <th>Lote</th>
-                <th>Cantidad actual</th>
+                <th>Cantidad disponible</th>
                 <th>Umbral mínimo</th>
                 <th>Estado</th>
-                <th>Última actualización</th>
+                <th>Último movimiento</th>
               </tr>
             </thead>
             <tbody>
-              {filas.map((s) => {
-                const bajo = estaBajoUmbral(s);
-                return (
-                  <tr key={s.id}>
-                    <td>{s.producto}</td>
-                    <td className="inv-tabla__mono">{s.lote}</td>
-                    <td>
-                      {Number(s.cantidadActual.toFixed(2))} {s.unidad}
-                    </td>
-                    <td>
-                      {s.umbralMinimo} {s.unidad}
-                    </td>
-                    <td>
-                      <span className={`inv-estado ${bajo ? 'inv-estado--reponer' : 'inv-estado--ok'}`}>{bajo ? 'Reponer' : 'Ok'}</span>
-                    </td>
-                    <td>{s.ultimaActualizacion}</td>
-                  </tr>
-                );
-              })}
+              {filas.map((s) => (
+                <tr key={s.insumoId}>
+                  <td>{s.nombreComercial}</td>
+                  <td className={s.cantidadDisponible < 0 ? 'inv-tabla__negativo' : undefined}>
+                    {formatearCantidad(s.cantidadDisponible)} {s.unidadMedida}
+                  </td>
+                  <td>
+                    {gestiona ? (
+                      <CeldaUmbral key={`${s.insumoId}-${s.umbralMinimo ?? ''}`} stock={s} />
+                    ) : s.umbralMinimo === null ? (
+                      'Sin umbral'
+                    ) : (
+                      `${formatearCantidad(s.umbralMinimo)} ${s.unidadMedida}`
+                    )}
+                  </td>
+                  <td>
+                    {s.umbralMinimo === null ? (
+                      <span className="inv-estado">—</span>
+                    ) : (
+                      <span className={`inv-estado ${s.bajoUmbral ? 'inv-estado--reponer' : 'inv-estado--ok'}`}>{s.bajoUmbral ? 'Reponer' : 'Ok'}</span>
+                    )}
+                  </td>
+                  <td>{s.ultimoMovimiento ? s.ultimoMovimiento.slice(0, 10) : '—'}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         )}

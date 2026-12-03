@@ -1,8 +1,8 @@
+import type { EntradaStock } from '@gafer/contracts';
 import type { Rol } from '../../auth/model/roles';
-import type { StockInsumo } from './tipos';
 
 export interface DatosEntrada {
-  stockId: string;
+  insumoId: string;
   lote: string;
   cantidad: string;
   fecha: string;
@@ -10,37 +10,46 @@ export interface DatosEntrada {
 }
 
 /**
- * Decisión C5: el Administrador registra compras y entradas de stock; el
- * Supervisor consulta y recibe las alertas. Los técnicos descuentan stock
- * automáticamente al cerrar servicios en la app.
+ * Decisión C5: el Administrador registra compras y entradas de stock y fija los umbrales; el Supervisor consulta y
+ * recibe las alertas. El consumo se descuenta solo al cerrar cada servicio en la app (GAF-78).
  */
-export function puedeRegistrarEntradas(rol: Rol): boolean {
+export function puedeGestionarInventario(rol: Rol): boolean {
   return rol === 'ADMINISTRADOR';
 }
 
+const tieneComoMuchoTresDecimales = (valor: number) => Number(valor.toFixed(3)) === valor;
+
 export function validarEntrada(d: DatosEntrada): Partial<Record<keyof DatosEntrada, string>> {
   const e: Partial<Record<keyof DatosEntrada, string>> = {};
-  if (d.stockId === '') e.stockId = 'Seleccione el producto.';
+  const cantidad = Number(d.cantidad);
+  if (d.insumoId === '') e.insumoId = 'Seleccione el producto.';
   if (d.lote.trim() === '') e.lote = 'Campo obligatorio.';
-  if (!(Number(d.cantidad) > 0)) e.cantidad = 'Ingrese una cantidad mayor a 0.';
+  if (!(cantidad > 0)) e.cantidad = 'Ingrese una cantidad mayor a 0.';
+  else if (!tieneComoMuchoTresDecimales(cantidad)) e.cantidad = 'Use como máximo 3 decimales.';
   if (d.fecha === '') e.fecha = 'Campo obligatorio.';
   if (d.proveedor.trim() === '') e.proveedor = 'Campo obligatorio.';
   return e;
 }
 
-export function registrarEntrada(stock: StockInsumo[], d: DatosEntrada): StockInsumo[] {
-  const base = stock.find((s) => s.id === d.stockId);
-  if (!base) return stock;
-  const lote = d.lote.trim().toUpperCase();
-  const cantidad = Number(d.cantidad);
-  const existente = stock.find((s) => s.producto === base.producto && s.lote === lote);
-  if (existente) {
-    return stock.map((s) =>
-      s.id === existente.id ? { ...s, cantidadActual: s.cantidadActual + cantidad, ultimaActualizacion: d.fecha } : s,
-    );
-  }
-  return [
-    ...stock,
-    { ...base, id: `${base.id}-${lote}`, lote, cantidadActual: cantidad, ultimaActualizacion: d.fecha },
-  ];
+export function aEntradaStock(d: DatosEntrada): EntradaStock {
+  return {
+    insumoId: d.insumoId,
+    lote: d.lote.trim().toUpperCase(),
+    cantidad: Number(d.cantidad),
+    fecha: d.fecha,
+    proveedor: d.proveedor.trim(),
+  };
+}
+
+/** Umbral escrito en la tabla: vacío lo quita. */
+export function validarUmbral(texto: string): { ok: true; valor: number | null } | { ok: false; error: string } {
+  if (texto.trim() === '') return { ok: true, valor: null };
+  const valor = Number(texto);
+  if (!Number.isFinite(valor) || valor < 0) return { ok: false, error: 'Ingrese un número mayor o igual a 0.' };
+  if (!tieneComoMuchoTresDecimales(valor)) return { ok: false, error: 'Use como máximo 3 decimales.' };
+  return { ok: true, valor };
+}
+
+export function formatearCantidad(valor: number): string {
+  return String(Number(valor.toFixed(3)));
 }

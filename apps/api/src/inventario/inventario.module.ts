@@ -1,18 +1,22 @@
 import { Module } from '@nestjs/common';
 import { InventarioController } from './infrastructure/inventario.controller';
-import { DescontarStockUseCase } from './application/descontar-stock.usecase';
-import { STOCK_REPOSITORY } from './domain/ports/stock.repository';
-import { StockRepositoryMemory } from './infrastructure/stock.repository.memory';
-import { NOTIFICATION_PORT } from '../shared/ports/notification.port';
-import { NotificationConsole } from '../shared/infrastructure/notification.console';
+import { RegistrarEntradaStockUseCase } from './application/registrar-entrada-stock.usecase';
+import { FijarUmbralStockUseCase } from './application/fijar-umbral-stock.usecase';
+import { ConsultarInventarioUseCase } from './application/consultar-inventario.usecase';
+import { DescontarConsumoInspeccionUseCase } from './application/descontar-consumo-inspeccion.usecase';
+import { INVENTARIO_REPOSITORY } from './domain/ports/inventario.repository';
+import { KyselyInventarioRepository } from './infrastructure/kysely-inventario.repository';
 
 @Module({
   controllers: [InventarioController],
   providers: [
-    DescontarStockUseCase,
-    { provide: STOCK_REPOSITORY, useClass: StockRepositoryMemory },
-    { provide: NOTIFICATION_PORT, useClass: NotificationConsole },
+    RegistrarEntradaStockUseCase,
+    FijarUmbralStockUseCase,
+    ConsultarInventarioUseCase,
+    DescontarConsumoInspeccionUseCase,
+    { provide: INVENTARIO_REPOSITORY, useClass: KyselyInventarioRepository },
   ],
-  exports: [DescontarStockUseCase],
+  // Operaciones descuenta el consumo al cerrar cada inspección (GAF-78); Estadísticas puede leer las alertas.
+  exports: [DescontarConsumoInspeccionUseCase, ConsultarInventarioUseCase],
 })
 export class InventarioModule {}

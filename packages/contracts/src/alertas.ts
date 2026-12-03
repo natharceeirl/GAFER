@@ -19,6 +19,10 @@ import { FechaSchema } from './comun';
  *   Severidad BAJA.
  * - ESTACION_AURA_ROJA: estación en aura ROJO en la última visita registrada de su plano (proyecto ACTIVO), con la
  *   misma regla del Mapa Murino (un nivel por visita). Severidad ALTA.
+ * - STOCK_BAJO (GAF-79): insumo con stock en o por debajo de su umbral mínimo (las de GET /inventario/alertas).
+ *   Severidad ALTA si ya no queda stock (cero o negativo); MEDIA si todavía queda. Fecha: hoy.
+ * - CONSUMO_SIN_CONVERSION (GAF-78): consumo de una inspección cuya unidad no se pudo convertir a la del insumo y quedó
+ *   sin descontar, pendiente de ajuste. Severidad MEDIA. Fecha: cuándo se registró.
  */
 
 export const REGLAS_ALERTAS = {
@@ -29,7 +33,14 @@ export const REGLAS_ALERTAS = {
   claveAnticipacionSistema: 'diasAnticipacionAlertaCertificado',
 } as const;
 
-export const CategoriaAlertaSchema = z.enum(['CERTIFICADO_POR_VENCER', 'DOCUMENTO_PENDIENTE', 'CLIENTE_SIN_SERVICIO', 'ESTACION_AURA_ROJA']);
+export const CategoriaAlertaSchema = z.enum([
+  'CERTIFICADO_POR_VENCER',
+  'DOCUMENTO_PENDIENTE',
+  'CLIENTE_SIN_SERVICIO',
+  'ESTACION_AURA_ROJA',
+  'STOCK_BAJO',
+  'CONSUMO_SIN_CONVERSION',
+]);
 export type CategoriaAlerta = z.infer<typeof CategoriaAlertaSchema>;
 
 export const SeveridadAlertaSchema = z.enum(['ALTA', 'MEDIA', 'BAJA']);
@@ -63,6 +74,13 @@ export const EntidadAlertaSchema = z.discriminatedUnion('tipo', [
     proyectoNombre: z.string(),
     clienteId: Uuid,
     codigoCorto: z.string(),
+  }),
+  z.object({
+    tipo: z.literal('INSUMO'),
+    insumoId: Uuid,
+    nombreComercial: z.string(),
+    /** Solo en consumos sin conversión: la inspección que lo registró. */
+    inspeccionId: Uuid.nullable(),
   }),
 ]);
 export type EntidadAlerta = z.infer<typeof EntidadAlertaSchema>;

@@ -288,6 +288,46 @@ export interface DocumentosVersionesPdfTable {
   created_at: Generated<Date>;
 }
 
+/** NUMERIC llega de `pg` como texto (sin pérdida de precisión); se convierte en el adapter. */
+type Numerico = ColumnType<string, string | number, never>;
+type NumericoNulo = ColumnType<string | null, string | number | null, never>;
+
+/** Kardex de inventario (018): solo se insertan filas; un trigger impide modificarlas o borrarlas. */
+export interface InventarioMovimientosTable {
+  id: Generated<string>;
+  insumo_id: string;
+  tipo: 'ENTRADA' | 'CONSUMO' | 'AJUSTE_CONSUMO' | 'AJUSTE';
+  cantidad: Numerico;
+  unidad: UnidadMedidaInsumo;
+  cantidad_registrada: NumericoNulo;
+  unidad_registrada: string | null;
+  lote: string | null;
+  proveedor: string | null;
+  fecha: ColumnType<string, string | undefined, never>;
+  inspeccion_id: string | null;
+  actor_id: string | null;
+  actor_usuario: string | null;
+  actor_rol: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface InventarioUmbralesTable {
+  insumo_id: string;
+  umbral_minimo: ColumnType<string, string | number, string | number>;
+  updated_at: ColumnType<Date, Date | undefined, Date>;
+}
+
+export interface InventarioConsumosPendientesTable {
+  id: Generated<string>;
+  inspeccion_id: string;
+  insumo_id: string;
+  lote: string | null;
+  cantidad_registrada: Numerico;
+  unidad_registrada: string | null;
+  motivo: string;
+  created_at: Generated<Date>;
+}
+
 /**
  * GAF-63 (migración 019): datos del Reporte de Inspección de Roedores, congelados al crear el documento. El JSON sigue
  * `ReporteRoedoresSchema` (@gafer/contracts). Las filas no se modifican ni se borran.
@@ -409,6 +449,9 @@ export interface GaferDatabase {
   documentos: DocumentosTable;
   documentos_transiciones: DocumentosTransicionesTable;
   documentos_versiones_pdf: DocumentosVersionesPdfTable;
+  inventario_movimientos: InventarioMovimientosTable;
+  inventario_umbrales: InventarioUmbralesTable;
+  inventario_consumos_pendientes: InventarioConsumosPendientesTable;
   reportes_roedores: ReportesRoedoresTable;
   correlativos: CorrelativosTable;
   correlativos_globales: CorrelativosGlobalesTable;

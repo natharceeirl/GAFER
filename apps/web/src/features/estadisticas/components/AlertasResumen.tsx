@@ -11,12 +11,13 @@ const DESTINO: Record<EnlaceAlerta['tipo'], string> = {
   documento: 'Abrir documento →',
   mapa: 'Ver mapa →',
   cliente: 'Ver cliente →',
+  inventario: 'Ver inventario →',
 };
 
 /**
- * Alertas activas (§11, GAF-74) resumidas en cuatro tarjetas fijas: el espacio no crece con la cantidad de alertas.
+ * Alertas activas (§11, GAF-74) resumidas en tarjetas fijas por categoría: el espacio no crece con la cantidad de alertas.
  * Cada tarjeta despliega su lista en filas de una línea, con scroll propio; cada fila lleva a su documento, al mapa
- * de la sede o a la ficha del cliente.
+ * de la sede, al inventario o a la ficha del cliente.
  */
 export function AlertasResumen({ alertas, onAbrir }: Props) {
   const grupos = agruparAlertas(alertas);
