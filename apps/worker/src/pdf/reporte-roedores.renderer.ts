@@ -317,8 +317,9 @@ function mapa(doc: Doc, plano: PlanoReporteRoedores, marco: Marco): void {
 
 /**
  * Fondo del plano. Hoy los planos son de cuadrícula: se dibuja la cuadrícula de 32 unidades, igual que el lienzo web.
- * Punto de extensión (GAF-101, planos con imagen): cuando el plano congele una imagen de fondo, dibujarla aquí con
- * `doc.image(...)` ajustada a la misma escala (`e.a`) y dejar la cuadrícula solo como respaldo.
+ * Punto de extensión (GAF-101, planos con imagen): para dibujar la imagen hay que congelar en el reporte la versión que
+ * aplica a la visita (clave y ubicaciones relativas 0 a 1 de cada estación), leer sus bytes al armar el PDF y ubicar las
+ * estaciones con esas posiciones relativas, como el lienzo web; la cuadrícula queda como respaldo.
  */
 function fondoDelPlano(doc: Doc, _plano: PlanoReporteRoedores, e: Escala): void {
   doc.save().lineWidth(0.5).strokeColor(COLOR_CUADRICULA).strokeOpacity(0.5);
