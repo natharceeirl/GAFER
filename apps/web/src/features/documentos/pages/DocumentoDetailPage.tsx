@@ -4,16 +4,25 @@ import { StateStamp } from '../../../shared/ui/molecules/StateStamp';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import type { Rol } from '../../auth/model/roles';
-import { useDescargarPdf, useDocumento, useSolicitarPdf, useTransicionarDocumento } from '../api/use-documentos';
+import {
+  useDescargarPdf,
+  useDescargarPdfVersion,
+  useDocumento,
+  useReabrirDocumento,
+  useSolicitarPdf,
+  useTransicionarDocumento,
+} from '../api/use-documentos';
 import { CargandoDocumentos, ErrorLecturaDocumentos } from '../components/EstadoConsultaDocumentos';
 import { ETIQUETA_ESTADO } from '../components/EstadoBadge';
-import { DialogoObservacion } from '../components/DialogoObservacion';
+import { DialogoObservacion, type TextosDialogoMotivo } from '../components/DialogoObservacion';
+import { VersionesPdfSeccion } from '../components/VersionesPdfSeccion';
 import { PdfDocumentoSeccion } from '../components/PdfDocumentoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
 import {
   puedeGenerarPdf,
   puedeGestionarPdf,
   puedeMarcarEnviado,
+  puedeReabrirDocumento,
   puedeRevisarDocumento,
   ultimaObservacion,
 } from '../model/documento-mapper';
@@ -27,19 +36,31 @@ interface DocumentoDetailPageProps {
   guardarArchivo?: (blob: Blob, nombre: string) => void;
 }
 
-type Accion = 'aprobar' | 'observar' | 'enviar';
+type Accion = 'aprobar' | 'observar' | 'enviar' | 'reabrir';
+
+const TEXTOS_REAPERTURA: TextosDialogoMotivo = {
+  titulo: 'Reabrir el documento aprobado',
+  etiqueta: 'Motivo de la modificación',
+  ayuda:
+    'Queda en el historial y en la auditoría. El documento vuelve a Observado con el mismo número; el PDF actual se conserva como versión anterior.',
+  placeholder: 'Qué se debe modificar y por qué…',
+  confirmar: 'Confirmar reapertura',
+};
 
 const fechaHora = (iso: string) => new Date(iso).toLocaleString('es-PE');
 
 /**
  * Revisión de un documento: datos, historial de estados, aprobación u observación (en revisión), PDF y envío al
- * cliente (aprobado con PDF emitido). Observar exige motivo y devuelve el documento al técnico (GAF-48).
+ * cliente (aprobado con PDF emitido). Observar exige motivo y devuelve el documento al técnico (GAF-48). Solo el
+ * Administrador modifica un aprobado: lo reabre con motivo y el PDF emitido queda como versión anterior (GAF-51).
  */
 export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guardarArchivoNavegador }: DocumentoDetailPageProps) {
   const consulta = useDocumento(id);
   const transicionar = useTransicionarDocumento();
   const solicitarPdf = useSolicitarPdf();
   const descargarPdf = useDescargarPdf();
+  const reabrirDocumento = useReabrirDocumento();
+  const descargarPdfVersion = useDescargarPdfVersion();
 
   const [accion, setAccion] = useState<Accion | null>(null);
   const [motivo, setMotivo] = useState('');
@@ -72,7 +93,7 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
     );
   }
 
-  const { fila: doc, historial, pdf } = consulta.data;
+  const { fila: doc, historial, pdf, versionesPdf } = consulta.data;
   const gestionaPdf = puedeGestionarPdf(rol);
   const revisa = puedeRevisarDocumento(rol);
   const observacion = ultimaObservacion(historial);
@@ -101,6 +122,33 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
     }
   }
 
+  async function reabrir(motivoReapertura: string) {
+    setError(null);
+    setErrorMotivo(undefined);
+    setAviso(null);
+    try {
+      await reabrirDocumento.mutateAsync({ id, motivo: motivoReapertura });
+      setAccion(null);
+      setAviso('Documento reabierto para modificar: el PDF anterior se conserva y la nueva aprobación emitirá otro.');
+      setAnimar(true);
+      window.setTimeout(() => setAnimar(false), 260);
+    } catch (e) {
+      const deMotivo = e instanceof ErrorApi ? e.campos.motivo : undefined;
+      if (deMotivo) setErrorMotivo(deMotivo);
+      else setError(mensajeDeError(e));
+    }
+  }
+
+  async function descargarVersion(version: number) {
+    setError(null);
+    setAviso(null);
+    try {
+      guardarArchivo(await descargarPdfVersion.mutateAsync({ id, version }), `${doc.codigo}-v${version}.pdf`);
+    } catch (e) {
+      setError(mensajeDeError(e));
+    }
+  }
+
   async function generarPdf() {
     setError(null);
     setAviso(null);
@@ -123,6 +171,7 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
 
   const enRevision = doc.estado === 'ENVIADO_A_REVISION';
   const enviable = revisa && puedeMarcarEnviado(doc.estado, pdf);
+  const reabrible = puedeReabrirDocumento(rol, doc.estado, pdf);
 
   return (
     <div className="documento-page">
@@ -209,7 +258,14 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
           onDescargar={() => void descargar()}
         />
 
-        {enRevision || enviable ? (
+        <VersionesPdfSeccion
+          versiones={versionesPdf}
+          puedeDescargar={gestionaPdf}
+          ocupado={descargarPdfVersion.isPending}
+          onDescargar={(version) => void descargarVersion(version)}
+        />
+
+        {enRevision || enviable || reabrible ? (
           <section className="documento-acciones" aria-label="Acciones del documento">
             {accion === 'aprobar' ? (
               <div className="documento-confirmacion">
@@ -236,6 +292,14 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
                 enviando={transicionar.isPending}
                 errorMotivo={errorMotivo}
                 onConfirmar={(texto) => void cambiarEstado('OBSERVADO', 'Documento observado: se devolvió al técnico para que lo corrija.', texto)}
+                onVolver={() => abrir(null)}
+              />
+            ) : accion === 'reabrir' ? (
+              <DialogoObservacion
+                textos={TEXTOS_REAPERTURA}
+                enviando={reabrirDocumento.isPending}
+                errorMotivo={errorMotivo}
+                onConfirmar={(texto) => void reabrir(texto)}
                 onVolver={() => abrir(null)}
               />
             ) : accion === 'enviar' ? (
@@ -271,6 +335,11 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
                 {enviable ? (
                   <Button variant="primary" onClick={() => abrir('enviar')}>
                     Marcar como enviado
+                  </Button>
+                ) : null}
+                {reabrible ? (
+                  <Button variant="secondary" onClick={() => abrir('reabrir')}>
+                    Reabrir para modificar
                   </Button>
                 ) : null}
               </div>

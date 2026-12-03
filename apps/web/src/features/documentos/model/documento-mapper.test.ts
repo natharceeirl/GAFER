@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { detalleDeApi, etiquetaPdf, filaDeApi, puedeGestionarPdf, type DocumentoDetalleApi, type DocumentoResumenApi } from './documento-mapper';
+import {
+  detalleDeApi,
+  etiquetaPdf,
+  filaDeApi,
+  puedeGestionarPdf,
+  puedeReabrirDocumento,
+  type DocumentoDetalleApi,
+  type DocumentoResumenApi,
+} from './documento-mapper';
 
 const resumen: DocumentoResumenApi = {
   id: 'd1111111-1111-4111-8111-111111111111',
@@ -77,5 +85,46 @@ describe('puedeGestionarPdf', () => {
     expect(puedeGestionarPdf('ADMINISTRADOR')).toBe(true);
     expect(puedeGestionarPdf('SUPERVISOR')).toBe(true);
     expect(puedeGestionarPdf('TECNICO_OPERADOR')).toBe(false);
+  });
+});
+
+describe('versiones anteriores del PDF (GAF-51)', () => {
+  const base: DocumentoDetalleApi = { ...resumen, transiciones: [], pdf: { estado: null, generadoAt: null, error: null } };
+  const version = {
+    version: 1,
+    sha256: 'a'.repeat(64),
+    generadoAt: '2026-11-24T15:00:00.000Z',
+    aprobadoPor: { usuario: 'SUP.UNO', rol: 'SUPERVISOR' },
+    reemplazadoPor: { usuario: 'ADM.UNO', rol: 'ADMINISTRADOR' },
+    motivo: 'El cliente reporta un error en el lote',
+    reemplazadoAt: '2026-11-25T10:00:00.000Z',
+  };
+
+  it('traduce las versiones con roles legibles, y sin versiones devuelve una lista vacía', () => {
+    expect(detalleDeApi(base).versionesPdf).toEqual([]);
+    expect(detalleDeApi({ ...base, versionesPdf: [version] }).versionesPdf).toEqual([
+      {
+        version: 1,
+        sha256: 'a'.repeat(64),
+        generadoAt: '2026-11-24T15:00:00.000Z',
+        aprobadoPor: 'SUP.UNO · Supervisor',
+        reemplazadoPor: 'ADM.UNO · Administrador',
+        motivo: 'El cliente reporta un error en el lote',
+        reemplazadoAt: '2026-11-25T10:00:00.000Z',
+      },
+    ]);
+    expect(detalleDeApi({ ...base, versionesPdf: [{ ...version, aprobadoPor: null }] }).versionesPdf[0].aprobadoPor).toBeNull();
+  });
+
+  it('solo el Administrador reabre un documento aprobado o enviado, y no mientras su PDF se genera', () => {
+    const generado = { estado: 'GENERADO' as const, generadoAt: null, error: null };
+    expect(puedeReabrirDocumento('ADMINISTRADOR', 'APROBADO', generado)).toBe(true);
+    expect(puedeReabrirDocumento('ADMINISTRADOR', 'ENVIADO', generado)).toBe(true);
+    expect(puedeReabrirDocumento('ADMINISTRADOR', 'APROBADO', { ...generado, estado: null })).toBe(true);
+    expect(puedeReabrirDocumento('SUPERVISOR', 'APROBADO', generado)).toBe(false);
+    expect(puedeReabrirDocumento('TECNICO_OPERADOR', 'APROBADO', generado)).toBe(false);
+    expect(puedeReabrirDocumento('ADMINISTRADOR', 'ENVIADO_A_REVISION', generado)).toBe(false);
+    expect(puedeReabrirDocumento('ADMINISTRADOR', 'APROBADO', { ...generado, estado: 'PENDIENTE' })).toBe(false);
+    expect(puedeReabrirDocumento('ADMINISTRADOR', 'APROBADO', { ...generado, estado: 'GENERANDO' })).toBe(false);
   });
 });
