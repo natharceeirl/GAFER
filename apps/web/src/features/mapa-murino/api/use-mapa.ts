@@ -1,7 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { RegistrarVisitaMapa } from '@gafer/contracts';
-import type { DatosPlano } from '../model/mapa-mapper';
-import { crearPlano, listarPlanos, listarVisitasPlano, obtenerMapaVisita, registrarVisitaMapa } from './mapa-api';
+import type { Punto } from '../model/aura';
+import type { DatosPlano, ImagenPlanoVista, PlanoVista } from '../model/mapa-mapper';
+import {
+  crearPlano,
+  listarPlanos,
+  listarVisitasPlano,
+  obtenerMapaVisita,
+  registrarVisitaMapa,
+  subirImagenPlano,
+  ubicarEstacionEnImagen,
+} from './mapa-api';
 
 export const mapaKeys = {
   todos: ['mapa-murino'] as const,
@@ -42,6 +51,34 @@ export function useMapaVisita(planoId: string | null, visitaId: string | null) {
     queryKey: mapaKeys.mapa(planoId ?? '', visitaId ?? ''),
     queryFn: () => obtenerMapaVisita(planoId as string, visitaId as string),
     enabled: planoId !== null && visitaId !== null,
+  });
+}
+
+/** Guarda la imagen como vigente en los planos en caché y vuelve a leer los mapas del plano (su imagen puede cambiar). */
+function aplicarImagen(queryClient: QueryClient, proyectoId: string, planoId: string, imagen: ImagenPlanoVista) {
+  queryClient.setQueryData<PlanoVista[]>(mapaKeys.planos(proyectoId), (planos) => planos?.map((p) => (p.id === planoId ? { ...p, imagen } : p)));
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: mapaKeys.planos(proyectoId) }),
+    queryClient.invalidateQueries({ queryKey: ['mapa-murino', 'mapa', planoId] }),
+  ]);
+}
+
+/** Sube (o reemplaza) la imagen de fondo del plano; el error trae un mensaje listo para mostrar (GAF-101). */
+export function useSubirImagenPlano() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ planoId, archivo }: { proyectoId: string; planoId: string; archivo: File }) => subirImagenPlano(planoId, archivo),
+    onSuccess: (imagen, { proyectoId, planoId }) => aplicarImagen(queryClient, proyectoId, planoId, imagen),
+  });
+}
+
+/** Ubica o mueve una estación sobre la imagen vigente del plano (posición relativa, 0 a 1). */
+export function useUbicarEstacionEnImagen() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ planoId, estacionId, posicion }: { proyectoId: string; planoId: string; estacionId: string; posicion: Punto }) =>
+      ubicarEstacionEnImagen(planoId, estacionId, posicion),
+    onSuccess: (imagen, { proyectoId, planoId }) => aplicarImagen(queryClient, proyectoId, planoId, imagen),
   });
 }
 

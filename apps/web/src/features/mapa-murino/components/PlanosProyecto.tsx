@@ -84,7 +84,7 @@ export function PlanosProyecto({ proyectoId, rol }: Props) {
         </span>
       </nav>
 
-      <MapaDelPlano key={activo.id} plano={activo} />
+      <MapaDelPlano key={activo.id} plano={activo} proyectoId={proyectoId} gestiona={gestiona} />
     </>
   );
 }
