@@ -1,0 +1,251 @@
+/**
+ * inventario.e2e-spec.ts
+ * Fase 5: entradas de stock (GAF-80), descuento al cerrar cada servicio (GAF-78) y umbral mínimo con alertas
+ * (GAF-79). Contra la aplicación real y PostgreSQL; cola y almacenamiento del PDF en memoria.
+ */
+import { createTestApp, TestApp } from '../support/app';
+import { autorizacion, autorizacionDePersonal } from '../support/auth';
+import { resetDb } from '../support/db';
+import { leerMigraciones } from '../../src/database/migrator';
+import { api, Api, crearEscenario, Escenario } from '../support/fixtures';
+
+const MOTIVO = 'Corregir la cantidad aplicada del insumo en el almacén';
+
+describe('Inventario (GAF-78, GAF-79, GAF-80)', () => {
+  let t: TestApp;
+  let http: Api;
+  let esc: Escenario;
+  let admin: Record<string, string>;
+  let supervisor: Record<string, string>;
+  let tecnico: Record<string, string>;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    http = api(t.baseUrl);
+  });
+
+  beforeEach(async () => {
+    await resetDb(t.db);
+    esc = await crearEscenario(http); // el insumo del escenario se mide en L
+    admin = await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'ADM.INV');
+    supervisor = await autorizacionDePersonal(t.db, 'SUPERVISOR', 'SUP.INV');
+    tecnico = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId, usuario: 'TEC.INV' });
+  });
+
+  afterAll(async () => {
+    await t.close();
+  });
+
+  const entrada = (cantidad: number, quien = admin, lote = 'l-100') =>
+    http.post('/inventario/entradas', { insumoId: esc.insumoId, lote, cantidad, fecha: '2026-12-01', proveedor: 'Distribuidora Demo' }, quien);
+
+  async function stockDelInsumo(quien = admin) {
+    const res = await http.get('/inventario/stock', quien);
+    expect(res.status).toBe(200);
+    return res.body.items.find((s: { insumoId: string }) => s.insumoId === esc.insumoId);
+  }
+
+  const consumo = (cantidadUtilizada: number, unidad?: string) => ({
+    insumoId: esc.insumoId,
+    dosisAplicada: '5 ml/L',
+    lote: 'L-100',
+    cantidadUtilizada,
+    ...(unidad ? { unidad } : {}),
+  });
+
+  async function abrirInspeccion(): Promise<string> {
+    const abierta = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, tecnico);
+    expect(abierta.status).toBe(201);
+    return abierta.body.id as string;
+  }
+
+  const cerrar = (inspeccionId: string, consumos: object[]) =>
+    http.post(`/operaciones/inspecciones/${inspeccionId}/cerrar`, { consumos }, tecnico);
+
+  async function observar(inspeccionId: string) {
+    const { rows } = await t.db.query('SELECT id FROM documentos WHERE inspeccion_id = $1', [inspeccionId]);
+    const res = await http.post(`/documentos/${rows[0].id}/transicion`, { nuevoEstado: 'OBSERVADO', motivo: MOTIVO }, supervisor);
+    expect(res.status).toBe(201);
+  }
+
+  const alertas = async (quien = supervisor) => {
+    const res = await http.get('/inventario/alertas', quien);
+    expect(res.status).toBe(200);
+    return res.body as { total: number; items: Array<Record<string, unknown>> };
+  };
+
+  it('la migración 018 es idempotente y los movimientos no se modifican ni se borran', async () => {
+    const migraciones = await leerMigraciones('up');
+    expect(migraciones.map((m) => m.nombre)).toContain('018_inventario_stock.up.sql');
+    for (let vuelta = 0; vuelta < 2; vuelta++) for (const m of migraciones) await t.db.query(m.sql);
+
+    expect((await entrada(5)).status).toBe(201);
+    await expect(t.db.query('UPDATE inventario_movimientos SET cantidad = 1')).rejects.toThrow(/no se modifican/);
+    await expect(t.db.query('DELETE FROM inventario_movimientos')).rejects.toThrow(/no se modifican/);
+  });
+
+  describe('GAF-80: entradas de stock', () => {
+    it('una entrada real aumenta la cantidad disponible y queda en el kardex y en la auditoría', async () => {
+      expect((await stockDelInsumo()).cantidadDisponible).toBe(0);
+
+      const res = await entrada(12.5);
+
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({ insumoId: esc.insumoId, unidadMedida: 'L', cantidadDisponible: 12.5 });
+      expect((await entrada(2.5, admin, 'L-200')).body.cantidadDisponible).toBe(15);
+      expect((await stockDelInsumo(supervisor)).cantidadDisponible).toBe(15);
+
+      const kardex = await http.get(`/inventario/movimientos?insumoId=${esc.insumoId}`, supervisor);
+      expect(kardex.status).toBe(200);
+      expect(kardex.body.items.map((m: Record<string, unknown>) => [m.tipo, m.cantidad, m.lote, m.proveedor, m.actorUsuario])).toEqual([
+        ['ENTRADA', 2.5, 'L-200', 'Distribuidora Demo', 'ADM.INV'],
+        ['ENTRADA', 12.5, 'L-100', 'Distribuidora Demo', 'ADM.INV'],
+      ]);
+      const eventos = await t.db.query(
+        `SELECT actor_usuario, payload_nuevo FROM auditoria_eventos WHERE modulo = 'INVENTARIO' AND accion = 'ENTRADA_STOCK' ORDER BY created_at`,
+      );
+      expect(eventos.rows).toHaveLength(2);
+      expect(eventos.rows[0]).toMatchObject({ actor_usuario: 'ADM.INV', payload_nuevo: expect.objectContaining({ lote: 'L-100', cantidad: 12.5 }) });
+    });
+
+    it('solo el Administrador registra entradas (decisión C5): Supervisor y Técnico reciben 403', async () => {
+      expect((await entrada(5, supervisor)).status).toBe(403);
+      expect((await entrada(5, tecnico)).status).toBe(403);
+      expect((await stockDelInsumo()).cantidadDisponible).toBe(0);
+      expect((await http.get('/inventario/stock', tecnico)).status).toBe(403);
+    });
+
+    it('valida la entrada (400) y un insumo inexistente responde 404', async () => {
+      expect((await entrada(0)).status).toBe(400);
+      const res = await http.post(
+        '/inventario/entradas',
+        { insumoId: '99999999-9999-4999-8999-999999999999', lote: 'X', cantidad: 1, fecha: '2026-12-01', proveedor: 'P' },
+        admin,
+      );
+      expect(res.status).toBe(404);
+    });
+  });
+
+  describe('GAF-78: descuento al cerrar el servicio', () => {
+    it('cerrar una inspección descuenta una sola vez lo consumido, convertido a la unidad del insumo', async () => {
+      await entrada(10);
+      const inspeccionId = await abrirInspeccion();
+
+      expect((await cerrar(inspeccionId, [consumo(500, 'ml')])).status).toBe(201);
+      expect((await stockDelInsumo()).cantidadDisponible).toBe(9.5);
+
+      // Un segundo cierre choca (409) y no descuenta otra vez.
+      expect((await cerrar(inspeccionId, [consumo(500, 'ml')])).status).toBe(409);
+      expect((await stockDelInsumo()).cantidadDisponible).toBe(9.5);
+
+      const { rows } = await t.db.query(
+        `SELECT tipo, cantidad::float AS cantidad, unidad, cantidad_registrada::float AS registrada, unidad_registrada, lote, actor_usuario
+         FROM inventario_movimientos WHERE inspeccion_id = $1`,
+        [inspeccionId],
+      );
+      expect(rows).toEqual([
+        { tipo: 'CONSUMO', cantidad: -0.5, unidad: 'L', registrada: 500, unidad_registrada: 'ml', lote: 'L-100', actor_usuario: 'TEC.INV' },
+      ]);
+    });
+
+    it('volver a cerrar tras OBSERVADO no descuenta dos veces: solo registra la diferencia', async () => {
+      await entrada(10);
+      const inspeccionId = await abrirInspeccion();
+      expect((await cerrar(inspeccionId, [consumo(1)])).status).toBe(201);
+      expect((await stockDelInsumo()).cantidadDisponible).toBe(9);
+
+      await observar(inspeccionId);
+      expect((await cerrar(inspeccionId, [consumo(1)])).status).toBe(201);
+      expect((await stockDelInsumo()).cantidadDisponible).toBe(9);
+
+      await observar(inspeccionId);
+      expect((await cerrar(inspeccionId, [consumo(1500, 'ml')])).status).toBe(201);
+      expect((await stockDelInsumo()).cantidadDisponible).toBe(8.5);
+
+      await observar(inspeccionId);
+      expect((await cerrar(inspeccionId, [])).status).toBe(201);
+      expect((await stockDelInsumo()).cantidadDisponible).toBe(10);
+
+      const { rows } = await t.db.query(
+        'SELECT tipo, cantidad::float AS cantidad FROM inventario_movimientos WHERE inspeccion_id = $1 ORDER BY created_at',
+        [inspeccionId],
+      );
+      expect(rows).toEqual([
+        { tipo: 'CONSUMO', cantidad: -1 },
+        { tipo: 'AJUSTE_CONSUMO', cantidad: -0.5 },
+        { tipo: 'AJUSTE_CONSUMO', cantidad: 1.5 },
+      ]);
+    });
+
+    it('el stock puede quedar negativo: el cierre del técnico nunca se bloquea', async () => {
+      const inspeccionId = await abrirInspeccion();
+      expect((await cerrar(inspeccionId, [consumo(2)])).status).toBe(201);
+      expect((await stockDelInsumo()).cantidadDisponible).toBe(-2);
+    });
+
+    it('una unidad incompatible no descuenta: queda como alerta pendiente hasta un recierre con unidad compatible', async () => {
+      await entrada(10);
+      const inspeccionId = await abrirInspeccion();
+
+      expect((await cerrar(inspeccionId, [consumo(300, 'g')])).status).toBe(201);
+
+      expect((await stockDelInsumo()).cantidadDisponible).toBe(10);
+      expect((await alertas()).items).toEqual([
+        expect.objectContaining({
+          tipo: 'CONSUMO_SIN_CONVERSION',
+          insumoId: esc.insumoId,
+          inspeccionId,
+          lote: 'L-100',
+          cantidadRegistrada: 300,
+          unidadRegistrada: 'g',
+          motivo: 'La unidad g no se puede convertir a L',
+        }),
+      ]);
+
+      await observar(inspeccionId);
+      expect((await cerrar(inspeccionId, [consumo(300, 'ml')])).status).toBe(201);
+      expect((await stockDelInsumo()).cantidadDisponible).toBe(9.7);
+      expect((await alertas()).items).toEqual([]);
+    });
+  });
+
+  describe('GAF-79: umbral mínimo y alertas de stock bajo', () => {
+    it('al llegar al umbral aparece la alerta y una entrada la quita; el umbral queda en la auditoría', async () => {
+      await entrada(10);
+      const umbral = await http.put(`/inventario/insumos/${esc.insumoId}/umbral`, { umbralMinimo: 9 }, admin);
+      expect(umbral.status).toBe(200);
+      expect(umbral.body).toMatchObject({ umbralMinimo: 9, bajoUmbral: false });
+      expect((await alertas()).items).toEqual([]);
+
+      const inspeccionId = await abrirInspeccion();
+      expect((await cerrar(inspeccionId, [consumo(1)])).status).toBe(201);
+
+      const conAlerta = await alertas(admin);
+      expect(conAlerta.total).toBe(1);
+      expect(conAlerta.items).toEqual([
+        { tipo: 'STOCK_BAJO', insumoId: esc.insumoId, nombreComercial: esc.insumoOriginal.nombreComercial, unidadMedida: 'L', cantidadDisponible: 9, umbralMinimo: 9 },
+      ]);
+      expect((await stockDelInsumo()).bajoUmbral).toBe(true);
+
+      expect((await entrada(0.5)).status).toBe(201);
+      expect((await alertas()).items).toEqual([]);
+
+      const eventos = await t.db.query(
+        `SELECT payload_anterior, payload_nuevo FROM auditoria_eventos WHERE modulo = 'INVENTARIO' AND accion = 'UMBRAL_STOCK'`,
+      );
+      expect(eventos.rows).toEqual([{ payload_anterior: { umbralMinimo: null }, payload_nuevo: { umbralMinimo: 9 } }]);
+    });
+
+    it('solo el Administrador fija el umbral; el Técnico no ve las alertas', async () => {
+      expect((await http.put(`/inventario/insumos/${esc.insumoId}/umbral`, { umbralMinimo: 1 }, supervisor)).status).toBe(403);
+      expect((await http.get('/inventario/alertas', tecnico)).status).toBe(403);
+    });
+
+    it('quitar el umbral (null) quita la alerta', async () => {
+      await http.put(`/inventario/insumos/${esc.insumoId}/umbral`, { umbralMinimo: 5 }, admin);
+      expect((await alertas()).total).toBe(1);
+      expect((await http.put(`/inventario/insumos/${esc.insumoId}/umbral`, { umbralMinimo: null }, admin)).status).toBe(200);
+      expect((await alertas()).total).toBe(0);
+    });
+  });
+});

@@ -31,6 +31,7 @@ import {
   TRANSACCION_CIERRE,
   TransaccionCierrePort,
 } from '../domain/ports/informe-inspeccion.port';
+import { DESCUENTO_INVENTARIO, DescuentoInventarioPort } from '../domain/ports/descuento-inventario.port';
 
 export type ConsumoInsumoCommand = ConsumoInsumo;
 
@@ -55,6 +56,9 @@ export class CerrarInspeccionUseCase {
     @Optional()
     @Inject(TRANSACCION_CIERRE)
     private readonly transaccion?: TransaccionCierrePort,
+    @Optional()
+    @Inject(DESCUENTO_INVENTARIO)
+    private readonly inventario?: DescuentoInventarioPort,
   ) {}
 
   async execute(command: CerrarInspeccionCommand): Promise<Inspeccion> {
@@ -180,6 +184,12 @@ export class CerrarInspeccionUseCase {
     const cerrarYEmitir = async (contexto?: unknown) => {
       await this.inspeccionRepo.guardar(inspeccion, contexto);
       if (this.informe) await this.informe.emitirParaInspeccionCerrada(inspeccion.id, command.actor, contexto);
+      // GAF-78: el stock se descuenta en la misma transacción, con lo congelado en el snapshot (y solo la diferencia
+      // si la inspección observada se vuelve a cerrar).
+      if (this.inventario) {
+        const consumos = (command.consumos ?? []).map((c) => ({ insumoId: c.insumoId, lote: c.lote, cantidad: c.cantidadUtilizada, unidad: c.unidad ?? null }));
+        await this.inventario.descontarConsumosDeInspeccion(inspeccion.id, consumos, command.actor, contexto);
+      }
     };
     if (this.transaccion) await this.transaccion.ejecutar(cerrarYEmitir);
     else await cerrarYEmitir();
