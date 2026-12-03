@@ -9,6 +9,25 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
+/**
+ * El cliente S3 necesita una URL completa. Un valor como `localhost` fallaba recién al primer uso con un
+ * "Invalid URL" difícil de rastrear (GAF-110): se rechaza al arrancar, diciendo qué valor llegó y qué se espera.
+ */
+function endpointValido(valor: string): string {
+  let protocolo: string | null = null;
+  try {
+    protocolo = new URL(valor).protocol;
+  } catch {
+    protocolo = null;
+  }
+  if (protocolo !== 'http:' && protocolo !== 'https:') {
+    throw new Error(
+      `MINIO_ENDPOINT debe ser una URL completa con protocolo http o https (por ejemplo http://localhost:9000); se recibió "${valor}"`,
+    );
+  }
+  return valor;
+}
+
 @Injectable()
 export class S3StorageService implements OnApplicationBootstrap {
   private readonly logger = new Logger(S3StorageService.name);
@@ -17,7 +36,7 @@ export class S3StorageService implements OnApplicationBootstrap {
   private readonly bucket: string;
 
   constructor() {
-    const endpoint = process.env.MINIO_ENDPOINT || 'http://localhost:9000';
+    const endpoint = endpointValido(process.env.MINIO_ENDPOINT || 'http://localhost:9000');
     const accessKeyId = process.env.MINIO_ROOT_USER || 'gafer';
     const secretAccessKey = process.env.MINIO_ROOT_PASSWORD || 'gafersecret';
     this.bucket = process.env.MINIO_BUCKET || 'gafer-docs';
