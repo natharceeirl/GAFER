@@ -44,6 +44,25 @@ function simularApi() {
     if (pathname === '/api/mantenimiento/catalogos-texto') {
       return json(200, [{ id: 'giros', titulo: 'Giros de negocio', items: ['Alimentos', 'Energía', 'Minería'], soloAdministrador: false }]);
     }
+    if (pathname === '/api/estadisticas/clientes/resumen') {
+      return json(200, {
+        desde: '2025-12-03',
+        hasta: '2026-12-03',
+        clientes: [
+          {
+            clienteId: ID,
+            codigoCorto: resumen.codigoCorto,
+            razonSocial: resumen.razonSocial,
+            ultimoServicio: '2026-11-20',
+            proximaVisita: null,
+            proximoVencimiento: '2027-05-19',
+            visitasProgramadas: 0,
+            visitasEjecutadas: 0,
+            cumplimiento: null,
+          },
+        ],
+      });
+    }
     if (pathname === '/api/mantenimiento/clientes' && metodo === 'GET') {
       return json(200, { total: clientes.length, limit: 100, offset: 0, items: clientes });
     }
@@ -111,6 +130,25 @@ describe('ClientesModule conectado al API', () => {
     expect(await screen.findByRole('heading', { name: 'Ficha del cliente' })).toBeInTheDocument();
     expect(screen.getByText('45 días antes')).toBeInTheDocument();
     expect(screen.getByText('Av. Víctor Andrés Belaúnde 147')).toBeInTheDocument();
+  });
+
+  it('la cartera muestra el último servicio y el vencimiento del resumen de clientes (GAF-71)', async () => {
+    simularApi();
+    montar();
+
+    const fila = await screen.findByRole('button', { name: /Kallpa Energía S\.A\./ });
+    await waitFor(() => expect(fila).toHaveTextContent(/20 nov\.? 2026/));
+    expect(fila).toHaveTextContent(/19 may\.? 2027/);
+    const consulta = fetchMock.mock.calls.map(([url]) => String(url)).find((url) => url.includes('/estadisticas/clientes/resumen'));
+    expect(consulta).toMatch(/desde=\d{4}-\d{2}-\d{2}&hasta=\d{4}-\d{2}-\d{2}/);
+  });
+
+  it('el expediente muestra el último servicio del resumen de clientes', async () => {
+    simularApi();
+    montar('SUPERVISOR', ID);
+
+    const numeracion = await screen.findByLabelText('Numeración correlativa');
+    await waitFor(() => expect(numeracion).toHaveTextContent(/20 nov\.? 2026/));
   });
 
   it('abre directamente el expediente del cliente indicado (enlace desde una alerta del panel, GAF-69)', async () => {

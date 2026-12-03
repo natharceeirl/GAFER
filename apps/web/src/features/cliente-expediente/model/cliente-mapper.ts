@@ -1,4 +1,4 @@
-import type { ClienteActualizacion, ClienteDetalle, ClienteRegistro } from '@gafer/contracts';
+import type { ClienteActualizacion, ClienteDetalle, ClienteRegistro, ResumenClienteFila, ResumenClientesQuery } from '@gafer/contracts';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import type { ClienteFila } from './clientes-mock';
 import type { DatosCliente, Errores } from './validaciones';
@@ -8,7 +8,8 @@ import type { DatosCliente, Errores } from './validaciones';
  * Diferencias que se resuelven aquí:
  *  - `giroNegocio` es `giro` en la vista y el contacto llega plano (`contactoNombre`…) pero se muestra agrupado.
  *  - El API no guarda la anticipación de la alerta de vencimiento: se persiste en `camposExtra.anticipacionAlertaDias`.
- *  - El API aún no expone último servicio ni próximo vencimiento: llegan como `null` (se muestran como “—”).
+ *  - El API de clientes no trae último servicio ni próximo vencimiento: llegan como `null` y se completan con el resumen
+ *    de clientes del panel (`GET /estadisticas/clientes/resumen`, GAF-71) mediante `conResumen`.
  */
 
 /** Fila de la cartera: lo que el listado del API alcanza a mostrar. */
@@ -49,6 +50,25 @@ export function listadoDeApi(api: ClienteResumenApi): ClienteListado {
     proximoVencimiento: null,
     estado: api.estado,
   };
+}
+
+/**
+ * Período con que se pide el resumen de clientes para la cartera y el expediente: el último año hasta hoy. El último
+ * servicio y el próximo vencimiento no dependen del período (GAF-71); solo hace falta uno válido.
+ */
+export function periodoDelResumen(hoy: string): ResumenClientesQuery {
+  const [a, m, d] = hoy.split('-');
+  return { desde: `${Number(a) - 1}-${m}-${d === '29' && m === '02' ? '28' : d}`, hasta: hoy };
+}
+
+/** Completa el último servicio y el próximo vencimiento con los del resumen de clientes (mismas definiciones, GAF-71). */
+export function conResumen<T extends { id: string; ultimoServicio: string | null; proximoVencimiento: string | null }>(
+  cliente: T,
+  resumen: readonly ResumenClienteFila[] | undefined,
+): T {
+  const fila = resumen?.find((r) => r.clienteId === cliente.id);
+  if (!fila) return cliente;
+  return { ...cliente, ultimoServicio: fila.ultimoServicio, proximoVencimiento: fila.proximoVencimiento };
 }
 
 export function filaDeApi(api: ClienteDetalle): ClienteFila {

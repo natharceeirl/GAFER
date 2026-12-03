@@ -10,7 +10,7 @@ import { ResumenAltaRapida } from '../components/ResumenAltaRapida';
 import type { ClienteFila } from '../model/clientes-mock';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { useCartera } from '../model/cartera-context';
-import { camposDeError, datosDeFila } from '../model/cliente-mapper';
+import { camposDeError, conResumen, datosDeFila, periodoDelResumen } from '../model/cliente-mapper';
 import { camposDeErrorProyecto, datosDeProyecto } from '../model/proyecto-mapper';
 import { camposDeErrorServicio, datosDeServicio } from '../model/servicio-mapper';
 import { etiquetaFrecuencia } from '../model/catalogos-servicio';
@@ -33,6 +33,7 @@ import {
 } from '../api/use-sedes';
 import { useEquipos } from '../../mantenimiento/api/use-equipos';
 import { useInsumos } from '../../mantenimiento/api/use-insumos';
+import { useResumenClientes } from '../../estadisticas/api/use-estadisticas';
 import { useCatalogosTexto } from '../../mantenimiento/api/use-catalogos-texto';
 import { useTecnicosProgramables, useVisitasDelDia } from '../../programacion/api/use-programacion';
 import { vistaTecnico } from '../model/vista-tecnico';
@@ -100,6 +101,8 @@ export function ClientesModule({
   /** El API entrega insumos y equipos solo a Administrador y Técnico: el Supervisor no los consulta. */
   const puedeLeerCatalogos = rol === 'ADMINISTRADOR';
 
+  /** Último servicio y próximo vencimiento de cada cliente (GAF-71); el API de clientes no los trae. */
+  const resumen = useResumenClientes(periodoDelResumen(hoy));
   const lista = useClientes();
   const clienteIdAbierto = vista.tipo === 'lista' || vista.tipo === 'alta-cliente' ? null : vista.clienteId;
   const ficha = useCliente(clienteIdAbierto);
@@ -269,7 +272,7 @@ export function ClientesModule({
     }
   }
 
-  const cliente = ficha.data;
+  const cliente = ficha.data ? conResumen(ficha.data, resumen.data?.clientes) : undefined;
   const proyectos = sedes.data ?? [];
 
   if (vista.tipo === 'alta-cliente' && puedeDarDeAlta) {
@@ -512,7 +515,7 @@ export function ClientesModule({
 
   return (
     <ClientesListPage
-      clientes={lista.data ?? []}
+      clientes={(lista.data ?? []).map((c) => conResumen(c, resumen.data?.clientes))}
       cargando={lista.isPending}
       error={lista.isError ? mensajeDeError(lista.error) : null}
       onReintentar={() => void lista.refetch()}

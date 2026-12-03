@@ -12,12 +12,12 @@ type Direccion = 'asc' | 'desc';
 
 function diasHasta(fecha: string | null): number | null {
   if (!fecha) return null;
-  return Math.round((new Date(fecha).getTime() - Date.now()) / 86_400_000);
+  return Math.round((new Date(`${fecha}T00:00:00`).getTime() - Date.now()) / 86_400_000);
 }
 
 function formatearFecha(fecha: string | null): string {
   if (!fecha) return '—';
-  return new Date(fecha).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
+  return new Date(`${fecha}T00:00:00`).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 interface Props {

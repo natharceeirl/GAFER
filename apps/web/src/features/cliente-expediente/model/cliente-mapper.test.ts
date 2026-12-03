@@ -6,6 +6,8 @@ import {
   actualizacionDeDatos,
   anticipacionDe,
   camposDeError,
+  conResumen,
+  periodoDelResumen,
   datosDeFila,
   filaDeApi,
   listadoDeApi,
@@ -168,5 +170,35 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
       expect(camposDeError(error)).toEqual({ campos: {}, general: 'No se pudo conectar con el servidor.' });
       expect(camposDeError(new Error('x'))).toEqual({ campos: {}, general: expect.any(String) });
     });
+  });
+});
+
+describe('conResumen (último servicio y próximo vencimiento del resumen de clientes, GAF-71)', () => {
+  const fila = { id: 'a', ultimoServicio: null, proximoVencimiento: null, otro: 'x' };
+  const resumen = [
+    {
+      clienteId: 'a',
+      codigoCorto: 'DEMO',
+      razonSocial: 'Empresa Demo S.A.C.',
+      ultimoServicio: '2026-11-20',
+      proximaVisita: null,
+      proximoVencimiento: '2027-05-19',
+      visitasProgramadas: 0,
+      visitasEjecutadas: 0,
+      cumplimiento: null,
+    },
+  ];
+
+  it('completa las fechas del cliente con las del resumen', () => {
+    expect(conResumen(fila, resumen)).toEqual({ ...fila, ultimoServicio: '2026-11-20', proximoVencimiento: '2027-05-19' });
+  });
+
+  it('sin resumen o sin el cliente en él deja la fila como estaba', () => {
+    expect(conResumen(fila, undefined)).toBe(fila);
+    expect(conResumen({ ...fila, id: 'b' }, resumen)).toEqual({ ...fila, id: 'b' });
+  });
+
+  it('periodoDelResumen pide el último año hasta hoy (las fechas no dependen del período)', () => {
+    expect(periodoDelResumen('2026-12-03')).toEqual({ desde: '2025-12-03', hasta: '2026-12-03' });
   });
 });
