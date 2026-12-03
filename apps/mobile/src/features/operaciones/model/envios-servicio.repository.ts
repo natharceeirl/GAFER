@@ -9,6 +9,7 @@
  * - PENDIENTE: no queda nada abierto; se cierra en el servidor apenas se envíe todo lo demás.
  * - CERRADO: el servidor confirmó el cierre.
  */
+import type { CerrarInspeccion } from '@gafer/contracts';
 import type { SqliteDatabasePort } from '../../../shared/db/sqlite/database-port';
 import { obtenerBaseDeDatos } from '../../../shared/db/sqlite';
 
@@ -20,6 +21,8 @@ export interface EnvioServicio {
   visitaId: string | null;
   inspeccionId: string | null;
   cierre: EstadoCierreServicio;
+  /** Insumos aplicados y equipos usados que el cierre congela en el informe (del formulario de campo). */
+  datosCierre: CerrarInspeccion | null;
   intentosCierre: number;
   ultimoError: string | null;
   actualizadoEn: string;
@@ -31,6 +34,7 @@ interface FilaEnvioServicio {
   visita_id: string | null;
   inspeccion_id: string | null;
   cierre: string;
+  cierre_payload_json: string | null;
   intentos_cierre: number;
   ultimo_error: string | null;
   actualizado_en: string;
@@ -43,10 +47,20 @@ function mapear(fila: FilaEnvioServicio): EnvioServicio {
     visitaId: fila.visita_id,
     inspeccionId: fila.inspeccion_id,
     cierre: fila.cierre as EstadoCierreServicio,
+    datosCierre: leerDatosCierre(fila.cierre_payload_json),
     intentosCierre: Number(fila.intentos_cierre ?? 0),
     ultimoError: fila.ultimo_error,
     actualizadoEn: fila.actualizado_en,
   };
+}
+
+function leerDatosCierre(json: string | null): CerrarInspeccion | null {
+  if (!json) return null;
+  try {
+    return JSON.parse(json) as CerrarInspeccion;
+  } catch {
+    return null;
+  }
 }
 
 export class EnviosServicioRepository {
@@ -96,19 +110,27 @@ export class EnviosServicioRepository {
   async registrarSeccionFinalizada(
     servicioId: string,
     usuarioId: string,
-    opciones: { quedanSeccionesAbiertas: boolean },
+    opciones: { quedanSeccionesAbiertas: boolean; datosCierre?: CerrarInspeccion },
   ): Promise<void> {
     const cierre: EstadoCierreServicio = opciones.quedanSeccionesAbiertas ? 'ESPERANDO_SECCIONES' : 'PENDIENTE';
+    // Los datos del cierre los aporta el formulario de campo; finalizar el acta DRT no los borra.
     await this.getDb().runAsync(
-      `INSERT INTO envios_servicio (servicio_id, usuario_id, cierre, actualizado_en)
-       VALUES (?, ?, ?, ?)
+      `INSERT INTO envios_servicio (servicio_id, usuario_id, cierre, cierre_payload_json, actualizado_en)
+       VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(servicio_id) DO UPDATE SET
          usuario_id = excluded.usuario_id,
          cierre = excluded.cierre,
+         cierre_payload_json = COALESCE(excluded.cierre_payload_json, envios_servicio.cierre_payload_json),
          intentos_cierre = 0,
          ultimo_error = NULL,
          actualizado_en = excluded.actualizado_en;`,
-      [servicioId, usuarioId, cierre, new Date().toISOString()],
+      [
+        servicioId,
+        usuarioId,
+        cierre,
+        opciones.datosCierre ? JSON.stringify(opciones.datosCierre) : null,
+        new Date().toISOString(),
+      ],
     );
   }
 

@@ -182,6 +182,10 @@ describe('Motor de sincronización', () => {
 
 describe('Motor de sincronización: cierre de la inspección en el servidor', () => {
   const VISITA = '66666666-2222-4333-8444-555555555555';
+  const DATOS_CIERRE = {
+    consumos: [{ insumoId: VISITA, dosisAplicada: '5 ml/L', lote: 'L-1', cantidadUtilizada: 2 }],
+    equiposIds: [ACTOR],
+  };
   let outbox: OutboxQueue;
   let archivos: ArchivosLocalRepository;
   let envios: EnviosServicioRepository;
@@ -238,7 +242,7 @@ describe('Motor de sincronización: cierre de la inspección en el servidor', ()
     await envios.registrarAtencion(SERVICIO, { usuarioId: ACTOR, visitaId: VISITA });
     await outbox.encolar(op(1));
     await archivos.guardarFoto({ inspectionId: SERVICIO, buffer: new Uint8Array([0xff, 0xd8, 1, 0xff, 0xd9]), actorId: ACTOR });
-    await envios.registrarSeccionFinalizada(SERVICIO, ACTOR, { quedanSeccionesAbiertas: false });
+    await envios.registrarSeccionFinalizada(SERVICIO, ACTOR, { quedanSeccionesAbiertas: false, datosCierre: DATOS_CIERRE });
     await outbox.inicializar();
   }
 
@@ -255,7 +259,7 @@ describe('Motor de sincronización: cierre de la inspección en el servidor', ()
 
     expect(r.estado).toBe('CERRADO');
     expect(orden).toEqual(['archivo', 'lote', 'cerrar']);
-    expect(api.cerrarInspeccion).toHaveBeenCalledWith(INSPECCION, 'tok');
+    expect(api.cerrarInspeccion).toHaveBeenCalledWith(INSPECCION, 'tok', DATOS_CIERRE);
     expect((await envios.obtener(SERVICIO))?.cierre).toBe('CERRADO');
     expect(outbox.obtenerPendientes()).toHaveLength(0);
   });
@@ -305,7 +309,7 @@ describe('Motor de sincronización: cierre de la inspección en el servidor', ()
     expect(api.asegurarInspeccion).not.toHaveBeenCalled();
     expect(fetchFn).not.toHaveBeenCalled();
     expect(api.cerrarInspeccion).toHaveBeenCalledTimes(2);
-    expect(api.cerrarInspeccion).toHaveBeenLastCalledWith(INSPECCION, 'tok');
+    expect(api.cerrarInspeccion).toHaveBeenLastCalledWith(INSPECCION, 'tok', DATOS_CIERRE);
   });
 
   it('si el técnico no participa (403) avisa con claridad y conserva el cierre pendiente', async () => {

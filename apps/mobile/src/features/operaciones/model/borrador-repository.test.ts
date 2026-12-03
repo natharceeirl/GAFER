@@ -611,6 +611,10 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     await repo.finalizarYEncolarCampo(campo, usuarioUuid);
     expect(await repo.obtenerPorServicioId(servicioUuid, usuarioUuid)).toBeNull();
     expect((await envios.obtener(servicioUuid))?.cierre).toBe('PENDIENTE');
+    // Lo que el cierre necesita para el informe y el descuento de stock: insumos aplicados y equipos usados.
+    const datosCierre = (await envios.obtener(servicioUuid))?.datosCierre;
+    expect(datosCierre?.equiposIds).toEqual([EQUIPOS_CATALOGO_SEMILLA[1].id]);
+    expect(datosCierre?.consumos?.[0]).toMatchObject({ lote: 'L-1', cantidadUtilizada: 5, zonas: 'Almacén' });
     expect(await envios.listarCierresPendientes()).toEqual([servicioUuid]);
   });
 

@@ -10,6 +10,7 @@ import {
   ActaServicioDrtSchema,
   OperacionSync,
   OperacionSyncSchema,
+  CerrarInspeccion,
 } from '@gafer/contracts';
 import { SqliteDatabasePort, obtenerBaseDeDatos } from '../../../shared/db/sqlite';
 import { OutboxQueue } from '../../../shared/db/outbox';
@@ -22,6 +23,7 @@ import {
 } from './trabajo-colaborativo';
 import { construirPayloadEstacionSync } from './estaciones-drt';
 import {
+  aCerrarInspeccionPayload,
   cerrarFormulario,
   ConfigServicioBorrador,
   FormularioCampo,
@@ -622,6 +624,7 @@ export class BorradorRepository {
       priority: 'CRITICAL' | 'HIGH' | 'NORMAL' | 'LOW';
     }>,
     seccionCerrada: 'datosDrt' | 'datosCampo',
+    datosCierre?: CerrarInspeccion,
   ): Promise<void> {
     await this.getDb().withExclusiveTransactionAsync(async (tx) => {
       const outbox = new OutboxQueue(tx);
@@ -640,6 +643,7 @@ export class BorradorRepository {
       // Sin secciones abiertas el servicio queda listo para cerrarse en el servidor cuando se envíe todo lo demás.
       await new EnviosServicioRepository(tx).registrarSeccionFinalizada(servicioId, usuarioId, {
         quedanSeccionesAbiertas,
+        datosCierre,
       });
 
       if (!quedanSeccionesAbiertas) {
@@ -748,7 +752,7 @@ export class BorradorRepository {
 
     await this.encolarYQuitarBorrador(cerrado.servicioId, usuarioId, deviceId, [
       { operacion, aggregateType: 'INSPECCION_CAMPO', priority: 'HIGH' },
-    ], 'datosCampo');
+    ], 'datosCampo', aCerrarInspeccionPayload(cerrado));
 
     return { operationId };
   }

@@ -38,7 +38,7 @@ describe('useSincronizacionStore', () => {
       deps: { api, outbox, fs, archivos: new ArchivosLocalRepository(undefined, fs), apiUrl: 'http://api.test' },
     });
 
-    expect(api.cerrarInspeccion).toHaveBeenCalledWith(INSPECCION, 'tok');
+    expect(api.cerrarInspeccion).toHaveBeenCalledWith(INSPECCION, 'tok', null);
     expect(useSincronizacionStore.getState().resultados[SERVICIO]?.estado).toBe('CERRADO');
     expect(useBorradorStore.getState().colaEnvioPendiente).toBe(false);
   });

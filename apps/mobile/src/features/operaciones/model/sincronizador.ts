@@ -1,4 +1,4 @@
-import type { EstadoMapaSync } from '@gafer/contracts';
+import type { CerrarInspeccion, EstadoMapaSync } from '@gafer/contracts';
 import type { OutboxQueue } from '../../../shared/db/outbox';
 import type { FilesystemPort } from '../../../shared/storage/filesystem';
 import { ApiError, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
@@ -14,7 +14,11 @@ export interface ClienteSincronizacion extends ClienteSubidaArchivos {
     visitaId?: string | null,
   ): Promise<{ id: string; estado: string }>;
   /** Cierra la inspección; resuelve también cuando ya estaba cerrada (409). */
-  cerrarInspeccion?(inspeccionId: string, token?: string): Promise<{ estado: string; yaEstabaCerrada: boolean }>;
+  cerrarInspeccion?(
+    inspeccionId: string,
+    token?: string,
+    datos?: CerrarInspeccion | null,
+  ): Promise<{ estado: string; yaEstabaCerrada: boolean }>;
 }
 
 export type EstadoSincronizacionServicio =
@@ -147,7 +151,10 @@ export async function sincronizarServicio(
     }
 
     if (!cierrePendiente || !envio || !deps.envios) return resultado;
-    return await cerrarSiCorresponde(servicioId, inspeccionId, resultado, { ...deps, envios: deps.envios });
+    return await cerrarSiCorresponde(servicioId, inspeccionId, envio.datosCierre, resultado, {
+      ...deps,
+      envios: deps.envios,
+    });
   } catch (error) {
     if (error instanceof SesionVencidaError) {
       return { servicioId, estado: 'SESION_VENCIDA', error: MENSAJE_SESION_VENCIDA };
@@ -160,6 +167,7 @@ export async function sincronizarServicio(
 async function cerrarSiCorresponde(
   servicioId: string,
   inspeccionId: string,
+  datosCierre: CerrarInspeccion | null,
   resultado: ResultadoSincronizacionServicio,
   deps: DepsSincronizador & { envios: EnviosServicioRepository },
 ): Promise<ResultadoSincronizacionServicio> {
@@ -172,7 +180,7 @@ async function cerrarSiCorresponde(
   if (!deps.api.cerrarInspeccion) return resultado;
 
   try {
-    await deps.api.cerrarInspeccion(inspeccionId, deps.token);
+    await deps.api.cerrarInspeccion(inspeccionId, deps.token, datosCierre);
   } catch (error) {
     if (error instanceof SesionVencidaError) throw error;
     if (error instanceof ApiError && error.statusCode === 403) {

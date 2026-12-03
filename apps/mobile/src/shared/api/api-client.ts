@@ -1,6 +1,7 @@
 import {
   AgendaResponse,
   AgendaResponseSchema,
+  CerrarInspeccion,
   LoginRequest,
   SedesActivasResponse,
   SedesActivasResponseSchema,
@@ -525,10 +526,12 @@ export class MobileApiClient {
    * Cierra la inspección en el servidor (POST /api/operaciones/inspecciones/:id/cerrar): congela el snapshot y emite
    * el informe a revisión. Un 409 significa que ya estaba cerrada (por ejemplo, un reintento tras perder la respuesta)
    * y se trata como éxito. Un 403 indica que el técnico no participa en la inspección.
+   * `datos` lleva lo registrado en campo (insumos aplicados, equipos usados) que el cierre congela en el informe.
    */
   async cerrarInspeccion(
     inspeccionId: string,
     token?: string,
+    datos?: CerrarInspeccion | null,
   ): Promise<{ estado: string; yaEstabaCerrada: boolean }> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -537,7 +540,7 @@ export class MobileApiClient {
     try {
       response = await this.fetchFn(
         `${this.activeBaseUrl}/api/operaciones/inspecciones/${encodeURIComponent(inspeccionId)}/cerrar`,
-        { method: 'POST', headers, body: JSON.stringify({}) },
+        { method: 'POST', headers, body: JSON.stringify(datos ?? {}) },
       );
     } catch {
       throw new ErrorDeConexion(`No se pudo conectar para cerrar el servicio en ${this.activeBaseUrl}`);
@@ -557,13 +560,13 @@ export class MobileApiClient {
         errorData,
       );
     }
-    let datos: { estado?: string } | null = null;
+    let cerrada: { estado?: string } | null = null;
     try {
-      datos = (await response.json()) as { estado?: string } | null;
+      cerrada = (await response.json()) as { estado?: string } | null;
     } catch {
       // sin cuerpo JSON: el 2xx basta
     }
-    return { estado: datos?.estado ?? 'CERRADO', yaEstabaCerrada: false };
+    return { estado: cerrada?.estado ?? 'CERRADO', yaEstabaCerrada: false };
   }
 
   /**

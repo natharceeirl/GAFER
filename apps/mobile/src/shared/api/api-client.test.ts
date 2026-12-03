@@ -367,6 +367,17 @@ describe('MobileApiClient: cierre, visita, evidencias y sesión vencida', () => 
     expect(JSON.parse(init.body)).toEqual({});
   });
 
+  it('cerrarInspeccion envía los insumos y equipos registrados en campo para el informe', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(resp({ id: INSPECCION, estado: 'CERRADO' }, 201));
+    const cliente = new MobileApiClient(URL, fetchFn as unknown as typeof fetch);
+    const datos = {
+      consumos: [{ insumoId: SERVICIO, dosisAplicada: '5 ml/L', lote: 'L-1', cantidadUtilizada: 2 }],
+      equiposIds: [VISITA],
+    };
+    await cliente.cerrarInspeccion(INSPECCION, 'tok', datos);
+    expect(JSON.parse(fetchFn.mock.calls[0][1].body)).toEqual(datos);
+  });
+
   it('cerrarInspeccion trata el 409 (ya cerrada) como éxito', async () => {
     const fetchFn = vi.fn().mockResolvedValue(resp({ message: 'La inspección ya está cerrada' }, 409));
     const cliente = new MobileApiClient(URL, fetchFn as unknown as typeof fetch);
