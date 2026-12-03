@@ -331,7 +331,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
         }
         setMensajeGuardado(
           ok
-            ? `Guardado localmente en SQLite a las ${horaActualIso()}`
+            ? `Guardado en el teléfono a las ${horaActualIso()}`
             : 'No se pudo guardar en el teléfono. No cierre la app.',
         );
       });
@@ -417,7 +417,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   const handleGuardarBorradorManual = async () => {
     if (estaBloqueadaRef.current) {
       Alert.alert(
-        'Inspección Cerrada (§8.2)',
+        'Servicio cerrado',
         'Esta inspección ya fue finalizada y enviada a revisión. Se encuentra bloqueada para nuevas modificaciones.',
       );
       return;
@@ -431,13 +431,13 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
       setErrorValidacion(null);
       const ok = await guardarActa(acta);
       if (!ok) {
-        throw new Error('No se pudo guardar el acta en SQLite');
+        throw new Error('No se pudo guardar el acta en el teléfono');
       }
       const hora = horaActualIso();
       setMensajeGuardado(`Borrador guardado a las ${hora} por ${tecnicoNombre}`);
       Alert.alert(
-        'Borrador Guardado (§8.2)',
-        `Se guardó el borrador en SQLite local a las ${hora} por ${tecnicoNombre}. Los datos están seguros y listos para trabajo colaborativo.`,
+        'Borrador guardado',
+        `Se guardó el borrador en el teléfono a las ${hora} por ${tecnicoNombre}. Los datos están seguros.`,
       );
     } catch {
       Alert.alert('Error al guardar', 'No se pudo guardar el borrador en la base de datos local.');
@@ -449,7 +449,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   const handleFinalizarServicio = async () => {
     if (estaBloqueadaRef.current) {
       Alert.alert(
-        'Inspección Ya Cerrada (§8.2)',
+        'El servicio ya está cerrado',
         'Esta inspección ya fue finalizada previamente y enviada a revisión.',
       );
       return;
@@ -491,8 +491,8 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     // 4. Validar tamaño de fotos (Decisión C15: <= 1 MB por foto)
     for (const foto of acta.fotos || []) {
       if (foto.tamanoBytes > MAX_TAMANO_FOTO_BYTES) {
-        setErrorValidacion(`La foto ${foto.nombre} excede 1 MB (${Math.round(foto.tamanoBytes / 1024)} KB). La regla C15 exige <= 1 MB.`);
-        Alert.alert('Foto Excede Límite C15', `La foto ${foto.nombre} supera el tamaño permitido.`);
+        setErrorValidacion(`La foto ${foto.nombre} excede 1 MB (${Math.round(foto.tamanoBytes / 1024)} KB). El máximo es 1 MB.`);
+        Alert.alert('Foto demasiado pesada', `La foto ${foto.nombre} supera el tamaño permitido.`);
         return;
       }
     }
@@ -978,7 +978,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
           {/* Alerta de Inspección Bloqueada / Cerrada para Colaboración (§8.2, GAF-37) */}
           {estaBloqueada ? (
             <View style={styles.alertaBloqueo}>
-              <Text style={styles.alertaBloqueoTitulo}>🔒 Inspección Cerrada y en Revisión (§8.2)</Text>
+              <Text style={styles.alertaBloqueoTitulo}>🔒 Servicio cerrado y en revisión</Text>
               <Text style={styles.alertaBloqueoTexto}>
                 Esta inspección fue concluida por {acta.cerradoPor || borrador?.guardadoPor?.nombre || 'otro operador'} y enviada a revisión. El formulario se encuentra en modo de solo lectura para evitar inconsistencias o pérdida de datos.
               </Text>
@@ -1438,7 +1438,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               {acta.primeraVisita ? (
                 <View style={styles.bannerPrimeraVisita}>
                   <Text style={styles.bannerPrimeraVisitaTexto}>
-                    📌 Modo Instalación Inicial: Se instalan estaciones y registra cebo, lote, vencimiento y estado físico. No se evalúa consumo (§5.1).
+                    📌 Modo Instalación Inicial: Se instalan estaciones y registra cebo, lote, vencimiento y estado físico. No se evalúa consumo.
                   </Text>
                 </View>
               ) : null}
@@ -1781,7 +1781,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                       {/* Porcentaje de Consumo en pasos de 25 (> 0%) + gramos independientes */}
                       {est.huboConsumo ? (
                         <View style={styles.seccionPorcentaje}>
-                          <Text style={styles.campoEtiqueta}>Porcentaje de consumo (§5.1):</Text>
+                          <Text style={styles.campoEtiqueta}>Porcentaje de consumo:</Text>
                           <View style={styles.chipsContenedorCompacto}>
                             {PORCENTAJES_CON_CONSUMO.map((p) => {
                               const activo = est.porcentajeConsumo === p;
@@ -1854,7 +1854,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                   ) : (
                     <View style={styles.bannerPrimeraVisitaEstacion}>
                       <Text style={styles.bannerPrimeraVisitaEstacionTexto}>
-                        🌱 Instalación Inicial: Cebo instalado al 100%. No se evalúa consumo (§5.1).
+                        🌱 Instalación Inicial: Cebo instalado al 100%. No se evalúa consumo.
                       </Text>
                     </View>
                   )}
@@ -1918,7 +1918,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
         {estaBloqueada ? (
           <View testID="banner-barra-bloqueada" style={styles.bannerBarraBloqueada}>
             <Text style={styles.textoBarraBloqueada}>
-              🔒 Inspección enviada a revisión (§8.2) — Modo Solo Lectura
+              🔒 Servicio enviado a revisión: solo lectura
             </Text>
           </View>
         ) : (

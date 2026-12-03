@@ -195,6 +195,11 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     // Persistir manualmente y verificar en SQLite
     const botonGuardar = testRuntime.getByTestId('boton-guardar-borrador');
     await (botonGuardar.props.onPress as () => Promise<void>)();
+    // Ni la pantalla ni el aviso de guardado muestran códigos internos o términos técnicos.
+    expect(testRuntime.getTextContent()).not.toMatch(/§|\bC1\d\b|SQLite|Durable/);
+    for (const [titulo, mensaje] of rnTools.alertMock.mock.calls) {
+      expect(`${titulo} ${mensaje ?? ''}`).not.toMatch(/§|\bC1\d\b|SQLite/);
+    }
 
     const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
     expect(enDisco?.datosDrt?.planillaEstaciones[0].consumoGramos).toBe(15);
