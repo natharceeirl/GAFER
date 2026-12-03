@@ -101,6 +101,41 @@ describe('ReporteRoedoresSchema (datos congelados del reporte)', () => {
     expect(ReporteRoedoresSchema.safeParse(reporte({ planos: [] })).success).toBe(false);
   });
 
+  it('un reporte congelado antes de GAF-101 (sin imagen en sus planos) sigue siendo válido: se dibuja sobre la cuadrícula', () => {
+    const datos = ReporteRoedoresSchema.parse(reporte());
+    expect(datos.planos[0].imagen).toBeUndefined();
+  });
+
+  it('congela la versión de la imagen del plano que aplica a la visita y la posición relativa de cada estación sobre ella', () => {
+    const base = reporte();
+    const imagen = {
+      version: 2,
+      storageKey: 'planos/plano-1/44444444-4444-4444-8444-444444444444.png',
+      contentType: 'image/png' as const,
+      vigenteDesde: '2026-03-01',
+      ubicaciones: [{ estacionId: '33333333-3333-4333-8333-333333333333', posicion: { x: 0.25, y: 0.75 } }],
+    };
+    const conImagen = { ...base, planos: [{ ...base.planos[0], imagen }] };
+    expect(ReporteRoedoresSchema.parse(conImagen).planos[0].imagen).toEqual(imagen);
+    const sinImagen = { ...base, planos: [{ ...base.planos[0], imagen: null }] };
+    expect(ReporteRoedoresSchema.parse(sinImagen).planos[0].imagen).toBeNull();
+  });
+
+  it('rechaza una imagen congelada con una posición fuera de la imagen o con un formato que no es PNG ni JPEG', () => {
+    const base = reporte();
+    const imagen = {
+      version: 1,
+      storageKey: 'planos/plano-1/a.png',
+      contentType: 'image/png',
+      vigenteDesde: '2026-03-01',
+      ubicaciones: [{ estacionId: 'e1', posicion: { x: 1.2, y: 0.5 } }],
+    };
+    const fuera = { ...base, planos: [{ ...base.planos[0], imagen }] };
+    expect(ReporteRoedoresSchema.safeParse(fuera).success).toBe(false);
+    const gif = { ...base, planos: [{ ...base.planos[0], imagen: { ...imagen, contentType: 'image/gif', ubicaciones: [] } }] };
+    expect(ReporteRoedoresSchema.safeParse(gif).success).toBe(false);
+  });
+
   it('solo admite la versión 1 del formato', () => {
     expect(ReporteRoedoresSchema.safeParse({ ...reporte(), version: 2 }).success).toBe(false);
   });

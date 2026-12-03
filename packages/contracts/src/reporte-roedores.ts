@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { FechaSchema } from './comun';
 import { EstacionSchema } from './estacion';
 import { InspeccionRegistradaSchema } from './inspeccion';
-import { IrradiacionSchema, PuntoSchema, ResumenMapaSchema } from './mapa';
+import { IrradiacionSchema, PosicionEnImagenSchema, PuntoSchema, ResumenMapaSchema, TipoImagenPlanoSchema } from './mapa';
 
 /**
  * Reporte de Inspección de Roedores (GAF-63): documento REPORTE de un proyecto al cierre de una visita, con el mapa
@@ -35,6 +35,22 @@ export const EstacionReporteRoedoresSchema = z.object({
 });
 export type EstacionReporteRoedores = z.infer<typeof EstacionReporteRoedoresSchema>;
 
+/**
+ * Imagen de fondo del plano (GAF-101) con que se ve la visita del reporte, congelada al crearlo: la versión (inmutable)
+ * y dónde quedó cada estación sobre ella (0 a 1). Las ubicaciones se copian porque la versión vigente todavía admite
+ * mover estaciones; así el reporte emitido no cambia aunque luego se muevan o se reemplace la imagen.
+ */
+export const ImagenPlanoReporteRoedoresSchema = z.object({
+  version: z.number().int().positive(),
+  /** Clave del archivo en el almacenamiento: el worker lee de ahí los bytes al armar el PDF. */
+  storageKey: z.string().min(1),
+  contentType: TipoImagenPlanoSchema,
+  vigenteDesde: FechaSchema,
+  /** Estaciones del reporte ubicadas sobre la imagen; las que no figuran se listan como "sin ubicar en la imagen". */
+  ubicaciones: z.array(z.object({ estacionId: z.string().min(1), posicion: PosicionEnImagenSchema })),
+});
+export type ImagenPlanoReporteRoedores = z.infer<typeof ImagenPlanoReporteRoedoresSchema>;
+
 export const PlanoReporteRoedoresSchema = z.object({
   planoId: z.string().min(1),
   nombre: z.string(),
@@ -43,6 +59,11 @@ export const PlanoReporteRoedoresSchema = z.object({
   estaciones: z.array(EstacionReporteRoedoresSchema),
   resumen: ResumenMapaSchema,
   irradiacion: z.array(IrradiacionSchema.extend({ estacionId: z.string().min(1) })),
+  /**
+   * Imagen del plano que aplica a la visita; `null` si el plano no tiene imagen. Opcional: los reportes congelados
+   * antes de GAF-101 no la traen y se dibujan sobre la cuadrícula.
+   */
+  imagen: ImagenPlanoReporteRoedoresSchema.nullable().optional(),
 });
 export type PlanoReporteRoedores = z.infer<typeof PlanoReporteRoedoresSchema>;
 
