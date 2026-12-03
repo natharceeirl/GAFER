@@ -19,6 +19,11 @@ export function actualizarPersonal(id: string, datos: DatosPersonal): Promise<Pe
   return apiFetch<Personal>(`${RUTA}/${id}`, { metodo: 'PATCH', cuerpo: actualizacionDePersonal(datos) });
 }
 
+/** GAF-96: asigna o reemplaza la clave de acceso; solo el Administrador y solo si la persona tiene usuario. */
+export async function asignarClavePersonal(id: string, clave: string): Promise<void> {
+  await apiFetch(`${RUTA}/${id}/clave`, { metodo: 'PATCH', cuerpo: { clave } });
+}
+
 export async function cambiarEstadoPersonal(id: string, accion: AccionEstado): Promise<void> {
   await apiFetch(`${RUTA}/${id}/${accion}`, { metodo: 'PATCH' });
 }

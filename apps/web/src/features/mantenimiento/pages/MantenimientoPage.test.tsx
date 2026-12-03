@@ -179,13 +179,13 @@ describe('MantenimientoPage', () => {
   });
 
   describe('personal', () => {
-    it('registra a una persona y la muestra en la lista, avisando que la clave la asigna el administrador del sistema', async () => {
+    it('registra a una persona y la muestra en la lista, avisando que la clave se asigna después con «Asignar clave»', async () => {
       const estado = crearEstadoApi();
       montar('ADMINISTRADOR', estado);
 
       irA('Personal');
       fireEvent.click(await screen.findByRole('button', { name: 'Nueva persona' }));
-      expect(screen.getByText(/La clave de acceso no se define en esta pantalla/)).toBeInTheDocument();
+      expect(screen.getByText(/La clave se asigna después de guardar/)).toBeInTheDocument();
       escribir('DNI', '45892312');
       escribir('Nombres', 'Marco Antonio');
       escribir('Apellidos', 'Ponce Quispe');

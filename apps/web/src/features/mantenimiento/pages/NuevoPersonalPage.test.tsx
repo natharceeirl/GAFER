@@ -55,10 +55,10 @@ describe('NuevoPersonalPage', () => {
     expect(within(screen.getByLabelText('Cargo')).getByRole('option', { name: 'Técnico Operador' })).toHaveValue('TECNICO_OPERADOR');
   });
 
-  it('avisa que la clave no se define aquí, sino que la asigna el administrador del sistema', () => {
+  it('explica que la clave se asigna después, desde la lista de personal con «Asignar clave»', () => {
     montar();
-    expect(screen.getByText(/La clave de acceso no se define en esta pantalla/)).toBeInTheDocument();
-    expect(screen.getByText(/administrador del sistema/)).toBeInTheDocument();
+    expect(screen.getByText(/La clave se asigna después de guardar, desde la lista de personal con «Asignar clave»/)).toBeInTheDocument();
+    expect(screen.queryByText(/administrador del sistema/)).toBeNull();
     expect(screen.queryByLabelText(/Clave|Contraseña/i)).toBeNull();
   });
 
@@ -68,7 +68,7 @@ describe('NuevoPersonalPage', () => {
     expect(screen.getByRole('heading', { name: 'Editar persona' })).toBeInTheDocument();
     expect(screen.getByLabelText('Nombres')).toHaveValue('Marco Antonio');
     expect(screen.getByLabelText('Usuario (opcional)')).toHaveValue('M.PONCE');
-    expect(screen.getByText(/La clave de acceso no se define en esta pantalla/)).toBeInTheDocument();
+    expect(screen.getByText(/La clave se asigna después de guardar/)).toBeInTheDocument();
 
     escribir('Teléfono', '999888777');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar persona' }));

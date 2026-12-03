@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { DatosPersonal } from '../model/personal-mapper';
-import { actualizarPersonal, cambiarEstadoPersonal, crearPersonal, listarPersonal } from './personal-api';
+import { actualizarPersonal, asignarClavePersonal, cambiarEstadoPersonal, crearPersonal, listarPersonal } from './personal-api';
 
 export const personalKeys = {
   todos: ['mantenimiento', 'personal'] as const,
@@ -34,3 +34,8 @@ function useCambiarEstadoPersonal(accion: 'activar' | 'desactivar') {
 
 export const useActivarPersonal = () => useCambiarEstadoPersonal('activar');
 export const useDesactivarPersonal = () => useCambiarEstadoPersonal('desactivar');
+
+/** GAF-96: la clave no se muestra en la lista, así que no hace falta volver a leer el personal. */
+export function useAsignarClavePersonal() {
+  return useMutation({ mutationFn: ({ id, clave }: { id: string; clave: string }) => asignarClavePersonal(id, clave) });
+}
