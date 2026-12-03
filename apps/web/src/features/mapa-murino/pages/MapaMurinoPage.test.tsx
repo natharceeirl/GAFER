@@ -123,6 +123,29 @@ describe('MapaMurinoPage', () => {
     expect(within(resumen).getByText('Estaciones').nextSibling).toHaveTextContent('1');
   });
 
+  it('el reporte de roedores se genera con la visita que se está viendo en el mapa', async () => {
+    simular(dosVisitas);
+    const mapa = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      new URL(String(url)).pathname === '/api/documentos/reportes-roedores'
+        ? new Response(
+            JSON.stringify({ id: 'd1111111-1111-4111-8111-111111111111', codigo: 'REPORTE-DEMO-001-2026', numeroCorrelativo: 1, estado: 'ENVIADO_A_REVISION', visitaId: VISITA_1, fechaVisita: '2026-10-01' }),
+            { status: 201, headers: { 'Content-Type': 'application/json' } },
+          )
+        : mapa(url, init),
+    );
+    montar();
+
+    await screen.findByText('Visita 2 de 2');
+    fireEvent.click(screen.getByRole('button', { name: 'Visita anterior' }));
+    await screen.findByText('Visita 1 de 2');
+    fireEvent.click(await screen.findByRole('button', { name: 'Generar reporte de roedores (visita del 01/10/2026)' }));
+
+    await screen.findByText(/Reporte REPORTE-DEMO-001-2026/);
+    const [, init] = llamadasApi(fetchMock, 'POST', '/documentos/reportes-roedores')[0];
+    expect(JSON.parse(String(init.body))).toEqual({ proyectoId: PROYECTO_ID, visitaId: VISITA_1 });
+  });
+
   it('al seleccionar una estación muestra sus últimas 3 inspecciones con cebo, cantidad, estado físico y observaciones (§5.6)', async () => {
     const inspeccion = (fecha: string, extra: object = {}) => ({
       fecha,

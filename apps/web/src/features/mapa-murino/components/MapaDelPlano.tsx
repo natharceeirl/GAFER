@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { VisitaElegida } from './GenerarReporteRoedores';
 import { StationTag } from '../../../shared/ui/molecules/StationTag';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { mensajeDeError } from '../../../shared/api/errores';
@@ -15,6 +16,8 @@ interface Props {
   proyectoId: string;
   /** Administración y Supervisión suben la imagen del plano y ubican las estaciones sobre ella (GAF-101). */
   gestiona?: boolean;
+  /** Avisa qué visita se está viendo (null si el plano no tiene visitas), para generar el reporte de esa visita. */
+  onVisitaVista?: (visita: VisitaElegida | null) => void;
 }
 
 const fechaCorta = (f: string) =>
@@ -78,7 +81,7 @@ function Lienzo({ plano, mapa, imagen, seleccionadaId, onSeleccionar }: LienzoPr
  * Mapa de un plano a lo largo de sus visitas (§5). El servidor reconstruye cómo quedaron las estaciones al
  * cierre de cada visita: la posición la decide el técnico en campo y el aura acompaña a la estación si se reubica.
  */
-export function MapaDelPlano({ plano, proyectoId, gestiona = false }: Props) {
+export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVista }: Props) {
   const visitas = useVisitasPlano(plano.id);
   const ubicar = useUbicarEstacionEnImagen();
   const [elegido, setElegido] = useState<number | null>(null);
@@ -90,6 +93,13 @@ export function MapaDelPlano({ plano, proyectoId, gestiona = false }: Props) {
   const indice = elegido === null ? ultima : Math.min(elegido, ultima);
   const visita = lista[indice] ?? null;
   const mapa = useMapaVisita(plano.id, visita?.id ?? null);
+  const visitaId = visita?.id ?? null;
+  const visitaFecha = visita?.fecha ?? null;
+
+  useEffect(() => {
+    if (!onVisitaVista || visitas.isPending) return;
+    onVisitaVista(visitaId && visitaFecha ? { id: visitaId, fecha: visitaFecha } : null);
+  }, [onVisitaVista, visitas.isPending, visitaId, visitaFecha]);
 
   if (visitas.isPending) return <CargandoMapa mensaje="Cargando visitas del plano…" />;
   if (visitas.isError) return <ErrorLecturaMapa error={visitas.error} recurso="las visitas del plano" onReintentar={() => visitas.refetch()} />;

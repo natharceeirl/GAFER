@@ -53,6 +53,20 @@ describe('GenerarReporteRoedores (GAF-63)', () => {
     }
   });
 
+  it('con una visita elegida en el mapa genera el reporte de esa visita', async () => {
+    fetchMock.mockImplementation(async () => json(201, creado));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+        <GenerarReporteRoedores proyectoId={PROYECTO_ID} rol="SUPERVISOR" visita={{ id: VISITA_2, fecha: '2026-10-15' }} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generar reporte de roedores (visita del 15/10/2026)' }));
+
+    await screen.findByRole('status');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ proyectoId: PROYECTO_ID, visitaId: VISITA_2 });
+  });
+
   it('el Técnico Operador no ve el botón', () => {
     montar('TECNICO_OPERADOR');
     expect(screen.queryByRole('button', { name: 'Generar reporte de roedores' })).toBeNull();
