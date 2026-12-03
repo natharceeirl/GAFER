@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { FotoEvidenciaDrt } from '@gafer/contracts';
 import { TOKENS } from '../../../shared/theme/tokens';
+import { fuente } from '../../../shared/theme/tipografia';
 import { ArchivosLocalRepository } from '../model/archivos-local.repository';
 import { validarTamanoC15 } from '../model/fotos-compresion';
 import {
@@ -282,11 +283,12 @@ const styles = StyleSheet.create({
   },
   titulo: {
     fontSize: TOKENS.fs.destacado,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
   },
   subtitulo: {
     fontSize: TOKENS.fs.nota,
+    ...fuente('400'),
     color: TOKENS.inkSoft,
     marginTop: 2,
   },
@@ -304,7 +306,7 @@ const styles = StyleSheet.create({
   textoBotonCapturar: {
     color: TOKENS.sobreColor,
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
   },
   botonGaleria: {
     backgroundColor: TOKENS.panel,
@@ -318,7 +320,7 @@ const styles = StyleSheet.create({
   textoBotonGaleria: {
     color: TOKENS.ink,
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
   },
   vacioContainer: {
     backgroundColor: TOKENS.panel,
@@ -331,6 +333,7 @@ const styles = StyleSheet.create({
   },
   vacioTexto: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.inkFaint,
     textAlign: 'center',
   },
@@ -357,7 +360,7 @@ const styles = StyleSheet.create({
   },
   miniaturaTexto: {
     fontSize: TOKENS.fs.nota,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.inkSoft,
   },
   infoFoto: {
@@ -366,7 +369,7 @@ const styles = StyleSheet.create({
   },
   nombreFoto: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
   },
   filaBadges: {
@@ -383,7 +386,7 @@ const styles = StyleSheet.create({
   },
   badgeTamanoTexto: {
     fontSize: TOKENS.fs.nota,
-    fontWeight: '800',
+    ...fuente('800'),
   },
   badgeC15: {
     backgroundColor: TOKENS.verdeInk,
@@ -400,13 +403,14 @@ const styles = StyleSheet.create({
   badgeC15Texto: {
     color: TOKENS.verde,
     fontSize: TOKENS.fs.nota,
-    fontWeight: '800',
+    ...fuente('800'),
   },
   badgeC15TextoInvalido: {
     color: TOKENS.rojo,
   },
   rutaFoto: {
     fontSize: TOKENS.fs.nota,
+    ...fuente('400'),
     color: TOKENS.inkFaint,
   },
   botonEliminar: {
@@ -422,6 +426,6 @@ const styles = StyleSheet.create({
   textoEliminar: {
     color: TOKENS.rojo,
     fontSize: TOKENS.fs.destacado,
-    fontWeight: '900',
+    ...fuente('900'),
   },
 });

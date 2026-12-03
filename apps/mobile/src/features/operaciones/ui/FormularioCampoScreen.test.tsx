@@ -21,6 +21,12 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('expo-status-bar', () => ({
   StatusBar: (props: Record<string, unknown>) => ({ type: 'StatusBar', props }),
 }));
+vi.mock('../../../shared/ui/selector-sistema', () => ({
+  abrirSelectorSistema: (_modo: string, _inicial: Date, onElegir: (d: Date) => void) => {
+    onElegir(new Date(2027, 5, 15));
+    return true;
+  },
+}));
 
 import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sqlite';
 import { OutboxQueue } from '../../../shared/db/outbox';
@@ -65,7 +71,7 @@ function llenarBloquesMinimosSinCertificado(insumoId: string) {
   (testRuntime.getByTestId(`input-lote-${insumoId}`).props.onChangeText as (t: string) => void)(
     'L-2026-99',
   );
-  (testRuntime.getByTestId(`input-vencimiento-${insumoId}-hoy`).props.onPress as () => void)();
+  (testRuntime.getByTestId(`input-vencimiento-${insumoId}-abrir`).props.onPress as () => void)();
   (testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.onChangeText as (t: string) => void)(
     '15',
   );
@@ -276,7 +282,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     ).toBeNull();
 
     // 2) Pulsar botón Volver y botón atrás de hardware en Android
-    await (testRuntime.getByTestId('boton-volver-formulario').props.onPress as () => Promise<void>)();
+    await (testRuntime.getByTestId('cabecera-formulario-volver').props.onPress as () => Promise<void>)();
     rnTools.triggerHardwareBack();
     await flushMicrotasks();
 
@@ -538,5 +544,31 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(
       (chipMlActualizado.props.accessibilityState as { selected?: boolean })?.selected,
     ).toBe(true);
+  });
+
+  it('usa ScreenHeader con StatusBadge Borrador y oculta "Hoy" en Vencimiento de insumos (B4)', async () => {
+    const insumoId = INSUMOS_CATALOGO_SEMILLA[0].id;
+    await prepararBorrador({
+      servicioTipo: 'DESINSECTACION',
+      configServicio: {
+        requiereCertificado: false,
+        insumosAutorizados: [insumoId],
+      },
+    });
+    const onVolver = vi.fn();
+
+    testRuntime.render(FormularioCampoScreen, { onVolver });
+
+    expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
+    expect(testRuntime.queryByTestId('cabecera-formulario-volver')).not.toBeNull();
+    const texto = testRuntime.getTextContent();
+    expect(texto).toContain('ALICORP S.A.A.');
+    expect(texto).toContain('PLANTA_CALLAO · DESINSECTACION');
+    expect(texto).toContain('Borrador');
+
+    // Al marcar el insumo como aplicado, Vencimiento no ofrece el atajo "Hoy"
+    (testRuntime.getByTestId(`insumo-toggle-aplicado-${insumoId}`).props.onPress as () => void)();
+    expect(testRuntime.queryByTestId(`input-vencimiento-${insumoId}-hoy`)).toBeNull();
+    expect(testRuntime.queryByTestId(`input-vencimiento-${insumoId}-abrir`)).not.toBeNull();
   });
 });

@@ -13,6 +13,7 @@ import { useAuthStore } from '../model/use-auth-store';
 import { validarFormularioLogin } from '../model/login-validation';
 import { Button, Input, AlertBanner } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
+import { fuente } from '../../../shared/theme/tipografia';
 
 export interface LoginScreenProps {
   onLoginExitoso?: () => void;
@@ -166,18 +167,19 @@ const styles = StyleSheet.create({
   },
   placaTexto: {
     color: TOKENS.marcaInk,
-    fontWeight: '800',
+    ...fuente('800'),
     fontSize: TOKENS.fs.nota,
   },
   titulo: {
     fontSize: 22,
-    fontWeight: '900',
+    ...fuente('900'),
     color: TOKENS.ink,
     textAlign: 'center',
     letterSpacing: 0.2,
   },
   subtitulo: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.inkSoft,
     textAlign: 'center',
     marginTop: 4,
@@ -201,7 +203,7 @@ const styles = StyleSheet.create({
   },
   compartimentoTitulo: {
     fontSize: TOKENS.fs.destacado,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.inkSoft,
   },
   alerta: {
@@ -218,6 +220,7 @@ const styles = StyleSheet.create({
   },
   pieTexto: {
     fontSize: TOKENS.fs.etiqueta,
+    ...fuente('400'),
     color: TOKENS.inkFaint,
     textAlign: 'center',
     lineHeight: 18,

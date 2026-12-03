@@ -284,7 +284,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).not.toBeNull();
 
     // Del formulario a la agenda, y de la placa al acta -> vuelve a la agenda.
-    await (testRuntime.getByTestId('boton-volver-formulario').props.onPress as () => Promise<void>)();
+    await (testRuntime.getByTestId('cabecera-formulario-volver').props.onPress as () => Promise<void>)();
     await flushMicrotasks();
     expect(testRuntime.queryByTestId('boton-abrir-acta-drt')).not.toBeNull();
     (testRuntime.getByTestId('boton-abrir-acta-drt').props.onPress as () => void)();

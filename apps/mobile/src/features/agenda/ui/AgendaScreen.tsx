@@ -40,6 +40,7 @@ import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
 import { BarraSincronizacion } from '../../operaciones/ui/BarraSincronizacion';
 import { Button, AlertBanner } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
+import { fuente } from '../../../shared/theme/tipografia';
 import { clasificarTipoServicio } from '../../operaciones/model/formulario-campo';
 
 type VistaAgenda = 'MIS_VISITAS' | 'DISPONIBLES' | 'SEDES_ACTIVAS' | 'CERRADOS';
@@ -872,18 +873,18 @@ const styles = StyleSheet.create({
   appTitulo: {
     color: TOKENS.marcaInkSoft,
     fontSize: TOKENS.fs.nota,
-    fontWeight: '800',
+    ...fuente('800'),
   },
   usuarioNombre: {
     color: TOKENS.marcaInk,
     fontSize: TOKENS.fs.destacado,
-    fontWeight: '900',
+    ...fuente('900'),
     marginTop: 2,
   },
   fechaTexto: {
     color: TOKENS.marcaInkSoft,
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '700',
+    ...fuente('700'),
     marginTop: 1,
   },
   botonSalir: {
@@ -900,7 +901,7 @@ const styles = StyleSheet.create({
   textoSalir: {
     color: TOKENS.marcaInk,
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
   },
   placaInspeccionActiva: {
     backgroundColor: TOKENS.panelRaised,
@@ -934,16 +935,17 @@ const styles = StyleSheet.create({
   },
   indicadorTexto: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.verde,
   },
   placaClienteTexto: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
   },
   placaDetalleTexto: {
     fontSize: TOKENS.fs.etiqueta,
+    ...fuente('400'),
     color: TOKENS.inkSoft,
     marginTop: 1,
   },
@@ -958,7 +960,7 @@ const styles = StyleSheet.create({
   textoBotonAbrirActaDrt: {
     color: TOKENS.sobreColor,
     fontSize: 14,
-    fontWeight: '800',
+    ...fuente('800'),
   },
   botonConcluir: {
     backgroundColor: TOKENS.panel,
@@ -973,7 +975,7 @@ const styles = StyleSheet.create({
   textoBotonConcluir: {
     color: TOKENS.ink,
     fontSize: 14,
-    fontWeight: '800',
+    ...fuente('800'),
   },
   alertaMensaje: {
     marginHorizontal: 14,
@@ -1001,12 +1003,12 @@ const styles = StyleSheet.create({
   },
   tabTexto: {
     fontSize: 14,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.inkFaint,
   },
   tabTextoActivo: {
     color: TOKENS.marca,
-    fontWeight: '900',
+    ...fuente('900'),
   },
   buscadorContenedor: {
     backgroundColor: TOKENS.panel,
@@ -1021,6 +1023,7 @@ const styles = StyleSheet.create({
     minHeight: TOKENS.toque,
     paddingHorizontal: 12,
     fontSize: 16,
+    ...fuente('400'),
     color: TOKENS.ink,
     borderWidth: 1,
     borderColor: TOKENS.ruleStrong,
@@ -1038,7 +1041,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.inkSoft,
-    fontWeight: '600',
+    ...fuente('600'),
   },
   listaContenido: {
     padding: 14,
@@ -1069,7 +1072,7 @@ const styles = StyleSheet.create({
   },
   numeroOrdenTexto: {
     fontSize: TOKENS.fs.nota,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
     backgroundColor: TOKENS.panelRaised,
     paddingHorizontal: 6,
@@ -1080,7 +1083,7 @@ const styles = StyleSheet.create({
   },
   horaTexto: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.marca,
   },
   badgeTitular: {
@@ -1094,7 +1097,7 @@ const styles = StyleSheet.create({
   textoBadgeTitular: {
     color: TOKENS.verde,
     fontSize: TOKENS.fs.nota,
-    fontWeight: '800',
+    ...fuente('800'),
   },
   badgeAbierta: {
     backgroundColor: TOKENS.amarilloInk,
@@ -1107,7 +1110,7 @@ const styles = StyleSheet.create({
   textoBadgeAbierta: {
     color: TOKENS.amarillo,
     fontSize: TOKENS.fs.nota,
-    fontWeight: '800',
+    ...fuente('800'),
   },
   badgeColega: {
     backgroundColor: TOKENS.panelRaised,
@@ -1120,28 +1123,29 @@ const styles = StyleSheet.create({
   textoBadgeColega: {
     color: TOKENS.inkFaint,
     fontSize: TOKENS.fs.nota,
-    fontWeight: '800',
+    ...fuente('800'),
   },
   clienteNombre: {
     fontSize: TOKENS.fs.destacado,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
     marginBottom: 2,
   },
   sedeNombre: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.inkSoft,
     marginBottom: 2,
   },
   direccionTexto: {
     fontSize: TOKENS.fs.etiqueta,
+    ...fuente('400'),
     color: TOKENS.inkFaint,
     marginBottom: 6,
   },
   estadoSyncTexto: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.naranja,
     marginTop: 4,
   },
@@ -1153,11 +1157,12 @@ const styles = StyleSheet.create({
   },
   servicioTexto: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.marca,
   },
   observacionesTexto: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.inkSoft,
     fontStyle: 'italic',
     marginBottom: 6,
@@ -1180,7 +1185,7 @@ const styles = StyleSheet.create({
   textoEnCurso: {
     color: TOKENS.verde,
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
   },
   vacioContenedor: {
     padding: 30,
@@ -1188,12 +1193,13 @@ const styles = StyleSheet.create({
   },
   vacioTitulo: {
     fontSize: TOKENS.fs.destacado,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.inkSoft,
     marginBottom: 4,
   },
   vacioSubtitulo: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.inkFaint,
     textAlign: 'center',
     lineHeight: 21,
@@ -1225,7 +1231,7 @@ const styles = StyleSheet.create({
   },
   codigoCerrado: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
   },
   badgeCerradoSoloLectura: {
@@ -1237,27 +1243,29 @@ const styles = StyleSheet.create({
   textoBadgeCerrado: {
     color: TOKENS.panelRaised,
     fontSize: TOKENS.fs.nota,
-    fontWeight: '800',
+    ...fuente('800'),
   },
   clienteCerrado: {
     fontSize: TOKENS.fs.destacado,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
     marginBottom: 2,
   },
   sedeCerrado: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.inkSoft,
     marginBottom: 4,
   },
   servicioCerrado: {
     fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.marca,
-    fontWeight: '700',
+    ...fuente('700'),
     marginBottom: 4,
   },
   horarioCerrado: {
     fontSize: TOKENS.fs.etiqueta,
+    ...fuente('400'),
     color: TOKENS.inkFaint,
     marginBottom: 10,
   },
@@ -1307,7 +1315,7 @@ const styles = StyleSheet.create({
   },
   textoBotonVerReporte: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
   },
   botonPedirCorreccion: {
@@ -1320,7 +1328,7 @@ const styles = StyleSheet.create({
   },
   textoBotonPedirCorreccion: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.sobreColor,
   },
 });

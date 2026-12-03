@@ -18,6 +18,7 @@ import {
   TrazoFirma,
 } from '../model/firma-svg';
 import { TOKENS } from '../../../shared/theme/tokens';
+import { fuente } from '../../../shared/theme/tipografia';
 
 export interface ResultadoFirma {
   firmaBase64: string | null;
@@ -433,18 +434,19 @@ const styles = StyleSheet.create({
   },
   titulo: {
     fontSize: TOKENS.fs.destacado,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
     marginBottom: 4,
   },
   subtitulo: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.marca,
     marginBottom: 8,
   },
   subtituloSecundario: {
     fontSize: TOKENS.fs.etiqueta,
+    ...fuente('400'),
     color: TOKENS.inkSoft,
     marginBottom: 8,
   },
@@ -476,16 +478,17 @@ const styles = StyleSheet.create({
   },
   checkboxTexto: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '900',
+    ...fuente('900'),
     color: TOKENS.naranja,
   },
   textoNoDisponible: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
   },
   subtextoNoDisponible: {
     fontSize: TOKENS.fs.nota,
+    ...fuente('400'),
     color: TOKENS.inkFaint,
   },
   contenedorMotivo: {
@@ -494,7 +497,7 @@ const styles = StyleSheet.create({
   },
   etiquetaMotivo: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.inkSoft,
   },
   inputMotivo: {
@@ -504,12 +507,14 @@ const styles = StyleSheet.create({
     borderRadius: TOKENS.radiusMd,
     padding: 10,
     fontSize: 16,
+    ...fuente('400'),
     color: TOKENS.ink,
     minHeight: 80,
     textAlignVertical: 'top',
   },
   instruccion: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.inkSoft,
     marginBottom: 10,
   },
@@ -528,7 +533,7 @@ const styles = StyleSheet.create({
   placeholderLienzo: {
     fontSize: TOKENS.fs.destacado,
     color: TOKENS.inkFaint,
-    fontWeight: '600',
+    ...fuente('600'),
   },
   segmentoTrazo: {
     position: 'absolute',
@@ -538,7 +543,7 @@ const styles = StyleSheet.create({
   },
   textoError: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.rojo,
     marginTop: 8,
   },
@@ -563,7 +568,7 @@ const styles = StyleSheet.create({
   },
   textoSecundario: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
   },
   botonPrimario: {
@@ -579,7 +584,7 @@ const styles = StyleSheet.create({
   },
   textoPrimario: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.marcaInk,
   },
 });

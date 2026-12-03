@@ -11,6 +11,7 @@ import { LoginScreen } from './src/features/auth/ui';
 import { AgendaScreen } from './src/features/agenda/ui';
 import { TOKENS } from './src/shared/theme/tokens';
 import { FUENTES_APP } from './src/shared/theme/fuentes-assets';
+import { fuente } from './src/shared/theme/tipografia';
 
 function AppContent() {
   const { estado, usuario, restaurarSesion } = useAuthStore();
@@ -174,18 +175,19 @@ const styles = StyleSheet.create({
   },
   logoTexto: {
     fontSize: 22,
-    fontWeight: '900',
+    ...fuente('900'),
     color: TOKENS.marcaInk,
     letterSpacing: 3,
   },
   tituloSplash: {
     fontSize: 20,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.marcaInk,
     textAlign: 'center',
   },
   subtituloSplash: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.marcaInkSoft,
     marginTop: 6,
     textAlign: 'center',
@@ -195,6 +197,7 @@ const styles = StyleSheet.create({
   },
   detalleError: {
     fontSize: TOKENS.fs.nota,
+    ...fuente('400'),
     color: TOKENS.marcaInkSoft,
     marginTop: 12,
     textAlign: 'center',
@@ -211,7 +214,7 @@ const styles = StyleSheet.create({
   },
   textoReintentar: {
     fontSize: 16,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.marcaInk,
   },
 });

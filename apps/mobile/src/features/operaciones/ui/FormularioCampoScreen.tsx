@@ -35,8 +35,17 @@ import { CapturadorFotosPort } from '../model/captura-fotos';
 import { FirmaPadModal } from './FirmaPadModal';
 import { GaleriaEvidenciasFotos } from './GaleriaEvidenciasFotos';
 import { BarraSincronizacion } from './BarraSincronizacion';
-import { Button, AlertBanner, SeccionPlegable, SelectorFecha, SelectorHora } from '../../../shared/ui';
+import {
+  Button,
+  AlertBanner,
+  ScreenHeader,
+  SeccionPlegable,
+  SelectorFecha,
+  SelectorHora,
+  StatusBadge,
+} from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
+import { fuente } from '../../../shared/theme/tipografia';
 
 export interface FormularioCampoScreenProps {
   onVolver: () => void;
@@ -591,39 +600,24 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar style="dark" />
+    <View style={styles.safeArea}>
+      <StatusBar style="light" />
+      {/* Cabecera Principal */}
+      <ScreenHeader
+        testID="cabecera-formulario"
+        titulo={formulario.clienteRazon}
+        subtitulo={`${formulario.proyectoNombre} · ${formulario.servicioEtiqueta}`}
+        onVolver={handleVolver}
+        derecha={<StatusBadge tono="neutro" texto="Borrador" />}
+      />
+
+      <BarraSincronizacion />
+
       <KeyboardAvoidingView
         style={styles.flex1}
         behavior="padding"
       >
-        {/* Cabecera Principal */}
-        <View style={styles.cabecera}>
-          <TouchableOpacity
-            testID="boton-volver-formulario"
-            onPress={handleVolver}
-            style={styles.botonRetroceso}
-            accessibilityRole="button"
-            accessibilityLabel="Volver"
-          >
-            <Text style={styles.textoBotonRetroceso}>← Volver</Text>
-          </TouchableOpacity>
-
-          <View style={styles.infoCabecera}>
-            <Text style={styles.tituloCabecera} numberOfLines={1}>
-              {formulario.clienteRazon}
-            </Text>
-            <Text style={styles.subtituloCabecera} numberOfLines={1}>
-              {formulario.proyectoNombre} · {formulario.servicioEtiqueta}
-            </Text>
-          </View>
-
-          <View style={styles.badgeEstado}>
-            <Text style={styles.textoBadgeEstado}>Borrador</Text>
-          </View>
-        </View>
-
-        <BarraSincronizacion />
+        <SafeAreaView style={styles.flex1} edges={['bottom', 'left', 'right']}>
 
         {/* Notificaciones y Alertas */}
         {mensajeGuardado ? (
@@ -854,6 +848,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                         label="Vencimiento (*)"
                         valor={ins.vencimiento}
                         onCambio={(f) => cambiarInsumo(ins.insumoId, { vencimiento: f })}
+                        mostrarHoy={false}
                       />
 
                       <View style={styles.campoLleno}>
@@ -1337,8 +1332,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             setModalFirmaVisible(false);
           }}
         />
+        </SafeAreaView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -1350,50 +1346,6 @@ const styles = StyleSheet.create({
   },
   flex1: {
     flex: 1,
-  },
-  cabecera: {
-    backgroundColor: TOKENS.panelRaised,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: TOKENS.rule,
-  },
-  botonRetroceso: {
-    minHeight: TOKENS.toque,
-    justifyContent: 'center',
-    paddingRight: 12,
-  },
-  textoBotonRetroceso: {
-    fontSize: TOKENS.fs.cuerpo,
-    color: TOKENS.marca,
-    fontWeight: '700',
-  },
-  infoCabecera: {
-    flex: 1,
-  },
-  tituloCabecera: {
-    fontSize: TOKENS.fs.destacado,
-    fontWeight: '800',
-    color: TOKENS.ink,
-  },
-  subtituloCabecera: {
-    fontSize: TOKENS.fs.etiqueta,
-    color: TOKENS.inkFaint,
-  },
-  badgeEstado: {
-    backgroundColor: TOKENS.amarilloInk,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: TOKENS.radius,
-    borderWidth: 1,
-    borderColor: TOKENS.amarillo,
-  },
-  textoBadgeEstado: {
-    fontSize: TOKENS.fs.nota,
-    fontWeight: '800',
-    color: TOKENS.amarillo,
   },
   alerta: {
     marginHorizontal: 16,
@@ -1431,13 +1383,13 @@ const styles = StyleSheet.create({
     color: TOKENS.sobreColor,
     textAlign: 'center',
     lineHeight: 24,
-    fontWeight: '800',
+    ...fuente('800'),
     fontSize: TOKENS.fs.etiqueta,
     marginRight: 8,
   },
   bloqueTitulo: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
     flex: 1,
   },
@@ -1452,12 +1404,12 @@ const styles = StyleSheet.create({
   labelFijo: {
     fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.inkFaint,
-    fontWeight: '700',
+    ...fuente('700'),
   },
   valorFijo: {
     fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.ink,
-    fontWeight: '600',
+    ...fuente('600'),
     marginBottom: 4,
   },
   filaHoras: {
@@ -1485,7 +1437,7 @@ const styles = StyleSheet.create({
   },
   labelInput: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.inkSoft,
     marginBottom: 4,
   },
@@ -1498,6 +1450,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: TOKENS.toque,
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.ink,
   },
   inputArea: {
@@ -1506,7 +1459,7 @@ const styles = StyleSheet.create({
   },
   subtituloSeccion: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.inkSoft,
     marginTop: 8,
     marginBottom: 6,
@@ -1531,7 +1484,7 @@ const styles = StyleSheet.create({
   },
   textoChipTecnico: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.verde,
     paddingRight: 10,
   },
@@ -1544,7 +1497,7 @@ const styles = StyleSheet.create({
   },
   textoRemoverChip: {
     fontSize: TOKENS.fs.destacado,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.verde,
   },
   filaAgregarColega: {
@@ -1566,11 +1519,12 @@ const styles = StyleSheet.create({
   },
   textoBotonAgregarColega: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
   },
   indicacionBloque: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.inkSoft,
     marginBottom: 10,
   },
@@ -1604,7 +1558,7 @@ const styles = StyleSheet.create({
   },
   textoCheckboxEquipo: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.marca,
   },
   infoEquipo: {
@@ -1612,7 +1566,7 @@ const styles = StyleSheet.create({
   },
   nombreEquipo: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
   },
   nombreEquipoSeleccionado: {
@@ -1620,6 +1574,7 @@ const styles = StyleSheet.create({
   },
   codigoEquipo: {
     fontSize: TOKENS.fs.nota,
+    ...fuente('400'),
     color: TOKENS.inkFaint,
   },
   tarjetaInsumo: {
@@ -1642,11 +1597,12 @@ const styles = StyleSheet.create({
   },
   nombreInsumo: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
   },
   principioInsumo: {
     fontSize: TOKENS.fs.etiqueta,
+    ...fuente('400'),
     color: TOKENS.inkFaint,
   },
   toggleInsumo: {
@@ -1666,7 +1622,7 @@ const styles = StyleSheet.create({
   },
   textoToggleInsumo: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.inkSoft,
   },
   textoToggleInsumoActivo: {
@@ -1682,12 +1638,12 @@ const styles = StyleSheet.create({
   },
   dosisRefEtiqueta: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.inkSoft,
   },
   dosisRefTexto: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
   },
   camposInsumo: {
@@ -1715,7 +1671,7 @@ const styles = StyleSheet.create({
   },
   textoChipUnidad: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
   },
   textoChipUnidadActivo: {
@@ -1724,7 +1680,7 @@ const styles = StyleSheet.create({
   avisoDosisModificada: {
     fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.naranja,
-    fontWeight: '600',
+    ...fuente('600'),
     marginTop: 4,
   },
   chipMetodo: {
@@ -1742,7 +1698,7 @@ const styles = StyleSheet.create({
   },
   textoChipMetodo: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
   },
   textoChipMetodoActivo: {
@@ -1771,7 +1727,7 @@ const styles = StyleSheet.create({
   },
   textoBotonOpcion: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
   },
   textoBotonOpcionActivo: {
@@ -1793,11 +1749,12 @@ const styles = StyleSheet.create({
   },
   textoChipTexto: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.ink,
   },
   textoChipTextoActivo: {
     color: TOKENS.marca,
-    fontWeight: '700',
+    ...fuente('700'),
   },
   itemDisponibilidad: {
     flexDirection: 'row',
@@ -1816,12 +1773,13 @@ const styles = StyleSheet.create({
   },
   textoCheckboxDisponibilidad: {
     fontSize: TOKENS.fs.titulo,
+    ...fuente('400'),
     marginRight: 8,
     color: TOKENS.ink,
   },
   textoDisponibilidad: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
     flex: 1,
   },
@@ -1841,7 +1799,7 @@ const styles = StyleSheet.create({
   },
   textoFirmaRegistrada: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.verde,
     marginBottom: 6,
   },
@@ -1855,7 +1813,7 @@ const styles = StyleSheet.create({
   textoLimpiarFirma: {
     fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.rojo,
-    fontWeight: '700',
+    ...fuente('700'),
   },
   cajaNoDisponibleAviso: {
     backgroundColor: TOKENS.infoInk,
@@ -1867,6 +1825,7 @@ const styles = StyleSheet.create({
   },
   textoNoDisponibleAviso: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.info,
   },
   bloquePlanillaDrt: {
@@ -1883,7 +1842,7 @@ const styles = StyleSheet.create({
   textoErrorCampo: {
     fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.rojo,
-    fontWeight: '700',
+    ...fuente('700'),
     marginTop: 4,
   },
 });
