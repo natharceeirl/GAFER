@@ -7,6 +7,7 @@ import {
   VisitaProgramada,
   EstadoCampo,
   TipoServicio,
+  ResumenServicioTecnico,
 } from '@gafer/contracts';
 import { useBorradorStore, MENSAJE_ERROR_PERSISTENCIA } from '../../operaciones/model/use-borrador-store';
 import { BorradorRepository } from '../../operaciones/model/borrador-repository';
@@ -179,6 +180,11 @@ export interface AgendaState {
   iniciarAtencionVisita: (visitaId: string) => Promise<boolean>;
   /** Resuelve a false si el borrador no se pudo guardar en disco. */
   iniciarAtencionEnSede: (sede: SedeActiva, servicio: ServicioAtencion) => Promise<boolean>;
+  /**
+   * Reabre como borrador un servicio que el Supervisor devolvió (OBSERVADO) para corregirlo. Lo corregido se envía a
+   * la MISMA inspección y, al finalizar, se vuelve a cerrar. Resuelve a false si no se pudo guardar en disco.
+   */
+  reabrirServicioObservado: (servicio: ResumenServicioTecnico) => Promise<boolean>;
   reiniciarEstado: () => void;
 }
 
@@ -403,6 +409,44 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     if (!guardado) return false;
 
     set({ sedeSeleccionada: sede, visitaSeleccionada: null });
+    return true;
+  },
+
+  reabrirServicioObservado: async (servicio: ResumenServicioTecnico): Promise<boolean> => {
+    if (servicio.estado !== 'OBSERVADO') return false;
+    const tecnicoId = get().tecnicoId;
+    if (!tecnicoId) return false;
+    try {
+      const repo = new BorradorRepository();
+      // Una copia local bloqueada de lo ya enviado no debe impedir editar la corrección: sus datos están en el servidor.
+      const previo = await repo.obtenerPorServicioId(servicio.servicioId, tecnicoId);
+      if (previo?.bloqueada) await repo.eliminar(servicio.servicioId, tecnicoId);
+      await new EnviosServicioRepository().reabrirParaCorreccion(servicio.servicioId, {
+        usuarioId: tecnicoId,
+        inspeccionId: servicio.id,
+        visitaId: null,
+      });
+    } catch (error) {
+      useBorradorStore.setState({
+        errorPersistencia: `${MENSAJE_ERROR_PERSISTENCIA} (${error instanceof Error ? error.message : String(error)})`,
+      });
+      return false;
+    }
+
+    const guardado = await useBorradorStore.getState().iniciarBorrador(servicio.servicioId, {
+      usuarioId: tecnicoId,
+      clienteRazonSocial: servicio.clienteRazonSocial,
+      sedeNombre: servicio.sedeNombre,
+      numeroOrden: servicio.codigoInspeccion,
+      servicioTipo: servicio.servicioTipo,
+    });
+    if (!guardado) return false;
+
+    set((estado) => ({
+      serviciosCerrados: estado.serviciosCerrados.filter((id) => id !== servicio.servicioId),
+      visitaSeleccionada: null,
+      sedeSeleccionada: null,
+    }));
     return true;
   },
 
