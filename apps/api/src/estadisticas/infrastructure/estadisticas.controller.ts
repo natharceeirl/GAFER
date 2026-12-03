@@ -1,9 +1,10 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { ControlActividadesResponse, ResumenClientesResponse } from '@gafer/contracts';
+import { AlertasResponse, ControlActividadesResponse, ResumenClientesResponse } from '@gafer/contracts';
 import { ObtenerResumenClienteUseCase } from '../application/obtener-resumen-cliente.usecase';
 import { ObtenerResumenClientesUseCase } from '../application/obtener-resumen-clientes.usecase';
 import { ObtenerControlActividadesUseCase } from '../application/obtener-control-actividades.usecase';
+import { ObtenerAlertasUseCase } from '../application/obtener-alertas.usecase';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { ControlActividadesQueryDto, ResumenClientesQueryDto } from './dto/panel-estadisticas.dto';
 
@@ -15,7 +16,23 @@ export class EstadisticasController {
     private readonly obtenerResumenCliente: ObtenerResumenClienteUseCase,
     private readonly obtenerResumenClientes: ObtenerResumenClientesUseCase,
     private readonly obtenerControlActividades: ObtenerControlActividadesUseCase,
+    private readonly obtenerAlertas: ObtenerAlertasUseCase,
   ) {}
+
+  @Get('alertas')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @ApiOperation({
+    summary: 'Alertas activas del panel de control (GAF-74)',
+    description:
+      'Se calculan en cada consulta: certificados por vencer según la anticipación del cliente (o la del sistema, 30 días ' +
+      'por defecto), documentos en revisión hace más de 48 horas, clientes sin servicio hace 90 días o más (o desde su alta) ' +
+      'y estaciones en aura roja en la última visita de su plano. Cada alerta trae categoría, severidad, la entidad con ' +
+      'sus ids para enlazarla, un mensaje y una fecha de referencia.',
+  })
+  @ApiResponse({ status: 200, description: '{ hoy, anticipacionCertificadoPorDefecto, alertas }' })
+  async alertas(): Promise<AlertasResponse> {
+    return this.obtenerAlertas.ejecutar();
+  }
 
   @Get('clientes/resumen')
   @Roles('ADMINISTRADOR', 'SUPERVISOR')

@@ -1,11 +1,13 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 import type { ControlActividadesQuery, ResumenClientesQuery } from '@gafer/contracts';
-import { obtenerControlActividades, obtenerResumenClientes } from './estadisticas-api';
+import { obtenerAlertas, obtenerControlActividades, obtenerResumenClientes } from './estadisticas-api';
 import { periodoValido } from '../model/periodo';
+import type { PeriodoMensual } from '../model/estadisticas';
 
 export const estadisticasKeys = {
   resumenClientes: (periodo: ResumenClientesQuery) => ['estadisticas', 'clientes', periodo.desde, periodo.hasta] as const,
   actividades: (filtro: ControlActividadesQuery) => ['estadisticas', 'actividades', filtro.desde, filtro.hasta, filtro.tecnicoId ?? ''] as const,
+  alertas: ['estadisticas', 'alertas'] as const,
 };
 
 export function useResumenClientes(periodo: ResumenClientesQuery) {
@@ -24,4 +26,28 @@ export function useControlActividades(filtro: ControlActividadesQuery) {
     enabled: periodoValido(filtro),
     placeholderData: keepPreviousData,
   });
+}
+
+/**
+ * GAF-69: control de actividades de cada mes, para el gráfico de ejecutados vs. programados. El API no agrupa por mes:
+ * se consulta un período por mes (de 3 a 12 consultas, cada una en su propia caché).
+ */
+export function useActividadesMensuales(periodos: readonly PeriodoMensual[], tecnicoId?: string) {
+  return useQueries({
+    queries: periodos.map((p) => {
+      const filtro = { desde: p.desde, hasta: p.hasta, ...(tecnicoId ? { tecnicoId } : {}) };
+      return { queryKey: estadisticasKeys.actividades(filtro), queryFn: () => obtenerControlActividades(filtro) };
+    }),
+    combine: (resultados) => ({
+      datos: resultados.map((r) => r.data),
+      isPending: resultados.some((r) => r.isPending),
+      isError: resultados.some((r) => r.isError),
+      reintentar: () => resultados.filter((r) => r.isError).forEach((r) => void r.refetch()),
+    }),
+  });
+}
+
+/** GAF-74: alertas activas; la comparten la pestaña "Hoy" y las estadísticas. */
+export function useAlertas() {
+  return useQuery({ queryKey: estadisticasKeys.alertas, queryFn: obtenerAlertas });
 }

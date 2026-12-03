@@ -1,0 +1,242 @@
+/**
+ * estadisticas-alertas.e2e-spec.ts
+ * GAF-74 contra PostgreSQL real: cada alerta del panel aparece cuando se cumple su regla y desaparece cuando deja de
+ * cumplirse (certificados por vencer, documentos en revisión +48 h, clientes sin servicio 90+ días y aura roja).
+ */
+import { randomUUID } from 'crypto';
+import { AlertasResponseSchema, type Alerta, type CategoriaAlerta } from '@gafer/contracts';
+import { createTestApp, TestApp } from '../support/app';
+import { autorizacion, autorizacionDePersonal } from '../support/auth';
+import { resetDb } from '../support/db';
+import { Api, api, crearEscenario, Escenario } from '../support/fixtures';
+import { fechaHoyLima } from '../../src/shared/fecha-hoy';
+
+/** Fecha de Lima desplazada `dias` desde hoy. */
+function enDias(dias: number): string {
+  const [a, m, d] = fechaHoyLima().split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, d + dias)).toISOString().slice(0, 10);
+}
+
+describe('GAF-74: alertas del panel de control (PostgreSQL E2E)', () => {
+  let t: TestApp;
+  let http: Api;
+  let supervisor: Record<string, string>;
+  let correlativo = 0;
+
+  beforeAll(async () => {
+    t = await createTestApp();
+    http = api(t.baseUrl);
+  });
+  beforeEach(async () => {
+    await resetDb(t.db);
+    supervisor = await autorizacionDePersonal(t.db, 'SUPERVISOR', 'SUP.ALERTAS');
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  async function alertas(categoria: CategoriaAlerta): Promise<Alerta[]> {
+    const res = await http.get('/estadisticas/alertas', supervisor);
+    expect(res.status).toBe(200);
+    return AlertasResponseSchema.parse(res.body).alertas.filter((a) => a.categoria === categoria);
+  }
+
+  async function inspeccionCerrada(esc: Escenario, fecha: string): Promise<void> {
+    correlativo += 1;
+    await t.db.query(
+      `INSERT INTO inspecciones (servicio_id, codigo_inspeccion, estado, fecha_ejecucion, tecnicos_participantes)
+       VALUES ($1, $2, 'CERRADO', $3, '[]'::jsonb)`,
+      [esc.servicioId, `INS-GAF74-${correlativo}`, fecha],
+    );
+  }
+
+  describe('certificados por vencer', () => {
+    it('aparece según la anticipación del cliente o la del sistema, y desaparece al renovar el servicio', async () => {
+      const esc = await crearEscenario(http);
+      // Vigencia de 30 días (escenario): la inspección de hace 35 días venció hace 5.
+      await inspeccionCerrada(esc, enDias(-35));
+      let [alerta, ...resto] = await alertas('CERTIFICADO_POR_VENCER');
+      expect(resto).toEqual([]);
+      expect(alerta).toMatchObject({
+        id: `CERTIFICADO_POR_VENCER:${esc.servicioId}`,
+        severidad: 'ALTA',
+        entidad: { tipo: 'CLIENTE', clienteId: esc.clienteId, servicioId: esc.servicioId },
+        fecha: enDias(-5),
+      });
+      expect(alerta.mensaje).toMatch(/venció hace 5 días$/);
+
+      // Un nuevo servicio renueva el certificado: vence en 20 días, dentro de los 30 por defecto.
+      await inspeccionCerrada(esc, enDias(-10));
+      [alerta] = await alertas('CERTIFICADO_POR_VENCER');
+      expect(alerta).toMatchObject({ severidad: 'MEDIA', fecha: enDias(20) });
+      expect(alerta.mensaje).toMatch(/vence en 20 días$/);
+
+      // La ficha del cliente avisa con 15 días: todavía no corresponde.
+      const ficha = await http.patch(`/mantenimiento/clientes/${esc.clienteId}`, { camposExtra: { anticipacionAlertaDias: 15 } });
+      expect(ficha.status).toBe(200);
+      expect(await alertas('CERTIFICADO_POR_VENCER')).toEqual([]);
+
+      // Sin dato en la ficha manda la anticipación del sistema.
+      await t.db.query(`UPDATE clientes SET campos_extra = '{}'::jsonb WHERE id = $1`, [esc.clienteId]);
+      await t.db.query(`UPDATE configuracion_sistema SET parametros = '{"diasAnticipacionAlertaCertificado": 10}'::jsonb WHERE id = 'global'`);
+      expect(await alertas('CERTIFICADO_POR_VENCER')).toEqual([]);
+      await t.db.query(`UPDATE configuracion_sistema SET parametros = '{"diasAnticipacionAlertaCertificado": 25}'::jsonb WHERE id = 'global'`);
+      expect(await alertas('CERTIFICADO_POR_VENCER')).toHaveLength(1);
+      expect((await http.get('/estadisticas/alertas', supervisor)).body.anticipacionCertificadoPorDefecto).toBe(25);
+
+      // Un servicio inactivo o un cliente inactivo no alertan.
+      await t.db.query(`UPDATE clientes SET estado = 'INACTIVO' WHERE id = $1`, [esc.clienteId]);
+      expect(await alertas('CERTIFICADO_POR_VENCER')).toEqual([]);
+    });
+  });
+
+  describe('documentos pendientes de revisión', () => {
+    async function documentoEnRevision(esc: Escenario, horasAtras: number): Promise<{ id: string; codigo: string }> {
+      correlativo += 1;
+      const codigo = `INF-GAF74-${correlativo}`;
+      const res = await t.db.query(
+        `INSERT INTO documentos (cliente_id, proyecto_id, tipo, codigo, numero_correlativo, estado)
+         VALUES ($1, $2, 'INFORME', $3, $4, 'ENVIADO_A_REVISION') RETURNING id`,
+        [esc.clienteId, esc.proyectoId, codigo, correlativo],
+      );
+      const id = res.rows[0].id as string;
+      await t.db.query(
+        `INSERT INTO documentos_transiciones (documento_id, estado_anterior, estado_nuevo, created_at)
+         VALUES ($1, 'CERRADO', 'ENVIADO_A_REVISION', now() - make_interval(hours => $2))`,
+        [id, horasAtras],
+      );
+      return { id, codigo };
+    }
+
+    it('aparece pasadas las 48 horas desde el último envío y desaparece al revisarlo o reenviarlo', async () => {
+      const esc = await crearEscenario(http);
+      const viejo = await documentoEnRevision(esc, 50);
+      const reciente = await documentoEnRevision(esc, 47);
+      const reenviado = await documentoEnRevision(esc, 72);
+
+      const iniciales = await alertas('DOCUMENTO_PENDIENTE');
+      expect(iniciales.map((a) => a.entidad)).toEqual([
+        { tipo: 'DOCUMENTO', documentoId: reenviado.id, codigo: reenviado.codigo, clienteId: esc.clienteId, codigoCorto: expect.stringMatching(/^QA/) },
+        { tipo: 'DOCUMENTO', documentoId: viejo.id, codigo: viejo.codigo, clienteId: esc.clienteId, codigoCorto: expect.stringMatching(/^QA/) },
+      ]);
+      expect(iniciales[1]).toMatchObject({ severidad: 'MEDIA', fecha: fechaHoyLima(new Date(Date.now() - 50 * 3_600_000)) });
+      expect(iniciales[1].mensaje).toMatch(/espera revisión hace 50 h$/);
+      expect(iniciales.map((a) => a.id)).not.toContain(`DOCUMENTO_PENDIENTE:${reciente.id}`);
+
+      // Observado y enviado de nuevo hace una hora: el plazo vuelve a empezar.
+      await t.db.query(
+        `INSERT INTO documentos_transiciones (documento_id, estado_anterior, estado_nuevo, created_at)
+         VALUES ($1, 'ENVIADO_A_REVISION', 'OBSERVADO', now() - interval '2 hours'),
+                ($1, 'OBSERVADO', 'ENVIADO_A_REVISION', now() - interval '1 hour')`,
+        [reenviado.id],
+      );
+      // Aprobado: ya no está pendiente.
+      await t.db.query(`UPDATE documentos SET estado = 'APROBADO' WHERE id = $1`, [viejo.id]);
+
+      expect(await alertas('DOCUMENTO_PENDIENTE')).toEqual([]);
+    });
+  });
+
+  describe('clientes sin servicio', () => {
+    it('aparece a los 90 días del último servicio (o del alta si nunca lo tuvo) y desaparece con un servicio nuevo', async () => {
+      const atendido = await crearEscenario(http);
+      const nunca = await crearEscenario(http);
+      const nuevo = await crearEscenario(http);
+      await inspeccionCerrada(atendido, enDias(-90));
+      await t.db.query(`UPDATE servicios_contratados SET requiere_certificado = false, vigencia_dias = NULL WHERE id = $1`, [atendido.servicioId]);
+      await t.db.query(`UPDATE clientes SET created_at = now() - interval '120 days' WHERE id = $1`, [nunca.clienteId]);
+
+      const iniciales = await alertas('CLIENTE_SIN_SERVICIO');
+      expect(iniciales.map((a) => a.entidad.clienteId).sort()).toEqual([atendido.clienteId, nunca.clienteId].sort());
+      expect(iniciales.map((a) => a.entidad.clienteId)).not.toContain(nuevo.clienteId);
+      const deAtendido = iniciales.find((a) => a.entidad.clienteId === atendido.clienteId)!;
+      expect(deAtendido).toMatchObject({ severidad: 'BAJA', fecha: enDias(-90), entidad: { tipo: 'CLIENTE', servicioId: null } });
+      expect(deAtendido.mensaje).toMatch(/sin servicio hace 90 días/);
+      expect(iniciales.find((a) => a.entidad.clienteId === nunca.clienteId)!.mensaje).toMatch(/sin ningún servicio desde su alta hace 120 días$/);
+
+      await inspeccionCerrada(atendido, enDias(-3));
+      await t.db.query(`UPDATE clientes SET estado = 'INACTIVO' WHERE id = $1`, [nunca.clienteId]);
+      expect(await alertas('CLIENTE_SIN_SERVICIO')).toEqual([]);
+    });
+  });
+
+  describe('estaciones en aura roja', () => {
+    const inspeccion = (huboConsumo: boolean) => ({
+      tipoCebo: 'Bloque',
+      cantidadGramos: 20,
+      lote: 'L-1',
+      vencimiento: '2027-01-01',
+      huboConsumo,
+      ...(huboConsumo ? { porcentajeConsumo: 50 } : { estadoFisico: 'BUENAS_CONDICIONES' }),
+    });
+    const estacion = (estacionId: string, numero: number, consumo: boolean | null) => ({
+      estacionId,
+      numero,
+      tipoEstacion: 'CEBO_RATICIDA',
+      posicion: { x: 10 * numero, y: 10 },
+      instalada: consumo === null,
+      reubicada: false,
+      inspeccion: consumo === null ? null : inspeccion(consumo),
+    });
+
+    it('aparece cuando la estación llega a ROJO en la última visita y desaparece cuando el aura baja', async () => {
+      const esc = await crearEscenario(http);
+      const plano = await http.post(`/mapa-murino/proyectos/${esc.proyectoId}/planos`, {
+        nombre: 'Planta baja',
+        puntos: [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 300 }],
+        cerrado: true,
+      });
+      expect(plano.status).toBe(201);
+      const roja = randomUUID();
+      const tranquila = randomUUID();
+
+      const registrar = async (dia: number, consumoRoja: boolean | null) => {
+        const v = await t.db.query(
+          `INSERT INTO visitas (cliente_id, proyecto_id, servicio_id, fecha, hora) VALUES ($1, $2, $3, $4, '08:00') RETURNING id`,
+          [esc.clienteId, esc.proyectoId, esc.servicioId, enDias(dia)],
+        );
+        const res = await http.put(
+          `/mapa-murino/planos/${plano.body.id}/visitas/${v.rows[0].id}`,
+          { estaciones: [estacion(roja, 1, consumoRoja), estacion(tranquila, 2, consumoRoja === null ? null : false)] },
+          autorizacion('SUPERVISOR'),
+        );
+        expect(res.status).toBe(200);
+      };
+
+      // Instalación y tres visitas con consumo: NARANJA, todavía sin alerta.
+      await registrar(-50, null);
+      for (const dia of [-40, -30, -20]) await registrar(dia, true);
+      expect(await alertas('ESTACION_AURA_ROJA')).toEqual([]);
+
+      // La cuarta visita seguida con consumo la lleva a ROJO.
+      await registrar(-10, true);
+      const [alerta, ...resto] = await alertas('ESTACION_AURA_ROJA');
+      expect(resto).toEqual([]);
+      expect(alerta).toMatchObject({
+        id: `ESTACION_AURA_ROJA:${roja}`,
+        severidad: 'ALTA',
+        fecha: enDias(-10),
+        entidad: {
+          tipo: 'ESTACION',
+          estacionId: roja,
+          numero: 1,
+          planoId: plano.body.id,
+          planoNombre: 'Planta baja',
+          proyectoId: esc.proyectoId,
+          clienteId: esc.clienteId,
+        },
+      });
+      expect(alerta.mensaje).toMatch(/la estación 1 del plano Planta baja .* está en aura roja$/);
+
+      // Una visita sin consumo baja el aura a NARANJA: la alerta desaparece.
+      await registrar(-1, false);
+      expect(await alertas('ESTACION_AURA_ROJA')).toEqual([]);
+    });
+  });
+
+  it('es solo de Administración y Supervisión', async () => {
+    expect((await http.get('/estadisticas/alertas')).status).toBe(200);
+    const tecnico = autorizacion('TECNICO_OPERADOR', { id: randomUUID(), usuario: 'TEC.ALERTAS' });
+    expect((await http.get('/estadisticas/alertas', tecnico)).status).toBe(403);
+  });
+});
