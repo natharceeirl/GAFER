@@ -12,7 +12,8 @@ import { CrearDocumentoUseCase } from './crear-documento.usecase';
  * firma del cliente), y lo deja en ENVIADO_A_REVISION para el Supervisor.
  *
  * Idempotente: una inspección tiene a lo sumo un documento (índice único en `documentos.inspeccion_id`); si ya
- * lo tiene, lo devuelve sin consumir otro número.
+ * lo tiene, lo devuelve sin consumir otro número. Si ese documento estaba OBSERVADO (la inspección se devolvió al
+ * técnico y este la volvió a cerrar), lo reenvía a revisión.
  */
 @Injectable()
 export class EmitirInformeInspeccionUseCase {
@@ -33,7 +34,19 @@ export class EmitirInformeInspeccionUseCase {
       const inspeccion = await this.inspecciones.buscar(inspeccionId, ctx);
       if (!inspeccion) throw new NotFoundException(`Inspección ${inspeccionId} no encontrada`);
       const existente = await this.repo.buscarPorInspeccion(inspeccionId, ctx);
-      if (existente) return existente;
+      if (existente) {
+        // GAF-48: el técnico corrigió la inspección observada y la volvió a cerrar. Vuelve a la cola el MISMO
+        // documento (mismo número y código), con la corrección en su historial.
+        if (existente.getEstado() === 'OBSERVADO') {
+          existente.transicionarA(
+            'ENVIADO_A_REVISION',
+            actor,
+            `Reenviado a revisión tras corregir la inspección ${inspeccion.codigo}`,
+          );
+          await this.repo.guardar(existente, ctx);
+        }
+        return existente;
+      }
 
       return this.crear.crearEnTransaccion(
         ctx,

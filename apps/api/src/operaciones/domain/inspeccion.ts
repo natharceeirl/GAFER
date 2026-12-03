@@ -91,8 +91,16 @@ export class Inspeccion {
     }
   }
 
+  /**
+   * ¿Admite trabajo de campo (sincronizar, subir evidencias, sumar técnicos, cerrar)? Un borrador, o una inspección
+   * que el Supervisor devolvió al técnico al observar su informe (OBSERVADO, GAF-48) hasta que se vuelva a cerrar.
+   */
+  esEditable(): boolean {
+    return this.estado === 'BORRADOR' || this.estado === 'OBSERVADO';
+  }
+
   cerrar(snapshot?: Record<string, unknown>, tecnicos?: Array<{ id: string; nombre: string }>): void {
-    if (this.estado === 'CERRADO') {
+    if (!this.esEditable()) {
       throw new Error('La inspección ya está cerrada y bloqueada contra ediciones');
     }
 
@@ -133,7 +141,7 @@ export class Inspeccion {
    * Devuelve `false` si ya participaba. Al cerrar, la lista declarada en el cierre la reemplaza.
    */
   agregarParticipante(tecnico: { id: string; nombre: string }): boolean {
-    if (this.estado !== 'BORRADOR') {
+    if (!this.esEditable()) {
       throw new Error('La inspección ya está cerrada: no admite nuevos participantes');
     }
     if (this.participa(tecnico.id)) return false;

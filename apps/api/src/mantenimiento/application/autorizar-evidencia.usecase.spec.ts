@@ -6,6 +6,7 @@ import { TokenPayload } from '../../auth/domain/ports/token.service.port';
 const ABIERTA = '11111111-2222-4333-8444-555555555551';
 const CERRADA = '11111111-2222-4333-8444-555555555552';
 const AJENA = '11111111-2222-4333-8444-555555555553';
+const OBSERVADA = '11111111-2222-4333-8444-555555555554';
 const TECNICO = 't-1';
 
 const usuario = (cargo: TokenPayload['cargo'], id = TECNICO): TokenPayload =>
@@ -18,6 +19,7 @@ describe('AutorizarEvidenciaUseCase', () => {
     [ABIERTA]: { estado: 'BORRADOR', participantes: [TECNICO] },
     [CERRADA]: { estado: 'CERRADO', participantes: [TECNICO] },
     [AJENA]: { estado: 'BORRADOR', participantes: ['t-2'] },
+    [OBSERVADA]: { estado: 'OBSERVADO', participantes: [TECNICO] },
   };
   const puerto: InspeccionEvidenciaPort = { buscar: async (id) => inspecciones[id] ?? null };
   const usecase = new AutorizarEvidenciaUseCase(puerto);
@@ -35,6 +37,10 @@ describe('AutorizarEvidenciaUseCase', () => {
       ['una clave que no es evidencia', 'fichas/x.pdf'],
     ])('niega al técnico %s', async (_caso, clave) => {
       await expect(usecase.paraSubir(clave, tecnico)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('permite subir a una inspección devuelta al técnico para corregir (OBSERVADO, GAF-48)', async () => {
+      await expect(usecase.paraSubir(foto(OBSERVADA), tecnico)).resolves.toBeUndefined();
     });
 
     it('el Administrador sube con clave libre', async () => {

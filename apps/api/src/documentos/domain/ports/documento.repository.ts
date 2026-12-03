@@ -44,6 +44,18 @@ export interface DocumentoDetalleLectura extends DocumentoResumenLectura {
   pdf: PdfLectura;
 }
 
+/** GAF-48: por qué se devolvió al técnico la inspección de un documento OBSERVADO (su última observación). */
+export interface ObservacionVigenteLectura {
+  inspeccionId: string;
+  documentoId: string;
+  documentoCodigo: string;
+  motivo: string;
+  actorUsuario: string;
+  actorRol: string;
+  /** ISO 8601 */
+  fecha: string;
+}
+
 export interface FiltroDocumentos {
   estado?: EstadoDocumento;
   tipo?: TipoDocumento;
@@ -59,6 +71,8 @@ export interface DocumentoRepository {
   buscarPorInspeccion(inspeccionId: string, contexto?: ContextoTransaccional): Promise<Documento | null>;
   listar(filtro: FiltroDocumentos): Promise<DocumentoResumenLectura[]>;
   obtenerDetalle(id: string): Promise<DocumentoDetalleLectura | null>;
+  /** De las inspecciones dadas, las que tienen su documento OBSERVADO, con la última observación de cada una. */
+  observacionesVigentes(inspeccionIds: string[]): Promise<ObservacionVigenteLectura[]>;
 }
 
 export const DOCUMENTO_REPOSITORY = Symbol('DOCUMENTO_REPOSITORY');

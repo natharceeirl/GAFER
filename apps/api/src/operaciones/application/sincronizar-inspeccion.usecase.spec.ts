@@ -66,6 +66,21 @@ describe('SincronizarInspeccionUseCase (GAP-02)', () => {
     );
   });
 
+  const enEstado = (estado: 'OBSERVADO' | 'APROBADO' | 'ENVIADO_A_REVISION') =>
+    new Inspeccion({ id: 'insp-1', servicioId: 'srv-1', codigoInspeccion: 'INSP-1', fechaEjecucion: '2026-12-01', estado });
+
+  it('acepta lotes de una inspección devuelta al técnico (OBSERVADO, GAF-48)', async () => {
+    mockInspeccionRepo.buscarPorId.mockResolvedValue(enEstado('OBSERVADO'));
+    const res = await useCase.ejecutar('insp-1', [dummyOp]);
+    expect(res.procesadas).toEqual([dummyOp.operationId]);
+  });
+
+  it.each(['APROBADO', 'ENVIADO_A_REVISION'] as const)('rechaza lotes de una inspección en %s (no editable)', async (estado) => {
+    mockInspeccionRepo.buscarPorId.mockResolvedValue(enEstado(estado));
+    await expect(useCase.ejecutar('insp-1', [dummyOp])).rejects.toThrow('no acepta más sincronizaciones');
+    expect(mockAuditoriaService.persistirInspeccionAuditoria).not.toHaveBeenCalled();
+  });
+
   it('ignora de forma idempotente operaciones ya procesadas', async () => {
     const inspeccion = new Inspeccion('insp-1', 'srv-1');
     mockInspeccionRepo.buscarPorId.mockResolvedValue(inspeccion);

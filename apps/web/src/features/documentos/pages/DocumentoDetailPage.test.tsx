@@ -196,4 +196,167 @@ describe('DocumentoDetailPage', () => {
       expect(screen.queryByRole('button', { name: 'Descargar PDF' })).toBeNull();
     });
   });
+
+  describe('observar (GAF-48)', () => {
+    const MOTIVO = 'Falta la foto de la estación 12';
+
+    async function abrirDialogo() {
+      fireEvent.click(await screen.findByRole('button', { name: 'Observar documento' }));
+      return screen.getByRole('dialog', { name: 'Observar y devolver al técnico' });
+    }
+
+    it('exige un motivo: con uno muy corto avisa y no llama al API', async () => {
+      simularApiDocumentos(fetchMock);
+      montar();
+      const dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la observación'), { target: { value: ' corto ' } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar observación' }));
+
+      expect(within(dialogo).getByText('Indique un motivo de al menos 10 caracteres.')).toBeInTheDocument();
+      expect(llamadasApi(fetchMock, 'POST', '/transicion')).toHaveLength(0);
+    });
+
+    it('con motivo observa, avisa que vuelve al técnico y muestra la observación', async () => {
+      simularApiDocumentos(fetchMock);
+      montar();
+      const dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la observación'), { target: { value: `  ${MOTIVO}  ` } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar observación' }));
+
+      expect(await screen.findByText('Documento observado: se devolvió al técnico para que lo corrija.')).toBeInTheDocument();
+      const [post] = llamadasApi(fetchMock, 'POST', '/transicion');
+      expect(JSON.parse(post[1].body)).toEqual({ nuevoEstado: 'OBSERVADO', motivo: MOTIVO });
+      const observacion = (await screen.findByRole('heading', { name: 'Última observación' })).closest('section') as HTMLElement;
+      expect(within(observacion).getByText(MOTIVO)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Aprobar documento' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Observar documento' })).toBeNull();
+    });
+
+    it('el error del servidor sobre el motivo se muestra en el campo', async () => {
+      simularApiDocumentos(fetchMock, {
+        transicion: json(400, {
+          message: 'Validation failed',
+          errors: [{ path: 'motivo', message: 'El motivo es obligatorio para observar el documento (mínimo 10 caracteres)' }],
+        }),
+      });
+      montar();
+      const dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la observación'), { target: { value: MOTIVO } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar observación' }));
+
+      expect(await within(dialogo).findByText(/El motivo es obligatorio para observar el documento/)).toBeInTheDocument();
+    });
+
+    it('otro error del servidor (409) se muestra como alerta', async () => {
+      simularApiDocumentos(fetchMock, { transicion: json(409, { message: 'La inspección no está cerrada: no se puede devolver al técnico' }) });
+      montar();
+      const dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la observación'), { target: { value: MOTIVO } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar observación' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('La inspección no está cerrada: no se puede devolver al técnico');
+    });
+
+    it('cancelar cierra el diálogo sin llamar al API', async () => {
+      simularApiDocumentos(fetchMock);
+      montar();
+      const dialogo = await abrirDialogo();
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Volver' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(llamadasApi(fetchMock, 'POST', '/transicion')).toHaveLength(0);
+    });
+
+    it('un documento observado muestra la última observación con autor y explica que espera al técnico', async () => {
+      const base = detalleApi();
+      simularApiDocumentos(fetchMock, {
+        detalle: {
+          ...base,
+          estado: 'OBSERVADO',
+          transiciones: [
+            ...base.transiciones,
+            { estadoAnterior: 'ENVIADO_A_REVISION', estadoNuevo: 'OBSERVADO', actorId: null, actorUsuario: 'SUP.UNO', actorRol: 'SUPERVISOR', motivo: 'Primera observación', fecha: '2026-11-25T10:00:00.000Z' },
+            { estadoAnterior: 'OBSERVADO', estadoNuevo: 'ENVIADO_A_REVISION', actorId: null, actorUsuario: 'TEC.UNO', actorRol: 'TECNICO_OPERADOR', motivo: null, fecha: '2026-11-25T12:00:00.000Z' },
+            { estadoAnterior: 'ENVIADO_A_REVISION', estadoNuevo: 'OBSERVADO', actorId: null, actorUsuario: 'SUP.DOS', actorRol: 'SUPERVISOR', motivo: MOTIVO, fecha: '2026-11-26T10:00:00.000Z' },
+          ],
+        },
+      });
+      montar();
+      const observacion = (await screen.findByRole('heading', { name: 'Última observación' })).closest('section') as HTMLElement;
+      expect(within(observacion).getByText(MOTIVO)).toBeInTheDocument();
+      expect(within(observacion).getByText(/SUP\.DOS · Supervisor/)).toBeInTheDocument();
+      expect(within(observacion).queryByText('Primera observación')).toBeNull();
+      expect(screen.getByText(/Se devolvió al técnico/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Aprobar documento' })).toBeNull();
+    });
+
+    it('sin permiso de gestión no ofrece observar', async () => {
+      simularApiDocumentos(fetchMock);
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <DocumentoDetailPage id={ID_DOC} rol={'TECNICO_OPERADOR' as never} onVolver={onVolver} guardarArchivo={guardar} />
+        </QueryClientProvider>,
+      );
+      await screen.findByText('INFORME-KALLPA-014-2026');
+      expect(screen.queryByRole('button', { name: 'Observar documento' })).toBeNull();
+    });
+  });
+
+  describe('marcar como enviado al cliente (GAF-52)', () => {
+    const conPdf = () => aprobado({ estado: 'GENERADO', generadoAt: '2026-11-24T20:00:00.000Z' });
+
+    it('un aprobado con PDF generado se marca como enviado tras confirmar', async () => {
+      simularApiDocumentos(fetchMock, { detalle: conPdf() });
+      montar('ADMINISTRADOR');
+      fireEvent.click(await screen.findByRole('button', { name: 'Marcar como enviado' }));
+      const dialogo = screen.getByRole('dialog', { name: 'Marcar como enviado al cliente' });
+      expect(within(dialogo).getByText(/INFORME-KALLPA-014-2026/)).toBeInTheDocument();
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar envío' }));
+
+      expect(await screen.findByText('Documento marcado como enviado al cliente.')).toBeInTheDocument();
+      const [post] = llamadasApi(fetchMock, 'POST', '/transicion');
+      expect(JSON.parse(post[1].body)).toEqual({ nuevoEstado: 'ENVIADO' });
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Marcar como enviado' })).toBeNull());
+      // El PDF sigue disponible después del envío.
+      expect(screen.getByRole('button', { name: 'Descargar PDF' })).toBeInTheDocument();
+    });
+
+    it('volver cierra la confirmación sin llamar al API', async () => {
+      simularApiDocumentos(fetchMock, { detalle: conPdf() });
+      montar();
+      fireEvent.click(await screen.findByRole('button', { name: 'Marcar como enviado' }));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Volver' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(llamadasApi(fetchMock, 'POST', '/transicion')).toHaveLength(0);
+    });
+
+    it('si el API rechaza el envío muestra su mensaje', async () => {
+      simularApiDocumentos(fetchMock, { detalle: conPdf(), transicion: json(400, { message: 'No se puede pasar de ENVIADO a ENVIADO' }) });
+      montar();
+      fireEvent.click(await screen.findByRole('button', { name: 'Marcar como enviado' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirmar envío' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('No se puede pasar de ENVIADO a ENVIADO');
+    });
+
+    it.each([
+      ['sin PDF generado', aprobado()],
+      ['con el PDF en error', aprobado({ estado: 'ERROR', error: 'falla' })],
+      ['en revisión', detalleApi()],
+    ])('no se ofrece %s', async (_caso, detalle) => {
+      simularApiDocumentos(fetchMock, { detalle });
+      montar();
+      await screen.findByText('INFORME-KALLPA-014-2026');
+      expect(screen.queryByRole('button', { name: 'Marcar como enviado' })).toBeNull();
+    });
+
+    it('sin permiso de gestión no se ofrece', async () => {
+      simularApiDocumentos(fetchMock, { detalle: conPdf() });
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <DocumentoDetailPage id={ID_DOC} rol={'TECNICO_OPERADOR' as never} onVolver={onVolver} guardarArchivo={guardar} />
+        </QueryClientProvider>,
+      );
+      await screen.findByText('Generado');
+      expect(screen.queryByRole('button', { name: 'Marcar como enviado' })).toBeNull();
+    });
+  });
 });

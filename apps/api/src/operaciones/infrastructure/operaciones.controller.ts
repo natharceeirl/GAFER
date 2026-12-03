@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   BadRequestException,
   Get,
+  Inject,
   Param,
   ParseUUIDPipe,
   Post,
@@ -32,6 +33,9 @@ import {
   SincronizarLoteDto,
   SolicitudCorreccionDto,
 } from './dto/operaciones.dto';
+import type { ObservacionInspeccion } from '@gafer/contracts';
+import { Inspeccion } from '../domain/inspeccion';
+import { OBSERVACION_INSPECCION, ObservacionInspeccionPort } from '../domain/ports/observacion-inspeccion.port';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { UsuarioActual } from '../../auth/infrastructure/decorators/usuario-actual.decorator';
 import { TokenPayload } from '../../auth/domain/ports/token.service.port';
@@ -67,7 +71,22 @@ export class OperacionesController {
     private readonly auditoriaService?: AuditoriaService,
     @Optional()
     private readonly sincronizarInspeccion?: SincronizarInspeccionUseCase,
+    @Optional()
+    @Inject(OBSERVACION_INSPECCION)
+    private readonly observaciones?: ObservacionInspeccionPort,
   ) {}
+
+  /** GAF-48: motivo de la devolución de las inspecciones OBSERVADO (las demás no figuran en el mapa). */
+  private async observacionesDe(inspecciones: Inspeccion[]): Promise<Map<string, ObservacionInspeccion>> {
+    const observadas = inspecciones.filter((i) => i.getEstado() === 'OBSERVADO').map((i) => i.id);
+    if (!this.observaciones || observadas.length === 0) return new Map();
+    return this.observaciones.observacionesDe(observadas);
+  }
+
+  /** `null` salvo que la inspección esté OBSERVADO (devuelta al técnico). */
+  private async observacionDe(inspeccion: Inspeccion): Promise<ObservacionInspeccion | null> {
+    return (await this.observacionesDe([inspeccion])).get(inspeccion.id) ?? null;
+  }
 
   @Post()
   @Roles('ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR')
@@ -140,6 +159,7 @@ export class OperacionesController {
       horaFin: inspeccion.horaFin,
       tecnicosParticipantes: inspeccion.tecnicosParticipantes,
       snapshotCatalogos: inspeccion.getSnapshot(),
+      observacion: await this.observacionDe(inspeccion),
     };
   }
 
@@ -159,8 +179,10 @@ export class OperacionesController {
         ? await this.obtenerInspeccion.ejecutarPorTecnico(user.id)
         : await this.obtenerInspeccion.ejecutarTodas();
 
-    return inspecciones
-      .filter((insp) => insp.getEstado() === 'CERRADO')
+    // Cerradas, y las devueltas al técnico para corregir (OBSERVADO, GAF-48) con el motivo de la devolución.
+    const visibles = inspecciones.filter((insp) => insp.getEstado() === 'CERRADO' || insp.getEstado() === 'OBSERVADO');
+    const observaciones = await this.observacionesDe(visibles);
+    return visibles
       .map((insp) => {
         const snapshotCompleto = insp.getSnapshot();
         const snapshot =
@@ -187,6 +209,7 @@ export class OperacionesController {
           tecnicosParticipantes: insp.tecnicosParticipantes,
           snapshotCatalogos: snapshot,
           puedeSolicitarCorreccion: insp.getEstado() === 'CERRADO',
+          observacion: observaciones.get(insp.id) ?? null,
           ...(clienteRazonSocial ? { clienteRazonSocial } : {}),
           ...(sedeNombre ? { sedeNombre } : {}),
           ...(servicioTipo ? { servicioTipo } : {}),
@@ -222,6 +245,7 @@ export class OperacionesController {
       horaFin: inspeccion.horaFin,
       tecnicosParticipantes: inspeccion.tecnicosParticipantes,
       snapshotCatalogos: inspeccion.getSnapshot(),
+      observacion: await this.observacionDe(inspeccion),
     };
   }
 

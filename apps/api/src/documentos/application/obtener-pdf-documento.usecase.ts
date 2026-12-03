@@ -6,6 +6,9 @@ import { ALMACEN_PDF, AlmacenPdfPort } from '../domain/ports/pdf.ports';
 export interface PdfDescargable {
   contenido: Buffer;
   nombreArchivo: string;
+  codigo: string;
+  /** Huella SHA-256 (hex) verificada de los bytes que se entregan. */
+  sha256: string;
 }
 
 /** El PDF almacenado no es el que se emitió: nunca se sirve, y quien llama debe dejar constancia. */
@@ -58,6 +61,6 @@ export class ObtenerPdfDocumentoUseCase {
         `El PDF almacenado del documento ${documento.codigo} no coincide con su huella SHA-256 registrada: el archivo fue alterado o está corrupto y no se entrega`,
       );
     }
-    return { contenido, nombreArchivo: `${documento.codigo}.pdf` };
+    return { contenido, nombreArchivo: `${documento.codigo}.pdf`, codigo: documento.codigo, sha256: huellaActual };
   }
 }

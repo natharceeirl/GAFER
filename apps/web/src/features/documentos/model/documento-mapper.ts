@@ -119,6 +119,21 @@ export function puedeGestionarPdf(rol: string): boolean {
   return rol === 'ADMINISTRADOR' || rol === 'SUPERVISOR';
 }
 
+/** Observar y marcar como enviado: Administrador y Supervisor (el API lo exige igual). */
+export function puedeRevisarDocumento(rol: string): boolean {
+  return rol === 'ADMINISTRADOR' || rol === 'SUPERVISOR';
+}
+
+/** La observación más reciente del historial (GAF-48), o `null` si nunca se observó. */
+export function ultimaObservacion(historial: EventoHistorial[]): EventoHistorial | null {
+  return [...historial].reverse().find((e) => e.estadoNuevo === 'OBSERVADO') ?? null;
+}
+
+/** Se marca como enviado al cliente (GAF-52) un documento aprobado cuyo PDF ya está emitido. */
+export function puedeMarcarEnviado(estado: EstadoDocumento, pdf: PdfApi): boolean {
+  return estado === 'APROBADO' && pdf.estado === 'GENERADO';
+}
+
 /** El PDF solo se genera para documentos aprobados o ya enviados al cliente. */
 export function puedeGenerarPdf(estado: EstadoDocumento): boolean {
   return estado === 'APROBADO' || estado === 'ENVIADO';

@@ -30,6 +30,8 @@ import { DocumentosModule } from '../documentos/documentos.module';
 import { EmitirInformeInspeccionUseCase } from '../documentos/application/emitir-informe-inspeccion.usecase';
 import { TRANSACCION } from '../documentos/domain/ports/transaccion.port';
 import { INFORME_INSPECCION, TRANSACCION_CIERRE } from './domain/ports/informe-inspeccion.port';
+import { ConsultarObservacionesInspeccionUseCase } from '../documentos/application/consultar-observaciones-inspeccion.usecase';
+import { OBSERVACION_INSPECCION } from './domain/ports/observacion-inspeccion.port';
 
 @Module({
   imports: [MantenimientoModule, MapaMurinoModule, DocumentosModule],
@@ -56,6 +58,8 @@ import { INFORME_INSPECCION, TRANSACCION_CIERRE } from './domain/ports/informe-i
     // Cerrar la inspección emite su informe para revisión (GAF-47), en la misma transacción.
     { provide: INFORME_INSPECCION, useExisting: EmitirInformeInspeccionUseCase },
     { provide: TRANSACCION_CIERRE, useExisting: TRANSACCION },
+    // El técnico ve por qué se le devolvió la inspección (GAF-48): lo sabe el historial del informe.
+    { provide: OBSERVACION_INSPECCION, useExisting: ConsultarObservacionesInspeccionUseCase },
   ],
   exports: [
     RegistrarInspeccionUseCase,

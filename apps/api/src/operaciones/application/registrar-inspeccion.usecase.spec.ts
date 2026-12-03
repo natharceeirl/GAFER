@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { RegistrarInspeccionUseCase } from './registrar-inspeccion.usecase';
 import { InspeccionRepositoryMemory } from '../infrastructure/inspeccion.repository.memory';
+import { Inspeccion } from '../domain/inspeccion';
 
 const SERVICIO = '22222222-2222-4222-8222-222222222221';
 const TECNICO = { id: '33333333-3333-4333-8333-333333333331', nombre: 'Juan Perez' };
@@ -60,6 +61,27 @@ describe('RegistrarInspeccionUseCase', () => {
       const segunda = await usecase.ejecutar(SERVICIO, { visitaId: V2 });
       expect(segunda.id).not.toBe(primera.id);
       expect(segunda.visitaId).toBe(V2);
+    });
+
+    it('la visita cuya inspección se devolvió al técnico (OBSERVADO, GAF-48) la retoma: misma inspección, sin abrir otra', async () => {
+      const primera = await usecase.ejecutar(SERVICIO, { visitaId: V1, participante: TECNICO });
+      await repo.guardar(
+        new Inspeccion({
+          id: primera.id,
+          servicioId: SERVICIO,
+          visitaId: V1,
+          codigoInspeccion: primera.codigoInspeccion,
+          fechaEjecucion: primera.fechaEjecucion,
+          estado: 'OBSERVADO',
+          tecnicosParticipantes: [TECNICO],
+        }),
+      );
+
+      const retomada = await usecase.ejecutar(SERVICIO, { visitaId: V1, participante: OTRO });
+
+      expect(retomada.id).toBe(primera.id);
+      expect(retomada.getEstado()).toBe('OBSERVADO');
+      expect((await repo.buscarPorId(primera.id))!.tecnicosParticipantes).toEqual([TECNICO, OTRO]);
     });
 
     it('vincula a la visita un borrador abierto sin visita', async () => {

@@ -1,6 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { DocumentoDetalleSchema, DocumentoResumenSchema, DocumentoSchema, EstadoDocumentoSchema } from './documento';
+import {
+  DocumentoDetalleSchema,
+  DocumentoResumenSchema,
+  DocumentoSchema,
+  EstadoDocumentoSchema,
+  MOTIVO_OBSERVACION_MINIMO,
+  TransicionDocumentoSchema,
+} from './documento';
 import { esperarFallaEn } from './pruebas';
+
+describe('TransicionDocumentoSchema (GAF-48: observar exige motivo)', () => {
+  it('aprobar o enviar no exige motivo', () => {
+    expect(TransicionDocumentoSchema.safeParse({ nuevoEstado: 'APROBADO' }).success).toBe(true);
+    expect(TransicionDocumentoSchema.safeParse({ nuevoEstado: 'ENVIADO' }).success).toBe(true);
+  });
+  it('observar sin motivo falla por el campo motivo', () => {
+    esperarFallaEn(TransicionDocumentoSchema, { nuevoEstado: 'OBSERVADO' }, 'motivo');
+  });
+  it('observar con un motivo demasiado corto (sin contar espacios) falla por motivo', () => {
+    esperarFallaEn(TransicionDocumentoSchema, { nuevoEstado: 'OBSERVADO', motivo: `  ${'x'.repeat(MOTIVO_OBSERVACION_MINIMO - 1)}  ` }, 'motivo');
+  });
+  it('observar con un motivo suficiente lo acepta recortado', () => {
+    const res = TransicionDocumentoSchema.safeParse({ nuevoEstado: 'OBSERVADO', motivo: '  Falta la firma del cliente  ' });
+    expect(res.success && res.data.motivo).toBe('Falta la firma del cliente');
+  });
+  it('el motivo no supera 500 caracteres', () => {
+    esperarFallaEn(TransicionDocumentoSchema, { nuevoEstado: 'APROBADO', motivo: 'x'.repeat(501) }, 'motivo');
+  });
+  it('rechaza un estado desconocido por nuevoEstado', () => {
+    esperarFallaEn(TransicionDocumentoSchema, { nuevoEstado: 'PENDIENTE' }, 'nuevoEstado');
+  });
+});
 
 describe('DocumentoSchema (contrato original)', () => {
   it('sigue aceptando la forma original', () => {

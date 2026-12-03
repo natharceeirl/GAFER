@@ -6,6 +6,7 @@ import {
   EstadoInspeccionSchema,
   InspeccionRegistradaSchema,
   InspeccionSchema,
+  ObservacionInspeccionSchema,
   PorcentajeConsumoSchema,
   SolicitudCorreccionSchema,
   ResumenServicioTecnicoSchema,
@@ -154,5 +155,38 @@ describe('ResumenServicioTecnicoSchema (GAF-104)', () => {
     esperarFallaEn(ResumenServicioTecnicoSchema, { ...base, horaInicio: '08:30:00' }, 'horaInicio');
     esperarFallaEn(ResumenServicioTecnicoSchema, { ...base, horaFin: '10:15:00' }, 'horaFin');
     expect(ResumenServicioTecnicoSchema.safeParse({ ...base, horaInicio: null, horaFin: null }).success).toBe(true);
+  });
+});
+
+describe('ObservacionInspeccionSchema (GAF-48: devolución al técnico)', () => {
+  const observacion = {
+    motivo: 'Falta la foto de la estación 12',
+    fecha: '2026-12-02T15:30:00.000Z',
+    autor: { usuario: 'SUP.UNO', rol: 'SUPERVISOR' },
+    documentoId: '44444444-4444-4444-8444-444444444444',
+    documentoCodigo: 'INFORME-KALLPA-001-2026',
+  };
+  it('acepta una observación completa', () => expect(ObservacionInspeccionSchema.safeParse(observacion).success).toBe(true));
+  it('rechaza un motivo vacío y una fecha que no es ISO 8601', () => {
+    esperarFallaEn(ObservacionInspeccionSchema, { ...observacion, motivo: '' }, 'motivo');
+    esperarFallaEn(ObservacionInspeccionSchema, { ...observacion, fecha: '02/12/2026' }, 'fecha');
+  });
+  it('la inspección y el resumen del técnico la llevan como campo opcional y anulable (compatible hacia atrás)', () => {
+    expect(InspeccionSchema.safeParse({ ...inspeccion, estado: 'OBSERVADO', observacion }).success).toBe(true);
+    expect(InspeccionSchema.safeParse({ ...inspeccion, observacion: null }).success).toBe(true);
+    expect(InspeccionSchema.safeParse(inspeccion).success).toBe(true);
+    esperarFallaEn(InspeccionSchema, { ...inspeccion, observacion: { ...observacion, motivo: '' } }, 'observacion.motivo');
+    const resumen = {
+      id,
+      servicioId: '22222222-2222-2222-2222-222222222222',
+      codigoInspeccion: 'GAFER-2026-KALLPA-001',
+      estado: 'OBSERVADO',
+      versionSync: 3,
+      fechaEjecucion: '2026-09-28',
+      tecnicosParticipantes: [],
+      puedeSolicitarCorreccion: false,
+      observacion,
+    };
+    expect(ResumenServicioTecnicoSchema.safeParse(resumen).success).toBe(true);
   });
 });

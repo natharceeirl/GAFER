@@ -36,6 +36,20 @@ export const TecnicoParticipanteSchema = z.object({
 });
 export type TecnicoParticipante = z.infer<typeof TecnicoParticipanteSchema>;
 
+/**
+ * GAF-48 — por qué el Supervisor devolvió la inspección al técnico: la última observación de su informe. La lleva la
+ * inspección mientras está OBSERVADO (corrigiéndose); en cualquier otro estado es `null`.
+ */
+export const ObservacionInspeccionSchema = z.object({
+  motivo: z.string().min(1),
+  /** ISO 8601 con hora. */
+  fecha: z.string().datetime({ offset: true }),
+  autor: z.object({ usuario: z.string().min(1), rol: z.string().min(1) }),
+  documentoId: z.string().uuid(),
+  documentoCodigo: z.string().min(1),
+});
+export type ObservacionInspeccion = z.infer<typeof ObservacionInspeccionSchema>;
+
 export const InspeccionSchema = z.object({
   id: z.string().uuid(),
   servicioId: z.string().uuid(),
@@ -50,8 +64,10 @@ export const InspeccionSchema = z.object({
   tecnicosParticipantes: z.array(TecnicoParticipanteSchema),
   /** Foto inmutable de catálogos e insumos al cerrar la inspección (Spec §13). */
   snapshotCatalogos: z.record(z.unknown()),
+  /** GAF-48: motivo de la devolución mientras la inspección está OBSERVADO; `null` en otro estado. */
+  observacion: ObservacionInspeccionSchema.nullish(),
 });
-export type Inspeccion = z.infer<typeof InspeccionSchema>;
+export type Inspeccion =z.infer<typeof InspeccionSchema>;
 
 /** Insumo aplicado, tal como se declara al cerrar la inspección. */
 export const ConsumoInsumoSchema = z.object({
@@ -106,5 +122,7 @@ export const ResumenServicioTecnicoSchema = z.object({
   sedeNombre: z.string().optional(),
   servicioTipo: z.string().optional(),
   snapshotCatalogos: z.record(z.unknown()).optional(),
+  /** GAF-48: motivo de la devolución mientras la inspección está OBSERVADO; `null` en otro estado. */
+  observacion: ObservacionInspeccionSchema.nullish(),
 });
 export type ResumenServicioTecnico = z.infer<typeof ResumenServicioTecnicoSchema>;

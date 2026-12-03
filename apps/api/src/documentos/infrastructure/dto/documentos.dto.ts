@@ -1,4 +1,4 @@
-import { EstadoDocumentoSchema, TipoDocumentoSchema } from '@gafer/contracts';
+import { EstadoDocumentoSchema, TipoDocumentoSchema, TransicionDocumentoSchema } from '@gafer/contracts';
 import { z } from 'zod';
 import { createZodDtoDocumentado } from '../../../shared/infrastructure/dto/zod-dto-documentado';
 
@@ -27,10 +27,8 @@ export const CrearDocumentoSchema = z.object({
     ),
 });
 
-export const TransicionarDocumentoSchema = z.object({
-  nuevoEstado: estadoLegible.describe('Estado al que pasa el documento'),
-  motivo: z.string().trim().max(500, 'El motivo no puede superar 500 caracteres').optional().describe('Motivo de la transición'),
-});
+/** GAF-48: observar exige motivo (el contrato lo valida y nombra el campo `motivo` en el 400). */
+export const TransicionarDocumentoSchema = TransicionDocumentoSchema;
 
 export const ListarDocumentosQuerySchema = z.object({
   estado: estadoLegible.optional().describe('Filtra por estado; la cola de revisión es ENVIADO_A_REVISION'),

@@ -127,6 +127,22 @@
   resize: vertical;
 }
 
+.documento-confirmacion__titulo {
+  margin: 0;
+  font-weight: 800;
+}
+
+.documento-observacion {
+  padding: 12px 16px;
+  border-left: 4px solid var(--gf-naranja-ink);
+  background: var(--gf-naranja);
+  border-radius: var(--gf-radius);
+}
+.documento-seccion .documento-observacion__motivo {
+  color: var(--gf-naranja-ink);
+  font-weight: 600;
+}
+
 .documento-volver {
   border: none;
   background: none;

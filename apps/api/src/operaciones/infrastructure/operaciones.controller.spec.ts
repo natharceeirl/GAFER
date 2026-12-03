@@ -465,4 +465,55 @@ describe('OperacionesController', () => {
       );
     });
   });
+
+  describe('GAF-48: inspección devuelta al técnico (OBSERVADO)', () => {
+    const observacion = {
+      motivo: 'Falta la foto de la estación 12',
+      fecha: '2026-12-02T15:30:00.000Z',
+      autor: { usuario: 'SUP.UNO', rol: 'SUPERVISOR' },
+      documentoId: '55555555-5555-4555-8555-555555555555',
+      documentoCodigo: 'INFORME-KALLPA-001-2026',
+    };
+    const inspeccionEn = (id: string, estado: 'CERRADO' | 'OBSERVADO') =>
+      new Inspeccion({
+        id,
+        servicioId: SRV_1_UUID,
+        codigoInspeccion: `GAFER-${id.slice(-3)}`,
+        fechaEjecucion: '2026-11-03',
+        estado,
+        versionSync: 3,
+        tecnicosParticipantes: [{ id: TEC_UUID, nombre: 'Juan Perez' }],
+      });
+    let observaciones: { observacionesDe: jest.Mock };
+
+    beforeEach(() => {
+      observaciones = { observacionesDe: jest.fn(async (ids: string[]) => new Map(ids.includes(INSP_2_UUID) ? [[INSP_2_UUID, observacion]] : [])) };
+      controller = new OperacionesController(mockRegistrar, mockCerrar, mockObtener, mockAuditoria, undefined, observaciones);
+    });
+
+    it('mis-servicios lista también las observadas, con el motivo; las cerradas llevan observacion null', async () => {
+      mockObtener.ejecutarPorTecnico.mockResolvedValue([inspeccionEn(INSP_1_UUID, 'CERRADO'), inspeccionEn(INSP_2_UUID, 'OBSERVADO')]);
+
+      const res = await controller.listarMisServicios(usuarioTecnico);
+
+      expect(observaciones.observacionesDe).toHaveBeenCalledWith([INSP_2_UUID]);
+      expect(res.map((r) => ResumenServicioTecnicoSchema.parse(r))).toEqual([
+        expect.objectContaining({ id: INSP_1_UUID, estado: 'CERRADO', observacion: null, puedeSolicitarCorreccion: true }),
+        expect.objectContaining({ id: INSP_2_UUID, estado: 'OBSERVADO', observacion, puedeSolicitarCorreccion: false }),
+      ]);
+    });
+
+    it('el detalle por ID de una inspección observada trae el motivo', async () => {
+      mockObtener.ejecutarPorId.mockResolvedValue(inspeccionEn(INSP_2_UUID, 'OBSERVADO'));
+      const res = await controller.obtenerPorId(INSP_2_UUID, usuarioTecnico);
+      expect(res).toMatchObject({ estado: 'OBSERVADO', observacion });
+    });
+
+    it('el detalle de una inspección cerrada no consulta observaciones y trae observacion null', async () => {
+      mockObtener.ejecutarPorId.mockResolvedValue(inspeccionEn(INSP_1_UUID, 'CERRADO'));
+      const res = await controller.obtenerPorId(INSP_1_UUID, usuarioTecnico);
+      expect(res.observacion).toBeNull();
+      expect(observaciones.observacionesDe).not.toHaveBeenCalled();
+    });
+  });
 });

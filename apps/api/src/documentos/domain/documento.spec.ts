@@ -19,10 +19,27 @@ describe('Documento - flujo de aprobación', () => {
     const doc = new Documento('d2', 'c1', 2);
     doc.transicionarA('CERRADO');
     doc.transicionarA('ENVIADO_A_REVISION');
-    doc.transicionarA('OBSERVADO');
+    doc.transicionarA('OBSERVADO', undefined, 'Falta la firma del cliente');
     doc.transicionarA('ENVIADO_A_REVISION');
     doc.transicionarA('APROBADO');
     expect(doc.getEstado()).toBe('APROBADO');
+  });
+
+  it('observar exige un motivo (GAF-48): sin él no cambia de estado', () => {
+    const doc = new Documento('d5', 'c1', 5, { estado: 'ENVIADO_A_REVISION' });
+    expect(() => doc.transicionarA('OBSERVADO')).toThrow('El motivo es obligatorio para observar el documento');
+    expect(() => doc.transicionarA('OBSERVADO', undefined, '   ')).toThrow('El motivo es obligatorio para observar el documento');
+    expect(doc.getEstado()).toBe('ENVIADO_A_REVISION');
+    expect(doc.vaciarTransicionesPendientes()).toEqual([]);
+  });
+
+  it('la observación queda en el historial con su motivo', () => {
+    const doc = new Documento('d6', 'c1', 6, { estado: 'ENVIADO_A_REVISION' });
+    const actor = { id: 'u1', usuario: 'SUP.UNO', rol: 'SUPERVISOR' };
+    doc.transicionarA('OBSERVADO', actor, 'Falta la foto de la estación 12');
+    expect(doc.vaciarTransicionesPendientes()).toEqual([
+      expect.objectContaining({ estadoAnterior: 'ENVIADO_A_REVISION', estadoNuevo: 'OBSERVADO', actor, motivo: 'Falta la foto de la estación 12' }),
+    ]);
   });
 
   it('rechaza transiciones que se saltan pasos', () => {

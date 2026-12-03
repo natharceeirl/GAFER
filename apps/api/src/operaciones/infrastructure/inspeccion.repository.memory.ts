@@ -41,13 +41,13 @@ export class InspeccionRepositoryMemory implements InspeccionRepository {
 
   async agregarParticipante(inspeccionId: string, tecnico: { id: string; nombre: string }): Promise<void> {
     const inspeccion = this.store.get(inspeccionId);
-    if (inspeccion && inspeccion.getEstado() === 'BORRADOR') inspeccion.agregarParticipante(tecnico);
+    if (inspeccion?.esEditable()) inspeccion.agregarParticipante(tecnico);
   }
 
   async listarPorTecnico(tecnicoId: string): Promise<Inspeccion[]> {
     const res: Inspeccion[] = [];
     for (const inspeccion of this.store.values()) {
-      if (inspeccion.getEstado() !== 'CERRADO') {
+      if (!['CERRADO', 'OBSERVADO'].includes(inspeccion.getEstado())) {
         continue;
       }
       const participa = inspeccion.tecnicosParticipantes.some((t) => t.id === tecnicoId);
@@ -59,6 +59,6 @@ export class InspeccionRepositoryMemory implements InspeccionRepository {
   }
 
   async listarTodas(): Promise<Inspeccion[]> {
-    return Array.from(this.store.values()).filter((i) => i.getEstado() === 'CERRADO');
+    return Array.from(this.store.values()).filter((i) => ['CERRADO', 'OBSERVADO'].includes(i.getEstado()));
   }
 }
