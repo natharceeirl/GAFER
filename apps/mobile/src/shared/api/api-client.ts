@@ -39,6 +39,16 @@ export class UsuarioInactivoError extends ApiError {
   }
 }
 
+export const MENSAJE_SESION_VENCIDA = 'Su sesión venció. Inicie sesión nuevamente cuando tenga señal.';
+
+/** El servidor rechazó el token (401): la sesión de 8 horas venció. Los datos locales se conservan. */
+export class SesionVencidaError extends ApiError {
+  constructor(mensaje = MENSAJE_SESION_VENCIDA) {
+    super(mensaje, 401);
+    this.name = 'SesionVencidaError';
+  }
+}
+
 export class ErrorDeConexion extends Error {
   constructor(mensaje = 'Sin conexión con el servidor. Verifique su red.') {
     super(mensaje);
@@ -190,6 +200,7 @@ export class MobileApiClient {
     }
 
     if (!response.ok) {
+      if (response.status === 401) throw new SesionVencidaError();
       let errorData: any = null;
       try {
         errorData = await response.json();
@@ -285,6 +296,7 @@ export class MobileApiClient {
     }
 
     if (!response.ok) {
+      if (response.status === 401) throw new SesionVencidaError();
       let errorData: any = null;
       try {
         errorData = await response.json();
@@ -329,6 +341,7 @@ export class MobileApiClient {
       clearTimeout(timeoutId);
     }
     if (!response.ok) {
+      if (response.status === 401) throw new SesionVencidaError();
       let errorData: any = null;
       try {
         errorData = await response.json();
@@ -345,10 +358,12 @@ export class MobileApiClient {
   /**
    * Devuelve la inspección del servidor para un servicio, creándola si todavía no existe.
    * Si la inspección ya está cerrada no se crea otra: se informa el estado para que el teléfono la bloquee.
+   * Con `visitaId` (visita programada) busca y crea la inspección de esa visita.
    */
   async asegurarInspeccion(
     servicioId: string,
     token?: string,
+    visitaId?: string | null,
   ): Promise<{ id: string; estado: string }> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -361,6 +376,7 @@ export class MobileApiClient {
         throw new ErrorDeConexion(`No se pudo conectar con ${this.activeBaseUrl}`);
       }
       if (!response.ok) {
+        if (response.status === 401) throw new SesionVencidaError();
         let errorData: any = null;
         try {
           errorData = await response.json();
@@ -381,10 +397,16 @@ export class MobileApiClient {
     };
 
     const base = `${this.activeBaseUrl}/api/operaciones/inspecciones`;
-    const existente = await llamar(`${base}?servicioId=${encodeURIComponent(servicioId)}`, { method: 'GET' });
+    // Con visita programada la inspección queda ligada a ella; la atención en sede sin visita usa solo el servicio.
+    const consulta =
+      `servicioId=${encodeURIComponent(servicioId)}` + (visitaId ? `&visitaId=${encodeURIComponent(visitaId)}` : '');
+    const existente = await llamar(`${base}?${consulta}`, { method: 'GET' });
     if (existente?.id) return { id: existente.id, estado: existente.estado };
 
-    const creada = await llamar(base, { method: 'POST', body: JSON.stringify({ servicioId }) });
+    const creada = await llamar(base, {
+      method: 'POST',
+      body: JSON.stringify(visitaId ? { servicioId, visitaId } : { servicioId }),
+    });
     if (!creada?.id) throw new ApiError('Respuesta inválida al crear la inspección', 502);
     return { id: creada.id, estado: creada.estado };
   }
@@ -408,6 +430,7 @@ export class MobileApiClient {
       clearTimeout(timeoutId);
     }
     if (!response.ok) {
+      if (response.status === 401) throw new SesionVencidaError();
       let errorData: any = null;
       try {
         errorData = await response.json();
@@ -441,6 +464,7 @@ export class MobileApiClient {
       clearTimeout(timeoutId);
     }
     if (!response.ok) {
+      if (response.status === 401) throw new SesionVencidaError();
       let errorData: any = null;
       try {
         errorData = await response.json();
@@ -479,6 +503,7 @@ export class MobileApiClient {
       throw new ErrorDeConexion(`No se pudo conectar para solicitar la subida en ${this.activeBaseUrl}`);
     }
     if (!response.ok) {
+      if (response.status === 401) throw new SesionVencidaError();
       let errorData: any = null;
       try {
         errorData = await response.json();
@@ -496,6 +521,77 @@ export class MobileApiClient {
     return { key: datos.key ?? key, uploadUrl: datos.uploadUrl };
   }
 
+  /**
+   * Cierra la inspección en el servidor (POST /api/operaciones/inspecciones/:id/cerrar): congela el snapshot y emite
+   * el informe a revisión. Un 409 significa que ya estaba cerrada (por ejemplo, un reintento tras perder la respuesta)
+   * y se trata como éxito. Un 403 indica que el técnico no participa en la inspección.
+   */
+  async cerrarInspeccion(
+    inspeccionId: string,
+    token?: string,
+  ): Promise<{ estado: string; yaEstabaCerrada: boolean }> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    let response: Response;
+    try {
+      response = await this.fetchFn(
+        `${this.activeBaseUrl}/api/operaciones/inspecciones/${encodeURIComponent(inspeccionId)}/cerrar`,
+        { method: 'POST', headers, body: JSON.stringify({}) },
+      );
+    } catch {
+      throw new ErrorDeConexion(`No se pudo conectar para cerrar el servicio en ${this.activeBaseUrl}`);
+    }
+    if (response.status === 409) return { estado: 'CERRADO', yaEstabaCerrada: true };
+    if (!response.ok) {
+      if (response.status === 401) throw new SesionVencidaError();
+      let errorData: any = null;
+      try {
+        errorData = await response.json();
+      } catch {
+        // sin cuerpo JSON
+      }
+      throw new ApiError(
+        errorData?.message || `Error al cerrar el servicio (${response.status})`,
+        response.status,
+        errorData,
+      );
+    }
+    let datos: { estado?: string } | null = null;
+    try {
+      datos = (await response.json()) as { estado?: string } | null;
+    } catch {
+      // sin cuerpo JSON: el 2xx basta
+    }
+    return { estado: datos?.estado ?? 'CERRADO', yaEstabaCerrada: false };
+  }
+
+  /**
+   * Confirma al servidor que la evidencia ya está en el almacenamiento (POST /api/mantenimiento/storage/evidencias/confirmar).
+   * Devuelve false con 409: el servidor aún no la encuentra y se vuelve a confirmar en otra pasada.
+   */
+  async confirmarEvidencia(key: string, token?: string): Promise<boolean> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    let response: Response;
+    try {
+      response = await this.fetchFn(`${this.activeBaseUrl}/api/mantenimiento/storage/evidencias/confirmar`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ key }),
+      });
+    } catch {
+      throw new ErrorDeConexion(`No se pudo conectar para confirmar la evidencia en ${this.activeBaseUrl}`);
+    }
+    if (response.status === 409) return false;
+    if (!response.ok) {
+      if (response.status === 401) throw new SesionVencidaError();
+      throw new ApiError(`Error al confirmar la evidencia (${response.status})`, response.status);
+    }
+    return true;
+  }
+
   /** Sube los bytes a la URL prefirmada (PUT directo al almacenamiento). */
   async subirAUrlPrefirmada(uploadUrl: string, bytes: Uint8Array, contentType: string): Promise<void> {
     let response: Response;
@@ -509,6 +605,7 @@ export class MobileApiClient {
       throw new ErrorDeConexion('No se pudo subir el archivo al almacenamiento.');
     }
     if (!response.ok) {
+      // La URL prefirmada no usa el token de sesión: un rechazo aquí no significa que la sesión venció.
       throw new ApiError(`El almacenamiento rechazó la subida (${response.status})`, response.status);
     }
   }

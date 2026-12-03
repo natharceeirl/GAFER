@@ -5,6 +5,8 @@ import {
   UsuarioInactivoError,
   ErrorDeConexion,
   ApiError,
+  SesionVencidaError,
+  MENSAJE_SESION_VENCIDA,
 } from './api-client';
 
 describe('MobileApiClient', () => {
@@ -315,5 +317,90 @@ describe('MobileApiClient', () => {
       const caido = new MobileApiClient('http://s', vi.fn().mockRejectedValue(new Error('x')) as any);
       await expect(caido.obtenerSedesActivas()).rejects.toBeInstanceOf(ErrorDeConexion);
     });
+  });
+});
+
+describe('MobileApiClient: cierre, visita, evidencias y sesión vencida', () => {
+  const URL = 'http://api.test';
+  const SERVICIO = '11111111-2222-4333-8444-555555555555';
+  const VISITA = '66666666-2222-4333-8444-555555555555';
+  const INSPECCION = '99999999-8888-4777-8666-555555555555';
+  const resp = (body: unknown, status = 200) =>
+    ({ ok: status < 400, status, statusText: String(status), json: async () => body }) as Response;
+
+  it('asegurarInspeccion busca y crea la inspección ligada a la visita atendida', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(resp(null))
+      .mockResolvedValueOnce(resp({ id: INSPECCION, estado: 'BORRADOR' }, 201));
+    const cliente = new MobileApiClient(URL, fetchFn as unknown as typeof fetch);
+
+    expect(await cliente.asegurarInspeccion(SERVICIO, 'tok', VISITA)).toEqual({ id: INSPECCION, estado: 'BORRADOR' });
+
+    expect(fetchFn.mock.calls[0][0]).toBe(
+      `${URL}/api/operaciones/inspecciones?servicioId=${SERVICIO}&visitaId=${VISITA}`,
+    );
+    expect(JSON.parse(fetchFn.mock.calls[1][1].body)).toEqual({ servicioId: SERVICIO, visitaId: VISITA });
+  });
+
+  it('asegurarInspeccion sin visita (atención en sede) envía solo el servicio', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(resp(null))
+      .mockResolvedValueOnce(resp({ id: INSPECCION, estado: 'BORRADOR' }, 201));
+    const cliente = new MobileApiClient(URL, fetchFn as unknown as typeof fetch);
+    await cliente.asegurarInspeccion(SERVICIO, 'tok', null);
+    expect(fetchFn.mock.calls[0][0]).toBe(`${URL}/api/operaciones/inspecciones?servicioId=${SERVICIO}`);
+    expect(JSON.parse(fetchFn.mock.calls[1][1].body)).toEqual({ servicioId: SERVICIO });
+  });
+
+  it('cerrarInspeccion hace POST /cerrar con el token y devuelve el estado', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(resp({ id: INSPECCION, estado: 'CERRADO' }, 201));
+    const cliente = new MobileApiClient(URL, fetchFn as unknown as typeof fetch);
+
+    expect(await cliente.cerrarInspeccion(INSPECCION, 'tok')).toEqual({ estado: 'CERRADO', yaEstabaCerrada: false });
+
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(`${URL}/api/operaciones/inspecciones/${INSPECCION}/cerrar`);
+    expect(init.method).toBe('POST');
+    expect(init.headers.Authorization).toBe('Bearer tok');
+    expect(JSON.parse(init.body)).toEqual({});
+  });
+
+  it('cerrarInspeccion trata el 409 (ya cerrada) como éxito', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(resp({ message: 'La inspección ya está cerrada' }, 409));
+    const cliente = new MobileApiClient(URL, fetchFn as unknown as typeof fetch);
+    expect(await cliente.cerrarInspeccion(INSPECCION, 'tok')).toEqual({ estado: 'CERRADO', yaEstabaCerrada: true });
+  });
+
+  it('cerrarInspeccion con 403 informa que solo un técnico participante puede cerrar', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(resp({ message: 'No tiene permisos' }, 403));
+    const cliente = new MobileApiClient(URL, fetchFn as unknown as typeof fetch);
+    await expect(cliente.cerrarInspeccion(INSPECCION, 'tok')).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it('un 401 en llamadas con sesión lanza SesionVencidaError con un mensaje claro', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(resp({ message: 'Unauthorized' }, 401));
+    const cliente = new MobileApiClient(URL, fetchFn as unknown as typeof fetch);
+
+    await expect(cliente.cerrarInspeccion(INSPECCION, 'tok')).rejects.toBeInstanceOf(SesionVencidaError);
+    await expect(cliente.asegurarInspeccion(SERVICIO, 'tok')).rejects.toBeInstanceOf(SesionVencidaError);
+    await expect(cliente.solicitarUrlSubida('k', 'image/jpeg', 'tok')).rejects.toBeInstanceOf(SesionVencidaError);
+    await expect(cliente.obtenerMisServicios('tok')).rejects.toThrow(MENSAJE_SESION_VENCIDA);
+    expect(MENSAJE_SESION_VENCIDA).toBe('Su sesión venció. Inicie sesión nuevamente cuando tenga señal.');
+  });
+
+  it('confirmarEvidencia: 201 confirma, 409 indica que aún no está en el almacenamiento', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(resp({ key: 'k' }, 201))
+      .mockResolvedValueOnce(resp({ message: 'no existe' }, 409));
+    const cliente = new MobileApiClient(URL, fetchFn as unknown as typeof fetch);
+
+    expect(await cliente.confirmarEvidencia('inspections/INS_x/photos/PH_y.jpg', 'tok')).toBe(true);
+    expect(await cliente.confirmarEvidencia('inspections/INS_x/photos/PH_y.jpg', 'tok')).toBe(false);
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(`${URL}/api/mantenimiento/storage/evidencias/confirmar`);
+    expect(JSON.parse(init.body)).toEqual({ key: 'inspections/INS_x/photos/PH_y.jpg' });
   });
 });
