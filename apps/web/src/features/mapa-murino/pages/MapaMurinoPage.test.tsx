@@ -122,6 +122,84 @@ describe('MapaMurinoPage', () => {
     expect(within(resumen).getByText('Estaciones').nextSibling).toHaveTextContent('1');
   });
 
+  it('al seleccionar una estación muestra sus últimas 3 inspecciones con cebo, cantidad, estado físico y observaciones (§5.6)', async () => {
+    const inspeccion = (fecha: string, extra: object = {}) => ({
+      fecha,
+      tipoCebo: 'Bloque parafinado',
+      cantidadGramos: 20,
+      lote: 'L-1',
+      vencimiento: '2027-01-01',
+      huboConsumo: false,
+      estadoFisico: 'BUENAS_CONDICIONES' as const,
+      cantidadRepuesta: 0,
+      ...extra,
+    });
+    simular({
+      visitas: { [PLANO_ID]: [visitaApi()] },
+      mapas: {
+        [VISITA_1]: mapaVisitaApi({
+          estaciones: [
+            estacionApi({
+              historial: [
+                inspeccion('2026-09-01', { tipoCebo: 'Cebo antiguo' }),
+                inspeccion('2026-09-15'),
+                inspeccion('2026-09-29', { huboConsumo: true, porcentajeConsumo: 50, cantidadReposicion: 10, estadoFisico: undefined, cantidadRepuesta: undefined, cantidadGramos: 30 }),
+                inspeccion('2026-10-01', { estadoFisico: 'MALAS_CONDICIONES', observaciones: 'Caja con humedad' }),
+              ],
+            }),
+          ],
+        }),
+      },
+    });
+    montar();
+
+    const grilla = await screen.findByRole('region', { name: /Estaciones de Planta baja/ });
+    fireEvent.click(within(grilla).getByRole('button'));
+
+    const panel = await screen.findByRole('complementary', { name: 'Estación número 1' });
+    const filas = within(panel).getAllByRole('listitem');
+    expect(filas).toHaveLength(3);
+    expect(within(panel).queryByText(/Cebo antiguo/)).toBeNull();
+    expect(filas[0]).toHaveTextContent('Bloque parafinado');
+    expect(filas[0]).toHaveTextContent('20 g');
+    expect(filas[0]).toHaveTextContent('Estado físico: malas condiciones');
+    expect(filas[0]).toHaveTextContent('Observaciones: Caja con humedad');
+    expect(filas[1]).toHaveTextContent('30 g');
+    expect(filas[1]).toHaveTextContent('consumo 50%');
+    expect(filas[1]).toHaveTextContent('Observaciones: sin observaciones');
+    expect(filas[2]).toHaveTextContent('Estado físico: buenas condiciones');
+  });
+
+  it('la tabla resumen muestra estaciones, formas, colores de ícono y aura, y el período de la data (§5.5)', async () => {
+    simular({
+      visitas: { [PLANO_ID]: [visitaApi()] },
+      mapas: {
+        [VISITA_1]: mapaVisitaApi({
+          resumen: {
+            estaciones: 5,
+            circulos: 3,
+            cuadrados: 2,
+            icono: { VERDE: 4, ROJO: 1 },
+            aura: { SIN_COLOR: 1, VERDE: 1, AMARILLO: 1, NARANJA: 0, ROJO: 2 },
+            desde: '2026-09-01',
+            hasta: '2026-10-01',
+          },
+        }),
+      },
+    });
+    montar();
+
+    const resumen = await screen.findByRole('region', { name: 'Resumen de Planta baja' });
+    const valor = (etiqueta: RegExp) => within(resumen).getByText(etiqueta).nextSibling;
+    expect(valor(/^Estaciones$/)).toHaveTextContent('5');
+    expect(valor(/Círculos/)).toHaveTextContent('3');
+    expect(valor(/Cuadrados/)).toHaveTextContent('2');
+    expect(valor(/Ícono verde \/ rojo/)).toHaveTextContent('4 / 1');
+    expect(valor(/Período de la data/)).toHaveTextContent(/2026.*2026/);
+    expect(within(resumen).getByText('aura roja').previousSibling).toHaveTextContent('2');
+    expect(within(resumen).getByText('aura amarilla').previousSibling).toHaveTextContent('1');
+  });
+
   it('un plano sin visitas lo explica', async () => {
     simular();
     montar();
