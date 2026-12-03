@@ -7,6 +7,7 @@ import { useSesion } from '../../../shared/api/sesion';
 import { fechaLocal } from '../../../shared/lib/fecha';
 import { json, llamadasApi, simularApiProgramacion, visitaApi } from '../../programacion/pruebas/api-programacion-simulada';
 import type { VisitaProgramacion } from '@gafer/contracts';
+import { consultasA, filaCliente, filaTecnico, simularApiEstadisticas } from '../pruebas/api-estadisticas-simulada';
 
 const fetchMock = vi.fn();
 
@@ -85,5 +86,20 @@ describe('DashboardPage: servicios de hoy desde el API', () => {
     simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: hoy })] });
     fireEvent.click(within(alerta).getByRole('button', { name: 'Reintentar' }));
     expect(await within(seccionServicios()).findByText(/PLANTA_NORTE/)).toBeInTheDocument();
+  });
+
+  it('las pestañas de resumen de clientes y control de actividades consultan el API con el mes en curso (GAF-71)', async () => {
+    simularApiEstadisticas(fetchMock, { clientes: [filaCliente()], tecnicos: [filaTecnico()] });
+    montar();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Resumen de clientes' }));
+    expect(await screen.findByText('Kallpa Energía S.A.')).toBeInTheDocument();
+    const [clientes] = consultasA(fetchMock, '/estadisticas/clientes/resumen');
+    expect(clientes.get('desde')).toBe(`${hoy.slice(0, 8)}01`);
+    expect(clientes.get('hasta')).toBe(hoy);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Control de actividades' }));
+    expect(await screen.findByText('Juan Perez Gomez', { selector: 'td' })).toBeInTheDocument();
+    expect(consultasA(fetchMock, '/estadisticas/actividades')[0].get('hasta')).toBe(hoy);
   });
 });
