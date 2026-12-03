@@ -86,6 +86,16 @@ describe('TransicionarDocumentoUseCase', () => {
     const { transicionar } = montar();
     await expect(transicionar.ejecutar('x', 'CERRADO', ACTOR)).rejects.toThrow(NotFoundException);
   });
+
+  it('informa el estado anterior para dejarlo en la auditoría (GAF-75)', async () => {
+    const { crear, transicionar } = montar();
+    const doc = await crear.ejecutar('cli-1', 'INFORME', ACTOR);
+
+    const { documento, estadoAnterior } = await transicionar.ejecutarConAnterior(doc.id, 'CERRADO', ACTOR);
+
+    expect(estadoAnterior).toBe('BORRADOR');
+    expect(documento.getEstado()).toBe('CERRADO');
+  });
 });
 
 describe('ListarDocumentosUseCase / ObtenerDocumentoUseCase', () => {

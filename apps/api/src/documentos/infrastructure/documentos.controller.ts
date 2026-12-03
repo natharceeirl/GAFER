@@ -267,7 +267,13 @@ export class DocumentosController {
     @Body() dto: TransicionarDocumentoDto,
     @UsuarioActual() usuario: TokenPayload,
   ): Promise<DocumentoTransicionadoResponseDto> {
-    const documento = await this.transicionarDocumento.ejecutar(id, dto.nuevoEstado, actorDe(usuario), dto.motivo);
+    const { documento, estadoAnterior } = await this.transicionarDocumento.ejecutarConAnterior(
+      id,
+      dto.nuevoEstado,
+      actorDe(usuario),
+      dto.motivo,
+    );
+    // Aprobar, observar y marcar como enviado al cliente quedan aquí, con el estado anterior y el nuevo (GAF-75).
     await this.auditoria?.registrarEvento({
       actorId: usuario.id,
       actorUsuario: usuario.usuario,
@@ -276,6 +282,7 @@ export class DocumentosController {
       accion: 'TRANSICION',
       entidad: 'documento',
       entidadId: documento.id,
+      payloadAnterior: { estado: estadoAnterior },
       payloadNuevo: { estado: documento.getEstado() },
       detalles: dto.motivo ? { motivo: dto.motivo } : {},
     });

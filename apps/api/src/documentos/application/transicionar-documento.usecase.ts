@@ -23,11 +23,23 @@ export class TransicionarDocumentoUseCase {
     actor: ActorDocumento = ACTOR_SISTEMA,
     motivo?: string | null,
   ): Promise<Documento> {
+    return (await this.ejecutarConAnterior(id, nuevoEstado, actor, motivo)).documento;
+  }
+
+  /** Igual que `ejecutar`, e informa el estado previo para dejar en la auditoría el valor anterior (GAF-75). */
+  async ejecutarConAnterior(
+    id: string,
+    nuevoEstado: EstadoDocumento,
+    actor: ActorDocumento = ACTOR_SISTEMA,
+    motivo?: string | null,
+  ): Promise<{ documento: Documento; estadoAnterior: EstadoDocumento }> {
+    let estadoAnterior: EstadoDocumento | undefined;
     const documento = await this.transaccion.ejecutar(async (contexto) => {
       const documento = await this.repo.buscarPorId(id, contexto);
       if (!documento) {
         throw new NotFoundException(`Documento ${id} no encontrado`);
       }
+      estadoAnterior = documento.getEstado();
       try {
         documento.exigirTransicion(nuevoEstado, motivo);
       } catch (error) {
@@ -53,6 +65,6 @@ export class TransicionarDocumentoUseCase {
         this.logger.error(`Documento ${id} aprobado, pero su PDF no se pudo encolar: ${(error as Error).message}`);
       }
     }
-    return documento;
+    return { documento, estadoAnterior: estadoAnterior as EstadoDocumento };
   }
 }
