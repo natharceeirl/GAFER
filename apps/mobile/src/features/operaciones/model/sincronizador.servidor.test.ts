@@ -16,6 +16,7 @@ import { MobileApiClient } from '../../../shared/api/api-client';
 import { ArchivosLocalRepository } from './archivos-local.repository';
 import { EnviosServicioRepository } from './envios-servicio.repository';
 import { sincronizarServicio } from './sincronizador';
+import { cambiarTipoDispositivoEstacion, construirPayloadEstacionSync, crearEstacionDrt } from './estaciones-drt';
 
 const API = process.env.GAFER_E2E_API_URL;
 const SECRETO = process.env.GAFER_E2E_JWT_SECRET;
@@ -118,17 +119,19 @@ describe.skipIf(!API || !SECRETO)('Sincronización contra la API real (GAF-111)'
     await outbox.inicializar();
 
     const ahora = new Date().toISOString();
+    // Lo que arma la planilla DRT: la 1 queda con el tipo por defecto (cebo raticida) y la 2 es una trampa de goma (GAF-102).
     for (const numero of [1, 2]) {
+      const estacion = crearEstacionDrt(numero, {
+        esInstalacion: true, planoId: plano.body.id, posicion: { x: 10 * numero, y: 20 * numero },
+        tipoCebo: 'BLOQUE_10G', cantidadGramos: 20, lote: 'L-E2E', vencimiento: '2027-06-30', estadoFisico: 'BUENAS_CONDICIONES',
+      });
       await outbox.encolar({
         operationId: randomUUID(),
         tipo: 'REGISTRO_ESTACION',
         agregadoId: srv.servicioId,
         actorId: tecnico.body.id,
         clienteTimestamp: ahora,
-        payload: {
-          numeroEstacion: numero, esInstalacion: true, tipoEstacion: 'CEBO_RATICIDA',
-          planoId: plano.body.id, posicion: { x: 10 * numero, y: 20 * numero }, huboConsumo: false,
-        },
+        payload: construirPayloadEstacionSync(numero === 2 ? cambiarTipoDispositivoEstacion(estacion, 'TRAMPA_GOMA') : estacion, true),
       });
     }
     await archivos.guardarFoto({
@@ -179,6 +182,11 @@ describe.skipIf(!API || !SECRETO)('Sincronización contra la API real (GAF-111)'
     if (conVisitaProgramada) {
       expect(r.mapa?.estado, JSON.stringify(r.mapa)).toBe('ACTUALIZADO');
       expect(JSON.stringify(visitas.body)).toContain(r.mapa!.visitaId as string);
+      const mapa = await http('GET', `/mapa-murino/planos/${plano.body.id}/visitas/${r.mapa!.visitaId}`, tk);
+      expect(mapa.status, JSON.stringify(mapa.body)).toBe(200);
+      expect(
+        (mapa.body.estaciones as Array<{ estacion: { numero: number; tipoDispositivo: string } }>).map((e) => [e.estacion.numero, e.estacion.tipoDispositivo]),
+      ).toEqual([[1, 'CEBO_RATICIDA'], [2, 'TRAMPA_GOMA']]);
     } else {
       // Sin visita programada el mapa no se puede ligar a nada: el servidor lo dice y no pierde lo enviado.
       expect(r.mapa?.estado, JSON.stringify(r.mapa)).toBe('PENDIENTE');
