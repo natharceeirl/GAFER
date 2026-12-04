@@ -61,7 +61,8 @@ describe('BarraPasos en celular: una sola fila de 56 dp', () => {
     rnTools.setWindowDimensions(411, 914);
     testRuntime.render(BarraPasos, base({ pasoActual: 10 }));
     expect(testRuntime.queryByTestId('boton-paso-siguiente')).toBeNull();
-    expect(texto('boton-cerrar-inspeccion')).toContain('Finalizar servicio');
+    expect(texto('boton-cerrar-inspeccion')).toBe('✓ Finalizar'); // abreviado: el completo se cortaba en la fila de 3 botones
+    expect(testRuntime.getByTestId('boton-cerrar-inspeccion').props.accessibilityLabel).toBe('Finalizar servicio');
     expect(estilos('boton-cerrar-inspeccion').some((e) => e.backgroundColor !== undefined)).toBe(true);
     testRuntime.unmount();
     testRuntime.render(BarraPasos, base({ pasoActual: 10, totalFaltantes: 4, guardandoBorrador: true }));

@@ -390,7 +390,10 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(textoPaso1).not.toMatch(/§|C15|SQLite|Durable/);
 
     irAlPaso(testRuntime, 7);
-    expect(testRuntime.getTextContent()).toContain('Finalizar servicio');
+    // Celular: el título va abreviado para caber en la fila de tres botones; la etiqueta accesible lo dice completo.
+    const boton = testRuntime.getByTestId('boton-cerrar-inspeccion');
+    expect(testRuntime.getTextContent(boton)).toContain('Finalizar');
+    expect(boton.props.accessibilityLabel).toBe('Finalizar servicio');
   });
 
   it('el error de un bloque se limpia al editar un campo de ese bloque', async () => {

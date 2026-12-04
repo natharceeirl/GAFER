@@ -94,7 +94,9 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
   ) : (
     <Button
       testID={testIdFinalizar}
-      titulo={totalFaltantes > 0 ? `Revisar (${faltantesTexto})` : `✓ ${tituloFinalizar}`}
+      // Celular: tres botones en una fila; el título completo se cortaría ("Finalizar s…"), así que va abreviado.
+      titulo={totalFaltantes > 0 ? `Revisar (${faltantesTexto})` : celular ? '✓ Finalizar' : `✓ ${tituloFinalizar}`}
+      accessibilityLabel={totalFaltantes > 0 ? undefined : tituloFinalizar}
       onPress={onFinalizar}
       deshabilitado={ocupado}
       cargando={finalizando}

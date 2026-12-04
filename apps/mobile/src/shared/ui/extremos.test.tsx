@@ -102,7 +102,7 @@ describe('componentes compartidos con datos extremos', () => {
     testRuntime.render(BarraPasos, { ...base, totalFaltantes: 1 });
     expect(testRuntime.getTextContent()).toContain('Falta 1 dato por completar');
     testRuntime.render(BarraPasos, { ...base, totalFaltantes: 0 });
-    expect(testRuntime.getTextContent()).toContain('Finalizar servicio');
+    expect(testRuntime.getTextContent()).toContain('Finalizar'); // celular: título abreviado para caber en la fila
     expect(testRuntime.queryByTestId('tira-faltantes')).toBeNull();
   });
 
