@@ -51,8 +51,8 @@ describe('Documentos y numeración correlativa contra PostgreSQL real (GAF-47, G
 
   beforeEach(async () => {
     await resetDb(t.db);
-    clienteA = await nuevoCliente('KALLPA');
-    clienteB = await nuevoCliente('SAMAY');
+    clienteA = await nuevoCliente('KAPPA');
+    clienteB = await nuevoCliente('SIGMA');
   });
 
   afterAll(async () => {
@@ -126,7 +126,7 @@ describe('Documentos y numeración correlativa contra PostgreSQL real (GAF-47, G
       jest.setSystemTime(new Date('2027-01-02T15:00:00-05:00'));
       const b = await crear.ejecutar(clienteA, 'INFORME', ACTOR);
       jest.useRealTimers();
-      expect([a.codigo, b.codigo]).toEqual(['INFORME-KALLPA-001-2026', 'INFORME-KALLPA-002-2027']);
+      expect([a.codigo, b.codigo]).toEqual(['INFORME-KAPPA-001-2026', 'INFORME-KAPPA-002-2027']);
     });
 
     it('si falla el guardado, el número vuelve al contador y no deja hueco', async () => {
@@ -154,8 +154,8 @@ describe('Documentos y numeración correlativa contra PostgreSQL real (GAF-47, G
       const detalle = await obtener.ejecutar(doc.id);
       expect(detalle).toMatchObject({
         id: doc.id,
-        codigo: expect.stringMatching(/^INFORME-KALLPA-001-\d{4}$/),
-        cliente: 'Cliente KALLPA S.A.',
+        codigo: expect.stringMatching(/^INFORME-KAPPA-001-\d{4}$/),
+        cliente: 'Cliente KAPPA S.A.',
         proyecto: null,
         tipo: 'INFORME',
         estado: 'BORRADOR',

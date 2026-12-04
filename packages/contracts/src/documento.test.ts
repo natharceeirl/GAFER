@@ -1,6 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { DocumentoDetalleSchema, DocumentoResumenSchema, DocumentoSchema, EstadoDocumentoSchema } from './documento';
+import {
+  DocumentoDetalleSchema,
+  DocumentoResumenSchema,
+  DocumentoSchema,
+  EstadoDocumentoSchema,
+  MOTIVO_OBSERVACION_MINIMO,
+  ReabrirDocumentoSchema,
+  TransicionDocumentoSchema,
+  VersionPdfDocumentoSchema,
+} from './documento';
 import { esperarFallaEn } from './pruebas';
+
+describe('TransicionDocumentoSchema (GAF-48: observar exige motivo)', () => {
+  it('aprobar o enviar no exige motivo', () => {
+    expect(TransicionDocumentoSchema.safeParse({ nuevoEstado: 'APROBADO' }).success).toBe(true);
+    expect(TransicionDocumentoSchema.safeParse({ nuevoEstado: 'ENVIADO' }).success).toBe(true);
+  });
+  it('observar sin motivo falla por el campo motivo', () => {
+    esperarFallaEn(TransicionDocumentoSchema, { nuevoEstado: 'OBSERVADO' }, 'motivo');
+  });
+  it('observar con un motivo demasiado corto (sin contar espacios) falla por motivo', () => {
+    esperarFallaEn(TransicionDocumentoSchema, { nuevoEstado: 'OBSERVADO', motivo: `  ${'x'.repeat(MOTIVO_OBSERVACION_MINIMO - 1)}  ` }, 'motivo');
+  });
+  it('observar con un motivo suficiente lo acepta recortado', () => {
+    const res = TransicionDocumentoSchema.safeParse({ nuevoEstado: 'OBSERVADO', motivo: '  Falta la firma del cliente  ' });
+    expect(res.success && res.data.motivo).toBe('Falta la firma del cliente');
+  });
+  it('el motivo no supera 500 caracteres', () => {
+    esperarFallaEn(TransicionDocumentoSchema, { nuevoEstado: 'APROBADO', motivo: 'x'.repeat(501) }, 'motivo');
+  });
+  it('rechaza un estado desconocido por nuevoEstado', () => {
+    esperarFallaEn(TransicionDocumentoSchema, { nuevoEstado: 'PENDIENTE' }, 'nuevoEstado');
+  });
+});
 
 describe('DocumentoSchema (contrato original)', () => {
   it('sigue aceptando la forma original', () => {
@@ -19,7 +51,7 @@ describe('DocumentoSchema (contrato original)', () => {
 const resumen = {
   id: 'd1',
   codigo: 'INF-2026-0001',
-  cliente: 'KALLPA',
+  cliente: 'KAPPA',
   proyecto: 'PLANTA_SUR',
   tipo: 'INFORME',
   estado: 'ENVIADO_A_REVISION',
@@ -39,7 +71,7 @@ const detalle = {
   ...resumen,
   diagnostico: 'Actividad de roedores en almacén',
   trabajosRealizados: 'Reposición de cebos',
-  insumosUsados: [{ producto: 'Klerat', lote: 'L-1', cantidad: '200 g', concentracion: '0.005%' }],
+  insumosUsados: [{ producto: 'Producto X', lote: 'L-1', cantidad: '200 g', concentracion: '0.005%' }],
   personal: [{ nombre: 'Luis Quispe', cargo: 'Técnico Operador' }],
   accionesCorrectivas: ['Sellar ingresos'],
   observaciones: '',
@@ -70,5 +102,46 @@ describe('DocumentoDetalleSchema', () => {
   });
   it('rechaza un insumo usado sin lote', () => {
     esperarFallaEn(DocumentoDetalleSchema, { ...detalle, insumosUsados: [{ producto: 'K', cantidad: '1', concentracion: '1' }] }, 'insumosUsados.0.lote');
+  });
+});
+
+describe('ReabrirDocumentoSchema (GAF-51: el Administrador reabre un aprobado con motivo)', () => {
+  it('exige un motivo de al menos el mínimo de la observación, sin contar espacios', () => {
+    for (const cuerpo of [{}, { motivo: '' }, { motivo: '   corto   ' }, { motivo: 'x'.repeat(MOTIVO_OBSERVACION_MINIMO - 1) }]) {
+      const r = ReabrirDocumentoSchema.safeParse(cuerpo);
+      expect(r.success).toBe(false);
+      if (!r.success) expect(r.error.issues[0]?.path).toEqual(['motivo']);
+    }
+  });
+
+  it('acepta un motivo válido y lo devuelve sin espacios sobrantes', () => {
+    const r = ReabrirDocumentoSchema.parse({ motivo: '  El cliente reporta un error en el lote  ' });
+    expect(r).toEqual({ motivo: 'El cliente reporta un error en el lote' });
+  });
+
+  it('rechaza un motivo demasiado largo', () => {
+    expect(ReabrirDocumentoSchema.safeParse({ motivo: 'x'.repeat(501) }).success).toBe(false);
+  });
+});
+
+describe('VersionPdfDocumentoSchema (GAF-51: PDF anteriores del documento)', () => {
+  const version = {
+    version: 1,
+    sha256: 'a'.repeat(64),
+    generadoAt: '2026-11-24T15:00:00.000Z',
+    aprobadoPor: { usuario: 'SUP.UNO', rol: 'SUPERVISOR' },
+    reemplazadoPor: { usuario: 'ADM.UNO', rol: 'ADMINISTRADOR' },
+    motivo: 'El cliente reporta un error en el lote',
+    reemplazadoAt: '2026-11-25T10:00:00.000Z',
+  };
+
+  it('acepta una versión completa, con aprobador y fecha de emisión opcionales (nulos)', () => {
+    expect(VersionPdfDocumentoSchema.parse(version)).toEqual(version);
+    expect(VersionPdfDocumentoSchema.safeParse({ ...version, aprobadoPor: null, generadoAt: null }).success).toBe(true);
+  });
+
+  it('rechaza una huella que no es SHA-256 hexadecimal o una versión no positiva', () => {
+    expect(VersionPdfDocumentoSchema.safeParse({ ...version, sha256: 'abc' }).success).toBe(false);
+    expect(VersionPdfDocumentoSchema.safeParse({ ...version, version: 0 }).success).toBe(false);
   });
 });

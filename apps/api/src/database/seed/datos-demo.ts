@@ -448,5 +448,5 @@ export const DATOS_DEMO: DatosDemo = {
   },
 
   // Igual al que siembran las migraciones: sobre una base migrada no cambia nada (solo se completa si estuviera vacío).
-  directorTecnico: { nombre: 'Ing. Carlos Medina Ruiz', cip: '84512' },
+  directorTecnico: { nombre: 'Ing. Director Demo', cip: '84512' },
 };

@@ -2,9 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClientesModule } from './ClientesModule';
-import { CarteraProvider } from '../model/cartera-context';
-import { AuditoriaProvider } from '../../auditoria/model/auditoria-context';
-import { ProgramacionProvider } from '../../programacion/model/programacion-context';
 import { useSesion } from '../../../shared/api/sesion';
 import type { Rol } from '../../auth/model/roles';
 
@@ -16,14 +13,14 @@ const EQUIPO = '22222222-2222-4222-8222-222222222222';
 
 const cliente = {
   id: CLIENTE,
-  razonSocial: 'Kallpa Energía S.A.',
+  razonSocial: 'Kappa Energía S.A.',
   ruc: '20512345678',
-  codigoCorto: 'KALLPA',
+  codigoCorto: 'KAPPA',
   estado: 'ACTIVO',
   giroNegocio: 'Energía',
-  contactoNombre: 'Rosa Contreras',
+  contactoNombre: 'Rosa Quiroz',
   contactoTelefono: '959 214 380',
-  contactoCorreo: 'rcontreras@kallpa.pe',
+  contactoCorreo: 'rquiroz@kappa.pe',
   direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
   contactoCargo: 'Jefa de Planta',
   camposExtra: { anticipacionAlertaDias: 45 },
@@ -188,19 +185,13 @@ function montar(rol: Rol = 'ADMINISTRADOR') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <AuditoriaProvider>
-        <CarteraProvider>
-          <ProgramacionProvider>
-            <ClientesModule usuario="r.agarate" rol={rol} onAbrirMapaMurino={() => {}} />
-          </ProgramacionProvider>
-        </CarteraProvider>
-      </AuditoriaProvider>
+      <ClientesModule rol={rol} onAbrirMapaMurino={() => {}} />
     </QueryClientProvider>,
   );
 }
 
 async function abrirExpediente() {
-  fireEvent.click(await screen.findByRole('button', { name: /Kallpa Energía S\.A\./ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Kappa Energía S\.A\./ }));
   await screen.findByRole('heading', { name: 'Ficha del cliente' });
 }
 

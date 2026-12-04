@@ -88,10 +88,10 @@ describe('Autenticación y Roles (GAF-8 / Spec §12 y Decisión C10)', () => {
         'u1',
         '10000001',
         'Roberto',
-        'Agarate',
+        'Salas',
         'ADMINISTRADOR',
         '958000001',
-        'R.AGARATE',
+        'R.SALAS',
         'h',
       );
 
@@ -99,9 +99,9 @@ describe('Autenticación y Roles (GAF-8 / Spec §12 y Decisión C10)', () => {
       expect(typeof token).toBe('string');
 
       const payload = tokenService.verificarToken(token);
-      expect(payload.usuario).toBe('R.AGARATE');
+      expect(payload.usuario).toBe('R.SALAS');
       expect(payload.cargo).toBe('ADMINISTRADOR');
-      expect(payload.nombreCompleto).toBe('Roberto Agarate');
+      expect(payload.nombreCompleto).toBe('Roberto Salas');
       expect(payload.exp).toBeGreaterThan(Date.now() / 1000);
     });
 

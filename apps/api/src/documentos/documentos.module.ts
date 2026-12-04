@@ -13,14 +13,31 @@ import { KyselyNumeradorCorrelativo } from './infrastructure/adapters/kysely-num
 import { KyselyTransaccion } from './infrastructure/adapters/kysely-transaccion';
 import { SolicitarPdfDocumentoUseCase } from './application/solicitar-pdf-documento.usecase';
 import { ObtenerPdfDocumentoUseCase } from './application/obtener-pdf-documento.usecase';
-import { ALMACEN_PDF, COLA_PDF, DOCUMENTO_PDF_DATOS } from './domain/ports/pdf.ports';
+import { ALMACEN_PDF, COLA_PDF, DOCUMENTO_PDF_DATOS, LECTOR_ANEXOS } from './domain/ports/pdf.ports';
 import { KyselyDocumentoPdfDatos } from './infrastructure/adapters/kysely-documento-pdf-datos';
 import { AlmacenPdfS3 } from './infrastructure/adapters/almacen-pdf-s3';
+import { LectorAnexosS3 } from './infrastructure/adapters/lector-anexos-s3';
 import { ColaPdfBullmq } from './infrastructure/adapters/cola-pdf-bullmq';
 import { KyselyClienteCodigo } from './infrastructure/adapters/kysely-cliente-codigo';
+import { EmitirInformeInspeccionUseCase } from './application/emitir-informe-inspeccion.usecase';
+import { INSPECCION_ORIGEN } from './domain/ports/inspeccion-origen.port';
+import { KyselyInspeccionOrigen } from './infrastructure/adapters/kysely-inspeccion-origen';
+import { ConsultarObservacionesInspeccionUseCase } from './application/consultar-observaciones-inspeccion.usecase';
+import { ReabrirDocumentoUseCase } from './application/reabrir-documento.usecase';
+import { ObtenerPdfVersionDocumentoUseCase } from './application/obtener-pdf-version-documento.usecase';
+import { CrearReporteRoedoresUseCase } from './application/crear-reporte-roedores.usecase';
+import { REPORTE_ROEDORES_ORIGEN, REPORTE_ROEDORES_REPOSITORY } from './domain/ports/reporte-roedores.port';
+import { KyselyReporteRoedoresRepository, MapaMurinoReporteRoedoresOrigen } from './infrastructure/adapters/kysely-reporte-roedores';
+import { ReportesRoedoresController } from './infrastructure/reportes-roedores.controller';
+import { MapaMurinoModule } from '../mapa-murino/mapa-murino.module';
+import { VerificarEvidenciasUseCase } from './application/verificar-evidencias.usecase';
+import { EVIDENCIAS_INSPECCION } from './domain/ports/evidencias-inspeccion.port';
+import { KyselyEvidenciasInspeccion } from './infrastructure/adapters/kysely-evidencias-inspeccion';
 
 @Module({
-  controllers: [DocumentosController],
+  // GAF-63: el Reporte de Inspección de Roedores toma los datos del mapa murino.
+  imports: [MapaMurinoModule],
+  controllers: [DocumentosController, ReportesRoedoresController],
   providers: [
     CrearDocumentoUseCase,
     TransicionarDocumentoUseCase,
@@ -28,8 +45,20 @@ import { KyselyClienteCodigo } from './infrastructure/adapters/kysely-cliente-co
     ObtenerDocumentoUseCase,
     SolicitarPdfDocumentoUseCase,
     ObtenerPdfDocumentoUseCase,
+    EmitirInformeInspeccionUseCase,
+    ConsultarObservacionesInspeccionUseCase,
+    ReabrirDocumentoUseCase,
+    ObtenerPdfVersionDocumentoUseCase,
+    CrearReporteRoedoresUseCase,
+    { provide: REPORTE_ROEDORES_ORIGEN, useClass: MapaMurinoReporteRoedoresOrigen },
+    { provide: REPORTE_ROEDORES_REPOSITORY, useClass: KyselyReporteRoedoresRepository },
+    // GAF-39: fotos y firmas pendientes de llegar (detalle del documento y bloqueo de la aprobación).
+    VerificarEvidenciasUseCase,
+    { provide: EVIDENCIAS_INSPECCION, useClass: KyselyEvidenciasInspeccion },
+    { provide: INSPECCION_ORIGEN, useClass: KyselyInspeccionOrigen },
     { provide: DOCUMENTO_PDF_DATOS, useClass: KyselyDocumentoPdfDatos },
     { provide: ALMACEN_PDF, useClass: AlmacenPdfS3 },
+    { provide: LECTOR_ANEXOS, useClass: LectorAnexosS3 },
     { provide: COLA_PDF, useClass: ColaPdfBullmq },
     { provide: DOCUMENTO_REPOSITORY, useClass: KyselyDocumentoRepository },
     { provide: NUMERADOR_CORRELATIVO, useClass: KyselyNumeradorCorrelativo },
@@ -41,11 +70,17 @@ import { KyselyClienteCodigo } from './infrastructure/adapters/kysely-cliente-co
     TransicionarDocumentoUseCase,
     ListarDocumentosUseCase,
     ObtenerDocumentoUseCase,
+    // Operaciones emite el informe al cerrar una inspección, en la transacción del cierre.
+    EmitirInformeInspeccionUseCase,
+    // Operaciones muestra al técnico por qué se observó el informe de su inspección (GAF-48).
+    ConsultarObservacionesInspeccionUseCase,
     // El worker arma su propio caso de uso de generación con estos puertos (apps/worker).
     DOCUMENTO_REPOSITORY,
     TRANSACCION,
     DOCUMENTO_PDF_DATOS,
     ALMACEN_PDF,
+    // El worker une al PDF los anexos de los insumos consumidos (GAF-50).
+    LECTOR_ANEXOS,
   ],
 })
 export class DocumentosModule {}

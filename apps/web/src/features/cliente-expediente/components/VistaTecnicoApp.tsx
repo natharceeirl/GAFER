@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ClienteFila } from '../model/clientes-mock';
-import type { SedeTecnico } from '../model/vista-tecnico';
+import type { ClienteFila } from '../model/cliente-fila';
+import type { EstadoVisitasHoy, SedeTecnico } from '../model/vista-tecnico';
 import './vista-tecnico-app.css';
 
 interface Props {
   cliente: ClienteFila;
   sedes: SedeTecnico[];
   tecnico: string;
+  estadoVisitasHoy: EstadoVisitasHoy;
   onCerrar: () => void;
 }
 
@@ -26,7 +27,7 @@ const NO_VE = [
  * Maqueta de la app Android del técnico (C10, C11) para revisarla desde la
  * web. No es una vista del rol en la web: el técnico no tiene acceso a ella.
  */
-export function VistaTecnicoApp({ cliente, sedes, tecnico, onCerrar }: Props) {
+export function VistaTecnicoApp({ cliente, sedes, tecnico, estadoVisitasHoy, onCerrar }: Props) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const [pantalla, setPantalla] = useState<Pantalla>({ tipo: 'cliente' });
 
@@ -108,6 +109,7 @@ export function VistaTecnicoApp({ cliente, sedes, tecnico, onCerrar }: Props) {
                 </section>
 
                 <p className="vta__seccion">Sedes activas ({sedes.length})</p>
+                {sedes.length > 0 ? <AvisoVisitasHoy estado={estadoVisitasHoy} hayVisitas={sedes.some((s) => s.visitasHoy.length > 0)} /> : null}
                 {sedes.length === 0 ? (
                   <p className="vta__suave vta__vacio">
                     {cliente.estado === 'ACTIVO' ? 'Este cliente todavía no tiene sedes activas.' : 'Cliente inactivo: no aparece en la app.'}
@@ -126,7 +128,9 @@ export function VistaTecnicoApp({ cliente, sedes, tecnico, onCerrar }: Props) {
                               </span>
                             ))}
                             {s.estacionesRojo.length > 0 ? (
-                              <span className="vta__chip vta__chip--rojo">{s.estacionesRojo.length} estaciones en rojo</span>
+                              <span className="vta__chip vta__chip--rojo">
+                                {s.estacionesRojo.length} {s.estacionesRojo.length === 1 ? 'estación' : 'estaciones'} en rojo
+                              </span>
                             ) : null}
                           </span>
                         </button>
@@ -207,11 +211,11 @@ export function VistaTecnicoApp({ cliente, sedes, tecnico, onCerrar }: Props) {
                     ) : (
                       <ul className="vta__items">
                         {sede.estacionesRojo.map((e) => (
-                          <li key={`${e.plano}-${e.estacion}`}>
+                          <li key={e.id}>
                             <span className="vta__fuerte vta__mono">
-                              E-{String(e.estacion).padStart(2, '0')} · {e.plano}
+                              E-{String(e.numero).padStart(2, '0')} · {e.plano}
                             </span>
-                            <span className="vta__chip vta__chip--rojo">{e.visitasConsecutivas} visitas con consumo</span>
+                            <span className="vta__chip vta__chip--rojo">En rojo desde el {fechaCorta(e.fecha)}</span>
                           </li>
                         ))}
                       </ul>
@@ -232,4 +236,23 @@ export function VistaTecnicoApp({ cliente, sedes, tecnico, onCerrar }: Props) {
       </div>
     </dialog>
   );
+}
+
+/** Estado de las visitas de hoy (del API): cargando, error o ninguna programada. */
+function AvisoVisitasHoy({ estado, hayVisitas }: { estado: EstadoVisitasHoy; hayVisitas: boolean }) {
+  if (estado === 'cargando') {
+    return (
+      <p className="vta__suave" role="status">
+        Cargando las visitas de hoy…
+      </p>
+    );
+  }
+  if (estado === 'error') {
+    return (
+      <p className="vta__suave" role="alert">
+        No se pudieron cargar las visitas de hoy.
+      </p>
+    );
+  }
+  return hayVisitas ? null : <p className="vta__suave">Sin visitas programadas para hoy.</p>;
 }

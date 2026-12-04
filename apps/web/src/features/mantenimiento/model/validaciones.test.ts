@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DatosEquipo } from './equipo-mapper';
 import { FICHA_TECNICA_VACIA, type DatosInsumo } from './insumo-mapper';
-import { TAMANO_MAXIMO_PDF, claveDePdf, validarEquipo, validarInsumo, validarPdf } from './validaciones';
+import { TAMANO_MAXIMO_PDF, claveDePdf, validarEquipo, validarInsumo, validarPdf, validarClaveNueva } from './validaciones';
 
 const insumo: DatosInsumo = {
   nombreComercial: 'Brodifacoum 0.005% bloque',
@@ -105,5 +105,25 @@ describe('claveDePdf', () => {
     expect(a).toMatch(/^insumos\/ficha-tecnica\/[0-9a-f-]{36}\.pdf$/);
     expect(claveDePdf('hoja-msds')).toMatch(/^insumos\/hoja-msds\//);
     expect(claveDePdf('ficha-tecnica')).not.toBe(a);
+  });
+});
+
+describe('validarClaveNueva (misma política que el API: 12 a 128 caracteres)', () => {
+  it('acepta una clave válida repetida igual en la confirmación', () => {
+    expect(validarClaveNueva('Clave-Segura-2026', 'Clave-Segura-2026')).toEqual({});
+  });
+
+  it('exige la clave y su confirmación', () => {
+    expect(validarClaveNueva('', '')).toEqual({ clave: 'Campo obligatorio.', confirmacion: 'Campo obligatorio.' });
+  });
+
+  it('rechaza claves de menos de 12 o más de 128 caracteres', () => {
+    expect(validarClaveNueva('corta', 'corta').clave).toBe('La clave debe tener al menos 12 caracteres');
+    const larga = 'x'.repeat(129);
+    expect(validarClaveNueva(larga, larga).clave).toBe('La clave admite hasta 128 caracteres');
+  });
+
+  it('avisa si la confirmación no coincide', () => {
+    expect(validarClaveNueva('Clave-Segura-2026', 'Clave-Segura-2025')).toEqual({ confirmacion: 'Las claves no coinciden.' });
   });
 });

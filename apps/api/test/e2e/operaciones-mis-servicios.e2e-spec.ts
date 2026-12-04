@@ -105,7 +105,7 @@ describe('GAF-104: Mis servicios cerrados, autorización y solicitud de correcci
 
     await t.db.query(
       `INSERT INTO inspecciones (id, servicio_id, codigo_inspeccion, estado, version_sync, fecha_ejecucion, tecnicos_participantes, snapshot_catalogos)
-       VALUES ($1, $2, 'GAFER-2026-AUTH-1', 'CERRADO', 2, '2026-11-03', $3::jsonb, '{}'::jsonb)`,
+       VALUES ($1, $2, 'GAFER-2026-AUTH-1', 'BORRADOR', 1, '2026-11-03', $3::jsonb, '{}'::jsonb)`,
       [inspId, esc.servicioId, JSON.stringify([{ id: esc.tecnicoId, nombre: 'Juan Perez Gomez' }])],
     );
 

@@ -1,7 +1,7 @@
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Badge } from '../../../shared/ui/atoms/Badge';
-import type { ClienteFila } from '../model/clientes-mock';
+import type { ClienteFila } from '../model/cliente-fila';
 import type { ProyectoExpediente } from '../model/proyecto-mapper';
 import { colorEstadoTrabajo, etiquetaEstadoTrabajo, etiquetaFrecuencia, etiquetaTipoServicio } from '../model/catalogos-servicio';
 import './resumen-alta-rapida.css';

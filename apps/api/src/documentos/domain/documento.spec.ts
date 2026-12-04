@@ -19,10 +19,27 @@ describe('Documento - flujo de aprobación', () => {
     const doc = new Documento('d2', 'c1', 2);
     doc.transicionarA('CERRADO');
     doc.transicionarA('ENVIADO_A_REVISION');
-    doc.transicionarA('OBSERVADO');
+    doc.transicionarA('OBSERVADO', undefined, 'Falta la firma del cliente');
     doc.transicionarA('ENVIADO_A_REVISION');
     doc.transicionarA('APROBADO');
     expect(doc.getEstado()).toBe('APROBADO');
+  });
+
+  it('observar exige un motivo (GAF-48): sin él no cambia de estado', () => {
+    const doc = new Documento('d5', 'c1', 5, { estado: 'ENVIADO_A_REVISION' });
+    expect(() => doc.transicionarA('OBSERVADO')).toThrow('El motivo es obligatorio para observar el documento');
+    expect(() => doc.transicionarA('OBSERVADO', undefined, '   ')).toThrow('El motivo es obligatorio para observar el documento');
+    expect(doc.getEstado()).toBe('ENVIADO_A_REVISION');
+    expect(doc.vaciarTransicionesPendientes()).toEqual([]);
+  });
+
+  it('la observación queda en el historial con su motivo', () => {
+    const doc = new Documento('d6', 'c1', 6, { estado: 'ENVIADO_A_REVISION' });
+    const actor = { id: 'u1', usuario: 'SUP.UNO', rol: 'SUPERVISOR' };
+    doc.transicionarA('OBSERVADO', actor, 'Falta la foto de la estación 12');
+    expect(doc.vaciarTransicionesPendientes()).toEqual([
+      expect.objectContaining({ estadoAnterior: 'ENVIADO_A_REVISION', estadoNuevo: 'OBSERVADO', actor, motivo: 'Falta la foto de la estación 12' }),
+    ]);
   });
 
   it('rechaza transiciones que se saltan pasos', () => {
@@ -82,12 +99,30 @@ describe('Documento - historial de transiciones', () => {
 
 describe('construirCodigoDocumento', () => {
   it('informes y reportes usan TIPO-CLIENTE-NNN-AÑO, con el año solo como etiqueta', () => {
-    expect(construirCodigoDocumento({ tipo: 'INFORME', codigoCliente: 'KALLPA', numero: 14, anio: 2026 })).toBe('INFORME-KALLPA-014-2026');
-    expect(construirCodigoDocumento({ tipo: 'REPORTE', codigoCliente: 'KALLPA', numero: 5, anio: 2027 })).toBe('REPORTE-KALLPA-005-2027');
-    expect(construirCodigoDocumento({ tipo: 'INFORME', codigoCliente: 'KALLPA', numero: 1234, anio: 2026 })).toBe('INFORME-KALLPA-1234-2026');
+    expect(construirCodigoDocumento({ tipo: 'INFORME', codigoCliente: 'KAPPA', numero: 14, anio: 2026 })).toBe('INFORME-KAPPA-014-2026');
+    expect(construirCodigoDocumento({ tipo: 'REPORTE', codigoCliente: 'KAPPA', numero: 5, anio: 2027 })).toBe('REPORTE-KAPPA-005-2027');
+    expect(construirCodigoDocumento({ tipo: 'INFORME', codigoCliente: 'KAPPA', numero: 1234, anio: 2026 })).toBe('INFORME-KAPPA-1234-2026');
   });
 
   it('el certificado lleva la secuencia global y no el código del cliente', () => {
-    expect(construirCodigoDocumento({ tipo: 'CERTIFICADO', codigoCliente: 'KALLPA', numero: 7, anio: 2026 })).toBe('CERTIFICADO-007-2026');
+    expect(construirCodigoDocumento({ tipo: 'CERTIFICADO', codigoCliente: 'KAPPA', numero: 7, anio: 2026 })).toBe('CERTIFICADO-007-2026');
+  });
+});
+
+describe('Documento - historial en el mismo instante', () => {
+  it('varias transiciones seguidas quedan con fechas estrictamente crecientes (el historial se ordena por fecha)', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-11-30T15:00:00.000Z'));
+    try {
+      const doc = new Documento('d1', 'c1', 1, { inspeccionId: 'i1' });
+      doc.registrarCreacion({ id: null, usuario: 'TEC', rol: 'TECNICO_OPERADOR' });
+      doc.transicionarA('CERRADO');
+      doc.transicionarA('ENVIADO_A_REVISION');
+      const fechas = doc.vaciarTransicionesPendientes().map((t) => t.fecha.getTime());
+      expect(fechas[1]).toBeGreaterThan(fechas[0]);
+      expect(fechas[2]).toBeGreaterThan(fechas[1]);
+      expect(doc.inspeccionId).toBe('i1');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

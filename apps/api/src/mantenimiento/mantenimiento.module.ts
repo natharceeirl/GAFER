@@ -61,6 +61,10 @@ import { KyselyPersonalRepository } from './infrastructure/adapters/kysely-perso
 import { KyselyCatalogoTextoRepository } from './infrastructure/adapters/kysely-catalogo-texto.repository';
 import { KyselyConfiguracionRepository } from './infrastructure/adapters/kysely-configuracion.repository';
 import { AuthModule } from '../auth/auth.module';
+import { AutorizarEvidenciaUseCase } from './application/autorizar-evidencia.usecase';
+import { ConfirmarEvidenciaUseCase } from './application/confirmar-evidencia.usecase';
+import { INSPECCION_EVIDENCIA_PORT } from './domain/ports/inspeccion-evidencia.port';
+import { KyselyInspeccionEvidencia } from './infrastructure/adapters/kysely-inspeccion-evidencia';
 
 @Module({
   imports: [StorageModule, AuthModule],
@@ -102,6 +106,9 @@ import { AuthModule } from '../auth/auth.module';
     ObtenerConfiguracionUseCase,
     ActualizarConfiguracionUseCase,
     ConsultarAuditoriaUseCase,
+    AutorizarEvidenciaUseCase,
+    // GAF-39: el teléfono confirma la llegada de una foto o firma (el servidor lo comprueba en el almacenamiento).
+    ConfirmarEvidenciaUseCase,
 
     // Adaptadores Kysely enlazados a sus Puertos
     { provide: CLIENTE_REPOSITORY, useClass: KyselyClienteRepository },
@@ -115,6 +122,8 @@ import { AuthModule } from '../auth/auth.module';
     { provide: PERSONAL_REPOSITORY, useClass: KyselyPersonalRepository },
     { provide: CATALOGO_TEXTO_REPOSITORY, useClass: KyselyCatalogoTextoRepository },
     { provide: CONFIGURACION_REPOSITORY, useClass: KyselyConfiguracionRepository },
+    // Inspección dueña de cada foto o firma: decide qué evidencias sube o lee un técnico.
+    { provide: INSPECCION_EVIDENCIA_PORT, useClass: KyselyInspeccionEvidencia },
   ],
   exports: [
     RegistrarClienteUseCase,

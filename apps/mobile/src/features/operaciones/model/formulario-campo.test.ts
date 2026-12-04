@@ -60,7 +60,7 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       servicio: mockServicio,
       fecha: '2026-11-03',
       horaInicio: '08:30',
-      tecnicoNombre: 'Marco Ipusari',
+      tecnicoNombre: 'Marco Ponce',
     });
   }
 
@@ -139,7 +139,7 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
 
     it('incluye al técnico en la lista de personal participante', () => {
       const f = formularioBase();
-      expect(f.personal).toContain('Marco Ipusari');
+      expect(f.personal).toContain('Marco Ponce');
     });
   });
 
@@ -216,22 +216,22 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
 
   describe('guardado parcial y cierre (§8.2, §8.3)', () => {
     it('guarda parcialmente registrando usuario, fecha/hora y manteniéndose en BORRADOR', () => {
-      const f = registrarGuardado(formularioBase(), 'm.ipusari', '2026-11-03 09:15');
+      const f = registrarGuardado(formularioBase(), 'm.ponce', '2026-11-03 09:15');
       expect(f.estado).toBe('BORRADOR');
       expect(f.guardados).toHaveLength(1);
       expect(f.guardados[0].accion).toBe('Guardado parcial');
-      expect(f.guardados[0].usuario).toBe('m.ipusari');
+      expect(f.guardados[0].usuario).toBe('m.ponce');
     });
 
     it('cierra el formulario y lo pasa a ENVIADO_A_REVISION', () => {
-      const f = cerrarFormulario(formularioCompleto(), 'm.ipusari', '2026-11-03 10:45');
+      const f = cerrarFormulario(formularioCompleto(), 'm.ponce', '2026-11-03 10:45');
       expect(f.estado).toBe('ENVIADO_A_REVISION');
       expect(f.guardados.some((g) => g.accion === 'Cierre de inspección')).toBe(true);
       expect(f.guardados.some((g) => g.accion === 'Enviado a revisión')).toBe(true);
     });
 
     it('lanza error al intentar cerrar un formulario con bloques incompletos', () => {
-      expect(() => cerrarFormulario(formularioBase(), 'm.ipusari', '2026-11-03 10:45')).toThrow(
+      expect(() => cerrarFormulario(formularioBase(), 'm.ponce', '2026-11-03 10:45')).toThrow(
         /no está completo/,
       );
     });
@@ -245,6 +245,8 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(payload.consumos?.[0].insumoId).toBe(INSUMOS_CATALOGO_SEMILLA[1].id);
       expect(payload.consumos?.[0].lote).toBe('L-2026-09A');
       expect(payload.consumos?.[0].cantidadUtilizada).toBe(200);
+      // GAF-108: el informe muestra vencimiento, unidad y zonas tal como se registraron en campo.
+      expect(payload.consumos?.[0]).toMatchObject({ vencimiento: '2027-11-01', unidad: 'g', zonas: 'Perímetro exterior y garita 2' });
       expect(payload.equiposIds).toEqual([EQUIPOS_CATALOGO_SEMILLA[0].id]);
     });
   });
@@ -275,7 +277,7 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
           id: 'd1111111-1111-4000-8000-000000000001',
           tipo: 'DESINSECTACION Y DESRATIZACION',
         },
-        tecnicoNombre: 'Marco Ipusari',
+        tecnicoNombre: 'Marco Ponce',
       });
       expect(fCombinado.tipoServicio).toBe('DRT');
       expect(fCombinado.metodos).toContain('Cebado');

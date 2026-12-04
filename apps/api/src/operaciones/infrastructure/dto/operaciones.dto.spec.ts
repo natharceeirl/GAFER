@@ -85,8 +85,8 @@ describe('SincronizarLoteDto', () => {
 
 describe('Swagger de los DTO de operaciones', () => {
   it.each([
-    ['CrearInspeccionDto', CrearInspeccionDto, ['servicioId'], []],
-    ['ConsumoInsumoDto', ConsumoInsumoDto, ['insumoId', 'dosisAplicada', 'lote', 'cantidadUtilizada'], []],
+    ['CrearInspeccionDto', CrearInspeccionDto, ['servicioId'], ['visitaId']],
+    ['ConsumoInsumoDto', ConsumoInsumoDto, ['insumoId', 'dosisAplicada', 'lote', 'cantidadUtilizada'], ['vencimiento', 'unidad', 'zonas']],
     ['CerrarInspeccionDto', CerrarInspeccionDto, [], ['consumos', 'equiposIds', 'personalIds']],
     ['OperacionSyncDto', OperacionSyncDto, ['operationId', 'tipo', 'agregadoId', 'actorId', 'clienteTimestamp', 'payload'], []],
     ['SincronizarLoteDto', SincronizarLoteDto, ['operaciones'], ['inspeccionId']],

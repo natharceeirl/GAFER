@@ -2,14 +2,31 @@ import { useState } from 'react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { StateStamp } from '../../../shared/ui/molecules/StateStamp';
 import { Button } from '../../../shared/ui/atoms/Button';
-import { mensajeDeError } from '../../../shared/api/errores';
+import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import type { Rol } from '../../auth/model/roles';
-import { useDescargarPdf, useDocumento, useSolicitarPdf, useTransicionarDocumento } from '../api/use-documentos';
+import {
+  useDescargarPdf,
+  useDescargarPdfVersion,
+  useDocumento,
+  useReabrirDocumento,
+  useSolicitarPdf,
+  useTransicionarDocumento,
+} from '../api/use-documentos';
 import { CargandoDocumentos, ErrorLecturaDocumentos } from '../components/EstadoConsultaDocumentos';
 import { ETIQUETA_ESTADO } from '../components/EstadoBadge';
+import { DialogoObservacion, type TextosDialogoMotivo } from '../components/DialogoObservacion';
+import { VersionesPdfSeccion } from '../components/VersionesPdfSeccion';
+import { EvidenciasSeccion } from '../components/EvidenciasSeccion';
 import { PdfDocumentoSeccion } from '../components/PdfDocumentoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
-import { puedeGenerarPdf, puedeGestionarPdf } from '../model/documento-mapper';
+import {
+  puedeGenerarPdf,
+  puedeGestionarPdf,
+  puedeMarcarEnviado,
+  puedeReabrirDocumento,
+  puedeRevisarDocumento,
+  ultimaObservacion,
+} from '../model/documento-mapper';
 import './documento-detail-page.css';
 
 interface DocumentoDetailPageProps {
@@ -20,22 +37,37 @@ interface DocumentoDetailPageProps {
   guardarArchivo?: (blob: Blob, nombre: string) => void;
 }
 
+type Accion = 'aprobar' | 'observar' | 'enviar' | 'reabrir';
+
+const TEXTOS_REAPERTURA: TextosDialogoMotivo = {
+  titulo: 'Reabrir el documento aprobado',
+  etiqueta: 'Motivo de la modificación',
+  ayuda:
+    'Queda en el historial y en la auditoría. El documento vuelve a Observado con el mismo número; el PDF actual se conserva como versión anterior.',
+  placeholder: 'Qué se debe modificar y por qué…',
+  confirmar: 'Confirmar reapertura',
+};
+
 const fechaHora = (iso: string) => new Date(iso).toLocaleString('es-PE');
 
 /**
- * Revisión de un documento: datos, historial de estados, aprobación (solo en revisión) y PDF.
- * Observar o devolver para corrección llega con GAF-48; el envío al cliente y las firmas, en entregas posteriores.
+ * Revisión de un documento: datos, historial de estados, aprobación u observación (en revisión), PDF y envío al
+ * cliente (aprobado con PDF emitido). Observar exige motivo y devuelve el documento al técnico (GAF-48). Solo el
+ * Administrador modifica un aprobado: lo reabre con motivo y el PDF emitido queda como versión anterior (GAF-51).
  */
 export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guardarArchivoNavegador }: DocumentoDetailPageProps) {
   const consulta = useDocumento(id);
   const transicionar = useTransicionarDocumento();
   const solicitarPdf = useSolicitarPdf();
   const descargarPdf = useDescargarPdf();
+  const reabrirDocumento = useReabrirDocumento();
+  const descargarPdfVersion = useDescargarPdfVersion();
 
-  const [confirmando, setConfirmando] = useState(false);
+  const [accion, setAccion] = useState<Accion | null>(null);
   const [motivo, setMotivo] = useState('');
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorMotivo, setErrorMotivo] = useState<string | undefined>(undefined);
   const [animar, setAnimar] = useState(false);
 
   const volver = <Volver onVolver={onVolver} />;
@@ -62,19 +94,59 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
     );
   }
 
-  const { fila: doc, historial, pdf } = consulta.data;
+  const { fila: doc, historial, pdf, versionesPdf, evidencias } = consulta.data;
+  // GAF-39: el PDF aprobado es inmutable; con fotos o firmas pendientes el API rechaza la aprobación (409).
+  const conPendientes = evidencias.pendientes > 0;
   const gestionaPdf = puedeGestionarPdf(rol);
+  const revisa = puedeRevisarDocumento(rol);
+  const observacion = ultimaObservacion(historial);
 
-  async function aprobar() {
+  function abrir(nueva: Accion | null) {
+    setAccion(nueva);
+    setError(null);
+    setErrorMotivo(undefined);
+  }
+
+  async function cambiarEstado(nuevoEstado: 'APROBADO' | 'OBSERVADO' | 'ENVIADO', mensaje: string, motivoTransicion?: string) {
+    setError(null);
+    setErrorMotivo(undefined);
+    setAviso(null);
+    try {
+      await transicionar.mutateAsync({ id, nuevoEstado, motivo: motivoTransicion });
+      setAccion(null);
+      setMotivo('');
+      setAviso(mensaje);
+      setAnimar(true);
+      window.setTimeout(() => setAnimar(false), 260);
+    } catch (e) {
+      const deMotivo = e instanceof ErrorApi ? e.campos.motivo : undefined;
+      if (deMotivo) setErrorMotivo(deMotivo);
+      else setError(mensajeDeError(e));
+    }
+  }
+
+  async function reabrir(motivoReapertura: string) {
+    setError(null);
+    setErrorMotivo(undefined);
+    setAviso(null);
+    try {
+      await reabrirDocumento.mutateAsync({ id, motivo: motivoReapertura });
+      setAccion(null);
+      setAviso('Documento reabierto para modificar: el PDF anterior se conserva y la nueva aprobación emitirá otro.');
+      setAnimar(true);
+      window.setTimeout(() => setAnimar(false), 260);
+    } catch (e) {
+      const deMotivo = e instanceof ErrorApi ? e.campos.motivo : undefined;
+      if (deMotivo) setErrorMotivo(deMotivo);
+      else setError(mensajeDeError(e));
+    }
+  }
+
+  async function descargarVersion(version: number) {
     setError(null);
     setAviso(null);
     try {
-      await transicionar.mutateAsync({ id, nuevoEstado: 'APROBADO', motivo });
-      setConfirmando(false);
-      setMotivo('');
-      setAviso('Documento aprobado.');
-      setAnimar(true);
-      window.setTimeout(() => setAnimar(false), 260);
+      guardarArchivo(await descargarPdfVersion.mutateAsync({ id, version }), `${doc.codigo}-v${version}.pdf`);
     } catch (e) {
       setError(mensajeDeError(e));
     }
@@ -100,6 +172,10 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
     }
   }
 
+  const enRevision = doc.estado === 'ENVIADO_A_REVISION';
+  const enviable = revisa && puedeMarcarEnviado(doc.estado, pdf);
+  const reabrible = puedeReabrirDocumento(rol, doc.estado, pdf);
+
   return (
     <div className="documento-page">
       <TicketHeader code={doc.codigo} title={`${doc.cliente} · ${doc.proyecto}`} meta={`${doc.tipo} · ${doc.fecha}`} action={volver} />
@@ -122,6 +198,19 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
 
         {doc.estado === 'BORRADOR' || doc.estado === 'CERRADO' ? (
           <p className="documento-nota">El técnico todavía no lo ha enviado a revisión. Aparecerá para aprobar cuando lo envíe desde la app Android.</p>
+        ) : null}
+        {doc.estado === 'OBSERVADO' ? (
+          <p className="documento-nota">Se devolvió al técnico para que lo corrija. Volverá a Documentos en revisión cuando lo cierre de nuevo desde la app.</p>
+        ) : null}
+
+        {observacion ? (
+          <section className="documento-seccion documento-observacion" aria-labelledby="observacion-titulo">
+            <h2 id="observacion-titulo">Última observación</h2>
+            <p className="documento-observacion__motivo">{observacion.motivo}</p>
+            <p className="documento-historial__meta">
+              {observacion.usuario} · {observacion.rol} · <span className="tabular">{fechaHora(observacion.fecha)}</span>
+            </p>
+          </section>
         ) : null}
 
         <section className="documento-seccion" aria-labelledby="datos-titulo">
@@ -163,6 +252,8 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
           </ol>
         </section>
 
+        <EvidenciasSeccion evidencias={evidencias} />
+
         <PdfDocumentoSeccion
           pdf={pdf}
           aprobado={puedeGenerarPdf(doc.estado)}
@@ -172,9 +263,16 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
           onDescargar={() => void descargar()}
         />
 
-        {doc.estado === 'ENVIADO_A_REVISION' ? (
+        <VersionesPdfSeccion
+          versiones={versionesPdf}
+          puedeDescargar={gestionaPdf}
+          ocupado={descargarPdfVersion.isPending}
+          onDescargar={(version) => void descargarVersion(version)}
+        />
+
+        {enRevision || enviable || reabrible ? (
           <section className="documento-acciones" aria-label="Acciones del documento">
-            {confirmando ? (
+            {accion === 'aprobar' ? (
               <div className="documento-confirmacion">
                 <label htmlFor="doc-motivo-aprobacion">Motivo (opcional)</label>
                 <textarea
@@ -186,19 +284,72 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
                   placeholder="Puede dejar una nota para el historial…"
                 />
                 <div className="documento-confirmacion__botones">
-                  <Button variant="secondary" onClick={() => setConfirmando(false)} disabled={transicionar.isPending}>
+                  <Button variant="secondary" onClick={() => abrir(null)} disabled={transicionar.isPending}>
                     Cancelar
                   </Button>
-                  <Button variant="primary" onClick={() => void aprobar()} disabled={transicionar.isPending}>
+                  <Button variant="primary" onClick={() => void cambiarEstado('APROBADO', 'Documento aprobado.', motivo)} disabled={transicionar.isPending}>
                     Confirmar aprobación
+                  </Button>
+                </div>
+              </div>
+            ) : accion === 'observar' ? (
+              <DialogoObservacion
+                enviando={transicionar.isPending}
+                errorMotivo={errorMotivo}
+                onConfirmar={(texto) => void cambiarEstado('OBSERVADO', 'Documento observado: se devolvió al técnico para que lo corrija.', texto)}
+                onVolver={() => abrir(null)}
+              />
+            ) : accion === 'reabrir' ? (
+              <DialogoObservacion
+                textos={TEXTOS_REAPERTURA}
+                enviando={reabrirDocumento.isPending}
+                errorMotivo={errorMotivo}
+                onConfirmar={(texto) => void reabrir(texto)}
+                onVolver={() => abrir(null)}
+              />
+            ) : accion === 'enviar' ? (
+              <div className="documento-confirmacion" role="dialog" aria-labelledby="doc-enviar-titulo">
+                <p id="doc-enviar-titulo" className="documento-confirmacion__titulo">
+                  Marcar como enviado al cliente
+                </p>
+                <p className="documento-ayuda">
+                  Confirme que ya entregó al cliente el PDF de {doc.codigo}. El documento quedará como Enviado y no se podrá
+                  deshacer.
+                </p>
+                <div className="documento-confirmacion__botones">
+                  <Button variant="secondary" onClick={() => abrir(null)} disabled={transicionar.isPending}>
+                    Volver
+                  </Button>
+                  <Button variant="primary" onClick={() => void cambiarEstado('ENVIADO', 'Documento marcado como enviado al cliente.')} disabled={transicionar.isPending}>
+                    Confirmar envío
                   </Button>
                 </div>
               </div>
             ) : (
               <div className="documento-acciones__botones">
-                <Button variant="primary" onClick={() => setConfirmando(true)}>
-                  Aprobar documento
-                </Button>
+                {enRevision && revisa ? (
+                  <Button variant="secondary" onClick={() => abrir('observar')}>
+                    Observar documento
+                  </Button>
+                ) : null}
+                {enRevision ? (
+                  <Button variant="primary" onClick={() => abrir('aprobar')} disabled={conPendientes}>
+                    Aprobar documento
+                  </Button>
+                ) : null}
+                {enRevision && conPendientes ? (
+                  <span className="documento-acciones__nota">Se podrá aprobar cuando lleguen todas las fotos y firmas.</span>
+                ) : null}
+                {enviable ? (
+                  <Button variant="primary" onClick={() => abrir('enviar')}>
+                    Marcar como enviado
+                  </Button>
+                ) : null}
+                {reabrible ? (
+                  <Button variant="secondary" onClick={() => abrir('reabrir')}>
+                    Reabrir para modificar
+                  </Button>
+                ) : null}
               </div>
             )}
           </section>
@@ -211,7 +362,7 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
 function Volver({ onVolver }: { onVolver: () => void }) {
   return (
     <button type="button" className="documento-volver" onClick={onVolver}>
-      ← Bandeja de documentos
+      ← Documentos
     </button>
   );
 }

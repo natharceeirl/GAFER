@@ -4,7 +4,7 @@ const HUELLA = 'a'.repeat(64);
 
 describe('Documento - estado del PDF (GAF-54)', () => {
   function aprobado(): Documento {
-    const doc = new Documento('d1', 'c1', 1, { codigo: 'INFORME-KALLPA-001-2026' });
+    const doc = new Documento('d1', 'c1', 1, { codigo: 'INFORME-KAPPA-001-2026' });
     doc.transicionarA('CERRADO');
     doc.transicionarA('ENVIADO_A_REVISION');
     doc.transicionarA('APROBADO');
@@ -34,10 +34,10 @@ describe('Documento - estado del PDF (GAF-54)', () => {
     doc.iniciarGeneracionPdf();
     expect(doc.getPdf()).toMatchObject({ estado: 'GENERANDO', intentos: 1 });
     const fecha = new Date('2026-11-24T15:00:00Z');
-    doc.marcarPdfGenerado('documentos/d1/INFORME-KALLPA-001-2026.pdf', fecha, HUELLA);
+    doc.marcarPdfGenerado('documentos/d1/INFORME-KAPPA-001-2026.pdf', fecha, HUELLA);
     expect(doc.getPdf()).toEqual({
       estado: 'GENERADO',
-      storageKey: 'documentos/d1/INFORME-KALLPA-001-2026.pdf',
+      storageKey: 'documentos/d1/INFORME-KAPPA-001-2026.pdf',
       generadoAt: fecha,
       error: null,
       intentos: 1,
@@ -89,6 +89,6 @@ describe('Documento - estado del PDF (GAF-54)', () => {
   });
 
   it('la clave de almacenamiento es determinista', () => {
-    expect(clavePdfDocumento('d1', 'INFORME-KALLPA-001-2026')).toBe('documentos/d1/INFORME-KALLPA-001-2026.pdf');
+    expect(clavePdfDocumento('d1', 'INFORME-KAPPA-001-2026')).toBe('documentos/d1/INFORME-KAPPA-001-2026.pdf');
   });
 });

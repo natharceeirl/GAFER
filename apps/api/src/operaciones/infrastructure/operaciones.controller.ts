@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   BadRequestException,
   Get,
+  Inject,
   Param,
   ParseUUIDPipe,
   Post,
@@ -32,6 +33,9 @@ import {
   SincronizarLoteDto,
   SolicitudCorreccionDto,
 } from './dto/operaciones.dto';
+import type { ObservacionInspeccion } from '@gafer/contracts';
+import { Inspeccion } from '../domain/inspeccion';
+import { OBSERVACION_INSPECCION, ObservacionInspeccionPort } from '../domain/ports/observacion-inspeccion.port';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { UsuarioActual } from '../../auth/infrastructure/decorators/usuario-actual.decorator';
 import { TokenPayload } from '../../auth/domain/ports/token.service.port';
@@ -67,16 +71,38 @@ export class OperacionesController {
     private readonly auditoriaService?: AuditoriaService,
     @Optional()
     private readonly sincronizarInspeccion?: SincronizarInspeccionUseCase,
+    @Optional()
+    @Inject(OBSERVACION_INSPECCION)
+    private readonly observaciones?: ObservacionInspeccionPort,
   ) {}
+
+  /** GAF-48: motivo de la devolución de las inspecciones OBSERVADO (las demás no figuran en el mapa). */
+  private async observacionesDe(inspecciones: Inspeccion[]): Promise<Map<string, ObservacionInspeccion>> {
+    const observadas = inspecciones.filter((i) => i.getEstado() === 'OBSERVADO').map((i) => i.id);
+    if (!this.observaciones || observadas.length === 0) return new Map();
+    return this.observaciones.observacionesDe(observadas);
+  }
+
+  /** `null` salvo que la inspección esté OBSERVADO (devuelta al técnico). */
+  private async observacionDe(inspeccion: Inspeccion): Promise<ObservacionInspeccion | null> {
+    return (await this.observacionesDe([inspeccion])).get(inspeccion.id) ?? null;
+  }
 
   @Post()
   @Roles('ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR')
   @ApiCrearInspeccionDoc()
-  async crear(@Body() dto: CrearInspeccionDto) {
-    const inspeccion = await this.registrarInspeccion.ejecutar(dto.servicioId);
+  async crear(@Body() dto: CrearInspeccionDto, @UsuarioActual() user?: TokenPayload) {
+    // El técnico que abre (o se une a) la inspección queda como participante: así puede consultarla y sincronizar.
+    const participante =
+      user?.cargo === 'TECNICO_OPERADOR' ? { id: user.id, nombre: user.nombreCompleto || user.usuario } : undefined;
+    const inspeccion = await this.registrarInspeccion.ejecutar(dto.servicioId, {
+      ...(participante ? { participante } : {}),
+      ...(dto.visitaId ? { visitaId: dto.visitaId } : {}),
+    });
     return {
       id: inspeccion.id,
       servicioId: inspeccion.servicioId,
+      visitaId: inspeccion.visitaId,
       codigoInspeccion: inspeccion.codigoInspeccion,
       estado: inspeccion.getEstado(),
       versionSync: inspeccion.getVersionSync(),
@@ -104,11 +130,12 @@ export class OperacionesController {
   async consultar(
     @Query('servicioId') servicioId?: string,
     @UsuarioActual() user?: TokenPayload,
+    @Query('visitaId', new ParseUUIDPipe({ optional: true })) visitaId?: string,
   ) {
     if (!servicioId) {
       return null;
     }
-    const inspeccion = await this.obtenerInspeccion.ejecutarPorServicioId(servicioId);
+    const inspeccion = await this.obtenerInspeccion.ejecutarPorServicioId(servicioId, visitaId);
     if (!inspeccion) {
       return null;
     }
@@ -123,6 +150,7 @@ export class OperacionesController {
     return {
       id: inspeccion.id,
       servicioId: inspeccion.servicioId,
+      visitaId: inspeccion.visitaId,
       codigoInspeccion: inspeccion.codigoInspeccion,
       estado: inspeccion.getEstado(),
       versionSync: inspeccion.getVersionSync(),
@@ -131,6 +159,7 @@ export class OperacionesController {
       horaFin: inspeccion.horaFin,
       tecnicosParticipantes: inspeccion.tecnicosParticipantes,
       snapshotCatalogos: inspeccion.getSnapshot(),
+      observacion: await this.observacionDe(inspeccion),
     };
   }
 
@@ -150,8 +179,10 @@ export class OperacionesController {
         ? await this.obtenerInspeccion.ejecutarPorTecnico(user.id)
         : await this.obtenerInspeccion.ejecutarTodas();
 
-    return inspecciones
-      .filter((insp) => insp.getEstado() === 'CERRADO')
+    // Cerradas, y las devueltas al técnico para corregir (OBSERVADO, GAF-48) con el motivo de la devolución.
+    const visibles = inspecciones.filter((insp) => insp.getEstado() === 'CERRADO' || insp.getEstado() === 'OBSERVADO');
+    const observaciones = await this.observacionesDe(visibles);
+    return visibles
       .map((insp) => {
         const snapshotCompleto = insp.getSnapshot();
         const snapshot =
@@ -178,6 +209,7 @@ export class OperacionesController {
           tecnicosParticipantes: insp.tecnicosParticipantes,
           snapshotCatalogos: snapshot,
           puedeSolicitarCorreccion: insp.getEstado() === 'CERRADO',
+          observacion: observaciones.get(insp.id) ?? null,
           ...(clienteRazonSocial ? { clienteRazonSocial } : {}),
           ...(sedeNombre ? { sedeNombre } : {}),
           ...(servicioTipo ? { servicioTipo } : {}),
@@ -204,6 +236,7 @@ export class OperacionesController {
     return {
       id: inspeccion.id,
       servicioId: inspeccion.servicioId,
+      visitaId: inspeccion.visitaId,
       codigoInspeccion: inspeccion.codigoInspeccion,
       estado: inspeccion.getEstado(),
       versionSync: inspeccion.getVersionSync(),
@@ -212,6 +245,7 @@ export class OperacionesController {
       horaFin: inspeccion.horaFin,
       tecnicosParticipantes: inspeccion.tecnicosParticipantes,
       snapshotCatalogos: inspeccion.getSnapshot(),
+      observacion: await this.observacionDe(inspeccion),
     };
   }
 
@@ -221,12 +255,26 @@ export class OperacionesController {
   async cerrar(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto?: CerrarInspeccionDto,
+    @UsuarioActual() user?: TokenPayload,
   ) {
+    // El cierre emite el informe a revisión y consume número: el técnico operador solo cierra donde participa.
+    if (user?.cargo === 'TECNICO_OPERADOR') {
+      const abierta = await this.obtenerInspeccion.ejecutarPorId(id);
+      this.verificarPermisoTecnico(abierta, user, 'No tiene permisos para cerrar servicios de otros técnicos');
+      // personalIds reemplaza a los participantes: el técnico que cierra no puede quedar fuera (perdería el acceso
+      // a su propia inspección y el informe quedaría a nombre de otros).
+      if (dto?.personalIds?.length && !dto.personalIds.includes(user.id)) {
+        throw new BadRequestException('El personal del cierre debe incluir al técnico que cierra la inspección');
+      }
+    }
+    // Quien cierra queda en el historial del informe que el cierre emite para revisión.
+    const actor = user ? { id: user.id, usuario: user.usuario, rol: user.cargo } : undefined;
     const inspeccion = await this.cerrarInspeccion.execute({
       inspeccionId: id,
       consumos: dto?.consumos,
       equiposIds: dto?.equiposIds,
       personalIds: dto?.personalIds,
+      ...(actor ? { actor } : {}),
     });
     return {
       id: inspeccion.id,
@@ -321,10 +369,19 @@ export class OperacionesController {
   async sincronizar(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: SincronizarLoteDto,
+    @UsuarioActual() user?: TokenPayload,
   ) {
     if (!this.sincronizarInspeccion) {
       throw new Error('SincronizarInspeccionUseCase no configurado');
     }
-    return this.sincronizarInspeccion.ejecutar(id, dto.operaciones);
+    // Administrador y Supervisor sincronizan cualquier inspección; el técnico solo aquellas donde participa.
+    const inspeccion = await this.obtenerInspeccion.ejecutarPorId(id);
+    this.verificarPermisoTecnico(
+      inspeccion,
+      user,
+      'No participa en esta inspección: no puede sincronizarla',
+    );
+    // La auditoría y la regla del titular del mapa usan a la persona de la sesión, no el actorId del lote.
+    return this.sincronizarInspeccion.ejecutar(id, dto.operaciones, user ? { id: user.id } : undefined);
   }
 }

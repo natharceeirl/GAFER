@@ -30,11 +30,14 @@ function datosDe(id: string, codigo: string): DatosInformePdf {
     },
     sede: null,
     servicios: [],
+    insumos: [],
     personal: [],
+    observaciones: { observaciones: [], recomendaciones: [] },
     inspeccion: null,
     aprobacion: null,
     firmaCliente: null,
     fotos: [],
+    anexos: { conInspeccion: false, insumos: [] },
   };
 }
 
@@ -48,7 +51,7 @@ function montar() {
   const crear = new CrearDocumentoUseCase(
     repo,
     new NumeradorCorrelativoMemory(),
-    new ClienteCodigoMemory({ 'cli-1': 'KALLPA' }),
+    new ClienteCodigoMemory({ 'cli-1': 'KAPPA' }),
     tx,
   );
   const renderizados: string[] = [];
@@ -130,7 +133,7 @@ describe('aprobar un documento encola su PDF', () => {
     const doc = await crear.ejecutar('cli-1', 'INFORME', ACTOR);
     await transicionar.ejecutar(doc.id, 'CERRADO', ACTOR);
     await transicionar.ejecutar(doc.id, 'ENVIADO_A_REVISION', ACTOR);
-    await transicionar.ejecutar(doc.id, 'OBSERVADO', ACTOR);
+    await transicionar.ejecutar(doc.id, 'OBSERVADO', ACTOR, 'Falta la firma del cliente');
     await transicionar.ejecutar(doc.id, 'ENVIADO_A_REVISION', ACTOR);
     expect(cola.trabajos).toHaveLength(0);
     await transicionar.ejecutar(doc.id, 'APROBADO', ACTOR);

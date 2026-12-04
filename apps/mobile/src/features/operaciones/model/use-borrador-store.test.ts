@@ -165,7 +165,7 @@ describe('useBorradorStore (Mobile)', () => {
         requiereCertificado: false,
         insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id],
       },
-      tecnicoNombre: 'Marco Ipusari',
+      tecnicoNombre: 'Marco Ponce',
     });
 
     f.observacionesLibre = 'Aplicación focalizada en almacén 3.';
@@ -189,7 +189,7 @@ describe('useBorradorStore (Mobile)', () => {
       cliente: { razonSocial: 'SAN FERNANDO S.A.' },
       sede: { nombre: 'PLANTA_CHORRILLOS' },
       servicio: { id: servicioUuid, tipo: 'DESINFECCION AMBIENTAL', requiereCertificado: false },
-      tecnicoNombre: 'Marco Ipusari',
+      tecnicoNombre: 'Marco Ponce',
     });
     f.observacionesLibre = 'Guardado ok';
 

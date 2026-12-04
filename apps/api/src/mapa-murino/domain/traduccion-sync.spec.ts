@@ -117,6 +117,22 @@ describe('traducirAlMapa (GAF-62)', () => {
     });
   });
 
+  it('lleva las observaciones del técnico a la inspección de la estación (§5.6); vacías no se guardan', () => {
+    const conNota = traducirAlMapa(
+      acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo, observaciones: '  Caja con humedad ' })]),
+      [plano(P1, [enMapa(E1, 1, P1)])],
+      nuevoId,
+    );
+    const sinNota = traducirAlMapa(
+      acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo, observaciones: '   ' })]),
+      [plano(P1, [enMapa(E1, 1, P1)])],
+      nuevoId,
+    );
+    if (conNota.tipo !== 'LISTA' || sinNota.tipo !== 'LISTA') throw new Error('se esperaba LISTA');
+    expect(conNota.porPlano[0].estaciones[0].inspeccion?.observaciones).toBe('Caja con humedad');
+    expect(sinNota.porPlano[0].estaciones[0].inspeccion).not.toHaveProperty('observaciones');
+  });
+
   it('sin plano, ubica la estación en el único plano donde su número está activo', () => {
     const estaciones = acumularEstaciones([op({ numeroEstacion: 2, ...inspeccionSinConsumo })]);
     const r = traducirAlMapa(estaciones, [plano(P1, [enMapa(E1, 1, P1)]), plano(P2, [enMapa(E2, 2, P2)])], nuevoId);

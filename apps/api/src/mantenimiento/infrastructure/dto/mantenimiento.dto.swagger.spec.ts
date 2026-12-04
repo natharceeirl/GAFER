@@ -100,7 +100,19 @@ const documentados: [string, Parameters<typeof metadatosOpenApi>[0], { obligator
     ConsultaAuditoriaDto,
     {
       obligatorios: [],
-      opcionales: ['modulo', 'entidad', 'entidadId', 'actorUsuario', 'desde', 'hasta', 'limit', 'offset'],
+      opcionales: [
+        'modulo',
+        'accion',
+        'entidad',
+        'entidadId',
+        'actorUsuario',
+        'actorRol',
+        'texto',
+        'desde',
+        'hasta',
+        'limit',
+        'offset',
+      ],
     },
   ],
 ];

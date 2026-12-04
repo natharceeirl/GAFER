@@ -650,6 +650,10 @@ export function aCerrarInspeccionPayload(f: FormularioCampo): CerrarInspeccion {
       dosisAplicada: i.dosisReal || i.dosisReferencial || 'Dosis aplicada en campo',
       lote: i.lote,
       cantidadUtilizada: Number(i.cantidad),
+      // Lo registrado en campo que el informe muestra (GAF-108); un campo vacío no se envía.
+      ...(FechaSchema.safeParse(i.vencimiento).success ? { vencimiento: i.vencimiento } : {}),
+      ...(i.unidad?.trim() ? { unidad: i.unidad.trim() } : {}),
+      ...(i.zonas?.trim() ? { zonas: i.zonas.trim() } : {}),
     }));
 
   return {
@@ -657,6 +661,30 @@ export function aCerrarInspeccionPayload(f: FormularioCampo): CerrarInspeccion {
     equiposIds: f.equipos,
     personalIds: undefined,
   };
+}
+
+export const AVISO_INSUMOS_NO_REGISTRADOS = 'Insumos o equipos no registrados en el servidor; avise a la oficina.';
+
+/**
+ * Deja en el cierre solo los insumos y equipos cuyos ids vinieron del servidor (la configuración del servicio que
+ * llegó con la agenda o las sedes). Un id del catálogo local de ejemplo haría que el servidor rechace el cierre (400).
+ * Sin configuración del servidor no se envía ninguno. `omitidos` cuenta lo que se dejó fuera.
+ */
+export function datosCierreConIdsDelServidor(
+  datos: CerrarInspeccion,
+  config?: ConfigServicioBorrador,
+): { datos: CerrarInspeccion; omitidos: number } {
+  const insumosServidor = new Set(
+    (config?.insumosAutorizados ?? []).map((i) => (typeof i === 'string' ? i : i.insumoId)),
+  );
+  const equiposServidor = new Set(
+    (config?.equiposAutorizados ?? []).map((e) => (typeof e === 'string' ? e : e.id)),
+  );
+  const consumos = (datos.consumos ?? []).filter((c) => insumosServidor.has(c.insumoId));
+  const equiposIds = (datos.equiposIds ?? []).filter((id) => equiposServidor.has(id));
+  const omitidos =
+    (datos.consumos?.length ?? 0) - consumos.length + (datos.equiposIds?.length ?? 0) - equiposIds.length;
+  return { datos: { ...datos, consumos, equiposIds }, omitidos };
 }
 
 /**

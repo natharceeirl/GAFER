@@ -3,6 +3,7 @@ import { OutboxQueue } from '../../../shared/db/outbox';
 import { MobileApiClient, obtenerBaseUrl } from '../../../shared/api/api-client';
 import { obtenerFilesystem } from '../../../shared/storage/filesystem';
 import { ArchivosLocalRepository } from './archivos-local.repository';
+import { EnviosServicioRepository } from './envios-servicio.repository';
 import {
   sincronizarPendientes,
   type DepsSincronizador,
@@ -34,6 +35,7 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
         api: deps?.api ?? new MobileApiClient(),
         outbox,
         archivos: deps?.archivos ?? new ArchivosLocalRepository(),
+        envios: deps?.envios ?? new EnviosServicioRepository(),
         fs: deps?.fs ?? obtenerFilesystem(),
         apiUrl: deps?.apiUrl ?? obtenerBaseUrl(),
         token,
@@ -51,7 +53,8 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
         },
       }));
       // Lo que ya se envió deja de estar pendiente en la pantalla.
-      if (resultados.length > 0 && resultados.every((r) => r.estado === 'SINCRONIZADO' || r.estado === 'SIN_PENDIENTES')) {
+      const enviados = new Set(['SINCRONIZADO', 'SIN_PENDIENTES', 'CERRADO']);
+      if (resultados.length > 0 && resultados.every((r) => enviados.has(r.estado))) {
         useBorradorStore.setState({ colaEnvioPendiente: false });
       }
     } finally {

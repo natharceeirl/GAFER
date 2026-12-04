@@ -58,10 +58,10 @@ describe('PaginacionQuerySchema', () => {
     expect(PaginacionQuerySchema.parse({})).toEqual({ limit: 20, offset: 0 });
   });
   it('convierte los números que llegan como texto en la URL', () => {
-    expect(PaginacionQuerySchema.parse({ limit: '50', offset: '100', busqueda: 'KALLPA' })).toEqual({
+    expect(PaginacionQuerySchema.parse({ limit: '50', offset: '100', busqueda: 'KAPPA' })).toEqual({
       limit: 50,
       offset: 100,
-      busqueda: 'KALLPA',
+      busqueda: 'KAPPA',
     });
   });
   it.each([{ limit: '0' }, { limit: '101' }, { limit: '1.5' }, { limit: 'abc' }, { offset: '-1' }])('rechaza %j', (consulta) =>

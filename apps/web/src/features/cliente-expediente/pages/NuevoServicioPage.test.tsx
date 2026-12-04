@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { NuevoServicioPage } from './NuevoServicioPage';
-import { CLIENTES_MOCK } from '../model/clientes-mock';
+import { clienteDePrueba } from '../pruebas/fabricas';
 import type { ProyectoExpediente } from '../model/proyecto-mapper';
 import type { DatosServicio } from '../model/validaciones';
 import { equipoDePrueba, insumoDePrueba } from '../../mantenimiento/pruebas/fabricas';
 
-const cliente = CLIENTES_MOCK[0];
+const cliente = clienteDePrueba();
 
 const proyecto: ProyectoExpediente = {
   id: 'p1',

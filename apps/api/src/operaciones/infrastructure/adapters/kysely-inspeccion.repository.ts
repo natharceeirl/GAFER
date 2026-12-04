@@ -1,16 +1,24 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { Kysely, sql } from 'kysely';
+import { Kysely, sql, Transaction } from 'kysely';
 import { GaferDatabase } from '../../../database/types';
 import { Inspeccion, EstadoInspeccion } from '../../domain/inspeccion';
 import { InspeccionRepository } from '../../domain/ports/inspeccion.repository';
+
+/** Lo que el técnico ve en "mis servicios": sus inspecciones cerradas y las devueltas para corregir (GAF-48). */
+const ESTADOS_VISIBLES_TECNICO: EstadoInspeccion[] = ['CERRADO', 'OBSERVADO'];
+/** Estados en que la inspección admite trabajo de campo (ver `Inspeccion.esEditable`). */
+const ESTADOS_EDITABLES: EstadoInspeccion[] = ['BORRADOR', 'OBSERVADO'];
 
 @Injectable()
 export class KyselyInspeccionRepository implements InspeccionRepository {
   constructor(private readonly db: Kysely<GaferDatabase>) {}
 
-  async guardar(inspeccion: Inspeccion): Promise<void> {
+  async guardar(inspeccion: Inspeccion, contexto?: unknown): Promise<void> {
+    const ejecutor = (contexto as Transaction<GaferDatabase> | undefined) ?? this.db;
     if (inspeccion.getEstado() === 'CERRADO') {
-      const result = await this.db
+      // Cierre condicional: desde un borrador o desde una inspección devuelta al técnico (OBSERVADO). Dos cierres
+      // simultáneos: el segundo no encuentra la fila en un estado editable y responde 409.
+      const result = await ejecutor
         .updateTable('inspecciones')
         .set({
           estado: inspeccion.getEstado(),
@@ -21,7 +29,7 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
           snapshot_catalogos: JSON.stringify(inspeccion.getSnapshot()),
         })
         .where('id', '=', inspeccion.id)
-        .where('estado', '=', 'BORRADOR')
+        .where('estado', 'in', ESTADOS_EDITABLES)
         .executeTakeFirst();
 
       if (Number(result.numUpdatedRows ?? 0) === 0) {
@@ -32,11 +40,12 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
       return;
     }
 
-    await this.db
+    await ejecutor
       .insertInto('inspecciones')
       .values({
         id: inspeccion.id,
         servicio_id: inspeccion.servicioId,
+        visita_id: inspeccion.visitaId,
         codigo_inspeccion: inspeccion.codigoInspeccion,
         estado: inspeccion.getEstado(),
         version_sync: inspeccion.getVersionSync(),
@@ -48,6 +57,7 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
       })
       .onConflict((oc) =>
         oc.column('id').doUpdateSet({
+          visita_id: inspeccion.visitaId,
           estado: inspeccion.getEstado(),
           version_sync: inspeccion.getVersionSync(),
           hora_inicio: inspeccion.horaInicio,
@@ -69,15 +79,63 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
     return row ? this.mapToDomain(row) : null;
   }
 
-  async buscarPorServicioId(servicioId: string): Promise<Inspeccion | null> {
+  async buscarAbiertaPorServicio(servicioId: string): Promise<Inspeccion | null> {
     const row = await this.db
       .selectFrom('inspecciones')
       .selectAll()
       .where('servicio_id', '=', servicioId)
+      .where('estado', '=', 'BORRADOR')
       .orderBy('created_at', 'desc')
       .executeTakeFirst();
 
     return row ? this.mapToDomain(row) : null;
+  }
+
+  async buscarPorVisita(servicioId: string, visitaId: string): Promise<Inspeccion | null> {
+    const row = await this.db
+      .selectFrom('inspecciones')
+      .selectAll()
+      .where('servicio_id', '=', servicioId)
+      .where('visita_id', '=', visitaId)
+      .orderBy('created_at', 'desc')
+      .executeTakeFirst();
+
+    return row ? this.mapToDomain(row) : null;
+  }
+
+  async vincularVisita(inspeccionId: string, visitaId: string): Promise<void> {
+    await this.db
+      .updateTable('inspecciones')
+      .set({ visita_id: visitaId })
+      .where('id', '=', inspeccionId)
+      .where('estado', '=', 'BORRADOR')
+      .where('visita_id', 'is', null)
+      .execute();
+  }
+
+  async visitaEsDelServicio(visitaId: string, servicioId: string): Promise<boolean> {
+    const fila = await this.db
+      .selectFrom('visitas')
+      .select('id')
+      .where('id', '=', visitaId)
+      .where('servicio_id', '=', servicioId)
+      .executeTakeFirst();
+    return Boolean(fila);
+  }
+
+  async agregarParticipante(inspeccionId: string, tecnico: { id: string; nombre: string }): Promise<void> {
+    const participante = JSON.stringify([{ id: tecnico.id, nombre: tecnico.nombre }]);
+    await this.db
+      .updateTable('inspecciones')
+      .set({
+        tecnicos_participantes: sql`tecnicos_participantes || ${participante}::jsonb`,
+      })
+      .where('id', '=', inspeccionId)
+      .where('estado', 'in', ESTADOS_EDITABLES)
+      .where(
+        sql<boolean>`NOT (tecnicos_participantes @> jsonb_build_array(jsonb_build_object('id', ${tecnico.id}::text)))`,
+      )
+      .execute();
   }
 
   async listarPorTecnico(tecnicoId: string): Promise<Inspeccion[]> {
@@ -89,6 +147,7 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
       .select([
         'inspecciones.id',
         'inspecciones.servicio_id',
+        'inspecciones.visita_id',
         'inspecciones.codigo_inspeccion',
         'inspecciones.estado',
         'inspecciones.version_sync',
@@ -101,7 +160,7 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
         'proyectos.nombre as sede_nombre',
         'servicios_contratados.tipo_servicio as servicio_tipo',
       ])
-      .where('inspecciones.estado', '=', 'CERRADO')
+      .where('inspecciones.estado', 'in', ESTADOS_VISIBLES_TECNICO)
       .where(
         sql<boolean>`inspecciones.tecnicos_participantes @> jsonb_build_array(jsonb_build_object('id', ${tecnicoId}::text))`,
       )
@@ -121,6 +180,7 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
       .select([
         'inspecciones.id',
         'inspecciones.servicio_id',
+        'inspecciones.visita_id',
         'inspecciones.codigo_inspeccion',
         'inspecciones.estado',
         'inspecciones.version_sync',
@@ -133,7 +193,7 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
         'proyectos.nombre as sede_nombre',
         'servicios_contratados.tipo_servicio as servicio_tipo',
       ])
-      .where('inspecciones.estado', '=', 'CERRADO')
+      .where('inspecciones.estado', 'in', ESTADOS_VISIBLES_TECNICO)
       .orderBy('inspecciones.fecha_ejecucion', 'desc')
       .orderBy('inspecciones.created_at', 'desc')
       .execute();
@@ -182,6 +242,7 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
     return new Inspeccion({
       id: row.id,
       servicioId: row.servicio_id,
+      visitaId: row.visita_id ?? null,
       codigoInspeccion: row.codigo_inspeccion,
       estado: row.estado as EstadoInspeccion,
       versionSync: row.version_sync,

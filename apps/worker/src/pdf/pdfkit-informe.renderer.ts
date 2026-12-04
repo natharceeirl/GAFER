@@ -30,7 +30,7 @@ const SERVICIOS: Record<string, string> = {
  * Motor de PDF: pdfkit (PoC GAF-41). Solo Node, sin navegador ni binarios: cabe en un VPS chico, dibuja
  * texto, tablas e imágenes y entiende tildes y ñ con las fuentes estándar del PDF (WinAnsi).
  * Sigue la estructura de la sección 6.1; lo que todavía no tiene fuente de datos queda como
- * marcador visible (firmas: GAF-55; anexos: biblioteca de anexos), nunca como dato inventado.
+ * marcador visible, nunca como dato inventado. Los anexos de insumos los une `InformeConAnexosRenderer` (GAF-50).
  */
 @Injectable()
 export class PdfkitInformeRenderer {
@@ -72,7 +72,7 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
       ['Tipo de servicio', SERVICIOS[s.tipoServicio] ?? s.tipoServicio],
       ['Frecuencia', s.frecuencia],
       ['Área total / a tratar', `${s.areaTotalM2} m² / ${s.areaTratarM2} m²`],
-      ['Equipos', s.equipos.length ? s.equipos.join('; ') : 'Sin equipos autorizados'],
+      ['Equipos', s.equipos.length ? s.equipos.join('; ') : 'Sin equipos registrados'],
     ]);
     doc.moveDown(0.4);
   }
@@ -85,9 +85,8 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
   }
 
   seccion(doc, '3. Insumos');
-  const insumos = d.servicios.flatMap((s) => s.insumos);
-  if (insumos.length === 0) vacio(doc);
-  else tablaInsumos(doc, insumos);
+  if (d.insumos.length === 0) vacio(doc);
+  else tablaInsumos(doc, d.insumos);
 
   seccion(doc, '4. Personal');
   if (d.personal.length === 0) vacio(doc, 'Nombre y cargo de cada persona que intervino.');
@@ -98,21 +97,22 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
         { titulo: 'Nombre', ancho: 0.6 },
         { titulo: 'Cargo', ancho: 0.4 },
       ],
-      d.personal.map((p) => [p.nombre, p.cargo]),
+      d.personal.map((p) => [p.nombre, CARGOS[p.cargo] ?? p.cargo]),
     );
 
   seccion(doc, '5. Acciones correctivas');
   vacio(doc, 'Acciones ejecutadas vinculadas al hallazgo y tipo de servicio.');
 
   seccion(doc, '6. Observaciones y recomendaciones');
-  vacio(doc, 'Observaciones técnicas y recomendaciones al cliente.');
+  observacionesYRecomendaciones(doc, d.observaciones);
 
   seccion(doc, '7. Fotografías');
+  fotosPendientes(doc, d.fotosPendientes ?? 0);
   if (d.fotos.length === 0) vacio(doc, 'Hasta 20 fotografías seleccionadas por el Supervisor.');
   else fotografias(doc, d);
 
   cierre(doc, d);
-  anexos(doc);
+  anexos(doc, d);
 }
 
 function encabezado(doc: Doc, d: DatosInformePdf): void {
@@ -169,9 +169,43 @@ function seccion(doc: Doc, titulo: string): void {
   doc.x = MARGEN;
 }
 
+/**
+ * GAF-39: fotos registradas en campo cuyo archivo aún no llegó al servidor. La aprobación se bloquea mientras haya
+ * alguna, pero si un PDF se genera igual (documento aprobado antes de esa regla), lo dice en vez de omitirlas en silencio.
+ */
+function fotosPendientes(doc: Doc, pendientes: number): void {
+  if (pendientes <= 0) return;
+  const texto =
+    pendientes === 1
+      ? '1 foto pendiente: registrada en campo, aún no llegaba al servidor al emitir este PDF.'
+      : `${pendientes} fotos pendientes: registradas en campo, aún no llegaban al servidor al emitir este PDF.`;
+  doc.font('Helvetica-Oblique').fontSize(8.5).fillColor(COLOR_SUAVE);
+  doc.text(texto, MARGEN, doc.y, { width: ANCHO_UTIL });
+  doc.moveDown(0.3);
+}
+
 function vacio(doc: Doc, ayuda?: string): void {
   doc.font('Helvetica-Oblique').fontSize(8.5).fillColor(COLOR_SUAVE);
   doc.text(`Sin información registrada${ayuda ? `. ${ayuda}` : '.'}`, MARGEN, doc.y, { width: ANCHO_UTIL });
+}
+
+/** Sección 6 (GAF-109): solo lo registrado en la inspección; sin registro, la marca de ausencia, nunca relleno. */
+function observacionesYRecomendaciones(doc: Doc, o: DatosInformePdf['observaciones']): void {
+  if (o.observaciones.length === 0 && o.recomendaciones.length === 0) {
+    vacio(doc);
+    return;
+  }
+  const bloque = (titulo: string, textos: string[]) => {
+    if (textos.length === 0) return;
+    asegurarEspacio(doc, 30);
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor(COLOR_SUAVE).text(titulo, MARGEN, doc.y, { width: ANCHO_UTIL });
+    doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO);
+    for (const t of textos) doc.text(`• ${t}`, MARGEN + 8, doc.y, { width: ANCHO_UTIL - 8 });
+    doc.moveDown(0.4);
+  };
+  bloque('Observaciones', o.observaciones);
+  bloque('Recomendaciones', o.recomendaciones);
+  doc.x = MARGEN;
 }
 
 function filaDatos(doc: Doc, filas: Array<[string, string]>): void {
@@ -229,7 +263,7 @@ function tabla(doc: Doc, columnas: Columna[], filas: string[][]): void {
 }
 
 function tablaInsumos(doc: Doc, insumos: InsumoPdf[]): void {
-  // Lote, vencimiento, cantidad y zonas salen del registro de campo (aún sin tabla propia): se dejan en blanco.
+  // Lote, vencimiento, cantidad y zonas: lo registrado en la inspección; lo que no consta se marca con "—".
   tabla(
     doc,
     [
@@ -241,7 +275,7 @@ function tablaInsumos(doc: Doc, insumos: InsumoPdf[]): void {
       { titulo: 'Concentración', ancho: 0.13 },
       { titulo: 'Zonas', ancho: 0.13 },
     ],
-    insumos.map((i) => [i.producto, '—', '—', i.registroDigesa, '—', i.concentracion, '—']),
+    insumos.map((i) => [i.producto, oGuion(i.lote), oGuion(i.vencimiento), i.registroDigesa, oGuion(i.cantidad), i.concentracion, oGuion(i.zonas)]),
   );
   doc.moveDown(0.6);
   // Ficha de seguridad del catálogo: lo que no consta se marca, no se inventa.
@@ -256,6 +290,10 @@ function tablaInsumos(doc: Doc, insumos: InsumoPdf[]): void {
     ],
     insumos.map((i) => [i.producto, i.registroDigesa, categoriaDe(i.categoriaToxicologica), i.antidoto?.trim() || '—', i.periodoReingreso?.trim() || '—']),
   );
+}
+
+function oGuion(valor: string | null | undefined): string {
+  return valor?.trim() || '—';
 }
 
 function categoriaDe(codigo: string | null | undefined): string {
@@ -382,19 +420,19 @@ function fechaHoraLima(iso: string): string {
   return `${partes.day}/${partes.month}/${partes.year} ${partes.hour}:${partes.minute}`;
 }
 
-function anexos(doc: Doc): void {
+function anexos(doc: Doc, d: DatosInformePdf): void {
   seccion(doc, 'Anexos');
-  const lista = [
-    'Certificado de saneamiento ambiental',
-    'Hoja de conformidad de servicios',
-    'Fichas técnicas de productos',
-    'Hojas de seguridad (MSDS)',
-    'Resolución de licencia',
-  ];
   doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO);
-  for (const nombre of lista) {
+  // Biblioteca de anexos (GAF-50): el worker une estos archivos al final del PDF, después del índice de anexos.
+  const insumos = d.anexos.conInspeccion
+    ? 'Fichas técnicas, hojas de seguridad (MSDS) y resoluciones DIGESA de los insumos consumidos: se adjuntan al final, según el índice de anexos.'
+    : 'Documento sin inspección vinculada: no se adjuntan anexos de insumos.';
+  asegurarEspacio(doc, 28);
+  doc.text(`•  ${insumos}`, MARGEN + 4, doc.y, { width: ANCHO_UTIL - 4 });
+  // Documentos de GAFER que todavía no tienen fuente de datos: se marcan, no se inventan.
+  for (const nombre of ['Certificado de saneamiento ambiental', 'Hoja de conformidad de servicios', 'Resolución de licencia']) {
     asegurarEspacio(doc, 14);
-    doc.text(`•  ${nombre}  —  Anexo pendiente (biblioteca de anexos)`, MARGEN + 4, doc.y, { width: ANCHO_UTIL - 4 });
+    doc.text(`•  ${nombre}  —  Anexo pendiente`, MARGEN + 4, doc.y, { width: ANCHO_UTIL - 4 });
   }
 }
 

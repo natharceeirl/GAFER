@@ -3,8 +3,9 @@ import type { OperacionSync } from '@gafer/contracts';
 import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sqlite';
 import { OutboxQueue } from '../../../shared/db/outbox';
 import { MemoryFilesystemAdapter } from '../../../shared/storage/filesystem';
-import { MobileApiClient } from '../../../shared/api/api-client';
+import { MobileApiClient, ApiError, ErrorDeConexion, SesionVencidaError, MENSAJE_SESION_VENCIDA } from '../../../shared/api/api-client';
 import { ArchivosLocalRepository } from './archivos-local.repository';
+import { EnviosServicioRepository } from './envios-servicio.repository';
 import { sincronizarPendientes, sincronizarServicio, type ClienteSincronizacion } from './sincronizador';
 
 const SERVICIO = '11111111-2222-4333-8444-555555555555';
@@ -83,6 +84,8 @@ describe('Motor de sincronización', () => {
     expect(r.inspeccionId).toBe(INSPECCION);
     expect(r.mapa?.estado).toBe('ACTUALIZADO');
     expect(r.archivosSubidos).toBe(1);
+    // La clave remota usa la inspección del servidor, no el id local (servicio) con que se guardó la foto.
+    expect(api.solicitarUrlSubida.mock.calls[0][0]).toMatch(new RegExp(`^inspections/INS_${INSPECCION}/photos/PH_`));
 
     const [url, init] = fetchFn.mock.calls[0];
     expect(url).toBe(`${URL_API}/api/operaciones/inspecciones/${INSPECCION}/sincronizar`);
@@ -174,6 +177,221 @@ describe('Motor de sincronización', () => {
     const rs = await sincronizarPendientes(deps({ fetchFn: fetchFn as unknown as typeof fetch }));
     expect(rs.map((x) => x.servicioId).sort()).toEqual([SERVICIO, OTRO].sort());
     expect(api.asegurarInspeccion).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Motor de sincronización: cierre de la inspección en el servidor', () => {
+  const VISITA = '66666666-2222-4333-8444-555555555555';
+  const DATOS_CIERRE = {
+    consumos: [{ insumoId: VISITA, dosisAplicada: '5 ml/L', lote: 'L-1', cantidadUtilizada: 2 }],
+    equiposIds: [ACTOR],
+  };
+  let outbox: OutboxQueue;
+  let archivos: ArchivosLocalRepository;
+  let envios: EnviosServicioRepository;
+  let fs: MemoryFilesystemAdapter;
+  let api: ClienteSincronizacion & {
+    asegurarInspeccion: ReturnType<typeof vi.fn>;
+    solicitarUrlSubida: ReturnType<typeof vi.fn>;
+    subirAUrlPrefirmada: ReturnType<typeof vi.fn>;
+    cerrarInspeccion: ReturnType<typeof vi.fn>;
+  };
+  const orden: string[] = [];
+
+  beforeEach(async () => {
+    orden.length = 0;
+    await cerrarBaseDeDatos();
+    const db = await inicializarBaseDeDatos();
+    fs = new MemoryFilesystemAdapter();
+    archivos = new ArchivosLocalRepository(db, fs);
+    envios = new EnviosServicioRepository(db);
+    outbox = new OutboxQueue(db);
+    await outbox.inicializar();
+    api = {
+      asegurarInspeccion: vi.fn(async () => ({ id: INSPECCION, estado: 'BORRADOR' })),
+      solicitarUrlSubida: vi.fn(async (key: string) => ({ key, uploadUrl: `https://s3/${key}` })),
+      subirAUrlPrefirmada: vi.fn(async () => {
+        orden.push('archivo');
+      }),
+      cerrarInspeccion: vi.fn(async () => {
+        orden.push('cerrar');
+        return { estado: 'CERRADO', yaEstabaCerrada: false };
+      }),
+    };
+  });
+  afterEach(async () => cerrarBaseDeDatos());
+
+  const deps = (extra: object = {}) => ({ api, outbox, archivos, envios, fs, apiUrl: URL_API, token: 'tok', ...extra });
+  const loteAceptado = () =>
+    vi.fn(async (_url: string, init: { body: string }) => {
+      orden.push('lote');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          inspeccionId: INSPECCION,
+          procesadas: JSON.parse(init.body).operaciones.map((o: OperacionSync) => o.operationId),
+          omitidasIdempotentes: [],
+          conflictos: [],
+          serverReceivedAt: '2026-11-30T10:00:01.000Z',
+        }),
+      };
+    }) as unknown as typeof fetch;
+
+  async function servicioFinalizado() {
+    await envios.registrarAtencion(SERVICIO, { usuarioId: ACTOR, visitaId: VISITA });
+    await outbox.encolar(op(1));
+    await archivos.guardarFoto({ inspectionId: SERVICIO, buffer: new Uint8Array([0xff, 0xd8, 1, 0xff, 0xd9]), actorId: ACTOR });
+    await envios.registrarSeccionFinalizada(SERVICIO, ACTOR, { quedanSeccionesAbiertas: false, datosCierre: DATOS_CIERRE });
+    await outbox.inicializar();
+  }
+
+  it('crea o busca la inspección con la visita atendida', async () => {
+    await servicioFinalizado();
+    await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
+    expect(api.asegurarInspeccion).toHaveBeenCalledWith(SERVICIO, 'tok', VISITA);
+  });
+
+  it('tras subir archivos y enviar el lote, cierra la inspección y la deja CERRADO', async () => {
+    await servicioFinalizado();
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
+
+    expect(r.estado).toBe('CERRADO');
+    expect(orden).toEqual(['archivo', 'lote', 'cerrar']);
+    expect(api.cerrarInspeccion).toHaveBeenCalledWith(INSPECCION, 'tok', DATOS_CIERRE);
+    expect((await envios.obtener(SERVICIO))?.cierre).toBe('CERRADO');
+    expect(outbox.obtenerPendientes()).toHaveLength(0);
+  });
+
+  it('si el servidor rechaza los insumos/equipos del cierre (400), cierra igual sin ellos y deja el aviso', async () => {
+    await servicioFinalizado();
+    api.cerrarInspeccion
+      .mockRejectedValueOnce(new ApiError('El insumo con ID x no existe en el catálogo', 400))
+      .mockResolvedValueOnce({ estado: 'CERRADO', yaEstabaCerrada: false });
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
+
+    expect(r.estado).toBe('CERRADO');
+    expect(r.aviso).toBe('Insumos o equipos no registrados en el servidor; avise a la oficina.');
+    expect(api.cerrarInspeccion).toHaveBeenCalledTimes(2);
+    expect(api.cerrarInspeccion).toHaveBeenNthCalledWith(1, INSPECCION, 'tok', DATOS_CIERRE);
+    expect(api.cerrarInspeccion).toHaveBeenNthCalledWith(2, INSPECCION, 'tok', null);
+    expect(await envios.obtener(SERVICIO)).toMatchObject({
+      cierre: 'CERRADO',
+      avisoCierre: 'Insumos o equipos no registrados en el servidor; avise a la oficina.',
+    });
+  });
+
+  it('un 400 al cerrar sin insumos ni equipos no se reintenta: queda pendiente con el motivo', async () => {
+    await envios.registrarSeccionFinalizada(SERVICIO, ACTOR, { quedanSeccionesAbiertas: false });
+    api.cerrarInspeccion.mockRejectedValue(new ApiError('Datos inválidos', 400));
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
+
+    expect(r.estado).toBe('ERROR');
+    expect(api.cerrarInspeccion).toHaveBeenCalledTimes(1);
+    expect((await envios.obtener(SERVICIO))?.cierre).toBe('PENDIENTE');
+  });
+
+  it('el 409 al cerrar (ya estaba cerrada) cuenta como cierre exitoso', async () => {
+    await servicioFinalizado();
+    api.cerrarInspeccion.mockResolvedValue({ estado: 'CERRADO', yaEstabaCerrada: true });
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
+    expect(r.estado).toBe('CERRADO');
+    expect((await envios.obtener(SERVICIO))?.cierre).toBe('CERRADO');
+  });
+
+  it('sin cierre pedido (queda otra sección abierta) envía pero no cierra', async () => {
+    await outbox.encolar(op(1));
+    await envios.registrarSeccionFinalizada(SERVICIO, ACTOR, { quedanSeccionesAbiertas: true });
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
+    expect(r.estado).toBe('SINCRONIZADO');
+    expect(api.cerrarInspeccion).not.toHaveBeenCalled();
+  });
+
+  it('si el lote no se aceptó o faltan archivos, no cierra', async () => {
+    await servicioFinalizado();
+    api.subirAUrlPrefirmada.mockRejectedValueOnce(new Error('sin red'));
+    expect((await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }))).estado).toBe('ARCHIVOS_PENDIENTES');
+
+    const caido = vi.fn().mockResolvedValue({ ok: false, status: 503, statusText: 'x', json: async () => ({}) });
+    expect((await sincronizarServicio(SERVICIO, deps({ fetchFn: caido }))).estado).toBe('ERROR');
+
+    expect(api.cerrarInspeccion).not.toHaveBeenCalled();
+    expect((await envios.obtener(SERVICIO))?.cierre).toBe('PENDIENTE');
+  });
+
+  it('si el cierre falla por red, en la siguiente pasada solo cierra (con la misma inspección, sin crear otra)', async () => {
+    await servicioFinalizado();
+    api.cerrarInspeccion.mockRejectedValueOnce(new ErrorDeConexion());
+
+    const r1 = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
+    expect(r1.estado).toBe('ERROR');
+    expect(await envios.obtener(SERVICIO)).toMatchObject({ cierre: 'PENDIENTE', inspeccionId: INSPECCION, intentosCierre: 1 });
+
+    api.asegurarInspeccion.mockClear();
+    const fetchFn = loteAceptado();
+    const rs = await sincronizarPendientes(deps({ fetchFn }));
+
+    expect(rs).toHaveLength(1);
+    expect(rs[0].estado).toBe('CERRADO');
+    expect(api.asegurarInspeccion).not.toHaveBeenCalled();
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(api.cerrarInspeccion).toHaveBeenCalledTimes(2);
+    expect(api.cerrarInspeccion).toHaveBeenLastCalledWith(INSPECCION, 'tok', DATOS_CIERRE);
+  });
+
+  it('si el técnico no participa (403) avisa con claridad y conserva el cierre pendiente', async () => {
+    await servicioFinalizado();
+    api.cerrarInspeccion.mockRejectedValue(new ApiError('No tiene permisos para cerrar servicios de otros técnicos', 403));
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
+
+    expect(r.estado).toBe('CIERRE_DENEGADO');
+    expect(r.error).toMatch(/participa/);
+    expect((await envios.obtener(SERVICIO))?.cierre).toBe('PENDIENTE');
+    expect(await archivos.listarPorInspeccion(SERVICIO)).toHaveLength(1);
+  });
+
+  it('no cierra si el servidor rechazó alguna operación del servicio', async () => {
+    await servicioFinalizado();
+    const rechazo = vi.fn().mockResolvedValue({ ok: false, status: 400, statusText: 'x', json: async () => ({ message: 'payload inválido' }) });
+    await sincronizarServicio(SERVICIO, deps({ fetchFn: rechazo }));
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
+
+    expect(r.estado).toBe('ERROR');
+    expect(r.error).toMatch(/rechaz/i);
+    expect(api.cerrarInspeccion).not.toHaveBeenCalled();
+  });
+
+  it('si el servidor ya tiene la inspección cerrada y solo faltaba el cierre, lo da por hecho', async () => {
+    await envios.registrarSeccionFinalizada(SERVICIO, ACTOR, { quedanSeccionesAbiertas: false });
+    api.asegurarInspeccion.mockResolvedValue({ id: INSPECCION, estado: 'CERRADO' });
+    const onInspeccionCerrada = vi.fn();
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado(), onInspeccionCerrada }));
+
+    expect(r.estado).toBe('CERRADO');
+    expect(api.cerrarInspeccion).not.toHaveBeenCalled();
+    expect(onInspeccionCerrada).not.toHaveBeenCalled();
+    expect((await envios.obtener(SERVICIO))?.cierre).toBe('CERRADO');
+  });
+
+  it('con la sesión vencida (401) lo dice claramente y conserva todo en el teléfono', async () => {
+    await servicioFinalizado();
+    api.asegurarInspeccion.mockRejectedValueOnce(new SesionVencidaError());
+    const r1 = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
+    expect(r1).toMatchObject({ estado: 'SESION_VENCIDA', error: MENSAJE_SESION_VENCIDA });
+
+    const lote401 = vi.fn().mockResolvedValue({ ok: false, status: 401, statusText: 'Unauthorized', json: async () => ({}) });
+    const r2 = await sincronizarServicio(SERVICIO, deps({ fetchFn: lote401 }));
+    expect(r2.estado).toBe('SESION_VENCIDA');
+
+    expect(outbox.obtenerPendientes()).toHaveLength(2);
+    expect((await envios.obtener(SERVICIO))?.cierre).toBe('PENDIENTE');
+    expect(api.cerrarInspeccion).not.toHaveBeenCalled();
   });
 });
 

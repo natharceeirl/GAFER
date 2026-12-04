@@ -7,9 +7,11 @@ import {
   VisitaProgramada,
   EstadoCampo,
   TipoServicio,
+  ResumenServicioTecnico,
 } from '@gafer/contracts';
-import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
+import { useBorradorStore, MENSAJE_ERROR_PERSISTENCIA } from '../../operaciones/model/use-borrador-store';
 import { BorradorRepository } from '../../operaciones/model/borrador-repository';
+import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
 import { OutboxQueue } from '../../../shared/db/outbox';
 import {
   EquipoCatalogoItem,
@@ -178,7 +180,25 @@ export interface AgendaState {
   iniciarAtencionVisita: (visitaId: string) => Promise<boolean>;
   /** Resuelve a false si el borrador no se pudo guardar en disco. */
   iniciarAtencionEnSede: (sede: SedeActiva, servicio: ServicioAtencion) => Promise<boolean>;
+  /**
+   * Reabre como borrador un servicio que el Supervisor devolvió (OBSERVADO) para corregirlo. Lo corregido se envía a
+   * la MISMA inspección y, al finalizar, se vuelve a cerrar. Resuelve a false si no se pudo guardar en disco.
+   */
+  reabrirServicioObservado: (servicio: ResumenServicioTecnico) => Promise<boolean>;
   reiniciarEstado: () => void;
+}
+
+/** Recuerda qué visita se atiende (null en sede sin visita). Devuelve false si no se pudo guardar en el teléfono. */
+async function registrarAtencion(servicioId: string, tecnicoId: string | null, visitaId: string | null): Promise<boolean> {
+  try {
+    await new EnviosServicioRepository().registrarAtencion(servicioId, { usuarioId: tecnicoId, visitaId });
+    return true;
+  } catch (error) {
+    useBorradorStore.setState({
+      errorPersistencia: `${MENSAJE_ERROR_PERSISTENCIA} (${error instanceof Error ? error.message : String(error)})`,
+    });
+    return false;
+  }
 }
 
 export const useAgendaStore = create<AgendaState>((set, get) => ({
@@ -295,6 +315,10 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
           cerrados.add(registro.operacion.agregadoId);
         }
       }
+      // Finalizados en este celular: esperan el cierre en el servidor o el servidor ya lo confirmó.
+      for (const servicioId of await new EnviosServicioRepository().listarCerradosEnTelefono()) {
+        cerrados.add(servicioId);
+      }
       // Cerrados que ya se enviaron: su borrador quedó bloqueado al confirmarlos el servidor.
       if (tecnicoId) {
         const repo = new BorradorRepository();
@@ -324,6 +348,9 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       visita.insumosAutorizados !== undefined ||
       visita.dosisReferencial !== undefined ||
       visita.equiposAutorizados !== undefined;
+
+    // La inspección del servidor se crea ligada a esta visita (GET/POST con visitaId) al sincronizar.
+    if (!(await registrarAtencion(visita.servicioId, get().tecnicoId, visita.id))) return false;
 
     // Una sola escritura, esperada: las notas de la visita solo se usan si el borrador
     // es nuevo. Si ya existía (visita reabierta), se conservan las notas del técnico.
@@ -362,6 +389,8 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
 
   iniciarAtencionEnSede: async (sede: SedeActiva, servicio: ServicioAtencion): Promise<boolean> => {
     if (get().serviciosCerrados.includes(servicio.servicioId)) return false;
+    // Atención en sede sin visita programada: la inspección se crea solo con el servicio.
+    if (!(await registrarAtencion(servicio.servicioId, get().tecnicoId, null))) return false;
     // El servicio es uno real de la sede: así lo registrado se puede sincronizar con el servidor.
     const guardado = await useBorradorStore.getState().iniciarBorrador(servicio.servicioId, {
       usuarioId: get().tecnicoId ?? undefined,
@@ -380,6 +409,44 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     if (!guardado) return false;
 
     set({ sedeSeleccionada: sede, visitaSeleccionada: null });
+    return true;
+  },
+
+  reabrirServicioObservado: async (servicio: ResumenServicioTecnico): Promise<boolean> => {
+    if (servicio.estado !== 'OBSERVADO') return false;
+    const tecnicoId = get().tecnicoId;
+    if (!tecnicoId) return false;
+    try {
+      const repo = new BorradorRepository();
+      // Una copia local bloqueada de lo ya enviado no debe impedir editar la corrección: sus datos están en el servidor.
+      const previo = await repo.obtenerPorServicioId(servicio.servicioId, tecnicoId);
+      if (previo?.bloqueada) await repo.eliminar(servicio.servicioId, tecnicoId);
+      await new EnviosServicioRepository().reabrirParaCorreccion(servicio.servicioId, {
+        usuarioId: tecnicoId,
+        inspeccionId: servicio.id,
+        visitaId: null,
+      });
+    } catch (error) {
+      useBorradorStore.setState({
+        errorPersistencia: `${MENSAJE_ERROR_PERSISTENCIA} (${error instanceof Error ? error.message : String(error)})`,
+      });
+      return false;
+    }
+
+    const guardado = await useBorradorStore.getState().iniciarBorrador(servicio.servicioId, {
+      usuarioId: tecnicoId,
+      clienteRazonSocial: servicio.clienteRazonSocial,
+      sedeNombre: servicio.sedeNombre,
+      numeroOrden: servicio.codigoInspeccion,
+      servicioTipo: servicio.servicioTipo,
+    });
+    if (!guardado) return false;
+
+    set((estado) => ({
+      serviciosCerrados: estado.serviciosCerrados.filter((id) => id !== servicio.servicioId),
+      visitaSeleccionada: null,
+      sedeSeleccionada: null,
+    }));
     return true;
   },
 

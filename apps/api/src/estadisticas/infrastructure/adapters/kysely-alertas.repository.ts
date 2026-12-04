@@ -1,0 +1,182 @@
+import { Injectable } from '@nestjs/common';
+import type { InspeccionRegistrada, TipoEstacion } from '@gafer/contracts';
+import { REGLAS_ALERTAS } from '@gafer/contracts';
+import { Kysely, sql } from 'kysely';
+import { GaferDatabase } from '../../../database/types';
+import type { AlertasRepository } from '../../domain/ports/alertas.repository';
+import type { CertificadoServicio, ClienteUltimoServicio, DocumentoEnRevision, PlanoConHistorial } from '../../domain/alertas';
+
+/** Inspección cerrada en campo (GAF-71): cuenta como servicio ejecutado. */
+const ESTADOS_EJECUTADA = sql`('CERRADO', 'ENVIADO_A_REVISION', 'APROBADO')`;
+
+interface FilaEstacionVisita {
+  plano_id: string;
+  plano_nombre: string;
+  proyecto_id: string;
+  proyecto_nombre: string;
+  cliente_id: string;
+  codigo_corto: string;
+  visita_id: string;
+  fecha: string;
+  estacion_id: string;
+  numero: number;
+  tipo_estacion: TipoEstacion;
+  pos_x: number;
+  pos_y: number;
+  instalada: boolean;
+  reubicada_desde_x: number | null;
+  reubicada_desde_y: number | null;
+  inspeccion: Omit<InspeccionRegistrada, 'fecha'> | null;
+}
+
+/**
+ * GAF-74: lecturas para las alertas del panel. Solo consulta; no hay tablas propias ni cron: las alertas se calculan
+ * en cada petición con las reglas de `domain/alertas.ts`.
+ */
+@Injectable()
+export class KyselyAlertasRepository implements AlertasRepository {
+  constructor(private readonly db: Kysely<GaferDatabase>) {}
+
+  async parametrosSistema(): Promise<Record<string, unknown>> {
+    const fila = await this.db.selectFrom('configuracion_sistema').select('parametros').where('id', '=', 'global').executeTakeFirst();
+    const crudo: unknown = fila?.parametros;
+    const parametros = typeof crudo === 'string' ? (JSON.parse(crudo) as unknown) : crudo;
+    return parametros && typeof parametros === 'object' ? (parametros as Record<string, unknown>) : {};
+  }
+
+  async certificados(): Promise<CertificadoServicio[]> {
+    const { rows } = await sql<{
+      servicio_id: string;
+      tipo_servicio: string;
+      proyecto_nombre: string;
+      cliente_id: string;
+      codigo_corto: string;
+      vence: string;
+      anticipacion: unknown;
+    }>`
+      SELECT s.id AS servicio_id, s.tipo_servicio, p.nombre AS proyecto_nombre, c.id AS cliente_id, c.codigo_corto,
+             to_char(u.ultima + s.vigencia_dias, 'YYYY-MM-DD') AS vence,
+             c.campos_extra -> ${REGLAS_ALERTAS.claveAnticipacionCliente}::text AS anticipacion
+        FROM servicios_contratados s
+        JOIN proyectos p ON p.id = s.proyecto_id
+        JOIN clientes c ON c.id = p.cliente_id
+        CROSS JOIN LATERAL (
+          SELECT max(i.fecha_ejecucion) AS ultima
+            FROM inspecciones i
+           WHERE i.servicio_id = s.id AND i.estado IN ${ESTADOS_EJECUTADA}
+        ) u
+       WHERE c.estado = 'ACTIVO'
+         AND s.estado = 'ACTIVO'
+         AND s.requiere_certificado
+         AND s.vigencia_dias IS NOT NULL
+         AND u.ultima IS NOT NULL
+       ORDER BY c.codigo_corto, s.id
+    `.execute(this.db);
+
+    return rows.map((f) => ({
+      servicioId: f.servicio_id,
+      tipoServicio: f.tipo_servicio,
+      proyectoNombre: f.proyecto_nombre,
+      clienteId: f.cliente_id,
+      codigoCorto: f.codigo_corto,
+      vence: f.vence,
+      anticipacionCliente: f.anticipacion ?? undefined,
+    }));
+  }
+
+  async documentosEnRevision(): Promise<DocumentoEnRevision[]> {
+    // Un documento puede volver a revisión tras ser observado: cuenta desde el último envío.
+    const { rows } = await sql<{ id: string; codigo: string; cliente_id: string; codigo_corto: string; enviado_en: Date }>`
+      SELECT d.id, d.codigo, d.cliente_id, c.codigo_corto,
+             COALESCE(
+               (SELECT max(t.created_at) FROM documentos_transiciones t
+                 WHERE t.documento_id = d.id AND t.estado_nuevo = 'ENVIADO_A_REVISION'),
+               d.updated_at
+             ) AS enviado_en
+        FROM documentos d
+        JOIN clientes c ON c.id = d.cliente_id
+       WHERE d.estado = 'ENVIADO_A_REVISION' AND c.estado = 'ACTIVO'
+       ORDER BY enviado_en, d.id
+    `.execute(this.db);
+
+    return rows.map((f) => ({
+      documentoId: f.id,
+      codigo: f.codigo,
+      clienteId: f.cliente_id,
+      codigoCorto: f.codigo_corto,
+      enviadoEn: new Date(f.enviado_en),
+    }));
+  }
+
+  async ultimosServicios(): Promise<ClienteUltimoServicio[]> {
+    const { rows } = await sql<{ id: string; codigo_corto: string; alta: string; ultimo: string | null }>`
+      SELECT c.id, c.codigo_corto,
+             to_char(c.created_at AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS alta,
+             (SELECT to_char(max(i.fecha_ejecucion), 'YYYY-MM-DD')
+                FROM inspecciones i
+                JOIN servicios_contratados s ON s.id = i.servicio_id
+                JOIN proyectos p ON p.id = s.proyecto_id
+               WHERE p.cliente_id = c.id AND i.estado IN ${ESTADOS_EJECUTADA}) AS ultimo
+        FROM clientes c
+       WHERE c.estado = 'ACTIVO'
+       ORDER BY c.codigo_corto, c.id
+    `.execute(this.db);
+
+    return rows.map((f) => ({ clienteId: f.id, codigoCorto: f.codigo_corto, ultimoServicio: f.ultimo, alta: f.alta }));
+  }
+
+  /**
+   * Todo el historial de cada plano: el aura de una estación depende de la secuencia completa de sus inspecciones,
+   * así que no basta con las últimas visitas. Se lee en una sola consulta y se agrupa por plano y visita.
+   */
+  async planosConHistorial(): Promise<PlanoConHistorial[]> {
+    const { rows } = await sql<FilaEstacionVisita>`
+      SELECT pl.id AS plano_id, pl.nombre AS plano_nombre, pr.id AS proyecto_id, pr.nombre AS proyecto_nombre,
+             c.id AS cliente_id, c.codigo_corto,
+             mv.visita_id, to_char(v.fecha, 'YYYY-MM-DD') AS fecha,
+             mv.estacion_id, me.numero, me.tipo_estacion, mv.pos_x, mv.pos_y, mv.instalada,
+             mv.reubicada_desde_x, mv.reubicada_desde_y, mv.inspeccion
+        FROM mapa_visita_estaciones mv
+        JOIN mapa_estaciones me ON me.id = mv.estacion_id
+        JOIN visitas v ON v.id = mv.visita_id
+        JOIN planos pl ON pl.id = mv.plano_id
+        JOIN proyectos pr ON pr.id = pl.proyecto_id
+        JOIN clientes c ON c.id = pr.cliente_id
+       WHERE c.estado = 'ACTIVO' AND pr.estado = 'ACTIVO'
+       ORDER BY c.codigo_corto, pr.nombre, pl.nombre, pl.id, v.fecha, v.hora, v.id, me.numero
+    `.execute(this.db);
+
+    const planos: PlanoConHistorial[] = [];
+    for (const f of rows) {
+      let plano = planos[planos.length - 1];
+      if (!plano || plano.planoId !== f.plano_id) {
+        plano = {
+          planoId: f.plano_id,
+          planoNombre: f.plano_nombre,
+          proyectoId: f.proyecto_id,
+          proyectoNombre: f.proyecto_nombre,
+          clienteId: f.cliente_id,
+          codigoCorto: f.codigo_corto,
+          visitas: [],
+        };
+        planos.push(plano);
+      }
+      let visita = plano.visitas[plano.visitas.length - 1];
+      if (!visita || visita.id !== f.visita_id) {
+        visita = { id: f.visita_id, fecha: f.fecha, tecnico: '', eventos: [] };
+        plano.visitas.push(visita);
+      }
+      visita.eventos.push({
+        estacionId: f.estacion_id,
+        numero: f.numero,
+        planoId: f.plano_id,
+        tipoEstacion: f.tipo_estacion,
+        posicion: { x: f.pos_x, y: f.pos_y },
+        instalada: f.instalada,
+        reubicadaDesde: f.reubicada_desde_x === null || f.reubicada_desde_y === null ? null : { x: f.reubicada_desde_x, y: f.reubicada_desde_y },
+        inspeccion: f.inspeccion ? { ...f.inspeccion, fecha: f.fecha } : null,
+      });
+    }
+    return planos;
+  }
+}

@@ -17,3 +17,6 @@ export { conexionRedis, OPCIONES_TRABAJO_PDF, ColaPdfBullmq } from './documentos
 export { S3StorageService } from './shared/infrastructure/storage/s3-storage.service';
 export { DocumentoRepositoryMemory } from './documentos/infrastructure/documento.repository.memory';
 export { TransaccionMemory } from './documentos/infrastructure/transaccion.memory';
+// GAF-63: el worker prueba el reporte de roedores contra el mismo cálculo del mapa que ve la web.
+export { estadoDelMapa, type VisitaMapa, type EventoEstacion } from './mapa-murino/domain/mapa';
+export { reporteRoedores, planoDelReporte } from './mapa-murino/domain/reporte-roedores';

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import type { ColorAura } from '@gafer/contracts';
+import { useState } from 'react';
+import type { Alerta, ColorAura } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { PerforatedDivider } from '../../../shared/ui/molecules/PerforatedDivider';
 import { Badge } from '../../../shared/ui/atoms/Badge';
@@ -7,27 +7,25 @@ import { Button } from '../../../shared/ui/atoms/Button';
 import { fechaLocal } from '../../../shared/lib/fecha';
 import { NOMBRE_ROL, type Rol } from '../../auth/model/roles';
 import { EstadoBadge } from '../../documentos/components/EstadoBadge';
-import type { DocumentoFila } from '../../documentos/model/documento-mapper';
-import { useCartera } from '../../cliente-expediente/model/cartera-context';
-import { proyectosDe } from '../../cliente-expediente/model/cartera';
-import { useProgramacion } from '../../programacion/model/programacion-context';
-import { agendaDelDia, type EstadoCampo } from '../../programacion/model/programacion';
-import { PERSONAL_MOCK } from '../../mantenimiento/model/mantenimiento-mock';
-import { nombreCompleto } from '../../mantenimiento/model/personal-mapper';
-import { alertasActivas, clientesSinServicio, type Alerta } from '../model/estadisticas';
-import { generarHistorial, vencimientosDe } from '../model/historial-mock';
-import { estacionesRojoDe } from '../../mapa-murino/model/mapas-mock';
+import { useDocumentosLista } from '../../documentos/api/use-documentos';
+import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
+import { useVisitasDelDia } from '../../programacion/api/use-programacion';
+import type { EstadoCampo } from '../../programacion/model/programacion';
+import { useAlertas } from '../api/use-estadisticas';
+import type { EnlaceAlerta } from '../model/estadisticas';
 import { EstadisticasPanel } from '../components/EstadisticasPanel';
+import { EstadisticasDrt } from '../components/EstadisticasDrt';
 import { ResumenClientes } from '../components/ResumenClientes';
 import { ControlActividades } from '../components/ControlActividades';
 import { AlertasResumen } from '../components/AlertasResumen';
 import './dashboard-page.css';
 
-type Pestana = 'hoy' | 'estadisticas' | 'clientes' | 'actividades';
+type Pestana = 'hoy' | 'estadisticas' | 'drt' | 'clientes' | 'actividades';
 
 const PESTANAS: Array<{ id: Pestana; etiqueta: string }> = [
   { id: 'hoy', etiqueta: 'Hoy' },
   { id: 'estadisticas', etiqueta: 'Estadísticas' },
+  { id: 'drt', etiqueta: 'DRT' },
   { id: 'clientes', etiqueta: 'Resumen de clientes' },
   { id: 'actividades', etiqueta: 'Control de actividades' },
 ];
@@ -35,21 +33,28 @@ const PESTANAS: Array<{ id: Pestana; etiqueta: string }> = [
 const ESTADO_VISITA: Record<EstadoCampo, { etiqueta: string; color: ColorAura }> = {
   PENDIENTE: { etiqueta: 'Pendiente', color: 'SIN_COLOR' },
   EN_CURSO: { etiqueta: 'En curso', color: 'AMARILLO' },
-  EN_REVISION: { etiqueta: 'Cerrado', color: 'VERDE' },
+  EN_REVISION: { etiqueta: 'En revisión', color: 'VERDE' },
 };
+
+const SEVERIDAD: Record<Alerta['severidad'], string> = { ALTA: 'Alta', MEDIA: 'Media', BAJA: 'Baja' };
 
 interface DashboardPageProps {
   /** El dashboard es exclusivo de Administrador y Supervisor — spec §10.1. */
   rol: Rol;
-  documentos: DocumentoFila[];
   onAbrirDocumento: (id: string) => void;
+  /** Abre la ficha del cliente (alertas de certificados y de clientes sin servicio). */
+  onAbrirCliente: (clienteId: string) => void;
+  /** Abre el Mapa Murino en la sede de la estación (alertas de aura roja). */
+  onAbrirMapa: (clienteId: string, proyectoId: string) => void;
+  /** Abre el Inventario (alertas de stock bajo y de consumos sin descontar, GAF-79). */
+  onAbrirInventario?: () => void;
   /** GAF-99: acceso directo al alta rápida de cliente; solo se ofrece al Administrador. */
   onNuevoCliente?: () => void;
 }
 
 function exportarAlertas(alertas: Alerta[], hoy: string) {
   const escapar = (v: string) => `"${v.replace(/"/g, '""')}"`;
-  const filas = [['Severidad', 'Alerta', 'Detalle'], ...alertas.map((a) => [a.severidad, a.texto, a.detalle])];
+  const filas = [['Severidad', 'Categoría', 'Alerta', 'Fecha'], ...alertas.map((a) => [SEVERIDAD[a.severidad], a.categoria, a.mensaje, a.fecha])];
   const csv = filas.map((f) => f.map(escapar).join(',')).join('\n');
   const url = URL.createObjectURL(new Blob([String.fromCharCode(0xfeff) + csv], { type: 'text/csv;charset=utf-8' }));
   const enlace = document.createElement('a');
@@ -60,40 +65,33 @@ function exportarAlertas(alertas: Alerta[], hoy: string) {
 }
 
 /**
- * Dashboard (§11): la pestaña "Hoy" es la vista por defecto (alertas,
- * servicios del día, pendientes); el resto cubre las estadísticas de §10.1,
- * el resumen de clientes y el control de actividades, con filtros.
+ * Dashboard (§11): la pestaña "Hoy" es la vista por defecto (alertas del servidor, servicios del día y documentos
+ * pendientes); el resto cubre las estadísticas de §10.1, el resumen de clientes y el control de actividades.
  */
-export function DashboardPage({ rol, documentos, onAbrirDocumento, onNuevoCliente }: DashboardPageProps) {
+export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMapa, onAbrirInventario, onNuevoCliente }: DashboardPageProps) {
   const hoy = fechaLocal();
-  const { cartera } = useCartera();
-  const { visitas } = useProgramacion();
+  const visitasHoy = useVisitasDelDia(hoy);
+  const consultaAlertas = useAlertas();
+  const enRevision = useDocumentosLista({ estado: 'ENVIADO_A_REVISION' });
+  const observados = useDocumentosLista({ estado: 'OBSERVADO' });
   const [pestana, setPestana] = useState<Pestana>('hoy');
-  const historial = useMemo(() => generarHistorial(hoy), [hoy]);
-  const estacionesRojo = useMemo(() => estacionesRojoDe(historial, cartera.clientes), [historial, cartera.clientes]);
 
-  const pendientes = documentos.filter((d) => d.estado === 'ENVIADO_A_REVISION');
-  const alertas = alertasActivas({
-    hoy,
-    vencimientos: vencimientosDe(cartera.clientes),
-    estaciones: estacionesRojo,
-    pendientes,
-    sinServicio: clientesSinServicio(historial, cartera.clientes, hoy, null),
-  });
+  const alertas = consultaAlertas.data?.alertas ?? [];
+  /** Primero lo que espera revisión, luego lo devuelto al técnico; cada grupo del más reciente al más antiguo. */
+  const pendientes = [...(enRevision.data ?? []), ...(observados.data ?? [])];
+  const pendientesCargando = enRevision.isPending || observados.isPending;
+  const pendientesError = enRevision.isError || observados.isError;
 
-  const agenda = agendaDelDia(visitas, hoy).map((v) => {
-    const cliente = cartera.clientes.find((c) => c.id === v.clienteId);
-    const proyecto = cliente ? proyectosDe(cartera, cliente.id).find((p) => p.id === v.proyectoId) : undefined;
-    const titular = PERSONAL_MOCK.find((p) => p.id === v.tecnicoTitularId);
-    return {
-      ...v,
-      cliente: cliente?.codigoCorto ?? '—',
-      proyecto: proyecto?.nombre ?? '—',
-      tipo: proyecto?.servicios.find((s) => s.id === v.servicioId)?.tipoServicio ?? '—',
-      tecnico: titular ? nombreCompleto(titular) : 'Sin titular',
-    };
-  });
+  /** El API ya entrega las visitas de hoy ordenadas por hora y con los nombres para mostrarlas (GAF-72). */
+  const agenda = visitasHoy.data ?? [];
   const cerrados = agenda.filter((v) => v.estadoCampo === 'EN_REVISION').length;
+
+  function abrir(enlace: EnlaceAlerta) {
+    if (enlace.tipo === 'documento') onAbrirDocumento(enlace.documentoId);
+    else if (enlace.tipo === 'mapa') onAbrirMapa(enlace.clienteId, enlace.proyectoId);
+    else if (enlace.tipo === 'inventario') onAbrirInventario?.();
+    else onAbrirCliente(enlace.clienteId);
+  }
 
   return (
     <div className="dashboard-page">
@@ -137,10 +135,14 @@ export function DashboardPage({ rol, documentos, onAbrirDocumento, onNuevoClient
                 <h2 id="alertas-heading" className="dashboard-section__title">
                   Alertas activas <span className="tabular">({alertas.length})</span>
                 </h2>
-                {alertas.length === 0 ? (
+                {consultaAlertas.isPending ? (
+                  <EstadoCargando mensaje="Cargando las alertas…" />
+                ) : consultaAlertas.isError ? (
+                  <EstadoError mensaje="No se pudieron cargar las alertas." onReintentar={() => void consultaAlertas.refetch()} />
+                ) : alertas.length === 0 ? (
                   <p className="dashboard-empty">Sin alertas activas: cartera al día.</p>
                 ) : (
-                  <AlertasResumen alertas={alertas} onAbrirDocumento={onAbrirDocumento} />
+                  <AlertasResumen alertas={alertas} onAbrir={abrir} />
                 )}
               </section>
 
@@ -151,7 +153,11 @@ export function DashboardPage({ rol, documentos, onAbrirDocumento, onNuevoClient
                     ({cerrados}/{agenda.length} completados)
                   </span>
                 </h2>
-                {agenda.length === 0 ? (
+                {visitasHoy.isPending ? (
+                  <EstadoCargando mensaje="Cargando los servicios de hoy…" />
+                ) : visitasHoy.isError ? (
+                  <EstadoError mensaje="No se pudieron cargar los servicios de hoy." onReintentar={() => void visitasHoy.refetch()} />
+                ) : agenda.length === 0 ? (
                   <p className="dashboard-empty">No hay visitas programadas para hoy.</p>
                 ) : (
                   <ul className="dashboard-servicios">
@@ -160,10 +166,10 @@ export function DashboardPage({ rol, documentos, onAbrirDocumento, onNuevoClient
                         <div className={`dashboard-servicio ${s.estadoCampo === 'EN_REVISION' ? 'dashboard-servicio--completado' : ''}`}>
                           <span className="dashboard-servicio__hora tabular">{s.hora}</span>
                           <span className="dashboard-servicio__cliente">
-                            {s.cliente} <span className="dashboard-servicio__proyecto">· {s.proyecto}</span>
+                            {s.clienteCodigoCorto} <span className="dashboard-servicio__proyecto">· {s.sedeNombre}</span>
                           </span>
-                          <span className="dashboard-servicio__tipo">{s.tipo}</span>
-                          <span className="dashboard-servicio__tecnico">{s.tecnico}</span>
+                          <span className="dashboard-servicio__tipo">{s.servicioTipo}</span>
+                          <span className="dashboard-servicio__tecnico">{s.tecnicoTitularNombre ?? 'Sin titular'}</span>
                           <span className="dashboard-servicio__estado">
                             <Badge color={ESTADO_VISITA[s.estadoCampo].color}>{ESTADO_VISITA[s.estadoCampo].etiqueta}</Badge>
                           </span>
@@ -177,10 +183,20 @@ export function DashboardPage({ rol, documentos, onAbrirDocumento, onNuevoClient
 
               <section className="dashboard-section" aria-labelledby="pendientes-heading">
                 <h2 id="pendientes-heading" className="dashboard-section__title">
-                  Pendientes de aprobación <span className="tabular">({pendientes.length})</span>
+                  Documentos pendientes <span className="tabular">({pendientes.length})</span>
                 </h2>
-                {pendientes.length === 0 ? (
-                  <p className="dashboard-empty">Ningún documento esperando revisión.</p>
+                {pendientesCargando ? (
+                  <EstadoCargando mensaje="Cargando los documentos pendientes…" />
+                ) : pendientesError ? (
+                  <EstadoError
+                    mensaje="No se pudieron cargar los documentos pendientes."
+                    onReintentar={() => {
+                      if (enRevision.isError) void enRevision.refetch();
+                      if (observados.isError) void observados.refetch();
+                    }}
+                  />
+                ) : pendientes.length === 0 ? (
+                  <p className="dashboard-empty">Ningún documento en revisión ni observado.</p>
                 ) : (
                   <ul className="dashboard-servicios">
                     {pendientes.map((d, i) => (
@@ -204,9 +220,10 @@ export function DashboardPage({ rol, documentos, onAbrirDocumento, onNuevoClient
             </>
           ) : null}
 
-          {pestana === 'estadisticas' ? <EstadisticasPanel historial={historial} hoy={hoy} clientes={cartera.clientes} /> : null}
-          {pestana === 'clientes' ? <ResumenClientes historial={historial} hoy={hoy} clientes={cartera.clientes} /> : null}
-          {pestana === 'actividades' ? <ControlActividades historial={historial} /> : null}
+          {pestana === 'estadisticas' ? <EstadisticasPanel hoy={hoy} /> : null}
+          {pestana === 'drt' ? <EstadisticasDrt hoy={hoy} /> : null}
+          {pestana === 'clientes' ? <ResumenClientes hoy={hoy} /> : null}
+          {pestana === 'actividades' ? <ControlActividades hoy={hoy} /> : null}
         </div>
       </div>
     </div>

@@ -8,7 +8,7 @@ export class DocumentoCreadoResponseDto {
   @ApiProperty({ example: 'd1111111-1111-4111-8111-111111111111' })
   id!: string;
 
-  @ApiProperty({ example: 'INFORME-KALLPA-014-2026', description: 'TIPO-CLIENTE-N°-AÑO; el año es solo una etiqueta' })
+  @ApiProperty({ example: 'INFORME-KAPPA-014-2026', description: 'TIPO-CLIENTE-N°-AÑO; el año es solo una etiqueta' })
   codigo!: string;
 
   @ApiProperty({ enum: TIPOS, example: 'INFORME' })
@@ -33,17 +33,25 @@ export class DocumentoResumenResponseDto {
   @ApiProperty({ example: 'd1111111-1111-4111-8111-111111111111' })
   id!: string;
 
-  @ApiProperty({ example: 'INFORME-KALLPA-014-2026' })
+  @ApiProperty({ example: 'INFORME-KAPPA-014-2026' })
   codigo!: string;
 
   @ApiProperty({ example: 'a1111111-1111-4111-8111-111111111111' })
   clienteId!: string;
 
-  @ApiProperty({ example: 'Kallpa Generación S.A.', description: 'Razón social del cliente' })
+  @ApiProperty({ example: 'Kappa Renovación S.A.', description: 'Razón social del cliente' })
   cliente!: string;
 
   @ApiProperty({ example: 'PLANTA', nullable: true, type: String, description: 'Sede o proyecto, si el documento tiene uno' })
   proyecto!: string | null;
+
+  @ApiProperty({
+    example: 'c1111111-1111-4111-8111-111111111111',
+    nullable: true,
+    type: String,
+    description: 'Inspección de campo de la que sale el documento (fotos y firma del PDF), si tiene una',
+  })
+  inspeccionId!: string | null;
 
   @ApiProperty({ enum: TIPOS, example: 'INFORME' })
   tipo!: string;
@@ -104,6 +112,51 @@ export class PdfDocumentoResponseDto {
     description: 'Huella SHA-256 (hex) del PDF emitido; nulo hasta que se genere. El PDF aprobado no se regenera.',
   })
   sha256!: string | null;
+
+  @ApiProperty({ example: 1, description: 'Versión del PDF vigente: sube cada vez que el Administrador reabre el documento con un PDF emitido (GAF-51)' })
+  version!: number;
+}
+
+export class ActorResumenResponseDto {
+  @ApiProperty({ example: 'SUP.UNO' })
+  usuario!: string;
+
+  @ApiProperty({ example: 'SUPERVISOR' })
+  rol!: string;
+}
+
+export class VersionPdfResponseDto {
+  @ApiProperty({ example: 1 })
+  version!: number;
+
+  @ApiProperty({ example: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08', description: 'Huella SHA-256 original' })
+  sha256!: string;
+
+  @ApiProperty({ nullable: true, type: String, example: '2026-11-24T15:00:00.000Z' })
+  generadoAt!: string | null;
+
+  @ApiProperty({ type: ActorResumenResponseDto, nullable: true, description: 'Quién aprobó esa versión' })
+  aprobadoPor!: ActorResumenResponseDto | null;
+
+  @ApiProperty({ type: ActorResumenResponseDto, description: 'Administrador que reabrió el documento' })
+  reemplazadoPor!: ActorResumenResponseDto;
+
+  @ApiProperty({ example: 'El cliente reporta un error en el lote del cebo' })
+  motivo!: string;
+
+  @ApiProperty({ example: '2026-11-25T10:00:00.000Z' })
+  reemplazadoAt!: string;
+}
+
+export class DocumentoReabiertoResponseDto {
+  @ApiProperty({ example: 'd1111111-1111-4111-8111-111111111111' })
+  id!: string;
+
+  @ApiProperty({ enum: ESTADOS, example: 'OBSERVADO' })
+  estado!: string;
+
+  @ApiProperty({ example: 2, description: 'Versión que tendrá el PDF de la próxima aprobación' })
+  versionPdf!: number;
 }
 
 export class PdfSolicitadoResponseDto {
@@ -114,10 +167,44 @@ export class PdfSolicitadoResponseDto {
   pdfEstado!: string;
 }
 
+/** GAF-39: foto o firma de la inspección del documento y si su archivo ya llegó al servidor. */
+export class EvidenciaDocumentoResponseDto {
+  @ApiProperty({ example: 'f1111111-1111-4111-8111-111111111111', description: 'fileId generado en el teléfono' })
+  id!: string;
+
+  @ApiProperty({ enum: ['PHOTO', 'SIGNATURE', 'PLAN'], example: 'PHOTO' })
+  tipo!: 'PHOTO' | 'SIGNATURE' | 'PLAN';
+
+  @ApiProperty({ example: 'inspections/INS_a1111111-1111-4111-8111-111111111111/photos/PH_f1.jpg' })
+  storageKey!: string;
+
+  @ApiProperty({ example: '2026-11-30T14:05:00.000Z', description: 'Captura en el teléfono' })
+  capturadaEn!: string;
+
+  @ApiProperty({
+    enum: ['PENDIENTE', 'RECIBIDA'],
+    example: 'PENDIENTE',
+    description: 'PENDIENTE: la sincronización la registró pero el archivo aún no está en el almacenamiento',
+  })
+  estado!: 'PENDIENTE' | 'RECIBIDA';
+
+  @ApiProperty({ nullable: true, type: String, example: null, description: 'Cuándo comprobó el servidor que el archivo existe' })
+  recibidaEn!: string | null;
+}
+
 export class DocumentoDetalleResponseDto extends DocumentoResumenResponseDto {
+  @ApiProperty({
+    type: [EvidenciaDocumentoResponseDto],
+    description: 'Fotos y firmas de la inspección del documento, en orden de captura (vacío si no sale de una inspección)',
+  })
+  evidencias!: EvidenciaDocumentoResponseDto[];
+
   @ApiProperty({ type: [TransicionDocumentoResponseDto], description: 'Historial en orden cronológico' })
   transiciones!: TransicionDocumentoResponseDto[];
 
   @ApiProperty({ type: PdfDocumentoResponseDto })
   pdf!: PdfDocumentoResponseDto;
+
+  @ApiProperty({ type: [VersionPdfResponseDto], description: 'PDF anteriores (reemplazados al reabrir), de la más antigua a la más reciente' })
+  versionesPdf!: VersionPdfResponseDto[];
 }

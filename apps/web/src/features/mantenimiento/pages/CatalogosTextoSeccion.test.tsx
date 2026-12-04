@@ -121,12 +121,30 @@ describe('CatalogosTextoSeccion', () => {
     expect(llamadasA(fetchMock, 'PUT')).toHaveLength(0);
   });
 
-  it('quita un texto: PUT sin ese texto', async () => {
+  it('quitar un texto pide confirmación; al volver no cambia nada', async () => {
     montar(crearEstadoApi({ catalogos: catalogos() }));
     await screen.findByRole('heading', { name: 'Giros de negocio' });
     const giros = tarjeta('Giros de negocio');
 
     fireEvent.click(within(giros).getByRole('button', { name: 'Quitar Alimentos' }));
+
+    const confirmacion = within(giros).getByRole('dialog', { name: '¿Quitar «Alimentos» de Giros de negocio?' });
+    expect(within(confirmacion).getByText(/no alteran lo ya registrado/)).toBeInTheDocument();
+    fireEvent.click(within(confirmacion).getByRole('button', { name: 'Volver' }));
+
+    expect(within(giros).queryByRole('dialog')).toBeNull();
+    expect(within(giros).getByText('Alimentos')).toBeInTheDocument();
+    expect(llamadasA(fetchMock, 'PUT')).toHaveLength(0);
+  });
+
+  it('quita un texto tras confirmar: PUT sin ese texto', async () => {
+    montar(crearEstadoApi({ catalogos: catalogos() }));
+    await screen.findByRole('heading', { name: 'Giros de negocio' });
+    const giros = tarjeta('Giros de negocio');
+
+    fireEvent.click(within(giros).getByRole('button', { name: 'Quitar Alimentos' }));
+    expect(llamadasA(fetchMock, 'PUT')).toHaveLength(0);
+    fireEvent.click(within(giros).getByRole('button', { name: 'Sí, quitar' }));
 
     await vi.waitFor(() => expect(within(giros).queryByText('Alimentos')).toBeNull());
     expect(llamadasA(fetchMock, 'PUT')[0].cuerpo).toEqual({ items: ['Energía'] });

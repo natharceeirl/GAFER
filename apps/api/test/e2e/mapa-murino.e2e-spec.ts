@@ -426,13 +426,18 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
       const intacto = await t.db.query('SELECT count(*)::int AS n FROM planos WHERE id = $1', [plano.id]);
       expect(intacto.rows[0].n).toBe(1);
 
+      // La 015 (imagen del plano, GAF-101) depende de estas tablas: se revierte antes, como en un rollback en orden.
+      const upImagen = await readFile(path.join(dir, '015_plano_imagen.up.sql'), 'utf-8');
+      await t.db.query(await readFile(path.join(dir, '015_plano_imagen.down.sql'), 'utf-8'));
       await t.db.query(down);
       await t.db.query(down);
       const sinTablas = await t.db.query(`SELECT to_regclass('planos') AS p, to_regclass('mapa_estaciones') AS e, to_regclass('mapa_visita_estaciones') AS v`);
       expect(sinTablas.rows[0]).toEqual({ p: null, e: null, v: null });
       await t.db.query(up);
-      const reconstruidas = await t.db.query(`SELECT to_regclass('planos') AS p`);
+      await t.db.query(upImagen);
+      const reconstruidas = await t.db.query(`SELECT to_regclass('planos') AS p, to_regclass('planos_imagenes') AS i`);
       expect(reconstruidas.rows[0].p).not.toBeNull();
+      expect(reconstruidas.rows[0].i).not.toBeNull();
     });
   });
 });

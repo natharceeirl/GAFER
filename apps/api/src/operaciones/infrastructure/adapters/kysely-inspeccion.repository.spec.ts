@@ -57,7 +57,7 @@ describe('KyselyInspeccionRepository (F2, F3, F5, F7)', () => {
   const filaPostgres = {
     id: INSP_UUID,
     servicio_id: SRV_UUID,
-    codigo_inspeccion: 'GAFER-2026-KALLPA-001',
+    codigo_inspeccion: 'GAFER-2026-KAPPA-001',
     estado: 'CERRADO',
     version_sync: 2,
     fecha_ejecucion: new Date('2026-11-03T00:00:00.000Z'),
@@ -78,12 +78,12 @@ describe('KyselyInspeccionRepository (F2, F3, F5, F7)', () => {
       equipos: [],
       fechaCierre: '2026-11-03T16:45:00.000Z',
     },
-    cliente_razon_social: 'KALLPA GENERACIÓN S.A.',
+    cliente_razon_social: 'KAPPA RENOVACIÓN S.A.',
     sede_nombre: 'CENTRAL_CHILCA',
     servicio_tipo: 'DRT',
   };
 
-  it('listarPorTecnico filtra solo estado CERRADO, usa tecnicos_participantes JSONB sin snapshot_catalogos, hace JOIN y normaliza TIME a HH:mm', async () => {
+  it('listarPorTecnico filtra estados CERRADO y OBSERVADO (devuelta al técnico, GAF-48), usa tecnicos_participantes JSONB sin snapshot_catalogos, hace JOIN y normaliza TIME a HH:mm', async () => {
     const { db, executed } = crearKyselyMock([filaPostgres]);
     const repo = new KyselyInspeccionRepository(db);
 
@@ -91,21 +91,21 @@ describe('KyselyInspeccionRepository (F2, F3, F5, F7)', () => {
 
     expect(executed).toHaveLength(1);
     const { sql, parameters } = executed[0];
-    expect(sql).toContain('"inspecciones"."estado" = $1');
+    expect(sql).toContain('"inspecciones"."estado" in ($1, $2)');
     expect(sql).toContain('inspecciones.tecnicos_participantes @> jsonb_build_array');
     expect(sql).not.toContain('position(');
     expect(sql).not.toContain('snapshot_catalogos::text');
     expect(sql).toContain('left join "servicios_contratados"');
     expect(sql).toContain('left join "proyectos"');
     expect(sql).toContain('left join "clientes"');
-    expect(parameters).toEqual(['CERRADO', TEC_UUID]);
+    expect(parameters).toEqual(['CERRADO', 'OBSERVADO', TEC_UUID]);
 
     expect(resultados).toHaveLength(1);
     const insp = resultados[0];
     expect(insp.fechaEjecucion).toBe('2026-11-03');
     expect(insp.horaInicio).toBe('08:30');
     expect(insp.horaFin).toBe('11:45');
-    expect(insp.clienteRazonSocial).toBe('KALLPA GENERACIÓN S.A.');
+    expect(insp.clienteRazonSocial).toBe('KAPPA RENOVACIÓN S.A.');
     expect(insp.sedeNombre).toBe('CENTRAL_CHILCA');
     expect(insp.servicioTipo).toBe('DRT');
 
@@ -130,19 +130,19 @@ describe('KyselyInspeccionRepository (F2, F3, F5, F7)', () => {
     expect(resumen.horaFin).toBe('11:45');
   });
 
-  it('listarTodas filtra solo estado CERRADO e incluye JOIN de cliente, sede y tipo de servicio', async () => {
+  it('listarTodas filtra estados CERRADO y OBSERVADO e incluye JOIN de cliente, sede y tipo de servicio', async () => {
     const { db, executed } = crearKyselyMock([filaPostgres]);
     const repo = new KyselyInspeccionRepository(db);
 
     const resultados = await repo.listarTodas();
 
     expect(executed).toHaveLength(1);
-    expect(executed[0].sql).toContain('"inspecciones"."estado" = $1');
+    expect(executed[0].sql).toContain('"inspecciones"."estado" in ($1, $2)');
     expect(executed[0].sql).toContain('left join "servicios_contratados"');
     expect(executed[0].sql).toContain('left join "proyectos"');
     expect(executed[0].sql).toContain('left join "clientes"');
-    expect(executed[0].parameters).toEqual(['CERRADO']);
-    expect(resultados[0].clienteRazonSocial).toBe('KALLPA GENERACIÓN S.A.');
+    expect(executed[0].parameters).toEqual(['CERRADO', 'OBSERVADO']);
+    expect(resultados[0].clienteRazonSocial).toBe('KAPPA RENOVACIÓN S.A.');
     expect(resultados[0].horaInicio).toBe('08:30');
   });
 

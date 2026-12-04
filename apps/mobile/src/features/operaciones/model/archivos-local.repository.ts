@@ -47,6 +47,8 @@ export interface FilaFileLocal {
   pdf_selection_status: PdfSelectionStatusLocal;
   captured_at: string;
   uploaded_at: string | null;
+  /** Cuándo el servidor confirmó que la evidencia está en el almacenamiento; null mientras no se confirme. */
+  confirmed_at?: string | null;
   local_purge_after: string | null;
   purged_at: string | null;
 }
@@ -396,5 +398,13 @@ export class ArchivosLocalRepository {
        WHERE file_id = ?;`,
       [remoteFileId, ahora, fileId],
     );
+  }
+
+  /** El servidor confirmó que la evidencia está en el almacenamiento (POST /storage/evidencias/confirmar). */
+  async marcarConfirmado(fileId: string): Promise<void> {
+    await this.getDb().runAsync(`UPDATE files_local SET confirmed_at = ? WHERE file_id = ?;`, [
+      new Date().toISOString(),
+      fileId,
+    ]);
   }
 }

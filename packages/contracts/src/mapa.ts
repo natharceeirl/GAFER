@@ -20,12 +20,75 @@ export const CrearPlanoSchema = z.object({
 });
 export type CrearPlano = z.infer<typeof CrearPlanoSchema>;
 
+/** GAF-101 — imagen de fondo de un plano (plano dibujado en Office o captura satelital). */
+export const LIMITES_IMAGEN_PLANO = { maxBytes: 10 * 1024 * 1024 } as const;
+
+export const TipoImagenPlanoSchema = z.enum(['image/png', 'image/jpeg'], {
+  errorMap: () => ({ message: 'La imagen del plano debe ser PNG o JPEG' }),
+});
+export type TipoImagenPlano = z.infer<typeof TipoImagenPlanoSchema>;
+
+/** Pedido de una URL prefirmada para subir la imagen del plano. El servidor elige la clave (nunca reemplaza otra). */
+export const SolicitarSubidaImagenPlanoSchema = z.object({
+  contentType: TipoImagenPlanoSchema,
+  tamanoBytes: z
+    .number()
+    .int()
+    .positive('La imagen está vacía')
+    .max(LIMITES_IMAGEN_PLANO.maxBytes, 'La imagen del plano no puede superar 10 MB'),
+});
+export type SolicitarSubidaImagenPlano = z.infer<typeof SolicitarSubidaImagenPlanoSchema>;
+
+export const SubidaImagenPlanoSchema = z.object({
+  key: z.string(),
+  uploadUrl: z.string(),
+  expiresInSeconds: z.number().int().positive(),
+});
+export type SubidaImagenPlano = z.infer<typeof SubidaImagenPlanoSchema>;
+
+/** Confirma la imagen ya subida: pasa a ser la imagen vigente del plano (una versión nueva). */
+export const ConfirmarImagenPlanoSchema = z.object({
+  key: z.string().min(1, 'Indique la clave de la imagen subida'),
+});
+export type ConfirmarImagenPlano = z.infer<typeof ConfirmarImagenPlanoSchema>;
+
+/** Posición relativa a la imagen: 0 a 1 de izquierda a derecha (x) y de arriba abajo (y). Sobrevive al cambio de tamaño. */
+export const PosicionEnImagenSchema = z.object({
+  x: z.number().min(0, 'La posición debe estar dentro de la imagen (0 a 1)').max(1, 'La posición debe estar dentro de la imagen (0 a 1)'),
+  y: z.number().min(0, 'La posición debe estar dentro de la imagen (0 a 1)').max(1, 'La posición debe estar dentro de la imagen (0 a 1)'),
+});
+export type PosicionEnImagen = z.infer<typeof PosicionEnImagenSchema>;
+
+export const UbicarEstacionEnImagenSchema = z.object({ posicion: PosicionEnImagenSchema });
+export type UbicarEstacionEnImagen = z.infer<typeof UbicarEstacionEnImagenSchema>;
+
+export const UbicacionEnImagenSchema = z.object({
+  estacionId: z.string().uuid(),
+  posicion: PosicionEnImagenSchema,
+});
+export type UbicacionEnImagen = z.infer<typeof UbicacionEnImagenSchema>;
+
+/**
+ * Una versión de la imagen del plano con dónde quedaron sus estaciones. `url` es prefirmada y de vida corta.
+ * `vigenteDesde` es el día en que se subió: las visitas desde ese día se ven sobre ella.
+ */
+export const ImagenDelPlanoSchema = z.object({
+  version: z.number().int().positive(),
+  url: z.string(),
+  contentType: TipoImagenPlanoSchema,
+  vigenteDesde: FechaSchema,
+  ubicaciones: z.array(UbicacionEnImagenSchema),
+});
+export type ImagenDelPlano = z.infer<typeof ImagenDelPlanoSchema>;
+
 export const PlanoSchema = z.object({
   id: z.string().uuid(),
   proyectoId: z.string().uuid(),
   nombre: z.string(),
   puntos: z.array(PuntoSchema),
   cerrado: z.boolean(),
+  /** Imagen vigente; sin ella el plano se dibuja sobre la cuadrícula. Opcional: la app guarda planos sin este campo. */
+  imagen: ImagenDelPlanoSchema.nullable().optional(),
 });
 export type Plano = z.infer<typeof PlanoSchema>;
 
@@ -94,6 +157,8 @@ export const MapaVisitaSchema = z.object({
   estaciones: z.array(EstacionEnMapaSchema),
   resumen: ResumenMapaSchema,
   irradiacion: z.array(IrradiacionSchema),
+  /** Imagen con que se ve el plano en esa visita (GAF-101); `null` si el plano no tiene imagen. */
+  imagen: ImagenDelPlanoSchema.nullable().optional(),
 });
 export type MapaVisita = z.infer<typeof MapaVisitaSchema>;
 

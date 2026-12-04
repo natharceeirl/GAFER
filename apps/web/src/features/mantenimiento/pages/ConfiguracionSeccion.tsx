@@ -77,7 +77,7 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
       ) : null}
       <Bloque titulo="Firma estampada en los PDF">
         <Campo id="dir-nombre" label="Nombre completo" error={visibles.directorNombre}>
-          <input {...ariaError('dir-nombre', visibles.directorNombre)} type="text" value={datos.directorNombre} onChange={(e) => set('directorNombre', e.target.value)} placeholder="Ing. Carlos Medina Ruiz" />
+          <input {...ariaError('dir-nombre', visibles.directorNombre)} type="text" value={datos.directorNombre} onChange={(e) => set('directorNombre', e.target.value)} placeholder="Ej.: Ing. Nombre Apellido" />
         </Campo>
         <Campo id="dir-cip" label="N° de CIP" error={visibles.directorCip} ayuda="Colegio de Ingenieros del Perú, solo números.">
           <input
@@ -87,7 +87,7 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
             className="ff-campo__mono"
             value={datos.directorCip}
             onChange={(e) => set('directorCip', e.target.value.replace(/\D/g, ''))}
-            placeholder="84512"
+            placeholder="Ej.: 00000"
           />
         </Campo>
         <Campo id="dir-firma" label="Firma gráfica" error={errorFirma ?? visibles.directorFirma} ayuda="Imagen PNG o JPG con fondo claro, de hasta 1 MB." ancho="completo">
@@ -104,7 +104,7 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
       </Bloque>
       <Bloque titulo="Resolución sanitaria">
         <Campo id="dir-resolucion" label="Resolución sanitaria de GAFER" error={visibles.resolucionSanitaria} ancho="completo">
-          <input {...ariaError('dir-resolucion', visibles.resolucionSanitaria)} type="text" value={datos.resolucionSanitaria} onChange={(e) => set('resolucionSanitaria', e.target.value)} placeholder="0023-2024-DESA/MINSA" />
+          <input {...ariaError('dir-resolucion', visibles.resolucionSanitaria)} type="text" value={datos.resolucionSanitaria} onChange={(e) => set('resolucionSanitaria', e.target.value)} placeholder="Ej.: 0000-2024-DESA/MINSA" />
         </Campo>
       </Bloque>
       <p className="mant-director__nota">{NOTA_ANEXOS}</p>

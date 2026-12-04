@@ -27,8 +27,8 @@ const SIN_EXISTENTES: PersonalExistente = { dnis: [], usuarios: [] };
 const INICIAL: DatosPersonal = { dni: '', nombres: '', apellidos: '', cargo: '', telefono: '', usuario: '' };
 
 /**
- * Alta y edición de personal técnico y de supervisión — spec §7.6. La clave de acceso no se maneja aquí: el API
- * no tiene una operación para asignarla o cambiarla, así que la define el administrador del sistema.
+ * Alta y edición de personal técnico y de supervisión — spec §7.6. La clave de acceso no se maneja aquí: se asigna
+ * desde la lista de personal («Asignar clave», `PATCH /mantenimiento/personal/:id/clave`, GAF-96).
  */
 export function NuevoPersonalPage({ inicial, existentes = SIN_EXISTENTES, enviando = false, erroresServidor = SIN_ERRORES, errorGeneral = null, onRegistrar, onCancelar }: Props) {
   const edicion = inicial !== undefined;
@@ -80,17 +80,17 @@ export function NuevoPersonalPage({ inicial, existentes = SIN_EXISTENTES, envian
             maxLength={8}
             value={datos.dni}
             onChange={(e) => set('dni', e.target.value.replace(/\D/g, ''))}
-            placeholder="45892312"
+            placeholder="Ej.: 12345678"
           />
         </Campo>
         <Campo id="per-telefono" label="Teléfono" error={visibles.telefono}>
-          <input {...ariaError('per-telefono', visibles.telefono)} type="tel" value={datos.telefono} onChange={(e) => set('telefono', e.target.value)} placeholder="958 123 456" />
+          <input {...ariaError('per-telefono', visibles.telefono)} type="tel" value={datos.telefono} onChange={(e) => set('telefono', e.target.value)} placeholder="Ej.: 900 000 000" />
         </Campo>
         <Campo id="per-nombres" label="Nombres" error={visibles.nombres}>
-          <input {...ariaError('per-nombres', visibles.nombres)} type="text" value={datos.nombres} onChange={(e) => set('nombres', e.target.value)} placeholder="Marco Antonio" />
+          <input {...ariaError('per-nombres', visibles.nombres)} type="text" value={datos.nombres} onChange={(e) => set('nombres', e.target.value)} placeholder="Ej.: Juan Carlos" />
         </Campo>
         <Campo id="per-apellidos" label="Apellidos" error={visibles.apellidos}>
-          <input {...ariaError('per-apellidos', visibles.apellidos)} type="text" value={datos.apellidos} onChange={(e) => set('apellidos', e.target.value)} placeholder="Ipusari Quispe" />
+          <input {...ariaError('per-apellidos', visibles.apellidos)} type="text" value={datos.apellidos} onChange={(e) => set('apellidos', e.target.value)} placeholder="Ej.: Pérez López" />
         </Campo>
       </Bloque>
 
@@ -106,10 +106,11 @@ export function NuevoPersonalPage({ inicial, existentes = SIN_EXISTENTES, envian
           </select>
         </Campo>
         <Campo id="per-usuario" label="Usuario (opcional)" error={visibles.usuario} ayuda="Nombre con el que inicia sesión; no se repite entre personas.">
-          <input {...ariaError('per-usuario', visibles.usuario)} className="ff-campo__mono" type="text" value={datos.usuario} onChange={(e) => set('usuario', e.target.value)} placeholder="m.ipusari" />
+          <input {...ariaError('per-usuario', visibles.usuario)} className="ff-campo__mono" type="text" value={datos.usuario} onChange={(e) => set('usuario', e.target.value)} placeholder="Ej.: j.perez" />
         </Campo>
         <p className="mant-nota ff-campo--completo">
-          La clave de acceso no se define en esta pantalla. La asigna el administrador del sistema; mientras no tenga clave, la persona no puede iniciar sesión.
+          La clave se asigna después de guardar, desde la lista de personal con «Asignar clave» (la persona necesita un usuario). Mientras
+          no tenga clave, no puede iniciar sesión.
         </p>
       </Bloque>
     </AltaFormLayout>

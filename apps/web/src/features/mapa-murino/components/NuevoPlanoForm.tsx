@@ -48,8 +48,8 @@ export function NuevoPlanoForm({ proyectoId, onCreado, onCancelar }: Props) {
       </label>
 
       <p className="mapa-terreno__ayuda">
-        Marque el contorno del local punto por punto y vuelva a hacer clic en el primer punto para cerrarlo. El contorno es opcional: puede
-        crear el plano y dibujarlo después.
+        Marque el contorno del local punto por punto y vuelva a hacer clic en el primer punto para cerrarlo. El contorno solo se puede dibujar
+        al crear el plano: después no se agrega ni se modifica. Si lo deja vacío, el plano se crea sin contorno.
       </p>
       <TerrenoCanvas
         puntos={puntos}

@@ -6,14 +6,14 @@ import { TAMANO_MAXIMO_FIRMA, validarConfiguracion, validarFirma } from './valid
 
 const configuracion: ConfiguracionSistema = {
   id: 'global',
-  director: { nombre: 'Ing. Carlos Medina Ruiz', cip: '84512', firma: null },
+  director: { nombre: 'Ing. Director Demo', cip: '84512', firma: null },
   resolucionSanitaria: '0023-2024-DESA/MINSA',
   parametros: {},
   updatedAt: '2026-10-04T00:00:00.000Z',
 };
 
 const datos: DatosConfiguracion = {
-  directorNombre: ' Ing. Carlos Medina Ruiz ',
+  directorNombre: ' Ing. Director Demo ',
   directorCip: '84512',
   directorFirma: 'data:image/png;base64,AAAA',
   resolucionSanitaria: '0023-2024-DESA/MINSA',
@@ -22,7 +22,7 @@ const datos: DatosConfiguracion = {
 describe('configuracion-mapper', () => {
   it('lleva la configuración del API al formulario', () => {
     expect(datosDeConfiguracion(configuracion)).toEqual({
-      directorNombre: 'Ing. Carlos Medina Ruiz',
+      directorNombre: 'Ing. Director Demo',
       directorCip: '84512',
       directorFirma: null,
       resolucionSanitaria: '0023-2024-DESA/MINSA',
@@ -45,7 +45,7 @@ describe('configuracion-mapper', () => {
   it('arma el cuerpo del PATCH con el director completo y la resolución, sin parámetros', () => {
     const cuerpo = actualizacionDeConfiguracion(datos);
     expect(cuerpo).toEqual({
-      director: { nombre: 'Ing. Carlos Medina Ruiz', cip: '84512', firma: 'data:image/png;base64,AAAA' },
+      director: { nombre: 'Ing. Director Demo', cip: '84512', firma: 'data:image/png;base64,AAAA' },
       resolucionSanitaria: '0023-2024-DESA/MINSA',
     });
     expect(ConfiguracionSistemaActualizacionSchema.safeParse(cuerpo).success).toBe(true);

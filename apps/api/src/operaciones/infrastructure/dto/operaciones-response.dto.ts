@@ -50,7 +50,15 @@ export class InspeccionResponseDto {
   @ApiProperty({ example: 's1111111-1111-1111-1111-111111111111' })
   servicioId!: string;
 
-  @ApiProperty({ example: 'GAFER-2026-KALLPA-001' })
+  @ApiProperty({
+    example: 'c1111111-1111-4111-8111-111111111111',
+    nullable: true,
+    required: false,
+    description: 'Visita programada que atiende la inspección; null si se abrió sin visita',
+  })
+  visitaId?: string | null;
+
+  @ApiProperty({ example: 'GAFER-2026-KAPPA-001' })
   codigoInspeccion!: string;
 
   @ApiProperty({ example: 'BORRADOR', enum: ['BORRADOR', 'CERRADO', 'ENVIADO_A_REVISION', 'OBSERVADO', 'APROBADO'] })
@@ -89,6 +97,40 @@ export class InspeccionDetalleResponseDto extends InspeccionResponseDto {
 
   @ApiProperty({ type: SnapshotCatalogosDto, description: 'Copia inmutable de los catálogos al momento del cierre (Sección 13)' })
   snapshotCatalogos!: SnapshotCatalogosDto;
+
+  @ApiProperty({
+    type: () => ObservacionInspeccionDto,
+    nullable: true,
+    description:
+      'GAF-48: por qué el Supervisor devolvió la inspección al técnico. Solo con estado OBSERVADO; null en cualquier otro estado',
+  })
+  observacion!: ObservacionInspeccionDto | null;
+}
+
+export class AutorObservacionDto {
+  @ApiProperty({ example: 'SUP.UNO' })
+  usuario!: string;
+
+  @ApiProperty({ example: 'SUPERVISOR' })
+  rol!: string;
+}
+
+/** GAF-48: observación vigente de una inspección devuelta al técnico (`ObservacionInspeccionSchema`). */
+export class ObservacionInspeccionDto {
+  @ApiProperty({ example: 'Falta la foto de la estación 12' })
+  motivo!: string;
+
+  @ApiProperty({ example: '2026-12-02T15:30:00.000Z', description: 'ISO 8601' })
+  fecha!: string;
+
+  @ApiProperty({ type: AutorObservacionDto })
+  autor!: AutorObservacionDto;
+
+  @ApiProperty({ example: 'd1111111-1111-4111-8111-111111111111', description: 'Informe observado' })
+  documentoId!: string;
+
+  @ApiProperty({ example: 'INFORME-KAPPA-001-2026' })
+  documentoCodigo!: string;
 }
 
 export class ConflictoSyncDto {

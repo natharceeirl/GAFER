@@ -32,7 +32,8 @@ import {
   formatearHorarioServicio,
 } from '../../operaciones/model/formato-servicio';
 import type { ServicioAtencion } from '@gafer/contracts';
-import { MobileApiClient } from '../../../shared/api/api-client';
+import { MobileApiClient, MENSAJE_SESION_VENCIDA } from '../../../shared/api/api-client';
+import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
 import { AgendaCacheRepository } from '../model/agenda-cache.repository';
 import { SedesCacheRepository } from '../model/sedes-cache.repository';
 import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
@@ -78,12 +79,13 @@ export const AgendaScreen: React.FC = () => {
     cargarAgenda,
     iniciarAtencionVisita,
     iniciarAtencionEnSede,
+    reabrirServicioObservado,
     reiniciarEstado: reiniciarAgenda,
   } = useAgendaStore();
 
   const borrador = useBorradorStore((state) => state.borrador);
   const resultadosSync = useSincronizacionStore((state) => state.resultados);
-  const limpiarBorrador = useBorradorStore((state) => state.limpiar);
+  const descartarBorrador = useBorradorStore((state) => state.descartarBorrador);
   const descargarBorrador = useBorradorStore((state) => state.descargarDeMemoria);
   const errorPersistencia = useBorradorStore((state) => state.errorPersistencia);
   const limpiarErrorPersistencia = useBorradorStore((state) => state.limpiarErrorPersistencia);
@@ -102,11 +104,15 @@ export const AgendaScreen: React.FC = () => {
   const [errorCerrados, setErrorCerrados] = useState<string | null>(null);
   // Si hay valor, la lista de cerrados viene de la copia guardada (no se pudo descargar).
   const [cerradosDescargadoEn, setCerradosDescargadoEn] = useState<string | null>(null);
+  // Avisos del cierre hecho desde este teléfono (por ejemplo, insumos que el servidor no conocía), por servicio.
+  const [avisosCierre, setAvisosCierre] = useState<Record<string, string>>({});
   const [servicioDetalle, setServicioDetalle] = useState<ResumenServicioTecnico | null>(null);
   const [modalDetalleVisible, setModalDetalleVisible] = useState(false);
   const [abrirModalConCorreccion, setAbrirModalConCorreccion] = useState(false);
 
   const tecnicoId = usuario?.id || 'tecnico-defecto-id';
+  // El token de 8 horas venció: los datos siguen en el teléfono y se envían al volver a iniciar sesión.
+  const sesionVencida = Object.values(resultadosSync).some((r) => r.estado === 'SESION_VENCIDA');
 
   useEffect(() => {
     const cliente = new MobileApiClient();
@@ -140,6 +146,7 @@ export const AgendaScreen: React.FC = () => {
       } catch (errCache) {
         console.warn('No se pudo guardar la lista de cerrados:', errCache);
       }
+      setAvisosCierre(await new EnviosServicioRepository().listarAvisosCierre().catch(() => ({})));
     } catch (err: unknown) {
       let guardado = null;
       try {
@@ -148,6 +155,8 @@ export const AgendaScreen: React.FC = () => {
         guardado = null;
       }
       if (guardado) {
+        // Los avisos del cierre son locales: también se muestran sin señal.
+        setAvisosCierre(await new EnviosServicioRepository().listarAvisosCierre().catch(() => ({})));
         setServiciosCerrados(guardado.servicios);
         setCerradosDescargadoEn(guardado.actualizadoEn);
       } else {
@@ -233,21 +242,61 @@ export const AgendaScreen: React.FC = () => {
     }
   };
 
-  const handleDescartarBorrador = () => {
-    Alert.alert(
-      '¿Descartar este borrador?',
-      'Se borra del teléfono todo lo registrado en este servicio que aún no se envió. No se puede deshacer.',
-      [
-        { text: 'Seguir con el servicio', style: 'cancel' },
-        {
-          text: 'Descartar',
-          style: 'destructive',
-          onPress: () => {
-            limpiarBorrador();
-          },
+  // Descartar borra SOLO el borrador de este teléfono. Lo que ya está en la cola de envío nunca se toca.
+  const handleDescartarBorrador = async () => {
+    if (!borrador) return;
+    const tieneDatos = borrador.datosCampo !== undefined || borrador.datosDrt !== undefined;
+    let parteFinalizada = false;
+    try {
+      parteFinalizada = (await new EnviosServicioRepository().obtener(borrador.servicioId))?.cierre === 'ESPERANDO_SECCIONES';
+    } catch {
+      // Sin acceso al almacenamiento: se avisa igual que se borrará lo no enviado.
+    }
+
+    const mensaje = [
+      'Se borrarán de este teléfono los datos de este servicio que aún no se enviaron. Esta acción no se puede deshacer.',
+      parteFinalizada ? 'Lo que ya finalizó se enviará igual y el servicio se cerrará con eso.' : '',
+      tieneDatos ? 'Si desea conservarlos, elija "Finalizar y enviar".' : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    Alert.alert('Descartar borrador', mensaje, [
+      { text: 'Cancelar', style: 'cancel' },
+      ...(tieneDatos
+        ? [
+            {
+              text: 'Finalizar y enviar',
+              onPress: () => {
+                // Se abre la sección con datos para revisarla y finalizarla desde su propio botón.
+                if (borrador.datosCampo === undefined && borrador.datosDrt !== undefined) {
+                  setOrigenDrt('AGENDA');
+                  setModoFormularioDrt(true);
+                } else setModoFormularioCampo(true);
+              },
+            },
+          ]
+        : []),
+      {
+        text: 'Descartar',
+        style: 'destructive' as const,
+        onPress: async () => {
+          await descartarBorrador();
+          refrescarServiciosCerrados();
         },
-      ],
-    );
+      },
+    ]);
+  };
+
+  // GAF-48: un servicio devuelto por el Supervisor se reabre como borrador para corregir y reenviar.
+  const handleCorregirObservado = async (servicio: ResumenServicioTecnico) => {
+    if (iniciandoAtencionRef.current) return;
+    iniciandoAtencionRef.current = true;
+    try {
+      if (await reabrirServicioObservado(servicio)) setModoFormularioCampo(true);
+    } finally {
+      iniciandoAtencionRef.current = false;
+    }
   };
 
   // Filtrado de visitas según la pestaña activa (Decisión C12)
@@ -405,6 +454,23 @@ export const AgendaScreen: React.FC = () => {
           {item.fechaEjecucion} · {formatearHorarioServicio(item.horaInicio, item.horaFin)}
         </Text>
 
+        {avisosCierre[item.servicioId] && item.estado !== 'OBSERVADO' ? (
+          <Text testID={`aviso-cierre-${item.id}`} style={styles.avisoCierre}>
+            {avisosCierre[item.servicioId]}
+          </Text>
+        ) : null}
+
+        {item.estado === 'OBSERVADO' && item.observacion ? (
+          <View testID={`motivo-observacion-${item.id}`} style={styles.cajaObservacion}>
+            <Text style={styles.tituloObservacion}>Devuelto para corregir</Text>
+            <Text style={styles.textoObservacion}>{item.observacion.motivo}</Text>
+            <Text style={styles.detalleObservacion}>
+              {item.observacion.autor.usuario} · {item.observacion.fecha.slice(0, 10)} · Informe{' '}
+              {item.observacion.documentoCodigo}
+            </Text>
+          </View>
+        ) : null}
+
         <View style={styles.accionesCerrado}>
           <TouchableOpacity
             testID={`boton-ver-reporte-${item.id}`}
@@ -433,6 +499,18 @@ export const AgendaScreen: React.FC = () => {
               accessibilityLabel={`Pedir corrección de ${item.codigoInspeccion}`}
             >
               <Text style={styles.textoBotonPedirCorreccion}>Pedir corrección</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {item.estado === 'OBSERVADO' ? (
+            <TouchableOpacity
+              testID={`boton-corregir-${item.id}`}
+              style={styles.botonPedirCorreccion}
+              onPress={() => handleCorregirObservado(item)}
+              accessibilityRole="button"
+              accessibilityLabel="Corregir y reenviar el servicio observado"
+            >
+              <Text style={styles.textoBotonPedirCorreccion}>Corregir y reenviar</Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -552,11 +630,11 @@ export const AgendaScreen: React.FC = () => {
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity
-              testID="boton-concluir-inspeccion"
+              testID="boton-descartar-borrador"
               onPress={handleDescartarBorrador}
               style={styles.botonConcluir}
               accessibilityRole="button"
-              accessibilityLabel="Descartar borrador del servicio en curso"
+              accessibilityLabel="Descartar borrador del servicio activo"
             >
               <Text style={styles.textoBotonConcluir}>Descartar borrador</Text>
             </TouchableOpacity>
@@ -582,6 +660,12 @@ export const AgendaScreen: React.FC = () => {
 
       {vistaActiva === 'SEDES_ACTIVAS' && errorSedes ? (
         <AlertBanner tipo="error" mensaje={errorSedes} style={styles.alertaMensaje} />
+      ) : null}
+
+      {sesionVencida ? (
+        <View testID="aviso-sesion-vencida">
+          <AlertBanner tipo="error" mensaje={MENSAJE_SESION_VENCIDA} style={styles.alertaMensaje} />
+        </View>
       ) : null}
 
       {agendaDesactualizada ? (
@@ -1170,6 +1254,35 @@ const styles = StyleSheet.create({
     fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.inkFaint,
     marginBottom: 10,
+  },
+  avisoCierre: {
+    fontSize: TOKENS.fs.etiqueta,
+    fontWeight: '700',
+    color: TOKENS.amarillo,
+    marginBottom: 10,
+  },
+  cajaObservacion: {
+    borderWidth: 1,
+    borderColor: TOKENS.amarillo,
+    backgroundColor: TOKENS.amarilloInk,
+    borderRadius: TOKENS.radiusSm,
+    padding: TOKENS.esp.sm,
+    marginBottom: 10,
+  },
+  tituloObservacion: {
+    fontSize: TOKENS.fs.etiqueta,
+    fontWeight: '800',
+    color: TOKENS.amarillo,
+    marginBottom: 2,
+  },
+  textoObservacion: {
+    fontSize: TOKENS.fs.cuerpo,
+    color: TOKENS.ink,
+  },
+  detalleObservacion: {
+    fontSize: TOKENS.fs.nota,
+    color: TOKENS.inkFaint,
+    marginTop: 4,
   },
   accionesCerrado: {
     flexDirection: 'row',

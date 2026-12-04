@@ -115,6 +115,8 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
     const badgeExcedido = testRuntime.getByTestId(`badge-c15-${fotoExcedida.id}`);
     expect(testRuntime.getTextContent(badgeExcedido)).toBe('Excede 1 MB');
     expect(testRuntime.getTextContent(badgeExcedido)).not.toContain('Tamaño válido');
+    // Sin códigos internos (C15, §13) en lo que ve el técnico.
+    expect(testRuntime.getTextContent()).not.toMatch(/C15|§/);
   });
 
   it('ExpoImagePickerCapturador solicita permisos y delega a expo-image-picker (F2)', async () => {

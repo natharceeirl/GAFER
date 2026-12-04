@@ -4,10 +4,30 @@ import {
   PutObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  HeadObjectCommand,
   CreateBucketCommand,
   NoSuchKey,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+/**
+ * El cliente S3 necesita una URL completa. Un valor como `localhost` fallaba recién al primer uso con un
+ * "Invalid URL" difícil de rastrear (GAF-110): se rechaza al arrancar, diciendo qué valor llegó y qué se espera.
+ */
+function endpointValido(valor: string): string {
+  let protocolo: string | null = null;
+  try {
+    protocolo = new URL(valor).protocol;
+  } catch {
+    protocolo = null;
+  }
+  if (protocolo !== 'http:' && protocolo !== 'https:') {
+    throw new Error(
+      `MINIO_ENDPOINT debe ser una URL completa con protocolo http o https (por ejemplo http://localhost:9000); se recibió "${valor}"`,
+    );
+  }
+  return valor;
+}
 
 @Injectable()
 export class S3StorageService implements OnApplicationBootstrap {
@@ -17,7 +37,7 @@ export class S3StorageService implements OnApplicationBootstrap {
   private readonly bucket: string;
 
   constructor() {
-    const endpoint = process.env.MINIO_ENDPOINT || 'http://localhost:9000';
+    const endpoint = endpointValido(process.env.MINIO_ENDPOINT || 'http://localhost:9000');
     const accessKeyId = process.env.MINIO_ROOT_USER || 'gafer';
     const secretAccessKey = process.env.MINIO_ROOT_PASSWORD || 'gafersecret';
     this.bucket = process.env.MINIO_BUCKET || 'gafer-docs';
@@ -120,6 +140,21 @@ export class S3StorageService implements OnApplicationBootstrap {
     await this.client.send(command);
   }
 
+  /**
+   * ¿Existe el objeto? Solo pide la cabecera (HEAD), sin descargar el archivo (GAF-39: llegada de una foto o firma).
+   * Un error que no sea "no existe" se propaga: quien llama decide si lo trata como pendiente.
+   */
+  async existeObjeto(key: string): Promise<boolean> {
+    try {
+      await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+      return true;
+    } catch (error) {
+      const { name, $metadata } = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+      if (name === 'NotFound' || name === 'NoSuchKey' || $metadata?.httpStatusCode === 404) return false;
+      throw error;
+    }
+  }
+
   /** Descarga un objeto completo en memoria (PDF). Devuelve `null` si la clave no existe. */
   async obtenerBuffer(key: string): Promise<Buffer | null> {
     try {
@@ -129,5 +164,60 @@ export class S3StorageService implements OnApplicationBootstrap {
       if (error instanceof NoSuchKey || (error as { name?: string }).name === 'NoSuchKey') return null;
       throw error;
     }
+  }
+
+  /**
+   * Tamaño real y primeros `bytes` de un objeto, sin descargarlo entero (validar una imagen subida, GAF-101).
+   * Devuelve `null` si la clave no existe; un objeto vacío mide 0. Otro error se propaga.
+   */
+  async leerInicio(key: string, bytes: number): Promise<{ tamanoBytes: number; inicio: Uint8Array } | null> {
+    let respuesta;
+    try {
+      respuesta = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key, Range: `bytes=0-${bytes - 1}` }));
+    } catch (error) {
+      const nombre = (error as { name?: string }).name;
+      if (error instanceof NoSuchKey || nombre === 'NoSuchKey') return null;
+      if (nombre === 'InvalidRange') return { tamanoBytes: 0, inicio: new Uint8Array() };
+      throw error;
+    }
+    const partes: Buffer[] = [];
+    for await (const parte of (respuesta.Body as AsyncIterable<Uint8Array> | undefined) ?? []) partes.push(Buffer.from(parte));
+    const inicio = new Uint8Array(Buffer.concat(partes)).slice(0, bytes);
+    const total = /\/(\d+)$/.exec(respuesta.ContentRange ?? '')?.[1];
+    return { tamanoBytes: total !== undefined ? Number(total) : (respuesta.ContentLength ?? inicio.length), inicio };
+  }
+
+  /**
+   * Descarga un objeto por partes con un tope de bytes (anexos de insumos, GAF-50). Si el tamaño declarado o lo
+   * recibido supera el tope, corta la descarga y no retiene lo leído. Un error que no sea "no existe" se propaga.
+   */
+  async obtenerBufferLimitado(
+    key: string,
+    maxBytes: number,
+  ): Promise<{ estado: 'LEIDO'; contenido: Buffer } | { estado: 'NO_EXISTE' } | { estado: 'EXCEDE_LIMITE' }> {
+    let respuesta;
+    try {
+      respuesta = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    } catch (error) {
+      if (error instanceof NoSuchKey || (error as { name?: string }).name === 'NoSuchKey') return { estado: 'NO_EXISTE' };
+      throw error;
+    }
+    const cuerpo = respuesta.Body as (AsyncIterable<Uint8Array> & { destroy?: () => void }) | undefined;
+    if (!cuerpo) return { estado: 'LEIDO', contenido: Buffer.alloc(0) };
+    if (typeof respuesta.ContentLength === 'number' && respuesta.ContentLength > maxBytes) {
+      cuerpo.destroy?.();
+      return { estado: 'EXCEDE_LIMITE' };
+    }
+    const partes: Buffer[] = [];
+    let total = 0;
+    for await (const parte of cuerpo) {
+      total += parte.length;
+      if (total > maxBytes) {
+        cuerpo.destroy?.();
+        return { estado: 'EXCEDE_LIMITE' };
+      }
+      partes.push(Buffer.from(parte));
+    }
+    return { estado: 'LEIDO', contenido: Buffer.concat(partes, total) };
   }
 }

@@ -11,6 +11,7 @@ import {
   LoteSyncResponseSchema,
 } from '@gafer/contracts';
 import { SqliteDatabasePort, obtenerBaseDeDatos } from './sqlite';
+import { SesionVencidaError } from '../api/api-client';
 
 export interface OutboxStorage {
   getItem(key: string): Promise<string | null>;
@@ -347,6 +348,21 @@ export class OutboxQueue {
     return this.cola.filter((op) => Boolean(op.rechazado));
   }
 
+  /**
+   * Operaciones de un agregado que el servidor no aceptó y quedaron apartadas (FAILED o REJECTED): mientras haya alguna,
+   * la inspección no se puede cerrar porque le faltarían datos.
+   */
+  async contarRechazadas(aggregateId: string): Promise<number> {
+    if (this.db) {
+      const fila = await this.db.getFirstAsync<{ total: number }>(
+        `SELECT COUNT(*) AS total FROM sync_outbox WHERE aggregate_id = ? AND status IN ('FAILED', 'REJECTED');`,
+        [aggregateId],
+      );
+      return Number(fila?.total ?? 0);
+    }
+    return this.cola.filter((r) => r.operacion.agregadoId === aggregateId && r.rechazado).length;
+  }
+
   async marcarSincronizadas(ids: string[]): Promise<void> {
     if (ids.length === 0) return;
 
@@ -436,6 +452,12 @@ export class OutboxQueue {
         }
         const motivo = `HTTP ${response.status}: ${detalleError}`;
 
+        if (response.status === 401) {
+          // Sesión vencida: las operaciones siguen pendientes y se envían al volver a iniciar sesión.
+          await this.registrarIntentoFallido(pendientes, motivo);
+          throw new SesionVencidaError();
+        }
+
         // Solo HTTP 409 Conflict indica cierre definitivo en servidor (§8.2);
         // errores transitorios 500/503 nunca deben rechazar operaciones ni bloquear borradores.
         const esInspeccionCerrada = response.status === 409;
@@ -461,7 +483,7 @@ export class OutboxQueue {
 
       resBody = LoteSyncResponseSchema.parse(await response.json());
     } catch (err) {
-      if (err instanceof ErrorPersistenciaLocal) throw err;
+      if (err instanceof ErrorPersistenciaLocal || err instanceof SesionVencidaError) throw err;
       await this.registrarIntentoFallido(
         pendientes,
         err instanceof Error && err.message ? err.message : 'Error de red',

@@ -83,7 +83,7 @@ export function NuevoEquipoPage({ inicial, enviando = false, erroresServidor = S
             type="text"
             value={datos.codigoInterno}
             onChange={(e) => set('codigoInterno', e.target.value.toUpperCase())}
-            placeholder="EQ-022"
+            placeholder="Ej.: EQ-001"
           />
         </Campo>
         <Campo id="eq-tipo" label="Tipo de equipo" error={visibles.tipo}>
@@ -102,7 +102,7 @@ export function NuevoEquipoPage({ inicial, enviando = false, erroresServidor = S
             type="text"
             value={datos.nombre}
             onChange={(e) => set('nombre', e.target.value)}
-            placeholder="Aspersora de mochila 20L"
+            placeholder="Ej.: Aspersora de mochila 20 L"
           />
         </Campo>
         <Campo id="eq-marca" label="Marca y modelo (opcional)" error={visibles.marcaModelo} ancho="completo">
@@ -111,7 +111,7 @@ export function NuevoEquipoPage({ inicial, enviando = false, erroresServidor = S
             type="text"
             value={datos.marcaModelo}
             onChange={(e) => set('marcaModelo', e.target.value)}
-            placeholder="Jacto XP-20"
+            placeholder="Ej.: Marca Modelo X-20"
           />
         </Campo>
       </Bloque>

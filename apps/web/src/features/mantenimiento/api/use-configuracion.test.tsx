@@ -9,7 +9,7 @@ const fetchMock = vi.fn();
 
 const configuracion = {
   id: 'global',
-  director: { nombre: 'Ing. Carlos Medina Ruiz', cip: '84512', firma: null },
+  director: { nombre: 'Ing. Director Demo', cip: '84512', firma: null },
   resolucionSanitaria: '0023-2024-DESA/MINSA',
   parametros: {},
   actualizadoPor: null,

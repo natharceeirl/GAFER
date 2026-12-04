@@ -10,9 +10,9 @@ export const ID_DOC = 'd1111111-1111-4111-8111-111111111111';
 export function resumenApi(parcial: Partial<DocumentoResumenApi> = {}): DocumentoResumenApi {
   return {
     id: ID_DOC,
-    codigo: 'INFORME-KALLPA-014-2026',
+    codigo: 'INFORME-KAPPA-014-2026',
     clienteId: 'a1111111-1111-4111-8111-111111111111',
-    cliente: 'Kallpa Generación S.A.',
+    cliente: 'Kappa Renovación S.A.',
     proyecto: 'Planta Chilca',
     tipo: 'INFORME',
     numeroCorrelativo: 14,
@@ -37,7 +37,15 @@ export function detalleApi(parcial: Partial<DocumentoDetalleApi> = {}, pdf: Part
 /** Simula el API de documentos sobre un `fetch` simulado, con estado mutable para las acciones. */
 export function simularApiDocumentos(
   fetchMock: Mock,
-  inicial: { detalle?: DocumentoDetalleApi; lista?: DocumentoResumenApi[]; transicion?: Response; pdf?: Response; descarga?: Response } = {},
+  inicial: {
+    detalle?: DocumentoDetalleApi;
+    lista?: DocumentoResumenApi[];
+    transicion?: Response;
+    pdf?: Response;
+    descarga?: Response;
+    reabrir?: Response;
+    descargaVersion?: Response;
+  } = {},
 ) {
   const estado = { detalle: inicial.detalle ?? detalleApi(), lista: inicial.lista ?? [resumenApi()] };
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -45,10 +53,56 @@ export function simularApiDocumentos(
     const metodo = init?.method ?? 'GET';
     if (metodo === 'POST' && ruta.endsWith('/transicion')) {
       if (inicial.transicion) return inicial.transicion;
-      const { nuevoEstado } = JSON.parse(String(init?.body));
-      estado.detalle = { ...estado.detalle, estado: nuevoEstado };
+      const { nuevoEstado, motivo } = JSON.parse(String(init?.body));
+      const transicion = {
+        estadoAnterior: estado.detalle.estado,
+        estadoNuevo: nuevoEstado,
+        actorId: null,
+        actorUsuario: 'SUP.UNO',
+        actorRol: 'SUPERVISOR',
+        motivo: motivo ?? null,
+        fecha: '2026-11-25T09:00:00.000Z',
+      };
+      estado.detalle = { ...estado.detalle, estado: nuevoEstado, transiciones: [...estado.detalle.transiciones, transicion] };
       estado.lista = estado.lista.map((d) => ({ ...d, estado: nuevoEstado }));
       return json(200, { id: estado.detalle.id, estado: nuevoEstado });
+    }
+    if (metodo === 'POST' && ruta.endsWith('/reabrir')) {
+      if (inicial.reabrir) return inicial.reabrir;
+      const { motivo } = JSON.parse(String(init?.body));
+      const transicion = {
+        estadoAnterior: estado.detalle.estado,
+        estadoNuevo: 'OBSERVADO' as const,
+        actorId: null,
+        actorUsuario: 'ADM.UNO',
+        actorRol: 'ADMINISTRADOR',
+        motivo,
+        fecha: '2026-11-25T09:00:00.000Z',
+      };
+      const anterior = estado.detalle.pdf;
+      const versionesPdf = [...(estado.detalle.versionesPdf ?? [])];
+      if (anterior.estado === 'GENERADO') {
+        versionesPdf.push({
+          version: anterior.version ?? 1,
+          sha256: 'a'.repeat(64),
+          generadoAt: anterior.generadoAt,
+          aprobadoPor: { usuario: 'SUP.UNO', rol: 'SUPERVISOR' },
+          reemplazadoPor: { usuario: 'ADM.UNO', rol: 'ADMINISTRADOR' },
+          motivo,
+          reemplazadoAt: '2026-11-25T09:00:00.000Z',
+        });
+      }
+      estado.detalle = {
+        ...estado.detalle,
+        estado: 'OBSERVADO',
+        transiciones: [...estado.detalle.transiciones, transicion],
+        pdf: { estado: null, generadoAt: null, error: null, version: (anterior.version ?? 1) + 1 },
+        versionesPdf,
+      };
+      return json(201, { id: estado.detalle.id, estado: 'OBSERVADO', versionPdf: (anterior.version ?? 1) + 1 });
+    }
+    if (metodo === 'GET' && /\/pdf\/versiones\/\d+$/.test(ruta)) {
+      return inicial.descargaVersion ?? new Response('%PDF-1.4 v1', { status: 200, headers: { 'Content-Type': 'application/pdf' } });
     }
     if (metodo === 'POST' && ruta.endsWith('/pdf')) {
       if (inicial.pdf) return inicial.pdf;

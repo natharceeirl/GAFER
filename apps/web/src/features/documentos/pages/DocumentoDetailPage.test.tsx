@@ -38,8 +38,8 @@ describe('DocumentoDetailPage', () => {
     montar();
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando documento…');
-    expect(await screen.findByText('INFORME-KALLPA-014-2026')).toBeInTheDocument();
-    expect(screen.getByText(/Kallpa Generación S\.A\. · Planta Chilca/)).toBeInTheDocument();
+    expect(await screen.findByText('INFORME-KAPPA-014-2026')).toBeInTheDocument();
+    expect(screen.getByText(/Kappa Renovación S\.A\. · Planta Chilca/)).toBeInTheDocument();
     const historial = screen.getByRole('list', { name: 'Historial de estados' });
     const items = within(historial).getAllByRole('listitem');
     expect(items).toHaveLength(2);
@@ -57,13 +57,13 @@ describe('DocumentoDetailPage', () => {
 
     simularApiDocumentos(fetchMock);
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByText('INFORME-KALLPA-014-2026')).toBeInTheDocument();
+    expect(await screen.findByText('INFORME-KAPPA-014-2026')).toBeInTheDocument();
   });
 
-  it('volver a la bandeja', async () => {
+  it('volver a Documentos', async () => {
     simularApiDocumentos(fetchMock);
     montar();
-    fireEvent.click(await screen.findByRole('button', { name: /Bandeja de documentos/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '← Documentos' }));
     expect(onVolver).toHaveBeenCalled();
   });
 
@@ -80,6 +80,33 @@ describe('DocumentoDetailPage', () => {
       expect(JSON.parse(post[1].body)).toEqual({ nuevoEstado: 'APROBADO', motivo: 'Todo conforme' });
       await waitFor(() => expect(screen.queryByRole('button', { name: 'Aprobar documento' })).toBeNull());
       expect(screen.getByRole('button', { name: 'Generar PDF' })).toBeInTheDocument();
+    });
+
+    it('GAF-39: con fotos pendientes las muestra como pendientes y no ofrece aprobar', async () => {
+      const evidencias = [
+        { id: 'f1', tipo: 'PHOTO' as const, storageKey: 'k1', capturadaEn: '2026-11-30T14:05:00.000Z', estado: 'RECIBIDA' as const, recibidaEn: '2026-11-30T15:00:00.000Z' },
+        { id: 'f2', tipo: 'PHOTO' as const, storageKey: 'k2', capturadaEn: '2026-11-30T14:06:00.000Z', estado: 'PENDIENTE' as const, recibidaEn: null },
+      ];
+      simularApiDocumentos(fetchMock, { detalle: detalleApi({ evidencias }) });
+      montar();
+
+      const lista = await screen.findByRole('list', { name: 'Fotos y firmas de la inspección' });
+      const items = within(lista).getAllByRole('listitem');
+      expect(items[0]).toHaveTextContent('Recibida');
+      expect(items[1]).toHaveTextContent('Pendiente');
+      expect(screen.getByText(/1 evidencia aún no llega al servidor/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Aprobar documento' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Observar documento' })).toBeEnabled();
+    });
+
+    it('GAF-39: con todas las evidencias recibidas se aprueba normalmente', async () => {
+      const evidencias = [
+        { id: 'f1', tipo: 'PHOTO' as const, storageKey: 'k1', capturadaEn: '2026-11-30T14:05:00.000Z', estado: 'RECIBIDA' as const, recibidaEn: '2026-11-30T15:00:00.000Z' },
+      ];
+      simularApiDocumentos(fetchMock, { detalle: detalleApi({ evidencias }) });
+      montar();
+      expect(await screen.findByRole('button', { name: 'Aprobar documento' })).toBeEnabled();
+      expect(screen.queryByText(/aún no llega/)).toBeNull();
     });
 
     it('cancelar vuelve sin llamar al API', async () => {
@@ -102,7 +129,7 @@ describe('DocumentoDetailPage', () => {
     it('solo un documento en revisión se puede aprobar', async () => {
       simularApiDocumentos(fetchMock, { detalle: aprobado() });
       montar();
-      await screen.findByText('INFORME-KALLPA-014-2026');
+      await screen.findByText('INFORME-KAPPA-014-2026');
       expect(screen.queryByRole('button', { name: 'Aprobar documento' })).toBeNull();
     });
 
@@ -154,7 +181,7 @@ describe('DocumentoDetailPage', () => {
       await waitFor(() => expect(guardar).toHaveBeenCalledTimes(1));
       // Por forma y no con instanceof: jsdom y Node tienen su propio Blob según la versión.
       expect(Object.prototype.toString.call(guardar.mock.calls[0][0])).toBe('[object Blob]');
-      expect(guardar.mock.calls[0][1]).toBe('INFORME-KALLPA-014-2026.pdf');
+      expect(guardar.mock.calls[0][1]).toBe('INFORME-KAPPA-014-2026.pdf');
     });
 
     it('si la descarga responde 409 muestra el motivo', async () => {
@@ -194,6 +221,279 @@ describe('DocumentoDetailPage', () => {
       );
       await screen.findByText('Generado');
       expect(screen.queryByRole('button', { name: 'Descargar PDF' })).toBeNull();
+    });
+  });
+
+  describe('observar (GAF-48)', () => {
+    const MOTIVO = 'Falta la foto de la estación 12';
+
+    async function abrirDialogo() {
+      fireEvent.click(await screen.findByRole('button', { name: 'Observar documento' }));
+      return screen.getByRole('dialog', { name: 'Observar y devolver al técnico' });
+    }
+
+    it('exige un motivo: con uno muy corto avisa y no llama al API', async () => {
+      simularApiDocumentos(fetchMock);
+      montar();
+      const dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la observación'), { target: { value: ' corto ' } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar observación' }));
+
+      expect(within(dialogo).getByText('Indique un motivo de al menos 10 caracteres.')).toBeInTheDocument();
+      expect(llamadasApi(fetchMock, 'POST', '/transicion')).toHaveLength(0);
+    });
+
+    it('con motivo observa, avisa que vuelve al técnico y muestra la observación', async () => {
+      simularApiDocumentos(fetchMock);
+      montar();
+      const dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la observación'), { target: { value: `  ${MOTIVO}  ` } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar observación' }));
+
+      expect(await screen.findByText('Documento observado: se devolvió al técnico para que lo corrija.')).toBeInTheDocument();
+      const [post] = llamadasApi(fetchMock, 'POST', '/transicion');
+      expect(JSON.parse(post[1].body)).toEqual({ nuevoEstado: 'OBSERVADO', motivo: MOTIVO });
+      const observacion = (await screen.findByRole('heading', { name: 'Última observación' })).closest('section') as HTMLElement;
+      expect(within(observacion).getByText(MOTIVO)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Aprobar documento' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Observar documento' })).toBeNull();
+    });
+
+    it('el error del servidor sobre el motivo se muestra en el campo', async () => {
+      simularApiDocumentos(fetchMock, {
+        transicion: json(400, {
+          message: 'Validation failed',
+          errors: [{ path: 'motivo', message: 'El motivo es obligatorio para observar el documento (mínimo 10 caracteres)' }],
+        }),
+      });
+      montar();
+      const dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la observación'), { target: { value: MOTIVO } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar observación' }));
+
+      expect(await within(dialogo).findByText(/El motivo es obligatorio para observar el documento/)).toBeInTheDocument();
+    });
+
+    it('otro error del servidor (409) se muestra como alerta', async () => {
+      simularApiDocumentos(fetchMock, { transicion: json(409, { message: 'La inspección no está cerrada: no se puede devolver al técnico' }) });
+      montar();
+      const dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la observación'), { target: { value: MOTIVO } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar observación' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('La inspección no está cerrada: no se puede devolver al técnico');
+    });
+
+    it('cancelar cierra el diálogo sin llamar al API', async () => {
+      simularApiDocumentos(fetchMock);
+      montar();
+      const dialogo = await abrirDialogo();
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Volver' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(llamadasApi(fetchMock, 'POST', '/transicion')).toHaveLength(0);
+    });
+
+    it('un documento observado muestra la última observación con autor y explica que espera al técnico', async () => {
+      const base = detalleApi();
+      simularApiDocumentos(fetchMock, {
+        detalle: {
+          ...base,
+          estado: 'OBSERVADO',
+          transiciones: [
+            ...base.transiciones,
+            { estadoAnterior: 'ENVIADO_A_REVISION', estadoNuevo: 'OBSERVADO', actorId: null, actorUsuario: 'SUP.UNO', actorRol: 'SUPERVISOR', motivo: 'Primera observación', fecha: '2026-11-25T10:00:00.000Z' },
+            { estadoAnterior: 'OBSERVADO', estadoNuevo: 'ENVIADO_A_REVISION', actorId: null, actorUsuario: 'TEC.UNO', actorRol: 'TECNICO_OPERADOR', motivo: null, fecha: '2026-11-25T12:00:00.000Z' },
+            { estadoAnterior: 'ENVIADO_A_REVISION', estadoNuevo: 'OBSERVADO', actorId: null, actorUsuario: 'SUP.DOS', actorRol: 'SUPERVISOR', motivo: MOTIVO, fecha: '2026-11-26T10:00:00.000Z' },
+          ],
+        },
+      });
+      montar();
+      const observacion = (await screen.findByRole('heading', { name: 'Última observación' })).closest('section') as HTMLElement;
+      expect(within(observacion).getByText(MOTIVO)).toBeInTheDocument();
+      expect(within(observacion).getByText(/SUP\.DOS · Supervisor/)).toBeInTheDocument();
+      expect(within(observacion).queryByText('Primera observación')).toBeNull();
+      expect(screen.getByText(/Se devolvió al técnico/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Aprobar documento' })).toBeNull();
+    });
+
+    it('sin permiso de gestión no ofrece observar', async () => {
+      simularApiDocumentos(fetchMock);
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <DocumentoDetailPage id={ID_DOC} rol={'TECNICO_OPERADOR' as never} onVolver={onVolver} guardarArchivo={guardar} />
+        </QueryClientProvider>,
+      );
+      await screen.findByText('INFORME-KAPPA-014-2026');
+      expect(screen.queryByRole('button', { name: 'Observar documento' })).toBeNull();
+    });
+  });
+
+  describe('marcar como enviado al cliente (GAF-52)', () => {
+    const conPdf = () => aprobado({ estado: 'GENERADO', generadoAt: '2026-11-24T20:00:00.000Z' });
+
+    it('un aprobado con PDF generado se marca como enviado tras confirmar', async () => {
+      simularApiDocumentos(fetchMock, { detalle: conPdf() });
+      montar('ADMINISTRADOR');
+      fireEvent.click(await screen.findByRole('button', { name: 'Marcar como enviado' }));
+      const dialogo = screen.getByRole('dialog', { name: 'Marcar como enviado al cliente' });
+      expect(within(dialogo).getByText(/INFORME-KAPPA-014-2026/)).toBeInTheDocument();
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar envío' }));
+
+      expect(await screen.findByText('Documento marcado como enviado al cliente.')).toBeInTheDocument();
+      const [post] = llamadasApi(fetchMock, 'POST', '/transicion');
+      expect(JSON.parse(post[1].body)).toEqual({ nuevoEstado: 'ENVIADO' });
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Marcar como enviado' })).toBeNull());
+      // El PDF sigue disponible después del envío.
+      expect(screen.getByRole('button', { name: 'Descargar PDF' })).toBeInTheDocument();
+    });
+
+    it('volver cierra la confirmación sin llamar al API', async () => {
+      simularApiDocumentos(fetchMock, { detalle: conPdf() });
+      montar();
+      fireEvent.click(await screen.findByRole('button', { name: 'Marcar como enviado' }));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Volver' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(llamadasApi(fetchMock, 'POST', '/transicion')).toHaveLength(0);
+    });
+
+    it('si el API rechaza el envío muestra su mensaje', async () => {
+      simularApiDocumentos(fetchMock, { detalle: conPdf(), transicion: json(400, { message: 'No se puede pasar de ENVIADO a ENVIADO' }) });
+      montar();
+      fireEvent.click(await screen.findByRole('button', { name: 'Marcar como enviado' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirmar envío' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('No se puede pasar de ENVIADO a ENVIADO');
+    });
+
+    it.each([
+      ['sin PDF generado', aprobado()],
+      ['con el PDF en error', aprobado({ estado: 'ERROR', error: 'falla' })],
+      ['en revisión', detalleApi()],
+    ])('no se ofrece %s', async (_caso, detalle) => {
+      simularApiDocumentos(fetchMock, { detalle });
+      montar();
+      await screen.findByText('INFORME-KAPPA-014-2026');
+      expect(screen.queryByRole('button', { name: 'Marcar como enviado' })).toBeNull();
+    });
+
+    it('sin permiso de gestión no se ofrece', async () => {
+      simularApiDocumentos(fetchMock, { detalle: conPdf() });
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <DocumentoDetailPage id={ID_DOC} rol={'TECNICO_OPERADOR' as never} onVolver={onVolver} guardarArchivo={guardar} />
+        </QueryClientProvider>,
+      );
+      await screen.findByText('Generado');
+      expect(screen.queryByRole('button', { name: 'Marcar como enviado' })).toBeNull();
+    });
+  });
+
+  describe('reabrir para modificar (GAF-51)', () => {
+    const MOTIVO = 'El cliente reporta un error en el lote del cebo';
+    const conPdf = () => aprobado({ estado: 'GENERADO', generadoAt: '2026-11-24T20:00:00.000Z', version: 1 });
+
+    async function abrirDialogo() {
+      fireEvent.click(await screen.findByRole('button', { name: 'Reabrir para modificar' }));
+      return screen.getByRole('dialog', { name: 'Reabrir el documento aprobado' });
+    }
+
+    it('solo el Administrador ve la acción; el Supervisor no', async () => {
+      simularApiDocumentos(fetchMock, { detalle: conPdf() });
+      montar('SUPERVISOR');
+      expect(await screen.findByRole('button', { name: 'Descargar PDF' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reabrir para modificar' })).toBeNull();
+      cleanup();
+
+      simularApiDocumentos(fetchMock, { detalle: conPdf() });
+      montar('ADMINISTRADOR');
+      expect(await screen.findByRole('button', { name: 'Reabrir para modificar' })).toBeInTheDocument();
+    });
+
+    it('no se ofrece en un documento en revisión ni mientras el PDF se genera', async () => {
+      simularApiDocumentos(fetchMock, { detalle: aprobado({ estado: 'GENERANDO' }) });
+      montar('ADMINISTRADOR');
+      expect(await screen.findByText(/El PDF se está preparando/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reabrir para modificar' })).toBeNull();
+      cleanup();
+
+      simularApiDocumentos(fetchMock);
+      montar('ADMINISTRADOR');
+      expect(await screen.findByRole('button', { name: 'Aprobar documento' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reabrir para modificar' })).toBeNull();
+    });
+
+    it('exige un motivo: con uno muy corto avisa y no llama al API', async () => {
+      simularApiDocumentos(fetchMock, { detalle: conPdf() });
+      montar('ADMINISTRADOR');
+      const dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la modificación'), { target: { value: ' corto ' } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar reapertura' }));
+
+      expect(within(dialogo).getByText('Indique un motivo de al menos 10 caracteres.')).toBeInTheDocument();
+      expect(llamadasApi(fetchMock, 'POST', '/reabrir')).toHaveLength(0);
+    });
+
+    it('con motivo reabre: avisa, queda Observado y lista el PDF anterior', async () => {
+      simularApiDocumentos(fetchMock, { detalle: conPdf() });
+      montar('ADMINISTRADOR');
+      const dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la modificación'), { target: { value: `  ${MOTIVO}  ` } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar reapertura' }));
+
+      expect(await screen.findByText(/Documento reabierto para modificar/)).toBeInTheDocument();
+      const [post] = llamadasApi(fetchMock, 'POST', '/reabrir');
+      expect(JSON.parse(post[1].body)).toEqual({ motivo: MOTIVO });
+      const versiones = (await screen.findByRole('heading', { name: 'Versiones anteriores del PDF' })).closest('section') as HTMLElement;
+      const items = within(versiones).getAllByRole('listitem');
+      expect(items).toHaveLength(1);
+      expect(items[0]).toHaveTextContent('Versión 1');
+      expect(items[0]).toHaveTextContent(MOTIVO);
+      expect(items[0]).toHaveTextContent('ADM.UNO · Administrador');
+      expect(items[0]).toHaveTextContent('aaaaaaaaaaaa');
+      expect(screen.queryByRole('button', { name: 'Reabrir para modificar' })).toBeNull();
+    });
+
+    it('el error del servidor sobre el motivo se muestra en el campo; otro error, como alerta', async () => {
+      simularApiDocumentos(fetchMock, {
+        detalle: conPdf(),
+        reabrir: json(400, { message: 'Validation failed', errors: [{ path: 'motivo', message: 'El motivo es obligatorio para reabrir el documento (mínimo 10 caracteres)' }] }),
+      });
+      montar('ADMINISTRADOR');
+      let dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la modificación'), { target: { value: MOTIVO } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar reapertura' }));
+      expect(await within(dialogo).findByText(/El motivo es obligatorio para reabrir el documento/)).toBeInTheDocument();
+      cleanup();
+
+      simularApiDocumentos(fetchMock, { detalle: conPdf(), reabrir: json(409, { message: 'El PDF del documento se está generando: espere a que termine para reabrirlo' }) });
+      montar('ADMINISTRADOR');
+      dialogo = await abrirDialogo();
+      fireEvent.change(within(dialogo).getByLabelText('Motivo de la modificación'), { target: { value: MOTIVO } });
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar reapertura' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('se está generando');
+    });
+
+    it('descarga una versión anterior del PDF con su número de versión en el nombre', async () => {
+      const detalle = {
+        ...detalleApi({ estado: 'OBSERVADO' }, { version: 2 }),
+        versionesPdf: [
+          {
+            version: 1,
+            sha256: 'b'.repeat(64),
+            generadoAt: '2026-11-24T20:00:00.000Z',
+            aprobadoPor: { usuario: 'SUP.UNO', rol: 'SUPERVISOR' },
+            reemplazadoPor: { usuario: 'ADM.UNO', rol: 'ADMINISTRADOR' },
+            motivo: MOTIVO,
+            reemplazadoAt: '2026-11-25T09:00:00.000Z',
+          },
+        ],
+      };
+      simularApiDocumentos(fetchMock, { detalle });
+      montar('SUPERVISOR');
+      fireEvent.click(await screen.findByRole('button', { name: 'Descargar versión 1' }));
+
+      await waitFor(() => expect(guardar).toHaveBeenCalledTimes(1));
+      expect(guardar.mock.calls[0][1]).toBe('INFORME-KAPPA-014-2026-v1.pdf');
+      expect(llamadasApi(fetchMock, 'GET', '/pdf/versiones/1')).toHaveLength(1);
     });
   });
 });

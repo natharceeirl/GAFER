@@ -1,0 +1,47 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { ReporteRoedores } from '@gafer/contracts';
+import { ActorDocumento, Documento } from '../domain/documento';
+import {
+  REPORTE_ROEDORES_ORIGEN,
+  REPORTE_ROEDORES_REPOSITORY,
+  ReporteRoedoresOrigenPort,
+  ReporteRoedoresRepository,
+} from '../domain/ports/reporte-roedores.port';
+import { TRANSACCION, TransaccionPort } from '../domain/ports/transaccion.port';
+import { CrearDocumentoUseCase } from './crear-documento.usecase';
+
+/**
+ * Reporte de Inspección de Roedores de un proyecto (GAF-63). Es un documento REPORTE con el mismo ciclo que el
+ * informe: queda en revisión, al aprobarlo se encola su PDF (worker) y una vez emitido es inmutable.
+ *
+ * Los datos del mapa se congelan AL CREARLO, en la misma transacción que el documento: lo que revisa el Supervisor es
+ * exactamente lo que irá al PDF, y corregir después una visita del mapa no altera este reporte (para reflejarlo se crea
+ * otro). Reabrir el documento (GAF-51) tampoco recalcula los datos.
+ */
+@Injectable()
+export class CrearReporteRoedoresUseCase {
+  constructor(
+    private readonly crear: CrearDocumentoUseCase,
+    @Inject(REPORTE_ROEDORES_ORIGEN) private readonly origen: ReporteRoedoresOrigenPort,
+    @Inject(REPORTE_ROEDORES_REPOSITORY) private readonly reportes: ReporteRoedoresRepository,
+    @Inject(TRANSACCION) private readonly transaccion: TransaccionPort,
+  ) {}
+
+  async ejecutar(proyectoId: string, visitaId: string | undefined, actor: ActorDocumento): Promise<{ documento: Documento; reporte: ReporteRoedores }> {
+    // Se arma antes de abrir la transacción: si el mapa no tiene datos no se consume número.
+    const { clienteId, reporte } = await this.origen.armar(proyectoId, visitaId);
+    const documento = await this.transaccion.ejecutar(async (contexto) => {
+      const creado = await this.crear.crearEnTransaccion(
+        contexto,
+        { clienteId, tipo: 'REPORTE', actor, proyectoId, inspeccionId: null },
+        (doc) => {
+          doc.transicionarA('CERRADO', actor, `Datos del mapa murino congelados al cierre de la visita del ${reporte.fechaVisita}`);
+          doc.transicionarA('ENVIADO_A_REVISION', actor, `Reporte de roedores de la visita del ${reporte.fechaVisita} enviado a revisión`);
+        },
+      );
+      await this.reportes.guardar(creado.id, reporte, contexto);
+      return creado;
+    });
+    return { documento, reporte };
+  }
+}

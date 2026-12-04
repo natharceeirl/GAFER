@@ -29,21 +29,21 @@ export class GenerarPdfDocumentoUseCase {
    * para que la cola reintente; nunca se traga.
    */
   async ejecutar(id: string): Promise<void> {
-    const debeGenerar = await this.transaccion.ejecutar(async (contexto) => {
+    // La clave sale de la versión vigente (GAF-51): la versión de un documento reabierto nunca pisa la anterior.
+    const clave = await this.transaccion.ejecutar(async (contexto) => {
       const documento = await this.repo.buscarPorId(id, contexto);
       if (!documento) throw new NotFoundException(`Documento ${id} no encontrado`);
-      if (documento.getPdf().estado === 'GENERADO') return false;
+      if (!documento.debeGenerarPdf()) return null;
       documento.iniciarGeneracionPdf();
       await this.repo.guardar(documento, contexto);
-      return true;
+      return clavePdfDocumento(id, documento.codigo, documento.getVersionPdf());
     });
-    if (!debeGenerar) return;
+    if (!clave) return;
 
     try {
       const datos = await this.datos.cargar(id);
       if (!datos) throw new Error(`Documento ${id}: no se encontraron los datos para armar el PDF`);
       const contenido = await this.renderer.renderizar(datos);
-      const clave = clavePdfDocumento(id, datos.documento.codigo);
       await this.almacen.guardar(clave, contenido);
       // La huella se calcula sobre los mismos bytes que se guardan (GAF-56): es lo que se verifica al servir.
       const sha256 = createHash('sha256').update(contenido).digest('hex');

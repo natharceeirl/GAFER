@@ -10,9 +10,11 @@ import {
   ActaServicioDrtSchema,
   OperacionSync,
   OperacionSyncSchema,
+  CerrarInspeccion,
 } from '@gafer/contracts';
 import { SqliteDatabasePort, obtenerBaseDeDatos } from '../../../shared/db/sqlite';
 import { OutboxQueue } from '../../../shared/db/outbox';
+import { EnviosServicioRepository } from './envios-servicio.repository';
 import { generarUuid } from '../../../shared/utils/uuid';
 import { BorradorInspeccion, MetadataBorrador } from './use-borrador-store';
 import {
@@ -21,7 +23,10 @@ import {
 } from './trabajo-colaborativo';
 import { construirPayloadEstacionSync } from './estaciones-drt';
 import {
+  aCerrarInspeccionPayload,
+  AVISO_INSUMOS_NO_REGISTRADOS,
   cerrarFormulario,
+  datosCierreConIdsDelServidor,
   ConfigServicioBorrador,
   FormularioCampo,
 } from './formulario-campo';
@@ -621,8 +626,19 @@ export class BorradorRepository {
       priority: 'CRITICAL' | 'HIGH' | 'NORMAL' | 'LOW';
     }>,
     seccionCerrada: 'datosDrt' | 'datosCampo',
+    datosCierre?: CerrarInspeccion,
   ): Promise<void> {
     await this.getDb().withExclusiveTransactionAsync(async (tx) => {
+      // El cierre solo lleva insumos y equipos que el servidor conoce (los de la configuración recibida del servidor).
+      let cierre: { datos: CerrarInspeccion; omitidos: number } | undefined;
+      if (datosCierre) {
+        const previa = await tx.getFirstAsync<{ datos_json: string | null }>(
+          `SELECT datos_json FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`,
+          [servicioId, usuarioId],
+        );
+        cierre = datosCierreConIdsDelServidor(datosCierre, parsearDatosJson(previa?.datos_json ?? null).configServicio);
+      }
+
       const outbox = new OutboxQueue(tx);
       for (const { operacion, aggregateType, priority } of operaciones) {
         await outbox.encolar(operacion, { deviceId, aggregateType, priority });
@@ -635,7 +651,15 @@ export class BorradorRepository {
       const restante = parsearDatosJson(fila?.datos_json ?? null);
       delete restante[seccionCerrada];
 
-      if (restante.datosDrt === undefined && restante.datosCampo === undefined) {
+      const quedanSeccionesAbiertas = restante.datosDrt !== undefined || restante.datosCampo !== undefined;
+      // Sin secciones abiertas el servicio queda listo para cerrarse en el servidor cuando se envíe todo lo demás.
+      await new EnviosServicioRepository(tx).registrarSeccionFinalizada(servicioId, usuarioId, {
+        quedanSeccionesAbiertas,
+        datosCierre: cierre?.datos,
+        avisoCierre: cierre && cierre.omitidos > 0 ? AVISO_INSUMOS_NO_REGISTRADOS : null,
+      });
+
+      if (!quedanSeccionesAbiertas) {
         await tx.runAsync(
           `DELETE FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`,
           [servicioId, usuarioId],
@@ -741,7 +765,7 @@ export class BorradorRepository {
 
     await this.encolarYQuitarBorrador(cerrado.servicioId, usuarioId, deviceId, [
       { operacion, aggregateType: 'INSPECCION_CAMPO', priority: 'HIGH' },
-    ], 'datosCampo');
+    ], 'datosCampo', aCerrarInspeccionPayload(cerrado));
 
     return { operationId };
   }

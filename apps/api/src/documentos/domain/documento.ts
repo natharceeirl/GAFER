@@ -17,6 +17,33 @@ const TRANSICIONES_PERMITIDAS: Record<EstadoDocumento, EstadoDocumento[]> = {
   ENVIADO: [],
 };
 
+/** Falta el motivo que exige la transición (observar). La capa HTTP lo traduce a 400. */
+export class MotivoObligatorioError extends Error {
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = 'MotivoObligatorioError';
+  }
+}
+
+/** El documento no está en un estado que admita la reapertura (solo APROBADO o ENVIADO). La capa HTTP responde 409. */
+export class ReaperturaNoPermitidaError extends Error {
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = 'ReaperturaNoPermitidaError';
+  }
+}
+
+/** El PDF se está generando: reabrir ahora dejaría un trabajo en curso sobre un documento observado. 409. */
+export class PdfEnCursoError extends Error {
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = 'PdfEnCursoError';
+  }
+}
+
+/** Estados desde los que el Administrador puede reabrir un documento para modificarlo (GAF-51, decisión C4). */
+export const ESTADOS_REABRIBLES: readonly EstadoDocumento[] = ['APROBADO', 'ENVIADO'];
+
 /** Quién ejecuta una acción sobre el documento (sale del token de la sesión). */
 export interface ActorDocumento {
   id: string | null;
@@ -41,9 +68,26 @@ export interface PdfDocumento {
   sha256: string | null;
 }
 
-/** Clave determinista: regenerar el PDF sobrescribe el mismo objeto, nunca deja copias huérfanas. */
-export function clavePdfDocumento(documentoId: string, codigo: string): string {
-  return `documentos/${documentoId}/${codigo}.pdf`;
+/**
+ * Clave determinista: reintentar la generación sobrescribe el mismo objeto, nunca deja copias huérfanas. Cada versión
+ * tiene su propia clave (GAF-51): el PDF de una versión anterior nunca se sobrescribe. La versión 1 conserva la clave
+ * original.
+ */
+export function clavePdfDocumento(documentoId: string, codigo: string, version = 1): string {
+  const sufijo = version > 1 ? `-v${version}` : '';
+  return `documentos/${documentoId}/${codigo}${sufijo}.pdf`;
+}
+
+/** PDF emitido que se reemplaza al reabrir el documento (GAF-51). Se conserva como versión histórica, nunca se borra. */
+export interface VersionPdfArchivada {
+  version: number;
+  storageKey: string;
+  sha256: string;
+  generadoAt: Date | null;
+  /** Quién reabrió el documento y por qué. */
+  reemplazadoPor: ActorDocumento;
+  motivo: string;
+  fecha: Date;
 }
 
 export interface TransicionDocumento {
@@ -59,18 +103,25 @@ export interface DocumentoProps {
   codigo?: string;
   estado?: EstadoDocumento;
   proyectoId?: string | null;
+  /** Inspección de la que sale el documento (fotos y firma del PDF). Se fija al crearlo y no cambia. */
+  inspeccionId?: string | null;
   fecha?: Date;
   creadoPor?: ActorDocumento | null;
   pdf?: Partial<PdfDocumento>;
+  /** Versión del PDF vigente (GAF-51): empieza en 1 y sube cada vez que se reabre un documento con PDF emitido. */
+  versionPdf?: number;
 }
 
 export class Documento {
   private estado: EstadoDocumento;
   private transicionesPendientes: TransicionDocumento[] = [];
   private pdf: PdfDocumento;
+  private versionPdf: number;
+  private versionesPdfPendientes: VersionPdfArchivada[] = [];
   readonly tipo: TipoDocumento;
   readonly codigo: string;
   readonly proyectoId: string | null;
+  readonly inspeccionId: string | null;
   readonly fecha: Date | null;
   readonly creadoPor: ActorDocumento | null;
 
@@ -84,9 +135,74 @@ export class Documento {
     this.tipo = props.tipo ?? 'INFORME';
     this.codigo = props.codigo ?? '';
     this.proyectoId = props.proyectoId ?? null;
+    this.inspeccionId = props.inspeccionId ?? null;
     this.fecha = props.fecha ?? null;
     this.creadoPor = props.creadoPor ?? null;
     this.pdf = { estado: null, storageKey: null, generadoAt: null, error: null, intentos: 0, sha256: null, ...props.pdf };
+    this.versionPdf = props.versionPdf ?? 1;
+  }
+
+  getVersionPdf(): number {
+    return this.versionPdf;
+  }
+
+  /**
+   * Un trabajo de la cola solo genera si alguien pidió el PDF y aún no está emitido. Un trabajo que llega tarde a un
+   * documento reabierto (PDF sin pedir) o ya emitido no hace nada.
+   */
+  debeGenerarPdf(): boolean {
+    return this.pdf.estado !== null && this.pdf.estado !== 'GENERADO';
+  }
+
+  /** Verifica, sin cambiar nada, que el documento se pueda reabrir (antes de devolver la inspección al técnico). */
+  exigirReapertura(motivo?: string | null): void {
+    if (!ESTADOS_REABRIBLES.includes(this.estado)) {
+      throw new ReaperturaNoPermitidaError(
+        `Solo se puede reabrir para modificar un documento aprobado o enviado (estado actual: ${this.estado})`,
+      );
+    }
+    if (!motivo?.trim()) {
+      throw new MotivoObligatorioError('El motivo es obligatorio para reabrir un documento aprobado');
+    }
+    if (this.pdf.estado === 'PENDIENTE' || this.pdf.estado === 'GENERANDO') {
+      throw new PdfEnCursoError(
+        `El PDF del documento ${this.codigo || this.id} se está generando: espere a que termine para reabrirlo`,
+      );
+    }
+  }
+
+  /**
+   * GAF-51 (decisión C4): el Administrador reabre un documento aprobado (o ya enviado) para modificarlo, con motivo.
+   * Vuelve a OBSERVADO como al observarlo; el PDF emitido se archiva como versión histórica (no se borra ni se
+   * sobrescribe) y el PDF vigente queda libre para que la nueva aprobación emita otro, con otra huella y otra clave.
+   * El número y el código del documento no cambian.
+   */
+  reabrirParaModificar(actor: ActorDocumento, motivo?: string | null): void {
+    this.exigirReapertura(motivo);
+    const motivoLimpio = (motivo ?? '').trim();
+    const fecha = this.fechaSiguiente();
+    if (this.pdf.estado === 'GENERADO' && this.pdf.storageKey && this.pdf.sha256) {
+      this.versionesPdfPendientes.push({
+        version: this.versionPdf,
+        storageKey: this.pdf.storageKey,
+        sha256: this.pdf.sha256,
+        generadoAt: this.pdf.generadoAt,
+        reemplazadoPor: actor,
+        motivo: motivoLimpio,
+        fecha,
+      });
+      this.versionPdf += 1;
+    }
+    this.pdf = { estado: null, storageKey: null, generadoAt: null, error: null, intentos: 0, sha256: null };
+    this.transicionesPendientes.push({ estadoAnterior: this.estado, estadoNuevo: 'OBSERVADO', actor, motivo: motivoLimpio, fecha });
+    this.estado = 'OBSERVADO';
+  }
+
+  /** Entrega (y olvida) las versiones de PDF archivadas aún no persistidas: las guarda el repositorio. */
+  vaciarVersionesPdfPendientes(): VersionPdfArchivada[] {
+    const pendientes = this.versionesPdfPendientes;
+    this.versionesPdfPendientes = [];
+    return pendientes;
   }
 
   getPdf(): PdfDocumento {
@@ -136,21 +252,44 @@ export class Documento {
       estadoNuevo: this.estado,
       actor,
       motivo: null,
-      fecha: new Date(),
+      fecha: this.fechaSiguiente(),
     });
   }
 
-  transicionarA(nuevoEstado: EstadoDocumento, actor: ActorDocumento = ACTOR_SISTEMA, motivo?: string | null): void {
+  /**
+   * Ahora, pero siempre posterior a la última transición pendiente: el historial se ordena por fecha y varias
+   * transiciones en el mismo milisegundo (p. ej. al emitir el informe de una inspección) no deben desordenarse.
+   */
+  private fechaSiguiente(): Date {
+    const ahora = new Date();
+    const ultima = this.transicionesPendientes[this.transicionesPendientes.length - 1]?.fecha;
+    return ultima && ahora.getTime() <= ultima.getTime() ? new Date(ultima.getTime() + 1) : ahora;
+  }
+
+  /**
+   * Verifica, sin cambiar nada, que la transición sea posible. Sirve para validar antes de efectos que acompañan a
+   * la transición (p. ej. devolver la inspección al técnico al observar).
+   */
+  exigirTransicion(nuevoEstado: EstadoDocumento, motivo?: string | null): void {
     const permitidas = TRANSICIONES_PERMITIDAS[this.estado];
     if (!permitidas.includes(nuevoEstado)) {
       throw new Error(`No se puede pasar de ${this.estado} a ${nuevoEstado}`);
     }
+    // Observar devuelve el documento (y su inspección) al técnico: sin motivo no sabría qué corregir (GAF-48).
+    if (nuevoEstado === 'OBSERVADO' && !motivo?.trim()) {
+      throw new MotivoObligatorioError('El motivo es obligatorio para observar el documento');
+    }
+  }
+
+  transicionarA(nuevoEstado: EstadoDocumento, actor: ActorDocumento = ACTOR_SISTEMA, motivo?: string | null): void {
+    this.exigirTransicion(nuevoEstado, motivo);
+    const motivoLimpio = motivo?.trim() || null;
     this.transicionesPendientes.push({
       estadoAnterior: this.estado,
       estadoNuevo: nuevoEstado,
       actor,
-      motivo: motivo ?? null,
-      fecha: new Date(),
+      motivo: motivoLimpio,
+      fecha: this.fechaSiguiente(),
     });
     this.estado = nuevoEstado;
   }

@@ -2,10 +2,21 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { mapaKeys, useCrearPlano, useMapaVisita, usePlanos, useRegistrarVisitaMapa, useVisitasPlano } from './use-mapa';
+import {
+  mapaKeys,
+  useCrearPlano,
+  useMapaVisita,
+  usePlanos,
+  useRegistrarVisitaMapa,
+  useSubirImagenPlano,
+  useUbicarEstacionEnImagen,
+  useVisitasPlano,
+} from './use-mapa';
+import type { PlanoVista } from '../model/mapa-mapper';
 import { useSesion } from '../../../shared/api/sesion';
 import { ErrorApi } from '../../../shared/api/errores';
 import {
+  imagenApi,
   json,
   llamadasApi,
   mapaVisitaApi,
@@ -110,5 +121,59 @@ describe('hooks del mapa murino', () => {
     await act(() => result.current.mutateAsync({ planoId: PLANO_ID, visitaId: VISITA_1, registro }));
     const [, init] = llamadasApi(fetchMock, 'PUT', `/visitas/${VISITA_1}`)[0];
     expect(JSON.parse(String(init.body))).toEqual(registro);
+  });
+
+  it('useSubirImagenPlano pide la URL, sube el archivo directo al almacenamiento y confirma la clave (GAF-101)', async () => {
+    simularApiMapa(fetchMock);
+    const planos = renderHook(() => usePlanos(PROYECTO_ID), { wrapper: envoltorio });
+    await waitFor(() => expect(planos.result.current.isSuccess).toBe(true));
+    const { result } = renderHook(() => useSubirImagenPlano(), { wrapper: envoltorio });
+    const archivo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'plano.png', { type: 'image/png' });
+
+    const imagen = await act(() => result.current.mutateAsync({ proyectoId: PROYECTO_ID, planoId: PLANO_ID, archivo }));
+
+    const [, pedido] = llamadasApi(fetchMock, 'POST', '/imagen/subida')[0];
+    expect(JSON.parse(String(pedido.body))).toEqual({ contentType: 'image/png', tamanoBytes: 4 });
+    const [urlSubida, subida] = fetchMock.mock.calls.find(([url]) => new URL(String(url)).host === 'almacen.test')!;
+    expect(String(urlSubida)).toContain(`planos/${PLANO_ID}/`);
+    expect(subida).toMatchObject({ method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: archivo });
+    expect(subida.headers).not.toHaveProperty('Authorization');
+    const [, confirmacion] = llamadasApi(fetchMock, 'PUT', '/imagen')[0];
+    expect(JSON.parse(String(confirmacion.body)).key).toMatch(new RegExp(`^planos/${PLANO_ID}/.+\\.png$`));
+    expect(imagen.version).toBe(1);
+    await waitFor(() => expect(llamadasApi(fetchMock, 'GET', '/planos')).toHaveLength(2));
+  });
+
+  it('useSubirImagenPlano rechaza antes de enviar un formato no admitido', async () => {
+    simularApiMapa(fetchMock);
+    const { result } = renderHook(() => useSubirImagenPlano(), { wrapper: envoltorio });
+    const gif = new File([new Uint8Array(3)], 'plano.gif', { type: 'image/gif' });
+    const error = await result.current.mutateAsync({ proyectoId: PROYECTO_ID, planoId: PLANO_ID, archivo: gif }).catch((e) => e);
+    expect((error as Error).message).toBe('La imagen del plano debe ser PNG o JPEG.');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('useSubirImagenPlano avisa si el almacenamiento rechaza el archivo y no lo confirma', async () => {
+    simularApiMapa(fetchMock, { subirArchivo: new Response(null, { status: 403 }) });
+    const { result } = renderHook(() => useSubirImagenPlano(), { wrapper: envoltorio });
+    const archivo = new File([new Uint8Array(4)], 'plano.jpg', { type: 'image/jpeg' });
+    const error = await result.current.mutateAsync({ proyectoId: PROYECTO_ID, planoId: PLANO_ID, archivo }).catch((e) => e);
+    expect(error).toBeInstanceOf(ErrorApi);
+    expect(llamadasApi(fetchMock, 'PUT', '/imagen')).toHaveLength(0);
+  });
+
+  it('useUbicarEstacionEnImagen envía la posición relativa y actualiza el plano en caché', async () => {
+    simularApiMapa(fetchMock, { planos: [planoApi({ imagen: imagenApi() })] });
+    const planos = renderHook(() => usePlanos(PROYECTO_ID), { wrapper: envoltorio });
+    await waitFor(() => expect(planos.result.current.isSuccess).toBe(true));
+    const { result } = renderHook(() => useUbicarEstacionEnImagen(), { wrapper: envoltorio });
+    const estacionId = 'e1111111-1111-4111-8111-111111111111';
+
+    await act(() => result.current.mutateAsync({ proyectoId: PROYECTO_ID, planoId: PLANO_ID, estacionId, posicion: { x: 0.3, y: 0.7 } }));
+
+    const [, init] = llamadasApi(fetchMock, 'PUT', `/estaciones/${estacionId}/ubicacion`)[0];
+    expect(JSON.parse(String(init.body))).toEqual({ posicion: { x: 0.3, y: 0.7 } });
+    const enCache = cliente.getQueryData<PlanoVista[]>(mapaKeys.planos(PROYECTO_ID));
+    expect(enCache?.[0].imagen?.ubicaciones[estacionId]).toEqual({ x: 0.3, y: 0.7 });
   });
 });

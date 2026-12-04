@@ -26,6 +26,16 @@ import {
   EstadoMapaSync,
 } from '@gafer/contracts';
 import { MAPA_SYNC_PORT, MapaSyncPort, OperacionAceptadaMapa } from '../domain/ports/mapa-sync.port';
+import { EVIDENCIA_REPOSITORY, EvidenciaRepository } from '../domain/ports/evidencia.repository';
+import { evidenciaDesdeOperacion } from '../domain/evidencia';
+
+/**
+ * Quien sincroniza, según la sesión (JWT). La auditoría y la regla del titular del Mapa Murino usan esta persona,
+ * nunca el `actorId` que declara cada operación del lote.
+ */
+export interface ActorSincronizacion {
+  id: string;
+}
 
 const TIPOS_ESTACION: ReadonlySet<string> = new Set(['REGISTRO_ESTACION', 'ACTUALIZACION_ESTACION']);
 
@@ -78,17 +88,30 @@ export class SincronizarInspeccionUseCase {
     @Optional()
     @Inject(MAPA_SYNC_PORT)
     private readonly mapaSync?: MapaSyncPort,
+    @Optional()
+    @Inject(EVIDENCIA_REPOSITORY)
+    private readonly evidencias?: EvidenciaRepository,
   ) {}
 
-  async ejecutar(inspeccionId: string, operaciones: OperacionSync[]): Promise<LoteSyncResponse> {
+  /**
+   * `actor` es quien sincroniza según la sesión. Cada operación se registra a su nombre; si el lote declara otro
+   * `actorId`, se conserva como `actorIdDeclarado` en la auditoría para trazabilidad, pero no otorga permisos.
+   * Sin `actor` (uso interno) se respeta el `actorId` de cada operación.
+   */
+  async ejecutar(
+    inspeccionId: string,
+    operaciones: OperacionSync[],
+    actor?: ActorSincronizacion,
+  ): Promise<LoteSyncResponse> {
     return this.mutex.runExclusive(inspeccionId, () =>
-      this.procesarSincronizacion(inspeccionId, operaciones),
+      this.procesarSincronizacion(inspeccionId, operaciones, actor),
     );
   }
 
   private async procesarSincronizacion(
     inspeccionId: string,
     operaciones: OperacionSync[],
+    actor?: ActorSincronizacion,
   ): Promise<LoteSyncResponse> {
 
     const inspeccion = await this.inspeccionRepo.buscarPorId(inspeccionId);
@@ -96,10 +119,15 @@ export class SincronizarInspeccionUseCase {
       throw new NotFoundException(`Inspección ${inspeccionId} no encontrada`);
     }
 
-    if (inspeccion.getEstado() === 'CERRADO') {
+    // Solo un borrador o una inspección devuelta al técnico (OBSERVADO, GAF-48) admiten trabajo de campo.
+    if (!inspeccion.esEditable()) {
       throw new ConflictException(
         'La inspección está cerrada y no acepta más sincronizaciones de campo (Sección 8.2)',
       );
+    }
+
+    if (actor && this.personalRepo && !(await this.personalRepo.buscarPorId(actor.id))) {
+      throw new BadRequestException(`La persona ${actor.id} de la sesión no existe en el personal`);
     }
 
     const procesadas: string[] = [];
@@ -158,10 +186,11 @@ export class SincronizarInspeccionUseCase {
         continue;
       }
 
-      // 2. Validación del técnico
-      if (this.personalRepo) {
-        const actor = await this.personalRepo.buscarPorId(op.actorId);
-        if (!actor) {
+      // 2. Actor: el de la sesión; sin sesión, el declarado en la operación (validado contra el personal).
+      const actorId = actor?.id ?? op.actorId;
+      if (!actor && this.personalRepo) {
+        const declarado = await this.personalRepo.buscarPorId(op.actorId);
+        if (!declarado) {
           throw new BadRequestException(
             `El actor con ID ${op.actorId} en la operación ${op.operationId} no existe en el personal`,
           );
@@ -184,28 +213,40 @@ export class SincronizarInspeccionUseCase {
 
       // Actualizamos el mapa en memoria para operaciones dentro del mismo lote
       if (numeroEstacion !== undefined) {
-        estacionesMap.set(numeroEstacion, { payload: op.payload, actorId: op.actorId });
+        estacionesMap.set(numeroEstacion, { payload: op.payload, actorId });
       }
 
-      // 4. Persistir en auditoría con su operationId
+      // 4. Fotos y firmas (REGISTRO_ARCHIVO) quedan como evidencia de la inspección para el PDF. Se registran antes
+      // que la auditoría: si fallan, la operación no queda aceptada y el teléfono la reenvía en el próximo lote.
+      if (op.tipo === 'REGISTRO_ARCHIVO') {
+        const evidencia = evidenciaDesdeOperacion(op, inspeccionId, actorId);
+        if (!evidencia) {
+          this.logger.warn(`La operación ${op.operationId} no describe una foto o firma válida: solo queda en la auditoría`);
+        } else if (this.evidencias) {
+          await this.evidencias.registrar(evidencia);
+        }
+      }
+
+      // 5. Persistir en auditoría con su operationId
       const payloadNuevo = {
         ...op.payload,
         operationId: op.operationId,
         clienteTimestamp: op.clienteTimestamp,
+        ...(op.actorId !== actorId ? { actorIdDeclarado: op.actorId } : {}),
       };
 
       if (this.auditoriaService) {
         try {
           await this.auditoriaService.persistirInspeccionAuditoria({
             inspeccionId,
-            actorId: op.actorId,
+            actorId,
             accion: op.tipo,
             payloadAnterior,
             payloadNuevo,
           });
           operacionesVistas.add(op.operationId);
           procesadas.push(op.operationId);
-          if (TIPOS_ESTACION.has(op.tipo)) aceptadasMapa.push({ tipo: op.tipo, payload: payloadNuevo, actorId: op.actorId });
+          if (TIPOS_ESTACION.has(op.tipo)) aceptadasMapa.push({ tipo: op.tipo, payload: payloadNuevo, actorId });
         } catch (error: any) {
           // BUG-08: Captura de violación de unicidad por índice único
           if (
@@ -222,7 +263,7 @@ export class SincronizarInspeccionUseCase {
       } else {
         operacionesVistas.add(op.operationId);
         procesadas.push(op.operationId);
-        if (TIPOS_ESTACION.has(op.tipo)) aceptadasMapa.push({ tipo: op.tipo, payload: payloadNuevo, actorId: op.actorId });
+        if (TIPOS_ESTACION.has(op.tipo)) aceptadasMapa.push({ tipo: op.tipo, payload: payloadNuevo, actorId });
       }
     }
 

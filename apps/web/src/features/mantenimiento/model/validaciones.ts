@@ -1,4 +1,4 @@
-import { ConfiguracionSistemaActualizacionSchema, EquipoRegistroSchema, InsumoRegistroSchema, PersonalRegistroSchema } from '@gafer/contracts';
+import { ClaveNuevaSchema, ConfiguracionSistemaActualizacionSchema, EquipoRegistroSchema, InsumoRegistroSchema, PersonalRegistroSchema } from '@gafer/contracts';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { actualizacionDeConfiguracion, campoDeRutaConfiguracion, type DatosConfiguracion } from './configuracion-mapper';
 import { campoDeRutaEquipo, registroDeEquipo, type DatosEquipo } from './equipo-mapper';
@@ -91,6 +91,22 @@ export function validarPersonal(d: DatosPersonal, existentes: PersonalExistente 
 }
 
 /** Valida el Director Técnico y la resolución sanitaria con el esquema de actualización de `@gafer/contracts`. */
+/**
+ * Clave nueva de una persona (GAF-96): la misma política del API (ClaveNuevaSchema, 12 a 128 caracteres) y
+ * la confirmación, que debe coincidir.
+ */
+export function validarClaveNueva(clave: string, confirmacion: string): Errores<'clave' | 'confirmacion'> {
+  const errores: Errores<'clave' | 'confirmacion'> = {};
+  if (clave === '') errores.clave = OBLIGATORIO;
+  else {
+    const resultado = ClaveNuevaSchema.safeParse(clave);
+    if (!resultado.success) errores.clave = resultado.error.issues[0].message;
+  }
+  if (confirmacion === '') errores.confirmacion = OBLIGATORIO;
+  else if (!errores.clave && confirmacion !== clave) errores.confirmacion = 'Las claves no coinciden.';
+  return errores;
+}
+
 export function validarConfiguracion(d: DatosConfiguracion): Errores<keyof DatosConfiguracion> {
   const e: Errores<keyof DatosConfiguracion> = {};
   const resultado = ConfiguracionSistemaActualizacionSchema.safeParse(actualizacionDeConfiguracion(d));

@@ -1,0 +1,103 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import type { ReporteRoedores } from '@gafer/contracts';
+import { ReporteRoedoresOrigenPort } from '../domain/ports/reporte-roedores.port';
+import { ClienteCodigoMemory } from '../infrastructure/cliente-codigo.memory';
+import { DocumentoRepositoryMemory } from '../infrastructure/documento.repository.memory';
+import { NumeradorCorrelativoMemory } from '../infrastructure/numerador-correlativo.memory';
+import { ReporteRoedoresRepositoryMemory } from '../infrastructure/reporte-roedores.repository.memory';
+import { TransaccionMemory } from '../infrastructure/transaccion.memory';
+import { CrearDocumentoUseCase } from './crear-documento.usecase';
+import { CrearReporteRoedoresUseCase } from './crear-reporte-roedores.usecase';
+import { ObtenerDocumentoUseCase } from './obtener-documento.usecase';
+
+const ACTOR = { id: '11111111-1111-4111-8111-111111111111', usuario: 'SUP.UNO', rol: 'SUPERVISOR' };
+
+function reporte(visitaId = 'v4'): ReporteRoedores {
+  return {
+    version: 1,
+    proyectoId: 'proy-1',
+    visitaId,
+    fechaVisita: '2026-02-04',
+    periodo: { desde: '2026-02-01', hasta: '2026-02-04' },
+    planos: [
+      {
+        planoId: 'plano-1',
+        nombre: 'Planta baja',
+        puntos: [],
+        cerrado: true,
+        estaciones: [],
+        resumen: { estaciones: 0, circulos: 0, cuadrados: 0, icono: {}, aura: {}, desde: '2026-02-01', hasta: '2026-02-04' },
+        irradiacion: [],
+      },
+    ],
+    planosSinRegistro: [],
+  };
+}
+
+class OrigenFalso implements ReporteRoedoresOrigenPort {
+  llamadas: Array<[string, string | undefined]> = [];
+  constructor(private readonly respuesta: () => Promise<{ clienteId: string; reporte: ReporteRoedores }>) {}
+  async armar(proyectoId: string, visitaId?: string) {
+    this.llamadas.push([proyectoId, visitaId]);
+    return this.respuesta();
+  }
+}
+
+function montar(origen: ReporteRoedoresOrigenPort) {
+  const repo = new DocumentoRepositoryMemory();
+  const reportes = new ReporteRoedoresRepositoryMemory();
+  const tx = new TransaccionMemory();
+  const crear = new CrearDocumentoUseCase(repo, new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA' }), tx);
+  return { repo, reportes, uc: new CrearReporteRoedoresUseCase(crear, origen, reportes, tx), obtener: new ObtenerDocumentoUseCase(repo) };
+}
+
+describe('CrearReporteRoedoresUseCase (GAF-63)', () => {
+  it('crea un REPORTE del cliente y proyecto, lo deja en revisión y congela los datos del mapa', async () => {
+    const origen = new OrigenFalso(async () => ({ clienteId: 'cli-1', reporte: reporte() }));
+    const { uc, reportes, obtener } = montar(origen);
+
+    const { documento, reporte: congelado } = await uc.ejecutar('proy-1', 'v4', ACTOR);
+
+    expect(origen.llamadas).toEqual([['proy-1', 'v4']]);
+    expect(documento.tipo).toBe('REPORTE');
+    expect(documento.codigo).toMatch(/^REPORTE-KAPPA-001-\d{4}$/);
+    expect(documento.proyectoId).toBe('proy-1');
+    expect(documento.inspeccionId).toBeNull();
+    expect(documento.getEstado()).toBe('ENVIADO_A_REVISION');
+    expect(congelado).toEqual(reporte());
+    expect(await reportes.buscar(documento.id)).toEqual(reporte());
+
+    const detalle = await obtener.ejecutar(documento.id);
+    expect(detalle.transiciones.map((t) => t.estadoNuevo)).toEqual(['BORRADOR', 'CERRADO', 'ENVIADO_A_REVISION']);
+    expect(detalle.transiciones[2]).toMatchObject({ actorUsuario: 'SUP.UNO', motivo: 'Reporte de roedores de la visita del 2026-02-04 enviado a revisión' });
+  });
+
+  it('cada reporte del mismo cliente toma el siguiente número de su serie REPORTE', async () => {
+    const { uc } = montar(new OrigenFalso(async () => ({ clienteId: 'cli-1', reporte: reporte() })));
+    const a = await uc.ejecutar('proy-1', undefined, ACTOR);
+    const b = await uc.ejecutar('proy-1', undefined, ACTOR);
+    expect([a.documento.numeroCorrelativo, b.documento.numeroCorrelativo]).toEqual([1, 2]);
+  });
+
+  it('los datos congelados no cambian aunque el mapa cambie después', async () => {
+    let visita = 'v4';
+    const { uc, reportes } = montar(new OrigenFalso(async () => ({ clienteId: 'cli-1', reporte: reporte(visita) })));
+    const { documento } = await uc.ejecutar('proy-1', undefined, ACTOR);
+    visita = 'v5';
+    expect((await reportes.buscar(documento.id))?.visitaId).toBe('v4');
+  });
+
+  it('si el mapa no tiene datos (404/409) no crea documento ni consume número', async () => {
+    const sinDatos = new OrigenFalso(async () => {
+      throw new ConflictException('sin estaciones');
+    });
+    const { uc, repo } = montar(sinDatos);
+    await expect(uc.ejecutar('proy-1', 'v4', ACTOR)).rejects.toBeInstanceOf(ConflictException);
+    expect(await repo.listar({})).toEqual([]);
+
+    const ajeno = new OrigenFalso(async () => {
+      throw new NotFoundException('no existe');
+    });
+    await expect(montar(ajeno).uc.ejecutar('proy-x', undefined, ACTOR)).rejects.toBeInstanceOf(NotFoundException);
+  });
+});

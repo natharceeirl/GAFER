@@ -5,7 +5,7 @@
 
 import { SqliteDatabasePort } from './database-port';
 
-export const ESQUEMA_VERSION_ACTUAL = 6;
+export const ESQUEMA_VERSION_ACTUAL = 7;
 
 export interface Migracion {
   version: number;
@@ -231,6 +231,29 @@ export const MIGRACIONES: Migracion[] = [
           payload_json TEXT NOT NULL,
           actualizado_en TEXT NOT NULL
         );
+      `);
+    },
+  },
+  {
+    version: 7,
+    descripcion:
+      'Envío de cada servicio: visita atendida, inspección del servidor y cierre pendiente; y confirmación de evidencias subidas',
+    ejecutar: async (db: SqliteDatabasePort) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS envios_servicio (
+          servicio_id TEXT PRIMARY KEY,
+          usuario_id TEXT,
+          visita_id TEXT,
+          inspeccion_id TEXT,
+          cierre TEXT NOT NULL DEFAULT 'SIN_SOLICITAR',
+          cierre_payload_json TEXT,
+          aviso_cierre TEXT,
+          intentos_cierre INTEGER NOT NULL DEFAULT 0,
+          ultimo_error TEXT,
+          actualizado_en TEXT NOT NULL
+        );
+
+        ALTER TABLE files_local ADD COLUMN confirmed_at TEXT;
       `);
     },
   },

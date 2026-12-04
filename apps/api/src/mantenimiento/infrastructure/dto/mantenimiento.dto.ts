@@ -11,6 +11,7 @@ import {
   EquipoRegistroSchema,
   GenerarDownloadUrlSchema,
   GenerarUploadUrlSchema,
+  ConfirmarEvidenciaSchema,
   InsumoActualizacionSchema,
   InsumoRegistroSchema,
   PersonalActualizacionSchema,
@@ -24,26 +25,26 @@ import {
 import { createZodDtoDocumentado } from '../../../shared/infrastructure/dto/zod-dto-documentado';
 
 export class CrearClienteDto extends createZodDtoDocumentado(ClienteRegistroSchema, {
-  razonSocial: 'Kallpa Generacion S.A.',
+  razonSocial: 'Kappa Renovacion S.A.',
   ruc: '20508565434',
-  codigoCorto: 'KALLPA',
+  codigoCorto: 'KAPPA',
   direccionFiscal: 'Av. Las Palmas 123, Mollendo',
   giroNegocio: 'Generación Eléctrica',
   contactoNombre: 'Carlos Ramos',
   contactoCargo: 'Jefe de SSOMA',
   contactoTelefono: '958123456',
-  contactoCorreo: 'cramos@kallpa.pe',
+  contactoCorreo: 'cramos@kappa.pe',
   camposExtra: {},
 }) {}
 
 export class ActualizarClienteDto extends createZodDtoDocumentado(ClienteActualizacionSchema, {
-  razonSocial: 'Kallpa Generacion S.A.C.',
+  razonSocial: 'Kappa Renovacion S.A.C.',
   direccionFiscal: 'Av. Las Palmas 456, Mollendo',
   giroNegocio: 'Generación Eléctrica y Térmica',
   contactoNombre: 'Carlos Ramos Mejia',
   contactoCargo: 'Gerente SSOMA',
   contactoTelefono: '958999888',
-  contactoCorreo: 'cramos_nuevo@kallpa.pe',
+  contactoCorreo: 'cramos_nuevo@kappa.pe',
   camposExtra: {},
 }) {}
 
@@ -136,7 +137,7 @@ export class CrearInsumoDto extends createZodDtoDocumentado(InsumoRegistroSchema
   fichaTecnicaKey: 'insumos/fichas/cipermetrina-25.pdf',
   hojaMsdsKey: 'insumos/msds/cipermetrina-25.pdf',
   resolucionKey: 'insumos/resoluciones/rd-1425.pdf',
-  proveedor: 'Bayer S.A.',
+  proveedor: 'Proveedor Demo S.A.',
   ...EJEMPLO_FICHA_TECNICA_INSUMO,
 }) {}
 
@@ -151,7 +152,7 @@ export class ActualizarInsumoDto extends createZodDtoDocumentado(InsumoActualiza
   fichaTecnicaKey: 'insumos/fichas/cipermetrina-50.pdf',
   hojaMsdsKey: 'insumos/msds/cipermetrina-50.pdf',
   resolucionKey: 'insumos/resoluciones/rd-9999.pdf',
-  proveedor: 'Bayer S.A.',
+  proveedor: 'Proveedor Demo S.A.',
   ...EJEMPLO_FICHA_TECNICA_INSUMO,
 }) {}
 
@@ -204,6 +205,10 @@ export class GenerarUploadUrlDto extends createZodDtoDocumentado(GenerarUploadUr
   contentType: 'application/pdf',
 }) {}
 
+export class ConfirmarEvidenciaDto extends createZodDtoDocumentado(ConfirmarEvidenciaSchema, {
+  key: 'inspections/INS_a1111111-1111-4111-8111-111111111111/photos/PH_f1.jpg',
+}) {}
+
 export class GenerarDownloadUrlDto extends createZodDtoDocumentado(GenerarDownloadUrlSchema, {
   key: 'insumos/fichas/ficha-cipermetrina.pdf',
 }) {}
@@ -218,7 +223,7 @@ export class AgregarItemCatalogoTextoDto extends createZodDtoDocumentado(Agregar
 
 export class ActualizarConfiguracionDto extends createZodDtoDocumentado(ConfiguracionSistemaActualizacionSchema, {
   director: {
-    nombre: 'Ing. Carlos Medina Ruiz',
+    nombre: 'Ing. Director Demo',
     cip: '84512',
     firma: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY44YAAAAASUVORK5CYII=',
   },
@@ -228,9 +233,12 @@ export class ActualizarConfiguracionDto extends createZodDtoDocumentado(Configur
 
 export class ConsultaAuditoriaDto extends createZodDtoDocumentado(ConsultaAuditoriaFiltrosSchema, {
   modulo: 'MANTENIMIENTO',
+  accion: 'ACTUALIZAR_CATALOGO_TEXTO',
   entidad: 'catalogo_texto',
   entidadId: 'hallazgos',
   actorUsuario: 'ADMIN',
+  actorRol: 'ADMINISTRADOR',
+  texto: 'Roedores',
   desde: '2026-01-01',
   hasta: '2026-12-31',
   limit: 20,

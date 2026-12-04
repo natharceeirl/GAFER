@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { mapaVisitaApi, planoApi, visitaApi, estacionApi } from '../pruebas/api-mapa-simulada';
+import { mapaVisitaApi, planoApi, visitaApi, estacionApi, imagenApi } from '../pruebas/api-mapa-simulada';
 import { creacionDePlano, mapaDeApi, planoDeApi, puedeCrearPlanos, visitasDeApi } from './mapa-mapper';
 
 describe('mapa-mapper', () => {
   it('planoDeApi conserva el terreno del plano', () => {
     const plano = planoApi({ nombre: 'Almacén', cerrado: false, puntos: [{ x: 1, y: 2 }] });
-    expect(planoDeApi(plano)).toEqual({ id: plano.id, nombre: 'Almacén', puntos: [{ x: 1, y: 2 }], cerrado: false });
+    expect(planoDeApi(plano)).toEqual({ id: plano.id, nombre: 'Almacén', puntos: [{ x: 1, y: 2 }], cerrado: false, imagen: null });
+  });
+
+  it('planoDeApi trae la imagen vigente con las estaciones ubicadas por id (GAF-101)', () => {
+    const plano = planoApi({ imagen: imagenApi({ ubicaciones: [{ estacionId: 'e1', posicion: { x: 0.25, y: 0.5 } }] }) });
+    expect(planoDeApi(plano).imagen).toEqual({ version: 1, url: 'https://almacen.test/planos/fondo.png', vigenteDesde: '2026-10-01', ubicaciones: { e1: { x: 0.25, y: 0.5 } } });
+  });
+
+  it('mapaDeApi trae la imagen con que se ve la visita, o null en un plano de cuadrícula', () => {
+    expect(mapaDeApi(mapaVisitaApi()).imagen).toBeNull();
+    expect(mapaDeApi(mapaVisitaApi({ imagen: imagenApi({ version: 2 }) })).imagen?.version).toBe(2);
   });
 
   it('visitasDeApi ordena las visitas de la más antigua a la más reciente', () => {

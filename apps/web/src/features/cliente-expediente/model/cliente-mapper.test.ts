@@ -6,6 +6,8 @@ import {
   actualizacionDeDatos,
   anticipacionDe,
   camposDeError,
+  conResumen,
+  periodoDelResumen,
   datosDeFila,
   filaDeApi,
   listadoDeApi,
@@ -15,29 +17,29 @@ import type { DatosCliente } from './validaciones';
 
 const detalle: ClienteDetalle = {
   id: '3f0c6d5e-0d1a-4f43-9d0e-2f3a8f6f9a11',
-  razonSocial: 'Kallpa Energía S.A.',
+  razonSocial: 'Kappa Energía S.A.',
   ruc: '20512345678',
-  codigoCorto: 'KALLPA',
+  codigoCorto: 'KAPPA',
   direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
   giroNegocio: 'Energía',
-  contactoNombre: 'Rosa Contreras',
+  contactoNombre: 'Rosa Quiroz',
   contactoCargo: 'Jefa de Planta',
   contactoTelefono: '959 214 380',
-  contactoCorreo: 'rcontreras@kallpa.pe',
+  contactoCorreo: 'rquiroz@kappa.pe',
   estado: 'ACTIVO',
   camposExtra: { anticipacionAlertaDias: 45, otro: 'x' },
 };
 
 const datos: DatosCliente = {
-  razonSocial: '  Molinos del Sur S.A.C. ',
+  razonSocial: '  Muestra Alimentos S.A.C. ',
   ruc: '20611122233',
-  codigoCorto: 'MOLISUR',
+  codigoCorto: 'MUESTRA',
   direccionFiscal: ' Av. Ejército 101 ',
   giro: 'Alimentos',
   contactoNombre: 'Carla Pinto ',
   contactoCargo: 'Jefa de Calidad',
   contactoTelefono: ' 959 123 456',
-  contactoCorreo: ' cpinto@molisur.pe ',
+  contactoCorreo: ' cpinto@muestra.pe ',
   estado: 'ACTIVO',
 };
 
@@ -45,12 +47,12 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
   it('filaDeApi arma la ficha del cliente con el contacto agrupado y la anticipación en días', () => {
     expect(filaDeApi(detalle)).toEqual({
       id: detalle.id,
-      codigoCorto: 'KALLPA',
-      razonSocial: 'Kallpa Energía S.A.',
+      codigoCorto: 'KAPPA',
+      razonSocial: 'Kappa Energía S.A.',
       ruc: '20512345678',
       giro: 'Energía',
       direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
-      contacto: { nombre: 'Rosa Contreras', cargo: 'Jefa de Planta', telefono: '959 214 380', correo: 'rcontreras@kallpa.pe' },
+      contacto: { nombre: 'Rosa Quiroz', cargo: 'Jefa de Planta', telefono: '959 214 380', correo: 'rquiroz@kappa.pe' },
       ultimoServicio: null,
       proximoVencimiento: null,
       anticipacionAlertaDias: 45,
@@ -61,19 +63,19 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
   it('listadoDeApi usa solo lo que el listado del API trae', () => {
     const fila = listadoDeApi({
       id: detalle.id,
-      razonSocial: 'Plastiq Industrial S.A.',
+      razonSocial: 'Phi Industrial S.A.',
       ruc: '20567123489',
-      codigoCorto: 'PLASTIQ',
+      codigoCorto: 'PHI',
       estado: 'INACTIVO',
       giroNegocio: 'Construcción',
       contactoNombre: 'Hugo Díaz',
       contactoTelefono: '954 227 118',
-      contactoCorreo: 'hdiaz@plastiq.pe',
+      contactoCorreo: 'hdiaz@phi.pe',
     });
     expect(fila).toEqual({
       id: detalle.id,
-      codigoCorto: 'PLASTIQ',
-      razonSocial: 'Plastiq Industrial S.A.',
+      codigoCorto: 'PHI',
+      razonSocial: 'Phi Industrial S.A.',
       ruc: '20567123489',
       giro: 'Construcción',
       ultimoServicio: null,
@@ -97,30 +99,30 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
 
   it('datosDeFila devuelve los datos del formulario de la ficha', () => {
     expect(datosDeFila(filaDeApi(detalle))).toEqual({
-      razonSocial: 'Kallpa Energía S.A.',
+      razonSocial: 'Kappa Energía S.A.',
       ruc: '20512345678',
-      codigoCorto: 'KALLPA',
+      codigoCorto: 'KAPPA',
       direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
       giro: 'Energía',
-      contactoNombre: 'Rosa Contreras',
+      contactoNombre: 'Rosa Quiroz',
       contactoCargo: 'Jefa de Planta',
       contactoTelefono: '959 214 380',
-      contactoCorreo: 'rcontreras@kallpa.pe',
+      contactoCorreo: 'rquiroz@kappa.pe',
       estado: 'ACTIVO',
     });
   });
 
   it('registroDeDatos arma el cuerpo del alta con textos recortados y la anticipación en camposExtra', () => {
     expect(registroDeDatos(datos, 60)).toEqual({
-      razonSocial: 'Molinos del Sur S.A.C.',
+      razonSocial: 'Muestra Alimentos S.A.C.',
       ruc: '20611122233',
-      codigoCorto: 'MOLISUR',
+      codigoCorto: 'MUESTRA',
       direccionFiscal: 'Av. Ejército 101',
       giroNegocio: 'Alimentos',
       contactoNombre: 'Carla Pinto',
       contactoCargo: 'Jefa de Calidad',
       contactoTelefono: '959 123 456',
-      contactoCorreo: 'cpinto@molisur.pe',
+      contactoCorreo: 'cpinto@muestra.pe',
       camposExtra: { anticipacionAlertaDias: 60 },
     });
   });
@@ -130,7 +132,7 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
     expect(cuerpo).not.toHaveProperty('ruc');
     expect(cuerpo).not.toHaveProperty('codigoCorto');
     expect(cuerpo).not.toHaveProperty('estado');
-    expect(cuerpo).toMatchObject({ razonSocial: 'Molinos del Sur S.A.C.', giroNegocio: 'Alimentos', camposExtra: { anticipacionAlertaDias: 15 } });
+    expect(cuerpo).toMatchObject({ razonSocial: 'Muestra Alimentos S.A.C.', giroNegocio: 'Alimentos', camposExtra: { anticipacionAlertaDias: 15 } });
   });
 
   describe('camposDeError', () => {
@@ -156,7 +158,7 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
     });
 
     it('un 409 por código corto repetido se marca en el código corto', () => {
-      const error = new ErrorApi({ tipo: 'conflicto', mensaje: 'Ya existe un cliente con el código corto: MOLISUR', status: 409 });
+      const error = new ErrorApi({ tipo: 'conflicto', mensaje: 'Ya existe un cliente con el código corto: MUESTRA', status: 409 });
       expect(camposDeError(error)).toEqual({
         campos: { codigoCorto: 'Ese código ya lo usa otro cliente.' },
         general: null,
@@ -168,5 +170,35 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
       expect(camposDeError(error)).toEqual({ campos: {}, general: 'No se pudo conectar con el servidor.' });
       expect(camposDeError(new Error('x'))).toEqual({ campos: {}, general: expect.any(String) });
     });
+  });
+});
+
+describe('conResumen (último servicio y próximo vencimiento del resumen de clientes, GAF-71)', () => {
+  const fila = { id: 'a', ultimoServicio: null, proximoVencimiento: null, otro: 'x' };
+  const resumen = [
+    {
+      clienteId: 'a',
+      codigoCorto: 'DEMO',
+      razonSocial: 'Empresa Demo S.A.C.',
+      ultimoServicio: '2026-11-20',
+      proximaVisita: null,
+      proximoVencimiento: '2027-05-19',
+      visitasProgramadas: 0,
+      visitasEjecutadas: 0,
+      cumplimiento: null,
+    },
+  ];
+
+  it('completa las fechas del cliente con las del resumen', () => {
+    expect(conResumen(fila, resumen)).toEqual({ ...fila, ultimoServicio: '2026-11-20', proximoVencimiento: '2027-05-19' });
+  });
+
+  it('sin resumen o sin el cliente en él deja la fila como estaba', () => {
+    expect(conResumen(fila, undefined)).toBe(fila);
+    expect(conResumen({ ...fila, id: 'b' }, resumen)).toEqual({ ...fila, id: 'b' });
+  });
+
+  it('periodoDelResumen pide el último año hasta hoy (las fechas no dependen del período)', () => {
+    expect(periodoDelResumen('2026-12-03')).toEqual({ desde: '2025-12-03', hasta: '2026-12-03' });
   });
 });

@@ -28,7 +28,7 @@ export async function resetDb(db: Pool): Promise<void> {
      INSERT INTO configuracion_sistema (id, director_nombre, director_cip, director_firma, resolucion_sanitaria, parametros)
      VALUES (
          'global',
-         'Ing. Carlos Medina Ruiz',
+         'Ing. Director Demo',
          '84512',
          NULL,
          '0023-2024-DESA/MINSA',

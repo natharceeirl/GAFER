@@ -18,17 +18,17 @@ describe('Contratos de Autenticación y Roles (GAF-8 / Spec §12)', () => {
 
   it('valida una solicitud de login válida', () => {
     const data = LoginRequestSchema.parse({
-      usuario: 'r.agarate',
+      usuario: 'r.salas',
       clave: 'clave-de-ejemplo',
       cliente: 'web',
     });
-    expect(data.usuario).toBe('r.agarate');
+    expect(data.usuario).toBe('r.salas');
     expect(data.cliente).toBe('web');
   });
 
   it('asigna cliente web por defecto si se omite', () => {
     const data = LoginRequestSchema.parse({
-      usuario: 'd.amamani',
+      usuario: 'd.rivas',
       clave: 'clave-de-ejemplo',
     });
     expect(data.cliente).toBe('web');
@@ -43,9 +43,9 @@ describe('Contratos de Autenticación y Roles (GAF-8 / Spec §12)', () => {
       id: 'e21290b5-cf39-4840-a1bf-ce9d16c5daeb',
       dni: '12345678',
       nombres: 'Roberto',
-      apellidos: 'Agarate',
+      apellidos: 'Salas',
       cargo: 'ADMINISTRADOR',
-      usuario: 'r.agarate',
+      usuario: 'r.salas',
     });
 
     const resp = LoginResponseSchema.parse({

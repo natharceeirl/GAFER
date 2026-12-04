@@ -1,8 +1,11 @@
-import { Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
-import { ACTOR_SISTEMA, ActorDocumento, Documento, EstadoDocumento } from '../domain/documento';
+import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { ACTOR_SISTEMA, ActorDocumento, Documento, EstadoDocumento, MotivoObligatorioError } from '../domain/documento';
 import { DOCUMENTO_REPOSITORY, DocumentoRepository } from '../domain/ports/documento.repository';
+import { INSPECCION_ORIGEN, InspeccionOrigenPort } from '../domain/ports/inspeccion-origen.port';
 import { TRANSACCION, TransaccionPort } from '../domain/ports/transaccion.port';
 import { SolicitarPdfDocumentoUseCase } from './solicitar-pdf-documento.usecase';
+import { VerificarEvidenciasUseCase } from './verificar-evidencias.usecase';
+import { mensajeEvidenciasPendientes } from '../domain/ports/evidencias-inspeccion.port';
 
 @Injectable()
 export class TransicionarDocumentoUseCase {
@@ -10,9 +13,24 @@ export class TransicionarDocumentoUseCase {
     @Inject(DOCUMENTO_REPOSITORY) private readonly repo: DocumentoRepository,
     @Inject(TRANSACCION) private readonly transaccion: TransaccionPort,
     @Optional() private readonly solicitarPdf?: SolicitarPdfDocumentoUseCase,
+    @Optional() @Inject(INSPECCION_ORIGEN) private readonly inspecciones?: InspeccionOrigenPort,
+    @Optional() private readonly verificarEvidencias?: VerificarEvidenciasUseCase,
   ) {}
 
   private readonly logger = new Logger(TransicionarDocumentoUseCase.name);
+
+  /**
+   * GAF-39 + GAF-56: el PDF aprobado es inmutable, así que no se aprueba un documento cuya inspección tiene fotos o
+   * firmas pendientes de llegar (409 con cuántas faltan). La comprobación consulta el almacenamiento y va antes de la
+   * transacción, para no tener la fila del documento bloqueada mientras tanto.
+   */
+  private async exigirEvidenciasRecibidas(id: string): Promise<void> {
+    if (!this.verificarEvidencias) return;
+    const documento = await this.repo.buscarPorId(id);
+    if (!documento?.inspeccionId) return;
+    const pendientes = await this.verificarEvidencias.pendientes(documento.inspeccionId);
+    if (pendientes.length > 0) throw new ConflictException(mensajeEvidenciasPendientes(pendientes));
+  }
 
   /** Dos transiciones simultáneas del mismo documento se serializan (la fila queda bloqueada). */
   async ejecutar(
@@ -21,10 +39,34 @@ export class TransicionarDocumentoUseCase {
     actor: ActorDocumento = ACTOR_SISTEMA,
     motivo?: string | null,
   ): Promise<Documento> {
+    return (await this.ejecutarConAnterior(id, nuevoEstado, actor, motivo)).documento;
+  }
+
+  /** Igual que `ejecutar`, e informa el estado previo para dejar en la auditoría el valor anterior (GAF-75). */
+  async ejecutarConAnterior(
+    id: string,
+    nuevoEstado: EstadoDocumento,
+    actor: ActorDocumento = ACTOR_SISTEMA,
+    motivo?: string | null,
+  ): Promise<{ documento: Documento; estadoAnterior: EstadoDocumento }> {
+    if (nuevoEstado === 'APROBADO') await this.exigirEvidenciasRecibidas(id);
+    let estadoAnterior: EstadoDocumento | undefined;
     const documento = await this.transaccion.ejecutar(async (contexto) => {
       const documento = await this.repo.buscarPorId(id, contexto);
       if (!documento) {
         throw new NotFoundException(`Documento ${id} no encontrado`);
+      }
+      estadoAnterior = documento.getEstado();
+      try {
+        documento.exigirTransicion(nuevoEstado, motivo);
+      } catch (error) {
+        if (error instanceof MotivoObligatorioError) throw new BadRequestException(error.message);
+        throw error;
+      }
+      // GAF-48: observar el informe de una inspección la devuelve al técnico en la misma transacción. Si la
+      // inspección no se puede devolver (409), el documento tampoco queda observado.
+      if (nuevoEstado === 'OBSERVADO' && documento.inspeccionId && this.inspecciones) {
+        await this.inspecciones.devolverParaCorreccion(documento.inspeccionId, contexto);
       }
       documento.transicionarA(nuevoEstado, actor, motivo);
       await this.repo.guardar(documento, contexto);
@@ -40,6 +82,6 @@ export class TransicionarDocumentoUseCase {
         this.logger.error(`Documento ${id} aprobado, pero su PDF no se pudo encolar: ${(error as Error).message}`);
       }
     }
-    return documento;
+    return { documento, estadoAnterior: estadoAnterior as EstadoDocumento };
   }
 }

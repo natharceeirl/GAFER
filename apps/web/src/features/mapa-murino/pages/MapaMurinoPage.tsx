@@ -1,8 +1,10 @@
+import { useCallback, useState } from 'react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { useClientes } from '../../cliente-expediente/api/use-clientes';
 import { useSedes } from '../../cliente-expediente/api/use-sedes';
 import { CargandoMapa, ErrorLecturaMapa } from '../components/EstadoConsultaMapa';
 import { PlanosProyecto } from '../components/PlanosProyecto';
+import { GenerarReporteRoedores, type VisitaElegida } from '../components/GenerarReporteRoedores';
 import './mapa-murino-page.css';
 
 export interface SeleccionMapa {
@@ -25,6 +27,13 @@ export function MapaMurinoPage({ seleccion, onSeleccionar, rol }: Props) {
   const sedes = useSedes(cliente?.id ?? null);
   const listaSedes = sedes.data ?? [];
   const sede = listaSedes.find((s) => s.id === seleccion?.proyectoId) ?? listaSedes[0] ?? null;
+  const sedeId = sede?.id ?? null;
+  /** Visita que se ve en el mapa, con su sede: el reporte de roedores se genera con ella (GAF-63). */
+  const [visitaVista, setVisitaVista] = useState<(VisitaElegida & { proyectoId: string }) | null>(null);
+  const alVerVisita = useCallback(
+    (visita: VisitaElegida | null) => setVisitaVista(visita && sedeId ? { ...visita, proyectoId: sedeId } : null),
+    [sedeId],
+  );
 
   function contenido() {
     if (clientes.isPending) return <CargandoMapa mensaje="Cargando clientes…" />;
@@ -65,7 +74,15 @@ export function MapaMurinoPage({ seleccion, onSeleccionar, rol }: Props) {
         ) : !sede ? (
           <p className="mapa-aviso">Este cliente todavía no tiene sedes registradas.</p>
         ) : (
-          <PlanosProyecto key={sede.id} proyectoId={sede.id} rol={rol} />
+          <>
+            <GenerarReporteRoedores
+              key={`reporte-${sede.id}`}
+              proyectoId={sede.id}
+              rol={rol}
+              visita={visitaVista?.proyectoId === sede.id ? { id: visitaVista.id, fecha: visitaVista.fecha } : null}
+            />
+            <PlanosProyecto key={sede.id} proyectoId={sede.id} rol={rol} onVisitaVista={alVerVisita} />
+          </>
         )}
       </>
     );

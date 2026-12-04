@@ -13,6 +13,9 @@ const consumoDeEjemplo = {
   dosisAplicada: '10 ml/L',
   lote: 'LOTE-2026-X',
   cantidadUtilizada: 2.5,
+  vencimiento: '2027-04-30',
+  unidad: 'L',
+  zonas: 'Almacén y perímetro',
 };
 
 const operacionDeEjemplo = {
@@ -36,6 +39,7 @@ export class CerrarInspeccionDto extends createZodDtoDocumentado(CerrarInspeccio
 
 export class CrearInspeccionDto extends createZodDtoDocumentado(CrearInspeccionSchema, {
   servicioId: 'a1111111-1111-4111-8111-111111111111',
+  visitaId: 'c1111111-1111-4111-8111-111111111111',
 }) {}
 
 export class OperacionSyncDto extends createZodDtoDocumentado(OperacionSyncSchema, operacionDeEjemplo) {}

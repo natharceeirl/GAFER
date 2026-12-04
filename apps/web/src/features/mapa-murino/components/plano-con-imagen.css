@@ -1,0 +1,149 @@
+.plano-imagen {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* El área mide lo que mide la imagen escalada: las estaciones se ubican en % sobre ella. */
+.plano-imagen__area {
+  position: relative;
+  border: 1.5px solid var(--gf-ink);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.plano-imagen__area--ubicando {
+  cursor: crosshair;
+}
+
+.plano-imagen__fondo {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+
+.plano-imagen__estacion {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 2.5px solid var(--gf-verde);
+  border-radius: 50%;
+  background: var(--gf-panel-raised);
+  color: var(--gf-ink);
+  font: 700 11px 'JetBrains Mono', monospace;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.plano-imagen__estacion--cuadrada {
+  border-radius: 2px;
+}
+
+.plano-imagen__estacion--rojo {
+  border-color: var(--gf-rojo);
+}
+
+.plano-imagen__estacion--aura-verde {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--gf-verde) 35%, transparent);
+}
+
+.plano-imagen__estacion--aura-amarillo {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--gf-amarillo) 40%, transparent);
+}
+
+.plano-imagen__estacion--aura-naranja {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--gf-naranja) 45%, transparent);
+}
+
+.plano-imagen__estacion--aura-rojo {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--gf-rojo) 50%, transparent);
+}
+
+.plano-imagen__estacion--seleccionada {
+  outline: 2px dashed var(--gf-ink);
+  outline-offset: 4px;
+}
+
+.plano-imagen__area--editable .plano-imagen__estacion {
+  cursor: grab;
+}
+
+.plano-imagen__aviso {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 6px 10px;
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  font-family: var(--gf-font-ui);
+  font-size: 12px;
+  color: var(--gf-ink);
+  pointer-events: none;
+}
+
+.plano-imagen__pendientes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-family: var(--gf-font-ui);
+  font-size: 13px;
+  color: var(--gf-ink-faint);
+}
+
+.plano-imagen__pendiente {
+  padding: 2px 8px;
+  border: 1px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  color: var(--gf-ink);
+  font: inherit;
+}
+
+button.plano-imagen__pendiente {
+  cursor: pointer;
+}
+
+.plano-imagen__pendiente--activa {
+  border-color: var(--gf-info);
+  outline: 2px solid var(--gf-info);
+}
+
+.mapa-imagen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.mapa-imagen__archivo {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border: 1.5px solid var(--gf-ink);
+  border-radius: var(--gf-radius);
+  font-family: var(--gf-font-ui);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.mapa-imagen__archivo:focus-within {
+  outline: 2px solid var(--gf-info);
+  outline-offset: 2px;
+}
+
+.mapa-imagen__archivo input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}

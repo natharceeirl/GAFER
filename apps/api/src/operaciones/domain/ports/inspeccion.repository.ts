@@ -1,10 +1,23 @@
 import { Inspeccion } from '../inspeccion';
 
 export interface InspeccionRepository {
-  guardar(inspeccion: Inspeccion): Promise<void>;
+  /** `contexto`: transacción abierta (opaca) en la que guardar, p. ej. la del cierre con su informe. */
+  guardar(inspeccion: Inspeccion, contexto?: unknown): Promise<void>;
   buscarPorId(id: string): Promise<Inspeccion | null>;
-  buscarPorServicioId(servicioId: string): Promise<Inspeccion | null>;
+  /**
+   * Inspección abierta (BORRADOR) del servicio, o `null`. En servicios recurrentes las inspecciones cerradas de
+   * visitas anteriores no cuentan: la visita siguiente abre su propio borrador.
+   */
+  buscarAbiertaPorServicio(servicioId: string): Promise<Inspeccion | null>;
+  /** Inspección (abierta o cerrada) de una visita del servicio, la más reciente; `null` si la visita no tiene. */
+  buscarPorVisita(servicioId: string, visitaId: string): Promise<Inspeccion | null>;
+  /** Vincula una inspección abierta y aún sin visita a la visita indicada. */
+  vincularVisita(inspeccionId: string, visitaId: string): Promise<void>;
+  /** ¿La visita existe y pertenece al servicio? */
+  visitaEsDelServicio(visitaId: string, servicioId: string): Promise<boolean>;
   listarPorTecnico(tecnicoId: string): Promise<Inspeccion[]>;
+  /** Suma un técnico a los participantes de una inspección en borrador, sin duplicarlo (operación atómica). */
+  agregarParticipante(inspeccionId: string, tecnico: { id: string; nombre: string }): Promise<void>;
   listarTodas?(): Promise<Inspeccion[]>;
 }
 

@@ -15,21 +15,22 @@ import {
   CrearServicioContratadoDto,
   GenerarDownloadUrlDto,
   GenerarUploadUrlDto,
+  ConfirmarEvidenciaDto,
 } from './mantenimiento.dto';
 import { rutasRechazadas, validarDto } from '../../../shared/infrastructure/dto/validar-dto.spec-helper';
 
 const uuid = 'c1111111-1111-4111-8111-111111111111';
 
 const cliente = {
-  razonSocial: 'Kallpa Generacion S.A.',
+  razonSocial: 'Kappa Renovacion S.A.',
   ruc: '20508565434',
-  codigoCorto: 'KALLPA',
+  codigoCorto: 'KAPPA',
   direccionFiscal: 'Av. Las Palmas 123, Mollendo',
   giroNegocio: 'Generación Eléctrica',
   contactoNombre: 'Carlos Ramos',
   contactoCargo: 'Jefe de SSOMA',
   contactoTelefono: '958123456',
-  contactoCorreo: 'cramos@kallpa.pe',
+  contactoCorreo: 'cramos@kappa.pe',
 };
 
 const proyecto = {
@@ -82,7 +83,7 @@ describe('CrearClienteDto', () => {
     expect(rutasRechazadas(CrearClienteDto, { ...cliente, ruc: '2050856' })).toEqual(['ruc']);
   });
 
-  it.each(['KAL', 'kallpa', 'SAMAY_1', 'KALLPAENERGIA'])('rechaza el código corto %j (4 a 10 letras o números en mayúsculas)', (codigoCorto) => {
+  it.each(['KAL', 'kappa', 'SIGMA_1', 'KAPPAENERGIA'])('rechaza el código corto %j (4 a 10 letras o números en mayúsculas)', (codigoCorto) => {
     expect(rutasRechazadas(CrearClienteDto, { ...cliente, codigoCorto })).toEqual(['codigoCorto']);
   });
 
@@ -102,8 +103,8 @@ describe('CrearClienteDto', () => {
 describe('ActualizarClienteDto', () => {
   it('acepta un cuerpo vacío o parcial y descarta el RUC y el código corto', () => {
     expect(validarDto(ActualizarClienteDto, {})).toEqual({});
-    expect(validarDto(ActualizarClienteDto, { razonSocial: 'Kallpa S.A.C.', ruc: '20508565434', codigoCorto: 'OTRO' })).toEqual({
-      razonSocial: 'Kallpa S.A.C.',
+    expect(validarDto(ActualizarClienteDto, { razonSocial: 'Kappa S.A.C.', ruc: '20508565434', codigoCorto: 'OTRO' })).toEqual({
+      razonSocial: 'Kappa S.A.C.',
     });
   });
 
@@ -180,8 +181,8 @@ describe('CambiarEstadoTrabajoServicioDto (GAF-99)', () => {
 describe('CrearInsumoDto', () => {
   it('acepta un insumo válido con campos opcionales', () => {
     expect(validarDto(CrearInsumoDto, insumo)).toEqual(insumo);
-    expect(validarDto(CrearInsumoDto, { ...insumo, proveedor: 'Bayer S.A.', resolucionKey: 'insumos/resoluciones/rd-1425.pdf' })).toMatchObject({
-      proveedor: 'Bayer S.A.',
+    expect(validarDto(CrearInsumoDto, { ...insumo, proveedor: 'Proveedor Demo S.A.', resolucionKey: 'insumos/resoluciones/rd-1425.pdf' })).toMatchObject({
+      proveedor: 'Proveedor Demo S.A.',
     });
   });
 
@@ -252,6 +253,14 @@ describe('GenerarUploadUrlDto y GenerarDownloadUrlDto', () => {
   it('rechazan una clave vacía', () => {
     expect(rutasRechazadas(GenerarUploadUrlDto, { key: '' })).toEqual(['key']);
     expect(rutasRechazadas(GenerarDownloadUrlDto, { key: '' })).toEqual(['key']);
+  });
+});
+
+describe('ConfirmarEvidenciaDto (GAF-39)', () => {
+  it('acepta la clave de una foto o firma y rechaza otra clave', () => {
+    const key = 'inspections/INS_11111111-2222-4333-8444-555555555555/photos/PH_a1.jpg';
+    expect(validarDto(ConfirmarEvidenciaDto, { key })).toEqual({ key });
+    expect(rutasRechazadas(ConfirmarEvidenciaDto, { key: 'insumos/fichas/ficha.pdf' })).toEqual(['key']);
   });
 });
 

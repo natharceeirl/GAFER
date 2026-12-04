@@ -1,3 +1,5 @@
+import type { ReporteRoedores } from '@gafer/contracts';
+
 /**
  * Puertos de la generación asíncrona del PDF (GAF-54 / PoC GAF-41).
  * El servidor HTTP solo encola; `apps/worker` renderiza. El motor concreto vive detrás de
@@ -59,6 +61,16 @@ export interface InsumoPdf {
   categoriaToxicologica?: string | null;
   antidoto?: string | null;
   periodoReingreso?: string | null;
+  /**
+   * Lo que el técnico registró en campo (inspección vinculada, GAF-108). Ausente o `null` = no consta (documento
+   * sin inspección o dato no registrado): el PDF lo marca con "—".
+   */
+  lote?: string | null;
+  /** AAAA-MM-DD */
+  vencimiento?: string | null;
+  /** Cantidad con su unidad, p. ej. "2.5 L". */
+  cantidad?: string | null;
+  zonas?: string | null;
 }
 
 export interface ServicioPdf {
@@ -66,12 +78,13 @@ export interface ServicioPdf {
   frecuencia: string;
   areaTotalM2: number;
   areaTratarM2: number;
-  insumos: InsumoPdf[];
+  /** Con inspección vinculada: los equipos usados, congelados al cierre. Sin inspección: los autorizados. */
   equipos: string[];
 }
 
 export interface PersonalPdf {
   nombre: string;
+  /** Código del cargo (`TECNICO_OPERADOR`, `SUPERVISOR`...); el renderizador muestra su etiqueta. */
   cargo: string;
 }
 
@@ -86,6 +99,27 @@ export interface FotoPdf {
   imagen: Buffer;
   fecha: string;
   hora: string;
+}
+
+/** Documentos de la biblioteca de anexos de un insumo, en el orden en que se adjuntan al PDF (GAF-50). */
+export const TIPOS_ANEXO_INSUMO = ['FICHA_TECNICA', 'HOJA_MSDS', 'RESOLUCION'] as const;
+export type TipoAnexoInsumo = (typeof TIPOS_ANEXO_INSUMO)[number];
+
+/** Un insumo consumido en el servicio y las claves de sus anexos en el almacenamiento. */
+export interface AnexoInsumoPdf {
+  producto: string;
+  registroDigesa: string;
+  /** Clave del PDF por tipo; `null` = el insumo no tiene ese archivo registrado. */
+  claves: Record<TipoAnexoInsumo, string | null>;
+}
+
+/**
+ * Anexos que se adjuntan al final del PDF (decisión C14): los de los insumos consumidos en la inspección vinculada,
+ * con las claves congeladas al cierre. Un documento sin inspección no adjunta anexos de insumos.
+ */
+export interface AnexosPdf {
+  conInspeccion: boolean;
+  insumos: AnexoInsumoPdf[];
 }
 
 /** Todo lo que el renderizador necesita: datos ya resueltos, sin acceso a la base. */
@@ -105,7 +139,17 @@ export interface DatosInformePdf {
   cliente: ClientePdf;
   sede: SedePdf | null;
   servicios: ServicioPdf[];
+  /**
+   * Sección 3. Con inspección vinculada: los insumos aplicados, tal como quedaron congelados al cierre (GAF-107/108).
+   * Sin inspección: los autorizados en los servicios activos del proyecto, sin repetir.
+   */
+  insumos: InsumoPdf[];
   personal: PersonalPdf[];
+  /**
+   * Sección 6 (GAF-109): los textos registrados en la inspección vinculada (acta DRT o formulario de campo), copiados
+   * por valor del catálogo. Listas vacías si no hay inspección o no se registró nada: el PDF lo marca, no rellena.
+   */
+  observaciones: { observaciones: string[]; recomendaciones: string[] };
   inspeccion: InspeccionPdf | null;
   /** Quién aprobó el documento y cuándo (historial de transiciones), si consta. */
   aprobacion: AprobacionPdf | null;
@@ -114,8 +158,30 @@ export interface DatosInformePdf {
    * al momento del servicio (o firma aún no capturada): el PDF lo marca, nunca dibuja otra firma.
    */
   firmaCliente: Buffer | null;
-  /** Hasta 20 fotos seleccionadas (sección 7). Vacío mientras no exista la selección de fotos. */
+  /**
+   * Hasta 20 fotos (sección 7): las sincronizadas desde la app para la inspección del documento, en orden de captura.
+   * Vacío si el documento no está vinculado a una inspección o no hay fotos utilizables.
+   */
   fotos: FotoPdf[];
+  /**
+   * GAF-39: fotos que la sincronización registró pero cuyo archivo aún no llegó al almacenamiento. La aprobación se
+   * bloquea mientras haya alguna, así que en un PDF aprobado es 0; si aun así llega uno (PDF regenerado de un documento
+   * aprobado antes de esta regla), el PDF lo dice ("foto pendiente") en vez de omitirlas en silencio. Ausente = 0.
+   */
+  fotosPendientes?: number;
+  /** Biblioteca de anexos (GAF-50): solo claves; el worker lee los archivos y los une al final del PDF. */
+  anexos: AnexosPdf;
+  /**
+   * GAF-63: datos congelados del Reporte de Inspección de Roedores. Solo los documentos REPORTE creados desde el mapa
+   * murino los tienen; con ellos el worker dibuja el reporte de roedores en vez del informe de servicio.
+   */
+  reporteRoedores?: ReporteRoedores | null;
+  /**
+   * GAF-63 / GAF-101: bytes (PNG/JPEG, hasta 10 MB) de la imagen de fondo de cada plano del reporte de roedores, por
+   * `planoId`, leídos con la clave congelada en el reporte. Un plano con imagen congelada que no figura aquí (archivo
+   * ausente o ilegible) se dibuja sobre la cuadrícula con la nota "Imagen del plano no disponible".
+   */
+  imagenesPlanos?: Record<string, Buffer>;
 }
 
 export interface PdfRendererPort {
@@ -136,6 +202,23 @@ export interface AlmacenPdfPort {
   obtener(clave: string): Promise<Buffer | null>;
 }
 export const ALMACEN_PDF = Symbol('ALMACEN_PDF');
+
+/** Resultado de leer un anexo con un tope de bytes. */
+export type LecturaAnexo =
+  | { estado: 'LEIDO'; contenido: Buffer }
+  | { estado: 'NO_EXISTE' }
+  /** El archivo supera el tope pedido: no se termina de descargar. */
+  | { estado: 'EXCEDE_LIMITE' };
+
+/**
+ * Lectura de los anexos de insumos (fichas técnicas, MSDS, resoluciones). Lee por partes y corta apenas el archivo
+ * supera `maxBytes`, para que un archivo enorme no llene la memoria del worker. Un error del almacenamiento que no sea
+ * "no existe" se propaga: la cola reintenta en vez de emitir un PDF inmutable sin anexos por una caída pasajera.
+ */
+export interface LectorAnexosPort {
+  leer(clave: string, maxBytes: number): Promise<LecturaAnexo>;
+}
+export const LECTOR_ANEXOS = Symbol('LECTOR_ANEXOS');
 
 /** Cola de trabajos (Redis). Encolar puede fallar: quien llama debe dejar constancia del error. */
 export interface ColaPdfPort {

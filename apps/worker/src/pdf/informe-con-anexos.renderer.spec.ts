@@ -1,0 +1,195 @@
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
+import { Logger } from '@nestjs/common';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
+import type { AnexoInsumoPdf, AnexosPdf, DatosInformePdf, LecturaAnexo, LectorAnexosPort } from '@gafer/api';
+import { InformeConAnexosRenderer, limiteAnexosBytes } from './informe-con-anexos.renderer';
+import { PdfkitInformeRenderer } from './pdfkit-informe.renderer';
+
+/** PDF mínimo generado en la prueba: cada hoja lleva un rótulo para comprobar el orden. Nunca datos reales. */
+async function pdfDePrueba(...rotulos: string[]): Promise<Buffer> {
+  const doc = await PDFDocument.create();
+  const fuente = await doc.embedFont(StandardFonts.Helvetica);
+  for (const rotulo of rotulos) doc.addPage([300, 200]).drawText(rotulo, { x: 20, y: 100, size: 14, font: fuente });
+  return Buffer.from(await doc.save());
+}
+
+/** Almacenamiento en memoria con las claves de prueba. */
+class LectorMemoria implements LectorAnexosPort {
+  readonly pedidos: Array<{ clave: string; maxBytes: number }> = [];
+  fallar: Error | null = null;
+
+  constructor(private readonly objetos: Record<string, Buffer>) {}
+
+  async leer(clave: string, maxBytes: number): Promise<LecturaAnexo> {
+    this.pedidos.push({ clave, maxBytes });
+    if (this.fallar) throw this.fallar;
+    const contenido = this.objetos[clave];
+    if (!contenido) return { estado: 'NO_EXISTE' };
+    if (contenido.length > maxBytes) return { estado: 'EXCEDE_LIMITE' };
+    return { estado: 'LEIDO', contenido };
+  }
+}
+
+function datos(anexos: AnexosPdf): DatosInformePdf {
+  return {
+    documento: { id: 'd1', tipo: 'INFORME', codigo: 'INFORME-QA001-001-2026', numeroCorrelativo: 1, estado: 'APROBADO', fecha: '2026-11-24' },
+    empresa: { razonSocial: null, ruc: null, direccion: null, telefono: null },
+    director: { nombre: 'Director Demo', cip: '00000', firma: null },
+    cliente: {
+      razonSocial: 'Cliente Prueba 001 S.A.',
+      ruc: '20000000001',
+      direccionFiscal: 'Av. Demo 123',
+      giroNegocio: 'Demo',
+      contactoNombre: 'Contacto Demo',
+      contactoCargo: 'Jefe',
+      contactoTelefono: '900000000',
+    },
+    sede: null,
+    servicios: [],
+    insumos: [],
+    personal: [],
+    observaciones: { observaciones: [], recomendaciones: [] },
+    inspeccion: null,
+    aprobacion: null,
+    firmaCliente: null,
+    fotos: [],
+    anexos,
+  };
+}
+
+function insumo(producto: string, claves: Partial<AnexoInsumoPdf['claves']>): AnexoInsumoPdf {
+  return { producto, registroDigesa: `RD-${producto}`, claves: { FICHA_TECNICA: null, HOJA_MSDS: null, RESOLUCION: null, ...claves } };
+}
+
+/** Texto de cada hoja (pdf.js). */
+async function paginas(buffer: Buffer): Promise<string[]> {
+  const documento = await pdfjs.getDocument({ data: new Uint8Array(buffer), verbosity: 0 }).promise;
+  const textos: string[] = [];
+  for (let n = 1; n <= documento.numPages; n++) {
+    const contenido = await (await documento.getPage(n)).getTextContent();
+    textos.push(contenido.items.map((i: { str: string; hasEOL?: boolean }) => i.str + (i.hasEOL ? '\n' : ' ')).join(''));
+  }
+  return textos;
+}
+
+describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final del PDF (GAF-50, decisión C14)', () => {
+  // Cada caso renderiza el informe dos veces y lo vuelve a leer con pdf.js: en CI cargado puede pasar de 5 s.
+  jest.setTimeout(30_000);
+  const informe = new PdfkitInformeRenderer();
+  let avisos: jest.SpyInstance;
+
+  beforeEach(() => {
+    avisos = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => avisos.mockRestore());
+
+  async function paginasDelInforme(d: DatosInformePdf): Promise<number> {
+    return (await paginas(await informe.renderizar(d))).length;
+  }
+
+  it('informe + índice + exactamente los anexos de los dos insumos, en orden (ficha, MSDS, resolución)', async () => {
+    const lector = new LectorMemoria({
+      'a/ficha.pdf': await pdfDePrueba('ANEXO A FICHA 1', 'ANEXO A FICHA 2'),
+      'a/msds.pdf': await pdfDePrueba('ANEXO A MSDS 1'),
+      'b/ficha.pdf': await pdfDePrueba('ANEXO B FICHA 1'),
+      'b/msds.pdf': await pdfDePrueba('ANEXO B MSDS 1'),
+      'b/resolucion.pdf': await pdfDePrueba('ANEXO B RESOLUCION 1'),
+      'c/ficha.pdf': await pdfDePrueba('ANEXO DE OTRO INSUMO'),
+    });
+    const d = datos({
+      conInspeccion: true,
+      insumos: [
+        insumo('Producto A', { FICHA_TECNICA: 'a/ficha.pdf', HOJA_MSDS: 'a/msds.pdf' }),
+        insumo('Producto B', { FICHA_TECNICA: 'b/ficha.pdf', HOJA_MSDS: 'b/msds.pdf', RESOLUCION: 'b/resolucion.pdf' }),
+      ],
+    });
+    const base = await paginasDelInforme(d);
+
+    const textos = await paginas(await new InformeConAnexosRenderer(informe, lector).renderizar(d));
+
+    expect(textos).toHaveLength(base + 1 + 6);
+    expect(textos[0]).toContain('INFORME-QA001-001-2026');
+    const indice = textos[base];
+    expect(indice).toContain('ÍNDICE DE ANEXOS');
+    expect(indice).toMatch(/Producto A[\s\S]*Adjunto \(2 págs?\.\)[\s\S]*Adjunto \(1 pág\.\)[\s\S]*No registrado/);
+    expect(indice).toContain('Producto B');
+    expect(textos.slice(base + 1).map((t) => t.trim())).toEqual([
+      'ANEXO A FICHA 1',
+      'ANEXO A FICHA 2',
+      'ANEXO A MSDS 1',
+      'ANEXO B FICHA 1',
+      'ANEXO B MSDS 1',
+      'ANEXO B RESOLUCION 1',
+    ]);
+    expect(textos.join('\n')).not.toContain('ANEXO DE OTRO INSUMO');
+  });
+
+  it('un archivo inexistente o ilegible se lista como no disponible, se registra en el log y el informe igual se genera', async () => {
+    const lector = new LectorMemoria({
+      'a/msds.pdf': Buffer.from('esto no es un PDF'),
+      'b/ficha.pdf': await pdfDePrueba('ANEXO B FICHA 1'),
+    });
+    const d = datos({
+      conInspeccion: true,
+      insumos: [insumo('Producto A', { FICHA_TECNICA: 'a/no-existe.pdf', HOJA_MSDS: 'a/msds.pdf' }), insumo('Producto B', { FICHA_TECNICA: 'b/ficha.pdf' })],
+    });
+    const base = await paginasDelInforme(d);
+
+    const textos = await paginas(await new InformeConAnexosRenderer(informe, lector).renderizar(d));
+
+    expect(textos).toHaveLength(base + 1 + 1);
+    expect(textos[base].match(/No disponible/g)).toHaveLength(2);
+    expect(textos[base + 1].trim()).toBe('ANEXO B FICHA 1');
+    expect(avisos).toHaveBeenCalledWith(expect.stringContaining('a/no-existe.pdf'));
+    expect(avisos).toHaveBeenCalledWith(expect.stringContaining('a/msds.pdf'));
+  });
+
+  it('sin inspección vinculada no adjunta anexos y el índice lo dice', async () => {
+    const lector = new LectorMemoria({});
+    const d = datos({ conInspeccion: false, insumos: [] });
+    const base = await paginasDelInforme(d);
+
+    const textos = await paginas(await new InformeConAnexosRenderer(informe, lector).renderizar(d));
+
+    expect(textos).toHaveLength(base + 1);
+    expect(textos[base]).toContain('ÍNDICE DE ANEXOS');
+    expect(textos[base]).toContain('no está vinculado a una inspección');
+    expect(lector.pedidos).toEqual([]);
+  });
+
+  it('los anexos que superan el tope total se omiten con una marca visible; los que caben se adjuntan', async () => {
+    const grande = await pdfDePrueba(...Array.from({ length: 30 }, (_, i) => `ANEXO GRANDE ${i}`));
+    const chico = await pdfDePrueba('ANEXO CHICO');
+    const lector = new LectorMemoria({ 'a/ficha.pdf': grande, 'b/ficha.pdf': chico });
+    const d = datos({ conInspeccion: true, insumos: [insumo('Producto A', { FICHA_TECNICA: 'a/ficha.pdf' }), insumo('Producto B', { FICHA_TECNICA: 'b/ficha.pdf' })] });
+    const base = await paginasDelInforme(d);
+    const limite = chico.length + 10;
+
+    const textos = await paginas(await new InformeConAnexosRenderer(informe, lector, limite).renderizar(d));
+
+    expect(textos).toHaveLength(base + 1 + 1);
+    expect(textos[base]).toContain('Omitido (límite)');
+    expect(textos[base + 1].trim()).toBe('ANEXO CHICO');
+    expect(lector.pedidos.every((p) => p.maxBytes <= limite)).toBe(true);
+    expect(avisos).toHaveBeenCalledWith(expect.stringContaining('a/ficha.pdf'));
+  });
+
+  it('una falla del almacenamiento (no "no existe") se propaga para que la cola reintente', async () => {
+    const lector = new LectorMemoria({});
+    lector.fallar = new Error('almacenamiento caído');
+    const d = datos({ conInspeccion: true, insumos: [insumo('Producto A', { FICHA_TECNICA: 'a/ficha.pdf' })] });
+
+    await expect(new InformeConAnexosRenderer(informe, lector).renderizar(d)).rejects.toThrow('almacenamiento caído');
+  });
+});
+
+describe('limiteAnexosBytes (PDF_ANEXOS_MAX_MB)', () => {
+  it('usa 40 MB por defecto y acepta un valor positivo en MB', () => {
+    expect(limiteAnexosBytes(undefined)).toBe(40 * 1024 * 1024);
+    expect(limiteAnexosBytes('abc')).toBe(40 * 1024 * 1024);
+    expect(limiteAnexosBytes('0')).toBe(40 * 1024 * 1024);
+    expect(limiteAnexosBytes('5')).toBe(5 * 1024 * 1024);
+  });
+});

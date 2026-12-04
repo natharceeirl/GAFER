@@ -176,6 +176,22 @@ export interface InspeccionesAuditoriaTable {
   server_received_at: Generated<Date>;
 }
 
+export interface InspeccionesEvidenciasTable {
+  id: string;
+  inspeccion_id: string;
+  tipo: 'PHOTO' | 'SIGNATURE' | 'PLAN';
+  storage_key: string;
+  sha256: string;
+  size_bytes: number;
+  mime_type: string;
+  capturada_en: ColumnType<Date, string, string>;
+  actor_id: string | null;
+  operation_id: string;
+  /** GAF-39 (migración 016): cuándo comprobó el servidor que el archivo existe; `null` = pendiente. */
+  recibida_en: ColumnType<Date | null, Date | null | undefined, Date | null>;
+  created_at: Generated<Date>;
+}
+
 export interface CatalogosTextoTable {
   id: string;
   titulo: string;
@@ -237,6 +253,8 @@ export interface DocumentosTable {
   pdf_intentos: ColumnType<number, never, number>;
   /** GAF-56 (migración 007): huella SHA-256 (hex) del PDF emitido. */
   pdf_sha256: ColumnType<string | null, never, string | null>;
+  /** GAF-51 (migración 014): versión del PDF vigente; sube al reabrir un documento con PDF emitido. */
+  pdf_version: ColumnType<number, never, number>;
   created_at: Generated<Date>;
   updated_at: ColumnType<Date, Date | RawBuilder<Date> | undefined, Date | RawBuilder<Date>>;
 }
@@ -250,6 +268,75 @@ export interface DocumentosTransicionesTable {
   actor_usuario: string;
   actor_rol: string;
   motivo: string | null;
+  created_at: Generated<Date>;
+}
+
+/** GAF-51 (migración 014): PDF anteriores de un documento reabierto. Las filas no se modifican ni se borran. */
+export interface DocumentosVersionesPdfTable {
+  id: Generated<string>;
+  documento_id: string;
+  version: number;
+  storage_key: string;
+  sha256: string;
+  generado_at: Date | null;
+  aprobado_por_usuario: string | null;
+  aprobado_por_rol: string | null;
+  reemplazado_por_id: string | null;
+  reemplazado_por_usuario: string;
+  reemplazado_por_rol: string;
+  motivo: string;
+  created_at: Generated<Date>;
+}
+
+/** NUMERIC llega de `pg` como texto (sin pérdida de precisión); se convierte en el adapter. */
+type Numerico = ColumnType<string, string | number, never>;
+type NumericoNulo = ColumnType<string | null, string | number | null, never>;
+
+/** Kardex de inventario (018): solo se insertan filas; un trigger impide modificarlas o borrarlas. */
+export interface InventarioMovimientosTable {
+  id: Generated<string>;
+  insumo_id: string;
+  tipo: 'ENTRADA' | 'CONSUMO' | 'AJUSTE_CONSUMO' | 'AJUSTE';
+  cantidad: Numerico;
+  unidad: UnidadMedidaInsumo;
+  cantidad_registrada: NumericoNulo;
+  unidad_registrada: string | null;
+  lote: string | null;
+  proveedor: string | null;
+  fecha: ColumnType<string, string | undefined, never>;
+  inspeccion_id: string | null;
+  actor_id: string | null;
+  actor_usuario: string | null;
+  actor_rol: string | null;
+  created_at: Generated<Date>;
+}
+
+export interface InventarioUmbralesTable {
+  insumo_id: string;
+  umbral_minimo: ColumnType<string, string | number, string | number>;
+  updated_at: ColumnType<Date, Date | undefined, Date>;
+}
+
+export interface InventarioConsumosPendientesTable {
+  id: Generated<string>;
+  inspeccion_id: string;
+  insumo_id: string;
+  lote: string | null;
+  cantidad_registrada: Numerico;
+  unidad_registrada: string | null;
+  motivo: string;
+  created_at: Generated<Date>;
+}
+
+/**
+ * GAF-63 (migración 019): datos del Reporte de Inspección de Roedores, congelados al crear el documento. El JSON sigue
+ * `ReporteRoedoresSchema` (@gafer/contracts). Las filas no se modifican ni se borran.
+ */
+export interface ReportesRoedoresTable {
+  documento_id: string;
+  proyecto_id: string;
+  visita_id: string;
+  datos: ColumnType<unknown, string, never>;
   created_at: Generated<Date>;
 }
 
@@ -274,8 +361,10 @@ export interface VisitasTable {
   tecnico_titular_id: string | null;
   fecha: ColumnType<Date, string, string>;
   hora: string;
-  estado_campo: 'PENDIENTE' | 'EN_CURSO' | 'EN_REVISION';
+  estado_campo: Generated<'PENDIENTE' | 'EN_CURSO' | 'EN_REVISION'>;
   observaciones: Generated<string>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
 }
 
 export interface PlanosTable {
@@ -317,9 +406,31 @@ export interface MapaSyncInspeccionesTable {
   updated_at: Generated<Date>;
 }
 
+export interface PlanosImagenesTable {
+  plano_id: string;
+  version: number;
+  storage_key: string;
+  content_type: 'image/png' | 'image/jpeg';
+  tamano_bytes: number;
+  vigente_desde: ColumnType<Date, string, string>;
+  subida_por: string;
+  created_at: Generated<Date>;
+}
+
+export interface PlanosImagenUbicacionesTable {
+  plano_id: string;
+  version: number;
+  estacion_id: string;
+  x: number;
+  y: number;
+  updated_at: Generated<Date>;
+}
+
 export interface GaferDatabase {
   visitas: VisitasTable;
   planos: PlanosTable;
+  planos_imagenes: PlanosImagenesTable;
+  planos_imagen_ubicaciones: PlanosImagenUbicacionesTable;
   mapa_estaciones: MapaEstacionesTable;
   mapa_visita_estaciones: MapaVisitaEstacionesTable;
   mapa_sync_inspecciones: MapaSyncInspeccionesTable;
@@ -331,11 +442,17 @@ export interface GaferDatabase {
   personal: PersonalTable;
   inspecciones: InspeccionesTable;
   inspecciones_auditoria: InspeccionesAuditoriaTable;
+  inspecciones_evidencias: InspeccionesEvidenciasTable;
   catalogos_texto: CatalogosTextoTable;
   configuracion_sistema: ConfiguracionSistemaTable;
   auditoria_eventos: AuditoriaEventosTable;
   documentos: DocumentosTable;
   documentos_transiciones: DocumentosTransicionesTable;
+  documentos_versiones_pdf: DocumentosVersionesPdfTable;
+  inventario_movimientos: InventarioMovimientosTable;
+  inventario_umbrales: InventarioUmbralesTable;
+  inventario_consumos_pendientes: InventarioConsumosPendientesTable;
+  reportes_roedores: ReportesRoedoresTable;
   correlativos: CorrelativosTable;
   correlativos_globales: CorrelativosGlobalesTable;
 }

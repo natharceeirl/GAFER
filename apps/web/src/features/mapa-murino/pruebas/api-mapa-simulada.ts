@@ -1,5 +1,5 @@
 import type { Mock } from 'vitest';
-import type { EstacionEnMapa, MapaVisita, Plano, VisitaDelPlano } from '@gafer/contracts';
+import type { EstacionEnMapa, ImagenDelPlano, MapaVisita, Plano, VisitaDelPlano } from '@gafer/contracts';
 
 export const PROYECTO_ID = 'a1111111-1111-4111-8111-111111111111';
 export const PLANO_ID = 'c1111111-1111-4111-8111-111111111111';
@@ -21,6 +21,17 @@ export function planoApi(parcial: Partial<Plano> = {}): Plano {
       { x: 400, y: 300 },
     ],
     cerrado: true,
+    ...parcial,
+  };
+}
+
+export function imagenApi(parcial: Partial<ImagenDelPlano> = {}): ImagenDelPlano {
+  return {
+    version: 1,
+    url: 'https://almacen.test/planos/fondo.png',
+    contentType: 'image/png',
+    vigenteDesde: '2026-10-01',
+    ubicaciones: [],
     ...parcial,
   };
 }
@@ -74,14 +85,47 @@ interface Inicial {
   crear?: Response;
   /** Respuesta forzada para la lista de planos (p. ej. un 500). */
   listar?: Response;
+  /** Respuesta forzada del PUT al almacenamiento (p. ej. un 403 de URL vencida). */
+  subirArchivo?: Response;
+  /** Respuesta forzada al confirmar la imagen (p. ej. un 400 del servidor). */
+  confirmar?: Response;
 }
 
 /** Simula `/api/mapa-murino` sobre un `fetch` simulado; crear un plano lo agrega a la lista. */
 export function simularApiMapa(fetchMock: Mock, inicial: Inicial = {}) {
   const estado = { planos: inicial.planos ?? [planoApi()], visitas: inicial.visitas ?? {}, mapas: inicial.mapas ?? {} };
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
-    const ruta = new URL(String(url)).pathname.replace(/^\/api/, '');
+    const direccion = new URL(String(url));
+    const ruta = direccion.pathname.replace(/^\/api/, '');
     const metodo = init?.method ?? 'GET';
+    // PUT directo del navegador al almacenamiento, con la URL prefirmada (GAF-101).
+    if (direccion.host === 'almacen.test') return inicial.subirArchivo ?? new Response(null, { status: 200 });
+    const subida = ruta.match(/^\/mapa-murino\/planos\/([^/]+)\/imagen\/subida$/);
+    if (subida && metodo === 'POST') {
+      const { contentType } = JSON.parse(String(init?.body));
+      const key = `planos/${subida[1]}/f1111111-1111-4111-8111-111111111111.${contentType === 'image/png' ? 'png' : 'jpg'}`;
+      return json(201, { key, uploadUrl: `https://almacen.test/subida/${key}`, expiresInSeconds: 900 });
+    }
+    const confirmar = ruta.match(/^\/mapa-murino\/planos\/([^/]+)\/imagen$/);
+    if (confirmar && metodo === 'PUT') {
+      if (inicial.confirmar) return inicial.confirmar;
+      const plano = estado.planos.find((p) => p.id === confirmar[1]);
+      const imagen = imagenApi({ version: (plano?.imagen?.version ?? 0) + 1, url: `https://almacen.test/${JSON.parse(String(init?.body)).key}` });
+      estado.planos = estado.planos.map((p) => (p.id === confirmar[1] ? { ...p, imagen } : p));
+      return json(200, imagen);
+    }
+    const ubicacion = ruta.match(/^\/mapa-murino\/planos\/([^/]+)\/estaciones\/([^/]+)\/ubicacion$/);
+    if (ubicacion && metodo === 'PUT') {
+      const plano = estado.planos.find((p) => p.id === ubicacion[1]);
+      if (!plano?.imagen) return json(409, { message: 'El plano no tiene imagen: súbala antes de ubicar estaciones' });
+      const { posicion } = JSON.parse(String(init?.body));
+      const imagen = {
+        ...plano.imagen,
+        ubicaciones: [...plano.imagen.ubicaciones.filter((u) => u.estacionId !== ubicacion[2]), { estacionId: ubicacion[2], posicion }],
+      };
+      estado.planos = estado.planos.map((p) => (p.id === ubicacion[1] ? { ...p, imagen } : p));
+      return json(200, imagen);
+    }
     const planos = ruta.match(/^\/mapa-murino\/proyectos\/([^/]+)\/planos$/);
     if (planos && metodo === 'POST') {
       if (inicial.crear) return inicial.crear;

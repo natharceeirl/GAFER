@@ -1,10 +1,9 @@
-import type { Equipo, Insumo, TipoServicio } from '@gafer/contracts';
-import type { ClienteFila } from './clientes-mock';
+import type { Equipo, Insumo, TipoServicio, VisitaProgramacion } from '@gafer/contracts';
+import type { ClienteFila } from './cliente-fila';
 import type { ProyectoExpediente } from './proyecto-mapper';
 import { etiquetaFrecuencia, etiquetaTipoServicio } from './catalogos-servicio';
-
-import { agendaDelDia, type VisitaProgramada } from '../../programacion/model/programacion';
-import type { EstacionCritica, ServicioRegistro } from '../../estadisticas/model/estadisticas';
+import type { VisitaProgramada } from '../../programacion/model/programacion';
+import type { EstacionRoja } from './expediente';
 
 export interface ServicioTecnico {
   id: string;
@@ -16,24 +15,31 @@ export interface ServicioTecnico {
   ultimaVisita: { fecha: string; tecnico: string | null } | null;
 }
 
+/** Lo que la vista del técnico necesita de una visita del día (sale de `GET /operaciones/visitas`). */
+export type VisitaDelDia = Pick<VisitaProgramada, 'id' | 'fecha' | 'hora' | 'clienteId' | 'proyectoId'>;
+
+/** Estado de la consulta de las visitas de hoy al API. */
+export type EstadoVisitasHoy = 'cargando' | 'error' | 'listo';
+
 export interface SedeTecnico {
   id: string;
   nombre: string;
   direccion: string;
   servicios: ServicioTecnico[];
-  visitasHoy: VisitaProgramada[];
-  estacionesRojo: EstacionCritica[];
+  visitasHoy: Array<Pick<VisitaDelDia, 'id' | 'hora'>>;
+  estacionesRojo: EstacionRoja[];
 }
 
 interface Entrada {
   cliente: ClienteFila;
   proyectos: ProyectoExpediente[];
-  historial: ServicioRegistro[];
-  visitas: VisitaProgramada[];
+  /** Visitas del cliente del último año (GET /operaciones/visitas): las EN_REVISION ya se atendieron en campo. */
+  historial: VisitaProgramacion[];
+  visitas: VisitaDelDia[];
   hoy: string;
   insumos: Insumo[];
   equipos: Equipo[];
-  estacionesRojo: EstacionCritica[];
+  estacionesRojo: EstacionRoja[];
 }
 
 /**
@@ -43,7 +49,9 @@ interface Entrada {
  */
 export function vistaTecnico({ cliente, proyectos, historial, visitas, hoy, insumos, equipos, estacionesRojo }: Entrada): { sedes: SedeTecnico[] } {
   if (cliente.estado !== 'ACTIVO') return { sedes: [] };
-  const deHoy = agendaDelDia(visitas, hoy).filter((v) => v.clienteId === cliente.id);
+  const deHoy = visitas
+    .filter((v) => v.fecha === hoy && v.clienteId === cliente.id)
+    .sort((a, b) => a.hora.localeCompare(b.hora));
 
   const sedes = proyectos
     .filter((p) => p.estado === 'ACTIVO')
@@ -52,12 +60,12 @@ export function vistaTecnico({ cliente, proyectos, historial, visitas, hoy, insu
       nombre: p.nombre,
       direccion: p.distrito ? `${p.direccion}, ${p.distrito}` : p.direccion,
       visitasHoy: deHoy.filter((v) => v.proyectoId === p.id),
-      estacionesRojo: estacionesRojo.filter((e) => e.cliente === cliente.codigoCorto && e.proyecto === p.nombre),
+      estacionesRojo: estacionesRojo.filter((e) => e.proyectoId === p.id),
       servicios: p.servicios
         .filter((s) => s.estado === 'ACTIVO')
         .map((s) => {
         const ultima = historial
-          .filter((h) => h.clienteId === cliente.id && h.ejecutado && h.proyecto === p.nombre && h.tipo === s.tipoServicio)
+          .filter((v) => v.servicioId === s.id && v.estadoCampo === 'EN_REVISION')
           .sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
         return {
           id: s.id,
@@ -72,7 +80,7 @@ export function vistaTecnico({ cliente, proyectos, historial, visitas, hoy, insu
             const equipo = equipos.find((e) => e.id === id);
             return equipo ? [{ nombre: equipo.nombre, codigo: equipo.codigoInterno, operativo: equipo.estadoOperativo === 'OPERATIVO' }] : [];
           }),
-          ultimaVisita: ultima ? { fecha: ultima.fecha, tecnico: ultima.tecnico } : null,
+          ultimaVisita: ultima ? { fecha: ultima.fecha, tecnico: ultima.tecnicoTitularNombre } : null,
         };
       }),
     }));

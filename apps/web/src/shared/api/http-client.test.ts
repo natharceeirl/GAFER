@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiFetch } from './http-client';
+import { apiFetch, apiFetchBlob } from './http-client';
 import { ErrorApi } from './errores';
 import { useSesion } from './sesion';
 
@@ -27,7 +27,7 @@ const usuario = {
   nombres: 'Rosa',
   apellidos: 'Agárate',
   cargo: 'ADMINISTRADOR' as const,
-  usuario: 'r.agarate',
+  usuario: 'r.salas',
 };
 
 describe('cliente HTTP', () => {
@@ -148,6 +148,23 @@ describe('cliente HTTP', () => {
     expect([prohibido.tipo, prohibido.message]).toEqual(['prohibido', 'Acceso denegado']);
     expect([conflicto.tipo, conflicto.message]).toEqual(['conflicto', 'Ya existe un cliente registrado con el RUC: 20111111111']);
     expect(noEncontrado.tipo).toBe('no-encontrado');
+  });
+
+  it('422 (la operación no se puede hacer con esos datos) conserva el mensaje del servidor', async () => {
+    fetchMock.mockResolvedValue(respuesta(422, { statusCode: 422, message: 'La exportación tiene 50001 eventos y el máximo es 50000.' }));
+
+    const error = await capturar(apiFetch('/x'));
+
+    expect([error.tipo, error.status, error.message]).toEqual(['validacion', 422, 'La exportación tiene 50001 eventos y el máximo es 50000.']);
+  });
+
+  it('descarga un archivo con parámetros de consulta, omitiendo los vacíos', async () => {
+    fetchMock.mockResolvedValue(new Response('a;b', { status: 200, headers: { 'Content-Type': 'text/csv' } }));
+
+    const archivo = await apiFetchBlob('/auditoria/exportar', { modulo: 'DOCUMENTOS', texto: '' });
+
+    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:3000/api/auditoria/exportar?modulo=DOCUMENTOS');
+    expect(archivo.size).toBe(3);
   });
 
   it('500 se muestra con un mensaje genérico', async () => {

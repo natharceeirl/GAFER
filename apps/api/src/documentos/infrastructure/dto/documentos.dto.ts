@@ -1,4 +1,4 @@
-import { EstadoDocumentoSchema, TipoDocumentoSchema } from '@gafer/contracts';
+import { EstadoDocumentoSchema, ReabrirDocumentoSchema, TipoDocumentoSchema, TransicionDocumentoSchema } from '@gafer/contracts';
 import { z } from 'zod';
 import { createZodDtoDocumentado } from '../../../shared/infrastructure/dto/zod-dto-documentado';
 
@@ -17,12 +17,18 @@ export const CrearDocumentoSchema = z.object({
     .enum(TipoDocumentoSchema.options, { errorMap: () => ({ message: MENSAJE_TIPO }) })
     .describe('Tipo de documento: INFORME o REPORTE (la numeración es independiente por cliente y tipo)'),
   proyectoId: z.string().uuid('El proyectoId debe ser un UUID válido').optional().describe('Sede o proyecto del documento'),
+  inspeccionId: z
+    .string()
+    .uuid('El inspeccionId debe ser un UUID válido')
+    .optional()
+    .describe(
+      'Inspección cerrada de la que sale el documento (sus fotos y la firma del cliente van al PDF). Debe ser del mismo ' +
+        'cliente (y proyecto, si se indica) y no tener ya un documento',
+    ),
 });
 
-export const TransicionarDocumentoSchema = z.object({
-  nuevoEstado: estadoLegible.describe('Estado al que pasa el documento'),
-  motivo: z.string().trim().max(500, 'El motivo no puede superar 500 caracteres').optional().describe('Motivo de la transición'),
-});
+/** GAF-48: observar exige motivo (el contrato lo valida y nombra el campo `motivo` en el 400). */
+export const TransicionarDocumentoSchema = TransicionDocumentoSchema;
 
 export const ListarDocumentosQuerySchema = z.object({
   estado: estadoLegible.optional().describe('Filtra por estado; la cola de revisión es ENVIADO_A_REVISION'),
@@ -34,6 +40,7 @@ export class CrearDocumentoDto extends createZodDtoDocumentado(CrearDocumentoSch
   clienteId: 'a1111111-1111-4111-8111-111111111111',
   tipo: 'INFORME',
   proyectoId: 'b1111111-1111-4111-8111-111111111111',
+  inspeccionId: 'c1111111-1111-4111-8111-111111111111',
 }) {}
 
 export class TransicionarDocumentoDto extends createZodDtoDocumentado(TransicionarDocumentoSchema, {
@@ -45,4 +52,9 @@ export class ListarDocumentosQueryDto extends createZodDtoDocumentado(ListarDocu
   estado: 'ENVIADO_A_REVISION',
   tipo: 'INFORME',
   clienteId: 'a1111111-1111-4111-8111-111111111111',
+}) {}
+
+/** GAF-51: el motivo es obligatorio (mínimo 10 caracteres) y el 400 nombra el campo `motivo`. */
+export class ReabrirDocumentoDto extends createZodDtoDocumentado(ReabrirDocumentoSchema, {
+  motivo: 'El cliente reporta un error en el lote del cebo',
 }) {}

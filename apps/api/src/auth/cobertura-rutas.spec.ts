@@ -57,6 +57,7 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['PATCH /api/mantenimiento/personal/:id/activar', 'A'],
   ['PATCH /api/mantenimiento/personal/:id/clave', 'A'],
   ['POST /api/mantenimiento/storage/upload-url', 'AT'],
+  ['POST /api/mantenimiento/storage/evidencias/confirmar', 'AT'],
   ['POST /api/mantenimiento/storage/download-url', 'AT'],
   ['GET /api/mantenimiento/catalogos-texto', 'AST'],
   ['GET /api/mantenimiento/catalogos-texto/:id', 'AST'],
@@ -68,6 +69,12 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // Operaciones
   ['GET /api/operaciones/agenda', 'AST'],
   ['GET /api/operaciones/agenda/sedes-activas', 'AST'],
+  // Programación de visitas (GAF-72): la hacen Administración y Supervisión; el Técnico las ve en su agenda
+  ['POST /api/operaciones/visitas', 'AS'],
+  ['GET /api/operaciones/visitas', 'AS'],
+  ['GET /api/operaciones/visitas/tecnicos', 'AS'],
+  ['PATCH /api/operaciones/visitas/:id', 'AS'],
+  ['DELETE /api/operaciones/visitas/:id', 'AS'],
   ['POST /api/operaciones/inspecciones', 'AST'],
   ['GET /api/operaciones/inspecciones', 'AST'],
   ['GET /api/operaciones/inspecciones/mis-servicios', 'AST'],
@@ -84,6 +91,11 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['POST /api/documentos/:id/transicion', 'AS'],
   ['POST /api/documentos/:id/pdf', 'AS'],
   ['GET /api/documentos/:id/pdf', 'AS'],
+  // GAF-51 (C4): solo el Administrador modifica (reabre) un documento aprobado; sus PDF anteriores los descargan A y S
+  ['POST /api/documentos/:id/reabrir', 'A'],
+  ['GET /api/documentos/:id/pdf/versiones/:version', 'AS'],
+  // GAF-63: el Reporte de Inspección de Roedores lo generan Administración y Supervisión desde el mapa murino.
+  ['POST /api/documentos/reportes-roedores', 'AS'],
   ['POST /api/cliente-expediente/clientes', 'A'],
   ['POST /api/mapa-murino/estaciones/:id/inspeccion', 'AST'],
   // Mapa Murino por proyecto (GAF-62): planos los define Administración/Supervisión; el Técnico lee y registra lo visto en la visita
@@ -92,10 +104,30 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['GET /api/mapa-murino/planos/:planoId/visitas', 'AST'],
   ['GET /api/mapa-murino/planos/:planoId/visitas/:visitaId', 'AST'],
   ['PUT /api/mapa-murino/planos/:planoId/visitas/:visitaId', 'AST'],
+  // GAF-101: imagen de fondo del plano y estaciones ubicadas sobre ella; la gestiona Administración/Supervisión, todos la ven en el listado.
+  ['POST /api/mapa-murino/planos/:planoId/imagen/subida', 'AS'],
+  ['PUT /api/mapa-murino/planos/:planoId/imagen', 'AS'],
+  ['PUT /api/mapa-murino/planos/:planoId/estaciones/:estacionId/ubicacion', 'AS'],
   // GAF-62: estado del mapa de lo sincronizado desde el campo; lo consulta quien puede sincronizar.
   ['GET /api/mapa-murino/inspecciones/:inspeccionId/sincronizacion', 'AST'],
   ['GET /api/estadisticas/clientes/:id/resumen', 'AS'],
-  ['POST /api/inventario/insumos/:id/descuento', 'A'],
+  // GAF-71: resumen de clientes y control de actividades del panel de control (solo lectura).
+  ['GET /api/estadisticas/clientes/resumen', 'AS'],
+  ['GET /api/estadisticas/actividades', 'AS'],
+  // GAF-74: alertas activas del panel de control, calculadas en cada consulta (solo lectura).
+  ['GET /api/estadisticas/alertas', 'AS'],
+  // GAF-106: gráficos DRT del panel de control (solo lectura).
+  ['GET /api/estadisticas/drt', 'AS'],
+  // Inventario (Fase 5, decisión C5): entradas y umbrales solo el Administrador; Supervisor consulta y recibe alertas.
+  // El descuento por consumo no tiene ruta: ocurre al cerrar cada inspección (GAF-78).
+  ['GET /api/inventario/stock', 'AS'],
+  ['POST /api/inventario/entradas', 'A'],
+  ['PUT /api/inventario/insumos/:id/umbral', 'A'],
+  ['GET /api/inventario/movimientos', 'AS'],
+  ['GET /api/inventario/alertas', 'AS'],
+  // GAF-75 (C6): el registro de auditoría completo solo lo consulta y lo exporta el Administrador.
+  ['GET /api/auditoria', 'A'],
+  ['GET /api/auditoria/exportar', 'A'],
 ];
 
 /**
@@ -121,12 +153,14 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
       'MantenimientoController',
       'OperacionesController',
       'AgendaController',
+      'VisitasController',
       'DocumentosController',
       'ClienteExpedienteController',
       'MapaMurinoController',
       'PlanosMapaController',
       'EstadisticasController',
       'InventarioController',
+      'RegistroAuditoriaController',
     ]) {
       expect(controladores).toContain(esperado);
     }
@@ -185,8 +219,11 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
         r.ruta.startsWith('/api/mantenimiento/') &&
         r.metodo !== 'GET' &&
         !r.ruta.endsWith('/storage/download-url') &&
-        // El técnico sube sus fotos y firmas; el controlador limita su clave a inspections/INS_<id>/photos|signatures.
-        !r.ruta.endsWith('/storage/upload-url'),
+        // El técnico sube y lee fotos y firmas: AutorizarEvidenciaUseCase limita la clave a
+        // inspections/INS_<id>/photos|signatures de inspecciones donde participa (subida solo si está abierta).
+        !r.ruta.endsWith('/storage/upload-url') &&
+        // GAF-39: confirma la llegada de sus fotos y firmas (misma regla de clave y participación).
+        !r.ruta.endsWith('/storage/evidencias/confirmar'),
     );
 
     for (const ruta of escrituras) {
@@ -204,10 +241,17 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
     }
   });
 
-  it('la auditoría y el stock son solo del Administrador', () => {
-    const sensibles = rutas.filter((r) => /auditoria|\/inventario\//.test(r.ruta));
+  it('la auditoría y los cambios de stock son solo del Administrador (decisión C5)', () => {
+    const sensibles = rutas.filter((r) => /auditoria/.test(r.ruta) || (/\/inventario\//.test(r.ruta) && r.metodo !== 'GET'));
 
-    expect(sensibles.length).toBeGreaterThanOrEqual(3);
+    expect(sensibles.length).toBeGreaterThanOrEqual(4);
     for (const ruta of sensibles) expect(ruta.roles).toEqual(['ADMINISTRADOR']);
+  });
+
+  it('el inventario no lo ve el Técnico Operador: el Supervisor consulta y recibe las alertas (decisión C5)', () => {
+    const lecturas = rutas.filter((r) => /\/inventario\//.test(r.ruta) && r.metodo === 'GET');
+
+    expect(lecturas.length).toBeGreaterThanOrEqual(3);
+    for (const ruta of lecturas) expect([...ruta.roles].sort()).toEqual(['ADMINISTRADOR', 'SUPERVISOR']);
   });
 });

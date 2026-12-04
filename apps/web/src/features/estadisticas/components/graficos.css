@@ -111,10 +111,6 @@
   align-items: center;
   gap: 6px;
 }
-.graf-leyenda__unidad {
-  margin-left: auto;
-  color: var(--gf-ink-faint);
-}
 .graf-muestra {
   display: inline-block;
   width: 12px;
@@ -171,6 +167,69 @@
   font-family: var(--gf-font-mono);
   font-weight: 600;
   text-align: right;
+}
+
+/* GAF-106: series y porciones de los gráficos DRT. */
+.graf-serie--verde {
+  fill: var(--gf-verde);
+  background: var(--gf-verde);
+}
+.graf-serie--naranja {
+  fill: var(--gf-naranja);
+  background: var(--gf-naranja);
+}
+.graf-serie--amarillo {
+  fill: var(--gf-amarillo);
+  background: var(--gf-amarillo);
+}
+.graf-serie--rojo {
+  fill: var(--gf-rojo);
+  background: var(--gf-rojo);
+}
+.graf-serie--marca {
+  fill: var(--gf-marca);
+  background: var(--gf-marca);
+}
+.graf-serie--info {
+  fill: var(--gf-info);
+  background: var(--gf-info);
+}
+.graf-serie--hueca {
+  fill: none;
+  stroke: var(--gf-ink-faint);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+  border: 1.5px dashed var(--gf-ink-faint);
+}
+.graf-porcion {
+  stroke: var(--gf-panel);
+  stroke-width: 2;
+}
+
+.graf-torta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+}
+.graf-torta svg {
+  width: min(180px, 100%);
+  flex: 0 0 auto;
+}
+.graf-torta__leyenda {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.graf-torta__leyenda li {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
 }
 
 .graf-vacio {

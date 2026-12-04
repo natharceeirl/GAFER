@@ -1,3 +1,5 @@
+import { claveEvidenciaDeInspeccion } from '@gafer/contracts';
+import { ApiError, SesionVencidaError } from '../../../shared/api/api-client';
 import type { FilesystemPort } from '../../../shared/storage/filesystem';
 import type { ArchivosLocalRepository, FilaFileLocal } from './archivos-local.repository';
 
@@ -5,6 +7,8 @@ import type { ArchivosLocalRepository, FilaFileLocal } from './archivos-local.re
 export interface ClienteSubidaArchivos {
   solicitarUrlSubida(key: string, contentType: string, token?: string): Promise<{ key: string; uploadUrl: string }>;
   subirAUrlPrefirmada(uploadUrl: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  /** Confirma que la evidencia está en el almacenamiento. false = el servidor aún no la encuentra (409). */
+  confirmarEvidencia?(key: string, token?: string): Promise<boolean>;
 }
 
 export interface ResultadoSubida {
@@ -13,31 +17,69 @@ export interface ResultadoSubida {
 }
 
 /**
- * Sube fotos y firmas pendientes. El archivo local NUNCA se borra aquí: solo se marca UPLOADED cuando el
+ * Sube fotos y firmas pendientes. El archivo se guardó en el teléfono con el id local (`INS_<servicioId>`); la clave
+ * remota usa el id de la inspección del servidor (`inspeccionServidorId`), que es la que el servidor autoriza. El archivo local NUNCA se borra aquí: solo se marca UPLOADED cuando el
  * almacenamiento confirmó el PUT. Si algo falla queda PENDING y se reintenta en la siguiente pasada.
+ *
+ * Después de cada PUT se confirma la evidencia al servidor. Esa confirmación no hace fallar el envío: si el servidor
+ * todavía no la encuentra (409) o no hay red, se vuelve a confirmar en otra pasada sin subir el archivo de nuevo.
  */
 export async function subirArchivosPendientes(
   inspectionId: string,
-  deps: { repo: ArchivosLocalRepository; fs: FilesystemPort; api: ClienteSubidaArchivos; token?: string },
+  deps: {
+    repo: ArchivosLocalRepository;
+    fs: FilesystemPort;
+    api: ClienteSubidaArchivos;
+    token?: string;
+    inspeccionServidorId: string;
+  },
 ): Promise<ResultadoSubida> {
   const archivos: FilaFileLocal[] = await deps.repo.listarPorInspeccion(inspectionId);
   const resultado: ResultadoSubida = { subidos: [], fallidos: [] };
 
   for (const archivo of archivos) {
-    if (archivo.upload_status === 'UPLOADED') continue;
+    if (archivo.upload_status === 'UPLOADED') {
+      if (!archivo.confirmed_at && archivo.remote_file_id) {
+        await confirmar(archivo.file_id, archivo.remote_file_id, deps);
+      }
+      continue;
+    }
+    const claveRemota =
+      claveEvidenciaDeInspeccion(archivo.local_path_relative, deps.inspeccionServidorId) ??
+      archivo.local_path_relative;
     try {
       const bytes = await deps.fs.leerBytes(archivo.local_path_relative);
-      const { key, uploadUrl } = await deps.api.solicitarUrlSubida(
-        archivo.local_path_relative,
-        archivo.mime_type,
-        deps.token,
-      );
-      await deps.api.subirAUrlPrefirmada(uploadUrl, bytes, archivo.mime_type);
+      let key: string;
+      try {
+        const destino = await deps.api.solicitarUrlSubida(claveRemota, archivo.mime_type, deps.token);
+        await deps.api.subirAUrlPrefirmada(destino.uploadUrl, bytes, archivo.mime_type);
+        key = destino.key;
+      } catch (err) {
+        // 409: la inspección ya se cerró con esta evidencia registrada; ya está en el almacenamiento.
+        if (!(err instanceof ApiError && err.statusCode === 409)) throw err;
+        key = claveRemota;
+      }
       await deps.repo.marcarSubido(archivo.file_id, key);
       resultado.subidos.push(archivo.file_id);
+      await confirmar(archivo.file_id, key, deps);
     } catch (err) {
+      // Con la sesión vencida ningún otro archivo subirá: se corta la pasada y se avisa al técnico.
+      if (err instanceof SesionVencidaError) throw err;
       resultado.fallidos.push({ fileId: archivo.file_id, error: err instanceof Error ? err.message : String(err) });
     }
   }
   return resultado;
+}
+
+async function confirmar(
+  fileId: string,
+  key: string,
+  deps: { repo: ArchivosLocalRepository; api: ClienteSubidaArchivos; token?: string },
+): Promise<void> {
+  if (!deps.api.confirmarEvidencia) return;
+  try {
+    if (await deps.api.confirmarEvidencia(key, deps.token)) await deps.repo.marcarConfirmado(fileId);
+  } catch {
+    // Sin red o error del servidor: se vuelve a confirmar en la próxima pasada.
+  }
 }

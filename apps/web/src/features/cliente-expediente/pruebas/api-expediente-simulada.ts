@@ -24,16 +24,16 @@ export interface EstadoSimulado {
   errorMotivo: string | null;
 }
 
-const clienteKallpa = (): Fila => ({
+const clienteKappa = (): Fila => ({
   id: CLIENTE_ID,
-  razonSocial: 'Kallpa Energía S.A.',
+  razonSocial: 'Kappa Energía S.A.',
   ruc: '20512345678',
-  codigoCorto: 'KALLPA',
+  codigoCorto: 'KAPPA',
   estado: 'ACTIVO',
   giroNegocio: 'Energía',
-  contactoNombre: 'Rosa Contreras',
+  contactoNombre: 'Rosa Quiroz',
   contactoTelefono: '959 214 380',
-  contactoCorreo: 'rcontreras@kallpa.pe',
+  contactoCorreo: 'rquiroz@kappa.pe',
   direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
   contactoCargo: 'Jefa de Planta',
   camposExtra: { anticipacionAlertaDias: 45 },
@@ -71,14 +71,14 @@ export const servicioEjemplo = (cambios: Partial<Fila> = {}): Fila => ({
   ...cambios,
 });
 
-/** Kallpa sin sedes: el punto de partida del alta rápida. */
+/** Kappa sin sedes: el punto de partida del alta rápida. */
 export function estadoSoloCliente(): EstadoSimulado {
-  return { clientes: [clienteKallpa()], sedes: [], servicios: [], errorMotivo: null };
+  return { clientes: [clienteKappa()], sedes: [], servicios: [], errorMotivo: null };
 }
 
-/** Kallpa con una sede y los servicios indicados (por defecto, uno pendiente). */
+/** Kappa con una sede y los servicios indicados (por defecto, uno pendiente). */
 export function estadoConServicios(servicios: Fila[] = [servicioEjemplo()]): EstadoSimulado {
-  return { clientes: [clienteKallpa()], sedes: [sedeEjemplo()], servicios, errorMotivo: null };
+  return { clientes: [clienteKappa()], sedes: [sedeEjemplo()], servicios, errorMotivo: null };
 }
 
 const insumoApi = {

@@ -5,6 +5,7 @@ import { Badge } from '../../../shared/ui/atoms/Badge';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { EstadoCargando, EstadoError } from '../components/EstadoConsulta';
 import type { ClienteListado } from '../model/cliente-mapper';
+import { ETIQUETA_ESTADO } from '../model/catalogos-servicio';
 import './clientes-list-page.css';
 
 type Columna = 'razonSocial' | 'proximoVencimiento';
@@ -12,12 +13,12 @@ type Direccion = 'asc' | 'desc';
 
 function diasHasta(fecha: string | null): number | null {
   if (!fecha) return null;
-  return Math.round((new Date(fecha).getTime() - Date.now()) / 86_400_000);
+  return Math.round((new Date(`${fecha}T00:00:00`).getTime() - Date.now()) / 86_400_000);
 }
 
 function formatearFecha(fecha: string | null): string {
   if (!fecha) return '—';
-  return new Date(fecha).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
+  return new Date(`${fecha}T00:00:00`).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 interface Props {
@@ -127,7 +128,7 @@ export function ClientesListPage({ clientes, cargando, error, onReintentar, onAb
                         {formatearFecha(c.proximoVencimiento)}
                       </span>
                       <span className="clientes-tabla__estado">
-                        <Badge color={c.estado === 'ACTIVO' ? 'VERDE' : 'SIN_COLOR'}>{c.estado}</Badge>
+                        <Badge color={c.estado === 'ACTIVO' ? 'VERDE' : 'SIN_COLOR'}>{ETIQUETA_ESTADO[c.estado]}</Badge>
                       </span>
                     </button>
                     {i < filas.length - 1 && <PerforatedDivider />}

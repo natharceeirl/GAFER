@@ -66,6 +66,21 @@ describe('SincronizarInspeccionUseCase (GAP-02)', () => {
     );
   });
 
+  const enEstado = (estado: 'OBSERVADO' | 'APROBADO' | 'ENVIADO_A_REVISION') =>
+    new Inspeccion({ id: 'insp-1', servicioId: 'srv-1', codigoInspeccion: 'INSP-1', fechaEjecucion: '2026-12-01', estado });
+
+  it('acepta lotes de una inspección devuelta al técnico (OBSERVADO, GAF-48)', async () => {
+    mockInspeccionRepo.buscarPorId.mockResolvedValue(enEstado('OBSERVADO'));
+    const res = await useCase.ejecutar('insp-1', [dummyOp]);
+    expect(res.procesadas).toEqual([dummyOp.operationId]);
+  });
+
+  it.each(['APROBADO', 'ENVIADO_A_REVISION'] as const)('rechaza lotes de una inspección en %s (no editable)', async (estado) => {
+    mockInspeccionRepo.buscarPorId.mockResolvedValue(enEstado(estado));
+    await expect(useCase.ejecutar('insp-1', [dummyOp])).rejects.toThrow('no acepta más sincronizaciones');
+    expect(mockAuditoriaService.persistirInspeccionAuditoria).not.toHaveBeenCalled();
+  });
+
   it('ignora de forma idempotente operaciones ya procesadas', async () => {
     const inspeccion = new Inspeccion('insp-1', 'srv-1');
     mockInspeccionRepo.buscarPorId.mockResolvedValue(inspeccion);
@@ -168,6 +183,92 @@ describe('SincronizarInspeccionUseCase (GAP-02)', () => {
       useCase = new SincronizarInspeccionUseCase(mockInspeccionRepo, mockPersonalRepo, mockAuditoriaService, mockDb);
       const res = await useCase.ejecutar('insp-1', [opEstacion(OP_B, 2)]);
       expect(res).not.toHaveProperty('mapa');
+    });
+  });
+
+  describe('actor de la sesión', () => {
+    it('registra la operación a nombre de quien sincroniza y conserva el actorId declarado si difiere', async () => {
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(new Inspeccion('insp-1', 'srv-1'));
+      mockPersonalRepo.buscarPorId.mockResolvedValue({ id: 'tec-2' });
+
+      const res = await useCase.ejecutar('insp-1', [{ ...dummyOp, actorId: 'titular' }], { id: 'tec-2' });
+
+      expect(res.procesadas).toEqual([dummyOp.operationId]);
+      expect(mockPersonalRepo.buscarPorId).toHaveBeenCalledWith('tec-2');
+      expect(mockAuditoriaService.persistirInspeccionAuditoria).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: 'tec-2',
+          payloadNuevo: expect.objectContaining({ actorIdDeclarado: 'titular' }),
+        }),
+      );
+    });
+
+    it('si el actorId declarado coincide con la sesión no agrega actorIdDeclarado', async () => {
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(new Inspeccion('insp-1', 'srv-1'));
+
+      await useCase.ejecutar('insp-1', [dummyOp], { id: 'tec-1' });
+
+      const registro = mockAuditoriaService.persistirInspeccionAuditoria.mock.calls[0][0];
+      expect(registro.actorId).toBe('tec-1');
+      expect(registro.payloadNuevo).not.toHaveProperty('actorIdDeclarado');
+    });
+
+    it('rechaza el lote si la persona de la sesión no existe en el personal', async () => {
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(new Inspeccion('insp-1', 'srv-1'));
+      mockPersonalRepo.buscarPorId.mockResolvedValue(null);
+
+      await expect(useCase.ejecutar('insp-1', [dummyOp], { id: 'fantasma' })).rejects.toThrow('no existe en el personal');
+      expect(mockAuditoriaService.persistirInspeccionAuditoria).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('evidencias (REGISTRO_ARCHIVO)', () => {
+    const INSP = '11111111-2222-4333-8444-555555555555';
+    const FILE = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const archivo: OperacionSync = {
+      operationId: '22222222-2222-4222-8222-222222222222',
+      tipo: 'REGISTRO_ARCHIVO',
+      agregadoId: INSP,
+      actorId: 'tec-1',
+      clienteTimestamp: '2026-11-30T10:00:00.000Z',
+      payload: {
+        fileId: FILE,
+        fileType: 'SIGNATURE',
+        localPathRelative: `inspections/INS_99999999-8888-4777-8666-555555555555/signatures/SIG_${FILE}.png`,
+        sha256: 'a'.repeat(64),
+        sizeBytes: 10,
+        mimeType: 'image/png',
+        pinned: true,
+        capturedAt: '2026-11-30T09:59:00.000Z',
+      },
+    };
+
+    it('registra la evidencia de la inspección antes de la auditoría', async () => {
+      const evidencias = { registrar: jest.fn().mockResolvedValue(undefined) };
+      useCase = new SincronizarInspeccionUseCase(mockInspeccionRepo, mockPersonalRepo, mockAuditoriaService, mockDb, undefined, evidencias);
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(new Inspeccion(INSP, 'srv-1'));
+
+      const res = await useCase.ejecutar(INSP, [archivo], { id: 'tec-1' });
+
+      expect(res.procesadas).toEqual([archivo.operationId]);
+      expect(evidencias.registrar).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: FILE,
+          inspeccionId: INSP,
+          tipo: 'SIGNATURE',
+          storageKey: `inspections/INS_${INSP}/signatures/SIG_${FILE}.png`,
+          actorId: 'tec-1',
+        }),
+      );
+    });
+
+    it('si la evidencia no se puede registrar, la operación no queda aceptada (se reintenta con el próximo lote)', async () => {
+      const evidencias = { registrar: jest.fn().mockRejectedValue(new Error('BD caída')) };
+      useCase = new SincronizarInspeccionUseCase(mockInspeccionRepo, mockPersonalRepo, mockAuditoriaService, mockDb, undefined, evidencias);
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(new Inspeccion(INSP, 'srv-1'));
+
+      await expect(useCase.ejecutar(INSP, [archivo], { id: 'tec-1' })).rejects.toThrow('BD caída');
+      expect(mockAuditoriaService.persistirInspeccionAuditoria).not.toHaveBeenCalled();
     });
   });
 });

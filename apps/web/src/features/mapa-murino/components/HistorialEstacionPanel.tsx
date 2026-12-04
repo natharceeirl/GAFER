@@ -22,8 +22,13 @@ const TIPO_ESTACION: Record<Estacion['tipoEstacion'], string> = {
   TRAMPA_MECANICA: 'Trampa mecánica',
 };
 
+const ESTADO_FISICO: Record<NonNullable<InspeccionRegistrada['estadoFisico']>, string> = {
+  BUENAS_CONDICIONES: 'buenas condiciones',
+  MALAS_CONDICIONES: 'malas condiciones',
+};
+
 /**
- * Vista digital de una estación (§5.6): últimas 3 inspecciones. En la web
+ * Vista digital de una estación (§5.6): últimas 3 inspecciones con tipo de cebo, cantidad, estado físico y observaciones. En la web
  * es solo consulta; las inspecciones se registran desde la app Android
  * (decisión C11).
  */
@@ -80,12 +85,12 @@ export function HistorialEstacionPanel({
                 </div>
                 <span className="historial-panel__detalle">
                   {insp.tipoCebo} · {insp.cantidadGramos} g · lote {insp.lote}
-                  {insp.huboConsumo
-                    ? insp.cantidadReposicion !== undefined
-                      ? ` · repuso ${insp.cantidadReposicion} g`
-                      : ''
-                    : ` · ${insp.estadoFisico === 'MALAS_CONDICIONES' ? 'malas condiciones' : 'buenas condiciones'}`}
+                  {insp.huboConsumo && insp.cantidadReposicion !== undefined ? ` · repuso ${insp.cantidadReposicion} g` : ''}
                 </span>
+                {insp.estadoFisico ? (
+                  <span className="historial-panel__detalle">Estado físico: {ESTADO_FISICO[insp.estadoFisico]}</span>
+                ) : null}
+                <span className="historial-panel__detalle">Observaciones: {insp.observaciones ?? 'sin observaciones'}</span>
               </li>
             ))}
           </ul>

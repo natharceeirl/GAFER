@@ -13,6 +13,7 @@ import {
   PersonalResponseDto,
   PersonalPaginadoResponseDto,
   UploadUrlResponseDto,
+  EvidenciaConfirmadaResponseDto,
   DownloadUrlResponseDto,
   EstadoSimpleResponseDto,
   CatalogoTextoResponseDto,
@@ -425,10 +426,31 @@ export function ApiGenerarUploadUrlDoc() {
   return applyDecorators(
     ApiOperation({
       summary: 'Generar URL prefirmada para subida directa de fichas técnicas o MSDS a MinIO S3',
-      description: 'Devuelve una URL prefirmada con PUT para subir archivos PDF directamente desde el cliente.',
+      description:
+        'Devuelve una URL prefirmada con PUT para subir archivos PDF directamente desde el cliente. GAF-39: con la ' +
+        'inspección ya cerrada, el técnico puede volver a pedir la URL de una foto o firma que la sincronización registró y ' +
+        'sigue pendiente (subida reanudable); una evidencia ya recibida no se vuelve a subir (409).',
     }),
     ApiResponse({ status: 200, description: 'URL prefirmada generada exitosamente (PUT)', type: UploadUrlResponseDto }),
     ApiResponse({ status: 400, description: 'Clave de archivo o content-type inválido', type: BadRequestErrorDto }),
+    ApiResponse({ status: 409, description: 'La evidencia ya llegó al servidor (inspección cerrada)', type: ConflictErrorDto }),
+  );
+}
+
+export function ApiConfirmarEvidenciaDoc() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Confirmar que una foto o firma de campo llegó al almacenamiento (GAF-39)',
+      description:
+        'Después del PUT con la URL firmada, el teléfono confirma la subida. El servidor comprueba con un HEAD que el archivo ' +
+        'existe y marca la evidencia como recibida; desde entonces el documento la muestra asociada a su inspección. ' +
+        'Idempotente: confirmar otra vez responde lo mismo. Si el teléfono no confirma, el servidor igual detecta el archivo ' +
+        'al consultar el documento. El técnico solo confirma evidencias de inspecciones donde participa (abiertas o cerradas).',
+    }),
+    ApiResponse({ status: 201, description: 'El archivo está en el almacenamiento', type: EvidenciaConfirmadaResponseDto }),
+    ApiResponse({ status: 400, description: 'La clave no es de una evidencia de campo', type: BadRequestErrorDto }),
+    ApiResponse({ status: 403, description: 'El técnico no participa en la inspección de la evidencia' }),
+    ApiResponse({ status: 409, description: 'El archivo aún no está en el almacenamiento', type: ConflictErrorDto }),
   );
 }
 

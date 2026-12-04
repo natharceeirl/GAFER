@@ -10,7 +10,7 @@ export const ClienteSchema = z.object({
     .string()
     .min(4)
     .max(10)
-    .regex(/^[A-Z0-9]+$/, 'El código corto debe estar en mayúsculas (ej. KALLPA, SAMAY)'),
+    .regex(/^[A-Z0-9]+$/, 'El código corto debe estar en mayúsculas (ej. KAPPA, SIGMA)'),
   razonSocial: z.string().min(1),
   rucODni: z.string().min(1),
   estado: EstadoActivoInactivoSchema,

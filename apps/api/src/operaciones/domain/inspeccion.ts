@@ -18,6 +18,8 @@ export interface InsumoSnapshotItem {
 export interface InspeccionProps {
   id: string;
   servicioId: string;
+  /** Visita programada que atiende la inspección (`null` si se abrió sin visita). */
+  visitaId?: string | null;
   codigoInspeccion: string;
   fechaEjecucion: string;
   horaInicio?: string | null;
@@ -34,6 +36,7 @@ export interface InspeccionProps {
 export class Inspeccion {
   public readonly id: string;
   public readonly servicioId: string;
+  private _visitaId: string | null;
   public readonly codigoInspeccion: string;
   public readonly fechaEjecucion: string;
   public readonly horaInicio: string | null;
@@ -52,6 +55,7 @@ export class Inspeccion {
     if (typeof propsOrId === 'string') {
       this.id = propsOrId;
       this.servicioId = servicioId!;
+      this._visitaId = null;
       this.codigoInspeccion = codigoInspeccion || `INSP-${propsOrId.slice(0, 8)}`;
       this.fechaEjecucion = new Date().toISOString().split('T')[0];
       this.horaInicio = null;
@@ -67,11 +71,12 @@ export class Inspeccion {
       }
 
       if (!props.codigoInspeccion || props.codigoInspeccion.trim().length === 0) {
-        throw new Error('El código de inspección es obligatorio (ej. GAFER-2026-KALLPA-001)');
+        throw new Error('El código de inspección es obligatorio (ej. GAFER-2026-KAPPA-001)');
       }
 
       this.id = props.id;
       this.servicioId = props.servicioId;
+      this._visitaId = props.visitaId ?? null;
       this.codigoInspeccion = props.codigoInspeccion.trim();
       this.fechaEjecucion = props.fechaEjecucion;
       this.horaInicio = props.horaInicio ?? null;
@@ -86,8 +91,16 @@ export class Inspeccion {
     }
   }
 
+  /**
+   * ¿Admite trabajo de campo (sincronizar, subir evidencias, sumar técnicos, cerrar)? Un borrador, o una inspección
+   * que el Supervisor devolvió al técnico al observar su informe (OBSERVADO, GAF-48) hasta que se vuelva a cerrar.
+   */
+  esEditable(): boolean {
+    return this.estado === 'BORRADOR' || this.estado === 'OBSERVADO';
+  }
+
   cerrar(snapshot?: Record<string, unknown>, tecnicos?: Array<{ id: string; nombre: string }>): void {
-    if (this.estado === 'CERRADO') {
+    if (!this.esEditable()) {
       throw new Error('La inspección ya está cerrada y bloqueada contra ediciones');
     }
 
@@ -101,6 +114,39 @@ export class Inspeccion {
 
     this.estado = 'CERRADO';
     this.versionSync += 1;
+  }
+
+  get visitaId(): string | null {
+    return this._visitaId;
+  }
+
+  /** Vincula la inspección abierta a la visita programada que atiende. Una vez vinculada, no cambia de visita. */
+  vincularVisita(visitaId: string): void {
+    if (this.estado !== 'BORRADOR') {
+      throw new Error('La inspección ya está cerrada: no se puede vincular a una visita');
+    }
+    if (this._visitaId && this._visitaId !== visitaId) {
+      throw new Error('La inspección ya está vinculada a otra visita');
+    }
+    this._visitaId = visitaId;
+  }
+
+  /** ¿El técnico figura entre los participantes de la inspección? */
+  participa(tecnicoId: string): boolean {
+    return this.tecnicosParticipantes.some((t) => t.id === tecnicoId);
+  }
+
+  /**
+   * Suma un técnico a la inspección mientras está en borrador (quien la abre o quien se une a ella en campo).
+   * Devuelve `false` si ya participaba. Al cerrar, la lista declarada en el cierre la reemplaza.
+   */
+  agregarParticipante(tecnico: { id: string; nombre: string }): boolean {
+    if (!this.esEditable()) {
+      throw new Error('La inspección ya está cerrada: no admite nuevos participantes');
+    }
+    if (this.participa(tecnico.id)) return false;
+    this.tecnicosParticipantes.push({ id: tecnico.id, nombre: tecnico.nombre });
+    return true;
   }
 
   getEstado(): EstadoInspeccion {

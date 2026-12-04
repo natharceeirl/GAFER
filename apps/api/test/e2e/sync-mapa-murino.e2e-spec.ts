@@ -56,11 +56,10 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
     return res.body.id as string;
   }
 
-  /** Abre una inspección del servicio y la vincula a la visita (la API aún no expone ese vínculo). */
+  /** Abre una inspección del servicio, vinculada a la visita si se indica (visitaId del contrato). */
   async function abrirInspeccion(visitaId?: string): Promise<string> {
-    const res = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, tecnico);
+    const res = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId, ...(visitaId ? { visitaId } : {}) }, tecnico);
     expect(res.status).toBe(201);
-    if (visitaId) await t.db.query('UPDATE inspecciones SET visita_id = $1 WHERE id = $2', [visitaId, res.body.id]);
     return res.body.id as string;
   }
 
@@ -136,6 +135,28 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
         cantidadReposicion: 0,
         fecha: '2026-03-15',
       },
+    ]);
+  });
+
+  it('las observaciones del técnico sobre la estación quedan en su historial del mapa (§5.6)', async () => {
+    const plano = await crearPlano('Planta');
+    const v1 = await crearVisita('2026-03-01');
+    const v2 = await crearVisita('2026-03-15');
+
+    const i1 = await abrirInspeccion(v1);
+    await sincronizar(i1, [instalar(i1, 1)]);
+    await cerrarInspeccion(i1);
+
+    const i2 = await abrirInspeccion(v2);
+    const res = await sincronizar(i2, [
+      operacion(i2, { numeroEstacion: 1, ...datosInspeccion, estadoFisico: 'MALAS_CONDICIONES', observaciones: 'Caja con humedad' }),
+    ]);
+
+    expect(res.body.mapa.estado).toBe('ACTUALIZADO');
+    const mapa = await http.get(`/mapa-murino/planos/${plano}/visitas/${v2}`, autorizacion('SUPERVISOR'));
+    expect(mapa.status).toBe(200);
+    expect(mapa.body.estaciones[0].historial).toEqual([
+      expect.objectContaining({ fecha: '2026-03-15', tipoCebo: 'BLOQUE_10G', estadoFisico: 'MALAS_CONDICIONES', observaciones: 'Caja con humedad' }),
     ]);
   });
 

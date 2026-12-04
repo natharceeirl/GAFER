@@ -16,17 +16,17 @@ const personal: Personal = {
   id: '33333333-3333-4333-8333-333333333333',
   dni: '45892312',
   nombres: 'Marco Antonio',
-  apellidos: 'Ipusari Quispe',
+  apellidos: 'Ponce Quispe',
   cargo: 'TECNICO_OPERADOR',
   telefono: '958123456',
-  usuario: 'M.IPUSARI',
+  usuario: 'M.PONCE',
   estado: 'ACTIVO',
 };
 
 const datos: DatosPersonal = {
   dni: '45892312',
   nombres: ' Marco Antonio ',
-  apellidos: 'Ipusari Quispe',
+  apellidos: 'Ponce Quispe',
   cargo: 'TECNICO_OPERADOR',
   telefono: '958123456',
   usuario: '',
@@ -34,23 +34,23 @@ const datos: DatosPersonal = {
 
 describe('personal-mapper', () => {
   it('une nombres y apellidos en el nombre que se muestra', () => {
-    expect(nombreCompleto(personal)).toBe('Marco Antonio Ipusari Quispe');
+    expect(nombreCompleto(personal)).toBe('Marco Antonio Ponce Quispe');
   });
 
   it('lleva el personal del API al formulario (usuario nulo es texto vacío)', () => {
-    expect(datosDePersonal(personal)).toEqual({ ...datos, nombres: 'Marco Antonio', usuario: 'M.IPUSARI' });
+    expect(datosDePersonal(personal)).toEqual({ ...datos, nombres: 'Marco Antonio', usuario: 'M.PONCE' });
     expect(datosDePersonal({ ...personal, usuario: null }).usuario).toBe('');
   });
 
   it('arma el alta con el cargo como código, sin espacios sobrantes y con usuario nulo si está vacío', () => {
     const cuerpo = registroDePersonal(datos);
-    expect(cuerpo).toEqual({ dni: '45892312', nombres: 'Marco Antonio', apellidos: 'Ipusari Quispe', cargo: 'TECNICO_OPERADOR', telefono: '958123456', usuario: null });
+    expect(cuerpo).toEqual({ dni: '45892312', nombres: 'Marco Antonio', apellidos: 'Ponce Quispe', cargo: 'TECNICO_OPERADOR', telefono: '958123456', usuario: null });
     expect(PersonalRegistroSchema.safeParse(cuerpo).success).toBe(true);
   });
 
   it('arma la edición sin clave, ya que el API no tiene un campo de clave', () => {
-    const cuerpo = actualizacionDePersonal({ ...datos, usuario: 'm.ipusari' });
-    expect(cuerpo.usuario).toBe('m.ipusari');
+    const cuerpo = actualizacionDePersonal({ ...datos, usuario: 'm.ponce' });
+    expect(cuerpo.usuario).toBe('m.ponce');
     expect(Object.keys(cuerpo).sort()).toEqual(['apellidos', 'cargo', 'dni', 'nombres', 'telefono', 'usuario']);
     expect(PersonalActualizacionSchema.safeParse(cuerpo).success).toBe(true);
   });
@@ -64,7 +64,7 @@ describe('personal-mapper', () => {
   it('un 409 por DNI o por usuario repetido marca su campo', () => {
     const dni = new ErrorApi({ tipo: 'conflicto', mensaje: 'Ya existe un colaborador registrado con el DNI: 45892312' });
     expect(camposDeErrorPersonal(dni).campos.dni).toMatch(/DNI/);
-    const usuario = new ErrorApi({ tipo: 'conflicto', mensaje: 'Ya existe un usuario en el sistema con el username: M.IPUSARI' });
+    const usuario = new ErrorApi({ tipo: 'conflicto', mensaje: 'Ya existe un usuario en el sistema con el username: M.PONCE' });
     expect(camposDeErrorPersonal(usuario).campos.usuario).toMatch(/usuario/i);
   });
 
@@ -93,7 +93,7 @@ describe('validarPersonal', () => {
   });
 
   it('avisa si el DNI o el usuario ya los tiene otra persona cargada', () => {
-    const errores = validarPersonal({ ...datos, usuario: 'm.ipusari' }, { dnis: ['45892312'], usuarios: ['M.IPUSARI'] });
+    const errores = validarPersonal({ ...datos, usuario: 'm.ponce' }, { dnis: ['45892312'], usuarios: ['M.PONCE'] });
     expect(errores.dni).toBe('Ya hay una persona registrada con ese DNI.');
     expect(errores.usuario).toBe('Ya hay una persona con ese usuario.');
   });

@@ -47,15 +47,15 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
       const useCase = new RegistrarClienteUseCase(mockClienteRepo);
       const cliente = await useCase.execute({
         id: 'c1',
-        razonSocial: 'SAMAY I S.A.',
+        razonSocial: 'SIGMA I S.A.',
         ruc: '20512345678',
-        codigoCorto: 'SAMAY',
+        codigoCorto: 'SIGMA',
         direccionFiscal: 'Mollendo',
         giroNegocio: 'Energía',
         contactoNombre: 'Pedro Alvarez',
         contactoCargo: 'Gerente',
         contactoTelefono: '958112233',
-        contactoCorreo: 'palvarez@samay.pe',
+        contactoCorreo: 'palvarez@sigma.pe',
       });
 
       expect(cliente.ruc).toBe('20512345678');
@@ -82,15 +82,15 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
       await expect(
         useCase.execute({
           id: 'c1',
-          razonSocial: 'SAMAY I S.A.',
+          razonSocial: 'SIGMA I S.A.',
           ruc: '20512345678',
-          codigoCorto: 'SAMAY',
+          codigoCorto: 'SIGMA',
           direccionFiscal: 'Mollendo',
           giroNegocio: 'Energía',
           contactoNombre: 'Pedro Alvarez',
           contactoCargo: 'Gerente',
           contactoTelefono: '958112233',
-          contactoCorreo: 'palvarez@samay.pe',
+          contactoCorreo: 'palvarez@sigma.pe',
         }),
       ).rejects.toThrow('Ya existe un cliente registrado con el RUC: 20512345678');
     });
@@ -102,7 +102,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
           id: 'c0',
           razonSocial: 'Otro',
           ruc: '20999999999',
-          codigoCorto: 'SAMAY',
+          codigoCorto: 'SIGMA',
           direccionFiscal: 'Lima',
           giroNegocio: 'Varios',
           contactoNombre: 'Admin',
@@ -116,17 +116,17 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
       await expect(
         useCase.execute({
           id: 'c1',
-          razonSocial: 'SAMAY I S.A.',
+          razonSocial: 'SIGMA I S.A.',
           ruc: '20512345678',
-          codigoCorto: 'SAMAY',
+          codigoCorto: 'SIGMA',
           direccionFiscal: 'Mollendo',
           giroNegocio: 'Energía',
           contactoNombre: 'Pedro Alvarez',
           contactoCargo: 'Gerente',
           contactoTelefono: '958112233',
-          contactoCorreo: 'palvarez@samay.pe',
+          contactoCorreo: 'palvarez@sigma.pe',
         }),
-      ).rejects.toThrow('Ya existe un cliente con el código corto: SAMAY');
+      ).rejects.toThrow('Ya existe un cliente con el código corto: SIGMA');
     });
   });
 
@@ -135,15 +135,15 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
       mockClienteRepo.buscarPorId.mockResolvedValue(
         new Cliente({
           id: 'c1',
-          razonSocial: 'SAMAY I S.A.',
+          razonSocial: 'SIGMA I S.A.',
           ruc: '20512345678',
-          codigoCorto: 'SAMAY',
+          codigoCorto: 'SIGMA',
           direccionFiscal: 'Mollendo',
           giroNegocio: 'Energía',
           contactoNombre: 'Pedro Alvarez',
           contactoCargo: 'Gerente',
           contactoTelefono: '958112233',
-          contactoCorreo: 'palvarez@samay.pe',
+          contactoCorreo: 'palvarez@sigma.pe',
         }),
       );
       mockProyectoRepo.buscarPorClienteYNombre.mockResolvedValue(null);
@@ -1104,12 +1104,12 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
 
         // Permite admin
         const actualizado = await useCase.execute({
-          director: { nombre: 'Ing. Carlos Medina Ruiz', cip: '84512' },
+          director: { nombre: 'Ing. Director Demo', cip: '84512' },
           actorUsuario: 'ADMIN',
           actorRol: 'ADMINISTRADOR',
         });
 
-        expect(actualizado.directorNombre).toBe('Ing. Carlos Medina Ruiz');
+        expect(actualizado.directorNombre).toBe('Ing. Director Demo');
         expect(mockAuditoriaService.registrarEvento).toHaveBeenCalledWith(
           expect.objectContaining({
             modulo: 'CONFIGURACION',

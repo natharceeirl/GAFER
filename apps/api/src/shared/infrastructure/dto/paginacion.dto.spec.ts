@@ -8,10 +8,10 @@ describe('PaginacionQueryDto', () => {
   });
 
   it('convierte en número los valores que llegan como texto en la URL', () => {
-    expect(validarDto(PaginacionQueryDto, { limit: '50', offset: '100', busqueda: 'KALLPA' }, 'query')).toEqual({
+    expect(validarDto(PaginacionQueryDto, { limit: '50', offset: '100', busqueda: 'KAPPA' }, 'query')).toEqual({
       limit: 50,
       offset: 100,
-      busqueda: 'KALLPA',
+      busqueda: 'KAPPA',
     });
   });
 

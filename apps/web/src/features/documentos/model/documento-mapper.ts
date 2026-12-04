@@ -1,4 +1,4 @@
-import type { EstadoDocumento } from '@gafer/contracts';
+import type { EstadoDocumento, EstadoEvidencia, EvidenciaDocumento, VersionPdfDocumento } from '@gafer/contracts';
 
 /**
  * Único punto de traducción entre el API de documentos (`/documentos`) y el modelo de vista.
@@ -36,12 +36,33 @@ export interface PdfApi {
   estado: EstadoPdf | null;
   generadoAt: string | null;
   error: string | null;
+  /** Versión del PDF vigente (GAF-51). */
+  version?: number;
 }
 
 /** `GET /documentos/:id` (DocumentoDetalleResponseDto). */
 export interface DocumentoDetalleApi extends DocumentoResumenApi {
   transiciones: TransicionApi[];
   pdf: PdfApi;
+  /** PDF anteriores, reemplazados al reabrir el documento (GAF-51). */
+  versionesPdf?: VersionPdfDocumento[];
+  /** Fotos y firmas de la inspección y si su archivo ya llegó al servidor (GAF-39). */
+  evidencias?: EvidenciaDocumento[];
+}
+
+/** Foto o firma de la inspección, lista para mostrar (GAF-39). */
+export interface EvidenciaVista {
+  id: string;
+  etiqueta: 'Foto' | 'Firma' | 'Plano';
+  capturadaEn: string;
+  estado: EstadoEvidencia;
+  recibidaEn: string | null;
+}
+
+export interface EvidenciasVista {
+  items: EvidenciaVista[];
+  /** Cuántas siguen sin llegar: mientras haya alguna, el documento no se aprueba (el API responde 409). */
+  pendientes: number;
 }
 
 /** Fila de la bandeja y del Dashboard. */
@@ -64,10 +85,44 @@ export interface EventoHistorial {
   fecha: string;
 }
 
+/** PDF anterior del documento, listo para mostrar (GAF-51). */
+export interface VersionPdfVista {
+  version: number;
+  sha256: string;
+  generadoAt: string | null;
+  /** «USUARIO · Rol» de quien aprobó esa versión, si consta. */
+  aprobadoPor: string | null;
+  /** «USUARIO · Rol» de quien reabrió el documento. */
+  reemplazadoPor: string;
+  motivo: string;
+  reemplazadoAt: string;
+}
+
 export interface DocumentoVista {
   fila: DocumentoFila;
   historial: EventoHistorial[];
   pdf: PdfApi;
+  versionesPdf: VersionPdfVista[];
+  evidencias: EvidenciasVista;
+}
+
+const ETIQUETA_EVIDENCIA: Record<EvidenciaDocumento['tipo'], EvidenciaVista['etiqueta']> = {
+  PHOTO: 'Foto',
+  SIGNATURE: 'Firma',
+  PLAN: 'Plano',
+};
+
+function evidenciasDeApi(evidencias: EvidenciaDocumento[] = []): EvidenciasVista {
+  return {
+    items: evidencias.map((e) => ({
+      id: e.id,
+      etiqueta: ETIQUETA_EVIDENCIA[e.tipo],
+      capturadaEn: e.capturadaEn,
+      estado: e.estado,
+      recibidaEn: e.recibidaEn,
+    })),
+    pendientes: evidencias.filter((e) => e.estado === 'PENDIENTE').length,
+  };
 }
 
 const ROL: Record<string, string> = {
@@ -100,7 +155,21 @@ export function detalleDeApi(d: DocumentoDetalleApi): DocumentoVista {
       fecha: t.fecha,
     })),
     pdf: d.pdf,
+    versionesPdf: (d.versionesPdf ?? []).map((v) => ({
+      version: v.version,
+      sha256: v.sha256,
+      generadoAt: v.generadoAt,
+      aprobadoPor: v.aprobadoPor ? actorLegible(v.aprobadoPor) : null,
+      reemplazadoPor: actorLegible(v.reemplazadoPor),
+      motivo: v.motivo,
+      reemplazadoAt: v.reemplazadoAt,
+    })),
+    evidencias: evidenciasDeApi(d.evidencias),
   };
+}
+
+function actorLegible(actor: { usuario: string; rol: string }): string {
+  return `${actor.usuario} · ${ROL[actor.rol] ?? actor.rol}`;
 }
 
 const ETIQUETA_PDF: Record<EstadoPdf, string> = {
@@ -119,7 +188,32 @@ export function puedeGestionarPdf(rol: string): boolean {
   return rol === 'ADMINISTRADOR' || rol === 'SUPERVISOR';
 }
 
+/** Observar y marcar como enviado: Administrador y Supervisor (el API lo exige igual). */
+export function puedeRevisarDocumento(rol: string): boolean {
+  return rol === 'ADMINISTRADOR' || rol === 'SUPERVISOR';
+}
+
+/** La observación más reciente del historial (GAF-48), o `null` si nunca se observó. */
+export function ultimaObservacion(historial: EventoHistorial[]): EventoHistorial | null {
+  return [...historial].reverse().find((e) => e.estadoNuevo === 'OBSERVADO') ?? null;
+}
+
+/** Se marca como enviado al cliente (GAF-52) un documento aprobado cuyo PDF ya está emitido. */
+export function puedeMarcarEnviado(estado: EstadoDocumento, pdf: PdfApi): boolean {
+  return estado === 'APROBADO' && pdf.estado === 'GENERADO';
+}
+
 /** El PDF solo se genera para documentos aprobados o ya enviados al cliente. */
 export function puedeGenerarPdf(estado: EstadoDocumento): boolean {
   return estado === 'APROBADO' || estado === 'ENVIADO';
+}
+
+/**
+ * GAF-51 (decisión C4): solo el Administrador modifica un documento aprobado (o ya enviado), reabriéndolo con motivo.
+ * Mientras el PDF se genera no se ofrece (el API respondería 409).
+ */
+export function puedeReabrirDocumento(rol: string, estado: EstadoDocumento, pdf: PdfApi): boolean {
+  if (rol !== 'ADMINISTRADOR') return false;
+  if (estado !== 'APROBADO' && estado !== 'ENVIADO') return false;
+  return pdf.estado !== 'PENDIENTE' && pdf.estado !== 'GENERANDO';
 }

@@ -1,13 +1,85 @@
-import { Controller, Get, Param } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Param, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { AlertasResponse, ControlActividadesResponse, EstadisticasDrtResponse, ResumenClientesResponse } from '@gafer/contracts';
 import { ObtenerResumenClienteUseCase } from '../application/obtener-resumen-cliente.usecase';
+import { ObtenerResumenClientesUseCase } from '../application/obtener-resumen-clientes.usecase';
+import { ObtenerControlActividadesUseCase } from '../application/obtener-control-actividades.usecase';
+import { ObtenerAlertasUseCase } from '../application/obtener-alertas.usecase';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
+import { ObtenerEstadisticasDrtUseCase } from '../application/obtener-estadisticas-drt.usecase';
+import { ControlActividadesQueryDto, EstadisticasDrtQueryDto, ResumenClientesQueryDto } from './dto/panel-estadisticas.dto';
 
 @ApiTags('Fase 4 - Estadísticas')
 @ApiBearerAuth()
 @Controller('estadisticas')
 export class EstadisticasController {
-  constructor(private readonly obtenerResumenCliente: ObtenerResumenClienteUseCase) {}
+  constructor(
+    private readonly obtenerResumenCliente: ObtenerResumenClienteUseCase,
+    private readonly obtenerResumenClientes: ObtenerResumenClientesUseCase,
+    private readonly obtenerControlActividades: ObtenerControlActividadesUseCase,
+    private readonly obtenerAlertas: ObtenerAlertasUseCase,
+    private readonly obtenerEstadisticasDrt: ObtenerEstadisticasDrtUseCase,
+  ) {}
+
+  @Get('alertas')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @ApiOperation({
+    summary: 'Alertas activas del panel de control (GAF-74)',
+    description:
+      'Se calculan en cada consulta: certificados por vencer según la anticipación del cliente (o la del sistema, 30 días ' +
+      'por defecto), documentos en revisión hace más de 48 horas, clientes sin servicio hace 90 días o más (o desde su alta) ' +
+      'y estaciones en aura roja en la última visita de su plano. Cada alerta trae categoría, severidad, la entidad con ' +
+      'sus ids para enlazarla, un mensaje y una fecha de referencia.',
+  })
+  @ApiResponse({ status: 200, description: '{ hoy, anticipacionCertificadoPorDefecto, alertas }' })
+  async alertas(): Promise<AlertasResponse> {
+    return this.obtenerAlertas.ejecutar();
+  }
+
+  @Get('clientes/resumen')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @ApiOperation({
+    summary: 'Resumen de clientes del panel de control (GAF-71)',
+    description:
+      'Por cliente activo: último servicio (última inspección cerrada), próxima visita sin ejecutar, próximo vencimiento ' +
+      'de certificado (última inspección cerrada del servicio + vigencia) y cumplimiento del período (visitas ejecutadas / ' +
+      'visitas programadas hasta hoy). Período máximo de 366 días.',
+  })
+  @ApiResponse({ status: 200, description: '{ desde, hasta, clientes }' })
+  @ApiResponse({ status: 400, description: 'Período inválido (errors señala el campo)' })
+  async resumenClientes(@Query() periodo: ResumenClientesQueryDto): Promise<ResumenClientesResponse> {
+    return this.obtenerResumenClientes.ejecutar(periodo);
+  }
+
+  @Get('actividades')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @ApiOperation({
+    summary: 'Control de actividades por técnico (GAF-71)',
+    description:
+      'Por técnico: visitas como titular programadas hasta hoy y ejecutadas, cumplimiento, e inspecciones del período en ' +
+      'que participó (cerradas y abiertas). Sin técnico en el filtro agrega una fila para las visitas sin titular.',
+  })
+  @ApiResponse({ status: 200, description: '{ desde, hasta, tecnicos }' })
+  @ApiResponse({ status: 400, description: 'Período o técnico inválido (errors señala el campo)' })
+  async actividades(@Query() filtro: ControlActividadesQueryDto): Promise<ControlActividadesResponse> {
+    return this.obtenerControlActividades.ejecutar(filtro);
+  }
+
+  @Get('drt')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @ApiOperation({
+    summary: 'Estadísticas DRT con los gráficos de las planillas de GAFER (GAF-106)',
+    description:
+      'Del último acta DRT sincronizado de cada inspección ejecutada (CERRADO, ENVIADO_A_REVISION o APROBADO) del ' +
+      'período: situación actual (última inspección de cada sede), últimas 5 inspecciones, resumen mensual, consumo ' +
+      'mensual de cebo en gramos y desglose por área (plano del Mapa Murino). Filtros opcionales de cliente, sede y ' +
+      'área. Período máximo de 366 días. Las definiciones de cada métrica están en @gafer/contracts (estadisticas-drt.ts).',
+  })
+  @ApiResponse({ status: 200, description: '{ desde, hasta, situacionActual, ultimasInspecciones, resumenMensual, consumoMensualCebo, porArea, areasDisponibles }' })
+  @ApiResponse({ status: 400, description: 'Período, cliente, sede o área inválidos (errors señala el campo)' })
+  async drt(@Query() filtro: EstadisticasDrtQueryDto): Promise<EstadisticasDrtResponse> {
+    return this.obtenerEstadisticasDrt.ejecutar(filtro);
+  }
 
   @Get('clientes/:id/resumen')
   @Roles('ADMINISTRADOR', 'SUPERVISOR')

@@ -41,7 +41,7 @@ function datosBase(extra: Partial<DatosInformePdf> = {}): DatosInformePdf {
   return {
     documento: { id: 'd1', tipo: 'INFORME', codigo: 'INFORME-QA001-001-2026', numeroCorrelativo: 1, estado: 'APROBADO', fecha: '2026-11-24' },
     empresa: { razonSocial: null, ruc: null, direccion: null, telefono: null },
-    director: { nombre: 'Ing. Carlos Medina Ruiz', cip: '84512', firma: null },
+    director: { nombre: 'Ing. Director Demo', cip: '84512', firma: null },
     cliente: {
       razonSocial: 'Cliente Prueba 001 S.A.',
       ruc: '20000000001',
@@ -66,17 +66,19 @@ function datosBase(extra: Partial<DatosInformePdf> = {}): DatosInformePdf {
         frecuencia: 'MENSUAL',
         areaTotalM2: 5000,
         areaTratarM2: 3500,
-        insumos: [
-          { producto: 'Cipermetrina 25%', principioActivo: 'Cipermetrina', registroDigesa: 'RD-1425-2024/DIGESA/SA', concentracion: '25% p/v', presentacion: 'LIQUIDO' },
-        ],
         equipos: ['Nebulizadora ULV Vector Fog C-150 (EQ-NEB-001)'],
       },
     ],
-    personal: [{ nombre: 'Juan Perez Gomez', cargo: 'Técnico Operador' }],
+    insumos: [
+      { producto: 'Cipermetrina 25%', principioActivo: 'Cipermetrina', registroDigesa: 'RD-1425-2024/DIGESA/SA', concentracion: '25% p/v', presentacion: 'LIQUIDO' },
+    ],
+    personal: [{ nombre: 'Juan Perez Gomez', cargo: 'TECNICO_OPERADOR' }],
+    observaciones: { observaciones: [], recomendaciones: [] },
     inspeccion: null,
     aprobacion: { usuario: 'SUP.UNO', nombre: 'Sara Supervisora Demo', cargo: 'SUPERVISOR', fecha: '2026-11-25T20:30:00.000Z' },
     firmaCliente: null,
     fotos: [],
+    anexos: { conInspeccion: false, insumos: [] },
     ...extra,
   };
 }
@@ -115,7 +117,7 @@ describe('PdfkitInformeRenderer (sección 6.1)', () => {
     expect(texto).toContain('INFORME-QA001-001-2026');
     expect(texto).toContain('Cliente Prueba 001 S.A.');
     expect(texto).toContain('20000000001');
-    expect(texto).toContain('Ing. Carlos Medina Ruiz');
+    expect(texto).toContain('Ing. Director Demo');
     expect(texto).toContain('84512');
     expect(texto).toContain('Logo GAFER');
     expect(texto).toMatch(/Razón social:\s*No configurado/);
@@ -160,9 +162,31 @@ describe('PdfkitInformeRenderer (sección 6.1)', () => {
     expect(texto).toContain('Nebulizadora ULV Vector Fog C-150');
   });
 
+  it('la tabla de insumos trae lote, vencimiento, cantidad y zonas registrados en campo; lo no registrado se marca con — (GAF-108)', async () => {
+    const datos = datosBase({
+      insumos: [
+        {
+          producto: 'Producto Demo 10 EC',
+          principioActivo: 'Activo demo',
+          registroDigesa: 'RD-DEMO-0001',
+          concentracion: '10%',
+          presentacion: 'LIQUIDO',
+          lote: 'L-DEMO-26',
+          vencimiento: '2027-04-30',
+          cantidad: '2.5 L',
+          zonas: 'Almacén',
+        },
+        { producto: 'Producto Demo Sin Campo', principioActivo: 'Activo demo', registroDigesa: 'RD-DEMO-0002', concentracion: '5%', presentacion: 'POLVO' },
+      ],
+    });
+    const texto = (await leer(await renderer.renderizar(datos))).texto.replace(/\s+/g, ' ');
+    expect(texto).toMatch(/Producto Demo 10 EC L-DEMO-26 2027-04-30 RD-DEMO-0001 2.5 L 10% Almacén/);
+    expect(texto).toMatch(/Producto Demo Sin Campo — — RD-DEMO-0002 — 5% —/);
+  });
+
   it('imprime la ficha de seguridad del insumo (categoría OMS, antídoto, reingreso) y marca con — lo que no consta', async () => {
     const datos = datosBase();
-    datos.servicios[0].insumos = [
+    datos.insumos = [
       {
         producto: 'Producto Demo 20 EC',
         principioActivo: 'Ingrediente Demo A',
@@ -202,6 +226,18 @@ describe('PdfkitInformeRenderer (sección 6.1)', () => {
     expect(texto).toContain('Anexo pendiente');
   });
 
+  it('la sección Anexos remite al índice de anexos de los insumos consumidos; sin inspección dice que no se adjuntan (GAF-50)', async () => {
+    const normalizar = async (d: DatosInformePdf) => (await leer(await renderer.renderizar(d))).texto.replace(/\s+/g, ' ');
+    const sinInspeccion = await normalizar(datosBase());
+    expect(sinInspeccion).toContain('Documento sin inspección vinculada: no se adjuntan anexos de insumos.');
+    expect(sinInspeccion).not.toContain('Fichas técnicas de productos — Anexo pendiente');
+
+    const conInspeccion = await normalizar(
+      datosBase({ anexos: { conInspeccion: true, insumos: [{ producto: 'P', registroDigesa: 'R', claves: { FICHA_TECNICA: 'f', HOJA_MSDS: null, RESOLUCION: null } }] } }),
+    );
+    expect(conInspeccion).toContain('Fichas técnicas, hojas de seguridad (MSDS) y resoluciones DIGESA de los insumos consumidos: se adjuntan al final, según el índice de anexos.');
+  });
+
   it('el Supervisor de Operaciones aparece con nombre, rol y fecha/hora de aprobación en hora de Lima (GAF-55)', async () => {
     const { texto } = await leer(await renderer.renderizar(datosBase()));
     expect(texto).toContain('Sara Supervisora Demo');
@@ -217,14 +253,14 @@ describe('PdfkitInformeRenderer (sección 6.1)', () => {
   });
 
   it('estampa la firma del Director Técnico y la del responsable del cliente cuando existen (GAF-55)', async () => {
-    const solo = datosBase({ director: { nombre: 'Ing. Carlos Medina Ruiz', cip: '84512', firma: png1x1() } });
+    const solo = datosBase({ director: { nombre: 'Ing. Director Demo', cip: '84512', firma: png1x1() } });
     const pdfDirector = await renderer.renderizar(solo);
     expect(await contarImagenes(pdfDirector)).toBe(1);
     const textoDirector = (await leer(pdfDirector)).texto;
     expect(textoDirector).not.toContain('Firma del Director Técnico no configurada');
     expect(textoDirector).toContain('Responsable no disponible');
 
-    const ambas = datosBase({ director: { nombre: 'Ing. Carlos Medina Ruiz', cip: '84512', firma: png1x1() }, firmaCliente: png1x1() });
+    const ambas = datosBase({ director: { nombre: 'Ing. Director Demo', cip: '84512', firma: png1x1() }, firmaCliente: png1x1() });
     const pdfAmbas = await renderer.renderizar(ambas);
     expect(await contarImagenes(pdfAmbas)).toBe(2);
     expect((await leer(pdfAmbas)).texto).not.toContain('Responsable no disponible');
@@ -234,6 +270,29 @@ describe('PdfkitInformeRenderer (sección 6.1)', () => {
     const pdf = await renderer.renderizar(datosBase({ firmaCliente: Buffer.from('no es una imagen') }));
     expect(await contarImagenes(pdf)).toBe(0);
     expect((await leer(pdf)).texto).toContain('Responsable no disponible');
+  });
+
+  it('la sección 6 imprime las observaciones y recomendaciones registradas en la inspección (GAF-109)', async () => {
+    const datos = datosBase({
+      observaciones: { observaciones: ['Acceso normal a las zonas (demo)', 'Nota libre del técnico'], recomendaciones: ['Mantener orden en almacén'] },
+    });
+    const texto = (await leer(await renderer.renderizar(datos))).texto.replace(/\s+/g, ' ');
+    const inicio = texto.indexOf('6. Observaciones y recomendaciones');
+    const fin = texto.indexOf('7. Fotografías');
+    const seccion = texto.slice(inicio, fin);
+    expect(seccion).toContain('Acceso normal a las zonas (demo)');
+    expect(seccion).toContain('Nota libre del técnico');
+    expect(seccion).toContain('Recomendaciones');
+    expect(seccion).toContain('Mantener orden en almacén');
+    expect(seccion).not.toContain('Sin información registrada');
+    expect(seccion).not.toContain('Observaciones técnicas y recomendaciones al cliente');
+  });
+
+  it('la sección 6 sin textos registrados dice que no hay información, sin texto de relleno (GAF-109)', async () => {
+    const texto = (await leer(await renderer.renderizar(datosBase()))).texto.replace(/\s+/g, ' ');
+    const seccion = texto.slice(texto.indexOf('6. Observaciones y recomendaciones'), texto.indexOf('7. Fotografías'));
+    expect(seccion).toContain('Sin información registrada.');
+    expect(seccion).not.toContain('Observaciones técnicas y recomendaciones al cliente');
   });
 
   it('las secciones sin datos dicen que no hay información en vez de quedar vacías', async () => {
@@ -250,7 +309,7 @@ describe('PdfkitInformeRenderer (sección 6.1)', () => {
       presentacion: 'LIQUIDO',
     }));
     const datos = datosBase();
-    datos.servicios[0].insumos = muchos;
+    datos.insumos = muchos;
     const { texto, paginas } = await leer(await renderer.renderizar(datos));
     expect(paginas).toBeGreaterThan(1);
     for (let p = 1; p <= paginas; p++) expect(texto).toContain(`Página ${p} de ${paginas}`);
@@ -264,6 +323,17 @@ describe('PdfkitInformeRenderer (sección 6.1)', () => {
     expect(con.paginas).toBeGreaterThanOrEqual(sin.paginas + 2);
     expect(con.texto).toContain('Foto 5');
     expect(con.texto).toContain('2026-11-24 05:30');
+  });
+
+  it('GAF-39: si alguna foto no llegó al servidor, la sección 7 lo dice ("foto pendiente") en vez de omitirla en silencio', async () => {
+    const sin = await leer(await renderer.renderizar(datosBase()));
+    expect(sin.texto).not.toContain('foto pendiente');
+    const una = await leer(await renderer.renderizar(datosBase({ fotosPendientes: 1 })));
+    expect(una.texto).toContain('1 foto pendiente');
+    const fotos = [{ imagen: png1x1(), fecha: '2026-11-24', hora: '10:00' }];
+    const varias = await leer(await renderer.renderizar(datosBase({ fotos, fotosPendientes: 3 })));
+    expect(varias.texto).toContain('3 fotos pendientes');
+    expect(varias.texto).toContain('Foto 1');
   });
 
   it('una foto corrupta no tumba el PDF: queda un aviso en su lugar', async () => {

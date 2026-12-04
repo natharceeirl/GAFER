@@ -303,6 +303,17 @@
   gap: 12px 24px;
 }
 
+/* GAF-63: botón para generar el Reporte de Inspección de Roedores de la sede. */
+.mapa-reporte {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.mapa-reporte .mapa-aviso {
+  margin: 0;
+}
+
 .mapa-vacio,
 .mapa-nuevo-plano {
   display: grid;

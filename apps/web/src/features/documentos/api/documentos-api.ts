@@ -1,4 +1,4 @@
-import type { EstadoDocumento } from '@gafer/contracts';
+import type { CrearReporteRoedores, EstadoDocumento, ReporteRoedoresCreado } from '@gafer/contracts';
 import { apiFetch, apiFetchBlob } from '../../../shared/api/http-client';
 import {
   detalleDeApi,
@@ -38,4 +38,22 @@ export async function solicitarPdf(id: string): Promise<void> {
 
 export function descargarPdf(id: string): Promise<Blob> {
   return apiFetchBlob(`${RUTA}/${id}/pdf`);
+}
+
+/** GAF-51: solo el Administrador; el motivo es obligatorio. */
+export async function reabrirDocumento(id: string, motivo: string): Promise<void> {
+  await apiFetch(`${RUTA}/${id}/reabrir`, { metodo: 'POST', cuerpo: { motivo: motivo.trim() } });
+}
+
+/**
+ * GAF-63: Reporte de Inspección de Roedores de una sede (proyecto). Sin visita, el servidor toma la última con
+ * estaciones registradas. Queda en revisión; su PDF se genera al aprobarlo.
+ */
+export function crearReporteRoedores(datos: CrearReporteRoedores): Promise<ReporteRoedoresCreado> {
+  return apiFetch<ReporteRoedoresCreado>(`${RUTA}/reportes-roedores`, { metodo: 'POST', cuerpo: datos });
+}
+
+/** GAF-51: PDF de una versión anterior del documento. */
+export function descargarPdfVersion(id: string, version: number): Promise<Blob> {
+  return apiFetchBlob(`${RUTA}/${id}/pdf/versiones/${version}`);
 }

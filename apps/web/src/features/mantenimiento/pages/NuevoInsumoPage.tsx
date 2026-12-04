@@ -117,7 +117,7 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
             type="text"
             value={datos.nombreComercial}
             onChange={(e) => set('nombreComercial', e.target.value)}
-            placeholder="Brodifacoum 0.005% bloque parafinado"
+            placeholder="Ej.: Producto X 10 %"
           />
         </Campo>
         <Campo id="ins-principio" label="Principio activo" error={visibles.principioActivo}>
@@ -126,7 +126,7 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
             type="text"
             value={datos.principioActivo}
             onChange={(e) => set('principioActivo', e.target.value)}
-            placeholder="Brodifacoum"
+            placeholder="Ej.: Principio activo"
           />
         </Campo>
         <Campo id="ins-digesa" label="Registro DIGESA" error={visibles.registroDigesa} ayuda="Registro oficial del producto; no se repite entre insumos.">
@@ -136,7 +136,7 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
             type="text"
             value={datos.registroDigesa}
             onChange={(e) => set('registroDigesa', e.target.value)}
-            placeholder="DIG-2451-SA"
+            placeholder="Ej.: DIG-0000-XX"
           />
         </Campo>
         <Campo id="ins-presentacion" label="Presentación" error={visibles.presentacion}>
@@ -183,7 +183,7 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
             type="text"
             value={datos.proveedor}
             onChange={(e) => set('proveedor', e.target.value)}
-            placeholder="Química Suiza S.A."
+            placeholder="Ej.: Proveedor Demo S.A.C."
           />
         </Campo>
       </Bloque>

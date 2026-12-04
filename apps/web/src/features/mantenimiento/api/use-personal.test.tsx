@@ -20,7 +20,7 @@ const personalApi = (n: number) => ({
   estado: 'ACTIVO',
 });
 
-const datos: DatosPersonal = { dni: '45892312', nombres: 'Marco', apellidos: 'Ipusari', cargo: 'TECNICO_OPERADOR', telefono: '958123456', usuario: '' };
+const datos: DatosPersonal = { dni: '45892312', nombres: 'Marco', apellidos: 'Ponce', cargo: 'TECNICO_OPERADOR', telefono: '958123456', usuario: '' };
 
 const json = (status: number, cuerpo: unknown) => new Response(JSON.stringify(cuerpo), { status, headers: { 'Content-Type': 'application/json' } });
 const llamadas = (metodo: string) => fetchMock.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === metodo);

@@ -24,10 +24,18 @@ import {
   PERSONAL_REPOSITORY,
   PersonalRepository,
 } from '../../mantenimiento/domain/ports/personal.repository';
+import {
+  ActorCierre,
+  INFORME_INSPECCION,
+  InformeInspeccionPort,
+  TRANSACCION_CIERRE,
+  TransaccionCierrePort,
+} from '../domain/ports/informe-inspeccion.port';
+import { DESCUENTO_INVENTARIO, DescuentoInventarioPort } from '../domain/ports/descuento-inventario.port';
 
 export type ConsumoInsumoCommand = ConsumoInsumo;
 
-export type CerrarInspeccionCommand = CerrarInspeccion & { inspeccionId: string };
+export type CerrarInspeccionCommand = CerrarInspeccion & { inspeccionId: string; actor?: ActorCierre };
 
 @Injectable()
 export class CerrarInspeccionUseCase {
@@ -42,6 +50,15 @@ export class CerrarInspeccionUseCase {
     @Optional()
     @Inject(PERSONAL_REPOSITORY)
     private readonly personalRepo?: PersonalRepository,
+    @Optional()
+    @Inject(INFORME_INSPECCION)
+    private readonly informe?: InformeInspeccionPort,
+    @Optional()
+    @Inject(TRANSACCION_CIERRE)
+    private readonly transaccion?: TransaccionCierrePort,
+    @Optional()
+    @Inject(DESCUENTO_INVENTARIO)
+    private readonly inventario?: DescuentoInventarioPort,
   ) {}
 
   async execute(command: CerrarInspeccionCommand): Promise<Inspeccion> {
@@ -73,9 +90,22 @@ export class CerrarInspeccionUseCase {
           unidadMedida: insumoCatalogo.unidadMedida,
           registroDigesa: insumoCatalogo.registroDigesa,
           concentracion: insumoCatalogo.concentracion,
+          // Ficha de seguridad vigente al cierre: el PDF la toma de aquí, no del catálogo actual (GAF-107).
+          categoriaToxicologica: insumoCatalogo.categoriaToxicologica ?? null,
+          antidoto: insumoCatalogo.antidoto ?? null,
+          periodoReingreso: insumoCatalogo.periodoReingreso ?? null,
+          // Claves de los anexos vigentes al cierre (GAF-50): reemplazar el archivo en el catálogo después no cambia
+          // los anexos que lleva el PDF de esta inspección.
+          fichaTecnicaKey: insumoCatalogo.fichaTecnicaKey ?? null,
+          hojaMsdsKey: insumoCatalogo.hojaMsdsKey ?? null,
+          resolucionKey: insumoCatalogo.resolucionKey ?? null,
+          // Lo registrado en campo (GAF-108); lo que no se registró queda nulo.
           dosisAplicada: consumo.dosisAplicada,
           lote: consumo.lote,
+          vencimiento: consumo.vencimiento ?? null,
           cantidadUtilizada: consumo.cantidadUtilizada,
+          unidad: consumo.unidad ?? null,
+          zonas: consumo.zonas ?? null,
           congeladoEn: new Date().toISOString(),
         });
       }
@@ -147,7 +177,22 @@ export class CerrarInspeccionUseCase {
     };
 
     inspeccion.cerrar(snapshotFinal, tecnicosParticipantes);
-    await this.inspeccionRepo.guardar(inspeccion);
+
+    // Cierre e informe para revisión van en la misma transacción: si el informe no se puede emitir, la inspección
+    // sigue abierta y el cierre se puede reintentar; nunca queda una inspección cerrada sin su documento. Un segundo
+    // cierre choca con la actualización condicional del repositorio (409) antes de pedir número.
+    const cerrarYEmitir = async (contexto?: unknown) => {
+      await this.inspeccionRepo.guardar(inspeccion, contexto);
+      if (this.informe) await this.informe.emitirParaInspeccionCerrada(inspeccion.id, command.actor, contexto);
+      // GAF-78: el stock se descuenta en la misma transacción, con lo congelado en el snapshot (y solo la diferencia
+      // si la inspección observada se vuelve a cerrar).
+      if (this.inventario) {
+        const consumos = (command.consumos ?? []).map((c) => ({ insumoId: c.insumoId, lote: c.lote, cantidad: c.cantidadUtilizada, unidad: c.unidad ?? null }));
+        await this.inventario.descontarConsumosDeInspeccion(inspeccion.id, consumos, command.actor, contexto);
+      }
+    };
+    if (this.transaccion) await this.transaccion.ejecutar(cerrarYEmitir);
+    else await cerrarYEmitir();
     return inspeccion;
   }
 
