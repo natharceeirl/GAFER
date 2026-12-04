@@ -33,6 +33,20 @@ Cada uno con tres capas internas: `domain/` (sin framework), `application/` (cas
 | `estadisticas` | 4 | Dashboard y resúmenes de solo lectura |
 | `inventario` | 5 | Stock de insumos — módulo agregado en el análisis de arquitectura, no explícito en la especificación v6 |
 
+## Documentación técnica
+
+Guías de entrega para el equipo técnico en [`docs/tecnica/`](docs/tecnica/README.md):
+
+- [Visión general y componentes](docs/tecnica/README.md)
+- [Desarrollo local](docs/tecnica/desarrollo-local.md)
+- [Despliegue en producción](docs/tecnica/despliegue.md)
+- [Operación: copias, restauración, logs y usuarios](docs/tecnica/operacion.md)
+- [Base de datos y migraciones](docs/tecnica/base-de-datos.md)
+- [Pruebas y CI](docs/tecnica/pruebas.md)
+- [Plantilla de accesos a entregar](docs/tecnica/accesos.md)
+
+Manuales de usuario por rol: [`docs/manuales/`](docs/manuales/README.md).
+
 ## Cómo correr el proyecto
 
 ### 1. Instalación de Dependencias
@@ -88,7 +102,7 @@ Una vez levantada la infraestructura Docker, ejecuta las migraciones para crear 
 # Ejecutar migraciones pendientes (UP)
 pnpm db:migrate
 
-# Revertir última migración en caso de necesidad (DOWN)
+# Revertir TODAS las migraciones en orden inverso (DOWN): deja la base vacía, solo para desarrollo
 pnpm db:rollback
 ```
 *Las migraciones SQL residen en `infra/migrations/` (`NNN_nombre.up.sql` / `.down.sql`, todas idempotentes; `db:migrate` las aplica en orden y `db:rollback` las revierte en orden inverso) y los tipos TypeScript para Kysely en `apps/api/src/database/types.ts`.*
