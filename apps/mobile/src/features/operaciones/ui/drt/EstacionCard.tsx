@@ -10,6 +10,7 @@ import type {
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
 import { ChipGroup, Field, OpcionChip, SelectorFecha, StatusBadge } from '../../../../shared/ui';
+import { erroresPorCampoEstacion } from '../../model/estaciones-drt';
 import { CampoDecimal } from './CampoDecimal';
 
 /** Operaciones sobre una estación. El padre las entrega estables (no cambian entre renders). */
@@ -123,6 +124,11 @@ export const EstacionCard = React.memo(function EstacionCard({
   const bloqueo = bloqueada ? styles.bloqueado : null;
   const estiloInput = [styles.input, bloqueada ? styles.inputBloqueado : null];
 
+  const erroresCampos = useMemo(
+    () => (mensajes.length > 0 ? erroresPorCampoEstacion(est, esPrimera) : {}),
+    [mensajes.length, est, esPrimera],
+  );
+
   return (
     <View testID={`estacion-card-${n}`} style={styles.tarjeta}>
       <View style={styles.cabecera}>
@@ -144,7 +150,7 @@ export const EstacionCard = React.memo(function EstacionCard({
 
       {!esPrimera ? (
         <View>
-          <Field etiqueta="Estado de la estación">
+          <Field etiqueta="Estado de la estación" error={erroresCampos.estado}>
             <ChipGroup
               opciones={OPCIONES_ESTADO}
               valor={est.estado}
@@ -156,7 +162,7 @@ export const EstacionCard = React.memo(function EstacionCard({
           </Field>
           {consumo ? (
             <View style={styles.panelConsumo}>
-              <Field etiqueta="Porcentaje de consumo">
+              <Field etiqueta="Porcentaje de consumo" error={erroresCampos.porcentajeConsumo}>
                 <ChipGroup
                   opciones={OPCIONES_PORCENTAJE}
                   valor={String(est.porcentajeConsumo ?? 0) as PorcentajeTexto}
@@ -211,7 +217,7 @@ export const EstacionCard = React.memo(function EstacionCard({
         </View>
       )}
 
-      <Field etiqueta="Formulación de cebo">
+      <Field etiqueta="Formulación de cebo" error={erroresCampos.tipoCebo}>
         <ChipGroup
           opciones={opcionesCebo as OpcionChip<TipoCeboDrt>[]}
           valor={est.tipoCebo as TipoCeboDrt | undefined}
@@ -223,7 +229,7 @@ export const EstacionCard = React.memo(function EstacionCard({
       </Field>
       <View style={styles.fila}>
         <View style={styles.columna}>
-          <Field etiqueta="Gramos base">
+          <Field etiqueta="Gramos base" error={erroresCampos.cantidadGramos}>
             <CampoDecimal
               testID={`input-gramos-base-estacion-${n}`}
               style={estiloInput}
@@ -237,7 +243,7 @@ export const EstacionCard = React.memo(function EstacionCard({
           </Field>
         </View>
         <View style={styles.columna}>
-          <Field etiqueta="Lote">
+          <Field etiqueta="Lote" error={erroresCampos.lote}>
             <TextInput
               testID={`input-lote-estacion-${n}`}
               style={estiloInput}
@@ -254,13 +260,14 @@ export const EstacionCard = React.memo(function EstacionCard({
         testID={`selector-vencimiento-${n}`}
         label="Vencimiento del cebo"
         valor={est.vencimiento}
+        error={erroresCampos.vencimiento}
         mostrarHoy={false}
         deshabilitado={bloqueada}
         onCambio={(f) => acciones.cambiarDato(n, 'vencimiento', f)}
         onQuitar={() => acciones.cambiarDato(n, 'vencimiento', undefined)}
       />
 
-      <Field etiqueta="Estado físico de la estación">
+      <Field etiqueta="Estado físico de la estación" error={erroresCampos.estadoFisico}>
         <ChipGroup
           opciones={OPCIONES_ESTADO_FISICO}
           valor={est.estadoFisico}
@@ -271,7 +278,7 @@ export const EstacionCard = React.memo(function EstacionCard({
         />
       </Field>
 
-      <Field etiqueta="Tipo de estación">
+      <Field etiqueta="Tipo de estación" error={erroresCampos.tipoEstacion}>
         <ChipGroup
           opciones={OPCIONES_TIPO_ESTACION}
           valor={est.tipoEstacion}

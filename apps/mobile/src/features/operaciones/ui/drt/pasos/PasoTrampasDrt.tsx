@@ -26,7 +26,7 @@ export const PasoTrampasDrt: React.FC<PasoTrampasDrtProps> = ({
 }) => (
   <View style={styles.pasoCuerpo}>
     <Text style={styles.campoEtiqueta}>Tipo de trampa</Text>
-    <View style={styles.chipsContenedor}>
+    <View style={[styles.chipsContenedor, errorDe('tipoTrampa') ? styles.grupoConError : null]}>
       {TipoTrampaDrtSchema.options.map((tt) => {
         const seleccionado = tipoTrampa === tt;
         return (
@@ -46,6 +46,7 @@ export const PasoTrampasDrt: React.FC<PasoTrampasDrtProps> = ({
         );
       })}
     </View>
+    {errorDe('tipoTrampa') ? <Text style={styles.textoErrorCampo}>{errorDe('tipoTrampa')}</Text> : null}
 
     <View style={styles.filaInputs}>
       <View style={styles.columnaInput}>
@@ -62,6 +63,9 @@ export const PasoTrampasDrt: React.FC<PasoTrampasDrtProps> = ({
           keyboardType="number-pad"
           onChangeText={(t) => onCambiarTrampasInstaladas(enteroOVacio(t))}
         />
+        {errorDe('trampasInstaladas') ? (
+          <Text style={styles.textoErrorCampo}>{errorDe('trampasInstaladas')}</Text>
+        ) : null}
       </View>
       <View style={styles.columnaInput}>
         <Text style={styles.campoEtiqueta}>Trampas activadas</Text>
@@ -77,6 +81,9 @@ export const PasoTrampasDrt: React.FC<PasoTrampasDrtProps> = ({
           keyboardType="number-pad"
           onChangeText={(t) => onCambiarTrampasActivadas(enteroOVacio(t))}
         />
+        {errorDe('trampasActivadas') ? (
+          <Text style={styles.textoErrorCampo}>{errorDe('trampasActivadas')}</Text>
+        ) : null}
       </View>
     </View>
   </View>

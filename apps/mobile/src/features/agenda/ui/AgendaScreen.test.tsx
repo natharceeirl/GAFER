@@ -52,6 +52,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     useAgendaStore.getState().reiniciarEstado();
     useBorradorStore.setState({
       borrador: null,
+      borradores: [],
       colaEnvioPendiente: false,
       errorPersistencia: null,
     });
@@ -520,6 +521,42 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     (testRuntime.getByTestId('boton-limpiar-busqueda-sede').props.onPress as () => void)();
     await flushMicrotasks();
     expect(testRuntime.queryByTestId('boton-limpiar-busqueda-sede')).toBeNull();
+  });
+
+  it('al iniciar una segunda visita conserva la primera como borrador activo y muestra "2 servicios en curso" con modal para alternar', async () => {
+    testRuntime.render(AgendaScreen);
+    await flushMicrotasks();
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThanOrEqual(2));
+
+    const [visita1, visita2] = useAgendaStore.getState().items;
+
+    // 1. Atender visita 1 y volver a la agenda (queda pendiente)
+    await (testRuntime.getByTestId(`boton-atender-${visita1.id}`).props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+    await (testRuntime.getByTestId('cabecera-formulario-volver').props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+
+    // 2. Atender visita 2 y volver a la agenda (ahora hay 2 pendientes)
+    await (testRuntime.getByTestId(`boton-atender-${visita2.id}`).props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+    await (testRuntime.getByTestId('cabecera-formulario-volver').props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+
+    expect(useBorradorStore.getState().borradores).toHaveLength(2);
+    expect(testRuntime.getTextContent()).toContain('2 servicios en curso');
+    expect(testRuntime.queryByTestId('boton-ver-borradores')).not.toBeNull();
+    expect(testRuntime.queryByTestId(`boton-continuar-${visita1.id}`)).not.toBeNull();
+    expect(testRuntime.queryByTestId(`boton-continuar-${visita2.id}`)).not.toBeNull();
+
+    // 3. Abrir modal y reanudar visita 1 sin perder visita 2
+    (testRuntime.getByTestId('boton-ver-borradores').props.onPress as () => void)();
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('modal-borradores')).not.toBeNull();
+    (testRuntime.getByTestId(`modal-continuar-${visita1.servicioId}`).props.onPress as () => void)();
+    await flushMicrotasks();
+
+    expect(useBorradorStore.getState().borrador?.servicioId).toBe(visita1.servicioId);
+    expect(useBorradorStore.getState().borradores).toHaveLength(2);
   });
 
   describe('Pestaña CERRADOS (GAF-104: F1, F3, F5, F6, F7)', () => {

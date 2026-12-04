@@ -7,7 +7,12 @@ import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sq
 import { OutboxQueue } from '../../../shared/db/outbox';
 
 function reiniciarStore() {
-  useBorradorStore.setState({ borrador: null, colaEnvioPendiente: false, errorPersistencia: null });
+  useBorradorStore.setState({
+    borrador: null,
+    borradores: [],
+    colaEnvioPendiente: false,
+    errorPersistencia: null,
+  });
 }
 
 describe('useBorradorStore (Mobile)', () => {

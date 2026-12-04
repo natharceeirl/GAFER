@@ -102,6 +102,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     await inicializarBaseDeDatos();
     useBorradorStore.setState({
       borrador: null,
+      borradores: [],
       colaEnvioPendiente: false,
       errorPersistencia: null,
     });
@@ -390,17 +391,52 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     // Salta al primer bloque incompleto (paso 3: insumos).
     expect(testRuntime.queryByTestId('error-bloque-insumos')).not.toBeNull();
 
-    // Ir al paso 5 (condiciones): muestra su error y al editar temperatura se limpia solo ese bloque.
+    // Ir al paso 5 (condiciones): muestra errores en vivo por campo; al llenar los 3 se limpia el bloque.
     irAlPaso(testRuntime, 5);
     expect(testRuntime.queryByTestId('error-bloque-condiciones')).not.toBeNull();
+    expect(testRuntime.getTextContent()).toContain('Falta la temperatura.');
+    expect(testRuntime.getTextContent()).toContain('Falta la humedad.');
     (testRuntime.getByTestId('input-temperatura').props.onChangeText as (t: string) => void)('22');
+    expect(testRuntime.getTextContent()).not.toContain('Falta la temperatura.');
+    expect(testRuntime.getTextContent()).toContain('Falta la humedad.');
+    (testRuntime.getByTestId('input-humedad').props.onChangeText as (t: string) => void)('60');
+    (testRuntime.getByTestId('input-viento').props.onChangeText as (t: string) => void)('10');
     expect(testRuntime.queryByTestId('error-bloque-condiciones')).toBeNull();
 
-    // Al volver al paso 3, el error de insumos sigue hasta editar insumos.
+    // Al volver al paso 3, el error de insumos sigue hasta completar el insumo aplicado.
     irAlPaso(testRuntime, 3);
     expect(testRuntime.queryByTestId('error-bloque-insumos')).not.toBeNull();
-    (testRuntime.getByTestId(`insumo-toggle-aplicado-${INSUMOS_CATALOGO_SEMILLA[1].id}`).props.onPress as () => void)();
+    const idInsumo = INSUMOS_CATALOGO_SEMILLA[1].id;
+    (testRuntime.getByTestId(`insumo-toggle-aplicado-${idInsumo}`).props.onPress as () => void)();
+    (testRuntime.getByTestId(`input-lote-${idInsumo}`).props.onChangeText as (t: string) => void)('L-01');
+    (testRuntime.getByTestId(`input-vencimiento-${idInsumo}-abrir`).props.onPress as () => void)();
+    (testRuntime.getByTestId(`input-cantidad-${idInsumo}`).props.onChangeText as (t: string) => void)('5');
+    (testRuntime.getByTestId(`input-zonas-${idInsumo}`).props.onChangeText as (t: string) => void)('Planta');
     expect(testRuntime.queryByTestId('error-bloque-insumos')).toBeNull();
+  });
+
+  it('muestra la previsualización real de la firma del cliente y permite volver a firmar', async () => {
+    const base = crearFormularioCampo({
+      cliente: { razonSocial: 'Cliente Demo' },
+      sede: { nombre: 'Sede Demo' },
+      servicio: { id: SERVICIO_UUID, tipo: 'DESINSECTACION', requiereCertificado: false },
+      tecnicoNombre: 'Juan Perez',
+      tecnicoId: TECNICO_UUID,
+    });
+    const firmaUri = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    testRuntime.render(FormularioCampoScreen, {
+      onVolver: vi.fn(),
+      formularioInicial: {
+        ...base,
+        firmanteNombre: 'Julio Valdivia',
+        firmanteCargo: 'Jefe de Planta',
+        firma: firmaUri,
+      },
+    });
+    irAlPaso(testRuntime, 8);
+    const preview = testRuntime.getByTestId('preview-firma-cliente');
+    expect((preview.props.source as { uri: string }).uri).toBe(firmaUri);
+    expect(testRuntime.queryByTestId('boton-volver-a-firmar')).not.toBeNull();
   });
 
   it('borrar la firma del cliente pide confirmación y solo la borra al confirmar', async () => {

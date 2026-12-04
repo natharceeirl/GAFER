@@ -535,7 +535,7 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
     );
     if (tieneCamposIncompletos) {
       errores.insumos =
-        'Complete lote, fecha de vencimiento, cantidad (> 0) y zonas tratadas de cada insumo aplicado.';
+        'Complete lote, fecha de vencimiento, cantidad mayor a 0 y zonas tratadas de cada insumo aplicado.';
     } else if (aplicados.some((i) => !esFechaIsoValida(i.vencimiento))) {
       errores.insumos =
         'La fecha de vencimiento de cada insumo aplicado debe ser una fecha válida. Elija la fecha con el selector.';
@@ -597,6 +597,106 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
   }
 
   return errores;
+}
+
+/**
+ * Validación granular por campo exacto para resaltar en vivo cada control faltante
+ * o fuera de rango en todos los pasos del formulario de campo.
+ */
+export function validarCamposCierre(f: FormularioCampo): Record<string, string> {
+  const campos: Record<string, string> = {};
+
+  if (f.personal.length === 0) {
+    campos.personal = 'Agregue al menos un técnico responsable.';
+  }
+
+  if (f.equipos.length === 0) {
+    campos.equipos = 'Seleccione al menos un equipo o herramienta.';
+  }
+
+  const aplicados = f.insumos.filter((i) => i.aplicado);
+  if (aplicados.length === 0) {
+    campos.insumos = 'Marque al menos un insumo aplicado en el servicio.';
+  } else {
+    for (const ins of aplicados) {
+      if (vacio(ins.lote)) {
+        campos[`insumos.${ins.insumoId}.lote`] = 'Falta el número de lote.';
+      }
+      if (vacio(ins.vencimiento)) {
+        campos[`insumos.${ins.insumoId}.vencimiento`] = 'Elija la fecha de vencimiento.';
+      } else if (!esFechaIsoValida(ins.vencimiento)) {
+        campos[`insumos.${ins.insumoId}.vencimiento`] = 'Elija una fecha válida con el selector.';
+      }
+      if (!(Number(ins.cantidad) > 0)) {
+        campos[`insumos.${ins.insumoId}.cantidad`] = 'Ingrese una cantidad mayor a 0.';
+      }
+      if (vacio(ins.zonas)) {
+        campos[`insumos.${ins.insumoId}.zonas`] = 'Indique las zonas tratadas.';
+      }
+    }
+  }
+
+  if (f.metodos.length === 0) {
+    campos.metodos = 'Seleccione al menos un método de aplicación.';
+  }
+
+  if (!numeroEntre(f.temperatura, -20, 60)) {
+    campos['condiciones.temperatura'] = vacio(f.temperatura)
+      ? 'Falta la temperatura.'
+      : 'Debe estar entre -20 y 60 °C.';
+  }
+  if (!numeroEntre(f.humedad, 0, 100)) {
+    campos['condiciones.humedad'] = vacio(f.humedad)
+      ? 'Falta la humedad.'
+      : 'Debe estar entre 0 y 100 %.';
+  }
+  if (!numeroEntre(f.viento, 0, 200)) {
+    campos['condiciones.viento'] = vacio(f.viento)
+      ? 'Falta la velocidad del viento.'
+      : 'Debe estar entre 0 y 200 km/h.';
+  }
+
+  if (vacio(f.estadoGeneral)) {
+    campos['diagnostico.estadoGeneral'] = 'Seleccione el estado general del área.';
+  }
+  if (vacio(f.nivelInfestacion)) {
+    campos['diagnostico.nivelInfestacion'] = 'Seleccione el nivel de infestación.';
+  }
+
+  if (!f.responsableNoDisponible) {
+    if (vacio(f.firmanteNombre)) {
+      campos['conformidad.firmanteNombre'] = 'Ingrese el nombre del contacto.';
+    }
+    if (vacio(f.firmanteCargo)) {
+      campos['conformidad.firmanteCargo'] = 'Ingrese el cargo del contacto.';
+    }
+    if (!esFirmaDataUriValida(f.firma)) {
+      campos['conformidad.firma'] = 'Capture la firma del cliente o marque "Responsable no disponible".';
+    }
+  }
+
+  if (f.requiereCertificado) {
+    if (vacio(f.certificadoNumero)) {
+      campos['certificado.numero'] = 'Ingrese el número de certificado.';
+    }
+    if (vacio(f.certificadoEmision)) {
+      campos['certificado.emision'] = 'Elija la fecha de emisión.';
+    } else if (!esFechaIsoValida(f.certificadoEmision)) {
+      campos['certificado.emision'] = 'Elija una fecha válida con el selector.';
+    }
+    if (vacio(f.certificadoVencimiento)) {
+      campos['certificado.vencimiento'] = 'Elija la fecha de vencimiento.';
+    } else if (!esFechaIsoValida(f.certificadoVencimiento)) {
+      campos['certificado.vencimiento'] = 'Elija una fecha válida con el selector.';
+    } else if (
+      esFechaIsoValida(f.certificadoEmision) &&
+      f.certificadoVencimiento!.trim() <= f.certificadoEmision!.trim()
+    ) {
+      campos['certificado.vencimiento'] = 'Debe ser posterior a la fecha de emisión.';
+    }
+  }
+
+  return campos;
 }
 
 /**

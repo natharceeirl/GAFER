@@ -36,7 +36,7 @@ export const PasoCebosDrt: React.FC<PasoCebosDrtProps> = ({
 }) => (
   <View style={styles.pasoCuerpo}>
     <Text style={styles.campoEtiqueta}>Formulación de cebo</Text>
-    <View style={styles.chipsContenedor}>
+    <View style={[styles.chipsContenedor, errorDe('tipoCebo') ? styles.grupoConError : null]}>
       {TipoCeboDrtSchema.options.map((tc) => {
         const seleccionado = tipoCebo === tc;
         return (
@@ -56,6 +56,7 @@ export const PasoCebosDrt: React.FC<PasoCebosDrtProps> = ({
         );
       })}
     </View>
+    {errorDe('tipoCebo') ? <Text style={styles.textoErrorCampo}>{errorDe('tipoCebo')}</Text> : null}
 
     <View style={styles.filaInputs}>
       <View style={styles.columnaInput}>
@@ -72,6 +73,9 @@ export const PasoCebosDrt: React.FC<PasoCebosDrtProps> = ({
           keyboardType="number-pad"
           onChangeText={(t) => onCambiarCebosInstalados(enteroOVacio(t))}
         />
+        {errorDe('cebosInstalados') ? (
+          <Text style={styles.textoErrorCampo}>{errorDe('cebosInstalados')}</Text>
+        ) : null}
       </View>
       <View style={styles.columnaInput}>
         <Text style={styles.campoEtiqueta}>Consumidos</Text>
@@ -87,6 +91,9 @@ export const PasoCebosDrt: React.FC<PasoCebosDrtProps> = ({
           keyboardType="number-pad"
           onChangeText={(t) => onCambiarCebosConsumidos(enteroOVacio(t))}
         />
+        {errorDe('cebosConsumidos') ? (
+          <Text style={styles.textoErrorCampo}>{errorDe('cebosConsumidos')}</Text>
+        ) : null}
       </View>
       <View style={styles.columnaInput}>
         <Text style={styles.campoEtiqueta}>Repuestos</Text>
@@ -102,6 +109,9 @@ export const PasoCebosDrt: React.FC<PasoCebosDrtProps> = ({
           keyboardType="number-pad"
           onChangeText={(t) => onCambiarCebosRepuestos(enteroOVacio(t))}
         />
+        {errorDe('cebosRepuestos') ? (
+          <Text style={styles.textoErrorCampo}>{errorDe('cebosRepuestos')}</Text>
+        ) : null}
       </View>
     </View>
     {conConsumoEstaciones > 0 ? (

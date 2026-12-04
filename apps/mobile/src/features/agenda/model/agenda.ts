@@ -374,10 +374,18 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         return;
       }
 
+      const borradoresActivos = useBorradorStore.getState().borradores;
+      const idsEnCurso = new Set<string>(
+        borradoresActivos
+          .filter((b) => !b.bloqueada && (!b.usuarioId || b.usuarioId === tecnicoId))
+          .map((b) => b.servicioId),
+      );
+      if (borradorActivo && !borradorActivo.bloqueada && (!borradorActivo.usuarioId || borradorActivo.usuarioId === tecnicoId)) {
+        idsEnCurso.add(borradorActivo.servicioId);
+      }
+
       const visitasConEstado = visitas.map((v) =>
-        borradorActivo &&
-        (!borradorActivo.usuarioId || borradorActivo.usuarioId === tecnicoId) &&
-        v.servicioId === borradorActivo.servicioId
+        idsEnCurso.has(v.servicioId)
           ? { ...v, estadoCampo: 'EN_CURSO' as EstadoCampo }
           : v,
       );

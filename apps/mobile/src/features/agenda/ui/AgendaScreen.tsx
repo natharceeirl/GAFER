@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -90,8 +91,10 @@ export const AgendaScreen: React.FC = () => {
   } = useAgendaStore();
 
   const borrador = useBorradorStore((state) => state.borrador);
+  const borradores = useBorradorStore((state) => state.borradores);
   const resultadosSync = useSincronizacionStore((state) => state.resultados);
   const descartarBorrador = useBorradorStore((state) => state.descartarBorrador);
+  const seleccionarBorrador = useBorradorStore((state) => state.seleccionarBorrador);
   const descargarBorrador = useBorradorStore((state) => state.descargarDeMemoria);
   const errorPersistencia = useBorradorStore((state) => state.errorPersistencia);
   const limpiarErrorPersistencia = useBorradorStore((state) => state.limpiarErrorPersistencia);
@@ -100,6 +103,7 @@ export const AgendaScreen: React.FC = () => {
   const [busquedaSede, setBusquedaSede] = useState('');
   const [filtroTipoServicioSede, setFiltroTipoServicioSede] = useState<TipoServicio | null>(null);
   const [clientesExpandidos, setClientesExpandidos] = useState<Record<string, boolean>>({});
+  const [modalBorradoresVisible, setModalBorradoresVisible] = useState(false);
   const [modoFormularioDrt, setModoFormularioDrt] = useState(false);
   const [modoFormularioCampo, setModoFormularioCampo] = useState(false);
   // Desde dónde se abrió el acta DRT: al volver se regresa a ese mismo lugar.
@@ -209,12 +213,32 @@ export const AgendaScreen: React.FC = () => {
     return () => suscripcion.remove();
   }, [modoFormularioCampo, modoFormularioDrt, modalDetalleVisible, vistaActiva]);
 
+  // Lista consolidada de borradores activos del técnico (evita duplicados si solo vino `borrador`).
+  const borradoresActivos = useMemo(() => {
+    const mapa = new Map<string, NonNullable<typeof borrador>>();
+    for (const b of borradores) {
+      if (!b.bloqueada) mapa.set(b.servicioId, b);
+    }
+    if (borrador && !mapa.has(borrador.servicioId)) {
+      mapa.set(borrador.servicioId, borrador);
+    }
+    return Array.from(mapa.values());
+  }, [borrador, borradores]);
+
+  const idsBorradoresActivos = useMemo(
+    () => new Set(borradoresActivos.map((b) => b.servicioId)),
+    [borradoresActivos],
+  );
+
   // Guarda de cierre de sesión para prevención de pérdida de datos offline
   const handleCerrarSesion = () => {
-    const tieneBorrador = Boolean(borrador);
-    const mensajeAdvertencia = tieneBorrador
-      ? 'Tiene un servicio en curso que aún no se envió; se queda guardado en el teléfono. Sin señal no podrá volver a ingresar hasta tener red. ¿Cerrar sesión?'
-      : 'Sin señal no podrá volver a ingresar hasta tener Wi-Fi o datos móviles. ¿Cerrar sesión?';
+    const cantidadBorradores = borradoresActivos.length;
+    const mensajeAdvertencia =
+      cantidadBorradores > 1
+        ? `Tiene ${cantidadBorradores} servicios en curso que aún no se enviaron; se quedan guardados en el teléfono. Sin señal no podrá volver a ingresar hasta tener red. ¿Cerrar sesión?`
+        : cantidadBorradores === 1
+          ? 'Tiene un servicio en curso que aún no se envió; se queda guardado en el teléfono. Sin señal no podrá volver a ingresar hasta tener red. ¿Cerrar sesión?'
+          : 'Sin señal no podrá volver a ingresar hasta tener Wi-Fi o datos móviles. ¿Cerrar sesión?';
 
     Alert.alert('Cerrar sesión', mensajeAdvertencia, [
       { text: 'Seguir en la app', style: 'cancel' },
@@ -258,19 +282,37 @@ export const AgendaScreen: React.FC = () => {
     }
   };
 
+  const handleContinuarBorrador = (servicioId: string) => {
+    seleccionarBorrador(servicioId);
+    setModalBorradoresVisible(false);
+    const elegido = borradoresActivos.find((b) => b.servicioId === servicioId) ?? borrador;
+    if (elegido?.datosDrt && !elegido.datosCampo) {
+      setOrigenDrt('AGENDA');
+      setModoFormularioDrt(true);
+    } else {
+      setModoFormularioCampo(true);
+    }
+  };
+
   // Descartar borra SOLO el borrador de este teléfono. Lo que ya está en la cola de envío nunca se toca.
-  const handleDescartarBorrador = async () => {
-    if (!borrador) return;
-    const tieneDatos = borrador.datosCampo !== undefined || borrador.datosDrt !== undefined;
+  const handleDescartarBorrador = async (servicioIdEspecifico?: string) => {
+    const objetivo = servicioIdEspecifico
+      ? borradoresActivos.find((b) => b.servicioId === servicioIdEspecifico)
+      : borrador;
+    if (!objetivo) return;
+    const tieneDatos = objetivo.datosCampo !== undefined || objetivo.datosDrt !== undefined;
     let parteFinalizada = false;
     try {
-      parteFinalizada = (await new EnviosServicioRepository().obtener(borrador.servicioId))?.cierre === 'ESPERANDO_SECCIONES';
+      parteFinalizada = (await new EnviosServicioRepository().obtener(objetivo.servicioId))?.cierre === 'ESPERANDO_SECCIONES';
     } catch {
       // Sin acceso al almacenamiento: se avisa igual que se borrará lo no enviado.
     }
 
+    const detalle = objetivo.clienteRazonSocial
+      ? ` (${objetivo.clienteRazonSocial}${objetivo.sedeNombre ? ` · ${objetivo.sedeNombre}` : ''})`
+      : '';
     const mensaje = [
-      'Se borrarán de este teléfono los datos de este servicio que aún no se enviaron. Esta acción no se puede deshacer.',
+      `Se borrarán de este teléfono los datos de este servicio${detalle} que aún no se enviaron. Esta acción no se puede deshacer.`,
       parteFinalizada ? 'Lo que ya finalizó se enviará igual y el servicio se cerrará con eso.' : '',
       tieneDatos ? 'Si desea conservarlos, elija "Finalizar y enviar".' : '',
     ]
@@ -285,10 +327,7 @@ export const AgendaScreen: React.FC = () => {
               text: 'Finalizar y enviar',
               onPress: () => {
                 // Se abre la sección con datos para revisarla y finalizarla desde su propio botón.
-                if (borrador.datosCampo === undefined && borrador.datosDrt !== undefined) {
-                  setOrigenDrt('AGENDA');
-                  setModoFormularioDrt(true);
-                } else setModoFormularioCampo(true);
+                handleContinuarBorrador(objetivo.servicioId);
               },
             },
           ]
@@ -297,7 +336,7 @@ export const AgendaScreen: React.FC = () => {
         text: 'Descartar',
         style: 'destructive' as const,
         onPress: async () => {
-          await descartarBorrador();
+          await descartarBorrador(objetivo.servicioId);
           refrescarServiciosCerrados();
         },
       },
@@ -366,7 +405,7 @@ export const AgendaScreen: React.FC = () => {
     const esTitular = item.tecnicoTitularId === tecnicoId;
     const esAbierta = item.tecnicoTitularId === null;
     const estaCerrado = serviciosCerradosLocal.includes(item.servicioId);
-    const estaEnCurso = !estaCerrado && borrador?.servicioId === item.servicioId;
+    const estaEnCurso = !estaCerrado && idsBorradoresActivos.has(item.servicioId);
 
     return (
       <View style={styles.fichaOrden}>
@@ -428,9 +467,15 @@ export const AgendaScreen: React.FC = () => {
               <Text style={styles.textoEnCurso}>✔ Servicio cerrado</Text>
             </View>
           ) : estaEnCurso ? (
-            <View style={styles.badgeEnCurso}>
-              <Text style={styles.textoEnCurso}>● En atención</Text>
-            </View>
+            <TouchableOpacity
+              testID={`boton-continuar-${item.id}`}
+              style={styles.badgeEnCurso}
+              onPress={() => handleContinuarBorrador(item.servicioId)}
+              accessibilityRole="button"
+              accessibilityLabel={`Continuar servicio en curso de ${item.sedeNombre}`}
+            >
+              <Text style={styles.textoEnCurso}>● En atención · Continuar ›</Text>
+            </TouchableOpacity>
           ) : (
             <Button
               testID={`boton-atender-${item.id}`}
@@ -505,14 +550,19 @@ export const AgendaScreen: React.FC = () => {
                         </View>
                       );
                     }
-                    const enAtencion = borrador?.servicioId === servicio.servicioId;
+                    const enAtencion = idsBorradoresActivos.has(servicio.servicioId);
                     if (enAtencion) {
                       return (
-                        <View key={servicio.servicioId} style={styles.badgeEnCurso}>
+                        <TouchableOpacity
+                          key={servicio.servicioId}
+                          style={styles.badgeEnCurso}
+                          onPress={() => handleContinuarBorrador(servicio.servicioId)}
+                          accessibilityRole="button"
+                        >
                           <Text style={styles.textoEnCurso}>
-                            ● En atención: {etiquetaTipoServicio(servicio.tipoServicio)}
+                            ● En atención: {etiquetaTipoServicio(servicio.tipoServicio)} · Continuar ›
                           </Text>
-                        </View>
+                        </TouchableOpacity>
                       );
                     }
                     return (
@@ -693,29 +743,31 @@ export const AgendaScreen: React.FC = () => {
 
       <BarraSincronizacion />
 
-      {/* Placa de servicio en curso */}
+      {/* Placa compacta de servicio(s) en curso */}
       {borrador ? (
         <View style={styles.placaInspeccionActiva}>
-          <TouchableOpacity
-            style={styles.placaInspeccionInfo}
-            onPress={() => setModoFormularioCampo(true)}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Continuar el servicio en curso"
-          >
-            <View style={styles.indicadorEnServicio}>
-              <View style={styles.puntoVerdeActivo} />
-              <Text style={styles.indicadorTexto}>Servicio en curso · toque para continuar</Text>
-            </View>
-            <Text style={styles.placaClienteTexto} numberOfLines={1}>
-              {borrador.clienteRazonSocial || 'Atención en sede'}
-              {borrador.sedeNombre ? ` · ${borrador.sedeNombre}` : ''}
-            </Text>
-            <Text style={styles.placaDetalleTexto} numberOfLines={1}>
-              {borrador.servicioTipo || 'Inspección de saneamiento'}
-              {borrador.numeroOrden ? ` · ${borrador.numeroOrden}` : ''}
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.placaFilaSuperior}>
+            <TouchableOpacity
+              style={styles.placaInspeccionInfo}
+              onPress={() => setModoFormularioCampo(true)}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Continuar el servicio en curso"
+            >
+              <View style={styles.indicadorEnServicio}>
+                <View style={styles.puntoVerdeActivo} />
+                <Text style={styles.indicadorTexto} numberOfLines={1}>
+                  {borradoresActivos.length > 1
+                    ? `${borradoresActivos.length} servicios en curso`
+                    : 'En curso'}
+                </Text>
+              </View>
+              <Text style={styles.placaClienteTexto} numberOfLines={1}>
+                {borrador.clienteRazonSocial || 'Atención en sede'}
+                {borrador.sedeNombre ? ` · ${borrador.sedeNombre}` : ''}
+              </Text>
+            </TouchableOpacity>
+          </View>
           <View style={styles.placaBotones}>
             <TouchableOpacity
               testID="boton-abrir-formulario-campo"
@@ -726,6 +778,19 @@ export const AgendaScreen: React.FC = () => {
             >
               <Text style={styles.textoBotonAbrirActaDrt}>Continuar servicio</Text>
             </TouchableOpacity>
+            {borradoresActivos.length > 1 ? (
+              <TouchableOpacity
+                testID="boton-ver-borradores"
+                onPress={() => setModalBorradoresVisible(true)}
+                style={styles.botonVerBorradores}
+                accessibilityRole="button"
+                accessibilityLabel={`Ver los ${borradoresActivos.length} servicios en curso`}
+              >
+                <Text style={styles.textoBotonVerBorradores}>
+                  Ver todos ({borradoresActivos.length})
+                </Text>
+              </TouchableOpacity>
+            ) : null}
             {borrador.datosDrt && (!borrador.datosCampo || borrador.bloqueada) ? (
               <TouchableOpacity
                 testID="boton-abrir-acta-drt"
@@ -746,15 +811,17 @@ export const AgendaScreen: React.FC = () => {
                 </Text>
               </TouchableOpacity>
             ) : null}
-            <TouchableOpacity
-              testID="boton-descartar-borrador"
-              onPress={handleDescartarBorrador}
-              style={styles.botonConcluir}
-              accessibilityRole="button"
-              accessibilityLabel="Descartar borrador del servicio activo"
-            >
-              <Text style={styles.textoBotonConcluir}>Descartar borrador</Text>
-            </TouchableOpacity>
+            {borradoresActivos.length <= 1 ? (
+              <TouchableOpacity
+                testID="boton-descartar-borrador"
+                onPress={() => handleDescartarBorrador()}
+                style={styles.botonConcluir}
+                accessibilityRole="button"
+                accessibilityLabel="Descartar borrador del servicio activo"
+              >
+                <Text style={styles.textoBotonConcluir}>Descartar borrador</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         </View>
       ) : null}
@@ -1009,6 +1076,65 @@ export const AgendaScreen: React.FC = () => {
         )}
       </SafeAreaView>
 
+      {/* Modal de múltiples borradores en curso */}
+      <Modal
+        visible={modalBorradoresVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setModalBorradoresVisible(false)}
+      >
+        <View style={styles.modalBorradoresFondo}>
+          <View style={styles.modalBorradoresHoja} testID="modal-borradores">
+            <View style={styles.modalBorradoresCabecera}>
+              <Text style={styles.modalBorradoresTitulo}>
+                Servicios en curso ({borradoresActivos.length})
+              </Text>
+              <TouchableOpacity
+                testID="boton-cerrar-modal-borradores"
+                style={styles.modalBorradoresCerrar}
+                onPress={() => setModalBorradoresVisible(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Cerrar lista de servicios en curso"
+              >
+                <Text style={styles.modalBorradoresCerrarTexto}>Cerrar</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={styles.modalBorradoresLista}>
+              {borradoresActivos.map((item) => (
+                <View key={item.servicioId} style={styles.modalBorradorItem}>
+                  <Text style={styles.placaClienteTexto} numberOfLines={1}>
+                    {item.clienteRazonSocial || 'Atención en sede'}
+                    {item.sedeNombre ? ` · ${item.sedeNombre}` : ''}
+                  </Text>
+                  <Text style={styles.placaDetalleTexto} numberOfLines={1}>
+                    {item.servicioTipo || 'Inspección de saneamiento'}
+                    {item.actualizadoEn ? ` · ${horaCorta(item.actualizadoEn)}` : ''}
+                  </Text>
+                  <View style={styles.modalBorradorAcciones}>
+                    <TouchableOpacity
+                      testID={`modal-continuar-${item.servicioId}`}
+                      style={styles.botonAbrirActaDrt}
+                      onPress={() => handleContinuarBorrador(item.servicioId)}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.textoBotonAbrirActaDrt}>Continuar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      testID={`modal-descartar-${item.servicioId}`}
+                      style={styles.botonConcluir}
+                      onPress={() => handleDescartarBorrador(item.servicioId)}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.textoBotonConcluir}>Descartar</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
       {/* Modal de Detalle de Servicio Cerrado y Solicitud de Corrección (GAF-104) */}
       <DetalleServicioCerradoModal
         visible={modalDetalleVisible}
@@ -1082,19 +1208,88 @@ const styles = StyleSheet.create({
     backgroundColor: TOKENS.panelRaised,
     borderBottomWidth: 1.5,
     borderBottomColor: TOKENS.ruleStrong,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 6,
+  },
+  placaFilaSuperior: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   placaInspeccionInfo: {
-    minHeight: TOKENS.toque,
+    flex: 1,
     justifyContent: 'center',
-    marginBottom: 8,
   },
   placaBotones: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
     alignItems: 'center',
+  },
+  botonVerBorradores: {
+    backgroundColor: TOKENS.panel,
+    borderWidth: 1.5,
+    borderColor: TOKENS.marca,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: TOKENS.radiusSm,
+  },
+  textoBotonVerBorradores: {
+    color: TOKENS.marca,
+    fontSize: 13,
+    ...fuente('800'),
+  },
+  modalBorradoresFondo: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 17, 16, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalBorradoresHoja: {
+    backgroundColor: TOKENS.panel,
+    borderTopLeftRadius: TOKENS.radius,
+    borderTopRightRadius: TOKENS.radius,
+    maxHeight: '75%',
+    paddingBottom: 16,
+  },
+  modalBorradoresCabecera: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1.5,
+    borderBottomColor: TOKENS.rule,
+  },
+  modalBorradoresTitulo: {
+    fontSize: TOKENS.fs.destacado,
+    ...fuente('900'),
+    color: TOKENS.ink,
+  },
+  modalBorradoresCerrar: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+  },
+  modalBorradoresCerrarTexto: {
+    fontSize: TOKENS.fs.cuerpo,
+    ...fuente('800'),
+    color: TOKENS.marca,
+  },
+  modalBorradoresLista: {
+    paddingHorizontal: 16,
+  },
+  modalBorradorItem: {
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: TOKENS.rule,
+    gap: 6,
+  },
+  modalBorradorAcciones: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 4,
   },
   indicadorEnServicio: {
     flexDirection: 'row',
@@ -1126,30 +1321,30 @@ const styles = StyleSheet.create({
   },
   botonAbrirActaDrt: {
     backgroundColor: TOKENS.marca,
-    minHeight: TOKENS.toque,
-    paddingHorizontal: 14,
+    minHeight: 44,
+    paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: TOKENS.radiusSm,
   },
   textoBotonAbrirActaDrt: {
     color: TOKENS.sobreColor,
-    fontSize: 14,
+    fontSize: 13,
     ...fuente('800'),
   },
   botonConcluir: {
     backgroundColor: TOKENS.panel,
     borderWidth: 1.5,
     borderColor: TOKENS.ruleStrong,
-    minHeight: TOKENS.toque,
-    paddingHorizontal: 14,
+    minHeight: 44,
+    paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: TOKENS.radiusSm,
   },
   textoBotonConcluir: {
     color: TOKENS.ink,
-    fontSize: 14,
+    fontSize: 13,
     ...fuente('800'),
   },
   alertaMensaje: {

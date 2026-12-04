@@ -431,6 +431,55 @@ export function validarEstacionesPlanilla(
 }
 
 /**
+ * Devuelve los errores por campo exacto de una estación individual para resaltar
+ * cada input/selector dentro de `EstacionCard` en lenguaje claro de campo.
+ */
+export function erroresPorCampoEstacion(
+  est: ItemEstacionPlanilla,
+  esPrimeraVisita = false,
+): Record<string, string> {
+  const campos: Record<string, string> = {};
+
+  if (!est.tipoCebo || est.tipoCebo.trim() === '') {
+    campos.tipoCebo = 'Seleccione el tipo de cebo.';
+  }
+  if (!est.cantidadGramos || est.cantidadGramos <= 0) {
+    campos.cantidadGramos = 'Ingrese una cantidad mayor a 0 g.';
+  }
+  if (!est.lote || est.lote.trim() === '') {
+    campos.lote = 'Ingrese el número de lote.';
+  }
+  if (!est.vencimiento || !/^\d{4}-\d{2}-\d{2}$/.test(est.vencimiento)) {
+    campos.vencimiento = 'Elija la fecha de vencimiento con el selector.';
+  }
+  if (est.esInstalacion && !est.tipoEstacion) {
+    campos.tipoEstacion = 'Seleccione el tipo de estación instalada.';
+  }
+  if (!est.estadoFisico) {
+    campos.estadoFisico = 'Indique el estado físico de la estación.';
+  }
+  if (est.estadoFisico === 'MALAS_CONDICIONES' && (!est.observaciones || est.observaciones.trim() === '')) {
+    campos.observaciones = 'Detalle el daño físico encontrado.';
+  }
+  if ((est.estado === 'SIN_ACCESO' || est.estado === 'EXTRAVIADA') && (!est.observaciones || est.observaciones.trim() === '')) {
+    campos.observaciones =
+      est.estado === 'SIN_ACCESO'
+        ? 'Indique el motivo de falta de acceso.'
+        : 'Indique el detalle de la estación extraviada.';
+  }
+  if (!esPrimeraVisita) {
+    if (est.estado === 'CON_CONSUMO' && est.huboConsumo === false) {
+      campos.estado = 'Confirme el consumo de cebo o cambie el estado.';
+    }
+    if (est.huboConsumo && (est.porcentajeConsumo === undefined || !PORCENTAJES_CON_CONSUMO.includes(est.porcentajeConsumo))) {
+      campos.porcentajeConsumo = 'Seleccione un porcentaje de consumo (25, 50, 75 o 100 %).';
+    }
+  }
+
+  return campos;
+}
+
+/**
  * Construye y valida el payload canónico `REGISTRO_ESTACION` (§5.1 / Mapa Murino).
  *
  * - `huboConsumo` y `colorIcono` se derivan de una única fuente de verdad (en instalación siempre sin consumo / VERDE).

@@ -100,6 +100,19 @@ export const pasosDrtStyles = StyleSheet.create({
     borderColor: TOKENS.rojo,
     borderWidth: 2,
   },
+  grupoConError: {
+    borderColor: TOKENS.rojo,
+    borderWidth: 1.5,
+    borderRadius: TOKENS.radius,
+    padding: TOKENS.esp.xs,
+    backgroundColor: TOKENS.rojoInk,
+  },
+  textoErrorCampo: {
+    fontSize: TOKENS.fs.etiqueta,
+    ...fuente('700'),
+    color: TOKENS.rojo,
+    marginTop: 4,
+  },
   controlBloqueado: {
     opacity: 0.55,
   },

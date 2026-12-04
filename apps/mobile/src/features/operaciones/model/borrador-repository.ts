@@ -974,6 +974,27 @@ export class BorradorRepository {
   }
 
   /**
+   * Lista todos los borradores activos (no bloqueados/cerrados) DEL USUARIO indicado,
+   * ordenados del más reciente al más antiguo. Permite trabajar múltiples servicios
+   * pendientes sin perder ninguno al alternar entre visitas.
+   */
+  async listarActivos(usuarioId: string): Promise<BorradorInspeccion[]> {
+    if (!usuarioId) {
+      return [];
+    }
+
+    const db = this.getDb();
+    const filas = await db.getAllAsync<FilaBorradorDb>(
+      `SELECT * FROM borradores_inspeccion
+       WHERE usuario_id = ? AND sync_status NOT IN ('LOCKED', 'CLOSED')
+       ORDER BY actualizado_en DESC;`,
+      [usuarioId],
+    );
+
+    return filas.map((f) => this.mapearFilaABorrador(f)).filter((b) => !b.bloqueada);
+  }
+
+  /**
    * Recupera el borrador más reciente DEL USUARIO indicado (para reanudar trabajo tras
    * reiniciar la app). Nunca devuelve borradores de otro técnico: en un celular compartido,
    * el técnico B no debe ver el cliente, la sede ni las notas del técnico A.

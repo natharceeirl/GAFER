@@ -513,8 +513,13 @@ export function createReactNativeMock() {
       },
     }),
     TextInput: makeHost('TextInput'),
+    Image: makeHost('Image'),
     ActivityIndicator: makeHost('ActivityIndicator'),
     KeyboardAvoidingView: makeHost('KeyboardAvoidingView'),
+    Keyboard: {
+      addListener: vi.fn(() => ({ remove: vi.fn() })),
+      dismiss: vi.fn(),
+    },
     Modal: (props: Record<string, unknown>) =>
       props.visible === false ? null : { type: 'Modal', props },
     FlatList,

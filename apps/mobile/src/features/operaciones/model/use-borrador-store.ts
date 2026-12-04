@@ -54,6 +54,8 @@ export const MENSAJE_ERROR_PERSISTENCIA =
 
 interface BorradorStore {
   borrador: BorradorInspeccion | null;
+  /** Todos los borradores activos del técnico en este dispositivo (más reciente primero). */
+  borradores: BorradorInspeccion[];
   colaEnvioPendiente: boolean;
   /** Último error al escribir en SQLite; null si la última escritura fue exitosa. */
   errorPersistencia: string | null;
@@ -116,8 +118,12 @@ interface BorradorStore {
    */
   restaurarActivoDeUsuario: (
     usuarioId: string,
-    repo?: Pick<BorradorRepository, 'obtenerActivo'>,
+    repo?: Pick<BorradorRepository, 'obtenerActivo'> & Partial<Pick<BorradorRepository, 'listarActivos'>>,
   ) => Promise<BorradorInspeccion | null>;
+  /** Cambia el borrador enfocado a otro de los borradores activos sin perder el anterior. */
+  seleccionarBorrador: (servicioId: string) => boolean;
+  /** Elimina un borrador específico del disco y de la lista de activos. */
+  eliminarBorrador: (servicioId: string) => Promise<void>;
   /**
    * Quita el borrador de la pantalla sin borrarlo del disco (al cerrar sesión).
    * El borrador vuelve a aparecer cuando su dueño inicia sesión otra vez.
@@ -130,7 +136,7 @@ interface BorradorStore {
    * envío no se toca. Si otra sección del servicio ya se finalizó, el servicio queda para cerrarse con lo enviado.
    * Devuelve false si no se pudo borrar del disco.
    */
-  descartarBorrador: () => Promise<boolean>;
+  descartarBorrador: (servicioId?: string) => Promise<boolean>;
   limpiarErrorPersistencia: () => void;
 }
 
@@ -139,10 +145,34 @@ function describirError(error: unknown): string {
   return `${MENSAJE_ERROR_PERSISTENCIA} (${detalle})`;
 }
 
+function upsertBorradorEnLista(
+  lista: BorradorInspeccion[],
+  item: BorradorInspeccion,
+): BorradorInspeccion[] {
+  if (item.bloqueada) {
+    return quitarBorradorDeLista(lista, item.servicioId, item.usuarioId);
+  }
+  const filtrada = lista.filter(
+    (b) => !(b.servicioId === item.servicioId && (b.usuarioId ?? '') === (item.usuarioId ?? '')),
+  );
+  return [item, ...filtrada];
+}
+
+function quitarBorradorDeLista(
+  lista: BorradorInspeccion[],
+  servicioId: string,
+  usuarioId?: string,
+): BorradorInspeccion[] {
+  return lista.filter(
+    (b) => !(b.servicioId === servicioId && (usuarioId === undefined || (b.usuarioId ?? '') === (usuarioId ?? ''))),
+  );
+}
+
 let revisionEstado = 0;
 
 export const useBorradorStore = create<BorradorStore>((set, get) => ({
   borrador: null,
+  borradores: [],
   colaEnvioPendiente: false,
   errorPersistencia: null,
   revisionRemota: 0,
@@ -153,7 +183,12 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
       const repo = new BorradorRepository();
       const persistido = await repo.guardar(servicioId, metadata, observacionesIniciales);
       revisionEstado += 1;
-      set({ borrador: persistido, colaEnvioPendiente: false, errorPersistencia: null });
+      set((state) => ({
+        borrador: persistido,
+        borradores: upsertBorradorEnLista(state.borradores, persistido),
+        colaEnvioPendiente: false,
+        errorPersistencia: null,
+      }));
       return true;
     } catch (error) {
       set({ errorPersistencia: describirError(error) });
@@ -176,15 +211,23 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     }
 
     revisionEstado += 1;
-    set((state) => ({
-      // Si mientras se guardaba se cambió de borrador, no se mezclan los datos.
-      borrador:
+    set((state) => {
+      const actualizado =
         state.borrador?.servicioId === actual.servicioId &&
         state.borrador?.usuarioId === actual.usuarioId
           ? { ...state.borrador, observaciones }
-          : state.borrador,
-      errorPersistencia: null,
-    }));
+          : state.borrador;
+      return {
+        // Si mientras se guardaba se cambió de borrador, no se mezclan los datos.
+        borrador: actualizado,
+        borradores: state.borradores.map((b) =>
+          b.servicioId === actual.servicioId && b.usuarioId === actual.usuarioId
+            ? { ...b, observaciones }
+            : b,
+        ),
+        errorPersistencia: null,
+      };
+    });
     return true;
   },
 
@@ -200,7 +243,11 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
       if (revisionEstado !== revisionPropia) {
         return true;
       }
-      set({ borrador: persistido, errorPersistencia: null });
+      set((state) => ({
+        borrador: persistido,
+        borradores: upsertBorradorEnLista(state.borradores, persistido),
+        errorPersistencia: null,
+      }));
       return true;
     } catch (error) {
       set({ errorPersistencia: describirError(error) });
@@ -220,7 +267,11 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
       if (revisionEstado !== revisionPropia) {
         return true;
       }
-      set({ borrador: persistido, errorPersistencia: null });
+      set((state) => ({
+        borrador: persistido,
+        borradores: upsertBorradorEnLista(state.borradores, persistido),
+        errorPersistencia: null,
+      }));
       return true;
     } catch (error) {
       set({ errorPersistencia: describirError(error) });
@@ -239,7 +290,11 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
       if (revisionEstado !== revisionPropia) {
         return true;
       }
-      set({ borrador: persistido, errorPersistencia: null });
+      set((state) => ({
+        borrador: persistido,
+        borradores: upsertBorradorEnLista(state.borradores, persistido),
+        errorPersistencia: null,
+      }));
       return true;
     } catch (error) {
       set({ errorPersistencia: describirError(error) });
@@ -266,6 +321,7 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
             (state.borrador.usuarioId ?? '') === (usuarioId ?? ''))
             ? fusionado
             : state.borrador,
+        borradores: upsertBorradorEnLista(state.borradores, fusionado),
         errorPersistencia: null,
         revisionRemota: state.revisionRemota + 1,
       }));
@@ -283,6 +339,9 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
       await repo.marcarBloqueada(servicioId, opciones);
       const actual = get().borrador;
       if (!actual || actual.servicioId !== servicioId) {
+        set((state) => ({
+          borradores: quitarBorradorDeLista(state.borradores, servicioId),
+        }));
         return true;
       }
       const actualizado = await repo.obtenerPorServicioId(servicioId, actual.usuarioId);
@@ -294,6 +353,7 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
           state.borrador?.servicioId === servicioId && actualizado
             ? actualizado
             : state.borrador,
+        borradores: quitarBorradorDeLista(state.borradores, servicioId, actual.usuarioId),
         errorPersistencia: null,
         revisionRemota: state.revisionRemota + 1,
       }));
@@ -311,10 +371,16 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     const restante = await repo.obtenerPorServicioId(acta.servicioId, usuarioId).catch(() => null);
 
     revisionEstado += 1;
-    set({
-      borrador: restante,
-      colaEnvioPendiente: true,
-      errorPersistencia: null,
+    set((state) => {
+      const nuevosBorradores = restante
+        ? upsertBorradorEnLista(state.borradores, restante)
+        : quitarBorradorDeLista(state.borradores, acta.servicioId, usuarioId);
+      return {
+        borrador: restante ?? nuevosBorradores[0] ?? null,
+        borradores: nuevosBorradores,
+        colaEnvioPendiente: true,
+        errorPersistencia: null,
+      };
     });
 
     return resultado;
@@ -329,10 +395,16 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     const restante = await repo.obtenerPorServicioId(formulario.servicioId, usuarioId).catch(() => null);
 
     revisionEstado += 1;
-    set({
-      borrador: restante,
-      colaEnvioPendiente: true,
-      errorPersistencia: null,
+    set((state) => {
+      const nuevosBorradores = restante
+        ? upsertBorradorEnLista(state.borradores, restante)
+        : quitarBorradorDeLista(state.borradores, formulario.servicioId, usuarioId);
+      return {
+        borrador: restante ?? nuevosBorradores[0] ?? null,
+        borradores: nuevosBorradores,
+        colaEnvioPendiente: true,
+        errorPersistencia: null,
+      };
     });
 
     return resultado;
@@ -350,10 +422,18 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     );
 
     revisionEstado += 1;
-    set({
-      borrador: null,
-      colaEnvioPendiente: true,
-      errorPersistencia: null,
+    set((state) => {
+      const nuevosBorradores = quitarBorradorDeLista(
+        state.borradores,
+        formulario.servicioId,
+        usuarioId,
+      );
+      return {
+        borrador: nuevosBorradores[0] ?? null,
+        borradores: nuevosBorradores,
+        colaEnvioPendiente: true,
+        errorPersistencia: null,
+      };
     });
 
     return resultado;
@@ -363,31 +443,91 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
 
   restaurarBorrador: (borrador) => {
     revisionEstado += 1;
-    set({ borrador, colaEnvioPendiente: false });
+    set((state) => ({
+      borrador,
+      borradores: borrador ? upsertBorradorEnLista(state.borradores, borrador) : [],
+      colaEnvioPendiente: false,
+    }));
   },
 
   restaurarActivoDeUsuario: async (usuarioId, repo) => {
     if (!usuarioId) {
       revisionEstado += 1;
-      set({ borrador: null, colaEnvioPendiente: false, errorPersistencia: null });
+      set({ borrador: null, borradores: [], colaEnvioPendiente: false, errorPersistencia: null });
       return null;
     }
 
     const revisionPropia = ++revisionEstado;
     const repositorio = repo ?? new BorradorRepository();
-    const borradorActivo = await repositorio.obtenerActivo(usuarioId);
+    let listaActivos: BorradorInspeccion[];
+    let borradorActivo: BorradorInspeccion | null;
+
+    if (typeof repositorio.listarActivos === 'function') {
+      listaActivos = await repositorio.listarActivos(usuarioId);
+      borradorActivo = listaActivos[0] ?? null;
+    } else {
+      borradorActivo = await repositorio.obtenerActivo(usuarioId);
+      listaActivos = borradorActivo && !borradorActivo.bloqueada ? [borradorActivo] : [];
+    }
 
     if (revisionEstado !== revisionPropia) {
       return get().borrador;
     }
 
-    set({ borrador: borradorActivo, colaEnvioPendiente: false });
+    set({ borrador: borradorActivo, borradores: listaActivos, colaEnvioPendiente: false });
     return borradorActivo;
+  },
+
+  seleccionarBorrador: (servicioId) => {
+    const encontrado = get().borradores.find((b) => b.servicioId === servicioId);
+    if (!encontrado) {
+      return get().borrador?.servicioId === servicioId;
+    }
+    revisionEstado += 1;
+    set((state) => ({
+      borrador: encontrado,
+      borradores: upsertBorradorEnLista(state.borradores, encontrado),
+    }));
+    return true;
+  },
+
+  eliminarBorrador: async (servicioId) => {
+    const objetivo =
+      get().borradores.find((b) => b.servicioId === servicioId) ??
+      (get().borrador?.servicioId === servicioId ? get().borrador : null);
+    if (!objetivo) return;
+
+    try {
+      const repo = new BorradorRepository();
+      await repo.eliminar(objetivo.servicioId, objetivo.usuarioId);
+    } catch (error) {
+      set({ errorPersistencia: describirError(error) });
+      return;
+    }
+
+    revisionEstado += 1;
+    set((state) => {
+      const restantes = quitarBorradorDeLista(
+        state.borradores,
+        objetivo.servicioId,
+        objetivo.usuarioId,
+      );
+      const nuevoActual =
+        state.borrador?.servicioId === objetivo.servicioId
+          ? (restantes[0] ?? null)
+          : state.borrador;
+      return {
+        borrador: nuevoActual,
+        borradores: restantes,
+        colaEnvioPendiente: false,
+        errorPersistencia: null,
+      };
+    });
   },
 
   descargarDeMemoria: () => {
     revisionEstado += 1;
-    set({ borrador: null, colaEnvioPendiente: false, errorPersistencia: null });
+    set({ borrador: null, borradores: [], colaEnvioPendiente: false, errorPersistencia: null });
   },
 
   limpiar: async () => {
@@ -405,11 +545,24 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     }
 
     revisionEstado += 1;
-    set({ borrador: null, colaEnvioPendiente: false, errorPersistencia: null });
+    set((state) => {
+      const restantes = actual
+        ? quitarBorradorDeLista(state.borradores, actual.servicioId, actual.usuarioId)
+        : [];
+      return {
+        borrador: restantes[0] ?? null,
+        borradores: restantes,
+        colaEnvioPendiente: false,
+        errorPersistencia: null,
+      };
+    });
   },
 
-  descartarBorrador: async () => {
-    const actual = get().borrador;
+  descartarBorrador: async (servicioId) => {
+    const actual = servicioId
+      ? (get().borradores.find((b) => b.servicioId === servicioId) ??
+        (get().borrador?.servicioId === servicioId ? get().borrador : null))
+      : get().borrador;
     if (!actual) return true;
     let cierrePendiente = false;
     try {
@@ -420,7 +573,15 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
       return false;
     }
     revisionEstado += 1;
-    set({ borrador: null, colaEnvioPendiente: cierrePendiente, errorPersistencia: null });
+    set((state) => {
+      const restantes = quitarBorradorDeLista(state.borradores, actual.servicioId, actual.usuarioId);
+      return {
+        borrador: state.borrador?.servicioId === actual.servicioId ? (restantes[0] ?? null) : state.borrador,
+        borradores: restantes,
+        colaEnvioPendiente: cierrePendiente,
+        errorPersistencia: null,
+      };
+    });
     return true;
   },
 

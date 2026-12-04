@@ -6,16 +6,18 @@ import { LABELS_ACTIVIDAD, pasosDrtStyles as styles } from './constantes';
 export interface PasoActividadDrtProps {
   actividad: ActividadDrt | undefined;
   bloqueada: boolean;
+  error?: string | null;
   onCambiarActividad: (actividad: ActividadDrt) => void;
 }
 
 export const PasoActividadDrt: React.FC<PasoActividadDrtProps> = ({
   actividad,
   bloqueada,
+  error,
   onCambiarActividad,
 }) => (
   <View style={styles.pasoCuerpo}>
-    <View style={styles.chipsContenedor}>
+    <View style={[styles.chipsContenedor, error ? styles.grupoConError : null]}>
       {ActividadDrtSchema.options.map((act) => {
         const seleccionado = actividad === act;
         return (
@@ -35,5 +37,6 @@ export const PasoActividadDrt: React.FC<PasoActividadDrtProps> = ({
         );
       })}
     </View>
+    {error ? <Text style={styles.textoErrorCampo}>{error}</Text> : null}
   </View>
 );
