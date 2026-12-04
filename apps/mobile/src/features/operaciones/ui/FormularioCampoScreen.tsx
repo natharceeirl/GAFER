@@ -283,6 +283,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const { usuario, token } = useAuthStore();
   const borrador = useBorradorStore((state) => state.borrador);
   const revisionRemota = useBorradorStore((state) => state.revisionRemota);
+  const borradorRef = useRef(borrador);
+  borradorRef.current = borrador;
   const actualizarCampo = useBorradorStore((state) => state.actualizarCampo);
   const actualizarUnificado = useBorradorStore((state) => state.actualizarUnificado);
   const finalizarServicioCampo = useBorradorStore((state) => state.finalizarServicioCampo);
@@ -353,8 +355,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   }, [acta, formulario, tecnicoNombre, tecnicoCargo, esDrt, drtUi.drtLocal.resultadosManual]);
 
   const scrollRef = useRef<ScrollView>(null);
-  const [paso, setPaso] = useState(1);
-  const [visitados, setVisitados] = useState<Record<number, boolean>>({ 1: true });
+  // "Continuar servicio" reabre en el último paso visitado; un borrador viejo sin el dato abre en el paso 1.
+  const [pasoInicial] = useState(() => Math.max(1, borrador?.pasoActual ?? 1));
+  const [paso, setPaso] = useState(pasoInicial);
+  const [visitados, setVisitados] = useState<Record<number, boolean>>({ 1: true, [pasoInicial]: true });
   const [listaPasosAbierta, setListaPasosAbierta] = useState(false);
   const [intentoCierre, setIntentoCierre] = useState(false);
 
@@ -432,6 +436,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     (numero: number) => {
       const destino = Math.min(totalPasos, Math.max(1, numero));
       setPaso(destino);
+      void useBorradorStore.getState().guardarPasoActual(destino);
       setVisitados((prev) => (prev[destino] ? prev : { ...prev, [destino]: true }));
       setListaPasosAbierta(false);
     },
@@ -486,8 +491,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       const nuevoForm = construirFormularioInicial(borrador, usuario);
       setFormulario(nuevoForm);
       setActa(construirActaInicial(borrador, nuevoForm, usuario));
-      setPaso(1);
-      setVisitados({ 1: true });
+      const pasoGuardado = Math.max(1, borrador.pasoActual ?? 1);
+      setPaso(pasoGuardado);
+      setVisitados({ 1: true, [pasoGuardado]: true });
       setListaPasosAbierta(false);
       setIntentoCierre(false);
     }
@@ -498,16 +504,17 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     if (revisionRemota === 0 || !esDrtRef.current) {
       return;
     }
-    if (borrador?.servicioId === ultimoFormularioRef.current.servicioId && borrador.datosDrt) {
+    const borradorActual = borradorRef.current;
+    if (borradorActual?.servicioId === ultimoFormularioRef.current.servicioId && borradorActual.datosDrt) {
       cancelarAutoGuardado();
       setActa(
-        sincronizarActaConFormulario(borrador.datosDrt, ultimoFormularioRef.current, {
+        sincronizarActaConFormulario(borradorActual.datosDrt, ultimoFormularioRef.current, {
           nombre: tecnicoNombre,
           cargo: tecnicoCargo,
         }),
       );
     }
-  }, [revisionRemota, borrador, cancelarAutoGuardado, tecnicoNombre, tecnicoCargo]);
+  }, [revisionRemota, cancelarAutoGuardado, tecnicoNombre, tecnicoCargo]);
 
   // Guarda el formulario (y el acta DRT si aplica) en SQLite. Nunca escribe si no hay servicioId válido o si está cerrando/cerrado.
   const guardarFormulario = useCallback(
