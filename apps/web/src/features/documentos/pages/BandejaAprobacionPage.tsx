@@ -17,11 +17,13 @@ const FILTROS: Array<{ id: 'TODOS' | EstadoDocumento; etiqueta: string }> = [
 
 interface BandejaAprobacionPageProps {
   onAbrirDocumento?: (id: string) => void;
+  /** Filtro con el que se abre la bandeja (p. ej. «En revisión» desde el panel de control). */
+  filtroInicial?: 'TODOS' | EstadoDocumento;
 }
 
-export function BandejaAprobacionPage({ onAbrirDocumento }: BandejaAprobacionPageProps) {
+export function BandejaAprobacionPage({ onAbrirDocumento, filtroInicial = 'TODOS' }: BandejaAprobacionPageProps) {
   const consulta = useDocumentosLista();
-  const [filtro, setFiltro] = useState<'TODOS' | EstadoDocumento>('TODOS');
+  const [filtro, setFiltro] = useState<'TODOS' | EstadoDocumento>(filtroInicial);
   const todos = useMemo(() => consulta.data ?? [], [consulta.data]);
 
   const documentos = useMemo(() => (filtro === 'TODOS' ? todos : todos.filter((d) => d.estado === filtro)), [todos, filtro]);

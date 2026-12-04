@@ -69,7 +69,7 @@ describe('App: acceso según la sesión del API', () => {
   });
 });
 
-describe('App: acceso directo «Nuevo cliente» en el panel de control (GAF-99)', () => {
+describe('App: acceso directo «Ver documentos pendientes» en el panel de control', () => {
   beforeEach(() => {
     sessionStorage.clear();
     window.localStorage.clear();
@@ -86,33 +86,28 @@ describe('App: acceso directo «Nuevo cliente» en el panel de control (GAF-99)'
     vi.unstubAllGlobals();
   });
 
-  it('el Administrador lo ve en el panel y lo lleva al paso 1 del alta rápida en Clientes', async () => {
-    useSesion.getState().iniciar('jwt', usuario('ADMINISTRADOR'));
-    render(<App />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Nuevo cliente' }));
-
-    expect(await screen.findByRole('navigation', { name: 'Alta rápida de cliente' })).toHaveTextContent('Paso 1 de 3');
-    expect(screen.getByRole('button', { name: 'Clientes' })).toHaveClass('app-shell__nav-btn--activo');
-  });
-
-  it('volver a Clientes desde el menú abre la cartera, no el alta', async () => {
-    useSesion.getState().iniciar('jwt', usuario('ADMINISTRADOR'));
-    render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Nuevo cliente' }));
-    await screen.findByRole('navigation', { name: 'Alta rápida de cliente' });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Panel de control' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Clientes' }));
-
-    expect(await screen.findByRole('heading', { name: 'Cartera de clientes' })).toBeInTheDocument();
-  });
-
-  it('el Supervisor no ve el acceso directo', () => {
-    useSesion.getState().iniciar('jwt', usuario('SUPERVISOR'));
+  it.each(['ADMINISTRADOR', 'SUPERVISOR'] as const)('%s: abre Documentos filtrado en «En revisión»', async (cargo) => {
+    useSesion.getState().iniciar('jwt', usuario(cargo));
     render(<App />);
 
     expect(screen.queryByRole('button', { name: 'Nuevo cliente' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver documentos pendientes' }));
+
+    expect(await screen.findByRole('heading', { name: 'Documentos' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Documentos' })).toHaveClass('app-shell__nav-btn--activo');
+    expect(screen.getByRole('tab', { name: 'En revisión' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('entrar a Documentos desde el menú muestra todos los estados', async () => {
+    useSesion.getState().iniciar('jwt', usuario('ADMINISTRADOR'));
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ver documentos pendientes' }));
+    await screen.findByRole('heading', { name: 'Documentos' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Panel de control' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Documentos' }));
+
+    expect(screen.getByRole('tab', { name: 'Todos' })).toHaveAttribute('aria-selected', 'true');
   });
 });
 
