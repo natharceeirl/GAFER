@@ -242,8 +242,11 @@ const estilos = StyleSheet.create({
     borderRadius: TOKENS.radius,
     overflow: 'hidden',
     backgroundColor: TOKENS.panelRaised,
+    // Reparto fijo 3:2 entre modo y vista: con anchos automáticos, en Android la vista se llevaba toda la fila
+    // y el selector de modo quedaba en 11 px (visto en el emulador).
+    flex: 2,
   },
-  segmentadoCrece: { flex: 1 },
+  segmentadoCrece: { flex: 3 },
   segmento: { flex: 1, minHeight: ALTO_TOQUE, paddingHorizontal: TOKENS.esp.md, alignItems: 'center', justifyContent: 'center' },
   segmentoElegido: { backgroundColor: TOKENS.ink },
   segmentoTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
