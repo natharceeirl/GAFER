@@ -6,9 +6,7 @@
 .inv-page__body {
   display: grid;
   gap: 16px;
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 24px 20px 48px;
+  padding: 24px 32px 48px;
 }
 
 .inv-filtro {

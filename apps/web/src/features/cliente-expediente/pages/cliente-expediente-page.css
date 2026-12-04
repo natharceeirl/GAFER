@@ -15,9 +15,7 @@
 .expediente-page__body {
   display: grid;
   gap: 16px;
-  max-width: 780px;
-  margin: 0 auto;
-  padding: 20px 20px 48px;
+  padding: 20px 32px 48px;
 }
 
 .expediente-alerta {

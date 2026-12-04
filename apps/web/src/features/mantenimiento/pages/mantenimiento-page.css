@@ -7,9 +7,7 @@
   display: grid;
   grid-template-columns: 200px 1fr;
   gap: 24px;
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 24px 20px 48px;
+  padding: 24px 32px 48px;
   align-items: start;
 }
 
