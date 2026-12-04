@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { generarPngFirmaBase64 } from '../model/firma-png';
@@ -40,12 +41,22 @@ export interface FirmaPadModalProps {
   cargoContactoInicial?: string;
   responsableNoDisponibleInicial?: boolean;
   motivoNoDisponibleInicial?: string;
+  /** Título del modal; por defecto la firma de conformidad del cliente. */
+  titulo?: string;
   /** Permite alternar "Responsable no disponible" dentro del modal. Por defecto true cuando se usa `onGuardar`. */
   permitirNoDisponible?: boolean;
 }
 
 const ANCHO_LIENZO_DEFECTO = 320;
 const ALTO_LIENZO = 220;
+const ALTO_LIENZO_MAX = 300;
+/** Botones del modal: al menos 56 dp para firmar con guantes o con prisa. */
+const ALTO_BOTON = 56;
+
+/** Lienzo más alto en pantallas grandes (tablet), sin pasar de 300 dp. */
+export function altoLienzoPara(altoPantalla: number): number {
+  return Math.max(ALTO_LIENZO, Math.min(ALTO_LIENZO_MAX, Math.round(altoPantalla * 0.28)));
+}
 
 interface SegmentoTrazo {
   key: string;
@@ -106,14 +117,17 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
   responsableNoDisponibleInicial = false,
   motivoNoDisponibleInicial = '',
   permitirNoDisponible,
+  titulo = 'Firma de conformidad del cliente',
 }) => {
+  const { height: altoPantalla } = useWindowDimensions();
+  const altoLienzo = altoLienzoPara(altoPantalla);
   const mostrarOpcionNoDisponible = permitirNoDisponible ?? Boolean(onGuardar);
 
   const [trazos, setTrazos] = useState<TrazoFirma[]>([]);
   const [errorTrazo, setErrorTrazo] = useState<string | null>(null);
   const [tamanoLienzo, setTamanoLienzo] = useState({
     ancho: ANCHO_LIENZO_DEFECTO,
-    alto: ALTO_LIENZO,
+    alto: altoLienzo,
   });
   const [noDisponible, setNoDisponible] = useState<boolean>(
     mostrarOpcionNoDisponible ? responsableNoDisponibleInicial : false,
@@ -271,7 +285,7 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
             showsVerticalScrollIndicator={false}
           >
             <Text style={styles.titulo} accessibilityRole="header">
-              Firma de conformidad del cliente
+              {titulo}
             </Text>
             {nombreMostrado || cargoMostrado ? (
               <Text style={styles.subtitulo}>
@@ -332,7 +346,7 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
 
               <View
                 testID="lienzo-firma"
-                style={styles.lienzo}
+                style={[styles.lienzo, { height: altoLienzo }]}
                 onLayout={handleLayoutLienzo}
                 accessibilityLabel="Recuadro de firma"
                 {...panResponder.panHandlers}
@@ -420,7 +434,7 @@ const styles = StyleSheet.create({
   },
   tarjeta: {
     width: '100%',
-    maxWidth: 480,
+    maxWidth: 560,
     maxHeight: '100%',
     backgroundColor: TOKENS.panel,
     borderRadius: TOKENS.radiusMd,
@@ -557,7 +571,7 @@ const styles = StyleSheet.create({
   },
   botonSecundario: {
     flex: 1,
-    minHeight: TOKENS.toquePrincipal,
+    minHeight: ALTO_BOTON,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: TOKENS.panelRaised,
@@ -572,7 +586,7 @@ const styles = StyleSheet.create({
     color: TOKENS.ink,
   },
   botonPrimario: {
-    minHeight: TOKENS.toquePrincipal,
+    minHeight: ALTO_BOTON,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: TOKENS.marca,

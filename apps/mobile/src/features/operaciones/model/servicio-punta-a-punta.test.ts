@@ -16,6 +16,7 @@ import {
   EQUIPOS_CATALOGO_SEMILLA,
 } from './formulario-campo';
 import { generarPngFirmaBase64 } from './firma-png';
+import { conIntegrantes } from './personal-firmas';
 
 const SERVICIO_UUID = 'd1111111-1111-4000-8000-000000000001';
 const TECNICO_UUID = '33333333-3333-4000-8000-000000000001';
@@ -107,7 +108,14 @@ describe('Flujo de Inspección Móvil de Punta a Punta (DoD GAF-34)', () => {
     // Bloque 1: Horas y personal
     formulario.horaInicio = '08:30';
     formulario.horaFin = '11:00';
-    formulario.personal.push('Diana Rivas'); // Técnico acompañante
+    // Personal con cargo y DNI: el técnico y la supervisora de campo que lo acompaña
+    Object.assign(
+      formulario,
+      conIntegrantes(formulario, [
+        { nombre: 'Marco Ponce', cargo: 'Técnico', dni: '45678912' },
+        { nombre: 'Diana Rivas', cargo: 'Supervisor de campo', dni: '40123456' },
+      ]),
+    );
 
     // Bloque 2: Herramientas y equipos (utilizó la motomochila)
     formulario.equipos = [EQUIPOS_CATALOGO_SEMILLA[0].id];
@@ -150,6 +158,11 @@ describe('Flujo de Inspección Móvil de Punta a Punta (DoD GAF-34)', () => {
         { x: 180, y: 95 },
       ],
     ]);
+
+    // Firmas del técnico responsable y del supervisor de campo, con la misma generación PNG que la del cliente
+    const trazoFirma = [[{ x: 15, y: 80 }, { x: 90, y: 40 }, { x: 180, y: 95 }]];
+    formulario.firmaTecnico = generarPngFirmaBase64(trazoFirma);
+    formulario.firmaSupervisor = generarPngFirmaBase64(trazoFirma);
 
     // Bloque 8: Certificado de saneamiento
     formulario.certificadoEntregado = true;
@@ -194,6 +207,14 @@ describe('Flujo de Inspección Móvil de Punta a Punta (DoD GAF-34)', () => {
     expect(payload.insumos[0].cantidad).toBe('12');
     expect(payload.firma).toMatch(/^data:image\/png;base64,/);
     expect(payload.certificadoNumero).toBe('CERT-ALICORP-CALLAO-042-2026');
+    expect(payload.firmaTecnico).toMatch(/^data:image\/png;base64,/);
+    expect(payload.firmaSupervisor).toMatch(/^data:image\/png;base64,/);
+    expect(payload.personalDetalle).toEqual([
+      { nombre: 'Marco Ponce', cargo: 'Técnico', dni: '45678912' },
+      { nombre: 'Diana Rivas', cargo: 'Supervisor de campo', dni: '40123456' },
+    ]);
+    // Con las tres firmas el lote sigue muy por debajo del límite de 5 MB de la API
+    expect(JSON.stringify(operacion).length).toBeLessThan(1024 * 1024);
     expect(payload.certificadoEntregado).toBe(true);
 
     // 9. Mapeo al contrato estándar CerrarInspeccion (@gafer/contracts)

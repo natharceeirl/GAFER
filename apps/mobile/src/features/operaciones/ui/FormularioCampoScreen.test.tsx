@@ -46,6 +46,8 @@ import {
   ConfigServicioBorrador,
 } from '../model/formulario-campo';
 import { crearFormularioCampo } from '../model/formulario-campo';
+import { PreferenciasTecnicoRepository } from '../model/preferencias-tecnico.repository';
+import { FIRMA_PNG_PRUEBA } from '../../../test-utils/firmas';
 import { FormularioCampoScreen } from './FormularioCampoScreen';
 
 const TECNICO_UUID = '33333333-3333-4000-8000-000000000001';
@@ -91,6 +93,18 @@ function llenarBloquesMinimosSinCertificado(insumoId: string) {
   // Paso 7: Conformidad y firma (último paso sin certificado)
   irAlPaso(testRuntime, 7);
   (testRuntime.getByTestId('toggle-responsable-no-disponible').props.onPress as () => void)();
+  firmarComo('tecnico');
+}
+
+/** Captura una firma real en el pad (técnico responsable o supervisor de campo) y la confirma. */
+function firmarComo(quien: 'tecnico' | 'supervisor') {
+  (testRuntime.getByTestId(`boton-firmar-${quien}`).props.onPress as () => void)();
+  const lienzo = testRuntime.getByTestId('lienzo-firma');
+  (lienzo.props.onPanResponderGrant as (e: unknown) => void)({ nativeEvent: { locationX: 20, locationY: 80 } });
+  (lienzo.props.onPanResponderMove as (e: unknown) => void)({ nativeEvent: { locationX: 110, locationY: 45 } });
+  (lienzo.props.onPanResponderMove as (e: unknown) => void)({ nativeEvent: { locationX: 210, locationY: 95 } });
+  (lienzo.props.onPanResponderRelease as () => void)();
+  (testRuntime.getByTestId('boton-confirmar-firma').props.onPress as () => void)();
 }
 
 describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
@@ -331,8 +345,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
     // Pulsar botón atrás de hardware en Android
     rnTools.triggerHardwareBack();
-    await flushMicrotasks(20);
-
+    // La pantalla lee primero las preferencias del técnico en SQLite: el guardado espera detrás en la misma cola.
+    await flushMicrotasks(40);
     expect(onVolver).toHaveBeenCalledTimes(1);
     const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
     expect(enDisco?.datosCampo?.observacionesLibre).toBe('Cambio inmediato antes de salir');
@@ -349,6 +363,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     useAuthStore.setState({ usuario: null });
 
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    // Sin sesión no hay cargo ni DNI prellenados: se completan a mano en el paso 1.
+    (testRuntime.getByTestId('integrante-0-cargo-Técnico').props.onPress as () => void)();
+    (testRuntime.getByTestId('integrante-0-dni').props.onChangeText as (t: string) => void)('45678912');
     llenarBloquesMinimosSinCertificado(INSUMOS_CATALOGO_SEMILLA[1].id);
 
     (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
@@ -961,6 +978,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         horaFin: '09:30',
         tecnicoNombre: 'Juan Perez',
         tecnicoId: TECNICO_UUID,
+        personalPorDefecto: { cargo: 'Técnico', dni: '12345678' },
       });
       await prepararBorrador({
         servicioTipo: 'DESRATIZACION',
@@ -988,6 +1006,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
           estadoGeneral: 'Bueno',
           nivelInfestacion: 'Bajo',
           responsableNoDisponible: true,
+          firmaTecnico: FIRMA_PNG_PRUEBA,
         },
         { usuarioId: TECNICO_UUID },
       );
@@ -1301,4 +1320,123 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       });
     });
   });
+  describe('Personal y firmas del acta (B4)', () => {
+    const tocar = (id: string) => (testRuntime.getByTestId(id).props.onPress as () => void)();
+    const escribir = (id: string, t: string) =>
+      (testRuntime.getByTestId(id).props.onChangeText as (t: string) => void)(t);
+    const abrir = async () => {
+      await prepararBorrador({ configServicio: { requiereCertificado: false } });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+      await flushMicrotasks(40);
+    };
+
+    it('el técnico logueado aparece con su nombre y con el cargo y el DNI de la sesión', async () => {
+      await abrir();
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('integrante-0'))).toContain('Juan Perez');
+      expect(testRuntime.getByTestId('integrante-0-dni').props.value).toBe('12345678');
+      expect(testRuntime.getByTestId('integrante-0-cargo-Técnico').props.accessibilityState).toEqual({ selected: true });
+    });
+
+    it('el DNI solo admite dígitos y 8 como máximo; el cargo se elige con chips o se escribe en "Otro"', async () => {
+      await abrir();
+      expect(testRuntime.getByTestId('integrante-0-dni').props.keyboardType).toBe('number-pad');
+      expect(testRuntime.getByTestId('integrante-0-dni').props.maxLength).toBe(8);
+      escribir('integrante-0-dni', '45a678-9123456');
+      expect(testRuntime.getByTestId('integrante-0-dni').props.value).toBe('45678912');
+
+      tocar('integrante-0-cargo-Ayudante');
+      expect(testRuntime.getByTestId('integrante-0-cargo-Ayudante').props.accessibilityState).toEqual({ selected: true });
+      tocar('integrante-0-cargo-otro');
+      escribir('integrante-0-cargo-texto', 'Operario de fumigación');
+      expect(testRuntime.getByTestId('integrante-0-cargo-texto').props.value).toBe('Operario de fumigación');
+    });
+
+    it('agrega más integrantes con cargo y DNI por completar y marca lo que falta al intentar finalizar', async () => {
+      await abrir();
+      escribir('input-nuevo-integrante', 'Diana Rivas');
+      tocar('boton-agregar-integrante');
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('integrante-1'))).toContain('Diana Rivas');
+
+      irAlPaso(testRuntime, 7);
+      tocar('boton-cerrar-inspeccion');
+      await flushMicrotasks();
+      // Vuelve al paso 1: Diana no tiene cargo ni DNI.
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'))).toContain('Paso 1 de 7');
+      const texto = testRuntime.getTextContent(testRuntime.getByTestId('integrante-1'));
+      expect(texto).toContain('Elija o escriba el cargo.');
+      expect(texto).toContain('El DNI debe tener 8 dígitos.');
+    });
+
+    it('recuerda el DNI y el cargo del técnico logueado para el próximo servicio', async () => {
+      const repo = new PreferenciasTecnicoRepository();
+      await abrir();
+      escribir('integrante-0-dni', '87654321');
+      tocar('integrante-0-cargo-Supervisor de campo');
+      await flushMicrotasks(40);
+      expect(await repo.obtener(TECNICO_UUID)).toMatchObject({ dni: '87654321', cargo: 'Supervisor de campo' });
+
+      // Otro servicio: lo recordado reemplaza lo que venía de la sesión.
+      testRuntime.unmount();
+      await useBorradorStore.getState().eliminarBorrador(SERVICIO_UUID);
+      await abrir();
+      expect(testRuntime.getByTestId('integrante-0-dni').props.value).toBe('87654321');
+      expect(testRuntime.getByTestId('integrante-0-cargo-Supervisor de campo').props.accessibilityState).toEqual({ selected: true });
+    });
+
+    it('la firma del técnico es obligatoria, se captura en el pad y se guarda para reutilizarla', async () => {
+      const repo = new PreferenciasTecnicoRepository();
+      await abrir();
+      irAlPaso(testRuntime, 7);
+      expect(testRuntime.queryByTestId('boton-usar-firma-guardada-tecnico')).toBeNull();
+      expect(testRuntime.queryByTestId('firma-supervisor')).toBeNull();
+
+      // Sin firma del técnico, al finalizar se marca como faltante.
+      tocar('boton-cerrar-inspeccion');
+      await flushMicrotasks();
+      irAlPaso(testRuntime, 7);
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('firma-tecnico'))).toContain('Capture la firma del técnico responsable.');
+
+      firmarComo('tecnico');
+      await flushMicrotasks(40);
+      const preview = testRuntime.getByTestId('preview-firma-tecnico');
+      expect(esFirmaDataUriValida((preview.props.source as { uri: string }).uri)).toBe(true);
+      expect((await repo.obtener(TECNICO_UUID)).firmaDataUri).toBeTruthy();
+    });
+
+    it('"Usar mi firma guardada" aplica la firma que el técnico ya registró en este teléfono', async () => {
+      await new PreferenciasTecnicoRepository().guardar(TECNICO_UUID, { firmaDataUri: FIRMA_PNG_PRUEBA });
+      await abrir();
+      irAlPaso(testRuntime, 7);
+      tocar('boton-usar-firma-guardada-tecnico');
+      const preview = testRuntime.getByTestId('preview-firma-tecnico');
+      expect((preview.props.source as { uri: string }).uri).toBe(FIRMA_PNG_PRUEBA);
+      expect(testRuntime.queryByTestId('boton-usar-firma-guardada-tecnico')).toBeNull();
+    });
+
+    it('la firma del supervisor solo se ofrece si hay un integrante con cargo Supervisor, y es opcional', async () => {
+      await abrir();
+      escribir('input-nuevo-integrante', 'Diana Rivas');
+      tocar('boton-agregar-integrante');
+      irAlPaso(testRuntime, 7);
+      expect(testRuntime.queryByTestId('firma-supervisor')).toBeNull();
+
+      irAlPaso(testRuntime, 1);
+      tocar('integrante-1-cargo-Supervisor de campo');
+      escribir('integrante-1-dni', '40123456');
+      irAlPaso(testRuntime, 7);
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('firma-supervisor'))).toContain('(opcional)');
+      firmarComo('supervisor');
+      expect(testRuntime.queryByTestId('preview-firma-supervisor')).not.toBeNull();
+
+      // Si ya no hay supervisor entre el personal, su firma deja de ofrecerse y de enviarse.
+      irAlPaso(testRuntime, 1);
+      tocar('integrante-1-cargo-Ayudante');
+      irAlPaso(testRuntime, 7);
+      expect(testRuntime.queryByTestId('firma-supervisor')).toBeNull();
+      await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+      const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+      expect(enDisco?.datosCampo?.firmaSupervisor ?? null).toBeNull();
+    });
+  });
+
 });

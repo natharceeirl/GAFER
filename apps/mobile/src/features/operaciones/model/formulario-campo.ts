@@ -13,6 +13,7 @@ import {
 } from '@gafer/contracts';
 import { esFirmaDataUriValida } from './firma-svg';
 import type { DrtLocal } from './drt-visita';
+import { esDniValido, integrantesDe, problemaDePersonal, type IntegrantePersonal } from './personal-firmas';
 
 export type EstadoFormulario = 'BORRADOR' | 'ENVIADO_A_REVISION' | 'CERRADO';
 
@@ -52,7 +53,10 @@ export interface FormularioCampo {
   fecha: string;
   horaInicio: string;
   horaFin: string;
+  /** Nombres del personal que intervino (se mantiene en sintonía con `personalDetalle`). */
   personal: string[];
+  /** Personal con cargo y DNI. Ausente en borradores anteriores: ver `integrantesDe`. */
+  personalDetalle?: IntegrantePersonal[];
   equipos: string[]; // IDs de equipos utilizados
   /** Catálogo de equipos autorizados del servicio (permite mostrar equipos fuera de la semilla). */
   equiposCatalogo?: EquipoCatalogoItem[];
@@ -74,6 +78,10 @@ export interface FormularioCampo {
   firmanteNombre: string;
   firmanteCargo: string;
   responsableNoDisponible: boolean;
+  /** Firma (data URL PNG) del técnico responsable. Obligatoria al cerrar. */
+  firmaTecnico?: string | null;
+  /** Firma (data URL PNG) del supervisor de campo. Opcional; solo se pide si hay un integrante con cargo Supervisor. */
+  firmaSupervisor?: string | null;
   /** ¿Se entregó el certificado al cliente? Obligatorio (Sí/No) cuando el servicio emite certificado; `undefined` = sin responder. */
   certificadoEntregado?: boolean;
   certificadoNumero?: string;
@@ -313,6 +321,8 @@ export interface CrearFormularioCampoArgs {
   horaFin?: string;
   tecnicoId?: string;
   tecnicoNombre?: string;
+  /** Cargo y DNI con los que se prellena al técnico que inicia el servicio (sesión o lo recordado en el teléfono). */
+  personalPorDefecto?: { cargo?: string; dni?: string };
 }
 
 function vacio(v: string | null | undefined): boolean {
@@ -412,6 +422,7 @@ export function crearFormularioCampo({
   horaFin,
   tecnicoId,
   tecnicoNombre,
+  personalPorDefecto,
 }: CrearFormularioCampoArgs): FormularioCampo {
   const fechaEfectiva = fecha || hoyFechaIso();
   const horaInicioEfectiva = horaInicio || ahoraHoraIso();
@@ -505,6 +516,11 @@ export function crearFormularioCampo({
     horaInicio: horaInicioEfectiva,
     horaFin: horaFinEfectiva,
     personal: personalInicial,
+    personalDetalle: personalInicial.map((nombre) => ({
+      nombre,
+      cargo: personalPorDefecto?.cargo ?? '',
+      dni: personalPorDefecto?.dni ?? '',
+    })),
     equipos: equiposIds,
     equiposCatalogo: equiposCatalogo.length > 0 ? equiposCatalogo : undefined,
     insumos: insumosAplicados,
@@ -543,6 +559,9 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
   // Bloque 1: Personal
   if (f.personal.length === 0) {
     errores.personal = 'Debe registrar al menos un técnico que intervino en el servicio.';
+  } else {
+    const problema = problemaDePersonal(integrantesDe(f));
+    if (problema) errores.personal = problema;
   }
 
   // Bloque 2: Herramientas y equipos
@@ -602,6 +621,14 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
     }
   }
 
+  // Bloque 7 (cont.): firmas del técnico responsable (obligatoria) y del supervisor de campo (opcional).
+  if (!esFirmaDataUriValida(f.firmaTecnico)) {
+    errores.conformidad ??= 'Falta la firma del técnico responsable.';
+  }
+  if (f.firmaSupervisor && !esFirmaDataUriValida(f.firmaSupervisor)) {
+    errores.conformidad ??= 'La firma del supervisor de campo no es válida. Vuelva a capturarla.';
+  }
+
   // Bloque 7 (cont.): ¿se entregó el certificado? Se responde en Conformidad y firma.
   if (f.requiereCertificado && typeof f.certificadoEntregado !== 'boolean') {
     errores.conformidad ??= 'Indique si se entregó el certificado (Sí o No).';
@@ -642,6 +669,11 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
 
   if (f.personal.length === 0) {
     campos.personal = 'Agregue al menos un técnico responsable.';
+  } else {
+    integrantesDe(f).forEach((i, idx) => {
+      if (!i.cargo.trim()) campos[`personal.${idx}.cargo`] = 'Elija o escriba el cargo.';
+      if (!esDniValido(i.dni)) campos[`personal.${idx}.dni`] = 'El DNI debe tener 8 dígitos.';
+    });
   }
 
   if (f.equipos.length === 0) {
@@ -702,6 +734,13 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
     if (!esFirmaDataUriValida(f.firma)) {
       campos['conformidad.firma'] = 'Capture la firma del cliente o marque "Responsable no disponible".';
     }
+  }
+
+  if (!esFirmaDataUriValida(f.firmaTecnico)) {
+    campos['conformidad.firmaTecnico'] = 'Capture la firma del técnico responsable.';
+  }
+  if (f.firmaSupervisor && !esFirmaDataUriValida(f.firmaSupervisor)) {
+    campos['conformidad.firmaSupervisor'] = 'La firma del supervisor no es válida. Vuelva a capturarla.';
   }
 
   if (f.requiereCertificado && typeof f.certificadoEntregado !== 'boolean') {

@@ -14,6 +14,7 @@ import {
   INSUMOS_CATALOGO_SEMILLA,
   EQUIPOS_CATALOGO_SEMILLA,
 } from './formulario-campo';
+import { completarPersonalYFirmaTecnico } from '../../../test-utils/firmas';
 
 describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & GAF-34)', () => {
   let repo: BorradorRepository;
@@ -201,6 +202,7 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     f.estadoGeneral = 'Bueno' as never;
     f.nivelInfestacion = 'Bajo' as never;
     f.responsableNoDisponible = true;
+    completarPersonalYFirmaTecnico(f);
     const acta = {
       servicioId,
       clienteRazonSocial: 'LAIVE S.A.',
@@ -472,6 +474,7 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     f.estadoGeneral = 'Bueno';
     f.nivelInfestacion = 'Nulo';
     f.responsableNoDisponible = true; // No requiere firma física
+    completarPersonalYFirmaTecnico(f);
     f.observacionesLibre = 'Servicio culminado conforme.';
 
     await repo.guardarCampo(f, { usuarioId: usuarioUuid });
@@ -519,6 +522,7 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     f.estadoGeneral = 'Bueno';
     f.nivelInfestacion = 'Nulo';
     f.responsableNoDisponible = true;
+    completarPersonalYFirmaTecnico(f);
 
     await repo.guardarCampo(f, { usuarioId: 'tecnico-operador-local' });
     await expect(repo.finalizarYEncolarCampo(f, 'tecnico-operador-local')).rejects.toThrow();
@@ -682,6 +686,7 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     campo.estadoGeneral = 'Bueno';
     campo.nivelInfestacion = 'Nulo';
     campo.responsableNoDisponible = true;
+    completarPersonalYFirmaTecnico(campo);
     campo.equipos = [EQUIPOS_CATALOGO_SEMILLA[1].id];
     campo.insumos = campo.insumos.map((i) => ({
       ...i, aplicado: true, lote: 'L-1', vencimiento: '2027-10-01', cantidad: '5', unidad: 'l', zonas: 'Almacén',
@@ -720,6 +725,7 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     campo.estadoGeneral = 'Bueno';
     campo.nivelInfestacion = 'Nulo';
     campo.responsableNoDisponible = true;
+    completarPersonalYFirmaTecnico(campo);
     // Un equipo del catálogo local de ejemplo, que el servidor no conoce.
     campo.equipos = [equipoServidor, EQUIPOS_CATALOGO_SEMILLA[3].id];
     campo.insumos = campo.insumos.map((i) => ({

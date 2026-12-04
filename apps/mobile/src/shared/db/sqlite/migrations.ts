@@ -5,7 +5,7 @@
 
 import { SqliteDatabasePort } from './database-port';
 
-export const ESQUEMA_VERSION_ACTUAL = 8;
+export const ESQUEMA_VERSION_ACTUAL = 9;
 
 export interface Migracion {
   version: number;
@@ -282,6 +282,22 @@ export const MIGRACIONES: Migracion[] = [
         CREATE TABLE IF NOT EXISTS mapa_visita_cache (
           plano_id TEXT PRIMARY KEY,
           payload_json TEXT NOT NULL,
+          actualizado_en TEXT NOT NULL
+        );
+      `);
+    },
+  },
+  {
+    version: 9,
+    descripcion:
+      'Preferencias del técnico en el teléfono: DNI, cargo y firma guardada para prellenar el personal y la firma del próximo servicio',
+    ejecutar: async (db: SqliteDatabasePort) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS preferencias_tecnico (
+          usuario_id TEXT PRIMARY KEY,
+          dni TEXT,
+          cargo TEXT,
+          firma_data_uri TEXT,
           actualizado_en TEXT NOT NULL
         );
       `);

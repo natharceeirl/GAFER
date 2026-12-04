@@ -5,6 +5,7 @@ import { BorradorRepository } from './borrador-repository';
 import { crearFormularioCampo, EQUIPOS_CATALOGO_SEMILLA, FormularioCampo, INSUMOS_CATALOGO_SEMILLA } from './formulario-campo';
 import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sqlite';
 import { OutboxQueue } from '../../../shared/db/outbox';
+import { completarPersonalYFirmaTecnico } from '../../../test-utils/firmas';
 
 function reiniciarStore() {
   useBorradorStore.setState({
@@ -397,6 +398,7 @@ describe('useBorradorStore (Mobile)', () => {
       f.estadoGeneral = 'Bueno';
       f.nivelInfestacion = 'Nulo';
       f.responsableNoDisponible = true;
+      completarPersonalYFirmaTecnico(f);
       return f;
     }
 

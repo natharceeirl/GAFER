@@ -92,7 +92,9 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       observaciones: ['Acceso normal a todas las zonas asignadas'],
       observacionesLibre: 'Cebaderos perimetrales inspeccionados.',
       recomendaciones: ['Mantener despejada la franja de 30 cm de los zócalos'],
+      personalDetalle: [{ nombre: 'Marco Ponce', cargo: 'Técnico', dni: '45678912' }],
       firma: FIRMA_VALIDA,
+      firmaTecnico: FIRMA_VALIDA,
       firmanteNombre: 'Julio Valdivia',
       firmanteCargo: 'Supervisor de Planta',
       certificadoEntregado: true,
@@ -205,6 +207,36 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
         firmanteCargo: '',
       };
       expect(validarCierre(f).conformidad).toBeUndefined();
+    });
+
+    it('exige cargo y DNI de 8 dígitos de cada integrante del personal', () => {
+      const f = formularioCompleto();
+      expect(validarCierre(f).personal).toBeUndefined();
+      const sinDni = { ...f, personalDetalle: [{ nombre: 'Marco Ponce', cargo: 'Técnico', dni: '1234' }] };
+      expect(validarCierre(sinDni).personal).toMatch(/DNI/);
+      expect(validarCamposCierre(sinDni)['personal.0.dni']).toMatch(/8 dígitos/);
+      const sinCargo = { ...f, personalDetalle: [{ nombre: 'Marco Ponce', cargo: '', dni: '45678912' }] };
+      expect(validarCierre(sinCargo).personal).toMatch(/cargo/);
+      expect(validarCamposCierre(sinCargo)['personal.0.cargo']).toBeDefined();
+      // Un borrador anterior (solo nombres) pide completar cargo y DNI.
+      const { personalDetalle: _omitido, ...viejo } = f;
+      expect(validarCierre(viejo as FormularioCampo).personal).toBeDefined();
+    });
+
+    it('exige la firma del técnico responsable aunque el responsable del cliente no estuviera', () => {
+      const sinFirma = { ...formularioCompleto(), firmaTecnico: null };
+      expect(validarCierre(sinFirma).conformidad).toMatch(/técnico responsable/);
+      expect(validarCamposCierre(sinFirma)['conformidad.firmaTecnico']).toBeDefined();
+      const clienteAusente = { ...sinFirma, responsableNoDisponible: true, firma: null, firmanteNombre: '', firmanteCargo: '' };
+      expect(validarCierre(clienteAusente).conformidad).toMatch(/técnico responsable/);
+    });
+
+    it('la firma del supervisor es opcional, pero si se envía debe ser válida', () => {
+      const f = formularioCompleto();
+      expect(validarCierre({ ...f, firmaSupervisor: null }).conformidad).toBeUndefined();
+      expect(validarCierre({ ...f, firmaSupervisor: FIRMA_VALIDA }).conformidad).toBeUndefined();
+      expect(validarCierre({ ...f, firmaSupervisor: 'no-es-una-firma' }).conformidad).toMatch(/supervisor/);
+      expect(validarCamposCierre({ ...f, firmaSupervisor: 'no-es-una-firma' })['conformidad.firmaSupervisor']).toBeDefined();
     });
 
     it('exige responder Sí o No a "¿Se entregó el certificado?" solo cuando el servicio emite certificado', () => {

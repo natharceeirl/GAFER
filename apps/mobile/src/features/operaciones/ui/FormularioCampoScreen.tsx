@@ -41,6 +41,19 @@ import { calcularFaltantes } from '../model/acta-faltantes';
 import { conCamposMapa } from '../model/estaciones-drt';
 import { sincronizarActaConFormulario } from '../model/acta-prellenado';
 import {
+  conIntegrantes,
+  esDniValido,
+  hayIntegranteSupervisor,
+  integrantesDe,
+  cargoDesdeRolSesion,
+  prellenarTecnico,
+  supervisorDe,
+  tecnicoResponsableDe,
+  type IntegrantePersonal,
+} from '../model/personal-firmas';
+import { PreferenciasTecnicoRepository, type PreferenciasTecnico } from '../model/preferencias-tecnico.repository';
+import { esFirmaDataUriValida } from '../model/firma-svg';
+import {
   aplicarResultadosCalculados,
   calcularResultadosDrt,
   ceboVisitaDesdeInsumos,
@@ -60,6 +73,8 @@ import { crearDepsMapaPorDefecto } from '../model/deps-mapa';
 import { useMapaMurino, type DepsMapa } from '../model/use-mapa-murino';
 import { MobileApiClient } from '../../../shared/api/api-client';
 import { FirmaPadModal } from './FirmaPadModal';
+import { PersonalServicio } from './campo/PersonalServicio';
+import { FirmasPersonal } from './campo/FirmasPersonal';
 import { GaleriaEvidenciasFotos } from './GaleriaEvidenciasFotos';
 import { BarraSincronizacion } from './BarraSincronizacion';
 import { ProgresoPasos } from './pasos/ProgresoPasos';
@@ -102,6 +117,8 @@ export interface FormularioCampoScreenProps {
   fuentePlanos?: FuentePlanos;
   archivosRepo?: ArchivosLocalRepository;
   capturadorFotos?: CapturadorFotosPort;
+  /** DNI, cargo y firma recordados del técnico; por defecto los de SQLite. */
+  preferenciasRepo?: PreferenciasTecnicoRepository;
 }
 
 interface UsuarioBasico {
@@ -109,6 +126,7 @@ interface UsuarioBasico {
   nombres: string;
   apellidos: string;
   cargo?: string;
+  dni?: string;
 }
 
 // Bloque de cierre al que pertenece cada campo (para limpiar su error al editarlo).
@@ -173,6 +191,12 @@ function conDrtLocal(f: FormularioCampo, borrador: BorradorInspeccion | null): F
   return { ...f, drtLocal: sinCebo ? { ...desdeActa, ceboVisita: prellenado.ceboVisita } : desdeActa };
 }
 
+/** Cargo y DNI de la sesión con los que se prellena al técnico (lo recordado en el teléfono los reemplaza después). */
+function personalPorDefectoDe(usuario: UsuarioBasico | null): { cargo?: string; dni?: string } {
+  if (!usuario) return {};
+  return { cargo: cargoDesdeRolSesion(usuario.cargo), dni: esDniValido(usuario.dni) ? usuario.dni : undefined };
+}
+
 function construirFormularioInicial(
   borrador: BorradorInspeccion | null,
   usuario: UsuarioBasico | null,
@@ -208,6 +232,7 @@ function construirFormularioBase(
       },
       tecnicoNombre,
       tecnicoId: usuario?.id,
+      personalPorDefecto: personalPorDefectoDe(usuario),
     });
   }
 
@@ -231,6 +256,7 @@ function construirFormularioBase(
     },
     tecnicoNombre,
     tecnicoId: usuario?.id,
+    personalPorDefecto: personalPorDefectoDe(usuario),
   });
   return hidratarFormularioDesdeActa(creado, borrador.datosDrt);
 }
@@ -280,6 +306,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   depsMapa: depsMapaProp,
   archivosRepo,
   capturadorFotos,
+  preferenciasRepo,
 }) => {
   const { usuario, token } = useAuthStore();
   const borrador = useBorradorStore((state) => state.borrador);
@@ -297,8 +324,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const [finalizado, setFinalizado] = useState(false);
   const [mensajeGuardado, setMensajeGuardado] = useState<string | null>(null);
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
-  const [nuevoColega, setNuevoColega] = useState('');
   const [modalFirmaVisible, setModalFirmaVisible] = useState(false);
+  const [firmaInternaObjetivo, setFirmaInternaObjetivo] = useState<'tecnico' | 'supervisor' | null>(null);
+  const [preferencias, setPreferencias] = useState<PreferenciasTecnico>({});
+  const repoPreferencias = useMemo(() => preferenciasRepo ?? new PreferenciasTecnicoRepository(), [preferenciasRepo]);
 
   // Inicializar estado del formulario con borrador activo o inicial (sin datos ficticios)
   const [formulario, setFormulario] = useState<FormularioCampo>(() =>
@@ -672,23 +701,70 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     });
   };
 
-  const agregarColega = () => {
-    const nombre = nuevoColega.trim();
-    if (!nombre) return;
-    if (!formulario.personal.includes(nombre)) {
-      setFormulario((prev) => ({
-        ...prev,
-        personal: [...prev.personal, nombre],
-      }));
-    }
-    setNuevoColega('');
+  // DNI y cargo del técnico logueado: lo recordado en este teléfono manda; si no hay nada, los de la sesión.
+  const cargoSesion = cargoDesdeRolSesion(usuario?.cargo);
+  const dniSesion = usuario?.dni;
+  useEffect(() => {
+    if (!usuario?.id) return undefined;
+    let vigente = true;
+    const aplicar = (p: PreferenciasTecnico) => {
+      if (!vigente || estaBloqueadaRef.current) return;
+      setPreferencias(p);
+      setFormulario((prev) =>
+        prellenarTecnico(
+          prev,
+          tecnicoNombre,
+          { cargo: p.cargo ?? cargoSesion, dni: p.dni ?? dniSesion },
+          { cargo: cargoSesion, dni: dniSesion },
+        ),
+      );
+    };
+    repoPreferencias.obtener(usuario.id).then(aplicar, () => aplicar({}));
+    return () => {
+      vigente = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usuario?.id, formulario.servicioId, repoPreferencias]);
+
+  const recordarPreferencias = (cambios: PreferenciasTecnico) => {
+    if (!usuario?.id || Object.keys(cambios).length === 0) return;
+    setPreferencias((prev) => ({ ...prev, ...cambios }));
+    repoPreferencias.guardar(usuario.id, cambios).catch(() => {
+      // Recordarlo es una comodidad: si no se puede guardar, el servicio sigue igual.
+    });
   };
 
-  const removerColega = (nombre: string) => {
-    setFormulario((prev) => ({
-      ...prev,
-      personal: prev.personal.filter((p) => p !== nombre),
-    }));
+  const cambiarIntegrantes = (siguientes: IntegrantePersonal[]) => {
+    setFormulario((prev) => {
+      const actualizado = conIntegrantes(prev, siguientes);
+      // Sin integrante Supervisor ya no hay firma de supervisor que enviar.
+      return hayIntegranteSupervisor(actualizado) ? actualizado : { ...actualizado, firmaSupervisor: null };
+    });
+    setErrorValidacion(null);
+    const yo = siguientes.find((i) => i.nombre === tecnicoNombre);
+    if (yo) {
+      recordarPreferencias({
+        ...(esDniValido(yo.dni) ? { dni: yo.dni.trim() } : {}),
+        ...(yo.cargo.trim() ? { cargo: yo.cargo.trim() } : {}),
+      });
+    }
+  };
+
+  const handleConfirmarFirmaInterna = (firmaDataUri: string) => {
+    const objetivo = firmaInternaObjetivo;
+    setFirmaInternaObjetivo(null);
+    if (objetivo === 'tecnico') {
+      cambiar('firmaTecnico', firmaDataUri);
+      recordarPreferencias({ firmaDataUri });
+    } else if (objetivo === 'supervisor') {
+      cambiar('firmaSupervisor', firmaDataUri);
+    }
+  };
+
+  const usarFirmaGuardada = () => {
+    if (esFirmaDataUriValida(preferencias.firmaDataUri)) {
+      cambiar('firmaTecnico', preferencias.firmaDataUri);
+    }
   };
 
   const actualizarCampoActa = (
@@ -1292,44 +1368,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               </View>
             ) : null}
 
-            <Text style={styles.subtituloSeccion}>Personal que intervino (*)</Text>
-            <View style={[styles.contenedorChips, errorCampo('personal') ? styles.grupoConError : null]}>
-              {formulario.personal.map((tecnico) => (
-                <View key={tecnico} style={styles.chipTecnico}>
-                  <Text style={styles.textoChipTecnico} numberOfLines={2}>{tecnico}</Text>
-                  {formulario.personal.length > 1 ? (
-                    <TouchableOpacity
-                      onPress={() => removerColega(tecnico)}
-                      style={styles.botonRemoverChip}
-                      hitSlop={TOKENS.hitSlop}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Quitar ${tecnico}`}
-                    >
-                      <Text style={styles.textoRemoverChip}>✕</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-              ))}
-            </View>
-
-            <View style={styles.filaAgregarColega}>
-              <TextInput
-                style={[styles.inputTexto, styles.inputFlex]}
-                value={nuevoColega}
-                onChangeText={setNuevoColega}
-                placeholder="Nombre del técnico de apoyo"
-                placeholderTextColor={TOKENS.placeholder}
-                accessibilityLabel="Nombre del técnico de apoyo"
-              />
-              <TouchableOpacity
-                onPress={agregarColega}
-                style={styles.botonAgregarColega}
-                accessibilityRole="button"
-                accessibilityLabel="Agregar técnico"
-              >
-                <Text style={styles.textoBotonAgregarColega}>Agregar</Text>
-              </TouchableOpacity>
-            </View>
+            <PersonalServicio
+              integrantes={integrantesDe(formulario)}
+              bloqueado={estaBloqueada}
+              errorCampo={errorCampo}
+              onCambiar={cambiarIntegrantes}
+            />
           </View>
         );
 
@@ -2011,6 +2055,22 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 </Text>
               </View>
             )}
+
+            <FirmasPersonal
+              tecnico={tecnicoResponsableDe(formulario)}
+              firmaTecnico={formulario.firmaTecnico}
+              hayFirmaGuardada={esFirmaDataUriValida(preferencias.firmaDataUri)}
+              supervisor={supervisorDe(formulario)}
+              firmaSupervisor={formulario.firmaSupervisor}
+              errorTecnico={errorCampo('conformidad.firmaTecnico')}
+              errorSupervisor={errorCampo('conformidad.firmaSupervisor')}
+              bloqueado={estaBloqueada}
+              onCapturarTecnico={() => setFirmaInternaObjetivo('tecnico')}
+              onUsarFirmaGuardada={usarFirmaGuardada}
+              onBorrarTecnico={() => cambiar('firmaTecnico', null)}
+              onCapturarSupervisor={() => setFirmaInternaObjetivo('supervisor')}
+              onBorrarSupervisor={() => cambiar('firmaSupervisor', null)}
+            />
           </View>
         );
 
@@ -2191,6 +2251,20 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         onConfirmar={(firmaDataUri) => {
           void handleConfirmarFirma(firmaDataUri);
         }}
+      />
+      <FirmaPadModal
+        visible={firmaInternaObjetivo !== null}
+        titulo={
+          firmaInternaObjetivo === 'supervisor' ? 'Firma del supervisor de campo' : 'Firma del técnico responsable'
+        }
+        firmanteNombre={
+          (firmaInternaObjetivo === 'supervisor' ? supervisorDe(formulario) : tecnicoResponsableDe(formulario))?.nombre
+        }
+        firmanteCargo={
+          (firmaInternaObjetivo === 'supervisor' ? supervisorDe(formulario) : tecnicoResponsableDe(formulario))?.cargo
+        }
+        onCancelar={() => setFirmaInternaObjetivo(null)}
+        onConfirmar={handleConfirmarFirmaInterna}
       />
     </View>
   );

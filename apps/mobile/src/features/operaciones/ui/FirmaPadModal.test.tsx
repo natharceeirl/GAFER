@@ -166,7 +166,7 @@ describe('FirmaPadModal (Prioridad 0a, F3, F4, F10)', () => {
     });
 
     const lienzo = testRuntime.getByTestId('lienzo-firma');
-    const style = lienzo.props.style as { width?: string | number; height?: number };
+    const style = Object.assign({}, ...[lienzo.props.style].flat()) as { width?: string | number; height?: number };
     expect(style.width).toBe('100%');
     expect(style.height).toBeGreaterThanOrEqual(200);
     expect(style.height).toBeLessThanOrEqual(240);
