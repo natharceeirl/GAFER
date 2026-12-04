@@ -36,7 +36,6 @@ import {
   etiquetaTipoServicio,
   formatearHorarioServicio,
 } from '../../operaciones/model/formato-servicio';
-import type { ServicioAtencion } from '@gafer/contracts';
 import { MobileApiClient, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
 import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
 import { AgendaCacheRepository } from '../model/agenda-cache.repository';

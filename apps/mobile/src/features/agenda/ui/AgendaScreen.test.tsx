@@ -437,7 +437,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       await boton('Finalizar y enviar')!.onPress!();
       await flushMicrotasks();
 
-      expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).not.toBeNull();
+      expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
       expect(useBorradorStore.getState().borrador?.datosCampo).toBeDefined();
     });
 
@@ -762,7 +762,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       await (testRuntime.getByTestId(`boton-corregir-${observado.id}`).props.onPress as () => Promise<void>)();
       await flushMicrotasks();
 
-      expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).not.toBeNull();
+      expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
       const borrador = useBorradorStore.getState().borrador;
       expect(borrador?.servicioId).toBe(observado.servicioId);
       expect(borrador?.usuarioId).toBe(TECNICO_UUID);
