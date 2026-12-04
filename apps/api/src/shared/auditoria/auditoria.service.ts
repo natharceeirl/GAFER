@@ -6,6 +6,7 @@ import {
   PERSONAL_REPOSITORY,
   PersonalRepository,
 } from '../../mantenimiento/domain/ports/personal.repository';
+import { redactarCamposSensibles } from './redactar-sensibles';
 
 export interface EventoAuditoria {
   actor: string;
@@ -50,7 +51,12 @@ export class AuditoriaService {
     private readonly personalRepo?: PersonalRepository,
   ) {}
 
-  async registrar(evento: EventoAuditoria): Promise<void> {
+  async registrar(entrada: EventoAuditoria): Promise<void> {
+    // El cuerpo de la petición puede traer contraseñas o tokens (login, refresh): nunca se guardan ni se loguean.
+    const evento: EventoAuditoria = {
+      ...entrada,
+      camposModificados: redactarCamposSensibles(entrada.camposModificados),
+    };
     this.memoriaEventos.push(evento);
     this.logger.log(`[auditoria] ${JSON.stringify(evento)}`);
   }
@@ -67,10 +73,10 @@ export class AuditoriaService {
         actor_id: params.actorId,
         accion: params.accion,
         payload_anterior: params.payloadAnterior
-          ? JSON.stringify(params.payloadAnterior)
+          ? JSON.stringify(redactarCamposSensibles(params.payloadAnterior))
           : null,
         payload_nuevo: params.payloadNuevo
-          ? JSON.stringify(params.payloadNuevo)
+          ? JSON.stringify(redactarCamposSensibles(params.payloadNuevo))
           : null,
       })
       .execute();
@@ -162,10 +168,10 @@ export class AuditoriaService {
         entidad: params.entidad,
         entidad_id: params.entidadId,
         payload_anterior: params.payloadAnterior
-          ? JSON.stringify(params.payloadAnterior)
+          ? JSON.stringify(redactarCamposSensibles(params.payloadAnterior))
           : null,
         payload_nuevo: params.payloadNuevo
-          ? JSON.stringify(params.payloadNuevo)
+          ? JSON.stringify(redactarCamposSensibles(params.payloadNuevo))
           : null,
         detalles: JSON.stringify(params.detalles ?? {}),
       })
