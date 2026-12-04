@@ -705,10 +705,8 @@ async function ejecutarDrt(
         estado,
         consumoGramos: consumidos,
         repuestoGramos: repuestos,
-        tipoCebo: esCebo ? 'BLOQUE_10G' : 'NINGUNO',
-        cantidadGramos: gramos,
-        lote: esCebo ? lote : 'N/A',
-        vencimiento,
+        // Como la app: una trampa no lleva cebo, gramos, lote ni vencimiento (su atrayente es opcional).
+        ...(esCebo ? { tipoCebo: 'BLOQUE_10G', cantidadGramos: gramos, lote, vencimiento } : {}),
         huboConsumo: instalacion ? false : consumo,
         porcentajeConsumo: porcentaje,
         estadoFisico,
@@ -778,16 +776,23 @@ async function ejecutarDrt(
   const cuando = instanteLima(fecha, sumarMinutos(horaInicio, 60));
   const opsEstacion = planilla.map((est) => {
     const huboConsumo = est.huboConsumo ?? false;
+    // GAF-102: como la app, una trampa solo informa su captura (`huboConsumo`), sin datos de cebo.
+    const datosCebo =
+      est.tipoCebo === undefined
+        ? {}
+        : {
+            porcentajeConsumo: huboConsumo ? est.porcentajeConsumo : 0,
+            cantidadGramos: est.cantidadGramos,
+            consumoGramos: huboConsumo ? est.consumoGramos : 0,
+            cantidadReposicion: est.cantidadReposicion ?? 0,
+            tipoCebo: est.tipoCebo,
+            lote: est.lote,
+            vencimiento: est.vencimiento,
+          };
     const payload = PayloadEstacionSyncSchema.parse({
       numeroEstacion: est.numero,
       huboConsumo,
-      porcentajeConsumo: huboConsumo ? est.porcentajeConsumo : 0,
-      cantidadGramos: est.cantidadGramos,
-      consumoGramos: huboConsumo ? est.consumoGramos : 0,
-      cantidadReposicion: est.cantidadReposicion ?? 0,
-      tipoCebo: est.tipoCebo,
-      lote: est.lote,
-      vencimiento: est.vencimiento,
+      ...datosCebo,
       estadoFisico: est.estadoFisico,
       esInstalacion: instalacion,
       planoId: est.planoId,
