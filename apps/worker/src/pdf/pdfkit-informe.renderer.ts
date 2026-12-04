@@ -33,7 +33,7 @@ const TITULOS: Record<string, string> = {
 /** Servicios en el orden del modelo de GAFER: desinfección, desinsectación, desratización. */
 const SERVICIOS: Array<{ codigo: string; nombre: string }> = [
   { codigo: 'DSF', nombre: 'Desinfección' },
-  { codigo: 'DSI', nombre: 'Desinsectación' },
+  { codigo: 'DSS', nombre: 'Desinsectación' },
   { codigo: 'DRT', nombre: 'Desratización' },
 ];
 
