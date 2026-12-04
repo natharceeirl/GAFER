@@ -8,10 +8,11 @@ import type {
   InspeccionRegistrada,
   PosicionEnImagen,
   TipoDispositivo,
+  TipoDispositivoElegible,
   TipoEstacion,
 } from '@gafer/contracts';
-import { estadoVisitaDe, LIMITES_MAPA, tipoDispositivoDeEstacion } from '@gafer/contracts';
-import { tipoDispositivoEnPlanilla } from './estaciones-drt';
+import { estadoVisitaDe, LIMITES_MAPA, tipoDispositivoDeEstacion, TIPOS_DISPOSITIVO } from '@gafer/contracts';
+import { crearEstacionDrt, tipoDispositivoEnPlanilla } from './estaciones-drt';
 import { estacionRevisada } from './recorrido-estaciones';
 
 /**
@@ -90,6 +91,30 @@ export function construirEstacionesServidor(
       ...(e.historial && e.historial.length > 0 ? { historial: e.historial } : {}),
     }))
     .sort((a, b) => a.numero - b.numero);
+}
+
+/**
+ * Estación del borrador para una del servidor que se suma a la visita (auto-vinculación). Conserva su tipo: una
+ * trampa llega como trampa (sin cebo); solo las de cebo reciben el cebo de la visita.
+ */
+export function estacionDesdeServidor(
+  s: EstacionServidor,
+  planoId: string,
+  opciones: { esInstalacion: boolean; cebo?: Partial<ItemEstacionPlanilla>; meta?: Partial<ItemEstacionPlanilla> },
+): EstacionMapa {
+  const elegible = (TIPOS_DISPOSITIVO as readonly string[]).includes(s.tipoDispositivo);
+  return {
+    ...crearEstacionDrt(s.numero, {
+      esInstalacion: opciones.esInstalacion,
+      ...(s.tipoDispositivo === 'CEBO_RATICIDA' ? opciones.cebo : {}),
+      tipoEstacion: s.tipoEstacion,
+      ...(elegible ? { tipoDispositivo: s.tipoDispositivo as TipoDispositivoElegible } : {}),
+      ...opciones.meta,
+    }),
+    planoId,
+    estacionId: s.estacionId,
+    ...(s.posicion ? { posicionEnImagen: s.posicion } : {}),
+  };
 }
 
 /** Estación del servidor con ese número dentro del plano (el número es único por plano). */

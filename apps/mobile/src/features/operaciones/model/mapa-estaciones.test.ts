@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import type { ImagenDelPlano, ItemEstacionPlanilla, MapaVisita } from '@gafer/contracts';
 import { OperacionSyncSchema, PayloadEstacionSyncSchema } from '@gafer/contracts';
-import { cambiarTipoDispositivoEstacion, crearEstacionDrt, construirPayloadEstacionSync, restaurarCamposMapa, conCamposMapa } from './estaciones-drt';
+import { cambiarTipoDispositivoEstacion, crearEstacionDrt, esTrampa, construirPayloadEstacionSync, restaurarCamposMapa, conCamposMapa } from './estaciones-drt';
 import {
   construirEstacionesServidor,
   construirMarcadores,
+  estacionDesdeServidor,
   estacionIdPorNumero,
   estacionesServidorFaltantes,
   resolverColorIcono,
@@ -81,6 +82,27 @@ describe('estaciones del servidor por número', () => {
     m.estaciones[0].posicion = { x: 5000, y: -3 };
     const sinFoto = construirEstacionesServidor(m, null);
     expect(sinFoto.map((s) => s.posicion)).toEqual([{ x: 0.25, y: 0.6 }, { x: 1, y: 0 }]);
+  });
+
+  it('estacionDesdeServidor: una trampa del plano llega como trampa y sin cebo; el cebo solo en las de cebo', () => {
+    const cebo = { tipoCebo: 'BLOQUE_10G', cantidadGramos: 20, lote: 'L-9' };
+    const trampa = estacionDesdeServidor(
+      { ...servidor[0], numero: 3, estacionId: E2, tipoEstacion: 'TRAMPA_MECANICA', tipoDispositivo: 'TRAMPA_GOMA' },
+      PLANO,
+      { esInstalacion: false, cebo },
+    );
+    expect(trampa).toMatchObject({ numero: 3, estacionId: E2, planoId: PLANO, tipoEstacion: 'TRAMPA_MECANICA', tipoDispositivo: 'TRAMPA_GOMA' });
+    expect(trampa.lote).toBe('');
+    expect(esTrampa(trampa)).toBe(true);
+    const deCebo = estacionDesdeServidor(servidor[0], PLANO, { esInstalacion: false, cebo });
+    expect(deCebo).toMatchObject({ tipoEstacion: 'CEBO_RATICIDA', tipoDispositivo: 'CEBO_RATICIDA', lote: 'L-9', cantidadGramos: 20 });
+    // Trampa sin especificar: no es un tipo elegible, se conserva solo la forma.
+    const sinEspecificar = estacionDesdeServidor(
+      { ...servidor[0], tipoEstacion: 'TRAMPA_MECANICA', tipoDispositivo: 'TRAMPA_SIN_ESPECIFICAR' },
+      PLANO,
+      { esInstalacion: false },
+    );
+    expect(sinEspecificar.tipoDispositivo).toBeUndefined();
   });
 
   it('sin visitas no hay estaciones del servidor', () => {

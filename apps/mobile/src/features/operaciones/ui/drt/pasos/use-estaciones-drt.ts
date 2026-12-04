@@ -23,6 +23,7 @@ import {
   esTrampa,
 } from '../../../model/estaciones-drt';
 import {
+  estacionDesdeServidor,
   ubicarEstacion,
   type EstacionMapa,
   type EstacionServidor,
@@ -404,16 +405,11 @@ export function useEstacionesDrt({
             s.numero,
             existente
               ? { ...ubicarEstacion(existente, planoId, s.posicion, [s]), ...meta }
-              : {
-                  ...crearEstacionDrt(s.numero, {
-                    esInstalacion: !!prev.primeraVisita,
-                    ...ceboParaEstacion(ceboVisitaRef?.current),
-                    ...meta,
-                  }),
-                  planoId,
-                  estacionId: s.estacionId,
-                  posicionEnImagen: s.posicion,
-                },
+              : estacionDesdeServidor(s, planoId, {
+                  esInstalacion: !!prev.primeraVisita,
+                  cebo: ceboParaEstacion(ceboVisitaRef?.current),
+                  meta,
+                }),
           );
         }
         return {
