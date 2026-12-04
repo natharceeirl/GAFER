@@ -71,6 +71,11 @@
   outline-offset: 4px;
 }
 
+/* Ubicación tomada de otra versión de la imagen: se dibuja igual, apenas más tenue. */
+.plano-imagen__estacion--heredada {
+  opacity: 0.75;
+}
+
 .plano-imagen__area--editable .plano-imagen__estacion {
   cursor: grab;
 }

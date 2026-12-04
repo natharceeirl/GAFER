@@ -131,6 +131,9 @@ export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVist
   const reubicadas = datos?.reubicaciones ?? [];
   // Las estaciones se ubican sobre la imagen vigente, con las estaciones de la última visita.
   const puedeUbicar = gestiona && plano.imagen !== null && indice === ultima;
+  // Un plano con imagen nunca vuelve a la cuadrícula: si el mapa de la visita llegó sin imagen (p. ej. se leyó antes
+  // de subir la primera y todavía se está volviendo a leer), se muestra sobre la imagen del plano.
+  const imagenDeLaVisita = datos?.imagen ?? plano.imagen;
 
   return (
     <>
@@ -227,7 +230,7 @@ export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVist
               <Lienzo
                 plano={plano}
                 mapa={{ ...datos, nuevas }}
-                imagen={datos.imagen}
+                imagen={imagenDeLaVisita}
                 seleccionadaId={seleccionadaId}
                 onSeleccionar={setSeleccionadaId}
               />

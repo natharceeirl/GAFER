@@ -13,6 +13,8 @@ export interface ImagenPlanoVista {
   url: string;
   vigenteDesde: string;
   ubicaciones: Record<string, Punto>;
+  /** Estaciones sin ubicar en esta versión cuya ubicación se tomó de otra versión de la imagen. */
+  heredadas: string[];
 }
 
 export interface PlanoVista {
@@ -67,6 +69,7 @@ export function imagenDeApi(api: ImagenDelPlano | null | undefined): ImagenPlano
     url: api.url,
     vigenteDesde: api.vigenteDesde,
     ubicaciones: Object.fromEntries(api.ubicaciones.map((u) => [u.estacionId, u.posicion])),
+    heredadas: api.ubicaciones.filter((u) => u.posicionHeredada).map((u) => u.estacionId),
   };
 }
 

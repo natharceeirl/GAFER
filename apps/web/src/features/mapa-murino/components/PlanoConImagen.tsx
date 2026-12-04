@@ -32,6 +32,7 @@ export function PlanoConImagen({ nombre, imagen, estaciones, seleccionadaId, onS
     return posicion ? [{ ...e, posicion }] : [];
   });
   const sinUbicar = estaciones.filter((e) => !imagen.ubicaciones[e.estacion.id] && arrastre?.id !== e.estacion.id);
+  const heredadas = new Set(imagen.heredadas);
 
   function posicionDe(e: { clientX: number; clientY: number }): Punto | null {
     const area = areaRef.current;
@@ -93,9 +94,11 @@ export function PlanoConImagen({ nombre, imagen, estaciones, seleccionadaId, onS
               `plano-imagen__estacion--aura-${estacion.colorAura.toLowerCase().replace('_', '-')}`,
               estacion.tipoEstacion === 'CEBO_RATICIDA' ? '' : 'plano-imagen__estacion--cuadrada',
               estacion.id === seleccionadaId ? 'plano-imagen__estacion--seleccionada' : '',
+              heredadas.has(estacion.id) ? 'plano-imagen__estacion--heredada' : '',
             ]
               .filter(Boolean)
               .join(' ')}
+            title={heredadas.has(estacion.id) ? 'Ubicación tomada de otra versión del plano' : undefined}
             style={{ left: porcentaje(posicion.x), top: porcentaje(posicion.y) }}
             onPointerDown={(e) => empezarArrastre(e, estacion.id, posicion)}
             onClick={(e) => {
