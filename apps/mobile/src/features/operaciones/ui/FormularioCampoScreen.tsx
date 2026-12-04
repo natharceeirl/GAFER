@@ -10,9 +10,11 @@ import {
   Image,
   BackHandler,
   KeyboardAvoidingView,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { disposicionRecorrido } from '../model/recorrido-estaciones';
 import {
   ActaServicioDrt,
   ActaServicioDrtBorrador,
@@ -431,6 +433,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     return camposBase + drtUnicos;
   }, [intentoCierre, erroresCamposVisibles, faltantesDrtVisibles]);
 
+  const { width: anchoVentana, height: altoVentana } = useWindowDimensions();
   const estacionesUi = useEstacionesDrt({
     acta: actaSincronizada,
     setActa,
@@ -440,6 +443,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     faltantesVisibles: faltantesDrtVisibles,
     scrollRef,
     ceboVisitaRef: drtUi.ceboVisitaRef,
+    // Celular: el recorrido arranca sin estación elegida (plano a todo el alto); tablet: elige la primera pendiente.
+    autoSeleccionar: disposicionRecorrido(anchoVentana, altoVentana) === 'tablet',
   });
 
   const resultadosCalculados = useMemo(

@@ -44,6 +44,11 @@ export interface UseEstacionesDrtParams {
   scrollRef: React.RefObject<ScrollView | null>;
   /** Cebo de la visita: lo copian las estaciones de cebo nuevas y la instalación inicial. */
   ceboVisitaRef?: React.MutableRefObject<CeboVisita | undefined>;
+  /**
+   * Elegir sola una estación cuando no hay ninguna (por defecto sí). El recorrido en celular lo apaga: con una
+   * estación elegida el plano se achica y el primer toque caería en un vacío que la suelta.
+   */
+  autoSeleccionar?: boolean;
 }
 
 /**
@@ -60,6 +65,7 @@ export function useEstacionesDrt({
   faltantesVisibles,
   scrollRef,
   ceboVisitaRef,
+  autoSeleccionar = true,
 }: UseEstacionesDrtParams) {
   const [estacionSeleccionada, setEstacionSeleccionada] = useState<number | null>(null);
   const autoSeleccionSuspendida = useRef(false);
@@ -449,7 +455,6 @@ export function useEstacionesDrt({
       if (estaBloqueadaRef.current) return;
       const ultima = ultimaActaRef.current.planillaEstaciones;
       autoSeleccionSuspendida.current = false;
-      setEstacionSeleccionada((ultima.length > 0 ? ultima[ultima.length - 1].numero : 0) + 1);
       const meta = metaActualizacionEstacion();
       setActa((prev) => {
         const actuales = [...prev.planillaEstaciones];
@@ -471,6 +476,8 @@ export function useEstacionesDrt({
           planillaEstaciones: [...actuales, ...nuevas],
         };
       });
+      // Después de sumar la estación: así no hay un instante con una elección que la lista aún no contiene.
+      setEstacionSeleccionada((ultima.length > 0 ? ultima[ultima.length - 1].numero : 0) + 1);
     },
     [ceboVisitaRef, estaBloqueadaRef, metaActualizacionEstacion, setActa],
   );
@@ -564,13 +571,13 @@ export function useEstacionesDrt({
     }
     if (estacionSeleccionada === null || !lista.some((e) => e.numero === estacionSeleccionada)) {
       // Celular: deseleccionar o crear sin elegir deja el plano libre; no se vuelve a elegir sola.
-      if (autoSeleccionSuspendida.current) {
+      if (autoSeleccionSuspendida.current || !autoSeleccionar) {
         if (estacionSeleccionada !== null) setEstacionSeleccionada(null);
         return;
       }
       setEstacionSeleccionada((lista.find((e) => faltantesPorEstacion.has(e.numero)) ?? lista[0]).numero);
     }
-  }, [acta.planillaEstaciones, estacionSeleccionada, faltantesPorEstacion]);
+  }, [acta.planillaEstaciones, estacionSeleccionada, faltantesPorEstacion, autoSeleccionar]);
 
   const desplazarATarjetaEstacion = useCallback(() => {
     setTimeout(() => {
