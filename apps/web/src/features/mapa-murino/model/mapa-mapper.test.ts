@@ -10,12 +10,31 @@ describe('mapa-mapper', () => {
 
   it('planoDeApi trae la imagen vigente con las estaciones ubicadas por id (GAF-101)', () => {
     const plano = planoApi({ imagen: imagenApi({ ubicaciones: [{ estacionId: 'e1', posicion: { x: 0.25, y: 0.5 } }] }) });
-    expect(planoDeApi(plano).imagen).toEqual({ version: 1, url: 'https://almacen.test/planos/fondo.png', vigenteDesde: '2026-10-01', ubicaciones: { e1: { x: 0.25, y: 0.5 } } });
+    expect(planoDeApi(plano).imagen).toEqual({
+      version: 1,
+      url: 'https://almacen.test/planos/fondo.png',
+      vigenteDesde: '2026-10-01',
+      ubicaciones: { e1: { x: 0.25, y: 0.5 } },
+      heredadas: [],
+    });
   });
 
   it('mapaDeApi trae la imagen con que se ve la visita, o null en un plano de cuadrícula', () => {
     expect(mapaDeApi(mapaVisitaApi()).imagen).toBeNull();
     expect(mapaDeApi(mapaVisitaApi({ imagen: imagenApi({ version: 2 }) })).imagen?.version).toBe(2);
+  });
+
+  it('mapaDeApi separa las estaciones cuya ubicación se tomó de otra versión de la imagen', () => {
+    const imagen = imagenApi({
+      ubicaciones: [
+        { estacionId: 'e1', posicion: { x: 0.25, y: 0.5 } },
+        { estacionId: 'e2', posicion: { x: 0.7, y: 0.3 }, posicionHeredada: true },
+      ],
+    });
+    expect(mapaDeApi(mapaVisitaApi({ imagen })).imagen).toMatchObject({
+      ubicaciones: { e1: { x: 0.25, y: 0.5 }, e2: { x: 0.7, y: 0.3 } },
+      heredadas: ['e2'],
+    });
   });
 
   it('visitasDeApi ordena las visitas de la más antigua a la más reciente', () => {

@@ -335,6 +335,7 @@ describe('MapaMurinoPage', () => {
   describe('plano con imagen de fondo (GAF-101)', () => {
     const E1 = 'e1111111-1111-4111-8111-111111111111';
     const E2 = 'e2222222-2222-4222-8222-222222222222';
+    const E3 = 'e3333333-3333-4333-8333-333333333333';
     const imagen = imagenApi({ ubicaciones: [{ estacionId: E1, posicion: { x: 0.25, y: 0.5 } }] });
     const conImagen = {
       planos: [planoApi({ imagen })],
@@ -377,6 +378,46 @@ describe('MapaMurinoPage', () => {
       expect(screen.getByText(/Sin ubicar en la imagen/)).toHaveTextContent('N.° 2');
       expect(screen.queryByLabelText('Subir imagen del plano')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Ubicar estaciones en la imagen' })).toBeNull();
+    });
+
+    it('al recorrer las visitas anteriores cada una se ve sobre su imagen, con las ubicaciones tomadas de otra versión', async () => {
+      const vigente = imagenApi({ version: 2, url: 'https://almacen.test/planos/v2.png', ubicaciones: [{ estacionId: E2, posicion: { x: 0.7, y: 0.3 } }] });
+      const primera = imagenApi({
+        version: 1,
+        ubicaciones: [
+          { estacionId: E1, posicion: { x: 0.25, y: 0.5 } },
+          { estacionId: E2, posicion: { x: 0.7, y: 0.3 }, posicionHeredada: true },
+        ],
+      });
+      const estaciones = [estacionApi(), estacionApi({ id: E2, numero: 2 })];
+      simular({
+        planos: [planoApi({ imagen: vigente })],
+        visitas: { [PLANO_ID]: [visitaApi({ estaciones: 3 }), visitaApi({ visitaId: VISITA_2, fecha: '2026-10-15', estaciones: 3 })] },
+        mapas: {
+          [VISITA_1]: mapaVisitaApi({ imagen: primera, estaciones: [...estaciones, estacionApi({ id: E3, numero: 3 })] }),
+          [VISITA_2]: mapaVisitaApi({ visitaId: VISITA_2, fecha: '2026-10-15', imagen: vigente, estaciones }),
+        },
+      });
+      montar('TECNICO_OPERADOR');
+
+      expect(await screen.findByRole('img', { name: 'Imagen de fondo de Planta baja' })).toHaveAttribute('src', vigente.url);
+      fireEvent.click(screen.getByRole('button', { name: 'Visita anterior' }));
+
+      await waitFor(() => expect(screen.getByRole('img', { name: 'Imagen de fondo de Planta baja' })).toHaveAttribute('src', primera.url));
+      expect(document.querySelector('canvas')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Estación 1' })).not.toHaveAttribute('title');
+      const heredada = screen.getByRole('button', { name: 'Estación 2' });
+      expect(heredada).toHaveStyle({ left: '70%', top: '30%' });
+      expect(heredada).toHaveAttribute('title', 'Ubicación tomada de otra versión del plano');
+      expect(screen.getByText(/Sin ubicar en la imagen/)).toHaveTextContent('N.° 3');
+    });
+
+    it('si el mapa de la visita llega sin imagen pero el plano tiene una, la visita se ve sobre la imagen, no sobre la cuadrícula', async () => {
+      simular({ ...conImagen, mapas: { [VISITA_1]: mapaVisitaApi({ imagen: null, estaciones: [estacionApi()] }) } });
+      montar('TECNICO_OPERADOR');
+      expect(await screen.findByRole('button', { name: 'Estación 1' })).toHaveStyle({ left: '25%', top: '50%' });
+      expect(screen.getByRole('img', { name: 'Imagen de fondo de Planta baja' })).toBeInTheDocument();
+      expect(document.querySelector('canvas')).toBeNull();
     });
 
     it('un plano sin imagen sigue mostrando la cuadrícula', async () => {
