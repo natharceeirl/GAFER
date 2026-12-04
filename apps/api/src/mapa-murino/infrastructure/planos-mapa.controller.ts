@@ -84,7 +84,9 @@ export class PlanosMapaController {
     summary: 'Mapa del plano tal como se vio en una visita',
     description:
       'Reconstruye el estado de cada estación (ícono, aura, posición, de dónde se reubicó, historial) al cierre de la visita, ' +
-      'con la tabla resumen y la irradiación del aura. Una visita pasada da siempre el mismo resultado.',
+      'con la tabla resumen y la irradiación del aura. Si el plano tiene imagen, trae la versión con que se ve ese día (la primera ' +
+      'para las visitas anteriores a ella); una estación que no se ubicó en esa versión toma su lugar en la versión posterior más ' +
+      'cercana que la tenga (si no, la anterior más cercana) y llega con `posicionHeredada: true`.',
   })
   @ApiParam({ name: 'planoId', description: 'UUID del plano' })
   @ApiParam({ name: 'visitaId', description: 'UUID de la visita' })

@@ -177,4 +177,33 @@ describe('LeerImagenPlanoUseCase', () => {
     expect((await ctx.leer.paraFecha(ctx.plano.id, '2026-12-09'))?.version).toBe(1);
     expect((await ctx.leer.paraFecha(ctx.plano.id, '2026-12-10'))?.version).toBe(2);
   });
+
+  it('una visita anterior muestra las estaciones ubicadas después en la imagen nueva, marcadas como heredadas', async () => {
+    const ctx = await armar();
+    await ctx.confirmar.ejecutar(ctx.plano.id, await subir(ctx), ACTOR);
+    ctx.cambiarHoy('2026-12-10');
+    await ctx.confirmar.ejecutar(ctx.plano.id, await subir(ctx), ACTOR);
+    await ctx.ubicar.ejecutar(ctx.plano.id, ESTACION, { x: 0.4, y: 0.6 });
+
+    const anterior = await ctx.leer.paraFecha(ctx.plano.id, '2026-11-01');
+    expect(anterior?.version).toBe(1);
+    expect(anterior?.ubicaciones).toEqual([{ estacionId: ESTACION, posicion: { x: 0.4, y: 0.6 }, posicionHeredada: true }]);
+    // La versión 1 sigue sin ubicaciones guardadas: la herencia se calcula al leer.
+    expect(await ctx.repo.ubicaciones(ctx.plano.id, 1)).toEqual([]);
+    expect((await ctx.leer.paraFecha(ctx.plano.id, '2026-12-10'))?.ubicaciones).toEqual([{ estacionId: ESTACION, posicion: { x: 0.4, y: 0.6 } }]);
+  });
+
+  it('si ninguna versión posterior ubicó la estación, la visita toma su lugar en la anterior más cercana', async () => {
+    const ctx = await armar();
+    await ctx.confirmar.ejecutar(ctx.plano.id, await subir(ctx), ACTOR);
+    await ctx.ubicar.ejecutar(ctx.plano.id, ESTACION, { x: 0.2, y: 0.3 });
+    ctx.cambiarHoy('2026-12-10');
+    await ctx.confirmar.ejecutar(ctx.plano.id, await subir(ctx), ACTOR);
+
+    expect((await ctx.leer.paraFecha(ctx.plano.id, '2026-12-11'))?.ubicaciones).toEqual([
+      { estacionId: ESTACION, posicion: { x: 0.2, y: 0.3 }, posicionHeredada: true },
+    ]);
+    // Para ubicar estaciones se usa la versión vigente tal como está guardada.
+    expect((await ctx.leer.vigente(ctx.plano.id))?.ubicaciones).toEqual([]);
+  });
 });
