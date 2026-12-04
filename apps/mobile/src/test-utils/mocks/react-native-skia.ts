@@ -39,10 +39,25 @@ const crearPath = () => {
   };
 };
 
+/** Doble del PathBuilder de Skia 2.6: encadenable, y `detach()` entrega el trazo con sus vértices. */
+const crearPathBuilder = () => {
+  const vertices: Array<[number, number]> = [];
+  let cerrado = false;
+  const b = {
+    moveTo: (x: number, y: number) => (vertices.push([x, y]), b),
+    lineTo: (x: number, y: number) => (vertices.push([x, y]), b),
+    close: () => ((cerrado = true), b),
+    detach: () => ({ vertices, cerrado }),
+    build: () => ({ vertices, cerrado }),
+  };
+  return b;
+};
+
 export const Skia = {
   Paint: crearPaint,
   Color: (c: string) => c,
   Path: { Make: crearPath },
+  PathBuilder: { Make: crearPathBuilder },
   XYWHRect: (x: number, y: number, width: number, height: number) => ({ x, y, width, height }),
 };
 

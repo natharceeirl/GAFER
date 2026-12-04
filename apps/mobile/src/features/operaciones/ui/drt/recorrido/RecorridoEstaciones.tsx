@@ -47,6 +47,8 @@ export interface MapaRecorridoDeps {
     planoId: string;
     posicion: PuntoNormalizado;
     estadoFisico?: 'BUENAS_CONDICIONES';
+    /** false: no elegir la estación recién creada (celular en Editar). */
+    seleccionar?: boolean;
   }) => void;
   onVincular: (planoId: string, estaciones: readonly EstacionServidor[]) => void;
 }
@@ -74,6 +76,10 @@ export interface RecorridoEstacionesProps {
   };
   /** Elige la estación (sin desplazar el formulario). */
   onSeleccionarEstacion: (numero: number) => void;
+  /** Celular, Inspeccionar: tocar un vacío del plano deja el recorrido sin estación elegida (el plano toma todo el alto). */
+  onDeseleccionarEstacion?: () => void;
+  /** Sin pendientes, "Continuar a Resultados ›" avanza al paso siguiente del formulario. */
+  onContinuar?: () => void;
   /** Agrega la siguiente estación sin ubicarla (vista Lista). */
   onAgregarEstacion: () => void;
   /** Quita una estación de esta visita (retirada si ya existe en el servidor; descartada si solo era del borrador). */
@@ -101,6 +107,8 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   accionesEstacion,
   ceboVisita,
   onSeleccionarEstacion,
+  onDeseleccionarEstacion,
+  onContinuar,
   onAgregarEstacion,
   onRetirarEstacion,
 }) => {
@@ -119,6 +127,8 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const [planoElegido, setPlanoElegido] = useState<string | undefined>(undefined);
   const [leyendaAbierta, setLeyendaAbierta] = useState(false);
   const [nuevoPlanoAbierto, setNuevoPlanoAbierto] = useState(false);
+  // Celular: la barra se compacta con una estación elegida; tocar el avance la abre.
+  const [barraAbierta, setBarraAbierta] = useState(false);
   const [enfocar, setEnfocar] = useState<{ numero: number; nonce: number } | null>(null);
   const [aviso, setAviso] = useState<AvisoMapa | null>(null);
   const deshacerRef = useRef<Deshacer | null>(null);
@@ -135,8 +145,13 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const servidor = datosPlano?.estaciones ?? SIN_ESTACIONES;
 
   // Lo que cambia en cada render y los manejadores estables necesitan leer.
-  const vivo = useRef({ estaciones, bloqueada, planoId, servidor, mapa, estActiva, tipoNuevo, modo, accionesEstacion, primeraVisita });
-  vivo.current = { estaciones, bloqueada, planoId, servidor, mapa, estActiva, tipoNuevo, modo, accionesEstacion, primeraVisita };
+  const vivo = useRef({ estaciones, bloqueada, planoId, servidor, mapa, estActiva, tipoNuevo, modo, accionesEstacion, primeraVisita, tablet, onDeseleccionarEstacion });
+  vivo.current = { estaciones, bloqueada, planoId, servidor, mapa, estActiva, tipoNuevo, modo, accionesEstacion, primeraVisita, tablet, onDeseleccionarEstacion };
+
+  // La barra completa vuelve a compactarse al elegir otra estación (o ninguna).
+  useEffect(() => {
+    setBarraAbierta(false);
+  }, [estacionSeleccionada]);
 
   useEffect(() => {
     if (plano) mapa?.onCargarDatos(plano);
@@ -231,6 +246,11 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const tocarVacio = useCallback(
     (pos: PuntoNormalizado) => {
       const v = vivo.current;
+      // Celular, Inspeccionar: tocar un vacío suelta la estación y el plano vuelve a ocupar todo el alto.
+      if (v.modo === 'inspeccionar') {
+        if (!v.tablet && v.estActiva) v.onDeseleccionarEstacion?.();
+        return;
+      }
       if (v.modo !== 'editar' || v.bloqueada || !v.planoId || !v.mapa) return;
       const activa = v.estActiva;
       if (activa && construirMarcadores(v.planoId, v.estaciones as readonly EstacionMapa[], v.servidor).sinUbicar.includes(activa.numero)) {
@@ -244,7 +264,15 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         mostrarAviso('El plano ya tiene 100 estaciones.', null);
         return;
       }
-      v.mapa.onCrearEstacion({ numero, tipoDispositivo: v.tipoNuevo, planoId: v.planoId, posicion: pos, estadoFisico: 'BUENAS_CONDICIONES' });
+      // Celular: la estación nueva no se elige, para que el plano siga libre y se pueda crear la siguiente.
+      v.mapa.onCrearEstacion({
+        numero,
+        tipoDispositivo: v.tipoNuevo,
+        planoId: v.planoId,
+        posicion: pos,
+        estadoFisico: 'BUENAS_CONDICIONES',
+        seleccionar: v.tablet,
+      });
       mostrarAviso(`Estación ${numero} creada.`, { tipo: 'crear', numero });
     },
     [mostrarAviso],
@@ -365,8 +393,8 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   let ayuda: string | null = null;
   if (modo === 'editar') {
     ayuda = sinUbicarEnPlano && estActiva
-      ? `Toque el plano para ubicar la estación ${estActiva.numero}.`
-      : `Toque el plano para crear la estación ${siguienteNumeroLibre(estaciones as readonly EstacionMapa[], servidor) ?? ''}. Arrastre una estación para moverla; manténgala pulsada para retirarla.`;
+      ? `Toque para ubicar la estación ${estActiva.numero}`
+      : `Toque para crear la estación ${siguienteNumeroLibre(estaciones as readonly EstacionMapa[], servidor) ?? ''} · arrastre para mover`;
   }
 
   const cuerpoMapa =
@@ -407,7 +435,9 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   // Celular, sin estación elegida: el plano usa todo el alto. Sin estaciones en la vista Plano el panel desaparece
   // (el mensaje vive sobre el plano); con estaciones queda una franja con "Siguiente pendiente ›".
   const franja = !tablet && estActiva === null && estaciones.length > 0;
-  const panelOculto = !tablet && estActiva === null && estaciones.length === 0 && vista === 'plano';
+  // En Editar (celular) el plano llena todo el alto aunque haya una estación elegida: se crea una tras otra sin panel.
+  const panelOculto = !tablet && vista === 'plano' && ((estActiva === null && estaciones.length === 0) || modo === 'editar');
+  const colapsable = !tablet && estActiva !== null && modo === 'inspeccionar' && vista === 'plano';
 
   const panel = (
     <PanelEstacion
@@ -436,6 +466,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       onSeleccionar={seleccionar}
       onRegistrarEstado={registrarEstado}
       onSiguientePendiente={irAlSiguientePendiente}
+      onContinuar={onContinuar}
     />
   );
 
@@ -452,6 +483,9 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         compacta={!tablet}
         tipoNuevo={tipoNuevo}
         puedeCrearPlano={Boolean(mapa)}
+        colapsada={colapsable && !barraAbierta}
+        textoAvanceCorto={`${progreso.revisadas}/${progreso.total} revisadas`}
+        onAlternarColapso={colapsable ? () => setBarraAbierta((v) => !v) : undefined}
         onPlano={cambiarPlano}
         onModo={setModoElegido}
         onVista={setVistaElegida}

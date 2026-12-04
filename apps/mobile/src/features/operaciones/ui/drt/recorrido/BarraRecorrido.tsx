@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { TipoDispositivoElegible } from '@gafer/contracts';
 import { LEYENDA_TIPO_DISPOSITIVO, TIPOS_DISPOSITIVO } from '@gafer/contracts';
@@ -81,6 +81,12 @@ export interface BarraRecorridoProps {
   tipoNuevo: TipoDispositivoElegible;
   /** Se puede crear un plano nuevo (hay conexión con el mapa del proyecto). */
   puedeCrearPlano: boolean;
+  /** Celular con estación elegida en Inspeccionar: una sola fila (avance · plano · ✎ · ⓘ). */
+  colapsada?: boolean;
+  /** "12/30 revisadas" sin el avance por plano (cabe en la fila colapsada). */
+  textoAvanceCorto?: string;
+  /** Si existe, tocar el avance abre o cierra la barra completa (solo cuando la barra puede colapsar). */
+  onAlternarColapso?: () => void;
   onPlano: (id: string) => void;
   onModo: (m: ModoRecorrido) => void;
   onVista: (v: VistaRecorrido) => void;
@@ -101,6 +107,9 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
   compacta,
   tipoNuevo,
   puedeCrearPlano,
+  colapsada = false,
+  textoAvanceCorto,
+  onAlternarColapso,
   onPlano,
   onModo,
   onVista,
@@ -121,12 +130,117 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
       </Pressable>
     ) : null;
   const editando = modo === 'editar' && vista === 'plano' && !bloqueada;
+  const [selectorPlanos, setSelectorPlanos] = useState(false);
+
+  if (colapsada) {
+    const activo = planos.find((p) => p.id === planoId);
+    const nombreActivo = activo ? (activo.pendiente ? `${activo.nombre} (pendiente)` : activo.nombre) : '';
+    const varios = planos.length > 1;
+    return (
+      <View testID="barra-recorrido" style={estilos.barra}>
+        <View testID="barra-recorrido-colapsada" style={[estilos.fila, estilos.filaColapsada]}>
+          <Pressable
+            testID="recorrido-avance-toque"
+            onPress={onAlternarColapso}
+            accessibilityRole="button"
+            accessibilityLabel={`Avance del recorrido: ${textoAvanceCorto ?? textoAvance}. Tocar para ver modo, vista y planos`}
+            style={({ pressed }) => [estilos.avanceToque, pressed ? estilos.presionado : null]}
+          >
+            <Text testID="recorrido-avance" style={estilos.avance} numberOfLines={1}>
+              {textoAvanceCorto ?? textoAvance}
+            </Text>
+          </Pressable>
+          {nombreActivo ? (
+            <Pressable
+              testID="recorrido-plano-activo"
+              disabled={!varios}
+              onPress={() => setSelectorPlanos((v) => !v)}
+              accessibilityRole="button"
+              accessibilityLabel={varios ? `Plano activo ${nombreActivo}. Tocar para cambiar de plano` : `Plano ${nombreActivo}`}
+              accessibilityState={{ expanded: varios ? selectorPlanos : undefined }}
+              style={({ pressed }) => [estilos.chipPlano, estilos.chipPlanoActivo, pressed ? estilos.presionado : null]}
+            >
+              <Text style={estilos.chipPlanoTexto} numberOfLines={1}>
+                {nombreActivo}
+                {varios ? ' ▾' : ''}
+              </Text>
+            </Pressable>
+          ) : (
+            <View style={estilos.relleno} />
+          )}
+          <Pressable
+            testID="boton-editar-rapido"
+            disabled={bloqueada || vista !== 'plano'}
+            onPress={() => onModo('editar')}
+            accessibilityRole="button"
+            accessibilityLabel="Cambiar a modo editar plano"
+            style={({ pressed }) => [estilos.botonIcono, bloqueada ? estilos.inactivo : null, pressed ? estilos.presionado : null]}
+          >
+            <Text style={estilos.botonIconoTexto}>✎</Text>
+          </Pressable>
+          <Pressable
+            testID="boton-leyenda"
+            onPress={onLeyenda}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir la leyenda del mapa"
+            style={({ pressed }) => [estilos.botonIcono, pressed ? estilos.presionado : null]}
+          >
+            <Text style={estilos.botonIconoTexto}>ⓘ</Text>
+          </Pressable>
+        </View>
+        {varios && selectorPlanos ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={estilos.filaPlanos} accessibilityLabel="Plano del local">
+            {planos.map((p) => {
+              const elegido = p.id === planoId;
+              return (
+                <Pressable
+                  key={p.id}
+                  testID={`mapa-plano-${p.id}`}
+                  onPress={() => {
+                    setSelectorPlanos(false);
+                    onPlano(p.id);
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`Plano ${p.nombre}${p.pendiente ? ', pendiente de subir' : ''}`}
+                  accessibilityState={{ selected: elegido, checked: elegido }}
+                  style={({ pressed }) => [estilos.chipPlano, elegido ? estilos.chipPlanoElegido : null, pressed ? estilos.presionado : null]}
+                >
+                  <Text style={[estilos.chipPlanoTexto, elegido ? estilos.chipPlanoTextoElegido : null]}>
+                    {elegido ? '✓ ' : ''}
+                    {p.pendiente ? `${p.nombre} (pendiente)` : p.nombre}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+      </View>
+    );
+  }
+
+  const avanceTexto = (
+    <Text testID="recorrido-avance" style={estilos.avance} numberOfLines={1} accessibilityLabel={`Avance del recorrido: ${textoAvance}`}>
+      {textoAvance}
+    </Text>
+  );
   return (
     <View testID="barra-recorrido" style={estilos.barra}>
       <View style={estilos.fila}>
-        <Text testID="recorrido-avance" style={estilos.avance} numberOfLines={1} accessibilityLabel={`Avance del recorrido: ${textoAvance}`}>
-          {textoAvance}
-        </Text>
+        <View style={estilos.relleno}>
+          {onAlternarColapso ? (
+            <Pressable
+              testID="recorrido-avance-toque"
+              onPress={onAlternarColapso}
+              accessibilityRole="button"
+              accessibilityLabel={`Avance del recorrido: ${textoAvance}. Tocar para compactar la barra`}
+              style={({ pressed }) => [estilos.avanceToqueLibre, pressed ? estilos.presionado : null]}
+            >
+              {avanceTexto}
+            </Pressable>
+          ) : (
+            avanceTexto
+          )}
+        </View>
         {/* Con un solo plano no hay fila de planos: "+ Plano" vive aquí. */}
         {planos.length === 1 ? botonNuevoPlano : null}
         <Pressable
@@ -232,7 +346,12 @@ const estilos = StyleSheet.create({
     borderColor: TOKENS.ink,
   },
   fila: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.sm },
-  avance: { flex: 1, ...fuente('700'), fontSize: 18, color: TOKENS.ink },
+  filaColapsada: { height: 56 },
+  avance: { ...fuente('700'), fontSize: 18, color: TOKENS.ink },
+  avanceToque: { flexShrink: 0, minHeight: ALTO_TOQUE, justifyContent: 'center', maxWidth: '38%' },
+  relleno: { flex: 1 },
+  avanceToqueLibre: { minHeight: ALTO_TOQUE, justifyContent: 'center', alignSelf: 'flex-start' },
+  chipPlanoActivo: { flex: 1, minHeight: ALTO_TOQUE },
   botonIcono: {
     width: ALTO_TOQUE,
     height: ALTO_TOQUE,

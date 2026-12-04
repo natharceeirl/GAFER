@@ -1809,6 +1809,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               onUsarVisita: drtUi.usarCeboVisita,
             }}
             onSeleccionarEstacion={estacionesUi.elegirEstacion}
+            onDeseleccionarEstacion={estacionesUi.deseleccionarEstacion}
+            onContinuar={() => irAlPaso(pasoActualNumero + 1)}
             onAgregarEstacion={() => estacionesUi.agregarEstaciones(1, { estadoFisico: 'BUENAS_CONDICIONES' })}
             onRetirarEstacion={estacionesUi.retirarEstacion}
           />

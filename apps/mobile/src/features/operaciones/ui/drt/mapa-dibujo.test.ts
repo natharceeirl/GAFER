@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { LEYENDA_ESTADO_VISITA, LEYENDA_TIPO_DISPOSITIVO } from '@gafer/contracts';
 import type { MarcadorMapa } from '../../model/mapa-estaciones';
 import type { OperacionDibujo } from '../../../../test-utils/mocks/react-native-skia';
-import { colorNumeroMarcador, colorRellenoMarcador, COLOR_ICONO, crearPictureMarcadores } from './mapa-dibujo';
+import { RADIO_TOQUE_PT } from '../../model/mapa-geometria';
+import {
+  colorNumeroMarcador,
+  colorRellenoMarcador,
+  COLOR_ICONO,
+  crearPictureMarcadores,
+  radioIconoParaAncho,
+  RADIO_ICONO_MAX,
+  RADIO_ICONO_MIN,
+} from './mapa-dibujo';
 
 const RECT = { x: 0, y: 0, ancho: 400, alto: 200 };
 
@@ -43,5 +52,49 @@ describe('marcadores del plano con la leyenda de GAFER', () => {
     expect(colorNumeroMarcador({ estadoVisita: 'CAMBIO_CEBO' })).toBe('#1c1c1c');
     expect(colorNumeroMarcador({ estadoVisita: 'CON_ACTIVIDAD' })).toBe('#ffffff');
     expect(colorNumeroMarcador({})).toBe('#ffffff');
+  });
+});
+
+describe('tamaño de los marcadores según el ancho del lienzo', () => {
+  const dibujo = (ancho: number, seleccionada: number | null = null) =>
+    (crearPictureMarcadores([marcador()], { x: 0, y: 0, ancho, alto: 200 }, seleccionada, null, ancho, 200) as unknown as {
+      operaciones: OperacionDibujo[];
+    }).operaciones;
+  const alturaTriangulo = (ops: OperacionDibujo[]) => {
+    const ruta = ops.find((o) => o.tipo === 'ruta' && o.estilo === 0)!;
+    const v = (ruta.args[0] as { vertices: [number, number][] }).vertices;
+    return v[1][1] - v[0][1];
+  };
+
+  it('radio base = ancho / 28 acotado entre 12 y 22', () => {
+    expect(radioIconoParaAncho(411)).toBeCloseTo(411 / 28, 5);
+    expect(radioIconoParaAncho(200)).toBe(RADIO_ICONO_MIN);
+    expect(radioIconoParaAncho(1200)).toBe(RADIO_ICONO_MAX);
+    expect(radioIconoParaAncho(0)).toBe(RADIO_ICONO_MIN);
+    expect(radioIconoParaAncho(Number.NaN)).toBe(RADIO_ICONO_MIN);
+  });
+
+  it('el triángulo dibujado crece con el ancho del lienzo y mantiene los límites', () => {
+    const celular = alturaTriangulo(dibujo(411));
+    const tablet = alturaTriangulo(dibujo(1200));
+    const minimo = alturaTriangulo(dibujo(100));
+    expect(celular).toBeCloseTo((411 / 28) * 1.9 * 1.5, 5);
+    expect(tablet).toBeCloseTo(RADIO_ICONO_MAX * 1.9 * 1.5, 5);
+    expect(minimo).toBeCloseTo(RADIO_ICONO_MIN * 1.9 * 1.5, 5);
+    expect(celular).toBeLessThan(tablet);
+  });
+
+  it('el anillo de la estación seleccionada rodea siempre al triángulo (también con el radio mínimo)', () => {
+    for (const ancho of [100, 411, 1200]) {
+      const ops = dibujo(ancho, 1);
+      const rTri = radioIconoParaAncho(ancho) * 1.9;
+      const anillo = ops.find((o) => o.tipo === 'circulo' && o.estilo === 1 && o.color === '#0f1110')!;
+      expect(anillo.args[2] as number).toBeGreaterThan(rTri);
+      expect(ops.some((o) => o.tipo === 'circulo' && o.estilo === 0 && o.color === '#ffd400')).toBe(true);
+    }
+  });
+
+  it('el área táctil no depende del dibujo: radio fijo de 22 pt (44 pt de diámetro)', () => {
+    expect(RADIO_TOQUE_PT * 2).toBeGreaterThanOrEqual(44);
   });
 });

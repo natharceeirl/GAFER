@@ -17,7 +17,7 @@ import {
   type PuntoNormalizado,
   type VistaMapa,
 } from '../../model/mapa-geometria';
-import { colorRellenoMarcador, crearPictureMarcadores, RADIO_ICONO } from './mapa-dibujo';
+import { colorRellenoMarcador, crearPictureMarcadores, radioIconoParaAncho } from './mapa-dibujo';
 
 type Temporizador = number;
 
@@ -210,7 +210,9 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
         } else if (g.modo === 'ninguno' && !g.movido) {
           const numero = estacionTocada(g.inicio.x, g.inicio.y, ms, v, r);
           if (numero !== null) tocar(numero);
-          else if (!ro && md !== 'inspeccionar' && tocaImagen(g.inicio.x, g.inicio.y, v, r)) vacio(pantallaANormalizado(g.inicio.x, g.inicio.y, v, r));
+          // Inspeccionar: tocar un vacío avisa (el recorrido suelta la estación elegida); no coloca nada.
+          else if (md === 'inspeccionar') vacio(pantallaANormalizado(g.inicio.x, g.inicio.y, v, r));
+          else if (!ro && tocaImagen(g.inicio.x, g.inicio.y, v, r)) vacio(pantallaANormalizado(g.inicio.x, g.inicio.y, v, r));
         }
       }
       if (g.modo === 'arrastre') setArrastrando(null);
@@ -319,8 +321,8 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
             {picture ? <Picture picture={picture} /> : null}
             {fantasma ? (
               <Group>
-                <Circle cx={fantasmaX} cy={fantasmaY} r={RADIO_ICONO + 8} color="rgba(255, 212, 0, 0.55)" />
-                <Circle cx={fantasmaX} cy={fantasmaY} r={RADIO_ICONO} color={colorRellenoMarcador(fantasma)} />
+                <Circle cx={fantasmaX} cy={fantasmaY} r={radioIconoParaAncho(visor.ancho) + 8} color="rgba(255, 212, 0, 0.55)" />
+                <Circle cx={fantasmaX} cy={fantasmaY} r={radioIconoParaAncho(visor.ancho)} color={colorRellenoMarcador(fantasma)} />
               </Group>
             ) : null}
           </Group>

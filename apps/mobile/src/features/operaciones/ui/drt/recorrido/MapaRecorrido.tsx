@@ -108,7 +108,7 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
       />
       {ayuda ? (
         <View pointerEvents="none" style={estilos.ayuda}>
-          <Text testID="mapa-ayuda-editar" style={estilos.ayudaTexto}>
+          <Text testID="mapa-ayuda-editar" style={estilos.ayudaTexto} numberOfLines={1}>
             {ayuda}
           </Text>
         </View>
@@ -137,7 +137,9 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
       ) : null}
       {aviso ? (
         <View testID="mapa-aviso" style={estilos.aviso} accessibilityLiveRegion="polite">
-          <Text style={estilos.avisoTexto}>{aviso.texto}</Text>
+          <Text style={estilos.avisoTexto} numberOfLines={1}>
+            {aviso.texto}
+          </Text>
           {aviso.puedeDeshacer ? (
             <Pressable
               testID="mapa-deshacer"
@@ -161,14 +163,16 @@ const estilos = StyleSheet.create({
   error: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.rojo },
   pendiente: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.amarillo },
   nota: { ...fuente('400'), fontSize: TEXTO_CAMPO, color: TOKENS.inkSoft },
+  // Píldora de una línea arriba y centrada: no tapa el plano.
   ayuda: {
     position: 'absolute',
     top: TOKENS.esp.sm,
-    left: TOKENS.esp.sm,
-    right: TOKENS.esp.sm,
-    padding: TOKENS.esp.sm,
+    alignSelf: 'center',
+    maxWidth: '94%',
+    paddingVertical: 6,
+    paddingHorizontal: TOKENS.esp.md,
     backgroundColor: 'rgba(15, 17, 16, 0.85)',
-    borderRadius: TOKENS.radius,
+    borderRadius: 18,
   },
   vacio: { position: 'absolute', top: TOKENS.esp.sm, left: TOKENS.esp.sm, right: TOKENS.esp.sm, alignItems: 'center' },
   pildora: {
@@ -187,19 +191,23 @@ const estilos = StyleSheet.create({
     borderRadius: TOKENS.radius,
   },
   ayudaTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: '#ffffff' },
+  // Píldora pequeña abajo a la izquierda (los controles de zoom van a la derecha): máximo 56 dp de alto.
   aviso: {
     position: 'absolute',
     left: TOKENS.esp.sm,
-    right: 64,
     bottom: TOKENS.esp.sm,
+    maxWidth: '70%',
+    maxHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
     gap: TOKENS.esp.sm,
-    padding: TOKENS.esp.sm,
+    paddingVertical: 4,
+    paddingLeft: TOKENS.esp.md,
+    paddingRight: 4,
     backgroundColor: TOKENS.ink,
-    borderRadius: TOKENS.radius,
+    borderRadius: 24,
   },
-  avisoTexto: { flex: 1, ...fuente('700'), fontSize: TEXTO_CAMPO, color: '#ffffff' },
+  avisoTexto: { flexShrink: 1, ...fuente('700'), fontSize: TEXTO_CAMPO, color: '#ffffff' },
   botonDeshacer: {
     minHeight: ALTO_TOQUE,
     paddingHorizontal: TOKENS.esp.md,

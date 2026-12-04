@@ -4,8 +4,19 @@ import type { ColorAura, ColorIcono } from '@gafer/contracts';
 import type { MarcadorMapa } from '../../model/mapa-estaciones';
 import type { RectImagen } from '../../model/mapa-geometria';
 
-/** Radio del ícono en unidades del plano (se agranda con el zoom). El toque táctil es aparte (44 pt en pantalla). */
-export const RADIO_ICONO = 14;
+/** Límites del radio base del ícono, en unidades del plano (se agranda con el zoom). */
+export const RADIO_ICONO_MIN = 12;
+export const RADIO_ICONO_MAX = 22;
+
+/**
+ * Radio base del ícono según el ancho del lienzo: en celular (~400 dp) los marcadores se achican para que 30-100
+ * estaciones no saturen el plano; en pantallas grandes se agrandan hasta el tope. El área táctil no depende de esto:
+ * es siempre `RADIO_TOQUE_PT` (22 pt, 44 pt de diámetro) en pantalla, vea lo que vea el dibujo.
+ */
+export function radioIconoParaAncho(anchoLienzo: number): number {
+  const base = Number.isFinite(anchoLienzo) && anchoLienzo > 0 ? anchoLienzo / 28 : RADIO_ICONO_MIN;
+  return Math.min(RADIO_ICONO_MAX, Math.max(RADIO_ICONO_MIN, base));
+}
 
 /** Colores del ícono: verde/rojo oscuros con número blanco (legibles al sol). */
 export const COLOR_ICONO: Record<ColorIcono, string> = { VERDE: '#0f6b3a', ROJO: '#b3261e' };
@@ -77,7 +88,7 @@ export function crearPictureMarcadores(
   return createPicture((canvas) => {
     const fuente = matchFont({ fontFamily: 'sans-serif', fontSize: 15, fontWeight: 'bold' });
     const resalte = pintura('#ffd400');
-    const R = RADIO_ICONO;
+    const R = radioIconoParaAncho(anchoLienzo);
 
     for (const m of marcadores) {
       if (m.numero === excluir) continue;
@@ -97,11 +108,13 @@ export function crearPictureMarcadores(
       if (pendiente) canvas.drawCircle(x, y, rTri + 2, pintura(COLOR_ARO_PENDIENTE, PaintStyle.Stroke, 3));
       // Triángulo del color del tipo de dispositivo (punta arriba) con el círculo del estado en la visita inscrito.
       const media = rTri * Math.sin(Math.PI / 3);
-      const triangulo = Skia.Path.Make();
-      triangulo.moveTo(x, y - rTri);
-      triangulo.lineTo(x + media, y + rTri / 2);
-      triangulo.lineTo(x - media, y + rTri / 2);
-      triangulo.close();
+      // PathBuilder: SkPath.close() está obsoleto desde Skia 2.6 (el aviso salía en consola en cada dibujo).
+      const triangulo = Skia.PathBuilder.Make()
+        .moveTo(x, y - rTri)
+        .lineTo(x + media, y + rTri / 2)
+        .lineTo(x - media, y + rTri / 2)
+        .close()
+        .detach();
       canvas.drawPath(triangulo, pintura(tinte(LEYENDA_TIPO_DISPOSITIVO[m.tipoDispositivo].color)));
       canvas.drawPath(triangulo, pintura(tinte('#1c1c1c'), PaintStyle.Stroke, 2));
       canvas.drawCircle(x, y, rCirculo, relleno);

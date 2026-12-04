@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Keyboard, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Keyboard, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../../../shared/ui';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
+import { disposicionRecorrido } from '../../model/recorrido-estaciones';
 
 export interface BarraPasosProps {
   pasoActual: number;
@@ -29,6 +30,8 @@ export interface BarraPasosProps {
  * - Diferencia visualmente "Finalizar servicio" de "Siguiente" para evitar cierres accidentales.
  * - Separa el spinner de "Guardar borrador" del de "Finalizar".
  * - Se colapsa a una tira compacta "Listo · ocultar teclado" mientras se escribe.
+ * - Celular: una sola fila de 56 dp [Anterior] [Guardar] [Siguiente | Finalizar]; el aviso de guardado flota sobre la
+ *   barra unos segundos (el "Paso X de N" ya figura en la barra de pasos de arriba). Tablet: dos filas, como antes.
  */
 export const BarraPasos: React.FC<BarraPasosProps> = ({
   pasoActual,
@@ -48,6 +51,8 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
   onIrAlSiguienteFaltante,
 }) => {
   const [tecladoAbierto, setTecladoAbierto] = useState(false);
+  const { width, height } = useWindowDimensions();
+  const celular = disposicionRecorrido(width, height) === 'celular';
 
   useEffect(() => {
     const subShow = Keyboard?.addListener?.('keyboardDidShow', () => setTecladoAbierto(true));
@@ -78,8 +83,61 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
     );
   }
 
+  const botonSiguiente = !esUltimoPaso ? (
+    <Button
+      testID="boton-paso-siguiente"
+      titulo="Siguiente ›"
+      onPress={onSiguiente}
+      variante="primario"
+      style={celular ? styles.celularSiguiente : styles.botonSiguiente}
+    />
+  ) : (
+    <Button
+      testID={testIdFinalizar}
+      titulo={totalFaltantes > 0 ? `Revisar (${faltantesTexto})` : `✓ ${tituloFinalizar}`}
+      onPress={onFinalizar}
+      deshabilitado={ocupado}
+      cargando={finalizando}
+      variante="primario"
+      style={
+        celular
+          ? totalFaltantes > 0
+            ? styles.celularFinalizarPendiente
+            : styles.celularFinalizar
+          : totalFaltantes > 0
+            ? styles.botonFinalizarPendiente
+            : styles.botonFinalizar
+      }
+    />
+  );
+
+  const botonAnterior =
+    pasoActual > 1 ? (
+      <Button
+        testID="boton-paso-anterior"
+        titulo="‹ Anterior"
+        onPress={onAnterior}
+        variante="secundario"
+        style={celular ? styles.celularAnterior : styles.botonAnterior}
+      />
+    ) : (
+      <View style={celular ? styles.celularAnterior : styles.espacioAnterior} />
+    );
+
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.barraSegura}>
+      {celular && mensajeGuardado ? (
+        <View pointerEvents="none" style={styles.toqueGuardado}>
+          <Text
+            testID="confirmacion-borrador-guardado"
+            style={styles.toqueGuardadoTexto}
+            numberOfLines={1}
+            accessibilityLiveRegion="polite"
+          >
+            ✓ {mensajeGuardado}
+          </Text>
+        </View>
+      ) : null}
       {totalFaltantes > 0 && onIrAlSiguienteFaltante ? (
         <TouchableOpacity
           testID="tira-faltantes"
@@ -96,6 +154,24 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
         </TouchableOpacity>
       ) : null}
 
+      {celular ? (
+        <View testID="barra-pasos-una-fila" style={styles.filaCelular}>
+          {botonAnterior}
+          <TouchableOpacity
+            testID="boton-guardar-borrador"
+            style={[styles.celularGuardar, ocupado && styles.botonDeshabilitado]}
+            onPress={onGuardarBorrador}
+            disabled={ocupado}
+            accessibilityRole="button"
+            accessibilityLabel="Guardar borrador en el teléfono"
+          >
+            <Text style={styles.textoBotonBorrador} numberOfLines={1}>
+              {guardandoBorrador ? 'Guardando…' : '💾 Guardar'}
+            </Text>
+          </TouchableOpacity>
+          {botonSiguiente}
+        </View>
+      ) : (
       <View style={styles.barraAccionesFija}>
         {/* Sub-fila compacta de guardado de borrador */}
         <View style={styles.filaBorrador}>
@@ -120,54 +196,16 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
             >
               ✓ {mensajeGuardado}
             </Text>
-          ) : (
-            <Text style={styles.textoAutoguardado} numberOfLines={1}>
-              Paso {pasoActual} de {totalPasos}
-            </Text>
-          )}
+          ) : null}
         </View>
 
         {/* Fila principal de navegación / cierre */}
         <View style={styles.filaNavegacion}>
-          {pasoActual > 1 ? (
-            <Button
-              testID="boton-paso-anterior"
-              titulo="‹ Anterior"
-              onPress={onAnterior}
-              variante="secundario"
-              style={styles.botonAnterior}
-            />
-          ) : (
-            <View style={styles.espacioAnterior} />
-          )}
-
-          {!esUltimoPaso ? (
-            <Button
-              testID="boton-paso-siguiente"
-              titulo="Siguiente ›"
-              onPress={onSiguiente}
-              variante="primario"
-              style={styles.botonSiguiente}
-            />
-          ) : (
-            <Button
-              testID={testIdFinalizar}
-              titulo={
-                totalFaltantes > 0
-                  ? `Revisar (${faltantesTexto})`
-                  : `✓ ${tituloFinalizar}`
-              }
-              onPress={onFinalizar}
-              deshabilitado={ocupado}
-              cargando={finalizando}
-              variante="primario"
-              style={
-                totalFaltantes > 0 ? styles.botonFinalizarPendiente : styles.botonFinalizar
-              }
-            />
-          )}
+          {botonAnterior}
+          {botonSiguiente}
         </View>
       </View>
+      )}
     </SafeAreaView>
   );
 };
@@ -260,13 +298,42 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'right',
   },
-  textoAutoguardado: {
-    fontSize: TOKENS.fs.etiqueta,
-    ...fuente('700'),
-    color: TOKENS.inkFaint,
-    flex: 1,
-    textAlign: 'right',
+  filaCelular: {
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: TOKENS.esp.sm,
   },
+  celularAnterior: { flex: 1, minHeight: 48, height: 48, marginVertical: 0 },
+  celularSiguiente: { flex: 1.3, minHeight: 48, height: 48, marginVertical: 0 },
+  celularGuardar: {
+    flex: 1,
+    height: 48,
+    paddingHorizontal: 8,
+    borderRadius: TOKENS.radiusSm,
+    borderWidth: 1,
+    borderColor: TOKENS.ruleStrong,
+    backgroundColor: TOKENS.panel,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  celularFinalizar: { flex: 1.3, minHeight: 48, height: 48, marginVertical: 0, backgroundColor: TOKENS.verde, borderColor: TOKENS.verde },
+  celularFinalizarPendiente: { flex: 1.3, minHeight: 48, height: 48, marginVertical: 0, backgroundColor: TOKENS.naranja, borderColor: TOKENS.naranja },
+  toqueGuardado: {
+    position: 'absolute',
+    bottom: '100%',
+    alignSelf: 'center',
+    marginBottom: 6,
+    maxWidth: '92%',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: TOKENS.ink,
+    elevation: 6,
+    zIndex: 10,
+  },
+  toqueGuardadoTexto: { fontSize: TOKENS.fs.etiqueta, ...fuente('800'), color: '#ffffff' },
   filaNavegacion: {
     flexDirection: 'row',
     gap: 10,

@@ -154,7 +154,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
     // Sin códigos internos ni términos técnicos en lo que ve el técnico.
     expect(testRuntime.getTextContent()).not.toMatch(/§|\bC1\d\b|SQLite|Durable/);
-    expect(testRuntime.getTextContent()).toContain('Guardar borrador');
+    // Celular: barra de una fila con "💾 Guardar"; el nombre accesible sigue siendo "Guardar borrador en el teléfono".
+    expect(testRuntime.getTextContent()).toContain('Guardar');
+    expect(testRuntime.getByTestId('boton-guardar-borrador').props.accessibilityLabel).toBe('Guardar borrador en el teléfono');
     // F4: servicio combinado DRT muestra los 10 pasos unificados (7 base + 3 DRT) sin certificado
     abrirListaPasos(testRuntime);
     expect(testRuntime.queryByTestId('paso-fila-10')).not.toBeNull();
@@ -366,7 +368,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
     expect(testRuntime.queryByTestId('barra-sincronizacion')).not.toBeNull();
     const textoPaso1 = testRuntime.getTextContent();
-    expect(textoPaso1).toContain('Guardar borrador');
+    expect(textoPaso1).toContain('Guardar');
     expect(textoPaso1).toContain('Siguiente');
     expect(textoPaso1).not.toMatch(/§|C15|SQLite|Durable/);
 

@@ -61,6 +61,7 @@ export function useEstacionesDrt({
   ceboVisitaRef,
 }: UseEstacionesDrtParams) {
   const [estacionSeleccionada, setEstacionSeleccionada] = useState<number | null>(null);
+  const autoSeleccionSuspendida = useRef(false);
   const [cantidadAgregar, setCantidadAgregar] = useState(1);
   const yTarjetaEstacion = useRef<number | null>(null);
   const yCuerpoPaso = useRef(0);
@@ -356,6 +357,8 @@ export function useEstacionesDrt({
       posicion: { x: number; y: number };
       /** Recorrido: la estación nace con este estado físico (Bueno), sin pedirlo después. */
       estadoFisico?: EstadoFisicoEstacion;
+      /** false: la estación se crea sin elegirla (celular en Editar: el plano sigue libre para crear la siguiente). */
+      seleccionar?: boolean;
     }) => {
       if (estaBloqueadaRef.current) return;
       const meta = metaActualizacionEstacion();
@@ -378,7 +381,11 @@ export function useEstacionesDrt({
           planillaEstaciones: [...prev.planillaEstaciones, nueva].sort((a, b) => a.numero - b.numero),
         };
       });
-      setEstacionSeleccionada(datos.numero);
+      if (datos.seleccionar === false) autoSeleccionSuspendida.current = true;
+      else {
+        autoSeleccionSuspendida.current = false;
+        setEstacionSeleccionada(datos.numero);
+      }
     },
     [ceboVisitaRef, estaBloqueadaRef, metaActualizacionEstacion, setActa],
   );
@@ -445,6 +452,7 @@ export function useEstacionesDrt({
     (cantidad = 1, opciones?: { estadoFisico?: EstadoFisicoEstacion }) => {
       if (estaBloqueadaRef.current) return;
       const ultima = ultimaActaRef.current.planillaEstaciones;
+      autoSeleccionSuspendida.current = false;
       setEstacionSeleccionada((ultima.length > 0 ? ultima[ultima.length - 1].numero : 0) + 1);
       const meta = metaActualizacionEstacion();
       setActa((prev) => {
@@ -554,10 +562,16 @@ export function useEstacionesDrt({
   useEffect(() => {
     const lista = acta.planillaEstaciones;
     if (lista.length === 0) {
+      autoSeleccionSuspendida.current = false;
       if (estacionSeleccionada !== null) setEstacionSeleccionada(null);
       return;
     }
     if (estacionSeleccionada === null || !lista.some((e) => e.numero === estacionSeleccionada)) {
+      // Celular: deseleccionar o crear sin elegir deja el plano libre; no se vuelve a elegir sola.
+      if (autoSeleccionSuspendida.current) {
+        if (estacionSeleccionada !== null) setEstacionSeleccionada(null);
+        return;
+      }
       setEstacionSeleccionada((lista.find((e) => faltantesPorEstacion.has(e.numero)) ?? lista[0]).numero);
     }
   }, [acta.planillaEstaciones, estacionSeleccionada, faltantesPorEstacion]);
@@ -578,10 +592,20 @@ export function useEstacionesDrt({
   }, [scrollRef]);
 
   /** Elige la estación sin desplazar la pantalla (el recorrido no usa el scroll del formulario). */
-  const elegirEstacion = useCallback((numero: number) => setEstacionSeleccionada(numero), []);
+  const elegirEstacion = useCallback((numero: number) => {
+    autoSeleccionSuspendida.current = false;
+    setEstacionSeleccionada(numero);
+  }, []);
+
+  /** Deja el recorrido sin estación elegida (celular: el plano toma todo el alto). */
+  const deseleccionarEstacion = useCallback(() => {
+    autoSeleccionSuspendida.current = true;
+    setEstacionSeleccionada(null);
+  }, []);
 
   const seleccionarEstacion = useCallback(
     (numero: number) => {
+      autoSeleccionSuspendida.current = false;
       setEstacionSeleccionada(numero);
       desplazarATarjetaEstacion();
     },
@@ -607,6 +631,7 @@ export function useEstacionesDrt({
     estacionSeleccionada,
     seleccionarEstacion,
     elegirEstacion,
+    deseleccionarEstacion,
     retirarEstacion,
     cantidadAgregar,
     setCantidadAgregar,

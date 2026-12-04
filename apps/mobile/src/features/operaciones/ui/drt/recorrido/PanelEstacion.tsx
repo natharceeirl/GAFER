@@ -57,6 +57,8 @@ export interface PanelEstacionProps {
   onSeleccionar: (numero: number) => void;
   onRegistrarEstado: (numero: number, estado: EstadoEstacionPlanilla) => void;
   onSiguientePendiente: () => void;
+  /** Sin pendientes: el botón fijo avanza al paso siguiente del formulario en vez de quedar inerte. */
+  onContinuar?: () => void;
 }
 
 const OPCIONES_PORCENTAJE = PORCENTAJES_CON_CONSUMO;
@@ -165,6 +167,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   onSeleccionar,
   onRegistrarEstado,
   onSiguientePendiente,
+  onContinuar,
 }: PanelEstacionProps) {
   // "Más" se abre por estación: al pasar a otra vuelve plegado y el panel se mantiene corto.
   const [masPara, setMasPara] = useState<number | null>(null);
@@ -175,29 +178,32 @@ export const PanelEstacion = React.memo(function PanelEstacion({
     [est, mensajes.length, esPrimera],
   );
 
+  const continuar = pendientes === 0 && !actualPendiente && onContinuar !== undefined;
   const pie = (
     <View style={estilos.pie}>
       <Pressable
         testID="boton-siguiente-pendiente"
-        disabled={pendientes === 0}
-        onPress={onSiguientePendiente}
+        disabled={pendientes === 0 && !continuar}
+        onPress={continuar ? onContinuar : onSiguientePendiente}
         accessibilityRole="button"
         accessibilityLabel={
           pendientes > 0
             ? `Ir a la siguiente estación pendiente. Faltan ${pendientes} por revisar`
-            : actualPendiente
+            : continuar
+              ? 'Todas las estaciones están revisadas. Continuar al paso Resultados'
+              : actualPendiente
               ? 'Esta es la última estación pendiente'
               : 'Todas las estaciones están revisadas'
         }
-        accessibilityState={{ disabled: pendientes === 0 }}
+        accessibilityState={{ disabled: pendientes === 0 && !continuar }}
         style={({ pressed }) => [
           estilos.botonSiguiente,
-          pendientes === 0 ? estilos.botonSiguienteListo : null,
+          pendientes === 0 && !continuar ? estilos.botonSiguienteListo : null,
           pressed ? estilos.presionado : null,
         ]}
       >
-        <Text style={[estilos.botonSiguienteTexto, pendientes === 0 ? estilos.botonSiguienteListoTexto : null]}>
-          {pendientes > 0 ? 'Siguiente pendiente ›' : actualPendiente ? 'Es la última pendiente' : 'Todas revisadas ✓'}
+        <Text style={[estilos.botonSiguienteTexto, pendientes === 0 && !continuar ? estilos.botonSiguienteListoTexto : null]}>
+          {pendientes > 0 ? 'Siguiente pendiente ›' : actualPendiente ? 'Es la última pendiente' : continuar ? 'Continuar a Resultados ›' : 'Todas revisadas ✓'}
         </Text>
       </Pressable>
     </View>
