@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  OrigenVisitaSchema,
   TecnicosProgramablesResponseSchema,
   VisitaActualizacionSchema,
   VisitaProgramacionSchema,
@@ -105,6 +106,7 @@ describe('VisitaProgramacionSchema y la página (GAF-72)', () => {
     servicioTipo: 'DRT',
     tecnicoTitularNombre: null,
     editable: true,
+    origen: 'PROGRAMADA',
   };
 
   it('acepta una visita con los nombres para mostrar y si aún se puede cambiar', () => {
@@ -114,6 +116,12 @@ describe('VisitaProgramacionSchema y la página (GAF-72)', () => {
   it('exige saber si la visita aún se puede cambiar', () => {
     const { editable: _omitido, ...sinEditable } = visita;
     esperarFallaEn(VisitaProgramacionSchema, sinEditable, 'editable');
+  });
+
+  it('distingue la visita programada de la atención en sede sin programar (GAF-114)', () => {
+    expect(OrigenVisitaSchema.options).toEqual(['PROGRAMADA', 'ATENCION_EN_SEDE']);
+    expect(VisitaProgramacionSchema.parse({ ...visita, origen: 'ATENCION_EN_SEDE' }).origen).toBe('ATENCION_EN_SEDE');
+    esperarFallaEn(VisitaProgramacionSchema, { ...visita, origen: 'MANUAL' }, 'origen');
   });
 
   it('los técnicos programables traen id y nombre', () => {

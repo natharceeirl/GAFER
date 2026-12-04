@@ -37,7 +37,9 @@ export class KyselyAgendaRepository implements AgendaRepository {
         'personal.nombres as titular_nombres',
         'personal.apellidos as titular_apellidos',
       ])
-      .where(sql<boolean>`visitas.fecha = ${fecha}::date`);
+      .where(sql<boolean>`visitas.fecha = ${fecha}::date`)
+      // Una atención en sede sin programar (GAF-114) ya se ejecutó: no es trabajo pendiente de la agenda.
+      .where('visitas.origen', '=', 'PROGRAMADA');
 
     if (tecnicoId) {
       consulta = consulta.where((eb) =>

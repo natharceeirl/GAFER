@@ -3,39 +3,106 @@ import type { CargoPersonal, EstadoMapaSync } from '@gafer/contracts';
 import { Kysely, sql } from 'kysely';
 import { KYSELY_DATABASE } from '../../database/database.module';
 import { GaferDatabase } from '../../database/types';
-import { ContextoInspeccionMapa, EstacionRegistradaPlano, MapaSyncRepository } from '../domain/ports/mapa-sync.repository';
+import { AtencionEnSede, ContextoInspeccionMapa, EstacionRegistradaPlano, MapaSyncRepository } from '../domain/ports/mapa-sync.repository';
 
 @Injectable()
 export class KyselyMapaSyncRepository implements MapaSyncRepository {
   constructor(@Inject(KYSELY_DATABASE) private readonly db: Kysely<GaferDatabase>) {}
 
   async contextoDeInspeccion(inspeccionId: string): Promise<ContextoInspeccionMapa | null> {
-    const insp = await this.db
-      .selectFrom('inspecciones as i')
-      .innerJoin('servicios_contratados as s', 's.id', 'i.servicio_id')
-      .select(['i.visita_id', 'i.servicio_id', 's.proyecto_id', sql<string>`to_char(i.fecha_ejecucion, 'YYYY-MM-DD')`.as('fecha')])
-      .where('i.id', '=', inspeccionId)
-      .executeTakeFirst();
-    if (!insp) return null;
+    return contextoEn(this.db, inspeccionId);
+  }
 
-    if (insp.visita_id) return { proyectoId: insp.proyecto_id, visitaId: insp.visita_id };
+  async vincularAtencionEnSede(inspeccionId: string, atencion: AtencionEnSede): Promise<ContextoInspeccionMapa | null> {
+    return this.db.transaction().execute(async (trx) => {
+      // La fila bloqueada serializa las sincronizaciones de la inspección: la segunda ve la visita ya vinculada.
+      const bloqueada = await trx.selectFrom('inspecciones').select('id').where('id', '=', inspeccionId).forUpdate().executeTakeFirst();
+      if (!bloqueada) return null;
+      const contexto = await contextoEn(trx, inspeccionId);
+      if (!contexto || contexto.visitaId || !contexto.sinVisitaProgramada) return contexto;
 
-    const visitas = await this.db
-      .selectFrom('visitas')
-      .select('id')
-      .where('servicio_id', '=', insp.servicio_id)
-      .where(sql<string>`to_char(fecha, 'YYYY-MM-DD')`, '=', insp.fecha)
-      .limit(2)
+      const insp = await trx
+        .selectFrom('inspecciones as i')
+        .innerJoin('servicios_contratados as s', 's.id', 'i.servicio_id')
+        .innerJoin('proyectos as p', 'p.id', 's.proyecto_id')
+        .select([
+          'i.servicio_id',
+          'i.codigo_inspeccion',
+          's.proyecto_id',
+          'p.cliente_id',
+          sql<string>`to_char(i.fecha_ejecucion, 'YYYY-MM-DD')`.as('fecha'),
+          sql<string>`to_char(COALESCE(i.hora_inicio, (now() AT TIME ZONE 'America/Lima')::time), 'HH24:MI')`.as('hora'),
+        ])
+        .where('i.id', '=', inspeccionId)
+        .executeTakeFirstOrThrow();
+
+      const creada = await trx
+        .insertInto('visitas')
+        .values({
+          cliente_id: insp.cliente_id,
+          proyecto_id: insp.proyecto_id,
+          servicio_id: insp.servicio_id,
+          tecnico_titular_id: atencion.titularId,
+          fecha: insp.fecha,
+          hora: insp.hora,
+          estado_campo: 'EN_CURSO',
+          origen: 'ATENCION_EN_SEDE',
+          observaciones: `Atención en sede sin visita programada (inspección ${insp.codigo_inspeccion})`,
+        })
+        .onConflict((oc) => oc.columns(['servicio_id', 'fecha']).where('origen', '=', 'ATENCION_EN_SEDE').doNothing())
+        .returning('id')
+        .executeTakeFirst();
+      // Si otra inspección del servicio ya creó la atención de ese día (índice único), se usa esa.
+      const visitaId =
+        creada?.id ??
+        (
+          await trx
+            .selectFrom('visitas')
+            .select('id')
+            .where('servicio_id', '=', insp.servicio_id)
+            .where('origen', '=', 'ATENCION_EN_SEDE')
+            .where(sql<string>`to_char(fecha, 'YYYY-MM-DD')`, '=', insp.fecha)
+            .executeTakeFirstOrThrow()
+        ).id;
+
+      await trx.updateTable('inspecciones').set({ visita_id: visitaId }).where('id', '=', inspeccionId).execute();
+      if (creada) await this.auditarAtencion(trx, visitaId, inspeccionId, insp, atencion);
+      return { proyectoId: insp.proyecto_id, visitaId };
+    });
+  }
+
+  private async auditarAtencion(
+    trx: Kysely<GaferDatabase>,
+    visitaId: string,
+    inspeccionId: string,
+    insp: { servicio_id: string; codigo_inspeccion: string; fecha: string; hora: string },
+    atencion: AtencionEnSede,
+  ): Promise<void> {
+    const actor = atencion.actorId
+      ? await trx.selectFrom('personal').select(['id', 'usuario', 'cargo']).where('id', '=', atencion.actorId).executeTakeFirst()
+      : undefined;
+    await trx
+      .insertInto('auditoria_eventos')
+      .values({
+        actor_id: actor?.id ?? null,
+        actor_usuario: (actor?.usuario ?? 'SISTEMA').toUpperCase(),
+        actor_rol: actor?.cargo ?? 'SISTEMA',
+        modulo: 'OPERACIONES',
+        accion: 'CREAR_VISITA_ATENCION_EN_SEDE',
+        entidad: 'visita',
+        entidad_id: visitaId,
+        payload_anterior: null,
+        payload_nuevo: JSON.stringify({
+          servicioId: insp.servicio_id,
+          fecha: insp.fecha,
+          hora: insp.hora,
+          tecnicoTitularId: atencion.titularId,
+          estadoCampo: 'EN_CURSO',
+          origen: 'ATENCION_EN_SEDE',
+        }),
+        detalles: JSON.stringify({ inspeccionId, codigoInspeccion: insp.codigo_inspeccion, servicioId: insp.servicio_id }),
+      })
       .execute();
-    if (visitas.length === 1) return { proyectoId: insp.proyecto_id, visitaId: visitas[0].id };
-    return {
-      proyectoId: insp.proyecto_id,
-      visitaId: null,
-      motivoSinVisita:
-        visitas.length === 0
-          ? `La inspección no tiene visita vinculada y no hay una visita programada del servicio el ${insp.fecha}`
-          : `La inspección no tiene visita vinculada y hay varias visitas del servicio el ${insp.fecha}: no se sabe a cuál pertenece`,
-    };
   }
 
   async estacionesDelPlano(planoId: string): Promise<EstacionRegistradaPlano[]> {
@@ -78,4 +145,42 @@ export class KyselyMapaSyncRepository implements MapaSyncRepository {
       motivos: fila.motivos as string[],
     };
   }
+}
+
+/**
+ * La visita es la vinculada a la inspección; si no tiene, la única del mismo servicio en la fecha de ejecución.
+ * Sin ninguna ese día se marca `sinVisitaProgramada` (atención en sede, GAF-114); con varias no se sabe cuál es.
+ */
+async function contextoEn(db: Kysely<GaferDatabase>, inspeccionId: string): Promise<ContextoInspeccionMapa | null> {
+  const insp = await db
+    .selectFrom('inspecciones as i')
+    .innerJoin('servicios_contratados as s', 's.id', 'i.servicio_id')
+    .select(['i.visita_id', 'i.servicio_id', 's.proyecto_id', sql<string>`to_char(i.fecha_ejecucion, 'YYYY-MM-DD')`.as('fecha')])
+    .where('i.id', '=', inspeccionId)
+    .executeTakeFirst();
+  if (!insp) return null;
+
+  if (insp.visita_id) return { proyectoId: insp.proyecto_id, visitaId: insp.visita_id };
+
+  const visitas = await db
+    .selectFrom('visitas')
+    .select('id')
+    .where('servicio_id', '=', insp.servicio_id)
+    .where(sql<string>`to_char(fecha, 'YYYY-MM-DD')`, '=', insp.fecha)
+    .limit(2)
+    .execute();
+  if (visitas.length === 1) return { proyectoId: insp.proyecto_id, visitaId: visitas[0].id };
+  if (visitas.length === 0) {
+    return {
+      proyectoId: insp.proyecto_id,
+      visitaId: null,
+      sinVisitaProgramada: true,
+      motivoSinVisita: `La inspección no tiene visita vinculada y no hay una visita programada del servicio el ${insp.fecha}`,
+    };
+  }
+  return {
+    proyectoId: insp.proyecto_id,
+    visitaId: null,
+    motivoSinVisita: `La inspección no tiene visita vinculada y hay varias visitas del servicio el ${insp.fecha}: no se sabe a cuál pertenece`,
+  };
 }

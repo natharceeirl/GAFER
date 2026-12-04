@@ -66,6 +66,8 @@ export function FilaVisita({ visita, tecnicos, hoy }: Props) {
   }
 
   const ids = (campo: string) => `prog-${campo}-${visita.id}`;
+  // GAF-114: la creó el servidor porque un técnico atendió la sede sin visita programada; ya está ejecutada.
+  const atencionEnSede = visita.origen === 'ATENCION_EN_SEDE';
 
   return (
     <>
@@ -76,11 +78,16 @@ export function FilaVisita({ visita, tecnicos, hoy }: Props) {
         </span>
         <span className="prog-fila__servicio">{etiquetaTipoServicio(visita.servicioTipo)}</span>
         <Badge color={ESTADO[visita.estadoCampo].color}>{ESTADO[visita.estadoCampo].etiqueta}</Badge>
-        <span className="prog-fila__tecnico">{visita.tecnicoTitularNombre ?? 'Sin titular · cualquier técnico'}</span>
+        <span className="prog-fila__tecnico">
+          {visita.tecnicoTitularNombre ?? 'Sin titular · cualquier técnico'}
+          {atencionEnSede ? <span className="prog-fila__origen">Atención sin programar</span> : null}
+        </span>
       </div>
       {visita.observaciones ? <p className="prog-fila__obs">{visita.observaciones}</p> : null}
 
-      {!visita.editable ? (
+      {atencionEnSede ? (
+        <p className="prog-fila__nota">Atención ya realizada en la sede, sin visita programada: no se puede cambiar</p>
+      ) : !visita.editable ? (
         <p className="prog-fila__nota">Con inspección iniciada: no se puede cambiar</p>
       ) : modo === 'ver' ? (
         <div className="prog-fila__acciones">

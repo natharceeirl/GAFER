@@ -52,6 +52,7 @@ const visitaAtendida: VisitaProgramacion = {
   servicioTipo: 'DRT',
   tecnicoTitularNombre: 'Técnico Demo',
   editable: false,
+  origen: 'PROGRAMADA',
 };
 
 const estacionRoja: Alerta = {

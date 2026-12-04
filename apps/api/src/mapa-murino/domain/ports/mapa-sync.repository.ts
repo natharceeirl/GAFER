@@ -6,6 +6,19 @@ export interface ContextoInspeccionMapa {
   /** null si no se pudo determinar la visita; `motivoSinVisita` explica por qué. */
   visitaId: string | null;
   motivoSinVisita?: string;
+  /**
+   * true si no hay ninguna visita del servicio en la fecha de ejecución (atención en sede sin programar, decisión
+   * C12). Con varias visitas ese día no se marca: no se sabe a cuál pertenece y no se crea otra (GAF-114).
+   */
+  sinVisitaProgramada?: boolean;
+}
+
+/** Quién atendió la sede sin visita programada (GAF-114). */
+export interface AtencionEnSede {
+  /** Técnico titular de la visita que se crea; null si la atendió un Supervisor o Administrador. */
+  titularId: string | null;
+  /** Quien sincronizó las estaciones; queda en la auditoría. */
+  actorId: string | null;
 }
 
 export interface EstacionRegistradaPlano {
@@ -21,6 +34,14 @@ export interface MapaSyncRepository {
    * de ejecución. Devuelve null si la inspección no existe.
    */
   contextoDeInspeccion(inspeccionId: string): Promise<ContextoInspeccionMapa | null>;
+  /**
+   * GAF-114: la inspección se hizo sin visita programada. En una sola transacción y con la inspección bloqueada crea
+   * la visita de la atención (origen ATENCION_EN_SEDE, en la fecha de ejecución, EN_CURSO, con `titularId`), la
+   * vincula a la inspección (`inspecciones.visita_id`) y lo audita a nombre de `actorId` (quien sincronizó). Es idempotente: si la inspección ya quedó
+   * vinculada, o si mientras tanto apareció una visita del servicio ese día, devuelve el contexto sin crear otra.
+   * Devuelve null si la inspección no existe.
+   */
+  vincularAtencionEnSede(inspeccionId: string, atencion: AtencionEnSede): Promise<ContextoInspeccionMapa | null>;
   /** Estaciones que alguna vez ocuparon un número en el plano, incluidas las retiradas. */
   estacionesDelPlano(planoId: string): Promise<EstacionRegistradaPlano[]>;
   /** Cargo de cada persona del personal indicada; las que no existen no aparecen. */

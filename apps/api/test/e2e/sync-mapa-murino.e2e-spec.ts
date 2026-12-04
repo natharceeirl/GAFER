@@ -5,6 +5,7 @@
  * por un lote parcial.
  */
 import { randomUUID } from 'crypto';
+import { leerMigraciones } from '../../src/database/migrator';
 import { createTestApp, TestApp } from '../support/app';
 import { autorizacion, crearUsuarioConClave } from '../support/auth';
 import { resetDb } from '../support/db';
@@ -169,6 +170,96 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
     const res = await sincronizar(insp, [instalar(insp, 1)]);
 
     expect(res.body.mapa).toEqual({ estado: 'ACTUALIZADO', visitaId: visita, planos: [plano], motivos: [] });
+  });
+
+  describe('atención en sede sin visita programada (GAF-114)', () => {
+    const fechaEjecucion = async (insp: string) =>
+      (await t.db.query(`SELECT to_char(fecha_ejecucion, 'YYYY-MM-DD') AS fecha FROM inspecciones WHERE id = $1`, [insp])).rows[0].fecha as string;
+    const visitasDelServicio = async () =>
+      (
+        await t.db.query(
+          `SELECT id, to_char(fecha, 'YYYY-MM-DD') AS fecha, tecnico_titular_id, estado_campo, origen FROM visitas WHERE servicio_id = $1 ORDER BY created_at`,
+          [esc.servicioId],
+        )
+      ).rows;
+    const visitaDe = async (insp: string) => (await t.db.query('SELECT visita_id FROM inspecciones WHERE id = $1', [insp])).rows[0].visita_id as string | null;
+
+    it('sin visita ese día crea la visita de la atención, la vincula y actualiza el mapa (no queda PENDIENTE)', async () => {
+      const plano = await crearPlano('Planta');
+      const insp = await abrirInspeccion();
+
+      const res = await sincronizar(insp, [instalar(insp, 1)]);
+
+      expect(res.status).toBe(201);
+      const visitas = await visitasDelServicio();
+      expect(visitas).toEqual([
+        { id: expect.any(String), fecha: await fechaEjecucion(insp), tecnico_titular_id: esc.tecnicoId, estado_campo: 'EN_CURSO', origen: 'ATENCION_EN_SEDE' },
+      ]);
+      expect(res.body.mapa).toEqual({ estado: 'ACTUALIZADO', visitaId: visitas[0].id, planos: [plano], motivos: [] });
+      expect(await visitaDe(insp)).toBe(visitas[0].id);
+      expect((await verMapa(plano, visitas[0].id)).body.estaciones).toHaveLength(1);
+
+      const auditoria = await t.db.query(
+        `SELECT modulo, accion, entidad, entidad_id, actor_id, detalles FROM auditoria_eventos WHERE accion = 'CREAR_VISITA_ATENCION_EN_SEDE'`,
+      );
+      expect(auditoria.rows).toEqual([
+        {
+          modulo: 'OPERACIONES',
+          accion: 'CREAR_VISITA_ATENCION_EN_SEDE',
+          entidad: 'visita',
+          entidad_id: visitas[0].id,
+          actor_id: esc.tecnicoId,
+          detalles: expect.objectContaining({ inspeccionId: insp, servicioId: esc.servicioId }),
+        },
+      ]);
+
+      const programacion = await http.get(`/operaciones/visitas?servicioId=${esc.servicioId}`, autorizacion('SUPERVISOR'));
+      expect(programacion.status).toBe(200);
+      expect(programacion.body.items).toEqual([expect.objectContaining({ id: visitas[0].id, origen: 'ATENCION_EN_SEDE', editable: false })]);
+      const agenda = await http.get(`/operaciones/agenda?fecha=${await fechaEjecucion(insp)}`, tecnico);
+      expect(agenda.status).toBe(200);
+      expect(agenda.body.visitas).not.toContainEqual(expect.objectContaining({ id: visitas[0].id }));
+    });
+
+    it('reenviar o sincronizar otro lote no crea una segunda visita', async () => {
+      await crearPlano('Planta');
+      const insp = await abrirInspeccion();
+      const lote = [instalar(insp, 1)];
+
+      const primero = await sincronizar(insp, lote);
+      const reenvio = await sincronizar(insp, lote);
+      const otro = await sincronizar(insp, [instalar(insp, 2)]);
+
+      expect(reenvio.body.mapa).toEqual(primero.body.mapa);
+      expect(otro.body.mapa).toMatchObject({ estado: 'ACTUALIZADO', visitaId: primero.body.mapa.visitaId });
+      expect(await visitasDelServicio()).toHaveLength(1);
+      const auditoria = await t.db.query(`SELECT count(*)::int AS n FROM auditoria_eventos WHERE accion = 'CREAR_VISITA_ATENCION_EN_SEDE'`);
+      expect(auditoria.rows[0].n).toBe(1);
+    });
+
+    it('lotes simultáneos de la misma inspección crean una sola visita', async () => {
+      await crearPlano('Planta');
+      const insp = await abrirInspeccion();
+      await Promise.all([sincronizar(insp, [instalar(insp, 1)]), sincronizar(insp, [instalar(insp, 2)])]);
+      expect(await visitasDelServicio()).toHaveLength(1);
+    });
+
+    it('con una visita programada ese día se usa esa y no se crea otra', async () => {
+      const plano = await crearPlano('Planta');
+      const insp = await abrirInspeccion();
+      const visita = await crearVisita(await fechaEjecucion(insp));
+
+      const res = await sincronizar(insp, [instalar(insp, 1)]);
+
+      expect(res.body.mapa).toEqual({ estado: 'ACTUALIZADO', visitaId: visita, planos: [plano], motivos: [] });
+      expect((await visitasDelServicio()).map((v: { id: string; origen: string }) => [v.id, v.origen])).toEqual([[visita, 'PROGRAMADA']]);
+    });
+
+    it('la migración 021 es idempotente', async () => {
+      const migraciones = await leerMigraciones('up');
+      expect(migraciones.map((m) => m.nombre)).toContain('021_visita_atencion_en_sede.up.sql');
+      for (let vuelta = 0; vuelta < 2; vuelta++) for (const m of migraciones) await t.db.query(m.sql);
+    });
   });
 
   it('con varios planos y sin planoId acepta el lote, deja el mapa PENDIENTE con un motivo visible y no escribe en el mapa', async () => {

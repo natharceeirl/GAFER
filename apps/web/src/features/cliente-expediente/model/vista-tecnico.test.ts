@@ -76,6 +76,7 @@ const atendida = (id: string, fecha: string, servicioId: string, tecnico: string
     servicioTipo: 'DRT',
     tecnicoTitularNombre: tecnico,
     editable: false,
+    origen: 'PROGRAMADA',
   }) satisfies VisitaProgramacion;
 
 const historial: VisitaProgramacion[] = [

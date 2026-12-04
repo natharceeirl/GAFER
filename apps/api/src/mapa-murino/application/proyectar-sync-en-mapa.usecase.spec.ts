@@ -147,3 +147,54 @@ describe('ProyectarSyncEnMapaUseCase (GAF-62)', () => {
     expect((await uc.ejecutar(INSP, [instalar(1, {}, SUPERVISOR)], { hayCambios: true })).estado).toBe('ACTUALIZADO');
   });
 });
+
+describe('ProyectarSyncEnMapaUseCase: atención en sede sin visita programada (GAF-114)', () => {
+  const sinProgramar = { proyectoId: PROYECTO, visitaId: null, sinVisitaProgramada: true, motivoSinVisita: 'No hay visita programada' };
+
+  it('crea la visita de atención con el técnico como titular, la vincula y actualiza el mapa', async () => {
+    const { uc, sync, mapa, obtener } = await armar();
+    sync.sembrarInspeccion('i9', sinProgramar);
+
+    const r = await uc.ejecutar('i9', [instalar(1), instalar(2)], { hayCambios: true });
+
+    expect(sync.atencionesCreadas()).toEqual([{ inspeccionId: 'i9', titularId: TECNICO }]);
+    const visitaId = r.visitaId!;
+    expect(r).toEqual({ estado: 'ACTUALIZADO', visitaId, planos: [P1], motivos: [] });
+    expect(await mapa.buscarVisita(visitaId)).toMatchObject({ estadoCampo: 'EN_CURSO', tecnicoTitularId: TECNICO });
+    expect((await sync.contextoDeInspeccion('i9'))?.visitaId).toBe(visitaId);
+    expect((await obtener.ejecutar(P1, visitaId)).estaciones).toHaveLength(2);
+  });
+
+  it('un lote reenviado no crea otra visita: usa la que quedó vinculada', async () => {
+    const { uc, sync } = await armar();
+    sync.sembrarInspeccion('i9', sinProgramar);
+    const primero = await uc.ejecutar('i9', [instalar(1)], { hayCambios: true });
+    const segundo = await uc.ejecutar('i9', [instalar(1), instalar(2)], { hayCambios: true });
+    expect(segundo).toMatchObject({ estado: 'ACTUALIZADO', visitaId: primero.visitaId });
+    expect(sync.atencionesCreadas()).toHaveLength(1);
+  });
+
+  it('si la atendió un Supervisor la visita queda sin titular y el mapa se escribe igual', async () => {
+    const { uc, sync } = await armar();
+    sync.sembrarInspeccion('i9', sinProgramar);
+    const r = await uc.ejecutar('i9', [instalar(1, {}, SUPERVISOR)], { hayCambios: true });
+    expect(sync.atencionesCreadas()).toEqual([{ inspeccionId: 'i9', titularId: null }]);
+    expect(r.estado).toBe('ACTUALIZADO');
+  });
+
+  it('sin operaciones de estación no crea ninguna visita', async () => {
+    const { uc, sync } = await armar();
+    sync.sembrarInspeccion('i9', sinProgramar);
+    const r = await uc.ejecutar('i9', [{ tipo: 'REGISTRO_OBSERVACIONES', actorId: TECNICO, payload: { texto: 'x' } }], { hayCambios: true });
+    expect(r.estado).toBe('SIN_ESTACIONES');
+    expect(sync.atencionesCreadas()).toEqual([]);
+  });
+
+  it('con varias visitas del servicio ese día no crea otra: sigue PENDIENTE', async () => {
+    const { uc, sync } = await armar();
+    sync.sembrarInspeccion('i9', { proyectoId: PROYECTO, visitaId: null, motivoSinVisita: 'hay varias visitas del servicio' });
+    const r = await uc.ejecutar('i9', [instalar(1)], { hayCambios: true });
+    expect(r.estado).toBe('PENDIENTE');
+    expect(sync.atencionesCreadas()).toEqual([]);
+  });
+});
