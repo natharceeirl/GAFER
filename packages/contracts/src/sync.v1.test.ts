@@ -106,6 +106,19 @@ describe('Contrato sync.v1: estaciones hacia el Mapa Murino (GAF-62)', () => {
     expect(PayloadEstacionSyncSchema.safeParse({ ...base, ...id, tipoEstacion: 'JAULA' }).success).toBe(false);
   });
 
+  it('GAF-102: acepta el tipo de dispositivo elegido y el estado de la planilla; sin ellos sigue siendo válido', () => {
+    const id = { estacionId: '44444444-4444-4444-4444-444444444444' };
+    const r = PayloadEstacionSyncSchema.safeParse({ ...base, ...id, tipoDispositivo: 'TRAMPA_GOMA', estadoEstacion: 'SIN_ACCESO' });
+    expect(r.success).toBe(true);
+    expect(PayloadEstacionSyncSchema.safeParse({ ...base, ...id, tipoEstacion: 'CEBO_RATICIDA' }).success).toBe(true);
+  });
+
+  it('GAF-102: la app no puede declarar una trampa sin especificar ni un estado desconocido', () => {
+    const id = { estacionId: '44444444-4444-4444-4444-444444444444' };
+    expect(PayloadEstacionSyncSchema.safeParse({ ...base, ...id, tipoDispositivo: 'TRAMPA_SIN_ESPECIFICAR' }).success).toBe(false);
+    expect(PayloadEstacionSyncSchema.safeParse({ ...base, ...id, estadoEstacion: 'ROTA' }).success).toBe(false);
+  });
+
   it('la respuesta puede informar el estado del mapa; sin él sigue siendo válida', () => {
     const respuesta = {
       inspeccionId: '22222222-2222-2222-2222-222222222222',

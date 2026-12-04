@@ -24,6 +24,10 @@ export const CrearReporteRoedoresSchema = z.object({
     .uuid('El visitaId debe ser un UUID válido')
     .optional()
     .describe('Visita al cierre de la cual se toma el mapa; si se omite, la última visita del proyecto con estaciones registradas'),
+  incluirAura: z
+    .boolean({ invalid_type_error: 'El campo incluirAura debe ser verdadero o falso' })
+    .optional()
+    .describe('GAF-102: si el reporte dibuja el aura (tendencia de consumo) además del tipo y el estado. Por defecto, sí'),
 });
 export type CrearReporteRoedores = z.infer<typeof CrearReporteRoedoresSchema>;
 
@@ -81,7 +85,14 @@ export const ReporteRoedoresSchema = z.object({
   planos: z.array(PlanoReporteRoedoresSchema).min(1),
   /** Planos del proyecto sin estaciones registradas en la visita: el reporte los nombra, no los dibuja. */
   planosSinRegistro: z.array(z.string()),
+  /**
+   * GAF-102: cómo se dibujan las estaciones, congelado al crear el reporte. `TIPO_Y_ESTADO` es la leyenda de GAFER
+   * (triángulo por tipo de dispositivo y círculo por estado); `aura` dice si además se dibuja el aura. Los reportes
+   * congelados antes no lo traen y se dibujan como entonces (forma por tipo de estación, borde por consumo y aura).
+   */
+  presentacion: z.object({ marcador: z.literal('TIPO_Y_ESTADO'), aura: z.boolean() }).optional(),
 });
+export type PresentacionReporteRoedores = NonNullable<z.infer<typeof ReporteRoedoresSchema>['presentacion']>;
 export type ReporteRoedores = z.infer<typeof ReporteRoedoresSchema>;
 
 export const ReporteRoedoresCreadoSchema = z.object({

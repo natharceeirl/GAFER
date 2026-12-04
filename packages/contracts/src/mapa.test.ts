@@ -72,6 +72,16 @@ describe('RegistrarVisitaMapaSchema', () => {
     expect(RegistrarVisitaMapaSchema.safeParse({ estaciones: [{ ...estacion, tipoEstacion: 'JAULA' }] }).success).toBe(false);
   });
 
+  it('GAF-102: acepta opcionalmente el tipo de dispositivo (incluida la trampa sin especificar)', () => {
+    expect(RegistrarVisitaMapaSchema.safeParse({ estaciones: [{ ...estacion, tipoDispositivo: 'TRAMPA_GOLPE' }] }).success).toBe(true);
+    expect(RegistrarVisitaMapaSchema.safeParse({ estaciones: [{ ...estacion, tipoDispositivo: 'JAULA' }] }).success).toBe(false);
+  });
+
+  it('GAF-102: la inspección puede llevar el estado de la planilla', () => {
+    const r = RegistrarVisitaMapaSchema.parse({ estaciones: [{ ...estacion, instalada: false, inspeccion: { ...inspeccion, estadoEstacion: 'EXTRAVIADA' } }] });
+    expect(r.estaciones[0].inspeccion?.estadoEstacion).toBe('EXTRAVIADA');
+  });
+
   it('la inspección no lleva fecha: la pone el servidor con la de la visita', () => {
     const r = RegistrarVisitaMapaSchema.parse({ estaciones: [{ ...estacion, instalada: false, inspeccion: { ...inspeccion, fecha: '2020-01-01' } }] });
     expect(r.estaciones[0].inspeccion).not.toHaveProperty('fecha');

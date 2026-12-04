@@ -12,6 +12,15 @@ export type PorcentajeConsumo = z.infer<typeof PorcentajeConsumoSchema>;
 export const EstadoFisicoEstacionSchema = z.enum(['BUENAS_CONDICIONES', 'MALAS_CONDICIONES']);
 export type EstadoFisicoEstacion = z.infer<typeof EstadoFisicoEstacionSchema>;
 
+/** Estado que el técnico marca para cada estación en la planilla del acta DRT. */
+export const EstadoEstacionPlanillaSchema = z.enum([
+  'SIN_ACTIVIDAD', // Intacta
+  'CON_CONSUMO', // Cebo consumido o trampa con captura
+  'SIN_ACCESO', // Obstruida, cerrada con candado o inaccesible (pedido por GAFER)
+  'EXTRAVIADA', // Punto desaparecido o destruido (pedido por GAFER)
+]);
+export type EstadoEstacionPlanilla = z.infer<typeof EstadoEstacionPlanillaSchema>;
+
 /**
  * Spec Mapas §5.1 — lo que se registra de una estación en cada inspección.
  * Con consumo se suma la cantidad de reposición; sin consumo, la cantidad repuesta y el estado físico.
@@ -29,6 +38,11 @@ export const InspeccionRegistradaSchema = z.object({
   cantidadRepuesta: z.number().nonnegative().optional(),
   /** Lo que el técnico anotó de la estación en esa inspección (§5.6). */
   observaciones: z.string().trim().min(1, 'Las observaciones no pueden estar vacías').optional(),
+  /**
+   * GAF-102: estado marcado en la planilla DRT (sin acceso o extraviada = sin inspección). Falta en las inspecciones
+   * registradas antes; con él se deriva el estado de la estación en la visita (`estadoVisitaDe`).
+   */
+  estadoEstacion: EstadoEstacionPlanillaSchema.optional(),
 });
 export type InspeccionRegistrada = z.infer<typeof InspeccionRegistradaSchema>;
 

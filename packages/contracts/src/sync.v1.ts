@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { ColorAuraSchema, ColorIconoSchema, TipoEstacionSchema } from './estacion';
-import { PorcentajeConsumoSchema, EstadoFisicoEstacionSchema } from './inspeccion';
+import { ColorAuraSchema, ColorIconoSchema, TipoDispositivoElegibleSchema, TipoEstacionSchema } from './estacion';
+import { PorcentajeConsumoSchema, EstadoEstacionPlanillaSchema, EstadoFisicoEstacionSchema } from './inspeccion';
 import { FechaSchema } from './comun';
 import { PuntoSchema } from './mapa';
 
@@ -30,7 +30,9 @@ export type PayloadArchivoSync = z.infer<typeof PayloadArchivoSyncSchema>;
  * Lo que el técnico registra de una estación. El servidor lo lleva también al Mapa Murino (GAF-62):
  * - `planoId` y `posicion` ubican la estación en el plano. Si faltan, el servidor usa la posición que la estación
  *   ya tiene en el plano; una estación nueva sin posición deja el mapa de la visita pendiente (no se inventa).
- * - `tipoEstacion` es obligatorio solo al instalar una estación nueva en el mapa.
+ * - `tipoDispositivo` (GAF-102) o, en las apps anteriores, `tipoEstacion`, es obligatorio solo al instalar una estación
+ *   nueva en el mapa. En las demás visitas, sin él se conserva el tipo que la estación ya tenía.
+ * - `estadoEstacion` (GAF-102) es el estado de la planilla: decide el estado de la estación en la leyenda del mapa.
  * - `retirada: true` declara que la estación se retiró en esta visita. Una estación que no se envía NO se retira:
  *   el mapa de la visita queda pendiente hasta que lleguen todas las estaciones del plano.
  * - `colorIcono` y `colorAura` los calcula el servidor; los que envíe el dispositivo no se usan en el mapa.
@@ -53,7 +55,15 @@ export const PayloadEstacionSyncSchema = z.object({
   observaciones: z.string().optional(),
   planoId: z.string().uuid().optional().describe('Plano del proyecto donde está la estación (Mapa Murino)'),
   posicion: PuntoSchema.optional().describe('Dónde queda la estación en el plano'),
-  tipoEstacion: TipoEstacionSchema.optional().describe('Obligatorio al instalar una estación nueva en el mapa'),
+  tipoEstacion: TipoEstacionSchema.optional().describe(
+    'Forma anterior a GAF-102 (círculo o cuadrado). Al instalar una estación nueva se exige este campo o tipoDispositivo',
+  ),
+  tipoDispositivo: TipoDispositivoElegibleSchema.optional().describe(
+    'GAF-102: tipo de dispositivo elegido por el técnico. Prevalece sobre tipoEstacion; sin ninguno, se conserva el tipo que la estación ya tenía',
+  ),
+  estadoEstacion: EstadoEstacionPlanillaSchema.optional().describe(
+    'GAF-102: estado marcado en la planilla (SIN_ACCESO o EXTRAVIADA = sin inspección en la leyenda del mapa)',
+  ),
   retirada: z.boolean().optional().describe('La estación se retiró en esta visita'),
 });
 export type PayloadEstacionSync = z.infer<typeof PayloadEstacionSyncSchema>;

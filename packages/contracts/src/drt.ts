@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { FechaSchema, HoraSchema } from './comun';
-import { TipoEstacionSchema } from './estacion';
+import { TipoDispositivoElegibleSchema, TipoEstacionSchema } from './estacion';
 import { PuntoSchema } from './mapa';
-import { PorcentajeConsumoSchema, EstadoFisicoEstacionSchema } from './inspeccion';
+import { PorcentajeConsumoSchema, EstadoFisicoEstacionSchema, EstadoEstacionPlanillaSchema } from './inspeccion';
 
 /**
  * GAFER — Contrato Acta de Servicio DRT (Desratización / Control de Roedores)
@@ -42,14 +42,6 @@ export const EspecieRoedorDrtSchema = z.enum([
 ]);
 export type EspecieRoedorDrt = z.infer<typeof EspecieRoedorDrtSchema>;
 
-export const EstadoEstacionPlanillaSchema = z.enum([
-  'SIN_ACTIVIDAD', // Intacta
-  'CON_CONSUMO', // Cebo consumido o trampa con captura
-  'SIN_ACCESO', // Obstruida, cerrada con candado o inaccesible (pedido por GAFER)
-  'EXTRAVIADA', // Punto desaparecido o destruido (pedido por GAFER)
-]);
-export type EstadoEstacionPlanilla = z.infer<typeof EstadoEstacionPlanillaSchema>;
-
 /**
  * Registro de estación individual (§5.1, GAF-35).
  * - En primera visita (instalación): registra cebo, gramos, lote, vencimiento y estado físico sin evaluar consumo.
@@ -78,6 +70,8 @@ export const ItemEstacionPlanillaSchema = z.object({
   planoId: z.string().uuid().optional(),
   posicion: PuntoSchema.optional(),
   tipoEstacion: TipoEstacionSchema.optional(),
+  /** GAF-102: tipo de dispositivo que eligió el técnico. Sin él, el mapa conserva el que la estación ya tenía. */
+  tipoDispositivo: TipoDispositivoElegibleSchema.optional(),
   retirada: z.boolean().optional(),
 });
 export type ItemEstacionPlanilla = z.infer<typeof ItemEstacionPlanillaSchema>;
