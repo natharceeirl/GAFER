@@ -49,6 +49,7 @@ export function visitaApi(cambios: Partial<VisitaProgramacion> = {}): VisitaProg
     servicioTipo: 'DRT',
     tecnicoTitularNombre: 'Juan Perez Gomez',
     editable: true,
+    origen: 'PROGRAMADA',
     ...cambios,
   };
 }

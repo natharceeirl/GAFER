@@ -60,6 +60,7 @@ const visita = (p: Partial<VisitaProgramacion> & Pick<VisitaProgramacion, 'id' |
   servicioTipo: 'DRT',
   tecnicoTitularNombre: 'Técnico Demo',
   editable: false,
+  origen: 'PROGRAMADA',
   ...p,
 });
 
