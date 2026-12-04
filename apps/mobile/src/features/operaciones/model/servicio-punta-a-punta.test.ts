@@ -152,6 +152,7 @@ describe('Flujo de Inspección Móvil de Punta a Punta (DoD GAF-34)', () => {
     ]);
 
     // Bloque 8: Certificado de saneamiento
+    formulario.certificadoEntregado = true;
     formulario.certificadoNumero = 'CERT-ALICORP-CALLAO-042-2026';
     formulario.certificadoEmision = '2026-11-03';
     formulario.certificadoVencimiento = '2026-12-03';
@@ -193,6 +194,7 @@ describe('Flujo de Inspección Móvil de Punta a Punta (DoD GAF-34)', () => {
     expect(payload.insumos[0].cantidad).toBe('12');
     expect(payload.firma).toMatch(/^data:image\/png;base64,/);
     expect(payload.certificadoNumero).toBe('CERT-ALICORP-CALLAO-042-2026');
+    expect(payload.certificadoEntregado).toBe(true);
 
     // 9. Mapeo al contrato estándar CerrarInspeccion (@gafer/contracts)
     const payloadContrato = aCerrarInspeccionPayload(formulario);

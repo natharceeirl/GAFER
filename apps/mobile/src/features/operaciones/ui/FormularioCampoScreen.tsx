@@ -129,6 +129,7 @@ const BLOQUE_POR_CAMPO: Partial<Record<keyof FormularioCampo, BloqueCierre>> = {
   firmanteNombre: 'conformidad',
   firmanteCargo: 'conformidad',
   firma: 'conformidad',
+  certificadoEntregado: 'conformidad',
   certificadoNumero: 'certificado',
   certificadoEmision: 'certificado',
   certificadoVencimiento: 'certificado',
@@ -1842,6 +1843,39 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       case 'conformidad':
         return (
           <View style={styles.pasoCuerpo}>
+            {formulario.requiereCertificado ? (
+              <View testID="certificado-entregado" style={styles.campoLleno}>
+                <Text style={styles.labelInput}>¿Se entregó el certificado? (*)</Text>
+                <View
+                  style={[
+                    styles.filaBotonesSeleccion,
+                    errorCampo('conformidad.certificadoEntregado') ? styles.grupoConError : null,
+                  ]}
+                >
+                  {([true, false] as const).map((valor) => {
+                    const etiqueta = valor ? 'Sí' : 'No';
+                    const activo = formulario.certificadoEntregado === valor;
+                    return (
+                      <TouchableOpacity
+                        key={etiqueta}
+                        testID={`certificado-entregado-${valor ? 'si' : 'no'}`}
+                        onPress={() => cambiar('certificadoEntregado', valor)}
+                        style={[styles.botonOpcion, activo && styles.botonOpcionActivo]}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: activo }}
+                        accessibilityLabel={`Certificado entregado: ${etiqueta}`}
+                      >
+                        <Text style={[styles.textoBotonOpcion, activo && styles.textoBotonOpcionActivo]}>{etiqueta}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                {errorCampo('conformidad.certificadoEntregado') ? (
+                  <Text style={styles.textoErrorInline}>{errorCampo('conformidad.certificadoEntregado')}</Text>
+                ) : null}
+              </View>
+            ) : null}
+
             <TouchableOpacity
               testID="toggle-responsable-no-disponible"
               onPress={() => {

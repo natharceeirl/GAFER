@@ -3,6 +3,7 @@ import {
   crearFormularioCampo,
   clasificarTipoServicio,
   validarCierre,
+  validarCamposCierre,
   cerrarFormulario,
   registrarGuardado,
   aCerrarInspeccionPayload,
@@ -94,6 +95,7 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       firma: FIRMA_VALIDA,
       firmanteNombre: 'Julio Valdivia',
       firmanteCargo: 'Supervisor de Planta',
+      certificadoEntregado: true,
       certificadoNumero: 'CERT-ALICORP-001-2026',
       certificadoEmision: '2026-11-03',
       certificadoVencimiento: '2026-12-03',
@@ -203,6 +205,19 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
         firmanteCargo: '',
       };
       expect(validarCierre(f).conformidad).toBeUndefined();
+    });
+
+    it('exige responder Sí o No a "¿Se entregó el certificado?" solo cuando el servicio emite certificado', () => {
+      const sinResponder = { ...formularioCompleto(), certificadoEntregado: undefined };
+      expect(validarCierre(sinResponder).conformidad).toMatch(/entregó el certificado/);
+      expect(validarCamposCierre(sinResponder)['conformidad.certificadoEntregado']).toMatch(/Sí o No/);
+      // "No" es una respuesta válida: la obligación es contestar, no entregar.
+      const no = { ...formularioCompleto(), certificadoEntregado: false };
+      expect(validarCierre(no).conformidad).toBeUndefined();
+      expect(validarCamposCierre(no)['conformidad.certificadoEntregado']).toBeUndefined();
+      const sinCertificado = { ...sinResponder, requiereCertificado: false };
+      expect(validarCierre(sinCertificado).conformidad).toBeUndefined();
+      expect(validarCamposCierre(sinCertificado)['conformidad.certificadoEntregado']).toBeUndefined();
     });
 
     it('valida fechas del certificado de saneamiento cuando es requerido', () => {

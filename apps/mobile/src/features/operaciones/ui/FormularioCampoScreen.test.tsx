@@ -682,6 +682,28 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       expect(testRuntime.queryByTestId('boton-paso-siguiente')).toBeNull();
     });
 
+    it('Conformidad y firma pregunta "¿Se entregó el certificado?" con Sí/No solo si el servicio emite certificado', async () => {
+      await prepararBorrador({
+        servicioId: 'd3333333-3333-4000-8000-000000000003',
+        configServicio: { requiereCertificado: true },
+      });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+      irAlPaso(testRuntime, 7);
+      expect(textoProgreso()).toBe('Paso 7 de 8 · Conformidad y firma');
+      expect(testRuntime.queryByTestId('certificado-entregado')).not.toBeNull();
+      expect(testRuntime.getByTestId('certificado-entregado-si').props.accessibilityState).toEqual({ selected: false });
+      expect(testRuntime.getByTestId('certificado-entregado-no').props.accessibilityState).toEqual({ selected: false });
+      (testRuntime.getByTestId('certificado-entregado-no').props.onPress as () => void)();
+      expect(testRuntime.getByTestId('certificado-entregado-no').props.accessibilityState).toEqual({ selected: true });
+      expect(testRuntime.getByTestId('certificado-entregado-si').props.accessibilityState).toEqual({ selected: false });
+
+      testRuntime.unmount();
+      await prepararBorrador({ configServicio: { requiereCertificado: false } });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+      irAlPaso(testRuntime, 7);
+      expect(testRuntime.queryByTestId('certificado-entregado')).toBeNull();
+    });
+
     it('solo el último paso muestra "Finalizar servicio" y Guardar borrador confirma en línea', async () => {
       await prepararBorrador({ configServicio: { requiereCertificado: false } });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });

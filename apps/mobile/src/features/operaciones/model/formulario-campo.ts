@@ -74,6 +74,8 @@ export interface FormularioCampo {
   firmanteNombre: string;
   firmanteCargo: string;
   responsableNoDisponible: boolean;
+  /** ¿Se entregó el certificado al cliente? Obligatorio (Sí/No) cuando el servicio emite certificado; `undefined` = sin responder. */
+  certificadoEntregado?: boolean;
   certificadoNumero?: string;
   certificadoEmision?: string;
   certificadoVencimiento?: string;
@@ -600,6 +602,11 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
     }
   }
 
+  // Bloque 7 (cont.): ¿se entregó el certificado? Se responde en Conformidad y firma.
+  if (f.requiereCertificado && typeof f.certificadoEntregado !== 'boolean') {
+    errores.conformidad ??= 'Indique si se entregó el certificado (Sí o No).';
+  }
+
   // Bloque 8: Certificado (si aplica)
   if (f.requiereCertificado) {
     if (
@@ -695,6 +702,10 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
     if (!esFirmaDataUriValida(f.firma)) {
       campos['conformidad.firma'] = 'Capture la firma del cliente o marque "Responsable no disponible".';
     }
+  }
+
+  if (f.requiereCertificado && typeof f.certificadoEntregado !== 'boolean') {
+    campos['conformidad.certificadoEntregado'] = 'Indique si se entregó el certificado (Sí o No).';
   }
 
   if (f.requiereCertificado) {
