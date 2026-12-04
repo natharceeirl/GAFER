@@ -112,16 +112,16 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
   const rect = useMemo(() => ajustarImagen(visor.ancho, visor.alto, imgAncho, imgAlto), [visor, imgAncho, imgAlto]);
   const pathContorno = useMemo(() => {
     if (!marcoVisible || !contorno || contorno.length < 3 || rect.ancho <= 0) return null;
-    const path = Skia.Path.Make();
+    // PathBuilder: SkPath.close() está obsoleto desde Skia 2.6 (el aviso salía en pantalla).
+    const builder = Skia.PathBuilder.Make();
     contorno.forEach((punto, i) => {
       const n = aMarco(punto, marcoVisible);
       const x = rect.x + n.x * rect.ancho;
       const y = rect.y + n.y * rect.alto;
-      if (i === 0) path.moveTo(x, y);
-      else path.lineTo(x, y);
+      if (i === 0) builder.moveTo(x, y);
+      else builder.lineTo(x, y);
     });
-    path.close();
-    return path;
+    return builder.close().detach();
   }, [marcoVisible, contorno, rect]);
 
   const tx = useSharedValue(0);
