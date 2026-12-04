@@ -1,4 +1,4 @@
-import { resolverTipoDispositivo, tipoEstacionDe } from '@gafer/contracts';
+import { faltantesCeboDe, resolverTipoDispositivo, tipoEstacionDe } from '@gafer/contracts';
 import type { CargoPersonal, EstacionVisitaEntrada } from '@gafer/contracts';
 import { EstacionEnMapa, EventoEstacion, LIMITES_MAPA, Punto } from './mapa';
 
@@ -91,6 +91,10 @@ export function construirEventos(
 
     if (!anterior) throw new ReglaMapaError(`La estación ${e.numero} no está instalada en el plano: márquela como instalada`);
     if (!e.inspeccion) throw new ReglaMapaError(`La estación ${e.numero} debe registrar la inspección de la visita`);
+    const faltaCebo = faltantesCeboDe(tipoDispositivo, e.inspeccion);
+    if (faltaCebo.length > 0) {
+      throw new ReglaMapaError(`La estación ${e.numero} es de cebo raticida: faltan ${faltaCebo.join(', ')}`);
+    }
     if (anterior.estacion.numero !== e.numero) throw new ReglaMapaError(`La estación ${e.estacionId} no puede cambiar de número`);
 
     const seMovio = !mismoPunto(anterior.posicion, e.posicion);

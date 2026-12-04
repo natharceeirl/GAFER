@@ -141,6 +141,45 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
       ]);
     });
 
+    it('una trampa se inspecciona sin cebo, lote ni vencimiento y su captura suma al aura; el cebo raticida los sigue exigiendo', async () => {
+      const plano = await crearPlano('Planta');
+      const visitas = [await crearVisita('2026-03-01'), await crearVisita('2026-03-15'), await crearVisita('2026-03-29')];
+
+      const i1 = await abrirInspeccion(visitas[0]);
+      await sincronizar(i1, [
+        operacion(i1, { numeroEstacion: 1, esInstalacion: true, tipoDispositivo: 'TRAMPA_CAPTURA', posicion: { x: 10, y: 20 } }),
+        operacion(i1, { numeroEstacion: 2, esInstalacion: true, tipoDispositivo: 'CEBO_RATICIDA', posicion: { x: 50, y: 20 } }),
+      ]);
+      await cerrarInspeccion(i1);
+
+      for (const visita of visitas.slice(1)) {
+        const insp = await abrirInspeccion(visita);
+        const sinCebo = await sincronizar(insp, [
+          operacion(insp, { numeroEstacion: 1, huboConsumo: true, estadoFisico: 'BUENAS_CONDICIONES', estadoEstacion: 'CON_CONSUMO', lote: '' }),
+          operacion(insp, { numeroEstacion: 2, huboConsumo: false, estadoFisico: 'BUENAS_CONDICIONES', estadoEstacion: 'SIN_ACTIVIDAD' }),
+        ]);
+        // El cebo raticida sin sus datos deja el mapa pendiente y dice qué falta; la trampa no aparece en los motivos.
+        expect(sinCebo.body.mapa).toMatchObject({
+          estado: 'PENDIENTE',
+          motivos: ['Faltan datos de la inspección de la estación 2: tipoCebo, cantidadGramos, lote, vencimiento'],
+        });
+        const completo = await sincronizar(insp, [operacion(insp, { numeroEstacion: 2, ...datosInspeccion })]);
+        expect(completo.body.mapa.estado).toBe('ACTUALIZADO');
+        await cerrarInspeccion(insp);
+      }
+
+      const [trampa] = (await verMapa(plano, visitas[2])).body.estaciones;
+      expect(trampa.estacion).toMatchObject({ numero: 1, tipoDispositivo: 'TRAMPA_CAPTURA', estadoVisita: 'CON_ACTIVIDAD', colorIcono: 'ROJO' });
+      expect(trampa.estacion.colorAura).not.toBe('SIN_COLOR');
+      expect(trampa.consumosSeguidos).toBe(2);
+      expect(trampa.historial.at(-1)).toEqual({
+        fecha: '2026-03-29',
+        huboConsumo: true,
+        estadoFisico: 'BUENAS_CONDICIONES',
+        estadoEstacion: 'CON_CONSUMO',
+      });
+    });
+
     it('la migración 022 completa el tipo de las estaciones anteriores desde su forma y es idempotente', async () => {
       const plano = await crearPlano('Planta');
       const visita = await crearVisita('2026-03-01');

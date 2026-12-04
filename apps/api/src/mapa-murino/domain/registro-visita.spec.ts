@@ -105,6 +105,35 @@ describe('construirEventos', () => {
     expect(ev.tipoDispositivo).toBe('TRAMPA_GOLPE');
   });
 
+  it('GAF-102: una trampa se inspecciona sin cebo, gramos, lote ni vencimiento; su captura cuenta como actividad', () => {
+    const [ev] = construirEventos(PLANO, '2026-01-02', previoTrasPrimera(), [
+      insp(A, 1, true, { tipoDispositivo: 'TRAMPA_GOMA', inspeccion: { huboConsumo: true } }),
+    ]);
+    expect(ev.inspeccion).toEqual({ huboConsumo: true, fecha: '2026-01-02' });
+  });
+
+  it('GAF-102: la captura de una trampa sin cebo cuenta como consumo para el aura y el estado en la visita', () => {
+    const v1 = { id: 'v1', fecha: '2026-01-01', tecnico: '', eventos: construirEventos(PLANO, '2026-01-01', [], [nueva(A, 1, { tipoDispositivo: 'TRAMPA_GOMA' })]) };
+    const captura = (id: string, fecha: string, previo: ReturnType<typeof estadoDelMapa>) => ({
+      id,
+      fecha,
+      tecnico: '',
+      eventos: construirEventos(PLANO, fecha, previo, [insp(A, 1, true, { tipoEstacion: 'TRAMPA_MECANICA', inspeccion: { huboConsumo: true, estadoEstacion: 'CON_CONSUMO' } })]),
+    });
+    const v2 = captura('v2', '2026-01-02', estadoDelMapa([v1], 0));
+    const v3 = captura('v3', '2026-01-03', estadoDelMapa([v1, v2], 1));
+    const [enV3] = estadoDelMapa([v1, v2, v3], 2);
+    expect(enV3.estacion).toMatchObject({ tipoDispositivo: 'TRAMPA_GOMA', estadoVisita: 'CON_ACTIVIDAD', colorIcono: 'ROJO' });
+    expect(enV3.estacion.colorAura).not.toBe('SIN_COLOR');
+    expect(enV3.consumosSeguidos).toBe(2);
+  });
+
+  it('GAF-102: el cebo raticida exige los datos del cebo en cada inspección', () => {
+    expect(() =>
+      construirEventos(PLANO, '2026-01-02', previoTrasPrimera(), [insp(A, 1, false, { inspeccion: { huboConsumo: false, tipoCebo: 'Bloque' } })]),
+    ).toThrow('La estación 1 es de cebo raticida: faltan cantidadGramos, lote, vencimiento');
+  });
+
   it('rechaza cambiar la posición sin marcar la reubicación, y marcarla sin moverla', () => {
     expect(() => construirEventos(PLANO, '2026-01-01', previoTrasPrimera(), [insp(A, 1, true, { posicion: { x: 1, y: 1 } })])).toThrow('reubicada');
     expect(() => construirEventos(PLANO, '2026-01-01', previoTrasPrimera(), [insp(A, 1, true, { reubicada: true })])).toThrow('misma posición');

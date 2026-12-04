@@ -1,4 +1,5 @@
 import {
+  faltantesCeboDe,
   InspeccionEntradaSchema,
   PayloadEstacionSyncSchema,
   resolverTipoDispositivo,
@@ -18,6 +19,7 @@ import { EstacionEnMapa, Punto } from './mapa';
  *    el mapa queda pendiente hasta que lleguen o se declaren `retirada: true`.
  *  - No se inventan datos: sin plano resoluble, sin posición o sin datos de inspección, la visita queda pendiente
  *    con un motivo visible.
+ *  - GAF-102: el cebo (tipo, gramos, lote y vencimiento) solo se exige al cebo raticida; una trampa no lo lleva.
  */
 
 export const TIPOS_OPERACION_ESTACION = ['REGISTRO_ESTACION', 'ACTUALIZACION_ESTACION'] as const;
@@ -159,10 +161,12 @@ function construirEntrada(
 
   let inspeccion: InspeccionEntrada | null = null;
   if (!instalada) {
-    const r = InspeccionEntradaSchema.safeParse(inspeccionDe(p));
-    if (!r.success) {
-      const faltan = [...new Set(r.error.issues.map((i) => i.path.join('.')))].join(', ');
-      motivos.push(`Faltan datos de la inspección de la estación ${n}: ${faltan}`);
+    const datos = inspeccionDe(p);
+    const r = InspeccionEntradaSchema.safeParse(datos);
+    const faltan = new Set(r.success ? [] : r.error.issues.map((i) => i.path.join('.')));
+    for (const campo of faltantesCeboDe(tipoDispositivo, datos)) faltan.add(campo);
+    if (!r.success || faltan.size > 0) {
+      motivos.push(`Faltan datos de la inspección de la estación ${n}: ${[...faltan].join(', ')}`);
       return null;
     }
     inspeccion = r.data;
@@ -180,12 +184,15 @@ function construirEntrada(
   };
 }
 
-/** Con consumo se registra porcentaje y reposición; sin consumo, la cantidad repuesta y el estado físico (§5.1). */
+/**
+ * Con consumo se registra porcentaje y reposición; sin consumo, la cantidad repuesta y el estado físico (§5.1).
+ * Un cebo o lote en blanco no se declaró: no se guarda (una trampa sin atrayente lo envía así).
+ */
 function inspeccionDe(p: PayloadEstacionSync): Record<string, unknown> {
   const base: Record<string, unknown> = {
-    tipoCebo: p.tipoCebo,
+    tipoCebo: p.tipoCebo?.trim() || undefined,
     cantidadGramos: p.cantidadGramos,
-    lote: p.lote,
+    lote: p.lote?.trim() || undefined,
     vencimiento: p.vencimiento,
     huboConsumo: p.huboConsumo,
     estadoFisico: p.estadoFisico,

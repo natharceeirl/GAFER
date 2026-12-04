@@ -245,6 +245,56 @@ describe('traducirAlMapa · GAF-102 tipo de dispositivo y estado de la planilla'
     if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toMatch(/estación 1.*tipoCebo/);
   });
 
+  describe('trampas sin cebo', () => {
+    const trampa = (tipoDispositivo: string) => {
+      const previa = enMapa(E1, 1, P1);
+      previa.estacion = { ...previa.estacion, tipoEstacion: 'TRAMPA_MECANICA', tipoDispositivo: tipoDispositivo as never };
+      return [plano(P1, [previa])];
+    };
+
+    it.each(['TRAMPA_GOMA', 'TRAMPA_GOLPE', 'TRAMPA_CAPTURA', 'TRAMPA_SIN_ESPECIFICAR'])(
+      'una %s sin tipo de cebo, gramos, lote ni vencimiento se lleva al mapa con su captura',
+      (tipo) => {
+        const r = traducirAlMapa(
+          acumularEstaciones([op({ numeroEstacion: 1, huboConsumo: true, estadoFisico: 'BUENAS_CONDICIONES', estadoEstacion: 'CON_CONSUMO' })]),
+          trampa(tipo),
+          nuevoId,
+        );
+        expect(r.tipo).toBe('LISTA');
+        expect(entradaDe(r)?.inspeccion).toEqual({ huboConsumo: true, estadoFisico: 'BUENAS_CONDICIONES', estadoEstacion: 'CON_CONSUMO' });
+      },
+    );
+
+    it('una trampa conserva el atrayente si el técnico lo indicó; lote y cebo en blanco no se guardan', () => {
+      const r = traducirAlMapa(
+        acumularEstaciones([op({ numeroEstacion: 1, huboConsumo: false, tipoCebo: 'PASTA', lote: ' ', cantidadGramos: 0 })]),
+        trampa('TRAMPA_GOMA'),
+        nuevoId,
+      );
+      expect(entradaDe(r)?.inspeccion).toMatchObject({ tipoCebo: 'PASTA', cantidadGramos: 0 });
+      expect(entradaDe(r)?.inspeccion).not.toHaveProperty('lote');
+    });
+
+    it('una trampa elegida en esta visita sobre un cebo raticida tampoco exige cebo', () => {
+      const r = traducirAlMapa(
+        acumularEstaciones([op({ numeroEstacion: 1, huboConsumo: false, tipoDispositivo: 'TRAMPA_GOLPE' })]),
+        [plano(P1, [enMapa(E1, 1, P1)])],
+        nuevoId,
+      );
+      expect(r.tipo).toBe('LISTA');
+    });
+
+    it('el cebo raticida sigue exigiendo tipo de cebo, gramos, lote y vencimiento (un lote en blanco no cuenta)', () => {
+      const r = traducirAlMapa(
+        acumularEstaciones([op({ numeroEstacion: 1, huboConsumo: false, tipoCebo: 'BLOQUE_10G', cantidadGramos: 20, lote: '  ' })]),
+        [plano(P1, [enMapa(E1, 1, P1)])],
+        nuevoId,
+      );
+      expect(r.tipo).toBe('PENDIENTE');
+      if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toBe('Faltan datos de la inspección de la estación 1: lote, vencimiento');
+    });
+  });
+
   it('un lote parcial no retira estaciones: si falta alguna del plano queda pendiente', () => {
     const previo = [enMapa(E1, 1, P1), enMapa(E2, 2, P1)];
     const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo })]), [plano(P1, previo, 'Patio')], nuevoId);
