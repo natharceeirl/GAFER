@@ -369,8 +369,9 @@ function filasDeHistorial(e: EstacionReporteRoedores): Celda[][] {
   return e.historial.map((h: InspeccionRegistrada) => [
     id,
     fecha(h.fecha),
-    h.tipoCebo,
-    `${h.cantidadGramos} g`,
+    // GAF-102: una trampa no lleva cebo; su atrayente, si lo tiene, va en `tipoCebo`.
+    h.tipoCebo ?? SIN_DATO,
+    gramos(h.cantidadGramos),
     h.huboConsumo ? `Sí${h.porcentajeConsumo !== undefined ? ` (${h.porcentajeConsumo}%)` : ''}` : 'No',
     gramos(h.cantidadReposicion ?? h.cantidadRepuesta),
     h.estadoFisico ? TEXTO_ESTADO_FISICO[h.estadoFisico] ?? h.estadoFisico : SIN_DATO,

@@ -444,6 +444,21 @@ describe('PdfkitReporteRoedoresRenderer · leyenda de GAFER (GAF-102)', () => {
     expect(texto).toMatch(/E-3 Trampa sin especificar Sin inspección/);
   });
 
+  it('una trampa sin cebo muestra guiones en cebo y cantidad, y su captura como consumo', async () => {
+    const visitas = visitasGafer().map((v, i) => ({
+      ...v,
+      eventos: v.eventos.map((e) =>
+        i === ULTIMA && e.numero === 4 && e.inspeccion
+          ? { ...e, inspeccion: { fecha: e.inspeccion.fecha, huboConsumo: true, estadoFisico: 'BUENAS_CONDICIONES' as const } }
+          : e,
+      ),
+    }));
+    const { texto } = await leer(await renderer.renderizar(datosBase({ reporteRoedores: reporteGafer(true, visitas) })));
+    const historial = texto.slice(texto.indexOf('Historial de consumo'));
+    expect(historial).toMatch(/E-4 \d{2}\/\d{2}\/\d{4} — — Sí — Buenas condiciones/);
+    expect(historial).not.toContain('undefined');
+  });
+
   it('sobre la imagen del plano también dibuja la leyenda de GAFER', async () => {
     const base = reporteGafer(true);
     const conImagen = { ...base, planos: [{ ...base.planos[0], imagen: reporteConImagen().planos[0].imagen }] };
