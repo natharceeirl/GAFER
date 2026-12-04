@@ -15,7 +15,8 @@
     "db:migrate": "ts-node -r tsconfig-paths/register src/database/migrator.ts up",
     "db:rollback": "ts-node -r tsconfig-paths/register src/database/migrator.ts down",
     "db:crear-usuario": "ts-node -r tsconfig-paths/register src/database/crear-usuario.ts",
-    "db:seed:demo": "ts-node -r tsconfig-paths/register src/database/seed/seed-demo.ts"
+    "db:seed:demo": "ts-node -r tsconfig-paths/register src/database/seed/seed-demo.ts",
+    "db:seed:operacion": "ts-node -r tsconfig-paths/register src/database/seed/seed-operacion-demo.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1135.0",
