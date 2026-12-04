@@ -3,6 +3,8 @@ import {
   AgendaResponseSchema,
   CerrarInspeccion,
   LoginRequest,
+  CatalogoTexto,
+  CatalogoTextoSchema,
   SedesActivasResponse,
   SedesActivasResponseSchema,
   CrearPlano,
@@ -559,6 +561,40 @@ export class MobileApiClient {
     );
     const parsed = MapaVisitaSchema.safeParse(cuerpo);
     if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al cargar el mapa de la visita', 502);
+    return parsed.data;
+  }
+
+  /** Catálogos de texto (GET /api/mantenimiento/catalogos-texto): hallazgos, acciones, observaciones, recomendaciones... El técnico recibe solo los que no son de administrador. */
+  async obtenerCatalogosTexto(token?: string): Promise<CatalogoTexto[]> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
+    let response: Response;
+    try {
+      response = await this.fetchFn(`${this.activeBaseUrl}/api/mantenimiento/catalogos-texto`, {
+        method: 'GET',
+        headers,
+        signal: controller.signal as any,
+      });
+    } catch {
+      throw new ErrorDeConexion(`No se pudo conectar para cargar los catálogos de texto en ${this.activeBaseUrl}`);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+    if (!response.ok) {
+      if (response.status === 401) throw new SesionVencidaError();
+      let errorData: any = null;
+      try {
+        errorData = await response.json();
+      } catch {
+        // sin cuerpo JSON
+      }
+      throw new ApiError(errorData?.message || `Error al cargar los catálogos de texto (${response.status})`, response.status, errorData);
+    }
+    const parsed = CatalogoTextoSchema.array().safeParse(await response.json());
+    if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al cargar los catálogos de texto', 502);
     return parsed.data;
   }
 

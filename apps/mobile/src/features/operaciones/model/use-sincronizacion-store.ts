@@ -5,6 +5,7 @@ import { obtenerFilesystem } from '../../../shared/storage/filesystem';
 import { ArchivosLocalRepository } from './archivos-local.repository';
 import { EnviosServicioRepository } from './envios-servicio.repository';
 import { PlanosLocalesRepository } from './planos-locales.repository';
+import { CatalogosTextoCacheRepository, refrescarCatalogosTexto, type ClienteCatalogosTexto } from './catalogos-texto';
 import {
   sincronizarPendientes,
   type DepsSincronizador,
@@ -23,7 +24,7 @@ interface EstadoSincronizacion {
   /** Relee de SQLite cuántos planos siguen pendientes o con error. */
   refrescarPlanos: () => Promise<void>;
   /** Una pasada a la vez: si ya hay una en curso, esta no hace nada. */
-  sincronizarAhora: (opciones: { token: string; usuarioId?: string; deps?: Partial<DepsSincronizador> }) => Promise<void>;
+  sincronizarAhora: (opciones: { token: string; usuarioId?: string; deps?: Partial<DepsSincronizador>; catalogosRepo?: Pick<CatalogosTextoCacheRepository, 'guardar'> }) => Promise<void>;
 }
 
 export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) => ({
@@ -42,15 +43,19 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
     }
   },
 
-  sincronizarAhora: async ({ token, usuarioId, deps }) => {
+  sincronizarAhora: async ({ token, usuarioId, deps, catalogosRepo }) => {
     if (get().sincronizando) return;
     set({ sincronizando: true });
     try {
       const outbox = deps?.outbox ?? new OutboxQueue();
       if (!deps?.outbox) await outbox.inicializar();
 
+      const api = deps?.api ?? new MobileApiClient();
+      // Catálogos de texto para el Diagnóstico sin conexión: reemplazo completo en cada pasada (no falla nunca).
+      await refrescarCatalogosTexto({ api: api as Partial<ClienteCatalogosTexto>, repo: catalogosRepo ?? new CatalogosTextoCacheRepository(), token });
+
       const resultados = await sincronizarPendientes({
-        api: deps?.api ?? new MobileApiClient(),
+        api,
         outbox,
         archivos: deps?.archivos ?? new ArchivosLocalRepository(),
         envios: deps?.envios ?? new EnviosServicioRepository(),

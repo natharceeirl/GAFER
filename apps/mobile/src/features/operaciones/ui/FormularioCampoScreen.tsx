@@ -19,6 +19,7 @@ import {
   ActaServicioDrt,
   ActaServicioDrtBorrador,
   ActaServicioDrtSchema,
+  CatalogoTexto,
   EspecieRoedorDrt,
   OperacionSyncSchema,
 } from '@gafer/contracts';
@@ -34,7 +35,6 @@ import {
   NIVELES_INFESTACION,
   UNIDADES,
   EQUIPOS_CATALOGO_SEMILLA,
-  hallazgosParaServicio,
   crearFormularioCampo,
   validarCierre,
   validarCamposCierre,
@@ -77,6 +77,8 @@ import { MobileApiClient } from '../../../shared/api/api-client';
 import { FirmaPadModal } from './FirmaPadModal';
 import { PersonalServicio } from './campo/PersonalServicio';
 import { FirmasPersonal } from './campo/FirmasPersonal';
+import { SelectorCatalogoTexto } from './campo/SelectorCatalogoTexto';
+import { CatalogosTextoCacheRepository, opcionesCatalogoCampo } from '../model/catalogos-texto';
 import { GaleriaEvidenciasFotos } from './GaleriaEvidenciasFotos';
 import { BarraSincronizacion } from './BarraSincronizacion';
 import { ProgresoPasos } from './pasos/ProgresoPasos';
@@ -121,6 +123,8 @@ export interface FormularioCampoScreenProps {
   capturadorFotos?: CapturadorFotosPort;
   /** DNI, cargo y firma recordados del técnico; por defecto los de SQLite. */
   preferenciasRepo?: PreferenciasTecnicoRepository;
+  /** Catálogos de texto descargados (SQLite). Sin ellos se usa el catálogo escrito en la app. */
+  catalogosRepo?: Pick<CatalogosTextoCacheRepository, 'obtener'>;
 }
 
 interface UsuarioBasico {
@@ -309,6 +313,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   archivosRepo,
   capturadorFotos,
   preferenciasRepo,
+  catalogosRepo,
 }) => {
   const { usuario, token } = useAuthStore();
   const borrador = useBorradorStore((state) => state.borrador);
@@ -337,6 +342,27 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   );
   const [acta, setActa] = useState<ActaServicioDrtBorrador>(() =>
     construirActaInicial(borrador, formulario, usuario),
+  );
+
+  // Catálogos de texto descargados en la última sincronización (sin conexión se usa la copia; sin copia, el catálogo de la app).
+  const [catalogosTexto, setCatalogosTexto] = useState<CatalogoTexto[] | null>(null);
+  useEffect(() => {
+    let vigente = true;
+    (async () => {
+      try {
+        const guardados = await (catalogosRepo ?? new CatalogosTextoCacheRepository()).obtener();
+        if (vigente) setCatalogosTexto(guardados);
+      } catch {
+        // Sin acceso a la copia local se queda el catálogo escrito en la app.
+      }
+    })();
+    return () => {
+      vigente = false;
+    };
+  }, [catalogosRepo]);
+  const opcionesCatalogo = useMemo(
+    () => opcionesCatalogoCampo(catalogosTexto, formulario.tipoServicio),
+    [catalogosTexto, formulario.tipoServicio],
   );
 
   const esDrt = formulario.tipoServicio === 'DRT';
@@ -1743,32 +1769,20 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               <Text style={styles.textoErrorInline}>{errorCampo('diagnostico.nivelInfestacion')}</Text>
             ) : null}
 
-            <Text style={styles.labelInput}>Hallazgos observados</Text>
-            <View style={styles.contenedorChips}>
-              {hallazgosParaServicio(formulario.tipoServicio, formulario.hallazgos).map((h) => {
-                const activo = formulario.hallazgos.includes(h);
-                return (
-                  <TouchableOpacity
-                    key={h}
-                    onPress={() => toggleItemCatalogo('hallazgos', h)}
-                    style={[styles.chipTexto, activo && styles.chipTextoActivo]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: activo }}
-                    accessibilityLabel={h}
-                  >
-                    <Text
-                      style={[
-                        styles.textoChipTexto,
-                        activo && styles.textoChipTextoActivo,
-                      ]}
-                    >
-                      {activo ? '✓ ' : '+ '}
-                      {h}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            <SelectorCatalogoTexto
+              titulo="Hallazgos observados"
+              clave="hallazgos"
+              opciones={opcionesCatalogo.hallazgos}
+              marcados={formulario.hallazgos}
+              onAlternar={(t) => toggleItemCatalogo('hallazgos', t)}
+            />
+            <SelectorCatalogoTexto
+              titulo="Acciones correctivas"
+              clave="acciones"
+              opciones={opcionesCatalogo.acciones}
+              marcados={formulario.acciones}
+              onAlternar={(t) => toggleItemCatalogo('acciones', t)}
+            />
 
             <Text style={styles.labelInput}>Detalle de hallazgos y acciones</Text>
             <TextInput
@@ -1792,6 +1806,21 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               placeholderTextColor={TOKENS.placeholder}
               multiline
               numberOfLines={2}
+            />
+
+            <SelectorCatalogoTexto
+              titulo="Observaciones frecuentes"
+              clave="observaciones"
+              opciones={opcionesCatalogo.observaciones}
+              marcados={formulario.observaciones}
+              onAlternar={(t) => toggleItemCatalogo('observaciones', t)}
+            />
+            <SelectorCatalogoTexto
+              titulo="Recomendaciones"
+              clave="recomendaciones"
+              opciones={opcionesCatalogo.recomendaciones}
+              marcados={formulario.recomendaciones}
+              onAlternar={(t) => toggleItemCatalogo('recomendaciones', t)}
             />
 
             {renderCondiciones()}

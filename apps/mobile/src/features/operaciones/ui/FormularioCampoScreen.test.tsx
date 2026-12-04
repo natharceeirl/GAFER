@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { OperacionSyncSchema } from '@gafer/contracts';
+import { OperacionSyncSchema, type CatalogoTexto } from '@gafer/contracts';
 import { flushMicrotasks, AlertButtonLike } from '../../../test-utils/rn-test-harness';
 import { abrirListaPasos, irAlPaso, pasoAnterior, siguientePaso } from '../../../test-utils/pasos';
 
@@ -1439,6 +1439,73 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
       const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
       expect(enDisco?.datosCampo?.firmaSupervisor ?? null).toBeNull();
+    });
+  });
+
+  describe('Catálogos de texto en Diagnóstico (B1)', () => {
+    const tocar = (id: string) => (testRuntime.getByTestId(id).props.onPress as () => void)();
+    const chips = (clave: string) => testRuntime.findAll((n) => n.props.testID === `catalogo-${clave}-chip`);
+    const muchos = (prefijo: string, n: number) => Array.from({ length: n }, (_, i) => `${prefijo} ${i + 1}`);
+    const catalogos: CatalogoTexto[] = [
+      { id: 'hallazgos', titulo: 'Hallazgos', items: muchos('Hallazgo', 9) },
+      { id: 'acciones-correctivas', titulo: 'Acciones', items: ['Acción única'] },
+      { id: 'observaciones', titulo: 'Observaciones', items: ['Obs A', 'Obs B'] },
+      { id: 'recomendaciones', titulo: 'Recomendaciones', items: ['Rec A'] },
+    ];
+    const abrir = async (guardados: CatalogoTexto[] | null) => {
+      await prepararBorrador({ configServicio: { requiereCertificado: false } });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), catalogosRepo: { obtener: async () => guardados } });
+      await flushMicrotasks(40);
+      irAlPaso(testRuntime, 5);
+    };
+
+    it('sin catálogos descargados usa el catálogo escrito en la app, sin "Ver todos" si caben', async () => {
+      await abrir(null);
+      const texto = testRuntime.getTextContent();
+      expect(texto).toContain('Acciones correctivas');
+      expect(texto).toContain('Sellado preventivo de accesos');
+      expect(texto).toContain('Mantener despejada la franja de 30 cm de los zócalos');
+      expect(testRuntime.queryByTestId('catalogo-hallazgos-ver-todos')).toBeNull();
+    });
+
+    it('con catálogos descargados muestra 6 y "Ver todos (N)", y la hoja busca y marca', async () => {
+      await abrir(catalogos);
+      expect(chips('hallazgos')).toHaveLength(6);
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('catalogo-hallazgos-ver-todos'))).toContain('Ver todos (9)');
+      expect(testRuntime.getTextContent()).toContain('Acción única');
+      expect(testRuntime.getTextContent()).not.toContain('Sellado preventivo de accesos');
+
+      tocar('catalogo-hallazgos-ver-todos');
+      const filas = () => testRuntime.findAll((n) => n.props.testID === 'catalogo-hallazgos-fila');
+      expect(filas()).toHaveLength(9);
+      (testRuntime.getByTestId('catalogo-hallazgos-buscar').props.onChangeText as (t: string) => void)('hallazgo 8');
+      expect(filas()).toHaveLength(1);
+      (filas()[0].props.onPress as () => void)();
+      tocar('catalogo-hallazgos-cerrar');
+
+      // El marcado fuera de los 6 primeros sigue visible y se puede quitar.
+      expect(chips('hallazgos')).toHaveLength(7);
+      expect(testRuntime.getTextContent()).toContain('✓ Hallazgo 8');
+    });
+
+    it('los cuatro tipos agregan su texto al formulario y se guarda en el borrador', async () => {
+      await abrir(catalogos);
+      const marcar = (clave: string, texto: string) => {
+        const chip = chips(clave).find((c) => c.props.accessibilityLabel === texto);
+        (chip?.props.onPress as () => void)();
+      };
+      marcar('hallazgos', 'Hallazgo 2');
+      marcar('acciones', 'Acción única');
+      marcar('observaciones', 'Obs B');
+      marcar('recomendaciones', 'Rec A');
+      await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+      const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+      expect(enDisco?.datosCampo).toMatchObject({
+        hallazgos: ['Hallazgo 2'],
+        acciones: ['Acción única'],
+        observaciones: ['Obs B'],
+        recomendaciones: ['Rec A'],
+      });
     });
   });
 

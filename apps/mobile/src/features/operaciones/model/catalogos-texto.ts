@@ -1,0 +1,106 @@
+import { CatalogoTexto, CatalogoTextoSchema, type TipoServicio } from '@gafer/contracts';
+import { ErrorDeConexion, SesionVencidaError } from '../../../shared/api/api-client';
+import { SqliteDatabasePort, obtenerBaseDeDatos } from '../../../shared/db/sqlite';
+import { log } from '../../../shared/log';
+import {
+  CATALOGOS_CAMPO_DEFECTO,
+  HALLAZGOS_CATALOGO,
+  type CatalogoCampoOpciones,
+} from './formulario-campo';
+
+const CLAVE = 'catalogos-texto';
+
+/** Lo que la descarga necesita del cliente HTTP (MobileApiClient lo cumple). */
+export interface ClienteCatalogosTexto {
+  obtenerCatalogosTexto(token?: string): Promise<CatalogoTexto[]>;
+}
+
+/**
+ * Últimos catálogos de texto descargados, para usarlos sin señal.
+ * Usa la tabla clave/valor de la caché de sedes, igual que las otras cachés. La API no ofrece ETag ni versión:
+ * cada descarga reemplaza la copia completa.
+ */
+export class CatalogosTextoCacheRepository {
+  constructor(private readonly db: SqliteDatabasePort = obtenerBaseDeDatos()) {}
+
+  async guardar(catalogos: CatalogoTexto[]): Promise<void> {
+    await this.db.runAsync(
+      `INSERT INTO sedes_cache (clave, payload_json, actualizado_en) VALUES (?, ?, ?)
+       ON CONFLICT(clave) DO UPDATE SET payload_json = excluded.payload_json, actualizado_en = excluded.actualizado_en;`,
+      [CLAVE, JSON.stringify(catalogos), new Date().toISOString()],
+    );
+  }
+
+  /** null si nunca se descargaron o si lo guardado ya no cumple el contrato. */
+  async obtener(): Promise<CatalogoTexto[] | null> {
+    const fila = await this.db.getFirstAsync<{ payload_json: string }>('SELECT payload_json FROM sedes_cache WHERE clave = ?;', [CLAVE]);
+    if (!fila) return null;
+    try {
+      const r = CatalogoTextoSchema.array().safeParse(JSON.parse(fila.payload_json));
+      return r.success ? r.data : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+/**
+ * Descarga los catálogos y reemplaza la copia local. Sin señal o con la sesión vencida no hace nada (se conserva la
+ * copia anterior); cualquier otro fallo queda en el log. Devuelve true si la copia se actualizó.
+ */
+export async function refrescarCatalogosTexto(deps: {
+  api: Partial<ClienteCatalogosTexto>;
+  repo: Pick<CatalogosTextoCacheRepository, 'guardar'>;
+  token?: string;
+}): Promise<boolean> {
+  if (typeof deps.api.obtenerCatalogosTexto !== 'function') return false;
+  try {
+    const catalogos = await deps.api.obtenerCatalogosTexto(deps.token);
+    await deps.repo.guardar(catalogos);
+    return true;
+  } catch (error) {
+    if (!(error instanceof ErrorDeConexion) && !(error instanceof SesionVencidaError)) {
+      log.warn('No se pudieron actualizar los catálogos de texto:', error);
+    }
+    return false;
+  }
+}
+
+/**
+ * Opciones de selección rápida del Diagnóstico. Con catálogos descargados mandan los del servidor (la API no trae el
+ * tipo de servicio: se ofrecen todos); sin descarga se usa el catálogo escrito en la app, con los hallazgos filtrados
+ * por tipo de servicio. Un catálogo descargado pero vacío queda vacío: así lo dejó el administrador.
+ */
+export function opcionesCatalogoCampo(catalogos: CatalogoTexto[] | null, tipo: TipoServicio): CatalogoCampoOpciones {
+  const respaldo: CatalogoCampoOpciones = {
+    ...CATALOGOS_CAMPO_DEFECTO,
+    hallazgos: HALLAZGOS_CATALOGO.filter((h) => !h.servicios || h.servicios.includes(tipo)).map((h) => h.texto),
+  };
+  if (!catalogos) return respaldo;
+  const de = (id: CatalogoTexto['id'], defecto: string[]): string[] => catalogos.find((c) => c.id === id)?.items ?? defecto;
+  return {
+    hallazgos: de('hallazgos', respaldo.hallazgos),
+    acciones: de('acciones-correctivas', respaldo.acciones),
+    observaciones: de('observaciones', respaldo.observaciones),
+    recomendaciones: de('recomendaciones', respaldo.recomendaciones),
+  };
+}
+
+/** Cuántas opciones se muestran directamente; el resto queda detrás de "Ver todos". */
+export const OPCIONES_VISIBLES = 6;
+
+/** Las primeras opciones del catálogo más las ya marcadas (aunque ya no estén en el catálogo), para poder quitarlas. */
+export function opcionesVisibles(opciones: readonly string[], marcados: readonly string[], limite = OPCIONES_VISIBLES): string[] {
+  const primeras = opciones.slice(0, limite);
+  const extras = [...opciones.slice(limite), ...marcados.filter((m) => !opciones.includes(m))].filter(
+    (t) => marcados.includes(t) && !primeras.includes(t),
+  );
+  return [...primeras, ...extras];
+}
+
+/** Búsqueda sin distinguir mayúsculas ni tildes. */
+export function filtrarOpciones(opciones: readonly string[], consulta: string): string[] {
+  const normalizar = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  const q = normalizar(consulta.trim());
+  return q ? opciones.filter((o) => normalizar(o).includes(q)) : [...opciones];
+}
