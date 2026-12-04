@@ -110,10 +110,10 @@ function tocar(x: number, y: number) {
   (v.onPanResponderGrant as (e: unknown) => void)(toque(x, y));
   (v.onPanResponderRelease as () => void)();
 }
-const operacionesPicture = () => {
-  const nodo = testRuntime.findAll((n) => n.type === 'SkiaPicture')[0];
-  return (nodo?.props.picture as { operaciones: { tipo: string; color?: string; estilo?: number }[] } | undefined)?.operaciones ?? [];
-};
+const operacionesPicture = () =>
+  testRuntime
+    .findAll((n) => n.type === 'SkiaPicture')
+    .flatMap((nodo) => (nodo.props.picture as { operaciones: { tipo: string; color?: string; estilo?: number }[] } | undefined)?.operaciones ?? []);
 
 describe('Vista Plano del paso de estaciones (Mapa Murino)', () => {
   beforeEach(() => vi.useFakeTimers());

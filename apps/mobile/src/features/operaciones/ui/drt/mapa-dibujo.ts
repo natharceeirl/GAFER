@@ -4,7 +4,7 @@ import type { ColorAura, ColorIcono } from '@gafer/contracts';
 import type { MarcadorMapa } from '../../model/mapa-estaciones';
 import type { RectImagen } from '../../model/mapa-geometria';
 
-/** Límites del radio base del ícono, en unidades del plano (se agranda con el zoom). */
+/** Límites del radio base del ícono, en dp de pantalla (constante con el zoom). */
 export const RADIO_ICONO_MIN = 12;
 export const RADIO_ICONO_MAX = 22;
 
@@ -71,59 +71,58 @@ function pintura(color: string, estilo: PaintStyle = PaintStyle.Fill, ancho = 0)
   return p;
 }
 
+/** Grosor del aro amarillo de la estación seleccionada, en dp de pantalla (un aro, no un disco: no tapa el plano). */
+export const GROSOR_ARO_SELECCION = 4;
+
+/** Semilado (dp) del cuadro que contiene el dibujo de un marcador centrado en el origen (aura incluida). */
+export const semiladoMarcador = (anchoLienzo: number): number => radioIconoParaAncho(anchoLienzo) * 2.4 + 10;
+
 /**
- * Dibuja todas las estaciones en un SkPicture inmutable (técnica validada en el spike): durante pan y zoom no hay
- * diff de React, solo se transforma la imagen ya grabada. `excluir` omite la estación que se está arrastrando.
- * Leyenda de GAFER (GAF-102): triángulo = tipo de dispositivo, círculo inscrito = estado en la visita.
+ * Dibuja UNA estación centrada en el origen, en dp de pantalla, en un SkPicture inmutable. El lienzo lo coloca con un
+ * `Group` cuyo translate sale de la cámara (ver `contenidoAPantalla`): el marcador conserva su tamaño al hacer zoom
+ * y solo su posición sigue al plano. Leyenda de GAFER (GAF-102): triángulo = tipo de dispositivo, círculo inscrito =
+ * estado en la visita.
  */
-export function crearPictureMarcadores(
-  marcadores: readonly MarcadorMapa[],
-  rect: RectImagen,
-  seleccionada: number | null,
-  excluir: number | null,
-  anchoLienzo: number,
-  altoLienzo: number,
-): SkPicture | null {
+export function crearPictureMarcador(m: MarcadorMapa, seleccionada: boolean, anchoLienzo: number): SkPicture | null {
   if (typeof createPicture !== 'function') return null;
+  const L = semiladoMarcador(anchoLienzo);
   return createPicture((canvas) => {
     const fuente = matchFont({ fontFamily: 'sans-serif', fontSize: 15, fontWeight: 'bold' });
     const resalte = pintura('#ffd400');
     const R = radioIconoParaAncho(anchoLienzo);
+    const x = 0;
+    const y = 0;
+    const aura = COLOR_AURA[m.colorAura];
+    if (aura) canvas.drawCircle(x, y, R * 2.4, pintura(aura));
+    const pendiente = m.pendiente === true;
+    const tinte = (color: string) => (pendiente ? conOpacidad(color, OPACIDAD_PENDIENTE) : color);
+    const relleno = pintura(tinte(colorRellenoMarcador(m)));
+    const rTri = R * 1.9;
+    const rCirculo = rTri * PROPORCION_CIRCULO;
 
-    for (const m of marcadores) {
-      if (m.numero === excluir) continue;
-      const { x, y } = centroMarcador(m, rect);
-      const aura = COLOR_AURA[m.colorAura];
-      if (aura) canvas.drawCircle(x, y, R * 2.4, pintura(aura));
-      const pendiente = m.pendiente === true;
-      const tinte = (color: string) => (pendiente ? conOpacidad(color, OPACIDAD_PENDIENTE) : color);
-      const relleno = pintura(tinte(colorRellenoMarcador(m)));
-      const rTri = R * 1.9;
-      const rCirculo = rTri * PROPORCION_CIRCULO;
-
-      if (m.numero === seleccionada) {
-        canvas.drawCircle(x, y, rTri + 8, resalte);
-        canvas.drawCircle(x, y, rTri + 8, pintura(COLOR_ARO_SELECCION, PaintStyle.Stroke, 3));
-      }
-      if (pendiente) canvas.drawCircle(x, y, rTri + 2, pintura(COLOR_ARO_PENDIENTE, PaintStyle.Stroke, 3));
-      // Triángulo del color del tipo de dispositivo (punta arriba) con el círculo del estado en la visita inscrito.
-      const media = rTri * Math.sin(Math.PI / 3);
-      // PathBuilder: SkPath.close() está obsoleto desde Skia 2.6 (el aviso salía en consola en cada dibujo).
-      const triangulo = Skia.PathBuilder.Make()
-        .moveTo(x, y - rTri)
-        .lineTo(x + media, y + rTri / 2)
-        .lineTo(x - media, y + rTri / 2)
-        .close()
-        .detach();
-      canvas.drawPath(triangulo, pintura(tinte(LEYENDA_TIPO_DISPOSITIVO[m.tipoDispositivo].color)));
-      canvas.drawPath(triangulo, pintura(tinte('#1c1c1c'), PaintStyle.Stroke, 2));
-      canvas.drawCircle(x, y, rCirculo, relleno);
-      canvas.drawCircle(x, y, rCirculo, pintura(tinte('#1c1c1c'), PaintStyle.Stroke, 1.5));
-      const texto = String(m.numero);
-      const ancho = fuente.measureText(texto).width;
-      // Pendiente: el número va en oscuro (el círculo atenuado es claro y el blanco no se leería).
-      canvas.drawText(texto, x - ancho / 2, y + 5, pintura(pendiente ? '#1c1c1c' : colorNumeroMarcador(m)), fuente);
-      if (m.reubicada) canvas.drawCircle(x + R, y - R, 4.5, resalte);
+    if (seleccionada) {
+      // Aro amarillo de 4 dp pegado al triángulo, con un fino filo oscuro por fuera para que se lea sobre cualquier plano.
+      canvas.drawCircle(x, y, rTri + GROSOR_ARO_SELECCION / 2, pintura('#ffd400', PaintStyle.Stroke, GROSOR_ARO_SELECCION));
+      canvas.drawCircle(x, y, rTri + GROSOR_ARO_SELECCION + 0.75, pintura(COLOR_ARO_SELECCION, PaintStyle.Stroke, 1.5));
     }
-  }, Skia.XYWHRect(0, 0, anchoLienzo, altoLienzo));
+    if (pendiente) canvas.drawCircle(x, y, rTri + 2, pintura(COLOR_ARO_PENDIENTE, PaintStyle.Stroke, 3));
+    // Triángulo del color del tipo de dispositivo (punta arriba) con el círculo del estado en la visita inscrito.
+    const media = rTri * Math.sin(Math.PI / 3);
+    // PathBuilder: SkPath.close() está obsoleto desde Skia 2.6 (el aviso salía en consola en cada dibujo).
+    const triangulo = Skia.PathBuilder.Make()
+      .moveTo(x, y - rTri)
+      .lineTo(x + media, y + rTri / 2)
+      .lineTo(x - media, y + rTri / 2)
+      .close()
+      .detach();
+    canvas.drawPath(triangulo, pintura(tinte(LEYENDA_TIPO_DISPOSITIVO[m.tipoDispositivo].color)));
+    canvas.drawPath(triangulo, pintura(tinte('#1c1c1c'), PaintStyle.Stroke, 2));
+    canvas.drawCircle(x, y, rCirculo, relleno);
+    canvas.drawCircle(x, y, rCirculo, pintura(tinte('#1c1c1c'), PaintStyle.Stroke, 1.5));
+    const texto = String(m.numero);
+    const ancho = fuente.measureText(texto).width;
+    // Pendiente: el número va en oscuro (el círculo atenuado es claro y el blanco no se leería).
+    canvas.drawText(texto, x - ancho / 2, y + 5, pintura(pendiente ? '#1c1c1c' : colorNumeroMarcador(m)), fuente);
+    if (m.reubicada) canvas.drawCircle(x + R, y - R, 4.5, resalte);
+  }, Skia.XYWHRect(-L, -L, 2 * L, 2 * L));
 }

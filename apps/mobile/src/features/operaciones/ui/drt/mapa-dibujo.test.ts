@@ -7,13 +7,13 @@ import {
   colorNumeroMarcador,
   colorRellenoMarcador,
   COLOR_ICONO,
-  crearPictureMarcadores,
+  crearPictureMarcador,
+  GROSOR_ARO_SELECCION,
   radioIconoParaAncho,
+  semiladoMarcador,
   RADIO_ICONO_MAX,
   RADIO_ICONO_MIN,
 } from './mapa-dibujo';
-
-const RECT = { x: 0, y: 0, ancho: 400, alto: 200 };
 
 const marcador = (extra: Partial<MarcadorMapa> = {}): MarcadorMapa => ({
   numero: 1,
@@ -28,7 +28,7 @@ const marcador = (extra: Partial<MarcadorMapa> = {}): MarcadorMapa => ({
 });
 
 const operaciones = (m: MarcadorMapa[]) =>
-  (crearPictureMarcadores(m, RECT, null, null, 400, 200) as unknown as { operaciones: OperacionDibujo[] }).operaciones;
+  m.flatMap((x) => (crearPictureMarcador(x, false, 400) as unknown as { operaciones: OperacionDibujo[] }).operaciones);
 
 describe('marcadores del plano con la leyenda de GAFER', () => {
   it('rellena el círculo según el estado en la visita y dibuja el triángulo del tipo de dispositivo', () => {
@@ -57,9 +57,7 @@ describe('marcadores del plano con la leyenda de GAFER', () => {
 
 describe('tamaño de los marcadores según el ancho del lienzo', () => {
   const dibujo = (ancho: number, seleccionada: number | null = null) =>
-    (crearPictureMarcadores([marcador()], { x: 0, y: 0, ancho, alto: 200 }, seleccionada, null, ancho, 200) as unknown as {
-      operaciones: OperacionDibujo[];
-    }).operaciones;
+    (crearPictureMarcador(marcador(), seleccionada !== null, ancho) as unknown as { operaciones: OperacionDibujo[] }).operaciones;
   const alturaTriangulo = (ops: OperacionDibujo[]) => {
     const ruta = ops.find((o) => o.tipo === 'ruta' && o.estilo === 0)!;
     const v = (ruta.args[0] as { vertices: [number, number][] }).vertices;
@@ -84,13 +82,26 @@ describe('tamaño de los marcadores según el ancho del lienzo', () => {
     expect(celular).toBeLessThan(tablet);
   });
 
-  it('el anillo de la estación seleccionada rodea siempre al triángulo (también con el radio mínimo)', () => {
+  it('la estación seleccionada lleva un aro amarillo de 4 dp (no un disco) que rodea al triángulo, también con el radio mínimo', () => {
     for (const ancho of [100, 411, 1200]) {
       const ops = dibujo(ancho, 1);
       const rTri = radioIconoParaAncho(ancho) * 1.9;
-      const anillo = ops.find((o) => o.tipo === 'circulo' && o.estilo === 1 && o.color === '#0f1110')!;
-      expect(anillo.args[2] as number).toBeGreaterThan(rTri);
-      expect(ops.some((o) => o.tipo === 'circulo' && o.estilo === 0 && o.color === '#ffd400')).toBe(true);
+      const aro = ops.find((o) => o.tipo === 'circulo' && o.estilo === 1 && o.color === '#ffd400')!;
+      expect(aro.args[2] as number).toBeGreaterThan(rTri);
+      expect(GROSOR_ARO_SELECCION).toBe(4);
+      // Ningún disco amarillo lleno que tape el plano (solo el punto de "reubicada", que aquí no aplica).
+      expect(ops.some((o) => o.tipo === 'circulo' && o.estilo === 0 && o.color === '#ffd400')).toBe(false);
+      expect(ops.some((o) => o.tipo === 'circulo' && o.estilo === 1 && o.color === '#0f1110')).toBe(true);
+    }
+  });
+
+  it('el dibujo está centrado en el origen y cabe en el cuadro del picture, sin depender del zoom ni de la posición', () => {
+    const ops = dibujo(411, 1);
+    const L = semiladoMarcador(411);
+    for (const o of ops.filter((x) => x.tipo === 'circulo')) {
+      const [cx, cy, r] = o.args as number[];
+      expect(Math.abs(cx) + r).toBeLessThanOrEqual(L);
+      expect(Math.abs(cy) + r).toBeLessThanOrEqual(L);
     }
   });
 

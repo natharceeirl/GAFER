@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
-import { Canvas, Circle, Group, Image as SkiaImage, Path, Picture, Rect, Skia, useImage } from '@shopify/react-native-skia';
+import { Canvas, Circle, Group, Image as SkiaImage, Path, Picture, Rect, Skia, useImage, type SkPicture } from '@shopify/react-native-skia';
+import type { SharedValue } from 'react-native-reanimated';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
 import type { MarcadorMapa } from '../../model/mapa-estaciones';
 import {
   ajustarImagen,
+  contenidoAPantalla,
   estacionTocada,
   limitarVista,
   pantallaANormalizado,
@@ -19,7 +21,7 @@ import {
   type VistaMapa,
 } from '../../model/mapa-geometria';
 import { aMarco, desdeMarco, type MarcoPlano } from '../../model/mapa-marco';
-import { colorRellenoMarcador, crearPictureMarcadores, radioIconoParaAncho } from './mapa-dibujo';
+import { centroMarcador, colorRellenoMarcador, crearPictureMarcador, GROSOR_ARO_SELECCION, radioIconoParaAncho } from './mapa-dibujo';
 
 type Temporizador = number;
 
@@ -74,6 +76,45 @@ interface EstadoGesto {
 type TocaLike = { locationX?: number; locationY?: number };
 const toquesDe = (evt: unknown): TocaLike[] => ((evt as { nativeEvent?: { touches?: TocaLike[] } })?.nativeEvent?.touches ?? []) as TocaLike[];
 const puntoDe = (t: TocaLike | undefined) => ({ x: t?.locationX ?? 0, y: t?.locationY ?? 0 });
+
+interface CamaraCompartida {
+  tx: SharedValue<number>;
+  ty: SharedValue<number>;
+  escala: SharedValue<number>;
+}
+
+/**
+ * Un marcador a tamaño constante en pantalla: su dibujo (en dp, centrado en el origen) no pasa por la escala de la
+ * cámara; solo el translate al punto proyectado sale de los valores compartidos, en el hilo de UI y sin render de
+ * React. El Picture se regraba solo cuando cambian los datos del marcador, su selección o el ancho del visor.
+ */
+const MarcadorFijo = React.memo(function MarcadorFijo({
+  marcador,
+  cx,
+  cy,
+  seleccionado,
+  anchoVisor,
+  camara,
+}: {
+  marcador: MarcadorMapa;
+  cx: number;
+  cy: number;
+  seleccionado: boolean;
+  anchoVisor: number;
+  camara: CamaraCompartida;
+}) {
+  const picture = useMemo(() => crearPictureMarcador(marcador, seleccionado, anchoVisor), [marcador, seleccionado, anchoVisor]);
+  const transform = useDerivedValue(() => {
+    const p = contenidoAPantalla(cx, cy, { tx: camara.tx.value, ty: camara.ty.value, escala: camara.escala.value });
+    return [{ translateX: p.x }, { translateY: p.y }];
+  });
+  if (!picture) return null;
+  return (
+    <Group transform={transform}>
+      <Picture picture={picture as SkPicture} />
+    </Group>
+  );
+});
 
 /**
  * Plano sobre la foto: Skia dibuja la imagen y las estaciones; pan y zoom son valores compartidos de reanimated
@@ -142,11 +183,6 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
     ty.value = v.ty;
     escala.value = v.escala;
   };
-
-  const picture = useMemo(
-    () => (rect.ancho > 0 ? crearPictureMarcadores(marcadores, rect, seleccionada, arrastrando, visor.ancho, visor.alto) : null),
-    [marcadores, rect, seleccionada, arrastrando, visor],
-  );
 
   const vivo = useRef({ marcadores, rect, visor, soloLectura, modo, onTocarEstacion, onTocarVacio, onMoverEstacion, onPulsacionLarga });
   vivo.current = { marcadores, rect, visor, soloLectura, modo, onTocarEstacion, onTocarVacio, onMoverEstacion, onPulsacionLarga };
@@ -334,6 +370,11 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
     aplicarVista(limitarVista(zoomEnPunto(v, v.escala * factor, vs.ancho / 2, vs.alto / 2), vs.ancho, vs.alto));
   };
 
+  const camara = useMemo(() => ({ tx, ty, escala }), [tx, ty, escala]);
+  const transformFantasma = useDerivedValue(() => {
+    const p = contenidoAPantalla(fantasmaX.value, fantasmaY.value, { tx: tx.value, ty: ty.value, escala: escala.value });
+    return [{ translateX: p.x }, { translateY: p.y }];
+  });
   const fantasma = arrastrando !== null ? marcadores.find((m) => m.numero === arrastrando) : undefined;
 
   return (
@@ -359,14 +400,29 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
                 <Path path={pathContorno} color="#33413a" style="stroke" strokeWidth={3} strokeJoin="round" />
               </>
             ) : null}
-            {picture ? <Picture picture={picture} /> : null}
-            {fantasma ? (
-              <Group>
-                <Circle cx={fantasmaX} cy={fantasmaY} r={radioIconoParaAncho(visor.ancho) + 8} color="rgba(255, 212, 0, 0.55)" />
-                <Circle cx={fantasmaX} cy={fantasmaY} r={radioIconoParaAncho(visor.ancho)} color={colorRellenoMarcador(fantasma)} />
-              </Group>
-            ) : null}
           </Group>
+          {/* Marcadores fuera del grupo escalado: tamaño constante en pantalla, solo su posición sigue la cámara. */}
+          {rect.ancho > 0
+            ? marcadores.map((m) =>
+                m.numero === arrastrando ? null : (
+                  <MarcadorFijo
+                    key={m.numero}
+                    marcador={m}
+                    cx={centroMarcador(m, rect).x}
+                    cy={centroMarcador(m, rect).y}
+                    seleccionado={m.numero === seleccionada}
+                    anchoVisor={visor.ancho}
+                    camara={camara}
+                  />
+                ),
+              )
+            : null}
+          {fantasma ? (
+            <Group transform={transformFantasma}>
+              <Circle cx={0} cy={0} r={radioIconoParaAncho(visor.ancho) * 1.9 + GROSOR_ARO_SELECCION / 2} color="#ffd400" style="stroke" strokeWidth={GROSOR_ARO_SELECCION} />
+              <Circle cx={0} cy={0} r={radioIconoParaAncho(visor.ancho)} color={colorRellenoMarcador(fantasma)} />
+            </Group>
+          ) : null}
         </Canvas>
       </View>
       <View style={llenar ? styles.controlesFlotantes : styles.controles} pointerEvents="box-none">

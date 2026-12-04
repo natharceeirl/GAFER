@@ -135,10 +135,10 @@ function tocarMapa(x: number, y: number) {
   (visorProps().onPanResponderGrant as (e: unknown) => void)(toque(x, y));
   (visorProps().onPanResponderRelease as () => void)();
 }
-const operacionesPicture = () => {
-  const nodo = testRuntime.findAll((n) => n.type === 'SkiaPicture')[0];
-  return (nodo?.props.picture as { operaciones: { tipo: string; color?: string; estilo?: number }[] } | undefined)?.operaciones ?? [];
-};
+const operacionesPicture = () =>
+  testRuntime
+    .findAll((n) => n.type === 'SkiaPicture')
+    .flatMap((nodo) => (nodo.props.picture as { operaciones: { tipo: string; color?: string; estilo?: number }[] } | undefined)?.operaciones ?? []);
 
 describe('Recorrido de estaciones', () => {
   beforeEach(() => vi.useFakeTimers());
@@ -837,7 +837,8 @@ describe('Recorrido de estaciones', () => {
       const atenuadas = ops.filter((o) => o.color?.startsWith('rgba('));
       expect(atenuadas.length).toBeGreaterThan(0);
       expect(ops.some((o) => o.tipo === 'circulo' && o.estilo === 1 && o.color === '#6b7280')).toBe(true); // aro gris de la pendiente
-      expect(ops.some((o) => o.tipo === 'circulo' && o.estilo === 0 && o.color === '#ffd400')).toBe(true); // resalte de la elegida
+      expect(ops.some((o) => o.tipo === 'circulo' && o.estilo === 1 && o.color === '#ffd400')).toBe(true); // aro de resalte de la elegida (no disco lleno)
+      expect(ops.some((o) => o.tipo === 'circulo' && o.estilo === 0 && o.color === '#ffd400')).toBe(false);
       expect(ops.some((o) => o.tipo === 'circulo' && o.estilo === 1 && o.color === '#0f1110')).toBe(true);
     });
 

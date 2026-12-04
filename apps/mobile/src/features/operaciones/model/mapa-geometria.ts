@@ -53,6 +53,15 @@ export function pantallaANormalizado(px: number, py: number, vista: VistaMapa, r
   };
 }
 
+/**
+ * Punto del contenido (coordenadas de la imagen ajustada, sin cámara) a pantalla: x*escala+tx. Es la misma cuenta que
+ * hace el `Group` escalado; los marcadores no se escalan y solo usan esta proyección para su posición.
+ */
+export function contenidoAPantalla(cx: number, cy: number, vista: VistaMapa): { x: number; y: number } {
+  'worklet';
+  return { x: cx * vista.escala + vista.tx, y: cy * vista.escala + vista.ty };
+}
+
 /** Posición normalizada a punto de pantalla. */
 export function normalizadoAPantalla(pos: PuntoNormalizado, vista: VistaMapa, rect: RectImagen): { x: number; y: number } {
   return {

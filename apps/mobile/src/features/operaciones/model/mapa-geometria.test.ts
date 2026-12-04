@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   ajustarImagen,
+  contenidoAPantalla,
+  RADIO_TOQUE_PT,
   estacionTocada,
   limitarVista,
   normalizadoAPantalla,
@@ -82,5 +84,34 @@ describe('geometría del plano', () => {
     const despues = pantallaANormalizado(120, 90, vista, RECT);
     expect(despues.x).toBeCloseTo(antes.x, 10);
     expect(despues.y).toBeCloseTo(antes.y, 10);
+  });
+});
+
+describe('proyección de marcadores a tamaño constante', () => {
+  const marcas = [
+    { numero: 1, posicion: { x: 0.2, y: 0.3 } },
+    { numero: 2, posicion: { x: 0.8, y: 0.6 } },
+  ];
+
+  it('contenidoAPantalla coincide con normalizadoAPantalla a cualquier escala', () => {
+    for (const escala of [1, 2, 4, ESCALA_MAX]) {
+      const vista: VistaMapa = { escala, tx: -37, ty: -12 };
+      for (const m of marcas) {
+        const p = normalizadoAPantalla(m.posicion, vista, RECT);
+        const c = contenidoAPantalla(RECT.x + m.posicion.x * RECT.ancho, RECT.y + m.posicion.y * RECT.alto, vista);
+        expect(c.x).toBeCloseTo(p.x, 10);
+        expect(c.y).toBeCloseTo(p.y, 10);
+      }
+    }
+  });
+
+  it('el hit-test usa un radio de pantalla constante (22 pt) con cualquier zoom', () => {
+    for (const escala of [1, 2, 6]) {
+      const vista: VistaMapa = { escala, tx: -50, ty: -20 };
+      const p = normalizadoAPantalla(marcas[0].posicion, vista, RECT);
+      expect(estacionTocada(p.x + RADIO_TOQUE_PT - 1, p.y, marcas, vista, RECT)).toBe(1);
+      expect(estacionTocada(p.x, p.y - RADIO_TOQUE_PT + 1, marcas, vista, RECT)).toBe(1);
+      expect(estacionTocada(p.x + RADIO_TOQUE_PT + 1, p.y, marcas, vista, RECT)).toBeNull();
+    }
   });
 });
