@@ -454,6 +454,21 @@ describe('Recorrido de estaciones', () => {
       expect(p.onRetirarEstacion).not.toHaveBeenCalled();
     });
 
+    it('un toque antes de medir el visor no suelta la estación elegida ni cuenta como toque en vacío', () => {
+      const { p } = props({}, [revisada(1), revisada(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      // Recién entrado al paso: el lienzo aún no tiene su tamaño; el plano todavía no es el que se verá.
+      tocarMapa(200, 190);
+      expect(p.onDeseleccionarEstacion).not.toHaveBeenCalled();
+      expect(p.onSeleccionarEstacion).not.toHaveBeenCalled();
+      // Ya medido, el mismo toque se resuelve con normalidad.
+      medirVisor();
+      tocarMapa(80, 150);
+      expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(1);
+      tocarMapa(200, 190);
+      expect(p.onDeseleccionarEstacion).toHaveBeenCalledTimes(1);
+    });
+
     it('no muestra el selector de tipo de dispositivo hasta entrar en Editar plano', () => {
       testRuntime.render(RecorridoEstaciones, props({}, [revisada(1), revisada(2)]).p);
       expect(testRuntime.queryByTestId('tipo-nuevo-CEBO_RATICIDA')).toBeNull();
@@ -461,6 +476,17 @@ describe('Recorrido de estaciones', () => {
   });
 
   describe('modo Editar plano', () => {
+    it('un toque antes de medir el visor no crea una estación en un lugar que no es del plano', () => {
+      const { p } = props({}, [revisada(1), revisada(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      entrarEditar();
+      tocarMapa(200, 190);
+      expect(p.mapa!.onCrearEstacion).not.toHaveBeenCalled();
+      medirVisor();
+      tocarMapa(200, 190);
+      expect(p.mapa!.onCrearEstacion).toHaveBeenCalledTimes(1);
+    });
+
     it('tocar un vacío crea en el acto la siguiente estación con el tipo elegido, con aviso y Deshacer', () => {
       const { p } = props({}, [revisada(1), revisada(2)]);
       testRuntime.render(RecorridoEstaciones, p);

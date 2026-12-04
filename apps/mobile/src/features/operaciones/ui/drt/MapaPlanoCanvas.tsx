@@ -184,8 +184,12 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
     escala.value = v.escala;
   };
 
-  const vivo = useRef({ marcadores, rect, visor, soloLectura, modo, onTocarEstacion, onTocarVacio, onMoverEstacion, onPulsacionLarga });
-  vivo.current = { marcadores, rect, visor, soloLectura, modo, onTocarEstacion, onTocarVacio, onMoverEstacion, onPulsacionLarga };
+  // Un toque solo se interpreta con la geometría lista: el visor medido y, si hay foto, la foto ya decodificada. Antes,
+  // `rect` es un marco provisional del tamaño del visor: un toque "en vacío" caería en un lugar que no es del plano.
+  const visorMedido = visor.ancho > 0 && rect.ancho > 0;
+  const fotoPendiente = Boolean(imagenUri) && !imagen;
+  const vivo = useRef({ marcadores, rect, visor, soloLectura, modo, onTocarEstacion, onTocarVacio, onMoverEstacion, onPulsacionLarga, visorMedido, fotoPendiente });
+  vivo.current = { marcadores, rect, visor, soloLectura, modo, onTocarEstacion, onTocarVacio, onMoverEstacion, onPulsacionLarga, visorMedido, fotoPendiente };
 
   // Centrado animado en una estación: el objetivo se guarda y se aplica en cuanto el visor y la imagen están medidos.
   const enfoquePendiente = useRef<number | null>(null);
@@ -269,15 +273,18 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
       limpiarTemporizador();
       const g = gesto.current;
       const v = vistaRef.current;
-      const { rect: r, marcadores: ms, onTocarEstacion: tocar, onTocarVacio: vacio, onMoverEstacion: mover, soloLectura: ro, modo: md } = vivo.current;
+      const { rect: r, marcadores: ms, onTocarEstacion: tocar, onTocarVacio: vacio, onMoverEstacion: mover, soloLectura: ro, modo: md, visorMedido: medido, fotoPendiente: pendiente } = vivo.current;
       if (confirmar) {
         if (g.modo === 'arrastre' && g.numeroArrastre !== null) {
           mover(g.numeroArrastre, pantallaANormalizado(g.ultimo.x, g.ultimo.y, v, r));
-        } else if (g.modo === 'ninguno' && !g.movido) {
+        } else if (g.modo === 'ninguno' && !g.movido && medido) {
           const numero = estacionTocada(g.inicio.x, g.inicio.y, ms, v, r);
           if (numero !== null) tocar(numero);
+          // Con la foto aún sin decodificar, un toque en vacío no suelta la estación ni coloca nada: la posición sería falsa.
           // Inspeccionar: tocar un vacío avisa (el recorrido suelta la estación elegida); no coloca nada.
-          else if (md === 'inspeccionar') vacio(pantallaANormalizado(g.inicio.x, g.inicio.y, v, r));
+          else if (pendiente) {
+            // nada
+          } else if (md === 'inspeccionar') vacio(pantallaANormalizado(g.inicio.x, g.inicio.y, v, r));
           else if (!ro && tocaImagen(g.inicio.x, g.inicio.y, v, r)) vacio(pantallaANormalizado(g.inicio.x, g.inicio.y, v, r));
         }
       }
