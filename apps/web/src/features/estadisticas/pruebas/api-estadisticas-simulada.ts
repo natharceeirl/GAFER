@@ -1,5 +1,12 @@
 import type { Mock } from 'vitest';
-import type { ActividadTecnico, Alerta, EstadisticasDrtResponse, ResumenClienteFila } from '@gafer/contracts';
+import type {
+  ActividadTecnico,
+  Alerta,
+  ConsumoInsumosResponse,
+  EstadisticasDrtResponse,
+  ResumenClienteFila,
+  ServiciosPorTipoResponse,
+} from '@gafer/contracts';
 import type { DocumentoResumenApi } from '../../documentos/model/documento-mapper';
 
 export const TECNICO_ID = '55555555-5555-4555-8555-555555555555';
@@ -107,6 +114,8 @@ interface Respuestas {
   alertas?: Response;
   documentos?: Response;
   drt?: Response;
+  serviciosPorTipo?: Response;
+  consumoInsumos?: Response;
 }
 
 /**
@@ -121,6 +130,8 @@ export function simularApiEstadisticas(
     alertas?: Alerta[];
     documentos?: DocumentoResumenApi[];
     drt?: EstadisticasDrtResponse;
+    serviciosPorTipo?: ServiciosPorTipoResponse;
+    consumoInsumos?: ConsumoInsumosResponse;
     /** Cartera de clientes y sedes de cada cliente para los filtros (GAF-106). */
     cartera?: Array<{ id: string; codigoCorto: string; razonSocial: string }>;
     sedes?: Record<string, Array<{ id: string; nombre: string }>>;
@@ -157,6 +168,15 @@ export function simularApiEstadisticas(
     if (url.pathname.endsWith('/operaciones/visitas')) return json(200, { total: 0, items: [] });
     if (url.pathname.endsWith('/estadisticas/drt')) {
       return datos.respuestas?.drt ?? json(200, datos.drt ?? respuestaDrtVacia(consulta.desde, consulta.hasta));
+    }
+    if (url.pathname.endsWith('/estadisticas/servicios-por-tipo')) {
+      return datos.respuestas?.serviciosPorTipo ?? json(200, datos.serviciosPorTipo ?? serviciosPorTipoVacio(consulta.desde, consulta.hasta));
+    }
+    if (url.pathname.endsWith('/estadisticas/consumo-insumos')) {
+      return (
+        datos.respuestas?.consumoInsumos ??
+        json(200, datos.consumoInsumos ?? { desde: consulta.desde, hasta: consulta.hasta, insumos: [], consumosSinConvertir: 0 })
+      );
     }
     if (url.pathname.endsWith('/mantenimiento/clientes')) {
       const items = (datos.cartera ?? []).map((c) => ({ ...c, ruc: '20000000001', giroNegocio: 'Industria', estado: 'ACTIVO' }));
@@ -216,6 +236,63 @@ export function respuestaDrt(): EstadisticasDrtResponse {
       { area: null, puntosControl: 8, sinMovimiento: 4, conConsumo: 1, sinAcceso: 1, extraviadas: 2, ceboConsumidoGramos: 30 },
     ],
     areasDisponibles: ['Almacén'],
+  };
+}
+
+const SIN_SERVICIOS = { DSF: 0, DSS: 0, DRT: 0, LRA: 0, LTG: 0, LTS: 0, LAM: 0 };
+
+/** Servicios por tipo sin inspecciones ejecutadas en el período. */
+export function serviciosPorTipoVacio(desde: string, hasta: string): ServiciosPorTipoResponse {
+  return { desde, hasta, total: 0, totales: SIN_SERVICIOS, porMes: [] };
+}
+
+/** Servicios por tipo de ejemplo: dos meses con desratización y desinfección (datos ficticios). */
+export function respuestaServiciosPorTipo(): ServiciosPorTipoResponse {
+  return {
+    desde: '2026-10-01',
+    hasta: '2026-11-20',
+    total: 5,
+    totales: { ...SIN_SERVICIOS, DRT: 3, DSF: 2 },
+    porMes: [
+      { mes: '2026-10', total: 2, porTipo: { ...SIN_SERVICIOS, DRT: 1, DSF: 1 } },
+      { mes: '2026-11', total: 3, porTipo: { ...SIN_SERVICIOS, DRT: 2, DSF: 1 } },
+    ],
+  };
+}
+
+export const INSUMO_CIPER = 'a1111111-1111-4111-8111-111111111111';
+export const INSUMO_GEL = 'a2222222-2222-4222-8222-222222222222';
+
+/** Consumo de insumos de ejemplo: un líquido en litros y un gel en gramos (datos ficticios). */
+export function respuestaConsumoInsumos(): ConsumoInsumosResponse {
+  return {
+    desde: '2026-10-01',
+    hasta: '2026-11-20',
+    insumos: [
+      {
+        insumoId: INSUMO_CIPER,
+        nombre: 'Cipermetrina 25 EC',
+        unidad: 'L',
+        inspecciones: 4,
+        total: 2.75,
+        porMes: [
+          { mes: '2026-10', cantidad: 1.25 },
+          { mes: '2026-11', cantidad: 1.5 },
+        ],
+      },
+      {
+        insumoId: INSUMO_GEL,
+        nombre: 'Gel cucarachicida',
+        unidad: 'G',
+        inspecciones: 2,
+        total: 300,
+        porMes: [
+          { mes: '2026-10', cantidad: 0 },
+          { mes: '2026-11', cantidad: 300 },
+        ],
+      },
+    ],
+    consumosSinConvertir: 1,
   };
 }
 

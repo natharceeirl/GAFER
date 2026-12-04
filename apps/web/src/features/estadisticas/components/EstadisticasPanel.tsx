@@ -7,6 +7,7 @@ import { periodoDelMes } from '../model/periodo';
 import { numero, porcentaje } from '../model/formato';
 import { diasEntre, periodosMensuales, serviciosPorTecnico, totalesDeActividad, vencimientosPorPlazo } from '../model/estadisticas';
 import { BarrasAgrupadas, BarrasHorizontales, Filtro, Tarjeta } from './Graficos';
+import { ConsumoInsumos, ServiciosPorTipo } from './GraficosOperacion';
 
 interface Props {
   hoy: string;
@@ -24,7 +25,8 @@ const PERIODOS = [
  * - Ejecutados vs. programados y servicios por técnico: control de actividades (GAF-71), un período por mes.
  * - Vencimientos de certificados: próximo vencimiento de cada cliente del resumen de clientes (GAF-71).
  * - Estaciones con aura roja y clientes sin servicio: alertas del servidor (GAF-74).
- * "Servicios por tipo" y "Consumo mensual de insumos" se retiraron: ningún endpoint entrega esos datos todavía.
+ * - Servicios por tipo y consumo mensual de insumos: inspecciones ejecutadas del período (tipo del servicio contratado e
+ *   insumos congelados en el cierre); definiciones en @gafer/contracts (estadisticas-operacion.ts).
  */
 export function EstadisticasPanel({ hoy }: Props) {
   const [cumpl, setCumpl] = useState({ meses: '6', tecnicoId: TODOS });
@@ -99,6 +101,8 @@ export function EstadisticasPanel({ hoy }: Props) {
         )}
       </Tarjeta>
 
+      <ServiciosPorTipo hoy={hoy} />
+
       <Tarjeta
         titulo="Servicios por técnico"
         ayuda="Visitas ejecutadas como titular en el período"
@@ -170,6 +174,8 @@ export function EstadisticasPanel({ hoy }: Props) {
           </div>
         )}
       </Tarjeta>
+
+      <ConsumoInsumos hoy={hoy} />
 
       <Tarjeta
         titulo="Estaciones con aura roja"

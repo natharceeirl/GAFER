@@ -1,13 +1,26 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { AlertasResponse, ControlActividadesResponse, EstadisticasDrtResponse, ResumenClientesResponse } from '@gafer/contracts';
+import {
+  AlertasResponse,
+  ConsumoInsumosResponse,
+  ControlActividadesResponse,
+  EstadisticasDrtResponse,
+  ResumenClientesResponse,
+  ServiciosPorTipoResponse,
+} from '@gafer/contracts';
 import { ObtenerResumenClienteUseCase } from '../application/obtener-resumen-cliente.usecase';
 import { ObtenerResumenClientesUseCase } from '../application/obtener-resumen-clientes.usecase';
 import { ObtenerControlActividadesUseCase } from '../application/obtener-control-actividades.usecase';
 import { ObtenerAlertasUseCase } from '../application/obtener-alertas.usecase';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { ObtenerEstadisticasDrtUseCase } from '../application/obtener-estadisticas-drt.usecase';
-import { ControlActividadesQueryDto, EstadisticasDrtQueryDto, ResumenClientesQueryDto } from './dto/panel-estadisticas.dto';
+import { ObtenerConsumoInsumosUseCase, ObtenerServiciosPorTipoUseCase } from '../application/estadisticas-operacion.usecases';
+import {
+  ControlActividadesQueryDto,
+  EstadisticasDrtQueryDto,
+  FiltroEstadisticasOperacionDto,
+  ResumenClientesQueryDto,
+} from './dto/panel-estadisticas.dto';
 
 @ApiTags('Fase 4 - Estadísticas')
 @ApiBearerAuth()
@@ -19,6 +32,8 @@ export class EstadisticasController {
     private readonly obtenerControlActividades: ObtenerControlActividadesUseCase,
     private readonly obtenerAlertas: ObtenerAlertasUseCase,
     private readonly obtenerEstadisticasDrt: ObtenerEstadisticasDrtUseCase,
+    private readonly obtenerServiciosPorTipo: ObtenerServiciosPorTipoUseCase,
+    private readonly obtenerConsumoInsumos: ObtenerConsumoInsumosUseCase,
   ) {}
 
   @Get('alertas')
@@ -79,6 +94,39 @@ export class EstadisticasController {
   @ApiResponse({ status: 400, description: 'Período, cliente, sede o área inválidos (errors señala el campo)' })
   async drt(@Query() filtro: EstadisticasDrtQueryDto): Promise<EstadisticasDrtResponse> {
     return this.obtenerEstadisticasDrt.ejecutar(filtro);
+  }
+
+  @Get('servicios-por-tipo')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @ApiOperation({
+    summary: 'Servicios ejecutados por tipo de servicio, por mes y en total',
+    description:
+      'Cuenta las inspecciones ejecutadas (CERRADO, ENVIADO_A_REVISION o APROBADO) con fecha de ejecución en el período ' +
+      'según el tipo de su servicio contratado: totales del período y un elemento por mes con los 7 tipos. Filtros ' +
+      'opcionales de cliente, sede y técnico participante. Período máximo de 366 días. Las definiciones están en ' +
+      '@gafer/contracts (estadisticas-operacion.ts).',
+  })
+  @ApiResponse({ status: 200, description: '{ desde, hasta, total, totales, porMes }' })
+  @ApiResponse({ status: 400, description: 'Período, cliente, sede o técnico inválidos (errors señala el campo)' })
+  async serviciosPorTipo(@Query() filtro: FiltroEstadisticasOperacionDto): Promise<ServiciosPorTipoResponse> {
+    return this.obtenerServiciosPorTipo.ejecutar(filtro);
+  }
+
+  @Get('consumo-insumos')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @ApiOperation({
+    summary: 'Consumo mensual de insumos en la unidad de cada insumo',
+    description:
+      'Suma por mes los insumos congelados al cerrar cada inspección ejecutada del período (cantidad registrada en campo, ' +
+      'convertida a la unidad del insumo: ml ↔ L y g ↔ kg), fechados por la ejecución del servicio. Los insumos van del ' +
+      'más usado (en más inspecciones) al menos usado; lo que no se puede convertir se cuenta en consumosSinConvertir. ' +
+      'Filtros opcionales de cliente, sede y técnico participante. Período máximo de 366 días. Las definiciones están en ' +
+      '@gafer/contracts (estadisticas-operacion.ts).',
+  })
+  @ApiResponse({ status: 200, description: '{ desde, hasta, insumos, consumosSinConvertir }' })
+  @ApiResponse({ status: 400, description: 'Período, cliente, sede o técnico inválidos (errors señala el campo)' })
+  async consumoInsumos(@Query() filtro: FiltroEstadisticasOperacionDto): Promise<ConsumoInsumosResponse> {
+    return this.obtenerConsumoInsumos.ejecutar(filtro);
   }
 
   @Get('clientes/:id/resumen')

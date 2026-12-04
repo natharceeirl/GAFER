@@ -107,7 +107,7 @@ export function ticksDelEje(max: number): number[] {
   return Array.from({ length: partes + 1 }, (_, i) => (max * i) / partes);
 }
 
-function Eje({ max, ancho, children }: { max: number; ancho: number; children: ReactNode }) {
+function Eje({ max, ancho, formato = fmt, children }: { max: number; ancho: number; formato?: (n: number) => string; children: ReactNode }) {
   const alto = H - ARR - ABA;
   const y = (v: number) => ARR + alto - (v / max) * alto;
   const ticks = ticksDelEje(max);
@@ -117,7 +117,7 @@ function Eje({ max, ancho, children }: { max: number; ancho: number; children: R
         <g key={t}>
           <line x1={IZQ} x2={ancho - DER} y1={y(t)} y2={y(t)} className="graf-grilla" />
           <text x={IZQ - 8} y={y(t)} className="graf-tick" textAnchor="end" dominantBaseline="middle">
-            {fmt(t)}
+            {formato(t)}
           </text>
         </g>
       ))}
@@ -176,7 +176,7 @@ export function BarrasAgrupadas({ datos, descripcion }: BarrasAgrupadasProps) {
 }
 
 /** Colores de las series y porciones (clases `graf-serie--*`). */
-export type TonoSerie = 'verde' | 'naranja' | 'amarillo' | 'rojo' | 'marca' | 'info' | 'hueca';
+export type TonoSerie = 'verde' | 'naranja' | 'amarillo' | 'rojo' | 'marca' | 'info' | 'info-oscuro' | 'tinta' | 'hueca';
 
 export interface Serie {
   nombre: string;
@@ -190,20 +190,25 @@ interface BarrasSeriesProps {
   descripcion: string;
   /** Unidad que se agrega al valor en el detalle de cada barra (por ejemplo, " g"). */
   unidad?: string;
+  /** Formato de las cifras (eje, detalle y rótulos); por defecto `numero`. */
+  formato?: (n: number) => string;
 }
 
-/** Barras agrupadas con varias series por grupo (GAF-106: inspecciones y meses de las planillas DRT). */
-export function BarrasSeries({ grupos, series, descripcion, unidad = '' }: BarrasSeriesProps) {
+/**
+ * Barras agrupadas con varias series por grupo (GAF-106: inspecciones y meses de las planillas DRT). Con una sola serie
+ * rotula el valor sobre cada barra.
+ */
+export function BarrasSeries({ grupos, series, descripcion, unidad = '', formato = fmt }: BarrasSeriesProps) {
   const [ref, W] = useAnchoGrafico();
   const max = escalaMax(Math.max(1, ...grupos.flatMap((g) => g.valores)));
   const alto = H - ARR - ABA;
   const y = (v: number) => ARR + alto - (v / max) * alto;
   const ancho = (W - IZQ - DER) / Math.max(1, grupos.length);
-  const barra = Math.min(22, (ancho * 0.8) / series.length);
+  const barra = Math.min(series.length === 1 ? 36 : 22, (ancho * 0.8) / series.length);
   return (
     <figure className="graf" ref={ref}>
       <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={descripcion}>
-        <Eje max={max} ancho={W}>
+        <Eje max={max} ancho={W} formato={formato}>
           {grupos.map((g, i) => {
             const inicio = IZQ + ancho * i + (ancho - barra * series.length) / 2;
             return (
@@ -217,9 +222,14 @@ export function BarrasSeries({ grupos, series, descripcion, unidad = '' }: Barra
                     height={H - ABA - y(g.valores[j] ?? 0)}
                     className={`graf-barra graf-serie--${s.tono}`}
                   >
-                    <title>{`${g.etiqueta} · ${s.nombre}: ${fmt(g.valores[j] ?? 0)}${unidad}`}</title>
+                    <title>{`${g.etiqueta} · ${s.nombre}: ${formato(g.valores[j] ?? 0)}${unidad}`}</title>
                   </rect>
                 ))}
+                {series.length === 1 && (g.valores[0] ?? 0) > 0 ? (
+                  <text x={inicio + (barra - 2) / 2} y={y(g.valores[0]) - 6} className="graf-valor" textAnchor="middle">
+                    {formato(g.valores[0])}
+                  </text>
+                ) : null}
                 <text x={IZQ + ancho * i + ancho / 2} y={H - ABA + 18} className="graf-tick" textAnchor="middle">
                   {g.etiqueta}
                 </text>
@@ -234,6 +244,80 @@ export function BarrasSeries({ grupos, series, descripcion, unidad = '' }: Barra
             <i className={`graf-muestra graf-serie--${s.tono}`} /> {s.nombre}
           </span>
         ))}
+      </figcaption>
+    </figure>
+  );
+}
+
+interface BarrasApiladasProps {
+  /** Una barra por elemento; `valores` va en el orden de `series` (de abajo hacia arriba). */
+  grupos: Array<{ clave: string; etiqueta: string; valores: number[] }>;
+  /** Series con su total del período, que se muestra en la leyenda. */
+  series: Array<Serie & { total: number }>;
+  descripcion: string;
+  /** Nombre accesible de la leyenda. */
+  tituloLeyenda: string;
+}
+
+/** Barras apiladas por grupo con el total encima y la leyenda con el total de cada serie (servicios por tipo). */
+export function BarrasApiladas({ grupos, series, descripcion, tituloLeyenda }: BarrasApiladasProps) {
+  const [ref, W] = useAnchoGrafico();
+  const totales = grupos.map((g) => g.valores.reduce((s, v) => s + v, 0));
+  const max = escalaMax(Math.max(1, ...totales));
+  const alto = H - ARR - ABA;
+  const y = (v: number) => ARR + alto - (v / max) * alto;
+  const ancho = (W - IZQ - DER) / Math.max(1, grupos.length);
+  const barra = Math.max(8, Math.min(40, ancho * 0.5));
+  return (
+    <figure className="graf" ref={ref}>
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={descripcion}>
+        <Eje max={max} ancho={W}>
+          {grupos.map((g, i) => {
+            const cx = IZQ + ancho * i + ancho / 2;
+            let acumulado = 0;
+            return (
+              <g key={g.clave} className="graf-grupo">
+                {series.map((s, j) => {
+                  const valor = g.valores[j] ?? 0;
+                  if (valor <= 0) return null;
+                  const base = acumulado;
+                  acumulado += valor;
+                  return (
+                    <rect
+                      key={s.nombre}
+                      x={cx - barra / 2}
+                      y={y(acumulado)}
+                      width={barra}
+                      height={y(base) - y(acumulado)}
+                      className={`graf-barra graf-tramo graf-serie--${s.tono}`}
+                    >
+                      <title>{`${g.etiqueta} · ${s.nombre}: ${fmt(valor)}`}</title>
+                    </rect>
+                  );
+                })}
+                {totales[i] > 0 ? (
+                  <text x={cx} y={y(totales[i]) - 6} className="graf-valor" textAnchor="middle">
+                    {fmt(totales[i])}
+                  </text>
+                ) : null}
+                <text x={cx} y={H - ABA + 18} className="graf-tick" textAnchor="middle">
+                  {g.etiqueta}
+                </text>
+              </g>
+            );
+          })}
+        </Eje>
+      </svg>
+      <figcaption>
+        <ul className="graf-leyenda graf-leyenda--lista" aria-label={tituloLeyenda}>
+          {series.map((s) => (
+            <li key={s.nombre}>
+              <i className={`graf-muestra graf-serie--${s.tono}`} />
+              <span>{s.nombre}</span>
+              <b className="tabular">{fmt(s.total)}</b>
+            </li>
+          ))}
+        </ul>
       </figcaption>
     </figure>
   );

@@ -1,12 +1,15 @@
 import type {
   AlertasResponse,
+  ConsumoInsumosResponse,
   ControlActividadesQuery,
   ControlActividadesResponse,
   EstadisticasDrtQuery,
   EstadisticasDrtResponse,
+  FiltroEstadisticasOperacion,
   ProyectoDetalle,
   ResumenClientesQuery,
   ResumenClientesResponse,
+  ServiciosPorTipoResponse,
 } from '@gafer/contracts';
 import { apiFetch } from '../../../shared/api/http-client';
 
@@ -32,6 +35,20 @@ export function obtenerEstadisticasDrt(filtro: EstadisticasDrtQuery): Promise<Es
 /** GAF-106: sedes de un cliente para el filtro (solo la lista; sin sus servicios). */
 export function listarSedesDeCliente(clienteId: string): Promise<Array<Pick<ProyectoDetalle, 'id' | 'nombre'>>> {
   return apiFetch<ProyectoDetalle[]>(`/mantenimiento/proyectos/cliente/${clienteId}`);
+}
+
+function consultaOperacion(filtro: FiltroEstadisticasOperacion) {
+  return { desde: filtro.desde, hasta: filtro.hasta, clienteId: filtro.clienteId, proyectoId: filtro.proyectoId, tecnicoId: filtro.tecnicoId };
+}
+
+/** Inspecciones ejecutadas por tipo de servicio y mes, con los filtros opcionales de cliente, sede y técnico. */
+export function obtenerServiciosPorTipo(filtro: FiltroEstadisticasOperacion): Promise<ServiciosPorTipoResponse> {
+  return apiFetch<ServiciosPorTipoResponse>('/estadisticas/servicios-por-tipo', { consulta: consultaOperacion(filtro) });
+}
+
+/** Consumo mensual de cada insumo en su unidad, de los insumos congelados al cerrar cada inspección. */
+export function obtenerConsumoInsumos(filtro: FiltroEstadisticasOperacion): Promise<ConsumoInsumosResponse> {
+  return apiFetch<ConsumoInsumosResponse>('/estadisticas/consumo-insumos', { consulta: consultaOperacion(filtro) });
 }
 
 /** GAF-74: alertas activas del panel, calculadas por el servidor en cada consulta. */
