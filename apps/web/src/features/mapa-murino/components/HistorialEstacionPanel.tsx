@@ -28,6 +28,25 @@ const ESTADO_FISICO: Record<NonNullable<InspeccionRegistrada['estadoFisico']>, s
   MALAS_CONDICIONES: 'malas condiciones',
 };
 
+/** GAF-102: en una trampa la actividad es la captura; en el cebo raticida, el porcentaje consumido. */
+function actividad(insp: InspeccionRegistrada, trampa: boolean): string {
+  if (trampa) return insp.huboConsumo ? 'con captura' : 'sin captura';
+  if (!insp.huboConsumo) return 'sin consumo';
+  return insp.porcentajeConsumo !== undefined ? `consumo ${insp.porcentajeConsumo}%` : 'con consumo';
+}
+
+/** Una trampa no lleva cebo: solo su atrayente, si lo tiene. Del cebo raticida, lo que se registró. */
+function detalleCebo(insp: InspeccionRegistrada, trampa: boolean): string {
+  if (trampa) return insp.tipoCebo ? `Atrayente: ${insp.tipoCebo}` : 'Sin cebo ni atrayente';
+  const partes = [
+    insp.tipoCebo,
+    insp.cantidadGramos !== undefined ? `${insp.cantidadGramos} g` : undefined,
+    insp.lote ? `lote ${insp.lote}` : undefined,
+    insp.huboConsumo && insp.cantidadReposicion !== undefined ? `repuso ${insp.cantidadReposicion} g` : undefined,
+  ].filter(Boolean);
+  return partes.length > 0 ? partes.join(' · ') : 'Sin datos del cebo';
+}
+
 /**
  * Vista digital de una estación (§5.6): últimas 3 inspecciones con tipo de cebo, cantidad, estado físico y observaciones. En la web
  * es solo consulta; las inspecciones se registran desde la app Android
@@ -43,6 +62,7 @@ export function HistorialEstacionPanel({
 }: HistorialEstacionPanelProps) {
   const ultimasTres = historial.slice(-3).reverse();
   const marcador = marcadorDe(estacion);
+  const trampa = marcador.tipo !== 'CEBO_RATICIDA';
 
   return (
     <aside className="historial-panel" aria-label={`Estación número ${estacion.numero}`}>
@@ -90,13 +110,10 @@ export function HistorialEstacionPanel({
                 <div className="historial-panel__fila">
                   <span className="tabular">{fecha(insp.fecha)}</span>
                   <span className={insp.huboConsumo ? 'historial-panel__consumo--si' : 'historial-panel__consumo--no'}>
-                    {insp.huboConsumo ? `consumo ${insp.porcentajeConsumo}%` : 'sin consumo'}
+                    {actividad(insp, trampa)}
                   </span>
                 </div>
-                <span className="historial-panel__detalle">
-                  {insp.tipoCebo} · {insp.cantidadGramos} g · lote {insp.lote}
-                  {insp.huboConsumo && insp.cantidadReposicion !== undefined ? ` · repuso ${insp.cantidadReposicion} g` : ''}
-                </span>
+                <span className="historial-panel__detalle">{detalleCebo(insp, trampa)}</span>
                 <span className="historial-panel__detalle">Estado: {LEYENDA_ESTADO_VISITA[estadoVisitaDe(insp)].texto}</span>
                 {insp.estadoFisico ? (
                   <span className="historial-panel__detalle">Estado físico: {ESTADO_FISICO[insp.estadoFisico]}</span>

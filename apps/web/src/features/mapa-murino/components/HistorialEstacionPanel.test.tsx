@@ -57,4 +57,42 @@ describe('HistorialEstacionPanel (GAF-102)', () => {
     expect(filas[1]).toHaveTextContent('Estado: Cambio de cebo por mal estado');
     expect(filas[2]).toHaveTextContent('Estado: Con actividad');
   });
+
+  it('una trampa sin cebo dice si hubo captura y no muestra gramos ni lote', () => {
+    render(
+      <HistorialEstacionPanel
+        estacion={estacion}
+        historial={[
+          { fecha: '2026-09-01', huboConsumo: false, tipoCebo: 'PASTA' },
+          { fecha: '2026-10-01', huboConsumo: true },
+        ]}
+        aura
+        onCerrar={() => {}}
+      />,
+    );
+    const filas = screen.getAllByRole('listitem');
+    expect(filas[0]).toHaveTextContent('con captura');
+    expect(filas[0]).toHaveTextContent('Sin cebo ni atrayente');
+    expect(filas[1]).toHaveTextContent('sin captura');
+    expect(filas[1]).toHaveTextContent('Atrayente: PASTA');
+    for (const fila of filas) {
+      expect(fila).not.toHaveTextContent('undefined');
+      expect(fila).not.toHaveTextContent(' g ·');
+    }
+  });
+
+  it('un cebo raticida muestra su cebo, gramos, lote y el porcentaje de consumo', () => {
+    const cebo: Estacion = { ...estacion, tipoEstacion: 'CEBO_RATICIDA', tipoDispositivo: 'CEBO_RATICIDA' };
+    render(
+      <HistorialEstacionPanel
+        estacion={cebo}
+        historial={[inspeccion({ huboConsumo: true, porcentajeConsumo: 50, cantidadReposicion: 10 })]}
+        aura
+        onCerrar={() => {}}
+      />,
+    );
+    const [fila] = screen.getAllByRole('listitem');
+    expect(fila).toHaveTextContent('consumo 50%');
+    expect(fila).toHaveTextContent('Bloque · 20 g · lote L-1 · repuso 10 g');
+  });
 });
