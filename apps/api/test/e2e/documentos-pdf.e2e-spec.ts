@@ -298,7 +298,14 @@ describe('PDF del documento: API y datos (GAF-54, GAF-55)', () => {
 
     it('sin datos de empresa configurados llegan nulos (no se inventan) y con ellos se usan tal cual', async () => {
       const id = await aprobado();
-      expect((await datos.cargar(id))!.empresa).toEqual({ razonSocial: null, ruc: null, direccion: null, telefono: null, resolucionSanitaria: expect.any(String) });
+      expect((await datos.cargar(id))!.empresa).toEqual({
+        razonSocial: null,
+        ruc: null,
+        direccion: null,
+        telefono: null,
+        resolucionSanitaria: expect.any(String),
+        logo: null,
+      });
 
       await t.db.query(
         `UPDATE configuracion_sistema SET parametros = $1::jsonb, resolucion_sanitaria = 'RS-DEMO-0001' WHERE id = 'global'`,
@@ -310,9 +317,22 @@ describe('PDF del documento: API y datos (GAF-54, GAF-55)', () => {
         direccion: 'Calle Demo 1',
         telefono: '999000111',
         resolucionSanitaria: 'RS-DEMO-0001',
+        logo: null,
       });
       await t.db.query(`UPDATE configuracion_sistema SET resolucion_sanitaria = '' WHERE id = 'global'`);
       expect((await datos.cargar(id))!.empresa.resolucionSanitaria).toBeNull();
+    });
+
+    it('el logo propio de parametros.empresa.logo llega como bytes; uno inválido llega null (el worker usa el de GAFER)', async () => {
+      const id = await aprobado();
+      const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY44YAAAAASUVORK5CYII=';
+      await t.db.query(`UPDATE configuracion_sistema SET parametros = $1::jsonb WHERE id = 'global'`, [
+        JSON.stringify({ empresa: { logo: `data:image/png;base64,${png}` } }),
+      ]);
+      expect((await datos.cargar(id))!.empresa.logo).toEqual(Buffer.from(png, 'base64'));
+
+      await t.db.query(`UPDATE configuracion_sistema SET parametros = $1::jsonb WHERE id = 'global'`, [JSON.stringify({ empresa: { logo: 'data:text/plain;base64,aG9sYQ==' } })]);
+      expect((await datos.cargar(id))!.empresa.logo).toBeNull();
     });
 
     it('un documento inexistente devuelve null', async () => {

@@ -64,7 +64,8 @@ describeSiHayInfra('PDF asíncrono contra Redis, MinIO y PostgreSQL (GAF-54)', (
 
   beforeAll(async () => {
     process.env.MINIO_BUCKET = bucket;
-    const real = new PdfkitInformeRenderer();
+    // Sin logo: la prueba cuenta las imágenes de las firmas.
+    const real = new PdfkitInformeRenderer(null);
     // Mismo motor, pero puede fallar a pedido para probar el error visible y el reintento.
     const renderizador = {
       renderizar: async (datos: DatosInformePdf) => {

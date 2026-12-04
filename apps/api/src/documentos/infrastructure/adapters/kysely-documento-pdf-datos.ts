@@ -59,6 +59,12 @@ function empresaDe(parametros: Record<string, unknown> | undefined, resolucionSa
   };
 }
 
+/** Logo propio configurado en `parametros.empresa.logo` (data URL PNG/JPEG o clave de almacenamiento), si hay. */
+function valorLogoEmpresa(parametros: Record<string, unknown> | undefined): string | null {
+  const logo = ((parametros?.empresa ?? {}) as Record<string, unknown>).logo;
+  return typeof logo === 'string' && logo.trim() !== '' ? logo.trim() : null;
+}
+
 interface ContenidoPdf {
   servicios: ServicioPdf[];
   insumos: InsumoPdf[];
@@ -114,18 +120,19 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
 
   /**
    * Convierte el valor guardado (data URL o clave de almacenamiento) en bytes PNG/JPEG. Sin firma utilizable
-   * devuelve `null`: el PDF muestra la marca de ausencia en vez de dibujar algo que no existe.
+   * devuelve `null`: el PDF muestra la marca de ausencia en vez de dibujar algo que no existe. También resuelve el logo
+   * de la empresa (mismo formato).
    */
-  private async resolverFirma(valor: string | null | undefined, origen: string): Promise<Buffer | null> {
+  private async resolverFirma(valor: string | null | undefined, origen: string, que = 'La firma'): Promise<Buffer | null> {
     const firma = interpretarFirma(valor);
     if (!firma) {
-      if (valor?.trim()) this.logger.warn(`La firma (${origen}) no es una imagen PNG/JPEG válida: se omite`);
+      if (valor?.trim()) this.logger.warn(`${que} (${origen}) no es una imagen PNG/JPEG válida: se omite`);
       return null;
     }
     if (firma.tipo === 'imagen') return firma.bytes;
     const bytes = await this.almacen.obtener(firma.clave);
     if (!bytes || !esImagenFirma(bytes)) {
-      this.logger.warn(`La firma (${origen}) ${bytes ? 'no es una imagen PNG/JPEG válida' : 'no existe en el almacenamiento'}: se omite`);
+      this.logger.warn(`${que} (${origen}) ${bytes ? 'no es una imagen PNG/JPEG válida' : 'no existe en el almacenamiento'}: se omite`);
       return null;
     }
     return bytes;
@@ -322,7 +329,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
         .executeTakeFirst(),
     ]);
 
-    const [personalAprobador, firmaDirector, firmaCliente, fotos, registroServicio] = await Promise.all([
+    const [personalAprobador, firmaDirector, firmaCliente, fotos, registroServicio, logoEmpresa] = await Promise.all([
       aprobacion
         ? this.db.selectFrom('personal').select(['nombres', 'apellidos']).where('usuario', '=', aprobacion.actor_usuario).executeTakeFirst()
         : undefined,
@@ -332,6 +339,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       ),
       this.fotos(doc.inspeccion_id),
       this.ultimoRegistro(doc.inspeccion_id),
+      this.resolverFirma(valorLogoEmpresa(config?.parametros), 'configuración del sistema', 'El logo de la empresa'),
     ]);
     const datosAprobacion: AprobacionPdf | null = aprobacion
       ? {
@@ -383,7 +391,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
 
     return {
       documento: { id: doc.id, tipo: doc.tipo, codigo: doc.codigo, numeroCorrelativo: doc.numero_correlativo, estado: doc.estado, fecha: doc.fecha },
-      empresa: empresaDe(config?.parametros, config?.resolucion_sanitaria),
+      empresa: { ...empresaDe(config?.parametros, config?.resolucion_sanitaria), logo: logoEmpresa },
       director: { nombre: config?.director_nombre ?? '', cip: config?.director_cip ?? '', firma: firmaDirector },
       cliente: {
         razonSocial: doc.razon_social,

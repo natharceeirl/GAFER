@@ -38,6 +38,8 @@ COPY --from=build --chown=node:node /app/apps/api/package.json ./apps/api/packag
 COPY --from=build --chown=node:node /app/apps/api/dist ./apps/api/dist
 COPY --from=build --chown=node:node /app/apps/worker/package.json ./apps/worker/package.json
 COPY --from=build --chown=node:node /app/apps/worker/dist ./apps/worker/dist
+# Logo de GAFER para el membrete de los PDF: dist/pdf lo busca en ../../assets.
+COPY --from=build --chown=node:node /app/apps/worker/assets ./apps/worker/assets
 USER node
 WORKDIR /app/apps/worker
 CMD ["node", "dist/main.js"]

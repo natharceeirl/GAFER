@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import type { DatosInformePdf } from '@gafer/api';
+import { abrirLogo, cargarLogoGafer, dibujarLogo, type LogoAbierto } from './logo-gafer';
 import { NOMBRES_TIPO_SERVICIO, TITULO_CERTIFICADO_SANEAMIENTO, type CertificadoSaneamiento, type ProductoCertificado } from '@gafer/contracts';
 
 type Doc = InstanceType<typeof PDFDocument>;
@@ -32,6 +33,9 @@ const Y_FIRMA = 636;
  */
 @Injectable()
 export class PdfkitCertificadoRenderer {
+  /** `logoPorDefecto`: el logo empaquetado de GAFER; `null` = encabezado solo con texto (si la empresa no tiene logo propio). */
+  constructor(private readonly logoPorDefecto: Buffer | null = cargarLogoGafer()) {}
+
   renderizar(datos: DatosInformePdf): Promise<Buffer> {
     const certificado = datos.certificado;
     if (!certificado) return Promise.reject(new Error(`El documento ${datos.documento.codigo} no tiene datos de certificado`));
@@ -51,7 +55,7 @@ export class PdfkitCertificadoRenderer {
       doc.on('end', () => resolve(Buffer.concat(partes)));
       doc.on('error', reject);
       try {
-        dibujar(doc, datos, certificado);
+        dibujar(doc, datos, certificado, abrirLogo(doc, datos, this.logoPorDefecto));
         doc.end();
       } catch (error) {
         reject(error);
@@ -60,9 +64,9 @@ export class PdfkitCertificadoRenderer {
   }
 }
 
-function dibujar(doc: Doc, d: DatosInformePdf, c: CertificadoSaneamiento): void {
+function dibujar(doc: Doc, d: DatosInformePdf, c: CertificadoSaneamiento, logo: LogoAbierto | null): void {
   marco(doc);
-  let y = encabezado(doc, d);
+  let y = encabezado(doc, d, logo);
   y = titulo(doc, d, y);
   y = introduccion(doc, d, y);
   y = bloque(doc, 'Cliente', y, [
@@ -97,9 +101,16 @@ function texto(doc: Doc, valor: string, x: number, y: number, opciones: { ancho:
   return y + ocupado;
 }
 
-function encabezado(doc: Doc, d: DatosInformePdf): number {
+/** Alto del logo centrado sobre los datos de la empresa. */
+const ALTO_LOGO = 54;
+
+function encabezado(doc: Doc, d: DatosInformePdf, logo: LogoAbierto | null): number {
   const e = d.empresa;
   let y = 44;
+  if (logo) {
+    const ancho = Math.min(ANCHO_UTIL, (logo.width * ALTO_LOGO) / logo.height);
+    if (dibujarLogo(doc, logo, MARGEN + (ANCHO_UTIL - ancho) / 2, y - 6, ALTO_LOGO, ancho) > 0) y += ALTO_LOGO;
+  }
   doc.font('Helvetica-Bold').fontSize(13).fillColor(COLOR_MARCO);
   y = texto(doc, e.razonSocial ?? 'Razón social no configurada', MARGEN, y, { ancho: ANCHO_UTIL, alinear: 'center' });
   doc.font('Helvetica').fontSize(8.5).fillColor(COLOR_TEXTO);

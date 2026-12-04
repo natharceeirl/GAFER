@@ -3,6 +3,7 @@ import PDFDocument from 'pdfkit';
 import type { DatosInformePdf, FotoPdf, InsumoPdf, RegistroServicioPdf } from '@gafer/api';
 import { ETIQUETAS_CATEGORIA_TOXICOLOGICA, type CategoriaToxicologica } from '@gafer/contracts';
 import { anexoCertificado, certificadoDeConformidad } from './anexo-certificado';
+import { abrirLogo, cargarLogoGafer, dibujarLogo, type LogoAbierto } from './logo-gafer';
 
 type Doc = InstanceType<typeof PDFDocument>;
 
@@ -96,6 +97,9 @@ const ESPECIES_DRT: Record<string, string> = {
  */
 @Injectable()
 export class PdfkitInformeRenderer {
+  /** `logoPorDefecto`: el logo empaquetado de GAFER; `null` = membrete solo con texto (si la empresa no tiene logo propio). */
+  constructor(private readonly logoPorDefecto: Buffer | null = cargarLogoGafer()) {}
+
   renderizar(datos: DatosInformePdf): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({
@@ -111,7 +115,7 @@ export class PdfkitInformeRenderer {
 
       try {
         dibujar(doc, datos);
-        membreteYPie(doc, datos);
+        membreteYPie(doc, datos, abrirLogo(doc, datos, this.logoPorDefecto));
         doc.end();
       } catch (error) {
         reject(error);
@@ -683,7 +687,17 @@ function asegurarEspacio(doc: Doc, alto: number): void {
  * Membrete en cada hoja (razón social, RUC y resolución sanitaria de GAFER; título y código del documento) y pie con
  * el código y "Página X de Y". Lo no configurado se marca, no se inventa.
  */
-function membreteYPie(doc: Doc, d: DatosInformePdf): void {
+/** Alto del logo en el membrete; el texto de la empresa empieza a su derecha. */
+const ALTO_LOGO_MEMBRETE = 38;
+
+/** Una sola línea en `ancho`: si no entra, achica la letra (hasta 6 pt) en vez de partirla o invadir la columna vecina. */
+function lineaAjustada(doc: Doc, texto: string, x: number, y: number, ancho: number, tamano: number): void {
+  let t = tamano;
+  while (t > 6 && doc.fontSize(t).widthOfString(texto) > ancho) t -= 0.25;
+  doc.fontSize(t).text(texto, x, y, { width: ancho, lineBreak: false });
+}
+
+function membreteYPie(doc: Doc, d: DatosInformePdf, logo: LogoAbierto | null): void {
   const rango = doc.bufferedPageRange();
   const e = d.empresa;
   const lineaEmpresa = `RUC: ${e.ruc ?? NO_CONFIGURADO}   ·   Resolución sanitaria: ${e.resolucionSanitaria ?? NO_CONFIGURADO}`;
@@ -696,12 +710,15 @@ function membreteYPie(doc: Doc, d: DatosInformePdf): void {
     doc.page.margins.bottom = 0;
 
     const y = 34;
-    const anchoIzq = ANCHO_UTIL * 0.6;
-    doc.font('Helvetica-Bold').fontSize(10).fillColor(COLOR_ACENTO);
-    doc.text(e.razonSocial ?? `Razón social: ${NO_CONFIGURADO}`, MARGEN, y, { width: anchoIzq, lineBreak: false });
-    doc.font('Helvetica').fontSize(7.5).fillColor(COLOR_SUAVE);
-    doc.text(lineaEmpresa, MARGEN, y + 14, { width: anchoIzq, lineBreak: false });
-    if (contacto) doc.text(contacto, MARGEN, y + 24, { width: anchoIzq, lineBreak: false });
+    const anchoIzq = ANCHO_UTIL * 0.7;
+    const anchoLogo = dibujarLogo(doc, logo, MARGEN, y - 3, ALTO_LOGO_MEMBRETE, 90);
+    const xTexto = anchoLogo > 0 ? MARGEN + anchoLogo + 10 : MARGEN;
+    const anchoTexto = MARGEN + anchoIzq - xTexto - 8;
+    doc.font('Helvetica-Bold').fillColor(COLOR_ACENTO);
+    lineaAjustada(doc, e.razonSocial ?? `Razón social: ${NO_CONFIGURADO}`, xTexto, y, anchoTexto, 10);
+    doc.font('Helvetica').fillColor(COLOR_SUAVE);
+    lineaAjustada(doc, lineaEmpresa, xTexto, y + 14, anchoTexto, 7.5);
+    if (contacto) lineaAjustada(doc, contacto, xTexto, y + 24, anchoTexto, 7.5);
 
     const xDer = MARGEN + anchoIzq;
     doc.font('Helvetica-Bold').fontSize(9.5).fillColor(COLOR_TEXTO);
