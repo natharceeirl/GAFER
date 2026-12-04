@@ -226,8 +226,12 @@ export class BorradorRepository {
           [servicioId, usuarioId],
         );
         const combinado = parsearDatosJson(previa?.datos_json ?? null);
-        if (!combinado.configServicio) {
-          combinado.configServicio = metadata.configServicio;
+        // Un borrador anterior sin `proyectoId` lo recibe al reiniciar la atención; lo demás no se pisa.
+        const faltaProyecto = Boolean(combinado.configServicio && !combinado.configServicio.proyectoId && metadata.configServicio.proyectoId);
+        if (!combinado.configServicio || faltaProyecto) {
+          combinado.configServicio = combinado.configServicio
+            ? { ...combinado.configServicio, proyectoId: metadata.configServicio.proyectoId }
+            : metadata.configServicio;
           await tx.runAsync(
             `UPDATE borradores_inspeccion SET datos_json = ? WHERE servicio_id = ? AND usuario_id = ?;`,
             [JSON.stringify(combinado), servicioId, usuarioId],

@@ -228,12 +228,14 @@ export async function sincronizarPendientes(deps: DepsSincronizador): Promise<Re
   let planosSinSubir = new Set<string>();
   if (deps.planosLocales) {
     try {
-      await sincronizarPlanosLocales({
+      const resultadoPlanos = await sincronizarPlanosLocales({
         repo: deps.planosLocales,
         fs: deps.fs,
         api: deps.api as unknown as ClientePlanos,
         token: deps.token,
       });
+      // Un plano que no sube no debe quedar en silencio: el motivo queda en el log del dispositivo.
+      for (const f of resultadoPlanos.fallidos) console.warn(`Plano ${f.planoId} sin subir: ${f.error}`);
     } catch (error) {
       if (error instanceof SesionVencidaError) return [];
       console.warn('Cola de planos pendiente:', error);

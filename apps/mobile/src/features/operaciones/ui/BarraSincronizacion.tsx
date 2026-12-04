@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
@@ -17,8 +17,23 @@ export function BarraSincronizacion({ style }: { style?: ViewStyle }) {
   const ultimaPasada = useSincronizacionStore((s) => s.ultimaPasada);
   const resultados = useSincronizacionStore((s) => s.resultados);
   const colaEnvioPendiente = useBorradorStore((s) => s.colaEnvioPendiente);
+  const planosPendientes = useSincronizacionStore((s) => s.planosPendientes);
+  const planosConError = useSincronizacionStore((s) => s.planosConError);
+  const refrescarPlanos = useSincronizacionStore((s) => s.refrescarPlanos);
 
-  const resumen = resumirSincronizacion({ sincronizando, ultimaPasada, resultados, colaEnvioPendiente });
+  // Al abrir la app ya puede haber planos guardados sin subir (de una sesión anterior).
+  useEffect(() => {
+    refrescarPlanos().catch(() => undefined);
+  }, [refrescarPlanos]);
+
+  const resumen = resumirSincronizacion({
+    sincronizando,
+    ultimaPasada,
+    resultados,
+    colaEnvioPendiente,
+    planosPendientes,
+    planosConError,
+  });
 
   return (
     <View

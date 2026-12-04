@@ -177,6 +177,7 @@ function construirFormularioInicial(
       razonSocial: borrador.clienteRazonSocial || 'Cliente no especificado',
     },
     sede: {
+      id: cfg?.proyectoId,
       nombre: borrador.sedeNombre || 'Sede no especificada',
     },
     servicio: {
@@ -269,27 +270,29 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const tecnicoNombre = usuario ? `${usuario.nombres} ${usuario.apellidos}` : 'Técnico Operador';
   const tecnicoCargo = usuario?.cargo;
 
+  // Al continuar un borrador la pantalla no recibe `proyectoId` (no hay visita ni sede elegidas): se toma del formulario guardado.
+  const proyectoIdEfectivo = proyectoId ?? formulario.proyectoId ?? borrador?.configServicio?.proyectoId;
   const fuentePlanosEfectiva = useMemo<FuentePlanos | undefined>(() => {
     if (!esDrt) return undefined;
     if (fuentePlanos) return fuentePlanos;
-    if (!proyectoId) return undefined;
+    if (!proyectoIdEfectivo) return undefined;
     const cliente = new MobileApiClient();
     return {
       obtener: (id) => cliente.listarPlanos(id, token || undefined),
       cache: new PlanosCacheRepository(),
     };
-  }, [esDrt, fuentePlanos, proyectoId, token]);
+  }, [esDrt, fuentePlanos, proyectoIdEfectivo, token]);
   const { planos: planosServidor, desactualizados: planosDesactualizados } = usePlanosProyecto(
-    esDrt ? proyectoId : undefined,
+    esDrt ? proyectoIdEfectivo : undefined,
     fuentePlanosEfectiva,
   );
   const depsMapa = useMemo<DepsMapa | undefined>(() => {
-    if (!esDrt || !proyectoId) return undefined;
+    if (!esDrt || !proyectoIdEfectivo) return undefined;
     if (depsMapaProp) return depsMapaProp;
     return fuentePlanos ? undefined : crearDepsMapaPorDefecto(token, usuario?.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [esDrt, proyectoId, depsMapaProp, fuentePlanos, token]);
-  const mapaMurino = useMapaMurino(esDrt ? proyectoId : undefined, planosServidor, depsMapa);
+  }, [esDrt, proyectoIdEfectivo, depsMapaProp, fuentePlanos, token]);
+  const mapaMurino = useMapaMurino(esDrt ? proyectoIdEfectivo : undefined, planosServidor, depsMapa);
   const planos = useMemo(
     () => (depsMapa ? mapaMurino.planos.map((p) => ({ id: p.id, nombre: p.nombre })) : planosServidor),
     [depsMapa, mapaMurino.planos, planosServidor],

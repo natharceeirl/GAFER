@@ -38,6 +38,7 @@ import { ArchivosLocalRepository } from '../model/archivos-local.repository';
 import { CapturadorFotosPort } from '../model/captura-fotos';
 import { BorradorRepository } from '../model/borrador-repository';
 import { useBorradorStore } from '../model/use-borrador-store';
+import { useSincronizacionStore } from '../model/use-sincronizacion-store';
 import { esFirmaDataUriValida } from '../model/firma-svg';
 import {
   INSUMOS_CATALOGO_SEMILLA,
@@ -741,6 +742,50 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
   describe('flujo unificado DRT (13 pasos, una sola firma y un solo Finalizar servicio)', () => {
     const textoProgreso = () =>
       testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'));
+
+    it('al continuar un borrador DRT (sin proyectoId desde la agenda) el paso Estaciones conserva el selector Lista | Plano', async () => {
+      const PROYECTO = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+      await prepararBorrador({
+        servicioTipo: 'DESRATIZACION',
+        configServicio: { tipoServicio: 'DRT', requiereCertificado: false, proyectoId: PROYECTO },
+      });
+      const depsMapa = {
+        api: {} as never,
+        token: 'token-test',
+        planosLocales: { crear: vi.fn(), listarPorProyecto: vi.fn().mockResolvedValue([]) },
+        cacheMapa: { guardar: vi.fn(), obtener: vi.fn().mockResolvedValue(null) },
+        fs: new MemoryFilesystemAdapter(),
+        capturador: { capturar: vi.fn() },
+      };
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), depsMapa });
+      irAlPaso(testRuntime, 11);
+      expect(testRuntime.queryByTestId('vista-estaciones-plano')).not.toBeNull();
+      expect(depsMapa.planosLocales.listarPorProyecto).toHaveBeenCalledWith(PROYECTO);
+    });
+
+    it('tras una pasada de sincronización relee los planos locales (el aviso "pendiente de subir" se actualiza)', async () => {
+      const PROYECTO = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+      await prepararBorrador({
+        servicioTipo: 'DESRATIZACION',
+        configServicio: { tipoServicio: 'DRT', requiereCertificado: false, proyectoId: PROYECTO },
+      });
+      const listarPorProyecto = vi.fn().mockResolvedValue([]);
+      const depsMapa = {
+        api: {} as never,
+        token: 'token-test',
+        planosLocales: { crear: vi.fn(), listarPorProyecto },
+        cacheMapa: { guardar: vi.fn(), obtener: vi.fn().mockResolvedValue(null) },
+        fs: new MemoryFilesystemAdapter(),
+        capturador: { capturar: vi.fn() },
+      };
+      useSincronizacionStore.setState({ ultimaPasada: null });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), depsMapa });
+      await flushMicrotasks();
+      const antes = listarPorProyecto.mock.calls.length;
+      useSincronizacionStore.setState({ ultimaPasada: new Date().toISOString() });
+      await flushMicrotasks();
+      expect(listarPorProyecto.mock.calls.length).toBeGreaterThan(antes);
+    });
 
     it('muestra 13 pasos (8 + 5 DRT) y Área tratada en Paso 1 solo para DRT; no-DRT mantiene 8 pasos', async () => {
       await prepararBorrador({

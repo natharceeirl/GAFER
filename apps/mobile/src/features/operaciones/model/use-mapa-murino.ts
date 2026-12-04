@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Plano } from '@gafer/contracts';
+import { useSincronizacionStore } from './use-sincronizacion-store';
 import type { FilesystemPort } from '../../../shared/storage/filesystem';
 import type { CapturadorImagenPlanoPort, OrigenImagenPlano } from './captura-plano';
 import {
@@ -45,6 +46,8 @@ export function useMapaMurino(
   const [datos, setDatos] = useState<Record<string, DatosPlanoMapa | undefined>>({});
   const [cargandoDatos, setCargandoDatos] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Tras cada pasada de sincronización el estado de los planos locales pudo cambiar (ya subieron o fueron rechazados).
+  const ultimaPasada = useSincronizacionStore((s) => s.ultimaPasada);
   const depsRef = useRef(deps);
   depsRef.current = deps;
 
@@ -63,7 +66,7 @@ export function useMapaMurino(
     return () => {
       vigente = false;
     };
-  }, [proyectoId]);
+  }, [proyectoId, ultimaPasada]);
 
   const planos = fusionarPlanos(planosServidor, locales);
 

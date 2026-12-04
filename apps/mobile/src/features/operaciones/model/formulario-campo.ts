@@ -265,6 +265,8 @@ export interface InsumoServicioConfig {
 }
 
 export interface ConfigServicioBorrador {
+  /** Proyecto (sede) del servidor: permite reabrir el borrador con su Mapa Murino sin tener la visita ni la sede a mano. */
+  proyectoId?: string;
   tipoServicio?: TipoServicio;
   requiereCertificado?: boolean;
   insumosAutorizados?: Array<string | InsumoServicioConfig>;

@@ -16,6 +16,11 @@ interface EstadoSincronizacion {
   sincronizando: boolean;
   ultimaPasada: string | null;
   resultados: Record<string, ResultadoSincronizacionServicio>;
+  /** Planos creados en el teléfono sin terminar de subir, y planos rechazados por el servidor. */
+  planosPendientes: number;
+  planosConError: number;
+  /** Relee de SQLite cuántos planos siguen pendientes o con error. */
+  refrescarPlanos: () => Promise<void>;
   /** Una pasada a la vez: si ya hay una en curso, esta no hace nada. */
   sincronizarAhora: (opciones: { token: string; usuarioId?: string; deps?: Partial<DepsSincronizador> }) => Promise<void>;
 }
@@ -24,6 +29,17 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
   sincronizando: false,
   ultimaPasada: null,
   resultados: {},
+  planosPendientes: 0,
+  planosConError: 0,
+
+  refrescarPlanos: async () => {
+    try {
+      const { pendientes, errores } = await new PlanosLocalesRepository().contarPendientesYErrores();
+      set({ planosPendientes: pendientes, planosConError: errores });
+    } catch {
+      // Sin acceso a SQLite no se puede contar: se conserva lo último sabido.
+    }
+  },
 
   sincronizarAhora: async ({ token, usuarioId, deps }) => {
     if (get().sincronizando) return;
@@ -60,6 +76,7 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
         useBorradorStore.setState({ colaEnvioPendiente: false });
       }
     } finally {
+      await get().refrescarPlanos();
       set({ sincronizando: false });
     }
   },

@@ -108,6 +108,20 @@ export class PlanosLocalesRepository {
     return filas.map(aPlanoLocal);
   }
 
+  /** Cuántos planos siguen reintentándose y cuántos rechazó el servidor (para la barra de estado de envío). */
+  async contarPendientesYErrores(): Promise<{ pendientes: number; errores: number }> {
+    const filas = await this.db.getAllAsync<{ estado: string; n: number }>(
+      `SELECT estado, COUNT(*) AS n FROM planos_locales GROUP BY estado;`,
+    );
+    let pendientes = 0;
+    let errores = 0;
+    for (const f of filas) {
+      if (f.estado === 'ERROR_DEFINITIVO') errores += Number(f.n);
+      else if (f.estado !== 'LISTO') pendientes += Number(f.n);
+    }
+    return { pendientes, errores };
+  }
+
   async marcarCreado(id: string): Promise<void> {
     await this.db.runAsync(
       `UPDATE planos_locales SET estado = 'PENDIENTE_IMAGEN', ultimo_error = NULL, actualizado_en = ? WHERE id = ?;`,

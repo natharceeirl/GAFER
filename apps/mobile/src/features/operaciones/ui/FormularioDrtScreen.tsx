@@ -95,24 +95,27 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   capturadorFotos,
 }) => {
   const { usuario, token } = useAuthStore();
+  const borradorActivo = useBorradorStore((state) => state.borrador);
+  // Al continuar un borrador no llega `proyectoId` desde la agenda: se toma del borrador guardado.
+  const proyectoIdEfectivo = proyectoId ?? borradorActivo?.configServicio?.proyectoId;
   const fuentePlanosEfectiva = useMemo<FuentePlanos | undefined>(() => {
     if (fuentePlanos) return fuentePlanos;
-    if (!proyectoId) return undefined;
+    if (!proyectoIdEfectivo) return undefined;
     const cliente = new MobileApiClient();
     return {
       obtener: (id) => cliente.listarPlanos(id, token || undefined),
       cache: new PlanosCacheRepository(),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fuentePlanos, proyectoId, token]);
-  const { planos: planosServidor, desactualizados: planosDesactualizados } = usePlanosProyecto(proyectoId, fuentePlanosEfectiva);
+  }, [fuentePlanos, proyectoIdEfectivo, token]);
+  const { planos: planosServidor, desactualizados: planosDesactualizados } = usePlanosProyecto(proyectoIdEfectivo, fuentePlanosEfectiva);
   const depsMapa = useMemo<DepsMapa | undefined>(() => {
-    if (!proyectoId) return undefined;
+    if (!proyectoIdEfectivo) return undefined;
     if (depsMapaProp) return depsMapaProp;
     return fuentePlanos ? undefined : crearDepsMapaPorDefecto(token, usuario?.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [proyectoId, depsMapaProp, fuentePlanos, token]);
-  const mapaMurino = useMapaMurino(proyectoId, planosServidor, depsMapa);
+  }, [proyectoIdEfectivo, depsMapaProp, fuentePlanos, token]);
+  const mapaMurino = useMapaMurino(proyectoIdEfectivo, planosServidor, depsMapa);
   const planos = useMemo(
     () => (depsMapa ? mapaMurino.planos.map((p) => ({ id: p.id, nombre: p.nombre })) : planosServidor),
     [depsMapa, mapaMurino.planos, planosServidor],
