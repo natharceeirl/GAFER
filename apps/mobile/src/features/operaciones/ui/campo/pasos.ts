@@ -1,20 +1,19 @@
 /**
- * Pasos del formulario general de campo. Mantiene el orden actual de las secciones,
- * inserta los 5 pasos específicos de DRT (Actividad, Cebos, Trampas, Especies, Estaciones)
- * entre Diagnóstico y Fotos cuando el servicio es DRT, y agrega Certificado solo si aplica.
+ * Pasos del formulario general de campo.
+ *
+ * Servicios DRT (10 pasos, 11 con certificado): Datos del servicio (con la Actividad), Cebo de la visita, Estaciones,
+ * Resultados DRT, Herramientas y equipos, Insumos y dosis, Métodos de aplicación, Diagnóstico y hallazgos (con las
+ * condiciones ambientales, opcionales), Fotos de evidencia y Conformidad y firma.
+ * Los demás servicios: el mismo orden sin los pasos de cebo, estaciones y resultados DRT.
  */
 import type { Faltante } from '../../model/acta-faltantes';
 import type { BloqueCierre } from '../../model/formulario-campo';
 import { textoEstadoPaso, type EstadoPaso, type ResumenPaso } from '../pasos/tipos';
 
-export type ClavePasoDrt =
-  | 'drt_actividad'
-  | 'drt_cebos'
-  | 'drt_trampas'
-  | 'drt_especies'
-  | 'drt_estaciones';
+export type ClavePasoDrt = 'drt_cebo_visita' | 'drt_estaciones' | 'drt_resultados';
 
-export type ClavePasoCampo = BloqueCierre | 'fotos' | ClavePasoDrt;
+/** Los bloques 'condiciones' ya no tienen paso propio: se corrigen dentro de Diagnóstico y hallazgos. */
+export type ClavePasoCampo = Exclude<BloqueCierre, 'condiciones'> | 'fotos' | ClavePasoDrt;
 
 export interface PasoCampo {
   numero: number;
@@ -22,56 +21,51 @@ export interface PasoCampo {
   titulo: string;
 }
 
-const PASOS_ANTES_DRT: readonly { clave: ClavePasoCampo; titulo: string }[] = [
-  { clave: 'personal', titulo: 'Datos del servicio' },
+type ItemPaso = { clave: ClavePasoCampo; titulo: string };
+
+const PASO_DATOS: ItemPaso = { clave: 'personal', titulo: 'Datos del servicio' };
+
+const PASOS_DRT: readonly ItemPaso[] = [
+  { clave: 'drt_cebo_visita', titulo: 'Cebo de la visita' },
+  { clave: 'drt_estaciones', titulo: 'Estaciones' },
+  { clave: 'drt_resultados', titulo: 'Resultados DRT' },
+];
+
+const PASOS_COMUNES: readonly ItemPaso[] = [
   { clave: 'equipos', titulo: 'Herramientas y equipos' },
   { clave: 'insumos', titulo: 'Insumos y dosis' },
   { clave: 'metodos', titulo: 'Métodos de aplicación' },
-  { clave: 'condiciones', titulo: 'Condiciones ambientales' },
   { clave: 'diagnostico', titulo: 'Diagnóstico y hallazgos' },
-];
-
-const PASOS_DRT: readonly { clave: ClavePasoDrt; titulo: string }[] = [
-  { clave: 'drt_actividad', titulo: 'Actividad' },
-  { clave: 'drt_cebos', titulo: 'Cebos' },
-  { clave: 'drt_trampas', titulo: 'Trampas' },
-  { clave: 'drt_especies', titulo: 'Especies' },
-  { clave: 'drt_estaciones', titulo: 'Estaciones' },
-];
-
-const PASOS_DESPUES_DRT: readonly { clave: ClavePasoCampo; titulo: string }[] = [
   { clave: 'fotos', titulo: 'Fotos de evidencia' },
   { clave: 'conformidad', titulo: 'Conformidad y firma' },
 ];
 
-const BLOQUES_CIERRE_SET: ReadonlySet<string> = new Set<BloqueCierre>([
-  'personal',
-  'equipos',
-  'insumos',
-  'metodos',
-  'condiciones',
-  'diagnostico',
-  'conformidad',
-  'certificado',
-]);
-
-function esBloqueCierre(clave: ClavePasoCampo): clave is BloqueCierre {
-  return BLOQUES_CIERRE_SET.has(clave);
+/** Bloques de cierre que se corrigen en cada paso (Diagnóstico incluye las condiciones ambientales). */
+function bloquesDelPaso(clave: ClavePasoCampo): readonly BloqueCierre[] {
+  switch (clave) {
+    case 'diagnostico':
+      return ['diagnostico', 'condiciones'];
+    case 'fotos':
+    case 'drt_cebo_visita':
+    case 'drt_estaciones':
+    case 'drt_resultados':
+      return [];
+    default:
+      return [clave];
+  }
 }
 
 /** Mapea un faltante del acta DRT a la clave del paso unificado donde se corrige. */
 export function clavePasoDeFaltanteDrt(f: Faltante): ClavePasoCampo | null {
   switch (f.seccion) {
     case 1:
+    case 2: // La Actividad se elige en Datos del servicio.
       return 'personal';
-    case 2:
-      return 'drt_actividad';
     case 3:
-      return 'drt_cebos';
+      return f.campo === 'tipoCebo' ? 'drt_cebo_visita' : 'drt_resultados';
     case 4:
-      return 'drt_trampas';
     case 5:
-      return 'drt_especies';
+      return 'drt_resultados';
     case 6:
       return 'diagnostico';
     case 7:
@@ -85,10 +79,10 @@ export function clavePasoDeFaltanteDrt(f: Faltante): ClavePasoCampo | null {
 }
 
 export function pasosCampo(requiereCertificado: boolean, esDrt = false): PasoCampo[] {
-  const lista: { clave: ClavePasoCampo; titulo: string }[] = [
-    ...PASOS_ANTES_DRT,
+  const lista: ItemPaso[] = [
+    PASO_DATOS,
     ...(esDrt ? PASOS_DRT : []),
-    ...PASOS_DESPUES_DRT,
+    ...PASOS_COMUNES,
     ...(requiereCertificado ? [{ clave: 'certificado' as const, titulo: 'Certificado' }] : []),
   ];
   return lista.map((item, idx) => ({ numero: idx + 1, ...item }));
@@ -96,6 +90,10 @@ export function pasosCampo(requiereCertificado: boolean, esDrt = false): PasoCam
 
 export function pasoDeBloque(pasos: readonly PasoCampo[], clave: ClavePasoCampo): number | null {
   return pasos.find((p) => p.clave === clave)?.numero ?? null;
+}
+
+function errorDelPaso(clave: ClavePasoCampo, errores: Partial<Record<BloqueCierre, string>>): number {
+  return bloquesDelPaso(clave).filter((b) => Boolean(errores[b])).length;
 }
 
 /** Primer paso (en el orden del formulario) que tiene un error de cierre (general o DRT). */
@@ -110,11 +108,7 @@ export function primerPasoConError(
     if (clave) clavesConFaltanteDrt.add(clave);
   }
   return (
-    pasos.find(
-      (p) =>
-        (esBloqueCierre(p.clave) && Boolean(errores[p.clave])) ||
-        clavesConFaltanteDrt.has(p.clave),
-    ) ?? null
+    pasos.find((p) => errorDelPaso(p.clave, errores) > 0 || clavesConFaltanteDrt.has(p.clave)) ?? null
   );
 }
 
@@ -137,7 +131,7 @@ export function resumirPasosCampo(
   }
 
   return pasos.map((p) => {
-    const errCampo = esBloqueCierre(p.clave) && errores[p.clave] ? 1 : 0;
+    const errCampo = errorDelPaso(p.clave, errores);
     const errDrt = cuentaDrt.get(p.clave) ?? 0;
     const faltan =
       p.clave === 'conformidad' ? Math.max(errCampo, errDrt) : errCampo + errDrt;

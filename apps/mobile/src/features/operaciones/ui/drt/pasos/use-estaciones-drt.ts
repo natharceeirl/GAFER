@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView } from 'react-native';
 import type {
   ActaServicioDrtBorrador,
+  ActividadDrt,
   EstadoEstacionPlanilla,
   EstadoFisicoEstacion,
   ItemEstacionPlanilla,
@@ -27,6 +28,7 @@ import {
   type EstacionServidor,
 } from '../../../model/mapa-estaciones';
 import type { Faltante } from '../../../model/acta-faltantes';
+import { ceboParaEstacion, type CeboVisita } from '../../../model/drt-visita';
 import type { AccionesEstacion } from '../EstacionCard';
 import type { ResumenEstaciones } from '../estaciones-ui';
 import { LABELS_CEBO } from './constantes';
@@ -39,6 +41,8 @@ export interface UseEstacionesDrtParams {
   faltantes: readonly Faltante[];
   faltantesVisibles: readonly Faltante[];
   scrollRef: React.RefObject<ScrollView | null>;
+  /** Cebo de la visita: lo copian las estaciones de cebo nuevas y la instalación inicial. */
+  ceboVisitaRef?: React.MutableRefObject<CeboVisita | undefined>;
 }
 
 /**
@@ -54,6 +58,7 @@ export function useEstacionesDrt({
   faltantes,
   faltantesVisibles,
   scrollRef,
+  ceboVisitaRef,
 }: UseEstacionesDrtParams) {
   const [estacionSeleccionada, setEstacionSeleccionada] = useState<number | null>(null);
   const [cantidadAgregar, setCantidadAgregar] = useState(1);
@@ -132,6 +137,35 @@ export function useEstacionesDrt({
       });
     },
     [estaBloqueadaRef, metaActualizacionEstacion, setActa],
+  );
+
+  /**
+   * La Actividad decide si la visita es la primera: Instalación equivale a primera visita (se instalan estaciones
+   * con el cebo de la visita y no se evalúa consumo). Cualquier otra actividad es una visita de seguimiento.
+   */
+  const handleCambiarActividad = useCallback(
+    (actividad: ActividadDrt) => {
+      if (estaBloqueadaRef.current) return;
+      const meta = metaActualizacionEstacion();
+      const esPrimera = actividad === 'INSTALACION';
+      setActa((prev) => {
+        const cambiaPrimera = !!prev.primeraVisita !== esPrimera;
+        return {
+          ...prev,
+          actividad,
+          primeraVisita: esPrimera,
+          planillaEstaciones: cambiaPrimera
+            ? aplicarPrimeraVisita(
+                prev.planillaEstaciones,
+                esPrimera,
+                { tipoCebo: prev.tipoCebo, ...ceboParaEstacion(ceboVisitaRef?.current) },
+                meta,
+              )
+            : prev.planillaEstaciones,
+        };
+      });
+    },
+    [ceboVisitaRef, estaBloqueadaRef, metaActualizacionEstacion, setActa],
   );
 
   const handleCopiarCeboATodas = useCallback(() => {
@@ -325,6 +359,7 @@ export function useEstacionesDrt({
             esInstalacion: true,
             tipoDispositivo: datos.tipoDispositivo,
             tipoEstacion: tipoEstacionDe(datos.tipoDispositivo),
+            ...(datos.tipoDispositivo === 'CEBO_RATICIDA' ? ceboParaEstacion(ceboVisitaRef?.current) : {}),
             ...meta,
           }),
           planoId: datos.planoId,
@@ -337,7 +372,7 @@ export function useEstacionesDrt({
       });
       setEstacionSeleccionada(datos.numero);
     },
-    [estaBloqueadaRef, metaActualizacionEstacion, setActa],
+    [ceboVisitaRef, estaBloqueadaRef, metaActualizacionEstacion, setActa],
   );
 
   /** Suma al borrador estaciones del servidor (en su lugar actual) para registrar su inspección de esta visita. */
@@ -355,7 +390,11 @@ export function useEstacionesDrt({
             existente
               ? { ...ubicarEstacion(existente, planoId, s.posicion, [s]), ...meta }
               : {
-                  ...crearEstacionDrt(s.numero, { esInstalacion: !!prev.primeraVisita, ...meta }),
+                  ...crearEstacionDrt(s.numero, {
+                    esInstalacion: !!prev.primeraVisita,
+                    ...ceboParaEstacion(ceboVisitaRef?.current),
+                    ...meta,
+                  }),
                   planoId,
                   estacionId: s.estacionId,
                   posicionEnImagen: s.posicion,
@@ -368,7 +407,7 @@ export function useEstacionesDrt({
         };
       });
     },
-    [estaBloqueadaRef, metaActualizacionEstacion, setActa],
+    [ceboVisitaRef, estaBloqueadaRef, metaActualizacionEstacion, setActa],
   );
 
   const agregarEstaciones = useCallback(
@@ -385,6 +424,7 @@ export function useEstacionesDrt({
           nuevas.push(
             crearEstacionDrt(ultimoNumero + i, {
               esInstalacion: !!prev.primeraVisita,
+              ...ceboParaEstacion(ceboVisitaRef?.current),
               ...meta,
             }),
           );
@@ -395,7 +435,7 @@ export function useEstacionesDrt({
         };
       });
     },
-    [estaBloqueadaRef, metaActualizacionEstacion, setActa],
+    [ceboVisitaRef, estaBloqueadaRef, metaActualizacionEstacion, setActa],
   );
 
   const accionesRef = useRef<AccionesEstacion | null>(null);
@@ -524,6 +564,7 @@ export function useEstacionesDrt({
     metricasEstaciones,
     actualizarConteoDesdePlanilla,
     handleTogglePrimeraVisita,
+    handleCambiarActividad,
     handleCopiarCeboATodas,
     agregarEstaciones,
     accionesEstacion,

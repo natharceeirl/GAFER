@@ -41,6 +41,21 @@ export interface PlanoOpcion {
   nombre: string;
 }
 
+/**
+ * Cebo de la visita visto desde una estación de cebo (flujo unificado): mientras la estación lo siga, sus campos de
+ * cebo, gramos, lote y vencimiento se muestran colapsados en una sola línea.
+ */
+export interface CeboVisitaEnTarjeta {
+  /** "Bloque 10g · 20 g · Lote X · vence 05/2027". */
+  resumen: string;
+  /** La estación tiene un cebo propio: sus campos se muestran completos. */
+  propio: boolean;
+  /** "Cambiar para esta estación": la estación deja de seguir el cebo de la visita. */
+  onMarcarPropio: (numero: number) => void;
+  /** "Usar el cebo de la visita": la estación vuelve al valor por defecto. */
+  onUsarVisita: (numero: number) => void;
+}
+
 export interface EstacionCardProps {
   est: EstacionMapa;
   /** Cantidad de estaciones de la planilla (para "Estación 12 de 40"). */
@@ -59,6 +74,8 @@ export interface EstacionCardProps {
   planos: readonly PlanoOpcion[];
   planosDesactualizados: boolean;
   acciones: AccionesEstacion;
+  /** Sin él (acta DRT anterior) cada estación de cebo muestra todos sus campos de cebo. */
+  ceboVisita?: CeboVisitaEnTarjeta;
 }
 
 const opcionesEstado = (trampa: boolean): OpcionChip<EstadoEstacionPlanilla>[] => [
@@ -111,6 +128,7 @@ export const EstacionCard = React.memo(function EstacionCard({
   planos,
   planosDesactualizados,
   acciones,
+  ceboVisita,
 }: EstacionCardProps) {
   const n = est.numero;
   const opcionesPlano = useMemo<OpcionChip<string>[]>(
@@ -240,58 +258,92 @@ export const EstacionCard = React.memo(function EstacionCard({
         </View>
       )}
 
-      <Field etiqueta={trampa ? 'Atrayente (opcional)' : 'Formulación de cebo'} error={erroresCampos.tipoCebo}>
-        <ChipGroup
-          opciones={opcionesCebo as OpcionChip<TipoCeboDrt>[]}
-          valor={est.tipoCebo as TipoCeboDrt | undefined}
-          // En una trampa el atrayente es opcional: elegir de nuevo el mismo lo quita.
-          onCambio={(tc) => acciones.cambiarDato(n, 'tipoCebo', trampa && est.tipoCebo === tc ? undefined : tc)}
-          accesibleEtiqueta={trampa ? 'Atrayente de la trampa' : 'Formulación de cebo'}
-          testIDPrefix={`chip-cebo-estacion-${n}`}
-          deshabilitado={bloqueada}
-        />
-      </Field>
-      {trampa ? null : (
+      {!trampa && ceboVisita && !ceboVisita.propio ? (
+        <View testID={`cebo-visita-estacion-${n}`} style={styles.ceboVisita}>
+          <Text style={styles.ceboVisitaTexto}>Cebo de la visita: {ceboVisita.resumen}</Text>
+          {erroresCampos.tipoCebo || erroresCampos.cantidadGramos || erroresCampos.lote || erroresCampos.vencimiento ? (
+            <Text style={styles.textoError}>Complete el cebo de la visita (paso Cebo de la visita).</Text>
+          ) : null}
+          <Pressable
+            testID={`boton-cambiar-cebo-${n}`}
+            disabled={bloqueada}
+            accessibilityRole="button"
+            accessibilityLabel={`Cambiar el cebo solo para la estación ${n}`}
+            style={({ pressed }) => [styles.ceboVisitaBoton, bloqueo, pressed ? styles.presionado : null]}
+            onPress={() => ceboVisita.onMarcarPropio(n)}
+          >
+            <Text style={styles.ceboVisitaBotonTexto}>Cambiar para esta estación</Text>
+          </Pressable>
+        </View>
+      ) : (
         <View>
-          <View style={styles.fila}>
-            <View style={styles.columna}>
-              <Field etiqueta="Gramos base" error={erroresCampos.cantidadGramos}>
-                <CampoDecimal
-                  testID={`input-gramos-base-estacion-${n}`}
-                  style={estiloInput}
-                  editable={!bloqueada}
-                  valor={est.cantidadGramos}
-                  vacioComo={0}
-                  placeholder="Ej. 20"
-                  placeholderTextColor={TOKENS.placeholder}
-                  onCambio={(g) => acciones.cambiarGramosBase(n, g ?? 0)}
-                />
-              </Field>
-            </View>
-            <View style={styles.columna}>
-              <Field etiqueta="Lote" error={erroresCampos.lote}>
-                <TextInput
-                  testID={`input-lote-estacion-${n}`}
-                  style={estiloInput}
-                  editable={!bloqueada}
-                  value={est.lote || ''}
-                  placeholder="Ej. L-2026-01"
-                  placeholderTextColor={TOKENS.placeholder}
-                  onChangeText={(t) => acciones.cambiarDato(n, 'lote', t)}
-                />
-              </Field>
-            </View>
-          </View>
-          <SelectorFecha
-            testID={`selector-vencimiento-${n}`}
-            label="Vencimiento del cebo"
-            valor={est.vencimiento}
-            error={erroresCampos.vencimiento}
-            mostrarHoy={false}
+        <Field etiqueta={trampa ? 'Atrayente (opcional)' : 'Formulación de cebo'} error={erroresCampos.tipoCebo}>
+          <ChipGroup
+            opciones={opcionesCebo as OpcionChip<TipoCeboDrt>[]}
+            valor={est.tipoCebo as TipoCeboDrt | undefined}
+            // En una trampa el atrayente es opcional: elegir de nuevo el mismo lo quita.
+            onCambio={(tc) => acciones.cambiarDato(n, 'tipoCebo', trampa && est.tipoCebo === tc ? undefined : tc)}
+            accesibleEtiqueta={trampa ? 'Atrayente de la trampa' : 'Formulación de cebo'}
+            testIDPrefix={`chip-cebo-estacion-${n}`}
             deshabilitado={bloqueada}
-            onCambio={(f) => acciones.cambiarDato(n, 'vencimiento', f)}
-            onQuitar={() => acciones.cambiarDato(n, 'vencimiento', undefined)}
           />
+        </Field>
+        {trampa ? null : (
+          <View>
+            <View style={styles.fila}>
+              <View style={styles.columna}>
+                <Field etiqueta="Gramos base" error={erroresCampos.cantidadGramos}>
+                  <CampoDecimal
+                    testID={`input-gramos-base-estacion-${n}`}
+                    style={estiloInput}
+                    editable={!bloqueada}
+                    valor={est.cantidadGramos}
+                    vacioComo={0}
+                    placeholder="Ej. 20"
+                    placeholderTextColor={TOKENS.placeholder}
+                    onCambio={(g) => acciones.cambiarGramosBase(n, g ?? 0)}
+                  />
+                </Field>
+              </View>
+              <View style={styles.columna}>
+                <Field etiqueta="Lote" error={erroresCampos.lote}>
+                  <TextInput
+                    testID={`input-lote-estacion-${n}`}
+                    style={estiloInput}
+                    editable={!bloqueada}
+                    value={est.lote || ''}
+                    placeholder="Ej. L-2026-01"
+                    placeholderTextColor={TOKENS.placeholder}
+                    onChangeText={(t) => acciones.cambiarDato(n, 'lote', t)}
+                  />
+                </Field>
+              </View>
+            </View>
+            <SelectorFecha
+              testID={`selector-vencimiento-${n}`}
+              label="Vencimiento del cebo"
+              valor={est.vencimiento}
+              error={erroresCampos.vencimiento}
+              mostrarHoy={false}
+              deshabilitado={bloqueada}
+              onCambio={(f) => acciones.cambiarDato(n, 'vencimiento', f)}
+              onQuitar={() => acciones.cambiarDato(n, 'vencimiento', undefined)}
+            />
+          </View>
+        )}
+  
+          {!trampa && ceboVisita ? (
+            <Pressable
+              testID={`boton-usar-cebo-visita-${n}`}
+              disabled={bloqueada}
+              accessibilityRole="button"
+              accessibilityLabel={`Usar el cebo de la visita en la estación ${n}`}
+              style={({ pressed }) => [styles.ceboVisitaBoton, bloqueo, pressed ? styles.presionado : null]}
+              onPress={() => ceboVisita.onUsarVisita(n)}
+            >
+              <Text style={styles.ceboVisitaBotonTexto}>Usar el cebo de la visita ({ceboVisita.resumen})</Text>
+            </Pressable>
+          ) : null}
         </View>
       )}
 
@@ -486,6 +538,37 @@ const styles = StyleSheet.create({
     ...fuente('700'),
     fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.verde,
+  },
+  ceboVisita: {
+    backgroundColor: TOKENS.panel,
+    borderWidth: 1,
+    borderColor: TOKENS.rule,
+    borderRadius: TOKENS.radius,
+    padding: TOKENS.esp.sm,
+    marginBottom: TOKENS.esp.sm,
+    gap: TOKENS.esp.xs,
+  },
+  ceboVisitaTexto: {
+    ...fuente('700'),
+    fontSize: 16,
+    color: TOKENS.ink,
+  },
+  ceboVisitaBoton: {
+    minHeight: TOKENS.toque,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: TOKENS.esp.md,
+    borderRadius: TOKENS.radius,
+    borderWidth: 1,
+    borderColor: TOKENS.info,
+    backgroundColor: TOKENS.infoInk,
+    marginVertical: TOKENS.esp.xs,
+  },
+  ceboVisitaBotonTexto: {
+    ...fuente('800'),
+    fontSize: 16,
+    color: TOKENS.info,
+    textAlign: 'center',
   },
   retirada: {
     minHeight: TOKENS.toque,

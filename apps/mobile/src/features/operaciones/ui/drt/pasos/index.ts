@@ -5,3 +5,6 @@ export * from './PasoTrampasDrt';
 export * from './PasoEspeciesDrt';
 export * from './PasoEstacionesDrt';
 export * from './use-estaciones-drt';
+export * from './PasoCeboVisitaDrt';
+export * from './PasoResultadosDrt';
+export * from './use-drt-local';

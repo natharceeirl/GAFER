@@ -1,5 +1,6 @@
 import React from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { TOKENS } from '../../../../../shared/theme/tokens';
 import { ActividadDrt, ActividadDrtSchema } from '@gafer/contracts';
 import { LABELS_ACTIVIDAD, pasosDrtStyles as styles } from './constantes';
 
@@ -27,10 +28,10 @@ export const PasoActividadDrt: React.FC<PasoActividadDrtProps> = ({
             disabled={bloqueada}
             accessibilityRole="radio"
             accessibilityState={{ selected: seleccionado, disabled: bloqueada }}
-            style={[styles.chip, seleccionado && styles.chipActivo, bloqueada && styles.controlBloqueado]}
+            style={[styles.chip, grande.chip, seleccionado && styles.chipActivo, bloqueada && styles.controlBloqueado]}
             onPress={() => onCambiarActividad(act)}
           >
-            <Text style={[styles.chipTexto, seleccionado && styles.chipTextoActivo]}>
+            <Text style={[styles.chipTexto, grande.texto, seleccionado && styles.chipTextoActivo]}>
               {LABELS_ACTIVIDAD[act]}
             </Text>
           </TouchableOpacity>
@@ -40,3 +41,9 @@ export const PasoActividadDrt: React.FC<PasoActividadDrtProps> = ({
     {error ? <Text style={styles.textoErrorCampo}>{error}</Text> : null}
   </View>
 );
+
+// Chips grandes: la Actividad es lo primero que elige el técnico en campo.
+const grande = StyleSheet.create({
+  chip: { minHeight: TOKENS.toquePrincipal, paddingHorizontal: TOKENS.esp.lg },
+  texto: { fontSize: 16 },
+});

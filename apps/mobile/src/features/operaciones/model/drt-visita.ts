@@ -1,0 +1,341 @@
+/**
+ * Datos de la visita DRT que viven solo en el teléfono (no cambian el contrato del acta ni el payload de cierre):
+ * - el cebo de la visita ("Control químico"), que es el valor por defecto de cada estación de cebo;
+ * - qué estaciones tienen un cebo propio (distinto al de la visita);
+ * - qué totales de "Resultados DRT" el técnico corrigió a mano (el resto se calcula desde las estaciones).
+ */
+import type {
+  ActaServicioDrtBorrador,
+  ItemEstacionPlanilla,
+  TipoCeboDrt,
+} from '@gafer/contracts';
+import { TipoCeboDrtSchema } from '@gafer/contracts';
+import {
+  calcularConsumoGramos,
+  esTrampa,
+  type MetadataActualizacionEstacion,
+} from './estaciones-drt';
+
+export interface CeboVisita {
+  tipoCebo?: TipoCeboDrt;
+  /** Gramos por estación. */
+  cantidadGramos?: number;
+  lote: string;
+  /** AAAA-MM-DD. */
+  vencimiento?: string;
+  /** Segundo lote opcional (el acta real admite hasta 2). Solo se guarda en el teléfono. */
+  segundoLote: boolean;
+  lote2: string;
+  vencimiento2?: string;
+}
+
+export const CAMPOS_RESULTADO = [
+  'cebosInstalados',
+  'cebosConsumidos',
+  'cebosRepuestos',
+  'trampasInstaladas',
+  'trampasActivadas',
+] as const;
+export type CampoResultado = (typeof CAMPOS_RESULTADO)[number];
+
+export interface DrtLocal {
+  ceboVisita: CeboVisita;
+  /** Números de las estaciones de cebo con un valor propio (no siguen el cebo de la visita). */
+  ceboPropio: number[];
+  /** Totales corregidos a mano; los demás se calculan desde las estaciones. */
+  resultadosManual: CampoResultado[];
+}
+
+export const CEBO_VISITA_VACIO: CeboVisita = {
+  lote: '',
+  segundoLote: false,
+  lote2: '',
+};
+
+export const DRT_LOCAL_VACIO: DrtLocal = {
+  ceboVisita: CEBO_VISITA_VACIO,
+  ceboPropio: [],
+  resultadosManual: [],
+};
+
+/** Valores por defecto que copia una estación de cebo (lo que el contrato sí lleva por estación). */
+export type CeboEstacion = Pick<ItemEstacionPlanilla, 'tipoCebo' | 'cantidadGramos' | 'lote' | 'vencimiento'>;
+
+function texto(v: unknown): string {
+  return typeof v === 'string' ? v : '';
+}
+
+function numeroOUndefined(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
+}
+
+/** Lee lo guardado en el borrador con tolerancia: un borrador viejo (sin estos datos) abre con los valores por defecto. */
+export function normalizarDrtLocal(crudo: unknown): DrtLocal {
+  if (!crudo || typeof crudo !== 'object') return DRT_LOCAL_VACIO;
+  const c = crudo as Partial<Record<keyof DrtLocal, unknown>>;
+  const cv = (c.ceboVisita && typeof c.ceboVisita === 'object' ? c.ceboVisita : {}) as Record<string, unknown>;
+  const tipo = TipoCeboDrtSchema.safeParse(cv.tipoCebo);
+  return {
+    ceboVisita: {
+      tipoCebo: tipo.success ? tipo.data : undefined,
+      cantidadGramos: numeroOUndefined(cv.cantidadGramos),
+      lote: texto(cv.lote),
+      vencimiento: texto(cv.vencimiento) || undefined,
+      segundoLote: cv.segundoLote === true,
+      lote2: texto(cv.lote2),
+      vencimiento2: texto(cv.vencimiento2) || undefined,
+    },
+    ceboPropio: Array.isArray(c.ceboPropio)
+      ? c.ceboPropio.filter((n): n is number => typeof n === 'number' && Number.isInteger(n))
+      : [],
+    resultadosManual: Array.isArray(c.resultadosManual)
+      ? c.resultadosManual.filter((k): k is CampoResultado => (CAMPOS_RESULTADO as readonly string[]).includes(k as string))
+      : [],
+  };
+}
+
+/** Cebo que copia una estación nueva; undefined si la visita aún no tiene ningún dato de cebo. */
+export function ceboParaEstacion(cebo: CeboVisita | undefined): Partial<CeboEstacion> {
+  if (!cebo) return {};
+  return {
+    ...(cebo.tipoCebo ? { tipoCebo: cebo.tipoCebo } : {}),
+    ...(cebo.cantidadGramos !== undefined && cebo.cantidadGramos > 0 ? { cantidadGramos: cebo.cantidadGramos } : {}),
+    ...(cebo.lote.trim() ? { lote: cebo.lote } : {}),
+    ...(cebo.vencimiento ? { vencimiento: cebo.vencimiento } : {}),
+  };
+}
+
+/** La estación tiene exactamente el cebo indicado (vacío cuenta como igual a vacío). */
+export function estacionCoincideConCebo(est: ItemEstacionPlanilla, cebo: CeboVisita): boolean {
+  return (
+    (est.tipoCebo ?? '') === (cebo.tipoCebo ?? '') &&
+    (est.cantidadGramos ?? 0) === (cebo.cantidadGramos ?? 0) &&
+    (est.lote ?? '') === cebo.lote &&
+    (est.vencimiento ?? '') === (cebo.vencimiento ?? '')
+  );
+}
+
+function estacionSinCebo(est: ItemEstacionPlanilla): boolean {
+  return !est.tipoCebo?.trim() && !(est.cantidadGramos && est.cantidadGramos > 0) && !est.lote?.trim() && !est.vencimiento;
+}
+
+/** La estación de cebo sigue el cebo de la visita: no tiene marca propia y coincide con él. */
+export function estacionUsaCeboVisita(
+  est: ItemEstacionPlanilla,
+  cebo: CeboVisita,
+  propias: readonly number[],
+): boolean {
+  return !esTrampa(est) && !propias.includes(est.numero) && estacionCoincideConCebo(est, cebo);
+}
+
+/** Pone en la estación el cebo de la visita; si ya tenía consumo, recalcula los gramos con el nuevo peso base. */
+export function aplicarCeboAEstacion(
+  est: ItemEstacionPlanilla,
+  cebo: CeboVisita,
+  meta?: MetadataActualizacionEstacion,
+): ItemEstacionPlanilla {
+  const gramos = cebo.cantidadGramos;
+  const recalcular = Boolean(est.huboConsumo && est.porcentajeConsumo && gramos && gramos > 0);
+  const consumo = recalcular ? calcularConsumoGramos(gramos as number, est.porcentajeConsumo as NonNullable<typeof est.porcentajeConsumo>) : undefined;
+  return {
+    ...est,
+    tipoCebo: cebo.tipoCebo,
+    cantidadGramos: gramos,
+    lote: cebo.lote,
+    vencimiento: cebo.vencimiento,
+    ...(consumo !== undefined ? { consumoGramos: consumo, repuestoGramos: consumo, cantidadReposicion: consumo } : {}),
+    actualizadoEn: meta?.actualizadoEn ?? new Date().toISOString(),
+    ...(meta?.actualizadoPor !== undefined ? { actualizadoPor: meta.actualizadoPor } : {}),
+  };
+}
+
+/**
+ * Al cambiar el cebo de la visita, actualiza las estaciones de cebo que lo siguen: las que tenían el cebo anterior
+ * (o ninguno) y no están marcadas con cebo propio. Devuelve el mismo arreglo si no cambió nada.
+ */
+export function propagarCeboVisita(
+  estaciones: ItemEstacionPlanilla[],
+  anterior: CeboVisita,
+  nuevo: CeboVisita,
+  propias: readonly number[],
+  meta?: MetadataActualizacionEstacion,
+): ItemEstacionPlanilla[] {
+  let cambio = false;
+  const resultado = estaciones.map((est) => {
+    if (esTrampa(est) || propias.includes(est.numero)) return est;
+    if (!estacionCoincideConCebo(est, anterior) && !estacionSinCebo(est)) return est;
+    if (estacionCoincideConCebo(est, nuevo)) return est;
+    cambio = true;
+    return aplicarCeboAEstacion(est, nuevo, meta);
+  });
+  return cambio ? resultado : estaciones;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Resultados DRT calculados desde las estaciones
+
+export interface ResultadosCalculados extends Record<CampoResultado, number> {
+  totalEstaciones: number;
+  sinActividad: number;
+  conConsumo: number;
+  sinAcceso: number;
+  extraviadas: number;
+}
+
+/**
+ * Totales del acta calculados desde la planilla (las estaciones retiradas no cuentan):
+ * - cebos instalados: estaciones de cebo; consumidos: las de cebo con consumo; repuestos: las de cebo con reposición;
+ * - trampas instaladas: estaciones de trampa; activadas: las de trampa con captura.
+ */
+export function calcularResultadosDrt(estaciones: readonly ItemEstacionPlanilla[]): ResultadosCalculados {
+  const r: ResultadosCalculados = {
+    cebosInstalados: 0,
+    cebosConsumidos: 0,
+    cebosRepuestos: 0,
+    trampasInstaladas: 0,
+    trampasActivadas: 0,
+    totalEstaciones: 0,
+    sinActividad: 0,
+    conConsumo: 0,
+    sinAcceso: 0,
+    extraviadas: 0,
+  };
+  for (const est of estaciones) {
+    if (est.retirada) continue;
+    r.totalEstaciones++;
+    if (est.estado === 'SIN_ACTIVIDAD') r.sinActividad++;
+    else if (est.estado === 'CON_CONSUMO') r.conConsumo++;
+    else if (est.estado === 'SIN_ACCESO') r.sinAcceso++;
+    else if (est.estado === 'EXTRAVIADA') r.extraviadas++;
+
+    if (esTrampa(est)) {
+      r.trampasInstaladas++;
+      if (est.estado === 'CON_CONSUMO') r.trampasActivadas++;
+    } else {
+      r.cebosInstalados++;
+      if (est.estado === 'CON_CONSUMO') {
+        r.cebosConsumidos++;
+        if ((est.cantidadReposicion ?? est.repuestoGramos ?? 0) > 0) r.cebosRepuestos++;
+      }
+    }
+  }
+  return r;
+}
+
+/** Acta con los totales calculados, salvo los que el técnico corrigió a mano. */
+export function aplicarResultadosCalculados(
+  acta: ActaServicioDrtBorrador,
+  manuales: readonly CampoResultado[],
+): ActaServicioDrtBorrador {
+  const calculados = calcularResultadosDrt(acta.planillaEstaciones ?? []);
+  let resultado = acta;
+  for (const campo of CAMPOS_RESULTADO) {
+    if (manuales.includes(campo)) continue;
+    if (acta[campo] === calculados[campo]) continue;
+    resultado = resultado === acta ? { ...acta } : resultado;
+    resultado[campo] = calculados[campo];
+  }
+  return resultado;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Prellenado desde el insumo raticida autorizado
+
+const PRINCIPIOS_RATICIDA = [
+  'brodifacoum',
+  'flocoumafen',
+  'difetialona',
+  'bromadiolona',
+  'difenacoum',
+  'difacinona',
+  'warfarina',
+];
+
+function normalizar(t: string): string {
+  return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+interface InsumoConfigLeve {
+  insumoId?: string;
+  nombreComercial?: string;
+  principioActivo?: string;
+  dosisReferencial?: string;
+}
+
+function esRaticida(i: InsumoConfigLeve): boolean {
+  const t = normalizar(`${i.nombreComercial ?? ''} ${i.principioActivo ?? ''}`);
+  return t.includes('raticida') || PRINCIPIOS_RATICIDA.some((p) => t.includes(p));
+}
+
+function formulacionDe(i: InsumoConfigLeve): TipoCeboDrt | undefined {
+  const presentacion = texto((i as Record<string, unknown>).presentacion);
+  const t = normalizar(`${presentacion} ${i.nombreComercial ?? ''} ${i.dosisReferencial ?? ''}`);
+  if (/\bpellets?\b/.test(t)) return 'PELLETS';
+  if (/\bpasta\b/.test(t)) return 'PASTA';
+  if (/\bliquido\b/.test(t)) return 'LIQUIDO';
+  if (/bloque/.test(t)) {
+    if (/\b5\s*g\b/.test(t)) return 'BLOQUE_5G';
+    if (/\b10\s*g\b/.test(t)) return 'BLOQUE_10G';
+  }
+  return undefined;
+}
+
+/**
+ * Cebo de la visita a partir del insumo raticida autorizado del servicio. El catálogo de la agenda hoy solo trae
+ * nombre, principio activo y dosis: lote, vencimiento y presentación se usan si algún día llegan; si no, queda vacío.
+ */
+export function ceboVisitaDesdeInsumos(insumos: ReadonlyArray<string | InsumoConfigLeve> | undefined): CeboVisita {
+  const raticida = (insumos ?? [])
+    .filter((i): i is InsumoConfigLeve => typeof i === 'object' && i !== null)
+    .find(esRaticida);
+  if (!raticida) return CEBO_VISITA_VACIO;
+  const extra = raticida as Record<string, unknown>;
+  const vencimiento = texto(extra.vencimiento);
+  const gramosPorEstacion = /(\d+(?:[.,]\d+)?)\s*g\b(?=\D*estaci)/i.exec(raticida.dosisReferencial ?? '');
+  return {
+    ...CEBO_VISITA_VACIO,
+    tipoCebo: formulacionDe(raticida),
+    cantidadGramos: gramosPorEstacion ? Number(gramosPorEstacion[1].replace(',', '.')) : undefined,
+    lote: texto(extra.lote),
+    vencimiento: /^\d{4}-\d{2}-\d{2}$/.test(vencimiento) ? vencimiento : undefined,
+  };
+}
+
+/**
+ * Borrador anterior a este cambio: el cebo de la visita se toma del acta y de la primera estación de cebo con
+ * datos; las estaciones que difieren quedan marcadas con cebo propio, para no pisarlas.
+ */
+export function drtLocalDesdeActa(acta: ActaServicioDrtBorrador | undefined): DrtLocal {
+  if (!acta) return DRT_LOCAL_VACIO;
+  const estaciones = (acta.planillaEstaciones ?? []).filter((e) => !esTrampa(e));
+  const ref = estaciones.find((e) => e.lote?.trim() || e.vencimiento || (e.cantidadGramos ?? 0) > 0);
+  const cebo: CeboVisita = {
+    ...CEBO_VISITA_VACIO,
+    tipoCebo: acta.tipoCebo,
+    cantidadGramos: ref?.cantidadGramos && ref.cantidadGramos > 0 ? ref.cantidadGramos : undefined,
+    lote: ref?.lote ?? '',
+    vencimiento: ref?.vencimiento,
+  };
+  const propias = estaciones.filter((e) => !estacionSinCebo(e) && !estacionCoincideConCebo(e, cebo)).map((e) => e.numero);
+  return { ceboVisita: cebo, ceboPropio: propias, resultadosManual: [] };
+}
+
+/** Texto corto de una fecha AAAA-MM-DD como MM/AAAA. */
+export function mesAnio(fecha: string | undefined): string {
+  const m = fecha ? /^(\d{4})-(\d{2})-\d{2}$/.exec(fecha) : null;
+  return m ? `${m[2]}/${m[1]}` : '';
+}
+
+/** "Bloque 10g · 20 g · Lote X · vence 05/2027"; lo que falta se omite. */
+export function resumenCebo(
+  cebo: Pick<CeboVisita, 'tipoCebo' | 'cantidadGramos' | 'lote' | 'vencimiento'>,
+  etiquetaTipo: (t: TipoCeboDrt) => string,
+): string {
+  const partes: string[] = [];
+  if (cebo.tipoCebo) partes.push(etiquetaTipo(cebo.tipoCebo));
+  if (cebo.cantidadGramos !== undefined && cebo.cantidadGramos > 0) partes.push(`${cebo.cantidadGramos} g`);
+  if (cebo.lote.trim()) partes.push(`Lote ${cebo.lote.trim()}`);
+  const venc = mesAnio(cebo.vencimiento);
+  if (venc) partes.push(`vence ${venc}`);
+  return partes.length > 0 ? partes.join(' · ') : 'sin datos todavía';
+}

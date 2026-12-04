@@ -166,15 +166,18 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       await promesaClick;
       await flushMicrotasks();
 
-      // FormularioCampoScreen se montó con los datos reales de la visita y los 13 pasos unificados DRT
+      // FormularioCampoScreen se montó con los datos reales de la visita y los 10 pasos unificados DRT
       expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
       const texto = testRuntime.getTextContent();
       expect(texto).toContain(visita.clienteRazonSocial);
       expect(texto).toContain(visita.sedeNombre);
       abrirListaPasos(testRuntime);
       expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).toBeNull();
-      expect(testRuntime.queryByTestId('paso-fila-13')).not.toBeNull();
-      (testRuntime.getByTestId('paso-fila-3').props.onPress as () => void)();
+      // 10 pasos DRT + Certificado (esta visita lo requiere)
+      expect(testRuntime.queryByTestId('paso-fila-11')).not.toBeNull();
+      expect(testRuntime.queryByTestId('paso-fila-12')).toBeNull();
+      // Insumos y dosis es el paso 6 en un servicio DRT
+      (testRuntime.getByTestId('paso-fila-6').props.onPress as () => void)();
       expect(testRuntime.getTextContent()).toContain('DemoRaticida Bloque B');
       expect(useBorradorStore.getState().borrador?.servicioId).toBe(visita.servicioId);
       expect(
@@ -247,12 +250,12 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await (testRuntime.getByTestId(`boton-atender-${visita.id}`).props.onPress as () => Promise<void>)();
     await flushMicrotasks();
 
-    // Editar observación en Paso 6 (Diagnóstico) y actividad en Paso 7 (Actividad DRT)
-    irAlPaso(testRuntime, 6);
+    // Editar observación en Paso 8 (Diagnóstico) y la actividad en Paso 1 (Datos del servicio)
+    irAlPaso(testRuntime, 8);
     (testRuntime.getByTestId('input-observaciones-libre').props.onChangeText as (t: string) => void)(
       'Observación de campo persistente',
     );
-    irAlPaso(testRuntime, 7);
+    irAlPaso(testRuntime, 1);
     (testRuntime.getByTestId('chip-actividad-MONITOREO').props.onPress as () => void)();
 
     // Volver a la agenda: guarda ambos borradores de forma atómica
@@ -273,7 +276,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     (testRuntime.getByTestId('boton-abrir-formulario-campo').props.onPress as () => void)();
     await flushMicrotasks();
     expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
-    irAlPaso(testRuntime, 6);
+    irAlPaso(testRuntime, 8);
     expect(testRuntime.getByTestId('input-observaciones-libre').props.value).toBe(
       'Observación de campo persistente',
     );

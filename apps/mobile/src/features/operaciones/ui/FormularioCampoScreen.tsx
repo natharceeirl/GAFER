@@ -31,14 +31,24 @@ import {
   ESTADOS_GENERALES,
   NIVELES_INFESTACION,
   UNIDADES,
-  CATALOGOS_CAMPO_DEFECTO,
   EQUIPOS_CATALOGO_SEMILLA,
+  hallazgosParaServicio,
   crearFormularioCampo,
   validarCierre,
   validarCamposCierre,
 } from '../model/formulario-campo';
 import { calcularFaltantes } from '../model/acta-faltantes';
 import { sincronizarActaConFormulario } from '../model/acta-prellenado';
+import {
+  aplicarResultadosCalculados,
+  calcularResultadosDrt,
+  ceboVisitaDesdeInsumos,
+  drtLocalDesdeActa,
+  DRT_LOCAL_VACIO,
+  estacionCoincideConCebo,
+  resumenCebo,
+  type CampoResultado,
+} from '../model/drt-visita';
 import { MAX_TAMANO_FOTO_BYTES } from '../model/fotos-compresion';
 import { fusionarFotosEvidencia } from '../model/trabajo-colaborativo';
 import { ArchivosLocalRepository } from '../model/archivos-local.repository';
@@ -61,17 +71,19 @@ import {
 } from './campo/pasos';
 import { CampoDecimal } from './drt/CampoDecimal';
 import {
+  LABELS_CEBO,
   PasoActividadDrt,
-  PasoCebosDrt,
-  PasoEspeciesDrt,
+  PasoCeboVisitaDrt,
   PasoEstacionesDrt,
-  PasoTrampasDrt,
+  PasoResultadosDrt,
+  useDrtLocal,
   useEstacionesDrt,
 } from './drt/pasos/index';
 import {
   Button,
   AlertBanner,
   ScreenHeader,
+  SeccionPlegable,
   SelectorFecha,
   SelectorHora,
   StatusBadge,
@@ -141,7 +153,33 @@ function hidratarFormularioDesdeActa(
   };
 }
 
+/**
+ * Datos locales de la visita DRT (cebo de la visita, cebo propio, totales corregidos). Un borrador anterior no los
+ * tiene: se infieren del acta y de las estaciones, y si tampoco hay nada se prellena el cebo desde el insumo
+ * raticida autorizado del servicio (vacío si el catálogo no trae datos).
+ */
+function conDrtLocal(f: FormularioCampo, borrador: BorradorInspeccion | null): FormularioCampo {
+  if (f.tipoServicio !== 'DRT' || f.drtLocal) return f;
+  const prellenado = {
+    ...DRT_LOCAL_VACIO,
+    ceboVisita: ceboVisitaDesdeInsumos(borrador?.configServicio?.insumosAutorizados),
+  };
+  if (!borrador?.datosDrt) return { ...f, drtLocal: prellenado };
+  const desdeActa = drtLocalDesdeActa(borrador.datosDrt);
+  const c = desdeActa.ceboVisita;
+  const sinCebo = !c.tipoCebo && !c.lote.trim() && !c.vencimiento && !c.cantidadGramos;
+  return { ...f, drtLocal: sinCebo ? { ...desdeActa, ceboVisita: prellenado.ceboVisita } : desdeActa };
+}
+
 function construirFormularioInicial(
+  borrador: BorradorInspeccion | null,
+  usuario: UsuarioBasico | null,
+  formularioInicial?: FormularioCampo,
+): FormularioCampo {
+  return conDrtLocal(construirFormularioBase(borrador, usuario, formularioInicial), borrador);
+}
+
+function construirFormularioBase(
   borrador: BorradorInspeccion | null,
   usuario: UsuarioBasico | null,
   formularioInicial?: FormularioCampo,
@@ -298,14 +336,20 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     [depsMapa, mapaMurino.planos, planosServidor],
   );
 
-  const actaSincronizada = useMemo(
-    () =>
-      sincronizarActaConFormulario(acta, formulario, {
-        nombre: tecnicoNombre,
-        cargo: tecnicoCargo,
-      }),
-    [acta, formulario, tecnicoNombre, tecnicoCargo],
-  );
+  const estaBloqueada = Boolean(borrador?.bloqueada) || Boolean(acta.cerradaEnRevision) || finalizado;
+  const estaBloqueadaRef = useRef(estaBloqueada);
+  estaBloqueadaRef.current = estaBloqueada;
+
+  const drtUi = useDrtLocal({ formulario, setFormulario, setActa, estaBloqueadaRef, tecnicoNombre });
+
+  // Los totales de Resultados DRT se calculan desde las estaciones, salvo los que el técnico corrigió a mano.
+  const actaSincronizada = useMemo(() => {
+    const base = sincronizarActaConFormulario(acta, formulario, {
+      nombre: tecnicoNombre,
+      cargo: tecnicoCargo,
+    });
+    return esDrt ? aplicarResultadosCalculados(base, drtUi.drtLocal.resultadosManual) : base;
+  }, [acta, formulario, tecnicoNombre, tecnicoCargo, esDrt, drtUi.drtLocal.resultadosManual]);
 
   const scrollRef = useRef<ScrollView>(null);
   const [paso, setPaso] = useState(1);
@@ -352,10 +396,6 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     return camposBase + drtUnicos;
   }, [intentoCierre, erroresCamposVisibles, faltantesDrtVisibles]);
 
-  const estaBloqueada = Boolean(borrador?.bloqueada) || Boolean(acta.cerradaEnRevision) || finalizado;
-  const estaBloqueadaRef = useRef(estaBloqueada);
-  estaBloqueadaRef.current = estaBloqueada;
-
   const estacionesUi = useEstacionesDrt({
     acta: actaSincronizada,
     setActa,
@@ -364,7 +404,16 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     faltantes: faltantesDrt,
     faltantesVisibles: faltantesDrtVisibles,
     scrollRef,
+    ceboVisitaRef: drtUi.ceboVisitaRef,
   });
+
+  const resultadosCalculados = useMemo(
+    () => calcularResultadosDrt(actaSincronizada.planillaEstaciones),
+    [actaSincronizada.planillaEstaciones],
+  );
+  const [condicionesAbiertas, setCondicionesAbiertas] = useState(() =>
+    Boolean(formulario.temperatura || formulario.humedad || formulario.viento),
+  );
 
   const errorDrtDe = (campo: string): string | null =>
     faltantesDrtVisibles.find((f) => f.campo === campo)?.mensaje ?? null;
@@ -1066,9 +1115,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     // Pasos cuyos controles ya muestran cada error inline debajo del campo exacto:
     const pasosConErrorInline = new Set([
       'personal',
-      'drt_actividad',
-      'drt_cebos',
-      'drt_trampas',
+      'drt_cebo_visita',
+      'drt_resultados',
       'conformidad',
     ]);
     if (pasosConErrorInline.has(pasoActivo.clave)) return [];
@@ -1078,6 +1126,87 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       return true;
     });
   }, [esDrt, faltantesDrtVisibles, pasoActivo.clave]);
+
+  const hayErrorCondiciones = Object.keys(erroresCamposVisibles).some((k) => k.startsWith('condiciones.'));
+  const resumenCondiciones = [
+    formulario.temperatura ? `${formulario.temperatura} °C` : '',
+    formulario.humedad ? `${formulario.humedad} %` : '',
+    formulario.viento ? `${formulario.viento} km/h` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const renderCondiciones = () => (
+    <SeccionPlegable
+      testID="seccion-condiciones"
+      titulo="Condiciones ambientales (opcional)"
+      abierta={condicionesAbiertas || hayErrorCondiciones}
+      onAlternar={() => setCondicionesAbiertas((v) => !(v || hayErrorCondiciones))}
+      resumen={resumenCondiciones || 'No es obligatorio'}
+    >
+        <View style={styles.pasoCuerpo}>
+          <View style={styles.filaTripleInput}>
+            <View style={styles.campoTercio}>
+              <Text style={styles.labelInput}>Temp. (°C)</Text>
+              <TextInput
+                testID="input-temperatura"
+                style={[
+                  styles.inputTexto,
+                  errorCampo('condiciones.temperatura') ? styles.inputConError : null,
+                ]}
+                value={formulario.temperatura}
+                onChangeText={(t) => cambiar('temperatura', t)}
+                placeholder="Ej. 22"
+                keyboardType="numeric"
+                placeholderTextColor={TOKENS.placeholder}
+              />
+              {errorCampo('condiciones.temperatura') ? (
+                <Text style={styles.textoErrorInline}>{errorCampo('condiciones.temperatura')}</Text>
+              ) : null}
+            </View>
+
+            <View style={styles.campoTercio}>
+              <Text style={styles.labelInput}>Humedad (%)</Text>
+              <TextInput
+                testID="input-humedad"
+                style={[
+                  styles.inputTexto,
+                  errorCampo('condiciones.humedad') ? styles.inputConError : null,
+                ]}
+                value={formulario.humedad}
+                onChangeText={(t) => cambiar('humedad', t)}
+                placeholder="Ej. 65"
+                keyboardType="numeric"
+                placeholderTextColor={TOKENS.placeholder}
+              />
+              {errorCampo('condiciones.humedad') ? (
+                <Text style={styles.textoErrorInline}>{errorCampo('condiciones.humedad')}</Text>
+              ) : null}
+            </View>
+
+            <View style={styles.campoTercio}>
+              <Text style={styles.labelInput}>Viento (km/h)</Text>
+              <TextInput
+                testID="input-viento"
+                style={[
+                  styles.inputTexto,
+                  errorCampo('condiciones.viento') ? styles.inputConError : null,
+                ]}
+                value={formulario.viento}
+                onChangeText={(t) => cambiar('viento', t)}
+                placeholder="Ej. 10"
+                keyboardType="numeric"
+                placeholderTextColor={TOKENS.placeholder}
+              />
+              {errorCampo('condiciones.viento') ? (
+                <Text style={styles.textoErrorInline}>{errorCampo('condiciones.viento')}</Text>
+              ) : null}
+            </View>
+          </View>
+        </View>
+
+    </SeccionPlegable>
+  );
 
   const renderCuerpoPaso = () => {
     switch (pasoActivo.clave) {
@@ -1139,6 +1268,18 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 {errorDrtDe('areaTratadaM2') ? (
                   <Text style={styles.textoErrorInline}>{errorDrtDe('areaTratadaM2')}</Text>
                 ) : null}
+              </View>
+            ) : null}
+
+            {esDrt ? (
+              <View style={styles.campoLleno}>
+                <Text style={styles.labelInput}>Actividad (obligatoria)</Text>
+                <PasoActividadDrt
+                  actividad={actaSincronizada.actividad}
+                  bloqueada={estaBloqueada}
+                  error={errorDrtDe('actividad')}
+                  onCambiarActividad={estacionesUi.handleCambiarActividad}
+                />
               </View>
             ) : null}
 
@@ -1290,6 +1431,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                       {ins.dosisReferencial || 'Estándar según ficha técnica'}
                     </Text>
                   </View>
+
+                  {!ins.aplicado ? (
+                    <Text testID={`ayuda-insumo-${ins.insumoId}`} style={styles.ayudaInsumo}>
+                      Si lo marca como aplicado, se le pedirá: lote, vencimiento, cantidad utilizada, unidad, dosis real y zonas tratadas.
+                    </Text>
+                  ) : null}
 
                   {ins.aplicado ? (
                     <View style={styles.camposInsumo}>
@@ -1465,70 +1612,6 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           </View>
         );
 
-      case 'condiciones':
-        return (
-          <View style={styles.pasoCuerpo}>
-            <View style={styles.filaTripleInput}>
-              <View style={styles.campoTercio}>
-                <Text style={styles.labelInput}>Temp. (°C)</Text>
-                <TextInput
-                  testID="input-temperatura"
-                  style={[
-                    styles.inputTexto,
-                    errorCampo('condiciones.temperatura') ? styles.inputConError : null,
-                  ]}
-                  value={formulario.temperatura}
-                  onChangeText={(t) => cambiar('temperatura', t)}
-                  placeholder="Ej. 22"
-                  keyboardType="numeric"
-                  placeholderTextColor={TOKENS.placeholder}
-                />
-                {errorCampo('condiciones.temperatura') ? (
-                  <Text style={styles.textoErrorInline}>{errorCampo('condiciones.temperatura')}</Text>
-                ) : null}
-              </View>
-
-              <View style={styles.campoTercio}>
-                <Text style={styles.labelInput}>Humedad (%)</Text>
-                <TextInput
-                  testID="input-humedad"
-                  style={[
-                    styles.inputTexto,
-                    errorCampo('condiciones.humedad') ? styles.inputConError : null,
-                  ]}
-                  value={formulario.humedad}
-                  onChangeText={(t) => cambiar('humedad', t)}
-                  placeholder="Ej. 65"
-                  keyboardType="numeric"
-                  placeholderTextColor={TOKENS.placeholder}
-                />
-                {errorCampo('condiciones.humedad') ? (
-                  <Text style={styles.textoErrorInline}>{errorCampo('condiciones.humedad')}</Text>
-                ) : null}
-              </View>
-
-              <View style={styles.campoTercio}>
-                <Text style={styles.labelInput}>Viento (km/h)</Text>
-                <TextInput
-                  testID="input-viento"
-                  style={[
-                    styles.inputTexto,
-                    errorCampo('condiciones.viento') ? styles.inputConError : null,
-                  ]}
-                  value={formulario.viento}
-                  onChangeText={(t) => cambiar('viento', t)}
-                  placeholder="Ej. 10"
-                  keyboardType="numeric"
-                  placeholderTextColor={TOKENS.placeholder}
-                />
-                {errorCampo('condiciones.viento') ? (
-                  <Text style={styles.textoErrorInline}>{errorCampo('condiciones.viento')}</Text>
-                ) : null}
-              </View>
-            </View>
-          </View>
-        );
-
       case 'diagnostico':
         return (
           <View style={styles.pasoCuerpo}>
@@ -1604,7 +1687,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
             <Text style={styles.labelInput}>Hallazgos observados</Text>
             <View style={styles.contenedorChips}>
-              {CATALOGOS_CAMPO_DEFECTO.hallazgos.map((h) => {
+              {hallazgosParaServicio(formulario.tipoServicio, formulario.hallazgos).map((h) => {
                 const activo = formulario.hallazgos.includes(h);
                 return (
                   <TouchableOpacity
@@ -1652,67 +1735,40 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               multiline
               numberOfLines={2}
             />
+
+            {renderCondiciones()}
           </View>
         );
 
-      case 'drt_actividad':
+      case 'drt_cebo_visita':
         return (
-          <PasoActividadDrt
-            actividad={actaSincronizada.actividad}
+          <PasoCeboVisitaDrt
+            cebo={drtUi.drtLocal.ceboVisita}
             bloqueada={estaBloqueada}
-            error={errorDrtDe('actividad')}
-            onCambiarActividad={(act) => actualizarCampoActa((p) => ({ ...p, actividad: act }))}
-          />
-        );
-
-      case 'drt_cebos':
-        return (
-          <PasoCebosDrt
-            tipoCebo={actaSincronizada.tipoCebo}
-            cebosInstalados={actaSincronizada.cebosInstalados}
-            cebosConsumidos={actaSincronizada.cebosConsumidos}
-            cebosRepuestos={actaSincronizada.cebosRepuestos}
-            bloqueada={estaBloqueada}
-            conConsumoEstaciones={estacionesUi.metricasEstaciones.conConsumo}
-            totalConsumoGramos={estacionesUi.metricasEstaciones.totalConsumoGramos}
             errorDe={errorDrtDe}
-            onCambiarTipoCebo={(tc) => actualizarCampoActa((p) => ({ ...p, tipoCebo: tc }))}
-            onCambiarCebosInstalados={(v) =>
-              actualizarCampoActa((p) => ({ ...p, cebosInstalados: v }))
-            }
-            onCambiarCebosConsumidos={(v) =>
-              actualizarCampoActa((p) => ({ ...p, cebosConsumidos: v }))
-            }
-            onCambiarCebosRepuestos={(v) =>
-              actualizarCampoActa((p) => ({ ...p, cebosRepuestos: v }))
-            }
-            onActualizarDesdePlanilla={estacionesUi.actualizarConteoDesdePlanilla}
+            onCambiar={drtUi.cambiarCeboVisita}
           />
         );
 
-      case 'drt_trampas':
+      case 'drt_resultados':
         return (
-          <PasoTrampasDrt
+          <PasoResultadosDrt
+            calculados={resultadosCalculados}
+            valores={
+              Object.fromEntries(
+                (['cebosInstalados', 'cebosConsumidos', 'cebosRepuestos', 'trampasInstaladas', 'trampasActivadas'] as CampoResultado[]).map(
+                  (c) => [c, actaSincronizada[c]],
+                ),
+              ) as Partial<Record<CampoResultado, number>>
+            }
+            manuales={drtUi.drtLocal.resultadosManual}
             tipoTrampa={actaSincronizada.tipoTrampa}
-            trampasInstaladas={actaSincronizada.trampasInstaladas}
-            trampasActivadas={actaSincronizada.trampasActivadas}
-            bloqueada={estaBloqueada}
-            errorDe={errorDrtDe}
-            onCambiarTipoTrampa={(tt) => actualizarCampoActa((p) => ({ ...p, tipoTrampa: tt }))}
-            onCambiarTrampasInstaladas={(v) =>
-              actualizarCampoActa((p) => ({ ...p, trampasInstaladas: v }))
-            }
-            onCambiarTrampasActivadas={(v) =>
-              actualizarCampoActa((p) => ({ ...p, trampasActivadas: v }))
-            }
-          />
-        );
-
-      case 'drt_especies':
-        return (
-          <PasoEspeciesDrt
             roedoresDetectados={actaSincronizada.roedoresDetectados}
             bloqueada={estaBloqueada}
+            errorDe={errorDrtDe}
+            onEditar={drtUi.editarResultado}
+            onVolverAlCalculo={drtUi.volverAlCalculo}
+            onCambiarTipoTrampa={(tt) => actualizarCampoActa((p) => ({ ...p, tipoTrampa: tt }))}
             onToggleEspecie={toggleEspecieRoedor}
           />
         );
@@ -1748,11 +1804,16 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 : undefined
             }
             accionesEstacion={estacionesUi.accionesEstacion}
-            onTogglePrimeraVisita={estacionesUi.handleTogglePrimeraVisita}
+            ceboVisita={{
+              resumen: resumenCebo(drtUi.drtLocal.ceboVisita, (t) => LABELS_CEBO[t]),
+              propias: drtUi.drtLocal.ceboPropio,
+              coincide: (e) => estacionCoincideConCebo(e, drtUi.drtLocal.ceboVisita),
+              onMarcarPropio: drtUi.marcarCeboPropio,
+              onUsarVisita: drtUi.usarCeboVisita,
+            }}
             onSeleccionarEstacion={estacionesUi.seleccionarEstacion}
             onCambiarCantidadAgregar={estacionesUi.setCantidadAgregar}
             onAgregarEstaciones={estacionesUi.agregarEstaciones}
-            onCopiarCeboATodas={estacionesUi.handleCopiarCeboATodas}
             onLayoutCuerpo={estacionesUi.onLayoutCuerpoEstaciones}
             onLayoutTarjeta={estacionesUi.onLayoutTarjetaEstacion}
           />
@@ -2074,6 +2135,12 @@ const styles = StyleSheet.create({
   },
   pasoCuerpo: {
     gap: TOKENS.esp.xs,
+  },
+  ayudaInsumo: {
+    ...fuente('400'),
+    fontSize: TOKENS.fs.cuerpo,
+    color: TOKENS.inkSoft,
+    marginTop: TOKENS.esp.xs,
   },
   cajaErrorPaso: {
     backgroundColor: TOKENS.rojoInk,

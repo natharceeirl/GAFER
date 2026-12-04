@@ -12,6 +12,7 @@ import {
   type TipoServicio,
 } from '@gafer/contracts';
 import { esFirmaDataUriValida } from './firma-svg';
+import type { DrtLocal } from './drt-visita';
 
 export type EstadoFormulario = 'BORRADOR' | 'ENVIADO_A_REVISION' | 'CERRADO';
 
@@ -78,6 +79,8 @@ export interface FormularioCampo {
   certificadoVencimiento?: string;
   estado: EstadoFormulario;
   guardados: EventoFormulario[];
+  /** Datos de la visita DRT que solo viven en el teléfono (cebo de la visita, cebo propio, totales corregidos). No se envía al cierre. */
+  drtLocal?: DrtLocal;
 }
 
 export const METODOS_APLICACION = [
@@ -165,6 +168,28 @@ export const CATALOGOS_CAMPO_DEFECTO: CatalogoCampoOpciones = {
     'Realizar limpieza previa a la próxima visita programada',
   ],
 };
+
+/** Hallazgo ofrecido en Diagnóstico con los servicios donde tiene sentido (`undefined` = todos). */
+export interface HallazgoCatalogo {
+  texto: string;
+  servicios?: readonly TipoServicio[];
+}
+
+export const HALLAZGOS_CATALOGO: readonly HallazgoCatalogo[] = [
+  { texto: 'Actividad de roedores en área perimetral', servicios: ['DRT'] },
+  { texto: 'Presencia de insectos rastreros en trastienda', servicios: ['DSS'] },
+  { texto: 'Excretas frescas en zócalos', servicios: ['DRT', 'DSS'] },
+  { texto: 'Fisuras o hendiduras en paredes' },
+  { texto: 'Residuos orgánicos acumulados' },
+  { texto: 'Sin incidencias / Inspección conforme' },
+];
+
+/** Hallazgos que se ofrecen para un tipo de servicio; los ya marcados se conservan para poder quitarlos. */
+export function hallazgosParaServicio(tipo: TipoServicio, marcados: readonly string[] = []): string[] {
+  const ofrecidos = HALLAZGOS_CATALOGO.filter((h) => !h.servicios || h.servicios.includes(tipo)).map((h) => h.texto);
+  const extras = HALLAZGOS_CATALOGO.map((h) => h.texto).filter((t) => marcados.includes(t) && !ofrecidos.includes(t));
+  return [...ofrecidos, ...extras];
+}
 
 export const INSUMOS_CATALOGO_SEMILLA: InsumoCatalogoItem[] = [
   {
@@ -549,14 +574,14 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
     errores.metodos = 'Seleccione al menos un método de aplicación empleado.';
   }
 
-  // Bloque 5: Condiciones ambientales
+  // Bloque 5: Condiciones ambientales (opcionales: lo que se escribe debe estar en rango)
   if (
-    !numeroEntre(f.temperatura, -20, 60) ||
-    !numeroEntre(f.humedad, 0, 100) ||
-    !numeroEntre(f.viento, 0, 200)
+    (!vacio(f.temperatura) && !numeroEntre(f.temperatura, -20, 60)) ||
+    (!vacio(f.humedad) && !numeroEntre(f.humedad, 0, 100)) ||
+    (!vacio(f.viento) && !numeroEntre(f.viento, 0, 200))
   ) {
     errores.condiciones =
-      'Registre temperatura (-20 a 60 °C), humedad (0 a 100 %) y velocidad del viento (0 a 200 km/h).';
+      'Revise las condiciones ambientales: temperatura (-20 a 60 °C), humedad (0 a 100 %) y viento (0 a 200 km/h).';
   }
 
   // Bloque 6: Diagnóstico y hallazgos
@@ -642,20 +667,15 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
     campos.metodos = 'Seleccione al menos un método de aplicación.';
   }
 
-  if (!numeroEntre(f.temperatura, -20, 60)) {
-    campos['condiciones.temperatura'] = vacio(f.temperatura)
-      ? 'Falta la temperatura.'
-      : 'Debe estar entre -20 y 60 °C.';
+  // Condiciones ambientales opcionales: solo se marca lo escrito fuera de rango.
+  if (!vacio(f.temperatura) && !numeroEntre(f.temperatura, -20, 60)) {
+    campos['condiciones.temperatura'] = 'Debe estar entre -20 y 60 °C.';
   }
-  if (!numeroEntre(f.humedad, 0, 100)) {
-    campos['condiciones.humedad'] = vacio(f.humedad)
-      ? 'Falta la humedad.'
-      : 'Debe estar entre 0 y 100 %.';
+  if (!vacio(f.humedad) && !numeroEntre(f.humedad, 0, 100)) {
+    campos['condiciones.humedad'] = 'Debe estar entre 0 y 100 %.';
   }
-  if (!numeroEntre(f.viento, 0, 200)) {
-    campos['condiciones.viento'] = vacio(f.viento)
-      ? 'Falta la velocidad del viento.'
-      : 'Debe estar entre 0 y 200 km/h.';
+  if (!vacio(f.viento) && !numeroEntre(f.viento, 0, 200)) {
+    campos['condiciones.viento'] = 'Debe estar entre 0 y 200 km/h.';
   }
 
   if (vacio(f.estadoGeneral)) {
@@ -733,8 +753,10 @@ export function cerrarFormulario(
     throw new Error(`El formulario no está completo para cerrarse: ${primerError}`);
   }
 
+  // Los datos locales de la visita DRT no viajan en el cierre.
+  const { drtLocal: _soloLocal, ...paraEnviar } = f;
   return {
-    ...f,
+    ...paraEnviar,
     estado: 'ENVIADO_A_REVISION',
     guardados: [
       ...f.guardados,

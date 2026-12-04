@@ -144,6 +144,13 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
   });
 
   describe('validarCierre (§4 - Validación por bloques)', () => {
+    it('el cierre no envía los datos locales de la visita DRT (drtLocal)', () => {
+      const f = { ...formularioCompleto(), drtLocal: { ceboVisita: { lote: 'L', segundoLote: false, lote2: '' }, ceboPropio: [1], resultadosManual: [] } };
+      const cerrado = cerrarFormulario(f, 'Marco Ponce', '2026-04-15T10:00:00.000Z');
+      expect('drtLocal' in cerrado).toBe(false);
+      expect(cerrado.estado).toBe('ENVIADO_A_REVISION');
+    });
+
     it('permite cerrar un formulario completo sin errores', () => {
       const errores = validarCierre(formularioCompleto());
       expect(errores).toEqual({});
@@ -152,7 +159,8 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
     it('bloquea el cierre de un formulario recién abierto e indica los bloques faltantes', () => {
       const errores = validarCierre(formularioBase());
       expect(errores.insumos).toBeDefined();
-      expect(errores.condiciones).toBeDefined();
+      // Las condiciones ambientales son opcionales: vacías no bloquean el cierre.
+      expect(errores.condiciones).toBeUndefined();
       expect(errores.diagnostico).toBeDefined();
       expect(errores.conformidad).toBeDefined();
       expect(errores.certificado).toBeDefined();
@@ -171,6 +179,12 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(validarCierre({ ...f, insumos: [{ ...f.insumos[0], cantidad: '0' }] }).insumos).toBeDefined();
       expect(validarCierre({ ...f, insumos: [{ ...f.insumos[0], zonas: '' }] }).insumos).toBeDefined();
       expect(validarCierre({ ...f, insumos: [{ ...f.insumos[0], vencimiento: '' }] }).insumos).toBeDefined();
+    });
+
+    it('las condiciones ambientales vacías no bloquean el cierre; lo escrito debe estar en rango', () => {
+      const f = formularioCompleto();
+      expect(validarCierre({ ...f, temperatura: '', humedad: '', viento: '' }).condiciones).toBeUndefined();
+      expect(validarCierre({ ...f, temperatura: '', humedad: '40', viento: '' }).condiciones).toBeUndefined();
     });
 
     it('valida rangos estrictos de condiciones ambientales', () => {

@@ -1,0 +1,215 @@
+import { describe, it, expect } from 'vitest';
+import type { ActaServicioDrtBorrador, ItemEstacionPlanilla } from '@gafer/contracts';
+import { crearEstacionDrt } from './estaciones-drt';
+import {
+  CEBO_VISITA_VACIO,
+  aplicarResultadosCalculados,
+  calcularResultadosDrt,
+  ceboParaEstacion,
+  ceboVisitaDesdeInsumos,
+  drtLocalDesdeActa,
+  estacionUsaCeboVisita,
+  normalizarDrtLocal,
+  propagarCeboVisita,
+  resumenCebo,
+  type CeboVisita,
+} from './drt-visita';
+import { hallazgosParaServicio } from './formulario-campo';
+
+const cebo = (extra: Partial<CeboVisita> = {}): CeboVisita => ({
+  ...CEBO_VISITA_VACIO,
+  tipoCebo: 'BLOQUE_10G',
+  cantidadGramos: 20,
+  lote: 'L-1',
+  vencimiento: '2027-05-01',
+  ...extra,
+});
+
+const estacion = (numero: number, extra: Partial<ItemEstacionPlanilla> = {}): ItemEstacionPlanilla => ({
+  ...crearEstacionDrt(numero),
+  ...extra,
+});
+
+describe('resultados DRT calculados desde las estaciones', () => {
+  it('cuenta cebos y trampas por separado, por estado, y salta las estaciones retiradas', () => {
+    const estaciones = [
+      estacion(1),
+      estacion(2, { estado: 'CON_CONSUMO', huboConsumo: true, porcentajeConsumo: 50, cantidadReposicion: 10 }),
+      estacion(3, { estado: 'CON_CONSUMO', huboConsumo: true, porcentajeConsumo: 25, cantidadReposicion: 0 }),
+      estacion(4, { estado: 'SIN_ACCESO' }),
+      estacion(5, { estado: 'EXTRAVIADA' }),
+      estacion(6, { tipoDispositivo: 'TRAMPA_GOMA' as never }),
+      estacion(7, { tipoDispositivo: 'TRAMPA_CAPTURA' as never, estado: 'CON_CONSUMO', huboConsumo: true }),
+      estacion(8, { retirada: true }),
+    ];
+    const r = calcularResultadosDrt(estaciones);
+    expect(r).toMatchObject({
+      totalEstaciones: 7,
+      sinActividad: 2,
+      conConsumo: 3,
+      sinAcceso: 1,
+      extraviadas: 1,
+      cebosInstalados: 5,
+      cebosConsumidos: 2,
+      cebosRepuestos: 1,
+      trampasInstaladas: 2,
+      trampasActivadas: 1,
+    });
+  });
+
+  it('sin estaciones todo es 0', () => {
+    expect(calcularResultadosDrt([])).toMatchObject({ cebosInstalados: 0, trampasInstaladas: 0, totalEstaciones: 0 });
+  });
+
+  it('el acta toma los totales calculados salvo los corregidos a mano', () => {
+    const acta = {
+      planillaEstaciones: [estacion(1), estacion(2, { estado: 'CON_CONSUMO', huboConsumo: true })],
+      cebosInstalados: 99,
+      cebosConsumidos: 7,
+    } as unknown as ActaServicioDrtBorrador;
+    const calculada = aplicarResultadosCalculados(acta, []);
+    expect(calculada.cebosInstalados).toBe(2);
+    expect(calculada.cebosConsumidos).toBe(1);
+    expect(calculada.trampasActivadas).toBe(0);
+
+    const conManual = aplicarResultadosCalculados(acta, ['cebosConsumidos']);
+    expect(conManual.cebosConsumidos).toBe(7);
+    expect(conManual.cebosInstalados).toBe(2);
+    // Sin cambios, devuelve el mismo objeto.
+    expect(aplicarResultadosCalculados(calculada, [])).toBe(calculada);
+  });
+});
+
+describe('cebo de la visita y estaciones', () => {
+  it('una estación nueva copia solo lo que la visita ya tiene', () => {
+    expect(ceboParaEstacion(undefined)).toEqual({});
+    expect(ceboParaEstacion(CEBO_VISITA_VACIO)).toEqual({});
+    expect(ceboParaEstacion(cebo())).toEqual({
+      tipoCebo: 'BLOQUE_10G',
+      cantidadGramos: 20,
+      lote: 'L-1',
+      vencimiento: '2027-05-01',
+    });
+  });
+
+  it('al cambiar el cebo de la visita se actualizan las estaciones sin cebo propio y no las demás', () => {
+    const anterior = cebo();
+    const nuevo = cebo({ lote: 'L-2', cantidadGramos: 30 });
+    const sigue = estacion(1, ceboParaEstacion(anterior));
+    const vacia = estacion(2);
+    const marcada = estacion(3, ceboParaEstacion(anterior));
+    const distinta = estacion(4, { ...ceboParaEstacion(anterior), lote: 'L-PROPIO' });
+    const trampa = estacion(5, { tipoDispositivo: 'TRAMPA_GOMA' as never });
+    const resultado = propagarCeboVisita([sigue, vacia, marcada, distinta, trampa], anterior, nuevo, [3]);
+    expect(resultado.map((e) => e.lote)).toEqual(['L-2', 'L-2', 'L-1', 'L-PROPIO', '']);
+    expect(resultado[0].cantidadGramos).toBe(30);
+    expect(resultado[4]).toBe(trampa);
+  });
+
+  it('al cambiar el peso base recalcula el consumo de una estación con consumo', () => {
+    const anterior = cebo();
+    const con = estacion(1, {
+      ...ceboParaEstacion(anterior),
+      estado: 'CON_CONSUMO',
+      huboConsumo: true,
+      porcentajeConsumo: 50,
+      consumoGramos: 10,
+    });
+    const [r] = propagarCeboVisita([con], anterior, cebo({ cantidadGramos: 40 }), []);
+    expect(r.consumoGramos).toBe(20);
+  });
+
+  it('sin cambios devuelve el mismo arreglo', () => {
+    const lista = [estacion(1, ceboParaEstacion(cebo()))];
+    expect(propagarCeboVisita(lista, cebo(), cebo(), [])).toBe(lista);
+  });
+
+  it('una estación sigue el cebo de la visita solo si coincide y no tiene marca propia', () => {
+    const c = cebo();
+    const e = estacion(1, ceboParaEstacion(c));
+    expect(estacionUsaCeboVisita(e, c, [])).toBe(true);
+    expect(estacionUsaCeboVisita(e, c, [1])).toBe(false);
+    expect(estacionUsaCeboVisita({ ...e, lote: 'otro' }, c, [])).toBe(false);
+  });
+
+  it('resume el cebo en una línea y omite lo que falta', () => {
+    const etiqueta = (t: string) => (t === 'BLOQUE_10G' ? 'Bloque 10g' : t);
+    expect(resumenCebo(cebo(), etiqueta)).toBe('Bloque 10g · 20 g · Lote L-1 · vence 05/2027');
+    expect(resumenCebo(CEBO_VISITA_VACIO, etiqueta)).toBe('sin datos todavía');
+  });
+});
+
+describe('datos locales de la visita en el borrador', () => {
+  it('un borrador viejo (sin datos) o con basura abre con los valores por defecto', () => {
+    expect(normalizarDrtLocal(undefined)).toEqual({ ceboVisita: CEBO_VISITA_VACIO, ceboPropio: [], resultadosManual: [] });
+    const raro = normalizarDrtLocal({ ceboVisita: { tipoCebo: 'X', lote: 5 }, ceboPropio: ['a', 2], resultadosManual: ['cebosInstalados', 'nada'] });
+    expect(raro.ceboVisita.tipoCebo).toBeUndefined();
+    expect(raro.ceboVisita.lote).toBe('');
+    expect(raro.ceboPropio).toEqual([2]);
+    expect(raro.resultadosManual).toEqual(['cebosInstalados']);
+  });
+
+  it('se restaura lo guardado', () => {
+    const guardado = { ceboVisita: cebo({ segundoLote: true, lote2: 'L-9' }), ceboPropio: [3], resultadosManual: ['cebosRepuestos'] };
+    expect(normalizarDrtLocal(JSON.parse(JSON.stringify(guardado)))).toEqual(guardado);
+  });
+
+  it('desde un acta anterior toma el cebo de las estaciones y marca como propias las que difieren', () => {
+    const acta = {
+      tipoCebo: 'PELLETS',
+      planillaEstaciones: [
+        estacion(1, { tipoCebo: 'PELLETS', cantidadGramos: 10, lote: 'A', vencimiento: '2027-01-01' }),
+        estacion(2, { tipoCebo: 'PELLETS', cantidadGramos: 10, lote: 'A', vencimiento: '2027-01-01' }),
+        estacion(3, { tipoCebo: 'PELLETS', cantidadGramos: 10, lote: 'B', vencimiento: '2027-01-01' }),
+        estacion(4),
+      ],
+    } as unknown as ActaServicioDrtBorrador;
+    const local = drtLocalDesdeActa(acta);
+    expect(local.ceboVisita).toMatchObject({ tipoCebo: 'PELLETS', cantidadGramos: 10, lote: 'A', vencimiento: '2027-01-01' });
+    expect(local.ceboPropio).toEqual([3]);
+  });
+
+  it('prellena desde el insumo raticida autorizado si trae datos y deja vacío si no', () => {
+    expect(ceboVisitaDesdeInsumos(undefined)).toEqual(CEBO_VISITA_VACIO);
+    expect(ceboVisitaDesdeInsumos(['uuid-solo-id'])).toEqual(CEBO_VISITA_VACIO);
+    expect(ceboVisitaDesdeInsumos([{ insumoId: 'x', nombreComercial: 'Cipermetrina 25', principioActivo: 'Cipermetrina' }])).toEqual(
+      CEBO_VISITA_VACIO,
+    );
+    const sinDatos = ceboVisitaDesdeInsumos([
+      { insumoId: 'x', nombreComercial: 'DemoRaticida Bloque B', principioActivo: 'Brodifacoum' },
+    ]);
+    expect(sinDatos).toEqual(CEBO_VISITA_VACIO);
+    const conDatos = ceboVisitaDesdeInsumos([
+      {
+        insumoId: 'x',
+        nombreComercial: 'DemoRaticida Bloque B',
+        principioActivo: 'Brodifacoum',
+        dosisReferencial: '1 bloque 10 g (20 g) por estación',
+        lote: 'L-CAT',
+        vencimiento: '2027-08-31',
+        presentacion: 'BLOQUE',
+      } as never,
+    ]);
+    expect(conDatos).toMatchObject({ tipoCebo: 'BLOQUE_10G', cantidadGramos: 20, lote: 'L-CAT', vencimiento: '2027-08-31' });
+  });
+});
+
+describe('hallazgos por tipo de servicio', () => {
+  it('un DRT no ofrece hallazgos de insectos; un DSS no ofrece los de roedores', () => {
+    const drt = hallazgosParaServicio('DRT');
+    expect(drt).toContain('Actividad de roedores en área perimetral');
+    expect(drt.some((h) => /insectos/i.test(h))).toBe(false);
+    const dss = hallazgosParaServicio('DSS');
+    expect(dss).toContain('Presencia de insectos rastreros en trastienda');
+    expect(dss.some((h) => /roedores/i.test(h))).toBe(false);
+    // Los hallazgos generales se ofrecen siempre.
+    expect(drt).toContain('Sin incidencias / Inspección conforme');
+    expect(hallazgosParaServicio('LRA')).toContain('Residuos orgánicos acumulados');
+  });
+
+  it('conserva un hallazgo ya marcado aunque no corresponda, para poder quitarlo', () => {
+    expect(hallazgosParaServicio('DRT', ['Presencia de insectos rastreros en trastienda'])).toContain(
+      'Presencia de insectos rastreros en trastienda',
+    );
+  });
+});

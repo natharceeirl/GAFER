@@ -30,11 +30,24 @@ export interface PasoEstacionesDrtProps {
   /** Mapa Murino del proyecto; sin él solo existe la vista Lista. */
   mapa?: Omit<MapaPlanoPanelProps, 'estaciones' | 'bloqueada' | 'estacionSeleccionada' | 'onSeleccionarEstacion'>;
   accionesEstacion: AccionesEstacion;
-  onTogglePrimeraVisita: (esPrimera: boolean) => void;
+  /**
+   * Cebo de la visita (flujo unificado): las estaciones de cebo lo muestran colapsado. Sin él (acta DRT anterior)
+   * cada estación pide su cebo completo.
+   */
+  ceboVisita?: {
+    resumen: string;
+    propias: readonly number[];
+    coincide: (est: ItemEstacionPlanilla) => boolean;
+    onMarcarPropio: (numero: number) => void;
+    onUsarVisita: (numero: number) => void;
+  };
+  /** Solo en el acta DRT anterior: en el flujo unificado la primera visita se deriva de la Actividad. */
+  onTogglePrimeraVisita?: (esPrimera: boolean) => void;
   onSeleccionarEstacion: (numero: number) => void;
   onCambiarCantidadAgregar: (cantidad: number) => void;
   onAgregarEstaciones: (cantidad: number) => void;
-  onCopiarCeboATodas: () => void;
+  /** Solo en el acta DRT anterior; el flujo unificado usa el cebo de la visita. */
+  onCopiarCeboATodas?: () => void;
   onLayoutCuerpo: (y: number) => void;
   onLayoutTarjeta: (y: number) => void;
 }
@@ -54,6 +67,7 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
   cantidadAgregar,
   mapa,
   accionesEstacion,
+  ceboVisita,
   onTogglePrimeraVisita,
   onSeleccionarEstacion,
   onCambiarCantidadAgregar,
@@ -71,8 +85,10 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
       onLayoutCuerpo(e.nativeEvent.layout.y);
     }}
   >
-    {/* Selector de Primera Visita (Instalación Inicial) */}
+    {/* Selector de Primera Visita (solo acta DRT anterior): en el flujo unificado la deriva la Actividad */}
+    {onTogglePrimeraVisita || primeraVisita ? (
     <View style={styles.contenedorPrimeraVisita}>
+      {onTogglePrimeraVisita ? (
       <View style={styles.filaPrimeraVisita}>
         <Text style={styles.etiquetaPrimeraVisita}>Tipo de visita:</Text>
         <View style={styles.chipsContenedorCompacto}>
@@ -86,7 +102,7 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
               !primeraVisita && styles.chipCompactoActivoVerde,
               bloqueada && styles.controlBloqueado,
             ]}
-            onPress={() => onTogglePrimeraVisita(false)}
+            onPress={() => onTogglePrimeraVisita?.(false)}
           >
             <Text
               style={[
@@ -107,7 +123,7 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
               primeraVisita && styles.chipCompactoActivoVerde,
               bloqueada && styles.controlBloqueado,
             ]}
-            onPress={() => onTogglePrimeraVisita(true)}
+            onPress={() => onTogglePrimeraVisita?.(true)}
           >
             <Text
               style={[
@@ -120,16 +136,19 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
           </TouchableOpacity>
         </View>
       </View>
+      ) : null}
 
       {primeraVisita ? (
         <View style={styles.bannerPrimeraVisita}>
           <Text style={styles.bannerPrimeraVisitaTexto}>
-            Modo instalación inicial: se instalan estaciones y se registra cebo, lote, vencimiento y
-            estado físico. No se evalúa consumo.
+            {ceboVisita
+              ? 'Visita de instalación: cada estación de cebo nueva usa el cebo de la visita. Solo falta el estado físico. No se evalúa consumo.'
+              : 'Modo instalación inicial: se instalan estaciones y se registra cebo, lote, vencimiento y estado físico. No se evalúa consumo.'}
           </Text>
         </View>
       ) : null}
     </View>
+    ) : null}
 
     {mapa ? (
       <View style={styles.filaPrimeraVisita} accessibilityRole="tablist">
@@ -193,6 +212,16 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
           planos={planos}
           planosDesactualizados={planosDesactualizados}
           acciones={accionesEstacion}
+          ceboVisita={
+            ceboVisita
+              ? {
+                  resumen: ceboVisita.resumen,
+                  onMarcarPropio: ceboVisita.onMarcarPropio,
+                  onUsarVisita: ceboVisita.onUsarVisita,
+                  propio: !ceboVisita.coincide(estacionActiva) || ceboVisita.propias.includes(estacionActiva.numero),
+                }
+              : undefined
+          }
         />
       </View>
     ) : null}
@@ -220,7 +249,7 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
           ＋ Agregar {cantidadAgregar === 1 ? '1 estación' : `${cantidadAgregar} estaciones`}
         </Text>
       </TouchableOpacity>
-      {estaciones.length > 0 ? (
+      {estaciones.length > 0 && onCopiarCeboATodas ? (
         <View>
           <TouchableOpacity
             testID="boton-replicar-cebo"
