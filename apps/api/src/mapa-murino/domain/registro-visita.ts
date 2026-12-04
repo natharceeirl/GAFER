@@ -1,3 +1,4 @@
+import { faltantesCeboDe, resolverTipoDispositivo, tipoEstacionDe } from '@gafer/contracts';
 import type { CargoPersonal, EstacionVisitaEntrada } from '@gafer/contracts';
 import { EstacionEnMapa, EventoEstacion, LIMITES_MAPA, Punto } from './mapa';
 
@@ -50,7 +51,8 @@ const mismoPunto = (a: Punto, b: Punto) => a.x === b.x && a.y === b.y;
  * contra el estado en que quedó el plano en la visita anterior (`previo`):
  *  - hasta 100 estaciones por plano, sin ids ni números repetidos;
  *  - la visita de instalación no inspecciona (el aura se evalúa desde la siguiente) ni reubica;
- *  - una estación ya instalada se inspecciona en cada visita y conserva número y tipo;
+ *  - una estación ya instalada se inspecciona en cada visita y conserva su número; su tipo de dispositivo puede cambiar
+ *    (GAF-102: el técnico lo corrige o cambia el dispositivo) y se guarda con la visita;
  *  - cambiar de lugar exige marcar `reubicada`; el servidor guarda de dónde vino;
  *  - una estación que no figura se considera retirada.
  */
@@ -79,6 +81,9 @@ export function construirEventos(
 
   return entradas.map((e): EventoEstacion => {
     const anterior = previas.get(e.estacionId);
+    // Siempre hay tipo: `tipoEstacion` es obligatorio en la entrada.
+    const tipoDispositivo = resolverTipoDispositivo(e, anterior?.estacion.tipoDispositivo)!;
+    const tipos = { tipoDispositivo, tipoEstacion: tipoEstacionDe(tipoDispositivo) };
 
     if (e.instalada) {
       if (anterior) throw new ReglaMapaError(`La estación ${e.numero} ya está instalada en el plano`);
@@ -88,7 +93,7 @@ export function construirEventos(
         estacionId: e.estacionId,
         numero: e.numero,
         planoId,
-        tipoEstacion: e.tipoEstacion,
+        ...tipos,
         posicion: e.posicion,
         instalada: true,
         reubicadaDesde: null,
@@ -98,8 +103,11 @@ export function construirEventos(
 
     if (!anterior) throw new ReglaMapaError(`La estación ${e.numero} no está instalada en el plano: márquela como instalada`);
     if (!e.inspeccion) throw new ReglaMapaError(`La estación ${e.numero} debe registrar la inspección de la visita`);
+    const faltaCebo = faltantesCeboDe(tipoDispositivo, e.inspeccion);
+    if (faltaCebo.length > 0) {
+      throw new ReglaMapaError(`La estación ${e.numero} es de cebo raticida: faltan ${faltaCebo.join(', ')}`);
+    }
     if (anterior.estacion.numero !== e.numero) throw new ReglaMapaError(`La estación ${e.estacionId} no puede cambiar de número`);
-    if (anterior.estacion.tipoEstacion !== e.tipoEstacion) throw new ReglaMapaError(`La estación ${e.numero} no puede cambiar de tipo`);
 
     const seMovio = !mismoPunto(anterior.posicion, e.posicion);
     if (e.reubicada && !seMovio) throw new ReglaMapaError(`La estación ${e.numero} está marcada como reubicada pero queda en la misma posición`);
@@ -109,7 +117,7 @@ export function construirEventos(
       estacionId: e.estacionId,
       numero: e.numero,
       planoId,
-      tipoEstacion: e.tipoEstacion,
+      ...tipos,
       posicion: e.posicion,
       instalada: false,
       reubicadaDesde: e.reubicada ? anterior.posicion : null,

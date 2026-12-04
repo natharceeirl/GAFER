@@ -16,7 +16,7 @@ import {
   type PuntoNormalizado,
   type VistaMapa,
 } from '../../model/mapa-geometria';
-import { COLOR_ICONO, crearPictureMarcadores, RADIO_ICONO } from './mapa-dibujo';
+import { colorRellenoMarcador, crearPictureMarcadores, RADIO_ICONO } from './mapa-dibujo';
 
 type Temporizador = number;
 
@@ -82,9 +82,7 @@ export const MapaPlanoCanvas: React.FC<MapaPlanoCanvasProps> = ({
     { translateY: ty.value },
     { scale: escala.value },
   ]);
-  const fantasmaRectX = useDerivedValue(() => fantasmaX.value - RADIO_ICONO);
-  const fantasmaRectY = useDerivedValue(() => fantasmaY.value - RADIO_ICONO);
-
+    
   // La vista vigente vive también en un ref: los gestos la leen sin tocar valores compartidos durante el render.
   const vistaRef = useRef<VistaMapa>(VISTA_INICIAL);
   const aplicarVista = (v: VistaMapa) => {
@@ -243,22 +241,10 @@ export const MapaPlanoCanvas: React.FC<MapaPlanoCanvasProps> = ({
               <SkiaImage image={imagen} x={rect.x} y={rect.y} width={rect.ancho} height={rect.alto} fit="fill" />
             ) : null}
             {picture ? <Picture picture={picture} /> : null}
-            {fantasma && fantasma.tipoEstacion === 'CEBO_RATICIDA' ? (
+            {fantasma ? (
               <Group>
                 <Circle cx={fantasmaX} cy={fantasmaY} r={RADIO_ICONO + 8} color="rgba(255, 212, 0, 0.55)" />
-                <Circle cx={fantasmaX} cy={fantasmaY} r={RADIO_ICONO} color={COLOR_ICONO[fantasma.colorIcono]} />
-              </Group>
-            ) : null}
-            {fantasma && fantasma.tipoEstacion !== 'CEBO_RATICIDA' ? (
-              <Group>
-                <Circle cx={fantasmaX} cy={fantasmaY} r={RADIO_ICONO + 8} color="rgba(255, 212, 0, 0.55)" />
-                <Rect
-                  x={fantasmaRectX}
-                  y={fantasmaRectY}
-                  width={2 * RADIO_ICONO}
-                  height={2 * RADIO_ICONO}
-                  color={COLOR_ICONO[fantasma.colorIcono]}
-                />
+                <Circle cx={fantasmaX} cy={fantasmaY} r={RADIO_ICONO} color={colorRellenoMarcador(fantasma)} />
               </Group>
             ) : null}
           </Group>

@@ -1,7 +1,8 @@
-import type { Estacion } from '@gafer/contracts';
+import type { ReactNode } from 'react';
+import type { ColorAura } from '@gafer/contracts';
 import './station-tag.css';
 
-const AURA_A_CLASE: Record<Estacion['colorAura'], string> = {
+const AURA_A_CLASE: Record<ColorAura, string> = {
   SIN_COLOR: 'station-tag--sin-color',
   VERDE: 'station-tag--verde',
   AMARILLO: 'station-tag--amarillo',
@@ -10,25 +11,25 @@ const AURA_A_CLASE: Record<Estacion['colorAura'], string> = {
 };
 
 interface StationTagProps {
-  estacion: Estacion;
+  /** Marcador de la estación (lo dibuja la feature: forma, colores y número). */
+  icono: ReactNode;
+  /** Texto corto bajo el marcador: tipo y estado de la estación. */
+  etiqueta: string;
+  /** Aura de tendencia; `null` cuando la capa del aura está desactivada (tarjeta neutra). */
+  aura: ColorAura | null;
 }
 
 /**
- * La estación de campo, como la etiqueta física numerada de un
- * cebadero: el ícono es el estado de la última visita (VERDE/ROJO),
- * el aura de tendencia inunda toda la tarjeta en un color sólido —
- * nunca un acento tenue — para que una escalada se note sin leer texto.
+ * La estación de campo, como la etiqueta física numerada de un cebadero. Con el aura activada, su nivel inunda toda la
+ * tarjeta en un color sólido —nunca un acento tenue— para que una escalada se note sin leer texto.
  */
-export function StationTag({ estacion }: StationTagProps) {
-  const formaClase = estacion.tipoEstacion === 'CEBO_RATICIDA' ? '' : ' station-tag__icono--cuadrado';
-
+export function StationTag({ icono, etiqueta, aura }: StationTagProps) {
   return (
-    <div className={`station-tag ${AURA_A_CLASE[estacion.colorAura]}`}>
-      <span className={`station-tag__icono station-tag__icono--${estacion.colorIcono.toLowerCase()}${formaClase}`}>
-        {estacion.numero}
-      </span>
+    <div className={`station-tag ${AURA_A_CLASE[aura ?? 'SIN_COLOR']}`}>
+      <span className="station-tag__icono">{icono}</span>
       <span className="station-tag__label">
-        {estacion.colorAura === 'SIN_COLOR' ? 'sin tendencia' : `aura ${estacion.colorAura.toLowerCase()}`}
+        {etiqueta}
+        {aura ? <small className="station-tag__aura">{aura === 'SIN_COLOR' ? 'sin tendencia' : `aura ${aura.toLowerCase()}`}</small> : null}
       </span>
     </div>
   );

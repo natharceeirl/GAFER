@@ -5,9 +5,9 @@ import {
   TipoCeboDrtSchema,
   TipoTrampaDrtSchema,
   EspecieRoedorDrtSchema,
-  EstadoEstacionPlanillaSchema,
   ItemEstacionPlanillaSchema,
 } from './drt';
+import { EstadoEstacionPlanillaSchema } from './inspeccion';
 
 describe('Contrato ActaServicioDrt (GAF-103)', () => {
   it('valida un acta completa con las 8 secciones oficiales', () => {
@@ -251,5 +251,12 @@ describe('Contrato ActaServicioDrt (GAF-103)', () => {
     expect(EspecieRoedorDrtSchema.options).toEqual(['R_RATTUS', 'R_NORVEGICUS', 'MUS_MUSCULUS']);
     expect(EstadoEstacionPlanillaSchema.options).toContain('SIN_ACCESO');
     expect(EstadoEstacionPlanillaSchema.options).toContain('EXTRAVIADA');
+  });
+
+  it('GAF-102: la estación de la planilla lleva el tipo de dispositivo que elige el técnico (opcional)', () => {
+    const item = { numero: 1, estado: 'SIN_ACTIVIDAD' };
+    expect(ItemEstacionPlanillaSchema.safeParse({ ...item, tipoDispositivo: 'TRAMPA_CAPTURA' }).success).toBe(true);
+    expect(ItemEstacionPlanillaSchema.safeParse(item).success).toBe(true);
+    expect(ItemEstacionPlanillaSchema.safeParse({ ...item, tipoDispositivo: 'TRAMPA_SIN_ESPECIFICAR' }).success).toBe(false);
   });
 });

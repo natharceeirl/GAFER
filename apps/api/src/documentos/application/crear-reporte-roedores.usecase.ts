@@ -27,9 +27,23 @@ export class CrearReporteRoedoresUseCase {
     @Inject(TRANSACCION) private readonly transaccion: TransaccionPort,
   ) {}
 
-  async ejecutar(proyectoId: string, visitaId: string | undefined, actor: ActorDocumento): Promise<{ documento: Documento; reporte: ReporteRoedores }> {
+  /**
+   * GAF-102: el reporte dibuja la leyenda de GAFER (tipo de dispositivo y estado en la visita) y, salvo que se pida
+   * `incluirAura: false`, también el aura. La elección queda congelada con los datos.
+   */
+  async ejecutar(
+    proyectoId: string,
+    visitaId: string | undefined,
+    actor: ActorDocumento,
+    opciones: { incluirAura?: boolean } = {},
+  ): Promise<{ documento: Documento; reporte: ReporteRoedores }> {
     // Se arma antes de abrir la transacción: si el mapa no tiene datos no se consume número.
-    const { clienteId, reporte } = await this.origen.armar(proyectoId, visitaId);
+    const armado = await this.origen.armar(proyectoId, visitaId);
+    const clienteId = armado.clienteId;
+    const reporte: ReporteRoedores = {
+      ...armado.reporte,
+      presentacion: { marcador: 'TIPO_Y_ESTADO', aura: opciones.incluirAura ?? true },
+    };
     const documento = await this.transaccion.ejecutar(async (contexto) => {
       const creado = await this.crear.crearEnTransaccion(
         contexto,

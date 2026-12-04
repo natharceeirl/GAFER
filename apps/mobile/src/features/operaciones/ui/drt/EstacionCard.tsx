@@ -6,11 +6,13 @@ import type {
   ItemEstacionPlanilla,
   PorcentajeConsumo,
   TipoCeboDrt,
+  TipoDispositivoElegible,
 } from '@gafer/contracts';
+import { LEYENDA_TIPO_DISPOSITIVO, TIPOS_DISPOSITIVO } from '@gafer/contracts';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
 import { ChipGroup, Field, OpcionChip, SelectorFecha, StatusBadge } from '../../../../shared/ui';
-import { erroresPorCampoEstacion } from '../../model/estaciones-drt';
+import { erroresPorCampoEstacion, esTrampa, tipoDispositivoEnPlanilla } from '../../model/estaciones-drt';
 import type { EstacionMapa } from '../../model/mapa-estaciones';
 import { CampoDecimal } from './CampoDecimal';
 
@@ -30,6 +32,8 @@ export interface AccionesEstacion {
   cambiarRepuesto: (numero: number, gramos: number) => void;
   cambiarNota: (numero: number, texto: string) => void;
   cambiarPlano: (est: ItemEstacionPlanilla, planoId: string | undefined) => void;
+  /** GAF-102: elige el tipo de dispositivo (cebo raticida o una de las trampas) y deja coherente `tipoEstacion`. */
+  cambiarTipoDispositivo: (numero: number, tipo: TipoDispositivoElegible) => void;
 }
 
 export interface PlanoOpcion {
@@ -57,12 +61,14 @@ export interface EstacionCardProps {
   acciones: AccionesEstacion;
 }
 
-const OPCIONES_ESTADO: OpcionChip<EstadoEstacionPlanilla>[] = [
-  { valor: 'SIN_ACTIVIDAD', etiqueta: 'Intacta (sin consumo)' },
-  { valor: 'CON_CONSUMO', etiqueta: 'Con consumo' },
+const opcionesEstado = (trampa: boolean): OpcionChip<EstadoEstacionPlanilla>[] => [
+  { valor: 'SIN_ACTIVIDAD', etiqueta: trampa ? 'Sin captura' : 'Intacta (sin consumo)' },
+  { valor: 'CON_CONSUMO', etiqueta: trampa ? 'Con captura' : 'Con consumo' },
   { valor: 'SIN_ACCESO', etiqueta: 'Sin acceso' },
   { valor: 'EXTRAVIADA', etiqueta: 'Extraviada' },
 ];
+const OPCIONES_ESTADO_CEBO = opcionesEstado(false);
+const OPCIONES_ESTADO_TRAMPA = opcionesEstado(true);
 
 type PorcentajeTexto = '25' | '50' | '75' | '100';
 const OPCIONES_PORCENTAJE: OpcionChip<PorcentajeTexto>[] = [
@@ -77,11 +83,11 @@ const OPCIONES_ESTADO_FISICO: OpcionChip<EstadoFisicoEstacion>[] = [
   { valor: 'MALAS_CONDICIONES', etiqueta: 'Malas condiciones' },
 ];
 
-type TipoEstacionOpcion = 'CEBO_RATICIDA' | 'TRAMPA_MECANICA';
-const OPCIONES_TIPO_ESTACION: OpcionChip<TipoEstacionOpcion>[] = [
-  { valor: 'CEBO_RATICIDA', etiqueta: 'Cebo raticida' },
-  { valor: 'TRAMPA_MECANICA', etiqueta: 'Trampa mecánica' },
-];
+/** Los 4 tipos de dispositivo con el texto de la leyenda de GAFER ("Cebo raticida", "Trampa de goma", ...). */
+const OPCIONES_TIPO_DISPOSITIVO: OpcionChip<TipoDispositivoElegible>[] = TIPOS_DISPOSITIVO.map((tipo) => ({
+  valor: tipo,
+  etiqueta: LEYENDA_TIPO_DISPOSITIVO[tipo].texto,
+}));
 
 function etiquetaObservacion(est: ItemEstacionPlanilla): string {
   if (est.estadoFisico === 'MALAS_CONDICIONES') return 'Detalle del daño físico (obligatorio)';
@@ -111,7 +117,10 @@ export const EstacionCard = React.memo(function EstacionCard({
     () => planos.map((p) => ({ valor: p.id, etiqueta: p.nombre })),
     [planos],
   );
-  const consumo = est.estado === 'CON_CONSUMO';
+  // GAF-102: el tipo de dispositivo decide qué datos se piden (una trampa registra captura, no consumo de cebo).
+  const tipoDispositivo = tipoDispositivoEnPlanilla(est);
+  const trampa = esTrampa(est);
+  const consumo = est.estado === 'CON_CONSUMO' && !trampa;
   const pedirObservacion =
     est.estadoFisico === 'MALAS_CONDICIONES' ||
     est.estado === 'SIN_ACCESO' ||
@@ -144,11 +153,27 @@ export const EstacionCard = React.memo(function EstacionCard({
         </Text>
       ))}
 
+      <Field etiqueta="Tipo de dispositivo">
+        <ChipGroup
+          opciones={OPCIONES_TIPO_DISPOSITIVO}
+          valor={tipoDispositivo}
+          onCambio={(tipo) => acciones.cambiarTipoDispositivo(n, tipo)}
+          accesibleEtiqueta="Tipo de dispositivo"
+          testIDPrefix={`chip-estacion-dispositivo-${n}`}
+          deshabilitado={bloqueada}
+        />
+      </Field>
+      {tipoDispositivo === undefined ? (
+        <Text testID={`pista-dispositivo-sin-especificar-${n}`} style={styles.pista}>
+          Registrada como trampa sin especificar: elija el tipo de trampa.
+        </Text>
+      ) : null}
+
       {!esPrimera ? (
         <View>
           <Field etiqueta="Estado de la estación" error={erroresCampos.estado}>
             <ChipGroup
-              opciones={OPCIONES_ESTADO}
+              opciones={trampa ? OPCIONES_ESTADO_TRAMPA : OPCIONES_ESTADO_CEBO}
               valor={est.estado}
               onCambio={(estado) => acciones.cambiarEstado(n, estado)}
               accesibleEtiqueta="Estado de la estación"
@@ -208,60 +233,67 @@ export const EstacionCard = React.memo(function EstacionCard({
       ) : (
         <View style={styles.bannerInstalacion}>
           <Text style={styles.bannerInstalacionTexto}>
-            Instalación inicial: cebo instalado al 100%. No se evalúa consumo.
+            {trampa
+              ? 'Instalación inicial: trampa colocada. No se evalúa captura.'
+              : 'Instalación inicial: cebo instalado al 100%. No se evalúa consumo.'}
           </Text>
         </View>
       )}
 
-      <Field etiqueta="Formulación de cebo" error={erroresCampos.tipoCebo}>
+      <Field etiqueta={trampa ? 'Atrayente (opcional)' : 'Formulación de cebo'} error={erroresCampos.tipoCebo}>
         <ChipGroup
           opciones={opcionesCebo as OpcionChip<TipoCeboDrt>[]}
           valor={est.tipoCebo as TipoCeboDrt | undefined}
-          onCambio={(tc) => acciones.cambiarDato(n, 'tipoCebo', tc)}
-          accesibleEtiqueta="Formulación de cebo"
+          // En una trampa el atrayente es opcional: elegir de nuevo el mismo lo quita.
+          onCambio={(tc) => acciones.cambiarDato(n, 'tipoCebo', trampa && est.tipoCebo === tc ? undefined : tc)}
+          accesibleEtiqueta={trampa ? 'Atrayente de la trampa' : 'Formulación de cebo'}
           testIDPrefix={`chip-cebo-estacion-${n}`}
           deshabilitado={bloqueada}
         />
       </Field>
-      <View style={styles.fila}>
-        <View style={styles.columna}>
-          <Field etiqueta="Gramos base" error={erroresCampos.cantidadGramos}>
-            <CampoDecimal
-              testID={`input-gramos-base-estacion-${n}`}
-              style={estiloInput}
-              editable={!bloqueada}
-              valor={est.cantidadGramos}
-              vacioComo={0}
-              placeholder="Ej. 20"
-              placeholderTextColor={TOKENS.placeholder}
-              onCambio={(g) => acciones.cambiarGramosBase(n, g ?? 0)}
-            />
-          </Field>
+      {trampa ? null : (
+        <View>
+          <View style={styles.fila}>
+            <View style={styles.columna}>
+              <Field etiqueta="Gramos base" error={erroresCampos.cantidadGramos}>
+                <CampoDecimal
+                  testID={`input-gramos-base-estacion-${n}`}
+                  style={estiloInput}
+                  editable={!bloqueada}
+                  valor={est.cantidadGramos}
+                  vacioComo={0}
+                  placeholder="Ej. 20"
+                  placeholderTextColor={TOKENS.placeholder}
+                  onCambio={(g) => acciones.cambiarGramosBase(n, g ?? 0)}
+                />
+              </Field>
+            </View>
+            <View style={styles.columna}>
+              <Field etiqueta="Lote" error={erroresCampos.lote}>
+                <TextInput
+                  testID={`input-lote-estacion-${n}`}
+                  style={estiloInput}
+                  editable={!bloqueada}
+                  value={est.lote || ''}
+                  placeholder="Ej. L-2026-01"
+                  placeholderTextColor={TOKENS.placeholder}
+                  onChangeText={(t) => acciones.cambiarDato(n, 'lote', t)}
+                />
+              </Field>
+            </View>
+          </View>
+          <SelectorFecha
+            testID={`selector-vencimiento-${n}`}
+            label="Vencimiento del cebo"
+            valor={est.vencimiento}
+            error={erroresCampos.vencimiento}
+            mostrarHoy={false}
+            deshabilitado={bloqueada}
+            onCambio={(f) => acciones.cambiarDato(n, 'vencimiento', f)}
+            onQuitar={() => acciones.cambiarDato(n, 'vencimiento', undefined)}
+          />
         </View>
-        <View style={styles.columna}>
-          <Field etiqueta="Lote" error={erroresCampos.lote}>
-            <TextInput
-              testID={`input-lote-estacion-${n}`}
-              style={estiloInput}
-              editable={!bloqueada}
-              value={est.lote || ''}
-              placeholder="Ej. L-2026-01"
-              placeholderTextColor={TOKENS.placeholder}
-              onChangeText={(t) => acciones.cambiarDato(n, 'lote', t)}
-            />
-          </Field>
-        </View>
-      </View>
-      <SelectorFecha
-        testID={`selector-vencimiento-${n}`}
-        label="Vencimiento del cebo"
-        valor={est.vencimiento}
-        error={erroresCampos.vencimiento}
-        mostrarHoy={false}
-        deshabilitado={bloqueada}
-        onCambio={(f) => acciones.cambiarDato(n, 'vencimiento', f)}
-        onQuitar={() => acciones.cambiarDato(n, 'vencimiento', undefined)}
-      />
+      )}
 
       <Field etiqueta="Estado físico de la estación" error={erroresCampos.estadoFisico}>
         <ChipGroup
@@ -270,17 +302,6 @@ export const EstacionCard = React.memo(function EstacionCard({
           onCambio={(ef) => acciones.cambiarEstadoFisico(n, ef)}
           accesibleEtiqueta="Estado físico de la estación"
           testIDPrefix={`chip-estado-fisico-estacion-${n}`}
-          deshabilitado={bloqueada}
-        />
-      </Field>
-
-      <Field etiqueta="Tipo de estación" error={erroresCampos.tipoEstacion}>
-        <ChipGroup
-          opciones={OPCIONES_TIPO_ESTACION}
-          valor={est.tipoEstacion}
-          onCambio={(tipo) => acciones.cambiarDato(n, 'tipoEstacion', tipo)}
-          accesibleEtiqueta="Tipo de estación"
-          testIDPrefix={`chip-estacion-tipo-${n}`}
           deshabilitado={bloqueada}
         />
       </Field>

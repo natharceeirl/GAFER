@@ -4,10 +4,13 @@ import type {
   ImagenDelPlano,
   ItemEstacionPlanilla,
   MapaVisita,
+  EstadoVisitaEstacion,
   PosicionEnImagen,
+  TipoDispositivo,
   TipoEstacion,
 } from '@gafer/contracts';
-import { LIMITES_MAPA } from '@gafer/contracts';
+import { estadoVisitaDe, LIMITES_MAPA, tipoDispositivoDeEstacion } from '@gafer/contracts';
+import { tipoDispositivoEnPlanilla } from './estaciones-drt';
 
 /**
  * Estación del borrador con lo que el mapa agrega: dónde quedó sobre la imagen del plano (0 a 1), el id que el
@@ -27,6 +30,9 @@ export interface EstacionServidor {
   tipoEstacion: TipoEstacion;
   colorIcono: ColorIcono;
   colorAura: ColorAura;
+  /** GAF-102: tipo de dispositivo y estado en la visita que calcula el servidor (leyenda de GAFER). */
+  tipoDispositivo: TipoDispositivo;
+  estadoVisita?: EstadoVisitaEstacion;
   posicion: PosicionEnImagen | null;
 }
 
@@ -36,6 +42,10 @@ export interface MarcadorMapa {
   posicion: PosicionEnImagen;
   colorIcono: ColorIcono;
   colorAura: ColorAura;
+  /** GAF-102: tipo de dispositivo (triángulo del marcador). */
+  tipoDispositivo: TipoDispositivo;
+  /** GAF-102: estado en la visita (relleno del círculo). Sin él se usa `colorIcono`, como antes. */
+  estadoVisita?: EstadoVisitaEstacion;
   /** true si la estación ya está en el borrador de esta visita. */
   enBorrador: boolean;
   reubicada: boolean;
@@ -62,6 +72,8 @@ export function construirEstacionesServidor(
       tipoEstacion: e.estacion.tipoEstacion,
       colorIcono: e.estacion.colorIcono,
       colorAura: e.estacion.colorAura,
+      tipoDispositivo: tipoDispositivoDeEstacion(e.estacion),
+      ...(e.estacion.estadoVisita ? { estadoVisita: e.estacion.estadoVisita } : {}),
       posicion: ubicaciones.get(e.estacion.id) ?? null,
     }))
     .sort((a, b) => a.numero - b.numero);
@@ -86,6 +98,45 @@ export function resolverColorIcono(borrador: ItemEstacionPlanilla | undefined, s
   }
   return servidor?.colorIcono ?? 'VERDE';
 }
+
+/** Tipo de dispositivo del marcador: lo que eligió el técnico en el borrador; si no, el del servidor. */
+export function resolverTipoDispositivo(borrador: ItemEstacionPlanilla | undefined, servidor: EstacionServidor | undefined): TipoDispositivo {
+  if (borrador) {
+    const elegido = tipoDispositivoEnPlanilla(borrador);
+    if (elegido) return elegido;
+    // Una trampa de la forma anterior sin tipo elegido: el del servidor, si ya es una trampa concreta.
+    if (servidor && servidor.tipoDispositivo !== 'CEBO_RATICIDA') return servidor.tipoDispositivo;
+    return 'TRAMPA_SIN_ESPECIFICAR';
+  }
+  return servidor?.tipoDispositivo ?? 'CEBO_RATICIDA';
+}
+
+/**
+ * Estado en la visita del marcador (relleno del círculo). Lo registrado hoy en el borrador manda; sin datos de la
+ * visita actual, el del servidor; sin él, `undefined` (se usa el color del ícono).
+ */
+export function resolverEstadoVisita(
+  borrador: ItemEstacionPlanilla | undefined,
+  servidor: EstacionServidor | undefined,
+): EstadoVisitaEstacion | undefined {
+  if (borrador) {
+    const registrado =
+      borrador.huboConsumo ||
+      borrador.estado !== 'SIN_ACTIVIDAD' ||
+      borrador.esInstalacion ||
+      (borrador.estado === 'SIN_ACTIVIDAD' && borrador.estadoFisico !== undefined);
+    if (registrado) {
+      return estadoVisitaDe(
+        borrador.esInstalacion
+          ? null
+          : { huboConsumo: Boolean(borrador.huboConsumo), estadoFisico: borrador.estadoFisico, estadoEstacion: borrador.estado },
+      );
+    }
+  }
+  return servidor?.estadoVisita;
+}
+
+const conEstadoVisita = (estadoVisita: EstadoVisitaEstacion | undefined) => (estadoVisita ? { estadoVisita } : {});
 
 function seMovio(a: PosicionEnImagen, b: PosicionEnImagen): boolean {
   return Math.hypot(a.x - b.x, a.y - b.y) > UMBRAL_REUBICACION;
@@ -136,6 +187,8 @@ export function construirMarcadores(
       posicion: est.posicionEnImagen,
       colorIcono: resolverColorIcono(est, s),
       colorAura: s?.colorAura ?? 'SIN_COLOR',
+      tipoDispositivo: resolverTipoDispositivo(est, s),
+      ...conEstadoVisita(resolverEstadoVisita(est, s)),
       enBorrador: true,
       reubicada: Boolean(est.reubicada),
     });
@@ -154,6 +207,8 @@ export function construirMarcadores(
         posicion: s.posicion,
         colorIcono: resolverColorIcono(est, s),
         colorAura: s.colorAura,
+        tipoDispositivo: resolverTipoDispositivo(est, s),
+        ...conEstadoVisita(resolverEstadoVisita(est, s)),
         enBorrador: true,
         reubicada: false,
       });
@@ -171,6 +226,8 @@ export function construirMarcadores(
       posicion: s.posicion,
       colorIcono: s.colorIcono,
       colorAura: s.colorAura,
+      tipoDispositivo: s.tipoDispositivo,
+      ...conEstadoVisita(s.estadoVisita),
       enBorrador: false,
       reubicada: false,
     });

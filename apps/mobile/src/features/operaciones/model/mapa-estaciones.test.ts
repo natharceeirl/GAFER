@@ -1,13 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import type { ImagenDelPlano, ItemEstacionPlanilla, MapaVisita } from '@gafer/contracts';
 import { OperacionSyncSchema, PayloadEstacionSyncSchema } from '@gafer/contracts';
-import { crearEstacionDrt, construirPayloadEstacionSync, restaurarCamposMapa } from './estaciones-drt';
+import { cambiarTipoDispositivoEstacion, crearEstacionDrt, construirPayloadEstacionSync, restaurarCamposMapa } from './estaciones-drt';
 import {
   construirEstacionesServidor,
   construirMarcadores,
   estacionIdPorNumero,
   estacionesServidorFaltantes,
   resolverColorIcono,
+  resolverEstadoVisita,
+  resolverTipoDispositivo,
   siguienteNumeroLibre,
   ubicarEstacion,
   type EstacionMapa,
@@ -196,5 +198,56 @@ describe('payload REGISTRO_ESTACION con el mapa', () => {
       payload: construirPayloadEstacionSync(r) as unknown as Record<string, unknown>,
     });
     expect((op.payload as { posicionEnImagen?: unknown }).posicionEnImagen).toEqual({ x: 0.5, y: 0.5 });
+  });
+});
+
+describe('leyenda de GAFER en los marcadores (GAF-102)', () => {
+  const servidor = construirEstacionesServidor(mapaVisita(), imagen);
+
+  it('toma del servidor el tipo (con la forma anterior como respaldo) y el estado en la visita si lo envía', () => {
+    expect(servidor.map((s) => s.tipoDispositivo)).toEqual(['CEBO_RATICIDA', 'TRAMPA_SIN_ESPECIFICAR']);
+    expect(servidor.every((s) => s.estadoVisita === undefined)).toBe(true);
+    const conLeyenda = construirEstacionesServidor(
+      {
+        ...mapaVisita(),
+        estaciones: mapaVisita().estaciones.map((e) => ({
+          ...e,
+          estacion: { ...e.estacion, tipoDispositivo: 'TRAMPA_GOLPE', estadoVisita: 'CAMBIO_CEBO' },
+        })),
+      } as MapaVisita,
+      imagen,
+    );
+    expect(conLeyenda.map((s) => [s.tipoDispositivo, s.estadoVisita])).toEqual([
+      ['TRAMPA_GOLPE', 'CAMBIO_CEBO'],
+      ['TRAMPA_GOLPE', 'CAMBIO_CEBO'],
+    ]);
+  });
+
+  it('lo que el técnico eligió en el borrador manda sobre el servidor', () => {
+    const trampa = cambiarTipoDispositivoEstacion(est(2), 'TRAMPA_CAPTURA');
+    expect(resolverTipoDispositivo(trampa, servidor[1])).toBe('TRAMPA_CAPTURA');
+    expect(resolverTipoDispositivo(est(1), servidor[0])).toBe('CEBO_RATICIDA');
+    // Una trampa de la forma anterior sin tipo elegido queda sin especificar.
+    expect(resolverTipoDispositivo({ ...est(2), tipoEstacion: 'TRAMPA_MECANICA' }, undefined)).toBe('TRAMPA_SIN_ESPECIFICAR');
+    expect(resolverTipoDispositivo(undefined, servidor[1])).toBe('TRAMPA_SIN_ESPECIFICAR');
+  });
+
+  it('el estado en la visita sale de lo registrado hoy; sin registro, del servidor', () => {
+    const base = crearEstacionDrt(1, { estadoFisico: 'BUENAS_CONDICIONES' });
+    expect(resolverEstadoVisita(base, undefined)).toBe('SIN_ACTIVIDAD');
+    expect(resolverEstadoVisita({ ...base, estado: 'CON_CONSUMO', huboConsumo: true }, undefined)).toBe('CON_ACTIVIDAD');
+    expect(resolverEstadoVisita({ ...base, estado: 'SIN_ACCESO' }, undefined)).toBe('SIN_INSPECCION');
+    expect(resolverEstadoVisita({ ...base, estadoFisico: 'MALAS_CONDICIONES' }, undefined)).toBe('CAMBIO_CEBO');
+    // Borrador recién abierto (sin estado físico): no pisa lo que dice el servidor.
+    expect(resolverEstadoVisita(crearEstacionDrt(1), { ...servidor[0], estadoVisita: 'CON_ACTIVIDAD' })).toBe('CON_ACTIVIDAD');
+    expect(resolverEstadoVisita(crearEstacionDrt(1), servidor[0])).toBeUndefined();
+  });
+
+  it('los marcadores llevan tipo y estado', () => {
+    const { marcadores } = construirMarcadores(PLANO, [cambiarTipoDispositivoEstacion(est(2), 'TRAMPA_GOMA')], servidor);
+    expect(marcadores.map((m) => [m.numero, m.tipoDispositivo])).toEqual([
+      [1, 'CEBO_RATICIDA'],
+      [2, 'TRAMPA_GOMA'],
+    ]);
   });
 });

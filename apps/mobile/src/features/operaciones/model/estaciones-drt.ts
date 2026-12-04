@@ -9,6 +9,8 @@ import {
   PayloadEstacionSync,
   PayloadEstacionSyncSchema,
   PorcentajeConsumo,
+  TipoDispositivoElegible,
+  tipoEstacionDe,
 } from '@gafer/contracts';
 import type { EstacionMapa } from './mapa-estaciones';
 
@@ -29,6 +31,25 @@ export const ESTADOS_FISICOS: readonly EstadoFisicoEstacion[] = [
   'BUENAS_CONDICIONES',
   'MALAS_CONDICIONES',
 ];
+
+/**
+ * Tipo de dispositivo de una estación de la planilla (GAF-102):
+ * - el que eligió el técnico (o el que ya traía el borrador);
+ * - si no, el de la forma anterior: círculo = cebo raticida. Un cuadrado anterior no dice de qué trampa se trata,
+ *   así que queda sin elegir (`undefined`) y la estación se trata como antes, con todos sus campos;
+ * - si no hay nada, cebo raticida.
+ */
+export function tipoDispositivoEnPlanilla(est: ItemEstacionPlanilla): TipoDispositivoElegible | undefined {
+  if (est.tipoDispositivo) return est.tipoDispositivo;
+  if (est.tipoEstacion === 'TRAMPA_MECANICA') return undefined;
+  return 'CEBO_RATICIDA';
+}
+
+/** La estación es una trampa elegida (goma, golpe o captura): no lleva gramos, consumo ni reposición de cebo. */
+export function esTrampa(est: ItemEstacionPlanilla): boolean {
+  const tipo = tipoDispositivoEnPlanilla(est);
+  return tipo !== undefined && tipo !== 'CEBO_RATICIDA';
+}
 
 /**
  * Calcula los gramos consumidos según el peso base del cebo y el porcentaje observado (§5.1).
@@ -103,6 +124,7 @@ export function crearEstacionDrt(
     ...(config?.planoId ? { planoId: config.planoId } : {}),
     ...(config?.posicion ? { posicion: config.posicion } : {}),
     ...(config?.tipoEstacion ? { tipoEstacion: config.tipoEstacion } : {}),
+    ...(config?.tipoDispositivo ? { tipoDispositivo: config.tipoDispositivo } : {}),
     ...(config?.retirada ? { retirada: true } : {}),
   };
 }
@@ -177,6 +199,22 @@ export function actualizarConsumoEstacion(
   porcentaje: PorcentajeConsumo = 25,
   meta?: MetadataActualizacionEstacion,
 ): ItemEstacionPlanilla {
+  if (huboConsumo && esTrampa(estacion)) {
+    // Una trampa registra captura (sí/no): sin porcentaje ni gramos de cebo.
+    return sellarActualizacionEstacion(
+      {
+        ...estacion,
+        huboConsumo: true,
+        porcentajeConsumo: 0,
+        consumoGramos: 0,
+        repuestoGramos: 0,
+        cantidadReposicion: 0,
+        estado: 'CON_CONSUMO',
+      },
+      meta,
+    );
+  }
+
   if (!huboConsumo || porcentaje === 0) {
     return sellarActualizacionEstacion(
       {
@@ -220,6 +258,7 @@ export function actualizarEstadoEstacion(
   meta?: MetadataActualizacionEstacion,
 ): ItemEstacionPlanilla {
   if (nuevoEstado === 'CON_CONSUMO') {
+    if (esTrampa(estacion)) return actualizarConsumoEstacion(estacion, true, 0, meta);
     if (estacion.huboConsumo && estacion.porcentajeConsumo && estacion.porcentajeConsumo > 0) {
       return sellarActualizacionEstacion(
         {
@@ -299,7 +338,26 @@ export function actualizarEstadoFisicoEstacion(
 }
 
 /**
- * Acción rápida para aplicar la misma formulación de cebo, lote y vencimiento a todas las estaciones.
+ * Cambia el tipo de dispositivo de la estación (GAF-102). Guarda también la forma anterior (`tipoEstacion`) para las
+ * apps y servidores que aún la leen. Para una trampa se limpian porcentaje, consumo y reposición de cebo; la actividad
+ * (`huboConsumo`/`estado`) se conserva como captura.
+ */
+export function cambiarTipoDispositivoEstacion(
+  estacion: ItemEstacionPlanilla,
+  tipoDispositivo: TipoDispositivoElegible,
+  meta?: MetadataActualizacionEstacion,
+): ItemEstacionPlanilla {
+  const conTipo: ItemEstacionPlanilla = { ...estacion, tipoDispositivo, tipoEstacion: tipoEstacionDe(tipoDispositivo) };
+  if (tipoDispositivo === 'CEBO_RATICIDA') return sellarActualizacionEstacion(conTipo, meta);
+  return sellarActualizacionEstacion(
+    { ...conTipo, porcentajeConsumo: 0, consumoGramos: 0, repuestoGramos: 0, cantidadReposicion: 0 },
+    meta,
+  );
+}
+
+/**
+ * Acción rápida para aplicar la misma formulación de cebo, lote y vencimiento a todas las estaciones de cebo raticida.
+ * Las trampas no llevan cebo (GAF-102): quedan como estaban.
  */
 export function copiarCeboALote(
   estaciones: ItemEstacionPlanilla[],
@@ -317,7 +375,9 @@ export function copiarCeboALote(
     actualizadoPor: meta?.actualizadoPor,
   };
   return estaciones.map((est) =>
-    sellarActualizacionEstacion(
+    esTrampa(est)
+      ? est
+      : sellarActualizacionEstacion(
       {
         ...est,
         tipoCebo: cebo.tipoCebo,
@@ -360,24 +420,26 @@ export function validarEstacionesPlanilla(
       }
     }
 
-    if (!est.tipoCebo || est.tipoCebo.trim() === '') {
-      errores.push(`Estación #${est.numero}: Debe especificar el tipo de cebo.`);
-    }
+    const trampa = esTrampa(est);
 
-    if (!est.cantidadGramos || est.cantidadGramos <= 0) {
-      errores.push(`Estación #${est.numero}: La cantidad en gramos instalada debe ser mayor a 0.`);
-    }
+    // GAF-102: una trampa no lleva cebo raticida; su atrayente es opcional. Solo el cebo exige formulación,
+    // gramos, lote y vencimiento.
+    if (!trampa) {
+      if (!est.tipoCebo || est.tipoCebo.trim() === '') {
+        errores.push(`Estación #${est.numero}: Debe especificar el tipo de cebo.`);
+      }
 
-    if (!est.lote || est.lote.trim() === '') {
-      errores.push(`Estación #${est.numero}: Debe especificar el lote del cebo.`);
-    }
+      if (!est.cantidadGramos || est.cantidadGramos <= 0) {
+        errores.push(`Estación #${est.numero}: La cantidad en gramos instalada debe ser mayor a 0.`);
+      }
 
-    if (!est.vencimiento || !/^\d{4}-\d{2}-\d{2}$/.test(est.vencimiento)) {
-      errores.push(`Estación #${est.numero}: Debe especificar una fecha de vencimiento válida (YYYY-MM-DD).`);
-    }
+      if (!est.lote || est.lote.trim() === '') {
+        errores.push(`Estación #${est.numero}: Debe especificar el lote del cebo.`);
+      }
 
-    if (est.esInstalacion && !est.tipoEstacion) {
-      errores.push(`Estación #${est.numero}: Debe indicar el tipo de estación (cebo raticida o trampa mecánica) al instalarla.`);
+      if (!est.vencimiento || !/^\d{4}-\d{2}-\d{2}$/.test(est.vencimiento)) {
+        errores.push(`Estación #${est.numero}: Debe especificar una fecha de vencimiento válida (YYYY-MM-DD).`);
+      }
     }
 
     if (!est.estadoFisico) {
@@ -408,11 +470,13 @@ export function validarEstacionesPlanilla(
 
       if (est.estado === 'CON_CONSUMO' && est.huboConsumo === false) {
         errores.push(
-          `Estación #${est.numero}: El estado CON_CONSUMO requiere confirmar consumo de cebo.`,
+          trampa
+            ? `Estación #${est.numero}: Con captura requiere marcar que hubo captura en la trampa.`
+            : `Estación #${est.numero}: El estado CON_CONSUMO requiere confirmar consumo de cebo.`,
         );
       }
 
-      if (est.huboConsumo) {
+      if (est.huboConsumo && !trampa) {
         if (
           est.porcentajeConsumo === undefined ||
           !PORCENTAJES_CON_CONSUMO.includes(est.porcentajeConsumo)
@@ -441,20 +505,20 @@ export function erroresPorCampoEstacion(
 ): Record<string, string> {
   const campos: Record<string, string> = {};
 
-  if (!est.tipoCebo || est.tipoCebo.trim() === '') {
-    campos.tipoCebo = 'Seleccione el tipo de cebo.';
-  }
-  if (!est.cantidadGramos || est.cantidadGramos <= 0) {
-    campos.cantidadGramos = 'Ingrese una cantidad mayor a 0 g.';
-  }
-  if (!est.lote || est.lote.trim() === '') {
-    campos.lote = 'Ingrese el número de lote.';
-  }
-  if (!est.vencimiento || !/^\d{4}-\d{2}-\d{2}$/.test(est.vencimiento)) {
-    campos.vencimiento = 'Elija la fecha de vencimiento con el selector.';
-  }
-  if (est.esInstalacion && !est.tipoEstacion) {
-    campos.tipoEstacion = 'Seleccione el tipo de estación instalada.';
+  // GAF-102: solo el cebo raticida exige formulación, gramos, lote y vencimiento; en una trampa son opcionales.
+  if (!esTrampa(est)) {
+    if (!est.tipoCebo || est.tipoCebo.trim() === '') {
+      campos.tipoCebo = 'Seleccione el tipo de cebo.';
+    }
+    if (!est.cantidadGramos || est.cantidadGramos <= 0) {
+      campos.cantidadGramos = 'Ingrese una cantidad mayor a 0 g.';
+    }
+    if (!est.lote || est.lote.trim() === '') {
+      campos.lote = 'Ingrese el número de lote.';
+    }
+    if (!est.vencimiento || !/^\d{4}-\d{2}-\d{2}$/.test(est.vencimiento)) {
+      campos.vencimiento = 'Elija la fecha de vencimiento con el selector.';
+    }
   }
   if (!est.estadoFisico) {
     campos.estadoFisico = 'Indique el estado físico de la estación.';
@@ -472,7 +536,7 @@ export function erroresPorCampoEstacion(
     if (est.estado === 'CON_CONSUMO' && est.huboConsumo === false) {
       campos.estado = 'Confirme el consumo de cebo o cambie el estado.';
     }
-    if (est.huboConsumo && (est.porcentajeConsumo === undefined || !PORCENTAJES_CON_CONSUMO.includes(est.porcentajeConsumo))) {
+    if (est.huboConsumo && !esTrampa(est) && (est.porcentajeConsumo === undefined || !PORCENTAJES_CON_CONSUMO.includes(est.porcentajeConsumo))) {
       campos.porcentajeConsumo = 'Seleccione un porcentaje de consumo (25, 50, 75 o 100 %).';
     }
   }
@@ -497,17 +561,28 @@ export function construirPayloadEstacionSync(
     ? false
     : (est.huboConsumo ?? (est.estado === 'CON_CONSUMO'));
   const colorIcono: ColorIcono = huboConsumo ? 'ROJO' : 'VERDE';
+  // GAF-102: el tipo viaja si el técnico lo eligió; al instalar, también el de por defecto (el servidor necesita uno).
+  // En una visita regular sin elección no se envía: el servidor conserva el que la estación ya tenía.
+  const tipoDispositivo = est.tipoDispositivo ?? (esInstalacion ? tipoDispositivoEnPlanilla(est) : undefined);
+  // GAF-102: una trampa no lleva cebo (gramos, lote, vencimiento, porcentaje ni reposición); solo su atrayente,
+  // si el técnico lo indicó. Su actividad viaja como `huboConsumo` (captura).
+  const atrayente = est.tipoCebo?.trim() && est.tipoCebo !== 'NINGUNO' ? est.tipoCebo : undefined;
+  const datosCebo = esTrampa(est)
+    ? { ...(atrayente ? { tipoCebo: atrayente } : {}) }
+    : {
+        porcentajeConsumo: huboConsumo ? (est.porcentajeConsumo ?? 0) : 0,
+        cantidadGramos: est.cantidadGramos,
+        consumoGramos: huboConsumo ? (est.consumoGramos ?? 0) : 0,
+        cantidadReposicion: est.cantidadReposicion ?? est.repuestoGramos ?? 0,
+        tipoCebo: est.tipoCebo,
+        lote: est.lote,
+        vencimiento: est.vencimiento,
+      };
 
   return PayloadEstacionSyncSchema.parse({
     numeroEstacion: est.numero,
     huboConsumo,
-    porcentajeConsumo: huboConsumo ? (est.porcentajeConsumo ?? 0) : 0,
-    cantidadGramos: est.cantidadGramos,
-    consumoGramos: huboConsumo ? (est.consumoGramos ?? 0) : 0,
-    cantidadReposicion: est.cantidadReposicion ?? est.repuestoGramos ?? 0,
-    tipoCebo: est.tipoCebo,
-    lote: est.lote,
-    vencimiento: est.vencimiento,
+    ...datosCebo,
     estadoFisico: est.estadoFisico,
     esInstalacion,
     // Mapa Murino: solo lo que el técnico declaró (plano, lugar sobre la imagen, tipo de estación, retiro).
@@ -516,6 +591,9 @@ export function construirPayloadEstacionSync(
     ...(est.estacionId ? { estacionId: est.estacionId } : {}),
     ...(est.posicionEnImagen ? { posicionEnImagen: est.posicionEnImagen } : {}),
     ...(est.tipoEstacion ? { tipoEstacion: est.tipoEstacion } : {}),
+    ...(tipoDispositivo ? { tipoDispositivo } : {}),
+    // GAF-102: el estado de la planilla decide el estado de la estación en la leyenda del mapa.
+    estadoEstacion: est.estado,
     ...(est.retirada ? { retirada: true } : {}),
     colorIcono,
     ...(esInstalacion ? { colorAura: 'SIN_COLOR' as const } : {}),

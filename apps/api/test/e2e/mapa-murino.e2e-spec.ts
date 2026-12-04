@@ -373,7 +373,7 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
       expect((await verMapa(plano.id, v1)).body).toEqual(guardado);
     });
 
-    it('responde 409 si una estación retirada vuelve con otro tipo, y el mapa no cambia', async () => {
+    it('GAF-102: una estación retirada puede volver con otro tipo; cada visita conserva el tipo con que se vio', async () => {
       const plano = (await crearPlano()).body;
       const v1 = await crearVisita('2026-03-01');
       const v2 = await crearVisita('2026-03-10');
@@ -381,10 +381,12 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
       await registrar(plano.id, v1, [instalar(A, 1), instalar(B, 2)]);
       await registrar(plano.id, v2, [inspeccionar(B, 2, false)]);
 
-      const otroTipo = await registrar(plano.id, v3, [inspeccionar(B, 2, false), instalar(A, 1, { tipoEstacion: 'TRAMPA_MECANICA' })]);
-      expect(otroTipo.status).toBe(409);
-      expect(otroTipo.body.message).toContain('tipo');
-      expect((await verMapa(plano.id, v3)).status).toBe(404);
+      const otroTipo = await registrar(plano.id, v3, [inspeccionar(B, 2, false), instalar(A, 1, { tipoEstacion: 'TRAMPA_MECANICA', tipoDispositivo: 'TRAMPA_GOMA' })]);
+      expect(otroTipo.status).toBe(200);
+      const tipoDeA = async (visita: string) =>
+        (await verMapa(plano.id, visita)).body.estaciones.find((e: { estacion: { id: string } }) => e.estacion.id === A).estacion;
+      expect(await tipoDeA(v3)).toMatchObject({ tipoDispositivo: 'TRAMPA_GOMA', tipoEstacion: 'TRAMPA_MECANICA', estadoVisita: 'SIN_ACTIVIDAD' });
+      expect(await tipoDeA(v1)).toMatchObject({ tipoDispositivo: 'CEBO_RATICIDA', tipoEstacion: 'CEBO_RATICIDA' });
     });
 
     it('una visita en revisión ya no admite cambios: el mapa queda como se vio', async () => {
@@ -475,6 +477,8 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
       expect(sinTablas.rows[0]).toEqual({ p: null, e: null, v: null });
       await t.db.query(up);
       await t.db.query(upImagen);
+      // La 022 (tipo de dispositivo, GAF-102) agrega columnas a estas tablas: se vuelve a aplicar después.
+      await t.db.query(await readFile(path.join(dir, '022_mapa_tipo_dispositivo.up.sql'), 'utf-8'));
       const reconstruidas = await t.db.query(`SELECT to_regclass('planos') AS p, to_regclass('planos_imagenes') AS i`);
       expect(reconstruidas.rows[0].p).not.toBeNull();
       expect(reconstruidas.rows[0].i).not.toBeNull();

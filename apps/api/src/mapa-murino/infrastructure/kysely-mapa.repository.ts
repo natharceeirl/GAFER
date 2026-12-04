@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { InspeccionRegistrada } from '@gafer/contracts';
+import { tipoDispositivoDesdeTipoEstacion, tipoEstacionDe } from '@gafer/contracts';
+import type { InspeccionRegistrada, TipoDispositivo } from '@gafer/contracts';
 import { Kysely, sql } from 'kysely';
 import { KYSELY_DATABASE } from '../../database/database.module';
 import { GaferDatabase } from '../../database/types';
@@ -165,7 +166,13 @@ export class KyselyMapaRepository implements MapaRepository {
         for (const e of eventos) {
           await trx
             .insertInto('mapa_estaciones')
-            .values({ id: e.estacionId, plano_id: planoId, numero: e.numero, tipo_estacion: e.tipoEstacion })
+            .values({
+              id: e.estacionId,
+              plano_id: planoId,
+              numero: e.numero,
+              tipo_estacion: e.tipoEstacion,
+              tipo_dispositivo: tipoDispositivoDe(e),
+            })
             .onConflict((oc) => oc.column('id').doNothing())
             .execute();
         }
@@ -184,6 +191,7 @@ export class KyselyMapaRepository implements MapaRepository {
                 reubicada_desde_x: e.reubicadaDesde?.x ?? null,
                 reubicada_desde_y: e.reubicadaDesde?.y ?? null,
                 inspeccion: e.inspeccion ? JSON.stringify(sinFecha(e.inspeccion)) : null,
+                tipo_dispositivo: tipoDispositivoDe(e),
               })),
             )
             .execute();
@@ -195,14 +203,15 @@ export class KyselyMapaRepository implements MapaRepository {
   }
 
   /**
-   * Una estación ya guardada conserva su plano, número y tipo: si el cliente envía otros valores para el mismo id,
-   * el alta con ON CONFLICT DO NOTHING los descartaría en silencio (o fallaría la clave foránea si es de otro plano).
+   * Una estación ya guardada conserva su plano y su número: si el cliente envía otros valores para el mismo id, el alta
+   * con ON CONFLICT DO NOTHING los descartaría en silencio (o fallaría la clave foránea si es de otro plano). El tipo
+   * puede cambiar (GAF-102): se guarda en cada visita y `mapa_estaciones` conserva el tipo con que se registró.
    */
   private async verificarEstacionesExistentes(ex: Kysely<GaferDatabase>, planoId: string, eventos: EventoEstacion[]): Promise<void> {
     if (eventos.length === 0) return;
     const existentes = await ex
       .selectFrom('mapa_estaciones')
-      .select(['id', 'plano_id', 'numero', 'tipo_estacion'])
+      .select(['id', 'plano_id', 'numero'])
       .where('id', 'in', eventos.map((e) => e.estacionId))
       .execute();
     const porId = new Map(existentes.map((f) => [f.id, f]));
@@ -214,9 +223,6 @@ export class KyselyMapaRepository implements MapaRepository {
       }
       if (guardada.numero !== e.numero) {
         throw new ConflictoMapaError(`La estación ${e.estacionId} ya está registrada con el número ${guardada.numero}`);
-      }
-      if (guardada.tipo_estacion !== e.tipoEstacion) {
-        throw new ConflictoMapaError(`La estación ${e.numero} ya está registrada con el tipo ${guardada.tipo_estacion}`);
       }
     }
   }
@@ -237,7 +243,8 @@ export class KyselyMapaRepository implements MapaRepository {
         'mv.reubicada_desde_y',
         'mv.inspeccion',
         'me.numero',
-        'me.tipo_estacion',
+        // GAF-102: el tipo de la visita; las filas anteriores a 022 no lo tienen y valen el de la estación.
+        sql<TipoDispositivo>`coalesce(mv.tipo_dispositivo, me.tipo_dispositivo)`.as('tipo_dispositivo'),
         sql<string>`to_char(v.fecha, 'YYYY-MM-DD')`.as('fecha'),
         sql<string>`to_char(v.hora, 'HH24:MI')`.as('hora'),
         sql<string>`coalesce(p.nombres || ' ' || p.apellidos, '')`.as('tecnico'),
@@ -261,7 +268,8 @@ export class KyselyMapaRepository implements MapaRepository {
         estacionId: f.estacion_id,
         numero: f.numero,
         planoId,
-        tipoEstacion: f.tipo_estacion,
+        tipoEstacion: tipoEstacionDe(f.tipo_dispositivo),
+        tipoDispositivo: f.tipo_dispositivo,
         posicion: { x: f.pos_x, y: f.pos_y },
         instalada: f.instalada,
         reubicadaDesde:
@@ -281,6 +289,10 @@ export class KyselyMapaRepository implements MapaRepository {
       cerrado: fila.cerrado,
     };
   }
+}
+
+function tipoDispositivoDe(e: EventoEstacion): TipoDispositivo {
+  return e.tipoDispositivo ?? tipoDispositivoDesdeTipoEstacion(e.tipoEstacion);
 }
 
 function sinFecha(inspeccion: InspeccionRegistrada): Omit<InspeccionRegistrada, 'fecha'> {

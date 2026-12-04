@@ -7,15 +7,19 @@ import type {
   ItemEstacionPlanilla,
   PorcentajeConsumo,
   TipoCeboDrt,
+  TipoDispositivoElegible,
 } from '@gafer/contracts';
+import { tipoEstacionDe } from '@gafer/contracts';
 import {
   actualizarCantidadGramosEstacion,
   actualizarConsumoEstacion,
   actualizarEstadoEstacion,
   actualizarEstadoFisicoEstacion,
   aplicarPrimeraVisita,
+  cambiarTipoDispositivoEstacion,
   copiarCeboALote,
   crearEstacionDrt,
+  esTrampa,
 } from '../../../model/estaciones-drt';
 import {
   ubicarEstacion,
@@ -134,12 +138,17 @@ export function useEstacionesDrt({
     if (estaBloqueadaRef.current) return;
     const actual = ultimaActaRef.current;
     if (actual.planillaEstaciones.length === 0) return;
-    const ref = actual.planillaEstaciones[0];
+    // Las trampas no llevan cebo (GAF-102): se replica desde la primera estación de cebo raticida.
+    const ref = actual.planillaEstaciones.find((e) => !esTrampa(e));
+    if (!ref) {
+      Alert.alert('Sin estaciones de cebo', 'Todas las estaciones son trampas: no llevan formulación de cebo.');
+      return;
+    }
     const tipoCebo = ref.tipoCebo || actual.tipoCebo;
     if (!tipoCebo || !ref.cantidadGramos || !ref.lote?.trim() || !ref.vencimiento) {
       Alert.alert(
-        'Complete la primera estación',
-        'Indique tipo de cebo, gramos, lote y vencimiento de la primera estación antes de replicarlos a las demás.',
+        'Complete la primera estación de cebo',
+        `Indique tipo de cebo, gramos, lote y vencimiento de la estación #${ref.numero} antes de replicarlos a las demás.`,
       );
       return;
     }
@@ -158,7 +167,7 @@ export function useEstacionesDrt({
 
     Alert.alert(
       'Cebo replicado',
-      `Se aplicó la formulación (${LABELS_CEBO[cebo.tipoCebo as TipoCeboDrt] ?? cebo.tipoCebo}, ${cebo.cantidadGramos} g, lote ${cebo.lote}, venc. ${cebo.vencimiento}) a todas las estaciones.`,
+      `Se aplicó la formulación (${LABELS_CEBO[cebo.tipoCebo as TipoCeboDrt] ?? cebo.tipoCebo}, ${cebo.cantidadGramos} g, lote ${cebo.lote}, venc. ${cebo.vencimiento}) a todas las estaciones de cebo raticida.`,
     );
   }, [estaBloqueadaRef, metaActualizacionEstacion, setActa]);
 
@@ -223,6 +232,17 @@ export function useEstacionesDrt({
         const { planoId: _anterior, posicionEnImagen: _pos, estacionId: _id, reubicada: _r, ...resto } = e as EstacionMapa;
         return planoId ? { ...resto, planoId, ...meta } : { ...resto, ...meta };
       }),
+    }));
+  };
+
+  const cambiarTipoDispositivo = (numero: number, tipo: TipoDispositivoElegible) => {
+    if (estaBloqueadaRef.current) return;
+    const meta = metaActualizacionEstacion();
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((est) =>
+        est.numero === numero ? cambiarTipoDispositivoEstacion(est, tipo, meta) : est,
+      ),
     }));
   };
 
@@ -295,13 +315,18 @@ export function useEstacionesDrt({
 
   /** Estación nueva puesta desde el mapa (se instala en esta visita, con su tipo y lugar). */
   const crearEstacionEnMapa = useCallback(
-    (datos: { numero: number; tipoEstacion: 'CEBO_RATICIDA' | 'TRAMPA_MECANICA'; planoId: string; posicion: { x: number; y: number } }) => {
+    (datos: { numero: number; tipoDispositivo: TipoDispositivoElegible; planoId: string; posicion: { x: number; y: number } }) => {
       if (estaBloqueadaRef.current) return;
       const meta = metaActualizacionEstacion();
       setActa((prev) => {
         if (prev.planillaEstaciones.some((e) => e.numero === datos.numero)) return prev;
         const nueva: EstacionMapa = {
-          ...crearEstacionDrt(datos.numero, { esInstalacion: true, tipoEstacion: datos.tipoEstacion, ...meta }),
+          ...crearEstacionDrt(datos.numero, {
+            esInstalacion: true,
+            tipoDispositivo: datos.tipoDispositivo,
+            tipoEstacion: tipoEstacionDe(datos.tipoDispositivo),
+            ...meta,
+          }),
           planoId: datos.planoId,
           posicionEnImagen: datos.posicion,
         };
@@ -384,6 +409,7 @@ export function useEstacionesDrt({
     cambiarRepuesto: cambiarRepuestoEstacion,
     cambiarNota: cambiarNotaEstacion,
     cambiarPlano: cambiarPlanoEstacion,
+    cambiarTipoDispositivo,
   };
   const accionesEstacion = useMemo<AccionesEstacion>(
     () => ({
@@ -396,6 +422,7 @@ export function useEstacionesDrt({
       cambiarRepuesto: (numero, g) => accionesRef.current?.cambiarRepuesto(numero, g),
       cambiarNota: (numero, t) => accionesRef.current?.cambiarNota(numero, t),
       cambiarPlano: (est, planoId) => accionesRef.current?.cambiarPlano(est, planoId),
+    cambiarTipoDispositivo: (numero, tipo) => accionesRef.current?.cambiarTipoDispositivo(numero, tipo),
     }),
     [],
   );

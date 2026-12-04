@@ -112,7 +112,7 @@ function tocar(x: number, y: number) {
 }
 const operacionesPicture = () => {
   const nodo = testRuntime.findAll((n) => n.type === 'SkiaPicture')[0];
-  return (nodo?.props.picture as { operaciones: { tipo: string }[] } | undefined)?.operaciones ?? [];
+  return (nodo?.props.picture as { operaciones: { tipo: string; color?: string; estilo?: number }[] } | undefined)?.operaciones ?? [];
 };
 
 describe('Vista Plano del paso de estaciones (Mapa Murino)', () => {
@@ -143,9 +143,14 @@ describe('Vista Plano del paso de estaciones (Mapa Murino)', () => {
     medirVisor();
     const ops = operacionesPicture();
     expect(ops.filter((o) => o.tipo === 'texto')).toHaveLength(2); // el número de cada estación
-    // Círculo (estación 1: borde + anillo + relleno + aura roja) y cuadrado (estación 2: borde + anillo + relleno).
-    expect(ops.filter((o) => o.tipo === 'rect')).toHaveLength(3);
-    expect(ops.filter((o) => o.tipo === 'circulo')).toHaveLength(4);
+    // Leyenda de GAFER: por estación, un triángulo (relleno + contorno) y un círculo inscrito (relleno + contorno);
+    // la estación 1 suma además su aura roja.
+    expect(ops.filter((o) => o.tipo === 'ruta')).toHaveLength(4);
+    expect(ops.filter((o) => o.tipo === 'circulo')).toHaveLength(5);
+    expect(ops.filter((o) => o.tipo === 'rect')).toHaveLength(0);
+    // Sin tipo ni estado del servidor: el triángulo sale de la forma anterior y el círculo del color del ícono.
+    const rellenos = ops.filter((o) => o.estilo === 0);
+    expect(rellenos.filter((o) => o.tipo === 'ruta').map((o) => o.color)).toEqual(['#d32f2f', '#8a8f98']);
 
     (testRuntime.getByTestId('vista-estaciones-lista').props.onPress as () => void)();
     expect(testRuntime.queryByTestId('mapa-visor')).toBeNull();
@@ -183,16 +188,25 @@ describe('Vista Plano del paso de estaciones (Mapa Murino)', () => {
     expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(3);
   });
 
-  it('con todas ubicadas, tocar vacío ofrece estación nueva (círculo o cuadrado) con el siguiente número libre', () => {
+  it('con todas ubicadas, tocar vacío ofrece estación nueva (cuatro tipos de dispositivo) con el siguiente número libre', () => {
     const p = props({}, [estacion(1), estacion(2)]);
     testRuntime.render(PasoEstacionesDrt, p);
     medirVisor();
     tocar(40, 120);
     expect(testRuntime.getByTestId('mapa-nueva-estacion')).toBeDefined();
-    (testRuntime.getByTestId('mapa-nueva-tipo-TRAMPA_MECANICA').props.onPress as () => void)();
+    for (const [tipo, texto] of [
+      ['CEBO_RATICIDA', 'Cebo raticida'],
+      ['TRAMPA_GOMA', 'Trampa de goma'],
+      ['TRAMPA_GOLPE', 'Trampa de golpe'],
+      ['TRAMPA_CAPTURA', 'Trampa de captura'],
+    ] as const) {
+      expect(testRuntime.getTextContent(testRuntime.getByTestId(`mapa-nueva-tipo-${tipo}`))).toBe(texto);
+    }
+    expect(testRuntime.queryByTestId('mapa-nueva-tipo-TRAMPA_MECANICA')).toBeNull();
+    (testRuntime.getByTestId('mapa-nueva-tipo-TRAMPA_GOLPE').props.onPress as () => void)();
     expect(p.mapa!.onCrearEstacion).toHaveBeenCalledWith({
       numero: 3,
-      tipoEstacion: 'TRAMPA_MECANICA',
+      tipoDispositivo: 'TRAMPA_GOLPE',
       planoId: PLANO,
       posicion: { x: 0.1, y: 0.15 },
     });

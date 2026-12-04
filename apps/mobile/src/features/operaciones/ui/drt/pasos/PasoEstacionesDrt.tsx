@@ -223,14 +223,15 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
       {estaciones.length > 0 ? (
         <View>
           <TouchableOpacity
+            testID="boton-replicar-cebo"
             disabled={bloqueada}
             accessibilityRole="button"
-            accessibilityLabel="Replicar cebo, lote y vencimiento de la primera estación a todas"
+            accessibilityLabel="Replicar cebo, lote y vencimiento de la primera estación de cebo a las demás"
             style={[styles.botonCopiarCebo, bloqueada && styles.controlBloqueado]}
             onPress={onCopiarCeboATodas}
           >
             <Text style={styles.textoBotonCopiarCebo}>
-              Replicar cebo, lote y vencimiento a todas
+              Replicar cebo, lote y vencimiento a las demás
             </Text>
           </TouchableOpacity>
         </View>

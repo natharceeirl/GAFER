@@ -19,29 +19,55 @@ export const PaintStyle = { Fill: 0, Stroke: 1 };
 
 const crearPaint = () => {
   const p: Record<string, unknown> = {};
-  for (const m of ['setColor', 'setStyle', 'setAntiAlias', 'setStrokeWidth']) p[m] = () => undefined;
+  for (const m of ['setStyle', 'setAntiAlias', 'setStrokeWidth']) p[m] = () => undefined;
+  p.setColor = (c: unknown) => {
+    p.color = c;
+  };
+  p.setStyle = (e: unknown) => {
+    p.estilo = e;
+  };
   return p;
+};
+
+const crearPath = () => {
+  const vertices: Array<[number, number]> = [];
+  return {
+    vertices,
+    moveTo: (x: number, y: number) => vertices.push([x, y]),
+    lineTo: (x: number, y: number) => vertices.push([x, y]),
+    close: () => undefined,
+  };
 };
 
 export const Skia = {
   Paint: crearPaint,
   Color: (c: string) => c,
+  Path: { Make: crearPath },
   XYWHRect: (x: number, y: number, width: number, height: number) => ({ x, y, width, height }),
 };
 
 export const matchFont = () => ({ measureText: (t: string) => ({ width: t.length * 8 }) });
 
 export interface OperacionDibujo {
-  tipo: 'circulo' | 'rect' | 'texto';
+  tipo: 'circulo' | 'rect' | 'texto' | 'ruta';
   args: unknown[];
+  /** Color de la pintura con que se dibujó (el último argumento de cada operación). */
+  color?: string;
+  /** Relleno (0) o contorno (1). */
+  estilo?: number;
 }
 
 export const createPicture = (dibujar: (canvas: unknown) => void) => {
   const operaciones: OperacionDibujo[] = [];
+  const registrar = (tipo: OperacionDibujo['tipo'], args: unknown[], pintura: unknown) => {
+    const p = pintura as { color?: string; estilo?: number } | undefined;
+    operaciones.push({ tipo, args, color: p?.color, estilo: p?.estilo });
+  };
   dibujar({
-    drawCircle: (...args: unknown[]) => operaciones.push({ tipo: 'circulo', args }),
-    drawRect: (...args: unknown[]) => operaciones.push({ tipo: 'rect', args }),
-    drawText: (...args: unknown[]) => operaciones.push({ tipo: 'texto', args }),
+    drawCircle: (...args: unknown[]) => registrar('circulo', args, args[3]),
+    drawRect: (...args: unknown[]) => registrar('rect', args, args[1]),
+    drawText: (...args: unknown[]) => registrar('texto', args, args[3]),
+    drawPath: (...args: unknown[]) => registrar('ruta', args, args[1]),
   });
   return { operaciones };
 };

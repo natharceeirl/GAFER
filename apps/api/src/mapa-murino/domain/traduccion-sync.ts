@@ -1,5 +1,19 @@
-import { InspeccionEntradaSchema, PayloadEstacionSyncSchema } from '@gafer/contracts';
-import type { EstacionVisitaEntrada, InspeccionEntrada, PayloadEstacionSync, PosicionEnImagen, TipoEstacion } from '@gafer/contracts';
+import {
+  faltantesCeboDe,
+  InspeccionEntradaSchema,
+  PayloadEstacionSyncSchema,
+  resolverTipoDispositivo,
+  tipoDispositivoDeEstacion,
+  tipoEstacionDe,
+} from '@gafer/contracts';
+import type {
+  EstacionVisitaEntrada,
+  InspeccionEntrada,
+  PayloadEstacionSync,
+  PosicionEnImagen,
+  TipoDispositivo,
+  TipoEstacion,
+} from '@gafer/contracts';
 import { EstacionEnMapa, Punto } from './mapa';
 
 /**
@@ -12,6 +26,7 @@ import { EstacionEnMapa, Punto } from './mapa';
  *    el mapa queda pendiente hasta que lleguen o se declaren `retirada: true`.
  *  - No se inventan datos: sin plano resoluble, sin posición o sin datos de inspección, la visita queda pendiente
  *    con un motivo visible.
+ *  - GAF-102: el cebo (tipo, gramos, lote y vencimiento) solo se exige al cebo raticida; una trampa no lo lleva.
  */
 
 export const TIPOS_OPERACION_ESTACION = ['REGISTRO_ESTACION', 'ACTUALIZACION_ESTACION'] as const;
@@ -28,7 +43,7 @@ export interface PlanoParaSync {
   /** Estado del plano al cierre de la visita registrada más reciente, sin contar la visita que se sincroniza. */
   previo: EstacionEnMapa[];
   /** Estaciones que alguna vez ocuparon un número en el plano (incluidas las retiradas y las de esta visita). */
-  registradas: { id: string; numero: number; tipoEstacion: TipoEstacion }[];
+  registradas: { id: string; numero: number; tipoEstacion: TipoEstacion; tipoDispositivo?: TipoDispositivo }[];
 }
 
 export interface UbicacionSyncPlano {
@@ -159,9 +174,11 @@ function construirEntrada(
   }
 
   const instalada = p.esInstalacion ?? !anterior;
-  const tipoEstacion = p.tipoEstacion ?? anterior?.estacion.tipoEstacion ?? registrada?.tipoEstacion;
-  if (!tipoEstacion) {
-    motivos.push(`La estación ${n} es nueva en el plano "${plano.nombre}" y no indica su tipoEstacion`);
+  // GAF-102: el tipo declarado prevalece; si no, el que la estación ya tenía (en el plano o registrado con su número).
+  const tipoPrevio = anterior ? tipoDispositivoDeEstacion(anterior.estacion) : registrada ? tipoDispositivoDeEstacion(registrada) : undefined;
+  const tipoDispositivo = resolverTipoDispositivo(p, tipoPrevio);
+  if (!tipoDispositivo) {
+    motivos.push(`La estación ${n} es nueva en el plano "${plano.nombre}" y no indica su tipoDispositivo (o tipoEstacion)`);
     return null;
   }
   const posicionDerivada = p.posicionEnImagen
@@ -175,10 +192,12 @@ function construirEntrada(
 
   let inspeccion: InspeccionEntrada | null = null;
   if (!instalada) {
-    const r = InspeccionEntradaSchema.safeParse(inspeccionDe(p));
-    if (!r.success) {
-      const faltan = [...new Set(r.error.issues.map((i) => i.path.join('.')))].join(', ');
-      motivos.push(`Faltan datos de la inspección de la estación ${n}: ${faltan}`);
+    const datos = inspeccionDe(p);
+    const r = InspeccionEntradaSchema.safeParse(datos);
+    const faltan = new Set(r.success ? [] : r.error.issues.map((i) => i.path.join('.')));
+    for (const campo of faltantesCeboDe(tipoDispositivo, datos)) faltan.add(campo);
+    if (!r.success || faltan.size > 0) {
+      motivos.push(`Faltan datos de la inspección de la estación ${n}: ${[...faltan].join(', ')}`);
       return null;
     }
     inspeccion = r.data;
@@ -187,7 +206,8 @@ function construirEntrada(
   return {
     estacionId: p.estacionId ?? idConocido ?? nuevoId(),
     numero: n,
-    tipoEstacion,
+    tipoEstacion: tipoEstacionDe(tipoDispositivo),
+    tipoDispositivo,
     posicion,
     instalada,
     reubicada: !instalada && anterior !== undefined && !mismoPunto(anterior.posicion, posicion),
@@ -195,17 +215,22 @@ function construirEntrada(
   };
 }
 
-/** Con consumo se registra porcentaje y reposición; sin consumo, la cantidad repuesta y el estado físico (§5.1). */
+/**
+ * Con consumo se registra porcentaje y reposición; sin consumo, la cantidad repuesta y el estado físico (§5.1).
+ * Un cebo o lote en blanco no se declaró: no se guarda (una trampa sin atrayente lo envía así).
+ */
 function inspeccionDe(p: PayloadEstacionSync): Record<string, unknown> {
   const base: Record<string, unknown> = {
-    tipoCebo: p.tipoCebo,
+    tipoCebo: p.tipoCebo?.trim() || undefined,
     cantidadGramos: p.cantidadGramos,
-    lote: p.lote,
+    lote: p.lote?.trim() || undefined,
     vencimiento: p.vencimiento,
     huboConsumo: p.huboConsumo,
     estadoFisico: p.estadoFisico,
     // Una nota en blanco no es una observación: no se guarda.
     observaciones: p.observaciones?.trim() || undefined,
+    // GAF-102: el estado de la planilla decide el estado en la leyenda; las apps anteriores no lo envían.
+    estadoEstacion: p.estadoEstacion,
   };
   if (p.huboConsumo) {
     base.porcentajeConsumo = p.porcentajeConsumo;

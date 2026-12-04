@@ -4,6 +4,7 @@
  * deterministas (para que re-ejecutar el seed reenvíe las mismas operaciones y el servidor las ignore por idempotencia),
  * el patrón de consumo de cada estación por visita y el destino de cada documento.
  */
+import type { EstadoFisicoEstacion, TipoDispositivoElegible } from '@gafer/contracts';
 import { createHash } from 'crypto';
 
 /** Etiqueta que llevan las observaciones de las visitas que crea el seed: así se reconocen al re-ejecutarlo. */
@@ -55,7 +56,7 @@ export type EstadoPlanilla = 'SIN_ACTIVIDAD' | 'CON_CONSUMO' | 'SIN_ACCESO' | 'E
  */
 export function estadoEstacion(numero: number, visita: number, rotacion = 0): EstadoPlanilla {
   if (visita === 0) return 'SIN_ACTIVIDAD';
-  const patron = ((numero - 1 + rotacion) % 8) + 1;
+  const patron = patronDe(numero, rotacion);
   const consume = (desde: number[]) => (desde.includes(visita) ? 'CON_CONSUMO' : 'SIN_ACTIVIDAD');
   switch (patron) {
     case 1:
@@ -75,6 +76,40 @@ export function estadoEstacion(numero: number, visita: number, rotacion = 0): Es
     default:
       return consume([5]);
   }
+}
+
+function patronDe(numero: number, rotacion: number): number {
+  return ((numero - 1 + rotacion) % 8) + 1;
+}
+
+/**
+ * Tipo de dispositivo (GAF-102) de la estación `numero` (1..8) de un plano: mayoría de cebo raticida y una trampa de cada
+ * tipo. Sigue al patrón de consumo (misma `rotacion`), así cada trampa tiene alguna captura y cada plano los ubica distinto.
+ */
+export function tipoDispositivoEstacion(numero: number, rotacion = 0): TipoDispositivoElegible {
+  switch (patronDe(numero, rotacion)) {
+    case 4:
+      return 'TRAMPA_GOMA';
+    case 6:
+      return 'TRAMPA_GOLPE';
+    case 8:
+      return 'TRAMPA_CAPTURA';
+    default:
+      return 'CEBO_RATICIDA';
+  }
+}
+
+/**
+ * Estado físico de la estación en la visita. Sin acceso o extraviada queda en malas condiciones (el servidor la muestra
+ * "sin inspección"); además, algunos cebos sin consumo se encuentran en mal estado y se cambian ("cambio de cebo por mal
+ * estado" en la leyenda): el patrón 5 en las visitas 2 y 4, y el 3 en la visita 1.
+ */
+export function estadoFisicoEstacion(numero: number, visita: number, rotacion = 0): EstadoFisicoEstacion {
+  const estado = estadoEstacion(numero, visita, rotacion);
+  if (estado === 'SIN_ACCESO' || estado === 'EXTRAVIADA') return 'MALAS_CONDICIONES';
+  const patron = patronDe(numero, rotacion);
+  const ceboMalo = (patron === 5 && (visita === 2 || visita === 4)) || (patron === 3 && visita === 1);
+  return ceboMalo && estado === 'SIN_ACTIVIDAD' ? 'MALAS_CONDICIONES' : 'BUENAS_CONDICIONES';
 }
 
 /** Aura esperada tras recorrer los estados de una estación (misma regla del servidor, §5.3), para el resumen. */

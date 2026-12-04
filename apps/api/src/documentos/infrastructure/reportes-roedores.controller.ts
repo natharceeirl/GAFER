@@ -12,6 +12,7 @@ import { createZodDtoDocumentado } from '../../shared/infrastructure/dto/zod-dto
 export class CrearReporteRoedoresDto extends createZodDtoDocumentado(CrearReporteRoedoresSchema, {
   proyectoId: 'b1111111-1111-4111-8111-111111111111',
   visitaId: 'e1111111-1111-4111-8111-111111111111',
+  incluirAura: true,
 }) {}
 
 export class ReporteRoedoresCreadoResponseDto {
@@ -58,11 +59,12 @@ export class ReportesRoedoresController {
   @ApiResponse({ status: 404, description: 'Proyecto o visita no encontrados', type: NotFoundErrorDto })
   @ApiResponse({ status: 409, description: 'La visita (o el proyecto) no tiene estaciones registradas en el mapa murino' })
   async crear(@Body() dto: CrearReporteRoedoresDto, @UsuarioActual() usuario: TokenPayload): Promise<ReporteRoedoresCreadoResponseDto> {
-    const { documento, reporte } = await this.crearReporte.ejecutar(dto.proyectoId, dto.visitaId, {
-      id: usuario.id,
-      usuario: usuario.usuario,
-      rol: usuario.cargo,
-    });
+    const { documento, reporte } = await this.crearReporte.ejecutar(
+      dto.proyectoId,
+      dto.visitaId,
+      { id: usuario.id, usuario: usuario.usuario, rol: usuario.cargo },
+      { incluirAura: dto.incluirAura },
+    );
     await this.auditoria?.registrarEvento({
       actorId: usuario.id,
       actorUsuario: usuario.usuario,

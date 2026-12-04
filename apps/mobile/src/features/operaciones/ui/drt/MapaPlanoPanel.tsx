@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { TipoEstacion } from '@gafer/contracts';
+import { LEYENDA_TIPO_DISPOSITIVO, TIPOS_DISPOSITIVO } from '@gafer/contracts';
+import type { TipoDispositivoElegible } from '@gafer/contracts';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
 import { ChipGroup, type OpcionChip } from '../../../../shared/ui';
@@ -38,14 +39,14 @@ export interface MapaPlanoPanelProps {
   onCrearPlano: (nombre: string, origen: OrigenImagenPlano) => Promise<PlanoMapa | null>;
   onSeleccionarEstacion: (numero: number) => void;
   onUbicar: (numero: number, planoId: string, posicion: PuntoNormalizado, servidor: readonly EstacionServidor[]) => void;
-  onCrearEstacion: (datos: { numero: number; tipoEstacion: TipoEstacion; planoId: string; posicion: PuntoNormalizado }) => void;
+  onCrearEstacion: (datos: { numero: number; tipoDispositivo: TipoDispositivoElegible; planoId: string; posicion: PuntoNormalizado }) => void;
   onVincular: (planoId: string, estaciones: readonly EstacionServidor[]) => void;
 }
 
-const OPCIONES_TIPO: OpcionChip<TipoEstacion>[] = [
-  { valor: 'CEBO_RATICIDA', etiqueta: 'Círculo: cebo raticida' },
-  { valor: 'TRAMPA_MECANICA', etiqueta: 'Cuadrado: trampa' },
-];
+const OPCIONES_TIPO: OpcionChip<TipoDispositivoElegible>[] = TIPOS_DISPOSITIVO.map((tipo) => ({
+  valor: tipo,
+  etiqueta: LEYENDA_TIPO_DISPOSITIVO[tipo].texto,
+}));
 
 interface Deshacer {
   numero: number;
@@ -153,7 +154,7 @@ export const MapaPlanoPanel: React.FC<MapaPlanoPanelProps> = ({
     mostrarAviso(`Estación ${deshacer.numero} vuelve a su lugar.`, null);
   };
 
-  const crearEstacionNueva = (tipo: TipoEstacion) => {
+  const crearEstacionNueva = (tipo: TipoDispositivoElegible) => {
     if (!planoActivoId || !posicionNueva) return;
     const numero = siguienteNumeroLibre(estaciones, servidor);
     if (numero === null) {
@@ -161,7 +162,7 @@ export const MapaPlanoPanel: React.FC<MapaPlanoPanelProps> = ({
       setPosicionNueva(null);
       return;
     }
-    onCrearEstacion({ numero, tipoEstacion: tipo, planoId: planoActivoId, posicion: posicionNueva });
+    onCrearEstacion({ numero, tipoDispositivo: tipo, planoId: planoActivoId, posicion: posicionNueva });
     setPosicionNueva(null);
   };
 

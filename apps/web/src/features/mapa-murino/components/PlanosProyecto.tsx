@@ -13,10 +13,13 @@ interface Props {
   rol: string;
   /** Visita que se ve en el mapa del plano activo. */
   onVisitaVista?: (visita: VisitaElegida | null) => void;
+  /** GAF-102: capa opcional del aura y quién la activa o desactiva. */
+  aura?: boolean;
+  onCambiarAura?: (aura: boolean) => void;
 }
 
 /** Planos de una sede (hasta 20, §5.1): pestañas para elegir uno y, para la gestión, el alta de uno nuevo. */
-export function PlanosProyecto({ proyectoId, rol, onVisitaVista }: Props) {
+export function PlanosProyecto({ proyectoId, rol, onVisitaVista, aura = true, onCambiarAura }: Props) {
   const planos = usePlanos(proyectoId);
   const [planoId, setPlanoId] = useState<string | null>(null);
   const [creando, setCreando] = useState(false);
@@ -93,7 +96,15 @@ export function PlanosProyecto({ proyectoId, rol, onVisitaVista }: Props) {
         </span>
       </nav>
 
-      <MapaDelPlano key={activo.id} plano={activo} proyectoId={proyectoId} gestiona={gestiona} onVisitaVista={onVisitaVista} />
+      <MapaDelPlano
+        key={activo.id}
+        plano={activo}
+        proyectoId={proyectoId}
+        gestiona={gestiona}
+        onVisitaVista={onVisitaVista}
+        aura={aura}
+        onCambiarAura={onCambiarAura}
+      />
     </>
   );
 }
