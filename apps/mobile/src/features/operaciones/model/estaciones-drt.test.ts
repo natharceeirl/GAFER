@@ -13,6 +13,9 @@ import {
   generarOperacionesSyncEstaciones,
   PORCENTAJES_CONSUMO,
   PORCENTAJES_CON_CONSUMO,
+  tipoDispositivoEnPlanilla,
+  esTrampa,
+  cambiarTipoDispositivoEstacion,
 } from './estaciones-drt';
 import {
   OperacionSyncSchema,
@@ -555,12 +558,125 @@ describe('Estaciones DRT (§5.1, GAF-35)', () => {
       }
     });
 
-    it('al instalar una estación exige el tipo de estación (el servidor lo necesita para crearla en el mapa)', () => {
-      const sinTipo = validarEstacionesPlanilla([estacionCompleta(1, { esInstalacion: true })], true);
-      expect(sinTipo.valido).toBe(false);
-      expect(sinTipo.errores.join(' ')).toMatch(/tipo de estación/);
-      const conTipo = validarEstacionesPlanilla([estacionCompleta(1, { esInstalacion: true, tipoEstacion: 'CEBO_RATICIDA' })], true);
-      expect(conTipo.valido).toBe(true);
+    it('al instalar una estación sin tipo elegido la instala como cebo raticida (el servidor necesita un tipo para crearla)', () => {
+      const sinTipo = estacionCompleta(1, { esInstalacion: true });
+      expect(validarEstacionesPlanilla([sinTipo], true).valido).toBe(true);
+      expect(construirPayloadEstacionSync(sinTipo, true)).toMatchObject({ tipoDispositivo: 'CEBO_RATICIDA' });
+    });
+  });
+
+  describe('tipo de dispositivo (GAF-102)', () => {
+    const META = { actualizadoEn: '2026-12-04T10:00:00.000Z', actualizadoPor: 'Juan Perez' };
+
+    it('por defecto toma el tipo elegido, si no la forma anterior (círculo = cebo raticida), si no cebo raticida', () => {
+      expect(tipoDispositivoEnPlanilla(crearEstacionDrt(1, { tipoDispositivo: 'TRAMPA_GOLPE' }))).toBe('TRAMPA_GOLPE');
+      expect(tipoDispositivoEnPlanilla(crearEstacionDrt(1, { tipoEstacion: 'CEBO_RATICIDA' }))).toBe('CEBO_RATICIDA');
+      expect(tipoDispositivoEnPlanilla(crearEstacionDrt(1))).toBe('CEBO_RATICIDA');
+      // Un cuadrado anterior no dice de qué trampa se trata: queda sin elegir hasta que el técnico lo indique.
+      expect(tipoDispositivoEnPlanilla(crearEstacionDrt(1, { tipoEstacion: 'TRAMPA_MECANICA' }))).toBeUndefined();
+      expect(esTrampa(crearEstacionDrt(1, { tipoEstacion: 'TRAMPA_MECANICA' }))).toBe(false);
+      expect(esTrampa(crearEstacionDrt(1, { tipoDispositivo: 'TRAMPA_CAPTURA' }))).toBe(true);
+      expect(esTrampa(crearEstacionDrt(1))).toBe(false);
+    });
+
+    it('elegir un tipo guarda también la forma anterior y, para una trampa, limpia los gramos de consumo y reposición', () => {
+      const conConsumo = actualizarConsumoEstacion(estacionCompleta(1), true, 50);
+      const trampa = cambiarTipoDispositivoEstacion(conConsumo, 'TRAMPA_GOMA', META);
+      expect(trampa).toMatchObject({
+        tipoDispositivo: 'TRAMPA_GOMA',
+        tipoEstacion: 'TRAMPA_MECANICA',
+        // La actividad se conserva como captura; lo propio del cebo se limpia.
+        estado: 'CON_CONSUMO',
+        huboConsumo: true,
+        porcentajeConsumo: 0,
+        consumoGramos: 0,
+        repuestoGramos: 0,
+        cantidadReposicion: 0,
+        actualizadoEn: META.actualizadoEn,
+        actualizadoPor: 'Juan Perez',
+      });
+
+      const cebo = cambiarTipoDispositivoEstacion(estacionCompleta(1, { tipoEstacion: 'TRAMPA_MECANICA' }), 'CEBO_RATICIDA', META);
+      expect(cebo).toMatchObject({ tipoDispositivo: 'CEBO_RATICIDA', tipoEstacion: 'CEBO_RATICIDA', cantidadGramos: 20 });
+    });
+
+    it('en una trampa, marcar captura no pide porcentaje ni calcula gramos', () => {
+      const trampa = estacionCompleta(1, { tipoDispositivo: 'TRAMPA_GOLPE' });
+      expect(actualizarEstadoEstacion(trampa, 'CON_CONSUMO')).toMatchObject({
+        estado: 'CON_CONSUMO',
+        huboConsumo: true,
+        porcentajeConsumo: 0,
+        consumoGramos: 0,
+        cantidadReposicion: 0,
+      });
+      expect(actualizarConsumoEstacion(trampa, true, 50)).toMatchObject({ huboConsumo: true, porcentajeConsumo: 0, consumoGramos: 0 });
+    });
+
+    it('una trampa no exige gramos ni porcentaje de consumo, pero sí cebo o atrayente, lote y vencimiento', () => {
+      const captura = actualizarEstadoEstacion(
+        estacionCompleta(1, { tipoDispositivo: 'TRAMPA_CAPTURA', cantidadGramos: undefined }),
+        'CON_CONSUMO',
+      );
+      expect(validarEstacionesPlanilla([captura]).errores).toEqual([]);
+
+      const vacia = crearEstacionDrt(2, { tipoDispositivo: 'TRAMPA_GOMA', estadoFisico: 'BUENAS_CONDICIONES' });
+      const errores = validarEstacionesPlanilla([vacia]).errores;
+      expect(errores).toEqual([
+        'Estación #2: Indique el cebo o atrayente (elija Ninguno si la trampa no lleva).',
+        'Estación #2: Debe especificar el lote del cebo.',
+        'Estación #2: Debe especificar una fecha de vencimiento válida (YYYY-MM-DD).',
+      ]);
+      expect(errores.join(' ')).not.toMatch(/gramos/);
+    });
+
+    it('con captura marcada pero sin confirmarla, el mensaje habla de captura', () => {
+      const trampa = { ...estacionCompleta(1, { tipoDispositivo: 'TRAMPA_GOMA' }), estado: 'CON_CONSUMO' as const, huboConsumo: false };
+      expect(validarEstacionesPlanilla([trampa]).errores).toEqual([
+        'Estación #1: Con captura requiere marcar que hubo captura en la trampa.',
+      ]);
+    });
+
+    it('envía el tipo elegido y el estado de la planilla; una trampa no envía gramos de cebo ni porcentaje', () => {
+      const trampa = actualizarEstadoEstacion(
+        cambiarTipoDispositivoEstacion(estacionCompleta(1), 'TRAMPA_GOMA', META),
+        'CON_CONSUMO',
+      );
+      const payload = construirPayloadEstacionSync(trampa);
+      expect(payload).toMatchObject({
+        tipoDispositivo: 'TRAMPA_GOMA',
+        tipoEstacion: 'TRAMPA_MECANICA',
+        estadoEstacion: 'CON_CONSUMO',
+        huboConsumo: true,
+        colorIcono: 'ROJO',
+        // El servidor exige la cantidad en la inspección del mapa: una trampa no lleva gramos de cebo.
+        cantidadGramos: 0,
+        tipoCebo: 'BLOQUE_10G',
+        lote: 'L-TEST-01',
+        vencimiento: '2027-06-30',
+      });
+      for (const campo of ['porcentajeConsumo', 'consumoGramos', 'cantidadReposicion']) {
+        expect(payload).not.toHaveProperty(campo);
+      }
+      expect(PayloadEstacionSyncSchema.safeParse(payload).success).toBe(true);
+    });
+
+    it('en una visita regular no envía un tipo que el técnico no eligió (el servidor conserva el que ya tenía)', () => {
+      const payload = construirPayloadEstacionSync(estacionCompleta(1, { estado: 'SIN_ACCESO', observaciones: 'Candado' }));
+      expect(payload).not.toHaveProperty('tipoDispositivo');
+      expect(payload.estadoEstacion).toBe('SIN_ACCESO');
+    });
+
+    it('un borrador anterior sin tipo de dispositivo sigue generando el mismo payload válido', () => {
+      const anterior = estacionCompleta(1, { tipoEstacion: 'TRAMPA_MECANICA' });
+      const conConsumo = actualizarConsumoEstacion(anterior, true, 50);
+      const payload = construirPayloadEstacionSync(conConsumo);
+      expect(payload).toMatchObject({ tipoEstacion: 'TRAMPA_MECANICA', porcentajeConsumo: 50, consumoGramos: 10, cantidadGramos: 20 });
+      expect(payload).not.toHaveProperty('tipoDispositivo');
+      expect(PayloadEstacionSyncSchema.safeParse(payload).success).toBe(true);
+      // Instalada como cuadrado, viaja solo con la forma: el servidor la registra como trampa sin especificar.
+      const instalada = construirPayloadEstacionSync(estacionCompleta(2, { esInstalacion: true, tipoEstacion: 'TRAMPA_MECANICA' }), true);
+      expect(instalada).not.toHaveProperty('tipoDispositivo');
+      expect(instalada.tipoEstacion).toBe('TRAMPA_MECANICA');
     });
   });
 });
