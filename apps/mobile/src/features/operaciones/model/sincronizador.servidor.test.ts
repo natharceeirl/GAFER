@@ -169,7 +169,12 @@ describe.skipIf(!API || !SECRETO)('Sincronización contra la API real (GAF-111)'
     const inspeccion = await http('GET', `/operaciones/inspecciones/${r.inspeccionId}`, tk);
     expect(inspeccion.status).toBe(200);
     expect(inspeccion.body.estado).toBe('CERRADO');
-    expect(inspeccion.body.visitaId ?? null).toBe(visitaId);
+    if (conVisitaProgramada) {
+      expect(inspeccion.body.visitaId).toBe(visitaId);
+    } else {
+      // GAF-114: sin visita programada, el servidor crea la visita de la atención en sede y liga la inspección a ella.
+      expect(inspeccion.body.visitaId, JSON.stringify(inspeccion.body)).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
+    }
     // El cierre emitió el informe a la cola de revisión del Supervisor.
     const enRevision = await http('GET', '/documentos?estado=ENVIADO_A_REVISION', tk);
     expect(enRevision.status).toBe(200);
@@ -179,19 +184,20 @@ describe.skipIf(!API || !SECRETO)('Sincronización contra la API real (GAF-111)'
     expect(misServicios.find((s) => s.id === r.inspeccionId)?.estado).toBe('CERRADO');
     const visitas = await http('GET', `/mapa-murino/planos/${plano.body.id}/visitas`, tk);
     expect(visitas.status).toBe(200);
-    if (conVisitaProgramada) {
-      expect(r.mapa?.estado, JSON.stringify(r.mapa)).toBe('ACTUALIZADO');
-      expect(JSON.stringify(visitas.body)).toContain(r.mapa!.visitaId as string);
-      const mapa = await http('GET', `/mapa-murino/planos/${plano.body.id}/visitas/${r.mapa!.visitaId}`, tk);
-      expect(mapa.status, JSON.stringify(mapa.body)).toBe(200);
-      expect(
-        (mapa.body.estaciones as Array<{ estacion: { numero: number; tipoDispositivo: string } }>).map((e) => [e.estacion.numero, e.estacion.tipoDispositivo]),
-      ).toEqual([[1, 'CEBO_RATICIDA'], [2, 'TRAMPA_GOMA']]);
-    } else {
-      // Sin visita programada el mapa no se puede ligar a nada: el servidor lo dice y no pierde lo enviado.
-      expect(r.mapa?.estado, JSON.stringify(r.mapa)).toBe('PENDIENTE');
-      expect(r.mapa?.motivos.join(' ')).toMatch(/visita/i);
-    }
+    // Con visita programada o sin ella (GAF-114: el servidor crea la de la atención), el mapa queda al día.
+    expect(r.mapa?.estado, JSON.stringify(r.mapa)).toBe('ACTUALIZADO');
+    expect(r.mapa?.visitaId).toBe(inspeccion.body.visitaId);
+    expect(JSON.stringify(visitas.body)).toContain(r.mapa!.visitaId as string);
+    const mapa = await http('GET', `/mapa-murino/planos/${plano.body.id}/visitas/${r.mapa!.visitaId}`, tk);
+    expect(mapa.status, JSON.stringify(mapa.body)).toBe(200);
+    expect(
+      (mapa.body.estaciones as Array<{ estacion: { numero: number; tipoDispositivo: string } }>).map((e) => [e.estacion.numero, e.estacion.tipoDispositivo]),
+    ).toEqual([[1, 'CEBO_RATICIDA'], [2, 'TRAMPA_GOMA']]);
+    const programacion = await http('GET', `/operaciones/visitas?servicioId=${srv.servicioId}`, tk);
+    expect(programacion.status, JSON.stringify(programacion.body)).toBe(200);
+    expect(programacion.body.items).toContainEqual(
+      expect.objectContaining({ id: r.mapa!.visitaId, origen: conVisitaProgramada ? 'PROGRAMADA' : 'ATENCION_EN_SEDE' }),
+    );
 
     // --- Una segunda pasada no duplica nada (idempotencia con el servidor real)
     const otra = await sincronizarServicio(srv.servicioId, {
@@ -202,7 +208,8 @@ describe.skipIf(!API || !SECRETO)('Sincronización contra la API real (GAF-111)'
     return { tk, tokenTecnico, cliente_api, outbox, archivos, envios, fs, servicioId: srv.servicioId, tecnicoId: tecnico.body.id, inspeccionId: r.inspeccionId! };
   }
 
-  it('atención en sede sin visita programada: todo llega al servidor y el mapa queda pendiente avisando el motivo', () => recorrido(false));
+  it('atención en sede sin visita programada: todo llega, el servidor crea la visita de la atención y actualiza el mapa', () =>
+    recorrido(false));
 
   it('si el servidor no conoce un insumo del cierre, cierra igual sin él y deja el aviso', () =>
     recorrido(false, { insumoDesconocido: true }));
