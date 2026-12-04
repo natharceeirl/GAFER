@@ -1,18 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Alerta, ColorAura } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
-import { PerforatedDivider } from '../../../shared/ui/molecules/PerforatedDivider';
 import { Badge } from '../../../shared/ui/atoms/Badge';
 import { Button } from '../../../shared/ui/atoms/Button';
-import { fechaLocal } from '../../../shared/lib/fecha';
+import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
 import { NOMBRE_ROL, type Rol } from '../../auth/model/roles';
 import { EstadoBadge } from '../../documentos/components/EstadoBadge';
 import { useDocumentosLista } from '../../documentos/api/use-documentos';
 import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
 import { useVisitasDelDia } from '../../programacion/api/use-programacion';
-import type { EstadoCampo } from '../../programacion/model/programacion';
+import { nombreTipoServicio } from '../../cliente-expediente/model/catalogos-servicio';
 import { useAlertas } from '../api/use-estadisticas';
 import type { EnlaceAlerta } from '../model/estadisticas';
+import { estadoVisitaHoy, type EstadoVisitaHoy } from '../model/servicios-hoy';
 import { EstadisticasPanel } from '../components/EstadisticasPanel';
 import { EstadisticasDrt } from '../components/EstadisticasDrt';
 import { ResumenClientes } from '../components/ResumenClientes';
@@ -30,8 +30,10 @@ const PESTANAS: Array<{ id: Pestana; etiqueta: string }> = [
   { id: 'actividades', etiqueta: 'Control de actividades' },
 ];
 
-const ESTADO_VISITA: Record<EstadoCampo, { etiqueta: string; color: ColorAura }> = {
+/** ATRASADO (naranja, como el «Pendiente» vencido de los servicios contratados): pendiente cuya hora ya pasó. */
+const ESTADO_VISITA: Record<EstadoVisitaHoy, { etiqueta: string; color: ColorAura }> = {
   PENDIENTE: { etiqueta: 'Pendiente', color: 'SIN_COLOR' },
+  ATRASADO: { etiqueta: 'Atrasado', color: 'NARANJA' },
   EN_CURSO: { etiqueta: 'En curso', color: 'AMARILLO' },
   EN_REVISION: { etiqueta: 'En revisión', color: 'VERDE' },
 };
@@ -48,8 +50,18 @@ interface DashboardPageProps {
   onAbrirMapa: (clienteId: string, proyectoId: string) => void;
   /** Abre el Inventario (alertas de stock bajo y de consumos sin descontar, GAF-79). */
   onAbrirInventario?: () => void;
-  /** GAF-99: acceso directo al alta rápida de cliente; solo se ofrece al Administrador. */
-  onNuevoCliente?: () => void;
+  /** Acción principal del encabezado: Documentos filtrado en los que esperan revisión. */
+  onVerDocumentosPendientes?: () => void;
+}
+
+/** Reloj del panel: se renueva cada minuto para que una visita pase a «Atrasado» sin recargar. */
+function useAhora(intervaloMs = 60_000): Date {
+  const [ahora, setAhora] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setAhora(new Date()), intervaloMs);
+    return () => window.clearInterval(id);
+  }, [intervaloMs]);
+  return ahora;
 }
 
 function exportarAlertas(alertas: Alerta[], hoy: string) {
@@ -68,8 +80,9 @@ function exportarAlertas(alertas: Alerta[], hoy: string) {
  * Dashboard (§11): la pestaña "Hoy" es la vista por defecto (alertas del servidor, servicios del día y documentos
  * pendientes); el resto cubre las estadísticas de §10.1, el resumen de clientes y el control de actividades.
  */
-export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMapa, onAbrirInventario, onNuevoCliente }: DashboardPageProps) {
+export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMapa, onAbrirInventario, onVerDocumentosPendientes }: DashboardPageProps) {
   const hoy = fechaLocal();
+  const ahora = useAhora();
   const visitasHoy = useVisitasDelDia(hoy);
   const consultaAlertas = useAlertas();
   const enRevision = useDocumentosLista({ estado: 'ENVIADO_A_REVISION' });
@@ -101,7 +114,7 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
         meta={`Turno actual · ${NOMBRE_ROL[rol]}`}
         action={
           <span className="dashboard-page__acciones">
-            {rol === 'ADMINISTRADOR' && onNuevoCliente ? <Button onClick={onNuevoCliente}>Nuevo cliente</Button> : null}
+            {onVerDocumentosPendientes ? <Button onClick={onVerDocumentosPendientes}>Ver documentos pendientes</Button> : null}
             <Button variant="secondary" onClick={() => exportarAlertas(alertas, hoy)} disabled={alertas.length === 0}>
               Exportar alertas
             </Button>
@@ -142,7 +155,7 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
                 ) : alertas.length === 0 ? (
                   <p className="dashboard-empty">Sin alertas activas: cartera al día.</p>
                 ) : (
-                  <AlertasResumen alertas={alertas} onAbrir={abrir} />
+                  <AlertasResumen alertas={alertas} hoy={hoy} onAbrir={abrir} />
                 )}
               </section>
 
@@ -161,22 +174,30 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
                   <p className="dashboard-empty">No hay visitas programadas para hoy.</p>
                 ) : (
                   <ul className="dashboard-servicios">
-                    {agenda.map((s, i) => (
-                      <li key={s.id}>
-                        <div className={`dashboard-servicio ${s.estadoCampo === 'EN_REVISION' ? 'dashboard-servicio--completado' : ''}`}>
-                          <span className="dashboard-servicio__hora tabular">{s.hora}</span>
-                          <span className="dashboard-servicio__cliente">
-                            {s.clienteCodigoCorto} <span className="dashboard-servicio__proyecto">· {s.sedeNombre}</span>
-                          </span>
-                          <span className="dashboard-servicio__tipo">{s.servicioTipo}</span>
-                          <span className="dashboard-servicio__tecnico">{s.tecnicoTitularNombre ?? 'Sin titular'}</span>
-                          <span className="dashboard-servicio__estado">
-                            <Badge color={ESTADO_VISITA[s.estadoCampo].color}>{ESTADO_VISITA[s.estadoCampo].etiqueta}</Badge>
-                          </span>
-                        </div>
-                        {i < agenda.length - 1 && <PerforatedDivider />}
-                      </li>
-                    ))}
+                    {agenda.map((s) => {
+                      const estado = ESTADO_VISITA[estadoVisitaHoy(s, ahora)];
+                      const tipo = nombreTipoServicio(s.servicioTipo);
+                      const tecnico = s.tecnicoTitularNombre ?? 'Sin titular';
+                      return (
+                        <li key={s.id}>
+                          <div className={`dashboard-servicio ${s.estadoCampo === 'EN_REVISION' ? 'dashboard-servicio--completado' : ''}`}>
+                            <span className="dashboard-servicio__hora tabular">{s.hora}</span>
+                            <span className="dashboard-servicio__cliente">
+                              {s.clienteCodigoCorto} <span className="dashboard-servicio__proyecto">· {s.sedeNombre}</span>
+                            </span>
+                            <span className="dashboard-servicio__tipo" title={tipo}>
+                              {tipo}
+                            </span>
+                            <span className="dashboard-servicio__tecnico" title={tecnico}>
+                              {tecnico}
+                            </span>
+                            <span className="dashboard-servicio__estado">
+                              <Badge color={estado.color}>{estado.etiqueta}</Badge>
+                            </span>
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </section>
@@ -199,19 +220,18 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
                   <p className="dashboard-empty">Ningún documento en revisión ni observado.</p>
                 ) : (
                   <ul className="dashboard-servicios">
-                    {pendientes.map((d, i) => (
+                    {pendientes.map((d) => (
                       <li key={d.id}>
                         <button type="button" className="dashboard-pendiente" onClick={() => onAbrirDocumento(d.id)}>
                           <span className="dashboard-pendiente__codigo">{d.codigo}</span>
                           <span className="dashboard-servicio__cliente">
                             {d.cliente} <span className="dashboard-servicio__proyecto">· {d.proyecto}</span>
                           </span>
-                          <span className="dashboard-pendiente__fecha tabular">{d.fecha}</span>
+                          <span className="dashboard-pendiente__fecha tabular">{fechaCorta(d.fecha, hoy)}</span>
                           <span className="dashboard-servicio__estado">
                             <EstadoBadge estado={d.estado} />
                           </span>
                         </button>
-                        {i < pendientes.length - 1 && <PerforatedDivider />}
                       </li>
                     ))}
                   </ul>

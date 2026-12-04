@@ -49,33 +49,46 @@ describe('DashboardPage: servicios de hoy desde el API', () => {
     vi.unstubAllGlobals();
   });
 
-  it('lista las visitas de hoy con cliente, sede, tipo, titular y estado', async () => {
+  it('lista las visitas de hoy con cliente, sede, tipo en palabras, titular y estado', async () => {
+    // 09:00 en Lima: la visita de las 08:00 todavía pendiente ya está atrasada; la de las 16:00 no.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-03T14:00:00Z'));
+    const dia = fechaLocal();
     const visitas: VisitaProgramacion[] = [
-      visitaApi({ id: 'a1', fecha: hoy, hora: '08:00', tecnicoTitularId: null, tecnicoTitularNombre: null, sedeNombre: 'ALMACEN_SUR' }),
-      visitaApi({ id: 'a2', fecha: hoy, hora: '10:30', estadoCampo: 'EN_REVISION' }),
+      visitaApi({ id: 'a1', fecha: dia, hora: '08:00', tecnicoTitularId: null, tecnicoTitularNombre: null, sedeNombre: 'ALMACEN_SUR' }),
+      visitaApi({ id: 'a2', fecha: dia, hora: '10:30', estadoCampo: 'EN_REVISION' }),
+      visitaApi({ id: 'a3', fecha: dia, hora: '16:00', servicioTipo: 'LRA' }),
     ];
     simularApiProgramacion(fetchMock, { visitas });
-    montar();
+    try {
+      montar();
 
-    expect(within(seccionServicios()).getByRole('status')).toHaveTextContent('Cargando los servicios de hoy…');
-    const filas = await within(seccionServicios()).findAllByRole('listitem');
-    expect(filas).toHaveLength(2);
-    expect(filas[0]).toHaveTextContent('08:00');
-    expect(filas[0]).toHaveTextContent('KAPPA · ALMACEN_SUR');
-    expect(filas[0]).toHaveTextContent('Sin titular');
-    expect(filas[0]).toHaveTextContent('Pendiente');
-    expect(filas[1]).toHaveTextContent('10:30');
-    expect(filas[1]).toHaveTextContent('KAPPA · PLANTA_NORTE');
-    expect(filas[1]).toHaveTextContent('DRT');
-    expect(filas[1]).toHaveTextContent('Juan Perez Gomez');
-    expect(filas[1]).toHaveTextContent('En revisión');
-    expect(filas[1]).not.toHaveTextContent('Cerrado');
-    expect(screen.getByRole('heading', { name: /Servicios de hoy/ })).toHaveTextContent('(1/2 completados)');
+      expect(within(seccionServicios()).getByRole('status')).toHaveTextContent('Cargando los servicios de hoy…');
+      const filas = await within(seccionServicios()).findAllByRole('listitem');
+      expect(filas).toHaveLength(3);
+      expect(filas[0]).toHaveTextContent('08:00');
+      expect(filas[0]).toHaveTextContent('KAPPA · ALMACEN_SUR');
+      expect(filas[0]).toHaveTextContent('Sin titular');
+      expect(filas[0]).toHaveTextContent('Atrasado');
+      expect(filas[0]).not.toHaveTextContent('Pendiente');
+      expect(filas[1]).toHaveTextContent('10:30');
+      expect(filas[1]).toHaveTextContent('KAPPA · PLANTA_NORTE');
+      expect(filas[1]).toHaveTextContent('Desratización');
+      expect(filas[1]).not.toHaveTextContent('DRT');
+      expect(within(filas[1]).getByText('Juan Perez Gomez')).toHaveAttribute('title', 'Juan Perez Gomez');
+      expect(filas[1]).toHaveTextContent('En revisión');
+      expect(filas[1]).not.toHaveTextContent('Cerrado');
+      expect(filas[2]).toHaveTextContent('Limpieza de reservorios de agua potable');
+      expect(filas[2]).toHaveTextContent('Pendiente');
+      expect(screen.getByRole('heading', { name: /Servicios de hoy/ })).toHaveTextContent('(1/3 completados)');
 
-    const [llamada] = llamadasApi(fetchMock, 'GET', '/operaciones/visitas');
-    const consulta = new URL(String(llamada[0])).searchParams;
-    expect(consulta.get('desde')).toBe(hoy);
-    expect(consulta.get('hasta')).toBe(hoy);
+      const [llamada] = llamadasApi(fetchMock, 'GET', '/operaciones/visitas');
+      const consulta = new URL(String(llamada[0])).searchParams;
+      expect(consulta.get('desde')).toBe(dia);
+      expect(consulta.get('hasta')).toBe(dia);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('avisa cuando no hay visitas programadas para hoy', async () => {
@@ -154,6 +167,8 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     expect(screen.getByRole('tab', { name: /Hoy/ })).toHaveTextContent('4');
 
     fireEvent.click(screen.getByRole('button', { name: /Estaciones en aura roja/ }));
+    expect(screen.getByRole('button', { name: /la estación 7 del plano Patio/ })).toHaveTextContent('28 nov 2026');
+    expect(screen.getByRole('button', { name: /la estación 7 del plano Patio/ })).not.toHaveTextContent('2026-11-28');
     fireEvent.click(screen.getByRole('button', { name: /la estación 7 del plano Patio/ }));
     expect(acciones.mapa).toHaveBeenCalledWith(CLIENTE_ID, PROYECTO_ID);
 
@@ -195,7 +210,9 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
 
     const tarjeta = await within(seccion(/Alertas activas/)).findByRole('button', { name: /Insumos con stock bajo/ });
     expect(tarjeta).toHaveTextContent('1');
-    expect(screen.getByRole('button', { name: /Consumos sin descontar/ })).toBeDisabled();
+    // Las categorías sin alertas no ocupan una tarjeta: quedan en una sola línea discreta.
+    expect(screen.queryByRole('button', { name: /Consumos sin descontar/ })).not.toBeInTheDocument();
+    expect(within(seccion(/Alertas activas/)).getByText(/Sin alertas en:/)).toHaveTextContent('Consumos sin descontar');
 
     fireEvent.click(tarjeta);
     fireEvent.click(screen.getByRole('button', { name: /Producto Demo: quedan 2 L/ }));
@@ -219,7 +236,7 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
   it('lista los documentos en revisión y los observados, y abre cada uno', async () => {
     simularApiEstadisticas(fetchMock, {
       documentos: [
-        documentoApi({ id: 'doc-revision', codigo: 'INFORME-KAPPA-014-2026' }),
+        documentoApi({ id: 'doc-revision', codigo: 'INFORME-KAPPA-014-2026', fecha: hoy }),
         documentoApi({ id: 'doc-observado', codigo: 'REPORTE-KAPPA-003-2026', estado: 'OBSERVADO', tipo: 'REPORTE' }),
         documentoApi({ id: 'doc-aprobado', codigo: 'INFORME-KAPPA-010-2026', estado: 'APROBADO' }),
       ],
@@ -228,6 +245,9 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
 
     const filas = await within(seccion(/Documentos pendientes/)).findAllByRole('button');
     expect(filas.map((f) => f.textContent)).toEqual([expect.stringContaining('INFORME-KAPPA-014-2026'), expect.stringContaining('REPORTE-KAPPA-003-2026')]);
+    expect(filas[0]).toHaveTextContent('Hoy');
+    expect(filas[1]).toHaveTextContent('24 nov 2026');
+    expect(filas[1]).not.toHaveTextContent('2026-11-24');
     expect(screen.getByRole('heading', { name: /Documentos pendientes/ })).toHaveTextContent('(2)');
     expect(consultasA(fetchMock, '/documentos').map((c) => c.get('estado')).sort()).toEqual(['ENVIADO_A_REVISION', 'OBSERVADO']);
 
@@ -244,6 +264,27 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     simularApiEstadisticas(fetchMock, { respuestas: { documentos: jsonEstadisticas(500, { statusCode: 500, message: 'Error' }) } });
     montar();
     expect(await within(seccion(/Documentos pendientes/)).findByRole('alert')).toHaveTextContent('No se pudieron cargar los documentos pendientes.');
+  });
+
+  it('la acción principal del encabezado lleva a los documentos pendientes de revisión', () => {
+    simularApiEstadisticas(fetchMock, {});
+    const verPendientes = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <DashboardPage
+          rol="ADMINISTRADOR"
+          onAbrirDocumento={acciones.documento}
+          onAbrirCliente={acciones.cliente}
+          onAbrirMapa={acciones.mapa}
+          onVerDocumentosPendientes={verPendientes}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Nuevo cliente' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver documentos pendientes' }));
+    expect(verPendientes).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Exportar alertas' })).toBeInTheDocument();
   });
 
   it('la pestaña de estadísticas usa datos reales y ya no muestra gráficos sin fuente', async () => {
