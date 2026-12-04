@@ -101,7 +101,7 @@ describe('resumirSincronizacion', () => {
           estado: 'ARCHIVOS_PENDIENTES',
           archivosFallidos: [{ fileId: 'f-1', error: 'Sin señal' }],
         },
-        'srv-3': { servicioId: 'srv-3', estado: 'INSPECCION_CERRADA' },
+        'srv-3': { servicioId: 'srv-3', estado: 'SINCRONIZADO' },
       },
     });
     expect(res).toEqual({
@@ -150,5 +150,36 @@ describe('resumirSincronizacion', () => {
       tono: 'espera',
       texto: 'Aún no se conecta con el servidor.',
     });
+  });
+
+  it('con la sesión vencida no dice "Todo enviado": pide iniciar sesión de nuevo', () => {
+    const res = resumirSincronizacion({
+      sincronizando: false,
+      colaEnvioPendiente: false,
+      ultimaPasada: new Date(2026, 10, 30, 9, 5).toISOString(),
+      resultados: {
+        'srv-1': { servicioId: 'srv-1', estado: 'SINCRONIZADO' },
+        'srv-2': { servicioId: 'srv-2', estado: 'SESION_VENCIDA' },
+      },
+    });
+    expect(res).toEqual({
+      tono: 'error',
+      texto: 'Su sesión venció. Inicie sesión nuevamente cuando tenga señal.',
+    });
+  });
+
+  it('un cierre denegado o una inspección ya cerrada en el servidor no se informan como "Todo enviado"', () => {
+    for (const estado of ['CIERRE_DENEGADO', 'INSPECCION_CERRADA'] as const) {
+      const res = resumirSincronizacion({
+        sincronizando: false,
+        colaEnvioPendiente: false,
+        ultimaPasada: new Date(2026, 10, 30, 9, 5).toISOString(),
+        resultados: { 'srv-1': { servicioId: 'srv-1', estado } },
+      });
+      expect(res).toEqual({
+        tono: 'error',
+        texto: 'El servidor no aceptó 1 servicio. Revise el aviso en la agenda.',
+      });
+    }
   });
 });

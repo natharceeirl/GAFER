@@ -28,6 +28,21 @@ export function resumirSincronizacion(entrada: {
 }): ResumenSincronizacion {
   if (entrada.sincronizando) return { tono: 'espera', texto: 'Enviando datos al servidor…' };
 
+  const resultados = Object.values(entrada.resultados);
+  // Con la sesión vencida no se envía nada hasta volver a iniciar sesión: nunca se dice "Todo enviado".
+  if (resultados.some((r) => r.estado === 'SESION_VENCIDA')) {
+    return { tono: 'error', texto: MENSAJE_SESION_VENCIDA };
+  }
+  const rechazados = resultados.filter(
+    (r) => r.estado === 'CIERRE_DENEGADO' || r.estado === 'INSPECCION_CERRADA',
+  ).length;
+  if (rechazados > 0) {
+    return {
+      tono: 'error',
+      texto: `El servidor no aceptó ${plural(rechazados, 'servicio', 'servicios')}. Revise el aviso en la agenda.`,
+    };
+  }
+
   const conProblema = Object.values(entrada.resultados).filter(
     (r) => r.estado === 'ERROR' || r.estado === 'ARCHIVOS_PENDIENTES',
   ).length;
