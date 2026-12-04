@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import type { DatosInformePdf, FotoPdf, InsumoPdf } from '@gafer/api';
 import { ETIQUETAS_CATEGORIA_TOXICOLOGICA, type CategoriaToxicologica } from '@gafer/contracts';
+import { lineaAnexoCertificado } from './anexo-certificado';
 
 type Doc = InstanceType<typeof PDFDocument>;
 
@@ -429,8 +430,10 @@ function anexos(doc: Doc, d: DatosInformePdf): void {
     : 'Documento sin inspección vinculada: no se adjuntan anexos de insumos.';
   asegurarEspacio(doc, 28);
   doc.text(`•  ${insumos}`, MARGEN + 4, doc.y, { width: ANCHO_UTIL - 4 });
+  asegurarEspacio(doc, 28);
+  doc.text(`•  ${lineaAnexoCertificado(d)}`, MARGEN + 4, doc.y, { width: ANCHO_UTIL - 4 });
   // Documentos de GAFER que todavía no tienen fuente de datos: se marcan, no se inventan.
-  for (const nombre of ['Certificado de saneamiento ambiental', 'Hoja de conformidad de servicios', 'Resolución de licencia']) {
+  for (const nombre of ['Hoja de conformidad de servicios', 'Resolución de licencia']) {
     asegurarEspacio(doc, 14);
     doc.text(`•  ${nombre}  —  Anexo pendiente`, MARGEN + 4, doc.y, { width: ANCHO_UTIL - 4 });
   }
