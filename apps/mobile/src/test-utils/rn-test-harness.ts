@@ -444,6 +444,8 @@ export function createReactNativeMock() {
     (title: string, message?: string, buttons?: AlertButtonLike[]) => void
   >();
   const backHandlers = new Set<() => boolean>();
+  // Tamaño de pantalla que ve `useWindowDimensions` (celular vertical por defecto); cambiable con `setWindowDimensions`.
+  let ventana = { width: 400, height: 800, scale: 1, fontScale: 1 };
 
   const makeHost =
     (name: string) =>
@@ -477,6 +479,7 @@ export function createReactNativeMock() {
       create: <T extends Record<string, unknown>>(styles: T): T => styles,
     },
     Platform: { OS: 'android' },
+    useWindowDimensions: () => ventana,
     Alert: {
       alert: alertMock,
     },
@@ -531,15 +534,21 @@ export function createReactNativeMock() {
     }
   };
 
+  const setWindowDimensions = (width: number, height: number) => {
+    ventana = { ...ventana, width, height };
+  };
+
   const reset = () => {
     alertMock.mockReset();
     backHandlers.clear();
+    ventana = { ...ventana, width: 400, height: 800 };
   };
 
   return {
     rnMock,
     alertMock,
     triggerHardwareBack,
+    setWindowDimensions,
     reset,
   };
 }

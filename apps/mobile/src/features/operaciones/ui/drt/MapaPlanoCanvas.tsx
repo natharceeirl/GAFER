@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useDerivedValue, useSharedValue } from 'react-native-reanimated';
+import { useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Canvas, Circle, Group, Image as SkiaImage, Picture, Rect, useImage } from '@shopify/react-native-skia';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
@@ -12,6 +12,7 @@ import {
   pantallaANormalizado,
   tocaImagen,
   VISTA_INICIAL,
+  vistaCentradaEn,
   zoomEnPunto,
   type PuntoNormalizado,
   type VistaMapa,
@@ -23,6 +24,17 @@ type Temporizador = number;
 export const ALTO_VISOR_MAPA = 380;
 const UMBRAL_MOVIMIENTO_PT = 8;
 const RETARDO_LARGA_PULSACION_MS = 450;
+/** Zoom mínimo al centrar el plano en una estación (con el plano entero a la vista centrar no movería nada). */
+export const ESCALA_ENFOQUE = 2.2;
+const DURACION_ENFOQUE_MS = 280;
+
+/**
+ * Cómo responde el plano al dedo:
+ * - `legado` (acta DRT anterior): tocar un vacío coloca; pulsación larga y arrastre mueve la estación.
+ * - `inspeccionar`: solo se mira; tocar una estación la selecciona. Nada se coloca ni se mueve.
+ * - `editar`: tocar un vacío coloca; arrastrar una estación la mueve (sin pulsación larga); pulsación larga la retira.
+ */
+export type ModoMapa = 'legado' | 'inspeccionar' | 'editar';
 
 export interface MapaPlanoCanvasProps {
   imagenUri: string | null;
@@ -34,6 +46,14 @@ export interface MapaPlanoCanvasProps {
   onTocarVacio: (posicion: PuntoNormalizado) => void;
   /** Al soltar una estación arrastrada con pulsación larga. `anterior` permite deshacer. */
   onMoverEstacion: (numero: number, posicion: PuntoNormalizado) => void;
+  /** Por defecto `legado`. */
+  modo?: ModoMapa;
+  /** El visor ocupa todo el alto que le dé el contenedor (recorrido) en vez de los 380 pt fijos. */
+  llenar?: boolean;
+  /** Centra (con animación) el plano en la estación cada vez que cambia `nonce`. */
+  enfocar?: { numero: number; nonce: number } | null;
+  /** Modo `editar`: pulsación larga sobre una estación (pedir confirmación para retirarla). */
+  onPulsacionLarga?: (numero: number) => void;
 }
 
 interface EstadoGesto {
@@ -56,7 +76,7 @@ const puntoDe = (t: TocaLike | undefined) => ({ x: t?.locationX ?? 0, y: t?.loca
  * (sin re-render de React por cuadro). Toques, pellizco y arrastre se resuelven con `PanResponder` y la geometría
  * normalizada de `mapa-geometria` (posiciones 0..1 respecto a la imagen, sin importar zoom ni pantalla).
  */
-export const MapaPlanoCanvas: React.FC<MapaPlanoCanvasProps> = ({
+const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
   imagenUri,
   marcadores,
   seleccionada,
@@ -64,6 +84,10 @@ export const MapaPlanoCanvas: React.FC<MapaPlanoCanvasProps> = ({
   onTocarEstacion,
   onTocarVacio,
   onMoverEstacion,
+  modo = 'legado',
+  llenar = false,
+  enfocar = null,
+  onPulsacionLarga,
 }) => {
   const [visor, setVisor] = useState({ ancho: 0, alto: ALTO_VISOR_MAPA });
   const [arrastrando, setArrastrando] = useState<number | null>(null);
@@ -97,8 +121,37 @@ export const MapaPlanoCanvas: React.FC<MapaPlanoCanvasProps> = ({
     [marcadores, rect, seleccionada, arrastrando, visor],
   );
 
-  const vivo = useRef({ marcadores, rect, visor, soloLectura, onTocarEstacion, onTocarVacio, onMoverEstacion });
-  vivo.current = { marcadores, rect, visor, soloLectura, onTocarEstacion, onTocarVacio, onMoverEstacion };
+  const vivo = useRef({ marcadores, rect, visor, soloLectura, modo, onTocarEstacion, onTocarVacio, onMoverEstacion, onPulsacionLarga });
+  vivo.current = { marcadores, rect, visor, soloLectura, modo, onTocarEstacion, onTocarVacio, onMoverEstacion, onPulsacionLarga };
+
+  // Centrado animado en una estación: el objetivo se guarda y se aplica en cuanto el visor y la imagen están medidos.
+  const enfoquePendiente = useRef<number | null>(null);
+  const intentarEnfoque = () => {
+    const numero = enfoquePendiente.current;
+    if (numero === null) return;
+    const { marcadores: ms, rect: r, visor: vs } = vivo.current;
+    const m = ms.find((x) => x.numero === numero);
+    if (!m) return;
+    if (r.ancho <= 0 || (imagenUri && imgAncho <= 0)) return;
+    enfoquePendiente.current = null;
+    const v = vistaCentradaEn(m.posicion, r, vs.ancho, vs.alto, vistaRef.current.escala, ESCALA_ENFOQUE);
+    vistaRef.current = v;
+    tx.value = withTiming(v.tx, { duration: DURACION_ENFOQUE_MS });
+    ty.value = withTiming(v.ty, { duration: DURACION_ENFOQUE_MS });
+    escala.value = withTiming(v.escala, { duration: DURACION_ENFOQUE_MS });
+  };
+  useEffect(() => {
+    if (!enfocar) return;
+    enfoquePendiente.current = enfocar.numero;
+    intentarEnfoque();
+    // Solo cuando se pide un nuevo centrado.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enfocar?.nonce]);
+  useEffect(() => {
+    intentarEnfoque();
+    // Cuando el visor, la imagen o las estaciones quedan listos después de pedir el centrado.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rect, marcadores, imgAncho]);
 
   const gesto = useRef<EstadoGesto>({
     modo: 'ninguno',
@@ -118,32 +171,46 @@ export const MapaPlanoCanvas: React.FC<MapaPlanoCanvasProps> = ({
   useEffect(() => limpiarTemporizador, []);
 
   const panResponder = useMemo(() => {
-    const iniciarArrastre = () => {
+    const comenzarArrastre = (numero: number) => {
       const g = gesto.current;
-      const { marcadores: ms, rect: r, soloLectura: ro } = vivo.current;
-      if (ro || g.movido || g.modo !== 'ninguno') return;
-      const numero = estacionTocada(g.inicio.x, g.inicio.y, ms, vistaRef.current, r);
-      if (numero === null) return;
+      const { marcadores: ms, rect: r } = vivo.current;
+      const m = ms.find((x) => x.numero === numero);
+      if (!m) return false;
       g.modo = 'arrastre';
       g.numeroArrastre = numero;
-      const m = ms.find((x) => x.numero === numero)!;
       fantasmaX.value = r.x + m.posicion.x * r.ancho;
       fantasmaY.value = r.y + m.posicion.y * r.alto;
       setArrastrando(numero);
+      return true;
+    };
+
+    const pulsacionLarga = () => {
+      const g = gesto.current;
+      const { marcadores: ms, rect: r, soloLectura: ro, modo: md, onPulsacionLarga: larga } = vivo.current;
+      if (ro || g.movido || g.modo !== 'ninguno' || md === 'inspeccionar') return;
+      const numero = estacionTocada(g.inicio.x, g.inicio.y, ms, vistaRef.current, r);
+      if (numero === null) return;
+      if (md === 'editar') {
+        // Retirar: el dedo ya no cuenta como toque ni como arrastre.
+        g.movido = true;
+        larga?.(numero);
+        return;
+      }
+      comenzarArrastre(numero);
     };
 
     const terminar = (confirmar: boolean) => {
       limpiarTemporizador();
       const g = gesto.current;
       const v = vistaRef.current;
-      const { rect: r, marcadores: ms, onTocarEstacion: tocar, onTocarVacio: vacio, onMoverEstacion: mover, soloLectura: ro } = vivo.current;
+      const { rect: r, marcadores: ms, onTocarEstacion: tocar, onTocarVacio: vacio, onMoverEstacion: mover, soloLectura: ro, modo: md } = vivo.current;
       if (confirmar) {
         if (g.modo === 'arrastre' && g.numeroArrastre !== null) {
           mover(g.numeroArrastre, pantallaANormalizado(g.ultimo.x, g.ultimo.y, v, r));
         } else if (g.modo === 'ninguno' && !g.movido) {
           const numero = estacionTocada(g.inicio.x, g.inicio.y, ms, v, r);
           if (numero !== null) tocar(numero);
-          else if (!ro && tocaImagen(g.inicio.x, g.inicio.y, v, r)) vacio(pantallaANormalizado(g.inicio.x, g.inicio.y, v, r));
+          else if (!ro && md !== 'inspeccionar' && tocaImagen(g.inicio.x, g.inicio.y, v, r)) vacio(pantallaANormalizado(g.inicio.x, g.inicio.y, v, r));
         }
       }
       if (g.modo === 'arrastre') setArrastrando(null);
@@ -169,7 +236,7 @@ export const MapaPlanoCanvas: React.FC<MapaPlanoCanvasProps> = ({
         g.numeroArrastre = null;
         g.distInicial = 0;
         limpiarTemporizador();
-        temporizador.current = setTimeout(iniciarArrastre, RETARDO_LARGA_PULSACION_MS);
+        temporizador.current = setTimeout(pulsacionLarga, RETARDO_LARGA_PULSACION_MS);
       },
       onPanResponderMove: (evt, estado) => {
         const g = gesto.current;
@@ -203,6 +270,15 @@ export const MapaPlanoCanvas: React.FC<MapaPlanoCanvasProps> = ({
         if (Math.abs(estado.dx) > UMBRAL_MOVIMIENTO_PT || Math.abs(estado.dy) > UMBRAL_MOVIMIENTO_PT) {
           limpiarTemporizador();
           g.movido = true;
+          const { modo: md, soloLectura: ro, marcadores: ms } = vivo.current;
+          // En modo editar, arrastrar una estación la mueve de inmediato; arrastrar el fondo desplaza el plano.
+          const numero = md === 'editar' && !ro ? estacionTocada(g.inicio.x, g.inicio.y, ms, g.vistaInicio, r) : null;
+          if (numero !== null && comenzarArrastre(numero)) {
+            const n = pantallaANormalizado(actual.x, actual.y, vistaRef.current, r);
+            fantasmaX.value = r.x + n.x * r.ancho;
+            fantasmaY.value = r.y + n.y * r.alto;
+            return;
+          }
           g.modo = 'pan';
         }
         if (g.modo === 'pan') {
@@ -227,10 +303,10 @@ export const MapaPlanoCanvas: React.FC<MapaPlanoCanvasProps> = ({
   const fantasma = arrastrando !== null ? marcadores.find((m) => m.numero === arrastrando) : undefined;
 
   return (
-    <View>
+    <View style={llenar ? styles.rellenar : undefined}>
       <View
         testID="mapa-visor"
-        style={styles.visor}
+        style={llenar ? styles.visorLleno : styles.visor}
         onLayout={(e) => setVisor({ ancho: e.nativeEvent.layout.width, alto: e.nativeEvent.layout.height })}
         {...panResponder.panHandlers}
       >
@@ -250,7 +326,7 @@ export const MapaPlanoCanvas: React.FC<MapaPlanoCanvasProps> = ({
           </Group>
         </Canvas>
       </View>
-      <View style={styles.controles}>
+      <View style={llenar ? styles.controlesFlotantes : styles.controles} pointerEvents="box-none">
         <Pressable
           testID="mapa-zoom-mas"
           accessibilityRole="button"
@@ -283,6 +359,9 @@ export const MapaPlanoCanvas: React.FC<MapaPlanoCanvasProps> = ({
   );
 };
 
+/** Memoizado: un cambio en el panel de la estación no vuelve a pintar el plano (el dibujo solo depende de sus props). */
+export const MapaPlanoCanvas = React.memo(MapaPlanoCanvasBase);
+
 const styles = StyleSheet.create({
   visor: {
     height: ALTO_VISOR_MAPA,
@@ -292,6 +371,16 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: TOKENS.bg,
   },
+  rellenar: { flex: 1 },
+  visorLleno: {
+    flex: 1,
+    borderWidth: 2,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radiusSm,
+    overflow: 'hidden',
+    backgroundColor: TOKENS.bg,
+  },
+  controlesFlotantes: { position: 'absolute', right: TOKENS.esp.sm, bottom: TOKENS.esp.sm, gap: TOKENS.esp.sm },
   canvas: { flex: 1 },
   controles: { flexDirection: 'row', gap: TOKENS.esp.sm, marginTop: TOKENS.esp.sm },
   botonControl: {

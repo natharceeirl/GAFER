@@ -5,12 +5,14 @@ import type {
   ItemEstacionPlanilla,
   MapaVisita,
   EstadoVisitaEstacion,
+  InspeccionRegistrada,
   PosicionEnImagen,
   TipoDispositivo,
   TipoEstacion,
 } from '@gafer/contracts';
 import { estadoVisitaDe, LIMITES_MAPA, tipoDispositivoDeEstacion } from '@gafer/contracts';
 import { tipoDispositivoEnPlanilla } from './estaciones-drt';
+import { estacionRevisada } from './recorrido-estaciones';
 
 /**
  * Estación del borrador con lo que el mapa agrega: dónde quedó sobre la imagen del plano (0 a 1), el id que el
@@ -34,6 +36,8 @@ export interface EstacionServidor {
   tipoDispositivo: TipoDispositivo;
   estadoVisita?: EstadoVisitaEstacion;
   posicion: PosicionEnImagen | null;
+  /** Inspecciones anteriores de la estación (del mapa de la última visita); solo si el servidor las trae. */
+  historial?: InspeccionRegistrada[];
 }
 
 export interface MarcadorMapa {
@@ -49,6 +53,8 @@ export interface MarcadorMapa {
   /** true si la estación ya está en el borrador de esta visita. */
   enBorrador: boolean;
   reubicada: boolean;
+  /** Recorrido: la estación aún no se revisó en esta visita (se dibuja atenuada). Solo si se pidió marcar pendientes. */
+  pendiente?: boolean;
 }
 
 /** Cambio menor a esto (0 a 1) no cuenta como mover la estación (evita marcar por un toque tembloroso). */
@@ -75,6 +81,7 @@ export function construirEstacionesServidor(
       tipoDispositivo: tipoDispositivoDeEstacion(e.estacion),
       ...(e.estacion.estadoVisita ? { estadoVisita: e.estacion.estadoVisita } : {}),
       posicion: ubicaciones.get(e.estacion.id) ?? null,
+      ...(e.historial && e.historial.length > 0 ? { historial: e.historial } : {}),
     }))
     .sort((a, b) => a.numero - b.numero);
 }
@@ -169,16 +176,28 @@ export function ubicarEstacion(
  * ubicó (se dibujan en su lugar anterior; tocarlas las suma al borrador). Las estaciones del borrador sin ubicar y
  * sin equivalente en el servidor quedan en `sinUbicar`, listas para colocarse con un toque.
  */
+export interface OpcionesMarcadores {
+  /** Recorrido: no dibuja las estaciones que el técnico retiró en esta visita. */
+  ocultarRetiradas?: boolean;
+  /** Recorrido: marca (`pendiente`) las estaciones que aún no se revisaron en esta visita. */
+  marcarPendientes?: boolean;
+}
+
 export function construirMarcadores(
   planoId: string,
   borrador: readonly EstacionMapa[],
   servidor: readonly EstacionServidor[],
+  opciones: OpcionesMarcadores = {},
 ): { marcadores: MarcadorMapa[]; sinUbicar: number[] } {
   const marcadores: MarcadorMapa[] = [];
   const numerosDibujados = new Set<number>();
   const porNumeroServidor = new Map(servidor.map((s) => [s.numero, s]));
+  const { ocultarRetiradas = false, marcarPendientes = false } = opciones;
+  const retiradas = new Set<number>(ocultarRetiradas ? borrador.filter((e) => e.retirada).map((e) => e.numero) : []);
+  const conPendiente = (pendiente: boolean) => (marcarPendientes ? { pendiente } : {});
 
   for (const est of borrador) {
+    if (retiradas.has(est.numero)) continue;
     if (est.planoId !== planoId || !est.posicionEnImagen) continue;
     const s = porNumeroServidor.get(est.numero);
     marcadores.push({
@@ -191,13 +210,14 @@ export function construirMarcadores(
       ...conEstadoVisita(resolverEstadoVisita(est, s)),
       enBorrador: true,
       reubicada: Boolean(est.reubicada),
+      ...conPendiente(!estacionRevisada(est)),
     });
     numerosDibujados.add(est.numero);
   }
 
   const sinUbicar: number[] = [];
   for (const est of borrador) {
-    if (numerosDibujados.has(est.numero)) continue;
+    if (numerosDibujados.has(est.numero) || retiradas.has(est.numero)) continue;
     if (est.planoId && est.planoId !== planoId) continue;
     const s = porNumeroServidor.get(est.numero);
     if (s?.posicion) {
@@ -211,6 +231,7 @@ export function construirMarcadores(
         ...conEstadoVisita(resolverEstadoVisita(est, s)),
         enBorrador: true,
         reubicada: false,
+        ...conPendiente(!estacionRevisada(est)),
       });
       numerosDibujados.add(est.numero);
     } else if (!est.posicionEnImagen) {
@@ -219,7 +240,7 @@ export function construirMarcadores(
   }
 
   for (const s of servidor) {
-    if (numerosDibujados.has(s.numero) || !s.posicion) continue;
+    if (numerosDibujados.has(s.numero) || retiradas.has(s.numero) || !s.posicion) continue;
     marcadores.push({
       numero: s.numero,
       tipoEstacion: s.tipoEstacion,
@@ -230,6 +251,7 @@ export function construirMarcadores(
       ...conEstadoVisita(s.estadoVisita),
       enBorrador: false,
       reubicada: false,
+      ...conPendiente(true),
     });
   }
 

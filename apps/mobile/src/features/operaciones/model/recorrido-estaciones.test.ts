@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest';
+import type { ImagenDelPlano, InspeccionRegistrada, MapaVisita } from '@gafer/contracts';
+import { LEYENDA_ESTADO_VISITA } from '@gafer/contracts';
+import { crearEstacionDrt } from './estaciones-drt';
+import { construirEstacionesServidor, construirMarcadores, type EstacionMapa, type EstacionServidor } from './mapa-estaciones';
+import { vistaCentradaEn } from './mapa-geometria';
+import {
+  contarRevisadas,
+  disposicionRecorrido,
+  estacionesParaVincular,
+  estacionRevisada,
+  historialReciente,
+  siguientePendiente,
+} from './recorrido-estaciones';
+
+const PLANO = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const E1 = 'e1111111-1111-4111-8111-111111111111';
+
+const pendiente = (n: number) => crearEstacionDrt(n);
+const revisada = (n: number) => crearEstacionDrt(n, { estadoFisico: 'BUENAS_CONDICIONES' });
+
+const insp = (fecha: string, extra: Partial<InspeccionRegistrada> = {}): InspeccionRegistrada => ({ fecha, huboConsumo: false, ...extra });
+
+describe('disposición del recorrido', () => {
+  it('celular vertical estrecho: plano arriba; tablet (>= 768 dp) o apaisado: dos columnas', () => {
+    expect(disposicionRecorrido(400, 800)).toBe('celular');
+    expect(disposicionRecorrido(767, 1200)).toBe('celular');
+    expect(disposicionRecorrido(768, 1024)).toBe('tablet');
+    expect(disposicionRecorrido(1600, 2560)).toBe('tablet');
+    expect(disposicionRecorrido(800, 400)).toBe('tablet');
+  });
+});
+
+describe('estaciones revisadas en esta visita', () => {
+  it('"sin actividad" por sí solo no cuenta: es el valor con que nace la estación', () => {
+    expect(estacionRevisada(pendiente(1))).toBe(false);
+    expect(estacionRevisada(revisada(1))).toBe(true);
+    expect(estacionRevisada({ ...pendiente(1), estado: 'SIN_ACCESO' })).toBe(true);
+    expect(estacionRevisada({ ...pendiente(1), estado: 'EXTRAVIADA' })).toBe(true);
+    expect(estacionRevisada({ ...pendiente(1), estado: 'CON_CONSUMO', huboConsumo: true })).toBe(true);
+    expect(estacionRevisada({ ...pendiente(1), retirada: true })).toBe(true);
+  });
+
+  it('el contador cuenta revisadas sobre el total sin las retiradas', () => {
+    const lista = [revisada(1), pendiente(2), { ...pendiente(3), estado: 'SIN_ACCESO' as const }, { ...pendiente(4), retirada: true }];
+    expect(contarRevisadas(lista)).toEqual({ revisadas: 2, total: 3 });
+    expect(contarRevisadas([])).toEqual({ revisadas: 0, total: 0 });
+  });
+});
+
+describe('siguiente pendiente', () => {
+  const lista = [pendiente(1), revisada(2), pendiente(3), pendiente(5), revisada(6)];
+
+  it('es la siguiente sin revisar por número, sin devolver la elegida', () => {
+    expect(siguientePendiente(lista, 1)).toBe(3);
+    expect(siguientePendiente(lista, 3)).toBe(5);
+    expect(siguientePendiente(lista, 2)).toBe(3);
+  });
+
+  it('da la vuelta al principio y responde null si no queda otra', () => {
+    expect(siguientePendiente(lista, 5)).toBe(1);
+    expect(siguientePendiente([pendiente(1)], 1)).toBeNull();
+    expect(siguientePendiente([revisada(1), revisada(2)], 1)).toBeNull();
+    expect(siguientePendiente(lista, null)).toBe(1);
+  });
+
+  it('salta las retiradas', () => {
+    expect(siguientePendiente([pendiente(1), { ...pendiente(2), retirada: true }, pendiente(3)], 1)).toBe(3);
+  });
+});
+
+describe('historial de las últimas inspecciones', () => {
+  it('toma las 3 últimas, de la más antigua a la más reciente, con su color y texto', () => {
+    const h = historialReciente([
+      insp('2026-12-03', { estadoEstacion: 'SIN_ACCESO' }),
+      insp('2026-09-01'),
+      insp('2026-10-12'),
+      insp('2026-11-15', { huboConsumo: true, porcentajeConsumo: 50 }),
+    ]);
+    expect(h.map((x) => `${x.fecha} ${x.texto}`)).toEqual(['12/10 sin consumo', '15/11 50%', '03/12 sin acceso']);
+    expect(h.map((x) => x.estado)).toEqual(['SIN_ACTIVIDAD', 'CON_ACTIVIDAD', 'SIN_INSPECCION']);
+    expect(LEYENDA_ESTADO_VISITA[h[2].estado].color).toBe('#f3e3b5');
+  });
+
+  it('distingue captura de trampa, extraviada y cambio de cebo; sin datos no devuelve nada', () => {
+    const h = historialReciente([
+      insp('2026-10-01', { huboConsumo: true }),
+      insp('2026-10-02', { estadoEstacion: 'EXTRAVIADA' }),
+      insp('2026-10-03', { estadoFisico: 'MALAS_CONDICIONES' }),
+    ]);
+    expect(h.map((x) => x.texto)).toEqual(['con captura', 'extraviada', 'cambio de cebo']);
+    expect(historialReciente([])).toEqual([]);
+    expect(historialReciente(undefined)).toEqual([]);
+  });
+
+  it('el historial del mapa de la visita anterior llega a la estación del servidor (solo si lo trae)', () => {
+    const imagen: ImagenDelPlano = {
+      version: 1,
+      url: 'https://s3/img',
+      contentType: 'image/jpeg',
+      vigenteDesde: '2026-11-01',
+      ubicaciones: [{ estacionId: E1, posicion: { x: 0.2, y: 0.3 } }],
+    };
+    const base = { posicion: { x: 0, y: 0 }, reubicadaDesde: null, instaladaEnVisita: false, reubicaciones: [], consumosSeguidos: 0 };
+    const estacion = { id: E1, numero: 1, tipoEstacion: 'CEBO_RATICIDA', colorIcono: 'VERDE', colorAura: 'SIN_COLOR' };
+    const mapa = (historial: InspeccionRegistrada[]) =>
+      ({ planoId: PLANO, visitaId: 'f', fecha: '2026-11-01', estaciones: [{ ...base, estacion, historial }], resumen: {}, irradiacion: [], imagen: null }) as unknown as MapaVisita;
+    expect(construirEstacionesServidor(mapa([insp('2026-10-12')]), imagen)[0].historial).toHaveLength(1);
+    expect(construirEstacionesServidor(mapa([]), imagen)[0]).not.toHaveProperty('historial');
+  });
+});
+
+describe('vinculación automática en monitoreo', () => {
+  const servidor = (numero: number, conPosicion = true): EstacionServidor => ({
+    estacionId: `e${numero}`,
+    numero,
+    tipoEstacion: 'CEBO_RATICIDA',
+    colorIcono: 'VERDE',
+    colorAura: 'SIN_COLOR',
+    tipoDispositivo: 'CEBO_RATICIDA',
+    posicion: conPosicion ? { x: 0.5, y: 0.5 } : null,
+  });
+
+  it('propone las del servidor que el borrador no tiene y que tienen lugar en el plano', () => {
+    const s = [servidor(1), servidor(2), servidor(3, false)];
+    expect(estacionesParaVincular([], s).map((x) => x.numero)).toEqual([1, 2]);
+    expect(estacionesParaVincular([pendiente(1)], s).map((x) => x.numero)).toEqual([2]);
+  });
+
+  it('es idempotente: con todas ya en el borrador (incluso retiradas) no queda nada por vincular', () => {
+    const s = [servidor(1), servidor(2)];
+    expect(estacionesParaVincular([pendiente(1), { ...pendiente(2), retirada: true }], s)).toEqual([]);
+  });
+});
+
+describe('marcadores del recorrido', () => {
+  const borrador = (n: number, extra: Partial<EstacionMapa> = {}): EstacionMapa => ({
+    ...crearEstacionDrt(n),
+    planoId: PLANO,
+    posicionEnImagen: { x: 0.1 * n, y: 0.5 },
+    ...extra,
+  });
+
+  it('marca como pendientes las no revisadas (y las del servidor sin vincular) solo si se pide', () => {
+    const lista = [borrador(1, { estadoFisico: 'BUENAS_CONDICIONES' }), borrador(2)];
+    const normal = construirMarcadores(PLANO, lista, []).marcadores;
+    expect(normal.every((m) => m.pendiente === undefined)).toBe(true);
+    const r = construirMarcadores(PLANO, lista, [], { marcarPendientes: true }).marcadores;
+    expect(r.map((m) => [m.numero, m.pendiente])).toEqual([
+      [1, false],
+      [2, true],
+    ]);
+  });
+
+  it('oculta las retiradas (también la del servidor) solo si se pide', () => {
+    const lista = [borrador(1), borrador(2, { retirada: true })];
+    expect(construirMarcadores(PLANO, lista, []).marcadores.map((m) => m.numero)).toEqual([1, 2]);
+    expect(construirMarcadores(PLANO, lista, [], { ocultarRetiradas: true }).marcadores.map((m) => m.numero)).toEqual([1]);
+  });
+});
+
+describe('centrar el plano en una estación', () => {
+  it('deja la estación en el centro del visor con al menos el zoom pedido', () => {
+    const rect = { x: 0, y: 0, ancho: 400, alto: 400 };
+    const v = vistaCentradaEn({ x: 0.5, y: 0.5 }, rect, 400, 400, 1, 2);
+    expect(v.escala).toBe(2);
+    // (200 * 2) + tx = 200
+    expect(v.tx).toBe(-200);
+    expect(v.ty).toBe(-200);
+  });
+
+  it('no deja salir la imagen del visor cuando la estación está en el borde y conserva un zoom mayor', () => {
+    const rect = { x: 0, y: 0, ancho: 400, alto: 400 };
+    const v = vistaCentradaEn({ x: 0, y: 0 }, rect, 400, 400, 3, 2);
+    expect(v).toEqual({ escala: 3, tx: 0, ty: 0 });
+  });
+});

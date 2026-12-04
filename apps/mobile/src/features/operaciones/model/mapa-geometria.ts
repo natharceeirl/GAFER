@@ -105,3 +105,21 @@ export function zoomEnPunto(vista: VistaMapa, nuevaEscala: number, focalX: numbe
   const cy = (focalY - vista.ty) / vista.escala;
   return { escala, tx: focalX - cx * escala, ty: focalY - cy * escala };
 }
+
+/**
+ * Vista que deja la posición normalizada en el centro del visor, con al menos `escalaMinima` de zoom (a 1x el plano
+ * entero ya está a la vista y centrar no movería nada). Se acota como cualquier vista: no deja salir la imagen.
+ */
+export function vistaCentradaEn(
+  pos: PuntoNormalizado,
+  rect: RectImagen,
+  visorAncho: number,
+  visorAlto: number,
+  escalaActual: number,
+  escalaMinima: number,
+): VistaMapa {
+  const escala = limitar(Math.max(escalaActual, escalaMinima), ESCALA_MIN, ESCALA_MAX);
+  const cx = rect.x + pos.x * rect.ancho;
+  const cy = rect.y + pos.y * rect.alto;
+  return limitarVista({ escala, tx: visorAncho / 2 - cx * escala, ty: visorAlto / 2 - cy * escala }, visorAncho, visorAlto);
+}

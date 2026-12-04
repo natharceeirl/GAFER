@@ -32,6 +32,21 @@ export function colorNumeroMarcador(m: Pick<MarcadorMapa, 'estadoVisita'>): stri
 /** Proporción del círculo de estado respecto del triángulo del tipo de dispositivo (queda inscrito, como en la web). */
 export const PROPORCION_CIRCULO = 0.5;
 
+/** Opacidad de una estación aún no revisada en esta visita: se ve el mapa, pero se distingue de las ya revisadas. */
+export const OPACIDAD_PENDIENTE = 0.42;
+/** Aro gris de las estaciones pendientes: no depende solo de la atenuación para distinguirlas. */
+export const COLOR_ARO_PENDIENTE = '#6b7280';
+/** Aro oscuro de la estación seleccionada, sobre el resalte amarillo. */
+export const COLOR_ARO_SELECCION = '#0f1110';
+
+/** Color hex (#rrggbb) con transparencia, para atenuar sin depender de APIs de capa del lienzo. */
+export function conOpacidad(hex: string, opacidad: number): string {
+  const h = hex.replace('#', '');
+  if (h.length !== 6) return hex;
+  const n = (i: number) => parseInt(h.slice(i, i + 2), 16);
+  return `rgba(${n(0)}, ${n(2)}, ${n(4)}, ${opacidad})`;
+}
+
 export function centroMarcador(m: Pick<MarcadorMapa, 'posicion'>, rect: RectImagen): { x: number; y: number } {
   return { x: rect.x + m.posicion.x * rect.ancho, y: rect.y + m.posicion.y * rect.alto };
 }
@@ -69,11 +84,17 @@ export function crearPictureMarcadores(
       const { x, y } = centroMarcador(m, rect);
       const aura = COLOR_AURA[m.colorAura];
       if (aura) canvas.drawCircle(x, y, R * 2.4, pintura(aura));
-      const relleno = pintura(colorRellenoMarcador(m));
+      const pendiente = m.pendiente === true;
+      const tinte = (color: string) => (pendiente ? conOpacidad(color, OPACIDAD_PENDIENTE) : color);
+      const relleno = pintura(tinte(colorRellenoMarcador(m)));
       const rTri = R * 1.9;
       const rCirculo = rTri * PROPORCION_CIRCULO;
 
-      if (m.numero === seleccionada) canvas.drawCircle(x, y, rTri + 6, resalte);
+      if (m.numero === seleccionada) {
+        canvas.drawCircle(x, y, rTri + 8, resalte);
+        canvas.drawCircle(x, y, rTri + 8, pintura(COLOR_ARO_SELECCION, PaintStyle.Stroke, 3));
+      }
+      if (pendiente) canvas.drawCircle(x, y, rTri + 2, pintura(COLOR_ARO_PENDIENTE, PaintStyle.Stroke, 3));
       // Triángulo del color del tipo de dispositivo (punta arriba) con el círculo del estado en la visita inscrito.
       const media = rTri * Math.sin(Math.PI / 3);
       const triangulo = Skia.Path.Make();
@@ -81,13 +102,14 @@ export function crearPictureMarcadores(
       triangulo.lineTo(x + media, y + rTri / 2);
       triangulo.lineTo(x - media, y + rTri / 2);
       triangulo.close();
-      canvas.drawPath(triangulo, pintura(LEYENDA_TIPO_DISPOSITIVO[m.tipoDispositivo].color));
-      canvas.drawPath(triangulo, pintura('#1c1c1c', PaintStyle.Stroke, 2));
+      canvas.drawPath(triangulo, pintura(tinte(LEYENDA_TIPO_DISPOSITIVO[m.tipoDispositivo].color)));
+      canvas.drawPath(triangulo, pintura(tinte('#1c1c1c'), PaintStyle.Stroke, 2));
       canvas.drawCircle(x, y, rCirculo, relleno);
-      canvas.drawCircle(x, y, rCirculo, pintura('#1c1c1c', PaintStyle.Stroke, 1.5));
+      canvas.drawCircle(x, y, rCirculo, pintura(tinte('#1c1c1c'), PaintStyle.Stroke, 1.5));
       const texto = String(m.numero);
       const ancho = fuente.measureText(texto).width;
-      canvas.drawText(texto, x - ancho / 2, y + 5, pintura(colorNumeroMarcador(m)), fuente);
+      // Pendiente: el número va en oscuro (el círculo atenuado es claro y el blanco no se leería).
+      canvas.drawText(texto, x - ancho / 2, y + 5, pintura(pendiente ? '#1c1c1c' : colorNumeroMarcador(m)), fuente);
       if (m.reubicada) canvas.drawCircle(x + R, y - R, 4.5, resalte);
     }
   }, Skia.XYWHRect(0, 0, anchoLienzo, altoLienzo));

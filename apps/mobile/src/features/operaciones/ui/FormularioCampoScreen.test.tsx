@@ -753,6 +753,13 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), depsMapa });
       irAlPaso(testRuntime, 3);
       expect(testRuntime.queryByTestId('vista-estaciones-plano')).not.toBeNull();
+      // El recorrido va en un contenedor de alto fijo (no en el ScrollView del formulario): el plano no compite con
+      // el scroll y la barra de pasos y la barra Anterior/Siguiente siguen a la vista.
+      const paso = testRuntime.getByTestId('paso-recorrido');
+      const dentro = (n: { children: Array<unknown> }): Array<{ type: string; props: Record<string, unknown>; children: Array<unknown> }> =>
+        n.children.flatMap((c) => (typeof c === 'string' ? [] : [c as never, ...dentro(c as never)]));
+      expect(dentro(paso as never).some((n) => n.props.testID === 'mapa-visor' || n.props.testID === 'recorrido-estaciones')).toBe(true);
+      expect(testRuntime.queryByTestId('progreso-pasos-texto')).not.toBeNull();
       expect(depsMapa.planosLocales.listarPorProyecto).toHaveBeenCalledWith(PROYECTO);
     });
 
@@ -999,7 +1006,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       expect(textoProgreso()).toBe('Paso 3 de 10 · Estaciones');
 
       // La estación nueva hereda el cebo de la visita; solo se pide el estado físico
-      (testRuntime.getByTestId('boton-agregar-estacion-1').props.onPress as () => void)();
+      (testRuntime.getByTestId('boton-agregar-estacion').props.onPress as () => void)();
+      // El cebo de la visita vive en "Más" del panel de la estación.
+      (testRuntime.getByTestId('boton-mas-estacion').props.onPress as () => void)();
       expect(testRuntime.queryByTestId('cebo-visita-estacion-1')).not.toBeNull();
       expect(testRuntime.getTextContent(testRuntime.getByTestId('cebo-visita-estacion-1'))).toContain(
         'Bloque 10g · 20 g · Lote L-VIS-1',
@@ -1078,8 +1087,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         await abrirDrt();
         irAlPaso(testRuntime, 3);
         // Dos estaciones creadas antes de definir el cebo: quedan vacías.
-        tocar('boton-agregar-estacion-1');
-        tocar('boton-agregar-estacion-1');
+        tocar('boton-agregar-estacion');
+        tocar('boton-agregar-estacion');
         irAlPaso(testRuntime, 2);
         tocar('chip-cebo-PELLETS');
         escribir('input-cebo-visita-gramos', '30');
@@ -1095,6 +1104,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         irAlPaso(testRuntime, 3);
         tocar('tile-estacion-2');
         expect(testRuntime.queryByTestId('input-lote-estacion-2')).toBeNull();
+        tocar('boton-mas-estacion');
+        expect(testRuntime.queryByTestId('input-lote-estacion-2')).toBeNull();
         tocar('boton-cambiar-cebo-2');
         escribir('input-lote-estacion-2', 'L-PROPIO');
         irAlPaso(testRuntime, 2);
@@ -1107,6 +1118,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
         // "Usar el cebo de la visita" devuelve la estación al valor por defecto.
         irAlPaso(testRuntime, 3);
+        tocar('tile-estacion-2');
+        tocar('boton-mas-estacion');
         tocar('boton-usar-cebo-visita-2');
         expect(testRuntime.queryByTestId('cebo-visita-estacion-2')).not.toBeNull();
         enDisco = await guardarYLeer();
@@ -1154,8 +1167,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       it('Resultados DRT: se calculan desde las estaciones y cada número se puede corregir y volver al cálculo', async () => {
         await abrirDrt();
         irAlPaso(testRuntime, 3);
-        tocar('boton-agregar-estacion-1');
-        tocar('boton-agregar-estacion-1');
+        tocar('boton-agregar-estacion');
+        tocar('boton-agregar-estacion');
         tocar('tile-estacion-2');
         tocar('chip-estado-estacion-CON_CONSUMO');
         irAlPaso(testRuntime, 4);
@@ -1177,7 +1190,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
         // Un cambio en las estaciones no pisa lo corregido a mano, pero sí actualiza lo calculado.
         irAlPaso(testRuntime, 3);
-        tocar('boton-agregar-estacion-1');
+        tocar('boton-agregar-estacion');
         irAlPaso(testRuntime, 4);
         expect(valor('input-cebos-instalados')).toBe('3');
         expect(valor('input-cebos-consumidos')).toBe('2');
@@ -1249,8 +1262,10 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         // Las estaciones con el cebo de la visita lo muestran colapsado; la que tenía otro lote queda como propia.
         irAlPaso(testRuntime, 3);
         tocar('tile-estacion-1');
+        tocar('boton-mas-estacion');
         expect(testRuntime.queryByTestId('cebo-visita-estacion-1')).not.toBeNull();
         tocar('tile-estacion-3');
+        tocar('boton-mas-estacion');
         expect(testRuntime.queryByTestId('cebo-visita-estacion-3')).toBeNull();
         expect(testRuntime.getByTestId('input-lote-estacion-3').props.value).toBe('L-OTRO');
 

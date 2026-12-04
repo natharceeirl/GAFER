@@ -70,11 +70,11 @@ import {
   resumirPasosCampo,
 } from './campo/pasos';
 import { CampoDecimal } from './drt/CampoDecimal';
+import { RecorridoEstaciones } from './drt/recorrido/RecorridoEstaciones';
 import {
   LABELS_CEBO,
   PasoActividadDrt,
   PasoCeboVisitaDrt,
-  PasoEstacionesDrt,
   PasoResultadosDrt,
   useDrtLocal,
   useEstacionesDrt,
@@ -1775,19 +1775,16 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
       case 'drt_estaciones':
         return (
-          <PasoEstacionesDrt
+          <RecorridoEstaciones
             primeraVisita={!!actaSincronizada.primeraVisita}
             estaciones={actaSincronizada.planillaEstaciones}
             bloqueada={estaBloqueada}
             estacionSeleccionada={estacionesUi.estacionSeleccionada}
-            estacionActiva={estacionesUi.estacionActiva}
             vecinas={estacionesUi.vecinas}
             faltantesPorEstacion={estacionesUi.faltantesPorEstacion}
             mensajesEstacionActiva={estacionesUi.mensajesEstacionActiva}
-            resumenEstaciones={estacionesUi.resumenEstaciones}
             planos={planos}
             planosDesactualizados={planosDesactualizados}
-            cantidadAgregar={estacionesUi.cantidadAgregar}
             mapa={
               depsMapa
                 ? {
@@ -1811,11 +1808,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               onMarcarPropio: drtUi.marcarCeboPropio,
               onUsarVisita: drtUi.usarCeboVisita,
             }}
-            onSeleccionarEstacion={estacionesUi.seleccionarEstacion}
-            onCambiarCantidadAgregar={estacionesUi.setCantidadAgregar}
-            onAgregarEstaciones={estacionesUi.agregarEstaciones}
-            onLayoutCuerpo={estacionesUi.onLayoutCuerpoEstaciones}
-            onLayoutTarjeta={estacionesUi.onLayoutTarjetaEstacion}
+            onSeleccionarEstacion={estacionesUi.elegirEstacion}
+            onAgregarEstacion={() => estacionesUi.agregarEstaciones(1, { estadoFisico: 'BUENAS_CONDICIONES' })}
+            onRetirarEstacion={estacionesUi.retirarEstacion}
           />
         );
 
@@ -2054,12 +2049,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           onIrAlPaso={irAlPaso}
         />
 
-        <ScrollView
-          ref={scrollRef}
-          style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
+        {pasoActivo.clave === 'drt_estaciones' ? (
+          // El recorrido ocupa el alto que queda entre la barra de pasos y la barra Anterior/Siguiente, sin
+          // ScrollView: los gestos del plano no compiten con el desplazamiento del formulario.
+          <View testID="paso-recorrido" style={styles.flex1}>
+            {/* Los avisos de datos faltantes no deben quitarle el espacio al plano: se desplazan en su propia caja. */}
+            <ScrollView style={styles.avisosRecorrido}>
           {errorValidacion ? (
             <AlertBanner
               mensaje={errorValidacion}
@@ -2085,8 +2080,44 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             </View>
           ) : null}
 
-          {renderCuerpoPaso()}
-        </ScrollView>
+            </ScrollView>
+            {renderCuerpoPaso()}
+          </View>
+        ) : (
+          <ScrollView
+            ref={scrollRef}
+            style={styles.scroll}
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            {errorValidacion ? (
+              <AlertBanner
+                mensaje={errorValidacion}
+                tipo="error"
+                onCerrar={() => setErrorValidacion(null)}
+                style={styles.alerta}
+              />
+            ) : null}
+
+            {errorPasoActual ? (
+              <View testID={`error-bloque-${pasoActivo.clave}`} style={styles.cajaErrorPaso}>
+                <Text style={styles.textoErrorCampo}>{errorPasoActual}</Text>
+              </View>
+            ) : null}
+
+            {faltantesDrtPasoActual.length > 0 ? (
+              <View testID={`faltantes-paso-${pasoActivo.clave}`} style={styles.cajaErrorPaso}>
+                {faltantesDrtPasoActual.map((f) => (
+                  <Text key={`${f.campo}-${f.mensaje}`} style={styles.textoErrorCampo}>
+                    • {f.etiqueta}: {f.mensaje}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+
+            {renderCuerpoPaso()}
+          </ScrollView>
+        )}
 
         {/* Barra de acciones fija inferior ergonómica de campo */}
         <BarraPasos
@@ -2129,6 +2160,10 @@ const styles = StyleSheet.create({
   },
   flex1: {
     flex: 1,
+  },
+  avisosRecorrido: {
+    flexGrow: 0,
+    maxHeight: 96,
   },
   alerta: {
     marginBottom: TOKENS.esp.sm,

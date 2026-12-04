@@ -349,7 +349,14 @@ export function useEstacionesDrt({
 
   /** Estación nueva puesta desde el mapa (se instala en esta visita, con su tipo y lugar). */
   const crearEstacionEnMapa = useCallback(
-    (datos: { numero: number; tipoDispositivo: TipoDispositivoElegible; planoId: string; posicion: { x: number; y: number } }) => {
+    (datos: {
+      numero: number;
+      tipoDispositivo: TipoDispositivoElegible;
+      planoId: string;
+      posicion: { x: number; y: number };
+      /** Recorrido: la estación nace con este estado físico (Bueno), sin pedirlo después. */
+      estadoFisico?: EstadoFisicoEstacion;
+    }) => {
       if (estaBloqueadaRef.current) return;
       const meta = metaActualizacionEstacion();
       setActa((prev) => {
@@ -360,6 +367,7 @@ export function useEstacionesDrt({
             tipoDispositivo: datos.tipoDispositivo,
             tipoEstacion: tipoEstacionDe(datos.tipoDispositivo),
             ...(datos.tipoDispositivo === 'CEBO_RATICIDA' ? ceboParaEstacion(ceboVisitaRef?.current) : {}),
+            ...(datos.estadoFisico ? { estadoFisico: datos.estadoFisico } : {}),
             ...meta,
           }),
           planoId: datos.planoId,
@@ -410,8 +418,31 @@ export function useEstacionesDrt({
     [ceboVisitaRef, estaBloqueadaRef, metaActualizacionEstacion, setActa],
   );
 
+  /**
+   * Quita una estación del plano de esta visita. Si el servidor ya la conoce (o ya se enlazó con ella) se marca como
+   * retirada y se envía así; si solo existía en el borrador, se descarta sin dejar rastro.
+   */
+  const retirarEstacion = useCallback(
+    (numero: number, existeEnServidor: boolean) => {
+      if (estaBloqueadaRef.current) return;
+      const meta = metaActualizacionEstacion();
+      setActa((prev) => {
+        const est = prev.planillaEstaciones.find((e) => e.numero === numero) as EstacionMapa | undefined;
+        if (!est) return prev;
+        const conocida = existeEnServidor || Boolean(est.estacionId);
+        return {
+          ...prev,
+          planillaEstaciones: conocida
+            ? prev.planillaEstaciones.map((e) => (e.numero === numero ? { ...e, retirada: true, ...meta } : e))
+            : prev.planillaEstaciones.filter((e) => e.numero !== numero),
+        };
+      });
+    },
+    [estaBloqueadaRef, metaActualizacionEstacion, setActa],
+  );
+
   const agregarEstaciones = useCallback(
-    (cantidad = 1) => {
+    (cantidad = 1, opciones?: { estadoFisico?: EstadoFisicoEstacion }) => {
       if (estaBloqueadaRef.current) return;
       const ultima = ultimaActaRef.current.planillaEstaciones;
       setEstacionSeleccionada((ultima.length > 0 ? ultima[ultima.length - 1].numero : 0) + 1);
@@ -425,6 +456,8 @@ export function useEstacionesDrt({
             crearEstacionDrt(ultimoNumero + i, {
               esInstalacion: !!prev.primeraVisita,
               ...ceboParaEstacion(ceboVisitaRef?.current),
+              // Recorrido en una instalación: la estación nace en buen estado; solo falta ubicarla.
+              ...(opciones?.estadoFisico && prev.primeraVisita ? { estadoFisico: opciones.estadoFisico } : {}),
               ...meta,
             }),
           );
@@ -544,6 +577,9 @@ export function useEstacionesDrt({
     }, 80);
   }, [scrollRef]);
 
+  /** Elige la estación sin desplazar la pantalla (el recorrido no usa el scroll del formulario). */
+  const elegirEstacion = useCallback((numero: number) => setEstacionSeleccionada(numero), []);
+
   const seleccionarEstacion = useCallback(
     (numero: number) => {
       setEstacionSeleccionada(numero);
@@ -570,6 +606,8 @@ export function useEstacionesDrt({
     accionesEstacion,
     estacionSeleccionada,
     seleccionarEstacion,
+    elegirEstacion,
+    retirarEstacion,
     cantidadAgregar,
     setCantidadAgregar,
     estacionActiva,
