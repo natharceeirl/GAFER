@@ -637,7 +637,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await llenarActaCompleta();
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
 
-    (testRuntime.getByTestId('chip-estacion-tipo-1-TRAMPA_MECANICA').props.onPress as () => void)();
+    (testRuntime.getByTestId('chip-estacion-dispositivo-1-TRAMPA_GOLPE').props.onPress as () => void)();
     (testRuntime.getByTestId('input-estacion-pos-x-1').props.onChangeText as (t: string) => void)('120');
     // Con una sola coordenada no se guarda posición (no se inventa el otro eje).
     await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
@@ -653,6 +653,79 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     expect(enDisco?.datosDrt?.planillaEstaciones[1].retirada).toBe(true);
     expect(enDisco?.datosDrt?.planillaEstaciones[0].retirada).toBeUndefined();
   });
+  it('elige el tipo de dispositivo por estación: cebo raticida por defecto y, en una trampa, captura en lugar de consumo (GAF-102)', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    await completarConformidadCliente();
+
+    const chip = (tipo: string) => testRuntime.getByTestId(`chip-estacion-dispositivo-1-${tipo}`);
+    for (const texto of ['Cebo raticida', 'Trampa de goma', 'Trampa de golpe', 'Trampa de captura']) {
+      expect(testRuntime.getTextContent()).toContain(texto);
+    }
+    // Sin tipo guardado ni forma anterior, la estación es cebo raticida y muestra lo propio del cebo.
+    expect((chip('CEBO_RATICIDA').props.accessibilityState as { selected: boolean }).selected).toBe(true);
+    expect((chip('TRAMPA_GOMA').props.accessibilityState as { selected: boolean }).selected).toBe(false);
+    expect(testRuntime.queryByTestId('input-gramos-base-estacion-1')).not.toBeNull();
+    expect(testRuntime.queryByTestId('chip-consumo-si-estacion-1')).not.toBeNull();
+
+    (chip('TRAMPA_GOMA').props.onPress as () => void)();
+    expect((chip('TRAMPA_GOMA').props.accessibilityState as { selected: boolean }).selected).toBe(true);
+    // Una trampa no tiene gramos, consumo ni reposición de cebo: registra si hubo captura.
+    expect(testRuntime.queryByTestId('input-gramos-base-estacion-1')).toBeNull();
+    expect(testRuntime.queryByTestId('chip-consumo-si-estacion-1')).toBeNull();
+    (testRuntime.getByTestId('chip-captura-si-estacion-1').props.onPress as () => void)();
+    expect(testRuntime.queryByTestId('chip-porcentaje-estacion-1-25')).toBeNull();
+    expect(testRuntime.queryByTestId('input-consumo-estacion-1')).toBeNull();
+    expect(testRuntime.getTextContent()).toContain('Con captura');
+
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0]).toMatchObject({
+      tipoDispositivo: 'TRAMPA_GOMA',
+      tipoEstacion: 'TRAMPA_MECANICA',
+      estado: 'CON_CONSUMO',
+      huboConsumo: true,
+    });
+    expect(enDisco?.datosDrt?.planillaEstaciones[1].tipoDispositivo).toBeUndefined();
+
+    // La trampa con captura no deja faltantes de gramos ni porcentaje: el acta se cierra y encola el tipo elegido.
+    await (testRuntime.getByTestId('boton-finalizar-drt').props.onPress as () => Promise<void>)();
+    const botones = rnTools.alertMock.mock.calls.at(-1)![2] as AlertButtonLike[];
+    await botones.find((b) => b.text === 'Finalizar servicio')!.onPress!();
+    await flushMicrotasks();
+
+    const outbox = new OutboxQueue();
+    await outbox.inicializar();
+    const estaciones = outbox.obtenerPendientes().filter((p) => p.operacion.tipo === 'REGISTRO_ESTACION');
+    const payload = (n: number) => estaciones.find((p) => p.operacion.payload.numeroEstacion === n)!.operacion.payload;
+    expect(payload(1)).toMatchObject({ tipoDispositivo: 'TRAMPA_GOMA', estadoEstacion: 'CON_CONSUMO', huboConsumo: true, cantidadGramos: 0 });
+    expect(payload(1)).not.toHaveProperty('porcentajeConsumo');
+    // La estación 2 no se tocó: el servidor conserva su tipo.
+    expect(payload(2)).not.toHaveProperty('tipoDispositivo');
+    for (const p of estaciones) expect(PayloadEstacionSyncSchema.safeParse(p.operacion.payload).success).toBe(true);
+  });
+
+  it('una estación registrada antes como cuadrado queda sin tipo elegido y pide elegir la trampa (GAF-102)', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    const borrador = useBorradorStore.getState().borrador!;
+    const acta = borrador.datosDrt!;
+    await useBorradorStore.getState().actualizarDrt(
+      { ...acta, planillaEstaciones: acta.planillaEstaciones.map((e) => (e.numero === 1 ? { ...e, tipoEstacion: 'TRAMPA_MECANICA' as const } : e)) },
+      { usuarioId: TECNICO_UUID, clienteRazonSocial: acta.clienteRazonSocial, sedeNombre: acta.sedeDireccion, servicioTipo: 'DESRATIZACION_DRT' },
+    );
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+    for (const tipo of ['CEBO_RATICIDA', 'TRAMPA_GOMA', 'TRAMPA_GOLPE', 'TRAMPA_CAPTURA']) {
+      const estado = testRuntime.getByTestId(`chip-estacion-dispositivo-1-${tipo}`).props.accessibilityState as { selected: boolean };
+      expect(estado.selected).toBe(false);
+    }
+    expect(testRuntime.getByTestId('pista-dispositivo-sin-especificar-1')).toBeDefined();
+    // Mientras no se elija, se conserva lo de antes: los campos del cebo siguen a la vista.
+    expect(testRuntime.queryByTestId('input-gramos-base-estacion-1')).not.toBeNull();
+  });
+
   it('elige el plano de cada estación entre los del proyecto, sin asignar ninguno por defecto, y lo guarda (GAF-111)', async () => {
     await prepararBorradorActivo();
     await llenarActaCompleta();

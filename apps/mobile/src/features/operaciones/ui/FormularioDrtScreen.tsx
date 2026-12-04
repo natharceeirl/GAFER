@@ -32,6 +32,9 @@ import {
   EstadoFisicoEstacion,
   FotoEvidenciaDrt,
   OperacionSyncSchema,
+  LEYENDA_TIPO_DISPOSITIVO,
+  TIPOS_DISPOSITIVO,
+  TipoDispositivoElegible,
 } from '@gafer/contracts';
 import {
   crearEstacionDrt,
@@ -41,6 +44,9 @@ import {
   actualizarCantidadGramosEstacion,
   actualizarEstadoFisicoEstacion,
   copiarCeboALote,
+  cambiarTipoDispositivoEstacion,
+  esTrampa,
+  tipoDispositivoEnPlanilla,
   validarEstacionesPlanilla,
   PORCENTAJES_CON_CONSUMO,
   ESTADOS_FISICOS,
@@ -736,6 +742,17 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
       ...prev,
       planillaEstaciones: prev.planillaEstaciones.map((est) =>
         est.numero === numero ? actualizarEstadoEstacion(est, nuevoEstado, meta) : est,
+      ),
+    }));
+  };
+
+  const cambiarTipoDispositivo = (numero: number, tipo: TipoDispositivoElegible) => {
+    if (estaBloqueadaRef.current) return;
+    const meta = metaActualizacionEstacion();
+    setActa((prev) => ({
+      ...prev,
+      planillaEstaciones: prev.planillaEstaciones.map((est) =>
+        est.numero === numero ? cambiarTipoDispositivoEstacion(est, tipo, meta) : est,
       ),
     }));
   };
@@ -1525,6 +1542,11 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
             {acta.planillaEstaciones.map((est) => {
               const confEstado = LABELS_ESTADO_ESTACION[est.estado];
               const esPrimera = !!acta.primeraVisita || !!est.esInstalacion;
+              // GAF-102: el tipo de dispositivo decide qué campos se piden (una trampa registra captura, no consumo).
+              const tipoDispositivo = tipoDispositivoEnPlanilla(est);
+              const trampa = esTrampa(est);
+              const etiquetaEstado = (estado: EstadoEstacionPlanilla) =>
+                trampa && estado === 'CON_CONSUMO' ? 'Con captura' : LABELS_ESTADO_ESTACION[estado].label;
               return (
                 <View key={`estacion-row-${est.numero}`} style={styles.filaEstacionCard}>
                   <TouchableOpacity
@@ -1536,7 +1558,12 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                     accessibilityState={{ expanded: estacionAbierta === est.numero }}
                   >
                     <Text style={styles.estacionNumero}>Estación #{est.numero}</Text>
-                    <View style={{ flexDirection: 'row', gap: 4 }}>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, flexShrink: 1 }}>
+                      <View testID={`estacion-dispositivo-${est.numero}`} style={styles.badgeDispositivo}>
+                        <Text style={styles.badgeDispositivoTexto}>
+                          {tipoDispositivo ? LEYENDA_TIPO_DISPOSITIVO[tipoDispositivo].texto : 'Trampa sin especificar'}
+                        </Text>
+                      </View>
                       {esPrimera ? (
                         <View style={[styles.badgeEstado, { backgroundColor: TOKENS.verde }]}>
                           <Text style={styles.badgeEstadoTexto}>Instalación</Text>
@@ -1584,10 +1611,39 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                       </Text>
                     ))}
 
-                  {/* Fila 1: Cebo y Gramos */}
+                  {/* Tipo de dispositivo (GAF-102): viaja con la estación y define su triángulo en el Mapa Murino */}
+                  <Text style={styles.campoEtiqueta}>Tipo de dispositivo:</Text>
+                  <View style={styles.chipsContenedorCompacto}>
+                    {TIPOS_DISPOSITIVO.map((tipo) => {
+                      const activo = tipoDispositivo === tipo;
+                      return (
+                        <TouchableOpacity
+                          key={`dispositivo-${est.numero}-${tipo}`}
+                          testID={`chip-estacion-dispositivo-${est.numero}-${tipo}`}
+                          accessibilityRole="radio"
+                          accessibilityLabel={LEYENDA_TIPO_DISPOSITIVO[tipo].texto}
+                          accessibilityState={{ selected: activo, disabled: estaBloqueada }}
+                          style={[styles.chipCompacto, activo && styles.chipCompactoActivoVerde, estaBloqueada && styles.controlBloqueado]}
+                          disabled={estaBloqueada}
+                          onPress={() => cambiarTipoDispositivo(est.numero, tipo)}
+                        >
+                          <Text style={[styles.chipCompactoTexto, activo && styles.chipCompactoTextoActivo]}>
+                            {LEYENDA_TIPO_DISPOSITIVO[tipo].texto}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  {tipoDispositivo === undefined ? (
+                    <Text testID={`pista-dispositivo-sin-especificar-${est.numero}`} style={styles.pistaCampo}>
+                      Registrada como trampa sin especificar: elija el tipo de trampa.
+                    </Text>
+                  ) : null}
+
+                  {/* Fila 1: Cebo y Gramos (una trampa no lleva gramos de cebo) */}
                   <View style={styles.filaInputs}>
                     <View style={styles.columnaInput}>
-                      <Text style={styles.campoEtiqueta}>Formulación de cebo:</Text>
+                      <Text style={styles.campoEtiqueta}>{trampa ? 'Cebo o atrayente:' : 'Formulación de cebo:'}</Text>
                       <View style={styles.chipsContenedorCompacto}>
                         {TipoCeboDrtSchema.options.map((tc) => {
                           const activo = est.tipoCebo === tc;
@@ -1607,19 +1663,21 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                         })}
                       </View>
                     </View>
-                    <View style={[styles.columnaInput, { maxWidth: 110 }]}>
-                      <Text style={styles.campoEtiqueta}>Gramos base:</Text>
-                      <CampoDecimal
-                        testID={`input-gramos-base-estacion-${est.numero}`}
-                        style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
-                        editable={!estaBloqueada}
-                        valor={est.cantidadGramos}
-                        vacioComo={0}
-                        placeholder="Ej. 20"
-                        placeholderTextColor={TOKENS.placeholder}
-                        onCambio={(n) => cambiarCantidadGramosEstacion(est.numero, n ?? 0)}
-                      />
-                    </View>
+                    {trampa ? null : (
+                      <View style={[styles.columnaInput, { maxWidth: 110 }]}>
+                        <Text style={styles.campoEtiqueta}>Gramos base:</Text>
+                        <CampoDecimal
+                          testID={`input-gramos-base-estacion-${est.numero}`}
+                          style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
+                          editable={!estaBloqueada}
+                          valor={est.cantidadGramos}
+                          vacioComo={0}
+                          placeholder="Ej. 20"
+                          placeholderTextColor={TOKENS.placeholder}
+                          onCambio={(n) => cambiarCantidadGramosEstacion(est.numero, n ?? 0)}
+                        />
+                      </View>
+                    )}
                   </View>
 
                   {/* Fila 2: Lote y Vencimiento */}
@@ -1638,7 +1696,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                   </View>
                   <SelectorFecha
                     testID={`selector-vencimiento-${est.numero}`}
-                    label="Vencimiento del cebo"
+                    label={trampa ? 'Vencimiento' : 'Vencimiento del cebo'}
                     valor={est.vencimiento}
                     deshabilitado={estaBloqueada}
                     onCambio={(f) => cambiarDatoEstacion(est.numero, 'vencimiento', f)}
@@ -1681,27 +1739,6 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                   </View>
 
                   {/* Mapa Murino (GAF-62): lo que el técnico declara aquí viaja con la estación y llena el mapa */}
-                  <Text style={styles.campoEtiqueta}>Tipo de estación:</Text>
-                  <View style={styles.chipsContenedorCompacto}>
-                    {(['CEBO_RATICIDA', 'TRAMPA_MECANICA'] as const).map((tipo) => {
-                      const activo = est.tipoEstacion === tipo;
-                      return (
-                        <TouchableOpacity
-                          key={`tipo-${est.numero}-${tipo}`}
-                          testID={`chip-estacion-tipo-${est.numero}-${tipo}`}
-                          accessibilityRole="radio"
-                          accessibilityState={{ selected: activo, disabled: estaBloqueada }}
-                          style={[styles.chipCompacto, activo && styles.chipCompactoActivoVerde, estaBloqueada && styles.controlBloqueado]}
-                          disabled={estaBloqueada}
-                          onPress={() => cambiarDatoEstacion(est.numero, 'tipoEstacion', tipo)}
-                        >
-                          <Text style={[styles.chipCompactoTexto, activo && styles.chipCompactoTextoActivo]}>
-                            {tipo === 'CEBO_RATICIDA' ? 'Cebo raticida' : 'Trampa mecánica'}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
                   {planos.length > 0 ? (
                     <View>
                       <Text style={styles.campoEtiqueta}>
@@ -1798,13 +1835,44 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                                   estaActivo && { color: opcionConf.textColor },
                                 ]}
                               >
-                                {opcionConf.label}
+                                {etiquetaEstado(estOpcion)}
                               </Text>
                             </TouchableOpacity>
                           );
                         })}
                       </View>
 
+                      {trampa ? (
+                        <View>
+                          {/* Trampa (GAF-102): se registra si hubo captura, sin porcentaje ni gramos */}
+                          <Text style={styles.campoEtiqueta}>¿Hubo captura?:</Text>
+                          <View style={styles.chipsContenedorCompacto}>
+                            {([false, true] as const).map((hubo) => {
+                              const activo = !!est.huboConsumo === hubo;
+                              return (
+                                <TouchableOpacity
+                                  key={`captura-${est.numero}-${hubo ? 'si' : 'no'}`}
+                                  testID={`chip-captura-${hubo ? 'si' : 'no'}-estacion-${est.numero}`}
+                                  disabled={estaBloqueada}
+                                  accessibilityRole="radio"
+                                  accessibilityState={{ selected: activo, disabled: estaBloqueada }}
+                                  style={[
+                                    styles.chipCompacto,
+                                    activo && (hubo ? styles.chipCompactoActivoNaranja : styles.chipCompactoActivoVerde),
+                                    estaBloqueada && styles.controlBloqueado,
+                                  ]}
+                                  onPress={() => cambiarConsumoPorcentaje(est.numero, hubo)}
+                                >
+                                  <Text style={[styles.chipCompactoTexto, activo && styles.chipCompactoTextoActivo]}>
+                                    {hubo ? 'Sí (con captura)' : 'No'}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                        </View>
+                      ) : (
+                      <View>
                       {/* Consumo Sí / No */}
                       <Text style={styles.campoEtiqueta}>¿Hubo consumo de cebo?:</Text>
                       <View style={styles.chipsContenedorCompacto}>
@@ -1930,11 +1998,15 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                           </View>
                         </View>
                       ) : null}
+                      </View>
+                      )}
                     </View>
                   ) : (
                     <View style={styles.bannerPrimeraVisitaEstacion}>
                       <Text style={styles.bannerPrimeraVisitaEstacionTexto}>
-                        Instalación inicial: cebo instalado al 100%. No se evalúa consumo.
+                        {trampa
+                          ? 'Instalación inicial: trampa colocada. No se evalúa captura.'
+                          : 'Instalación inicial: cebo instalado al 100%. No se evalúa consumo.'}
                       </Text>
                     </View>
                   )}
@@ -2272,6 +2344,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: TOKENS.ruleStrong,
     backgroundColor: TOKENS.panelRaised,
+  },
+  badgeDispositivo: {
+    borderRadius: TOKENS.radius,
+    borderWidth: 1,
+    borderColor: TOKENS.ruleStrong,
+    backgroundColor: TOKENS.panelRaised,
+    paddingHorizontal: TOKENS.esp.sm,
+    paddingVertical: 2,
+  },
+  badgeDispositivoTexto: {
+    fontSize: TOKENS.fs.cuerpo,
+    fontWeight: '700',
+    color: TOKENS.ink,
   },
   chipCompactoTexto: {
     fontSize: TOKENS.fs.cuerpo,
