@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View, Text, ActivityIndicator, TouchableOpacity, AppState } from 'react-native';
+import { StyleSheet, View, Text, ActivityIndicator, TouchableOpacity, AppState, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -7,11 +7,18 @@ import { useAuthStore } from './src/features/auth/model/use-auth-store';
 import { useBorradorStore } from './src/features/operaciones/model/use-borrador-store';
 import { useSincronizacionStore } from './src/features/operaciones/model/use-sincronizacion-store';
 import { inicializarBaseDeDatos } from './src/shared/db/sqlite';
+import { setDefaultStorage } from './src/shared/storage/storage-adapter';
+import { SecureStoreStorageAdapter } from './src/shared/storage/secure-store-adapter';
 import { LoginScreen } from './src/features/auth/ui';
 import { AgendaScreen } from './src/features/agenda/ui';
 import { TOKENS } from './src/shared/theme/tokens';
 import { FUENTES_APP } from './src/shared/theme/fuentes-assets';
 import { fuente } from './src/shared/theme/tipografia';
+
+// Registrar SecureStore antes de que restaurarSesion() lea la sesión en dispositivos nativos.
+if (Platform.OS === 'android' || Platform.OS === 'ios') {
+  setDefaultStorage(new SecureStoreStorageAdapter());
+}
 
 function AppContent() {
   const { estado, usuario, restaurarSesion } = useAuthStore();
