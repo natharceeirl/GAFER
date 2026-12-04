@@ -56,11 +56,15 @@ import { TOKENS } from '../../../shared/theme/tokens';
 import { MobileApiClient } from '../../../shared/api/api-client';
 import { PlanosCacheRepository } from '../model/planos-cache.repository';
 import { FuentePlanos, usePlanosProyecto } from '../model/use-planos-proyecto';
+import { crearDepsMapaPorDefecto } from '../model/deps-mapa';
+import { useMapaMurino, type DepsMapa } from '../model/use-mapa-murino';
 
 interface FormularioDrtScreenProps {
   onVolver: () => void;
   /** Proyecto (sede) de la visita: de ahí salen los planos donde se ubican las estaciones. */
   proyectoId?: string;
+  /** Dependencias del Mapa Murino; por defecto las reales cuando no se inyecta `fuentePlanos`. */
+  depsMapa?: DepsMapa;
   /** Fuente de planos; por defecto el servidor con copia local. */
   fuentePlanos?: FuentePlanos;
   archivosRepo?: ArchivosLocalRepository;
@@ -86,6 +90,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   onVolver,
   proyectoId,
   fuentePlanos,
+  depsMapa: depsMapaProp,
   archivosRepo,
   capturadorFotos,
 }) => {
@@ -100,7 +105,18 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fuentePlanos, proyectoId, token]);
-  const { planos, desactualizados: planosDesactualizados } = usePlanosProyecto(proyectoId, fuentePlanosEfectiva);
+  const { planos: planosServidor, desactualizados: planosDesactualizados } = usePlanosProyecto(proyectoId, fuentePlanosEfectiva);
+  const depsMapa = useMemo<DepsMapa | undefined>(() => {
+    if (!proyectoId) return undefined;
+    if (depsMapaProp) return depsMapaProp;
+    return fuentePlanos ? undefined : crearDepsMapaPorDefecto(token, usuario?.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [proyectoId, depsMapaProp, fuentePlanos, token]);
+  const mapaMurino = useMapaMurino(proyectoId, planosServidor, depsMapa);
+  const planos = useMemo(
+    () => (depsMapa ? mapaMurino.planos.map((p) => ({ id: p.id, nombre: p.nombre })) : planosServidor),
+    [depsMapa, mapaMurino.planos, planosServidor],
+  );
   const borrador = useBorradorStore((state) => state.borrador);
   const revisionRemota = useBorradorStore((state) => state.revisionRemota);
   const actualizarDrt = useBorradorStore((state) => state.actualizarDrt);
@@ -738,7 +754,21 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
             planos={planos}
             planosDesactualizados={planosDesactualizados}
             cantidadAgregar={estacionesUi.cantidadAgregar}
-            textoPosicion={estacionesUi.textoPosicion}
+            mapa={
+              depsMapa
+                ? {
+                    planos: mapaMurino.planos,
+                    datos: mapaMurino.datos,
+                    cargandoDatos: mapaMurino.cargandoDatos,
+                    errorPlano: mapaMurino.error,
+                    onCargarDatos: mapaMurino.cargarDatos,
+                    onCrearPlano: mapaMurino.crearPlano,
+                    onUbicar: estacionesUi.ubicarEstacionEnPlano,
+                    onCrearEstacion: estacionesUi.crearEstacionEnMapa,
+                    onVincular: estacionesUi.vincularEstacionesDelPlano,
+                  }
+                : undefined
+            }
             accionesEstacion={estacionesUi.accionesEstacion}
             onTogglePrimeraVisita={estacionesUi.handleTogglePrimeraVisita}
             onSeleccionarEstacion={estacionesUi.seleccionarEstacion}

@@ -45,6 +45,8 @@ import { ArchivosLocalRepository } from '../model/archivos-local.repository';
 import { CapturadorFotosPort } from '../model/captura-fotos';
 import { PlanosCacheRepository } from '../model/planos-cache.repository';
 import { FuentePlanos, usePlanosProyecto } from '../model/use-planos-proyecto';
+import { crearDepsMapaPorDefecto } from '../model/deps-mapa';
+import { useMapaMurino, type DepsMapa } from '../model/use-mapa-murino';
 import { MobileApiClient } from '../../../shared/api/api-client';
 import { FirmaPadModal } from './FirmaPadModal';
 import { GaleriaEvidenciasFotos } from './GaleriaEvidenciasFotos';
@@ -82,6 +84,8 @@ export interface FormularioCampoScreenProps {
   onAbrirPlanillaDrt?: () => void;
   formularioInicial?: FormularioCampo;
   proyectoId?: string;
+  /** Dependencias del Mapa Murino; por defecto las reales cuando no se inyecta `fuentePlanos`. */
+  depsMapa?: DepsMapa;
   fuentePlanos?: FuentePlanos;
   archivosRepo?: ArchivosLocalRepository;
   capturadorFotos?: CapturadorFotosPort;
@@ -232,6 +236,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   formularioInicial,
   proyectoId,
   fuentePlanos,
+  depsMapa: depsMapaProp,
   archivosRepo,
   capturadorFotos,
 }) => {
@@ -274,9 +279,20 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       cache: new PlanosCacheRepository(),
     };
   }, [esDrt, fuentePlanos, proyectoId, token]);
-  const { planos, desactualizados: planosDesactualizados } = usePlanosProyecto(
+  const { planos: planosServidor, desactualizados: planosDesactualizados } = usePlanosProyecto(
     esDrt ? proyectoId : undefined,
     fuentePlanosEfectiva,
+  );
+  const depsMapa = useMemo<DepsMapa | undefined>(() => {
+    if (!esDrt || !proyectoId) return undefined;
+    if (depsMapaProp) return depsMapaProp;
+    return fuentePlanos ? undefined : crearDepsMapaPorDefecto(token, usuario?.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [esDrt, proyectoId, depsMapaProp, fuentePlanos, token]);
+  const mapaMurino = useMapaMurino(esDrt ? proyectoId : undefined, planosServidor, depsMapa);
+  const planos = useMemo(
+    () => (depsMapa ? mapaMurino.planos.map((p) => ({ id: p.id, nombre: p.nombre })) : planosServidor),
+    [depsMapa, mapaMurino.planos, planosServidor],
   );
 
   const actaSincronizada = useMemo(
@@ -1713,7 +1729,21 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             planos={planos}
             planosDesactualizados={planosDesactualizados}
             cantidadAgregar={estacionesUi.cantidadAgregar}
-            textoPosicion={estacionesUi.textoPosicion}
+            mapa={
+              depsMapa
+                ? {
+                    planos: mapaMurino.planos,
+                    datos: mapaMurino.datos,
+                    cargandoDatos: mapaMurino.cargandoDatos,
+                    errorPlano: mapaMurino.error,
+                    onCargarDatos: mapaMurino.cargarDatos,
+                    onCrearPlano: mapaMurino.crearPlano,
+                    onUbicar: estacionesUi.ubicarEstacionEnPlano,
+                    onCrearEstacion: estacionesUi.crearEstacionEnMapa,
+                    onVincular: estacionesUi.vincularEstacionesDelPlano,
+                  }
+                : undefined
+            }
             accionesEstacion={estacionesUi.accionesEstacion}
             onTogglePrimeraVisita={estacionesUi.handleTogglePrimeraVisita}
             onSeleccionarEstacion={estacionesUi.seleccionarEstacion}

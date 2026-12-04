@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import type { ItemEstacionPlanilla } from '@gafer/contracts';
 import { ChipGroup } from '../../../../../shared/ui';
 import { AccionesEstacion, EstacionCard, PlanoOpcion } from '../EstacionCard';
 import { TableroEstaciones } from '../TableroEstaciones';
+import { MapaPlanoPanel, type MapaPlanoPanelProps } from '../MapaPlanoPanel';
+import type { EstacionMapa } from '../../../model/mapa-estaciones';
 import type { ResumenEstaciones } from '../estaciones-ui';
 import {
   CantidadTexto,
@@ -25,7 +27,8 @@ export interface PasoEstacionesDrtProps {
   planos: readonly PlanoOpcion[];
   planosDesactualizados: boolean;
   cantidadAgregar: number;
-  textoPosicion: (est: ItemEstacionPlanilla, eje: 'x' | 'y') => string;
+  /** Mapa Murino del proyecto; sin él solo existe la vista Lista. */
+  mapa?: Omit<MapaPlanoPanelProps, 'estaciones' | 'bloqueada' | 'estacionSeleccionada' | 'onSeleccionarEstacion'>;
   accionesEstacion: AccionesEstacion;
   onTogglePrimeraVisita: (esPrimera: boolean) => void;
   onSeleccionarEstacion: (numero: number) => void;
@@ -49,7 +52,7 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
   planos,
   planosDesactualizados,
   cantidadAgregar,
-  textoPosicion,
+  mapa,
   accionesEstacion,
   onTogglePrimeraVisita,
   onSeleccionarEstacion,
@@ -58,7 +61,10 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
   onCopiarCeboATodas,
   onLayoutCuerpo,
   onLayoutTarjeta,
-}) => (
+}) => {
+  const [modoElegido, setModoElegido] = useState<'lista' | 'plano' | null>(null);
+  const modo = !mapa ? 'lista' : (modoElegido ?? (mapa.planos.length > 0 ? 'plano' : 'lista'));
+  return (
   <View
     style={styles.pasoCuerpo}
     onLayout={(e) => {
@@ -125,8 +131,38 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
       ) : null}
     </View>
 
+    {mapa ? (
+      <View style={styles.filaPrimeraVisita} accessibilityRole="tablist">
+        {(['lista', 'plano'] as const).map((m) => (
+          <TouchableOpacity
+            key={m}
+            testID={`vista-estaciones-${m}`}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: modo === m }}
+            style={[styles.chipCompacto, modo === m && styles.chipCompactoActivoVerde]}
+            onPress={() => setModoElegido(m)}
+          >
+            <Text style={[styles.chipCompactoTexto, modo === m && styles.chipCompactoTextoActivo]}>
+              {m === 'lista' ? 'Lista' : 'Plano'}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    ) : null}
+
+    {mapa && modo === 'plano' ? (
+      <MapaPlanoPanel
+        {...mapa}
+        planoInicialId={mapa.planoInicialId ?? estacionActiva?.planoId}
+        estaciones={estaciones as readonly EstacionMapa[]}
+        bloqueada={bloqueada}
+        estacionSeleccionada={estacionSeleccionada}
+        onSeleccionarEstacion={onSeleccionarEstacion}
+      />
+    ) : null}
+
     {/* Tablero: una casilla por estación; la elegida se edita debajo */}
-    {estaciones.length > 0 ? (
+    {modo === 'lista' && estaciones.length > 0 ? (
       <TableroEstaciones
         estaciones={estaciones}
         faltantesPorEstacion={faltantesPorEstacion}
@@ -144,7 +180,7 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
         }}
       >
         <EstacionCard
-          est={estacionActiva}
+          est={estacionActiva as EstacionMapa}
           total={estaciones.length}
           anteriorNumero={vecinas.anterior}
           siguienteNumero={vecinas.siguiente}
@@ -156,8 +192,6 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
           opcionesCebo={OPCIONES_CEBO}
           planos={planos}
           planosDesactualizados={planosDesactualizados}
-          textoX={textoPosicion(estacionActiva, 'x')}
-          textoY={textoPosicion(estacionActiva, 'y')}
           acciones={accionesEstacion}
         />
       </View>
@@ -203,4 +237,5 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
       ) : null}
     </View>
   </View>
-);
+  );
+};

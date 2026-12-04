@@ -11,6 +11,7 @@ import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
 import { ChipGroup, Field, OpcionChip, SelectorFecha, StatusBadge } from '../../../../shared/ui';
 import { erroresPorCampoEstacion } from '../../model/estaciones-drt';
+import type { EstacionMapa } from '../../model/mapa-estaciones';
 import { CampoDecimal } from './CampoDecimal';
 
 /** Operaciones sobre una estación. El padre las entrega estables (no cambian entre renders). */
@@ -29,7 +30,6 @@ export interface AccionesEstacion {
   cambiarRepuesto: (numero: number, gramos: number) => void;
   cambiarNota: (numero: number, texto: string) => void;
   cambiarPlano: (est: ItemEstacionPlanilla, planoId: string | undefined) => void;
-  cambiarPosicion: (est: ItemEstacionPlanilla, eje: 'x' | 'y', texto: string) => void;
 }
 
 export interface PlanoOpcion {
@@ -38,7 +38,7 @@ export interface PlanoOpcion {
 }
 
 export interface EstacionCardProps {
-  est: ItemEstacionPlanilla;
+  est: EstacionMapa;
   /** Cantidad de estaciones de la planilla (para "Estación 12 de 40"). */
   total: number;
   anteriorNumero: number | null;
@@ -54,8 +54,6 @@ export interface EstacionCardProps {
   opcionesCebo: readonly OpcionChip<TipoCeboDrt>[];
   planos: readonly PlanoOpcion[];
   planosDesactualizados: boolean;
-  textoX: string;
-  textoY: string;
   acciones: AccionesEstacion;
 }
 
@@ -106,8 +104,6 @@ export const EstacionCard = React.memo(function EstacionCard({
   opcionesCebo,
   planos,
   planosDesactualizados,
-  textoX,
-  textoY,
   acciones,
 }: EstacionCardProps) {
   const n = est.numero;
@@ -303,33 +299,13 @@ export const EstacionCard = React.memo(function EstacionCard({
         </Field>
       ) : null}
 
-      <View style={styles.fila}>
-        <View style={styles.columna}>
-          <Field etiqueta="Posición en el plano, X (opcional)">
-            <TextInput
-              testID={`input-estacion-pos-x-${n}`}
-              style={estiloInput}
-              editable={!bloqueada}
-              keyboardType="decimal-pad"
-              value={textoX}
-              onChangeText={(t) => acciones.cambiarPosicion(est, 'x', t)}
-            />
-          </Field>
-        </View>
-        <View style={styles.columna}>
-          <Field etiqueta="Y (opcional)">
-            <TextInput
-              testID={`input-estacion-pos-y-${n}`}
-              style={estiloInput}
-              editable={!bloqueada}
-              keyboardType="decimal-pad"
-              value={textoY}
-              onChangeText={(t) => acciones.cambiarPosicion(est, 'y', t)}
-            />
-          </Field>
-        </View>
-      </View>
-      <Text style={styles.pista}>Coordenadas del plano si corresponde; complete X e Y para guardar la ubicación.</Text>
+      {est.posicionEnImagen && est.planoId ? (
+        <Text style={styles.pista}>
+          {(est as EstacionMapa).reubicada ? 'Ubicación en el plano: movida en esta visita.' : 'Ubicación en el plano registrada.'}
+        </Text>
+      ) : opcionesPlano.length > 0 ? (
+        <Text style={styles.pista}>Ubique la estación tocando el plano en la vista "Plano".</Text>
+      ) : null}
 
       <Pressable
         testID={`toggle-estacion-retirada-${n}`}

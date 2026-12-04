@@ -657,27 +657,21 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     expect(outbox.obtenerPendientes()).toHaveLength(0);
   });
 
-  it('captura tipo de estación, posición y retiro por estación y los guarda en el borrador (GAF-62)', async () => {
+  it('captura tipo de estación y retiro por estación y los guarda en el borrador; ya no pide X/Y (GAF-62)', async () => {
     await prepararBorradorActivo();
     await llenarActaCompleta();
     testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
     irAlPaso(testRuntime, 6);
 
     (testRuntime.getByTestId('chip-estacion-tipo-1-TRAMPA_MECANICA').props.onPress as () => void)();
-    (testRuntime.getByTestId('input-estacion-pos-x-1').props.onChangeText as (t: string) => void)('120');
-    // Con una sola coordenada no se guarda posición (no se inventa el otro eje).
-    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
-    let enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
-    expect(enDisco?.datosDrt?.planillaEstaciones[0].tipoEstacion).toBe('TRAMPA_MECANICA');
-    expect(enDisco?.datosDrt?.planillaEstaciones[0].posicion).toBeUndefined();
-
-    (testRuntime.getByTestId('input-estacion-pos-y-1').props.onChangeText as (t: string) => void)('80');
+    expect(testRuntime.queryByTestId('input-estacion-pos-x-1')).toBeNull();
+    expect(testRuntime.queryByTestId('input-estacion-pos-y-1')).toBeNull();
     // El editor muestra una estación a la vez: se pasa a la 2 con "Estación siguiente".
     (testRuntime.getByTestId('boton-estacion-siguiente').props.onPress as () => void)();
     (testRuntime.getByTestId('toggle-estacion-retirada-2').props.onPress as () => void)();
     await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
-    enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
-    expect(enDisco?.datosDrt?.planillaEstaciones[0].posicion).toEqual({ x: 120, y: 80 });
+    const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].tipoEstacion).toBe('TRAMPA_MECANICA');
     expect(enDisco?.datosDrt?.planillaEstaciones[1].retirada).toBe(true);
     expect(enDisco?.datosDrt?.planillaEstaciones[0].retirada).toBeUndefined();
   });

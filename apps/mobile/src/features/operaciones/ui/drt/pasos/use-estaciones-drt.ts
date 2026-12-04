@@ -17,11 +17,15 @@ import {
   copiarCeboALote,
   crearEstacionDrt,
 } from '../../../model/estaciones-drt';
+import {
+  ubicarEstacion,
+  type EstacionMapa,
+  type EstacionServidor,
+} from '../../../model/mapa-estaciones';
 import type { Faltante } from '../../../model/acta-faltantes';
-import { numeroOVacio } from '../CampoDecimal';
 import type { AccionesEstacion } from '../EstacionCard';
 import type { ResumenEstaciones } from '../estaciones-ui';
-import { LABELS_CEBO, textoNumero } from './constantes';
+import { LABELS_CEBO } from './constantes';
 
 export interface UseEstacionesDrtParams {
   acta: ActaServicioDrtBorrador;
@@ -49,7 +53,6 @@ export function useEstacionesDrt({
 }: UseEstacionesDrtParams) {
   const [estacionSeleccionada, setEstacionSeleccionada] = useState<number | null>(null);
   const [cantidadAgregar, setCantidadAgregar] = useState(1);
-  const [posicionTexto, setPosicionTexto] = useState<Record<number, { x?: string; y?: string }>>({});
   const yTarjetaEstacion = useRef<number | null>(null);
   const yCuerpoPaso = useRef(0);
   const ultimaActaRef = useRef(acta);
@@ -185,31 +188,6 @@ export function useEstacionesDrt({
     }));
   };
 
-  const textoPosicion = useCallback(
-    (est: ItemEstacionPlanilla, eje: 'x' | 'y'): string =>
-      posicionTexto[est.numero]?.[eje] ?? textoNumero(est.posicion?.[eje]),
-    [posicionTexto],
-  );
-
-  const cambiarPosicionEstacion = (est: ItemEstacionPlanilla, eje: 'x' | 'y', texto: string) => {
-    if (estaBloqueadaRef.current) return;
-    const meta = metaActualizacionEstacion();
-    const escrito = { ...posicionTexto[est.numero], [eje]: texto };
-    setPosicionTexto((prev) => ({ ...prev, [est.numero]: escrito }));
-    const x = numeroOVacio(escrito.x ?? textoNumero(est.posicion?.x));
-    const y = numeroOVacio(escrito.y ?? textoNumero(est.posicion?.y));
-    setActa((prev) => ({
-      ...prev,
-      planillaEstaciones: prev.planillaEstaciones.map((e) => {
-        if (e.numero !== est.numero) return e;
-        const { posicion: _anterior, ...resto } = e;
-        return x !== undefined && y !== undefined
-          ? { ...resto, posicion: { x, y }, ...meta }
-          : { ...resto, ...meta };
-      }),
-    }));
-  };
-
   const cambiarCantidadGramosEstacion = (numero: number, gramos: number) => {
     if (estaBloqueadaRef.current) return;
     const meta = metaActualizacionEstacion();
@@ -241,7 +219,8 @@ export function useEstacionesDrt({
       ...prev,
       planillaEstaciones: prev.planillaEstaciones.map((e) => {
         if (e.numero !== est.numero) return e;
-        const { planoId: _anterior, ...resto } = e;
+        // Cambiar de plano invalida el lugar sobre la imagen del plano anterior.
+        const { planoId: _anterior, posicionEnImagen: _pos, estacionId: _id, reubicada: _r, ...resto } = e as EstacionMapa;
         return planoId ? { ...resto, planoId, ...meta } : { ...resto, ...meta };
       }),
     }));
@@ -299,6 +278,74 @@ export function useEstacionesDrt({
     }));
   };
 
+  /** Pone una estación del borrador en un lugar del plano (0 a 1); marca "reubicada" si ya tenía otro en el servidor. */
+  const ubicarEstacionEnPlano = useCallback(
+    (numero: number, planoId: string, posicion: { x: number; y: number }, servidor: readonly EstacionServidor[]) => {
+      if (estaBloqueadaRef.current) return;
+      const meta = metaActualizacionEstacion();
+      setActa((prev) => ({
+        ...prev,
+        planillaEstaciones: prev.planillaEstaciones.map((e) =>
+          e.numero === numero ? { ...ubicarEstacion(e as EstacionMapa, planoId, posicion, servidor), ...meta } : e,
+        ),
+      }));
+    },
+    [estaBloqueadaRef, metaActualizacionEstacion, setActa],
+  );
+
+  /** Estación nueva puesta desde el mapa (se instala en esta visita, con su tipo y lugar). */
+  const crearEstacionEnMapa = useCallback(
+    (datos: { numero: number; tipoEstacion: 'CEBO_RATICIDA' | 'TRAMPA_MECANICA'; planoId: string; posicion: { x: number; y: number } }) => {
+      if (estaBloqueadaRef.current) return;
+      const meta = metaActualizacionEstacion();
+      setActa((prev) => {
+        if (prev.planillaEstaciones.some((e) => e.numero === datos.numero)) return prev;
+        const nueva: EstacionMapa = {
+          ...crearEstacionDrt(datos.numero, { esInstalacion: true, tipoEstacion: datos.tipoEstacion, ...meta }),
+          planoId: datos.planoId,
+          posicionEnImagen: datos.posicion,
+        };
+        return {
+          ...prev,
+          planillaEstaciones: [...prev.planillaEstaciones, nueva].sort((a, b) => a.numero - b.numero),
+        };
+      });
+      setEstacionSeleccionada(datos.numero);
+    },
+    [estaBloqueadaRef, metaActualizacionEstacion, setActa],
+  );
+
+  /** Suma al borrador estaciones del servidor (en su lugar actual) para registrar su inspección de esta visita. */
+  const vincularEstacionesDelPlano = useCallback(
+    (planoId: string, estaciones: readonly EstacionServidor[]) => {
+      if (estaBloqueadaRef.current || estaciones.length === 0) return;
+      const meta = metaActualizacionEstacion();
+      setActa((prev) => {
+        const porNumero = new Map<number, EstacionMapa>(prev.planillaEstaciones.map((e) => [e.numero, e as EstacionMapa]));
+        for (const s of estaciones) {
+          if (!s.posicion) continue;
+          const existente = porNumero.get(s.numero);
+          porNumero.set(
+            s.numero,
+            existente
+              ? { ...ubicarEstacion(existente, planoId, s.posicion, [s]), ...meta }
+              : {
+                  ...crearEstacionDrt(s.numero, { esInstalacion: !!prev.primeraVisita, ...meta }),
+                  planoId,
+                  estacionId: s.estacionId,
+                  posicionEnImagen: s.posicion,
+                },
+          );
+        }
+        return {
+          ...prev,
+          planillaEstaciones: [...porNumero.values()].sort((a, b) => a.numero - b.numero),
+        };
+      });
+    },
+    [estaBloqueadaRef, metaActualizacionEstacion, setActa],
+  );
+
   const agregarEstaciones = useCallback(
     (cantidad = 1) => {
       if (estaBloqueadaRef.current) return;
@@ -337,7 +384,6 @@ export function useEstacionesDrt({
     cambiarRepuesto: cambiarRepuestoEstacion,
     cambiarNota: cambiarNotaEstacion,
     cambiarPlano: cambiarPlanoEstacion,
-    cambiarPosicion: cambiarPosicionEstacion,
   };
   const accionesEstacion = useMemo<AccionesEstacion>(
     () => ({
@@ -350,7 +396,6 @@ export function useEstacionesDrt({
       cambiarRepuesto: (numero, g) => accionesRef.current?.cambiarRepuesto(numero, g),
       cambiarNota: (numero, t) => accionesRef.current?.cambiarNota(numero, t),
       cambiarPlano: (est, planoId) => accionesRef.current?.cambiarPlano(est, planoId),
-      cambiarPosicion: (est, eje, t) => accionesRef.current?.cambiarPosicion(est, eje, t),
     }),
     [],
   );
@@ -464,7 +509,9 @@ export function useEstacionesDrt({
     mensajesEstacionActiva,
     faltantesPorEstacion,
     resumenEstaciones,
-    textoPosicion,
+    ubicarEstacionEnPlano,
+    crearEstacionEnMapa,
+    vincularEstacionesDelPlano,
     onLayoutCuerpoEstaciones,
     onLayoutTarjetaEstacion,
   };
