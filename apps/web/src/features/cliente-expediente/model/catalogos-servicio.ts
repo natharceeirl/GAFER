@@ -59,3 +59,8 @@ export function etiquetaTipoServicio(id: TipoServicio): string {
   const tipo = TIPOS_SERVICIO.find((t) => t.id === id);
   return tipo ? `${tipo.id} — ${tipo.nombre}` : id;
 }
+
+/** Solo el nombre del tipo («Desratización»), para filas donde el código no aporta. */
+export function nombreTipoServicio(id: TipoServicio): string {
+  return TIPOS_SERVICIO.find((t) => t.id === id)?.nombre ?? id;
+}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { EstadoDocumento } from '@gafer/contracts';
 import { useSesion } from '../shared/api/sesion';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { LogoGafer } from '../shared/ui/atoms/LogoGafer';
@@ -62,8 +63,8 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
   const [pantalla, setPantalla] = useState<Pantalla>('DASHBOARD');
   const [documentoAbierto, setDocumentoAbierto] = useState<string | null>(null);
   const [mapaSeleccion, setMapaSeleccion] = useState<SeleccionMapa | null>(null);
-  /** GAF-99: Clientes se abre en el paso 1 del alta rápida cuando se llega por el acceso directo del panel. */
-  const [altaRapida, setAltaRapida] = useState(false);
+  /** El acceso directo del panel abre Documentos filtrado en «En revisión»; el menú lo abre sin filtro. */
+  const [filtroDocumentos, setFiltroDocumentos] = useState<EstadoDocumento | undefined>(undefined);
   /** GAF-69: una alerta del panel abre el expediente de su cliente. */
   const [clienteAbierto, setClienteAbierto] = useState<string | null>(null);
   const barra = useBarraLateral(sesion.usuario);
@@ -103,7 +104,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
                   onClick={() => {
                     setPantalla(item.id);
                     setDocumentoAbierto(null);
-                    setAltaRapida(false);
+                    setFiltroDocumentos(undefined);
                     setClienteAbierto(null);
                   }}
                 >
@@ -133,7 +134,6 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
             rol={sesion.rol}
             onAbrirDocumento={abrirDocumento}
             onAbrirCliente={(clienteId) => {
-              setAltaRapida(false);
               setClienteAbierto(clienteId);
               setPantalla('CLIENTES');
             }}
@@ -142,10 +142,10 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
               setPantalla('MAPA_MURINO');
             }}
             onAbrirInventario={() => setPantalla('INVENTARIO')}
-            onNuevoCliente={() => {
-              setClienteAbierto(null);
-              setAltaRapida(true);
-              setPantalla('CLIENTES');
+            onVerDocumentosPendientes={() => {
+              setFiltroDocumentos('ENVIADO_A_REVISION');
+              setDocumentoAbierto(null);
+              setPantalla('DOCUMENTOS');
             }}
           />
         ) : null}
@@ -157,19 +157,15 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
               setMapaSeleccion({ clienteId });
               setPantalla('MAPA_MURINO');
             }}
-            iniciarEnAltaRapida={altaRapida}
             clienteInicial={clienteAbierto}
-            onProgramarVisita={() => {
-              setAltaRapida(false);
-              setPantalla('PROGRAMACION');
-            }}
+            onProgramarVisita={() => setPantalla('PROGRAMACION')}
           />
         ) : null}
         {pantalla === 'DOCUMENTOS' ? (
           documentoAbierto ? (
             <DocumentoDetailPage key={documentoAbierto} id={documentoAbierto} rol={sesion.rol} onVolver={() => setDocumentoAbierto(null)} />
           ) : (
-            <BandejaAprobacionPage onAbrirDocumento={setDocumentoAbierto} />
+            <BandejaAprobacionPage onAbrirDocumento={setDocumentoAbierto} filtroInicial={filtroDocumentos} />
           )
         ) : null}
         {pantalla === 'MAPA_MURINO' ? <MapaMurinoPage seleccion={mapaSeleccion} onSeleccionar={setMapaSeleccion} rol={sesion.rol} /> : null}

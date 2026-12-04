@@ -9,6 +9,7 @@ import {
   etiquetaEstadoTrabajo,
   etiquetaFrecuencia,
   etiquetaTipoServicio,
+  nombreTipoServicio,
 } from './catalogos-servicio';
 
 describe('catálogos de servicio: código del API ↔ etiqueta de pantalla', () => {
@@ -21,6 +22,11 @@ describe('catálogos de servicio: código del API ↔ etiqueta de pantalla', () 
   it('ofrece los 7 tipos del contrato y arma la etiqueta "CÓDIGO — nombre"', () => {
     expect(TIPOS_SERVICIO.map((t) => t.id)).toEqual(TipoServicioSchema.options);
     expect(etiquetaTipoServicio('DRT')).toBe('DRT — Desratización');
+  });
+
+  it('da el nombre del tipo en palabras, sin el código', () => {
+    expect(nombreTipoServicio('DRT')).toBe('Desratización');
+    expect(nombreTipoServicio('LRA')).toBe('Limpieza de reservorios de agua potable');
   });
 
   it('etiqueta el estado', () => {
