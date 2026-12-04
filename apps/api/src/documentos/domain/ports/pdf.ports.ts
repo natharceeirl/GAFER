@@ -11,6 +11,8 @@ export interface EmpresaPdf {
   ruc: string | null;
   direccion: string | null;
   telefono: string | null;
+  /** Resolución sanitaria vigente (configuración del sistema). Ausente o `null` = no configurada: el PDF lo marca. */
+  resolucionSanitaria?: string | null;
 }
 
 export interface DirectorTecnicoPdf {
@@ -66,6 +68,8 @@ export interface InsumoPdf {
    * sin inspección o dato no registrado): el PDF lo marca con "—".
    */
   lote?: string | null;
+  /** Dosis aplicada en campo, congelada al cierre (p. ej. "10 ml/L"). */
+  dosis?: string | null;
   /** AAAA-MM-DD */
   vencimiento?: string | null;
   /** Cantidad con su unidad, p. ej. "2.5 L". */
@@ -93,6 +97,39 @@ export interface InspeccionPdf {
   fechaEjecucion: string;
   horaInicio: string | null;
   horaFin: string | null;
+}
+
+/** Conteos del acta DRT (control de roedores), tal como se registraron en campo. */
+export interface ControlRoedoresPdf {
+  /** Código de la actividad (`EVALUACION`, `INSTALACION`, `MONITOREO`, `EMERGENCIA`). */
+  actividad: string | null;
+  tipoCebo: string | null;
+  cebosInstalados: number | null;
+  cebosConsumidos: number | null;
+  cebosRepuestos: number | null;
+  tipoTrampa: string | null;
+  trampasInstaladas: number | null;
+  trampasActivadas: number | null;
+  /** Códigos de especie (`R_RATTUS`, `R_NORVEGICUS`, `MUS_MUSCULUS`). */
+  especies: string[];
+}
+
+/**
+ * Lo registrado en campo en el último registro del servicio sincronizado (formulario de campo o acta DRT), copiado por
+ * valor: método, condiciones, diagnóstico, acciones, conformidad y certificado. Lo no registrado llega `null` o vacío y
+ * el PDF lo marca; nunca se completa con el catálogo actual.
+ */
+export interface RegistroServicioPdf {
+  origen: 'CAMPO' | 'DRT';
+  metodos: string[];
+  condiciones: { temperatura: string | null; humedad: string | null; viento: string | null };
+  diagnostico: { estadoGeneral: string | null; nivelInfestacion: string | null; hallazgos: string[]; detalle: string | null };
+  acciones: string[];
+  /** Área tratada declarada en el acta (m²). */
+  areaTratadaM2: number | null;
+  controlRoedores: ControlRoedoresPdf | null;
+  conformidad: { nombre: string | null; cargo: string | null; responsableNoDisponible: boolean; motivo: string | null };
+  certificado: { numero: string | null; vencimiento: string | null };
 }
 
 export interface FotoPdf {
@@ -151,6 +188,8 @@ export interface DatosInformePdf {
    */
   observaciones: { observaciones: string[]; recomendaciones: string[] };
   inspeccion: InspeccionPdf | null;
+  /** Registro del servicio de la inspección vinculada. Ausente o `null` = sin inspección o sin registro sincronizado. */
+  registro?: RegistroServicioPdf | null;
   /** Quién aprobó el documento y cuándo (historial de transiciones), si consta. */
   aprobacion: AprobacionPdf | null;
   /**

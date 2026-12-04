@@ -392,7 +392,22 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
             registroServicio(
               insp,
               'REGISTRO_SERVICIO_CAMPO',
-              { observaciones: ['Observación de catálogo (demo)'], observacionesLibre: 'Nota libre del técnico', recomendaciones: ['Recomendación demo'] },
+              {
+                observaciones: ['Observación de catálogo (demo)'],
+                observacionesLibre: 'Nota libre del técnico',
+                recomendaciones: ['Recomendación demo'],
+                metodos: ['Aspersión'],
+                temperatura: '22',
+                humedad: '58',
+                viento: 'Calmo',
+                estadoGeneral: 'Bueno',
+                nivelInfestacion: 'Bajo',
+                hallazgos: ['Hallazgo demo'],
+                acciones: ['Acción correctiva demo'],
+                firmanteNombre: 'Responsable demo',
+                firmanteCargo: 'Jefe demo',
+                responsableNoDisponible: false,
+              },
               '2026-11-30T15:00:00.000Z',
             ),
           ],
@@ -412,6 +427,15 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
         observaciones: ['Observación de catálogo (demo)', 'Nota libre del técnico'],
         recomendaciones: ['Recomendación demo'],
       });
+      expect(d.registro).toMatchObject({
+        origen: 'CAMPO',
+        metodos: ['Aspersión'],
+        condiciones: { temperatura: '22', humedad: '58', viento: 'Calmo' },
+        diagnostico: { estadoGeneral: 'Bueno', nivelInfestacion: 'Bajo', hallazgos: ['Hallazgo demo'] },
+        acciones: ['Acción correctiva demo'],
+        conformidad: { nombre: 'Responsable demo', cargo: 'Jefe demo', responsableNoDisponible: false },
+      });
+      expect(d.empresa.resolucionSanitaria).toEqual(expect.any(String));
     });
 
     it('acta DRT: usa el último registro sincronizado (observaciones del cliente y resultados/recomendaciones)', async () => {
@@ -422,7 +446,21 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
           inspeccionId: insp,
           operaciones: [
             registroServicio(insp, 'REGISTRO_SERVICIO_DRT', { observacionesCliente: 'Primera versión', resultadosRecomendaciones: 'Primera' }, '2026-11-30T15:00:00.000Z'),
-            registroServicio(insp, 'REGISTRO_SERVICIO_DRT', { observacionesCliente: 'Cliente conforme', resultadosRecomendaciones: 'Mantener orden en almacén' }, '2026-11-30T16:00:00.000Z'),
+            registroServicio(
+              insp,
+              'REGISTRO_SERVICIO_DRT',
+              {
+                observacionesCliente: 'Cliente conforme',
+                resultadosRecomendaciones: 'Mantener orden en almacén',
+                areaTratadaM2: 800,
+                actividad: 'MONITOREO',
+                cebosInstalados: 12,
+                cebosConsumidos: 3,
+                roedoresDetectados: ['R_RATTUS'],
+                firmas: { responsableNoDisponible: true, motivoNoDisponible: 'Sin responsable en sede' },
+              },
+              '2026-11-30T16:00:00.000Z',
+            ),
           ],
         },
         tecnico,
@@ -432,11 +470,19 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
       const d = await datosDelInforme(insp);
 
       expect(d.observaciones).toEqual({ observaciones: ['Cliente conforme'], recomendaciones: ['Mantener orden en almacén'] });
+      expect(d.registro).toMatchObject({
+        origen: 'DRT',
+        areaTratadaM2: 800,
+        controlRoedores: { actividad: 'MONITOREO', cebosInstalados: 12, cebosConsumidos: 3, especies: ['R_RATTUS'] },
+        conformidad: { responsableNoDisponible: true, motivo: 'Sin responsable en sede' },
+      });
     });
 
     it('sin registro sincronizado las listas llegan vacías (el PDF dice que no hay información)', async () => {
       const insp = await abrirInspeccion();
-      expect((await datosDelInforme(insp)).observaciones).toEqual({ observaciones: [], recomendaciones: [] });
+      const d = await datosDelInforme(insp);
+      expect(d.observaciones).toEqual({ observaciones: [], recomendaciones: [] });
+      expect(d.registro).toBeNull();
     });
   });
 
