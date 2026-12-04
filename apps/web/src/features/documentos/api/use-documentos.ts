@@ -4,6 +4,7 @@ import {
   crearReporteRoedores,
   descargarPdf,
   descargarPdfVersion,
+  emitirCertificado,
   listarDocumentos,
   obtenerDocumento,
   reabrirDocumento,
@@ -58,6 +59,21 @@ export function useSolicitarPdf() {
   });
 }
 
+/**
+ * El PDF vigente como Blob, para el visor de la página: el API exige el token, así que no basta un enlace directo.
+ * La clave lleva la fecha de generación (cambia al reemitirlo) y queda fuera de `documentos` para que las mutaciones
+ * no lo vuelvan a descargar; al salir de la página se descarta.
+ */
+export function usePdfParaVer(id: string, generadoAt: string | null, habilitado: boolean) {
+  return useQuery({
+    queryKey: ['documento-pdf-visor', id, generadoAt] as const,
+    queryFn: () => descargarPdf(id),
+    enabled: habilitado,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+}
+
 export function useDescargarPdf() {
   return useMutation({ mutationFn: (id: string) => descargarPdf(id) });
 }
@@ -80,6 +96,15 @@ export function useCrearReporteRoedores() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (datos: CrearReporteRoedores) => crearReporteRoedores(datos),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: documentosKeys.todos }),
+  });
+}
+
+/** Emite el certificado de saneamiento del informe; el informe y la bandeja se refrescan con él. */
+export function useEmitirCertificado() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (informeId: string) => emitirCertificado(informeId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: documentosKeys.todos }),
   });
 }

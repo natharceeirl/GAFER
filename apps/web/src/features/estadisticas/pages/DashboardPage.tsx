@@ -106,7 +106,7 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
   const cerrados = agenda.filter((v) => v.estadoCampo === 'EN_REVISION').length;
 
   function abrir(enlace: EnlaceAlerta) {
-    if (enlace.tipo === 'documento') onAbrirDocumento(enlace.documentoId);
+    if (enlace.tipo === 'documento' || enlace.tipo === 'certificado') onAbrirDocumento(enlace.documentoId);
     else if (enlace.tipo === 'mapa') onAbrirMapa(enlace.clienteId, enlace.proyectoId);
     else if (enlace.tipo === 'inventario') onAbrirInventario?.();
     else onAbrirCliente(enlace.clienteId);

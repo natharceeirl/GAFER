@@ -38,7 +38,7 @@ describe('DocumentoDetailPage', () => {
     montar();
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando documento…');
-    expect(await screen.findByText('INFORME-KAPPA-014-2026')).toBeInTheDocument();
+    expect((await screen.findAllByText('INFORME-KAPPA-014-2026'))[0]).toBeInTheDocument();
     expect(screen.getByText(/Kappa Renovación S\.A\. · Planta Chilca/)).toBeInTheDocument();
     const historial = screen.getByRole('list', { name: 'Historial de estados' });
     const items = within(historial).getAllByRole('listitem');
@@ -48,6 +48,20 @@ describe('DocumentoDetailPage', () => {
     expect(items[0]).toHaveTextContent('Técnico Operador');
     expect(items[1]).toHaveTextContent('Cerrado → En revisión');
     expect(items[1]).toHaveTextContent('Listo para revisión');
+    // Fecha y hora de Lima.
+    expect(items[1]).toHaveTextContent('24 nov 2026, 13:30');
+  });
+
+  it('deja un lugar en la barra de acciones para acciones adicionales', async () => {
+    simularApiDocumentos(fetchMock);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <DocumentoDetailPage id={ID_DOC} rol="SUPERVISOR" onVolver={onVolver} guardarArchivo={guardar} accionesExtra={<button type="button">Acción extra</button>} />
+      </QueryClientProvider>,
+    );
+    const barra = await screen.findByRole('region', { name: 'Acciones del documento' });
+    expect(within(barra).getByRole('button', { name: 'Acción extra' })).toBeInTheDocument();
+    expect(within(barra).getByText('En revisión')).toBeInTheDocument();
   });
 
   it('un error de lectura ofrece reintentar', async () => {
@@ -57,13 +71,77 @@ describe('DocumentoDetailPage', () => {
 
     simularApiDocumentos(fetchMock);
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByText('INFORME-KAPPA-014-2026')).toBeInTheDocument();
+    expect((await screen.findAllByText('INFORME-KAPPA-014-2026'))[0]).toBeInTheDocument();
+  });
+
+  describe('visor del PDF', () => {
+    const crearUrl = vi.fn(() => 'blob:visor/1');
+    const revocarUrl = vi.fn();
+    const matchMediaOriginal = window.matchMedia;
+
+    beforeEach(() => {
+      crearUrl.mockClear();
+      revocarUrl.mockClear();
+      Object.assign(URL, { createObjectURL: crearUrl, revokeObjectURL: revocarUrl });
+    });
+    afterEach(() => {
+      window.matchMedia = matchMediaOriginal;
+    });
+
+    it('en el teléfono queda plegado: «Ver PDF» lo descarga con el token y lo muestra', async () => {
+      simularApiDocumentos(fetchMock, { detalle: aprobado({ estado: 'GENERADO', generadoAt: '2026-11-25T10:00:00.000Z' }) });
+      montar();
+
+      const ver = await screen.findByRole('button', { name: 'Ver PDF' });
+      expect(ver).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByTitle(/Vista previa/)).toBeNull();
+      expect(llamadasApi(fetchMock, 'GET', '/pdf')).toHaveLength(0);
+
+      fireEvent.click(ver);
+      const visor = await screen.findByTitle('Vista previa de INFORME-KAPPA-014-2026');
+      expect(visor.getAttribute('src')).toMatch(/^blob:visor\/1/);
+      const [, init] = llamadasApi(fetchMock, 'GET', '/pdf')[0];
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer jwt');
+      const pestana = screen.getByRole('link', { name: 'Abrir en pestaña nueva' });
+      expect(pestana).toHaveAttribute('href', 'blob:visor/1');
+      expect(pestana).toHaveAttribute('target', '_blank');
+      expect(screen.getByRole('button', { name: 'Ocultar PDF' })).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('en pantalla ancha se muestra sin pedirlo y al salir de la página se libera', async () => {
+      window.matchMedia = ((consulta: string) => ({ ...matchMediaOriginal(consulta), matches: true })) as typeof window.matchMedia;
+      simularApiDocumentos(fetchMock, { detalle: aprobado({ estado: 'GENERADO', generadoAt: '2026-11-25T10:00:00.000Z' }) });
+      const { unmount } = montar();
+
+      expect(await screen.findByTitle('Vista previa de INFORME-KAPPA-014-2026')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Ver PDF' })).toBeNull();
+      unmount();
+      expect(revocarUrl).toHaveBeenCalledWith('blob:visor/1');
+    });
+
+    it('si no se puede cargar la vista previa lo dice sin bloquear la descarga', async () => {
+      window.matchMedia = ((consulta: string) => ({ ...matchMediaOriginal(consulta), matches: true })) as typeof window.matchMedia;
+      simularApiDocumentos(fetchMock, {
+        detalle: aprobado({ estado: 'GENERADO' }),
+        descarga: json(500, { message: 'boom' }),
+      });
+      montar();
+      expect(await screen.findByText(/No se pudo cargar la vista previa/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Descargar PDF' })).toBeEnabled();
+    });
+
+    it('sin PDF generado no hay visor', async () => {
+      simularApiDocumentos(fetchMock, { detalle: aprobado() });
+      montar();
+      await screen.findByText('Sin generar');
+      expect(screen.queryByRole('button', { name: 'Ver PDF' })).toBeNull();
+    });
   });
 
   it('volver a Documentos', async () => {
     simularApiDocumentos(fetchMock);
     montar();
-    fireEvent.click(await screen.findByRole('button', { name: '← Documentos' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Volver a Documentos' }));
     expect(onVolver).toHaveBeenCalled();
   });
 
@@ -95,7 +173,9 @@ describe('DocumentoDetailPage', () => {
       expect(items[0]).toHaveTextContent('Recibida');
       expect(items[1]).toHaveTextContent('Pendiente');
       expect(screen.getByText(/1 evidencia aún no llega al servidor/)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Aprobar documento' })).toBeDisabled();
+      const aprobar = screen.getByRole('button', { name: 'Aprobar documento' });
+      expect(aprobar).toBeDisabled();
+      expect(aprobar).toHaveAccessibleDescription(/Falta 1 foto por llegar/);
       expect(screen.getByRole('button', { name: 'Observar documento' })).toBeEnabled();
     });
 
@@ -129,7 +209,7 @@ describe('DocumentoDetailPage', () => {
     it('solo un documento en revisión se puede aprobar', async () => {
       simularApiDocumentos(fetchMock, { detalle: aprobado() });
       montar();
-      await screen.findByText('INFORME-KAPPA-014-2026');
+      (await screen.findAllByText('INFORME-KAPPA-014-2026'))[0];
       expect(screen.queryByRole('button', { name: 'Aprobar documento' })).toBeNull();
     });
 
@@ -145,7 +225,7 @@ describe('DocumentoDetailPage', () => {
     it('antes de la aprobación explica que aún no se genera', async () => {
       simularApiDocumentos(fetchMock);
       montar();
-      const pdf = (await screen.findByRole('heading', { name: 'PDF del informe' })).closest('section') as HTMLElement;
+      const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
       expect(within(pdf).getByText('Se genera cuando el documento está aprobado.')).toBeInTheDocument();
       expect(within(pdf).queryByRole('button')).toBeNull();
     });
@@ -153,7 +233,7 @@ describe('DocumentoDetailPage', () => {
     it('aprobado y sin PDF permite generarlo', async () => {
       simularApiDocumentos(fetchMock, { detalle: aprobado() });
       montar();
-      const pdf = (await screen.findByRole('heading', { name: 'PDF del informe' })).closest('section') as HTMLElement;
+      const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
       expect(within(pdf).getByText('Sin generar')).toBeInTheDocument();
       fireEvent.click(within(pdf).getByRole('button', { name: 'Generar PDF' }));
       expect(await within(pdf).findByText('Pendiente')).toBeInTheDocument();
@@ -166,7 +246,7 @@ describe('DocumentoDetailPage', () => {
     ] as const)('%s no ofrece acciones y avisa que se está preparando', async (estado, etiqueta) => {
       simularApiDocumentos(fetchMock, { detalle: aprobado({ estado }) });
       montar();
-      const pdf = (await screen.findByRole('heading', { name: 'PDF del informe' })).closest('section') as HTMLElement;
+      const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
       expect(within(pdf).getByText(etiqueta)).toBeInTheDocument();
       expect(within(pdf).getByText(/se está preparando/)).toBeInTheDocument();
       expect(within(pdf).queryByRole('button')).toBeNull();
@@ -175,7 +255,7 @@ describe('DocumentoDetailPage', () => {
     it('GENERADO permite descargar el PDF', async () => {
       simularApiDocumentos(fetchMock, { detalle: aprobado({ estado: 'GENERADO', generadoAt: '2026-11-24T20:00:00.000Z' }) });
       montar();
-      const pdf = (await screen.findByRole('heading', { name: 'PDF del informe' })).closest('section') as HTMLElement;
+      const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
       expect(within(pdf).getByText('Generado')).toBeInTheDocument();
       fireEvent.click(within(pdf).getByRole('button', { name: 'Descargar PDF' }));
       await waitFor(() => expect(guardar).toHaveBeenCalledTimes(1));
@@ -198,7 +278,7 @@ describe('DocumentoDetailPage', () => {
     it('ERROR muestra el motivo y permite reintentar con Generar PDF', async () => {
       simularApiDocumentos(fetchMock, { detalle: aprobado({ estado: 'ERROR', error: 'No se pudo guardar en el almacén' }) });
       montar();
-      const pdf = (await screen.findByRole('heading', { name: 'PDF del informe' })).closest('section') as HTMLElement;
+      const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
       expect(within(pdf).getByText('Con error')).toBeInTheDocument();
       expect(within(pdf).getByText('No se pudo guardar en el almacén')).toBeInTheDocument();
       fireEvent.click(within(pdf).getByRole('button', { name: 'Generar PDF' }));
@@ -323,7 +403,7 @@ describe('DocumentoDetailPage', () => {
           <DocumentoDetailPage id={ID_DOC} rol={'TECNICO_OPERADOR' as never} onVolver={onVolver} guardarArchivo={guardar} />
         </QueryClientProvider>,
       );
-      await screen.findByText('INFORME-KAPPA-014-2026');
+      (await screen.findAllByText('INFORME-KAPPA-014-2026'))[0];
       expect(screen.queryByRole('button', { name: 'Observar documento' })).toBeNull();
     });
   });
@@ -371,7 +451,7 @@ describe('DocumentoDetailPage', () => {
     ])('no se ofrece %s', async (_caso, detalle) => {
       simularApiDocumentos(fetchMock, { detalle });
       montar();
-      await screen.findByText('INFORME-KAPPA-014-2026');
+      (await screen.findAllByText('INFORME-KAPPA-014-2026'))[0];
       expect(screen.queryByRole('button', { name: 'Marcar como enviado' })).toBeNull();
     });
 

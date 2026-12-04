@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { numero, porcentaje, tonoCumplimiento } from './formato';
+import { cantidad, numero, porcentaje, tonoCumplimiento } from './formato';
 
 describe('numero: cifras del panel en es-PE', () => {
   it('separa los miles y deja a lo más un decimal', () => {
     expect(numero(12000)).toBe('12,000');
     expect(numero(1234.56)).toBe('1,234.6');
     expect(numero(7)).toBe('7');
+  });
+});
+
+describe('cantidad: consumos de insumos en es-PE', () => {
+  it('deja hasta tres decimales, la precisión del kardex', () => {
+    expect(cantidad(0.125)).toBe('0.125');
+    expect(cantidad(1500.5)).toBe('1,500.5');
+    expect(cantidad(2)).toBe('2');
   });
 });
 

@@ -16,6 +16,9 @@ import { INVENTARIO_ALERTAS } from './domain/ports/inventario-alertas.port';
 import { ObtenerEstadisticasDrtUseCase } from './application/obtener-estadisticas-drt.usecase';
 import { ESTADISTICAS_DRT_REPOSITORY } from './domain/ports/estadisticas-drt.repository';
 import { KyselyEstadisticasDrtRepository } from './infrastructure/adapters/kysely-estadisticas-drt.repository';
+import { ObtenerConsumoInsumosUseCase, ObtenerServiciosPorTipoUseCase } from './application/estadisticas-operacion.usecases';
+import { ESTADISTICAS_OPERACION_REPOSITORY } from './domain/ports/estadisticas-operacion.repository';
+import { KyselyEstadisticasOperacionRepository } from './infrastructure/adapters/kysely-estadisticas-operacion.repository';
 
 @Module({
   imports: [InventarioModule],
@@ -35,6 +38,10 @@ import { KyselyEstadisticasDrtRepository } from './infrastructure/adapters/kysel
     // GAF-106: gráficos DRT, leídos de las actas DRT sincronizadas.
     ObtenerEstadisticasDrtUseCase,
     { provide: ESTADISTICAS_DRT_REPOSITORY, useClass: KyselyEstadisticasDrtRepository },
+    // Servicios por tipo y consumo mensual de insumos, leídos de las inspecciones ejecutadas.
+    ObtenerServiciosPorTipoUseCase,
+    ObtenerConsumoInsumosUseCase,
+    { provide: ESTADISTICAS_OPERACION_REPOSITORY, useClass: KyselyEstadisticasOperacionRepository },
   ],
 })
 export class EstadisticasModule {}

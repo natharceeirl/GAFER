@@ -56,6 +56,11 @@ export const EntidadAlertaSchema = z.discriminatedUnion('tipo', [
     codigoCorto: z.string(),
     /** Solo en vencimientos de certificado: el servicio que vence. */
     servicioId: Uuid.nullable(),
+    /**
+     * Solo en vencimientos de certificado: el certificado de saneamiento emitido para la inspección que vence, si se
+     * emitió. Ausente o `null` = no hay certificado emitido que enlazar.
+     */
+    certificadoId: Uuid.nullable().optional(),
   }),
   z.object({
     tipo: z.literal('DOCUMENTO'),

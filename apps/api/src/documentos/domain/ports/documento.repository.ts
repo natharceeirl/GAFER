@@ -17,6 +17,8 @@ export interface DocumentoResumenLectura {
   estado: EstadoDocumento;
   /** AAAA-MM-DD */
   fecha: string;
+  /** Estado de la generación del PDF; nulo si nadie lo ha pedido. */
+  pdfEstado: EstadoPdf | null;
 }
 
 export interface TransicionLectura {

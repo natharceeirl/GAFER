@@ -13,6 +13,7 @@ import type {
   ReporteRoedores,
   TipoEstacion,
 } from '@gafer/contracts';
+import { abrirLogo, cargarLogoGafer, dibujarLogo, type LogoAbierto } from './logo-gafer';
 
 type Doc = InstanceType<typeof PDFDocument>;
 
@@ -76,6 +77,9 @@ const SIN_DATO = '—';
  */
 @Injectable()
 export class PdfkitReporteRoedoresRenderer implements PdfRendererPort {
+  /** `logoPorDefecto`: el logo empaquetado de GAFER; `null` = encabezado solo con texto (si la empresa no tiene logo propio). */
+  constructor(private readonly logoPorDefecto: Buffer | null = cargarLogoGafer()) {}
+
   renderizar(datos: DatosInformePdf): Promise<Buffer> {
     const reporte = datos.reporteRoedores;
     if (!reporte) {
@@ -93,7 +97,7 @@ export class PdfkitReporteRoedoresRenderer implements PdfRendererPort {
       doc.on('end', () => resolve(Buffer.concat(partes)));
       doc.on('error', reject);
       try {
-        encabezado(doc, datos, reporte);
+        encabezado(doc, datos, reporte, abrirLogo(doc, datos, this.logoPorDefecto));
         resumen(doc, reporte);
         for (const plano of reporte.planos) dibujarPlano(doc, plano, datos.imagenesPlanos?.[plano.planoId]);
         numerarPaginas(doc, datos.documento.codigo);
@@ -109,11 +113,18 @@ export class PdfkitReporteRoedoresRenderer implements PdfRendererPort {
 // Encabezado y resumen
 // ---------------------------------------------------------------------------
 
-function encabezado(doc: Doc, d: DatosInformePdf, r: ReporteRoedores): void {
+/** Alto del logo a la izquierda del encabezado; la razón social va a su derecha. */
+const ALTO_LOGO = 38;
+
+function encabezado(doc: Doc, d: DatosInformePdf, r: ReporteRoedores, logo: LogoAbierto | null): void {
+  const anchoLogo = dibujarLogo(doc, logo, MARGEN, MARGEN, ALTO_LOGO, 90);
+  const xEmpresa = anchoLogo > 0 ? MARGEN + anchoLogo + 10 : MARGEN;
+  const yEmpresa = anchoLogo > 0 ? MARGEN + (ALTO_LOGO - 10) / 2 : MARGEN;
   doc.font('Helvetica-Bold').fontSize(10).fillColor(COLOR_TEXTO);
-  doc.text(d.empresa.razonSocial ?? 'GAFER', MARGEN, MARGEN, { width: ANCHO_UTIL / 2, lineBreak: false });
-  doc.text(d.documento.codigo, MARGEN + ANCHO_UTIL / 2, MARGEN, { width: ANCHO_UTIL / 2, align: 'right', lineBreak: false });
-  doc.font('Helvetica-Bold').fontSize(15).text('REPORTE DE INSPECCIÓN DE ROEDORES', MARGEN, MARGEN + 22, { width: ANCHO_UTIL, align: 'center' });
+  doc.text(d.empresa.razonSocial ?? 'GAFER', xEmpresa, yEmpresa, { width: MARGEN + ANCHO_UTIL / 2 - xEmpresa, lineBreak: false });
+  doc.text(d.documento.codigo, MARGEN + ANCHO_UTIL / 2, yEmpresa, { width: ANCHO_UTIL / 2, align: 'right', lineBreak: false });
+  const yTitulo = anchoLogo > 0 ? MARGEN + ALTO_LOGO + 10 : MARGEN + 22;
+  doc.font('Helvetica-Bold').fontSize(15).text('REPORTE DE INSPECCIÓN DE ROEDORES', MARGEN, yTitulo, { width: ANCHO_UTIL, align: 'center' });
   doc.moveDown(0.6);
 
   const sede = d.sede ? [d.sede.nombre, d.sede.direccion, d.sede.distrito].filter((s) => s?.trim()).join(' · ') : SIN_DATO;

@@ -1,5 +1,6 @@
 import {
   auraEsperada,
+  informesACertificar,
   destinoDocumento,
   estadoEstacion,
   instanteLima,
@@ -73,5 +74,17 @@ describe('plan-demo (planificación del seed de operación)', () => {
     expect([...m].sort()).toEqual(m);
     expect(m.slice(0, 3)).toEqual(['2026-11-01T15:00:00.000Z', '2026-11-01T15:00:01.000Z', '2026-11-01T15:00:02.000Z']);
     m.forEach((t) => expect(t < tope).toBe(true));
+  });
+
+  it('certifica el informe más reciente de cada servicio, de los más recientes a los más antiguos, hasta el tope', () => {
+    const filas = [
+      { informeId: 'a-viejo', servicioId: 'a', fecha: '2026-09-01' },
+      { informeId: 'a-nuevo', servicioId: 'a', fecha: '2026-11-01' },
+      { informeId: 'b', servicioId: 'b', fecha: '2026-10-15' },
+      { informeId: 'c', servicioId: 'c', fecha: '2026-11-20' },
+    ];
+    expect(informesACertificar(filas, 10)).toEqual(['c', 'a-nuevo', 'b']);
+    expect(informesACertificar(filas, 2)).toEqual(['c', 'a-nuevo']);
+    expect(informesACertificar([], 5)).toEqual([]);
   });
 });

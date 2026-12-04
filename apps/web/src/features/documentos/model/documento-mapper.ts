@@ -1,4 +1,11 @@
-import type { EstadoDocumento, EstadoEvidencia, EvidenciaDocumento, VersionPdfDocumento } from '@gafer/contracts';
+import type {
+  CertificadoDeInforme,
+  CertificadoSaneamiento,
+  EstadoDocumento,
+  EstadoEvidencia,
+  EvidenciaDocumento,
+  VersionPdfDocumento,
+} from '@gafer/contracts';
 
 /**
  * Único punto de traducción entre el API de documentos (`/documentos`) y el modelo de vista.
@@ -20,6 +27,8 @@ export interface DocumentoResumenApi {
   numeroCorrelativo: number;
   estado: EstadoDocumento;
   fecha: string;
+  /** Estado de la generación del PDF; nulo si nadie lo ha pedido. */
+  pdfEstado?: EstadoPdf | null;
 }
 
 export interface TransicionApi {
@@ -48,6 +57,10 @@ export interface DocumentoDetalleApi extends DocumentoResumenApi {
   versionesPdf?: VersionPdfDocumento[];
   /** Fotos y firmas de la inspección y si su archivo ya llegó al servidor (GAF-39). */
   evidencias?: EvidenciaDocumento[];
+  /** Solo en un INFORME: si su servicio requiere certificado, si se puede emitir y el emitido. */
+  certificado?: CertificadoDeInforme | null;
+  /** Solo en un CERTIFICADO: sus datos congelados al emitirlo. */
+  datosCertificado?: CertificadoSaneamiento | null;
 }
 
 /** Foto o firma de la inspección, lista para mostrar (GAF-39). */
@@ -69,11 +82,13 @@ export interface EvidenciasVista {
 export interface DocumentoFila {
   id: string;
   codigo: string;
+  clienteId: string;
   cliente: string;
   proyecto: string;
   tipo: TipoDocumentoApi;
   estado: EstadoDocumento;
   fecha: string;
+  pdfEstado: EstadoPdf | null;
 }
 
 export interface EventoHistorial {
@@ -104,6 +119,8 @@ export interface DocumentoVista {
   pdf: PdfApi;
   versionesPdf: VersionPdfVista[];
   evidencias: EvidenciasVista;
+  certificado: CertificadoDeInforme | null;
+  datosCertificado: CertificadoSaneamiento | null;
 }
 
 const ETIQUETA_EVIDENCIA: Record<EvidenciaDocumento['tipo'], EvidenciaVista['etiqueta']> = {
@@ -135,11 +152,13 @@ export function filaDeApi(d: DocumentoResumenApi): DocumentoFila {
   return {
     id: d.id,
     codigo: d.codigo,
+    clienteId: d.clienteId,
     cliente: d.cliente,
     proyecto: d.proyecto ?? 'Sin sede',
     tipo: d.tipo,
     estado: d.estado,
     fecha: d.fecha,
+    pdfEstado: d.pdfEstado ?? null,
   };
 }
 
@@ -165,7 +184,19 @@ export function detalleDeApi(d: DocumentoDetalleApi): DocumentoVista {
       reemplazadoAt: v.reemplazadoAt,
     })),
     evidencias: evidenciasDeApi(d.evidencias),
+    certificado: d.certificado ?? null,
+    datosCertificado: d.datosCertificado ?? null,
   };
+}
+
+/** Nombre del tipo de documento para mostrar (el API envía el código). */
+export function etiquetaTipoDocumento(tipo: TipoDocumentoApi): string {
+  return ETIQUETA_TIPO[tipo] ?? tipo;
+}
+
+/** Emitir el certificado de un informe: Administrador y Supervisor, cuando el API indica que hoy se puede. */
+export function puedeEmitirCertificado(rol: string, certificado: CertificadoDeInforme | null): boolean {
+  return (rol === 'ADMINISTRADOR' || rol === 'SUPERVISOR') && certificado?.emitible === true;
 }
 
 function actorLegible(actor: { usuario: string; rol: string }): string {
@@ -182,6 +213,17 @@ const ETIQUETA_PDF: Record<EstadoPdf, string> = {
 export function etiquetaPdf(estado: EstadoPdf | null): string {
   return estado ? ETIQUETA_PDF[estado] : 'Sin generar';
 }
+
+/** Columna PDF de la lista: lo que aún no existe (o espera en cola) se lee como «Pendiente». */
+export function etiquetaPdfLista(estado: EstadoPdf | null): string {
+  return estado === null || estado === 'PENDIENTE' ? 'Pendiente' : ETIQUETA_PDF[estado];
+}
+
+export const ETIQUETA_TIPO: Record<TipoDocumentoApi, string> = {
+  INFORME: 'Informe',
+  REPORTE: 'Reporte',
+  CERTIFICADO: 'Certificado',
+};
 
 /** Generar, reintentar y descargar el PDF: Administrador y Supervisor (el API lo exige igual). */
 export function puedeGestionarPdf(rol: string): boolean {
@@ -216,4 +258,24 @@ export function puedeReabrirDocumento(rol: string, estado: EstadoDocumento, pdf:
   if (rol !== 'ADMINISTRADOR') return false;
   if (estado !== 'APROBADO' && estado !== 'ENVIADO') return false;
   return pdf.estado !== 'PENDIENTE' && pdf.estado !== 'GENERANDO';
+}
+
+const NOMBRE_EVIDENCIA: Record<EvidenciaVista['etiqueta'], [string, string]> = {
+  Foto: ['foto', 'fotos'],
+  Firma: ['firma', 'firmas'],
+  Plano: ['plano', 'planos'],
+};
+
+/**
+ * Por qué todavía no se puede aprobar (GAF-39): las fotos, firmas o planos que aún no llegan al servidor, p. ej.
+ * «Faltan 2 fotos y 1 firma por llegar». `null` si no falta ninguna.
+ */
+export function motivoAprobacionBloqueada(evidencias: EvidenciasVista): string | null {
+  if (evidencias.pendientes === 0) return null;
+  const partes = (['Foto', 'Firma', 'Plano'] as const)
+    .map((etiqueta) => [etiqueta, evidencias.items.filter((e) => e.etiqueta === etiqueta && e.estado === 'PENDIENTE').length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([etiqueta, n]) => `${n} ${NOMBRE_EVIDENCIA[etiqueta][n === 1 ? 0 : 1]}`);
+  const lista = partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}` : partes[0];
+  return `${evidencias.pendientes === 1 ? 'Falta' : 'Faltan'} ${lista} por llegar`;
 }

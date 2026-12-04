@@ -204,4 +204,14 @@ describe('Database Migration and Schema Configuration (T2.1)', () => {
     expect(up.sql).toMatch(/CREATE UNIQUE INDEX IF NOT EXISTS idx_visitas_atencion_en_sede_unica\s+ON visitas \(servicio_id, fecha\) WHERE origen = 'ATENCION_EN_SEDE'/);
     expect(down.sql).toContain('DROP COLUMN IF EXISTS origen');
   });
+
+  it('023 vincula cada certificado con su informe (uno por informe) y congela sus datos sin permitir cambiarlos', async () => {
+    const up = (await leerMigraciones('up')).find((m) => m.nombre === '023_certificados_saneamiento.up.sql')!;
+    const down = (await leerMigraciones('down')).find((m) => m.nombre === '023_certificados_saneamiento.down.sql')!;
+    expect(up.sql).toContain('CREATE TABLE IF NOT EXISTS certificados_saneamiento');
+    expect(up.sql).toContain('CONSTRAINT uq_certificados_saneamiento_informe UNIQUE (informe_id)');
+    expect(up.sql).toContain('CHECK (vigente_hasta = fecha_servicio + vigencia_dias)');
+    expect(up.sql).toContain('DROP TRIGGER IF EXISTS trg_certificados_saneamiento_inmutable');
+    expect(down.sql).toContain('DROP TABLE IF EXISTS certificados_saneamiento');
+  });
 });

@@ -1,4 +1,4 @@
-import type { ReporteRoedores } from '@gafer/contracts';
+import type { CertificadoSaneamiento, ReporteRoedores } from '@gafer/contracts';
 
 /**
  * Puertos de la generación asíncrona del PDF (GAF-54 / PoC GAF-41).
@@ -11,6 +11,25 @@ export interface EmpresaPdf {
   ruc: string | null;
   direccion: string | null;
   telefono: string | null;
+  /** Resolución sanitaria vigente (configuración del sistema). Ausente o `null` = no configurada: el PDF lo marca. */
+  resolucionSanitaria?: string | null;
+  /**
+   * Logo propio (PNG/JPEG) configurado en `configuracion_sistema.parametros.empresa.logo`, como data URL o clave de
+   * almacenamiento. Ausente o `null` = no configurado: el worker usa el logo de GAFER que trae empaquetado.
+   */
+  logo?: Buffer | null;
+}
+
+/**
+ * Certificado de saneamiento emitido sobre el informe. Si su PDF ya está emitido, el worker lo adjunta a los anexos del
+ * informe (solo cuando el PDF del informe se genera después del certificado: un PDF ya emitido no se regenera).
+ */
+export interface CertificadoAnexoPdf {
+  codigo: string;
+  /** AAAA-MM-DD */
+  vigenteHasta: string;
+  /** Clave del PDF emitido del certificado; `null` si aún no se generó. */
+  storageKey: string | null;
 }
 
 export interface DirectorTecnicoPdf {
@@ -66,6 +85,8 @@ export interface InsumoPdf {
    * sin inspección o dato no registrado): el PDF lo marca con "—".
    */
   lote?: string | null;
+  /** Dosis aplicada en campo, congelada al cierre (p. ej. "10 ml/L"). */
+  dosis?: string | null;
   /** AAAA-MM-DD */
   vencimiento?: string | null;
   /** Cantidad con su unidad, p. ej. "2.5 L". */
@@ -93,6 +114,39 @@ export interface InspeccionPdf {
   fechaEjecucion: string;
   horaInicio: string | null;
   horaFin: string | null;
+}
+
+/** Conteos del acta DRT (control de roedores), tal como se registraron en campo. */
+export interface ControlRoedoresPdf {
+  /** Código de la actividad (`EVALUACION`, `INSTALACION`, `MONITOREO`, `EMERGENCIA`). */
+  actividad: string | null;
+  tipoCebo: string | null;
+  cebosInstalados: number | null;
+  cebosConsumidos: number | null;
+  cebosRepuestos: number | null;
+  tipoTrampa: string | null;
+  trampasInstaladas: number | null;
+  trampasActivadas: number | null;
+  /** Códigos de especie (`R_RATTUS`, `R_NORVEGICUS`, `MUS_MUSCULUS`). */
+  especies: string[];
+}
+
+/**
+ * Lo registrado en campo en el último registro del servicio sincronizado (formulario de campo o acta DRT), copiado por
+ * valor: método, condiciones, diagnóstico, acciones, conformidad y certificado. Lo no registrado llega `null` o vacío y
+ * el PDF lo marca; nunca se completa con el catálogo actual.
+ */
+export interface RegistroServicioPdf {
+  origen: 'CAMPO' | 'DRT';
+  metodos: string[];
+  condiciones: { temperatura: string | null; humedad: string | null; viento: string | null };
+  diagnostico: { estadoGeneral: string | null; nivelInfestacion: string | null; hallazgos: string[]; detalle: string | null };
+  acciones: string[];
+  /** Área tratada declarada en el acta (m²). */
+  areaTratadaM2: number | null;
+  controlRoedores: ControlRoedoresPdf | null;
+  conformidad: { nombre: string | null; cargo: string | null; responsableNoDisponible: boolean; motivo: string | null };
+  certificado: { numero: string | null; vencimiento: string | null };
 }
 
 export interface FotoPdf {
@@ -151,6 +205,8 @@ export interface DatosInformePdf {
    */
   observaciones: { observaciones: string[]; recomendaciones: string[] };
   inspeccion: InspeccionPdf | null;
+  /** Registro del servicio de la inspección vinculada. Ausente o `null` = sin inspección o sin registro sincronizado. */
+  registro?: RegistroServicioPdf | null;
   /** Quién aprobó el documento y cuándo (historial de transiciones), si consta. */
   aprobacion: AprobacionPdf | null;
   /**
@@ -182,6 +238,13 @@ export interface DatosInformePdf {
    * ausente o ilegible) se dibuja sobre la cuadrícula con la nota "Imagen del plano no disponible".
    */
   imagenesPlanos?: Record<string, Buffer>;
+  /**
+   * Datos congelados del Certificado de Saneamiento Ambiental. Solo los documentos CERTIFICADO los tienen; con ellos el
+   * worker dibuja el certificado (una hoja) en vez del informe.
+   */
+  certificado?: CertificadoSaneamiento | null;
+  /** Solo en un INFORME: su certificado de saneamiento, si ya se emitió. Ausente o `null` = sin certificado. */
+  certificadoAnexo?: CertificadoAnexoPdf | null;
 }
 
 export interface PdfRendererPort {

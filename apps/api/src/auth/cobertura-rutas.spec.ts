@@ -96,6 +96,8 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['GET /api/documentos/:id/pdf/versiones/:version', 'AS'],
   // GAF-63: el Reporte de Inspección de Roedores lo generan Administración y Supervisión desde el mapa murino.
   ['POST /api/documentos/reportes-roedores', 'AS'],
+  // Certificado de Saneamiento Ambiental: lo emiten Administración y Supervisión sobre un informe aprobado.
+  ['POST /api/documentos/:id/certificado', 'AS'],
   ['POST /api/cliente-expediente/clientes', 'A'],
   ['POST /api/mapa-murino/estaciones/:id/inspeccion', 'AST'],
   // Mapa Murino por proyecto (GAF-62): el Técnico titular de una visita activa del proyecto también gestiona planos e imágenes desde la app
@@ -118,6 +120,9 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['GET /api/estadisticas/alertas', 'AS'],
   // GAF-106: gráficos DRT del panel de control (solo lectura).
   ['GET /api/estadisticas/drt', 'AS'],
+  // Servicios por tipo y consumo mensual de insumos del panel de control (solo lectura).
+  ['GET /api/estadisticas/servicios-por-tipo', 'AS'],
+  ['GET /api/estadisticas/consumo-insumos', 'AS'],
   // Inventario (Fase 5, decisión C5): entradas y umbrales solo el Administrador; Supervisor consulta y recibe alertas.
   // El descuento por consumo no tiene ruta: ocurre al cerrar cada inspección (GAF-78).
   ['GET /api/inventario/stock', 'AS'],

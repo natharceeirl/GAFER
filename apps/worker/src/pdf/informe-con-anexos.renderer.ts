@@ -8,6 +8,7 @@ import {
   type PdfRendererPort,
   type TipoAnexoInsumo,
 } from '@gafer/api';
+import { lineaIndiceCertificado, type EstadoAnexoCertificado } from './anexo-certificado';
 
 /**
  * Tope por defecto de la suma de los anexos de un PDF: 40 MB. Se cambia con `PDF_ANEXOS_MAX_MB`.
@@ -55,9 +56,11 @@ export class InformeConAnexosRenderer implements PdfRendererPort {
   async renderizar(datos: DatosInformePdf): Promise<Buffer> {
     const final = await PDFDocument.load(await this.informe.renderizar(datos), { updateMetadata: false });
     const paginasInforme = final.getPageCount();
-    const filas = await this.adjuntar(final, datos);
+    // El certificado de saneamiento del informe (si su PDF ya está emitido) va primero; luego los anexos de insumos.
+    const certificado = await this.adjuntarCertificado(final, datos);
+    const filas = await this.adjuntar(final, datos, this.limiteBytes - certificado.bytes);
 
-    const indice = await PDFDocument.load(await renderizarIndice(datos, filas, this.limiteBytes));
+    const indice = await PDFDocument.load(await renderizarIndice(datos, filas, this.limiteBytes, certificado.estado));
     const paginasIndice = await final.copyPages(indice, indice.getPageIndices());
     paginasIndice.forEach((pagina, i) => final.insertPage(paginasInforme + i, pagina));
 
@@ -65,8 +68,30 @@ export class InformeConAnexosRenderer implements PdfRendererPort {
   }
 
   /** Lee y agrega al final las hojas de cada anexo, en orden; devuelve el estado de cada uno para el índice. */
-  private async adjuntar(final: PDFDocument, datos: DatosInformePdf): Promise<FilaIndice[]> {
-    let restante = this.limiteBytes;
+  /** Adjunta el PDF emitido del certificado de saneamiento del informe; devuelve su estado y los bytes usados del tope. */
+  private async adjuntarCertificado(final: PDFDocument, datos: DatosInformePdf): Promise<{ estado: EstadoAnexoCertificado; bytes: number }> {
+    const clave = datos.certificadoAnexo?.storageKey;
+    if (!datos.certificadoAnexo) return { estado: { estado: 'PENDIENTE' }, bytes: 0 };
+    if (!clave) return { estado: { estado: 'SIN_PDF' }, bytes: 0 };
+    const lectura = await this.lector.leer(clave, this.limiteBytes);
+    if (lectura.estado === 'NO_EXISTE') {
+      this.avisar(datos, clave, 'no existe en el almacenamiento');
+      return { estado: { estado: 'NO_DISPONIBLE' }, bytes: 0 };
+    }
+    if (lectura.estado === 'EXCEDE_LIMITE') {
+      this.avisar(datos, clave, `no cabe en el tope total de anexos (${formatoMb(this.limiteBytes)} MB)`);
+      return { estado: { estado: 'OMITIDO' }, bytes: 0 };
+    }
+    const paginas = await copiarHojas(final, lectura.contenido);
+    if (paginas === null) {
+      this.avisar(datos, clave, 'no es un PDF legible');
+      return { estado: { estado: 'NO_DISPONIBLE' }, bytes: 0 };
+    }
+    return { estado: { estado: 'ADJUNTO', paginas }, bytes: lectura.contenido.length };
+  }
+
+  private async adjuntar(final: PDFDocument, datos: DatosInformePdf, tope: number): Promise<FilaIndice[]> {
+    let restante = tope;
     const filas: FilaIndice[] = [];
     for (const insumo of datos.anexos.conInspeccion ? datos.anexos.insumos : []) {
       const estados = {} as Record<TipoAnexoInsumo, EstadoAnexo>;
@@ -158,7 +183,7 @@ function textoEstado(e: EstadoAnexo): string {
   }
 }
 
-function renderizarIndice(datos: DatosInformePdf, filas: FilaIndice[], limiteBytes: number): Promise<Buffer> {
+function renderizarIndice(datos: DatosInformePdf, filas: FilaIndice[], limiteBytes: number, certificado: EstadoAnexoCertificado): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFKit({ size: 'A4', margins: { top: MARGEN, bottom: MARGEN + 20, left: MARGEN, right: MARGEN }, bufferPages: true });
     const partes: Buffer[] = [];
@@ -166,7 +191,7 @@ function renderizarIndice(datos: DatosInformePdf, filas: FilaIndice[], limiteByt
     doc.on('end', () => resolve(Buffer.concat(partes)));
     doc.on('error', reject);
     try {
-      dibujarIndice(doc, datos, filas, limiteBytes);
+      dibujarIndice(doc, datos, filas, limiteBytes, certificado);
       pieDePagina(doc, datos.documento.codigo);
       doc.end();
     } catch (error) {
@@ -175,10 +200,14 @@ function renderizarIndice(datos: DatosInformePdf, filas: FilaIndice[], limiteByt
   });
 }
 
-function dibujarIndice(doc: Doc, datos: DatosInformePdf, filas: FilaIndice[], limiteBytes: number): void {
+function dibujarIndice(doc: Doc, datos: DatosInformePdf, filas: FilaIndice[], limiteBytes: number, certificado: EstadoAnexoCertificado): void {
   doc.font('Helvetica-Bold').fontSize(15).fillColor(COLOR_TEXTO).text('ÍNDICE DE ANEXOS', MARGEN, MARGEN, { width: ANCHO_UTIL, align: 'center' });
   doc.font('Helvetica-Bold').fontSize(10.5).text(`N° ${datos.documento.codigo}`, MARGEN, doc.y + 2, { width: ANCHO_UTIL, align: 'center' });
   doc.moveDown(1.2);
+
+  doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO);
+  doc.text(lineaIndiceCertificado(datos, certificado), MARGEN, doc.y, { width: ANCHO_UTIL });
+  doc.moveDown(0.8);
 
   const nota = (texto: string) => doc.font('Helvetica-Oblique').fontSize(9).fillColor(COLOR_SUAVE).text(texto, MARGEN, doc.y, { width: ANCHO_UTIL });
 

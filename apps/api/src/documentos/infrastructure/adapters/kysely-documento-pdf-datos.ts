@@ -11,9 +11,9 @@ import {
   insumosDesdeSnapshot,
   insumosSinAnexosCongelados,
   insumosSinFichaCongelada,
-  ObservacionesInforme,
   observacionesDesdeRegistro,
   personalDesdeInspeccion,
+  registroDesdeServicio,
 } from '../../domain/contenido-pdf-inspeccion';
 import { interpretarFirma, esImagenFirma } from '../../domain/firma-imagen';
 import { imagenesDelReporteRoedores } from '../../domain/imagenes-reporte-roedores';
@@ -22,6 +22,7 @@ import {
   AlmacenPdfPort,
   AnexosPdf,
   AprobacionPdf,
+  CertificadoAnexoPdf,
   DatosInformePdf,
   DocumentoPdfDatosPort,
   EmpresaPdf,
@@ -34,6 +35,7 @@ import {
   ServicioPdf,
 } from '../../domain/ports/pdf.ports';
 import { REPORTE_ROEDORES_REPOSITORY, ReporteRoedoresRepository } from '../../domain/ports/reporte-roedores.port';
+import { CERTIFICADO_REPOSITORY, CertificadoRepository } from '../../domain/ports/certificado.port';
 
 /** El PDF lleva hasta 20 fotografías (sección 7). */
 const MAX_FOTOS_PDF = 20;
@@ -45,7 +47,7 @@ function fechaHoraLima(capturada: Date): { fecha: string; hora: string } {
 }
 
 /** Datos de GAFER que aún no tienen columnas propias viven en `configuracion_sistema.parametros.empresa`. */
-function empresaDe(parametros: Record<string, unknown> | undefined): EmpresaPdf {
+function empresaDe(parametros: Record<string, unknown> | undefined, resolucionSanitaria?: string | null): EmpresaPdf {
   const crudo = (parametros?.empresa ?? {}) as Record<string, unknown>;
   const texto = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
   return {
@@ -53,7 +55,14 @@ function empresaDe(parametros: Record<string, unknown> | undefined): EmpresaPdf 
     ruc: texto(crudo.ruc),
     direccion: texto(crudo.direccion),
     telefono: texto(crudo.telefono),
+    resolucionSanitaria: texto(resolucionSanitaria),
   };
+}
+
+/** Logo propio configurado en `parametros.empresa.logo` (data URL PNG/JPEG o clave de almacenamiento), si hay. */
+function valorLogoEmpresa(parametros: Record<string, unknown> | undefined): string | null {
+  const logo = ((parametros?.empresa ?? {}) as Record<string, unknown>).logo;
+  return typeof logo === 'string' && logo.trim() !== '' ? logo.trim() : null;
 }
 
 interface ContenidoPdf {
@@ -94,22 +103,36 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     @Optional() @Inject(REPORTE_ROEDORES_REPOSITORY) private readonly reportesRoedores?: ReporteRoedoresRepository,
     // GAF-101: la imagen de fondo de los planos del reporte de roedores se lee con el mismo tope por partes que los anexos.
     @Optional() @Inject(LECTOR_ANEXOS) private readonly lector?: LectorAnexosPort,
+    @Optional() @Inject(CERTIFICADO_REPOSITORY) private readonly certificados?: CertificadoRepository,
   ) {}
+
+  /** Certificado de saneamiento emitido sobre el informe, con la clave de su PDF si ya está emitido. */
+  private async certificadoDelInforme(informeId: string): Promise<CertificadoAnexoPdf | null> {
+    const fila = await this.db
+      .selectFrom('certificados_saneamiento as c')
+      .innerJoin('documentos as d', 'd.id', 'c.documento_id')
+      .select(['d.codigo', 'd.pdf_estado', 'd.pdf_storage_key', sql<string>`to_char(c.vigente_hasta, 'YYYY-MM-DD')`.as('vigente_hasta')])
+      .where('c.informe_id', '=', informeId)
+      .executeTakeFirst();
+    if (!fila) return null;
+    return { codigo: fila.codigo, vigenteHasta: fila.vigente_hasta, storageKey: fila.pdf_estado === 'GENERADO' ? fila.pdf_storage_key : null };
+  }
 
   /**
    * Convierte el valor guardado (data URL o clave de almacenamiento) en bytes PNG/JPEG. Sin firma utilizable
-   * devuelve `null`: el PDF muestra la marca de ausencia en vez de dibujar algo que no existe.
+   * devuelve `null`: el PDF muestra la marca de ausencia en vez de dibujar algo que no existe. También resuelve el logo
+   * de la empresa (mismo formato).
    */
-  private async resolverFirma(valor: string | null | undefined, origen: string): Promise<Buffer | null> {
+  private async resolverFirma(valor: string | null | undefined, origen: string, que = 'La firma'): Promise<Buffer | null> {
     const firma = interpretarFirma(valor);
     if (!firma) {
-      if (valor?.trim()) this.logger.warn(`La firma (${origen}) no es una imagen PNG/JPEG válida: se omite`);
+      if (valor?.trim()) this.logger.warn(`${que} (${origen}) no es una imagen PNG/JPEG válida: se omite`);
       return null;
     }
     if (firma.tipo === 'imagen') return firma.bytes;
     const bytes = await this.almacen.obtener(firma.clave);
     if (!bytes || !esImagenFirma(bytes)) {
-      this.logger.warn(`La firma (${origen}) ${bytes ? 'no es una imagen PNG/JPEG válida' : 'no existe en el almacenamiento'}: se omite`);
+      this.logger.warn(`${que} (${origen}) ${bytes ? 'no es una imagen PNG/JPEG válida' : 'no existe en el almacenamiento'}: se omite`);
       return null;
     }
     return bytes;
@@ -139,11 +162,12 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
   }
 
   /**
-   * Sección 6 (GAF-109): el último registro del servicio sincronizado (acta DRT o formulario de campo). La auditoría
-   * de la inspección es la fuente de verdad de lo que llegó desde la app; el catálogo de textos no se consulta.
+   * Último registro del servicio sincronizado (acta DRT o formulario de campo). La auditoría de la inspección es la
+   * fuente de verdad de lo que llegó desde la app; el catálogo de textos no se consulta. De él salen la sección 6
+   * (GAF-109) y lo registrado en campo (método, condiciones, diagnóstico, acciones, conformidad).
    */
-  private async observaciones(inspeccionId: string | null): Promise<ObservacionesInforme> {
-    if (!inspeccionId) return observacionesDesdeRegistro(null, null);
+  private async ultimoRegistro(inspeccionId: string | null): Promise<{ accion: string | null; payload: unknown }> {
+    if (!inspeccionId) return { accion: null, payload: null };
     const ultimo = await this.db
       .selectFrom('inspecciones_auditoria')
       .select(['accion', 'payload_nuevo'])
@@ -153,7 +177,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       .orderBy(sql`payload_nuevo->>'clienteTimestamp'`, 'desc')
       .limit(1)
       .executeTakeFirst();
-    return observacionesDesdeRegistro(ultimo?.accion ?? null, jsonDe<unknown>(ultimo?.payload_nuevo, null));
+    return { accion: ultimo?.accion ?? null, payload: jsonDe<unknown>(ultimo?.payload_nuevo, null) };
   }
 
   /**
@@ -292,7 +316,9 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     if (!doc) return null;
 
     const [config, sede, aprobacion] = await Promise.all([
-      this.db.selectFrom('configuracion_sistema').select(['director_nombre', 'director_cip', 'director_firma', 'parametros']).where('id', '=', 'global').executeTakeFirst(),
+      this.db
+        .selectFrom('configuracion_sistema')
+        .select(['director_nombre', 'director_cip', 'director_firma', 'resolucion_sanitaria', 'parametros']).where('id', '=', 'global').executeTakeFirst(),
       doc.proyecto_id ? this.db.selectFrom('proyectos').selectAll().where('id', '=', doc.proyecto_id).executeTakeFirst() : undefined,
       this.db
         .selectFrom('documentos_transiciones')
@@ -303,7 +329,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
         .executeTakeFirst(),
     ]);
 
-    const [personalAprobador, firmaDirector, firmaCliente, fotos, observaciones] = await Promise.all([
+    const [personalAprobador, firmaDirector, firmaCliente, fotos, registroServicio, logoEmpresa] = await Promise.all([
       aprobacion
         ? this.db.selectFrom('personal').select(['nombres', 'apellidos']).where('usuario', '=', aprobacion.actor_usuario).executeTakeFirst()
         : undefined,
@@ -312,7 +338,8 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
         this.resolverFirma(valor, 'responsable del cliente'),
       ),
       this.fotos(doc.inspeccion_id),
-      this.observaciones(doc.inspeccion_id),
+      this.ultimoRegistro(doc.inspeccion_id),
+      this.resolverFirma(valorLogoEmpresa(config?.parametros), 'configuración del sistema', 'El logo de la empresa'),
     ]);
     const datosAprobacion: AprobacionPdf | null = aprobacion
       ? {
@@ -354,13 +381,17 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     const imagenesPlanos =
       reporteRoedores && this.lector ? await imagenesDelReporteRoedores(reporteRoedores, this.lector, (m) => this.logger.warn(m)) : {};
 
+    // Certificado de saneamiento: el CERTIFICADO lleva sus datos congelados; el INFORME, el certificado emitido sobre él.
+    const certificado = doc.tipo === 'CERTIFICADO' && this.certificados ? await this.certificados.buscar(doc.id) : null;
+    const certificadoAnexo = doc.tipo === 'INFORME' ? await this.certificadoDelInforme(doc.id) : null;
+
     const datosInspeccion: InspeccionPdf | null = inspeccion
       ? { codigo: inspeccion.codigo_inspeccion, fechaEjecucion: inspeccion.fecha_ejecucion, horaInicio: inspeccion.hora_inicio, horaFin: inspeccion.hora_fin }
       : null;
 
     return {
       documento: { id: doc.id, tipo: doc.tipo, codigo: doc.codigo, numeroCorrelativo: doc.numero_correlativo, estado: doc.estado, fecha: doc.fecha },
-      empresa: empresaDe(config?.parametros),
+      empresa: { ...empresaDe(config?.parametros, config?.resolucion_sanitaria), logo: logoEmpresa },
       director: { nombre: config?.director_nombre ?? '', cip: config?.director_cip ?? '', firma: firmaDirector },
       cliente: {
         razonSocial: doc.razon_social,
@@ -385,8 +416,9 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       servicios,
       insumos,
       personal,
-      observaciones,
+      observaciones: observacionesDesdeRegistro(registroServicio.accion, registroServicio.payload),
       inspeccion: datosInspeccion,
+      registro: registroDesdeServicio(registroServicio.accion, registroServicio.payload),
       aprobacion: datosAprobacion,
       firmaCliente,
       fotos: fotos.fotos,
@@ -394,6 +426,8 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       anexos,
       reporteRoedores,
       imagenesPlanos,
+      certificado,
+      certificadoAnexo,
     };
   }
 }

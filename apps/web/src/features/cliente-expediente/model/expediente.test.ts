@@ -11,10 +11,12 @@ import {
 import type { DocumentoFila } from '../../documentos/model/documento-mapper';
 
 const doc = (p: Partial<DocumentoFila> & Pick<DocumentoFila, 'id' | 'codigo' | 'fecha'>): DocumentoFila => ({
+  clienteId: 'cli-demo',
   cliente: 'Empresa Demo S.A.C.',
   proyecto: 'PLANTA_NORTE',
   tipo: 'INFORME',
   estado: 'APROBADO',
+  pdfEstado: null,
   ...p,
 });
 

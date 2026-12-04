@@ -6,6 +6,7 @@ import {
   insumosSinAnexosCongelados,
   observacionesDesdeRegistro,
   personalDesdeInspeccion,
+  registroDesdeServicio,
 } from './contenido-pdf-inspeccion';
 
 const insumoCongelado = {
@@ -41,6 +42,7 @@ describe('Contenido del PDF desde la inspección vinculada (GAF-107, GAF-108)', 
           antidoto: 'Tratamiento sintomático (demo)',
           periodoReingreso: '4 horas',
           lote: 'L-DEMO-1',
+          dosis: '10 ml/L',
           vencimiento: '2027-04-30',
           cantidad: '2.5 ml',
           zonas: 'Almacén y perímetro',
@@ -179,5 +181,89 @@ describe('Anexos de los insumos consumidos en la inspección (GAF-50)', () => {
 
   it('sin insumos consumidos no hay anexos', () => {
     expect(anexosDesdeSnapshot({})).toEqual([]);
+  });
+});
+
+describe('registroDesdeServicio: lo registrado en campo para el informe', () => {
+  it('formulario de campo: método, condiciones, diagnóstico, acciones, conformidad y certificado tal como se registraron', () => {
+    const payload = {
+      metodos: ['Aspersión', 'Gel', ' '],
+      temperatura: '21',
+      humedad: '60',
+      viento: 'Leve',
+      estadoGeneral: 'Regular',
+      nivelInfestacion: 'Bajo',
+      hallazgos: ['Hallazgo demo A'],
+      hallazgosDetalle: 'Detalle del recorrido (demo)',
+      acciones: ['Acción demo 1', 'Acción demo 2'],
+      firmanteNombre: 'Responsable Demo',
+      firmanteCargo: 'Jefe de planta (demo)',
+      responsableNoDisponible: false,
+      certificadoNumero: 'CERT-DEMO-1',
+      certificadoVencimiento: '2027-01-31',
+    };
+    expect(registroDesdeServicio('REGISTRO_SERVICIO_CAMPO', payload)).toEqual({
+      origen: 'CAMPO',
+      metodos: ['Aspersión', 'Gel'],
+      condiciones: { temperatura: '21', humedad: '60', viento: 'Leve' },
+      diagnostico: { estadoGeneral: 'Regular', nivelInfestacion: 'Bajo', hallazgos: ['Hallazgo demo A'], detalle: 'Detalle del recorrido (demo)' },
+      acciones: ['Acción demo 1', 'Acción demo 2'],
+      areaTratadaM2: null,
+      controlRoedores: null,
+      conformidad: { nombre: 'Responsable Demo', cargo: 'Jefe de planta (demo)', responsableNoDisponible: false, motivo: null },
+      certificado: { numero: 'CERT-DEMO-1', vencimiento: '2027-01-31' },
+    });
+  });
+
+  it('acta DRT: área tratada, conteos de cebos y trampas, especies y conformidad del cliente', () => {
+    const payload = {
+      areaTratadaM2: 1200,
+      actividad: 'MONITOREO',
+      tipoCebo: 'BLOQUE_10G',
+      cebosInstalados: 10,
+      cebosConsumidos: 2,
+      cebosRepuestos: 2,
+      tipoTrampa: 'PEGATINA',
+      trampasInstaladas: 4,
+      trampasActivadas: 1,
+      roedoresDetectados: ['MUS_MUSCULUS'],
+      firmas: { clienteConformidadNombre: '', clienteConformidadCargo: '', responsableNoDisponible: true, motivoNoDisponible: 'Fuera de turno (demo)' },
+    };
+    expect(registroDesdeServicio('REGISTRO_SERVICIO_DRT', payload)).toEqual({
+      origen: 'DRT',
+      metodos: [],
+      condiciones: { temperatura: null, humedad: null, viento: null },
+      diagnostico: { estadoGeneral: null, nivelInfestacion: null, hallazgos: [], detalle: null },
+      acciones: [],
+      areaTratadaM2: 1200,
+      controlRoedores: {
+        actividad: 'MONITOREO',
+        tipoCebo: 'BLOQUE_10G',
+        cebosInstalados: 10,
+        cebosConsumidos: 2,
+        cebosRepuestos: 2,
+        tipoTrampa: 'PEGATINA',
+        trampasInstaladas: 4,
+        trampasActivadas: 1,
+        especies: ['MUS_MUSCULUS'],
+      },
+      conformidad: { nombre: null, cargo: null, responsableNoDisponible: true, motivo: 'Fuera de turno (demo)' },
+      certificado: { numero: null, vencimiento: null },
+    });
+  });
+
+  it('sin registro, con otra acción o con un payload que no es objeto devuelve null', () => {
+    expect(registroDesdeServicio(null, null)).toBeNull();
+    expect(registroDesdeServicio('OTRA_ACCION', { metodos: ['x'] })).toBeNull();
+    expect(registroDesdeServicio('REGISTRO_SERVICIO_CAMPO', 'basura')).toBeNull();
+  });
+
+  it('lo no registrado o mal formado llega nulo o vacío, nunca inventado', () => {
+    const r = registroDesdeServicio('REGISTRO_SERVICIO_DRT', { areaTratadaM2: 'mucho', cebosInstalados: -1, roedoresDetectados: 'X', firmas: 'no' });
+    expect(r).toMatchObject({
+      areaTratadaM2: null,
+      controlRoedores: { actividad: null, cebosInstalados: null, especies: [] },
+      conformidad: { nombre: null, cargo: null, responsableNoDisponible: false, motivo: null },
+    });
   });
 });

@@ -3,7 +3,7 @@
  * El PDF refleja lo congelado al cierre (`snapshot_catalogos`) y lo registrado en campo; nunca el catálogo actual,
  * para que renombrar un insumo después del cierre no cambie un informe ya emitido.
  */
-import type { AnexoInsumoPdf, InsumoPdf, PersonalPdf, TipoAnexoInsumo } from './ports/pdf.ports';
+import type { AnexoInsumoPdf, ControlRoedoresPdf, InsumoPdf, PersonalPdf, RegistroServicioPdf, TipoAnexoInsumo } from './ports/pdf.ports';
 
 type Registro = Record<string, unknown>;
 
@@ -50,6 +50,7 @@ export function insumosDesdeSnapshot(snapshot: Registro, fichasCatalogo?: Readon
       presentacion: texto(insumo.presentacion) ?? '',
       ...ficha,
       lote: texto(insumo.lote),
+      dosis: texto(insumo.dosisAplicada),
       vencimiento: texto(insumo.vencimiento),
       cantidad: cantidadDe(insumo),
       zonas: texto(insumo.zonas),
@@ -171,4 +172,78 @@ export function observacionesDesdeRegistro(accion: string | null, payload: unkno
     return { observaciones: textos(payload.observaciones, payload.observacionesLibre), recomendaciones: textos(payload.recomendaciones) };
   }
   return { observaciones: [], recomendaciones: [] };
+}
+
+/** Un conteo registrado (entero o decimal no negativo); otro valor = no consta. */
+function conteo(valor: unknown): number | null {
+  return typeof valor === 'number' && Number.isFinite(valor) && valor >= 0 ? valor : null;
+}
+
+function controlRoedoresDe(acta: Registro): ControlRoedoresPdf {
+  return {
+    actividad: texto(acta.actividad),
+    tipoCebo: texto(acta.tipoCebo),
+    cebosInstalados: conteo(acta.cebosInstalados),
+    cebosConsumidos: conteo(acta.cebosConsumidos),
+    cebosRepuestos: conteo(acta.cebosRepuestos),
+    tipoTrampa: texto(acta.tipoTrampa),
+    trampasInstaladas: conteo(acta.trampasInstaladas),
+    trampasActivadas: conteo(acta.trampasActivadas),
+    especies: Array.isArray(acta.roedoresDetectados) ? textos(acta.roedoresDetectados) : [],
+  };
+}
+
+/**
+ * Registro del servicio para el informe (método, condiciones, diagnóstico, acciones, conformidad y certificado), del
+ * último registro sincronizado de la inspección. Se copia por valor: lo que no se registró llega nulo o vacío.
+ */
+export function registroDesdeServicio(accion: string | null, payload: unknown): RegistroServicioPdf | null {
+  if (!esRegistro(payload)) return null;
+  const vacio = {
+    metodos: [] as string[],
+    condiciones: { temperatura: null, humedad: null, viento: null },
+    diagnostico: { estadoGeneral: null, nivelInfestacion: null, hallazgos: [] as string[], detalle: null },
+    acciones: [] as string[],
+    areaTratadaM2: null,
+    controlRoedores: null,
+    certificado: { numero: null, vencimiento: null },
+  };
+  if (accion === 'REGISTRO_SERVICIO_CAMPO') {
+    return {
+      ...vacio,
+      origen: 'CAMPO',
+      metodos: textos(payload.metodos),
+      condiciones: { temperatura: texto(payload.temperatura), humedad: texto(payload.humedad), viento: texto(payload.viento) },
+      diagnostico: {
+        estadoGeneral: texto(payload.estadoGeneral),
+        nivelInfestacion: texto(payload.nivelInfestacion),
+        hallazgos: textos(payload.hallazgos),
+        detalle: texto(payload.hallazgosDetalle),
+      },
+      acciones: textos(payload.acciones),
+      conformidad: {
+        nombre: texto(payload.firmanteNombre),
+        cargo: texto(payload.firmanteCargo),
+        responsableNoDisponible: payload.responsableNoDisponible === true,
+        motivo: null,
+      },
+      certificado: { numero: texto(payload.certificadoNumero), vencimiento: texto(payload.certificadoVencimiento) },
+    };
+  }
+  if (accion === 'REGISTRO_SERVICIO_DRT') {
+    const firmas = esRegistro(payload.firmas) ? payload.firmas : {};
+    return {
+      ...vacio,
+      origen: 'DRT',
+      areaTratadaM2: conteo(payload.areaTratadaM2),
+      controlRoedores: controlRoedoresDe(payload),
+      conformidad: {
+        nombre: texto(firmas.clienteConformidadNombre),
+        cargo: texto(firmas.clienteConformidadCargo),
+        responsableNoDisponible: firmas.responsableNoDisponible === true,
+        motivo: texto(firmas.motivoNoDisponible),
+      },
+    };
+  }
+  return null;
 }

@@ -12,6 +12,7 @@ interface Props {
 
 const DESTINO: Record<EnlaceAlerta['tipo'], string> = {
   documento: 'Abrir documento →',
+  certificado: 'Ver certificado →',
   mapa: 'Ver mapa →',
   cliente: 'Ver cliente →',
   inventario: 'Ver inventario →',

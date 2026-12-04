@@ -23,6 +23,7 @@ const otro = resumenApi({
   estado: 'APROBADO',
   proyecto: null,
   fecha: '2026-11-20',
+  pdfEstado: 'GENERADO',
 });
 
 describe('BandejaAprobacionPage', () => {
@@ -38,47 +39,114 @@ describe('BandejaAprobacionPage', () => {
     vi.unstubAllGlobals();
   });
 
-  it('muestra los documentos reales con cliente, sede, tipo, estado y fecha', async () => {
+  const filaDe = async (codigo: string) => (await screen.findByText(codigo)).closest('tr') as HTMLElement;
+
+  it('muestra los documentos reales con cliente, sede, tipo, estado, fecha y PDF', async () => {
     simularApiDocumentos(fetchMock, { lista: [resumenApi(), otro] });
     montar();
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando documentos…');
-    const fila = (await screen.findByText('INFORME-KAPPA-014-2026')).closest('button') as HTMLElement;
+    const fila = await filaDe('INFORME-KAPPA-014-2026');
     // Mismo nombre que en el menú: «Documentos».
     expect(screen.getByRole('heading', { name: 'Documentos' })).toBeInTheDocument();
     expect(within(fila).getByText(/Kappa Renovación S\.A\./)).toBeInTheDocument();
     expect(within(fila).getByText(/Planta Chilca/)).toBeInTheDocument();
+    expect(within(fila).getByText('Informe')).toBeInTheDocument();
     expect(within(fila).getByText('En revisión')).toBeInTheDocument();
-    expect(within(fila).getByText('2026-11-24')).toBeInTheDocument();
+    expect(within(fila).getByText('24 nov 2026')).toBeInTheDocument();
+    expect(within(fila).getByText('Pendiente')).toBeInTheDocument();
+    expect(within(await filaDe('REPORTE-KAPPA-003-2026')).getByText('Generado')).toBeInTheDocument();
     expect(screen.getByText(/Sin sede/)).toBeInTheDocument();
-    expect(screen.getByText('1 pendientes')).toBeInTheDocument();
+    expect(screen.getByText('1 en revisión')).toBeInTheDocument();
   });
 
-  it('el filtro por estado muestra solo los de ese estado', async () => {
+  it('los chips de estado muestran cuántos hay y filtran la tabla', async () => {
     simularApiDocumentos(fetchMock, { lista: [resumenApi(), otro] });
     montar();
     await screen.findByText('INFORME-KAPPA-014-2026');
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Aprobado' }));
+    const chips = screen.getByRole('group', { name: 'Filtrar por estado' });
+    expect(within(chips).getByRole('button', { name: 'Todos 2' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(chips).getByRole('button', { name: 'En revisión 1' })).toBeInTheDocument();
+    expect(within(chips).getByRole('button', { name: 'Observados 0' })).toBeInTheDocument();
+    expect(within(chips).getByRole('button', { name: 'Enviados 0' })).toBeInTheDocument();
 
+    fireEvent.click(within(chips).getByRole('button', { name: 'Aprobados 1' }));
+    expect(within(chips).getByRole('button', { name: 'Aprobados 1' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByText('INFORME-KAPPA-014-2026')).toBeNull();
     expect(screen.getByText('REPORTE-KAPPA-003-2026')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Observado' }));
-    expect(screen.getByText('Ningún documento en este estado.')).toBeInTheDocument();
+    fireEvent.click(within(chips).getByRole('button', { name: 'Observados 0' }));
+    expect(screen.getByText('Ningún documento coincide con los filtros.')).toBeInTheDocument();
   });
 
-  it('abrir una fila entrega el id del documento', async () => {
+  it('abre con el filtro inicial (p. ej. «En revisión» desde el panel)', async () => {
+    simularApiDocumentos(fetchMock, { lista: [resumenApi(), otro] });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BandejaAprobacionPage onAbrirDocumento={onAbrir} filtroInicial="ENVIADO_A_REVISION" />
+      </QueryClientProvider>,
+    );
+    await screen.findByText('INFORME-KAPPA-014-2026');
+    expect(screen.getByRole('button', { name: 'En revisión 1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('REPORTE-KAPPA-003-2026')).toBeNull();
+  });
+
+  it('la barra de filtros acota por tipo, cliente, fechas y texto; «Limpiar filtros» los quita', async () => {
+    const sigma = resumenApi({
+      id: 'd3333333-3333-4333-8333-333333333333',
+      codigo: 'CERTIFICADO-SIGMA-001-2026',
+      tipo: 'CERTIFICADO',
+      clienteId: 'b2222222-2222-4222-8222-222222222222',
+      cliente: 'Sigma Alimentos S.A.C.',
+      proyecto: 'Almacén Lurín',
+      fecha: '2026-12-01',
+    });
+    simularApiDocumentos(fetchMock, { lista: [resumenApi(), otro, sigma] });
+    montar();
+    await screen.findByText('INFORME-KAPPA-014-2026');
+    expect(screen.queryByRole('button', { name: 'Limpiar filtros' })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: 'CERTIFICADO' } });
+    expect(screen.getByText('CERTIFICADO-SIGMA-001-2026')).toBeInTheDocument();
+    expect(screen.queryByText('INFORME-KAPPA-014-2026')).toBeNull();
+    // Los conteos siguen a los demás filtros.
+    expect(screen.getByRole('button', { name: 'Todos 1' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    expect(screen.getByText('INFORME-KAPPA-014-2026')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Cliente'), { target: { value: 'b2222222-2222-4222-8222-222222222222' } });
+    expect(screen.queryByText('INFORME-KAPPA-014-2026')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-11-21' } });
+    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-11-30' } });
+    expect(screen.getByText('INFORME-KAPPA-014-2026')).toBeInTheDocument();
+    expect(screen.queryByText('REPORTE-KAPPA-003-2026')).toBeNull();
+    expect(screen.queryByText('CERTIFICADO-SIGMA-001-2026')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+
+    fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: 'almacen' } });
+    expect(screen.getByText('CERTIFICADO-SIGMA-001-2026')).toBeInTheDocument();
+    expect(screen.queryByText('INFORME-KAPPA-014-2026')).toBeNull();
+  });
+
+  it('abrir una fila entrega el id del documento, con el ratón o con el teclado', async () => {
     simularApiDocumentos(fetchMock, { lista: [resumenApi()] });
     montar();
-    fireEvent.click((await screen.findByText('INFORME-KAPPA-014-2026')).closest('button') as HTMLElement);
+    fireEvent.click(await filaDe('INFORME-KAPPA-014-2026'));
     expect(onAbrir).toHaveBeenCalledWith('d1111111-1111-4111-8111-111111111111');
+
+    onAbrir.mockReset();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir INFORME-KAPPA-014-2026' }));
+    expect(onAbrir).toHaveBeenCalledTimes(1);
   });
 
   it('sin documentos lo dice con claridad', async () => {
     simularApiDocumentos(fetchMock, { lista: [] });
     montar();
-    expect(await screen.findByText('Todavía no hay documentos registrados.')).toBeInTheDocument();
+    expect(await screen.findByText(/Todavía no hay documentos registrados\./)).toBeInTheDocument();
   });
 
   it('un error del servidor ofrece reintentar y recupera la lista', async () => {

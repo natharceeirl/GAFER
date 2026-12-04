@@ -1,18 +1,28 @@
 import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
-import type { DatosInformePdf, FotoPdf, InsumoPdf } from '@gafer/api';
+import type { DatosInformePdf, FotoPdf, InsumoPdf, RegistroServicioPdf } from '@gafer/api';
 import { ETIQUETAS_CATEGORIA_TOXICOLOGICA, type CategoriaToxicologica } from '@gafer/contracts';
+import { anexoCertificado, certificadoDeConformidad } from './anexo-certificado';
+import { abrirLogo, cargarLogoGafer, dibujarLogo, type LogoAbierto } from './logo-gafer';
 
 type Doc = InstanceType<typeof PDFDocument>;
 
-const MARGEN = 50;
-const ANCHO_UTIL = 595.28 - MARGEN * 2;
-const BAJO_MARGEN = 842 - MARGEN - 20;
+const ANCHO_PAGINA = 595.28;
+const ALTO_PAGINA = 841.89;
+const MARGEN = 48;
+/** Espacio reservado arriba para el membrete que se repite en cada hoja. */
+const MARGEN_SUPERIOR = 98;
+const ANCHO_UTIL = ANCHO_PAGINA - MARGEN * 2;
+const BAJO_MARGEN = ALTO_PAGINA - 62;
 const COLOR_TEXTO = '#1f2933';
-const COLOR_SUAVE = '#6b7280';
-const COLOR_LINEA = '#9aa5b1';
-const COLOR_FONDO = '#eef1f4';
+const COLOR_SUAVE = '#5f6b7a';
+const COLOR_LINEA = '#b8c2cc';
+const COLOR_FONDO = '#eef2f6';
+const COLOR_ACENTO = '#1f4e5f';
 const NO_CONFIGURADO = 'No configurado';
+const SIN_DATO = '—';
+const FOTOS_POR_HOJA = 4;
+const MAX_FOTOS = 20;
 
 const TITULOS: Record<string, string> = {
   INFORME: 'INFORME DE SERVICIO',
@@ -20,27 +30,83 @@ const TITULOS: Record<string, string> = {
   CERTIFICADO: 'CERTIFICADO',
 };
 
-const SERVICIOS: Record<string, string> = {
-  DRT: 'Desratización (DRT)',
-  DSI: 'Desinsectización (DSI)',
-  DSF: 'Desinfección (DSF)',
+/** Servicios en el orden del modelo de GAFER: desinfección, desinsectación, desratización. */
+const SERVICIOS: Array<{ codigo: string; nombre: string }> = [
+  { codigo: 'DSF', nombre: 'Desinfección' },
+  { codigo: 'DSI', nombre: 'Desinsectación' },
+  { codigo: 'DRT', nombre: 'Desratización' },
+];
+
+const FRECUENCIAS: Record<string, string> = {
+  DIARIA: 'Diaria',
+  PUNTUAL: 'Puntual',
+  SEMANAL: 'Semanal',
+  QUINCENAL: 'Quincenal',
+  MENSUAL: 'Mensual',
+  BIMESTRAL: 'Bimestral',
+  TRIMESTRAL: 'Trimestral',
+  SEMESTRAL: 'Semestral',
+  ANUAL: 'Anual',
+};
+
+const CARGOS: Record<string, string> = {
+  SUPERVISOR: 'Supervisor de Operaciones',
+  ADMINISTRADOR: 'Administrador',
+  TECNICO_OPERADOR: 'Técnico Operador',
+};
+
+const ACTIVIDADES_DRT: Record<string, string> = {
+  EVALUACION: 'Evaluación',
+  INSTALACION: 'Instalación',
+  MONITOREO: 'Monitoreo',
+  EMERGENCIA: 'Emergencia',
+};
+
+const CEBOS_DRT: Record<string, string> = {
+  BLOQUE_5G: 'Bloque de 5 g',
+  BLOQUE_10G: 'Bloque de 10 g',
+  PELLETS: 'Pellets',
+  PASTA: 'Pasta',
+  LIQUIDO: 'Líquido',
+  NINGUNO: 'Ninguno',
+};
+
+const TRAMPAS_DRT: Record<string, string> = {
+  MECANICA: 'Mecánica',
+  PEGATINA: 'Pegante',
+  JAULA: 'Jaula',
+  NINGUNA: 'Ninguna',
+};
+
+const ESPECIES_DRT: Record<string, string> = {
+  R_RATTUS: 'Rattus rattus (rata negra)',
+  R_NORVEGICUS: 'Rattus norvegicus (rata parda)',
+  MUS_MUSCULUS: 'Mus musculus (ratón doméstico)',
 };
 
 /**
- * Motor de PDF: pdfkit (PoC GAF-41). Solo Node, sin navegador ni binarios: cabe en un VPS chico, dibuja
- * texto, tablas e imágenes y entiende tildes y ñ con las fuentes estándar del PDF (WinAnsi).
- * Sigue la estructura de la sección 6.1; lo que todavía no tiene fuente de datos queda como
- * marcador visible, nunca como dato inventado. Los anexos de insumos los une `InformeConAnexosRenderer` (GAF-50).
+ * Motor de PDF: pdfkit (PoC GAF-41). Solo Node, sin navegador ni binarios; entiende tildes y ñ con las fuentes
+ * estándar del PDF (WinAnsi).
+ *
+ * Estructura del Informe de Servicio según el formato de informe de GAFER conciliado con la sección 6.1: membrete en
+ * cada hoja (razón social, RUC, resolución sanitaria, título, código y "Página X de Y"), datos del cliente y del
+ * servicio, y luego diagnóstico, trabajos realizados, productos, equipos y método, condiciones ambientales, acciones
+ * correctivas, observaciones y recomendaciones, personal, panel fotográfico (4 por hoja), conformidad y firmas, e índice
+ * de anexos. Lo que no tiene fuente de datos queda como marca visible, nunca como dato inventado. Los anexos de insumos
+ * los une `InformeConAnexosRenderer` (GAF-50).
  */
 @Injectable()
 export class PdfkitInformeRenderer {
+  /** `logoPorDefecto`: el logo empaquetado de GAFER; `null` = membrete solo con texto (si la empresa no tiene logo propio). */
+  constructor(private readonly logoPorDefecto: Buffer | null = cargarLogoGafer()) {}
+
   renderizar(datos: DatosInformePdf): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({
         size: 'A4',
-        margins: { top: MARGEN, bottom: MARGEN + 20, left: MARGEN, right: MARGEN },
+        margins: { top: MARGEN_SUPERIOR, bottom: ALTO_PAGINA - BAJO_MARGEN, left: MARGEN, right: MARGEN },
         bufferPages: true,
-        info: { Title: `${TITULOS[datos.documento.tipo] ?? 'Documento'} ${datos.documento.codigo}`, Author: datos.empresa.razonSocial ?? 'GAFER', Producer: 'GAFER' },
+        info: { Title: `${tituloDe(datos)} ${datos.documento.codigo}`, Author: datos.empresa.razonSocial ?? 'GAFER', Producer: 'GAFER' },
       });
       const partes: Buffer[] = [];
       doc.on('data', (p: Buffer) => partes.push(p));
@@ -49,7 +115,7 @@ export class PdfkitInformeRenderer {
 
       try {
         dibujar(doc, datos);
-        numerarPaginas(doc, datos.documento.codigo);
+        membreteYPie(doc, datos, abrirLogo(doc, datos, this.logoPorDefecto));
         doc.end();
       } catch (error) {
         reject(error);
@@ -58,114 +124,302 @@ export class PdfkitInformeRenderer {
   }
 }
 
+function tituloDe(d: DatosInformePdf): string {
+  return TITULOS[d.documento.tipo] ?? 'DOCUMENTO';
+}
+
 function dibujar(doc: Doc, d: DatosInformePdf): void {
-  encabezado(doc, d);
-  establecimiento(doc, d);
+  const r = d.registro ?? null;
+  portada(doc, d);
+  datosCliente(doc, d);
+  datosServicio(doc, d, r);
 
   seccion(doc, '1. Diagnóstico');
-  vacio(doc, 'Estado general de áreas, evaluación de plagas y condición sanitaria de la zona circundante.');
+  diagnostico(doc, r);
 
   seccion(doc, '2. Trabajos realizados');
-  if (d.servicios.length === 0) vacio(doc);
-  for (const s of d.servicios) {
-    filaDatos(doc, [
-      ['Tipo de servicio', SERVICIOS[s.tipoServicio] ?? s.tipoServicio],
-      ['Frecuencia', s.frecuencia],
-      ['Área total / a tratar', `${s.areaTotalM2} m² / ${s.areaTratarM2} m²`],
-      ['Equipos', s.equipos.length ? s.equipos.join('; ') : 'Sin equipos registrados'],
-    ]);
-    doc.moveDown(0.4);
-  }
-  if (d.inspeccion) {
-    const horas = [d.inspeccion.horaInicio, d.inspeccion.horaFin].filter(Boolean).join(' a ');
-    filaDatos(doc, [
-      ['Inspección', d.inspeccion.codigo],
-      ['Fecha de ejecución', `${d.inspeccion.fechaEjecucion}${horas ? ` (${horas})` : ''}`],
-    ]);
-  }
+  trabajosRealizados(doc, d, r);
 
-  seccion(doc, '3. Insumos');
+  seccion(doc, '3. Productos utilizados');
   if (d.insumos.length === 0) vacio(doc);
-  else tablaInsumos(doc, d.insumos);
+  else tablaProductos(doc, d.insumos);
 
-  seccion(doc, '4. Personal');
+  seccion(doc, '4. Equipos y método de aplicación');
+  equiposYMetodo(doc, d, r);
+
+  seccion(doc, '5. Condiciones ambientales');
+  condiciones(doc, r);
+
+  seccion(doc, '6. Acciones correctivas');
+  if (!r || r.acciones.length === 0) vacio(doc);
+  else vinetas(doc, r.acciones);
+
+  seccion(doc, '7. Observaciones y recomendaciones');
+  observacionesYRecomendaciones(doc, d.observaciones);
+
+  seccion(doc, '8. Personal que intervino');
   if (d.personal.length === 0) vacio(doc, 'Nombre y cargo de cada persona que intervino.');
   else
     tabla(
       doc,
       [
-        { titulo: 'Nombre', ancho: 0.6 },
-        { titulo: 'Cargo', ancho: 0.4 },
+        { titulo: 'N°', ancho: 0.08 },
+        { titulo: 'Nombre', ancho: 0.56 },
+        { titulo: 'Cargo', ancho: 0.36 },
       ],
-      d.personal.map((p) => [p.nombre, CARGOS[p.cargo] ?? p.cargo]),
+      d.personal.map((p, i) => [String(i + 1), p.nombre, CARGOS[p.cargo] ?? p.cargo]),
     );
 
-  seccion(doc, '5. Acciones correctivas');
-  vacio(doc, 'Acciones ejecutadas vinculadas al hallazgo y tipo de servicio.');
-
-  seccion(doc, '6. Observaciones y recomendaciones');
-  observacionesYRecomendaciones(doc, d.observaciones);
-
-  seccion(doc, '7. Fotografías');
-  fotosPendientes(doc, d.fotosPendientes ?? 0);
-  if (d.fotos.length === 0) vacio(doc, 'Hasta 20 fotografías seleccionadas por el Supervisor.');
-  else fotografias(doc, d);
-
-  cierre(doc, d);
+  panelFotografico(doc, d);
+  conformidadYFirmas(doc, d, r);
   anexos(doc, d);
 }
 
-function encabezado(doc: Doc, d: DatosInformePdf): void {
-  const y0 = doc.y;
-  // Placeholder del logo: no se inventa un logo de la empresa.
-  doc.save().rect(MARGEN, y0, 96, 48).dash(3, { space: 2 }).strokeColor(COLOR_LINEA).stroke().undash().restore();
-  doc.font('Helvetica').fontSize(7.5).fillColor(COLOR_SUAVE).text('[Logo GAFER]', MARGEN, y0 + 14, { width: 96, align: 'center' });
-  doc.text('(pendiente de cargar)', MARGEN, y0 + 25, { width: 96, align: 'center' });
+/* ------------------------------------------------------------------ Portada y datos generales */
 
-  const x = MARGEN + 112;
-  const ancho = ANCHO_UTIL - 112;
-  doc.font('Helvetica-Bold').fontSize(9).fillColor(COLOR_TEXTO);
-  doc.text(`Razón social: ${d.empresa.razonSocial ?? NO_CONFIGURADO}`, x, y0, { width: ancho });
-  doc.font('Helvetica').fontSize(8.5);
-  doc.text(`RUC: ${d.empresa.ruc ?? NO_CONFIGURADO}   ·   Teléfono: ${d.empresa.telefono ?? NO_CONFIGURADO}`, x, doc.y, { width: ancho });
-  doc.text(`Dirección: ${d.empresa.direccion ?? NO_CONFIGURADO}`, x, doc.y, { width: ancho });
-  doc.text(`Director Técnico: ${d.director.nombre || NO_CONFIGURADO}   ·   CIP: ${d.director.cip || NO_CONFIGURADO}`, x, doc.y, { width: ancho });
-
-  doc.y = Math.max(doc.y, y0 + 48) + 12;
+function portada(doc: Doc, d: DatosInformePdf): void {
+  const tipos = SERVICIOS.filter((s) => d.servicios.some((x) => x.tipoServicio === s.codigo)).map((s) => s.nombre.toUpperCase());
+  doc.font('Helvetica-Bold').fontSize(16).fillColor(COLOR_ACENTO).text(tituloDe(d), MARGEN, doc.y, { width: ANCHO_UTIL, align: 'center' });
+  doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_SUAVE).text('Servicio de saneamiento ambiental', { width: ANCHO_UTIL, align: 'center' });
+  if (tipos.length > 0) {
+    doc.font('Helvetica-Bold').fontSize(9.5).fillColor(COLOR_TEXTO).text(`“${unirConY(tipos)}”`, { width: ANCHO_UTIL, align: 'center' });
+  }
+  doc.moveDown(0.3);
+  doc.font('Helvetica-Bold').fontSize(10.5).fillColor(COLOR_TEXTO).text(`N° ${d.documento.codigo}`, { width: ANCHO_UTIL, align: 'center' });
+  doc.font('Helvetica').fontSize(8.5).fillColor(COLOR_SUAVE).text(`Fecha de emisión: ${fechaCorta(d.documento.fecha)}`, { width: ANCHO_UTIL, align: 'center' });
   doc.x = MARGEN;
-  doc.font('Helvetica-Bold').fontSize(15).fillColor(COLOR_TEXTO).text(TITULOS[d.documento.tipo] ?? 'DOCUMENTO', MARGEN, doc.y, { width: ANCHO_UTIL, align: 'center' });
-  doc.font('Helvetica-Bold').fontSize(10.5).text(`N° ${d.documento.codigo}`, MARGEN, doc.y + 2, { width: ANCHO_UTIL, align: 'center' });
-  doc.font('Helvetica').fontSize(8.5).fillColor(COLOR_SUAVE).text(`Fecha de emisión: ${d.documento.fecha}`, MARGEN, doc.y + 2, { width: ANCHO_UTIL, align: 'center' });
-  doc.moveDown(0.8);
+  doc.moveDown(0.4);
 }
 
-function establecimiento(doc: Doc, d: DatosInformePdf): void {
-  seccion(doc, 'Establecimiento del cliente');
-  const filas: Array<[string, string]> = [
-    ['Razón social', d.cliente.razonSocial],
+function datosCliente(doc: Doc, d: DatosInformePdf): void {
+  seccion(doc, 'Datos del cliente');
+  const pares: Array<[string, string]> = [
+    ['Usuario', d.cliente.razonSocial],
     ['RUC', d.cliente.ruc],
+    ['Giro', d.cliente.giroNegocio],
     ['Dirección fiscal', d.cliente.direccionFiscal],
-    ['Giro de negocio', d.cliente.giroNegocio],
   ];
   if (d.sede) {
-    filas.push(
+    pares.push(
       ['Sede', d.sede.nombre],
-      ['Dirección de la sede', `${d.sede.direccion}, ${d.sede.distrito}, ${d.sede.provincia}, ${d.sede.departamento}`],
+      ['Dirección de la sede', [d.sede.direccion, d.sede.distrito, d.sede.provincia, d.sede.departamento].filter(Boolean).join(', ')],
       ['Contacto en sede', `${d.sede.contactoNombre} (${d.sede.contactoCargo})`],
     );
   } else {
-    filas.push(['Contacto', `${d.cliente.contactoNombre} (${d.cliente.contactoCargo}) · ${d.cliente.contactoTelefono}`]);
+    pares.push(['Contacto', `${d.cliente.contactoNombre} (${d.cliente.contactoCargo}) · ${d.cliente.contactoTelefono}`]);
   }
-  filaDatos(doc, filas);
+  grilla(doc, pares);
 }
 
-function seccion(doc: Doc, titulo: string): void {
-  asegurarEspacio(doc, 60);
-  doc.moveDown(0.6);
-  const y = doc.y;
-  doc.save().rect(MARGEN, y, ANCHO_UTIL, 17).fill(COLOR_FONDO).restore();
-  doc.font('Helvetica-Bold').fontSize(10).fillColor(COLOR_TEXTO).text(titulo, MARGEN + 6, y + 4, { width: ANCHO_UTIL - 12 });
-  doc.y = y + 17 + 5;
+function datosServicio(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | null): void {
+  seccion(doc, 'Datos del servicio');
+  const tipos = d.servicios.map((s) => SERVICIOS.find((x) => x.codigo === s.tipoServicio)?.nombre ?? s.tipoServicio);
+  const pares: Array<[string, string]> = [
+    ['Inspección', d.inspeccion?.codigo ?? 'Sin inspección vinculada'],
+    ['Tipo de servicio', tipos.length ? tipos.join(', ') : SIN_DATO],
+    ['Fecha de ejecución', d.inspeccion ? fechaCorta(d.inspeccion.fechaEjecucion) : SIN_DATO],
+    ['Frecuencia', d.servicios.length ? [...new Set(d.servicios.map((s) => FRECUENCIAS[s.frecuencia] ?? s.frecuencia))].join(', ') : SIN_DATO],
+    ['Hora de inicio', d.inspeccion?.horaInicio ?? SIN_DATO],
+    ['Hora de término', d.inspeccion?.horaFin ?? SIN_DATO],
+    ['Área total', d.servicios.length ? `${metros(Math.max(...d.servicios.map((s) => s.areaTotalM2)))}` : SIN_DATO],
+    ['Área tratada', areaTratada(d, r)],
+  ];
+  grilla(doc, pares);
+}
+
+/** El área declarada en el acta si existe; si no, la contratada a tratar. */
+function areaTratada(d: DatosInformePdf, r: RegistroServicioPdf | null): string {
+  if (r?.areaTratadaM2 !== null && r?.areaTratadaM2 !== undefined) return metros(r.areaTratadaM2);
+  if (d.servicios.length === 0) return SIN_DATO;
+  return `${metros(Math.max(...d.servicios.map((s) => s.areaTratarM2)))} (según contrato)`;
+}
+
+/* ------------------------------------------------------------------ Secciones numeradas */
+
+function diagnostico(doc: Doc, r: RegistroServicioPdf | null): void {
+  const dg = r?.diagnostico;
+  const especies = r?.controlRoedores?.especies ?? [];
+  const pares: Array<[string, string]> = [];
+  if (dg?.estadoGeneral) pares.push(['Estado general de áreas', dg.estadoGeneral]);
+  if (dg?.nivelInfestacion) pares.push(['Nivel de infestación', dg.nivelInfestacion]);
+  if (r?.controlRoedores) {
+    pares.push(['Roedores detectados', especies.length ? especies.map((e) => ESPECIES_DRT[e] ?? e).join('; ') : 'Ninguno registrado']);
+  }
+  const hallazgos = dg?.hallazgos ?? [];
+  if (pares.length === 0 && hallazgos.length === 0 && !dg?.detalle) {
+    vacio(doc, 'Estado general de áreas, evaluación de plagas y hallazgos del recorrido.');
+    return;
+  }
+  if (pares.length) filaDatos(doc, pares);
+  if (hallazgos.length) {
+    subtitulo(doc, 'Hallazgos');
+    vinetas(doc, hallazgos);
+  }
+  if (dg?.detalle) {
+    subtitulo(doc, 'Detalle');
+    parrafo(doc, dg.detalle);
+  }
+}
+
+function trabajosRealizados(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | null): void {
+  // Casillas del modelo de GAFER: se marcan los servicios incluidos en el documento.
+  asegurarEspacio(doc, 20);
+  const casillas = SERVICIOS.map((s) => `${s.nombre} ( ${d.servicios.some((x) => x.tipoServicio === s.codigo) ? 'X' : '  '} )`).join('        ');
+  doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO).text(casillas, MARGEN + 4, doc.y, { width: ANCHO_UTIL - 4 });
+  doc.moveDown(0.4);
+  doc.x = MARGEN;
+
+  if (d.servicios.length === 0) vacio(doc);
+  else
+    tabla(
+      doc,
+      [
+        { titulo: 'Servicio', ancho: 0.34 },
+        { titulo: 'Frecuencia', ancho: 0.22 },
+        { titulo: 'Área total', ancho: 0.22 },
+        { titulo: 'Área a tratar', ancho: 0.22 },
+      ],
+      d.servicios.map((s) => [
+        SERVICIOS.find((x) => x.codigo === s.tipoServicio)?.nombre ?? s.tipoServicio,
+        FRECUENCIAS[s.frecuencia] ?? s.frecuencia,
+        metros(s.areaTotalM2),
+        metros(s.areaTratarM2),
+      ]),
+    );
+
+  const c = r?.controlRoedores;
+  if (c) {
+    subtitulo(doc, 'Control de roedores (acta de servicio DRT)');
+    filaDatos(doc, [
+      ['Actividad', c.actividad ? (ACTIVIDADES_DRT[c.actividad] ?? c.actividad) : SIN_DATO],
+      ['Tipo de cebo', c.tipoCebo ? (CEBOS_DRT[c.tipoCebo] ?? c.tipoCebo) : SIN_DATO],
+      ['Cebos instalados / consumidos / repuestos', [c.cebosInstalados, c.cebosConsumidos, c.cebosRepuestos].map(numeroODato).join(' / ')],
+      ['Tipo de trampa', c.tipoTrampa ? (TRAMPAS_DRT[c.tipoTrampa] ?? c.tipoTrampa) : SIN_DATO],
+      ['Trampas instaladas / activadas', [c.trampasInstaladas, c.trampasActivadas].map(numeroODato).join(' / ')],
+    ]);
+  }
+}
+
+function tablaProductos(doc: Doc, insumos: InsumoPdf[]): void {
+  // Lo registrado en campo y congelado al cierre (PR #68); lo que no consta se marca con "—".
+  tabla(
+    doc,
+    [
+      { titulo: 'Producto', ancho: 0.16 },
+      { titulo: 'Reg. DIGESA', ancho: 0.16 },
+      { titulo: 'Concentración', ancho: 0.12 },
+      { titulo: 'Dosis', ancho: 0.1 },
+      { titulo: 'Lote', ancho: 0.1 },
+      { titulo: 'Vencim.', ancho: 0.1 },
+      { titulo: 'Cantidad', ancho: 0.1 },
+      { titulo: 'Zonas', ancho: 0.16 },
+    ],
+    insumos.map((i) => [
+      i.principioActivo && i.principioActivo !== i.producto ? `${i.producto}\n${i.principioActivo}` : i.producto,
+      oGuion(i.registroDigesa),
+      oGuion(i.concentracion),
+      oGuion(i.dosis),
+      oGuion(i.lote),
+      i.vencimiento ? fechaCorta(i.vencimiento) : SIN_DATO,
+      oGuion(i.cantidad),
+      oGuion(i.zonas),
+    ]),
+    7.5,
+  );
+  doc.moveDown(0.5);
+  subtitulo(doc, 'Ficha de seguridad de los productos');
+  tabla(
+    doc,
+    [
+      { titulo: 'Producto', ancho: 0.22 },
+      { titulo: 'Reg. DIGESA', ancho: 0.2 },
+      { titulo: 'Cat. toxicológica (OMS)', ancho: 0.2 },
+      { titulo: 'Antídoto', ancho: 0.22 },
+      { titulo: 'Período de reingreso', ancho: 0.16 },
+    ],
+    insumos.map((i) => [i.producto, oGuion(i.registroDigesa), categoriaDe(i.categoriaToxicologica), oGuion(i.antidoto), oGuion(i.periodoReingreso)]),
+    7.5,
+  );
+}
+
+function equiposYMetodo(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | null): void {
+  const equipos = [...new Set(d.servicios.flatMap((s) => s.equipos))];
+  filaDatos(doc, [
+    ['Equipos utilizados', equipos.length ? equipos.join('\n') : 'Sin equipos registrados'],
+    ['Método de aplicación', r && r.metodos.length ? r.metodos.join(', ') : 'Sin información registrada'],
+  ]);
+}
+
+function condiciones(doc: Doc, r: RegistroServicioPdf | null): void {
+  const c = r?.condiciones;
+  if (!c || (!c.temperatura && !c.humedad && !c.viento)) {
+    vacio(doc, 'Temperatura, humedad y viento al momento del servicio.');
+    return;
+  }
+  grilla(doc, [
+    ['Temperatura', conUnidad(c.temperatura, '°C')],
+    ['Humedad relativa', conUnidad(c.humedad, '%')],
+    ['Viento', c.viento ?? SIN_DATO],
+  ]);
+}
+
+/** Sección 7 (GAF-109): solo lo registrado en la inspección; sin registro, la marca de ausencia, nunca relleno. */
+function observacionesYRecomendaciones(doc: Doc, o: DatosInformePdf['observaciones']): void {
+  if (o.observaciones.length === 0 && o.recomendaciones.length === 0) {
+    vacio(doc);
+    return;
+  }
+  if (o.observaciones.length) {
+    subtitulo(doc, 'Observaciones');
+    vinetas(doc, o.observaciones);
+  }
+  if (o.recomendaciones.length) {
+    subtitulo(doc, 'Recomendaciones');
+    vinetas(doc, o.recomendaciones);
+  }
+}
+
+/* ------------------------------------------------------------------ Panel fotográfico */
+
+function panelFotografico(doc: Doc, d: DatosInformePdf): void {
+  const fotos = d.fotos.slice(0, MAX_FOTOS);
+  if (fotos.length === 0) {
+    seccion(doc, '9. Panel fotográfico');
+    fotosPendientes(doc, d.fotosPendientes ?? 0);
+    vacio(doc, 'Hasta 20 fotografías seleccionadas por el Supervisor.');
+    return;
+  }
+  for (let inicio = 0; inicio < fotos.length; inicio += FOTOS_POR_HOJA) {
+    doc.addPage();
+    seccion(doc, inicio === 0 ? '9. Panel fotográfico' : '9. Panel fotográfico (continuación)');
+    if (inicio === 0) fotosPendientes(doc, d.fotosPendientes ?? 0);
+    hojaDeFotos(doc, fotos.slice(inicio, inicio + FOTOS_POR_HOJA), inicio);
+  }
+  // Lo que sigue (firmas) arranca en hoja nueva: el panel ocupa sus hojas completas.
+  doc.addPage();
+}
+
+/** Cuadrícula de 2 × 2 en el espacio libre de la hoja. */
+function hojaDeFotos(doc: Doc, fotos: FotoPdf[], desplazamiento: number): void {
+  const separacion = 12;
+  const y0 = doc.y + 4;
+  const celdaAncho = (ANCHO_UTIL - separacion) / 2;
+  const celdaAlto = (BAJO_MARGEN - y0 - separacion) / 2;
+  fotos.forEach((foto, i) => {
+    const x = MARGEN + (i % 2) * (celdaAncho + separacion);
+    const y = y0 + Math.floor(i / 2) * (celdaAlto + separacion);
+    doc.save().rect(x, y, celdaAncho, celdaAlto).lineWidth(0.5).strokeColor(COLOR_LINEA).stroke().restore();
+    try {
+      doc.image(foto.imagen, x + 5, y + 5, { fit: [celdaAncho - 10, celdaAlto - 30], align: 'center', valign: 'center' });
+    } catch {
+      doc.font('Helvetica-Oblique').fontSize(8).fillColor(COLOR_SUAVE).text('(imagen no disponible)', x + 5, y + celdaAlto / 2 - 6, { width: celdaAncho - 10, align: 'center' });
+    }
+    doc.save().rect(x, y + celdaAlto - 20, celdaAncho, 20).fill(COLOR_FONDO).restore();
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(COLOR_TEXTO);
+    doc.text(`Foto ${desplazamiento + i + 1}`, x + 6, y + celdaAlto - 14, { width: celdaAncho / 2, lineBreak: false });
+    doc.font('Helvetica').fontSize(8).fillColor(COLOR_SUAVE);
+    doc.text(`${fechaCorta(foto.fecha)} ${foto.hora}`, x + celdaAncho / 2, y + celdaAlto - 14, { width: celdaAncho / 2 - 6, align: 'right', lineBreak: false });
+  });
   doc.x = MARGEN;
 }
 
@@ -184,156 +438,37 @@ function fotosPendientes(doc: Doc, pendientes: number): void {
   doc.moveDown(0.3);
 }
 
-function vacio(doc: Doc, ayuda?: string): void {
-  doc.font('Helvetica-Oblique').fontSize(8.5).fillColor(COLOR_SUAVE);
-  doc.text(`Sin información registrada${ayuda ? `. ${ayuda}` : '.'}`, MARGEN, doc.y, { width: ANCHO_UTIL });
-}
+/* ------------------------------------------------------------------ Conformidad y firmas */
 
-/** Sección 6 (GAF-109): solo lo registrado en la inspección; sin registro, la marca de ausencia, nunca relleno. */
-function observacionesYRecomendaciones(doc: Doc, o: DatosInformePdf['observaciones']): void {
-  if (o.observaciones.length === 0 && o.recomendaciones.length === 0) {
-    vacio(doc);
-    return;
-  }
-  const bloque = (titulo: string, textos: string[]) => {
-    if (textos.length === 0) return;
-    asegurarEspacio(doc, 30);
-    doc.font('Helvetica-Bold').fontSize(8.5).fillColor(COLOR_SUAVE).text(titulo, MARGEN, doc.y, { width: ANCHO_UTIL });
-    doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO);
-    for (const t of textos) doc.text(`• ${t}`, MARGEN + 8, doc.y, { width: ANCHO_UTIL - 8 });
-    doc.moveDown(0.4);
-  };
-  bloque('Observaciones', o.observaciones);
-  bloque('Recomendaciones', o.recomendaciones);
-  doc.x = MARGEN;
-}
-
-function filaDatos(doc: Doc, filas: Array<[string, string]>): void {
-  for (const [clave, valor] of filas) {
-    asegurarEspacio(doc, 16);
-    const y = doc.y;
-    doc.font('Helvetica-Bold').fontSize(8.5).fillColor(COLOR_SUAVE).text(clave, MARGEN, y, { width: 118 });
-    const finClave = doc.y;
-    doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO).text(valor || '—', MARGEN + 124, y, { width: ANCHO_UTIL - 124 });
-    doc.y = Math.max(finClave, doc.y) + 2;
-  }
-  doc.x = MARGEN;
-}
-
-interface Columna {
+interface Caja {
   titulo: string;
-  /** Fracción del ancho útil. */
-  ancho: number;
+  /** Imagen de la firma; `null` si no hay una utilizable. */
+  firma: Buffer | null;
+  /** Marca visible cuando no hay imagen: nunca se dibuja una firma que no existe. */
+  sinFirma: string;
+  lineas: string[];
 }
 
-function tabla(doc: Doc, columnas: Columna[], filas: string[][]): void {
-  const anchos = columnas.map((c) => c.ancho * ANCHO_UTIL);
-  const cabecera = () => {
-    asegurarEspacio(doc, 30);
-    const y = doc.y;
-    doc.save().rect(MARGEN, y, ANCHO_UTIL, 15).fill(COLOR_FONDO).restore();
-    let x = MARGEN;
-    doc.font('Helvetica-Bold').fontSize(8).fillColor(COLOR_TEXTO);
-    columnas.forEach((c, i) => {
-      doc.text(c.titulo, x + 3, y + 4, { width: anchos[i] - 6, lineBreak: false });
-      x += anchos[i];
-    });
-    doc.y = y + 15;
-  };
-  cabecera();
-  doc.font('Helvetica').fontSize(8);
-  for (const fila of filas) {
-    const alto = Math.max(...fila.map((celda, i) => doc.heightOfString(celda, { width: anchos[i] - 6 }))) + 6;
-    if (doc.y + alto > BAJO_MARGEN) {
-      doc.addPage();
-      cabecera();
-      doc.font('Helvetica').fontSize(8);
-    }
-    const y = doc.y;
-    let x = MARGEN;
-    doc.fillColor(COLOR_TEXTO);
-    fila.forEach((celda, i) => {
-      doc.text(celda, x + 3, y + 3, { width: anchos[i] - 6 });
-      x += anchos[i];
-    });
-    doc.save().moveTo(MARGEN, y + alto).lineTo(MARGEN + ANCHO_UTIL, y + alto).lineWidth(0.4).strokeColor(COLOR_LINEA).stroke().restore();
-    doc.y = y + alto;
-  }
-  doc.x = MARGEN;
-}
+const ALTO_CAJA_FIRMA = 132;
 
-function tablaInsumos(doc: Doc, insumos: InsumoPdf[]): void {
-  // Lote, vencimiento, cantidad y zonas: lo registrado en la inspección; lo que no consta se marca con "—".
-  tabla(
-    doc,
-    [
-      { titulo: 'Producto', ancho: 0.22 },
-      { titulo: 'Lote', ancho: 0.1 },
-      { titulo: 'Vencim.', ancho: 0.1 },
-      { titulo: 'N° DIGESA', ancho: 0.22 },
-      { titulo: 'Cantidad', ancho: 0.1 },
-      { titulo: 'Concentración', ancho: 0.13 },
-      { titulo: 'Zonas', ancho: 0.13 },
-    ],
-    insumos.map((i) => [i.producto, oGuion(i.lote), oGuion(i.vencimiento), i.registroDigesa, oGuion(i.cantidad), i.concentracion, oGuion(i.zonas)]),
-  );
-  doc.moveDown(0.6);
-  // Ficha de seguridad del catálogo: lo que no consta se marca, no se inventa.
-  tabla(
-    doc,
-    [
-      { titulo: 'Producto', ancho: 0.22 },
-      { titulo: 'N° DIGESA', ancho: 0.2 },
-      { titulo: 'Cat. toxicológica (OMS)', ancho: 0.2 },
-      { titulo: 'Antídoto', ancho: 0.22 },
-      { titulo: 'Período de reingreso', ancho: 0.16 },
-    ],
-    insumos.map((i) => [i.producto, i.registroDigesa, categoriaDe(i.categoriaToxicologica), i.antidoto?.trim() || '—', i.periodoReingreso?.trim() || '—']),
-  );
-}
-
-function oGuion(valor: string | null | undefined): string {
-  return valor?.trim() || '—';
-}
-
-function categoriaDe(codigo: string | null | undefined): string {
-  if (!codigo) return '—';
-  return ETIQUETAS_CATEGORIA_TOXICOLOGICA[codigo as CategoriaToxicologica] ?? codigo;
-}
-
-function fotografias(doc: Doc, d: DatosInformePdf): void {
-  const fotos = d.fotos.slice(0, 20);
-  const celdaAncho = (ANCHO_UTIL - 12) / 2;
-  const celdaAlto = 300;
-  fotos.forEach((foto: FotoPdf, i) => {
-    if (i % 4 === 0) doc.addPage();
-    const pos = i % 4;
-    const x = MARGEN + (pos % 2) * (celdaAncho + 12);
-    const y = MARGEN + 10 + Math.floor(pos / 2) * (celdaAlto + 12);
-    doc.save().rect(x, y, celdaAncho, celdaAlto).lineWidth(0.5).strokeColor(COLOR_LINEA).stroke().restore();
-    try {
-      doc.image(foto.imagen, x + 4, y + 4, { fit: [celdaAncho - 8, celdaAlto - 40], align: 'center', valign: 'center' });
-    } catch {
-      doc.font('Helvetica-Oblique').fontSize(8).fillColor(COLOR_SUAVE).text('(imagen no disponible)', x + 4, y + celdaAlto / 2 - 6, { width: celdaAncho - 8, align: 'center' });
-    }
-    doc.font('Helvetica').fontSize(8).fillColor(COLOR_TEXTO);
-    doc.text(`Foto ${i + 1} · ${foto.fecha} ${foto.hora}`, x + 4, y + celdaAlto - 32, { width: celdaAncho - 8 });
-    doc.text(d.empresa.razonSocial ?? 'GAFER', x + 4, y + celdaAlto - 20, { width: celdaAncho - 8 });
-  });
-  doc.addPage();
-}
-
-function cierre(doc: Doc, d: DatosInformePdf): void {
-  seccion(doc, 'Cierre');
-  filaDatos(doc, [
-    ['N° de certificado', '—'],
-    ['Vencimiento', '—'],
+function conformidadYFirmas(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | null): void {
+  seccion(doc, '10. Conformidad y firmas');
+  // El certificado emitido por el sistema manda; sin él, lo registrado en campo.
+  const certificado = certificadoDeConformidad(d, r);
+  grilla(doc, [
+    ['N° de certificado', certificado.numero ?? SIN_DATO],
+    ['Vencimiento', certificado.vencimiento ? fechaCorta(certificado.vencimiento) : SIN_DATO],
   ]);
   doc.moveDown(0.6);
-  asegurarEspacio(doc, 120);
+  asegurarEspacio(doc, ALTO_CAJA_FIRMA + 10);
 
-  const ancho = (ANCHO_UTIL - 20) / 3;
-  const y = doc.y;
+  const conformidad = r?.conformidad;
+  const noDisponible = !d.firmaCliente || conformidad?.responsableNoDisponible === true;
+  const lineasCliente = [
+    conformidad?.nombre ? conformidad.nombre : `Cliente: ${d.cliente.razonSocial}`,
+    ...(conformidad?.cargo ? [conformidad.cargo] : []),
+    ...(noDisponible && conformidad?.motivo ? [`Motivo: ${conformidad.motivo}`] : []),
+  ];
   const cajas: Caja[] = [
     {
       titulo: 'Director Técnico',
@@ -356,41 +491,27 @@ function cierre(doc: Doc, d: DatosInformePdf): void {
     },
     {
       titulo: 'Conformidad del cliente',
-      firma: d.firmaCliente,
+      firma: conformidad?.responsableNoDisponible ? null : d.firmaCliente,
       sinFirma: 'Responsable no disponible al momento del servicio',
-      lineas: [`Cliente: ${d.cliente.razonSocial}`],
+      lineas: lineasCliente,
     },
   ];
+  const ancho = (ANCHO_UTIL - 20) / 3;
+  const y = doc.y;
   cajas.forEach((caja, i) => {
     const x = MARGEN + i * (ancho + 10);
-    doc.save().rect(x, y, ancho, ALTO_CAJA_FIRMA).dash(3, { space: 2 }).strokeColor(COLOR_LINEA).stroke().undash().restore();
-    doc.font('Helvetica-Bold').fontSize(8.5).fillColor(COLOR_TEXTO).text(caja.titulo, x + 6, y + 6, { width: ancho - 12 });
+    doc.save().rect(x, y, ancho, ALTO_CAJA_FIRMA).lineWidth(0.5).strokeColor(COLOR_LINEA).stroke().restore();
+    doc.save().rect(x, y, ancho, 16).fill(COLOR_FONDO).restore();
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor(COLOR_TEXTO).text(caja.titulo, x + 6, y + 4.5, { width: ancho - 12, align: 'center' });
     if (!caja.firma || !dibujarFirma(doc, caja.firma, x + 10, y + 22, ancho - 20, 56)) {
       doc.font('Helvetica-Oblique').fontSize(8).fillColor(COLOR_SUAVE).text(caja.sinFirma, x + 10, y + 40, { width: ancho - 20, align: 'center' });
     }
-    doc.save().moveTo(x + 10, y + 82).lineTo(x + ancho - 10, y + 82).lineWidth(0.5).strokeColor(COLOR_LINEA).stroke().restore();
-    doc.font('Helvetica').fontSize(7.5).fillColor(COLOR_TEXTO).text(caja.lineas.join('\n'), x + 6, y + 86, { width: ancho - 12 });
+    doc.save().moveTo(x + 12, y + 84).lineTo(x + ancho - 12, y + 84).lineWidth(0.5).strokeColor(COLOR_TEXTO).stroke().restore();
+    doc.font('Helvetica').fontSize(7.5).fillColor(COLOR_TEXTO).text(caja.lineas.join('\n'), x + 6, y + 88, { width: ancho - 12, align: 'center' });
   });
   doc.y = y + ALTO_CAJA_FIRMA + 8;
   doc.x = MARGEN;
 }
-
-interface Caja {
-  titulo: string;
-  /** Imagen de la firma; `null` si no hay una utilizable. */
-  firma: Buffer | null;
-  /** Marca visible cuando no hay imagen: nunca se dibuja una firma que no existe. */
-  sinFirma: string;
-  lineas: string[];
-}
-
-const ALTO_CAJA_FIRMA = 124;
-
-const CARGOS: Record<string, string> = {
-  SUPERVISOR: 'Supervisor de Operaciones',
-  ADMINISTRADOR: 'Administrador',
-  TECNICO_OPERADOR: 'Técnico Operador',
-};
 
 /** `false` si la imagen no se pudo dibujar (corrupta): el llamador deja la marca de ausencia. */
 function dibujarFirma(doc: Doc, imagen: Buffer, x: number, y: number, ancho: number, alto: number): boolean {
@@ -400,6 +521,257 @@ function dibujarFirma(doc: Doc, imagen: Buffer, x: number, y: number, ancho: num
   } catch {
     return false;
   }
+}
+
+/* ------------------------------------------------------------------ Anexos */
+
+function anexos(doc: Doc, d: DatosInformePdf): void {
+  seccion(doc, '11. Anexos');
+  // Biblioteca de anexos (GAF-50): el worker une estos archivos al final del PDF, después del índice de anexos.
+  const insumos = d.anexos.conInspeccion
+    ? 'Fichas técnicas, hojas de seguridad (MSDS) y resoluciones DIGESA de los insumos consumidos: se adjuntan al final, según el índice de anexos.'
+    : 'Documento sin inspección vinculada: no se adjuntan anexos de insumos.';
+  // Documentos de GAFER que todavía no tienen fuente de datos: se marcan, no se inventan.
+  const filas: Array<[string, string]> = [
+    ['Documentos de los productos', insumos],
+    anexoCertificado(d),
+    ['Hoja de conformidad de servicios', 'Anexo pendiente'],
+    ['Resolución de licencia', 'Anexo pendiente'],
+  ];
+  filas.forEach(([nombre, estado], i) => {
+    asegurarEspacio(doc, 28);
+    const y = doc.y;
+    doc.font('Helvetica-Bold').fontSize(9).fillColor(COLOR_TEXTO).text(`Anexo ${i + 1}:`, MARGEN + 4, y, { width: 52 });
+    doc.font('Helvetica-Bold').fontSize(9).text(nombre, MARGEN + 58, y, { width: ANCHO_UTIL - 58 });
+    doc.font('Helvetica').fontSize(8.5).fillColor(COLOR_SUAVE).text(`—  ${estado}`, MARGEN + 58, doc.y, { width: ANCHO_UTIL - 58 });
+    doc.moveDown(0.35);
+  });
+  doc.x = MARGEN;
+}
+
+/* ------------------------------------------------------------------ Bloques de dibujo */
+
+function seccion(doc: Doc, titulo: string): void {
+  asegurarEspacio(doc, 64);
+  if (doc.y > MARGEN_SUPERIOR + 1) doc.moveDown(0.7);
+  const y = doc.y;
+  doc.save().rect(MARGEN, y, ANCHO_UTIL, 18).fill(COLOR_ACENTO).restore();
+  doc.font('Helvetica-Bold').fontSize(10).fillColor('#ffffff').text(titulo, MARGEN + 7, y + 4.5, { width: ANCHO_UTIL - 14, lineBreak: false });
+  doc.y = y + 18 + 6;
+  doc.x = MARGEN;
+}
+
+function subtitulo(doc: Doc, texto: string): void {
+  asegurarEspacio(doc, 30);
+  doc.moveDown(0.2);
+  doc.font('Helvetica-Bold').fontSize(8.5).fillColor(COLOR_ACENTO).text(texto, MARGEN, doc.y, { width: ANCHO_UTIL });
+  doc.moveDown(0.15);
+}
+
+function parrafo(doc: Doc, texto: string): void {
+  doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO).text(texto, MARGEN + 4, doc.y, { width: ANCHO_UTIL - 4, align: 'justify' });
+  doc.x = MARGEN;
+}
+
+function vinetas(doc: Doc, textos: string[]): void {
+  doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO);
+  for (const t of textos) {
+    asegurarEspacio(doc, 14);
+    doc.text(`•  ${t}`, MARGEN + 8, doc.y, { width: ANCHO_UTIL - 8 });
+  }
+  doc.moveDown(0.2);
+  doc.x = MARGEN;
+}
+
+function vacio(doc: Doc, ayuda?: string): void {
+  doc.font('Helvetica-Oblique').fontSize(8.5).fillColor(COLOR_SUAVE);
+  doc.text(`Sin información registrada${ayuda ? `. ${ayuda}` : '.'}`, MARGEN, doc.y, { width: ANCHO_UTIL });
+  doc.x = MARGEN;
+}
+
+/** Clave y valor, una fila por par, con borde inferior suave. */
+function filaDatos(doc: Doc, filas: Array<[string, string]>): void {
+  const anchoClave = 150;
+  for (const [clave, valor] of filas) {
+    const alto = Math.max(altoDe(doc, valor || SIN_DATO, 'Helvetica', 9, ANCHO_UTIL - anchoClave - 8), altoDe(doc, clave, 'Helvetica-Bold', 8.5, anchoClave - 8), 11) + 6;
+    asegurarEspacio(doc, alto);
+    const y = doc.y;
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor(COLOR_SUAVE).text(clave, MARGEN + 4, y + 3, { width: anchoClave - 8 });
+    doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO).text(valor || SIN_DATO, MARGEN + anchoClave, y + 3, { width: ANCHO_UTIL - anchoClave - 8 });
+    doc.save().moveTo(MARGEN, y + alto).lineTo(MARGEN + ANCHO_UTIL, y + alto).lineWidth(0.3).strokeColor(COLOR_LINEA).stroke().restore();
+    doc.y = y + alto;
+  }
+  doc.x = MARGEN;
+}
+
+/** Pares clave-valor en dos columnas, como la ficha técnica del modelo de GAFER. */
+function grilla(doc: Doc, pares: Array<[string, string]>): void {
+  const columna = ANCHO_UTIL / 2;
+  const anchoClave = 92;
+  for (let i = 0; i < pares.length; i += 2) {
+    const fila = pares.slice(i, i + 2);
+    const alto =
+      Math.max(
+        ...fila.map(([, v]) => altoDe(doc, v || SIN_DATO, 'Helvetica', 9, columna - anchoClave - 10)),
+        ...fila.map(([k]) => altoDe(doc, k, 'Helvetica-Bold', 8.5, anchoClave - 6)),
+        11,
+      ) + 6;
+    asegurarEspacio(doc, alto);
+    const y = doc.y;
+    fila.forEach(([clave, valor], j) => {
+      const x = MARGEN + j * columna;
+      doc.font('Helvetica-Bold').fontSize(8.5).fillColor(COLOR_SUAVE).text(clave, x + 4, y + 3, { width: anchoClave - 6 });
+      doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO).text(valor || SIN_DATO, x + anchoClave, y + 3, { width: columna - anchoClave - 10 });
+    });
+    doc.save().moveTo(MARGEN, y + alto).lineTo(MARGEN + ANCHO_UTIL, y + alto).lineWidth(0.3).strokeColor(COLOR_LINEA).stroke().restore();
+    doc.y = y + alto;
+  }
+  doc.x = MARGEN;
+}
+
+interface Columna {
+  titulo: string;
+  /** Fracción del ancho útil. */
+  ancho: number;
+}
+
+function tabla(doc: Doc, columnas: Columna[], filas: string[][], tamano = 8): void {
+  const anchos = columnas.map((c) => c.ancho * ANCHO_UTIL);
+  const cabecera = () => {
+    const altoCabecera = Math.max(...columnas.map((c, i) => altoDe(doc, c.titulo, 'Helvetica-Bold', tamano, anchos[i] - 6))) + 9;
+    asegurarEspacio(doc, altoCabecera + 18);
+    const y = doc.y;
+    doc.save().rect(MARGEN, y, ANCHO_UTIL, altoCabecera).fill(COLOR_FONDO).restore();
+    let x = MARGEN;
+    doc.font('Helvetica-Bold').fontSize(tamano).fillColor(COLOR_TEXTO);
+    columnas.forEach((c, i) => {
+      doc.text(c.titulo, x + 3, y + 4.5, { width: anchos[i] - 6 });
+      x += anchos[i];
+    });
+    doc.y = y + altoCabecera;
+  };
+  cabecera();
+  doc.font('Helvetica').fontSize(tamano);
+  for (const fila of filas) {
+    const alto = Math.max(...fila.map((celda, i) => doc.heightOfString(celda, { width: anchos[i] - 6 }))) + 7;
+    if (doc.y + alto > BAJO_MARGEN) {
+      doc.addPage();
+      cabecera();
+      doc.font('Helvetica').fontSize(tamano);
+    }
+    const y = doc.y;
+    let x = MARGEN;
+    doc.fillColor(COLOR_TEXTO);
+    fila.forEach((celda, i) => {
+      doc.text(celda, x + 3, y + 3.5, { width: anchos[i] - 6 });
+      x += anchos[i];
+    });
+    doc.save().moveTo(MARGEN, y + alto).lineTo(MARGEN + ANCHO_UTIL, y + alto).lineWidth(0.4).strokeColor(COLOR_LINEA).stroke().restore();
+    doc.y = y + alto;
+  }
+  doc.x = MARGEN;
+}
+
+/** Alto que ocupa un texto con esa fuente y ancho. */
+function altoDe(doc: Doc, texto: string, fuente: string, tamano: number, ancho: number): number {
+  return doc.font(fuente).fontSize(tamano).heightOfString(texto, { width: ancho });
+}
+
+function asegurarEspacio(doc: Doc, alto: number): void {
+  if (doc.y + alto > BAJO_MARGEN) doc.addPage();
+}
+
+/* ------------------------------------------------------------------ Membrete y pie */
+
+/**
+ * Membrete en cada hoja (razón social, RUC y resolución sanitaria de GAFER; título y código del documento) y pie con
+ * el código y "Página X de Y". Lo no configurado se marca, no se inventa.
+ */
+/** Alto del logo en el membrete; el texto de la empresa empieza a su derecha. */
+const ALTO_LOGO_MEMBRETE = 38;
+
+/** Una sola línea en `ancho`: si no entra, achica la letra (hasta 6 pt) en vez de partirla o invadir la columna vecina. */
+function lineaAjustada(doc: Doc, texto: string, x: number, y: number, ancho: number, tamano: number): void {
+  let t = tamano;
+  while (t > 6 && doc.fontSize(t).widthOfString(texto) > ancho) t -= 0.25;
+  doc.fontSize(t).text(texto, x, y, { width: ancho, lineBreak: false });
+}
+
+function membreteYPie(doc: Doc, d: DatosInformePdf, logo: LogoAbierto | null): void {
+  const rango = doc.bufferedPageRange();
+  const e = d.empresa;
+  const lineaEmpresa = `RUC: ${e.ruc ?? NO_CONFIGURADO}   ·   Resolución sanitaria: ${e.resolucionSanitaria ?? NO_CONFIGURADO}`;
+  const contacto = [e.direccion ? `Dirección: ${e.direccion}` : null, e.telefono ? `Teléfono: ${e.telefono}` : null].filter(Boolean).join('   ·   ');
+  for (let i = 0; i < rango.count; i++) {
+    doc.switchToPage(rango.start + i);
+    // Se bajan los márgenes a 0: escribir en el membrete o el pie no debe disparar un salto de página.
+    const margenes = { ...doc.page.margins };
+    doc.page.margins.top = 0;
+    doc.page.margins.bottom = 0;
+
+    const y = 34;
+    const anchoIzq = ANCHO_UTIL * 0.7;
+    const anchoLogo = dibujarLogo(doc, logo, MARGEN, y - 3, ALTO_LOGO_MEMBRETE, 90);
+    const xTexto = anchoLogo > 0 ? MARGEN + anchoLogo + 10 : MARGEN;
+    const anchoTexto = MARGEN + anchoIzq - xTexto - 8;
+    doc.font('Helvetica-Bold').fillColor(COLOR_ACENTO);
+    lineaAjustada(doc, e.razonSocial ?? `Razón social: ${NO_CONFIGURADO}`, xTexto, y, anchoTexto, 10);
+    doc.font('Helvetica').fillColor(COLOR_SUAVE);
+    lineaAjustada(doc, lineaEmpresa, xTexto, y + 14, anchoTexto, 7.5);
+    if (contacto) lineaAjustada(doc, contacto, xTexto, y + 24, anchoTexto, 7.5);
+
+    const xDer = MARGEN + anchoIzq;
+    doc.font('Helvetica-Bold').fontSize(9.5).fillColor(COLOR_TEXTO);
+    doc.text(tituloDe(d), xDer, y, { width: ANCHO_UTIL - anchoIzq, align: 'right', lineBreak: false });
+    doc.font('Helvetica').fontSize(8).fillColor(COLOR_TEXTO);
+    doc.text(`N° ${d.documento.codigo}`, xDer, y + 14, { width: ANCHO_UTIL - anchoIzq, align: 'right', lineBreak: false });
+    doc.fillColor(COLOR_SUAVE).text(`Página ${i + 1} de ${rango.count}`, xDer, y + 24, { width: ANCHO_UTIL - anchoIzq, align: 'right', lineBreak: false });
+    doc.save().moveTo(MARGEN, y + 38).lineTo(MARGEN + ANCHO_UTIL, y + 38).lineWidth(1.2).strokeColor(COLOR_ACENTO).stroke().restore();
+
+    const yPie = ALTO_PAGINA - 40;
+    doc.save().moveTo(MARGEN, yPie - 6).lineTo(MARGEN + ANCHO_UTIL, yPie - 6).lineWidth(0.4).strokeColor(COLOR_LINEA).stroke().restore();
+    doc.font('Helvetica').fontSize(7.5).fillColor(COLOR_SUAVE);
+    doc.text(d.documento.codigo, MARGEN, yPie, { width: ANCHO_UTIL / 2, align: 'left', lineBreak: false });
+    doc.text(`Fecha de emisión: ${fechaCorta(d.documento.fecha)}`, MARGEN + ANCHO_UTIL / 2, yPie, { width: ANCHO_UTIL / 2, align: 'right', lineBreak: false });
+
+    doc.page.margins.top = margenes.top;
+    doc.page.margins.bottom = margenes.bottom;
+  }
+}
+
+/* ------------------------------------------------------------------ Formatos */
+
+function oGuion(valor: string | null | undefined): string {
+  return valor?.trim() || SIN_DATO;
+}
+
+function numeroODato(valor: number | null): string {
+  return valor === null ? SIN_DATO : String(valor);
+}
+
+function categoriaDe(codigo: string | null | undefined): string {
+  if (!codigo) return SIN_DATO;
+  return ETIQUETAS_CATEGORIA_TOXICOLOGICA[codigo as CategoriaToxicologica] ?? codigo;
+}
+
+function metros(valor: number): string {
+  return `${new Intl.NumberFormat('es-PE', { maximumFractionDigits: 2 }).format(valor)} m²`;
+}
+
+/** "22" → "22 °C"; un valor que ya trae texto se deja como se registró. */
+function conUnidad(valor: string | null, unidad: string): string {
+  if (!valor) return SIN_DATO;
+  return /^\d+([.,]\d+)?$/.test(valor) ? `${valor} ${unidad}` : valor;
+}
+
+function unirConY(partes: string[]): string {
+  return partes.length <= 1 ? partes.join('') : `${partes.slice(0, -1).join(', ')} Y ${partes[partes.length - 1]}`;
+}
+
+/** AAAA-MM-DD → dd/mm/aaaa; otro formato se deja tal cual. */
+function fechaCorta(fecha: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(fecha);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : fecha;
 }
 
 /** dd/mm/aaaa HH:mm en hora de Lima (UTC-5, sin horario de verano). */
@@ -418,39 +790,4 @@ function fechaHoraLima(iso: string): string {
       .map((p) => [p.type, p.value]),
   );
   return `${partes.day}/${partes.month}/${partes.year} ${partes.hour}:${partes.minute}`;
-}
-
-function anexos(doc: Doc, d: DatosInformePdf): void {
-  seccion(doc, 'Anexos');
-  doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO);
-  // Biblioteca de anexos (GAF-50): el worker une estos archivos al final del PDF, después del índice de anexos.
-  const insumos = d.anexos.conInspeccion
-    ? 'Fichas técnicas, hojas de seguridad (MSDS) y resoluciones DIGESA de los insumos consumidos: se adjuntan al final, según el índice de anexos.'
-    : 'Documento sin inspección vinculada: no se adjuntan anexos de insumos.';
-  asegurarEspacio(doc, 28);
-  doc.text(`•  ${insumos}`, MARGEN + 4, doc.y, { width: ANCHO_UTIL - 4 });
-  // Documentos de GAFER que todavía no tienen fuente de datos: se marcan, no se inventan.
-  for (const nombre of ['Certificado de saneamiento ambiental', 'Hoja de conformidad de servicios', 'Resolución de licencia']) {
-    asegurarEspacio(doc, 14);
-    doc.text(`•  ${nombre}  —  Anexo pendiente`, MARGEN + 4, doc.y, { width: ANCHO_UTIL - 4 });
-  }
-}
-
-function asegurarEspacio(doc: Doc, alto: number): void {
-  if (doc.y + alto > BAJO_MARGEN) doc.addPage();
-}
-
-/** "Página X de Y" y el código del documento al pie de cada hoja. */
-function numerarPaginas(doc: Doc, codigo: string): void {
-  const rango = doc.bufferedPageRange();
-  for (let i = 0; i < rango.count; i++) {
-    doc.switchToPage(rango.start + i);
-    // Se baja el margen inferior a 0: escribir en el pie no debe disparar un salto de página.
-    const margenInferior = doc.page.margins.bottom;
-    doc.page.margins.bottom = 0;
-    doc.font('Helvetica').fontSize(8).fillColor(COLOR_SUAVE);
-    doc.text(codigo, MARGEN, 842 - 40, { width: ANCHO_UTIL / 2, align: 'left', lineBreak: false });
-    doc.text(`Página ${i + 1} de ${rango.count}`, MARGEN + ANCHO_UTIL / 2, 842 - 40, { width: ANCHO_UTIL / 2, align: 'right', lineBreak: false });
-    doc.page.margins.bottom = margenInferior;
-  }
 }
