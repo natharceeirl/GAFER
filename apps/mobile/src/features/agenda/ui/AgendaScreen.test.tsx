@@ -14,6 +14,8 @@ const { testRuntime, rnTools } = await vi.hoisted(async () => {
 });
 
 vi.mock('react', () => testRuntime.reactMock);
+// El boundary es una clase de React: el runtime de hooks de pruebas no la soporta; aquí se comporta como paso directo (se prueba aparte).
+vi.mock('../../../shared/ui/ErrorBoundary', () => ({ ErrorBoundary: ({ children }: { children?: unknown }) => children ?? null }));
 vi.mock('zustand', () => testRuntime.createZustandMock());
 vi.mock('react-native', () => rnTools.rnMock);
 vi.mock('react-native-safe-area-context', () => ({

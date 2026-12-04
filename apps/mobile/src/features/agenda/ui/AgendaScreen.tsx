@@ -45,6 +45,8 @@ import { BarraSincronizacion } from '../../operaciones/ui/BarraSincronizacion';
 import { Button, AlertBanner } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
+import { log } from '../../../shared/log';
+import { ErrorBoundary } from '../../../shared/ui/ErrorBoundary';
 
 /** Tope visual para contadores: evita que un número enorme desborde chips y pestañas. */
 function formatearConteo(n: number): string {
@@ -170,7 +172,7 @@ export const AgendaScreen: React.FC = () => {
       try {
         await new CerradosCacheRepository().guardar(tecnicoId, res);
       } catch (errCache) {
-        console.warn('No se pudo guardar la lista de cerrados:', errCache);
+        log.warn('No se pudo guardar la lista de cerrados:', errCache);
       }
       setAvisosCierre(await new EnviosServicioRepository().listarAvisosCierre().catch(() => ({})));
     } catch (err: unknown) {
@@ -691,28 +693,31 @@ export const AgendaScreen: React.FC = () => {
     );
   };
 
+  const volverDeFormularioCampo = () => {
+    setModoFormularioCampo(false);
+    refrescarServiciosCerrados();
+  };
+  const volverDeFormularioDrt = () => {
+    setModoFormularioDrt(false);
+    // Si el acta se abrió desde el formulario de campo, se vuelve a él y no a la agenda.
+    if (origenDrt === 'FORMULARIO') setModoFormularioCampo(true);
+    refrescarServiciosCerrados();
+  };
+
   if (modoFormularioCampo) {
     return (
-      <FormularioCampoScreen
-        onVolver={() => {
-          setModoFormularioCampo(false);
-          refrescarServiciosCerrados();
-        }}
-        proyectoId={visitaSeleccionada?.proyectoId ?? sedeSeleccionada?.id}
-      />
+      <ErrorBoundary nombre="el formulario de campo" onIrAlInicio={volverDeFormularioCampo}>
+        <FormularioCampoScreen onVolver={volverDeFormularioCampo} proyectoId={visitaSeleccionada?.proyectoId ?? sedeSeleccionada?.id} />
+      </ErrorBoundary>
     );
   }
 
   if (modoFormularioDrt) {
-    return <FormularioDrtScreen
-        onVolver={() => {
-          setModoFormularioDrt(false);
-          // Si el acta se abrió desde el formulario de campo, se vuelve a él y no a la agenda.
-          if (origenDrt === 'FORMULARIO') setModoFormularioCampo(true);
-          refrescarServiciosCerrados();
-        }}
-        proyectoId={visitaSeleccionada?.proyectoId ?? sedeSeleccionada?.id}
-      />;
+    return (
+      <ErrorBoundary nombre="el acta DRT" onIrAlInicio={volverDeFormularioDrt}>
+        <FormularioDrtScreen onVolver={volverDeFormularioDrt} proyectoId={visitaSeleccionada?.proyectoId ?? sedeSeleccionada?.id} />
+      </ErrorBoundary>
+    );
   }
 
   return (
