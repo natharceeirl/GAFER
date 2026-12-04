@@ -89,7 +89,7 @@ docker compose start api worker
 
 El script verifica las sumas SHA-256, restaura PostgreSQL y el bucket, y compara conteos de filas y objetos contra el manifiesto; falla si no coinciden. Es destructivo: reemplaza los datos actuales.
 
-Para ensayar sin riesgo: `backup/drill.sh` (contenedores desechables, sin puertos publicados, se limpia solo). Repítalo periódicamente.
+Para ensayar sin riesgo: `bash backup/drill.sh` (contenedores desechables, sin puertos publicados, se limpia solo). Repítalo periódicamente.
 
 ## Qué sigue sin definirse
 
