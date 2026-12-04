@@ -19,8 +19,9 @@ interface Props {
 const porcentaje = (n: number) => `${n * 100}%`;
 
 /**
- * Plano con imagen de fondo (GAF-101): la imagen se escala al ancho disponible y cada estación se dibuja con su
- * posición relativa a la imagen (0 a 1), así queda en el mismo lugar con cualquier tamaño de pantalla.
+ * Plano con imagen de fondo (GAF-101): la imagen se escala para caber en el ancho disponible y en el alto de la
+ * pantalla, y cada estación se dibuja con su posición relativa a la imagen (0 a 1), así queda en el mismo lugar con
+ * cualquier tamaño. El área mide exactamente lo que mide la imagen dibujada (sin borde), por eso sirve para medir.
  */
 export function PlanoConImagen({ nombre, imagen, estaciones, seleccionadaId, onSeleccionar, editable = false, onUbicar }: Props) {
   const areaRef = useRef<HTMLDivElement>(null);
@@ -115,6 +116,10 @@ export function PlanoConImagen({ nombre, imagen, estaciones, seleccionadaId, onS
           </div>
         ) : null}
       </div>
+
+      <a className="plano-imagen__completa" href={imagen.url} target="_blank" rel="noopener noreferrer">
+        Ver la imagen a tamaño completo
+      </a>
 
       {sinUbicar.length > 0 ? (
         <p className="plano-imagen__pendientes">
