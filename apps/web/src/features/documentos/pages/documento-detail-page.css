@@ -58,6 +58,7 @@
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
   background: var(--gf-panel);
+  scroll-margin-top: calc(var(--alto-cabecera) + 12px);
 }
 .documento-seccion h2 {
   margin: 0;
@@ -223,10 +224,6 @@
   margin: 0;
   font-weight: 600;
   overflow-wrap: anywhere;
-}
-.documento-datos__codigo {
-  font-family: var(--gf-font-mono);
-  font-size: 13px;
 }
 
 /* historial: línea de tiempo con una línea fina y un punto en el tono del estado al que pasó */
@@ -468,5 +465,11 @@
   .documento-acciones__botones > *,
   .documento-acciones__envoltura .btn {
     flex: 1 1 140px;
+  }
+  .documento-pdf__acciones > .btn {
+    flex: 1 1 140px;
+  }
+  .documento-pdf__pestana {
+    order: 1;
   }
 }

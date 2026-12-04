@@ -347,10 +347,6 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
             <h2 id="datos-titulo">Datos del documento</h2>
             <dl className="documento-datos">
               <div>
-                <dt>Código</dt>
-                <dd className="documento-datos__codigo">{doc.codigo}</dd>
-              </div>
-              <div>
                 <dt>Tipo</dt>
                 <dd>{ETIQUETA_TIPO[doc.tipo]}</dd>
               </div>
