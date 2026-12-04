@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Alerta, ColorAura } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Badge } from '../../../shared/ui/atoms/Badge';
@@ -88,6 +88,12 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
   const enRevision = useDocumentosLista({ estado: 'ENVIADO_A_REVISION' });
   const observados = useDocumentosLista({ estado: 'OBSERVADO' });
   const [pestana, setPestana] = useState<Pestana>('hoy');
+  const barraPestanas = useRef<HTMLDivElement>(null);
+  /** En el teléfono las pestañas se desplazan en una fila: la activa siempre queda a la vista. */
+  useEffect(() => {
+    const activa = barraPestanas.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    activa?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [pestana]);
 
   const alertas = consultaAlertas.data?.alertas ?? [];
   /** Primero lo que espera revisión, luego lo devuelto al técnico; cada grupo del más reciente al más antiguo. */
@@ -123,7 +129,7 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
       />
 
       <div className="dashboard-page__body">
-        <div className="dash-pestanas" role="tablist" aria-label="Secciones del panel de control">
+        <div className="dash-pestanas" ref={barraPestanas} role="tablist" aria-label="Secciones del panel de control">
           {PESTANAS.map((p) => (
             <button
               key={p.id}

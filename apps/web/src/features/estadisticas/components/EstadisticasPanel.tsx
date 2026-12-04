@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { useActividadesMensuales, useAlertas, useControlActividades, useResumenClientes } from '../api/use-estadisticas';
 import { useTecnicosProgramables } from '../../programacion/api/use-programacion';
 import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
+import { fechaCorta } from '../../../shared/lib/fecha';
 import { periodoDelMes } from '../model/periodo';
+import { numero, porcentaje } from '../model/formato';
 import { diasEntre, periodosMensuales, serviciosPorTecnico, totalesDeActividad, vencimientosPorPlazo } from '../model/estadisticas';
 import { BarrasAgrupadas, BarrasHorizontales, Filtro, Tarjeta } from './Graficos';
 
@@ -61,7 +63,7 @@ export function EstadisticasPanel({ hoy }: Props) {
           mensual.isPending
             ? 'Visitas programadas hasta hoy y ejecutadas (con inspección cerrada)'
             : totalProg > 0
-              ? `Cumplimiento del calendario: ${totalEjec} de ${totalProg} (${Math.round((totalEjec / totalProg) * 100)} %)`
+              ? `Cumplimiento del calendario: ${numero(totalEjec)} de ${numero(totalProg)} (${porcentaje(totalEjec, totalProg)})`
               : 'Sin visitas programadas con este filtro'
         }
         ancho="completo"
@@ -111,6 +113,24 @@ export function EstadisticasPanel({ hoy }: Props) {
         )}
       </Tarjeta>
 
+      <Tarjeta titulo="Clientes sin servicio en 90+ días" ayuda="Clientes activos en riesgo de pérdida (sin servicio desde el último o desde su alta)">
+        {estadoAlertas ??
+          (sinServicio.length === 0 ? (
+            <p className="graf-vacio">Ningún cliente activo llega a los 90 días sin servicio.</p>
+          ) : (
+            <ul className="dash-lista">
+              {sinServicio.map((a) => (
+                <li key={a.id}>
+                  <span>
+                    <strong>{a.entidad.tipo === 'CLIENTE' ? a.entidad.codigoCorto : ''}</strong> · sin servicio desde {fechaCorta(a.fecha, hoy)}
+                  </span>
+                  <span className="dash-lista__dato tabular">{numero(diasEntre(a.fecha, hoy))} días</span>
+                </li>
+              ))}
+            </ul>
+          ))}
+      </Tarjeta>
+
       <Tarjeta titulo="Vencimientos de certificados" ayuda="Próximo vencimiento de cada cliente: vencidos y en los próximos 30, 60 y 90 días" ancho="completo">
         {resumen.isPending ? (
           <EstadoCargando mensaje="Cargando los vencimientos…" />
@@ -128,17 +148,23 @@ export function EstadisticasPanel({ hoy }: Props) {
             ).map(([clave, titulo, color]) => (
               <div key={clave} className={`dash-semaforo__columna dash-semaforo__columna--${color}`}>
                 <div className="dash-semaforo__cabecera">
-                  <b className="tabular">{venc[clave].length}</b>
+                  <b className="tabular">{numero(venc[clave].length)}</b>
                   <span>{titulo}</span>
                 </div>
-                <ul>
-                  {venc[clave].map((v) => (
-                    <li key={v.clienteId}>
-                      <span>{v.cliente}</span>
-                      <span className="tabular">{v.dias < 0 ? `hace ${-v.dias} d` : `${v.dias} d`}</span>
-                    </li>
-                  ))}
-                </ul>
+                {venc[clave].length === 0 ? (
+                  <p className="dash-semaforo__vacio">Ninguno</p>
+                ) : (
+                  <ul>
+                    {venc[clave].map((v) => (
+                      <li key={v.clienteId}>
+                        <span className="dash-semaforo__cliente" title={v.cliente}>
+                          {v.cliente}
+                        </span>
+                        <span className="tabular">{v.dias < 0 ? `hace ${numero(-v.dias)} d` : `${numero(v.dias)} d`}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             ))}
           </div>
@@ -147,6 +173,7 @@ export function EstadisticasPanel({ hoy }: Props) {
 
       <Tarjeta
         titulo="Estaciones con aura roja"
+        ancho="completo"
         ayuda="Aura ROJO en la última visita registrada de su plano"
         filtros={
           <Filtro
@@ -161,10 +188,10 @@ export function EstadisticasPanel({ hoy }: Props) {
         {estadoAlertas ?? (
           <>
             <div className="dash-contador">
-              <b className="tabular">{rojasFiltradas.length}</b>
+              <b className="tabular">{numero(rojasFiltradas.length)}</b>
               <span>{rojasFiltradas.length === 1 ? 'estación crítica' : 'estaciones críticas'}</span>
             </div>
-            <ul className="dash-lista">
+            <ul className="dash-lista dash-lista--columnas">
               {rojasFiltradas.map(({ alerta, estacion }) => (
                 <li key={alerta.id}>
                   <span>
@@ -173,7 +200,7 @@ export function EstadisticasPanel({ hoy }: Props) {
                     </strong>{' '}
                     {estacion.planoNombre} · estación {estacion.numero}
                   </span>
-                  <span className="dash-lista__dato tabular">{alerta.fecha}</span>
+                  <span className="dash-lista__dato tabular">{fechaCorta(alerta.fecha, hoy)}</span>
                 </li>
               ))}
             </ul>
@@ -181,23 +208,6 @@ export function EstadisticasPanel({ hoy }: Props) {
         )}
       </Tarjeta>
 
-      <Tarjeta titulo="Clientes sin servicio en 90+ días" ayuda="Clientes activos en riesgo de pérdida (sin servicio desde el último o desde su alta)">
-        {estadoAlertas ??
-          (sinServicio.length === 0 ? (
-            <p className="graf-vacio">Ningún cliente activo llega a los 90 días sin servicio.</p>
-          ) : (
-            <ul className="dash-lista">
-              {sinServicio.map((a) => (
-                <li key={a.id}>
-                  <span>
-                    <strong>{a.entidad.tipo === 'CLIENTE' ? a.entidad.codigoCorto : ''}</strong> · desde {a.fecha}
-                  </span>
-                  <span className="dash-lista__dato tabular">{diasEntre(a.fecha, hoy)} días</span>
-                </li>
-              ))}
-            </ul>
-          ))}
-      </Tarjeta>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { useClientes } from '../../cliente-expediente/api/use-clientes';
 import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
 import { MENSAJE_PERIODO_INVALIDO, periodoValido, type Periodo } from '../model/periodo';
 import { periodosMensuales } from '../model/estadisticas';
+import { numero } from '../model/formato';
 import { FiltroPeriodo } from './FiltroPeriodo';
 import { BarrasHorizontales, BarrasSeries, etiquetaMes, Filtro, Tarjeta, Torta, type Serie } from './Graficos';
 
@@ -39,7 +40,7 @@ function diaMes(fecha: string): string {
   return `${fecha.slice(8, 10)}/${fecha.slice(5, 7)}`;
 }
 
-const gramos = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} g`;
+const gramos = (n: number) => `${numero(n)} g`;
 
 function Graficos({ datos }: { datos: EstadisticasDrtResponse }) {
   const { situacionActual: actual } = datos;
@@ -48,14 +49,14 @@ function Graficos({ datos }: { datos: EstadisticasDrtResponse }) {
     <div className="dash-graficos">
       <Tarjeta
         titulo="Situación actual"
-        ayuda={`Última inspección de cada sede (${actual.inspecciones}) · ${actual.puntosControl} puntos de control`}
+        ayuda={`Última inspección de cada sede (${numero(actual.inspecciones)}) · ${numero(actual.puntosControl)} puntos de control`}
       >
         <Torta
           porciones={ESTADOS.map((e) => ({ nombre: e.nombre, tono: e.tono, valor: actual[e.clave] }))}
           descripcion={`Torta de la situación actual: ${ESTADOS.map((e) => `${e.nombre} ${actual[e.clave]}`).join(', ')}`}
           vacio="Las inspecciones no registran estaciones en la planilla."
         />
-        {actual.trampasActivadas !== null ? <p className="graf-vacio">Trampas activadas: {actual.trampasActivadas}</p> : null}
+        {actual.trampasActivadas !== null ? <p className="graf-nota">Trampas activadas: {numero(actual.trampasActivadas)}</p> : null}
       </Tarjeta>
 
       <Tarjeta titulo="Últimas 5 inspecciones" ayuda="Estaciones por estado en cada inspección, de la más antigua a la más reciente">
@@ -95,7 +96,7 @@ function Graficos({ datos }: { datos: EstadisticasDrtResponse }) {
         <BarrasHorizontales
           datos={datos.porArea.map((a) => ({
             etiqueta: a.area ?? 'Sin área',
-            detalle: `${a.puntosControl} puntos · ${gramos(a.ceboConsumidoGramos)} consumidos`,
+            detalle: `${numero(a.puntosControl)} puntos · ${gramos(a.ceboConsumidoGramos)} consumidos`,
             valor: a.conConsumo,
           }))}
           vacio="Sin estaciones registradas en el período."

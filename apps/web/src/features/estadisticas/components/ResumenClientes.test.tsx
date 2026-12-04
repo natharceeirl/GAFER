@@ -52,11 +52,12 @@ describe('ResumenClientes: datos reales del API (GAF-71)', () => {
     const [kappa, sigma] = filas.slice(1);
     expect(kappa).toHaveTextContent('KAPPA');
     expect(kappa).toHaveTextContent('Kappa Energía S.A.');
-    expect(kappa).toHaveTextContent('2026-11-10');
+    expect(kappa).toHaveTextContent('10 nov 2026');
     expect(kappa).toHaveTextContent('hace 10 días');
-    expect(kappa).toHaveTextContent('2026-11-25');
+    expect(kappa).toHaveTextContent('25 nov 2026');
     expect(kappa).toHaveTextContent('en 5 días');
-    expect(kappa).toHaveTextContent('2026-12-10');
+    expect(kappa).toHaveTextContent('10 dic 2026');
+    expect(kappa).not.toHaveTextContent('2026-');
     expect(kappa).toHaveTextContent('75 %');
     expect(kappa).toHaveTextContent('3 de 4 visitas');
     expect(sigma).toHaveTextContent('Sin servicios');
@@ -76,6 +77,10 @@ describe('ResumenClientes: datos reales del API (GAF-71)', () => {
 
     fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-09-01' } });
     await waitFor(() => expect(consultasA(fetchMock, '/estadisticas/clientes/resumen').at(-1)?.get('desde')).toBe('2026-09-01'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    expect(screen.getByLabelText('Desde')).toHaveValue('2026-11-01');
+    await waitFor(() => expect(consultasA(fetchMock, '/estadisticas/clientes/resumen').at(-1)?.get('desde')).toBe('2026-11-01'));
   });
 
   it('avisa cuando no hay clientes activos', async () => {

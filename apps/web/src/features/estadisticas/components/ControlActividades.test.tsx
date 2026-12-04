@@ -45,6 +45,9 @@ describe('ControlActividades: actividad por técnico desde el API (GAF-71)', () 
     expect(filas[0]).toHaveTextContent('—');
     expect(filas[1]).toHaveTextContent('Juan Perez Gomez');
     expect(within(filas[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Juan Perez Gomez', '4', '3', '75 %', '5', '1']);
+    expect(within(filas[1]).getByRole('cell', { name: 'Juan Perez Gomez' })).toHaveAttribute('title', 'Juan Perez Gomez');
+    // El cumplimiento lleva el tono del semáforo: 75 % queda en amarillo.
+    expect(within(filas[1]).getByText('75 %').closest('.dash-cumpl')).toHaveClass('dash-cumpl--amarillo');
     expect(filas[2]).toHaveTextContent('Sin titular');
     expect(filas[2]).toHaveTextContent('0 %');
 
