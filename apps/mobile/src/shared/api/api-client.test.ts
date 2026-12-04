@@ -298,6 +298,52 @@ describe('MobileApiClient', () => {
       await expect(caido.listarPlanos('p')).rejects.toBeInstanceOf(ErrorDeConexion);
     });
   });
+  describe('Mapa Murino del técnico: crear plano, imagen y visitas', () => {
+    const PLANO = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const PROYECTO = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const plano = { id: PLANO, proyectoId: PROYECTO, nombre: 'Almacén', puntos: [], cerrado: true };
+    const cliente = (respuesta: unknown, ok = true, status = 200) => {
+      const fetchFn = vi.fn().mockResolvedValue({ ok, status, json: async () => respuesta });
+      return { fetchFn, client: new MobileApiClient('http://s', fetchFn as any) };
+    };
+
+    it('crearPlano envía el id generado en el teléfono con el token', async () => {
+      const { fetchFn, client } = cliente(plano);
+      expect(await client.crearPlano(PROYECTO, { id: PLANO, nombre: 'Almacén', puntos: [], cerrado: true }, 'jwt')).toEqual(plano);
+      const [url, init] = fetchFn.mock.calls[0];
+      expect(url).toBe(`http://s/api/mapa-murino/proyectos/${PROYECTO}/planos`);
+      expect(init.method).toBe('POST');
+      expect(init.headers.Authorization).toBe('Bearer jwt');
+      expect(JSON.parse(init.body)).toEqual({ id: PLANO, nombre: 'Almacén', puntos: [], cerrado: true });
+    });
+
+    it('solicita la subida, confirma la imagen y valida las respuestas', async () => {
+      const subida = { key: 'planos/k.jpg', uploadUrl: 'https://s3/k', expiresInSeconds: 300 };
+      const a = cliente(subida);
+      expect(await a.client.solicitarSubidaImagenPlano(PLANO, { contentType: 'image/jpeg', tamanoBytes: 10 }, 'jwt')).toEqual(subida);
+      expect(a.fetchFn.mock.calls[0][0]).toBe(`http://s/api/mapa-murino/planos/${PLANO}/imagen/subida`);
+
+      const b = cliente(null);
+      await b.client.confirmarImagenPlano(PLANO, 'planos/k.jpg', 'jwt');
+      const [url, init] = b.fetchFn.mock.calls[0];
+      expect(url).toBe(`http://s/api/mapa-murino/planos/${PLANO}/imagen`);
+      expect(init.method).toBe('PUT');
+      expect(JSON.parse(init.body)).toEqual({ key: 'planos/k.jpg' });
+
+      await expect(cliente({ key: 1 }).client.solicitarSubidaImagenPlano(PLANO, { contentType: 'image/jpeg', tamanoBytes: 1 })).rejects.toBeInstanceOf(ApiError);
+    });
+
+    it('lista visitas y obtiene el mapa de una visita validando el contrato', async () => {
+      const visitas = [{ visitaId: 'f1111111-1111-4111-8111-111111111111', fecha: '2026-11-01', estaciones: 2 }];
+      const a = cliente(visitas);
+      expect(await a.client.listarVisitasPlano(PLANO, 'jwt')).toEqual(visitas);
+      expect(a.fetchFn.mock.calls[0][0]).toBe(`http://s/api/mapa-murino/planos/${PLANO}/visitas`);
+      await expect(cliente({ x: 1 }).client.obtenerMapaVisita(PLANO, visitas[0].visitaId)).rejects.toBeInstanceOf(ApiError);
+      await expect(cliente({}, false, 401).client.listarVisitasPlano(PLANO)).rejects.toMatchObject({ statusCode: 401 });
+      const caido = new MobileApiClient('http://s', vi.fn().mockRejectedValue(new Error('x')) as any);
+      await expect(caido.crearPlano(PROYECTO, { nombre: 'A', puntos: [], cerrado: true })).rejects.toBeInstanceOf(ErrorDeConexion);
+    });
+  });
   describe('obtenerSedesActivas (GAF-113)', () => {
     it('pide las sedes con el token y valida la respuesta contra el contrato', async () => {
       const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ sedes: [] }) });

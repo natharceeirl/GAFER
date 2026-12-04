@@ -5,7 +5,7 @@
 
 import { SqliteDatabasePort } from './database-port';
 
-export const ESQUEMA_VERSION_ACTUAL = 7;
+export const ESQUEMA_VERSION_ACTUAL = 8;
 
 export interface Migracion {
   version: number;
@@ -254,6 +254,36 @@ export const MIGRACIONES: Migracion[] = [
         );
 
         ALTER TABLE files_local ADD COLUMN confirmed_at TEXT;
+      `);
+    },
+  },
+  {
+    version: 8,
+    descripcion:
+      'Mapa Murino en el teléfono: planos creados sin señal (cola de creación e imagen) y último mapa de visita por plano (colores y aura)',
+    ejecutar: async (db: SqliteDatabasePort) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS planos_locales (
+          id TEXT PRIMARY KEY,
+          proyecto_id TEXT NOT NULL,
+          nombre TEXT NOT NULL,
+          imagen_ruta TEXT NOT NULL,
+          ancho INTEGER NOT NULL DEFAULT 0,
+          alto INTEGER NOT NULL DEFAULT 0,
+          estado TEXT NOT NULL DEFAULT 'PENDIENTE_CREAR',
+          clave_subida TEXT,
+          intentos INTEGER NOT NULL DEFAULT 0,
+          ultimo_error TEXT,
+          creado_en TEXT NOT NULL,
+          actualizado_en TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_planos_locales_proyecto ON planos_locales (proyecto_id);
+
+        CREATE TABLE IF NOT EXISTS mapa_visita_cache (
+          plano_id TEXT PRIMARY KEY,
+          payload_json TEXT NOT NULL,
+          actualizado_en TEXT NOT NULL
+        );
       `);
     },
   },

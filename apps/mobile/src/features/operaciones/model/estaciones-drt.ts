@@ -10,6 +10,7 @@ import {
   PayloadEstacionSyncSchema,
   PorcentajeConsumo,
 } from '@gafer/contracts';
+import type { EstacionMapa } from './mapa-estaciones';
 
 /**
  * Porcentajes de consumo de cebo válidos en pasos de 25 (§5.1, GAF-35).
@@ -488,7 +489,7 @@ export function erroresPorCampoEstacion(
  *   del servidor calcule la transición a partir del historial de la estación.
  */
 export function construirPayloadEstacionSync(
-  est: ItemEstacionPlanilla,
+  est: EstacionMapa,
   esPrimeraVisita = false,
 ): PayloadEstacionSync {
   const esInstalacion = est.esInstalacion ?? esPrimeraVisita;
@@ -509,14 +510,36 @@ export function construirPayloadEstacionSync(
     vencimiento: est.vencimiento,
     estadoFisico: est.estadoFisico,
     esInstalacion,
-    // Mapa Murino: solo lo que el técnico declaró (planoId, posición, tipo de estación, retiro).
+    // Mapa Murino: solo lo que el técnico declaró (plano, lugar sobre la imagen, tipo de estación, retiro).
+    // La posición en la cuadrícula la deriva el servidor desde `posicionEnImagen`: ya no se envía X/Y manual.
     ...(est.planoId ? { planoId: est.planoId } : {}),
-    ...(est.posicion ? { posicion: est.posicion } : {}),
+    ...(est.estacionId ? { estacionId: est.estacionId } : {}),
+    ...(est.posicionEnImagen ? { posicionEnImagen: est.posicionEnImagen } : {}),
     ...(est.tipoEstacion ? { tipoEstacion: est.tipoEstacion } : {}),
     ...(est.retirada ? { retirada: true } : {}),
     colorIcono,
     ...(esInstalacion ? { colorAura: 'SIN_COLOR' as const } : {}),
     observaciones: est.observaciones ?? '',
+  });
+}
+
+/**
+ * El acta se valida contra el contrato DRT, que no conoce los campos del mapa y los descarta. Esta función devuelve
+ * a cada estación validada lo que el técnico ubicó (`estacionId`, `posicionEnImagen`, `reubicada`) según el borrador.
+ */
+export function restaurarCamposMapa(
+  validadas: readonly ItemEstacionPlanilla[],
+  originales: readonly ItemEstacionPlanilla[],
+): EstacionMapa[] {
+  const porNumero = new Map(originales.map((e) => [e.numero, e as EstacionMapa]));
+  return validadas.map((est) => {
+    const o = porNumero.get(est.numero);
+    return {
+      ...est,
+      ...(o?.estacionId ? { estacionId: o.estacionId } : {}),
+      ...(o?.posicionEnImagen ? { posicionEnImagen: o.posicionEnImagen } : {}),
+      ...(o?.reubicada ? { reubicada: true } : {}),
+    };
   });
 }
 

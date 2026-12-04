@@ -1,0 +1,200 @@
+import { describe, it, expect } from 'vitest';
+import type { ImagenDelPlano, ItemEstacionPlanilla, MapaVisita } from '@gafer/contracts';
+import { OperacionSyncSchema, PayloadEstacionSyncSchema } from '@gafer/contracts';
+import { crearEstacionDrt, construirPayloadEstacionSync, restaurarCamposMapa } from './estaciones-drt';
+import {
+  construirEstacionesServidor,
+  construirMarcadores,
+  estacionIdPorNumero,
+  estacionesServidorFaltantes,
+  resolverColorIcono,
+  siguienteNumeroLibre,
+  ubicarEstacion,
+  type EstacionMapa,
+} from './mapa-estaciones';
+
+const PLANO = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const OTRO_PLANO = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const E1 = 'e1111111-1111-4111-8111-111111111111';
+const E2 = 'e2222222-2222-4222-8222-222222222222';
+const VISITA = 'f1111111-1111-4111-8111-111111111111';
+
+const imagen: ImagenDelPlano = {
+  version: 2,
+  url: 'https://s3/img',
+  contentType: 'image/jpeg',
+  vigenteDesde: '2026-11-01',
+  ubicaciones: [
+    { estacionId: E1, posicion: { x: 0.2, y: 0.3 } },
+    { estacionId: E2, posicion: { x: 0.8, y: 0.6 } },
+  ],
+};
+
+function mapaVisita(): MapaVisita {
+  const hist = { fecha: '2026-11-01', huboConsumo: false, porcentajeConsumo: 0, consumoGramos: 0 };
+  const base = { posicion: { x: 0, y: 0 }, reubicadaDesde: null, instaladaEnVisita: false, reubicaciones: [], historial: [], consumosSeguidos: 0 };
+  void hist;
+  return {
+    planoId: PLANO,
+    visitaId: VISITA,
+    fecha: '2026-11-01',
+    estaciones: [
+      { ...base, estacion: { id: E2, numero: 2, tipoEstacion: 'TRAMPA_MECANICA', colorIcono: 'VERDE', colorAura: 'NARANJA' } },
+      { ...base, estacion: { id: E1, numero: 1, tipoEstacion: 'CEBO_RATICIDA', colorIcono: 'ROJO', colorAura: 'ROJO' } },
+    ],
+    resumen: { estaciones: 2, circulos: 1, cuadrados: 1, icono: {}, aura: {}, desde: '2026-11-01', hasta: '2026-11-01' },
+    irradiacion: [],
+    imagen: null,
+  } as MapaVisita;
+}
+
+const servidor = construirEstacionesServidor(mapaVisita(), imagen);
+
+function est(numero: number, extra: Partial<EstacionMapa> = {}): EstacionMapa {
+  return {
+    ...crearEstacionDrt(numero, {
+      tipoCebo: 'BLOQUE_10G',
+      cantidadGramos: 20,
+      lote: 'L-1',
+      vencimiento: '2027-01-01',
+      estadoFisico: 'BUENAS_CONDICIONES',
+    }),
+    ...extra,
+  };
+}
+
+describe('estaciones del servidor por número', () => {
+  it('une la última visita con las ubicaciones de la imagen y mapea número a estacionId', () => {
+    expect(servidor.map((s) => [s.numero, s.estacionId, s.posicion])).toEqual([
+      [1, E1, { x: 0.2, y: 0.3 }],
+      [2, E2, { x: 0.8, y: 0.6 }],
+    ]);
+    expect(estacionIdPorNumero(2, servidor)).toBe(E2);
+    expect(estacionIdPorNumero(9, servidor)).toBeUndefined();
+  });
+
+  it('sin visitas no hay estaciones del servidor', () => {
+    expect(construirEstacionesServidor(null, imagen)).toEqual([]);
+  });
+});
+
+describe('color del ícono: lo registrado hoy manda sobre el servidor', () => {
+  const s1 = servidor[0]; // servidor: ROJO
+  const s2 = servidor[1]; // servidor: VERDE
+
+  it('sin datos del borrador usa el color del servidor, y VERDE si tampoco hay', () => {
+    expect(resolverColorIcono(undefined, s1)).toBe('ROJO');
+    expect(resolverColorIcono(undefined, s2)).toBe('VERDE');
+    expect(resolverColorIcono(undefined, undefined)).toBe('VERDE');
+  });
+
+  it('un consumo del borrador pasa a ROJO aunque el servidor tuviera VERDE', () => {
+    const conConsumo = { ...est(2), estado: 'CON_CONSUMO' as const, huboConsumo: true, porcentajeConsumo: 50 as const };
+    expect(resolverColorIcono(conConsumo, s2)).toBe('ROJO');
+  });
+
+  it('una inspección sin consumo en el borrador pasa a VERDE aunque el servidor tuviera ROJO', () => {
+    expect(resolverColorIcono(est(1), s1)).toBe('VERDE');
+  });
+
+  it('una estación recién abierta (sin estado físico) conserva el color del servidor', () => {
+    const sinInspeccionar: ItemEstacionPlanilla = crearEstacionDrt(1);
+    expect(resolverColorIcono(sinInspeccionar, s1)).toBe('ROJO');
+  });
+});
+
+describe('ubicar y reubicar', () => {
+  it('ubicar una estación enlaza el estacionId del servidor por número y no la marca reubicada si no se movió', () => {
+    const r = ubicarEstacion(est(1), PLANO, { x: 0.2, y: 0.3 }, servidor);
+    expect(r).toMatchObject({ planoId: PLANO, estacionId: E1, posicionEnImagen: { x: 0.2, y: 0.3 } });
+    expect(r.reubicada).toBeUndefined();
+  });
+
+  it('moverla respecto a su posición del servidor la marca reubicada; devolverla la desmarca', () => {
+    const movida = ubicarEstacion(est(1), PLANO, { x: 0.5, y: 0.5 }, servidor);
+    expect(movida.reubicada).toBe(true);
+    const devuelta = ubicarEstacion(movida, PLANO, { x: 0.2, y: 0.3 }, servidor);
+    expect(devuelta.reubicada).toBeUndefined();
+  });
+
+  it('una estación nueva (sin equivalente en el servidor) nunca es reubicada y no lleva estacionId', () => {
+    const r = ubicarEstacion(est(7), PLANO, { x: 0.9, y: 0.1 }, servidor);
+    expect(r.reubicada).toBeUndefined();
+    expect(r.estacionId).toBeUndefined();
+  });
+});
+
+describe('marcadores del plano', () => {
+  it('dibuja las del servidor, toma las del borrador por número y deja sin ubicar las nuevas', () => {
+    const borrador: EstacionMapa[] = [est(1), est(3), est(4, { planoId: PLANO, posicionEnImagen: { x: 0.9, y: 0.9 }, tipoEstacion: 'TRAMPA_MECANICA' })];
+    const { marcadores, sinUbicar } = construirMarcadores(PLANO, borrador, servidor);
+    expect(marcadores.map((m) => m.numero)).toEqual([1, 2, 4]);
+    expect(sinUbicar).toEqual([3]);
+    const m1 = marcadores.find((m) => m.numero === 1)!;
+    expect(m1).toMatchObject({ enBorrador: true, colorIcono: 'VERDE', colorAura: 'ROJO', tipoEstacion: 'CEBO_RATICIDA' });
+    const m2 = marcadores.find((m) => m.numero === 2)!;
+    expect(m2).toMatchObject({ enBorrador: false, colorIcono: 'VERDE', colorAura: 'NARANJA', tipoEstacion: 'TRAMPA_MECANICA' });
+    expect(marcadores.find((m) => m.numero === 4)).toMatchObject({ colorAura: 'SIN_COLOR', posicion: { x: 0.9, y: 0.9 } });
+  });
+
+  it('las estaciones de otro plano no aparecen', () => {
+    const borrador = [est(5, { planoId: OTRO_PLANO, posicionEnImagen: { x: 0.1, y: 0.1 } })];
+    const { marcadores, sinUbicar } = construirMarcadores(PLANO, borrador, servidor);
+    expect(marcadores.map((m) => m.numero)).toEqual([1, 2]);
+    expect(sinUbicar).toEqual([]);
+  });
+
+  it('la posición del borrador manda sobre la del servidor (estación movida)', () => {
+    const movida = ubicarEstacion(est(1), PLANO, { x: 0.6, y: 0.6 }, servidor);
+    const { marcadores } = construirMarcadores(PLANO, [movida], servidor);
+    expect(marcadores.find((m) => m.numero === 1)).toMatchObject({ posicion: { x: 0.6, y: 0.6 }, reubicada: true });
+  });
+
+  it('siguiente número libre (1..100) no choca con borrador ni servidor, y se agota en 100', () => {
+    expect(siguienteNumeroLibre([est(3)], servidor)).toBe(4);
+    const lleno = Array.from({ length: 100 }, (_, i) => est(i + 1));
+    expect(siguienteNumeroLibre(lleno, [])).toBeNull();
+  });
+
+  it('las del servidor que faltan en el borrador se pueden traer a la visita', () => {
+    expect(estacionesServidorFaltantes(PLANO, [est(1)], servidor).map((s) => s.numero)).toEqual([2]);
+  });
+});
+
+describe('payload REGISTRO_ESTACION con el mapa', () => {
+  it('envía planoId + posicionEnImagen (+ estacionId) y NO envía X/Y manual', () => {
+    const ubicada = ubicarEstacion(est(1, { posicion: { x: 120, y: 80 } }), PLANO, { x: 0.5, y: 0.25 }, servidor);
+    const payload = construirPayloadEstacionSync(ubicada);
+    expect(payload).toMatchObject({ planoId: PLANO, estacionId: E1, posicionEnImagen: { x: 0.5, y: 0.25 }, numeroEstacion: 1 });
+    expect(payload).not.toHaveProperty('posicion');
+    expect(PayloadEstacionSyncSchema.safeParse(payload).success).toBe(true);
+  });
+
+  it('una estación nueva instalada desde el mapa envía tipoEstacion; una existente no lo necesita', () => {
+    const nueva = { ...est(7, { esInstalacion: true, tipoEstacion: 'TRAMPA_MECANICA' }), planoId: PLANO, posicionEnImagen: { x: 0.1, y: 0.9 } };
+    expect(construirPayloadEstacionSync(nueva, true)).toMatchObject({ tipoEstacion: 'TRAMPA_MECANICA', planoId: PLANO, esInstalacion: true });
+    const existente = ubicarEstacion(est(2), PLANO, { x: 0.8, y: 0.6 }, servidor);
+    expect(construirPayloadEstacionSync(existente)).not.toHaveProperty('tipoEstacion');
+  });
+
+  it('el consumo del borrador define colorIcono ROJO en el payload', () => {
+    const conConsumo = { ...est(2), estado: 'CON_CONSUMO' as const, huboConsumo: true, porcentajeConsumo: 25 as const, consumoGramos: 5 };
+    expect(construirPayloadEstacionSync(conConsumo)).toMatchObject({ huboConsumo: true, colorIcono: 'ROJO' });
+  });
+
+  it('restaurarCamposMapa devuelve a las estaciones validadas lo que el contrato DRT descartó', () => {
+    const original = ubicarEstacion(est(1), PLANO, { x: 0.5, y: 0.5 }, servidor);
+    const { posicionEnImagen: _p, estacionId: _e, reubicada: _r, ...validada } = original;
+    const [r] = restaurarCamposMapa([validada], [original]);
+    expect(r).toMatchObject({ estacionId: E1, posicionEnImagen: { x: 0.5, y: 0.5 }, reubicada: true });
+    const op = OperacionSyncSchema.parse({
+      operationId: 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001',
+      tipo: 'REGISTRO_ESTACION',
+      agregadoId: VISITA,
+      actorId: 'aaaaaaaa-aaaa-4aaa-8aaa-000000000002',
+      clienteTimestamp: '2026-11-30T10:00:00.000Z',
+      payload: construirPayloadEstacionSync(r) as unknown as Record<string, unknown>,
+    });
+    expect((op.payload as { posicionEnImagen?: unknown }).posicionEnImagen).toEqual({ x: 0.5, y: 0.5 });
+  });
+});

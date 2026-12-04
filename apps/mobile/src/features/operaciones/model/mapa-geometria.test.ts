@@ -1,0 +1,86 @@
+import { describe, it, expect } from 'vitest';
+import {
+  ajustarImagen,
+  estacionTocada,
+  limitarVista,
+  normalizadoAPantalla,
+  pantallaANormalizado,
+  tocaImagen,
+  zoomEnPunto,
+  ESCALA_MAX,
+  VISTA_INICIAL,
+  type VistaMapa,
+} from './mapa-geometria';
+
+// Visor 400x300 con una imagen 1000x500: se ajusta a 400x200, centrada (y = 50).
+const RECT = ajustarImagen(400, 300, 1000, 500);
+
+describe('geometría del plano', () => {
+  it('ajusta la imagen sin recortar y centrada', () => {
+    expect(RECT).toEqual({ x: 0, y: 50, ancho: 400, alto: 200 });
+    expect(ajustarImagen(300, 400, 1000, 500)).toEqual({ x: 0, y: 400 / 2 - 75, ancho: 300, alto: 150 });
+  });
+
+  it('normaliza un toque a 0..1 sobre la imagen sin zoom', () => {
+    expect(pantallaANormalizado(200, 150, VISTA_INICIAL, RECT)).toEqual({ x: 0.5, y: 0.5 });
+    expect(pantallaANormalizado(100, 100, VISTA_INICIAL, RECT)).toEqual({ x: 0.25, y: 0.25 });
+  });
+
+  it('la misma posición normalizada se obtiene con cualquier zoom y desplazamiento', () => {
+    const objetivo = { x: 0.3, y: 0.7 };
+    const vistas: VistaMapa[] = [
+      VISTA_INICIAL,
+      { escala: 2, tx: -120, ty: -30 },
+      { escala: 4.5, tx: -900, ty: -400 },
+      { escala: 1.3, tx: -20, ty: 0 },
+    ];
+    for (const vista of vistas) {
+      const p = normalizadoAPantalla(objetivo, vista, RECT);
+      const n = pantallaANormalizado(p.x, p.y, vista, RECT);
+      expect(n.x).toBeCloseTo(objetivo.x, 10);
+      expect(n.y).toBeCloseTo(objetivo.y, 10);
+    }
+  });
+
+  it('un toque fuera de la imagen se recorta a 0..1 y no cuenta como toque sobre ella', () => {
+    expect(pantallaANormalizado(-50, 10, VISTA_INICIAL, RECT)).toEqual({ x: 0, y: 0 });
+    expect(pantallaANormalizado(900, 900, VISTA_INICIAL, RECT)).toEqual({ x: 1, y: 1 });
+    expect(tocaImagen(200, 10, VISTA_INICIAL, RECT)).toBe(false);
+    expect(tocaImagen(200, 120, VISTA_INICIAL, RECT)).toBe(true);
+  });
+
+  it('el arrastre tampoco sale de la imagen aunque el dedo salga del visor con zoom', () => {
+    const vista = { escala: 3, tx: -400, ty: -150 };
+    const n = pantallaANormalizado(5000, -5000, vista, RECT);
+    expect(n).toEqual({ x: 1, y: 0 });
+  });
+
+  it('detecta la estación más cercana dentro de 22 pt en pantalla, sea cual sea el zoom', () => {
+    const marcadores = [
+      { numero: 1, posicion: { x: 0.5, y: 0.5 } },
+      { numero: 2, posicion: { x: 0.52, y: 0.5 } },
+    ];
+    expect(estacionTocada(200, 150, marcadores, VISTA_INICIAL, RECT)).toBe(1);
+    expect(estacionTocada(215, 150, marcadores, VISTA_INICIAL, RECT)).toBe(2);
+    expect(estacionTocada(300, 150, marcadores, VISTA_INICIAL, RECT)).toBeNull();
+    // Con 4x de zoom la estación 1 queda en otro lugar de la pantalla y se toca allí.
+    const vista = { escala: 4, tx: -600, ty: -400 };
+    const p = normalizadoAPantalla({ x: 0.5, y: 0.5 }, vista, RECT);
+    expect(estacionTocada(p.x + 10, p.y - 10, marcadores, vista, RECT)).toBe(1);
+  });
+
+  it('limita zoom y desplazamiento', () => {
+    expect(limitarVista({ escala: 20, tx: 50, ty: 50 }, 400, 300)).toEqual({ escala: ESCALA_MAX, tx: 0, ty: 0 });
+    expect(limitarVista({ escala: 0.2, tx: -500, ty: -500 }, 400, 300)).toEqual(VISTA_INICIAL);
+    const v = limitarVista({ escala: 2, tx: -9999, ty: -9999 }, 400, 300);
+    expect(v).toEqual({ escala: 2, tx: -400, ty: -300 });
+  });
+
+  it('el zoom en un punto mantiene fijo lo que hay bajo los dedos', () => {
+    const antes = pantallaANormalizado(120, 90, VISTA_INICIAL, RECT);
+    const vista = zoomEnPunto(VISTA_INICIAL, 3, 120, 90);
+    const despues = pantallaANormalizado(120, 90, vista, RECT);
+    expect(despues.x).toBeCloseTo(antes.x, 10);
+    expect(despues.y).toBeCloseTo(antes.y, 10);
+  });
+});

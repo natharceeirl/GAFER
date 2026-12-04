@@ -4,6 +4,7 @@ import { MobileApiClient, obtenerBaseUrl } from '../../../shared/api/api-client'
 import { obtenerFilesystem } from '../../../shared/storage/filesystem';
 import { ArchivosLocalRepository } from './archivos-local.repository';
 import { EnviosServicioRepository } from './envios-servicio.repository';
+import { PlanosLocalesRepository } from './planos-locales.repository';
 import {
   sincronizarPendientes,
   type DepsSincronizador,
@@ -36,6 +37,7 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
         outbox,
         archivos: deps?.archivos ?? new ArchivosLocalRepository(),
         envios: deps?.envios ?? new EnviosServicioRepository(),
+        planosLocales: deps?.planosLocales ?? new PlanosLocalesRepository(),
         fs: deps?.fs ?? obtenerFilesystem(),
         apiUrl: deps?.apiUrl ?? obtenerBaseUrl(),
         token,

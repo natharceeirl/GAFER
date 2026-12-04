@@ -1,0 +1,199 @@
+import type {
+  ColorAura,
+  ColorIcono,
+  ImagenDelPlano,
+  ItemEstacionPlanilla,
+  MapaVisita,
+  PosicionEnImagen,
+  TipoEstacion,
+} from '@gafer/contracts';
+import { LIMITES_MAPA } from '@gafer/contracts';
+
+/**
+ * Estación del borrador con lo que el mapa agrega: dónde quedó sobre la imagen del plano (0 a 1), el id que el
+ * servidor le dio (si ya existe en el plano) y si el técnico la movió respecto a su posición anterior.
+ * Estos campos no forman parte del acta DRT: solo viajan en el envío `REGISTRO_ESTACION`.
+ */
+export type EstacionMapa = ItemEstacionPlanilla & {
+  estacionId?: string;
+  posicionEnImagen?: PosicionEnImagen;
+  reubicada?: boolean;
+};
+
+/** Estación conocida por el servidor en un plano, con su posición sobre la imagen vigente. */
+export interface EstacionServidor {
+  estacionId: string;
+  numero: number;
+  tipoEstacion: TipoEstacion;
+  colorIcono: ColorIcono;
+  colorAura: ColorAura;
+  posicion: PosicionEnImagen | null;
+}
+
+export interface MarcadorMapa {
+  numero: number;
+  tipoEstacion: TipoEstacion;
+  posicion: PosicionEnImagen;
+  colorIcono: ColorIcono;
+  colorAura: ColorAura;
+  /** true si la estación ya está en el borrador de esta visita. */
+  enBorrador: boolean;
+  reubicada: boolean;
+}
+
+/** Cambio menor a esto (0 a 1) no cuenta como mover la estación (evita marcar por un toque tembloroso). */
+export const UMBRAL_REUBICACION = 0.003;
+
+/**
+ * Estaciones del plano según su último mapa de visita. La posición sale de las ubicaciones de la imagen vigente
+ * (`imagen.ubicaciones`), que enlaza cada `estacionId` con su lugar 0..1; sin ubicación la estación no se dibuja.
+ */
+export function construirEstacionesServidor(
+  mapa: MapaVisita | null | undefined,
+  imagen: ImagenDelPlano | null | undefined,
+): EstacionServidor[] {
+  if (!mapa) return [];
+  const ubicaciones = new Map<string, PosicionEnImagen>();
+  for (const u of (imagen ?? mapa.imagen)?.ubicaciones ?? []) ubicaciones.set(u.estacionId, u.posicion);
+  return mapa.estaciones
+    .map((e) => ({
+      estacionId: e.estacion.id,
+      numero: e.estacion.numero,
+      tipoEstacion: e.estacion.tipoEstacion,
+      colorIcono: e.estacion.colorIcono,
+      colorAura: e.estacion.colorAura,
+      posicion: ubicaciones.get(e.estacion.id) ?? null,
+    }))
+    .sort((a, b) => a.numero - b.numero);
+}
+
+/** Estación del servidor con ese número dentro del plano (el número es único por plano). */
+export function estacionIdPorNumero(numero: number, servidor: readonly EstacionServidor[]): string | undefined {
+  return servidor.find((s) => s.numero === numero)?.estacionId;
+}
+
+/**
+ * Color del ícono: lo registrado hoy manda sobre lo del servidor.
+ * - Con consumo en el borrador: ROJO. Con inspección completa sin consumo: VERDE.
+ * - Sin datos de la visita actual (o recién abierta): el último color del servidor; sin él, VERDE.
+ */
+export function resolverColorIcono(borrador: ItemEstacionPlanilla | undefined, servidor: EstacionServidor | undefined): ColorIcono {
+  if (borrador) {
+    if (borrador.huboConsumo || borrador.estado === 'CON_CONSUMO') return 'ROJO';
+    const inspeccionado = borrador.estado === 'SIN_ACTIVIDAD' && borrador.estadoFisico !== undefined && !borrador.esInstalacion;
+    if (inspeccionado) return 'VERDE';
+    if (borrador.esInstalacion) return 'VERDE';
+  }
+  return servidor?.colorIcono ?? 'VERDE';
+}
+
+function seMovio(a: PosicionEnImagen, b: PosicionEnImagen): boolean {
+  return Math.hypot(a.x - b.x, a.y - b.y) > UMBRAL_REUBICACION;
+}
+
+/**
+ * Pone la estación en una posición del plano. Si el servidor ya la tenía ubicada en este plano y ahora queda en
+ * otro lugar, se marca como reubicada; si vuelve a su lugar original, se desmarca. Enlaza el `estacionId` por número.
+ */
+export function ubicarEstacion(
+  est: EstacionMapa,
+  planoId: string,
+  posicion: PosicionEnImagen,
+  servidor: readonly EstacionServidor[],
+): EstacionMapa {
+  const previa = servidor.find((s) => s.numero === est.numero);
+  const reubicada = Boolean(previa?.posicion && seMovio(previa.posicion, posicion));
+  const { reubicada: _r, estacionId: _e, ...resto } = est;
+  return {
+    ...resto,
+    planoId,
+    posicionEnImagen: posicion,
+    ...(previa ? { estacionId: previa.estacionId } : {}),
+    ...(reubicada ? { reubicada: true } : {}),
+  };
+}
+
+/**
+ * Marcadores del plano: estaciones del borrador ubicadas en él, más las del servidor que el borrador todavía no
+ * ubicó (se dibujan en su lugar anterior; tocarlas las suma al borrador). Las estaciones del borrador sin ubicar y
+ * sin equivalente en el servidor quedan en `sinUbicar`, listas para colocarse con un toque.
+ */
+export function construirMarcadores(
+  planoId: string,
+  borrador: readonly EstacionMapa[],
+  servidor: readonly EstacionServidor[],
+): { marcadores: MarcadorMapa[]; sinUbicar: number[] } {
+  const marcadores: MarcadorMapa[] = [];
+  const numerosDibujados = new Set<number>();
+  const porNumeroServidor = new Map(servidor.map((s) => [s.numero, s]));
+
+  for (const est of borrador) {
+    if (est.planoId !== planoId || !est.posicionEnImagen) continue;
+    const s = porNumeroServidor.get(est.numero);
+    marcadores.push({
+      numero: est.numero,
+      tipoEstacion: est.tipoEstacion ?? s?.tipoEstacion ?? 'CEBO_RATICIDA',
+      posicion: est.posicionEnImagen,
+      colorIcono: resolverColorIcono(est, s),
+      colorAura: s?.colorAura ?? 'SIN_COLOR',
+      enBorrador: true,
+      reubicada: Boolean(est.reubicada),
+    });
+    numerosDibujados.add(est.numero);
+  }
+
+  const sinUbicar: number[] = [];
+  for (const est of borrador) {
+    if (numerosDibujados.has(est.numero)) continue;
+    if (est.planoId && est.planoId !== planoId) continue;
+    const s = porNumeroServidor.get(est.numero);
+    if (s?.posicion) {
+      marcadores.push({
+        numero: est.numero,
+        tipoEstacion: est.tipoEstacion ?? s.tipoEstacion,
+        posicion: s.posicion,
+        colorIcono: resolverColorIcono(est, s),
+        colorAura: s.colorAura,
+        enBorrador: true,
+        reubicada: false,
+      });
+      numerosDibujados.add(est.numero);
+    } else if (!est.posicionEnImagen) {
+      sinUbicar.push(est.numero);
+    }
+  }
+
+  for (const s of servidor) {
+    if (numerosDibujados.has(s.numero) || !s.posicion) continue;
+    marcadores.push({
+      numero: s.numero,
+      tipoEstacion: s.tipoEstacion,
+      posicion: s.posicion,
+      colorIcono: s.colorIcono,
+      colorAura: s.colorAura,
+      enBorrador: false,
+      reubicada: false,
+    });
+  }
+
+  marcadores.sort((a, b) => a.numero - b.numero);
+  sinUbicar.sort((a, b) => a - b);
+  return { marcadores, sinUbicar };
+}
+
+/** Siguiente número libre (1 a 100) sin chocar con el borrador ni con las estaciones del plano; null si no hay. */
+export function siguienteNumeroLibre(borrador: readonly EstacionMapa[], servidor: readonly EstacionServidor[]): number | null {
+  const usados = new Set<number>([...borrador.map((e) => e.numero), ...servidor.map((s) => s.numero)]);
+  for (let n = 1; n <= LIMITES_MAPA.estacionesPorPlano; n++) if (!usados.has(n)) return n;
+  return null;
+}
+
+/** Estaciones del plano en el servidor que el borrador de esta visita aún no incluye. */
+export function estacionesServidorFaltantes(
+  planoId: string,
+  borrador: readonly EstacionMapa[],
+  servidor: readonly EstacionServidor[],
+): EstacionServidor[] {
+  const numeros = new Set(borrador.filter((e) => !e.planoId || e.planoId === planoId).map((e) => e.numero));
+  return servidor.filter((s) => !numeros.has(s.numero));
+}

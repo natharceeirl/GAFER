@@ -21,7 +21,7 @@ import {
   fusionarActasColaborativas,
   verificarBloqueoInspeccion,
 } from './trabajo-colaborativo';
-import { construirPayloadEstacionSync } from './estaciones-drt';
+import { construirPayloadEstacionSync, restaurarCamposMapa } from './estaciones-drt';
 import {
   aCerrarInspeccionPayload,
   AVISO_INSUMOS_NO_REGISTRADOS,
@@ -744,7 +744,7 @@ export class BorradorRepository {
 
     const operacionesEstaciones: OperacionSync[] = [];
     if (opciones?.encolarEstacionesIndividuales && actaCerrada.planillaEstaciones.length > 0) {
-      for (const est of actaCerrada.planillaEstaciones) {
+      for (const est of restaurarCamposMapa(actaCerrada.planillaEstaciones, acta.planillaEstaciones ?? [])) {
         const estOpId = generarUuid();
         const payloadEstacion = construirPayloadEstacionSync(est, Boolean(actaCerrada.primeraVisita));
         const opEstacion: OperacionSync = OperacionSyncSchema.parse({
@@ -847,7 +847,7 @@ export class BorradorRepository {
 
     const operacionesEstaciones: OperacionSync[] = [];
     if (opciones?.encolarEstacionesIndividuales && actaCerrada.planillaEstaciones.length > 0) {
-      for (const est of actaCerrada.planillaEstaciones) {
+      for (const est of restaurarCamposMapa(actaCerrada.planillaEstaciones, acta.planillaEstaciones ?? [])) {
         const estOpId = generarUuid();
         const payloadEstacion = construirPayloadEstacionSync(est, Boolean(actaCerrada.primeraVisita));
         const opEstacion: OperacionSync = OperacionSyncSchema.parse({

@@ -5,8 +5,16 @@ import {
   LoginRequest,
   SedesActivasResponse,
   SedesActivasResponseSchema,
+  CrearPlano,
+  MapaVisita,
+  MapaVisitaSchema,
   Plano,
   PlanoSchema,
+  SolicitarSubidaImagenPlano,
+  SubidaImagenPlano,
+  SubidaImagenPlanoSchema,
+  VisitaDelPlano,
+  VisitaDelPlanoSchema,
   LoginResponse,
   LoginResponseSchema,
   ResumenServicioTecnico,
@@ -442,6 +450,115 @@ export class MobileApiClient {
     }
     const parsed = PlanoSchema.array().safeParse(await response.json());
     if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al cargar los planos', 502);
+    return parsed.data;
+  }
+
+  /** Llamada JSON del Mapa Murino con token, tiempo de espera y errores en español. Devuelve el cuerpo ya leído (o null). */
+  private async llamarMapa(
+    ruta: string,
+    init: { method: 'GET' | 'POST' | 'PUT'; body?: unknown },
+    token: string | undefined,
+    accion: string,
+  ): Promise<unknown> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
+    let response: Response;
+    try {
+      response = await this.fetchFn(`${this.activeBaseUrl}${ruta}`, {
+        method: init.method,
+        headers,
+        ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+        signal: controller.signal as any,
+      });
+    } catch {
+      throw new ErrorDeConexion(`No se pudo conectar para ${accion} en ${this.activeBaseUrl}`);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+    if (!response.ok) {
+      if (response.status === 401) throw new SesionVencidaError();
+      let errorData: any = null;
+      try {
+        errorData = await response.json();
+      } catch {
+        // sin cuerpo JSON
+      }
+      throw new ApiError(errorData?.message || `Error al ${accion} (${response.status})`, response.status, errorData);
+    }
+    try {
+      return await response.json();
+    } catch {
+      return null;
+    }
+  }
+
+  /** Crea el plano del proyecto con el id generado en el teléfono; reenviar el mismo id y nombre devuelve el existente. */
+  async crearPlano(proyectoId: string, datos: CrearPlano, token?: string): Promise<Plano> {
+    const cuerpo = await this.llamarMapa(
+      `/api/mapa-murino/proyectos/${encodeURIComponent(proyectoId)}/planos`,
+      { method: 'POST', body: datos },
+      token,
+      'crear el plano',
+    );
+    const parsed = PlanoSchema.safeParse(cuerpo);
+    if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al crear el plano', 502);
+    return parsed.data;
+  }
+
+  /** Pide la URL prefirmada para subir la imagen del plano (el servidor elige la clave). */
+  async solicitarSubidaImagenPlano(
+    planoId: string,
+    datos: SolicitarSubidaImagenPlano,
+    token?: string,
+  ): Promise<SubidaImagenPlano> {
+    const cuerpo = await this.llamarMapa(
+      `/api/mapa-murino/planos/${encodeURIComponent(planoId)}/imagen/subida`,
+      { method: 'POST', body: datos },
+      token,
+      'pedir la subida de la imagen del plano',
+    );
+    const parsed = SubidaImagenPlanoSchema.safeParse(cuerpo);
+    if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al pedir la subida de la imagen', 502);
+    return parsed.data;
+  }
+
+  /** Confirma la imagen ya subida como imagen vigente del plano (idempotente). */
+  async confirmarImagenPlano(planoId: string, key: string, token?: string): Promise<void> {
+    await this.llamarMapa(
+      `/api/mapa-murino/planos/${encodeURIComponent(planoId)}/imagen`,
+      { method: 'PUT', body: { key } },
+      token,
+      'confirmar la imagen del plano',
+    );
+  }
+
+  /** Visitas con mapa de un plano, de la más antigua a la más reciente. */
+  async listarVisitasPlano(planoId: string, token?: string): Promise<VisitaDelPlano[]> {
+    const cuerpo = await this.llamarMapa(
+      `/api/mapa-murino/planos/${encodeURIComponent(planoId)}/visitas`,
+      { method: 'GET' },
+      token,
+      'cargar las visitas del plano',
+    );
+    const parsed = VisitaDelPlanoSchema.array().safeParse(cuerpo);
+    if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al cargar las visitas del plano', 502);
+    return parsed.data;
+  }
+
+  /** Mapa del plano tal como quedó al cierre de una visita (estaciones con colores de ícono y aura). */
+  async obtenerMapaVisita(planoId: string, visitaId: string, token?: string): Promise<MapaVisita> {
+    const cuerpo = await this.llamarMapa(
+      `/api/mapa-murino/planos/${encodeURIComponent(planoId)}/visitas/${encodeURIComponent(visitaId)}`,
+      { method: 'GET' },
+      token,
+      'cargar el mapa de la visita',
+    );
+    const parsed = MapaVisitaSchema.safeParse(cuerpo);
+    if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al cargar el mapa de la visita', 502);
     return parsed.data;
   }
 

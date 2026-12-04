@@ -542,15 +542,25 @@ describe('Estaciones DRT (§5.1, GAF-35)', () => {
   describe('campos del Mapa Murino en el sync (GAF-62)', () => {
     const PLANO = 'b1111111-1111-4111-8111-111111111111';
 
-    it('envía planoId, posición, tipo de estación y retiro solo cuando el técnico los declaró', () => {
-      const completa = construirPayloadEstacionSync(
-        estacionCompleta(1, { planoId: PLANO, posicion: { x: 120, y: 80 }, tipoEstacion: 'TRAMPA_MECANICA', retirada: true }),
-      );
-      expect(completa).toMatchObject({ planoId: PLANO, posicion: { x: 120, y: 80 }, tipoEstacion: 'TRAMPA_MECANICA', retirada: true });
+    it('envía planoId, posicionEnImagen, tipo de estación y retiro solo cuando el técnico los declaró, sin X/Y manual', () => {
+      const completa = construirPayloadEstacionSync({
+        ...estacionCompleta(1, { planoId: PLANO, posicion: { x: 120, y: 80 }, tipoEstacion: 'TRAMPA_MECANICA', retirada: true }),
+        posicionEnImagen: { x: 0.25, y: 0.75 },
+        estacionId: 'c2222222-2222-4222-8222-222222222222',
+      });
+      expect(completa).toMatchObject({
+        planoId: PLANO,
+        posicionEnImagen: { x: 0.25, y: 0.75 },
+        estacionId: 'c2222222-2222-4222-8222-222222222222',
+        tipoEstacion: 'TRAMPA_MECANICA',
+        retirada: true,
+      });
+      // El servidor deriva la posición de cuadrícula: la X/Y manual del borrador ya no se envía.
+      expect(completa).not.toHaveProperty('posicion');
       expect(PayloadEstacionSyncSchema.safeParse(completa).success).toBe(true);
 
       const sinMapa = construirPayloadEstacionSync(estacionCompleta(2));
-      for (const campo of ['planoId', 'posicion', 'tipoEstacion', 'retirada']) {
+      for (const campo of ['planoId', 'posicion', 'posicionEnImagen', 'estacionId', 'tipoEstacion', 'retirada']) {
         expect(sinMapa).not.toHaveProperty(campo);
       }
     });
