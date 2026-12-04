@@ -1,20 +1,36 @@
 import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import type { DatosInformePdf, PdfRendererPort } from '@gafer/api';
+import {
+  EstadoVisitaEstacionSchema,
+  LEYENDA_ESTADO_VISITA,
+  LEYENDA_TIPO_DISPOSITIVO,
+  TIPOS_DISPOSITIVO,
+  estadoVisitaDeEstacion,
+  tipoDispositivoDeEstacion,
+} from '@gafer/contracts';
 import type {
   ColorAura,
   ColorIcono,
   EstacionReporteRoedores,
+  EstadoVisitaEstacion,
   ImagenPlanoReporteRoedores,
   InspeccionRegistrada,
   PlanoReporteRoedores,
   PosicionEnImagen,
   Punto,
   ReporteRoedores,
+  TipoDispositivo,
   TipoEstacion,
 } from '@gafer/contracts';
 
 type Doc = InstanceType<typeof PDFDocument>;
+
+/**
+ * GAF-102: cómo se dibujan las estaciones. `null` es un reporte congelado antes de GAF-102 y se dibuja como entonces
+ * (forma por tipo de estación, borde por consumo y aura). Con leyenda de GAFER, el aura solo si se congeló con ella.
+ */
+type Leyenda = { aura: boolean } | null;
 
 /** Colores del mapa web en tema claro (`--gf-verde`, `--gf-amarillo`, `--gf-naranja`, `--gf-rojo`). */
 export const COLORES_AURA: Record<Exclude<ColorAura, 'SIN_COLOR'>, string> = {
@@ -46,6 +62,11 @@ const RADIO_ESTACION = 10;
 const RADIO_AURA = 17;
 /** Opacidad del halo propio de cada estación (igual que el lienzo web). */
 const OPACIDAD_HALO = 0.28;
+/** GAF-102: marcador de la leyenda de GAFER, en unidades del plano (igual que el lienzo web). */
+const RADIO_MARCADOR = 16;
+const RADIO_AURA_MARCADOR = 24;
+/** Radio del círculo de estado respecto del triángulo: queda inscrito (toca sus lados). */
+const PROPORCION_CIRCULO = 0.5;
 /**
  * Sobre la imagen del plano (GAF-101) no hay escala del terreno: como en la web, la estación mide lo mismo con
  * cualquier imagen. Una unidad del plano se dibuja como un píxel CSS (0,75 pt): la estación queda del tamaño de la web
@@ -92,10 +113,12 @@ export class PdfkitReporteRoedoresRenderer implements PdfRendererPort {
       doc.on('data', (p: Buffer) => partes.push(p));
       doc.on('end', () => resolve(Buffer.concat(partes)));
       doc.on('error', reject);
+      const leyenda: Leyenda = reporte.presentacion?.marcador === 'TIPO_Y_ESTADO' ? { aura: reporte.presentacion.aura } : null;
       try {
         encabezado(doc, datos, reporte);
-        resumen(doc, reporte);
-        for (const plano of reporte.planos) dibujarPlano(doc, plano, datos.imagenesPlanos?.[plano.planoId]);
+        if (leyenda) resumenGafer(doc, reporte, leyenda.aura);
+        else resumen(doc, reporte);
+        for (const plano of reporte.planos) dibujarPlano(doc, plano, datos.imagenesPlanos?.[plano.planoId], leyenda);
         numerarPaginas(doc, datos.documento.codigo);
         doc.end();
       } catch (error) {
@@ -181,47 +204,119 @@ function resumen(doc: Doc, r: ReporteRoedores): void {
   }
 }
 
+const ESTADOS_VISITA = EstadoVisitaEstacionSchema.options;
+
+/** Estaciones del plano por estado; los reportes congelados sin `porEstado` se cuentan desde sus estaciones. */
+function porEstado(p: PlanoReporteRoedores): Record<string, number> {
+  if (p.resumen.porEstado) return p.resumen.porEstado;
+  const cuenta: Record<string, number> = {};
+  for (const e of p.estaciones) {
+    const estado = estadoVisitaDeEstacion(e.estacion);
+    cuenta[estado] = (cuenta[estado] ?? 0) + 1;
+  }
+  return cuenta;
+}
+
+/** GAF-102: el resumen por estado en la visita (círculo de la leyenda) y, si el reporte lleva aura, por nivel de aura. */
+function resumenGafer(doc: Doc, r: ReporteRoedores, aura: boolean): void {
+  titulo(doc, 'Resumen');
+  nota(
+    doc,
+    'Estaciones presentes al cierre de la visita según su estado en la visita.' +
+      (aura ? ' El aura es la tendencia de las últimas 4 inspecciones (sube o baja un nivel por visita).' : ''),
+  );
+  doc.moveDown(0.4);
+  const suma = (de: (p: PlanoReporteRoedores) => Record<string, number>) =>
+    r.planos.reduce<Record<string, number>>((acc, p) => {
+      for (const [k, v] of Object.entries(de(p))) acc[k] = (acc[k] ?? 0) + v;
+      return acc;
+    }, {});
+  const conTotal = <T,>(filas: T[], total: () => T) => (r.planos.length > 1 ? [...filas, total()] : filas);
+  const total = r.planos.reduce((n, p) => n + p.resumen.estaciones, 0);
+
+  const filaEstados = (nombre: string, estaciones: number, estados: Record<string, number>): Celda[] => [
+    nombre,
+    String(estaciones),
+    ...ESTADOS_VISITA.map((e) => String(estados[e] ?? 0)),
+  ];
+  tabla(
+    doc,
+    [
+      { titulo: 'Plano', ancho: 0.24 },
+      { titulo: 'Estaciones', ancho: 0.12 },
+      ...ESTADOS_VISITA.map((e) => ({ titulo: LEYENDA_ESTADO_VISITA[e].texto, ancho: 0.16, color: LEYENDA_ESTADO_VISITA[e].color })),
+    ],
+    conTotal(
+      r.planos.map((p) => filaEstados(p.nombre, p.resumen.estaciones, porEstado(p))),
+      () => filaEstados('Total', total, suma(porEstado)),
+    ),
+  );
+
+  if (aura) {
+    doc.moveDown(0.6);
+    const filaAura = (nombre: string, niveles: Record<string, number>): Celda[] => [nombre, ...NIVELES.map((n) => String(niveles[n] ?? 0))];
+    tabla(
+      doc,
+      [
+        { titulo: 'Plano', ancho: 0.24 },
+        ...NIVELES.map((n) => ({ titulo: COLUMNA_AURA[n], ancho: 0.152, color: n === 'SIN_COLOR' ? undefined : COLORES_AURA[n] })),
+      ],
+      conTotal(
+        r.planos.map((p) => filaAura(p.nombre, p.resumen.aura)),
+        () => filaAura('Total', suma((p) => p.resumen.aura)),
+      ),
+    );
+  }
+  if (r.planosSinRegistro.length > 0) {
+    doc.moveDown(0.4);
+    nota(doc, `Planos sin estaciones registradas en esta visita: ${r.planosSinRegistro.join(', ')}`);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Plano: mapa, mapa de calor, leyendas, estaciones e historial
 // ---------------------------------------------------------------------------
 
-function dibujarPlano(doc: Doc, plano: PlanoReporteRoedores, bytesImagen: Buffer | undefined): void {
+function dibujarPlano(doc: Doc, plano: PlanoReporteRoedores, bytesImagen: Buffer | undefined, leyenda: Leyenda): void {
   // El mapa, su nota y sus leyendas van juntos en la misma hoja.
-  if (doc.y + 40 + ALTO_MAPA + 110 > BAJO_MARGEN) doc.addPage();
+  if (doc.y + 40 + ALTO_MAPA + (leyenda ? ALTO_LEYENDA_GAFER : 110) > BAJO_MARGEN) doc.addPage();
   titulo(doc, `Plano: ${plano.nombre}`);
   const y = doc.y + 2;
   const marco = { x: MARGEN, y, ancho: ANCHO_UTIL, alto: ALTO_MAPA };
   const imagen = plano.imagen && bytesImagen ? abrirImagen(doc, bytesImagen) : null;
   if (plano.imagen && imagen) {
-    const alto = mapaConImagen(doc, plano, plano.imagen, imagen, marco);
+    const alto = mapaConImagen(doc, plano, plano.imagen, imagen, marco, leyenda);
     doc.y = y + alto + 6;
     const ubicadas = new Set(plano.imagen.ubicaciones.map((u) => u.estacionId));
     const sinUbicar = plano.estaciones.filter((e) => !ubicadas.has(e.estacion.id)).map((e) => `E-${e.estacion.numero}`);
     if (sinUbicar.length > 0) nota(doc, `Estaciones sin ubicar en la imagen: ${sinUbicar.join(', ')}`);
   } else {
-    mapa(doc, plano, marco);
+    mapa(doc, plano, marco, leyenda);
     doc.y = y + ALTO_MAPA + 6;
     if (plano.imagen) nota(doc, 'Imagen del plano no disponible: las estaciones se muestran sobre la cuadrícula.');
   }
   doc.y += 4;
-  leyendas(doc);
+  if (leyenda) leyendasGafer(doc, leyenda.aura, plano.estaciones.some((e) => tipoDispositivoDeEstacion(e.estacion) === 'TRAMPA_SIN_ESPECIFICAR'));
+  else leyendas(doc);
 
   titulo(doc, 'Estaciones');
-  tabla(
-    doc,
-    [
-      { titulo: 'Estación', ancho: 0.16 },
-      { titulo: 'Tipo', ancho: 0.28 },
-      { titulo: 'Ícono (última inspección)', ancho: 0.28 },
-      { titulo: 'Aura', ancho: 0.28 },
-    ],
-    plano.estaciones.map((e) => [
-      `E-${e.estacion.numero}`,
-      TEXTO_TIPO[e.estacion.tipoEstacion],
-      { texto: e.estacion.colorIcono === 'ROJO' ? 'Con consumo' : 'Sin consumo', color: COLORES_ICONO[e.estacion.colorIcono] },
-      { texto: TEXTO_AURA[e.estacion.colorAura], color: e.estacion.colorAura === 'SIN_COLOR' ? undefined : COLORES_AURA[e.estacion.colorAura] },
-    ]),
-  );
+  if (leyenda) tablaEstacionesGafer(doc, plano, leyenda.aura);
+  else
+    tabla(
+      doc,
+      [
+        { titulo: 'Estación', ancho: 0.16 },
+        { titulo: 'Tipo', ancho: 0.28 },
+        { titulo: 'Ícono (última inspección)', ancho: 0.28 },
+        { titulo: 'Aura', ancho: 0.28 },
+      ],
+      plano.estaciones.map((e) => [
+        `E-${e.estacion.numero}`,
+        TEXTO_TIPO[e.estacion.tipoEstacion],
+        { texto: e.estacion.colorIcono === 'ROJO' ? 'Con consumo' : 'Sin consumo', color: COLORES_ICONO[e.estacion.colorIcono] },
+        celdaAura(e.estacion.colorAura),
+      ]),
+    );
   if (plano.estaciones.length === 0) nota(doc, 'El plano no tiene estaciones al cierre de la visita.');
 
   titulo(doc, 'Historial de consumo (últimas 4 inspecciones por estación)');
@@ -238,6 +333,33 @@ function dibujarPlano(doc: Doc, plano: PlanoReporteRoedores, bytesImagen: Buffer
       { titulo: 'Observaciones', ancho: 0.22 },
     ],
     plano.estaciones.flatMap(filasDeHistorial),
+  );
+}
+
+function celdaAura(aura: ColorAura): Celda {
+  return { texto: TEXTO_AURA[aura], color: aura === 'SIN_COLOR' ? undefined : COLORES_AURA[aura] };
+}
+
+/** GAF-102: tipo de dispositivo (triángulo), estado en la visita (círculo) y, si el reporte lo lleva, el aura. */
+function tablaEstacionesGafer(doc: Doc, plano: PlanoReporteRoedores, aura: boolean): void {
+  tabla(
+    doc,
+    [
+      { titulo: 'Estación', ancho: 0.16 },
+      { titulo: 'Tipo de dispositivo', ancho: aura ? 0.28 : 0.42 },
+      { titulo: 'Estado en la visita', ancho: aura ? 0.32 : 0.42 },
+      ...(aura ? [{ titulo: 'Aura', ancho: 0.24 }] : []),
+    ],
+    plano.estaciones.map((e) => {
+      const tipo = LEYENDA_TIPO_DISPOSITIVO[tipoDispositivoDeEstacion(e.estacion)];
+      const estado = LEYENDA_ESTADO_VISITA[estadoVisitaDeEstacion(e.estacion)];
+      return [
+        `E-${e.estacion.numero}`,
+        { texto: tipo.texto, color: tipo.color },
+        { texto: estado.texto, color: estado.color },
+        ...(aura ? [celdaAura(e.estacion.colorAura)] : []),
+      ];
+    }),
   );
 }
 
@@ -280,7 +402,7 @@ function escalaDelPlano(plano: PlanoReporteRoedores, marco: Marco) {
 
 type Escala = ReturnType<typeof escalaDelPlano>;
 
-function mapa(doc: Doc, plano: PlanoReporteRoedores, marco: Marco): void {
+function mapa(doc: Doc, plano: PlanoReporteRoedores, marco: Marco, leyenda: Leyenda): void {
   const e = escalaDelPlano(plano, marco);
   doc.save().rect(marco.x, marco.y, marco.ancho, marco.alto).fill(PAPEL).restore();
   doc.save();
@@ -293,10 +415,12 @@ function mapa(doc: Doc, plano: PlanoReporteRoedores, marco: Marco): void {
     doc.save().polygon(...poligono).fillOpacity(0.12).fill(COLORES_AURA.VERDE).restore();
     // Mapa de calor (§5.4): cada estación con aura irradia un halo que se desvanece con la distancia; donde dos se
     // superponen el color se intensifica. Recortado al terreno, igual que el lienzo web.
-    doc.save();
-    doc.polygon(...poligono).clip();
-    mapaDeCalor(doc, plano.irradiacion.map((h) => ({ ...h, centro: e.a(h.posicion) })), e.s);
-    doc.restore();
+    if (conAura(leyenda)) {
+      doc.save();
+      doc.polygon(...poligono).clip();
+      mapaDeCalor(doc, plano.irradiacion.map((h) => ({ ...h, centro: e.a(h.posicion) })), e.s);
+      doc.restore();
+    }
   }
   if (poligono.length >= 2) {
     doc.save();
@@ -308,7 +432,7 @@ function mapa(doc: Doc, plano: PlanoReporteRoedores, marco: Marco): void {
     doc.restore();
   }
 
-  estacionesEn(doc, plano.estaciones.map((est) => ({ estacion: est.estacion, centro: e.a(est.posicion) })), Math.max(e.s, 0.55));
+  estacionesEn(doc, plano.estaciones.map((est) => ({ estacion: est.estacion, centro: e.a(est.posicion) })), Math.max(e.s, 0.55), leyenda);
   doc.restore();
   doc.save().rect(marco.x, marco.y, marco.ancho, marco.alto).lineWidth(0.6).strokeColor(COLOR_LINEA).stroke().restore();
 }
@@ -341,7 +465,14 @@ function abrirImagen(doc: Doc, bytes: Buffer): ImagenAbierta | null {
  * deformarse (a lo sumo el alto del mapa) y cada estación se ubica con su posición relativa a la imagen (0 a 1). El
  * mapa de calor irradia desde esas mismas posiciones, recortado a la imagen. Devuelve el alto dibujado.
  */
-function mapaConImagen(doc: Doc, plano: PlanoReporteRoedores, congelada: ImagenPlanoReporteRoedores, imagen: ImagenAbierta, marco: Marco): number {
+function mapaConImagen(
+  doc: Doc,
+  plano: PlanoReporteRoedores,
+  congelada: ImagenPlanoReporteRoedores,
+  imagen: ImagenAbierta,
+  marco: Marco,
+  leyenda: Leyenda,
+): number {
   // pdfkit gira la imagen según su orientación EXIF (como el navegador): se ajusta con las medidas ya giradas.
   const girada = (imagen.orientation ?? 1) > 4;
   const anchoImagen = girada ? imagen.height : imagen.width;
@@ -357,14 +488,16 @@ function mapaConImagen(doc: Doc, plano: PlanoReporteRoedores, congelada: ImagenP
   doc.save();
   doc.rect(x, y, ancho, alto).clip();
   (doc as unknown as DocConImagenes).image(imagen, x, y, { width: ancho, height: alto });
-  mapaDeCalor(
-    doc,
-    plano.irradiacion.flatMap((h) => {
-      const posicion = posiciones.get(h.estacionId);
-      return posicion ? [{ ...h, centro: a(posicion) }] : [];
-    }),
-    ESCALA_SOBRE_IMAGEN,
-  );
+  if (conAura(leyenda)) {
+    mapaDeCalor(
+      doc,
+      plano.irradiacion.flatMap((h) => {
+        const posicion = posiciones.get(h.estacionId);
+        return posicion ? [{ ...h, centro: a(posicion) }] : [];
+      }),
+      ESCALA_SOBRE_IMAGEN,
+    );
+  }
   estacionesEn(
     doc,
     plano.estaciones.flatMap((est) => {
@@ -372,6 +505,7 @@ function mapaConImagen(doc: Doc, plano: PlanoReporteRoedores, congelada: ImagenP
       return posicion ? [{ estacion: est.estacion, centro: a(posicion) }] : [];
     }),
     ESCALA_SOBRE_IMAGEN,
+    leyenda,
   );
   doc.restore();
   doc.save().rect(x, y, ancho, alto).lineWidth(0.6).strokeColor(COLOR_LINEA).stroke().restore();
@@ -397,8 +531,26 @@ function mapaDeCalor(doc: Doc, irradiacion: readonly IrradiacionDibujada[], esca
   }
 }
 
-/** Ícono de cada estación (forma por tipo, borde por la última inspección), su halo de aura y su número. */
-function estacionesEn(doc: Doc, estaciones: ReadonlyArray<{ estacion: EstacionReporteRoedores['estacion']; centro: Punto }>, k: number): void {
+/** El reporte anterior a GAF-102 siempre dibuja el aura; con la leyenda de GAFER, solo si se congeló con ella. */
+function conAura(leyenda: Leyenda): boolean {
+  return leyenda === null || leyenda.aura;
+}
+
+/**
+ * Ícono de cada estación con su número. Con la leyenda de GAFER (GAF-102): triángulo del color del tipo de dispositivo y
+ * círculo del color del estado en la visita, con el halo del aura si el reporte la lleva. Antes: forma por tipo de
+ * estación, borde por la última inspección y halo de aura.
+ */
+function estacionesEn(
+  doc: Doc,
+  estaciones: ReadonlyArray<{ estacion: EstacionReporteRoedores['estacion']; centro: Punto }>,
+  k: number,
+  leyenda: Leyenda,
+): void {
+  if (leyenda) {
+    for (const { estacion, centro } of estaciones) marcadorGafer(doc, estacion, centro, k, leyenda.aura);
+    return;
+  }
   for (const { estacion, centro: c } of estaciones) {
     if (estacion.colorAura !== 'SIN_COLOR') {
       doc.save().circle(c.x, c.y, RADIO_AURA * k).fillOpacity(OPACIDAD_HALO).fill(COLORES_AURA[estacion.colorAura]).restore();
@@ -430,6 +582,86 @@ function fondoDelPlano(doc: Doc, e: Escala): void {
     doc.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke();
   }
   doc.restore();
+}
+
+/** Triángulo equilátero con la punta hacia arriba, centrado en `c`; `radio` es la distancia del centro a cada vértice. */
+function triangulo(doc: Doc, c: Punto, radio: number): Doc {
+  const lado = radio * Math.sin(Math.PI / 3);
+  return doc.polygon([c.x, c.y - radio], [c.x + lado, c.y + radio / 2], [c.x - lado, c.y + radio / 2]);
+}
+
+/** Marcador de la leyenda de GAFER: triángulo (tipo de dispositivo) con el círculo (estado) inscrito y el número. */
+function marcadorGafer(doc: Doc, estacion: EstacionReporteRoedores['estacion'], c: Punto, k: number, aura: boolean): void {
+  const radio = RADIO_MARCADOR * k;
+  if (aura && estacion.colorAura !== 'SIN_COLOR') {
+    doc.save().circle(c.x, c.y, RADIO_AURA_MARCADOR * k).fillOpacity(OPACIDAD_HALO).fill(COLORES_AURA[estacion.colorAura]).restore();
+  }
+  doc.save();
+  triangulo(doc, c, radio).lineJoin('round').lineWidth(0.8 * k).fillAndStroke(LEYENDA_TIPO_DISPOSITIVO[tipoDispositivoDeEstacion(estacion)].color, TINTA);
+  doc.restore();
+  doc.save();
+  doc.circle(c.x, c.y, radio * PROPORCION_CIRCULO).lineWidth(0.6 * k).fillAndStroke(LEYENDA_ESTADO_VISITA[estadoVisitaDeEstacion(estacion)].color, TINTA);
+  doc.restore();
+  const tamano = Math.max(6, 7 * k);
+  doc.font('Helvetica-Bold').fontSize(tamano).fillColor(TINTA);
+  doc.text(String(estacion.numero), c.x - 15, c.y - tamano / 2 + 0.5, { width: 30, align: 'center', lineBreak: false });
+}
+
+/** Alto del recuadro de leyendas de GAFER: título y hasta 5 entradas por columna. */
+const ALTO_LEYENDA_GAFER = 96;
+
+/**
+ * GAF-102: leyenda de GAFER con el tipo de dispositivo (triángulo) y el estado en la visita (círculo) por separado y, si
+ * el reporte lleva aura, sus niveles. La trampa sin especificar solo figura si alguna estación la tiene.
+ */
+function leyendasGafer(doc: Doc, aura: boolean, conSinEspecificar: boolean): void {
+  const alto = ALTO_LEYENDA_GAFER;
+  if (doc.y + alto > BAJO_MARGEN) doc.addPage();
+  const y = doc.y;
+  const columnas = aura ? 3 : 2;
+  const ancho = (ANCHO_UTIL - 10 * (columnas - 1)) / columnas;
+  const xs = Array.from({ length: columnas }, (_, i) => MARGEN + i * (ancho + 10));
+  for (const x of xs) doc.save().rect(x, y, ancho, alto).fill(COLOR_FONDO).restore();
+
+  const tituloDe = (x: number, texto: string) => {
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor(COLOR_TEXTO);
+    doc.text(texto, x + 8, y + 7, { width: ancho - 16, lineBreak: false });
+  };
+  const entrada = (x: number, fila: number, dibujar: (c: Punto) => void, texto: string) => {
+    const c = { x: x + 16, y: y + 28 + fila * 13.5 };
+    doc.save();
+    dibujar(c);
+    doc.restore();
+    doc.font('Helvetica').fontSize(7.5).fillColor(COLOR_TEXTO).text(texto, c.x + 11, c.y - 3.5, { width: ancho - 35, lineBreak: false });
+  };
+
+  const tipos: TipoDispositivo[] = [...TIPOS_DISPOSITIVO, ...(conSinEspecificar ? (['TRAMPA_SIN_ESPECIFICAR'] as const) : [])];
+  tituloDe(xs[0], 'Tipo de dispositivo (triángulo)');
+  tipos.forEach((t, i) =>
+    entrada(xs[0], i, (c) => triangulo(doc, c, 6).lineJoin('round').lineWidth(0.6).fillAndStroke(LEYENDA_TIPO_DISPOSITIVO[t].color, TINTA), LEYENDA_TIPO_DISPOSITIVO[t].texto),
+  );
+
+  tituloDe(xs[1], 'Estado en la visita (círculo)');
+  ESTADOS_VISITA.forEach((e: EstadoVisitaEstacion, i) =>
+    entrada(xs[1], i, (c) => doc.circle(c.x, c.y, 4.5).lineWidth(0.6).fillAndStroke(LEYENDA_ESTADO_VISITA[e].color, TINTA), LEYENDA_ESTADO_VISITA[e].texto),
+  );
+
+  if (aura) {
+    tituloDe(xs[2], 'Aura: tendencia de consumo');
+    NIVELES.forEach((nivel, i) =>
+      entrada(
+        xs[2],
+        i,
+        (c) => {
+          if (nivel === 'SIN_COLOR') doc.circle(c.x, c.y, 5).dash(1.5, { space: 1.5 }).lineWidth(0.8).stroke(COLOR_SUAVE);
+          else doc.circle(c.x, c.y, 5).fillOpacity(0.6).fill(COLORES_AURA[nivel]);
+        },
+        nivel === 'SIN_COLOR' ? 'Sin aura' : `${TEXTO_AURA[nivel]}${nivel === 'ROJO' ? ' (consumo sostenido)' : ''}`,
+      ),
+    );
+  }
+  doc.x = MARGEN;
+  doc.y = y + alto + 10;
 }
 
 /** Círculo para cebo raticida, cuadrado para otro tipo de trampa (§5.2). */

@@ -2,7 +2,7 @@
 const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
 import { deflateSync } from 'zlib';
 import { estadoDelMapa, reporteRoedores, type DatosInformePdf, type EventoEstacion, type VisitaMapa } from '@gafer/api';
-import type { InspeccionRegistrada, ReporteRoedores } from '@gafer/contracts';
+import { LEYENDA_ESTADO_VISITA, LEYENDA_TIPO_DISPOSITIVO, type InspeccionRegistrada, type ReporteRoedores } from '@gafer/contracts';
 import { COLORES_AURA, COLORES_ICONO, PdfkitReporteRoedoresRenderer } from './reporte-roedores.renderer';
 
 const PLANO = { id: 'plano-1', nombre: 'Planta baja', puntos: [{ x: 0, y: 0 }, { x: 416, y: 0 }, { x: 416, y: 288 }, { x: 0, y: 288 }], cerrado: true };
@@ -353,5 +353,104 @@ describe('PdfkitReporteRoedoresRenderer (GAF-63)', () => {
       expect(t).toContain('Planta baja');
       expect(t).not.toContain('Imagen del plano no disponible');
     });
+  });
+});
+
+describe('PdfkitReporteRoedoresRenderer · leyenda de GAFER (GAF-102)', () => {
+  const renderer = new PdfkitReporteRoedoresRenderer();
+  const TIPOS: Record<number, EventoEstacion['tipoDispositivo']> = { 1: 'CEBO_RATICIDA', 2: 'TRAMPA_GOMA', 3: 'TRAMPA_GOLPE', 4: 'TRAMPA_CAPTURA' };
+
+  /** Las mismas visitas con su tipo de dispositivo; en la última, E2 está en mal estado y E3 no tuvo acceso. */
+  const visitasGafer = (): VisitaMapa[] =>
+    VISITAS.map((v, i) => ({
+      ...v,
+      eventos: v.eventos.map((e) => {
+        const tipoDispositivo = TIPOS[e.numero];
+        const tipoEstacion = tipoDispositivo === 'CEBO_RATICIDA' ? ('CEBO_RATICIDA' as const) : ('TRAMPA_MECANICA' as const);
+        if (i !== ULTIMA || !e.inspeccion) return { ...e, tipoDispositivo, tipoEstacion };
+        const extra =
+          e.numero === 2
+            ? { estadoFisico: 'MALAS_CONDICIONES' as const, observaciones: 'Cebo con hongos' }
+            : e.numero === 3
+              ? { estadoEstacion: 'SIN_ACCESO' as const, observaciones: 'Candado' }
+              : {};
+        return { ...e, tipoDispositivo, tipoEstacion, inspeccion: { ...e.inspeccion, ...extra } };
+      }),
+    }));
+
+  function reporteGafer(aura: boolean, visitas = visitasGafer()): ReporteRoedores {
+    const datos = reporteRoedores({
+      proyectoId: 'proy-1',
+      visita: { id: visitas[ULTIMA].id, fecha: visitas[ULTIMA].fecha },
+      planos: [{ plano: PLANO, historial: visitas }],
+    })!;
+    return { ...datos, presentacion: { marcador: 'TIPO_Y_ESTADO', aura } };
+  }
+
+  const leyendaDe = (t: string) => t.slice(t.indexOf('Tipo de dispositivo'), t.indexOf('Estaciones', t.indexOf('Tipo de dispositivo')));
+
+  it('la leyenda muestra los 4 tipos y los 4 estados por separado, y el aura cuando se congeló con ella', async () => {
+    const { texto } = await leer(await renderer.renderizar(datosBase({ reporteRoedores: reporteGafer(true) })));
+    const leyenda = leyendaDe(texto);
+    for (const tipo of ['Cebo raticida', 'Trampa de goma', 'Trampa de golpe', 'Trampa de captura']) expect(leyenda).toContain(tipo);
+    expect(leyenda).toContain('Estado en la visita');
+    for (const estado of ['Sin actividad', 'Con actividad', 'Sin inspección', 'Cambio de cebo por mal estado']) expect(leyenda).toContain(estado);
+    expect(texto).toContain('Aura: tendencia de consumo');
+    // La leyenda anterior (forma y borde) ya no aparece, ni la trampa sin especificar si ninguna estación la tiene.
+    expect(texto).not.toContain('Círculo: cebo raticida');
+    expect(texto).not.toContain('Trampa sin especificar');
+  });
+
+  it('cada estación lleva su tipo, su estado y su aura; el resumen cuenta por estado', async () => {
+    const reporteConAura = reporteGafer(true);
+    const { texto } = await leer(await renderer.renderizar(datosBase({ reporteRoedores: reporteConAura })));
+    expect(texto).toMatch(/E-1 Cebo raticida Con actividad Rojo/);
+    expect(texto).toMatch(/E-2 Trampa de goma Cambio de cebo por mal estado Verde/);
+    expect(texto).toMatch(/E-3 Trampa de golpe Sin inspección Sin aura/);
+    expect(texto).toMatch(/E-4 Trampa de captura Con actividad Amarillo/);
+    const { porEstado } = reporteConAura.planos[0].resumen;
+    expect(porEstado).toEqual({ SIN_ACTIVIDAD: 0, CON_ACTIVIDAD: 2, SIN_INSPECCION: 1, CAMBIO_CEBO: 1 });
+    expect(texto).toContain('Planta baja 4 0 2 1 1');
+    // El aura va en su propia tabla: sin aura, verde, amarilla, naranja y roja.
+    expect(texto).toContain('Planta baja 1 1 1 0 1');
+  });
+
+  it('dibuja los triángulos y los círculos con los colores de la leyenda de GAFER', async () => {
+    const colores = await coloresDeRelleno(await renderer.renderizar(datosBase({ reporteRoedores: reporteGafer(true) })));
+    for (const tipo of ['CEBO_RATICIDA', 'TRAMPA_GOMA', 'TRAMPA_GOLPE', 'TRAMPA_CAPTURA'] as const) expect(colores).toContain(LEYENDA_TIPO_DISPOSITIVO[tipo].color);
+    for (const estado of ['SIN_ACTIVIDAD', 'CON_ACTIVIDAD', 'SIN_INSPECCION', 'CAMBIO_CEBO'] as const) expect(colores).toContain(LEYENDA_ESTADO_VISITA[estado].color);
+    expect(colores).toContain(COLORES_AURA.ROJO);
+  });
+
+  it('sin aura no dibuja halos, ni su leyenda, ni sus columnas', async () => {
+    const pdfSinAura = await renderer.renderizar(datosBase({ reporteRoedores: reporteGafer(false) }));
+    const { texto } = await leer(pdfSinAura);
+    expect(texto).not.toContain('Aura: tendencia');
+    expect(texto).not.toContain('Aura roja');
+    expect(texto).toMatch(/E-1 Cebo raticida Con actividad (?!Rojo)/);
+    expect(texto).toMatch(/E-4 Trampa de captura Con actividad (?!Amarillo)/);
+    // Las estaciones con aura roja y amarilla no irradian (el verde es también el relleno del terreno).
+    const colores = await coloresDeRelleno(pdfSinAura);
+    for (const color of [COLORES_AURA.ROJO, COLORES_AURA.AMARILLO]) expect(colores).not.toContain(color);
+  });
+
+  it('una estación anterior a GAF-102 sin tipo elegido figura como trampa sin especificar, también en la leyenda', async () => {
+    const visitas = visitasGafer().map((v) => ({
+      ...v,
+      eventos: v.eventos.map((e) => (e.numero === 3 ? { ...e, tipoDispositivo: 'TRAMPA_SIN_ESPECIFICAR' as const } : e)),
+    }));
+    const { texto } = await leer(await renderer.renderizar(datosBase({ reporteRoedores: reporteGafer(true, visitas) })));
+    expect(leyendaDe(texto)).toContain('Trampa sin especificar');
+    expect(texto).toMatch(/E-3 Trampa sin especificar Sin inspección/);
+  });
+
+  it('sobre la imagen del plano también dibuja la leyenda de GAFER', async () => {
+    const base = reporteGafer(true);
+    const conImagen = { ...base, planos: [{ ...base.planos[0], imagen: reporteConImagen().planos[0].imagen }] };
+    const pdfImagen = await renderer.renderizar(datosBase({ reporteRoedores: conImagen, imagenesPlanos: { 'plano-1': png(40, 20) } }));
+    expect(await imagenesDibujadas(pdfImagen)).toHaveLength(1);
+    const colores = await coloresDeRelleno(pdfImagen);
+    expect(colores).toContain(LEYENDA_TIPO_DISPOSITIVO.TRAMPA_GOMA.color);
+    expect(colores).toContain(LEYENDA_ESTADO_VISITA.CAMBIO_CEBO.color);
   });
 });
