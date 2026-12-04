@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import type { EstacionVisitaEntrada, RegistrarVisitaMapa } from '@gafer/contracts';
-import { ConflictoMapaError, LimiteMapaExcedidoError, ReglaMapaError } from '../domain/registro-visita';
+import { ConflictoMapaError, LimiteMapaExcedidoError, PermisoMapaError, ReglaMapaError } from '../domain/registro-visita';
 import { MapaRepositoryMemory } from '../infrastructure/mapa.repository.memory';
 import { CrearPlanoUseCase } from './crear-plano.usecase';
 import { ListarPlanosUseCase } from './listar-planos.usecase';
@@ -72,6 +72,53 @@ describe('CrearPlanoUseCase', () => {
     const { crearPlano } = armar();
     await crearPlano.ejecutar(PROYECTO, { nombre: 'Patio', puntos: [], cerrado: false });
     await expect(crearPlano.ejecutar(PROYECTO, { nombre: 'Patio', puntos: [], cerrado: false })).rejects.toBeInstanceOf(ConflictoMapaError);
+  });
+
+  it('crear con id es idempotente si coincide proyecto y nombre, incluso con 20 planos, y falla 409 si choca', async () => {
+    const { crearPlano, repo } = armar();
+    repo.sembrarProyecto('p2');
+    const id = '99999999-9999-4999-8999-999999999999';
+
+    const primero = await crearPlano.ejecutarConEstado(PROYECTO, { id, nombre: 'Planta 1', puntos: [], cerrado: false });
+    expect(primero.creado).toBe(true);
+    expect(primero.plano.id).toBe(id);
+
+    for (let i = 2; i <= 20; i += 1) await crearPlano.ejecutar(PROYECTO, { nombre: `Planta ${i}`, puntos: [], cerrado: false });
+
+    // Mismo id + mismo proyecto + mismo nombre -> 200 idempotente, sin duplicar ni chocar con el límite de 20.
+    const reenvio = await crearPlano.ejecutarConEstado(PROYECTO, { id, nombre: 'Planta 1', puntos: [], cerrado: false });
+    expect(reenvio).toEqual({ plano: primero.plano, creado: false });
+
+    // Mismo id con otro nombre -> 409.
+    await expect(crearPlano.ejecutarConEstado(PROYECTO, { id, nombre: 'Otro nombre', puntos: [], cerrado: false })).rejects.toBeInstanceOf(ConflictoMapaError);
+
+    // Mismo id en otro proyecto -> 409.
+    await expect(crearPlano.ejecutarConEstado('p2', { id, nombre: 'Planta 1', puntos: [], cerrado: false })).rejects.toBeInstanceOf(ConflictoMapaError);
+  });
+
+  it('el Técnico solo crea planos si es titular de una visita activa del proyecto', async () => {
+    const { crearPlano, repo } = armar();
+    const titular = { id: 'tec-1', cargo: 'TECNICO_OPERADOR' } as const;
+    const otro = { id: 'tec-2', cargo: 'TECNICO_OPERADOR' } as const;
+
+    // Sin visitas -> 403
+    await expect(crearPlano.ejecutar(PROYECTO, { nombre: 'Sin visita', puntos: [], cerrado: false }, titular)).rejects.toBeInstanceOf(PermisoMapaError);
+
+    // Con visita PENDIENTE -> permitido
+    repo.sembrarVisita({ id: 'v-pend', proyectoId: PROYECTO, fecha: '2026-03-01', hora: '08:00', estadoCampo: 'PENDIENTE', tecnicoTitularId: titular.id });
+    const plano = await crearPlano.ejecutar(PROYECTO, { nombre: 'Patio', puntos: [], cerrado: false }, titular);
+    expect(plano.nombre).toBe('Patio');
+
+    // Otro técnico -> 403
+    await expect(crearPlano.ejecutar(PROYECTO, { nombre: 'Ajeno', puntos: [], cerrado: false }, otro)).rejects.toBeInstanceOf(PermisoMapaError);
+
+    // Si la única visita pasa a EN_REVISION -> 403
+    repo.cambiarEstadoVisita('v-pend', 'EN_REVISION');
+    await expect(crearPlano.ejecutar(PROYECTO, { nombre: 'Cerrada', puntos: [], cerrado: false }, titular)).rejects.toBeInstanceOf(PermisoMapaError);
+
+    // Supervisor siempre puede
+    const deSup = await crearPlano.ejecutar(PROYECTO, { nombre: 'De supervisor', puntos: [], cerrado: false }, SUPERVISOR);
+    expect(deSup.nombre).toBe('De supervisor');
   });
 });
 

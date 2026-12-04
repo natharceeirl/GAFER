@@ -34,6 +34,8 @@ export interface MapaRepository {
   buscarPlano(planoId: string): Promise<PlanoMapa | null>;
   listarPlanos(proyectoId: string): Promise<PlanoMapa[]>;
   buscarVisita(visitaId: string): Promise<VisitaProgramadaMapa | null>;
+  /** True si el técnico es titular de al menos una visita del proyecto que no está en revisión. */
+  tieneVisitaActivaComoTitular(proyectoId: string, tecnicoId: string): Promise<boolean>;
   /** Visitas del plano con registro, de la más antigua a la más reciente (fecha, hora, id). */
   historialDelPlano(planoId: string): Promise<VisitaDelPlanoGuardada[]>;
   /**

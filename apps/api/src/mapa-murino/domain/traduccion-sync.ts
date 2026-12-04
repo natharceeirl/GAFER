@@ -1,5 +1,5 @@
 import { InspeccionEntradaSchema, PayloadEstacionSyncSchema } from '@gafer/contracts';
-import type { EstacionVisitaEntrada, InspeccionEntrada, PayloadEstacionSync, TipoEstacion } from '@gafer/contracts';
+import type { EstacionVisitaEntrada, InspeccionEntrada, PayloadEstacionSync, PosicionEnImagen, TipoEstacion } from '@gafer/contracts';
 import { EstacionEnMapa, Punto } from './mapa';
 
 /**
@@ -31,8 +31,13 @@ export interface PlanoParaSync {
   registradas: { id: string; numero: number; tipoEstacion: TipoEstacion }[];
 }
 
+export interface UbicacionSyncPlano {
+  estacionId: string;
+  posicion: PosicionEnImagen;
+}
+
 export type TraduccionMapa =
-  | { tipo: 'LISTA'; porPlano: { planoId: string; estaciones: EstacionVisitaEntrada[] }[] }
+  | { tipo: 'LISTA'; porPlano: { planoId: string; estaciones: EstacionVisitaEntrada[]; ubicacionesEnImagen?: UbicacionSyncPlano[] }[] }
   | { tipo: 'PENDIENTE'; motivos: string[] };
 
 const esTipoEstacion = (tipo: string) => (TIPOS_OPERACION_ESTACION as readonly string[]).includes(tipo);
@@ -60,6 +65,7 @@ export function traducirAlMapa(
 ): TraduccionMapa {
   const motivos: string[] = [];
   const porPlano = new Map<string, EstacionVisitaEntrada[]>();
+  const ubicacionesPorPlano = new Map<string, UbicacionSyncPlano[]>();
   const retiradasPorPlano = new Map<string, Set<number>>();
 
   for (const [numero, crudo] of estaciones) {
@@ -80,7 +86,15 @@ export function traducirAlMapa(
     }
 
     const entrada = construirEntrada(p, plano, anterior, nuevoId, motivos);
-    if (entrada) porPlano.set(plano.id, [...(porPlano.get(plano.id) ?? []), entrada]);
+    if (entrada) {
+      porPlano.set(plano.id, [...(porPlano.get(plano.id) ?? []), entrada]);
+      if (p.posicionEnImagen) {
+        ubicacionesPorPlano.set(plano.id, [
+          ...(ubicacionesPorPlano.get(plano.id) ?? []),
+          { estacionId: entrada.estacionId, posicion: p.posicionEnImagen },
+        ]);
+      }
+    }
   }
 
   for (const plano of planos) {
@@ -98,7 +112,14 @@ export function traducirAlMapa(
   if (motivos.length > 0) return { tipo: 'PENDIENTE', motivos };
   return {
     tipo: 'LISTA',
-    porPlano: planos.filter((p) => porPlano.has(p.id)).map((p) => ({ planoId: p.id, estaciones: porPlano.get(p.id)! })),
+    porPlano: planos.filter((p) => porPlano.has(p.id)).map((p) => {
+      const ubicacionesEnImagen = ubicacionesPorPlano.get(p.id);
+      return {
+        planoId: p.id,
+        estaciones: porPlano.get(p.id)!,
+        ...(ubicacionesEnImagen?.length ? { ubicacionesEnImagen } : {}),
+      };
+    }),
   };
 }
 
@@ -143,7 +164,10 @@ function construirEntrada(
     motivos.push(`La estación ${n} es nueva en el plano "${plano.nombre}" y no indica su tipoEstacion`);
     return null;
   }
-  const posicion = p.posicion ?? anterior?.posicion;
+  const posicionDerivada = p.posicionEnImagen
+    ? { x: Math.round(p.posicionEnImagen.x * 1000), y: Math.round(p.posicionEnImagen.y * 1000) }
+    : undefined;
+  const posicion = p.posicion ?? posicionDerivada ?? anterior?.posicion;
   if (!posicion) {
     motivos.push(`La estación ${n} es nueva en el plano "${plano.nombre}" y no trae su posición`);
     return null;

@@ -2,6 +2,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { ImagenDelPlano, PosicionEnImagen } from '@gafer/contracts';
 import { IMAGEN_PLANO_REPOSITORY, ImagenPlanoRepository } from '../domain/ports/imagen-plano.repository';
 import { MAPA_REPOSITORY, MapaRepository } from '../domain/ports/mapa.repository';
+import { ActorMapa, verificarPermisoDePlano } from '../domain/registro-visita';
 import { LeerImagenPlanoUseCase } from './leer-imagen-plano.usecase';
 
 /**
@@ -16,8 +17,12 @@ export class UbicarEstacionEnImagenUseCase {
     private readonly leer: LeerImagenPlanoUseCase,
   ) {}
 
-  async ejecutar(planoId: string, estacionId: string, posicion: PosicionEnImagen): Promise<ImagenDelPlano> {
-    if (!(await this.mapa.buscarPlano(planoId))) throw new NotFoundException(`Plano ${planoId} no encontrado`);
+  async ejecutar(planoId: string, estacionId: string, posicion: PosicionEnImagen, actor?: ActorMapa): Promise<ImagenDelPlano> {
+    const plano = await this.mapa.buscarPlano(planoId);
+    if (!plano) throw new NotFoundException(`Plano ${planoId} no encontrado`);
+    if (actor?.cargo === 'TECNICO_OPERADOR') {
+      verificarPermisoDePlano(actor, await this.mapa.tieneVisitaActivaComoTitular(plano.proyectoId, actor.id));
+    }
     if (!(await this.repo.estacionDelPlano(planoId, estacionId))) {
       throw new NotFoundException(`La estación ${estacionId} no está registrada en el plano ${planoId}`);
     }

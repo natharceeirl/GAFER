@@ -22,6 +22,8 @@ export function traducirErrorDeBase(error: unknown): unknown {
       return new LimiteMapaExcedidoError(`Un plano admite hasta ${LIMITES_MAPA.estacionesPorPlano} estaciones (numeradas del 1 al ${LIMITES_MAPA.estacionesPorPlano})`);
     case 'uq_plano_proyecto_nombre':
       return new ConflictoMapaError('Ya existe un plano con ese nombre en el proyecto');
+    case 'planos_pkey':
+      return new ConflictoMapaError('Ya existe un plano con ese identificador');
     case 'uq_mapa_estacion_plano_numero':
       return new ConflictoMapaError('El número de estación ya lo usa otra estación del plano');
     case 'mapa_visita_inmutable':
@@ -112,6 +114,18 @@ export class KyselyMapaRepository implements MapaRepository {
           tecnicoTitularId: fila.tecnico_titular_id,
         }
       : null;
+  }
+
+  async tieneVisitaActivaComoTitular(proyectoId: string, tecnicoId: string): Promise<boolean> {
+    const fila = await this.db
+      .selectFrom('visitas')
+      .select('id')
+      .where('proyecto_id', '=', proyectoId)
+      .where('tecnico_titular_id', '=', tecnicoId)
+      .where('estado_campo', '!=', 'EN_REVISION')
+      .limit(1)
+      .executeTakeFirst();
+    return fila !== undefined;
   }
 
   async historialDelPlano(planoId: string): Promise<VisitaDelPlanoGuardada[]> {

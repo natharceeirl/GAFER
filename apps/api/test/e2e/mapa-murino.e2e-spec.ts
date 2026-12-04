@@ -128,12 +128,37 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
   });
 
   describe('roles', () => {
-    it('el Técnico titular lee planos y mapas y registra lo visto, pero no crea planos', async () => {
+    it('el Técnico titular de una visita activa crea planos (idempotente por id) y registra lo visto; otro Técnico recibe 403', async () => {
       const plano = (await crearPlano()).body;
       const titular = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
       const visitaId = await crearVisita('2026-03-01', '08:00', proyectoId, titular.id);
       const denegado = await http.post(`/mapa-murino/proyectos/${proyectoId}/planos`, { nombre: 'Otro' }, autorizacion('TECNICO_OPERADOR'));
       expect(denegado.status).toBe(403);
+
+      const idMovil = randomUUID();
+      const creado = await http.post(
+        `/mapa-murino/proyectos/${proyectoId}/planos`,
+        { id: idMovil, nombre: 'Desde app' },
+        autorizacion('TECNICO_OPERADOR', { id: titular.id }),
+      );
+      expect(creado.status).toBe(201);
+      expect(creado.body.id).toBe(idMovil);
+
+      const reenvio = await http.post(
+        `/mapa-murino/proyectos/${proyectoId}/planos`,
+        { id: idMovil, nombre: 'Desde app' },
+        autorizacion('TECNICO_OPERADOR', { id: titular.id }),
+      );
+      expect(reenvio.status).toBe(200);
+      expect(reenvio.body).toEqual(creado.body);
+
+      const choqueNombre = await http.post(
+        `/mapa-murino/proyectos/${proyectoId}/planos`,
+        { id: idMovil, nombre: 'Otro nombre' },
+        autorizacion('TECNICO_OPERADOR', { id: titular.id }),
+      );
+      expect(choqueNombre.status).toBe(409);
+
       expect((await registrar(plano.id, visitaId, [instalar(A, 1)], 'TECNICO_OPERADOR', titular.id)).status).toBe(200);
       expect((await verMapa(plano.id, visitaId)).status).toBe(200);
       expect((await http.get(`/mapa-murino/planos/${plano.id}/visitas`, autorizacion('TECNICO_OPERADOR'))).status).toBe(200);

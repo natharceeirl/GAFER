@@ -231,4 +231,28 @@ describe('traducirAlMapa (GAF-62)', () => {
       });
     }
   });
+
+  it('con posicionEnImagen y sin posicion deriva {x: round(px*1000), y: round(py*1000)} y recoge la ubicación en imagen', () => {
+    const estaciones = acumularEstaciones([
+      op({ numeroEstacion: 1, esInstalacion: true, tipoEstacion: 'CEBO_RATICIDA', posicionEnImagen: { x: 0.2564, y: 0.7512 } }),
+    ]);
+    const r = traducirAlMapa(estaciones, [plano(P1)], nuevoId);
+    expect(r.tipo).toBe('LISTA');
+    if (r.tipo === 'LISTA') {
+      expect(r.porPlano[0].estaciones[0]).toMatchObject({ estacionId: NUEVO, posicion: { x: 256, y: 751 }, instalada: true, reubicada: false });
+      expect(r.porPlano[0].ubicacionesEnImagen).toEqual([{ estacionId: NUEVO, posicion: { x: 0.2564, y: 0.7512 } }]);
+    }
+  });
+
+  it('detecta reubicación cuando cambia posicionEnImagen sin enviar posicion', () => {
+    const estaciones = acumularEstaciones([
+      op({ numeroEstacion: 1, posicionEnImagen: { x: 0.8, y: 0.6 }, ...inspeccionSinConsumo }),
+    ]);
+    const r = traducirAlMapa(estaciones, [plano(P1, [enMapa(E1, 1, P1, { x: 250, y: 500 })])], nuevoId);
+    expect(r.tipo).toBe('LISTA');
+    if (r.tipo === 'LISTA') {
+      expect(r.porPlano[0].estaciones[0]).toMatchObject({ reubicada: true, posicion: { x: 800, y: 600 } });
+      expect(r.porPlano[0].ubicacionesEnImagen).toEqual([{ estacionId: E1, posicion: { x: 0.8, y: 0.6 } }]);
+    }
+  });
 });

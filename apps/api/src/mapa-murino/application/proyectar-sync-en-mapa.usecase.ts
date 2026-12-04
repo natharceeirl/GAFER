@@ -3,10 +3,18 @@ import { HttpException, Inject, Injectable, Logger, Optional } from '@nestjs/com
 import { RegistrarVisitaMapaSchema } from '@gafer/contracts';
 import type { EstadoMapaSync } from '@gafer/contracts';
 import { estadoDelMapa } from '../domain/mapa';
+import { IMAGEN_PLANO_REPOSITORY, ImagenPlanoRepository } from '../domain/ports/imagen-plano.repository';
 import { MAPA_REPOSITORY, MapaRepository } from '../domain/ports/mapa.repository';
 import { MAPA_SYNC_REPOSITORY, MapaSyncRepository } from '../domain/ports/mapa-sync.repository';
 import { ActorMapa, ConflictoMapaError, LimiteMapaExcedidoError, PermisoMapaError, ReglaMapaError, verificarPermisoDeRegistro } from '../domain/registro-visita';
-import { acumularEstaciones, OperacionEstacionSync, PlanoParaSync, TIPOS_OPERACION_ESTACION, traducirAlMapa } from '../domain/traduccion-sync';
+import {
+  acumularEstaciones,
+  OperacionEstacionSync,
+  PlanoParaSync,
+  TIPOS_OPERACION_ESTACION,
+  traducirAlMapa,
+  UbicacionSyncPlano,
+} from '../domain/traduccion-sync';
 import { RegistrarVisitaMapaUseCase } from './registrar-visita-mapa.usecase';
 
 export const GENERAR_ID_ESTACION = Symbol('GENERAR_ID_ESTACION');
@@ -34,6 +42,7 @@ export class ProyectarSyncEnMapaUseCase {
     @Inject(MAPA_SYNC_REPOSITORY) private readonly sync: MapaSyncRepository,
     private readonly registrar: RegistrarVisitaMapaUseCase,
     @Optional() @Inject(GENERAR_ID_ESTACION) private readonly nuevoId: () => string = randomUUID,
+    @Optional() @Inject(IMAGEN_PLANO_REPOSITORY) private readonly imagenes?: ImagenPlanoRepository,
   ) {}
 
   /**
@@ -81,6 +90,7 @@ export class ProyectarSyncEnMapaUseCase {
         const datos = RegistrarVisitaMapaSchema.safeParse({ estaciones: grupo.estaciones });
         if (!datos.success) return pendiente(visita, actualizados, datos.error.issues.map((i) => i.message));
         await this.registrar.ejecutar(grupo.planoId, visita, datos.data, permiso.actor);
+        await this.guardarUbicacionesEnImagen(grupo.planoId, grupo.ubicacionesEnImagen);
         actualizados.push(grupo.planoId);
       }
       return { estado: 'ACTUALIZADO', visitaId: visita, planos: actualizados, motivos: [] };
@@ -121,6 +131,19 @@ export class ProyectarSyncEnMapaUseCase {
     if (motivos.length > 0) return { motivos };
     const ultimo = deEstacion[deEstacion.length - 1].actorId;
     return { actor: { id: ultimo, cargo: cargos.get(ultimo)! } };
+  }
+
+  private async guardarUbicacionesEnImagen(planoId: string, ubicaciones?: readonly UbicacionSyncPlano[]): Promise<void> {
+    if (!this.imagenes || !ubicaciones?.length) return;
+    try {
+      if ((await this.imagenes.versiones(planoId)).length === 0) return;
+      for (const u of ubicaciones) {
+        await this.imagenes.ubicarEnVigente(planoId, u.estacionId, u.posicion);
+      }
+    } catch (error) {
+      if (error instanceof ConflictoMapaError) return;
+      this.logger.warn(`No se pudieron guardar las ubicaciones sobre la imagen del plano ${planoId}: ${(error as Error).message}`);
+    }
   }
 
   private async planosParaSync(proyectoId: string, visitaId: string): Promise<PlanoParaSync[]> {

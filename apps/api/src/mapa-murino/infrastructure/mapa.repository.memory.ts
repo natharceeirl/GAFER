@@ -53,6 +53,9 @@ export class MapaRepositoryMemory implements MapaRepository {
   }
 
   async crearPlano(plano: PlanoMapa): Promise<void> {
+    if (this.planos.has(plano.id)) {
+      throw new ConflictoMapaError('Ya existe un plano con ese identificador');
+    }
     const delProyecto = [...this.planos.values()].filter((p) => p.proyectoId === plano.proyectoId);
     if (delProyecto.some((p) => p.nombre === plano.nombre)) {
       throw new ConflictoMapaError(`Ya existe un plano llamado "${plano.nombre}" en el proyecto`);
@@ -75,6 +78,12 @@ export class MapaRepositoryMemory implements MapaRepository {
   async buscarVisita(visitaId: string): Promise<VisitaProgramadaMapa | null> {
     const visita = this.visitas.get(visitaId);
     return visita ? { ...visita } : null;
+  }
+
+  async tieneVisitaActivaComoTitular(proyectoId: string, tecnicoId: string): Promise<boolean> {
+    return [...this.visitas.values()].some(
+      (v) => v.proyectoId === proyectoId && v.tecnicoTitularId === tecnicoId && v.estadoCampo !== 'EN_REVISION',
+    );
   }
 
   async historialDelPlano(planoId: string): Promise<VisitaDelPlanoGuardada[]> {
