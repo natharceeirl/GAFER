@@ -473,6 +473,7 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     f.viento = '10';
     f.estadoGeneral = 'Bueno';
     f.nivelInfestacion = 'Nulo';
+    f.detalleServicio = { tipo: 'DSF', objetivos: ['Bacterias'], objetivoOtro: '' };
     f.responsableNoDisponible = true; // No requiere firma física
     completarPersonalYFirmaTecnico(f);
     f.observacionesLibre = 'Servicio culminado conforme.';
@@ -521,6 +522,7 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     f.viento = '8';
     f.estadoGeneral = 'Bueno';
     f.nivelInfestacion = 'Nulo';
+    f.detalleServicio = { tipo: 'DSF', objetivos: ['Bacterias'], objetivoOtro: '' };
     f.responsableNoDisponible = true;
     completarPersonalYFirmaTecnico(f);
 
@@ -724,6 +726,7 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     campo.viento = '10';
     campo.estadoGeneral = 'Bueno';
     campo.nivelInfestacion = 'Nulo';
+    campo.detalleServicio = { tipo: 'DSF', objetivos: ['Bacterias'], objetivoOtro: '' };
     campo.responsableNoDisponible = true;
     completarPersonalYFirmaTecnico(campo);
     // Un equipo del catálogo local de ejemplo, que el servidor no conoce.

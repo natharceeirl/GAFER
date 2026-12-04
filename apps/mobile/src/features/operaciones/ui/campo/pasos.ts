@@ -5,6 +5,7 @@
  * Resultados DRT, Herramientas y equipos, Insumos y dosis, Métodos de aplicación, Diagnóstico y hallazgos (con las
  * condiciones ambientales, opcionales), Fotos de evidencia y Conformidad y firma.
  * Los demás servicios: el mismo orden sin los pasos de cebo, estaciones y resultados DRT.
+ * DSS, DSF, LRA y LTG muestran su "Detalle del servicio" como sección al final de Métodos de aplicación.
  */
 import type { Faltante } from '../../model/acta-faltantes';
 import type { BloqueCierre } from '../../model/formulario-campo';
@@ -12,8 +13,11 @@ import { textoEstadoPaso, type EstadoPaso, type ResumenPaso } from '../pasos/tip
 
 export type ClavePasoDrt = 'drt_cebo_visita' | 'drt_estaciones' | 'drt_resultados';
 
-/** Los bloques 'condiciones' ya no tienen paso propio: se corrigen dentro de Diagnóstico y hallazgos. */
-export type ClavePasoCampo = Exclude<BloqueCierre, 'condiciones'> | 'fotos' | ClavePasoDrt;
+/**
+ * Los bloques 'condiciones' y 'detalle' no tienen paso propio: las condiciones se corrigen dentro de Diagnóstico y
+ * hallazgos; el detalle del servicio (DSS, DSF, LRA, LTG), dentro de Métodos de aplicación.
+ */
+export type ClavePasoCampo = Exclude<BloqueCierre, 'condiciones' | 'detalle'> | 'fotos' | ClavePasoDrt;
 
 export interface PasoCampo {
   numero: number;
@@ -45,6 +49,8 @@ function bloquesDelPaso(clave: ClavePasoCampo): readonly BloqueCierre[] {
   switch (clave) {
     case 'diagnostico':
       return ['diagnostico', 'condiciones'];
+    case 'metodos':
+      return ['metodos', 'detalle'];
     case 'fotos':
     case 'drt_cebo_visita':
     case 'drt_estaciones':

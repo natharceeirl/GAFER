@@ -13,6 +13,7 @@ import {
 } from '@gafer/contracts';
 import { esFirmaDataUriValida } from './firma-svg';
 import type { DrtLocal } from './drt-visita';
+import { detalleServicioVacio, errorDetalleCierre, validarDetalleCampos, type DetalleServicio } from './detalle-servicio';
 import { esDniValido, integrantesDe, problemaDePersonal, type IntegrantePersonal } from './personal-firmas';
 
 export type EstadoFormulario = 'BORRADOR' | 'ENVIADO_A_REVISION' | 'CERRADO';
@@ -62,6 +63,8 @@ export interface FormularioCampo {
   equiposCatalogo?: EquipoCatalogoItem[];
   insumos: InsumoAplicado[]; // Insumos autorizados con dosis y datos aplicados
   metodos: string[]; // Métodos de aplicación seleccionados
+  /** Detalle propio de DSS, DSF, LRA y LTG. Ausente en otros servicios y en borradores anteriores. */
+  detalleServicio?: DetalleServicio;
   temperatura: string;
   humedad: string;
   viento: string;
@@ -112,6 +115,7 @@ export type BloqueCierre =
   | 'equipos'
   | 'insumos'
   | 'metodos'
+  | 'detalle'
   | 'condiciones'
   | 'diagnostico'
   | 'conformidad'
@@ -122,6 +126,7 @@ export const NOMBRE_BLOQUE: Record<BloqueCierre, string> = {
   equipos: 'Herramientas y equipos',
   insumos: 'Insumos aplicados',
   metodos: 'Método de aplicación',
+  detalle: 'Detalle del servicio',
   condiciones: 'Condiciones ambientales',
   diagnostico: 'Diagnóstico y hallazgos',
   conformidad: 'Conformidad del cliente',
@@ -525,6 +530,7 @@ export function crearFormularioCampo({
     equiposCatalogo: equiposCatalogo.length > 0 ? equiposCatalogo : undefined,
     insumos: insumosAplicados,
     metodos: [tipoServicio === 'DRT' ? 'Cebado' : 'Aspersión'],
+    ...(detalleServicioVacio(tipoServicio) ? { detalleServicio: detalleServicioVacio(tipoServicio) } : {}),
     temperatura: '',
     humedad: '',
     viento: '',
@@ -594,6 +600,10 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
   if (f.metodos.length === 0) {
     errores.metodos = 'Seleccione al menos un método de aplicación empleado.';
   }
+
+  // Detalle propio del servicio (DSS, DSF, LRA, LTG)
+  const errorDetalle = errorDetalleCierre(f.tipoServicio, f.detalleServicio);
+  if (errorDetalle) errores.detalle = errorDetalle;
 
   // Bloque 5: Condiciones ambientales (opcionales: lo que se escribe debe estar en rango)
   if (
@@ -705,6 +715,8 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
   if (f.metodos.length === 0) {
     campos.metodos = 'Seleccione al menos un método de aplicación.';
   }
+
+  Object.assign(campos, validarDetalleCampos(f.tipoServicio, f.detalleServicio));
 
   // Condiciones ambientales opcionales: solo se marca lo escrito fuera de rango.
   if (!vacio(f.temperatura) && !numeroEntre(f.temperatura, -20, 60)) {

@@ -83,6 +83,9 @@ function llenarBloquesMinimosSinCertificado(insumoId: string) {
   (testRuntime.getByTestId(`input-zonas-${insumoId}`).props.onChangeText as (t: string) => void)(
     'Perímetro y nave 1',
   );
+  // Paso 4: Métodos de aplicación; en DSS lleva el Detalle del servicio (insecto objetivo obligatorio)
+  irAlPaso(testRuntime, 4);
+  (testRuntime.getByTestId('detalle-insectosObjetivo-Cucarachas').props.onPress as () => void)();
   // Paso 5: Diagnóstico y hallazgos (las condiciones ambientales son una sección opcional dentro de este paso)
   irAlPaso(testRuntime, 5);
   (testRuntime.getByTestId('input-temperatura').props.onChangeText as (t: string) => void)('22');
@@ -762,6 +765,10 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       (testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.onChangeText as (t: string) => void)('5');
       (testRuntime.getByTestId(`input-zonas-${insumoId}`).props.onChangeText as (t: string) => void)('Nave 1');
 
+      // Detalle del servicio (DSS, dentro del paso 4): se completa para que el primer faltante sea Diagnóstico.
+      irAlPaso(testRuntime, 4);
+      (testRuntime.getByTestId('detalle-insectosObjetivo-Cucarachas').props.onPress as () => void)();
+
       irAlPaso(testRuntime, 7);
       (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
       await flushMicrotasks();
@@ -773,6 +780,47 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       abrirListaPasos(testRuntime);
       expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-3'))).toContain('Completo');
       expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-5'))).toContain('Falta 1 dato');
+    });
+
+    it('DSS: el detalle del servicio vive en Métodos, su faltante lleva a ese paso y se completa con chips y listas repetibles', async () => {
+      await prepararBorrador({ configServicio: { requiereCertificado: false } });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+      irAlPaso(testRuntime, 4);
+      expect(testRuntime.queryByTestId('seccion-detalle-servicio')).not.toBeNull();
+      expect(testRuntime.queryByTestId('detalle-servicio-DSS')).not.toBeNull();
+
+      // Cerrar sin completar: el faltante del detalle se cuenta en el paso 4 (Métodos) y marca el insecto objetivo.
+      irAlPaso(testRuntime, 7);
+      (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
+      await flushMicrotasks();
+      irAlPaso(testRuntime, 4);
+      expect(textoProgreso()).toBe('Paso 4 de 7 · Métodos de aplicación');
+      abrirListaPasos(testRuntime);
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-4'))).toContain('Falta 1 dato');
+      (testRuntime.getByTestId('paso-fila-4').props.onPress as () => void)();
+      expect(testRuntime.getTextContent()).toContain('Elija al menos un insecto objetivo.');
+
+      (testRuntime.getByTestId('detalle-insectosObjetivo-Hormigas').props.onPress as () => void)();
+      expect(testRuntime.getTextContent()).not.toContain('Elija al menos un insecto objetivo.');
+
+      // Lista repetible de trampas de luz: agrega una, escribe su código y la quita.
+      (testRuntime.getByTestId('detalle-trampasLuz-agregar').props.onPress as () => void)();
+      (testRuntime.getByTestId('detalle-trampasLuz-codigo-0').props.onChangeText as (t: string) => void)('TL-01');
+      (testRuntime.getByTestId('detalle-trampasLuz-estado-0-Instalada').props.onPress as () => void)();
+      expect(testRuntime.getByTestId('detalle-trampasLuz-codigo-0').props.value).toBe('TL-01');
+      (testRuntime.getByTestId('detalle-trampasLuz-quitar-0').props.onPress as () => void)();
+      expect(testRuntime.queryByTestId('detalle-trampasLuz-item-0')).toBeNull();
+    });
+
+    it('DRT no muestra el detalle del servicio', async () => {
+      await prepararBorrador({
+        servicioTipo: 'DESRATIZACION',
+        configServicio: { tipoServicio: 'DRT', requiereCertificado: false },
+      });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+      irAlPaso(testRuntime, 7);
+      expect(testRuntime.queryByTestId('seccion-detalle-servicio')).toBeNull();
     });
   });
 

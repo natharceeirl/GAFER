@@ -79,6 +79,8 @@ import { FirmaPadModal } from './FirmaPadModal';
 import { PersonalServicio } from './campo/PersonalServicio';
 import { FirmasPersonal } from './campo/FirmasPersonal';
 import { SelectorCatalogoTexto } from './campo/SelectorCatalogoTexto';
+import { DetalleServicioPaso } from './campo/DetalleServicio';
+import { tieneDetalleServicio } from '../model/detalle-servicio';
 import { CatalogosTextoCacheRepository, opcionesCatalogoCampo } from '../model/catalogos-texto';
 import { GaleriaEvidenciasFotos } from './GaleriaEvidenciasFotos';
 import { BarraSincronizacion } from './BarraSincronizacion';
@@ -142,6 +144,7 @@ const BLOQUE_POR_CAMPO: Partial<Record<keyof FormularioCampo, BloqueCierre>> = {
   equipos: 'equipos',
   insumos: 'insumos',
   metodos: 'metodos',
+  detalleServicio: 'detalle',
   temperatura: 'condiciones',
   humedad: 'condiciones',
   viento: 'condiciones',
@@ -1694,6 +1697,20 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 );
               })}
             </View>
+
+            {tieneDetalleServicio(formulario.tipoServicio) ? (
+              <View testID="seccion-detalle-servicio" style={styles.seccionDetalleServicio}>
+                <Text style={styles.tituloSeccionDetalle} accessibilityRole="header">
+                  Detalle del servicio
+                </Text>
+                <DetalleServicioPaso
+                  tipoServicio={formulario.tipoServicio}
+                  detalle={formulario.detalleServicio}
+                  onCambio={(d) => cambiar('detalleServicio', d)}
+                  errorCampo={errorCampo}
+                />
+              </View>
+            ) : null}
           </View>
         );
 
@@ -2339,6 +2356,18 @@ const styles = StyleSheet.create({
     borderRadius: TOKENS.radius,
     padding: TOKENS.esp.sm,
     marginBottom: TOKENS.esp.sm,
+  },
+  seccionDetalleServicio: {
+    marginTop: TOKENS.esp.lg,
+    paddingTop: TOKENS.esp.md,
+    borderTopWidth: 1,
+    borderTopColor: TOKENS.ruleStrong,
+    gap: TOKENS.esp.md,
+  },
+  tituloSeccionDetalle: {
+    fontSize: TOKENS.fs.destacado,
+    ...fuente('800'),
+    color: TOKENS.ink,
   },
   grupoConError: {
     borderColor: TOKENS.rojo,

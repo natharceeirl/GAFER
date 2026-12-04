@@ -144,4 +144,14 @@ describe('pasos del formulario de campo', () => {
     expect(resumenDrt[3].texto).toBe('Faltan 2 datos'); // Resultados DRT
     expect(resumenDrt[4].texto).toBe('Completo');
   });
+
+  it('el detalle del servicio se cuenta en el paso Métodos de aplicación, sin paso propio', () => {
+    const pasos = pasosCampo(false);
+    expect(pasos.some((p) => (p.clave as string) === 'detalle')).toBe(false);
+    const resumen = resumirPasosCampo(pasos, { detalle: 'Elija el tipo de reservorio.' }, {}, true);
+    const metodos = resumen.find((r) => r.titulo === 'Métodos de aplicación');
+    expect(metodos?.estado).toBe('faltan');
+    expect(metodos?.faltan).toBe(1);
+    expect(primerPasoConError(pasos, { detalle: 'x' })?.clave).toBe('metodos');
+  });
 });

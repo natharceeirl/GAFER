@@ -397,6 +397,7 @@ describe('useBorradorStore (Mobile)', () => {
       f.viento = '8';
       f.estadoGeneral = 'Bueno';
       f.nivelInfestacion = 'Nulo';
+      f.detalleServicio = { tipo: 'DSF', objetivos: ['Bacterias'], objetivoOtro: '' };
       f.responsableNoDisponible = true;
       completarPersonalYFirmaTecnico(f);
       return f;
