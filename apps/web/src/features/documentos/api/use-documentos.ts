@@ -59,6 +59,21 @@ export function useSolicitarPdf() {
   });
 }
 
+/**
+ * El PDF vigente como Blob, para el visor de la página: el API exige el token, así que no basta un enlace directo.
+ * La clave lleva la fecha de generación (cambia al reemitirlo) y queda fuera de `documentos` para que las mutaciones
+ * no lo vuelvan a descargar; al salir de la página se descarta.
+ */
+export function usePdfParaVer(id: string, generadoAt: string | null, habilitado: boolean) {
+  return useQuery({
+    queryKey: ['documento-pdf-visor', id, generadoAt] as const,
+    queryFn: () => descargarPdf(id),
+    enabled: habilitado,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+}
+
 export function useDescargarPdf() {
   return useMutation({ mutationFn: (id: string) => descargarPdf(id) });
 }

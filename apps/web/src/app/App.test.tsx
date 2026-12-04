@@ -95,7 +95,7 @@ describe('App: acceso directo «Ver documentos pendientes» en el panel de contr
 
     expect(await screen.findByRole('heading', { name: 'Documentos' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Documentos' })).toHaveClass('app-shell__nav-btn--activo');
-    expect(screen.getByRole('tab', { name: 'En revisión' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: /^En revisión/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('entrar a Documentos desde el menú muestra todos los estados', async () => {
@@ -107,7 +107,7 @@ describe('App: acceso directo «Ver documentos pendientes» en el panel de contr
     fireEvent.click(screen.getByRole('button', { name: 'Panel de control' }));
     fireEvent.click(screen.getByRole('button', { name: 'Documentos' }));
 
-    expect(screen.getByRole('tab', { name: 'Todos' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: /^Todos/ })).toHaveAttribute('aria-pressed', 'true');
   });
 });
 

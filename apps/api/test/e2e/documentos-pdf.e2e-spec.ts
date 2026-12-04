@@ -158,6 +158,15 @@ describe('PDF del documento: API y datos (GAF-54, GAF-55)', () => {
       expect(detalle.body.pdf).toMatchObject({ estado: 'GENERADO', error: null, generadoAt: expect.any(String) });
     });
 
+    it('la lista de documentos trae el estado del PDF de cada fila', async () => {
+      const id = await aprobado();
+      const fila = async () => (await http.get('/documentos', autorizacion('SUPERVISOR'))).body.find((d: { id: string }) => d.id === id);
+      // Aprobar encola el PDF.
+      expect((await fila()).pdfEstado).toBe('PENDIENTE');
+      await generar.ejecutar(id);
+      expect((await fila()).pdfEstado).toBe('GENERADO');
+    });
+
     it('expone la huella SHA-256 en el detalle y coincide con los bytes entregados (GAF-56)', async () => {
       const id = await aprobado();
       expect((await http.get(`/documentos/${id}`, autorizacion('SUPERVISOR'))).body.pdf.sha256).toBeNull();

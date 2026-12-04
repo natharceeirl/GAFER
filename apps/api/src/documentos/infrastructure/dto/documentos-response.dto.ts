@@ -64,6 +64,14 @@ export class DocumentoResumenResponseDto {
 
   @ApiProperty({ example: '2026-11-24', description: 'AAAA-MM-DD, hora de Lima' })
   fecha!: string;
+
+  @ApiProperty({
+    enum: ['PENDIENTE', 'GENERANDO', 'GENERADO', 'ERROR'],
+    nullable: true,
+    example: 'GENERADO',
+    description: 'Estado de la generación del PDF; nulo si nadie lo ha pedido',
+  })
+  pdfEstado!: string | null;
 }
 
 export class TransicionDocumentoResponseDto {

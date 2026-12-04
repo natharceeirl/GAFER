@@ -3,6 +3,7 @@ import {
   detalleDeApi,
   etiquetaPdf,
   etiquetaTipoDocumento,
+  motivoAprobacionBloqueada,
   filaDeApi,
   puedeEmitirCertificado,
   puedeGestionarPdf,
@@ -28,12 +29,18 @@ describe('filaDeApi', () => {
     expect(filaDeApi(resumen)).toEqual({
       id: resumen.id,
       codigo: resumen.codigo,
+      clienteId: resumen.clienteId,
       cliente: 'Kappa Renovación S.A.',
       proyecto: 'Planta Chilca',
       tipo: 'INFORME',
       estado: 'ENVIADO_A_REVISION',
       fecha: '2026-11-24',
+      pdfEstado: null,
     });
+  });
+
+  it('trae el estado del PDF de la fila, si el API lo informa', () => {
+    expect(filaDeApi({ ...resumen, pdfEstado: 'GENERADO' }).pdfEstado).toBe('GENERADO');
   });
 
   it('un documento sin sede muestra un texto neutro en lugar de null', () => {
@@ -179,5 +186,33 @@ describe('certificado de saneamiento', () => {
     expect(puedeEmitirCertificado('TECNICO_OPERADOR', certificado)).toBe(false);
     expect(puedeEmitirCertificado('SUPERVISOR', { ...certificado, emitible: false })).toBe(false);
     expect(puedeEmitirCertificado('SUPERVISOR', null)).toBe(false);
+  });
+});
+
+describe('motivoAprobacionBloqueada', () => {
+  const evidencia = (etiqueta: 'Foto' | 'Firma' | 'Plano', estado: 'PENDIENTE' | 'RECIBIDA') => ({
+    id: `${etiqueta}-${Math.random()}`,
+    etiqueta,
+    capturadaEn: '2026-11-24T15:00:00.000Z',
+    estado,
+    recibidaEn: null,
+  });
+  const de = (items: ReturnType<typeof evidencia>[]) => ({ items, pendientes: items.filter((e) => e.estado === 'PENDIENTE').length });
+
+  it('sin evidencias pendientes no hay motivo', () => {
+    expect(motivoAprobacionBloqueada(de([evidencia('Foto', 'RECIBIDA')]))).toBeNull();
+  });
+
+  it('nombra lo que falta, en singular o plural', () => {
+    expect(motivoAprobacionBloqueada(de([evidencia('Foto', 'PENDIENTE')]))).toBe('Falta 1 foto por llegar');
+    expect(motivoAprobacionBloqueada(de([evidencia('Foto', 'PENDIENTE'), evidencia('Foto', 'PENDIENTE'), evidencia('Foto', 'RECIBIDA')]))).toBe(
+      'Faltan 2 fotos por llegar',
+    );
+    expect(motivoAprobacionBloqueada(de([evidencia('Foto', 'PENDIENTE'), evidencia('Foto', 'PENDIENTE'), evidencia('Firma', 'PENDIENTE')]))).toBe(
+      'Faltan 2 fotos y 1 firma por llegar',
+    );
+    expect(motivoAprobacionBloqueada(de([evidencia('Firma', 'PENDIENTE'), evidencia('Plano', 'PENDIENTE'), evidencia('Foto', 'PENDIENTE')]))).toBe(
+      'Faltan 1 foto, 1 firma y 1 plano por llegar',
+    );
   });
 });

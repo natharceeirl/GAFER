@@ -291,6 +291,7 @@ export class KyselyDocumentoRepository implements DocumentoRepository {
         'd.numero_correlativo as numeroCorrelativo',
         'd.estado as estado',
         sql<string>`to_char(d.fecha, 'YYYY-MM-DD')`.as('fecha'),
+        'd.pdf_estado as pdfEstado',
       ]);
   }
 }
