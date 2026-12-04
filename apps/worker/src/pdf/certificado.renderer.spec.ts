@@ -6,6 +6,8 @@ import { deflateSync } from 'zlib';
 import type { DatosInformePdf } from '@gafer/api';
 import type { CertificadoSaneamiento } from '@gafer/contracts';
 import { PdfkitCertificadoRenderer } from './certificado.renderer';
+import { cargarLogoGafer } from './logo-gafer';
+import { imagenesPorHoja, type ImagenEnHoja } from '../testing/imagenes-pdf';
 
 /** PNG RGB de `ancho` x `alto` píxeles, armado a mano para no depender de archivos binarios en el repositorio. */
 function png(ancho: number, alto: number): Buffer {
@@ -133,7 +135,8 @@ async function contarImagenes(buffer: Buffer): Promise<number> {
 }
 
 describe('PdfkitCertificadoRenderer', () => {
-  const renderer = new PdfkitCertificadoRenderer();
+  // Sin logo: estas pruebas cuentan la imagen de la firma; el logo tiene su propio bloque al final.
+  const renderer = new PdfkitCertificadoRenderer(null);
 
   it('es una sola hoja A4 con el título, el número y el título del documento en los metadatos', async () => {
     const pdf = await renderer.renderizar(datosBase());
@@ -255,7 +258,41 @@ describe('PdfkitCertificadoRenderer', () => {
   const destino = process.env.CERTIFICADO_MUESTRA_DIR;
   (destino ? it : it.skip)('guarda un certificado de muestra', async () => {
     mkdirSync(destino as string, { recursive: true });
-    const pdf = await renderer.renderizar(datosBase({ director: { nombre: 'Ing. Director Demo', cip: '84512', firma: png(240, 80) } }));
+    const pdf = await new PdfkitCertificadoRenderer().renderizar(datosBase({ director: { nombre: 'Ing. Director Demo', cip: '84512', firma: png(240, 80) } }));
     writeFileSync(join(destino as string, 'certificado-muestra.pdf'), pdf);
+  });
+});
+
+describe('PdfkitCertificadoRenderer: logo de GAFER en el encabezado', () => {
+  /** El encabezado: la franja superior, sobre el título del certificado. */
+  const enEncabezado = (img: ImagenEnHoja) => img.y >= 30 && img.y + img.alto <= 120;
+
+  it('dibuja el logo empaquetado centrado arriba, más grande que en el informe, y sigue siendo una hoja', async () => {
+    const pdf = await new PdfkitCertificadoRenderer().renderizar(datosBase());
+    const hojas = await imagenesPorHoja(pdf);
+    expect(hojas).toHaveLength(1);
+    const logos = hojas[0].filter(enEncabezado);
+    expect(logos).toHaveLength(1);
+    expect(logos[0].x + logos[0].ancho / 2).toBeCloseTo(595.28 / 2, 0);
+    expect(logos[0].alto).toBeGreaterThanOrEqual(48);
+    expect(logos[0].ancho / logos[0].alto).toBeCloseTo(480 / 282, 1);
+    const { texto } = await leer(pdf);
+    expect(texto).toContain('Empresa Demo de Saneamiento S.A.C.');
+    expect(texto).toContain('CERTIFICADO DE SANEAMIENTO AMBIENTAL');
+  });
+
+  it('prefiere el logo configurado en la empresa; uno ilegible cae al empaquetado', async () => {
+    const renderer = new PdfkitCertificadoRenderer();
+    const propio = (await imagenesPorHoja(await renderer.renderizar(datosBase({ empresa: { ...datosBase().empresa, logo: png(50, 50) } }))))[0].filter(enEncabezado);
+    expect(propio).toHaveLength(1);
+    expect(propio[0].ancho / propio[0].alto).toBeCloseTo(1, 1);
+    const roto = (await imagenesPorHoja(await renderer.renderizar(datosBase({ empresa: { ...datosBase().empresa, logo: Buffer.from('xx') } }))))[0].filter(enEncabezado);
+    expect(roto).toHaveLength(1);
+  });
+
+  it('sin archivo de logo el encabezado queda solo con texto, sin fallar', async () => {
+    const pdf = await new PdfkitCertificadoRenderer(cargarLogoGafer('/no/existe/logo-gafer.png')).renderizar(datosBase());
+    expect((await imagenesPorHoja(pdf))[0].filter(enEncabezado)).toHaveLength(0);
+    expect((await leer(pdf)).texto).toContain('Empresa Demo de Saneamiento S.A.C.');
   });
 });

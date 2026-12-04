@@ -1,9 +1,13 @@
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
+import { mkdirSync, writeFileSync } from 'fs';
+import { join } from 'path';
 import { deflateSync } from 'zlib';
 import { estadoDelMapa, reporteRoedores, type DatosInformePdf, type EventoEstacion, type VisitaMapa } from '@gafer/api';
 import type { InspeccionRegistrada, ReporteRoedores } from '@gafer/contracts';
 import { COLORES_AURA, COLORES_ICONO, PdfkitReporteRoedoresRenderer } from './reporte-roedores.renderer';
+import { cargarLogoGafer } from './logo-gafer';
+import { imagenesPorHoja, type ImagenEnHoja } from '../testing/imagenes-pdf';
 
 const PLANO = { id: 'plano-1', nombre: 'Planta baja', puntos: [{ x: 0, y: 0 }, { x: 416, y: 0 }, { x: 416, y: 288 }, { x: 0, y: 288 }], cerrado: true };
 const ALMACEN = { id: 'plano-2', nombre: 'Almacén', puntos: [{ x: 0, y: 0 }, { x: 256, y: 0 }, { x: 256, y: 192 }], cerrado: true };
@@ -203,7 +207,8 @@ const AURA_TEXTO: Record<string, string> = { SIN_COLOR: 'Sin aura', VERDE: 'Verd
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 describe('PdfkitReporteRoedoresRenderer (GAF-63)', () => {
-  const renderer = new PdfkitReporteRoedoresRenderer();
+  // Sin logo: estas pruebas cuentan las imágenes de los planos; el logo tiene su propio bloque al final.
+  const renderer = new PdfkitReporteRoedoresRenderer(null);
   let pdf: Buffer;
   let texto: string;
 
@@ -353,5 +358,44 @@ describe('PdfkitReporteRoedoresRenderer (GAF-63)', () => {
       expect(t).toContain('Planta baja');
       expect(t).not.toContain('Imagen del plano no disponible');
     });
+  });
+});
+
+describe('PdfkitReporteRoedoresRenderer: logo de GAFER en el encabezado', () => {
+  /** El encabezado de la primera hoja, sobre el título del reporte. */
+  const enEncabezado = (img: ImagenEnHoja) => img.y >= 30 && img.y + img.alto <= 90;
+
+  it('dibuja el logo empaquetado a la izquierda del encabezado de la primera hoja', async () => {
+    const pdf = await new PdfkitReporteRoedoresRenderer().renderizar(datosBase());
+    const logos = (await imagenesPorHoja(pdf))[0].filter(enEncabezado);
+    expect(logos).toHaveLength(1);
+    expect(logos[0].x).toBeCloseTo(40, 0);
+    expect(logos[0].alto).toBeGreaterThanOrEqual(34);
+    expect(logos[0].ancho / logos[0].alto).toBeCloseTo(480 / 282, 1);
+    const { texto: t } = await leer(pdf);
+    expect(t).toContain('GAFER DEMO S.A.C.');
+    expect(t).toContain('REPORTE DE INSPECCIÓN DE ROEDORES');
+  });
+
+  it('prefiere el logo configurado en la empresa; uno ilegible cae al empaquetado', async () => {
+    const renderer = new PdfkitReporteRoedoresRenderer();
+    const propio = (await imagenesPorHoja(await renderer.renderizar(datosBase({ empresa: { ...datosBase().empresa, logo: png(30, 30) } }))))[0].filter(enEncabezado);
+    expect(propio).toHaveLength(1);
+    expect(propio[0].ancho / propio[0].alto).toBeCloseTo(1, 1);
+    const roto = (await imagenesPorHoja(await renderer.renderizar(datosBase({ empresa: { ...datosBase().empresa, logo: Buffer.from('xx') } }))))[0].filter(enEncabezado);
+    expect(roto).toHaveLength(1);
+  });
+
+  it('sin archivo de logo el encabezado queda solo con texto, sin fallar', async () => {
+    const pdf = await new PdfkitReporteRoedoresRenderer(cargarLogoGafer('/no/existe/logo-gafer.png')).renderizar(datosBase());
+    expect((await imagenesPorHoja(pdf))[0].filter(enEncabezado)).toHaveLength(0);
+    expect((await leer(pdf)).texto).toContain('GAFER DEMO S.A.C.');
+  });
+
+  // Muestra para revisión visual: `ROEDORES_MUESTRA_DIR=/ruta pnpm --filter @gafer/worker test -- reporte-roedores`.
+  const destino = process.env.ROEDORES_MUESTRA_DIR;
+  (destino ? it : it.skip)('guarda un reporte de roedores de muestra', async () => {
+    mkdirSync(destino as string, { recursive: true });
+    writeFileSync(join(destino as string, 'reporte-roedores-muestra.pdf'), await new PdfkitReporteRoedoresRenderer().renderizar(datosBase()));
   });
 });

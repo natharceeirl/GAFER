@@ -1,8 +1,12 @@
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
+import { mkdirSync, writeFileSync } from 'fs';
+import { join } from 'path';
 import { deflateSync } from 'zlib';
 import type { DatosInformePdf, RegistroServicioPdf } from '@gafer/api';
 import { PdfkitInformeRenderer } from './pdfkit-informe.renderer';
+import { cargarLogoGafer } from './logo-gafer';
+import { imagenesPorHoja, type ImagenEnHoja } from '../testing/imagenes-pdf';
 
 /** PNG de 1x1 píxel, armado a mano para no depender de archivos binarios en el repositorio. */
 function png1x1(): Buffer {
@@ -162,7 +166,8 @@ function enOrden(texto: string): boolean {
 }
 
 describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', () => {
-  const renderer = new PdfkitInformeRenderer();
+  // Sin logo: estas pruebas cuentan las imágenes de firmas y fotos; el logo tiene su propio bloque al final.
+  const renderer = new PdfkitInformeRenderer(null);
 
   it('genera un PDF válido con el código, el cliente y los datos de GAFER no configurados marcados', async () => {
     const pdf = await renderer.renderizar(datosBase());
@@ -527,5 +532,62 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     const { texto } = await leer(await renderer.renderizar(datos));
     expect(texto).toContain('REPORTE DE INSPECCIÓN');
     expect(texto).not.toContain('INFORME DE SERVICIO');
+  });
+});
+
+describe('PdfkitInformeRenderer: logo de GAFER en el membrete', () => {
+  const muchos = Array.from({ length: 60 }, (_, i) => ({
+    producto: `Producto ${i + 1}`,
+    principioActivo: 'Activo',
+    registroDigesa: `RD-${i + 1}`,
+    concentracion: '10%',
+    presentacion: 'LIQUIDO',
+  }));
+  /** El membrete ocupa la franja superior, sobre el margen superior de 98 pt. */
+  const enMembrete = (img: ImagenEnHoja) => img.y >= 20 && img.y + img.alto <= 80;
+  const conLogo = (logo: Buffer) => datosBase({ empresa: { ...datosBase().empresa, logo } });
+
+  it('dibuja el logo empaquetado a la izquierda del membrete en cada hoja, de unos 40 pt de alto', async () => {
+    const hojas = await imagenesPorHoja(await new PdfkitInformeRenderer().renderizar(datosBase({ insumos: muchos })));
+    expect(hojas.length).toBeGreaterThan(1);
+    for (const imagenes of hojas) {
+      const logos = imagenes.filter(enMembrete);
+      expect(logos).toHaveLength(1);
+      expect(logos[0].x).toBeCloseTo(48, 0);
+      expect(logos[0].alto).toBeGreaterThanOrEqual(34);
+      expect(logos[0].alto).toBeLessThanOrEqual(42);
+      expect(logos[0].ancho / logos[0].alto).toBeCloseTo(480 / 282, 1);
+    }
+  });
+
+  it('prefiere el logo configurado en la empresa; uno ilegible cae al empaquetado sin romper el PDF', async () => {
+    const renderer = new PdfkitInformeRenderer();
+    const propio = (await imagenesPorHoja(await renderer.renderizar(conLogo(png1x1()))))[0].filter(enMembrete);
+    expect(propio).toHaveLength(1);
+    expect(propio[0].ancho / propio[0].alto).toBeCloseTo(1, 1);
+
+    const roto = (await imagenesPorHoja(await renderer.renderizar(conLogo(Buffer.from('no es una imagen')))))[0].filter(enMembrete);
+    expect(roto).toHaveLength(1);
+    expect(roto[0].ancho / roto[0].alto).toBeCloseTo(480 / 282, 1);
+  });
+
+  it('sin archivo de logo el membrete queda solo con texto, sin fallar', async () => {
+    expect(cargarLogoGafer('/no/existe/logo-gafer.png')).toBeNull();
+    const pdf = await new PdfkitInformeRenderer(cargarLogoGafer('/no/existe/logo-gafer.png')).renderizar(datosBase());
+    expect((await imagenesPorHoja(pdf))[0].filter(enMembrete)).toHaveLength(0);
+    expect((await leer(pdf)).texto).toMatch(/Razón social:\s*No configurado/);
+  });
+
+  // Muestra para revisión visual: `INFORME_MUESTRA_DIR=/ruta pnpm --filter @gafer/worker test -- pdfkit-informe`.
+  const destino = process.env.INFORME_MUESTRA_DIR;
+  (destino ? it : it.skip)('guarda un informe de muestra', async () => {
+    mkdirSync(destino as string, { recursive: true });
+    const pdf = await new PdfkitInformeRenderer().renderizar(
+      datosBase({
+        empresa: { razonSocial: 'GAFER SANEAMIENTO AMBIENTAL S.A.C.', ruc: '20999999991', direccion: 'Av. Demo 123, Arequipa', telefono: '999000111', resolucionSanitaria: 'R.D. N° 0000-2026/DEMO' },
+        insumos: muchos,
+      }),
+    );
+    writeFileSync(join(destino as string, 'informe-muestra.pdf'), pdf);
   });
 });
