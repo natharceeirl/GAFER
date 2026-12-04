@@ -193,6 +193,7 @@ function consultaVisitas(db: Db) {
       'visitas.tecnico_titular_id',
       'visitas.observaciones',
       'visitas.estado_campo',
+      'visitas.origen',
       'clientes.razon_social',
       'clientes.codigo_corto',
       'proyectos.nombre as sede_nombre',
@@ -222,5 +223,6 @@ function aVisita(f: FilaVisita): VisitaProgramacion {
     servicioTipo: f.tipo_servicio,
     tecnicoTitularNombre: f.titular_nombres ? `${f.titular_nombres} ${f.titular_apellidos}` : null,
     editable: f.editable,
+    origen: f.origen,
   };
 }

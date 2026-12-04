@@ -4,7 +4,7 @@ import { RegistrarVisitaMapaSchema } from '@gafer/contracts';
 import type { EstadoMapaSync } from '@gafer/contracts';
 import { estadoDelMapa } from '../domain/mapa';
 import { MAPA_REPOSITORY, MapaRepository } from '../domain/ports/mapa.repository';
-import { MAPA_SYNC_REPOSITORY, MapaSyncRepository } from '../domain/ports/mapa-sync.repository';
+import { AtencionEnSede, MAPA_SYNC_REPOSITORY, MapaSyncRepository } from '../domain/ports/mapa-sync.repository';
 import { ActorMapa, ConflictoMapaError, LimiteMapaExcedidoError, PermisoMapaError, ReglaMapaError, verificarPermisoDeRegistro } from '../domain/registro-visita';
 import { acumularEstaciones, OperacionEstacionSync, PlanoParaSync, TIPOS_OPERACION_ESTACION, traducirAlMapa } from '../domain/traduccion-sync';
 import { RegistrarVisitaMapaUseCase } from './registrar-visita-mapa.usecase';
@@ -59,12 +59,18 @@ export class ProyectarSyncEnMapaUseCase {
     let visitaId: string | null = null;
     const actualizados: string[] = [];
     try {
-      const contexto = await this.sync.contextoDeInspeccion(inspeccionId);
+      let contexto = await this.sync.contextoDeInspeccion(inspeccionId);
       if (!contexto) return pendiente(null, [], [`La inspección ${inspeccionId} no existe`]);
       visitaId = contexto.visitaId;
 
       const estaciones = acumularEstaciones(operaciones);
       if (estaciones.size === 0) return { estado: 'SIN_ESTACIONES', visitaId, planos: [], motivos: [] };
+      if (!contexto.visitaId && contexto.sinVisitaProgramada) {
+        // GAF-114 (decisión C12): se atendió la sede sin visita programada; el mapa necesita una visita, se crea.
+        contexto = await this.sync.vincularAtencionEnSede(inspeccionId, await this.atencionEnSede(operaciones));
+        if (!contexto) return pendiente(null, [], [`La inspección ${inspeccionId} no existe`]);
+        visitaId = contexto.visitaId;
+      }
       if (!contexto.visitaId) {
         return pendiente(null, [], [contexto.motivoSinVisita ?? 'La inspección no está vinculada a una visita programada']);
       }
@@ -121,6 +127,19 @@ export class ProyectarSyncEnMapaUseCase {
     if (motivos.length > 0) return { motivos };
     const ultimo = deEstacion[deEstacion.length - 1].actorId;
     return { actor: { id: ultimo, cargo: cargos.get(ultimo)! } };
+  }
+
+  /**
+   * Titular de la visita creada para una atención sin programar: quien hizo la última operación de estación (la misma
+   * persona a cuyo nombre se registra el mapa), si es técnico operador. Si fue un Supervisor o Administrador, la visita
+   * queda sin titular: ellos escriben el mapa igual y no se le asigna a un técnico una visita que no hizo.
+   */
+  private async atencionEnSede(operaciones: readonly OperacionEstacionConActor[]): Promise<AtencionEnSede> {
+    const deEstacion = operaciones.filter((op) => (TIPOS_OPERACION_ESTACION as readonly string[]).includes(op.tipo));
+    const actorId = deEstacion[deEstacion.length - 1]?.actorId ?? null;
+    if (!actorId) return { titularId: null, actorId: null };
+    const cargos = await this.sync.cargosDePersonal([actorId]);
+    return { titularId: cargos.get(actorId) === 'TECNICO_OPERADOR' ? actorId : null, actorId };
   }
 
   private async planosParaSync(proyectoId: string, visitaId: string): Promise<PlanoParaSync[]> {
