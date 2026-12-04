@@ -176,4 +176,27 @@ describe('hooks del mapa murino', () => {
     const enCache = cliente.getQueryData<PlanoVista[]>(mapaKeys.planos(PROYECTO_ID));
     expect(enCache?.[0].imagen?.ubicaciones[estacionId]).toEqual({ x: 0.3, y: 0.7 });
   });
+
+  it('useUbicarEstacionEnImagen deja la estación en su nuevo lugar en caché mientras se guarda', async () => {
+    simularApiMapa(fetchMock, { planos: [planoApi({ imagen: imagenApi() })] });
+    const planos = renderHook(() => usePlanos(PROYECTO_ID), { wrapper: envoltorio });
+    await waitFor(() => expect(planos.result.current.isSuccess).toBe(true));
+    const simulada = fetchMock.getMockImplementation()!;
+    let responder: () => void = () => {};
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === 'PUT' ? new Promise<Response>((r) => (responder = () => r(simulada(url, init) as Response))) : simulada(url, init),
+    );
+    const { result } = renderHook(() => useUbicarEstacionEnImagen(), { wrapper: envoltorio });
+    const estacionId = 'e1111111-1111-4111-8111-111111111111';
+
+    act(() => result.current.mutate({ proyectoId: PROYECTO_ID, planoId: PLANO_ID, estacionId, posicion: { x: 0.4, y: 0.6 } }));
+
+    await waitFor(() =>
+      expect(cliente.getQueryData<PlanoVista[]>(mapaKeys.planos(PROYECTO_ID))?.[0].imagen?.ubicaciones[estacionId]).toEqual({ x: 0.4, y: 0.6 }),
+    );
+    expect(result.current.isPending).toBe(true);
+    await waitFor(() => expect(llamadasApi(fetchMock, 'PUT', `/estaciones/${estacionId}/ubicacion`)).toHaveLength(1));
+    act(() => responder());
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  });
 });

@@ -67,7 +67,7 @@ interface LienzoProps {
   mapa: MapaVisitaVista | null;
   imagen: ImagenPlanoVista | null;
   seleccionadaId: string | null;
-  onSeleccionar: (id: string) => void;
+  onSeleccionar: (id: string | null) => void;
 }
 
 function Lienzo({ plano, mapa, imagen, seleccionadaId, onSeleccionar }: LienzoProps) {
