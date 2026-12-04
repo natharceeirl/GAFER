@@ -6,17 +6,35 @@
 .dashboard-page__body {
   display: grid;
   gap: 20px;
+  min-width: 0;
   padding: 20px 32px 48px;
+}
+@media (max-width: 560px) {
+  .dashboard-page__body {
+    padding: 16px 16px 40px;
+  }
 }
 
 /* pestañas: Hoy es la vista por defecto (§11) */
+/* en pantallas angostas las pestañas son una sola fila desplazable (con imán), no tres líneas */
 .dash-pestanas {
   display: flex;
-  flex-wrap: wrap;
   gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 16px;
+  scrollbar-width: none;
   border-bottom: 2px solid var(--gf-ink);
 }
+.dash-pestanas::-webkit-scrollbar {
+  display: none;
+}
 .dash-pestana {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -41,6 +59,9 @@
   color: var(--gf-marca-ink);
   box-shadow: inset 0 -3px 0 var(--gf-hoja);
 }
+.dash-pestana:focus-visible {
+  outline-offset: -3px;
+}
 .dash-pestana--activa:hover {
   background: var(--gf-marca);
   color: var(--gf-marca-ink);
@@ -61,10 +82,11 @@
   min-width: 0;
 }
 
-/* estadísticas §10.1 */
+/* estadísticas §10.1: dos columnas en pantallas anchas, una en el teléfono */
 .dash-graficos {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 16px;
 }
 
@@ -84,6 +106,13 @@
   align-items: baseline;
   gap: 8px;
   padding: 8px 10px;
+}
+.dash-semaforo__vacio {
+  margin: 0;
+  padding: 10px;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--gf-ink-faint);
 }
 .dash-semaforo__cabecera b {
   font-family: var(--gf-font-stamp);
@@ -121,6 +150,7 @@
 .dash-semaforo li {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   gap: 8px;
   padding: 4px 0;
   font-size: 13px;
@@ -129,9 +159,17 @@
 .dash-semaforo li:last-child {
   border-bottom: none;
 }
+.dash-semaforo__cliente {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .dash-semaforo li span:last-child {
-  font-family: var(--gf-font-mono);
-  font-size: 12px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--gf-ink-soft);
 }
 
@@ -171,16 +209,27 @@
 .dash-lista li:last-child {
   border-bottom: none;
 }
+/* lista larga en tarjeta ancha: columnas con la misma línea fina entre filas */
+.dash-lista--columnas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  column-gap: 32px;
+}
+.dash-lista--columnas li:last-child {
+  border-bottom: 1px solid var(--gf-rule);
+}
 .dash-lista__dato {
   flex: 0 0 auto;
-  font-family: var(--gf-font-mono);
-  font-size: 12.5px;
+  white-space: nowrap;
+  font-size: 13px;
   font-weight: 600;
+  color: var(--gf-ink-soft);
 }
 
 /* resumen de clientes y control de actividades §11 */
 .dash-tabla-marco {
   overflow-x: auto;
+  max-width: 100%;
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
   background: var(--gf-panel);
@@ -191,14 +240,80 @@
   border-collapse: collapse;
   font-size: 13.5px;
 }
+/* tabla larga: el encabezado queda fijo mientras se recorren las filas */
+.dash-tabla-marco--larga {
+  max-height: min(72vh, 760px);
+  overflow: auto;
+}
 .dash-tabla th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   text-align: left;
   padding: 10px 12px;
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--gf-ink-faint);
-  border-bottom: 2px solid var(--gf-ink);
+  white-space: nowrap;
+  color: var(--gf-ink-soft);
+  background: var(--gf-panel);
+  box-shadow: inset 0 -2px 0 var(--gf-ink);
+}
+.dash-tabla tbody tr:hover td {
+  background: var(--gf-panel-raised);
+}
+.dash-tabla .dash-tabla__num {
+  text-align: right;
+}
+.dash-tabla__tecnico {
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-tabla__cliente {
+  max-width: 22rem;
+}
+.dash-tabla__recorte {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* cumplimiento: porcentaje con el tono del semáforo y una barra corta */
+.dash-cumpl {
+  --tono: var(--gf-ink-soft);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.dash-cumpl--verde {
+  --tono: var(--gf-verde);
+}
+.dash-cumpl--amarillo {
+  --tono: color-mix(in srgb, var(--gf-amarillo) 78%, var(--gf-ink));
+}
+.dash-cumpl--rojo {
+  --tono: var(--gf-rojo);
+}
+.dash-cumpl__valor {
+  min-width: 3.2em;
+  text-align: right;
+  color: var(--tono);
+}
+.dash-cumpl__pista {
+  display: inline-block;
+  width: 56px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--gf-rule);
+  overflow: hidden;
+}
+.dash-cumpl__barra {
+  display: block;
+  height: 100%;
+  background: var(--tono);
 }
 .dash-tabla td {
   padding: 9px 12px;
@@ -239,39 +354,77 @@
 }
 .dash-actividades__filtros {
   align-items: flex-end;
-  padding: 12px 14px;
+  padding: 12px 16px 14px;
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
   background: var(--gf-panel);
 }
 .dash-actividades__conteo {
   margin: 0;
+  max-width: 75ch;
   font-size: 13px;
+  line-height: 1.45;
   color: var(--gf-ink-soft);
 }
 .dash-limpiar {
-  min-height: 34px;
-  padding: 4px 10px;
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 14px;
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
   background: transparent;
-  color: var(--gf-ink-soft);
+  color: var(--gf-ink);
   font-family: var(--gf-font-ui);
-  font-weight: 600;
-  font-size: 12.5px;
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
   cursor: pointer;
+}
+.dash-limpiar:active {
+  transform: translateY(1px);
 }
 .dash-limpiar:hover {
   border-color: var(--gf-ink);
   color: var(--gf-ink);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .dash-graficos {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
+}
+@media (max-width: 900px) {
   .dash-semaforo {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .dash-semaforo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* filtros en el teléfono: dos por fila, controles a todo el ancho */
+  .dash-actividades__filtros {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dash-actividades__filtros .graf-filtro select,
+  .dash-actividades__filtros .graf-filtro input {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+  .dash-actividades__filtros .dash-limpiar {
+    grid-column: 1 / -1;
+  }
+  .graf-tarjeta .graf-filtros {
+    width: 100%;
+  }
+  .graf-tarjeta .graf-filtro {
+    flex: 1 1 140px;
+  }
+  .graf-tarjeta .graf-filtro select {
+    width: 100%;
+    max-width: none;
   }
 }
 

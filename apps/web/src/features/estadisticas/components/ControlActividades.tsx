@@ -5,6 +5,8 @@ import { EstadoCargando, EstadoError } from '../../cliente-expediente/components
 import { MENSAJE_PERIODO_INVALIDO, periodoDelMes, periodoValido } from '../model/periodo';
 import { FiltroPeriodo } from './FiltroPeriodo';
 import { Filtro } from './Graficos';
+import { numero } from '../model/formato';
+import { Cumplimiento } from './Cumplimiento';
 
 interface Props {
   hoy: string;
@@ -57,27 +59,29 @@ export function ControlActividades({ hoy }: Props) {
       ) : filas.length === 0 ? (
         <p className="dashboard-empty">Sin actividad de técnicos en el período.</p>
       ) : (
-        <div className="dash-tabla-marco">
+        <div className="dash-tabla-marco dash-tabla-marco--larga">
           <table className="dash-tabla">
             <thead>
               <tr>
                 <th>Técnico</th>
-                <th>Visitas programadas</th>
-                <th>Visitas ejecutadas</th>
-                <th>Cumplimiento</th>
-                <th>Inspecciones cerradas</th>
-                <th>Inspecciones abiertas</th>
+                <th className="dash-tabla__num">Visitas programadas</th>
+                <th className="dash-tabla__num">Visitas ejecutadas</th>
+                <th className="dash-tabla__num">Cumplimiento</th>
+                <th className="dash-tabla__num">Inspecciones cerradas</th>
+                <th className="dash-tabla__num">Inspecciones abiertas</th>
               </tr>
             </thead>
             <tbody>
               {filas.map((f) => (
                 <tr key={f.tecnicoId ?? 'sin-titular'}>
-                  <td>{f.tecnicoNombre ?? <span className="dash-tabla__sub">Sin titular</span>}</td>
-                  <td className="tabular">{f.visitasProgramadas}</td>
-                  <td className="tabular">{f.visitasEjecutadas}</td>
-                  <td className="tabular">{f.cumplimiento === null ? '—' : `${f.cumplimiento} %`}</td>
-                  <td className="tabular">{f.inspeccionesCerradas}</td>
-                  <td className="tabular">{f.inspeccionesAbiertas}</td>
+                  <td className="dash-tabla__tecnico" title={f.tecnicoNombre ?? undefined}>
+                    {f.tecnicoNombre ?? <span className="dash-tabla__sub">Sin titular</span>}
+                  </td>
+                  <td className="tabular dash-tabla__num">{numero(f.visitasProgramadas)}</td>
+                  <td className="tabular dash-tabla__num">{numero(f.visitasEjecutadas)}</td>
+                  <td className="tabular dash-tabla__num">{f.cumplimiento === null ? '—' : <Cumplimiento pct={f.cumplimiento} />}</td>
+                  <td className="tabular dash-tabla__num">{numero(f.inspeccionesCerradas)}</td>
+                  <td className="tabular dash-tabla__num">{numero(f.inspeccionesAbiertas)}</td>
                 </tr>
               ))}
             </tbody>

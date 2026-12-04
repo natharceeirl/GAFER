@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import type { ResumenClienteFila } from '@gafer/contracts';
+import { fechaCorta } from '../../../shared/lib/fecha';
 import { diasEntre } from '../model/estadisticas';
+import { numero } from '../model/formato';
+import { Cumplimiento } from './Cumplimiento';
 import { useResumenClientes } from '../api/use-estadisticas';
 import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
 import { MENSAJE_PERIODO_INVALIDO, periodoDelMes, periodoValido } from '../model/periodo';
@@ -18,7 +21,7 @@ function claseVencimiento(dias: number | null) {
   return '';
 }
 
-const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+const plural = (n: number, uno: string, varios: string) => `${numero(n)} ${n === 1 ? uno : varios}`;
 
 function Fila({ f, hoy }: { f: ResumenClienteFila; hoy: string }) {
   const diasUltimo = f.ultimoServicio ? diasEntre(f.ultimoServicio, hoy) : null;
@@ -26,34 +29,38 @@ function Fila({ f, hoy }: { f: ResumenClienteFila; hoy: string }) {
   const diasVenc = f.proximoVencimiento ? diasEntre(hoy, f.proximoVencimiento) : null;
   return (
     <tr>
-      <td>
+      <td className="dash-tabla__cliente">
         <strong>{f.codigoCorto}</strong>
-        <span className="dash-tabla__sub">{f.razonSocial}</span>
+        <span className="dash-tabla__sub dash-tabla__recorte" title={f.razonSocial}>
+          {f.razonSocial}
+        </span>
       </td>
       <td className="tabular">
-        {f.ultimoServicio ?? <span className="dash-tabla__sub">Sin servicios</span>}
-        {diasUltimo !== null ? (
+        {f.ultimoServicio ? fechaCorta(f.ultimoServicio, hoy) : <span className="dash-tabla__sub">Sin servicios</span>}
+        {/* «Hoy» y «Ayer» ya dicen la distancia: la línea relativa solo acompaña a fechas más antiguas */}
+        {diasUltimo !== null && diasUltimo > 1 ? (
           <span className={diasUltimo > 90 ? 'dash-tabla__sub dash-tabla__venc--rojo' : 'dash-tabla__sub'}>
-            {diasUltimo === 0 ? 'hoy' : `hace ${plural(diasUltimo, 'día', 'días')}`}
+            {`hace ${plural(diasUltimo, 'día', 'días')}`}
           </span>
         ) : null}
       </td>
       <td className="tabular">
-        {f.proximaVisita ?? <span className="dash-tabla__sub">Sin visitas programadas</span>}
-        {diasVisita !== null ? <span className="dash-tabla__sub">{diasVisita === 0 ? 'hoy' : `en ${plural(diasVisita, 'día', 'días')}`}</span> : null}
+        {f.proximaVisita ? fechaCorta(f.proximaVisita, hoy) : <span className="dash-tabla__sub">Sin visitas programadas</span>}
+        {diasVisita !== null && diasVisita !== 0 ? <span className="dash-tabla__sub">{`en ${plural(diasVisita, 'día', 'días')}`}</span> : null}
       </td>
       <td className={`tabular ${claseVencimiento(diasVenc)}`}>
-        {f.proximoVencimiento ?? '—'}
+        {f.proximoVencimiento ? fechaCorta(f.proximoVencimiento, hoy) : '—'}
         {diasVenc !== null ? (
           <span className="dash-tabla__sub">{diasVenc < 0 ? `vencido hace ${plural(-diasVenc, 'día', 'días')}` : `en ${plural(diasVenc, 'día', 'días')}`}</span>
         ) : null}
       </td>
-      <td className="tabular">
+      <td className="tabular dash-tabla__num">
         {f.cumplimiento === null ? (
           <span className="dash-tabla__sub">Sin visitas en el período</span>
         ) : (
           <>
-            {f.cumplimiento} %<span className="dash-tabla__sub">{`${f.visitasEjecutadas} de ${plural(f.visitasProgramadas, 'visita', 'visitas')}`}</span>
+            <Cumplimiento pct={f.cumplimiento} />
+            <span className="dash-tabla__sub">{`${numero(f.visitasEjecutadas)} de ${plural(f.visitasProgramadas, 'visita', 'visitas')}`}</span>
           </>
         )}
       </td>
@@ -74,6 +81,9 @@ export function ResumenClientes({ hoy }: Props) {
     <div className="dash-actividades">
       <div className="graf-filtros dash-actividades__filtros">
         <FiltroPeriodo prefijo="res-clientes" periodo={periodo} onCambiar={setPeriodo} />
+        <button type="button" className="dash-limpiar" onClick={() => setPeriodo(periodoDelMes(hoy))}>
+          Limpiar filtros
+        </button>
       </div>
       <p className="dash-actividades__conteo">
         El cumplimiento cuenta las visitas programadas del período hasta hoy que ya tienen su inspección cerrada.
@@ -88,7 +98,7 @@ export function ResumenClientes({ hoy }: Props) {
       ) : clientes.length === 0 ? (
         <p className="dashboard-empty">No hay clientes activos.</p>
       ) : (
-        <div className="dash-tabla-marco">
+        <div className="dash-tabla-marco dash-tabla-marco--larga">
           <table className="dash-tabla">
             <thead>
               <tr>
@@ -96,7 +106,7 @@ export function ResumenClientes({ hoy }: Props) {
                 <th>Último servicio</th>
                 <th>Próxima visita</th>
                 <th>Próximo vencimiento</th>
-                <th>Cumplimiento</th>
+                <th className="dash-tabla__num">Cumplimiento</th>
               </tr>
             </thead>
             <tbody>

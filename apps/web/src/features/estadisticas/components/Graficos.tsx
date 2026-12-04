@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { numero, porcentaje } from '../model/formato';
 import './graficos.css';
 
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'];
@@ -16,7 +17,7 @@ export function escalaMax(valor: number): number {
   return ([1, 2, 2.5, 5, 10].map((p) => p * magnitud).find((c) => c >= valor) ?? 10 * magnitud);
 }
 
-const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+const fmt = numero;
 
 interface TarjetaProps {
   titulo: string;
@@ -65,28 +66,62 @@ export function Filtro({ id, etiqueta, valor, opciones, onCambiar }: FiltroProps
   );
 }
 
-const W = 640;
-const H = 230;
-const IZQ = 36;
-const DER = 10;
-const ARR = 18;
-const ABA = 28;
+/** Ancho de referencia del SVG mientras no se mide (y en pruebas, donde no hay ResizeObserver). */
+const ANCHO_BASE = 640;
+const H = 240;
+const IZQ = 40;
+const DER = 12;
+const ARR = 20;
+const ABA = 30;
 
-function Eje({ max, children }: { max: number; children: ReactNode }) {
+/**
+ * Ancho real del contenedor en px: el SVG se dibuja a ese ancho para que los rótulos midan siempre lo mismo
+ * (con un viewBox fijo se agrandaban en pantallas anchas y se volvían ilegibles en el teléfono).
+ */
+function useAnchoGrafico(): [RefObject<HTMLElement>, number] {
+  const ref = useRef<HTMLElement>(null);
+  const [ancho, setAncho] = useState(ANCHO_BASE);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const medir = () => {
+      const w = Math.round(el.getBoundingClientRect().width);
+      if (w > 0) setAncho(Math.max(260, w));
+    };
+    medir();
+    const observador = new ResizeObserver(medir);
+    observador.observe(el);
+    return () => observador.disconnect();
+  }, []);
+  return [ref, ancho];
+}
+
+/**
+ * Líneas de la grilla con valores redondos: cuartos cuando el máximo empieza en 1 o 2 (20 → 5, 10, 15), si no mitades
+ * enteras, y si tampoco, solo 0 y el máximo.
+ */
+export function ticksDelEje(max: number): number[] {
+  const inicial = max / 10 ** Math.floor(Math.log10(max));
+  const enteros = (n: number) => Number.isInteger(max / n);
+  const partes = (inicial === 1 || inicial === 2) && enteros(4) ? 4 : enteros(2) ? 2 : 1;
+  return Array.from({ length: partes + 1 }, (_, i) => (max * i) / partes);
+}
+
+function Eje({ max, ancho, children }: { max: number; ancho: number; children: ReactNode }) {
   const alto = H - ARR - ABA;
   const y = (v: number) => ARR + alto - (v / max) * alto;
-  const ticks = [0, max / 2, max];
+  const ticks = ticksDelEje(max);
   return (
     <>
       {ticks.map((t) => (
         <g key={t}>
-          <line x1={IZQ} x2={W - DER} y1={y(t)} y2={y(t)} className="graf-grilla" />
-          <text x={IZQ - 6} y={y(t)} className="graf-tick" textAnchor="end" dominantBaseline="middle">
+          <line x1={IZQ} x2={ancho - DER} y1={y(t)} y2={y(t)} className="graf-grilla" />
+          <text x={IZQ - 8} y={y(t)} className="graf-tick" textAnchor="end" dominantBaseline="middle">
             {fmt(t)}
           </text>
         </g>
       ))}
-      <line x1={IZQ} x2={W - DER} y1={H - ABA} y2={H - ABA} className="graf-eje" />
+      <line x1={IZQ} x2={ancho - DER} y1={H - ABA} y2={H - ABA} className="graf-eje" />
       {children}
     </>
   );
@@ -99,25 +134,28 @@ interface BarrasAgrupadasProps {
 
 /** Programados (hueco, punteado) vs. ejecutados (sólido) por mes (§10.1, barras agrupadas). */
 export function BarrasAgrupadas({ datos, descripcion }: BarrasAgrupadasProps) {
+  const [ref, W] = useAnchoGrafico();
   const max = escalaMax(Math.max(1, ...datos.map((d) => d.programados)));
   const alto = H - ARR - ABA;
   const y = (v: number) => ARR + alto - (v / max) * alto;
-  const grupo = (W - IZQ - DER) / datos.length;
-  const barra = Math.min(22, grupo * 0.3);
+  const grupo = (W - IZQ - DER) / Math.max(1, datos.length);
+  const barra = Math.max(6, Math.min(28, grupo * 0.3));
   return (
-    <figure className="graf">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={descripcion}>
-        <Eje max={max}>
+    <figure className="graf" ref={ref}>
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={descripcion}>
+        <Eje max={max} ancho={W}>
           {datos.map((d, i) => {
             const cx = IZQ + grupo * i + grupo / 2;
+            const detalle = `${etiquetaMes(d.mes)}: ${fmt(d.ejecutados)} ejecutados de ${fmt(d.programados)} programados`;
             return (
-              <g key={d.mes}>
+              <g key={d.mes} className="graf-grupo">
+                <title>{detalle}</title>
                 <rect x={cx - barra - 2} y={y(d.programados)} width={barra} height={H - ABA - y(d.programados)} className="graf-barra graf-barra--hueca" />
                 <rect x={cx + 2} y={y(d.ejecutados)} width={barra} height={H - ABA - y(d.ejecutados)} className="graf-barra graf-barra--marca" />
-                <text x={cx + 2 + barra / 2} y={y(d.ejecutados) - 5} className="graf-valor" textAnchor="middle">
-                  {d.ejecutados}
+                <text x={cx + 2 + barra / 2} y={y(d.ejecutados) - 6} className="graf-valor" textAnchor="middle">
+                  {fmt(d.ejecutados)}
                 </text>
-                <text x={cx} y={H - ABA + 16} className="graf-tick" textAnchor="middle">
+                <text x={cx} y={H - ABA + 18} className="graf-tick" textAnchor="middle">
                   {etiquetaMes(d.mes)}
                 </text>
               </g>
@@ -156,19 +194,20 @@ interface BarrasSeriesProps {
 
 /** Barras agrupadas con varias series por grupo (GAF-106: inspecciones y meses de las planillas DRT). */
 export function BarrasSeries({ grupos, series, descripcion, unidad = '' }: BarrasSeriesProps) {
+  const [ref, W] = useAnchoGrafico();
   const max = escalaMax(Math.max(1, ...grupos.flatMap((g) => g.valores)));
   const alto = H - ARR - ABA;
   const y = (v: number) => ARR + alto - (v / max) * alto;
   const ancho = (W - IZQ - DER) / Math.max(1, grupos.length);
-  const barra = Math.min(18, (ancho * 0.8) / series.length);
+  const barra = Math.min(22, (ancho * 0.8) / series.length);
   return (
-    <figure className="graf">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={descripcion}>
-        <Eje max={max}>
+    <figure className="graf" ref={ref}>
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={descripcion}>
+        <Eje max={max} ancho={W}>
           {grupos.map((g, i) => {
             const inicio = IZQ + ancho * i + (ancho - barra * series.length) / 2;
             return (
-              <g key={g.clave}>
+              <g key={g.clave} className="graf-grupo">
                 {series.map((s, j) => (
                   <rect
                     key={s.nombre}
@@ -181,7 +220,7 @@ export function BarrasSeries({ grupos, series, descripcion, unidad = '' }: Barra
                     <title>{`${g.etiqueta} · ${s.nombre}: ${fmt(g.valores[j] ?? 0)}${unidad}`}</title>
                   </rect>
                 ))}
-                <text x={IZQ + ancho * i + ancho / 2} y={H - ABA + 16} className="graf-tick" textAnchor="middle">
+                <text x={IZQ + ancho * i + ancho / 2} y={H - ABA + 18} className="graf-tick" textAnchor="middle">
                   {g.etiqueta}
                 </text>
               </g>
@@ -230,13 +269,18 @@ export function Torta({ porciones, descripcion, vacio }: TortaProps) {
             acumulado += p.valor;
             const hasta = acumulado / total;
             const clase = `graf-porcion graf-serie--${p.tono}`;
-            if (hasta - desde >= 1) return <circle key={p.nombre} cx={c} cy={c} r={r} className={clase} />;
+            if (hasta - desde >= 1)
+              return (
+                <circle key={p.nombre} cx={c} cy={c} r={r} className={clase}>
+                  <title>{`${p.nombre}: ${fmt(p.valor)} (100 %)`}</title>
+                </circle>
+              );
             const [x1, y1] = puntoEnCirculo(desde, r, c);
             const [x2, y2] = puntoEnCirculo(hasta, r, c);
             const arcoLargo = hasta - desde > 0.5 ? 1 : 0;
             return (
               <path key={p.nombre} d={`M ${c} ${c} L ${x1} ${y1} A ${r} ${r} 0 ${arcoLargo} 1 ${x2} ${y2} Z`} className={clase}>
-                <title>{`${p.nombre}: ${p.valor}`}</title>
+                <title>{`${p.nombre}: ${fmt(p.valor)} (${porcentaje(p.valor, total)})`}</title>
               </path>
             );
           })}
@@ -248,7 +292,7 @@ export function Torta({ porciones, descripcion, vacio }: TortaProps) {
               <i className={`graf-muestra graf-serie--${p.tono}`} />
               <span>{p.nombre}</span>
               <b className="tabular">
-                {p.valor} ({Math.round((p.valor / total) * 100)} %)
+                {fmt(p.valor)} ({porcentaje(p.valor, total)})
               </b>
             </li>
           ))}
@@ -273,13 +317,15 @@ export function BarrasHorizontales({ datos, vacio }: BarrasHorizontalesProps) {
       {datos.map((d) => (
         <li key={d.etiqueta}>
           <span className="graf-hbarras__etiqueta">
-            {d.etiqueta}
+            <span className="graf-hbarras__nombre" title={d.etiqueta}>
+              {d.etiqueta}
+            </span>
             {d.detalle ? <small>{d.detalle}</small> : null}
           </span>
           <span className="graf-hbarras__pista">
-            <span className="graf-hbarras__barra" style={{ width: `${(d.valor / max) * 100}%` }} />
+            <span className="graf-hbarras__barra" style={{ width: `${(d.valor / max) * 100}%` }} title={`${d.etiqueta}: ${fmt(d.valor)}`} />
           </span>
-          <span className="graf-hbarras__valor tabular">{d.valor}</span>
+          <span className="graf-hbarras__valor tabular">{fmt(d.valor)}</span>
         </li>
       ))}
     </ul>
