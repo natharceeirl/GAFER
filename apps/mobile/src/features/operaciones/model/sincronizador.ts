@@ -8,6 +8,7 @@ import type { EnviosServicioRepository } from './envios-servicio.repository';
 import { AVISO_INSUMOS_NO_REGISTRADOS } from './formulario-campo';
 import type { PlanosLocalesRepository } from './planos-locales.repository';
 import { sincronizarPlanosLocales, type ClientePlanos } from './planos-sync';
+import { log } from '../../../shared/log';
 
 /** Lo que el sincronizador necesita del cliente HTTP (MobileApiClient lo cumple). */
 export interface ClienteSincronizacion extends ClienteSubidaArchivos {
@@ -201,7 +202,7 @@ async function cerrarSiCorresponde(
       // Cerrar la inspección importa más que los insumos: si el servidor rechaza los insumos o equipos (400), se
       // cierra una vez sin ellos y queda el aviso para que la oficina los registre.
       if (!(error instanceof ApiError && error.statusCode === 400 && tieneInsumosOEquipos(datosCierre))) throw error;
-      console.warn(`Cierre de ${inspeccionId} sin insumos/equipos: el servidor los rechazó (${error.message}).`);
+      log.warn(`Cierre de ${inspeccionId} sin insumos/equipos: el servidor los rechazó (${error.message}).`);
       await cerrar(inspeccionId, deps.token, null);
       aviso = AVISO_INSUMOS_NO_REGISTRADOS;
     }
@@ -235,10 +236,10 @@ export async function sincronizarPendientes(deps: DepsSincronizador): Promise<Re
         token: deps.token,
       });
       // Un plano que no sube no debe quedar en silencio: el motivo queda en el log del dispositivo.
-      for (const f of resultadoPlanos.fallidos) console.warn(`Plano ${f.planoId} sin subir: ${f.error}`);
+      for (const f of resultadoPlanos.fallidos) log.warn(`Plano ${f.planoId} sin subir: ${f.error}`);
     } catch (error) {
       if (error instanceof SesionVencidaError) return [];
-      console.warn('Cola de planos pendiente:', error);
+      log.warn('Cola de planos pendiente:', error);
     }
     planosSinSubir = new Set((await deps.planosLocales.listarPendientes()).map((p) => p.id));
   }

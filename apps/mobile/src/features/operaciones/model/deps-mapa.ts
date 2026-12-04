@@ -5,6 +5,7 @@ import { MapaVisitaCacheRepository } from './mapa-visita-cache.repository';
 import { PlanosLocalesRepository } from './planos-locales.repository';
 import { useSincronizacionStore } from './use-sincronizacion-store';
 import type { DepsMapa } from './use-mapa-murino';
+import { log } from '../../../shared/log';
 
 /** Dependencias reales del Mapa Murino (SQLite, documentos de la app, cámara y servidor). */
 export function crearDepsMapaPorDefecto(token: string | null | undefined, usuarioId?: string): DepsMapa {
@@ -21,7 +22,7 @@ export function crearDepsMapaPorDefecto(token: string | null | undefined, usuari
       useSincronizacionStore
         .getState()
         .sincronizarAhora({ token, usuarioId })
-        .catch((error) => console.warn('Sincronización de plano pendiente:', error));
+        .catch((error) => log.warn('Sincronización de plano pendiente:', error));
     },
   };
 }

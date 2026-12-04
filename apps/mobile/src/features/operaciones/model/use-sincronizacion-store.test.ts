@@ -11,13 +11,11 @@ const SERVICIO = '11111111-2222-4333-8444-555555555555';
 const INSPECCION = '99999999-8888-4777-8666-555555555555';
 const ACTOR = '33333333-3333-4000-8000-000000000001';
 
-// Los avisos de diagnóstico de envío (lote rechazado, servicio sin enviar) son esperados aquí: no ensucian la salida.
-const advertencias = vi.hoisted(() => ({ spy: null as null | { mockRestore: () => void } }));
+import { limpiarEventosLog } from '../../../shared/log';
+
+// Los avisos de diagnóstico van al logger (silencioso fuera de __DEV__): se vacía entre pruebas.
 beforeEach(() => {
-  advertencias.spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-});
-afterEach(() => {
-  advertencias.spy?.mockRestore();
+  limpiarEventosLog();
 });
 
 describe('useSincronizacionStore', () => {

@@ -2,13 +2,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { OutboxQueue, MemoryOutboxStorage, ErrorPersistenciaLocal } from './outbox';
 import { OperacionSync } from '@gafer/contracts';
 
-// Los avisos de diagnóstico de envío (lote rechazado, servicio sin enviar) son esperados aquí: no ensucian la salida.
-const advertencias = vi.hoisted(() => ({ spy: null as null | { mockRestore: () => void } }));
+import { limpiarEventosLog } from '../log';
+
+// Los avisos de diagnóstico van al logger (silencioso fuera de __DEV__): se vacía entre pruebas.
 beforeEach(() => {
-  advertencias.spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-});
-afterEach(() => {
-  advertencias.spy?.mockRestore();
+  limpiarEventosLog();
 });
 
 describe('OutboxQueue (Móvil Offline-First con sync.v1 - GAP-05)', () => {

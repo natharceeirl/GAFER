@@ -39,13 +39,11 @@ function respuestaLote(procesadas: string[], extra: object = {}) {
   });
 }
 
-// Los avisos de diagnóstico de envío (lote rechazado, servicio sin enviar) son esperados aquí: no ensucian la salida.
-const advertencias = vi.hoisted(() => ({ spy: null as null | { mockRestore: () => void } }));
+import { limpiarEventosLog } from '../../../shared/log';
+
+// Los avisos de diagnóstico van al logger (silencioso fuera de __DEV__): se vacía entre pruebas.
 beforeEach(() => {
-  advertencias.spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-});
-afterEach(() => {
-  advertencias.spy?.mockRestore();
+  limpiarEventosLog();
 });
 
 describe('Motor de sincronización', () => {

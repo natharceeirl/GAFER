@@ -11,6 +11,7 @@ import {
   type ResultadoSincronizacionServicio,
 } from './sincronizador';
 import { useBorradorStore } from './use-borrador-store';
+import { log } from '../../../shared/log';
 
 interface EstadoSincronizacion {
   sincronizando: boolean;
@@ -64,7 +65,7 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
       });
 
       // Un servicio que no se pudo enviar no debe quedar en silencio: el motivo queda en el log del dispositivo.
-      for (const r of resultados) if (r.estado === 'ERROR' && r.error) console.warn(`Servicio ${r.servicioId} sin enviar: ${r.error}`);
+      for (const r of resultados) if (r.estado === 'ERROR' && r.error) log.warn(`Servicio ${r.servicioId} sin enviar: ${r.error}`);
 
       set((estado) => ({
         ultimaPasada: new Date().toISOString(),
