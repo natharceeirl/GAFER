@@ -3,7 +3,15 @@
  * El PDF refleja lo congelado al cierre (`snapshot_catalogos`) y lo registrado en campo; nunca el catálogo actual,
  * para que renombrar un insumo después del cierre no cambie un informe ya emitido.
  */
-import type { AnexoInsumoPdf, ControlRoedoresPdf, InsumoPdf, PersonalPdf, RegistroServicioPdf, TipoAnexoInsumo } from './ports/pdf.ports';
+import type {
+  AnexoInsumoPdf,
+  ControlRoedoresPdf,
+  DetalleServicioPdf,
+  DispositivosInsectosPdf,
+  InsumoPdf,   PersonalPdf,
+  RegistroServicioPdf,
+  TipoAnexoInsumo,
+} from './ports/pdf.ports';
 
 type Registro = Record<string, unknown>;
 
@@ -193,6 +201,81 @@ function controlRoedoresDe(acta: Registro): ControlRoedoresPdf {
   };
 }
 
+function conUnidad(valor: unknown, unidad: string): string | null {
+  const n = conteo(valor);
+  return n === null ? null : `${n} ${unidad}`;
+}
+
+/** Marcadas de una lista; "Otros" se sustituye por el detalle escrito ("Otros: Pulgas") cuando consta. */
+function opciones(valor: unknown, otro: unknown): string | null {
+  const marcadas = Array.isArray(valor) ? textos(valor) : [];
+  const detalle = texto(otro);
+  const lista = marcadas.map((m) => (m === 'Otros' && detalle ? `Otros: ${detalle}` : m));
+  return lista.length ? lista.join(', ') : null;
+}
+
+function dispositivosDe(titulo: string, valor: unknown): DispositivosInsectosPdf {
+  return {
+    titulo,
+    filas: lista(valor).map((d) => ({
+      codigo: texto(d.codigo),
+      ubicacion: texto(d.ubicacion),
+      estado: texto(d.estado),
+      capturas: conteo(d.capturas),
+    })),
+  };
+}
+
+/**
+ * Detalle propio del servicio (`detalleServicio` del formulario de campo: DSS, DSF, LRA, LTG). Solo lo registrado;
+ * sin nada registrado devuelve `null`. Los nombres de campo son los de la app móvil.
+ */
+export function detalleServicioDesdePayload(valor: unknown): DetalleServicioPdf | null {
+  if (!esRegistro(valor)) return null;
+  const tipo = valor.tipo;
+  let campos: Array<[string, string | null]>;
+  let dispositivos: DispositivosInsectosPdf[] = [];
+  switch (tipo) {
+    case 'DSS':
+      campos = [
+        ['Volumen de solución', conUnidad(valor.volumenSolucionL, 'L')],
+        ['Insecto objetivo', opciones(valor.insectosObjetivo, valor.insectoOtro)],
+      ];
+      dispositivos = [
+        dispositivosDe('Trampas de luz', valor.trampasLuz),
+        dispositivosDe('Estaciones de control de insectos', valor.estacionesInsectos),
+      ].filter((d) => d.filas.length > 0);
+      break;
+    case 'DSF':
+      campos = [
+        ['Volumen de solución', conUnidad(valor.volumenSolucionL, 'L')],
+        ['Objetivo de la desinfección', opciones(valor.objetivos, valor.objetivoOtro)],
+      ];
+      break;
+    case 'LRA':
+      campos = [
+        ['Tipo de reservorio', texto(valor.tipoReservorio)],
+        ['Ubicación', [texto(valor.ubicacion), texto(valor.piso) ? `piso ${texto(valor.piso)}` : null].filter(Boolean).join(', ') || null],
+        ['Capacidad', conUnidad(valor.capacidadM3, 'm³')],
+        ['EPP utilizado', opciones(valor.epp, null)],
+        ['Herramientas y equipos', opciones(valor.herramientas, null)],
+      ];
+      break;
+    case 'LTG':
+      campos = [
+        ['Capacidad de la trampa', conUnidad(valor.capacidadL, 'L')],
+        ['EPP utilizado', opciones(valor.epp, null)],
+        ['Herramientas', opciones(valor.herramientas, null)],
+      ];
+      break;
+    default:
+      return null;
+  }
+  const registrados = campos.flatMap(([etiqueta, v]) => (v ? [{ etiqueta, valor: v }] : []));
+  if (registrados.length === 0 && dispositivos.length === 0) return null;
+  return { tipo, campos: registrados, dispositivos };
+}
+
 /**
  * Registro del servicio para el informe (método, condiciones, diagnóstico, acciones, conformidad y certificado), del
  * último registro sincronizado de la inspección. Se copia por valor: lo que no se registró llega nulo o vacío.
@@ -206,7 +289,8 @@ export function registroDesdeServicio(accion: string | null, payload: unknown): 
     acciones: [] as string[],
     areaTratadaM2: null,
     controlRoedores: null,
-    certificado: { numero: null, vencimiento: null },
+    certificado: { numero: null, vencimiento: null, entregado: null },
+    detalle: null,
   };
   if (accion === 'REGISTRO_SERVICIO_CAMPO') {
     return {
@@ -227,7 +311,12 @@ export function registroDesdeServicio(accion: string | null, payload: unknown): 
         responsableNoDisponible: payload.responsableNoDisponible === true,
         motivo: null,
       },
-      certificado: { numero: texto(payload.certificadoNumero), vencimiento: texto(payload.certificadoVencimiento) },
+      certificado: {
+        numero: texto(payload.certificadoNumero),
+        vencimiento: texto(payload.certificadoVencimiento),
+        entregado: typeof payload.certificadoEntregado === 'boolean' ? payload.certificadoEntregado : null,
+      },
+      detalle: detalleServicioDesdePayload(payload.detalleServicio),
     };
   }
   if (accion === 'REGISTRO_SERVICIO_DRT') {

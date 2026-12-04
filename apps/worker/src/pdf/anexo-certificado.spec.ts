@@ -1,5 +1,5 @@
 import type { DatosInformePdf, RegistroServicioPdf } from '@gafer/api';
-import { anexoCertificado, certificadoDeConformidad } from './anexo-certificado';
+import { anexoCertificado, certificadoDeConformidad, certificadoEntregadoTexto } from './anexo-certificado';
 
 const emitido = { codigo: 'CERTIFICADO-007-2026', vigenteHasta: '2027-02-18', storageKey: 'documentos/c/x.pdf' };
 const con = (certificadoAnexo: DatosInformePdf['certificadoAnexo']) => ({ certificadoAnexo }) as DatosInformePdf;
@@ -19,6 +19,18 @@ describe('anexoCertificado', () => {
 
   it('emitido pero con su PDF aún sin generar, se entrega por separado', () => {
     expect(anexoCertificado(con({ ...emitido, storageKey: null }))[1]).toBe('Emitido, se entrega por separado');
+  });
+});
+
+describe('certificadoEntregadoTexto', () => {
+  const registro = (entregado: boolean | null | undefined) => ({ certificado: { numero: null, vencimiento: null, entregado } }) as RegistroServicioPdf;
+
+  it('Sí o No cuando se respondió; nada cuando no consta', () => {
+    expect(certificadoEntregadoTexto(registro(true))).toBe('Sí');
+    expect(certificadoEntregadoTexto(registro(false))).toBe('No');
+    expect(certificadoEntregadoTexto(registro(null))).toBeNull();
+    expect(certificadoEntregadoTexto(registro(undefined))).toBeNull();
+    expect(certificadoEntregadoTexto(null)).toBeNull();
   });
 });
 

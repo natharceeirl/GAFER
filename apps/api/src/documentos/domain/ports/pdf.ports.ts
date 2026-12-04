@@ -136,6 +136,23 @@ export interface ControlRoedoresPdf {
  * valor: método, condiciones, diagnóstico, acciones, conformidad y certificado. Lo no registrado llega `null` o vacío y
  * el PDF lo marca; nunca se completa con el catálogo actual.
  */
+/** Trampas de luz o estaciones de insectos registradas en un servicio DSS. */
+export interface DispositivosInsectosPdf {
+  titulo: string;
+  /** Una fila por dispositivo: código, ubicación, estado y capturas (texto; "—" lo pone el PDF si falta). */
+  filas: Array<{ codigo: string | null; ubicacion: string | null; estado: string | null; capturas: number | null }>;
+}
+
+/**
+ * Detalle propio del servicio (DSS, DSF, LRA, LTG) tal como se registró en campo: pares etiqueta/valor ya redactados
+ * (solo los registrados) y, en DSS, las listas de trampas de luz y estaciones de insectos.
+ */
+export interface DetalleServicioPdf {
+  tipo: 'DSS' | 'DSF' | 'LRA' | 'LTG';
+  campos: Array<{ etiqueta: string; valor: string }>;
+  dispositivos: DispositivosInsectosPdf[];
+}
+
 export interface RegistroServicioPdf {
   origen: 'CAMPO' | 'DRT';
   metodos: string[];
@@ -146,7 +163,10 @@ export interface RegistroServicioPdf {
   areaTratadaM2: number | null;
   controlRoedores: ControlRoedoresPdf | null;
   conformidad: { nombre: string | null; cargo: string | null; responsableNoDisponible: boolean; motivo: string | null };
-  certificado: { numero: string | null; vencimiento: string | null };
+  /** `entregado`: respuesta "¿Se entregó el certificado?" del acta; `null`/ausente = no se respondió. */
+  certificado: { numero: string | null; vencimiento: string | null; entregado?: boolean | null };
+  /** Detalle propio del servicio de campo. Ausente o `null` = no aplica o no se registró. */
+  detalle?: DetalleServicioPdf | null;
 }
 
 export interface FotoPdf {

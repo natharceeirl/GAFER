@@ -417,6 +417,41 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     expect(await contarImagenes(pdf)).toBe(1);
   });
 
+  it('el detalle propio del servicio (DSS) figura en la sección 4 con sus trampas de luz', async () => {
+    const registro = registroCampo({
+      detalle: {
+        tipo: 'DSS',
+        campos: [
+          { etiqueta: 'Volumen de solución', valor: '10 L' },
+          { etiqueta: 'Insecto objetivo', valor: 'Hormigas, Otros: Pulgas' },
+        ],
+        dispositivos: [{ titulo: 'Trampas de luz', filas: [{ codigo: 'TL-01', ubicacion: 'Cocina', estado: 'Instalada', capturas: 4 }, { codigo: null, ubicacion: null, estado: null, capturas: null }] }],
+      },
+    });
+    const texto = normal((await leer(await renderer.renderizar(datosBase({ registro })))).texto);
+    const seccion = seccionDe(texto, '4. Equipos y método de aplicación', '5. Condiciones ambientales');
+    expect(seccion).toContain('Detalle del servicio: Desinsectación');
+    expect(seccion).toContain('Volumen de solución 10 L');
+    expect(seccion).toContain('Insecto objetivo Hormigas, Otros: Pulgas');
+    expect(seccion).toContain('Trampas de luz (2)');
+    expect(seccion).toContain('TL-01');
+    expect(seccion).toContain('Cocina');
+    expect(seccion).toContain('Instalada');
+  });
+
+  it('sin detalle registrado la sección 4 no lo menciona', async () => {
+    const texto = normal((await leer(await renderer.renderizar(datosBase({ registro: registroCampo() })))).texto);
+    expect(seccionDe(texto, '4. Equipos y método de aplicación', '5. Condiciones ambientales')).not.toContain('Detalle del servicio');
+  });
+
+  it('la conformidad muestra si se entregó el certificado solo cuando se respondió', async () => {
+    const conRespuesta = registroCampo({ certificado: { numero: null, vencimiento: null, entregado: false } });
+    const firmas = seccionDe(normal((await leer(await renderer.renderizar(datosBase({ registro: conRespuesta })))).texto), '10. Conformidad y firmas', '11. Anexos');
+    expect(firmas).toContain('Entregado al cliente No');
+    const sinRespuesta = seccionDe(normal((await leer(await renderer.renderizar(datosBase({ registro: registroCampo() })))).texto), '10. Conformidad y firmas', '11. Anexos');
+    expect(sinRespuesta).not.toContain('Entregado al cliente');
+  });
+
   it('responsable no disponible: no dibuja firma, lo dice y muestra el motivo registrado', async () => {
     const registro = registroCampo({ conformidad: { nombre: null, cargo: null, responsableNoDisponible: true, motivo: 'Fuera de turno (demo)' } });
     const pdf = await renderer.renderizar(datosBase({ registro, firmaCliente: png1x1() }));

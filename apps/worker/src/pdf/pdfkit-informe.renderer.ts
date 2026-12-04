@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import type { DatosInformePdf, FotoPdf, InsumoPdf, RegistroServicioPdf } from '@gafer/api';
 import { ETIQUETAS_CATEGORIA_TOXICOLOGICA, type CategoriaToxicologica } from '@gafer/contracts';
-import { anexoCertificado, certificadoDeConformidad } from './anexo-certificado';
+import { anexoCertificado, certificadoDeConformidad, certificadoEntregadoTexto } from './anexo-certificado';
 import { abrirLogo, cargarLogoGafer, dibujarLogo, type LogoAbierto } from './logo-gafer';
 
 type Doc = InstanceType<typeof PDFDocument>;
@@ -146,6 +146,7 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
 
   seccion(doc, '4. Equipos y método de aplicación');
   equiposYMetodo(doc, d, r);
+  detalleServicio(doc, r);
 
   seccion(doc, '5. Condiciones ambientales');
   condiciones(doc, r);
@@ -350,6 +351,35 @@ function equiposYMetodo(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | n
   ]);
 }
 
+const NOMBRE_DETALLE: Record<string, string> = {
+  DSS: 'Desinsectación',
+  DSF: 'Desinfección',
+  LRA: 'Limpieza de reservorios de agua',
+  LTG: 'Limpieza de trampas de grasa',
+};
+
+/** Datos propios del servicio de campo (DSS, DSF, LRA, LTG) tal como se registraron; sin registro no se dibuja nada. */
+function detalleServicio(doc: Doc, r: RegistroServicioPdf | null): void {
+  const detalle = r?.detalle;
+  if (!detalle) return;
+  doc.moveDown(0.3);
+  subtitulo(doc, `Detalle del servicio: ${NOMBRE_DETALLE[detalle.tipo] ?? detalle.tipo}`);
+  if (detalle.campos.length) filaDatos(doc, detalle.campos.map((c) => [c.etiqueta, c.valor]));
+  for (const lista of detalle.dispositivos) {
+    subtitulo(doc, `${lista.titulo} (${lista.filas.length})`);
+    tabla(
+      doc,
+      [
+        { titulo: 'Código', ancho: 0.2 },
+        { titulo: 'Ubicación', ancho: 0.4 },
+        { titulo: 'Estado', ancho: 0.24 },
+        { titulo: 'Capturas', ancho: 0.16 },
+      ],
+      lista.filas.map((f) => [oGuion(f.codigo), oGuion(f.ubicacion), oGuion(f.estado), numeroODato(f.capturas)]),
+    );
+  }
+}
+
 function condiciones(doc: Doc, r: RegistroServicioPdf | null): void {
   const c = r?.condiciones;
   if (!c || (!c.temperatura && !c.humedad && !c.viento)) {
@@ -455,9 +485,11 @@ function conformidadYFirmas(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf
   seccion(doc, '10. Conformidad y firmas');
   // El certificado emitido por el sistema manda; sin él, lo registrado en campo.
   const certificado = certificadoDeConformidad(d, r);
+  const entregado = certificadoEntregadoTexto(r);
   grilla(doc, [
     ['N° de certificado', certificado.numero ?? SIN_DATO],
     ['Vencimiento', certificado.vencimiento ? fechaCorta(certificado.vencimiento) : SIN_DATO],
+    ...(entregado ? [['Entregado al cliente', entregado] as [string, string]] : []),
   ]);
   doc.moveDown(0.6);
   asegurarEspacio(doc, ALTO_CAJA_FIRMA + 10);

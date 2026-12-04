@@ -31,6 +31,16 @@ export function certificadoDeConformidad(
   return { numero: registro?.certificado.numero ?? null, vencimiento: registro?.certificado.vencimiento ?? null };
 }
 
+/**
+ * "¿Se entregó el certificado?" que el técnico respondió en el acta: "Sí" o "No"; `null` si no se respondió (o no hay
+ * registro), para que el PDF no afirme lo que no consta.
+ */
+export function certificadoEntregadoTexto(registro: RegistroServicioPdf | null | undefined): 'Sí' | 'No' | null {
+  const entregado = registro?.certificado.entregado;
+  if (typeof entregado !== 'boolean') return null;
+  return entregado ? 'Sí' : 'No';
+}
+
 /** Estado del certificado de saneamiento en el índice de anexos del informe. */
 export type EstadoAnexoCertificado =
   | { estado: 'PENDIENTE' }
