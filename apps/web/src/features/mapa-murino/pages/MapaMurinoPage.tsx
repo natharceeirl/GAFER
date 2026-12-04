@@ -30,6 +30,8 @@ export function MapaMurinoPage({ seleccion, onSeleccionar, rol }: Props) {
   const sedeId = sede?.id ?? null;
   /** Visita que se ve en el mapa, con su sede: el reporte de roedores se genera con ella (GAF-63). */
   const [visitaVista, setVisitaVista] = useState<(VisitaElegida & { proyectoId: string }) | null>(null);
+  /** GAF-102: el aura (tendencia de consumo, §5) es una capa opcional; por defecto se ve. El reporte la sigue. */
+  const [aura, setAura] = useState(true);
   const alVerVisita = useCallback(
     (visita: VisitaElegida | null) => setVisitaVista(visita && sedeId ? { ...visita, proyectoId: sedeId } : null),
     [sedeId],
@@ -80,8 +82,9 @@ export function MapaMurinoPage({ seleccion, onSeleccionar, rol }: Props) {
               proyectoId={sede.id}
               rol={rol}
               visita={visitaVista?.proyectoId === sede.id ? { id: visitaVista.id, fecha: visitaVista.fecha } : null}
+              incluirAura={aura}
             />
-            <PlanosProyecto key={sede.id} proyectoId={sede.id} rol={rol} onVisitaVista={alVerVisita} />
+            <PlanosProyecto key={sede.id} proyectoId={sede.id} rol={rol} onVisitaVista={alVerVisita} aura={aura} onCambiarAura={setAura} />
           </>
         )}
       </>

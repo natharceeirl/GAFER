@@ -1,6 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { VisitaElegida } from './GenerarReporteRoedores';
+import { LEYENDA_ESTADO_VISITA, LEYENDA_TIPO_DISPOSITIVO, TIPOS_DISPOSITIVO, EstadoVisitaEstacionSchema } from '@gafer/contracts';
+import type { TipoDispositivo } from '@gafer/contracts';
 import { StationTag } from '../../../shared/ui/molecules/StationTag';
+import { hayTrampaSinEspecificar, marcadorDe } from '../model/marcador';
+import { MarcadorEstacion } from './MarcadorEstacion';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { useMapaVisita, useUbicarEstacionEnImagen, useVisitasPlano } from '../api/use-mapa';
@@ -20,6 +24,9 @@ interface Props {
   gestiona?: boolean;
   /** Avisa qué visita se está viendo (null si el plano no tiene visitas), para generar el reporte de esa visita. */
   onVisitaVista?: (visita: VisitaElegida | null) => void;
+  /** GAF-102: capa opcional del aura (halo y mapa de calor) y quién la activa o desactiva desde la leyenda. */
+  aura?: boolean;
+  onCambiarAura?: (aura: boolean) => void;
 }
 
 const fechaCorta = (f: string) =>
@@ -35,6 +42,23 @@ const AURAS = [
 
 const sinAcciones = () => {};
 
+/** Los 4 tipos de la leyenda y, si hay, la trampa sin especificar; con su cantidad (GAF-102). */
+function tiposDelResumen(datos: MapaVisitaVista): Array<[TipoDispositivo, number]> {
+  const porTipo = datos.resumen.porTipo ?? {};
+  const tipos: TipoDispositivo[] = [...TIPOS_DISPOSITIVO, ...((porTipo.TRAMPA_SIN_ESPECIFICAR ?? 0) > 0 ? (['TRAMPA_SIN_ESPECIFICAR'] as const) : [])];
+  return tipos.map((t) => [t, porTipo[t] ?? 0]);
+}
+
+/** Estaciones por estado; sin el conteo del servidor, se cuentan desde las estaciones. */
+function porEstadoDelResumen(datos: MapaVisitaVista): Record<string, number> {
+  if (datos.resumen.porEstado) return datos.resumen.porEstado;
+  return datos.estaciones.reduce<Record<string, number>>((acc, e) => {
+    const { estado } = marcadorDe(e.estacion);
+    acc[estado] = (acc[estado] ?? 0) + 1;
+    return acc;
+  }, {});
+}
+
 /** Explica que el plano todavía no tiene estaciones y cómo se crean; con imagen, cómo se ubican después. */
 function AvisoSinEstaciones({ conImagen }: { conImagen: boolean }) {
   return (
@@ -48,12 +72,19 @@ function AvisoSinEstaciones({ conImagen }: { conImagen: boolean }) {
   );
 }
 
+interface ConLeyendaProps {
+  children: ReactNode;
+  aura: boolean;
+  onCambiarAura?: (aura: boolean) => void;
+  conSinEspecificar?: boolean;
+}
+
 /** El mapa con la leyenda al lado en pantallas anchas y debajo en el teléfono. */
-function ConLeyenda({ children }: { children: ReactNode }) {
+function ConLeyenda({ children, aura, onCambiarAura, conSinEspecificar }: ConLeyendaProps) {
   return (
     <div className="mapa-plano">
       <div className="mapa-plano__principal">{children}</div>
-      <LeyendaMapa />
+      <LeyendaMapa aura={aura} onCambiarAura={onCambiarAura} conSinEspecificar={conSinEspecificar} />
     </div>
   );
 }
@@ -68,9 +99,10 @@ interface LienzoProps {
   imagen: ImagenPlanoVista | null;
   seleccionadaId: string | null;
   onSeleccionar: (id: string) => void;
+  aura: boolean;
 }
 
-function Lienzo({ plano, mapa, imagen, seleccionadaId, onSeleccionar }: LienzoProps) {
+function Lienzo({ plano, mapa, imagen, seleccionadaId, onSeleccionar, aura }: LienzoProps) {
   if (imagen) {
     return (
       <PlanoConImagen
@@ -79,6 +111,7 @@ function Lienzo({ plano, mapa, imagen, seleccionadaId, onSeleccionar }: LienzoPr
         estaciones={mapa?.estaciones ?? []}
         seleccionadaId={seleccionadaId}
         onSeleccionar={onSeleccionar}
+        aura={aura}
       />
     );
   }
@@ -98,6 +131,7 @@ function Lienzo({ plano, mapa, imagen, seleccionadaId, onSeleccionar }: LienzoPr
       onLimpiarPlano={sinAcciones}
       onColocar={sinAcciones}
       onSeleccionar={onSeleccionar}
+      aura={aura}
     />
   );
 }
@@ -106,7 +140,7 @@ function Lienzo({ plano, mapa, imagen, seleccionadaId, onSeleccionar }: LienzoPr
  * Mapa de un plano a lo largo de sus visitas (§5). El servidor reconstruye cómo quedaron las estaciones al
  * cierre de cada visita: la posición la decide el técnico en campo y el aura acompaña a la estación si se reubica.
  */
-export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVista }: Props) {
+export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVista, aura = true, onCambiarAura }: Props) {
   const visitas = useVisitasPlano(plano.id);
   const ubicar = useUbicarEstacionEnImagen();
   const [elegido, setElegido] = useState<number | null>(null);
@@ -135,9 +169,9 @@ export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVist
     return (
       <>
         {imagenDelPlano}
-        <ConLeyenda>
+        <ConLeyenda aura={aura} onCambiarAura={onCambiarAura}>
           <AvisoSinEstaciones conImagen={plano.imagen !== null} />
-          <Lienzo plano={plano} mapa={null} imagen={plano.imagen} seleccionadaId={null} onSeleccionar={sinAcciones} />
+          <Lienzo plano={plano} mapa={null} imagen={plano.imagen} seleccionadaId={null} onSeleccionar={sinAcciones} aura={aura} />
         </ConLeyenda>
       </>
     );
@@ -211,7 +245,7 @@ export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVist
         ) : null}
       </section>
 
-      <ConLeyenda>
+      <ConLeyenda aura={aura} onCambiarAura={onCambiarAura} conSinEspecificar={datos ? hayTrampaSinEspecificar(datos.estaciones.map((e) => e.estacion)) : false}>
         {mapa.isPending ? (
           <CargandoMapa mensaje="Cargando el mapa de la visita…" />
         ) : mapa.isError ? (
@@ -245,6 +279,7 @@ export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVist
                   estaciones={datos.estaciones}
                   seleccionadaId={seleccionadaId}
                   onSeleccionar={setSeleccionadaId}
+                  aura={aura}
                   editable
                   onUbicar={(estacionId, posicion) => ubicar.mutate({ proyectoId, planoId: plano.id, estacionId, posicion })}
                 />
@@ -255,6 +290,7 @@ export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVist
                   imagen={imagenDeLaVisita}
                   seleccionadaId={seleccionadaId}
                   onSeleccionar={setSeleccionadaId}
+                  aura={aura}
                 />
               )}
               {seleccionada ? (
@@ -263,6 +299,7 @@ export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVist
                   historial={seleccionada.historial}
                   reubicaciones={seleccionada.reubicaciones}
                   instaladaEnVisita={seleccionada.instaladaEnVisita}
+                  aura={aura}
                   onCerrar={() => setSeleccionadaId(null)}
                 />
               ) : null}
@@ -279,20 +316,18 @@ export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVist
                 <dt>Estaciones</dt>
                 <dd className="tabular">{datos.resumen.estaciones}</dd>
               </div>
-              <div>
-                <dt>Círculos · cebo raticida</dt>
-                <dd className="tabular">{datos.resumen.circulos}</dd>
-              </div>
-              <div>
-                <dt>Cuadrados · otra trampa</dt>
-                <dd className="tabular">{datos.resumen.cuadrados}</dd>
-              </div>
-              <div>
-                <dt>Ícono verde / rojo</dt>
-                <dd className="tabular">
-                  {datos.resumen.icono.VERDE ?? 0} / {datos.resumen.icono.ROJO ?? 0}
-                </dd>
-              </div>
+              {tiposDelResumen(datos).map(([tipo, cantidad]) => (
+                <div key={tipo}>
+                  <dt>{LEYENDA_TIPO_DISPOSITIVO[tipo].texto}</dt>
+                  <dd className="tabular">{cantidad}</dd>
+                </div>
+              ))}
+              {EstadoVisitaEstacionSchema.options.map((estado) => (
+                <div key={estado}>
+                  <dt>{LEYENDA_ESTADO_VISITA[estado].texto}</dt>
+                  <dd className="tabular">{porEstadoDelResumen(datos)[estado] ?? 0}</dd>
+                </div>
+              ))}
               <div>
                 <dt>Período de la data</dt>
                 <dd className="tabular">
@@ -300,17 +335,19 @@ export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVist
                 </dd>
               </div>
             </dl>
-            <div className="mapa-resumen">
-              {AURAS.map((a) => (
-                <div
-                  key={a.clave}
-                  className={`mapa-resumen__item mapa-resumen__item--${a.clave === 'SIN_COLOR' ? 'sin-color' : a.clave.toLowerCase()}`}
-                >
-                  <span className="tabular">{datos.resumen.aura[a.clave] ?? 0}</span>
-                  <small>{a.texto}</small>
-                </div>
-              ))}
-            </div>
+            {aura ? (
+              <div className="mapa-resumen">
+                {AURAS.map((a) => (
+                  <div
+                    key={a.clave}
+                    className={`mapa-resumen__item mapa-resumen__item--${a.clave === 'SIN_COLOR' ? 'sin-color' : a.clave.toLowerCase()}`}
+                  >
+                    <span className="tabular">{datos.resumen.aura[a.clave] ?? 0}</span>
+                    <small>{a.texto}</small>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </section>
 
           <section className="mapa-grid" aria-label={`Estaciones de ${plano.nombre}: seleccione una para ver su historial`}>
@@ -321,7 +358,11 @@ export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVist
                 className={e.estacion.id === seleccionadaId ? 'mapa-grid__item mapa-grid__item--activo' : 'mapa-grid__item'}
                 onClick={() => setSeleccionadaId(e.estacion.id)}
               >
-                <StationTag estacion={e.estacion} />
+                <StationTag
+                  icono={<MarcadorEstacion estacion={e.estacion} aura={false} decorativo />}
+                  etiqueta={`N.° ${e.estacion.numero} · ${marcadorDe(e.estacion).textoTipo} · ${marcadorDe(e.estacion).textoEstado}`}
+                  aura={aura ? e.estacion.colorAura : null}
+                />
                 {e.reubicadaDesde ? <span className="mapa-grid__marca">reubicada</span> : null}
                 {indice > 0 && e.instaladaEnVisita ? <span className="mapa-grid__marca">nueva</span> : null}
               </button>

@@ -228,11 +228,30 @@
   border-radius: 50%;
   background: var(--gf-panel-raised);
 }
-.mapa-leyenda__muestra--icono-verde {
-  border: 2.5px solid var(--gf-verde);
+/* GAF-102: interruptor de la capa del aura (opcional) y muestras SVG de tipo (triángulo) y estado (círculo). */
+.mapa-leyenda__interruptor {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gf-ink);
+  cursor: pointer;
 }
-.mapa-leyenda__muestra--icono-rojo {
-  border: 2.5px solid var(--gf-rojo);
+.mapa-leyenda__interruptor input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--gf-ink);
+  cursor: pointer;
+}
+.marcador-muestra {
+  flex: 0 0 auto;
 }
 .mapa-leyenda__muestra--aura-sin-color {
   border-style: dashed;
@@ -248,13 +267,6 @@
 }
 .mapa-leyenda__muestra--aura-rojo {
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--gf-rojo) 70%, transparent);
-}
-.mapa-leyenda__muestra--circulo {
-  border-color: var(--gf-ink);
-}
-.mapa-leyenda__muestra--cuadrado {
-  border-color: var(--gf-ink);
-  border-radius: 2px;
 }
 .mapa-leyenda__muestra--nueva {
   border: 2px dashed var(--gf-info);

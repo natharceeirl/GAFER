@@ -3,6 +3,8 @@ import type { Estacion } from '@gafer/contracts';
 import type { Punto } from '../model/aura';
 import { posicionRelativa } from '../model/imagen-plano';
 import type { ImagenPlanoVista } from '../model/mapa-mapper';
+import { marcadorDe } from '../model/marcador';
+import { MarcadorEstacion } from './MarcadorEstacion';
 import './plano-con-imagen.css';
 
 interface Props {
@@ -11,6 +13,8 @@ interface Props {
   estaciones: Array<{ estacion: Estacion }>;
   seleccionadaId: string | null;
   onSeleccionar: (id: string) => void;
+  /** GAF-102: capa opcional del aura (halo de cada estación). */
+  aura?: boolean;
   /** Administración y Supervisión: arrastrar estaciones y ubicar las que faltan con un clic. */
   editable?: boolean;
   onUbicar?: (estacionId: string, posicion: Punto) => void;
@@ -23,7 +27,7 @@ const porcentaje = (n: number) => `${n * 100}%`;
  * pantalla, y cada estación se dibuja con su posición relativa a la imagen (0 a 1), así queda en el mismo lugar con
  * cualquier tamaño. El área mide exactamente lo que mide la imagen dibujada (sin borde), por eso sirve para medir.
  */
-export function PlanoConImagen({ nombre, imagen, estaciones, seleccionadaId, onSeleccionar, editable = false, onUbicar }: Props) {
+export function PlanoConImagen({ nombre, imagen, estaciones, seleccionadaId, onSeleccionar, aura = true, editable = false, onUbicar }: Props) {
   const areaRef = useRef<HTMLDivElement>(null);
   const [arrastre, setArrastre] = useState<{ id: string; posicion: Punto } | null>(null);
   const [porUbicar, setPorUbicar] = useState<string | null>(null);
@@ -88,12 +92,9 @@ export function PlanoConImagen({ nombre, imagen, estaciones, seleccionadaId, onS
           <button
             type="button"
             key={estacion.id}
-            aria-label={`Estación ${estacion.numero}`}
+            aria-label={`Estación ${estacion.numero} · ${marcadorDe(estacion).textoTipo} · ${marcadorDe(estacion).textoEstado}`}
             className={[
               'plano-imagen__estacion',
-              `plano-imagen__estacion--${estacion.colorIcono.toLowerCase()}`,
-              `plano-imagen__estacion--aura-${estacion.colorAura.toLowerCase().replace('_', '-')}`,
-              estacion.tipoEstacion === 'CEBO_RATICIDA' ? '' : 'plano-imagen__estacion--cuadrada',
               estacion.id === seleccionadaId ? 'plano-imagen__estacion--seleccionada' : '',
               heredadas.has(estacion.id) ? 'plano-imagen__estacion--heredada' : '',
             ]
@@ -107,7 +108,7 @@ export function PlanoConImagen({ nombre, imagen, estaciones, seleccionadaId, onS
               onSeleccionar(estacion.id);
             }}
           >
-            {estacion.numero}
+            <MarcadorEstacion estacion={estacion} aura={aura} decorativo />
           </button>
         ))}
         {porUbicar ? (

@@ -1,0 +1,60 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import type { Estacion, InspeccionRegistrada } from '@gafer/contracts';
+import { HistorialEstacionPanel } from './HistorialEstacionPanel';
+
+const estacion: Estacion = {
+  id: 'e1111111-1111-4111-8111-111111111111',
+  numero: 4,
+  tipoEstacion: 'TRAMPA_MECANICA',
+  tipoDispositivo: 'TRAMPA_GOLPE',
+  estadoVisita: 'SIN_INSPECCION',
+  colorIcono: 'VERDE',
+  colorAura: 'AMARILLO',
+};
+
+const inspeccion = (extra: Partial<InspeccionRegistrada>): InspeccionRegistrada => ({
+  fecha: '2026-10-01',
+  tipoCebo: 'Bloque',
+  cantidadGramos: 20,
+  lote: 'L-1',
+  vencimiento: '2027-01-01',
+  huboConsumo: false,
+  ...extra,
+});
+
+describe('HistorialEstacionPanel (GAF-102)', () => {
+  afterEach(cleanup);
+
+  it('muestra el tipo de dispositivo y el estado de la estación en la visita', () => {
+    render(<HistorialEstacionPanel estacion={estacion} historial={[]} aura onCerrar={() => {}} />);
+    const panel = screen.getByRole('complementary', { name: 'Estación número 4' });
+    expect(panel).toHaveTextContent('ESTACIÓN N.° 4 · TRAMPA DE GOLPE');
+    expect(within(panel).getByText('Sin inspección')).toBeInTheDocument();
+    expect(within(panel).getByText('aura amarillo')).toBeInTheDocument();
+  });
+
+  it('sin la capa del aura no muestra el nivel de aura', () => {
+    render(<HistorialEstacionPanel estacion={estacion} historial={[]} aura={false} onCerrar={() => {}} />);
+    expect(screen.queryByText('aura amarillo')).toBeNull();
+  });
+
+  it('cada inspección dice el estado que tuvo la estación esa visita', () => {
+    render(
+      <HistorialEstacionPanel
+        estacion={estacion}
+        historial={[
+          inspeccion({ fecha: '2026-09-01', huboConsumo: true, porcentajeConsumo: 50 }),
+          inspeccion({ fecha: '2026-09-15', estadoFisico: 'MALAS_CONDICIONES' }),
+          inspeccion({ fecha: '2026-10-01', estadoEstacion: 'EXTRAVIADA' }),
+        ]}
+        aura
+        onCerrar={() => {}}
+      />,
+    );
+    const filas = screen.getAllByRole('listitem');
+    expect(filas[0]).toHaveTextContent('Estado: Sin inspección');
+    expect(filas[1]).toHaveTextContent('Estado: Cambio de cebo por mal estado');
+    expect(filas[2]).toHaveTextContent('Estado: Con actividad');
+  });
+});

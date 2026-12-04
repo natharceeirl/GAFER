@@ -35,49 +35,31 @@
   pointer-events: none;
 }
 
+/* GAF-102: el botón es transparente y el marcador (triángulo del tipo, círculo del estado, halo del aura) va dentro. */
 .plano-imagen__estacion {
   position: absolute;
-  width: 22px;
-  height: 22px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
   margin: 0;
   padding: 0;
   transform: translate(-50%, -50%);
-  border: 2.5px solid var(--gf-verde);
+  border: none;
   border-radius: 50%;
-  background: var(--gf-panel-raised);
-  color: var(--gf-ink);
-  font: 700 11px 'JetBrains Mono', monospace;
-  line-height: 1;
+  background: transparent;
+  line-height: 0;
   cursor: pointer;
 }
 
-.plano-imagen__estacion--cuadrada {
-  border-radius: 2px;
-}
-
-.plano-imagen__estacion--rojo {
-  border-color: var(--gf-rojo);
-}
-
-.plano-imagen__estacion--aura-verde {
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--gf-verde) 35%, transparent);
-}
-
-.plano-imagen__estacion--aura-amarillo {
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--gf-amarillo) 40%, transparent);
-}
-
-.plano-imagen__estacion--aura-naranja {
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--gf-naranja) 45%, transparent);
-}
-
-.plano-imagen__estacion--aura-rojo {
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--gf-rojo) 50%, transparent);
+.plano-imagen__estacion:focus-visible {
+  outline: 2px solid var(--gf-info);
+  outline-offset: 2px;
 }
 
 .plano-imagen__estacion--seleccionada {
   outline: 2px dashed var(--gf-ink);
-  outline-offset: 4px;
+  outline-offset: 2px;
 }
 
 /* Ubicación tomada de otra versión de la imagen: se dibuja igual, apenas más tenue. */
