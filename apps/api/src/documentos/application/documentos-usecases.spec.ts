@@ -115,6 +115,13 @@ describe('ListarDocumentosUseCase / ObtenerDocumentoUseCase', () => {
     expect(await listar.ejecutar({ tipo: 'REPORTE' })).toHaveLength(1);
   });
 
+  it('cada fila trae el estado de su PDF (nulo si nadie lo ha pedido)', async () => {
+    const { crear, listar } = montar();
+    await crear.ejecutar('cli-1', 'INFORME', ACTOR);
+    const [fila] = await listar.ejecutar({});
+    expect(fila).toHaveProperty('pdfEstado', null);
+  });
+
   it('obtener lanza NotFound si no existe', async () => {
     const { obtener } = montar();
     await expect(obtener.ejecutar('nada')).rejects.toThrow(NotFoundException);
