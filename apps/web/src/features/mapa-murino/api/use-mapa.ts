@@ -78,7 +78,27 @@ export function useUbicarEstacionEnImagen() {
   return useMutation({
     mutationFn: ({ planoId, estacionId, posicion }: { proyectoId: string; planoId: string; estacionId: string; posicion: Punto }) =>
       ubicarEstacionEnImagen(planoId, estacionId, posicion),
+    // La estación queda en su nuevo lugar mientras se guarda; una lectura en curso no la devuelve al anterior.
+    onMutate: async ({ proyectoId, planoId, estacionId, posicion }) => {
+      await queryClient.cancelQueries({ queryKey: mapaKeys.planos(proyectoId) });
+      queryClient.setQueryData<PlanoVista[]>(mapaKeys.planos(proyectoId), (planos) =>
+        planos?.map((p) =>
+          p.id === planoId && p.imagen
+            ? {
+                ...p,
+                imagen: {
+                  ...p.imagen,
+                  ubicaciones: { ...p.imagen.ubicaciones, [estacionId]: posicion },
+                  heredadas: p.imagen.heredadas.filter((id) => id !== estacionId),
+                },
+              }
+            : p,
+        ),
+      );
+    },
     onSuccess: (imagen, { proyectoId, planoId }) => aplicarImagen(queryClient, proyectoId, planoId, imagen),
+    // Si no se guardó, se vuelve a leer el plano para mostrar dónde quedó de verdad.
+    onError: (_error, { proyectoId }) => queryClient.invalidateQueries({ queryKey: mapaKeys.planos(proyectoId) }),
   });
 }
 
