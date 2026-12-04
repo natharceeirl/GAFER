@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { FechaSchema, HoraSchema } from './comun';
+import type { TipoDispositivo } from './estacion';
 
 /** Spec §13 — ciclo de la inspección. ENVIADO pertenece solo al documento (ver `EstadoDocumentoSchema`). */
 export const EstadoInspeccionSchema = z.enum(['BORRADOR', 'CERRADO', 'ENVIADO_A_REVISION', 'OBSERVADO', 'APROBADO']);
@@ -24,13 +25,15 @@ export type EstadoEstacionPlanilla = z.infer<typeof EstadoEstacionPlanillaSchema
 /**
  * Spec Mapas §5.1 — lo que se registra de una estación en cada inspección.
  * Con consumo se suma la cantidad de reposición; sin consumo, la cantidad repuesta y el estado físico.
+ * GAF-102: el cebo (tipo, gramos, lote y vencimiento) es opcional en el esquema porque una trampa no lo lleva; para el
+ * cebo raticida lo exige `faltantesCeboDe`. En una trampa, `tipoCebo` es el atrayente, si lo tiene.
  */
 export const InspeccionRegistradaSchema = z.object({
   fecha: FechaSchema,
-  tipoCebo: z.string().min(1),
-  cantidadGramos: z.number().nonnegative(),
-  lote: z.string().min(1),
-  vencimiento: FechaSchema,
+  tipoCebo: z.string().min(1).optional(),
+  cantidadGramos: z.number().nonnegative().optional(),
+  lote: z.string().min(1).optional(),
+  vencimiento: FechaSchema.optional(),
   huboConsumo: z.boolean(),
   porcentajeConsumo: PorcentajeConsumoSchema.optional(),
   cantidadReposicion: z.number().nonnegative().optional(),
@@ -45,6 +48,23 @@ export const InspeccionRegistradaSchema = z.object({
   estadoEstacion: EstadoEstacionPlanillaSchema.optional(),
 });
 export type InspeccionRegistrada = z.infer<typeof InspeccionRegistradaSchema>;
+
+/** Datos del cebo que exige una estación de cebo raticida en cada inspección, en este orden. */
+export const CAMPOS_CEBO_RATICIDA = ['tipoCebo', 'cantidadGramos', 'lote', 'vencimiento'] as const;
+export type CampoCeboRaticida = (typeof CAMPOS_CEBO_RATICIDA)[number];
+
+/**
+ * GAF-102 — datos del cebo que le faltan a la inspección de una estación según su tipo de dispositivo. Solo el cebo
+ * raticida los exige; una trampa (goma, golpe, captura o sin especificar) no lleva cebo: su atrayente es opcional y su
+ * actividad es la captura (`huboConsumo`).
+ */
+export function faltantesCeboDe(
+  tipo: TipoDispositivo,
+  inspeccion: Partial<Pick<InspeccionRegistrada, CampoCeboRaticida>>,
+): CampoCeboRaticida[] {
+  if (tipo !== 'CEBO_RATICIDA') return [];
+  return CAMPOS_CEBO_RATICIDA.filter((campo) => inspeccion[campo] === undefined);
+}
 
 export const TecnicoParticipanteSchema = z.object({
   id: z.string().uuid(),
