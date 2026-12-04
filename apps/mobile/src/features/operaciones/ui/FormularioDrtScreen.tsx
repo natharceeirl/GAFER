@@ -21,6 +21,7 @@ import {
   OperacionSyncSchema,
 } from '@gafer/contracts';
 import { MAX_TAMANO_FOTO_BYTES } from '../model/fotos-compresion';
+import { conCamposMapa } from '../model/estaciones-drt';
 import { formatearDetalleBorrador } from '../model/trabajo-colaborativo';
 import { ArchivosLocalRepository } from '../model/archivos-local.repository';
 import { CapturadorFotosPort } from '../model/captura-fotos';
@@ -423,7 +424,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                 await guardadoEnCursoRef.current;
               }
               const actaParaCierre: ActaServicioDrt = {
-                ...resultado.data,
+                ...conCamposMapa(resultado.data, acta),
                 cerradaEnRevision: true,
                 cerradoPor: tecnicoNombre,
                 actualizadoEn: new Date().toISOString(),

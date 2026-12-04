@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { ImagenDelPlano, ItemEstacionPlanilla, MapaVisita } from '@gafer/contracts';
 import { OperacionSyncSchema, PayloadEstacionSyncSchema } from '@gafer/contracts';
-import { cambiarTipoDispositivoEstacion, crearEstacionDrt, construirPayloadEstacionSync, restaurarCamposMapa } from './estaciones-drt';
+import { cambiarTipoDispositivoEstacion, crearEstacionDrt, construirPayloadEstacionSync, restaurarCamposMapa, conCamposMapa } from './estaciones-drt';
 import {
   construirEstacionesServidor,
   construirMarcadores,
@@ -190,6 +190,15 @@ describe('payload REGISTRO_ESTACION con el mapa', () => {
   it('el consumo del borrador define colorIcono ROJO en el payload', () => {
     const conConsumo = { ...est(2), estado: 'CON_CONSUMO' as const, huboConsumo: true, porcentajeConsumo: 25 as const, consumoGramos: 5 };
     expect(construirPayloadEstacionSync(conConsumo)).toMatchObject({ huboConsumo: true, colorIcono: 'ROJO' });
+  });
+
+  it('conCamposMapa conserva la posición tras validar el acta (el envío al servidor la necesita)', () => {
+    const original = ubicarEstacion(est(1), PLANO, { x: 0.25, y: 0.75 }, []);
+    const { posicionEnImagen: _p, ...validada } = original;
+    const acta = conCamposMapa({ planillaEstaciones: [validada] }, { planillaEstaciones: [original] });
+    const [r] = restaurarCamposMapa(acta.planillaEstaciones, acta.planillaEstaciones);
+    expect(construirPayloadEstacionSync(r)).toMatchObject({ planoId: PLANO, posicionEnImagen: { x: 0.25, y: 0.75 } });
+    expect(conCamposMapa({ planillaEstaciones: [validada] }, {}).planillaEstaciones).toEqual([validada]);
   });
 
   it('restaurarCamposMapa devuelve a las estaciones validadas lo que el contrato DRT descartó', () => {

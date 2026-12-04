@@ -38,6 +38,7 @@ import {
   validarCamposCierre,
 } from '../model/formulario-campo';
 import { calcularFaltantes } from '../model/acta-faltantes';
+import { conCamposMapa } from '../model/estaciones-drt';
 import { sincronizarActaConFormulario } from '../model/acta-prellenado';
 import {
   aplicarResultadosCalculados,
@@ -988,7 +989,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 );
                 const parsedFinal = ActaServicioDrtSchema.parse(actaFinal);
                 const actaParaCierre: ActaServicioDrt = {
-                  ...parsedFinal,
+                  ...conCamposMapa(parsedFinal, actaFinal),
                   cerradaEnRevision: true,
                   cerradoPor: tecnicoNombre,
                   actualizadoEn: new Date().toISOString(),

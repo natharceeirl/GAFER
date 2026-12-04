@@ -622,6 +622,17 @@ export function restaurarCamposMapa(
 }
 
 /**
+ * Acta validada con lo que el técnico ubicó en el mapa: `ActaServicioDrtSchema.parse` descarta `estacionId`,
+ * `posicionEnImagen` y `reubicada`, y sin ellos el servidor registra estaciones sin posición (mapa PENDIENTE).
+ */
+export function conCamposMapa<T extends { planillaEstaciones: readonly ItemEstacionPlanilla[] }>(
+  validada: T,
+  original: { planillaEstaciones?: readonly ItemEstacionPlanilla[] },
+): T {
+  return { ...validada, planillaEstaciones: restaurarCamposMapa(validada.planillaEstaciones, original.planillaEstaciones ?? []) };
+}
+
+/**
  * Convierte el registro de estaciones a operaciones de sincronización sync.v1 (REGISTRO_ESTACION).
  */
 export function generarOperacionesSyncEstaciones(

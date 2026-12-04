@@ -4,14 +4,22 @@ import { config } from 'dotenv';
 config();
 
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
 import { cleanupOpenApiDoc } from 'nestjs-zod';
 import { AppModule } from './app.module';
 import { DomainExceptionFilter } from './shared/infrastructure/filters/domain-exception.filter';
 
+/** Tamaño máximo del cuerpo JSON (lote de sincronización con firma y datos de campo). */
+const LIMITE_CUERPO_JSON = '5mb';
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+
+  // El lote de sincronización del móvil lleva la firma del cliente como data URL dentro del acta de campo: el límite
+  // por defecto de Express (100 kb) lo rechazaba con 500 y el servicio quedaba sin enviar para siempre.
+  (app as NestExpressApplication).useBodyParser('json', { limit: LIMITE_CUERPO_JSON });
 
   // Habilitar CORS para integración con apps/web y apps/mobile
   app.enableCors();

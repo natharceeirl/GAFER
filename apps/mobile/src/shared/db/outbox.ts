@@ -451,6 +451,7 @@ export class OutboxQueue {
           // Fallback a statusText
         }
         const motivo = `HTTP ${response.status}: ${detalleError}`;
+        console.warn(`Lote de ${inspeccionId} rechazado: ${motivo}`);
 
         if (response.status === 401) {
           // Sesión vencida: las operaciones siguen pendientes y se envían al volver a iniciar sesión.
