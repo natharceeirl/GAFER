@@ -1,9 +1,11 @@
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
-import type { ControlActividadesQuery, EstadisticasDrtQuery, ResumenClientesQuery } from '@gafer/contracts';
+import type { ControlActividadesQuery, EstadisticasDrtQuery, FiltroEstadisticasOperacion, ResumenClientesQuery } from '@gafer/contracts';
 import {
   listarSedesDeCliente,
   obtenerAlertas,
+  obtenerConsumoInsumos,
   obtenerControlActividades,
+  obtenerServiciosPorTipo,
   obtenerEstadisticasDrt,
   obtenerResumenClientes,
 } from './estadisticas-api';
@@ -17,7 +19,33 @@ export const estadisticasKeys = {
   drt: (filtro: EstadisticasDrtQuery) =>
     ['estadisticas', 'drt', filtro.desde, filtro.hasta, filtro.clienteId ?? '', filtro.proyectoId ?? '', filtro.area ?? ''] as const,
   sedes: (clienteId: string) => ['estadisticas', 'sedes', clienteId] as const,
+  serviciosPorTipo: (filtro: FiltroEstadisticasOperacion) => ['estadisticas', 'servicios-por-tipo', ...claveOperacion(filtro)] as const,
+  consumoInsumos: (filtro: FiltroEstadisticasOperacion) => ['estadisticas', 'consumo-insumos', ...claveOperacion(filtro)] as const,
 };
+
+function claveOperacion(filtro: FiltroEstadisticasOperacion) {
+  return [filtro.desde, filtro.hasta, filtro.clienteId ?? '', filtro.proyectoId ?? '', filtro.tecnicoId ?? ''] as const;
+}
+
+/** Inspecciones ejecutadas por tipo de servicio y mes; un período inválido no se consulta. */
+export function useServiciosPorTipo(filtro: FiltroEstadisticasOperacion) {
+  return useQuery({
+    queryKey: estadisticasKeys.serviciosPorTipo(filtro),
+    queryFn: () => obtenerServiciosPorTipo(filtro),
+    enabled: periodoValido(filtro),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Consumo mensual de insumos; un período inválido no se consulta. */
+export function useConsumoInsumos(filtro: FiltroEstadisticasOperacion) {
+  return useQuery({
+    queryKey: estadisticasKeys.consumoInsumos(filtro),
+    queryFn: () => obtenerConsumoInsumos(filtro),
+    enabled: periodoValido(filtro),
+    placeholderData: keepPreviousData,
+  });
+}
 
 export function useResumenClientes(periodo: ResumenClientesQuery) {
   return useQuery({

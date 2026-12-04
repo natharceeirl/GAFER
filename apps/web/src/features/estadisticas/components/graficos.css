@@ -140,6 +140,18 @@
   align-items: center;
   gap: 6px;
 }
+.graf-leyenda--lista {
+  list-style: none;
+  padding: 0;
+}
+.graf-leyenda--lista li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.graf-leyenda--lista b {
+  color: var(--gf-ink);
+}
 .graf-muestra {
   display: inline-block;
   width: 12px;
@@ -226,6 +238,19 @@
 .graf-serie--info {
   fill: var(--gf-info);
   background: var(--gf-info);
+}
+.graf-serie--info-oscuro {
+  fill: var(--gf-info-ink);
+  background: var(--gf-info-ink);
+}
+.graf-serie--tinta {
+  fill: var(--gf-ink-soft);
+  background: var(--gf-ink-soft);
+}
+/* barras apiladas: un filete del color del panel separa cada tramo */
+.graf-tramo {
+  stroke: var(--gf-panel);
+  stroke-width: 1;
 }
 .graf-serie--hueca {
   fill: none;

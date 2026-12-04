@@ -15,7 +15,9 @@ import {
   filaCliente,
   filaTecnico,
   json as jsonEstadisticas,
+  respuestaConsumoInsumos,
   respuestaDrt,
+  respuestaServiciosPorTipo,
   simularApiEstadisticas,
 } from '../pruebas/api-estadisticas-simulada';
 
@@ -287,8 +289,10 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     expect(screen.getByRole('button', { name: 'Exportar alertas' })).toBeInTheDocument();
   });
 
-  it('la pestaña de estadísticas usa datos reales y ya no muestra gráficos sin fuente', async () => {
+  it('la pestaña de estadísticas usa datos reales, incluidos los servicios por tipo y el consumo de insumos', async () => {
     simularApiEstadisticas(fetchMock, {
+      serviciosPorTipo: respuestaServiciosPorTipo(),
+      consumoInsumos: respuestaConsumoInsumos(),
       alertas: Object.values(ALERTAS),
       clientes: [filaCliente({ codigoCorto: 'KAPPA', proximoVencimiento: hoy })],
       tecnicos: [filaTecnico(), filaTecnico({ tecnicoId: null, tecnicoNombre: null, visitasProgramadas: 1, visitasEjecutadas: 0 })],
@@ -313,7 +317,12 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     const sinServicio = screen.getByRole('heading', { name: 'Clientes sin servicio en 90+ días' }).closest('section') as HTMLElement;
     expect(within(sinServicio).getByText('SIGMA')).toBeInTheDocument();
 
-    expect(screen.queryByRole('heading', { name: 'Servicios por tipo' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Consumo mensual de insumos' })).not.toBeInTheDocument();
+    // Servicios por tipo y consumo de insumos vuelven con datos del API.
+    const porTipo = screen.getByRole('heading', { name: 'Servicios por tipo' }).closest('section') as HTMLElement;
+    expect(await within(porTipo).findByRole('list', { name: 'Tipos de servicio' })).toHaveTextContent('Desratización3');
+    const consumo = screen.getByRole('heading', { name: 'Consumo mensual de insumos' }).closest('section') as HTMLElement;
+    expect(await within(consumo).findByRole('img', { name: /consumo de Cipermetrina 25 EC en L/ })).toBeInTheDocument();
+    expect(consultasA(fetchMock, '/estadisticas/servicios-por-tipo')[0].get('hasta')).toBe(hoy);
+    expect(consultasA(fetchMock, '/estadisticas/consumo-insumos')[0].get('hasta')).toBe(hoy);
   });
 });
