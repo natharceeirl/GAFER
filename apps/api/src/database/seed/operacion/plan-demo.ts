@@ -115,3 +115,19 @@ export function momentosTransiciones(cantidad: number, cierre: string, tope: str
   }
   return momentos;
 }
+
+/**
+ * Informes a los que el seed emite el certificado de saneamiento: el más reciente de cada servicio (es el que manda en
+ * el vencimiento del panel de control), de los más recientes a los más antiguos, hasta `tope`.
+ */
+export function informesACertificar(filas: ReadonlyArray<{ informeId: string; servicioId: string; fecha: string }>, tope: number): string[] {
+  const ultimo = new Map<string, { informeId: string; fecha: string }>();
+  for (const f of filas) {
+    const actual = ultimo.get(f.servicioId);
+    if (!actual || f.fecha > actual.fecha) ultimo.set(f.servicioId, { informeId: f.informeId, fecha: f.fecha });
+  }
+  return [...ultimo.values()]
+    .sort((a, b) => b.fecha.localeCompare(a.fecha))
+    .slice(0, tope)
+    .map((f) => f.informeId);
+}

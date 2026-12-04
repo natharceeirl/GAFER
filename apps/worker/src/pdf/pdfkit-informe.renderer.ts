@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import type { DatosInformePdf, FotoPdf, InsumoPdf, RegistroServicioPdf } from '@gafer/api';
 import { ETIQUETAS_CATEGORIA_TOXICOLOGICA, type CategoriaToxicologica } from '@gafer/contracts';
+import { anexoCertificado, certificadoDeConformidad } from './anexo-certificado';
 
 type Doc = InstanceType<typeof PDFDocument>;
 
@@ -448,9 +449,11 @@ const ALTO_CAJA_FIRMA = 132;
 
 function conformidadYFirmas(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | null): void {
   seccion(doc, '10. Conformidad y firmas');
+  // El certificado emitido por el sistema manda; sin él, lo registrado en campo.
+  const certificado = certificadoDeConformidad(d, r);
   grilla(doc, [
-    ['N° de certificado', r?.certificado.numero ?? SIN_DATO],
-    ['Vencimiento', r?.certificado.vencimiento ? fechaCorta(r.certificado.vencimiento) : SIN_DATO],
+    ['N° de certificado', certificado.numero ?? SIN_DATO],
+    ['Vencimiento', certificado.vencimiento ? fechaCorta(certificado.vencimiento) : SIN_DATO],
   ]);
   doc.moveDown(0.6);
   asegurarEspacio(doc, ALTO_CAJA_FIRMA + 10);
@@ -527,7 +530,7 @@ function anexos(doc: Doc, d: DatosInformePdf): void {
   // Documentos de GAFER que todavía no tienen fuente de datos: se marcan, no se inventan.
   const filas: Array<[string, string]> = [
     ['Documentos de los productos', insumos],
-    ['Certificado de saneamiento ambiental', 'Anexo pendiente'],
+    anexoCertificado(d),
     ['Hoja de conformidad de servicios', 'Anexo pendiente'],
     ['Resolución de licencia', 'Anexo pendiente'],
   ];

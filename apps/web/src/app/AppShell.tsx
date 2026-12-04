@@ -163,7 +163,13 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
         ) : null}
         {pantalla === 'DOCUMENTOS' ? (
           documentoAbierto ? (
-            <DocumentoDetailPage key={documentoAbierto} id={documentoAbierto} rol={sesion.rol} onVolver={() => setDocumentoAbierto(null)} />
+            <DocumentoDetailPage
+              key={documentoAbierto}
+              id={documentoAbierto}
+              rol={sesion.rol}
+              onVolver={() => setDocumentoAbierto(null)}
+              onAbrirDocumento={setDocumentoAbierto}
+            />
           ) : (
             <BandejaAprobacionPage onAbrirDocumento={setDocumentoAbierto} filtroInicial={filtroDocumentos} />
           )

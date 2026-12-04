@@ -1,4 +1,11 @@
-import type { EstadoDocumento, EstadoEvidencia, EvidenciaDocumento, VersionPdfDocumento } from '@gafer/contracts';
+import type {
+  CertificadoDeInforme,
+  CertificadoSaneamiento,
+  EstadoDocumento,
+  EstadoEvidencia,
+  EvidenciaDocumento,
+  VersionPdfDocumento,
+} from '@gafer/contracts';
 
 /**
  * Único punto de traducción entre el API de documentos (`/documentos`) y el modelo de vista.
@@ -50,6 +57,10 @@ export interface DocumentoDetalleApi extends DocumentoResumenApi {
   versionesPdf?: VersionPdfDocumento[];
   /** Fotos y firmas de la inspección y si su archivo ya llegó al servidor (GAF-39). */
   evidencias?: EvidenciaDocumento[];
+  /** Solo en un INFORME: si su servicio requiere certificado, si se puede emitir y el emitido. */
+  certificado?: CertificadoDeInforme | null;
+  /** Solo en un CERTIFICADO: sus datos congelados al emitirlo. */
+  datosCertificado?: CertificadoSaneamiento | null;
 }
 
 /** Foto o firma de la inspección, lista para mostrar (GAF-39). */
@@ -108,6 +119,8 @@ export interface DocumentoVista {
   pdf: PdfApi;
   versionesPdf: VersionPdfVista[];
   evidencias: EvidenciasVista;
+  certificado: CertificadoDeInforme | null;
+  datosCertificado: CertificadoSaneamiento | null;
 }
 
 const ETIQUETA_EVIDENCIA: Record<EvidenciaDocumento['tipo'], EvidenciaVista['etiqueta']> = {
@@ -171,7 +184,19 @@ export function detalleDeApi(d: DocumentoDetalleApi): DocumentoVista {
       reemplazadoAt: v.reemplazadoAt,
     })),
     evidencias: evidenciasDeApi(d.evidencias),
+    certificado: d.certificado ?? null,
+    datosCertificado: d.datosCertificado ?? null,
   };
+}
+
+/** Nombre del tipo de documento para mostrar (el API envía el código). */
+export function etiquetaTipoDocumento(tipo: TipoDocumentoApi): string {
+  return ETIQUETA_TIPO[tipo] ?? tipo;
+}
+
+/** Emitir el certificado de un informe: Administrador y Supervisor, cuando el API indica que hoy se puede. */
+export function puedeEmitirCertificado(rol: string, certificado: CertificadoDeInforme | null): boolean {
+  return (rol === 'ADMINISTRADOR' || rol === 'SUPERVISOR') && certificado?.emitible === true;
 }
 
 function actorLegible(actor: { usuario: string; rol: string }): string {

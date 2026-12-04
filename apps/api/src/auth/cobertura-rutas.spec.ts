@@ -96,6 +96,8 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['GET /api/documentos/:id/pdf/versiones/:version', 'AS'],
   // GAF-63: el Reporte de Inspección de Roedores lo generan Administración y Supervisión desde el mapa murino.
   ['POST /api/documentos/reportes-roedores', 'AS'],
+  // Certificado de Saneamiento Ambiental: lo emiten Administración y Supervisión sobre un informe aprobado.
+  ['POST /api/documentos/:id/certificado', 'AS'],
   ['POST /api/cliente-expediente/clientes', 'A'],
   ['POST /api/mapa-murino/estaciones/:id/inspeccion', 'AST'],
   // Mapa Murino por proyecto (GAF-62): planos los define Administración/Supervisión; el Técnico lee y registra lo visto en la visita

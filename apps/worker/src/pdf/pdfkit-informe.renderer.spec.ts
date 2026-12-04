@@ -382,9 +382,22 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     expect(firmas).toContain('N° de certificado — Vencimiento —');
     expect(texto).not.toContain('Firma pendiente');
     const anexos = texto.slice(texto.indexOf('11. Anexos'));
-    expect(anexos).toContain('Anexo 2: Certificado de saneamiento ambiental — Anexo pendiente');
+    expect(anexos).toContain('Anexo 2: Certificado de saneamiento ambiental — Pendiente de emisión');
     expect(anexos).toContain('Anexo 3: Hoja de conformidad de servicios — Anexo pendiente');
     expect(anexos).toContain('Anexo 4: Resolución de licencia — Anexo pendiente');
+  });
+
+  it('con certificado emitido por el sistema, la sección 10 y los anexos usan ese certificado (no el de campo)', async () => {
+    const registro = registroCampo({ certificado: { numero: 'CERT-DEMO-7', vencimiento: '2027-01-31' } });
+    const certificadoAnexo = { codigo: 'CERTIFICADO-007-2026', vigenteHasta: '2027-02-18', storageKey: 'documentos/c1/cert.pdf' };
+    const texto = normal((await leer(await renderer.renderizar(datosBase({ registro, certificadoAnexo })))).texto);
+    const firmas = seccionDe(texto, '10. Conformidad y firmas', '11. Anexos');
+    expect(firmas).toContain('N° de certificado CERTIFICADO-007-2026');
+    expect(firmas).toContain('Vencimiento 18/02/2027');
+    expect(firmas).not.toContain('CERT-DEMO-7');
+    expect(texto.slice(texto.indexOf('11. Anexos'))).toContain(
+      'Anexo 2: Certificado de saneamiento ambiental N° CERTIFICADO-007-2026 (vigente hasta el 18/02/2027) — Adjunto al final, según el índice de anexos',
+    );
   });
 
   it('la conformidad del cliente muestra a quien firmó y el certificado registrado en campo', async () => {

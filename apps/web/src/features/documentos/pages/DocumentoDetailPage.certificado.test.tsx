@@ -1,0 +1,81 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { DocumentoDetailPage } from './DocumentoDetailPage';
+import { useSesion } from '../../../shared/api/sesion';
+import { detalleApi, ID_DOC, json, simularApiDocumentos } from '../pruebas/api-documentos-simulada';
+
+const fetchMock = vi.fn();
+const onAbrirDocumento = vi.fn();
+const CERTIFICADO = 'e1111111-1111-4111-8111-111111111111';
+
+function montar() {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+      <DocumentoDetailPage id={ID_DOC} rol="SUPERVISOR" onVolver={vi.fn()} onAbrirDocumento={onAbrirDocumento} />
+    </QueryClientProvider>,
+  );
+}
+
+describe('DocumentoDetailPage: certificado de saneamiento', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    onAbrirDocumento.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    sessionStorage.clear();
+    useSesion.setState({ token: 'jwt', usuario: null });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('un informe aprobado certificable ofrece "Emitir certificado" en la barra de acciones y avisa al emitirlo', async () => {
+    simularApiDocumentos(fetchMock, {
+      detalle: detalleApi({ estado: 'APROBADO', certificado: { requerido: true, emitible: true, motivoNoEmitible: null, emitido: null } }),
+    });
+    const simulado = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      (init?.method ?? 'GET') === 'POST' && String(url).endsWith('/certificado')
+        ? json(201, { id: CERTIFICADO, codigo: 'CERTIFICADO-007-2026', numeroCorrelativo: 7, estado: 'APROBADO', informeId: ID_DOC, fechaServicio: '2026-11-20', vigenteHasta: '2027-02-18' })
+        : simulado(url, init),
+    );
+    montar();
+    const barra = await screen.findByRole('region', { name: 'Acciones del documento' });
+    fireEvent.click(within(barra).getByRole('button', { name: 'Emitir certificado' }));
+    fireEvent.click(within(barra).getByRole('button', { name: 'Confirmar emisión' }));
+    expect(await screen.findByText('Certificado CERTIFICADO-007-2026 emitido, vigente hasta el 18/02/2027.')).toBeInTheDocument();
+  });
+
+  it('el Supervisor no ve "Emitir certificado" en un informe que aún no se puede certificar', async () => {
+    simularApiDocumentos(fetchMock, {
+      detalle: detalleApi({ certificado: { requerido: true, emitible: false, motivoNoEmitible: 'El informe aún no está aprobado', emitido: null } }),
+    });
+    montar();
+    expect(await screen.findByText('El informe aún no está aprobado')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Emitir certificado' })).not.toBeInTheDocument();
+  });
+
+  it('desde el informe se abre su certificado emitido', async () => {
+    simularApiDocumentos(fetchMock, {
+      detalle: detalleApi({
+        estado: 'APROBADO',
+        certificado: {
+          requerido: true,
+          emitible: false,
+          motivoNoEmitible: 'ya tiene certificado',
+          emitido: { id: CERTIFICADO, codigo: 'CERTIFICADO-007-2026', estado: 'APROBADO', fechaEmision: '2026-11-22', vigenteHasta: '2027-02-18' },
+        },
+      }),
+    });
+    montar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver certificado' }));
+    expect(onAbrirDocumento).toHaveBeenCalledWith(CERTIFICADO);
+  });
+
+  it('el tipo se muestra con su nombre legible', async () => {
+    simularApiDocumentos(fetchMock, { detalle: detalleApi({ tipo: 'CERTIFICADO', codigo: 'CERTIFICADO-007-2026', estado: 'APROBADO' }) });
+    montar();
+    expect(await screen.findByText(/^Certificado · /)).toBeInTheDocument();
+  });
+});

@@ -311,6 +311,8 @@ describe('PDF del documento: API y datos (GAF-54, GAF-55)', () => {
         telefono: '999000111',
         resolucionSanitaria: 'RS-DEMO-0001',
       });
+      await t.db.query(`UPDATE configuracion_sistema SET resolucion_sanitaria = '' WHERE id = 'global'`);
+      expect((await datos.cargar(id))!.empresa.resolucionSanitaria).toBeNull();
     });
 
     it('un documento inexistente devuelve null', async () => {

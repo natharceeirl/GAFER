@@ -1,5 +1,7 @@
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { EvidenciaDocumento } from '@gafer/contracts';
+import type { CertificadoDeInforme, CertificadoSaneamiento, EvidenciaDocumento } from '@gafer/contracts';
+import { motivoNoEmitible, requiereCertificado } from '../domain/certificado-saneamiento';
+import { CERTIFICADO_ORIGEN, CERTIFICADO_REPOSITORY, CertificadoOrigenPort, CertificadoRepository } from '../domain/ports/certificado.port';
 import {
   DOCUMENTO_REPOSITORY,
   DocumentoDetalleLectura,
@@ -11,6 +13,10 @@ import { VerificarEvidenciasUseCase } from './verificar-evidencias.usecase';
 export interface DocumentoDetalleConEvidencias extends DocumentoDetalleLectura {
   /** Vacío si el documento no sale de una inspección. */
   evidencias: EvidenciaDocumento[];
+  /** Solo en un INFORME: si su servicio requiere certificado, si hoy se puede emitir y el ya emitido. `null` en otros tipos. */
+  certificado?: CertificadoDeInforme | null;
+  /** Solo en un CERTIFICADO: sus datos congelados al emitirlo. `null` en otros tipos. */
+  datosCertificado?: CertificadoSaneamiento | null;
 }
 
 @Injectable()
@@ -18,6 +24,8 @@ export class ObtenerDocumentoUseCase {
   constructor(
     @Inject(DOCUMENTO_REPOSITORY) private readonly repo: DocumentoRepository,
     @Optional() private readonly verificarEvidencias?: VerificarEvidenciasUseCase,
+    @Optional() @Inject(CERTIFICADO_REPOSITORY) private readonly certificados?: CertificadoRepository,
+    @Optional() @Inject(CERTIFICADO_ORIGEN) private readonly origenCertificado?: CertificadoOrigenPort,
   ) {}
 
   async ejecutar(id: string): Promise<DocumentoDetalleConEvidencias> {
@@ -27,6 +35,33 @@ export class ObtenerDocumentoUseCase {
     }
     const evidencias =
       detalle.inspeccionId && this.verificarEvidencias ? await this.verificarEvidencias.ejecutar(detalle.inspeccionId) : [];
-    return { ...detalle, evidencias };
+    if (!this.certificados || !this.origenCertificado) return { ...detalle, evidencias };
+    return {
+      ...detalle,
+      evidencias,
+      certificado: detalle.tipo === 'INFORME' ? await this.certificadoDeInforme(detalle, this.certificados, this.origenCertificado) : null,
+      datosCertificado: detalle.tipo === 'CERTIFICADO' ? await this.certificados.buscar(detalle.id) : null,
+    };
+  }
+
+  private async certificadoDeInforme(
+    detalle: DocumentoDetalleLectura,
+    certificados: CertificadoRepository,
+    origenCertificado: CertificadoOrigenPort,
+  ): Promise<CertificadoDeInforme> {
+    const informe = { id: detalle.id, codigo: detalle.codigo, tipo: detalle.tipo, estado: detalle.estado, inspeccionId: detalle.inspeccionId };
+    const [origen, emitido] = await Promise.all([
+      detalle.inspeccionId ? origenCertificado.servicioDeInspeccion(detalle.inspeccionId) : Promise.resolve(null),
+      certificados.buscarPorInforme(detalle.id),
+    ]);
+    const motivo = motivoNoEmitible(informe, origen, emitido);
+    return {
+      requerido: requiereCertificado(informe, origen),
+      emitible: motivo === null,
+      motivoNoEmitible: motivo,
+      emitido: emitido
+        ? { id: emitido.documentoId, codigo: emitido.codigo, estado: emitido.estado, fechaEmision: emitido.fechaEmision, vigenteHasta: emitido.vigenteHasta }
+        : null,
+    };
   }
 }

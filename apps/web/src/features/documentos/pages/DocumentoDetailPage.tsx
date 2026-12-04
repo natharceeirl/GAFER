@@ -19,11 +19,13 @@ import { DialogoObservacion, type TextosDialogoMotivo } from '../components/Dial
 import { VersionesPdfSeccion } from '../components/VersionesPdfSeccion';
 import { EvidenciasSeccion } from '../components/EvidenciasSeccion';
 import { PdfDocumentoSeccion } from '../components/PdfDocumentoSeccion';
+import { CertificadoSeccion, EmitirCertificadoAccion } from '../components/CertificadoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
 import { momentoLima } from '../model/momento';
 import {
   ETIQUETA_TIPO,
   motivoAprobacionBloqueada,
+  puedeEmitirCertificado,
   puedeGenerarPdf,
   puedeGestionarPdf,
   puedeMarcarEnviado,
@@ -39,6 +41,8 @@ interface DocumentoDetailPageProps {
   onVolver: () => void;
   /** Entrega el PDF descargado al navegador; se reemplaza en las pruebas. */
   guardarArchivo?: (blob: Blob, nombre: string) => void;
+  /** Abre otro documento (el certificado de un informe y viceversa). */
+  onAbrirDocumento?: (id: string) => void;
   /**
    * Acciones adicionales para la barra de acciones (p. ej. emitir un certificado). Se muestran junto a las acciones
    * del flujo de revisión, antes de ellas.
@@ -83,7 +87,14 @@ function useAltoCabecera() {
  * En pantalla ancha va en dos columnas: la información con la barra de acciones fija a la izquierda y el PDF a la
  * derecha.
  */
-export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guardarArchivoNavegador, accionesExtra }: DocumentoDetailPageProps) {
+export function DocumentoDetailPage({
+  id,
+  rol,
+  onVolver,
+  guardarArchivo = guardarArchivoNavegador,
+  onAbrirDocumento,
+  accionesExtra,
+}: DocumentoDetailPageProps) {
   const consulta = useDocumento(id);
   const transicionar = useTransicionarDocumento();
   const solicitarPdf = useSolicitarPdf();
@@ -124,7 +135,7 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
     );
   }
 
-  const { fila: doc, historial, pdf, versionesPdf, evidencias } = consulta.data;
+  const { fila: doc, historial, pdf, versionesPdf, evidencias, certificado, datosCertificado } = consulta.data;
   // GAF-39: el PDF aprobado es inmutable; con fotos o firmas pendientes el API rechaza la aprobación (409).
   const conPendientes = evidencias.pendientes > 0;
   const gestionaPdf = puedeGestionarPdf(rol);
@@ -227,6 +238,19 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
                 <div className="documento-acciones__botones">
                   {/* Acciones adicionales (p. ej. emitir certificado): van antes de las del flujo de revisión. */}
                   {accionesExtra}
+                  {doc.tipo === 'INFORME' && puedeEmitirCertificado(rol, certificado) ? (
+                    <EmitirCertificadoAccion
+                      informeId={id}
+                      onEmitido={(mensaje) => {
+                        setError(null);
+                        setAviso(mensaje);
+                      }}
+                      onError={(mensaje) => {
+                        setAviso(null);
+                        setError(mensaje);
+                      }}
+                    />
+                  ) : null}
                   {enRevision && revisa ? (
                     <Button variant="secondary" onClick={() => abrir('observar')}>
                       Observar documento
@@ -366,6 +390,13 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
               </div>
             </dl>
           </section>
+
+          <CertificadoSeccion
+            tipo={doc.tipo}
+            certificado={certificado}
+            datosCertificado={datosCertificado}
+            onAbrirDocumento={onAbrirDocumento}
+          />
 
           <div className="documento-info__secundario">
             <section className="documento-seccion" aria-labelledby="historial-titulo">

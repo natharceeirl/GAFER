@@ -22,6 +22,7 @@ import {
   AlmacenPdfPort,
   AnexosPdf,
   AprobacionPdf,
+  CertificadoAnexoPdf,
   DatosInformePdf,
   DocumentoPdfDatosPort,
   EmpresaPdf,
@@ -34,6 +35,7 @@ import {
   ServicioPdf,
 } from '../../domain/ports/pdf.ports';
 import { REPORTE_ROEDORES_REPOSITORY, ReporteRoedoresRepository } from '../../domain/ports/reporte-roedores.port';
+import { CERTIFICADO_REPOSITORY, CertificadoRepository } from '../../domain/ports/certificado.port';
 
 /** El PDF lleva hasta 20 fotografías (sección 7). */
 const MAX_FOTOS_PDF = 20;
@@ -45,7 +47,7 @@ function fechaHoraLima(capturada: Date): { fecha: string; hora: string } {
 }
 
 /** Datos de GAFER que aún no tienen columnas propias viven en `configuracion_sistema.parametros.empresa`. */
-function empresaDe(parametros: Record<string, unknown> | undefined, resolucionSanitaria: string | undefined): EmpresaPdf {
+function empresaDe(parametros: Record<string, unknown> | undefined, resolucionSanitaria?: string | null): EmpresaPdf {
   const crudo = (parametros?.empresa ?? {}) as Record<string, unknown>;
   const texto = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
   return {
@@ -95,7 +97,20 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     @Optional() @Inject(REPORTE_ROEDORES_REPOSITORY) private readonly reportesRoedores?: ReporteRoedoresRepository,
     // GAF-101: la imagen de fondo de los planos del reporte de roedores se lee con el mismo tope por partes que los anexos.
     @Optional() @Inject(LECTOR_ANEXOS) private readonly lector?: LectorAnexosPort,
+    @Optional() @Inject(CERTIFICADO_REPOSITORY) private readonly certificados?: CertificadoRepository,
   ) {}
+
+  /** Certificado de saneamiento emitido sobre el informe, con la clave de su PDF si ya está emitido. */
+  private async certificadoDelInforme(informeId: string): Promise<CertificadoAnexoPdf | null> {
+    const fila = await this.db
+      .selectFrom('certificados_saneamiento as c')
+      .innerJoin('documentos as d', 'd.id', 'c.documento_id')
+      .select(['d.codigo', 'd.pdf_estado', 'd.pdf_storage_key', sql<string>`to_char(c.vigente_hasta, 'YYYY-MM-DD')`.as('vigente_hasta')])
+      .where('c.informe_id', '=', informeId)
+      .executeTakeFirst();
+    if (!fila) return null;
+    return { codigo: fila.codigo, vigenteHasta: fila.vigente_hasta, storageKey: fila.pdf_estado === 'GENERADO' ? fila.pdf_storage_key : null };
+  }
 
   /**
    * Convierte el valor guardado (data URL o clave de almacenamiento) en bytes PNG/JPEG. Sin firma utilizable
@@ -358,6 +373,10 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     const imagenesPlanos =
       reporteRoedores && this.lector ? await imagenesDelReporteRoedores(reporteRoedores, this.lector, (m) => this.logger.warn(m)) : {};
 
+    // Certificado de saneamiento: el CERTIFICADO lleva sus datos congelados; el INFORME, el certificado emitido sobre él.
+    const certificado = doc.tipo === 'CERTIFICADO' && this.certificados ? await this.certificados.buscar(doc.id) : null;
+    const certificadoAnexo = doc.tipo === 'INFORME' ? await this.certificadoDelInforme(doc.id) : null;
+
     const datosInspeccion: InspeccionPdf | null = inspeccion
       ? { codigo: inspeccion.codigo_inspeccion, fechaEjecucion: inspeccion.fecha_ejecucion, horaInicio: inspeccion.hora_inicio, horaFin: inspeccion.hora_fin }
       : null;
@@ -399,6 +418,8 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       anexos,
       reporteRoedores,
       imagenesPlanos,
+      certificado,
+      certificadoAnexo,
     };
   }
 }

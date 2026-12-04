@@ -33,11 +33,15 @@ import { MapaMurinoModule } from '../mapa-murino/mapa-murino.module';
 import { VerificarEvidenciasUseCase } from './application/verificar-evidencias.usecase';
 import { EVIDENCIAS_INSPECCION } from './domain/ports/evidencias-inspeccion.port';
 import { KyselyEvidenciasInspeccion } from './infrastructure/adapters/kysely-evidencias-inspeccion';
+import { EmitirCertificadoUseCase } from './application/emitir-certificado.usecase';
+import { CERTIFICADO_ORIGEN, CERTIFICADO_REPOSITORY } from './domain/ports/certificado.port';
+import { KyselyCertificadoOrigen, KyselyCertificadoRepository } from './infrastructure/adapters/kysely-certificado';
+import { CertificadosController } from './infrastructure/certificados.controller';
 
 @Module({
   // GAF-63: el Reporte de Inspección de Roedores toma los datos del mapa murino.
   imports: [MapaMurinoModule],
-  controllers: [DocumentosController, ReportesRoedoresController],
+  controllers: [DocumentosController, ReportesRoedoresController, CertificadosController],
   providers: [
     CrearDocumentoUseCase,
     TransicionarDocumentoUseCase,
@@ -52,6 +56,10 @@ import { KyselyEvidenciasInspeccion } from './infrastructure/adapters/kysely-evi
     CrearReporteRoedoresUseCase,
     { provide: REPORTE_ROEDORES_ORIGEN, useClass: MapaMurinoReporteRoedoresOrigen },
     { provide: REPORTE_ROEDORES_REPOSITORY, useClass: KyselyReporteRoedoresRepository },
+    // Certificado de Saneamiento Ambiental: se emite sobre un informe aprobado; sus datos quedan congelados (023).
+    EmitirCertificadoUseCase,
+    { provide: CERTIFICADO_ORIGEN, useClass: KyselyCertificadoOrigen },
+    { provide: CERTIFICADO_REPOSITORY, useClass: KyselyCertificadoRepository },
     // GAF-39: fotos y firmas pendientes de llegar (detalle del documento y bloqueo de la aprobación).
     VerificarEvidenciasUseCase,
     { provide: EVIDENCIAS_INSPECCION, useClass: KyselyEvidenciasInspeccion },

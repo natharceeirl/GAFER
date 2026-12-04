@@ -176,6 +176,55 @@ describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final de
     expect(avisos).toHaveBeenCalledWith(expect.stringContaining('a/ficha.pdf'));
   });
 
+  describe('certificado de saneamiento del informe', () => {
+    const certificado = { codigo: 'CERTIFICADO-007-2026', vigenteHasta: '2027-02-18', storageKey: 'documentos/c1/CERTIFICADO-007-2026.pdf' };
+
+    it('con el PDF del certificado emitido, va justo después del índice y antes de los anexos de insumos', async () => {
+      const lector = new LectorMemoria({
+        [certificado.storageKey]: await pdfDePrueba('HOJA DEL CERTIFICADO'),
+        'a/ficha.pdf': await pdfDePrueba('ANEXO A FICHA 1'),
+      });
+      const d = { ...datos({ conInspeccion: true, insumos: [insumo('Producto A', { FICHA_TECNICA: 'a/ficha.pdf' })] }), certificadoAnexo: certificado };
+      const base = await paginasDelInforme(d);
+
+      const textos = await paginas(await new InformeConAnexosRenderer(informe, lector).renderizar(d));
+
+      expect(textos).toHaveLength(base + 1 + 2);
+      expect(textos.slice(base + 1).map((t) => t.trim())).toEqual(['HOJA DEL CERTIFICADO', 'ANEXO A FICHA 1']);
+      expect(textos[base].replace(/\s+/g, ' ')).toContain(
+        'Certificado de saneamiento ambiental N° CERTIFICADO-007-2026 (vigente hasta el 18/02/2027): Adjunto (1 pág.)',
+      );
+      expect(textos.slice(0, base).join(' ').replace(/\s+/g, ' ')).toContain('— Adjunto al final, según el índice de anexos');
+    });
+
+    it('sin certificado emitido, el índice y el informe lo marcan pendiente y no se lee nada', async () => {
+      const lector = new LectorMemoria({});
+      const d = datos({ conInspeccion: false, insumos: [] });
+      const base = await paginasDelInforme(d);
+
+      const textos = await paginas(await new InformeConAnexosRenderer(informe, lector).renderizar(d));
+
+      expect(textos).toHaveLength(base + 1);
+      expect(textos[base].replace(/\s+/g, ' ')).toContain('Certificado de saneamiento ambiental: Pendiente de emisión');
+      expect(textos.slice(0, base).join(' ').replace(/\s+/g, ' ')).toContain('Certificado de saneamiento ambiental — Pendiente de emisión');
+      expect(lector.pedidos).toEqual([]);
+    });
+
+    it('emitido sin PDF todavía: se nombra en el índice y no se adjunta; si el archivo no existe, queda no disponible', async () => {
+      const sinPdf = { ...datos({ conInspeccion: false, insumos: [] }), certificadoAnexo: { ...certificado, storageKey: null } };
+      const base = await paginasDelInforme(sinPdf);
+      const textos = await paginas(await new InformeConAnexosRenderer(informe, new LectorMemoria({})).renderizar(sinPdf));
+      expect(textos).toHaveLength(base + 1);
+      expect(textos[base].replace(/\s+/g, ' ')).toContain('CERTIFICADO-007-2026 (vigente hasta el 18/02/2027): Emitido, se entrega por separado');
+
+      const perdido = { ...datos({ conInspeccion: false, insumos: [] }), certificadoAnexo: certificado };
+      const conPerdido = await paginas(await new InformeConAnexosRenderer(informe, new LectorMemoria({})).renderizar(perdido));
+      expect(conPerdido).toHaveLength(base + 1);
+      expect(conPerdido[base].replace(/\s+/g, ' ')).toContain('(vigente hasta el 18/02/2027): No disponible');
+      expect(avisos).toHaveBeenCalledWith(expect.stringContaining(certificado.storageKey));
+    });
+  });
+
   it('una falla del almacenamiento (no "no existe") se propaga para que la cola reintente', async () => {
     const lector = new LectorMemoria({});
     lector.fallar = new Error('almacenamiento caído');

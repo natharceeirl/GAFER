@@ -1,4 +1,4 @@
-import type { CrearReporteRoedores, EstadoDocumento, ReporteRoedoresCreado } from '@gafer/contracts';
+import type { CertificadoEmitido, CrearReporteRoedores, EstadoDocumento, ReporteRoedoresCreado } from '@gafer/contracts';
 import { apiFetch, apiFetchBlob } from '../../../shared/api/http-client';
 import {
   detalleDeApi,
@@ -56,4 +56,9 @@ export function crearReporteRoedores(datos: CrearReporteRoedores): Promise<Repor
 /** GAF-51: PDF de una versión anterior del documento. */
 export function descargarPdfVersion(id: string, version: number): Promise<Blob> {
   return apiFetchBlob(`${RUTA}/${id}/pdf/versiones/${version}`);
+}
+
+/** Certificado de Saneamiento Ambiental de un informe aprobado: se emite ya aprobado y su PDF se genera enseguida. */
+export function emitirCertificado(informeId: string): Promise<CertificadoEmitido> {
+  return apiFetch<CertificadoEmitido>(`${RUTA}/${informeId}/certificado`, { metodo: 'POST' });
 }

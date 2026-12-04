@@ -4,6 +4,9 @@ import { createZodDtoDocumentado } from '../../../shared/infrastructure/dto/zod-
 
 const MENSAJE_TIPO = 'El campo tipo es obligatorio y debe ser INFORME o REPORTE';
 const MENSAJE_ESTADO = 'Estado desconocido';
+const MENSAJE_TIPO_LISTADO = 'El tipo debe ser INFORME, REPORTE o CERTIFICADO';
+/** El listado también filtra certificados, que solo se emiten desde un informe (POST /documentos/:id/certificado). */
+const TIPOS_LISTADO = [...TipoDocumentoSchema.options, 'CERTIFICADO'] as const;
 
 const estadoLegible = z.enum(EstadoDocumentoSchema.options, { errorMap: () => ({ message: MENSAJE_ESTADO }) });
 
@@ -32,7 +35,7 @@ export const TransicionarDocumentoSchema = TransicionDocumentoSchema;
 
 export const ListarDocumentosQuerySchema = z.object({
   estado: estadoLegible.optional().describe('Filtra por estado; la cola de revisión es ENVIADO_A_REVISION'),
-  tipo: z.enum(TipoDocumentoSchema.options, { errorMap: () => ({ message: MENSAJE_TIPO }) }).optional().describe('Filtra por tipo'),
+  tipo: z.enum(TIPOS_LISTADO, { errorMap: () => ({ message: MENSAJE_TIPO_LISTADO }) }).optional().describe('Filtra por tipo'),
   clienteId: z.string().uuid('El clienteId debe ser un UUID válido').optional().describe('Filtra por cliente'),
 });
 

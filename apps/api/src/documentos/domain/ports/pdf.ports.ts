@@ -1,4 +1,4 @@
-import type { ReporteRoedores } from '@gafer/contracts';
+import type { CertificadoSaneamiento, ReporteRoedores } from '@gafer/contracts';
 
 /**
  * Puertos de la generación asíncrona del PDF (GAF-54 / PoC GAF-41).
@@ -13,6 +13,18 @@ export interface EmpresaPdf {
   telefono: string | null;
   /** Resolución sanitaria vigente (configuración del sistema). Ausente o `null` = no configurada: el PDF lo marca. */
   resolucionSanitaria?: string | null;
+}
+
+/**
+ * Certificado de saneamiento emitido sobre el informe. Si su PDF ya está emitido, el worker lo adjunta a los anexos del
+ * informe (solo cuando el PDF del informe se genera después del certificado: un PDF ya emitido no se regenera).
+ */
+export interface CertificadoAnexoPdf {
+  codigo: string;
+  /** AAAA-MM-DD */
+  vigenteHasta: string;
+  /** Clave del PDF emitido del certificado; `null` si aún no se generó. */
+  storageKey: string | null;
 }
 
 export interface DirectorTecnicoPdf {
@@ -221,6 +233,13 @@ export interface DatosInformePdf {
    * ausente o ilegible) se dibuja sobre la cuadrícula con la nota "Imagen del plano no disponible".
    */
   imagenesPlanos?: Record<string, Buffer>;
+  /**
+   * Datos congelados del Certificado de Saneamiento Ambiental. Solo los documentos CERTIFICADO los tienen; con ellos el
+   * worker dibuja el certificado (una hoja) en vez del informe.
+   */
+  certificado?: CertificadoSaneamiento | null;
+  /** Solo en un INFORME: su certificado de saneamiento, si ya se emitió. Ausente o `null` = sin certificado. */
+  certificadoAnexo?: CertificadoAnexoPdf | null;
 }
 
 export interface PdfRendererPort {

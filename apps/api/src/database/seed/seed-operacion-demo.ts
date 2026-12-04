@@ -30,8 +30,9 @@
  *   - inspecciones_auditoria.server_received_at e inspecciones_evidencias.created_at / recibida_en,
  *   - documentos.fecha, created_at y updated_at, y documentos_transiciones.created_at (para la alerta de más de 48 h).
  * No se tocan (triggers de inmutabilidad o solo inserción): auditoria_eventos, inventario_movimientos (los consumos
- * quedan con la fecha del día de carga), documentos_versiones_pdf, reportes_roedores, planos_imagenes (la imagen de
- * plano rige desde hoy) y mapa_visita_estaciones.
+ * quedan con la fecha del día de carga), documentos_versiones_pdf, reportes_roedores, certificados_saneamiento (los
+ * certificados se emiten con la fecha del día de carga; su vigencia sale de la fecha retroactiva del servicio),
+ * planos_imagenes (la imagen de plano rige desde hoy) y mapa_visita_estaciones.
  *
  * Historial de versiones
  *   v1.0  2026-12-03  ihuayhuam  Creación del archivo.
@@ -63,6 +64,7 @@ import {
   sumarDias,
   sumarMinutos,
   uuidDeterminista,
+  informesACertificar,
 } from './operacion/plan-demo';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1013,6 +1015,37 @@ async function reportesRoedores(ctx: Contexto): Promise<void> {
   }
 }
 
+/** Certificados de saneamiento que emite el seed como máximo (uno por servicio, el informe más reciente). */
+const MAX_CERTIFICADOS = 6;
+
+/**
+ * Certificado de Saneamiento Ambiental de los informes aprobados (o enviados) de servicios que requieren certificado:
+ * el más reciente de cada servicio, como lo haría la Supervisión desde el informe. Un informe que ya tiene certificado
+ * no se vuelve a pedir, así que re-ejecutar el seed no emite otro.
+ */
+async function certificados(ctx: Contexto): Promise<void> {
+  const { rows } = await ctx.db.query<{ informe_id: string; servicio_id: string; fecha: string }>(
+    `SELECT d.id AS informe_id, s.id AS servicio_id, to_char(i.fecha_ejecucion, 'YYYY-MM-DD') AS fecha
+       FROM documentos d
+       JOIN inspecciones i ON i.id = d.inspeccion_id
+       JOIN servicios_contratados s ON s.id = i.servicio_id
+      WHERE d.tipo = 'INFORME' AND d.estado IN ('APROBADO', 'ENVIADO')
+        AND s.requiere_certificado AND s.vigencia_dias IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM certificados_saneamiento c WHERE c.servicio_id = s.id AND c.fecha_servicio >= i.fecha_ejecucion)`,
+  );
+  const emitidos: string[] = [];
+  for (const informeId of informesACertificar(rows.map((r) => ({ informeId: r.informe_id, servicioId: r.servicio_id, fecha: r.fecha })), MAX_CERTIFICADOS)) {
+    try {
+      const { body } = await ctx.api.post(`/documentos/${informeId}/certificado`, {}, ctx.supervisor);
+      emitidos.push(body.id);
+      sumar(ctx, 'certificados de saneamiento emitidos (PDF)');
+    } catch (error) {
+      ctx.avisos.push(`Certificado del informe ${informeId}: ${(error as Error).message}`);
+    }
+  }
+  await esperarPdfs(ctx, emitidos);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Verificación
 // ---------------------------------------------------------------------------------------------------------------
@@ -1043,6 +1076,7 @@ async function verificar(ctx: Contexto): Promise<string[]> {
   for (const estado of ['ENVIADO_A_REVISION', 'OBSERVADO', 'APROBADO', 'ENVIADO']) {
     await probar(`/documentos?estado=${estado}`, `/documentos?estado=${estado}`, (b) => `${largo(b)} documentos`);
   }
+  await probar('/documentos?tipo=CERTIFICADO', '/documentos?tipo=CERTIFICADO', (b) => `${largo(b)} certificados`);
   const { rows } = await ctx.db.query(
     `SELECT id, codigo FROM documentos WHERE pdf_estado = 'GENERADO' AND estado IN ('APROBADO', 'ENVIADO') ORDER BY pdf_generado_at DESC LIMIT 3`,
   );
@@ -1143,9 +1177,10 @@ async function main(): Promise<void> {
     log('7/9 Fechas retroactivas de inspecciones y documentos');
     await ajustarFechas(ctx, ejecutadas);
 
-    log('8/9 Revisión de documentos (observar, aprobar con PDF, enviar, reabrir) y reportes de roedores');
+    log('8/9 Revisión de documentos (observar, aprobar con PDF, enviar, reabrir), reportes de roedores y certificados');
     await flujoDocumentos(ctx, ejecutadas);
     await reportesRoedores(ctx);
+    await certificados(ctx);
     await ajustarFechas(ctx, ejecutadas);
     await ajustarTransiciones(ctx, ejecutadas);
 

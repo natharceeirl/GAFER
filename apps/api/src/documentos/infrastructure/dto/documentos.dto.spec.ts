@@ -34,5 +34,8 @@ describe('DTOs de documentos', () => {
     expect(ListarDocumentosQuerySchema.safeParse({}).success).toBe(true);
     expect(ListarDocumentosQuerySchema.safeParse({ estado: 'ENVIADO_A_REVISION', tipo: 'INFORME', clienteId: UUID }).success).toBe(true);
     expect(mensajes(ListarDocumentosQuerySchema.safeParse({ estado: 'PENDIENTE' }))).toContain('estado: Estado desconocido');
+    // Los certificados no se crean con POST /documentos, pero sí se listan por tipo.
+    expect(ListarDocumentosQuerySchema.safeParse({ tipo: 'CERTIFICADO' }).success).toBe(true);
+    expect(mensajes(ListarDocumentosQuerySchema.safeParse({ tipo: 'OTRO' }))).toContain('tipo: El tipo debe ser INFORME, REPORTE o CERTIFICADO');
   });
 });
