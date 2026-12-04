@@ -289,10 +289,10 @@ describe('PDF del documento: API y datos (GAF-54, GAF-55)', () => {
 
     it('sin datos de empresa configurados llegan nulos (no se inventan) y con ellos se usan tal cual', async () => {
       const id = await aprobado();
-      expect((await datos.cargar(id))!.empresa).toEqual({ razonSocial: null, ruc: null, direccion: null, telefono: null });
+      expect((await datos.cargar(id))!.empresa).toEqual({ razonSocial: null, ruc: null, direccion: null, telefono: null, resolucionSanitaria: expect.any(String) });
 
       await t.db.query(
-        `UPDATE configuracion_sistema SET parametros = $1::jsonb WHERE id = 'global'`,
+        `UPDATE configuracion_sistema SET parametros = $1::jsonb, resolucion_sanitaria = 'RS-DEMO-0001' WHERE id = 'global'`,
         [JSON.stringify({ empresa: { razonSocial: 'GAFER DEMO S.A.C.', ruc: '20000000001', direccion: 'Calle Demo 1', telefono: '999000111' } })],
       );
       expect((await datos.cargar(id))!.empresa).toEqual({
@@ -300,6 +300,7 @@ describe('PDF del documento: API y datos (GAF-54, GAF-55)', () => {
         ruc: '20000000001',
         direccion: 'Calle Demo 1',
         telefono: '999000111',
+        resolucionSanitaria: 'RS-DEMO-0001',
       });
     });
 
