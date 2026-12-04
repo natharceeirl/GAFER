@@ -34,6 +34,19 @@ describe('RegistrarInspeccionUseCase', () => {
     expect((await repo.buscarPorId(primera.id))!.tecnicosParticipantes).toEqual([TECNICO, OTRO]);
   });
 
+  it('un servicio activo se atiende en cada visita: tras cerrar la inspección sin visita, la siguiente atención abre otra', async () => {
+    const primera = await usecase.ejecutar(SERVICIO, { participante: TECNICO });
+    primera.cerrar();
+    const segunda = await usecase.ejecutar(SERVICIO, { participante: TECNICO });
+    expect(segunda.id).not.toBe(primera.id);
+    expect(segunda.getEstado()).toBe('BORRADOR');
+  });
+
+  it('no duplica la misma atención: con la inspección abierta devuelve la misma', async () => {
+    const primera = await usecase.ejecutar(SERVICIO, { participante: TECNICO });
+    expect((await usecase.ejecutar(SERVICIO, { participante: TECNICO })).id).toBe(primera.id);
+  });
+
   describe('visita programada', () => {
     const V1 = '44444444-4444-4444-8444-444444444441';
     const V2 = '44444444-4444-4444-8444-444444444442';

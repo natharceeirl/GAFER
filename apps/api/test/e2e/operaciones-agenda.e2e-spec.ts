@@ -150,4 +150,28 @@ describe('GAF-113: sedes activas para atender sin visita programada (PostgreSQL 
     expect(sedes).toHaveLength(1);
     expect(sedes[0].servicios.map((s) => s.tipoServicio).sort()).toEqual(['DRT', 'DSF']);
   });
+
+  it('un servicio activo se puede atender de nuevo tras cerrar la inspección: sigue en sedes-activas y la siguiente atención abre otra inspección', async () => {
+    const esc = await crearEscenario(http);
+    const sesion = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId, usuario: 'JPEREZ' });
+
+    const primera = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, sesion);
+    expect(primera.status).toBe(201);
+    // Misma atención (sin cerrar): no se duplica.
+    const repetida = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, sesion);
+    expect(repetida.body.id).toBe(primera.body.id);
+
+    const cierre = await http.post(`/operaciones/inspecciones/${primera.body.id}/cerrar`, {}, sesion);
+    expect(cierre.status).toBe(201);
+
+    // El servicio contratado sigue activo y atendible.
+    const { sedes } = SedesActivasResponseSchema.parse((await http.get('/operaciones/agenda/sedes-activas', sesion)).body);
+    expect(sedes[0].servicios.map((s) => s.servicioId)).toEqual([esc.servicioId]);
+
+    // Segunda visita: una inspección nueva en borrador para el mismo servicio.
+    const segunda = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, sesion);
+    expect(segunda.status).toBe(201);
+    expect(segunda.body.id).not.toBe(primera.body.id);
+    expect(segunda.body.estado).toBe('BORRADOR');
+  });
 });
