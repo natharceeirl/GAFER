@@ -1,0 +1,194 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { CertificadoSaneamientoSchema } from '@gafer/contracts';
+import { CrearDocumentoUseCase } from './crear-documento.usecase';
+import { EmitirCertificadoUseCase } from './emitir-certificado.usecase';
+import { EmitirInformeInspeccionUseCase } from './emitir-informe-inspeccion.usecase';
+import { ObtenerDocumentoUseCase } from './obtener-documento.usecase';
+import { SolicitarPdfDocumentoUseCase } from './solicitar-pdf-documento.usecase';
+import { TransicionarDocumentoUseCase } from './transicionar-documento.usecase';
+import { CertificadoOrigenMemory, CertificadoRepositoryMemory } from '../infrastructure/certificado.memory';
+import { ClienteCodigoMemory } from '../infrastructure/cliente-codigo.memory';
+import { DocumentoRepositoryMemory } from '../infrastructure/documento.repository.memory';
+import { InspeccionOrigenMemory } from '../infrastructure/inspeccion-origen.memory';
+import { NumeradorCorrelativoMemory } from '../infrastructure/numerador-correlativo.memory';
+import { ColaPdfMemory } from '../infrastructure/pdf.memory';
+import { TransaccionMemory } from '../infrastructure/transaccion.memory';
+import type { ServicioCertificable } from '../domain/ports/certificado.port';
+
+const TECNICO = { id: '22222222-2222-4222-8222-222222222222', usuario: 'TEC.UNO', rol: 'TECNICO_OPERADOR' };
+const SUPERVISOR = { id: '11111111-1111-4111-8111-111111111111', usuario: 'SUP.UNO', rol: 'SUPERVISOR' };
+// 2026-11-22 10:00 en Lima.
+const AHORA = new Date('2026-11-22T15:00:00Z');
+
+function servicio(inspeccionId: string, extra: Partial<ServicioCertificable['servicio']> = {}): ServicioCertificable {
+  return {
+    inspeccion: { id: inspeccionId, codigo: `INSP-${inspeccionId}`, fechaEjecucion: '2026-11-20' },
+    servicio: { id: `serv-${inspeccionId}`, tipo: 'DRT', requiereCertificado: true, vigenciaDias: 90, areaTratarM2: 3500, ...extra },
+    productos: [
+      { nombre: 'Cebo demo', registroDigesa: 'RD-DEMO-0001' },
+      { nombre: 'Cebo demo', registroDigesa: 'RD-DEMO-0001' },
+    ],
+  };
+}
+
+function montar() {
+  const repo = new DocumentoRepositoryMemory();
+  const tx = new TransaccionMemory();
+  const inspecciones = new InspeccionOrigenMemory();
+  for (const id of ['insp-1', 'insp-2', 'insp-3']) {
+    inspecciones.agregar({ id, codigo: `INSP-${id}`, clienteId: 'cli-1', proyectoId: 'proy-1', estado: 'CERRADO' });
+  }
+  const origen = new CertificadoOrigenMemory();
+  origen.agregar(servicio('insp-1'));
+  origen.agregar(servicio('insp-2'));
+  origen.agregar(servicio('insp-3', { requiereCertificado: false }));
+  const certificados = new CertificadoRepositoryMemory(repo);
+  const cola = new ColaPdfMemory();
+  const crear = new CrearDocumentoUseCase(repo, new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA', 'cli-2': 'SIGMA' }), tx, inspecciones);
+  const solicitarPdf = new SolicitarPdfDocumentoUseCase(repo, tx, cola);
+  return {
+    repo,
+    cola,
+    certificados,
+    emitirInforme: new EmitirInformeInspeccionUseCase(repo, crear, inspecciones, tx),
+    transicionar: new TransicionarDocumentoUseCase(repo, tx),
+    uc: new EmitirCertificadoUseCase(repo, crear, origen, certificados, tx, solicitarPdf, () => AHORA),
+    obtener: new ObtenerDocumentoUseCase(repo, undefined, certificados, origen),
+  };
+}
+
+/** Informe de la inspección, aprobado por el Supervisor. */
+async function informeAprobado(m: ReturnType<typeof montar>, inspeccionId = 'insp-1') {
+  const informe = await m.emitirInforme.ejecutar(inspeccionId, TECNICO);
+  await m.transicionar.ejecutar(informe.id, 'APROBADO', SUPERVISOR);
+  return informe;
+}
+
+describe('EmitirCertificadoUseCase', () => {
+  it('emite un CERTIFICADO ya aprobado con numeración global, del cliente y sede del informe, y encola su PDF', async () => {
+    const m = montar();
+    const informe = await informeAprobado(m);
+
+    const { documento, datos } = await m.uc.ejecutar(informe.id, SUPERVISOR);
+
+    expect(documento.tipo).toBe('CERTIFICADO');
+    expect(documento.codigo).toMatch(/^CERTIFICADO-001-\d{4}$/);
+    expect(documento.clienteId).toBe('cli-1');
+    expect(documento.proyectoId).toBe('proy-1');
+    expect(documento.inspeccionId).toBeNull();
+    expect(documento.getEstado()).toBe('APROBADO');
+    expect(m.cola.trabajos).toEqual([documento.id]);
+    expect((await m.repo.buscarPorId(documento.id))?.getPdf().estado).toBe('PENDIENTE');
+
+    expect(CertificadoSaneamientoSchema.parse(datos)).toEqual(datos);
+    expect(datos).toMatchObject({
+      informeId: informe.id,
+      informeCodigo: informe.codigo,
+      inspeccionId: 'insp-1',
+      fechaServicio: '2026-11-20',
+      fechaEmision: '2026-11-22',
+      vigenciaDias: 90,
+      vigenteHasta: '2027-02-18',
+      productos: [{ nombre: 'Cebo demo', registroDigesa: 'RD-DEMO-0001' }],
+    });
+    expect(await m.certificados.buscar(documento.id)).toEqual(datos);
+  });
+
+  it('deja en el historial que se emitió aprobado a partir del informe, a nombre de quien lo emitió', async () => {
+    const m = montar();
+    const informe = await informeAprobado(m);
+    const { documento } = await m.uc.ejecutar(informe.id, SUPERVISOR);
+
+    const detalle = await m.obtener.ejecutar(documento.id);
+    expect(detalle.transiciones.map((t) => [t.estadoNuevo, t.actorUsuario])).toEqual([
+      ['BORRADOR', 'SUP.UNO'],
+      ['CERRADO', 'SUP.UNO'],
+      ['ENVIADO_A_REVISION', 'SUP.UNO'],
+      ['APROBADO', 'SUP.UNO'],
+    ]);
+    expect(detalle.transiciones.at(-1)?.motivo).toBe(`Emitido aprobado: el informe ${informe.codigo} ya pasó la revisión`);
+  });
+
+  it('los certificados comparten una única secuencia, aunque sean de informes distintos', async () => {
+    const m = montar();
+    const a = await m.uc.ejecutar((await informeAprobado(m, 'insp-1')).id, SUPERVISOR);
+    const b = await m.uc.ejecutar((await informeAprobado(m, 'insp-2')).id, SUPERVISOR);
+    expect([a.documento.numeroCorrelativo, b.documento.numeroCorrelativo]).toEqual([1, 2]);
+  });
+
+  it('un informe tiene un solo certificado: el segundo intento responde 409 sin consumir número', async () => {
+    const m = montar();
+    const informe = await informeAprobado(m);
+    const { documento } = await m.uc.ejecutar(informe.id, SUPERVISOR);
+
+    await expect(m.uc.ejecutar(informe.id, SUPERVISOR)).rejects.toThrow(
+      new ConflictException(`El informe ${informe.codigo} ya tiene el certificado ${documento.codigo}`),
+    );
+    const otro = await m.uc.ejecutar((await informeAprobado(m, 'insp-2')).id, SUPERVISOR);
+    expect(otro.documento.numeroCorrelativo).toBe(2);
+  });
+
+  it('409 si el informe no está aprobado o si su servicio no requiere certificado', async () => {
+    const m = montar();
+    const enRevision = await m.emitirInforme.ejecutar('insp-1', TECNICO);
+    await expect(m.uc.ejecutar(enRevision.id, SUPERVISOR)).rejects.toThrow(ConflictException);
+
+    const sinCertificado = await informeAprobado(m, 'insp-3');
+    await expect(m.uc.ejecutar(sinCertificado.id, SUPERVISOR)).rejects.toThrow('no requiere certificado');
+    expect(m.cola.trabajos).toEqual([]);
+  });
+
+  it('404 si el informe no existe', async () => {
+    const m = montar();
+    await expect(m.uc.ejecutar('no-existe', SUPERVISOR)).rejects.toThrow(NotFoundException);
+  });
+
+  it('si no se puede encolar el PDF, el certificado queda emitido con el error visible para reintentar', async () => {
+    const m = montar();
+    const informe = await informeAprobado(m);
+    m.cola.fallar = new Error('Redis caído');
+
+    const { documento } = await m.uc.ejecutar(informe.id, SUPERVISOR);
+
+    const guardado = await m.repo.buscarPorId(documento.id);
+    expect(guardado?.getEstado()).toBe('APROBADO');
+    expect(guardado?.getPdf()).toMatchObject({ estado: 'ERROR' });
+  });
+});
+
+describe('Detalle del documento con su certificado', () => {
+  it('el informe certificable muestra que se puede emitir; una vez emitido, enlaza al certificado', async () => {
+    const m = montar();
+    const informe = await informeAprobado(m);
+
+    expect((await m.obtener.ejecutar(informe.id)).certificado).toEqual({ requerido: true, emitible: true, motivoNoEmitible: null, emitido: null });
+
+    const { documento } = await m.uc.ejecutar(informe.id, SUPERVISOR);
+    expect((await m.obtener.ejecutar(informe.id)).certificado).toEqual({
+      requerido: true,
+      emitible: false,
+      motivoNoEmitible: `El informe ${informe.codigo} ya tiene el certificado ${documento.codigo}`,
+      emitido: { id: documento.id, codigo: documento.codigo, estado: 'APROBADO', fechaEmision: '2026-11-22', vigenteHasta: '2027-02-18' },
+    });
+  });
+
+  it('un informe en revisión lo requiere pero aún no se puede emitir; uno sin certificado no lo requiere', async () => {
+    const m = montar();
+    const enRevision = await m.emitirInforme.ejecutar('insp-1', TECNICO);
+    expect((await m.obtener.ejecutar(enRevision.id)).certificado).toMatchObject({ requerido: true, emitible: false, emitido: null });
+
+    const sinCertificado = await informeAprobado(m, 'insp-3');
+    expect((await m.obtener.ejecutar(sinCertificado.id)).certificado).toMatchObject({ requerido: false, emitible: false });
+  });
+
+  it('el certificado trae sus datos congelados; otros tipos no llevan campos de certificado', async () => {
+    const m = montar();
+    const informe = await informeAprobado(m);
+    const { documento, datos } = await m.uc.ejecutar(informe.id, SUPERVISOR);
+
+    const detalle = await m.obtener.ejecutar(documento.id);
+    expect(detalle.datosCertificado).toEqual(datos);
+    expect(detalle.certificado).toBeNull();
+    expect((await m.obtener.ejecutar(informe.id)).datosCertificado).toBeNull();
+  });
+});

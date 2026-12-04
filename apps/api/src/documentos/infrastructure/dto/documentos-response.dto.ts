@@ -192,7 +192,56 @@ export class EvidenciaDocumentoResponseDto {
   recibidaEn!: string | null;
 }
 
+/** Certificado ya emitido para un informe. */
+export class CertificadoEmitidoResumenResponseDto {
+  @ApiProperty({ example: 'e1111111-1111-4111-8111-111111111111', description: 'Id del documento CERTIFICADO' })
+  id!: string;
+
+  @ApiProperty({ example: 'CERTIFICADO-007-2026' })
+  codigo!: string;
+
+  @ApiProperty({ enum: ESTADOS, example: 'APROBADO' })
+  estado!: string;
+
+  @ApiProperty({ example: '2026-11-22' })
+  fechaEmision!: string;
+
+  @ApiProperty({ example: '2027-02-18', description: 'Fecha del servicio + vigencia del servicio contratado' })
+  vigenteHasta!: string;
+}
+
+/** Certificado de Saneamiento Ambiental de un INFORME. */
+export class CertificadoDeInformeResponseDto {
+  @ApiProperty({ example: true, description: 'El servicio inspeccionado requiere certificado' })
+  requerido!: boolean;
+
+  @ApiProperty({ example: true, description: 'Hoy se puede emitir: informe aprobado, servicio con vigencia y sin certificado previo' })
+  emitible!: boolean;
+
+  @ApiProperty({ nullable: true, type: String, example: null, description: 'Por qué no se puede emitir; nulo si se puede' })
+  motivoNoEmitible!: string | null;
+
+  @ApiProperty({ nullable: true, type: CertificadoEmitidoResumenResponseDto, description: 'El certificado emitido para este informe, si existe' })
+  emitido!: CertificadoEmitidoResumenResponseDto | null;
+}
+
 export class DocumentoDetalleResponseDto extends DocumentoResumenResponseDto {
+  @ApiPropertyOptional({
+    nullable: true,
+    type: CertificadoDeInformeResponseDto,
+    description: 'Solo en un INFORME: si su servicio requiere certificado, si se puede emitir y el emitido. Nulo en otros tipos',
+  })
+  certificado?: CertificadoDeInformeResponseDto | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: Object,
+    description:
+      'Solo en un CERTIFICADO: datos congelados al emitirlo (informe, inspección, servicios, fecha del servicio, vigencia, ' +
+      'productos con registro DIGESA y área tratada). Nulo en otros tipos',
+  })
+  datosCertificado?: Record<string, unknown> | null;
+
   @ApiProperty({
     type: [EvidenciaDocumentoResponseDto],
     description: 'Fotos y firmas de la inspección del documento, en orden de captura (vacío si no sale de una inspección)',

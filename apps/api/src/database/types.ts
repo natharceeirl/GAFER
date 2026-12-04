@@ -340,6 +340,23 @@ export interface ReportesRoedoresTable {
   created_at: Generated<Date>;
 }
 
+/**
+ * Migración 023: Certificado de Saneamiento Ambiental emitido sobre un INFORME (uno por informe), con sus datos
+ * congelados al emitirlo. El JSON sigue `CertificadoSaneamientoSchema` (@gafer/contracts). Las filas no se modifican ni
+ * se borran.
+ */
+export interface CertificadosSaneamientoTable {
+  documento_id: string;
+  informe_id: string;
+  inspeccion_id: string;
+  servicio_id: string;
+  fecha_servicio: ColumnType<Date, string, never>;
+  vigencia_dias: number;
+  vigente_hasta: ColumnType<Date, string, never>;
+  datos: ColumnType<unknown, string, never>;
+  created_at: Generated<Date>;
+}
+
 export interface CorrelativosTable {
   cliente_id: string;
   tipo: TipoDocumentoDb;
@@ -455,6 +472,7 @@ export interface GaferDatabase {
   inventario_umbrales: InventarioUmbralesTable;
   inventario_consumos_pendientes: InventarioConsumosPendientesTable;
   reportes_roedores: ReportesRoedoresTable;
+  certificados_saneamiento: CertificadosSaneamientoTable;
   correlativos: CorrelativosTable;
   correlativos_globales: CorrelativosGlobalesTable;
 }

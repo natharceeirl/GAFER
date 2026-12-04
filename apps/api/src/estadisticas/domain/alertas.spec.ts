@@ -64,6 +64,13 @@ describe('alertasDeCertificados (GAF-74)', () => {
     });
   });
 
+  it('enlaza al certificado emitido para la inspección que vence, si se emitió', () => {
+    const [alerta] = alertasDeCertificados([certificado({ certificadoId: DOCUMENTO })], HOY, 30);
+    expect(alerta.entidad).toEqual({ tipo: 'CLIENTE', clienteId: CLIENTE, codigoCorto: 'QA001', servicioId: SERVICIO, certificadoId: DOCUMENTO });
+    const [sinEmitir] = alertasDeCertificados([certificado({ certificadoId: null })], HOY, 30);
+    expect(sinEmitir.entidad).not.toHaveProperty('certificadoId');
+  });
+
   it('respeta la anticipación configurada en la ficha del cliente', () => {
     expect(alertasDeCertificados([certificado({ anticipacionCliente: 5 })], HOY, 30)).toEqual([]);
     expect(alertasDeCertificados([certificado({ anticipacionCliente: 10 })], HOY, 30)).toHaveLength(1);

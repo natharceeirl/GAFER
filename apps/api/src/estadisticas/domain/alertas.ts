@@ -19,6 +19,8 @@ export interface CertificadoServicio {
   vence: string;
   /** Valor crudo de `camposExtra.anticipacionAlertaDias` del cliente; puede faltar o ser inválido. */
   anticipacionCliente: unknown;
+  /** Certificado de saneamiento emitido para la última inspección del servicio (la que vence), si se emitió. */
+  certificadoId?: string | null;
 }
 
 export interface DocumentoEnRevision {
@@ -88,7 +90,13 @@ export function alertasDeCertificados(certificados: readonly CertificadoServicio
         id: `CERTIFICADO_POR_VENCER:${c.servicioId}`,
         categoria: 'CERTIFICADO_POR_VENCER' as const,
         severidad: dias < 0 ? ('ALTA' as const) : ('MEDIA' as const),
-        entidad: { tipo: 'CLIENTE' as const, clienteId: c.clienteId, codigoCorto: c.codigoCorto, servicioId: c.servicioId },
+        entidad: {
+          tipo: 'CLIENTE' as const,
+          clienteId: c.clienteId,
+          codigoCorto: c.codigoCorto,
+          servicioId: c.servicioId,
+          ...(c.certificadoId ? { certificadoId: c.certificadoId } : {}),
+        },
         mensaje: `${c.codigoCorto}: el certificado de ${c.tipoServicio} (${c.proyectoNombre}) ${cuando}`,
         fecha: c.vence,
       },

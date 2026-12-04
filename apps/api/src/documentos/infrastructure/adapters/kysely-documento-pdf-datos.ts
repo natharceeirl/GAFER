@@ -22,6 +22,7 @@ import {
   AlmacenPdfPort,
   AnexosPdf,
   AprobacionPdf,
+  CertificadoAnexoPdf,
   DatosInformePdf,
   DocumentoPdfDatosPort,
   EmpresaPdf,
@@ -34,6 +35,7 @@ import {
   ServicioPdf,
 } from '../../domain/ports/pdf.ports';
 import { REPORTE_ROEDORES_REPOSITORY, ReporteRoedoresRepository } from '../../domain/ports/reporte-roedores.port';
+import { CERTIFICADO_REPOSITORY, CertificadoRepository } from '../../domain/ports/certificado.port';
 
 /** El PDF lleva hasta 20 fotografías (sección 7). */
 const MAX_FOTOS_PDF = 20;
@@ -45,7 +47,7 @@ function fechaHoraLima(capturada: Date): { fecha: string; hora: string } {
 }
 
 /** Datos de GAFER que aún no tienen columnas propias viven en `configuracion_sistema.parametros.empresa`. */
-function empresaDe(parametros: Record<string, unknown> | undefined): EmpresaPdf {
+function empresaDe(parametros: Record<string, unknown> | undefined, resolucionSanitaria?: string | null): EmpresaPdf {
   const crudo = (parametros?.empresa ?? {}) as Record<string, unknown>;
   const texto = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
   return {
@@ -53,6 +55,7 @@ function empresaDe(parametros: Record<string, unknown> | undefined): EmpresaPdf 
     ruc: texto(crudo.ruc),
     direccion: texto(crudo.direccion),
     telefono: texto(crudo.telefono),
+    resolucionSanitaria: texto(resolucionSanitaria),
   };
 }
 
@@ -94,7 +97,20 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     @Optional() @Inject(REPORTE_ROEDORES_REPOSITORY) private readonly reportesRoedores?: ReporteRoedoresRepository,
     // GAF-101: la imagen de fondo de los planos del reporte de roedores se lee con el mismo tope por partes que los anexos.
     @Optional() @Inject(LECTOR_ANEXOS) private readonly lector?: LectorAnexosPort,
+    @Optional() @Inject(CERTIFICADO_REPOSITORY) private readonly certificados?: CertificadoRepository,
   ) {}
+
+  /** Certificado de saneamiento emitido sobre el informe, con la clave de su PDF si ya está emitido. */
+  private async certificadoDelInforme(informeId: string): Promise<CertificadoAnexoPdf | null> {
+    const fila = await this.db
+      .selectFrom('certificados_saneamiento as c')
+      .innerJoin('documentos as d', 'd.id', 'c.documento_id')
+      .select(['d.codigo', 'd.pdf_estado', 'd.pdf_storage_key', sql<string>`to_char(c.vigente_hasta, 'YYYY-MM-DD')`.as('vigente_hasta')])
+      .where('c.informe_id', '=', informeId)
+      .executeTakeFirst();
+    if (!fila) return null;
+    return { codigo: fila.codigo, vigenteHasta: fila.vigente_hasta, storageKey: fila.pdf_estado === 'GENERADO' ? fila.pdf_storage_key : null };
+  }
 
   /**
    * Convierte el valor guardado (data URL o clave de almacenamiento) en bytes PNG/JPEG. Sin firma utilizable
@@ -292,7 +308,9 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     if (!doc) return null;
 
     const [config, sede, aprobacion] = await Promise.all([
-      this.db.selectFrom('configuracion_sistema').select(['director_nombre', 'director_cip', 'director_firma', 'parametros']).where('id', '=', 'global').executeTakeFirst(),
+      this.db
+        .selectFrom('configuracion_sistema')
+        .select(['director_nombre', 'director_cip', 'director_firma', 'resolucion_sanitaria', 'parametros']).where('id', '=', 'global').executeTakeFirst(),
       doc.proyecto_id ? this.db.selectFrom('proyectos').selectAll().where('id', '=', doc.proyecto_id).executeTakeFirst() : undefined,
       this.db
         .selectFrom('documentos_transiciones')
@@ -354,13 +372,17 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     const imagenesPlanos =
       reporteRoedores && this.lector ? await imagenesDelReporteRoedores(reporteRoedores, this.lector, (m) => this.logger.warn(m)) : {};
 
+    // Certificado de saneamiento: el CERTIFICADO lleva sus datos congelados; el INFORME, el certificado emitido sobre él.
+    const certificado = doc.tipo === 'CERTIFICADO' && this.certificados ? await this.certificados.buscar(doc.id) : null;
+    const certificadoAnexo = doc.tipo === 'INFORME' ? await this.certificadoDelInforme(doc.id) : null;
+
     const datosInspeccion: InspeccionPdf | null = inspeccion
       ? { codigo: inspeccion.codigo_inspeccion, fechaEjecucion: inspeccion.fecha_ejecucion, horaInicio: inspeccion.hora_inicio, horaFin: inspeccion.hora_fin }
       : null;
 
     return {
       documento: { id: doc.id, tipo: doc.tipo, codigo: doc.codigo, numeroCorrelativo: doc.numero_correlativo, estado: doc.estado, fecha: doc.fecha },
-      empresa: empresaDe(config?.parametros),
+      empresa: empresaDe(config?.parametros, config?.resolucion_sanitaria),
       director: { nombre: config?.director_nombre ?? '', cip: config?.director_cip ?? '', firma: firmaDirector },
       cliente: {
         razonSocial: doc.razon_social,
@@ -394,6 +416,8 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       anexos,
       reporteRoedores,
       imagenesPlanos,
+      certificado,
+      certificadoAnexo,
     };
   }
 }

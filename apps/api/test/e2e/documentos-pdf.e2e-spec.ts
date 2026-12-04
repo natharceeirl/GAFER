@@ -289,7 +289,14 @@ describe('PDF del documento: API y datos (GAF-54, GAF-55)', () => {
 
     it('sin datos de empresa configurados llegan nulos (no se inventan) y con ellos se usan tal cual', async () => {
       const id = await aprobado();
-      expect((await datos.cargar(id))!.empresa).toEqual({ razonSocial: null, ruc: null, direccion: null, telefono: null });
+      // La resolución sanitaria sale de su columna de la configuración (la base de pruebas trae una).
+      expect((await datos.cargar(id))!.empresa).toEqual({
+        razonSocial: null,
+        ruc: null,
+        direccion: null,
+        telefono: null,
+        resolucionSanitaria: '0023-2024-DESA/MINSA',
+      });
 
       await t.db.query(
         `UPDATE configuracion_sistema SET parametros = $1::jsonb WHERE id = 'global'`,
@@ -300,7 +307,10 @@ describe('PDF del documento: API y datos (GAF-54, GAF-55)', () => {
         ruc: '20000000001',
         direccion: 'Calle Demo 1',
         telefono: '999000111',
+        resolucionSanitaria: '0023-2024-DESA/MINSA',
       });
+      await t.db.query(`UPDATE configuracion_sistema SET resolucion_sanitaria = '' WHERE id = 'global'`);
+      expect((await datos.cargar(id))!.empresa.resolucionSanitaria).toBeNull();
     });
 
     it('un documento inexistente devuelve null', async () => {
