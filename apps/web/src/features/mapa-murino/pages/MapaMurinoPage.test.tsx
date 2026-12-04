@@ -224,10 +224,22 @@ describe('MapaMurinoPage', () => {
     expect(within(resumen).getByText('aura amarilla').previousSibling).toHaveTextContent('1');
   });
 
-  it('un plano sin visitas lo explica', async () => {
+  it('un plano sin visitas explica que las estaciones se crean con la primera visita y muestra la leyenda', async () => {
     simular();
     montar();
-    expect(await screen.findByText(/todavía no tiene visitas con estaciones registradas/)).toBeInTheDocument();
+    expect(await screen.findByText(/Este plano todavía no tiene estaciones\. Se crean cuando un técnico registra la primera visita/)).toBeInTheDocument();
+    const leyenda = screen.getByRole('complementary', { name: 'Leyenda del mapa' });
+    expect(within(leyenda).getByText('Sin consumo')).toBeInTheDocument();
+    expect(within(leyenda).getByText('Reubicada')).toBeInTheDocument();
+  });
+
+  it('con visitas, la leyenda es una lista con el ícono, los niveles de aura y las marcas', async () => {
+    simular(dosVisitas);
+    montar();
+    const leyenda = await screen.findByRole('complementary', { name: 'Leyenda del mapa' });
+    for (const texto of ['Sin consumo', 'Con consumo', 'Sin aura', 'Verde', 'Amarillo', 'Naranja', 'Rojo', 'Reubicada', 'Nueva']) {
+      expect(within(leyenda).getByText(texto)).toBeInTheDocument();
+    }
   });
 
   it('una sede sin planos lo explica y ofrece crear uno al Administrador', async () => {
@@ -265,7 +277,7 @@ describe('MapaMurinoPage', () => {
     expect(await screen.findByRole('button', { name: /Almacén/ })).toBeInTheDocument();
     const [, init] = llamadasApi(fetchMock, 'POST', `/proyectos/${PROYECTO_ID}/planos`)[0];
     expect(JSON.parse(String(init.body))).toEqual({ nombre: 'Almacén', puntos: [], cerrado: false });
-    expect(await screen.findByText(/todavía no tiene visitas con estaciones registradas/)).toBeInTheDocument();
+    expect(await screen.findByText(/Este plano todavía no tiene estaciones/)).toBeInTheDocument();
   });
 
   it('muestra el mensaje del servidor si el plano no se puede crear (409)', async () => {
@@ -410,6 +422,27 @@ describe('MapaMurinoPage', () => {
       expect(heredada).toHaveStyle({ left: '70%', top: '30%' });
       expect(heredada).toHaveAttribute('title', 'Ubicación tomada de otra versión del plano');
       expect(screen.getByText(/Sin ubicar en la imagen/)).toHaveTextContent('N.° 3');
+    });
+
+    it('un plano con imagen y sin estaciones lo explica y sigue mostrando la imagen', async () => {
+      simular({ planos: [planoApi({ imagen })] });
+      montar('SUPERVISOR');
+      expect(await screen.findByText(/Ubicar estaciones en la imagen/)).toHaveTextContent(/Este plano todavía no tiene estaciones/);
+      expect(screen.getByRole('img', { name: 'Imagen de fondo de Planta baja' })).toBeInTheDocument();
+    });
+
+    it('si ninguna estación está ubicada en la imagen, lo indica junto al botón para ubicarlas', async () => {
+      simular({ ...conImagen, planos: [planoApi({ imagen: imagenApi() })], mapas: { [VISITA_1]: mapaVisitaApi({ imagen: imagenApi(), estaciones: [estacionApi()] }) } });
+      montar('SUPERVISOR');
+      expect(await screen.findByRole('button', { name: 'Ubicar estaciones en la imagen' })).toBeInTheDocument();
+      expect(screen.getByText(/Ninguna estación está ubicada en la imagen todavía/)).toBeInTheDocument();
+    });
+
+    it('con alguna estación ubicada no muestra la indicación', async () => {
+      simular(conImagen);
+      montar('SUPERVISOR');
+      await screen.findByRole('button', { name: 'Ubicar estaciones en la imagen' });
+      expect(screen.queryByText(/Ninguna estación está ubicada en la imagen todavía/)).toBeNull();
     });
 
     it('si el mapa de la visita llega sin imagen pero el plano tiene una, la visita se ve sobre la imagen, no sobre la cuadrícula', async () => {
