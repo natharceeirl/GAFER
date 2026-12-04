@@ -111,6 +111,7 @@ function AppContent() {
           style={styles.botonReintentar}
           onPress={() => setIntento((n) => n + 1)}
           accessibilityRole="button"
+          accessibilityLabel="Reintentar abrir el almacenamiento"
         >
           <Text style={styles.textoReintentar}>Reintentar</Text>
         </TouchableOpacity>
@@ -128,8 +129,8 @@ function AppContent() {
           <Text style={styles.logoTexto}>GAFER</Text>
         </View>
         <Text style={styles.tituloSplash}>Saneamiento Ambiental</Text>
-        <Text style={styles.subtituloSplash}>Operaciones de Campo (Offline-First)</Text>
-        <ActivityIndicator size="small" color={TOKENS.hoja} style={styles.spinner} />
+        <Text style={styles.subtituloSplash}>Operaciones de campo</Text>
+        <ActivityIndicator size="small" color={TOKENS.marcaInk} style={styles.spinner} />
       </View>
     );
   }
@@ -179,8 +180,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   subtituloSplash: {
-    fontSize: 12,
-    color: '#d4edda',
+    fontSize: TOKENS.fs.cuerpo,
+    color: TOKENS.marcaInkSoft,
     marginTop: 6,
     textAlign: 'center',
   },
@@ -188,23 +189,23 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
   detalleError: {
-    fontSize: 11,
-    color: '#d4edda',
+    fontSize: TOKENS.fs.nota,
+    color: TOKENS.marcaInkSoft,
     marginTop: 12,
     textAlign: 'center',
-    opacity: 0.8,
   },
   botonReintentar: {
     marginTop: 24,
     paddingHorizontal: 28,
-    paddingVertical: 12,
+    minHeight: TOKENS.toquePrincipal,
+    justifyContent: 'center',
     borderRadius: TOKENS.radiusSm,
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
     borderWidth: 1.5,
     borderColor: 'rgba(255, 255, 255, 0.35)',
   },
   textoReintentar: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '800',
     color: TOKENS.marcaInk,
   },

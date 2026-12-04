@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   StyleSheet,
   Text,
   View,
@@ -14,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ResumenServicioTecnico } from '@gafer/contracts';
 import { MobileApiClient } from '../../../shared/api/api-client';
 import { Button, AlertBanner } from '../../../shared/ui';
+import { TOKENS } from '../../../shared/theme/tokens';
 import {
   etiquetaEstadoInspeccion,
   etiquetaTipoServicio,
@@ -45,6 +47,7 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
   const [motivo, setMotivo] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
+  const [errorMotivo, setErrorMotivo] = useState<string | null>(null);
 
   useEffect(() => {
     if (visible) {
@@ -53,6 +56,7 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
       );
       setMotivo('');
       setMensajeExito(null);
+      setErrorMotivo(null);
     }
   }, [visible, abrirConCorreccion, servicio?.id, servicio?.puedeSolicitarCorreccion]);
 
@@ -69,20 +73,18 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
   const handleSolicitarCorreccion = async () => {
     const motivoLimpio = motivo.trim();
     if (motivoLimpio.length < MIN_MOTIVO_CORRECCION) {
-      Alert.alert(
-        'Motivo insuficiente',
-        `Por favor describa con detalle qué dato requiere ser corregido (mínimo ${MIN_MOTIVO_CORRECCION} caracteres).`,
+      setErrorMotivo(
+        `Describa qué dato hay que corregir (mínimo ${MIN_MOTIVO_CORRECCION} caracteres).`,
       );
       return;
     }
 
     if (motivoLimpio.length > MAX_MOTIVO_CORRECCION) {
-      Alert.alert(
-        'Motivo demasiado largo',
-        `El motivo de la corrección no puede exceder los ${MAX_MOTIVO_CORRECCION} caracteres.`,
-      );
+      setErrorMotivo(`El motivo no puede pasar de ${MAX_MOTIVO_CORRECCION} caracteres. Acórtelo.`);
       return;
     }
+
+    setErrorMotivo(null);
 
     try {
       setEnviando(true);
@@ -91,16 +93,16 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
       setMotivo('');
       setMostrarFormularioCorreccion(false);
       Alert.alert(
-        'Solicitud Registrada',
-        'Su pedido de corrección fue enviado a supervisión y ha quedado registrado en la bitácora de auditoría.',
+        'Pedido enviado',
+        'Su pedido de corrección llegó a supervisión y quedó registrado.',
       );
       if (onCorreccionEnviada) {
         onCorreccionEnviada(servicio.id);
       }
     } catch (err: any) {
       Alert.alert(
-        'Error al solicitar',
-        err?.message || 'No se pudo enviar la solicitud de corrección. Verifique su conexión.',
+        'No se pudo enviar el pedido',
+        err?.message || 'No se envió la corrección. Revise su conexión e inténtelo de nuevo.',
       );
     } finally {
       setEnviando(false);
@@ -111,6 +113,7 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
     setMostrarFormularioCorreccion(false);
     setMotivo('');
     setMensajeExito(null);
+    setErrorMotivo(null);
     onCerrar();
   };
 
@@ -120,28 +123,35 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
         {/* Encabezado */}
         <View style={styles.header}>
           <View style={styles.headerTexto}>
-            <Text style={styles.titulo}>Reporte de Servicio</Text>
+            <Text style={styles.titulo} accessibilityRole="header">Reporte del servicio</Text>
             <Text style={styles.subtitulo}>{servicio.codigoInspeccion}</Text>
           </View>
           <TouchableOpacity
             testID="boton-cerrar-modal-detalle"
             onPress={handleCerrar}
             style={styles.botonCerrarModal}
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar"
           >
-            <Text style={styles.textoBotonCerrarModal}>✕ Cerrar</Text>
+            <Text style={styles.textoBotonCerrarModal}>Cerrar</Text>
           </TouchableOpacity>
         </View>
 
-        <ScrollView style={styles.contenido} contentContainerStyle={styles.scrollContent}>
+        <KeyboardAvoidingView style={styles.contenido} behavior="padding">
+        <ScrollView
+          style={styles.contenido}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
           {/* Badge de solo lectura */}
           <View style={styles.badgeSoloLecturaContenedor}>
             <View style={styles.badgeSoloLectura}>
-              <Text style={styles.badgeTexto}>🔒 SERVICIO {etiquetaEstado} — SOLO LECTURA</Text>
+              <Text style={styles.badgeTexto}>Servicio {etiquetaEstado.toLowerCase()} · solo lectura</Text>
             </View>
             <Text style={styles.explicacionInmutable}>
               {servicio.estado === 'CERRADO'
-                ? 'Este documento fue firmado y cerrado en campo. Cumpliendo la normativa sanitaria y el acuerdo de GAFER, no se permite su modificación directa.'
-                : 'Este registro se encuentra en modo consulta de solo lectura.'}
+                ? 'Este documento se firmó y cerró en campo. No se puede modificar directamente; si hay un error, pida una corrección.'
+                : 'Este registro es de solo lectura.'}
             </Text>
           </View>
 
@@ -155,25 +165,25 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
 
           {/* Tarjeta de Datos Generales */}
           <View style={styles.tarjeta}>
-            <Text style={styles.seccionTitulo}>1. Datos Generales de la Atención</Text>
+            <Text style={styles.seccionTitulo}>1. Datos generales de la atención</Text>
             <View style={styles.filaDato}>
-              <Text style={styles.etiqueta}>Cliente / Razón Social:</Text>
+              <Text style={styles.etiqueta}>Cliente</Text>
               <Text style={styles.valor}>{servicio.clienteRazonSocial || 'No especificado'}</Text>
             </View>
             <View style={styles.filaDato}>
-              <Text style={styles.etiqueta}>Sede / Dirección:</Text>
+              <Text style={styles.etiqueta}>Sede</Text>
               <Text style={styles.valor}>{servicio.sedeNombre || 'No especificado'}</Text>
             </View>
             <View style={styles.filaDato}>
-              <Text style={styles.etiqueta}>Tipo de Servicio:</Text>
+              <Text style={styles.etiqueta}>Tipo de servicio</Text>
               <Text style={styles.valor}>{etiquetaTipoServicio(servicio.servicioTipo)}</Text>
             </View>
             <View style={styles.filaDato}>
-              <Text style={styles.etiqueta}>Fecha de Ejecución:</Text>
+              <Text style={styles.etiqueta}>Fecha de ejecución</Text>
               <Text style={styles.valor}>{servicio.fechaEjecucion}</Text>
             </View>
             <View style={styles.filaDato}>
-              <Text style={styles.etiqueta}>Horario:</Text>
+              <Text style={styles.etiqueta}>Horario</Text>
               <Text style={styles.valor}>
                 {formatearHorarioServicio(servicio.horaInicio, servicio.horaFin)}
               </Text>
@@ -182,11 +192,10 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
 
           {/* Tarjeta de Personal Técnico */}
           <View style={styles.tarjeta}>
-            <Text style={styles.seccionTitulo}>2. Personal Técnico Participante</Text>
+            <Text style={styles.seccionTitulo}>2. Personal técnico</Text>
             {servicio.tecnicosParticipantes && servicio.tecnicosParticipantes.length > 0 ? (
               servicio.tecnicosParticipantes.map((tec, idx) => (
                 <View key={tec.id || idx} style={styles.filaTecnico}>
-                  <Text style={styles.iconoTecnico}>👤</Text>
                   <Text style={styles.valor}>{tec.nombre}</Text>
                 </View>
               ))
@@ -197,7 +206,7 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
 
           {/* Tarjeta de Snapshot Inmutable (Insumos, Equipos, Estaciones) */}
           <View style={styles.tarjeta} testID="seccion-snapshot-servicio">
-            <Text style={styles.seccionTitulo}>3. Detalle Registrado (Snapshot Inmutable)</Text>
+            <Text style={styles.seccionTitulo}>3. Detalle registrado</Text>
 
             {snapshotVista.insumos.length > 0 ? (
               <View style={styles.subseccionSnapshot}>
@@ -267,7 +276,7 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
 
             {!tieneContenidoSnapshot ? (
               <Text style={styles.textoVacio}>
-                No se registraron insumos, equipos ni estaciones en el snapshot de cierre.
+                No se registraron insumos, equipos ni estaciones al cerrar el servicio.
               </Text>
             ) : null}
 
@@ -281,24 +290,24 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
           {/* Tarjeta de Solicitud de Corrección */}
           {servicio.puedeSolicitarCorreccion ? (
             <View style={styles.tarjetaAccion} testID="tarjeta-solicitar-correccion">
-              <Text style={styles.seccionTitulo}>¿Detectó algún error en este reporte?</Text>
+              <Text style={styles.seccionTitulo}>¿Hay un error en este reporte?</Text>
               <Text style={styles.descripcionCorreccion}>
-                Para corregir errores de digitación en estaciones, insumos o firmas, solicite la
-                aprobación a supervisión o administración.
+                Para corregir datos de estaciones, insumos o firmas, pida la aprobación de
+                supervisión.
               </Text>
 
               {!mostrarFormularioCorreccion ? (
                 <Button
                   testID="boton-abrir-formulario-correccion"
-                  titulo="📝 Solicitar Corrección a Supervisión"
+                  titulo="Pedir corrección"
                   onPress={() => setMostrarFormularioCorreccion(true)}
                   variante="secundario"
-                  style={{ marginTop: 8 }}
+                  style={{ marginTop: 8, height: TOKENS.toquePrincipal }}
                 />
               ) : (
                 <View style={styles.formularioCorreccion} testID="formulario-correccion">
                   <View style={styles.cabeceraInputCorreccion}>
-                    <Text style={styles.etiquetaInput}>Motivo detallado de la corrección:</Text>
+                    <Text style={styles.etiquetaInput}>Motivo de la corrección</Text>
                     <Text style={styles.contadorCaracteres}>
                       {motivo.trim().length}/{MAX_MOTIVO_CORRECCION}
                     </Text>
@@ -310,10 +319,19 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
                     numberOfLines={4}
                     maxLength={MAX_MOTIVO_CORRECCION}
                     value={motivo}
-                    onChangeText={setMotivo}
-                    placeholder="Ej: Se ingresó erróneamente la estación 12 en vez de la 14 con consumo de 10g..."
-                    placeholderTextColor="#94a3b8"
+                    onChangeText={(t) => {
+                      setMotivo(t);
+                      if (errorMotivo) setErrorMotivo(null);
+                    }}
+                    placeholder="Ej: Se anotó la estación 12 en vez de la 14, con consumo de 10 g"
+                    placeholderTextColor={TOKENS.placeholder}
+                    accessibilityLabel="Motivo de la corrección"
                   />
+                  {errorMotivo ? (
+                    <Text testID="error-motivo-correccion" style={styles.textoErrorMotivo} accessibilityLiveRegion="polite">
+                      {errorMotivo}
+                    </Text>
+                  ) : null}
                   <View style={styles.filaBotonesCorreccion}>
                     <TouchableOpacity
                       testID="boton-cancelar-correccion"
@@ -321,8 +339,11 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
                       onPress={() => {
                         setMostrarFormularioCorreccion(false);
                         setMotivo('');
+                        setErrorMotivo(null);
                       }}
                       disabled={enviando}
+                      accessibilityRole="button"
+                      accessibilityLabel="Cancelar"
                     >
                       <Text style={styles.textoBotonCancelar}>Cancelar</Text>
                     </TouchableOpacity>
@@ -332,11 +353,14 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
                       style={[styles.botonEnviarCorreccion, enviando && styles.botonDeshabilitado]}
                       onPress={handleSolicitarCorreccion}
                       disabled={enviando}
+                      accessibilityRole="button"
+                      accessibilityLabel="Pedir corrección"
+                      accessibilityState={{ disabled: enviando, busy: enviando }}
                     >
                       {enviando ? (
-                        <ActivityIndicator color="#ffffff" size="small" />
+                        <ActivityIndicator color={TOKENS.sobreColor} size="small" />
                       ) : (
-                        <Text style={styles.textoBotonEnviar}>Enviar Pedido</Text>
+                        <Text style={styles.textoBotonEnviar}>Pedir corrección</Text>
                       )}
                     </TouchableOpacity>
                   </View>
@@ -346,11 +370,12 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
           ) : (
             <View style={styles.tarjetaAccion} testID="aviso-sin-correccion">
               <Text style={styles.descripcionCorreccion}>
-                Las solicitudes de corrección solo están habilitadas para servicios en estado CERRADO.
+                Las solicitudes de corrección solo se pueden hacer en servicios cerrados.
               </Text>
             </View>
           )}
         </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
   );
@@ -359,41 +384,45 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: TOKENS.bg,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#0f172a',
+    backgroundColor: TOKENS.marca,
     borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    borderBottomColor: TOKENS.marcaBorde,
   },
   headerTexto: {
     flex: 1,
   },
   titulo: {
-    fontSize: 16,
+    fontSize: TOKENS.fs.destacado,
     fontWeight: '700',
-    color: '#ffffff',
+    color: TOKENS.marcaInk,
   },
   subtitulo: {
-    fontSize: 12,
-    color: '#94a3b8',
+    fontSize: TOKENS.fs.etiqueta,
+    color: TOKENS.marcaInkSoft,
     marginTop: 2,
   },
   botonCerrarModal: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    backgroundColor: '#334155',
-    borderRadius: 6,
+    minHeight: TOKENS.toquePrincipal,
+    minWidth: TOKENS.toquePrincipal,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: TOKENS.marcaBorde,
+    borderRadius: TOKENS.radius,
   },
   textoBotonCerrarModal: {
-    color: '#f8fafc',
-    fontSize: 12,
-    fontWeight: '600',
+    color: TOKENS.marcaInk,
+    fontSize: TOKENS.fs.cuerpo,
+    fontWeight: '700',
   },
   contenido: {
     flex: 1,
@@ -403,78 +432,71 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   badgeSoloLecturaContenedor: {
-    backgroundColor: '#f1f5f9',
-    borderRadius: 8,
+    backgroundColor: TOKENS.panel,
+    borderRadius: TOKENS.radiusMd,
     padding: 12,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: TOKENS.rule,
   },
   badgeSoloLectura: {
-    backgroundColor: '#334155',
+    backgroundColor: TOKENS.inkSoft,
     alignSelf: 'flex-start',
     paddingVertical: 4,
     paddingHorizontal: 8,
-    borderRadius: 4,
+    borderRadius: TOKENS.radius,
     marginBottom: 6,
   },
   badgeTexto: {
-    color: '#f8fafc',
-    fontSize: 11,
+    color: TOKENS.sobreColor,
+    fontSize: TOKENS.fs.nota,
     fontWeight: '700',
-    letterSpacing: 0.5,
   },
   explicacionInmutable: {
-    fontSize: 12,
-    color: '#475569',
-    lineHeight: 16,
+    fontSize: TOKENS.fs.cuerpo,
+    color: TOKENS.inkSoft,
+    lineHeight: 21,
   },
   tarjeta: {
-    backgroundColor: '#ffffff',
-    borderRadius: 8,
+    backgroundColor: TOKENS.panelRaised,
+    borderRadius: TOKENS.radiusMd,
     padding: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
+    borderColor: TOKENS.rule,
   },
   tarjetaAccion: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 8,
+    backgroundColor: TOKENS.panel,
+    borderRadius: TOKENS.radiusMd,
     padding: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: TOKENS.ruleStrong,
     borderStyle: 'dashed',
   },
   seccionTitulo: {
-    fontSize: 13,
+    fontSize: TOKENS.fs.destacado,
     fontWeight: '700',
-    color: '#0f172a',
+    color: TOKENS.ink,
     marginBottom: 10,
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
   },
   filaDato: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 5,
+    gap: 8,
+    paddingVertical: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: TOKENS.rule,
   },
   etiqueta: {
-    fontSize: 12,
-    color: '#64748b',
+    fontSize: TOKENS.fs.etiqueta,
+    color: TOKENS.inkFaint,
     flex: 1,
   },
   valor: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '600',
-    color: '#1e293b',
+    color: TOKENS.ink,
     flex: 1,
     textAlign: 'right',
   },
@@ -483,19 +505,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 4,
   },
-  iconoTecnico: {
-    marginRight: 6,
-  },
   textoVacio: {
-    fontSize: 12,
-    color: '#94a3b8',
+    fontSize: TOKENS.fs.cuerpo,
+    color: TOKENS.inkFaint,
     fontStyle: 'italic',
   },
   descripcionCorreccion: {
-    fontSize: 12,
-    color: '#475569',
+    fontSize: TOKENS.fs.cuerpo,
+    color: TOKENS.inkSoft,
     marginBottom: 6,
-    lineHeight: 16,
+    lineHeight: 21,
   },
   formularioCorreccion: {
     marginTop: 10,
@@ -507,57 +526,63 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   contadorCaracteres: {
-    fontSize: 11,
-    color: '#64748b',
+    fontSize: TOKENS.fs.etiqueta,
+    color: TOKENS.inkFaint,
     fontWeight: '600',
   },
   subseccionSnapshot: {
     marginBottom: 10,
   },
   subseccionTitulo: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
-    color: '#334155',
+    color: TOKENS.inkSoft,
     marginBottom: 6,
   },
   itemSnapshot: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 6,
+    backgroundColor: TOKENS.panel,
+    borderRadius: TOKENS.radiusMd,
     padding: 8,
     marginBottom: 6,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: TOKENS.rule,
   },
   itemSnapshotTitulo: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
-    color: '#0f172a',
+    color: TOKENS.ink,
   },
   itemSnapshotDetalle: {
-    fontSize: 11,
-    color: '#475569',
+    fontSize: TOKENS.fs.cuerpo,
+    color: TOKENS.inkSoft,
     marginTop: 2,
   },
   fechaCierreTexto: {
-    fontSize: 11,
-    color: '#64748b',
+    fontSize: TOKENS.fs.etiqueta,
+    color: TOKENS.inkFaint,
     marginTop: 4,
   },
   etiquetaInput: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '600',
-    color: '#334155',
+    color: TOKENS.inkSoft,
   },
   inputArea: {
-    backgroundColor: '#ffffff',
+    backgroundColor: TOKENS.sobreColor,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 6,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radiusMd,
     padding: 10,
-    fontSize: 13,
-    color: '#0f172a',
-    minHeight: 80,
+    fontSize: 16,
+    color: TOKENS.ink,
+    minHeight: 96,
     textAlignVertical: 'top',
+  },
+  textoErrorMotivo: {
+    fontSize: TOKENS.fs.etiqueta,
+    fontWeight: '700',
+    color: TOKENS.rojo,
+    marginTop: 4,
   },
   filaBotonesCorreccion: {
     flexDirection: 'row',
@@ -566,26 +591,32 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   botonCancelarCorreccion: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 6,
-    backgroundColor: '#e2e8f0',
+    minHeight: TOKENS.toquePrincipal,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.panelRaised,
+    borderWidth: 1,
+    borderColor: TOKENS.ruleStrong,
   },
   textoBotonCancelar: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '600',
-    color: '#475569',
+    color: TOKENS.ink,
   },
   botonEnviarCorreccion: {
-    paddingVertical: 8,
+    minHeight: TOKENS.toquePrincipal,
     paddingHorizontal: 16,
-    borderRadius: 6,
-    backgroundColor: '#0284c7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.marca,
   },
   textoBotonEnviar: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#ffffff',
+    fontSize: TOKENS.fs.cuerpo,
+    fontWeight: '700',
+    color: TOKENS.marcaInk,
   },
   botonDeshabilitado: {
     opacity: 0.6,

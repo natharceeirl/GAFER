@@ -10,3 +10,4 @@ export * from './ui/FirmaPadModal';
 export * from './model/archivos-uploader';
 export * from './model/sincronizador';
 export * from './model/use-sincronizacion-store';
+export * from './ui/BarraSincronizacion';

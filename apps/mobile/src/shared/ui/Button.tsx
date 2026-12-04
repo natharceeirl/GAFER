@@ -18,6 +18,7 @@ export interface ButtonProps {
   style?: ViewStyle;
   textoStyle?: TextStyle;
   testID?: string;
+  accessibilityLabel?: string;
 }
 
 export const Button: React.FC<ButtonProps> = ({
@@ -29,6 +30,7 @@ export const Button: React.FC<ButtonProps> = ({
   style,
   textoStyle,
   testID,
+  accessibilityLabel,
 }) => {
   const estaInactivo = deshabilitado || cargando;
 
@@ -68,6 +70,7 @@ export const Button: React.FC<ButtonProps> = ({
         style,
       ]}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? titulo}
       accessibilityState={{ disabled: estaInactivo, busy: cargando }}
     >
       {cargando ? (
@@ -86,7 +89,7 @@ export const Button: React.FC<ButtonProps> = ({
 
 const styles = StyleSheet.create({
   base: {
-    height: 48,
+    height: TOKENS.toquePrincipal,
     borderRadius: TOKENS.radius,
     justifyContent: 'center',
     alignItems: 'center',
@@ -96,7 +99,7 @@ const styles = StyleSheet.create({
   },
   contenedorPrimario: {
     backgroundColor: TOKENS.marca,
-    borderColor: '#034527',
+    borderColor: TOKENS.marcaBorde,
   },
   contenedorSecundario: {
     backgroundColor: TOKENS.panelRaised,
@@ -104,16 +107,14 @@ const styles = StyleSheet.create({
   },
   contenedorPeligro: {
     backgroundColor: TOKENS.rojo,
-    borderColor: '#7a1f16',
+    borderColor: TOKENS.rojoBorde,
   },
   deshabilitado: {
     opacity: 0.55,
   },
   textoBase: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
   },
   textoPrimario: {
     color: TOKENS.marcaInk,

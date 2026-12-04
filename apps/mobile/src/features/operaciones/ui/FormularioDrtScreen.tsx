@@ -51,6 +51,7 @@ import { ArchivosLocalRepository } from '../model/archivos-local.repository';
 import { CapturadorFotosPort } from '../model/captura-fotos';
 import { FirmaPadModal, ResultadoFirma } from './FirmaPadModal';
 import { GaleriaEvidenciasFotos } from './GaleriaEvidenciasFotos';
+import { BarraSincronizacion } from './BarraSincronizacion';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import { useBorradorStore } from '../model/use-borrador-store';
 import { Button, AlertBanner, SeccionPlegable, SelectorFecha, SelectorHora } from '../../../shared/ui';
@@ -100,23 +101,14 @@ const LABELS_ROEDOR: Record<EspecieRoedorDrt, string> = {
   MUS_MUSCULUS: 'Mus musculus (Casero)',
 };
 
-const LABELS_ESTADO_ESTACION: Record<EstadoEstacionPlanilla, { label: string; color: string; badge: string }> = {
-  SIN_ACTIVIDAD: { label: 'Sin Actividad', color: '#16a34a', badge: 'INTACTA' },
-  CON_CONSUMO: { label: 'Con Consumo', color: '#ea580c', badge: 'ACTIVIDAD' },
-  SIN_ACCESO: { label: 'Sin Acceso', color: '#64748b', badge: 'BLOQUEADA' },
-  EXTRAVIADA: { label: 'Extraviada', color: '#dc2626', badge: 'EXTRAVIADA' },
-};
-
-const MAPA_ETIQUETAS_VALIDACION: Record<string, string> = {
-  'servicioId': 'El identificador del servicio no es válido (UUID). Vuelva a iniciar la visita desde la agenda.',
-  'firmas.clienteConformidadNombre': 'Falta el Nombre del contacto del cliente en la Sección 7 (Firmas y Conformidad).',
-  'firmas.clienteConformidadCargo': 'Falta el Cargo del contacto del cliente en la Sección 7 (Firmas y Conformidad).',
-  'firmas.firmaDigitalBase64': 'Debe capturar la firma del cliente en pantalla o marcar "Responsable no disponible" en la Sección 7.',
-  'clienteRazonSocial': 'La Razón Social del cliente no puede estar vacía (Sección 1).',
-  'sedeDireccion': 'La Dirección o Sede no puede estar vacía (Sección 1).',
-  'horaInicio': 'La Hora de Inicio es obligatoria con formato HH:MM (Sección 1).',
-  'horaTermino': 'La Hora de Término es obligatoria con formato HH:MM (Sección 1).',
-  'fecha': 'La Fecha del servicio es obligatoria con formato AAAA-MM-DD (Sección 1).',
+const LABELS_ESTADO_ESTACION: Record<
+  EstadoEstacionPlanilla,
+  { label: string; color: string; textColor: string; badge: string }
+> = {
+  SIN_ACTIVIDAD: { label: 'Sin actividad', color: TOKENS.verde, textColor: TOKENS.sobreColor, badge: 'Intacta' },
+  CON_CONSUMO: { label: 'Con consumo', color: TOKENS.naranja, textColor: TOKENS.sobreColor, badge: 'Actividad' },
+  SIN_ACCESO: { label: 'Sin acceso', color: TOKENS.amarilloRelleno, textColor: TOKENS.ink, badge: 'Bloqueada' },
+  EXTRAVIADA: { label: 'Extraviada', color: TOKENS.rojo, textColor: TOKENS.sobreColor, badge: 'Extraviada' },
 };
 
 function fechaActualIso(): string {
@@ -138,6 +130,41 @@ function numeroOVacio(texto: string): number | undefined {
   if (limpio === '') return undefined;
   const n = Number(limpio);
   return Number.isFinite(n) ? n : undefined;
+}
+
+/**
+ * Entrada decimal que conserva lo que el técnico teclea ("12," o "0,") mientras escribe: si el campo mostrara
+ * siempre el número ya convertido, la coma se borraría en cada tecla y "12,5" sería imposible de escribir.
+ * Solo se resincroniza con `valor` cuando este cambia desde fuera (p. ej. al restaurar un borrador).
+ */
+function CampoDecimal({
+  valor,
+  onCambio,
+  vacioComo,
+  ...props
+}: Omit<React.ComponentProps<typeof TextInput>, 'value' | 'onChangeText' | 'keyboardType'> & {
+  valor: number | undefined;
+  onCambio: (n: number | undefined) => void;
+  /** Valor que el modelo guarda cuando el campo queda vacío (p. ej. 0 en gramos); se muestra como vacío. */
+  vacioComo?: number;
+}) {
+  const aTexto = (v: number | undefined) => (v === undefined || v === vacioComo ? '' : String(v));
+  const [texto, setTexto] = useState(() => aTexto(valor));
+  useEffect(() => {
+    setTexto((actual) => ((numeroOVacio(actual) ?? vacioComo) === valor ? actual : aTexto(valor)));
+    // aTexto depende solo de vacioComo, que es constante para cada campo.
+  }, [valor, vacioComo]);
+  return (
+    <TextInput
+      {...props}
+      keyboardType="decimal-pad"
+      value={texto}
+      onChangeText={(t) => {
+        setTexto(t);
+        onCambio(numeroOVacio(t) ?? vacioComo);
+      }}
+    />
+  );
 }
 
 /** Entero de un campo de conteo: solo dígitos, sin decimales ni signos; undefined si está vacío. */
@@ -331,7 +358,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
         }
         setMensajeGuardado(
           ok
-            ? `Guardado en el teléfono a las ${horaActualIso()}`
+            ? `Borrador guardado · ${horaActualIso()}`
             : 'No se pudo guardar en el teléfono. No cierre la app.',
         );
       });
@@ -417,8 +444,8 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   const handleGuardarBorradorManual = async () => {
     if (estaBloqueadaRef.current) {
       Alert.alert(
-        'Servicio cerrado',
-        'Esta inspección ya fue finalizada y enviada a revisión. Se encuentra bloqueada para nuevas modificaciones.',
+        'Inspección cerrada',
+        'Esta inspección ya fue finalizada y enviada a revisión. Está en modo de solo lectura.',
       );
       return;
     }
@@ -431,16 +458,12 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
       setErrorValidacion(null);
       const ok = await guardarActa(acta);
       if (!ok) {
-        throw new Error('No se pudo guardar el acta en el teléfono');
+        throw new Error('No se pudo guardar el acta');
       }
       const hora = horaActualIso();
-      setMensajeGuardado(`Borrador guardado a las ${hora} por ${tecnicoNombre}`);
-      Alert.alert(
-        'Borrador guardado',
-        `Se guardó el borrador en el teléfono a las ${hora} por ${tecnicoNombre}. Los datos están seguros.`,
-      );
+      setMensajeGuardado(`Borrador guardado · ${hora}`);
     } catch {
-      Alert.alert('Error al guardar', 'No se pudo guardar el borrador en la base de datos local.');
+      Alert.alert('Error al guardar', 'No se pudo guardar el borrador en el teléfono. Intente de nuevo.');
     } finally {
       setGuardando(false);
     }
@@ -449,7 +472,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   const handleFinalizarServicio = async () => {
     if (estaBloqueadaRef.current) {
       Alert.alert(
-        'El servicio ya está cerrado',
+        'Inspección ya cerrada',
         'Esta inspección ya fue finalizada previamente y enviada a revisión.',
       );
       return;
@@ -483,7 +506,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
         );
       } else {
         setErrorValidacion('El acta tiene datos que no cumplen las reglas del formulario. Revise las secciones marcadas.');
-        Alert.alert('Formulario Incompleto', 'Hay datos del acta que revisar antes de finalizar.');
+        Alert.alert('Formulario incompleto', 'Hay datos del acta que revisar antes de finalizar.');
       }
       return;
     }
@@ -491,8 +514,10 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     // 4. Validar tamaño de fotos (Decisión C15: <= 1 MB por foto)
     for (const foto of acta.fotos || []) {
       if (foto.tamanoBytes > MAX_TAMANO_FOTO_BYTES) {
-        setErrorValidacion(`La foto ${foto.nombre} excede 1 MB (${Math.round(foto.tamanoBytes / 1024)} KB). El máximo es 1 MB.`);
-        Alert.alert('Foto demasiado pesada', `La foto ${foto.nombre} supera el tamaño permitido.`);
+        setErrorValidacion(
+          `La foto ${foto.nombre} supera 1 MB (${Math.round(foto.tamanoBytes / 1024)} KB). Elimínela o tome una más liviana.`,
+        );
+        Alert.alert('Foto demasiado grande', `La foto ${foto.nombre} supera el tamaño máximo de 1 MB.`);
         return;
       }
     }
@@ -501,20 +526,20 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     const actorIdCheck = OperacionSyncSchema.shape.actorId.safeParse(usuario?.id);
     if (!actorIdCheck.success) {
       Alert.alert(
-        'Sesión de Técnico Requerida',
-        'No se pudo identificar al técnico autenticado para registrar la operación. Vuelva a iniciar sesión e intente nuevamente.',
+        'Sesión de técnico requerida',
+        'No se pudo identificar al técnico autenticado. Vuelva a iniciar sesión e intente de nuevo.',
       );
       return;
     }
     const userId = actorIdCheck.data;
 
     Alert.alert(
-      'Finalizar y Encolar Servicio',
-      '¿Confirma que desea cerrar el acta de servicio DRT? El servicio y sus estaciones se guardarán de forma durable y se encolarán para sincronización con el servidor.',
+      'Finalizar servicio',
+      '¿Confirma que desea cerrar el acta de servicio DRT? Quedará guardada en el teléfono y se enviará sola cuando haya conexión.',
       [
         { text: 'Revisar', style: 'cancel' },
         {
-          text: 'Concluir y Encolar',
+          text: 'Finalizar servicio',
           style: 'default',
           onPress: async () => {
             if (estaBloqueadaRef.current || finalizandoRef.current || finalizadoRef.current) {
@@ -541,15 +566,15 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               setFinalizado(true);
               setGuardando(false);
               Alert.alert(
-                'Servicio Registrado con Éxito',
-                'El acta quedó cerrada y guardada en este celular. Se enviará sola cuando haya conexión; verá su estado en la agenda.',
+                'Servicio finalizado',
+                'El acta quedó cerrada y guardada en este teléfono. Se enviará sola cuando haya conexión; verá su estado en la agenda.',
                 [{ text: 'OK', onPress: onVolver }],
               );
             } catch (err: unknown) {
               finalizandoRef.current = false;
               setGuardando(false);
               const mensaje =
-                err instanceof Error ? err.message : 'Ocurrió un error al persistir el servicio.';
+                err instanceof Error ? err.message : 'Ocurrió un error al guardar el servicio.';
               Alert.alert('Error al finalizar', mensaje);
             }
           },
@@ -699,8 +724,8 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
     }));
 
     Alert.alert(
-      'Cebo Replicado',
-      `Se aplicó la formulación (${cebo.tipoCebo}, ${cebo.cantidadGramos}g, Lote: ${cebo.lote}, Venc: ${cebo.vencimiento}) a todas las estaciones.`,
+      'Cebo replicado',
+      `Se aplicó la formulación (${LABELS_CEBO[cebo.tipoCebo as TipoCeboDrt] ?? cebo.tipoCebo}, ${cebo.cantidadGramos} g, lote ${cebo.lote}, venc. ${cebo.vencimiento}) a todas las estaciones.`,
     );
   };
 
@@ -953,17 +978,22 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
 
       {/* Cabecera Técnica */}
       <View style={styles.cabeceraBar}>
-        <TouchableOpacity testID="boton-volver-drt" style={styles.botonVolver} onPress={handleVolver}>
-          <Text style={styles.textoBotonVolver}>← VOLVER</Text>
+        <TouchableOpacity
+          testID="boton-volver-drt"
+          style={styles.botonVolver}
+          onPress={handleVolver}
+          accessibilityRole="button"
+          accessibilityLabel="Volver a la agenda"
+        >
+          <Text style={styles.textoBotonVolver}>Volver</Text>
         </TouchableOpacity>
         <View style={styles.cabeceraCentro}>
-          <Text style={styles.cabeceraTitulo}>ACTA DE SERVICIO DRT</Text>
-          <Text style={styles.cabeceraSubtitulo}>Control de Roedores en Campo</Text>
-        </View>
-        <View style={styles.badgeOffline}>
-          <Text style={styles.badgeOfflineTexto}>OFFLINE</Text>
+          <Text style={styles.cabeceraTitulo}>Acta de servicio DRT</Text>
+          <Text style={styles.cabeceraSubtitulo}>Control de roedores</Text>
         </View>
       </View>
+
+      <BarraSincronizacion />
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -978,9 +1008,9 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
           {/* Alerta de Inspección Bloqueada / Cerrada para Colaboración (§8.2, GAF-37) */}
           {estaBloqueada ? (
             <View style={styles.alertaBloqueo}>
-              <Text style={styles.alertaBloqueoTitulo}>🔒 Servicio cerrado y en revisión</Text>
+              <Text style={styles.alertaBloqueoTitulo}>Inspección cerrada y en revisión</Text>
               <Text style={styles.alertaBloqueoTexto}>
-                Esta inspección fue concluida por {acta.cerradoPor || borrador?.guardadoPor?.nombre || 'otro operador'} y enviada a revisión. El formulario se encuentra en modo de solo lectura para evitar inconsistencias o pérdida de datos.
+                Esta inspección fue concluida por {acta.cerradoPor || borrador?.guardadoPor?.nombre || 'otro operador'} y enviada a revisión. El formulario está en modo de solo lectura.
               </Text>
             </View>
           ) : null}
@@ -988,37 +1018,32 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
           {/* Banner Informativo de Borrador Colaborativo con Técnico y Hora (§8.2) */}
           <View testID="banner-borrador-info" style={styles.bannerBorradorInfo}>
             <Text style={styles.textoBorradorInfo}>
-              💾 {formatearDetalleBorrador(
+              {formatearDetalleBorrador(
                 borrador?.actualizadoEn || acta.actualizadoEn,
                 borrador?.guardadoPor?.nombre || acta.actualizadoPor || (usuario ? `${usuario.nombres} ${usuario.apellidos}` : 'Técnico Operador'),
               )}
             </Text>
           </View>
 
-          {mensajeGuardado ? (
-            <View style={styles.alertaGuardado}>
-              <Text style={styles.alertaGuardadoTexto}>✓ {mensajeGuardado}</Text>
-            </View>
-          ) : null}
-
           {errorValidacion ? (
             <AlertBanner tipo="error" mensaje={errorValidacion} style={styles.alertaError} />
           ) : null}
 
           {/* 1. DATOS GENERALES */}
-          <SeccionPlegable titulo="1. DATOS GENERALES DEL SERVICIO" {...seccionProps(1)}>
+          <SeccionPlegable titulo="1. Datos generales del servicio" {...seccionProps(1)}>
             {faltantesDeSeccion(1)}
-            <Text style={styles.campoEtiqueta}>Cliente / Razón Social:</Text>
+            <Text style={styles.campoEtiqueta}>Cliente / razón social:</Text>
             <TextInput
               testID="input-cliente-razon-social"
               style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado, errorDe('clienteRazonSocial') ? styles.inputConError : null]}
               editable={!estaBloqueada}
               value={acta.clienteRazonSocial}
               onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, clienteRazonSocial: t }))}
-              placeholder="Razón Social"
+              placeholder="Razón social"
+              placeholderTextColor={TOKENS.placeholder}
             />
 
-            <Text style={styles.campoEtiqueta}>Dirección / Sede:</Text>
+            <Text style={styles.campoEtiqueta}>Dirección / sede:</Text>
             <TextInput
               testID="input-sede-direccion"
               style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado, errorDe('sedeDireccion') ? styles.inputConError : null]}
@@ -1026,6 +1051,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               value={acta.sedeDireccion}
               onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, sedeDireccion: t }))}
               placeholder="Dirección del establecimiento"
+              placeholderTextColor={TOKENS.placeholder}
             />
 
             <SelectorFecha
@@ -1037,15 +1063,15 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               onCambio={(f) => actualizarCampoActa((p) => ({ ...p, fecha: f }))}
             />
 
-            <Text style={styles.campoEtiqueta}>Área Tratada (m²):</Text>
-            <TextInput
+            <Text style={styles.campoEtiqueta}>Área tratada (m²):</Text>
+            <CampoDecimal
               testID="input-area-tratada"
               style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado, errorDe('areaTratadaM2') ? styles.inputConError : null]}
               editable={!estaBloqueada}
-              value={textoNumero(acta.areaTratadaM2)}
-              keyboardType="numeric"
-              onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, areaTratadaM2: numeroOVacio(t) }))}
+              valor={acta.areaTratadaM2}
+              onCambio={(n) => actualizarCampoActa((p) => ({ ...p, areaTratadaM2: n }))}
               placeholder="Ej. 1200"
+              placeholderTextColor={TOKENS.placeholder}
             />
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <View style={{ flex: 1 }}>
@@ -1072,7 +1098,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
           </SeccionPlegable>
 
           {/* 2. ACTIVIDAD */}
-          <SeccionPlegable titulo="2. ACTIVIDAD REALIZADA" {...seccionProps(2)}>
+          <SeccionPlegable titulo="2. Actividad realizada" {...seccionProps(2)}>
             {faltantesDeSeccion(2)}
             <View style={styles.chipsContenedor}>
               {ActividadDrtSchema.options.map((act) => {
@@ -1082,6 +1108,8 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                     key={`act-${act}`}
                     testID={`chip-actividad-${act}`}
                     disabled={estaBloqueada}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: seleccionado, disabled: estaBloqueada }}
                     style={[styles.chip, seleccionado && styles.chipActivo, estaBloqueada && styles.controlBloqueado]}
                     onPress={() => actualizarCampoActa((p) => ({ ...p, actividad: act }))}
                   >
@@ -1095,9 +1123,9 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
           </SeccionPlegable>
 
           {/* 3. CEBOS QUÍMICOS */}
-          <SeccionPlegable titulo="3. CEBOS RATICIDAS EMPLEADOS" {...seccionProps(3)}>
+          <SeccionPlegable titulo="3. Cebos raticidas empleados" {...seccionProps(3)}>
             {faltantesDeSeccion(3)}
-            <Text style={styles.campoEtiqueta}>Formulación de Cebo:</Text>
+            <Text style={styles.campoEtiqueta}>Formulación de cebo:</Text>
             <View style={styles.chipsContenedor}>
               {TipoCeboDrtSchema.options.map((tc) => {
                 const seleccionado = acta.tipoCebo === tc;
@@ -1105,6 +1133,8 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                   <TouchableOpacity
                     key={`cebo-${tc}`}
                     disabled={estaBloqueada}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: seleccionado, disabled: estaBloqueada }}
                     style={[styles.chip, seleccionado && styles.chipActivo, estaBloqueada && styles.controlBloqueado]}
                     onPress={() => actualizarCampoActa((p) => ({ ...p, tipoCebo: tc }))}
                   >
@@ -1152,19 +1182,21 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               <TouchableOpacity
                 style={[styles.botonAutoSuma, estaBloqueada && styles.controlBloqueado]}
                 disabled={estaBloqueada}
+                accessibilityRole="button"
+                accessibilityLabel="Actualizar conteo de cebos con la suma de la planilla"
                 onPress={actualizarConteoDesdePlanilla}
               >
                 <Text style={styles.textoAutoSuma}>
-                  ⚡ Actualizar con suma de planilla ({metricasEstaciones.conConsumo} consumos / {metricasEstaciones.totalConsumoGramos}g)
+                  Actualizar con suma de planilla ({metricasEstaciones.conConsumo} consumos / {metricasEstaciones.totalConsumoGramos} g)
                 </Text>
               </TouchableOpacity>
             ) : null}
           </SeccionPlegable>
 
           {/* 4. TRAMPAS FÍSICAS */}
-          <SeccionPlegable titulo="4. TRAMPAS MECÁNICAS Y CAPTURA" {...seccionProps(4)}>
+          <SeccionPlegable titulo="4. Trampas mecánicas y captura" {...seccionProps(4)}>
             {faltantesDeSeccion(4)}
-            <Text style={styles.campoEtiqueta}>Tipo de Trampa:</Text>
+            <Text style={styles.campoEtiqueta}>Tipo de trampa:</Text>
             <View style={styles.chipsContenedor}>
               {TipoTrampaDrtSchema.options.map((tt) => {
                 const seleccionado = acta.tipoTrampa === tt;
@@ -1172,6 +1204,8 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                   <TouchableOpacity
                     key={`trampa-${tt}`}
                     disabled={estaBloqueada}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: seleccionado, disabled: estaBloqueada }}
                     style={[styles.chip, seleccionado && styles.chipActivo, estaBloqueada && styles.controlBloqueado]}
                     onPress={() => actualizarCampoActa((p) => ({ ...p, tipoTrampa: tt }))}
                   >
@@ -1185,7 +1219,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
 
             <View style={styles.filaInputs}>
               <View style={styles.columnaInput}>
-                <Text style={styles.campoEtiqueta}>Trampas Instaladas:</Text>
+                <Text style={styles.campoEtiqueta}>Trampas instaladas:</Text>
                 <TextInput
                   style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado, errorDe('trampasInstaladas') ? styles.inputConError : null]}
                   editable={!estaBloqueada}
@@ -1195,7 +1229,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                 />
               </View>
               <View style={styles.columnaInput}>
-                <Text style={styles.campoEtiqueta}>Trampas Activadas:</Text>
+                <Text style={styles.campoEtiqueta}>Trampas activadas:</Text>
                 <TextInput
                   style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado, errorDe('trampasActivadas') ? styles.inputConError : null]}
                   editable={!estaBloqueada}
@@ -1208,7 +1242,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
           </SeccionPlegable>
 
           {/* 5. ESPECIES DE ROEDORES */}
-          <SeccionPlegable titulo="5. ESPECIES DE ROEDORES DETECTADAS" {...seccionProps(5)}>
+          <SeccionPlegable titulo="5. Especies de roedores detectadas" {...seccionProps(5)}>
             {faltantesDeSeccion(5)}
             <Text style={styles.instruccionTexto}>Seleccione las especies identificadas durante la inspección:</Text>
             <View style={styles.chipsContenedor}>
@@ -1218,6 +1252,8 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                   <TouchableOpacity
                     key={`esp-${esp}`}
                     disabled={estaBloqueada}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: marcada, disabled: estaBloqueada }}
                     style={[styles.chip, marcada && styles.chipActivo, estaBloqueada && styles.controlBloqueado]}
                     onPress={() => toggleEspecieRoedor(esp)}
                   >
@@ -1232,9 +1268,9 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
           </SeccionPlegable>
 
           {/* 6. RESULTADOS Y OBSERVACIONES */}
-          <SeccionPlegable titulo="6. RESULTADOS, RECOMENDACIONES Y OBSERVACIONES" {...seccionProps(6)}>
+          <SeccionPlegable titulo="6. Resultados, recomendaciones y observaciones" {...seccionProps(6)}>
             {faltantesDeSeccion(6)}
-            <Text style={styles.campoEtiqueta}>Resultados y Recomendaciones Técnicas:</Text>
+            <Text style={styles.campoEtiqueta}>Resultados y recomendaciones técnicas:</Text>
             <TextInput
               style={[styles.inputTexto, styles.inputArea, estaBloqueada && styles.inputBloqueado]}
               editable={!estaBloqueada}
@@ -1243,9 +1279,10 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               numberOfLines={3}
               onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, resultadosRecomendaciones: t }))}
               placeholder="Describa el estado del perímetro, hallazgos y medidas sanitarias..."
+              placeholderTextColor={TOKENS.placeholder}
             />
 
-            <Text style={styles.campoEtiqueta}>Observaciones del Cliente:</Text>
+            <Text style={styles.campoEtiqueta}>Observaciones del cliente:</Text>
             <TextInput
               style={[styles.inputTexto, styles.inputArea, estaBloqueada && styles.inputBloqueado]}
               editable={!estaBloqueada}
@@ -1254,16 +1291,17 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               numberOfLines={2}
               onChangeText={(t) => actualizarCampoActa((p) => ({ ...p, observacionesCliente: t }))}
               placeholder="Comentarios adicionales del responsable de sede..."
+              placeholderTextColor={TOKENS.placeholder}
             />
           </SeccionPlegable>
 
           {/* 7. FIRMAS Y CONFORMIDAD */}
-          <SeccionPlegable titulo="7. FIRMAS Y CONFORMIDAD" {...seccionProps(7)}>
+          <SeccionPlegable titulo="7. Firmas y conformidad" {...seccionProps(7)}>
             {faltantesDeSeccion(7)}
-            <Text style={styles.subseccionTitulo}>Personal Responsable GAFER:</Text>
+            <Text style={styles.subseccionTitulo}>Personal responsable GAFER:</Text>
             <View style={styles.filaInputs}>
               <View style={styles.columnaInput}>
-                <Text style={styles.campoEtiqueta}>Nombre del Técnico:</Text>
+                <Text style={styles.campoEtiqueta}>Nombre del técnico:</Text>
                 <TextInput
                   style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
                   editable={!estaBloqueada}
@@ -1286,29 +1324,31 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               </View>
             </View>
 
-            <Text style={styles.subseccionTitulo}>Conformidad del Cliente:</Text>
+            <Text style={styles.subseccionTitulo}>Conformidad del cliente:</Text>
             <View style={styles.filaInputs}>
               <View style={styles.columnaInput}>
-                <Text style={styles.campoEtiqueta}>Nombre del Contacto:</Text>
+                <Text style={styles.campoEtiqueta}>Nombre del contacto:</Text>
                 <TextInput
                   testID="input-cliente-conformidad-nombre"
                   style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado, errorDe('firmas.clienteConformidadNombre') ? styles.inputConError : null]}
                   editable={!estaBloqueada}
                   value={acta.firmas.clienteConformidadNombre}
                   placeholder="Persona que recibe"
+                  placeholderTextColor={TOKENS.placeholder}
                   onChangeText={(t) =>
                     actualizarCampoActa((p) => ({ ...p, firmas: { ...p.firmas, clienteConformidadNombre: t } }))
                   }
                 />
               </View>
               <View style={styles.columnaInput}>
-                <Text style={styles.campoEtiqueta}>Cargo del Contacto:</Text>
+                <Text style={styles.campoEtiqueta}>Cargo del contacto:</Text>
                 <TextInput
                   testID="input-cliente-conformidad-cargo"
                   style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado, errorDe('firmas.clienteConformidadCargo') ? styles.inputConError : null]}
                   editable={!estaBloqueada}
                   value={acta.firmas.clienteConformidadCargo}
-                  placeholder="Cargo / Área"
+                  placeholder="Cargo / área"
+                  placeholderTextColor={TOKENS.placeholder}
                   onChangeText={(t) =>
                     actualizarCampoActa((p) => ({ ...p, firmas: { ...p.firmas, clienteConformidadCargo: t } }))
                   }
@@ -1321,19 +1361,19 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               {acta.firmas.responsableNoDisponible ? (
                 <View style={styles.bannerFirmaAusente}>
                   <Text style={styles.textoFirmaAusente}>
-                    ⚠️ Responsable no disponible: {acta.firmas.motivoNoDisponible || 'Sin motivo especificado'}
+                    Responsable no disponible: {acta.firmas.motivoNoDisponible || 'Sin motivo especificado'}
                   </Text>
                 </View>
               ) : acta.firmas.firmaArchivoId || acta.firmas.firmaDigitalBase64 ? (
                 <View style={styles.bannerFirmaExitosa}>
                   <Text style={styles.textoFirmaExitosa}>
-                    ✓ Firma manuscrita capturada en pantalla (inmutable)
+                    ✓ Firma manuscrita capturada en pantalla
                   </Text>
                 </View>
               ) : (
                 <View style={styles.bannerFirmaPendiente}>
                   <Text style={styles.textoFirmaPendiente}>
-                    ⏳ Pendiente de firma manuscrita en pantalla
+                    Pendiente de firma manuscrita en pantalla
                   </Text>
                 </View>
               )}
@@ -1341,6 +1381,14 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               <TouchableOpacity
                 testID="boton-abrir-firma"
                 disabled={estaBloqueada}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  acta.firmas.firmaArchivoId ||
+                  acta.firmas.firmaDigitalBase64 ||
+                  acta.firmas.responsableNoDisponible
+                    ? 'Modificar firma o ausencia del cliente'
+                    : 'Capturar firma del cliente en pantalla'
+                }
                 style={[styles.botonAbrirFirma, estaBloqueada && styles.controlBloqueado]}
                 onPress={() => {
                   if (!estaBloqueadaRef.current) {
@@ -1352,15 +1400,15 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                   {acta.firmas.firmaArchivoId ||
                   acta.firmas.firmaDigitalBase64 ||
                   acta.firmas.responsableNoDisponible
-                    ? '✏️ Modificar Firma o Ausencia'
-                    : '✍️ Capturar Firma del Cliente en Pantalla'}
+                    ? 'Modificar firma o ausencia'
+                    : 'Capturar firma del cliente en pantalla'}
                 </Text>
               </TouchableOpacity>
             </View>
           </SeccionPlegable>
 
           {/* 8. PLANILLA INDIVIDUAL POR ESTACIÓN (§5.1, GAF-35) */}
-          <SeccionPlegable titulo="8. PLANILLA POR ESTACIÓN DE CONTROL" {...seccionProps(8)}>
+          <SeccionPlegable titulo="8. Planilla por estación de control" {...seccionProps(8)}>
             {faltantesDeSeccion(8)}
             <View style={styles.panelAgregarEstaciones}>
               <Text style={styles.agregarEstacionesTitulo}>¿Cuántas estaciones desea agregar?</Text>
@@ -1370,6 +1418,9 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                     key={`cantidad-${n}`}
                     testID={`cantidad-agregar-${n}`}
                     disabled={estaBloqueada}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`Agregar ${n} ${n === 1 ? 'estación' : 'estaciones'}`}
+                    accessibilityState={{ selected: cantidadAgregar === n, disabled: estaBloqueada }}
                     style={[styles.chipCompacto, cantidadAgregar === n && styles.chipCompactoActivoVerde, estaBloqueada && styles.controlBloqueado]}
                     onPress={() => setCantidadAgregar(n)}
                   >
@@ -1380,6 +1431,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               <TouchableOpacity
                 testID="boton-agregar-estacion-1"
                 disabled={estaBloqueada}
+                accessibilityRole="button"
                 style={[styles.botonAgregarEstacionGrande, estaBloqueada && styles.controlBloqueado]}
                 onPress={() => agregarEstaciones(cantidadAgregar)}
               >
@@ -1392,11 +1444,13 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
             {/* Selector de Primera Visita (Instalación Inicial) */}
             <View style={styles.contenedorPrimeraVisita}>
               <View style={styles.filaPrimeraVisita}>
-                <Text style={styles.etiquetaPrimeraVisita}>🌱 Tipo de Visita:</Text>
+                <Text style={styles.etiquetaPrimeraVisita}>Tipo de visita:</Text>
                 <View style={styles.chipsContenedorCompacto}>
                   <TouchableOpacity
                     testID="chip-primera-visita-false"
                     disabled={estaBloqueada}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: !acta.primeraVisita, disabled: estaBloqueada }}
                     style={[
                       styles.chipCompacto,
                       !acta.primeraVisita && styles.chipCompactoActivoVerde,
@@ -1410,12 +1464,14 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                         !acta.primeraVisita && styles.chipCompactoTextoActivo,
                       ]}
                     >
-                      Monitoreo / Regular
+                      Monitoreo / regular
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     testID="chip-primera-visita-true"
                     disabled={estaBloqueada}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: !!acta.primeraVisita, disabled: estaBloqueada }}
                     style={[
                       styles.chipCompacto,
                       acta.primeraVisita && styles.chipCompactoActivoVerde,
@@ -1429,7 +1485,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                         acta.primeraVisita && styles.chipCompactoTextoActivo,
                       ]}
                     >
-                      🌱 Primera Visita (Instalación)
+                      Primera visita (instalación)
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -1438,7 +1494,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               {acta.primeraVisita ? (
                 <View style={styles.bannerPrimeraVisita}>
                   <Text style={styles.bannerPrimeraVisitaTexto}>
-                    📌 Modo Instalación Inicial: Se instalan estaciones y registra cebo, lote, vencimiento y estado físico. No se evalúa consumo.
+                    Modo instalación inicial: se instalan estaciones y se registra cebo, lote, vencimiento y estado físico. No se evalúa consumo.
                   </Text>
                 </View>
               ) : null}
@@ -1446,21 +1502,23 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               {/* Botón rápido para replicar cebo a todas las estaciones */}
               <TouchableOpacity
                 disabled={estaBloqueada}
+                accessibilityRole="button"
+                accessibilityLabel="Replicar cebo, lote y vencimiento de la primera estación a todas"
                 style={[styles.botonCopiarCebo, estaBloqueada && styles.controlBloqueado]}
                 onPress={handleCopiarCeboATodas}
               >
-                <Text style={styles.textoBotonCopiarCebo}>⚡ Replicar Cebo, Lote y Vencimiento a todas</Text>
+                <Text style={styles.textoBotonCopiarCebo}>Replicar cebo, lote y vencimiento a todas</Text>
               </TouchableOpacity>
             </View>
 
             {/* Resumen de Métricas de la Planilla */}
             <View style={styles.panelMetricasPlanilla}>
               <Text style={styles.metricasPlanillaTexto}>
-                Total: <Text style={styles.metricaNegrita}>{metricasEstaciones.total}</Text> | Sin Act.:{' '}
-                <Text style={{ color: '#16a34a', fontWeight: '700' }}>{metricasEstaciones.sinActividad}</Text> | Con Cons.:{' '}
-                <Text style={{ color: '#ea580c', fontWeight: '700' }}>{metricasEstaciones.conConsumo}</Text> | Sin Acceso:{' '}
-                <Text style={{ color: '#64748b', fontWeight: '700' }}>{metricasEstaciones.sinAcceso}</Text> | Extrav.:{' '}
-                <Text style={{ color: '#dc2626', fontWeight: '700' }}>{metricasEstaciones.extraviada}</Text>
+                Total: <Text style={styles.metricaNegrita}>{metricasEstaciones.total}</Text> | Sin act.:{' '}
+                <Text style={{ color: TOKENS.verde, fontWeight: '700' }}>{metricasEstaciones.sinActividad}</Text> | Con cons.:{' '}
+                <Text style={{ color: TOKENS.naranja, fontWeight: '700' }}>{metricasEstaciones.conConsumo}</Text> | Sin acceso:{' '}
+                <Text style={{ color: TOKENS.amarillo, fontWeight: '700' }}>{metricasEstaciones.sinAcceso}</Text> | Extrav.:{' '}
+                <Text style={{ color: TOKENS.rojo, fontWeight: '700' }}>{metricasEstaciones.extraviada}</Text>
               </Text>
             </View>
 
@@ -1474,17 +1532,18 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                     style={styles.estacionHeader}
                     onPress={() => setEstacionAbierta(estacionAbierta === est.numero ? null : est.numero)}
                     accessibilityRole="button"
+                    accessibilityLabel={`Estación ${est.numero}, ${esPrimera ? 'instalación' : confEstado.label}`}
                     accessibilityState={{ expanded: estacionAbierta === est.numero }}
                   >
-                    <Text style={styles.estacionNumero}>📍 Estación #{est.numero}</Text>
+                    <Text style={styles.estacionNumero}>Estación #{est.numero}</Text>
                     <View style={{ flexDirection: 'row', gap: 4 }}>
                       {esPrimera ? (
-                        <View style={[styles.badgeEstado, { backgroundColor: '#10b981' }]}>
-                          <Text style={styles.badgeEstadoTexto}>INSTALACIÓN</Text>
+                        <View style={[styles.badgeEstado, { backgroundColor: TOKENS.verde }]}>
+                          <Text style={styles.badgeEstadoTexto}>Instalación</Text>
                         </View>
                       ) : (
                         <View style={[styles.badgeEstado, { backgroundColor: confEstado.color }]}>
-                          <Text style={styles.badgeEstadoTexto}>{confEstado.badge}</Text>
+                          <Text style={[styles.badgeEstadoTexto, { color: confEstado.textColor }]}>{confEstado.badge}</Text>
                         </View>
                       )}
                       <View
@@ -1492,12 +1551,12 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                           styles.badgeEstado,
                           {
                             backgroundColor:
-                              est.estadoFisico === 'MALAS_CONDICIONES' ? '#ef4444' : '#16a34a',
+                              est.estadoFisico === 'MALAS_CONDICIONES' ? TOKENS.rojo : TOKENS.verde,
                           },
                         ]}
                       >
                         <Text style={styles.badgeEstadoTexto}>
-                          {est.estadoFisico === 'MALAS_CONDICIONES' ? '⚠️ MAL ESTADO' : '✓ BUEN ESTADO'}
+                          {est.estadoFisico === 'MALAS_CONDICIONES' ? 'Mal estado' : 'Buen estado'}
                         </Text>
                       </View>
                     </View>
@@ -1509,7 +1568,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                       <Text style={styles.tagEstacionOk}>✓ Completa</Text>
                     ) : (
                       <Text testID={`estacion-estado-${est.numero}`} style={styles.tagEstacionPendiente}>
-                        Incompleta: falta {delaEstacion.length}
+                        {delaEstacion.length === 1 ? 'Falta 1 dato' : `Faltan ${delaEstacion.length} datos`}
                       </Text>
                     );
                   })()}
@@ -1528,7 +1587,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                   {/* Fila 1: Cebo y Gramos */}
                   <View style={styles.filaInputs}>
                     <View style={styles.columnaInput}>
-                      <Text style={styles.campoEtiqueta}>Formulación Cebo:</Text>
+                      <Text style={styles.campoEtiqueta}>Formulación de cebo:</Text>
                       <View style={styles.chipsContenedorCompacto}>
                         {TipoCeboDrtSchema.options.map((tc) => {
                           const activo = est.tipoCebo === tc;
@@ -1537,6 +1596,8 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                               key={`cebo-est-${est.numero}-${tc}`}
                               testID={`chip-cebo-estacion-${est.numero}-${tc}`}
                               disabled={estaBloqueada}
+                              accessibilityRole="radio"
+                              accessibilityState={{ selected: activo, disabled: estaBloqueada }}
                               style={[styles.chipCompacto, activo && styles.chipCompactoActivoVerde, estaBloqueada && styles.controlBloqueado]}
                               onPress={() => cambiarDatoEstacion(est.numero, 'tipoCebo', tc)}
                             >
@@ -1546,16 +1607,17 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                         })}
                       </View>
                     </View>
-                    <View style={[styles.columnaInput, { maxWidth: 100 }]}>
-                      <Text style={styles.campoEtiqueta}>Gramos Base:</Text>
-                      <TextInput
+                    <View style={[styles.columnaInput, { maxWidth: 110 }]}>
+                      <Text style={styles.campoEtiqueta}>Gramos base:</Text>
+                      <CampoDecimal
                         testID={`input-gramos-base-estacion-${est.numero}`}
                         style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
                         editable={!estaBloqueada}
-                        keyboardType="numeric"
-                        value={est.cantidadGramos ? String(est.cantidadGramos) : ''}
-                        placeholder="20"
-                        onChangeText={(t) => cambiarCantidadGramosEstacion(est.numero, Number(t) || 0)}
+                        valor={est.cantidadGramos}
+                        vacioComo={0}
+                        placeholder="Ej. 20"
+                        placeholderTextColor={TOKENS.placeholder}
+                        onCambio={(n) => cambiarCantidadGramosEstacion(est.numero, n ?? 0)}
                       />
                     </View>
                   </View>
@@ -1569,6 +1631,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                         editable={!estaBloqueada}
                         value={est.lote || ''}
                         placeholder="Ej. L-2026-01"
+                        placeholderTextColor={TOKENS.placeholder}
                         onChangeText={(t) => cambiarDatoEstacion(est.numero, 'lote', t)}
                       />
                     </View>
@@ -1583,7 +1646,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                   />
 
                   {/* Selector de Estado Físico (§5.1) */}
-                  <Text style={styles.campoEtiqueta}>Estado Físico de la Estación:</Text>
+                  <Text style={styles.campoEtiqueta}>Estado físico de la estación:</Text>
                   <View style={styles.chipsContenedorCompacto}>
                     {ESTADOS_FISICOS.map((ef) => {
                       const activo = est.estadoFisico === ef;
@@ -1592,11 +1655,13 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                         <TouchableOpacity
                           key={`ef-${est.numero}-${ef}`}
                           disabled={estaBloqueada}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: activo, disabled: estaBloqueada }}
                           style={[
                             styles.chipCompacto,
                             activo && {
-                              backgroundColor: esMalo ? '#dc2626' : '#16a34a',
-                              borderColor: esMalo ? '#dc2626' : '#16a34a',
+                              backgroundColor: esMalo ? TOKENS.rojo : TOKENS.verde,
+                              borderColor: esMalo ? TOKENS.rojo : TOKENS.verde,
                             },
                             estaBloqueada && styles.controlBloqueado,
                           ]}
@@ -1608,7 +1673,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                               activo && styles.chipCompactoTextoActivo,
                             ]}
                           >
-                            {ef === 'BUENAS_CONDICIONES' ? '✓ Buenas Condiciones' : '⚠️ Malas Condiciones'}
+                            {ef === 'BUENAS_CONDICIONES' ? '✓ Buenas condiciones' : 'Malas condiciones'}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -1624,7 +1689,9 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                         <TouchableOpacity
                           key={`tipo-${est.numero}-${tipo}`}
                           testID={`chip-estacion-tipo-${est.numero}-${tipo}`}
-                          style={[styles.chipCompacto, activo && styles.chipCompactoActivoVerde]}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: activo, disabled: estaBloqueada }}
+                          style={[styles.chipCompacto, activo && styles.chipCompactoActivoVerde, estaBloqueada && styles.controlBloqueado]}
                           disabled={estaBloqueada}
                           onPress={() => cambiarDatoEstacion(est.numero, 'tipoEstacion', tipo)}
                         >
@@ -1647,7 +1714,9 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                             <TouchableOpacity
                               key={`plano-${est.numero}-${plano.id}`}
                               testID={`chip-estacion-plano-${est.numero}-${plano.id}`}
-                              style={[styles.chipCompacto, activo && styles.chipCompactoActivoVerde]}
+                              accessibilityRole="radio"
+                              accessibilityState={{ selected: activo, disabled: estaBloqueada }}
+                              style={[styles.chipCompacto, activo && styles.chipCompactoActivoVerde, estaBloqueada && styles.controlBloqueado]}
                               disabled={estaBloqueada}
                               onPress={() => cambiarPlanoEstacion(est, activo ? undefined : plano.id)}
                             >
@@ -1660,31 +1729,36 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                   ) : null}
                   <View style={styles.filaInputs}>
                     <View style={styles.columnaInput}>
-                      <Text style={styles.campoEtiqueta}>Posición X en el plano:</Text>
+                      <Text style={styles.campoEtiqueta}>Posición en el plano X (opcional)</Text>
                       <TextInput
                         testID={`input-estacion-pos-x-${est.numero}`}
                         style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
                         editable={!estaBloqueada}
-                        keyboardType="numeric"
+                        keyboardType="decimal-pad"
                         value={textoPosicion(est, 'x')}
                         onChangeText={(t) => cambiarPosicionEstacion(est, 'x', t)}
                       />
                     </View>
                     <View style={styles.columnaInput}>
-                      <Text style={styles.campoEtiqueta}>Posición Y en el plano:</Text>
+                      <Text style={styles.campoEtiqueta}>Y (opcional)</Text>
                       <TextInput
                         testID={`input-estacion-pos-y-${est.numero}`}
                         style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
                         editable={!estaBloqueada}
-                        keyboardType="numeric"
+                        keyboardType="decimal-pad"
                         value={textoPosicion(est, 'y')}
                         onChangeText={(t) => cambiarPosicionEstacion(est, 'y', t)}
                       />
                     </View>
                   </View>
+                  <Text style={styles.pistaCampo}>
+                    Coordenadas del plano si corresponde; complete X e Y para guardar la ubicación.
+                  </Text>
                   <TouchableOpacity
                     testID={`toggle-estacion-retirada-${est.numero}`}
-                    style={[styles.chipCompacto, est.retirada && styles.chipCompactoActivoNaranja]}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: !!est.retirada, disabled: estaBloqueada }}
+                    style={[styles.chipCompacto, est.retirada && styles.chipCompactoActivoNaranja, estaBloqueada && styles.controlBloqueado]}
                     disabled={estaBloqueada}
                     onPress={() => cambiarDatoEstacion(est.numero, 'retirada', !est.retirada)}
                   >
@@ -1696,7 +1770,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                   {/* Consumo (§5.1) */}
                   {!esPrimera ? (
                     <View style={styles.contenedorConsumo}>
-                      <Text style={styles.campoEtiqueta}>Estado del Punto de Control:</Text>
+                      <Text style={styles.campoEtiqueta}>Estado del punto de control:</Text>
                       <View style={styles.chipsContenedorCompacto}>
                         {EstadoEstacionPlanillaSchema.options.map((estOpcion) => {
                           const estaActivo = est.estado === estOpcion;
@@ -1706,6 +1780,8 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                               key={`opcion-${est.numero}-${estOpcion}`}
                               testID={`chip-estacion-${est.numero}-${estOpcion}`}
                               disabled={estaBloqueada}
+                              accessibilityRole="radio"
+                              accessibilityState={{ selected: estaActivo, disabled: estaBloqueada }}
                               style={[
                                 styles.chipCompacto,
                                 estaActivo && {
@@ -1719,7 +1795,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                               <Text
                                 style={[
                                   styles.chipCompactoTexto,
-                                  estaActivo && styles.chipCompactoTextoActivo,
+                                  estaActivo && { color: opcionConf.textColor },
                                 ]}
                               >
                                 {opcionConf.label}
@@ -1735,6 +1811,8 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                         <TouchableOpacity
                           testID={`chip-consumo-no-estacion-${est.numero}`}
                           disabled={estaBloqueada}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: !est.huboConsumo, disabled: estaBloqueada }}
                           style={[
                             styles.chipCompacto,
                             !est.huboConsumo && styles.chipCompactoActivoVerde,
@@ -1754,6 +1832,8 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                         <TouchableOpacity
                           testID={`chip-consumo-si-estacion-${est.numero}`}
                           disabled={estaBloqueada}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: !!est.huboConsumo, disabled: estaBloqueada }}
                           style={[
                             styles.chipCompacto,
                             est.huboConsumo && styles.chipCompactoActivoNaranja,
@@ -1773,7 +1853,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                               est.huboConsumo && styles.chipCompactoTextoActivo,
                             ]}
                           >
-                            Sí (Hubo Consumo)
+                            Sí (hubo consumo)
                           </Text>
                         </TouchableOpacity>
                       </View>
@@ -1790,6 +1870,8 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                                   key={`porc-${est.numero}-${p}`}
                                   testID={`chip-porcentaje-estacion-${est.numero}-${p}`}
                                   disabled={estaBloqueada}
+                                  accessibilityRole="radio"
+                                  accessibilityState={{ selected: activo, disabled: estaBloqueada }}
                                   style={[
                                     styles.chipCompacto,
                                     activo && styles.chipCompactoActivoNaranja,
@@ -1813,39 +1895,37 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                           <View style={styles.filaInputs}>
                             <View style={styles.columnaInput}>
                               <Text style={styles.campoEtiqueta}>Consumo (gramos):</Text>
-                              <TextInput
+                              <CampoDecimal
                                 testID={`input-consumo-estacion-${est.numero}`}
                                 style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
                                 editable={!estaBloqueada}
-                                keyboardType="numeric"
-                                value={est.consumoGramos ? String(est.consumoGramos) : ''}
+                                valor={est.consumoGramos}
+                                vacioComo={0}
                                 placeholder="Ej. 10"
-                                onChangeText={(t) => cambiarConsumoEstacion(est.numero, Number(t) || 0)}
+                                placeholderTextColor={TOKENS.placeholder}
+                                onCambio={(n) => cambiarConsumoEstacion(est.numero, n ?? 0)}
                               />
                             </View>
                             <View style={styles.columnaInput}>
                               <Text style={styles.campoEtiqueta}>Repuesto (gramos):</Text>
-                              <TextInput
+                              <CampoDecimal
                                 testID={`input-repuesto-estacion-${est.numero}`}
                                 style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
                                 editable={!estaBloqueada}
-                                keyboardType="numeric"
-                                value={
-                                  (est.cantidadReposicion ?? est.repuestoGramos)
-                                    ? String(est.cantidadReposicion ?? est.repuestoGramos)
-                                    : ''
-                                }
+                                valor={est.cantidadReposicion ?? est.repuestoGramos}
+                                vacioComo={0}
                                 placeholder="Ej. 10"
-                                onChangeText={(t) => cambiarRepuestoEstacion(est.numero, Number(t) || 0)}
+                                placeholderTextColor={TOKENS.placeholder}
+                                onCambio={(n) => cambiarRepuestoEstacion(est.numero, n ?? 0)}
                               />
                             </View>
                           </View>
 
                           <View style={styles.panelCalculoConsumo}>
                             <Text style={styles.textoCalculoConsumo}>
-                              🍽️ Consumo: <Text style={{ fontWeight: '800' }}>{est.consumoGramos ?? 0} g</Text> ({est.porcentajeConsumo ?? 0}%)
+                              Consumo: <Text style={{ fontWeight: '800' }}>{est.consumoGramos ?? 0} g</Text> ({est.porcentajeConsumo ?? 0}%)
                               {'  '}|{'  '}
-                              🔄 Reposición: <Text style={{ fontWeight: '800' }}>{est.cantidadReposicion ?? est.repuestoGramos ?? 0} g</Text>
+                              Reposición: <Text style={{ fontWeight: '800' }}>{est.cantidadReposicion ?? est.repuestoGramos ?? 0} g</Text>
                             </Text>
                           </View>
                         </View>
@@ -1854,7 +1934,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                   ) : (
                     <View style={styles.bannerPrimeraVisitaEstacion}>
                       <Text style={styles.bannerPrimeraVisitaEstacionTexto}>
-                        🌱 Instalación Inicial: Cebo instalado al 100%. No se evalúa consumo.
+                        Instalación inicial: cebo instalado al 100%. No se evalúa consumo.
                       </Text>
                     </View>
                   )}
@@ -1867,11 +1947,11 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                     <View style={{ marginTop: 6 }}>
                       <Text style={styles.campoEtiqueta}>
                         {est.estadoFisico === 'MALAS_CONDICIONES'
-                          ? '⚠️ Detalle del daño físico (Requerido):'
+                          ? 'Detalle del daño físico (requerido):'
                           : est.estado === 'SIN_ACCESO'
-                            ? 'Motivo de falta de acceso (Requerido):'
+                            ? 'Motivo de falta de acceso (requerido):'
                             : est.estado === 'EXTRAVIADA'
-                              ? 'Detalle de extravío (Requerido):'
+                              ? 'Detalle de extravío (requerido):'
                               : 'Observación:'}
                       </Text>
                       <TextInput
@@ -1879,6 +1959,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                         editable={!estaBloqueada}
                         value={est.observaciones || ''}
                         placeholder="Indique motivo o detalle del daño..."
+                        placeholderTextColor={TOKENS.placeholder}
                         onChangeText={(t) => cambiarNotaEstacion(est.numero, t)}
                       />
                     </View>
@@ -1901,48 +1982,61 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               actualizarCampoActa((prev) => ({ ...prev, fotos: fotosActualizadas }))
             }
           />
-
-          <View style={{ height: 150 }} />
         </ScrollView>
-      </KeyboardAvoidingView>
 
-      {/* Barra de Acciones Fijas Inferiores (§8.2) */}
-      <View style={styles.barraAccionesFija}>
-        {intentoFinalizar && faltantes.length > 0 && !estaBloqueada ? (
-          <TouchableOpacity testID="tira-faltantes" style={styles.tiraFaltantes} onPress={irAlSiguienteFaltante}>
-            <Text style={styles.tiraFaltantesTexto}>
-              {faltantes.length === 1 ? 'Falta 1 dato' : `Faltan ${faltantes.length} datos`} · Ir al siguiente ›
+        {/* Barra de Acciones Fijas Inferiores (§8.2) */}
+        <View style={styles.barraAccionesFija}>
+          {intentoFinalizar && faltantes.length > 0 && !estaBloqueada ? (
+            <TouchableOpacity
+              testID="tira-faltantes"
+              style={styles.tiraFaltantes}
+              onPress={irAlSiguienteFaltante}
+              accessibilityRole="button"
+              accessibilityLabel="Ir al siguiente dato pendiente"
+            >
+              <Text style={styles.tiraFaltantesTexto}>
+                {faltantes.length === 1 ? 'Falta 1 dato' : `Faltan ${faltantes.length} datos`} · Ir al siguiente ›
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+          {mensajeGuardado && !estaBloqueada ? (
+            <Text
+              testID="confirmacion-borrador-guardado"
+              style={styles.confirmacionGuardadoTexto}
+              accessibilityLiveRegion="polite"
+            >
+              {mensajeGuardado}
             </Text>
-          </TouchableOpacity>
-        ) : null}
-        {estaBloqueada ? (
-          <View testID="banner-barra-bloqueada" style={styles.bannerBarraBloqueada}>
-            <Text style={styles.textoBarraBloqueada}>
-              🔒 Servicio enviado a revisión: solo lectura
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.botonesBarraContenedor}>
-            <Button
-              testID="boton-guardar-borrador"
-              titulo="Guardar Borrador"
-              onPress={handleGuardarBorradorManual}
-              variante="secundario"
-              deshabilitado={guardando || finalizado}
-              style={styles.botonBarra}
-            />
-            <Button
-              testID="boton-finalizar-drt"
-              titulo="Finalizar y Encolar"
-              onPress={handleFinalizarServicio}
-              variante="primario"
-              deshabilitado={guardando || finalizado}
-              cargando={guardando}
-              style={styles.botonBarra}
-            />
-          </View>
-        )}
-      </View>
+          ) : null}
+          {estaBloqueada ? (
+            <View testID="banner-barra-bloqueada" style={styles.bannerBarraBloqueada}>
+              <Text style={styles.textoBarraBloqueada}>
+                Inspección enviada a revisión — solo lectura
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.botonesBarraContenedor}>
+              <Button
+                testID="boton-guardar-borrador"
+                titulo="Guardar borrador"
+                onPress={handleGuardarBorradorManual}
+                variante="secundario"
+                deshabilitado={guardando || finalizado}
+                style={styles.botonBarra}
+              />
+              <Button
+                testID="boton-finalizar-drt"
+                titulo="Finalizar servicio"
+                onPress={handleFinalizarServicio}
+                variante="primario"
+                deshabilitado={guardando || finalizado}
+                cargando={guardando}
+                style={styles.botonBarra}
+              />
+            </View>
+          )}
+        </View>
+      </KeyboardAvoidingView>
 
       {/* Modal de Firma en Pantalla (§13, GAF-36) */}
       <FirmaPadModal
@@ -1961,140 +2055,110 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0f172a',
+    backgroundColor: TOKENS.marca,
   },
   cabeceraBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: TOKENS.esp.md,
     backgroundColor: TOKENS.marca,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: TOKENS.esp.lg,
+    paddingVertical: TOKENS.esp.sm,
   },
   botonVolver: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    borderRadius: TOKENS.radiusSm,
+    minHeight: TOKENS.toque,
+    paddingHorizontal: TOKENS.esp.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: TOKENS.marcaBorde,
+    borderRadius: TOKENS.radius,
   },
   textoBotonVolver: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
+    color: TOKENS.marcaInk,
+    fontSize: TOKENS.fs.cuerpo,
+    fontWeight: '700',
   },
   cabeceraCentro: {
-    alignItems: 'center',
+    flex: 1,
+    alignItems: 'flex-start',
   },
   cabeceraTitulo: {
-    fontSize: 14,
-    fontWeight: '900',
-    color: '#ffffff',
-    letterSpacing: 1,
+    fontSize: TOKENS.fs.destacado,
+    fontWeight: '800',
+    color: TOKENS.marcaInk,
   },
   cabeceraSubtitulo: {
-    fontSize: 10,
-    color: 'rgba(255, 255, 255, 0.8)',
-  },
-  badgeOffline: {
-    backgroundColor: '#16a34a',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-  },
-  badgeOfflineTexto: {
-    color: '#ffffff',
-    fontSize: 9,
-    fontWeight: '800',
+    fontSize: TOKENS.fs.etiqueta,
+    color: TOKENS.marcaInkSoft,
   },
   scroll: {
     flex: 1,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: TOKENS.bg,
   },
   scrollContenido: {
-    padding: 16,
-    gap: 14,
-  },
-  alertaGuardado: {
-    backgroundColor: '#dcfce7',
-    borderColor: '#86efac',
-    borderWidth: 1,
-    padding: 10,
-    borderRadius: TOKENS.radiusSm,
-  },
-  alertaGuardadoTexto: {
-    color: '#15803d',
-    fontSize: 12,
-    fontWeight: '700',
+    padding: TOKENS.esp.lg,
+    gap: TOKENS.esp.md,
   },
   alertaError: {
-    marginBottom: 4,
-  },
-  seccionCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: TOKENS.radiusSm,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  seccionTitulo: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: TOKENS.ink,
-    letterSpacing: 0.5,
-    marginBottom: 10,
-    textTransform: 'uppercase',
+    marginBottom: TOKENS.esp.xs,
   },
   subseccionTitulo: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
-    color: '#334155',
-    marginTop: 8,
-    marginBottom: 4,
+    color: TOKENS.ink,
+    marginTop: TOKENS.esp.sm,
+    marginBottom: TOKENS.esp.xs,
   },
   instruccionTexto: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.inkSoft,
-    marginBottom: 8,
+    marginBottom: TOKENS.esp.sm,
   },
   campoEtiqueta: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '700',
-    color: '#475569',
-    marginBottom: 4,
-    marginTop: 6,
+    color: TOKENS.inkSoft,
+    marginBottom: TOKENS.esp.xs,
+    marginTop: TOKENS.esp.sm,
+  },
+  pistaCampo: {
+    fontSize: TOKENS.fs.nota,
+    color: TOKENS.inkFaint,
+    marginTop: TOKENS.esp.xs,
+    marginBottom: TOKENS.esp.sm,
   },
   inputTexto: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: TOKENS.panelRaised,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: TOKENS.radiusSm,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 12,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radius,
+    paddingHorizontal: TOKENS.esp.md,
+    paddingVertical: TOKENS.esp.sm,
+    minHeight: TOKENS.toque,
+    fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.ink,
   },
   inputBloqueado: {
-    backgroundColor: '#e2e8f0',
-    color: '#64748b',
+    backgroundColor: TOKENS.panel,
+    color: TOKENS.inkFaint,
   },
   controlBloqueado: {
     opacity: 0.55,
   },
   inputArea: {
-    minHeight: 60,
+    minHeight: 72,
     textAlignVertical: 'top',
   },
   filaInputs: {
     flexDirection: 'row',
-    gap: 10,
+    gap: TOKENS.esp.sm,
   },
   columnaInput: {
     flex: 1,
   },
   filaTresInputs: {
     flexDirection: 'row',
-    gap: 8,
+    gap: TOKENS.esp.sm,
   },
   columnaTres: {
     flex: 1,
@@ -2102,268 +2166,266 @@ const styles = StyleSheet.create({
   chipsContenedor: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 4,
-    marginBottom: 6,
+    gap: TOKENS.esp.sm,
+    marginTop: TOKENS.esp.xs,
+    marginBottom: TOKENS.esp.sm,
   },
   chip: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: TOKENS.radiusSm,
+    minHeight: TOKENS.toque,
+    paddingVertical: TOKENS.esp.sm,
+    paddingHorizontal: TOKENS.esp.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: TOKENS.radius,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    backgroundColor: '#f8fafc',
+    borderColor: TOKENS.ruleStrong,
+    backgroundColor: TOKENS.panelRaised,
   },
   chipActivo: {
     backgroundColor: TOKENS.marca,
     borderColor: TOKENS.marca,
   },
   chipTexto: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
-    color: '#334155',
+    color: TOKENS.ink,
   },
   chipTextoActivo: {
-    color: '#ffffff',
+    color: TOKENS.sobreColor,
   },
   botonAutoSuma: {
-    backgroundColor: '#f0fdf4',
-    borderColor: '#86efac',
+    minHeight: TOKENS.toque,
+    backgroundColor: TOKENS.verdeInk,
+    borderColor: TOKENS.verde,
     borderWidth: 1,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    borderRadius: TOKENS.radiusSm,
-    marginTop: 8,
+    paddingVertical: TOKENS.esp.sm,
+    paddingHorizontal: TOKENS.esp.md,
+    borderRadius: TOKENS.radius,
+    marginTop: TOKENS.esp.sm,
+    justifyContent: 'center',
     alignItems: 'center',
   },
   textoAutoSuma: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
-    color: '#15803d',
-  },
-  cabeceraPlanilla: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  grupoBotonesAgregar: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  botonAgregarEstacion: {
-    backgroundColor: '#0284c7',
-    paddingVertical: 5,
-    paddingHorizontal: 8,
-    borderRadius: 4,
-  },
-  textoBotonAgregar: {
-    color: '#ffffff',
-    fontSize: 10,
-    fontWeight: '800',
+    color: TOKENS.verde,
   },
   panelMetricasPlanilla: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: TOKENS.panelRaised,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    padding: 8,
-    borderRadius: 4,
-    marginBottom: 10,
+    borderColor: TOKENS.rule,
+    padding: TOKENS.esp.sm,
+    borderRadius: TOKENS.radius,
+    marginBottom: TOKENS.esp.sm,
   },
   metricasPlanillaTexto: {
-    fontSize: 11,
-    color: '#334155',
+    fontSize: TOKENS.fs.etiqueta,
+    color: TOKENS.inkSoft,
   },
   metricaNegrita: {
     fontWeight: '800',
+    color: TOKENS.ink,
   },
   filaEstacionCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: TOKENS.panelRaised,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: TOKENS.radiusSm,
-    padding: 10,
-    marginBottom: 8,
+    borderColor: TOKENS.rule,
+    borderRadius: TOKENS.radius,
+    padding: TOKENS.esp.md,
+    marginBottom: TOKENS.esp.sm,
   },
   estacionHeader: {
+    minHeight: TOKENS.toque,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: TOKENS.esp.xs,
   },
   estacionNumero: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
     color: TOKENS.ink,
   },
   badgeEstado: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
+    paddingHorizontal: TOKENS.esp.sm,
+    paddingVertical: TOKENS.esp.xs,
+    borderRadius: TOKENS.radius,
   },
   badgeEstadoTexto: {
-    color: '#ffffff',
-    fontSize: 9,
+    color: TOKENS.sobreColor,
+    fontSize: TOKENS.fs.nota,
     fontWeight: '800',
   },
   chipsContenedorCompacto: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 4,
-    marginBottom: 6,
+    gap: TOKENS.esp.sm,
+    marginBottom: TOKENS.esp.sm,
   },
   chipCompacto: {
-    paddingVertical: 4,
-    paddingHorizontal: 6,
-    borderRadius: 4,
+    minHeight: TOKENS.toque,
+    paddingVertical: TOKENS.esp.sm,
+    paddingHorizontal: TOKENS.esp.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: TOKENS.radius,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    backgroundColor: '#f8fafc',
+    borderColor: TOKENS.ruleStrong,
+    backgroundColor: TOKENS.panelRaised,
   },
   chipCompactoTexto: {
-    fontSize: 10,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
-    color: '#475569',
+    color: TOKENS.ink,
   },
   chipCompactoTextoActivo: {
-    color: '#ffffff',
+    color: TOKENS.sobreColor,
   },
   chipCompactoActivoVerde: {
-    backgroundColor: '#16a34a',
-    borderColor: '#16a34a',
+    backgroundColor: TOKENS.verde,
+    borderColor: TOKENS.verde,
   },
   chipCompactoActivoNaranja: {
-    backgroundColor: '#ea580c',
-    borderColor: '#ea580c',
+    backgroundColor: TOKENS.naranja,
+    borderColor: TOKENS.naranja,
   },
   contenedorPrimeraVisita: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: TOKENS.panel,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 6,
-    padding: 10,
-    marginBottom: 10,
-    gap: 8,
+    borderColor: TOKENS.rule,
+    borderRadius: TOKENS.radiusMd,
+    padding: TOKENS.esp.md,
+    marginBottom: TOKENS.esp.sm,
+    gap: TOKENS.esp.sm,
   },
   filaPrimeraVisita: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: TOKENS.esp.sm,
   },
   etiquetaPrimeraVisita: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '800',
-    color: '#1e293b',
+    color: TOKENS.ink,
   },
   bannerPrimeraVisita: {
-    backgroundColor: '#ecfdf5',
-    borderColor: '#a7f3d0',
+    backgroundColor: TOKENS.verdeInk,
+    borderColor: TOKENS.verde,
     borderWidth: 1,
-    borderRadius: 4,
-    padding: 8,
+    borderRadius: TOKENS.radius,
+    padding: TOKENS.esp.sm,
   },
   bannerPrimeraVisitaTexto: {
-    fontSize: 11,
-    color: '#065f46',
+    fontSize: TOKENS.fs.etiqueta,
+    color: TOKENS.verde,
     fontWeight: '600',
   },
   botonCopiarCebo: {
-    backgroundColor: '#eff6ff',
-    borderColor: '#93c5fd',
+    minHeight: TOKENS.toque,
+    backgroundColor: TOKENS.infoInk,
+    borderColor: TOKENS.info,
     borderWidth: 1,
-    borderRadius: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
+    borderRadius: TOKENS.radius,
+    paddingVertical: TOKENS.esp.sm,
+    paddingHorizontal: TOKENS.esp.md,
+    justifyContent: 'center',
     alignItems: 'center',
   },
   textoBotonCopiarCebo: {
-    fontSize: 11,
-    color: '#1d4ed8',
+    fontSize: TOKENS.fs.cuerpo,
+    color: TOKENS.info,
     fontWeight: '800',
   },
   contenedorConsumo: {
-    marginTop: 4,
+    marginTop: TOKENS.esp.xs,
   },
   seccionPorcentaje: {
-    backgroundColor: '#fff7ed',
+    backgroundColor: TOKENS.naranjaInk,
     borderWidth: 1,
-    borderColor: '#fed7aa',
-    borderRadius: 4,
-    padding: 8,
-    marginTop: 6,
+    borderColor: TOKENS.naranja,
+    borderRadius: TOKENS.radius,
+    padding: TOKENS.esp.sm,
+    marginTop: TOKENS.esp.sm,
   },
   panelCalculoConsumo: {
-    backgroundColor: '#ffffff',
-    borderRadius: 4,
-    padding: 6,
+    backgroundColor: TOKENS.panelRaised,
+    borderRadius: TOKENS.radius,
+    padding: TOKENS.esp.sm,
     borderWidth: 1,
-    borderColor: '#fed7aa',
-    marginTop: 4,
+    borderColor: TOKENS.naranja,
+    marginTop: TOKENS.esp.xs,
   },
   textoCalculoConsumo: {
-    fontSize: 11,
-    color: '#9a3412',
+    fontSize: TOKENS.fs.etiqueta,
+    color: TOKENS.naranja,
   },
   bannerPrimeraVisitaEstacion: {
-    backgroundColor: '#ecfdf5',
+    backgroundColor: TOKENS.verdeInk,
     borderWidth: 1,
-    borderColor: '#d1fae5',
-    borderRadius: 4,
-    padding: 6,
-    marginTop: 6,
+    borderColor: TOKENS.verde,
+    borderRadius: TOKENS.radius,
+    padding: TOKENS.esp.sm,
+    marginTop: TOKENS.esp.sm,
   },
   bannerPrimeraVisitaEstacionTexto: {
-    fontSize: 11,
-    color: '#047857',
+    fontSize: TOKENS.fs.etiqueta,
+    color: TOKENS.verde,
     fontWeight: '600',
   },
   barraAccionesFija: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: '#ffffff',
+    backgroundColor: TOKENS.panelRaised,
     borderTopWidth: 1,
-    borderColor: '#e2e8f0',
-    padding: 12,
+    borderColor: TOKENS.ruleStrong,
+    padding: TOKENS.esp.md,
     flexDirection: 'column',
-    gap: 8,
-    shadowColor: '#000000',
+    gap: TOKENS.esp.sm,
+    shadowColor: TOKENS.ink,
     shadowOffset: { width: 0, height: -2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
     elevation: 8,
   },
-  listaFaltantes: { marginBottom: 8 },
-  textoErrorCampo: { color: TOKENS.rojo, fontSize: 12, fontWeight: '600', marginTop: 2 },
+  confirmacionGuardadoTexto: {
+    fontSize: TOKENS.fs.etiqueta,
+    fontWeight: '700',
+    color: TOKENS.verde,
+    textAlign: 'center',
+  },
+  listaFaltantes: { marginBottom: TOKENS.esp.sm },
+  textoErrorCampo: { color: TOKENS.rojo, fontSize: TOKENS.fs.etiqueta, fontWeight: '600', marginTop: TOKENS.esp.xs },
   inputConError: { borderColor: TOKENS.rojo, borderWidth: 2 },
   panelAgregarEstaciones: {
     backgroundColor: TOKENS.panel,
     borderWidth: 1,
     borderColor: TOKENS.rule,
     borderRadius: TOKENS.radius,
-    padding: 10,
-    marginBottom: 10,
+    padding: TOKENS.esp.md,
+    marginBottom: TOKENS.esp.sm,
   },
-  agregarEstacionesTitulo: { fontSize: 13, fontWeight: '700', color: TOKENS.ink, marginBottom: 6 },
-  agregarEstacionesFila: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+  agregarEstacionesTitulo: {
+    fontSize: TOKENS.fs.etiqueta,
+    fontWeight: '700',
+    color: TOKENS.ink,
+    marginBottom: TOKENS.esp.sm,
+  },
+  agregarEstacionesFila: { flexDirection: 'row', gap: TOKENS.esp.sm, marginBottom: TOKENS.esp.sm },
   botonAgregarEstacionGrande: {
-    minHeight: 48,
+    minHeight: TOKENS.toque,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: TOKENS.marca,
     borderRadius: TOKENS.radius,
   },
-  textoBotonAgregarGrande: { color: TOKENS.marcaInk, fontWeight: '800', fontSize: 15 },
-  estacionFlecha: { fontSize: 12, color: TOKENS.inkSoft, marginLeft: 6 },
+  textoBotonAgregarGrande: { color: TOKENS.marcaInk, fontWeight: '800', fontSize: TOKENS.fs.cuerpo },
+  estacionFlecha: { fontSize: TOKENS.fs.nota, color: TOKENS.inkSoft, marginLeft: TOKENS.esp.sm },
   estacionOculta: { display: 'none' },
-  tagEstacionOk: { color: TOKENS.verde, fontSize: 12, fontWeight: '700', marginBottom: 4 },
-  tagEstacionPendiente: { color: TOKENS.naranja, fontSize: 12, fontWeight: '700', marginBottom: 4 },
+  tagEstacionOk: { color: TOKENS.verde, fontSize: TOKENS.fs.nota, fontWeight: '700', marginBottom: TOKENS.esp.xs },
+  tagEstacionPendiente: { color: TOKENS.naranja, fontSize: TOKENS.fs.nota, fontWeight: '700', marginBottom: TOKENS.esp.xs },
   tiraFaltantes: {
     alignSelf: 'stretch',
-    minHeight: 40,
+    minHeight: TOKENS.toque,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: TOKENS.rojoInk,
@@ -2371,112 +2433,115 @@ const styles = StyleSheet.create({
     borderColor: TOKENS.rojo,
     borderRadius: TOKENS.radius,
   },
-  tiraFaltantesTexto: { color: TOKENS.rojo, fontWeight: '800', fontSize: 13 },
+  tiraFaltantesTexto: { color: TOKENS.rojo, fontWeight: '800', fontSize: TOKENS.fs.etiqueta },
   botonBarra: {
     flex: 1,
+    minHeight: TOKENS.toquePrincipal,
+    height: TOKENS.toquePrincipal,
   },
   botonesBarraContenedor: {
     alignSelf: 'stretch',
     flexDirection: 'row',
-    gap: 10,
+    gap: TOKENS.esp.sm,
   },
   contenedorEstadoFirma: {
-    marginTop: 10,
-    gap: 8,
+    marginTop: TOKENS.esp.sm,
+    gap: TOKENS.esp.sm,
   },
   bannerFirmaAusente: {
-    backgroundColor: '#fef3c7',
+    backgroundColor: TOKENS.amarilloInk,
     borderWidth: 1,
-    borderColor: '#fcd34d',
-    borderRadius: 6,
-    padding: 10,
+    borderColor: TOKENS.amarillo,
+    borderRadius: TOKENS.radiusMd,
+    padding: TOKENS.esp.md,
   },
   textoFirmaAusente: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '700',
-    color: '#92400e',
+    color: TOKENS.amarillo,
   },
   bannerFirmaExitosa: {
-    backgroundColor: '#ecfdf5',
+    backgroundColor: TOKENS.verdeInk,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
-    borderRadius: 6,
-    padding: 10,
+    borderColor: TOKENS.verde,
+    borderRadius: TOKENS.radiusMd,
+    padding: TOKENS.esp.md,
   },
   textoFirmaExitosa: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '700',
-    color: '#065f46',
+    color: TOKENS.verde,
   },
   bannerFirmaPendiente: {
-    backgroundColor: '#f1f5f9',
+    backgroundColor: TOKENS.panel,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 6,
-    padding: 10,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radiusMd,
+    padding: TOKENS.esp.md,
   },
   textoFirmaPendiente: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '700',
-    color: '#64748b',
+    color: TOKENS.inkSoft,
   },
   botonAbrirFirma: {
-    backgroundColor: '#2563eb',
-    borderRadius: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+    minHeight: TOKENS.toque,
+    backgroundColor: TOKENS.info,
+    borderRadius: TOKENS.radiusMd,
+    paddingVertical: TOKENS.esp.md,
+    paddingHorizontal: TOKENS.esp.lg,
+    justifyContent: 'center',
     alignItems: 'center',
   },
   textoBotonAbrirFirma: {
-    color: '#ffffff',
-    fontSize: 12,
+    color: TOKENS.sobreColor,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
   },
   alertaBloqueo: {
-    backgroundColor: '#fef2f2',
+    backgroundColor: TOKENS.rojoInk,
     borderWidth: 1,
-    borderColor: '#fca5a5',
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 8,
+    borderColor: TOKENS.rojo,
+    borderRadius: TOKENS.radiusMd,
+    padding: TOKENS.esp.md,
+    marginBottom: TOKENS.esp.sm,
   },
   alertaBloqueoTitulo: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '900',
-    color: '#991b1b',
-    marginBottom: 4,
+    color: TOKENS.rojo,
+    marginBottom: TOKENS.esp.xs,
   },
   alertaBloqueoTexto: {
-    fontSize: 11,
-    color: '#7f1d1d',
-    lineHeight: 16,
+    fontSize: TOKENS.fs.etiqueta,
+    color: TOKENS.rojoBorde,
+    lineHeight: 19,
   },
   bannerBorradorInfo: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: TOKENS.panel,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    marginBottom: 6,
+    borderColor: TOKENS.rule,
+    borderRadius: TOKENS.radiusMd,
+    paddingVertical: TOKENS.esp.sm,
+    paddingHorizontal: TOKENS.esp.md,
+    marginBottom: TOKENS.esp.xs,
   },
   textoBorradorInfo: {
-    fontSize: 11,
-    color: '#475569',
+    fontSize: TOKENS.fs.etiqueta,
+    color: TOKENS.inkSoft,
     fontWeight: '700',
   },
   bannerBarraBloqueada: {
-    flex: 1,
-    backgroundColor: '#f1f5f9',
-    borderColor: '#cbd5e1',
+    backgroundColor: TOKENS.panel,
+    borderColor: TOKENS.ruleStrong,
     borderWidth: 1,
-    borderRadius: 6,
-    paddingVertical: 12,
+    borderRadius: TOKENS.radiusMd,
+    paddingVertical: TOKENS.esp.md,
     alignItems: 'center',
   },
   textoBarraBloqueada: {
-    fontSize: 12,
-    color: '#64748b',
+    fontSize: TOKENS.fs.etiqueta,
+    color: TOKENS.inkSoft,
     fontWeight: '800',
   },
 });

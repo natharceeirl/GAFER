@@ -51,7 +51,8 @@ export const AlertBanner: React.FC<AlertBannerProps> = ({
             onPress={onCerrar}
             style={styles.botonCerrar}
             accessibilityRole="button"
-            accessibilityLabel="Cerrar alerta"
+            accessibilityLabel="Cerrar aviso"
+            hitSlop={TOKENS.hitSlop}
           >
             <Text style={[styles.textoCerrar, estilos.texto]}>✕</Text>
           </TouchableOpacity>
@@ -71,8 +72,8 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   textoBase: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: TOKENS.fs.cuerpo,
+    lineHeight: 20,
     fontWeight: '600',
   },
   filaContenido: {
@@ -85,10 +86,13 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   botonCerrar: {
-    padding: 4,
+    minWidth: TOKENS.toque,
+    minHeight: TOKENS.toque,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   textoCerrar: {
-    fontSize: 13,
+    fontSize: TOKENS.fs.destacado,
     fontWeight: '800',
   },
   contenedorError: {

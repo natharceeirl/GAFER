@@ -223,7 +223,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
 
     expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
     const botonesConfirmacion = rnTools.alertMock.mock.calls[0][2] as AlertButtonLike[];
-    const botonConfirmar = botonesConfirmacion.find((b) => b.text === 'Concluir y Encolar');
+    const botonConfirmar = botonesConfirmacion.find((b) => b.text === 'Finalizar servicio');
     expect(botonConfirmar?.onPress).toBeDefined();
 
     await botonConfirmar!.onPress!();
@@ -231,7 +231,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
 
     // Confirmar que se mostró el Alert de éxito pero el usuario aún NO pulsó OK
     expect(rnTools.alertMock).toHaveBeenCalledTimes(2);
-    expect(rnTools.alertMock.mock.calls[1][0]).toBe('Servicio Registrado con Éxito');
+    expect(rnTools.alertMock.mock.calls[1][0]).toBe('Servicio finalizado');
     expect(useBorradorStore.getState().borrador).toBeNull();
     expect(
       await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID),
@@ -316,7 +316,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await (botonFinalizar.props.onPress as () => Promise<void>)();
 
     expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
-    expect(rnTools.alertMock.mock.calls[0][0]).toBe('Sesión de Técnico Requerida');
+    expect(rnTools.alertMock.mock.calls[0][0]).toBe('Sesión de técnico requerida');
 
     const outbox = new OutboxQueue();
     await outbox.inicializar();
@@ -342,10 +342,10 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await (botonFinalizar.props.onPress as () => Promise<void>)();
 
     expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
-    expect(rnTools.alertMock.mock.calls[0][0]).toBe('Finalizar y Encolar Servicio');
+    expect(rnTools.alertMock.mock.calls[0][0]).toBe('Finalizar servicio');
 
     const botones = rnTools.alertMock.mock.calls[0][2] as AlertButtonLike[];
-    await botones.find((b) => b.text === 'Concluir y Encolar')!.onPress!();
+    await botones.find((b) => b.text === 'Finalizar servicio')!.onPress!();
     await flushMicrotasks();
 
     const outbox = new OutboxQueue();
@@ -389,7 +389,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     // Finalizar y comprobar payload sincronizado
     await (testRuntime.getByTestId('boton-finalizar-drt').props.onPress as () => Promise<void>)();
     const botones = rnTools.alertMock.mock.calls[0][2] as AlertButtonLike[];
-    await botones.find((b) => b.text === 'Concluir y Encolar')!.onPress!();
+    await botones.find((b) => b.text === 'Finalizar servicio')!.onPress!();
     await flushMicrotasks();
 
     const outbox = new OutboxQueue();
@@ -585,7 +585,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await completarConformidadCliente();
     await (testRuntime.getByTestId('boton-finalizar-drt').props.onPress as () => Promise<void>)();
     const botones = rnTools.alertMock.mock.calls.at(-1)![2] as AlertButtonLike[];
-    await botones.find((b) => b.text === 'Concluir y Encolar')!.onPress!();
+    await botones.find((b) => b.text === 'Finalizar servicio')!.onPress!();
     await flushMicrotasks();
 
     const outbox = new OutboxQueue();
@@ -719,5 +719,71 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     // Cerrar una sección no borra lo que tiene dentro.
     (testRuntime.getByTestId('seccion-1-cabecera').props.onPress as () => void)();
     expect(testRuntime.getByTestId('selector-fecha-valor')).toBeDefined();
+  });
+
+  it('guardar borrador manualmente muestra confirmación en línea sin abrir Alert bloqueante (Fase A)', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+
+    expect(rnTools.alertMock).not.toHaveBeenCalled();
+    const confirmacion = testRuntime.getByTestId('confirmacion-borrador-guardado');
+    expect(confirmacion.props.accessibilityLiveRegion).toBe('polite');
+    expect(testRuntime.getTextContent(confirmacion)).toMatch(/^Borrador guardado · \d{2}:\d{2}$/);
+    expect(testRuntime.getByTestId('barra-sincronizacion')).toBeDefined();
+  });
+
+  it('acepta coma decimal ("12,5") en gramos de estación y la guarda como 12.5 con teclado decimal-pad (Fase A)', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+    const inputBase = testRuntime.getByTestId('input-gramos-base-estacion-1');
+    expect(inputBase.props.keyboardType).toBe('decimal-pad');
+    (inputBase.props.onChangeText as (t: string) => void)('12,5');
+
+    (testRuntime.getByTestId('chip-estacion-1-CON_CONSUMO').props.onPress as () => void)();
+
+    const inputConsumo = testRuntime.getByTestId('input-consumo-estacion-1');
+    expect(inputConsumo.props.keyboardType).toBe('decimal-pad');
+    (inputConsumo.props.onChangeText as (t: string) => void)('12,5');
+
+    const inputRepuesto = testRuntime.getByTestId('input-repuesto-estacion-1');
+    expect(inputRepuesto.props.keyboardType).toBe('decimal-pad');
+    (inputRepuesto.props.onChangeText as (t: string) => void)('12,5');
+
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+
+    const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].cantidadGramos).toBe(12.5);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].consumoGramos).toBe(12.5);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].repuestoGramos).toBe(12.5);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].cantidadReposicion).toBe(12.5);
+  });
+
+  it('al teclear "12," la coma no desaparece y se puede completar "12,5"; borrar deja el campo vacío', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+    const teclear = (t: string) =>
+      (testRuntime.getByTestId('input-gramos-base-estacion-1').props.onChangeText as (t: string) => void)(t);
+    const valor = () => testRuntime.getByTestId('input-gramos-base-estacion-1').props.value;
+
+    teclear('1');
+    teclear('12');
+    teclear('12,');
+    expect(valor()).toBe('12,');
+    teclear('12,5');
+    expect(valor()).toBe('12,5');
+    teclear('');
+    expect(valor()).toBe('');
+
+    teclear('0,5');
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    expect(enDisco?.datosDrt?.planillaEstaciones[0].cantidadGramos).toBe(0.5);
   });
 });

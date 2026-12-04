@@ -10,6 +10,61 @@ export interface DescripcionSincronizacion {
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
+export interface ResumenSincronizacion {
+  texto: string;
+  tono: TonoSincronizacion;
+}
+
+/**
+ * Estado global de envío para la barra fija de la app (auditoría UX, Fase A): el técnico debe saber siempre si
+ * lo registrado ya llegó al servidor o sigue guardado solo en el teléfono. Sin señal no es un error: es la
+ * condición normal de trabajo, así que se informa en tono de espera.
+ */
+export function resumirSincronizacion(entrada: {
+  sincronizando: boolean;
+  colaEnvioPendiente: boolean;
+  ultimaPasada: string | null;
+  resultados: Record<string, ResultadoSincronizacionServicio>;
+}): ResumenSincronizacion {
+  if (entrada.sincronizando) return { tono: 'espera', texto: 'Enviando datos al servidor…' };
+
+  const resultados = Object.values(entrada.resultados);
+  // Con la sesión vencida no se envía nada hasta volver a iniciar sesión: nunca se dice "Todo enviado".
+  if (resultados.some((r) => r.estado === 'SESION_VENCIDA')) {
+    return { tono: 'error', texto: MENSAJE_SESION_VENCIDA };
+  }
+  const rechazados = resultados.filter(
+    (r) => r.estado === 'CIERRE_DENEGADO' || r.estado === 'INSPECCION_CERRADA',
+  ).length;
+  if (rechazados > 0) {
+    return {
+      tono: 'error',
+      texto: `El servidor no aceptó ${plural(rechazados, 'servicio', 'servicios')}. Revise el aviso en la agenda.`,
+    };
+  }
+
+  const conProblema = Object.values(entrada.resultados).filter(
+    (r) => r.estado === 'ERROR' || r.estado === 'ARCHIVOS_PENDIENTES',
+  ).length;
+
+  if (conProblema > 0) {
+    return {
+      tono: 'espera',
+      texto: `Sin enviar: ${plural(conProblema, 'servicio', 'servicios')}. Está guardado en el teléfono y se envía solo con señal.`,
+    };
+  }
+  if (entrada.colaEnvioPendiente) {
+    return { tono: 'espera', texto: 'Guardado en el teléfono. Se envía solo con señal.' };
+  }
+  if (entrada.ultimaPasada) {
+    const hora = new Date(entrada.ultimaPasada);
+    const hh = String(hora.getHours()).padStart(2, '0');
+    const mm = String(hora.getMinutes()).padStart(2, '0');
+    return { tono: 'ok', texto: `Todo enviado · ${hh}:${mm}` };
+  }
+  return { tono: 'espera', texto: 'Aún no se conecta con el servidor.' };
+}
+
 /**
  * Lo que el técnico necesita saber de un servicio tras la última pasada de sincronización (GAF-111): si llegó al
  * servidor, si faltan archivos, si el servicio se cerró y cómo quedó el Mapa Murino. null si no hay nada que decir.

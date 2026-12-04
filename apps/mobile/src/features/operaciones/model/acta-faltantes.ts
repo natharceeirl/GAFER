@@ -68,7 +68,24 @@ interface IncidenciaZod {
   code: string;
 }
 
-function mensajeClaro(i: IncidenciaZod, eleccion?: boolean): string {
+function valorEnRuta(acta: unknown, path: (string | number)[]): unknown {
+  let actual: unknown = acta;
+  for (const clave of path) {
+    if (actual === null || typeof actual !== 'object') return undefined;
+    actual = (actual as Record<string | number, unknown>)[clave];
+  }
+  return actual;
+}
+
+function mensajeClaro(i: IncidenciaZod, eleccion?: boolean, valor?: unknown): string {
+  // Hora y fecha: se evita el jargon de formato; el usuario las elige con el selector.
+  const esHora = /HH:mm/.test(i.message);
+  const esFecha = /AAAA-MM-DD/.test(i.message);
+  if (esHora || esFecha) {
+    const vacio = valor === undefined || valor === null || (typeof valor === 'string' && valor.trim() === '');
+    if (vacio) return 'Falta completar';
+    return esHora ? 'Elija la hora con el selector' : 'Elija la fecha con el selector';
+  }
   // Un campo que nunca se llenó llega de zod como "Required" o "Invalid input": se dice qué hacer.
   if (i.code === 'invalid_enum_value' || i.code === 'invalid_type' || /^required$/i.test(i.message)) {
     return eleccion ? 'Falta elegir una opción' : 'Falta completar';
@@ -94,7 +111,7 @@ export function calcularFaltantes(acta: ActaServicioDrtBorrador): Faltante[] {
       // Los fallos dentro de la planilla se explican abajo, estación por estación.
       if (ruta.startsWith('planillaEstaciones.')) continue;
       const info = describirCampo(ruta);
-      agregar({ campo: ruta, seccion: info.seccion, etiqueta: info.etiqueta, mensaje: mensajeClaro(incidencia, info.eleccion) });
+      agregar({ campo: ruta, seccion: info.seccion, etiqueta: info.etiqueta, mensaje: mensajeClaro(incidencia, info.eleccion, valorEnRuta(acta, incidencia.path)) });
     }
   }
 

@@ -23,7 +23,7 @@ export interface GaleriaEvidenciasFotosProps {
   actorId?: string;
   archivosRepo?: ArchivosLocalRepository;
   capturador?: CapturadorFotosPort;
-  /** Cuando es true, impide capturar, recuperar o eliminar fotos (modo solo lectura, §8.2). */
+  /** Cuando es true, impide capturar, recuperar o eliminar fotos (modo solo lectura). */
   soloLectura?: boolean;
 }
 
@@ -133,25 +133,32 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
     }
   };
 
-  const handleEliminarFoto = async (fotoId: string) => {
+  const eliminarFoto = async (fotoId: string) => {
+    try {
+      await repo.eliminar(fotoId);
+      onFotosChange(fotosRef.current.filter((f) => f.id !== fotoId));
+    } catch {
+      Alert.alert('No se pudo eliminar', 'La foto sigue en el registro. Inténtelo de nuevo.');
+    }
+  };
+
+  const handleEliminarFoto = (fotoId: string) => {
     if (soloLectura) {
       return;
     }
-    try {
-      await repo.eliminar(fotoId);
-      onFotosChange(fotos.filter((f) => f.id !== fotoId));
-    } catch {
-      Alert.alert('Error', 'No se pudo eliminar la foto localmente.');
-    }
+    Alert.alert('¿Eliminar esta foto?', 'Se quita del registro del servicio.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Eliminar', style: 'destructive', onPress: () => void eliminarFoto(fotoId) },
+    ]);
   };
 
   return (
     <View style={styles.contenedor}>
       <View style={styles.cabecera}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.titulo}>Evidencias fotográficas</Text>
+          <Text style={styles.titulo}>Fotos de evidencia</Text>
           <Text style={styles.subtitulo}>
-            Compresión local obligatoria a un máximo de 1 MB por imagen.
+            Cada foto se reduce a 1 MB como máximo.
           </Text>
         </View>
         <View style={styles.grupoBotonesCaptura}>
@@ -160,6 +167,8 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
             style={[styles.botonCapturar, (procesando || soloLectura) && { opacity: 0.5 }]}
             onPress={() => handleCapturar('CAMARA')}
             disabled={procesando || soloLectura}
+            accessibilityRole="button"
+            accessibilityLabel="Tomar foto con la cámara"
           >
             <Text style={styles.textoBotonCapturar}>
               {procesando ? 'Procesando...' : '📷 Cámara'}
@@ -170,6 +179,8 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
             style={[styles.botonGaleria, (procesando || soloLectura) && { opacity: 0.5 }]}
             onPress={() => handleCapturar('GALERIA')}
             disabled={procesando || soloLectura}
+            accessibilityRole="button"
+            accessibilityLabel="Elegir foto de la galería"
           >
             <Text style={styles.textoBotonGaleria}>🖼️ Galería</Text>
           </TouchableOpacity>
@@ -179,7 +190,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
       {fotos.length === 0 ? (
         <View style={styles.vacioContainer}>
           <Text style={styles.vacioTexto}>
-            No hay fotografías adjuntas. Use "Cámara" o "Galería" para registrar evidencias.
+            Aún no hay fotos. Use «Cámara» o «Galería» para agregar evidencias.
           </Text>
         </View>
       ) : (
@@ -200,18 +211,18 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
                       style={[
                         styles.badgeTamano,
                         {
-                          backgroundColor: cumpleC15 ? '#f0fdf4' : '#fef2f2',
-                          borderColor: cumpleC15 ? '#86efac' : '#fca5a5',
+                          backgroundColor: cumpleC15 ? TOKENS.verdeInk : TOKENS.rojoInk,
+                          borderColor: cumpleC15 ? TOKENS.verde : TOKENS.rojo,
                         },
                       ]}
                     >
                       <Text
                         style={[
                           styles.badgeTamanoTexto,
-                          { color: cumpleC15 ? '#15803d' : '#b91c1c' },
+                          { color: cumpleC15 ? TOKENS.verde : TOKENS.rojo },
                         ]}
                       >
-                        {formatearKBytes(foto.tamanoBytes)} / máx 1 MB
+                        {formatearKBytes(foto.tamanoBytes)} de 1 MB
                       </Text>
                     </View>
                     <View
@@ -227,12 +238,12 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
                           !cumpleC15 && styles.badgeC15TextoInvalido,
                         ]}
                       >
-                        {cumpleC15 ? 'Tamaño correcto' : 'Supera 1 MB'}
+                        {cumpleC15 ? 'Tamaño válido' : 'Excede 1 MB'}
                       </Text>
                     </View>
                   </View>
                   <Text style={styles.rutaFoto} numberOfLines={1}>
-                    📁 {foto.rutaLocalRelativa}
+                    {foto.rutaLocalRelativa}
                   </Text>
                 </View>
                 <TouchableOpacity
@@ -240,6 +251,8 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
                   style={[styles.botonEliminar, soloLectura && { opacity: 0.4 }]}
                   onPress={() => handleEliminarFoto(foto.id)}
                   disabled={soloLectura}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Eliminar foto ${idx + 1}`}
                 >
                   <Text style={styles.textoEliminar}>✕</Text>
                 </TouchableOpacity>
@@ -254,11 +267,11 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
 
 const styles = StyleSheet.create({
   contenedor: {
-    backgroundColor: '#ffffff',
+    backgroundColor: TOKENS.panelRaised,
     borderRadius: TOKENS.radiusSm,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: TOKENS.rule,
     gap: 10,
   },
   cabecera: {
@@ -268,14 +281,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   titulo: {
-    fontSize: 12,
-    fontWeight: '900',
+    fontSize: TOKENS.fs.destacado,
+    fontWeight: '800',
     color: TOKENS.ink,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
   },
   subtitulo: {
-    fontSize: 10,
+    fontSize: TOKENS.fs.nota,
     color: TOKENS.inkSoft,
     marginTop: 2,
   },
@@ -284,41 +295,43 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   botonCapturar: {
-    backgroundColor: '#0284c7',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 4,
+    backgroundColor: TOKENS.info,
+    minHeight: TOKENS.toque,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: TOKENS.radius,
   },
   textoBotonCapturar: {
-    color: '#ffffff',
-    fontSize: 11,
+    color: TOKENS.sobreColor,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
   },
   botonGaleria: {
-    backgroundColor: '#f1f5f9',
+    backgroundColor: TOKENS.panel,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 4,
+    borderColor: TOKENS.ruleStrong,
+    minHeight: TOKENS.toque,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: TOKENS.radius,
   },
   textoBotonGaleria: {
-    color: '#1e293b',
-    fontSize: 11,
+    color: TOKENS.ink,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
   },
   vacioContainer: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: TOKENS.panel,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: TOKENS.rule,
     borderStyle: 'dashed',
-    borderRadius: 6,
+    borderRadius: TOKENS.radiusMd,
     padding: 14,
     alignItems: 'center',
   },
   vacioTexto: {
-    fontSize: 11,
-    color: '#94a3b8',
+    fontSize: TOKENS.fs.cuerpo,
+    color: TOKENS.inkFaint,
     textAlign: 'center',
   },
   listaFotos: {
@@ -327,83 +340,88 @@ const styles = StyleSheet.create({
   tarjetaFoto: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: TOKENS.panel,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 6,
+    borderColor: TOKENS.rule,
+    borderRadius: TOKENS.radiusMd,
     padding: 8,
     gap: 10,
   },
   miniaturaPlaceholder: {
     width: 48,
     height: 48,
-    backgroundColor: '#e2e8f0',
-    borderRadius: 4,
+    backgroundColor: TOKENS.bg,
+    borderRadius: TOKENS.radius,
     justifyContent: 'center',
     alignItems: 'center',
   },
   miniaturaTexto: {
-    fontSize: 10,
+    fontSize: TOKENS.fs.nota,
     fontWeight: '800',
-    color: '#475569',
+    color: TOKENS.inkSoft,
   },
   infoFoto: {
     flex: 1,
     gap: 3,
   },
   nombreFoto: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
-    color: '#1e293b',
+    color: TOKENS.ink,
   },
   filaBadges: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 6,
     alignItems: 'center',
   },
   badgeTamano: {
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: TOKENS.radius,
     borderWidth: 1,
-    borderColor: '#86efac',
   },
   badgeTamanoTexto: {
-    fontSize: 9,
+    fontSize: TOKENS.fs.nota,
     fontWeight: '800',
   },
   badgeC15: {
-    backgroundColor: '#eff6ff',
-    borderColor: '#93c5fd',
+    backgroundColor: TOKENS.verdeInk,
+    borderColor: TOKENS.verde,
     borderWidth: 1,
-    paddingHorizontal: 5,
+    paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: TOKENS.radius,
   },
   badgeC15Invalido: {
-    backgroundColor: '#fef2f2',
-    borderColor: '#fca5a5',
+    backgroundColor: TOKENS.rojoInk,
+    borderColor: TOKENS.rojo,
   },
   badgeC15Texto: {
-    color: '#1d4ed8',
-    fontSize: 8,
+    color: TOKENS.verde,
+    fontSize: TOKENS.fs.nota,
     fontWeight: '800',
   },
   badgeC15TextoInvalido: {
-    color: '#b91c1c',
+    color: TOKENS.rojo,
   },
   rutaFoto: {
-    fontSize: 9,
-    color: '#64748b',
+    fontSize: TOKENS.fs.nota,
+    color: TOKENS.inkFaint,
   },
   botonEliminar: {
-    padding: 6,
-    borderRadius: 4,
-    backgroundColor: '#fee2e2',
+    minWidth: TOKENS.toque,
+    minHeight: TOKENS.toque,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.rojoInk,
+    borderWidth: 1,
+    borderColor: TOKENS.rojo,
   },
   textoEliminar: {
-    color: '#ef4444',
-    fontSize: 12,
+    color: TOKENS.rojo,
+    fontSize: TOKENS.fs.destacado,
     fontWeight: '900',
   },
 });

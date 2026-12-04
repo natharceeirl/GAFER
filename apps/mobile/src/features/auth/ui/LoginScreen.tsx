@@ -59,21 +59,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginExitoso }) => {
           {/* Cabecera de Garita de Control Industrial */}
           <View style={styles.header}>
             <View style={styles.placaMarca}>
-              <Text style={styles.placaTexto}>GAFER SANEAMIENTO AMBIENTAL</Text>
+              <Text style={styles.placaTexto}>GAFER Saneamiento Ambiental</Text>
             </View>
-            <Text style={styles.titulo}>Operaciones de Campo</Text>
-            <Text style={styles.subtitulo}>
-              Terminal de registro técnico y control de visitas offline
-            </Text>
+            <Text style={styles.titulo}>Operaciones de campo</Text>
+            <Text style={styles.subtitulo}>Registro de servicios en campo, con o sin señal</Text>
           </View>
 
           {/* Compartimento técnico */}
           <View style={styles.compartimento}>
             <View style={styles.compartimentoHeader}>
-              <Text style={styles.compartimentoTitulo}>INGRESO DE PERSONAL</Text>
-              <View style={styles.badgeEstado}>
-                <Text style={styles.badgeEstadoTexto}>H2 · CAMPO</Text>
-              </View>
+              <Text style={styles.compartimentoTitulo}>Ingreso de técnicos</Text>
             </View>
 
             {errorAuth ? (
@@ -87,8 +82,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginExitoso }) => {
 
             <Input
               testID="input-usuario"
-              label="Usuario o Correo"
-              placeholder="demo.tecnico1"
+              label="Usuario"
+              placeholder="Su usuario"
               valor={usuario}
               onCambio={(texto) => {
                 setUsuario(texto);
@@ -106,7 +101,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginExitoso }) => {
             <Input
               testID="input-clave"
               label="Contraseña"
-              placeholder="••••••••••••"
+              placeholder="Su contraseña"
               valor={clave}
               onCambio={(texto) => {
                 setClave(texto);
@@ -122,7 +117,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginExitoso }) => {
 
             <Button
               testID="boton-ingresar"
-              titulo={estaCargando ? 'Autenticando...' : 'Iniciar Sesión'}
+              titulo={estaCargando ? 'Ingresando…' : 'Ingresar'}
               onPress={handleSubmit}
               cargando={estaCargando}
               deshabilitado={estaCargando}
@@ -132,7 +127,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginExitoso }) => {
 
             <View style={styles.pieCompartimento}>
               <Text style={styles.pieTexto}>
-                Acceso exclusivo para técnicos de campo autorizados. Las operaciones y certificados se sincronizan de forma segura con la base central.
+                Solo para técnicos de GAFER. Lo que registre se guarda en el teléfono y se envía cuando hay señal.
               </Text>
             </View>
           </View>
@@ -167,13 +162,12 @@ const styles = StyleSheet.create({
     borderRadius: TOKENS.radiusSm,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: '#034527',
+    borderColor: TOKENS.marcaBorde,
   },
   placaTexto: {
     color: TOKENS.marcaInk,
     fontWeight: '800',
-    fontSize: 11,
-    letterSpacing: 0.8,
+    fontSize: TOKENS.fs.nota,
   },
   titulo: {
     fontSize: 22,
@@ -183,12 +177,12 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   subtitulo: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.inkSoft,
     textAlign: 'center',
     marginTop: 4,
     paddingHorizontal: 16,
-    lineHeight: 16,
+    lineHeight: 21,
   },
   compartimento: {
     backgroundColor: TOKENS.panel,
@@ -199,7 +193,6 @@ const styles = StyleSheet.create({
   },
   compartimentoHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 14,
     paddingBottom: 8,
@@ -207,23 +200,9 @@ const styles = StyleSheet.create({
     borderBottomColor: TOKENS.rule,
   },
   compartimentoTitulo: {
-    fontSize: 13,
+    fontSize: TOKENS.fs.destacado,
     fontWeight: '800',
     color: TOKENS.inkSoft,
-    letterSpacing: 0.6,
-  },
-  badgeEstado: {
-    backgroundColor: TOKENS.panelRaised,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: TOKENS.radiusSm,
-    borderWidth: 1,
-    borderColor: TOKENS.rule,
-  },
-  badgeEstadoTexto: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: TOKENS.inkFaint,
   },
   alerta: {
     marginBottom: 12,
@@ -238,9 +217,9 @@ const styles = StyleSheet.create({
     borderTopColor: TOKENS.rule,
   },
   pieTexto: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.inkFaint,
     textAlign: 'center',
-    lineHeight: 15,
+    lineHeight: 18,
   },
 });

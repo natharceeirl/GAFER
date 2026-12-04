@@ -55,7 +55,7 @@ export const Input: React.FC<InputProps> = ({
           value={valor}
           onChangeText={onCambio}
           placeholder={placeholder}
-          placeholderTextColor={TOKENS.inkFaint}
+          placeholderTextColor={TOKENS.placeholder}
           autoCapitalize={autoCapitalize}
           keyboardType={keyboardType}
           secureTextEntry={esClave && !claveVisible}
@@ -68,11 +68,11 @@ export const Input: React.FC<InputProps> = ({
             activeOpacity={0.7}
             onPress={() => setClaveVisible(!claveVisible)}
             style={styles.botonVisibilidad}
-            accessibilityLabel={claveVisible ? 'Ocultar contraseña' : 'Ver contraseña'}
+            accessibilityLabel={claveVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
             accessibilityRole="button"
           >
             <Text style={styles.textoVisibilidad}>
-              {claveVisible ? 'OCULTAR' : 'VER'}
+              {claveVisible ? 'Ocultar' : 'Ver'}
             </Text>
           </TouchableOpacity>
         ) : null}
@@ -95,17 +95,15 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   label: {
-    fontSize: 12,
-    fontWeight: '800',
+    fontSize: TOKENS.fs.etiqueta,
+    fontWeight: '700',
     color: TOKENS.inkSoft,
     marginBottom: 5,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   campoContenedor: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 48,
+    minHeight: TOKENS.toque,
     backgroundColor: TOKENS.panelRaised,
     borderWidth: 1.5,
     borderColor: TOKENS.ruleStrong,
@@ -118,29 +116,32 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    height: '100%',
-    fontSize: 15,
+    alignSelf: 'stretch',
+    fontSize: 16,
+    minHeight: TOKENS.toque,
     color: TOKENS.ink,
     fontWeight: '500',
   },
   botonVisibilidad: {
     paddingHorizontal: 8,
-    paddingVertical: 6,
+    minWidth: TOKENS.toque,
+    minHeight: TOKENS.toque,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   textoVisibilidad: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '800',
     color: TOKENS.marca,
-    letterSpacing: 0.5,
   },
   textoError: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.rojo,
     marginTop: 4,
     fontWeight: '600',
   },
   textoAyuda: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.nota,
     color: TOKENS.inkFaint,
     marginTop: 4,
   },

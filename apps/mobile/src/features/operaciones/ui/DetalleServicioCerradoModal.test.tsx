@@ -113,7 +113,7 @@ describe('DetalleServicioCerradoModal (GAF-104: F3, F5, F6, F7)', () => {
     });
 
     const texto = testRuntime.getTextContent();
-    expect(texto).toContain('SERVICIO BORRADOR — SOLO LECTURA');
+    expect(texto).toContain('Servicio borrador · solo lectura');
     expect(testRuntime.queryByTestId('tarjeta-solicitar-correccion')).toBeNull();
     expect(testRuntime.queryByTestId('formulario-correccion')).toBeNull();
     expect(testRuntime.queryByTestId('aviso-sin-correccion')).not.toBeNull();
@@ -142,9 +142,40 @@ describe('DetalleServicioCerradoModal (GAF-104: F3, F5, F6, F7)', () => {
     await (botonEnviar.props.onPress as () => Promise<void>)();
 
     expect(spySolicitar).not.toHaveBeenCalled();
-    expect(rnTools.alertMock).toHaveBeenCalledWith(
-      'Motivo demasiado largo',
-      'El motivo de la corrección no puede exceder los 500 caracteres.',
+    // El error se muestra bajo el campo, sin Alert bloqueante.
+    expect(rnTools.alertMock).not.toHaveBeenCalled();
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('error-motivo-correccion'))).toContain(
+      '500 caracteres',
+    );
+
+    // Al editar el texto el error desaparece.
+    (testRuntime.getByTestId('input-motivo-correccion').props.onChangeText as (t: string) => void)(
+      'a'.repeat(20),
+    );
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('error-motivo-correccion')).toBeNull();
+  });
+
+  it('un motivo demasiado corto muestra un error junto al campo y no llama al API', async () => {
+    const spySolicitar = vi.spyOn(MobileApiClient.prototype, 'solicitarCorreccion');
+
+    testRuntime.render(DetalleServicioCerradoModal, {
+      visible: true,
+      servicio: SERVICIO_CERRADO,
+      token: 'jwt-test',
+      abrirConCorreccion: true,
+      onCerrar: vi.fn(),
+    });
+    await flushMicrotasks();
+
+    (testRuntime.getByTestId('input-motivo-correccion').props.onChangeText as (t: string) => void)('ab');
+    await flushMicrotasks();
+    await (testRuntime.getByTestId('boton-enviar-correccion').props.onPress as () => Promise<void>)();
+
+    expect(spySolicitar).not.toHaveBeenCalled();
+    expect(rnTools.alertMock).not.toHaveBeenCalled();
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('error-motivo-correccion'))).toContain(
+      'mínimo 5 caracteres',
     );
   });
 

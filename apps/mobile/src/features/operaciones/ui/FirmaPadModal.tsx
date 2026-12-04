@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
   PanResponder,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -84,7 +86,7 @@ function limitarPunto(x: number, y: number): PuntoFirma {
 }
 
 /**
- * Modal táctil unificado de captura de firma de conformidad en campo (§13, GAF-34/GAF-36).
+ * Modal táctil unificado de captura de firma de conformidad en campo (GAF-34/GAF-36).
  * Soporta tanto la interfaz directa (`onConfirmar`/`onCancelar` de FormularioCampoScreen)
  * como la interfaz con opción de ausencia (`onGuardar`/`onCerrar` de FormularioDrtScreen).
  * Serializa trazos reales a un PNG `data:image/png;base64,...` sin usar el global Node `Buffer`.
@@ -233,63 +235,84 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
   const nombreMostrado = firmanteNombre ?? nombreContactoInicial ?? '';
   const cargoMostrado = firmanteCargo ?? cargoContactoInicial ?? '';
 
+  const esAusencia = mostrarOpcionNoDisponible && noDisponible;
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={handleCancelar}>
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView style={styles.overlay} behavior="padding">
         <View style={styles.tarjeta} testID="modal-firma-pad">
-          <Text style={styles.titulo}>Firma de Conformidad del Cliente</Text>
-          {nombreMostrado || cargoMostrado ? (
-            <Text style={styles.subtitulo}>
-              {[nombreMostrado, cargoMostrado].filter(Boolean).join(' · ')}
+          {/* El lienzo va fuera del ScrollView para que el desplazamiento no le robe los trazos. */}
+          <ScrollView
+            style={styles.scrollSuperior}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <Text style={styles.titulo} accessibilityRole="header">
+              Firma de conformidad del cliente
             </Text>
-          ) : (
-            <Text style={styles.subtituloSecundario}>
-              Firme en la pantalla; funciona sin conexión
-            </Text>
-          )}
+            {nombreMostrado || cargoMostrado ? (
+              <Text style={styles.subtitulo}>
+                {[nombreMostrado, cargoMostrado].filter(Boolean).join(' · ')}
+              </Text>
+            ) : (
+              <Text style={styles.subtituloSecundario}>Firma en pantalla, sin necesidad de conexión</Text>
+            )}
 
-          {mostrarOpcionNoDisponible ? (
-            <TouchableOpacity
-              testID="toggle-modal-responsable-no-disponible"
-              style={[
-                styles.tarjetaNoDisponible,
-                noDisponible && styles.tarjetaNoDisponibleActiva,
-              ]}
-              onPress={handleToggleNoDisponible}
-            >
-              <View style={styles.checkbox}>
-                <Text style={styles.checkboxTexto}>{noDisponible ? '✓' : ''}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.textoNoDisponible}>
-                  El responsable del cliente no estuvo disponible
-                </Text>
-                <Text style={styles.subtextoNoDisponible}>
-                  Marque esta opción si no hubo personal administrativo para firmar.
-                </Text>
-              </View>
-            </TouchableOpacity>
-          ) : null}
+            {mostrarOpcionNoDisponible ? (
+              <TouchableOpacity
+                testID="toggle-modal-responsable-no-disponible"
+                style={[
+                  styles.tarjetaNoDisponible,
+                  noDisponible && styles.tarjetaNoDisponibleActiva,
+                ]}
+                onPress={handleToggleNoDisponible}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: noDisponible }}
+                accessibilityLabel="El responsable del cliente no estuvo disponible"
+              >
+                <View style={styles.checkbox}>
+                  <Text style={styles.checkboxTexto}>{noDisponible ? '✓' : ''}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.textoNoDisponible}>
+                    El responsable del cliente no estuvo disponible
+                  </Text>
+                  <Text style={styles.subtextoNoDisponible}>
+                    Marque esta opción si no hubo personal administrativo para firmar.
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ) : null}
 
-          {mostrarOpcionNoDisponible && noDisponible ? (
-            <View style={styles.contenedorMotivo}>
-              <Text style={styles.etiquetaMotivo}>Motivo por el cual no estuvo disponible:</Text>
-              <TextInput
-                testID="input-modal-motivo-no-disponible"
-                style={styles.inputMotivo}
-                placeholder="Ej. Visita realizada fuera de horario administrativo..."
-                value={motivo}
-                onChangeText={setMotivo}
-                multiline
-              />
-            </View>
-          ) : (
+            {esAusencia ? (
+              <View style={styles.contenedorMotivo}>
+                <Text style={styles.etiquetaMotivo}>Motivo por el que no estuvo disponible</Text>
+                <TextInput
+                  testID="input-modal-motivo-no-disponible"
+                  style={styles.inputMotivo}
+                  placeholder="Ej. Visita realizada fuera de horario administrativo..."
+                  placeholderTextColor={TOKENS.placeholder}
+                  value={motivo}
+                  onChangeText={setMotivo}
+                  multiline
+                  accessibilityLabel="Motivo por el que no estuvo disponible"
+                />
+              </View>
+            ) : null}
+          </ScrollView>
+
+          {!esAusencia ? (
             <View>
               <Text style={styles.instruccion}>
                 Firme con el dedo dentro del recuadro blanco para registrar su conformidad:
               </Text>
 
-              <View testID="lienzo-firma" style={styles.lienzo} {...panResponder.panHandlers}>
+              <View
+                testID="lienzo-firma"
+                style={styles.lienzo}
+                accessibilityLabel="Recuadro de firma"
+                {...panResponder.panHandlers}
+              >
                 {segmentos.length === 0 ? (
                   <Text style={styles.placeholderLienzo}>Firme aquí</Text>
                 ) : (
@@ -311,7 +334,7 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
                 )}
               </View>
             </View>
-          )}
+          ) : null}
 
           {errorTrazo ? (
             <Text testID="error-firma-pad" style={styles.textoError}>
@@ -320,41 +343,45 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
           ) : null}
 
           <View style={styles.acciones}>
-            {!(mostrarOpcionNoDisponible && noDisponible) ? (
-              <TouchableOpacity
-                testID="boton-limpiar-trazo-firma"
-                onPress={handleLimpiar}
-                style={styles.botonSecundario}
-              >
-                <Text style={styles.textoSecundario}>Limpiar</Text>
-              </TouchableOpacity>
-            ) : null}
+            <View style={styles.filaSecundarios}>
+              {!esAusencia ? (
+                <TouchableOpacity
+                  testID="boton-limpiar-trazo-firma"
+                  onPress={handleLimpiar}
+                  style={styles.botonSecundario}
+                  accessibilityRole="button"
+                  accessibilityLabel="Limpiar firma"
+                >
+                  <Text style={styles.textoSecundario}>Limpiar firma</Text>
+                </TouchableOpacity>
+              ) : null}
 
-            <TouchableOpacity
-              testID="boton-cancelar-firma"
-              onPress={handleCancelar}
-              style={styles.botonSecundario}
-            >
-              <Text style={styles.textoSecundario}>Cancelar</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                testID="boton-cancelar-firma"
+                onPress={handleCancelar}
+                style={styles.botonSecundario}
+                accessibilityRole="button"
+                accessibilityLabel="Cancelar"
+              >
+                <Text style={styles.textoSecundario}>Cancelar</Text>
+              </TouchableOpacity>
+            </View>
 
             <TouchableOpacity
               testID="boton-confirmar-firma"
               onPress={handleConfirmar}
-              style={[
-                styles.botonPrimario,
-                !(mostrarOpcionNoDisponible && noDisponible) && !hayFirma && styles.botonDeshabilitado,
-              ]}
+              style={[styles.botonPrimario, !esAusencia && !hayFirma && styles.botonDeshabilitado]}
+              accessibilityRole="button"
+              accessibilityLabel={esAusencia ? 'Confirmar ausencia' : 'Guardar firma'}
+              accessibilityState={{ disabled: !esAusencia && !hayFirma }}
             >
               <Text style={styles.textoPrimario}>
-                {mostrarOpcionNoDisponible && noDisponible
-                  ? 'Confirmar Ausencia'
-                  : 'Confirmar Firma'}
+                {esAusencia ? 'Confirmar ausencia' : 'Guardar firma'}
               </Text>
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -362,7 +389,7 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    backgroundColor: 'rgba(15, 17, 16, 0.65)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 16,
@@ -370,26 +397,31 @@ const styles = StyleSheet.create({
   tarjeta: {
     width: '100%',
     maxWidth: 380,
+    maxHeight: '100%',
     backgroundColor: TOKENS.panel,
-    borderRadius: 8,
+    borderRadius: TOKENS.radiusMd,
     padding: 16,
     borderWidth: 1,
     borderColor: TOKENS.ruleStrong,
   },
+  scrollSuperior: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
   titulo: {
-    fontSize: 16,
+    fontSize: TOKENS.fs.destacado,
     fontWeight: '800',
     color: TOKENS.ink,
     marginBottom: 4,
   },
   subtitulo: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
     color: TOKENS.marca,
     marginBottom: 8,
   },
   subtituloSecundario: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.inkSoft,
     marginBottom: 8,
   },
@@ -397,62 +429,64 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#f8fafc',
-    borderColor: '#cbd5e1',
+    minHeight: TOKENS.toque,
+    backgroundColor: TOKENS.panelRaised,
+    borderColor: TOKENS.rule,
     borderWidth: 1,
-    borderRadius: 6,
+    borderRadius: TOKENS.radiusMd,
     padding: 10,
     marginBottom: 10,
   },
   tarjetaNoDisponibleActiva: {
-    backgroundColor: '#fff7ed',
-    borderColor: '#ea580c',
+    backgroundColor: TOKENS.naranjaInk,
+    borderColor: TOKENS.naranja,
   },
   checkbox: {
-    width: 22,
-    height: 22,
+    width: 28,
+    height: 28,
     borderWidth: 2,
-    borderColor: '#64748b',
-    borderRadius: 4,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radius,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: TOKENS.panelRaised,
   },
   checkboxTexto: {
-    fontSize: 14,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '900',
-    color: '#ea580c',
+    color: TOKENS.naranja,
   },
   textoNoDisponible: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
-    color: '#1e293b',
+    color: TOKENS.ink,
   },
   subtextoNoDisponible: {
-    fontSize: 10,
-    color: '#64748b',
+    fontSize: TOKENS.fs.nota,
+    color: TOKENS.inkFaint,
   },
   contenedorMotivo: {
     gap: 4,
     marginBottom: 6,
   },
   etiquetaMotivo: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '700',
-    color: '#475569',
+    color: TOKENS.inkSoft,
   },
   inputMotivo: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: TOKENS.panelRaised,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 6,
-    padding: 8,
-    fontSize: 12,
-    minHeight: 60,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radiusMd,
+    padding: 10,
+    fontSize: 16,
+    color: TOKENS.ink,
+    minHeight: 80,
     textAlignVertical: 'top',
   },
   instruccion: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.inkSoft,
     marginBottom: 10,
   },
@@ -460,63 +494,70 @@ const styles = StyleSheet.create({
     width: ANCHO_LIENZO,
     height: ALTO_LIENZO,
     alignSelf: 'center',
-    backgroundColor: '#ffffff',
+    backgroundColor: TOKENS.sobreColor,
     borderWidth: 1.5,
     borderColor: TOKENS.ruleStrong,
-    borderRadius: 6,
+    borderRadius: TOKENS.radiusMd,
     overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
   },
   placeholderLienzo: {
-    fontSize: 14,
-    color: '#94a3b8',
+    fontSize: TOKENS.fs.destacado,
+    color: TOKENS.inkFaint,
     fontWeight: '600',
   },
   segmentoTrazo: {
     position: 'absolute',
     height: 2.5,
-    backgroundColor: '#0f172a',
+    backgroundColor: TOKENS.ink,
     borderRadius: 2,
   },
   textoError: {
-    fontSize: 11,
+    fontSize: TOKENS.fs.etiqueta,
     fontWeight: '700',
     color: TOKENS.rojo,
     marginTop: 8,
   },
   acciones: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
     gap: 8,
     marginTop: 14,
   },
+  filaSecundarios: {
+    flexDirection: 'row',
+    gap: 8,
+  },
   botonSecundario: {
+    flex: 1,
+    minHeight: TOKENS.toquePrincipal,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: TOKENS.panelRaised,
     borderWidth: 1,
     borderColor: TOKENS.ruleStrong,
-    borderRadius: 4,
+    borderRadius: TOKENS.radius,
     paddingHorizontal: 10,
-    paddingVertical: 8,
   },
   textoSecundario: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '700',
     color: TOKENS.ink,
   },
   botonPrimario: {
+    minHeight: TOKENS.toquePrincipal,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: TOKENS.marca,
-    borderRadius: 4,
+    borderRadius: TOKENS.radius,
     paddingHorizontal: 12,
-    paddingVertical: 8,
   },
   botonDeshabilitado: {
     opacity: 0.55,
   },
   textoPrimario: {
-    fontSize: 12,
+    fontSize: TOKENS.fs.cuerpo,
     fontWeight: '800',
-    color: '#ffffff',
+    color: TOKENS.marcaInk,
   },
 });

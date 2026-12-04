@@ -30,6 +30,15 @@ function actaVacia(): ActaServicioDrtBorrador {
 }
 
 describe('qué le falta al acta DRT (GAF-117)', () => {
+  it('una hora vacía dice "Falta completar" y una inválida pide usar el selector, sin hablar de formatos', () => {
+    const vacia = calcularFaltantes(actaVacia()).find((f) => f.campo === 'horaInicio');
+    expect(vacia?.mensaje).toBe('Falta completar');
+
+    const invalida = calcularFaltantes({ ...actaVacia(), horaInicio: '25:99' }).find((f) => f.campo === 'horaInicio');
+    expect(invalida?.mensaje).toBe('Elija la hora con el selector');
+    expect(JSON.stringify(calcularFaltantes(actaVacia()))).not.toContain('HH:mm');
+  });
+
   it('dice cada faltante con su nombre normal y la sección donde se corrige, sin códigos', () => {
     const faltantes = calcularFaltantes(actaVacia());
     const porCampo = (campo: string) => faltantes.find((f) => f.campo === campo);
