@@ -79,9 +79,30 @@ describe('construirEventos', () => {
     expect(() => construirEventos(PLANO, '2026-01-01', previoTrasPrimera(), [nueva(A, 1, { instalada: false })])).toThrow('debe registrar la inspección');
   });
 
-  it('rechaza cambiar el número o el tipo de una estación ya instalada', () => {
+  it('rechaza cambiar el número de una estación ya instalada', () => {
     expect(() => construirEventos(PLANO, '2026-01-01', previoTrasPrimera(), [insp(A, 5, true)])).toThrow('número');
-    expect(() => construirEventos(PLANO, '2026-01-01', previoTrasPrimera(), [insp(A, 1, true, { tipoEstacion: 'TRAMPA_MECANICA' })])).toThrow('tipo');
+  });
+
+  it('GAF-102: instala con el tipo de dispositivo declarado y su forma anterior', () => {
+    const [ev] = construirEventos(PLANO, '2026-01-01', [], [nueva(A, 1, { tipoDispositivo: 'TRAMPA_CAPTURA' })]);
+    expect(ev).toMatchObject({ tipoDispositivo: 'TRAMPA_CAPTURA', tipoEstacion: 'TRAMPA_MECANICA' });
+  });
+
+  it('GAF-102: sin tipo de dispositivo, una estación nueva lo toma de su forma', () => {
+    const [ev] = construirEventos(PLANO, '2026-01-01', [], [nueva(A, 1, { tipoEstacion: 'TRAMPA_MECANICA' })]);
+    expect(ev).toMatchObject({ tipoDispositivo: 'TRAMPA_SIN_ESPECIFICAR', tipoEstacion: 'TRAMPA_MECANICA' });
+  });
+
+  it('GAF-102: el técnico puede cambiar el tipo de dispositivo de una estación ya instalada', () => {
+    const [ev] = construirEventos(PLANO, '2026-01-01', previoTrasPrimera(), [insp(A, 1, true, { tipoDispositivo: 'TRAMPA_GOMA' })]);
+    expect(ev).toMatchObject({ tipoDispositivo: 'TRAMPA_GOMA', tipoEstacion: 'TRAMPA_MECANICA' });
+  });
+
+  it('GAF-102: una entrada que solo trae la forma conserva el tipo de dispositivo si la forma coincide', () => {
+    const v1 = { id: 'v1', fecha: '2026-01-01', tecnico: '', eventos: construirEventos(PLANO, '2026-01-01', [], [nueva(A, 1, { tipoDispositivo: 'TRAMPA_GOLPE' })]) };
+    const previo = estadoDelMapa([v1], 0);
+    const [ev] = construirEventos(PLANO, '2026-01-02', previo, [insp(A, 1, false, { tipoEstacion: 'TRAMPA_MECANICA' })]);
+    expect(ev.tipoDispositivo).toBe('TRAMPA_GOLPE');
   });
 
   it('rechaza cambiar la posición sin marcar la reubicación, y marcarla sin moverla', () => {

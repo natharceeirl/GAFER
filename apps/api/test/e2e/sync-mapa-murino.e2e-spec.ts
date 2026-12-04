@@ -106,6 +106,71 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
     });
   });
 
+  describe('GAF-102: tipo de dispositivo y estado de la estación', () => {
+    it('la app instala con el tipo de dispositivo y luego informa el estado de la planilla', async () => {
+      const plano = await crearPlano('Planta');
+      const v1 = await crearVisita('2026-03-01');
+      const v2 = await crearVisita('2026-03-15');
+
+      const i1 = await abrirInspeccion(v1);
+      const instalacion = await sincronizar(i1, [
+        operacion(i1, { numeroEstacion: 1, esInstalacion: true, tipoDispositivo: 'TRAMPA_GOMA', posicion: { x: 10, y: 20 } }),
+        operacion(i1, { numeroEstacion: 2, esInstalacion: true, tipoDispositivo: 'CEBO_RATICIDA', posicion: { x: 50, y: 20 } }),
+      ]);
+      expect(instalacion.body.mapa.estado).toBe('ACTUALIZADO');
+      await cerrarInspeccion(i1);
+
+      const i2 = await abrirInspeccion(v2);
+      // Sin tipo declarado, la 1 conserva el suyo; la 2 queda sin acceso.
+      const res = await sincronizar(i2, [
+        operacion(i2, { numeroEstacion: 1, ...datosInspeccion, huboConsumo: true, porcentajeConsumo: 50, estadoFisico: undefined, estadoEstacion: 'CON_CONSUMO' }),
+        operacion(i2, { numeroEstacion: 2, ...datosInspeccion, estadoEstacion: 'SIN_ACCESO', observaciones: 'Candado' }),
+      ]);
+      expect(res.body.mapa.estado).toBe('ACTUALIZADO');
+
+      const mapa = await verMapa(plano, v2);
+      const [e1, e2] = mapa.body.estaciones;
+      expect(e1.estacion).toMatchObject({ numero: 1, tipoDispositivo: 'TRAMPA_GOMA', tipoEstacion: 'TRAMPA_MECANICA', estadoVisita: 'CON_ACTIVIDAD' });
+      expect(e2.estacion).toMatchObject({ numero: 2, tipoDispositivo: 'CEBO_RATICIDA', estadoVisita: 'SIN_INSPECCION' });
+      expect(mapa.body.resumen.porEstado).toEqual({ SIN_ACTIVIDAD: 0, CON_ACTIVIDAD: 1, SIN_INSPECCION: 1, CAMBIO_CEBO: 0 });
+      expect(mapa.body.resumen.porTipo).toMatchObject({ CEBO_RATICIDA: 1, TRAMPA_GOMA: 1 });
+      // La visita de instalación conserva su propio estado.
+      expect((await verMapa(plano, v1)).body.estaciones.map((e: { estacion: { estadoVisita: string } }) => e.estacion.estadoVisita)).toEqual([
+        'SIN_ACTIVIDAD',
+        'SIN_ACTIVIDAD',
+      ]);
+    });
+
+    it('la migración 022 completa el tipo de las estaciones anteriores desde su forma y es idempotente', async () => {
+      const plano = await crearPlano('Planta');
+      const visita = await crearVisita('2026-03-01');
+      const insp = await abrirInspeccion(visita);
+      await sincronizar(insp, [instalar(insp, 1), instalar(insp, 2, { tipoEstacion: 'TRAMPA_MECANICA' })]);
+
+      // Simula la base anterior a 022: sin las columnas nuevas.
+      const [down] = (await leerMigraciones('down')).filter((m) => m.nombre.startsWith('022_'));
+      await t.db.query(down.sql);
+      const [up] = (await leerMigraciones('up')).filter((m) => m.nombre.startsWith('022_'));
+      for (let vuelta = 0; vuelta < 2; vuelta++) await t.db.query(up.sql);
+
+      const filas = await t.db.query('SELECT numero, tipo_dispositivo FROM mapa_estaciones ORDER BY numero');
+      expect(filas.rows).toEqual([
+        { numero: 1, tipo_dispositivo: 'CEBO_RATICIDA' },
+        { numero: 2, tipo_dispositivo: 'TRAMPA_SIN_ESPECIFICAR' },
+      ]);
+      const mapa = await verMapa(plano, visita);
+      expect(mapa.body.estaciones.map((e: { estacion: { tipoDispositivo: string } }) => e.estacion.tipoDispositivo)).toEqual([
+        'CEBO_RATICIDA',
+        'TRAMPA_SIN_ESPECIFICAR',
+      ]);
+
+      // Quien inserta solo la forma (una API anterior durante el despliegue) recibe el tipo que le corresponde.
+      await t.db.query(`INSERT INTO mapa_estaciones (id, plano_id, numero, tipo_estacion) VALUES ($1, $2, 3, 'TRAMPA_MECANICA')`, [randomUUID(), plano]);
+      const tercera = await t.db.query('SELECT tipo_dispositivo FROM mapa_estaciones WHERE numero = 3');
+      expect(tercera.rows[0].tipo_dispositivo).toBe('TRAMPA_SIN_ESPECIFICAR');
+    });
+  });
+
   it('sin plano, en un proyecto con un solo plano, usa ese plano y la posición que la estación ya tiene', async () => {
     const plano = await crearPlano('Planta');
     const v1 = await crearVisita('2026-03-01');

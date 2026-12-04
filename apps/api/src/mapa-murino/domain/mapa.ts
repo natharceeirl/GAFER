@@ -1,5 +1,20 @@
-import { LIMITES_MAPA } from '@gafer/contracts';
-import type { ColorAura, ColorIcono, Estacion as EstacionContrato, InspeccionRegistrada, Punto, TipoEstacion } from '@gafer/contracts';
+import {
+  EstadoVisitaEstacionSchema,
+  LIMITES_MAPA,
+  TipoDispositivoSchema,
+  estadoVisitaDe,
+  tipoDispositivoDesdeTipoEstacion,
+  tipoEstacionDe,
+} from '@gafer/contracts';
+import type {
+  ColorAura,
+  ColorIcono,
+  Estacion as EstacionContrato,
+  InspeccionRegistrada,
+  Punto,
+  TipoDispositivo,
+  TipoEstacion,
+} from '@gafer/contracts';
 
 export { LIMITES_MAPA };
 export type { Punto };
@@ -21,7 +36,13 @@ export interface EventoEstacion {
   estacionId: string;
   numero: number;
   planoId: string;
+  /** Forma anterior a GAF-102; la que corresponde a `tipoDispositivo` cuando este viene. */
   tipoEstacion: TipoEstacion;
+  /**
+   * GAF-102: tipo de dispositivo en esta visita (puede cambiar entre visitas). Opcional para quien arma eventos sin él
+   * (p. ej. las alertas, que solo miran el aura): entonces se toma de `tipoEstacion`.
+   */
+  tipoDispositivo?: TipoDispositivo;
   posicion: Punto;
   instalada: boolean;
   reubicadaDesde: Punto | null;
@@ -82,13 +103,17 @@ export function estadoDelMapa(visitas: readonly VisitaMapa[], indice: number): E
       const aura = nueva || !ev.inspeccion ? 'SIN_COLOR' : siguienteAura(previa.estacion.colorAura, ev.inspeccion.huboConsumo);
       const consumo = !nueva && ev.inspeccion?.huboConsumo === true;
       const historial = nueva || !ev.inspeccion ? [] : [...previa.historial, { ...ev.inspeccion, fecha: visita.fecha }];
+      const tipoDispositivo = ev.tipoDispositivo ?? tipoDispositivoDesdeTipoEstacion(ev.tipoEstacion);
       estado.set(ev.estacionId, {
         estacion: {
           id: ev.estacionId,
           numero: ev.numero,
-          tipoEstacion: ev.tipoEstacion,
+          tipoEstacion: tipoEstacionDe(tipoDispositivo),
           colorIcono: colorIconoDe(consumo),
           colorAura: aura,
+          tipoDispositivo,
+          // GAF-102: el estado sale de la inspección de esta visita; la de instalación no evalúa (sin actividad).
+          estadoVisita: estadoVisitaDe(nueva ? null : ev.inspeccion),
         },
         planoId: ev.planoId,
         posicion: ev.posicion,
@@ -114,6 +139,8 @@ export function resumenDelMapa(estaciones: readonly EstacionEnMapa[], visitas: r
     cuadrados: estaciones.filter((e) => e.estacion.tipoEstacion !== 'CEBO_RATICIDA').length,
     icono: contar(['VERDE', 'ROJO'] as const, (e) => e.estacion.colorIcono),
     aura: contar(NIVELES_AURA, (e) => e.estacion.colorAura),
+    porTipo: contar(TipoDispositivoSchema.options, (e) => e.estacion.tipoDispositivo ?? tipoDispositivoDesdeTipoEstacion(e.estacion.tipoEstacion)),
+    porEstado: contar(EstadoVisitaEstacionSchema.options, (e) => e.estacion.estadoVisita ?? 'SIN_ACTIVIDAD'),
     desde: visitas[Math.max(0, indice - 3)].fecha,
     hasta: visitas[indice].fecha,
   };

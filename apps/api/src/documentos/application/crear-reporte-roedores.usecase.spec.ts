@@ -64,12 +64,20 @@ describe('CrearReporteRoedoresUseCase (GAF-63)', () => {
     expect(documento.proyectoId).toBe('proy-1');
     expect(documento.inspeccionId).toBeNull();
     expect(documento.getEstado()).toBe('ENVIADO_A_REVISION');
-    expect(congelado).toEqual(reporte());
-    expect(await reportes.buscar(documento.id)).toEqual(reporte());
+    // GAF-102: se congela también cómo se dibujan las estaciones; por defecto, con el aura.
+    const conPresentacion = { ...reporte(), presentacion: { marcador: 'TIPO_Y_ESTADO', aura: true } };
+    expect(congelado).toEqual(conPresentacion);
+    expect(await reportes.buscar(documento.id)).toEqual(conPresentacion);
 
     const detalle = await obtener.ejecutar(documento.id);
     expect(detalle.transiciones.map((t) => t.estadoNuevo)).toEqual(['BORRADOR', 'CERRADO', 'ENVIADO_A_REVISION']);
     expect(detalle.transiciones[2]).toMatchObject({ actorUsuario: 'SUP.UNO', motivo: 'Reporte de roedores de la visita del 2026-02-04 enviado a revisión' });
+  });
+
+  it('GAF-102: sin aura, el reporte congela que no se dibuje (el tipo y el estado se dibujan siempre)', async () => {
+    const { uc, reportes } = montar(new OrigenFalso(async () => ({ clienteId: 'cli-1', reporte: reporte() })));
+    const { documento } = await uc.ejecutar('proy-1', undefined, ACTOR, { incluirAura: false });
+    expect((await reportes.buscar(documento.id))?.presentacion).toEqual({ marcador: 'TIPO_Y_ESTADO', aura: false });
   });
 
   it('cada reporte del mismo cliente toma el siguiente número de su serie REPORTE', async () => {

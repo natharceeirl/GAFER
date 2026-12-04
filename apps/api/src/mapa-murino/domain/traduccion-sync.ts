@@ -1,5 +1,11 @@
-import { InspeccionEntradaSchema, PayloadEstacionSyncSchema } from '@gafer/contracts';
-import type { EstacionVisitaEntrada, InspeccionEntrada, PayloadEstacionSync, TipoEstacion } from '@gafer/contracts';
+import {
+  InspeccionEntradaSchema,
+  PayloadEstacionSyncSchema,
+  resolverTipoDispositivo,
+  tipoDispositivoDeEstacion,
+  tipoEstacionDe,
+} from '@gafer/contracts';
+import type { EstacionVisitaEntrada, InspeccionEntrada, PayloadEstacionSync, TipoDispositivo, TipoEstacion } from '@gafer/contracts';
 import { EstacionEnMapa, Punto } from './mapa';
 
 /**
@@ -28,7 +34,7 @@ export interface PlanoParaSync {
   /** Estado del plano al cierre de la visita registrada más reciente, sin contar la visita que se sincroniza. */
   previo: EstacionEnMapa[];
   /** Estaciones que alguna vez ocuparon un número en el plano (incluidas las retiradas y las de esta visita). */
-  registradas: { id: string; numero: number; tipoEstacion: TipoEstacion }[];
+  registradas: { id: string; numero: number; tipoEstacion: TipoEstacion; tipoDispositivo?: TipoDispositivo }[];
 }
 
 export type TraduccionMapa =
@@ -138,9 +144,11 @@ function construirEntrada(
   }
 
   const instalada = p.esInstalacion ?? !anterior;
-  const tipoEstacion = p.tipoEstacion ?? anterior?.estacion.tipoEstacion ?? registrada?.tipoEstacion;
-  if (!tipoEstacion) {
-    motivos.push(`La estación ${n} es nueva en el plano "${plano.nombre}" y no indica su tipoEstacion`);
+  // GAF-102: el tipo declarado prevalece; si no, el que la estación ya tenía (en el plano o registrado con su número).
+  const tipoPrevio = anterior ? tipoDispositivoDeEstacion(anterior.estacion) : registrada ? tipoDispositivoDeEstacion(registrada) : undefined;
+  const tipoDispositivo = resolverTipoDispositivo(p, tipoPrevio);
+  if (!tipoDispositivo) {
+    motivos.push(`La estación ${n} es nueva en el plano "${plano.nombre}" y no indica su tipoDispositivo (o tipoEstacion)`);
     return null;
   }
   const posicion = p.posicion ?? anterior?.posicion;
@@ -163,7 +171,8 @@ function construirEntrada(
   return {
     estacionId: p.estacionId ?? idConocido ?? nuevoId(),
     numero: n,
-    tipoEstacion,
+    tipoEstacion: tipoEstacionDe(tipoDispositivo),
+    tipoDispositivo,
     posicion,
     instalada,
     reubicada: !instalada && anterior !== undefined && !mismoPunto(anterior.posicion, posicion),
@@ -182,6 +191,8 @@ function inspeccionDe(p: PayloadEstacionSync): Record<string, unknown> {
     estadoFisico: p.estadoFisico,
     // Una nota en blanco no es una observación: no se guarda.
     observaciones: p.observaciones?.trim() || undefined,
+    // GAF-102: el estado de la planilla decide el estado en la leyenda; las apps anteriores no lo envían.
+    estadoEstacion: p.estadoEstacion,
   };
   if (p.huboConsumo) {
     base.porcentajeConsumo = p.porcentajeConsumo;

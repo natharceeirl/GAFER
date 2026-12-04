@@ -78,7 +78,16 @@ describe('traducirAlMapa (GAF-62)', () => {
         {
           planoId: P2,
           estaciones: [
-            { estacionId: E1, numero: 1, tipoEstacion: 'TRAMPA_MECANICA', posicion: { x: 5, y: 6 }, instalada: true, reubicada: false, inspeccion: null },
+            {
+              estacionId: E1,
+              numero: 1,
+              tipoEstacion: 'TRAMPA_MECANICA',
+              tipoDispositivo: 'TRAMPA_SIN_ESPECIFICAR',
+              posicion: { x: 5, y: 6 },
+              instalada: true,
+              reubicada: false,
+              inspeccion: null,
+            },
           ],
         },
       ],
@@ -98,6 +107,7 @@ describe('traducirAlMapa (GAF-62)', () => {
               estacionId: E1,
               numero: 1,
               tipoEstacion: 'CEBO_RATICIDA',
+              tipoDispositivo: 'CEBO_RATICIDA',
               posicion: { x: 40, y: 50 },
               instalada: false,
               reubicada: false,
@@ -167,7 +177,66 @@ describe('traducirAlMapa (GAF-62)', () => {
   it('una estación nueva sin tipo de estación queda pendiente', () => {
     const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, esInstalacion: true, posicion: { x: 1, y: 1 } })]), [plano(P1)], nuevoId);
     expect(r.tipo).toBe('PENDIENTE');
-    if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toContain('tipoEstacion');
+    if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toContain('tipoDispositivo');
+  });
+});
+
+describe('traducirAlMapa · GAF-102 tipo de dispositivo y estado de la planilla', () => {
+  const entradaDe = (r: ReturnType<typeof traducirAlMapa>) => (r.tipo === 'LISTA' ? r.porPlano[0].estaciones[0] : null);
+
+  it('instala con el tipo de dispositivo que eligió el técnico, sin necesitar la forma', () => {
+    const r = traducirAlMapa(
+      acumularEstaciones([op({ numeroEstacion: 1, esInstalacion: true, posicion: { x: 1, y: 1 }, tipoDispositivo: 'TRAMPA_GOMA' })]),
+      [plano(P1)],
+      nuevoId,
+    );
+    expect(entradaDe(r)).toMatchObject({ tipoDispositivo: 'TRAMPA_GOMA', tipoEstacion: 'TRAMPA_MECANICA', instalada: true });
+  });
+
+  it('una app anterior que instala con la forma sigue funcionando', () => {
+    const r = traducirAlMapa(
+      acumularEstaciones([op({ numeroEstacion: 1, esInstalacion: true, posicion: { x: 1, y: 1 }, tipoEstacion: 'CEBO_RATICIDA' })]),
+      [plano(P1)],
+      nuevoId,
+    );
+    expect(entradaDe(r)).toMatchObject({ tipoDispositivo: 'CEBO_RATICIDA', tipoEstacion: 'CEBO_RATICIDA' });
+  });
+
+  it('sin tipo declarado conserva el tipo de dispositivo que la estación ya tenía', () => {
+    const previa = enMapa(E1, 1, P1);
+    previa.estacion = { ...previa.estacion, tipoEstacion: 'TRAMPA_MECANICA', tipoDispositivo: 'TRAMPA_CAPTURA' };
+    const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo })]), [plano(P1, [previa])], nuevoId);
+    expect(entradaDe(r)).toMatchObject({ tipoDispositivo: 'TRAMPA_CAPTURA', tipoEstacion: 'TRAMPA_MECANICA' });
+  });
+
+  it('el técnico puede cambiar el tipo de una estación ya instalada', () => {
+    const r = traducirAlMapa(
+      acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo, tipoDispositivo: 'TRAMPA_GOLPE' })]),
+      [plano(P1, [enMapa(E1, 1, P1)])],
+      nuevoId,
+    );
+    expect(entradaDe(r)).toMatchObject({ tipoDispositivo: 'TRAMPA_GOLPE', tipoEstacion: 'TRAMPA_MECANICA' });
+  });
+
+  it('una estación retirada que vuelve a instalarse con su número toma el tipo que tenía registrado', () => {
+    const p = plano(P1);
+    p.registradas.push({ id: E2, numero: 2, tipoEstacion: 'TRAMPA_MECANICA', tipoDispositivo: 'TRAMPA_GOMA' });
+    const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 2, esInstalacion: true, posicion: { x: 1, y: 2 } })]), [p], nuevoId);
+    expect(entradaDe(r)).toMatchObject({ estacionId: E2, tipoDispositivo: 'TRAMPA_GOMA' });
+  });
+
+  it('lleva el estado de la planilla a la inspección (sin acceso o extraviada = sin inspección en la leyenda)', () => {
+    const r = traducirAlMapa(
+      acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo, estadoEstacion: 'SIN_ACCESO' })]),
+      [plano(P1, [enMapa(E1, 1, P1)])],
+      nuevoId,
+    );
+    expect(entradaDe(r)?.inspeccion).toMatchObject({ estadoEstacion: 'SIN_ACCESO' });
+  });
+
+  it('una app anterior sin estado de planilla no lo inventa', () => {
+    const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo })]), [plano(P1, [enMapa(E1, 1, P1)])], nuevoId);
+    expect(entradaDe(r)?.inspeccion).not.toHaveProperty('estadoEstacion');
   });
 
   it('una estación ya instalada sin los datos de la inspección queda pendiente y dice cuáles faltan', () => {

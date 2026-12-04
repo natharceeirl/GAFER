@@ -34,13 +34,19 @@ export class MapaRepositoryMemory implements MapaRepository {
   }
 
   /** Estaciones que alguna vez ocuparon un número en el plano (como la tabla `mapa_estaciones`). */
-  estacionesRegistradas(planoId: string): { id: string; numero: number; tipoEstacion: EventoEstacion['tipoEstacion'] }[] {
-    const tipos = new Map<string, EventoEstacion['tipoEstacion']>();
-    for (const eventos of this.eventos.get(planoId)?.values() ?? []) for (const e of eventos) tipos.set(e.estacionId, e.tipoEstacion);
+  estacionesRegistradas(
+    planoId: string,
+  ): { id: string; numero: number; tipoEstacion: EventoEstacion['tipoEstacion']; tipoDispositivo?: EventoEstacion['tipoDispositivo'] }[] {
+    // Como en la base, vale el tipo con que se registró la estación (el primero que se guardó).
+    const tipos = new Map<string, Pick<EventoEstacion, 'tipoEstacion' | 'tipoDispositivo'>>();
+    for (const eventos of this.eventos.get(planoId)?.values() ?? []) {
+      for (const e of eventos) if (!tipos.has(e.estacionId)) tipos.set(e.estacionId, { tipoEstacion: e.tipoEstacion, tipoDispositivo: e.tipoDispositivo });
+    }
     return [...(this.numeros.get(planoId) ?? new Map<number, string>()).entries()].map(([numero, id]) => ({
       id,
       numero,
-      tipoEstacion: tipos.get(id) ?? 'CEBO_RATICIDA',
+      tipoEstacion: tipos.get(id)?.tipoEstacion ?? 'CEBO_RATICIDA',
+      tipoDispositivo: tipos.get(id)?.tipoDispositivo,
     }));
   }
 

@@ -10,6 +10,7 @@ import type {
   EstadoTrabajo,
   FrecuenciaServicio,
   IngredienteActivo,
+  TipoDispositivo,
   Moneda,
   PresentacionInsumo,
   TipoEquipo,
@@ -383,6 +384,8 @@ export interface MapaEstacionesTable {
   plano_id: string;
   numero: number;
   tipo_estacion: 'CEBO_RATICIDA' | 'TRAMPA_MECANICA';
+  /** GAF-102 (022): tipo con que se registró la estación. */
+  tipo_dispositivo: TipoDispositivo;
   created_at: Generated<Date>;
 }
 
@@ -396,6 +399,8 @@ export interface MapaVisitaEstacionesTable {
   reubicada_desde_x: number | null;
   reubicada_desde_y: number | null;
   inspeccion: ColumnType<unknown, string | null, string | null>;
+  /** GAF-102 (022): tipo de dispositivo en esa visita; NULL en las filas anteriores (vale el de la estación). */
+  tipo_dispositivo: TipoDispositivo | null;
   created_at: Generated<Date>;
 }
 

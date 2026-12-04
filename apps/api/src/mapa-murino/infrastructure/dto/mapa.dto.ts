@@ -17,6 +17,7 @@ export class RegistrarVisitaMapaDto extends createZodDtoDocumentado(RegistrarVis
       estacionId: 'c1111111-1111-4111-8111-111111111111',
       numero: 1,
       tipoEstacion: 'CEBO_RATICIDA',
+      tipoDispositivo: 'CEBO_RATICIDA',
       posicion: { x: 120, y: 80 },
       instalada: true,
       reubicada: false,

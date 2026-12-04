@@ -108,11 +108,11 @@ export class KyselyMapaSyncRepository implements MapaSyncRepository {
   async estacionesDelPlano(planoId: string): Promise<EstacionRegistradaPlano[]> {
     const filas = await this.db
       .selectFrom('mapa_estaciones')
-      .select(['id', 'numero', 'tipo_estacion'])
+      .select(['id', 'numero', 'tipo_estacion', 'tipo_dispositivo'])
       .where('plano_id', '=', planoId)
       .orderBy('numero')
       .execute();
-    return filas.map((f) => ({ id: f.id, numero: f.numero, tipoEstacion: f.tipo_estacion }));
+    return filas.map((f) => ({ id: f.id, numero: f.numero, tipoEstacion: f.tipo_estacion, tipoDispositivo: f.tipo_dispositivo }));
   }
 
   async cargosDePersonal(personalIds: readonly string[]): Promise<Map<string, CargoPersonal>> {

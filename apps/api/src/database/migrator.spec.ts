@@ -204,4 +204,19 @@ describe('Database Migration and Schema Configuration (T2.1)', () => {
     expect(up.sql).toMatch(/CREATE UNIQUE INDEX IF NOT EXISTS idx_visitas_atencion_en_sede_unica\s+ON visitas \(servicio_id, fecha\) WHERE origen = 'ATENCION_EN_SEDE'/);
     expect(down.sql).toContain('DROP COLUMN IF EXISTS origen');
   });
+
+  it('022 agrega el tipo de dispositivo y completa las estaciones existentes desde su forma, sin tocar visitas (GAF-102)', async () => {
+    const up = (await leerMigraciones('up')).find((m) => m.nombre === '022_mapa_tipo_dispositivo.up.sql')!;
+    const down = (await leerMigraciones('down')).find((m) => m.nombre === '022_mapa_tipo_dispositivo.down.sql')!;
+    expect(up.sql).toContain('ALTER TABLE mapa_estaciones ADD COLUMN IF NOT EXISTS tipo_dispositivo');
+    expect(up.sql).toContain('ALTER TABLE mapa_visita_estaciones ADD COLUMN IF NOT EXISTS tipo_dispositivo');
+    // círculo → cebo raticida; cuadrado → trampa sin especificar, y solo donde todavía falta (reaplicable).
+    expect(up.sql).toMatch(
+      /UPDATE mapa_estaciones\s+SET tipo_dispositivo = CASE tipo_estacion WHEN 'CEBO_RATICIDA' THEN 'CEBO_RATICIDA' ELSE 'TRAMPA_SIN_ESPECIFICAR' END\s+WHERE tipo_dispositivo IS NULL/,
+    );
+    // Las visitas en revisión son inmutables: la migración no las reescribe.
+    expect(up.sql).not.toMatch(/UPDATE mapa_visita_estaciones/);
+    expect(up.sql).toContain("IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'mapa_estaciones_tipo_dispositivo_check')");
+    expect(down.sql).toContain('DROP COLUMN IF EXISTS tipo_dispositivo');
+  });
 });

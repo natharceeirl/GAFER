@@ -138,6 +138,21 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
     expect(auditoria.rows).toEqual([expect.objectContaining({ accion: 'CREAR', payload_nuevo: expect.objectContaining({ tipo: 'REPORTE', visitaId: visitas[3] }) })]);
   });
 
+  it('GAF-102: congela la leyenda de tipos y estados, con o sin aura según se pida', async () => {
+    const { visitas } = await mapaConVisitas();
+    const conAura = await generar({ proyectoId, visitaId: visitas[3] });
+    const sinAura = await generar({ proyectoId, visitaId: visitas[3], incluirAura: false });
+    const datos = async (id: string) => (await t.db.query('SELECT datos FROM reportes_roedores WHERE documento_id = $1', [id])).rows[0].datos;
+    expect((await datos(conAura.body.id)).presentacion).toEqual({ marcador: 'TIPO_Y_ESTADO', aura: true });
+    const congelado = await datos(sinAura.body.id);
+    expect(congelado.presentacion).toEqual({ marcador: 'TIPO_Y_ESTADO', aura: false });
+    expect(congelado.planos[0].estaciones.map((e: { estacion: { estadoVisita: string } }) => e.estacion.estadoVisita)).toEqual([
+      'CON_ACTIVIDAD',
+      'SIN_ACTIVIDAD',
+    ]);
+    expect((await generar({ proyectoId, incluirAura: 'no' })).status).toBe(400);
+  });
+
   it('sin visita toma la última con estaciones registradas', async () => {
     const { visitas } = await mapaConVisitas();
     await crearVisita('2026-04-01'); // programada, sin registro
