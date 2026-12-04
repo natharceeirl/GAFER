@@ -194,7 +194,7 @@ describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final de
       expect(textos[base].replace(/\s+/g, ' ')).toContain(
         'Certificado de saneamiento ambiental N° CERTIFICADO-007-2026 (vigente hasta el 18/02/2027): Adjunto (1 pág.)',
       );
-      expect(textos.slice(0, base).join(' ').replace(/\s+/g, ' ')).toContain('Adjunto al final, según el índice de anexos');
+      expect(textos.slice(0, base).join(' ').replace(/\s+/g, ' ')).toContain('— Adjunto al final, según el índice de anexos');
     });
 
     it('sin certificado emitido, el índice y el informe lo marcan pendiente y no se lee nada', async () => {
@@ -206,7 +206,7 @@ describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final de
 
       expect(textos).toHaveLength(base + 1);
       expect(textos[base].replace(/\s+/g, ' ')).toContain('Certificado de saneamiento ambiental: Pendiente de emisión');
-      expect(textos.slice(0, base).join(' ').replace(/\s+/g, ' ')).toContain('Certificado de saneamiento ambiental — Anexo pendiente');
+      expect(textos.slice(0, base).join(' ').replace(/\s+/g, ' ')).toContain('Certificado de saneamiento ambiental — Pendiente de emisión');
       expect(lector.pedidos).toEqual([]);
     });
 
@@ -215,7 +215,7 @@ describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final de
       const base = await paginasDelInforme(sinPdf);
       const textos = await paginas(await new InformeConAnexosRenderer(informe, new LectorMemoria({})).renderizar(sinPdf));
       expect(textos).toHaveLength(base + 1);
-      expect(textos[base].replace(/\s+/g, ' ')).toContain('CERTIFICADO-007-2026 (vigente hasta el 18/02/2027): Emitido; se entrega por separado');
+      expect(textos[base].replace(/\s+/g, ' ')).toContain('CERTIFICADO-007-2026 (vigente hasta el 18/02/2027): Emitido, se entrega por separado');
 
       const perdido = { ...datos({ conInspeccion: false, insumos: [] }), certificadoAnexo: certificado };
       const conPerdido = await paginas(await new InformeConAnexosRenderer(informe, new LectorMemoria({})).renderizar(perdido));

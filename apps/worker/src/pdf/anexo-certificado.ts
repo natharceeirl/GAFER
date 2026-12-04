@@ -1,4 +1,4 @@
-import type { DatosInformePdf } from '@gafer/api';
+import type { DatosInformePdf, RegistroServicioPdf } from '@gafer/api';
 
 const NOMBRE = 'Certificado de saneamiento ambiental';
 
@@ -8,15 +8,27 @@ function fecha(iso: string): string {
 }
 
 /**
- * Cómo figura el certificado de saneamiento en los anexos del informe. El PDF de un informe se emite al aprobarlo, antes
- * de que exista su certificado; por eso solo un informe cuyo PDF se genera después (p. ej. reabierto y aprobado de
- * nuevo) lo lleva adjunto. Un PDF ya emitido no se regenera.
+ * Cómo figura el certificado de saneamiento en los anexos del informe: [nombre, estado]. El PDF de un informe se emite al
+ * aprobarlo, antes de que exista su certificado; por eso solo un informe cuyo PDF se genera después (p. ej. reabierto y
+ * aprobado de nuevo) lo lleva adjunto. Un PDF ya emitido no se regenera.
  */
-export function lineaAnexoCertificado(d: DatosInformePdf): string {
+export function anexoCertificado(d: DatosInformePdf): [string, string] {
   const c = d.certificadoAnexo;
-  if (!c) return `${NOMBRE}  —  Anexo pendiente`;
+  if (!c) return [NOMBRE, 'Pendiente de emisión'];
   const titulo = `${NOMBRE} N° ${c.codigo} (vigente hasta el ${fecha(c.vigenteHasta)})`;
-  return c.storageKey ? `${titulo}  —  Adjunto al final, según el índice de anexos` : `${titulo}  —  Emitido; se entrega por separado`;
+  return [titulo, c.storageKey ? 'Adjunto al final, según el índice de anexos' : 'Emitido, se entrega por separado'];
+}
+
+/**
+ * N° y vencimiento del certificado en "Conformidad y firmas": el emitido por el sistema si existe; si no, lo que el
+ * técnico registró en campo. Vencimiento en AAAA-MM-DD.
+ */
+export function certificadoDeConformidad(
+  d: DatosInformePdf,
+  registro: RegistroServicioPdf | null | undefined,
+): { numero: string | null; vencimiento: string | null } {
+  if (d.certificadoAnexo) return { numero: d.certificadoAnexo.codigo, vencimiento: d.certificadoAnexo.vigenteHasta };
+  return { numero: registro?.certificado.numero ?? null, vencimiento: registro?.certificado.vencimiento ?? null };
 }
 
 /** Estado del certificado de saneamiento en el índice de anexos del informe. */
@@ -35,7 +47,7 @@ export function lineaIndiceCertificado(d: DatosInformePdf, e: EstadoAnexoCertifi
     case 'PENDIENTE':
       return `${titulo}: Pendiente de emisión.`;
     case 'SIN_PDF':
-      return `${titulo}: Emitido; se entrega por separado.`;
+      return `${titulo}: Emitido, se entrega por separado.`;
     case 'ADJUNTO':
       return `${titulo}: Adjunto (${e.paginas} ${e.paginas === 1 ? 'pág.' : 'págs.'}), a continuación de este índice.`;
     case 'NO_DISPONIBLE':
