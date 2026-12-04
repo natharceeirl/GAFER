@@ -16,6 +16,7 @@
     "db:rollback": "pnpm --filter @gafer/api db:rollback",
     "db:crear-usuario": "pnpm --filter @gafer/api db:crear-usuario",
     "db:seed:demo": "pnpm --filter @gafer/api db:seed:demo",
+    "db:seed:operacion": "pnpm --filter @gafer/api db:seed:operacion",
     "dev:api": "pnpm --filter @gafer/api start:dev",
     "dev:worker": "pnpm --filter @gafer/worker start:dev",
     "dev:web": "pnpm --filter @gafer/web dev",
