@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
-import { Canvas, Circle, Group, Image as SkiaImage, Picture, Rect, useImage } from '@shopify/react-native-skia';
+import { Canvas, Circle, Group, Image as SkiaImage, Path, Picture, Rect, Skia, useImage } from '@shopify/react-native-skia';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
 import type { MarcadorMapa } from '../../model/mapa-estaciones';
@@ -17,6 +17,7 @@ import {
   type PuntoNormalizado,
   type VistaMapa,
 } from '../../model/mapa-geometria';
+import { aMarco, desdeMarco, type MarcoPlano } from '../../model/mapa-marco';
 import { colorRellenoMarcador, crearPictureMarcadores, radioIconoParaAncho } from './mapa-dibujo';
 
 type Temporizador = number;
@@ -54,6 +55,10 @@ export interface MapaPlanoCanvasProps {
   enfocar?: { numero: number; nonce: number } | null;
   /** Modo `editar`: pulsación larga sobre una estación (pedir confirmación para retirarla). */
   onPulsacionLarga?: (numero: number) => void;
+  /** Plano sin foto: el lienzo muestra este marco (en el espacio 0..1 del plano) con el contorno dibujado como base. */
+  marco?: MarcoPlano | null;
+  /** Contorno del plano (espacio 0..1); solo se dibuja sin imagen y con `marco`. */
+  contorno?: readonly PuntoNormalizado[] | null;
 }
 
 interface EstadoGesto {
@@ -78,12 +83,14 @@ const puntoDe = (t: TocaLike | undefined) => ({ x: t?.locationX ?? 0, y: t?.loca
  */
 const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
   imagenUri,
-  marcadores,
+  marcadores: marcadoresPlano,
   seleccionada,
   soloLectura,
   onTocarEstacion,
-  onTocarVacio,
-  onMoverEstacion,
+  onTocarVacio: onTocarVacioPlano,
+  onMoverEstacion: onMoverEstacionPlano,
+  marco = null,
+  contorno = null,
   modo = 'legado',
   llenar = false,
   enfocar = null,
@@ -92,9 +99,30 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
   const [visor, setVisor] = useState({ ancho: 0, alto: ALTO_VISOR_MAPA });
   const [arrastrando, setArrastrando] = useState<number | null>(null);
   const imagen = useImage(imagenUri);
-  const imgAncho = imagen ? imagen.width() : 0;
-  const imgAlto = imagen ? imagen.height() : 0;
+  const marcoVisible = imagenUri ? null : marco;
+  const imgAncho = imagen ? imagen.width() : marcoVisible ? marcoVisible.ancho * 1000 : 0;
+  const imgAlto = imagen ? imagen.height() : marcoVisible ? marcoVisible.alto * 1000 : 0;
+  // Sin foto, las posiciones del plano se proyectan al marco que se ve; los avisos de toque vuelven al espacio del plano.
+  const marcadores = useMemo(
+    () => (marcoVisible ? marcadoresPlano.map((m) => ({ ...m, posicion: aMarco(m.posicion, marcoVisible) })) : marcadoresPlano),
+    [marcadoresPlano, marcoVisible],
+  );
+  const onTocarVacio = (p: PuntoNormalizado) => onTocarVacioPlano(marcoVisible ? desdeMarco(p, marcoVisible) : p);
+  const onMoverEstacion = (n: number, p: PuntoNormalizado) => onMoverEstacionPlano(n, marcoVisible ? desdeMarco(p, marcoVisible) : p);
   const rect = useMemo(() => ajustarImagen(visor.ancho, visor.alto, imgAncho, imgAlto), [visor, imgAncho, imgAlto]);
+  const pathContorno = useMemo(() => {
+    if (!marcoVisible || !contorno || contorno.length < 3 || rect.ancho <= 0) return null;
+    const path = Skia.Path.Make();
+    contorno.forEach((punto, i) => {
+      const n = aMarco(punto, marcoVisible);
+      const x = rect.x + n.x * rect.ancho;
+      const y = rect.y + n.y * rect.alto;
+      if (i === 0) path.moveTo(x, y);
+      else path.lineTo(x, y);
+    });
+    path.close();
+    return path;
+  }, [marcoVisible, contorno, rect]);
 
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
@@ -317,6 +345,15 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
           <Group transform={transform}>
             {imagen && rect.ancho > 0 ? (
               <SkiaImage image={imagen} x={rect.x} y={rect.y} width={rect.ancho} height={rect.alto} fit="fill" />
+            ) : null}
+            {marcoVisible && rect.ancho > 0 ? (
+              <Rect x={rect.x} y={rect.y} width={rect.ancho} height={rect.alto} color="#e6e1d6" />
+            ) : null}
+            {pathContorno ? (
+              <>
+                <Path path={pathContorno} color="rgba(255, 255, 255, 0.85)" style="fill" />
+                <Path path={pathContorno} color="#33413a" style="stroke" strokeWidth={3} strokeJoin="round" />
+              </>
             ) : null}
             {picture ? <Picture picture={picture} /> : null}
             {fantasma ? (

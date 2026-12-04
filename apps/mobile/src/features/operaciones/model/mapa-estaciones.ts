@@ -70,7 +70,13 @@ export function construirEstacionesServidor(
 ): EstacionServidor[] {
   if (!mapa) return [];
   const ubicaciones = new Map<string, PosicionEnImagen>();
-  for (const u of (imagen ?? mapa.imagen)?.ubicaciones ?? []) ubicaciones.set(u.estacionId, u.posicion);
+  const imagenVigente = imagen ?? mapa.imagen;
+  for (const u of imagenVigente?.ubicaciones ?? []) ubicaciones.set(u.estacionId, u.posicion);
+  // Plano sin foto: la posición es la de la cuadrícula (el servidor guarda posición * 1000); se vuelve al espacio 0..1.
+  const deCuadricula = (p: { x: number; y: number }): PosicionEnImagen => ({
+    x: Math.min(1, Math.max(0, p.x / 1000)),
+    y: Math.min(1, Math.max(0, p.y / 1000)),
+  });
   return mapa.estaciones
     .map((e) => ({
       estacionId: e.estacion.id,
@@ -80,7 +86,7 @@ export function construirEstacionesServidor(
       colorAura: e.estacion.colorAura,
       tipoDispositivo: tipoDispositivoDeEstacion(e.estacion),
       ...(e.estacion.estadoVisita ? { estadoVisita: e.estacion.estadoVisita } : {}),
-      posicion: ubicaciones.get(e.estacion.id) ?? null,
+      posicion: ubicaciones.get(e.estacion.id) ?? (imagenVigente ? null : e.posicion ? deCuadricula(e.posicion) : null),
       ...(e.historial && e.historial.length > 0 ? { historial: e.historial } : {}),
     }))
     .sort((a, b) => a.numero - b.numero);

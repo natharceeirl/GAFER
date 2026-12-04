@@ -75,6 +75,14 @@ describe('estaciones del servidor por número', () => {
     expect(estacionIdPorNumero(9, servidor)).toBeUndefined();
   });
 
+  it('plano sin foto: la posición sale de la cuadrícula (posición * 1000) en el espacio 0..1', () => {
+    const m = mapaVisita();
+    m.estaciones[1].posicion = { x: 250, y: 600 };
+    m.estaciones[0].posicion = { x: 5000, y: -3 };
+    const sinFoto = construirEstacionesServidor(m, null);
+    expect(sinFoto.map((s) => s.posicion)).toEqual([{ x: 0.25, y: 0.6 }, { x: 1, y: 0 }]);
+  });
+
   it('sin visitas no hay estaciones del servidor', () => {
     expect(construirEstacionesServidor(null, imagen)).toEqual([]);
   });

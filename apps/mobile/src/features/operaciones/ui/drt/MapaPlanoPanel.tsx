@@ -15,7 +15,9 @@ import {
 } from '../../model/mapa-estaciones';
 import type { DatosPlanoMapa, PlanoMapa } from '../../model/mapa-murino.service';
 import type { PuntoNormalizado } from '../../model/mapa-geometria';
+import { contornoDelPlano, estadoImagenPlano, marcoDelPlano } from '../../model/mapa-marco';
 import { MapaPlanoCanvas } from './MapaPlanoCanvas';
+import { textoEstadoImagen } from './texto-imagen-plano';
 
 export const TEXTO_PLANO_VACIO = 'Toma una foto del plano del local para ubicar las estaciones';
 export const TEXTO_PLANO_PENDIENTE = 'Plano pendiente de subir';
@@ -283,14 +285,16 @@ export const MapaPlanoPanel: React.FC<MapaPlanoPanelProps> = ({
             <Text style={styles.nota}>Colores de la última visita guardada en el teléfono (sin conexión).</Text>
           ) : null}
 
-          {datosPlano && !datosPlano.imagenUri ? (
+          {datosPlano && textoEstadoImagen(estadoImagenPlano(plano, datosPlano, cargandoDatos)) ? (
             <Text testID="mapa-sin-imagen" style={styles.textoPendiente}>
-              {cargandoDatos ? 'Cargando la imagen del plano...' : 'La imagen del plano no está disponible sin conexión.'}
+              {textoEstadoImagen(estadoImagenPlano(plano, datosPlano, cargandoDatos))}
             </Text>
           ) : null}
 
           <MapaPlanoCanvas
             imagenUri={datosPlano?.imagenUri ?? null}
+            marco={marcoDelPlano(plano, datosPlano)}
+            contorno={contornoDelPlano(plano)}
             marcadores={marcadores}
             seleccionada={estacionSeleccionada}
             soloLectura={bloqueada}

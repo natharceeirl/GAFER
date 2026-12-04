@@ -1,15 +1,24 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { TOKENS } from '../../../../../shared/theme/tokens';
-import { fuente } from '../../../../../shared/theme/tipografia';
-import type { MarcadorMapa } from '../../../model/mapa-estaciones';
-import type { PuntoNormalizado } from '../../../model/mapa-geometria';
-import type { DatosPlanoMapa, PlanoMapa } from '../../../model/mapa-murino.service';
-import { MapaPlanoCanvas, type ModoMapa } from '../MapaPlanoCanvas';
-import { ALTO_TOQUE, TEXTO_CAMPO } from './PanelEstacion';
+import React from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { TOKENS } from "../../../../../shared/theme/tokens";
+import { fuente } from "../../../../../shared/theme/tipografia";
+import type { MarcadorMapa } from "../../../model/mapa-estaciones";
+import type { PuntoNormalizado } from "../../../model/mapa-geometria";
+import type {
+  DatosPlanoMapa,
+  PlanoMapa,
+} from "../../../model/mapa-murino.service";
+import {
+  contornoDelPlano,
+  estadoImagenPlano,
+  marcoDelPlano,
+} from "../../../model/mapa-marco";
+import { MapaPlanoCanvas, type ModoMapa } from "../MapaPlanoCanvas";
+import { textoEstadoImagen } from "../texto-imagen-plano";
+import { ALTO_TOQUE, TEXTO_CAMPO } from "./PanelEstacion";
 
-export const TEXTO_PLANO_PENDIENTE = 'Plano pendiente de subir';
-export const TEXTO_PLANO_RECHAZADO = 'No se pudo subir el plano';
+export const TEXTO_PLANO_PENDIENTE = "Plano pendiente de subir";
+export const TEXTO_PLANO_RECHAZADO = "No se pudo subir el plano";
 
 export interface AvisoMapa {
   texto: string;
@@ -63,143 +72,180 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
   onMoverEstacion,
   onPulsacionLarga,
   onDeshacer,
-}) => (
-  <View testID="mapa-panel" style={estilos.zona}>
-    {errorPlano ? (
-      <Text testID="mapa-error" style={estilos.error}>
-        {errorPlano}
-      </Text>
-    ) : null}
-    {plano.local?.estado === 'ERROR_DEFINITIVO' ? (
-      <Text testID="mapa-plano-error" style={estilos.error}>
-        {TEXTO_PLANO_RECHAZADO}: {plano.local.ultimoError ?? 'el servidor lo rechazó'}
-      </Text>
-    ) : null}
-    {plano.pendiente ? (
-      <Text testID="mapa-plano-pendiente" style={estilos.pendiente}>
-        {TEXTO_PLANO_PENDIENTE}
-        {plano.local?.ultimoError ? ` (se reintentará: ${plano.local.ultimoError})` : ''}
-      </Text>
-    ) : null}
-    {datosPlano?.desactualizado ? (
-      <Text style={estilos.nota}>Colores de la última visita guardada en el teléfono (sin conexión).</Text>
-    ) : null}
-    {datosPlano && !datosPlano.imagenUri ? (
-      <Text testID="mapa-sin-imagen" style={estilos.pendiente}>
-        {cargandoDatos ? 'Cargando la imagen del plano...' : 'La imagen del plano no está disponible sin conexión.'}
-      </Text>
-    ) : null}
-
-    <View style={estilos.lienzo}>
-      {/* Un plano distinto es un lienzo nuevo: no hereda el zoom ni el desplazamiento del anterior. */}
-      <MapaPlanoCanvas
-        key={plano.id}
-        llenar
-        modo={modo}
-        imagenUri={datosPlano?.imagenUri ?? null}
-        marcadores={marcadores}
-        seleccionada={seleccionada}
-        soloLectura={soloLectura}
-        enfocar={enfocar}
-        onTocarEstacion={onTocarEstacion}
-        onTocarVacio={onTocarVacio}
-        onMoverEstacion={onMoverEstacion}
-        onPulsacionLarga={onPulsacionLarga}
-      />
-      {ayuda ? (
-        <View pointerEvents="none" style={estilos.ayuda}>
-          <Text testID="mapa-ayuda-editar" style={estilos.ayudaTexto} numberOfLines={1}>
-            {ayuda}
-          </Text>
-        </View>
+}) => {
+  const avisoImagen = datosPlano
+    ? textoEstadoImagen(estadoImagenPlano(plano, datosPlano, cargandoDatos))
+    : null;
+  return (
+    <View testID="mapa-panel" style={estilos.zona}>
+      {errorPlano ? (
+        <Text testID="mapa-error" style={estilos.error}>
+          {errorPlano}
+        </Text>
       ) : null}
-      {vacio ? (
-        <View pointerEvents="box-none" style={estilos.vacio}>
-          <View testID="mapa-vacio" style={estilos.pildora}>
-            <Text style={estilos.pildoraTexto}>
-              {puedeEmpezar
-                ? 'Aún no hay estaciones. Pase a «✎ Editar plano» y toque el plano para crear la primera.'
-                : 'Aún no hay estaciones en esta visita.'}
+      {plano.local?.estado === "ERROR_DEFINITIVO" ? (
+        <Text testID="mapa-plano-error" style={estilos.error}>
+          {TEXTO_PLANO_RECHAZADO}:{" "}
+          {plano.local.ultimoError ?? "el servidor lo rechazó"}
+        </Text>
+      ) : null}
+      {plano.pendiente ? (
+        <Text testID="mapa-plano-pendiente" style={estilos.pendiente}>
+          {TEXTO_PLANO_PENDIENTE}
+          {plano.local?.ultimoError
+            ? ` (se reintentará: ${plano.local.ultimoError})`
+            : ""}
+        </Text>
+      ) : null}
+      {datosPlano?.desactualizado ? (
+        <Text style={estilos.nota}>
+          Colores de la última visita guardada en el teléfono (sin conexión).
+        </Text>
+      ) : null}
+      {avisoImagen ? (
+        <Text testID="mapa-sin-imagen" style={estilos.pendiente}>
+          {avisoImagen}
+        </Text>
+      ) : null}
+
+      <View style={estilos.lienzo}>
+        {/* Un plano distinto es un lienzo nuevo: no hereda el zoom ni el desplazamiento del anterior. */}
+        <MapaPlanoCanvas
+          key={plano.id}
+          llenar
+          modo={modo}
+          imagenUri={datosPlano?.imagenUri ?? null}
+          marco={marcoDelPlano(plano, datosPlano)}
+          contorno={contornoDelPlano(plano)}
+          marcadores={marcadores}
+          seleccionada={seleccionada}
+          soloLectura={soloLectura}
+          enfocar={enfocar}
+          onTocarEstacion={onTocarEstacion}
+          onTocarVacio={onTocarVacio}
+          onMoverEstacion={onMoverEstacion}
+          onPulsacionLarga={onPulsacionLarga}
+        />
+        {ayuda ? (
+          <View pointerEvents="none" style={estilos.ayuda}>
+            <Text
+              testID="mapa-ayuda-editar"
+              style={estilos.ayudaTexto}
+              numberOfLines={1}
+            >
+              {ayuda}
             </Text>
-            {puedeEmpezar ? (
+          </View>
+        ) : null}
+        {vacio ? (
+          <View pointerEvents="box-none" style={estilos.vacio}>
+            <View testID="mapa-vacio" style={estilos.pildora}>
+              <Text style={estilos.pildoraTexto}>
+                {puedeEmpezar
+                  ? "Aún no hay estaciones. Pase a «✎ Editar plano» y toque el plano para crear la primera."
+                  : "Aún no hay estaciones en esta visita."}
+              </Text>
+              {puedeEmpezar ? (
+                <Pressable
+                  testID="mapa-empezar-ubicar"
+                  onPress={onEmpezar}
+                  accessibilityRole="button"
+                  accessibilityLabel="Empezar a ubicar estaciones: pasar al modo editar"
+                  style={estilos.botonEmpezar}
+                >
+                  <Text style={estilos.botonDeshacerTexto}>
+                    ✎ Empezar a ubicar estaciones
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+        {aviso ? (
+          <View
+            testID="mapa-aviso"
+            style={estilos.aviso}
+            accessibilityLiveRegion="polite"
+          >
+            <Text style={estilos.avisoTexto} numberOfLines={1}>
+              {aviso.texto}
+            </Text>
+            {aviso.puedeDeshacer ? (
               <Pressable
-                testID="mapa-empezar-ubicar"
-                onPress={onEmpezar}
+                testID="mapa-deshacer"
+                onPress={onDeshacer}
                 accessibilityRole="button"
-                accessibilityLabel="Empezar a ubicar estaciones: pasar al modo editar"
-                style={estilos.botonEmpezar}
+                accessibilityLabel="Deshacer el último cambio del plano"
+                style={estilos.botonDeshacer}
               >
-                <Text style={estilos.botonDeshacerTexto}>✎ Empezar a ubicar estaciones</Text>
+                <Text style={estilos.botonDeshacerTexto}>Deshacer</Text>
               </Pressable>
             ) : null}
           </View>
-        </View>
-      ) : null}
-      {aviso ? (
-        <View testID="mapa-aviso" style={estilos.aviso} accessibilityLiveRegion="polite">
-          <Text style={estilos.avisoTexto} numberOfLines={1}>
-            {aviso.texto}
-          </Text>
-          {aviso.puedeDeshacer ? (
-            <Pressable
-              testID="mapa-deshacer"
-              onPress={onDeshacer}
-              accessibilityRole="button"
-              accessibilityLabel="Deshacer el último cambio del plano"
-              style={estilos.botonDeshacer}
-            >
-              <Text style={estilos.botonDeshacerTexto}>Deshacer</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
+        ) : null}
+      </View>
     </View>
-  </View>
-);
+  );
+};
 
 const estilos = StyleSheet.create({
   zona: { flex: 1, padding: TOKENS.esp.xs },
   lienzo: { flex: 1 },
-  error: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.rojo },
-  pendiente: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.amarillo },
-  nota: { ...fuente('400'), fontSize: TEXTO_CAMPO, color: TOKENS.inkSoft },
+  error: { ...fuente("700"), fontSize: TEXTO_CAMPO, color: TOKENS.rojo },
+  pendiente: {
+    ...fuente("700"),
+    fontSize: TEXTO_CAMPO,
+    color: TOKENS.amarillo,
+  },
+  nota: { ...fuente("400"), fontSize: TEXTO_CAMPO, color: TOKENS.inkSoft },
   // Píldora de una línea arriba y centrada: no tapa el plano.
   ayuda: {
-    position: 'absolute',
+    position: "absolute",
     top: TOKENS.esp.sm,
-    alignSelf: 'center',
-    maxWidth: '94%',
+    alignSelf: "center",
+    maxWidth: "94%",
     paddingVertical: 6,
     paddingHorizontal: TOKENS.esp.md,
-    backgroundColor: 'rgba(15, 17, 16, 0.85)',
+    backgroundColor: "rgba(15, 17, 16, 0.85)",
     borderRadius: 18,
   },
-  vacio: { position: 'absolute', top: TOKENS.esp.sm, left: TOKENS.esp.sm, right: TOKENS.esp.sm, alignItems: 'center' },
+  vacio: {
+    position: "absolute",
+    top: TOKENS.esp.sm,
+    left: TOKENS.esp.sm,
+    right: TOKENS.esp.sm,
+    alignItems: "center",
+  },
   pildora: {
-    alignItems: 'center',
+    alignItems: "center",
     gap: TOKENS.esp.sm,
     padding: TOKENS.esp.md,
-    backgroundColor: 'rgba(15, 17, 16, 0.88)',
+    backgroundColor: "rgba(15, 17, 16, 0.88)",
     borderRadius: 24,
   },
-  pildoraTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: '#ffffff', textAlign: 'center' },
+  pildoraTexto: {
+    ...fuente("700"),
+    fontSize: TEXTO_CAMPO,
+    color: "#ffffff",
+    textAlign: "center",
+  },
   botonEmpezar: {
     minHeight: ALTO_TOQUE,
     paddingHorizontal: TOKENS.esp.lg,
-    justifyContent: 'center',
-    backgroundColor: '#ffd400',
+    justifyContent: "center",
+    backgroundColor: "#ffd400",
     borderRadius: TOKENS.radius,
   },
-  ayudaTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: '#ffffff' },
+  ayudaTexto: { ...fuente("700"), fontSize: TEXTO_CAMPO, color: "#ffffff" },
   // Píldora pequeña abajo a la izquierda (los controles de zoom van a la derecha): máximo 56 dp de alto.
   aviso: {
-    position: 'absolute',
+    position: "absolute",
     left: TOKENS.esp.sm,
     bottom: TOKENS.esp.sm,
-    maxWidth: '70%',
+    maxWidth: "70%",
     maxHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: TOKENS.esp.sm,
     paddingVertical: 4,
     paddingLeft: TOKENS.esp.md,
@@ -207,13 +253,22 @@ const estilos = StyleSheet.create({
     backgroundColor: TOKENS.ink,
     borderRadius: 24,
   },
-  avisoTexto: { flexShrink: 1, ...fuente('700'), fontSize: TEXTO_CAMPO, color: '#ffffff' },
+  avisoTexto: {
+    flexShrink: 1,
+    ...fuente("700"),
+    fontSize: TEXTO_CAMPO,
+    color: "#ffffff",
+  },
   botonDeshacer: {
     minHeight: ALTO_TOQUE,
     paddingHorizontal: TOKENS.esp.md,
-    justifyContent: 'center',
-    backgroundColor: '#ffd400',
+    justifyContent: "center",
+    backgroundColor: "#ffd400",
     borderRadius: TOKENS.radius,
   },
-  botonDeshacerTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
+  botonDeshacerTexto: {
+    ...fuente("700"),
+    fontSize: TEXTO_CAMPO,
+    color: TOKENS.ink,
+  },
 });
