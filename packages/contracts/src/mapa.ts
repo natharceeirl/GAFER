@@ -14,6 +14,8 @@ export type Punto = z.infer<typeof PuntoSchema>;
 
 /** Terreno de un plano: su contorno y si ya está cerrado. */
 export const CrearPlanoSchema = z.object({
+  /** Lo genera la app al crear el plano sin señal: reenviar el mismo id no duplica el plano (devuelve el existente). */
+  id: z.string().uuid().optional(),
   nombre: z.string().trim().min(1, 'El nombre del plano es obligatorio').max(100, 'El nombre del plano no puede superar 100 caracteres'),
   puntos: z.array(PuntoSchema).max(500, 'El contorno no puede tener más de 500 puntos').default([]),
   cerrado: z.boolean().default(false),

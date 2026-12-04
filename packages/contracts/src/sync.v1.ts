@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ColorAuraSchema, ColorIconoSchema, TipoEstacionSchema } from './estacion';
 import { PorcentajeConsumoSchema, EstadoFisicoEstacionSchema } from './inspeccion';
 import { FechaSchema } from './comun';
-import { PuntoSchema } from './mapa';
+import { PosicionEnImagenSchema, PuntoSchema } from './mapa';
 
 export const TipoOperacionSyncSchema = z.enum([
   'REGISTRO_ESTACION',
@@ -34,6 +34,8 @@ export type PayloadArchivoSync = z.infer<typeof PayloadArchivoSyncSchema>;
  * - `retirada: true` declara que la estación se retiró en esta visita. Una estación que no se envía NO se retira:
  *   el mapa de la visita queda pendiente hasta que lleguen todas las estaciones del plano.
  * - `colorIcono` y `colorAura` los calcula el servidor; los que envíe el dispositivo no se usan en el mapa.
+ * - `posicionEnImagen` (0 a 1) es donde el técnico ubicó la estación sobre la imagen vigente del plano. El servidor la
+ *   guarda como ubicación sobre esa imagen y, si falta `posicion`, la deriva (x·1000, y·1000) para la visita.
  */
 export const PayloadEstacionSyncSchema = z.object({
   estacionId: z.string().uuid().optional(),
@@ -55,6 +57,7 @@ export const PayloadEstacionSyncSchema = z.object({
   posicion: PuntoSchema.optional().describe('Dónde queda la estación en el plano'),
   tipoEstacion: TipoEstacionSchema.optional().describe('Obligatorio al instalar una estación nueva en el mapa'),
   retirada: z.boolean().optional().describe('La estación se retiró en esta visita'),
+  posicionEnImagen: PosicionEnImagenSchema.optional().describe('Dónde la ubicó el técnico sobre la imagen vigente del plano (0 a 1)'),
 });
 export type PayloadEstacionSync = z.infer<typeof PayloadEstacionSyncSchema>;
 
