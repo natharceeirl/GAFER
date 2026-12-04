@@ -783,11 +783,31 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     }
   };
 
+  const pasosConErrorNumeros = useMemo(
+    () => (intentoCierre ? resumenPasos.filter((r) => r.estado === 'faltan').map((r) => r.numero) : []),
+    [intentoCierre, resumenPasos],
+  );
+
+  const siguientePasoFaltante = useMemo(() => {
+    if (pasosConErrorNumeros.length === 0) return null;
+    const posterior = pasosConErrorNumeros.find((n) => n > pasoActualNumero);
+    return posterior ?? pasosConErrorNumeros[0];
+  }, [pasosConErrorNumeros, pasoActualNumero]);
+
+  const etiquetaIrAFaltante =
+    siguientePasoFaltante !== null && siguientePasoFaltante !== pasoActualNumero
+      ? `Ir al paso ${siguientePasoFaltante} ›`
+      : 'Revisar aquí ↑';
+
   const irAlSiguientePasoConError = () => {
-    const pasoDestino = primerPasoConError(pasos, erroresActuales, faltantesDrt);
-    if (!pasoDestino) return;
-    irAlPaso(pasoDestino.numero);
-    if (pasoDestino.clave === 'drt_estaciones') {
+    if (siguientePasoFaltante === null) return;
+    if (siguientePasoFaltante !== pasoActualNumero) {
+      irAlPaso(siguientePasoFaltante);
+    } else {
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    }
+    const pasoDestino = pasos[siguientePasoFaltante - 1];
+    if (pasoDestino?.clave === 'drt_estaciones') {
       const faltanteEst = faltantesDrt.find((f) => f.campo.startsWith('estacion.'));
       const matchEstacion = faltanteEst ? /^estacion\.(\d+)$/.exec(faltanteEst.campo) : null;
       if (matchEstacion) {
@@ -819,28 +839,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       const primerFaltanteDrt = primerPaso
         ? faltantesActa.find((f) => clavePasoDeFaltanteDrt(f) === primerPaso.clave)
         : faltantesActa[0];
-      const errorCampoPaso =
-        primerPaso && primerPaso.clave in errores
-          ? errores[primerPaso.clave as BloqueCierre]
-          : undefined;
-      const detallePrimero =
-        errorCampoPaso ??
-        (primerFaltanteDrt
-          ? `${primerFaltanteDrt.etiqueta}: ${primerFaltanteDrt.mensaje}.`
-          : Object.values(errores)[0] ?? 'Revise los pasos marcados en rojo.');
 
-      const pasosConFaltantes = resumenPasos.filter((r) => {
-        const p = pasos[r.numero - 1];
-        if (!p) return false;
-        const errC = p.clave in errores && Boolean(errores[p.clave as BloqueCierre]);
-        const errD = faltantesActa.some((f) => clavePasoDeFaltanteDrt(f) === p.clave);
-        return errC || errD;
-      }).length;
-      const cantidad = Math.max(1, pasosConFaltantes);
-
-      setErrorValidacion(
-        `${cantidad === 1 ? 'Falta completar 1 paso' : `Faltan datos en ${cantidad} pasos`} para finalizar el servicio. ${detallePrimero}`,
-      );
+      // Sin AlertBanner redundante arriba: la tira inferior y cada campo marcado indican exactamente qué falta.
+      setErrorValidacion(null);
       setIntentoCierre(true);
       if (primerPaso) {
         irAlPaso(primerPaso.numero);
@@ -1028,20 +1029,36 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     setModalFirmaVisible(true);
   };
 
+  // Solo se muestra resumen arriba cuando el error es de selección general del paso
+  // (donde no hay un campo individual debajo con su propio texto inline).
+  const mostrarResumenBloqueArriba =
+    pasoActivo.clave === 'equipos' ||
+    pasoActivo.clave === 'metodos' ||
+    (pasoActivo.clave === 'personal' && formulario.personal.length === 0) ||
+    (pasoActivo.clave === 'insumos' && !formulario.insumos.some((i) => i.aplicado));
+
   const errorPasoActual =
-    intentoCierre && pasoActivo.clave in erroresActuales
+    intentoCierre && mostrarResumenBloqueArriba && pasoActivo.clave in erroresActuales
       ? erroresActuales[pasoActivo.clave as BloqueCierre]
       : undefined;
 
   const faltantesDrtPasoActual = useMemo(() => {
     if (!esDrt || faltantesDrtVisibles.length === 0) return [];
+    // Pasos cuyos controles ya muestran cada error inline debajo del campo exacto:
+    const pasosConErrorInline = new Set([
+      'personal',
+      'drt_actividad',
+      'drt_cebos',
+      'drt_trampas',
+      'conformidad',
+    ]);
+    if (pasosConErrorInline.has(pasoActivo.clave)) return [];
     return faltantesDrtVisibles.filter((f) => {
       if (f.campo.startsWith('estacion.')) return false;
       if (clavePasoDeFaltanteDrt(f) !== pasoActivo.clave) return false;
-      if (pasoActivo.clave === 'conformidad' && errorPasoActual) return false;
       return true;
     });
-  }, [esDrt, faltantesDrtVisibles, pasoActivo.clave, errorPasoActual]);
+  }, [esDrt, faltantesDrtVisibles, pasoActivo.clave]);
 
   const renderCuerpoPaso = () => {
     switch (pasoActivo.clave) {
@@ -1992,6 +2009,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           deshabilitado={finalizado}
           mensajeGuardado={mensajeGuardado}
           totalFaltantes={totalFaltantesEnVivo}
+          etiquetaIrAFaltante={etiquetaIrAFaltante}
           onIrAlSiguienteFaltante={irAlSiguientePasoConError}
         />
       </KeyboardAvoidingView>

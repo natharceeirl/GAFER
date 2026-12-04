@@ -391,9 +391,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     // Salta al primer bloque incompleto (paso 3: insumos).
     expect(testRuntime.queryByTestId('error-bloque-insumos')).not.toBeNull();
 
-    // Ir al paso 5 (condiciones): muestra errores en vivo por campo; al llenar los 3 se limpia el bloque.
+    // Ir al paso 5 (condiciones): muestra errores en vivo por campo sin duplicar caja redundante arriba.
     irAlPaso(testRuntime, 5);
-    expect(testRuntime.queryByTestId('error-bloque-condiciones')).not.toBeNull();
+    expect(testRuntime.queryByTestId('error-bloque-condiciones')).toBeNull();
     expect(testRuntime.getTextContent()).toContain('Falta la temperatura.');
     expect(testRuntime.getTextContent()).toContain('Falta la humedad.');
     (testRuntime.getByTestId('input-temperatura').props.onChangeText as (t: string) => void)('22');
@@ -401,7 +401,15 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(testRuntime.getTextContent()).toContain('Falta la humedad.');
     (testRuntime.getByTestId('input-humedad').props.onChangeText as (t: string) => void)('60');
     (testRuntime.getByTestId('input-viento').props.onChangeText as (t: string) => void)('10');
-    expect(testRuntime.queryByTestId('error-bloque-condiciones')).toBeNull();
+    expect(testRuntime.getTextContent()).not.toContain('Falta la humedad.');
+    expect(testRuntime.getTextContent()).not.toContain('Falta la velocidad del viento.');
+
+    // La tira inferior salta al siguiente paso con faltantes (no se queda pegada en el mismo paso).
+    const tira = testRuntime.getByTestId('tira-faltantes');
+    (tira.props.onPress as () => void)();
+    await flushMicrotasks();
+    // Debe saltar a otro paso pendiente (p. ej. paso 6 Diagnóstico o paso 3 Insumos)
+    expect(testRuntime.getTextContent()).not.toContain('Paso 5 de');
 
     // Al volver al paso 3, el error de insumos sigue hasta completar el insumo aplicado.
     irAlPaso(testRuntime, 3);
@@ -721,7 +729,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       await flushMicrotasks();
 
       expect(textoProgreso()).toBe('Paso 5 de 8 · Condiciones ambientales');
-      expect(testRuntime.queryByTestId('error-bloque-condiciones')).not.toBeNull();
+      expect(testRuntime.queryByTestId('error-bloque-condiciones')).toBeNull();
+      expect(testRuntime.queryByTestId('tira-faltantes')).not.toBeNull();
 
       abrirListaPasos(testRuntime);
       expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-3'))).toContain('Completo');
@@ -925,9 +934,10 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
       await flushMicrotasks();
 
-      // Debe saltar al Paso 7 (Actividad DRT) sin abrir Alert de confirmación
+      // Debe saltar al Paso 7 (Actividad DRT) sin abrir Alert de confirmación ni duplicar aviso superior
       expect(textoProgreso()).toBe('Paso 7 de 13 · Actividad');
-      expect(testRuntime.queryByTestId('faltantes-paso-drt_actividad')).not.toBeNull();
+      expect(testRuntime.queryByTestId('faltantes-paso-drt_actividad')).toBeNull();
+      expect(testRuntime.queryByTestId('tira-faltantes')).not.toBeNull();
       expect(rnTools.alertMock).not.toHaveBeenCalled();
 
       // Completar Actividad (7), Cebos (8), Trampas (9) y 1 Estación (11)

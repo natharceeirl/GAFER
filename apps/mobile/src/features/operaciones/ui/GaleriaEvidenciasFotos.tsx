@@ -5,10 +5,14 @@ import {
   Text,
   TouchableOpacity,
   Alert,
+  Image,
+  Modal,
 } from 'react-native';
 import { FotoEvidenciaDrt } from '@gafer/contracts';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
+import { obtenerFilesystem } from '../../../shared/storage/filesystem';
+import { bytesABase64 } from '../../../shared/utils/base64';
 import { ArchivosLocalRepository } from '../model/archivos-local.repository';
 import { validarTamanoC15 } from '../model/fotos-compresion';
 import {
@@ -38,11 +42,47 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
   soloLectura = false,
 }) => {
   const [procesando, setProcesando] = useState(false);
+  const [urisFotos, setUrisFotos] = useState<Record<string, string>>({});
+  const [fotoAmpliada, setFotoAmpliada] = useState<{ foto: FotoEvidenciaDrt; uri: string } | null>(null);
   const repo = useMemo(() => archivosRepo ?? new ArchivosLocalRepository(), [archivosRepo]);
   const capturadorActivo = useMemo(() => capturador ?? obtenerCapturadorFotos(), [capturador]);
 
   const fotosRef = useRef(fotos);
   fotosRef.current = fotos;
+
+  // Resolver miniaturas locales desde filesystem (URI directa en nativo, o data URI en memoria/web).
+  useEffect(() => {
+    let activo = true;
+    const fs = obtenerFilesystem();
+
+    (async () => {
+      const resueltas: Record<string, string> = {};
+      for (const foto of fotos) {
+        const uriDirecta = fs.obtenerUri?.(foto.rutaLocalRelativa);
+        if (uriDirecta) {
+          resueltas[foto.id] = uriDirecta;
+          continue;
+        }
+        try {
+          const existe = await fs.existe(foto.rutaLocalRelativa);
+          if (existe) {
+            const bytes = await fs.leerBytes(foto.rutaLocalRelativa);
+            const mime = foto.mimeType || 'image/jpeg';
+            resueltas[foto.id] = `data:${mime};base64,${bytesABase64(bytes)}`;
+          }
+        } catch {
+          // Si no se puede leer el binario, se muestra indicador numérico sobrio.
+        }
+      }
+      if (activo) {
+        setUrisFotos((prev) => ({ ...prev, ...resueltas }));
+      }
+    })();
+
+    return () => {
+      activo = false;
+    };
+  }, [fotos]);
 
   const formatearKBytes = (bytes: number) => {
     return `${Math.round(bytes / 1024)} KB`;
@@ -172,7 +212,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
             accessibilityLabel="Tomar foto con la cámara"
           >
             <Text style={styles.textoBotonCapturar}>
-              {procesando ? 'Procesando...' : '📷 Cámara'}
+              {procesando ? 'Procesando...' : 'Tomar foto'}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -183,7 +223,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Elegir foto de la galería"
           >
-            <Text style={styles.textoBotonGaleria}>🖼️ Galería</Text>
+            <Text style={styles.textoBotonGaleria}>Galería</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -191,62 +231,86 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
       {fotos.length === 0 ? (
         <View style={styles.vacioContainer}>
           <Text style={styles.vacioTexto}>
-            Aún no hay fotos. Use «Cámara» o «Galería» para agregar evidencias.
+            Aún no hay fotos. Use «Tomar foto» o «Galería» para agregar evidencias.
           </Text>
         </View>
       ) : (
         <View style={styles.listaFotos}>
           {fotos.map((foto, idx) => {
             const cumpleC15 = validarTamanoC15(foto.tamanoBytes);
+            const uriPreview = urisFotos[foto.id];
             return (
               <View key={foto.id} testID={`tarjeta-foto-${foto.id}`} style={styles.tarjetaFoto}>
-                <View style={styles.miniaturaPlaceholder}>
-                  <Text style={styles.miniaturaTexto}>🖼️ #{idx + 1}</Text>
-                </View>
-                <View style={styles.infoFoto}>
-                  <Text style={styles.nombreFoto} numberOfLines={1}>
-                    {foto.nombre}
-                  </Text>
-                  <View style={styles.filaBadges}>
-                    <View
-                      style={[
-                        styles.badgeTamano,
-                        {
-                          backgroundColor: cumpleC15 ? TOKENS.verdeInk : TOKENS.rojoInk,
-                          borderColor: cumpleC15 ? TOKENS.verde : TOKENS.rojo,
-                        },
-                      ]}
-                    >
-                      <Text
+                <TouchableOpacity
+                  testID={`ver-foto-${foto.id}`}
+                  style={styles.areaPreview}
+                  onPress={() => {
+                    if (uriPreview) {
+                      setFotoAmpliada({ foto, uri: uriPreview });
+                    }
+                  }}
+                  disabled={!uriPreview}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ver foto ${idx + 1} en grande`}
+                >
+                  {uriPreview ? (
+                    <Image
+                      testID={`miniatura-foto-${foto.id}`}
+                      source={{ uri: uriPreview }}
+                      style={styles.miniaturaImagen}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View style={styles.miniaturaPlaceholder}>
+                      <Text style={styles.miniaturaTexto}>#{idx + 1}</Text>
+                    </View>
+                  )}
+                  <View style={styles.infoFoto}>
+                    <Text style={styles.nombreFoto} numberOfLines={1}>
+                      {foto.nombre}
+                    </Text>
+                    <View style={styles.filaBadges}>
+                      <View
                         style={[
-                          styles.badgeTamanoTexto,
-                          { color: cumpleC15 ? TOKENS.verde : TOKENS.rojo },
+                          styles.badgeTamano,
+                          {
+                            backgroundColor: cumpleC15 ? TOKENS.verdeInk : TOKENS.rojoInk,
+                            borderColor: cumpleC15 ? TOKENS.verde : TOKENS.rojo,
+                          },
                         ]}
                       >
-                        {formatearKBytes(foto.tamanoBytes)} de 1 MB
-                      </Text>
-                    </View>
-                    <View
-                      testID={`badge-c15-${foto.id}`}
-                      style={[
-                        styles.badgeC15,
-                        !cumpleC15 && styles.badgeC15Invalido,
-                      ]}
-                    >
-                      <Text
+                        <Text
+                          style={[
+                            styles.badgeTamanoTexto,
+                            { color: cumpleC15 ? TOKENS.verde : TOKENS.rojo },
+                          ]}
+                        >
+                          {formatearKBytes(foto.tamanoBytes)} de 1 MB
+                        </Text>
+                      </View>
+                      <View
+                        testID={`badge-c15-${foto.id}`}
                         style={[
-                          styles.badgeC15Texto,
-                          !cumpleC15 && styles.badgeC15TextoInvalido,
+                          styles.badgeC15,
+                          !cumpleC15 && styles.badgeC15Invalido,
                         ]}
                       >
-                        {cumpleC15 ? 'Tamaño válido' : 'Excede 1 MB'}
-                      </Text>
+                        <Text
+                          style={[
+                            styles.badgeC15Texto,
+                            !cumpleC15 && styles.badgeC15TextoInvalido,
+                          ]}
+                        >
+                          {cumpleC15 ? 'Tamaño válido' : 'Excede 1 MB'}
+                        </Text>
+                      </View>
                     </View>
+                    <Text style={styles.pistaAmpliar} numberOfLines={1}>
+                      {uriPreview ? 'Toque para ampliar' : `Evidencia #${idx + 1}`}
+                    </Text>
                   </View>
-                  <Text style={styles.rutaFoto} numberOfLines={1}>
-                    {foto.rutaLocalRelativa}
-                  </Text>
-                </View>
+                </TouchableOpacity>
                 <TouchableOpacity
                   testID={`boton-eliminar-foto-${foto.id}`}
                   style={[styles.botonEliminar, soloLectura && { opacity: 0.4 }]}
@@ -262,6 +326,39 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
           })}
         </View>
       )}
+
+      {/* Visor de foto ampliada */}
+      <Modal
+        visible={fotoAmpliada !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFotoAmpliada(null)}
+      >
+        <View style={styles.visorFondo}>
+          <View style={styles.visorCabecera}>
+            <Text style={styles.visorTitulo} numberOfLines={1}>
+              {fotoAmpliada?.foto.nombre || 'Evidencia'}
+            </Text>
+            <TouchableOpacity
+              testID="cerrar-visor-foto"
+              style={styles.visorBotonCerrar}
+              onPress={() => setFotoAmpliada(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Cerrar vista previa de la foto"
+            >
+              <Text style={styles.visorTextoCerrar}>Cerrar</Text>
+            </TouchableOpacity>
+          </View>
+          {fotoAmpliada ? (
+            <Image
+              testID="imagen-visor-ampliada"
+              source={{ uri: fotoAmpliada.uri }}
+              style={styles.visorImagen}
+              resizeMode="contain"
+            />
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -350,18 +447,78 @@ const styles = StyleSheet.create({
     padding: 8,
     gap: 10,
   },
-  miniaturaPlaceholder: {
-    width: 48,
-    height: 48,
+  areaPreview: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  miniaturaImagen: {
+    width: 60,
+    height: 60,
+    borderRadius: TOKENS.radiusSm,
+    borderWidth: 1,
+    borderColor: TOKENS.ruleStrong,
     backgroundColor: TOKENS.bg,
-    borderRadius: TOKENS.radius,
+  },
+  miniaturaPlaceholder: {
+    width: 60,
+    height: 60,
+    backgroundColor: TOKENS.bg,
+    borderRadius: TOKENS.radiusSm,
+    borderWidth: 1,
+    borderColor: TOKENS.rule,
     justifyContent: 'center',
     alignItems: 'center',
   },
   miniaturaTexto: {
-    fontSize: TOKENS.fs.nota,
+    fontSize: TOKENS.fs.etiqueta,
     ...fuente('800'),
     color: TOKENS.inkSoft,
+  },
+  pistaAmpliar: {
+    fontSize: TOKENS.fs.nota,
+    ...fuente('700'),
+    color: TOKENS.marca,
+  },
+  visorFondo: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 17, 16, 0.92)',
+    justifyContent: 'center',
+  },
+  visorCabecera: {
+    position: 'absolute',
+    top: 40,
+    left: 16,
+    right: 16,
+    zIndex: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  visorTitulo: {
+    flex: 1,
+    fontSize: TOKENS.fs.cuerpo,
+    ...fuente('800'),
+    color: TOKENS.sobreColor,
+  },
+  visorBotonCerrar: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: TOKENS.radiusSm,
+    backgroundColor: TOKENS.panel,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  visorTextoCerrar: {
+    fontSize: TOKENS.fs.cuerpo,
+    ...fuente('800'),
+    color: TOKENS.ink,
+  },
+  visorImagen: {
+    width: '100%',
+    height: '75%',
   },
   infoFoto: {
     flex: 1,

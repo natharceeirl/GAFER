@@ -19,6 +19,7 @@ export interface BarraPasosProps {
   deshabilitado?: boolean;
   mensajeGuardado?: string | null;
   totalFaltantes?: number;
+  etiquetaIrAFaltante?: string;
   onIrAlSiguienteFaltante?: () => void;
 }
 
@@ -43,6 +44,7 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
   deshabilitado = false,
   mensajeGuardado = null,
   totalFaltantes = 0,
+  etiquetaIrAFaltante = 'Ir al siguiente ›',
   onIrAlSiguienteFaltante,
 }) => {
   const [tecladoAbierto, setTecladoAbierto] = useState(false);
@@ -89,7 +91,7 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
           <Text style={styles.textoTiraFaltantes} numberOfLines={1}>
             {totalFaltantes === 1 ? 'Falta 1 dato por completar' : `Faltan ${totalFaltantes} datos por completar`}
           </Text>
-          <Text style={styles.accionTiraFaltantes}>Ir al siguiente ›</Text>
+          <Text style={styles.accionTiraFaltantes}>{etiquetaIrAFaltante}</Text>
         </TouchableOpacity>
       ) : null}
 

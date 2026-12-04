@@ -18,6 +18,8 @@ export interface FilesystemPort {
   eliminar(rutaRelativa: string): Promise<void>;
   obtenerTamanoBytes(rutaRelativa: string): Promise<number>;
   listar(directorioRelativo?: string): Promise<string[]>;
+  /** Devuelve la URI nativa (`file://...`) si el adaptador respalda en disco local. */
+  obtenerUri?(rutaRelativa: string): string | null;
 }
 
 export interface ExpoFileLike {
@@ -193,6 +195,15 @@ export class ExpoFilesystemAdapter implements FilesystemPort {
   async obtenerTamanoBytes(rutaRelativa: string): Promise<number> {
     const { archivo } = this.resolverArchivo(rutaRelativa);
     return archivo.exists ? Number(archivo.size ?? 0) : 0;
+  }
+
+  obtenerUri(rutaRelativa: string): string | null {
+    try {
+      const { archivo } = this.resolverArchivo(rutaRelativa);
+      return archivo.uri ?? null;
+    } catch {
+      return null;
+    }
   }
 
   async listar(directorioRelativo = ''): Promise<string[]> {

@@ -261,4 +261,59 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
     expect(onFotosChange).not.toHaveBeenCalled();
     expect(await fs.existe(fotoExistente.rutaLocalRelativa)).toBe(true);
   });
+
+  it('muestra botones sin emojis, renderiza la miniatura real y abre visor ampliado al tocar la foto', async () => {
+    const jpegReal = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0xff, 0xd9]);
+    const guardada = await archivosRepo.guardarFoto({
+      inspectionId: SERVICIO_UUID,
+      nombre: 'evidencia_preview.jpg',
+      buffer: jpegReal,
+      mimeType: 'image/jpeg',
+      actorId: TECNICO_UUID,
+    });
+    const foto: FotoEvidenciaDrt = {
+      id: guardada.file_id,
+      nombre: 'evidencia_preview.jpg',
+      rutaLocalRelativa: guardada.local_path_relative,
+      tamanoBytes: guardada.size_bytes,
+      sha256: guardada.sha256,
+      mimeType: guardada.mime_type,
+      capturadaEn: guardada.captured_at,
+    };
+
+    const { configurarFilesystem, reiniciarFilesystemPorDefecto } = await import(
+      '../../../shared/storage/filesystem'
+    );
+    configurarFilesystem(fs);
+    try {
+      testRuntime.render(GaleriaEvidenciasFotos, {
+        inspectionId: SERVICIO_UUID,
+        fotos: [foto],
+        onFotosChange: vi.fn(),
+        archivosRepo,
+      });
+      await flushMicrotasks(10);
+
+      const texto = testRuntime.getTextContent();
+      expect(texto).toContain('Tomar foto');
+      expect(texto).toContain('Galería');
+      expect(texto).not.toContain('📷');
+      expect(texto).not.toContain('🖼️');
+
+      // Miniatura real cargada desde el filesystem
+      const miniatura = testRuntime.getByTestId(`miniatura-foto-${foto.id}`);
+      expect((miniatura.props.source as { uri: string }).uri).toMatch(/^data:image\/jpeg;base64,/);
+
+      // Al tocar la foto se abre el visor ampliado y se puede cerrar
+      (testRuntime.getByTestId(`ver-foto-${foto.id}`).props.onPress as () => void)();
+      await flushMicrotasks();
+      expect(testRuntime.queryByTestId('imagen-visor-ampliada')).not.toBeNull();
+
+      (testRuntime.getByTestId('cerrar-visor-foto').props.onPress as () => void)();
+      await flushMicrotasks();
+      expect(testRuntime.queryByTestId('imagen-visor-ampliada')).toBeNull();
+    } finally {
+      reiniciarFilesystemPorDefecto();
+    }
+  });
 });
