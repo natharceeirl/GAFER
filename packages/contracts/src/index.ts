@@ -33,3 +33,4 @@ export * from './estadisticas-drt';
 export * from './inventario';
 export * from './reporte-roedores';
 export * from './alertas';
+export * from './certificado';

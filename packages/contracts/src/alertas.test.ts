@@ -19,6 +19,14 @@ const certificado = {
 };
 
 describe('AlertaSchema (GAF-74)', () => {
+  it('un vencimiento de certificado puede enlazar al certificado emitido de ese servicio', () => {
+    const conCertificado = { ...certificado, entidad: { ...certificado.entidad, certificadoId: DOCUMENTO } };
+    expect(AlertaSchema.parse(conCertificado)).toEqual(conCertificado);
+    const sinEmitir = { ...certificado, entidad: { ...certificado.entidad, certificadoId: null } };
+    expect(AlertaSchema.parse(sinEmitir)).toEqual(sinEmitir);
+    expect(AlertaSchema.safeParse({ ...certificado, entidad: { ...certificado.entidad, certificadoId: 'x' } }).success).toBe(false);
+  });
+
   it('valida una alerta de cada tipo de entidad', () => {
     expect(AlertaSchema.parse(certificado)).toEqual(certificado);
 

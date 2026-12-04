@@ -6,6 +6,17 @@ import { EstadoTrabajoSchema, EstadoVisibleTrabajoSchema, FechaProgramadaSchema 
 export const TipoServicioSchema = z.enum(['DSF', 'DSS', 'DRT', 'LRA', 'LTG', 'LTS', 'LAM']);
 export type TipoServicio = z.infer<typeof TipoServicioSchema>;
 
+/** Nombre legible de cada tipo de servicio (§4), para documentos impresos como el certificado. */
+export const NOMBRES_TIPO_SERVICIO: Record<TipoServicio, string> = {
+  DSF: 'Desinfección',
+  DSS: 'Desinsectación',
+  DRT: 'Desratización',
+  LRA: 'Limpieza de reservorios de agua potable',
+  LTG: 'Limpieza de trampas de grasa',
+  LTS: 'Limpieza de tanques sépticos',
+  LAM: 'Limpieza de ambientes',
+};
+
 export const ServicioSchema = z.object({
   id: z.string().uuid(),
   proyectoId: z.string().uuid(),
