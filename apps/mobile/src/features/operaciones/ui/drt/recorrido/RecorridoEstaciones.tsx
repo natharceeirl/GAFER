@@ -383,6 +383,9 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         enfocar={enfocar}
         ayuda={ayuda}
         aviso={aviso}
+        vacio={estaciones.length === 0 && modo === 'inspeccionar'}
+        puedeEmpezar={!bloqueada}
+        onEmpezar={() => setModoElegido('editar')}
         onTocarEstacion={tocarEstacion}
         onTocarVacio={tocarVacio}
         onMoverEstacion={moverEstacion}
@@ -400,6 +403,11 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         onNuevoPlano={() => setNuevoPlanoAbierto(true)}
       />
     );
+
+  // Celular, sin estación elegida: el plano usa todo el alto. Sin estaciones en la vista Plano el panel desaparece
+  // (el mensaje vive sobre el plano); con estaciones queda una franja con "Siguiente pendiente ›".
+  const franja = !tablet && estActiva === null && estaciones.length > 0;
+  const panelOculto = !tablet && estActiva === null && estaciones.length === 0 && vista === 'plano';
 
   const panel = (
     <PanelEstacion
@@ -419,6 +427,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       sinUbicarEnPlano={sinUbicarEnPlano}
       pendientes={pendientes}
       actualPendiente={actualPendiente}
+      franja={franja}
       textoVacio={
         vista === 'plano'
           ? 'Aún no hay estaciones. Pase a «✎ Editar plano» y toque el plano para crear la primera.'
@@ -461,12 +470,14 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         </View>
       ) : (
         <View testID="recorrido-columna" style={estilos.columna}>
-          <View testID="recorrido-zona-mapa" style={estilos.zonaMapa}>
+          <View testID="recorrido-zona-mapa" style={panelOculto || franja ? estilos.zonaMapaLlena : estilos.zonaMapa}>
             {cuerpoMapa}
           </View>
-          <View testID="recorrido-zona-panel" style={estilos.zonaPanel}>
-            {panel}
-          </View>
+          {panelOculto ? null : (
+            <View testID="recorrido-zona-panel" style={franja ? estilos.zonaFranja : estilos.zonaPanel}>
+              {panel}
+            </View>
+          )}
         </View>
       )}
       <LeyendaMapaModal visible={leyendaAbierta} onCerrar={() => setLeyendaAbierta(false)} />
@@ -482,5 +493,7 @@ const estilos = StyleSheet.create({
   colPanel: { flex: 4, borderLeftWidth: 2, borderColor: TOKENS.ink },
   columna: { flex: 1 },
   zonaMapa: { flex: 55 },
+  zonaMapaLlena: { flex: 1 },
+  zonaFranja: { flexGrow: 0, flexShrink: 0, maxHeight: 96 },
   zonaPanel: { flex: 45 },
 });

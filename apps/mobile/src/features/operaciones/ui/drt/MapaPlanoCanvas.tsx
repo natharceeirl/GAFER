@@ -327,33 +327,22 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
         </Canvas>
       </View>
       <View style={llenar ? styles.controlesFlotantes : styles.controles} pointerEvents="box-none">
-        <Pressable
-          testID="mapa-zoom-mas"
-          accessibilityRole="button"
-          accessibilityLabel="Acercar el plano"
-          style={styles.botonControl}
-          onPress={() => zoomBoton(1.4)}
-        >
-          <Text style={styles.textoControl}>＋</Text>
-        </Pressable>
-        <Pressable
-          testID="mapa-zoom-menos"
-          accessibilityRole="button"
-          accessibilityLabel="Alejar el plano"
-          style={styles.botonControl}
-          onPress={() => zoomBoton(1 / 1.4)}
-        >
-          <Text style={styles.textoControl}>－</Text>
-        </Pressable>
-        <Pressable
-          testID="mapa-centrar"
-          accessibilityRole="button"
-          accessibilityLabel="Centrar el plano"
-          style={[styles.botonControl, styles.botonCentrar]}
-          onPress={() => aplicarVista(VISTA_INICIAL)}
-        >
-          <Text style={styles.textoControl}>Centrar</Text>
-        </Pressable>
+        {[
+          { id: 'mapa-zoom-mas', etiqueta: 'Acercar el plano', icono: '＋', iconoCompacto: '+', accion: () => zoomBoton(1.4), centrar: false },
+          { id: 'mapa-zoom-menos', etiqueta: 'Alejar el plano', icono: '－', iconoCompacto: '−', accion: () => zoomBoton(1 / 1.4), centrar: false },
+          { id: 'mapa-centrar', etiqueta: 'Centrar el plano', icono: 'Centrar', iconoCompacto: '⤢', accion: () => aplicarVista(VISTA_INICIAL), centrar: true },
+        ].map((b) => (
+          <Pressable
+            key={b.id}
+            testID={b.id}
+            accessibilityRole="button"
+            accessibilityLabel={b.etiqueta}
+            style={llenar ? styles.botonIcono : [styles.botonControl, b.centrar ? styles.botonCentrar : null]}
+            onPress={b.accion}
+          >
+            <Text style={llenar ? styles.textoIcono : styles.textoControl}>{llenar ? b.iconoCompacto : b.icono}</Text>
+          </Pressable>
+        ))}
       </View>
     </View>
   );
@@ -382,6 +371,17 @@ const styles = StyleSheet.create({
   },
   controlesFlotantes: { position: 'absolute', right: TOKENS.esp.sm, bottom: TOKENS.esp.sm, gap: TOKENS.esp.sm },
   canvas: { flex: 1 },
+  botonIcono: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    borderWidth: 1.5,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radiusSm,
+  },
+  textoIcono: { fontSize: 24, color: TOKENS.ink, ...fuente('800') },
   controles: { flexDirection: 'row', gap: TOKENS.esp.sm, marginTop: TOKENS.esp.sm },
   botonControl: {
     minHeight: TOKENS.toque,

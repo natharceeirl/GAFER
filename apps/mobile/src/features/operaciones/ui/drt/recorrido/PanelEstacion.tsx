@@ -52,6 +52,8 @@ export interface PanelEstacionProps {
   actualPendiente: boolean;
   /** Texto cuando no hay ninguna estación (lista vacía). */
   textoVacio: string;
+  /** Sin estación elegida: solo la franja con "Siguiente pendiente ›" (celular, plano a pantalla completa). */
+  franja?: boolean;
   onSeleccionar: (numero: number) => void;
   onRegistrarEstado: (numero: number, estado: EstadoEstacionPlanilla) => void;
   onSiguientePendiente: () => void;
@@ -159,6 +161,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   pendientes,
   actualPendiente,
   textoVacio,
+  franja = false,
   onSeleccionar,
   onRegistrarEstado,
   onSiguientePendiente,
@@ -199,6 +202,14 @@ export const PanelEstacion = React.memo(function PanelEstacion({
       </Pressable>
     </View>
   );
+
+  if (!est && franja) {
+    return (
+      <View testID="panel-estacion-vacio" style={estilos.franja}>
+        {pie}
+      </View>
+    );
+  }
 
   if (!est) {
     return (
@@ -607,6 +618,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
 
 const estilos = StyleSheet.create({
   panel: { flex: 1, backgroundColor: TOKENS.panelRaised, borderTopWidth: 2, borderColor: TOKENS.ink },
+  franja: { backgroundColor: TOKENS.panelRaised, borderTopWidth: 2, borderColor: TOKENS.ink },
   scroll: { flex: 1 },
   contenido: { padding: TOKENS.esp.md, gap: TOKENS.esp.md },
   cuerpoVacio: { flex: 1, padding: TOKENS.esp.lg, justifyContent: 'center' },
@@ -733,7 +745,7 @@ const estilos = StyleSheet.create({
   retiradaTextoActivo: { color: TOKENS.sobreColor },
   pie: { padding: TOKENS.esp.md, borderTopWidth: 1, borderColor: TOKENS.rule, backgroundColor: TOKENS.panelRaised },
   botonSiguiente: {
-    minHeight: ALTO_PRINCIPAL,
+    height: ALTO_PRINCIPAL,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: TOKENS.radius,

@@ -177,6 +177,94 @@ describe('Recorrido de estaciones', () => {
     });
   });
 
+  describe('pulido en celular', () => {
+    const ESTILO = (id: string) => testRuntime.getByTestId(id).props.style as Record<string, unknown>;
+
+    it('barra: sin fila de planos con 1 plano ("+ Plano" en la fila del avance); con 2 aparecen los chips', () => {
+      rnTools.setWindowDimensions(411, 914);
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
+      expect(testRuntime.queryByTestId(`mapa-plano-${PLANO}`)).toBeNull();
+      expect(testRuntime.queryByTestId('mapa-nuevo-plano')).not.toBeNull();
+      testRuntime.unmount();
+      const otro: PlanoMapa = { ...planoServidor, id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', nombre: 'Patio' };
+      const { p } = props({}, [pendiente(1)]);
+      testRuntime.render(RecorridoEstaciones, { ...p, mapa: { ...p.mapa!, planos: [planoServidor, otro] } });
+      expect(testRuntime.queryByTestId(`mapa-plano-${PLANO}`)).not.toBeNull();
+      expect(testRuntime.queryByTestId(`mapa-plano-${otro.id}`)).not.toBeNull();
+      expect(testRuntime.queryByTestId('mapa-nuevo-plano')).not.toBeNull();
+    });
+
+    it('barra: la leyenda es un icono 48x48 con accessibilityLabel y etiquetas cortas en los segmentos', () => {
+      rnTools.setWindowDimensions(411, 914);
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
+      const leyenda = testRuntime.getByTestId('boton-leyenda');
+      expect(leyenda.props.accessibilityLabel).toBe('Abrir la leyenda del mapa');
+      expect(texto('boton-leyenda')).toBe('ⓘ');
+      const st = (typeof leyenda.props.style === 'function' ? (leyenda.props.style as (a: unknown) => unknown[])({ pressed: false }) : leyenda.props.style) as Record<string, unknown>[];
+      expect(st.flat().some((x) => x && x.width === 48 && x.height === 48)).toBe(true);
+      expect(texto('modo-inspeccionar')).toBe('Inspeccionar');
+      expect(texto('modo-editar')).toBe('✎ Editar');
+      expect(texto('vista-estaciones-plano')).toBe('Plano');
+      expect(texto('vista-estaciones-lista')).toBe('Lista');
+    });
+
+    it('sin estación elegida: el plano ocupa todo el alto y el panel queda en una franja con "Siguiente pendiente"', () => {
+      rnTools.setWindowDimensions(411, 914);
+      testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: null }, [pendiente(1), pendiente(2)]).p);
+      expect(ESTILO('recorrido-zona-mapa').flex).toBe(1);
+      expect(ESTILO('recorrido-zona-panel').maxHeight).toBe(96);
+      const franja = testRuntime.getByTestId('recorrido-zona-panel');
+      expect(descendientes(franja).some((n) => n.type === 'ScrollView')).toBe(false);
+      expect(descendientes(franja).some((n) => n.props.testID === 'boton-siguiente-pendiente')).toBe(true);
+    });
+
+    it('con estación elegida: plano 55 % y panel 45 % con el botón fijo fuera del desplazamiento', () => {
+      rnTools.setWindowDimensions(411, 914);
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1), pendiente(2)]).p);
+      expect(ESTILO('recorrido-zona-mapa').flex).toBe(55);
+      expect(ESTILO('recorrido-zona-panel').flex).toBe(45);
+      const scroll = descendientes(testRuntime.getByTestId('recorrido-zona-panel')).find((n) => n.type === 'ScrollView')!;
+      expect(descendientes(scroll).some((n) => n.props.testID === 'boton-siguiente-pendiente')).toBe(false);
+      const boton = testRuntime.getByTestId('boton-siguiente-pendiente');
+      const estilo = [boton.props.style].flat(5) as Record<string, unknown>[];
+      expect(estilo.some((x) => x && x.height === 56)).toBe(true);
+    });
+
+    it('sin estaciones en la vista Plano: el panel desaparece y el plano llena el paso', () => {
+      rnTools.setWindowDimensions(411, 914);
+      testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: null }, []).p);
+      expect(testRuntime.queryByTestId('recorrido-zona-panel')).toBeNull();
+      expect(ESTILO('recorrido-zona-mapa').flex).toBe(1);
+    });
+
+    it('controles de zoom: pila de botones-icono 48x48 con sus etiquetas', () => {
+      rnTools.setWindowDimensions(411, 914);
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
+      const esperado: [string, string, string][] = [
+        ['mapa-zoom-mas', 'Acercar el plano', '+'],
+        ['mapa-zoom-menos', 'Alejar el plano', '−'],
+        ['mapa-centrar', 'Centrar el plano', '⤢'],
+      ];
+      for (const [id, etiqueta, icono] of esperado) {
+        expect(testRuntime.getByTestId(id).props.accessibilityLabel).toBe(etiqueta);
+        expect(texto(id)).toBe(icono);
+        const e = testRuntime.getByTestId(id).props.style as Record<string, unknown>;
+        expect(e).toMatchObject({ width: 48, height: 48, backgroundColor: 'rgba(255, 255, 255, 0.85)' });
+      }
+    });
+
+    it('0 estaciones en Inspeccionar: píldora sobre el plano y "Empezar a ubicar estaciones" pasa a Editar', () => {
+      rnTools.setWindowDimensions(411, 914);
+      testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: null }, []).p);
+      expect(texto('mapa-vacio')).toContain('Aún no hay estaciones');
+      expect(testRuntime.queryByTestId('modo-editar')!.props.accessibilityState).toMatchObject({ selected: false });
+      presionar('mapa-empezar-ubicar');
+      expect(testRuntime.getByTestId('modo-editar').props.accessibilityState).toMatchObject({ selected: true });
+      expect(testRuntime.queryByTestId('mapa-vacio')).toBeNull();
+      expect(testRuntime.queryByTestId('mapa-ayuda-editar')).not.toBeNull();
+    });
+  });
+
   describe('modo Inspeccionar (por defecto)', () => {
     it('tocar una estación la selecciona; tocar un vacío, arrastrar y mantener pulsado no cambian nada', () => {
       const { p } = props({}, [revisada(1), revisada(2)]);

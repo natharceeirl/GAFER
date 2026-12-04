@@ -30,6 +30,11 @@ export interface MapaRecorridoProps {
   /** Indicación del modo editar ("Toque el plano para crear la estación 8"). */
   ayuda: string | null;
   aviso: AvisoMapa | null;
+  /** Sin estaciones y en modo Inspeccionar: píldora superpuesta con el mensaje vacío. */
+  vacio: boolean;
+  /** La visita está abierta: la píldora ofrece pasar a Editar. */
+  puedeEmpezar: boolean;
+  onEmpezar: () => void;
   onTocarEstacion: (numero: number) => void;
   onTocarVacio: (posicion: PuntoNormalizado) => void;
   onMoverEstacion: (numero: number, posicion: PuntoNormalizado) => void;
@@ -50,6 +55,9 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
   enfocar,
   ayuda,
   aviso,
+  vacio,
+  puedeEmpezar,
+  onEmpezar,
   onTocarEstacion,
   onTocarVacio,
   onMoverEstacion,
@@ -105,6 +113,28 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
           </Text>
         </View>
       ) : null}
+      {vacio ? (
+        <View pointerEvents="box-none" style={estilos.vacio}>
+          <View testID="mapa-vacio" style={estilos.pildora}>
+            <Text style={estilos.pildoraTexto}>
+              {puedeEmpezar
+                ? 'Aún no hay estaciones. Pase a «✎ Editar plano» y toque el plano para crear la primera.'
+                : 'Aún no hay estaciones en esta visita.'}
+            </Text>
+            {puedeEmpezar ? (
+              <Pressable
+                testID="mapa-empezar-ubicar"
+                onPress={onEmpezar}
+                accessibilityRole="button"
+                accessibilityLabel="Empezar a ubicar estaciones: pasar al modo editar"
+                style={estilos.botonEmpezar}
+              >
+                <Text style={estilos.botonDeshacerTexto}>✎ Empezar a ubicar estaciones</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
       {aviso ? (
         <View testID="mapa-aviso" style={estilos.aviso} accessibilityLiveRegion="polite">
           <Text style={estilos.avisoTexto}>{aviso.texto}</Text>
@@ -135,16 +165,32 @@ const estilos = StyleSheet.create({
     position: 'absolute',
     top: TOKENS.esp.sm,
     left: TOKENS.esp.sm,
-    right: 80,
+    right: TOKENS.esp.sm,
     padding: TOKENS.esp.sm,
     backgroundColor: 'rgba(15, 17, 16, 0.85)',
+    borderRadius: TOKENS.radius,
+  },
+  vacio: { position: 'absolute', top: TOKENS.esp.sm, left: TOKENS.esp.sm, right: TOKENS.esp.sm, alignItems: 'center' },
+  pildora: {
+    alignItems: 'center',
+    gap: TOKENS.esp.sm,
+    padding: TOKENS.esp.md,
+    backgroundColor: 'rgba(15, 17, 16, 0.88)',
+    borderRadius: 24,
+  },
+  pildoraTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: '#ffffff', textAlign: 'center' },
+  botonEmpezar: {
+    minHeight: ALTO_TOQUE,
+    paddingHorizontal: TOKENS.esp.lg,
+    justifyContent: 'center',
+    backgroundColor: '#ffd400',
     borderRadius: TOKENS.radius,
   },
   ayudaTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: '#ffffff' },
   aviso: {
     position: 'absolute',
     left: TOKENS.esp.sm,
-    right: 80,
+    right: 64,
     bottom: TOKENS.esp.sm,
     flexDirection: 'row',
     alignItems: 'center',

@@ -51,7 +51,12 @@ function Segmentado<T extends string>({
               o.deshabilitada ? estilos.inactivo : null,
             ]}
           >
-            <Text style={[estilos.segmentoTexto, elegido ? estilos.segmentoTextoElegido : null]} numberOfLines={1}>
+            <Text
+              style={[estilos.segmentoTexto, elegido ? estilos.segmentoTextoElegido : null]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+            >
               {o.etiqueta}
             </Text>
           </Pressable>
@@ -103,21 +108,35 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
   onLeyenda,
   onNuevoPlano,
 }) => {
+  const botonNuevoPlano =
+    puedeCrearPlano && !bloqueada ? (
+      <Pressable
+        testID="mapa-nuevo-plano"
+        onPress={onNuevoPlano}
+        accessibilityRole="button"
+        accessibilityLabel="Tomar foto de un plano nuevo"
+        style={({ pressed }) => [estilos.chipPlano, pressed ? estilos.presionado : null]}
+      >
+        <Text style={estilos.chipPlanoTexto}>＋ Plano</Text>
+      </Pressable>
+    ) : null;
   const editando = modo === 'editar' && vista === 'plano' && !bloqueada;
   return (
     <View testID="barra-recorrido" style={estilos.barra}>
       <View style={estilos.fila}>
-        <Text testID="recorrido-avance" style={estilos.avance} accessibilityLabel={`Avance del recorrido: ${textoAvance}`}>
+        <Text testID="recorrido-avance" style={estilos.avance} numberOfLines={1} accessibilityLabel={`Avance del recorrido: ${textoAvance}`}>
           {textoAvance}
         </Text>
+        {/* Con un solo plano no hay fila de planos: "+ Plano" vive aquí. */}
+        {planos.length === 1 ? botonNuevoPlano : null}
         <Pressable
           testID="boton-leyenda"
           onPress={onLeyenda}
           accessibilityRole="button"
           accessibilityLabel="Abrir la leyenda del mapa"
-          style={({ pressed }) => [estilos.boton, pressed ? estilos.presionado : null]}
+          style={({ pressed }) => [estilos.botonIcono, pressed ? estilos.presionado : null]}
         >
-          <Text style={estilos.botonTexto}>Leyenda</Text>
+          <Text style={estilos.botonIconoTexto}>ⓘ</Text>
         </Pressable>
       </View>
 
@@ -149,7 +168,7 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
         />
       </View>
 
-      {planos.length > 0 ? (
+      {planos.length > 1 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={estilos.filaPlanos} accessibilityLabel="Plano del local">
           {planos.map((p) => {
             const elegido = p.id === planoId;
@@ -170,17 +189,7 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
               </Pressable>
             );
           })}
-          {puedeCrearPlano && !bloqueada ? (
-            <Pressable
-              testID="mapa-nuevo-plano"
-              onPress={onNuevoPlano}
-              accessibilityRole="button"
-              accessibilityLabel="Tomar foto de un plano nuevo"
-              style={({ pressed }) => [estilos.chipPlano, pressed ? estilos.presionado : null]}
-            >
-              <Text style={estilos.chipPlanoTexto}>＋ Plano</Text>
-            </Pressable>
-          ) : null}
+          {botonNuevoPlano}
         </ScrollView>
       ) : null}
 
@@ -216,17 +225,17 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
 
 const estilos = StyleSheet.create({
   barra: {
-    gap: TOKENS.esp.sm,
-    padding: TOKENS.esp.sm,
+    gap: TOKENS.esp.xs,
+    padding: TOKENS.esp.xs,
     backgroundColor: TOKENS.panel,
     borderBottomWidth: 2,
     borderColor: TOKENS.ink,
   },
   fila: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.sm },
   avance: { flex: 1, ...fuente('700'), fontSize: 18, color: TOKENS.ink },
-  boton: {
-    minHeight: ALTO_TOQUE,
-    paddingHorizontal: TOKENS.esp.lg,
+  botonIcono: {
+    width: ALTO_TOQUE,
+    height: ALTO_TOQUE,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
@@ -234,7 +243,7 @@ const estilos = StyleSheet.create({
     borderRadius: TOKENS.radius,
     backgroundColor: TOKENS.panelRaised,
   },
-  botonTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
+  botonIconoTexto: { ...fuente('700'), fontSize: 22, color: TOKENS.ink },
   segmentado: {
     flexDirection: 'row',
     borderWidth: 2,
@@ -242,19 +251,19 @@ const estilos = StyleSheet.create({
     borderRadius: TOKENS.radius,
     overflow: 'hidden',
     backgroundColor: TOKENS.panelRaised,
-    // Reparto fijo 3:2 entre modo y vista: con anchos automáticos, en Android la vista se llevaba toda la fila
+    // Reparto fijo 5:3 entre modo y vista: con anchos automáticos, en Android la vista se llevaba toda la fila
     // y el selector de modo quedaba en 11 px (visto en el emulador).
-    flex: 2,
+    flex: 3,
   },
-  segmentadoCrece: { flex: 3 },
-  segmento: { flex: 1, minHeight: ALTO_TOQUE, paddingHorizontal: TOKENS.esp.md, alignItems: 'center', justifyContent: 'center' },
+  segmentadoCrece: { flex: 5 },
+  segmento: { flex: 1, minHeight: ALTO_TOQUE, paddingHorizontal: TOKENS.esp.xs, alignItems: 'center', justifyContent: 'center' },
   segmentoElegido: { backgroundColor: TOKENS.ink },
   segmentoTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
   segmentoTextoElegido: { color: TOKENS.sobreColor },
   filaPlanos: { gap: TOKENS.esp.sm, alignItems: 'center' },
   chipPlano: {
-    minHeight: ALTO_TOQUE,
-    paddingHorizontal: TOKENS.esp.lg,
+    minHeight: 40,
+    paddingHorizontal: TOKENS.esp.md,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
