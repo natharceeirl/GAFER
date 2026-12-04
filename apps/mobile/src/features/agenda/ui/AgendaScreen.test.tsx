@@ -361,20 +361,20 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     expect(ultimoManejador()()).toBe(false);
   });
 
-  it('el estado vacío de cada pestaña ofrece el siguiente paso útil', async () => {
+  it('el estado vacío de Agenda ofrece el siguiente paso útil hacia Sedes y muestra las 3 pestañas', async () => {
     vi.spyOn(MobileApiClient.prototype, 'obtenerAgenda').mockImplementation(async (fecha: string) => ({
       fecha,
       visitas: [] as never,
     }));
     testRuntime.render(AgendaScreen);
     await flushMicrotasks();
-    await vi.waitFor(() => expect(testRuntime.getTextContent()).toContain('No tiene visitas programadas para hoy.'));
-    expect(testRuntime.queryByTestId('boton-vacio-ver-abiertas')).not.toBeNull();
-
-    (testRuntime.getByTestId('boton-vacio-ver-abiertas').props.onPress as () => void)();
-    await flushMicrotasks();
-    expect(testRuntime.getTextContent()).toContain('No hay visitas sin técnico asignado para hoy.');
-    expect(testRuntime.queryByTestId('boton-vacio-ver-abiertas')).toBeNull();
+    await vi.waitFor(() =>
+      expect(testRuntime.getTextContent()).toContain('No tiene visitas programadas ni disponibles para hoy.'),
+    );
+    expect(testRuntime.queryByTestId('tab-abiertas')).toBeNull();
+    expect(testRuntime.queryByTestId('tab-mi-agenda')).not.toBeNull();
+    expect(testRuntime.queryByTestId('tab-sedes')).not.toBeNull();
+    expect(testRuntime.queryByTestId('tab-cerrados')).not.toBeNull();
 
     (testRuntime.getByTestId('boton-vacio-ver-sedes').props.onPress as () => void)();
     await flushMicrotasks();
@@ -475,8 +475,6 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     testRuntime.render(AgendaScreen);
     await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
     await vi.waitFor(() => expect(useAgendaStore.getState().cargando).toBe(false));
-    (testRuntime.getByTestId('tab-abiertas').props.onPress as () => void)();
-    await flushMicrotasks();
     const texto = testRuntime.getTextContent();
     expect(texto).toContain('Tomar visita');
     expect(texto).not.toMatch(/\(C1\d\)|§/);
@@ -495,6 +493,33 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     expect(testRuntime.queryByTestId('aviso-sesion-vencida')).not.toBeNull();
     expect(testRuntime.getTextContent()).toContain('Su sesión venció. Inicie sesión nuevamente cuando tenga señal.');
     useSincronizacionStore.setState({ resultados: {} });
+  });
+
+  it('Agenda unifica visitas asignadas y disponibles sin asignar, y Sedes agrupa por cliente con filtro por servicio y limpiar búsqueda', async () => {
+    testRuntime.render(AgendaScreen);
+    await flushMicrotasks();
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
+
+    // En Agenda aparecen ambas secciones sin cambiar de pestaña
+    expect(testRuntime.queryByTestId('seccion-asignadas')).not.toBeNull();
+    expect(testRuntime.queryByTestId('seccion-disponibles')).not.toBeNull();
+
+    // Ir a Sedes: agrupa por cliente y permite filtrar por texto y limpiar con botón X
+    (testRuntime.getByTestId('tab-sedes').props.onPress as () => void)();
+    await flushMicrotasks();
+    await vi.waitFor(() => expect(useAgendaStore.getState().sedesActivas.length).toBeGreaterThan(0));
+
+    const primerClienteId = useAgendaStore.getState().sedesActivas[0].clienteId;
+    expect(testRuntime.queryByTestId(`grupo-cliente-${primerClienteId}`)).not.toBeNull();
+
+    (testRuntime.getByTestId('input-buscar-sede').props.onChangeText as (t: string) => void)('lurin');
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('boton-limpiar-busqueda-sede')).not.toBeNull();
+    expect(testRuntime.getTextContent()).toContain('CD_LURIN');
+
+    (testRuntime.getByTestId('boton-limpiar-busqueda-sede').props.onPress as () => void)();
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('boton-limpiar-busqueda-sede')).toBeNull();
   });
 
   describe('Pestaña CERRADOS (GAF-104: F1, F3, F5, F6, F7)', () => {

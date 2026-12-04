@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   StyleSheet,
   Text,
   View,
   FlatList,
+  ScrollView,
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
@@ -12,15 +13,18 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import type { ResumenServicioTecnico } from '@gafer/contracts';
+import type { ResumenServicioTecnico, ServicioAtencion, TipoServicio } from '@gafer/contracts';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import {
   useAgendaStore,
-  filtrarAgendaPorTecnico,
   filtrarSedesActivas,
+  agruparSedesPorCliente,
+  extraerTiposServicioSedes,
+  construirListaAgendaHoy,
   ItemAgenda,
   SedeActiva,
-  ModoFiltroAgenda,
+  GrupoSedesCliente,
+  ElementoListaAgenda,
 } from '../model/agenda';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
 import { useSincronizacionStore } from '../../operaciones/model/use-sincronizacion-store';
@@ -42,14 +46,16 @@ import { Button, AlertBanner } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
 
-type VistaAgenda = 'MIS_VISITAS' | 'DISPONIBLES' | 'SEDES_ACTIVAS' | 'CERRADOS';
+type VistaAgenda = 'AGENDA' | 'SEDES_ACTIVAS' | 'CERRADOS';
 
 const PESTANAS: { vista: VistaAgenda; titulo: string; testID: string }[] = [
-  { vista: 'MIS_VISITAS', titulo: 'Mi agenda', testID: 'tab-mi-agenda' },
-  { vista: 'DISPONIBLES', titulo: 'Abiertas', testID: 'tab-abiertas' },
+  { vista: 'AGENDA', titulo: 'Agenda', testID: 'tab-mi-agenda' },
   { vista: 'SEDES_ACTIVAS', titulo: 'Sedes', testID: 'tab-sedes' },
   { vista: 'CERRADOS', titulo: 'Cerrados', testID: 'tab-cerrados' },
 ];
+
+/** Umbral de clientes para mostrar grupos de sedes expandidos por defecto sin búsqueda activa. */
+const UMBRAL_CLIENTES_EXPANDIDOS = 5;
 
 const minusculaInicial = (texto: string) => texto.charAt(0).toLowerCase() + texto.slice(1);
 const capitalizarPrimera = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
@@ -90,8 +96,10 @@ export const AgendaScreen: React.FC = () => {
   const errorPersistencia = useBorradorStore((state) => state.errorPersistencia);
   const limpiarErrorPersistencia = useBorradorStore((state) => state.limpiarErrorPersistencia);
 
-  const [vistaActiva, setVistaActiva] = useState<VistaAgenda>('MIS_VISITAS');
+  const [vistaActiva, setVistaActiva] = useState<VistaAgenda>('AGENDA');
   const [busquedaSede, setBusquedaSede] = useState('');
+  const [filtroTipoServicioSede, setFiltroTipoServicioSede] = useState<TipoServicio | null>(null);
+  const [clientesExpandidos, setClientesExpandidos] = useState<Record<string, boolean>>({});
   const [modoFormularioDrt, setModoFormularioDrt] = useState(false);
   const [modoFormularioCampo, setModoFormularioCampo] = useState(false);
   // Desde dónde se abrió el acta DRT: al volver se regresa a ese mismo lugar.
@@ -116,7 +124,7 @@ export const AgendaScreen: React.FC = () => {
   // El token de 8 horas venció: los datos siguen en el teléfono y se envían al volver a iniciar sesión.
   const sesionVencida = Object.values(resultadosSync).some((r) => r.estado === 'SESION_VENCIDA');
 
-  useEffect(() => {
+  const recargarAgendaYSedes = useCallback(() => {
     const cliente = new MobileApiClient();
     cargarSedes({
       obtener: () => cliente.obtenerSedesActivas(token || undefined),
@@ -128,6 +136,10 @@ export const AgendaScreen: React.FC = () => {
       cache,
     });
   }, [cargarAgenda, cargarSedes, tecnicoId, token]);
+
+  useEffect(() => {
+    recargarAgendaYSedes();
+  }, [recargarAgendaYSedes]);
 
   // GAF-115: saber qué servicios ya se cerraron en este celular (en cola o ya enviados).
   useEffect(() => {
@@ -183,13 +195,13 @@ export const AgendaScreen: React.FC = () => {
     }
   }, [vistaActiva, cargarServiciosCerrados]);
 
-  // Botón atrás de Android: desde otra pestaña vuelve a "Mi agenda"; en "Mi agenda" deja el comportamiento normal.
+  // Botón atrás de Android: desde otra pestaña vuelve a "Agenda"; en "Agenda" deja el comportamiento normal.
   // Con un formulario abierto o el detalle de un cerrado, esas pantallas manejan su propio "atrás".
   useEffect(() => {
     if (modoFormularioCampo || modoFormularioDrt || modalDetalleVisible) return;
     const suscripcion = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (vistaActiva !== 'MIS_VISITAS') {
-        setVistaActiva('MIS_VISITAS');
+      if (vistaActiva !== 'AGENDA') {
+        setVistaActiva('AGENDA');
         return true;
       }
       return false;
@@ -303,13 +315,52 @@ export const AgendaScreen: React.FC = () => {
     }
   };
 
-  // Filtrado de visitas según la pestaña activa (Decisión C12)
-  const modoFiltro: ModoFiltroAgenda =
-    vistaActiva === 'DISPONIBLES' ? 'DISPONIBLES' : 'MIS_VISITAS';
-  const visitasMostradas = filtrarAgendaPorTecnico(items, tecnicoId, modoFiltro);
+  // Lista unificada de visitas de hoy: primero asignadas al técnico, debajo las disponibles sin asignar (Decisión C12).
+  const elementosAgendaHoy = useMemo(
+    () => construirListaAgendaHoy(items, tecnicoId),
+    [items, tecnicoId],
+  );
 
-  // Filtrado de sedes activas para contingencia (§8.2)
-  const sedesMostradas = filtrarSedesActivas(sedesActivas, busquedaSede);
+  // Mapa rápido servicioId -> visita programada hoy, para vincular desde Sedes sin perder visitaId (GAF-114).
+  const visitasHoyPorServicio = useMemo(() => {
+    const mapa = new Map<string, ItemAgenda>();
+    for (const visita of items) {
+      if (!mapa.has(visita.servicioId)) {
+        mapa.set(visita.servicioId, visita);
+      }
+    }
+    return mapa;
+  }, [items]);
+
+  // Tipos de servicio disponibles en sedes activas para filtros rápidos.
+  const tiposServicioSedes = useMemo(
+    () => extraerTiposServicioSedes(sedesActivas),
+    [sedesActivas],
+  );
+
+  // Filtrado y agrupación por cliente de sedes activas (§8.2).
+  const sedesMostradas = useMemo(
+    () => filtrarSedesActivas(sedesActivas, busquedaSede, filtroTipoServicioSede),
+    [sedesActivas, busquedaSede, filtroTipoServicioSede],
+  );
+  const gruposSedes = useMemo(
+    () => agruparSedesPorCliente(sedesMostradas),
+    [sedesMostradas],
+  );
+  const hayFiltroSedeActivo = busquedaSede.trim().length > 0 || filtroTipoServicioSede !== null;
+  const expandirPorDefecto = hayFiltroSedeActivo || gruposSedes.length <= UMBRAL_CLIENTES_EXPANDIDOS;
+
+  const observadosCount = useMemo(
+    () => serviciosCerrados.filter((s) => s.estado === 'OBSERVADO').length,
+    [serviciosCerrados],
+  );
+
+  const toggleClienteExpandido = (clienteId: string) => {
+    setClientesExpandidos((prev) => {
+      const actual = prev[clienteId] ?? expandirPorDefecto;
+      return { ...prev, [clienteId]: !actual };
+    });
+  };
 
   const renderItemVisita = ({ item }: { item: ItemAgenda }) => {
     const esTitular = item.tecnicoTitularId === tecnicoId;
@@ -394,41 +445,102 @@ export const AgendaScreen: React.FC = () => {
     );
   };
 
-  const renderItemSede = ({ item }: { item: SedeActiva }) => {
-    return (
-      <View style={styles.fichaOrden}>
-        <Text style={styles.clienteNombre}>{item.clienteRazonSocial}</Text>
-        <Text style={styles.sedeNombre}>{item.nombre}</Text>
-        <Text style={styles.direccionTexto}>
-          {item.direccionSede} · {item.distrito}
-        </Text>
-
-        <View style={styles.accionesVisita}>
-          {item.servicios.map((servicio) => {
-            if (serviciosCerradosLocal.includes(servicio.servicioId)) {
-              return (
-                <View key={servicio.servicioId} testID={`servicio-cerrado-${servicio.servicioId}`} style={styles.badgeEnCurso}>
-                  <Text style={styles.textoEnCurso}>✔ Cerrado: {etiquetaTipoServicio(servicio.tipoServicio)}</Text>
-                </View>
-              );
-            }
-            const enAtencion = borrador?.servicioId === servicio.servicioId;
-            return enAtencion ? (
-              <View key={servicio.servicioId} style={styles.badgeEnCurso}>
-                <Text style={styles.textoEnCurso}>● En atención: {etiquetaTipoServicio(servicio.tipoServicio)}</Text>
-              </View>
-            ) : (
-              <Button
-                key={servicio.servicioId}
-                testID={`boton-sede-${item.id}-${servicio.servicioId}`}
-                titulo={`Atender ${minusculaInicial(etiquetaTipoServicio(servicio.tipoServicio))}`}
-                onPress={() => handleIniciarSede(item, servicio)}
-                variante="secundario"
-                style={styles.botonAtender}
-              />
-            );
-          })}
+  const renderElementoAgenda = ({ item }: { item: ElementoListaAgenda }) => {
+    if (item.tipo === 'SECCION') {
+      return (
+        <View style={styles.cabeceraSeccionAgenda} testID={item.id}>
+          <Text style={styles.tituloSeccionAgenda}>{item.titulo}</Text>
+          <Text style={styles.conteoSeccionAgenda}>{item.cantidad}</Text>
         </View>
+      );
+    }
+    return renderItemVisita({ item: item.visita });
+  };
+
+  const renderGrupoSedeCliente = ({ item: grupo }: { item: GrupoSedesCliente }) => {
+    const expandido = hayFiltroSedeActivo
+      ? true
+      : (clientesExpandidos[grupo.clienteId] ?? expandirPorDefecto);
+    const etiquetaConteo = grupo.sedes.length === 1 ? '1 sede' : `${grupo.sedes.length} sedes`;
+
+    return (
+      <View style={styles.grupoClienteContenedor} testID={`grupo-cliente-${grupo.clienteId}`}>
+        <TouchableOpacity
+          testID={`cabecera-cliente-${grupo.clienteId}`}
+          style={styles.grupoClienteCabecera}
+          onPress={() => toggleClienteExpandido(grupo.clienteId)}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: expandido }}
+        >
+          <View style={styles.grupoClienteInfo}>
+            <Text style={styles.grupoClienteNombre}>{grupo.clienteRazonSocial}</Text>
+            <Text style={styles.grupoClienteConteo}>{etiquetaConteo}</Text>
+          </View>
+          <Text style={styles.grupoClienteChevron}>{expandido ? '▾' : '▸'}</Text>
+        </TouchableOpacity>
+
+        {expandido ? (
+          <View style={styles.grupoClienteLista}>
+            {grupo.sedes.map((sede) => (
+              <View key={sede.id} style={styles.fichaSede}>
+                <Text style={styles.sedeNombre}>{sede.nombre}</Text>
+                <Text style={styles.direccionTexto}>
+                  {sede.direccionSede} · {sede.distrito}
+                </Text>
+
+                <View style={styles.accionesVisita}>
+                  {sede.servicios.map((servicio) => {
+                    const visitaHoy = visitasHoyPorServicio.get(servicio.servicioId);
+                    if (serviciosCerradosLocal.includes(servicio.servicioId)) {
+                      return (
+                        <View
+                          key={servicio.servicioId}
+                          testID={`servicio-cerrado-${servicio.servicioId}`}
+                          style={styles.badgeEnCurso}
+                        >
+                          <Text style={styles.textoEnCurso}>
+                            ✔ Cerrado: {etiquetaTipoServicio(servicio.tipoServicio)}
+                          </Text>
+                        </View>
+                      );
+                    }
+                    const enAtencion = borrador?.servicioId === servicio.servicioId;
+                    if (enAtencion) {
+                      return (
+                        <View key={servicio.servicioId} style={styles.badgeEnCurso}>
+                          <Text style={styles.textoEnCurso}>
+                            ● En atención: {etiquetaTipoServicio(servicio.tipoServicio)}
+                          </Text>
+                        </View>
+                      );
+                    }
+                    return (
+                      <View key={servicio.servicioId} style={styles.itemServicioSede}>
+                        {visitaHoy ? (
+                          <Text style={styles.avisoVisitaHoy}>
+                            Programada hoy {visitaHoy.hora} hrs
+                          </Text>
+                        ) : null}
+                        <Button
+                          testID={`boton-sede-${sede.id}-${servicio.servicioId}`}
+                          titulo={`Atender ${minusculaInicial(etiquetaTipoServicio(servicio.tipoServicio))}`}
+                          onPress={() =>
+                            visitaHoy
+                              ? handleIniciarVisita(visitaHoy)
+                              : handleIniciarSede(sede, servicio)
+                          }
+                          variante={visitaHoy ? 'primario' : 'secundario'}
+                          style={styles.botonAtender}
+                        />
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : null}
       </View>
     );
   };
@@ -727,6 +839,10 @@ export const AgendaScreen: React.FC = () => {
       <View style={styles.tabsContainer} accessibilityRole="tablist">
         {PESTANAS.map((pestana) => {
           const seleccionada = vistaActiva === pestana.vista;
+          const etiquetaPestana =
+            pestana.vista === 'CERRADOS' && observadosCount > 0
+              ? `${pestana.titulo} (${observadosCount})`
+              : pestana.titulo;
           return (
             <TouchableOpacity
               key={pestana.vista}
@@ -736,24 +852,91 @@ export const AgendaScreen: React.FC = () => {
               accessibilityRole="tab"
               accessibilityState={{ selected: seleccionada }}
             >
-              <Text style={[styles.tabTexto, seleccionada && styles.tabTextoActivo]}>{pestana.titulo}</Text>
+              <Text style={[styles.tabTexto, seleccionada && styles.tabTextoActivo]}>
+                {etiquetaPestana}
+              </Text>
             </TouchableOpacity>
           );
         })}
       </View>
 
-      {/* Buscador de Sedes Activas en modo Contingencia */}
+      {/* Buscador y filtros de Sedes Activas */}
       {vistaActiva === 'SEDES_ACTIVAS' ? (
         <View style={styles.buscadorContenedor}>
-          <TextInput
-            testID="input-buscar-sede"
-            style={styles.inputBuscador}
-            placeholder="Buscar por sede, cliente o distrito"
-            accessibilityLabel="Buscar sede"
-            placeholderTextColor={TOKENS.placeholder}
-            value={busquedaSede}
-            onChangeText={setBusquedaSede}
-          />
+          <View style={styles.buscadorFila}>
+            <TextInput
+              testID="input-buscar-sede"
+              style={styles.inputBuscador}
+              placeholder="Buscar cliente, sede, distrito o servicio"
+              accessibilityLabel="Buscar sede"
+              placeholderTextColor={TOKENS.placeholder}
+              value={busquedaSede}
+              onChangeText={setBusquedaSede}
+            />
+            {busquedaSede.length > 0 ? (
+              <TouchableOpacity
+                testID="boton-limpiar-busqueda-sede"
+                style={styles.botonLimpiarBusqueda}
+                onPress={() => setBusquedaSede('')}
+                accessibilityRole="button"
+                accessibilityLabel="Limpiar búsqueda"
+              >
+                <Text style={styles.textoLimpiarBusqueda}>✕</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          {tiposServicioSedes.length > 1 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.chipsServiciosFila}
+            >
+              <TouchableOpacity
+                testID="chip-filtro-servicio-TODOS"
+                style={[
+                  styles.chipFiltroServicio,
+                  filtroTipoServicioSede === null && styles.chipFiltroServicioActivo,
+                ]}
+                onPress={() => setFiltroTipoServicioSede(null)}
+                accessibilityRole="button"
+              >
+                <Text
+                  style={[
+                    styles.textoChipFiltroServicio,
+                    filtroTipoServicioSede === null && styles.textoChipFiltroServicioActivo,
+                  ]}
+                >
+                  Todos
+                </Text>
+              </TouchableOpacity>
+              {tiposServicioSedes.map((tipo) => {
+                const activo = filtroTipoServicioSede === tipo;
+                return (
+                  <TouchableOpacity
+                    key={tipo}
+                    testID={`chip-filtro-servicio-${tipo}`}
+                    style={[
+                      styles.chipFiltroServicio,
+                      activo && styles.chipFiltroServicioActivo,
+                    ]}
+                    onPress={() => setFiltroTipoServicioSede(activo ? null : tipo)}
+                    accessibilityRole="button"
+                  >
+                    <Text
+                      style={[
+                        styles.textoChipFiltroServicio,
+                        activo && styles.textoChipFiltroServicioActivo,
+                      ]}
+                    >
+                      {tipo}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          ) : null}
         </View>
       ) : null}
 
@@ -773,6 +956,8 @@ export const AgendaScreen: React.FC = () => {
             data={serviciosCerrados}
             keyExtractor={(item) => item.id}
             renderItem={renderItemServicioCerrado}
+            refreshing={cargandoCerrados}
+            onRefresh={cargarServiciosCerrados}
             contentContainerStyle={styles.listaContenido}
             ListEmptyComponent={
               <View style={styles.vacioContenedor}>
@@ -783,34 +968,33 @@ export const AgendaScreen: React.FC = () => {
           />
         ) : vistaActiva === 'SEDES_ACTIVAS' ? (
           <FlatList
-            data={sedesMostradas}
-            keyExtractor={(item) => item.id}
-            renderItem={renderItemSede}
+            data={gruposSedes}
+            keyExtractor={(item) => item.clienteId}
+            renderItem={renderGrupoSedeCliente}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.listaContenido}
             ListEmptyComponent={
               <View style={styles.vacioContenedor}>
                 <Text style={styles.vacioTitulo}>Sin sedes encontradas</Text>
                 <Text style={styles.vacioSubtitulo}>
-                  Revise lo que escribió en la búsqueda o la señal, e intente de nuevo.
+                  Revise lo que escribió en la búsqueda, los filtros o la señal, e intente de nuevo.
                 </Text>
               </View>
             }
           />
         ) : (
           <FlatList
-            data={visitasMostradas}
+            data={elementosAgendaHoy}
             keyExtractor={(item) => item.id}
-            renderItem={renderItemVisita}
+            renderItem={renderElementoAgenda}
+            refreshing={cargando}
+            onRefresh={recargarAgendaYSedes}
             contentContainerStyle={styles.listaContenido}
             ListEmptyComponent={
               <View style={styles.vacioContenedor}>
-                <Text style={styles.vacioTitulo}>
-                  {vistaActiva === 'MIS_VISITAS' ? 'Sin visitas para hoy' : 'Sin visitas abiertas'}
-                </Text>
+                <Text style={styles.vacioTitulo}>Sin visitas para hoy</Text>
                 <Text style={styles.vacioSubtitulo}>
-                  {vistaActiva === 'MIS_VISITAS'
-                    ? 'No tiene visitas programadas para hoy.'
-                    : 'No hay visitas sin técnico asignado para hoy.'}
+                  No tiene visitas programadas ni disponibles para hoy.
                 </Text>
                 <Button
                   testID="boton-vacio-ver-sedes"
@@ -819,15 +1003,6 @@ export const AgendaScreen: React.FC = () => {
                   variante="secundario"
                   style={styles.botonVacio}
                 />
-                {vistaActiva === 'MIS_VISITAS' ? (
-                  <Button
-                    testID="boton-vacio-ver-abiertas"
-                    titulo="Ver abiertas"
-                    onPress={() => setVistaActiva('DISPONIBLES')}
-                    variante="secundario"
-                    style={styles.botonVacio}
-                  />
-                ) : null}
               </View>
             }
           />
@@ -1016,8 +1191,15 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderBottomWidth: 1.5,
     borderBottomColor: TOKENS.rule,
+    gap: 8,
+  },
+  buscadorFila: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   inputBuscador: {
+    flex: 1,
     backgroundColor: TOKENS.panelRaised,
     borderRadius: TOKENS.radius,
     minHeight: TOKENS.toque,
@@ -1027,6 +1209,131 @@ const styles = StyleSheet.create({
     color: TOKENS.ink,
     borderWidth: 1,
     borderColor: TOKENS.ruleStrong,
+  },
+  botonLimpiarBusqueda: {
+    minWidth: TOKENS.toque,
+    minHeight: TOKENS.toque,
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.panelRaised,
+    borderWidth: 1,
+    borderColor: TOKENS.ruleStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  textoLimpiarBusqueda: {
+    fontSize: 16,
+    ...fuente('800'),
+    color: TOKENS.inkSoft,
+  },
+  chipsServiciosFila: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  chipFiltroServicio: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: TOKENS.radiusSm,
+    borderWidth: 1.5,
+    borderColor: TOKENS.ruleStrong,
+    backgroundColor: TOKENS.panelRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipFiltroServicioActivo: {
+    backgroundColor: TOKENS.marca,
+    borderColor: TOKENS.marca,
+  },
+  textoChipFiltroServicio: {
+    fontSize: TOKENS.fs.etiqueta,
+    ...fuente('800'),
+    color: TOKENS.inkSoft,
+  },
+  textoChipFiltroServicioActivo: {
+    color: TOKENS.sobreColor,
+  },
+  cabeceraSeccionAgenda: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 2,
+    marginTop: 4,
+    marginBottom: 6,
+  },
+  tituloSeccionAgenda: {
+    fontSize: TOKENS.fs.etiqueta,
+    ...fuente('900'),
+    color: TOKENS.inkSoft,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  conteoSeccionAgenda: {
+    fontSize: TOKENS.fs.nota,
+    ...fuente('800'),
+    color: TOKENS.marca,
+    backgroundColor: TOKENS.panel,
+    borderWidth: 1,
+    borderColor: TOKENS.ruleStrong,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: TOKENS.radiusSm,
+  },
+  grupoClienteContenedor: {
+    backgroundColor: TOKENS.panel,
+    borderRadius: TOKENS.radius,
+    marginBottom: 12,
+    borderWidth: 1.5,
+    borderColor: TOKENS.ruleStrong,
+    overflow: 'hidden',
+  },
+  grupoClienteCabecera: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    minHeight: TOKENS.toque,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: TOKENS.panelRaised,
+  },
+  grupoClienteInfo: {
+    flex: 1,
+    paddingRight: 8,
+  },
+  grupoClienteNombre: {
+    fontSize: TOKENS.fs.destacado,
+    ...fuente('800'),
+    color: TOKENS.ink,
+  },
+  grupoClienteConteo: {
+    fontSize: TOKENS.fs.etiqueta,
+    ...fuente('700'),
+    color: TOKENS.inkFaint,
+    marginTop: 1,
+  },
+  grupoClienteChevron: {
+    fontSize: 18,
+    ...fuente('800'),
+    color: TOKENS.inkSoft,
+  },
+  grupoClienteLista: {
+    paddingHorizontal: 14,
+    paddingBottom: 10,
+  },
+  fichaSede: {
+    paddingTop: 10,
+    paddingBottom: 6,
+    borderTopWidth: 1,
+    borderTopColor: TOKENS.rule,
+  },
+  itemServicioSede: {
+    marginVertical: 2,
+  },
+  avisoVisitaHoy: {
+    fontSize: TOKENS.fs.nota,
+    ...fuente('800'),
+    color: TOKENS.marca,
+    marginBottom: 4,
   },
   cuerpo: {
     flex: 1,

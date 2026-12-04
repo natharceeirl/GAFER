@@ -8,6 +8,10 @@ import {
   ordenarAgendaPorHora,
   filtrarAgendaPorTecnico,
   filtrarSedesActivas,
+  agruparSedesPorCliente,
+  extraerTiposServicioSedes,
+  construirListaAgendaHoy,
+  normalizarTextoBusqueda,
   useAgendaStore,
   ItemAgenda,
   SedeActiva,
@@ -159,6 +163,66 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       const resultado = filtrarSedesActivas(sedes, 'callao');
       expect(resultado).toHaveLength(1);
       expect(resultado[0].clienteRazonSocial).toBe('ALICORP S.A.A.');
+    });
+
+    it('ignora tildes al buscar y permite filtrar por tipo de servicio', () => {
+      const sedesConTilde: SedeActiva[] = [
+        {
+          id: 's-3',
+          clienteId: 'c-3',
+          clienteRazonSocial: 'Clínica San Martín S.A.C.',
+          nombre: 'CD_LURÍN',
+          direccionSede: 'Av. Los Ángeles',
+          distrito: 'Lurín',
+          servicios: [
+            { servicioId: 'srv-drt', tipoServicio: 'DRT', requiereCertificado: false, insumosAutorizados: [], equiposAutorizados: [], dosisReferencial: {} },
+            { servicioId: 'srv-dsf', tipoServicio: 'DSF', requiereCertificado: true, insumosAutorizados: [], equiposAutorizados: [], dosisReferencial: {} },
+          ],
+        },
+        {
+          id: 's-4',
+          clienteId: 'c-3',
+          clienteRazonSocial: 'Clínica San Martín S.A.C.',
+          nombre: 'SEDE_SURCO',
+          direccionSede: 'Av. Primavera',
+          distrito: 'Surco',
+          servicios: [
+            { servicioId: 'srv-dss', tipoServicio: 'DSS', requiereCertificado: false, insumosAutorizados: [], equiposAutorizados: [], dosisReferencial: {} },
+          ],
+        },
+      ];
+
+      expect(normalizarTextoBusqueda('Clínica Lurín')).toBe('clinica lurin');
+      expect(filtrarSedesActivas(sedesConTilde, 'lurin')).toHaveLength(1);
+      expect(filtrarSedesActivas(sedesConTilde, 'clinica')).toHaveLength(2);
+      expect(filtrarSedesActivas(sedesConTilde, 'desratizacion')).toHaveLength(1);
+
+      const soloDrt = filtrarSedesActivas(sedesConTilde, '', 'DRT');
+      expect(soloDrt).toHaveLength(1);
+      expect(soloDrt[0].servicios.map((s) => s.tipoServicio)).toEqual(['DRT']);
+
+      expect(extraerTiposServicioSedes(sedesConTilde)).toEqual(['DRT', 'DSF', 'DSS']);
+
+      const grupos = agruparSedesPorCliente(sedesConTilde);
+      expect(grupos).toHaveLength(1);
+      expect(grupos[0].sedes).toHaveLength(2);
+    });
+  });
+
+  describe('construirListaAgendaHoy', () => {
+    it('muestra primero las visitas asignadas al técnico y debajo las disponibles sin asignar', () => {
+      const lista = construirListaAgendaHoy(listaVisitas, tecnicoId);
+      expect(lista.map((e) => e.id)).toEqual([
+        'seccion-asignadas',
+        'visita-1',
+        'seccion-disponibles',
+        'visita-2',
+      ]);
+    });
+
+    it('si no hay asignadas, muestra solo la sección de disponibles sin encabezado vacío', () => {
+      const lista = construirListaAgendaHoy([visitaAbierta], tecnicoId);
+      expect(lista.map((e) => e.id)).toEqual(['seccion-disponibles', 'visita-2']);
     });
   });
 

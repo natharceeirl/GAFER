@@ -20,9 +20,20 @@ import {
   InsumoServicioConfig,
 } from '../../operaciones/model/formulario-campo';
 import { generarUuid } from '../../../shared/utils/uuid';
+import { etiquetaTipoServicio } from '../../operaciones/model/formato-servicio';
 
 export type ModoFiltroAgenda = 'MIS_VISITAS' | 'TODAS' | 'DISPONIBLES';
 export type TipoPrioridadVisita = 'ASIGNADA' | 'ABIERTA' | 'OTRO_TECNICO';
+
+export interface GrupoSedesCliente {
+  clienteId: string;
+  clienteRazonSocial: string;
+  sedes: SedeActiva[];
+}
+
+export type ElementoListaAgenda =
+  | { tipo: 'SECCION'; id: string; titulo: string; cantidad: number }
+  | { tipo: 'VISITA'; id: string; visita: ItemAgenda };
 
 export interface ItemAgenda extends VisitaProgramada {
   clienteRazonSocial: string;
@@ -105,22 +116,127 @@ export function filtrarAgendaPorTecnico(
 }
 
 /**
- * Filtra la lista de sedes activas por texto de búsqueda (nombre, razón social o distrito).
+ * Normaliza texto para búsqueda insensible a mayúsculas y tildes/diacríticos.
+ */
+export function normalizarTextoBusqueda(texto: string): string {
+  return texto
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Filtra la lista de sedes activas por texto (nombre, cliente, distrito, dirección o servicio,
+ * sin distinguir tildes) y opcionalmente por tipo de servicio.
  */
 export function filtrarSedesActivas(
   sedes: SedeActiva[],
   busqueda: string,
+  tipoServicio?: TipoServicio | null,
 ): SedeActiva[] {
-  const termino = busqueda.trim().toLowerCase();
-  if (!termino) return sedes;
+  const termino = normalizarTextoBusqueda(busqueda);
 
-  return sedes.filter(
-    (s) =>
-      s.nombre.toLowerCase().includes(termino) ||
-      s.clienteRazonSocial.toLowerCase().includes(termino) ||
-      s.distrito.toLowerCase().includes(termino) ||
-      s.direccionSede.toLowerCase().includes(termino),
-  );
+  const filtradas: SedeActiva[] = [];
+  for (const sede of sedes) {
+    const serviciosActivos = tipoServicio
+      ? sede.servicios.filter((srv) => srv.tipoServicio === tipoServicio)
+      : sede.servicios;
+
+    if (tipoServicio && serviciosActivos.length === 0) {
+      continue;
+    }
+
+    if (termino) {
+      const coincideSede =
+        normalizarTextoBusqueda(sede.nombre).includes(termino) ||
+        normalizarTextoBusqueda(sede.clienteRazonSocial).includes(termino) ||
+        normalizarTextoBusqueda(sede.distrito).includes(termino) ||
+        normalizarTextoBusqueda(sede.direccionSede).includes(termino) ||
+        serviciosActivos.some(
+          (srv) =>
+            normalizarTextoBusqueda(srv.tipoServicio).includes(termino) ||
+            normalizarTextoBusqueda(etiquetaTipoServicio(srv.tipoServicio)).includes(termino),
+        );
+      if (!coincideSede) continue;
+    }
+
+    filtradas.push(tipoServicio ? { ...sede, servicios: serviciosActivos } : sede);
+  }
+
+  return filtradas;
+}
+
+/**
+ * Agrupa sedes activas por cliente preservando el orden recibido.
+ */
+export function agruparSedesPorCliente(sedes: SedeActiva[]): GrupoSedesCliente[] {
+  const mapa = new Map<string, GrupoSedesCliente>();
+  for (const sede of sedes) {
+    const existente = mapa.get(sede.clienteId);
+    if (existente) {
+      existente.sedes.push(sede);
+    } else {
+      mapa.set(sede.clienteId, {
+        clienteId: sede.clienteId,
+        clienteRazonSocial: sede.clienteRazonSocial,
+        sedes: [sede],
+      });
+    }
+  }
+  return Array.from(mapa.values());
+}
+
+/**
+ * Devuelve los tipos de servicio únicos presentes en las sedes activas, ordenados alfabéticamente.
+ */
+export function extraerTiposServicioSedes(sedes: SedeActiva[]): TipoServicio[] {
+  const tipos = new Set<TipoServicio>();
+  for (const sede of sedes) {
+    for (const srv of sede.servicios) {
+      tipos.add(srv.tipoServicio);
+    }
+  }
+  return Array.from(tipos).sort();
+}
+
+/**
+ * Arma la lista unificada de visitas de hoy para la pestaña Agenda:
+ * primero las asignadas al técnico y debajo las disponibles (sin titular).
+ */
+export function construirListaAgendaHoy(
+  items: ItemAgenda[],
+  tecnicoId: string,
+): ElementoListaAgenda[] {
+  const asignadas = filtrarAgendaPorTecnico(items, tecnicoId, 'MIS_VISITAS');
+  const disponibles = filtrarAgendaPorTecnico(items, tecnicoId, 'DISPONIBLES');
+  const resultado: ElementoListaAgenda[] = [];
+
+  if (asignadas.length > 0) {
+    resultado.push({
+      tipo: 'SECCION',
+      id: 'seccion-asignadas',
+      titulo: 'Asignadas a ti',
+      cantidad: asignadas.length,
+    });
+    for (const visita of asignadas) {
+      resultado.push({ tipo: 'VISITA', id: visita.id, visita });
+    }
+  }
+
+  if (disponibles.length > 0) {
+    resultado.push({
+      tipo: 'SECCION',
+      id: 'seccion-disponibles',
+      titulo: 'Disponibles · sin asignar',
+      cantidad: disponibles.length,
+    });
+    for (const visita of disponibles) {
+      resultado.push({ tipo: 'VISITA', id: visita.id, visita });
+    }
+  }
+
+  return resultado;
 }
 
 /** Fecha de hoy en la hora del celular (AAAA-MM-DD); toISOString daría el día siguiente por la tarde en Perú. */
