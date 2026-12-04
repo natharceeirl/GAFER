@@ -3,7 +3,7 @@ import type { ImagenDelPlano, InspeccionRegistrada, MapaVisita } from '@gafer/co
 import { LEYENDA_ESTADO_VISITA } from '@gafer/contracts';
 import { crearEstacionDrt } from './estaciones-drt';
 import { construirEstacionesServidor, construirMarcadores, type EstacionMapa, type EstacionServidor } from './mapa-estaciones';
-import { vistaCentradaEn } from './mapa-geometria';
+import { escalaParaEnfocar, vistaCentradaEn } from './mapa-geometria';
 import {
   contarRevisadas,
   disposicionRecorrido,
@@ -156,6 +156,33 @@ describe('marcadores del recorrido', () => {
     const lista = [borrador(1), borrador(2, { retirada: true })];
     expect(construirMarcadores(PLANO, lista, []).marcadores.map((m) => m.numero)).toEqual([1, 2]);
     expect(construirMarcadores(PLANO, lista, [], { ocultarRetiradas: true }).marcadores.map((m) => m.numero)).toEqual([1]);
+  });
+});
+
+describe('zoom al enfocar una estación', () => {
+  it('conserva el zoom si ya es >= 1.5x', () => {
+    expect(escalaParaEnfocar(1.5, false)).toBe(1.5);
+    expect(escalaParaEnfocar(3.4, false)).toBe(3.4);
+  });
+
+  it('lleva a 2x un zoom menor a 1.5x, sin pasar de ahí', () => {
+    expect(escalaParaEnfocar(1, false)).toBe(2);
+    expect(escalaParaEnfocar(1.49, false)).toBe(2);
+  });
+
+  it('con zoom manual solo centra, incluso si alejó a propósito', () => {
+    expect(escalaParaEnfocar(1, true)).toBe(1);
+    expect(escalaParaEnfocar(1.2, true)).toBe(1.2);
+  });
+
+  it('la cámara resultante centra la estación con el zoom decidido', () => {
+    const rect = { x: 0, y: 0, ancho: 400, alto: 400 };
+    const v = vistaCentradaEn({ x: 0.5, y: 0.5 }, rect, 400, 400, 1, escalaParaEnfocar(1, false));
+    expect(v).toEqual({ escala: 2, tx: -200, ty: -200 });
+    const manual = vistaCentradaEn({ x: 0.5, y: 0.5 }, rect, 400, 400, 1.2, escalaParaEnfocar(1.2, true));
+    expect(manual.escala).toBe(1.2);
+    // (200 * 1.2) + tx = 200
+    expect(manual.tx).toBeCloseTo(-40);
   });
 });
 

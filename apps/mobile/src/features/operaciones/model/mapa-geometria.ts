@@ -106,6 +106,21 @@ export function zoomEnPunto(vista: VistaMapa, nuevaEscala: number, focalX: numbe
   return { escala, tx: focalX - cx * escala, ty: focalY - cy * escala };
 }
 
+/** Si el zoom ya es al menos este, enfocar una estación solo centra (no acerca más). */
+export const ESCALA_ENFOQUE_CONSERVAR = 1.5;
+/** Zoom al que se lleva el plano al enfocar una estación cuando estaba más alejado que el umbral. */
+export const ESCALA_ENFOQUE_OBJETIVO = 2;
+
+/**
+ * Zoom con el que se enfoca una estación. Nunca acerca más de lo necesario: con zoom manual del usuario o con
+ * un zoom ya >= 1.5x solo se centra; si estaba más alejado se lleva a 2x (en celular más zoom hace que un marcador
+ * llene casi todo el visor).
+ */
+export function escalaParaEnfocar(escalaActual: number, zoomManual: boolean): number {
+  if (zoomManual || escalaActual >= ESCALA_ENFOQUE_CONSERVAR) return escalaActual;
+  return Math.max(escalaActual, ESCALA_ENFOQUE_OBJETIVO);
+}
+
 /**
  * Vista que deja la posición normalizada en el centro del visor, con al menos `escalaMinima` de zoom (a 1x el plano
  * entero ya está a la vista y centrar no movería nada). Se acota como cualquier vista: no deja salir la imagen.

@@ -12,6 +12,7 @@ import {
   pantallaANormalizado,
   tocaImagen,
   VISTA_INICIAL,
+  escalaParaEnfocar,
   vistaCentradaEn,
   zoomEnPunto,
   type PuntoNormalizado,
@@ -25,8 +26,6 @@ type Temporizador = number;
 export const ALTO_VISOR_MAPA = 380;
 const UMBRAL_MOVIMIENTO_PT = 8;
 const RETARDO_LARGA_PULSACION_MS = 450;
-/** Zoom mínimo al centrar el plano en una estación (con el plano entero a la vista centrar no movería nada). */
-export const ESCALA_ENFOQUE = 2.2;
 const DURACION_ENFOQUE_MS = 280;
 
 /**
@@ -154,6 +153,8 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
 
   // Centrado animado en una estación: el objetivo se guarda y se aplica en cuanto el visor y la imagen están medidos.
   const enfoquePendiente = useRef<number | null>(null);
+  // Si el usuario ya hizo zoom (pellizco o botones), enfocar respeta su nivel y solo centra.
+  const zoomManual = useRef(false);
   const intentarEnfoque = () => {
     const numero = enfoquePendiente.current;
     if (numero === null) return;
@@ -162,7 +163,8 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
     if (!m) return;
     if (r.ancho <= 0 || (imagenUri && imgAncho <= 0)) return;
     enfoquePendiente.current = null;
-    const v = vistaCentradaEn(m.posicion, r, vs.ancho, vs.alto, vistaRef.current.escala, ESCALA_ENFOQUE);
+    const actual = vistaRef.current.escala;
+    const v = vistaCentradaEn(m.posicion, r, vs.ancho, vs.alto, actual, escalaParaEnfocar(actual, zoomManual.current));
     vistaRef.current = v;
     tx.value = withTiming(v.tx, { duration: DURACION_ENFOQUE_MS });
     ty.value = withTiming(v.ty, { duration: DURACION_ENFOQUE_MS });
@@ -279,6 +281,7 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
           const dist = Math.hypot(a.x - b.x, a.y - b.y);
           if (g.modo !== 'pinch' || g.distInicial === 0) {
             g.modo = 'pinch';
+            zoomManual.current = true;
             g.distInicial = dist || 1;
             g.escalaInicial = vistaRef.current.escala;
             g.vistaInicio = vistaRef.current;
@@ -327,6 +330,7 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
   const zoomBoton = (factor: number) => {
     const { visor: vs } = vivo.current;
     const v = vistaRef.current;
+    zoomManual.current = true;
     aplicarVista(limitarVista(zoomEnPunto(v, v.escala * factor, vs.ancho / 2, vs.alto / 2), vs.ancho, vs.alto));
   };
 
