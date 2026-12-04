@@ -23,6 +23,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ tono, texto, testID })
 const styles = StyleSheet.create({
   base: {
     alignSelf: 'flex-start',
+    maxWidth: '100%',
     justifyContent: 'center',
     minHeight: 24,
     paddingHorizontal: TOKENS.esp.sm,

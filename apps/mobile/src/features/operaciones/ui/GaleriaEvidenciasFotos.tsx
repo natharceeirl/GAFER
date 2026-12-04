@@ -85,7 +85,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
   }, [fotos]);
 
   const formatearKBytes = (bytes: number) => {
-    return `${Math.round(bytes / 1024)} KB`;
+    return `${Number.isFinite(bytes) ? Math.max(0, Math.round(bytes / 1024)) : 0} KB`;
   };
 
   const procesarFotoCapturada = useCallback(
@@ -268,7 +268,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
                   )}
                   <View style={styles.infoFoto}>
                     <Text style={styles.nombreFoto} numberOfLines={1}>
-                      {foto.nombre}
+                      {foto.nombre || `Evidencia ${idx + 1}`}
                     </Text>
                     <View style={styles.filaBadges}>
                       <View

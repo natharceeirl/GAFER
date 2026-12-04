@@ -125,7 +125,7 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
         <View style={styles.header}>
           <View style={styles.headerTexto}>
             <Text style={styles.titulo} accessibilityRole="header">Reporte del servicio</Text>
-            <Text style={styles.subtitulo}>{servicio.codigoInspeccion}</Text>
+            <Text style={styles.subtitulo} numberOfLines={1}>{servicio.codigoInspeccion}</Text>
           </View>
           <TouchableOpacity
             testID="boton-cerrar-modal-detalle"
@@ -181,7 +181,7 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
             </View>
             <View style={styles.filaDato}>
               <Text style={styles.etiqueta}>Fecha de ejecución</Text>
-              <Text style={styles.valor}>{servicio.fechaEjecucion}</Text>
+              <Text style={styles.valor}>{servicio.fechaEjecucion || 'No especificada'}</Text>
             </View>
             <View style={styles.filaDato}>
               <Text style={styles.etiqueta}>Horario</Text>

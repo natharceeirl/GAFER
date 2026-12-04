@@ -138,7 +138,7 @@ export const EstacionCard = React.memo(function EstacionCard({
         <StatusBadge
           testID={`estacion-estado-${n}`}
           tono={faltantes === 0 ? 'ok' : 'espera'}
-          texto={faltantes === 0 ? 'Completa' : faltantes === 1 ? 'Falta 1 dato' : `Faltan ${faltantes} datos`}
+          texto={faltantes === 0 ? 'Completa' : faltantes === 1 ? 'Falta 1 dato' : `Faltan ${faltantes > 99 ? '99+' : faltantes} datos`}
         />
       </View>
 
@@ -378,7 +378,7 @@ export const EstacionCard = React.memo(function EstacionCard({
             anteriorNumero === null ? styles.bloqueado : null,
           ]}
         >
-          <Text style={styles.botonNavTexto}>‹ Estación anterior</Text>
+          <Text style={styles.botonNavTexto} numberOfLines={2}>‹ Estación anterior</Text>
         </Pressable>
         <Pressable
           testID="boton-estacion-siguiente"
@@ -393,7 +393,7 @@ export const EstacionCard = React.memo(function EstacionCard({
             siguienteNumero === null ? styles.bloqueado : null,
           ]}
         >
-          <Text style={styles.botonNavTexto}>Estación siguiente ›</Text>
+          <Text style={styles.botonNavTexto} numberOfLines={2}>Estación siguiente ›</Text>
         </Pressable>
       </View>
     </View>

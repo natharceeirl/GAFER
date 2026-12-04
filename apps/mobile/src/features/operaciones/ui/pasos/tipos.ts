@@ -11,5 +11,5 @@ export interface ResumenPaso {
 export function textoEstadoPaso(estado: EstadoPaso, faltan: number): string {
   if (estado === 'completo') return 'Completo';
   if (estado === 'sinRevisar') return 'Sin revisar';
-  return faltan === 1 ? 'Falta 1 dato' : `Faltan ${faltan} datos`;
+  return faltan === 1 ? 'Falta 1 dato' : `Faltan ${faltan > 99 ? '99+' : faltan} datos`;
 }

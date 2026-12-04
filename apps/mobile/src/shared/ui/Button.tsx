@@ -92,7 +92,7 @@ export const Button: React.FC<ButtonProps> = ({
           color={variante === 'secundario' ? TOKENS.marca : TOKENS.marcaInk}
         />
       ) : (
-        <Text style={[styles.textoBase, getEstiloTexto(), textoStyle]}>
+        <Text style={[styles.textoBase, getEstiloTexto(), textoStyle]} numberOfLines={1} ellipsizeMode="tail">
           {titulo}
         </Text>
       )}
@@ -136,6 +136,7 @@ const styles = StyleSheet.create({
     opacity: 0.55,
   },
   textoBase: {
+    flexShrink: 1,
     fontSize: 16,
     ...fuente('700'),
   },

@@ -42,13 +42,13 @@ export const SeccionPlegable: React.FC<SeccionPlegableProps> = ({
         accessibilityLabel={titulo}
       >
         <View style={styles.cabeceraTextos}>
-          <Text style={styles.titulo}>{titulo}</Text>
-          {!abierta && resumen ? <Text style={styles.resumen}>{resumen}</Text> : null}
+          <Text style={styles.titulo} numberOfLines={2}>{titulo}</Text>
+          {!abierta && resumen ? <Text style={styles.resumen} numberOfLines={1}>{resumen}</Text> : null}
         </View>
         {pendientes === undefined ? null : conPendientes ? (
           <View testID={testID ? `${testID}-pendientes` : undefined} style={styles.badgePendiente}>
-            <Text style={styles.badgePendienteTexto}>
-              {pendientes === 1 ? 'Falta 1' : `Faltan ${pendientes}`}
+            <Text style={styles.badgePendienteTexto} numberOfLines={1}>
+              {pendientes === 1 ? 'Falta 1' : `Faltan ${pendientes > 99 ? '99+' : pendientes}`}
             </Text>
           </View>
         ) : (
@@ -74,7 +74,7 @@ const styles = StyleSheet.create({
   },
   tarjetaPendiente: { borderColor: TOKENS.rojo },
   cabecera: { flexDirection: 'row', alignItems: 'center', padding: 14, minHeight: TOKENS.toque, gap: 8 },
-  cabeceraTextos: { flex: 1 },
+  cabeceraTextos: { flex: 1, flexShrink: 1 },
   titulo: { fontSize: TOKENS.fs.destacado, ...fuente('800'), color: TOKENS.ink },
   resumen: { ...fuente('400'), fontSize: TOKENS.fs.etiqueta, color: TOKENS.inkFaint, marginTop: 2 },
   badgePendiente: { backgroundColor: TOKENS.rojo, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },

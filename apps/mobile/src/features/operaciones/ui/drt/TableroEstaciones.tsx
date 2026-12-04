@@ -73,7 +73,9 @@ const TileEstacion = React.memo(function TileEstacion({
         pressed ? styles.tilePresionada : null,
       ]}
     >
-      <Text style={[styles.tileNumero, textoOscuro ? styles.textoOscuro : styles.textoClaro]}>{numero}</Text>
+      <Text style={[styles.tileNumero, textoOscuro ? styles.textoOscuro : styles.textoClaro]} numberOfLines={1} adjustsFontSizeToFit>
+        {numero}
+      </Text>
       {MARCA[clave] ? (
         <Text style={[styles.tileMarca, textoOscuro ? styles.textoOscuro : styles.textoClaro]}>{MARCA[clave]}</Text>
       ) : null}

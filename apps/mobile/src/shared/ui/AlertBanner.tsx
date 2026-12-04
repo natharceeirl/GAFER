@@ -73,6 +73,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   textoBase: {
+    flexShrink: 1,
     fontSize: TOKENS.fs.cuerpo,
     lineHeight: 20,
     ...fuente('600'),

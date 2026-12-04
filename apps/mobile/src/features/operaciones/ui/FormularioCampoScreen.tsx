@@ -1067,7 +1067,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           <View style={styles.pasoCuerpo}>
             <View style={styles.cardInfo}>
               <Text style={styles.labelFijo}>Cliente</Text>
-              <Text style={styles.valorFijo}>{formulario.clienteRazon}</Text>
+              <Text style={styles.valorFijo}>{formulario.clienteRazon || 'No especificado'}</Text>
               <Text style={styles.labelFijo}>Sede o proyecto</Text>
               <Text style={styles.valorFijo}>{formulario.proyectoNombre}</Text>
               <Text style={styles.labelFijo}>Tipo de servicio</Text>
@@ -1127,7 +1127,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             <View style={[styles.contenedorChips, errorCampo('personal') ? styles.grupoConError : null]}>
               {formulario.personal.map((tecnico) => (
                 <View key={tecnico} style={styles.chipTecnico}>
-                  <Text style={styles.textoChipTecnico}>{tecnico}</Text>
+                  <Text style={styles.textoChipTecnico} numberOfLines={2}>{tecnico}</Text>
                   {formulario.personal.length > 1 ? (
                     <TouchableOpacity
                       onPress={() => removerColega(tecnico)}
@@ -1202,7 +1202,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                         {eq.nombre}
                       </Text>
                       <Text style={styles.codigoEquipo}>
-                        Código: {eq.codigoInterno}
+                        {eq.codigoInterno ? `Código: ${eq.codigoInterno}` : 'Sin código'}
                         {eq.tipo ? ` · Tipo: ${eq.tipo}` : ''}
                       </Text>
                     </View>
@@ -1927,8 +1927,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       {/* Cabecera Principal */}
       <ScreenHeader
         testID="cabecera-formulario"
-        titulo={formulario.clienteRazon}
-        subtitulo={`${formulario.proyectoNombre} · ${formulario.servicioEtiqueta}`}
+        titulo={formulario.clienteRazon || 'Servicio'}
+        subtitulo={[formulario.proyectoNombre, formulario.servicioEtiqueta].filter(Boolean).join(' · ')}
         onVolver={handleVolver}
         derecha={<StatusBadge tono="neutro" texto="Borrador" />}
       />
@@ -2271,6 +2271,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   chipTecnico: {
+    maxWidth: '100%',
     backgroundColor: TOKENS.verdeInk,
     borderWidth: 1,
     borderColor: TOKENS.verde,
@@ -2287,6 +2288,7 @@ const styles = StyleSheet.create({
     ...fuente('700'),
     color: TOKENS.verde,
     paddingRight: 10,
+    flexShrink: 1,
   },
   botonRemoverChip: {
     minWidth: TOKENS.toque,

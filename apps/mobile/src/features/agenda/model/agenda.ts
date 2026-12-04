@@ -93,7 +93,7 @@ export function clasificarPrioridadVisita(
  * Ordena las visitas cronológicamente por hora (HH:mm).
  */
 export function ordenarAgendaPorHora(items: ItemAgenda[]): ItemAgenda[] {
-  return [...items].sort((a, b) => a.hora.localeCompare(b.hora));
+  return [...items].sort((a, b) => (a.hora ?? '').localeCompare(b.hora ?? ''));
 }
 
 /**
@@ -118,8 +118,8 @@ export function filtrarAgendaPorTecnico(
 /**
  * Normaliza texto para búsqueda insensible a mayúsculas y tildes/diacríticos.
  */
-export function normalizarTextoBusqueda(texto: string): string {
-  return texto
+export function normalizarTextoBusqueda(texto: string | null | undefined): string {
+  return (texto ?? '')
     .trim()
     .toLowerCase()
     .normalize('NFD')

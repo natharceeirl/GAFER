@@ -59,6 +59,7 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
   }, []);
 
   const esUltimoPaso = pasoActual >= totalPasos;
+  const faltantesTexto = totalFaltantes > 99 ? '99+' : String(totalFaltantes);
   const ocupado = guardandoBorrador || finalizando || deshabilitado;
 
   if (tecladoAbierto) {
@@ -86,12 +87,12 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
           onPress={onIrAlSiguienteFaltante}
           activeOpacity={0.8}
           accessibilityRole="button"
-          accessibilityLabel={`Faltan ${totalFaltantes} datos. Ir al siguiente campo faltante`}
+          accessibilityLabel={`Faltan ${faltantesTexto} datos. Ir al siguiente campo faltante`}
         >
           <Text style={styles.textoTiraFaltantes} numberOfLines={1}>
-            {totalFaltantes === 1 ? 'Falta 1 dato por completar' : `Faltan ${totalFaltantes} datos por completar`}
+            {totalFaltantes === 1 ? 'Falta 1 dato por completar' : `Faltan ${faltantesTexto} datos por completar`}
           </Text>
-          <Text style={styles.accionTiraFaltantes}>{etiquetaIrAFaltante}</Text>
+          <Text style={styles.accionTiraFaltantes} numberOfLines={1}>{etiquetaIrAFaltante}</Text>
         </TouchableOpacity>
       ) : null}
 
@@ -106,7 +107,7 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Guardar borrador en el teléfono"
           >
-            <Text style={styles.textoBotonBorrador}>
+            <Text style={styles.textoBotonBorrador} numberOfLines={1}>
               {guardandoBorrador ? 'Guardando…' : 'Guardar borrador'}
             </Text>
           </TouchableOpacity>
@@ -153,7 +154,7 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
               testID={testIdFinalizar}
               titulo={
                 totalFaltantes > 0
-                  ? `Revisar (${totalFaltantes})`
+                  ? `Revisar (${faltantesTexto})`
                   : `✓ ${tituloFinalizar}`
               }
               onPress={onFinalizar}
@@ -234,6 +235,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   botonBorradorCompacto: {
+    flexShrink: 0,
     minHeight: 40,
     paddingHorizontal: 12,
     borderRadius: TOKENS.radiusSm,

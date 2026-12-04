@@ -102,6 +102,7 @@ const styles = StyleSheet.create({
     gap: TOKENS.esp.sm,
   },
   chip: {
+    maxWidth: '100%',
     minHeight: TOKENS.toque,
     paddingHorizontal: TOKENS.esp.lg,
     paddingVertical: TOKENS.esp.sm,
@@ -128,6 +129,7 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   etiqueta: {
+    flexShrink: 1,
     ...fuente('700'),
     fontSize: TOKENS.fs.cuerpo,
   },

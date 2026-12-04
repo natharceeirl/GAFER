@@ -47,6 +47,11 @@ import { Button, AlertBanner } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
 
+/** Tope visual para contadores: evita que un número enorme desborde chips y pestañas. */
+function formatearConteo(n: number): string {
+  return Number.isFinite(n) && n > 99 ? '99+' : String(Number.isFinite(n) ? n : 0);
+}
+
 type VistaAgenda = 'AGENDA' | 'SEDES_ACTIVAS' | 'CERRADOS';
 
 const PESTANAS: { vista: VistaAgenda; titulo: string; testID: string }[] = [
@@ -127,6 +132,9 @@ export const AgendaScreen: React.FC = () => {
   const tecnicoId = usuario?.id || 'tecnico-defecto-id';
   // El token de 8 horas venció: los datos siguen en el teléfono y se envían al volver a iniciar sesión.
   const sesionVencida = Object.values(resultadosSync).some((r) => r.estado === 'SESION_VENCIDA');
+
+  const nombreUsuario =
+    [usuario?.nombres, usuario?.apellidos].filter(Boolean).join(' ').trim() || 'Técnico Operador';
 
   const recargarAgendaYSedes = useCallback(() => {
     const cliente = new MobileApiClient();
@@ -411,31 +419,31 @@ export const AgendaScreen: React.FC = () => {
       <View style={styles.fichaOrden}>
         <View style={styles.fichaCabecera}>
           <View style={styles.fichaOrdenInfo}>
-            <Text style={styles.numeroOrdenTexto}>
+            <Text style={styles.numeroOrdenTexto} numberOfLines={1}>
               {item.numeroOrden || `ORD-${item.id.slice(0, 8)}`}
             </Text>
-            <Text style={styles.horaTexto}>{item.hora} hrs</Text>
+            {item.hora ? <Text style={styles.horaTexto}>{item.hora} hrs</Text> : null}
           </View>
 
           {esTitular ? (
             <View style={styles.badgeTitular}>
-              <Text style={styles.textoBadgeTitular}>Asignada a usted</Text>
+              <Text style={styles.textoBadgeTitular} numberOfLines={2}>Asignada a usted</Text>
             </View>
           ) : esAbierta ? (
             <View style={styles.badgeAbierta}>
-              <Text style={styles.textoBadgeAbierta}>Abierta, sin técnico asignado</Text>
+              <Text style={styles.textoBadgeAbierta} numberOfLines={2}>Abierta, sin técnico asignado</Text>
             </View>
           ) : (
             <View style={styles.badgeColega}>
-              <Text style={styles.textoBadgeColega}>Otro técnico</Text>
+              <Text style={styles.textoBadgeColega} numberOfLines={2}>Otro técnico</Text>
             </View>
           )}
         </View>
 
-        <Text style={styles.clienteNombre}>{item.clienteRazonSocial}</Text>
-        <Text style={styles.sedeNombre}>{item.sedeNombre}</Text>
-        <Text style={styles.direccionTexto}>{item.sedeDireccion}</Text>
-        <Text style={styles.servicioTexto}>{item.servicioTipo}</Text>
+        <Text style={styles.clienteNombre} numberOfLines={2}>{item.clienteRazonSocial}</Text>
+        <Text style={styles.sedeNombre} numberOfLines={2}>{item.sedeNombre}</Text>
+        <Text style={styles.direccionTexto} numberOfLines={2}>{item.sedeDireccion}</Text>
+        <Text style={styles.servicioTexto} numberOfLines={2}>{item.servicioTipo}</Text>
         {(() => {
           const sync = describirSincronizacion(resultadosSync[item.servicioId]);
           if (!sync && estaCerrado) {
@@ -494,8 +502,8 @@ export const AgendaScreen: React.FC = () => {
     if (item.tipo === 'SECCION') {
       return (
         <View style={styles.cabeceraSeccionAgenda} testID={item.id}>
-          <Text style={styles.tituloSeccionAgenda}>{item.titulo}</Text>
-          <Text style={styles.conteoSeccionAgenda}>{item.cantidad}</Text>
+          <Text style={styles.tituloSeccionAgenda} numberOfLines={1}>{item.titulo}</Text>
+          <Text style={styles.conteoSeccionAgenda}>{formatearConteo(item.cantidad)}</Text>
         </View>
       );
     }
@@ -519,8 +527,8 @@ export const AgendaScreen: React.FC = () => {
           accessibilityState={{ expanded: expandido }}
         >
           <View style={styles.grupoClienteInfo}>
-            <Text style={styles.grupoClienteNombre}>{grupo.clienteRazonSocial}</Text>
-            <Text style={styles.grupoClienteConteo}>{etiquetaConteo}</Text>
+            <Text style={styles.grupoClienteNombre} numberOfLines={2}>{grupo.clienteRazonSocial}</Text>
+            <Text style={styles.grupoClienteConteo} numberOfLines={1}>{etiquetaConteo}</Text>
           </View>
           <Text style={styles.grupoClienteChevron}>{expandido ? '▾' : '▸'}</Text>
         </TouchableOpacity>
@@ -529,9 +537,9 @@ export const AgendaScreen: React.FC = () => {
           <View style={styles.grupoClienteLista}>
             {grupo.sedes.map((sede) => (
               <View key={sede.id} style={styles.fichaSede}>
-                <Text style={styles.sedeNombre}>{sede.nombre}</Text>
-                <Text style={styles.direccionTexto}>
-                  {sede.direccionSede} · {sede.distrito}
+                <Text style={styles.sedeNombre} numberOfLines={2}>{sede.nombre}</Text>
+                <Text style={styles.direccionTexto} numberOfLines={2}>
+                  {[sede.direccionSede, sede.distrito].filter(Boolean).join(' · ')}
                 </Text>
 
                 <View style={styles.accionesVisita}>
@@ -544,7 +552,7 @@ export const AgendaScreen: React.FC = () => {
                           testID={`servicio-cerrado-${servicio.servicioId}`}
                           style={styles.badgeEnCurso}
                         >
-                          <Text style={styles.textoEnCurso}>
+                          <Text style={styles.textoEnCurso} numberOfLines={2}>
                             ✔ Cerrado: {etiquetaTipoServicio(servicio.tipoServicio)}
                           </Text>
                         </View>
@@ -559,7 +567,7 @@ export const AgendaScreen: React.FC = () => {
                           onPress={() => handleContinuarBorrador(servicio.servicioId)}
                           accessibilityRole="button"
                         >
-                          <Text style={styles.textoEnCurso}>
+                          <Text style={styles.textoEnCurso} numberOfLines={2}>
                             ● En atención: {etiquetaTipoServicio(servicio.tipoServicio)} · Continuar ›
                           </Text>
                         </TouchableOpacity>
@@ -568,8 +576,8 @@ export const AgendaScreen: React.FC = () => {
                     return (
                       <View key={servicio.servicioId} style={styles.itemServicioSede}>
                         {visitaHoy ? (
-                          <Text style={styles.avisoVisitaHoy}>
-                            Programada hoy {visitaHoy.hora} hrs
+                          <Text style={styles.avisoVisitaHoy} numberOfLines={1}>
+                            {visitaHoy.hora ? `Programada hoy ${visitaHoy.hora} hrs` : 'Programada hoy'}
                           </Text>
                         ) : null}
                         <Button
@@ -601,23 +609,23 @@ export const AgendaScreen: React.FC = () => {
     return (
       <View style={styles.tarjetaCerrado} testID={`tarjeta-cerrado-${item.id}`}>
         <View style={styles.cabeceraCerrado}>
-          <Text style={styles.codigoCerrado}>{item.codigoInspeccion}</Text>
+          <Text style={styles.codigoCerrado} numberOfLines={1}>{item.codigoInspeccion}</Text>
           <View style={styles.badgeCerradoSoloLectura}>
-            <Text style={styles.textoBadgeCerrado}>{etiquetaEstado}</Text>
+            <Text style={styles.textoBadgeCerrado} numberOfLines={1}>{etiquetaEstado}</Text>
           </View>
         </View>
 
-        <Text style={styles.clienteCerrado}>
+        <Text style={styles.clienteCerrado} numberOfLines={2}>
           {item.clienteRazonSocial || 'Cliente no especificado'}
         </Text>
-        <Text style={styles.sedeCerrado}>
+        <Text style={styles.sedeCerrado} numberOfLines={2}>
           Sede: {item.sedeNombre || 'No especificada'}
         </Text>
-        <Text style={styles.servicioCerrado}>
+        <Text style={styles.servicioCerrado} numberOfLines={2}>
           Servicio: {etiquetaTipoServicio(item.servicioTipo)}
         </Text>
-        <Text style={styles.horarioCerrado}>
-          {item.fechaEjecucion} · {formatearHorarioServicio(item.horaInicio, item.horaFin)}
+        <Text style={styles.horarioCerrado} numberOfLines={2}>
+          {item.fechaEjecucion ? `${item.fechaEjecucion} · ` : ''}{formatearHorarioServicio(item.horaInicio, item.horaFin)}
         </Text>
 
         {avisosCierre[item.servicioId] && item.estado !== 'OBSERVADO' ? (
@@ -649,7 +657,7 @@ export const AgendaScreen: React.FC = () => {
             accessibilityRole="button"
             accessibilityLabel={`Ver reporte de ${item.codigoInspeccion}`}
           >
-            <Text style={styles.textoBotonVerReporte}>Ver reporte</Text>
+            <Text style={styles.textoBotonVerReporte} numberOfLines={1}>Ver reporte</Text>
           </TouchableOpacity>
 
           {item.puedeSolicitarCorreccion ? (
@@ -664,7 +672,7 @@ export const AgendaScreen: React.FC = () => {
               accessibilityRole="button"
               accessibilityLabel={`Pedir corrección de ${item.codigoInspeccion}`}
             >
-              <Text style={styles.textoBotonPedirCorreccion}>Pedir corrección</Text>
+              <Text style={styles.textoBotonPedirCorreccion} numberOfLines={1}>Pedir corrección</Text>
             </TouchableOpacity>
           ) : null}
 
@@ -715,11 +723,11 @@ export const AgendaScreen: React.FC = () => {
       {/* Cabecera superior con estilo de Garita de Control */}
       <View style={styles.header}>
         <View style={styles.headerInfo}>
-          <Text style={styles.appTitulo}>GAFER Saneamiento Ambiental</Text>
-          <Text style={styles.usuarioNombre}>
-            {usuario ? `${usuario.nombres} ${usuario.apellidos}` : 'Técnico Operador'}
+          <Text style={styles.appTitulo} numberOfLines={1}>GAFER Saneamiento Ambiental</Text>
+          <Text style={styles.usuarioNombre} numberOfLines={1}>
+            {nombreUsuario}
           </Text>
-          <Text style={styles.fechaTexto}>
+          <Text style={styles.fechaTexto} numberOfLines={1}>
             {capitalizarPrimera(
               new Date().toLocaleDateString('es-PE', {
                 weekday: 'long',
@@ -758,7 +766,7 @@ export const AgendaScreen: React.FC = () => {
                 <View style={styles.puntoVerdeActivo} />
                 <Text style={styles.indicadorTexto} numberOfLines={1}>
                   {borradoresActivos.length > 1
-                    ? `${borradoresActivos.length} servicios en curso`
+                    ? `${formatearConteo(borradoresActivos.length)} servicios en curso`
                     : 'En curso'}
                 </Text>
               </View>
@@ -776,7 +784,7 @@ export const AgendaScreen: React.FC = () => {
               accessibilityRole="button"
               accessibilityLabel="Continuar servicio en curso"
             >
-              <Text style={styles.textoBotonAbrirActaDrt}>Continuar servicio</Text>
+              <Text style={styles.textoBotonAbrirActaDrt} numberOfLines={1}>Continuar servicio</Text>
             </TouchableOpacity>
             {borradoresActivos.length > 1 ? (
               <TouchableOpacity
@@ -786,8 +794,8 @@ export const AgendaScreen: React.FC = () => {
                 accessibilityRole="button"
                 accessibilityLabel={`Ver los ${borradoresActivos.length} servicios en curso`}
               >
-                <Text style={styles.textoBotonVerBorradores}>
-                  Ver todos ({borradoresActivos.length})
+                <Text style={styles.textoBotonVerBorradores} numberOfLines={1}>
+                  Ver todos ({formatearConteo(borradoresActivos.length)})
                 </Text>
               </TouchableOpacity>
             ) : null}
@@ -806,7 +814,7 @@ export const AgendaScreen: React.FC = () => {
                     : 'Abrir acta de servicio DRT guardada'
                 }
               >
-                <Text style={styles.textoBotonAbrirActaDrt}>
+                <Text style={styles.textoBotonAbrirActaDrt} numberOfLines={1}>
                   {borrador.bloqueada ? 'Ver acta DRT' : 'Acta DRT'}
                 </Text>
               </TouchableOpacity>
@@ -819,7 +827,7 @@ export const AgendaScreen: React.FC = () => {
                 accessibilityRole="button"
                 accessibilityLabel="Descartar borrador del servicio activo"
               >
-                <Text style={styles.textoBotonConcluir}>Descartar borrador</Text>
+                <Text style={styles.textoBotonConcluir} numberOfLines={1}>Descartar borrador</Text>
               </TouchableOpacity>
             ) : null}
           </View>
@@ -908,7 +916,7 @@ export const AgendaScreen: React.FC = () => {
           const seleccionada = vistaActiva === pestana.vista;
           const etiquetaPestana =
             pestana.vista === 'CERRADOS' && observadosCount > 0
-              ? `${pestana.titulo} (${observadosCount})`
+              ? `${pestana.titulo} (${formatearConteo(observadosCount)})`
               : pestana.titulo;
           return (
             <TouchableOpacity
@@ -919,7 +927,7 @@ export const AgendaScreen: React.FC = () => {
               accessibilityRole="tab"
               accessibilityState={{ selected: seleccionada }}
             >
-              <Text style={[styles.tabTexto, seleccionada && styles.tabTextoActivo]}>
+              <Text style={[styles.tabTexto, seleccionada && styles.tabTextoActivo]} numberOfLines={1}>
                 {etiquetaPestana}
               </Text>
             </TouchableOpacity>
@@ -1086,8 +1094,8 @@ export const AgendaScreen: React.FC = () => {
         <View style={styles.modalBorradoresFondo}>
           <View style={styles.modalBorradoresHoja} testID="modal-borradores">
             <View style={styles.modalBorradoresCabecera}>
-              <Text style={styles.modalBorradoresTitulo}>
-                Servicios en curso ({borradoresActivos.length})
+              <Text style={styles.modalBorradoresTitulo} numberOfLines={1}>
+                Servicios en curso ({formatearConteo(borradoresActivos.length)})
               </Text>
               <TouchableOpacity
                 testID="boton-cerrar-modal-borradores"
@@ -1117,7 +1125,7 @@ export const AgendaScreen: React.FC = () => {
                       onPress={() => handleContinuarBorrador(item.servicioId)}
                       accessibilityRole="button"
                     >
-                      <Text style={styles.textoBotonAbrirActaDrt}>Continuar</Text>
+                      <Text style={styles.textoBotonAbrirActaDrt} numberOfLines={1}>Continuar</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       testID={`modal-descartar-${item.servicioId}`}
@@ -1125,7 +1133,7 @@ export const AgendaScreen: React.FC = () => {
                       onPress={() => handleDescartarBorrador(item.servicioId)}
                       accessibilityRole="button"
                     >
-                      <Text style={styles.textoBotonConcluir}>Descartar</Text>
+                      <Text style={styles.textoBotonConcluir} numberOfLines={1}>Descartar</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -1263,6 +1271,7 @@ const styles = StyleSheet.create({
     borderBottomColor: TOKENS.rule,
   },
   modalBorradoresTitulo: {
+    flexShrink: 1,
     fontSize: TOKENS.fs.destacado,
     ...fuente('900'),
     color: TOKENS.ink,
@@ -1372,6 +1381,8 @@ const styles = StyleSheet.create({
     backgroundColor: TOKENS.panelRaised,
   },
   tabTexto: {
+    flexShrink: 1,
+    textAlign: 'center',
     fontSize: 14,
     ...fuente('700'),
     color: TOKENS.inkFaint,
@@ -1568,6 +1579,8 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   fichaOrdenInfo: {
+    flex: 1,
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -1589,6 +1602,9 @@ const styles = StyleSheet.create({
     color: TOKENS.marca,
   },
   badgeTitular: {
+    flexShrink: 1,
+    maxWidth: '45%',
+    marginLeft: 8,
     backgroundColor: TOKENS.verdeInk,
     borderColor: TOKENS.verde,
     borderWidth: 1,
@@ -1602,6 +1618,9 @@ const styles = StyleSheet.create({
     ...fuente('800'),
   },
   badgeAbierta: {
+    flexShrink: 1,
+    maxWidth: '45%',
+    marginLeft: 8,
     backgroundColor: TOKENS.amarilloInk,
     borderColor: TOKENS.amarillo,
     borderWidth: 1,
@@ -1615,6 +1634,9 @@ const styles = StyleSheet.create({
     ...fuente('800'),
   },
   badgeColega: {
+    flexShrink: 1,
+    maxWidth: '45%',
+    marginLeft: 8,
     backgroundColor: TOKENS.panelRaised,
     borderColor: TOKENS.ruleStrong,
     borderWidth: 1,
@@ -1732,11 +1754,15 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   codigoCerrado: {
+    flex: 1,
+    flexShrink: 1,
+    marginRight: 8,
     fontSize: TOKENS.fs.cuerpo,
     ...fuente('800'),
     color: TOKENS.ink,
   },
   badgeCerradoSoloLectura: {
+    flexShrink: 0,
     backgroundColor: TOKENS.inkSoft,
     paddingHorizontal: 8,
     paddingVertical: 3,
