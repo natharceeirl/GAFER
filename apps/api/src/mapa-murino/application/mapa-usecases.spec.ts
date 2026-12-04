@@ -116,6 +116,11 @@ describe('CrearPlanoUseCase', () => {
     repo.cambiarEstadoVisita('v-pend', 'EN_REVISION');
     await expect(crearPlano.ejecutar(PROYECTO, { nombre: 'Cerrada', puntos: [], cerrado: false }, titular)).rejects.toBeInstanceOf(PermisoMapaError);
 
+    // Con un servicio activo en la sede (visita al vuelo) cualquier técnico puede
+    repo.sembrarServicioActivo(PROYECTO);
+    const alVuelo = await crearPlano.ejecutar(PROYECTO, { nombre: 'Al vuelo', puntos: [], cerrado: false }, otro);
+    expect(alVuelo.nombre).toBe('Al vuelo');
+
     // Supervisor siempre puede
     const deSup = await crearPlano.ejecutar(PROYECTO, { nombre: 'De supervisor', puntos: [], cerrado: false }, SUPERVISOR);
     expect(deSup.nombre).toBe('De supervisor');

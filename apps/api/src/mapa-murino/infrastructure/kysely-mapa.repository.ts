@@ -116,7 +116,16 @@ export class KyselyMapaRepository implements MapaRepository {
       : null;
   }
 
-  async tieneVisitaActivaComoTitular(proyectoId: string, tecnicoId: string): Promise<boolean> {
+  async tecnicoPuedeGestionarPlanos(proyectoId: string, tecnicoId: string): Promise<boolean> {
+    // "Activo" = `estado = 'ACTIVO'` (sin baja lógica), igual que al listar los servicios de un proyecto en documentos y estadísticas.
+    const servicio = await this.db
+      .selectFrom('servicios_contratados')
+      .select('id')
+      .where('proyecto_id', '=', proyectoId)
+      .where('estado', '=', 'ACTIVO')
+      .limit(1)
+      .executeTakeFirst();
+    if (servicio !== undefined) return true;
     const fila = await this.db
       .selectFrom('visitas')
       .select('id')

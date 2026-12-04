@@ -18,6 +18,7 @@ import { MapaPlanoCanvas } from './MapaPlanoCanvas';
 
 export const TEXTO_PLANO_VACIO = 'Toma una foto del plano del local para ubicar las estaciones';
 export const TEXTO_PLANO_PENDIENTE = 'Plano pendiente de subir';
+export const TEXTO_PLANO_RECHAZADO = 'No se pudo subir el plano';
 
 type Temporizador = number;
 
@@ -266,6 +267,11 @@ export const MapaPlanoPanel: React.FC<MapaPlanoPanelProps> = ({
 
       {plano ? (
         <View>
+          {plano.local?.estado === 'ERROR_DEFINITIVO' ? (
+            <Text testID="mapa-plano-error" style={styles.textoError}>
+              {TEXTO_PLANO_RECHAZADO}: {plano.local.ultimoError ?? 'el servidor lo rechazó'}
+            </Text>
+          ) : null}
           {plano.pendiente ? (
             <Text testID="mapa-plano-pendiente" style={styles.textoPendiente}>
               {TEXTO_PLANO_PENDIENTE}

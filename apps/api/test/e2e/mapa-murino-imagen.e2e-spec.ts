@@ -198,6 +198,7 @@ describe('Mapa Murino: plano con imagen de fondo (GAF-101)', () => {
 
   it('un Técnico no titular recibe 403 al subir imagen o mover estaciones; el titular de una visita activa sí puede y confirmar es idempotente', async () => {
     const { planoId } = await planoConEstaciones();
+    await t.db.query(`UPDATE servicios_contratados SET estado = 'INACTIVO' WHERE proyecto_id = $1`, [esc.proyectoId]);
     const otroTecnico = autorizacion('TECNICO_OPERADOR');
     expect((await http.post(`/mapa-murino/planos/${planoId}/imagen/subida`, { contentType: 'image/png', tamanoBytes: 10 }, otroTecnico)).status).toBe(403);
     expect((await http.put(`/mapa-murino/planos/${planoId}/imagen`, { key: 'x' }, otroTecnico)).status).toBe(403);

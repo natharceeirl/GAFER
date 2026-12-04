@@ -13,7 +13,7 @@ import { MapaErroresFilter } from './mapa-errores.filter';
 
 /**
  * Imagen de fondo del plano (GAF-101): un plano dibujado en Office o una captura satelital, con las estaciones
- * ubicadas encima. La gestionan Administración, Supervisión y el Técnico titular de una visita activa del proyecto;
+ * ubicadas encima. La gestionan Administración, Supervisión y el Técnico titular de una visita activa del proyecto o con un servicio activo en la sede;
  * todos la ven en el listado de planos y en cada visita.
  */
 @ApiTags('Fase 3 - Mapa Murino')
@@ -37,7 +37,7 @@ export class ImagenPlanoController {
   })
   @ApiParam({ name: 'planoId', description: 'UUID del plano' })
   @ApiResponse({ status: 400, description: 'Formato o tamaño no admitidos', type: BadRequestErrorDto })
-  @ApiResponse({ status: 403, description: 'El Técnico no es titular de una visita activa del proyecto' })
+  @ApiResponse({ status: 403, description: 'El Técnico no es titular de una visita activa ni tiene un servicio activo en la sede' })
   @ApiResponse({ status: 404, description: 'Plano no encontrado', type: NotFoundErrorDto })
   async subida(
     @Param('planoId', new ParseUUIDPipe()) planoId: string,
@@ -60,7 +60,7 @@ export class ImagenPlanoController {
   @ApiParam({ name: 'planoId', description: 'UUID del plano' })
   @ApiOkResponse({ description: 'Imagen vigente del plano' })
   @ApiResponse({ status: 400, description: 'Clave ajena, archivo no subido, formato o tamaño no admitidos', type: BadRequestErrorDto })
-  @ApiResponse({ status: 403, description: 'El Técnico no es titular de una visita activa del proyecto' })
+  @ApiResponse({ status: 403, description: 'El Técnico no es titular de una visita activa ni tiene un servicio activo en la sede' })
   @ApiResponse({ status: 404, description: 'Plano no encontrado', type: NotFoundErrorDto })
   async confirmar(
     @Param('planoId', new ParseUUIDPipe()) planoId: string,
@@ -83,7 +83,7 @@ export class ImagenPlanoController {
   @ApiParam({ name: 'estacionId', description: 'UUID de la estación' })
   @ApiOkResponse({ description: 'Imagen vigente con sus estaciones ubicadas' })
   @ApiResponse({ status: 400, description: 'Posición fuera de la imagen', type: BadRequestErrorDto })
-  @ApiResponse({ status: 403, description: 'El Técnico no es titular de una visita activa del proyecto' })
+  @ApiResponse({ status: 403, description: 'El Técnico no es titular de una visita activa ni tiene un servicio activo en la sede' })
   @ApiResponse({ status: 404, description: 'Plano o estación no encontrados', type: NotFoundErrorDto })
   @ApiResponse({ status: 409, description: 'El plano no tiene imagen' })
   async ubicar(

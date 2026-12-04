@@ -21,7 +21,7 @@ export class UbicarEstacionEnImagenUseCase {
     const plano = await this.mapa.buscarPlano(planoId);
     if (!plano) throw new NotFoundException(`Plano ${planoId} no encontrado`);
     if (actor?.cargo === 'TECNICO_OPERADOR') {
-      verificarPermisoDePlano(actor, await this.mapa.tieneVisitaActivaComoTitular(plano.proyectoId, actor.id));
+      verificarPermisoDePlano(actor, await this.mapa.tecnicoPuedeGestionarPlanos(plano.proyectoId, actor.id));
     }
     if (!(await this.repo.estacionDelPlano(planoId, estacionId))) {
       throw new NotFoundException(`La estación ${estacionId} no está registrada en el plano ${planoId}`);

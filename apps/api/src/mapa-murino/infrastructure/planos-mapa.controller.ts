@@ -53,13 +53,13 @@ export class PlanosMapaController {
     description:
       'Un proyecto admite hasta 20 planos (409 al superarlos) y no repite nombres de plano. ' +
       'Si se envía `id` y ya existe en el mismo proyecto con el mismo nombre, devuelve 200 con el existente (idempotente). ' +
-      'Un Técnico solo puede crear planos en proyectos donde es titular de al menos una visita activa (403 en otro caso).',
+      'Un Técnico solo puede crear planos en proyectos donde es titular de al menos una visita activa o la sede tiene un servicio activo (403 en otro caso).',
   })
   @ApiParam({ name: 'proyectoId', description: 'UUID del proyecto' })
   @ApiResponse({ status: 200, description: 'Plano ya existente (idempotente por id y nombre)' })
   @ApiResponse({ status: 201, description: 'Plano creado' })
   @ApiResponse({ status: 400, description: 'Datos inválidos', type: BadRequestErrorDto })
-  @ApiResponse({ status: 403, description: 'El Técnico no es titular de una visita activa del proyecto' })
+  @ApiResponse({ status: 403, description: 'El Técnico no es titular de una visita activa ni tiene un servicio activo en la sede' })
   @ApiResponse({ status: 404, description: 'Proyecto no encontrado', type: NotFoundErrorDto })
   @ApiResponse({ status: 409, description: 'El proyecto ya tiene 20 planos, el nombre ya existe o el id choca con otro plano' })
   async crear(

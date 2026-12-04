@@ -24,7 +24,7 @@ export class CrearPlanoUseCase {
       throw new NotFoundException(`Proyecto ${proyectoId} no encontrado`);
     }
     if (actor?.cargo === 'TECNICO_OPERADOR') {
-      verificarPermisoDePlano(actor, await this.repo.tieneVisitaActivaComoTitular(proyectoId, actor.id));
+      verificarPermisoDePlano(actor, await this.repo.tecnicoPuedeGestionarPlanos(proyectoId, actor.id));
     }
 
     if (datos.id) {

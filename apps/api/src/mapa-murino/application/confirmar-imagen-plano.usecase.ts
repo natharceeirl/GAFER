@@ -33,7 +33,7 @@ export class ConfirmarImagenPlanoUseCase {
     const plano = await this.mapa.buscarPlano(planoId);
     if (!plano) throw new NotFoundException(`Plano ${planoId} no encontrado`);
     if (actor?.cargo === 'TECNICO_OPERADOR') {
-      verificarPermisoDePlano(actor, await this.mapa.tieneVisitaActivaComoTitular(plano.proyectoId, actor.id));
+      verificarPermisoDePlano(actor, await this.mapa.tecnicoPuedeGestionarPlanos(plano.proyectoId, actor.id));
     }
     if (!esClaveImagenDelPlano(clave, planoId)) {
       throw new ReglaMapaError('La clave no corresponde a una imagen subida para este plano: pida una URL de subida nueva');

@@ -6,8 +6,9 @@ import { obtenerBaseDeDatos } from '../../../shared/db/sqlite';
  * - PENDIENTE_CREAR: el plano aún no existe en el servidor.
  * - PENDIENTE_IMAGEN: el plano existe en el servidor; falta subir y confirmar su imagen.
  * - LISTO: plano e imagen confirmados. La imagen local se conserva.
+ * - ERROR_DEFINITIVO: el servidor rechazó el plano (403, 404, 409 o 400): no se reintenta y no retiene inspecciones.
  */
-export type EstadoPlanoLocal = 'PENDIENTE_CREAR' | 'PENDIENTE_IMAGEN' | 'LISTO';
+export type EstadoPlanoLocal = 'PENDIENTE_CREAR' | 'PENDIENTE_IMAGEN' | 'LISTO' | 'ERROR_DEFINITIVO';
 
 export interface PlanoLocal {
   id: string;
@@ -99,10 +100,10 @@ export class PlanosLocalesRepository {
     return filas.map(aPlanoLocal);
   }
 
-  /** Planos que aún no están completos en el servidor, del más antiguo al más reciente. */
+  /** Planos que aún se reintentan (ni completos ni rechazados), del más antiguo al más reciente. */
   async listarPendientes(): Promise<PlanoLocal[]> {
     const filas = await this.db.getAllAsync<FilaPlanoLocal>(
-      `SELECT ${COLUMNAS} FROM planos_locales WHERE estado != 'LISTO' ORDER BY creado_en ASC;`,
+      `SELECT ${COLUMNAS} FROM planos_locales WHERE estado NOT IN ('LISTO', 'ERROR_DEFINITIVO') ORDER BY creado_en ASC;`,
     );
     return filas.map(aPlanoLocal);
   }
@@ -126,6 +127,14 @@ export class PlanosLocalesRepository {
     await this.db.runAsync(
       `UPDATE planos_locales SET estado = 'LISTO', ultimo_error = NULL, actualizado_en = ? WHERE id = ?;`,
       [new Date().toISOString(), id],
+    );
+  }
+
+  /** El servidor rechazó el plano: deja de reintentarse y conserva el motivo. */
+  async marcarErrorDefinitivo(id: string, error: string): Promise<void> {
+    await this.db.runAsync(
+      `UPDATE planos_locales SET estado = 'ERROR_DEFINITIVO', intentos = intentos + 1, ultimo_error = ?, actualizado_en = ? WHERE id = ?;`,
+      [error, new Date().toISOString(), id],
     );
   }
 

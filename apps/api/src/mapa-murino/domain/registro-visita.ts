@@ -29,12 +29,13 @@ export function verificarPermisoDeRegistro(actor: ActorMapa, tecnicoTitularId: s
 
 /**
  * Administrador y Supervisor gestionan planos e imágenes de cualquier proyecto; un Técnico, solo si es titular de
- * al menos una visita del proyecto que aún no esté en revisión.
+ * al menos una visita del proyecto que aún no esté en revisión
+ * o si la sede tiene un servicio contratado activo (visita al vuelo, GAF-114).
  */
-export function verificarPermisoDePlano(actor: ActorMapa, esTitularActivo: boolean): void {
+export function verificarPermisoDePlano(actor: ActorMapa, puedeGestionarPlanos: boolean): void {
   if (actor.cargo !== 'TECNICO_OPERADOR') return;
-  if (!esTitularActivo) {
-    throw new PermisoMapaError('Solo el técnico titular de una visita activa del proyecto puede gestionar sus planos');
+  if (!puedeGestionarPlanos) {
+    throw new PermisoMapaError('Solo un técnico titular de una visita activa o con un servicio activo en la sede puede gestionar sus planos');
   }
 }
 

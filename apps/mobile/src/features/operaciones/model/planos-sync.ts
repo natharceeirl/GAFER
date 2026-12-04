@@ -1,5 +1,5 @@
 import type { CrearPlano, Plano, SolicitarSubidaImagenPlano, SubidaImagenPlano } from '@gafer/contracts';
-import { ErrorDeConexion, SesionVencidaError } from '../../../shared/api/api-client';
+import { ApiError, ErrorDeConexion, SesionVencidaError } from '../../../shared/api/api-client';
 import type { FilesystemPort } from '../../../shared/storage/filesystem';
 import type { PlanoLocal, PlanosLocalesRepository } from './planos-locales.repository';
 
@@ -14,13 +14,20 @@ export interface ClientePlanos {
 export interface ResultadoSyncPlanos {
   /** Planos que quedaron completos (creados e imagen confirmada) en esta pasada. */
   listos: string[];
-  /** Planos que fallaron en esta pasada; quedan en la cola para reintentar. */
+  /** Planos que fallaron en esta pasada; quedan en la cola para reintentar, salvo los rechazados por el servidor (ERROR_DEFINITIVO). */
   fallidos: { planoId: string; error: string }[];
   /** Sin conexión: la pasada se cortó. */
   sinConexion: boolean;
 }
 
 export const CONTENT_TYPE_IMAGEN_PLANO = 'image/jpeg';
+
+/** Respuestas del servidor que repetir no arregla (permiso, plano inexistente, conflicto, datos inválidos). */
+const ESTADOS_NO_REINTENTABLES = [400, 403, 404, 409];
+
+function esRechazoDefinitivo(error: unknown): boolean {
+  return error instanceof ApiError && !(error instanceof SesionVencidaError) && ESTADOS_NO_REINTENTABLES.includes(error.statusCode);
+}
 
 /**
  * Procesa la cola de planos creados en el teléfono, del más antiguo al más reciente:
@@ -44,6 +51,11 @@ export async function sincronizarPlanosLocales(deps: {
     } catch (error) {
       if (error instanceof SesionVencidaError) throw error;
       const mensaje = error instanceof Error ? error.message : String(error);
+      if (esRechazoDefinitivo(error)) {
+        await deps.repo.marcarErrorDefinitivo(plano.id, mensaje);
+        resultado.fallidos.push({ planoId: plano.id, error: mensaje });
+        continue;
+      }
       await deps.repo.registrarFallo(plano.id, mensaje);
       resultado.fallidos.push({ planoId: plano.id, error: mensaje });
       if (error instanceof ErrorDeConexion) {
@@ -76,7 +88,13 @@ async function procesarPlano(
       { contentType: CONTENT_TYPE_IMAGEN_PLANO, tamanoBytes: bytes.byteLength },
       deps.token,
     );
-    await deps.api.subirAUrlPrefirmada(subida.uploadUrl, bytes, CONTENT_TYPE_IMAGEN_PLANO);
+    try {
+      await deps.api.subirAUrlPrefirmada(subida.uploadUrl, bytes, CONTENT_TYPE_IMAGEN_PLANO);
+    } catch (error) {
+      // El almacenamiento (URL prefirmada vencida, por ejemplo) no es una respuesta de la API: se reintenta con otra URL.
+      if (error instanceof ApiError) throw new Error(error.message);
+      throw error;
+    }
     await deps.repo.guardarClaveSubida(plano.id, subida.key);
     clave = subida.key;
   }

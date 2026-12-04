@@ -132,6 +132,7 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
       const plano = (await crearPlano()).body;
       const titular = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
       const visitaId = await crearVisita('2026-03-01', '08:00', proyectoId, titular.id);
+      await t.db.query(`UPDATE servicios_contratados SET estado = 'INACTIVO' WHERE proyecto_id = $1`, [proyectoId]);
       const denegado = await http.post(`/mapa-murino/proyectos/${proyectoId}/planos`, { nombre: 'Otro' }, autorizacion('TECNICO_OPERADOR'));
       expect(denegado.status).toBe(403);
 
@@ -162,6 +163,20 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
       expect((await registrar(plano.id, visitaId, [instalar(A, 1)], 'TECNICO_OPERADOR', titular.id)).status).toBe(200);
       expect((await verMapa(plano.id, visitaId)).status).toBe(200);
       expect((await http.get(`/mapa-murino/planos/${plano.id}/visitas`, autorizacion('TECNICO_OPERADOR'))).status).toBe(200);
+    });
+
+    it('un Técnico sin visita programada pero con un servicio activo en la sede crea planos; sin servicio activo recibe 403', async () => {
+      const tecnico = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
+      const comoTecnico = autorizacion('TECNICO_OPERADOR', { id: tecnico.id });
+      const ruta = `/mapa-murino/proyectos/${proyectoId}/planos`;
+
+      const creado = await http.post(ruta, { nombre: 'Al vuelo' }, comoTecnico);
+      expect(creado.status).toBe(201);
+
+      await t.db.query(`UPDATE servicios_contratados SET estado = 'INACTIVO' WHERE proyecto_id = $1`, [proyectoId]);
+      const denegado = await http.post(ruta, { nombre: 'Sin servicio' }, comoTecnico);
+      expect(denegado.status).toBe(403);
+      expect(denegado.body.message).toContain('servicio activo');
     });
 
     it('un Técnico que no es el titular recibe 403 y no se guarda nada; el Supervisor sí registra', async () => {

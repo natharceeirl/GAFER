@@ -239,6 +239,10 @@ describe('Permisos de Técnico en imagen y ubicación del plano', () => {
     await expect(ctx.confirmar.ejecutar(ctx.plano.id, key, titular.id, titular)).rejects.toBeInstanceOf(PermisoMapaError);
     await expect(ctx.ubicar.ejecutar(ctx.plano.id, ESTACION, { x: 0.7, y: 0.8 }, titular)).rejects.toBeInstanceOf(PermisoMapaError);
 
+    // Con un servicio activo en la sede (visita al vuelo) cualquier técnico puede pedir subida.
+    ctx.mapa.sembrarServicioActivo(PROYECTO);
+    await expect(ctx.solicitar.ejecutar(ctx.plano.id, { contentType: 'image/png', tamanoBytes: PNG.length }, otroTecnico)).resolves.toBeDefined();
+
     // Supervisor sigue pudiendo sin ser titular.
     const movida = await ctx.ubicar.ejecutar(ctx.plano.id, ESTACION, { x: 0.7, y: 0.8 }, supervisor);
     expect(movida.ubicaciones).toEqual([{ estacionId: ESTACION, posicion: { x: 0.7, y: 0.8 } }]);

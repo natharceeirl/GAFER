@@ -20,6 +20,12 @@ export class MapaRepositoryMemory implements MapaRepository {
   /** planoId -> numero -> estacionId (una estación retirada sigue ocupando su número, como en la base) */
   private readonly numeros = new Map<string, Map<number, string>>();
 
+  private readonly proyectosConServicioActivo = new Set<string>();
+
+  sembrarServicioActivo(proyectoId: string): void {
+    this.proyectosConServicioActivo.add(proyectoId);
+  }
+
   sembrarProyecto(proyectoId: string): void {
     this.proyectos.add(proyectoId);
   }
@@ -80,7 +86,8 @@ export class MapaRepositoryMemory implements MapaRepository {
     return visita ? { ...visita } : null;
   }
 
-  async tieneVisitaActivaComoTitular(proyectoId: string, tecnicoId: string): Promise<boolean> {
+  async tecnicoPuedeGestionarPlanos(proyectoId: string, tecnicoId: string): Promise<boolean> {
+    if (this.proyectosConServicioActivo.has(proyectoId)) return true;
     return [...this.visitas.values()].some(
       (v) => v.proyectoId === proyectoId && v.tecnicoTitularId === tecnicoId && v.estadoCampo !== 'EN_REVISION',
     );

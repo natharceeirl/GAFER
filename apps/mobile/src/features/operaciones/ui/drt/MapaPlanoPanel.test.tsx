@@ -16,7 +16,7 @@ vi.mock('../../../../shared/ui/selector-sistema', () => ({ abrirSelectorSistema:
 import { crearEstacionDrt } from '../../model/estaciones-drt';
 import { construirEstacionesServidor, type EstacionMapa } from '../../model/mapa-estaciones';
 import type { DatosPlanoMapa, PlanoMapa } from '../../model/mapa-murino.service';
-import { TEXTO_PLANO_PENDIENTE, TEXTO_PLANO_VACIO } from './MapaPlanoPanel';
+import { TEXTO_PLANO_PENDIENTE, TEXTO_PLANO_RECHAZADO, TEXTO_PLANO_VACIO } from './MapaPlanoPanel';
 import { PasoEstacionesDrt, type PasoEstacionesDrtProps } from './pasos/PasoEstacionesDrt';
 
 const PLANO = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -250,6 +250,32 @@ describe('Vista Plano del paso de estaciones (Mapa Murino)', () => {
     };
     testRuntime.render(PasoEstacionesDrt, { ...p, mapa: { ...p.mapa!, planos: [local], datos: { [local.id]: { imagenUri: 'file:///d.jpg', estaciones: [], desactualizado: false } } } });
     expect(testRuntime.getTextContent(testRuntime.getByTestId('mapa-plano-pendiente'))).toContain(TEXTO_PLANO_PENDIENTE);
+  });
+
+  it('un plano rechazado por el servidor muestra el motivo en vez de "pendiente de subir"', () => {
+    const p = props();
+    const id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const rechazado: PlanoMapa = {
+      id,
+      nombre: 'Patio',
+      pendiente: false,
+      local: {
+        id,
+        proyectoId: PROYECTO,
+        nombre: 'Patio',
+        imagenRuta: 'planos/locales/e.jpg',
+        ancho: 10,
+        alto: 10,
+        estado: 'ERROR_DEFINITIVO',
+        claveSubida: null,
+        intentos: 1,
+        ultimoError: 'Sin servicio activo',
+        creadoEn: '2026-11-30T10:00:00.000Z',
+      },
+    };
+    testRuntime.render(PasoEstacionesDrt, { ...p, mapa: { ...p.mapa!, planos: [rechazado], datos: { [id]: { imagenUri: 'file:///e.jpg', estaciones: [], desactualizado: false } } } });
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('mapa-plano-error'))).toContain(`${TEXTO_PLANO_RECHAZADO}: Sin servicio activo`);
+    expect(testRuntime.queryByTestId('mapa-plano-pendiente')).toBeNull();
   });
 
   it('visita bloqueada: se puede abrir una estación pero no colocar ni mover', () => {

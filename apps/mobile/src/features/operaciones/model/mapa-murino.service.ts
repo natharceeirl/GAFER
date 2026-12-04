@@ -34,7 +34,7 @@ export function fusionarPlanos(servidor: readonly Plano[], locales: readonly Pla
       servidor: existente?.servidor,
       local: l,
       // Un plano local ya listo no está pendiente; si el servidor lo trae con imagen, tampoco.
-      pendiente: l.estado !== 'LISTO' && !existente?.servidor?.imagen,
+      pendiente: l.estado !== 'LISTO' && l.estado !== 'ERROR_DEFINITIVO' && !existente?.servidor?.imagen,
     });
   }
   return [...resultado.values()];
