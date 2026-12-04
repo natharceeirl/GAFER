@@ -18,6 +18,7 @@ export function resumenApi(parcial: Partial<DocumentoResumenApi> = {}): Document
     numeroCorrelativo: 14,
     estado: 'ENVIADO_A_REVISION',
     fecha: '2026-11-24',
+    pdfEstado: null,
     ...parcial,
   };
 }
@@ -102,7 +103,7 @@ export function simularApiDocumentos(
       return json(201, { id: estado.detalle.id, estado: 'OBSERVADO', versionPdf: (anterior.version ?? 1) + 1 });
     }
     if (metodo === 'GET' && /\/pdf\/versiones\/\d+$/.test(ruta)) {
-      return inicial.descargaVersion ?? new Response('%PDF-1.4 v1', { status: 200, headers: { 'Content-Type': 'application/pdf' } });
+      return inicial.descargaVersion?.clone() ?? new Response('%PDF-1.4 v1', { status: 200, headers: { 'Content-Type': 'application/pdf' } });
     }
     if (metodo === 'POST' && ruta.endsWith('/pdf')) {
       if (inicial.pdf) return inicial.pdf;
@@ -110,7 +111,7 @@ export function simularApiDocumentos(
       return json(202, { id: estado.detalle.id, pdfEstado: 'PENDIENTE' });
     }
     if (metodo === 'GET' && ruta.endsWith('/pdf')) {
-      return inicial.descarga ?? new Response('%PDF-1.4', { status: 200, headers: { 'Content-Type': 'application/pdf' } });
+      return inicial.descarga?.clone() ?? new Response('%PDF-1.4', { status: 200, headers: { 'Content-Type': 'application/pdf' } });
     }
     if (metodo === 'GET' && ruta === '/documentos') return json(200, estado.lista);
     if (metodo === 'GET' && ruta.startsWith('/documentos/')) return json(200, estado.detalle);

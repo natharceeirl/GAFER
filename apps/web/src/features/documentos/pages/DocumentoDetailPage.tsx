@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
-import { StateStamp } from '../../../shared/ui/molecules/StateStamp';
 import { Button } from '../../../shared/ui/atoms/Button';
+import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import type { Rol } from '../../auth/model/roles';
 import {
@@ -13,13 +13,17 @@ import {
   useTransicionarDocumento,
 } from '../api/use-documentos';
 import { CargandoDocumentos, ErrorLecturaDocumentos } from '../components/EstadoConsultaDocumentos';
-import { ETIQUETA_ESTADO } from '../components/EstadoBadge';
+import { ETIQUETA_ESTADO, EstadoBadge } from '../components/EstadoBadge';
+import { IconoVolver } from '../components/Iconos';
 import { DialogoObservacion, type TextosDialogoMotivo } from '../components/DialogoObservacion';
 import { VersionesPdfSeccion } from '../components/VersionesPdfSeccion';
 import { EvidenciasSeccion } from '../components/EvidenciasSeccion';
 import { PdfDocumentoSeccion } from '../components/PdfDocumentoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
+import { momentoLima } from '../model/momento';
 import {
+  ETIQUETA_TIPO,
+  motivoAprobacionBloqueada,
   puedeGenerarPdf,
   puedeGestionarPdf,
   puedeMarcarEnviado,
@@ -35,6 +39,11 @@ interface DocumentoDetailPageProps {
   onVolver: () => void;
   /** Entrega el PDF descargado al navegador; se reemplaza en las pruebas. */
   guardarArchivo?: (blob: Blob, nombre: string) => void;
+  /**
+   * Acciones adicionales para la barra de acciones (p. ej. emitir un certificado). Se muestran junto a las acciones
+   * del flujo de revisión, antes de ellas.
+   */
+  accionesExtra?: ReactNode;
 }
 
 type Accion = 'aprobar' | 'observar' | 'enviar' | 'reabrir';
@@ -48,14 +57,33 @@ const TEXTOS_REAPERTURA: TextosDialogoMotivo = {
   confirmar: 'Confirmar reapertura',
 };
 
-const fechaHora = (iso: string) => new Date(iso).toLocaleString('es-PE');
+/**
+ * Alto de la franja superior (TicketHeader) como `--alto-cabecera` en la página: la barra de acciones y el visor se
+ * quedan fijos justo debajo aunque el título ocupe dos líneas.
+ */
+function useAltoCabecera() {
+  const pagina = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const raiz = pagina.current;
+    const cabecera = raiz?.querySelector('.ticket-header');
+    if (!raiz || !cabecera || typeof ResizeObserver === 'undefined') return undefined;
+    const medir = () => raiz.style.setProperty('--alto-cabecera', `${Math.ceil(cabecera.getBoundingClientRect().height)}px`);
+    medir();
+    const observador = new ResizeObserver(medir);
+    observador.observe(cabecera);
+    return () => observador.disconnect();
+  });
+  return pagina;
+}
 
 /**
  * Revisión de un documento: datos, historial de estados, aprobación u observación (en revisión), PDF y envío al
  * cliente (aprobado con PDF emitido). Observar exige motivo y devuelve el documento al técnico (GAF-48). Solo el
  * Administrador modifica un aprobado: lo reabre con motivo y el PDF emitido queda como versión anterior (GAF-51).
+ * En pantalla ancha va en dos columnas: la información con la barra de acciones fija a la izquierda y el PDF a la
+ * derecha.
  */
-export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guardarArchivoNavegador }: DocumentoDetailPageProps) {
+export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guardarArchivoNavegador, accionesExtra }: DocumentoDetailPageProps) {
   const consulta = useDocumento(id);
   const transicionar = useTransicionarDocumento();
   const solicitarPdf = useSolicitarPdf();
@@ -68,15 +96,17 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorMotivo, setErrorMotivo] = useState<string | undefined>(undefined);
-  const [animar, setAnimar] = useState(false);
+  const pagina = useAltoCabecera();
+  const hoy = fechaLocal();
+  const momento = (iso: string) => momentoLima(iso, hoy);
 
   const volver = <Volver onVolver={onVolver} />;
 
   if (consulta.isPending) {
     return (
-      <div className="documento-page">
+      <div className="documento-page" ref={pagina}>
         <TicketHeader code="Documento" title="Detalle del documento" meta="Datos, historial y PDF" action={volver} />
-        <div className="documento-page__body">
+        <div className="documento-page__body documento-page__body--estado">
           <CargandoDocumentos mensaje="Cargando documento…" />
         </div>
       </div>
@@ -85,9 +115,9 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
 
   if (consulta.isError) {
     return (
-      <div className="documento-page">
+      <div className="documento-page" ref={pagina}>
         <TicketHeader code="Documento" title="Detalle del documento" meta="Datos, historial y PDF" action={volver} />
-        <div className="documento-page__body">
+        <div className="documento-page__body documento-page__body--estado">
           <ErrorLecturaDocumentos error={consulta.error} recurso="este documento" onReintentar={() => void consulta.refetch()} />
         </div>
       </div>
@@ -116,8 +146,6 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
       setAccion(null);
       setMotivo('');
       setAviso(mensaje);
-      setAnimar(true);
-      window.setTimeout(() => setAnimar(false), 260);
     } catch (e) {
       const deMotivo = e instanceof ErrorApi ? e.campos.motivo : undefined;
       if (deMotivo) setErrorMotivo(deMotivo);
@@ -133,8 +161,6 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
       await reabrirDocumento.mutateAsync({ id, motivo: motivoReapertura });
       setAccion(null);
       setAviso('Documento reabierto para modificar: el PDF anterior se conserva y la nueva aprobación emitirá otro.');
-      setAnimar(true);
-      window.setTimeout(() => setAnimar(false), 260);
     } catch (e) {
       const deMotivo = e instanceof ErrorApi ? e.campos.motivo : undefined;
       if (deMotivo) setErrorMotivo(deMotivo);
@@ -175,103 +201,71 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
   const enRevision = doc.estado === 'ENVIADO_A_REVISION';
   const enviable = revisa && puedeMarcarEnviado(doc.estado, pdf);
   const reabrible = puedeReabrirDocumento(rol, doc.estado, pdf);
+  const bloqueoAprobacion = motivoAprobacionBloqueada(evidencias);
+  const nota =
+    doc.estado === 'BORRADOR' || doc.estado === 'CERRADO'
+      ? 'El técnico todavía no lo ha enviado a revisión. Aparecerá para aprobar cuando lo envíe desde la app Android.'
+      : doc.estado === 'OBSERVADO'
+        ? 'Se devolvió al técnico para que lo corrija. Volverá a Documentos en revisión cuando lo cierre de nuevo desde la app.'
+        : null;
 
   return (
-    <div className="documento-page">
-      <TicketHeader code={doc.codigo} title={`${doc.cliente} · ${doc.proyecto}`} meta={`${doc.tipo} · ${doc.fecha}`} action={volver} />
+    <div className="documento-page" ref={pagina}>
+      <TicketHeader
+        code={doc.codigo}
+        title={`${doc.cliente} · ${doc.proyecto}`}
+        meta={`${ETIQUETA_TIPO[doc.tipo]} · ${fechaCorta(doc.fecha, hoy)}`}
+        action={volver}
+      />
 
       <div className="documento-page__body">
-        <div className="documento-estado-actual">
-          <StateStamp estado={doc.estado} animate={animar} />
-        </div>
-
-        {aviso ? (
-          <p className="documento-aviso" role="status">
-            {aviso}
-          </p>
-        ) : null}
-        {error ? (
-          <p className="documento-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-
-        {doc.estado === 'BORRADOR' || doc.estado === 'CERRADO' ? (
-          <p className="documento-nota">El técnico todavía no lo ha enviado a revisión. Aparecerá para aprobar cuando lo envíe desde la app Android.</p>
-        ) : null}
-        {doc.estado === 'OBSERVADO' ? (
-          <p className="documento-nota">Se devolvió al técnico para que lo corrija. Volverá a Documentos en revisión cuando lo cierre de nuevo desde la app.</p>
-        ) : null}
-
-        {observacion ? (
-          <section className="documento-seccion documento-observacion" aria-labelledby="observacion-titulo">
-            <h2 id="observacion-titulo">Última observación</h2>
-            <p className="documento-observacion__motivo">{observacion.motivo}</p>
-            <p className="documento-historial__meta">
-              {observacion.usuario} · {observacion.rol} · <span className="tabular">{fechaHora(observacion.fecha)}</span>
-            </p>
-          </section>
-        ) : null}
-
-        <section className="documento-seccion" aria-labelledby="datos-titulo">
-          <h2 id="datos-titulo">Datos del documento</h2>
-          <dl className="documento-datos">
-            <div>
-              <dt>Cliente</dt>
-              <dd>{doc.cliente}</dd>
-            </div>
-            <div>
-              <dt>Sede</dt>
-              <dd>{doc.proyecto}</dd>
-            </div>
-            <div>
-              <dt>Tipo</dt>
-              <dd>{doc.tipo}</dd>
-            </div>
-            <div>
-              <dt>Fecha</dt>
-              <dd className="tabular">{doc.fecha}</dd>
-            </div>
-          </dl>
-        </section>
-
-        <section className="documento-seccion" aria-labelledby="historial-titulo">
-          <h2 id="historial-titulo">Historial</h2>
-          <ol className="documento-historial" aria-label="Historial de estados">
-            {historial.map((e, i) => (
-              <li key={`${e.fecha}-${i}`} className="documento-historial__item">
-                <span className="documento-historial__cambio">
-                  {e.estadoAnterior ? `${ETIQUETA_ESTADO[e.estadoAnterior]} → ${ETIQUETA_ESTADO[e.estadoNuevo]}` : ETIQUETA_ESTADO[e.estadoNuevo]}
-                </span>
-                <span className="documento-historial__meta">
-                  {e.usuario} · {e.rol} · <span className="tabular">{fechaHora(e.fecha)}</span>
-                </span>
-                {e.motivo ? <span className="documento-historial__motivo">{e.motivo}</span> : null}
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <EvidenciasSeccion evidencias={evidencias} />
-
-        <PdfDocumentoSeccion
-          pdf={pdf}
-          aprobado={puedeGenerarPdf(doc.estado)}
-          puedeGestionar={gestionaPdf}
-          ocupado={solicitarPdf.isPending || descargarPdf.isPending}
-          onGenerar={() => void generarPdf()}
-          onDescargar={() => void descargar()}
-        />
-
-        <VersionesPdfSeccion
-          versiones={versionesPdf}
-          puedeDescargar={gestionaPdf}
-          ocupado={descargarPdfVersion.isPending}
-          onDescargar={(version) => void descargarVersion(version)}
-        />
-
-        {enRevision || enviable || reabrible ? (
+        <div className="documento-info">
           <section className="documento-acciones" aria-label="Acciones del documento">
+            <div className="documento-acciones__fila">
+              <EstadoBadge estado={doc.estado} />
+              {accion === null ? (
+                <div className="documento-acciones__botones">
+                  {/* Acciones adicionales (p. ej. emitir certificado): van antes de las del flujo de revisión. */}
+                  {accionesExtra}
+                  {enRevision && revisa ? (
+                    <Button variant="secondary" onClick={() => abrir('observar')}>
+                      Observar documento
+                    </Button>
+                  ) : null}
+                  {enRevision ? (
+                    // Un botón deshabilitado no muestra su title en todos los navegadores: el motivo va en el envoltorio.
+                    <span className="documento-acciones__envoltura" title={bloqueoAprobacion ?? undefined}>
+                      <Button
+                        variant="primary"
+                        onClick={() => abrir('aprobar')}
+                        disabled={conPendientes}
+                        aria-describedby={bloqueoAprobacion ? 'doc-aprobar-bloqueo' : undefined}
+                      >
+                        Aprobar documento
+                      </Button>
+                    </span>
+                  ) : null}
+                  {reabrible ? (
+                    <Button variant="secondary" onClick={() => abrir('reabrir')}>
+                      Reabrir para modificar
+                    </Button>
+                  ) : null}
+                  {enviable ? (
+                    <Button variant="primary" onClick={() => abrir('enviar')}>
+                      Marcar como enviado
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+
+            {accion === null && enRevision && bloqueoAprobacion ? (
+              <p id="doc-aprobar-bloqueo" className="documento-acciones__nota">
+                {bloqueoAprobacion}. Se podrá aprobar cuando lleguen todas las fotos y firmas.
+              </p>
+            ) : null}
+            {accion === null && nota ? <p className="documento-acciones__nota">{nota}</p> : null}
+
             {accion === 'aprobar' ? (
               <div className="documento-confirmacion">
                 <label htmlFor="doc-motivo-aprobacion">Motivo (opcional)</label>
@@ -325,35 +319,98 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
                   </Button>
                 </div>
               </div>
-            ) : (
-              <div className="documento-acciones__botones">
-                {enRevision && revisa ? (
-                  <Button variant="secondary" onClick={() => abrir('observar')}>
-                    Observar documento
-                  </Button>
-                ) : null}
-                {enRevision ? (
-                  <Button variant="primary" onClick={() => abrir('aprobar')} disabled={conPendientes}>
-                    Aprobar documento
-                  </Button>
-                ) : null}
-                {enRevision && conPendientes ? (
-                  <span className="documento-acciones__nota">Se podrá aprobar cuando lleguen todas las fotos y firmas.</span>
-                ) : null}
-                {enviable ? (
-                  <Button variant="primary" onClick={() => abrir('enviar')}>
-                    Marcar como enviado
-                  </Button>
-                ) : null}
-                {reabrible ? (
-                  <Button variant="secondary" onClick={() => abrir('reabrir')}>
-                    Reabrir para modificar
-                  </Button>
-                ) : null}
-              </div>
-            )}
+            ) : null}
           </section>
-        ) : null}
+
+          {aviso ? (
+            <p className="documento-aviso" role="status">
+              {aviso}
+            </p>
+          ) : null}
+          {error ? (
+            <p className="documento-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+
+          {observacion ? (
+            <section className="documento-seccion documento-observacion" aria-labelledby="observacion-titulo">
+              <h2 id="observacion-titulo">Última observación</h2>
+              <p className="documento-observacion__motivo">{observacion.motivo}</p>
+              <p className="documento-meta">
+                {observacion.usuario} · {observacion.rol} · <span className="tabular">{momento(observacion.fecha)}</span>
+              </p>
+            </section>
+          ) : null}
+
+          <section className="documento-seccion" aria-labelledby="datos-titulo">
+            <h2 id="datos-titulo">Datos del documento</h2>
+            <dl className="documento-datos">
+              <div>
+                <dt>Tipo</dt>
+                <dd>{ETIQUETA_TIPO[doc.tipo]}</dd>
+              </div>
+              <div>
+                <dt>Cliente</dt>
+                <dd>{doc.cliente}</dd>
+              </div>
+              <div>
+                <dt>Sede</dt>
+                <dd>{doc.proyecto}</dd>
+              </div>
+              <div>
+                <dt>Fecha</dt>
+                <dd className="tabular">
+                  <time dateTime={doc.fecha}>{fechaCorta(doc.fecha, hoy)}</time>
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <div className="documento-info__secundario">
+            <section className="documento-seccion" aria-labelledby="historial-titulo">
+              <h2 id="historial-titulo">Historial</h2>
+              <ol className="documento-historial" aria-label="Historial de estados">
+                {historial.map((e, i) => (
+                  <li key={`${e.fecha}-${i}`} className={`documento-historial__item documento-historial__item--${e.estadoNuevo.toLowerCase()}`}>
+                    <span className="documento-historial__cambio">
+                      {e.estadoAnterior ? `${ETIQUETA_ESTADO[e.estadoAnterior]} → ${ETIQUETA_ESTADO[e.estadoNuevo]}` : ETIQUETA_ESTADO[e.estadoNuevo]}
+                    </span>
+                    <span className="documento-meta">
+                      {e.usuario} · {e.rol} ·{' '}
+                      <time className="tabular" dateTime={e.fecha}>
+                        {momento(e.fecha)}
+                      </time>
+                    </span>
+                    {e.motivo ? <span className="documento-motivo">{e.motivo}</span> : null}
+                  </li>
+                ))}
+              </ol>
+            </section>
+
+            <EvidenciasSeccion evidencias={evidencias} momento={momento} />
+
+            <VersionesPdfSeccion
+              versiones={versionesPdf}
+              puedeDescargar={gestionaPdf}
+              ocupado={descargarPdfVersion.isPending}
+              onDescargar={(version) => void descargarVersion(version)}
+              momento={momento}
+            />
+          </div>
+        </div>
+
+        <PdfDocumentoSeccion
+          id={id}
+          codigo={doc.codigo}
+          pdf={pdf}
+          aprobado={puedeGenerarPdf(doc.estado)}
+          puedeGestionar={gestionaPdf}
+          momento={momento}
+          ocupado={solicitarPdf.isPending || descargarPdf.isPending}
+          onGenerar={() => void generarPdf()}
+          onDescargar={() => void descargar()}
+        />
       </div>
     </div>
   );
@@ -361,8 +418,9 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
 
 function Volver({ onVolver }: { onVolver: () => void }) {
   return (
-    <button type="button" className="documento-volver" onClick={onVolver}>
-      ← Documentos
+    <button type="button" className="documento-volver" onClick={onVolver} aria-label="Volver a Documentos">
+      <IconoVolver />
+      Documentos
     </button>
   );
 }

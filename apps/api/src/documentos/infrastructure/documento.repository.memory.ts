@@ -121,6 +121,7 @@ export class DocumentoRepositoryMemory implements DocumentoRepository {
       numeroCorrelativo: d.numeroCorrelativo,
       estado: d.getEstado(),
       fecha: (d.fecha ?? new Date()).toISOString().slice(0, 10),
+      pdfEstado: d.getPdf().estado,
     };
   }
 }

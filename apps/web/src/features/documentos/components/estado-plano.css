@@ -1,0 +1,56 @@
+/*
+  Estados en Documentos: etiqueta plana y legible, sin el giro del sello — mismo criterio que el panel de control.
+  Solo en estas páginas; el Badge compartido no cambia en las demás pantallas. La tinta se oscurece un poco hacia
+  --gf-ink para cumplir AA sobre el fondo claro del tono.
+*/
+.bandeja-page .badge,
+.documento-page .badge {
+  justify-content: center;
+  min-width: 92px;
+  padding: 3px 8px;
+  border-width: 1px;
+  font-family: var(--gf-font-ui);
+  font-weight: 700;
+  font-size: 12.5px;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+  text-transform: none;
+  white-space: nowrap;
+  transform: none;
+}
+.bandeja-page .badge--sin-color,
+.documento-page .badge--sin-color {
+  color: color-mix(in srgb, var(--gf-sin-color) 65%, var(--gf-ink));
+}
+.bandeja-page .badge--amarillo,
+.documento-page .badge--amarillo {
+  color: color-mix(in srgb, var(--gf-amarillo) 78%, var(--gf-ink));
+}
+.bandeja-page .badge--naranja,
+.documento-page .badge--naranja {
+  color: color-mix(in srgb, var(--gf-naranja) 85%, var(--gf-ink));
+}
+
+/* estado del PDF: icono + texto en el tono, sin caja */
+.doc-pdf {
+  --tono: color-mix(in srgb, var(--gf-sin-color) 65%, var(--gf-ink));
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--tono);
+}
+.doc-pdf svg {
+  flex: 0 0 auto;
+}
+.doc-pdf--verde {
+  --tono: var(--gf-verde);
+}
+.doc-pdf--amarillo {
+  --tono: color-mix(in srgb, var(--gf-amarillo) 78%, var(--gf-ink));
+}
+.doc-pdf--rojo {
+  --tono: var(--gf-rojo);
+}

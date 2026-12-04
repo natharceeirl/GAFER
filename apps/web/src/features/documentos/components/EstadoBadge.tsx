@@ -1,5 +1,6 @@
 import type { EstadoDocumento } from '@gafer/contracts';
 import '../../../shared/ui/atoms/badge.css';
+import './estado-plano.css';
 
 export const ETIQUETA_ESTADO: Record<EstadoDocumento, string> = {
   BORRADOR: 'Borrador',
@@ -19,7 +20,7 @@ const CLASE: Record<EstadoDocumento, string> = {
   ENVIADO: 'badge badge--verde',
 };
 
-/** Insignia de fila (bandeja/listados) para el estado de un Documento — el sello grande vive en StateStamp, en la vista de detalle. */
+/** Estado de un Documento: en las páginas de Documentos se ve como etiqueta plana (estado-plano.css). */
 export function EstadoBadge({ estado }: { estado: EstadoDocumento }) {
   return <span className={CLASE[estado]}>{ETIQUETA_ESTADO[estado]}</span>;
 }
