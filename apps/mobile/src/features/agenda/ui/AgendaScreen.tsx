@@ -32,7 +32,7 @@ import {
   formatearHorarioServicio,
 } from '../../operaciones/model/formato-servicio';
 import type { ServicioAtencion } from '@gafer/contracts';
-import { MobileApiClient, MENSAJE_SESION_VENCIDA } from '../../../shared/api/api-client';
+import { MobileApiClient, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
 import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
 import { AgendaCacheRepository } from '../model/agenda-cache.repository';
 import { SedesCacheRepository } from '../model/sedes-cache.repository';
@@ -104,6 +104,8 @@ export const AgendaScreen: React.FC = () => {
   const [errorCerrados, setErrorCerrados] = useState<string | null>(null);
   // Si hay valor, la lista de cerrados viene de la copia guardada (no se pudo descargar).
   const [cerradosDescargadoEn, setCerradosDescargadoEn] = useState<string | null>(null);
+  // La copia guardada se muestra porque la sesión venció (no por falta de señal).
+  const [cerradosSesionVencida, setCerradosSesionVencida] = useState(false);
   // Avisos del cierre hecho desde este teléfono (por ejemplo, insumos que el servidor no conocía), por servicio.
   const [avisosCierre, setAvisosCierre] = useState<Record<string, string>>({});
   const [servicioDetalle, setServicioDetalle] = useState<ResumenServicioTecnico | null>(null);
@@ -141,6 +143,7 @@ export const AgendaScreen: React.FC = () => {
       const res = await client.obtenerMisServicios(token || undefined);
       setServiciosCerrados(res);
       setCerradosDescargadoEn(null);
+      setCerradosSesionVencida(false);
       try {
         await new CerradosCacheRepository().guardar(tecnicoId, res);
       } catch (errCache) {
@@ -159,6 +162,7 @@ export const AgendaScreen: React.FC = () => {
         setAvisosCierre(await new EnviosServicioRepository().listarAvisosCierre().catch(() => ({})));
         setServiciosCerrados(guardado.servicios);
         setCerradosDescargadoEn(guardado.actualizadoEn);
+        setCerradosSesionVencida(err instanceof SesionVencidaError);
       } else {
         setServiciosCerrados([]);
         setCerradosDescargadoEn(null);
@@ -689,7 +693,9 @@ export const AgendaScreen: React.FC = () => {
         <View style={styles.alertaMensaje}>
           <AlertBanner
             tipo="advertencia"
-            mensaje={`Mostrando lo último descargado (${horaCorta(cerradosDescargadoEn)}). Sin señal para actualizar.`}
+            mensaje={`Mostrando lo último descargado (${horaCorta(cerradosDescargadoEn)}). ${
+              cerradosSesionVencida ? MENSAJE_SESION_VENCIDA : 'Sin señal para actualizar.'
+            }`}
           />
           <Button
             testID="boton-reintentar-cerrados"

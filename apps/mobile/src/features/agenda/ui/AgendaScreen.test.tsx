@@ -715,5 +715,14 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       await abrirCerrados();
       expect(testRuntime.getTextContent()).toContain(MENSAJE_SESION_VENCIDA);
     });
+
+    it('con la sesión vencida y una copia guardada, muestra la copia pero no culpa a la señal', async () => {
+      await new CerradosCacheRepository().guardar(TECNICO_UUID, [observado]);
+      vi.spyOn(MobileApiClient.prototype, 'obtenerMisServicios').mockRejectedValue(new SesionVencidaError());
+      await abrirCerrados();
+      await vi.waitFor(() => expect(testRuntime.getTextContent()).toContain('MINERA SUR S.A.'));
+      expect(testRuntime.getTextContent()).toContain(MENSAJE_SESION_VENCIDA);
+      expect(testRuntime.getTextContent()).not.toContain('Sin señal para actualizar');
+    });
   });
 });
