@@ -669,10 +669,21 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     expect(testRuntime.queryByTestId('input-gramos-base-estacion-1')).not.toBeNull();
     expect(testRuntime.queryByTestId('chip-consumo-si-estacion-1')).not.toBeNull();
 
+    expect(testRuntime.queryByTestId('input-lote-estacion-1')).not.toBeNull();
+    expect(testRuntime.queryByTestId('selector-vencimiento-1-abrir')).not.toBeNull();
+
     (chip('TRAMPA_GOMA').props.onPress as () => void)();
     expect((chip('TRAMPA_GOMA').props.accessibilityState as { selected: boolean }).selected).toBe(true);
-    // Una trampa no tiene gramos, consumo ni reposición de cebo: registra si hubo captura.
+    // Una trampa no tiene gramos, lote, vencimiento, consumo ni reposición de cebo: registra si hubo captura.
     expect(testRuntime.queryByTestId('input-gramos-base-estacion-1')).toBeNull();
+    expect(testRuntime.queryByTestId('input-lote-estacion-1')).toBeNull();
+    expect(testRuntime.queryByTestId('selector-vencimiento-1-abrir')).toBeNull();
+    // El atrayente es opcional: se puede quitar.
+    expect(testRuntime.getTextContent()).toContain('Atrayente (opcional):');
+    (testRuntime.getByTestId('chip-cebo-estacion-1-BLOQUE_10G').props.onPress as () => void)();
+    expect(
+      (testRuntime.getByTestId('chip-cebo-estacion-1-BLOQUE_10G').props.accessibilityState as { selected: boolean }).selected,
+    ).toBe(false);
     expect(testRuntime.queryByTestId('chip-consumo-si-estacion-1')).toBeNull();
     (testRuntime.getByTestId('chip-captura-si-estacion-1').props.onPress as () => void)();
     expect(testRuntime.queryByTestId('chip-porcentaje-estacion-1-25')).toBeNull();
@@ -699,11 +710,30 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await outbox.inicializar();
     const estaciones = outbox.obtenerPendientes().filter((p) => p.operacion.tipo === 'REGISTRO_ESTACION');
     const payload = (n: number) => estaciones.find((p) => p.operacion.payload.numeroEstacion === n)!.operacion.payload;
-    expect(payload(1)).toMatchObject({ tipoDispositivo: 'TRAMPA_GOMA', estadoEstacion: 'CON_CONSUMO', huboConsumo: true, cantidadGramos: 0 });
-    expect(payload(1)).not.toHaveProperty('porcentajeConsumo');
+    expect(payload(1)).toMatchObject({ tipoDispositivo: 'TRAMPA_GOMA', estadoEstacion: 'CON_CONSUMO', huboConsumo: true });
+    for (const campo of ['porcentajeConsumo', 'cantidadGramos', 'tipoCebo', 'lote', 'vencimiento']) expect(payload(1)).not.toHaveProperty(campo);
     // La estación 2 no se tocó: el servidor conserva su tipo.
     expect(payload(2)).not.toHaveProperty('tipoDispositivo');
     for (const p of estaciones) expect(PayloadEstacionSyncSchema.safeParse(p.operacion.payload).success).toBe(true);
+  });
+
+  it('replicar el cebo toma la primera estación de cebo raticida y no toca las trampas (GAF-102)', async () => {
+    await prepararBorradorActivo();
+    await llenarActaCompleta();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+
+    (testRuntime.getByTestId('chip-estacion-dispositivo-1-TRAMPA_CAPTURA').props.onPress as () => void)();
+    (testRuntime.getByTestId('input-lote-estacion-2').props.onChangeText as (t: string) => void)('L-NUEVO');
+    (testRuntime.getByTestId('boton-replicar-cebo').props.onPress as () => void)();
+
+    const [titulo, mensaje] = rnTools.alertMock.mock.calls.at(-1)!;
+    expect(titulo).toBe('Cebo replicado');
+    expect(mensaje).toContain('lote L-NUEVO');
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    // La trampa conserva lo que tenía: no recibe la formulación.
+    expect(enDisco?.datosDrt?.planillaEstaciones[0]).toMatchObject({ tipoDispositivo: 'TRAMPA_CAPTURA', lote: 'L-TEST-01' });
+    expect(enDisco?.datosDrt?.planillaEstaciones[1].lote).toBe('L-NUEVO');
   });
 
   it('una estación registrada antes como cuadrado queda sin tipo elegido y pide elegir la trampa (GAF-102)', async () => {

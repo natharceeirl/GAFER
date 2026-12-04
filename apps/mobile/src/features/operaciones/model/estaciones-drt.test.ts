@@ -298,6 +298,18 @@ describe('Estaciones DRT (§5.1, GAF-35)', () => {
       }
     });
 
+    it('no aplica la formulación de cebo a las trampas', () => {
+      const trampa = crearEstacionDrt(2, { tipoDispositivo: 'TRAMPA_GOMA' });
+      const [cebo, sinCambio] = copiarCeboALote([estacionCompleta(1), trampa], {
+        tipoCebo: 'PELLETS',
+        cantidadGramos: 30,
+        lote: 'L-2026-X1',
+        vencimiento: '2027-01-15',
+      });
+      expect(cebo.tipoCebo).toBe('PELLETS');
+      expect(sinCambio).toMatchObject({ tipoCebo: undefined, lote: '', vencimiento: undefined });
+    });
+
     it('recalcula gramos consumidos en estaciones que ya tenían consumo', () => {
       const estaciones = [
         actualizarConsumoEstacion(estacionCompleta(1, { cantidadGramos: 20 }), true, 50), // Consumo era 10g
@@ -612,7 +624,7 @@ describe('Estaciones DRT (§5.1, GAF-35)', () => {
       expect(actualizarConsumoEstacion(trampa, true, 50)).toMatchObject({ huboConsumo: true, porcentajeConsumo: 0, consumoGramos: 0 });
     });
 
-    it('una trampa no exige gramos ni porcentaje de consumo, pero sí cebo o atrayente, lote y vencimiento', () => {
+    it('una trampa no exige cebo, gramos, lote, vencimiento ni porcentaje: el atrayente es opcional', () => {
       const captura = actualizarEstadoEstacion(
         estacionCompleta(1, { tipoDispositivo: 'TRAMPA_CAPTURA', cantidadGramos: undefined }),
         'CON_CONSUMO',
@@ -620,13 +632,17 @@ describe('Estaciones DRT (§5.1, GAF-35)', () => {
       expect(validarEstacionesPlanilla([captura]).errores).toEqual([]);
 
       const vacia = crearEstacionDrt(2, { tipoDispositivo: 'TRAMPA_GOMA', estadoFisico: 'BUENAS_CONDICIONES' });
-      const errores = validarEstacionesPlanilla([vacia]).errores;
-      expect(errores).toEqual([
-        'Estación #2: Indique el cebo o atrayente (elija Ninguno si la trampa no lleva).',
+      expect(validarEstacionesPlanilla([vacia]).errores).toEqual([]);
+    });
+
+    it('el cebo raticida sigue exigiendo cebo, gramos, lote y vencimiento', () => {
+      const vacia = crearEstacionDrt(2, { tipoDispositivo: 'CEBO_RATICIDA', estadoFisico: 'BUENAS_CONDICIONES' });
+      expect(validarEstacionesPlanilla([vacia]).errores).toEqual([
+        'Estación #2: Debe especificar el tipo de cebo.',
+        'Estación #2: La cantidad en gramos instalada debe ser mayor a 0.',
         'Estación #2: Debe especificar el lote del cebo.',
         'Estación #2: Debe especificar una fecha de vencimiento válida (YYYY-MM-DD).',
       ]);
-      expect(errores.join(' ')).not.toMatch(/gramos/);
     });
 
     it('con captura marcada pero sin confirmarla, el mensaje habla de captura', () => {
@@ -648,16 +664,19 @@ describe('Estaciones DRT (§5.1, GAF-35)', () => {
         estadoEstacion: 'CON_CONSUMO',
         huboConsumo: true,
         colorIcono: 'ROJO',
-        // El servidor exige la cantidad en la inspección del mapa: una trampa no lleva gramos de cebo.
-        cantidadGramos: 0,
+        // El atrayente viaja si el técnico lo indicó; una trampa no lleva gramos, lote ni vencimiento de cebo.
         tipoCebo: 'BLOQUE_10G',
-        lote: 'L-TEST-01',
-        vencimiento: '2027-06-30',
       });
-      for (const campo of ['porcentajeConsumo', 'consumoGramos', 'cantidadReposicion']) {
+      for (const campo of ['porcentajeConsumo', 'consumoGramos', 'cantidadReposicion', 'cantidadGramos', 'lote', 'vencimiento']) {
         expect(payload).not.toHaveProperty(campo);
       }
       expect(PayloadEstacionSyncSchema.safeParse(payload).success).toBe(true);
+    });
+
+    it('una trampa sin atrayente (o con Ninguno) no envía tipo de cebo', () => {
+      const sinAtrayente = crearEstacionDrt(1, { tipoDispositivo: 'TRAMPA_GOLPE', estadoFisico: 'BUENAS_CONDICIONES' });
+      expect(construirPayloadEstacionSync(sinAtrayente)).not.toHaveProperty('tipoCebo');
+      expect(construirPayloadEstacionSync({ ...sinAtrayente, tipoCebo: 'NINGUNO' })).not.toHaveProperty('tipoCebo');
     });
 
     it('en una visita regular no envía un tipo que el técnico no eligió (el servidor conserva el que ya tenía)', () => {

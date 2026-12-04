@@ -706,13 +706,18 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   const handleCopiarCeboATodas = () => {
     if (estaBloqueadaRef.current) return;
     if (acta.planillaEstaciones.length === 0) return;
-    const ref = acta.planillaEstaciones[0];
+    // Las trampas no llevan cebo (GAF-102): se replica desde la primera estación de cebo raticida.
+    const ref = acta.planillaEstaciones.find((e) => !esTrampa(e));
+    if (!ref) {
+      Alert.alert('Sin estaciones de cebo', 'Todas las estaciones son trampas: no llevan formulación de cebo.');
+      return;
+    }
     const tipoCebo = ref.tipoCebo || acta.tipoCebo;
-    // Solo se replica lo que el técnico ya declaró en la primera estación: no se completa nada por defecto.
+    // Solo se replica lo que el técnico ya declaró en esa estación: no se completa nada por defecto.
     if (!tipoCebo || !ref.cantidadGramos || !ref.lote?.trim() || !ref.vencimiento) {
       Alert.alert(
-        'Complete la primera estación',
-        'Indique tipo de cebo, gramos, lote y vencimiento de la primera estación antes de replicarlos a las demás.',
+        'Complete la primera estación de cebo',
+        `Indique tipo de cebo, gramos, lote y vencimiento de la estación #${ref.numero} antes de replicarlos a las demás.`,
       );
       return;
     }
@@ -731,7 +736,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
 
     Alert.alert(
       'Cebo replicado',
-      `Se aplicó la formulación (${LABELS_CEBO[cebo.tipoCebo as TipoCeboDrt] ?? cebo.tipoCebo}, ${cebo.cantidadGramos} g, lote ${cebo.lote}, venc. ${cebo.vencimiento}) a todas las estaciones.`,
+      `Se aplicó la formulación (${LABELS_CEBO[cebo.tipoCebo as TipoCeboDrt] ?? cebo.tipoCebo}, ${cebo.cantidadGramos} g, lote ${cebo.lote}, venc. ${cebo.vencimiento}) a todas las estaciones de cebo raticida.`,
     );
   };
 
@@ -1518,9 +1523,10 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
 
               {/* Botón rápido para replicar cebo a todas las estaciones */}
               <TouchableOpacity
+                testID="boton-replicar-cebo"
                 disabled={estaBloqueada}
                 accessibilityRole="button"
-                accessibilityLabel="Replicar cebo, lote y vencimiento de la primera estación a todas"
+                accessibilityLabel="Replicar cebo, lote y vencimiento de la primera estación de cebo a las demás"
                 style={[styles.botonCopiarCebo, estaBloqueada && styles.controlBloqueado]}
                 onPress={handleCopiarCeboATodas}
               >
@@ -1640,10 +1646,10 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                     </Text>
                   ) : null}
 
-                  {/* Fila 1: Cebo y Gramos (una trampa no lleva gramos de cebo) */}
+                  {/* Fila 1: Cebo y Gramos. Una trampa no lleva cebo (GAF-102): solo un atrayente opcional */}
                   <View style={styles.filaInputs}>
                     <View style={styles.columnaInput}>
-                      <Text style={styles.campoEtiqueta}>{trampa ? 'Cebo o atrayente:' : 'Formulación de cebo:'}</Text>
+                      <Text style={styles.campoEtiqueta}>{trampa ? 'Atrayente (opcional):' : 'Formulación de cebo:'}</Text>
                       <View style={styles.chipsContenedorCompacto}>
                         {TipoCeboDrtSchema.options.map((tc) => {
                           const activo = est.tipoCebo === tc;
@@ -1655,7 +1661,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                               accessibilityRole="radio"
                               accessibilityState={{ selected: activo, disabled: estaBloqueada }}
                               style={[styles.chipCompacto, activo && styles.chipCompactoActivoVerde, estaBloqueada && styles.controlBloqueado]}
-                              onPress={() => cambiarDatoEstacion(est.numero, 'tipoCebo', tc)}
+                              onPress={() => cambiarDatoEstacion(est.numero, 'tipoCebo', trampa && activo ? undefined : tc)}
                             >
                               <Text style={[styles.chipCompactoTexto, activo && styles.chipCompactoTextoActivo]}>{LABELS_CEBO[tc]}</Text>
                             </TouchableOpacity>
@@ -1680,28 +1686,33 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
                     )}
                   </View>
 
-                  {/* Fila 2: Lote y Vencimiento */}
-                  <View style={styles.filaInputs}>
-                    <View style={styles.columnaInput}>
-                      <Text style={styles.campoEtiqueta}>Lote:</Text>
-                      <TextInput
-                        style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
-                        editable={!estaBloqueada}
-                        value={est.lote || ''}
-                        placeholder="Ej. L-2026-01"
-                        placeholderTextColor={TOKENS.placeholder}
-                        onChangeText={(t) => cambiarDatoEstacion(est.numero, 'lote', t)}
+                  {/* Fila 2: Lote y Vencimiento del cebo (una trampa no los lleva) */}
+                  {trampa ? null : (
+                    <View>
+                      <View style={styles.filaInputs}>
+                        <View style={styles.columnaInput}>
+                          <Text style={styles.campoEtiqueta}>Lote:</Text>
+                          <TextInput
+                            testID={`input-lote-estacion-${est.numero}`}
+                            style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado]}
+                            editable={!estaBloqueada}
+                            value={est.lote || ''}
+                            placeholder="Ej. L-2026-01"
+                            placeholderTextColor={TOKENS.placeholder}
+                            onChangeText={(t) => cambiarDatoEstacion(est.numero, 'lote', t)}
+                          />
+                        </View>
+                      </View>
+                      <SelectorFecha
+                        testID={`selector-vencimiento-${est.numero}`}
+                        label="Vencimiento del cebo"
+                        valor={est.vencimiento}
+                        deshabilitado={estaBloqueada}
+                        onCambio={(f) => cambiarDatoEstacion(est.numero, 'vencimiento', f)}
+                        onQuitar={() => cambiarDatoEstacion(est.numero, 'vencimiento', undefined)}
                       />
                     </View>
-                  </View>
-                  <SelectorFecha
-                    testID={`selector-vencimiento-${est.numero}`}
-                    label={trampa ? 'Vencimiento' : 'Vencimiento del cebo'}
-                    valor={est.vencimiento}
-                    deshabilitado={estaBloqueada}
-                    onCambio={(f) => cambiarDatoEstacion(est.numero, 'vencimiento', f)}
-                    onQuitar={() => cambiarDatoEstacion(est.numero, 'vencimiento', undefined)}
-                  />
+                  )}
 
                   {/* Selector de Estado Físico (§5.1) */}
                   <Text style={styles.campoEtiqueta}>Estado físico de la estación:</Text>

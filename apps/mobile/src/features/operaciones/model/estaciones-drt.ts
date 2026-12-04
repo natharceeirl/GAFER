@@ -355,7 +355,8 @@ export function cambiarTipoDispositivoEstacion(
 }
 
 /**
- * Acción rápida para aplicar la misma formulación de cebo, lote y vencimiento a todas las estaciones.
+ * Acción rápida para aplicar la misma formulación de cebo, lote y vencimiento a todas las estaciones de cebo raticida.
+ * Las trampas no llevan cebo (GAF-102): quedan como estaban.
  */
 export function copiarCeboALote(
   estaciones: ItemEstacionPlanilla[],
@@ -373,7 +374,9 @@ export function copiarCeboALote(
     actualizadoPor: meta?.actualizadoPor,
   };
   return estaciones.map((est) =>
-    sellarActualizacionEstacion(
+    esTrampa(est)
+      ? est
+      : sellarActualizacionEstacion(
       {
         ...est,
         tipoCebo: cebo.tipoCebo,
@@ -418,24 +421,24 @@ export function validarEstacionesPlanilla(
 
     const trampa = esTrampa(est);
 
-    if (!est.tipoCebo || est.tipoCebo.trim() === '') {
-      errores.push(
-        trampa
-          ? `Estación #${est.numero}: Indique el cebo o atrayente (elija Ninguno si la trampa no lleva).`
-          : `Estación #${est.numero}: Debe especificar el tipo de cebo.`,
-      );
-    }
+    // GAF-102: una trampa no lleva cebo raticida; su atrayente es opcional. Solo el cebo exige formulación,
+    // gramos, lote y vencimiento.
+    if (!trampa) {
+      if (!est.tipoCebo || est.tipoCebo.trim() === '') {
+        errores.push(`Estación #${est.numero}: Debe especificar el tipo de cebo.`);
+      }
 
-    if (!trampa && (!est.cantidadGramos || est.cantidadGramos <= 0)) {
-      errores.push(`Estación #${est.numero}: La cantidad en gramos instalada debe ser mayor a 0.`);
-    }
+      if (!est.cantidadGramos || est.cantidadGramos <= 0) {
+        errores.push(`Estación #${est.numero}: La cantidad en gramos instalada debe ser mayor a 0.`);
+      }
 
-    if (!est.lote || est.lote.trim() === '') {
-      errores.push(`Estación #${est.numero}: Debe especificar el lote del cebo.`);
-    }
+      if (!est.lote || est.lote.trim() === '') {
+        errores.push(`Estación #${est.numero}: Debe especificar el lote del cebo.`);
+      }
 
-    if (!est.vencimiento || !/^\d{4}-\d{2}-\d{2}$/.test(est.vencimiento)) {
-      errores.push(`Estación #${est.numero}: Debe especificar una fecha de vencimiento válida (YYYY-MM-DD).`);
+      if (!est.vencimiento || !/^\d{4}-\d{2}-\d{2}$/.test(est.vencimiento)) {
+        errores.push(`Estación #${est.numero}: Debe especificar una fecha de vencimiento válida (YYYY-MM-DD).`);
+      }
     }
 
     if (!est.estadoFisico) {
@@ -511,23 +514,25 @@ export function construirPayloadEstacionSync(
   // GAF-102: el tipo viaja si el técnico lo eligió; al instalar, también el de por defecto (el servidor necesita uno).
   // En una visita regular sin elección no se envía: el servidor conserva el que la estación ya tenía.
   const tipoDispositivo = est.tipoDispositivo ?? (esInstalacion ? tipoDispositivoEnPlanilla(est) : undefined);
-  // Una trampa no lleva gramos de cebo, porcentaje ni reposición; la cantidad va en 0 porque el mapa la exige.
+  // GAF-102: una trampa no lleva cebo (gramos, lote, vencimiento, porcentaje ni reposición); solo su atrayente,
+  // si el técnico lo indicó. Su actividad viaja como `huboConsumo` (captura).
+  const atrayente = est.tipoCebo?.trim() && est.tipoCebo !== 'NINGUNO' ? est.tipoCebo : undefined;
   const datosCebo = esTrampa(est)
-    ? { cantidadGramos: 0 }
+    ? { ...(atrayente ? { tipoCebo: atrayente } : {}) }
     : {
         porcentajeConsumo: huboConsumo ? (est.porcentajeConsumo ?? 0) : 0,
         cantidadGramos: est.cantidadGramos,
         consumoGramos: huboConsumo ? (est.consumoGramos ?? 0) : 0,
         cantidadReposicion: est.cantidadReposicion ?? est.repuestoGramos ?? 0,
+        tipoCebo: est.tipoCebo,
+        lote: est.lote,
+        vencimiento: est.vencimiento,
       };
 
   return PayloadEstacionSyncSchema.parse({
     numeroEstacion: est.numero,
     huboConsumo,
     ...datosCebo,
-    tipoCebo: est.tipoCebo,
-    lote: est.lote,
-    vencimiento: est.vencimiento,
     estadoFisico: est.estadoFisico,
     esInstalacion,
     // Mapa Murino: solo lo que el técnico declaró (planoId, posición, tipo de estación, retiro).
