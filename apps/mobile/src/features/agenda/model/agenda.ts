@@ -317,6 +317,28 @@ async function registrarAtencion(servicioId: string, tecnicoId: string | null, v
   }
 }
 
+/** Inicio del día local en ISO (para comparar con las marcas de tiempo guardadas en UTC). */
+function inicioDelDiaLocalIso(): string {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.toISOString();
+}
+
+/**
+ * Una copia local bloqueada de una atención de un día anterior no debe impedir abrir la nueva visita del mismo servicio:
+ * sus datos ya están en el servidor. (La del mismo día no llega aquí: el servicio figura como cerrado.)
+ */
+async function liberarCopiaBloqueadaAnterior(servicioId: string, tecnicoId: string | null): Promise<void> {
+  if (!tecnicoId) return;
+  try {
+    const repo = new BorradorRepository();
+    const previo = await repo.obtenerPorServicioId(servicioId, tecnicoId);
+    if (previo?.bloqueada) await repo.eliminar(servicioId, tecnicoId);
+  } catch {
+    // Si no se puede leer, iniciarBorrador reporta el fallo de persistencia.
+  }
+}
+
 export const useAgendaStore = create<AgendaState>((set, get) => ({
   items: [],
   sedesActivas: [],
@@ -428,7 +450,10 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
 
   refrescarServiciosCerrados: async () => {
     const tecnicoId = get().tecnicoId;
-    const cerrados = new Set<string>(get().serviciosCerrados);
+    // Un servicio contratado activo se atiende en cada visita: solo bloquea la MISMA atención (lo que espera envío o
+    // lo cerrado hoy). Lo cerrado en un día anterior vuelve a poder atenderse (una inspección por visita, no por contrato).
+    const inicioDia = inicioDelDiaLocalIso();
+    const cerrados = new Set<string>();
     try {
       // Cerrados que aún esperan envío: están en la cola de salida.
       const outbox = new OutboxQueue();
@@ -439,11 +464,11 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
           cerrados.add(registro.operacion.agregadoId);
         }
       }
-      // Finalizados en este celular: esperan el cierre en el servidor o el servidor ya lo confirmó.
-      for (const servicioId of await new EnviosServicioRepository().listarCerradosEnTelefono()) {
+      // Finalizados en este celular: esperan el cierre en el servidor o el servidor lo confirmó hoy.
+      for (const servicioId of await new EnviosServicioRepository().listarCerradosEnTelefono(inicioDia)) {
         cerrados.add(servicioId);
       }
-      // Cerrados que ya se enviaron: su borrador quedó bloqueado al confirmarlos el servidor.
+      // Cerrados hoy que ya se enviaron: su borrador quedó bloqueado al confirmarlos el servidor.
       if (tecnicoId) {
         const repo = new BorradorRepository();
         const ids = new Set<string>([
@@ -452,11 +477,12 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         ]);
         for (const id of ids) {
           const borrador = await repo.obtenerPorServicioId(id, tecnicoId).catch(() => null);
-          if (borrador?.bloqueada) cerrados.add(id);
+          if (borrador?.bloqueada && (borrador.actualizadoEn ?? '') >= inicioDia) cerrados.add(id);
         }
       }
     } catch {
       // Sin acceso al almacenamiento: se conserva lo ya sabido en esta sesión.
+      get().serviciosCerrados.forEach((id) => cerrados.add(id));
     }
     set({ serviciosCerrados: [...cerrados] });
   },
@@ -473,6 +499,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       visita.dosisReferencial !== undefined ||
       visita.equiposAutorizados !== undefined;
 
+    await liberarCopiaBloqueadaAnterior(visita.servicioId, get().tecnicoId);
     // La inspección del servidor se crea ligada a esta visita (GET/POST con visitaId) al sincronizar.
     if (!(await registrarAtencion(visita.servicioId, get().tecnicoId, visita.id))) return false;
 
@@ -516,6 +543,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
 
   iniciarAtencionEnSede: async (sede: SedeActiva, servicio: ServicioAtencion): Promise<boolean> => {
     if (get().serviciosCerrados.includes(servicio.servicioId)) return false;
+    await liberarCopiaBloqueadaAnterior(servicio.servicioId, get().tecnicoId);
     // Atención en sede sin visita programada: la inspección se crea solo con el servicio.
     if (!(await registrarAtencion(servicio.servicioId, get().tecnicoId, null))) return false;
     // El servicio es uno real de la sede: así lo registrado se puede sincronizar con el servidor.

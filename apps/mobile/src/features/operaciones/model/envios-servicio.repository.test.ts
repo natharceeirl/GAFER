@@ -66,6 +66,35 @@ describe('EnviosServicioRepository (cierre del servicio en el servidor)', () => 
     expect(await repo.listarCerradosEnTelefono()).toEqual([SERVICIO]);
   });
 
+  it('volver a atender un servicio ya cerrado empieza una atención nueva: sin la inspección ni el cierre anteriores', async () => {
+    await repo.registrarAtencion(SERVICIO, { usuarioId: USUARIO, visitaId: null });
+    await repo.guardarInspeccion(SERVICIO, INSPECCION);
+    await repo.registrarSeccionFinalizada(SERVICIO, USUARIO, {
+      quedanSeccionesAbiertas: false,
+      datosCierre: { insumosAplicados: [], equiposUsados: [] } as never,
+      avisoCierre: 'aviso viejo',
+    });
+    await repo.marcarCerrado(SERVICIO);
+
+    await repo.registrarAtencion(SERVICIO, { usuarioId: USUARIO, visitaId: null });
+
+    expect(await repo.obtener(SERVICIO)).toMatchObject({
+      cierre: 'SIN_SOLICITAR',
+      inspeccionId: null,
+      datosCierre: null,
+      avisoCierre: null,
+    });
+  });
+
+  it('solo cuenta como cerrado en el celular lo pendiente o confirmado desde el inicio del día indicado', async () => {
+    await repo.registrarSeccionFinalizada(SERVICIO, USUARIO, { quedanSeccionesAbiertas: false });
+    await repo.marcarCerrado(SERVICIO);
+    const futuro = new Date(Date.now() + 3600 * 1000).toISOString();
+    const pasado = new Date(Date.now() - 3600 * 1000).toISOString();
+    expect(await repo.listarCerradosEnTelefono(pasado)).toEqual([SERVICIO]);
+    expect(await repo.listarCerradosEnTelefono(futuro)).toEqual([]);
+  });
+
   it('reabrir un servicio observado lo deja editable con su inspección y visita', async () => {
     await repo.registrarSeccionFinalizada(SERVICIO, USUARIO, { quedanSeccionesAbiertas: false });
     await repo.marcarCerrado(SERVICIO);
