@@ -1,12 +1,15 @@
+import { estadoVisitaDe, TIPOS_DISPOSITIVO } from '@gafer/contracts';
 import {
   auraEsperada,
   destinoDocumento,
   estadoEstacion,
+  estadoFisicoEstacion,
   instanteLima,
   marcaVisita,
   momentosTransiciones,
   sumarDias,
   sumarMinutos,
+  tipoDispositivoEstacion,
   uuidDeterminista,
 } from './plan-demo';
 
@@ -54,6 +57,61 @@ describe('plan-demo (planificación del seed de operación)', () => {
   it('registra estaciones sin acceso y extraviadas en algún momento', () => {
     const vistos = new Set(Array.from({ length: 6 }, (_, v) => estadoEstacion(7, v)));
     expect(vistos).toEqual(new Set(['SIN_ACTIVIDAD', 'SIN_ACCESO', 'EXTRAVIADA']));
+  });
+
+  it('cada plano tiene mayoría de cebo raticida y al menos una trampa de cada tipo, en cualquier rotación', () => {
+    for (let rotacion = 0; rotacion < 8; rotacion++) {
+      const tipos = Array.from({ length: 8 }, (_, n) => tipoDispositivoEstacion(n + 1, rotacion));
+      expect(new Set(tipos)).toEqual(new Set(TIPOS_DISPOSITIVO));
+      expect(tipos.filter((t) => t === 'CEBO_RATICIDA').length).toBeGreaterThan(4);
+    }
+  });
+
+  it('la rotación desplaza también el tipo de dispositivo entre planos', () => {
+    expect(tipoDispositivoEstacion(1, 3)).toBe(tipoDispositivoEstacion(4, 0));
+    expect(tipoDispositivoEstacion(4, 0)).not.toBe(tipoDispositivoEstacion(4, 1));
+  });
+
+  it('la instalación siempre deja la estación en buenas condiciones', () => {
+    for (let n = 1; n <= 8; n++) expect(estadoFisicoEstacion(n, 0)).toBe('BUENAS_CONDICIONES');
+  });
+
+  it('las estaciones sin acceso o extraviadas quedan en malas condiciones', () => {
+    for (let n = 1; n <= 8; n++) {
+      for (let v = 0; v < 6; v++) {
+        const estado = estadoEstacion(n, v);
+        if (estado === 'SIN_ACCESO' || estado === 'EXTRAVIADA') expect(estadoFisicoEstacion(n, v)).toBe('MALAS_CONDICIONES');
+      }
+    }
+  });
+
+  it('el cebo en mal estado solo se cambia en cebos raticidas y sin consumo', () => {
+    for (let rotacion = 0; rotacion < 8; rotacion++) {
+      for (let n = 1; n <= 8; n++) {
+        for (let v = 1; v < 6; v++) {
+          const estado = estadoEstacion(n, v, rotacion);
+          if (estado !== 'SIN_ACTIVIDAD' || estadoFisicoEstacion(n, v, rotacion) !== 'MALAS_CONDICIONES') continue;
+          expect(tipoDispositivoEstacion(n, rotacion)).toBe('CEBO_RATICIDA');
+        }
+      }
+    }
+  });
+
+  it('a lo largo de las visitas aparecen los 4 estados de la leyenda de GAFER en cada plano', () => {
+    for (let rotacion = 0; rotacion < 8; rotacion++) {
+      const vistos = new Set<string>();
+      for (let n = 1; n <= 8; n++) {
+        for (let v = 0; v < 6; v++) {
+          const estado = estadoEstacion(n, v, rotacion);
+          vistos.add(
+            estadoVisitaDe(
+              v === 0 ? null : { huboConsumo: estado === 'CON_CONSUMO', estadoEstacion: estado, estadoFisico: estadoFisicoEstacion(n, v, rotacion) },
+            ),
+          );
+        }
+      }
+      expect(vistos).toEqual(new Set(['SIN_ACTIVIDAD', 'CON_ACTIVIDAD', 'SIN_INSPECCION', 'CAMBIO_CEBO']));
+    }
   });
 
   it('el destino del documento depende de la antigüedad salvo los casos especiales', () => {
