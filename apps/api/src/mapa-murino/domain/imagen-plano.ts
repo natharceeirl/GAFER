@@ -7,7 +7,8 @@ import type { TipoImagenPlano } from '@gafer/contracts';
  * Reemplazarla agrega una versión nueva con otra clave, así que el archivo anterior nunca se sobrescribe. Cada versión
  * guarda dónde quedaron las estaciones sobre ella (posición relativa, 0 a 1). Una visita se ve con la última versión
  * subida hasta el día de la visita; las visitas anteriores a la primera imagen se ven con la primera. Solo la versión
- * vigente admite mover estaciones: las anteriores quedan congeladas.
+ * vigente admite mover estaciones: las anteriores quedan congeladas. Al leer una visita, la estación que no se ubicó en
+ * su versión toma su lugar en otra (`ubicacionesParaVersion`), sin escribir en las versiones guardadas.
  */
 
 const EXTENSION: Record<TipoImagenPlano, string> = { 'image/png': 'png', 'image/jpeg': 'jpg' };
@@ -45,4 +46,41 @@ export function versionParaFecha(versiones: readonly { version: number; vigenteD
   const orden = [...versiones].sort((a, b) => a.version - b.version);
   const vigentes = orden.filter((v) => v.vigenteDesde <= fecha);
   return (vigentes[vigentes.length - 1] ?? orden[0]).version;
+}
+
+interface UbicacionGuardada {
+  estacionId: string;
+  posicion: { x: number; y: number };
+}
+
+/** Ubicación con que se dibuja una estación sobre una versión; `posicionHeredada` si se tomó de otra versión. */
+export interface UbicacionResuelta extends UbicacionGuardada {
+  posicionHeredada?: true;
+}
+
+/**
+ * Dónde se dibuja cada estación sobre la versión `version` de la imagen. Primero las ubicaciones guardadas en esa
+ * versión; una estación que no se ubicó en ella toma la de la versión posterior más cercana que la tenga (así las
+ * estaciones ubicadas hoy también aparecen en las visitas anteriores) y, si ninguna posterior la tiene, la de la
+ * anterior más cercana. Se resuelve al leer: las versiones guardadas no cambian.
+ */
+export function ubicacionesParaVersion(
+  version: number,
+  porVersion: ReadonlyArray<{ version: number; ubicaciones: readonly UbicacionGuardada[] }>,
+): UbicacionResuelta[] {
+  const copia = (u: UbicacionGuardada) => ({ estacionId: u.estacionId, posicion: { x: u.posicion.x, y: u.posicion.y } });
+  const propias = porVersion.filter((v) => v.version === version).flatMap((v) => v.ubicaciones);
+  const posteriores = porVersion.filter((v) => v.version > version).sort((a, b) => a.version - b.version);
+  const anteriores = porVersion.filter((v) => v.version < version).sort((a, b) => b.version - a.version);
+
+  const resultado: UbicacionResuelta[] = propias.map(copia);
+  const vistas = new Set(resultado.map((u) => u.estacionId));
+  for (const otra of [...posteriores, ...anteriores]) {
+    for (const u of otra.ubicaciones) {
+      if (vistas.has(u.estacionId)) continue;
+      vistas.add(u.estacionId);
+      resultado.push({ ...copia(u), posicionHeredada: true });
+    }
+  }
+  return resultado;
 }

@@ -362,6 +362,8 @@ export interface VisitasTable {
   fecha: ColumnType<Date, string, string>;
   hora: string;
   estado_campo: Generated<'PENDIENTE' | 'EN_CURSO' | 'EN_REVISION'>;
+  /** GAF-114 (migración 021): ATENCION_EN_SEDE si la creó el servidor por una atención sin visita programada. */
+  origen: Generated<'PROGRAMADA' | 'ATENCION_EN_SEDE'>;
   observaciones: Generated<string>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;

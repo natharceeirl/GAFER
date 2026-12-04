@@ -71,6 +71,15 @@ export const UbicacionEnImagenSchema = z.object({
 export type UbicacionEnImagen = z.infer<typeof UbicacionEnImagenSchema>;
 
 /**
+ * Ubicación con que se dibuja la estación sobre una versión. `posicionHeredada: true` cuando la estación no se ubicó
+ * en esa versión y se toma su lugar en otra (la posterior más cercana o, si no hay, la anterior más cercana).
+ */
+export const UbicacionResueltaEnImagenSchema = UbicacionEnImagenSchema.extend({
+  posicionHeredada: z.boolean().optional(),
+});
+export type UbicacionResueltaEnImagen = z.infer<typeof UbicacionResueltaEnImagenSchema>;
+
+/**
  * Una versión de la imagen del plano con dónde quedaron sus estaciones. `url` es prefirmada y de vida corta.
  * `vigenteDesde` es el día en que se subió: las visitas desde ese día se ven sobre ella.
  */
@@ -79,7 +88,7 @@ export const ImagenDelPlanoSchema = z.object({
   url: z.string(),
   contentType: TipoImagenPlanoSchema,
   vigenteDesde: FechaSchema,
-  ubicaciones: z.array(UbicacionEnImagenSchema),
+  ubicaciones: z.array(UbicacionResueltaEnImagenSchema),
 });
 export type ImagenDelPlano = z.infer<typeof ImagenDelPlanoSchema>;
 

@@ -74,6 +74,7 @@ describe('GAF-72: programación de visitas (PostgreSQL E2E)', () => {
       estadoCampo: 'PENDIENTE',
       servicioTipo: 'DRT',
       editable: true,
+      origen: 'PROGRAMADA',
     });
 
     const agendaTitular = AgendaResponseSchema.parse((await http.get(`/operaciones/agenda?fecha=${fecha}`, comoTecnico(esc))).body);

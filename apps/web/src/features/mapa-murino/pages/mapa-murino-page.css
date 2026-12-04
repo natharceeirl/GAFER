@@ -5,8 +5,16 @@
 
 .mapa-page__body {
   display: grid;
+  /* Una sola columna que nunca crece más que la pantalla (un select largo no debe ensanchar la página). */
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
   padding: 24px 32px 48px;
+}
+
+@media (max-width: 720px) {
+  .mapa-page__body {
+    padding: 16px 16px 40px;
+  }
 }
 
 .mapa-page__lienzo-fila {
@@ -15,10 +23,57 @@
   gap: 14px;
 }
 
+/* El lienzo ocupa lo que deja el historial de la estación elegida. */
+.mapa-page__lienzo-fila > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 @media (max-width: 720px) {
   .mapa-page__lienzo-fila {
     flex-direction: column;
+    align-items: stretch;
   }
+}
+
+/* Mapa y leyenda: la leyenda a la derecha (fija al desplazarse) en pantallas anchas, debajo en el teléfono. */
+.mapa-plano {
+  display: grid;
+  gap: 16px;
+}
+.mapa-plano__principal {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+@media (min-width: 1100px) {
+  .mapa-plano {
+    grid-template-columns: minmax(0, 1fr) 232px;
+    align-items: start;
+  }
+  .mapa-leyenda {
+    position: sticky;
+    top: 16px;
+  }
+  .mapa-leyenda__lista {
+    flex-direction: column;
+  }
+}
+
+.mapa-vacio-plano {
+  padding: 14px 16px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-left: 4px solid var(--gf-info);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel);
+}
+.mapa-vacio-plano p {
+  margin: 0;
+  max-width: 72ch;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--gf-ink);
 }
 
 .mapa-planos {
@@ -106,15 +161,120 @@
   color: var(--gf-rojo-ink);
 }
 
-.mapa-leyenda p {
-  margin: 0;
-  max-width: 68ch;
-  font-size: 13.5px;
-  color: var(--gf-ink-soft);
-  line-height: 1.5;
+/* Leyenda: lista corta con una muestra de cada símbolo, con los mismos colores que el mapa. */
+.mapa-leyenda {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel);
 }
-.mapa-leyenda strong {
+.mapa-leyenda__titulo {
+  margin: 0;
+  font-family: var(--gf-font-ui);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--gf-ink);
+}
+.mapa-leyenda__grupo {
+  display: grid;
+  gap: 6px;
+}
+.mapa-leyenda__subtitulo {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--gf-ink-soft);
+}
+.mapa-leyenda__lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mapa-leyenda__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--gf-ink);
+}
+.mapa-leyenda__detalle {
+  font-size: 12px;
+  color: var(--gf-ink-soft);
+}
+.mapa-leyenda__nota {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--gf-ink-soft);
+}
+
+.mapa-leyenda__muestra {
+  position: relative;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin: 4px;
+  box-sizing: border-box;
+  border: 2px solid var(--gf-ink-soft);
+  border-radius: 50%;
+  background: var(--gf-panel-raised);
+}
+.mapa-leyenda__muestra--icono-verde {
+  border: 2.5px solid var(--gf-verde);
+}
+.mapa-leyenda__muestra--icono-rojo {
+  border: 2.5px solid var(--gf-rojo);
+}
+.mapa-leyenda__muestra--aura-sin-color {
+  border-style: dashed;
+}
+.mapa-leyenda__muestra--aura-verde {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--gf-verde) 55%, transparent);
+}
+.mapa-leyenda__muestra--aura-amarillo {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--gf-amarillo) 60%, transparent);
+}
+.mapa-leyenda__muestra--aura-naranja {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--gf-naranja) 65%, transparent);
+}
+.mapa-leyenda__muestra--aura-rojo {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--gf-rojo) 70%, transparent);
+}
+.mapa-leyenda__muestra--circulo {
+  border-color: var(--gf-ink);
+}
+.mapa-leyenda__muestra--cuadrado {
+  border-color: var(--gf-ink);
+  border-radius: 2px;
+}
+.mapa-leyenda__muestra--nueva {
+  border: 2px dashed var(--gf-info);
+  background: transparent;
+}
+/* Flecha punteada azul: desde donde se reubicó la estación. */
+.mapa-leyenda__muestra--reubicada {
+  height: 2px;
+  border: none;
+  border-top: 2px dashed var(--gf-info);
+  border-radius: 0;
+  background: transparent;
+}
+.mapa-leyenda__muestra--reubicada::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  top: -6px;
+  border: 5px solid transparent;
+  border-left: 6px solid var(--gf-info);
 }
 
 .mapa-terreno__ayuda {
@@ -350,5 +510,9 @@
   .mapa-selector {
     flex-direction: column;
     align-items: stretch;
+    width: 100%;
+  }
+  .mapa-selector select {
+    width: 100%;
   }
 }

@@ -68,6 +68,13 @@ export const VisitasFiltroSchema = PaginacionQuerySchema.omit({ busqueda: true }
   });
 export type VisitasFiltro = z.infer<typeof VisitasFiltroSchema>;
 
+/**
+ * GAF-114 — de dónde salió la visita: PROGRAMADA desde la web, o ATENCION_EN_SEDE si la creó el servidor porque un
+ * técnico atendió la sede sin visita programada del servicio ese día (decisión C12). Esta última ya está ejecutada.
+ */
+export const OrigenVisitaSchema = z.enum(['PROGRAMADA', 'ATENCION_EN_SEDE']);
+export type OrigenVisita = z.infer<typeof OrigenVisitaSchema>;
+
 /** Visita del listado de programación, con lo necesario para mostrarla sin otras consultas. */
 export const VisitaProgramacionSchema = VisitaProgramadaSchema.extend({
   clienteRazonSocial: z.string(),
@@ -77,6 +84,7 @@ export const VisitaProgramacionSchema = VisitaProgramadaSchema.extend({
   tecnicoTitularNombre: z.string().nullable(),
   /** false si la visita ya tiene una inspección o registro de campo: no se puede reprogramar ni cancelar. */
   editable: z.boolean(),
+  origen: OrigenVisitaSchema.describe('PROGRAMADA o ATENCION_EN_SEDE (atención sin programar, ya ejecutada)'),
 });
 export type VisitaProgramacion = z.infer<typeof VisitaProgramacionSchema>;
 

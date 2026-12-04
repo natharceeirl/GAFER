@@ -131,6 +131,31 @@ describe('Mapa Murino: plano con imagen de fondo (GAF-101)', () => {
     expect((await listar()).body[0].imagen.version).toBe(2);
   });
 
+  it('una visita anterior muestra sobre su imagen las estaciones ubicadas en otra versión, marcadas como heredadas', async () => {
+    const { planoId, visitaId } = await planoConEstaciones();
+    await subirImagen(planoId);
+    await ubicar(planoId, A, { x: 0.2, y: 0.2 });
+    await subirImagen(planoId, JPEG, 'image/jpeg');
+    await ubicar(planoId, B, { x: 0.7, y: 0.3 });
+
+    // La visita es anterior a las dos imágenes: se ve con la primera, A con su lugar y B con el de la versión 2.
+    const mapa = await http.get(`/mapa-murino/planos/${planoId}/visitas/${visitaId}`, autorizacion('TECNICO_OPERADOR'));
+    expect(mapa.status).toBe(200);
+    expect(mapa.body.imagen.version).toBe(1);
+    expect(mapa.body.imagen.ubicaciones).toEqual([
+      { estacionId: A, posicion: { x: 0.2, y: 0.2 } },
+      { estacionId: B, posicion: { x: 0.7, y: 0.3 }, posicionHeredada: true },
+    ]);
+
+    // Las versiones guardadas no cambian: la herencia se calcula al leer, y la vigente trae solo lo ubicado en ella.
+    const guardadas = await t.db.query('SELECT version, estacion_id FROM planos_imagen_ubicaciones WHERE plano_id = $1 ORDER BY version', [planoId]);
+    expect(guardadas.rows).toEqual([
+      { version: 1, estacion_id: A },
+      { version: 2, estacion_id: B },
+    ]);
+    expect((await listar()).body[0].imagen.ubicaciones).toEqual([{ estacionId: B, posicion: { x: 0.7, y: 0.3 } }]);
+  });
+
   it('la base no deja mover estaciones sobre una imagen reemplazada ni modificar una versión guardada', async () => {
     const { planoId } = await planoConEstaciones();
     await subirImagen(planoId);

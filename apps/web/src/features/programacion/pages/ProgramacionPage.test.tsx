@@ -114,6 +114,24 @@ describe('ProgramacionPage (GAF-72)', () => {
       expect(within(fila).queryByRole('button', { name: 'Editar' })).toBeNull();
       expect(within(fila).queryByRole('button', { name: 'Cancelar visita' })).toBeNull();
     });
+
+    it('una atención en sede sin visita programada se marca como tal y no ofrece cambios (GAF-114)', async () => {
+      simularApiProgramacion(fetchMock, {
+        visitas: [visitaApi({ fecha: HOY, editable: false, estadoCampo: 'EN_CURSO', origen: 'ATENCION_EN_SEDE' })],
+      });
+      montar();
+
+      const fila = await filaDe('08:30');
+      expect(within(fila).getByText('Atención sin programar')).toBeInTheDocument();
+      expect(within(fila).getByText('Atención ya realizada en la sede, sin visita programada: no se puede cambiar')).toBeInTheDocument();
+      expect(within(fila).queryByRole('button', { name: 'Editar' })).toBeNull();
+    });
+
+    it('una visita programada no lleva la marca de atención sin programar', async () => {
+      simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: HOY })] });
+      montar();
+      expect(within(await filaDe('08:30')).queryByText('Atención sin programar')).toBeNull();
+    });
   });
 
   describe('programar', () => {

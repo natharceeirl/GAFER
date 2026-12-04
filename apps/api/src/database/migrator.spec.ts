@@ -195,4 +195,13 @@ describe('Database Migration and Schema Configuration (T2.1)', () => {
     expect(down.sql).toContain("ALTER COLUMN director_nombre SET DEFAULT ''");
     expect(down.sql).not.toContain('UPDATE');
   });
+
+  it('021 marca el origen de la visita y admite una sola atención en sede por servicio y día (GAF-114)', async () => {
+    const up = (await leerMigraciones('up')).find((m) => m.nombre === '021_visita_atencion_en_sede.up.sql')!;
+    const down = (await leerMigraciones('down')).find((m) => m.nombre === '021_visita_atencion_en_sede.down.sql')!;
+    expect(up.sql).toContain("ADD COLUMN IF NOT EXISTS origen VARCHAR(20) NOT NULL DEFAULT 'PROGRAMADA'");
+    expect(up.sql).toContain("CHECK (origen IN ('PROGRAMADA', 'ATENCION_EN_SEDE'))");
+    expect(up.sql).toMatch(/CREATE UNIQUE INDEX IF NOT EXISTS idx_visitas_atencion_en_sede_unica\s+ON visitas \(servicio_id, fecha\) WHERE origen = 'ATENCION_EN_SEDE'/);
+    expect(down.sql).toContain('DROP COLUMN IF EXISTS origen');
+  });
 });

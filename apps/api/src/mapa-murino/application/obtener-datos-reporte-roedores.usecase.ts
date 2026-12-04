@@ -4,6 +4,7 @@ import { versionParaFecha } from '../domain/imagen-plano';
 import { IMAGEN_PLANO_REPOSITORY, ImagenPlanoRepository } from '../domain/ports/imagen-plano.repository';
 import { MAPA_REPOSITORY, MapaRepository } from '../domain/ports/mapa.repository';
 import { ImagenParaReporte, reporteRoedores, ultimaVisitaConRegistro } from '../domain/reporte-roedores';
+import { ubicacionesResueltas } from './leer-imagen-plano.usecase';
 
 /**
  * Datos del Reporte de Inspección de Roedores de un proyecto al cierre de una visita (GAF-63): el mapa de cada plano
@@ -51,7 +52,10 @@ export class ObtenerDatosReporteRoedoresUseCase {
     return reporte;
   }
 
-  /** La misma versión que elige el mapa web de una visita de ese día (`versionParaFecha`). */
+  /**
+   * La misma versión y las mismas ubicaciones que muestra el mapa web de una visita de ese día (`versionParaFecha` y
+   * `ubicacionesParaVersion`): las estaciones sin ubicar en esa versión toman su lugar en otra. Se congelan en el reporte.
+   */
   private async imagenParaFecha(planoId: string, fecha: string): Promise<ImagenParaReporte | null> {
     const versiones = await this.imagenes.versiones(planoId);
     const numero = versionParaFecha(versiones, fecha);
@@ -62,7 +66,7 @@ export class ObtenerDatosReporteRoedoresUseCase {
       storageKey: elegida.storageKey,
       contentType: elegida.contentType,
       vigenteDesde: elegida.vigenteDesde,
-      ubicaciones: await this.imagenes.ubicaciones(planoId, elegida.version),
+      ubicaciones: await ubicacionesResueltas(this.imagenes, planoId, versiones, elegida.version),
     };
   }
 }

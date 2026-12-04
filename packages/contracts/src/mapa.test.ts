@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CrearPlanoSchema,
+  ImagenDelPlanoSchema,
   LIMITES_IMAGEN_PLANO,
   LIMITES_MAPA,
   PlanoSchema,
@@ -112,5 +113,13 @@ describe('Plano con imagen de fondo (GAF-101)', () => {
       ubicaciones: [{ estacionId: '33333333-3333-4333-8333-333333333333', posicion: { x: 0.5, y: 0.5 } }],
     };
     expect(PlanoSchema.safeParse({ ...plano, imagen }).success).toBe(true);
+  });
+
+  it('marca la ubicación tomada de otra versión de la imagen y no la exige en las propias', () => {
+    const base = { version: 1, url: 'https://almacen.example/planos/x.png', contentType: 'image/png', vigenteDesde: '2026-12-01' };
+    const propia = { estacionId: '33333333-3333-4333-8333-333333333333', posicion: { x: 0.5, y: 0.5 } };
+    const heredada = { estacionId: '44444444-4444-4444-8444-444444444444', posicion: { x: 0.1, y: 0.2 }, posicionHeredada: true };
+    const leida = ImagenDelPlanoSchema.parse({ ...base, ubicaciones: [propia, heredada] });
+    expect(leida.ubicaciones).toEqual([propia, heredada]);
   });
 });

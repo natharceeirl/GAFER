@@ -40,6 +40,7 @@ function visita(parcial: Partial<VisitaProgramacion> = {}): VisitaProgramacion {
     servicioTipo: 'DRT',
     tecnicoTitularNombre: null,
     editable: true,
+    origen: 'PROGRAMADA',
     ...parcial,
   };
 }

@@ -161,15 +161,27 @@ describe('ObtenerDatosReporteRoedoresUseCase (GAF-63)', () => {
         storageKey: `planos/${planta.id}/00000001-0000-4000-8000-000000000000.png`,
         contentType: 'image/png',
         vigenteDesde: '2026-02-02',
-        ubicaciones: [{ estacionId: A, posicion: { x: 0.1, y: 0.2 } }],
+        // B no se ubicó en la versión 1: toma su lugar en la versión 2, la posterior más cercana que lo tiene.
+        ubicaciones: [
+          { estacionId: A, posicion: { x: 0.1, y: 0.2 } },
+          { estacionId: B, posicion: { x: 0.9, y: 0.9 } },
+        ],
       });
+      // La versión 1 no cambia: la herencia se resuelve al congelar el reporte.
+      expect(await imagenes.ubicaciones(planta.id, 1)).toEqual([{ estacionId: A, posicion: { x: 0.1, y: 0.2 } }]);
 
       // B se retiró en la tercera visita: su ubicación sobre la imagen no viaja en el reporte.
       const enV3 = (await uc.ejecutar(PROYECTO, v3)).planos[0];
       expect(enV3.imagen).toMatchObject({ version: 2, vigenteDesde: '2026-02-03', ubicaciones: [{ estacionId: A, posicion: { x: 0.5, y: 0.5 } }] });
 
-      // Una visita anterior a la primera imagen se ve con la primera.
-      expect((await uc.ejecutar(PROYECTO, v1)).planos[0].imagen).toMatchObject({ version: 1 });
+      // Una visita anterior a la primera imagen se ve con la primera, con todas sus estaciones ubicadas.
+      expect((await uc.ejecutar(PROYECTO, v1)).planos[0].imagen).toMatchObject({
+        version: 1,
+        ubicaciones: [
+          { estacionId: A, posicion: { x: 0.1, y: 0.2 } },
+          { estacionId: B, posicion: { x: 0.9, y: 0.9 } },
+        ],
+      });
 
       await registrar(almacen.id, v3, [nueva(C, 1)]);
       const sinImagen = (await uc.ejecutar(PROYECTO, v3)).planos.find((p) => p.planoId === almacen.id);
