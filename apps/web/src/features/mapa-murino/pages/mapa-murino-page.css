@@ -6,9 +6,7 @@
 .mapa-page__body {
   display: grid;
   gap: 22px;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 24px 20px 48px;
+  padding: 24px 32px 48px;
 }
 
 .mapa-page__lienzo-fila {

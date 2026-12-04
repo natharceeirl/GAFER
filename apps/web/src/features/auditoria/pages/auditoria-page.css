@@ -6,9 +6,7 @@
 .aud-page__cuerpo {
   display: grid;
   gap: 16px;
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: 24px 20px 48px;
+  padding: 24px 32px 48px;
 }
 
 .aud-filtros {
