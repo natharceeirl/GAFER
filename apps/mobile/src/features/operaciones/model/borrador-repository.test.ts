@@ -836,4 +836,30 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
       expect((await repo.obtenerActivo('tec-A'))?.observaciones).toBe('Notas confidenciales de A');
     });
   });
+
+  describe('paso actual del acta DRT', () => {
+    it('recuerda el último paso visitado sin tocar el resto; un borrador sin el dato abre en el paso 1 (undefined)', async () => {
+      await repo.guardar('srv-paso', { usuarioId: 'tec-A' }, 'notas');
+      expect((await repo.obtenerPorServicioId('srv-paso', 'tec-A'))?.pasoActual).toBeUndefined();
+
+      await repo.guardarPasoActual('srv-paso', 6, 'tec-A');
+      const guardado = await repo.obtenerPorServicioId('srv-paso', 'tec-A');
+      expect(guardado?.pasoActual).toBe(6);
+      expect(guardado?.observaciones).toBe('notas');
+
+      // Guardar de nuevo la cabecera no pierde el paso.
+      await repo.guardar('srv-paso', { usuarioId: 'tec-A', sedeNombre: 'SEDE' });
+      expect((await repo.obtenerPorServicioId('srv-paso', 'tec-A'))?.pasoActual).toBe(6);
+    });
+
+    it('un borrador bloqueado o inexistente no se modifica', async () => {
+      await repo.guardarPasoActual('no-existe', 3, 'tec-A');
+      expect(await repo.obtenerPorServicioId('no-existe', 'tec-A')).toBeNull();
+
+      await repo.guardar('srv-bloq', { usuarioId: 'tec-A' });
+      await repo.marcarBloqueada('srv-bloq', { usuarioId: 'tec-A' });
+      await repo.guardarPasoActual('srv-bloq', 4, 'tec-A');
+      expect((await repo.obtenerPorServicioId('srv-bloq', 'tec-A'))?.pasoActual).toBeUndefined();
+    });
+  });
 });

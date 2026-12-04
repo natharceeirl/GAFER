@@ -200,16 +200,20 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   }, [cancelarAutoGuardado]);
 
   // Reflejar fusiones remotas LWW o bloqueos externos en pantalla sin rearmar auto-guardado (§8.2, GAF-37)
+  // Solo reacciona a una nueva revisión remota: otros cambios del borrador (p. ej. recordar el paso actual) no pisan lo editado.
+  const borradorRef = useRef(borrador);
+  borradorRef.current = borrador;
   useEffect(() => {
+    const actual = borradorRef.current;
     if (revisionRemota === 0) {
       return;
     }
-    if (borrador?.servicioId === ultimaActaRef.current.servicioId && borrador.datosDrt) {
+    if (actual?.servicioId === ultimaActaRef.current.servicioId && actual.datosDrt) {
       cancelarAutoGuardado();
       saltarAutoSaveRef.current = true;
-      setActa(prellenarActaDesdeFormulario(borrador.datosDrt, borrador.datosCampo));
+      setActa(prellenarActaDesdeFormulario(actual.datosDrt, actual.datosCampo));
     }
-  }, [revisionRemota, borrador, cancelarAutoGuardado]);
+  }, [revisionRemota, cancelarAutoGuardado]);
 
   useEffect(() => {
     if (estaBloqueada) {
@@ -550,8 +554,10 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
 
   // ---- Faltantes, secciones plegables y tablero de estaciones (GAF-117, GAF-119)
   const [intentoFinalizar, setIntentoFinalizar] = useState(false);
-  const [paso, setPaso] = useState(1);
-  const [visitados, setVisitados] = useState<Record<number, boolean>>({ 1: true });
+  // "Continuar servicio" reabre en el último paso visitado; un borrador viejo sin el dato abre en el paso 1.
+  const [pasoInicial] = useState(() => Math.min(TOTAL_PASOS, Math.max(1, borrador?.pasoActual ?? 1)));
+  const [paso, setPaso] = useState(pasoInicial);
+  const [visitados, setVisitados] = useState<Record<number, boolean>>({ 1: true, [pasoInicial]: true });
   const [listaPasosAbierta, setListaPasosAbierta] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
 
@@ -587,6 +593,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
   const irAlPaso = useCallback((numero: number) => {
     const destino = Math.min(TOTAL_PASOS, Math.max(1, numero));
     setPaso(destino);
+    void useBorradorStore.getState().guardarPasoActual(destino);
     setVisitados((prev) => (prev[destino] ? prev : { ...prev, [destino]: true }));
     setListaPasosAbierta(false);
   }, []);

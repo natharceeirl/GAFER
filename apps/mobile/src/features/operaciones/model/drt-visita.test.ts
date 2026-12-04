@@ -46,7 +46,8 @@ describe('resultados DRT calculados desde las estaciones', () => {
     expect(r).toMatchObject({
       totalEstaciones: 7,
       sinActividad: 2,
-      conConsumo: 3,
+      conConsumo: 2,
+      conCaptura: 1,
       sinAcceso: 1,
       extraviadas: 1,
       cebosInstalados: 5,

@@ -1175,7 +1175,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         tocar('chip-estado-estacion-CON_CONSUMO');
         irAlPaso(testRuntime, 4);
         expect(testRuntime.getTextContent(testRuntime.getByTestId('resumen-resultados-drt'))).toContain(
-          '2 estaciones: 1 sin actividad, 1 con consumo.',
+          '2 estaciones: 1 sin actividad, 1 con consumo (cebo).',
         );
         const valor = (id: string) => testRuntime.getByTestId(id).props.value;
         expect(valor('input-cebos-instalados')).toBe('2');

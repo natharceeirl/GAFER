@@ -46,10 +46,11 @@ function plural(n: number, uno: string, varios: string): string {
   return `${n} ${n === 1 ? uno : varios}`;
 }
 
-/** Resumen legible de los conteos por estado ("12 estaciones: 9 sin actividad, 2 con consumo, ..."). */
+/** Resumen legible de los conteos por estado ("12 estaciones: 9 sin actividad, 2 con consumo (cebo), 1 con captura (trampa), ..."). */
 export function textoResumenEstados(r: ResultadosCalculados): string {
   if (r.totalEstaciones === 0) return 'Todavía no hay estaciones. Registre el recorrido en el paso Estaciones.';
-  const partes = [`${r.sinActividad} sin actividad`, `${r.conConsumo} con consumo`];
+  const partes = [`${r.sinActividad} sin actividad`, `${r.conConsumo} con consumo (cebo)`];
+  if (r.conCaptura > 0) partes.push(`${r.conCaptura} con captura (trampa)`);
   if (r.sinAcceso > 0) partes.push(`${r.sinAcceso} sin acceso`);
   if (r.extraviadas > 0) partes.push(plural(r.extraviadas, 'extraviada', 'extraviadas'));
   return `${plural(r.totalEstaciones, 'estación', 'estaciones')}: ${partes.join(', ')}.`;

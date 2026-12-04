@@ -36,6 +36,8 @@ export interface BorradorInspeccion {
   numeroOrden?: string;
   servicioTipo?: string;
   configServicio?: ConfigServicioBorrador;
+  /** Último paso del acta DRT visitado (1..N); sin dato, el paso 1. */
+  pasoActual?: number;
   datosDrt?: ActaServicioDrtBorrador;
   datosCampo?: FormularioCampo;
   actualizadoEn?: string;
@@ -72,6 +74,8 @@ interface BorradorStore {
   ) => Promise<boolean>;
   /** Devuelve false si no hay borrador activo o si no se pudo guardar en disco. */
   actualizarObservaciones: (observaciones: string) => Promise<boolean>;
+  /** Recuerda en disco el último paso del acta DRT visitado en el borrador activo. Devuelve false si no se pudo. */
+  guardarPasoActual: (paso: number) => Promise<boolean>;
   /** Guarda el acta DRT en disco y luego la muestra. Devuelve false si no se pudo guardar. */
   actualizarDrt: (acta: ActaServicioDrtBorrador, metadata?: MetadataBorrador) => Promise<boolean>;
   /** Guarda el formulario de campo en disco y luego lo muestra. Devuelve false si no se pudo guardar. */
@@ -229,6 +233,25 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
       };
     });
     return true;
+  },
+
+  guardarPasoActual: async (paso) => {
+    const actual = get().borrador;
+    if (!actual || actual.bloqueada) return false;
+    if (actual.pasoActual === paso) return true;
+    try {
+      await new BorradorRepository().guardarPasoActual(actual.servicioId, paso, actual.usuarioId);
+      const mismo = (b: BorradorInspeccion) =>
+        b.servicioId === actual.servicioId && (b.usuarioId ?? '') === (actual.usuarioId ?? '');
+      set((state) => ({
+        borrador: state.borrador && mismo(state.borrador) ? { ...state.borrador, pasoActual: paso } : state.borrador,
+        borradores: state.borradores.map((b) => (mismo(b) ? { ...b, pasoActual: paso } : b)),
+      }));
+      return true;
+    } catch (error) {
+      set({ errorPersistencia: describirError(error) });
+      return false;
+    }
   },
 
   actualizarDrt: async (acta, metadata) => {

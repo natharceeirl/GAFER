@@ -177,7 +177,10 @@ export function propagarCeboVisita(
 export interface ResultadosCalculados extends Record<CampoResultado, number> {
   totalEstaciones: number;
   sinActividad: number;
+  /** Estaciones de cebo con consumo. */
   conConsumo: number;
+  /** Estaciones de trampa con captura. */
+  conCaptura: number;
   sinAcceso: number;
   extraviadas: number;
 }
@@ -197,6 +200,7 @@ export function calcularResultadosDrt(estaciones: readonly ItemEstacionPlanilla[
     totalEstaciones: 0,
     sinActividad: 0,
     conConsumo: 0,
+    conCaptura: 0,
     sinAcceso: 0,
     extraviadas: 0,
   };
@@ -204,7 +208,11 @@ export function calcularResultadosDrt(estaciones: readonly ItemEstacionPlanilla[
     if (est.retirada) continue;
     r.totalEstaciones++;
     if (est.estado === 'SIN_ACTIVIDAD') r.sinActividad++;
-    else if (est.estado === 'CON_CONSUMO') r.conConsumo++;
+    else if (est.estado === 'CON_CONSUMO') {
+      // El estado CON_CONSUMO también marca la captura de una trampa: se cuenta aparte del consumo de cebo.
+      if (esTrampa(est)) r.conCaptura++;
+      else r.conConsumo++;
+    }
     else if (est.estado === 'SIN_ACCESO') r.sinAcceso++;
     else if (est.estado === 'EXTRAVIADA') r.extraviadas++;
 

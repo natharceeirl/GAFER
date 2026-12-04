@@ -95,6 +95,8 @@ interface OpcionProps {
   color?: { fondo: string; texto: string };
   accesibilidad?: string;
   crece?: boolean;
+  /** Dos opciones por fila (cuadrícula 2x2 con cuatro): el texto cabe sin partir palabras en celulares angostos. */
+  enDosColumnas?: boolean;
 }
 
 /** Opción grande de una fila (estado, porcentaje, estado físico): relleno y "✓" al elegirla, no solo color. */
@@ -108,6 +110,7 @@ const Opcion: React.FC<OpcionProps> = ({
   color = { fondo: TOKENS.marca, texto: TOKENS.sobreColor },
   accesibilidad,
   crece = true,
+  enDosColumnas = false,
 }) => (
   <Pressable
     testID={testID}
@@ -119,13 +122,17 @@ const Opcion: React.FC<OpcionProps> = ({
     style={({ pressed }) => [
       estilos.opcion,
       { minHeight: alto },
-      crece ? estilos.opcionCrece : null,
+      crece ? (enDosColumnas ? estilos.opcionDosColumnas : estilos.opcionCrece) : null,
       seleccionada ? { backgroundColor: color.fondo, borderColor: TOKENS.ink } : estilos.opcionLibre,
       pressed ? estilos.presionado : null,
       deshabilitada ? estilos.inactivo : null,
     ]}
   >
-    <Text style={[estilos.opcionTexto, { color: seleccionada ? color.texto : TOKENS.ink }]}>
+    <Text
+      style={[estilos.opcionTexto, { color: seleccionada ? color.texto : TOKENS.ink }]}
+      numberOfLines={2}
+      ellipsizeMode="clip"
+    >
       {seleccionada ? '✓ ' : ''}
       {etiqueta}
     </Text>
@@ -331,6 +338,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                   seleccionada={revisada && est.estado === estado}
                   color={COLOR_ESTADO[estado]}
                   alto={ALTO_PRINCIPAL}
+                  enDosColumnas
                   deshabilitada={bloqueada}
                   onPress={() => onRegistrarEstado(n, estado)}
                 />
@@ -658,6 +666,7 @@ const estilos = StyleSheet.create({
     borderWidth: 2,
   },
   opcionCrece: { flexGrow: 1, flexBasis: '22%' },
+  opcionDosColumnas: { flexGrow: 1, flexBasis: '45%' },
   opcionLibre: { backgroundColor: TOKENS.panel, borderColor: TOKENS.ruleStrong },
   opcionTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, textAlign: 'center' },
   presionado: { opacity: 0.75 },

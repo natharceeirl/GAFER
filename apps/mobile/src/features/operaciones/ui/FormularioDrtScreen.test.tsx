@@ -1214,4 +1214,32 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
       expect(enDisco?.datosDrt?.fecha).toBe('2026-11-03');
     });
   });
+
+  it('"Continuar servicio" reabre el acta en el último paso visitado; un borrador sin el dato abre en el paso 1', async () => {
+    await prepararBorradorActivo();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'))).toContain('Paso 1 de');
+
+    irAlPaso(testRuntime, 6);
+    await flushMicrotasks();
+    expect((await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID))?.pasoActual).toBe(6);
+
+    // Se sale del formulario y se vuelve a entrar con el mismo borrador.
+    testRuntime.unmount();
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'))).toContain('Paso 6 de');
+
+    // Tras cerrar la app se restaura desde disco con el mismo paso.
+    testRuntime.unmount();
+    const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+    useBorradorStore.getState().restaurarBorrador(enDisco);
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'))).toContain('Paso 6 de');
+
+    // Un borrador viejo (sin el dato) abre en el paso 1.
+    testRuntime.unmount();
+    useBorradorStore.getState().restaurarBorrador({ ...enDisco!, pasoActual: undefined });
+    testRuntime.render(FormularioDrtScreen, { onVolver: vi.fn() });
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'))).toContain('Paso 1 de');
+  });
 });

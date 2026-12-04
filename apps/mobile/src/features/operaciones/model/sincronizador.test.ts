@@ -39,6 +39,15 @@ function respuestaLote(procesadas: string[], extra: object = {}) {
   });
 }
 
+// Los avisos de diagnóstico de envío (lote rechazado, servicio sin enviar) son esperados aquí: no ensucian la salida.
+const advertencias = vi.hoisted(() => ({ spy: null as null | { mockRestore: () => void } }));
+beforeEach(() => {
+  advertencias.spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  advertencias.spy?.mockRestore();
+});
+
 describe('Motor de sincronización', () => {
   let outbox: OutboxQueue;
   let archivos: ArchivosLocalRepository;

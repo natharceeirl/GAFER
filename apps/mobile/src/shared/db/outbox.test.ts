@@ -1,6 +1,15 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { OutboxQueue, MemoryOutboxStorage, ErrorPersistenciaLocal } from './outbox';
 import { OperacionSync } from '@gafer/contracts';
+
+// Los avisos de diagnóstico de envío (lote rechazado, servicio sin enviar) son esperados aquí: no ensucian la salida.
+const advertencias = vi.hoisted(() => ({ spy: null as null | { mockRestore: () => void } }));
+beforeEach(() => {
+  advertencias.spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  advertencias.spy?.mockRestore();
+});
 
 describe('OutboxQueue (Móvil Offline-First con sync.v1 - GAP-05)', () => {
   const dummyOperacion: OperacionSync = {

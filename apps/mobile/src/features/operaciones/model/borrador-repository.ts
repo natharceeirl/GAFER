@@ -42,6 +42,12 @@ interface DatosBorradorJson {
   datosCampo?: FormularioCampo;
   configServicio?: ConfigServicioBorrador;
   guardadoPor?: GuardadoPorBorrador;
+  /** Último paso del acta DRT que el técnico visitó (1..N); sin el dato (borradores viejos) se abre en el paso 1. */
+  pasoActual?: number;
+}
+
+function leerPasoActual(valor: unknown): number | undefined {
+  return typeof valor === 'number' && Number.isInteger(valor) && valor >= 1 ? valor : undefined;
 }
 
 function parsearDatosJson(raw: string | null): DatosBorradorJson {
@@ -59,6 +65,7 @@ function parsearDatosJson(raw: string | null): DatosBorradorJson {
       'datosDrt' in parsed ||
       'datosCampo' in parsed ||
       'configServicio' in parsed ||
+      'pasoActual' in parsed ||
       ('guardadoPor' in parsed && !('planillaEstaciones' in parsed) && !('actividad' in parsed))
     ) {
       return {
@@ -66,6 +73,7 @@ function parsearDatosJson(raw: string | null): DatosBorradorJson {
         datosCampo: parsed.datosCampo as FormularioCampo | undefined,
         configServicio: parsed.configServicio as ConfigServicioBorrador | undefined,
         guardadoPor: parsed.guardadoPor as GuardadoPorBorrador | undefined,
+        pasoActual: leerPasoActual(parsed.pasoActual),
       };
     }
 
@@ -116,6 +124,7 @@ export class BorradorRepository {
       datosCampo,
       configServicio,
       guardadoPor: guardadoPorInfo,
+      pasoActual,
     } = parsearDatosJson(fila.datos_json);
 
     const bloqueo = verificarBloqueoInspeccion({
@@ -133,6 +142,7 @@ export class BorradorRepository {
       servicioTipo: fila.servicio_tipo ?? undefined,
       observaciones: fila.observaciones ?? '',
       configServicio,
+      pasoActual,
       datosDrt,
       datosCampo,
       actualizadoEn: fila.actualizado_en,
@@ -247,6 +257,28 @@ export class BorradorRepository {
         throw new Error(`No se pudo guardar el borrador del servicio ${servicioId}`);
       }
       return this.mapearFilaABorrador(fila);
+    });
+  }
+
+  /**
+   * Recuerda el último paso del acta DRT visitado, para que "Continuar servicio" reabra ahí. No toca `actualizado_en`
+   * ni los datos del formulario; un borrador bloqueado o inexistente no se modifica.
+   */
+  async guardarPasoActual(servicioId: string, paso: number, usuarioId?: string): Promise<void> {
+    const propietario = usuarioId ?? '';
+    await this.getDb().withExclusiveTransactionAsync(async (tx) => {
+      const fila = await tx.getFirstAsync<FilaBorradorDb>(
+        `SELECT * FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`,
+        [servicioId, propietario],
+      );
+      if (!fila || this.mapearFilaABorrador(fila).bloqueada) return;
+      const combinado = parsearDatosJson(fila.datos_json);
+      if (combinado.pasoActual === paso) return;
+      combinado.pasoActual = paso;
+      await tx.runAsync(
+        `UPDATE borradores_inspeccion SET datos_json = ? WHERE servicio_id = ? AND usuario_id = ?;`,
+        [JSON.stringify(combinado), servicioId, propietario],
+      );
     });
   }
 

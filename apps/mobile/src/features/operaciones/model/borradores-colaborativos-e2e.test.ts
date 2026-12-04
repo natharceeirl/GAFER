@@ -32,6 +32,15 @@ import {
   formatearDetalleBorrador,
 } from './trabajo-colaborativo';
 
+// Los avisos de diagnóstico de envío (lote rechazado, servicio sin enviar) son esperados aquí: no ensucian la salida.
+const advertencias = vi.hoisted(() => ({ spy: null as null | { mockRestore: () => void } }));
+beforeEach(() => {
+  advertencias.spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  advertencias.spy?.mockRestore();
+});
+
 describe('E2E: Borradores y Trabajo Colaborativo Multi-Técnico (§8.2, GAF-37)', () => {
   let dbDispositivo1: SqliteDatabasePort;
   let repo1: BorradorRepository;
