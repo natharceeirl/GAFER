@@ -677,7 +677,7 @@ export class BorradorRepository {
       aggregateType: string;
       priority: 'CRITICAL' | 'HIGH' | 'NORMAL' | 'LOW';
     }>,
-    seccionCerrada: 'datosDrt' | 'datosCampo',
+    seccionesCerradas: 'datosDrt' | 'datosCampo' | readonly ('datosDrt' | 'datosCampo')[],
     datosCierre?: CerrarInspeccion,
   ): Promise<void> {
     await this.getDb().withExclusiveTransactionAsync(async (tx) => {
@@ -701,7 +701,7 @@ export class BorradorRepository {
         [servicioId, usuarioId],
       );
       const restante = parsearDatosJson(fila?.datos_json ?? null);
-      delete restante[seccionCerrada];
+      for (const seccion of [seccionesCerradas].flat()) delete restante[seccion];
 
       const quedanSeccionesAbiertas = restante.datosDrt !== undefined || restante.datosCampo !== undefined;
       // Sin secciones abiertas el servicio queda listo para cerrarse en el servidor cuando se envíe todo lo demás.
@@ -886,31 +886,24 @@ export class BorradorRepository {
       payload: cerrado as unknown as Record<string, unknown>,
     });
 
-    await this.getDb().withExclusiveTransactionAsync(async (tx) => {
-      const outbox = new OutboxQueue(tx);
-      for (const opEst of operacionesEstaciones) {
-        await outbox.encolar(opEst, {
-          deviceId,
+    // Estaciones, acta, formulario y cierre del servicio en una sola transacción (como al finalizar una sola sección):
+    // sin el cierre pendiente el servidor dejaba la inspección en BORRADOR y el servicio volvía a ofrecerse en la agenda.
+    await this.encolarYQuitarBorrador(
+      cerrado.servicioId,
+      usuarioId,
+      deviceId,
+      [
+        ...operacionesEstaciones.map((op) => ({
+          operacion: op,
           aggregateType: 'ESTACION_CONTROL',
-          priority: 'NORMAL',
-        });
-      }
-      await outbox.encolar(opDrt, {
-        deviceId,
-        aggregateType: 'SERVICIO_DRT',
-        priority: 'HIGH',
-      });
-      await outbox.encolar(opCampo, {
-        deviceId,
-        aggregateType: 'INSPECCION_CAMPO',
-        priority: 'HIGH',
-      });
-
-      await tx.runAsync(
-        `DELETE FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`,
-        [cerrado.servicioId, usuarioId],
-      );
-    });
+          priority: 'NORMAL' as const,
+        })),
+        { operacion: opDrt, aggregateType: 'SERVICIO_DRT', priority: 'HIGH' as const },
+        { operacion: opCampo, aggregateType: 'INSPECCION_CAMPO', priority: 'HIGH' as const },
+      ],
+      ['datosDrt', 'datosCampo'],
+      aCerrarInspeccionPayload(cerrado),
+    );
 
     return {
       operationIdCampo,

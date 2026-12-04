@@ -177,6 +177,76 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     expect(recuperado?.datosCampo?.equipos).toContain(EQUIPOS_CATALOGO_SEMILLA[0].id);
   });
 
+  it('finalizar el servicio unificado (acta DRT + campo) deja el cierre pendiente y conserva la posición de las estaciones', async () => {
+    const servicioId = 'c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e7f';
+    const usuarioId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const plano = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const f: FormularioCampo = crearFormularioCampo({
+      cliente: { id: 'c1', razonSocial: 'LAIVE S.A.' },
+      sede: { id: 'p1', nombre: 'PLANTA_ATE' },
+      servicio: {
+        id: servicioId,
+        tipo: 'DESRATIZACION',
+        tipoServicio: 'DRT',
+        insumosAutorizados: [
+          { insumoId: INSUMOS_CATALOGO_SEMILLA[0].id, nombreComercial: INSUMOS_CATALOGO_SEMILLA[0].nombreComercial, dosisReferencial: '1 bloque' },
+        ],
+        equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[0].id],
+      },
+      tecnicoNombre: 'Rosa Agárate',
+    });
+    f.equipos = [EQUIPOS_CATALOGO_SEMILLA[0].id];
+    Object.assign(f.insumos[0], { aplicado: true, lote: 'L-1', vencimiento: '2027-05-20', cantidad: '2', unidad: 'g', zonas: 'Perímetro' });
+    f.metodos = ['Cebado'] as never;
+    f.estadoGeneral = 'Bueno' as never;
+    f.nivelInfestacion = 'Bajo' as never;
+    f.responsableNoDisponible = true;
+    const acta = {
+      servicioId,
+      clienteRazonSocial: 'LAIVE S.A.',
+      sedeDireccion: 'Planta Ate',
+      fecha: '2026-11-03',
+      areaTratadaM2: 100,
+      horaInicio: '09:00',
+      horaTermino: '10:00',
+      actividad: 'INSTALACION',
+      tipoCebo: 'BLOQUE_10G',
+      cebosInstalados: 1,
+      cebosConsumidos: 0,
+      cebosRepuestos: 0,
+      tipoTrampa: 'NINGUNA',
+      trampasInstaladas: 0,
+      trampasActivadas: 0,
+      roedoresDetectados: [],
+      resultadosRecomendaciones: 'Instalación.',
+      observacionesCliente: '',
+      firmas: {
+        personalResponsableNombre: 'Rosa Agárate',
+        personalResponsableCargo: 'Técnica',
+        clienteConformidadNombre: 'Jorge',
+        clienteConformidadCargo: 'Jefe',
+        fecha: '2026-11-03',
+        responsableNoDisponible: true,
+        motivoNoDisponible: 'Ausente',
+      },
+      planillaEstaciones: [
+        { numero: 1, estado: 'SIN_ACTIVIDAD', esInstalacion: true, planoId: plano, posicionEnImagen: { x: 0.25, y: 0.75 } },
+      ],
+      fotos: [],
+    } as unknown as ActaServicioDrt;
+    await repo.guardarUnificado(f, acta, { usuarioId } as never);
+
+    await repo.finalizarYEncolarUnificado(f, acta, usuarioId, undefined, { encolarEstacionesIndividuales: true });
+
+    const envios = new EnviosServicioRepository(await inicializarBaseDeDatos());
+    expect(await envios.listarCierresPendientes()).toContain(servicioId);
+    expect(await repo.obtenerPorServicioId(servicioId, usuarioId)).toBeNull();
+    const outbox = new OutboxQueue();
+    await outbox.inicializar();
+    const estacion = outbox.obtenerPendientes().find((p) => p.operacion.tipo === 'REGISTRO_ESTACION');
+    expect(estacion?.operacion.payload).toMatchObject({ planoId: plano, posicionEnImagen: { x: 0.25, y: 0.75 } });
+  });
+
   it('finaliza el servicio DRT y encola la operacion en sync_outbox durablemente (GAF-103)', async () => {
     const acta: ActaServicioDrt = {
       servicioId: 'b2c3d4e5-f6a7-8b9c-0d1e-2f3a4b5c6d7e',
