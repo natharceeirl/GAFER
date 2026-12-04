@@ -5,6 +5,7 @@ import { PerforatedDivider } from '../../../shared/ui/molecules/PerforatedDivide
 import { EstadoBadge } from '../components/EstadoBadge';
 import { useDocumentosLista } from '../api/use-documentos';
 import { CargandoDocumentos, ErrorLecturaDocumentos } from '../components/EstadoConsultaDocumentos';
+import { etiquetaTipoDocumento } from '../model/documento-mapper';
 import './bandeja-aprobacion-page.css';
 
 const FILTROS: Array<{ id: 'TODOS' | EstadoDocumento; etiqueta: string }> = [
@@ -71,7 +72,7 @@ export function BandejaAprobacionPage({ onAbrirDocumento, filtroInicial = 'TODOS
                   <span className="bandeja-fila__cliente">
                     {d.cliente} <span className="bandeja-fila__proyecto">· {d.proyecto}</span>
                   </span>
-                  <span className="bandeja-fila__tipo">{d.tipo}</span>
+                  <span className="bandeja-fila__tipo">{etiquetaTipoDocumento(d.tipo)}</span>
                   <EstadoBadge estado={d.estado} />
                   <span className="bandeja-fila__fecha tabular">{d.fecha}</span>
                 </button>

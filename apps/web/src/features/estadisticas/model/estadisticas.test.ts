@@ -85,6 +85,16 @@ describe('agruparAlertas (GAF-69)', () => {
 });
 
 describe('enlaceDeAlerta (GAF-69)', () => {
+  it('un vencimiento con certificado emitido lleva al certificado; sin él, a la ficha del cliente', () => {
+    const certificadoId = '77777777-7777-4777-8777-777777777777';
+    const servicioId = '22222222-2222-4222-8222-222222222222';
+    const vencimiento = (extra: { certificadoId?: string | null }) =>
+      alerta({ categoria: 'CERTIFICADO_POR_VENCER', entidad: { tipo: 'CLIENTE', clienteId: CLIENTE, codigoCorto: 'KAPPA', servicioId, ...extra } });
+    expect(enlaceDeAlerta(vencimiento({ certificadoId }))).toEqual({ tipo: 'certificado', documentoId: certificadoId });
+    expect(enlaceDeAlerta(vencimiento({ certificadoId: null }))).toEqual({ tipo: 'cliente', clienteId: CLIENTE });
+    expect(enlaceDeAlerta(vencimiento({}))).toEqual({ tipo: 'cliente', clienteId: CLIENTE });
+  });
+
   it('lleva al documento, al mapa de la sede o a la ficha del cliente', () => {
     const documentoId = '33333333-3333-4333-8333-333333333333';
     expect(

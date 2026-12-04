@@ -65,16 +65,21 @@ export function agruparAlertas(alertas: readonly Alerta[]) {
 
 export type EnlaceAlerta =
   | { tipo: 'documento'; documentoId: string }
+  | { tipo: 'certificado'; documentoId: string }
   | { tipo: 'mapa'; clienteId: string; proyectoId: string }
   | { tipo: 'cliente'; clienteId: string }
   | { tipo: 'inventario' };
 
-/** A dónde lleva cada alerta: al documento, al mapa de la sede de la estación, al inventario o a la ficha del cliente. */
+/**
+ * A dónde lleva cada alerta: al documento, al mapa de la sede de la estación, al inventario, al certificado emitido (un
+ * vencimiento de certificado que lo tiene) o a la ficha del cliente.
+ */
 export function enlaceDeAlerta(alerta: Alerta): EnlaceAlerta {
   const e = alerta.entidad;
   if (e.tipo === 'DOCUMENTO') return { tipo: 'documento', documentoId: e.documentoId };
   if (e.tipo === 'ESTACION') return { tipo: 'mapa', clienteId: e.clienteId, proyectoId: e.proyectoId };
   if (e.tipo === 'INSUMO') return { tipo: 'inventario' };
+  if (e.certificadoId) return { tipo: 'certificado', documentoId: e.certificadoId };
   return { tipo: 'cliente', clienteId: e.clienteId };
 }
 

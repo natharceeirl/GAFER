@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   detalleDeApi,
   etiquetaPdf,
+  etiquetaTipoDocumento,
   filaDeApi,
+  puedeEmitirCertificado,
   puedeGestionarPdf,
   puedeReabrirDocumento,
   type DocumentoDetalleApi,
@@ -148,5 +150,34 @@ describe('versiones anteriores del PDF (GAF-51)', () => {
     expect(puedeReabrirDocumento('ADMINISTRADOR', 'ENVIADO_A_REVISION', generado)).toBe(false);
     expect(puedeReabrirDocumento('ADMINISTRADOR', 'APROBADO', { ...generado, estado: 'PENDIENTE' })).toBe(false);
     expect(puedeReabrirDocumento('ADMINISTRADOR', 'APROBADO', { ...generado, estado: 'GENERANDO' })).toBe(false);
+  });
+});
+
+describe('certificado de saneamiento', () => {
+  const detalle: DocumentoDetalleApi = {
+    ...resumen,
+    transiciones: [],
+    pdf: { estado: null, generadoAt: null, error: null },
+  };
+  const certificado = { requerido: true, emitible: true, motivoNoEmitible: null, emitido: null };
+
+  it('el detalle trae el certificado del informe y los datos del certificado; sin ellos, null', () => {
+    expect(detalleDeApi({ ...detalle, certificado }).certificado).toEqual(certificado);
+    expect(detalleDeApi(detalle).certificado).toBeNull();
+    expect(detalleDeApi(detalle).datosCertificado).toBeNull();
+  });
+
+  it('etiqueta legible de cada tipo de documento', () => {
+    expect(etiquetaTipoDocumento('INFORME')).toBe('Informe');
+    expect(etiquetaTipoDocumento('REPORTE')).toBe('Reporte');
+    expect(etiquetaTipoDocumento('CERTIFICADO')).toBe('Certificado');
+  });
+
+  it('solo Administrador y Supervisor emiten, y solo si el API dice que es emitible', () => {
+    expect(puedeEmitirCertificado('SUPERVISOR', certificado)).toBe(true);
+    expect(puedeEmitirCertificado('ADMINISTRADOR', certificado)).toBe(true);
+    expect(puedeEmitirCertificado('TECNICO_OPERADOR', certificado)).toBe(false);
+    expect(puedeEmitirCertificado('SUPERVISOR', { ...certificado, emitible: false })).toBe(false);
+    expect(puedeEmitirCertificado('SUPERVISOR', null)).toBe(false);
   });
 });

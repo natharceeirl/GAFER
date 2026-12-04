@@ -4,6 +4,7 @@ import {
   crearReporteRoedores,
   descargarPdf,
   descargarPdfVersion,
+  emitirCertificado,
   listarDocumentos,
   obtenerDocumento,
   reabrirDocumento,
@@ -80,6 +81,15 @@ export function useCrearReporteRoedores() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (datos: CrearReporteRoedores) => crearReporteRoedores(datos),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: documentosKeys.todos }),
+  });
+}
+
+/** Emite el certificado de saneamiento del informe; el informe y la bandeja se refrescan con él. */
+export function useEmitirCertificado() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (informeId: string) => emitirCertificado(informeId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: documentosKeys.todos }),
   });
 }

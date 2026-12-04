@@ -18,8 +18,10 @@ import { DialogoObservacion, type TextosDialogoMotivo } from '../components/Dial
 import { VersionesPdfSeccion } from '../components/VersionesPdfSeccion';
 import { EvidenciasSeccion } from '../components/EvidenciasSeccion';
 import { PdfDocumentoSeccion } from '../components/PdfDocumentoSeccion';
+import { CertificadoSeccion } from '../components/CertificadoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
 import {
+  etiquetaTipoDocumento,
   puedeGenerarPdf,
   puedeGestionarPdf,
   puedeMarcarEnviado,
@@ -35,6 +37,8 @@ interface DocumentoDetailPageProps {
   onVolver: () => void;
   /** Entrega el PDF descargado al navegador; se reemplaza en las pruebas. */
   guardarArchivo?: (blob: Blob, nombre: string) => void;
+  /** Abre otro documento (el certificado de un informe y viceversa). */
+  onAbrirDocumento?: (id: string) => void;
 }
 
 type Accion = 'aprobar' | 'observar' | 'enviar' | 'reabrir';
@@ -55,7 +59,7 @@ const fechaHora = (iso: string) => new Date(iso).toLocaleString('es-PE');
  * cliente (aprobado con PDF emitido). Observar exige motivo y devuelve el documento al técnico (GAF-48). Solo el
  * Administrador modifica un aprobado: lo reabre con motivo y el PDF emitido queda como versión anterior (GAF-51).
  */
-export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guardarArchivoNavegador }: DocumentoDetailPageProps) {
+export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guardarArchivoNavegador, onAbrirDocumento }: DocumentoDetailPageProps) {
   const consulta = useDocumento(id);
   const transicionar = useTransicionarDocumento();
   const solicitarPdf = useSolicitarPdf();
@@ -94,7 +98,7 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
     );
   }
 
-  const { fila: doc, historial, pdf, versionesPdf, evidencias } = consulta.data;
+  const { fila: doc, historial, pdf, versionesPdf, evidencias, certificado, datosCertificado } = consulta.data;
   // GAF-39: el PDF aprobado es inmutable; con fotos o firmas pendientes el API rechaza la aprobación (409).
   const conPendientes = evidencias.pendientes > 0;
   const gestionaPdf = puedeGestionarPdf(rol);
@@ -178,7 +182,7 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
 
   return (
     <div className="documento-page">
-      <TicketHeader code={doc.codigo} title={`${doc.cliente} · ${doc.proyecto}`} meta={`${doc.tipo} · ${doc.fecha}`} action={volver} />
+      <TicketHeader code={doc.codigo} title={`${doc.cliente} · ${doc.proyecto}`} meta={`${etiquetaTipoDocumento(doc.tipo)} · ${doc.fecha}`} action={volver} />
 
       <div className="documento-page__body">
         <div className="documento-estado-actual">
@@ -226,7 +230,7 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
             </div>
             <div>
               <dt>Tipo</dt>
-              <dd>{doc.tipo}</dd>
+              <dd>{etiquetaTipoDocumento(doc.tipo)}</dd>
             </div>
             <div>
               <dt>Fecha</dt>
@@ -234,6 +238,15 @@ export function DocumentoDetailPage({ id, rol, onVolver, guardarArchivo = guarda
             </div>
           </dl>
         </section>
+
+        <CertificadoSeccion
+          documentoId={id}
+          tipo={doc.tipo}
+          rol={rol}
+          certificado={certificado}
+          datosCertificado={datosCertificado}
+          onAbrirDocumento={onAbrirDocumento}
+        />
 
         <section className="documento-seccion" aria-labelledby="historial-titulo">
           <h2 id="historial-titulo">Historial</h2>
