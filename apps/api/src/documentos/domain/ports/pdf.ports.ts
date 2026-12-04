@@ -13,6 +13,11 @@ export interface EmpresaPdf {
   telefono: string | null;
   /** Resolución sanitaria vigente (configuración del sistema). Ausente o `null` = no configurada: el PDF lo marca. */
   resolucionSanitaria?: string | null;
+  /**
+   * Logo propio (PNG/JPEG) configurado en `configuracion_sistema.parametros.empresa.logo`, como data URL o clave de
+   * almacenamiento. Ausente o `null` = no configurado: el worker usa el logo de GAFER que trae empaquetado.
+   */
+  logo?: Buffer | null;
 }
 
 /**
