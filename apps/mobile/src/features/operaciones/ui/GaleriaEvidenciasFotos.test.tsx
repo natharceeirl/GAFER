@@ -63,6 +63,7 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
       actorId: TECNICO_UUID,
       archivosRepo,
       capturador,
+      marcador: { marcar: async (foto) => foto },
     });
 
     await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
@@ -315,5 +316,71 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
     } finally {
       reiniciarFilesystemPorDefecto();
     }
+  });
+
+  it('marca la foto con sede y tipo de servicio antes de guardarla (B6) y guarda solo la marcada', async () => {
+    const original = new Uint8Array([0xff, 0xd8, 0x01, 0xff, 0xd9]);
+    const marcada = new Uint8Array([0xff, 0xd8, 0x02, 0x02, 0x02, 0xff, 0xd9]);
+    const marcar = vi.fn(async (foto: { nombre: string }) => ({
+      ...foto,
+      uri: 'file:///x.jpg',
+      mimeType: 'image/jpeg',
+      buffer: marcada,
+    }));
+    const capturador: CapturadorFotosPort = {
+      capturarDesdeCamara: vi.fn(async () => ({
+        uri: 'file:///camera/a.jpg',
+        nombre: 'a.jpg',
+        mimeType: 'image/jpeg',
+        buffer: original,
+        origen: 'CAMARA' as const,
+      })),
+      seleccionarDeGaleria: vi.fn(async () => null),
+    };
+    const onFotosChange = vi.fn<(fotos: FotoEvidenciaDrt[]) => void>();
+    testRuntime.render(GaleriaEvidenciasFotos, {
+      inspectionId: SERVICIO_UUID,
+      fotos: [],
+      onFotosChange,
+      archivosRepo,
+      capturador,
+      sedeNombre: 'Planta Norte',
+      tipoServicioNombre: 'Desratización',
+      marcador: { marcar },
+    });
+    await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
+
+    expect(marcar).toHaveBeenCalledTimes(1);
+    const args = marcar.mock.calls[0] as unknown as [unknown, string, { sedeNombre: string; tipoServicioNombre: string }];
+    expect(args[1]).toBe('CAMARA');
+    expect(args[2]).toMatchObject({ sedeNombre: 'Planta Norte', tipoServicioNombre: 'Desratización' });
+    const guardada = onFotosChange.mock.calls[0][0][0];
+    expect(guardada.tamanoBytes).toBe(marcada.byteLength);
+    expect(await fs.leerBytes(guardada.rutaLocalRelativa)).toEqual(marcada);
+  });
+
+  it('si la marca falla guarda la foto original sin bloquear al técnico (B6)', async () => {
+    const original = new Uint8Array([0xff, 0xd8, 0x01, 0xff, 0xd9]);
+    const capturador: CapturadorFotosPort = {
+      capturarDesdeCamara: vi.fn(async () => ({
+        uri: 'file:///camera/a.jpg',
+        nombre: 'a.jpg',
+        mimeType: 'image/jpeg',
+        buffer: original,
+      })),
+      seleccionarDeGaleria: vi.fn(async () => null),
+    };
+    const onFotosChange = vi.fn<(fotos: FotoEvidenciaDrt[]) => void>();
+    testRuntime.render(GaleriaEvidenciasFotos, {
+      inspectionId: SERVICIO_UUID,
+      fotos: [],
+      onFotosChange,
+      archivosRepo,
+      capturador,
+      marcador: { marcar: async () => Promise.reject(new Error('skia roto')) },
+    });
+    await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
+    const guardada = onFotosChange.mock.calls[0][0][0];
+    expect(await fs.leerBytes(guardada.rutaLocalRelativa)).toEqual(original);
   });
 });

@@ -15,11 +15,13 @@ export const Image = host('SkiaImage');
 export const useImage = (uri: string | null | undefined) =>
   uri ? { width: () => 1000, height: () => 500 } : null;
 
+export const ImageFormat = { JPEG: 3, PNG: 4, WEBP: 6 };
+
 export const PaintStyle = { Fill: 0, Stroke: 1 };
 
 const crearPaint = () => {
   const p: Record<string, unknown> = {};
-  for (const m of ['setStyle', 'setAntiAlias', 'setStrokeWidth']) p[m] = () => undefined;
+  for (const m of ['setStyle', 'setAntiAlias', 'setStrokeWidth', 'setAlphaf']) p[m] = () => undefined;
   p.setColor = (c: unknown) => {
     p.color = c;
   };
@@ -59,12 +61,55 @@ export const Skia = {
   Path: { Make: crearPath },
   PathBuilder: { Make: crearPathBuilder },
   XYWHRect: (x: number, y: number, width: number, height: number) => ({ x, y, width, height }),
+  Data: {
+    fromBytes: (bytes: Uint8Array) => ({ bytes }),
+    fromURI: async (uri: string) => ({ uri }),
+  },
+  Image: {
+    MakeImageFromEncoded: () =>
+      offscreen.imagenDecodificada ? { width: () => offscreen.ancho, height: () => offscreen.alto } : null,
+  },
+  Surface: {
+    MakeOffscreen: (ancho: number, alto: number) => {
+      const operaciones: OperacionDibujo[] = [];
+      const reg = (tipo: OperacionDibujo['tipo'], args: unknown[], p: unknown) => {
+        const pp = p as { color?: string; estilo?: number } | undefined;
+        operaciones.push({ tipo, args, color: pp?.color, estilo: pp?.estilo });
+      };
+      const estado = { ancho, alto, operaciones, calidad: undefined as number | undefined };
+      offscreen.ultimaSuperficie = estado;
+      const canvas = {
+        drawImageRect: (...a: unknown[]) => reg('imagen', a, undefined),
+        drawRect: (...a: unknown[]) => reg('rect', a, a[1]),
+        drawText: (...a: unknown[]) => reg('texto', a, a[3]),
+      };
+      return {
+        getCanvas: () => canvas,
+        flush: () => undefined,
+        makeImageSnapshot: () => ({
+          encodeToBytes: (_fmt: number, calidad: number) => {
+            estado.calidad = calidad;
+            return new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+          },
+        }),
+      };
+    },
+  },
 };
 
 export const matchFont = () => ({ measureText: (t: string) => ({ width: t.length * 8 }) });
 
+/** Estado del render offscreen simulado: lo que se dibujó en la última superficie y los bytes JPEG devueltos. */
+export const offscreen = {
+  imagenDecodificada: true as boolean,
+  ancho: 4000,
+  alto: 3000,
+  ultimaSuperficie: null as null | { ancho: number; alto: number; operaciones: OperacionDibujo[]; calidad?: number },
+};
+
+
 export interface OperacionDibujo {
-  tipo: 'circulo' | 'rect' | 'texto' | 'ruta';
+  tipo: 'circulo' | 'rect' | 'texto' | 'ruta' | 'imagen';
   args: unknown[];
   /** Color de la pintura con que se dibujó (el último argumento de cada operación). */
   color?: string;

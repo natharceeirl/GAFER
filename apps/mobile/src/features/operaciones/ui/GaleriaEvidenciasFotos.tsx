@@ -14,6 +14,7 @@ import { fuente } from '../../../shared/theme/tipografia';
 import { obtenerFilesystem } from '../../../shared/storage/filesystem';
 import { bytesABase64 } from '../../../shared/utils/base64';
 import { ArchivosLocalRepository } from '../model/archivos-local.repository';
+import { marcarFotoSegura, type MarcadorFotoPort } from '../model/marca-agua';
 import { validarTamanoC15 } from '../model/fotos-compresion';
 import {
   CapturadorFotosPort,
@@ -28,6 +29,11 @@ export interface GaleriaEvidenciasFotosProps {
   actorId?: string;
   archivosRepo?: ArchivosLocalRepository;
   capturador?: CapturadorFotosPort;
+  /** Texto de la marca de agua (B6): sede y tipo de servicio. */
+  sedeNombre?: string;
+  tipoServicioNombre?: string;
+  /** Doble de pruebas del render de la marca (por defecto Skia). */
+  marcador?: MarcadorFotoPort;
   /** Cuando es true, impide capturar, recuperar o eliminar fotos (modo solo lectura). */
   soloLectura?: boolean;
 }
@@ -39,6 +45,9 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
   actorId,
   archivosRepo,
   capturador,
+  sedeNombre = '',
+  tipoServicioNombre = '',
+  marcador,
   soloLectura = false,
 }) => {
   const [procesando, setProcesando] = useState(false);
@@ -89,7 +98,14 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
   };
 
   const procesarFotoCapturada = useCallback(
-    async (capturada: FotoCapturada) => {
+    async (capturadaOriginal: FotoCapturada) => {
+      // Marca de agua en el teléfono antes de guardar; si falla se conserva la foto sin marca.
+      const capturada = await marcarFotoSegura(
+        capturadaOriginal,
+        capturadaOriginal.origen ?? 'CAMARA',
+        { sedeNombre, tipoServicioNombre },
+        marcador,
+      );
       const indice = fotosRef.current.length + 1;
       const nombreFinal = capturada.nombre || `Evidencia_${indice}.jpg`;
 
@@ -116,7 +132,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
 
       onFotosChange([...fotosRef.current, nuevaFoto]);
     },
-    [actorId, inspectionId, onFotosChange, repo],
+    [actorId, inspectionId, marcador, onFotosChange, repo, sedeNombre, tipoServicioNombre],
   );
 
   // Recuperar captura pendiente en Android si MainActivity fue destruida al usar cámara (§13.1.1)
@@ -199,7 +215,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
         <View style={{ flex: 1 }}>
           <Text style={styles.titulo}>Fotos de evidencia</Text>
           <Text style={styles.subtitulo}>
-            Cada foto se reduce a 1 MB como máximo.
+            Cada foto lleva fecha, hora y sede, y se reduce a 1 MB como máximo.
           </Text>
         </View>
         <View style={styles.grupoBotonesCaptura}>

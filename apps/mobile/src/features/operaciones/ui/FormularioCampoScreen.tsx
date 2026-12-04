@@ -21,6 +21,7 @@ import {
   ActaServicioDrtSchema,
   CatalogoTexto,
   EspecieRoedorDrt,
+  NOMBRES_TIPO_SERVICIO,
   OperacionSyncSchema,
 } from '@gafer/contracts';
 import { useAuthStore } from '../../auth/model/use-auth-store';
@@ -1912,6 +1913,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               actorId={usuario?.id}
               archivosRepo={repoArchivos}
               capturador={capturadorFotos}
+              sedeNombre={formulario.proyectoNombre}
+              tipoServicioNombre={NOMBRES_TIPO_SERVICIO[formulario.tipoServicio] ?? formulario.tipoServicio}
               soloLectura={finalizado || !formulario.servicioId.trim()}
               onFotosChange={(fotosActualizadas) => cambiar('fotos', fotosActualizadas)}
             />
