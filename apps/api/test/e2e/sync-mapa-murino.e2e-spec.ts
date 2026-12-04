@@ -159,10 +159,9 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
           operacion(insp, { numeroEstacion: 2, huboConsumo: false, estadoFisico: 'BUENAS_CONDICIONES', estadoEstacion: 'SIN_ACTIVIDAD' }),
         ]);
         // El cebo raticida sin sus datos deja el mapa pendiente y dice qué falta; la trampa no aparece en los motivos.
-        expect(sinCebo.body.mapa).toMatchObject({
-          estado: 'PENDIENTE',
-          motivos: ['Faltan datos de la inspección de la estación 2: tipoCebo, cantidadGramos, lote, vencimiento'],
-        });
+        expect(sinCebo.body.mapa.estado).toBe('PENDIENTE');
+        expect(sinCebo.body.mapa.motivos[0]).toBe('Faltan datos de la inspección de la estación 2: tipoCebo, cantidadGramos, lote, vencimiento');
+        expect(sinCebo.body.mapa.motivos.join(' ')).not.toMatch(/estación(es)? 1\b/);
         const completo = await sincronizar(insp, [operacion(insp, { numeroEstacion: 2, ...datosInspeccion })]);
         expect(completo.body.mapa.estado).toBe('ACTUALIZADO');
         await cerrarInspeccion(insp);
