@@ -20,7 +20,7 @@ import {
   historialReciente,
   siguientePendiente,
 } from '../../../model/recorrido-estaciones';
-import type { AccionesEstacion, CeboVisitaEnTarjeta, PlanoOpcion } from '../EstacionCard';
+import type { AccionesEstacion, CeboVisitaEnTarjeta } from '../EstacionCard';
 import { OPCIONES_CEBO } from '../pasos/constantes';
 import { BarraRecorrido, type AvancePlano, type ModoRecorrido, type VistaRecorrido } from './BarraRecorrido';
 import { LeyendaMapaModal } from './LeyendaMapaModal';
@@ -62,8 +62,6 @@ export interface RecorridoEstacionesProps {
   vecinas: { anterior: number | null; siguiente: number | null };
   faltantesPorEstacion: ReadonlyMap<number, number>;
   mensajesEstacionActiva: readonly string[];
-  planos: readonly PlanoOpcion[];
-  planosDesactualizados: boolean;
   mapa?: MapaRecorridoDeps;
   accionesEstacion: AccionesEstacion;
   /** Cebo de la visita: las estaciones de cebo lo muestran colapsado. */
@@ -101,8 +99,6 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   vecinas,
   faltantesPorEstacion,
   mensajesEstacionActiva,
-  planos,
-  planosDesactualizados,
   mapa,
   accionesEstacion,
   ceboVisita,
@@ -343,10 +339,33 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     if (siguiente !== null) seleccionar(siguiente);
   }, [estacionSeleccionada, seleccionar]);
 
+  // Cambiar de planta no cambia la vista: desde la Lista se sigue en la Lista con la otra planta.
   const cambiarPlano = useCallback((id: string) => {
     setPlanoElegido(id);
-    setVistaElegida('plano');
   }, []);
+
+  // Con planos, "+ N" lleva al plano en Editar (la estación nace ubicada al tocar); sin planos crea la estación sin plano.
+  const agregarDesdeLista = useCallback(() => {
+    if (vivo.current.mapa && vivo.current.mapa.planos.length > 0) {
+      setVistaElegida('plano');
+      setModoElegido('editar');
+      return;
+    }
+    onAgregarEstacion();
+  }, [onAgregarEstacion]);
+
+  // Lista por planta: solo las del plano activo; las que no tienen plano (o con uno inexistente) van aparte.
+  const { enPlanoActivo, sinPlanoAsignado } = useMemo(() => {
+    if (!hayPlanos) return { enPlanoActivo: estaciones, sinPlanoAsignado: [] as readonly ItemEstacionPlanilla[] };
+    const ids = new Set(planosMapa.map((p) => p.id));
+    return {
+      enPlanoActivo: estaciones.filter((e) => (e as EstacionMapa).planoId === planoId),
+      sinPlanoAsignado: estaciones.filter((e) => {
+        const id = (e as EstacionMapa).planoId;
+        return !id || !ids.has(id);
+      }),
+    };
+  }, [hayPlanos, estaciones, planosMapa, planoId]);
 
   const crearPlano = useCallback(
     async (nombre: string, origen: OrigenImagenPlano) => {
@@ -386,7 +405,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   if (modo === 'editar') {
     ayuda = sinUbicarEnPlano && estActiva
       ? `Toque para ubicar la estación ${estActiva.numero}`
-      : `Toque para crear la estación ${siguienteNumeroLibre(estaciones as readonly EstacionMapa[], servidor) ?? ''} · arrastre para mover`;
+      : `Toque para crear la estación ${siguienteNumeroLibre(estaciones as readonly EstacionMapa[], servidor) ?? ''} · arrastre para mover · mantenga pulsado para retirar`;
   }
 
   const cuerpoMapa =
@@ -414,12 +433,14 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       />
     ) : (
       <ListaRecorrido
-        estaciones={estaciones}
+        estaciones={enPlanoActivo}
+        sinPlano={sinPlanoAsignado}
         seleccionada={estacionSeleccionada}
         bloqueada={bloqueada}
         siguienteNumero={siguienteNumeroLibre(estaciones as readonly EstacionMapa[], servidor)}
+        agregaEnPlano={hayPlanos}
         onSeleccionar={seleccionar}
-        onAgregar={onAgregarEstacion}
+        onAgregar={agregarDesdeLista}
       />
     );
 
@@ -451,8 +472,6 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       faltantes={estActiva ? (faltantesPorEstacion.get(estActiva.numero) ?? 0) : 0}
       mensajes={mensajesEstacionActiva}
       opcionesCebo={OPCIONES_CEBO}
-      planos={planos}
-      planosDesactualizados={planosDesactualizados}
       acciones={accionesEstacion}
       ceboVisita={ceboEnPanel}
       historial={historial}
@@ -532,8 +551,8 @@ const estilos = StyleSheet.create({
   zonaMapaLlena: { flex: 1 },
   zonaFranja: { flexGrow: 0, flexShrink: 0, maxHeight: 48 },
   zonaPanel: { flex: 45 },
-  zonaMapaFranja: { flex: 38 },
-  zonaPanelAmplia: { flex: 62 },
+  zonaMapaFranja: { flex: 30 },
+  zonaPanelAmplia: { flex: 70 },
   zonaListaChica: { flex: 30 },
   zonaPanelGrande: { flex: 70 },
 });

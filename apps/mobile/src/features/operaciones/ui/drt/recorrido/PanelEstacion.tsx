@@ -20,7 +20,7 @@ import {
 import type { EstacionMapa } from '../../../model/mapa-estaciones';
 import { estacionRevisada, type EntradaHistorial } from '../../../model/recorrido-estaciones';
 import { CampoDecimal } from '../CampoDecimal';
-import type { AccionesEstacion, CeboVisitaEnTarjeta, PlanoOpcion } from '../EstacionCard';
+import type { AccionesEstacion, CeboVisitaEnTarjeta } from '../EstacionCard';
 
 /** Texto mínimo de campo (sp) y alturas táctiles: 48 dp en lo secundario, 56 dp en lo principal. */
 export const TEXTO_CAMPO = 16;
@@ -38,8 +38,6 @@ export interface PanelEstacionProps {
   /** Lo que falta (solo después de intentar finalizar). */
   mensajes: readonly string[];
   opcionesCebo: readonly OpcionChip<TipoCeboDrt>[];
-  planos: readonly PlanoOpcion[];
-  planosDesactualizados: boolean;
   acciones: AccionesEstacion;
   ceboVisita?: CeboVisitaEnTarjeta;
   /** Últimas inspecciones de la estación (del mapa de la visita anterior); vacío si no hay datos. */
@@ -179,8 +177,6 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   faltantes,
   mensajes,
   opcionesCebo,
-  planos,
-  planosDesactualizados,
   acciones,
   ceboVisita,
   historial,
@@ -371,6 +367,17 @@ export const PanelEstacion = React.memo(function PanelEstacion({
             Estación retirada en esta visita.
           </Text>
         ) : null}
+        {est.retirada && !bloqueada ? (
+          <Pressable
+            testID={`deshacer-retiro-${n}`}
+            onPress={() => acciones.cambiarDato(n, 'retirada', false)}
+            accessibilityRole="button"
+            accessibilityLabel="Deshacer retiro de la estación"
+            style={({ pressed }) => [estilos.botonSecundario, pressed ? estilos.presionado : null]}
+          >
+            <Text style={estilos.botonSecundarioTexto}>Deshacer retiro</Text>
+          </Pressable>
+        ) : null}
         {sinUbicarEnPlano ? (
           <Text testID={`aviso-sin-ubicar-${n}`} style={estilos.aviso}>
             Esta estación aún no tiene lugar en el plano. Use «Editar plano» y toque el plano para ubicarla.
@@ -503,7 +510,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
             <Icono nombre={masAbierto ? 'desplegar' : 'siguiente'} />
             <Text style={estilos.botonMasTexto}>Más</Text>
           </View>
-          <Text style={estilos.botonMasPista}>observaciones, dispositivo, cebo, retirar</Text>
+          <Text style={estilos.botonMasPista}>observaciones, dispositivo, cebo</Text>
         </Pressable>
 
         {masAbierto ? (
@@ -640,48 +647,6 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                 </Text>
               </View>
             ) : null}
-
-            {planos.length > 0 ? (
-              <View>
-                <Etiqueta texto={`Plano${planosDesactualizados ? ' (lista guardada, sin conexión)' : ''}`} />
-                <View style={estilos.fila} accessibilityRole="radiogroup" accessibilityLabel="Plano de la estación">
-                  {planos.map((p) => (
-                    <Opcion
-                      key={p.id}
-                      testID={`chip-estacion-plano-${n}-${p.id}`}
-                      etiqueta={p.nombre}
-                      seleccionada={est.planoId === p.id}
-                      deshabilitada={bloqueada}
-                      crece={false}
-                      // Elegir de nuevo el mismo plano lo quita: la estación puede quedar sin plano.
-                      onPress={() => acciones.cambiarPlano(est, est.planoId === p.id ? undefined : p.id)}
-                    />
-                  ))}
-                </View>
-              </View>
-            ) : null}
-
-            <Pressable
-              testID={`toggle-estacion-retirada-${n}`}
-              disabled={bloqueada}
-              onPress={() => acciones.cambiarDato(n, 'retirada', !est.retirada)}
-              accessibilityRole="checkbox"
-              accessibilityLabel="Estación retirada en esta visita"
-              accessibilityState={{ checked: !!est.retirada, disabled: bloqueada }}
-              style={({ pressed }) => [
-                estilos.retirada,
-                est.retirada ? estilos.retiradaActiva : null,
-                pressed ? estilos.presionado : null,
-                bloqueada ? estilos.inactivo : null,
-              ]}
-            >
-              <View style={estiloFilaIcono}>
-                {est.retirada ? <Icono nombre="confirmar" color={TOKENS.sobreColor} /> : null}
-                <Text style={[estilos.retiradaTexto, est.retirada ? estilos.retiradaTextoActivo : null]}>
-                  {est.retirada ? 'Estación retirada en esta visita' : 'Marcar como retirada'}
-                </Text>
-              </View>
-            </Pressable>
           </View>
         ) : null}
       </ScrollView>
@@ -802,19 +767,6 @@ const estilos = StyleSheet.create({
     backgroundColor: TOKENS.infoInk,
   },
   botonSecundarioTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.info, textAlign: 'center' },
-  retirada: {
-    minHeight: ALTO_TOQUE,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: TOKENS.esp.lg,
-    borderRadius: TOKENS.radius,
-    borderWidth: 1.5,
-    borderColor: TOKENS.ruleStrong,
-    backgroundColor: TOKENS.panelRaised,
-  },
-  retiradaActiva: { backgroundColor: TOKENS.naranja, borderColor: TOKENS.naranja },
-  retiradaTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
-  retiradaTextoActivo: { color: TOKENS.sobreColor },
   // Barra fina de 48 dp en total (con el borde superior): el botón de texto va a la derecha.
   pie: {
     height: ALTO_TOQUE,

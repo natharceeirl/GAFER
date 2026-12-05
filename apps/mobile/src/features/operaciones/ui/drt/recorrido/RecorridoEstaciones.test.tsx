@@ -90,8 +90,6 @@ function props(extra: Partial<RecorridoEstacionesProps> = {}, estaciones: Estaci
     vecinas: { anterior: null, siguiente: null },
     faltantesPorEstacion: new Map(),
     mensajesEstacionActiva: [],
-    planos: [{ id: PLANO, nombre: 'Almacén' }],
-    planosDesactualizados: false,
     mapa: {
       planos: [planoServidor],
       datos: datosDe(),
@@ -270,17 +268,17 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.getByTestId('boton-siguiente-pendiente')).toBeDefined();
     });
 
-    it('celular, Plano: ampliar la ficha la lleva a 62 % (plano 38 %), se mantiene al cambiar de estación y se reinicia al cambiar de vista', () => {
+    it('celular, Plano: ampliar la ficha la lleva a 70 % (plano 30 %), se mantiene al cambiar de estación y se reinicia al cambiar de vista', () => {
       rnTools.setWindowDimensions(411, 914);
       const { p } = props({}, [pendiente(1), pendiente(2)]);
       testRuntime.render(RecorridoEstaciones, p);
       expect(testRuntime.getByTestId('boton-ampliar-ficha').props.accessibilityLabel).toBe('Ampliar ficha');
       presionar('boton-ampliar-ficha');
-      expect(ESTILO('recorrido-zona-panel').flex).toBe(62);
-      expect(ESTILO('recorrido-zona-mapa').flex).toBe(38);
+      expect(ESTILO('recorrido-zona-panel').flex).toBe(70);
+      expect(ESTILO('recorrido-zona-mapa').flex).toBe(30);
       expect(testRuntime.getByTestId('boton-ampliar-ficha').props.accessibilityLabel).toBe('Reducir ficha');
       presionar('boton-estacion-siguiente');
-      expect(ESTILO('recorrido-zona-panel').flex).toBe(62);
+      expect(ESTILO('recorrido-zona-panel').flex).toBe(70);
       presionar('boton-ampliar-ficha');
       expect(ESTILO('recorrido-zona-panel').flex).toBe(45);
       presionar('boton-ampliar-ficha');
@@ -404,7 +402,7 @@ describe('Recorrido de estaciones', () => {
       entrarEditar();
       expect(testRuntime.queryByTestId('recorrido-zona-panel')).toBeNull();
       expect((testRuntime.getByTestId('recorrido-zona-mapa').props.style as { flex: number }).flex).toBe(1);
-      expect(texto('mapa-ayuda-editar')).toBe('Toque para crear la estación 3 · arrastre para mover');
+      expect(texto('mapa-ayuda-editar')).toBe('Toque para crear la estación 3 · arrastre para mover · mantenga pulsado para retirar');
       expect(testRuntime.getByTestId('mapa-ayuda-editar').props.numberOfLines).toBe(1);
     });
 
@@ -721,7 +719,21 @@ describe('Recorrido de estaciones', () => {
       presionar('boton-mas-estacion');
       expect(testRuntime.queryByTestId('mas-estacion-1')).not.toBeNull();
       expect(testRuntime.queryByTestId('input-observacion-estacion-1')).not.toBeNull();
-      expect(testRuntime.queryByTestId('toggle-estacion-retirada-1')).not.toBeNull();
+      expect(testRuntime.queryByTestId('toggle-estacion-retirada-1')).toBeNull();
+      expect(testRuntime.queryByTestId(`chip-estacion-plano-1-${PLANO}`)).toBeNull();
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('boton-mas-estacion'))).toContain('observaciones, dispositivo, cebo');
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('boton-mas-estacion'))).not.toContain('retirar');
+    });
+
+    it('una estación retirada muestra el aviso y "Deshacer retiro" la reactiva; sin retiro no hay botón', () => {
+      const { p, acciones } = props({}, [pendiente(1, { retirada: true })]);
+      testRuntime.render(RecorridoEstaciones, p);
+      expect(testRuntime.queryByTestId('aviso-retirada-1')).not.toBeNull();
+      presionar('deshacer-retiro-1');
+      expect(acciones.cambiarDato).toHaveBeenCalledWith(1, 'retirada', false);
+      testRuntime.unmount();
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
+      expect(testRuntime.queryByTestId('deshacer-retiro-1')).toBeNull();
     });
 
     it('sin acceso o extraviada piden el motivo a la vista, sin abrir "Más"', () => {
@@ -931,6 +943,59 @@ describe('Recorrido de estaciones', () => {
       expect(flex('recorrido-zona-mapa')).toBe(30);
       expect(flex('recorrido-zona-panel')).toBe(70);
       expect(testRuntime.queryByTestId('boton-ampliar-ficha')).toBeNull();
+    });
+
+    describe('con varios planos', () => {
+      const OTRO = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+      const otro: PlanoMapa = { ...planoServidor, id: OTRO, nombre: 'Patio' };
+      const dosPlanos = (estaciones: EstacionMapa[], extra: Partial<RecorridoEstacionesProps> = {}) => {
+        const r = props({ estacionSeleccionada: null, ...extra }, estaciones);
+        return { ...r, p: { ...r.p, mapa: { ...r.p.mapa!, planos: [planoServidor, otro] } } };
+      };
+      const estaciones = () => [
+        revisada(1, { planoId: PLANO } as Partial<EstacionMapa>),
+        revisada(2, { planoId: OTRO } as Partial<EstacionMapa>),
+        pendiente(3),
+        pendiente(4, { planoId: 'no-existe' } as Partial<EstacionMapa>),
+      ];
+
+      it('la Lista muestra solo las del plano activo y aparte "Sin plano asignado (N)"', () => {
+        const { p } = dosPlanos(estaciones());
+        testRuntime.render(RecorridoEstaciones, p);
+        presionar('boton-vista');
+        expect(testRuntime.queryByTestId('tile-estacion-1')).not.toBeNull();
+        expect(testRuntime.queryByTestId('tile-estacion-2')).toBeNull();
+        expect(texto('seccion-sin-plano')).toContain('Sin plano asignado (2)');
+        expect(texto('seccion-sin-plano')).toContain('Elija una y use Editar plano para ubicarla');
+        expect(testRuntime.queryByTestId('tile-estacion-3')).not.toBeNull();
+        expect(testRuntime.queryByTestId('tile-estacion-4')).not.toBeNull();
+        expect(texto('recorrido-avance')).toBe('2/4');
+        expect(texto('recorrido-plano-activo')).toContain('1/1');
+      });
+
+      it('cambiar de planta en la Lista no sale de la Lista', () => {
+        const { p } = dosPlanos(estaciones());
+        testRuntime.render(RecorridoEstaciones, p);
+        presionar('boton-vista');
+        presionar('recorrido-plano-activo');
+        presionar(`mapa-plano-${OTRO}`);
+        expect(testRuntime.queryByTestId('lista-recorrido')).not.toBeNull();
+        expect(testRuntime.queryByTestId('mapa-visor')).toBeNull();
+        expect(testRuntime.queryByTestId('tile-estacion-2')).not.toBeNull();
+        expect(testRuntime.queryByTestId('tile-estacion-1')).toBeNull();
+      });
+
+      it('"+ N" con plano pasa a Plano en Editar sin crear la estación', () => {
+        const { p } = dosPlanos([revisada(1, { planoId: PLANO } as Partial<EstacionMapa>)]);
+        testRuntime.render(RecorridoEstaciones, p);
+        presionar('boton-vista');
+        expect(testRuntime.getByTestId('boton-agregar-estacion').props.accessibilityLabel).toBe('Agregar la estación 3 en el plano');
+        presionar('boton-agregar-estacion');
+        expect(testRuntime.queryByTestId('mapa-visor')).not.toBeNull();
+        expect(testRuntime.queryByTestId('barra-editando')).not.toBeNull();
+        expect(p.onAgregarEstacion).not.toHaveBeenCalled();
+        expect(p.mapa!.onCrearEstacion).not.toHaveBeenCalled();
+      });
     });
 
     it('el técnico puede elegir Lista aunque haya planos, y volver al Plano', () => {

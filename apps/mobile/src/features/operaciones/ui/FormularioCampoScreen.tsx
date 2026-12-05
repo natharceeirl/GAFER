@@ -387,7 +387,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       cache: new PlanosCacheRepository(),
     };
   }, [esDrt, fuentePlanos, proyectoIdEfectivo, token]);
-  const { planos: planosServidor, desactualizados: planosDesactualizados } = usePlanosProyecto(
+  const { planos: planosServidor } = usePlanosProyecto(
     esDrt ? proyectoIdEfectivo : undefined,
     fuentePlanosEfectiva,
   );
@@ -398,10 +398,6 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [esDrt, proyectoIdEfectivo, depsMapaProp, fuentePlanos, token]);
   const mapaMurino = useMapaMurino(esDrt ? proyectoIdEfectivo : undefined, planosServidor, depsMapa);
-  const planos = useMemo(
-    () => (depsMapa ? mapaMurino.planos.map((p) => ({ id: p.id, nombre: p.nombre })) : planosServidor),
-    [depsMapa, mapaMurino.planos, planosServidor],
-  );
 
   const estaBloqueada = Boolean(borrador?.bloqueada) || Boolean(acta.cerradaEnRevision) || finalizado;
   const estaBloqueadaRef = useRef(estaBloqueada);
@@ -1897,8 +1893,6 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             vecinas={estacionesUi.vecinas}
             faltantesPorEstacion={estacionesUi.faltantesPorEstacion}
             mensajesEstacionActiva={estacionesUi.mensajesEstacionActiva}
-            planos={planos}
-            planosDesactualizados={planosDesactualizados}
             mapa={
               depsMapa
                 ? {

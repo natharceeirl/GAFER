@@ -61,10 +61,14 @@ const ChipEstacion = React.memo(function ChipEstacion({ numero, clave, seleccion
 
 export interface ListaRecorridoProps {
   estaciones: readonly ItemEstacionPlanilla[];
+  /** Estaciones sin plano asignado (solo si la sede tiene planos); van en una sección aparte. */
+  sinPlano?: readonly ItemEstacionPlanilla[];
   seleccionada: number | null;
   bloqueada: boolean;
   /** Número que tendrá la estación nueva; null si ya no caben más. */
   siguienteNumero: number | null;
+  /** "+ N" lleva al plano (la estación nace ubicada) en vez de crearla sin plano. */
+  agregaEnPlano?: boolean;
   onSeleccionar: (numero: number) => void;
   onAgregar: () => void;
 }
@@ -72,9 +76,11 @@ export interface ListaRecorridoProps {
 /** Vista Lista: cuadrícula de chips por número, coloreados por estado, terminada en la baldosa "+ N" que crea la siguiente estación. */
 export const ListaRecorrido: React.FC<ListaRecorridoProps> = ({
   estaciones,
+  sinPlano = [],
   seleccionada,
   bloqueada,
   siguienteNumero,
+  agregaEnPlano = false,
   onSeleccionar,
   onAgregar,
 }) => (
@@ -88,7 +94,7 @@ export const ListaRecorrido: React.FC<ListaRecorridoProps> = ({
           testID="boton-agregar-estacion"
           onPress={onAgregar}
           accessibilityRole="button"
-          accessibilityLabel={`Agregar la estación ${siguienteNumero}`}
+          accessibilityLabel={agregaEnPlano ? `Agregar la estación ${siguienteNumero} en el plano` : `Agregar la estación ${siguienteNumero}`}
           style={({ pressed }) => [estilos.chip, estilos.chipAgregar, pressed ? estilos.presionado : null]}
         >
           <Icono nombre="mas" color={TOKENS.marcaInk} />
@@ -96,7 +102,18 @@ export const ListaRecorrido: React.FC<ListaRecorridoProps> = ({
         </Pressable>
       ) : null}
     </View>
-    {estaciones.length > 0 ? (
+    {sinPlano.length > 0 ? (
+      <View testID="seccion-sin-plano" style={estilos.seccion}>
+        <Text style={estilos.tituloSeccion}>Sin plano asignado ({sinPlano.length})</Text>
+        <Text style={estilos.pie}>Elija una y use Editar plano para ubicarla</Text>
+        <View testID="chips-sin-plano" style={estilos.cuadricula}>
+          {sinPlano.map((est) => (
+            <ChipEstacion key={est.numero} numero={est.numero} clave={claveDe(est)} seleccionada={seleccionada === est.numero} onSeleccionar={onSeleccionar} />
+          ))}
+        </View>
+      </View>
+    ) : null}
+    {estaciones.length + sinPlano.length > 0 ? (
       <Text style={estilos.pie}>Gris con borde discontinuo: aún no revisada en esta visita.</Text>
     ) : null}
   </ScrollView>
@@ -120,6 +137,8 @@ const estilos = StyleSheet.create({
   chipSeleccionado: { borderWidth: 5, borderColor: TOKENS.ink },
   numero: { ...fuente('700'), fontSize: 20 },
   marca: { ...fuente('700'), fontSize: TEXTO_CAMPO },
+  seccion: { gap: TOKENS.esp.sm },
+  tituloSeccion: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
   pie: { ...fuente('400'), fontSize: TEXTO_CAMPO, color: TOKENS.inkSoft },
   presionado: { opacity: 0.75 },
   inactivo: { opacity: 0.45 },
