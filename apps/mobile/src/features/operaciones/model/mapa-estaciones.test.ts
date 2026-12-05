@@ -14,6 +14,7 @@ import {
   numeroAlUbicar,
   siguienteNumeroLibre,
   ubicarEstacion,
+  UMBRAL_REUBICACION,
   type EstacionMapa,
 } from './mapa-estaciones';
 
@@ -264,6 +265,26 @@ describe('payload REGISTRO_ESTACION con el mapa', () => {
     const [r] = restaurarCamposMapa(acta.planillaEstaciones, acta.planillaEstaciones);
     expect(construirPayloadEstacionSync(r)).toMatchObject({ planoId: PLANO, posicionEnImagen: { x: 0.25, y: 0.75 } });
     expect(conCamposMapa({ planillaEstaciones: [validada] }, {}).planillaEstaciones).toEqual([validada]);
+  });
+
+  it('restaurarCamposMapa empareja por (plano, número): el mismo número en dos planos no intercambia ids ni posiciones', () => {
+    const enPlano = { ...ubicarEstacion(est(1), PLANO, { x: 0.1, y: 0.2 }, servidor) };
+    const enOtro = { ...est(1), planoId: OTRO_PLANO, estacionId: E2, posicionEnImagen: { x: 0.9, y: 0.8 } };
+    const sinMapa = (e: EstacionMapa) => {
+      const { posicionEnImagen: _p, estacionId: _e, reubicada: _r, ...resto } = e;
+      return resto;
+    };
+    const [r1, r2] = restaurarCamposMapa([sinMapa(enOtro), sinMapa(enPlano)], [enPlano, enOtro]);
+    expect(r1).toMatchObject({ planoId: OTRO_PLANO, estacionId: E2, posicionEnImagen: { x: 0.9, y: 0.8 } });
+    expect(r2).toMatchObject({ planoId: PLANO, estacionId: E1, posicionEnImagen: { x: 0.1, y: 0.2 } });
+  });
+
+  it('ubicarEstacion: un toque tembloroso (bajo el umbral) conserva la posición del servidor y no marca reubicada', () => {
+    const r = ubicarEstacion(est(1), PLANO, { x: 0.2 + UMBRAL_REUBICACION / 2, y: 0.3 }, servidor);
+    expect(r.posicionEnImagen).toEqual({ x: 0.2, y: 0.3 });
+    expect(r.reubicada).toBeUndefined();
+    const lejos = ubicarEstacion(est(1), PLANO, { x: 0.5, y: 0.3 }, servidor);
+    expect(lejos).toMatchObject({ posicionEnImagen: { x: 0.5, y: 0.3 }, reubicada: true });
   });
 
   it('restaurarCamposMapa devuelve a las estaciones validadas lo que el contrato DRT descartó', () => {

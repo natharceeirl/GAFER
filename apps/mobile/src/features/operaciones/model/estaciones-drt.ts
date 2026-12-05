@@ -617,9 +617,10 @@ export function restaurarCamposMapa(
   validadas: readonly ItemEstacionPlanilla[],
   originales: readonly ItemEstacionPlanilla[],
 ): EstacionMapa[] {
-  const porNumero = new Map(originales.map((e) => [e.numero, e as EstacionMapa]));
+  // La identidad de una estación es (plano, número): el mismo número puede existir en dos planos.
+  const porClave = new Map(originales.map((e) => [claveEstacion(e), e as EstacionMapa]));
   return validadas.map((est) => {
-    const o = porNumero.get(est.numero);
+    const o = porClave.get(claveEstacion(est));
     return {
       ...est,
       ...(o?.estacionId ? { estacionId: o.estacionId } : {}),
