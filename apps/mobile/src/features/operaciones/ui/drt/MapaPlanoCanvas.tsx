@@ -251,6 +251,9 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
     distanciaMax: 0,
     inicioMs: 0,
   });
+  // Ciclo táctil: del primer dedo apoyado al último levantado. Vive aparte del gesto porque un `grant` nuevo (al levantar
+  // los dedos de a uno) reinicia el gesto pero no el ciclo: un pellizco soltado dedo por dedo jamás crea una estación.
+  const ciclo = useRef<{ huboMultitactil: boolean; finMultitactilMs: number | null }>({ huboMultitactil: false, finMultitactilMs: null });
   const temporizador = useRef<Temporizador | null>(null);
   const limpiarTemporizador = () => {
     if (temporizador.current) clearTimeout(temporizador.current);
@@ -287,6 +290,18 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
       comenzarArrastre(numero);
     };
 
+    /** Dos o más dedos (por los toques del evento o por el estado del gesto) contaminan el ciclo hasta que no quede ninguno. */
+    const marcarMultitactil = (evt: unknown, estado?: { numberActiveTouches?: number }) => {
+      if (toquesDe(evt).length >= 2 || (estado?.numberActiveTouches ?? 0) >= 2) ciclo.current.huboMultitactil = true;
+    };
+    /** Al soltar: si no queda ningún dedo el ciclo termina y, de haber sido multitáctil, arranca el periodo de gracia. */
+    const cerrarCiclo = (evt: unknown, estado?: { numberActiveTouches?: number }, forzar = false) => {
+      const restantes = Math.max(toquesDe(evt).length, estado?.numberActiveTouches ?? 0);
+      if (restantes > 0 && !forzar) return;
+      if (ciclo.current.huboMultitactil) ciclo.current.finMultitactilMs = Date.now();
+      ciclo.current.huboMultitactil = false;
+    };
+
     const terminar = (confirmar: boolean) => {
       limpiarTemporizador();
       const g = gesto.current;
@@ -307,7 +322,14 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
             !ro &&
             tocaImagen(g.inicio.x, g.inicio.y, v, r) &&
             // Crear o ubicar solo con un toque real: un dedo, breve y quieto (nunca tras un pellizco, un pan o un 2.º dedo).
-            esToqueParaCrear({ maxToques: g.maxToques, distanciaMax: g.distanciaMax, duracionMs: Date.now() - g.inicioMs, hizoOtroGesto: g.movido || g.modo !== 'ninguno' })
+            esToqueParaCrear({
+              maxToques: g.maxToques,
+              distanciaMax: g.distanciaMax,
+              duracionMs: Date.now() - g.inicioMs,
+              hizoOtroGesto: g.movido || g.modo !== 'ninguno',
+              huboMultitactil: ciclo.current.huboMultitactil,
+              msDesdeFinMultitactil: ciclo.current.finMultitactilMs === null ? undefined : Date.now() - ciclo.current.finMultitactilMs,
+            })
           ) vacio(pantallaANormalizado(g.inicio.x, g.inicio.y, v, r));
         }
       }
@@ -323,8 +345,9 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
       onMoveShouldSetPanResponder: () => true,
       // El mapa está dentro de un ScrollView: una vez que el dedo está sobre el plano, el gesto es del plano.
       onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: (evt) => {
+      onPanResponderGrant: (evt, estado) => {
         const g = gesto.current;
+        marcarMultitactil(evt, estado);
         const p = puntoDe(toquesDe(evt)[0]);
         g.modo = 'ninguno';
         g.inicio = p;
@@ -340,13 +363,15 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
         temporizador.current = setTimeout(pulsacionLarga, RETARDO_LARGA_PULSACION_MS);
       },
       // Otro dedo que se apoya durante el gesto (aunque se levante enseguida): ya no es un toque.
-      onPanResponderStart: (evt) => {
+      onPanResponderStart: (evt, estado) => {
         const g = gesto.current;
+        marcarMultitactil(evt, estado);
         g.maxToques = Math.max(g.maxToques, toquesDe(evt).length);
       },
       onPanResponderMove: (evt, estado) => {
         const g = gesto.current;
         const toques = toquesDe(evt);
+        marcarMultitactil(evt, estado);
         g.maxToques = Math.max(g.maxToques, toques.length);
         g.distanciaMax = Math.max(g.distanciaMax, Math.hypot(estado.dx, estado.dy));
         const { rect: r, visor: vs } = vivo.current;
@@ -396,8 +421,15 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
           );
         }
       },
-      onPanResponderRelease: () => terminar(true),
-      onPanResponderTerminate: () => terminar(false),
+      onPanResponderRelease: (evt, estado) => {
+        terminar(true);
+        cerrarCiclo(evt, estado);
+      },
+      // El sistema se llevó el gesto: no se puede seguir el ciclo, así que se cierra (y arranca la gracia si fue multitáctil).
+      onPanResponderTerminate: (evt, estado) => {
+        terminar(false);
+        cerrarCiclo(evt, estado, true);
+      },
     });
     // Los gestos leen todo lo cambiante desde refs: se crean una sola vez.
     // eslint-disable-next-line react-hooks/exhaustive-deps

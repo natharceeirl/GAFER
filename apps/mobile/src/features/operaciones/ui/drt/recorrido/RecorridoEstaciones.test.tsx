@@ -1144,8 +1144,60 @@ describe('Recorrido de estaciones', () => {
       (visorProps().onPanResponderStart as (e: unknown) => void)(dedos([40, 120], [200, 190]));
       soltar();
       expect(p.mapa!.onCrearEstacion).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(400); // pasó el periodo de gracia del gesto multitáctil
       tocarMapa(40, 120);
       expect(p.mapa!.onCrearEstacion).toHaveBeenCalledTimes(1);
+    });
+
+    describe('pellizco soltado dedo por dedo', () => {
+      const liberar = (evt?: unknown, estado?: unknown) => (visorProps().onPanResponderRelease as (e?: unknown, s?: unknown) => void)(evt, estado);
+      const grantConEstado = (e: unknown, n: number) => (visorProps().onPanResponderGrant as (e: unknown, s: unknown) => void)(e, { numberActiveTouches: n });
+
+      it('secuencia real: grant con 2 toques, release parcial, nuevo grant con 1, release final: no crea', () => {
+        const p = montar();
+        grantConEstado(dedos([100, 150], [200, 150]), 2);
+        liberar(dedos([200, 150]), { numberActiveTouches: 1 }); // sale el primer dedo
+        grantConEstado(dedos([200, 150]), 1); // el PanResponder vuelve a conceder con un solo toque
+        liberar(dedos(), { numberActiveTouches: 0 }); // sale el último
+        expect(p.mapa!.onCrearEstacion).not.toHaveBeenCalled();
+        expect(p.mapa!.onUbicar).not.toHaveBeenCalled();
+      });
+
+      it('varios grants dentro del mismo ciclo no lo limpian (3 dedos que salen de a uno)', () => {
+        const p = montar();
+        grantConEstado(dedos([100, 150], [200, 150], [300, 150]), 3);
+        liberar(dedos([200, 150], [300, 150]), { numberActiveTouches: 2 });
+        grantConEstado(dedos([200, 150], [300, 150]), 2);
+        liberar(dedos([300, 150]), { numberActiveTouches: 1 });
+        grantConEstado(dedos([300, 150]), 1);
+        liberar(dedos(), { numberActiveTouches: 0 });
+        expect(p.mapa!.onCrearEstacion).not.toHaveBeenCalled();
+      });
+
+      it('pellizcar, soltar los dos y tocar enseguida (menos de 350 ms) no crea', () => {
+        const p = montar();
+        grant(dedos([100, 150], [200, 150]));
+        liberar(dedos());
+        vi.advanceTimersByTime(300);
+        tocarMapa(40, 120);
+        expect(p.mapa!.onCrearEstacion).not.toHaveBeenCalled();
+      });
+
+      it('tocar pasados 350 ms sí crea', () => {
+        const p = montar();
+        grant(dedos([100, 150], [200, 150]));
+        liberar(dedos());
+        vi.advanceTimersByTime(350);
+        tocarMapa(40, 120);
+        expect(p.mapa!.onCrearEstacion).toHaveBeenCalledTimes(1);
+      });
+
+      it('un toque normal sigue creando y no deja gracia: otro toque seguido también crea', () => {
+        const p = montar();
+        tocarMapa(40, 120);
+        tocarMapa(200, 190);
+        expect(p.mapa!.onCrearEstacion).toHaveBeenCalledTimes(2);
+      });
     });
   });
 

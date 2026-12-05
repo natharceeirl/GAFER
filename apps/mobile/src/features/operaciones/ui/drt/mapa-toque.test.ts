@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { esToqueParaCrear, MAX_DISTANCIA_TOQUE_DP, MAX_DURACION_TOQUE_MS, type ResumenGesto } from './mapa-toque';
+import { esToqueParaCrear, GRACIA_MULTITACTIL_MS, MAX_DISTANCIA_TOQUE_DP, MAX_DURACION_TOQUE_MS, type ResumenGesto } from './mapa-toque';
 
 const toque: ResumenGesto = { maxToques: 1, distanciaMax: 2, duracionMs: 90, hizoOtroGesto: false };
 
@@ -30,5 +30,15 @@ describe('esToqueParaCrear', () => {
 
   it('rechaza un gesto sin dedos registrados', () => {
     expect(esToqueParaCrear({ ...toque, maxToques: 0 })).toBe(false);
+  });
+
+  it('rechaza todo release dentro de un ciclo que tuvo dos o más dedos, aunque el último gesto sea de un dedo', () => {
+    expect(esToqueParaCrear({ ...toque, huboMultitactil: true })).toBe(false);
+  });
+
+  it('rechaza un toque nuevo a menos de 350 ms del fin de un gesto multitáctil y lo acepta después', () => {
+    expect(esToqueParaCrear({ ...toque, huboMultitactil: false, msDesdeFinMultitactil: GRACIA_MULTITACTIL_MS - 1 })).toBe(false);
+    expect(esToqueParaCrear({ ...toque, huboMultitactil: false, msDesdeFinMultitactil: GRACIA_MULTITACTIL_MS })).toBe(true);
+    expect(esToqueParaCrear({ ...toque, msDesdeFinMultitactil: Number.POSITIVE_INFINITY })).toBe(true);
   });
 });
