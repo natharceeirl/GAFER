@@ -1,0 +1,7 @@
+# Proyectos nativos generados por `expo prebuild` (Continuous Native Generation): no se versionan.
+/android/
+/ios/
+
+# Artefactos de build locales
+*.apk
+*.aab
