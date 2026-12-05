@@ -20,7 +20,7 @@ import {
 } from '../model/firma-svg';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
-import { Icono } from '../../../shared/ui';
+import { Icono } from '../../../shared/ui/Icono';
 
 export interface ResultadoFirma {
   firmaBase64: string | null;

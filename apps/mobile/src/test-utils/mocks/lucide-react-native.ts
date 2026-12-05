@@ -11,6 +11,12 @@ const crear =
   (props) => ({ type: 'Icono', props: { ...props, nombre } });
 
 export const Camera = crear('Camera');
+export const CloudAlert = crear('CloudAlert');
+export const CloudCheck = crear('CloudCheck');
+export const CloudUpload = crear('CloudUpload');
+export const Maximize = crear('Maximize');
+export const Images = crear('Images');
+export const Trash2 = crear('Trash2');
 export const Check = crear('Check');
 export const ChevronDown = crear('ChevronDown');
 export const ChevronLeft = crear('ChevronLeft');

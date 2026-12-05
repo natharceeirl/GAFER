@@ -11,6 +11,7 @@ import {
 import { FotoEvidenciaDrt } from '@gafer/contracts';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
+import { Icono, estiloFilaIcono } from '../../../shared/ui/Icono';
 import { obtenerFilesystem } from '../../../shared/storage/filesystem';
 import { bytesABase64 } from '../../../shared/utils/base64';
 import { ArchivosLocalRepository } from '../model/archivos-local.repository';
@@ -227,9 +228,12 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Tomar foto con la cámara"
           >
-            <Text style={styles.textoBotonCapturar}>
-              {procesando ? 'Procesando...' : 'Tomar foto'}
-            </Text>
+            <View style={estiloFilaIcono}>
+              <Icono nombre="camara" color={TOKENS.sobreColor} />
+              <Text style={styles.textoBotonCapturar}>
+                {procesando ? 'Procesando...' : 'Tomar foto'}
+              </Text>
+            </View>
           </TouchableOpacity>
           <TouchableOpacity
             testID="boton-seleccionar-galeria"
@@ -239,7 +243,10 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Elegir foto de la galería"
           >
-            <Text style={styles.textoBotonGaleria}>Galería</Text>
+            <View style={estiloFilaIcono}>
+              <Icono nombre="galeria" color={TOKENS.ink} />
+              <Text style={styles.textoBotonGaleria}>Galería</Text>
+            </View>
           </TouchableOpacity>
         </View>
       </View>
@@ -335,7 +342,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
                   accessibilityRole="button"
                   accessibilityLabel={`Eliminar foto ${idx + 1}`}
                 >
-                  <Text style={styles.textoEliminar}>✕</Text>
+                  <Icono nombre="eliminar" color={TOKENS.rojo} />
                 </TouchableOpacity>
               </View>
             );
@@ -595,10 +602,5 @@ const styles = StyleSheet.create({
     backgroundColor: TOKENS.rojoInk,
     borderWidth: 1,
     borderColor: TOKENS.rojo,
-  },
-  textoEliminar: {
-    color: TOKENS.rojo,
-    fontSize: TOKENS.fs.destacado,
-    ...fuente('900'),
   },
 });

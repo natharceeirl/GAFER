@@ -5,6 +5,7 @@ import { Canvas, Circle, Group, Image as SkiaImage, Path, Picture, Rect, Skia, u
 import type { SharedValue } from 'react-native-reanimated';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
+import { Icono, estiloFilaIcono, type NombreIcono } from '../../../../shared/ui';
 import type { MarcadorMapa } from '../../model/mapa-estaciones';
 import {
   ajustarImagen,
@@ -433,11 +434,11 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
         </Canvas>
       </View>
       <View style={llenar ? styles.controlesFlotantes : styles.controles} pointerEvents="box-none">
-        {[
-          { id: 'mapa-zoom-mas', etiqueta: 'Acercar el plano', icono: '＋', iconoCompacto: '+', accion: () => zoomBoton(1.4), centrar: false },
-          { id: 'mapa-zoom-menos', etiqueta: 'Alejar el plano', icono: '－', iconoCompacto: '−', accion: () => zoomBoton(1 / 1.4), centrar: false },
-          { id: 'mapa-centrar', etiqueta: 'Centrar el plano', icono: 'Centrar', iconoCompacto: '⤢', accion: () => aplicarVista(VISTA_INICIAL), centrar: true },
-        ].map((b) => (
+        {([
+          { id: 'mapa-zoom-mas', etiqueta: 'Acercar el plano', icono: 'mas', texto: null, accion: () => zoomBoton(1.4), centrar: false },
+          { id: 'mapa-zoom-menos', etiqueta: 'Alejar el plano', icono: 'menos', texto: null, accion: () => zoomBoton(1 / 1.4), centrar: false },
+          { id: 'mapa-centrar', etiqueta: 'Centrar el plano', icono: 'centrar', texto: 'Centrar', accion: () => aplicarVista(VISTA_INICIAL), centrar: true },
+        ] satisfies readonly { id: string; etiqueta: string; icono: NombreIcono; texto: string | null; accion: () => void; centrar: boolean }[]).map((b) => (
           <Pressable
             key={b.id}
             testID={b.id}
@@ -446,7 +447,14 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
             style={llenar ? styles.botonIcono : [styles.botonControl, b.centrar ? styles.botonCentrar : null]}
             onPress={b.accion}
           >
-            <Text style={llenar ? styles.textoIcono : styles.textoControl}>{llenar ? b.iconoCompacto : b.icono}</Text>
+            {llenar || b.texto === null ? (
+              <Icono nombre={b.icono} tamano="lg" />
+            ) : (
+              <View style={estiloFilaIcono}>
+                <Icono nombre={b.icono} />
+                <Text style={styles.textoControl}>{b.texto}</Text>
+              </View>
+            )}
           </Pressable>
         ))}
       </View>
@@ -487,7 +495,6 @@ const styles = StyleSheet.create({
     borderColor: TOKENS.ruleStrong,
     borderRadius: TOKENS.radiusSm,
   },
-  textoIcono: { fontSize: 24, color: TOKENS.ink, ...fuente('800') },
   controles: { flexDirection: 'row', gap: TOKENS.esp.sm, marginTop: TOKENS.esp.sm },
   botonControl: {
     minHeight: TOKENS.toque,

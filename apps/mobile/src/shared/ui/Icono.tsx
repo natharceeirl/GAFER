@@ -7,6 +7,12 @@ import {
   ChevronRight,
   ChevronUp,
   CircleCheck,
+  CloudAlert,
+  CloudCheck,
+  CloudUpload,
+  Images,
+  Maximize,
+  Trash2,
   CircleDot,
   Circle,
   Info,
@@ -48,6 +54,12 @@ export const ICONOS = {
   casillaMarcada: SquareCheck,
   triangulo: Triangle,
   camara: Camera,
+  centrar: Maximize,
+  galeria: Images,
+  eliminar: Trash2,
+  envioOk: CloudCheck,
+  envioPendiente: CloudUpload,
+  envioError: CloudAlert,
 } as const satisfies Record<string, LucideIcon>;
 
 export type NombreIcono = keyof typeof ICONOS;

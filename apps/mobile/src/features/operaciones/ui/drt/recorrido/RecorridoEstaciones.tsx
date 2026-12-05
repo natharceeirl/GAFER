@@ -78,7 +78,7 @@ export interface RecorridoEstacionesProps {
   onSeleccionarEstacion: (numero: number) => void;
   /** Celular, Inspeccionar: tocar un vacío del plano deja el recorrido sin estación elegida (el plano toma todo el alto). */
   onDeseleccionarEstacion?: () => void;
-  /** Sin pendientes, "Continuar a Resultados ›" avanza al paso siguiente del formulario. */
+  /** Sin pendientes, "Continuar a Resultados" avanza al paso siguiente del formulario. */
   onContinuar?: () => void;
   /** Agrega la siguiente estación sin ubicarla (vista Lista). */
   onAgregarEstacion: () => void;
@@ -433,7 +433,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     );
 
   // Celular, sin estación elegida: el plano usa todo el alto. Sin estaciones en la vista Plano el panel desaparece
-  // (el mensaje vive sobre el plano); con estaciones queda una franja con "Siguiente pendiente ›".
+  // (el mensaje vive sobre el plano); con estaciones queda una franja con "Siguiente pendiente".
   const franja = !tablet && estActiva === null && estaciones.length > 0;
   // En Editar (celular) el plano llena todo el alto aunque haya una estación elegida: se crea una tras otra sin panel.
   const panelOculto = !tablet && vista === 'plano' && ((estActiva === null && estaciones.length === 0) || modo === 'editar');
@@ -460,7 +460,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       franja={franja}
       textoVacio={
         vista === 'plano'
-          ? 'Aún no hay estaciones. Pase a «✎ Editar plano» y toque el plano para crear la primera.'
+          ? 'Aún no hay estaciones. Pase a «Editar plano» y toque el plano para crear la primera.'
           : 'Aún no hay estaciones. Toque «＋ Agregar estación» para crear la primera.'
       }
       onSeleccionar={seleccionar}

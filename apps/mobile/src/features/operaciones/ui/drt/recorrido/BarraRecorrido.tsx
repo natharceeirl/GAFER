@@ -4,6 +4,7 @@ import type { TipoDispositivoElegible } from '@gafer/contracts';
 import { LEYENDA_TIPO_DISPOSITIVO, TIPOS_DISPOSITIVO } from '@gafer/contracts';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import { fuente } from '../../../../../shared/theme/tipografia';
+import { Icono, estiloFilaIcono, type NombreIcono } from '../../../../../shared/ui';
 import type { PlanoMapa } from '../../../model/mapa-murino.service';
 import { ALTO_TOQUE, TEXTO_CAMPO } from './PanelEstacion';
 
@@ -13,9 +14,21 @@ export type VistaRecorrido = 'plano' | 'lista';
 interface OpcionSegmento<T extends string> {
   valor: T;
   etiqueta: string;
+  /** Ícono decorativo antes de la etiqueta. */
+  icono?: NombreIcono;
   testID: string;
   accesibilidad: string;
   deshabilitada?: boolean;
+}
+
+/** Chip de plano o de tipo: la opción elegida lleva una marca de verificación además del relleno. */
+function EtiquetaChip({ elegido, texto }: { elegido: boolean; texto: string }) {
+  return (
+    <View style={estiloFilaIcono}>
+      {elegido ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.sobreColor} /> : null}
+      <Text style={[estilos.chipPlanoTexto, elegido ? estilos.chipPlanoTextoElegido : null]}>{texto}</Text>
+    </View>
+  );
 }
 
 function Segmentado<T extends string>({
@@ -51,14 +64,17 @@ function Segmentado<T extends string>({
               o.deshabilitada ? estilos.inactivo : null,
             ]}
           >
-            <Text
-              style={[estilos.segmentoTexto, elegido ? estilos.segmentoTextoElegido : null]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.85}
-            >
-              {o.etiqueta}
-            </Text>
+            <View style={estiloFilaIcono}>
+              {o.icono ? <Icono nombre={o.icono} tamano="sm" color={elegido ? TOKENS.sobreColor : TOKENS.ink} /> : null}
+              <Text
+                style={[estilos.segmentoTexto, elegido ? estilos.segmentoTextoElegido : null]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+              >
+                {o.etiqueta}
+              </Text>
+            </View>
           </Pressable>
         );
       })}
@@ -81,7 +97,7 @@ export interface BarraRecorridoProps {
   tipoNuevo: TipoDispositivoElegible;
   /** Se puede crear un plano nuevo (hay conexión con el mapa del proyecto). */
   puedeCrearPlano: boolean;
-  /** Celular con estación elegida en Inspeccionar: una sola fila (avance · plano · ✎ · ⓘ). */
+  /** Celular con estación elegida en Inspeccionar: una sola fila (avance · plano · editar · leyenda). */
   colapsada?: boolean;
   /** "12/30 revisadas" sin el avance por plano (cabe en la fila colapsada). */
   textoAvanceCorto?: string;
@@ -126,7 +142,10 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
         accessibilityLabel="Tomar foto de un plano nuevo"
         style={({ pressed }) => [estilos.chipPlano, pressed ? estilos.presionado : null]}
       >
-        <Text style={estilos.chipPlanoTexto}>＋ Plano</Text>
+        <View style={estiloFilaIcono}>
+          <Icono nombre="mas" tamano="sm" />
+          <Text style={estilos.chipPlanoTexto}>Plano</Text>
+        </View>
       </Pressable>
     ) : null;
   const editando = modo === 'editar' && vista === 'plano' && !bloqueada;
@@ -160,10 +179,12 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
               accessibilityState={{ expanded: varios ? selectorPlanos : undefined }}
               style={({ pressed }) => [estilos.chipPlano, estilos.chipPlanoActivo, pressed ? estilos.presionado : null]}
             >
-              <Text style={estilos.chipPlanoTexto} numberOfLines={1}>
-                {nombreActivo}
-                {varios ? ' ▾' : ''}
-              </Text>
+              <View style={estiloFilaIcono}>
+                <Text style={[estilos.chipPlanoTexto, estilos.textoFlexible]} numberOfLines={1}>
+                  {nombreActivo}
+                </Text>
+                {varios ? <Icono nombre="desplegar" tamano="sm" /> : null}
+              </View>
             </Pressable>
           ) : (
             <View style={estilos.relleno} />
@@ -176,7 +197,7 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
             accessibilityLabel="Cambiar a modo editar plano"
             style={({ pressed }) => [estilos.botonIcono, bloqueada ? estilos.inactivo : null, pressed ? estilos.presionado : null]}
           >
-            <Text style={estilos.botonIconoTexto}>✎</Text>
+            <Icono nombre="editar" tamano="lg" />
           </Pressable>
           <Pressable
             testID="boton-leyenda"
@@ -185,7 +206,7 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
             accessibilityLabel="Abrir la leyenda del mapa"
             style={({ pressed }) => [estilos.botonIcono, pressed ? estilos.presionado : null]}
           >
-            <Text style={estilos.botonIconoTexto}>ⓘ</Text>
+            <Icono nombre="info" tamano="lg" />
           </Pressable>
         </View>
         {varios && selectorPlanos ? (
@@ -205,10 +226,7 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
                   accessibilityState={{ selected: elegido, checked: elegido }}
                   style={({ pressed }) => [estilos.chipPlano, elegido ? estilos.chipPlanoElegido : null, pressed ? estilos.presionado : null]}
                 >
-                  <Text style={[estilos.chipPlanoTexto, elegido ? estilos.chipPlanoTextoElegido : null]}>
-                    {elegido ? '✓ ' : ''}
-                    {p.pendiente ? `${p.nombre} (pendiente)` : p.nombre}
-                  </Text>
+                  <EtiquetaChip elegido={elegido} texto={p.pendiente ? `${p.nombre} (pendiente)` : p.nombre} />
                 </Pressable>
               );
             })}
@@ -250,7 +268,7 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
           accessibilityLabel="Abrir la leyenda del mapa"
           style={({ pressed }) => [estilos.botonIcono, pressed ? estilos.presionado : null]}
         >
-          <Text style={estilos.botonIconoTexto}>ⓘ</Text>
+          <Icono nombre="info" tamano="lg" />
         </Pressable>
       </View>
 
@@ -264,7 +282,8 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
             { valor: 'inspeccionar', etiqueta: 'Inspeccionar', testID: 'modo-inspeccionar', accesibilidad: 'Modo inspeccionar: no se mueve nada' },
             {
               valor: 'editar',
-              etiqueta: compacta ? '✎ Editar' : '✎ Editar plano',
+              etiqueta: compacta ? 'Editar' : 'Editar plano',
+              icono: 'editar',
               testID: 'modo-editar',
               accesibilidad: 'Modo editar plano: crear, mover y retirar estaciones',
               deshabilitada: bloqueada || vista !== 'plano',
@@ -296,10 +315,7 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
                 accessibilityState={{ selected: elegido, checked: elegido }}
                 style={({ pressed }) => [estilos.chipPlano, elegido ? estilos.chipPlanoElegido : null, pressed ? estilos.presionado : null]}
               >
-                <Text style={[estilos.chipPlanoTexto, elegido ? estilos.chipPlanoTextoElegido : null]}>
-                  {elegido ? '✓ ' : ''}
-                  {p.pendiente ? `${p.nombre} (pendiente)` : p.nombre}
-                </Text>
+                <EtiquetaChip elegido={elegido} texto={p.pendiente ? `${p.nombre} (pendiente)` : p.nombre} />
               </Pressable>
             );
           })}
@@ -323,10 +339,7 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
                   accessibilityState={{ selected: elegido, checked: elegido }}
                   style={({ pressed }) => [estilos.chipPlano, elegido ? estilos.chipPlanoElegido : null, pressed ? estilos.presionado : null]}
                 >
-                  <Text style={[estilos.chipPlanoTexto, elegido ? estilos.chipPlanoTextoElegido : null]}>
-                    {elegido ? '✓ ' : ''}
-                    {LEYENDA_TIPO_DISPOSITIVO[t].texto}
-                  </Text>
+                  <EtiquetaChip elegido={elegido} texto={LEYENDA_TIPO_DISPOSITIVO[t].texto} />
                 </Pressable>
               );
             })}
@@ -362,7 +375,7 @@ const estilos = StyleSheet.create({
     borderRadius: TOKENS.radius,
     backgroundColor: TOKENS.panelRaised,
   },
-  botonIconoTexto: { ...fuente('700'), fontSize: 22, color: TOKENS.ink },
+  textoFlexible: { flexShrink: 1 },
   segmentado: {
     flexDirection: 'row',
     borderWidth: 2,

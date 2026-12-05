@@ -2,11 +2,17 @@ import React, { useEffect } from 'react';
 import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
+import { Icono, type NombreIcono } from '../../../shared/ui';
 import { resumirSincronizacion } from '../model/estado-sincronizacion';
 import { useSincronizacionStore } from '../model/use-sincronizacion-store';
 import { useBorradorStore } from '../model/use-borrador-store';
 
-const COLOR_PUNTO = { ok: TOKENS.hoja, espera: TOKENS.amarilloRelleno, error: TOKENS.rojoInk } as const;
+const COLOR_ICONO = { ok: TOKENS.hoja, espera: TOKENS.amarilloRelleno, error: TOKENS.rojoInk } as const;
+const ICONO_TONO: Record<keyof typeof COLOR_ICONO, NombreIcono> = {
+  ok: 'envioOk',
+  espera: 'envioPendiente',
+  error: 'envioError',
+};
 
 /**
  * Barra fija con el estado real de envío (reemplaza el distintivo "OFFLINE" fijo). Va debajo de la cabecera
@@ -43,7 +49,7 @@ export function BarraSincronizacion({ style }: { style?: ViewStyle }) {
       accessibilityLiveRegion="polite"
       accessibilityLabel={`Estado de envío: ${resumen.texto}`}
     >
-      <View style={[styles.punto, { backgroundColor: COLOR_PUNTO[resumen.tono] }]} />
+      <Icono nombre={ICONO_TONO[resumen.tono]} color={COLOR_ICONO[resumen.tono]} />
       <Text style={styles.texto} numberOfLines={2}>
         {resumen.texto}
       </Text>
@@ -60,11 +66,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: TOKENS.esp.lg,
     paddingVertical: TOKENS.esp.sm,
     minHeight: 36,
-  },
-  punto: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
   },
   texto: {
     flex: 1,

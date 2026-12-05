@@ -119,8 +119,9 @@ const presionar = (testID: string) => (testRuntime.getByTestId(testID).props.onP
 const abrirBarra = () => {
   if (testRuntime.queryByTestId('recorrido-avance-toque') && !testRuntime.queryByTestId('modo-inspeccionar')) presionar('recorrido-avance-toque');
 };
-/** Pasa a Editar con el selector completo o con el "✎" de la barra compacta. */
+/** Pasa a Editar con el selector completo o con el ícono de lápiz de la barra compacta. */
 const entrarEditar = () => presionar(testRuntime.queryByTestId('modo-editar') ? 'modo-editar' : 'boton-editar-rapido');
+const iconos = (testID: string) => testRuntime.getIconNames(testRuntime.getByTestId(testID));
 const texto = (testID: string) => testRuntime.getTextContent(testRuntime.getByTestId(testID));
 const descendientes = (n: RenderedNode): RenderedNode[] =>
   n.children.flatMap((c) => (typeof c === 'string' ? [] : [c, ...descendientes(c)]));
@@ -209,11 +210,13 @@ describe('Recorrido de estaciones', () => {
       abrirBarra();
       const leyenda = testRuntime.getByTestId('boton-leyenda');
       expect(leyenda.props.accessibilityLabel).toBe('Abrir la leyenda del mapa');
-      expect(texto('boton-leyenda')).toBe('ⓘ');
+      expect(texto('boton-leyenda')).toBe('');
+      expect(iconos('boton-leyenda')).toEqual(['Info']);
       const st = (typeof leyenda.props.style === 'function' ? (leyenda.props.style as (a: unknown) => unknown[])({ pressed: false }) : leyenda.props.style) as Record<string, unknown>[];
       expect(st.flat().some((x) => x && x.width === 48 && x.height === 48)).toBe(true);
       expect(texto('modo-inspeccionar')).toBe('Inspeccionar');
-      expect(texto('modo-editar')).toBe('✎ Editar');
+      expect(texto('modo-editar')).toBe('Editar');
+      expect(iconos('modo-editar')).toEqual(['Pencil']);
       expect(texto('vista-estaciones-plano')).toBe('Plano');
       expect(texto('vista-estaciones-lista')).toBe('Lista');
     });
@@ -251,13 +254,14 @@ describe('Recorrido de estaciones', () => {
       rnTools.setWindowDimensions(411, 914);
       testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
       const esperado: [string, string, string][] = [
-        ['mapa-zoom-mas', 'Acercar el plano', '+'],
-        ['mapa-zoom-menos', 'Alejar el plano', '−'],
-        ['mapa-centrar', 'Centrar el plano', '⤢'],
+        ['mapa-zoom-mas', 'Acercar el plano', 'Plus'],
+        ['mapa-zoom-menos', 'Alejar el plano', 'Minus'],
+        ['mapa-centrar', 'Centrar el plano', 'Maximize'],
       ];
       for (const [id, etiqueta, icono] of esperado) {
         expect(testRuntime.getByTestId(id).props.accessibilityLabel).toBe(etiqueta);
-        expect(texto(id)).toBe(icono);
+        expect(texto(id)).toBe('');
+        expect(iconos(id)).toEqual([icono]);
         const e = testRuntime.getByTestId(id).props.style as Record<string, unknown>;
         expect(e).toMatchObject({ width: 48, height: 48, backgroundColor: 'rgba(255, 255, 255, 0.85)' });
       }
@@ -278,14 +282,14 @@ describe('Recorrido de estaciones', () => {
   describe('celular: barra del recorrido colapsada con una estación elegida', () => {
     const otroPlano: PlanoMapa = { ...planoServidor, id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', nombre: 'Patio' };
 
-    it('una sola fila: avance, plano activo, ✎ y ⓘ; sin Modo/Vista ni chips de planos', () => {
+    it('una sola fila: avance, plano activo, editar e info; sin Modo/Vista ni chips de planos', () => {
       rnTools.setWindowDimensions(411, 914);
       testRuntime.render(RecorridoEstaciones, props({}, [revisada(1), pendiente(2)]).p);
       expect((testRuntime.getByTestId('barra-recorrido-colapsada').props.style as Record<string, unknown>[]).flat().some((x) => x && (x as { height?: number }).height === 56)).toBe(true);
       expect(texto('recorrido-avance')).toBe('1/2 revisadas');
       expect(texto('recorrido-plano-activo')).toContain('Almacén');
-      expect(texto('boton-editar-rapido')).toBe('✎');
-      expect(texto('boton-leyenda')).toBe('ⓘ');
+      expect(iconos('boton-editar-rapido')).toEqual(['Pencil']);
+      expect(iconos('boton-leyenda')).toEqual(['Info']);
       expect(testRuntime.queryByTestId('modo-inspeccionar')).toBeNull();
       expect(testRuntime.queryByTestId('vista-estaciones-plano')).toBeNull();
       expect(testRuntime.queryByTestId('mapa-nuevo-plano')).toBeNull();
@@ -315,7 +319,7 @@ describe('Recorrido de estaciones', () => {
       expect(texto('recorrido-plano-activo')).toContain('Patio');
     });
 
-    it('✎ pasa a Editar y ⓘ abre la leyenda', () => {
+    it('el lápiz pasa a Editar y la info abre la leyenda', () => {
       rnTools.setWindowDimensions(411, 914);
       testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
       presionar('boton-leyenda');

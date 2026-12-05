@@ -11,7 +11,7 @@ import type {
 import { LEYENDA_TIPO_DISPOSITIVO, TIPOS_DISPOSITIVO } from '@gafer/contracts';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
-import { ChipGroup, Field, OpcionChip, SelectorFecha, StatusBadge } from '../../../../shared/ui';
+import { ChipGroup, Field, OpcionChip, SelectorFecha, StatusBadge, Icono, estiloFilaIcono } from '../../../../shared/ui';
 import { erroresPorCampoEstacion, esTrampa, tipoDispositivoEnPlanilla } from '../../model/estaciones-drt';
 import type { EstacionMapa } from '../../model/mapa-estaciones';
 import { CampoDecimal } from './CampoDecimal';
@@ -394,9 +394,12 @@ export const EstacionCard = React.memo(function EstacionCard({
           bloqueo,
         ]}
       >
-        <Text style={[styles.retiradaTexto, est.retirada ? styles.retiradaTextoActivo : null]}>
-          {est.retirada ? '✓ Estación retirada en esta visita' : 'Marcar como retirada'}
-        </Text>
+        <View style={estiloFilaIcono}>
+          {est.retirada ? <Icono nombre="confirmar" color={TOKENS.sobreColor} /> : null}
+          <Text style={[styles.retiradaTexto, est.retirada ? styles.retiradaTextoActivo : null]}>
+            {est.retirada ? 'Estación retirada en esta visita' : 'Marcar como retirada'}
+          </Text>
+        </View>
       </Pressable>
 
       {pedirObservacion ? (
@@ -427,7 +430,10 @@ export const EstacionCard = React.memo(function EstacionCard({
             anteriorNumero === null ? styles.bloqueado : null,
           ]}
         >
-          <Text style={styles.botonNavTexto} numberOfLines={2}>‹ Estación anterior</Text>
+          <View style={estiloFilaIcono}>
+            <Icono nombre="anterior" />
+            <Text style={styles.botonNavTexto} numberOfLines={2}>Estación anterior</Text>
+          </View>
         </Pressable>
         <Pressable
           testID="boton-estacion-siguiente"
@@ -442,7 +448,10 @@ export const EstacionCard = React.memo(function EstacionCard({
             siguienteNumero === null ? styles.bloqueado : null,
           ]}
         >
-          <Text style={styles.botonNavTexto} numberOfLines={2}>Estación siguiente ›</Text>
+          <View style={estiloFilaIcono}>
+            <Text style={styles.botonNavTexto} numberOfLines={2}>Estación siguiente</Text>
+            <Icono nombre="siguiente" />
+          </View>
         </Pressable>
       </View>
     </View>

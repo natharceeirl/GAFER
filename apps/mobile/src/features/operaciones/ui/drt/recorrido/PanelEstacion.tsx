@@ -10,7 +10,7 @@ import type {
 import { LEYENDA_ESTADO_VISITA, LEYENDA_TIPO_DISPOSITIVO, TIPOS_DISPOSITIVO } from '@gafer/contracts';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import { fuente } from '../../../../../shared/theme/tipografia';
-import { SelectorFecha, type OpcionChip } from '../../../../../shared/ui';
+import { Icono, SelectorFecha, estiloFilaIcono, type OpcionChip } from '../../../../../shared/ui';
 import {
   erroresPorCampoEstacion,
   esTrampa,
@@ -52,7 +52,7 @@ export interface PanelEstacionProps {
   actualPendiente: boolean;
   /** Texto cuando no hay ninguna estación (lista vacía). */
   textoVacio: string;
-  /** Sin estación elegida: solo la franja con "Siguiente pendiente ›" (celular, plano a pantalla completa). */
+  /** Sin estación elegida: solo la franja con "Siguiente pendiente" (celular, plano a pantalla completa). */
   franja?: boolean;
   onSeleccionar: (numero: number) => void;
   onRegistrarEstado: (numero: number, estado: EstadoEstacionPlanilla) => void;
@@ -99,7 +99,7 @@ interface OpcionProps {
   enDosColumnas?: boolean;
 }
 
-/** Opción grande de una fila (estado, porcentaje, estado físico): relleno y "✓" al elegirla, no solo color. */
+/** Opción grande de una fila (estado, porcentaje, estado físico): relleno y marca de verificación al elegirla, no solo color. */
 const Opcion: React.FC<OpcionProps> = ({
   testID,
   etiqueta,
@@ -128,14 +128,16 @@ const Opcion: React.FC<OpcionProps> = ({
       deshabilitada ? estilos.inactivo : null,
     ]}
   >
-    <Text
-      style={[estilos.opcionTexto, { color: seleccionada ? color.texto : TOKENS.ink }]}
-      numberOfLines={2}
-      ellipsizeMode="clip"
-    >
-      {seleccionada ? '✓ ' : ''}
-      {etiqueta}
-    </Text>
+    <View style={estiloFilaIcono}>
+      {seleccionada ? <Icono nombre="confirmar" tamano="sm" color={color.texto} /> : null}
+      <Text
+        style={[estilos.opcionTexto, estilos.textoFlexible, { color: seleccionada ? color.texto : TOKENS.ink }]}
+        numberOfLines={2}
+        ellipsizeMode="clip"
+      >
+        {etiqueta}
+      </Text>
+    </View>
   </Pressable>
 );
 
@@ -209,9 +211,16 @@ export const PanelEstacion = React.memo(function PanelEstacion({
           pressed ? estilos.presionado : null,
         ]}
       >
-        <Text style={[estilos.botonSiguienteTexto, pendientes === 0 && !continuar ? estilos.botonSiguienteListoTexto : null]}>
-          {pendientes > 0 ? 'Siguiente pendiente ›' : actualPendiente ? 'Es la última pendiente' : continuar ? 'Continuar a Resultados ›' : 'Todas revisadas ✓'}
-        </Text>
+        <View style={estiloFilaIcono}>
+          <Text style={[estilos.botonSiguienteTexto, pendientes === 0 && !continuar ? estilos.botonSiguienteListoTexto : null]}>
+            {pendientes > 0 ? 'Siguiente pendiente' : actualPendiente ? 'Es la última pendiente' : continuar ? 'Continuar a Resultados' : 'Todas revisadas'}
+          </Text>
+          {pendientes > 0 || continuar ? (
+            <Icono nombre="siguiente" color={TOKENS.marcaInk} />
+          ) : !actualPendiente ? (
+            <Icono nombre="confirmar" color={TOKENS.ink} />
+          ) : null}
+        </View>
       </Pressable>
     </View>
   );
@@ -283,7 +292,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
               vecinas.anterior === null ? estilos.inactivo : null,
             ]}
           >
-            <Text style={estilos.flechaTexto}>‹</Text>
+            <Icono nombre="anterior" tamano="lg" />
           </Pressable>
           <View style={estilos.tituloCaja}>
             <Text style={estilos.titulo} accessibilityRole="header" numberOfLines={2}>
@@ -306,7 +315,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
               vecinas.siguiente === null ? estilos.inactivo : null,
             ]}
           >
-            <Text style={estilos.flechaTexto}>›</Text>
+            <Icono nombre="siguiente" tamano="lg" />
           </Pressable>
         </View>
 
@@ -323,7 +332,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
         ) : null}
         {sinUbicarEnPlano ? (
           <Text testID={`aviso-sin-ubicar-${n}`} style={estilos.aviso}>
-            Esta estación aún no tiene lugar en el plano. Use «✎ Editar plano» y toque el plano para ubicarla.
+            Esta estación aún no tiene lugar en el plano. Use «Editar plano» y toque el plano para ubicarla.
           </Text>
         ) : null}
 
@@ -381,7 +390,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                 accessibilityState={{ disabled: bloqueada || repuesto <= 0 }}
                 style={({ pressed }) => [estilos.stepperBoton, pressed ? estilos.presionado : null, bloqueada || repuesto <= 0 ? estilos.inactivo : null]}
               >
-                <Text style={estilos.stepperTexto}>−</Text>
+                <Icono nombre="menos" tamano="lg" />
               </Pressable>
               <Text testID={`repuesto-valor-${n}`} style={estilos.stepperValor} accessibilityLabel={`Repuso ${repuesto} gramos`}>
                 {repuesto} g
@@ -395,7 +404,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                 accessibilityState={{ disabled: bloqueada }}
                 style={({ pressed }) => [estilos.stepperBoton, pressed ? estilos.presionado : null, bloqueada ? estilos.inactivo : null]}
               >
-                <Text style={estilos.stepperTexto}>+</Text>
+                <Icono nombre="mas" tamano="lg" />
               </Pressable>
             </View>
           </View>
@@ -445,7 +454,10 @@ export const PanelEstacion = React.memo(function PanelEstacion({
           accessibilityState={{ expanded: masAbierto }}
           style={({ pressed }) => [estilos.botonMas, pressed ? estilos.presionado : null]}
         >
-          <Text style={estilos.botonMasTexto}>{masAbierto ? '▾ Más' : '▸ Más'}</Text>
+          <View style={estiloFilaIcono}>
+            <Icono nombre={masAbierto ? 'desplegar' : 'siguiente'} />
+            <Text style={estilos.botonMasTexto}>Más</Text>
+          </View>
           <Text style={estilos.botonMasPista}>observaciones, dispositivo, cebo, retirar</Text>
         </Pressable>
 
@@ -618,9 +630,12 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                 bloqueada ? estilos.inactivo : null,
               ]}
             >
-              <Text style={[estilos.retiradaTexto, est.retirada ? estilos.retiradaTextoActivo : null]}>
-                {est.retirada ? '✓ Estación retirada en esta visita' : 'Marcar como retirada'}
-              </Text>
+              <View style={estiloFilaIcono}>
+                {est.retirada ? <Icono nombre="confirmar" color={TOKENS.sobreColor} /> : null}
+                <Text style={[estilos.retiradaTexto, est.retirada ? estilos.retiradaTextoActivo : null]}>
+                  {est.retirada ? 'Estación retirada en esta visita' : 'Marcar como retirada'}
+                </Text>
+              </View>
             </Pressable>
           </View>
         ) : null}
@@ -648,7 +663,6 @@ const estilos = StyleSheet.create({
     borderRadius: TOKENS.radius,
     backgroundColor: TOKENS.panel,
   },
-  flechaTexto: { ...fuente('700'), fontSize: 30, color: TOKENS.ink, lineHeight: 34 },
   tituloCaja: { flex: 1 },
   titulo: { ...fuente('700'), fontSize: 19, color: TOKENS.ink },
   subtitulo: { ...fuente('400'), fontSize: TEXTO_CAMPO, color: TOKENS.inkSoft },
@@ -683,7 +697,7 @@ const estilos = StyleSheet.create({
     borderRadius: TOKENS.radius,
     backgroundColor: TOKENS.panel,
   },
-  stepperTexto: { ...fuente('700'), fontSize: 30, color: TOKENS.ink, lineHeight: 34 },
+  textoFlexible: { flexShrink: 1 },
   stepperValor: { ...fuente('700'), fontSize: 20, color: TOKENS.ink, minWidth: 72, textAlign: 'center' },
   error: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.rojo },
   aviso: {

@@ -4,6 +4,7 @@ import type { ItemEstacionPlanilla } from '@gafer/contracts';
 import { LEYENDA_ESTADO_VISITA } from '@gafer/contracts';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import { fuente } from '../../../../../shared/theme/tipografia';
+import { Icono, estiloFilaIcono } from '../../../../../shared/ui';
 import { estacionRevisada } from '../../../model/recorrido-estaciones';
 import { ALTO_PRINCIPAL, TEXTO_CAMPO } from './PanelEstacion';
 
@@ -89,7 +90,10 @@ export const ListaRecorrido: React.FC<ListaRecorridoProps> = ({
         accessibilityLabel="Agregar la siguiente estación"
         style={({ pressed }) => [estilos.accion, bloqueada ? estilos.inactivo : null, pressed ? estilos.presionado : null]}
       >
-        <Text style={estilos.accionTexto}>＋ Agregar estación</Text>
+        <View style={estiloFilaIcono}>
+          <Icono nombre="mas" color={TOKENS.marcaInk} />
+          <Text style={estilos.accionTexto}>Agregar estación</Text>
+        </View>
       </Pressable>
       {puedeCrearPlano && !bloqueada ? (
         <Pressable
@@ -99,7 +103,10 @@ export const ListaRecorrido: React.FC<ListaRecorridoProps> = ({
           accessibilityLabel="Tomar foto del plano para crear un plano"
           style={({ pressed }) => [estilos.accion, estilos.accionSecundaria, pressed ? estilos.presionado : null]}
         >
-          <Text style={[estilos.accionTexto, estilos.accionSecundariaTexto]}>Tomar foto del plano</Text>
+          <View style={estiloFilaIcono}>
+            <Icono nombre="camara" color={TOKENS.ink} />
+            <Text style={[estilos.accionTexto, estilos.accionSecundariaTexto]}>Tomar foto del plano</Text>
+          </View>
         </Pressable>
       ) : null}
     </View>

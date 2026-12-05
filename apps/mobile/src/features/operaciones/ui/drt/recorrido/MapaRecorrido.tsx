@@ -2,6 +2,7 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { TOKENS } from "../../../../../shared/theme/tokens";
 import { fuente } from "../../../../../shared/theme/tipografia";
+import { Icono, estiloFilaIcono } from "../../../../../shared/ui";
 import type { MarcadorMapa } from "../../../model/mapa-estaciones";
 import type { PuntoNormalizado } from "../../../model/mapa-geometria";
 import type {
@@ -142,7 +143,7 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
             <View testID="mapa-vacio" style={estilos.pildora}>
               <Text style={estilos.pildoraTexto}>
                 {puedeEmpezar
-                  ? "Aún no hay estaciones. Pase a «✎ Editar plano» y toque el plano para crear la primera."
+                  ? "Aún no hay estaciones. Pase a «Editar plano» y toque el plano para crear la primera."
                   : "Aún no hay estaciones en esta visita."}
               </Text>
               {puedeEmpezar ? (
@@ -153,9 +154,10 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
                   accessibilityLabel="Empezar a ubicar estaciones: pasar al modo editar"
                   style={estilos.botonEmpezar}
                 >
-                  <Text style={estilos.botonDeshacerTexto}>
-                    ✎ Empezar a ubicar estaciones
-                  </Text>
+                  <View style={estiloFilaIcono}>
+                    <Icono nombre="editar" color={TOKENS.ink} />
+                    <Text style={estilos.botonDeshacerTexto}>Empezar a ubicar estaciones</Text>
+                  </View>
                 </Pressable>
               ) : null}
             </View>
