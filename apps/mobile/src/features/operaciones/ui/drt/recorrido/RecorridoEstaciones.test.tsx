@@ -490,6 +490,36 @@ describe('Recorrido de estaciones', () => {
     });
   });
 
+  describe('"+ N" de la Lista crea una sola estación', () => {
+    it('crea una sola, vuelve a Inspeccionar con la estación elegida y un segundo toque no crea otra', () => {
+      const { p } = props({}, [revisada(1), revisada(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      presionar('boton-vista');
+      presionar('boton-agregar-estacion');
+      medirVisor();
+      expect(texto('mapa-ayuda-editar')).toBe('Toque el plano donde va la estación 3');
+      tocarMapa(40, 120);
+      expect(p.mapa!.onCrearEstacion).toHaveBeenCalledTimes(1);
+      expect(p.mapa!.onCrearEstacion).toHaveBeenCalledWith(expect.objectContaining({ numero: 3, seleccionar: true }));
+      expect(texto('mapa-aviso')).toContain('Estación 3 creada. Para agregar varias, use ✎ Editar');
+      expect(testRuntime.queryByTestId('barra-editando')).toBeNull();
+      tocarMapa(200, 190);
+      expect(p.mapa!.onCrearEstacion).toHaveBeenCalledTimes(1);
+    });
+
+    it('con el lápiz, dos toques crean dos estaciones', () => {
+      const { p } = props({}, [revisada(1), revisada(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      medirVisor();
+      entrarEditar();
+      medirVisor();
+      tocarMapa(40, 120);
+      tocarMapa(200, 190);
+      expect(p.mapa!.onCrearEstacion).toHaveBeenCalledTimes(2);
+      expect(testRuntime.queryByTestId('barra-editando')).not.toBeNull();
+    });
+  });
+
   describe('sin pendientes: "Continuar a Resultados"', () => {
     it('el botón fijo avanza al paso siguiente del formulario', () => {
       const onContinuar = vi.fn();
@@ -1174,7 +1204,7 @@ describe('Recorrido de estaciones', () => {
       irAPlanta(); // Planta solo tiene la 1
       expect(testRuntime.getByTestId('boton-agregar-estacion').props.accessibilityLabel).toContain('estación 2');
       presionar('boton-agregar-estacion'); // lleva al plano en Editar
-      expect(texto('mapa-ayuda-editar')).toContain('crear la estación 2');
+      expect(texto('mapa-ayuda-editar')).toBe('Toque el plano donde va la estación 2');
     });
 
     it('crear sobre el plano nace con el número libre de ese plano', () => {

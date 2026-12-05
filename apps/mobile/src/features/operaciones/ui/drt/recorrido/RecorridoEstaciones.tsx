@@ -126,6 +126,8 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const [modoElegido, setModoElegido] = useState<ModoRecorrido>('inspeccionar');
   // Editar solo existe sobre el plano y con la visita abierta.
   const modo: ModoRecorrido = modoElegido === 'editar' && vista === 'plano' && !bloqueada ? 'editar' : 'inspeccionar';
+  // Editar abierto con "+ N" de la Lista: crea una sola estación y vuelve a Inspeccionar.
+  const [unaSola, setUnaSola] = useState(false);
   const [tipoNuevo, setTipoNuevo] = useState<TipoDispositivoElegible>('CEBO_RATICIDA');
   const [planoElegido, setPlanoElegido] = useState<string | undefined>(undefined);
   const [leyendaAbierta, setLeyendaAbierta] = useState(false);
@@ -147,8 +149,8 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const servidor = datosPlano?.estaciones ?? SIN_ESTACIONES;
 
   // Lo que cambia en cada render y los manejadores estables necesitan leer.
-  const vivo = useRef({ estaciones, bloqueada, planoId, servidor, mapa, estActiva, tipoNuevo, modo, accionesEstacion, primeraVisita, tablet, onDeseleccionarEstacion });
-  vivo.current = { estaciones, bloqueada, planoId, servidor, mapa, estActiva, tipoNuevo, modo, accionesEstacion, primeraVisita, tablet, onDeseleccionarEstacion };
+  const vivo = useRef({ estaciones, bloqueada, planoId, servidor, mapa, estActiva, tipoNuevo, modo, unaSola, accionesEstacion, primeraVisita, tablet, onDeseleccionarEstacion });
+  vivo.current = { estaciones, bloqueada, planoId, servidor, mapa, estActiva, tipoNuevo, modo, unaSola, accionesEstacion, primeraVisita, tablet, onDeseleccionarEstacion };
 
   useEffect(() => {
     if (plano) mapa?.onCargarDatos(plano);
@@ -244,6 +246,12 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     [seleccionar],
   );
 
+  /** Termina el Editar de una sola estación: vuelve a Inspeccionar (la estación creada queda activa con su ficha). */
+  const salirDeUnaSola = useCallback(() => {
+    setUnaSola(false);
+    setModoElegido('inspeccionar');
+  }, []);
+
   const tocarVacio = useCallback(
     (pos: PuntoNormalizado) => {
       const v = vivo.current;
@@ -261,6 +269,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       ) {
         // La estación elegida todavía no tiene lugar: este toque se lo da.
         v.mapa.onUbicar(claveEstacion(activa), v.planoId, pos, v.servidor);
+        if (v.unaSola) salirDeUnaSola();
         // Una estación sin plano cuyo número ya existe en este plano se renumera al ubicarla.
         const numeroFinal = numeroAlUbicar(activa, v.planoId, v.estaciones as readonly EstacionMapa[], v.servidor);
         const nombrePlano = v.mapa.planos.find((p) => p.id === v.planoId)?.nombre ?? 'el plano';
@@ -286,9 +295,14 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         estadoFisico: 'BUENAS_CONDICIONES',
         seleccionar: true,
       });
+      if (v.unaSola) {
+        salirDeUnaSola();
+        mostrarAviso(`Estación ${numero} creada. Para agregar varias, use ✎ Editar`, { tipo: 'crear', numero, planoId: v.planoId });
+        return;
+      }
       mostrarAviso(`Estación ${numero} creada.`, { tipo: 'crear', numero, planoId: v.planoId });
     },
-    [mostrarAviso],
+    [mostrarAviso, salirDeUnaSola],
   );
 
   /** Editar: el chip de tipo fija el de las próximas estaciones y corrige el de la activa (si no está bloqueada). */
@@ -405,6 +419,11 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     if (siguiente !== null) irAPendiente(siguiente);
   }, [buscarSiguientePendiente, estacionSeleccionada, irAPendiente]);
 
+  const cambiarModo = useCallback((m: ModoRecorrido) => {
+    setUnaSola(false);
+    setModoElegido(m);
+  }, []);
+
   // Cambiar de planta no cambia la vista: desde la Lista se sigue en la Lista con la otra planta.
   const cambiarPlano = useCallback((id: string) => {
     setPlanoElegido(id);
@@ -414,6 +433,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const agregarDesdeLista = useCallback(() => {
     if (vivo.current.mapa && vivo.current.mapa.planos.length > 0) {
       setVistaElegida('plano');
+      setUnaSola(true);
       setModoElegido('editar');
       return;
     }
@@ -477,7 +497,9 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   if (modo === 'editar') {
     ayuda = sinUbicarEnPlano && estActiva
       ? `Toque para ubicar la estación ${estActiva.numero}`
-      : `Toque para crear la estación ${numeroNuevo ?? ''} · arrastre para mover · mantenga pulsado para retirar`;
+      : unaSola
+        ? `Toque el plano donde va la estación ${numeroNuevo ?? ''}`
+        : `Toque para crear la estación ${numeroNuevo ?? ''} · arrastre para mover · mantenga pulsado para retirar`;
   }
 
   const cuerpoMapa =
@@ -496,7 +518,10 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         aviso={aviso}
         vacio={estaciones.length === 0 && modo === 'inspeccionar'}
         puedeEmpezar={!bloqueada}
-        onEmpezar={() => setModoElegido('editar')}
+        onEmpezar={() => {
+          setUnaSola(false);
+          setModoElegido('editar');
+        }}
         onTocarEstacion={tocarEstacion}
         onTocarVacio={tocarVacio}
         onMoverEstacion={moverEstacion}
@@ -585,7 +610,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         tipoNuevo={tipoNuevo}
         puedeCrearPlano={Boolean(mapa)}
         onPlano={cambiarPlano}
-        onModo={setModoElegido}
+        onModo={cambiarModo}
         onVista={setVistaElegida}
         onTipoNuevo={elegirTipoNuevo}
         onLeyenda={() => setLeyendaAbierta(true)}
