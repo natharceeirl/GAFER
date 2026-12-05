@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
+import { Icono, estiloFilaIcono } from '../../../../shared/ui';
 import { OPCIONES_VISIBLES, filtrarOpciones, opcionesVisibles } from '../../model/catalogos-texto';
 
 export interface SelectorCatalogoTextoProps {
@@ -45,10 +46,10 @@ export const SelectorCatalogoTexto: React.FC<SelectorCatalogoTextoProps> = ({ ti
               accessibilityState={{ selected: activo }}
               accessibilityLabel={texto}
             >
-              <Text style={[estilos.textoChip, activo && estilos.textoChipActivo]}>
-                {activo ? '✓ ' : '+ '}
-                {texto}
-              </Text>
+              <View style={estiloFilaIcono}>
+                <Icono nombre={activo ? 'confirmar' : 'mas'} tamano="sm" color={activo ? TOKENS.marca : TOKENS.ink} />
+                <Text style={[estilos.textoChip, activo && estilos.textoChipActivo]}>{texto}</Text>
+              </View>
             </TouchableOpacity>
           );
         })}
@@ -95,10 +96,10 @@ export const SelectorCatalogoTexto: React.FC<SelectorCatalogoTextoProps> = ({ ti
                     accessibilityState={{ selected: activo }}
                     accessibilityLabel={texto}
                   >
-                    <Text style={[estilos.textoChip, activo && estilos.textoChipActivo]}>
-                      {activo ? '✓ ' : '+ '}
-                      {texto}
-                    </Text>
+                    <View style={estiloFilaIcono}>
+                      <Icono nombre={activo ? 'confirmar' : 'mas'} tamano="sm" color={activo ? TOKENS.marca : TOKENS.ink} />
+                      <Text style={[estilos.textoChip, activo && estilos.textoChipActivo]}>{texto}</Text>
+                    </View>
                   </TouchableOpacity>
                 );
               })}

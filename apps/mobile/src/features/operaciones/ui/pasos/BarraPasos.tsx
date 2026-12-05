@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Keyboard, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button } from '../../../../shared/ui';
+import { Button, Icono } from '../../../../shared/ui';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
 import { disposicionRecorrido } from '../../model/recorrido-estaciones';
@@ -47,7 +47,7 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
   deshabilitado = false,
   mensajeGuardado = null,
   totalFaltantes = 0,
-  etiquetaIrAFaltante = 'Ir al siguiente ›',
+  etiquetaIrAFaltante = 'Ir al siguiente',
   onIrAlSiguienteFaltante,
 }) => {
   const [tecladoAbierto, setTecladoAbierto] = useState(false);
@@ -86,7 +86,9 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
   const botonSiguiente = !esUltimoPaso ? (
     <Button
       testID="boton-paso-siguiente"
-      titulo="Siguiente ›"
+      titulo="Siguiente"
+      icono="siguiente"
+      iconoAlFinal
       onPress={onSiguiente}
       variante="primario"
       style={celular ? styles.celularSiguiente : styles.botonSiguiente}
@@ -95,7 +97,8 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
     <Button
       testID={testIdFinalizar}
       // Celular: tres botones en una fila; el título completo se cortaría ("Finalizar s…"), así que va abreviado.
-      titulo={totalFaltantes > 0 ? `Revisar (${faltantesTexto})` : celular ? '✓ Finalizar' : `✓ ${tituloFinalizar}`}
+      titulo={totalFaltantes > 0 ? `Revisar (${faltantesTexto})` : celular ? 'Finalizar' : tituloFinalizar}
+      icono={totalFaltantes > 0 ? undefined : 'confirmar'}
       accessibilityLabel={totalFaltantes > 0 ? undefined : tituloFinalizar}
       onPress={onFinalizar}
       deshabilitado={ocupado}
@@ -117,7 +120,8 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
     pasoActual > 1 ? (
       <Button
         testID="boton-paso-anterior"
-        titulo="‹ Anterior"
+        titulo="Anterior"
+        icono="anterior"
         onPress={onAnterior}
         variante="secundario"
         style={celular ? styles.celularAnterior : styles.botonAnterior}
@@ -130,13 +134,14 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
     <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.barraSegura}>
       {celular && mensajeGuardado ? (
         <View pointerEvents="none" style={styles.toqueGuardado}>
+          <Icono nombre="confirmar" tamano="sm" color={TOKENS.verdeInk} />
           <Text
             testID="confirmacion-borrador-guardado"
             style={styles.toqueGuardadoTexto}
             numberOfLines={1}
             accessibilityLiveRegion="polite"
           >
-            ✓ {mensajeGuardado}
+            {mensajeGuardado}
           </Text>
         </View>
       ) : null}
@@ -153,6 +158,7 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
             {totalFaltantes === 1 ? 'Falta 1 dato por completar' : `Faltan ${faltantesTexto} datos por completar`}
           </Text>
           <Text style={styles.accionTiraFaltantes} numberOfLines={1}>{etiquetaIrAFaltante}</Text>
+          <Icono nombre="siguiente" tamano="sm" color={TOKENS.rojo} />
         </TouchableOpacity>
       ) : null}
 
@@ -167,8 +173,9 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Guardar borrador en el teléfono"
           >
+            {guardandoBorrador ? null : <Icono nombre="guardar" tamano="sm" color={TOKENS.inkSoft} />}
             <Text style={styles.textoBotonBorrador} numberOfLines={1}>
-              {guardandoBorrador ? 'Guardando…' : '💾 Guardar'}
+              {guardandoBorrador ? 'Guardando…' : 'Guardar'}
             </Text>
           </TouchableOpacity>
           {botonSiguiente}
@@ -185,19 +192,23 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Guardar borrador en el teléfono"
           >
+            {guardandoBorrador ? null : <Icono nombre="guardar" tamano="sm" color={TOKENS.inkSoft} />}
             <Text style={styles.textoBotonBorrador} numberOfLines={1}>
               {guardandoBorrador ? 'Guardando…' : 'Guardar borrador'}
             </Text>
           </TouchableOpacity>
           {mensajeGuardado ? (
-            <Text
-              testID="confirmacion-borrador-guardado"
-              style={styles.confirmacionGuardadoTexto}
-              numberOfLines={1}
-              accessibilityLiveRegion="polite"
-            >
-              ✓ {mensajeGuardado}
-            </Text>
+            <View style={styles.confirmacionGuardado}>
+              <Icono nombre="confirmar" tamano="sm" color={TOKENS.verde} />
+              <Text
+                testID="confirmacion-borrador-guardado"
+                style={styles.confirmacionGuardadoTexto}
+                numberOfLines={1}
+                accessibilityLiveRegion="polite"
+              >
+                {mensajeGuardado}
+              </Text>
+            </View>
           ) : null}
         </View>
 
@@ -282,8 +293,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: TOKENS.ruleStrong,
     backgroundColor: TOKENS.panel,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
   botonDeshabilitado: {
     opacity: 0.55,
@@ -293,11 +306,18 @@ const styles = StyleSheet.create({
     ...fuente('800'),
     color: TOKENS.inkSoft,
   },
+  confirmacionGuardado: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 4,
+  },
   confirmacionGuardadoTexto: {
     fontSize: TOKENS.fs.etiqueta,
     ...fuente('800'),
     color: TOKENS.verde,
-    flex: 1,
+    flexShrink: 1,
     textAlign: 'right',
   },
   filaCelular: {
@@ -317,8 +337,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: TOKENS.ruleStrong,
     backgroundColor: TOKENS.panel,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
   celularFinalizar: { flex: 1.3, minHeight: 48, height: 48, marginVertical: 0, backgroundColor: TOKENS.verde, borderColor: TOKENS.verde },
   celularFinalizarPendiente: { flex: 1.3, minHeight: 48, height: 48, marginVertical: 0, backgroundColor: TOKENS.naranja, borderColor: TOKENS.naranja },
@@ -332,10 +354,13 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 16,
     backgroundColor: TOKENS.ink,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     elevation: 6,
     zIndex: 10,
   },
-  toqueGuardadoTexto: { fontSize: TOKENS.fs.etiqueta, ...fuente('800'), color: '#ffffff' },
+  toqueGuardadoTexto: { flexShrink: 1, fontSize: TOKENS.fs.etiqueta, ...fuente('800'), color: '#ffffff' },
   filaNavegacion: {
     flexDirection: 'row',
     gap: 10,

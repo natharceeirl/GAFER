@@ -20,6 +20,7 @@ import {
 } from '../model/firma-svg';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
+import { Icono } from '../../../shared/ui';
 
 export interface ResultadoFirma {
   firmaBase64: string | null;
@@ -308,7 +309,7 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
                 accessibilityLabel="El responsable del cliente no estuvo disponible"
               >
                 <View style={styles.checkbox}>
-                  <Text style={styles.checkboxTexto}>{noDisponible ? '✓' : ''}</Text>
+                  {noDisponible ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.naranja} /> : null}
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.textoNoDisponible}>
@@ -489,11 +490,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: TOKENS.panelRaised,
-  },
-  checkboxTexto: {
-    fontSize: TOKENS.fs.cuerpo,
-    ...fuente('900'),
-    color: TOKENS.naranja,
   },
   textoNoDisponible: {
     fontSize: TOKENS.fs.cuerpo,

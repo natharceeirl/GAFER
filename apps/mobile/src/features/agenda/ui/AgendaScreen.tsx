@@ -42,7 +42,7 @@ import { AgendaCacheRepository } from '../model/agenda-cache.repository';
 import { SedesCacheRepository } from '../model/sedes-cache.repository';
 import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
 import { BarraSincronizacion } from '../../operaciones/ui/BarraSincronizacion';
-import { Button, AlertBanner } from '../../../shared/ui';
+import { Button, AlertBanner, Icono } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
 import { log } from '../../../shared/log';
@@ -473,7 +473,8 @@ export const AgendaScreen: React.FC = () => {
         <View style={styles.accionesVisita}>
           {estaCerrado ? (
             <View testID={`servicio-cerrado-${item.id}`} style={styles.badgeEnCurso}>
-              <Text style={styles.textoEnCurso}>✔ Servicio cerrado</Text>
+              <Icono nombre="completo" color={TOKENS.verde} />
+              <Text style={styles.textoEnCurso}>Servicio cerrado</Text>
             </View>
           ) : estaEnCurso ? (
             <TouchableOpacity
@@ -483,7 +484,9 @@ export const AgendaScreen: React.FC = () => {
               accessibilityRole="button"
               accessibilityLabel={`Continuar servicio en curso de ${item.sedeNombre}`}
             >
-              <Text style={styles.textoEnCurso}>● En atención · Continuar ›</Text>
+              <Icono nombre="enCurso" color={TOKENS.verde} />
+              <Text style={styles.textoEnCurso}>En atención · Continuar</Text>
+              <Icono nombre="siguiente" color={TOKENS.verde} />
             </TouchableOpacity>
           ) : (
             <Button
@@ -531,7 +534,7 @@ export const AgendaScreen: React.FC = () => {
             <Text style={styles.grupoClienteNombre} numberOfLines={2}>{grupo.clienteRazonSocial}</Text>
             <Text style={styles.grupoClienteConteo} numberOfLines={1}>{etiquetaConteo}</Text>
           </View>
-          <Text style={styles.grupoClienteChevron}>{expandido ? '▾' : '▸'}</Text>
+          <Icono nombre={expandido ? 'desplegar' : 'siguiente'} tamano="lg" color={TOKENS.inkSoft} />
         </TouchableOpacity>
 
         {expandido ? (
@@ -553,8 +556,9 @@ export const AgendaScreen: React.FC = () => {
                           testID={`servicio-cerrado-${servicio.servicioId}`}
                           style={styles.badgeEnCurso}
                         >
-                          <Text style={styles.textoEnCurso} numberOfLines={2}>
-                            ✔ Cerrado: {etiquetaTipoServicio(servicio.tipoServicio)}
+                          <Icono nombre="completo" color={TOKENS.verde} />
+                          <Text style={[styles.textoEnCurso, styles.textoEnCursoFlexible]} numberOfLines={2}>
+                            Cerrado: {etiquetaTipoServicio(servicio.tipoServicio)}
                           </Text>
                         </View>
                       );
@@ -568,9 +572,11 @@ export const AgendaScreen: React.FC = () => {
                           onPress={() => handleContinuarBorrador(servicio.servicioId)}
                           accessibilityRole="button"
                         >
-                          <Text style={styles.textoEnCurso} numberOfLines={2}>
-                            ● En atención: {etiquetaTipoServicio(servicio.tipoServicio)} · Continuar ›
+                          <Icono nombre="enCurso" color={TOKENS.verde} />
+                          <Text style={[styles.textoEnCurso, styles.textoEnCursoFlexible]} numberOfLines={2}>
+                            En atención: {etiquetaTipoServicio(servicio.tipoServicio)} · Continuar
                           </Text>
+                          <Icono nombre="siguiente" color={TOKENS.verde} />
                         </TouchableOpacity>
                       );
                     }
@@ -960,7 +966,7 @@ export const AgendaScreen: React.FC = () => {
                 accessibilityRole="button"
                 accessibilityLabel="Limpiar búsqueda"
               >
-                <Text style={styles.textoLimpiarBusqueda}>✕</Text>
+                <Icono nombre="cerrar" color={TOKENS.inkSoft} />
               </TouchableOpacity>
             ) : null}
           </View>
@@ -1430,11 +1436,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  textoLimpiarBusqueda: {
-    fontSize: 16,
-    ...fuente('800'),
-    color: TOKENS.inkSoft,
-  },
   chipsServiciosFila: {
     flexDirection: 'row',
     gap: 8,
@@ -1520,11 +1521,6 @@ const styles = StyleSheet.create({
     ...fuente('700'),
     color: TOKENS.inkFaint,
     marginTop: 1,
-  },
-  grupoClienteChevron: {
-    fontSize: 18,
-    ...fuente('800'),
-    color: TOKENS.inkSoft,
   },
   grupoClienteLista: {
     paddingHorizontal: 14,
@@ -1709,6 +1705,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: TOKENS.radiusSm,
     alignItems: 'center',
+    flexDirection: 'row',
+    gap: 6,
+    paddingHorizontal: 8,
+  },
+  textoEnCursoFlexible: {
+    flexShrink: 1,
   },
   textoEnCurso: {
     color: TOKENS.verde,

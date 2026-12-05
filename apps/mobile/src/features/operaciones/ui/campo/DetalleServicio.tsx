@@ -3,6 +3,7 @@ import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-nativ
 import type { TipoServicio } from '@gafer/contracts';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
+import { Icono, estiloFilaIcono } from '../../../../shared/ui';
 import {
   EPP_LRA,
   EPP_LTG,
@@ -65,10 +66,10 @@ const Chips: React.FC<ChipsProps> = ({ clave, titulo, opciones, marcados, unica,
             accessibilityState={unica ? { selected: activo } : { checked: activo }}
             accessibilityLabel={`${titulo}: ${op}`}
           >
-            <Text style={[estilos.textoChip, activo && estilos.textoChipActivo]}>
-              {activo ? '✓ ' : ''}
-              {op}
-            </Text>
+            <View style={estiloFilaIcono}>
+              {activo ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marca} /> : null}
+              <Text style={[estilos.textoChip, activo && estilos.textoChipActivo]}>{op}</Text>
+            </View>
           </TouchableOpacity>
         );
       })}
@@ -199,7 +200,10 @@ const ListaDispositivos: React.FC<ListaDispositivosProps> = ({ clave, titulo, si
         accessibilityRole="button"
         accessibilityLabel={`Agregar ${singular.toLowerCase()}`}
       >
-        <Text style={estilos.textoAgregar}>+ Agregar {singular.toLowerCase()}</Text>
+        <View style={estiloFilaIcono}>
+          <Icono nombre="mas" color={TOKENS.marca} />
+          <Text style={estilos.textoAgregar}>Agregar {singular.toLowerCase()}</Text>
+        </View>
       </TouchableOpacity>
     </View>
   );

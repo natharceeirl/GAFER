@@ -171,7 +171,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
     // Sin códigos internos ni términos técnicos en lo que ve el técnico.
     expect(testRuntime.getTextContent()).not.toMatch(/§|\bC1\d\b|SQLite|Durable/);
-    // Celular: barra de una fila con "💾 Guardar"; el nombre accesible sigue siendo "Guardar borrador en el teléfono".
+    // Celular: barra de una fila con el ícono de guardar y "Guardar"; el nombre accesible sigue siendo "Guardar borrador en el teléfono".
     expect(testRuntime.getTextContent()).toContain('Guardar');
     expect(testRuntime.getByTestId('boton-guardar-borrador').props.accessibilityLabel).toBe('Guardar borrador en el teléfono');
     // F4: servicio combinado DRT muestra los 10 pasos unificados (7 base + 3 DRT) sin certificado
@@ -1533,7 +1533,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
       // El marcado fuera de los 6 primeros sigue visible y se puede quitar.
       expect(chips('hallazgos')).toHaveLength(7);
-      expect(testRuntime.getTextContent()).toContain('✓ Hallazgo 8');
+      const chipMarcado = chips('hallazgos').find((n) => testRuntime.getTextContent(n) === 'Hallazgo 8');
+      expect(chipMarcado).toBeDefined();
+      expect(testRuntime.getIconNames(chipMarcado)).toEqual(['Check']);
     });
 
     it('los cuatro tipos agregan su texto al formulario y se guarda en el borrador', async () => {

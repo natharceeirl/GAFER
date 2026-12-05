@@ -110,6 +110,8 @@ import {
   SelectorFecha,
   SelectorHora,
   StatusBadge,
+  Icono,
+  estiloFilaIcono,
 } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
@@ -984,8 +986,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
   const etiquetaIrAFaltante =
     siguientePasoFaltante !== null && siguientePasoFaltante !== pasoActualNumero
-      ? `Ir al paso ${siguientePasoFaltante} ›`
-      : 'Revisar aquí ↑';
+      ? `Ir al paso ${siguientePasoFaltante}`
+      : 'Revisar aquí';
 
   const irAlSiguientePasoConError = () => {
     if (siguientePasoFaltante === null) return;
@@ -1436,9 +1438,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     accessibilityLabel={eq.nombre}
                   >
                     <View style={styles.checkboxEquipo}>
-                      <Text style={styles.textoCheckboxEquipo}>
-                        {seleccionado ? '✓' : '○'}
-                      </Text>
+                      <Icono
+                        nombre={seleccionado ? 'confirmar' : 'circulo'}
+                        tamano="sm"
+                        color={seleccionado ? TOKENS.marca : TOKENS.ruleStrong}
+                      />
                     </View>
                     <View style={styles.infoEquipo}>
                       <Text
@@ -1501,14 +1505,17 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                       accessibilityState={{ checked: !!ins.aplicado }}
                       accessibilityLabel={`${ins.nombreComercial || 'Insumo químico'}: aplicado`}
                     >
-                      <Text
-                        style={[
-                          styles.textoToggleInsumo,
-                          ins.aplicado && styles.textoToggleInsumoActivo,
-                        ]}
-                      >
-                        {ins.aplicado ? '✓ Aplicado' : 'No aplicado'}
-                      </Text>
+                      <View style={estiloFilaIcono}>
+                        {ins.aplicado ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.verde} /> : null}
+                        <Text
+                          style={[
+                            styles.textoToggleInsumo,
+                            ins.aplicado && styles.textoToggleInsumoActivo,
+                          ]}
+                        >
+                          {ins.aplicado ? 'Aplicado' : 'No aplicado'}
+                        </Text>
+                      </View>
                     </TouchableOpacity>
                   </View>
 
@@ -1684,15 +1691,17 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     accessibilityState={{ selected: activo }}
                     accessibilityLabel={metodo}
                   >
-                    <Text
-                      style={[
-                        styles.textoChipMetodo,
-                        activo && styles.textoChipMetodoActivo,
-                      ]}
-                    >
-                      {activo ? '✓ ' : '+ '}
-                      {metodo}
-                    </Text>
+                    <View style={estiloFilaIcono}>
+                      <Icono nombre={activo ? 'confirmar' : 'mas'} tamano="sm" color={activo ? TOKENS.marca : TOKENS.ink} />
+                      <Text
+                        style={[
+                          styles.textoChipMetodo,
+                          activo && styles.textoChipMetodoActivo,
+                        ]}
+                      >
+                        {metodo}
+                      </Text>
+                    </View>
                   </TouchableOpacity>
                 );
               })}
@@ -1991,9 +2000,13 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               accessibilityState={{ checked: formulario.responsableNoDisponible }}
               accessibilityLabel="El responsable del cliente no estuvo disponible"
             >
-              <Text style={styles.textoCheckboxDisponibilidad}>
-                {formulario.responsableNoDisponible ? '☑' : '☐'}
-              </Text>
+              <View style={styles.checkboxDisponibilidad}>
+                <Icono
+                  nombre={formulario.responsableNoDisponible ? 'casillaMarcada' : 'casilla'}
+                  tamano="lg"
+                  color={formulario.responsableNoDisponible ? TOKENS.marca : TOKENS.inkSoft}
+                />
+              </View>
               <Text style={styles.textoDisponibilidad}>
                 El responsable del cliente no estuvo disponible durante el servicio
               </Text>
@@ -2065,9 +2078,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                           {formulario.firmanteCargo ? ` · ${formulario.firmanteCargo}` : ''}
                         </Text>
                       </View>
-                      <Text style={styles.textoFirmaRegistrada}>
-                        ✓ Firma registrada de {formulario.firmanteNombre}
-                      </Text>
+                      <View style={[estiloFilaIcono, styles.filaFirmaRegistrada]}>
+                        <Icono nombre="confirmar" tamano="sm" color={TOKENS.verde} />
+                        <Text style={[styles.textoFirmaRegistrada, styles.textoFirmaRegistradaFlex]}>
+                          Firma registrada de {formulario.firmanteNombre}
+                        </Text>
+                      </View>
                       <View style={styles.filaAccionesFirma}>
                         <TouchableOpacity
                           testID="boton-volver-a-firmar"
@@ -2677,11 +2693,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 10,
   },
-  textoCheckboxEquipo: {
-    fontSize: TOKENS.fs.cuerpo,
-    ...fuente('800'),
-    color: TOKENS.marca,
-  },
   infoEquipo: {
     flex: 1,
   },
@@ -2892,11 +2903,8 @@ const styles = StyleSheet.create({
     borderColor: TOKENS.amarillo,
     backgroundColor: TOKENS.amarilloInk,
   },
-  textoCheckboxDisponibilidad: {
-    fontSize: TOKENS.fs.titulo,
-    ...fuente('400'),
+  checkboxDisponibilidad: {
     marginRight: 8,
-    color: TOKENS.ink,
   },
   textoDisponibilidad: {
     fontSize: TOKENS.fs.cuerpo,
@@ -2922,7 +2930,12 @@ const styles = StyleSheet.create({
     fontSize: TOKENS.fs.cuerpo,
     ...fuente('800'),
     color: TOKENS.verde,
+  },
+  filaFirmaRegistrada: {
     marginBottom: 6,
+  },
+  textoFirmaRegistradaFlex: {
+    flexShrink: 1,
   },
   botonLimpiarFirma: {
     minHeight: TOKENS.toque,

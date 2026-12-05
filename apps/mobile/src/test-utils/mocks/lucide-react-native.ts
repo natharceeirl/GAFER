@@ -17,6 +17,7 @@ export const ChevronLeft = crear('ChevronLeft');
 export const ChevronRight = crear('ChevronRight');
 export const ChevronUp = crear('ChevronUp');
 export const CircleCheck = crear('CircleCheck');
+export const CircleDot = crear('CircleDot');
 export const Circle = crear('Circle');
 export const Info = crear('Info');
 export const Minus = crear('Minus');

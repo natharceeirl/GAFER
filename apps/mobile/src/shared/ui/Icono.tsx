@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ChevronUp,
   CircleCheck,
+  CircleDot,
   Circle,
   Info,
   Minus,
@@ -42,6 +43,7 @@ export const ICONOS = {
   info: Info,
   completo: CircleCheck,
   circulo: Circle,
+  enCurso: CircleDot,
   casilla: Square,
   casillaMarcada: SquareCheck,
   triangulo: Triangle,
@@ -61,6 +63,9 @@ export interface IconoProps {
   color?: string;
   testID?: string;
 }
+
+/** Fila ícono + texto: el ícono va a la altura del texto contiguo, separado por 6 dp. */
+export const estiloFilaIcono = { flexDirection: 'row', alignItems: 'center', gap: 6 } as const;
 
 /**
  * Decorativo siempre: la etiqueta accesible la lleva el botón o la fila que lo contiene, así que el lector de

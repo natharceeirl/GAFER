@@ -2,6 +2,7 @@ import React from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
+import { Icono, estiloFilaIcono } from '../../../../shared/ui';
 
 /** Alto mínimo de los botones de esta sección: 56 dp. */
 const ALTO_BOTON = 56;
@@ -57,7 +58,10 @@ const BloqueFirma: React.FC<BloqueFirmaProps> = ({
               accessibilityLabel={`Vista previa de la firma: ${titulo}`}
             />
           </View>
-          <Text style={styles.textoRegistrada}>✓ Firma registrada</Text>
+          <View style={[estiloFilaIcono, styles.filaRegistrada]}>
+            <Icono nombre="confirmar" tamano="sm" color={TOKENS.verde} />
+            <Text style={styles.textoRegistrada}>Firma registrada</Text>
+          </View>
           {!bloqueado ? (
             <View style={styles.fila}>
               <TouchableOpacity
@@ -231,6 +235,8 @@ const styles = StyleSheet.create({
     fontSize: TOKENS.fs.cuerpo,
     ...fuente('800'),
     color: TOKENS.verde,
+  },
+  filaRegistrada: {
     marginBottom: 6,
   },
   fila: {

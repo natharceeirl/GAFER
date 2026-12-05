@@ -1,6 +1,8 @@
 import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { EspecieRoedorDrt, EspecieRoedorDrtSchema } from '@gafer/contracts';
+import { Icono, estiloFilaIcono } from '../../../../../shared/ui';
+import { TOKENS } from '../../../../../shared/theme/tokens';
 import { LABELS_ROEDOR, pasosDrtStyles as styles } from './constantes';
 
 export interface PasoEspeciesDrtProps {
@@ -31,10 +33,10 @@ export const PasoEspeciesDrt: React.FC<PasoEspeciesDrtProps> = ({
             style={[styles.chip, marcada && styles.chipActivo, bloqueada && styles.controlBloqueado]}
             onPress={() => onToggleEspecie(esp)}
           >
-            <Text style={[styles.chipTexto, marcada && styles.chipTextoActivo]}>
-              {marcada ? '✓ ' : '+ '}
-              {LABELS_ROEDOR[esp]}
-            </Text>
+            <View style={estiloFilaIcono}>
+              <Icono nombre={marcada ? 'confirmar' : 'mas'} tamano="sm" color={marcada ? TOKENS.sobreColor : TOKENS.ink} />
+              <Text style={[styles.chipTexto, marcada && styles.chipTextoActivo]}>{LABELS_ROEDOR[esp]}</Text>
+            </View>
           </TouchableOpacity>
         );
       })}
