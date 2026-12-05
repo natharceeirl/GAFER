@@ -26,7 +26,17 @@ import {
 } from './fotos-compresion';
 
 export type FileTypeLocal = 'PHOTO' | 'SIGNATURE' | 'PLAN';
-export type UploadStatusLocal = 'PENDING' | 'UPLOADING' | 'UPLOADED' | 'FAILED';
+/**
+ * - DRAFT: foto de un borrador abierto. Vive solo en el teléfono: no se sube ni se registra en el servidor hasta que
+ *   el técnico finaliza la sección (así borrar la foto o descartar el borrador no deja evidencias huérfanas).
+ * - FAILED: el archivo local se perdió; no se puede subir nunca y se canceló su registro pendiente.
+ * - REJECTED: el servidor no admite la evidencia (403: inspección cerrada por otro o técnico sin permiso). Se
+ *   conserva todo en el teléfono y no se reintenta.
+ */
+export type UploadStatusLocal = 'DRAFT' | 'PENDING' | 'UPLOADING' | 'UPLOADED' | 'FAILED' | 'REJECTED';
+
+/** Resultado de quitar una foto: borrada del teléfono, o excluida (el servidor ya la tenía registrada). */
+export type ResultadoEliminacionFoto = 'ELIMINADA' | 'EXCLUIDA';
 export type RetentionStateLocal = 'PENDING' | 'GRACE' | 'PURGED';
 export type PdfSelectionStatusLocal = 'UNKNOWN' | 'SELECTED' | 'NOT_SELECTED';
 
@@ -66,6 +76,11 @@ export interface GuardarFotoParams {
   deviceId?: string;
   calidadInicial?: number;
   compresor?: CompresorImagenPort;
+  /**
+   * Foto de un borrador abierto: queda DRAFT y NO encola su REGISTRO_ARCHIVO. Se registra al finalizar la sección
+   * con `promoverFotosDeBorrador`, dentro de la misma transacción que encola el formulario.
+   */
+  enBorrador?: boolean;
 }
 
 export interface GuardarFirmaParams {
@@ -133,27 +148,10 @@ export class ArchivosLocalRepository {
     fila: FilaFileLocal,
     actorId: string,
     deviceId?: string,
+    encolar = true,
   ): Promise<void> {
     const db = this.getDb();
     const fs = this.getFs();
-
-    const operacion: OperacionSync = {
-      operationId: generarUuid(),
-      tipo: 'REGISTRO_ARCHIVO',
-      agregadoId: fila.inspection_id,
-      actorId,
-      clienteTimestamp: fila.captured_at,
-      payload: {
-        fileId: fila.file_id,
-        fileType: fila.file_type,
-        localPathRelative: fila.local_path_relative,
-        sha256: fila.sha256,
-        sizeBytes: fila.size_bytes,
-        mimeType: fila.mime_type,
-        pinned: fila.pinned === 1,
-        capturedAt: fila.captured_at,
-      },
-    };
 
     try {
       await db.withExclusiveTransactionAsync(async (tx) => {
@@ -184,12 +182,7 @@ export class ArchivosLocalRepository {
           ],
         );
 
-        const outbox = new OutboxQueue(tx);
-        await outbox.encolar(operacion, {
-          deviceId,
-          aggregateType: 'ARCHIVO_LOCAL',
-          priority: fila.file_type === 'SIGNATURE' ? 'HIGH' : 'NORMAL',
-        });
+        if (encolar) await encolarRegistroArchivo(tx, fila, actorId, deviceId);
       });
     } catch (error) {
       // Compensación anti-huérfanos (§13.1.1): si falla SQLite/outbox, limpiar el binario en disco.
@@ -248,7 +241,7 @@ export class ArchivosLocalRepository {
       sha256: comprimida.sha256,
       size_bytes: comprimida.tamanoBytes,
       mime_type: comprimida.mimeType,
-      upload_status: 'PENDING',
+      upload_status: params.enBorrador ? 'DRAFT' : 'PENDING',
       retention_state: 'PENDING',
       pdf_selection_status: params.pdfSelectionStatus || 'UNKNOWN',
       captured_at: ahora,
@@ -261,6 +254,7 @@ export class ArchivosLocalRepository {
       fila,
       params.actorId || ACTOR_SISTEMA_FALLBACK_UUID,
       params.deviceId,
+      !params.enBorrador,
     );
 
     return fila;
@@ -346,42 +340,82 @@ export class ArchivosLocalRepository {
   }
 
   /**
-   * Elimina el archivo de forma coordinada y atómica entre SQLite (`files_local` + tarea
-   * `PENDING` en `sync_outbox`) y el filesystem. Si falla el borrado en disco o en SQLite,
-   * la transacción se revierte sin dejar registros huérfanos.
+   * Quita una foto o firma de forma coordinada y atómica entre SQLite y el filesystem:
+   * - Si el servidor aún no la conoce (foto DRAFT del borrador, o su REGISTRO_ARCHIVO sigue PENDING en la cola), se
+   *   borran la fila, la operación pendiente y el binario → 'ELIMINADA'.
+   * - Si su registro ya se envió, el servidor la espera: borrarla dejaría una evidencia pendiente para siempre (y
+   *   bloquearía la aprobación del documento, GAF-39). Se conserva para que su subida termine y se marca
+   *   `NOT_SELECTED` → 'EXCLUIDA'. Sin un endpoint de borrado de evidencias, el informe del servidor aún la incluye.
+   * Si falla el borrado en disco o en SQLite, la transacción se revierte sin dejar registros huérfanos.
    */
-  async eliminar(fileId: string): Promise<void> {
-    const db = this.getDb();
-    const fs = this.getFs();
-
-    await db.withExclusiveTransactionAsync(async (tx) => {
-      const fila = await tx.getFirstAsync<FilaFileLocal>(
-        `SELECT * FROM files_local WHERE file_id = ?;`,
-        [fileId],
-      );
+  async eliminar(fileId: string): Promise<ResultadoEliminacionFoto> {
+    let resultado: ResultadoEliminacionFoto = 'ELIMINADA';
+    await this.getDb().withExclusiveTransactionAsync(async (tx) => {
+      const fila = await tx.getFirstAsync<FilaFileLocal>(`SELECT * FROM files_local WHERE file_id = ?;`, [fileId]);
       if (!fila) return;
-
-      await tx.runAsync(`DELETE FROM files_local WHERE file_id = ?;`, [fileId]);
-
-      const opsPendientes = await tx.getAllAsync<{ operation_id: string; payload_json: string }>(
-        `SELECT operation_id, payload_json FROM sync_outbox
-         WHERE aggregate_id = ? AND operation_type = 'REGISTRO_ARCHIVO' AND status = 'PENDING';`,
-        [fila.inspection_id],
-      );
-
-      for (const op of opsPendientes) {
-        try {
-          const parsed = JSON.parse(op.payload_json) as { fileId?: string };
-          if (parsed?.fileId === fileId) {
-            await tx.runAsync(`DELETE FROM sync_outbox WHERE operation_id = ?;`, [op.operation_id]);
-          }
-        } catch {
-          // Ignorar filas con JSON no parseable.
-        }
-      }
-
-      await fs.eliminar(fila.local_path_relative);
+      if (await this.borrarSiNoRegistrada(tx, fila, false)) return;
+      await tx.runAsync(`UPDATE files_local SET pdf_selection_status = 'NOT_SELECTED' WHERE file_id = ?;`, [fileId]);
+      resultado = 'EXCLUIDA';
     });
+    return resultado;
+  }
+
+  /**
+   * Al descartar el borrador de un servicio: borra sus fotos DRAFT y, salvo `soloBorrador`, también las que el
+   * servidor aún no conoce (REGISTRO_ARCHIVO pendiente, de versiones anteriores de la app). Las firmas y las fotos ya
+   * registradas en el servidor se conservan. Usar `soloBorrador` cuando otra sección del servicio ya se finalizó: sus
+   * fotos esperan en la cola y no son del borrador descartado. Devuelve cuántas fotos se borraron.
+   */
+  async descartarFotosDeServicio(inspectionId: string, opciones?: { soloBorrador?: boolean }): Promise<number> {
+    const fotos = await this.listarPorInspeccion(inspectionId, 'PHOTO');
+    let borradas = 0;
+    for (const foto of fotos) {
+      let borrada = false;
+      await this.getDb().withExclusiveTransactionAsync(async (tx) => {
+        borrada = await this.borrarSiNoRegistrada(tx, foto, Boolean(opciones?.soloBorrador));
+      });
+      if (borrada) borradas += 1;
+    }
+    return borradas;
+  }
+
+  /** Borra fila, operación pendiente y binario si el servidor aún no conoce el archivo. Devuelve si se borró. */
+  private async borrarSiNoRegistrada(
+    tx: SqliteDatabasePort,
+    fila: FilaFileLocal,
+    soloBorrador: boolean,
+  ): Promise<boolean> {
+    const esBorrador = fila.upload_status === 'DRAFT';
+    if (soloBorrador && !esBorrador) return false;
+    const opsPendientes = esBorrador ? [] : await operacionesPendientesDeArchivo(tx, fila);
+    if (!esBorrador && opsPendientes.length === 0) return false;
+
+    await tx.runAsync(`DELETE FROM files_local WHERE file_id = ?;`, [fila.file_id]);
+    for (const operationId of opsPendientes) {
+      await tx.runAsync(`DELETE FROM sync_outbox WHERE operation_id = ?;`, [operationId]);
+    }
+    await this.getFs().eliminar(fila.local_path_relative);
+    return true;
+  }
+
+  /**
+   * El archivo local ya no existe: no se podrá subir nunca. Queda FAILED (visible) y se cancela su REGISTRO_ARCHIVO
+   * pendiente, para que el servidor no espere una evidencia que no llegará.
+   */
+  async marcarFallido(fileId: string): Promise<void> {
+    await this.getDb().withExclusiveTransactionAsync(async (tx) => {
+      const fila = await tx.getFirstAsync<FilaFileLocal>(`SELECT * FROM files_local WHERE file_id = ?;`, [fileId]);
+      if (!fila) return;
+      await tx.runAsync(`UPDATE files_local SET upload_status = 'FAILED' WHERE file_id = ?;`, [fileId]);
+      for (const operationId of await operacionesPendientesDeArchivo(tx, fila)) {
+        await tx.runAsync(`DELETE FROM sync_outbox WHERE operation_id = ?;`, [operationId]);
+      }
+    });
+  }
+
+  /** El servidor no admite la evidencia (403). Se conserva todo en el teléfono y no se reintenta. */
+  async marcarRechazado(fileId: string): Promise<void> {
+    await this.getDb().runAsync(`UPDATE files_local SET upload_status = 'REJECTED' WHERE file_id = ?;`, [fileId]);
   }
 
   /**
@@ -407,4 +441,78 @@ export class ArchivosLocalRepository {
       fileId,
     ]);
   }
+}
+
+function construirOperacionRegistro(fila: FilaFileLocal, actorId: string): OperacionSync {
+  return {
+    operationId: generarUuid(),
+    tipo: 'REGISTRO_ARCHIVO',
+    agregadoId: fila.inspection_id,
+    actorId,
+    clienteTimestamp: fila.captured_at,
+    payload: {
+      fileId: fila.file_id,
+      fileType: fila.file_type,
+      localPathRelative: fila.local_path_relative,
+      sha256: fila.sha256,
+      sizeBytes: fila.size_bytes,
+      mimeType: fila.mime_type,
+      pinned: fila.pinned === 1,
+      capturedAt: fila.captured_at,
+    },
+  };
+}
+
+async function encolarRegistroArchivo(
+  tx: SqliteDatabasePort,
+  fila: FilaFileLocal,
+  actorId: string,
+  deviceId?: string,
+): Promise<void> {
+  await new OutboxQueue(tx).encolar(construirOperacionRegistro(fila, actorId), {
+    deviceId,
+    aggregateType: 'ARCHIVO_LOCAL',
+    priority: fila.file_type === 'SIGNATURE' ? 'HIGH' : 'NORMAL',
+  });
+}
+
+/** Ids de las operaciones REGISTRO_ARCHIVO aún PENDING (no enviadas) de un archivo. */
+async function operacionesPendientesDeArchivo(tx: SqliteDatabasePort, fila: FilaFileLocal): Promise<string[]> {
+  const ops = await tx.getAllAsync<{ operation_id: string; payload_json: string }>(
+    `SELECT operation_id, payload_json FROM sync_outbox
+     WHERE aggregate_id = ? AND operation_type = 'REGISTRO_ARCHIVO' AND status = 'PENDING';`,
+    [fila.inspection_id],
+  );
+  return ops.flatMap((op) => {
+    try {
+      return (JSON.parse(op.payload_json) as { fileId?: string })?.fileId === fila.file_id ? [op.operation_id] : [];
+    } catch {
+      return []; // Filas con JSON no parseable se ignoran.
+    }
+  });
+}
+
+/**
+ * Al finalizar una sección: las fotos DRAFT que el formulario finalizado referencia pasan a PENDING y se encola su
+ * REGISTRO_ARCHIVO (con su fecha de captura original). Se llama DENTRO de la transacción que encola el formulario:
+ * o queda todo o nada. Ids desconocidos o ya promovidos se ignoran (idempotente).
+ */
+export async function promoverFotosDeBorrador(
+  tx: SqliteDatabasePort,
+  fileIds: readonly string[],
+  actorId: string,
+  deviceId?: string,
+): Promise<number> {
+  let promovidas = 0;
+  for (const fileId of new Set(fileIds)) {
+    const fila = await tx.getFirstAsync<FilaFileLocal>(
+      `SELECT * FROM files_local WHERE file_id = ? AND upload_status = 'DRAFT';`,
+      [fileId],
+    );
+    if (!fila) continue;
+    await tx.runAsync(`UPDATE files_local SET upload_status = 'PENDING' WHERE file_id = ?;`, [fileId]);
+    await encolarRegistroArchivo(tx, { ...fila, upload_status: 'PENDING' }, actorId, deviceId);
+    promovidas += 1;
+  }
+  return promovidas;
 }
