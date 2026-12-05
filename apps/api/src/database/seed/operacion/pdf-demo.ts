@@ -26,7 +26,7 @@ export function crearPdfSimple(titulo: string, lineas: readonly string[]): Buffe
     ...lineas.flatMap((l) => [`(${escaparTextoPdf(l)}) Tj`, '0 -16 Td']),
     'ET',
     '0.6 0.6 0.6 RG 56 60 m 539 60 l S',
-    'BT /F1 8 Tf 56 46 Td (Documento de EJEMPLO generado para la demo; no es un documento real.) Tj ET',
+    'BT /F1 8 Tf 56 46 Td (Documento de consulta interna generado por el sistema GAFER.) Tj ET',
   ].join('\n');
   const contenido = Buffer.from(comandos, 'latin1');
 

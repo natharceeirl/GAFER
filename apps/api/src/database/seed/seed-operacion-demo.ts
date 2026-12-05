@@ -1,6 +1,6 @@
 /**
  * seed-operacion-demo.ts
- * Carga OPERACIÓN de ejemplo (ficticia) sobre los datos de `pnpm db:seed:demo` para que cada pantalla tenga datos en una
+ * Carga OPERACIÓN de prueba (ficticia) sobre los datos de `pnpm db:seed:demo` para que cada pantalla tenga datos en una
  * demo: programación, inspecciones de campo y actas DRT sincronizadas, fotos y firmas en el almacenamiento, documentos
  * en todos sus estados con PDF, Mapa Murino con auras e imagen de plano, reportes de roedores, inventario y alertas.
  *
@@ -10,16 +10,19 @@
  *
  * Uso (desde la raíz del monorepo):
  *   DATABASE_URL=postgresql://... \
- *   GAFER_DEMO_CLAVE_ADMIN=... GAFER_DEMO_CLAVE_SUPERVISOR=... \
- *   GAFER_DEMO_CLAVE_TECNICO1=... GAFER_DEMO_CLAVE_TECNICO2=... GAFER_DEMO_CLAVE_TECNICO3=... \
+ *   GAFER_SEED_CLAVE=<la misma clave que usaste en db:seed:demo> \
  *   pnpm db:seed:operacion [--confirmar-destino-remoto]
  *
+ * GAFER_SEED_CLAVE es el valor por defecto de las cinco claves; cada GAFER_DEMO_CLAVE_ADMIN, _SUPERVISOR, _TECNICO1.._3
+ * (si se define) tiene prioridad sobre ella, por si los usuarios tienen claves distintas.
+ *
  * Variables opcionales: GAFER_API_URL (por defecto http://localhost:3000/api) y GAFER_DEMO_USUARIO_ADMIN,
- * _SUPERVISOR, _TECNICO1.._3 (por defecto demo.admin, demo.supervisor, demo.tecnico1..3). Las claves NUNCA se
+ * _SUPERVISOR, _TECNICO1.._3 (por defecto admin, supervisor, tecnico1..3). Las claves NUNCA se
  * escriben en archivos: solo se leen del entorno.
  *
- * Re-ejecución: las visitas del seed llevan "[SEED-OP:<ref>]" en sus observaciones y las operaciones de campo usan
- * identificadores deterministas, así que volver a correrlo retoma lo que falte y no duplica lo ya hecho.
+ * Re-ejecución: las visitas del seed se reconocen por su clave natural (servicio + fecha + hora; no llevan ninguna marca
+ * visible en las observaciones) y las operaciones de campo usan identificadores deterministas, así que volver a correrlo
+ * retoma lo que falte y no duplica lo ya hecho.
  * --limpiar NO está soportado: buena parte de lo que se genera vive en tablas de solo inserción (auditoría, kardex de
  * inventario, versiones de PDF, reportes de roedores, mapa de visitas en revisión) que la base protege con triggers.
  *
@@ -36,6 +39,7 @@
  *
  * Historial de versiones
  *   v1.0  2026-12-03  ihuayhuam  Creación del archivo.
+ *   v1.1  2026-12-05  csalhuaa   Datos realistas sin textos "demo"; GAFER_SEED_CLAVE; visitas sin marca visible.
  */
 import { Pool } from 'pg';
 import {
@@ -50,6 +54,8 @@ import {
 } from '@gafer/contracts';
 import { createHash } from 'crypto';
 import { createDatabasePool } from '../connection';
+import { CODIGOS_CLIENTE_DEMO, NOMBRES_INSUMO_DEMO } from './datos-demo';
+import { VARIABLE_CLAVE_UNICA } from './claves-demo';
 import { fechaHoyLima } from '../../shared/fecha-hoy';
 import { describirDestino, exigirDestinoConfirmado, verificarEntorno } from './guardas';
 import { ClienteApi, ErrorApi, Sesion, subirAUrlFirmada } from './operacion/cliente-api';
@@ -63,7 +69,6 @@ import {
   estadoFisicoEstacion,
   EstadoPlanilla,
   instanteLima,
-  marcaVisita,
   momentosTransiciones,
   semillaDe,
   sumarDias,
@@ -91,10 +96,10 @@ interface PlanDrt {
 }
 
 const PROYECTOS_DRT: PlanDrt[] = [
-  { ref: 'drt-pampa', cliente: 'DEMOPAMPA', proyecto: 'PLANTA_ATE', planos: ['Almacén de insumos', 'Patio de maniobras'], dias: [150, 120, 90, 60, 30, 0], tecnico: 'tecnico1', rotacion: 0 },
-  { ref: 'drt-farma', cliente: 'DEMOFARMA', proyecto: 'PLANTA_LURIN', planos: ['Planta de producción'], dias: [140, 112, 84, 56, 28, 7], tecnico: 'tecnico2', rotacion: 3 },
-  { ref: 'drt-retail', cliente: 'DEMORETAIL', proyecto: 'CENTRO_DISTRIB', planos: ['Nave principal', 'Zona de carga'], dias: [135, 105, 75, 45, 21, 3], tecnico: 'tecnico3', rotacion: 5 },
-  { ref: 'drt-muni', cliente: 'DEMOMUNI', proyecto: 'MERCADO_MUNICIPAL', planos: ['Pabellón de abastos'], dias: [160, 130, 100, 70, 40, 10], tecnico: 'tecnico1', rotacion: 6 },
+  { ref: 'drt-pampa', cliente: 'PAMPADORA', proyecto: 'PLANTA_ATE', planos: ['Almacén de insumos', 'Patio de maniobras'], dias: [150, 120, 90, 60, 30, 0], tecnico: 'tecnico1', rotacion: 0 },
+  { ref: 'drt-farma', cliente: 'NOVASALUD', proyecto: 'PLANTA_LURIN', planos: ['Planta de producción'], dias: [140, 112, 84, 56, 28, 7], tecnico: 'tecnico2', rotacion: 3 },
+  { ref: 'drt-retail', cliente: 'DELBARRIO', proyecto: 'CENTRO_DISTRIB', planos: ['Nave principal', 'Zona de carga'], dias: [135, 105, 75, 45, 21, 3], tecnico: 'tecnico3', rotacion: 5 },
+  { ref: 'drt-muni', cliente: 'PAMPALEGRE', proyecto: 'MERCADO_MUNICIPAL', planos: ['Pabellón de abastos'], dias: [160, 130, 100, 70, 40, 10], tecnico: 'tecnico1', rotacion: 6 },
 ];
 
 /** Proyecto DRT cuyo primer plano recibe la imagen de fondo (su última visita es hoy: la imagen rige desde hoy). */
@@ -112,34 +117,34 @@ interface PlanCampo {
 
 /**
  * Servicios de campo (formulario por bloques). Las fechas están pensadas para las alertas: certificados por vencer y
- * vencidos (DSF de 30/60/90 días, LTG de 90) y clientes sin servicio hace 90 días o más (DEMOEDUCA, DEMOENERG).
+ * vencidos (DSF de 30/60/90 días, LTG de 90) y clientes sin servicio hace 90 días o más (HORIZONTE, SOLARNORTE).
  */
 const SERVICIOS_CAMPO: PlanCampo[] = [
-  { cliente: 'DEMOAGRO', proyecto: 'PACKING_ICA', tipo: 'DSF', dias: [80, 50, 20], tecnico: 'tecnico2' },
-  { cliente: 'DEMOAGRO', proyecto: 'FUNDO_CHINCHA', tipo: 'DSS', dias: [120, 30], tecnico: null },
-  { cliente: 'DEMOFARMA', proyecto: 'PLANTA_LURIN', tipo: 'DSF', dias: [100, 70, 40], tecnico: 'tecnico2' },
-  { cliente: 'DEMOSALUD', proyecto: 'CLINICA_CENTRAL', tipo: 'DSF', dias: [55, 25], tecnico: 'tecnico3' },
-  { cliente: 'DEMOSALUD', proyecto: 'LABORATORIO', tipo: 'LAM', dias: [12], tecnico: null },
-  { cliente: 'DEMORETAIL', proyecto: 'CENTRO_DISTRIB', tipo: 'DSF', dias: [75], tecnico: 'tecnico3' },
-  { cliente: 'DEMORETAIL', proyecto: 'TIENDA_MIRAFLORES', tipo: 'DSS', dias: [60, 15, 2], tecnico: 'tecnico1' },
-  { cliente: 'DEMOEDUCA', proyecto: 'SEDE_PRIMARIA', tipo: 'DSF', dias: [160, 100], tecnico: 'tecnico2' },
-  { cliente: 'DEMOENERG', proyecto: 'OFICINA_PIURA', tipo: 'DSF', dias: [170, 120], tecnico: null },
-  { cliente: 'DEMOHOTEL', proyecto: 'HOTEL_CUSCO', tipo: 'LTG', dias: [95], tecnico: 'tecnico1' },
-  { cliente: 'DEMOHOTEL', proyecto: 'HOTEL_CUSCO', tipo: 'DSS', dias: [45, 5], tecnico: 'tecnico1' },
-  { cliente: 'DEMOLOGIS', proyecto: 'TERMINAL_LIMA', tipo: 'DSF', dias: [65, 35, 4], tecnico: 'tecnico3' },
-  { cliente: 'DEMORESTO', proyecto: 'LOCAL_TRUJILLO', tipo: 'DSS', dias: [50, 20, 1], tecnico: 'tecnico2' },
-  { cliente: 'DEMOANDES', proyecto: 'COMEDOR_MINA', tipo: 'DSS', dias: [110, 14], tecnico: null },
-  { cliente: 'DEMOANDES', proyecto: 'CAMPAMENTO_BASE', tipo: 'LTS', dias: [140], tecnico: 'tecnico3' },
-  { cliente: 'DEMOMUNI', proyecto: 'CAMAL_MUNICIPAL', tipo: 'DSF', dias: [30, 9], tecnico: 'tecnico1' },
-  { cliente: 'DEMOPAMPA', proyecto: 'ALMACEN_CALLAO', tipo: 'DSS', dias: [26, 6], tecnico: 'tecnico2' },
+  { cliente: 'VALLEVERDE', proyecto: 'PACKING_ICA', tipo: 'DSF', dias: [80, 50, 20], tecnico: 'tecnico2' },
+  { cliente: 'VALLEVERDE', proyecto: 'FUNDO_CHINCHA', tipo: 'DSS', dias: [120, 30], tecnico: null },
+  { cliente: 'NOVASALUD', proyecto: 'PLANTA_LURIN', tipo: 'DSF', dias: [100, 70, 40], tecnico: 'tecnico2' },
+  { cliente: 'STAELVIRA', proyecto: 'CLINICA_CENTRAL', tipo: 'DSF', dias: [55, 25], tecnico: 'tecnico3' },
+  { cliente: 'STAELVIRA', proyecto: 'LABORATORIO', tipo: 'LAM', dias: [12], tecnico: null },
+  { cliente: 'DELBARRIO', proyecto: 'CENTRO_DISTRIB', tipo: 'DSF', dias: [75], tecnico: 'tecnico3' },
+  { cliente: 'DELBARRIO', proyecto: 'TIENDA_MIRAFLORES', tipo: 'DSS', dias: [60, 15, 2], tecnico: 'tecnico1' },
+  { cliente: 'HORIZONTE', proyecto: 'SEDE_PRIMARIA', tipo: 'DSF', dias: [160, 100], tecnico: 'tecnico2' },
+  { cliente: 'SOLARNORTE', proyecto: 'OFICINA_PIURA', tipo: 'DSF', dias: [170, 120], tecnico: null },
+  { cliente: 'MIRADOR', proyecto: 'HOTEL_CUSCO', tipo: 'LTG', dias: [95], tecnico: 'tecnico1' },
+  { cliente: 'MIRADOR', proyecto: 'HOTEL_CUSCO', tipo: 'DSS', dias: [45, 5], tecnico: 'tecnico1' },
+  { cliente: 'CHASQUI', proyecto: 'TERMINAL_LIMA', tipo: 'DSF', dias: [65, 35, 4], tecnico: 'tecnico3' },
+  { cliente: 'SABORNORTE', proyecto: 'LOCAL_TRUJILLO', tipo: 'DSS', dias: [50, 20, 1], tecnico: 'tecnico2' },
+  { cliente: 'CERROALTO', proyecto: 'COMEDOR_MINA', tipo: 'DSS', dias: [110, 14], tecnico: null },
+  { cliente: 'CERROALTO', proyecto: 'CAMPAMENTO_BASE', tipo: 'LTS', dias: [140], tecnico: 'tecnico3' },
+  { cliente: 'PAMPALEGRE', proyecto: 'CAMAL_MUNICIPAL', tipo: 'DSF', dias: [30, 9], tecnico: 'tecnico1' },
+  { cliente: 'PAMPADORA', proyecto: 'ALMACEN_CALLAO', tipo: 'DSS', dias: [26, 6], tecnico: 'tecnico2' },
 ];
 
 /** Documentos con destino especial (referencia de la visita). */
 const DOCUMENTOS_ESPECIALES: Record<string, 'OBSERVADO' | 'REABIERTO'> = {
-  'campo-DEMOAGRO-FUNDO_CHINCHA-DSS-30': 'OBSERVADO',
-  'campo-DEMOANDES-COMEDOR_MINA-DSS-14': 'OBSERVADO',
-  'campo-DEMOHOTEL-HOTEL_CUSCO-DSS-45': 'OBSERVADO',
-  'campo-DEMOLOGIS-TERMINAL_LIMA-DSF-35': 'REABIERTO',
+  'campo-VALLEVERDE-FUNDO_CHINCHA-DSS-30': 'OBSERVADO',
+  'campo-CERROALTO-COMEDOR_MINA-DSS-14': 'OBSERVADO',
+  'campo-MIRADOR-HOTEL_CUSCO-DSS-45': 'OBSERVADO',
+  'campo-CHASQUI-TERMINAL_LIMA-DSF-35': 'REABIERTO',
 };
 
 const MOTIVOS_OBSERVACION = [
@@ -150,40 +155,40 @@ const MOTIVOS_OBSERVACION = [
 
 /** Visitas futuras (próximas dos semanas, algunas hoy). */
 const VISITAS_FUTURAS: Array<{ cliente: string; proyecto: string; tipo: string; dias: number; hora: string; tecnico: TecnicoDemo | null }> = [
-  { cliente: 'DEMOSALUD', proyecto: 'CLINICA_CENTRAL', tipo: 'DSS', dias: 0, hora: '15:00', tecnico: 'tecnico3' },
-  { cliente: 'DEMORESTO', proyecto: 'LOCAL_TRUJILLO', tipo: 'LTG', dias: 0, hora: '16:30', tecnico: 'tecnico2' },
-  { cliente: 'DEMOLOGIS', proyecto: 'PATIO_CALLAO', tipo: 'DRT', dias: 0, hora: '17:00', tecnico: null },
-  { cliente: 'DEMOFARMA', proyecto: 'PLANTA_LURIN', tipo: 'DSS', dias: 1, hora: '08:00', tecnico: 'tecnico2' },
-  { cliente: 'DEMOAGRO', proyecto: 'PACKING_ICA', tipo: 'DRT', dias: 2, hora: '09:30', tecnico: 'tecnico1' },
-  { cliente: 'DEMORETAIL', proyecto: 'TIENDA_SURCO', tipo: 'DRT', dias: 3, hora: '07:30', tecnico: null },
-  { cliente: 'DEMOHOTEL', proyecto: 'HOTEL_CUSCO', tipo: 'DRT', dias: 4, hora: '10:00', tecnico: 'tecnico1' },
-  { cliente: 'DEMOEDUCA', proyecto: 'SEDE_SECUNDARIA', tipo: 'DSS', dias: 5, hora: '14:00', tecnico: 'tecnico3' },
-  { cliente: 'DEMOENERG', proyecto: 'SUBESTACION_PIURA', tipo: 'DRT', dias: 6, hora: '08:30', tecnico: null },
-  { cliente: 'DEMOMUNI', proyecto: 'PALACIO_MUNICIPAL', tipo: 'DSS', dias: 7, hora: '09:00', tecnico: 'tecnico2' },
-  { cliente: 'DEMOANDES', proyecto: 'CAMPAMENTO_BASE', tipo: 'DSF', dias: 8, hora: '11:00', tecnico: 'tecnico3' },
-  { cliente: 'DEMOPAMPA', proyecto: 'PLANTA_ATE', tipo: 'DRT', dias: 10, hora: '08:00', tecnico: 'tecnico1' },
-  { cliente: 'DEMOSALUD', proyecto: 'LABORATORIO', tipo: 'DSF', dias: 11, hora: '15:30', tecnico: null },
-  { cliente: 'DEMOFARMA', proyecto: 'PLANTA_LURIN', tipo: 'DRT', dias: 13, hora: '08:00', tecnico: 'tecnico2' },
-  { cliente: 'DEMORETAIL', proyecto: 'CENTRO_DISTRIB', tipo: 'DRT', dias: 14, hora: '07:00', tecnico: 'tecnico3' },
+  { cliente: 'STAELVIRA', proyecto: 'CLINICA_CENTRAL', tipo: 'DSS', dias: 0, hora: '15:00', tecnico: 'tecnico3' },
+  { cliente: 'SABORNORTE', proyecto: 'LOCAL_TRUJILLO', tipo: 'LTG', dias: 0, hora: '16:30', tecnico: 'tecnico2' },
+  { cliente: 'CHASQUI', proyecto: 'PATIO_CALLAO', tipo: 'DRT', dias: 0, hora: '17:00', tecnico: null },
+  { cliente: 'NOVASALUD', proyecto: 'PLANTA_LURIN', tipo: 'DSS', dias: 1, hora: '08:00', tecnico: 'tecnico2' },
+  { cliente: 'VALLEVERDE', proyecto: 'PACKING_ICA', tipo: 'DRT', dias: 2, hora: '09:30', tecnico: 'tecnico1' },
+  { cliente: 'DELBARRIO', proyecto: 'TIENDA_SURCO', tipo: 'DRT', dias: 3, hora: '07:30', tecnico: null },
+  { cliente: 'MIRADOR', proyecto: 'HOTEL_CUSCO', tipo: 'DRT', dias: 4, hora: '10:00', tecnico: 'tecnico1' },
+  { cliente: 'HORIZONTE', proyecto: 'SEDE_SECUNDARIA', tipo: 'DSS', dias: 5, hora: '14:00', tecnico: 'tecnico3' },
+  { cliente: 'SOLARNORTE', proyecto: 'SUBESTACION_PIURA', tipo: 'DRT', dias: 6, hora: '08:30', tecnico: null },
+  { cliente: 'PAMPALEGRE', proyecto: 'PALACIO_MUNICIPAL', tipo: 'DSS', dias: 7, hora: '09:00', tecnico: 'tecnico2' },
+  { cliente: 'CERROALTO', proyecto: 'CAMPAMENTO_BASE', tipo: 'DSF', dias: 8, hora: '11:00', tecnico: 'tecnico3' },
+  { cliente: 'PAMPADORA', proyecto: 'PLANTA_ATE', tipo: 'DRT', dias: 10, hora: '08:00', tecnico: 'tecnico1' },
+  { cliente: 'STAELVIRA', proyecto: 'LABORATORIO', tipo: 'DSF', dias: 11, hora: '15:30', tecnico: null },
+  { cliente: 'NOVASALUD', proyecto: 'PLANTA_LURIN', tipo: 'DRT', dias: 13, hora: '08:00', tecnico: 'tecnico2' },
+  { cliente: 'DELBARRIO', proyecto: 'CENTRO_DISTRIB', tipo: 'DRT', dias: 14, hora: '07:00', tecnico: 'tecnico3' },
 ];
 /** Visitas que se programan y luego se cancelan (quedan solo en la auditoría). */
 const VISITAS_CANCELADAS = [
-  { cliente: 'DEMOMUNI', proyecto: 'MERCADO_MUNICIPAL', tipo: 'DSS', dias: 2, hora: '10:00' },
-  { cliente: 'DEMOAGRO', proyecto: 'FUNDO_CHINCHA', tipo: 'DRT', dias: 6, hora: '08:00' },
-  { cliente: 'DEMOHOTEL', proyecto: 'HOTEL_CUSCO', tipo: 'LTG', dias: 9, hora: '09:00' },
+  { cliente: 'PAMPALEGRE', proyecto: 'MERCADO_MUNICIPAL', tipo: 'DSS', dias: 2, hora: '10:00' },
+  { cliente: 'VALLEVERDE', proyecto: 'FUNDO_CHINCHA', tipo: 'DRT', dias: 6, hora: '08:00' },
+  { cliente: 'MIRADOR', proyecto: 'HOTEL_CUSCO', tipo: 'LTG', dias: 9, hora: '09:00' },
 ];
 
-const PROVEEDORES = ['Distribuidora Andina Demo SAC', 'Agroquímicos del Pacífico Demo SRL', 'Química Sanitaria Demo EIRL'];
+const PROVEEDORES = ['Distribuidora Química Andina S.A.C.', 'Agroquímicos del Pacífico S.R.L.', 'Química Sanitaria del Perú E.I.R.L.'];
 
 /** Insumos que deben quedar con stock bajo (entrada chica, umbral alto). */
 const INSUMOS_STOCK_BAJO: Record<string, { entrada: number; umbral: number }> = {
-  'DemoRaticida Bloque M': { entrada: 40, umbral: 30 },
-  'DemoGel Cucaracha': { entrada: 300, umbral: 400 },
-  'DemoLarvicida Bti': { entrada: 12, umbral: 20 },
+  'Bromatox Bloque': { entrada: 40, umbral: 30 },
+  'Cucaguard Gel': { entrada: 300, umbral: 400 },
+  'Bactilarv Bti': { entrada: 12, umbral: 20 },
 };
 
 /** Insumos a los que se les sube además una resolución (anexo opcional). */
-const INSUMOS_CON_RESOLUCION = ['DemoCiper 25 EC', 'DemoRaticida Bloque B', 'DemoCloro 5', 'DemoQuat 10'];
+const INSUMOS_CON_RESOLUCION = ['Cipermax 25 EC', 'Brodistop Bloque', 'Hipoclor 5', 'Quatsan 10'];
 
 const UNIDAD_CAMPO: Record<string, { unidad: string; cantidad: number; entradas: [number, number] }> = {
   L: { unidad: 'L', cantidad: 1.5, entradas: [40, 20] },
@@ -276,8 +281,8 @@ function servicioDe(ctx: Contexto, cliente: string, proyecto: string, tipo: stri
 }
 
 function leerClave(variable: string): string {
-  const valor = process.env[variable]?.trim();
-  if (!valor) throw new Error(`Falta la variable de entorno ${variable} (ref del usuario de ejemplo; no se guarda en archivos).`);
+  const valor = process.env[variable]?.trim() || process.env[VARIABLE_CLAVE_UNICA]?.trim();
+  if (!valor) throw new Error(`Falta la clave: define ${VARIABLE_CLAVE_UNICA} (una sola clave para todos) o ${variable}; no se guarda en archivos.`);
   return valor;
 }
 
@@ -289,7 +294,7 @@ async function cargarCatalogo(db: Pool): Promise<{ servicios: Servicio[]; insumo
       FROM servicios_contratados s
       JOIN proyectos p ON p.id = s.proyecto_id
       JOIN clientes c ON c.id = p.cliente_id
-     WHERE c.codigo_corto LIKE 'DEMO%' AND s.estado = 'ACTIVO'`);
+     WHERE c.codigo_corto = ANY($1::text[]) AND s.estado = 'ACTIVO'`, [CODIGOS_CLIENTE_DEMO]);
   const servicios: Servicio[] = rows.map((r) => ({
     id: r.id,
     tipo: r.tipo_servicio,
@@ -298,15 +303,16 @@ async function cargarCatalogo(db: Pool): Promise<{ servicios: Servicio[]; insumo
     clienteRazon: r.razon_social,
     proyectoId: r.proyecto_id,
     proyectoNombre: r.proyecto,
-    direccion: r.direccion_sede || 'Dirección de ejemplo',
-    contactoNombre: r.contacto_nombre || 'Responsable de ejemplo',
+    direccion: r.direccion_sede || 'Dirección no registrada',
+    contactoNombre: r.contacto_nombre || 'Responsable del cliente',
     contactoCargo: r.contacto_cargo || 'Jefe de mantenimiento',
     requiereCertificado: r.requiere_certificado,
     insumos: Array.isArray(r.insumos_autorizados) ? r.insumos_autorizados : [],
     equipos: Array.isArray(r.equipos_autorizados) ? r.equipos_autorizados : [],
   }));
   const ins = await db.query(
-    `SELECT id, nombre_comercial, unidad_medida, ficha_tecnica_key, hoja_msds_key, resolucion_key FROM insumos WHERE nombre_comercial LIKE 'Demo%' AND estado = 'ACTIVO'`,
+    `SELECT id, nombre_comercial, unidad_medida, ficha_tecnica_key, hoja_msds_key, resolucion_key FROM insumos WHERE nombre_comercial = ANY($1::text[]) AND estado = 'ACTIVO'`,
+    [NOMBRES_INSUMO_DEMO],
   );
   const insumos: Insumo[] = ins.rows.map((r) => ({
     id: r.id,
@@ -325,8 +331,8 @@ async function cargarCatalogo(db: Pool): Promise<{ servicios: Servicio[]; insumo
 
 async function configurarDirector(ctx: Contexto): Promise<void> {
   const { body } = await ctx.api.get('/mantenimiento/configuracion', ctx.admin);
-  const nombre = body.director?.nombre ?? 'Ing. Director Demo';
-  const cip = body.director?.cip ?? '84512';
+  const nombre = body.director?.nombre ?? 'Ing. Ricardo Salazar Paredes';
+  const cip = body.director?.cip ?? '98214';
   const firma = `data:image/png;base64,${dibujarFirma(20261203, 360, 140, [15, 15, 15]).toString('base64')}`;
   await ctx.api.patch('/mantenimiento/configuracion', { director: { nombre, cip, firma } }, ctx.admin);
   sumar(ctx, 'configuración: firma del director');
@@ -339,15 +345,15 @@ async function subirComoAdmin(ctx: Contexto, key: string, bytes: Buffer, content
 
 async function anexosDeInsumos(ctx: Contexto): Promise<void> {
   for (const insumo of ctx.insumos) {
-    const codigo = insumo.fichaKey?.match(/DEMO-DIG-\d+/)?.[0] ?? insumo.id.slice(0, 8);
+    const codigo = insumo.fichaKey?.split('/')[2] ?? insumo.id.slice(0, 8);
     if (INSUMOS_CON_RESOLUCION.includes(insumo.nombre) && !insumo.resolucionKey) {
       insumo.resolucionKey = `demo/insumos/${codigo}/resolucion.pdf`;
       await ctx.api.patch(`/mantenimiento/insumos/${insumo.id}`, { resolucionKey: insumo.resolucionKey }, ctx.admin);
     }
     const anexos: Array<[string | null, string, string[]]> = [
-      [insumo.fichaKey, 'FICHA TÉCNICA', ['Composición: principio activo y coadyuvantes (ejemplo).', 'Modo de empleo: diluir según dosis de etiqueta.', 'Presentación y almacenamiento: lugar fresco y seco.']],
-      [insumo.msdsKey, 'HOJA DE DATOS DE SEGURIDAD (MSDS)', ['Identificación de peligros: nocivo si se ingiere (ejemplo).', 'Primeros auxilios: lavar con abundante agua.', 'Equipo de protección: guantes, lentes y mascarilla.']],
-      [insumo.resolucionKey, 'RESOLUCIÓN DE REGISTRO SANITARIO', ['Resolución directoral de ejemplo N.° 0000-2026.', 'Vigencia: cinco años desde su emisión (ejemplo).', 'Uso autorizado: salud pública y doméstico.']],
+      [insumo.fichaKey, 'FICHA TÉCNICA', ['Composición: principio activo y coadyuvantes.', 'Modo de empleo: diluir según dosis de etiqueta.', 'Presentación y almacenamiento: lugar fresco y seco.']],
+      [insumo.msdsKey, 'HOJA DE DATOS DE SEGURIDAD (MSDS)', ['Identificación de peligros: nocivo si se ingiere.', 'Primeros auxilios: lavar con abundante agua.', 'Equipo de protección: guantes, lentes y mascarilla.']],
+      [insumo.resolucionKey, 'RESOLUCIÓN DE REGISTRO SANITARIO', ['Resolución directoral de registro sanitario de plaguicida de uso en salud pública.', 'Vigencia: cinco años desde su emisión.', 'Uso autorizado: salud pública y doméstico.']],
     ];
     for (const [ref, titulo, lineas] of anexos) {
       if (!ref) continue;
@@ -359,7 +365,9 @@ async function anexosDeInsumos(ctx: Contexto): Promise<void> {
 }
 
 async function inventarioInicial(ctx: Contexto): Promise<void> {
-  const ya = await ctx.db.query(`SELECT 1 FROM inventario_movimientos WHERE lote LIKE 'SEEDOP-%' LIMIT 1`);
+  const ya = await ctx.db.query(`SELECT 1 FROM inventario_movimientos WHERE tipo = 'ENTRADA' AND insumo_id = ANY($1::uuid[]) LIMIT 1`, [
+    ctx.insumos.map((i) => i.id),
+  ]);
   if (ya.rowCount) {
     log('Inventario: las entradas del seed ya estaban registradas.');
     return;
@@ -389,7 +397,7 @@ async function inventarioInicial(ctx: Contexto): Promise<void> {
 }
 
 function loteDe(insumo: Insumo, indice: number): string {
-  return `SEEDOP-${insumo.nombre.replace(/[^A-Za-z0-9]/g, '').slice(4, 12).toUpperCase()}-${indice === 0 ? 'A' : 'B'}`;
+  return `LT-${insumo.nombre.replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase()}-${indice === 0 ? '25A' : '26B'}`;
 }
 
 /** Planos de los proyectos DRT: un rectángulo cerrado; cada plano numera sus estaciones en su propio tramo. */
@@ -438,10 +446,22 @@ async function asegurarVisita(
   tecnicoId: string | null,
   nota: string,
 ): Promise<{ id: string; creada: boolean }> {
-  const marca = marcaVisita(ref);
-  const existente = await ctx.db.query('SELECT id FROM visitas WHERE observaciones LIKE $1', [`${marca}%`]);
-  if (existente.rowCount) return { id: existente.rows[0].id, creada: false };
   const pasada = fecha < ctx.hoy;
+  // Clave natural (sin marca visible): servicio + hora + fecha. Una visita pasada nace con la fecha de hoy y se mueve
+  // después; si una corrida anterior se cortó entre ambos pasos, se retoma aquí.
+  const existente = await ctx.db.query('SELECT id, fecha::text AS fecha FROM visitas WHERE servicio_id = $1 AND hora = $2::time AND fecha IN ($3::date, $4::date)', [
+    servicio.id,
+    hora,
+    fecha,
+    ctx.hoy,
+  ]);
+  if (existente.rowCount) {
+    const fila = existente.rows.find((r) => r.fecha === fecha) ?? existente.rows[0];
+    if (pasada && fila.fecha !== fecha) {
+      await ctx.db.query(`UPDATE visitas SET fecha = $2, created_at = $3, updated_at = $3 WHERE id = $1`, [fila.id, fecha, instanteLima(sumarDias(fecha, -10), '09:00')]);
+    }
+    return { id: fila.id, creada: false };
+  }
   const { body } = await ctx.api.post(
     '/operaciones/visitas',
     {
@@ -449,7 +469,7 @@ async function asegurarVisita(
       fecha: pasada ? ctx.hoy : fecha,
       hora,
       ...(tecnicoId ? { tecnicoTitularId: tecnicoId } : {}),
-      observaciones: `${marca} ${nota}`,
+      observaciones: nota,
     },
     ctx.supervisor,
   );
@@ -623,7 +643,7 @@ async function ejecutarCampo(ctx: Contexto, plan: PlanCampo, dias: number, indic
     estadoGeneral: ['Bueno', 'Regular', 'Bueno', 'Deficiente'][indice % 4],
     nivelInfestacion: ['Bajo', 'Nulo', 'Moderado', 'Bajo'][indice % 4],
     hallazgos: [HALLAZGOS[indice % HALLAZGOS.length]],
-    hallazgosDetalle: 'Hallazgos registrados durante el recorrido de la sede (datos de ejemplo).',
+    hallazgosDetalle: 'Hallazgos registrados durante el recorrido de la sede.',
     acciones: [ACCIONES[indice % ACCIONES.length]],
     observaciones: obs.length ? [obs[indice % obs.length]] : ['Ambientes ordenados al momento del servicio'],
     observacionesLibre: `Servicio ejecutado en ${zonas.toLowerCase()} sin interrupciones de la operación del cliente.`,
@@ -879,7 +899,7 @@ async function programacionFutura(ctx: Contexto): Promise<void> {
     const servicio = servicioDe(ctx, v.cliente, v.proyecto, v.tipo);
     const { body } = await ctx.api.post(
       '/operaciones/visitas',
-      { servicioId: servicio.id, fecha: sumarDias(ctx.hoy, v.dias), hora: v.hora, observaciones: `${marcaVisita('cancelada')} Cliente pidió reprogramar` },
+      { servicioId: servicio.id, fecha: sumarDias(ctx.hoy, v.dias), hora: v.hora, observaciones: 'Cliente pidió reprogramar' },
       ctx.supervisor,
     );
     await ctx.api.delete(`/operaciones/visitas/${body.id}`, ctx.supervisor);
@@ -1123,7 +1143,7 @@ async function main(): Promise<void> {
   if (desconocidos.length) throw new Error(`Argumento desconocido: ${desconocidos.join(' ')}. Admitido: --confirmar-destino-remoto`);
 
   const destino = verificarEntorno(process.env);
-  log('Operación de EJEMPLO (ficticia), no son datos reales de GAFER.');
+  log('Operación de prueba (ficticia), no son datos reales de GAFER.');
   log(`Base: ${describirDestino(destino)}`);
   exigirDestinoConfirmado(destino, { limpiar: false, regenerarClaves: false, confirmarDestinoRemoto: argumentos.includes('--confirmar-destino-remoto') });
 
@@ -1131,15 +1151,15 @@ async function main(): Promise<void> {
   const usuario = (rol: string, porDefecto: string) => process.env[`GAFER_DEMO_USUARIO_${rol}`]?.trim() || porDefecto;
   const db = createDatabasePool();
   try {
-    const admin = await api.iniciarSesion(usuario('ADMIN', 'demo.admin'), leerClave('GAFER_DEMO_CLAVE_ADMIN'), 'web');
-    const supervisor = await api.iniciarSesion(usuario('SUPERVISOR', 'demo.supervisor'), leerClave('GAFER_DEMO_CLAVE_SUPERVISOR'), 'web');
+    const admin = await api.iniciarSesion(usuario('ADMIN', 'admin'), leerClave('GAFER_DEMO_CLAVE_ADMIN'), 'web');
+    const supervisor = await api.iniciarSesion(usuario('SUPERVISOR', 'supervisor'), leerClave('GAFER_DEMO_CLAVE_SUPERVISOR'), 'web');
     const tecnicos = {
-      tecnico1: await api.iniciarSesion(usuario('TECNICO1', 'demo.tecnico1'), leerClave('GAFER_DEMO_CLAVE_TECNICO1'), 'mobile'),
-      tecnico2: await api.iniciarSesion(usuario('TECNICO2', 'demo.tecnico2'), leerClave('GAFER_DEMO_CLAVE_TECNICO2'), 'mobile'),
-      tecnico3: await api.iniciarSesion(usuario('TECNICO3', 'demo.tecnico3'), leerClave('GAFER_DEMO_CLAVE_TECNICO3'), 'mobile'),
+      tecnico1: await api.iniciarSesion(usuario('TECNICO1', 'tecnico1'), leerClave('GAFER_DEMO_CLAVE_TECNICO1'), 'mobile'),
+      tecnico2: await api.iniciarSesion(usuario('TECNICO2', 'tecnico2'), leerClave('GAFER_DEMO_CLAVE_TECNICO2'), 'mobile'),
+      tecnico3: await api.iniciarSesion(usuario('TECNICO3', 'tecnico3'), leerClave('GAFER_DEMO_CLAVE_TECNICO3'), 'mobile'),
     };
     const { servicios, insumos } = await cargarCatalogo(db);
-    if (servicios.length === 0) throw new Error('No hay servicios de ejemplo: corre primero pnpm db:seed:demo.');
+    if (servicios.length === 0) throw new Error('No hay servicios del seed: corre primero pnpm db:seed:demo.');
     const catalogoTexto = async (id: string) => {
       try {
         return ((await api.get(`/mantenimiento/catalogos-texto/${id}`, supervisor)).body.items as string[]) ?? [];
