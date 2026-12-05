@@ -179,8 +179,9 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       .select(['accion', 'payload_nuevo'])
       .where('inspeccion_id', '=', inspeccionId)
       .where('accion', '=', accion)
+      // Manda la marca del dispositivo: un reintento de un acta vieja llega después, pero no la reemplaza.
+      .orderBy(sql`payload_nuevo->>'clienteTimestamp' DESC NULLS LAST`)
       .orderBy('server_received_at', 'desc')
-      .orderBy(sql`payload_nuevo->>'clienteTimestamp'`, 'desc')
       .limit(1)
       .executeTakeFirst();
     return ultimo ? { accion: ultimo.accion, payload: jsonDe<unknown>(ultimo.payload_nuevo, null) } : null;

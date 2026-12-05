@@ -59,7 +59,7 @@ export class KyselyEstadisticasDrtRepository implements EstadisticasDrtRepositor
         AND COALESCE(v.fecha, i.fecha_ejecucion) BETWEEN ${desde}::date AND ${hasta}::date
         ${clienteId ? sql`AND c.id = ${clienteId}` : sql``}
         ${proyectoId ? sql`AND p.id = ${proyectoId}` : sql``}
-      ORDER BY i.id, a.server_received_at DESC, a.payload_nuevo->>'clienteTimestamp' DESC
+      ORDER BY i.id, a.payload_nuevo->>'clienteTimestamp' DESC NULLS LAST, a.server_received_at DESC
     `.execute(this.db);
     return rows.map((f) => ({
       inspeccionId: f.inspeccion_id,

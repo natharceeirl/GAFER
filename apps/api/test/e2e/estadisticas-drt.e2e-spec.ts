@@ -46,7 +46,7 @@ describe('GAF-106: estadísticas DRT (PostgreSQL E2E)', () => {
       await t.db.query(
         `INSERT INTO inspecciones_auditoria (inspeccion_id, actor_id, accion, payload_nuevo, server_received_at)
          VALUES ($1, $2, 'REGISTRO_SERVICIO_DRT', $3::jsonb, now() + ($4 || ' seconds')::interval)`,
-        [id, esc.tecnicoId, JSON.stringify({ ...acta, operationId: randomUUID(), clienteTimestamp: new Date().toISOString() }), String(i)],
+        [id, esc.tecnicoId, JSON.stringify({ operationId: randomUUID(), clienteTimestamp: new Date().toISOString(), ...acta }), String(i)],
       );
     }
     return id;
@@ -134,6 +134,23 @@ describe('GAF-106: estadísticas DRT (PostgreSQL E2E)', () => {
     expect(area.status).toBe(200);
     expect(area.body.porArea.map((a: { area: string | null }) => a.area)).toEqual(['Almacén']);
     expect(area.body.situacionActual).toMatchObject({ puntosControl: 1, sinMovimiento: 1, trampasActivadas: null });
+  });
+
+  it('toma el acta más nueva del dispositivo aunque una más antigua llegue después al servidor (reintento)', async () => {
+    const esc = await crearEscenario(http);
+    await inspeccionDrt(esc, {
+      fecha: '2026-11-12',
+      estado: 'CERRADO',
+      actas: [
+        { clienteTimestamp: '2026-11-12T16:00:00.000Z', trampasActivadas: 0, planillaEstaciones: [est(1, 'SIN_ACTIVIDAD')] },
+        { clienteTimestamp: '2026-11-12T15:00:00.000Z', trampasActivadas: 7, planillaEstaciones: [est(1, 'CON_CONSUMO')] },
+      ],
+    });
+
+    const res = await http.get(`/estadisticas/drt?desde=2026-11-01&hasta=2026-11-30&clienteId=${esc.clienteId}`, supervisor);
+
+    expect(res.status).toBe(200);
+    expect(res.body.situacionActual).toMatchObject({ inspecciones: 1, sinMovimiento: 1, conConsumo: 0, trampasActivadas: 0 });
   });
 
   it('exige un período válido de hasta 366 días y es solo de Administración y Supervisión', async () => {

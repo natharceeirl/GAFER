@@ -479,6 +479,18 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
       });
     });
 
+    it('acta DRT: un acta más antigua que llega después (reintento) no pisa a la más nueva del dispositivo', async () => {
+      const insp = await abrirInspeccion();
+      const enviar = (payload: Record<string, unknown>, cuando: string) =>
+        http.post(`/operaciones/inspecciones/${insp}/sincronizar`, { inspeccionId: insp, operaciones: [registroServicio(insp, 'REGISTRO_SERVICIO_DRT', payload, cuando)] }, tecnico);
+      expect((await enviar({ observacionesCliente: 'Versión nueva', resultadosRecomendaciones: 'Nueva' }, '2026-11-30T16:00:00.000Z')).status).toBe(201);
+      expect((await enviar({ observacionesCliente: 'Versión vieja', resultadosRecomendaciones: 'Vieja' }, '2026-11-30T15:00:00.000Z')).status).toBe(201);
+
+      const d = await datosDelInforme(insp);
+
+      expect(d.observaciones).toEqual({ observaciones: ['Versión nueva'], recomendaciones: ['Nueva'] });
+    });
+
     it('servicio DRT con formulario y acta: combina ambos, con observaciones del cliente, firmas internas y personal de campo (requisitos 15, 17, 18)', async () => {
       const firma =
         'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';

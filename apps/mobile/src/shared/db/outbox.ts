@@ -99,6 +99,32 @@ export const CODIGO_SIN_PERMISO = 'SIN_PERMISO';
 export const CODIGO_RECHAZO_VALIDACION = 'RECHAZO_VALIDACION';
 /** Código de una operación que sola ya supera lo que el servidor acepta por pedido (413). */
 export const CODIGO_DEMASIADO_GRANDE = 'DEMASIADO_GRANDE';
+/**
+ * Código de una operación retenida porque una anterior sobre lo mismo (la misma estación, o el mismo tipo de registro
+ * del servicio) quedó FAILED: enviarla antes haría que, al reintentar, la anterior pise a la más nueva en el servidor.
+ */
+export const CODIGO_DEPENDE_DE_FALLIDA = 'DEPENDE_DE_FALLIDA';
+
+const TIPOS_ESTACION = new Set(['REGISTRO_ESTACION', 'ACTUALIZACION_ESTACION']);
+
+/**
+ * Claves de lo que una operación modifica dentro del servicio, para no reordenar dos operaciones sobre lo mismo:
+ * una estación (por id y por número), un archivo (por fileId) o, en los demás registros, el tipo de registro.
+ */
+function clavesDeDependencia(tipo: string, payload: Record<string, unknown>): string[] {
+  if (TIPOS_ESTACION.has(tipo)) {
+    const claves: string[] = [];
+    if (typeof payload.estacionId === 'string') claves.push(`estacion-id:${payload.estacionId}`);
+    if (payload.numeroEstacion !== undefined) claves.push(`estacion-num:${String(payload.numeroEstacion)}`);
+    return claves.length > 0 ? claves : ['estacion'];
+  }
+  if (tipo === 'REGISTRO_ARCHIVO' && typeof payload.fileId === 'string') return [`archivo:${payload.fileId}`];
+  return [`tipo:${tipo}`];
+}
+
+function dependeDe(record: OutboxRecord, bloqueadas: Set<string>): boolean {
+  return clavesDeDependencia(record.operacion.tipo, record.operacion.payload).some((c) => bloqueadas.has(c));
+}
 
 /**
  * El servidor no deja a este técnico enviar los datos del servicio (403). Las operaciones quedan guardadas como FAILED
@@ -458,6 +484,8 @@ export class OutboxQueue {
    * de bytes por pedido. Cada tramo se confirma aparte. Ante un rechazo:
    * - 413 (demasiado grande): el tramo se parte en dos y se reintenta; una operación que sola no cabe queda FAILED.
    * - 400/404/410/422 (validación): el tramo se parte hasta aislar la operación inválida; solo esa queda FAILED.
+   *   Las posteriores sobre lo mismo (misma estación, mismo tipo de registro) quedan FAILED (DEPENDE_DE_FALLIDA) sin
+   *   enviarse, para que `reintentarFallidas` las reenvíe en el orden original; las demás siguen.
    * - 403: todo lo pendiente del agregado queda FAILED (SIN_PERMISO) y se lanza PermisoDenegadoError.
    * - 409: la inspección se cerró en el servidor (REJECTED, borrador bloqueado). 401: sesión vencida.
    * - red o 5xx: el envío se detiene (para no desordenar) y lo que falta sigue pendiente.
@@ -479,11 +507,24 @@ export class OutboxQueue {
       .sort((a, b) => (a.aggregateSeq ?? 0) - (b.aggregateSeq ?? 0));
     if (pendientes.length === 0) return null;
 
+    // Lo que ya quedó FAILED (en esta pasada o antes) retiene a las operaciones posteriores sobre lo mismo.
+    const bloqueadas = await this.clavesFallidas(agregadoLocal);
     const tramos = this.partirPorTamano(pendientes, inspeccionId, opciones?.limiteBytes ?? LIMITE_BYTES_LOTE);
     let acumulada: LoteSyncResponse | null = null;
 
     while (tramos.length > 0) {
-      const tramo = tramos.shift()!;
+      const candidato = tramos.shift()!;
+      const retenidas = candidato.filter((r) => dependeDe(r, bloqueadas));
+      if (retenidas.length > 0) {
+        await this.apartar(
+          retenidas.map((r) => r.operacion.operationId),
+          'FAILED',
+          'Retenida: una operación anterior sobre los mismos datos fue rechazada. Se reenvía con Reintentar.',
+          CODIGO_DEPENDE_DE_FALLIDA,
+        );
+      }
+      const tramo = candidato.filter((r) => !retenidas.includes(r));
+      if (tramo.length === 0) continue;
       const resultado = await this.enviarTramo(apiUrl, inspeccionId, tramo, fetchFn, opciones?.token);
 
       if (resultado.tipo === 'ok') {
@@ -529,6 +570,7 @@ export class OutboxQueue {
           motivo,
           status === 413 ? CODIGO_DEMASIADO_GRANDE : CODIGO_RECHAZO_VALIDACION,
         );
+        for (const clave of clavesDeDependencia(tramo[0].operacion.tipo, tramo[0].operacion.payload)) bloqueadas.add(clave);
         continue;
       }
       // 5xx, 429 y demás: transitorio. Se detiene para no desordenar; lo que falta sigue pendiente.
@@ -536,6 +578,26 @@ export class OutboxQueue {
       return acumulada;
     }
     return acumulada;
+  }
+
+  /** Claves de dependencia de las operaciones FAILED de un agregado (las que retienen a las posteriores). */
+  private async clavesFallidas(aggregateId: string): Promise<Set<string>> {
+    const claves = new Set<string>();
+    if (!this.db) return claves;
+    const filas = await this.db.getAllAsync<{ operation_type: string; payload_json: string }>(
+      `SELECT operation_type, payload_json FROM sync_outbox WHERE aggregate_id = ? AND status = 'FAILED';`,
+      [aggregateId],
+    );
+    for (const fila of filas) {
+      let payload: Record<string, unknown> = {};
+      try {
+        payload = JSON.parse(fila.payload_json);
+      } catch {
+        // Un payload ilegible no deja saber qué toca: se conserva al menos la clave por tipo.
+      }
+      for (const clave of clavesDeDependencia(fila.operation_type, payload)) claves.add(clave);
+    }
+    return claves;
   }
 
   /** Parte las operaciones (ya en orden) en tramos cuyo cuerpo JSON no supera el tope; una operación mayor va sola. */
@@ -631,12 +693,13 @@ export class OutboxQueue {
     return ids.length;
   }
 
-  /** Operaciones FAILED (de un agregado o de todos): las que esperan revisión o un reintento manual. */
-  async contarFallidas(aggregateId?: string): Promise<number> {
+  /** Operaciones FAILED (de un agregado o de todos, y opcionalmente con un código): las que esperan revisión o un reintento manual. */
+  async contarFallidas(aggregateId?: string, codigo?: string): Promise<number> {
     if (!this.db) return 0;
+    const parametros = [...(aggregateId ? [aggregateId] : []), ...(codigo ? [codigo] : [])];
     const fila = await this.db.getFirstAsync<{ total: number }>(
-      `SELECT COUNT(*) AS total FROM sync_outbox WHERE status = 'FAILED'${aggregateId ? ' AND aggregate_id = ?' : ''};`,
-      aggregateId ? [aggregateId] : [],
+      `SELECT COUNT(*) AS total FROM sync_outbox WHERE status = 'FAILED'${aggregateId ? ' AND aggregate_id = ?' : ''}${codigo ? ' AND last_error_code = ?' : ''};`,
+      parametros,
     );
     return Number(fila?.total ?? 0);
   }

@@ -629,6 +629,70 @@ describe('OutboxQueue (Móvil Offline-First con sync.v1 - GAP-05)', () => {
       expect(queue.obtenerPendientes()).toHaveLength(0);
     });
 
+    it('una operación aislada como FAILED retiene las posteriores de la misma estación (DEPENDE_DE_FALLIDA); las de otras estaciones siguen', async () => {
+      const { db, queue } = await crearCola();
+      const est = (n: number, numero: number, tipo: OperacionSync['tipo']): OperacionSync => ({
+        ...op(n),
+        tipo,
+        payload: { numeroEstacion: numero, huboConsumo: false },
+      });
+      await queue.encolar(est(1, 7, 'REGISTRO_ESTACION'));
+      await queue.encolar(est(2, 8, 'REGISTRO_ESTACION'));
+      await queue.encolar(est(3, 7, 'ACTUALIZACION_ESTACION'));
+      await queue.encolar(est(4, 9, 'REGISTRO_ESTACION'));
+      const mala = op(1).operationId;
+      const fetchMock = vi.fn(async (_url: string, init: { body: string }) => {
+        const ids = idsDelCuerpo(init);
+        return ids.includes(mala) ? rechazo(422, 'estación inválida') : ok(ids);
+      });
+
+      const respuesta = await queue.enviarLote('http://api', insp, fetchMock as any);
+
+      const enviados = new Set(fetchMock.mock.calls.flatMap(([, init]) => idsDelCuerpo(init)));
+      expect(respuesta?.procesadas).toEqual([op(2).operationId, op(4).operationId]);
+      expect(await estadoEnDb(db, mala)).toEqual({ status: 'FAILED', codigo: 'RECHAZO_VALIDACION' });
+      expect(await estadoEnDb(db, op(3).operationId)).toEqual({ status: 'FAILED', codigo: 'DEPENDE_DE_FALLIDA' });
+      expect(queue.obtenerPendientes()).toHaveLength(0);
+      // La retenida nunca se envió sola tras aislar la fallida.
+      const pedidosConLaRetenida = fetchMock.mock.calls.filter(([, init]) => idsDelCuerpo(init).includes(op(3).operationId));
+      for (const [, init] of pedidosConLaRetenida) expect(idsDelCuerpo(init)).toContain(mala);
+      expect(enviados.has(op(3).operationId)).toBe(true);
+    });
+
+    it('un acta DRT rechazada retiene las actas DRT posteriores del servicio y Reintentar las reenvía en el orden original', async () => {
+      const { db, queue } = await crearCola();
+      const drt = (n: number): OperacionSync => ({ ...op(n), tipo: 'REGISTRO_SERVICIO_DRT', payload: { version: n } });
+      await queue.encolar(drt(1));
+      await queue.encolar(op(2));
+      await queue.encolar(drt(3));
+      let rechazar = true;
+      const fetchMock = vi.fn(async (_url: string, init: { body: string }) => {
+        const ids = idsDelCuerpo(init);
+        return rechazar && ids.includes(drt(1).operationId) ? rechazo(400, 'acta inválida') : ok(ids);
+      });
+
+      await queue.enviarLote('http://api', insp, fetchMock as any);
+
+      expect(await estadoEnDb(db, drt(1).operationId)).toEqual({ status: 'FAILED', codigo: 'RECHAZO_VALIDACION' });
+      expect(await estadoEnDb(db, drt(3).operationId)).toEqual({ status: 'FAILED', codigo: 'DEPENDE_DE_FALLIDA' });
+      expect(await estadoEnDb(db, op(2).operationId)).toBeNull();
+
+      // Un acta nueva registrada después tampoco se adelanta a la fallida en una pasada posterior.
+      await queue.encolar(drt(5));
+      fetchMock.mockClear();
+      await queue.enviarLote('http://api', insp, fetchMock as any);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(await estadoEnDb(db, drt(5).operationId)).toEqual({ status: 'FAILED', codigo: 'DEPENDE_DE_FALLIDA' });
+
+      rechazar = false;
+      expect(await queue.reintentarFallidas(insp)).toBe(3);
+      fetchMock.mockClear();
+      await queue.enviarLote('http://api', insp, fetchMock as any);
+      const enviados = fetchMock.mock.calls.flatMap(([, init]) => idsDelCuerpo(init));
+      expect(enviados).toEqual([drt(1), drt(3), drt(5)].map((o) => o.operationId));
+      expect(await queue.contarFallidas(insp)).toBe(0);
+    });
+
     it('un 403 aparta las operaciones como SIN_PERMISO (sin borrarlas) y avisa con un error propio, sin reintentar en bucle', async () => {
       const { db, queue } = await crearCola();
       await queue.encolar(op(1));
