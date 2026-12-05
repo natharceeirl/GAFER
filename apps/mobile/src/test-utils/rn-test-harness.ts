@@ -340,6 +340,13 @@ export function createReactTestRuntime() {
     return node.children.map((c) => getTextContent(c)).join('');
   };
 
+  /** Nombres de Lucide de los íconos pintados (doble en test-utils/mocks), dentro de `node` o de todo el árbol. */
+  const getIconNames = (node: RenderedNode | string | null = latestTree): string[] => {
+    if (!node || typeof node === 'string') return [];
+    const propios = node.type === 'Icono' ? [String(node.props.nombre)] : [];
+    return [...propios, ...node.children.flatMap((c) => getIconNames(c))];
+  };
+
   const createElement = (
     type: string | Function,
     props: Record<string, unknown> | null,
@@ -430,6 +437,7 @@ export function createReactTestRuntime() {
     queryByTestId,
     getByTestId,
     getTextContent,
+    getIconNames,
   };
 }
 

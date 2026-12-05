@@ -59,7 +59,7 @@ describe('componentes compartidos con datos extremos', () => {
 
   it('SeccionPlegable con pendientes negativos o NaN se muestra como completa, sin "NaN"', () => {
     testRuntime.render(SeccionPlegable, { titulo: 'x', abierta: true, onAlternar: vi.fn(), pendientes: -3 });
-    expect(testRuntime.getTextContent()).toContain('✓');
+    expect(testRuntime.getIconNames()).toContain('Check');
     testRuntime.render(SeccionPlegable, { titulo: 'x', abierta: true, onAlternar: vi.fn(), pendientes: NaN });
     expect(testRuntime.getTextContent()).not.toContain('NaN');
   });

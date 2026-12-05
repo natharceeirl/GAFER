@@ -3,15 +3,21 @@ import {
   StyleSheet,
   Text,
   Pressable,
+  View,
   ActivityIndicator,
   ViewStyle,
   TextStyle,
 } from 'react-native';
 import { TOKENS } from '../theme/tokens';
 import { fuente } from '../theme/tipografia';
+import { Icono, NombreIcono } from './Icono';
 
 export interface ButtonProps {
   titulo: string;
+  /** Ícono decorativo junto al título (el nombre accesible sigue siendo el título). */
+  icono?: NombreIcono;
+  /** El ícono va después del texto (p. ej. "Siguiente" con flecha a la derecha). */
+  iconoAlFinal?: boolean;
   onPress: () => void;
   variante?: 'primario' | 'secundario' | 'peligro';
   cargando?: boolean;
@@ -24,6 +30,8 @@ export interface ButtonProps {
 
 export const Button: React.FC<ButtonProps> = ({
   titulo,
+  icono,
+  iconoAlFinal = false,
   onPress,
   variante = 'primario',
   cargando = false,
@@ -57,6 +65,8 @@ export const Button: React.FC<ButtonProps> = ({
         return styles.textoPrimario;
     }
   };
+
+  const colorTexto = variante === 'secundario' ? TOKENS.ink : TOKENS.marcaInk;
 
   const getEstiloPresionado = () => {
     switch (variante) {
@@ -92,9 +102,13 @@ export const Button: React.FC<ButtonProps> = ({
           color={variante === 'secundario' ? TOKENS.marca : TOKENS.marcaInk}
         />
       ) : (
-        <Text style={[styles.textoBase, getEstiloTexto(), textoStyle]} numberOfLines={1} ellipsizeMode="tail">
-          {titulo}
-        </Text>
+        <View style={styles.contenido}>
+          {icono && !iconoAlFinal ? <Icono nombre={icono} color={colorTexto} /> : null}
+          <Text style={[styles.textoBase, getEstiloTexto(), textoStyle]} numberOfLines={1} ellipsizeMode="tail">
+            {titulo}
+          </Text>
+          {icono && iconoAlFinal ? <Icono nombre={icono} color={colorTexto} /> : null}
+        </View>
       )}
     </Pressable>
   );
@@ -109,6 +123,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     marginVertical: 6,
     borderWidth: 1.5,
+  },
+  contenido: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    maxWidth: '100%',
   },
   contenedorPrimario: {
     backgroundColor: TOKENS.marca,

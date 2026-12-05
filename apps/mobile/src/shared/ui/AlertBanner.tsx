@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View, ViewStyle, TouchableOpacity } from 'react-native';
 import { TOKENS } from '../theme/tokens';
 import { fuente } from '../theme/tipografia';
+import { Icono } from './Icono';
 
 export interface AlertBannerProps {
   mensaje: string;
@@ -24,17 +25,20 @@ export const AlertBanner: React.FC<AlertBannerProps> = ({
         return {
           contenedor: styles.contenedorAdvertencia,
           texto: styles.textoAdvertencia,
+          color: TOKENS.amarillo,
         };
       case 'info':
         return {
           contenedor: styles.contenedorInfo,
           texto: styles.textoInfo,
+          color: TOKENS.info,
         };
       case 'error':
       default:
         return {
           contenedor: styles.contenedorError,
           texto: styles.textoError,
+          color: TOKENS.rojo,
         };
     }
   };
@@ -44,6 +48,9 @@ export const AlertBanner: React.FC<AlertBannerProps> = ({
   return (
     <View style={[styles.base, estilos.contenedor, style]} accessibilityRole="alert">
       <View style={styles.filaContenido}>
+        <View style={styles.iconoTipo}>
+          <Icono nombre={tipo === 'info' ? 'info' : 'advertencia'} color={estilos.color} />
+        </View>
         <Text style={[styles.textoBase, estilos.texto, onCerrar && styles.textoConBoton]}>
           {mensaje}
         </Text>
@@ -55,7 +62,7 @@ export const AlertBanner: React.FC<AlertBannerProps> = ({
             accessibilityLabel="Cerrar aviso"
             hitSlop={TOKENS.hitSlop}
           >
-            <Text style={[styles.textoCerrar, estilos.texto]}>✕</Text>
+            <Icono nombre="cerrar" color={estilos.color} />
           </TouchableOpacity>
         ) : null}
       </View>
@@ -81,7 +88,9 @@ const styles = StyleSheet.create({
   filaContenido: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+  },
+  iconoTipo: {
+    marginRight: 8,
   },
   textoConBoton: {
     flex: 1,
@@ -92,10 +101,6 @@ const styles = StyleSheet.create({
     minHeight: TOKENS.toque,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  textoCerrar: {
-    fontSize: TOKENS.fs.destacado,
-    ...fuente('800'),
   },
   contenedorError: {
     backgroundColor: TOKENS.rojoInk,

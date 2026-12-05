@@ -41,12 +41,14 @@ describe('ChipGroup', () => {
     const elegido = testRuntime.getByTestId('chip-consumo');
     expect(elegido.props.accessibilityRole).toBe('radio');
     expect((elegido.props.accessibilityState as { checked: boolean }).checked).toBe(true);
-    expect(testRuntime.getTextContent(elegido)).toContain('✓ Con consumo');
+    expect(testRuntime.getTextContent(elegido)).toContain('Con consumo');
+    expect(testRuntime.getIconNames(elegido)).toEqual(['Check']);
     expect(testRuntime.getTextContent(elegido)).toContain('Falta cebo');
 
     const libre = testRuntime.getByTestId('chip-ok');
     expect((libre.props.accessibilityState as { checked: boolean }).checked).toBe(false);
     expect(testRuntime.getTextContent(libre)).toBe('Sin novedad');
+    expect(testRuntime.getIconNames(libre)).toEqual([]);
 
     (libre.props.onPress as () => void)();
     expect(onCambio).toHaveBeenCalledWith('ok');

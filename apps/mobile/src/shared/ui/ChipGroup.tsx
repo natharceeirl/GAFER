@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { TOKENS } from '../theme/tokens';
 import { fuente } from '../theme/tipografia';
+import { Icono } from './Icono';
 
 export interface OpcionChip<T extends string> {
   valor: T;
@@ -35,7 +36,7 @@ export type ChipGroupProps<T extends string> = ChipGroupUnicoProps<T> | ChipGrou
 /**
  * Opciones como chips grandes que se reparten en varias filas (sin menús desplegables).
  * Una sola elección (role radio) o varias (role checkbox). La opción elegida lleva relleno de marca y una
- * marca "✓", así que no depende solo del color.
+ * marca de verificación, así que no depende solo del color.
  */
 export function ChipGroup<T extends string>(props: ChipGroupProps<T>): React.ReactElement {
   const { opciones, accesibleEtiqueta, testIDPrefix, deshabilitado = false } = props;
@@ -79,10 +80,12 @@ export function ChipGroup<T extends string>(props: ChipGroupProps<T>): React.Rea
               deshabilitado ? styles.chipInactivo : null,
             ]}
           >
-            <Text style={[styles.etiqueta, elegido ? styles.etiquetaElegida : styles.etiquetaLibre]}>
-              {elegido ? '✓ ' : ''}
-              {opcion.etiqueta}
-            </Text>
+            <View style={styles.filaEtiqueta}>
+              {elegido ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marcaInk} /> : null}
+              <Text style={[styles.etiqueta, styles.etiquetaFlexible, elegido ? styles.etiquetaElegida : styles.etiquetaLibre]}>
+                {opcion.etiqueta}
+              </Text>
+            </View>
             {opcion.descripcion ? (
               <Text style={[styles.descripcion, elegido ? styles.etiquetaElegida : styles.descripcionLibre]}>
                 {opcion.descripcion}
@@ -109,6 +112,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: TOKENS.radius,
     borderWidth: 1.5,
+  },
+  filaEtiqueta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  etiquetaFlexible: {
+    flexShrink: 1,
   },
   chipLibre: {
     backgroundColor: TOKENS.panelRaised,
