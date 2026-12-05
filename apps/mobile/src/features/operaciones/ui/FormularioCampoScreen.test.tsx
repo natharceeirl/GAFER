@@ -559,7 +559,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
     await (testRuntime.getByTestId('boton-seleccionar-galeria').props.onPress as () => Promise<void>)();
 
-    // Guardar borrador y verificar persistencia en borrador + files_local + outbox REGISTRO_ARCHIVO
+    // Guardar borrador y verificar persistencia en borrador + files_local (sin REGISTRO_ARCHIVO hasta finalizar)
     await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
     const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
     expect(enDisco?.datosCampo?.fotos).toHaveLength(2);
@@ -576,7 +576,13 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     const opsArchivo = outbox
       .obtenerPendientes()
       .filter((p) => p.operacion.tipo === 'REGISTRO_ARCHIVO' && p.operacion.agregadoId === SERVICIO_UUID);
-    expect(opsArchivo).toHaveLength(2);
+    // Las fotos del borrador no se registran ni se suben hasta finalizar la sección.
+    expect(opsArchivo).toHaveLength(0);
+    expect(archivosGuardados.map((a) => a.upload_status)).toEqual(['DRAFT', 'DRAFT']);
+
+    // Tras la cámara se ofreció tomar otra; se descarta esa pregunta para revisar la del borrado.
+    expect(rnTools.alertMock.mock.calls[0][0]).toBe('Foto guardada');
+    rnTools.alertMock.mockClear();
 
     // Eliminar la primera foto pide confirmación (Cancelar primero, Eliminar destructivo)
     const primeraFotoId = enDisco!.datosCampo!.fotos[0].id;

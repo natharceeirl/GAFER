@@ -7,6 +7,7 @@ import {
   Alert,
   Image,
   Modal,
+  useWindowDimensions,
 } from 'react-native';
 import { FotoEvidenciaDrt } from '@gafer/contracts';
 import { TOKENS } from '../../../shared/theme/tokens';
@@ -14,12 +15,15 @@ import { fuente } from '../../../shared/theme/tipografia';
 import { Icono, estiloFilaIcono } from '../../../shared/ui/Icono';
 import { obtenerFilesystem } from '../../../shared/storage/filesystem';
 import { bytesABase64 } from '../../../shared/utils/base64';
-import { ArchivosLocalRepository } from '../model/archivos-local.repository';
+import { ArchivosLocalRepository, type UploadStatusLocal } from '../model/archivos-local.repository';
 import { marcarFotoSegura, type MarcadorFotoPort } from '../model/marca-agua';
 import { validarTamanoC15 } from '../model/fotos-compresion';
+import { ANCHO_MINIMO_TABLET } from '../model/recorrido-estaciones';
 import {
   CapturadorFotosPort,
   FotoCapturada,
+  MAX_FOTOS_POR_SERVICIO,
+  cupoDeFotos,
   obtenerCapturadorFotos,
 } from '../model/captura-fotos';
 
@@ -39,6 +43,26 @@ export interface GaleriaEvidenciasFotosProps {
   soloLectura?: boolean;
 }
 
+interface ResultadoLote {
+  guardadas: number;
+  fallidas: number;
+  /** Fotos elegidas que no entraron por el tope de fotos del servicio. */
+  omitidas: number;
+  ultimoError?: string;
+}
+
+const MENSAJE_LIMITE = `Cada servicio admite hasta ${MAX_FOTOS_POR_SERVICIO} fotos. Elimine alguna para agregar otra.`;
+
+/** Lo que ve el técnico de una foto que no llegará al servidor (los demás estados no se muestran). */
+const ESTADO_ENVIO_VISIBLE: Partial<Record<UploadStatusLocal, string>> = {
+  REJECTED: 'No se pudo enviar',
+  FAILED: 'Archivo no disponible',
+};
+
+function plural(n: number, singular: string, varias: string): string {
+  return `${n} ${n === 1 ? singular : varias}`;
+}
+
 export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
   inspectionId,
   fotos,
@@ -51,14 +75,30 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
   marcador,
   soloLectura = false,
 }) => {
-  const [procesando, setProcesando] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const [progreso, setProgreso] = useState<{ actual: number; total: number } | null>(null);
   const [urisFotos, setUrisFotos] = useState<Record<string, string>>({});
+  const [estadosEnvio, setEstadosEnvio] = useState<Record<string, UploadStatusLocal>>({});
   const [fotoAmpliada, setFotoAmpliada] = useState<{ foto: FotoEvidenciaDrt; uri: string } | null>(null);
   const repo = useMemo(() => archivosRepo ?? new ArchivosLocalRepository(), [archivosRepo]);
   const capturadorActivo = useMemo(() => capturador ?? obtenerCapturadorFotos(), [capturador]);
+  const { width: anchoVentana } = useWindowDimensions();
+  const esTablet = anchoVentana >= ANCHO_MINIMO_TABLET;
 
+  // Refs: la lista se actualiza foto a foto dentro de un lote, antes de que el padre vuelva a dibujar.
+  // Solo se resincroniza cuando el padre entrega una lista nueva; un render intermedio (progreso) no la pisa.
   const fotosRef = useRef(fotos);
-  fotosRef.current = fotos;
+  const fotosPropsRef = useRef(fotos);
+  if (fotosPropsRef.current !== fotos) {
+    fotosPropsRef.current = fotos;
+    fotosRef.current = fotos;
+  }
+  const onFotosChangeRef = useRef(onFotosChange);
+  onFotosChangeRef.current = onFotosChange;
+  const recuperacionIntentadaRef = useRef(false);
+
+  const procesando = ocupado || progreso !== null;
+  const cupo = cupoDeFotos(fotos.length);
 
   // Resolver miniaturas locales desde filesystem (URI directa en nativo, o data URI en memoria/web).
   useEffect(() => {
@@ -94,12 +134,31 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
     };
   }, [fotos]);
 
+  // Estado de envío de cada foto: solo se señalan las que no llegarán al servidor. Depende de los ids (no de la
+  // identidad del arreglo) para no releer la base en cada render del padre.
+  const idsFotos = fotos.map((f) => f.id).join(',');
+  useEffect(() => {
+    let activo = true;
+    (async () => {
+      try {
+        const filas = await repo.listarPorInspeccion(inspectionId, 'PHOTO');
+        if (activo) setEstadosEnvio(Object.fromEntries(filas.map((f) => [f.file_id, f.upload_status])));
+      } catch {
+        // Sin acceso a la base local no se muestra el estado de envío.
+      }
+    })();
+    return () => {
+      activo = false;
+    };
+  }, [idsFotos, inspectionId, repo]);
+
   const formatearKBytes = (bytes: number) => {
     return `${Number.isFinite(bytes) ? Math.max(0, Math.round(bytes / 1024)) : 0} KB`;
   };
 
-  const procesarFotoCapturada = useCallback(
-    async (capturadaOriginal: FotoCapturada) => {
+  /** Marca, comprime y guarda una foto como foto del borrador (no se sube hasta finalizar la sección). */
+  const guardarUna = useCallback(
+    async (capturadaOriginal: FotoCapturada, indice: number): Promise<FotoEvidenciaDrt> => {
       // Marca de agua en el teléfono antes de guardar; si falla se conserva la foto sin marca.
       const capturada = await marcarFotoSegura(
         capturadaOriginal,
@@ -107,7 +166,6 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
         { sedeNombre, tipoServicioNombre },
         marcador,
       );
-      const indice = fotosRef.current.length + 1;
       const nombreFinal = capturada.nombre || `Evidencia_${indice}.jpg`;
 
       const guardada = await repo.guardarFoto({
@@ -118,9 +176,10 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
         base64: capturada.base64,
         mimeType: capturada.mimeType || 'image/jpeg',
         actorId,
+        enBorrador: true,
       });
 
-      const nuevaFoto: FotoEvidenciaDrt = {
+      return {
         id: guardada.file_id,
         nombre: nombreFinal,
         rutaLocalRelativa: guardada.local_path_relative,
@@ -130,33 +189,62 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
         capturadaEn: guardada.captured_at,
         descripcion: `Evidencia de campo #${indice}`,
       };
-
-      onFotosChange([...fotosRef.current, nuevaFoto]);
     },
-    [actorId, inspectionId, marcador, onFotosChange, repo, sedeNombre, tipoServicioNombre],
+    [actorId, inspectionId, marcador, repo, sedeNombre, tipoServicioNombre],
   );
 
-  // Recuperar captura pendiente en Android si MainActivity fue destruida al usar cámara (§13.1.1)
+  /**
+   * Guarda las fotos una por una, con progreso. Cada foto guardada se entrega al formulario enseguida: si una falla o
+   * la app se cierra a mitad, las anteriores ya están en el teléfono. Las que exceden el tope no se guardan.
+   */
+  const agregarFotos = useCallback(
+    async (capturadas: FotoCapturada[]): Promise<ResultadoLote> => {
+      const lote = capturadas.slice(0, cupoDeFotos(fotosRef.current.length));
+      const resultado: ResultadoLote = { guardadas: 0, fallidas: 0, omitidas: capturadas.length - lote.length };
+      for (let i = 0; i < lote.length; i++) {
+        setProgreso({ actual: i + 1, total: lote.length });
+        try {
+          const nueva = await guardarUna(lote[i], fotosRef.current.length + 1);
+          const siguientes = [...fotosRef.current, nueva];
+          fotosRef.current = siguientes;
+          onFotosChangeRef.current(siguientes);
+          resultado.guardadas += 1;
+        } catch (err: unknown) {
+          resultado.fallidas += 1;
+          resultado.ultimoError = err instanceof Error ? err.message : undefined;
+        }
+      }
+      return resultado;
+    },
+    [guardarUna],
+  );
+  const agregarFotosRef = useRef(agregarFotos);
+  agregarFotosRef.current = agregarFotos;
+
+  // Recuperar captura pendiente en Android si MainActivity fue destruida al usar cámara (§13.1.1). Una sola vez por
+  // montaje: volver a pedirla en cada render del padre podía guardar la misma foto dos veces.
   useEffect(() => {
-    if (soloLectura) {
+    if (soloLectura || recuperacionIntentadaRef.current) {
       return;
     }
-    let montado = true;
     if (typeof capturadorActivo.recuperarCapturaPendiente !== 'function') {
       return;
     }
+    recuperacionIntentadaRef.current = true;
+    let montado = true;
 
     (async () => {
       try {
         const pendiente = await capturadorActivo.recuperarCapturaPendiente?.();
-        if (!montado || !pendiente) return;
-        setProcesando(true);
-        await procesarFotoCapturada(pendiente);
+        if (!pendiente) return;
+        if (montado) setOcupado(true);
+        await agregarFotosRef.current([pendiente]);
       } catch {
         // Evitar bloquear la pantalla al montar si no hay captura pendiente recuperable.
       } finally {
         if (montado) {
-          setProcesando(false);
+          setOcupado(false);
+          setProgreso(null);
         }
       }
     })();
@@ -164,37 +252,91 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
     return () => {
       montado = false;
     };
-  }, [capturadorActivo, procesarFotoCapturada, soloLectura]);
+  }, [capturadorActivo, soloLectura]);
 
-  const handleCapturar = async (origen: 'CAMARA' | 'GALERIA') => {
+  const avisarResultado = (resultado: ResultadoLote, elegidas: number) => {
+    if (resultado.fallidas === 0 && resultado.omitidas === 0) return;
+    if (elegidas === 1 && resultado.fallidas === 1) {
+      Alert.alert('Error al adjuntar foto', resultado.ultimoError ?? 'No se pudo capturar o procesar la fotografía.');
+      return;
+    }
+    const partes: string[] = [];
+    if (resultado.fallidas > 0) {
+      partes.push(
+        `${plural(resultado.fallidas, 'foto no se pudo guardar', 'fotos no se pudieron guardar')}. Inténtelo de nuevo.`,
+      );
+    }
+    if (resultado.omitidas > 0) {
+      partes.push(
+        `${plural(resultado.omitidas, 'foto no se agregó', 'fotos no se agregaron')}: cada servicio admite hasta ${MAX_FOTOS_POR_SERVICIO} fotos.`,
+      );
+    }
+    Alert.alert(`Se guardaron ${resultado.guardadas} de ${elegidas} fotos`, partes.join(' '));
+  };
+
+  const handleCapturar = async (origen: 'CAMARA' | 'GALERIA'): Promise<void> => {
     if (soloLectura) {
       return;
     }
+    const cupoActual = cupoDeFotos(fotosRef.current.length);
+    if (cupoActual === 0) {
+      Alert.alert('Límite de fotos alcanzado', MENSAJE_LIMITE);
+      return;
+    }
+    let resultado: ResultadoLote | null = null;
     try {
-      setProcesando(true);
-      const capturada =
-        origen === 'CAMARA'
-          ? await capturadorActivo.capturarDesdeCamara()
-          : await capturadorActivo.seleccionarDeGaleria();
+      setOcupado(true);
+      let capturadas: FotoCapturada[];
+      if (origen === 'CAMARA') {
+        const foto = await capturadorActivo.capturarDesdeCamara();
+        capturadas = foto ? [foto] : [];
+      } else if (typeof capturadorActivo.seleccionarVariasDeGaleria === 'function') {
+        capturadas = await capturadorActivo.seleccionarVariasDeGaleria(cupoActual);
+      } else {
+        const foto = await capturadorActivo.seleccionarDeGaleria();
+        capturadas = foto ? [foto] : [];
+      }
 
-      if (!capturada) {
+      if (capturadas.length === 0) {
         return;
       }
 
-      await procesarFotoCapturada(capturada);
+      resultado = await agregarFotos(capturadas);
+      avisarResultado(resultado, capturadas.length);
     } catch (err: unknown) {
       const mensaje =
         err instanceof Error ? err.message : 'No se pudo capturar o procesar la fotografía.';
       Alert.alert('Error al adjuntar foto', mensaje);
     } finally {
-      setProcesando(false);
+      setOcupado(false);
+      setProgreso(null);
+    }
+
+    // Fotos seguidas con la cámara sin salir del paso: se ofrece la siguiente apenas se guarda una.
+    if (origen === 'CAMARA' && resultado?.guardadas && cupoDeFotos(fotosRef.current.length) > 0) {
+      Alert.alert(
+        'Foto guardada',
+        `Lleva ${fotosRef.current.length} de ${MAX_FOTOS_POR_SERVICIO} fotos. ¿Desea tomar otra?`,
+        [
+          { text: 'Terminar', style: 'cancel' },
+          { text: 'Tomar otra', onPress: () => handleCapturar('CAMARA') },
+        ],
+      );
     }
   };
 
   const eliminarFoto = async (fotoId: string) => {
     try {
-      await repo.eliminar(fotoId);
-      onFotosChange(fotosRef.current.filter((f) => f.id !== fotoId));
+      const resultado = await repo.eliminar(fotoId);
+      const restantes = fotosRef.current.filter((f) => f.id !== fotoId);
+      fotosRef.current = restantes;
+      onFotosChangeRef.current(restantes);
+      if (resultado === 'EXCLUIDA') {
+        Alert.alert(
+          'Foto quitada del servicio',
+          'Esta foto ya se había enviado al servidor. Si no debe aparecer en el informe, avise a su supervisor.',
+        );
+      }
     } catch {
       Alert.alert('No se pudo eliminar', 'La foto sigue en el registro. Inténtelo de nuevo.');
     }
@@ -210,38 +352,124 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
     ]);
   };
 
+  const textoProgreso =
+    progreso && progreso.total > 1 ? `Guardando ${progreso.actual} de ${progreso.total}...` : 'Procesando...';
+  const sinCupo = cupo === 0;
+  const deshabilitarCaptura = procesando || soloLectura;
+
+  const renderBadgeTamano = (foto: FotoEvidenciaDrt) => {
+    const cumpleC15 = validarTamanoC15(foto.tamanoBytes);
+    return (
+      <View style={styles.filaBadges}>
+        <View
+          style={[
+            styles.badgeTamano,
+            {
+              backgroundColor: cumpleC15 ? TOKENS.verdeInk : TOKENS.rojoInk,
+              borderColor: cumpleC15 ? TOKENS.verde : TOKENS.rojo,
+            },
+          ]}
+        >
+          <Text style={[styles.badgeTamanoTexto, { color: cumpleC15 ? TOKENS.verde : TOKENS.rojo }]}>
+            {formatearKBytes(foto.tamanoBytes)} de 1 MB
+          </Text>
+        </View>
+        <View testID={`badge-c15-${foto.id}`} style={[styles.badgeC15, !cumpleC15 && styles.badgeC15Invalido]}>
+          <Text style={[styles.badgeC15Texto, !cumpleC15 && styles.badgeC15TextoInvalido]}>
+            {cumpleC15 ? 'Tamaño válido' : 'Excede 1 MB'}
+          </Text>
+        </View>
+        {ESTADO_ENVIO_VISIBLE[estadosEnvio[foto.id]] ? (
+          <View testID={`estado-envio-${foto.id}`} style={[styles.badgeC15, styles.badgeC15Invalido]}>
+            <Text style={[styles.badgeC15Texto, styles.badgeC15TextoInvalido]}>
+              {ESTADO_ENVIO_VISIBLE[estadosEnvio[foto.id]]}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    );
+  };
+
+  const renderMiniatura = (foto: FotoEvidenciaDrt, idx: number, estiloImagen: object) => {
+    const uriPreview = urisFotos[foto.id];
+    return uriPreview ? (
+      <Image
+        testID={`miniatura-foto-${foto.id}`}
+        source={{ uri: uriPreview }}
+        style={estiloImagen}
+        resizeMode="cover"
+      />
+    ) : (
+      <View style={[estiloImagen, styles.miniaturaPlaceholder]}>
+        <Text style={styles.miniaturaTexto}>#{idx + 1}</Text>
+      </View>
+    );
+  };
+
+  const renderBotonEliminar = (foto: FotoEvidenciaDrt, idx: number, estiloExtra?: object) => (
+    <TouchableOpacity
+      testID={`boton-eliminar-foto-${foto.id}`}
+      style={[styles.botonEliminar, estiloExtra, soloLectura && { opacity: 0.4 }]}
+      onPress={() => handleEliminarFoto(foto.id)}
+      disabled={soloLectura}
+      accessibilityRole="button"
+      accessibilityLabel={`Eliminar foto ${idx + 1}`}
+    >
+      <Icono nombre="eliminar" color={TOKENS.rojo} />
+    </TouchableOpacity>
+  );
+
+  const abrirVisor = (foto: FotoEvidenciaDrt) => {
+    const uriPreview = urisFotos[foto.id];
+    if (uriPreview) {
+      setFotoAmpliada({ foto, uri: uriPreview });
+    }
+  };
+
   return (
     <View style={styles.contenedor}>
-      <View style={styles.cabecera}>
-        <View style={{ flex: 1 }}>
+      <View
+        testID="cabecera-galeria"
+        style={[styles.cabecera, esTablet ? styles.cabeceraFila : styles.cabeceraColumna]}
+      >
+        <View style={esTablet ? { flex: 1 } : undefined}>
           <Text style={styles.titulo}>Fotos de evidencia</Text>
           <Text style={styles.subtitulo}>
             Cada foto lleva fecha, hora y sede, y se reduce a 1 MB como máximo.
           </Text>
+          <Text testID="contador-fotos" style={[styles.contador, sinCupo && styles.contadorLleno]}>
+            {`${fotos.length} de ${MAX_FOTOS_POR_SERVICIO} fotos`}
+          </Text>
         </View>
-        <View style={styles.grupoBotonesCaptura}>
+        <View style={[styles.grupoBotonesCaptura, !esTablet && styles.grupoBotonesCelular]}>
           <TouchableOpacity
             testID="boton-capturar-camara"
-            style={[styles.botonCapturar, (procesando || soloLectura) && { opacity: 0.5 }]}
+            style={[
+              styles.botonCapturar,
+              !esTablet && styles.botonCelular,
+              (deshabilitarCaptura || sinCupo) && { opacity: 0.5 },
+            ]}
             onPress={() => handleCapturar('CAMARA')}
-            disabled={procesando || soloLectura}
+            disabled={deshabilitarCaptura}
             accessibilityRole="button"
             accessibilityLabel="Tomar foto con la cámara"
           >
             <View style={estiloFilaIcono}>
               <Icono nombre="camara" color={TOKENS.sobreColor} />
-              <Text style={styles.textoBotonCapturar}>
-                {procesando ? 'Procesando...' : 'Tomar foto'}
-              </Text>
+              <Text style={styles.textoBotonCapturar}>{procesando ? textoProgreso : 'Tomar foto'}</Text>
             </View>
           </TouchableOpacity>
           <TouchableOpacity
             testID="boton-seleccionar-galeria"
-            style={[styles.botonGaleria, (procesando || soloLectura) && { opacity: 0.5 }]}
+            style={[
+              styles.botonGaleria,
+              !esTablet && styles.botonCelular,
+              (deshabilitarCaptura || sinCupo) && { opacity: 0.5 },
+            ]}
             onPress={() => handleCapturar('GALERIA')}
-            disabled={procesando || soloLectura}
+            disabled={deshabilitarCaptura}
             accessibilityRole="button"
-            accessibilityLabel="Elegir foto de la galería"
+            accessibilityLabel="Elegir fotos de la galería"
           >
             <View style={estiloFilaIcono}>
               <Icono nombre="galeria" color={TOKENS.ink} />
@@ -254,96 +482,60 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
       {fotos.length === 0 ? (
         <View style={styles.vacioContainer}>
           <Text style={styles.vacioTexto}>
-            Aún no hay fotos. Use «Tomar foto» o «Galería» para agregar evidencias.
+            Aún no hay fotos. Use «Tomar foto» o «Galería» para agregar evidencias; en la galería puede elegir varias.
           </Text>
         </View>
+      ) : esTablet ? (
+        <View testID="grilla-fotos" style={styles.grilla}>
+          {fotos.map((foto, idx) => (
+            <View key={foto.id} testID={`tarjeta-foto-${foto.id}`} style={styles.celdaGrilla}>
+              <TouchableOpacity
+                testID={`ver-foto-${foto.id}`}
+                onPress={() => abrirVisor(foto)}
+                disabled={!urisFotos[foto.id]}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={`Ver foto ${idx + 1} en grande`}
+              >
+                {renderMiniatura(foto, idx, styles.imagenGrilla)}
+              </TouchableOpacity>
+              {renderBotonEliminar(foto, idx, styles.botonEliminarGrilla)}
+              <View style={styles.infoGrilla}>
+                <Text style={styles.nombreFoto} numberOfLines={1}>
+                  {foto.nombre || `Evidencia ${idx + 1}`}
+                </Text>
+                {renderBadgeTamano(foto)}
+              </View>
+            </View>
+          ))}
+        </View>
       ) : (
-        <View style={styles.listaFotos}>
+        <View testID="lista-fotos" style={styles.listaFotos}>
           {fotos.map((foto, idx) => {
-            const cumpleC15 = validarTamanoC15(foto.tamanoBytes);
             const uriPreview = urisFotos[foto.id];
             return (
               <View key={foto.id} testID={`tarjeta-foto-${foto.id}`} style={styles.tarjetaFoto}>
                 <TouchableOpacity
                   testID={`ver-foto-${foto.id}`}
                   style={styles.areaPreview}
-                  onPress={() => {
-                    if (uriPreview) {
-                      setFotoAmpliada({ foto, uri: uriPreview });
-                    }
-                  }}
+                  onPress={() => abrirVisor(foto)}
                   disabled={!uriPreview}
                   activeOpacity={0.8}
                   accessibilityRole="button"
                   accessibilityLabel={`Ver foto ${idx + 1} en grande`}
                 >
-                  {uriPreview ? (
-                    <Image
-                      testID={`miniatura-foto-${foto.id}`}
-                      source={{ uri: uriPreview }}
-                      style={styles.miniaturaImagen}
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <View style={styles.miniaturaPlaceholder}>
-                      <Text style={styles.miniaturaTexto}>#{idx + 1}</Text>
-                    </View>
-                  )}
+                  {renderMiniatura(foto, idx, styles.miniaturaImagen)}
                   <View style={styles.infoFoto}>
                     <Text style={styles.nombreFoto} numberOfLines={1}>
                       {foto.nombre || `Evidencia ${idx + 1}`}
                     </Text>
-                    <View style={styles.filaBadges}>
-                      <View
-                        style={[
-                          styles.badgeTamano,
-                          {
-                            backgroundColor: cumpleC15 ? TOKENS.verdeInk : TOKENS.rojoInk,
-                            borderColor: cumpleC15 ? TOKENS.verde : TOKENS.rojo,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.badgeTamanoTexto,
-                            { color: cumpleC15 ? TOKENS.verde : TOKENS.rojo },
-                          ]}
-                        >
-                          {formatearKBytes(foto.tamanoBytes)} de 1 MB
-                        </Text>
-                      </View>
-                      <View
-                        testID={`badge-c15-${foto.id}`}
-                        style={[
-                          styles.badgeC15,
-                          !cumpleC15 && styles.badgeC15Invalido,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.badgeC15Texto,
-                            !cumpleC15 && styles.badgeC15TextoInvalido,
-                          ]}
-                        >
-                          {cumpleC15 ? 'Tamaño válido' : 'Excede 1 MB'}
-                        </Text>
-                      </View>
-                    </View>
+                    {renderBadgeTamano(foto)}
                     <Text style={styles.pistaAmpliar} numberOfLines={1}>
                       {uriPreview ? 'Toque para ampliar' : `Evidencia #${idx + 1}`}
                     </Text>
                   </View>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  testID={`boton-eliminar-foto-${foto.id}`}
-                  style={[styles.botonEliminar, soloLectura && { opacity: 0.4 }]}
-                  onPress={() => handleEliminarFoto(foto.id)}
-                  disabled={soloLectura}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Eliminar foto ${idx + 1}`}
-                >
-                  <Icono nombre="eliminar" color={TOKENS.rojo} />
-                </TouchableOpacity>
+                {renderBotonEliminar(foto, idx)}
               </View>
             );
           })}
@@ -396,10 +588,34 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   cabecera: {
+    gap: 8,
+  },
+  // Tablet: título a la izquierda y botones a la derecha.
+  cabeceraFila: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  // Celular (360 dp): los botones van debajo del título, a todo el ancho.
+  cabeceraColumna: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+  },
+  contador: {
+    fontSize: TOKENS.fs.nota,
+    ...fuente('700'),
+    color: TOKENS.inkSoft,
+    marginTop: 4,
+  },
+  contadorLleno: {
+    color: TOKENS.rojo,
+  },
+  grupoBotonesCelular: {
     gap: 8,
+  },
+  botonCelular: {
+    flex: 1,
+    alignItems: 'center',
   },
   titulo: {
     fontSize: TOKENS.fs.destacado,
@@ -484,15 +700,41 @@ const styles = StyleSheet.create({
     borderColor: TOKENS.ruleStrong,
     backgroundColor: TOKENS.bg,
   },
+  // Se combina con el tamaño de la miniatura (lista o cuadrícula).
   miniaturaPlaceholder: {
-    width: 60,
-    height: 60,
-    backgroundColor: TOKENS.bg,
-    borderRadius: TOKENS.radiusSm,
-    borderWidth: 1,
     borderColor: TOKENS.rule,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  grilla: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  celdaGrilla: {
+    width: 168,
+    backgroundColor: TOKENS.panel,
+    borderWidth: 1,
+    borderColor: TOKENS.rule,
+    borderRadius: TOKENS.radiusMd,
+    padding: 6,
+    gap: 6,
+  },
+  imagenGrilla: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: TOKENS.radiusSm,
+    borderWidth: 1,
+    borderColor: TOKENS.ruleStrong,
+    backgroundColor: TOKENS.bg,
+  },
+  infoGrilla: {
+    gap: 4,
+  },
+  botonEliminarGrilla: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
   },
   miniaturaTexto: {
     fontSize: TOKENS.fs.etiqueta,
