@@ -16,6 +16,7 @@ import {
   tocaImagen,
   VISTA_INICIAL,
   escalaParaEnfocar,
+  escalaQueMuestraVecinas,
   vistaCentradaEn,
   zoomEnPunto,
   type PuntoNormalizado,
@@ -209,8 +210,11 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
     if (!m) return;
     if (r.ancho <= 0 || (imagenUri && imgAncho <= 0)) return;
     enfoquePendiente.current = null;
-    const actual = vistaRef.current.escala;
-    const v = vistaCentradaEn(m.posicion, r, vs.ancho, vs.alto, actual, escalaParaEnfocar(actual, zoomManual.current));
+    // El zoom automático no tapa las vecinas (al crear una estación o elegirla, el contexto del plano sigue a la vista).
+    const vecinas = ms.filter((x) => x.numero !== numero).map((x) => x.posicion);
+    const tope = escalaQueMuestraVecinas(m.posicion, vecinas, r, vs.ancho, vs.alto);
+    const escalaFinal = escalaParaEnfocar(vistaRef.current.escala, zoomManual.current, tope);
+    const v = vistaCentradaEn(m.posicion, r, vs.ancho, vs.alto, escalaFinal, escalaFinal);
     vistaRef.current = v;
     tx.value = withTiming(v.tx, { duration: DURACION_ENFOQUE_MS });
     ty.value = withTiming(v.ty, { duration: DURACION_ENFOQUE_MS });
