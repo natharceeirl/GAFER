@@ -7,13 +7,6 @@
 import type { EstadoFisicoEstacion, TipoDispositivoElegible } from '@gafer/contracts';
 import { createHash } from 'crypto';
 
-/** Etiqueta que llevan las observaciones de las visitas que crea el seed: así se reconocen al re-ejecutarlo. */
-export const ETIQUETA_SEED = 'SEED-OP';
-
-export function marcaVisita(clave: string): string {
-  return `[${ETIQUETA_SEED}:${clave}]`;
-}
-
 /** Suma días a una fecha AAAA-MM-DD (calendario, sin zona horaria). */
 export function sumarDias(fecha: string, dias: number): string {
   const [a, m, d] = fecha.split('-').map(Number);

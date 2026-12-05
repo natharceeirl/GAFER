@@ -68,7 +68,7 @@ describe('db:seed:demo contra PostgreSQL', () => {
       });
       expect(resultado.conteos.clientes).toEqual({ creados: DATOS_DEMO.clientes.length, sinCambios: 0 });
       expect(resultado.conteos.servicios).toEqual({ creados: DATOS_DEMO.servicios.length, sinCambios: 0 });
-      expect(resultado.conteos.configuracion).toEqual({ creados: 0, sinCambios: 1 });
+      expect(resultado.conteos.configuracion).toEqual({ creados: 1, sinCambios: 0 });
       expect(resultado.credenciales).toHaveLength(DATOS_DEMO.personal.length);
     });
 
@@ -175,11 +175,11 @@ describe('db:seed:demo contra PostgreSQL', () => {
 
     it('no pisa lo que el usuario editó después de sembrar', async () => {
       await sembrarDatosDemo(db);
-      await app.db.query(`UPDATE clientes SET razon_social = 'Nombre editado por el usuario' WHERE codigo_corto = 'DEMOPAMPA'`);
+      await app.db.query(`UPDATE clientes SET razon_social = 'Nombre editado por el usuario' WHERE codigo_corto = 'PAMPADORA'`);
 
       await sembrarDatosDemo(db);
 
-      const fila = await app.db.query(`SELECT razon_social FROM clientes WHERE codigo_corto = 'DEMOPAMPA'`);
+      const fila = await app.db.query(`SELECT razon_social FROM clientes WHERE codigo_corto = 'PAMPADORA'`);
       expect(fila.rows[0].razon_social).toBe('Nombre editado por el usuario');
     });
 
@@ -370,7 +370,7 @@ describe('db:seed:demo contra PostgreSQL', () => {
       await sembrarDatosDemo(db);
       const servicio = DATOS_DEMO.servicios[2];
       const servicioId = await idServicioDemo(servicio.clienteCodigo, servicio.sede, servicio.tipoServicio);
-      const tecnico = (await app.db.query(`SELECT id FROM personal WHERE usuario = 'DEMO.TECNICO1'`)).rows[0].id;
+      const tecnico = (await app.db.query(`SELECT id FROM personal WHERE usuario = 'TECNICO1'`)).rows[0].id;
       await app.db.query(
         `INSERT INTO inspecciones (servicio_id, codigo_inspeccion, fecha_ejecucion, tecnicos_participantes) VALUES ($1, 'INS-DEMO-0002', '2026-10-01', $2::jsonb)`,
         [servicioId, JSON.stringify([{ id: tecnico, nombre: 'Tecnico Uno' }])],
@@ -378,12 +378,12 @@ describe('db:seed:demo contra PostgreSQL', () => {
 
       const resultado = await limpiarDatosDemo(db);
 
-      expect((await app.db.query('SELECT usuario FROM personal')).rows).toEqual([{ usuario: 'DEMO.TECNICO1' }]);
-      expect(resultado.omitidos.join('\n')).toMatch(/demo\.tecnico1/i);
+      expect((await app.db.query('SELECT usuario FROM personal')).rows).toEqual([{ usuario: 'TECNICO1' }]);
+      expect(resultado.omitidos.join('\n')).toMatch(/tecnico1/i);
     });
 
     it('no toca un cliente con el mismo código pero otro RUC (no es de ejemplo)', async () => {
-      await insertarCliente('DEMOPAMPA', '20100000017');
+      await insertarCliente('PAMPADORA', '20100000017');
 
       const resultado = await limpiarDatosDemo(db);
 

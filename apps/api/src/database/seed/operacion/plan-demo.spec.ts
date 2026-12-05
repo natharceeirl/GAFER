@@ -6,7 +6,6 @@ import {
   estadoEstacion,
   estadoFisicoEstacion,
   instanteLima,
-  marcaVisita,
   momentosTransiciones,
   sumarDias,
   sumarMinutos,
@@ -35,10 +34,6 @@ describe('plan-demo (planificación del seed de operación)', () => {
     expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(uuidDeterminista('visita-1')).toBe(a);
     expect(uuidDeterminista('visita-2')).not.toBe(a);
-  });
-
-  it('marca las visitas con una etiqueta reconocible', () => {
-    expect(marcaVisita('drt-pampa-v1')).toBe('[SEED-OP:drt-pampa-v1]');
   });
 
   it('la instalación nunca registra consumo y los patrones dan auras variadas con al menos una ROJA', () => {

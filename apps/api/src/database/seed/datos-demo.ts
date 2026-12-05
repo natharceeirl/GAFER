@@ -1,17 +1,20 @@
 /**
  * datos-demo.ts
- * Datos de EJEMPLO para la demo H1 y el entorno de QA (GAF-94). Son ficticios: no corresponden a clientes,
- * sedes, equipos ni insumos reales de GAFER. Este archivo es la fuente de verdad del seed y de su limpieza:
+ * Datos de prueba para la demo H1 y el entorno de QA (GAF-94). Son ficticios (razones sociales, personas, registros y
+ * direcciones inventados con apariencia realista): no corresponden a clientes, sedes, equipos ni insumos reales de GAFER. Este archivo es la fuente de verdad del seed y de su limpieza:
  * `db:seed:demo --limpiar` borra únicamente lo que se declara aquí, por sus claves naturales.
  *
  * Claves naturales (con ellas el seed es idempotente y la limpieza sabe qué filas son suyas):
- *   cliente → codigoCorto (prefijo DEMO) y RUC · sede → cliente + nombre · servicio → sede + tipo
- *   insumo → registroDigesa (prefijo DEMO-) · equipo → codigoInterno (prefijo EQ-DEMO-) · persona → DNI + usuario
+ *   cliente → codigoCorto y RUC · sede → cliente + nombre · servicio → sede + tipo
+ *   insumo → registroDigesa y nombre comercial · equipo → codigoInterno (EQ-001…) · persona → DNI + usuario
+ * Ya no hay prefijos "DEMO": `--limpiar` y `seed-operacion-demo` reconocen las filas del seed por estas mismas claves
+ * declaradas aquí (ver `CODIGOS_CLIENTE_DEMO` y `NOMBRES_INSUMO_DEMO`), no por un patrón en el texto.
  *
- * Aquí NO hay claves: las genera `db:seed:demo` al azar en cada instalación y las imprime una sola vez.
+ * Este archivo no guarda contraseñas ni claves; `db:seed:demo` las genera al azar (o usa GAFER_SEED_CLAVE) y las imprime una vez.
  *
  * Historial de versiones
  *   v1.0  2026-10-08  ihuayhuam  Creación del archivo (GAF-94).
+ *   v1.1  2026-12-05  csalhuaa   Datos realistas: sin textos "demo"/"ejemplo" visibles.
  */
 import type {
   CatalogoTextoId,
@@ -59,7 +62,23 @@ export interface DatosDemo {
   directorTecnico: DirectorTecnico;
 }
 
-const PROVEEDOR = 'Proveedor de Ejemplo S.A.C.';
+const PROVEEDOR = 'Distribuidora Química Andina S.A.C.';
+
+/** Registros sanitarios DIGESA (formato PSP-NNNN-AAAA), uno por insumo y en el mismo orden de `INSUMOS`. */
+const REGISTROS_DIGESA = [
+  'PSP-1873-2024',
+  'PSP-0455-2022',
+  'PSP-0467-2022',
+  'PSP-0621-2021',
+  'PSP-1190-2023',
+  'PSP-0338-2021',
+  'PSP-0902-2023',
+  'PSP-1544-2024',
+  'PSP-0716-2022',
+  'PSP-1027-2023',
+  'PSP-1261-2024',
+  'PSP-0589-2022',
+];
 
 function insumo(
   n: number,
@@ -70,7 +89,7 @@ function insumo(
   concentracion: string,
   dosisEstandar: string,
 ): InsumoRegistro {
-  const registro = `DEMO-DIG-${String(n).padStart(3, '0')}`;
+  const registro = REGISTROS_DIGESA[n - 1];
   return {
     nombreComercial,
     principioActivo,
@@ -87,29 +106,29 @@ function insumo(
 }
 
 /**
- * Ficha técnica ficticia de dos insumos de ejemplo: una con el registro vigente y otra con el registro vencido,
+ * Ficha técnica ficticia de dos insumos: una con el registro vigente y otra con el registro vencido,
  * para ver el aviso de vigencia en Mantenimiento. No copia datos de ninguna ficha real.
  */
 const FICHA_CIPER: Partial<InsumoRegistro> = {
-  resolucionRegistro: 'R.D. N° DEMO-0001-2026/SA',
+  resolucionRegistro: 'R.D. N° 1873-2024/DCEA/DIGESA',
   fechaVencimientoRegistro: '2029-03-31',
   categoriaToxicologica: 'II',
-  antidoto: 'Sin antídoto específico; tratamiento sintomático (dato de ejemplo).',
+  antidoto: 'Sin antídoto específico; tratamiento sintomático.',
   periodoReingreso: '2 a 4 horas',
   ingredientesActivos: [{ nombre: 'Cipermetrina', concentracion: '25 % p/v' }],
   formulacion: 'Concentrado emulsionable (EC)',
   grupoQuimico: 'Piretroide',
-  modoAccion: 'IRAC 3A (dato de ejemplo)',
+  modoAccion: 'IRAC 3A',
   claseUso: 'Insecticida de uso industrial y salud pública',
-  titularRegistro: 'Titular de Ejemplo S.A.C.',
+  titularRegistro: 'Industrias Químicas Santa Fe S.A.',
   presentacionesComerciales: ['1 L', '4 L'],
 };
 
 const FICHA_DELTA: Partial<InsumoRegistro> = {
-  resolucionRegistro: 'R.D. N° DEMO-0004-2023/SA',
+  resolucionRegistro: 'R.D. N° 0621-2021/DCEA/DIGESA',
   fechaVencimientoRegistro: '2026-01-15',
   categoriaToxicologica: 'III',
-  antidoto: 'Sin antídoto específico; tratamiento sintomático (dato de ejemplo).',
+  antidoto: 'Sin antídoto específico; tratamiento sintomático.',
   periodoReingreso: '4 horas',
   ingredientesActivos: [{ nombre: 'Deltametrina', concentracion: '5 % p/p' }],
   formulacion: 'Polvo mojable (WP)',
@@ -118,18 +137,18 @@ const FICHA_DELTA: Partial<InsumoRegistro> = {
 };
 
 const INSUMOS: InsumoRegistro[] = [
-  { ...insumo(1, 'DemoCiper 25 EC', 'Cipermetrina', 'LIQUIDO', 'L', '25 % p/v', '10 ml por litro de agua'), ...FICHA_CIPER },
-  insumo(2, 'DemoRaticida Bloque B', 'Brodifacoum', 'BLOQUE', 'BLOQUE', '0.005 %', '1 bloque (20 g) por estación'),
-  insumo(3, 'DemoRaticida Bloque M', 'Bromadiolona', 'BLOQUE', 'BLOQUE', '0.005 %', '1 bloque (20 g) por estación'),
-  { ...insumo(4, 'DemoDelta PM 5', 'Deltametrina', 'POLVO', 'KG', '5 % p/p', '2 g por litro de agua'), ...FICHA_DELTA },
-  insumo(5, 'DemoGel Cucaracha', 'Imidacloprid', 'GEL', 'G', '2.15 % p/p', '1 g por punto de aplicación'),
-  insumo(6, 'DemoCloro 5', 'Hipoclorito de sodio', 'LIQUIDO', 'L', '5 % p/v', '5 ml por litro de agua'),
-  insumo(7, 'DemoQuat 10', 'Cloruro de didecildimetilamonio', 'LIQUIDO', 'L', '10 % p/v', '5 ml por litro de agua'),
-  insumo(8, 'DemoLambda 10 CS', 'Lambda-cihalotrina', 'LIQUIDO', 'ML', '10 % p/v', '4 ml por litro de agua'),
-  insumo(9, 'DemoHormiga Gel', 'Fipronil', 'GEL', 'G', '0.05 % p/p', '0.5 g por punto de aplicación'),
-  insumo(10, 'DemoOxi 50', 'Peróxido de hidrógeno', 'LIQUIDO', 'L', '50 % p/v', '20 ml por litro de agua'),
-  insumo(11, 'DemoEnzima Grasa', 'Consorcio enzimático de Bacillus spp.', 'POLVO', 'KG', '1 x 10^9 UFC/g', '50 g por m³ de agua residual'),
-  insumo(12, 'DemoLarvicida Bti', 'Bacillus thuringiensis israelensis', 'SOBRE', 'SOBRE', '1200 UTI/mg', '1 sobre por 20 m² de agua estancada'),
+  { ...insumo(1, 'Cipermax 25 EC', 'Cipermetrina', 'LIQUIDO', 'L', '25 % p/v', '10 ml por litro de agua'), ...FICHA_CIPER },
+  insumo(2, 'Brodistop Bloque', 'Brodifacoum', 'BLOQUE', 'BLOQUE', '0.005 %', '1 bloque (20 g) por estación'),
+  insumo(3, 'Bromatox Bloque', 'Bromadiolona', 'BLOQUE', 'BLOQUE', '0.005 %', '1 bloque (20 g) por estación'),
+  { ...insumo(4, 'Deltaprot PM 5', 'Deltametrina', 'POLVO', 'KG', '5 % p/p', '2 g por litro de agua'), ...FICHA_DELTA },
+  insumo(5, 'Cucaguard Gel', 'Imidacloprid', 'GEL', 'G', '2.15 % p/p', '1 g por punto de aplicación'),
+  insumo(6, 'Hipoclor 5', 'Hipoclorito de sodio', 'LIQUIDO', 'L', '5 % p/v', '5 ml por litro de agua'),
+  insumo(7, 'Quatsan 10', 'Cloruro de didecildimetilamonio', 'LIQUIDO', 'L', '10 % p/v', '5 ml por litro de agua'),
+  insumo(8, 'Lambdaprot 10 CS', 'Lambda-cihalotrina', 'LIQUIDO', 'ML', '10 % p/v', '4 ml por litro de agua'),
+  insumo(9, 'Formigel Plus', 'Fipronil', 'GEL', 'G', '0.05 % p/p', '0.5 g por punto de aplicación'),
+  insumo(10, 'Oxidesin 50', 'Peróxido de hidrógeno', 'LIQUIDO', 'L', '50 % p/v', '20 ml por litro de agua'),
+  insumo(11, 'Enzigrasa Bio', 'Consorcio enzimático de Bacillus spp.', 'POLVO', 'KG', '1 x 10^9 UFC/g', '50 g por m³ de agua residual'),
+  insumo(12, 'Bactilarv Bti', 'Bacillus thuringiensis israelensis', 'SOBRE', 'SOBRE', '1200 UTI/mg', '1 sobre por 20 m² de agua estancada'),
 ];
 
 const [CIPER, BRODI, BROMA, DELTA, IMIDA, HIPO, CUAT, LAMBDA, FIPRO, PEROX, ENZIM, BTI] = INSUMOS.map(
@@ -145,7 +164,7 @@ function equipo(
   fechas: { adquisicion: string; ultimo: string; proximo: string },
 ): EquipoRegistro {
   return {
-    codigoInterno: `EQ-DEMO-${String(n).padStart(3, '0')}`,
+    codigoInterno: `EQ-${String(n).padStart(3, '0')}`,
     nombre,
     tipo,
     marcaModelo,
@@ -157,17 +176,17 @@ function equipo(
 }
 
 const EQUIPOS: EquipoRegistro[] = [
-  equipo(1, 'Motomochila fumigadora 20 L', 'FUMIGACION', 'Ejemplo MF-20', 'OPERATIVO', { adquisicion: '2024-03-15', ultimo: '2026-08-20', proximo: '2026-11-20' }),
-  equipo(2, 'Nebulizador ULV portátil', 'NEBULIZACION', 'Ejemplo ULV-100', 'OPERATIVO', { adquisicion: '2024-05-10', ultimo: '2026-07-15', proximo: '2026-10-15' }),
-  equipo(3, 'Aspersora manual 10 L', 'ASPERSION', 'Ejemplo AM-10', 'OPERATIVO', { adquisicion: '2023-11-02', ultimo: '2026-06-30', proximo: '2026-12-30' }),
-  equipo(4, 'Aspersora manual 20 L', 'ASPERSION', 'Ejemplo AM-20', 'OPERATIVO', { adquisicion: '2023-11-02', ultimo: '2026-06-30', proximo: '2026-12-30' }),
-  equipo(5, 'Hidrolavadora industrial', 'LIMPIEZA', 'Ejemplo HL-2500', 'OPERATIVO', { adquisicion: '2025-01-20', ultimo: '2026-09-01', proximo: '2027-03-01' }),
-  equipo(6, 'Aspiradora industrial de sólidos y líquidos', 'LIMPIEZA', 'Ejemplo AS-80', 'FUERA_SERVICIO', { adquisicion: '2022-08-12', ultimo: '2026-02-10', proximo: '2026-08-10' }),
-  equipo(7, 'Bomba de succión de lodos', 'LIMPIEZA', 'Ejemplo BL-300', 'OPERATIVO', { adquisicion: '2024-09-05', ultimo: '2026-08-05', proximo: '2027-02-05' }),
-  equipo(8, 'Termohigrómetro digital', 'MEDICION', 'Ejemplo TH-10', 'OPERATIVO', { adquisicion: '2025-06-18', ultimo: '2026-06-18', proximo: '2027-06-18' }),
-  equipo(9, 'Medidor de cloro residual', 'MEDICION', 'Ejemplo MC-5', 'MANTENIMIENTO', { adquisicion: '2025-02-14', ultimo: '2026-09-25', proximo: '2026-12-25' }),
-  equipo(10, 'Kit de protección personal (respirador, guantes y lentes)', 'PROTECCION', 'Ejemplo KP-1', 'OPERATIVO', { adquisicion: '2025-03-03', ultimo: '2026-09-03', proximo: '2027-03-03' }),
-  equipo(11, 'Cámara de inspección de tuberías', 'OTRO', 'Ejemplo CT-20', 'OPERATIVO', { adquisicion: '2025-10-27', ultimo: '2026-04-27', proximo: '2026-10-27' }),
+  equipo(1, 'Motomochila fumigadora 20 L', 'FUMIGACION', 'Fumitec MF-20', 'OPERATIVO', { adquisicion: '2024-03-15', ultimo: '2026-08-20', proximo: '2026-11-20' }),
+  equipo(2, 'Nebulizador ULV portátil', 'NEBULIZACION', 'Nebutec ULV-100', 'OPERATIVO', { adquisicion: '2024-05-10', ultimo: '2026-07-15', proximo: '2026-10-15' }),
+  equipo(3, 'Aspersora manual 10 L', 'ASPERSION', 'Sprayco AM-10', 'OPERATIVO', { adquisicion: '2023-11-02', ultimo: '2026-06-30', proximo: '2026-12-30' }),
+  equipo(4, 'Aspersora manual 20 L', 'ASPERSION', 'Sprayco AM-20', 'OPERATIVO', { adquisicion: '2023-11-02', ultimo: '2026-06-30', proximo: '2026-12-30' }),
+  equipo(5, 'Hidrolavadora industrial', 'LIMPIEZA', 'Hydroclean HL-2500', 'OPERATIVO', { adquisicion: '2025-01-20', ultimo: '2026-09-01', proximo: '2027-03-01' }),
+  equipo(6, 'Aspiradora industrial de sólidos y líquidos', 'LIMPIEZA', 'Vacuflex AS-80', 'FUERA_SERVICIO', { adquisicion: '2022-08-12', ultimo: '2026-02-10', proximo: '2026-08-10' }),
+  equipo(7, 'Bomba de succión de lodos', 'LIMPIEZA', 'Vacuflex BL-300', 'OPERATIVO', { adquisicion: '2024-09-05', ultimo: '2026-08-05', proximo: '2027-02-05' }),
+  equipo(8, 'Termohigrómetro digital', 'MEDICION', 'Medigral TH-10', 'OPERATIVO', { adquisicion: '2025-06-18', ultimo: '2026-06-18', proximo: '2027-06-18' }),
+  equipo(9, 'Medidor de cloro residual', 'MEDICION', 'Hidroquim MC-5', 'MANTENIMIENTO', { adquisicion: '2025-02-14', ultimo: '2026-09-25', proximo: '2026-12-25' }),
+  equipo(10, 'Kit de protección personal (respirador, guantes y lentes)', 'PROTECCION', 'Safetyline KP-1', 'OPERATIVO', { adquisicion: '2025-03-03', ultimo: '2026-09-03', proximo: '2027-03-03' }),
+  equipo(11, 'Cámara de inspección de tuberías', 'OTRO', 'Inspecta CT-20', 'OPERATIVO', { adquisicion: '2025-10-27', ultimo: '2026-04-27', proximo: '2026-10-27' }),
 ];
 
 const [MOTOMOCHILA, NEBULIZADOR, ASPERSORA_10, ASPERSORA_20, HIDROLAVADORA, , BOMBA_LODOS, TERMOHIGROMETRO, MEDIDOR_CLORO, KIT_EPP, CAMARA] =
@@ -258,60 +277,60 @@ function cliente(
   };
 }
 
-const PAMPA = 'DEMOPAMPA';
-const ANDES = 'DEMOANDES';
-const SALUD = 'DEMOSALUD';
-const RETAIL = 'DEMORETAIL';
-const EDUCA = 'DEMOEDUCA';
-const HOTEL = 'DEMOHOTEL';
-const LOGIS = 'DEMOLOGIS';
-const AGRO = 'DEMOAGRO';
-const FARMA = 'DEMOFARMA';
-const ENERGIA = 'DEMOENERG';
-const MUNI = 'DEMOMUNI';
-const RESTO = 'DEMORESTO';
+const PAMPA = 'PAMPADORA';
+const ANDES = 'CERROALTO';
+const SALUD = 'STAELVIRA';
+const RETAIL = 'DELBARRIO';
+const EDUCA = 'HORIZONTE';
+const HOTEL = 'MIRADOR';
+const LOGIS = 'CHASQUI';
+const AGRO = 'VALLEVERDE';
+const FARMA = 'NOVASALUD';
+const ENERGIA = 'SOLARNORTE';
+const MUNI = 'PAMPALEGRE';
+const RESTO = 'SABORNORTE';
 
 export const DATOS_DEMO: DatosDemo = {
   // RUC ficticios (rango 2099...) con dígito verificador válido; no son de empresas reales.
   clientes: [
-    cliente(PAMPA, 'Conservas Pampa Demo S.A.C.', '20991070011', 'Av. Ejemplo 100, Ate, Lima', 'Alimentos', { nombre: 'Rosa Paredes', cargo: 'Jefa de Calidad', telefono: '955010101', correo: 'calidad.pampa@example.com' }),
-    cliente(ANDES, 'Minera Cerro Alto Demo S.A.', '20991140027', 'Calle Ejemplo 210, Cayma, Arequipa', 'Minería', { nombre: 'Julio Ccama', cargo: 'Superintendente de Seguridad', telefono: '955010102', correo: 'seguridad.cerroalto@example.com' }),
-    cliente(SALUD, 'Clínica San Ejemplo Demo S.A.C.', '20991210033', 'Av. Ejemplo 320, San Isidro, Lima', 'Salud', { nombre: 'Carmen Valdivia', cargo: 'Jefa de Servicios Generales', telefono: '955010103', correo: 'servicios.sanejemplo@example.com' }),
-    cliente(RETAIL, 'Supermercados Ejemplo Demo S.A.', '20991280040', 'Av. Ejemplo 450, Miraflores, Lima', 'Retail', { nombre: 'Miguel Soto', cargo: 'Gerente de Operaciones', telefono: '955010104', correo: 'operaciones.superejemplo@example.com' }),
-    cliente(EDUCA, 'Colegio Horizonte Demo E.I.R.L.', '20991350056', 'Jr. Ejemplo 560, Santiago de Surco, Lima', 'Educación', { nombre: 'Elena Quispe', cargo: 'Directora Administrativa', telefono: '955010105', correo: 'administracion.horizonte@example.com' }),
-    cliente(HOTEL, 'Hotel Mirador Demo S.A.C.', '20991420062', 'Av. Ejemplo 670, Cusco', 'Hotelería', { nombre: 'Pedro Huamán', cargo: 'Gerente General', telefono: '955010106', correo: 'gerencia.mirador@example.com' }),
-    cliente(LOGIS, 'Transportes Rápido Demo S.A.C.', '20991490079', 'Av. Ejemplo 780, Callao', 'Transporte', { nombre: 'Sofía Linares', cargo: 'Jefa de Flota', telefono: '955010107', correo: 'flota.rapido@example.com' }),
-    cliente(AGRO, 'Agroexportadora Valle Verde Demo S.A.C.', '20991560085', 'Carretera Ejemplo km 12, Ica', 'Agroindustria', { nombre: 'Daniel Rojas', cargo: 'Jefe de Inocuidad', telefono: '955010108', correo: 'inocuidad.vallev@example.com' }),
-    cliente(FARMA, 'Laboratorios Vida Demo S.A.', '20991630091', 'Av. Ejemplo 890, Lurín, Lima', 'Farmacéutica', { nombre: 'Patricia Neyra', cargo: 'Directora Técnica', telefono: '955010109', correo: 'tecnica.vidademo@example.com' }),
-    cliente(ENERGIA, 'Energía Solar Norte Demo S.A.C.', '20991700103', 'Av. Ejemplo 910, Piura', 'Energía', { nombre: 'Luis Chávez', cargo: 'Jefe de Planta', telefono: '955010110', correo: 'planta.solarnorte@example.com' }),
-    cliente(MUNI, 'Municipalidad Distrital de Ejemplo (Demo)', '20991770110', 'Plaza Ejemplo s/n, Huancayo, Junín', 'Sector público', { nombre: 'Gloria Camposano', cargo: 'Gerente de Servicios Públicos', telefono: '955010111', correo: 'servicios.muniejemplo@example.com' }),
-    cliente(RESTO, 'Restaurantes Sabor Demo S.A.C.', '20991840126', 'Calle Ejemplo 120, Trujillo, La Libertad', 'Restaurantes', { nombre: 'Andrés Vargas', cargo: 'Administrador', telefono: '955010112', correo: 'admin.sabordemo@example.com' }),
+    cliente(PAMPA, 'Conservas Pampa Dorada S.A.C.', '20991070011', 'Av. Nicolás Ayllón 4520, Ate, Lima', 'Alimentos', { nombre: 'Rosa Paredes', cargo: 'Jefa de Calidad', telefono: '992168116', correo: 'calidad@pampadorada.com.pe' }),
+    cliente(ANDES, 'Minera Cerro Alto S.A.', '20991140027', 'Av. Ramón Castilla 210, Cayma, Arequipa', 'Minería', { nombre: 'Julio Ccama', cargo: 'Superintendente de Seguridad', telefono: '992666240', correo: 'seguridad@mineracerroalto.com.pe' }),
+    cliente(SALUD, 'Clínica Santa Elvira S.A.C.', '20991210033', 'Av. Camino Real 320, San Isidro, Lima', 'Salud', { nombre: 'Carmen Valdivia', cargo: 'Jefa de Servicios Generales', telefono: '994563200', correo: 'servicios@clinicasantaelvira.com.pe' }),
+    cliente(RETAIL, 'Supermercados Del Barrio S.A.', '20991280040', 'Av. Larco 1450, Miraflores, Lima', 'Retail', { nombre: 'Miguel Soto', cargo: 'Gerente de Operaciones', telefono: '999763712', correo: 'operaciones@supermercadosdelbarrio.com.pe' }),
+    cliente(EDUCA, 'Colegio Horizonte Andino E.I.R.L.', '20991350056', 'Jr. Monte Rosa 560, Santiago de Surco, Lima', 'Educación', { nombre: 'Elena Quispe', cargo: 'Directora Administrativa', telefono: '993507200', correo: 'administracion@colegiohorizonteandino.edu.pe' }),
+    cliente(HOTEL, 'Hotel Mirador Inka S.A.C.', '20991420062', 'Av. El Sol 670, Cusco', 'Hotelería', { nombre: 'Pedro Huamán', cargo: 'Gerente General', telefono: '996454656', correo: 'gerencia@hotelmiradorinka.com.pe' }),
+    cliente(LOGIS, 'Transportes Rápido Chasqui S.A.C.', '20991490079', 'Av. Colonial 780, Callao', 'Transporte', { nombre: 'Sofía Linares', cargo: 'Jefa de Flota', telefono: '998082176', correo: 'flota@transpchasqui.com.pe' }),
+    cliente(AGRO, 'Agroexportadora Valle Verde S.A.C.', '20991560085', 'Panamericana Sur km 302, Ica', 'Agroindustria', { nombre: 'Daniel Rojas', cargo: 'Jefe de Inocuidad', telefono: '995648896', correo: 'inocuidad@agrovalleverde.com.pe' }),
+    cliente(FARMA, 'Laboratorios Nova Salud S.A.', '20991630091', 'Av. Pachacámac 890, Lurín, Lima', 'Farmacéutica', { nombre: 'Patricia Neyra', cargo: 'Directora Técnica', telefono: '990115712', correo: 'tecnica@labnovasalud.com.pe' }),
+    cliente(ENERGIA, 'Energía Solar Norte S.A.C.', '20991700103', 'Av. Grau 910, Piura', 'Energía', { nombre: 'Luis Chávez', cargo: 'Jefe de Planta', telefono: '991842496', correo: 'planta@solarnorte.com.pe' }),
+    cliente(MUNI, 'Municipalidad Distrital de Pampa Alegre', '20991770110', 'Plaza de Armas s/n, Huancayo, Junín', 'Sector público', { nombre: 'Gloria Camposano', cargo: 'Gerente de Servicios Públicos', telefono: '990185216', correo: 'servicios@munipampalegre.gob.pe' }),
+    cliente(RESTO, 'Restaurantes Sabor Norteño S.A.C.', '20991840126', 'Jr. Pizarro 120, Trujillo, La Libertad', 'Restaurantes', { nombre: 'Andrés Vargas', cargo: 'Administrador', telefono: '995225920', correo: 'admin@sabornortenorestaurantes.com.pe' }),
   ],
 
   sedes: [
-    sede(PAMPA, 'PLANTA_ATE', 'Av. Ejemplo 100, Ate', { distrito: 'Ate', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Hugo Ríos', cargo: 'Jefe de Planta', telefono: '955020101' }, 'Ingreso con casco y calzado de seguridad.'),
-    sede(PAMPA, 'ALMACEN_CALLAO', 'Jr. Ejemplo 55, Callao', { distrito: 'Callao', provincia: 'Callao', departamento: 'Callao' }, { nombre: 'Marta Ortiz', cargo: 'Jefa de Almacén', telefono: '955020102' }),
-    sede(ANDES, 'CAMPAMENTO_BASE', 'Km 45 Carretera Ejemplo, Caylloma', { distrito: 'Caylloma', provincia: 'Caylloma', departamento: 'Arequipa' }, { nombre: 'Raúl Mamani', cargo: 'Administrador de Campamento', telefono: '955020103' }, 'Requiere inducción de seguridad previa al ingreso.'),
-    sede(ANDES, 'COMEDOR_MINA', 'Km 46 Carretera Ejemplo, Caylloma', { distrito: 'Caylloma', provincia: 'Caylloma', departamento: 'Arequipa' }, { nombre: 'Teresa Flores', cargo: 'Jefa de Comedor', telefono: '955020104' }),
-    sede(SALUD, 'CLINICA_CENTRAL', 'Av. Ejemplo 320, San Isidro', { distrito: 'San Isidro', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Carmen Valdivia', cargo: 'Jefa de Servicios Generales', telefono: '955020105' }, 'Coordinar el acceso a áreas críticas con Epidemiología.'),
-    sede(SALUD, 'LABORATORIO', 'Av. Ejemplo 322, San Isidro', { distrito: 'San Isidro', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Walter Lazo', cargo: 'Jefe de Laboratorio', telefono: '955020106' }),
-    sede(RETAIL, 'TIENDA_MIRAFLORES', 'Av. Ejemplo 450, Miraflores', { distrito: 'Miraflores', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Natalia Cueva', cargo: 'Gerente de Tienda', telefono: '955020107' }),
-    sede(RETAIL, 'TIENDA_SURCO', 'Av. Ejemplo 460, Santiago de Surco', { distrito: 'Santiago de Surco', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Óscar Benites', cargo: 'Gerente de Tienda', telefono: '955020108' }),
-    sede(RETAIL, 'CENTRO_DISTRIB', 'Av. Ejemplo 1200, Lurín', { distrito: 'Lurín', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Iván Salas', cargo: 'Jefe de Distribución', telefono: '955020109' }, 'Ingreso de vehículos con cita previa.'),
-    sede(EDUCA, 'SEDE_PRIMARIA', 'Jr. Ejemplo 560, Santiago de Surco', { distrito: 'Santiago de Surco', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Elena Quispe', cargo: 'Directora Administrativa', telefono: '955020110' }, 'Aplicaciones fuera del horario de clases.'),
-    sede(EDUCA, 'SEDE_SECUNDARIA', 'Jr. Ejemplo 580, Santiago de Surco', { distrito: 'Santiago de Surco', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Víctor Arce', cargo: 'Jefe de Mantenimiento', telefono: '955020111' }),
-    sede(HOTEL, 'HOTEL_CUSCO', 'Av. Ejemplo 670, Cusco', { distrito: 'Cusco', provincia: 'Cusco', departamento: 'Cusco' }, { nombre: 'Rocío Yupanqui', cargo: 'Jefa de Ama de Llaves', telefono: '955020112' }),
-    sede(LOGIS, 'PATIO_CALLAO', 'Av. Ejemplo 780, Callao', { distrito: 'Callao', provincia: 'Callao', departamento: 'Callao' }, { nombre: 'Sofía Linares', cargo: 'Jefa de Flota', telefono: '955020113' }),
-    sede(LOGIS, 'TERMINAL_LIMA', 'Av. Ejemplo 790, La Victoria', { distrito: 'La Victoria', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Jorge Medina', cargo: 'Jefe de Terminal', telefono: '955020114' }),
-    sede(AGRO, 'PACKING_ICA', 'Carretera Ejemplo km 12, Ica', { distrito: 'Ica', provincia: 'Ica', departamento: 'Ica' }, { nombre: 'Daniel Rojas', cargo: 'Jefe de Inocuidad', telefono: '955020115' }, 'Protocolo de higiene obligatorio en el ingreso.'),
-    sede(AGRO, 'FUNDO_CHINCHA', 'Camino Ejemplo s/n, Chincha Alta', { distrito: 'Chincha Alta', provincia: 'Chincha', departamento: 'Ica' }, { nombre: 'Mario Quiroz', cargo: 'Administrador de Fundo', telefono: '955020116' }),
-    sede(FARMA, 'PLANTA_LURIN', 'Av. Ejemplo 890, Lurín', { distrito: 'Lurín', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Patricia Neyra', cargo: 'Directora Técnica', telefono: '955020117' }, 'Áreas de producción con ingreso controlado.'),
-    sede(ENERGIA, 'SUBESTACION_PIURA', 'Carretera Ejemplo km 8, Piura', { distrito: 'Castilla', provincia: 'Piura', departamento: 'Piura' }, { nombre: 'Luis Chávez', cargo: 'Jefe de Planta', telefono: '955020118' }),
-    sede(ENERGIA, 'OFICINA_PIURA', 'Av. Ejemplo 910, Piura', { distrito: 'Piura', provincia: 'Piura', departamento: 'Piura' }, { nombre: 'Karina Sandoval', cargo: 'Asistente Administrativa', telefono: '955020119' }),
-    sede(MUNI, 'PALACIO_MUNICIPAL', 'Plaza Ejemplo s/n, Huancayo', { distrito: 'Huancayo', provincia: 'Huancayo', departamento: 'Junín' }, { nombre: 'Gloria Camposano', cargo: 'Gerente de Servicios Públicos', telefono: '955020120' }),
-    sede(MUNI, 'MERCADO_MUNICIPAL', 'Jr. Ejemplo 230, Huancayo', { distrito: 'Huancayo', provincia: 'Huancayo', departamento: 'Junín' }, { nombre: 'Samuel Poma', cargo: 'Administrador del Mercado', telefono: '955020121' }, 'Atender antes de las 6:00 a. m., con el mercado cerrado.'),
-    sede(MUNI, 'CAMAL_MUNICIPAL', 'Camino Ejemplo s/n, El Tambo', { distrito: 'El Tambo', provincia: 'Huancayo', departamento: 'Junín' }, { nombre: 'Esteban Alanya', cargo: 'Jefe del Camal', telefono: '955020122' }),
-    sede(RESTO, 'LOCAL_TRUJILLO', 'Calle Ejemplo 120, Trujillo', { distrito: 'Trujillo', provincia: 'Trujillo', departamento: 'La Libertad' }, { nombre: 'Andrés Vargas', cargo: 'Administrador', telefono: '955020123' }),
+    sede(PAMPA, 'PLANTA_ATE', 'Av. Nicolás Ayllón 4520, Ate', { distrito: 'Ate', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Hugo Ríos', cargo: 'Jefe de Planta', telefono: '955020101' }, 'Ingreso con casco y calzado de seguridad.'),
+    sede(PAMPA, 'ALMACEN_CALLAO', 'Av. Néstor Gambetta 3815, Callao', { distrito: 'Callao', provincia: 'Callao', departamento: 'Callao' }, { nombre: 'Marta Ortiz', cargo: 'Jefa de Almacén', telefono: '955020102' }),
+    sede(ANDES, 'CAMPAMENTO_BASE', 'Km 45 Carretera Chivay - Caylloma, Caylloma', { distrito: 'Caylloma', provincia: 'Caylloma', departamento: 'Arequipa' }, { nombre: 'Raúl Mamani', cargo: 'Administrador de Campamento', telefono: '955020103' }, 'Requiere inducción de seguridad previa al ingreso.'),
+    sede(ANDES, 'COMEDOR_MINA', 'Km 46 Carretera Chivay - Caylloma, Caylloma', { distrito: 'Caylloma', provincia: 'Caylloma', departamento: 'Arequipa' }, { nombre: 'Teresa Flores', cargo: 'Jefa de Comedor', telefono: '955020104' }),
+    sede(SALUD, 'CLINICA_CENTRAL', 'Av. Camino Real 320, San Isidro', { distrito: 'San Isidro', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Carmen Valdivia', cargo: 'Jefa de Servicios Generales', telefono: '955020105' }, 'Coordinar el acceso a áreas críticas con Epidemiología.'),
+    sede(SALUD, 'LABORATORIO', 'Calle Los Libertadores 322, San Isidro', { distrito: 'San Isidro', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Walter Lazo', cargo: 'Jefe de Laboratorio', telefono: '955020106' }),
+    sede(RETAIL, 'TIENDA_MIRAFLORES', 'Av. Larco 1450, Miraflores', { distrito: 'Miraflores', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Natalia Cueva', cargo: 'Gerente de Tienda', telefono: '955020107' }),
+    sede(RETAIL, 'TIENDA_SURCO', 'Av. Primavera 1460, Santiago de Surco', { distrito: 'Santiago de Surco', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Óscar Benites', cargo: 'Gerente de Tienda', telefono: '955020108' }),
+    sede(RETAIL, 'CENTRO_DISTRIB', 'Antigua Panamericana Sur km 38.5, Lurín', { distrito: 'Lurín', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Iván Salas', cargo: 'Jefe de Distribución', telefono: '955020109' }, 'Ingreso de vehículos con cita previa.'),
+    sede(EDUCA, 'SEDE_PRIMARIA', 'Jr. Monte Rosa 560, Santiago de Surco', { distrito: 'Santiago de Surco', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Elena Quispe', cargo: 'Directora Administrativa', telefono: '955020110' }, 'Aplicaciones fuera del horario de clases.'),
+    sede(EDUCA, 'SEDE_SECUNDARIA', 'Jr. Monte Rosa 580, Santiago de Surco', { distrito: 'Santiago de Surco', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Víctor Arce', cargo: 'Jefe de Mantenimiento', telefono: '955020111' }),
+    sede(HOTEL, 'HOTEL_CUSCO', 'Av. El Sol 670, Cusco', { distrito: 'Cusco', provincia: 'Cusco', departamento: 'Cusco' }, { nombre: 'Rocío Yupanqui', cargo: 'Jefa de Ama de Llaves', telefono: '955020112' }),
+    sede(LOGIS, 'PATIO_CALLAO', 'Av. Colonial 780, Callao', { distrito: 'Callao', provincia: 'Callao', departamento: 'Callao' }, { nombre: 'Sofía Linares', cargo: 'Jefa de Flota', telefono: '955020113' }),
+    sede(LOGIS, 'TERMINAL_LIMA', 'Av. Aviación 790, La Victoria', { distrito: 'La Victoria', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Jorge Medina', cargo: 'Jefe de Terminal', telefono: '955020114' }),
+    sede(AGRO, 'PACKING_ICA', 'Panamericana Sur km 302, Ica', { distrito: 'Ica', provincia: 'Ica', departamento: 'Ica' }, { nombre: 'Daniel Rojas', cargo: 'Jefe de Inocuidad', telefono: '955020115' }, 'Protocolo de higiene obligatorio en el ingreso.'),
+    sede(AGRO, 'FUNDO_CHINCHA', 'Camino a Grocio Prado s/n, Chincha Alta', { distrito: 'Chincha Alta', provincia: 'Chincha', departamento: 'Ica' }, { nombre: 'Mario Quiroz', cargo: 'Administrador de Fundo', telefono: '955020116' }),
+    sede(FARMA, 'PLANTA_LURIN', 'Av. Pachacámac 890, Lurín', { distrito: 'Lurín', provincia: 'Lima', departamento: 'Lima' }, { nombre: 'Patricia Neyra', cargo: 'Directora Técnica', telefono: '955020117' }, 'Áreas de producción con ingreso controlado.'),
+    sede(ENERGIA, 'SUBESTACION_PIURA', 'Carretera Piura - Sullana km 8, Castilla', { distrito: 'Castilla', provincia: 'Piura', departamento: 'Piura' }, { nombre: 'Luis Chávez', cargo: 'Jefe de Planta', telefono: '955020118' }),
+    sede(ENERGIA, 'OFICINA_PIURA', 'Av. Grau 910, Piura', { distrito: 'Piura', provincia: 'Piura', departamento: 'Piura' }, { nombre: 'Karina Sandoval', cargo: 'Asistente Administrativa', telefono: '955020119' }),
+    sede(MUNI, 'PALACIO_MUNICIPAL', 'Plaza de Armas s/n, Huancayo', { distrito: 'Huancayo', provincia: 'Huancayo', departamento: 'Junín' }, { nombre: 'Gloria Camposano', cargo: 'Gerente de Servicios Públicos', telefono: '955020120' }),
+    sede(MUNI, 'MERCADO_MUNICIPAL', 'Jr. Real 230, Huancayo', { distrito: 'Huancayo', provincia: 'Huancayo', departamento: 'Junín' }, { nombre: 'Samuel Poma', cargo: 'Administrador del Mercado', telefono: '955020121' }, 'Atender antes de las 6:00 a. m., con el mercado cerrado.'),
+    sede(MUNI, 'CAMAL_MUNICIPAL', 'Camino al Camal s/n, El Tambo', { distrito: 'El Tambo', provincia: 'Huancayo', departamento: 'Junín' }, { nombre: 'Esteban Alanya', cargo: 'Jefe del Camal', telefono: '955020122' }),
+    sede(RESTO, 'LOCAL_TRUJILLO', 'Jr. Pizarro 120, Trujillo', { distrito: 'Trujillo', provincia: 'Trujillo', departamento: 'La Libertad' }, { nombre: 'Andrés Vargas', cargo: 'Administrador', telefono: '955020123' }),
   ],
 
   servicios: [
@@ -376,13 +395,13 @@ export const DATOS_DEMO: DatosDemo = {
   insumos: INSUMOS,
   equipos: EQUIPOS,
 
-  // DNI ficticios (99...), teléfonos de ejemplo y usuarios "demo.*": son los que usan la demo y QA para entrar con cada rol.
+  // DNI y teléfonos ficticios con apariencia realista; los usuarios son los que usan la demo y QA para entrar con cada rol.
   personal: [
-    { dni: '99000001', nombres: 'Administrador', apellidos: 'Demo Gafer', cargo: 'ADMINISTRADOR', telefono: '955030001', usuario: 'demo.admin' },
-    { dni: '99000002', nombres: 'Supervisor', apellidos: 'Demo Gafer', cargo: 'SUPERVISOR', telefono: '955030002', usuario: 'demo.supervisor' },
-    { dni: '99000003', nombres: 'Tecnico Uno', apellidos: 'Demo Gafer', cargo: 'TECNICO_OPERADOR', telefono: '955030003', usuario: 'demo.tecnico1' },
-    { dni: '99000004', nombres: 'Tecnico Dos', apellidos: 'Demo Gafer', cargo: 'TECNICO_OPERADOR', telefono: '955030004', usuario: 'demo.tecnico2' },
-    { dni: '99000005', nombres: 'Tecnico Tres', apellidos: 'Demo Gafer', cargo: 'TECNICO_OPERADOR', telefono: '955030005', usuario: 'demo.tecnico3' },
+    { dni: '43218765', nombres: 'Marco Antonio', apellidos: 'Quispe Huamán', cargo: 'ADMINISTRADOR', telefono: '991936128', usuario: 'admin' },
+    { dni: '41567392', nombres: 'Jorge Luis', apellidos: 'Ramírez Salazar', cargo: 'SUPERVISOR', telefono: '996774784', usuario: 'supervisor' },
+    { dni: '45872136', nombres: 'Carlos Alberto', apellidos: 'Mendoza Flores', cargo: 'TECNICO_OPERADOR', telefono: '994772160', usuario: 'tecnico1' },
+    { dni: '46931057', nombres: 'Luis Enrique', apellidos: 'Torres Vargas', cargo: 'TECNICO_OPERADOR', telefono: '994968960', usuario: 'tecnico2' },
+    { dni: '70284519', nombres: 'Diego Armando', apellidos: 'Paucar Ccori', cargo: 'TECNICO_OPERADOR', telefono: '994604856', usuario: 'tecnico3' },
   ],
 
   catalogos: {
@@ -447,6 +466,12 @@ export const DATOS_DEMO: DatosDemo = {
     giros: ['Minería', 'Retail', 'Hotelería', 'Agroindustria', 'Farmacéutica', 'Restaurantes'],
   },
 
-  // Igual al que siembran las migraciones: sobre una base migrada no cambia nada (solo se completa si estuviera vacío).
-  directorTecnico: { nombre: 'Ing. Director Demo', cip: '84512' },
+  // La migración deja un Director Técnico genérico ("Ing. Director Demo"): el seed lo reemplaza por este; si ya se cambió a mano, no se toca.
+  directorTecnico: { nombre: 'Ing. Ricardo Salazar Paredes', cip: '98214' },
 };
+
+/** Códigos cortos de los clientes del seed: identifican sus filas (en vez de un prefijo en el texto). */
+export const CODIGOS_CLIENTE_DEMO: string[] = DATOS_DEMO.clientes.map((c) => c.codigoCorto);
+
+/** Nombres comerciales de los insumos del seed. */
+export const NOMBRES_INSUMO_DEMO: string[] = DATOS_DEMO.insumos.map((i) => i.nombreComercial);

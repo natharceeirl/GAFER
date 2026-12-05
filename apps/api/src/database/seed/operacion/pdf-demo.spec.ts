@@ -7,7 +7,7 @@ describe('pdf-demo (anexos PDF ficticios)', () => {
   });
 
   it('arma un PDF con cabecera, fin y una tabla xref cuyos desplazamientos apuntan a cada objeto', () => {
-    const pdf = crearPdfSimple('FICHA TÉCNICA - Producto (demo)', ['Línea 1', 'Línea 2']);
+    const pdf = crearPdfSimple('FICHA TÉCNICA - Producto', ['Línea 1', 'Línea 2']);
     const texto = pdf.toString('latin1');
 
     expect(texto.startsWith('%PDF-1.4')).toBe(true);
@@ -21,7 +21,7 @@ describe('pdf-demo (anexos PDF ficticios)', () => {
   });
 
   it('el largo declarado del contenido coincide con los bytes del stream', () => {
-    const texto = crearPdfSimple('Título', ['Producto: Demo']).toString('latin1');
+    const texto = crearPdfSimple('Título', ['Producto: Cipermax']).toString('latin1');
     const m = /<< \/Length (\d+) >>\nstream\n/.exec(texto)!;
     const inicio = m.index + m[0].length;
     const fin = texto.indexOf('\nendstream', inicio);
