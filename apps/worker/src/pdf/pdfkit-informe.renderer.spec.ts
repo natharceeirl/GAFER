@@ -626,3 +626,94 @@ describe('PdfkitInformeRenderer: logo de GAFER en el membrete', () => {
     writeFileSync(join(destino as string, 'informe-muestra.pdf'), pdf);
   });
 });
+
+describe('PdfkitInformeRenderer: requisitos del cliente (sección 8)', () => {
+  const renderer = new PdfkitInformeRenderer(null);
+  const texto = async (d: DatosInformePdf) => normal((await leer(await renderer.renderizar(d))).texto);
+
+  it('firmas del técnico encargado y del supervisor de campo, y fecha y hora de la firma del cliente (requisito 18)', async () => {
+    const registro = registroCampo({
+      conformidad: { nombre: 'Responsable Demo', cargo: 'Jefe de planta (demo)', responsableNoDisponible: false, motivo: null, firmadoEn: '2026-11-25T20:30:00.000Z' },
+    });
+    const pdf = await renderer.renderizar(
+      datosBase({
+        registro,
+        firmaCliente: png1x1(),
+        firmasInternas: {
+          tecnico: { firma: png1x1(), nombre: 'Persona Técnica', cargo: 'Técnico' },
+          supervisor: { firma: null, nombre: 'Persona Supervisora', cargo: 'Supervisor de campo' },
+        },
+      }),
+    );
+    const firmas = seccionDe(normal((await leer(pdf)).texto), '10. Conformidad y firmas', '11. Anexos');
+    expect(firmas).toContain('Técnico encargado');
+    expect(firmas).toContain('Persona Técnica');
+    expect(firmas).toContain('Supervisor de campo');
+    expect(firmas).toContain('Persona Supervisora');
+    expect(firmas).toContain('Sin firma del supervisor de campo');
+    expect(firmas).toContain('Firmado el 25/11/2026 15:30');
+    expect(await contarImagenes(pdf)).toBe(2);
+  });
+
+  it('sin firmas internas registradas no agrega esas cajas', async () => {
+    const firmas = seccionDe(await texto(datosBase()), '10. Conformidad y firmas', '11. Anexos');
+    expect(firmas).not.toContain('Técnico encargado');
+    expect(firmas).not.toContain('Supervisor de campo');
+  });
+
+  it('observaciones del cliente aparte de las del catálogo (requisito 15)', async () => {
+    const t = await texto(datosBase({ observaciones: { observaciones: ['Del catálogo'], recomendaciones: [], observacionesCliente: 'Conforme con el servicio' } }));
+    const seccion = seccionDe(t, '7. Observaciones y recomendaciones', '8. Personal que intervino');
+    expect(seccion).toContain('Del catálogo');
+    expect(seccion).toContain('Observaciones del cliente Conforme con el servicio');
+  });
+
+  it('personal con DNI y rol cuando se registraron (requisitos 17 y 21)', async () => {
+    const t = await texto(
+      datosBase({
+        personal: [
+          { nombre: 'Persona Uno', cargo: 'Técnico', dni: '12345678', rol: 'OPERADOR_TECNICO' },
+          { nombre: 'Persona Dos', cargo: 'Supervisor de campo', rol: 'SUPERVISOR_CAMPO' },
+        ],
+      }),
+    );
+    const seccion = seccionDe(t, '8. Personal que intervino', '9. Panel fotográfico');
+    expect(seccion).toContain('N° Nombre Cargo DNI Rol');
+    expect(seccion).toContain('1 Persona Uno Técnico 12345678 Operador técnico');
+    expect(seccion).toContain('2 Persona Dos Supervisor de campo — Supervisor de campo');
+  });
+
+  it('acta DRT: componente activo, dos lotes, cebo "otro" y capturas por especie (requisito 10)', async () => {
+    const registro = registroCampo({
+      controlRoedores: {
+        actividad: 'MONITOREO',
+        tipoCebo: 'OTRO',
+        tipoCeboOtro: 'Gel demo',
+        componenteActivo: 'Principio demo',
+        lotes: [
+          { lote: 'L-1', vencimiento: '2027-05-01' },
+          { lote: 'L-2', vencimiento: null },
+        ],
+        cebosInstalados: 10,
+        cebosConsumidos: 2,
+        cebosRepuestos: 2,
+        tipoTrampa: 'NINGUNA',
+        trampasInstaladas: 0,
+        trampasActivadas: 0,
+        especies: ['MUS_MUSCULUS'],
+        capturas: [{ especie: 'MUS_MUSCULUS', cantidad: 3 }],
+      },
+    });
+    const t = await texto(datosBase({ registro }));
+    const trabajos = seccionDe(t, '2. Trabajos realizados', '3. Productos utilizados');
+    expect(trabajos).toContain('Tipo de cebo Otro: Gel demo');
+    expect(trabajos).toContain('Componente activo Principio demo');
+    expect(trabajos).toContain('Lotes L-1 (vence 01/05/2027); L-2');
+    expect(seccionDe(t, '1. Diagnóstico', '2. Trabajos realizados')).toContain('Roedores capturados Mus musculus (ratón doméstico): 3');
+  });
+
+  it('las áreas atendidas figuran en los datos del servicio (requisitos 5-7)', async () => {
+    const t = await texto(datosBase({ registro: registroCampo({ areas: 'Almacén y cocina' }) }));
+    expect(seccionDe(t, 'Datos del servicio', '1. Diagnóstico')).toContain('Áreas atendidas Almacén y cocina');
+  });
+});
