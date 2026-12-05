@@ -4,6 +4,7 @@
  */
 import type { ActaServicioDrtBorrador } from '@gafer/contracts';
 import type { FormularioCampo } from './formulario-campo';
+import { ceboVisitaEnActa } from './drt-visita';
 
 export type DatosFormularioGeneral = Pick<FormularioCampo, 'fecha' | 'horaInicio'>;
 
@@ -43,19 +44,27 @@ export function sincronizarActaConFormulario(
     acta.firmas.firmaArchivoId && acta.firmas.firmaRutaLocalRelativa,
   );
   const sinFirma = formulario.responsableNoDisponible || !formulario.firma;
+  const direccionReal = formulario.sedeDireccion?.trim();
+  const areas = formulario.areas?.trim();
+  const { firmadoEn: _firmadoPrevio, ...firmasPrevias } = acta.firmas;
+  const { areas: _areasPrevias, ...actaBase } = ceboVisitaEnActa(acta, formulario.drtLocal?.ceboVisita);
 
   return {
-    ...acta,
+    ...actaBase,
     servicioId: formulario.servicioId || acta.servicioId,
     clienteRazonSocial: formulario.clienteRazon || acta.clienteRazonSocial,
-    sedeDireccion: !vacio(acta.sedeDireccion) ? acta.sedeDireccion : formulario.proyectoNombre,
+    // La dirección real de la sede manda; un acta vieja que guardó el nombre de la sede se corrige.
+    sedeDireccion: direccionReal || (!vacio(acta.sedeDireccion) ? acta.sedeDireccion : formulario.proyectoNombre),
+    ...(areas ? { areas } : {}),
+    observacionesCliente: formulario.observacionesCliente?.trim() || acta.observacionesCliente,
     fecha: formulario.fecha || acta.fecha,
     horaInicio: formulario.horaInicio || acta.horaInicio,
     horaTermino: formulario.horaFin || acta.horaTermino,
     fotos: formulario.fotos ?? [],
     resultadosRecomendaciones: diagnosticoCombinado || acta.resultadosRecomendaciones,
     firmas: {
-      ...acta.firmas,
+      ...firmasPrevias,
+      ...(!sinFirma && formulario.firmaClienteEn ? { firmadoEn: formulario.firmaClienteEn } : {}),
       personalResponsableNombre:
         acta.firmas.personalResponsableNombre?.trim() ||
         tecnico?.nombre?.trim() ||

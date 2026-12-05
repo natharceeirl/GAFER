@@ -69,6 +69,14 @@ const CEBOS_DRT: Record<string, string> = {
   PASTA: 'Pasta',
   LIQUIDO: 'Líquido',
   NINGUNO: 'Ninguno',
+  OTRO: 'Otro',
+};
+
+/** Rol del integrante en el servicio (requisito 17). */
+const ROLES_PERSONAL: Record<string, string> = {
+  OPERADOR_TECNICO: 'Operador técnico',
+  SUPERVISOR_CAMPO: 'Supervisor de campo',
+  SUPERVISOR: 'Supervisor',
 };
 
 const TRAMPAS_DRT: Record<string, string> = {
@@ -160,6 +168,25 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
 
   seccion(doc, '8. Personal que intervino');
   if (d.personal.length === 0) vacio(doc, 'Nombre y cargo de cada persona que intervino.');
+  else if (d.personal.some((p) => p.dni || p.rol))
+    // Registrado en campo: con DNI y rol (operador técnico, supervisor de campo o supervisor).
+    tabla(
+      doc,
+      [
+        { titulo: 'N°', ancho: 0.06 },
+        { titulo: 'Nombre', ancho: 0.38 },
+        { titulo: 'Cargo', ancho: 0.2 },
+        { titulo: 'DNI', ancho: 0.14 },
+        { titulo: 'Rol', ancho: 0.22 },
+      ],
+      d.personal.map((p, i) => [
+        String(i + 1),
+        p.nombre,
+        CARGOS[p.cargo] ?? p.cargo,
+        p.dni ?? SIN_DATO,
+        p.rol ? (ROLES_PERSONAL[p.rol] ?? p.rol) : SIN_DATO,
+      ]),
+    );
   else
     tabla(
       doc,
@@ -224,6 +251,7 @@ function datosServicio(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | nu
     ['Hora de término', d.inspeccion?.horaFin ?? SIN_DATO],
     ['Área total', d.servicios.length ? `${metros(Math.max(...d.servicios.map((s) => s.areaTotalM2)))}` : SIN_DATO],
     ['Área tratada', areaTratada(d, r)],
+    ...(r?.areas ? [['Áreas atendidas', r.areas] as [string, string]] : []),
   ];
   grilla(doc, pares);
 }
@@ -245,6 +273,10 @@ function diagnostico(doc: Doc, r: RegistroServicioPdf | null): void {
   if (dg?.nivelInfestacion) pares.push(['Nivel de infestación', dg.nivelInfestacion]);
   if (r?.controlRoedores) {
     pares.push(['Roedores detectados', especies.length ? especies.map((e) => ESPECIES_DRT[e] ?? e).join('; ') : 'Ninguno registrado']);
+    const capturas = r.controlRoedores.capturas ?? [];
+    if (capturas.length) {
+      pares.push(['Roedores capturados', capturas.map((c) => `${ESPECIES_DRT[c.especie] ?? c.especie}: ${c.cantidad}`).join('; ')]);
+    }
   }
   const hallazgos = dg?.hallazgos ?? [];
   if (pares.length === 0 && hallazgos.length === 0 && !dg?.detalle) {
@@ -293,12 +325,22 @@ function trabajosRealizados(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf
     subtitulo(doc, 'Control de roedores (acta de servicio DRT)');
     filaDatos(doc, [
       ['Actividad', c.actividad ? (ACTIVIDADES_DRT[c.actividad] ?? c.actividad) : SIN_DATO],
-      ['Tipo de cebo', c.tipoCebo ? (CEBOS_DRT[c.tipoCebo] ?? c.tipoCebo) : SIN_DATO],
+      ['Tipo de cebo', tipoCeboTexto(c.tipoCebo, c.tipoCeboOtro)],
+      ...(c.componenteActivo ? [['Componente activo', c.componenteActivo] as [string, string]] : []),
+      ...(c.lotes?.length
+        ? [['Lotes', c.lotes.map((l) => (l.vencimiento ? `${l.lote} (vence ${fechaCorta(l.vencimiento)})` : l.lote)).join('; ')] as [string, string]]
+        : []),
       ['Cebos instalados / consumidos / repuestos', [c.cebosInstalados, c.cebosConsumidos, c.cebosRepuestos].map(numeroODato).join(' / ')],
       ['Tipo de trampa', c.tipoTrampa ? (TRAMPAS_DRT[c.tipoTrampa] ?? c.tipoTrampa) : SIN_DATO],
       ['Trampas instaladas / activadas', [c.trampasInstaladas, c.trampasActivadas].map(numeroODato).join(' / ')],
     ]);
   }
+}
+
+function tipoCeboTexto(tipo: string | null, otro: string | undefined): string {
+  if (!tipo) return SIN_DATO;
+  const etiqueta = CEBOS_DRT[tipo] ?? tipo;
+  return tipo === 'OTRO' && otro ? `${etiqueta}: ${otro}` : etiqueta;
 }
 
 function tablaProductos(doc: Doc, insumos: InsumoPdf[]): void {
@@ -395,7 +437,7 @@ function condiciones(doc: Doc, r: RegistroServicioPdf | null): void {
 
 /** Sección 7 (GAF-109): solo lo registrado en la inspección; sin registro, la marca de ausencia, nunca relleno. */
 function observacionesYRecomendaciones(doc: Doc, o: DatosInformePdf['observaciones']): void {
-  if (o.observaciones.length === 0 && o.recomendaciones.length === 0) {
+  if (o.observaciones.length === 0 && o.recomendaciones.length === 0 && !o.observacionesCliente) {
     vacio(doc);
     return;
   }
@@ -406,6 +448,10 @@ function observacionesYRecomendaciones(doc: Doc, o: DatosInformePdf['observacion
   if (o.recomendaciones.length) {
     subtitulo(doc, 'Recomendaciones');
     vinetas(doc, o.recomendaciones);
+  }
+  if (o.observacionesCliente) {
+    subtitulo(doc, 'Observaciones del cliente');
+    parrafo(doc, o.observacionesCliente);
   }
 }
 
@@ -500,6 +546,7 @@ function conformidadYFirmas(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf
     conformidad?.nombre ? conformidad.nombre : `Cliente: ${d.cliente.razonSocial}`,
     ...(conformidad?.cargo ? [conformidad.cargo] : []),
     ...(noDisponible && conformidad?.motivo ? [`Motivo: ${conformidad.motivo}`] : []),
+    ...(!noDisponible && conformidad?.firmadoEn ? [`Firmado el ${fechaHoraLima(conformidad.firmadoEn)}`] : []),
   ];
   const cajas: Caja[] = [
     {
@@ -528,6 +575,27 @@ function conformidadYFirmas(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf
       lineas: lineasCliente,
     },
   ];
+  // Requisito 18: firmas del técnico encargado y del supervisor de campo capturadas en la app.
+  const internas = d.firmasInternas;
+  if (internas?.tecnico) cajas.push(cajaInterna('Técnico encargado', internas.tecnico, 'Sin firma del técnico encargado'));
+  if (internas?.supervisor) cajas.push(cajaInterna('Supervisor de campo', internas.supervisor, 'Sin firma del supervisor de campo'));
+  for (let inicio = 0; inicio < cajas.length; inicio += 3) {
+    if (inicio > 0) asegurarEspacio(doc, ALTO_CAJA_FIRMA + 10);
+    filaDeCajas(doc, cajas.slice(inicio, inicio + 3));
+  }
+}
+
+function cajaInterna(titulo: string, f: NonNullable<DatosInformePdf['firmasInternas']>['tecnico'], sinFirma: string): Caja {
+  return {
+    titulo,
+    firma: f?.firma ?? null,
+    sinFirma,
+    lineas: [f?.nombre ?? SIN_DATO, ...(f?.cargo ? [f.cargo] : [])],
+  };
+}
+
+/** Hasta tres cajas de firma en una fila. */
+function filaDeCajas(doc: Doc, cajas: Caja[]): void {
   const ancho = (ANCHO_UTIL - 20) / 3;
   const y = doc.y;
   cajas.forEach((caja, i) => {

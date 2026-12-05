@@ -58,8 +58,10 @@ import {
 import { PreferenciasTecnicoRepository, type PreferenciasTecnico } from '../model/preferencias-tecnico.repository';
 import { esFirmaDataUriValida } from '../model/firma-svg';
 import {
+  alternarEspecieRoedor,
   aplicarResultadosCalculados,
   calcularResultadosDrt,
+  cambiarCapturaEspecie,
   ceboVisitaDesdeInsumos,
   drtLocalDesdeActa,
   DRT_LOCAL_VACIO,
@@ -162,9 +164,6 @@ const BLOQUE_POR_CAMPO: Partial<Record<keyof FormularioCampo, BloqueCierre>> = {
   firmanteCargo: 'conformidad',
   firma: 'conformidad',
   certificadoEntregado: 'conformidad',
-  certificadoNumero: 'certificado',
-  certificadoEmision: 'certificado',
-  certificadoVencimiento: 'certificado',
 };
 
 function hidratarFormularioDesdeActa(
@@ -258,6 +257,7 @@ function construirFormularioBase(
     sede: {
       id: cfg?.proyectoId,
       nombre: borrador.sedeNombre || 'Sede no especificada',
+      direccion: cfg?.sedeDireccion,
     },
     servicio: {
       id: borrador.servicioId,
@@ -290,7 +290,7 @@ function construirActaInicial(
   const nueva: ActaServicioDrtBorrador = {
     servicioId: formulario.servicioId,
     clienteRazonSocial: formulario.clienteRazon,
-    sedeDireccion: borrador?.sedeNombre || formulario.proyectoNombre,
+    sedeDireccion: formulario.sedeDireccion || borrador?.sedeNombre || formulario.proyectoNombre,
     fecha: formulario.fecha,
     horaInicio: formulario.horaInicio,
     horaTermino: formulario.horaFin,
@@ -846,15 +846,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   };
 
   const toggleEspecieRoedor = (esp: EspecieRoedorDrt) => {
-    actualizarCampoActa((prev) => {
-      const yaExiste = prev.roedoresDetectados.includes(esp);
-      return {
-        ...prev,
-        roedoresDetectados: yaExiste
-          ? prev.roedoresDetectados.filter((e) => e !== esp)
-          : [...prev.roedoresDetectados, esp],
-      };
-    });
+    actualizarCampoActa((prev) => alternarEspecieRoedor(prev, esp));
   };
 
   const limpiarArchivoFirmaDrt = async () => {
@@ -879,6 +871,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
   const handleConfirmarFirma = async (firmaDataUri: string) => {
     cambiar('firma', firmaDataUri);
+    // Fecha y hora de la firma del cliente para el acta y el informe (requisito 18).
+    cambiar('firmaClienteEn', new Date().toISOString());
     setModalFirmaVisible(false);
 
     if (!esDrtRef.current) {
@@ -1373,6 +1367,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               <Text style={styles.valorFijo}>{formulario.clienteRazon || 'No especificado'}</Text>
               <Text style={styles.labelFijo}>Sede o proyecto</Text>
               <Text style={styles.valorFijo}>{formulario.proyectoNombre}</Text>
+              {formulario.sedeDireccion ? (
+                <>
+                  <Text style={styles.labelFijo}>Dirección</Text>
+                  <Text style={styles.valorFijo}>{formulario.sedeDireccion}</Text>
+                </>
+              ) : null}
               <Text style={styles.labelFijo}>Tipo de servicio</Text>
               <Text style={styles.valorFijo}>{formulario.servicioEtiqueta}</Text>
             </View>
@@ -1403,6 +1403,19 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                   onCambio={(h) => cambiar('horaFin', h)}
                 />
               </View>
+            </View>
+
+            <View style={styles.campoLleno}>
+              <Text style={styles.labelInput}>Áreas atendidas</Text>
+              <TextInput
+                testID="input-areas-atendidas"
+                style={styles.inputTexto}
+                editable={!estaBloqueada}
+                value={formulario.areas ?? ''}
+                onChangeText={(t) => cambiar('areas', t)}
+                placeholder="Ej. Almacén, cocina y perímetro"
+                placeholderTextColor={TOKENS.placeholder}
+              />
             </View>
 
             {esDrt ? (
@@ -1521,6 +1534,16 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                       {ins.principioActivo ? (
                         <Text style={styles.principioInsumo}>
                           Principio activo: {ins.principioActivo}
+                        </Text>
+                      ) : null}
+                      {ins.concentracion ? (
+                        <Text testID={`insumo-concentracion-${ins.insumoId}`} style={styles.principioInsumo}>
+                          Concentración: {ins.concentracion}
+                        </Text>
+                      ) : null}
+                      {ins.registroDigesa ? (
+                        <Text testID={`insumo-digesa-${ins.insumoId}`} style={styles.principioInsumo}>
+                          Reg. DIGESA: {ins.registroDigesa}
                         </Text>
                       ) : null}
                     </View>
@@ -1911,12 +1934,14 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             manuales={drtUi.drtLocal.resultadosManual}
             tipoTrampa={actaSincronizada.tipoTrampa}
             roedoresDetectados={actaSincronizada.roedoresDetectados}
+            capturas={actaSincronizada.capturasPorEspecie}
             bloqueada={estaBloqueada}
             errorDe={errorDrtDe}
             onEditar={drtUi.editarResultado}
             onVolverAlCalculo={drtUi.volverAlCalculo}
             onCambiarTipoTrampa={(tt) => actualizarCampoActa((p) => ({ ...p, tipoTrampa: tt }))}
             onToggleEspecie={toggleEspecieRoedor}
+            onCambiarCaptura={(esp, n) => actualizarCampoActa((p) => cambiarCapturaEspecie(p, esp, n))}
           />
         );
 
@@ -2015,6 +2040,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 {errorCampo('conformidad.certificadoEntregado') ? (
                   <Text style={styles.textoErrorInline}>{errorCampo('conformidad.certificadoEntregado')}</Text>
                 ) : null}
+                <Text style={styles.textoAyudaCertificado}>El número del certificado lo asigna la oficina.</Text>
               </View>
             ) : null}
 
@@ -2161,6 +2187,21 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               </View>
             )}
 
+            <View style={styles.campoLleno}>
+              <Text style={styles.labelInput}>Observaciones del cliente</Text>
+              <TextInput
+                testID="input-observaciones-cliente"
+                style={[styles.inputTexto, styles.inputArea]}
+                editable={!estaBloqueada}
+                multiline
+                value={formulario.observacionesCliente ?? ''}
+                onChangeText={(t) => cambiar('observacionesCliente', t)}
+                placeholder="Lo que el cliente pide dejar anotado (opcional)"
+                placeholderTextColor={TOKENS.placeholder}
+                accessibilityLabel="Observaciones del cliente"
+              />
+            </View>
+
             <FirmasPersonal
               tecnico={tecnicoResponsableDe(formulario)}
               firmaTecnico={formulario.firmaTecnico}
@@ -2175,44 +2216,6 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               onBorrarTecnico={() => cambiar('firmaTecnico', null)}
               onCapturarSupervisor={() => setFirmaInternaObjetivo('supervisor')}
               onBorrarSupervisor={() => cambiar('firmaSupervisor', null)}
-            />
-          </View>
-        );
-
-      case 'certificado':
-        return (
-          <View style={styles.pasoCuerpo}>
-            <View style={styles.campoLleno}>
-              <Text style={styles.labelInput}>Número de certificado (*)</Text>
-              <TextInput
-                testID="input-certificado-numero"
-                style={[
-                  styles.inputTexto,
-                  errorCampo('certificado.numero') ? styles.inputConError : null,
-                ]}
-                value={formulario.certificadoNumero || ''}
-                onChangeText={(t) => cambiar('certificadoNumero', t)}
-                placeholder="Ej. CERT-2026-001"
-                placeholderTextColor={TOKENS.placeholder}
-              />
-              {errorCampo('certificado.numero') ? (
-                <Text style={styles.textoErrorInline}>{errorCampo('certificado.numero')}</Text>
-              ) : null}
-            </View>
-
-            <SelectorFecha
-              testID="input-certificado-emision"
-              label="Fecha de emisión (*)"
-              valor={formulario.certificadoEmision}
-              error={errorCampo('certificado.emision')}
-              onCambio={(f) => cambiar('certificadoEmision', f)}
-            />
-            <SelectorFecha
-              testID="input-certificado-vencimiento"
-              label="Fecha de vencimiento (*)"
-              valor={formulario.certificadoVencimiento}
-              error={errorCampo('certificado.vencimiento')}
-              onCambio={(f) => cambiar('certificadoVencimiento', f)}
             />
           </View>
         );
@@ -2426,6 +2429,11 @@ const styles = StyleSheet.create({
     borderRadius: TOKENS.radius,
     padding: TOKENS.esp.xs,
     backgroundColor: TOKENS.rojoInk,
+  },
+  textoAyudaCertificado: {
+    fontSize: TOKENS.fs.etiqueta,
+    color: TOKENS.inkSoft,
+    marginTop: 4,
   },
   textoErrorInline: {
     fontSize: TOKENS.fs.etiqueta,

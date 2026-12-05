@@ -51,6 +51,32 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({ cebo, bloq
       </View>
       {errorDe('tipoCebo') ? <Text style={styles.textoErrorCampo}>{errorDe('tipoCebo')}</Text> : null}
 
+      {cebo.tipoCebo === 'OTRO' ? (
+        <>
+          <Text style={[styles.campoEtiqueta, local.texto16]}>¿Qué cebo es?</Text>
+          <TextInput
+            testID="input-cebo-visita-otro"
+            style={estiloInput}
+            editable={!bloqueada}
+            value={cebo.tipoCeboOtro ?? ''}
+            placeholder="Ej. Gel raticida"
+            placeholderTextColor={TOKENS.placeholder}
+            onChangeText={(t) => onCambiar({ tipoCeboOtro: t })}
+          />
+        </>
+      ) : null}
+
+      <Text style={[styles.campoEtiqueta, local.texto16]}>Componente activo</Text>
+      <TextInput
+        testID="input-cebo-visita-componente"
+        style={estiloInput}
+        editable={!bloqueada}
+        value={cebo.componenteActivo ?? ''}
+        placeholder="Ej. Brodifacoum"
+        placeholderTextColor={TOKENS.placeholder}
+        onChangeText={(t) => onCambiar({ componenteActivo: t })}
+      />
+
       <Text style={[styles.campoEtiqueta, local.texto16]}>Gramos por estación</Text>
       <CampoDecimal
         testID="input-cebo-visita-gramos"

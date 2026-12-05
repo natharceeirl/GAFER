@@ -45,6 +45,8 @@ export interface PanelEstacionProps {
   ceboVisita?: CeboVisitaEnTarjeta;
   /** Últimas inspecciones de la estación (del mapa de la visita anterior); vacío si no hay datos. */
   historial: readonly EntradaHistorial[];
+  /** Fecha (DD/MM/AAAA) de la última reposición de cebo según el historial; `null`/ausente = sin dato. */
+  ultimaReposicion?: string | null;
   /** Hay un plano abierto pero esta estación aún no tiene lugar en él. */
   sinUbicarEnPlano: boolean;
   /** Cuántas estaciones faltan por revisar en esta visita, sin contar la elegida. */
@@ -187,6 +189,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   acciones,
   ceboVisita,
   historial,
+  ultimaReposicion,
   sinUbicarEnPlano,
   pendientes,
   pendientesOtros = 0,
@@ -422,6 +425,12 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                 {h.fecha} <Text style={{ color: LEYENDA_ESTADO_VISITA[h.estado].color }}>●</Text> {h.texto}
               </Text>
             ))}
+          </Text>
+        ) : null}
+
+        {ultimaReposicion ? (
+          <Text testID={`ultima-reposicion-${n}`} style={estilos.historialItem} numberOfLines={1}>
+            Última reposición: {ultimaReposicion}
           </Text>
         ) : null}
 

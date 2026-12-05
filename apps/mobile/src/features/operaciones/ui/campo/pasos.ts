@@ -1,11 +1,12 @@
 /**
  * Pasos del formulario general de campo.
  *
- * Servicios DRT (10 pasos, 11 con certificado): Datos del servicio (con la Actividad), Cebo de la visita, Estaciones,
+ * Servicios DRT (10 pasos): Datos del servicio (con la Actividad), Cebo de la visita, Estaciones,
  * Resultados DRT, Herramientas y equipos, Insumos y dosis, Métodos de aplicación, Diagnóstico y hallazgos (con las
  * condiciones ambientales, opcionales), Fotos de evidencia y Conformidad y firma.
  * Los demás servicios: el mismo orden sin los pasos de cebo, estaciones y resultados DRT.
  * DSS, DSF, LRA y LTG muestran su "Detalle del servicio" como sección al final de Métodos de aplicación.
+ * El certificado no tiene paso propio: en Conformidad solo se responde si se entregó; el número lo asigna el servidor.
  */
 import type { Faltante } from '../../model/acta-faltantes';
 import type { BloqueCierre } from '../../model/formulario-campo';
@@ -84,13 +85,9 @@ export function clavePasoDeFaltanteDrt(f: Faltante): ClavePasoCampo | null {
   }
 }
 
-export function pasosCampo(requiereCertificado: boolean, esDrt = false): PasoCampo[] {
-  const lista: ItemPaso[] = [
-    PASO_DATOS,
-    ...(esDrt ? PASOS_DRT : []),
-    ...PASOS_COMUNES,
-    ...(requiereCertificado ? [{ clave: 'certificado' as const, titulo: 'Certificado' }] : []),
-  ];
+/** `_requiereCertificado` ya no agrega pasos (requisito 19); se mantiene para no cambiar a quien llama. */
+export function pasosCampo(_requiereCertificado: boolean, esDrt = false): PasoCampo[] {
+  const lista: ItemPaso[] = [PASO_DATOS, ...(esDrt ? PASOS_DRT : []), ...PASOS_COMUNES];
   return lista.map((item, idx) => ({ numero: idx + 1, ...item }));
 }
 

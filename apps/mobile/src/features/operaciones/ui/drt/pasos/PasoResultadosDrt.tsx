@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import {
   TipoTrampaDrtSchema,
+  type CapturaEspecieDrt,
   type EspecieRoedorDrt,
   type TipoTrampaDrt,
 } from '@gafer/contracts';
@@ -18,12 +19,15 @@ export interface PasoResultadosDrtProps {
   manuales: readonly CampoResultado[];
   tipoTrampa: TipoTrampaDrt | undefined;
   roedoresDetectados: readonly EspecieRoedorDrt[];
+  /** Capturas por especie (requisito 10). */
+  capturas?: readonly CapturaEspecieDrt[];
   bloqueada: boolean;
   errorDe: (campo: string) => string | null;
   onEditar: (campo: CampoResultado, valor: number | undefined) => void;
   onVolverAlCalculo: (campo: CampoResultado) => void;
   onCambiarTipoTrampa: (tipo: TipoTrampaDrt) => void;
   onToggleEspecie: (especie: EspecieRoedorDrt) => void;
+  onCambiarCaptura?: (especie: EspecieRoedorDrt, cantidad: number) => void;
 }
 
 const FILAS: readonly { campo: CampoResultado; etiqueta: string; grupo: 'cebo' | 'trampa' }[] = [
@@ -62,12 +66,14 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
   manuales,
   tipoTrampa,
   roedoresDetectados,
+  capturas,
   bloqueada,
   errorDe,
   onEditar,
   onVolverAlCalculo,
   onCambiarTipoTrampa,
   onToggleEspecie,
+  onCambiarCaptura,
 }) => {
   const fila = (f: (typeof FILAS)[number]) => {
     const editado = manuales.includes(f.campo);
@@ -158,8 +164,10 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
       <Text style={local.seccion}>Roedores capturados</Text>
       <PasoEspeciesDrt
         roedoresDetectados={roedoresDetectados}
+        capturas={capturas}
         bloqueada={bloqueada}
         onToggleEspecie={onToggleEspecie}
+        onCambiarCaptura={onCambiarCaptura}
       />
     </View>
   );

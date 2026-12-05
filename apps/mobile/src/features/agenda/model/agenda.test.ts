@@ -309,6 +309,19 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       expect(useBorradorStore.getState().borrador?.configServicio?.proyectoId).toBe(sede.id);
     });
 
+    it('el borrador guarda la dirección real de la sede para la cabecera del acta (requisitos 5-7)', async () => {
+      const store = useAgendaStore.getState();
+      await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
+      const visita = useAgendaStore.getState().items[0];
+      await store.iniciarAtencionVisita(visita.id);
+      expect(useBorradorStore.getState().borrador?.configServicio?.sedeDireccion).toBe(visita.sedeDireccion);
+
+      await store.cargarSedes(crearFuenteSedesDePrueba());
+      const sede = useAgendaStore.getState().sedesActivas[0];
+      await useAgendaStore.getState().iniciarAtencionEnSede(sede, sede.servicios[0]);
+      expect(useBorradorStore.getState().borrador?.configServicio?.sedeDireccion).toBe(sede.direccionSede);
+    });
+
     it('un servicio con el cierre pendiente o ya cerrado en el servidor figura como cerrado en el celular', async () => {
       const store = useAgendaStore.getState();
       await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));

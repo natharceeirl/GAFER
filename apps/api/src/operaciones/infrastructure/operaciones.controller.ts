@@ -281,13 +281,16 @@ export class OperacionesController {
       consumos: dto?.consumos,
       equiposIds: dto?.equiposIds,
       personalIds: dto?.personalIds,
+      personalDetalle: dto?.personalDetalle,
       ...(actor ? { actor } : {}),
     });
+    const snapshot = inspeccion.getSnapshot();
     return {
       id: inspeccion.id,
       estado: inspeccion.getEstado(),
       tecnicosParticipantes: inspeccion.tecnicosParticipantes,
-      snapshotCatalogos: snapshotPara(inspeccion.getSnapshot(), user),
+      // Como al leer la inspección: el DNI del personal congelado no vuelve al técnico.
+      snapshotCatalogos: snapshotPara(snapshot, user),
       versionSync: inspeccion.getVersionSync(),
     };
   }

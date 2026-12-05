@@ -199,7 +199,8 @@ describe('datos locales de la visita en el borrador', () => {
     const sinDatos = ceboVisitaDesdeInsumos([
       { insumoId: 'x', nombreComercial: 'DemoRaticida Bloque B', principioActivo: 'Brodifacoum' },
     ]);
-    expect(sinDatos).toEqual(CEBO_VISITA_VACIO);
+    // Solo el componente activo sale del catálogo (requisito 10); el resto queda vacío.
+    expect(sinDatos).toEqual({ ...CEBO_VISITA_VACIO, componenteActivo: 'Brodifacoum' });
     const conDatos = ceboVisitaDesdeInsumos([
       {
         insumoId: 'x',

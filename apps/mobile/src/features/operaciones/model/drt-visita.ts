@@ -6,7 +6,9 @@
  */
 import type {
   ActaServicioDrtBorrador,
+  EspecieRoedorDrt,
   ItemEstacionPlanilla,
+  LoteCeboDrt,
   TipoCeboDrt,
 } from '@gafer/contracts';
 import { TipoCeboDrtSchema } from '@gafer/contracts';
@@ -19,12 +21,16 @@ import {
 
 export interface CeboVisita {
   tipoCebo?: TipoCeboDrt;
+  /** Descripción del cebo cuando la formulación es OTRO. */
+  tipoCeboOtro?: string;
+  /** Componente (principio) activo del cebo. */
+  componenteActivo?: string;
   /** Gramos por estación. */
   cantidadGramos?: number;
   lote: string;
   /** AAAA-MM-DD. */
   vencimiento?: string;
-  /** Segundo lote opcional (el acta real admite hasta 2). Solo se guarda en el teléfono. */
+  /** Segundo lote opcional (el acta real admite hasta 2). Viaja en `lotes` del acta. */
   segundoLote: boolean;
   lote2: string;
   vencimiento2?: string;
@@ -96,6 +102,8 @@ export function normalizarDrtLocal(crudo: unknown, estaciones: readonly ItemEsta
   return {
     ceboVisita: {
       tipoCebo: tipo.success ? tipo.data : undefined,
+      ...(texto(cv.tipoCeboOtro) ? { tipoCeboOtro: texto(cv.tipoCeboOtro) } : {}),
+      ...(texto(cv.componenteActivo) ? { componenteActivo: texto(cv.componenteActivo) } : {}),
       cantidadGramos: numeroOUndefined(cv.cantidadGramos),
       lote: texto(cv.lote),
       vencimiento: texto(cv.vencimiento) || undefined,
@@ -318,6 +326,7 @@ export function ceboVisitaDesdeInsumos(insumos: ReadonlyArray<string | InsumoCon
   const gramosPorEstacion = /(\d+(?:[.,]\d+)?)\s*g\b(?=\D*estaci)/i.exec(raticida.dosisReferencial ?? '');
   return {
     ...CEBO_VISITA_VACIO,
+    ...(raticida.principioActivo?.trim() ? { componenteActivo: raticida.principioActivo.trim() } : {}),
     tipoCebo: formulacionDe(raticida),
     cantidadGramos: gramosPorEstacion ? Number(gramosPorEstacion[1].replace(',', '.')) : undefined,
     lote: texto(extra.lote),
@@ -362,4 +371,65 @@ export function resumenCebo(
   const venc = mesAnio(cebo.vencimiento);
   if (venc) partes.push(`vence ${venc}`);
   return partes.length > 0 ? partes.join(' · ') : 'sin datos todavía';
+}
+
+/** Lotes del cebo de la visita para el acta: el primero y, si se marcó, el segundo (los que tienen número). */
+export function lotesDeCebo(cebo: CeboVisita): LoteCeboDrt[] {
+  const lotes: LoteCeboDrt[] = [];
+  if (cebo.lote.trim()) lotes.push({ lote: cebo.lote.trim(), ...(cebo.vencimiento ? { vencimiento: cebo.vencimiento } : {}) });
+  if (cebo.segundoLote && cebo.lote2.trim()) {
+    lotes.push({ lote: cebo.lote2.trim(), ...(cebo.vencimiento2 ? { vencimiento: cebo.vencimiento2 } : {}) });
+  }
+  return lotes;
+}
+
+/**
+ * Datos del cebo de la visita que viajan en el acta (requisito 10): lotes con vencimiento, componente activo y la
+ * descripción de "otro". Lo vacío no se envía.
+ */
+export function ceboVisitaEnActa(
+  acta: ActaServicioDrtBorrador,
+  cebo: CeboVisita | undefined,
+): ActaServicioDrtBorrador {
+  if (!cebo) return acta;
+  const { lotes: _l, componenteActivo: _c, tipoCeboOtro: _o, ...resto } = acta;
+  const lotes = lotesDeCebo(cebo);
+  const componente = cebo.componenteActivo?.trim();
+  const otro = cebo.tipoCebo === 'OTRO' ? cebo.tipoCeboOtro?.trim() : undefined;
+  return {
+    ...resto,
+    ...(lotes.length > 0 ? { lotes } : {}),
+    ...(componente ? { componenteActivo: componente } : {}),
+    ...(otro ? { tipoCeboOtro: otro } : {}),
+  };
+}
+
+/**
+ * Cantidad de roedores capturados de una especie (requisito 10). Una especie con capturas queda marcada como
+ * detectada; en cero se quita la captura, pero la especie sigue detectada (puede haber indicios sin capturas).
+ */
+export function cambiarCapturaEspecie(
+  acta: ActaServicioDrtBorrador,
+  especie: EspecieRoedorDrt,
+  cantidad: number,
+): ActaServicioDrtBorrador {
+  const n = Number.isFinite(cantidad) ? Math.max(0, Math.floor(cantidad)) : 0;
+  const otras = (acta.capturasPorEspecie ?? []).filter((c) => c.especie !== especie);
+  const capturas = n > 0 ? [...otras, { especie, cantidad: n }] : otras;
+  const { capturasPorEspecie: _previas, ...resto } = acta;
+  const marcada = acta.roedoresDetectados.includes(especie);
+  return {
+    ...resto,
+    roedoresDetectados: n > 0 && !marcada ? [...acta.roedoresDetectados, especie] : acta.roedoresDetectados,
+    ...(capturas.length > 0 ? { capturasPorEspecie: capturas } : {}),
+  };
+}
+
+/** Marca o desmarca una especie detectada; al desmarcarla se quitan sus capturas. */
+export function alternarEspecieRoedor(acta: ActaServicioDrtBorrador, especie: EspecieRoedorDrt): ActaServicioDrtBorrador {
+  if (!acta.roedoresDetectados.includes(especie)) {
+    return { ...acta, roedoresDetectados: [...acta.roedoresDetectados, especie] };
+  }
+  const sinEspecie = cambiarCapturaEspecie(acta, especie, 0);
+  return { ...sinEspecie, roedoresDetectados: acta.roedoresDetectados.filter((e) => e !== especie) };
 }

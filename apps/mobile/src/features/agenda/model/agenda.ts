@@ -516,6 +516,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         configServicio: tieneConfigServicio
           ? {
               proyectoId: visita.proyectoId,
+              ...(visita.sedeDireccion ? { sedeDireccion: visita.sedeDireccion } : {}),
               tipoServicio: visita.tipoServicio,
               requiereCertificado: visita.requiereCertificado,
               insumosAutorizados: visita.insumosAutorizados,
@@ -523,7 +524,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
               equiposAutorizados: visita.equiposAutorizados,
             }
           : visita.proyectoId
-            ? { proyectoId: visita.proyectoId }
+            ? { proyectoId: visita.proyectoId, ...(visita.sedeDireccion ? { sedeDireccion: visita.sedeDireccion } : {}) }
             : undefined,
       },
       visita.observaciones ?? '',
@@ -555,6 +556,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       servicioTipo: servicio.tipoServicio,
       configServicio: {
         proyectoId: sede.id,
+        ...(sede.direccionSede ? { sedeDireccion: sede.direccionSede } : {}),
         tipoServicio: servicio.tipoServicio,
         requiereCertificado: servicio.requiereCertificado,
         insumosAutorizados: servicio.insumosAutorizados,
