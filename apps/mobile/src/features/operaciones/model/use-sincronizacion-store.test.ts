@@ -72,4 +72,47 @@ describe('useSincronizacionStore', () => {
     expect(api.obtenerCatalogosTexto).toHaveBeenCalledWith('tok');
     expect(guardar).toHaveBeenCalledWith(catalogos);
   });
+
+  it('reintentarFallidas devuelve a la cola lo apartado, sincroniza y actualiza el contador', async () => {
+    const outbox = new OutboxQueue();
+    await outbox.inicializar();
+    await outbox.encolar({
+      operationId: 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001',
+      tipo: 'REGISTRO_ESTACION',
+      agregadoId: SERVICIO,
+      actorId: ACTOR,
+      clienteTimestamp: '2026-11-30T10:00:00.000Z',
+      payload: { numeroEstacion: 1, huboConsumo: false },
+    });
+    await outbox.apartarPendientes(SERVICIO, 'sin permiso', 'SIN_PERMISO');
+    await useSincronizacionStore.getState().refrescarFallidas();
+    expect(useSincronizacionStore.getState().operacionesFallidas).toBe(1);
+
+    const api = {
+      asegurarInspeccion: vi.fn(async () => ({ id: INSPECCION, estado: 'BORRADOR' })),
+      solicitarUrlSubida: vi.fn(),
+      subirAUrlPrefirmada: vi.fn(),
+    };
+    const fetchFn = vi.fn(async (_url: string, init: { body: string }) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        inspeccionId: INSPECCION,
+        procesadas: JSON.parse(init.body).operaciones.map((o: { operationId: string }) => o.operationId),
+        omitidasIdempotentes: [],
+        conflictos: [],
+        serverReceivedAt: '2026-11-30T10:00:01.000Z',
+      }),
+    }));
+    const fs = new MemoryFilesystemAdapter();
+
+    await useSincronizacionStore.getState().reintentarFallidas({
+      token: 'tok',
+      deps: { api, outbox, fs, archivos: new ArchivosLocalRepository(undefined, fs), apiUrl: 'http://api.test', fetchFn: fetchFn as unknown as typeof fetch },
+    });
+
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(useSincronizacionStore.getState().resultados[SERVICIO]?.estado).toBe('SINCRONIZADO');
+    expect(useSincronizacionStore.getState().operacionesFallidas).toBe(0);
+  });
 });

@@ -81,9 +81,19 @@ describe('Motor de sincronización', () => {
       actorId: ACTOR,
     });
     await outbox.inicializar(); // cada pasada de la app relee la cola, como aquí
-    const fetchFn = respuestaLote([op(1).operationId], {
-      mapa: { estado: 'ACTUALIZADO', visitaId: null, planos: [], motivos: [] },
-    });
+    // El servidor procesa todo lo que llega en el lote (la estación y el registro de la foto).
+    const fetchFn = vi.fn(async (_url: string, init: { body: string; headers: Record<string, string> }) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        inspeccionId: INSPECCION,
+        procesadas: JSON.parse(init.body).operaciones.map((o: OperacionSync) => o.operationId),
+        omitidasIdempotentes: [],
+        conflictos: [],
+        serverReceivedAt: '2026-11-30T10:00:01.000Z',
+        mapa: { estado: 'ACTUALIZADO', visitaId: null, planos: [], motivos: [] },
+      }),
+    }));
 
     const r = await sincronizarServicio(SERVICIO, deps({ fetchFn }));
 
@@ -105,22 +115,97 @@ describe('Motor de sincronización', () => {
     expect((await archivos.listarPorInspeccion(SERVICIO))[0].upload_status).toBe('UPLOADED');
   });
 
-  it('si un archivo no sube, no envía el lote y deja todo pendiente', async () => {
+  it('si un archivo no sube, igual envía los datos (primero datos, fotos después, C15) y el archivo queda pendiente', async () => {
     await outbox.encolar(op(1));
     await archivos.guardarFoto({
       inspectionId: SERVICIO,
       buffer: new Uint8Array([0xff, 0xd8, 1, 0xff, 0xd9]),
       actorId: ACTOR,
     });
+    await outbox.inicializar();
     api.subirAUrlPrefirmada.mockRejectedValue(new Error('sin red'));
-    const fetchFn = respuestaLote([]);
+    const fetchFn = vi.fn(async (_url: string, init: { body: string }) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        inspeccionId: INSPECCION,
+        procesadas: JSON.parse(init.body).operaciones.map((o: OperacionSync) => o.operationId),
+        omitidasIdempotentes: [],
+        conflictos: [],
+        serverReceivedAt: '2026-11-30T10:00:01.000Z',
+        mapa: { estado: 'ACTUALIZADO', visitaId: null, planos: [], motivos: [] },
+      }),
+    }));
 
     const r = await sincronizarServicio(SERVICIO, deps({ fetchFn }));
 
     expect(r.estado).toBe('ARCHIVOS_PENDIENTES');
     expect(r.archivosFallidos).toHaveLength(1);
-    expect(fetchFn).not.toHaveBeenCalled();
-    expect(outbox.obtenerPendientes().length).toBeGreaterThan(0);
+    expect(r.mapa?.estado).toBe('ACTUALIZADO');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(outbox.obtenerPendientes()).toHaveLength(0);
+    // El archivo sigue en el teléfono y se reintenta en la próxima pasada.
+    expect((await archivos.listarPorInspeccion(SERVICIO))[0].upload_status).not.toBe('UPLOADED');
+  });
+
+  it('si el servidor no deja abrir la inspección (403), queda SIN_PERMISO: datos guardados, sin reintentar en bucle', async () => {
+    await outbox.encolar(op(1));
+    await outbox.encolar(op(2));
+    api.asegurarInspeccion.mockRejectedValue(new ApiError('La visita está asignada a otro técnico', 403));
+    const fetchFn = respuestaLote([op(1).operationId, op(2).operationId]);
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn }));
+
+    expect(r.estado).toBe('SIN_PERMISO');
+    expect(r.error).toMatch(/asignada a otro técnico/);
+    expect(r.error).toMatch(/guardados en el teléfono/);
+    expect(outbox.obtenerPendientes()).toHaveLength(0);
+    expect(await outbox.contarFallidas(SERVICIO)).toBe(2);
+
+    // La pasada siguiente no vuelve a golpear al servidor.
+    api.asegurarInspeccion.mockClear();
+    expect((await sincronizarServicio(SERVICIO, deps({ fetchFn }))).estado).toBe('SIN_PENDIENTES');
+    expect(api.asegurarInspeccion).not.toHaveBeenCalled();
+
+    // Resuelto por el supervisor, "Reintentar" las devuelve a la cola y se envían.
+    api.asegurarInspeccion.mockResolvedValue({ id: INSPECCION, estado: 'BORRADOR' });
+    expect(await outbox.reintentarFallidas(SERVICIO)).toBe(2);
+    expect((await sincronizarServicio(SERVICIO, deps({ fetchFn }))).estado).toBe('SINCRONIZADO');
+  });
+
+  it('si el servidor rechaza el lote por permisos (403), queda SIN_PERMISO y las operaciones se conservan', async () => {
+    await outbox.encolar(op(1));
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      statusText: 'Forbidden',
+      json: async () => ({ message: 'No participa en esta inspección: no puede sincronizarla' }),
+    });
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn }));
+
+    expect(r.estado).toBe('SIN_PERMISO');
+    expect(await outbox.contarFallidas(SERVICIO)).toBe(1);
+    expect(outbox.obtenerPendientes()).toHaveLength(0);
+  });
+
+  it('si el servidor aceptó solo parte del lote, no se informa como sincronizado: lo demás se reintenta', async () => {
+    await outbox.encolar(op(1));
+    await outbox.encolar(op(2));
+    const fetchFn = respuestaLote([op(1).operationId]);
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn }));
+
+    expect(r.estado).toBe('ERROR');
+    expect(outbox.obtenerPendientes().map((p) => p.operacion.operationId)).toEqual([op(2).operationId]);
+  });
+
+  it('una inspección cerrada cuyo id no se pudo leer no deja un inspeccionId vacío en el resultado', async () => {
+    await outbox.encolar(op(1));
+    api.asegurarInspeccion.mockResolvedValue({ id: '', estado: 'CERRADO' });
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: respuestaLote([]) }));
+    expect(r.estado).toBe('INSPECCION_CERRADA');
+    expect(r.inspeccionId).toBeUndefined();
   });
 
   it('si el servidor ya cerró la inspección, bloquea el borrador y no envía nada', async () => {
@@ -317,11 +402,21 @@ describe('Motor de sincronización: cierre de la inspección en el servidor', ()
     expect(api.cerrarInspeccion).not.toHaveBeenCalled();
   });
 
-  it('si el lote no se aceptó o faltan archivos, no cierra', async () => {
+  it('si faltan archivos, envía los datos pero no cierra; cuando el archivo sube, cierra', async () => {
     await servicioFinalizado();
     api.subirAUrlPrefirmada.mockRejectedValueOnce(new Error('sin red'));
-    expect((await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }))).estado).toBe('ARCHIVOS_PENDIENTES');
+    const fetchFn = loteAceptado();
+    expect((await sincronizarServicio(SERVICIO, deps({ fetchFn }))).estado).toBe('ARCHIVOS_PENDIENTES');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(api.cerrarInspeccion).not.toHaveBeenCalled();
+    expect((await envios.obtener(SERVICIO))?.cierre).toBe('PENDIENTE');
 
+    expect((await sincronizarServicio(SERVICIO, deps({ fetchFn }))).estado).toBe('CERRADO');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('si el lote no se aceptó, no cierra', async () => {
+    await servicioFinalizado();
     const caido = vi.fn().mockResolvedValue({ ok: false, status: 503, statusText: 'x', json: async () => ({}) });
     expect((await sincronizarServicio(SERVICIO, deps({ fetchFn: caido }))).estado).toBe('ERROR');
 
@@ -406,23 +501,19 @@ describe('MobileApiClient.asegurarInspeccion', () => {
   const json = (body: unknown, status = 200) =>
     ({ ok: status < 400, status, json: async () => body }) as Response;
 
-  it('usa la inspección existente sin crear otra', async () => {
-    const fetchFn = vi.fn().mockResolvedValue(json({ id: INSPECCION, estado: 'BORRADOR' }));
+  it('usa la inspección existente sin crear otra: el POST idempotente la devuelve, con el token', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(json({ id: INSPECCION, estado: 'BORRADOR' }, 201));
     const cliente = new MobileApiClient(URL_API, fetchFn as unknown as typeof fetch);
     expect(await cliente.asegurarInspeccion(SERVICIO, 'tok')).toEqual({ id: INSPECCION, estado: 'BORRADOR' });
     expect(fetchFn).toHaveBeenCalledTimes(1);
-    expect(fetchFn.mock.calls[0][0]).toContain(`servicioId=${SERVICIO}`);
+    expect(fetchFn.mock.calls[0][1].method).toBe('POST');
     expect(fetchFn.mock.calls[0][1].headers.Authorization).toBe('Bearer tok');
   });
 
   it('crea la inspección si el servidor aún no tiene una', async () => {
-    const fetchFn = vi
-      .fn()
-      .mockResolvedValueOnce(json(null))
-      .mockResolvedValueOnce(json({ id: INSPECCION, estado: 'BORRADOR' }));
+    const fetchFn = vi.fn().mockResolvedValueOnce(json({ id: INSPECCION, estado: 'BORRADOR' }, 201));
     const cliente = new MobileApiClient(URL_API, fetchFn as unknown as typeof fetch);
     expect((await cliente.asegurarInspeccion(SERVICIO)).id).toBe(INSPECCION);
-    expect(fetchFn.mock.calls[1][1].method).toBe('POST');
-    expect(JSON.parse(fetchFn.mock.calls[1][1].body)).toEqual({ servicioId: SERVICIO });
+    expect(JSON.parse(fetchFn.mock.calls[0][1].body)).toEqual({ servicioId: SERVICIO });
   });
 });

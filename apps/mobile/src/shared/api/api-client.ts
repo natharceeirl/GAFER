@@ -50,6 +50,15 @@ export class UsuarioInactivoError extends ApiError {
   }
 }
 
+/** El servidor responde 409 con este código cuando la inspección de la visita ya se cerró. */
+export const CODIGO_INSPECCION_CERRADA = 'INSPECCION_CERRADA';
+
+function esInspeccionCerrada(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.statusCode !== 409) return false;
+  const codigo = (error.detalles as { codigo?: unknown } | null | undefined)?.codigo;
+  return codigo === CODIGO_INSPECCION_CERRADA;
+}
+
 export const MENSAJE_SESION_VENCIDA = 'Su sesión venció. Inicie sesión nuevamente cuando tenga señal.';
 
 /** El servidor rechazó el token (401): la sesión de 8 horas venció. Los datos locales se conservan. */
@@ -368,8 +377,11 @@ export class MobileApiClient {
 
   /**
    * Devuelve la inspección del servidor para un servicio, creándola si todavía no existe.
-   * Si la inspección ya está cerrada no se crea otra: se informa el estado para que el teléfono la bloquee.
-   * Con `visitaId` (visita programada) busca y crea la inspección de esa visita.
+   * Usa el POST idempotente: devuelve la inspección abierta y suma al técnico como participante, para que luego pueda
+   * sincronizarla (un GET previo respondería 403 si otro técnico la abrió primero y nunca se llegaría al POST).
+   * Si la inspección de la visita ya está cerrada (409 INSPECCION_CERRADA) no se crea otra: se informa CERRADO para
+   * que el teléfono la bloquee. Cualquier otro rechazo (403, otro 409) se lanza como ApiError.
+   * Con `visitaId` (visita programada) abre o retoma la inspección de esa visita.
    */
   async asegurarInspeccion(
     servicioId: string,
@@ -409,15 +421,23 @@ export class MobileApiClient {
 
     const base = `${this.activeBaseUrl}/api/operaciones/inspecciones`;
     // Con visita programada la inspección queda ligada a ella; la atención en sede sin visita usa solo el servicio.
-    const consulta =
-      `servicioId=${encodeURIComponent(servicioId)}` + (visitaId ? `&visitaId=${encodeURIComponent(visitaId)}` : '');
-    const existente = await llamar(`${base}?${consulta}`, { method: 'GET' });
-    if (existente?.id) return { id: existente.id, estado: existente.estado };
-
-    const creada = await llamar(base, {
-      method: 'POST',
-      body: JSON.stringify(visitaId ? { servicioId, visitaId } : { servicioId }),
-    });
+    let creada: any;
+    try {
+      creada = await llamar(base, {
+        method: 'POST',
+        body: JSON.stringify(visitaId ? { servicioId, visitaId } : { servicioId }),
+      });
+    } catch (error) {
+      if (!esInspeccionCerrada(error)) throw error;
+      // Solo para conocer su id: si no se puede leer (p. ej. 403), igual está cerrada.
+      const consulta =
+        `servicioId=${encodeURIComponent(servicioId)}` + (visitaId ? `&visitaId=${encodeURIComponent(visitaId)}` : '');
+      const cerrada = await llamar(`${base}?${consulta}`, { method: 'GET' }).catch((e) => {
+        if (e instanceof SesionVencidaError) throw e;
+        return null;
+      });
+      return { id: typeof cerrada?.id === 'string' ? cerrada.id : '', estado: 'CERRADO' };
+    }
     if (!creada?.id) throw new ApiError('Respuesta inválida al crear la inspección', 502);
     return { id: creada.id, estado: creada.estado };
   }

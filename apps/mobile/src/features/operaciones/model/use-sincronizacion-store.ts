@@ -21,10 +21,26 @@ interface EstadoSincronizacion {
   /** Planos creados en el teléfono sin terminar de subir, y planos rechazados por el servidor. */
   planosPendientes: number;
   planosConError: number;
+  /** Operaciones que el servidor no aceptó y quedaron apartadas (FAILED) en el teléfono, sin borrarse. */
+  operacionesFallidas: number;
   /** Relee de SQLite cuántos planos siguen pendientes o con error. */
   refrescarPlanos: () => Promise<void>;
+  /** Relee de SQLite cuántas operaciones quedaron apartadas (FAILED). */
+  refrescarFallidas: (outbox?: OutboxQueue) => Promise<void>;
   /** Una pasada a la vez: si ya hay una en curso, esta no hace nada. */
-  sincronizarAhora: (opciones: { token: string; usuarioId?: string; deps?: Partial<DepsSincronizador>; catalogosRepo?: Pick<CatalogosTextoCacheRepository, 'guardar'> }) => Promise<void>;
+  sincronizarAhora: (opciones: OpcionesPasada) => Promise<void>;
+  /**
+   * "Reintentar": devuelve a la cola las operaciones apartadas (FAILED) y hace una pasada. Sirve cuando el supervisor
+   * resolvió un permiso (403) o los datos rechazados ya se corrigieron. No borra nada.
+   */
+  reintentarFallidas: (opciones: OpcionesPasada) => Promise<void>;
+}
+
+interface OpcionesPasada {
+  token: string;
+  usuarioId?: string;
+  deps?: Partial<DepsSincronizador>;
+  catalogosRepo?: Pick<CatalogosTextoCacheRepository, 'guardar'>;
 }
 
 export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) => ({
@@ -33,6 +49,28 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
   resultados: {},
   planosPendientes: 0,
   planosConError: 0,
+  operacionesFallidas: 0,
+
+  refrescarFallidas: async (outbox) => {
+    try {
+      const cola = outbox ?? new OutboxQueue();
+      set({ operacionesFallidas: await cola.contarFallidas() });
+    } catch {
+      // Sin acceso a SQLite no se puede contar: se conserva lo último sabido.
+    }
+  },
+
+  reintentarFallidas: async (opciones) => {
+    if (get().sincronizando) return;
+    try {
+      const outbox = opciones.deps?.outbox ?? new OutboxQueue();
+      if (!opciones.deps?.outbox) await outbox.inicializar();
+      await outbox.reintentarFallidas();
+      await get().sincronizarAhora({ ...opciones, deps: { ...opciones.deps, outbox } });
+    } catch (error) {
+      log.warn('No se pudo reintentar el envío de los datos apartados:', error);
+    }
+  },
 
   refrescarPlanos: async () => {
     try {
@@ -86,6 +124,7 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
       }
     } finally {
       await get().refrescarPlanos();
+      await get().refrescarFallidas(deps?.outbox);
       set({ sincronizando: false });
     }
   },

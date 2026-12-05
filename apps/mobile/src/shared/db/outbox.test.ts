@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { OutboxQueue, MemoryOutboxStorage, ErrorPersistenciaLocal } from './outbox';
+import { OutboxQueue, MemoryOutboxStorage, ErrorPersistenciaLocal, PermisoDenegadoError } from './outbox';
 import { OperacionSync } from '@gafer/contracts';
 
 import { limpiarEventosLog } from '../log';
@@ -540,6 +540,145 @@ describe('OutboxQueue (Móvil Offline-First con sync.v1 - GAP-05)', () => {
       const fila = await estadoEnDb(db, op(1).operationId);
       expect(fila?.status).toBe('FAILED');
       expect(fila?.error).toMatch(/corrupto/);
+    });
+  });
+
+  describe('lotes por tamaño, rechazos aislados y reintento manual (robustez de sincronización)', () => {
+    const insp = '22222222-2222-2222-2222-22222222dddd';
+    const op = (n: number, extra: Record<string, unknown> = {}): OperacionSync => ({
+      ...dummyOperacion,
+      operationId: `11111111-1111-1111-1111-${String(n).padStart(12, '0')}`,
+      agregadoId: insp,
+      payload: { numeroEstacion: n, huboConsumo: false, ...extra },
+    });
+    async function crearCola() {
+      const { MemorySqliteAdapter, ejecutarMigraciones } = await import('./sqlite');
+      const db = new MemorySqliteAdapter();
+      await ejecutarMigraciones(db);
+      return { db, queue: new OutboxQueue(db) };
+    }
+    const estadoEnDb = async (db: any, id: string) =>
+      (await db.getFirstAsync('SELECT status, last_error_code AS codigo FROM sync_outbox WHERE operation_id = ?;', [id])) as
+        | { status: string; codigo: string | null }
+        | null;
+    const idsDelCuerpo = (init: { body: string }) =>
+      (JSON.parse(init.body).operaciones as OperacionSync[]).map((o) => o.operationId);
+    const ok = (ids: string[]) => ({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        inspeccionId: insp,
+        procesadas: ids,
+        omitidasIdempotentes: [],
+        conflictos: [],
+        serverReceivedAt: '2026-09-20T18:00:01.000Z',
+      }),
+    });
+    const rechazo = (status: number, message = 'rechazado') => ({
+      ok: false,
+      status,
+      statusText: String(status),
+      json: async () => ({ message }),
+    });
+
+    it('parte el lote por tamaño, en orden, sin pasar el límite por pedido', async () => {
+      const { queue } = await crearCola();
+      const firma = 'data:image/png;base64,' + 'A'.repeat(400);
+      for (let n = 1; n <= 6; n++) await queue.encolar(op(n, { firma }));
+      const fetchMock = vi.fn(async (_url: string, init: { body: string }) => ok(idsDelCuerpo(init)));
+
+      const respuesta = await queue.enviarLote('http://api', insp, fetchMock as any, undefined, { limiteBytes: 1200 });
+
+      expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
+      for (const [, init] of fetchMock.mock.calls) expect(init.body.length).toBeLessThanOrEqual(1200);
+      const enviados = fetchMock.mock.calls.flatMap(([, init]) => idsDelCuerpo(init));
+      expect(enviados).toEqual([1, 2, 3, 4, 5, 6].map((n) => op(n).operationId));
+      expect(respuesta?.procesadas).toHaveLength(6);
+      expect(queue.obtenerPendientes()).toHaveLength(0);
+    });
+
+    it('un 413 achica el tramo y reintenta: ninguna operación queda FAILED si cada una cabe sola', async () => {
+      const { db, queue } = await crearCola();
+      for (let n = 1; n <= 4; n++) await queue.encolar(op(n));
+      const fetchMock = vi.fn(async (_url: string, init: { body: string }) => {
+        const ids = idsDelCuerpo(init);
+        return ids.length > 1 ? rechazo(413, 'Payload Too Large') : ok(ids);
+      });
+
+      const respuesta = await queue.enviarLote('http://api', insp, fetchMock as any);
+
+      expect(respuesta?.procesadas).toEqual([1, 2, 3, 4].map((n) => op(n).operationId));
+      expect(queue.obtenerPendientes()).toHaveLength(0);
+      expect(await estadoEnDb(db, op(1).operationId)).toBeNull();
+    });
+
+    it('un rechazo de validación (400) aísla la operación inválida: las válidas llegan, solo esa queda FAILED', async () => {
+      const { db, queue } = await crearCola();
+      for (let n = 1; n <= 5; n++) await queue.encolar(op(n));
+      const mala = op(3).operationId;
+      const fetchMock = vi.fn(async (_url: string, init: { body: string }) => {
+        const ids = idsDelCuerpo(init);
+        return ids.includes(mala) ? rechazo(400, 'payload inválido') : ok(ids);
+      });
+
+      const respuesta = await queue.enviarLote('http://api', insp, fetchMock as any);
+
+      expect(respuesta?.procesadas).toEqual([1, 2, 4, 5].map((n) => op(n).operationId));
+      expect(await estadoEnDb(db, mala)).toEqual({ status: 'FAILED', codigo: 'RECHAZO_VALIDACION' });
+      expect(await queue.contarRechazadas(insp)).toBe(1);
+      expect(queue.obtenerPendientes()).toHaveLength(0);
+    });
+
+    it('un 403 aparta las operaciones como SIN_PERMISO (sin borrarlas) y avisa con un error propio, sin reintentar en bucle', async () => {
+      const { db, queue } = await crearCola();
+      await queue.encolar(op(1));
+      await queue.encolar(op(2));
+      const fetchMock = vi.fn().mockResolvedValue(rechazo(403, 'No participa en esta inspección'));
+
+      await expect(queue.enviarLote('http://api', insp, fetchMock as any)).rejects.toBeInstanceOf(PermisoDenegadoError);
+
+      expect(queue.obtenerPendientes()).toHaveLength(0);
+      expect(await estadoEnDb(db, op(1).operationId)).toEqual({ status: 'FAILED', codigo: 'SIN_PERMISO' });
+      expect(await estadoEnDb(db, op(2).operationId)).toEqual({ status: 'FAILED', codigo: 'SIN_PERMISO' });
+      expect(await queue.enviarLote('http://api', insp, fetchMock as any)).toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('reintentarFallidas devuelve las FAILED a la cola (de un servicio o de todos) y se vuelven a enviar', async () => {
+      const { db, queue } = await crearCola();
+      await queue.encolar(op(1));
+      await queue.encolar({ ...op(2), agregadoId: 'otro-servicio' });
+      await queue.apartarPendientes(insp, 'motivo', 'SIN_PERMISO');
+      await queue.apartarPendientes('otro-servicio', 'motivo', 'SIN_PERMISO');
+      expect(queue.obtenerPendientes()).toHaveLength(0);
+
+      expect(await queue.reintentarFallidas(insp)).toBe(1);
+      expect(queue.obtenerPendientes().map((r) => r.operacion.operationId)).toEqual([op(1).operationId]);
+      expect(await estadoEnDb(db, op(1).operationId)).toEqual({ status: 'PENDING', codigo: null });
+      expect(await queue.contarRechazadas(insp)).toBe(0);
+
+      expect(await queue.reintentarFallidas()).toBe(1);
+      expect(queue.obtenerPendientes()).toHaveLength(2);
+      expect(await queue.contarFallidas()).toBe(0);
+    });
+
+    it('un error transitorio en un tramo detiene el envío en orden: lo anterior queda enviado y lo demás pendiente', async () => {
+      const { queue } = await crearCola();
+      for (let n = 1; n <= 4; n++) await queue.encolar(op(n));
+      let llamadas = 0;
+      const fetchMock = vi.fn(async (_url: string, init: { body: string }) => {
+        llamadas += 1;
+        return llamadas === 1 ? ok(idsDelCuerpo(init)) : rechazo(503, 'Unavailable');
+      });
+
+      await queue.enviarLote('http://api', insp, fetchMock as any, undefined, { limiteBytes: 450 });
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      const primeros = idsDelCuerpo(fetchMock.mock.calls[0][1]);
+      expect(primeros.length).toBeGreaterThan(0);
+      expect(queue.obtenerPendientes().map((r) => r.operacion.operationId)).toEqual(
+        [1, 2, 3, 4].map((n) => op(n).operationId).filter((id) => !primeros.includes(id)),
+      );
     });
   });
 });

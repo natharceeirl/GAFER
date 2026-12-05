@@ -82,9 +82,33 @@ export class ErrorPersistenciaLocal extends Error {
   }
 }
 
-/** Rechazos que no cambian al reintentar (datos inválidos, no existe, conflicto, demasiado grande). */
-function esErrorHttpPermanente(status: number): boolean {
-  return [400, 404, 409, 410, 413, 422].includes(status);
+/** Rechazos de validación: reenviar lo mismo da el mismo rechazo, pero solo por la operación inválida del lote. */
+function esRechazoDeValidacion(status: number): boolean {
+  return [400, 404, 410, 422].includes(status);
+}
+
+/**
+ * Tope de cada pedido de sincronización. El servidor acepta hasta 5 MB por cuerpo; se deja margen para que una firma
+ * (data URL) o varias fotos referenciadas no hagan rechazar el lote entero con 413.
+ */
+export const LIMITE_BYTES_LOTE = 3.5 * 1024 * 1024;
+
+/** Código con que se apartan las operaciones que el servidor no deja enviar al técnico (403). */
+export const CODIGO_SIN_PERMISO = 'SIN_PERMISO';
+/** Código de una operación que el servidor rechazó por sus datos (400/404/410/422). */
+export const CODIGO_RECHAZO_VALIDACION = 'RECHAZO_VALIDACION';
+/** Código de una operación que sola ya supera lo que el servidor acepta por pedido (413). */
+export const CODIGO_DEMASIADO_GRANDE = 'DEMASIADO_GRANDE';
+
+/**
+ * El servidor no deja a este técnico enviar los datos del servicio (403). Las operaciones quedan guardadas como FAILED
+ * (SIN_PERMISO): no se reintentan solas, se reenvían con `reintentarFallidas` cuando el supervisor lo resuelva.
+ */
+export class PermisoDenegadoError extends Error {
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = 'PermisoDenegadoError';
+  }
 }
 
 export interface OpcionesEnvioLote {
@@ -92,7 +116,30 @@ export interface OpcionesEnvioLote {
   agregadoLocalId?: string;
   /** Token de sesión del técnico. */
   token?: string;
+  /** Tope de bytes por pedido (por defecto LIMITE_BYTES_LOTE). */
+  limiteBytes?: number;
 }
+
+/** Bytes UTF-8 de un texto (sin depender de TextEncoder). */
+function bytesUtf8(texto: string): number {
+  let bytes = 0;
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto.charCodeAt(i);
+    if (c < 0x80) bytes += 1;
+    else if (c < 0x800) bytes += 2;
+    else if (c >= 0xd800 && c <= 0xdbff) {
+      bytes += 4;
+      i += 1;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+/** Resultado de enviar un tramo del lote. */
+type ResultadoTramo =
+  | { tipo: 'ok'; respuesta: LoteSyncResponse }
+  | { tipo: 'rechazo'; status: number; motivo: string }
+  | { tipo: 'red'; motivo: string };
 
 export class OutboxQueue {
   private cola: OutboxRecord[] = [];
@@ -406,6 +453,16 @@ export class OutboxQueue {
     this.cola = siguienteCola;
   }
 
+  /**
+   * Envía las operaciones pendientes de un agregado, en orden de secuencia, partidas en tramos que no superan el tope
+   * de bytes por pedido. Cada tramo se confirma aparte. Ante un rechazo:
+   * - 413 (demasiado grande): el tramo se parte en dos y se reintenta; una operación que sola no cabe queda FAILED.
+   * - 400/404/410/422 (validación): el tramo se parte hasta aislar la operación inválida; solo esa queda FAILED.
+   * - 403: todo lo pendiente del agregado queda FAILED (SIN_PERMISO) y se lanza PermisoDenegadoError.
+   * - 409: la inspección se cerró en el servidor (REJECTED, borrador bloqueado). 401: sesión vencida.
+   * - red o 5xx: el envío se detiene (para no desordenar) y lo que falta sigue pendiente.
+   * Devuelve las respuestas acumuladas, o null si nada llegó.
+   */
   async enviarLote(
     apiUrl: string,
     inspeccionId: string,
@@ -422,24 +479,105 @@ export class OutboxQueue {
       .sort((a, b) => (a.aggregateSeq ?? 0) - (b.aggregateSeq ?? 0));
     if (pendientes.length === 0) return null;
 
+    const tramos = this.partirPorTamano(pendientes, inspeccionId, opciones?.limiteBytes ?? LIMITE_BYTES_LOTE);
+    let acumulada: LoteSyncResponse | null = null;
+
+    while (tramos.length > 0) {
+      const tramo = tramos.shift()!;
+      const resultado = await this.enviarTramo(apiUrl, inspeccionId, tramo, fetchFn, opciones?.token);
+
+      if (resultado.tipo === 'ok') {
+        await this.registrarAceptado(resultado.respuesta);
+        acumulada = acumular(acumulada, resultado.respuesta);
+        continue;
+      }
+
+      const restantes = [...tramo, ...tramos.flat()];
+      if (resultado.tipo === 'red') {
+        await this.registrarIntentoFallido(tramo, resultado.motivo);
+        return acumulada;
+      }
+
+      const { status, motivo } = resultado;
+      log.warn(`Lote de ${inspeccionId} rechazado: ${motivo}`);
+      if (status === 401) {
+        // Sesión vencida: las operaciones siguen pendientes y se envían al volver a iniciar sesión.
+        await this.registrarIntentoFallido(tramo, motivo);
+        throw new SesionVencidaError();
+      }
+      if (status === 409) {
+        // Solo HTTP 409 indica cierre definitivo en el servidor (§8.2).
+        await this.registrarIntentoFallido(restantes, motivo, { inspeccionId });
+        if (onInspeccionCerrada) await onInspeccionCerrada(inspeccionId);
+        return null;
+      }
+      if (status === 403) {
+        // Reenviar no cambia nada hasta que el supervisor asigne al técnico: se aparta sin borrar y se avisa.
+        await this.apartar(restantes.map((p) => p.operacion.operationId), 'FAILED', motivo, CODIGO_SIN_PERMISO);
+        throw new PermisoDenegadoError(motivo);
+      }
+      if (status === 413 || esRechazoDeValidacion(status)) {
+        if (tramo.length > 1) {
+          // Se parte el tramo en dos, en orden, para achicar el pedido o aislar la operación inválida.
+          const mitad = Math.ceil(tramo.length / 2);
+          tramos.unshift(tramo.slice(0, mitad), tramo.slice(mitad));
+          continue;
+        }
+        await this.apartar(
+          [tramo[0].operacion.operationId],
+          'FAILED',
+          motivo,
+          status === 413 ? CODIGO_DEMASIADO_GRANDE : CODIGO_RECHAZO_VALIDACION,
+        );
+        continue;
+      }
+      // 5xx, 429 y demás: transitorio. Se detiene para no desordenar; lo que falta sigue pendiente.
+      await this.registrarIntentoFallido(tramo, motivo);
+      return acumulada;
+    }
+    return acumulada;
+  }
+
+  /** Parte las operaciones (ya en orden) en tramos cuyo cuerpo JSON no supera el tope; una operación mayor va sola. */
+  private partirPorTamano(pendientes: OutboxRecord[], inspeccionId: string, limiteBytes: number): OutboxRecord[][] {
+    const base = bytesUtf8(JSON.stringify({ inspeccionId, operaciones: [] }));
+    const tramos: OutboxRecord[][] = [];
+    let actual: OutboxRecord[] = [];
+    let bytes = base;
+    for (const p of pendientes) {
+      const tamano = bytesUtf8(JSON.stringify({ ...p.operacion, agregadoId: inspeccionId })) + 1;
+      if (actual.length > 0 && bytes + tamano > limiteBytes) {
+        tramos.push(actual);
+        actual = [];
+        bytes = base;
+      }
+      actual.push(p);
+      bytes += tamano;
+    }
+    if (actual.length > 0) tramos.push(actual);
+    return tramos;
+  }
+
+  private async enviarTramo(
+    apiUrl: string,
+    inspeccionId: string,
+    tramo: OutboxRecord[],
+    fetchFn: typeof fetch,
+    token?: string,
+  ): Promise<ResultadoTramo> {
     const loteRequest: LoteSyncRequest = {
       inspeccionId,
-      operaciones: pendientes.map((p) => ({ ...p.operacion, agregadoId: inspeccionId })),
+      operaciones: tramo.map((p) => ({ ...p.operacion, agregadoId: inspeccionId })),
     };
-
-    let resBody: LoteSyncResponse;
     try {
-      const response = await fetchFn(
-        `${apiUrl}/api/operaciones/inspecciones/${inspeccionId}/sincronizar`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(opciones?.token ? { Authorization: `Bearer ${opciones.token}` } : {}),
-          },
-          body: JSON.stringify(loteRequest),
+      const response = await fetchFn(`${apiUrl}/api/operaciones/inspecciones/${inspeccionId}/sincronizar`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-      );
+        body: JSON.stringify(loteRequest),
+      });
 
       if (!response.ok) {
         let detalleError = response.statusText;
@@ -451,49 +589,16 @@ export class OutboxQueue {
         } catch {
           // Fallback a statusText
         }
-        const motivo = `HTTP ${response.status}: ${detalleError}`;
-        log.warn(`Lote de ${inspeccionId} rechazado: ${motivo}`);
-
-        if (response.status === 401) {
-          // Sesión vencida: las operaciones siguen pendientes y se envían al volver a iniciar sesión.
-          await this.registrarIntentoFallido(pendientes, motivo);
-          throw new SesionVencidaError();
-        }
-
-        // Solo HTTP 409 Conflict indica cierre definitivo en servidor (§8.2);
-        // errores transitorios 500/503 nunca deben rechazar operaciones ni bloquear borradores.
-        const esInspeccionCerrada = response.status === 409;
-        if (!esInspeccionCerrada && esErrorHttpPermanente(response.status)) {
-          // Reenviar lo mismo daría el mismo rechazo: se aparta con su motivo en vez de reintentar para siempre.
-          await this.apartar(
-            pendientes.map((p) => p.operacion.operationId),
-            'FAILED',
-            motivo,
-          );
-        } else {
-          await this.registrarIntentoFallido(
-            pendientes,
-            motivo,
-            esInspeccionCerrada ? { inspeccionId } : undefined,
-          );
-          if (esInspeccionCerrada && onInspeccionCerrada) {
-            await onInspeccionCerrada(inspeccionId);
-          }
-        }
-        return null;
+        return { tipo: 'rechazo', status: response.status, motivo: `HTTP ${response.status}: ${detalleError}` };
       }
-
-      resBody = LoteSyncResponseSchema.parse(await response.json());
+      return { tipo: 'ok', respuesta: LoteSyncResponseSchema.parse(await response.json()) };
     } catch (err) {
-      if (err instanceof ErrorPersistenciaLocal || err instanceof SesionVencidaError) throw err;
-      await this.registrarIntentoFallido(
-        pendientes,
-        err instanceof Error && err.message ? err.message : 'Error de red',
-      );
-      return null;
+      return { tipo: 'red', motivo: err instanceof Error && err.message ? err.message : 'Error de red' };
     }
+  }
 
-    // El servidor ya aceptó el lote: de aquí en adelante un fallo es local y no cuenta como intento fallido.
+  /** El servidor ya aceptó el tramo: de aquí en adelante un fallo es local y no cuenta como intento fallido. */
+  private async registrarAceptado(resBody: LoteSyncResponse): Promise<void> {
     try {
       const exitosos = [...resBody.procesadas, ...resBody.omitidasIdempotentes];
       await this.marcarSincronizadas(exitosos);
@@ -512,21 +617,67 @@ export class OutboxQueue {
         causa,
       );
     }
-    return resBody;
+  }
+
+  /**
+   * Aparta como FAILED todo lo pendiente de un agregado (p. ej. el servidor no deja al técnico abrir la inspección,
+   * 403). No borra nada: se reenvía con `reintentarFallidas`.
+   */
+  async apartarPendientes(aggregateId: string, motivo: string, codigo: string): Promise<number> {
+    const ids = this.obtenerPendientes()
+      .filter((r) => r.operacion.agregadoId === aggregateId)
+      .map((r) => r.operacion.operationId);
+    await this.apartar(ids, 'FAILED', motivo, codigo);
+    return ids.length;
+  }
+
+  /** Operaciones FAILED (de un agregado o de todos): las que esperan revisión o un reintento manual. */
+  async contarFallidas(aggregateId?: string): Promise<number> {
+    if (!this.db) return 0;
+    const fila = await this.db.getFirstAsync<{ total: number }>(
+      `SELECT COUNT(*) AS total FROM sync_outbox WHERE status = 'FAILED'${aggregateId ? ' AND aggregate_id = ?' : ''};`,
+      aggregateId ? [aggregateId] : [],
+    );
+    return Number(fila?.total ?? 0);
+  }
+
+  /**
+   * Devuelve a la cola las operaciones FAILED (de un agregado o de todas) para reenviarlas en la próxima pasada.
+   * Las CONFLICT (el servidor ya resolvió) y las REJECTED (inspección cerrada) no se tocan. Devuelve cuántas volvieron.
+   */
+  async reintentarFallidas(aggregateId?: string): Promise<number> {
+    if (!this.db) return 0;
+    const filtro = aggregateId ? ' AND aggregate_id = ?' : '';
+    const parametros = aggregateId ? [aggregateId] : [];
+    const total = await this.contarFallidas(aggregateId);
+    if (total === 0) return 0;
+    await this.db.withExclusiveTransactionAsync(async (tx) => {
+      await tx.runAsync(
+        `UPDATE sync_outbox SET status = 'PENDING', last_error_code = NULL, next_retry_at = NULL WHERE status = 'FAILED'${filtro};`,
+        parametros,
+      );
+    });
+    await this.inicializar();
+    return total;
   }
 
   /**
    * Saca operaciones de la cola de envío sin borrarlas: quedan en SQLite con el estado y el motivo,
    * para que se puedan revisar (FAILED o CONFLICT) y no se reenvíen.
    */
-  private async apartar(ids: string[], estado: 'FAILED' | 'CONFLICT', motivo: string): Promise<void> {
+  private async apartar(
+    ids: string[],
+    estado: 'FAILED' | 'CONFLICT',
+    motivo: string,
+    codigo: string | null = null,
+  ): Promise<void> {
     if (ids.length === 0) return;
     if (this.db) {
       await this.db.withExclusiveTransactionAsync(async (tx) => {
         for (const id of ids) {
           await tx.runAsync(
-            `UPDATE sync_outbox SET status = ?, last_error_message_sanitized = ? WHERE operation_id = ?;`,
-            [estado, motivo, id],
+            `UPDATE sync_outbox SET status = ?, last_error_message_sanitized = ?, last_error_code = ? WHERE operation_id = ?;`,
+            [estado, motivo, codigo, id],
           );
         }
       });
@@ -617,4 +768,16 @@ export class OutboxQueue {
       }
     }
   }
+}
+
+/** Junta las respuestas de los tramos de un mismo lote; el estado del mapa es el del último tramo. */
+function acumular(previa: LoteSyncResponse | null, nueva: LoteSyncResponse): LoteSyncResponse {
+  if (!previa) return nueva;
+  return {
+    ...nueva,
+    procesadas: [...previa.procesadas, ...nueva.procesadas],
+    omitidasIdempotentes: [...previa.omitidasIdempotentes, ...nueva.omitidasIdempotentes],
+    conflictos: [...previa.conflictos, ...nueva.conflictos],
+    mapa: nueva.mapa ?? previa.mapa,
+  };
 }

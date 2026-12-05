@@ -1,5 +1,5 @@
 import type { CerrarInspeccion, EstadoMapaSync } from '@gafer/contracts';
-import type { OutboxQueue } from '../../../shared/db/outbox';
+import { CODIGO_SIN_PERMISO, PermisoDenegadoError, type OutboxQueue } from '../../../shared/db/outbox';
 import type { FilesystemPort } from '../../../shared/storage/filesystem';
 import { ApiError, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
 import type { ArchivosLocalRepository } from './archivos-local.repository';
@@ -37,6 +37,11 @@ export type EstadoSincronizacionServicio =
   | 'CIERRE_DENEGADO'
   /** El token venció (401): se reintenta al volver a iniciar sesión. Nada se borra. */
   | 'SESION_VENCIDA'
+  /**
+   * El servidor no deja a este técnico enviar el servicio (403: la visita está asignada a otro). Los datos quedan
+   * guardados como FAILED y no se reintentan solos: se reenvían con "Reintentar" cuando el supervisor lo resuelva.
+   */
+  | 'SIN_PERMISO'
   | 'ERROR';
 
 export interface ResultadoSincronizacionServicio {
@@ -78,6 +83,15 @@ export const MENSAJE_PLANO_PENDIENTE =
 export const MENSAJE_CIERRE_DENEGADO =
   'Solo un técnico que participa en el servicio puede cerrarlo. Los datos siguen guardados en el teléfono; avise a su supervisor.';
 
+export const MENSAJE_SIN_PERMISO =
+  'Los datos siguen guardados en el teléfono. Avise a su supervisor y, cuando lo resuelva, toque "Reintentar".';
+
+/** Mensaje visible del 403: el motivo del servidor y qué hacer, sin perder datos. */
+export function mensajeSinPermiso(motivo: string): string {
+  const limpio = motivo.replace(/^HTTP 403:\s*/, '').trim();
+  return `${limpio ? `${limpio}. ` : ''}${MENSAJE_SIN_PERMISO}`;
+}
+
 const MENSAJE_OPERACIONES_RECHAZADAS =
   'El servidor rechazó parte de los datos de este servicio: no se cierra hasta revisarlos. Avise a su supervisor.';
 
@@ -85,12 +99,14 @@ const MENSAJE_OPERACIONES_RECHAZADAS =
  * Sincroniza un servicio con el servidor, en este orden:
  * 1. resuelve (o crea) la inspección del servidor, ligada a la visita atendida si la hay;
  * 2. sube fotos y firmas a su URL firmada;
- * 3. envía el lote de operaciones;
+ * 3. envía el lote de operaciones (aunque algún archivo no haya subido);
  * 4. si el técnico ya finalizó el servicio, cierra la inspección (su informe pasa a revisión).
  *
- * Si algún archivo no subió no se envía el lote: así el servidor nunca registra un archivo que no existe en el
- * almacenamiento. El cierre es lo último: solo se pide cuando no queda nada pendiente ni rechazado del servicio.
+ * Primero los datos, las fotos después (decisión C15): el servidor registra la evidencia pendiente hasta que el
+ * archivo llegue, así que un archivo que no sube no frena los datos ni las firmas; se reintenta en la próxima pasada.
+ * El cierre es lo último: solo se pide cuando no queda nada pendiente ni rechazado del servicio, ni archivos por subir.
  * Todo queda en el teléfono y se reintenta en la próxima pasada; cerrar dos veces es inofensivo (409 = ya cerrada).
+ * Un 403 (la visita es de otro técnico) aparta las operaciones como FAILED (SIN_PERMISO): no se reintenta en bucle.
  */
 export async function sincronizarServicio(
   servicioId: string,
@@ -107,16 +123,27 @@ export async function sincronizarServicio(
       // La inspección ya se resolvió en una pasada anterior: no se vuelve a buscar ni a crear otra.
       inspeccionId = envio.inspeccionId;
     } else {
-      const inspeccion = await deps.api.asegurarInspeccion(servicioId, deps.token, envio?.visitaId ?? null);
+      let inspeccion: { id: string; estado: string };
+      try {
+        inspeccion = await deps.api.asegurarInspeccion(servicioId, deps.token, envio?.visitaId ?? null);
+      } catch (error) {
+        if (!(error instanceof ApiError && error.statusCode === 403) || error instanceof SesionVencidaError) throw error;
+        // La visita es de otro técnico: reintentar no cambia nada. Se apartan los datos (sin borrarlos) y se avisa.
+        const aviso = mensajeSinPermiso(error.message);
+        await deps.outbox.apartarPendientes(servicioId, aviso, CODIGO_SIN_PERMISO);
+        if (cierrePendiente) await deps.envios?.registrarFalloCierre(servicioId, aviso);
+        return { servicioId, estado: 'SIN_PERMISO', error: aviso };
+      }
       inspeccionId = inspeccion.id;
+      const conId = inspeccionId ? { inspeccionId } : {};
       if (inspeccion.estado === 'CERRADO') {
         if (pendientes.length === 0 && cierrePendiente) {
           // Un cierre anterior llegó al servidor pero no su respuesta: ya está hecho.
           await deps.envios?.marcarCerrado(servicioId);
-          return { servicioId, inspeccionId, estado: 'CERRADO' };
+          return { servicioId, ...conId, estado: 'CERRADO' };
         }
         await deps.onInspeccionCerrada?.(servicioId);
-        return { servicioId, inspeccionId, estado: 'INSPECCION_CERRADA' };
+        return { servicioId, ...conId, estado: 'INSPECCION_CERRADA' };
       }
       await deps.envios?.guardarInspeccion(servicioId, inspeccionId);
     }
@@ -128,15 +155,6 @@ export async function sincronizarServicio(
       token: deps.token,
       inspeccionServidorId: inspeccionId,
     });
-    if (subida.fallidos.length > 0) {
-      return {
-        servicioId,
-        inspeccionId,
-        estado: 'ARCHIVOS_PENDIENTES',
-        archivosSubidos: subida.subidos.length,
-        archivosFallidos: subida.fallidos,
-      };
-    }
 
     let resultado: ResultadoSincronizacionServicio = {
       servicioId,
@@ -147,21 +165,35 @@ export async function sincronizarServicio(
 
     if (pendientes.length > 0) {
       let cerrada = false;
-      const respuesta = await deps.outbox.enviarLote(
-        deps.apiUrl,
-        inspeccionId,
-        deps.fetchFn,
-        async () => {
-          cerrada = true;
-          await deps.onInspeccionCerrada?.(servicioId);
-        },
-        { agregadoLocalId: servicioId, token: deps.token },
-      );
+      let respuesta;
+      try {
+        respuesta = await deps.outbox.enviarLote(
+          deps.apiUrl,
+          inspeccionId,
+          deps.fetchFn,
+          async () => {
+            cerrada = true;
+            await deps.onInspeccionCerrada?.(servicioId);
+          },
+          { agregadoLocalId: servicioId, token: deps.token },
+        );
+      } catch (error) {
+        if (!(error instanceof PermisoDenegadoError)) throw error;
+        const aviso = mensajeSinPermiso(error.message);
+        if (cierrePendiente) await deps.envios?.registrarFalloCierre(servicioId, aviso);
+        return { servicioId, inspeccionId, estado: 'SIN_PERMISO', error: aviso };
+      }
       if (cerrada) return { servicioId, inspeccionId, estado: 'INSPECCION_CERRADA' };
-      if (!respuesta) {
+      const quedanPendientes = deps.outbox.obtenerPendientes().some((p) => p.operacion.agregadoId === servicioId);
+      if (!respuesta || quedanPendientes) {
         return { servicioId, inspeccionId, estado: 'ERROR', error: 'El servidor no aceptó el lote; se reintentará.' };
       }
       resultado = { ...resultado, mapa: respuesta.mapa, conflictos: respuesta.conflictos.length };
+    }
+
+    if (subida.fallidos.length > 0) {
+      // Los datos ya llegaron; los archivos se reintentan en la próxima pasada. No se cierra hasta que suban.
+      return { ...resultado, estado: 'ARCHIVOS_PENDIENTES', archivosFallidos: subida.fallidos };
     }
 
     if (!cierrePendiente || !envio || !deps.envios) return resultado;
