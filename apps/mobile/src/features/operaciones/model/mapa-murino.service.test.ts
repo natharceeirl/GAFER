@@ -101,6 +101,38 @@ describe('datos de dibujo de un plano', () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
+  const planoLocalListo = (): PlanoMapa['local'] => ({
+    id: PLANO,
+    proyectoId: PROYECTO,
+    nombre: 'Almacén',
+    imagenRuta: 'planos/locales/foto.jpg',
+    ancho: 1,
+    alto: 1,
+    estado: 'LISTO',
+    claveSubida: 'k',
+    intentos: 0,
+    ultimoError: null,
+    creadoEn: '2026-11-30T10:00:00.000Z',
+  });
+  const sinVisitas = () => ({ listarVisitasPlano: vi.fn(async () => []), obtenerMapaVisita: vi.fn() });
+
+  it('la foto del teléfono no tapa una imagen más nueva subida desde la web: descarga la vigente', async () => {
+    await fs.escribir('planos/locales/foto.jpg', new Uint8Array([7]));
+    const fetchFn = fetchImagen();
+    await cargarDatosPlano({ ...plano, local: planoLocalListo() }, { api: sinVisitas(), cache, fs, fetchFn });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(await fs.existe(rutaImagenPlanoCache(PLANO, 3, 'image/jpeg'))).toBe(true);
+
+  });
+
+  it('la foto del teléfono se usa cuando es la versión vigente del servidor (la primera, que subió el teléfono)', async () => {
+    await fs.escribir('planos/locales/foto.jpg', new Uint8Array([7]));
+    const fetchFn = fetchImagen();
+    const conV1: PlanoMapa = { ...plano, servidor: { ...plano.servidor!, imagen: { ...imagen, version: 1 } }, local: planoLocalListo() };
+    await cargarDatosPlano(conV1, { api: sinVisitas(), cache, fs, fetchFn });
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
   it('un plano aún no creado en el servidor no consulta visitas', async () => {
     const api = { listarVisitasPlano: vi.fn(), obtenerMapaVisita: vi.fn() };
     const local: PlanoMapa = {

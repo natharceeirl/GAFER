@@ -7,7 +7,7 @@
 import { randomUUID } from 'crypto';
 import { leerMigraciones } from '../../src/database/migrator';
 import { createTestApp, TestApp } from '../support/app';
-import { autorizacion, crearUsuarioConClave } from '../support/auth';
+import { autorizacion, autorizacionDePersonal, crearUsuarioConClave } from '../support/auth';
 import { resetDb } from '../support/db';
 import { api, Api, crearEscenario, Escenario } from '../support/fixtures';
 
@@ -73,7 +73,8 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
     tipo,
     agregadoId: inspeccionId,
     actorId: esc.tecnicoId,
-    clienteTimestamp: '2026-03-01T10:00:00.000Z',
+    // Con señal: la marca del dispositivo es la de ahora (el día de trabajo en el campo es el de la inspección).
+    clienteTimestamp: new Date().toISOString(),
     payload,
   });
 
@@ -517,5 +518,134 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
     const insp = await abrirInspeccion();
     expect((await http.get(`/mapa-murino/inspecciones/${insp}/sincronizacion`, tecnico)).status).toBe(404);
     expect((await api(t.baseUrl, null).get(`/mapa-murino/inspecciones/${insp}/sincronizacion`)).status).toBe(401);
+  });
+
+  describe('Fase 2: instalación y tres monitoreos sincronizados desde la app (offline, días después)', () => {
+    /** Operación con la marca del dispositivo del día de la visita (la app la envía cuando recupera la señal). */
+    const operacionEn = (fecha: string, inspeccionId: string, payload: Record<string, unknown>, tipo = 'REGISTRO_ESTACION') => ({
+      ...operacion(inspeccionId, payload, tipo),
+      clienteTimestamp: `${fecha}T15:00:00.000Z`,
+    });
+
+    /** Acta DRT mínima de la visita, como la envía la app (las estadísticas la leen). */
+    const actaDrt = (planoA: string, planoB: string, conConsumo: boolean) => ({
+      trampasActivadas: 0,
+      roedoresDetectados: [],
+      planillaEstaciones: [
+        { numero: 1, planoId: planoA, estado: conConsumo ? 'CON_CONSUMO' : 'SIN_ACTIVIDAD', cantidadGramos: 20, consumoGramos: conConsumo ? 5 : 0 },
+        { numero: 2, planoId: planoA, estado: 'SIN_ACTIVIDAD', cantidadGramos: 20, consumoGramos: 0 },
+        { numero: 1, planoId: planoB, estado: 'SIN_ACTIVIDAD', cantidadGramos: 20, consumoGramos: 0 },
+      ],
+    });
+
+    it('cuatro visitas: aura que escala, historial con sus fechas, visitas pasadas intactas, reenvío idempotente y estadísticas por mes', async () => {
+      const planoA = await crearPlano('Almacén');
+      const planoB = await crearPlano('Patio');
+      const fechas = ['2026-01-05', '2026-02-05', '2026-03-05', '2026-04-05'];
+      const visitas: string[] = [];
+      for (const f of fechas) visitas.push(await crearVisita(f));
+
+      // V0: instalación con posiciones sobre el plano (0..1); el mismo número 1 en dos planos es otra estación.
+      const lugar = { a1: { x: 0.25, y: 0.5 }, a2: { x: 0.75, y: 0.5 }, b1: { x: 0.5, y: 0.25 } };
+      const i0 = await abrirInspeccion(visitas[0]);
+      const instalacion = await sincronizar(i0, [
+        operacionEn(fechas[0], i0, { numeroEstacion: 1, planoId: planoA, esInstalacion: true, tipoDispositivo: 'CEBO_RATICIDA', posicionEnImagen: lugar.a1 }),
+        operacionEn(fechas[0], i0, { numeroEstacion: 2, planoId: planoA, esInstalacion: true, tipoDispositivo: 'CEBO_RATICIDA', posicionEnImagen: lugar.a2 }),
+        operacionEn(fechas[0], i0, { numeroEstacion: 1, planoId: planoB, esInstalacion: true, tipoDispositivo: 'CEBO_RATICIDA', posicionEnImagen: lugar.b1 }),
+        operacionEn(fechas[0], i0, actaDrt(planoA, planoB, false), 'REGISTRO_SERVICIO_DRT'),
+      ]);
+      expect(instalacion.status).toBe(201);
+      expect(instalacion.body.mapa).toEqual({ estado: 'ACTUALIZADO', visitaId: visitas[0], planos: [planoA, planoB], motivos: [] });
+      await cerrarInspeccion(i0);
+
+      const idsA = (await verMapa(planoA, visitas[0])).body.estaciones.map((e: { estacion: { id: string } }) => e.estacion.id);
+      const idB = (await verMapa(planoB, visitas[0])).body.estaciones[0].estacion.id as string;
+      expect(new Set([...idsA, idB]).size).toBe(3);
+
+      let loteV2: object[] = [];
+      let mapaV1: unknown = null;
+      for (const [n, visita] of visitas.slice(1).entries()) {
+        const fecha = fechas[n + 1];
+        const insp = await abrirInspeccion(visita);
+        // La app reenvía la posición de cada estación; en V2 con un temblor menor a la tolerancia (no es reubicación).
+        const temblor = n === 1 ? 0.001 : 0;
+        const lote = [
+          operacionEn(fecha, insp, {
+            numeroEstacion: 1,
+            planoId: planoA,
+            estacionId: idsA[0],
+            posicionEnImagen: { x: lugar.a1.x + temblor, y: lugar.a1.y },
+            ...datosInspeccion,
+            huboConsumo: true,
+            porcentajeConsumo: 50,
+            estadoFisico: undefined,
+            estadoEstacion: 'CON_CONSUMO',
+          }),
+          operacionEn(fecha, insp, { numeroEstacion: 2, planoId: planoA, estacionId: idsA[1], posicionEnImagen: lugar.a2, ...datosInspeccion, estadoEstacion: 'SIN_ACTIVIDAD' }),
+          operacionEn(fecha, insp, { numeroEstacion: 1, planoId: planoB, estacionId: idB, posicionEnImagen: lugar.b1, ...datosInspeccion, estadoEstacion: 'SIN_ACTIVIDAD' }),
+          operacionEn(fecha, insp, actaDrt(planoA, planoB, true), 'REGISTRO_SERVICIO_DRT'),
+        ];
+        const res = await sincronizar(insp, lote);
+        expect(res.status).toBe(201);
+        expect(res.body.mapa).toEqual({ estado: 'ACTUALIZADO', visitaId: visita, planos: [planoA, planoB], motivos: [] });
+        const estado = await http.get(`/mapa-murino/inspecciones/${insp}/sincronizacion`, tecnico);
+        expect(estado.body).toMatchObject({ estado: 'ACTUALIZADO', visitaId: visita });
+
+        if (n === 0) mapaV1 = (await verMapa(planoA, visita)).body;
+        if (n === 1) {
+          loteV2 = lote;
+          // Reenviar el mismo lote (la respuesta se perdió) no cambia nada.
+          const antes = (await verMapa(planoA, visita)).body;
+          const reenvio = await sincronizar(insp, lote);
+          expect(reenvio.status).toBe(201);
+          expect(reenvio.body.procesadas).toEqual([]);
+          expect(reenvio.body.omitidasIdempotentes).toHaveLength(lote.length);
+          expect(reenvio.body.mapa.estado).toBe('ACTUALIZADO');
+          expect((await verMapa(planoA, visita)).body).toEqual(antes);
+        }
+        await cerrarInspeccion(insp);
+      }
+      expect(loteV2).toHaveLength(4);
+
+      // Las cuatro visitas del plano, con sus fechas.
+      const listadas = await http.get(`/mapa-murino/planos/${planoA}/visitas`, tecnico);
+      expect(listadas.status).toBe(200);
+      expect(listadas.body.map((v: { visitaId: string; fecha: string }) => [v.visitaId, v.fecha])).toEqual(visitas.map((v, i) => [v, fechas[i]]));
+
+      // V3: la estación 1 con consumo en cada visita escaló su aura; la 2, sin consumo, sigue sin color.
+      const v3 = (await verMapa(planoA, visitas[3])).body;
+      const [a1, a2] = v3.estaciones;
+      expect(a1.estacion).toMatchObject({ id: idsA[0], numero: 1, colorIcono: 'ROJO', colorAura: 'NARANJA' });
+      expect(a1.consumosSeguidos).toBe(3);
+      expect(a1.reubicadaDesde).toBeNull();
+      expect(a1.reubicaciones).toEqual([]);
+      expect(a1.posicion).toEqual({ x: 250, y: 500 });
+      expect(a2.estacion).toMatchObject({ id: idsA[1], numero: 2, colorAura: 'SIN_COLOR' });
+      // Historial por estación: las tres inspecciones con la fecha de su visita.
+      expect(a1.historial.map((h: { fecha: string; huboConsumo: boolean }) => [h.fecha, h.huboConsumo])).toEqual([
+        ['2026-02-05', true],
+        ['2026-03-05', true],
+        ['2026-04-05', true],
+      ]);
+      // La estación 1 del otro plano es otra estación: sin consumo, sin aura.
+      const [b1] = (await verMapa(planoB, visitas[3])).body.estaciones;
+      expect(b1.estacion).toMatchObject({ id: idB, numero: 1, colorAura: 'SIN_COLOR' });
+      expect(b1.historial.map((h: { fecha: string }) => h.fecha)).toEqual(['2026-02-05', '2026-03-05', '2026-04-05']);
+
+      // La visita V1 se sigue viendo como quedó.
+      expect((await verMapa(planoA, visitas[1])).body).toEqual(mapaV1);
+
+      // Estadísticas DRT: una inspección por mes, en el mes de su visita (sin tocar fecha_ejecucion).
+      const supervisor = await autorizacionDePersonal(t.db, 'SUPERVISOR', 'SUP.FASE2');
+      const stats = await http.get(`/estadisticas/drt?desde=2026-01-01&hasta=2026-04-30&clienteId=${esc.clienteId}`, supervisor);
+      expect(stats.status).toBe(200);
+      expect(stats.body.resumenMensual.map((m: { mes: string; inspecciones: number }) => [m.mes, m.inspecciones])).toEqual([
+        ['2026-01', 1],
+        ['2026-02', 1],
+        ['2026-03', 1],
+        ['2026-04', 1],
+      ]);
+      expect(stats.body.ultimasInspecciones.map((i: { fecha: string }) => i.fecha)).toEqual(fechas);
+    });
   });
 });

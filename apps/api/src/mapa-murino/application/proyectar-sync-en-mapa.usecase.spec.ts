@@ -211,7 +211,9 @@ describe('ProyectarSyncEnMapaUseCase (GAF-62)', () => {
     };
 
     const r = await uc.ejecutar(INSP, [opSinPosicion], { hayCambios: true });
-    expect(r).toEqual({ estado: 'ACTUALIZADO', visitaId: 'v1', planos: [P1], motivos: [] });
+    expect(r).toMatchObject({ estado: 'ACTUALIZADO', visitaId: 'v1', planos: [P1] });
+    // El estado del mapa dice por qué las estaciones no quedaron ubicadas sobre la imagen.
+    expect(r.motivos).toEqual([expect.stringContaining('fallo transitorio')]);
     expect((await obtener.ejecutar(P1, 'v1')).estaciones).toHaveLength(1);
   });
 });
@@ -231,6 +233,15 @@ describe('ProyectarSyncEnMapaUseCase: atención en sede sin visita programada (G
     expect(await mapa.buscarVisita(visitaId)).toMatchObject({ estadoCampo: 'EN_CURSO', tecnicoTitularId: TECNICO });
     expect((await sync.contextoDeInspeccion('i9'))?.visitaId).toBe(visitaId);
     expect((await obtener.ejecutar(P1, visitaId)).estaciones).toHaveLength(2);
+  });
+
+  it('la visita de la atención lleva la fecha en que se trabajó en el campo (Lima), no la del día en que llegó el lote', async () => {
+    const { uc, sync, mapa } = await armar();
+    sync.sembrarInspeccion('i9', sinProgramar);
+    const conHora = (op: ReturnType<typeof instalar>, clienteTimestamp: string) => ({ ...op, payload: { ...op.payload, clienteTimestamp } });
+    // 03:00 UTC del 1 de febrero es todavía 31 de enero en Lima; la operación más temprana decide.
+    const r = await uc.ejecutar('i9', [conHora(instalar(2), '2026-02-01T15:00:00.000Z'), conHora(instalar(1), '2026-02-01T03:00:00.000Z')], { hayCambios: true });
+    expect((await mapa.buscarVisita(r.visitaId!))?.fecha).toBe('2026-01-31');
   });
 
   it('un lote reenviado no crea otra visita: usa la que quedó vinculada', async () => {
@@ -264,5 +275,28 @@ describe('ProyectarSyncEnMapaUseCase: atención en sede sin visita programada (G
     const r = await uc.ejecutar('i9', [instalar(1)], { hayCambios: true });
     expect(r.estado).toBe('PENDIENTE');
     expect(sync.atencionesCreadas()).toEqual([]);
+  });
+});
+
+describe('ProyectarSyncEnMapaUseCase: reubicación respecto de la imagen vigente', () => {
+  it('una estación que la web movió sobre la imagen no queda reubicada cuando la app vuelve con esa ubicación', async () => {
+    const { uc, sync, imagenes, obtener } = await armar();
+    await imagenes.agregarVersion(P1, {
+      storageKey: `planos/${P1}/00000000-0000-4000-8000-000000000099.png`,
+      contentType: 'image/png',
+      tamanoBytes: 128,
+      vigenteDesde: '2026-02-01',
+      subidaPor: TECNICO,
+    });
+    await uc.ejecutar(INSP, [instalar(1, { posicion: undefined, posicionEnImagen: { x: 0.25, y: 0.5 } })], { hayCambios: true });
+    const id = (await obtener.ejecutar(P1, 'v1')).estaciones[0].estacion.id;
+    // La web la mueve solo sobre la imagen.
+    await imagenes.ubicarEnVigente(P1, id, { x: 0.8, y: 0.6 });
+
+    sync.sembrarInspeccion('i2', { proyectoId: PROYECTO, visitaId: 'v2' });
+    const r = await uc.ejecutar('i2', [inspeccionar(1, { estacionId: id, posicionEnImagen: { x: 0.8, y: 0.6 } })], { hayCambios: true });
+    expect(r.estado).toBe('ACTUALIZADO');
+    const v2 = await obtener.ejecutar(P1, 'v2');
+    expect(v2.estaciones[0]).toMatchObject({ reubicadaDesde: null, posicion: { x: 250, y: 500 } });
   });
 });

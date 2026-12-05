@@ -296,6 +296,38 @@ describe('Vista Plano del paso de estaciones (Mapa Murino)', () => {
     expect(testRuntime.queryByTestId('mapa-plano-pendiente')).toBeNull();
   });
 
+  it('un plano rechazado ofrece renombrarlo y reintentar (la foto local se conserva)', async () => {
+    const p = props();
+    const id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const rechazado: PlanoMapa = {
+      id,
+      nombre: 'Patio',
+      pendiente: false,
+      local: {
+        id,
+        proyectoId: PROYECTO,
+        nombre: 'Patio',
+        imagenRuta: 'planos/locales/e.jpg',
+        ancho: 10,
+        alto: 10,
+        estado: 'ERROR_DEFINITIVO',
+        claveSubida: null,
+        intentos: 1,
+        ultimoError: 'Ya existe un plano con ese nombre en el proyecto',
+        creadoEn: '2026-11-30T10:00:00.000Z',
+      },
+    };
+    const onReintentarPlano = vi.fn(async () => undefined);
+    testRuntime.render(PasoEstacionesDrt, {
+      ...p,
+      mapa: { ...p.mapa!, planos: [rechazado], datos: { [id]: { imagenUri: 'file:///e.jpg', estaciones: [], desactualizado: false } }, onReintentarPlano },
+    });
+    expect(testRuntime.getByTestId('mapa-plano-renombrar').props.value).toBe('Patio');
+    (testRuntime.getByTestId('mapa-plano-renombrar').props.onChangeText as (t: string) => void)('Patio norte');
+    await (testRuntime.getByTestId('mapa-plano-reintentar').props.onPress as () => Promise<void>)();
+    expect(onReintentarPlano).toHaveBeenCalledWith(id, 'Patio norte');
+  });
+
   it('visita bloqueada: se puede abrir una estación pero no colocar ni mover', () => {
     const p = props({ bloqueada: true }, [estacion(1), estacion(3)]);
     testRuntime.render(PasoEstacionesDrt, p);

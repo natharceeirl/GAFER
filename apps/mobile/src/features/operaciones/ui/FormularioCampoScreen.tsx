@@ -1942,6 +1942,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     onUbicar: estacionesUi.ubicarEstacionEnPlano,
                     onCrearEstacion: estacionesUi.crearEstacionEnMapa,
                     onVincular: estacionesUi.vincularEstacionesDelPlano,
+                    onReintentarPlano: mapaMurino.reintentarPlano,
                   }
                 : undefined
             }

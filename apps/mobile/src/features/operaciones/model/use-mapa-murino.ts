@@ -18,7 +18,7 @@ import type { PlanoLocal, PlanosLocalesRepository } from './planos-locales.repos
 export interface DepsMapa {
   api: ClienteMapa;
   token?: string;
-  planosLocales: Pick<PlanosLocalesRepository, 'crear' | 'listarPorProyecto'>;
+  planosLocales: Pick<PlanosLocalesRepository, 'crear' | 'listarPorProyecto'> & Partial<Pick<PlanosLocalesRepository, 'reintentarConNombre'>>;
   cacheMapa: Pick<MapaVisitaCacheRepository, 'guardar' | 'obtener'>;
   fs: FilesystemPort;
   capturador: CapturadorImagenPlanoPort;
@@ -34,6 +34,8 @@ export interface EstadoMapaMurino {
   error: string | null;
   cargarDatos: (plano: PlanoMapa) => void;
   crearPlano: (nombre: string, origen: OrigenImagenPlano) => Promise<PlanoMapa | null>;
+  /** Plano rechazado por el servidor: lo renombra, lo devuelve a la cola y pide subirlo. */
+  reintentarPlano: (planoId: string, nombre: string) => Promise<void>;
 }
 
 /** Planos del proyecto (servidor + creados en el teléfono) y datos de dibujo del plano elegido. */
@@ -100,5 +102,16 @@ export function useMapaMurino(
     [proyectoId],
   );
 
-  return { planos, datos, cargandoDatos, error, cargarDatos, crearPlano };
+  const reintentarPlano = useCallback(
+    async (planoId: string, nombre: string): Promise<void> => {
+      const d = depsRef.current;
+      if (!d?.planosLocales.reintentarConNombre || !proyectoId) return;
+      await d.planosLocales.reintentarConNombre(planoId, nombre);
+      setLocales(await d.planosLocales.listarPorProyecto(proyectoId));
+      d.alCrearPlano?.();
+    },
+    [proyectoId],
+  );
+
+  return { planos, datos, cargandoDatos, error, cargarDatos, crearPlano, reintentarPlano };
 }

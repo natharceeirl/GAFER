@@ -192,11 +192,13 @@ export function ubicarEstacion(
 ): EstacionMapa {
   const previa = servidor.find((s) => s.numero === est.numero);
   const reubicada = Boolean(previa?.posicion && seMovio(previa.posicion, posicion));
+  // Bajo el umbral la estación no se movió: conserva la posición del servidor (no se envía un temblor del dedo).
+  const posicionFinal = previa?.posicion && !reubicada ? previa.posicion : posicion;
   const { reubicada: _r, estacionId: _e, ...resto } = est;
   return {
     ...resto,
     planoId,
-    posicionEnImagen: posicion,
+    posicionEnImagen: posicionFinal,
     ...(previa ? { estacionId: previa.estacionId } : {}),
     ...(reubicada ? { reubicada: true } : {}),
   };

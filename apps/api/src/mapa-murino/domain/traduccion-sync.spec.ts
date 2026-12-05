@@ -411,4 +411,27 @@ describe('traducirAlMapa · GAF-102 tipo de dispositivo y estado de la planilla'
       expect(r.porPlano[0].ubicacionesEnImagen).toEqual([{ estacionId: E1, posicion: { x: 0.8, y: 0.6 } }]);
     }
   });
+
+  it('una estación movida solo en la web (imagen) no queda reubicada al volver la app con esa misma ubicación', () => {
+    const p = { ...plano(P1, [enMapa(E1, 1, P1, { x: 250, y: 500 })]), ubicacionesImagen: [{ estacionId: E1, posicion: { x: 0.8, y: 0.6 } }] };
+    const estaciones = acumularEstaciones([op({ numeroEstacion: 1, estacionId: E1, posicionEnImagen: { x: 0.8, y: 0.6 }, ...inspeccionSinConsumo })]);
+    const r = traducirAlMapa(estaciones, [p], nuevoId);
+    expect(r.tipo).toBe('LISTA');
+    if (r.tipo === 'LISTA') expect(r.porPlano[0].estaciones[0]).toMatchObject({ reubicada: false, posicion: { x: 250, y: 500 } });
+  });
+
+  it('respecto de la ubicación vigente en la imagen, un cambio real sí reubica', () => {
+    const p = { ...plano(P1, [enMapa(E1, 1, P1, { x: 250, y: 500 })]), ubicacionesImagen: [{ estacionId: E1, posicion: { x: 0.8, y: 0.6 } }] };
+    const estaciones = acumularEstaciones([op({ numeroEstacion: 1, posicionEnImagen: { x: 0.1, y: 0.6 }, ...inspeccionSinConsumo })]);
+    const r = traducirAlMapa(estaciones, [p], nuevoId);
+    if (r.tipo === 'LISTA') expect(r.porPlano[0].estaciones[0]).toMatchObject({ reubicada: true, posicion: { x: 100, y: 600 } });
+    else throw new Error(r.motivos.join());
+  });
+
+  it('un temblor bajo la tolerancia no reubica: conserva la posición anterior', () => {
+    const estaciones = acumularEstaciones([op({ numeroEstacion: 1, posicionEnImagen: { x: 0.2511, y: 0.4989 }, ...inspeccionSinConsumo })]);
+    const r = traducirAlMapa(estaciones, [plano(P1, [enMapa(E1, 1, P1, { x: 250, y: 500 })])], nuevoId);
+    if (r.tipo === 'LISTA') expect(r.porPlano[0].estaciones[0]).toMatchObject({ reubicada: false, posicion: { x: 250, y: 500 } });
+    else throw new Error(r.motivos.join());
+  });
 });
