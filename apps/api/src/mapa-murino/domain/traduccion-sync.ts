@@ -44,6 +44,11 @@ export interface PlanoParaSync {
   previo: EstacionEnMapa[];
   /** Estaciones que alguna vez ocuparon un número en el plano (incluidas las retiradas y las de esta visita). */
   registradas: { id: string; numero: number; tipoEstacion: TipoEstacion; tipoDispositivo?: TipoDispositivo }[];
+  /**
+   * Ubicaciones vigentes de las estaciones sobre la imagen actual del plano (0 a 1). La web mueve estaciones solo
+   * aquí; la reubicación se decide contra esta ubicación cuando la estación la tiene, no contra la cuadrícula.
+   */
+  ubicacionesImagen?: UbicacionSyncPlano[];
 }
 
 export interface UbicacionSyncPlano {
@@ -56,7 +61,13 @@ export type TraduccionMapa =
   | { tipo: 'PENDIENTE'; motivos: string[] };
 
 const esTipoEstacion = (tipo: string) => (TIPOS_OPERACION_ESTACION as readonly string[]).includes(tipo);
-const mismoPunto = (a: Punto, b: Punto) => a.x === b.x && a.y === b.y;
+/**
+ * Tolerancia ante un toque tembloroso: la app ignora movimientos menores a 0.003 de la imagen (3 en la cuadrícula
+ * 0..1000). Dentro de ella la estación no se movió y conserva su posición anterior.
+ */
+export const TOLERANCIA_IMAGEN = 0.003;
+const TOLERANCIA_CUADRICULA = TOLERANCIA_IMAGEN * 1000;
+const cerca = (a: Punto, b: Punto, tolerancia: number) => Math.hypot(a.x - b.x, a.y - b.y) <= tolerancia + 1e-9;
 const CAMPOS_PAYLOAD = new Set(Object.keys(PayloadEstacionSyncSchema.shape));
 
 /** Clave de una estación en la inspección: (planoId, número). Sin planoId, solo el número. */
@@ -202,7 +213,15 @@ function construirEntrada(
   const posicionDerivada = p.posicionEnImagen
     ? { x: Math.round(p.posicionEnImagen.x * 1000), y: Math.round(p.posicionEnImagen.y * 1000) }
     : undefined;
-  const posicion = p.posicion ?? posicionDerivada ?? anterior?.posicion;
+  const enImagen = idConocido ? plano.ubicacionesImagen?.find((u) => u.estacionId === idConocido)?.posicion : undefined;
+  // Sin posición en la cuadrícula: si la estación ya tiene lugar en la imagen vigente, se compara contra él (la web
+  // pudo moverla allí sin tocar la cuadrícula); si no, contra la cuadrícula anterior. Dentro de la tolerancia no se movió.
+  const sinMoverse =
+    anterior !== undefined &&
+    !p.posicion &&
+    p.posicionEnImagen !== undefined &&
+    (enImagen ? cerca(enImagen, p.posicionEnImagen, TOLERANCIA_IMAGEN) : cerca(anterior.posicion, posicionDerivada!, TOLERANCIA_CUADRICULA));
+  const posicion = sinMoverse ? anterior.posicion : (p.posicion ?? posicionDerivada ?? anterior?.posicion);
   if (!posicion) {
     motivos.push(`La estación ${n} es nueva en el plano "${plano.nombre}" y no trae su posición`);
     return null;
@@ -228,7 +247,7 @@ function construirEntrada(
     tipoDispositivo,
     posicion,
     instalada,
-    reubicada: !instalada && anterior !== undefined && !mismoPunto(anterior.posicion, posicion),
+    reubicada: !instalada && anterior !== undefined && !sinMoverse && !(anterior.posicion.x === posicion.x && anterior.posicion.y === posicion.y),
     inspeccion,
   };
 }
