@@ -11,6 +11,7 @@ import { create } from 'zustand';
 import { ActaServicioDrt, ActaServicioDrtBorrador } from '@gafer/contracts';
 import { BorradorRepository } from './borrador-repository';
 import { EnviosServicioRepository } from './envios-servicio.repository';
+import { ArchivosLocalRepository } from './archivos-local.repository';
 import { ConfigServicioBorrador, FormularioCampo } from './formulario-campo';
 
 export interface MetadataBorrador {
@@ -136,8 +137,8 @@ interface BorradorStore {
   /** Elimina el borrador activo del disco y de la pantalla. */
   limpiar: () => Promise<void>;
   /**
-   * El técnico descarta lo que no envió del servicio activo. Solo borra el borrador: lo que ya está en la cola de
-   * envío no se toca. Si otra sección del servicio ya se finalizó, el servicio queda para cerrarse con lo enviado.
+   * El técnico descarta lo que no envió del servicio activo. Borra el borrador y sus fotos (las que el servidor aún
+   * no conoce); lo que ya está en la cola de envío de una sección finalizada no se toca. Si otra sección del servicio ya se finalizó, el servicio queda para cerrarse con lo enviado.
    * Devuelve false si no se pudo borrar del disco.
    */
   descartarBorrador: (servicioId?: string) => Promise<boolean>;
@@ -594,6 +595,16 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     } catch (error) {
       set({ errorPersistencia: describirError(error) });
       return false;
+    }
+    // Las fotos del borrador descartado no deben quedar en el teléfono ni subirse. Si otra sección ya se finalizó,
+    // solo se borran las del borrador (las finalizadas esperan en la cola). Un fallo aquí no revive el borrador: la
+    // foto queda DRAFT, que nunca se sube.
+    try {
+      await new ArchivosLocalRepository().descartarFotosDeServicio(actual.servicioId, {
+        soloBorrador: cierrePendiente,
+      });
+    } catch {
+      // Sin consecuencias para el servidor: una foto DRAFT nunca se registra ni se sube.
     }
     revisionEstado += 1;
     set((state) => {

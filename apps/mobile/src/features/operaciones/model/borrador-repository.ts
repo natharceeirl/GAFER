@@ -15,6 +15,7 @@ import {
 import { SqliteDatabasePort, obtenerBaseDeDatos } from '../../../shared/db/sqlite';
 import { OutboxQueue } from '../../../shared/db/outbox';
 import { EnviosServicioRepository } from './envios-servicio.repository';
+import { promoverFotosDeBorrador } from './archivos-local.repository';
 import { generarUuid } from '../../../shared/utils/uuid';
 import { BorradorInspeccion, MetadataBorrador } from './use-borrador-store';
 import {
@@ -44,6 +45,10 @@ interface DatosBorradorJson {
   guardadoPor?: GuardadoPorBorrador;
   /** Último paso del acta DRT que el técnico visitó (1..N); sin el dato (borradores viejos) se abre en el paso 1. */
   pasoActual?: number;
+}
+
+function idsDeFotos(fotos: readonly { id: string }[] | undefined): string[] {
+  return (fotos ?? []).map((f) => f.id);
 }
 
 function leerPasoActual(valor: unknown): number | undefined {
@@ -711,8 +716,12 @@ export class BorradorRepository {
     }>,
     seccionesCerradas: 'datosDrt' | 'datosCampo' | readonly ('datosDrt' | 'datosCampo')[],
     datosCierre?: CerrarInspeccion,
+    fotosIds: readonly string[] = [],
   ): Promise<void> {
     await this.getDb().withExclusiveTransactionAsync(async (tx) => {
+      // Las fotos del borrador solo vivían en el teléfono: al finalizar se registran para subirse al servidor.
+      await promoverFotosDeBorrador(tx, fotosIds, usuarioId, deviceId);
+
       // El cierre solo lleva insumos y equipos que el servidor conoce (los de la configuración recibida del servidor).
       let cierre: { datos: CerrarInspeccion; omitidos: number } | undefined;
       if (datosCierre) {
@@ -813,7 +822,7 @@ export class BorradorRepository {
         priority: 'NORMAL' as const,
       })),
       { operacion, aggregateType: 'SERVICIO_DRT', priority: 'HIGH' },
-    ], 'datosDrt');
+    ], 'datosDrt', undefined, idsDeFotos(actaCerrada.fotos));
 
     return {
       operationId,
@@ -849,7 +858,7 @@ export class BorradorRepository {
 
     await this.encolarYQuitarBorrador(cerrado.servicioId, usuarioId, deviceId, [
       { operacion, aggregateType: 'INSPECCION_CAMPO', priority: 'HIGH' },
-    ], 'datosCampo', aCerrarInspeccionPayload(cerrado));
+    ], 'datosCampo', aCerrarInspeccionPayload(cerrado), idsDeFotos(cerrado.fotos));
 
     return { operationId };
   }
@@ -935,6 +944,7 @@ export class BorradorRepository {
       ],
       ['datosDrt', 'datosCampo'],
       aCerrarInspeccionPayload(cerrado),
+      [...idsDeFotos(cerrado.fotos), ...idsDeFotos(actaCerrada.fotos)],
     );
 
     return {

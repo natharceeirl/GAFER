@@ -7,7 +7,7 @@ import {
 } from '../../../shared/db/sqlite';
 import { OutboxQueue } from '../../../shared/db/outbox';
 import { MemoryFilesystemAdapter } from '../../../shared/storage/filesystem';
-import { ArchivosLocalRepository } from './archivos-local.repository';
+import { ArchivosLocalRepository, promoverFotosDeBorrador } from './archivos-local.repository';
 import { CompresorImagenPort, MAX_TAMANO_FOTO_BYTES } from './fotos-compresion';
 import { generarPngFirmaBase64 } from './firma-png';
 
@@ -226,5 +226,175 @@ describe('ArchivosLocalRepository (files_local, Filesystem y sync_outbox)', () =
     expect(actualizado?.upload_status).toBe('UPLOADED');
     expect(actualizado?.remote_file_id).toBe('remote-s3-key-12345');
     expect(actualizado?.uploaded_at).toBeDefined();
+  });
+  describe('fotos del borrador (no se registran en el servidor hasta finalizar)', () => {
+    async function pendientesOutbox() {
+      const outbox = new OutboxQueue(db);
+      await outbox.inicializar();
+      return outbox.obtenerPendientes();
+    }
+
+    it('una foto en borrador queda DRAFT y no encola REGISTRO_ARCHIVO', async () => {
+      const foto = await repo.guardarFoto({
+        inspectionId: INSPECCION_UUID,
+        buffer: new Uint8Array([1, 2, 3]),
+        actorId: TECNICO_UUID,
+        enBorrador: true,
+      });
+
+      expect(foto.upload_status).toBe('DRAFT');
+      expect((await repo.obtenerPorId(foto.file_id))?.upload_status).toBe('DRAFT');
+      expect(await fs.existe(foto.local_path_relative)).toBe(true);
+      expect(await pendientesOutbox()).toHaveLength(0);
+    });
+
+    it('promover las fotos de la sección finalizada las deja PENDING y encola su REGISTRO_ARCHIVO con la fecha de captura', async () => {
+      const foto = await repo.guardarFoto({
+        inspectionId: INSPECCION_UUID,
+        buffer: new Uint8Array([1, 2, 3]),
+        actorId: TECNICO_UUID,
+        enBorrador: true,
+      });
+      const ajena = await repo.guardarFoto({
+        inspectionId: INSPECCION_UUID,
+        buffer: new Uint8Array([4, 5, 6]),
+        actorId: TECNICO_UUID,
+        enBorrador: true,
+      });
+
+      await db.withExclusiveTransactionAsync((tx) =>
+        promoverFotosDeBorrador(tx, [foto.file_id, 'no-existe'], TECNICO_UUID),
+      );
+
+      expect((await repo.obtenerPorId(foto.file_id))?.upload_status).toBe('PENDING');
+      expect((await repo.obtenerPorId(ajena.file_id))?.upload_status).toBe('DRAFT');
+      const pendientes = await pendientesOutbox();
+      expect(pendientes).toHaveLength(1);
+      expect(pendientes[0].operacion.tipo).toBe('REGISTRO_ARCHIVO');
+      expect(pendientes[0].operacion.payload.fileId).toBe(foto.file_id);
+      expect(pendientes[0].operacion.payload.capturedAt).toBe(foto.captured_at);
+      expect(PayloadArchivoSyncSchema.safeParse(pendientes[0].operacion.payload).success).toBe(true);
+
+      // Promover dos veces no duplica la operación.
+      await db.withExclusiveTransactionAsync((tx) => promoverFotosDeBorrador(tx, [foto.file_id], TECNICO_UUID));
+      expect(await pendientesOutbox()).toHaveLength(1);
+    });
+
+    it('eliminar una foto en borrador borra fila y archivo', async () => {
+      const foto = await repo.guardarFoto({
+        inspectionId: INSPECCION_UUID,
+        buffer: new Uint8Array([1, 2, 3]),
+        actorId: TECNICO_UUID,
+        enBorrador: true,
+      });
+
+      expect(await repo.eliminar(foto.file_id)).toBe('ELIMINADA');
+      expect(await repo.obtenerPorId(foto.file_id)).toBeNull();
+      expect(await fs.existe(foto.local_path_relative)).toBe(false);
+    });
+
+    it('una foto cuyo registro ya se envió al servidor no se borra: queda fuera del informe y su subida continúa', async () => {
+      const foto = await repo.guardarFoto({
+        inspectionId: INSPECCION_UUID,
+        buffer: new Uint8Array([1, 2, 3]),
+        actorId: TECNICO_UUID,
+      });
+      // Simula que el lote con su REGISTRO_ARCHIVO ya llegó al servidor.
+      await db.runAsync(`UPDATE sync_outbox SET status = 'SYNCED';`);
+
+      expect(await repo.eliminar(foto.file_id)).toBe('EXCLUIDA');
+      const fila = await repo.obtenerPorId(foto.file_id);
+      expect(fila?.pdf_selection_status).toBe('NOT_SELECTED');
+      expect(fila?.upload_status).toBe('PENDING');
+      expect(await fs.existe(foto.local_path_relative)).toBe(true);
+    });
+
+    it('descartar las fotos del servicio borra las del borrador y las aún no enviadas, y conserva las ya registradas', async () => {
+      const borrador = await repo.guardarFoto({
+        inspectionId: INSPECCION_UUID,
+        buffer: new Uint8Array([1]),
+        actorId: TECNICO_UUID,
+        enBorrador: true,
+      });
+      const enviada = await repo.guardarFoto({
+        inspectionId: INSPECCION_UUID,
+        buffer: new Uint8Array([2]),
+        actorId: TECNICO_UUID,
+      });
+      await db.runAsync(`UPDATE sync_outbox SET status = 'SYNCED';`);
+      const sinEnviar = await repo.guardarFoto({
+        inspectionId: INSPECCION_UUID,
+        buffer: new Uint8Array([3]),
+        actorId: TECNICO_UUID,
+      });
+      const firma = await repo.guardarFirma({
+        inspectionId: INSPECCION_UUID,
+        firmaBase64: generarPngFirmaBase64([[{ x: 0, y: 0 }, { x: 10, y: 10 }]]),
+        actorId: TECNICO_UUID,
+      });
+      const otroServicio = await repo.guardarFoto({
+        inspectionId: '22222222-2222-4333-8444-555555555555',
+        buffer: new Uint8Array([4]),
+        actorId: TECNICO_UUID,
+        enBorrador: true,
+      });
+
+      const borradas = await repo.descartarFotosDeServicio(INSPECCION_UUID);
+
+      expect(borradas).toBe(2);
+      expect(await repo.obtenerPorId(borrador.file_id)).toBeNull();
+      expect(await repo.obtenerPorId(sinEnviar.file_id)).toBeNull();
+      expect(await fs.existe(sinEnviar.local_path_relative)).toBe(false);
+      expect(await repo.obtenerPorId(enviada.file_id)).not.toBeNull();
+      expect(await repo.obtenerPorId(firma.file_id)).not.toBeNull();
+      expect(await repo.obtenerPorId(otroServicio.file_id)).not.toBeNull();
+      const pendientes = await pendientesOutbox();
+      expect(pendientes.map((p) => p.operacion.payload.fileId)).toEqual([firma.file_id]);
+    });
+
+    it('con una sección ya finalizada, descartar solo borra las fotos del borrador', async () => {
+      const borrador = await repo.guardarFoto({
+        inspectionId: INSPECCION_UUID,
+        buffer: new Uint8Array([1]),
+        actorId: TECNICO_UUID,
+        enBorrador: true,
+      });
+      const finalizada = await repo.guardarFoto({
+        inspectionId: INSPECCION_UUID,
+        buffer: new Uint8Array([2]),
+        actorId: TECNICO_UUID,
+      });
+
+      expect(await repo.descartarFotosDeServicio(INSPECCION_UUID, { soloBorrador: true })).toBe(1);
+      expect(await repo.obtenerPorId(borrador.file_id)).toBeNull();
+      expect(await repo.obtenerPorId(finalizada.file_id)).not.toBeNull();
+    });
+
+    it('marcar FAILED una foto cuyo archivo local se perdió cancela su registro pendiente', async () => {
+      const foto = await repo.guardarFoto({
+        inspectionId: INSPECCION_UUID,
+        buffer: new Uint8Array([1]),
+        actorId: TECNICO_UUID,
+      });
+
+      await repo.marcarFallido(foto.file_id);
+
+      expect((await repo.obtenerPorId(foto.file_id))?.upload_status).toBe('FAILED');
+      expect(await pendientesOutbox()).toHaveLength(0);
+    });
+
+    it('marcar REJECTED conserva fila, archivo y registro pendiente', async () => {
+      const foto = await repo.guardarFoto({
+        inspectionId: INSPECCION_UUID,
+        buffer: new Uint8Array([1]),
+        actorId: TECNICO_UUID,
+      });
+
+      await repo.marcarRechazado(foto.file_id);
+
+      expect((await repo.obtenerPorId(foto.file_id))?.upload_status).toBe('REJECTED');
+      expect(await fs.existe(foto.local_path_relative)).toBe(true);
+      expect(await pendientesOutbox()).toHaveLength(1);
+    });
   });
 });
