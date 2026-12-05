@@ -115,12 +115,8 @@ function props(extra: Partial<RecorridoEstacionesProps> = {}, estaciones: Estaci
 }
 
 const presionar = (testID: string) => (testRuntime.getByTestId(testID).props.onPress as () => void)();
-/** Celular con estación elegida: la barra viene compacta; tocar el avance muestra Modo, Vista y planos. */
-const abrirBarra = () => {
-  if (testRuntime.queryByTestId('recorrido-avance-toque') && !testRuntime.queryByTestId('modo-inspeccionar')) presionar('recorrido-avance-toque');
-};
-/** Pasa a Editar con el selector completo o con el ícono de lápiz de la barra compacta. */
-const entrarEditar = () => presionar(testRuntime.queryByTestId('modo-editar') ? 'modo-editar' : 'boton-editar-rapido');
+/** Pasa a Editar con el lápiz de la barra. */
+const entrarEditar = () => presionar('boton-editar');
 const iconos = (testID: string) => testRuntime.getIconNames(testRuntime.getByTestId(testID));
 const texto = (testID: string) => testRuntime.getTextContent(testRuntime.getByTestId(testID));
 const descendientes = (n: RenderedNode): RenderedNode[] =>
@@ -188,37 +184,70 @@ describe('Recorrido de estaciones', () => {
   describe('pulido en celular', () => {
     const ESTILO = (id: string) => testRuntime.getByTestId(id).props.style as Record<string, unknown>;
 
-    it('barra: sin fila de planos con 1 plano ("+ Plano" en la fila del avance); con 2 aparecen los chips', () => {
+    it('barra: con 1 plano el menú solo ofrece "Agregar plano"; con 2 lista ambos con su avance', () => {
       rnTools.setWindowDimensions(411, 914);
       testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
-      abrirBarra();
       expect(testRuntime.queryByTestId(`mapa-plano-${PLANO}`)).toBeNull();
+      presionar('recorrido-plano-activo');
+      expect(testRuntime.queryByTestId(`mapa-plano-${PLANO}`)).not.toBeNull();
       expect(testRuntime.queryByTestId('mapa-nuevo-plano')).not.toBeNull();
       testRuntime.unmount();
       const otro: PlanoMapa = { ...planoServidor, id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', nombre: 'Patio' };
-      const { p } = props({}, [pendiente(1)]);
+      const { p } = props({}, [revisada(1, { planoId: PLANO }), pendiente(2, { planoId: PLANO } as Partial<EstacionMapa>)]);
       testRuntime.render(RecorridoEstaciones, { ...p, mapa: { ...p.mapa!, planos: [planoServidor, otro] } });
-      abrirBarra();
-      expect(testRuntime.queryByTestId(`mapa-plano-${PLANO}`)).not.toBeNull();
-      expect(testRuntime.queryByTestId(`mapa-plano-${otro.id}`)).not.toBeNull();
+      presionar('recorrido-plano-activo');
+      expect(texto(`mapa-plano-${PLANO}`)).toContain('Almacén');
+      expect(texto(`mapa-plano-${PLANO}`)).toContain('1/2');
+      expect(texto(`mapa-plano-${otro.id}`)).toContain('Patio');
+      expect(texto(`mapa-plano-${otro.id}`)).toContain('0/0');
+      expect(iconos(`mapa-plano-${PLANO}`)).toEqual(['Check']);
+      expect(iconos(`mapa-plano-${otro.id}`)).toEqual([]);
       expect(testRuntime.queryByTestId('mapa-nuevo-plano')).not.toBeNull();
     });
 
-    it('barra: la leyenda es un icono 48x48 con accessibilityLabel y etiquetas cortas en los segmentos', () => {
+    it('barra: una sola fila de 48 dp; leyenda, vista y editar son iconos 48x48 con accessibilityLabel', () => {
       rnTools.setWindowDimensions(411, 914);
       testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
-      abrirBarra();
-      const leyenda = testRuntime.getByTestId('boton-leyenda');
-      expect(leyenda.props.accessibilityLabel).toBe('Abrir la leyenda del mapa');
-      expect(texto('boton-leyenda')).toBe('');
-      expect(iconos('boton-leyenda')).toEqual(['Info']);
-      const st = (typeof leyenda.props.style === 'function' ? (leyenda.props.style as (a: unknown) => unknown[])({ pressed: false }) : leyenda.props.style) as Record<string, unknown>[];
-      expect(st.flat().some((x) => x && x.width === 48 && x.height === 48)).toBe(true);
-      expect(texto('modo-inspeccionar')).toBe('Inspeccionar');
-      expect(texto('modo-editar')).toBe('Editar');
-      expect(iconos('modo-editar')).toEqual(['Pencil']);
-      expect(texto('vista-estaciones-plano')).toBe('Plano');
-      expect(texto('vista-estaciones-lista')).toBe('Lista');
+      const alto = (id: string) => {
+        const st = testRuntime.getByTestId(id).props.style;
+        return ((typeof st === 'function' ? (st as (a: unknown) => unknown[])({ pressed: false }) : st) as Record<string, unknown>[]).flat(5);
+      };
+      for (const [id, etiqueta, icono] of [
+        ['boton-leyenda', 'Abrir la leyenda del mapa', 'Info'],
+        ['boton-vista', 'Ver como lista', 'List'],
+        ['boton-editar', 'Editar plano', 'Pencil'],
+      ] as const) {
+        expect(testRuntime.getByTestId(id).props.accessibilityLabel).toBe(etiqueta);
+        expect(texto(id)).toBe('');
+        expect(iconos(id)).toEqual([icono]);
+        expect(alto(id).some((x) => x && x.width === 48 && x.height === 48)).toBe(true);
+      }
+      expect(texto('recorrido-avance')).toBe('0/1');
+      expect(testRuntime.queryByTestId('modo-inspeccionar')).toBeNull();
+      expect(testRuntime.queryByTestId('modo-listo')).toBeNull();
+    });
+
+    it('barra en tablet: los botones de vista y editar llevan texto además del ícono', () => {
+      rnTools.setWindowDimensions(1024, 1366);
+      testRuntime.render(RecorridoEstaciones, props({}, [revisada(1), pendiente(2)]).p);
+      expect(texto('boton-vista')).toBe('Lista');
+      expect(texto('boton-editar')).toBe('Editar plano');
+      expect(texto('recorrido-avance')).toBe('1/2 revisadas');
+    });
+
+    it('el botón de vista alterna Plano y Lista con el ícono del destino', () => {
+      rnTools.setWindowDimensions(411, 914);
+      testRuntime.render(RecorridoEstaciones, props({}, [revisada(1)]).p);
+      expect(testRuntime.queryByTestId('mapa-visor')).not.toBeNull();
+      presionar('boton-vista');
+      expect(testRuntime.queryByTestId('mapa-visor')).toBeNull();
+      expect(testRuntime.queryByTestId('lista-recorrido')).not.toBeNull();
+      expect(testRuntime.getByTestId('boton-vista').props.accessibilityLabel).toBe('Ver plano');
+      expect(iconos('boton-vista')).toEqual(['Map']);
+      expect(testRuntime.getByTestId('boton-editar').props.disabled).toBe(true);
+      presionar('boton-vista');
+      expect(testRuntime.queryByTestId('mapa-visor')).not.toBeNull();
+      expect(iconos('boton-vista')).toEqual(['List']);
     });
 
     it('sin estación elegida: el plano ocupa todo el alto y el panel queda en una franja con "Siguiente pendiente"', () => {
@@ -271,43 +300,28 @@ describe('Recorrido de estaciones', () => {
       rnTools.setWindowDimensions(411, 914);
       testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: null }, []).p);
       expect(texto('mapa-vacio')).toContain('Aún no hay estaciones');
-      expect(testRuntime.queryByTestId('modo-editar')!.props.accessibilityState).toMatchObject({ selected: false });
+      expect(testRuntime.queryByTestId('barra-editando')).toBeNull();
       presionar('mapa-empezar-ubicar');
-      expect(testRuntime.getByTestId('modo-editar').props.accessibilityState).toMatchObject({ selected: true });
+      expect(testRuntime.queryByTestId('barra-editando')).not.toBeNull();
       expect(testRuntime.queryByTestId('mapa-vacio')).toBeNull();
       expect(testRuntime.queryByTestId('mapa-ayuda-editar')).not.toBeNull();
     });
   });
 
-  describe('celular: barra del recorrido colapsada con una estación elegida', () => {
+  describe('barra del recorrido: modo normal y Editar', () => {
     const otroPlano: PlanoMapa = { ...planoServidor, id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', nombre: 'Patio' };
 
-    it('una sola fila: avance, plano activo, editar e info; sin Modo/Vista ni chips de planos', () => {
+    it('modo normal: plano activo con su avance, avance total, vista, editar e info en la misma fila', () => {
       rnTools.setWindowDimensions(411, 914);
-      testRuntime.render(RecorridoEstaciones, props({}, [revisada(1), pendiente(2)]).p);
-      expect((testRuntime.getByTestId('barra-recorrido-colapsada').props.style as Record<string, unknown>[]).flat().some((x) => x && (x as { height?: number }).height === 56)).toBe(true);
-      expect(texto('recorrido-avance')).toBe('1/2 revisadas');
+      const { p } = props({}, [revisada(1, { planoId: PLANO }), pendiente(2, { planoId: PLANO } as Partial<EstacionMapa>)]);
+      testRuntime.render(RecorridoEstaciones, { ...p, mapa: { ...p.mapa!, planos: [planoServidor, otroPlano] } });
+      expect(texto('recorrido-avance')).toBe('1/2');
       expect(texto('recorrido-plano-activo')).toContain('Almacén');
-      expect(iconos('boton-editar-rapido')).toEqual(['Pencil']);
-      expect(iconos('boton-leyenda')).toEqual(['Info']);
-      expect(testRuntime.queryByTestId('modo-inspeccionar')).toBeNull();
-      expect(testRuntime.queryByTestId('vista-estaciones-plano')).toBeNull();
-      expect(testRuntime.queryByTestId('mapa-nuevo-plano')).toBeNull();
-      // Con un solo plano, el nombre no abre selector.
-      expect(testRuntime.getByTestId('recorrido-plano-activo').props.disabled).toBe(true);
+      expect(texto('recorrido-plano-activo')).toContain('1/2');
+      expect(testRuntime.queryByTestId('barra-editando')).toBeNull();
     });
 
-    it('tocar el avance reabre el selector completo y volver a tocarlo lo compacta', () => {
-      rnTools.setWindowDimensions(411, 914);
-      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
-      presionar('recorrido-avance-toque');
-      expect(testRuntime.queryByTestId('modo-inspeccionar')).not.toBeNull();
-      expect(testRuntime.queryByTestId('vista-estaciones-lista')).not.toBeNull();
-      presionar('recorrido-avance-toque');
-      expect(testRuntime.queryByTestId('modo-inspeccionar')).toBeNull();
-    });
-
-    it('con varios planos, tocar el nombre abre un selector y elegir uno lo cierra', () => {
+    it('con varios planos, elegir uno del menú lo cierra y lo deja activo', () => {
       rnTools.setWindowDimensions(411, 914);
       const { p } = props({}, [pendiente(1)]);
       testRuntime.render(RecorridoEstaciones, { ...p, mapa: { ...p.mapa!, planos: [planoServidor, otroPlano] } });
@@ -319,48 +333,44 @@ describe('Recorrido de estaciones', () => {
       expect(texto('recorrido-plano-activo')).toContain('Patio');
     });
 
-    it('el lápiz pasa a Editar y la info abre la leyenda', () => {
+    it('"Agregar plano" del menú cierra el menú y abre el modal de plano nuevo', () => {
+      rnTools.setWindowDimensions(411, 914);
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
+      presionar('recorrido-plano-activo');
+      presionar('mapa-nuevo-plano');
+      expect(testRuntime.queryByTestId('mapa-nuevo-plano')).toBeNull();
+      expect(testRuntime.queryByTestId('mapa-nombre-plano')).not.toBeNull();
+    });
+
+    it('la info abre la leyenda', () => {
       rnTools.setWindowDimensions(411, 914);
       testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
       presionar('boton-leyenda');
       expect(testRuntime.findAll((n) => n.type === 'Modal').some((n) => n.props.visible === true)).toBe(true);
-      presionar('boton-editar-rapido');
+    });
+
+    it('el lápiz transforma la fila ("Editando plano · nombre" y "Listo") y "Listo" vuelve a inspeccionar', () => {
+      rnTools.setWindowDimensions(411, 914);
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
+      presionar('boton-editar');
+      expect(texto('barra-editando')).toContain('Editando plano · Almacén');
+      expect(texto('modo-listo')).toContain('Listo');
       expect(testRuntime.queryByTestId('mapa-ayuda-editar')).not.toBeNull();
-      expect(testRuntime.getByTestId('modo-editar').props.accessibilityState).toMatchObject({ selected: true });
+      expect(testRuntime.queryByTestId('boton-editar')).toBeNull();
+      presionar('modo-listo');
+      expect(testRuntime.queryByTestId('barra-editando')).toBeNull();
+      expect(testRuntime.queryByTestId('boton-editar')).not.toBeNull();
+      expect(testRuntime.queryByTestId('mapa-ayuda-editar')).toBeNull();
     });
 
-    it('tocar un vacío del plano deselecciona y, sin estación elegida, la barra completa reaparece', () => {
+    it('sin plano (solo Lista) no hay botón de vista', () => {
       rnTools.setWindowDimensions(411, 914);
-      const { p } = props({}, [revisada(1), revisada(2)]);
-      testRuntime.render(RecorridoEstaciones, p);
-      medirVisor();
-      tocarMapa(200, 190);
-      expect(p.onDeseleccionarEstacion).toHaveBeenCalledTimes(1);
-      testRuntime.unmount();
-      testRuntime.render(RecorridoEstaciones, { ...p, estacionSeleccionada: null });
-      expect(testRuntime.queryByTestId('modo-inspeccionar')).not.toBeNull();
-      expect(testRuntime.queryByTestId('barra-recorrido-colapsada')).toBeNull();
-    });
-
-    it('en Editar, o en Lista, la barra no se compacta; en tablet tampoco', () => {
-      rnTools.setWindowDimensions(411, 914);
-      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
-      presionar('boton-editar-rapido');
-      expect(testRuntime.queryByTestId('modo-editar')).not.toBeNull();
-      expect(testRuntime.queryByTestId('barra-recorrido-colapsada')).toBeNull();
-      testRuntime.unmount();
-      rnTools.setWindowDimensions(1024, 1366);
-      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
-      expect(testRuntime.queryByTestId('barra-recorrido-colapsada')).toBeNull();
-      expect(testRuntime.queryByTestId('recorrido-avance-toque')).toBeNull();
-      expect(testRuntime.queryByTestId('modo-inspeccionar')).not.toBeNull();
-    });
-
-    it('con la estación elegida el panel gana alto: la barra compacta mide una fila de 56 dp', () => {
-      rnTools.setWindowDimensions(411, 914);
-      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
-      const fila = testRuntime.getByTestId('barra-recorrido-colapsada').props.style as Record<string, unknown>[];
-      expect(fila.flat().some((x) => x && (x as { height?: number }).height === 56)).toBe(true);
+      const r = props({}, [pendiente(1)]);
+      testRuntime.render(RecorridoEstaciones, { ...r.p, mapa: { ...r.p.mapa!, planos: [], datos: {} } });
+      expect(testRuntime.queryByTestId('boton-vista')).toBeNull();
+      expect(testRuntime.getByTestId('boton-editar').props.disabled).toBe(true);
+      // Sin planos, el botón de planta solo sirve para agregar uno.
+      expect(texto('recorrido-plano-activo')).toContain('Agregar plano');
     });
   });
 
@@ -399,7 +409,7 @@ describe('Recorrido de estaciones', () => {
       const { p } = props({}, [revisada(1), revisada(2)]);
       testRuntime.render(RecorridoEstaciones, p);
       medirVisor();
-      presionar('modo-editar');
+      entrarEditar();
       medirVisor();
       tocarMapa(40, 120);
       expect((p.mapa!.onCrearEstacion as ReturnType<typeof vi.fn>).mock.calls[0][0].seleccionar).toBe(true);
@@ -433,8 +443,7 @@ describe('Recorrido de estaciones', () => {
       const { p } = props({}, [revisada(1), revisada(2)]);
       testRuntime.render(RecorridoEstaciones, p);
       medirVisor();
-      abrirBarra();
-      expect(testRuntime.getByTestId('modo-inspeccionar').props.accessibilityState).toMatchObject({ selected: true });
+      expect(testRuntime.queryByTestId('barra-editando')).toBeNull();
 
       tocarMapa(80, 150);
       expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(1);
@@ -587,8 +596,7 @@ describe('Recorrido de estaciones', () => {
     it('con la visita bloqueada no se puede entrar en Editar plano', () => {
       const { p } = props({ bloqueada: true }, [revisada(1)]);
       testRuntime.render(RecorridoEstaciones, p);
-      abrirBarra();
-      expect(testRuntime.getByTestId('modo-editar').props.disabled).toBe(true);
+      expect(testRuntime.getByTestId('boton-editar').props.disabled).toBe(true);
     });
   });
 
@@ -693,15 +701,15 @@ describe('Recorrido de estaciones', () => {
 
     it('el contador cuenta como revisadas las registradas y las marcadas sin acceso o extraviadas', () => {
       testRuntime.render(RecorridoEstaciones, props({}, lista()).p);
-      expect(texto('recorrido-avance')).toBe('2/4 revisadas');
+      expect(texto('recorrido-avance')).toBe('2/4');
     });
 
-    it('con varios planos suma el avance del plano abierto', () => {
+    it('con varios planos muestra el avance de cada plano en el menú', () => {
       const { p } = props({}, [revisada(1, { planoId: PLANO }), pendiente(2, { planoId: PLANO } as Partial<EstacionMapa>)]);
       const otro: PlanoMapa = { ...planoServidor, id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', nombre: 'Patio' };
       testRuntime.render(RecorridoEstaciones, { ...p, mapa: { ...p.mapa!, planos: [planoServidor, otro] } });
-      abrirBarra();
-      expect(texto('recorrido-avance')).toBe('1/2 revisadas · Almacén 1/2');
+      presionar('recorrido-plano-activo');
+      expect(texto(`mapa-plano-${PLANO}`)).toContain('1/2');
     });
   });
 
@@ -717,7 +725,7 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.queryByTestId('mapa-traer-estaciones')).toBeNull();
       // Otro render del mismo recorrido no vuelve a pedirlo.
       entrarEditar();
-      presionar('modo-inspeccionar');
+      presionar('modo-listo');
       expect(p.mapa!.onVincular).toHaveBeenCalledTimes(1);
     });
 
@@ -813,7 +821,7 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.getByTestId('tile-estacion-1').props.accessibilityLabel).toBe('Estación 1, sin revisar');
       expect(testRuntime.getByTestId('tile-estacion-2').props.accessibilityLabel).toBe('Estación 2, sin actividad');
       expect(testRuntime.getByTestId('tile-estacion-3').props.accessibilityLabel).toBe('Estación 3, extraviada');
-      expect(testRuntime.getByTestId('vista-estaciones-plano').props.disabled).toBe(true);
+      expect(testRuntime.queryByTestId('boton-vista')).toBeNull();
       expect(testRuntime.queryByTestId('boton-tomar-foto-plano')).not.toBeNull();
       // El mismo panel de estación acompaña a la lista.
       expect(testRuntime.queryByTestId('estacion-card-1')).not.toBeNull();
@@ -849,11 +857,10 @@ describe('Recorrido de estaciones', () => {
     it('el técnico puede elegir Lista aunque haya planos, y volver al Plano', () => {
       testRuntime.render(RecorridoEstaciones, props({}, [revisada(1), revisada(2)]).p);
       expect(testRuntime.queryByTestId('mapa-visor')).not.toBeNull();
-      abrirBarra();
-      presionar('vista-estaciones-lista');
+      presionar('boton-vista');
       expect(testRuntime.queryByTestId('mapa-visor')).toBeNull();
-      expect(testRuntime.getByTestId('modo-editar').props.disabled).toBe(true);
-      presionar('vista-estaciones-plano');
+      expect(testRuntime.getByTestId('boton-editar').props.disabled).toBe(true);
+      presionar('boton-vista');
       expect(testRuntime.queryByTestId('mapa-visor')).not.toBeNull();
     });
   });

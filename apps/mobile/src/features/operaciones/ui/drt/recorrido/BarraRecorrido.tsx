@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { TipoDispositivoElegible } from '@gafer/contracts';
 import { LEYENDA_TIPO_DISPOSITIVO, TIPOS_DISPOSITIVO } from '@gafer/contracts';
 import { TOKENS } from '../../../../../shared/theme/tokens';
@@ -11,98 +11,28 @@ import { ALTO_TOQUE, TEXTO_CAMPO } from './PanelEstacion';
 export type ModoRecorrido = 'inspeccionar' | 'editar';
 export type VistaRecorrido = 'plano' | 'lista';
 
-interface OpcionSegmento<T extends string> {
-  valor: T;
-  etiqueta: string;
-  /** Ícono decorativo antes de la etiqueta. */
-  icono?: NombreIcono;
-  testID: string;
-  accesibilidad: string;
-  deshabilitada?: boolean;
-}
-
-/** Chip de plano o de tipo: la opción elegida lleva una marca de verificación además del relleno. */
-function EtiquetaChip({ elegido, texto }: { elegido: boolean; texto: string }) {
-  return (
-    <View style={estiloFilaIcono}>
-      {elegido ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.sobreColor} /> : null}
-      <Text style={[estilos.chipPlanoTexto, elegido ? estilos.chipPlanoTextoElegido : null]}>{texto}</Text>
-    </View>
-  );
-}
-
-function Segmentado<T extends string>({
-  opciones,
-  valor,
-  onCambio,
-  etiqueta,
-  crece,
-}: {
-  opciones: readonly OpcionSegmento<T>[];
-  valor: T;
-  onCambio: (v: T) => void;
-  etiqueta: string;
-  crece?: boolean;
-}) {
-  return (
-    <View style={[estilos.segmentado, crece ? estilos.segmentadoCrece : null]} accessibilityRole="tablist" accessibilityLabel={etiqueta}>
-      {opciones.map((o) => {
-        const elegido = o.valor === valor;
-        return (
-          <Pressable
-            key={o.valor}
-            testID={o.testID}
-            disabled={o.deshabilitada}
-            onPress={() => onCambio(o.valor)}
-            accessibilityRole="tab"
-            accessibilityLabel={o.accesibilidad}
-            accessibilityState={{ selected: elegido, disabled: o.deshabilitada }}
-            style={({ pressed }) => [
-              estilos.segmento,
-              elegido ? estilos.segmentoElegido : null,
-              pressed ? estilos.presionado : null,
-              o.deshabilitada ? estilos.inactivo : null,
-            ]}
-          >
-            <View style={estiloFilaIcono}>
-              {o.icono ? <Icono nombre={o.icono} tamano="sm" color={elegido ? TOKENS.sobreColor : TOKENS.ink} /> : null}
-              <Text
-                style={[estilos.segmentoTexto, elegido ? estilos.segmentoTextoElegido : null]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.85}
-              >
-                {o.etiqueta}
-              </Text>
-            </View>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
+export interface AvancePlano {
+  revisadas: number;
+  total: number;
 }
 
 export interface BarraRecorridoProps {
   planos: readonly PlanoMapa[];
   planoId: string | undefined;
-  /** "12/30 revisadas" ya compuesto (total de la visita y, con varios planos, el del plano abierto). */
-  textoAvance: string;
+  /** Avance de la visita completa: "12/30". */
+  avanceTotal: AvancePlano;
+  /** Avance de cada plano (por id); un plano sin estaciones no aparece. */
+  avancePlanos: Readonly<Record<string, AvancePlano | undefined>>;
   modo: ModoRecorrido;
   vista: VistaRecorrido;
   /** Hay un plano con el que se puede ver el mapa. */
   hayPlano: boolean;
   bloqueada: boolean;
-  /** Pantalla estrecha: etiquetas cortas. */
+  /** Pantalla estrecha: texto abreviado y botones solo con ícono. */
   compacta: boolean;
   tipoNuevo: TipoDispositivoElegible;
   /** Se puede crear un plano nuevo (hay conexión con el mapa del proyecto). */
   puedeCrearPlano: boolean;
-  /** Celular con estación elegida en Inspeccionar: una sola fila (avance · plano · editar · leyenda). */
-  colapsada?: boolean;
-  /** "12/30 revisadas" sin el avance por plano (cabe en la fila colapsada). */
-  textoAvanceCorto?: string;
-  /** Si existe, tocar el avance abre o cierra la barra completa (solo cuando la barra puede colapsar). */
-  onAlternarColapso?: () => void;
   onPlano: (id: string) => void;
   onModo: (m: ModoRecorrido) => void;
   onVista: (v: VistaRecorrido) => void;
@@ -111,11 +41,58 @@ export interface BarraRecorridoProps {
   onNuevoPlano: () => void;
 }
 
-/** Barra superior del recorrido: avance, modo (inspeccionar o editar), vista (plano o lista), leyenda y planos. */
+const textoAvance = (a: AvancePlano | undefined) => (a ? `${a.revisadas}/${a.total}` : '');
+const nombreDe = (p: PlanoMapa) => (p.pendiente ? `${p.nombre} (pendiente)` : p.nombre);
+
+/** Botón cuadrado de 48 dp con un ícono (y, en tablet, su texto). */
+function BotonIcono({
+  testID,
+  icono,
+  etiqueta,
+  texto,
+  onPress,
+  deshabilitado,
+}: {
+  testID: string;
+  icono: NombreIcono;
+  etiqueta: string;
+  /** Solo en tablet: texto junto al ícono. */
+  texto?: string;
+  onPress: () => void;
+  deshabilitado?: boolean;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      disabled={deshabilitado}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={etiqueta}
+      accessibilityState={{ disabled: deshabilitado }}
+      style={({ pressed }) => [
+        estilos.botonIcono,
+        texto ? estilos.botonConTexto : null,
+        deshabilitado ? estilos.inactivo : null,
+        pressed ? estilos.presionado : null,
+      ]}
+    >
+      <View style={estiloFilaIcono}>
+        <Icono nombre={icono} tamano="lg" />
+        {texto ? <Text style={estilos.chipPlanoTexto}>{texto}</Text> : null}
+      </View>
+    </Pressable>
+  );
+}
+
+/**
+ * Barra superior del recorrido, una sola fila de 48 dp: [Planta ▾ 2/3] 12/30 revisadas [vista] [editar] [leyenda].
+ * En Editar la fila cambia de color: "Editando plano · nombre [Listo]" y debajo el tipo de las estaciones nuevas.
+ */
 export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
   planos,
   planoId,
-  textoAvance,
+  avanceTotal,
+  avancePlanos,
   modo,
   vista,
   hayPlano,
@@ -123,9 +100,6 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
   compacta,
   tipoNuevo,
   puedeCrearPlano,
-  colapsada = false,
-  textoAvanceCorto,
-  onAlternarColapso,
   onPlano,
   onModo,
   onVista,
@@ -133,218 +107,162 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
   onLeyenda,
   onNuevoPlano,
 }) => {
-  const botonNuevoPlano =
-    puedeCrearPlano && !bloqueada ? (
-      <Pressable
-        testID="mapa-nuevo-plano"
-        onPress={onNuevoPlano}
-        accessibilityRole="button"
-        accessibilityLabel="Tomar foto de un plano nuevo"
-        style={({ pressed }) => [estilos.chipPlano, pressed ? estilos.presionado : null]}
-      >
-        <View style={estiloFilaIcono}>
-          <Icono nombre="mas" tamano="sm" />
-          <Text style={estilos.chipPlanoTexto}>Plano</Text>
-        </View>
-      </Pressable>
-    ) : null;
-  const editando = modo === 'editar' && vista === 'plano' && !bloqueada;
-  const [selectorPlanos, setSelectorPlanos] = useState(false);
+  const [menuAbierto, setMenuAbierto] = useState(false);
+  const activo = planos.find((p) => p.id === planoId);
+  const puedeAgregar = puedeCrearPlano && !bloqueada;
+  const totalTexto = textoAvance(avanceTotal);
+  const avanceLargo = `${totalTexto} revisadas`;
 
-  if (colapsada) {
-    const activo = planos.find((p) => p.id === planoId);
-    const nombreActivo = activo ? (activo.pendiente ? `${activo.nombre} (pendiente)` : activo.nombre) : '';
-    const varios = planos.length > 1;
+  if (modo === 'editar') {
     return (
       <View testID="barra-recorrido" style={estilos.barra}>
-        <View testID="barra-recorrido-colapsada" style={[estilos.fila, estilos.filaColapsada]}>
+        <View testID="barra-editando" style={[estilos.fila, estilos.filaEditando]}>
+          <Text style={[estilos.textoEditando, estilos.relleno]} numberOfLines={1}>
+            {activo ? `Editando plano · ${activo.nombre}` : 'Editando plano'}
+          </Text>
           <Pressable
-            testID="recorrido-avance-toque"
-            onPress={onAlternarColapso}
+            testID="modo-listo"
+            onPress={() => onModo('inspeccionar')}
             accessibilityRole="button"
-            accessibilityLabel={`Avance del recorrido: ${textoAvanceCorto ?? textoAvance}. Tocar para ver modo, vista y planos`}
-            style={({ pressed }) => [estilos.avanceToque, pressed ? estilos.presionado : null]}
+            accessibilityLabel="Listo: volver a inspeccionar"
+            style={({ pressed }) => [estilos.botonListo, pressed ? estilos.presionado : null]}
           >
-            <Text testID="recorrido-avance" style={estilos.avance} numberOfLines={1}>
-              {textoAvanceCorto ?? textoAvance}
-            </Text>
-          </Pressable>
-          {nombreActivo ? (
-            <Pressable
-              testID="recorrido-plano-activo"
-              disabled={!varios}
-              onPress={() => setSelectorPlanos((v) => !v)}
-              accessibilityRole="button"
-              accessibilityLabel={varios ? `Plano activo ${nombreActivo}. Tocar para cambiar de plano` : `Plano ${nombreActivo}`}
-              accessibilityState={{ expanded: varios ? selectorPlanos : undefined }}
-              style={({ pressed }) => [estilos.chipPlano, estilos.chipPlanoActivo, pressed ? estilos.presionado : null]}
-            >
-              <View style={estiloFilaIcono}>
-                <Text style={[estilos.chipPlanoTexto, estilos.textoFlexible]} numberOfLines={1}>
-                  {nombreActivo}
-                </Text>
-                {varios ? <Icono nombre="desplegar" tamano="sm" /> : null}
-              </View>
-            </Pressable>
-          ) : (
-            <View style={estilos.relleno} />
-          )}
-          <Pressable
-            testID="boton-editar-rapido"
-            disabled={bloqueada || vista !== 'plano'}
-            onPress={() => onModo('editar')}
-            accessibilityRole="button"
-            accessibilityLabel="Cambiar a modo editar plano"
-            style={({ pressed }) => [estilos.botonIcono, bloqueada ? estilos.inactivo : null, pressed ? estilos.presionado : null]}
-          >
-            <Icono nombre="editar" tamano="lg" />
-          </Pressable>
-          <Pressable
-            testID="boton-leyenda"
-            onPress={onLeyenda}
-            accessibilityRole="button"
-            accessibilityLabel="Abrir la leyenda del mapa"
-            style={({ pressed }) => [estilos.botonIcono, pressed ? estilos.presionado : null]}
-          >
-            <Icono nombre="info" tamano="lg" />
+            <View style={estiloFilaIcono}>
+              <Text style={estilos.textoListo}>Listo</Text>
+              <Icono nombre="confirmar" tamano="md" color={TOKENS.sobreColor} />
+            </View>
           </Pressable>
         </View>
-        {varios && selectorPlanos ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={estilos.filaPlanos} accessibilityLabel="Plano del local">
-            {planos.map((p) => {
-              const elegido = p.id === planoId;
-              return (
-                <Pressable
-                  key={p.id}
-                  testID={`mapa-plano-${p.id}`}
-                  onPress={() => {
-                    setSelectorPlanos(false);
-                    onPlano(p.id);
-                  }}
-                  accessibilityRole="radio"
-                  accessibilityLabel={`Plano ${p.nombre}${p.pendiente ? ', pendiente de subir' : ''}`}
-                  accessibilityState={{ selected: elegido, checked: elegido }}
-                  style={({ pressed }) => [estilos.chipPlano, elegido ? estilos.chipPlanoElegido : null, pressed ? estilos.presionado : null]}
-                >
-                  <EtiquetaChip elegido={elegido} texto={p.pendiente ? `${p.nombre} (pendiente)` : p.nombre} />
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={estilos.filaPlanos} accessibilityLabel="Tipo de las estaciones nuevas">
+          {TIPOS_DISPOSITIVO.map((t) => {
+            const elegido = t === tipoNuevo;
+            const leyenda = LEYENDA_TIPO_DISPOSITIVO[t];
+            return (
+              <Pressable
+                key={t}
+                testID={`tipo-nuevo-${t}`}
+                onPress={() => onTipoNuevo(t)}
+                accessibilityRole="radio"
+                accessibilityLabel={`Tipo de las estaciones nuevas: ${leyenda.texto}`}
+                accessibilityState={{ selected: elegido, checked: elegido }}
+                style={({ pressed }) => [estilos.chipTipo, elegido ? estilos.chipTipoElegido : null, pressed ? estilos.presionado : null]}
+              >
+                <View style={estiloFilaIcono}>
+                  <Icono nombre="triangulo" tamano="sm" color={leyenda.color} />
+                  <Text style={estilos.chipPlanoTexto}>{leyenda.texto}</Text>
+                  {elegido ? <Icono nombre="confirmar" tamano="sm" /> : null}
+                </View>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
     );
   }
 
-  const avanceTexto = (
-    <Text testID="recorrido-avance" style={estilos.avance} numberOfLines={1} accessibilityLabel={`Avance del recorrido: ${textoAvance}`}>
-      {textoAvance}
-    </Text>
-  );
+  const planoTexto = activo ? nombreDe(activo) : 'Agregar plano';
+  const planoAvance = activo ? textoAvance(avancePlanos[activo.id]) : '';
+  // Sin planos, el botón solo sirve para agregar uno; sin permiso para agregar y sin planos no hay botón.
+  const hayBotonPlano = planos.length > 0 || puedeAgregar;
   return (
     <View testID="barra-recorrido" style={estilos.barra}>
       <View style={estilos.fila}>
-        <View style={estilos.relleno}>
-          {onAlternarColapso ? (
-            <Pressable
-              testID="recorrido-avance-toque"
-              onPress={onAlternarColapso}
-              accessibilityRole="button"
-              accessibilityLabel={`Avance del recorrido: ${textoAvance}. Tocar para compactar la barra`}
-              style={({ pressed }) => [estilos.avanceToqueLibre, pressed ? estilos.presionado : null]}
-            >
-              {avanceTexto}
-            </Pressable>
-          ) : (
-            avanceTexto
-          )}
-        </View>
-        {/* Con un solo plano no hay fila de planos: "+ Plano" vive aquí. */}
-        {planos.length === 1 ? botonNuevoPlano : null}
-        <Pressable
-          testID="boton-leyenda"
-          onPress={onLeyenda}
-          accessibilityRole="button"
-          accessibilityLabel="Abrir la leyenda del mapa"
-          style={({ pressed }) => [estilos.botonIcono, pressed ? estilos.presionado : null]}
+        {hayBotonPlano ? (
+          <Pressable
+            testID="recorrido-plano-activo"
+            onPress={() => (planos.length > 0 ? setMenuAbierto(true) : onNuevoPlano())}
+            accessibilityRole="button"
+            accessibilityLabel={activo ? `Plano ${planoTexto}${planoAvance ? `, ${planoAvance} revisadas` : ''}. Tocar para cambiar de plano o agregar uno` : 'Agregar plano'}
+            accessibilityState={{ expanded: planos.length > 0 ? menuAbierto : undefined }}
+            style={({ pressed }) => [estilos.botonPlano, pressed ? estilos.presionado : null]}
+          >
+            <View style={estiloFilaIcono}>
+              <Text style={[estilos.chipPlanoTexto, estilos.textoFlexible]} numberOfLines={1}>
+                {planoTexto}
+              </Text>
+              {planoAvance ? <Text style={estilos.avancePlano}>{planoAvance}</Text> : null}
+              <Icono nombre={planos.length > 0 ? 'desplegar' : 'mas'} tamano="sm" />
+            </View>
+          </Pressable>
+        ) : null}
+        <Text
+          testID="recorrido-avance"
+          style={[estilos.avance, hayBotonPlano ? null : estilos.relleno]}
+          numberOfLines={1}
+          accessibilityLabel={`Avance del recorrido: ${avanceLargo}`}
         >
-          <Icono nombre="info" tamano="lg" />
-        </Pressable>
+          {compacta ? totalTexto : avanceLargo}
+        </Text>
+        <View style={estilos.relleno} />
+        {hayPlano ? (
+          <BotonIcono
+            testID="boton-vista"
+            icono={vista === 'plano' ? 'lista' : 'mapa'}
+            etiqueta={vista === 'plano' ? 'Ver como lista' : 'Ver plano'}
+            texto={compacta ? undefined : vista === 'plano' ? 'Lista' : 'Plano'}
+            onPress={() => onVista(vista === 'plano' ? 'lista' : 'plano')}
+          />
+        ) : null}
+        <BotonIcono
+          testID="boton-editar"
+          icono="editar"
+          etiqueta="Editar plano"
+          texto={compacta ? undefined : 'Editar plano'}
+          deshabilitado={bloqueada || vista !== 'plano'}
+          onPress={() => onModo('editar')}
+        />
+        <BotonIcono testID="boton-leyenda" icono="info" etiqueta="Abrir la leyenda del mapa" onPress={onLeyenda} />
       </View>
 
-      <View style={estilos.fila}>
-        <Segmentado<ModoRecorrido>
-          etiqueta="Modo del recorrido"
-          valor={modo}
-          onCambio={onModo}
-          crece
-          opciones={[
-            { valor: 'inspeccionar', etiqueta: 'Inspeccionar', testID: 'modo-inspeccionar', accesibilidad: 'Modo inspeccionar: no se mueve nada' },
-            {
-              valor: 'editar',
-              etiqueta: compacta ? 'Editar' : 'Editar plano',
-              icono: 'editar',
-              testID: 'modo-editar',
-              accesibilidad: 'Modo editar plano: crear, mover y retirar estaciones',
-              deshabilitada: bloqueada || vista !== 'plano',
-            },
-          ]}
-        />
-        <Segmentado<VistaRecorrido>
-          etiqueta="Vista de las estaciones"
-          valor={vista}
-          onCambio={onVista}
-          opciones={[
-            { valor: 'plano', etiqueta: 'Plano', testID: 'vista-estaciones-plano', accesibilidad: 'Ver el plano', deshabilitada: !hayPlano },
-            { valor: 'lista', etiqueta: 'Lista', testID: 'vista-estaciones-lista', accesibilidad: 'Ver la lista de estaciones' },
-          ]}
-        />
-      </View>
-
-      {planos.length > 1 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={estilos.filaPlanos} accessibilityLabel="Plano del local">
-          {planos.map((p) => {
-            const elegido = p.id === planoId;
-            return (
-              <Pressable
-                key={p.id}
-                testID={`mapa-plano-${p.id}`}
-                onPress={() => onPlano(p.id)}
-                accessibilityRole="radio"
-                accessibilityLabel={`Plano ${p.nombre}${p.pendiente ? ', pendiente de subir' : ''}`}
-                accessibilityState={{ selected: elegido, checked: elegido }}
-                style={({ pressed }) => [estilos.chipPlano, elegido ? estilos.chipPlanoElegido : null, pressed ? estilos.presionado : null]}
-              >
-                <EtiquetaChip elegido={elegido} texto={p.pendiente ? `${p.nombre} (pendiente)` : p.nombre} />
-              </Pressable>
-            );
-          })}
-          {botonNuevoPlano}
-        </ScrollView>
-      ) : null}
-
-      {editando ? (
-        <View style={estilos.filaTipo}>
-          <Text style={estilos.etiquetaTipo}>Nuevas:</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={estilos.filaPlanos}>
-            {TIPOS_DISPOSITIVO.map((t) => {
-              const elegido = t === tipoNuevo;
-              return (
+      {menuAbierto ? (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setMenuAbierto(false)}>
+          <Pressable testID="menu-planos-fondo" style={estilos.fondoMenu} onPress={() => setMenuAbierto(false)} accessibilityLabel="Cerrar la lista de planos">
+            <View style={estilos.menu} accessibilityViewIsModal>
+              <Text style={estilos.tituloMenu} accessibilityRole="header">
+                Planos del local
+              </Text>
+              <ScrollView style={estilos.menuLista}>
+                {planos.map((p) => {
+                  const elegido = p.id === planoId;
+                  const av = textoAvance(avancePlanos[p.id]);
+                  return (
+                    <Pressable
+                      key={p.id}
+                      testID={`mapa-plano-${p.id}`}
+                      onPress={() => {
+                        setMenuAbierto(false);
+                        onPlano(p.id);
+                      }}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`Plano ${p.nombre}${av ? `, ${av} revisadas` : ''}${p.pendiente ? ', pendiente de subir' : ''}`}
+                      accessibilityState={{ selected: elegido, checked: elegido }}
+                      style={({ pressed }) => [estilos.itemMenu, elegido ? estilos.itemMenuElegido : null, pressed ? estilos.presionado : null]}
+                    >
+                      <View style={estilos.checkMenu}>{elegido ? <Icono nombre="confirmar" tamano="md" /> : null}</View>
+                      <Text style={[estilos.chipPlanoTexto, estilos.textoFlexible]}>{nombreDe(p)}</Text>
+                      {av ? <Text style={estilos.avancePlano}>{av}</Text> : null}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+              {puedeAgregar ? (
                 <Pressable
-                  key={t}
-                  testID={`tipo-nuevo-${t}`}
-                  onPress={() => onTipoNuevo(t)}
-                  accessibilityRole="radio"
-                  accessibilityLabel={`Tipo de las estaciones nuevas: ${LEYENDA_TIPO_DISPOSITIVO[t].texto}`}
-                  accessibilityState={{ selected: elegido, checked: elegido }}
-                  style={({ pressed }) => [estilos.chipPlano, elegido ? estilos.chipPlanoElegido : null, pressed ? estilos.presionado : null]}
+                  testID="mapa-nuevo-plano"
+                  onPress={() => {
+                    setMenuAbierto(false);
+                    onNuevoPlano();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Agregar plano: tomar foto de un plano nuevo"
+                  style={({ pressed }) => [estilos.itemMenu, estilos.itemAgregar, pressed ? estilos.presionado : null]}
                 >
-                  <EtiquetaChip elegido={elegido} texto={LEYENDA_TIPO_DISPOSITIVO[t].texto} />
+                  <Icono nombre="mas" tamano="md" />
+                  <Text style={estilos.chipPlanoTexto}>Agregar plano</Text>
                 </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
+              ) : null}
+            </View>
+          </Pressable>
+        </Modal>
       ) : null}
     </View>
   );
@@ -358,13 +276,33 @@ const estilos = StyleSheet.create({
     borderBottomWidth: 2,
     borderColor: TOKENS.ink,
   },
-  fila: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.sm },
-  filaColapsada: { height: 56 },
-  avance: { ...fuente('700'), fontSize: 18, color: TOKENS.ink },
-  avanceToque: { flexShrink: 0, minHeight: ALTO_TOQUE, justifyContent: 'center', maxWidth: '38%' },
+  fila: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.sm, height: ALTO_TOQUE },
+  filaEditando: { backgroundColor: TOKENS.amarilloRelleno, borderRadius: TOKENS.radius, paddingLeft: TOKENS.esp.md },
+  textoEditando: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
+  botonListo: {
+    height: ALTO_TOQUE,
+    paddingHorizontal: TOKENS.esp.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.ink,
+  },
+  textoListo: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.sobreColor },
+  avance: { ...fuente('600'), fontSize: TEXTO_CAMPO, color: TOKENS.ink, flexShrink: 0 },
   relleno: { flex: 1 },
-  avanceToqueLibre: { minHeight: ALTO_TOQUE, justifyContent: 'center', alignSelf: 'flex-start' },
-  chipPlanoActivo: { flex: 1, minHeight: ALTO_TOQUE },
+  botonPlano: {
+    flexShrink: 1,
+    minWidth: 96,
+    maxWidth: '55%',
+    height: ALTO_TOQUE,
+    paddingHorizontal: TOKENS.esp.md,
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: TOKENS.ink,
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.panelRaised,
+  },
+  avancePlano: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
   botonIcono: {
     width: ALTO_TOQUE,
     height: ALTO_TOQUE,
@@ -375,25 +313,10 @@ const estilos = StyleSheet.create({
     borderRadius: TOKENS.radius,
     backgroundColor: TOKENS.panelRaised,
   },
+  botonConTexto: { width: undefined, paddingHorizontal: TOKENS.esp.md },
   textoFlexible: { flexShrink: 1 },
-  segmentado: {
-    flexDirection: 'row',
-    borderWidth: 2,
-    borderColor: TOKENS.ink,
-    borderRadius: TOKENS.radius,
-    overflow: 'hidden',
-    backgroundColor: TOKENS.panelRaised,
-    // Reparto fijo 5:3 entre modo y vista: con anchos automáticos, en Android la vista se llevaba toda la fila
-    // y el selector de modo quedaba en 11 px (visto en el emulador).
-    flex: 3,
-  },
-  segmentadoCrece: { flex: 5 },
-  segmento: { flex: 1, minHeight: ALTO_TOQUE, paddingHorizontal: TOKENS.esp.xs, alignItems: 'center', justifyContent: 'center' },
-  segmentoElegido: { backgroundColor: TOKENS.ink },
-  segmentoTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
-  segmentoTextoElegido: { color: TOKENS.sobreColor },
   filaPlanos: { gap: TOKENS.esp.sm, alignItems: 'center' },
-  chipPlano: {
+  chipTipo: {
     minHeight: 40,
     paddingHorizontal: TOKENS.esp.md,
     alignItems: 'center',
@@ -403,11 +326,23 @@ const estilos = StyleSheet.create({
     borderRadius: TOKENS.radius,
     backgroundColor: TOKENS.panelRaised,
   },
-  chipPlanoElegido: { backgroundColor: TOKENS.marca, borderColor: TOKENS.marcaBorde },
+  chipTipoElegido: { borderWidth: 2.5, borderColor: TOKENS.ink },
   chipPlanoTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
-  chipPlanoTextoElegido: { color: TOKENS.sobreColor },
-  filaTipo: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.sm },
-  etiquetaTipo: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
+  fondoMenu: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.45)', justifyContent: 'flex-start', paddingTop: 96, paddingHorizontal: TOKENS.esp.md },
+  menu: {
+    maxHeight: '70%',
+    backgroundColor: TOKENS.panel,
+    borderWidth: 2,
+    borderColor: TOKENS.ink,
+    borderRadius: TOKENS.radius,
+    padding: TOKENS.esp.xs,
+  },
+  menuLista: { flexGrow: 0 },
+  tituloMenu: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink, padding: TOKENS.esp.sm },
+  itemMenu: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.sm, minHeight: ALTO_TOQUE, paddingHorizontal: TOKENS.esp.sm, borderRadius: TOKENS.radius },
+  itemMenuElegido: { backgroundColor: TOKENS.panelRaised },
+  itemAgregar: { borderTopWidth: 1.5, borderColor: TOKENS.ruleStrong, marginTop: TOKENS.esp.xs, borderRadius: 0 },
+  checkMenu: { width: 24, alignItems: 'center' },
   presionado: { opacity: 0.75 },
   inactivo: { opacity: 0.4 },
 });

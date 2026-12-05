@@ -22,7 +22,7 @@ import {
 } from '../../../model/recorrido-estaciones';
 import type { AccionesEstacion, CeboVisitaEnTarjeta, PlanoOpcion } from '../EstacionCard';
 import { OPCIONES_CEBO } from '../pasos/constantes';
-import { BarraRecorrido, type ModoRecorrido, type VistaRecorrido } from './BarraRecorrido';
+import { BarraRecorrido, type AvancePlano, type ModoRecorrido, type VistaRecorrido } from './BarraRecorrido';
 import { LeyendaMapaModal } from './LeyendaMapaModal';
 import { ListaRecorrido } from './ListaRecorrido';
 import { MapaRecorrido, type AvisoMapa } from './MapaRecorrido';
@@ -127,8 +127,6 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const [planoElegido, setPlanoElegido] = useState<string | undefined>(undefined);
   const [leyendaAbierta, setLeyendaAbierta] = useState(false);
   const [nuevoPlanoAbierto, setNuevoPlanoAbierto] = useState(false);
-  // Celular: la barra se compacta con una estación elegida; tocar el avance la abre.
-  const [barraAbierta, setBarraAbierta] = useState(false);
   const [enfocar, setEnfocar] = useState<{ numero: number; nonce: number } | null>(null);
   const [aviso, setAviso] = useState<AvisoMapa | null>(null);
   const deshacerRef = useRef<Deshacer | null>(null);
@@ -147,11 +145,6 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   // Lo que cambia en cada render y los manejadores estables necesitan leer.
   const vivo = useRef({ estaciones, bloqueada, planoId, servidor, mapa, estActiva, tipoNuevo, modo, accionesEstacion, primeraVisita, tablet, onDeseleccionarEstacion });
   vivo.current = { estaciones, bloqueada, planoId, servidor, mapa, estActiva, tipoNuevo, modo, accionesEstacion, primeraVisita, tablet, onDeseleccionarEstacion };
-
-  // La barra completa vuelve a compactarse al elegir otra estación (o ninguna).
-  useEffect(() => {
-    setBarraAbierta(false);
-  }, [estacionSeleccionada]);
 
   useEffect(() => {
     if (plano) mapa?.onCargarDatos(plano);
@@ -195,13 +188,11 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const sinUbicar = construidos.sinUbicar;
 
   const progreso = useMemo(() => contarRevisadas(estaciones), [estaciones]);
-  const progresoPlano = useMemo(
-    () => (planoId && planosMapa.length > 1 ? contarRevisadas(estaciones.filter((e) => (e as EstacionMapa).planoId === planoId)) : null),
-    [estaciones, planoId, planosMapa.length],
-  );
-  const textoAvance =
-    `${progreso.revisadas}/${progreso.total} revisadas` +
-    (progresoPlano && vista === 'plano' && plano ? ` · ${plano.nombre} ${progresoPlano.revisadas}/${progresoPlano.total}` : '');
+  const avancePlanos = useMemo(() => {
+    const porPlano: Record<string, AvancePlano> = {};
+    for (const p of planosMapa) porPlano[p.id] = contarRevisadas(estaciones.filter((e) => (e as EstacionMapa).planoId === p.id));
+    return porPlano;
+  }, [estaciones, planosMapa]);
 
   const pendientes = useMemo(
     () => estaciones.filter((e) => !e.retirada && !estacionRevisada(e) && e.numero !== estacionSeleccionada).length,
@@ -437,7 +428,6 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const franja = !tablet && estActiva === null && estaciones.length > 0;
   // En Editar (celular) el plano llena todo el alto aunque haya una estación elegida: se crea una tras otra sin panel.
   const panelOculto = !tablet && vista === 'plano' && ((estActiva === null && estaciones.length === 0) || modo === 'editar');
-  const colapsable = !tablet && estActiva !== null && modo === 'inspeccionar' && vista === 'plano';
 
   const panel = (
     <PanelEstacion
@@ -475,7 +465,8 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       <BarraRecorrido
         planos={planosMapa}
         planoId={planoId}
-        textoAvance={textoAvance}
+        avanceTotal={progreso}
+        avancePlanos={avancePlanos}
         modo={modo}
         vista={vista}
         hayPlano={hayPlanos}
@@ -483,9 +474,6 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         compacta={!tablet}
         tipoNuevo={tipoNuevo}
         puedeCrearPlano={Boolean(mapa)}
-        colapsada={colapsable && !barraAbierta}
-        textoAvanceCorto={`${progreso.revisadas}/${progreso.total} revisadas`}
-        onAlternarColapso={colapsable ? () => setBarraAbierta((v) => !v) : undefined}
         onPlano={cambiarPlano}
         onModo={setModoElegido}
         onVista={setVistaElegida}

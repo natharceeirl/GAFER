@@ -11,6 +11,8 @@ import {
   CloudCheck,
   CloudUpload,
   Images,
+  List,
+  Map as MapaIcono,
   House,
   LogOut,
   Maximize,
@@ -66,6 +68,8 @@ export const ICONOS = {
   envioOk: CloudCheck,
   envioPendiente: CloudUpload,
   envioError: CloudAlert,
+  lista: List,
+  mapa: MapaIcono,
 } as const satisfies Record<string, LucideIcon>;
 
 export type NombreIcono = keyof typeof ICONOS;

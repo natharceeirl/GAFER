@@ -844,7 +844,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       };
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), depsMapa });
       irAlPaso(testRuntime, 3);
-      expect(testRuntime.queryByTestId('vista-estaciones-plano')).not.toBeNull();
+      expect(testRuntime.queryByTestId('barra-recorrido')).not.toBeNull();
       // El recorrido va en un contenedor de alto fijo (no en el ScrollView del formulario): el plano no compite con
       // el scroll y la barra de pasos y la barra Anterior/Siguiente siguen a la vista.
       const paso = testRuntime.getByTestId('paso-recorrido');
