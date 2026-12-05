@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { MapaMurinoController } from './infrastructure/mapa-murino.controller';
 import { PlanosMapaController } from './infrastructure/planos-mapa.controller';
 import { ImagenPlanoController } from './infrastructure/imagen-plano.controller';
 import { LeerImagenPlanoUseCase } from './application/leer-imagen-plano.usecase';
@@ -10,7 +9,6 @@ import { IMAGEN_PLANO_REPOSITORY } from './domain/ports/imagen-plano.repository'
 import { ALMACEN_IMAGEN_PLANO } from './domain/ports/almacen-imagen-plano';
 import { KyselyImagenPlanoRepository } from './infrastructure/kysely-imagen-plano.repository';
 import { AlmacenImagenPlanoS3 } from './infrastructure/almacen-imagen-plano.s3';
-import { RegistrarInspeccionEstacionUseCase } from './application/registrar-inspeccion-estacion.usecase';
 import { CrearPlanoUseCase } from './application/crear-plano.usecase';
 import { ListarPlanosUseCase } from './application/listar-planos.usecase';
 import { ListarVisitasPlanoUseCase } from './application/listar-visitas-plano.usecase';
@@ -21,15 +19,12 @@ import { ObtenerEstadoMapaSyncUseCase } from './application/obtener-estado-mapa-
 import { ProyectarSyncEnMapaUseCase } from './application/proyectar-sync-en-mapa.usecase';
 import { MAPA_SYNC_REPOSITORY } from './domain/ports/mapa-sync.repository';
 import { KyselyMapaSyncRepository } from './infrastructure/kysely-mapa-sync.repository';
-import { ESTACION_REPOSITORY } from './domain/ports/estacion.repository';
 import { MAPA_REPOSITORY } from './domain/ports/mapa.repository';
-import { EstacionRepositoryMemory } from './infrastructure/estacion.repository.memory';
 import { KyselyMapaRepository } from './infrastructure/kysely-mapa.repository';
 
 @Module({
-  controllers: [MapaMurinoController, PlanosMapaController, ImagenPlanoController],
+  controllers: [PlanosMapaController, ImagenPlanoController],
   providers: [
-    RegistrarInspeccionEstacionUseCase,
     CrearPlanoUseCase,
     ListarPlanosUseCase,
     ListarVisitasPlanoUseCase,
@@ -45,11 +40,9 @@ import { KyselyMapaRepository } from './infrastructure/kysely-mapa.repository';
     { provide: IMAGEN_PLANO_REPOSITORY, useClass: KyselyImagenPlanoRepository },
     { provide: ALMACEN_IMAGEN_PLANO, useClass: AlmacenImagenPlanoS3 },
     { provide: MAPA_SYNC_REPOSITORY, useClass: KyselyMapaSyncRepository },
-    { provide: ESTACION_REPOSITORY, useClass: EstacionRepositoryMemory },
     { provide: MAPA_REPOSITORY, useClass: KyselyMapaRepository },
   ],
   exports: [
-    RegistrarInspeccionEstacionUseCase,
     CrearPlanoUseCase,
     RegistrarVisitaMapaUseCase,
     ObtenerMapaVisitaUseCase,

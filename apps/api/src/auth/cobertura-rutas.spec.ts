@@ -99,7 +99,6 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // Certificado de Saneamiento Ambiental: lo emiten Administración y Supervisión sobre un informe aprobado.
   ['POST /api/documentos/:id/certificado', 'AS'],
   ['POST /api/cliente-expediente/clientes', 'A'],
-  ['POST /api/mapa-murino/estaciones/:id/inspeccion', 'AST'],
   // Mapa Murino por proyecto (GAF-62): el Técnico titular de una visita activa del proyecto también gestiona planos e imágenes desde la app
   ['POST /api/mapa-murino/proyectos/:proyectoId/planos', 'AST'],
   ['GET /api/mapa-murino/proyectos/:proyectoId/planos', 'AST'],
@@ -161,7 +160,6 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
       'VisitasController',
       'DocumentosController',
       'ClienteExpedienteController',
-      'MapaMurinoController',
       'PlanosMapaController',
       'EstadisticasController',
       'InventarioController',
