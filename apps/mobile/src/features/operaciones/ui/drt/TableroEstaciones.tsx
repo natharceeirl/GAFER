@@ -3,6 +3,7 @@ import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-nati
 import type { EstadoEstacionPlanilla, ItemEstacionPlanilla } from '@gafer/contracts';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
+import { claveEstacion } from '../../model/estaciones-drt';
 import { ETIQUETA_ESTADO_ESTACION, ResumenEstaciones, textoLeyendaEstaciones } from './estaciones-ui';
 
 const LADO_MINIMO = 52;
@@ -35,16 +36,19 @@ export function calcularCuadricula(anchoDisponible: number): { columnas: number;
 }
 
 interface TileProps {
+  /** Clave de la estación (plano y número). */
+  id: string;
   numero: number;
   estado: EstadoEstacionPlanilla;
   instalacion: boolean;
   incompleta: boolean;
   seleccionada: boolean;
   lado: number;
-  onSeleccionar: (numero: number) => void;
+  onSeleccionar: (clave: string) => void;
 }
 
 const TileEstacion = React.memo(function TileEstacion({
+  id,
   numero,
   estado,
   instalacion,
@@ -57,7 +61,7 @@ const TileEstacion = React.memo(function TileEstacion({
   const nombreEstado = instalacion ? 'instalación' : ETIQUETA_ESTADO_ESTACION[estado].toLowerCase();
   const etiqueta = `Estación ${numero}, ${nombreEstado}, ${incompleta ? 'incompleta' : 'completa'}`;
   const textoOscuro = clave === 'pendiente' || clave === 'CON_CONSUMO';
-  const alTocar = useCallback(() => onSeleccionar(numero), [onSeleccionar, numero]);
+  const alTocar = useCallback(() => onSeleccionar(id), [onSeleccionar, id]);
   return (
     <Pressable
       testID={`tile-estacion-${numero}`}
@@ -87,12 +91,12 @@ const TileEstacion = React.memo(function TileEstacion({
 export interface TableroEstacionesProps {
   estaciones: readonly ItemEstacionPlanilla[];
   /** Cantidad de datos que faltan por estación (solo las que tienen alguno). */
-  faltantesPorEstacion: ReadonlyMap<number, number>;
-  seleccionada: number | null;
+  faltantesPorEstacion: ReadonlyMap<string, number>;
+  seleccionada: string | null;
   /** En primera visita todas las estaciones son de instalación (no se evalúa consumo). */
   primeraVisita: boolean;
   resumen: ResumenEstaciones;
-  onSeleccionar: (numero: number) => void;
+  onSeleccionar: (clave: string) => void;
 }
 
 /**
@@ -119,12 +123,13 @@ export const TableroEstaciones: React.FC<TableroEstacionesProps> = ({
       <View style={styles.cuadricula} onLayout={alMedir}>
         {estaciones.map((est) => (
           <TileEstacion
-            key={est.numero}
+            key={claveEstacion(est)}
+            id={claveEstacion(est)}
             numero={est.numero}
             estado={est.estado}
             instalacion={primeraVisita || !!est.esInstalacion}
-            incompleta={faltantesPorEstacion.has(est.numero)}
-            seleccionada={seleccionada === est.numero}
+            incompleta={faltantesPorEstacion.has(claveEstacion(est))}
+            seleccionada={seleccionada === claveEstacion(est)}
             lado={lado}
             onSeleccionar={onSeleccionar}
           />

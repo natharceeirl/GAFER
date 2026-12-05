@@ -6,6 +6,7 @@ import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
 import { ChipGroup, type OpcionChip } from '../../../../shared/ui';
 import type { OrigenImagenPlano } from '../../model/captura-plano';
+import { claveEstacion } from '../../model/estaciones-drt';
 import {
   construirMarcadores,
   estacionesServidorFaltantes,
@@ -34,13 +35,14 @@ export interface MapaPlanoPanelProps {
   errorPlano: string | null;
   estaciones: readonly EstacionMapa[];
   bloqueada: boolean;
-  estacionSeleccionada: number | null;
+  /** Clave (plano y número) de la estación elegida. */
+  estacionSeleccionada: string | null;
   /** Plano elegido al abrir (por ejemplo el de la estación activa); si no, el primero. */
   planoInicialId?: string;
   onCargarDatos: (plano: PlanoMapa) => void;
   onCrearPlano: (nombre: string, origen: OrigenImagenPlano) => Promise<PlanoMapa | null>;
-  onSeleccionarEstacion: (numero: number) => void;
-  onUbicar: (numero: number, planoId: string, posicion: PuntoNormalizado, servidor: readonly EstacionServidor[]) => void;
+  onSeleccionarEstacion: (clave: string) => void;
+  onUbicar: (clave: string, planoId: string, posicion: PuntoNormalizado, servidor: readonly EstacionServidor[]) => void;
   onCrearEstacion: (datos: { numero: number; tipoDispositivo: TipoDispositivoElegible; planoId: string; posicion: PuntoNormalizado }) => void;
   onVincular: (planoId: string, estaciones: readonly EstacionServidor[]) => void;
 }
@@ -115,7 +117,13 @@ export const MapaPlanoPanel: React.FC<MapaPlanoPanelProps> = ({
     }, 8000);
   };
 
-  const enBorrador = (numero: number) => estaciones.some((e) => e.numero === numero);
+  const claveEnPlano = (numero: number) => claveEstacion({ planoId: planoActivoId, numero });
+  const enBorrador = (numero: number) => estaciones.some((e) => claveEstacion(e) === claveEnPlano(numero));
+  // El lienzo dibuja por número: solo cuenta la elegida si es de este plano.
+  const numeroSeleccionado =
+    planoActivoId && estacionSeleccionada?.startsWith(`${planoActivoId}#`)
+      ? Number(estacionSeleccionada.slice(planoActivoId.length + 1))
+      : null;
 
   const tocarEstacion = (numero: number) => {
     if (!planoActivoId) return;
@@ -124,15 +132,16 @@ export const MapaPlanoPanel: React.FC<MapaPlanoPanelProps> = ({
       const s = servidor.find((x) => x.numero === numero);
       if (s && !bloqueada) onVincular(planoActivoId, [s]);
     }
-    onSeleccionarEstacion(numero);
+    onSeleccionarEstacion(claveEnPlano(numero));
   };
 
   const tocarVacio = (pos: PuntoNormalizado) => {
     if (!planoActivoId || bloqueada) return;
     const siguiente = sinUbicar[0];
     if (siguiente !== undefined) {
-      onUbicar(siguiente, planoActivoId, pos, servidor);
-      onSeleccionarEstacion(siguiente);
+      const sinLugar = estaciones.find((e) => e.numero === siguiente && (!e.planoId || e.planoId === planoActivoId));
+      onUbicar(sinLugar ? claveEstacion(sinLugar) : claveEnPlano(siguiente), planoActivoId, pos, servidor);
+      onSeleccionarEstacion(claveEnPlano(siguiente));
       return;
     }
     setPosicionNueva(pos);
@@ -146,19 +155,19 @@ export const MapaPlanoPanel: React.FC<MapaPlanoPanelProps> = ({
       const s = servidor.find((x) => x.numero === numero);
       if (s) onVincular(planoActivoId, [s]);
     }
-    onUbicar(numero, planoActivoId, pos, servidor);
+    onUbicar(claveEnPlano(numero), planoActivoId, pos, servidor);
     mostrarAviso(`Estación ${numero} movida.`, { numero, planoId: planoActivoId, anterior: previo.posicion });
   };
 
   const deshacerMovimiento = () => {
     if (!deshacer) return;
-    onUbicar(deshacer.numero, deshacer.planoId, deshacer.anterior, servidor);
+    onUbicar(claveEstacion({ planoId: deshacer.planoId, numero: deshacer.numero }), deshacer.planoId, deshacer.anterior, servidor);
     mostrarAviso(`Estación ${deshacer.numero} vuelve a su lugar.`, null);
   };
 
   const crearEstacionNueva = (tipo: TipoDispositivoElegible) => {
     if (!planoActivoId || !posicionNueva) return;
-    const numero = siguienteNumeroLibre(estaciones, servidor);
+    const numero = siguienteNumeroLibre(estaciones, servidor, planoActivoId);
     if (numero === null) {
       mostrarAviso('El plano ya tiene 100 estaciones.', null);
       setPosicionNueva(null);
@@ -296,7 +305,7 @@ export const MapaPlanoPanel: React.FC<MapaPlanoPanelProps> = ({
             marco={marcoDelPlano(plano, datosPlano)}
             contorno={contornoDelPlano(plano)}
             marcadores={marcadores}
-            seleccionada={estacionSeleccionada}
+            seleccionada={numeroSeleccionado}
             soloLectura={bloqueada}
             onTocarEstacion={tocarEstacion}
             onTocarVacio={tocarVacio}

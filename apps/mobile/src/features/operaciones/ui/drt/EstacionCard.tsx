@@ -12,28 +12,28 @@ import { LEYENDA_TIPO_DISPOSITIVO, TIPOS_DISPOSITIVO } from '@gafer/contracts';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
 import { ChipGroup, Field, OpcionChip, SelectorFecha, StatusBadge, Icono, estiloFilaIcono } from '../../../../shared/ui';
-import { erroresPorCampoEstacion, esTrampa, tipoDispositivoEnPlanilla } from '../../model/estaciones-drt';
+import { claveEstacion, erroresPorCampoEstacion, esTrampa, tipoDispositivoEnPlanilla } from '../../model/estaciones-drt';
 import type { EstacionMapa } from '../../model/mapa-estaciones';
 import { CampoDecimal } from './CampoDecimal';
 
 /** Operaciones sobre una estación. El padre las entrega estables (no cambian entre renders). */
 export interface AccionesEstacion {
   cambiarDato: <K extends keyof ItemEstacionPlanilla>(
-    numero: number,
+    clave: string,
     campo: K,
     valor: ItemEstacionPlanilla[K],
   ) => void;
   /** Estado único de la estación: escribe estado, huboConsumo y porcentaje juntos. */
-  cambiarEstado: (numero: number, estado: EstadoEstacionPlanilla) => void;
-  cambiarPorcentaje: (numero: number, porcentaje: PorcentajeConsumo) => void;
-  cambiarGramosBase: (numero: number, gramos: number) => void;
-  cambiarEstadoFisico: (numero: number, estadoFisico: EstadoFisicoEstacion) => void;
-  cambiarConsumo: (numero: number, gramos: number) => void;
-  cambiarRepuesto: (numero: number, gramos: number) => void;
-  cambiarNota: (numero: number, texto: string) => void;
+  cambiarEstado: (clave: string, estado: EstadoEstacionPlanilla) => void;
+  cambiarPorcentaje: (clave: string, porcentaje: PorcentajeConsumo) => void;
+  cambiarGramosBase: (clave: string, gramos: number) => void;
+  cambiarEstadoFisico: (clave: string, estadoFisico: EstadoFisicoEstacion) => void;
+  cambiarConsumo: (clave: string, gramos: number) => void;
+  cambiarRepuesto: (clave: string, gramos: number) => void;
+  cambiarNota: (clave: string, texto: string) => void;
   cambiarPlano: (est: ItemEstacionPlanilla, planoId: string | undefined) => void;
   /** GAF-102: elige el tipo de dispositivo (cebo raticida o una de las trampas) y deja coherente `tipoEstacion`. */
-  cambiarTipoDispositivo: (numero: number, tipo: TipoDispositivoElegible) => void;
+  cambiarTipoDispositivo: (clave: string, tipo: TipoDispositivoElegible) => void;
 }
 
 export interface PlanoOpcion {
@@ -60,9 +60,10 @@ export interface EstacionCardProps {
   est: EstacionMapa;
   /** Cantidad de estaciones de la planilla (para "Estación 12 de 40"). */
   total: number;
-  anteriorNumero: number | null;
-  siguienteNumero: number | null;
-  onSeleccionar: (numero: number) => void;
+  /** Clave (plano y número) de la estación anterior y la siguiente dentro de su plano. */
+  anteriorClave: string | null;
+  siguienteClave: string | null;
+  onSeleccionar: (clave: string) => void;
   bloqueada: boolean;
   /** Primera visita (instalación): no se evalúa consumo. */
   esPrimera: boolean;
@@ -117,8 +118,8 @@ function etiquetaObservacion(est: ItemEstacionPlanilla): string {
 export const EstacionCard = React.memo(function EstacionCard({
   est,
   total,
-  anteriorNumero,
-  siguienteNumero,
+  anteriorClave,
+  siguienteClave,
   onSeleccionar,
   bloqueada,
   esPrimera,
@@ -131,6 +132,7 @@ export const EstacionCard = React.memo(function EstacionCard({
   ceboVisita,
 }: EstacionCardProps) {
   const n = est.numero;
+  const clave = claveEstacion(est);
   const opcionesPlano = useMemo<OpcionChip<string>[]>(
     () => planos.map((p) => ({ valor: p.id, etiqueta: p.nombre })),
     [planos],
@@ -175,7 +177,7 @@ export const EstacionCard = React.memo(function EstacionCard({
         <ChipGroup
           opciones={OPCIONES_TIPO_DISPOSITIVO}
           valor={tipoDispositivo}
-          onCambio={(tipo) => acciones.cambiarTipoDispositivo(n, tipo)}
+          onCambio={(tipo) => acciones.cambiarTipoDispositivo(clave, tipo)}
           accesibleEtiqueta="Tipo de dispositivo"
           testIDPrefix={`chip-estacion-dispositivo-${n}`}
           deshabilitado={bloqueada}
@@ -193,7 +195,7 @@ export const EstacionCard = React.memo(function EstacionCard({
             <ChipGroup
               opciones={trampa ? OPCIONES_ESTADO_TRAMPA : OPCIONES_ESTADO_CEBO}
               valor={est.estado}
-              onCambio={(estado) => acciones.cambiarEstado(n, estado)}
+              onCambio={(estado) => acciones.cambiarEstado(clave, estado)}
               accesibleEtiqueta="Estado de la estación"
               testIDPrefix="chip-estado-estacion"
               deshabilitado={bloqueada}
@@ -205,7 +207,7 @@ export const EstacionCard = React.memo(function EstacionCard({
                 <ChipGroup
                   opciones={OPCIONES_PORCENTAJE}
                   valor={String(est.porcentajeConsumo ?? 0) as PorcentajeTexto}
-                  onCambio={(p) => acciones.cambiarPorcentaje(n, Number(p) as PorcentajeConsumo)}
+                  onCambio={(p) => acciones.cambiarPorcentaje(clave, Number(p) as PorcentajeConsumo)}
                   accesibleEtiqueta="Porcentaje de consumo"
                   testIDPrefix={`chip-porcentaje-estacion-${n}`}
                   deshabilitado={bloqueada}
@@ -222,7 +224,7 @@ export const EstacionCard = React.memo(function EstacionCard({
                       vacioComo={0}
                       placeholder="Ej. 10"
                       placeholderTextColor={TOKENS.placeholder}
-                      onCambio={(g) => acciones.cambiarConsumo(n, g ?? 0)}
+                      onCambio={(g) => acciones.cambiarConsumo(clave, g ?? 0)}
                     />
                   </Field>
                 </View>
@@ -236,7 +238,7 @@ export const EstacionCard = React.memo(function EstacionCard({
                       vacioComo={0}
                       placeholder="Ej. 10"
                       placeholderTextColor={TOKENS.placeholder}
-                      onCambio={(g) => acciones.cambiarRepuesto(n, g ?? 0)}
+                      onCambio={(g) => acciones.cambiarRepuesto(clave, g ?? 0)}
                     />
                   </Field>
                 </View>
@@ -282,7 +284,7 @@ export const EstacionCard = React.memo(function EstacionCard({
             opciones={opcionesCebo as OpcionChip<TipoCeboDrt>[]}
             valor={est.tipoCebo as TipoCeboDrt | undefined}
             // En una trampa el atrayente es opcional: elegir de nuevo el mismo lo quita.
-            onCambio={(tc) => acciones.cambiarDato(n, 'tipoCebo', trampa && est.tipoCebo === tc ? undefined : tc)}
+            onCambio={(tc) => acciones.cambiarDato(clave, 'tipoCebo', trampa && est.tipoCebo === tc ? undefined : tc)}
             accesibleEtiqueta={trampa ? 'Atrayente de la trampa' : 'Formulación de cebo'}
             testIDPrefix={`chip-cebo-estacion-${n}`}
             deshabilitado={bloqueada}
@@ -301,7 +303,7 @@ export const EstacionCard = React.memo(function EstacionCard({
                     vacioComo={0}
                     placeholder="Ej. 20"
                     placeholderTextColor={TOKENS.placeholder}
-                    onCambio={(g) => acciones.cambiarGramosBase(n, g ?? 0)}
+                    onCambio={(g) => acciones.cambiarGramosBase(clave, g ?? 0)}
                   />
                 </Field>
               </View>
@@ -314,7 +316,7 @@ export const EstacionCard = React.memo(function EstacionCard({
                     value={est.lote || ''}
                     placeholder="Ej. L-2026-01"
                     placeholderTextColor={TOKENS.placeholder}
-                    onChangeText={(t) => acciones.cambiarDato(n, 'lote', t)}
+                    onChangeText={(t) => acciones.cambiarDato(clave, 'lote', t)}
                   />
                 </Field>
               </View>
@@ -326,8 +328,8 @@ export const EstacionCard = React.memo(function EstacionCard({
               error={erroresCampos.vencimiento}
               mostrarHoy={false}
               deshabilitado={bloqueada}
-              onCambio={(f) => acciones.cambiarDato(n, 'vencimiento', f)}
-              onQuitar={() => acciones.cambiarDato(n, 'vencimiento', undefined)}
+              onCambio={(f) => acciones.cambiarDato(clave, 'vencimiento', f)}
+              onQuitar={() => acciones.cambiarDato(clave, 'vencimiento', undefined)}
             />
           </View>
         )}
@@ -351,7 +353,7 @@ export const EstacionCard = React.memo(function EstacionCard({
         <ChipGroup
           opciones={OPCIONES_ESTADO_FISICO}
           valor={est.estadoFisico}
-          onCambio={(ef) => acciones.cambiarEstadoFisico(n, ef)}
+          onCambio={(ef) => acciones.cambiarEstadoFisico(clave, ef)}
           accesibleEtiqueta="Estado físico de la estación"
           testIDPrefix={`chip-estado-fisico-estacion-${n}`}
           deshabilitado={bloqueada}
@@ -383,7 +385,7 @@ export const EstacionCard = React.memo(function EstacionCard({
       <Pressable
         testID={`toggle-estacion-retirada-${n}`}
         disabled={bloqueada}
-        onPress={() => acciones.cambiarDato(n, 'retirada', !est.retirada)}
+        onPress={() => acciones.cambiarDato(clave, 'retirada', !est.retirada)}
         accessibilityRole="checkbox"
         accessibilityLabel="Estación retirada en esta visita"
         accessibilityState={{ checked: !!est.retirada, disabled: bloqueada }}
@@ -411,7 +413,7 @@ export const EstacionCard = React.memo(function EstacionCard({
             value={est.observaciones || ''}
             placeholder="Ej. Tapa rota por golpe de montacargas"
             placeholderTextColor={TOKENS.placeholder}
-            onChangeText={(t) => acciones.cambiarNota(n, t)}
+            onChangeText={(t) => acciones.cambiarNota(clave, t)}
           />
         </Field>
       ) : null}
@@ -419,15 +421,15 @@ export const EstacionCard = React.memo(function EstacionCard({
       <View style={styles.navegacion}>
         <Pressable
           testID="boton-estacion-anterior"
-          disabled={anteriorNumero === null}
-          onPress={() => (anteriorNumero !== null ? onSeleccionar(anteriorNumero) : undefined)}
+          disabled={anteriorClave === null}
+          onPress={() => (anteriorClave !== null ? onSeleccionar(anteriorClave) : undefined)}
           accessibilityRole="button"
           accessibilityLabel="Estación anterior"
-          accessibilityState={{ disabled: anteriorNumero === null }}
+          accessibilityState={{ disabled: anteriorClave === null }}
           style={({ pressed }) => [
             styles.botonNav,
             pressed ? styles.presionado : null,
-            anteriorNumero === null ? styles.bloqueado : null,
+            anteriorClave === null ? styles.bloqueado : null,
           ]}
         >
           <View style={estiloFilaIcono}>
@@ -437,15 +439,15 @@ export const EstacionCard = React.memo(function EstacionCard({
         </Pressable>
         <Pressable
           testID="boton-estacion-siguiente"
-          disabled={siguienteNumero === null}
-          onPress={() => (siguienteNumero !== null ? onSeleccionar(siguienteNumero) : undefined)}
+          disabled={siguienteClave === null}
+          onPress={() => (siguienteClave !== null ? onSeleccionar(siguienteClave) : undefined)}
           accessibilityRole="button"
           accessibilityLabel="Estación siguiente"
-          accessibilityState={{ disabled: siguienteNumero === null }}
+          accessibilityState={{ disabled: siguienteClave === null }}
           style={({ pressed }) => [
             styles.botonNav,
             pressed ? styles.presionado : null,
-            siguienteNumero === null ? styles.bloqueado : null,
+            siguienteClave === null ? styles.bloqueado : null,
           ]}
         >
           <View style={estiloFilaIcono}>

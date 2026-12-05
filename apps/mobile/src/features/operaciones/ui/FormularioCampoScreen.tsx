@@ -40,7 +40,7 @@ import {
   validarCierre,
   validarCamposCierre,
 } from '../model/formulario-campo';
-import { calcularFaltantes } from '../model/acta-faltantes';
+import { calcularFaltantes, claveEstacionDeFaltante } from '../model/acta-faltantes';
 import { conCamposMapa } from '../model/estaciones-drt';
 import { sincronizarActaConFormulario } from '../model/acta-prellenado';
 import {
@@ -995,9 +995,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     const pasoDestino = pasos[siguientePasoFaltante - 1];
     if (pasoDestino?.clave === 'drt_estaciones') {
       const faltanteEst = faltantesDrt.find((f) => f.campo.startsWith('estacion.'));
-      const matchEstacion = faltanteEst ? /^estacion\.(\d+)$/.exec(faltanteEst.campo) : null;
-      if (matchEstacion) {
-        estacionesUi.seleccionarEstacion(Number(matchEstacion[1]));
+      const claveFaltante = faltanteEst ? claveEstacionDeFaltante(faltanteEst.campo) : undefined;
+      if (claveFaltante !== undefined) {
+        estacionesUi.seleccionarEstacion(claveFaltante);
       }
     }
   };
@@ -1032,9 +1032,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       if (primerPaso) {
         irAlPaso(primerPaso.numero);
         if (primerPaso.clave === 'drt_estaciones' && primerFaltanteDrt) {
-          const matchEstacion = /^estacion\.(\d+)$/.exec(primerFaltanteDrt.campo);
-          if (matchEstacion) {
-            estacionesUi.seleccionarEstacion(Number(matchEstacion[1]));
+          const claveFaltante = claveEstacionDeFaltante(primerFaltanteDrt.campo);
+          if (claveFaltante !== undefined) {
+            estacionesUi.seleccionarEstacion(claveFaltante);
           }
         }
       }

@@ -1,5 +1,6 @@
 import { estadoVisitaDe } from '@gafer/contracts';
 import type { EstadoVisitaEstacion, InspeccionRegistrada, ItemEstacionPlanilla } from '@gafer/contracts';
+import { claveEstacion } from './estaciones-drt';
 import type { EstacionServidor } from './mapa-estaciones';
 
 /** Ancho (dp) desde el cual el recorrido usa dos columnas: plano a la izquierda y panel fijo a la derecha. */
@@ -35,17 +36,45 @@ export function contarRevisadas(estaciones: readonly ItemEstacionPlanilla[]): { 
 }
 
 /**
- * Siguiente estación sin revisar, por número, después de `desde` y volviendo al principio si hace falta. Nunca
- * devuelve `desde`: si es la única pendiente (o no queda ninguna) responde null.
+ * Siguiente estación sin revisar (su clave), recorriendo el plano de `desde` por número. Al llegar al final del
+ * plano pasa al siguiente plano con pendientes (en el orden de `ordenPlanos`; las estaciones sin plano van al final)
+ * y, si ya no queda ninguno, vuelve al principio del plano actual. Nunca devuelve `desde`: si es la única pendiente
+ * (o no queda ninguna) responde null. Sin `desde` empieza por el primer plano con pendientes.
+ * `planoActivo` (el plano que el técnico tiene a la vista; '' = sin plano): si `desde` es de otro plano, el recorrido
+ * parte del plano activo, para que coincida con el "Faltan N" que se muestra.
  */
-export function siguientePendiente(estaciones: readonly ItemEstacionPlanilla[], desde: number | null): number | null {
-  const pendientes = estaciones
-    .filter((e) => !e.retirada && !estacionRevisada(e) && e.numero !== desde)
-    .map((e) => e.numero)
-    .sort((a, b) => a - b);
+export function siguientePendiente(
+  estaciones: readonly ItemEstacionPlanilla[],
+  desde: string | null,
+  ordenPlanos: readonly string[] = [],
+  planoActivo?: string,
+): string | null {
+  const pendientes = estaciones.filter((e) => !e.retirada && !estacionRevisada(e) && claveEstacion(e) !== desde);
   if (pendientes.length === 0) return null;
-  if (desde === null) return pendientes[0];
-  return pendientes.find((n) => n > desde) ?? pendientes[0];
+  const planoDe = (e: ItemEstacionPlanilla) => e.planoId ?? '';
+  let grupos = [...new Set([...ordenPlanos, ...estaciones.map(planoDe)])].filter((g) => g !== '');
+  if (estaciones.some((e) => planoDe(e) === '')) grupos.push('');
+  const deEn = (grupo: string) => pendientes.filter((e) => planoDe(e) === grupo).sort((a, b) => a.numero - b.numero);
+  const real = desde === null ? undefined : estaciones.find((e) => claveEstacion(e) === desde);
+  const actual = real && (planoActivo === undefined || planoDe(real) === planoActivo) ? real : undefined;
+  if (!actual) {
+    if (planoActivo !== undefined && grupos.includes(planoActivo)) grupos = [planoActivo, ...grupos.filter((g) => g !== planoActivo)];
+    for (const g of grupos) {
+      const lista = deEn(g);
+      if (lista.length > 0) return claveEstacion(lista[0]);
+    }
+    return null;
+  }
+  const grupoActual = planoDe(actual);
+  const despues = deEn(grupoActual).find((e) => e.numero > actual.numero);
+  if (despues) return claveEstacion(despues);
+  const i = grupos.indexOf(grupoActual);
+  for (let k = 1; k < grupos.length; k++) {
+    const lista = deEn(grupos[(i + k) % grupos.length]);
+    if (lista.length > 0) return claveEstacion(lista[0]);
+  }
+  const inicio = deEn(grupoActual)[0];
+  return inicio ? claveEstacion(inicio) : null;
 }
 
 export interface EntradaHistorial {
@@ -87,13 +116,15 @@ export function historialReciente(
 
 /**
  * Monitoreo: estaciones del plano en el servidor que la visita aún no tiene y se pueden dibujar (con lugar). Se
- * comparan solo por número: la planilla es una sola y su numeración no se repite entre planos. Es idempotente: tras
- * vincularlas dejan de figurar aquí, y una estación retirada del borrador sigue en él, así que no vuelve a aparecer.
+ * comparan por plano y número: la numeración es por plano, así que el 2 de Planta y el 2 de Almacén son distintas.
+ * Es idempotente: tras vincularlas dejan de figurar aquí, y una estación retirada del borrador sigue en él, así que
+ * no vuelve a aparecer.
  */
 export function estacionesParaVincular(
   borrador: readonly ItemEstacionPlanilla[],
   servidor: readonly EstacionServidor[],
+  planoId: string,
 ): EstacionServidor[] {
-  const usados = new Set(borrador.map((e) => e.numero));
+  const usados = new Set(borrador.filter((e) => e.planoId === planoId).map((e) => e.numero));
   return servidor.filter((s) => s.posicion !== null && !usados.has(s.numero));
 }

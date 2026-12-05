@@ -32,7 +32,7 @@ import { useAuthStore } from '../../auth/model/use-auth-store';
 import { useBorradorStore } from '../model/use-borrador-store';
 import { Button, AlertBanner, ScreenHeader, SelectorFecha, SelectorHora } from '../../../shared/ui';
 import { CampoDecimal } from './drt/CampoDecimal';
-import { calcularFaltantes, type Faltante } from '../model/acta-faltantes';
+import { calcularFaltantes, claveEstacionDeFaltante, type Faltante } from '../model/acta-faltantes';
 import { prellenarActaDesdeFormulario } from '../model/acta-prellenado';
 import { ProgresoPasos } from './pasos/ProgresoPasos';
 import {
@@ -600,8 +600,8 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
 
   const irAFaltante = (f: Faltante, destino: number) => {
     irAlPaso(destino);
-    const estacion = /^estacion\.(\d+)$/.exec(f.campo);
-    if (estacion) estacionesUi.seleccionarEstacion(Number(estacion[1]));
+    const clave = claveEstacionDeFaltante(f.campo);
+    if (clave !== undefined) estacionesUi.seleccionarEstacion(clave);
   };
 
   /** "Ir al siguiente": el próximo paso (hacia delante, dando la vuelta) que tiene datos pendientes. */

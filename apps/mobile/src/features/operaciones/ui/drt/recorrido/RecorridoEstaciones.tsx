@@ -3,6 +3,7 @@ import { Alert, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { EstadoEstacionPlanilla, ItemEstacionPlanilla, TipoDispositivoElegible } from '@gafer/contracts';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import type { OrigenImagenPlano } from '../../../model/captura-plano';
+import { claveEstacion } from '../../../model/estaciones-drt';
 import {
   construirMarcadores,
   siguienteNumeroLibre,
@@ -40,7 +41,7 @@ export interface MapaRecorridoDeps {
   errorPlano: string | null;
   onCargarDatos: (plano: PlanoMapa) => void;
   onCrearPlano: (nombre: string, origen: OrigenImagenPlano) => Promise<PlanoMapa | null>;
-  onUbicar: (numero: number, planoId: string, posicion: PuntoNormalizado, servidor: readonly EstacionServidor[]) => void;
+  onUbicar: (clave: string, planoId: string, posicion: PuntoNormalizado, servidor: readonly EstacionServidor[]) => void;
   onCrearEstacion: (datos: {
     numero: number;
     tipoDispositivo: TipoDispositivoElegible;
@@ -58,9 +59,11 @@ export interface RecorridoEstacionesProps {
   primeraVisita: boolean;
   estaciones: readonly ItemEstacionPlanilla[];
   bloqueada: boolean;
-  estacionSeleccionada: number | null;
-  vecinas: { anterior: number | null; siguiente: number | null };
-  faltantesPorEstacion: ReadonlyMap<number, number>;
+  /** Clave (plano y número) de la estación elegida: la numeración es por plano. */
+  estacionSeleccionada: string | null;
+  /** Claves de la estación anterior y la siguiente dentro de su plano. */
+  vecinas: { anterior: string | null; siguiente: string | null };
+  faltantesPorEstacion: ReadonlyMap<string, number>;
   mensajesEstacionActiva: readonly string[];
   mapa?: MapaRecorridoDeps;
   accionesEstacion: AccionesEstacion;
@@ -73,7 +76,7 @@ export interface RecorridoEstacionesProps {
     onUsarVisita: (numero: number) => void;
   };
   /** Elige la estación (sin desplazar el formulario). */
-  onSeleccionarEstacion: (numero: number) => void;
+  onSeleccionarEstacion: (clave: string) => void;
   /** Celular, Inspeccionar: tocar un vacío del plano deja el recorrido sin estación elegida (el plano toma todo el alto). */
   onDeseleccionarEstacion?: () => void;
   /** Sin pendientes, "Continuar a Resultados" avanza al paso siguiente del formulario. */
@@ -81,10 +84,12 @@ export interface RecorridoEstacionesProps {
   /** Agrega la siguiente estación sin ubicarla (vista Lista). */
   onAgregarEstacion: () => void;
   /** Quita una estación de esta visita (retirada si ya existe en el servidor; descartada si solo era del borrador). */
-  onRetirarEstacion: (numero: number, existeEnServidor: boolean) => void;
+  onRetirarEstacion: (clave: string, existeEnServidor: boolean) => void;
 }
 
-type Deshacer = { tipo: 'mover'; numero: number; planoId: string; anterior: PuntoNormalizado } | { tipo: 'crear'; numero: number };
+type Deshacer =
+  | { tipo: 'mover'; numero: number; planoId: string; anterior: PuntoNormalizado }
+  | { tipo: 'crear'; numero: number; planoId: string };
 
 /**
  * Recorrido de estaciones (paso 3 del DRT): el mapa es la pantalla. Celular vertical: plano arriba (~55 %) y panel de
@@ -131,7 +136,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const nonceRef = useRef(0);
 
   const estActiva = useMemo(
-    () => (estaciones.find((e) => e.numero === estacionSeleccionada) as EstacionMapa | undefined) ?? null,
+    () => (estaciones.find((e) => claveEstacion(e) === estacionSeleccionada) as EstacionMapa | undefined) ?? null,
     [estaciones, estacionSeleccionada],
   );
   const plano = planosMapa.find((p) => p.id === planoElegido) ?? planosMapa.find((p) => p.id === estActiva?.planoId) ?? planosMapa[0];
@@ -159,7 +164,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   // Monitoreo: las estaciones del plano en el servidor se suman solas a la visita (sin botón). Idempotente: una vez
   // vinculadas figuran en el borrador y dejan de ser candidatas. En una Instalación no se traen: se instalan nuevas.
   const aVincular = useMemo(
-    () => (!mapa || !planoId || bloqueada || primeraVisita || !datosPlano ? SIN_ESTACIONES : estacionesParaVincular(estaciones, servidor)),
+    () => (!mapa || !planoId || bloqueada || primeraVisita || !datosPlano ? SIN_ESTACIONES : estacionesParaVincular(estaciones, servidor, planoId)),
     [mapa, planoId, bloqueada, primeraVisita, datosPlano, estaciones, servidor],
   );
   const firmaVincular = aVincular.map((s) => s.numero).join(',');
@@ -191,10 +196,12 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     return porPlano;
   }, [estaciones, planosMapa]);
 
-  const pendientes = useMemo(
-    () => estaciones.filter((e) => !e.retirada && !estacionRevisada(e) && e.numero !== estacionSeleccionada).length,
-    [estaciones, estacionSeleccionada],
-  );
+  // "Faltan N" cuenta las del plano activo; las de otros planos (o sin plano) se avisan aparte para poder saltar a ellas.
+  const { pendientes, pendientesOtros } = useMemo(() => {
+    const faltan = estaciones.filter((e) => !e.retirada && !estacionRevisada(e) && claveEstacion(e) !== estacionSeleccionada);
+    const delPlano = faltan.filter((e) => !hayPlanos || e.planoId === planoId).length;
+    return { pendientes: delPlano, pendientesOtros: faltan.length - delPlano };
+  }, [estaciones, estacionSeleccionada, hayPlanos, planoId]);
   const actualPendiente = estActiva ? !estActiva.retirada && !estacionRevisada(estActiva) : false;
 
   const mostrarAviso = useCallback((texto: string, deshacer: Deshacer | null) => {
@@ -207,26 +214,30 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     }, DURACION_AVISO_MS);
   }, []);
 
-  /** Elige la estación, abre su plano y centra el mapa en ella. */
+  /** Elige la estación (por su clave), abre su plano y centra el mapa en ella. */
   const seleccionar = useCallback(
-    (numero: number) => {
-      const est = vivo.current.estaciones.find((e) => e.numero === numero) as EstacionMapa | undefined;
+    (clave: string) => {
+      const est = vivo.current.estaciones.find((e) => claveEstacion(e) === clave) as EstacionMapa | undefined;
       if (est?.planoId) setPlanoElegido(est.planoId);
-      onSeleccionarEstacion(numero);
-      nonceRef.current += 1;
-      setEnfocar({ numero, nonce: nonceRef.current });
+      onSeleccionarEstacion(clave);
+      if (est) {
+        nonceRef.current += 1;
+        setEnfocar({ numero: est.numero, nonce: nonceRef.current });
+      }
     },
     [onSeleccionarEstacion],
   );
 
+  /** Toque en un marcador del plano activo: el número solo identifica la estación dentro de ese plano. */
   const tocarEstacion = useCallback(
     (numero: number) => {
       const v = vivo.current;
-      if (v.planoId && v.mapa && !v.bloqueada && !v.estaciones.some((e) => e.numero === numero)) {
+      const clave = claveEstacion({ planoId: v.planoId, numero });
+      if (v.planoId && v.mapa && !v.bloqueada && !v.estaciones.some((e) => claveEstacion(e) === clave)) {
         const s = v.servidor.find((x) => x.numero === numero);
         if (s) v.mapa.onVincular(v.planoId, [s]);
       }
-      seleccionar(numero);
+      seleccionar(clave);
     },
     [seleccionar],
   );
@@ -241,13 +252,17 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       }
       if (v.modo !== 'editar' || v.bloqueada || !v.planoId || !v.mapa) return;
       const activa = v.estActiva;
-      if (activa && construirMarcadores(v.planoId, v.estaciones as readonly EstacionMapa[], v.servidor).sinUbicar.includes(activa.numero)) {
+      if (
+        activa &&
+        (!activa.planoId || activa.planoId === v.planoId) &&
+        construirMarcadores(v.planoId, v.estaciones as readonly EstacionMapa[], v.servidor).sinUbicar.includes(activa.numero)
+      ) {
         // La estación elegida todavía no tiene lugar: este toque se lo da.
-        v.mapa.onUbicar(activa.numero, v.planoId, pos, v.servidor);
+        v.mapa.onUbicar(claveEstacion(activa), v.planoId, pos, v.servidor);
         mostrarAviso(`Estación ${activa.numero} ubicada.`, null);
         return;
       }
-      const numero = siguienteNumeroLibre(v.estaciones as readonly EstacionMapa[], v.servidor);
+      const numero = siguienteNumeroLibre(v.estaciones as readonly EstacionMapa[], v.servidor, v.planoId);
       if (numero === null) {
         mostrarAviso('El plano ya tiene 100 estaciones.', null);
         return;
@@ -261,7 +276,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         estadoFisico: 'BUENAS_CONDICIONES',
         seleccionar: v.tablet,
       });
-      mostrarAviso(`Estación ${numero} creada.`, { tipo: 'crear', numero });
+      mostrarAviso(`Estación ${numero} creada.`, { tipo: 'crear', numero, planoId: v.planoId });
     },
     [mostrarAviso],
   );
@@ -272,11 +287,12 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       if (v.modo !== 'editar' || v.bloqueada || !v.planoId || !v.mapa) return;
       const previo = construirMarcadores(v.planoId, v.estaciones as readonly EstacionMapa[], v.servidor).marcadores.find((m) => m.numero === numero);
       if (!previo) return;
-      if (!v.estaciones.some((e) => e.numero === numero)) {
+      const clave = claveEstacion({ planoId: v.planoId, numero });
+      if (!v.estaciones.some((e) => claveEstacion(e) === clave)) {
         const s = v.servidor.find((x) => x.numero === numero);
         if (s) v.mapa.onVincular(v.planoId, [s]);
       }
-      v.mapa.onUbicar(numero, v.planoId, pos, v.servidor);
+      v.mapa.onUbicar(clave, v.planoId, pos, v.servidor);
       mostrarAviso(`Estación ${numero} movida.`, { tipo: 'mover', numero, planoId: v.planoId, anterior: previo.posicion });
     },
     [mostrarAviso],
@@ -295,8 +311,9 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
           onPress: () => {
             const actual = vivo.current;
             const s = actual.servidor.find((x) => x.numero === numero);
-            if (!actual.estaciones.some((e) => e.numero === numero) && s) actual.mapa?.onVincular(planoActual, [s]);
-            onRetirarEstacion(numero, Boolean(s));
+            const clave = claveEstacion({ planoId: planoActual, numero });
+            if (!actual.estaciones.some((e) => claveEstacion(e) === clave) && s) actual.mapa?.onVincular(planoActual, [s]);
+            onRetirarEstacion(clave, Boolean(s));
             mostrarAviso(`Estación ${numero} retirada.`, null);
           },
         },
@@ -310,34 +327,60 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     const v = vivo.current;
     if (!d) return;
     if (d.tipo === 'mover') {
-      v.mapa?.onUbicar(d.numero, d.planoId, d.anterior, v.servidor);
+      v.mapa?.onUbicar(claveEstacion({ planoId: d.planoId, numero: d.numero }), d.planoId, d.anterior, v.servidor);
       mostrarAviso(`Estación ${d.numero} vuelve a su lugar.`, null);
     } else {
-      onRetirarEstacion(d.numero, false);
+      onRetirarEstacion(claveEstacion({ planoId: d.planoId, numero: d.numero }), false);
       mostrarAviso(`Estación ${d.numero} quitada.`, null);
     }
   }, [mostrarAviso, onRetirarEstacion]);
 
-  /** Registra el estado con un toque; "Sin actividad" (lo más común) además avanza a la siguiente pendiente. */
-  const registrarEstado = useCallback(
-    (numero: number, estado: EstadoEstacionPlanilla) => {
+  /**
+   * Siguiente estación pendiente: recorre el plano activo; al terminarlo pasa al siguiente plano con pendientes
+   * (cambia el plano y lo avisa) y, si no hay más, vuelve al principio del plano.
+   */
+  const buscarSiguientePendiente = useCallback((desde: string | null): string | null => {
+    const v = vivo.current;
+    return siguientePendiente(v.estaciones, desde, (v.mapa?.planos ?? []).map((p) => p.id), v.planoId ?? '');
+  }, []);
+
+  const irAPendiente = useCallback(
+    (clave: string) => {
       const v = vivo.current;
-      const est = v.estaciones.find((e) => e.numero === numero);
-      v.accionesEstacion.cambiarEstado(numero, estado);
-      // El estado físico es Bueno por defecto: registrar la estación lo deja anotado sin otro toque.
-      if (est && est.estadoFisico === undefined) v.accionesEstacion.cambiarEstadoFisico(numero, 'BUENAS_CONDICIONES');
-      if (estado === 'SIN_ACTIVIDAD') {
-        const siguiente = siguientePendiente(v.estaciones, numero);
-        if (siguiente !== null) seleccionar(siguiente);
+      const destino = v.estaciones.find((e) => claveEstacion(e) === clave);
+      seleccionar(clave);
+      if (!destino || !v.mapa || v.mapa.planos.length === 0) return;
+      // Saltar a otro plano no puede pasar en silencio: el mismo número existe en cada plano.
+      if (destino.planoId && destino.planoId !== v.planoId) {
+        const nombre = v.mapa.planos.find((p) => p.id === destino.planoId)?.nombre;
+        mostrarAviso(`Pasó al plano ${nombre ?? 'siguiente'}: estación ${destino.numero}.`, null);
+      } else if (!destino.planoId && v.planoId) {
+        mostrarAviso(`Pasó a las estaciones sin plano asignado: estación ${destino.numero}.`, null);
       }
     },
-    [seleccionar],
+    [mostrarAviso, seleccionar],
+  );
+
+  /** Registra el estado con un toque; "Sin actividad" (lo más común) además avanza a la siguiente pendiente. */
+  const registrarEstado = useCallback(
+    (clave: string, estado: EstadoEstacionPlanilla) => {
+      const v = vivo.current;
+      const est = v.estaciones.find((e) => claveEstacion(e) === clave);
+      v.accionesEstacion.cambiarEstado(clave, estado);
+      // El estado físico es Bueno por defecto: registrar la estación lo deja anotado sin otro toque.
+      if (est && est.estadoFisico === undefined) v.accionesEstacion.cambiarEstadoFisico(clave, 'BUENAS_CONDICIONES');
+      if (estado === 'SIN_ACTIVIDAD') {
+        const siguiente = buscarSiguientePendiente(clave);
+        if (siguiente !== null) irAPendiente(siguiente);
+      }
+    },
+    [buscarSiguientePendiente, irAPendiente],
   );
 
   const irAlSiguientePendiente = useCallback(() => {
-    const siguiente = siguientePendiente(vivo.current.estaciones, estacionSeleccionada);
-    if (siguiente !== null) seleccionar(siguiente);
-  }, [estacionSeleccionada, seleccionar]);
+    const siguiente = buscarSiguientePendiente(estacionSeleccionada);
+    if (siguiente !== null) irAPendiente(siguiente);
+  }, [buscarSiguientePendiente, estacionSeleccionada, irAPendiente]);
 
   // Cambiar de planta no cambia la vista: desde la Lista se sigue en la Lista con la otra planta.
   const cambiarPlano = useCallback((id: string) => {
@@ -394,18 +437,24 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     [ceboVisita?.resumen, ceboVisita?.propias, ceboVisita?.onMarcarPropio, ceboVisita?.onUsarVisita, estActiva],
   );
 
+  // El historial sale de las estaciones del plano de la estación (plano + número), no del plano que se esté mirando.
+  const servidorDeActiva = estActiva?.planoId ? mapa?.datos[estActiva.planoId]?.estaciones : undefined;
   const historial = useMemo(
-    () => historialReciente(estActiva ? servidor.find((s) => s.numero === estActiva.numero)?.historial : undefined),
-    [estActiva, servidor],
+    () => historialReciente(estActiva ? servidorDeActiva?.find((s) => s.numero === estActiva.numero)?.historial : undefined),
+    [estActiva, servidorDeActiva],
   );
 
-  const sinUbicarEnPlano = Boolean(vista === 'plano' && estActiva && sinUbicar.includes(estActiva.numero));
+  const sinUbicarEnPlano = Boolean(
+    vista === 'plano' && estActiva && (!estActiva.planoId || estActiva.planoId === planoId) && sinUbicar.includes(estActiva.numero),
+  );
+  // Número de la estación que nacería al tocar: se cuenta dentro del plano activo (o entre las sin plano).
+  const numeroNuevo = siguienteNumeroLibre(estaciones as readonly EstacionMapa[], servidor, planoId);
 
   let ayuda: string | null = null;
   if (modo === 'editar') {
     ayuda = sinUbicarEnPlano && estActiva
       ? `Toque para ubicar la estación ${estActiva.numero}`
-      : `Toque para crear la estación ${siguienteNumeroLibre(estaciones as readonly EstacionMapa[], servidor) ?? ''} · arrastre para mover · mantenga pulsado para retirar`;
+      : `Toque para crear la estación ${numeroNuevo ?? ''} · arrastre para mover · mantenga pulsado para retirar`;
   }
 
   const cuerpoMapa =
@@ -416,7 +465,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         cargandoDatos={mapa?.cargandoDatos ?? false}
         errorPlano={mapa?.errorPlano ?? null}
         marcadores={marcadores}
-        seleccionada={estacionSeleccionada}
+        seleccionada={estActiva && estActiva.planoId === planoId ? estActiva.numero : null}
         modo={modo === 'editar' ? 'editar' : 'inspeccionar'}
         soloLectura={bloqueada}
         enfocar={enfocar}
@@ -437,7 +486,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         sinPlano={sinPlanoAsignado}
         seleccionada={estacionSeleccionada}
         bloqueada={bloqueada}
-        siguienteNumero={siguienteNumeroLibre(estaciones as readonly EstacionMapa[], servidor)}
+        siguienteNumero={numeroNuevo}
         agregaEnPlano={hayPlanos}
         onSeleccionar={seleccionar}
         onAgregar={agregarDesdeLista}
@@ -462,14 +511,17 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const estiloMapa = panelOculto || franja ? estilos.zonaMapaLlena : ampliada ? estilos.zonaMapaFranja : listaConPanel ? estilos.zonaListaChica : estilos.zonaMapa;
   const estiloPanel = franja ? estilos.zonaFranja : ampliada ? estilos.zonaPanelAmplia : listaConPanel ? estilos.zonaPanelGrande : estilos.zonaPanel;
 
+  // "n de total": el total es el de las estaciones del plano de la elegida (la numeración es por plano).
+  const totalDelPlano = estActiva ? estaciones.filter((e) => (e.planoId ?? '') === (estActiva.planoId ?? '')).length : estaciones.length;
+
   const panel = (
     <PanelEstacion
       est={estActiva}
-      total={estaciones.length}
+      total={totalDelPlano}
       vecinas={vecinas}
       bloqueada={bloqueada}
       esPrimera={primeraVisita || Boolean(estActiva?.esInstalacion)}
-      faltantes={estActiva ? (faltantesPorEstacion.get(estActiva.numero) ?? 0) : 0}
+      faltantes={estActiva ? (faltantesPorEstacion.get(claveEstacion(estActiva)) ?? 0) : 0}
       mensajes={mensajesEstacionActiva}
       opcionesCebo={OPCIONES_CEBO}
       acciones={accionesEstacion}
@@ -477,10 +529,12 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       historial={historial}
       sinUbicarEnPlano={sinUbicarEnPlano}
       pendientes={pendientes}
+      pendientesOtros={pendientesOtros}
       actualPendiente={actualPendiente}
       franja={franja}
       ampliada={ampliada}
       onAlternarAmpliada={puedeAmpliar ? alternarAmpliada : undefined}
+      onCerrar={!tablet && onDeseleccionarEstacion ? onDeseleccionarEstacion : undefined}
       textoVacio={
         vista === 'plano'
           ? 'Aún no hay estaciones. Pase a «Editar plano» y toque el plano para crear la primera.'

@@ -15,6 +15,14 @@ import {
 import type { EstacionMapa } from './mapa-estaciones';
 
 /**
+ * Identidad de una estación en la visita: la numeración es por plano, así que (plano, número) la distingue.
+ * Las estaciones sin plano comparten la clave `#N` entre sí.
+ */
+export function claveEstacion(est: { planoId?: string | null; numero: number }): string {
+  return `${est.planoId ?? ''}#${est.numero}`;
+}
+
+/**
  * Porcentajes de consumo de cebo válidos en pasos de 25 (§5.1, GAF-35).
  */
 export const PORCENTAJES_CONSUMO: readonly PorcentajeConsumo[] = [0, 25, 50, 75, 100];

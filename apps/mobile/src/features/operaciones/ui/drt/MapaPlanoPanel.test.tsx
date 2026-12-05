@@ -13,7 +13,7 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('../../../../shared/ui/selector-sistema', () => ({ abrirSelectorSistema: vi.fn(() => true) }));
 
-import { crearEstacionDrt } from '../../model/estaciones-drt';
+import { claveEstacion, crearEstacionDrt } from '../../model/estaciones-drt';
 import { construirEstacionesServidor, type EstacionMapa } from '../../model/mapa-estaciones';
 import type { DatosPlanoMapa, PlanoMapa } from '../../model/mapa-murino.service';
 import { TEXTO_PLANO_PENDIENTE, TEXTO_PLANO_RECHAZADO, TEXTO_PLANO_VACIO } from './MapaPlanoPanel';
@@ -57,6 +57,9 @@ const planoServidor: PlanoMapa = {
 };
 const datos: Record<string, DatosPlanoMapa> = { [PLANO]: { imagenUri: 'file:///planos/a.jpg', estaciones: servidor, desactualizado: false } };
 
+/** Clave (plano y número) de una estación del plano de prueba. */
+const clave = (numero: number) => claveEstacion({ planoId: PLANO, numero });
+
 function props(extra: Partial<PasoEstacionesDrtProps> = {}, estaciones: EstacionMapa[] = []) {
   const mapa = {
     planos: [planoServidor],
@@ -73,7 +76,7 @@ function props(extra: Partial<PasoEstacionesDrtProps> = {}, estaciones: Estacion
     primeraVisita: false,
     estaciones,
     bloqueada: false,
-    estacionSeleccionada: estaciones[0]?.numero ?? null,
+    estacionSeleccionada: estaciones[0] ? claveEstacion(estaciones[0]) : null,
     estacionActiva: estaciones[0] ?? null,
     vecinas: { anterior: null, siguiente: null },
     faltantesPorEstacion: new Map(),
@@ -98,6 +101,7 @@ function props(extra: Partial<PasoEstacionesDrtProps> = {}, estaciones: Estacion
 
 const estacion = (numero: number): EstacionMapa => ({
   ...crearEstacionDrt(numero, { tipoCebo: 'BLOQUE_10G', cantidadGramos: 20, lote: 'L', vencimiento: '2027-01-01', estadoFisico: 'BUENAS_CONDICIONES' }),
+  planoId: PLANO,
 });
 
 /** Visor de 400x380: la imagen 1000x500 queda en x 0, y 90, 400x200. */
@@ -164,7 +168,7 @@ describe('Vista Plano del paso de estaciones (Mapa Murino)', () => {
     expect(testRuntime.getByTestId('estacion-card-1')).toBeDefined();
 
     tocar(80, 150); // estación 1: (0.2, 0.3) -> (80, 90 + 60)
-    expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(1);
+    expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(clave(1));
     expect(p.mapa!.onVincular).not.toHaveBeenCalled();
     expect(p.mapa!.onUbicar).not.toHaveBeenCalled();
   });
@@ -175,7 +179,7 @@ describe('Vista Plano del paso de estaciones (Mapa Murino)', () => {
     medirVisor();
     tocar(320, 210); // estación 2: (0.8, 0.6) -> (320, 90 + 120)
     expect(p.mapa!.onVincular).toHaveBeenCalledWith(PLANO, [expect.objectContaining({ numero: 2, estacionId: E2 })]);
-    expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(2);
+    expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(clave(2));
   });
 
   it('tocar el plano vacío ubica la siguiente estación sin posición, con coordenadas normalizadas', () => {
@@ -184,8 +188,8 @@ describe('Vista Plano del paso de estaciones (Mapa Murino)', () => {
     medirVisor();
     expect(testRuntime.getTextContent(testRuntime.getByTestId('mapa-ayuda'))).toMatch(/ubicar la estación 3/);
     tocar(200, 190); // (200/400, (190-90)/200)
-    expect(p.mapa!.onUbicar).toHaveBeenCalledWith(3, PLANO, { x: 0.5, y: 0.5 }, servidor);
-    expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(3);
+    expect(p.mapa!.onUbicar).toHaveBeenCalledWith(clave(3), PLANO, { x: 0.5, y: 0.5 }, servidor);
+    expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(clave(3));
   });
 
   it('con todas ubicadas, tocar vacío ofrece estación nueva (cuatro tipos de dispositivo) con el siguiente número libre', () => {
@@ -223,11 +227,11 @@ describe('Vista Plano del paso de estaciones (Mapa Murino)', () => {
     (v.onPanResponderMove as (e: unknown, s: unknown) => void)(toque(200, 190), { dx: 120, dy: 40 });
     (v.onPanResponderRelease as () => void)();
 
-    expect(p.mapa!.onUbicar).toHaveBeenCalledWith(1, PLANO, { x: 0.5, y: 0.5 }, servidor);
+    expect(p.mapa!.onUbicar).toHaveBeenCalledWith(clave(1), PLANO, { x: 0.5, y: 0.5 }, servidor);
     expect(testRuntime.getTextContent(testRuntime.getByTestId('mapa-aviso'))).toContain('Estación 1 movida');
 
     (testRuntime.getByTestId('mapa-deshacer').props.onPress as () => void)();
-    expect(p.mapa!.onUbicar).toHaveBeenLastCalledWith(1, PLANO, { x: 0.2, y: 0.3 }, servidor);
+    expect(p.mapa!.onUbicar).toHaveBeenLastCalledWith(clave(1), PLANO, { x: 0.2, y: 0.3 }, servidor);
   });
 
   it('un arrastre sin pulsación larga desplaza el plano y no mueve ninguna estación', () => {
@@ -299,7 +303,7 @@ describe('Vista Plano del paso de estaciones (Mapa Murino)', () => {
     tocar(200, 190);
     expect(p.mapa!.onUbicar).not.toHaveBeenCalled();
     tocar(80, 150);
-    expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(1);
+    expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(clave(1));
     expect(testRuntime.queryByTestId('mapa-form-plano')).toBeNull();
   });
 });

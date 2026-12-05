@@ -6,6 +6,7 @@ import { TOKENS } from '../../../../../shared/theme/tokens';
 import { AccionesEstacion, EstacionCard, PlanoOpcion } from '../EstacionCard';
 import { TableroEstaciones } from '../TableroEstaciones';
 import { MapaPlanoPanel, type MapaPlanoPanelProps } from '../MapaPlanoPanel';
+import { claveEstacion } from '../../../model/estaciones-drt';
 import type { EstacionMapa } from '../../../model/mapa-estaciones';
 import type { ResumenEstaciones } from '../estaciones-ui';
 import {
@@ -19,10 +20,10 @@ export interface PasoEstacionesDrtProps {
   primeraVisita: boolean;
   estaciones: readonly ItemEstacionPlanilla[];
   bloqueada: boolean;
-  estacionSeleccionada: number | null;
+  estacionSeleccionada: string | null;
   estacionActiva: ItemEstacionPlanilla | null;
-  vecinas: { anterior: number | null; siguiente: number | null };
-  faltantesPorEstacion: ReadonlyMap<number, number>;
+  vecinas: { anterior: string | null; siguiente: string | null };
+  faltantesPorEstacion: ReadonlyMap<string, number>;
   mensajesEstacionActiva: readonly string[];
   resumenEstaciones: ResumenEstaciones;
   planos: readonly PlanoOpcion[];
@@ -44,7 +45,7 @@ export interface PasoEstacionesDrtProps {
   };
   /** Solo en el acta DRT anterior: en el flujo unificado la primera visita se deriva de la Actividad. */
   onTogglePrimeraVisita?: (esPrimera: boolean) => void;
-  onSeleccionarEstacion: (numero: number) => void;
+  onSeleccionarEstacion: (clave: string) => void;
   onCambiarCantidadAgregar: (cantidad: number) => void;
   onAgregarEstaciones: (cantidad: number) => void;
   /** Solo en el acta DRT anterior; el flujo unificado usa el cebo de la visita. */
@@ -202,12 +203,12 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
         <EstacionCard
           est={estacionActiva as EstacionMapa}
           total={estaciones.length}
-          anteriorNumero={vecinas.anterior}
-          siguienteNumero={vecinas.siguiente}
+          anteriorClave={vecinas.anterior}
+          siguienteClave={vecinas.siguiente}
           onSeleccionar={onSeleccionarEstacion}
           bloqueada={bloqueada}
           esPrimera={primeraVisita || !!estacionActiva.esInstalacion}
-          faltantes={faltantesPorEstacion.get(estacionActiva.numero) ?? 0}
+          faltantes={faltantesPorEstacion.get(claveEstacion(estacionActiva)) ?? 0}
           mensajes={mensajesEstacionActiva}
           opcionesCebo={OPCIONES_CEBO}
           planos={planos}

@@ -12,6 +12,7 @@ import { TOKENS } from '../../../../../shared/theme/tokens';
 import { fuente } from '../../../../../shared/theme/tipografia';
 import { Icono, SelectorFecha, estiloFilaIcono, type OpcionChip } from '../../../../../shared/ui';
 import {
+  claveEstacion,
   erroresPorCampoEstacion,
   esTrampa,
   PORCENTAJES_CON_CONSUMO,
@@ -29,8 +30,10 @@ export const ALTO_PRINCIPAL = 56;
 
 export interface PanelEstacionProps {
   est: EstacionMapa | null;
+  /** Cuántas estaciones tiene el plano de la elegida (las sin plano cuentan entre ellas). */
   total: number;
-  vecinas: { anterior: number | null; siguiente: number | null };
+  /** Claves (plano y número) de la estación anterior y la siguiente dentro de su plano. */
+  vecinas: { anterior: string | null; siguiente: string | null };
   bloqueada: boolean;
   /** Instalación: no se evalúa consumo ni estado, solo el estado físico. */
   esPrimera: boolean;
@@ -46,6 +49,8 @@ export interface PanelEstacionProps {
   sinUbicarEnPlano: boolean;
   /** Cuántas estaciones faltan por revisar en esta visita, sin contar la elegida. */
   pendientes: number;
+  /** Cuántas faltan en otros planos (o sin plano): con ellas "Siguiente" salta al plano que las tiene. */
+  pendientesOtros?: number;
   /** La estación elegida es una de las pendientes (si no queda otra, es "la última pendiente"). */
   actualPendiente: boolean;
   /** Texto cuando no hay ninguna estación (lista vacía). */
@@ -55,8 +60,10 @@ export interface PanelEstacionProps {
   /** Celular, vista Plano: la ficha está ampliada. Con `onAlternarAmpliada` la cabecera muestra el botón. */
   ampliada?: boolean;
   onAlternarAmpliada?: () => void;
-  onSeleccionar: (numero: number) => void;
-  onRegistrarEstado: (numero: number, estado: EstadoEstacionPlanilla) => void;
+  /** Celular: suelta la estación y el panel vuelve a la franja. Sin él (tablet, panel fijo) no hay botón de cerrar. */
+  onCerrar?: () => void;
+  onSeleccionar: (clave: string) => void;
+  onRegistrarEstado: (clave: string, estado: EstadoEstacionPlanilla) => void;
   onSiguientePendiente: () => void;
   /** Sin pendientes: el botón fijo avanza al paso siguiente del formulario en vez de quedar inerte. */
   onContinuar?: () => void;
@@ -182,29 +189,32 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   historial,
   sinUbicarEnPlano,
   pendientes,
+  pendientesOtros = 0,
   actualPendiente,
   textoVacio,
   franja = false,
   ampliada = false,
   onAlternarAmpliada,
+  onCerrar,
   onSeleccionar,
   onRegistrarEstado,
   onSiguientePendiente,
   onContinuar,
 }: PanelEstacionProps) {
   // "Más" se abre por estación: al pasar a otra vuelve plegado y el panel se mantiene corto.
-  const [masPara, setMasPara] = useState<number | null>(null);
-  const masAbierto = est !== null && masPara === est.numero;
+  const [masPara, setMasPara] = useState<string | null>(null);
+  const masAbierto = est !== null && masPara === claveEstacion(est);
 
   const errores = useMemo(
     () => (est && mensajes.length > 0 ? erroresPorCampoEstacion(est, esPrimera) : {}),
     [est, mensajes.length, esPrimera],
   );
 
-  const continuar = pendientes === 0 && !actualPendiente && onContinuar !== undefined;
+  const sinPendientes = pendientes === 0 && pendientesOtros === 0;
+  const continuar = sinPendientes && !actualPendiente && onContinuar !== undefined;
   // Sin nada que hacer (última pendiente o todas revisadas sin paso siguiente) el pie no se muestra.
   const pie =
-    pendientes === 0 && !continuar ? null : (
+    sinPendientes && !continuar ? null : (
       <View style={[estilos.pie, continuar ? estilos.pieContinuar : null]}>
         <Pressable
           testID="boton-siguiente-pendiente"
@@ -213,13 +223,15 @@ export const PanelEstacion = React.memo(function PanelEstacion({
           accessibilityLabel={
             pendientes > 0
               ? `Ir a la siguiente estación pendiente. Faltan ${pendientes} por revisar`
-              : 'Todas las estaciones están revisadas. Continuar al paso Resultados'
+              : pendientesOtros > 0
+                ? `Este plano está al día. Ir al siguiente plano con estaciones pendientes. Faltan ${pendientesOtros}`
+                : 'Todas las estaciones están revisadas. Continuar al paso Resultados'
           }
           style={({ pressed }) => [estilos.botonSiguiente, pressed ? estilos.presionado : null]}
         >
           <View style={estiloFilaIcono}>
             <Text style={[estilos.botonSiguienteTexto, continuar ? estilos.botonSiguienteTextoContinuar : null]}>
-              {pendientes > 0 ? `Faltan ${pendientes} · Siguiente` : 'Continuar a Resultados'}
+              {pendientes > 0 ? `Faltan ${pendientes} · Siguiente` : pendientesOtros > 0 ? `Plano al día · Faltan ${pendientesOtros} en otro` : 'Continuar a Resultados'}
             </Text>
             <Icono nombre="siguiente" color={continuar ? TOKENS.marcaInk : TOKENS.ink} />
           </View>
@@ -247,6 +259,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   }
 
   const n = est.numero;
+  const clave = claveEstacion(est);
   const tipoDispositivo = tipoDispositivoEnPlanilla(est);
   const trampa = esTrampa(est);
   const consumo = est.estado === 'CON_CONSUMO' && !trampa;
@@ -277,11 +290,11 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   // Lo repuesto se ajustó a mano si no es 0 ni lo que correspondía al porcentaje anterior.
   const repuestoManual = repuesto !== 0 && repuesto !== redondear((base * (est.porcentajeConsumo ?? 0)) / 100);
   const elegirPorcentaje = (p: PorcentajeConsumo) => {
-    acciones.cambiarPorcentaje(n, p);
+    acciones.cambiarPorcentaje(clave, p);
     // Lo normal es reponer lo consumido; un ajuste manual previo no se pisa.
-    acciones.cambiarRepuesto(n, repuestoManual ? repuesto : redondear((base * p) / 100));
+    acciones.cambiarRepuesto(clave, repuestoManual ? repuesto : redondear((base * p) / 100));
   };
-  const moverRepuesto = (delta: number) => acciones.cambiarRepuesto(n, Math.max(0, redondear(repuesto + delta)));
+  const moverRepuesto = (delta: number) => acciones.cambiarRepuesto(clave, Math.max(0, redondear(repuesto + delta)));
 
   const campoObservacion = (
     <View>
@@ -294,7 +307,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
         accessibilityLabel={etiquetaObservacion(est)}
         placeholder="Ej. Tapa rota por golpe de montacargas"
         placeholderTextColor={TOKENS.placeholder}
-        onChangeText={(t) => acciones.cambiarNota(n, t)}
+        onChangeText={(t) => acciones.cambiarNota(clave, t)}
       />
       {errores.observaciones ? <Text style={estilos.error}>{errores.observaciones}</Text> : null}
     </View>
@@ -320,7 +333,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
             <Icono nombre="anterior" tamano="lg" />
           </Pressable>
           <View style={estilos.tituloCaja}>
-            <Text style={estilos.titulo} accessibilityRole="header" numberOfLines={2}>
+            <Text style={estilos.titulo} accessibilityRole="header" numberOfLines={2} ellipsizeMode="tail">
               Estación {n} · {tituloTipo}
             </Text>
             <Text testID={`estacion-estado-${n}`} style={[estilos.subtitulo, faltantes > 0 ? estilos.subtituloFalta : null]}>
@@ -354,6 +367,17 @@ export const PanelEstacion = React.memo(function PanelEstacion({
               <Icono nombre={ampliada ? 'desplegar' : 'plegar'} tamano="lg" />
             </Pressable>
           ) : null}
+          {onCerrar ? (
+            <Pressable
+              testID="boton-cerrar-ficha"
+              onPress={onCerrar}
+              accessibilityRole="button"
+              accessibilityLabel="Cerrar ficha"
+              style={({ pressed }) => [estilos.cerrar, pressed ? estilos.presionado : null]}
+            >
+              <Icono nombre="cerrar" tamano="lg" />
+            </Pressable>
+          ) : null}
         </View>
 
         {mensajesSinCampo.map((m) => (
@@ -370,7 +394,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
         {est.retirada && !bloqueada ? (
           <Pressable
             testID={`deshacer-retiro-${n}`}
-            onPress={() => acciones.cambiarDato(n, 'retirada', false)}
+            onPress={() => acciones.cambiarDato(clave, 'retirada', false)}
             accessibilityRole="button"
             accessibilityLabel="Deshacer retiro de la estación"
             style={({ pressed }) => [estilos.botonSecundario, pressed ? estilos.presionado : null]}
@@ -414,7 +438,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                   alto={ALTO_PRINCIPAL}
                   enDosColumnas
                   deshabilitada={bloqueada}
-                  onPress={() => onRegistrarEstado(n, estado)}
+                  onPress={() => onRegistrarEstado(clave, estado)}
                 />
               ))}
             </View>
@@ -488,7 +512,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                   seleccionada={(est.estadoFisico ?? 'BUENAS_CONDICIONES') === ef}
                   color={ef === 'MALAS_CONDICIONES' ? { fondo: TOKENS.naranja, texto: TOKENS.sobreColor } : undefined}
                   deshabilitada={bloqueada}
-                  onPress={() => acciones.cambiarEstadoFisico(n, ef)}
+                  onPress={() => acciones.cambiarEstadoFisico(clave, ef)}
                 />
               ))}
             </View>
@@ -500,7 +524,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
 
         <Pressable
           testID={`boton-mas-estacion`}
-          onPress={() => setMasPara(masAbierto ? null : n)}
+          onPress={() => setMasPara(masAbierto ? null : clave)}
           accessibilityRole="button"
           accessibilityLabel={masAbierto ? 'Ocultar más datos de la estación' : 'Mostrar más datos de la estación'}
           accessibilityState={{ expanded: masAbierto }}
@@ -528,7 +552,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                     seleccionada={tipoDispositivo === o.valor}
                     deshabilitada={bloqueada}
                     crece={false}
-                    onPress={() => acciones.cambiarTipoDispositivo(n, o.valor)}
+                    onPress={() => acciones.cambiarTipoDispositivo(clave, o.valor)}
                   />
                 ))}
               </View>
@@ -569,7 +593,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                       deshabilitada={bloqueada}
                       crece={false}
                       // En una trampa el atrayente es opcional: elegir de nuevo el mismo lo quita.
-                      onPress={() => acciones.cambiarDato(n, 'tipoCebo', trampa && est.tipoCebo === o.valor ? undefined : o.valor)}
+                      onPress={() => acciones.cambiarDato(clave, 'tipoCebo', trampa && est.tipoCebo === o.valor ? undefined : o.valor)}
                     />
                   ))}
                 </View>
@@ -586,7 +610,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                       accessibilityLabel="Gramos base del cebo"
                       placeholder="Ej. 20"
                       placeholderTextColor={TOKENS.placeholder}
-                      onCambio={(g) => acciones.cambiarGramosBase(n, g ?? 0)}
+                      onCambio={(g) => acciones.cambiarGramosBase(clave, g ?? 0)}
                     />
                     {errores.cantidadGramos ? <Text style={estilos.error}>{errores.cantidadGramos}</Text> : null}
                     <Etiqueta texto="Lote" />
@@ -598,7 +622,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                       accessibilityLabel="Lote del cebo"
                       placeholder="Ej. L-2026-01"
                       placeholderTextColor={TOKENS.placeholder}
-                      onChangeText={(t) => acciones.cambiarDato(n, 'lote', t)}
+                      onChangeText={(t) => acciones.cambiarDato(clave, 'lote', t)}
                     />
                     {errores.lote ? <Text style={estilos.error}>{errores.lote}</Text> : null}
                     <SelectorFecha
@@ -608,8 +632,8 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                       error={errores.vencimiento}
                       mostrarHoy={false}
                       deshabilitado={bloqueada}
-                      onCambio={(f) => acciones.cambiarDato(n, 'vencimiento', f)}
-                      onQuitar={() => acciones.cambiarDato(n, 'vencimiento', undefined)}
+                      onCambio={(f) => acciones.cambiarDato(clave, 'vencimiento', f)}
+                      onQuitar={() => acciones.cambiarDato(clave, 'vencimiento', undefined)}
                     />
                   </View>
                 )}
@@ -640,7 +664,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                   accessibilityLabel="Consumo en gramos"
                   placeholder="Ej. 10"
                   placeholderTextColor={TOKENS.placeholder}
-                  onCambio={(g) => acciones.cambiarConsumo(n, g ?? 0)}
+                  onCambio={(g) => acciones.cambiarConsumo(clave, g ?? 0)}
                 />
                 <Text style={estilos.pista}>
                   Consumo: {est.consumoGramos ?? 0} g ({est.porcentajeConsumo ?? 0} %) · Reposición: {repuesto} g
@@ -673,7 +697,17 @@ const estilos = StyleSheet.create({
     borderRadius: TOKENS.radius,
     backgroundColor: TOKENS.panel,
   },
-  tituloCaja: { flex: 1 },
+  cerrar: {
+    width: ALTO_TOQUE,
+    height: ALTO_TOQUE,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: TOKENS.ink,
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.panel,
+  },
+  tituloCaja: { flex: 1, minWidth: 0 },
   titulo: { ...fuente('700'), fontSize: 19, color: TOKENS.ink },
   subtitulo: { ...fuente('400'), fontSize: TEXTO_CAMPO, color: TOKENS.inkSoft },
   subtituloFalta: { color: TOKENS.rojo, ...fuente('700') },

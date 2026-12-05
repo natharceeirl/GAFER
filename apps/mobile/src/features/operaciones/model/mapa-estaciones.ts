@@ -12,7 +12,7 @@ import type {
   TipoEstacion,
 } from '@gafer/contracts';
 import { estadoVisitaDe, LIMITES_MAPA, tipoDispositivoDeEstacion, TIPOS_DISPOSITIVO } from '@gafer/contracts';
-import { crearEstacionDrt, tipoDispositivoEnPlanilla } from './estaciones-drt';
+import { claveEstacion, crearEstacionDrt, tipoDispositivoEnPlanilla } from './estaciones-drt';
 import { estacionRevisada } from './recorrido-estaciones';
 
 /**
@@ -221,14 +221,16 @@ export function construirMarcadores(
   opciones: OpcionesMarcadores = {},
 ): { marcadores: MarcadorMapa[]; sinUbicar: number[] } {
   const marcadores: MarcadorMapa[] = [];
-  const numerosDibujados = new Set<number>();
+  // La identidad es (plano, número): una estación de otro plano o sin plano con el mismo número es otra estación.
+  const dibujados = new Set<string>();
+  const claveEnPlano = (numero: number) => claveEstacion({ planoId, numero });
   const porNumeroServidor = new Map(servidor.map((s) => [s.numero, s]));
   const { ocultarRetiradas = false, marcarPendientes = false } = opciones;
-  const retiradas = new Set<number>(ocultarRetiradas ? borrador.filter((e) => e.retirada).map((e) => e.numero) : []);
+  const retiradas = new Set<string>(ocultarRetiradas ? borrador.filter((e) => e.retirada).map(claveEstacion) : []);
   const conPendiente = (pendiente: boolean) => (marcarPendientes ? { pendiente } : {});
 
   for (const est of borrador) {
-    if (retiradas.has(est.numero)) continue;
+    if (retiradas.has(claveEstacion(est))) continue;
     if (est.planoId !== planoId || !est.posicionEnImagen) continue;
     const s = porNumeroServidor.get(est.numero);
     marcadores.push({
@@ -243,14 +245,16 @@ export function construirMarcadores(
       reubicada: Boolean(est.reubicada),
       ...conPendiente(!estacionRevisada(est)),
     });
-    numerosDibujados.add(est.numero);
+    dibujados.add(claveEstacion(est));
   }
 
   const sinUbicar: number[] = [];
   for (const est of borrador) {
-    if (numerosDibujados.has(est.numero) || retiradas.has(est.numero)) continue;
+    const clave = claveEstacion(est);
+    if (dibujados.has(clave) || retiradas.has(clave)) continue;
     if (est.planoId && est.planoId !== planoId) continue;
-    const s = porNumeroServidor.get(est.numero);
+    // Solo una estación de este plano se enlaza con la del servidor; las sin plano esperan su lugar.
+    const s = est.planoId === planoId ? porNumeroServidor.get(est.numero) : undefined;
     if (s?.posicion) {
       marcadores.push({
         numero: est.numero,
@@ -264,14 +268,15 @@ export function construirMarcadores(
         reubicada: false,
         ...conPendiente(!estacionRevisada(est)),
       });
-      numerosDibujados.add(est.numero);
+      dibujados.add(clave);
     } else if (!est.posicionEnImagen) {
       sinUbicar.push(est.numero);
     }
   }
 
   for (const s of servidor) {
-    if (numerosDibujados.has(s.numero) || retiradas.has(s.numero) || !s.posicion) continue;
+    const clave = claveEnPlano(s.numero);
+    if (dibujados.has(clave) || retiradas.has(clave) || !s.posicion) continue;
     marcadores.push({
       numero: s.numero,
       tipoEstacion: s.tipoEstacion,
@@ -291,19 +296,30 @@ export function construirMarcadores(
   return { marcadores, sinUbicar };
 }
 
-/** Siguiente número libre (1 a 100) sin chocar con el borrador ni con las estaciones del plano; null si no hay. */
-export function siguienteNumeroLibre(borrador: readonly EstacionMapa[], servidor: readonly EstacionServidor[]): number | null {
-  const usados = new Set<number>([...borrador.map((e) => e.numero), ...servidor.map((s) => s.numero)]);
+/**
+ * Siguiente número libre (1 a 100) dentro del plano `planoId`, sin chocar con el borrador de ese plano ni con las
+ * estaciones que el servidor ya tiene en él (`servidor` es la lista de ese plano). Sin plano (`undefined`) cuenta solo
+ * las estaciones del borrador que no tienen plano. Null si no queda ninguno.
+ */
+export function siguienteNumeroLibre(
+  borrador: readonly EstacionMapa[],
+  servidor: readonly EstacionServidor[],
+  planoId?: string,
+): number | null {
+  const usados = new Set<number>([
+    ...borrador.filter((e) => (e.planoId ?? undefined) === planoId).map((e) => e.numero),
+    ...(planoId ? servidor.map((s) => s.numero) : []),
+  ]);
   for (let n = 1; n <= LIMITES_MAPA.estacionesPorPlano; n++) if (!usados.has(n)) return n;
   return null;
 }
 
-/** Estaciones del plano en el servidor que el borrador de esta visita aún no incluye. */
+/** Estaciones del plano en el servidor que el borrador de esta visita aún no incluye (por plano y número). */
 export function estacionesServidorFaltantes(
   planoId: string,
   borrador: readonly EstacionMapa[],
   servidor: readonly EstacionServidor[],
 ): EstacionServidor[] {
-  const numeros = new Set(borrador.filter((e) => !e.planoId || e.planoId === planoId).map((e) => e.numero));
+  const numeros = new Set(borrador.filter((e) => e.planoId === planoId).map((e) => e.numero));
   return servidor.filter((s) => !numeros.has(s.numero));
 }

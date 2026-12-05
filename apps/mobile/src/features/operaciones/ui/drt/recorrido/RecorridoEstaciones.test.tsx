@@ -15,7 +15,7 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('../../../../../shared/ui/selector-sistema', () => ({ abrirSelectorSistema: vi.fn(() => true) }));
 
-import { crearEstacionDrt } from '../../../model/estaciones-drt';
+import { claveEstacion, crearEstacionDrt } from '../../../model/estaciones-drt';
 import { construirEstacionesServidor, type EstacionMapa } from '../../../model/mapa-estaciones';
 import type { DatosPlanoMapa, PlanoMapa } from '../../../model/mapa-murino.service';
 import { RecorridoEstaciones, type RecorridoEstacionesProps } from './RecorridoEstaciones';
@@ -76,17 +76,26 @@ const crearAcciones = () => ({
   cambiarTipoDispositivo: vi.fn(),
 });
 
+/** Pendiente de un plano concreto. */
+const pendienteEn = (numero: number, planoId: string): EstacionMapa => ({ ...crearEstacionDrt(numero, { tipoCebo: 'BLOQUE_10G', cantidadGramos: 20, lote: 'L', vencimiento: '2027-01-01' }), planoId });
+
 /** Estación pendiente (sin estado físico registrado) o revisada (con él). */
 const pendiente = (numero: number, extra: Partial<EstacionMapa> = {}): EstacionMapa => crearEstacionDrt(numero, { tipoCebo: 'BLOQUE_10G', cantidadGramos: 20, lote: 'L', vencimiento: '2027-01-01', ...extra });
 const revisada = (numero: number, extra: Partial<EstacionMapa> = {}): EstacionMapa => pendiente(numero, { estadoFisico: 'BUENAS_CONDICIONES', ...extra });
 
-function props(extra: Partial<RecorridoEstacionesProps> = {}, estaciones: EstacionMapa[] = [], mapaExtra: Partial<NonNullable<RecorridoEstacionesProps['mapa']>> = {}) {
+/** Clave de una estación de `PLANO` (la numeración es por plano: la identidad es plano + número). */
+const clave = (numero: number, planoId: string = PLANO) => claveEstacion({ planoId, numero });
+
+function props(extra: Partial<RecorridoEstacionesProps> = {}, estacionesBase: EstacionMapa[] = [], mapaExtra: Partial<NonNullable<RecorridoEstacionesProps['mapa']>> = {}) {
   const acciones = crearAcciones();
+  // Con planos, las estaciones de prueba sin plano nacen en el plano de prueba (como las que se crean sobre el mapa).
+  const conPlanos = extra.mapa !== undefined || !('mapa' in extra);
+  const estaciones = conPlanos ? estacionesBase.map((e) => ('planoId' in e ? e : { ...e, planoId: PLANO })) : estacionesBase;
   const p: RecorridoEstacionesProps = {
     primeraVisita: false,
     estaciones,
     bloqueada: false,
-    estacionSeleccionada: estaciones[0]?.numero ?? null,
+    estacionSeleccionada: estaciones[0] ? claveEstacion(estaciones[0]) : null,
     vecinas: { anterior: null, siguiente: null },
     faltantesPorEstacion: new Map(),
     mensajesEstacionActiva: [],
@@ -466,7 +475,7 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.queryByTestId('barra-editando')).toBeNull();
 
       tocarMapa(80, 150);
-      expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(1);
+      expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(clave(1));
 
       tocarMapa(200, 190); // vacío: en celular suelta la estación elegida, pero no crea ni mueve nada
       expect(p.onDeseleccionarEstacion).toHaveBeenCalledTimes(1);
@@ -497,7 +506,7 @@ describe('Recorrido de estaciones', () => {
       // Ya medido, el mismo toque se resuelve con normalidad.
       medirVisor();
       tocarMapa(80, 150);
-      expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(1);
+      expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(clave(1));
       tocarMapa(200, 190);
       expect(p.onDeseleccionarEstacion).toHaveBeenCalledTimes(1);
     });
@@ -548,7 +557,7 @@ describe('Recorrido de estaciones', () => {
       expect(p.mapa!.onCrearEstacion).toHaveBeenLastCalledWith(expect.objectContaining({ tipoDispositivo: 'TRAMPA_GOLPE' }));
 
       presionar('mapa-deshacer');
-      expect(p.onRetirarEstacion).toHaveBeenCalledWith(3, false);
+      expect(p.onRetirarEstacion).toHaveBeenCalledWith(clave(3), false);
     });
 
     it('con la estación elegida sin lugar en el plano, el toque se lo da en vez de crear otra', () => {
@@ -559,7 +568,7 @@ describe('Recorrido de estaciones', () => {
       medirVisor();
       expect(texto('mapa-ayuda-editar')).toContain('ubicar la estación 7');
       tocarMapa(200, 190);
-      expect(p.mapa!.onUbicar).toHaveBeenCalledWith(7, PLANO, { x: 0.5, y: 0.5 }, []);
+      expect(p.mapa!.onUbicar).toHaveBeenCalledWith(clave(7), PLANO, { x: 0.5, y: 0.5 }, []);
       expect(p.mapa!.onCrearEstacion).not.toHaveBeenCalled();
     });
 
@@ -573,11 +582,11 @@ describe('Recorrido de estaciones', () => {
       (visorProps().onPanResponderGrant as (e: unknown) => void)(toque(80, 150));
       (visorProps().onPanResponderMove as (e: unknown, s: unknown) => void)(toque(200, 190), { dx: 120, dy: 40 });
       (visorProps().onPanResponderRelease as () => void)();
-      expect(p.mapa!.onUbicar).toHaveBeenCalledWith(1, PLANO, { x: 0.5, y: 0.5 }, servidorBase);
+      expect(p.mapa!.onUbicar).toHaveBeenCalledWith(clave(1), PLANO, { x: 0.5, y: 0.5 }, servidorBase);
       expect(texto('mapa-aviso')).toContain('Estación 1 movida');
 
       presionar('mapa-deshacer');
-      expect(p.mapa!.onUbicar).toHaveBeenLastCalledWith(1, PLANO, { x: 0.2, y: 0.3 }, servidorBase);
+      expect(p.mapa!.onUbicar).toHaveBeenLastCalledWith(clave(1), PLANO, { x: 0.2, y: 0.3 }, servidorBase);
     });
 
     it('arrastrar el fondo desplaza el plano y no mueve nada', () => {
@@ -609,7 +618,7 @@ describe('Recorrido de estaciones', () => {
       expect(p.onRetirarEstacion).not.toHaveBeenCalled();
       botones!.find((b) => b.text === 'Retirar')!.onPress!();
       // La estación existe en el servidor: se marca retirada, no se descarta.
-      expect(p.onRetirarEstacion).toHaveBeenCalledWith(1, true);
+      expect(p.onRetirarEstacion).toHaveBeenCalledWith(clave(1), true);
       expect(p.mapa!.onUbicar).not.toHaveBeenCalled();
     });
 
@@ -625,16 +634,16 @@ describe('Recorrido de estaciones', () => {
       const { p, acciones } = props({}, [pendiente(1), revisada(2), pendiente(3)]);
       testRuntime.render(RecorridoEstaciones, p);
       presionar('chip-estado-estacion-SIN_ACTIVIDAD');
-      expect(acciones.cambiarEstado).toHaveBeenCalledWith(1, 'SIN_ACTIVIDAD');
-      expect(acciones.cambiarEstadoFisico).toHaveBeenCalledWith(1, 'BUENAS_CONDICIONES');
-      expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(3);
+      expect(acciones.cambiarEstado).toHaveBeenCalledWith(clave(1), 'SIN_ACTIVIDAD');
+      expect(acciones.cambiarEstadoFisico).toHaveBeenCalledWith(clave(1), 'BUENAS_CONDICIONES');
+      expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(clave(3));
     });
 
     it('los demás estados registran pero no avanzan (hay datos que completar)', () => {
       const { p, acciones } = props({}, [pendiente(1), pendiente(2)]);
       testRuntime.render(RecorridoEstaciones, p);
       presionar('chip-estado-estacion-CON_CONSUMO');
-      expect(acciones.cambiarEstado).toHaveBeenCalledWith(1, 'CON_CONSUMO');
+      expect(acciones.cambiarEstado).toHaveBeenCalledWith(clave(1), 'CON_CONSUMO');
       presionar('chip-estado-estacion-SIN_ACCESO');
       presionar('chip-estado-estacion-EXTRAVIADA');
       expect(p.onSeleccionarEstacion).not.toHaveBeenCalled();
@@ -654,14 +663,14 @@ describe('Recorrido de estaciones', () => {
       for (const pct of [25, 50, 75, 100]) expect(testRuntime.queryByTestId(`chip-porcentaje-estacion-1-${pct}`)).not.toBeNull();
       expect(testRuntime.queryByTestId('chip-porcentaje-estacion-1-0')).toBeNull();
       presionar('chip-porcentaje-estacion-1-75');
-      expect(acciones.cambiarPorcentaje).toHaveBeenCalledWith(1, 75);
-      expect(acciones.cambiarRepuesto).toHaveBeenLastCalledWith(1, 15);
+      expect(acciones.cambiarPorcentaje).toHaveBeenCalledWith(clave(1), 75);
+      expect(acciones.cambiarRepuesto).toHaveBeenLastCalledWith(clave(1), 15);
       acciones.cambiarRepuesto.mockClear();
       expect(texto('repuesto-valor-1')).toBe('10 g');
       presionar('repuesto-mas-1');
-      expect(acciones.cambiarRepuesto).toHaveBeenLastCalledWith(1, 15);
+      expect(acciones.cambiarRepuesto).toHaveBeenLastCalledWith(clave(1), 15);
       presionar('repuesto-menos-1');
-      expect(acciones.cambiarRepuesto).toHaveBeenLastCalledWith(1, 5);
+      expect(acciones.cambiarRepuesto).toHaveBeenLastCalledWith(clave(1), 5);
     });
 
     it('al elegir un % prellena lo repuesto con lo consumido, salvo que ya se haya ajustado a mano', () => {
@@ -669,14 +678,14 @@ describe('Recorrido de estaciones', () => {
       const a = props({}, [sin]);
       testRuntime.render(RecorridoEstaciones, a.p);
       presionar('chip-porcentaje-estacion-1-50');
-      expect(a.acciones.cambiarRepuesto).toHaveBeenLastCalledWith(1, 10);
+      expect(a.acciones.cambiarRepuesto).toHaveBeenLastCalledWith(clave(1), 10);
       testRuntime.unmount();
 
       const manual = revisada(1, { estado: 'CON_CONSUMO', huboConsumo: true, porcentajeConsumo: 25, consumoGramos: 5, cantidadReposicion: 8, repuestoGramos: 8 });
       const b = props({}, [manual]);
       testRuntime.render(RecorridoEstaciones, b.p);
       presionar('chip-porcentaje-estacion-1-50');
-      expect(b.acciones.cambiarRepuesto).toHaveBeenLastCalledWith(1, 8);
+      expect(b.acciones.cambiarRepuesto).toHaveBeenLastCalledWith(clave(1), 8);
     });
 
     it('el estado físico va en una sola fila con su etiqueta', () => {
@@ -730,7 +739,7 @@ describe('Recorrido de estaciones', () => {
       testRuntime.render(RecorridoEstaciones, p);
       expect(testRuntime.queryByTestId('aviso-retirada-1')).not.toBeNull();
       presionar('deshacer-retiro-1');
-      expect(acciones.cambiarDato).toHaveBeenCalledWith(1, 'retirada', false);
+      expect(acciones.cambiarDato).toHaveBeenCalledWith(clave(1), 'retirada', false);
       testRuntime.unmount();
       testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
       expect(testRuntime.queryByTestId('deshacer-retiro-1')).toBeNull();
@@ -753,17 +762,17 @@ describe('Recorrido de estaciones', () => {
     const lista = () => [pendiente(1), revisada(2), pendiente(3), pendiente(4, { estado: 'SIN_ACCESO' })];
 
     it('el botón salta a la próxima estación sin revisar por número y da la vuelta', () => {
-      const { p } = props({ estacionSeleccionada: 1 }, lista());
+      const { p } = props({ estacionSeleccionada: clave(1) }, lista());
       testRuntime.render(RecorridoEstaciones, p);
       expect(texto('boton-siguiente-pendiente')).toBe('Faltan 1 · Siguiente');
       presionar('boton-siguiente-pendiente');
-      expect(p.onSeleccionarEstacion).toHaveBeenLastCalledWith(3);
+      expect(p.onSeleccionarEstacion).toHaveBeenLastCalledWith(clave(3));
       testRuntime.unmount();
 
-      const otra = props({ estacionSeleccionada: 3 }, lista());
+      const otra = props({ estacionSeleccionada: clave(3) }, lista());
       testRuntime.render(RecorridoEstaciones, otra.p);
       presionar('boton-siguiente-pendiente');
-      expect(otra.p.onSeleccionarEstacion).toHaveBeenLastCalledWith(1);
+      expect(otra.p.onSeleccionarEstacion).toHaveBeenLastCalledWith(clave(1));
     });
 
     it('sin pendientes y sin paso siguiente el pie no se muestra', () => {
@@ -772,12 +781,12 @@ describe('Recorrido de estaciones', () => {
     });
 
     it('en la última pendiente el pie no se muestra', () => {
-      testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: 1 }, [pendiente(1), revisada(2)]).p);
+      testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: clave(1) }, [pendiente(1), revisada(2)]).p);
       expect(testRuntime.queryByTestId('boton-siguiente-pendiente')).toBeNull();
     });
 
     it('el pie es una barra de 48 dp y "Continuar a Resultados" va destacado', () => {
-      testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: 1 }, [pendiente(1), pendiente(2)]).p);
+      testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: clave(1) }, [pendiente(1), pendiente(2)]).p);
       const pie = descendientes(testRuntime.getByTestId('estacion-card-1')).find((n) => n.children.includes(testRuntime.getByTestId('boton-siguiente-pendiente')))!;
       expect([pie.props.style].flat(5).some((x) => x && (x as { height?: number }).height === 48)).toBe(true);
       testRuntime.unmount();
@@ -897,7 +906,10 @@ describe('Recorrido de estaciones', () => {
   describe('vista Lista y sin plano', () => {
     const sinPlanos = (extra: Partial<RecorridoEstacionesProps> = {}, estaciones: EstacionMapa[] = []) => {
       const r = props(extra, estaciones);
-      return { ...r, p: { ...r.p, mapa: { ...r.p.mapa!, planos: [], datos: {} } } };
+      // Sin planos las estaciones no tienen plano.
+      const sinPlano = estaciones.map(({ planoId: _p, ...resto }) => resto as EstacionMapa);
+      const elegida = 'estacionSeleccionada' in extra ? extra.estacionSeleccionada : sinPlano[0] ? claveEstacion(sinPlano[0]) : null;
+      return { ...r, p: { ...r.p, estaciones: sinPlano, estacionSeleccionada: elegida ?? null, mapa: { ...r.p.mapa!, planos: [], datos: {} } } };
     };
 
     it('sin planos arranca en Lista con chips por número (gris = sin revisar) y sin botón de foto', () => {
@@ -913,7 +925,7 @@ describe('Recorrido de estaciones', () => {
       // El mismo panel de estación acompaña a la lista.
       expect(testRuntime.queryByTestId('estacion-card-1')).not.toBeNull();
       presionar('tile-estacion-2');
-      expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(2);
+      expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(claveEstacion({ numero: 2 }));
     });
 
     it('la baldosa "+ N" cierra la cuadrícula y agrega la siguiente sin ubicar', () => {
@@ -955,7 +967,7 @@ describe('Recorrido de estaciones', () => {
       const estaciones = () => [
         revisada(1, { planoId: PLANO } as Partial<EstacionMapa>),
         revisada(2, { planoId: OTRO } as Partial<EstacionMapa>),
-        pendiente(3),
+        { ...pendiente(3), planoId: undefined },
         pendiente(4, { planoId: 'no-existe' } as Partial<EstacionMapa>),
       ];
 
@@ -1011,7 +1023,7 @@ describe('Recorrido de estaciones', () => {
 
   describe('plano, rendimiento y accesibilidad', () => {
     it('las estaciones sin revisar se dibujan atenuadas con aro gris y la elegida lleva anillo de resalte', () => {
-      const { p } = props({ estacionSeleccionada: 1 }, [revisada(1), pendiente(2)]);
+      const { p } = props({ estacionSeleccionada: clave(1) }, [revisada(1), pendiente(2)]);
       testRuntime.render(RecorridoEstaciones, p);
       medirVisor();
       const ops = operacionesPicture();
@@ -1055,6 +1067,169 @@ describe('Recorrido de estaciones', () => {
         .filter((n) => typeof n.props.accessibilityLabel !== 'string' || n.props.accessibilityLabel.length === 0)
         .map((n) => n.props.testID);
       expect(sinEtiqueta).toEqual([]);
+    });
+  });
+
+  describe('numeración por plano: el mismo número en dos planos son dos estaciones', () => {
+    const OTRO = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const planoOtro: PlanoMapa = { ...planoServidor, id: OTRO, nombre: 'Planta', servidor: { ...planoServidor.servidor!, id: OTRO, nombre: 'Planta' } };
+    const enOtro = (n: number, extra: Partial<EstacionMapa> = {}): EstacionMapa => ({ ...revisada(n, extra), planoId: OTRO });
+    const servidorOtro = servidorBase.map((s, i) => ({ ...s, estacionId: `f000000${i + 1}-0000-4000-8000-000000000000` }));
+    /** Planta y Almacén tienen cada una su estación 2. */
+    const dosPlantas = (estaciones: EstacionMapa[], extra: Partial<RecorridoEstacionesProps> = {}, servidor = servidorOtro) => {
+      const r = props(extra, estaciones);
+      const datos = { ...datosDe(), [OTRO]: { imagenUri: 'file:///planos/b.jpg', estaciones: servidor, desactualizado: false } };
+      return { ...r, p: { ...r.p, mapa: { ...r.p.mapa!, planos: [planoServidor, planoOtro], datos } } };
+    };
+    const irAPlanta = () => {
+      presionar('recorrido-plano-activo');
+      presionar(`mapa-plano-${OTRO}`);
+    };
+
+    it('tocar la 2 de Planta selecciona la de Planta, no la 2 de Almacén', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const { p } = dosPlantas([revisada(1), revisada(2), enOtro(1), enOtro(2)], { estacionSeleccionada: null });
+      testRuntime.render(RecorridoEstaciones, p);
+      presionar('boton-vista'); // Lista
+      irAPlanta();
+      presionar('tile-estacion-2');
+      expect(p.onSeleccionarEstacion).toHaveBeenLastCalledWith(clave(2, OTRO));
+      expect(p.onSeleccionarEstacion).not.toHaveBeenCalledWith(clave(2, PLANO));
+    });
+
+    it('con la 2 de Planta elegida el panel es el de esa estación y "Sin actividad" la registra solo a ella', () => {
+      rnTools.setWindowDimensions(1024, 1366);
+      const { p, acciones } = dosPlantas([pendienteEn(1, PLANO), pendienteEn(2, PLANO), pendienteEn(2, OTRO)], { estacionSeleccionada: clave(2, OTRO) });
+      testRuntime.render(RecorridoEstaciones, p);
+      expect(texto('recorrido-plano-activo')).toContain('Planta');
+      presionar('chip-estado-estacion-SIN_ACTIVIDAD');
+      expect(acciones.cambiarEstado).toHaveBeenCalledTimes(1);
+      expect(acciones.cambiarEstado).toHaveBeenCalledWith(clave(2, OTRO), 'SIN_ACTIVIDAD');
+      expect(acciones.cambiarEstadoFisico).toHaveBeenCalledWith(clave(2, OTRO), 'BUENAS_CONDICIONES');
+      expect(acciones.cambiarEstado).not.toHaveBeenCalledWith(clave(2, PLANO), expect.anything());
+    });
+
+    it('el número libre y el "+ N" se cuentan dentro del plano activo', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const { p } = dosPlantas([revisada(1), revisada(2), revisada(3), enOtro(1)], { estacionSeleccionada: null }, []);
+      testRuntime.render(RecorridoEstaciones, p);
+      presionar('boton-vista'); // Lista, plano Almacén: 1, 2 y 3 ocupados
+      expect(testRuntime.getByTestId('boton-agregar-estacion').props.accessibilityLabel).toContain('estación 4');
+      irAPlanta(); // Planta solo tiene la 1
+      expect(testRuntime.getByTestId('boton-agregar-estacion').props.accessibilityLabel).toContain('estación 2');
+      presionar('boton-agregar-estacion'); // lleva al plano en Editar
+      expect(texto('mapa-ayuda-editar')).toContain('crear la estación 2');
+    });
+
+    it('crear sobre el plano nace con el número libre de ese plano', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const { p } = dosPlantas([revisada(1), revisada(2), revisada(3), enOtro(1)], { estacionSeleccionada: null }, []);
+      testRuntime.render(RecorridoEstaciones, p);
+      irAPlanta();
+      medirVisor();
+      entrarEditar();
+      medirVisor();
+      tocarMapa(40, 120);
+      expect(p.mapa!.onCrearEstacion).toHaveBeenCalledWith(expect.objectContaining({ numero: 2, planoId: OTRO }));
+    });
+
+    it('"Siguiente pendiente" recorre el plano activo y, al terminarlo, salta al siguiente plano avisándolo', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const estaciones = [revisada(1), pendienteEn(2, PLANO), pendienteEn(3, PLANO), pendienteEn(2, OTRO)];
+      // Dentro del plano: de la 2 de Almacén pasa a la 3 de Almacén (no a la 2 de Planta).
+      const a = dosPlantas(estaciones, { estacionSeleccionada: clave(2, PLANO) });
+      testRuntime.render(RecorridoEstaciones, a.p);
+      expect(texto('boton-siguiente-pendiente')).toBe('Faltan 1 · Siguiente');
+      presionar('boton-siguiente-pendiente');
+      expect(a.p.onSeleccionarEstacion).toHaveBeenLastCalledWith(clave(3, PLANO));
+      testRuntime.unmount();
+      // Al final del plano: salta a Planta y lo avisa.
+      const b = dosPlantas(estaciones, { estacionSeleccionada: clave(3, PLANO) });
+      testRuntime.render(RecorridoEstaciones, b.p);
+      presionar('boton-siguiente-pendiente');
+      expect(b.p.onSeleccionarEstacion).toHaveBeenLastCalledWith(clave(2, OTRO));
+      expect(texto('mapa-aviso')).toContain('Planta');
+      expect(texto('recorrido-plano-activo')).toContain('Planta');
+    });
+
+    it('con el plano al día pero pendientes en otro, el botón lo dice y salta a él', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const { p } = dosPlantas([revisada(1), revisada(2), pendienteEn(2, OTRO)], { estacionSeleccionada: clave(2, PLANO) });
+      testRuntime.render(RecorridoEstaciones, p);
+      expect(texto('boton-siguiente-pendiente')).toContain('Plano al día');
+      presionar('boton-siguiente-pendiente');
+      expect(p.onSeleccionarEstacion).toHaveBeenLastCalledWith(clave(2, OTRO));
+    });
+
+    it('tocar la 2 de Planta en el plano la busca en el servidor de Planta (plano + número), no en el de Almacén', () => {
+      rnTools.setWindowDimensions(411, 914);
+      // El borrador solo conoce las de Almacén; las del servidor de Planta (con otros ids) aún no están en él.
+      const { p } = dosPlantas([revisada(1), revisada(2)], { estacionSeleccionada: null });
+      testRuntime.render(RecorridoEstaciones, p);
+      irAPlanta();
+      medirVisor();
+      (p.mapa!.onVincular as ReturnType<typeof vi.fn>).mockClear();
+      tocarMapa(320, 210); // la 2 del plano de Planta
+      const estacionPlanta = servidorOtro[1];
+      expect(p.mapa!.onVincular).toHaveBeenLastCalledWith(OTRO, [expect.objectContaining({ numero: 2, estacionId: estacionPlanta.estacionId })]);
+      expect(p.onSeleccionarEstacion).toHaveBeenLastCalledWith(clave(2, OTRO));
+    });
+
+    it('las del servidor de un plano se vinculan aunque el borrador ya tenga el mismo número en otro plano', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const { p } = dosPlantas([revisada(1), revisada(2)], { estacionSeleccionada: null });
+      testRuntime.render(RecorridoEstaciones, p);
+      irAPlanta();
+      expect(p.mapa!.onVincular).toHaveBeenLastCalledWith(OTRO, [
+        expect.objectContaining({ numero: 1, estacionId: servidorOtro[0].estacionId }),
+        expect.objectContaining({ numero: 2, estacionId: servidorOtro[1].estacionId }),
+      ]);
+    });
+
+    it('dos estaciones con la misma clave (borrador viejo) no hacen fallar el recorrido', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const { p } = dosPlantas([revisada(2), revisada(2)], { estacionSeleccionada: clave(2, PLANO) });
+      expect(() => testRuntime.render(RecorridoEstaciones, p)).not.toThrow();
+      expect(testRuntime.queryByTestId('estacion-card-2')).not.toBeNull();
+    });
+  });
+
+  describe('cerrar la ficha (celular)', () => {
+    it('✕ de 48 dp suelta la estación en Plano', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const { p } = props({}, [pendiente(1), pendiente(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      const boton = testRuntime.getByTestId('boton-cerrar-ficha');
+      expect(boton.props.accessibilityLabel).toBe('Cerrar ficha');
+      const estilo = [boton.props.style].flat(5) as { width?: number; height?: number }[];
+      expect(estilo.some((x) => x && x.width === 48 && x.height === 48)).toBe(true);
+      expect(iconos('boton-cerrar-ficha')).toContain('X');
+      presionar('boton-cerrar-ficha');
+      expect(p.onDeseleccionarEstacion).toHaveBeenCalledTimes(1);
+    });
+
+    it('✕ también está en la vista Lista', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const { p } = props({}, [pendiente(1), pendiente(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      presionar('boton-vista');
+      presionar('boton-cerrar-ficha');
+      expect(p.onDeseleccionarEstacion).toHaveBeenCalledTimes(1);
+    });
+
+    it('al soltar la estación, el panel vuelve a la franja', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const { p } = props({}, [pendiente(1), pendiente(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      testRuntime.render(RecorridoEstaciones, { ...p, estacionSeleccionada: null });
+      expect(testRuntime.queryByTestId('boton-cerrar-ficha')).toBeNull();
+      expect((testRuntime.getByTestId('recorrido-zona-panel').props.style as { maxHeight?: number }).maxHeight).toBe(48);
+    });
+
+    it('en tablet no se muestra: el panel es fijo', () => {
+      rnTools.setWindowDimensions(1024, 1366);
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
+      expect(testRuntime.queryByTestId('boton-cerrar-ficha')).toBeNull();
     });
   });
 });

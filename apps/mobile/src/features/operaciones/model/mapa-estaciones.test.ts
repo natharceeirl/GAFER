@@ -158,7 +158,7 @@ describe('ubicar y reubicar', () => {
 
 describe('marcadores del plano', () => {
   it('dibuja las del servidor, toma las del borrador por número y deja sin ubicar las nuevas', () => {
-    const borrador: EstacionMapa[] = [est(1), est(3), est(4, { planoId: PLANO, posicionEnImagen: { x: 0.9, y: 0.9 }, tipoEstacion: 'TRAMPA_MECANICA' })];
+    const borrador: EstacionMapa[] = [est(1, { planoId: PLANO }), est(3, { planoId: PLANO }), est(4, { planoId: PLANO, posicionEnImagen: { x: 0.9, y: 0.9 }, tipoEstacion: 'TRAMPA_MECANICA' })];
     const { marcadores, sinUbicar } = construirMarcadores(PLANO, borrador, servidor);
     expect(marcadores.map((m) => m.numero)).toEqual([1, 2, 4]);
     expect(sinUbicar).toEqual([3]);
@@ -167,6 +167,17 @@ describe('marcadores del plano', () => {
     const m2 = marcadores.find((m) => m.numero === 2)!;
     expect(m2).toMatchObject({ enBorrador: false, colorIcono: 'VERDE', colorAura: 'NARANJA', tipoEstacion: 'TRAMPA_MECANICA' });
     expect(marcadores.find((m) => m.numero === 4)).toMatchObject({ colorAura: 'SIN_COLOR', posicion: { x: 0.9, y: 0.9 } });
+  });
+
+  it('una estación sin plano o de otro plano con el mismo número no es la del servidor de este plano', () => {
+    // La 2 sin plano y la 1 de otro plano no se enlazan con las del servidor: son otras estaciones.
+    const borrador = [est(2), est(1, { planoId: OTRO_PLANO, posicionEnImagen: { x: 0.4, y: 0.4 } })];
+    const { marcadores, sinUbicar } = construirMarcadores(PLANO, borrador, servidor);
+    expect(marcadores.map((m) => [m.numero, m.enBorrador])).toEqual([
+      [1, false],
+      [2, false],
+    ]);
+    expect(sinUbicar).toEqual([2]); // la sin plano espera su lugar
   });
 
   it('las estaciones de otro plano no aparecen', () => {
@@ -183,13 +194,35 @@ describe('marcadores del plano', () => {
   });
 
   it('siguiente número libre (1..100) no choca con borrador ni servidor, y se agota en 100', () => {
-    expect(siguienteNumeroLibre([est(3)], servidor)).toBe(4);
-    const lleno = Array.from({ length: 100 }, (_, i) => est(i + 1));
-    expect(siguienteNumeroLibre(lleno, [])).toBeNull();
+    expect(siguienteNumeroLibre([est(3, { planoId: PLANO })], servidor, PLANO)).toBe(4);
+    const lleno = Array.from({ length: 100 }, (_, i) => est(i + 1, { planoId: PLANO }));
+    expect(siguienteNumeroLibre(lleno, [], PLANO)).toBeNull();
+  });
+
+  it('el número libre se cuenta dentro de cada plano (la numeración es por plano)', () => {
+    const borrador = [est(1, { planoId: PLANO }), est(2, { planoId: PLANO }), est(3, { planoId: PLANO }), est(1, { planoId: OTRO_PLANO })];
+    // Plano con 1, 2 y 3 en el borrador (y 1, 2 en el servidor): el 4.
+    expect(siguienteNumeroLibre(borrador, servidor, PLANO)).toBe(4);
+    // Otro plano con solo la 1 y nada en el servidor: el 2, aunque los números 2 y 3 existan en el primero.
+    expect(siguienteNumeroLibre(borrador, [], OTRO_PLANO)).toBe(2);
+    // Plano sin estaciones: el 1.
+    expect(siguienteNumeroLibre(borrador, [], 'cccccccc-cccc-4ccc-8ccc-cccccccccccc')).toBe(1);
+  });
+
+  it('sin plano (sede sin mapa) se cuenta solo entre las estaciones sin plano', () => {
+    const borrador = [est(1), est(2), est(1, { planoId: PLANO }), est(2, { planoId: PLANO }), est(3, { planoId: PLANO }), est(4, { planoId: PLANO })];
+    expect(siguienteNumeroLibre(borrador, servidor)).toBe(3);
+    expect(siguienteNumeroLibre([], [])).toBe(1);
+  });
+
+  it('un hueco libre se reutiliza antes que el máximo + 1', () => {
+    expect(siguienteNumeroLibre([est(1, { planoId: PLANO }), est(3, { planoId: PLANO })], [], PLANO)).toBe(2);
   });
 
   it('las del servidor que faltan en el borrador se pueden traer a la visita', () => {
-    expect(estacionesServidorFaltantes(PLANO, [est(1)], servidor).map((s) => s.numero)).toEqual([2]);
+    expect(estacionesServidorFaltantes(PLANO, [est(1, { planoId: PLANO })], servidor).map((s) => s.numero)).toEqual([2]);
+    // La 1 de otro plano no cubre la 1 de este.
+    expect(estacionesServidorFaltantes(PLANO, [est(1, { planoId: OTRO_PLANO })], servidor).map((s) => s.numero)).toEqual([1, 2]);
   });
 });
 
@@ -283,7 +316,7 @@ describe('leyenda de GAFER en los marcadores (GAF-102)', () => {
   });
 
   it('los marcadores llevan tipo y estado', () => {
-    const { marcadores } = construirMarcadores(PLANO, [cambiarTipoDispositivoEstacion(est(2), 'TRAMPA_GOMA')], servidor);
+    const { marcadores } = construirMarcadores(PLANO, [cambiarTipoDispositivoEstacion(est(2, { planoId: PLANO }), 'TRAMPA_GOMA')], servidor);
     expect(marcadores.map((m) => [m.numero, m.tipoDispositivo])).toEqual([
       [1, 'CEBO_RATICIDA'],
       [2, 'TRAMPA_GOMA'],

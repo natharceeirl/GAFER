@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ImagenDelPlano, InspeccionRegistrada, MapaVisita } from '@gafer/contracts';
 import { LEYENDA_ESTADO_VISITA } from '@gafer/contracts';
-import { crearEstacionDrt } from './estaciones-drt';
+import { claveEstacion, crearEstacionDrt } from './estaciones-drt';
 import { construirEstacionesServidor, construirMarcadores, type EstacionMapa, type EstacionServidor } from './mapa-estaciones';
 import { escalaParaEnfocar, vistaCentradaEn } from './mapa-geometria';
 import {
@@ -49,23 +49,56 @@ describe('estaciones revisadas en esta visita', () => {
 });
 
 describe('siguiente pendiente', () => {
+  // Sin plano: la clave es `#N`.
+  const k = (n: number) => claveEstacion({ numero: n });
   const lista = [pendiente(1), revisada(2), pendiente(3), pendiente(5), revisada(6)];
 
   it('es la siguiente sin revisar por número, sin devolver la elegida', () => {
-    expect(siguientePendiente(lista, 1)).toBe(3);
-    expect(siguientePendiente(lista, 3)).toBe(5);
-    expect(siguientePendiente(lista, 2)).toBe(3);
+    expect(siguientePendiente(lista, k(1))).toBe(k(3));
+    expect(siguientePendiente(lista, k(3))).toBe(k(5));
+    expect(siguientePendiente(lista, k(2))).toBe(k(3));
   });
 
   it('da la vuelta al principio y responde null si no queda otra', () => {
-    expect(siguientePendiente(lista, 5)).toBe(1);
-    expect(siguientePendiente([pendiente(1)], 1)).toBeNull();
-    expect(siguientePendiente([revisada(1), revisada(2)], 1)).toBeNull();
-    expect(siguientePendiente(lista, null)).toBe(1);
+    expect(siguientePendiente(lista, k(5))).toBe(k(1));
+    expect(siguientePendiente([pendiente(1)], k(1))).toBeNull();
+    expect(siguientePendiente([revisada(1), revisada(2)], k(1))).toBeNull();
+    expect(siguientePendiente(lista, null)).toBe(k(1));
   });
 
   it('salta las retiradas', () => {
-    expect(siguientePendiente([pendiente(1), { ...pendiente(2), retirada: true }, pendiente(3)], 1)).toBe(3);
+    expect(siguientePendiente([pendiente(1), { ...pendiente(2), retirada: true }, pendiente(3)], k(1))).toBe(k(3));
+  });
+
+  describe('con planos: el número se repite entre planos', () => {
+    const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const en = (planoId: string | undefined, e: ReturnType<typeof pendiente>) => ({ ...e, planoId });
+    const kp = (planoId: string, n: number) => claveEstacion({ planoId, numero: n });
+    const orden = [A, B];
+    const planos = [en(A, pendiente(1)), en(A, pendiente(2)), en(B, pendiente(1)), en(B, pendiente(2)), en(undefined, pendiente(2))];
+
+    it('recorre solo el plano de la estación elegida mientras queden pendientes en él', () => {
+      expect(siguientePendiente(planos, kp(A, 1), orden)).toBe(kp(A, 2));
+      expect(siguientePendiente(planos, kp(B, 1), orden)).toBe(kp(B, 2));
+    });
+
+    it('al final del plano salta al siguiente plano con pendientes (y no al mismo número del otro plano por error)', () => {
+      expect(siguientePendiente(planos, kp(A, 2), orden)).toBe(kp(B, 1));
+      expect(siguientePendiente(planos, kp(B, 2), orden)).toBe(claveEstacion({ numero: 2 }));
+      const sinB = [en(A, pendiente(1)), en(A, pendiente(2)), en(B, revisada(1))];
+      expect(siguientePendiente(sinB, kp(A, 2), orden)).toBe(kp(A, 1)); // sin pendientes en otros planos: da la vuelta
+    });
+
+    it('si la estación elegida es de otro plano que el activo, parte del plano activo', () => {
+      expect(siguientePendiente(planos, kp(A, 2), orden, B)).toBe(kp(B, 1));
+      expect(siguientePendiente(planos, kp(B, 1), orden, A)).toBe(kp(A, 1));
+    });
+
+    it('sin elegida empieza por el primer plano con pendientes', () => {
+      expect(siguientePendiente(planos, null, orden)).toBe(kp(A, 1));
+      expect(siguientePendiente([en(A, revisada(1)), en(B, pendiente(3))], null, orden)).toBe(kp(B, 3));
+    });
   });
 });
 
@@ -123,13 +156,20 @@ describe('vinculación automática en monitoreo', () => {
 
   it('propone las del servidor que el borrador no tiene y que tienen lugar en el plano', () => {
     const s = [servidor(1), servidor(2), servidor(3, false)];
-    expect(estacionesParaVincular([], s).map((x) => x.numero)).toEqual([1, 2]);
-    expect(estacionesParaVincular([pendiente(1)], s).map((x) => x.numero)).toEqual([2]);
+    expect(estacionesParaVincular([], s, PLANO).map((x) => x.numero)).toEqual([1, 2]);
+    expect(estacionesParaVincular([{ ...pendiente(1), planoId: PLANO }], s, PLANO).map((x) => x.numero)).toEqual([2]);
+  });
+
+  it('compara por plano y número: la 1 de otro plano o sin plano no cuenta como la de este', () => {
+    const s = [servidor(1), servidor(2)];
+    const otro = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const borrador = [{ ...pendiente(1), planoId: otro }, pendiente(2)];
+    expect(estacionesParaVincular(borrador, s, PLANO).map((x) => x.numero)).toEqual([1, 2]);
   });
 
   it('es idempotente: con todas ya en el borrador (incluso retiradas) no queda nada por vincular', () => {
     const s = [servidor(1), servidor(2)];
-    expect(estacionesParaVincular([pendiente(1), { ...pendiente(2), retirada: true }], s)).toEqual([]);
+    expect(estacionesParaVincular([{ ...pendiente(1), planoId: PLANO }, { ...pendiente(2), planoId: PLANO, retirada: true }], s, PLANO)).toEqual([]);
   });
 });
 

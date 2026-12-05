@@ -5,6 +5,7 @@ import { LEYENDA_ESTADO_VISITA } from '@gafer/contracts';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import { fuente } from '../../../../../shared/theme/tipografia';
 import { Icono } from '../../../../../shared/ui';
+import { claveEstacion } from '../../../model/estaciones-drt';
 import { estacionRevisada } from '../../../model/recorrido-estaciones';
 import { TEXTO_CAMPO } from './PanelEstacion';
 
@@ -29,15 +30,17 @@ const claveDe = (est: ItemEstacionPlanilla): Clave => {
 };
 
 interface ChipProps {
+  /** Clave de la estación (plano y número). */
+  id: string;
   numero: number;
   clave: Clave;
   seleccionada: boolean;
-  onSeleccionar: (numero: number) => void;
+  onSeleccionar: (clave: string) => void;
 }
 
-const ChipEstacion = React.memo(function ChipEstacion({ numero, clave, seleccionada, onSeleccionar }: ChipProps) {
+const ChipEstacion = React.memo(function ChipEstacion({ id, numero, clave, seleccionada, onSeleccionar }: ChipProps) {
   const e = ESTILO[clave];
-  const alTocar = useCallback(() => onSeleccionar(numero), [onSeleccionar, numero]);
+  const alTocar = useCallback(() => onSeleccionar(id), [onSeleccionar, id]);
   return (
     <Pressable
       testID={`tile-estacion-${numero}`}
@@ -63,13 +66,14 @@ export interface ListaRecorridoProps {
   estaciones: readonly ItemEstacionPlanilla[];
   /** Estaciones sin plano asignado (solo si la sede tiene planos); van en una sección aparte. */
   sinPlano?: readonly ItemEstacionPlanilla[];
-  seleccionada: number | null;
+  /** Clave (plano y número) de la estación elegida. */
+  seleccionada: string | null;
   bloqueada: boolean;
   /** Número que tendrá la estación nueva; null si ya no caben más. */
   siguienteNumero: number | null;
   /** "+ N" lleva al plano (la estación nace ubicada) en vez de crearla sin plano. */
   agregaEnPlano?: boolean;
-  onSeleccionar: (numero: number) => void;
+  onSeleccionar: (clave: string) => void;
   onAgregar: () => void;
 }
 
@@ -87,7 +91,7 @@ export const ListaRecorrido: React.FC<ListaRecorridoProps> = ({
   <ScrollView testID="lista-recorrido" style={estilos.zona} contentContainerStyle={estilos.contenido}>
     <View testID="chips-estaciones" style={estilos.cuadricula}>
       {estaciones.map((est) => (
-        <ChipEstacion key={est.numero} numero={est.numero} clave={claveDe(est)} seleccionada={seleccionada === est.numero} onSeleccionar={onSeleccionar} />
+        <ChipEstacion key={claveEstacion(est)} id={claveEstacion(est)} numero={est.numero} clave={claveDe(est)} seleccionada={seleccionada === claveEstacion(est)} onSeleccionar={onSeleccionar} />
       ))}
       {!bloqueada && siguienteNumero !== null ? (
         <Pressable
@@ -108,7 +112,7 @@ export const ListaRecorrido: React.FC<ListaRecorridoProps> = ({
         <Text style={estilos.pie}>Elija una y use Editar plano para ubicarla</Text>
         <View testID="chips-sin-plano" style={estilos.cuadricula}>
           {sinPlano.map((est) => (
-            <ChipEstacion key={est.numero} numero={est.numero} clave={claveDe(est)} seleccionada={seleccionada === est.numero} onSeleccionar={onSeleccionar} />
+            <ChipEstacion key={claveEstacion(est)} id={claveEstacion(est)} numero={est.numero} clave={claveDe(est)} seleccionada={seleccionada === claveEstacion(est)} onSeleccionar={onSeleccionar} />
           ))}
         </View>
       </View>
