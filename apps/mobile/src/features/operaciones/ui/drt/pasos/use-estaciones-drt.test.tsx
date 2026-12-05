@@ -157,6 +157,19 @@ describe('useEstacionesDrt: la identidad de una estación es (plano, número)', 
     expect(acta.planillaEstaciones).toHaveLength(2);
   });
 
+  it('ubicar en un plano una estación sin plano cuyo número ya existe lo renumera al siguiente libre del plano', () => {
+    let acta = { planillaEstaciones: [en(PLANTA, 1), en(PLANTA, 2), en(undefined, 2)] } as unknown as ActaServicioDrtBorrador;
+    const setActa = (cambio: (prev: ActaServicioDrtBorrador) => ActaServicioDrtBorrador) => {
+      acta = cambio(acta);
+    };
+    testRuntime.render(Sonda, { autoSeleccionar: false, estaciones: acta.planillaEstaciones as never, setActa });
+    ultimo?.elegirEstacion(k(undefined, 2));
+    ultimo?.ubicarEstacionEnPlano(k(undefined, 2), PLANTA, { x: 0.3, y: 0.3 }, []);
+    const claves = acta.planillaEstaciones.map((e) => k(e.planoId, e.numero)).sort();
+    expect(claves).toEqual([k(PLANTA, 1), k(PLANTA, 2), k(PLANTA, 3)].sort());
+    expect((acta.planillaEstaciones.find((e) => e.numero === 3) as { posicionEnImagen?: unknown })?.posicionEnImagen).toEqual({ x: 0.3, y: 0.3 });
+  });
+
   it('dos estaciones con la misma clave (borrador viejo) no hacen fallar el hook', () => {
     expect(() => testRuntime.render(Sonda, { autoSeleccionar: false, estaciones: [en(PLANTA, 2), en(PLANTA, 2)] })).not.toThrow();
     ultimo?.elegirEstacion(k(PLANTA, 2));

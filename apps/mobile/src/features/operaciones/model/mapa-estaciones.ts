@@ -314,6 +314,22 @@ export function siguienteNumeroLibre(
   return null;
 }
 
+/**
+ * Número con que queda una estación al ubicarla en `planoId`. Una estación sin plano conserva el suyo si está libre en
+ * ese plano; si ya existe ahí (en el borrador o en el servidor), toma el siguiente número libre del plano. Una que ya
+ * es del plano no cambia.
+ */
+export function numeroAlUbicar(
+  est: EstacionMapa,
+  planoId: string,
+  borrador: readonly EstacionMapa[],
+  servidor: readonly EstacionServidor[],
+): number {
+  if (est.planoId) return est.numero;
+  const ocupado = borrador.some((e) => e.planoId === planoId && e.numero === est.numero) || servidor.some((s) => s.numero === est.numero);
+  return ocupado ? (siguienteNumeroLibre(borrador, servidor, planoId) ?? est.numero) : est.numero;
+}
+
 /** Estaciones del plano en el servidor que el borrador de esta visita aún no incluye (por plano y número). */
 export function estacionesServidorFaltantes(
   planoId: string,

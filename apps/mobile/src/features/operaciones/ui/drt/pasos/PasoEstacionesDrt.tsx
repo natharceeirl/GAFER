@@ -38,10 +38,10 @@ export interface PasoEstacionesDrtProps {
    */
   ceboVisita?: {
     resumen: string;
-    propias: readonly number[];
+    propias: readonly string[];
     coincide: (est: ItemEstacionPlanilla) => boolean;
-    onMarcarPropio: (numero: number) => void;
-    onUsarVisita: (numero: number) => void;
+    onMarcarPropio: (clave: string) => void;
+    onUsarVisita: (clave: string) => void;
   };
   /** Solo en el acta DRT anterior: en el flujo unificado la primera visita se deriva de la Actividad. */
   onTogglePrimeraVisita?: (esPrimera: boolean) => void;
@@ -220,7 +220,7 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
                   resumen: ceboVisita.resumen,
                   onMarcarPropio: ceboVisita.onMarcarPropio,
                   onUsarVisita: ceboVisita.onUsarVisita,
-                  propio: !ceboVisita.coincide(estacionActiva) || ceboVisita.propias.includes(estacionActiva.numero),
+                  propio: !ceboVisita.coincide(estacionActiva) || ceboVisita.propias.includes(claveEstacion(estacionActiva)),
                 }
               : undefined
           }

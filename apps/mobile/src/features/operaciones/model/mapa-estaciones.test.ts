@@ -11,6 +11,7 @@ import {
   resolverColorIcono,
   resolverEstadoVisita,
   resolverTipoDispositivo,
+  numeroAlUbicar,
   siguienteNumeroLibre,
   ubicarEstacion,
   type EstacionMapa,
@@ -213,6 +214,15 @@ describe('marcadores del plano', () => {
     const borrador = [est(1), est(2), est(1, { planoId: PLANO }), est(2, { planoId: PLANO }), est(3, { planoId: PLANO }), est(4, { planoId: PLANO })];
     expect(siguienteNumeroLibre(borrador, servidor)).toBe(3);
     expect(siguienteNumeroLibre([], [])).toBe(1);
+  });
+
+  it('al ubicar una estación sin plano, conserva su número si está libre y, si no, toma el siguiente libre del plano', () => {
+    const borrador = [est(3, { planoId: PLANO })];
+    expect(numeroAlUbicar(est(7), PLANO, borrador, servidor)).toBe(7);
+    expect(numeroAlUbicar(est(3), PLANO, borrador, servidor)).toBe(4); // 3 en el borrador del plano
+    expect(numeroAlUbicar(est(2), PLANO, [], servidor)).toBe(3); // 2 en el servidor del plano
+    expect(numeroAlUbicar(est(2), OTRO_PLANO, borrador, [])).toBe(2); // libre en otro plano
+    expect(numeroAlUbicar(est(3, { planoId: PLANO }), PLANO, borrador, servidor)).toBe(3); // ya es del plano
   });
 
   it('un hueco libre se reutiliza antes que el máximo + 1', () => {

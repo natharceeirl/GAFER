@@ -149,7 +149,7 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
 
   describe('validarCierre (§4 - Validación por bloques)', () => {
     it('el cierre no envía los datos locales de la visita DRT (drtLocal)', () => {
-      const f = { ...formularioCompleto(), drtLocal: { ceboVisita: { lote: 'L', segundoLote: false, lote2: '' }, ceboPropio: [1], resultadosManual: [] } };
+      const f = { ...formularioCompleto(), drtLocal: { ceboVisita: { lote: 'L', segundoLote: false, lote2: '' }, ceboPropio: ['#1'], resultadosManual: [] } };
       const cerrado = cerrarFormulario(f, 'Marco Ponce', '2026-04-15T10:00:00.000Z');
       expect('drtLocal' in cerrado).toBe(false);
       expect(cerrado.estado).toBe('ENVIADO_A_REVISION');

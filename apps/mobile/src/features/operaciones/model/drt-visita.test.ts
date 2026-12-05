@@ -101,7 +101,7 @@ describe('cebo de la visita y estaciones', () => {
     const marcada = estacion(3, ceboParaEstacion(anterior));
     const distinta = estacion(4, { ...ceboParaEstacion(anterior), lote: 'L-PROPIO' });
     const trampa = estacion(5, { tipoDispositivo: 'TRAMPA_GOMA' as never });
-    const resultado = propagarCeboVisita([sigue, vacia, marcada, distinta, trampa], anterior, nuevo, [3]);
+    const resultado = propagarCeboVisita([sigue, vacia, marcada, distinta, trampa], anterior, nuevo, ['#3']);
     expect(resultado.map((e) => e.lote)).toEqual(['L-2', 'L-2', 'L-1', 'L-PROPIO', '']);
     expect(resultado[0].cantidadGramos).toBe(30);
     expect(resultado[4]).toBe(trampa);
@@ -129,7 +129,7 @@ describe('cebo de la visita y estaciones', () => {
     const c = cebo();
     const e = estacion(1, ceboParaEstacion(c));
     expect(estacionUsaCeboVisita(e, c, [])).toBe(true);
-    expect(estacionUsaCeboVisita(e, c, [1])).toBe(false);
+    expect(estacionUsaCeboVisita(e, c, ['#1'])).toBe(false);
     expect(estacionUsaCeboVisita({ ...e, lote: 'otro' }, c, [])).toBe(false);
   });
 
@@ -143,15 +143,15 @@ describe('cebo de la visita y estaciones', () => {
 describe('datos locales de la visita en el borrador', () => {
   it('un borrador viejo (sin datos) o con basura abre con los valores por defecto', () => {
     expect(normalizarDrtLocal(undefined)).toEqual({ ceboVisita: CEBO_VISITA_VACIO, ceboPropio: [], resultadosManual: [] });
-    const raro = normalizarDrtLocal({ ceboVisita: { tipoCebo: 'X', lote: 5 }, ceboPropio: ['a', 2], resultadosManual: ['cebosInstalados', 'nada'] });
+    const raro = normalizarDrtLocal({ ceboVisita: { tipoCebo: 'X', lote: 5 }, ceboPropio: ['a', 2, 'p1#3'], resultadosManual: ['cebosInstalados', 'nada'] });
     expect(raro.ceboVisita.tipoCebo).toBeUndefined();
     expect(raro.ceboVisita.lote).toBe('');
-    expect(raro.ceboPropio).toEqual([2]);
+    expect(raro.ceboPropio).toEqual(['#2', 'p1#3']);
     expect(raro.resultadosManual).toEqual(['cebosInstalados']);
   });
 
   it('se restaura lo guardado', () => {
-    const guardado = { ceboVisita: cebo({ segundoLote: true, lote2: 'L-9' }), ceboPropio: [3], resultadosManual: ['cebosRepuestos'] };
+    const guardado = { ceboVisita: cebo({ segundoLote: true, lote2: 'L-9' }), ceboPropio: ['#3'], resultadosManual: ['cebosRepuestos'] };
     expect(normalizarDrtLocal(JSON.parse(JSON.stringify(guardado)))).toEqual(guardado);
   });
 
@@ -167,7 +167,27 @@ describe('datos locales de la visita en el borrador', () => {
     } as unknown as ActaServicioDrtBorrador;
     const local = drtLocalDesdeActa(acta);
     expect(local.ceboVisita).toMatchObject({ tipoCebo: 'PELLETS', cantidadGramos: 10, lote: 'A', vencimiento: '2027-01-01' });
-    expect(local.ceboPropio).toEqual([3]);
+    expect(local.ceboPropio).toEqual(['#3']);
+  });
+
+  it('formato viejo (números): pasa a la clave de la estación sin plano con ese número, o a la primera que lo tenga', () => {
+    const conPlano = (n: number, planoId: string) => ({ ...estacion(n), planoId });
+    const planilla = [conPlano(2, 'planta'), estacion(2), conPlano(5, 'almacen'), conPlano(5, 'planta')];
+    const r = normalizarDrtLocal({ ceboPropio: [2, 5, 9, 2] }, planilla);
+    // 2 -> la sin plano; 5 -> la primera con ese número; 9 -> sin estación, queda sin plano; el repetido no duplica.
+    expect(r.ceboPropio).toEqual(['#2', 'almacen#5', '#9']);
+  });
+
+  it('el cebo propio de la 2 de Planta no afecta a la 2 de Almacén', () => {
+    const anterior = cebo();
+    const nuevo = cebo({ lote: 'L-2' });
+    const planta = { ...estacion(2, ceboParaEstacion(anterior)), planoId: 'planta' };
+    const almacen = { ...estacion(2, ceboParaEstacion(anterior)), planoId: 'almacen' };
+    const resultado = propagarCeboVisita([planta, almacen], anterior, nuevo, ['planta#2']);
+    expect(resultado[0].lote).toBe('L-1');
+    expect(resultado[1].lote).toBe('L-2');
+    expect(estacionUsaCeboVisita(planta, anterior, ['planta#2'])).toBe(false);
+    expect(estacionUsaCeboVisita(almacen, anterior, ['planta#2'])).toBe(true);
   });
 
   it('prellena desde el insumo raticida autorizado si trae datos y deja vacío si no', () => {

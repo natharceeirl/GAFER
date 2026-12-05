@@ -575,7 +575,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                   accessibilityRole="button"
                   accessibilityLabel={`Cambiar el cebo solo para la estación ${n}`}
                   style={({ pressed }) => [estilos.botonSecundario, bloqueada ? estilos.inactivo : null, pressed ? estilos.presionado : null]}
-                  onPress={() => ceboVisita.onMarcarPropio(n)}
+                  onPress={() => ceboVisita.onMarcarPropio(clave)}
                 >
                   <Text style={estilos.botonSecundarioTexto}>Cambiar para esta estación</Text>
                 </Pressable>
@@ -644,7 +644,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                     accessibilityRole="button"
                     accessibilityLabel={`Usar el cebo de la visita en la estación ${n}`}
                     style={({ pressed }) => [estilos.botonSecundario, bloqueada ? estilos.inactivo : null, pressed ? estilos.presionado : null]}
-                    onPress={() => ceboVisita.onUsarVisita(n)}
+                    onPress={() => ceboVisita.onUsarVisita(clave)}
                   >
                     <Text style={estilos.botonSecundarioTexto}>Usar el cebo de la visita ({ceboVisita.resumen})</Text>
                   </Pressable>

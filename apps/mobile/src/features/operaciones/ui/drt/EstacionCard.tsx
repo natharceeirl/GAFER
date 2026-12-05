@@ -51,9 +51,9 @@ export interface CeboVisitaEnTarjeta {
   /** La estación tiene un cebo propio: sus campos se muestran completos. */
   propio: boolean;
   /** "Cambiar para esta estación": la estación deja de seguir el cebo de la visita. */
-  onMarcarPropio: (numero: number) => void;
+  onMarcarPropio: (clave: string) => void;
   /** "Usar el cebo de la visita": la estación vuelve al valor por defecto. */
-  onUsarVisita: (numero: number) => void;
+  onUsarVisita: (clave: string) => void;
 }
 
 export interface EstacionCardProps {
@@ -272,7 +272,7 @@ export const EstacionCard = React.memo(function EstacionCard({
             accessibilityRole="button"
             accessibilityLabel={`Cambiar el cebo solo para la estación ${n}`}
             style={({ pressed }) => [styles.ceboVisitaBoton, bloqueo, pressed ? styles.presionado : null]}
-            onPress={() => ceboVisita.onMarcarPropio(n)}
+            onPress={() => ceboVisita.onMarcarPropio(clave)}
           >
             <Text style={styles.ceboVisitaBotonTexto}>Cambiar para esta estación</Text>
           </Pressable>
@@ -341,7 +341,7 @@ export const EstacionCard = React.memo(function EstacionCard({
               accessibilityRole="button"
               accessibilityLabel={`Usar el cebo de la visita en la estación ${n}`}
               style={({ pressed }) => [styles.ceboVisitaBoton, bloqueo, pressed ? styles.presionado : null]}
-              onPress={() => ceboVisita.onUsarVisita(n)}
+              onPress={() => ceboVisita.onUsarVisita(clave)}
             >
               <Text style={styles.ceboVisitaBotonTexto}>Usar el cebo de la visita ({ceboVisita.resumen})</Text>
             </Pressable>

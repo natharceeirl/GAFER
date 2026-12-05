@@ -403,7 +403,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const estaBloqueadaRef = useRef(estaBloqueada);
   estaBloqueadaRef.current = estaBloqueada;
 
-  const drtUi = useDrtLocal({ formulario, setFormulario, setActa, estaBloqueadaRef, tecnicoNombre });
+  const drtUi = useDrtLocal({ formulario, setFormulario, setActa, estaciones: acta.planillaEstaciones, estaBloqueadaRef, tecnicoNombre });
 
   // Los totales de Resultados DRT se calculan desde las estaciones, salvo los que el técnico corrigió a mano.
   const actaSincronizada = useMemo(() => {

@@ -572,6 +572,19 @@ describe('Recorrido de estaciones', () => {
       expect(p.mapa!.onCrearEstacion).not.toHaveBeenCalled();
     });
 
+    it('una estación sin plano cuyo número ya existe en el plano se renumera al ubicarla y el aviso lo dice', () => {
+      // Almacén ya tiene la 1 y la 2 (servidor); la 2 sin plano pide lugar.
+      const sinPlano = { ...revisada(2), planoId: undefined } as EstacionMapa;
+      const { p } = props({ estacionSeleccionada: claveEstacion({ numero: 2 }) }, [sinPlano]);
+      testRuntime.render(RecorridoEstaciones, p);
+      medirVisor();
+      entrarEditar();
+      medirVisor();
+      tocarMapa(200, 190);
+      expect(p.mapa!.onUbicar).toHaveBeenCalledWith(claveEstacion({ numero: 2 }), PLANO, { x: 0.5, y: 0.5 }, servidorBase);
+      expect(texto('mapa-aviso')).toContain('Estación 2 ubicada como 3 en Almacén');
+    });
+
     it('arrastrar una estación la mueve sin pulsación larga, con aviso y Deshacer', () => {
       const { p } = props({}, [revisada(1), revisada(2)]);
       testRuntime.render(RecorridoEstaciones, p);

@@ -6,6 +6,7 @@ import type { OrigenImagenPlano } from '../../../model/captura-plano';
 import { claveEstacion } from '../../../model/estaciones-drt';
 import {
   construirMarcadores,
+  numeroAlUbicar,
   siguienteNumeroLibre,
   type EstacionMapa,
   type EstacionServidor,
@@ -70,10 +71,10 @@ export interface RecorridoEstacionesProps {
   /** Cebo de la visita: las estaciones de cebo lo muestran colapsado. */
   ceboVisita?: {
     resumen: string;
-    propias: readonly number[];
+    propias: readonly string[];
     coincide: (est: ItemEstacionPlanilla) => boolean;
-    onMarcarPropio: (numero: number) => void;
-    onUsarVisita: (numero: number) => void;
+    onMarcarPropio: (clave: string) => void;
+    onUsarVisita: (clave: string) => void;
   };
   /** Elige la estación (sin desplazar el formulario). */
   onSeleccionarEstacion: (clave: string) => void;
@@ -259,7 +260,15 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       ) {
         // La estación elegida todavía no tiene lugar: este toque se lo da.
         v.mapa.onUbicar(claveEstacion(activa), v.planoId, pos, v.servidor);
-        mostrarAviso(`Estación ${activa.numero} ubicada.`, null);
+        // Una estación sin plano cuyo número ya existe en este plano se renumera al ubicarla.
+        const numeroFinal = numeroAlUbicar(activa, v.planoId, v.estaciones as readonly EstacionMapa[], v.servidor);
+        const nombrePlano = v.mapa.planos.find((p) => p.id === v.planoId)?.nombre ?? 'el plano';
+        mostrarAviso(
+          numeroFinal === activa.numero
+            ? `Estación ${activa.numero} ubicada.`
+            : `Estación ${activa.numero} ubicada como ${numeroFinal} en ${nombrePlano}`,
+          null,
+        );
         return;
       }
       const numero = siguienteNumeroLibre(v.estaciones as readonly EstacionMapa[], v.servidor, v.planoId);
@@ -429,7 +438,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
             resumen: ceboVisita.resumen,
             onMarcarPropio: ceboVisita.onMarcarPropio,
             onUsarVisita: ceboVisita.onUsarVisita,
-            propio: !ceboVisita.coincide(estActiva) || ceboVisita.propias.includes(estActiva.numero),
+            propio: !ceboVisita.coincide(estActiva) || ceboVisita.propias.includes(claveEstacion(estActiva)),
           }
         : undefined,
     // `coincide` cambia de identidad en cada render del formulario; lo que decide es la estación y el cebo.

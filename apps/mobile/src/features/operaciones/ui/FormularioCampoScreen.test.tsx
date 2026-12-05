@@ -1207,7 +1207,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         enDisco = await guardarYLeer();
         estaciones = enDisco?.datosDrt?.planillaEstaciones ?? [];
         expect(estaciones.map((e) => e.lote)).toEqual(['L-B', 'L-PROPIO']);
-        expect(enDisco?.datosCampo?.drtLocal?.ceboPropio).toEqual([2]);
+        expect(enDisco?.datosCampo?.drtLocal?.ceboPropio).toEqual(['#2']);
         expect(enDisco?.datosCampo?.drtLocal?.ceboVisita.lote).toBe('L-B');
 
         // "Usar el cebo de la visita" devuelve la estación al valor por defecto.

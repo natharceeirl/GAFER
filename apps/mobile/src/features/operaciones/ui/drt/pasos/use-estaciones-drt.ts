@@ -25,6 +25,7 @@ import {
 } from '../../../model/estaciones-drt';
 import {
   estacionDesdeServidor,
+  numeroAlUbicar,
   siguienteNumeroLibre,
   ubicarEstacion,
   type EstacionMapa,
@@ -353,13 +354,19 @@ export function useEstacionesDrt({
       // Ubicar una estación sin plano le da el plano (y con él una clave nueva): la selección la acompaña.
       const previa = ultimaActaRef.current.planillaEstaciones.find((e) => claveEstacion(e) === clave);
       if (previa && !previa.planoId) {
-        setEstacionSeleccionada((actual) => (actual === clave ? claveEstacion({ planoId, numero: previa.numero }) : actual));
+        const numero = numeroAlUbicar(previa as EstacionMapa, planoId, ultimaActaRef.current.planillaEstaciones as EstacionMapa[], servidor);
+        setEstacionSeleccionada((actual) => (actual === clave ? claveEstacion({ planoId, numero }) : actual));
       }
       setActa((prev) => ({
         ...prev,
-        planillaEstaciones: prev.planillaEstaciones.map((e) =>
-          claveEstacion(e) === clave ? { ...ubicarEstacion(e as EstacionMapa, planoId, posicion, servidor), ...meta } : e,
-        ),
+        planillaEstaciones: prev.planillaEstaciones
+          .map((e) => {
+            if (claveEstacion(e) !== clave) return e;
+            // Sin plano y con el número ya usado en el plano: se renumera en vez de dejar una clave repetida.
+            const numero = numeroAlUbicar(e as EstacionMapa, planoId, prev.planillaEstaciones as EstacionMapa[], servidor);
+            return { ...ubicarEstacion({ ...(e as EstacionMapa), numero }, planoId, posicion, servidor), ...meta };
+          })
+          .sort((x, y) => x.numero - y.numero),
       }));
     },
     [estaBloqueadaRef, metaActualizacionEstacion, setActa],

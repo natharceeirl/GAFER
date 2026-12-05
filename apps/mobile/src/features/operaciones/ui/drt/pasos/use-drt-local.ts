@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react';
-import type { ActaServicioDrtBorrador } from '@gafer/contracts';
+import type { ActaServicioDrtBorrador, ItemEstacionPlanilla } from '@gafer/contracts';
+import { claveEstacion } from '../../../model/estaciones-drt';
 import type { FormularioCampo } from '../../../model/formulario-campo';
 import {
   aplicarCeboAEstacion,
@@ -16,6 +17,8 @@ export interface UseDrtLocalParams {
   setActa: React.Dispatch<React.SetStateAction<ActaServicioDrtBorrador>>;
   estaBloqueadaRef: React.MutableRefObject<boolean>;
   tecnicoNombre: string;
+  /** Planilla actual: solo sirve para leer el cebo propio guardado en el formato viejo (números sueltos). */
+  estaciones?: readonly ItemEstacionPlanilla[];
 }
 
 /**
@@ -28,8 +31,12 @@ export function useDrtLocal({
   setActa,
   estaBloqueadaRef,
   tecnicoNombre,
+  estaciones,
 }: UseDrtLocalParams) {
-  const drtLocal = useMemo(() => normalizarDrtLocal(formulario.drtLocal), [formulario.drtLocal]);
+  const estacionesRef = useRef(estaciones);
+  estacionesRef.current = estaciones;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const drtLocal = useMemo(() => normalizarDrtLocal(formulario.drtLocal, estaciones), [formulario.drtLocal, estaciones]);
   const drtLocalRef = useRef<DrtLocal>(drtLocal);
   drtLocalRef.current = drtLocal;
   const ceboVisitaRef = useRef<CeboVisita | undefined>(drtLocal.ceboVisita);
@@ -42,7 +49,7 @@ export function useDrtLocal({
 
   const actualizarLocal = useCallback(
     (cambio: (previo: DrtLocal) => DrtLocal) => {
-      setFormulario((prev) => ({ ...prev, drtLocal: cambio(normalizarDrtLocal(prev.drtLocal)) }));
+      setFormulario((prev) => ({ ...prev, drtLocal: cambio(normalizarDrtLocal(prev.drtLocal, estacionesRef.current)) }));
     },
     [setFormulario],
   );
@@ -69,10 +76,10 @@ export function useDrtLocal({
 
   /** "Cambiar para esta estación": la estación deja de seguir el cebo de la visita. */
   const marcarCeboPropio = useCallback(
-    (numero: number) => {
+    (clave: string) => {
       if (estaBloqueadaRef.current) return;
       actualizarLocal((previo) =>
-        previo.ceboPropio.includes(numero) ? previo : { ...previo, ceboPropio: [...previo.ceboPropio, numero] },
+        previo.ceboPropio.includes(clave) ? previo : { ...previo, ceboPropio: [...previo.ceboPropio, clave] },
       );
     },
     [actualizarLocal, estaBloqueadaRef],
@@ -80,14 +87,14 @@ export function useDrtLocal({
 
   /** "Usar el cebo de la visita": la estación vuelve al valor por defecto de la visita. */
   const usarCeboVisita = useCallback(
-    (numero: number) => {
+    (clave: string) => {
       if (estaBloqueadaRef.current) return;
       const cebo = drtLocalRef.current.ceboVisita;
       const sello = meta();
-      actualizarLocal((previo) => ({ ...previo, ceboPropio: previo.ceboPropio.filter((n) => n !== numero) }));
+      actualizarLocal((previo) => ({ ...previo, ceboPropio: previo.ceboPropio.filter((c) => c !== clave) }));
       setActa((prev) => ({
         ...prev,
-        planillaEstaciones: prev.planillaEstaciones.map((e) => (e.numero === numero ? aplicarCeboAEstacion(e, cebo, sello) : e)),
+        planillaEstaciones: prev.planillaEstaciones.map((e) => (claveEstacion(e) === clave ? aplicarCeboAEstacion(e, cebo, sello) : e)),
       }));
     },
     [actualizarLocal, estaBloqueadaRef, meta, setActa],

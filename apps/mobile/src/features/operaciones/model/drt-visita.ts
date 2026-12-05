@@ -12,6 +12,7 @@ import type {
 import { TipoCeboDrtSchema } from '@gafer/contracts';
 import {
   calcularConsumoGramos,
+  claveEstacion,
   esTrampa,
   type MetadataActualizacionEstacion,
 } from './estaciones-drt';
@@ -40,8 +41,8 @@ export type CampoResultado = (typeof CAMPOS_RESULTADO)[number];
 
 export interface DrtLocal {
   ceboVisita: CeboVisita;
-  /** Números de las estaciones de cebo con un valor propio (no siguen el cebo de la visita). */
-  ceboPropio: number[];
+  /** Claves (plano#número) de las estaciones de cebo con un valor propio (no siguen el cebo de la visita). */
+  ceboPropio: string[];
   /** Totales corregidos a mano; los demás se calculan desde las estaciones. */
   resultadosManual: CampoResultado[];
 }
@@ -69,8 +70,25 @@ function numeroOUndefined(v: unknown): number | undefined {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
 }
 
+/**
+ * Formato actual: claves `plano#número`. Formato viejo: números sueltos; cada uno pasa a la clave de las estaciones sin
+ * plano con ese número y, si no hay ninguna, a la de la primera estación con ese número (sin planilla, a `#número`).
+ */
+function ceboPropioDesdeGuardado(crudo: unknown, estaciones: readonly ItemEstacionPlanilla[]): string[] {
+  if (!Array.isArray(crudo)) return [];
+  const claves = new Set<string>();
+  for (const v of crudo) {
+    if (typeof v === 'string' && /^.*#\d+$/.test(v)) claves.add(v);
+    else if (typeof v === 'number' && Number.isInteger(v)) {
+      const est = estaciones.find((e) => !e.planoId && e.numero === v) ?? estaciones.find((e) => e.numero === v);
+      claves.add(claveEstacion(est ?? { numero: v }));
+    }
+  }
+  return [...claves];
+}
+
 /** Lee lo guardado en el borrador con tolerancia: un borrador viejo (sin estos datos) abre con los valores por defecto. */
-export function normalizarDrtLocal(crudo: unknown): DrtLocal {
+export function normalizarDrtLocal(crudo: unknown, estaciones: readonly ItemEstacionPlanilla[] = []): DrtLocal {
   if (!crudo || typeof crudo !== 'object') return DRT_LOCAL_VACIO;
   const c = crudo as Partial<Record<keyof DrtLocal, unknown>>;
   const cv = (c.ceboVisita && typeof c.ceboVisita === 'object' ? c.ceboVisita : {}) as Record<string, unknown>;
@@ -85,9 +103,7 @@ export function normalizarDrtLocal(crudo: unknown): DrtLocal {
       lote2: texto(cv.lote2),
       vencimiento2: texto(cv.vencimiento2) || undefined,
     },
-    ceboPropio: Array.isArray(c.ceboPropio)
-      ? c.ceboPropio.filter((n): n is number => typeof n === 'number' && Number.isInteger(n))
-      : [],
+    ceboPropio: ceboPropioDesdeGuardado(c.ceboPropio, estaciones),
     resultadosManual: Array.isArray(c.resultadosManual)
       ? c.resultadosManual.filter((k): k is CampoResultado => (CAMPOS_RESULTADO as readonly string[]).includes(k as string))
       : [],
@@ -123,9 +139,9 @@ function estacionSinCebo(est: ItemEstacionPlanilla): boolean {
 export function estacionUsaCeboVisita(
   est: ItemEstacionPlanilla,
   cebo: CeboVisita,
-  propias: readonly number[],
+  propias: readonly string[],
 ): boolean {
-  return !esTrampa(est) && !propias.includes(est.numero) && estacionCoincideConCebo(est, cebo);
+  return !esTrampa(est) && !propias.includes(claveEstacion(est)) && estacionCoincideConCebo(est, cebo);
 }
 
 /** Pone en la estación el cebo de la visita; si ya tenía consumo, recalcula los gramos con el nuevo peso base. */
@@ -157,12 +173,12 @@ export function propagarCeboVisita(
   estaciones: ItemEstacionPlanilla[],
   anterior: CeboVisita,
   nuevo: CeboVisita,
-  propias: readonly number[],
+  propias: readonly string[],
   meta?: MetadataActualizacionEstacion,
 ): ItemEstacionPlanilla[] {
   let cambio = false;
   const resultado = estaciones.map((est) => {
-    if (esTrampa(est) || propias.includes(est.numero)) return est;
+    if (esTrampa(est) || propias.includes(claveEstacion(est))) return est;
     if (!estacionCoincideConCebo(est, anterior) && !estacionSinCebo(est)) return est;
     if (estacionCoincideConCebo(est, nuevo)) return est;
     cambio = true;
@@ -324,7 +340,7 @@ export function drtLocalDesdeActa(acta: ActaServicioDrtBorrador | undefined): Dr
     lote: ref?.lote ?? '',
     vencimiento: ref?.vencimiento,
   };
-  const propias = estaciones.filter((e) => !estacionSinCebo(e) && !estacionCoincideConCebo(e, cebo)).map((e) => e.numero);
+  const propias = estaciones.filter((e) => !estacionSinCebo(e) && !estacionCoincideConCebo(e, cebo)).map(claveEstacion);
   return { ceboVisita: cebo, ceboPropio: propias, resultadosManual: [] };
 }
 
