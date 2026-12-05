@@ -14,7 +14,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
  * El cliente S3 necesita una URL completa. Un valor como `localhost` fallaba recién al primer uso con un
  * "Invalid URL" difícil de rastrear (GAF-110): se rechaza al arrancar, diciendo qué valor llegó y qué se espera.
  */
-function endpointValido(valor: string): string {
+function endpointValido(variable: string, valor: string, ejemplo: string): string {
   let protocolo: string | null = null;
   try {
     protocolo = new URL(valor).protocol;
@@ -23,7 +23,7 @@ function endpointValido(valor: string): string {
   }
   if (protocolo !== 'http:' && protocolo !== 'https:') {
     throw new Error(
-      `MINIO_ENDPOINT debe ser una URL completa con protocolo http o https (por ejemplo http://localhost:9000); se recibió "${valor}"`,
+      `${variable} debe ser una URL completa con protocolo http o https (por ejemplo ${ejemplo}); se recibió "${valor}"`,
     );
   }
   return valor;
@@ -32,25 +32,39 @@ function endpointValido(valor: string): string {
 @Injectable()
 export class S3StorageService implements OnApplicationBootstrap {
   private readonly logger = new Logger(S3StorageService.name);
+  /** Cliente para las llamadas del propio servidor (red interna: p. ej. http://minio:9000). */
   private readonly client: S3Client;
+  /**
+   * Cliente que solo firma URLs para el navegador o el móvil. Es el mismo `client` salvo que exista
+   * MINIO_PUBLIC_ENDPOINT: detrás de un proxy (Dokploy/Traefik) los contenedores no siempre alcanzan el dominio
+   * público del almacenamiento, pero la firma debe llevar ese host. Firmar no abre conexiones.
+   */
+  private readonly firmador: S3Client;
   private bucketListo: Promise<void> | null = null;
   private readonly bucket: string;
 
   constructor() {
-    const endpoint = endpointValido(process.env.MINIO_ENDPOINT || 'http://localhost:9000');
+    const endpoint = endpointValido('MINIO_ENDPOINT', process.env.MINIO_ENDPOINT || 'http://localhost:9000', 'http://localhost:9000');
+    const publico = process.env.MINIO_PUBLIC_ENDPOINT?.trim();
     const accessKeyId = process.env.MINIO_ROOT_USER || 'gafer';
     const secretAccessKey = process.env.MINIO_ROOT_PASSWORD || 'gafersecret';
     this.bucket = process.env.MINIO_BUCKET || 'gafer-docs';
 
-    this.client = new S3Client({
-      endpoint,
-      region: 'us-east-1',
-      credentials: {
-        accessKeyId,
-        secretAccessKey,
-      },
-      forcePathStyle: true, // Requerido para MinIO S3
-    });
+    const crearCliente = (url: string) =>
+      new S3Client({
+        endpoint: url,
+        region: 'us-east-1',
+        credentials: {
+          accessKeyId,
+          secretAccessKey,
+        },
+        forcePathStyle: true, // Requerido para MinIO S3
+      });
+
+    this.client = crearCliente(endpoint);
+    this.firmador = publico
+      ? crearCliente(endpointValido('MINIO_PUBLIC_ENDPOINT', publico, 'https://archivos.example.com'))
+      : this.client;
   }
 
   getBucketName(): string {
@@ -103,7 +117,7 @@ export class S3StorageService implements OnApplicationBootstrap {
       ContentType: contentType,
     });
 
-    return getSignedUrl(this.client, command, { expiresIn: expiresInSeconds });
+    return getSignedUrl(this.firmador, command, { expiresIn: expiresInSeconds });
   }
 
   /**
@@ -118,7 +132,7 @@ export class S3StorageService implements OnApplicationBootstrap {
       Key: key,
     });
 
-    return getSignedUrl(this.client, command, { expiresIn: expiresInSeconds });
+    return getSignedUrl(this.firmador, command, { expiresIn: expiresInSeconds });
   }
 
   /**

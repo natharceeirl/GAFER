@@ -2,14 +2,21 @@
 
 > **Estado: NO se ha desplegado nada.** Estos archivos son la preparación independiente del proveedor. No existe todavía un servidor, un dominio ni un DNS configurados.
 
+> **¿Va a usar Dokploy?** Siga [`docs/DESPLIEGUE-DOKPLOY.md`](../../docs/DESPLIEGUE-DOKPLOY.md) con
+> `docker-compose.dokploy.yml` (Traefik de Dokploy como borde, migraciones automáticas, sin Caddy de borde). Esta
+> guía describe el modo VPS sin plataforma, con Caddy y HTTPS propio.
+
 ## Qué incluye
 
 | Archivo | Función |
 |---|---|
 | `docker-compose.yml` | Caddy (HTTPS automático), api, worker, PostgreSQL 16, Redis y MinIO |
+| `docker-compose.dokploy.yml` | Variante para Dokploy: Traefik como borde, servicio `migrate` y `minio-init` (ver `docs/DESPLIEGUE-DOKPLOY.md`) |
+| `caddy/Caddyfile.dokploy` | Caddy solo como servidor de la web en `:80` (modo Dokploy) |
 | `caddy/Caddyfile` | Enrutado: web estática, `/api/*` hacia la API y el dominio de almacenamiento hacia MinIO |
 | `env.example` | Todas las variables; los secretos van vacíos (copiar a `.env` y completarlos) |
 | `backup/backup.sh`, `restore.sh` | Copia diaria y restauración verificada |
+| `backup/contenedores.sh` | Ubica los contenedores: `PG_CONTAINER`/`MINIO_CONTAINER`, o `COMPOSE_PROJECT` (Dokploy), o los nombres fijos `gafer-*` |
 | `backup/gafer-backup.service` y `.timer` | Programación con systemd (03:15) |
 | `backup/drill.sh` | Simulacro de restauración con contenedores desechables |
 | `apps/{api,worker,web}/Dockerfile` | Imágenes de producción (multi-etapa, usuario no root) |

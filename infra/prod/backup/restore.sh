@@ -8,14 +8,16 @@
 # (3) restaura el bucket de MinIO, (4) compara conteos de filas y de objetos contra el manifiesto.
 # Sale con código distinto de 0 si algo no coincide. DESTRUCTIVO: reemplaza los datos actuales.
 #
-# Variables opcionales: PG_CONTAINER (gafer-postgres), MINIO_CONTAINER (gafer-minio), MINIO_BUCKET (gafer-docs).
+# Variables opcionales: PG_CONTAINER (gafer-postgres), MINIO_CONTAINER (gafer-minio), MINIO_BUCKET (gafer-docs),
+# COMPOSE_PROJECT (ubica los contenedores por etiqueta de Compose, p. ej. en Dokploy; ver contenedores.sh).
 set -Eeuo pipefail
-
-PG_CONTAINER="${PG_CONTAINER:-gafer-postgres}"
-MINIO_CONTAINER="${MINIO_CONTAINER:-gafer-minio}"
 
 log() { printf '[restore %s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
 fail() { log "ERROR: $*"; exit 1; }
+
+# shellcheck source=contenedores.sh
+source "$(dirname "${BASH_SOURCE[0]}")/contenedores.sh"
+resolver_contenedores || fail "no se pudieron ubicar los contenedores"
 
 SRC="${1:-}"
 CONFIRM="${2:-}"

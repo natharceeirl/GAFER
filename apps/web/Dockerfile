@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
-# Web estática servida por Caddy (HTTPS automático). Contexto: la RAÍZ del monorepo.
+# Web estática servida por Caddy. Contexto: la RAÍZ del monorepo.
+# Por defecto Caddy es además el proxy de borde con HTTPS automático (infra/prod/docker-compose.yml); con
+# --build-arg CADDYFILE=infra/prod/caddy/Caddyfile.dokploy solo sirve la SPA en :80 (Dokploy/Traefik).
 #   docker build -f apps/web/Dockerfile -t gafer-web .
 # VITE_API_URL vacío = la web llama a /api en su mismo origen (Caddy enruta /api hacia la API).
 ARG NODE_IMAGE=node:22-bookworm-slim
@@ -23,6 +25,8 @@ ENV VITE_API_URL=${VITE_API_URL}
 RUN pnpm --filter @gafer/contracts build && pnpm --filter @gafer/web build
 
 FROM ${CADDY_IMAGE} AS runtime
+# CADDYFILE elige la configuración: la de borde con HTTPS (por defecto) o la de Dokploy, que solo sirve la SPA en :80.
+ARG CADDYFILE=infra/prod/caddy/Caddyfile
 COPY --from=build /app/apps/web/dist /srv
-COPY infra/prod/caddy/Caddyfile /etc/caddy/Caddyfile
+COPY ${CADDYFILE} /etc/caddy/Caddyfile
 EXPOSE 80 443

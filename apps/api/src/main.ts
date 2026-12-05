@@ -10,6 +10,7 @@ import { apiReference } from '@scalar/nestjs-api-reference';
 import { cleanupOpenApiDoc } from 'nestjs-zod';
 import { AppModule } from './app.module';
 import { DomainExceptionFilter } from './shared/infrastructure/filters/domain-exception.filter';
+import { opcionesCors, servidoresOpenApi } from './shared/infrastructure/http/configuracion-http';
 
 /** Tamaño máximo del cuerpo JSON (lote de sincronización con firma y datos de campo). */
 const LIMITE_CUERPO_JSON = '5mb';
@@ -21,8 +22,8 @@ async function bootstrap() {
   // por defecto de Express (100 kb) lo rechazaba con 500 y el servicio quedaba sin enviar para siempre.
   (app as NestExpressApplication).useBodyParser('json', { limit: LIMITE_CUERPO_JSON });
 
-  // Habilitar CORS para integración con apps/web y apps/mobile
-  app.enableCors();
+  // CORS: abierto por defecto (desarrollo); en producción se limita con CORS_ORIGINS. La app móvil nativa no envía Origin.
+  app.enableCors(opcionesCors(process.env.CORS_ORIGINS));
 
   // Prefijo global de la API REST (/api), preservando /docs y /docs-json en la raíz
   app.setGlobalPrefix('api', {
@@ -35,7 +36,7 @@ async function bootstrap() {
   // La validación de payloads (esquemas zod de @gafer/contracts) se registra como APP_PIPE en AppModule
 
   // Especificación OpenAPI 3.0 con Swagger
-  const swaggerConfig = new DocumentBuilder()
+  const swaggerBuilder = new DocumentBuilder()
     .setTitle('GAFER Saneamiento Ambiental — Core API')
     .setDescription(
       `### Sistema de Gestión de Operaciones de Campo y Certificación Ambiental (v6)
@@ -53,7 +54,6 @@ Este backend implementa la **Fase 1: Mantenimiento y Operaciones** conforme a la
       'https://gafer.pe',
       'soporte@gafer.pe',
     )
-    .addServer('http://localhost:3000', 'Servidor Local de Desarrollo')
     .addTag(
       'Mantenimiento',
       '[FASE 1] Catálogos maestros: Clientes, Sedes, Servicios, Insumos, Equipos, Personal y MinIO S3.',
@@ -77,8 +77,12 @@ Este backend implementa la **Fase 1: Mantenimiento y Operaciones** conforme a la
     .addTag(
       'Fase 5 - Inventario',
       '[FASE 5 - EN DESARROLLO] Kardex y control de consumo físico de insumos.',
-    )
-    .build();
+    );
+  // Sin URL fija: por defecto el mismo origen que sirve /docs (funciona en local y detrás de un proxy).
+  for (const servidor of servidoresOpenApi(process.env.OPENAPI_SERVER_URL)) {
+    swaggerBuilder.addServer(servidor.url, servidor.descripcion);
+  }
+  const swaggerConfig = swaggerBuilder.build();
 
   // cleanupOpenApiDoc completa el documento con los esquemas que salen de los DTO de zod
   const document = cleanupOpenApiDoc(SwaggerModule.createDocument(app, swaggerConfig));

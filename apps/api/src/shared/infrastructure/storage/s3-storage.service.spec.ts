@@ -147,3 +147,62 @@ describe('S3StorageService: configuración del endpoint (GAF-110)', () => {
     );
   });
 });
+
+describe('S3StorageService: endpoint público para URLs prefirmadas (despliegue detrás de un proxy)', () => {
+  const variables = ['MINIO_ENDPOINT', 'MINIO_PUBLIC_ENDPOINT'] as const;
+  const originales = Object.fromEntries(variables.map((v) => [v, process.env[v]]));
+
+  afterEach(() => {
+    for (const v of variables) {
+      if (originales[v] === undefined) delete process.env[v];
+      else process.env[v] = originales[v];
+    }
+  });
+
+  async function hostInterno(servicio: S3StorageService): Promise<string> {
+    const cliente = (servicio as unknown as { client: { config: { endpoint: () => Promise<{ hostname: string; port?: number }> } } })
+      .client;
+    const { hostname, port } = await cliente.config.endpoint();
+    return port ? `${hostname}:${port}` : hostname;
+  }
+
+  it('firma subidas y descargas con MINIO_PUBLIC_ENDPOINT y deja el endpoint interno para las llamadas del servidor', async () => {
+    process.env.MINIO_ENDPOINT = 'http://minio:9000';
+    process.env.MINIO_PUBLIC_ENDPOINT = 'https://archivos.gafer.example.com';
+    const servicio = new S3StorageService();
+
+    const subida = new URL(await servicio.generarPresignedUploadUrl('insumos/ficha.pdf'));
+    const descarga = new URL(await servicio.generarPresignedDownloadUrl('insumos/ficha.pdf'));
+
+    for (const url of [subida, descarga]) {
+      expect(url.origin).toBe('https://archivos.gafer.example.com');
+      expect(url.pathname).toBe('/gafer-docs/insumos/ficha.pdf');
+      expect(url.searchParams.get('X-Amz-Signature')).toBeTruthy();
+    }
+    expect(await hostInterno(servicio)).toBe('minio:9000');
+  });
+
+  it('sin MINIO_PUBLIC_ENDPOINT firma con MINIO_ENDPOINT (comportamiento anterior)', async () => {
+    process.env.MINIO_ENDPOINT = 'http://localhost:9000';
+    delete process.env.MINIO_PUBLIC_ENDPOINT;
+    const servicio = new S3StorageService();
+
+    expect(new URL(await servicio.generarPresignedUploadUrl('k')).origin).toBe('http://localhost:9000');
+    expect(new URL(await servicio.generarPresignedDownloadUrl('k')).origin).toBe('http://localhost:9000');
+  });
+
+  it('un MINIO_PUBLIC_ENDPOINT vacío equivale a no definirlo', async () => {
+    process.env.MINIO_ENDPOINT = 'http://localhost:9000';
+    process.env.MINIO_PUBLIC_ENDPOINT = '   ';
+    const servicio = new S3StorageService();
+    expect(new URL(await servicio.generarPresignedUploadUrl('k')).origin).toBe('http://localhost:9000');
+  });
+
+  it('falla al arrancar con un mensaje claro si MINIO_PUBLIC_ENDPOINT no es una URL completa', () => {
+    process.env.MINIO_ENDPOINT = 'http://minio:9000';
+    process.env.MINIO_PUBLIC_ENDPOINT = 'archivos.gafer.example.com';
+    expect(() => new S3StorageService()).toThrow(
+      'MINIO_PUBLIC_ENDPOINT debe ser una URL completa con protocolo http o https (por ejemplo https://archivos.example.com); se recibió "archivos.gafer.example.com"',
+    );
+  });
+});
