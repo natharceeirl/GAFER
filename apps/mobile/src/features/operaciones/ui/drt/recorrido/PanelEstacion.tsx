@@ -54,6 +54,9 @@ export interface PanelEstacionProps {
   textoVacio: string;
   /** Sin estación elegida: solo la franja con "Siguiente pendiente" (celular, plano a pantalla completa). */
   franja?: boolean;
+  /** Celular, vista Plano: la ficha está ampliada. Con `onAlternarAmpliada` la cabecera muestra el botón. */
+  ampliada?: boolean;
+  onAlternarAmpliada?: () => void;
   onSeleccionar: (numero: number) => void;
   onRegistrarEstado: (numero: number, estado: EstadoEstacionPlanilla) => void;
   onSiguientePendiente: () => void;
@@ -173,6 +176,8 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   actualPendiente,
   textoVacio,
   franja = false,
+  ampliada = false,
+  onAlternarAmpliada,
   onSeleccionar,
   onRegistrarEstado,
   onSiguientePendiente,
@@ -317,6 +322,18 @@ export const PanelEstacion = React.memo(function PanelEstacion({
           >
             <Icono nombre="siguiente" tamano="lg" />
           </Pressable>
+          {onAlternarAmpliada ? (
+            <Pressable
+              testID="boton-ampliar-ficha"
+              onPress={onAlternarAmpliada}
+              accessibilityRole="button"
+              accessibilityLabel={ampliada ? 'Reducir ficha' : 'Ampliar ficha'}
+              accessibilityState={{ expanded: ampliada }}
+              style={({ pressed }) => [estilos.flecha, pressed ? estilos.presionado : null]}
+            >
+              <Icono nombre={ampliada ? 'desplegar' : 'plegar'} tamano="lg" />
+            </Pressable>
+          ) : null}
         </View>
 
         {mensajes.map((m) => (

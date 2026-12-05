@@ -272,6 +272,31 @@ describe('Recorrido de estaciones', () => {
       expect(estilo.some((x) => x && x.height === 56)).toBe(true);
     });
 
+    it('celular, Plano: ampliar la ficha la lleva a 85 %, se mantiene al cambiar de estación y se reinicia al cambiar de vista', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const { p } = props({}, [pendiente(1), pendiente(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      expect(testRuntime.getByTestId('boton-ampliar-ficha').props.accessibilityLabel).toBe('Ampliar ficha');
+      presionar('boton-ampliar-ficha');
+      expect(ESTILO('recorrido-zona-panel').flex).toBe(85);
+      expect(ESTILO('recorrido-zona-mapa').flex).toBe(15);
+      expect(testRuntime.getByTestId('boton-ampliar-ficha').props.accessibilityLabel).toBe('Reducir ficha');
+      presionar('boton-estacion-siguiente');
+      expect(ESTILO('recorrido-zona-panel').flex).toBe(85);
+      presionar('boton-ampliar-ficha');
+      expect(ESTILO('recorrido-zona-panel').flex).toBe(45);
+      presionar('boton-ampliar-ficha');
+      presionar('boton-vista');
+      presionar('boton-vista');
+      expect(ESTILO('recorrido-zona-panel').flex).toBe(45);
+    });
+
+    it('tablet: la ficha no tiene botón de ampliar', () => {
+      rnTools.setWindowDimensions(1024, 1366);
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1)]).p);
+      expect(testRuntime.queryByTestId('boton-ampliar-ficha')).toBeNull();
+    });
+
     it('sin estaciones en la vista Plano: el panel desaparece y el plano llena el paso', () => {
       rnTools.setWindowDimensions(411, 914);
       testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: null }, []).p);
@@ -813,7 +838,7 @@ describe('Recorrido de estaciones', () => {
       return { ...r, p: { ...r.p, mapa: { ...r.p.mapa!, planos: [], datos: {} } } };
     };
 
-    it('sin planos arranca en Lista con chips por número (gris = sin revisar) y el botón "Tomar foto del plano"', () => {
+    it('sin planos arranca en Lista con chips por número (gris = sin revisar) y sin botón de foto', () => {
       const { p } = sinPlanos({}, [pendiente(1), revisada(2), pendiente(3, { estado: 'EXTRAVIADA' })]);
       testRuntime.render(RecorridoEstaciones, p);
       expect(testRuntime.queryByTestId('mapa-visor')).toBeNull();
@@ -822,36 +847,40 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.getByTestId('tile-estacion-2').props.accessibilityLabel).toBe('Estación 2, sin actividad');
       expect(testRuntime.getByTestId('tile-estacion-3').props.accessibilityLabel).toBe('Estación 3, extraviada');
       expect(testRuntime.queryByTestId('boton-vista')).toBeNull();
-      expect(testRuntime.queryByTestId('boton-tomar-foto-plano')).not.toBeNull();
+      expect(testRuntime.queryByTestId('boton-tomar-foto-plano')).toBeNull();
       // El mismo panel de estación acompaña a la lista.
       expect(testRuntime.queryByTestId('estacion-card-1')).not.toBeNull();
       presionar('tile-estacion-2');
       expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(2);
     });
 
-    it('"+ Agregar estación" agrega la siguiente sin ubicar; ya no hay contador de 1/5/10', () => {
+    it('la baldosa "+ N" cierra la cuadrícula y agrega la siguiente sin ubicar', () => {
       const { p } = sinPlanos({}, []);
       testRuntime.render(RecorridoEstaciones, p);
+      expect(testRuntime.getByTestId('boton-agregar-estacion').props.accessibilityLabel).toBe('Agregar la estación 1');
       presionar('boton-agregar-estacion');
       expect(p.onAgregarEstacion).toHaveBeenCalledTimes(1);
       expect(testRuntime.queryByTestId('cantidad-agregar-5')).toBeNull();
-      expect(testRuntime.getTextContent()).not.toContain('¿Cuántas estaciones');
       expect(testRuntime.queryByTestId('panel-estacion-vacio')).not.toBeNull();
+      expect(testRuntime.getTextContent()).toContain('Toque + para crear la primera.');
     });
 
-    it('"Tomar foto del plano" abre la hoja para nombrar y capturar el plano', async () => {
-      const { p } = sinPlanos({}, []);
+    it('con estaciones la baldosa lleva el número que se creará y se oculta si está bloqueada', () => {
+      const { p } = sinPlanos({}, [pendiente(1), pendiente(2)]);
       testRuntime.render(RecorridoEstaciones, p);
-      expect(testRuntime.queryByTestId('mapa-form-plano')).toBeNull();
-      presionar('boton-tomar-foto-plano');
-      expect(testRuntime.queryByTestId('mapa-form-plano')).not.toBeNull();
-      expect(testRuntime.getByTestId('mapa-plano-camara').props.disabled).toBe(true); // sin nombre
-      (testRuntime.getByTestId('mapa-nombre-plano').props.onChangeText as (t: string) => void)('Almacén');
-      const nuevo: PlanoMapa = { id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', nombre: 'Almacén', pendiente: true };
-      (p.mapa!.onCrearPlano as ReturnType<typeof vi.fn>).mockResolvedValueOnce(nuevo);
-      presionar('mapa-plano-camara');
-      await vi.advanceTimersByTimeAsync(0);
-      expect(p.mapa!.onCrearPlano).toHaveBeenCalledWith('Almacén', 'camara');
+      expect(testRuntime.getByTestId('boton-agregar-estacion').props.accessibilityLabel).toBe('Agregar la estación 3');
+      testRuntime.render(RecorridoEstaciones, { ...p, bloqueada: true });
+      expect(testRuntime.queryByTestId('boton-agregar-estacion')).toBeNull();
+    });
+
+    it('celular, Lista con estación elegida: la cuadrícula toma 30 % y el panel 70 %', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const { p } = sinPlanos({}, [pendiente(1), pendiente(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      const flex = (id: string) => (testRuntime.getByTestId(id).props.style as { flex: number }).flex;
+      expect(flex('recorrido-zona-mapa')).toBe(30);
+      expect(flex('recorrido-zona-panel')).toBe(70);
+      expect(testRuntime.queryByTestId('boton-ampliar-ficha')).toBeNull();
     });
 
     it('el técnico puede elegir Lista aunque haya planos, y volver al Plano', () => {

@@ -128,6 +128,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const [leyendaAbierta, setLeyendaAbierta] = useState(false);
   const [nuevoPlanoAbierto, setNuevoPlanoAbierto] = useState(false);
   const [enfocar, setEnfocar] = useState<{ numero: number; nonce: number } | null>(null);
+  const [fichaAmpliada, setFichaAmpliada] = useState(false);
   const [aviso, setAviso] = useState<AvisoMapa | null>(null);
   const deshacerRef = useRef<Deshacer | null>(null);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -416,10 +417,9 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         estaciones={estaciones}
         seleccionada={estacionSeleccionada}
         bloqueada={bloqueada}
-        puedeCrearPlano={Boolean(mapa)}
+        siguienteNumero={siguienteNumeroLibre(estaciones as readonly EstacionMapa[], servidor)}
         onSeleccionar={seleccionar}
         onAgregar={onAgregarEstacion}
-        onNuevoPlano={() => setNuevoPlanoAbierto(true)}
       />
     );
 
@@ -428,6 +428,18 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const franja = !tablet && estActiva === null && estaciones.length > 0;
   // En Editar (celular) el plano llena todo el alto aunque haya una estación elegida: se crea una tras otra sin panel.
   const panelOculto = !tablet && vista === 'plano' && ((estActiva === null && estaciones.length === 0) || modo === 'editar');
+
+  // Celular: Lista con estación elegida da al panel la mayor parte del alto; en Plano el panel arranca en 45 % y el
+  // botón de la cabecera lo amplía (~85 %). Cambiar de vista o soltar la estación vuelve al tamaño normal.
+  const puedeAmpliar = !tablet && vista === 'plano' && estActiva !== null;
+  const ampliada = puedeAmpliar && fichaAmpliada;
+  const alternarAmpliada = useCallback(() => setFichaAmpliada((v) => !v), []);
+  useEffect(() => {
+    setFichaAmpliada(false);
+  }, [vista, estActiva === null]);
+  const listaConPanel = !tablet && vista === 'lista' && estActiva !== null;
+  const estiloMapa = panelOculto || franja ? estilos.zonaMapaLlena : ampliada ? estilos.zonaMapaFranja : listaConPanel ? estilos.zonaListaChica : estilos.zonaMapa;
+  const estiloPanel = franja ? estilos.zonaFranja : ampliada ? estilos.zonaPanelAmplia : listaConPanel ? estilos.zonaPanelGrande : estilos.zonaPanel;
 
   const panel = (
     <PanelEstacion
@@ -448,10 +460,12 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       pendientes={pendientes}
       actualPendiente={actualPendiente}
       franja={franja}
+      ampliada={ampliada}
+      onAlternarAmpliada={puedeAmpliar ? alternarAmpliada : undefined}
       textoVacio={
         vista === 'plano'
           ? 'Aún no hay estaciones. Pase a «Editar plano» y toque el plano para crear la primera.'
-          : 'Aún no hay estaciones. Toque «Agregar estación» para crear la primera.'
+          : 'Aún no hay estaciones. Toque + para crear la primera.'
       }
       onSeleccionar={seleccionar}
       onRegistrarEstado={registrarEstado}
@@ -492,11 +506,11 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         </View>
       ) : (
         <View testID="recorrido-columna" style={estilos.columna}>
-          <View testID="recorrido-zona-mapa" style={panelOculto || franja ? estilos.zonaMapaLlena : estilos.zonaMapa}>
+          <View testID="recorrido-zona-mapa" style={estiloMapa}>
             {cuerpoMapa}
           </View>
           {panelOculto ? null : (
-            <View testID="recorrido-zona-panel" style={franja ? estilos.zonaFranja : estilos.zonaPanel}>
+            <View testID="recorrido-zona-panel" style={estiloPanel}>
               {panel}
             </View>
           )}
@@ -518,4 +532,8 @@ const estilos = StyleSheet.create({
   zonaMapaLlena: { flex: 1 },
   zonaFranja: { flexGrow: 0, flexShrink: 0, maxHeight: 96 },
   zonaPanel: { flex: 45 },
+  zonaMapaFranja: { flex: 15 },
+  zonaPanelAmplia: { flex: 85 },
+  zonaListaChica: { flex: 30 },
+  zonaPanelGrande: { flex: 70 },
 });

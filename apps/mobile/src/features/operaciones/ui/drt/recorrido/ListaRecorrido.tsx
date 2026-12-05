@@ -4,9 +4,9 @@ import type { ItemEstacionPlanilla } from '@gafer/contracts';
 import { LEYENDA_ESTADO_VISITA } from '@gafer/contracts';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import { fuente } from '../../../../../shared/theme/tipografia';
-import { Icono, estiloFilaIcono } from '../../../../../shared/ui';
+import { Icono } from '../../../../../shared/ui';
 import { estacionRevisada } from '../../../model/recorrido-estaciones';
-import { ALTO_PRINCIPAL, TEXTO_CAMPO } from './PanelEstacion';
+import { TEXTO_CAMPO } from './PanelEstacion';
 
 const LADO = 60;
 
@@ -63,57 +63,38 @@ export interface ListaRecorridoProps {
   estaciones: readonly ItemEstacionPlanilla[];
   seleccionada: number | null;
   bloqueada: boolean;
-  /** Se puede crear un plano nuevo desde aquí. */
-  puedeCrearPlano: boolean;
+  /** Número que tendrá la estación nueva; null si ya no caben más. */
+  siguienteNumero: number | null;
   onSeleccionar: (numero: number) => void;
   onAgregar: () => void;
-  onNuevoPlano: () => void;
 }
 
-/** Vista Lista: cuadrícula de chips por número, coloreados por estado, con el acceso a agregar y a fotografiar el plano. */
+/** Vista Lista: cuadrícula de chips por número, coloreados por estado, terminada en la baldosa "+ N" que crea la siguiente estación. */
 export const ListaRecorrido: React.FC<ListaRecorridoProps> = ({
   estaciones,
   seleccionada,
   bloqueada,
-  puedeCrearPlano,
+  siguienteNumero,
   onSeleccionar,
   onAgregar,
-  onNuevoPlano,
 }) => (
   <ScrollView testID="lista-recorrido" style={estilos.zona} contentContainerStyle={estilos.contenido}>
-    <View style={estilos.acciones}>
-      <Pressable
-        testID="boton-agregar-estacion"
-        disabled={bloqueada}
-        onPress={onAgregar}
-        accessibilityRole="button"
-        accessibilityLabel="Agregar la siguiente estación"
-        style={({ pressed }) => [estilos.accion, bloqueada ? estilos.inactivo : null, pressed ? estilos.presionado : null]}
-      >
-        <View style={estiloFilaIcono}>
-          <Icono nombre="mas" color={TOKENS.marcaInk} />
-          <Text style={estilos.accionTexto}>Agregar estación</Text>
-        </View>
-      </Pressable>
-      {puedeCrearPlano && !bloqueada ? (
-        <Pressable
-          testID="boton-tomar-foto-plano"
-          onPress={onNuevoPlano}
-          accessibilityRole="button"
-          accessibilityLabel="Tomar foto del plano para crear un plano"
-          style={({ pressed }) => [estilos.accion, estilos.accionSecundaria, pressed ? estilos.presionado : null]}
-        >
-          <View style={estiloFilaIcono}>
-            <Icono nombre="camara" color={TOKENS.ink} />
-            <Text style={[estilos.accionTexto, estilos.accionSecundariaTexto]}>Tomar foto del plano</Text>
-          </View>
-        </Pressable>
-      ) : null}
-    </View>
     <View testID="chips-estaciones" style={estilos.cuadricula}>
       {estaciones.map((est) => (
         <ChipEstacion key={est.numero} numero={est.numero} clave={claveDe(est)} seleccionada={seleccionada === est.numero} onSeleccionar={onSeleccionar} />
       ))}
+      {!bloqueada && siguienteNumero !== null ? (
+        <Pressable
+          testID="boton-agregar-estacion"
+          onPress={onAgregar}
+          accessibilityRole="button"
+          accessibilityLabel={`Agregar la estación ${siguienteNumero}`}
+          style={({ pressed }) => [estilos.chip, estilos.chipAgregar, pressed ? estilos.presionado : null]}
+        >
+          <Icono nombre="mas" color={TOKENS.marcaInk} />
+          <Text style={[estilos.numero, { color: TOKENS.marcaInk }]}>{siguienteNumero}</Text>
+        </Pressable>
+      ) : null}
     </View>
     {estaciones.length > 0 ? (
       <Text style={estilos.pie}>Gris con borde discontinuo: aún no revisada en esta visita.</Text>
@@ -124,21 +105,6 @@ export const ListaRecorrido: React.FC<ListaRecorridoProps> = ({
 const estilos = StyleSheet.create({
   zona: { flex: 1, backgroundColor: TOKENS.bg },
   contenido: { padding: TOKENS.esp.md, gap: TOKENS.esp.md },
-  acciones: { flexDirection: 'row', flexWrap: 'wrap', gap: TOKENS.esp.sm },
-  accion: {
-    flexGrow: 1,
-    minHeight: ALTO_PRINCIPAL,
-    paddingHorizontal: TOKENS.esp.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: TOKENS.radius,
-    backgroundColor: TOKENS.marca,
-    borderWidth: 2,
-    borderColor: TOKENS.marcaBorde,
-  },
-  accionTexto: { ...fuente('700'), fontSize: 17, color: TOKENS.marcaInk },
-  accionSecundaria: { backgroundColor: TOKENS.panelRaised, borderColor: TOKENS.ink },
-  accionSecundariaTexto: { color: TOKENS.ink },
   cuadricula: { flexDirection: 'row', flexWrap: 'wrap', gap: TOKENS.esp.sm },
   chip: {
     width: LADO,
@@ -149,6 +115,7 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  chipAgregar: { backgroundColor: TOKENS.marca, borderColor: TOKENS.marcaBorde },
   chipPendiente: { borderStyle: 'dashed', borderColor: '#6b7280' },
   chipSeleccionado: { borderWidth: 5, borderColor: TOKENS.ink },
   numero: { ...fuente('700'), fontSize: 20 },
