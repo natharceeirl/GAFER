@@ -43,16 +43,99 @@ Desde la raíz del monorepo:
 pnpm --filter @gafer/mobile start
 ```
 
-### 2. Probar en un celular físico con Expo Go (Recomendado)
-1. Instala **Expo Go** desde Google Play Store.
-2. Conecta tu teléfono a la misma red Wi-Fi de tu computadora.
-3. Asegúrate de que en `apps/mobile/.env` la variable `EXPO_PUBLIC_API_URL` apunte a la IP de tu PC en la red local (ejemplo: `http://192.168.18.205:3000`).
-4. Escanea el código QR que muestra la terminal en Expo Go.
+### 2. Configurar la URL de la API (obligatorio)
+La app **no trae ninguna URL escrita en el código**. La toma de `EXPO_PUBLIC_API_URL`, que Expo inserta al empaquetar:
 
-### 3. Probar en Emulador de Android Studio
+| Dónde corre | De dónde sale la URL | Reglas |
+| :--- | :--- | :--- |
+| Desarrollo (Metro / Expo Go / dev client) | `apps/mobile/.env` (copiar de `.env.example`; no se versiona) | Se acepta `http://` |
+| APK de preview y AAB de producción (EAS) | Bloque `env` del perfil en `eas.json` | Solo `https://` y nunca el dominio de ejemplo |
+
+Ejemplo de `apps/mobile/.env`:
+```bash
+# Teléfono físico en la misma Wi-Fi: IP de tu PC en la red local
+EXPO_PUBLIC_API_URL=http://192.168.1.50:3000
+# Emulador de Android Studio: la PC se ve como 10.0.2.2
+# EXPO_PUBLIC_API_URL=http://10.0.2.2:3000
+```
+Después de cambiar el `.env`, reinicia Metro con caché limpia: `cd apps/mobile && npx expo start --clear`.
+
+Si la URL falta, no es válida, es `http://` en un build release o sigue siendo el dominio de ejemplo, la app muestra la pantalla **"La aplicación no tiene servidor configurado"** con el motivo, y no deja iniciar sesión.
+
+### 3. Probar en un celular físico con Expo Go
+1. Instala **Expo Go** desde Google Play Store.
+2. Conecta tu teléfono a la misma red Wi-Fi de tu computadora y configura el `.env` como arriba.
+3. Escanea el código QR que muestra la terminal en Expo Go.
+
+> [!NOTE]
+> Skia, Reanimated y otros módulos nativos pueden no coincidir con la versión de Expo Go. Para probar con fidelidad usa el **dev client** (perfil `development`) o el APK de preview.
+
+### 4. Probar en Emulador de Android Studio
 1. Abre tu AVD (Android Virtual Device) desde Android Studio.
-2. Presiona la tecla `a` en la terminal de Metro.
-3. Para comunicarse con el backend local desde el emulador oficial de Android, la IP loopback es `http://10.0.2.2:3000`.
+2. Usa `EXPO_PUBLIC_API_URL=http://10.0.2.2:3000` en el `.env`.
+3. Presiona la tecla `a` en la terminal de Metro.
+
+---
+
+## Generar el APK para pruebas (EAS Build)
+
+Perfiles definidos en `eas.json`:
+
+| Perfil | Resultado | Uso |
+| :--- | :--- | :--- |
+| `development` | APK con dev client (se conecta a Metro) | Desarrollo con módulos nativos reales |
+| `preview` | APK release, distribución interna | Entregar al cliente / técnicos para probar |
+| `production` | AAB release | Publicar en Google Play |
+
+La versión visible es `expo.version` y el número interno es `expo.android.versionCode` en `app.json` (`appVersionSource: local`). **Incrementa `versionCode` en cada APK/AAB que entregues**; Android no instala encima una versión con el mismo número o menor.
+
+### Primera vez (una sola vez por proyecto)
+```bash
+npm install -g eas-cli
+cd apps/mobile
+eas login          # cuenta de Expo de la empresa
+eas init           # crea el proyecto en Expo y agrega extra.eas.projectId en app.json (hay que commitearlo)
+```
+
+### Antes de cada build
+1. En `eas.json`, reemplaza `https://reemplazar-dominio-api.invalid` por el dominio HTTPS real de la API en los perfiles `preview` y `production`. Mientras siga el dominio de ejemplo, la app instalada mostrará la pantalla de configuración inválida.
+2. Sube `versionCode` en `app.json`.
+
+### Compilar
+```bash
+cd apps/mobile
+eas build -p android --profile preview      # o: pnpm --filter @gafer/mobile build:apk
+```
+EAS sube el monorepo completo, instala con pnpm desde la raíz y ejecuta el script `eas-build-post-install` de `apps/mobile/package.json`, que compila `@gafer/contracts` (la app importa su `dist/`, que no se versiona). La primera vez EAS ofrece generar el keystore de firma: acéptalo y **no lo pierdas** (queda guardado en la cuenta de Expo).
+
+Al terminar, EAS muestra un enlace y un código QR para descargar el `.apk`.
+
+### Alternativa: build local (sin cuenta de EAS)
+Requiere Android SDK y JDK 17.
+```bash
+pnpm --filter @gafer/contracts build
+cd apps/mobile
+npx expo prebuild --platform android --clean     # genera android/ (no se versiona)
+cd android
+EXPO_PUBLIC_API_URL=https://api.dominio-real.pe ./gradlew assembleRelease
+# APK: android/app/build/outputs/apk/release/app-release.apk
+```
+Este APK queda firmado con la clave de depuración: sirve para pruebas internas, no para Google Play.
+
+### Instalar en el teléfono
+- **Con enlace de EAS:** abre el enlace o escanea el QR desde el teléfono, descarga el `.apk` y ábrelo. Android pedirá permitir "Instalar apps desconocidas" para el navegador o el gestor de archivos.
+- **Con cable (adb):** activa la depuración USB y ejecuta `adb install -r app-release.apk`.
+- Si aparece "La app no se instaló", desinstala primero la versión anterior (por ejemplo, una firmada con otra clave) o sube el `versionCode`.
+
+### Lista de verificación en un teléfono real
+- [ ] La app abre con el ícono y la pantalla de inicio de GAFER, sin la pantalla de servidor no configurado.
+- [ ] Inicio de sesión con un técnico contra la API HTTPS.
+- [ ] Agenda del día y apertura de un servicio.
+- [ ] **Mapa murino (Skia/Reanimated):** el plano carga, el zoom y el desplazamiento son fluidos, se pueden colocar y mover estaciones, y los colores de ícono y aura coinciden con lo registrado.
+- [ ] **Fotos:** la cámara pide permiso con el texto en español, la foto sale con la **marca de agua** legible y también funciona elegir desde la galería.
+- [ ] **Firmas:** el trazo se dibuja sin cortes, se puede borrar y queda guardado en el informe.
+- [ ] **Sin conexión:** con modo avión, registrar un servicio completo (fotos, firmas, estaciones); cerrar y volver a abrir la app sin perder datos; al volver la señal, se sincroniza solo y el informe aparece en la web.
+- [ ] Enviar la app a segundo plano o recibir una llamada a mitad de un formulario no pierde lo registrado.
 
 ---
 
