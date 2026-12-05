@@ -1,0 +1,253 @@
+# GAFER en Dokploy (servicio de tipo "Docker Compose"). Guía completa: docs/DESPLIEGUE-DOKPLOY.md
+#
+# Diferencias con docker-compose.yml (VPS sin plataforma, con Caddy como borde):
+#   - Sin puertos publicados ni container_name: Dokploy/Traefik es el único punto de entrada.
+#   - web, api y minio se unen a la red externa `dokploy-network` y declaran etiquetas de Traefik:
+#       https://$DOMAIN/api/*  -> api:3000   (mismo origen que la web: sin CORS ni URL de API aparte)
+#       https://$DOMAIN/*      -> web:80     (Caddy solo sirve la SPA, sin TLS)
+#       https://$STORAGE_DOMAIN -> minio:9000 (URLs prefirmadas que usa el navegador / el móvil)
+#   - La API y el worker hablan con MinIO por la red interna (http://minio:9000) y firman las URLs con el dominio
+#     público (MINIO_PUBLIC_ENDPOINT): los contenedores no dependen de alcanzar su propio dominio público.
+#   - Las migraciones corren en el servicio de un solo uso `migrate`; api y worker esperan a que termine bien.
+#
+# Variables: Dokploy guarda las de la pestaña "Environment" en `.env` junto a este archivo; aquí se referencian con
+# ${VAR}. Plantilla en infra/prod/env.example. Validación local:
+#   docker network create dokploy-network   # solo si no existe (en Dokploy ya existe)
+#   docker compose -f infra/prod/docker-compose.dokploy.yml --env-file <archivo> config -q
+
+x-restart: &restart
+  restart: unless-stopped
+
+# Variables comunes de api, worker y migrate (base de datos, Redis y almacenamiento por la red interna).
+x-entorno-app: &entorno-app
+  NODE_ENV: production
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: 5432
+  POSTGRES_USER: ${POSTGRES_USER:-gafer}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+  POSTGRES_DB: ${POSTGRES_DB:-gafer}
+  REDIS_URL: redis://redis:6379
+  MINIO_ENDPOINT: http://minio:9000
+  MINIO_PUBLIC_ENDPOINT: https://${STORAGE_DOMAIN:?defina STORAGE_DOMAIN}
+  MINIO_ROOT_USER: ${MINIO_ROOT_USER:?defina MINIO_ROOT_USER}
+  MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?defina MINIO_ROOT_PASSWORD}
+  MINIO_BUCKET: ${MINIO_BUCKET:-gafer-docs}
+
+x-build-api: &build-api
+  context: ../..
+  dockerfile: apps/api/Dockerfile
+
+services:
+  web:
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        # Vacío: la web llama a /api en su mismo origen (Traefik lo enruta a la API).
+        VITE_API_URL: ''
+        CADDYFILE: infra/prod/caddy/Caddyfile.dokploy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1/salud']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks: [dokploy-network]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${DOKPLOY_NETWORK:-dokploy-network}
+      # HTTP -> HTTPS
+      - traefik.http.middlewares.${TRAEFIK_PREFIX:-gafer}-https.redirectscheme.scheme=https
+      - traefik.http.middlewares.${TRAEFIK_PREFIX:-gafer}-https.redirectscheme.permanent=true
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-web-http.rule=Host(`${DOMAIN:?defina DOMAIN}`)
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-web-http.entrypoints=web
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-web-http.middlewares=${TRAEFIK_PREFIX:-gafer}-https
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-web-http.service=${TRAEFIK_PREFIX:-gafer}-web
+      # HTTPS: todo lo que no sea /api va a la SPA (prioridad menor que el router de la API).
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-web.rule=Host(`${DOMAIN}`)
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-web.entrypoints=websecure
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-web.tls.certresolver=letsencrypt
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-web.priority=10
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-web.service=${TRAEFIK_PREFIX:-gafer}-web
+      - traefik.http.services.${TRAEFIK_PREFIX:-gafer}-web.loadbalancer.server.port=80
+
+  api:
+    <<: *restart
+    build: *build-api
+    environment:
+      <<: *entorno-app
+      PORT: 3000
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET (mínimo 32 caracteres)}
+      # Solo el origen de la web. La app móvil nativa no envía Origin y no depende de esto.
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://${DOMAIN}}
+    healthcheck:
+      # Cualquier respuesta HTTP < 500 (la API exige JWT, así que 401 cuenta como "viva").
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('http').get('http://127.0.0.1:3000/api/',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks: [backend, dokploy-network]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${DOKPLOY_NETWORK:-dokploy-network}
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api-http.rule=Host(`${DOMAIN}`) && PathPrefix(`/api`)
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api-http.entrypoints=web
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api-http.middlewares=${TRAEFIK_PREFIX:-gafer}-https
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api-http.priority=100
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api-http.service=${TRAEFIK_PREFIX:-gafer}-api
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api.rule=Host(`${DOMAIN}`) && PathPrefix(`/api`)
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api.entrypoints=websecure
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api.priority=100
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-api.service=${TRAEFIK_PREFIX:-gafer}-api
+      - traefik.http.services.${TRAEFIK_PREFIX:-gafer}-api.loadbalancer.server.port=3000
+
+  # Un solo uso: aplica las migraciones (idempotentes) y termina. Corre en cada despliegue antes que api y worker.
+  migrate:
+    build: *build-api
+    restart: 'no'
+    command: ['node', 'dist/database/migrator.js', 'up']
+    environment:
+      <<: *entorno-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+
+  worker:
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: apps/worker/Dockerfile
+    environment:
+      <<: *entorno-app
+      WORKER_PDF_CONCURRENCY: ${WORKER_PDF_CONCURRENCY:-2}
+      PDF_ANEXOS_MAX_MB: ${PDF_ANEXOS_MAX_MB:-40}
+    healthcheck:
+      # Latido que el worker reescribe mientras escucha la cola y Redis responde (apps/worker/src/salud/latido.ts).
+      test: ['CMD', 'node', 'dist/salud/latido.js']
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks: [backend]
+
+  postgres:
+    <<: *restart
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gafer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-gafer}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+  redis:
+    <<: *restart
+    image: redis:7-alpine
+    # AOF para no perder la cola de PDF ante un reinicio.
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+  minio:
+    <<: *restart
+    # Misma compilación comunitaria fijada por huella que usan los demás entornos.
+    image: ghcr.io/coollabsio/minio@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?defina MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?defina MINIO_ROOT_PASSWORD}
+      # CORS de la API S3: solo la web puede subir/descargar con URLs prefirmadas desde el navegador.
+      MINIO_API_CORS_ALLOW_ORIGIN: ${STORAGE_CORS_ORIGINS:-https://${DOMAIN}}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend, dokploy-network]
+    labels:
+      # Solo la API S3 (9000). La consola (9001) NO se publica.
+      - traefik.enable=true
+      - traefik.docker.network=${DOKPLOY_NETWORK:-dokploy-network}
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-storage-http.rule=Host(`${STORAGE_DOMAIN}`)
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-storage-http.entrypoints=web
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-storage-http.middlewares=${TRAEFIK_PREFIX:-gafer}-https
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-storage-http.service=${TRAEFIK_PREFIX:-gafer}-storage
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-storage.rule=Host(`${STORAGE_DOMAIN}`)
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-storage.entrypoints=websecure
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-storage.tls.certresolver=letsencrypt
+      - traefik.http.routers.${TRAEFIK_PREFIX:-gafer}-storage.service=${TRAEFIK_PREFIX:-gafer}-storage
+      - traefik.http.services.${TRAEFIK_PREFIX:-gafer}-storage.loadbalancer.server.port=9000
+
+  # Un solo uso: crea el bucket (si falta) y lo deja privado. La API también lo crea al arrancar; esto lo deja listo
+  # antes y falla de forma visible si las credenciales de MinIO están mal.
+  minio-init:
+    image: ghcr.io/coollabsio/minio@sha256:69b55a1c1c5dc285ce04db96689f5b2102317fc77a50680a1874ca6efd1c87f9
+    restart: 'no'
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -e
+        export MC_CONFIG_DIR=/tmp/mc
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null
+        mc mb --ignore-existing "local/$$MINIO_BUCKET"
+        mc anonymous set none "local/$$MINIO_BUCKET"
+        echo "bucket $$MINIO_BUCKET listo (privado)"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?defina MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?defina MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET:-gafer-docs}
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks: [backend]
+
+networks:
+  # Red de Dokploy donde escucha Traefik (la crea Dokploy al instalarse). DOKPLOY_NETWORK solo sirve para probar
+  # localmente con otra red; en Dokploy no se define.
+  dokploy-network:
+    name: ${DOKPLOY_NETWORK:-dokploy-network}
+    external: true
+  # Red interna: PostgreSQL, Redis y el worker no tienen salida a Internet ni son alcanzables desde Traefik.
+  backend:
+    internal: true
+
+# Volúmenes con nombre: persisten entre despliegues y son compatibles con "Volume Backups" de Dokploy.
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:

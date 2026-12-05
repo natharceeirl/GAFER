@@ -1,0 +1,36 @@
+{
+	# Detrás de Dokploy/Traefik: Traefik termina TLS y enruta /api a la API y STORAGE_DOMAIN a MinIO.
+	# Caddy solo sirve la web estática en HTTP (:80), sin certificados ni API de administración.
+	auto_https off
+	admin off
+}
+
+:80 {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Los archivos de /assets llevan hash en el nombre: se pueden guardar en caché por mucho tiempo.
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	# El resto (index.html y las rutas de la SPA) siempre se revalida: un despliegue nuevo se ve sin limpiar la caché.
+	@resto not path /assets/*
+	header @resto Cache-Control "no-cache"
+
+	# Respuesta mínima para el healthcheck del contenedor.
+	handle /salud {
+		respond "ok" 200
+	}
+
+	# SPA: cualquier ruta desconocida vuelve a index.html.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
