@@ -129,8 +129,18 @@ export class SincronizarInspeccionUseCase {
       );
     }
 
-    if (actor && this.personalRepo && !(await this.personalRepo.buscarPorId(actor.id))) {
-      throw new BadRequestException(`La persona ${actor.id} de la sesión no existe en el personal`);
+    if (actor && this.personalRepo) {
+      const persona = await this.personalRepo.buscarPorId(actor.id);
+      if (!persona) {
+        throw new BadRequestException(`La persona ${actor.id} de la sesión no existe en el personal`);
+      }
+      // El técnico que sincroniza el borrador queda como participante (sin duplicarse): así no se bloquea en su
+      // propio trabajo. Administrador y Supervisor no se anotan. El cierre reemplaza la lista con la que declare.
+      if (persona.cargo === 'TECNICO_OPERADOR' && !inspeccion.participa(persona.id)) {
+        const nombre = `${persona.nombres ?? ''} ${persona.apellidos ?? ''}`.trim() || persona.usuario || persona.id;
+        await this.inspeccionRepo.agregarParticipante(inspeccion.id, { id: persona.id, nombre });
+        inspeccion.agregarParticipante({ id: persona.id, nombre });
+      }
     }
 
     const procesadas: string[] = [];
