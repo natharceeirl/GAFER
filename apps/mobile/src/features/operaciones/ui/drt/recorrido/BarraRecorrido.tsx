@@ -197,7 +197,11 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
   }
 
   const planoTexto = activo ? nombreDe(activo) : 'Agregar plano';
-  const planoAvance = activo ? textoAvance(avancePlanos[activo.id]) : '';
+  // El avance del plano solo se muestra si aporta algo: igual al total (un solo plano, o todas las estaciones en este)
+  // repetiría el número que ya está al lado.
+  const avanceActivo = activo ? avancePlanos[activo.id] : undefined;
+  const repiteTotal = avanceActivo !== undefined && avanceActivo.revisadas === avanceTotal.revisadas && avanceActivo.total === avanceTotal.total;
+  const planoAvance = repiteTotal ? '' : textoAvance(avanceActivo);
   // Sin planos, el botón solo sirve para agregar uno; sin permiso para agregar y sin planos no hay botón.
   const hayBotonPlano = planos.length > 0 || puedeAgregar;
   return (
