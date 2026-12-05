@@ -117,10 +117,28 @@ export const ConsumoInsumoSchema = z.object({
 });
 export type ConsumoInsumo = z.infer<typeof ConsumoInsumoSchema>;
 
+/** Rol del integrante en el servicio (requisito 17). */
+export const RolPersonalCierreSchema = z.enum(['OPERADOR_TECNICO', 'SUPERVISOR_CAMPO', 'SUPERVISOR']);
+export type RolPersonalCierre = z.infer<typeof RolPersonalCierreSchema>;
+
+/** Integrante del personal tal como se registró en campo: el servidor lo congela en el snapshot del cierre. */
+export const PersonalCierreSchema = z.object({
+  nombre: z.string().trim().min(1).max(200),
+  cargo: z.string().trim().max(100),
+  dni: z.string().regex(/^\d{8}$/, 'El DNI debe tener 8 dígitos').optional(),
+  rol: RolPersonalCierreSchema,
+});
+export type PersonalCierre = z.infer<typeof PersonalCierreSchema>;
+
 export const CerrarInspeccionSchema = z.object({
   consumos: z.array(ConsumoInsumoSchema).optional().describe('Insumos químicos aplicados durante la inspección'),
   equiposIds: z.array(z.string().uuid()).optional().describe('IDs de equipos utilizados en campo'),
   personalIds: z.array(z.string().uuid()).optional().describe('IDs del personal técnico participante'),
+  personalDetalle: z
+    .array(PersonalCierreSchema)
+    .max(30)
+    .optional()
+    .describe('Personal registrado en campo (nombre, cargo, DNI y rol); se congela si no se envían personalIds'),
 });
 export type CerrarInspeccion = z.infer<typeof CerrarInspeccionSchema>;
 

@@ -31,6 +31,10 @@ export const InsumoAgendaSchema = z.object({
   /** Dosis del servicio si la tiene; si no, la estándar del insumo. */
   dosisReferencial: z.string(),
   unidadMedida: z.string(),
+  /** Registro sanitario DIGESA del catálogo. Opcional: agendas guardadas antes no lo traen. */
+  registroDigesa: z.string().optional(),
+  /** Concentración del catálogo. Opcional por la misma razón. */
+  concentracion: z.string().optional(),
 });
 export type InsumoAgenda = z.infer<typeof InsumoAgendaSchema>;
 
