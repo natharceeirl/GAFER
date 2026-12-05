@@ -6,6 +6,9 @@ import type { ArchivosLocalRepository } from './archivos-local.repository';
 import { subirArchivosPendientes, type ClienteSubidaArchivos } from './archivos-uploader';
 import type { EnviosServicioRepository } from './envios-servicio.repository';
 import { AVISO_INSUMOS_NO_REGISTRADOS } from './formulario-campo';
+import type { PlanosLocalesRepository } from './planos-locales.repository';
+import { sincronizarPlanosLocales, type ClientePlanos } from './planos-sync';
+import { log } from '../../../shared/log';
 
 /** Lo que el sincronizador necesita del cliente HTTP (MobileApiClient lo cumple). */
 export interface ClienteSincronizacion extends ClienteSubidaArchivos {
@@ -60,9 +63,17 @@ export interface DepsSincronizador {
   apiUrl: string;
   token?: string;
   fetchFn?: typeof fetch;
+  /**
+   * Planos creados en el teléfono. Se suben ANTES de enviar las inspecciones para que el `planoId` de las estaciones
+   * exista en el servidor; `api` debe cumplir también `ClientePlanos` (MobileApiClient lo hace).
+   */
+  planosLocales?: PlanosLocalesRepository;
   /** El servidor informó que la inspección ya está cerrada: el teléfono debe bloquear el borrador. */
   onInspeccionCerrada?: (servicioId: string) => void | Promise<void>;
 }
+
+export const MENSAJE_PLANO_PENDIENTE =
+  'Un plano usado en este servicio aún no se sube al servidor; se enviará cuando haya señal.';
 
 export const MENSAJE_CIERRE_DENEGADO =
   'Solo un técnico que participa en el servicio puede cerrarlo. Los datos siguen guardados en el teléfono; avise a su supervisor.';
@@ -191,7 +202,7 @@ async function cerrarSiCorresponde(
       // Cerrar la inspección importa más que los insumos: si el servidor rechaza los insumos o equipos (400), se
       // cierra una vez sin ellos y queda el aviso para que la oficina los registre.
       if (!(error instanceof ApiError && error.statusCode === 400 && tieneInsumosOEquipos(datosCierre))) throw error;
-      console.warn(`Cierre de ${inspeccionId} sin insumos/equipos: el servidor los rechazó (${error.message}).`);
+      log.warn(`Cierre de ${inspeccionId} sin insumos/equipos: el servidor los rechazó (${error.message}).`);
       await cerrar(inspeccionId, deps.token, null);
       aviso = AVISO_INSUMOS_NO_REGISTRADOS;
     }
@@ -214,17 +225,50 @@ function tieneInsumosOEquipos(datos: CerrarInspeccion | null): boolean {
 
 /** Sincroniza todos los servicios con operaciones pendientes o con el cierre pendiente, uno por uno. */
 export async function sincronizarPendientes(deps: DepsSincronizador): Promise<ResultadoSincronizacionServicio[]> {
+  // 0. Planos creados en el teléfono: primero, para que las estaciones que los usan tengan plano en el servidor.
+  let planosSinSubir = new Set<string>();
+  if (deps.planosLocales) {
+    try {
+      const resultadoPlanos = await sincronizarPlanosLocales({
+        repo: deps.planosLocales,
+        fs: deps.fs,
+        api: deps.api as unknown as ClientePlanos,
+        token: deps.token,
+      });
+      // Un plano que no sube no debe quedar en silencio: el motivo queda en el log del dispositivo.
+      for (const f of resultadoPlanos.fallidos) log.warn(`Plano ${f.planoId} sin subir: ${f.error}`);
+    } catch (error) {
+      if (error instanceof SesionVencidaError) return [];
+      log.warn('Cola de planos pendiente:', error);
+    }
+    planosSinSubir = new Set((await deps.planosLocales.listarPendientes()).map((p) => p.id));
+  }
+
   const conOperaciones = deps.outbox.obtenerPendientes().map((p) => p.operacion.agregadoId);
   const porCerrar = deps.envios ? await deps.envios.listarCierresPendientes() : [];
   const servicios = [...new Set([...conOperaciones, ...porCerrar])];
   const resultados: ResultadoSincronizacionServicio[] = [];
   for (const servicioId of servicios) {
+    // Un servicio con estaciones en un plano que aún no está completo en el servidor espera a la próxima pasada.
+    if (usaPlanoSinSubir(deps, servicioId, planosSinSubir)) {
+      resultados.push({ servicioId, estado: 'ERROR', error: MENSAJE_PLANO_PENDIENTE });
+      continue;
+    }
     const resultado = await sincronizarServicio(servicioId, deps);
     resultados.push(resultado);
     // Con la sesión vencida ningún otro servicio pasará: se espera a que el técnico vuelva a iniciar sesión.
     if (resultado.estado === 'SESION_VENCIDA') break;
   }
   return resultados;
+}
+
+function usaPlanoSinSubir(deps: DepsSincronizador, servicioId: string, planosSinSubir: Set<string>): boolean {
+  if (planosSinSubir.size === 0) return false;
+  return deps.outbox.obtenerPendientes().some((p) => {
+    if (p.operacion.agregadoId !== servicioId) return false;
+    const planoId = (p.operacion.payload as { planoId?: unknown }).planoId;
+    return typeof planoId === 'string' && planosSinSubir.has(planoId);
+  });
 }
 
 function mensaje(error: unknown): string {

@@ -1,3 +1,4 @@
+import { ImagenPlanoRepositoryMemory } from '../infrastructure/imagen-plano.repository.memory';
 import { MapaRepositoryMemory } from '../infrastructure/mapa.repository.memory';
 import { MapaSyncRepositoryMemory } from '../infrastructure/mapa-sync.repository.memory';
 import { ObtenerMapaVisitaUseCase } from './obtener-mapa-visita.usecase';
@@ -32,9 +33,16 @@ async function armar(planos: string[] = [P1]) {
   sync.sembrarPersonal(OTRO_TECNICO, 'TECNICO_OPERADOR');
   sync.sembrarPersonal(SUPERVISOR, 'SUPERVISOR');
   sync.sembrarInspeccion(INSP, { proyectoId: PROYECTO, visitaId: 'v1' });
+  const imagenes = new ImagenPlanoRepositoryMemory();
   let n = 0;
-  const uc = new ProyectarSyncEnMapaUseCase(mapa, sync, new RegistrarVisitaMapaUseCase(mapa), () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`);
-  return { mapa, sync, uc, obtener: new ObtenerMapaVisitaUseCase(mapa) };
+  const uc = new ProyectarSyncEnMapaUseCase(
+    mapa,
+    sync,
+    new RegistrarVisitaMapaUseCase(mapa),
+    () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
+    imagenes,
+  );
+  return { mapa, sync, imagenes, uc, obtener: new ObtenerMapaVisitaUseCase(mapa) };
 }
 
 describe('ProyectarSyncEnMapaUseCase (GAF-62)', () => {
@@ -145,6 +153,66 @@ describe('ProyectarSyncEnMapaUseCase (GAF-62)', () => {
   it('un Supervisor que sincroniza la visita de otro titular escribe el mapa', async () => {
     const { uc } = await armar();
     expect((await uc.ejecutar(INSP, [instalar(1, {}, SUPERVISOR)], { hayCambios: true })).estado).toBe('ACTUALIZADO');
+  });
+
+  it('con posicionEnImagen y sin posicion deriva la posición para la visita y guarda la ubicación en la imagen vigente', async () => {
+    const { uc, imagenes, obtener } = await armar();
+    await imagenes.agregarVersion(P1, {
+      storageKey: `planos/${P1}/00000000-0000-4000-8000-000000000099.png`,
+      contentType: 'image/png',
+      tamanoBytes: 128,
+      vigenteDesde: '2026-02-01',
+      subidaPor: TECNICO,
+    });
+    const opSinPosicion = {
+      tipo: 'REGISTRO_ESTACION',
+      actorId: TECNICO,
+      payload: { numeroEstacion: 1, esInstalacion: true, tipoEstacion: 'CEBO_RATICIDA', posicionEnImagen: { x: 0.35, y: 0.62 } },
+    };
+
+    const r = await uc.ejecutar(INSP, [opSinPosicion], { hayCambios: true });
+    expect(r).toEqual({ estado: 'ACTUALIZADO', visitaId: 'v1', planos: [P1], motivos: [] });
+
+    const visto = await obtener.ejecutar(P1, 'v1');
+    expect(visto.estaciones[0].posicion).toEqual({ x: 350, y: 620 });
+    expect(await imagenes.ubicaciones(P1, 1)).toEqual([
+      { estacionId: visto.estaciones[0].estacion.id, posicion: { x: 0.35, y: 0.62 } },
+    ]);
+  });
+
+  it('con posicionEnImagen en un plano sin imagen registra la visita igual y omite la ubicación en imagen sin fallar', async () => {
+    const { uc, imagenes, obtener } = await armar();
+    const opSinPosicion = {
+      tipo: 'REGISTRO_ESTACION',
+      actorId: TECNICO,
+      payload: { numeroEstacion: 1, esInstalacion: true, tipoEstacion: 'CEBO_RATICIDA', posicionEnImagen: { x: 0.2, y: 0.8 } },
+    };
+
+    const r = await uc.ejecutar(INSP, [opSinPosicion], { hayCambios: true });
+    expect(r).toEqual({ estado: 'ACTUALIZADO', visitaId: 'v1', planos: [P1], motivos: [] });
+    expect((await obtener.ejecutar(P1, 'v1')).estaciones[0].posicion).toEqual({ x: 200, y: 800 });
+    expect(await imagenes.versiones(P1)).toEqual([]);
+  });
+
+  it('un error al guardar la ubicación en imagen no rechaza ni deja pendiente el mapa de la visita', async () => {
+    const { uc, imagenes, obtener } = await armar();
+    await imagenes.agregarVersion(P1, {
+      storageKey: `planos/${P1}/00000000-0000-4000-8000-000000000099.png`,
+      contentType: 'image/png',
+      tamanoBytes: 128,
+      vigenteDesde: '2026-02-01',
+      subidaPor: TECNICO,
+    });
+    jest.spyOn(imagenes, 'ubicarEnVigente').mockRejectedValueOnce(new Error('fallo transitorio'));
+    const opSinPosicion = {
+      tipo: 'REGISTRO_ESTACION',
+      actorId: TECNICO,
+      payload: { numeroEstacion: 1, esInstalacion: true, tipoEstacion: 'CEBO_RATICIDA', posicionEnImagen: { x: 0.5, y: 0.5 } },
+    };
+
+    const r = await uc.ejecutar(INSP, [opSinPosicion], { hayCambios: true });
+    expect(r).toEqual({ estado: 'ACTUALIZADO', visitaId: 'v1', planos: [P1], motivos: [] });
+    expect((await obtener.ejecutar(P1, 'v1')).estaciones).toHaveLength(1);
   });
 });
 

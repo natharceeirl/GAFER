@@ -1,6 +1,7 @@
 import React from 'react';
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { TOKENS } from '../theme/tokens';
+import { fuente } from '../theme/tipografia';
 import { abrirSelectorSistema } from './selector-sistema';
 import { dateAHora, esHoraValida, horaADate, horaAhora } from './tiempo';
 
@@ -61,7 +62,7 @@ export const SelectorHora: React.FC<SelectorHoraProps> = ({ label, valor, onCamb
 
 const styles = StyleSheet.create({
   contenedor: { marginVertical: 4 },
-  label: { fontSize: TOKENS.fs.etiqueta, fontWeight: '700', color: TOKENS.inkSoft, marginBottom: 3 },
+  label: { fontSize: TOKENS.fs.etiqueta, ...fuente('700'), color: TOKENS.inkSoft, marginBottom: 3 },
   fila: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   campo: {
     flex: 1,
@@ -74,8 +75,8 @@ const styles = StyleSheet.create({
     borderRadius: TOKENS.radius,
   },
   campoError: { borderColor: TOKENS.rojo, borderWidth: 2 },
-  valor: { fontSize: 18, fontWeight: '700', color: TOKENS.ink },
-  valorVacio: { color: TOKENS.inkFaint, fontWeight: '500' },
+  valor: { fontSize: 18, ...fuente('700'), color: TOKENS.ink },
+  valorVacio: { color: TOKENS.inkFaint, ...fuente('500') },
   atajo: {
     minHeight: TOKENS.toque,
     paddingHorizontal: 10,
@@ -84,7 +85,7 @@ const styles = StyleSheet.create({
     backgroundColor: TOKENS.marca,
     borderRadius: TOKENS.radius,
   },
-  atajoTexto: { color: TOKENS.marcaInk, fontWeight: '700', fontSize: TOKENS.fs.cuerpo },
+  atajoTexto: { color: TOKENS.marcaInk, ...fuente('700'), fontSize: TOKENS.fs.cuerpo },
   inactivo: { opacity: 0.5 },
-  error: { color: TOKENS.rojo, fontSize: TOKENS.fs.etiqueta, marginTop: 3 },
+  error: { ...fuente('400'), color: TOKENS.rojo, fontSize: TOKENS.fs.etiqueta, marginTop: 3 },
 });

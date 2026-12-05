@@ -196,13 +196,32 @@ describe('Mapa Murino: plano con imagen de fondo (GAF-101)', () => {
     expect((await ubicar(planoId, A, { x: 1.5, y: 0.5 })).status).toBe(400);
   });
 
-  it('solo Administrador y Supervisor suben la imagen y mueven estaciones; el Técnico la ve', async () => {
+  it('un Técnico no titular recibe 403 al subir imagen o mover estaciones; el titular de una visita activa sí puede y confirmar es idempotente', async () => {
     const { planoId } = await planoConEstaciones();
-    const tecnico = autorizacion('TECNICO_OPERADOR');
-    expect((await http.post(`/mapa-murino/planos/${planoId}/imagen/subida`, { contentType: 'image/png', tamanoBytes: 10 }, tecnico)).status).toBe(403);
-    expect((await http.put(`/mapa-murino/planos/${planoId}/imagen`, { key: 'x' }, tecnico)).status).toBe(403);
+    await t.db.query(`UPDATE servicios_contratados SET estado = 'INACTIVO' WHERE proyecto_id = $1`, [esc.proyectoId]);
+    const otroTecnico = autorizacion('TECNICO_OPERADOR');
+    expect((await http.post(`/mapa-murino/planos/${planoId}/imagen/subida`, { contentType: 'image/png', tamanoBytes: 10 }, otroTecnico)).status).toBe(403);
+    expect((await http.put(`/mapa-murino/planos/${planoId}/imagen`, { key: 'x' }, otroTecnico)).status).toBe(403);
     await subirImagen(planoId);
     expect((await ubicar(planoId, A, { x: 0.5, y: 0.5 }, 'TECNICO_OPERADOR')).status).toBe(403);
     expect((await listar()).body[0].imagen.version).toBe(1);
+
+    await t.db.query(
+      `INSERT INTO visitas (cliente_id, proyecto_id, servicio_id, fecha, hora, tecnico_titular_id) VALUES ($1, $2, $3, '2026-03-10', '08:00', $4)`,
+      [esc.clienteId, esc.proyectoId, esc.servicioId, esc.tecnicoId],
+    );
+    const titular = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId });
+    const subida = await http.post(`/mapa-murino/planos/${planoId}/imagen/subida`, { contentType: 'image/png', tamanoBytes: PNG.length }, titular);
+    expect(subida.status).toBe(201);
+    t.imagenesPlano.guardar(subida.body.key, PNG);
+    const conf1 = await http.put(`/mapa-murino/planos/${planoId}/imagen`, { key: subida.body.key }, titular);
+    expect(conf1.status).toBe(200);
+    expect(conf1.body.version).toBe(2);
+    const conf2 = await http.put(`/mapa-murino/planos/${planoId}/imagen`, { key: subida.body.key }, titular);
+    expect(conf2.status).toBe(200);
+    expect(conf2.body.version).toBe(2);
+    const ubicada = await http.put(`/mapa-murino/planos/${planoId}/estaciones/${A}/ubicacion`, { posicion: { x: 0.3, y: 0.7 } }, titular);
+    expect(ubicada.status).toBe(200);
+    expect(ubicada.body.ubicaciones).toEqual([{ estacionId: A, posicion: { x: 0.3, y: 0.7 } }]);
   });
 });

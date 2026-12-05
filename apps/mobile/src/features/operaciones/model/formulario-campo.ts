@@ -3,8 +3,18 @@
  * Reutiliza las reglas contractuales probadas en el prototipo web.
  */
 
-import { FechaSchema, type CerrarInspeccion, type ConsumoInsumo, type TipoDocumento, type TipoServicio } from '@gafer/contracts';
+import {
+  FechaSchema,
+  type CerrarInspeccion,
+  type ConsumoInsumo,
+  type FotoEvidenciaDrt,
+  type TipoDocumento,
+  type TipoServicio,
+} from '@gafer/contracts';
 import { esFirmaDataUriValida } from './firma-svg';
+import type { DrtLocal } from './drt-visita';
+import { detalleServicioVacio, errorDetalleCierre, validarDetalleCampos, type DetalleServicio } from './detalle-servicio';
+import { esDniValido, integrantesDe, problemaDePersonal, type IntegrantePersonal } from './personal-firmas';
 
 export type EstadoFormulario = 'BORRADOR' | 'ENVIADO_A_REVISION' | 'CERRADO';
 
@@ -22,11 +32,7 @@ export interface InsumoAplicado {
   zonas: string;
 }
 
-export interface FotoCampo {
-  id: string;
-  nombre: string;
-  url: string;
-}
+export type FotoCampo = FotoEvidenciaDrt;
 
 export interface EventoFormulario {
   usuario: string;
@@ -48,12 +54,17 @@ export interface FormularioCampo {
   fecha: string;
   horaInicio: string;
   horaFin: string;
+  /** Nombres del personal que intervino (se mantiene en sintonía con `personalDetalle`). */
   personal: string[];
+  /** Personal con cargo y DNI. Ausente en borradores anteriores: ver `integrantesDe`. */
+  personalDetalle?: IntegrantePersonal[];
   equipos: string[]; // IDs de equipos utilizados
   /** Catálogo de equipos autorizados del servicio (permite mostrar equipos fuera de la semilla). */
   equiposCatalogo?: EquipoCatalogoItem[];
   insumos: InsumoAplicado[]; // Insumos autorizados con dosis y datos aplicados
   metodos: string[]; // Métodos de aplicación seleccionados
+  /** Detalle propio de DSS, DSF, LRA y LTG. Ausente en otros servicios y en borradores anteriores. */
+  detalleServicio?: DetalleServicio;
   temperatura: string;
   humedad: string;
   viento: string;
@@ -70,11 +81,19 @@ export interface FormularioCampo {
   firmanteNombre: string;
   firmanteCargo: string;
   responsableNoDisponible: boolean;
+  /** Firma (data URL PNG) del técnico responsable. Obligatoria al cerrar. */
+  firmaTecnico?: string | null;
+  /** Firma (data URL PNG) del supervisor de campo. Opcional; solo se pide si hay un integrante con cargo Supervisor. */
+  firmaSupervisor?: string | null;
+  /** ¿Se entregó el certificado al cliente? Obligatorio (Sí/No) cuando el servicio emite certificado; `undefined` = sin responder. */
+  certificadoEntregado?: boolean;
   certificadoNumero?: string;
   certificadoEmision?: string;
   certificadoVencimiento?: string;
   estado: EstadoFormulario;
   guardados: EventoFormulario[];
+  /** Datos de la visita DRT que solo viven en el teléfono (cebo de la visita, cebo propio, totales corregidos). No se envía al cierre. */
+  drtLocal?: DrtLocal;
 }
 
 export const METODOS_APLICACION = [
@@ -96,6 +115,7 @@ export type BloqueCierre =
   | 'equipos'
   | 'insumos'
   | 'metodos'
+  | 'detalle'
   | 'condiciones'
   | 'diagnostico'
   | 'conformidad'
@@ -106,6 +126,7 @@ export const NOMBRE_BLOQUE: Record<BloqueCierre, string> = {
   equipos: 'Herramientas y equipos',
   insumos: 'Insumos aplicados',
   metodos: 'Método de aplicación',
+  detalle: 'Detalle del servicio',
   condiciones: 'Condiciones ambientales',
   diagnostico: 'Diagnóstico y hallazgos',
   conformidad: 'Conformidad del cliente',
@@ -162,6 +183,28 @@ export const CATALOGOS_CAMPO_DEFECTO: CatalogoCampoOpciones = {
     'Realizar limpieza previa a la próxima visita programada',
   ],
 };
+
+/** Hallazgo ofrecido en Diagnóstico con los servicios donde tiene sentido (`undefined` = todos). */
+export interface HallazgoCatalogo {
+  texto: string;
+  servicios?: readonly TipoServicio[];
+}
+
+export const HALLAZGOS_CATALOGO: readonly HallazgoCatalogo[] = [
+  { texto: 'Actividad de roedores en área perimetral', servicios: ['DRT'] },
+  { texto: 'Presencia de insectos rastreros en trastienda', servicios: ['DSS'] },
+  { texto: 'Excretas frescas en zócalos', servicios: ['DRT', 'DSS'] },
+  { texto: 'Fisuras o hendiduras en paredes' },
+  { texto: 'Residuos orgánicos acumulados' },
+  { texto: 'Sin incidencias / Inspección conforme' },
+];
+
+/** Hallazgos que se ofrecen para un tipo de servicio; los ya marcados se conservan para poder quitarlos. */
+export function hallazgosParaServicio(tipo: TipoServicio, marcados: readonly string[] = []): string[] {
+  const ofrecidos = HALLAZGOS_CATALOGO.filter((h) => !h.servicios || h.servicios.includes(tipo)).map((h) => h.texto);
+  const extras = HALLAZGOS_CATALOGO.map((h) => h.texto).filter((t) => marcados.includes(t) && !ofrecidos.includes(t));
+  return [...ofrecidos, ...extras];
+}
 
 export const INSUMOS_CATALOGO_SEMILLA: InsumoCatalogoItem[] = [
   {
@@ -262,6 +305,8 @@ export interface InsumoServicioConfig {
 }
 
 export interface ConfigServicioBorrador {
+  /** Proyecto (sede) del servidor: permite reabrir el borrador con su Mapa Murino sin tener la visita ni la sede a mano. */
+  proyectoId?: string;
   tipoServicio?: TipoServicio;
   requiereCertificado?: boolean;
   insumosAutorizados?: Array<string | InsumoServicioConfig>;
@@ -281,6 +326,8 @@ export interface CrearFormularioCampoArgs {
   horaFin?: string;
   tecnicoId?: string;
   tecnicoNombre?: string;
+  /** Cargo y DNI con los que se prellena al técnico que inicia el servicio (sesión o lo recordado en el teléfono). */
+  personalPorDefecto?: { cargo?: string; dni?: string };
 }
 
 function vacio(v: string | null | undefined): boolean {
@@ -380,6 +427,7 @@ export function crearFormularioCampo({
   horaFin,
   tecnicoId,
   tecnicoNombre,
+  personalPorDefecto,
 }: CrearFormularioCampoArgs): FormularioCampo {
   const fechaEfectiva = fecha || hoyFechaIso();
   const horaInicioEfectiva = horaInicio || ahoraHoraIso();
@@ -473,10 +521,16 @@ export function crearFormularioCampo({
     horaInicio: horaInicioEfectiva,
     horaFin: horaFinEfectiva,
     personal: personalInicial,
+    personalDetalle: personalInicial.map((nombre) => ({
+      nombre,
+      cargo: personalPorDefecto?.cargo ?? '',
+      dni: personalPorDefecto?.dni ?? '',
+    })),
     equipos: equiposIds,
     equiposCatalogo: equiposCatalogo.length > 0 ? equiposCatalogo : undefined,
     insumos: insumosAplicados,
     metodos: [tipoServicio === 'DRT' ? 'Cebado' : 'Aspersión'],
+    ...(detalleServicioVacio(tipoServicio) ? { detalleServicio: detalleServicioVacio(tipoServicio) } : {}),
     temperatura: '',
     humedad: '',
     viento: '',
@@ -511,6 +565,9 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
   // Bloque 1: Personal
   if (f.personal.length === 0) {
     errores.personal = 'Debe registrar al menos un técnico que intervino en el servicio.';
+  } else {
+    const problema = problemaDePersonal(integrantesDe(f));
+    if (problema) errores.personal = problema;
   }
 
   // Bloque 2: Herramientas y equipos
@@ -532,7 +589,7 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
     );
     if (tieneCamposIncompletos) {
       errores.insumos =
-        'Complete lote, fecha de vencimiento, cantidad (> 0) y zonas tratadas de cada insumo aplicado.';
+        'Complete lote, fecha de vencimiento, cantidad mayor a 0 y zonas tratadas de cada insumo aplicado.';
     } else if (aplicados.some((i) => !esFechaIsoValida(i.vencimiento))) {
       errores.insumos =
         'La fecha de vencimiento de cada insumo aplicado debe ser una fecha válida. Elija la fecha con el selector.';
@@ -544,14 +601,18 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
     errores.metodos = 'Seleccione al menos un método de aplicación empleado.';
   }
 
-  // Bloque 5: Condiciones ambientales
+  // Detalle propio del servicio (DSS, DSF, LRA, LTG)
+  const errorDetalle = errorDetalleCierre(f.tipoServicio, f.detalleServicio);
+  if (errorDetalle) errores.detalle = errorDetalle;
+
+  // Bloque 5: Condiciones ambientales (opcionales: lo que se escribe debe estar en rango)
   if (
-    !numeroEntre(f.temperatura, -20, 60) ||
-    !numeroEntre(f.humedad, 0, 100) ||
-    !numeroEntre(f.viento, 0, 200)
+    (!vacio(f.temperatura) && !numeroEntre(f.temperatura, -20, 60)) ||
+    (!vacio(f.humedad) && !numeroEntre(f.humedad, 0, 100)) ||
+    (!vacio(f.viento) && !numeroEntre(f.viento, 0, 200))
   ) {
     errores.condiciones =
-      'Registre temperatura (-20 a 60 °C), humedad (0 a 100 %) y velocidad del viento (0 a 200 km/h).';
+      'Revise las condiciones ambientales: temperatura (-20 a 60 °C), humedad (0 a 100 %) y viento (0 a 200 km/h).';
   }
 
   // Bloque 6: Diagnóstico y hallazgos
@@ -568,6 +629,19 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
       errores.conformidad =
         'Debe registrar una firma de conformidad válida o marcar que el responsable no estuvo disponible.';
     }
+  }
+
+  // Bloque 7 (cont.): firmas del técnico responsable (obligatoria) y del supervisor de campo (opcional).
+  if (!esFirmaDataUriValida(f.firmaTecnico)) {
+    errores.conformidad ??= 'Falta la firma del técnico responsable.';
+  }
+  if (f.firmaSupervisor && !esFirmaDataUriValida(f.firmaSupervisor)) {
+    errores.conformidad ??= 'La firma del supervisor de campo no es válida. Vuelva a capturarla.';
+  }
+
+  // Bloque 7 (cont.): ¿se entregó el certificado? Se responde en Conformidad y firma.
+  if (f.requiereCertificado && typeof f.certificadoEntregado !== 'boolean') {
+    errores.conformidad ??= 'Indique si se entregó el certificado (Sí o No).';
   }
 
   // Bloque 8: Certificado (si aplica)
@@ -594,6 +668,119 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
   }
 
   return errores;
+}
+
+/**
+ * Validación granular por campo exacto para resaltar en vivo cada control faltante
+ * o fuera de rango en todos los pasos del formulario de campo.
+ */
+export function validarCamposCierre(f: FormularioCampo): Record<string, string> {
+  const campos: Record<string, string> = {};
+
+  if (f.personal.length === 0) {
+    campos.personal = 'Agregue al menos un técnico responsable.';
+  } else {
+    integrantesDe(f).forEach((i, idx) => {
+      if (!i.cargo.trim()) campos[`personal.${idx}.cargo`] = 'Elija o escriba el cargo.';
+      if (!esDniValido(i.dni)) campos[`personal.${idx}.dni`] = 'El DNI debe tener 8 dígitos.';
+    });
+  }
+
+  if (f.equipos.length === 0) {
+    campos.equipos = 'Seleccione al menos un equipo o herramienta.';
+  }
+
+  const aplicados = f.insumos.filter((i) => i.aplicado);
+  if (aplicados.length === 0) {
+    campos.insumos = 'Marque al menos un insumo aplicado en el servicio.';
+  } else {
+    for (const ins of aplicados) {
+      if (vacio(ins.lote)) {
+        campos[`insumos.${ins.insumoId}.lote`] = 'Falta el número de lote.';
+      }
+      if (vacio(ins.vencimiento)) {
+        campos[`insumos.${ins.insumoId}.vencimiento`] = 'Elija la fecha de vencimiento.';
+      } else if (!esFechaIsoValida(ins.vencimiento)) {
+        campos[`insumos.${ins.insumoId}.vencimiento`] = 'Elija una fecha válida con el selector.';
+      }
+      if (!(Number(ins.cantidad) > 0)) {
+        campos[`insumos.${ins.insumoId}.cantidad`] = 'Ingrese una cantidad mayor a 0.';
+      }
+      if (vacio(ins.zonas)) {
+        campos[`insumos.${ins.insumoId}.zonas`] = 'Indique las zonas tratadas.';
+      }
+    }
+  }
+
+  if (f.metodos.length === 0) {
+    campos.metodos = 'Seleccione al menos un método de aplicación.';
+  }
+
+  Object.assign(campos, validarDetalleCampos(f.tipoServicio, f.detalleServicio));
+
+  // Condiciones ambientales opcionales: solo se marca lo escrito fuera de rango.
+  if (!vacio(f.temperatura) && !numeroEntre(f.temperatura, -20, 60)) {
+    campos['condiciones.temperatura'] = 'Debe estar entre -20 y 60 °C.';
+  }
+  if (!vacio(f.humedad) && !numeroEntre(f.humedad, 0, 100)) {
+    campos['condiciones.humedad'] = 'Debe estar entre 0 y 100 %.';
+  }
+  if (!vacio(f.viento) && !numeroEntre(f.viento, 0, 200)) {
+    campos['condiciones.viento'] = 'Debe estar entre 0 y 200 km/h.';
+  }
+
+  if (vacio(f.estadoGeneral)) {
+    campos['diagnostico.estadoGeneral'] = 'Seleccione el estado general del área.';
+  }
+  if (vacio(f.nivelInfestacion)) {
+    campos['diagnostico.nivelInfestacion'] = 'Seleccione el nivel de infestación.';
+  }
+
+  if (!f.responsableNoDisponible) {
+    if (vacio(f.firmanteNombre)) {
+      campos['conformidad.firmanteNombre'] = 'Ingrese el nombre del contacto.';
+    }
+    if (vacio(f.firmanteCargo)) {
+      campos['conformidad.firmanteCargo'] = 'Ingrese el cargo del contacto.';
+    }
+    if (!esFirmaDataUriValida(f.firma)) {
+      campos['conformidad.firma'] = 'Capture la firma del cliente o marque "Responsable no disponible".';
+    }
+  }
+
+  if (!esFirmaDataUriValida(f.firmaTecnico)) {
+    campos['conformidad.firmaTecnico'] = 'Capture la firma del técnico responsable.';
+  }
+  if (f.firmaSupervisor && !esFirmaDataUriValida(f.firmaSupervisor)) {
+    campos['conformidad.firmaSupervisor'] = 'La firma del supervisor no es válida. Vuelva a capturarla.';
+  }
+
+  if (f.requiereCertificado && typeof f.certificadoEntregado !== 'boolean') {
+    campos['conformidad.certificadoEntregado'] = 'Indique si se entregó el certificado (Sí o No).';
+  }
+
+  if (f.requiereCertificado) {
+    if (vacio(f.certificadoNumero)) {
+      campos['certificado.numero'] = 'Ingrese el número de certificado.';
+    }
+    if (vacio(f.certificadoEmision)) {
+      campos['certificado.emision'] = 'Elija la fecha de emisión.';
+    } else if (!esFechaIsoValida(f.certificadoEmision)) {
+      campos['certificado.emision'] = 'Elija una fecha válida con el selector.';
+    }
+    if (vacio(f.certificadoVencimiento)) {
+      campos['certificado.vencimiento'] = 'Elija la fecha de vencimiento.';
+    } else if (!esFechaIsoValida(f.certificadoVencimiento)) {
+      campos['certificado.vencimiento'] = 'Elija una fecha válida con el selector.';
+    } else if (
+      esFechaIsoValida(f.certificadoEmision) &&
+      f.certificadoVencimiento!.trim() <= f.certificadoEmision!.trim()
+    ) {
+      campos['certificado.vencimiento'] = 'Debe ser posterior a la fecha de emisión.';
+    }
+  }
+
+  return campos;
 }
 
 /**
@@ -628,8 +815,10 @@ export function cerrarFormulario(
     throw new Error(`El formulario no está completo para cerrarse: ${primerError}`);
   }
 
+  // Los datos locales de la visita DRT no viajan en el cierre.
+  const { drtLocal: _soloLocal, ...paraEnviar } = f;
   return {
-    ...f,
+    ...paraEnviar,
     estado: 'ENVIADO_A_REVISION',
     guardados: [
       ...f.guardados,

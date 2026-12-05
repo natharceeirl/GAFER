@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { LIMITES_IMAGEN_PLANO } from '@gafer/contracts';
-import { ConflictoMapaError, ReglaMapaError } from '../domain/registro-visita';
+import { ConflictoMapaError, PermisoMapaError, ReglaMapaError } from '../domain/registro-visita';
 import { AlmacenImagenPlanoMemory } from '../infrastructure/almacen-imagen-plano.memory';
 import { ImagenPlanoRepositoryMemory } from '../infrastructure/imagen-plano.repository.memory';
 import { MapaRepositoryMemory } from '../infrastructure/mapa.repository.memory';
@@ -26,6 +26,7 @@ async function armar() {
   let hoy = '2026-12-01';
   const leer = new LeerImagenPlanoUseCase(repo, almacen);
   return {
+    mapa,
     plano,
     repo,
     almacen,
@@ -117,11 +118,13 @@ describe('ConfirmarImagenPlanoUseCase', () => {
     expect(await ctx.repo.versiones(ctx.plano.id)).toEqual([]);
   });
 
-  it('una misma subida no se confirma dos veces', async () => {
+  it('confirmar la misma subida dos veces es idempotente y devuelve la misma versión', async () => {
     const ctx = await armar();
     const key = await subir(ctx);
-    await ctx.confirmar.ejecutar(ctx.plano.id, key, ACTOR);
-    await expect(ctx.confirmar.ejecutar(ctx.plano.id, key, ACTOR)).rejects.toBeInstanceOf(ConflictoMapaError);
+    const primera = await ctx.confirmar.ejecutar(ctx.plano.id, key, ACTOR);
+    const segunda = await ctx.confirmar.ejecutar(ctx.plano.id, key, ACTOR);
+    expect(segunda).toEqual(primera);
+    expect(await ctx.repo.versiones(ctx.plano.id)).toHaveLength(1);
   });
 
   it('responde 404 si el plano no existe', async () => {
@@ -205,5 +208,43 @@ describe('LeerImagenPlanoUseCase', () => {
     ]);
     // Para ubicar estaciones se usa la versión vigente tal como está guardada.
     expect((await ctx.leer.vigente(ctx.plano.id))?.ubicaciones).toEqual([]);
+  });
+});
+
+describe('Permisos de Técnico en imagen y ubicación del plano', () => {
+  const titular = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', cargo: 'TECNICO_OPERADOR' } as const;
+  const otroTecnico = { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', cargo: 'TECNICO_OPERADOR' } as const;
+  const supervisor = { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', cargo: 'SUPERVISOR' } as const;
+
+  it('el Técnico titular de una visita activa puede pedir subida, confirmar y ubicar estaciones; otro Técnico o visita en revisión recibe 403', async () => {
+    const ctx = await armar();
+    ctx.mapa.sembrarVisita({ id: 'v1', proyectoId: PROYECTO, fecha: '2026-12-01', hora: '08:00', estadoCampo: 'EN_CURSO', tecnicoTitularId: titular.id });
+
+    // Otro técnico recibe 403 en las 3 operaciones.
+    await expect(ctx.solicitar.ejecutar(ctx.plano.id, { contentType: 'image/png', tamanoBytes: PNG.length }, otroTecnico)).rejects.toBeInstanceOf(PermisoMapaError);
+    await expect(ctx.confirmar.ejecutar(ctx.plano.id, 'x', otroTecnico.id, otroTecnico)).rejects.toBeInstanceOf(PermisoMapaError);
+    await expect(ctx.ubicar.ejecutar(ctx.plano.id, ESTACION, { x: 0.5, y: 0.5 }, otroTecnico)).rejects.toBeInstanceOf(PermisoMapaError);
+
+    // El técnico titular puede ejecutar las 3 operaciones.
+    const { key } = await ctx.solicitar.ejecutar(ctx.plano.id, { contentType: 'image/png', tamanoBytes: PNG.length }, titular);
+    ctx.almacen.guardar(key, PNG);
+    const imagen = await ctx.confirmar.ejecutar(ctx.plano.id, key, titular.id, titular);
+    expect(imagen.version).toBe(1);
+    const ubicada = await ctx.ubicar.ejecutar(ctx.plano.id, ESTACION, { x: 0.4, y: 0.6 }, titular);
+    expect(ubicada.ubicaciones).toEqual([{ estacionId: ESTACION, posicion: { x: 0.4, y: 0.6 } }]);
+
+    // Si su visita pasa a EN_REVISION -> 403 en las 3 operaciones.
+    ctx.mapa.cambiarEstadoVisita('v1', 'EN_REVISION');
+    await expect(ctx.solicitar.ejecutar(ctx.plano.id, { contentType: 'image/png', tamanoBytes: PNG.length }, titular)).rejects.toBeInstanceOf(PermisoMapaError);
+    await expect(ctx.confirmar.ejecutar(ctx.plano.id, key, titular.id, titular)).rejects.toBeInstanceOf(PermisoMapaError);
+    await expect(ctx.ubicar.ejecutar(ctx.plano.id, ESTACION, { x: 0.7, y: 0.8 }, titular)).rejects.toBeInstanceOf(PermisoMapaError);
+
+    // Con un servicio activo en la sede (visita al vuelo) cualquier técnico puede pedir subida.
+    ctx.mapa.sembrarServicioActivo(PROYECTO);
+    await expect(ctx.solicitar.ejecutar(ctx.plano.id, { contentType: 'image/png', tamanoBytes: PNG.length }, otroTecnico)).resolves.toBeDefined();
+
+    // Supervisor sigue pudiendo sin ser titular.
+    const movida = await ctx.ubicar.ejecutar(ctx.plano.id, ESTACION, { x: 0.7, y: 0.8 }, supervisor);
+    expect(movida.ubicaciones).toEqual([{ estacionId: ESTACION, posicion: { x: 0.7, y: 0.8 } }]);
   });
 });

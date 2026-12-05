@@ -1,6 +1,8 @@
 import React from 'react';
 import { LayoutChangeEvent, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { TOKENS } from '../theme/tokens';
+import { fuente } from '../theme/tipografia';
+import { Icono } from './Icono';
 
 export interface SeccionPlegableProps {
   titulo: string;
@@ -41,21 +43,23 @@ export const SeccionPlegable: React.FC<SeccionPlegableProps> = ({
         accessibilityLabel={titulo}
       >
         <View style={styles.cabeceraTextos}>
-          <Text style={styles.titulo}>{titulo}</Text>
-          {!abierta && resumen ? <Text style={styles.resumen}>{resumen}</Text> : null}
+          <Text style={styles.titulo} numberOfLines={2}>{titulo}</Text>
+          {!abierta && resumen ? <Text style={styles.resumen} numberOfLines={1}>{resumen}</Text> : null}
         </View>
         {pendientes === undefined ? null : conPendientes ? (
           <View testID={testID ? `${testID}-pendientes` : undefined} style={styles.badgePendiente}>
-            <Text style={styles.badgePendienteTexto}>
-              {pendientes === 1 ? 'Falta 1' : `Faltan ${pendientes}`}
+            <Text style={styles.badgePendienteTexto} numberOfLines={1}>
+              {pendientes === 1 ? 'Falta 1' : `Faltan ${pendientes > 99 ? '99+' : pendientes}`}
             </Text>
           </View>
         ) : (
           <View style={styles.badgeCompleta}>
-            <Text style={styles.badgeCompletaTexto}>✓</Text>
+            <Icono nombre="confirmar" tamano="sm" color={TOKENS.verdeInk} />
           </View>
         )}
-        <Text style={styles.flecha}>{abierta ? '▲' : '▼'}</Text>
+        <View style={styles.flecha}>
+          <Icono nombre={abierta ? 'plegar' : 'desplegar'} color={TOKENS.inkSoft} />
+        </View>
       </TouchableOpacity>
       <View style={abierta ? styles.contenido : styles.contenidoOculto}>{children}</View>
     </View>
@@ -73,14 +77,13 @@ const styles = StyleSheet.create({
   },
   tarjetaPendiente: { borderColor: TOKENS.rojo },
   cabecera: { flexDirection: 'row', alignItems: 'center', padding: 14, minHeight: TOKENS.toque, gap: 8 },
-  cabeceraTextos: { flex: 1 },
-  titulo: { fontSize: TOKENS.fs.destacado, fontWeight: '800', color: TOKENS.ink },
-  resumen: { fontSize: TOKENS.fs.etiqueta, color: TOKENS.inkFaint, marginTop: 2 },
+  cabeceraTextos: { flex: 1, flexShrink: 1 },
+  titulo: { fontSize: TOKENS.fs.destacado, ...fuente('800'), color: TOKENS.ink },
+  resumen: { ...fuente('400'), fontSize: TOKENS.fs.etiqueta, color: TOKENS.inkFaint, marginTop: 2 },
   badgePendiente: { backgroundColor: TOKENS.rojo, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
-  badgePendienteTexto: { color: TOKENS.rojoInk, fontSize: TOKENS.fs.nota, fontWeight: '800' },
+  badgePendienteTexto: { color: TOKENS.rojoInk, fontSize: TOKENS.fs.nota, ...fuente('800') },
   badgeCompleta: { backgroundColor: TOKENS.verde, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
-  badgeCompletaTexto: { color: TOKENS.verdeInk, fontSize: TOKENS.fs.nota, fontWeight: '800' },
-  flecha: { fontSize: 12, color: TOKENS.inkSoft, width: 18, textAlign: 'center' },
+  flecha: { width: 24, alignItems: 'center', justifyContent: 'center' },
   contenido: { paddingHorizontal: 14, paddingBottom: 14 },
   contenidoOculto: { display: 'none' },
 });

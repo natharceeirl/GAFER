@@ -21,7 +21,7 @@ import {
   fusionarActasColaborativas,
   verificarBloqueoInspeccion,
 } from './trabajo-colaborativo';
-import { construirPayloadEstacionSync } from './estaciones-drt';
+import { construirPayloadEstacionSync, restaurarCamposMapa } from './estaciones-drt';
 import {
   aCerrarInspeccionPayload,
   AVISO_INSUMOS_NO_REGISTRADOS,
@@ -42,6 +42,12 @@ interface DatosBorradorJson {
   datosCampo?: FormularioCampo;
   configServicio?: ConfigServicioBorrador;
   guardadoPor?: GuardadoPorBorrador;
+  /** Último paso del acta DRT que el técnico visitó (1..N); sin el dato (borradores viejos) se abre en el paso 1. */
+  pasoActual?: number;
+}
+
+function leerPasoActual(valor: unknown): number | undefined {
+  return typeof valor === 'number' && Number.isInteger(valor) && valor >= 1 ? valor : undefined;
 }
 
 function parsearDatosJson(raw: string | null): DatosBorradorJson {
@@ -59,6 +65,7 @@ function parsearDatosJson(raw: string | null): DatosBorradorJson {
       'datosDrt' in parsed ||
       'datosCampo' in parsed ||
       'configServicio' in parsed ||
+      'pasoActual' in parsed ||
       ('guardadoPor' in parsed && !('planillaEstaciones' in parsed) && !('actividad' in parsed))
     ) {
       return {
@@ -66,6 +73,7 @@ function parsearDatosJson(raw: string | null): DatosBorradorJson {
         datosCampo: parsed.datosCampo as FormularioCampo | undefined,
         configServicio: parsed.configServicio as ConfigServicioBorrador | undefined,
         guardadoPor: parsed.guardadoPor as GuardadoPorBorrador | undefined,
+        pasoActual: leerPasoActual(parsed.pasoActual),
       };
     }
 
@@ -116,6 +124,7 @@ export class BorradorRepository {
       datosCampo,
       configServicio,
       guardadoPor: guardadoPorInfo,
+      pasoActual,
     } = parsearDatosJson(fila.datos_json);
 
     const bloqueo = verificarBloqueoInspeccion({
@@ -133,6 +142,7 @@ export class BorradorRepository {
       servicioTipo: fila.servicio_tipo ?? undefined,
       observaciones: fila.observaciones ?? '',
       configServicio,
+      pasoActual,
       datosDrt,
       datosCampo,
       actualizadoEn: fila.actualizado_en,
@@ -226,8 +236,12 @@ export class BorradorRepository {
           [servicioId, usuarioId],
         );
         const combinado = parsearDatosJson(previa?.datos_json ?? null);
-        if (!combinado.configServicio) {
-          combinado.configServicio = metadata.configServicio;
+        // Un borrador anterior sin `proyectoId` lo recibe al reiniciar la atención; lo demás no se pisa.
+        const faltaProyecto = Boolean(combinado.configServicio && !combinado.configServicio.proyectoId && metadata.configServicio.proyectoId);
+        if (!combinado.configServicio || faltaProyecto) {
+          combinado.configServicio = combinado.configServicio
+            ? { ...combinado.configServicio, proyectoId: metadata.configServicio.proyectoId }
+            : metadata.configServicio;
           await tx.runAsync(
             `UPDATE borradores_inspeccion SET datos_json = ? WHERE servicio_id = ? AND usuario_id = ?;`,
             [JSON.stringify(combinado), servicioId, usuarioId],
@@ -243,6 +257,28 @@ export class BorradorRepository {
         throw new Error(`No se pudo guardar el borrador del servicio ${servicioId}`);
       }
       return this.mapearFilaABorrador(fila);
+    });
+  }
+
+  /**
+   * Recuerda el último paso del acta DRT visitado, para que "Continuar servicio" reabra ahí. No toca `actualizado_en`
+   * ni los datos del formulario; un borrador bloqueado o inexistente no se modifica.
+   */
+  async guardarPasoActual(servicioId: string, paso: number, usuarioId?: string): Promise<void> {
+    const propietario = usuarioId ?? '';
+    await this.getDb().withExclusiveTransactionAsync(async (tx) => {
+      const fila = await tx.getFirstAsync<FilaBorradorDb>(
+        `SELECT * FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`,
+        [servicioId, propietario],
+      );
+      if (!fila || this.mapearFilaABorrador(fila).bloqueada) return;
+      const combinado = parsearDatosJson(fila.datos_json);
+      if (combinado.pasoActual === paso) return;
+      combinado.pasoActual = paso;
+      await tx.runAsync(
+        `UPDATE borradores_inspeccion SET datos_json = ? WHERE servicio_id = ? AND usuario_id = ?;`,
+        [JSON.stringify(combinado), servicioId, propietario],
+      );
     });
   }
 
@@ -496,6 +532,54 @@ export class BorradorRepository {
   }
 
   /**
+   * Guarda de forma durable y atómica tanto el formulario de campo como el acta DRT
+   * en una única transacción SQLite (flujo unificado DRT).
+   */
+  async guardarUnificado(
+    formulario: FormularioCampo,
+    acta: ActaServicioDrtBorrador,
+    metadata?: MetadataBorrador,
+  ): Promise<BorradorInspeccion> {
+    const ahora = new Date().toISOString();
+    const guardadoPor: GuardadoPorBorrador = {
+      tecnicoId: metadata?.tecnicoId ?? metadata?.usuarioId,
+      nombre:
+        metadata?.tecnicoNombre ??
+        acta.actualizadoPor ??
+        acta.firmas?.personalResponsableNombre,
+      cargo: metadata?.tecnicoCargo ?? acta.firmas?.personalResponsableCargo,
+    };
+    const actaConMetadata: ActaServicioDrtBorrador = {
+      ...acta,
+      actualizadoEn: ahora,
+      actualizadoPor:
+        metadata?.tecnicoNombre ??
+        acta.actualizadoPor ??
+        acta.firmas?.personalResponsableNombre,
+    };
+    const observaciones =
+      formulario.observacionesLibre ||
+      (formulario.observaciones.length > 0 ? formulario.observaciones.join('. ') : '') ||
+      acta.resultadosRecomendaciones ||
+      '';
+
+    return this.guardarFormulario({
+      servicioId: formulario.servicioId,
+      usuarioId: metadata?.usuarioId,
+      clienteRazonSocial: metadata?.clienteRazonSocial ?? formulario.clienteRazon,
+      sedeNombre: metadata?.sedeNombre ?? formulario.proyectoNombre,
+      numeroOrden: metadata?.numeroOrden,
+      servicioTipo: metadata?.servicioTipo ?? formulario.servicioEtiqueta,
+      observaciones,
+      datosCampo: formulario,
+      datosDrt: actaConMetadata,
+      configServicio: metadata?.configServicio,
+      guardadoPor,
+      bloquear: Boolean(acta.cerradaEnRevision),
+    });
+  }
+
+  /**
    * Upsert del formulario de un borrador (acta DRT y/o formulario de campo).
    * Fusiona `datos_json` dentro de la misma transacción exclusiva para que `datosDrt`,
    * `datosCampo` y `configServicio` coexistan sin sobrescribirse destructivamente.
@@ -625,7 +709,7 @@ export class BorradorRepository {
       aggregateType: string;
       priority: 'CRITICAL' | 'HIGH' | 'NORMAL' | 'LOW';
     }>,
-    seccionCerrada: 'datosDrt' | 'datosCampo',
+    seccionesCerradas: 'datosDrt' | 'datosCampo' | readonly ('datosDrt' | 'datosCampo')[],
     datosCierre?: CerrarInspeccion,
   ): Promise<void> {
     await this.getDb().withExclusiveTransactionAsync(async (tx) => {
@@ -649,7 +733,7 @@ export class BorradorRepository {
         [servicioId, usuarioId],
       );
       const restante = parsearDatosJson(fila?.datos_json ?? null);
-      delete restante[seccionCerrada];
+      for (const seccion of [seccionesCerradas].flat()) delete restante[seccion];
 
       const quedanSeccionesAbiertas = restante.datosDrt !== undefined || restante.datosCampo !== undefined;
       // Sin secciones abiertas el servicio queda listo para cerrarse en el servidor cuando se envíe todo lo demás.
@@ -696,7 +780,7 @@ export class BorradorRepository {
 
     const operacionesEstaciones: OperacionSync[] = [];
     if (opciones?.encolarEstacionesIndividuales && actaCerrada.planillaEstaciones.length > 0) {
-      for (const est of actaCerrada.planillaEstaciones) {
+      for (const est of restaurarCamposMapa(actaCerrada.planillaEstaciones, acta.planillaEstaciones ?? [])) {
         const estOpId = generarUuid();
         const payloadEstacion = construirPayloadEstacionSync(est, Boolean(actaCerrada.primeraVisita));
         const opEstacion: OperacionSync = OperacionSyncSchema.parse({
@@ -771,6 +855,99 @@ export class BorradorRepository {
   }
 
   /**
+   * Finaliza de forma atómica un servicio DRT unificado: valida el formulario general Y el acta DRT,
+   * encola en una sola transacción las estaciones individuales (`REGISTRO_ESTACION`), el acta
+   * (`REGISTRO_SERVICIO_DRT`) y el formulario de campo (`REGISTRO_SERVICIO_CAMPO`), y elimina el
+   * borrador local para dejar el celular listo para el siguiente servicio.
+   */
+  async finalizarYEncolarUnificado(
+    formulario: FormularioCampo,
+    acta: ActaServicioDrtBorrador,
+    usuarioId: string,
+    deviceId = 'device-mobile-local',
+    opciones?: { encolarEstacionesIndividuales?: boolean },
+  ): Promise<{
+    operationIdCampo: string;
+    operationIdDrt: string;
+    estacionesOperacionesIds?: string[];
+  }> {
+    const ahora = new Date().toISOString();
+    const cerrado = cerrarFormulario(formulario, usuarioId, ahora);
+    const parsedActa = ActaServicioDrtSchema.parse(acta);
+    const actaCerrada: ActaServicioDrt = {
+      ...parsedActa,
+      cerradaEnRevision: true,
+      cerradoPor: parsedActa.cerradoPor || parsedActa.firmas.personalResponsableNombre,
+      actualizadoEn: parsedActa.actualizadoEn || ahora,
+    };
+
+    const operacionesEstaciones: OperacionSync[] = [];
+    if (opciones?.encolarEstacionesIndividuales && actaCerrada.planillaEstaciones.length > 0) {
+      for (const est of restaurarCamposMapa(actaCerrada.planillaEstaciones, acta.planillaEstaciones ?? [])) {
+        const estOpId = generarUuid();
+        const payloadEstacion = construirPayloadEstacionSync(est, Boolean(actaCerrada.primeraVisita));
+        const opEstacion: OperacionSync = OperacionSyncSchema.parse({
+          operationId: estOpId,
+          tipo: 'REGISTRO_ESTACION',
+          agregadoId: actaCerrada.servicioId,
+          actorId: usuarioId,
+          clienteTimestamp: ahora,
+          payload: payloadEstacion as unknown as Record<string, unknown>,
+        });
+        operacionesEstaciones.push(opEstacion);
+      }
+    }
+
+    const operationIdDrt = generarUuid();
+    const opDrt: OperacionSync = OperacionSyncSchema.parse({
+      operationId: operationIdDrt,
+      tipo: 'REGISTRO_SERVICIO_DRT',
+      agregadoId: actaCerrada.servicioId,
+      actorId: usuarioId,
+      clienteTimestamp: ahora,
+      payload: actaCerrada as unknown as Record<string, unknown>,
+    });
+
+    const operationIdCampo = generarUuid();
+    const opCampo: OperacionSync = OperacionSyncSchema.parse({
+      operationId: operationIdCampo,
+      tipo: 'REGISTRO_SERVICIO_CAMPO',
+      agregadoId: cerrado.servicioId,
+      actorId: usuarioId,
+      clienteTimestamp: ahora,
+      payload: cerrado as unknown as Record<string, unknown>,
+    });
+
+    // Estaciones, acta, formulario y cierre del servicio en una sola transacción (como al finalizar una sola sección):
+    // sin el cierre pendiente el servidor dejaba la inspección en BORRADOR y el servicio volvía a ofrecerse en la agenda.
+    await this.encolarYQuitarBorrador(
+      cerrado.servicioId,
+      usuarioId,
+      deviceId,
+      [
+        ...operacionesEstaciones.map((op) => ({
+          operacion: op,
+          aggregateType: 'ESTACION_CONTROL',
+          priority: 'NORMAL' as const,
+        })),
+        { operacion: opDrt, aggregateType: 'SERVICIO_DRT', priority: 'HIGH' as const },
+        { operacion: opCampo, aggregateType: 'INSPECCION_CAMPO', priority: 'HIGH' as const },
+      ],
+      ['datosDrt', 'datosCampo'],
+      aCerrarInspeccionPayload(cerrado),
+    );
+
+    return {
+      operationIdCampo,
+      operationIdDrt,
+      estacionesOperacionesIds:
+        operacionesEstaciones.length > 0
+          ? operacionesEstaciones.map((op) => op.operationId)
+          : undefined,
+    };
+  }
+
+  /**
    * Actualiza las observaciones del borrador de manera atómica y durable para el técnico dueño.
    */
   async actualizarObservaciones(
@@ -823,6 +1000,27 @@ export class BorradorRepository {
     );
 
     return fila ? this.mapearFilaABorrador(fila) : null;
+  }
+
+  /**
+   * Lista todos los borradores activos (no bloqueados/cerrados) DEL USUARIO indicado,
+   * ordenados del más reciente al más antiguo. Permite trabajar múltiples servicios
+   * pendientes sin perder ninguno al alternar entre visitas.
+   */
+  async listarActivos(usuarioId: string): Promise<BorradorInspeccion[]> {
+    if (!usuarioId) {
+      return [];
+    }
+
+    const db = this.getDb();
+    const filas = await db.getAllAsync<FilaBorradorDb>(
+      `SELECT * FROM borradores_inspeccion
+       WHERE usuario_id = ? AND sync_status NOT IN ('LOCKED', 'CLOSED')
+       ORDER BY actualizado_en DESC;`,
+      [usuarioId],
+    );
+
+    return filas.map((f) => this.mapearFilaABorrador(f)).filter((b) => !b.bloqueada);
   }
 
   /**

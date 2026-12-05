@@ -4,3 +4,8 @@ export * from './AlertBanner';
 export * from './SelectorHora';
 export * from './SelectorFecha';
 export * from './SeccionPlegable';
+export * from './ChipGroup';
+export * from './Field';
+export * from './StatusBadge';
+export * from './ScreenHeader';
+export * from './Icono';

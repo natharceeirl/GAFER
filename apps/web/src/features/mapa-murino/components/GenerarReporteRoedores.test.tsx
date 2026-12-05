@@ -67,6 +67,18 @@ describe('GenerarReporteRoedores (GAF-63)', () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ proyectoId: PROYECTO_ID, visitaId: VISITA_2 });
   });
 
+  it('GAF-102: con el aura apagada en el mapa pide el reporte sin aura y lo dice en el botón', async () => {
+    fetchMock.mockImplementation(async () => json(201, creado));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+        <GenerarReporteRoedores proyectoId={PROYECTO_ID} rol="SUPERVISOR" incluirAura={false} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Generar reporte de roedores (sin aura)' }));
+    await screen.findByRole('status');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ proyectoId: PROYECTO_ID, incluirAura: false });
+  });
+
   it('el Técnico Operador no ve el botón', () => {
     montar('TECNICO_OPERADOR');
     expect(screen.queryByRole('button', { name: 'Generar reporte de roedores' })).toBeNull();

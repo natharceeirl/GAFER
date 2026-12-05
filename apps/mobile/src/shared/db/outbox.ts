@@ -12,6 +12,7 @@ import {
 } from '@gafer/contracts';
 import { SqliteDatabasePort, obtenerBaseDeDatos } from './sqlite';
 import { SesionVencidaError } from '../api/api-client';
+import { log } from '../log';
 
 export interface OutboxStorage {
   getItem(key: string): Promise<string | null>;
@@ -451,6 +452,7 @@ export class OutboxQueue {
           // Fallback a statusText
         }
         const motivo = `HTTP ${response.status}: ${detalleError}`;
+        log.warn(`Lote de ${inspeccionId} rechazado: ${motivo}`);
 
         if (response.status === 401) {
           // Sesión vencida: las operaciones siguen pendientes y se envían al volver a iniciar sesión.

@@ -1,0 +1,820 @@
+import React, { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import type {
+  EstadoEstacionPlanilla,
+  EstadoFisicoEstacion,
+  PorcentajeConsumo,
+  TipoCeboDrt,
+  TipoDispositivoElegible,
+} from '@gafer/contracts';
+import { LEYENDA_ESTADO_VISITA, LEYENDA_TIPO_DISPOSITIVO, TIPOS_DISPOSITIVO } from '@gafer/contracts';
+import { TOKENS } from '../../../../../shared/theme/tokens';
+import { fuente } from '../../../../../shared/theme/tipografia';
+import { Icono, SelectorFecha, estiloFilaIcono, type OpcionChip } from '../../../../../shared/ui';
+import {
+  claveEstacion,
+  erroresPorCampoEstacion,
+  esTrampa,
+  PORCENTAJES_CON_CONSUMO,
+  tipoDispositivoEnPlanilla,
+} from '../../../model/estaciones-drt';
+import type { EstacionMapa } from '../../../model/mapa-estaciones';
+import { estacionRevisada, type EntradaHistorial } from '../../../model/recorrido-estaciones';
+import { CampoDecimal } from '../CampoDecimal';
+import type { AccionesEstacion, CeboVisitaEnTarjeta } from '../EstacionCard';
+
+/** Texto mínimo de campo (sp) y alturas táctiles: 48 dp en lo secundario, 56 dp en lo principal. */
+export const TEXTO_CAMPO = 16;
+export const ALTO_TOQUE = 48;
+export const ALTO_PRINCIPAL = 56;
+
+export interface PanelEstacionProps {
+  est: EstacionMapa | null;
+  /** Cuántas estaciones tiene el plano de la elegida (las sin plano cuentan entre ellas). */
+  total: number;
+  /** Claves (plano y número) de la estación anterior y la siguiente dentro de su plano. */
+  vecinas: { anterior: string | null; siguiente: string | null };
+  bloqueada: boolean;
+  /** Instalación: no se evalúa consumo ni estado, solo el estado físico. */
+  esPrimera: boolean;
+  faltantes: number;
+  /** Lo que falta (solo después de intentar finalizar). */
+  mensajes: readonly string[];
+  opcionesCebo: readonly OpcionChip<TipoCeboDrt>[];
+  acciones: AccionesEstacion;
+  ceboVisita?: CeboVisitaEnTarjeta;
+  /** Últimas inspecciones de la estación (del mapa de la visita anterior); vacío si no hay datos. */
+  historial: readonly EntradaHistorial[];
+  /** Hay un plano abierto pero esta estación aún no tiene lugar en él. */
+  sinUbicarEnPlano: boolean;
+  /** Cuántas estaciones faltan por revisar en esta visita, sin contar la elegida. */
+  pendientes: number;
+  /** Cuántas faltan en otros planos (o sin plano): con ellas "Siguiente" salta al plano que las tiene. */
+  pendientesOtros?: number;
+  /** La estación elegida es una de las pendientes (si no queda otra, es "la última pendiente"). */
+  actualPendiente: boolean;
+  /** Texto cuando no hay ninguna estación (lista vacía). */
+  textoVacio: string;
+  /** Sin estación elegida: solo la franja con "Siguiente pendiente" (celular, plano a pantalla completa). */
+  franja?: boolean;
+  /** Celular, vista Plano: la ficha está ampliada. Con `onAlternarAmpliada` la cabecera muestra el botón. */
+  ampliada?: boolean;
+  onAlternarAmpliada?: () => void;
+  /** Celular: suelta la estación y el panel vuelve a la franja. Sin él (tablet, panel fijo) no hay botón de cerrar. */
+  onCerrar?: () => void;
+  onSeleccionar: (clave: string) => void;
+  onRegistrarEstado: (clave: string, estado: EstadoEstacionPlanilla) => void;
+  onSiguientePendiente: () => void;
+  /** Sin pendientes: el botón fijo avanza al paso siguiente del formulario en vez de quedar inerte. */
+  onContinuar?: () => void;
+}
+
+const OPCIONES_PORCENTAJE = PORCENTAJES_CON_CONSUMO;
+
+const OPCIONES_TIPO: OpcionChip<TipoDispositivoElegible>[] = TIPOS_DISPOSITIVO.map((tipo) => ({
+  valor: tipo,
+  etiqueta: LEYENDA_TIPO_DISPOSITIVO[tipo].texto,
+}));
+
+const redondear = (n: number) => Math.round(n * 100) / 100;
+
+function etiquetaEstado(estado: EstadoEstacionPlanilla, trampa: boolean): string {
+  if (estado === 'SIN_ACTIVIDAD') return trampa ? 'Sin captura' : 'Sin actividad';
+  if (estado === 'CON_CONSUMO') return trampa ? 'Con captura' : 'Con consumo';
+  return estado === 'SIN_ACCESO' ? 'Sin acceso' : 'Extraviada';
+}
+
+const COLOR_ESTADO: Record<EstadoEstacionPlanilla, { fondo: string; texto: string }> = {
+  SIN_ACTIVIDAD: { fondo: TOKENS.verde, texto: TOKENS.sobreColor },
+  CON_CONSUMO: { fondo: TOKENS.rojo, texto: TOKENS.sobreColor },
+  SIN_ACCESO: { fondo: TOKENS.amarilloRelleno, texto: TOKENS.ink },
+  EXTRAVIADA: { fondo: TOKENS.ink, texto: TOKENS.sobreColor },
+};
+const ESTADOS: readonly EstadoEstacionPlanilla[] = ['SIN_ACTIVIDAD', 'CON_CONSUMO', 'SIN_ACCESO', 'EXTRAVIADA'];
+
+interface OpcionProps {
+  testID?: string;
+  etiqueta: string;
+  seleccionada: boolean;
+  onPress: () => void;
+  deshabilitada?: boolean;
+  alto?: number;
+  /** Color de relleno al seleccionar (por defecto el verde de marca). */
+  color?: { fondo: string; texto: string };
+  accesibilidad?: string;
+  crece?: boolean;
+  /** Dos opciones por fila (cuadrícula 2x2 con cuatro): el texto cabe sin partir palabras en celulares angostos. */
+  enDosColumnas?: boolean;
+}
+
+/** Opción grande de una fila (estado, porcentaje, estado físico): relleno y marca de verificación al elegirla, no solo color. */
+const Opcion: React.FC<OpcionProps> = ({
+  testID,
+  etiqueta,
+  seleccionada,
+  onPress,
+  deshabilitada = false,
+  alto = ALTO_TOQUE,
+  color = { fondo: TOKENS.marca, texto: TOKENS.sobreColor },
+  accesibilidad,
+  crece = true,
+  enDosColumnas = false,
+}) => (
+  <Pressable
+    testID={testID}
+    disabled={deshabilitada}
+    onPress={onPress}
+    accessibilityRole="radio"
+    accessibilityLabel={accesibilidad ?? etiqueta}
+    accessibilityState={{ checked: seleccionada, selected: seleccionada, disabled: deshabilitada }}
+    style={({ pressed }) => [
+      estilos.opcion,
+      { minHeight: alto },
+      crece ? (enDosColumnas ? estilos.opcionDosColumnas : estilos.opcionCrece) : null,
+      seleccionada ? { backgroundColor: color.fondo, borderColor: TOKENS.ink } : estilos.opcionLibre,
+      pressed ? estilos.presionado : null,
+      deshabilitada ? estilos.inactivo : null,
+    ]}
+  >
+    <View style={estiloFilaIcono}>
+      {seleccionada ? <Icono nombre="confirmar" tamano="sm" color={color.texto} /> : null}
+      <Text
+        style={[estilos.opcionTexto, estilos.textoFlexible, { color: seleccionada ? color.texto : TOKENS.ink }]}
+        numberOfLines={2}
+        ellipsizeMode="clip"
+      >
+        {etiqueta}
+      </Text>
+    </View>
+  </Pressable>
+);
+
+const Etiqueta: React.FC<{ texto: string }> = ({ texto }) => <Text style={estilos.etiqueta}>{texto}</Text>;
+
+/** Campo de la ficha al que se refiere un mensaje de la validación de la planilla (undefined si no es de un campo). */
+function campoDeMensaje(m: string): string | undefined {
+  if (/observaciones/i.test(m)) return 'observaciones';
+  if (/estado físico/i.test(m)) return 'estadoFisico';
+  if (/porcentaje/i.test(m)) return 'porcentajeConsumo';
+  if (/confirmar consumo|marcar que hubo captura/i.test(m)) return 'estado';
+  if (/tipo de cebo/i.test(m)) return 'tipoCebo';
+  if (/gramos/i.test(m)) return 'cantidadGramos';
+  if (/lote/i.test(m)) return 'lote';
+  if (/vencimiento/i.test(m)) return 'vencimiento';
+  return undefined;
+}
+
+function etiquetaObservacion(est: EstacionMapa): string {
+  if (est.estadoFisico === 'MALAS_CONDICIONES') return 'Detalle del daño físico (obligatorio)';
+  if (est.estado === 'SIN_ACCESO') return 'Motivo de falta de acceso (obligatorio)';
+  if (est.estado === 'EXTRAVIADA') return 'Detalle del extravío (obligatorio)';
+  return 'Observaciones';
+}
+
+/**
+ * Panel de la estación seleccionada del recorrido: lo habitual (estado, consumo, repuesto, estado físico) a un
+ * toque; lo demás, plegado en "Más". El botón "Siguiente pendiente" queda fijo abajo, fuera del desplazamiento.
+ */
+export const PanelEstacion = React.memo(function PanelEstacion({
+  est,
+  total,
+  vecinas,
+  bloqueada,
+  esPrimera,
+  faltantes,
+  mensajes,
+  opcionesCebo,
+  acciones,
+  ceboVisita,
+  historial,
+  sinUbicarEnPlano,
+  pendientes,
+  pendientesOtros = 0,
+  actualPendiente,
+  textoVacio,
+  franja = false,
+  ampliada = false,
+  onAlternarAmpliada,
+  onCerrar,
+  onSeleccionar,
+  onRegistrarEstado,
+  onSiguientePendiente,
+  onContinuar,
+}: PanelEstacionProps) {
+  // "Más" se abre por estación: al pasar a otra vuelve plegado y el panel se mantiene corto.
+  const [masPara, setMasPara] = useState<string | null>(null);
+  const masAbierto = est !== null && masPara === claveEstacion(est);
+
+  const errores = useMemo(
+    () => (est && mensajes.length > 0 ? erroresPorCampoEstacion(est, esPrimera) : {}),
+    [est, mensajes.length, esPrimera],
+  );
+
+  const sinPendientes = pendientes === 0 && pendientesOtros === 0;
+  const continuar = sinPendientes && !actualPendiente && onContinuar !== undefined;
+  // Sin nada que hacer (última pendiente o todas revisadas sin paso siguiente) el pie no se muestra.
+  const pie =
+    sinPendientes && !continuar ? null : (
+      <View style={[estilos.pie, continuar ? estilos.pieContinuar : null]}>
+        <Pressable
+          testID="boton-siguiente-pendiente"
+          onPress={continuar ? onContinuar : onSiguientePendiente}
+          accessibilityRole="button"
+          accessibilityLabel={
+            pendientes > 0
+              ? `Ir a la siguiente estación pendiente. Faltan ${pendientes} por revisar`
+              : pendientesOtros > 0
+                ? `Este plano está al día. Ir al siguiente plano con estaciones pendientes. Faltan ${pendientesOtros}`
+                : 'Todas las estaciones están revisadas. Continuar al paso Resultados'
+          }
+          style={({ pressed }) => [estilos.botonSiguiente, pressed ? estilos.presionado : null]}
+        >
+          <View style={estiloFilaIcono}>
+            <Text style={[estilos.botonSiguienteTexto, continuar ? estilos.botonSiguienteTextoContinuar : null]}>
+              {pendientes > 0 ? `Faltan ${pendientes} · Siguiente` : pendientesOtros > 0 ? `Plano al día · Faltan ${pendientesOtros} en otro` : 'Continuar a Resultados'}
+            </Text>
+            <Icono nombre="siguiente" color={continuar ? TOKENS.marcaInk : TOKENS.ink} />
+          </View>
+        </Pressable>
+      </View>
+    );
+
+  if (!est && franja) {
+    if (!pie) return null;
+    return (
+      <View testID="panel-estacion-vacio" style={estilos.franja}>
+        {pie}
+      </View>
+    );
+  }
+
+  if (!est) {
+    return (
+      <View testID="panel-estacion-vacio" style={estilos.panel}>
+        <View style={estilos.cuerpoVacio}>
+          <Text style={estilos.textoVacio}>{textoVacio}</Text>
+        </View>
+      </View>
+    );
+  }
+
+  const n = est.numero;
+  const clave = claveEstacion(est);
+  const tipoDispositivo = tipoDispositivoEnPlanilla(est);
+  const trampa = esTrampa(est);
+  const consumo = est.estado === 'CON_CONSUMO' && !trampa;
+  const revisada = estacionRevisada(est);
+  const tituloTipo = LEYENDA_TIPO_DISPOSITIVO[tipoDispositivo ?? 'TRAMPA_SIN_ESPECIFICAR'].texto;
+  const observacionObligatoria =
+    est.estadoFisico === 'MALAS_CONDICIONES' || est.estado === 'SIN_ACCESO' || est.estado === 'EXTRAVIADA';
+  // Los mensajes con campo visible ya se muestran junto a él: arriba quedan solo los que no tienen dónde verse.
+  const campoVisible: Record<string, boolean> = {
+    estado: !esPrimera,
+    porcentajeConsumo: consumo,
+    estadoFisico: true,
+    observaciones: observacionObligatoria || masAbierto,
+    tipoCebo: masAbierto,
+    cantidadGramos: masAbierto && !trampa,
+    lote: masAbierto && !trampa,
+    vencimiento: masAbierto && !trampa,
+  };
+  const mensajesSinCampo = mensajes.filter((m) => {
+    const campo = campoDeMensaje(m);
+    return !(campo && campoVisible[campo] && errores[campo]);
+  });
+  const estiloInput = [estilos.input, bloqueada ? estilos.inputBloqueado : null];
+
+  const base = est.cantidadGramos ?? 0;
+  const pasoRepuesto = base > 0 ? redondear(base * 0.25) : 5;
+  const repuesto = est.cantidadReposicion ?? est.repuestoGramos ?? 0;
+  // Lo repuesto se ajustó a mano si no es 0 ni lo que correspondía al porcentaje anterior.
+  const repuestoManual = repuesto !== 0 && repuesto !== redondear((base * (est.porcentajeConsumo ?? 0)) / 100);
+  const elegirPorcentaje = (p: PorcentajeConsumo) => {
+    acciones.cambiarPorcentaje(clave, p);
+    // Lo normal es reponer lo consumido; un ajuste manual previo no se pisa.
+    acciones.cambiarRepuesto(clave, repuestoManual ? repuesto : redondear((base * p) / 100));
+  };
+  const moverRepuesto = (delta: number) => acciones.cambiarRepuesto(clave, Math.max(0, redondear(repuesto + delta)));
+
+  const campoObservacion = (
+    <View>
+      <Etiqueta texto={etiquetaObservacion(est)} />
+      <TextInput
+        testID={`input-observacion-estacion-${n}`}
+        style={estiloInput}
+        editable={!bloqueada}
+        value={est.observaciones || ''}
+        accessibilityLabel={etiquetaObservacion(est)}
+        placeholder="Ej. Tapa rota por golpe de montacargas"
+        placeholderTextColor={TOKENS.placeholder}
+        onChangeText={(t) => acciones.cambiarNota(clave, t)}
+      />
+      {errores.observaciones ? <Text style={estilos.error}>{errores.observaciones}</Text> : null}
+    </View>
+  );
+
+  return (
+    <View testID={`estacion-card-${n}`} style={estilos.panel}>
+      <ScrollView style={estilos.scroll} contentContainerStyle={estilos.contenido} keyboardShouldPersistTaps="handled">
+        <View style={estilos.cabecera}>
+          <Pressable
+            testID="boton-estacion-anterior"
+            disabled={vecinas.anterior === null}
+            onPress={() => (vecinas.anterior !== null ? onSeleccionar(vecinas.anterior) : undefined)}
+            accessibilityRole="button"
+            accessibilityLabel="Estación anterior"
+            accessibilityState={{ disabled: vecinas.anterior === null }}
+            style={({ pressed }) => [
+              estilos.flecha,
+              pressed ? estilos.presionado : null,
+              vecinas.anterior === null ? estilos.inactivo : null,
+            ]}
+          >
+            <Icono nombre="anterior" tamano="lg" />
+          </Pressable>
+          <View style={estilos.tituloCaja}>
+            <Text style={estilos.titulo} accessibilityRole="header" numberOfLines={2} ellipsizeMode="tail">
+              Estación {n} · {tituloTipo}
+            </Text>
+            <Text testID={`estacion-estado-${n}`} style={[estilos.subtitulo, faltantes > 0 ? estilos.subtituloFalta : null]}>
+              {faltantes === 0 ? `Completa · ${n} de ${total}` : faltantes === 1 ? `Falta 1 dato · ${n} de ${total}` : `Faltan ${faltantes > 99 ? '99+' : faltantes} datos · ${n} de ${total}`}
+            </Text>
+          </View>
+          <Pressable
+            testID="boton-estacion-siguiente"
+            disabled={vecinas.siguiente === null}
+            onPress={() => (vecinas.siguiente !== null ? onSeleccionar(vecinas.siguiente) : undefined)}
+            accessibilityRole="button"
+            accessibilityLabel="Estación siguiente"
+            accessibilityState={{ disabled: vecinas.siguiente === null }}
+            style={({ pressed }) => [
+              estilos.flecha,
+              pressed ? estilos.presionado : null,
+              vecinas.siguiente === null ? estilos.inactivo : null,
+            ]}
+          >
+            <Icono nombre="siguiente" tamano="lg" />
+          </Pressable>
+          {onAlternarAmpliada ? (
+            <Pressable
+              testID="boton-ampliar-ficha"
+              onPress={onAlternarAmpliada}
+              accessibilityRole="button"
+              accessibilityLabel={ampliada ? 'Reducir ficha' : 'Ampliar ficha'}
+              accessibilityState={{ expanded: ampliada }}
+              style={({ pressed }) => [estilos.flecha, pressed ? estilos.presionado : null]}
+            >
+              <Icono nombre={ampliada ? 'desplegar' : 'plegar'} tamano="lg" />
+            </Pressable>
+          ) : null}
+          {onCerrar ? (
+            <Pressable
+              testID="boton-cerrar-ficha"
+              onPress={onCerrar}
+              accessibilityRole="button"
+              accessibilityLabel="Cerrar ficha"
+              style={({ pressed }) => [estilos.cerrar, pressed ? estilos.presionado : null]}
+            >
+              <Icono nombre="cerrar" tamano="lg" />
+            </Pressable>
+          ) : null}
+        </View>
+
+        {mensajesSinCampo.map((m) => (
+          <Text key={`falta-${n}-${m}`} style={estilos.error}>
+            • {m}
+          </Text>
+        ))}
+
+        {est.retirada ? (
+          <Text testID={`aviso-retirada-${n}`} style={estilos.aviso}>
+            Estación retirada en esta visita.
+          </Text>
+        ) : null}
+        {est.retirada && !bloqueada ? (
+          <Pressable
+            testID={`deshacer-retiro-${n}`}
+            onPress={() => acciones.cambiarDato(clave, 'retirada', false)}
+            accessibilityRole="button"
+            accessibilityLabel="Deshacer retiro de la estación"
+            style={({ pressed }) => [estilos.botonSecundario, pressed ? estilos.presionado : null]}
+          >
+            <Text style={estilos.botonSecundarioTexto}>Deshacer retiro</Text>
+          </Pressable>
+        ) : null}
+        {sinUbicarEnPlano ? (
+          <Text testID={`aviso-sin-ubicar-${n}`} style={estilos.aviso}>
+            Esta estación aún no tiene lugar en el plano. Use «Editar plano» y toque el plano para ubicarla.
+          </Text>
+        ) : null}
+
+        {historial.length > 0 ? (
+          <Text
+            testID={`historial-estacion-${n}`}
+            style={estilos.historialItem}
+            numberOfLines={1}
+            accessibilityLabel="Últimas inspecciones de la estación"
+          >
+            Últimas:{' '}
+            {historial.map((h, i) => (
+              <Text key={`${h.fecha}-${i}`}>
+                {i > 0 ? ' · ' : ''}
+                {h.fecha} <Text style={{ color: LEYENDA_ESTADO_VISITA[h.estado].color }}>●</Text> {h.texto}
+              </Text>
+            ))}
+          </Text>
+        ) : null}
+
+        {!esPrimera ? (
+          <View style={estilos.bloque}>
+            <View style={estilos.fila} accessibilityRole="radiogroup" accessibilityLabel="Estado de la estación">
+              {ESTADOS.map((estado) => (
+                <Opcion
+                  key={estado}
+                  testID={`chip-estado-estacion-${estado}`}
+                  etiqueta={etiquetaEstado(estado, trampa)}
+                  seleccionada={revisada && est.estado === estado}
+                  color={COLOR_ESTADO[estado]}
+                  alto={ALTO_PRINCIPAL}
+                  enDosColumnas
+                  deshabilitada={bloqueada}
+                  onPress={() => onRegistrarEstado(clave, estado)}
+                />
+              ))}
+            </View>
+            {errores.estado ? <Text style={estilos.error}>{errores.estado}</Text> : null}
+          </View>
+        ) : (
+          <Text style={estilos.aviso}>
+            {trampa
+              ? 'Instalación: trampa colocada. No se evalúa captura.'
+              : 'Instalación: cebo instalado al 100 %. No se evalúa consumo.'}
+          </Text>
+        )}
+
+        {consumo ? (
+          <View style={estilos.bloque}>
+            <Etiqueta texto="Consumo" />
+            <View style={estilos.fila} accessibilityRole="radiogroup" accessibilityLabel="Porcentaje de consumo">
+              {OPCIONES_PORCENTAJE.map((p) => (
+                <Opcion
+                  key={p}
+                  testID={`chip-porcentaje-estacion-${n}-${p}`}
+                  etiqueta={`${p} %`}
+                  seleccionada={est.porcentajeConsumo === p}
+                  deshabilitada={bloqueada}
+                  onPress={() => elegirPorcentaje(p as PorcentajeConsumo)}
+                />
+              ))}
+            </View>
+            {errores.porcentajeConsumo ? <Text style={estilos.error}>{errores.porcentajeConsumo}</Text> : null}
+            <View style={estilos.filaStepper}>
+              <Text style={estilos.etiquetaStepper}>Repuso</Text>
+              <Pressable
+                testID={`repuesto-menos-${n}`}
+                disabled={bloqueada || repuesto <= 0}
+                onPress={() => moverRepuesto(-pasoRepuesto)}
+                accessibilityRole="button"
+                accessibilityLabel="Disminuir lo repuesto"
+                accessibilityState={{ disabled: bloqueada || repuesto <= 0 }}
+                style={({ pressed }) => [estilos.stepperBoton, pressed ? estilos.presionado : null, bloqueada || repuesto <= 0 ? estilos.inactivo : null]}
+              >
+                <Icono nombre="menos" tamano="lg" />
+              </Pressable>
+              <Text testID={`repuesto-valor-${n}`} style={estilos.stepperValor} accessibilityLabel={`Repuso ${repuesto} gramos`}>
+                {repuesto} g
+              </Text>
+              <Pressable
+                testID={`repuesto-mas-${n}`}
+                disabled={bloqueada}
+                onPress={() => moverRepuesto(pasoRepuesto)}
+                accessibilityRole="button"
+                accessibilityLabel="Aumentar lo repuesto"
+                accessibilityState={{ disabled: bloqueada }}
+                style={({ pressed }) => [estilos.stepperBoton, pressed ? estilos.presionado : null, bloqueada ? estilos.inactivo : null]}
+              >
+                <Icono nombre="mas" tamano="lg" />
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        <View style={estilos.bloque}>
+          <View style={estilos.filaFisico}>
+            <Text style={estilos.etiquetaFisico}>Estado físico</Text>
+            <View style={estilos.chipsFisico} accessibilityRole="radiogroup" accessibilityLabel="Estado físico de la estación">
+              {(['BUENAS_CONDICIONES', 'MALAS_CONDICIONES'] as const satisfies readonly EstadoFisicoEstacion[]).map((ef) => (
+                <Opcion
+                  key={ef}
+                  testID={`chip-estado-fisico-estacion-${n}-${ef}`}
+                  etiqueta={ef === 'BUENAS_CONDICIONES' ? 'Bueno' : 'Malo'}
+                  accesibilidad={ef === 'BUENAS_CONDICIONES' ? 'Estado físico bueno' : 'Estado físico malo'}
+                  seleccionada={(est.estadoFisico ?? 'BUENAS_CONDICIONES') === ef}
+                  color={ef === 'MALAS_CONDICIONES' ? { fondo: TOKENS.naranja, texto: TOKENS.sobreColor } : undefined}
+                  deshabilitada={bloqueada}
+                  onPress={() => acciones.cambiarEstadoFisico(clave, ef)}
+                />
+              ))}
+            </View>
+          </View>
+          {errores.estadoFisico ? <Text style={estilos.error}>{errores.estadoFisico}</Text> : null}
+        </View>
+
+        {observacionObligatoria ? campoObservacion : null}
+
+        <Pressable
+          testID={`boton-mas-estacion`}
+          onPress={() => setMasPara(masAbierto ? null : clave)}
+          accessibilityRole="button"
+          accessibilityLabel={masAbierto ? 'Ocultar más datos de la estación' : 'Mostrar más datos de la estación'}
+          accessibilityState={{ expanded: masAbierto }}
+          style={({ pressed }) => [estilos.botonMas, pressed ? estilos.presionado : null]}
+        >
+          <View style={estiloFilaIcono}>
+            <Icono nombre={masAbierto ? 'desplegar' : 'siguiente'} />
+            <Text style={estilos.botonMasTexto}>Más</Text>
+          </View>
+          <Text style={estilos.botonMasPista}>observaciones, dispositivo, cebo</Text>
+        </Pressable>
+
+        {masAbierto ? (
+          <View testID={`mas-estacion-${n}`} style={estilos.mas}>
+            {observacionObligatoria ? null : campoObservacion}
+
+            <View>
+              <Etiqueta texto="Tipo de dispositivo" />
+              <View style={estilos.fila} accessibilityRole="radiogroup" accessibilityLabel="Tipo de dispositivo">
+                {OPCIONES_TIPO.map((o) => (
+                  <Opcion
+                    key={o.valor}
+                    testID={`chip-estacion-dispositivo-${n}-${o.valor}`}
+                    etiqueta={o.etiqueta}
+                    seleccionada={tipoDispositivo === o.valor}
+                    deshabilitada={bloqueada}
+                    crece={false}
+                    onPress={() => acciones.cambiarTipoDispositivo(clave, o.valor)}
+                  />
+                ))}
+              </View>
+              {tipoDispositivo === undefined ? (
+                <Text testID={`pista-dispositivo-sin-especificar-${n}`} style={estilos.pista}>
+                  Registrada como trampa sin especificar: elija el tipo de trampa.
+                </Text>
+              ) : null}
+            </View>
+
+            {!trampa && ceboVisita && !ceboVisita.propio ? (
+              <View testID={`cebo-visita-estacion-${n}`} style={estilos.ceboVisita}>
+                <Text style={estilos.ceboVisitaTexto}>Cebo de la visita: {ceboVisita.resumen}</Text>
+                {errores.tipoCebo || errores.cantidadGramos || errores.lote || errores.vencimiento ? (
+                  <Text style={estilos.error}>Complete el cebo de la visita (paso Cebo de la visita).</Text>
+                ) : null}
+                <Pressable
+                  testID={`boton-cambiar-cebo-${n}`}
+                  disabled={bloqueada}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Cambiar el cebo solo para la estación ${n}`}
+                  style={({ pressed }) => [estilos.botonSecundario, bloqueada ? estilos.inactivo : null, pressed ? estilos.presionado : null]}
+                  onPress={() => ceboVisita.onMarcarPropio(clave)}
+                >
+                  <Text style={estilos.botonSecundarioTexto}>Cambiar para esta estación</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={estilos.ceboVisita}>
+                <Etiqueta texto={trampa ? 'Atrayente (opcional)' : 'Formulación de cebo'} />
+                <View style={estilos.fila} accessibilityRole="radiogroup" accessibilityLabel={trampa ? 'Atrayente de la trampa' : 'Formulación de cebo'}>
+                  {opcionesCebo.map((o) => (
+                    <Opcion
+                      key={o.valor}
+                      testID={`chip-cebo-estacion-${n}-${o.valor}`}
+                      etiqueta={o.etiqueta}
+                      seleccionada={est.tipoCebo === o.valor}
+                      deshabilitada={bloqueada}
+                      crece={false}
+                      // En una trampa el atrayente es opcional: elegir de nuevo el mismo lo quita.
+                      onPress={() => acciones.cambiarDato(clave, 'tipoCebo', trampa && est.tipoCebo === o.valor ? undefined : o.valor)}
+                    />
+                  ))}
+                </View>
+                {errores.tipoCebo ? <Text style={estilos.error}>{errores.tipoCebo}</Text> : null}
+                {trampa ? null : (
+                  <View>
+                    <Etiqueta texto="Gramos base" />
+                    <CampoDecimal
+                      testID={`input-gramos-base-estacion-${n}`}
+                      style={estiloInput}
+                      editable={!bloqueada}
+                      valor={est.cantidadGramos}
+                      vacioComo={0}
+                      accessibilityLabel="Gramos base del cebo"
+                      placeholder="Ej. 20"
+                      placeholderTextColor={TOKENS.placeholder}
+                      onCambio={(g) => acciones.cambiarGramosBase(clave, g ?? 0)}
+                    />
+                    {errores.cantidadGramos ? <Text style={estilos.error}>{errores.cantidadGramos}</Text> : null}
+                    <Etiqueta texto="Lote" />
+                    <TextInput
+                      testID={`input-lote-estacion-${n}`}
+                      style={estiloInput}
+                      editable={!bloqueada}
+                      value={est.lote || ''}
+                      accessibilityLabel="Lote del cebo"
+                      placeholder="Ej. L-2026-01"
+                      placeholderTextColor={TOKENS.placeholder}
+                      onChangeText={(t) => acciones.cambiarDato(clave, 'lote', t)}
+                    />
+                    {errores.lote ? <Text style={estilos.error}>{errores.lote}</Text> : null}
+                    <SelectorFecha
+                      testID={`selector-vencimiento-${n}`}
+                      label="Vencimiento del cebo"
+                      valor={est.vencimiento}
+                      error={errores.vencimiento}
+                      mostrarHoy={false}
+                      deshabilitado={bloqueada}
+                      onCambio={(f) => acciones.cambiarDato(clave, 'vencimiento', f)}
+                      onQuitar={() => acciones.cambiarDato(clave, 'vencimiento', undefined)}
+                    />
+                  </View>
+                )}
+                {!trampa && ceboVisita ? (
+                  <Pressable
+                    testID={`boton-usar-cebo-visita-${n}`}
+                    disabled={bloqueada}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Usar el cebo de la visita en la estación ${n}`}
+                    style={({ pressed }) => [estilos.botonSecundario, bloqueada ? estilos.inactivo : null, pressed ? estilos.presionado : null]}
+                    onPress={() => ceboVisita.onUsarVisita(clave)}
+                  >
+                    <Text style={estilos.botonSecundarioTexto}>Usar el cebo de la visita ({ceboVisita.resumen})</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            )}
+
+            {consumo ? (
+              <View>
+                <Etiqueta texto="Consumo (gramos)" />
+                <CampoDecimal
+                  testID={`input-consumo-estacion-${n}`}
+                  style={estiloInput}
+                  editable={!bloqueada}
+                  valor={est.consumoGramos}
+                  vacioComo={0}
+                  accessibilityLabel="Consumo en gramos"
+                  placeholder="Ej. 10"
+                  placeholderTextColor={TOKENS.placeholder}
+                  onCambio={(g) => acciones.cambiarConsumo(clave, g ?? 0)}
+                />
+                <Text style={estilos.pista}>
+                  Consumo: {est.consumoGramos ?? 0} g ({est.porcentajeConsumo ?? 0} %) · Reposición: {repuesto} g
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+      </ScrollView>
+      {pie}
+    </View>
+  );
+});
+
+const estilos = StyleSheet.create({
+  panel: { flex: 1, backgroundColor: TOKENS.panelRaised, borderTopWidth: 2, borderColor: TOKENS.ink },
+  franja: { backgroundColor: TOKENS.panelRaised },
+  scroll: { flex: 1 },
+  contenido: { padding: TOKENS.esp.md, gap: TOKENS.esp.md },
+  cuerpoVacio: { flex: 1, padding: TOKENS.esp.lg, justifyContent: 'center' },
+  textoVacio: { ...fuente('700'), fontSize: TOKENS.fs.destacado, color: TOKENS.ink, textAlign: 'center' },
+  cabecera: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.sm },
+  flecha: {
+    width: ALTO_PRINCIPAL,
+    height: ALTO_PRINCIPAL,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: TOKENS.ink,
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.panel,
+  },
+  cerrar: {
+    width: ALTO_TOQUE,
+    height: ALTO_TOQUE,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: TOKENS.ink,
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.panel,
+  },
+  tituloCaja: { flex: 1, minWidth: 0 },
+  titulo: { ...fuente('700'), fontSize: 19, color: TOKENS.ink },
+  subtitulo: { ...fuente('400'), fontSize: TEXTO_CAMPO, color: TOKENS.inkSoft },
+  subtituloFalta: { color: TOKENS.rojo, ...fuente('700') },
+  bloque: { gap: TOKENS.esp.sm },
+  fila: { flexDirection: 'row', flexWrap: 'wrap', gap: TOKENS.esp.sm },
+  etiqueta: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink, marginBottom: TOKENS.esp.xs },
+  opcion: {
+    minWidth: 72,
+    paddingHorizontal: TOKENS.esp.md,
+    paddingVertical: TOKENS.esp.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: TOKENS.radius,
+    borderWidth: 2,
+  },
+  opcionCrece: { flexGrow: 1, flexBasis: '22%' },
+  opcionDosColumnas: { flexGrow: 1, flexBasis: '45%' },
+  opcionLibre: { backgroundColor: TOKENS.panel, borderColor: TOKENS.ruleStrong },
+  opcionTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, textAlign: 'center' },
+  presionado: { opacity: 0.75 },
+  inactivo: { opacity: 0.45 },
+  filaStepper: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.md },
+  etiquetaStepper: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink, minWidth: 64 },
+  stepperBoton: {
+    width: ALTO_PRINCIPAL,
+    height: ALTO_PRINCIPAL,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: TOKENS.ink,
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.panel,
+  },
+  textoFlexible: { flexShrink: 1 },
+  stepperValor: { ...fuente('700'), fontSize: 20, color: TOKENS.ink, minWidth: 72, textAlign: 'center' },
+  error: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.rojo },
+  aviso: {
+    ...fuente('700'),
+    fontSize: TEXTO_CAMPO,
+    color: TOKENS.inkSoft,
+    backgroundColor: TOKENS.panel,
+    borderWidth: 1,
+    borderColor: TOKENS.rule,
+    borderRadius: TOKENS.radius,
+    padding: TOKENS.esp.sm,
+  },
+  pista: { ...fuente('400'), fontSize: TEXTO_CAMPO, color: TOKENS.inkSoft, marginTop: TOKENS.esp.xs },
+  historialItem: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
+  botonMas: {
+    minHeight: ALTO_TOQUE,
+    justifyContent: 'center',
+    paddingHorizontal: TOKENS.esp.md,
+    borderWidth: 1.5,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.panel,
+  },
+  botonMasTexto: { ...fuente('700'), fontSize: 17, color: TOKENS.ink },
+  botonMasPista: { ...fuente('400'), fontSize: TEXTO_CAMPO, color: TOKENS.inkSoft },
+  mas: { gap: TOKENS.esp.md },
+  input: {
+    ...fuente('400'),
+    backgroundColor: '#ffffff',
+    borderWidth: 1.5,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radius,
+    paddingHorizontal: TOKENS.esp.md,
+    paddingVertical: TOKENS.esp.sm,
+    minHeight: ALTO_TOQUE,
+    fontSize: TEXTO_CAMPO,
+    color: TOKENS.ink,
+  },
+  inputBloqueado: { backgroundColor: TOKENS.panel, color: TOKENS.inkFaint },
+  ceboVisita: {
+    backgroundColor: TOKENS.panel,
+    borderWidth: 1,
+    borderColor: TOKENS.rule,
+    borderRadius: TOKENS.radius,
+    padding: TOKENS.esp.sm,
+    gap: TOKENS.esp.sm,
+  },
+  ceboVisitaTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
+  botonSecundario: {
+    minHeight: ALTO_TOQUE,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: TOKENS.esp.md,
+    borderRadius: TOKENS.radius,
+    borderWidth: 1.5,
+    borderColor: TOKENS.info,
+    backgroundColor: TOKENS.infoInk,
+  },
+  botonSecundarioTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.info, textAlign: 'center' },
+  // Barra fina de 48 dp en total (con el borde superior): el botón de texto va a la derecha.
+  pie: {
+    height: ALTO_TOQUE,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    borderTopWidth: 1,
+    borderColor: TOKENS.ruleStrong,
+    backgroundColor: TOKENS.panel,
+  },
+  pieContinuar: { backgroundColor: TOKENS.marca, borderColor: TOKENS.marcaBorde },
+  botonSiguiente: { justifyContent: 'center', paddingHorizontal: TOKENS.esp.lg },
+  botonSiguienteTexto: { ...fuente('700'), fontSize: 17, color: TOKENS.ink },
+  botonSiguienteTextoContinuar: { color: TOKENS.marcaInk },
+  filaFisico: { flexDirection: 'row', alignItems: 'center', minHeight: ALTO_TOQUE, gap: TOKENS.esp.sm },
+  etiquetaFisico: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
+  chipsFisico: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end', gap: TOKENS.esp.sm },
+});

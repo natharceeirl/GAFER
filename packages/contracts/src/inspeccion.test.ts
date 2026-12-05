@@ -10,6 +10,7 @@ import {
   PorcentajeConsumoSchema,
   SolicitudCorreccionSchema,
   ResumenServicioTecnicoSchema,
+  faltantesCeboDe,
 } from './inspeccion';
 import { esperarFallaEn } from './pruebas';
 
@@ -50,6 +51,30 @@ describe('InspeccionRegistradaSchema (Spec Mapas §5.1)', () => {
   it('rechaza observaciones vacías', () => {
     esperarFallaEn(InspeccionRegistradaSchema, { ...base, observaciones: '   ' }, 'observaciones');
   });
+});
+
+describe('Trampas sin cebo (GAF-102)', () => {
+  const sinCebo = { fecha: '2026-09-20', huboConsumo: true };
+  it('el esquema acepta una inspección sin tipo de cebo, gramos, lote ni vencimiento', () => {
+    expect(InspeccionRegistradaSchema.safeParse(sinCebo).success).toBe(true);
+  });
+  it('sigue rechazando un cebo, lote o vencimiento en blanco o inválido cuando se declara', () => {
+    esperarFallaEn(InspeccionRegistradaSchema, { ...sinCebo, lote: '' }, 'lote');
+    esperarFallaEn(InspeccionRegistradaSchema, { ...sinCebo, tipoCebo: '' }, 'tipoCebo');
+    esperarFallaEn(InspeccionRegistradaSchema, { ...sinCebo, vencimiento: '2027-13-01' }, 'vencimiento');
+  });
+  it('el cebo raticida exige tipo de cebo, gramos, lote y vencimiento', () => {
+    expect(faltantesCeboDe('CEBO_RATICIDA', {})).toEqual(['tipoCebo', 'cantidadGramos', 'lote', 'vencimiento']);
+    expect(faltantesCeboDe('CEBO_RATICIDA', { tipoCebo: 'BLOQUE_10G', cantidadGramos: 0, lote: 'L-1', vencimiento: '2027-01-31' })).toEqual([]);
+    expect(faltantesCeboDe('CEBO_RATICIDA', { tipoCebo: 'BLOQUE_10G', cantidadGramos: 20 })).toEqual(['lote', 'vencimiento']);
+  });
+  it.each(['TRAMPA_GOMA', 'TRAMPA_GOLPE', 'TRAMPA_CAPTURA', 'TRAMPA_SIN_ESPECIFICAR'] as const)(
+    'una %s no exige datos de cebo (el atrayente es opcional)',
+    (tipo) => {
+      expect(faltantesCeboDe(tipo, {})).toEqual([]);
+      expect(faltantesCeboDe(tipo, { tipoCebo: 'NINGUNO' })).toEqual([]);
+    },
+  );
 });
 
 describe('EstadoInspeccionSchema', () => {

@@ -37,6 +37,9 @@ export interface ActorSincronizacion {
   id: string;
 }
 
+/** Identidad de una estación en la inspección: (planoId, número); sin planoId, solo el número. */
+const claveEstacionSync = (planoId: unknown, numero: number) => `${typeof planoId === 'string' ? planoId : ''}|${numero}`;
+
 const TIPOS_ESTACION: ReadonlySet<string> = new Set(['REGISTRO_ESTACION', 'ACTUALIZACION_ESTACION']);
 
 /**
@@ -126,8 +129,18 @@ export class SincronizarInspeccionUseCase {
       );
     }
 
-    if (actor && this.personalRepo && !(await this.personalRepo.buscarPorId(actor.id))) {
-      throw new BadRequestException(`La persona ${actor.id} de la sesión no existe en el personal`);
+    if (actor && this.personalRepo) {
+      const persona = await this.personalRepo.buscarPorId(actor.id);
+      if (!persona) {
+        throw new BadRequestException(`La persona ${actor.id} de la sesión no existe en el personal`);
+      }
+      // El técnico que sincroniza el borrador queda como participante (sin duplicarse): así no se bloquea en su
+      // propio trabajo. Administrador y Supervisor no se anotan. El cierre reemplaza la lista con la que declare.
+      if (persona.cargo === 'TECNICO_OPERADOR' && !inspeccion.participa(persona.id)) {
+        const nombre = `${persona.nombres ?? ''} ${persona.apellidos ?? ''}`.trim() || persona.usuario || persona.id;
+        await this.inspeccionRepo.agregarParticipante(inspeccion.id, { id: persona.id, nombre });
+        inspeccion.agregarParticipante({ id: persona.id, nombre });
+      }
     }
 
     const procesadas: string[] = [];
@@ -158,7 +171,7 @@ export class SincronizarInspeccionUseCase {
     // se llevan al Mapa Murino (MAPA_SYNC_PORT -> mapa_estaciones / mapa_visita_estaciones). La auditoría sigue
     // siendo la fuente de verdad de la sincronización y de la detección de colisiones.
     // Mapa de último valor por número de estación
-    const estacionesMap = new Map<number, { payload: any; actorId: string }>();
+    const estacionesMap = new Map<string, { payload: any; actorId: string }>();
     const operacionesVistas = new Set<string>();
     // Todo lo aceptado de la inspección, en orden, para llevarlo al Mapa Murino (GAF-62).
     const aceptadasMapa: OperacionAceptadaMapa[] = [];
@@ -175,7 +188,7 @@ export class SincronizarInspeccionUseCase {
         operacionesVistas.add(payload.operationId);
       }
       if (payload?.numeroEstacion !== undefined) {
-        estacionesMap.set(payload.numeroEstacion, { payload, actorId: fila.actor_id });
+        estacionesMap.set(claveEstacionSync(payload.planoId, payload.numeroEstacion), { payload, actorId: fila.actor_id });
       }
     }
 
@@ -201,8 +214,9 @@ export class SincronizarInspeccionUseCase {
       const numeroEstacion = op.payload?.numeroEstacion as number | undefined;
       let payloadAnterior: Record<string, unknown> | null = null;
 
-      if (numeroEstacion !== undefined && estacionesMap.has(numeroEstacion)) {
-        const previa = estacionesMap.get(numeroEstacion)!;
+      const claveEstacion = numeroEstacion !== undefined ? claveEstacionSync(op.payload?.planoId, numeroEstacion) : undefined;
+      if (numeroEstacion !== undefined && claveEstacion !== undefined && estacionesMap.has(claveEstacion)) {
+        const previa = estacionesMap.get(claveEstacion)!;
         payloadAnterior = previa.payload;
         conflictos.push({
           operationId: op.operationId,
@@ -212,8 +226,8 @@ export class SincronizarInspeccionUseCase {
       }
 
       // Actualizamos el mapa en memoria para operaciones dentro del mismo lote
-      if (numeroEstacion !== undefined) {
-        estacionesMap.set(numeroEstacion, { payload: op.payload, actorId });
+      if (numeroEstacion !== undefined && claveEstacion !== undefined) {
+        estacionesMap.set(claveEstacion, { payload: op.payload, actorId });
       }
 
       // 4. Fotos y firmas (REGISTRO_ARCHIVO) quedan como evidencia de la inspección para el PDF. Se registran antes

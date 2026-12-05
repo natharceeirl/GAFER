@@ -340,6 +340,13 @@ export function createReactTestRuntime() {
     return node.children.map((c) => getTextContent(c)).join('');
   };
 
+  /** Nombres de Lucide de los íconos pintados (doble en test-utils/mocks), dentro de `node` o de todo el árbol. */
+  const getIconNames = (node: RenderedNode | string | null = latestTree): string[] => {
+    if (!node || typeof node === 'string') return [];
+    const propios = node.type === 'Icono' ? [String(node.props.nombre)] : [];
+    return [...propios, ...node.children.flatMap((c) => getIconNames(c))];
+  };
+
   const createElement = (
     type: string | Function,
     props: Record<string, unknown> | null,
@@ -365,6 +372,7 @@ export function createReactTestRuntime() {
       useLayoutEffect: useEffect,
       useSyncExternalStore,
       useDebugValue: () => undefined,
+      memo: <T,>(componente: T): T => componente,
     },
     createElement,
     Fragment: ({ children }: { children?: unknown }) => children ?? null,
@@ -376,6 +384,7 @@ export function createReactTestRuntime() {
     useLayoutEffect: useEffect,
     useSyncExternalStore,
     useDebugValue: () => undefined,
+    memo: <T,>(componente: T): T => componente,
   };
 
   const createZustandMock = () => ({
@@ -428,6 +437,7 @@ export function createReactTestRuntime() {
     queryByTestId,
     getByTestId,
     getTextContent,
+    getIconNames,
   };
 }
 
@@ -442,6 +452,8 @@ export function createReactNativeMock() {
     (title: string, message?: string, buttons?: AlertButtonLike[]) => void
   >();
   const backHandlers = new Set<() => boolean>();
+  // Tamaño de pantalla que ve `useWindowDimensions` (celular vertical por defecto); cambiable con `setWindowDimensions`.
+  let ventana = { width: 400, height: 800, scale: 1, fontScale: 1 };
 
   const makeHost =
     (name: string) =>
@@ -475,6 +487,7 @@ export function createReactNativeMock() {
       create: <T extends Record<string, unknown>>(styles: T): T => styles,
     },
     Platform: { OS: 'android' },
+    useWindowDimensions: () => ventana,
     Alert: {
       alert: alertMock,
     },
@@ -499,9 +512,25 @@ export function createReactNativeMock() {
     Text: makeHost('Text'),
     ScrollView: makeHost('ScrollView'),
     TouchableOpacity: makeHost('TouchableOpacity'),
+    // Pressable acepta `style` como función ({ pressed }); aquí se resuelve en reposo (pressed=false).
+    Pressable: (props: Record<string, unknown>) => ({
+      type: 'Pressable',
+      props: {
+        ...props,
+        style:
+          typeof props.style === 'function'
+            ? (props.style as (s: { pressed: boolean }) => unknown)({ pressed: false })
+            : props.style,
+      },
+    }),
     TextInput: makeHost('TextInput'),
+    Image: makeHost('Image'),
     ActivityIndicator: makeHost('ActivityIndicator'),
     KeyboardAvoidingView: makeHost('KeyboardAvoidingView'),
+    Keyboard: {
+      addListener: vi.fn(() => ({ remove: vi.fn() })),
+      dismiss: vi.fn(),
+    },
     Modal: (props: Record<string, unknown>) =>
       props.visible === false ? null : { type: 'Modal', props },
     FlatList,
@@ -513,15 +542,21 @@ export function createReactNativeMock() {
     }
   };
 
+  const setWindowDimensions = (width: number, height: number) => {
+    ventana = { ...ventana, width, height };
+  };
+
   const reset = () => {
     alertMock.mockReset();
     backHandlers.clear();
+    ventana = { ...ventana, width: 400, height: 800 };
   };
 
   return {
     rnMock,
     alertMock,
     triggerHardwareBack,
+    setWindowDimensions,
     reset,
   };
 }

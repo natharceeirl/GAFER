@@ -50,9 +50,9 @@ async function armar(tecnicoTitularId: string | null) {
     new ObtenerEstadoMapaSyncUseCase(new MapaSyncRepositoryMemory(repo)),
     new LeerImagenPlanoUseCase(new ImagenPlanoRepositoryMemory(), new AlmacenImagenPlanoMemory()),
   );
-  const plano = await controller.crear(PROYECTO, { nombre: 'Planta', puntos: [], cerrado: true });
+  const plano = await controller.crear(PROYECTO, { nombre: 'Planta', puntos: [], cerrado: true }, usuario('SUPERVISOR'));
   const registrar = (actor: TokenPayload) => controller.registrar(plano.id, 'v1', { estaciones: [estacion] }, actor);
-  return { controller, plano, registrar };
+  return { repo, controller, plano, registrar };
 }
 
 describe('PlanosMapaController: quién registra el mapa de una visita', () => {
@@ -91,5 +91,31 @@ describe('PlanosMapaController: quién registra el mapa de una visita', () => {
     expect((await controller.listar(PROYECTO))[0].imagen).toBeNull();
     await registrar(usuario('SUPERVISOR'));
     expect((await controller.mapa(plano.id, 'v1')).imagen).toBeNull();
+  });
+
+  it('el Técnico titular de una visita activa crea planos; otro Técnico o con visita en revisión recibe 403', async () => {
+    const { repo, controller } = await armar(TITULAR);
+    const id = '33333333-3333-4333-8333-333333333333';
+    const res1 = { status: jest.fn() };
+    const creado = await controller.crear(PROYECTO, { id, nombre: 'Almacén', puntos: [], cerrado: false }, usuario('TECNICO_OPERADOR', TITULAR), res1 as never);
+    expect(creado).toMatchObject({ id, proyectoId: PROYECTO, nombre: 'Almacén' });
+    expect(res1.status).not.toHaveBeenCalled();
+
+    // Reenvío idempotente con el mismo id y nombre: devuelve 200 y el mismo plano.
+    const res2 = { status: jest.fn() };
+    const repetido = await controller.crear(PROYECTO, { id, nombre: 'Almacén', puntos: [], cerrado: false }, usuario('TECNICO_OPERADOR', TITULAR), res2 as never);
+    expect(repetido).toEqual(creado);
+    expect(res2.status).toHaveBeenCalledWith(200);
+
+    // Otro técnico no es titular -> 403.
+    await expect(
+      controller.crear(PROYECTO, { nombre: 'Ajeno', puntos: [], cerrado: false }, usuario('TECNICO_OPERADOR', OTRO_TECNICO)),
+    ).rejects.toThrow(PermisoMapaError);
+
+    // Si su única visita pasa a EN_REVISION -> 403.
+    repo.cambiarEstadoVisita('v1', 'EN_REVISION');
+    await expect(
+      controller.crear(PROYECTO, { nombre: 'Cerrado', puntos: [], cerrado: false }, usuario('TECNICO_OPERADOR', TITULAR)),
+    ).rejects.toThrow(PermisoMapaError);
   });
 });

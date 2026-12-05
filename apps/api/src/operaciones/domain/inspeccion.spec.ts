@@ -73,3 +73,12 @@ describe('Inspeccion', () => {
     });
   });
 });
+
+describe('Inspeccion: fecha de ejecución', () => {
+  afterEach(() => jest.useRealTimers());
+
+  it('una inspección nueva toma el día de Lima, no el de UTC (23:41 en Lima ya es el día siguiente en UTC)', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-05T04:41:00Z'));
+    expect(new Inspeccion('insp-1', 'servicio-1').fechaEjecucion).toBe('2026-12-04');
+  });
+});

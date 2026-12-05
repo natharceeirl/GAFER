@@ -183,3 +183,24 @@ describe('resumirSincronizacion', () => {
     }
   });
 });
+
+describe('resumirSincronizacion con planos locales', () => {
+  const base = { sincronizando: false, colaEnvioPendiente: false, ultimaPasada: '2026-12-04T17:00:00.000Z', resultados: {} };
+
+  it('un plano pendiente de subir no se informa como "Todo enviado"', () => {
+    const r = resumirSincronizacion({ ...base, planosPendientes: 1, planosConError: 0 });
+    expect(r.tono).toBe('espera');
+    expect(r.texto).toMatch(/^Sin enviar: 1 plano\./);
+    expect(resumirSincronizacion({ ...base, planosPendientes: 2 }).texto).toMatch(/2 planos/);
+  });
+
+  it('un plano rechazado por el servidor se muestra como error', () => {
+    const r = resumirSincronizacion({ ...base, planosPendientes: 0, planosConError: 1 });
+    expect(r.tono).toBe('error');
+    expect(r.texto).toMatch(/no aceptó 1 plano/);
+  });
+
+  it('sin planos pendientes sigue diciendo "Todo enviado"', () => {
+    expect(resumirSincronizacion({ ...base, planosPendientes: 0, planosConError: 0 }).texto).toMatch(/^Todo enviado/);
+  });
+});

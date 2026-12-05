@@ -14,6 +14,7 @@ import {
   INSUMOS_CATALOGO_SEMILLA,
   EQUIPOS_CATALOGO_SEMILLA,
 } from './formulario-campo';
+import { completarPersonalYFirmaTecnico } from '../../../test-utils/firmas';
 
 describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & GAF-34)', () => {
   let repo: BorradorRepository;
@@ -175,6 +176,77 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     expect(recuperado?.datosCampo?.insumos[0].lote).toBe('L-LAIVE-2026');
     expect(recuperado?.datosCampo?.insumos[0].dosisReferencial).toBe('10 ml por litro de agua');
     expect(recuperado?.datosCampo?.equipos).toContain(EQUIPOS_CATALOGO_SEMILLA[0].id);
+  });
+
+  it('finalizar el servicio unificado (acta DRT + campo) deja el cierre pendiente y conserva la posición de las estaciones', async () => {
+    const servicioId = 'c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e7f';
+    const usuarioId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const plano = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const f: FormularioCampo = crearFormularioCampo({
+      cliente: { id: 'c1', razonSocial: 'LAIVE S.A.' },
+      sede: { id: 'p1', nombre: 'PLANTA_ATE' },
+      servicio: {
+        id: servicioId,
+        tipo: 'DESRATIZACION',
+        tipoServicio: 'DRT',
+        insumosAutorizados: [
+          { insumoId: INSUMOS_CATALOGO_SEMILLA[0].id, nombreComercial: INSUMOS_CATALOGO_SEMILLA[0].nombreComercial, dosisReferencial: '1 bloque' },
+        ],
+        equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[0].id],
+      },
+      tecnicoNombre: 'Rosa Agárate',
+    });
+    f.equipos = [EQUIPOS_CATALOGO_SEMILLA[0].id];
+    Object.assign(f.insumos[0], { aplicado: true, lote: 'L-1', vencimiento: '2027-05-20', cantidad: '2', unidad: 'g', zonas: 'Perímetro' });
+    f.metodos = ['Cebado'] as never;
+    f.estadoGeneral = 'Bueno' as never;
+    f.nivelInfestacion = 'Bajo' as never;
+    f.responsableNoDisponible = true;
+    completarPersonalYFirmaTecnico(f);
+    const acta = {
+      servicioId,
+      clienteRazonSocial: 'LAIVE S.A.',
+      sedeDireccion: 'Planta Ate',
+      fecha: '2026-11-03',
+      areaTratadaM2: 100,
+      horaInicio: '09:00',
+      horaTermino: '10:00',
+      actividad: 'INSTALACION',
+      tipoCebo: 'BLOQUE_10G',
+      cebosInstalados: 1,
+      cebosConsumidos: 0,
+      cebosRepuestos: 0,
+      tipoTrampa: 'NINGUNA',
+      trampasInstaladas: 0,
+      trampasActivadas: 0,
+      roedoresDetectados: [],
+      resultadosRecomendaciones: 'Instalación.',
+      observacionesCliente: '',
+      firmas: {
+        personalResponsableNombre: 'Rosa Agárate',
+        personalResponsableCargo: 'Técnica',
+        clienteConformidadNombre: 'Jorge',
+        clienteConformidadCargo: 'Jefe',
+        fecha: '2026-11-03',
+        responsableNoDisponible: true,
+        motivoNoDisponible: 'Ausente',
+      },
+      planillaEstaciones: [
+        { numero: 1, estado: 'SIN_ACTIVIDAD', esInstalacion: true, planoId: plano, posicionEnImagen: { x: 0.25, y: 0.75 } },
+      ],
+      fotos: [],
+    } as unknown as ActaServicioDrt;
+    await repo.guardarUnificado(f, acta, { usuarioId } as never);
+
+    await repo.finalizarYEncolarUnificado(f, acta, usuarioId, undefined, { encolarEstacionesIndividuales: true });
+
+    const envios = new EnviosServicioRepository(await inicializarBaseDeDatos());
+    expect(await envios.listarCierresPendientes()).toContain(servicioId);
+    expect(await repo.obtenerPorServicioId(servicioId, usuarioId)).toBeNull();
+    const outbox = new OutboxQueue();
+    await outbox.inicializar();
+    const estacion = outbox.obtenerPendientes().find((p) => p.operacion.tipo === 'REGISTRO_ESTACION');
+    expect(estacion?.operacion.payload).toMatchObject({ planoId: plano, posicionEnImagen: { x: 0.25, y: 0.75 } });
   });
 
   it('finaliza el servicio DRT y encola la operacion en sync_outbox durablemente (GAF-103)', async () => {
@@ -401,7 +473,9 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     f.viento = '10';
     f.estadoGeneral = 'Bueno';
     f.nivelInfestacion = 'Nulo';
+    f.detalleServicio = { tipo: 'DSF', objetivos: ['Bacterias'], objetivoOtro: '' };
     f.responsableNoDisponible = true; // No requiere firma física
+    completarPersonalYFirmaTecnico(f);
     f.observacionesLibre = 'Servicio culminado conforme.';
 
     await repo.guardarCampo(f, { usuarioId: usuarioUuid });
@@ -448,7 +522,9 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     f.viento = '8';
     f.estadoGeneral = 'Bueno';
     f.nivelInfestacion = 'Nulo';
+    f.detalleServicio = { tipo: 'DSF', objetivos: ['Bacterias'], objetivoOtro: '' };
     f.responsableNoDisponible = true;
+    completarPersonalYFirmaTecnico(f);
 
     await repo.guardarCampo(f, { usuarioId: 'tecnico-operador-local' });
     await expect(repo.finalizarYEncolarCampo(f, 'tecnico-operador-local')).rejects.toThrow();
@@ -612,6 +688,7 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     campo.estadoGeneral = 'Bueno';
     campo.nivelInfestacion = 'Nulo';
     campo.responsableNoDisponible = true;
+    completarPersonalYFirmaTecnico(campo);
     campo.equipos = [EQUIPOS_CATALOGO_SEMILLA[1].id];
     campo.insumos = campo.insumos.map((i) => ({
       ...i, aplicado: true, lote: 'L-1', vencimiento: '2027-10-01', cantidad: '5', unidad: 'l', zonas: 'Almacén',
@@ -649,7 +726,9 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     campo.viento = '10';
     campo.estadoGeneral = 'Bueno';
     campo.nivelInfestacion = 'Nulo';
+    campo.detalleServicio = { tipo: 'DSF', objetivos: ['Bacterias'], objetivoOtro: '' };
     campo.responsableNoDisponible = true;
+    completarPersonalYFirmaTecnico(campo);
     // Un equipo del catálogo local de ejemplo, que el servidor no conoce.
     campo.equipos = [equipoServidor, EQUIPOS_CATALOGO_SEMILLA[3].id];
     campo.insumos = campo.insumos.map((i) => ({
@@ -764,6 +843,32 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
 
       expect(await repo.obtenerActivo('tec-B')).toBeNull();
       expect((await repo.obtenerActivo('tec-A'))?.observaciones).toBe('Notas confidenciales de A');
+    });
+  });
+
+  describe('paso actual del acta DRT', () => {
+    it('recuerda el último paso visitado sin tocar el resto; un borrador sin el dato abre en el paso 1 (undefined)', async () => {
+      await repo.guardar('srv-paso', { usuarioId: 'tec-A' }, 'notas');
+      expect((await repo.obtenerPorServicioId('srv-paso', 'tec-A'))?.pasoActual).toBeUndefined();
+
+      await repo.guardarPasoActual('srv-paso', 6, 'tec-A');
+      const guardado = await repo.obtenerPorServicioId('srv-paso', 'tec-A');
+      expect(guardado?.pasoActual).toBe(6);
+      expect(guardado?.observaciones).toBe('notas');
+
+      // Guardar de nuevo la cabecera no pierde el paso.
+      await repo.guardar('srv-paso', { usuarioId: 'tec-A', sedeNombre: 'SEDE' });
+      expect((await repo.obtenerPorServicioId('srv-paso', 'tec-A'))?.pasoActual).toBe(6);
+    });
+
+    it('un borrador bloqueado o inexistente no se modifica', async () => {
+      await repo.guardarPasoActual('no-existe', 3, 'tec-A');
+      expect(await repo.obtenerPorServicioId('no-existe', 'tec-A')).toBeNull();
+
+      await repo.guardar('srv-bloq', { usuarioId: 'tec-A' });
+      await repo.marcarBloqueada('srv-bloq', { usuarioId: 'tec-A' });
+      await repo.guardarPasoActual('srv-bloq', 4, 'tec-A');
+      expect((await repo.obtenerPorServicioId('srv-bloq', 'tec-A'))?.pasoActual).toBeUndefined();
     });
   });
 });

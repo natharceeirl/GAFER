@@ -1,6 +1,9 @@
+import { LEYENDA_ESTADO_VISITA, estadoVisitaDe } from '@gafer/contracts';
 import type { Estacion } from '@gafer/contracts';
 import { Badge } from '../../../shared/ui/atoms/Badge';
 import type { InspeccionRegistrada } from '../model/aura';
+import { marcadorDe } from '../model/marcador';
+import { CirculoEstado, TrianguloTipo } from './MarcadorEstacion';
 import './historial-estacion-panel.css';
 
 interface HistorialEstacionPanelProps {
@@ -9,6 +12,8 @@ interface HistorialEstacionPanelProps {
   /** Fechas en que el técnico la reubicó; conserva su aura (decisión A). */
   reubicaciones?: string[];
   instaladaEnVisita?: boolean;
+  /** GAF-102: con la capa del aura activada se muestra su nivel. */
+  aura?: boolean;
   onCerrar: () => void;
 }
 
@@ -17,15 +22,30 @@ const fecha = (f: string) =>
     ? new Date(`${f}T00:00:00`).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })
     : f;
 
-const TIPO_ESTACION: Record<Estacion['tipoEstacion'], string> = {
-  CEBO_RATICIDA: 'Cebo raticida',
-  TRAMPA_MECANICA: 'Trampa mecánica',
-};
 
 const ESTADO_FISICO: Record<NonNullable<InspeccionRegistrada['estadoFisico']>, string> = {
   BUENAS_CONDICIONES: 'buenas condiciones',
   MALAS_CONDICIONES: 'malas condiciones',
 };
+
+/** GAF-102: en una trampa la actividad es la captura; en el cebo raticida, el porcentaje consumido. */
+function actividad(insp: InspeccionRegistrada, trampa: boolean): string {
+  if (trampa) return insp.huboConsumo ? 'con captura' : 'sin captura';
+  if (!insp.huboConsumo) return 'sin consumo';
+  return insp.porcentajeConsumo !== undefined ? `consumo ${insp.porcentajeConsumo}%` : 'con consumo';
+}
+
+/** Una trampa no lleva cebo: solo su atrayente, si lo tiene. Del cebo raticida, lo que se registró. */
+function detalleCebo(insp: InspeccionRegistrada, trampa: boolean): string {
+  if (trampa) return insp.tipoCebo ? `Atrayente: ${insp.tipoCebo}` : 'Sin cebo ni atrayente';
+  const partes = [
+    insp.tipoCebo,
+    insp.cantidadGramos !== undefined ? `${insp.cantidadGramos} g` : undefined,
+    insp.lote ? `lote ${insp.lote}` : undefined,
+    insp.huboConsumo && insp.cantidadReposicion !== undefined ? `repuso ${insp.cantidadReposicion} g` : undefined,
+  ].filter(Boolean);
+  return partes.length > 0 ? partes.join(' · ') : 'Sin datos del cebo';
+}
 
 /**
  * Vista digital de una estación (§5.6): últimas 3 inspecciones con tipo de cebo, cantidad, estado físico y observaciones. En la web
@@ -37,24 +57,34 @@ export function HistorialEstacionPanel({
   historial,
   reubicaciones = [],
   instaladaEnVisita = false,
+  aura = true,
   onCerrar,
 }: HistorialEstacionPanelProps) {
   const ultimasTres = historial.slice(-3).reverse();
+  const marcador = marcadorDe(estacion);
+  const trampa = marcador.tipo !== 'CEBO_RATICIDA';
 
   return (
     <aside className="historial-panel" aria-label={`Estación número ${estacion.numero}`}>
       <div className="historial-panel__cabecera">
         <div>
           <span className="historial-panel__numero">
-            ESTACIÓN N.° {estacion.numero} · {TIPO_ESTACION[estacion.tipoEstacion].toUpperCase()}
+            ESTACIÓN N.° {estacion.numero} · {marcador.textoTipo.toUpperCase()}
           </span>
           <div className="historial-panel__estados">
-            <Badge color={estacion.colorAura}>
-              {estacion.colorAura === 'SIN_COLOR' ? 'sin aura' : `aura ${estacion.colorAura.toLowerCase()}`}
-            </Badge>
-            <span className={`historial-panel__icono historial-panel__icono--${estacion.colorIcono.toLowerCase()}`}>
-              ícono {estacion.colorIcono.toLowerCase()}
+            <span className="historial-panel__leyenda">
+              <TrianguloTipo tipo={marcador.tipo} />
+              {marcador.textoTipo}
             </span>
+            <span className="historial-panel__leyenda">
+              <CirculoEstado estado={marcador.estado} />
+              {marcador.textoEstado}
+            </span>
+            {aura ? (
+              <Badge color={estacion.colorAura}>
+                {estacion.colorAura === 'SIN_COLOR' ? 'sin aura' : `aura ${estacion.colorAura.toLowerCase()}`}
+              </Badge>
+            ) : null}
           </div>
         </div>
         <button type="button" className="historial-panel__cerrar" onClick={onCerrar} aria-label="Cerrar">
@@ -80,13 +110,11 @@ export function HistorialEstacionPanel({
                 <div className="historial-panel__fila">
                   <span className="tabular">{fecha(insp.fecha)}</span>
                   <span className={insp.huboConsumo ? 'historial-panel__consumo--si' : 'historial-panel__consumo--no'}>
-                    {insp.huboConsumo ? `consumo ${insp.porcentajeConsumo}%` : 'sin consumo'}
+                    {actividad(insp, trampa)}
                   </span>
                 </div>
-                <span className="historial-panel__detalle">
-                  {insp.tipoCebo} · {insp.cantidadGramos} g · lote {insp.lote}
-                  {insp.huboConsumo && insp.cantidadReposicion !== undefined ? ` · repuso ${insp.cantidadReposicion} g` : ''}
-                </span>
+                <span className="historial-panel__detalle">{detalleCebo(insp, trampa)}</span>
+                <span className="historial-panel__detalle">Estado: {LEYENDA_ESTADO_VISITA[estadoVisitaDe(insp)].texto}</span>
                 {insp.estadoFisico ? (
                   <span className="historial-panel__detalle">Estado físico: {ESTADO_FISICO[insp.estadoFisico]}</span>
                 ) : null}

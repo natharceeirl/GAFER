@@ -7,13 +7,23 @@ import {
   TouchableOpacity,
   Alert,
   TextInput,
+  Image,
   BackHandler,
   KeyboardAvoidingView,
-  Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { OperacionSyncSchema } from '@gafer/contracts';
+import { disposicionRecorrido } from '../model/recorrido-estaciones';
+import {
+  ActaServicioDrt,
+  ActaServicioDrtBorrador,
+  ActaServicioDrtSchema,
+  CatalogoTexto,
+  EspecieRoedorDrt,
+  NOMBRES_TIPO_SERVICIO,
+  OperacionSyncSchema,
+} from '@gafer/contracts';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import { BorradorInspeccion, useBorradorStore } from '../model/use-borrador-store';
 import {
@@ -25,26 +35,109 @@ import {
   ESTADOS_GENERALES,
   NIVELES_INFESTACION,
   UNIDADES,
-  CATALOGOS_CAMPO_DEFECTO,
   EQUIPOS_CATALOGO_SEMILLA,
   crearFormularioCampo,
   validarCierre,
+  validarCamposCierre,
 } from '../model/formulario-campo';
+import { calcularFaltantes, claveEstacionDeFaltante } from '../model/acta-faltantes';
+import { conCamposMapa } from '../model/estaciones-drt';
+import { sincronizarActaConFormulario } from '../model/acta-prellenado';
+import {
+  conIntegrantes,
+  esDniValido,
+  hayIntegranteSupervisor,
+  integrantesDe,
+  cargoDesdeRolSesion,
+  prellenarTecnico,
+  supervisorDe,
+  tecnicoResponsableDe,
+  type IntegrantePersonal,
+} from '../model/personal-firmas';
+import { PreferenciasTecnicoRepository, type PreferenciasTecnico } from '../model/preferencias-tecnico.repository';
+import { esFirmaDataUriValida } from '../model/firma-svg';
+import {
+  aplicarResultadosCalculados,
+  calcularResultadosDrt,
+  ceboVisitaDesdeInsumos,
+  drtLocalDesdeActa,
+  DRT_LOCAL_VACIO,
+  estacionCoincideConCebo,
+  resumenCebo,
+  type CampoResultado,
+} from '../model/drt-visita';
+import { MAX_TAMANO_FOTO_BYTES } from '../model/fotos-compresion';
+import { fusionarFotosEvidencia } from '../model/trabajo-colaborativo';
+import { ArchivosLocalRepository } from '../model/archivos-local.repository';
+import { CapturadorFotosPort } from '../model/captura-fotos';
+import { PlanosCacheRepository } from '../model/planos-cache.repository';
+import { FuentePlanos, usePlanosProyecto } from '../model/use-planos-proyecto';
+import { crearDepsMapaPorDefecto } from '../model/deps-mapa';
+import { useMapaMurino, type DepsMapa } from '../model/use-mapa-murino';
+import { MobileApiClient } from '../../../shared/api/api-client';
 import { FirmaPadModal } from './FirmaPadModal';
+import { PersonalServicio } from './campo/PersonalServicio';
+import { FirmasPersonal } from './campo/FirmasPersonal';
+import { SelectorCatalogoTexto } from './campo/SelectorCatalogoTexto';
+import { DetalleServicioPaso } from './campo/DetalleServicio';
+import { tieneDetalleServicio } from '../model/detalle-servicio';
+import { CatalogosTextoCacheRepository, opcionesCatalogoCampo } from '../model/catalogos-texto';
+import { GaleriaEvidenciasFotos } from './GaleriaEvidenciasFotos';
 import { BarraSincronizacion } from './BarraSincronizacion';
-import { Button, AlertBanner, SeccionPlegable, SelectorFecha, SelectorHora } from '../../../shared/ui';
+import { ProgresoPasos } from './pasos/ProgresoPasos';
+import { BarraPasos } from './pasos/BarraPasos';
+import {
+  clavePasoDeFaltanteDrt,
+  pasosCampo,
+  primerPasoConError,
+  resumirPasosCampo,
+} from './campo/pasos';
+import { CampoDecimal } from './drt/CampoDecimal';
+import { RecorridoEstaciones } from './drt/recorrido/RecorridoEstaciones';
+import {
+  LABELS_CEBO,
+  PasoActividadDrt,
+  PasoCeboVisitaDrt,
+  PasoResultadosDrt,
+  useDrtLocal,
+  useEstacionesDrt,
+} from './drt/pasos/index';
+import {
+  Button,
+  AlertBanner,
+  ScreenHeader,
+  SeccionPlegable,
+  SelectorFecha,
+  SelectorHora,
+  StatusBadge,
+  Icono,
+  estiloFilaIcono,
+} from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
+import { fuente } from '../../../shared/theme/tipografia';
 
 export interface FormularioCampoScreenProps {
   onVolver: () => void;
   onAbrirPlanillaDrt?: () => void;
   formularioInicial?: FormularioCampo;
+  proyectoId?: string;
+  /** Dependencias del Mapa Murino; por defecto las reales cuando no se inyecta `fuentePlanos`. */
+  depsMapa?: DepsMapa;
+  fuentePlanos?: FuentePlanos;
+  archivosRepo?: ArchivosLocalRepository;
+  capturadorFotos?: CapturadorFotosPort;
+  /** DNI, cargo y firma recordados del técnico; por defecto los de SQLite. */
+  preferenciasRepo?: PreferenciasTecnicoRepository;
+  /** Catálogos de texto descargados (SQLite). Sin ellos se usa el catálogo escrito en la app. */
+  catalogosRepo?: Pick<CatalogosTextoCacheRepository, 'obtener'>;
 }
 
 interface UsuarioBasico {
   id: string;
   nombres: string;
   apellidos: string;
+  cargo?: string;
+  dni?: string;
 }
 
 // Bloque de cierre al que pertenece cada campo (para limpiar su error al editarlo).
@@ -53,6 +146,7 @@ const BLOQUE_POR_CAMPO: Partial<Record<keyof FormularioCampo, BloqueCierre>> = {
   equipos: 'equipos',
   insumos: 'insumos',
   metodos: 'metodos',
+  detalleServicio: 'detalle',
   temperatura: 'condiciones',
   humedad: 'condiciones',
   viento: 'condiciones',
@@ -65,18 +159,71 @@ const BLOQUE_POR_CAMPO: Partial<Record<keyof FormularioCampo, BloqueCierre>> = {
   firmanteNombre: 'conformidad',
   firmanteCargo: 'conformidad',
   firma: 'conformidad',
+  certificadoEntregado: 'conformidad',
   certificadoNumero: 'certificado',
   certificadoEmision: 'certificado',
   certificadoVencimiento: 'certificado',
 };
+
+function hidratarFormularioDesdeActa(
+  base: FormularioCampo,
+  datosDrt: ActaServicioDrtBorrador | undefined,
+): FormularioCampo {
+  if (!datosDrt) return base;
+  const fotosUnificadas = fusionarFotosEvidencia(base.fotos ?? [], datosDrt.fotos ?? []);
+  return {
+    ...base,
+    fecha: base.fecha || datosDrt.fecha,
+    horaInicio: base.horaInicio || datosDrt.horaInicio,
+    horaFin: base.horaFin || datosDrt.horaTermino,
+    fotos: fotosUnificadas,
+    firmanteNombre: base.firmanteNombre || datosDrt.firmas?.clienteConformidadNombre || '',
+    firmanteCargo: base.firmanteCargo || datosDrt.firmas?.clienteConformidadCargo || '',
+    responsableNoDisponible:
+      base.responsableNoDisponible || Boolean(datosDrt.firmas?.responsableNoDisponible),
+    firma: base.firma || datosDrt.firmas?.firmaDigitalBase64 || null,
+  };
+}
+
+/**
+ * Datos locales de la visita DRT (cebo de la visita, cebo propio, totales corregidos). Un borrador anterior no los
+ * tiene: se infieren del acta y de las estaciones, y si tampoco hay nada se prellena el cebo desde el insumo
+ * raticida autorizado del servicio (vacío si el catálogo no trae datos).
+ */
+function conDrtLocal(f: FormularioCampo, borrador: BorradorInspeccion | null): FormularioCampo {
+  if (f.tipoServicio !== 'DRT' || f.drtLocal) return f;
+  const prellenado = {
+    ...DRT_LOCAL_VACIO,
+    ceboVisita: ceboVisitaDesdeInsumos(borrador?.configServicio?.insumosAutorizados),
+  };
+  if (!borrador?.datosDrt) return { ...f, drtLocal: prellenado };
+  const desdeActa = drtLocalDesdeActa(borrador.datosDrt);
+  const c = desdeActa.ceboVisita;
+  const sinCebo = !c.tipoCebo && !c.lote.trim() && !c.vencimiento && !c.cantidadGramos;
+  return { ...f, drtLocal: sinCebo ? { ...desdeActa, ceboVisita: prellenado.ceboVisita } : desdeActa };
+}
+
+/** Cargo y DNI de la sesión con los que se prellena al técnico (lo recordado en el teléfono los reemplaza después). */
+function personalPorDefectoDe(usuario: UsuarioBasico | null): { cargo?: string; dni?: string } {
+  if (!usuario) return {};
+  return { cargo: cargoDesdeRolSesion(usuario.cargo), dni: esDniValido(usuario.dni) ? usuario.dni : undefined };
+}
 
 function construirFormularioInicial(
   borrador: BorradorInspeccion | null,
   usuario: UsuarioBasico | null,
   formularioInicial?: FormularioCampo,
 ): FormularioCampo {
+  return conDrtLocal(construirFormularioBase(borrador, usuario, formularioInicial), borrador);
+}
+
+function construirFormularioBase(
+  borrador: BorradorInspeccion | null,
+  usuario: UsuarioBasico | null,
+  formularioInicial?: FormularioCampo,
+): FormularioCampo {
   if (borrador?.datosCampo) {
-    return borrador.datosCampo;
+    return hidratarFormularioDesdeActa(borrador.datosCampo, borrador.datosDrt);
   }
   if (formularioInicial) {
     return formularioInicial;
@@ -97,15 +244,17 @@ function construirFormularioInicial(
       },
       tecnicoNombre,
       tecnicoId: usuario?.id,
+      personalPorDefecto: personalPorDefectoDe(usuario),
     });
   }
 
   const cfg = borrador.configServicio;
-  return crearFormularioCampo({
+  const creado = crearFormularioCampo({
     cliente: {
       razonSocial: borrador.clienteRazonSocial || 'Cliente no especificado',
     },
     sede: {
+      id: cfg?.proyectoId,
       nombre: borrador.sedeNombre || 'Sede no especificada',
     },
     servicio: {
@@ -119,48 +268,249 @@ function construirFormularioInicial(
     },
     tecnicoNombre,
     tecnicoId: usuario?.id,
+    personalPorDefecto: personalPorDefectoDe(usuario),
   });
+  return hidratarFormularioDesdeActa(creado, borrador.datosDrt);
+}
+
+function construirActaInicial(
+  borrador: BorradorInspeccion | null,
+  formulario: FormularioCampo,
+  usuario: UsuarioBasico | null,
+): ActaServicioDrtBorrador {
+  const tecnico = {
+    nombre: usuario ? `${usuario.nombres} ${usuario.apellidos}` : undefined,
+    cargo: usuario?.cargo,
+  };
+  if (borrador?.datosDrt) {
+    return sincronizarActaConFormulario(borrador.datosDrt, formulario, tecnico);
+  }
+  const nueva: ActaServicioDrtBorrador = {
+    servicioId: formulario.servicioId,
+    clienteRazonSocial: formulario.clienteRazon,
+    sedeDireccion: borrador?.sedeNombre || formulario.proyectoNombre,
+    fecha: formulario.fecha,
+    horaInicio: formulario.horaInicio,
+    horaTermino: formulario.horaFin,
+    roedoresDetectados: [],
+    resultadosRecomendaciones: '',
+    observacionesCliente: '',
+    firmas: {
+      personalResponsableNombre: tecnico.nombre || formulario.personal[0] || 'Técnico Operador',
+      personalResponsableCargo: tecnico.cargo || 'Técnico Operador',
+      clienteConformidadNombre: formulario.firmanteNombre,
+      clienteConformidadCargo: formulario.firmanteCargo,
+      fecha: formulario.fecha,
+      responsableNoDisponible: formulario.responsableNoDisponible,
+    },
+    planillaEstaciones: [],
+    fotos: formulario.fotos ?? [],
+  };
+  return sincronizarActaConFormulario(nueva, formulario, tecnico);
 }
 
 export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   onVolver,
   onAbrirPlanillaDrt,
   formularioInicial,
+  proyectoId,
+  fuentePlanos,
+  depsMapa: depsMapaProp,
+  archivosRepo,
+  capturadorFotos,
+  preferenciasRepo,
+  catalogosRepo,
 }) => {
-  const { usuario } = useAuthStore();
+  const { usuario, token } = useAuthStore();
   const borrador = useBorradorStore((state) => state.borrador);
+  const revisionRemota = useBorradorStore((state) => state.revisionRemota);
+  const borradorRef = useRef(borrador);
+  borradorRef.current = borrador;
   const actualizarCampo = useBorradorStore((state) => state.actualizarCampo);
+  const actualizarUnificado = useBorradorStore((state) => state.actualizarUnificado);
   const finalizarServicioCampo = useBorradorStore((state) => state.finalizarServicioCampo);
+  const finalizarServicioUnificado = useBorradorStore((state) => state.finalizarServicioUnificado);
+  const repoArchivos = useMemo(() => archivosRepo ?? new ArchivosLocalRepository(), [archivosRepo]);
 
-  const [guardando, setGuardando] = useState(false);
+  const [guardandoBorrador, setGuardandoBorrador] = useState(false);
+  const [finalizando, setFinalizando] = useState(false);
   const [finalizado, setFinalizado] = useState(false);
   const [mensajeGuardado, setMensajeGuardado] = useState<string | null>(null);
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
-  const [erroresBloque, setErroresBloque] = useState<Partial<Record<BloqueCierre, string>>>({});
-  const [nuevoColega, setNuevoColega] = useState('');
   const [modalFirmaVisible, setModalFirmaVisible] = useState(false);
+  const [firmaInternaObjetivo, setFirmaInternaObjetivo] = useState<'tecnico' | 'supervisor' | null>(null);
+  const [preferencias, setPreferencias] = useState<PreferenciasTecnico>({});
+  const repoPreferencias = useMemo(() => preferenciasRepo ?? new PreferenciasTecnicoRepository(), [preferenciasRepo]);
 
   // Inicializar estado del formulario con borrador activo o inicial (sin datos ficticios)
   const [formulario, setFormulario] = useState<FormularioCampo>(() =>
     construirFormularioInicial(borrador, usuario, formularioInicial),
   );
+  const [acta, setActa] = useState<ActaServicioDrtBorrador>(() =>
+    construirActaInicial(borrador, formulario, usuario),
+  );
+
+  // Catálogos de texto descargados en la última sincronización (sin conexión se usa la copia; sin copia, el catálogo de la app).
+  const [catalogosTexto, setCatalogosTexto] = useState<CatalogoTexto[] | null>(null);
+  useEffect(() => {
+    let vigente = true;
+    (async () => {
+      try {
+        const guardados = await (catalogosRepo ?? new CatalogosTextoCacheRepository()).obtener();
+        if (vigente) setCatalogosTexto(guardados);
+      } catch {
+        // Sin acceso a la copia local se queda el catálogo escrito en la app.
+      }
+    })();
+    return () => {
+      vigente = false;
+    };
+  }, [catalogosRepo]);
+  const opcionesCatalogo = useMemo(
+    () => opcionesCatalogoCampo(catalogosTexto, formulario.tipoServicio),
+    [catalogosTexto, formulario.tipoServicio],
+  );
+
+  const esDrt = formulario.tipoServicio === 'DRT';
+  const tecnicoNombre = usuario ? `${usuario.nombres} ${usuario.apellidos}` : 'Técnico Operador';
+  const tecnicoCargo = usuario?.cargo;
+
+  // Al continuar un borrador la pantalla no recibe `proyectoId` (no hay visita ni sede elegidas): se toma del formulario guardado.
+  const proyectoIdEfectivo = proyectoId ?? formulario.proyectoId ?? borrador?.configServicio?.proyectoId;
+  const fuentePlanosEfectiva = useMemo<FuentePlanos | undefined>(() => {
+    if (!esDrt) return undefined;
+    if (fuentePlanos) return fuentePlanos;
+    if (!proyectoIdEfectivo) return undefined;
+    const cliente = new MobileApiClient();
+    return {
+      obtener: (id) => cliente.listarPlanos(id, token || undefined),
+      cache: new PlanosCacheRepository(),
+    };
+  }, [esDrt, fuentePlanos, proyectoIdEfectivo, token]);
+  const { planos: planosServidor } = usePlanosProyecto(
+    esDrt ? proyectoIdEfectivo : undefined,
+    fuentePlanosEfectiva,
+  );
+  const depsMapa = useMemo<DepsMapa | undefined>(() => {
+    if (!esDrt || !proyectoIdEfectivo) return undefined;
+    if (depsMapaProp) return depsMapaProp;
+    return fuentePlanos ? undefined : crearDepsMapaPorDefecto(token, usuario?.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [esDrt, proyectoIdEfectivo, depsMapaProp, fuentePlanos, token]);
+  const mapaMurino = useMapaMurino(esDrt ? proyectoIdEfectivo : undefined, planosServidor, depsMapa);
+
+  const estaBloqueada = Boolean(borrador?.bloqueada) || Boolean(acta.cerradaEnRevision) || finalizado;
+  const estaBloqueadaRef = useRef(estaBloqueada);
+  estaBloqueadaRef.current = estaBloqueada;
+
+  const drtUi = useDrtLocal({ formulario, setFormulario, setActa, estaciones: acta.planillaEstaciones, estaBloqueadaRef, tecnicoNombre });
+
+  // Los totales de Resultados DRT se calculan desde las estaciones, salvo los que el técnico corrigió a mano.
+  const actaSincronizada = useMemo(() => {
+    const base = sincronizarActaConFormulario(acta, formulario, {
+      nombre: tecnicoNombre,
+      cargo: tecnicoCargo,
+    });
+    return esDrt ? aplicarResultadosCalculados(base, drtUi.drtLocal.resultadosManual) : base;
+  }, [acta, formulario, tecnicoNombre, tecnicoCargo, esDrt, drtUi.drtLocal.resultadosManual]);
 
   const scrollRef = useRef<ScrollView>(null);
-  // Bloques plegables (GAF-119): solo el primero empieza abierto; al intentar cerrar se abren los que faltan.
-  const [bloquesAbiertos, setBloquesAbiertos] = useState<Partial<Record<BloqueCierre, boolean>>>({ personal: true });
+  // "Continuar servicio" reabre en el último paso visitado; un borrador viejo sin el dato abre en el paso 1.
+  const [pasoInicial] = useState(() => Math.max(1, borrador?.pasoActual ?? 1));
+  const [paso, setPaso] = useState(pasoInicial);
+  const [visitados, setVisitados] = useState<Record<number, boolean>>({ 1: true, [pasoInicial]: true });
+  const [listaPasosAbierta, setListaPasosAbierta] = useState(false);
   const [intentoCierre, setIntentoCierre] = useState(false);
-  const posicionesBloque = useRef<Partial<Record<BloqueCierre, number>>>({});
-  const bloqueProps = (clave: BloqueCierre) => ({
-    testID: `bloque-${clave}`,
-    abierta: !!bloquesAbiertos[clave],
-    onAlternar: () => setBloquesAbiertos((prev) => ({ ...prev, [clave]: !prev[clave] })),
-    pendientes: intentoCierre ? (erroresBloque[clave] ? 1 : 0) : undefined,
-    onLayout: (e: { nativeEvent: { layout: { y: number } } }) => {
-      posicionesBloque.current[clave] = e.nativeEvent.layout.y;
-    },
+
+  const pasos = useMemo(
+    () => pasosCampo(formulario.requiereCertificado, esDrt),
+    [formulario.requiereCertificado, esDrt],
+  );
+  const totalPasos = pasos.length;
+  const pasoActualNumero = Math.min(paso, totalPasos);
+  const pasoActivo = pasos[pasoActualNumero - 1] ?? pasos[0];
+  const esUltimoPaso = pasoActualNumero === totalPasos;
+
+  const erroresActuales = useMemo(() => validarCierre(formulario), [formulario]);
+  const erroresCamposVisibles = useMemo(
+    () => (intentoCierre ? validarCamposCierre(formulario) : {}),
+    [intentoCierre, formulario],
+  );
+  const errorCampo = (clave: string): string | null => erroresCamposVisibles[clave] ?? null;
+
+  const faltantesDrt = useMemo(
+    () => (esDrt ? calcularFaltantes(actaSincronizada) : []),
+    [esDrt, actaSincronizada],
+  );
+  const faltantesDrtVisibles = useMemo(
+    () => (intentoCierre ? faltantesDrt : []),
+    [intentoCierre, faltantesDrt],
+  );
+  const resumenPasos = useMemo(
+    () => resumirPasosCampo(pasos, erroresActuales, visitados, intentoCierre, faltantesDrt),
+    [pasos, erroresActuales, visitados, intentoCierre, faltantesDrt],
+  );
+
+  // Total en vivo de campos faltantes (para la tira inferior y el botón de revisión).
+  const totalFaltantesEnVivo = useMemo(() => {
+    if (!intentoCierre) return 0;
+    const camposBase = Object.keys(erroresCamposVisibles).length;
+    const drtUnicos = faltantesDrtVisibles.filter(
+      (f) => clavePasoDeFaltanteDrt(f) !== 'conformidad',
+    ).length;
+    return camposBase + drtUnicos;
+  }, [intentoCierre, erroresCamposVisibles, faltantesDrtVisibles]);
+
+  const { width: anchoVentana, height: altoVentana } = useWindowDimensions();
+  const estacionesUi = useEstacionesDrt({
+    acta: actaSincronizada,
+    setActa,
+    estaBloqueadaRef,
+    tecnicoNombre,
+    faltantes: faltantesDrt,
+    faltantesVisibles: faltantesDrtVisibles,
+    scrollRef,
+    ceboVisitaRef: drtUi.ceboVisitaRef,
+    // Celular: el recorrido arranca sin estación elegida (plano a todo el alto); tablet: elige la primera pendiente.
+    autoSeleccionar: disposicionRecorrido(anchoVentana, altoVentana) === 'tablet',
   });
+
+  const resultadosCalculados = useMemo(
+    () => calcularResultadosDrt(actaSincronizada.planillaEstaciones),
+    [actaSincronizada.planillaEstaciones],
+  );
+  const [condicionesAbiertas, setCondicionesAbiertas] = useState(() =>
+    Boolean(formulario.temperatura || formulario.humedad || formulario.viento),
+  );
+
+  const errorDrtDe = (campo: string): string | null =>
+    faltantesDrtVisibles.find((f) => f.campo === campo)?.mensaje ?? null;
+
+  // Cada paso empieza arriba del todo.
+  useEffect(() => {
+    try {
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    } catch {
+      // Sin ScrollView montado no hay nada que desplazar.
+    }
+  }, [pasoActualNumero]);
+
+  const irAlPaso = useCallback(
+    (numero: number) => {
+      const destino = Math.min(totalPasos, Math.max(1, numero));
+      setPaso(destino);
+      void useBorradorStore.getState().guardarPasoActual(destino);
+      setVisitados((prev) => (prev[destino] ? prev : { ...prev, [destino]: true }));
+      setListaPasosAbierta(false);
+    },
+    [totalPasos],
+  );
   const ultimoFormularioRef = useRef(formulario);
   ultimoFormularioRef.current = formulario;
+  const ultimaActaRef = useRef(actaSincronizada);
+  ultimaActaRef.current = actaSincronizada;
+  const esDrtRef = useRef(esDrt);
+  esDrtRef.current = esDrt;
   const servicioIdCargadoRef = useRef<string>(formulario.servicioId);
   const montadoRef = useRef(true);
   const finalizandoRef = useRef(false);
@@ -168,6 +518,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mensajeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const guardadoEnCursoRef = useRef<Promise<boolean> | null>(null);
+  const guardadoFirmaEnCursoRef = useRef<Promise<void> | null>(null);
 
   const usuarioId = usuario?.id ?? borrador?.usuarioId;
 
@@ -200,13 +551,43 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     }
     if (borrador.servicioId !== servicioIdCargadoRef.current) {
       servicioIdCargadoRef.current = borrador.servicioId;
-      setFormulario(construirFormularioInicial(borrador, usuario));
+      const nuevoForm = construirFormularioInicial(borrador, usuario);
+      setFormulario(nuevoForm);
+      setActa(construirActaInicial(borrador, nuevoForm, usuario));
+      const pasoGuardado = Math.max(1, borrador.pasoActual ?? 1);
+      setPaso(pasoGuardado);
+      setVisitados({ 1: true, [pasoGuardado]: true });
+      setListaPasosAbierta(false);
+      setIntentoCierre(false);
     }
   }, [borrador, formularioInicial, usuario]);
 
-  // Guarda el formulario en SQLite. Nunca escribe si no hay servicioId válido o si está cerrando/cerrado.
+  // Reflejar fusiones remotas LWW de estaciones/acta DRT (§8.2, GAF-37)
+  useEffect(() => {
+    if (revisionRemota === 0 || !esDrtRef.current) {
+      return;
+    }
+    const borradorActual = borradorRef.current;
+    if (borradorActual?.servicioId === ultimoFormularioRef.current.servicioId && borradorActual.datosDrt) {
+      cancelarAutoGuardado();
+      setActa(
+        sincronizarActaConFormulario(borradorActual.datosDrt, ultimoFormularioRef.current, {
+          nombre: tecnicoNombre,
+          cargo: tecnicoCargo,
+        }),
+      );
+    }
+  }, [revisionRemota, cancelarAutoGuardado, tecnicoNombre, tecnicoCargo]);
+
+  // Guarda el formulario (y el acta DRT si aplica) en SQLite. Nunca escribe si no hay servicioId válido o si está cerrando/cerrado.
   const guardarFormulario = useCallback(
-    async (formularioAGuardar: FormularioCampo): Promise<boolean> => {
+    async (
+      formularioAGuardar: FormularioCampo,
+      actaAGuardar?: ActaServicioDrtBorrador,
+    ): Promise<boolean> => {
+      if (guardadoFirmaEnCursoRef.current) {
+        await guardadoFirmaEnCursoRef.current;
+      }
       if (
         finalizandoRef.current ||
         finalizadoRef.current ||
@@ -214,12 +595,23 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       ) {
         return false;
       }
-      const promesa = actualizarCampo(formularioAGuardar, {
+      const metadata = {
         usuarioId,
         clienteRazonSocial: formularioAGuardar.clienteRazon,
         sedeNombre: formularioAGuardar.proyectoNombre,
         servicioTipo: formularioAGuardar.servicioEtiqueta,
-      });
+        tecnicoId: usuarioId,
+        tecnicoNombre,
+        tecnicoCargo,
+      };
+      const promesa =
+        formularioAGuardar.tipoServicio === 'DRT'
+          ? actualizarUnificado(
+              formularioAGuardar,
+              actaAGuardar ?? ultimaActaRef.current,
+              metadata,
+            )
+          : actualizarCampo(formularioAGuardar, metadata);
       guardadoEnCursoRef.current = promesa;
       try {
         return await promesa;
@@ -229,7 +621,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         }
       }
     },
-    [actualizarCampo, usuarioId],
+    [actualizarCampo, actualizarUnificado, usuarioId, tecnicoNombre, tecnicoCargo],
   );
 
   // Guardado periódico automático en SQLite durable ("Durable before visible").
@@ -251,7 +643,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       if (finalizandoRef.current || finalizadoRef.current) {
         return;
       }
-      guardarFormulario(ultimoFormularioRef.current).then((ok) => {
+      guardarFormulario(ultimoFormularioRef.current, ultimaActaRef.current).then((ok) => {
         if (!montadoRef.current || finalizandoRef.current || finalizadoRef.current) {
           return;
         }
@@ -264,7 +656,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     }, 1500);
 
     return cancelarAutoGuardado;
-  }, [formulario, finalizado, guardarFormulario, cancelarAutoGuardado]);
+  }, [formulario, acta, finalizado, guardarFormulario, cancelarAutoGuardado]);
 
   // Equipos a renderizar en Bloque 2: combina catálogo autorizado del servicio + catálogo semilla + IDs seleccionados
   const equiposDisponibles = useMemo<EquipoCatalogoItem[]>(() => {
@@ -290,22 +682,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     return Array.from(mapa.values());
   }, [formulario.equiposCatalogo, formulario.equipos]);
 
-  // Al editar un campo, el error de su bloque deja de mostrarse (el técnico ya está corrigiendo).
-  const limpiarErrorBloque = (bloque: BloqueCierre) => {
-    setErroresBloque((prev) => {
-      if (!prev[bloque]) return prev;
-      const resto = { ...prev };
-      delete resto[bloque];
-      return resto;
-    });
-  };
-
-  // Manejo de cambios en el formulario
+  // Manejo de cambios en el formulario (los errores de campo se actualizan en vivo al corregir)
   const cambiar = <K extends keyof FormularioCampo>(campo: K, valor: FormularioCampo[K]) => {
     setFormulario((prev) => ({ ...prev, [campo]: valor }));
     setErrorValidacion(null);
-    const bloque = BLOQUE_POR_CAMPO[campo];
-    if (bloque) limpiarErrorBloque(bloque);
   };
 
   const cambiarInsumo = (insumoId: string, cambio: Partial<InsumoAplicado>) => {
@@ -316,7 +696,6 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       ),
     }));
     setErrorValidacion(null);
-    limpiarErrorBloque('insumos');
   };
 
   const toggleEquipo = (equipoId: string) => {
@@ -328,7 +707,6 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       return { ...prev, equipos: nuevosEquipos };
     });
     setErrorValidacion(null);
-    limpiarErrorBloque('equipos');
   };
 
   const toggleMetodo = (metodo: string) => {
@@ -340,7 +718,6 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       return { ...prev, metodos: nuevos };
     });
     setErrorValidacion(null);
-    limpiarErrorBloque('metodos');
   };
 
   const toggleItemCatalogo = (
@@ -355,34 +732,211 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         : [...actual, item];
       return { ...prev, [campo]: nuevos };
     });
-    limpiarErrorBloque('diagnostico');
   };
 
-  const agregarColega = () => {
-    const nombre = nuevoColega.trim();
-    if (!nombre) return;
-    if (!formulario.personal.includes(nombre)) {
-      setFormulario((prev) => ({
-        ...prev,
-        personal: [...prev.personal, nombre],
-      }));
+  // DNI y cargo del técnico logueado: lo recordado en este teléfono manda; si no hay nada, los de la sesión.
+  const cargoSesion = cargoDesdeRolSesion(usuario?.cargo);
+  const dniSesion = usuario?.dni;
+  useEffect(() => {
+    if (!usuario?.id) return undefined;
+    let vigente = true;
+    const aplicar = (p: PreferenciasTecnico) => {
+      if (!vigente || estaBloqueadaRef.current) return;
+      setPreferencias(p);
+      setFormulario((prev) =>
+        prellenarTecnico(
+          prev,
+          tecnicoNombre,
+          { cargo: p.cargo ?? cargoSesion, dni: p.dni ?? dniSesion },
+          { cargo: cargoSesion, dni: dniSesion },
+        ),
+      );
+    };
+    repoPreferencias.obtener(usuario.id).then(aplicar, () => aplicar({}));
+    return () => {
+      vigente = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usuario?.id, formulario.servicioId, repoPreferencias]);
+
+  const recordarPreferencias = (cambios: PreferenciasTecnico) => {
+    if (!usuario?.id || Object.keys(cambios).length === 0) return;
+    setPreferencias((prev) => ({ ...prev, ...cambios }));
+    repoPreferencias.guardar(usuario.id, cambios).catch(() => {
+      // Recordarlo es una comodidad: si no se puede guardar, el servicio sigue igual.
+    });
+  };
+
+  const cambiarIntegrantes = (siguientes: IntegrantePersonal[]) => {
+    setFormulario((prev) => {
+      const actualizado = conIntegrantes(prev, siguientes);
+      // Sin integrante Supervisor ya no hay firma de supervisor que enviar.
+      return hayIntegranteSupervisor(actualizado) ? actualizado : { ...actualizado, firmaSupervisor: null };
+    });
+    setErrorValidacion(null);
+    const yo = siguientes.find((i) => i.nombre === tecnicoNombre);
+    if (yo) {
+      recordarPreferencias({
+        ...(esDniValido(yo.dni) ? { dni: yo.dni.trim() } : {}),
+        ...(yo.cargo.trim() ? { cargo: yo.cargo.trim() } : {}),
+      });
     }
-    setNuevoColega('');
-    limpiarErrorBloque('personal');
   };
 
-  const removerColega = (nombre: string) => {
-    setFormulario((prev) => ({
+  const handleConfirmarFirmaInterna = (firmaDataUri: string) => {
+    const objetivo = firmaInternaObjetivo;
+    setFirmaInternaObjetivo(null);
+    if (objetivo === 'tecnico') {
+      cambiar('firmaTecnico', firmaDataUri);
+      recordarPreferencias({ firmaDataUri });
+    } else if (objetivo === 'supervisor') {
+      cambiar('firmaSupervisor', firmaDataUri);
+    }
+  };
+
+  const usarFirmaGuardada = () => {
+    if (esFirmaDataUriValida(preferencias.firmaDataUri)) {
+      cambiar('firmaTecnico', preferencias.firmaDataUri);
+    }
+  };
+
+  const actualizarCampoActa = (
+    updater: (prev: ActaServicioDrtBorrador) => ActaServicioDrtBorrador,
+  ) => {
+    if (estaBloqueadaRef.current) return;
+    setActa(updater);
+    setErrorValidacion(null);
+  };
+
+  const toggleEspecieRoedor = (esp: EspecieRoedorDrt) => {
+    actualizarCampoActa((prev) => {
+      const yaExiste = prev.roedoresDetectados.includes(esp);
+      return {
+        ...prev,
+        roedoresDetectados: yaExiste
+          ? prev.roedoresDetectados.filter((e) => e !== esp)
+          : [...prev.roedoresDetectados, esp],
+      };
+    });
+  };
+
+  const limpiarArchivoFirmaDrt = async () => {
+    const archivoPrevioId = ultimaActaRef.current.firmas.firmaArchivoId;
+    if (archivoPrevioId) {
+      try {
+        await repoArchivos.eliminar(archivoPrevioId);
+      } catch {
+        // El archivo puede no existir ya en disco.
+      }
+    }
+    setActa((prev) => ({
       ...prev,
-      personal: prev.personal.filter((p) => p !== nombre),
+      firmas: {
+        ...prev.firmas,
+        firmaDigitalBase64: undefined,
+        firmaArchivoId: undefined,
+        firmaRutaLocalRelativa: undefined,
+      },
     }));
-    limpiarErrorBloque('personal');
+  };
+
+  const handleConfirmarFirma = async (firmaDataUri: string) => {
+    cambiar('firma', firmaDataUri);
+    setModalFirmaVisible(false);
+
+    if (!esDrtRef.current) {
+      return;
+    }
+
+    const servicioId = ultimoFormularioRef.current.servicioId.trim();
+    if (!servicioId) {
+      setActa((prev) => ({
+        ...prev,
+        firmas: {
+          ...prev.firmas,
+          firmaDigitalBase64: firmaDataUri,
+          firmaArchivoId: undefined,
+          firmaRutaLocalRelativa: undefined,
+          responsableNoDisponible: false,
+        },
+      }));
+      return;
+    }
+
+    const tarea = (async () => {
+      const archivoPrevioId = ultimaActaRef.current.firmas.firmaArchivoId;
+      try {
+        const firmaGuardada = await repoArchivos.guardarFirma({
+          inspectionId: servicioId,
+          firmaBase64: firmaDataUri,
+          firmanteNombre: ultimoFormularioRef.current.firmanteNombre,
+          firmanteCargo: ultimoFormularioRef.current.firmanteCargo,
+          actorId: usuario?.id,
+        });
+        if (archivoPrevioId && archivoPrevioId !== firmaGuardada.file_id) {
+          try {
+            await repoArchivos.eliminar(archivoPrevioId);
+          } catch {
+            // El archivo nuevo ya quedó durable en disco y SQLite.
+          }
+        }
+        const firmasActualizadas = {
+          ...ultimaActaRef.current.firmas,
+          firmaDigitalBase64: undefined,
+          firmaArchivoId: firmaGuardada.file_id,
+          firmaRutaLocalRelativa: firmaGuardada.local_path_relative,
+          responsableNoDisponible: false,
+        };
+        ultimaActaRef.current = {
+          ...ultimaActaRef.current,
+          firmas: firmasActualizadas,
+        };
+        setActa((prev) => ({
+          ...prev,
+          firmas: {
+            ...prev.firmas,
+            firmaDigitalBase64: undefined,
+            firmaArchivoId: firmaGuardada.file_id,
+            firmaRutaLocalRelativa: firmaGuardada.local_path_relative,
+            responsableNoDisponible: false,
+          },
+        }));
+      } catch {
+        // Si el guardado binario falla en un entorno sin storage, conservar el data URI como respaldo.
+        setActa((prev) => ({
+          ...prev,
+          firmas: {
+            ...prev.firmas,
+            firmaDigitalBase64: firmaDataUri,
+            responsableNoDisponible: false,
+          },
+        }));
+      }
+    })();
+
+    guardadoFirmaEnCursoRef.current = tarea;
+    try {
+      await tarea;
+    } finally {
+      if (guardadoFirmaEnCursoRef.current === tarea) {
+        guardadoFirmaEnCursoRef.current = null;
+      }
+    }
   };
 
   const confirmarBorrarFirma = () => {
     Alert.alert('¿Borrar la firma del cliente?', 'Tendrá que pedirle que firme de nuevo.', [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Borrar firma', style: 'destructive', onPress: () => cambiar('firma', null) },
+      {
+        text: 'Borrar firma',
+        style: 'destructive',
+        onPress: () => {
+          cambiar('firma', null);
+          if (esDrtRef.current) {
+            void limpiarArchivoFirmaDrt();
+          }
+        },
+      },
     ]);
   };
 
@@ -391,14 +945,14 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       return;
     }
     cancelarAutoGuardado();
-    setGuardando(true);
+    setGuardandoBorrador(true);
     try {
       const ok = await guardarFormulario(ultimoFormularioRef.current);
       if (!ok) {
         throw new Error('No se pudo guardar el formulario en el teléfono');
       }
       const ahora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      setMensajeGuardado(`Borrador guardado en este celular a las ${ahora}.`);
+      setMensajeGuardado(`Borrador guardado · ${ahora}`);
       if (mensajeTimerRef.current !== null) {
         clearTimeout(mensajeTimerRef.current);
       }
@@ -411,7 +965,40 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     } catch {
       setErrorValidacion('No se pudo guardar el borrador en el teléfono. Inténtelo de nuevo.');
     } finally {
-      setGuardando(false);
+      setGuardandoBorrador(false);
+    }
+  };
+
+  const pasosConErrorNumeros = useMemo(
+    () => (intentoCierre ? resumenPasos.filter((r) => r.estado === 'faltan').map((r) => r.numero) : []),
+    [intentoCierre, resumenPasos],
+  );
+
+  const siguientePasoFaltante = useMemo(() => {
+    if (pasosConErrorNumeros.length === 0) return null;
+    const posterior = pasosConErrorNumeros.find((n) => n > pasoActualNumero);
+    return posterior ?? pasosConErrorNumeros[0];
+  }, [pasosConErrorNumeros, pasoActualNumero]);
+
+  const etiquetaIrAFaltante =
+    siguientePasoFaltante !== null && siguientePasoFaltante !== pasoActualNumero
+      ? `Ir al paso ${siguientePasoFaltante}`
+      : 'Revisar aquí';
+
+  const irAlSiguientePasoConError = () => {
+    if (siguientePasoFaltante === null) return;
+    if (siguientePasoFaltante !== pasoActualNumero) {
+      irAlPaso(siguientePasoFaltante);
+    } else {
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    }
+    const pasoDestino = pasos[siguientePasoFaltante - 1];
+    if (pasoDestino?.clave === 'drt_estaciones') {
+      const faltanteEst = faltantesDrt.find((f) => f.campo.startsWith('estacion.'));
+      const claveFaltante = faltanteEst ? claveEstacionDeFaltante(faltanteEst.campo) : undefined;
+      if (claveFaltante !== undefined) {
+        estacionesUi.seleccionarEstacion(claveFaltante);
+      }
     }
   };
 
@@ -421,27 +1008,52 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     }
 
     const formActual = ultimoFormularioRef.current;
+    const actaActual = sincronizarActaConFormulario(ultimaActaRef.current, formActual, {
+      nombre: tecnicoNombre,
+      cargo: tecnicoCargo,
+    });
     const errores = validarCierre(formActual);
-    setErroresBloque(errores);
 
-    if (Object.keys(errores).length > 0) {
-      const cantidad = Object.keys(errores).length;
-      const primerError = Object.values(errores)[0];
-      setErrorValidacion(
-        `${cantidad === 1 ? 'Falta completar 1 bloque' : `Faltan por completar ${cantidad} bloques`} para finalizar el servicio. ${primerError}`,
-      );
+    const faltantesActa = esDrtRef.current ? calcularFaltantes(actaActual) : [];
+    const parseActa = esDrtRef.current ? ActaServicioDrtSchema.safeParse(actaActual) : null;
+    const tieneErroresCampo = Object.keys(errores).length > 0;
+    const tieneErroresDrt =
+      esDrtRef.current && (faltantesActa.length > 0 || (parseActa !== null && !parseActa.success));
+
+    if (tieneErroresCampo || tieneErroresDrt) {
+      const primerPaso = primerPasoConError(pasos, errores, faltantesActa);
+      const primerFaltanteDrt = primerPaso
+        ? faltantesActa.find((f) => clavePasoDeFaltanteDrt(f) === primerPaso.clave)
+        : faltantesActa[0];
+
+      // Sin AlertBanner redundante arriba: la tira inferior y cada campo marcado indican exactamente qué falta.
+      setErrorValidacion(null);
       setIntentoCierre(true);
-      const clavesConError = Object.keys(errores) as BloqueCierre[];
-      setBloquesAbiertos((prev) => {
-        const nuevo = { ...prev };
-        clavesConError.forEach((c) => {
-          nuevo[c] = true;
-        });
-        return nuevo;
-      });
-      const yPrimero = posicionesBloque.current[clavesConError[0]];
-      setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, (yPrimero ?? 0) - 8), animated: true }), 60);
+      if (primerPaso) {
+        irAlPaso(primerPaso.numero);
+        if (primerPaso.clave === 'drt_estaciones' && primerFaltanteDrt) {
+          const claveFaltante = claveEstacionDeFaltante(primerFaltanteDrt.campo);
+          if (claveFaltante !== undefined) {
+            estacionesUi.seleccionarEstacion(claveFaltante);
+          }
+        }
+      }
       return;
+    }
+
+    if (esDrtRef.current) {
+      for (const foto of formActual.fotos || []) {
+        if (foto.tamanoBytes > MAX_TAMANO_FOTO_BYTES) {
+          setErrorValidacion(
+            `La foto ${foto.nombre} supera 1 MB (${Math.round(foto.tamanoBytes / 1024)} KB). Elimínela o tome una más liviana.`,
+          );
+          Alert.alert(
+            'Foto demasiado grande',
+            `La foto ${foto.nombre} supera el tamaño máximo de 1 MB.`,
+          );
+          return;
+        }
+      }
     }
 
     // Validar UUID del servicio y sesión del técnico antes de encolar en sync_outbox (F6)
@@ -478,15 +1090,37 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             }
             finalizandoRef.current = true;
             cancelarAutoGuardado();
-            setGuardando(true);
+            setFinalizando(true);
             try {
+              if (guardadoFirmaEnCursoRef.current) {
+                await guardadoFirmaEnCursoRef.current;
+              }
               if (guardadoEnCursoRef.current) {
                 await guardadoEnCursoRef.current;
               }
-              const { operationId } = await finalizarServicioCampo(
-                ultimoFormularioRef.current,
-                actorId,
-              );
+              if (esDrtRef.current) {
+                const actaFinal = sincronizarActaConFormulario(
+                  ultimaActaRef.current,
+                  ultimoFormularioRef.current,
+                  { nombre: tecnicoNombre, cargo: tecnicoCargo },
+                );
+                const parsedFinal = ActaServicioDrtSchema.parse(actaFinal);
+                const actaParaCierre: ActaServicioDrt = {
+                  ...conCamposMapa(parsedFinal, actaFinal),
+                  cerradaEnRevision: true,
+                  cerradoPor: tecnicoNombre,
+                  actualizadoEn: new Date().toISOString(),
+                  actualizadoPor: tecnicoNombre,
+                };
+                await finalizarServicioUnificado(
+                  ultimoFormularioRef.current,
+                  actaParaCierre,
+                  actorId,
+                  { encolarEstacionesIndividuales: true },
+                );
+              } else {
+                await finalizarServicioCampo(ultimoFormularioRef.current, actorId);
+              }
               finalizadoRef.current = true;
               setFinalizado(true);
 
@@ -502,7 +1136,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               setErrorValidacion(mensaje);
             } finally {
               if (montadoRef.current) {
-                setGuardando(false);
+                setFinalizando(false);
               }
             }
           },
@@ -526,7 +1160,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       return;
     }
 
-    const ok = await guardarFormulario(ultimoFormularioRef.current);
+    const ok = await guardarFormulario(ultimoFormularioRef.current, ultimaActaRef.current);
     if (!ok) {
       Alert.alert(
         'No se pudo guardar',
@@ -581,67 +1215,125 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     setModalFirmaVisible(true);
   };
 
-  return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar style="dark" />
-      <KeyboardAvoidingView
-        style={styles.flex1}
-        behavior="padding"
-      >
-        {/* Cabecera Principal */}
-        <View style={styles.cabecera}>
-          <TouchableOpacity
-            testID="boton-volver-formulario"
-            onPress={handleVolver}
-            style={styles.botonRetroceso}
-            accessibilityRole="button"
-            accessibilityLabel="Volver"
-          >
-            <Text style={styles.textoBotonRetroceso}>← Volver</Text>
-          </TouchableOpacity>
+  // Solo se muestra resumen arriba cuando el error es de selección general del paso
+  // (donde no hay un campo individual debajo con su propio texto inline).
+  const mostrarResumenBloqueArriba =
+    pasoActivo.clave === 'equipos' ||
+    pasoActivo.clave === 'metodos' ||
+    (pasoActivo.clave === 'personal' && formulario.personal.length === 0) ||
+    (pasoActivo.clave === 'insumos' && !formulario.insumos.some((i) => i.aplicado));
 
-          <View style={styles.infoCabecera}>
-            <Text style={styles.tituloCabecera} numberOfLines={1}>
-              {formulario.clienteRazon}
-            </Text>
-            <Text style={styles.subtituloCabecera} numberOfLines={1}>
-              {formulario.proyectoNombre} · {formulario.servicioEtiqueta}
-            </Text>
-          </View>
+  const errorPasoActual =
+    intentoCierre && mostrarResumenBloqueArriba && pasoActivo.clave in erroresActuales
+      ? erroresActuales[pasoActivo.clave as BloqueCierre]
+      : undefined;
 
-          <View style={styles.badgeEstado}>
-            <Text style={styles.textoBadgeEstado}>Borrador</Text>
+  const faltantesDrtPasoActual = useMemo(() => {
+    if (!esDrt || faltantesDrtVisibles.length === 0) return [];
+    // Pasos cuyos controles ya muestran cada error inline debajo del campo exacto:
+    const pasosConErrorInline = new Set([
+      'personal',
+      'drt_cebo_visita',
+      'drt_resultados',
+      'conformidad',
+    ]);
+    if (pasosConErrorInline.has(pasoActivo.clave)) return [];
+    return faltantesDrtVisibles.filter((f) => {
+      if (f.campo.startsWith('estacion.')) return false;
+      if (clavePasoDeFaltanteDrt(f) !== pasoActivo.clave) return false;
+      return true;
+    });
+  }, [esDrt, faltantesDrtVisibles, pasoActivo.clave]);
+
+  const hayErrorCondiciones = Object.keys(erroresCamposVisibles).some((k) => k.startsWith('condiciones.'));
+  const resumenCondiciones = [
+    formulario.temperatura ? `${formulario.temperatura} °C` : '',
+    formulario.humedad ? `${formulario.humedad} %` : '',
+    formulario.viento ? `${formulario.viento} km/h` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const renderCondiciones = () => (
+    <SeccionPlegable
+      testID="seccion-condiciones"
+      titulo="Condiciones ambientales (opcional)"
+      abierta={condicionesAbiertas || hayErrorCondiciones}
+      onAlternar={() => setCondicionesAbiertas((v) => !(v || hayErrorCondiciones))}
+      resumen={resumenCondiciones || 'No es obligatorio'}
+    >
+        <View style={styles.pasoCuerpo}>
+          <View style={styles.filaTripleInput}>
+            <View style={styles.campoTercio}>
+              <Text style={styles.labelInput}>Temp. (°C)</Text>
+              <TextInput
+                testID="input-temperatura"
+                style={[
+                  styles.inputTexto,
+                  errorCampo('condiciones.temperatura') ? styles.inputConError : null,
+                ]}
+                value={formulario.temperatura}
+                onChangeText={(t) => cambiar('temperatura', t)}
+                placeholder="Ej. 22"
+                keyboardType="numeric"
+                placeholderTextColor={TOKENS.placeholder}
+              />
+              {errorCampo('condiciones.temperatura') ? (
+                <Text style={styles.textoErrorInline}>{errorCampo('condiciones.temperatura')}</Text>
+              ) : null}
+            </View>
+
+            <View style={styles.campoTercio}>
+              <Text style={styles.labelInput}>Humedad (%)</Text>
+              <TextInput
+                testID="input-humedad"
+                style={[
+                  styles.inputTexto,
+                  errorCampo('condiciones.humedad') ? styles.inputConError : null,
+                ]}
+                value={formulario.humedad}
+                onChangeText={(t) => cambiar('humedad', t)}
+                placeholder="Ej. 65"
+                keyboardType="numeric"
+                placeholderTextColor={TOKENS.placeholder}
+              />
+              {errorCampo('condiciones.humedad') ? (
+                <Text style={styles.textoErrorInline}>{errorCampo('condiciones.humedad')}</Text>
+              ) : null}
+            </View>
+
+            <View style={styles.campoTercio}>
+              <Text style={styles.labelInput}>Viento (km/h)</Text>
+              <TextInput
+                testID="input-viento"
+                style={[
+                  styles.inputTexto,
+                  errorCampo('condiciones.viento') ? styles.inputConError : null,
+                ]}
+                value={formulario.viento}
+                onChangeText={(t) => cambiar('viento', t)}
+                placeholder="Ej. 10"
+                keyboardType="numeric"
+                placeholderTextColor={TOKENS.placeholder}
+              />
+              {errorCampo('condiciones.viento') ? (
+                <Text style={styles.textoErrorInline}>{errorCampo('condiciones.viento')}</Text>
+              ) : null}
+            </View>
           </View>
         </View>
 
-        <BarraSincronizacion />
+    </SeccionPlegable>
+  );
 
-        {/* Notificaciones y Alertas */}
-        {mensajeGuardado ? (
-          <AlertBanner mensaje={mensajeGuardado} tipo="info" style={styles.alerta} />
-        ) : null}
-
-        {errorValidacion ? (
-          <AlertBanner
-            mensaje={errorValidacion}
-            tipo="error"
-            onCerrar={() => setErrorValidacion(null)}
-            style={styles.alerta}
-          />
-        ) : null}
-
-        <ScrollView
-          ref={scrollRef}
-          style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Bloque 1: Identificación y Personal */}
-          <SeccionPlegable titulo="1. Datos del servicio y personal técnico" {...bloqueProps('personal')}>
-
+  const renderCuerpoPaso = () => {
+    switch (pasoActivo.clave) {
+      case 'personal':
+        return (
+          <View style={styles.pasoCuerpo}>
             <View style={styles.cardInfo}>
               <Text style={styles.labelFijo}>Cliente</Text>
-              <Text style={styles.valorFijo}>{formulario.clienteRazon}</Text>
+              <Text style={styles.valorFijo}>{formulario.clienteRazon || 'No especificado'}</Text>
               <Text style={styles.labelFijo}>Sede o proyecto</Text>
               <Text style={styles.valorFijo}>{formulario.proyectoNombre}</Text>
               <Text style={styles.labelFijo}>Tipo de servicio</Text>
@@ -652,77 +1344,80 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               testID="selector-fecha-servicio"
               label="Fecha del servicio"
               valor={formulario.fecha}
+              error={esDrt ? errorDrtDe('fecha') : null}
               onCambio={(f) => cambiar('fecha', f)}
             />
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <View style={{ flex: 1 }}>
                 <SelectorHora
-              testID="selector-hora-inicio"
-              label="Hora de inicio"
-              valor={formulario.horaInicio}
-              onCambio={(h) => cambiar('horaInicio', h)}
-            />
+                  testID="selector-hora-inicio"
+                  label="Hora de inicio"
+                  valor={formulario.horaInicio}
+                  error={esDrt ? errorDrtDe('horaInicio') : null}
+                  onCambio={(h) => cambiar('horaInicio', h)}
+                />
               </View>
               <View style={{ flex: 1 }}>
                 <SelectorHora
-              testID="selector-hora-fin"
-              label="Hora de término"
-              valor={formulario.horaFin}
-              onCambio={(h) => cambiar('horaFin', h)}
-            />
+                  testID="selector-hora-fin"
+                  label="Hora de término"
+                  valor={formulario.horaFin}
+                  error={esDrt ? errorDrtDe('horaTermino') : null}
+                  onCambio={(h) => cambiar('horaFin', h)}
+                />
               </View>
             </View>
 
-            <Text style={styles.subtituloSeccion}>Personal que intervino (*)</Text>
-            <View style={styles.contenedorChips}>
-              {formulario.personal.map((tecnico) => (
-                <View key={tecnico} style={styles.chipTecnico}>
-                  <Text style={styles.textoChipTecnico}>{tecnico}</Text>
-                  {formulario.personal.length > 1 ? (
-                    <TouchableOpacity
-                      onPress={() => removerColega(tecnico)}
-                      style={styles.botonRemoverChip}
-                      hitSlop={TOKENS.hitSlop}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Quitar ${tecnico}`}
-                    >
-                      <Text style={styles.textoRemoverChip}>✕</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-              ))}
-            </View>
-
-            <View style={styles.filaAgregarColega}>
-              <TextInput
-                style={[styles.inputTexto, styles.inputFlex]}
-                value={nuevoColega}
-                onChangeText={setNuevoColega}
-                placeholder="Nombre del técnico de apoyo"
-                placeholderTextColor={TOKENS.placeholder}
-                accessibilityLabel="Nombre del técnico de apoyo"
-              />
-              <TouchableOpacity
-                onPress={agregarColega}
-                style={styles.botonAgregarColega}
-                accessibilityRole="button"
-                accessibilityLabel="Agregar técnico"
-              >
-                <Text style={styles.textoBotonAgregarColega}>Agregar</Text>
-              </TouchableOpacity>
-            </View>
-            {erroresBloque.personal ? (
-              <Text style={styles.textoErrorCampo}>{erroresBloque.personal}</Text>
+            {esDrt ? (
+              <View style={styles.campoLleno}>
+                <Text style={styles.labelInput}>Área tratada (m²) (*)</Text>
+                <CampoDecimal
+                  testID="input-area-tratada"
+                  style={[
+                    styles.inputTexto,
+                    errorDrtDe('areaTratadaM2') ? styles.inputConError : null,
+                  ]}
+                  editable={!estaBloqueada}
+                  valor={actaSincronizada.areaTratadaM2}
+                  onCambio={(n) => actualizarCampoActa((p) => ({ ...p, areaTratadaM2: n }))}
+                  placeholder="Ej. 1200"
+                  placeholderTextColor={TOKENS.placeholder}
+                />
+                {errorDrtDe('areaTratadaM2') ? (
+                  <Text style={styles.textoErrorInline}>{errorDrtDe('areaTratadaM2')}</Text>
+                ) : null}
+              </View>
             ) : null}
-          </SeccionPlegable>
 
-          {/* Bloque 2: Herramientas y Equipos Asignados */}
-          <SeccionPlegable titulo="2. Herramientas y equipos" {...bloqueProps('equipos')}>
+            {esDrt ? (
+              <View style={styles.campoLleno}>
+                <Text style={styles.labelInput}>Actividad (obligatoria)</Text>
+                <PasoActividadDrt
+                  actividad={actaSincronizada.actividad}
+                  bloqueada={estaBloqueada}
+                  error={errorDrtDe('actividad')}
+                  onCambiarActividad={estacionesUi.handleCambiarActividad}
+                />
+              </View>
+            ) : null}
+
+            <PersonalServicio
+              integrantes={integrantesDe(formulario)}
+              bloqueado={estaBloqueada}
+              errorCampo={errorCampo}
+              onCambiar={cambiarIntegrantes}
+            />
+          </View>
+        );
+
+      case 'equipos':
+        return (
+          <View style={styles.pasoCuerpo}>
             <Text style={styles.indicacionBloque}>
               Marque los equipos que usó en la atención.
             </Text>
 
-            <View style={styles.listaEquipos}>
+            <View style={[styles.listaEquipos, errorCampo('equipos') ? styles.grupoConError : null]}>
               {equiposDisponibles.map((eq) => {
                 const seleccionado = formulario.equipos.includes(eq.id);
                 return (
@@ -739,9 +1434,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     accessibilityLabel={eq.nombre}
                   >
                     <View style={styles.checkboxEquipo}>
-                      <Text style={styles.textoCheckboxEquipo}>
-                        {seleccionado ? '✓' : '○'}
-                      </Text>
+                      <Icono
+                        nombre={seleccionado ? 'confirmar' : 'circulo'}
+                        tamano="sm"
+                        color={seleccionado ? TOKENS.marca : TOKENS.ruleStrong}
+                      />
                     </View>
                     <View style={styles.infoEquipo}>
                       <Text
@@ -753,7 +1450,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                         {eq.nombre}
                       </Text>
                       <Text style={styles.codigoEquipo}>
-                        Código: {eq.codigoInterno}
+                        {eq.codigoInterno ? `Código: ${eq.codigoInterno}` : 'Sin código'}
                         {eq.tipo ? ` · Tipo: ${eq.tipo}` : ''}
                       </Text>
                     </View>
@@ -761,13 +1458,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 );
               })}
             </View>
-            {erroresBloque.equipos ? (
-              <Text style={styles.textoErrorCampo}>{erroresBloque.equipos}</Text>
-            ) : null}
-          </SeccionPlegable>
+          </View>
+        );
 
-          {/* Bloque 3: Insumos Químicos Autorizados y Dosis (§8.2) */}
-          <SeccionPlegable titulo="3. Insumos químicos y dosis" {...bloqueProps('insumos')}>
+      case 'insumos':
+        return (
+          <View style={styles.pasoCuerpo}>
             <Text style={styles.indicacionBloque}>
               Insumos del servicio. Registre lote, vencimiento y consumo real.
             </Text>
@@ -805,14 +1501,17 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                       accessibilityState={{ checked: !!ins.aplicado }}
                       accessibilityLabel={`${ins.nombreComercial || 'Insumo químico'}: aplicado`}
                     >
-                      <Text
-                        style={[
-                          styles.textoToggleInsumo,
-                          ins.aplicado && styles.textoToggleInsumoActivo,
-                        ]}
-                      >
-                        {ins.aplicado ? '✓ Aplicado' : 'No aplicado'}
-                      </Text>
+                      <View style={estiloFilaIcono}>
+                        {ins.aplicado ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.verde} /> : null}
+                        <Text
+                          style={[
+                            styles.textoToggleInsumo,
+                            ins.aplicado && styles.textoToggleInsumoActivo,
+                          ]}
+                        >
+                          {ins.aplicado ? 'Aplicado' : 'No aplicado'}
+                        </Text>
+                      </View>
                     </TouchableOpacity>
                   </View>
 
@@ -824,13 +1523,22 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     </Text>
                   </View>
 
+                  {!ins.aplicado ? (
+                    <Text testID={`ayuda-insumo-${ins.insumoId}`} style={styles.ayudaInsumo}>
+                      Si lo marca como aplicado, se le pedirá: lote, vencimiento, cantidad utilizada, unidad, dosis real y zonas tratadas.
+                    </Text>
+                  ) : null}
+
                   {ins.aplicado ? (
                     <View style={styles.camposInsumo}>
                       <View style={styles.campoLleno}>
                         <Text style={styles.labelInput}>N° de lote (*)</Text>
                         <TextInput
                           testID={`input-lote-${ins.insumoId}`}
-                          style={styles.inputTexto}
+                          style={[
+                            styles.inputTexto,
+                            errorCampo(`insumos.${ins.insumoId}.lote`) ? styles.inputConError : null,
+                          ]}
                           value={ins.lote}
                           onChangeText={(t) =>
                             cambiarInsumo(ins.insumoId, { lote: t })
@@ -838,63 +1546,80 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                           placeholder="Ej. L-2451-SA"
                           placeholderTextColor={TOKENS.placeholder}
                         />
+                        {errorCampo(`insumos.${ins.insumoId}.lote`) ? (
+                          <Text style={styles.textoErrorInline}>
+                            {errorCampo(`insumos.${ins.insumoId}.lote`)}
+                          </Text>
+                        ) : null}
                       </View>
 
                       <SelectorFecha
                         testID={`input-vencimiento-${ins.insumoId}`}
                         label="Vencimiento (*)"
                         valor={ins.vencimiento}
+                        error={errorCampo(`insumos.${ins.insumoId}.vencimiento`)}
                         onCambio={(f) => cambiarInsumo(ins.insumoId, { vencimiento: f })}
+                        mostrarHoy={false}
                       />
 
-                      <View style={styles.filaDobleInput}>
-                        <View style={styles.campoMitad}>
-                          <Text style={styles.labelInput}>Cantidad utilizada (*)</Text>
-                          <TextInput
-                            testID={`input-cantidad-${ins.insumoId}`}
-                            style={styles.inputTexto}
-                            value={ins.cantidad}
-                            onChangeText={(t) =>
-                              cambiarInsumo(ins.insumoId, { cantidad: t })
-                            }
-                            placeholder="Ej. 2,5"
-                            keyboardType="numeric"
-                            placeholderTextColor={TOKENS.placeholder}
-                          />
-                        </View>
+                      <View style={styles.campoLleno}>
+                        <Text style={styles.labelInput}>Cantidad utilizada (*)</Text>
+                        <TextInput
+                          testID={`input-cantidad-${ins.insumoId}`}
+                          style={[
+                            styles.inputTexto,
+                            errorCampo(`insumos.${ins.insumoId}.cantidad`) ? styles.inputConError : null,
+                          ]}
+                          value={ins.cantidad}
+                          onChangeText={(t) =>
+                            cambiarInsumo(ins.insumoId, { cantidad: t })
+                          }
+                          placeholder="Ej. 2,5"
+                          keyboardType="numeric"
+                          placeholderTextColor={TOKENS.placeholder}
+                        />
+                        {errorCampo(`insumos.${ins.insumoId}.cantidad`) ? (
+                          <Text style={styles.textoErrorInline}>
+                            {errorCampo(`insumos.${ins.insumoId}.cantidad`)}
+                          </Text>
+                        ) : null}
+                      </View>
 
-                        <View style={styles.campoMitad}>
-                          <Text style={styles.labelInput}>Unidad de medida</Text>
-                          <View style={styles.selectorUnidad}>
-                            {UNIDADES.map((unid) => {
-                              const unidLower = unid.toLowerCase();
-                              const activa = ins.unidad?.toLowerCase() === unidLower;
-                              return (
-                                <TouchableOpacity
-                                  key={unid}
-                                  onPress={() =>
-                                    cambiarInsumo(ins.insumoId, { unidad: unidLower })
-                                  }
+                      <View style={styles.campoLleno}>
+                        <Text style={styles.labelInput}>Unidad de medida</Text>
+                        <View
+                          testID={`selector-unidad-${ins.insumoId}`}
+                          style={styles.selectorUnidad}
+                        >
+                          {UNIDADES.map((unid) => {
+                            const unidLower = unid.toLowerCase();
+                            const activa = ins.unidad?.toLowerCase() === unidLower;
+                            return (
+                              <TouchableOpacity
+                                key={unid}
+                                testID={`unidad-chip-${ins.insumoId}-${unidLower}`}
+                                onPress={() =>
+                                  cambiarInsumo(ins.insumoId, { unidad: unidLower })
+                                }
+                                style={[
+                                  styles.chipUnidad,
+                                  activa && styles.chipUnidadActivo,
+                                ]}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: !!activa }}
+                                accessibilityLabel={`Unidad ${unidLower}`}
+                              >
+                                <Text
                                   style={[
-                                    styles.chipUnidad,
-                                    activa && styles.chipUnidadActivo,
+                                    styles.textoChipUnidad,
+                                    activa && styles.textoChipUnidadActivo,
                                   ]}
-                                  accessibilityRole="button"
-                                  accessibilityState={{ selected: !!activa }}
-                                  accessibilityLabel={`Unidad ${unidLower}`}
                                 >
-                                  <Text
-                                    style={[
-                                      styles.textoChipUnidad,
-                                      activa && styles.textoChipUnidadActivo,
-                                    ]}
-                                  >
-                                    {unidLower}
-                                  </Text>
-                                </TouchableOpacity>
-                              );
-                            })}
-                          </View>
+                                  {unidLower}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
                         </View>
                       </View>
 
@@ -921,7 +1646,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                         <Text style={styles.labelInput}>Zonas o áreas tratadas (*)</Text>
                         <TextInput
                           testID={`input-zonas-${ins.insumoId}`}
-                          style={styles.inputTexto}
+                          style={[
+                            styles.inputTexto,
+                            errorCampo(`insumos.${ins.insumoId}.zonas`) ? styles.inputConError : null,
+                          ]}
                           value={ins.zonas}
                           onChangeText={(t) =>
                             cambiarInsumo(ins.insumoId, { zonas: t })
@@ -929,20 +1657,24 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                           placeholder="Ej. Almacén 1, perímetro y garita principal"
                           placeholderTextColor={TOKENS.placeholder}
                         />
+                        {errorCampo(`insumos.${ins.insumoId}.zonas`) ? (
+                          <Text style={styles.textoErrorInline}>
+                            {errorCampo(`insumos.${ins.insumoId}.zonas`)}
+                          </Text>
+                        ) : null}
                       </View>
                     </View>
                   ) : null}
                 </View>
               );
             })}
-            {erroresBloque.insumos ? (
-              <Text style={styles.textoErrorCampo}>{erroresBloque.insumos}</Text>
-            ) : null}
-          </SeccionPlegable>
+          </View>
+        );
 
-          {/* Bloque 4: Métodos de Aplicación */}
-          <SeccionPlegable titulo="4. Métodos de aplicación (*)" {...bloqueProps('metodos')}>
-            <View style={styles.contenedorChips}>
+      case 'metodos':
+        return (
+          <View style={styles.pasoCuerpo}>
+            <View style={[styles.contenedorChips, errorCampo('metodos') ? styles.grupoConError : null]}>
               {METODOS_APLICACION.map((metodo) => {
                 const activo = formulario.metodos.includes(metodo);
                 return (
@@ -955,76 +1687,48 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     accessibilityState={{ selected: activo }}
                     accessibilityLabel={metodo}
                   >
-                    <Text
-                      style={[
-                        styles.textoChipMetodo,
-                        activo && styles.textoChipMetodoActivo,
-                      ]}
-                    >
-                      {activo ? '✓ ' : '+ '}
-                      {metodo}
-                    </Text>
+                    <View style={estiloFilaIcono}>
+                      <Icono nombre={activo ? 'confirmar' : 'mas'} tamano="sm" color={activo ? TOKENS.marca : TOKENS.ink} />
+                      <Text
+                        style={[
+                          styles.textoChipMetodo,
+                          activo && styles.textoChipMetodoActivo,
+                        ]}
+                      >
+                        {metodo}
+                      </Text>
+                    </View>
                   </TouchableOpacity>
                 );
               })}
             </View>
-            {erroresBloque.metodos ? (
-              <Text style={styles.textoErrorCampo}>{erroresBloque.metodos}</Text>
+
+            {tieneDetalleServicio(formulario.tipoServicio) ? (
+              <View testID="seccion-detalle-servicio" style={styles.seccionDetalleServicio}>
+                <Text style={styles.tituloSeccionDetalle} accessibilityRole="header">
+                  Detalle del servicio
+                </Text>
+                <DetalleServicioPaso
+                  tipoServicio={formulario.tipoServicio}
+                  detalle={formulario.detalleServicio}
+                  onCambio={(d) => cambiar('detalleServicio', d)}
+                  errorCampo={errorCampo}
+                />
+              </View>
             ) : null}
-          </SeccionPlegable>
+          </View>
+        );
 
-          {/* Bloque 5: Condiciones Ambientales */}
-          <SeccionPlegable titulo="5. Condiciones ambientales (*)" {...bloqueProps('condiciones')}>
-            <View style={styles.filaTripleInput}>
-              <View style={styles.campoTercio}>
-                <Text style={styles.labelInput}>Temp. (°C)</Text>
-                <TextInput
-                  testID="input-temperatura"
-                  style={styles.inputTexto}
-                  value={formulario.temperatura}
-                  onChangeText={(t) => cambiar('temperatura', t)}
-                  placeholder="Ej. 22"
-                  keyboardType="numeric"
-                  placeholderTextColor={TOKENS.placeholder}
-                />
-              </View>
-
-              <View style={styles.campoTercio}>
-                <Text style={styles.labelInput}>Humedad (%)</Text>
-                <TextInput
-                  testID="input-humedad"
-                  style={styles.inputTexto}
-                  value={formulario.humedad}
-                  onChangeText={(t) => cambiar('humedad', t)}
-                  placeholder="Ej. 65"
-                  keyboardType="numeric"
-                  placeholderTextColor={TOKENS.placeholder}
-                />
-              </View>
-
-              <View style={styles.campoTercio}>
-                <Text style={styles.labelInput}>Viento (km/h)</Text>
-                <TextInput
-                  testID="input-viento"
-                  style={styles.inputTexto}
-                  value={formulario.viento}
-                  onChangeText={(t) => cambiar('viento', t)}
-                  placeholder="Ej. 10"
-                  keyboardType="numeric"
-                  placeholderTextColor={TOKENS.placeholder}
-                />
-              </View>
-            </View>
-            {erroresBloque.condiciones ? (
-              <Text style={styles.textoErrorCampo}>{erroresBloque.condiciones}</Text>
-            ) : null}
-          </SeccionPlegable>
-
-          {/* Bloque 6: Diagnóstico y Hallazgos */}
-          <SeccionPlegable titulo="6. Diagnóstico y hallazgos (*)" {...bloqueProps('diagnostico')}>
-
+      case 'diagnostico':
+        return (
+          <View style={styles.pasoCuerpo}>
             <Text style={styles.labelInput}>Estado general del establecimiento (*)</Text>
-            <View style={styles.filaBotonesSeleccion}>
+            <View
+              style={[
+                styles.filaBotonesSeleccion,
+                errorCampo('diagnostico.estadoGeneral') ? styles.grupoConError : null,
+              ]}
+            >
               {ESTADOS_GENERALES.map((est) => (
                 <TouchableOpacity
                   key={est}
@@ -1049,9 +1753,17 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 </TouchableOpacity>
               ))}
             </View>
+            {errorCampo('diagnostico.estadoGeneral') ? (
+              <Text style={styles.textoErrorInline}>{errorCampo('diagnostico.estadoGeneral')}</Text>
+            ) : null}
 
             <Text style={styles.labelInput}>Nivel de infestación (*)</Text>
-            <View style={styles.filaBotonesSeleccion}>
+            <View
+              style={[
+                styles.filaBotonesSeleccion,
+                errorCampo('diagnostico.nivelInfestacion') ? styles.grupoConError : null,
+              ]}
+            >
               {NIVELES_INFESTACION.map((niv) => (
                 <TouchableOpacity
                   key={niv}
@@ -1076,33 +1788,24 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 </TouchableOpacity>
               ))}
             </View>
+            {errorCampo('diagnostico.nivelInfestacion') ? (
+              <Text style={styles.textoErrorInline}>{errorCampo('diagnostico.nivelInfestacion')}</Text>
+            ) : null}
 
-            <Text style={styles.labelInput}>Hallazgos observados</Text>
-            <View style={styles.contenedorChips}>
-              {CATALOGOS_CAMPO_DEFECTO.hallazgos.map((h) => {
-                const activo = formulario.hallazgos.includes(h);
-                return (
-                  <TouchableOpacity
-                    key={h}
-                    onPress={() => toggleItemCatalogo('hallazgos', h)}
-                    style={[styles.chipTexto, activo && styles.chipTextoActivo]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: activo }}
-                    accessibilityLabel={h}
-                  >
-                    <Text
-                      style={[
-                        styles.textoChipTexto,
-                        activo && styles.textoChipTextoActivo,
-                      ]}
-                    >
-                      {activo ? '✓ ' : '+ '}
-                      {h}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            <SelectorCatalogoTexto
+              titulo="Hallazgos observados"
+              clave="hallazgos"
+              opciones={opcionesCatalogo.hallazgos}
+              marcados={formulario.hallazgos}
+              onAlternar={(t) => toggleItemCatalogo('hallazgos', t)}
+            />
+            <SelectorCatalogoTexto
+              titulo="Acciones correctivas"
+              clave="acciones"
+              opciones={opcionesCatalogo.acciones}
+              marcados={formulario.acciones}
+              onAlternar={(t) => toggleItemCatalogo('acciones', t)}
+            />
 
             <Text style={styles.labelInput}>Detalle de hallazgos y acciones</Text>
             <TextInput
@@ -1127,19 +1830,162 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               multiline
               numberOfLines={2}
             />
-            {erroresBloque.diagnostico ? (
-              <Text style={styles.textoErrorCampo}>{erroresBloque.diagnostico}</Text>
-            ) : null}
-          </SeccionPlegable>
 
-          {/* Bloque 7: Conformidad del Cliente y Firma */}
-          <SeccionPlegable titulo="7. Conformidad del cliente y firma (*)" {...bloqueProps('conformidad')}>
+            <SelectorCatalogoTexto
+              titulo="Observaciones frecuentes"
+              clave="observaciones"
+              opciones={opcionesCatalogo.observaciones}
+              marcados={formulario.observaciones}
+              onAlternar={(t) => toggleItemCatalogo('observaciones', t)}
+            />
+            <SelectorCatalogoTexto
+              titulo="Recomendaciones"
+              clave="recomendaciones"
+              opciones={opcionesCatalogo.recomendaciones}
+              marcados={formulario.recomendaciones}
+              onAlternar={(t) => toggleItemCatalogo('recomendaciones', t)}
+            />
+
+            {renderCondiciones()}
+          </View>
+        );
+
+      case 'drt_cebo_visita':
+        return (
+          <PasoCeboVisitaDrt
+            cebo={drtUi.drtLocal.ceboVisita}
+            bloqueada={estaBloqueada}
+            errorDe={errorDrtDe}
+            onCambiar={drtUi.cambiarCeboVisita}
+          />
+        );
+
+      case 'drt_resultados':
+        return (
+          <PasoResultadosDrt
+            calculados={resultadosCalculados}
+            valores={
+              Object.fromEntries(
+                (['cebosInstalados', 'cebosConsumidos', 'cebosRepuestos', 'trampasInstaladas', 'trampasActivadas'] as CampoResultado[]).map(
+                  (c) => [c, actaSincronizada[c]],
+                ),
+              ) as Partial<Record<CampoResultado, number>>
+            }
+            manuales={drtUi.drtLocal.resultadosManual}
+            tipoTrampa={actaSincronizada.tipoTrampa}
+            roedoresDetectados={actaSincronizada.roedoresDetectados}
+            bloqueada={estaBloqueada}
+            errorDe={errorDrtDe}
+            onEditar={drtUi.editarResultado}
+            onVolverAlCalculo={drtUi.volverAlCalculo}
+            onCambiarTipoTrampa={(tt) => actualizarCampoActa((p) => ({ ...p, tipoTrampa: tt }))}
+            onToggleEspecie={toggleEspecieRoedor}
+          />
+        );
+
+      case 'drt_estaciones':
+        return (
+          <RecorridoEstaciones
+            primeraVisita={!!actaSincronizada.primeraVisita}
+            estaciones={actaSincronizada.planillaEstaciones}
+            bloqueada={estaBloqueada}
+            estacionSeleccionada={estacionesUi.estacionSeleccionada}
+            vecinas={estacionesUi.vecinas}
+            faltantesPorEstacion={estacionesUi.faltantesPorEstacion}
+            mensajesEstacionActiva={estacionesUi.mensajesEstacionActiva}
+            mapa={
+              depsMapa
+                ? {
+                    planos: mapaMurino.planos,
+                    datos: mapaMurino.datos,
+                    cargandoDatos: mapaMurino.cargandoDatos,
+                    errorPlano: mapaMurino.error,
+                    onCargarDatos: mapaMurino.cargarDatos,
+                    onCrearPlano: mapaMurino.crearPlano,
+                    onUbicar: estacionesUi.ubicarEstacionEnPlano,
+                    onCrearEstacion: estacionesUi.crearEstacionEnMapa,
+                    onVincular: estacionesUi.vincularEstacionesDelPlano,
+                  }
+                : undefined
+            }
+            accionesEstacion={estacionesUi.accionesEstacion}
+            ceboVisita={{
+              resumen: resumenCebo(drtUi.drtLocal.ceboVisita, (t) => LABELS_CEBO[t]),
+              propias: drtUi.drtLocal.ceboPropio,
+              coincide: (e) => estacionCoincideConCebo(e, drtUi.drtLocal.ceboVisita),
+              onMarcarPropio: drtUi.marcarCeboPropio,
+              onUsarVisita: drtUi.usarCeboVisita,
+            }}
+            onSeleccionarEstacion={estacionesUi.elegirEstacion}
+            onDeseleccionarEstacion={estacionesUi.deseleccionarEstacion}
+            onContinuar={() => irAlPaso(pasoActualNumero + 1)}
+            onAgregarEstacion={() => estacionesUi.agregarEstaciones(1, { estadoFisico: 'BUENAS_CONDICIONES' })}
+            onRetirarEstacion={estacionesUi.retirarEstacion}
+          />
+        );
+
+      case 'fotos':
+        return (
+          <View style={styles.pasoCuerpo}>
+            <GaleriaEvidenciasFotos
+              inspectionId={formulario.servicioId}
+              fotos={formulario.fotos ?? []}
+              actorId={usuario?.id}
+              archivosRepo={repoArchivos}
+              capturador={capturadorFotos}
+              sedeNombre={formulario.proyectoNombre}
+              tipoServicioNombre={NOMBRES_TIPO_SERVICIO[formulario.tipoServicio] ?? formulario.tipoServicio}
+              soloLectura={finalizado || !formulario.servicioId.trim()}
+              onFotosChange={(fotosActualizadas) => cambiar('fotos', fotosActualizadas)}
+            />
+          </View>
+        );
+
+      case 'conformidad':
+        return (
+          <View style={styles.pasoCuerpo}>
+            {formulario.requiereCertificado ? (
+              <View testID="certificado-entregado" style={styles.campoLleno}>
+                <Text style={styles.labelInput}>¿Se entregó el certificado? (*)</Text>
+                <View
+                  style={[
+                    styles.filaBotonesSeleccion,
+                    errorCampo('conformidad.certificadoEntregado') ? styles.grupoConError : null,
+                  ]}
+                >
+                  {([true, false] as const).map((valor) => {
+                    const etiqueta = valor ? 'Sí' : 'No';
+                    const activo = formulario.certificadoEntregado === valor;
+                    return (
+                      <TouchableOpacity
+                        key={etiqueta}
+                        testID={`certificado-entregado-${valor ? 'si' : 'no'}`}
+                        onPress={() => cambiar('certificadoEntregado', valor)}
+                        style={[styles.botonOpcion, activo && styles.botonOpcionActivo]}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: activo }}
+                        accessibilityLabel={`Certificado entregado: ${etiqueta}`}
+                      >
+                        <Text style={[styles.textoBotonOpcion, activo && styles.textoBotonOpcionActivo]}>{etiqueta}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                {errorCampo('conformidad.certificadoEntregado') ? (
+                  <Text style={styles.textoErrorInline}>{errorCampo('conformidad.certificadoEntregado')}</Text>
+                ) : null}
+              </View>
+            ) : null}
 
             <TouchableOpacity
               testID="toggle-responsable-no-disponible"
-              onPress={() =>
-                cambiar('responsableNoDisponible', !formulario.responsableNoDisponible)
-              }
+              onPress={() => {
+                const proximo = !formulario.responsableNoDisponible;
+                cambiar('responsableNoDisponible', proximo);
+                if (proximo && esDrtRef.current) {
+                  void limpiarArchivoFirmaDrt();
+                }
+              }}
               style={[
                 styles.itemDisponibilidad,
                 formulario.responsableNoDisponible && styles.itemDisponibilidadActivo,
@@ -1148,9 +1994,13 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               accessibilityState={{ checked: formulario.responsableNoDisponible }}
               accessibilityLabel="El responsable del cliente no estuvo disponible"
             >
-              <Text style={styles.textoCheckboxDisponibilidad}>
-                {formulario.responsableNoDisponible ? '☑' : '☐'}
-              </Text>
+              <View style={styles.checkboxDisponibilidad}>
+                <Icono
+                  nombre={formulario.responsableNoDisponible ? 'casillaMarcada' : 'casilla'}
+                  tamano="lg"
+                  color={formulario.responsableNoDisponible ? TOKENS.marca : TOKENS.inkSoft}
+                />
+              </View>
               <Text style={styles.textoDisponibilidad}>
                 El responsable del cliente no estuvo disponible durante el servicio
               </Text>
@@ -1163,42 +2013,91 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     <Text style={styles.labelInput}>Nombre del contacto (*)</Text>
                     <TextInput
                       testID="input-firmante-nombre"
-                      style={styles.inputTexto}
+                      style={[
+                        styles.inputTexto,
+                        errorCampo('conformidad.firmanteNombre') ? styles.inputConError : null,
+                      ]}
                       value={formulario.firmanteNombre}
                       onChangeText={(t) => cambiar('firmanteNombre', t)}
                       placeholder="Nombre"
                       placeholderTextColor={TOKENS.placeholder}
                     />
+                    {errorCampo('conformidad.firmanteNombre') ? (
+                      <Text style={styles.textoErrorInline}>
+                        {errorCampo('conformidad.firmanteNombre')}
+                      </Text>
+                    ) : null}
                   </View>
 
                   <View style={styles.campoMitad}>
                     <Text style={styles.labelInput}>Cargo del contacto (*)</Text>
                     <TextInput
                       testID="input-firmante-cargo"
-                      style={styles.inputTexto}
+                      style={[
+                        styles.inputTexto,
+                        errorCampo('conformidad.firmanteCargo') ? styles.inputConError : null,
+                      ]}
                       value={formulario.firmanteCargo}
                       onChangeText={(t) => cambiar('firmanteCargo', t)}
                       placeholder="Ej. Jefe de Planta"
                       placeholderTextColor={TOKENS.placeholder}
                     />
+                    {errorCampo('conformidad.firmanteCargo') ? (
+                      <Text style={styles.textoErrorInline}>
+                        {errorCampo('conformidad.firmanteCargo')}
+                      </Text>
+                    ) : null}
                   </View>
                 </View>
 
-                <View style={styles.cajaFirma}>
+                <View
+                  style={[
+                    styles.cajaFirma,
+                    errorCampo('conformidad.firma') ? styles.grupoConError : null,
+                  ]}
+                >
                   {formulario.firma ? (
                     <View style={styles.estadoFirmaRegistrada}>
-                      <Text style={styles.textoFirmaRegistrada}>
-                        ✓ Firma registrada de {formulario.firmanteNombre}
-                      </Text>
-                      <TouchableOpacity
-                        testID="boton-borrar-firma"
-                        onPress={confirmarBorrarFirma}
-                        style={styles.botonLimpiarFirma}
-                        accessibilityRole="button"
-                        accessibilityLabel="Borrar firma del cliente"
-                      >
-                        <Text style={styles.textoLimpiarFirma}>Borrar firma</Text>
-                      </TouchableOpacity>
+                      <View style={styles.marcoFirmaPreview}>
+                        <Image
+                          testID="preview-firma-cliente"
+                          source={{ uri: formulario.firma }}
+                          style={styles.imagenFirmaPreview}
+                          resizeMode="contain"
+                          accessibilityLabel={`Vista previa de la firma de ${formulario.firmanteNombre}`}
+                        />
+                        <View style={styles.lineaGuiaFirma} />
+                        <Text style={styles.pieFirmaPreview} numberOfLines={1}>
+                          {formulario.firmanteNombre}
+                          {formulario.firmanteCargo ? ` · ${formulario.firmanteCargo}` : ''}
+                        </Text>
+                      </View>
+                      <View style={[estiloFilaIcono, styles.filaFirmaRegistrada]}>
+                        <Icono nombre="confirmar" tamano="sm" color={TOKENS.verde} />
+                        <Text style={[styles.textoFirmaRegistrada, styles.textoFirmaRegistradaFlex]}>
+                          Firma registrada de {formulario.firmanteNombre}
+                        </Text>
+                      </View>
+                      <View style={styles.filaAccionesFirma}>
+                        <TouchableOpacity
+                          testID="boton-volver-a-firmar"
+                          onPress={firmarConformidad}
+                          style={styles.botonRehacerFirma}
+                          accessibilityRole="button"
+                          accessibilityLabel="Volver a capturar la firma del cliente"
+                        >
+                          <Text style={styles.textoRehacerFirma}>Volver a firmar</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          testID="boton-borrar-firma"
+                          onPress={confirmarBorrarFirma}
+                          style={styles.botonLimpiarFirma}
+                          accessibilityRole="button"
+                          accessibilityLabel="Borrar firma del cliente"
+                        >
+                          <Text style={styles.textoLimpiarFirma}>Borrar firma</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   ) : (
                     <Button
@@ -1208,6 +2107,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                       variante="secundario"
                     />
                   )}
+                  {errorCampo('conformidad.firma') ? (
+                    <Text style={styles.textoErrorInline}>{errorCampo('conformidad.firma')}</Text>
+                  ) : null}
                 </View>
               </View>
             ) : (
@@ -1217,91 +2119,218 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 </Text>
               </View>
             )}
-            {erroresBloque.conformidad ? (
-              <Text style={styles.textoErrorCampo}>{erroresBloque.conformidad}</Text>
-            ) : null}
-          </SeccionPlegable>
 
-          {/* Bloque 8: Certificado de Saneamiento (si aplica) */}
-          {formulario.requiereCertificado ? (
-            <SeccionPlegable titulo="8. Certificado de saneamiento (*)" {...bloqueProps('certificado')}>
+            <FirmasPersonal
+              tecnico={tecnicoResponsableDe(formulario)}
+              firmaTecnico={formulario.firmaTecnico}
+              hayFirmaGuardada={esFirmaDataUriValida(preferencias.firmaDataUri)}
+              supervisor={supervisorDe(formulario)}
+              firmaSupervisor={formulario.firmaSupervisor}
+              errorTecnico={errorCampo('conformidad.firmaTecnico')}
+              errorSupervisor={errorCampo('conformidad.firmaSupervisor')}
+              bloqueado={estaBloqueada}
+              onCapturarTecnico={() => setFirmaInternaObjetivo('tecnico')}
+              onUsarFirmaGuardada={usarFirmaGuardada}
+              onBorrarTecnico={() => cambiar('firmaTecnico', null)}
+              onCapturarSupervisor={() => setFirmaInternaObjetivo('supervisor')}
+              onBorrarSupervisor={() => cambiar('firmaSupervisor', null)}
+            />
+          </View>
+        );
 
-              <View style={styles.campoLleno}>
-                <Text style={styles.labelInput}>Número de certificado (*)</Text>
-                <TextInput
-                  testID="input-certificado-numero"
-                  style={styles.inputTexto}
-                  value={formulario.certificadoNumero || ''}
-                  onChangeText={(t) => cambiar('certificadoNumero', t)}
-                  placeholder="Ej. CERT-2026-001"
-                  placeholderTextColor={TOKENS.placeholder}
-                />
-              </View>
-
-              <SelectorFecha
-                testID="input-certificado-emision"
-                label="Fecha de emisión (*)"
-                valor={formulario.certificadoEmision}
-                onCambio={(f) => cambiar('certificadoEmision', f)}
+      case 'certificado':
+        return (
+          <View style={styles.pasoCuerpo}>
+            <View style={styles.campoLleno}>
+              <Text style={styles.labelInput}>Número de certificado (*)</Text>
+              <TextInput
+                testID="input-certificado-numero"
+                style={[
+                  styles.inputTexto,
+                  errorCampo('certificado.numero') ? styles.inputConError : null,
+                ]}
+                value={formulario.certificadoNumero || ''}
+                onChangeText={(t) => cambiar('certificadoNumero', t)}
+                placeholder="Ej. CERT-2026-001"
+                placeholderTextColor={TOKENS.placeholder}
               />
-              <SelectorFecha
-                testID="input-certificado-vencimiento"
-                label="Fecha de vencimiento (*)"
-                valor={formulario.certificadoVencimiento}
-                onCambio={(f) => cambiar('certificadoVencimiento', f)}
-              />
-              {erroresBloque.certificado ? (
-                <Text style={styles.textoErrorCampo}>{erroresBloque.certificado}</Text>
+              {errorCampo('certificado.numero') ? (
+                <Text style={styles.textoErrorInline}>{errorCampo('certificado.numero')}</Text>
               ) : null}
-            </SeccionPlegable>
-          ) : null}
+            </View>
 
-          {/* Botón de acceso a Planilla DRT si corresponde */}
-          {formulario.tipoServicio === 'DRT' && onAbrirPlanillaDrt ? (
-            <View style={styles.bloquePlanillaDrt}>
+            <SelectorFecha
+              testID="input-certificado-emision"
+              label="Fecha de emisión (*)"
+              valor={formulario.certificadoEmision}
+              error={errorCampo('certificado.emision')}
+              onCambio={(f) => cambiar('certificadoEmision', f)}
+            />
+            <SelectorFecha
+              testID="input-certificado-vencimiento"
+              label="Fecha de vencimiento (*)"
+              valor={formulario.certificadoVencimiento}
+              error={errorCampo('certificado.vencimiento')}
+              onCambio={(f) => cambiar('certificadoVencimiento', f)}
+            />
+          </View>
+        );
+    }
+  };
+
+  return (
+    <View style={styles.safeArea}>
+      <StatusBar style="light" />
+      {/* Cabecera Principal */}
+      <ScreenHeader
+        testID="cabecera-formulario"
+        titulo={formulario.clienteRazon || 'Servicio'}
+        subtitulo={[formulario.proyectoNombre, formulario.servicioEtiqueta].filter(Boolean).join(' · ')}
+        onVolver={handleVolver}
+        derecha={<StatusBadge tono="neutro" texto="Borrador" />}
+      />
+
+      <BarraSincronizacion />
+
+      <KeyboardAvoidingView style={styles.flex1} behavior="padding">
+        <ProgresoPasos
+          pasoActual={pasoActualNumero}
+          pasos={resumenPasos}
+          intentoFinalizar={intentoCierre}
+          listaAbierta={listaPasosAbierta}
+          tituloLista="Pasos del formulario"
+          accionSecundaria={
+            formulario.tipoServicio === 'DRT' && onAbrirPlanillaDrt ? (
               <Button
                 testID="boton-abrir-planilla-drt"
                 titulo="Abrir planilla de estaciones DRT"
-                onPress={handleAbrirPlanillaDrt}
+                onPress={async () => {
+                  setListaPasosAbierta(false);
+                  await handleAbrirPlanillaDrt();
+                }}
                 variante="secundario"
               />
+            ) : undefined
+          }
+          onAbrirLista={() => setListaPasosAbierta(true)}
+          onCerrarLista={() => setListaPasosAbierta(false)}
+          onIrAlPaso={irAlPaso}
+        />
+
+        {pasoActivo.clave === 'drt_estaciones' ? (
+          // El recorrido ocupa el alto que queda entre la barra de pasos y la barra Anterior/Siguiente, sin
+          // ScrollView: los gestos del plano no compiten con el desplazamiento del formulario.
+          <View testID="paso-recorrido" style={styles.flex1}>
+            {/* Los avisos de datos faltantes no deben quitarle el espacio al plano: se desplazan en su propia caja. */}
+            <ScrollView style={styles.avisosRecorrido}>
+          {errorValidacion ? (
+            <AlertBanner
+              mensaje={errorValidacion}
+              tipo="error"
+              onCerrar={() => setErrorValidacion(null)}
+              style={styles.alerta}
+            />
+          ) : null}
+
+          {errorPasoActual ? (
+            <View testID={`error-bloque-${pasoActivo.clave}`} style={styles.cajaErrorPaso}>
+              <Text style={styles.textoErrorCampo}>{errorPasoActual}</Text>
             </View>
           ) : null}
 
-          {/* Botones de Acción */}
-          <View style={styles.accionesFinales}>
-            <Button
-              testID="boton-guardar-borrador"
-              titulo={guardando ? 'Guardando...' : 'Guardar borrador'}
-              onPress={handleGuardarBorrador}
-              cargando={guardando}
-              variante="secundario"
-              style={styles.botonAccion}
-            />
+          {faltantesDrtPasoActual.length > 0 ? (
+            <View testID={`faltantes-paso-${pasoActivo.clave}`} style={styles.cajaErrorPaso}>
+              {faltantesDrtPasoActual.map((f) => (
+                <Text key={`${f.campo}-${f.mensaje}`} style={styles.textoErrorCampo}>
+                  • {f.etiqueta}: {f.mensaje}
+                </Text>
+              ))}
+            </View>
+          ) : null}
 
-            <Button
-              testID="boton-cerrar-inspeccion"
-              titulo="Finalizar servicio"
-              onPress={handleCerrarInspeccion}
-              deshabilitado={guardando}
-              variante="primario"
-              style={styles.botonAccion}
-            />
+            </ScrollView>
+            {renderCuerpoPaso()}
           </View>
-        </ScrollView>
+        ) : (
+          <ScrollView
+            ref={scrollRef}
+            style={styles.scroll}
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            {errorValidacion ? (
+              <AlertBanner
+                mensaje={errorValidacion}
+                tipo="error"
+                onCerrar={() => setErrorValidacion(null)}
+                style={styles.alerta}
+              />
+            ) : null}
 
-        <FirmaPadModal
-          visible={modalFirmaVisible}
-          firmanteNombre={formulario.firmanteNombre}
-          firmanteCargo={formulario.firmanteCargo}
-          onCancelar={() => setModalFirmaVisible(false)}
-          onConfirmar={(firmaDataUri) => {
-            cambiar('firma', firmaDataUri);
-            setModalFirmaVisible(false);
-          }}
+            {errorPasoActual ? (
+              <View testID={`error-bloque-${pasoActivo.clave}`} style={styles.cajaErrorPaso}>
+                <Text style={styles.textoErrorCampo}>{errorPasoActual}</Text>
+              </View>
+            ) : null}
+
+            {faltantesDrtPasoActual.length > 0 ? (
+              <View testID={`faltantes-paso-${pasoActivo.clave}`} style={styles.cajaErrorPaso}>
+                {faltantesDrtPasoActual.map((f) => (
+                  <Text key={`${f.campo}-${f.mensaje}`} style={styles.textoErrorCampo}>
+                    • {f.etiqueta}: {f.mensaje}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+
+            {renderCuerpoPaso()}
+          </ScrollView>
+        )}
+
+        {/* Barra de acciones fija inferior ergonómica de campo */}
+        <BarraPasos
+          pasoActual={pasoActualNumero}
+          totalPasos={totalPasos}
+          onAnterior={() => irAlPaso(pasoActualNumero - 1)}
+          onSiguiente={() => irAlPaso(pasoActualNumero + 1)}
+          onFinalizar={handleCerrarInspeccion}
+          onGuardarBorrador={handleGuardarBorrador}
+          testIdFinalizar="boton-cerrar-inspeccion"
+          tituloFinalizar="Finalizar servicio"
+          guardandoBorrador={guardandoBorrador}
+          finalizando={finalizando}
+          deshabilitado={finalizado}
+          mensajeGuardado={mensajeGuardado}
+          totalFaltantes={totalFaltantesEnVivo}
+          etiquetaIrAFaltante={etiquetaIrAFaltante}
+          onIrAlSiguienteFaltante={irAlSiguientePasoConError}
         />
       </KeyboardAvoidingView>
-    </SafeAreaView>
+
+      <FirmaPadModal
+        visible={modalFirmaVisible}
+        firmanteNombre={formulario.firmanteNombre}
+        firmanteCargo={formulario.firmanteCargo}
+        onCancelar={() => setModalFirmaVisible(false)}
+        onConfirmar={(firmaDataUri) => {
+          void handleConfirmarFirma(firmaDataUri);
+        }}
+      />
+      <FirmaPadModal
+        visible={firmaInternaObjetivo !== null}
+        titulo={
+          firmaInternaObjetivo === 'supervisor' ? 'Firma del supervisor de campo' : 'Firma del técnico responsable'
+        }
+        firmanteNombre={
+          (firmaInternaObjetivo === 'supervisor' ? supervisorDe(formulario) : tecnicoResponsableDe(formulario))?.nombre
+        }
+        firmanteCargo={
+          (firmaInternaObjetivo === 'supervisor' ? supervisorDe(formulario) : tecnicoResponsableDe(formulario))?.cargo
+        }
+        onCancelar={() => setFirmaInternaObjetivo(null)}
+        onConfirmar={handleConfirmarFirmaInterna}
+      />
+    </View>
   );
 };
 
@@ -1314,53 +2343,138 @@ const styles = StyleSheet.create({
   flex1: {
     flex: 1,
   },
-  cabecera: {
-    backgroundColor: TOKENS.panelRaised,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: TOKENS.rule,
-  },
-  botonRetroceso: {
-    minHeight: TOKENS.toque,
-    justifyContent: 'center',
-    paddingRight: 12,
-  },
-  textoBotonRetroceso: {
-    fontSize: TOKENS.fs.cuerpo,
-    color: TOKENS.marca,
-    fontWeight: '700',
-  },
-  infoCabecera: {
-    flex: 1,
-  },
-  tituloCabecera: {
-    fontSize: TOKENS.fs.destacado,
-    fontWeight: '800',
-    color: TOKENS.ink,
-  },
-  subtituloCabecera: {
-    fontSize: TOKENS.fs.etiqueta,
-    color: TOKENS.inkFaint,
-  },
-  badgeEstado: {
-    backgroundColor: TOKENS.amarilloInk,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: TOKENS.radius,
-    borderWidth: 1,
-    borderColor: TOKENS.amarillo,
-  },
-  textoBadgeEstado: {
-    fontSize: TOKENS.fs.nota,
-    fontWeight: '800',
-    color: TOKENS.amarillo,
+  avisosRecorrido: {
+    flexGrow: 0,
+    maxHeight: 96,
   },
   alerta: {
-    marginHorizontal: 16,
-    marginTop: 8,
+    marginBottom: TOKENS.esp.sm,
+  },
+  pasoCuerpo: {
+    gap: TOKENS.esp.xs,
+  },
+  ayudaInsumo: {
+    ...fuente('400'),
+    fontSize: TOKENS.fs.cuerpo,
+    color: TOKENS.inkSoft,
+    marginTop: TOKENS.esp.xs,
+  },
+  cajaErrorPaso: {
+    backgroundColor: TOKENS.rojoInk,
+    borderWidth: 1,
+    borderColor: TOKENS.rojo,
+    borderRadius: TOKENS.radius,
+    padding: TOKENS.esp.sm,
+    marginBottom: TOKENS.esp.sm,
+  },
+  seccionDetalleServicio: {
+    marginTop: TOKENS.esp.lg,
+    paddingTop: TOKENS.esp.md,
+    borderTopWidth: 1,
+    borderTopColor: TOKENS.ruleStrong,
+    gap: TOKENS.esp.md,
+  },
+  tituloSeccionDetalle: {
+    fontSize: TOKENS.fs.destacado,
+    ...fuente('800'),
+    color: TOKENS.ink,
+  },
+  grupoConError: {
+    borderColor: TOKENS.rojo,
+    borderWidth: 1.5,
+    borderRadius: TOKENS.radius,
+    padding: TOKENS.esp.xs,
+    backgroundColor: TOKENS.rojoInk,
+  },
+  textoErrorInline: {
+    fontSize: TOKENS.fs.etiqueta,
+    ...fuente('700'),
+    color: TOKENS.rojo,
+    marginTop: 4,
+  },
+  marcoFirmaPreview: {
+    width: '100%',
+    backgroundColor: TOKENS.sobreColor,
+    borderWidth: 1.5,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radius,
+    padding: 8,
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  imagenFirmaPreview: {
+    width: '100%',
+    height: 120,
+  },
+  lineaGuiaFirma: {
+    width: '90%',
+    height: 1,
+    backgroundColor: TOKENS.ruleStrong,
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  pieFirmaPreview: {
+    fontSize: TOKENS.fs.nota,
+    ...fuente('700'),
+    color: TOKENS.inkSoft,
+  },
+  filaAccionesFirma: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+    marginTop: 4,
+  },
+  botonRehacerFirma: {
+    flex: 1,
+    minHeight: TOKENS.toque,
+    borderRadius: TOKENS.radiusSm,
+    borderWidth: 1.5,
+    borderColor: TOKENS.marca,
+    backgroundColor: TOKENS.panel,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  textoRehacerFirma: {
+    fontSize: TOKENS.fs.etiqueta,
+    ...fuente('800'),
+    color: TOKENS.marca,
+  },
+  barraSegura: {
+    backgroundColor: TOKENS.panelRaised,
+    borderTopWidth: 1,
+    borderColor: TOKENS.ruleStrong,
+  },
+  barraAccionesFija: {
+    padding: TOKENS.esp.md,
+    flexDirection: 'column',
+    gap: TOKENS.esp.xs,
+  },
+  filaNavegacion: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    gap: TOKENS.esp.sm,
+  },
+  botonBarra: {
+    flex: 1,
+    minHeight: TOKENS.toquePrincipal,
+    height: TOKENS.toquePrincipal,
+  },
+  filaBorrador: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: TOKENS.esp.md,
+  },
+  botonBorrador: {
+    minHeight: TOKENS.toque,
+    height: TOKENS.toque,
+  },
+  confirmacionGuardadoTexto: {
+    fontSize: TOKENS.fs.etiqueta,
+    ...fuente('700'),
+    color: TOKENS.verde,
+    flex: 1,
   },
   scroll: {
     flex: 1,
@@ -1394,13 +2508,13 @@ const styles = StyleSheet.create({
     color: TOKENS.sobreColor,
     textAlign: 'center',
     lineHeight: 24,
-    fontWeight: '800',
+    ...fuente('800'),
     fontSize: TOKENS.fs.etiqueta,
     marginRight: 8,
   },
   bloqueTitulo: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
     flex: 1,
   },
@@ -1415,12 +2529,12 @@ const styles = StyleSheet.create({
   labelFijo: {
     fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.inkFaint,
-    fontWeight: '700',
+    ...fuente('700'),
   },
   valorFijo: {
     fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.ink,
-    fontWeight: '600',
+    ...fuente('600'),
     marginBottom: 4,
   },
   filaHoras: {
@@ -1448,7 +2562,7 @@ const styles = StyleSheet.create({
   },
   labelInput: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.inkSoft,
     marginBottom: 4,
   },
@@ -1461,7 +2575,12 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: TOKENS.toque,
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.ink,
+  },
+  inputConError: {
+    borderColor: TOKENS.rojo,
+    borderWidth: 2,
   },
   inputArea: {
     minHeight: 80,
@@ -1469,7 +2588,7 @@ const styles = StyleSheet.create({
   },
   subtituloSeccion: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.inkSoft,
     marginTop: 8,
     marginBottom: 6,
@@ -1481,6 +2600,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   chipTecnico: {
+    maxWidth: '100%',
     backgroundColor: TOKENS.verdeInk,
     borderWidth: 1,
     borderColor: TOKENS.verde,
@@ -1494,9 +2614,10 @@ const styles = StyleSheet.create({
   },
   textoChipTecnico: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.verde,
     paddingRight: 10,
+    flexShrink: 1,
   },
   botonRemoverChip: {
     minWidth: TOKENS.toque,
@@ -1507,7 +2628,7 @@ const styles = StyleSheet.create({
   },
   textoRemoverChip: {
     fontSize: TOKENS.fs.destacado,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.verde,
   },
   filaAgregarColega: {
@@ -1529,11 +2650,12 @@ const styles = StyleSheet.create({
   },
   textoBotonAgregarColega: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
   },
   indicacionBloque: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.inkSoft,
     marginBottom: 10,
   },
@@ -1565,17 +2687,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 10,
   },
-  textoCheckboxEquipo: {
-    fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
-    color: TOKENS.marca,
-  },
   infoEquipo: {
     flex: 1,
   },
   nombreEquipo: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
   },
   nombreEquipoSeleccionado: {
@@ -1583,6 +2700,7 @@ const styles = StyleSheet.create({
   },
   codigoEquipo: {
     fontSize: TOKENS.fs.nota,
+    ...fuente('400'),
     color: TOKENS.inkFaint,
   },
   tarjetaInsumo: {
@@ -1605,11 +2723,12 @@ const styles = StyleSheet.create({
   },
   nombreInsumo: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
   },
   principioInsumo: {
     fontSize: TOKENS.fs.etiqueta,
+    ...fuente('400'),
     color: TOKENS.inkFaint,
   },
   toggleInsumo: {
@@ -1629,7 +2748,7 @@ const styles = StyleSheet.create({
   },
   textoToggleInsumo: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.inkSoft,
   },
   textoToggleInsumoActivo: {
@@ -1645,12 +2764,12 @@ const styles = StyleSheet.create({
   },
   dosisRefEtiqueta: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.inkSoft,
   },
   dosisRefTexto: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
   },
   camposInsumo: {
@@ -1659,7 +2778,7 @@ const styles = StyleSheet.create({
   selectorUnidad: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 4,
+    gap: TOKENS.esp.sm,
   },
   chipUnidad: {
     backgroundColor: TOKENS.sobreColor,
@@ -1678,7 +2797,7 @@ const styles = StyleSheet.create({
   },
   textoChipUnidad: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
   },
   textoChipUnidadActivo: {
@@ -1687,7 +2806,7 @@ const styles = StyleSheet.create({
   avisoDosisModificada: {
     fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.naranja,
-    fontWeight: '600',
+    ...fuente('600'),
     marginTop: 4,
   },
   chipMetodo: {
@@ -1705,7 +2824,7 @@ const styles = StyleSheet.create({
   },
   textoChipMetodo: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
   },
   textoChipMetodoActivo: {
@@ -1734,7 +2853,7 @@ const styles = StyleSheet.create({
   },
   textoBotonOpcion: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
   },
   textoBotonOpcionActivo: {
@@ -1756,11 +2875,12 @@ const styles = StyleSheet.create({
   },
   textoChipTexto: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.ink,
   },
   textoChipTextoActivo: {
     color: TOKENS.marca,
-    fontWeight: '700',
+    ...fuente('700'),
   },
   itemDisponibilidad: {
     flexDirection: 'row',
@@ -1777,14 +2897,12 @@ const styles = StyleSheet.create({
     borderColor: TOKENS.amarillo,
     backgroundColor: TOKENS.amarilloInk,
   },
-  textoCheckboxDisponibilidad: {
-    fontSize: TOKENS.fs.titulo,
+  checkboxDisponibilidad: {
     marginRight: 8,
-    color: TOKENS.ink,
   },
   textoDisponibilidad: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
     flex: 1,
   },
@@ -1804,9 +2922,14 @@ const styles = StyleSheet.create({
   },
   textoFirmaRegistrada: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.verde,
+  },
+  filaFirmaRegistrada: {
     marginBottom: 6,
+  },
+  textoFirmaRegistradaFlex: {
+    flexShrink: 1,
   },
   botonLimpiarFirma: {
     minHeight: TOKENS.toque,
@@ -1818,7 +2941,7 @@ const styles = StyleSheet.create({
   textoLimpiarFirma: {
     fontSize: TOKENS.fs.cuerpo,
     color: TOKENS.rojo,
-    fontWeight: '700',
+    ...fuente('700'),
   },
   cajaNoDisponibleAviso: {
     backgroundColor: TOKENS.infoInk,
@@ -1830,6 +2953,7 @@ const styles = StyleSheet.create({
   },
   textoNoDisponibleAviso: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.info,
   },
   bloquePlanillaDrt: {
@@ -1846,7 +2970,7 @@ const styles = StyleSheet.create({
   textoErrorCampo: {
     fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.rojo,
-    fontWeight: '700',
+    ...fuente('700'),
     marginTop: 4,
   },
 });

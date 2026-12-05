@@ -1,11 +1,18 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   useAuthStore,
   configurarDependenciasAuth,
   TOKEN_STORAGE_KEY,
   USER_STORAGE_KEY,
 } from './use-auth-store';
-import { MemoryStorageAdapter } from '../../../shared/storage/storage-adapter';
+import {
+  MemoryStorageAdapter,
+  setDefaultStorage,
+} from '../../../shared/storage/storage-adapter';
+import {
+  SecureStoreStorageAdapter,
+  ExpoSecureStoreModuleLike,
+} from '../../../shared/storage/secure-store-adapter';
 import {
   MobileApiClient,
   CredencialesInvalidasError,
@@ -150,5 +157,77 @@ describe('useAuthStore', () => {
 
     expect(restaurado).toBe(false);
     expect(useAuthStore.getState().estado).toBe('NO_AUTENTICADO');
+  });
+
+  describe('persistencia con SecureStoreStorageAdapter vía defaultStorage', () => {
+    let datosSecureStore: Map<string, string>;
+    let mockSecureStore: ExpoSecureStoreModuleLike;
+    let fetchSpy: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      datosSecureStore = new Map<string, string>();
+      mockSecureStore = {
+        getItemAsync: vi.fn(async (key: string) => datosSecureStore.get(key) ?? null),
+        setItemAsync: vi.fn(async (key: string, value: string) => {
+          datosSecureStore.set(key, value);
+        }),
+        deleteItemAsync: vi.fn(async (key: string) => {
+          datosSecureStore.delete(key);
+        }),
+      };
+
+      fetchSpy = vi.fn();
+      setDefaultStorage(new SecureStoreStorageAdapter(mockSecureStore));
+      // Sin customStorage: el store debe resolver getDefaultStorage() (SecureStoreStorageAdapter)
+      configurarDependenciasAuth(new MobileApiClient('http://test', fetchSpy), undefined);
+    });
+
+    afterEach(() => {
+      setDefaultStorage(new MemoryStorageAdapter());
+    });
+
+    it('restaura la sesión offline desde SecureStore sin llamadas de red, incluso con token vencido', async () => {
+      // JWT con exp en el pasado (2020-01-01): offline no debe cerrar sesión para permitir llenar borradores
+      const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+      const payload = Buffer.from(JSON.stringify({ sub: mockUsuario.id, exp: 1577836800 })).toString('base64url');
+      const tokenVencido = `${header}.${payload}.firma-simulada`;
+
+      datosSecureStore.set(TOKEN_STORAGE_KEY, tokenVencido);
+      datosSecureStore.set(USER_STORAGE_KEY, JSON.stringify(mockUsuario));
+
+      const restaurado = await useAuthStore.getState().restaurarSesion();
+
+      expect(restaurado).toBe(true);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(mockSecureStore.getItemAsync).toHaveBeenCalledWith(TOKEN_STORAGE_KEY);
+      expect(mockSecureStore.getItemAsync).toHaveBeenCalledWith(USER_STORAGE_KEY);
+
+      const state = useAuthStore.getState();
+      expect(state.estado).toBe('AUTENTICADO');
+      expect(state.token).toBe(tokenVencido);
+      expect(state.usuario).toEqual(mockUsuario);
+    });
+
+    it('cerrarSesion limpia token y usuario de SecureStore', async () => {
+      datosSecureStore.set(TOKEN_STORAGE_KEY, 'jwt-persistido-123');
+      datosSecureStore.set(USER_STORAGE_KEY, JSON.stringify(mockUsuario));
+      useAuthStore.setState({
+        token: 'jwt-persistido-123',
+        usuario: mockUsuario,
+        estado: 'AUTENTICADO',
+        error: null,
+      });
+
+      await useAuthStore.getState().cerrarSesion();
+
+      expect(mockSecureStore.deleteItemAsync).toHaveBeenCalledWith(TOKEN_STORAGE_KEY);
+      expect(mockSecureStore.deleteItemAsync).toHaveBeenCalledWith(USER_STORAGE_KEY);
+      expect(datosSecureStore.size).toBe(0);
+
+      const state = useAuthStore.getState();
+      expect(state.estado).toBe('NO_AUTENTICADO');
+      expect(state.token).toBeNull();
+      expect(state.usuario).toBeNull();
+    });
   });
 });

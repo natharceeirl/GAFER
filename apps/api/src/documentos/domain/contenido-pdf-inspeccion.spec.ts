@@ -201,6 +201,7 @@ describe('registroDesdeServicio: lo registrado en campo para el informe', () => 
       responsableNoDisponible: false,
       certificadoNumero: 'CERT-DEMO-1',
       certificadoVencimiento: '2027-01-31',
+      certificadoEntregado: true,
     };
     expect(registroDesdeServicio('REGISTRO_SERVICIO_CAMPO', payload)).toEqual({
       origen: 'CAMPO',
@@ -211,7 +212,8 @@ describe('registroDesdeServicio: lo registrado en campo para el informe', () => 
       areaTratadaM2: null,
       controlRoedores: null,
       conformidad: { nombre: 'Responsable Demo', cargo: 'Jefe de planta (demo)', responsableNoDisponible: false, motivo: null },
-      certificado: { numero: 'CERT-DEMO-1', vencimiento: '2027-01-31' },
+      certificado: { numero: 'CERT-DEMO-1', vencimiento: '2027-01-31', entregado: true },
+      detalle: null,
     });
   });
 
@@ -248,8 +250,57 @@ describe('registroDesdeServicio: lo registrado en campo para el informe', () => 
         especies: ['MUS_MUSCULUS'],
       },
       conformidad: { nombre: null, cargo: null, responsableNoDisponible: true, motivo: 'Fuera de turno (demo)' },
-      certificado: { numero: null, vencimiento: null },
+      certificado: { numero: null, vencimiento: null, entregado: null },
+      detalle: null,
     });
+  });
+
+  it('campo: el detalle propio de DSS (insecto con "Otros", volumen, trampas de luz y estaciones) y que no se entregó el certificado', () => {
+    const registro = registroDesdeServicio('REGISTRO_SERVICIO_CAMPO', {
+      certificadoEntregado: false,
+      detalleServicio: {
+        tipo: 'DSS',
+        volumenSolucionL: 10,
+        insectosObjetivo: ['Hormigas', 'Otros'],
+        insectoOtro: 'Pulgas',
+        trampasLuz: [{ id: 'a', codigo: 'TL-01', ubicacion: 'Cocina', estado: 'Instalada', capturas: 4 }],
+        estacionesInsectos: [],
+      },
+    });
+    expect(registro?.certificado.entregado).toBe(false);
+    expect(registro?.detalle).toEqual({
+      tipo: 'DSS',
+      campos: [
+        { etiqueta: 'Volumen de solución', valor: '10 L' },
+        { etiqueta: 'Insecto objetivo', valor: 'Hormigas, Otros: Pulgas' },
+      ],
+      dispositivos: [{ titulo: 'Trampas de luz', filas: [{ codigo: 'TL-01', ubicacion: 'Cocina', estado: 'Instalada', capturas: 4 }] }],
+    });
+  });
+
+  it('campo: detalle de DSF, LRA y LTG con sus unidades; lo no registrado no aparece', () => {
+    const detalle = (d: unknown) => registroDesdeServicio('REGISTRO_SERVICIO_CAMPO', { detalleServicio: d })?.detalle;
+    expect(detalle({ tipo: 'DSF', volumenSolucionL: 5, objetivos: ['Virus'], objetivoOtro: '' })?.campos).toEqual([
+      { etiqueta: 'Volumen de solución', valor: '5 L' },
+      { etiqueta: 'Objetivo de la desinfección', valor: 'Virus' },
+    ]);
+    expect(
+      detalle({ tipo: 'LRA', tipoReservorio: 'Tanque elevado', ubicacion: 'Elevado', piso: '4', capacidadM3: 12.5, epp: ['Guantes', 'Lentes'], herramientas: [] })?.campos,
+    ).toEqual([
+      { etiqueta: 'Tipo de reservorio', valor: 'Tanque elevado' },
+      { etiqueta: 'Ubicación', valor: 'Elevado, piso 4' },
+      { etiqueta: 'Capacidad', valor: '12.5 m³' },
+      { etiqueta: 'EPP utilizado', valor: 'Guantes, Lentes' },
+    ]);
+    expect(detalle({ tipo: 'LTG', capacidadL: 80, epp: [], herramientas: ['Baldes'] })?.campos).toEqual([
+      { etiqueta: 'Capacidad de la trampa', valor: '80 L' },
+      { etiqueta: 'Herramientas', valor: 'Baldes' },
+    ]);
+    // Vacío, de un tipo desconocido o sin objeto: sin detalle.
+    expect(detalle({ tipo: 'DSF', objetivos: [], objetivoOtro: '' })).toBeNull();
+    expect(detalle({ tipo: 'DRT' })).toBeNull();
+    expect(detalle('basura')).toBeNull();
+    expect(registroDesdeServicio('REGISTRO_SERVICIO_CAMPO', {})?.certificado.entregado).toBeNull();
   });
 
   it('sin registro, con otra acción o con un payload que no es objeto devuelve null', () => {

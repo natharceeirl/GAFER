@@ -100,16 +100,16 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['POST /api/documentos/:id/certificado', 'AS'],
   ['POST /api/cliente-expediente/clientes', 'A'],
   ['POST /api/mapa-murino/estaciones/:id/inspeccion', 'AST'],
-  // Mapa Murino por proyecto (GAF-62): planos los define Administración/Supervisión; el Técnico lee y registra lo visto en la visita
-  ['POST /api/mapa-murino/proyectos/:proyectoId/planos', 'AS'],
+  // Mapa Murino por proyecto (GAF-62): el Técnico titular de una visita activa del proyecto también gestiona planos e imágenes desde la app
+  ['POST /api/mapa-murino/proyectos/:proyectoId/planos', 'AST'],
   ['GET /api/mapa-murino/proyectos/:proyectoId/planos', 'AST'],
   ['GET /api/mapa-murino/planos/:planoId/visitas', 'AST'],
   ['GET /api/mapa-murino/planos/:planoId/visitas/:visitaId', 'AST'],
   ['PUT /api/mapa-murino/planos/:planoId/visitas/:visitaId', 'AST'],
-  // GAF-101: imagen de fondo del plano y estaciones ubicadas sobre ella; la gestiona Administración/Supervisión, todos la ven en el listado.
-  ['POST /api/mapa-murino/planos/:planoId/imagen/subida', 'AS'],
-  ['PUT /api/mapa-murino/planos/:planoId/imagen', 'AS'],
-  ['PUT /api/mapa-murino/planos/:planoId/estaciones/:estacionId/ubicacion', 'AS'],
+  // GAF-101: imagen de fondo del plano y estaciones ubicadas sobre ella; el Técnico titular también las gestiona en campo.
+  ['POST /api/mapa-murino/planos/:planoId/imagen/subida', 'AST'],
+  ['PUT /api/mapa-murino/planos/:planoId/imagen', 'AST'],
+  ['PUT /api/mapa-murino/planos/:planoId/estaciones/:estacionId/ubicacion', 'AST'],
   // GAF-62: estado del mapa de lo sincronizado desde el campo; lo consulta quien puede sincronizar.
   ['GET /api/mapa-murino/inspecciones/:inspeccionId/sincronizacion', 'AST'],
   ['GET /api/estadisticas/clientes/:id/resumen', 'AS'],

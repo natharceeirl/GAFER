@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { FechaSchema, HoraSchema } from './comun';
-import { TipoEstacionSchema } from './estacion';
+import { TipoDispositivoElegibleSchema, TipoEstacionSchema } from './estacion';
 import { PuntoSchema } from './mapa';
-import { PorcentajeConsumoSchema, EstadoFisicoEstacionSchema } from './inspeccion';
+import { PorcentajeConsumoSchema, EstadoFisicoEstacionSchema, EstadoEstacionPlanillaSchema } from './inspeccion';
 
 /**
  * GAFER — Contrato Acta de Servicio DRT (Desratización / Control de Roedores)
@@ -42,14 +42,6 @@ export const EspecieRoedorDrtSchema = z.enum([
 ]);
 export type EspecieRoedorDrt = z.infer<typeof EspecieRoedorDrtSchema>;
 
-export const EstadoEstacionPlanillaSchema = z.enum([
-  'SIN_ACTIVIDAD', // Intacta
-  'CON_CONSUMO', // Cebo consumido o trampa con captura
-  'SIN_ACCESO', // Obstruida, cerrada con candado o inaccesible (pedido por GAFER)
-  'EXTRAVIADA', // Punto desaparecido o destruido (pedido por GAFER)
-]);
-export type EstadoEstacionPlanilla = z.infer<typeof EstadoEstacionPlanillaSchema>;
-
 /**
  * Registro de estación individual (§5.1, GAF-35).
  * - En primera visita (instalación): registra cebo, gramos, lote, vencimiento y estado físico sin evaluar consumo.
@@ -78,6 +70,8 @@ export const ItemEstacionPlanillaSchema = z.object({
   planoId: z.string().uuid().optional(),
   posicion: PuntoSchema.optional(),
   tipoEstacion: TipoEstacionSchema.optional(),
+  /** GAF-102: tipo de dispositivo que eligió el técnico. Sin él, el mapa conserva el que la estación ya tenía. */
+  tipoDispositivo: TipoDispositivoElegibleSchema.optional(),
   retirada: z.boolean().optional(),
 });
 export type ItemEstacionPlanilla = z.infer<typeof ItemEstacionPlanillaSchema>;
@@ -202,12 +196,14 @@ export const ActaServicioDrtSchema = ActaServicioDrtBase.superRefine((acta, ctx)
   if (acta.trampasActivadas > acta.trampasInstaladas) {
     ctx.addIssue({ code: 'custom', path: ['trampasActivadas'], message: 'Las trampas activadas no pueden superar las instaladas' });
   }
-  const vistos = new Set<number>();
+  // La numeración es por plano: la identidad de una estación es (planoId, número).
+  const vistos = new Set<string>();
   acta.planillaEstaciones.forEach((est, i) => {
-    if (vistos.has(est.numero)) {
-      ctx.addIssue({ code: 'custom', path: ['planillaEstaciones', i, 'numero'], message: `La estación ${est.numero} está repetida en la planilla` });
+    const clave = `${est.planoId ?? ''}|${est.numero}`;
+    if (vistos.has(clave)) {
+      ctx.addIssue({ code: 'custom', path: ['planillaEstaciones', i, 'numero'], message: `La estación ${est.numero} está repetida en el plano` });
     }
-    vistos.add(est.numero);
+    vistos.add(clave);
   });
 });
 export type ActaServicioDrt = z.infer<typeof ActaServicioDrtSchema>;

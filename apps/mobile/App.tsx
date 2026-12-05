@@ -1,14 +1,27 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View, Text, ActivityIndicator, TouchableOpacity, AppState } from 'react-native';
+import { StyleSheet, View, Text, ActivityIndicator, TouchableOpacity, AppState, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuthStore } from './src/features/auth/model/use-auth-store';
 import { useBorradorStore } from './src/features/operaciones/model/use-borrador-store';
 import { useSincronizacionStore } from './src/features/operaciones/model/use-sincronizacion-store';
 import { inicializarBaseDeDatos } from './src/shared/db/sqlite';
+import { setDefaultStorage } from './src/shared/storage/storage-adapter';
+import { SecureStoreStorageAdapter } from './src/shared/storage/secure-store-adapter';
 import { LoginScreen } from './src/features/auth/ui';
 import { AgendaScreen } from './src/features/agenda/ui';
 import { TOKENS } from './src/shared/theme/tokens';
+import { FUENTES_APP } from './src/shared/theme/fuentes-assets';
+import { fuente } from './src/shared/theme/tipografia';
+import { log } from './src/shared/log';
+import { ErrorBoundary } from './src/shared/ui/ErrorBoundary';
+import { sincronizarAlReconectar } from './src/features/operaciones/model/sincronizar-al-reconectar';
+
+// Registrar SecureStore antes de que restaurarSesion() lea la sesión en dispositivos nativos.
+if (Platform.OS === 'android' || Platform.OS === 'ios') {
+  setDefaultStorage(new SecureStoreStorageAdapter());
+}
 
 function AppContent() {
   const { estado, usuario, restaurarSesion } = useAuthStore();
@@ -16,6 +29,9 @@ function AppContent() {
   const [errorAlmacenamiento, setErrorAlmacenamiento] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
   const [usuarioBorradorListo, setUsuarioBorradorListo] = useState<string | null>(null);
+  // Tipografía Atkinson Hyperlegible. Si no carga, la app sigue con la fuente del sistema (nunca bloquea).
+  const [fuentesCargadas, errorFuentes] = useFonts(FUENTES_APP);
+  const fuentesResueltas = fuentesCargadas || errorFuentes !== null;
 
   // 1. Base de datos local y sesión. Sin SQLite no se deja trabajar: lo que el técnico
   //    registre no quedaría en disco (regla "durable antes que visible").
@@ -28,7 +44,7 @@ function AppContent() {
         await inicializarBaseDeDatos();
         await restaurarSesion();
       } catch (error) {
-        console.error('No se pudo inicializar el almacenamiento local SQLite:', error);
+        log.error('No se pudo inicializar el almacenamiento local SQLite:', error);
         if (montado) {
           setErrorAlmacenamiento(error instanceof Error ? error.message : String(error));
         }
@@ -61,7 +77,7 @@ function AppContent() {
       .getState()
       .restaurarActivoDeUsuario(usuarioId)
       .catch((error) => {
-        console.error('No se pudo restaurar el borrador local:', error);
+        log.error('No se pudo restaurar el borrador local:', error);
       })
       .finally(() => {
         if (vigente) {
@@ -74,7 +90,7 @@ function AppContent() {
     };
   }, [usuarioId, iniciando, errorAlmacenamiento]);
 
-  // 3. Sincronización: con sesión iniciada se envía lo pendiente al abrir, al volver a primer plano, cada minuto
+  // 3. Sincronización: con sesión iniciada se envía lo pendiente al abrir, al volver a primer plano, cada minuto, al recuperar la red
   //    y apenas el técnico encola algo. Sin señal falla en silencio y queda en el teléfono para el siguiente intento.
   const token = useAuthStore((s) => s.token);
   const colaEnvioPendiente = useBorradorStore((s) => s.colaEnvioPendiente);
@@ -84,15 +100,18 @@ function AppContent() {
       useSincronizacionStore
         .getState()
         .sincronizarAhora({ token, usuarioId })
-        .catch((error) => console.warn('Sincronización pendiente:', error));
+        .catch((error) => log.warn('Sincronización pendiente:', error));
     };
     sincronizar();
     const intervalo = setInterval(sincronizar, 60_000);
     const suscripcion = AppState.addEventListener('change', (estadoApp) => {
       if (estadoApp === 'active') sincronizar();
     });
+    // Al recuperar la red (sin conexión -> conectado) se envía sin esperar al siguiente minuto.
+    const cancelarReconexion = sincronizarAlReconectar(sincronizar);
     return () => {
       clearInterval(intervalo);
+      cancelarReconexion();
       suscripcion.remove();
     };
   }, [iniciando, errorAlmacenamiento, usuarioId, token, usuarioBorradorListo, colaEnvioPendiente]);
@@ -121,7 +140,7 @@ function AppContent() {
 
   const restaurandoBorrador = usuarioId !== null && usuarioBorradorListo !== usuarioId;
 
-  if (iniciando || restaurandoBorrador) {
+  if (iniciando || restaurandoBorrador || !fuentesResueltas) {
     return (
       <View style={styles.splashContenedor}>
         <StatusBar style="light" />
@@ -145,7 +164,9 @@ function AppContent() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <AppContent />
+      <ErrorBoundary nombre="la aplicación">
+        <AppContent />
+      </ErrorBoundary>
     </SafeAreaProvider>
   );
 }
@@ -169,18 +190,19 @@ const styles = StyleSheet.create({
   },
   logoTexto: {
     fontSize: 22,
-    fontWeight: '900',
+    ...fuente('900'),
     color: TOKENS.marcaInk,
     letterSpacing: 3,
   },
   tituloSplash: {
     fontSize: 20,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.marcaInk,
     textAlign: 'center',
   },
   subtituloSplash: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.marcaInkSoft,
     marginTop: 6,
     textAlign: 'center',
@@ -190,6 +212,7 @@ const styles = StyleSheet.create({
   },
   detalleError: {
     fontSize: TOKENS.fs.nota,
+    ...fuente('400'),
     color: TOKENS.marcaInkSoft,
     marginTop: 12,
     textAlign: 'center',
@@ -206,7 +229,7 @@ const styles = StyleSheet.create({
   },
   textoReintentar: {
     fontSize: 16,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.marcaInk,
   },
 });

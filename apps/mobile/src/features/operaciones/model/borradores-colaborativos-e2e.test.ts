@@ -32,6 +32,13 @@ import {
   formatearDetalleBorrador,
 } from './trabajo-colaborativo';
 
+import { limpiarEventosLog } from '../../../shared/log';
+
+// Los avisos de diagnóstico van al logger (silencioso fuera de __DEV__): se vacía entre pruebas.
+beforeEach(() => {
+  limpiarEventosLog();
+});
+
 describe('E2E: Borradores y Trabajo Colaborativo Multi-Técnico (§8.2, GAF-37)', () => {
   let dbDispositivo1: SqliteDatabasePort;
   let repo1: BorradorRepository;

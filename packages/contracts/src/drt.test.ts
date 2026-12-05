@@ -5,9 +5,9 @@ import {
   TipoCeboDrtSchema,
   TipoTrampaDrtSchema,
   EspecieRoedorDrtSchema,
-  EstadoEstacionPlanillaSchema,
   ItemEstacionPlanillaSchema,
 } from './drt';
+import { EstadoEstacionPlanillaSchema } from './inspeccion';
 
 describe('Contrato ActaServicioDrt (GAF-103)', () => {
   it('valida un acta completa con las 8 secciones oficiales', () => {
@@ -103,6 +103,20 @@ describe('Contrato ActaServicioDrt (GAF-103)', () => {
 
     it('rechaza más trampas activadas que instaladas', () => {
       expect(ActaServicioDrtSchema.safeParse({ ...completa, trampasInstaladas: 2, trampasActivadas: 3 }).success).toBe(false);
+    });
+
+    it('acepta el mismo número en planos distintos y rechaza el repetido en el mismo plano', () => {
+      const P1 = '11111111-1111-4111-8111-111111111111';
+      const P2 = '22222222-2222-4222-8222-222222222222';
+      const ok = [
+        { numero: 1, estado: 'SIN_ACTIVIDAD', planoId: P1 },
+        { numero: 1, estado: 'CON_CONSUMO', planoId: P2 },
+      ];
+      expect(ActaServicioDrtSchema.safeParse({ ...completa, planillaEstaciones: ok }).success).toBe(true);
+      const repetido = [...ok, { numero: 1, estado: 'SIN_ACTIVIDAD', planoId: P1 }];
+      const r = ActaServicioDrtSchema.safeParse({ ...completa, planillaEstaciones: repetido });
+      expect(r.success).toBe(false);
+      if (!r.success) expect(r.error.issues[0].message).toBe('La estación 1 está repetida en el plano');
     });
 
     it('rechaza números de estación repetidos en la planilla', () => {
@@ -251,5 +265,12 @@ describe('Contrato ActaServicioDrt (GAF-103)', () => {
     expect(EspecieRoedorDrtSchema.options).toEqual(['R_RATTUS', 'R_NORVEGICUS', 'MUS_MUSCULUS']);
     expect(EstadoEstacionPlanillaSchema.options).toContain('SIN_ACCESO');
     expect(EstadoEstacionPlanillaSchema.options).toContain('EXTRAVIADA');
+  });
+
+  it('GAF-102: la estación de la planilla lleva el tipo de dispositivo que elige el técnico (opcional)', () => {
+    const item = { numero: 1, estado: 'SIN_ACTIVIDAD' };
+    expect(ItemEstacionPlanillaSchema.safeParse({ ...item, tipoDispositivo: 'TRAMPA_CAPTURA' }).success).toBe(true);
+    expect(ItemEstacionPlanillaSchema.safeParse(item).success).toBe(true);
+    expect(ItemEstacionPlanillaSchema.safeParse({ ...item, tipoDispositivo: 'TRAMPA_SIN_ESPECIFICAR' }).success).toBe(false);
   });
 });

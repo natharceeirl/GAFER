@@ -125,6 +125,22 @@ describe('SincronizarInspeccionUseCase (GAP-02)', () => {
     expect(res.conflictos[0].valorDesplazado).toEqual({ numeroEstacion: 5, colorAura: 'VERDE' });
   });
 
+  it('no hay colision entre el mismo numero de estacion en planos distintos', async () => {
+    const inspeccion = new Inspeccion('insp-1', 'srv-1');
+    mockInspeccionRepo.buscarPorId.mockResolvedValue(inspeccion);
+    const plano = (n: string) => `${n}${n}${n}${n}${n}${n}${n}${n}-${n}${n}${n}${n}-4${n}${n}${n}-8${n}${n}${n}-${n.repeat(12)}`;
+    const opP1: OperacionSync = { ...dummyOp, operationId: '22222222-2222-2222-2222-222222222222', payload: { numeroEstacion: 1, planoId: plano('1') } };
+    const opP2: OperacionSync = { ...dummyOp, operationId: '33333333-3333-3333-3333-333333333333', payload: { numeroEstacion: 1, planoId: plano('2') } };
+    const opP1Otra: OperacionSync = { ...dummyOp, operationId: '44444444-4444-4444-4444-444444444444', payload: { numeroEstacion: 1, planoId: plano('1') } };
+
+    const res = await useCase.ejecutar('insp-1', [opP1, opP2]);
+    expect(res.procesadas).toHaveLength(2);
+    expect(res.conflictos).toHaveLength(0);
+
+    const colision = await useCase.ejecutar('insp-1', [opP1, opP1Otra]);
+    expect(colision.conflictos).toHaveLength(1);
+  });
+
   describe('puente al Mapa Murino (GAF-62)', () => {
     const opEstacion = (operationId: string, numeroEstacion: number, tipo: OperacionSync['tipo'] = 'REGISTRO_ESTACION'): OperacionSync => ({
       ...dummyOp,
@@ -269,6 +285,66 @@ describe('SincronizarInspeccionUseCase (GAP-02)', () => {
 
       await expect(useCase.ejecutar(INSP, [archivo], { id: 'tec-1' })).rejects.toThrow('BD caída');
       expect(mockAuditoriaService.persistirInspeccionAuditoria).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('el técnico que sincroniza un borrador queda como participante', () => {
+    const tecnico = (id: string, cargo = 'TECNICO_OPERADOR') => ({
+      id, cargo, nombres: `Tec ${id}`, apellidos: 'Demo', usuario: id,
+    });
+
+    beforeEach(() => {
+      mockInspeccionRepo.agregarParticipante = jest.fn().mockResolvedValue(undefined);
+    });
+
+    it('lo agrega a un borrador sin participantes: él participa y otro técnico no', async () => {
+      const inspeccion = new Inspeccion('insp-1', 'srv-1');
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(inspeccion);
+      mockPersonalRepo.buscarPorId.mockResolvedValue(tecnico('tec-A'));
+
+      await useCase.ejecutar('insp-1', [dummyOp], { id: 'tec-A' });
+
+      expect(mockInspeccionRepo.agregarParticipante).toHaveBeenCalledWith('insp-1', { id: 'tec-A', nombre: 'Tec tec-A Demo' });
+      expect(inspeccion.participa('tec-A')).toBe(true);
+      expect(inspeccion.participa('tec-B')).toBe(false);
+    });
+
+    it('no lo duplica si ya participa', async () => {
+      const inspeccion = new Inspeccion({
+        id: 'insp-1', servicioId: 'srv-1', codigoInspeccion: 'INSP-1', fechaEjecucion: '2026-12-01',
+        tecnicosParticipantes: [{ id: 'tec-A', nombre: 'A' }],
+      });
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(inspeccion);
+      mockPersonalRepo.buscarPorId.mockResolvedValue(tecnico('tec-A'));
+
+      await useCase.ejecutar('insp-1', [dummyOp], { id: 'tec-A' });
+
+      expect(mockInspeccionRepo.agregarParticipante).not.toHaveBeenCalled();
+      expect(inspeccion.tecnicosParticipantes).toHaveLength(1);
+    });
+
+    it('conserva a los participantes previos y suma al nuevo', async () => {
+      const inspeccion = new Inspeccion({
+        id: 'insp-1', servicioId: 'srv-1', codigoInspeccion: 'INSP-1', fechaEjecucion: '2026-12-01',
+        tecnicosParticipantes: [{ id: 'tec-B', nombre: 'B' }],
+      });
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(inspeccion);
+      mockPersonalRepo.buscarPorId.mockResolvedValue(tecnico('tec-A'));
+
+      await useCase.ejecutar('insp-1', [dummyOp], { id: 'tec-A' });
+
+      expect(inspeccion.tecnicosParticipantes.map((t) => t.id)).toEqual(['tec-B', 'tec-A']);
+    });
+
+    it('no anota a un administrador ni a un supervisor', async () => {
+      const inspeccion = new Inspeccion('insp-1', 'srv-1');
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(inspeccion);
+      mockPersonalRepo.buscarPorId.mockResolvedValue(tecnico('adm', 'ADMINISTRADOR'));
+
+      await useCase.ejecutar('insp-1', [dummyOp], { id: 'adm' });
+
+      expect(mockInspeccionRepo.agregarParticipante).not.toHaveBeenCalled();
+      expect(inspeccion.tecnicosParticipantes).toHaveLength(0);
     });
   });
 });

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { OperacionSyncSchema } from '@gafer/contracts';
 import { flushMicrotasks } from '../../../test-utils/rn-test-harness';
+import { abrirListaPasos, irAlPaso } from '../../../test-utils/pasos';
 
 const { testRuntime, rnTools } = await vi.hoisted(async () => {
   const { createReactTestRuntime, createReactNativeMock } = await import(
@@ -13,6 +14,8 @@ const { testRuntime, rnTools } = await vi.hoisted(async () => {
 });
 
 vi.mock('react', () => testRuntime.reactMock);
+// El boundary es una clase de React: el runtime de hooks de pruebas no la soporta; aquí se comporta como paso directo (se prueba aparte).
+vi.mock('../../../shared/ui/ErrorBoundary', () => ({ ErrorBoundary: ({ children }: { children?: unknown }) => children ?? null }));
 vi.mock('zustand', () => testRuntime.createZustandMock());
 vi.mock('react-native', () => rnTools.rnMock);
 vi.mock('react-native-safe-area-context', () => ({
@@ -51,6 +54,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     useAgendaStore.getState().reiniciarEstado();
     useBorradorStore.setState({
       borrador: null,
+      borradores: [],
       colaEnvioPendiente: false,
       errorPersistencia: null,
     });
@@ -156,7 +160,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       const promesaClick = (botonIniciar.props.onPress as () => Promise<void>)();
 
       // Mientras SQLite aún no confirmó el borrador, FormularioCampoScreen NO debe montarse
-      expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).toBeNull();
+      expect(testRuntime.queryByTestId('cabecera-formulario')).toBeNull();
       expect(testRuntime.queryByTestId('boton-finalizar-drt')).toBeNull();
 
       // Ahora sí termina la persistencia en SQLite
@@ -164,13 +168,19 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       await promesaClick;
       await flushMicrotasks();
 
-      // FormularioCampoScreen se montó con los datos reales de la visita y botón Planilla DRT habilitado
-      expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).not.toBeNull();
-      expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).not.toBeNull();
+      // FormularioCampoScreen se montó con los datos reales de la visita y los 10 pasos unificados DRT
+      expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
       const texto = testRuntime.getTextContent();
       expect(texto).toContain(visita.clienteRazonSocial);
       expect(texto).toContain(visita.sedeNombre);
-      expect(texto).toContain('DemoRaticida Bloque B');
+      abrirListaPasos(testRuntime);
+      expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).toBeNull();
+      // 10 pasos DRT + Certificado (esta visita lo requiere)
+      expect(testRuntime.queryByTestId('paso-fila-11')).not.toBeNull();
+      expect(testRuntime.queryByTestId('paso-fila-12')).toBeNull();
+      // Insumos y dosis es el paso 6 en un servicio DRT
+      (testRuntime.getByTestId('paso-fila-6').props.onPress as () => void)();
+      expect(testRuntime.getTextContent()).toContain('DemoRaticida Bloque B');
       expect(useBorradorStore.getState().borrador?.servicioId).toBe(visita.servicioId);
       expect(
         OperacionSyncSchema.shape.agregadoId.safeParse(
@@ -194,7 +204,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await (botonIniciar.props.onPress as () => Promise<void>)();
     await flushMicrotasks();
 
-    expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).toBeNull();
+    expect(testRuntime.queryByTestId('cabecera-formulario')).toBeNull();
     expect(testRuntime.queryByTestId('boton-finalizar-drt')).toBeNull();
     expect(useBorradorStore.getState().borrador).toBeNull();
     expect(useBorradorStore.getState().errorPersistencia).not.toBeNull();
@@ -220,8 +230,10 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await (botonSede.props.onPress as () => Promise<void>)();
     await flushMicrotasks();
 
-    expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).not.toBeNull();
-    // Contingencia no exige bloque de certificado por defecto
+    expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
+    // Contingencia no exige bloque de certificado por defecto (8 pasos)
+    abrirListaPasos(testRuntime);
+    expect(testRuntime.queryByTestId('paso-fila-9')).toBeNull();
     expect(testRuntime.queryByTestId('input-certificado-numero')).toBeNull();
     const borrador = useBorradorStore.getState().borrador;
     expect(borrador?.clienteRazonSocial).toBe(sede.clienteRazonSocial);
@@ -231,72 +243,91 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     expect(borrador?.servicioId).toBe(sede.servicios[0].servicioId);
   });
 
-  it('al alternar entre FormularioCampoScreen y FormularioDrtScreen en el mismo servicio preserva ambos borradores (F1)', async () => {
+  it('en un servicio DRT el flujo unificado guarda datosCampo y datosDrt juntos y la placa muestra "Continuar servicio" sin botón separado "Acta DRT"', async () => {
     testRuntime.render(AgendaScreen);
     await flushMicrotasks();
 
-    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
-      const visita = useAgendaStore.getState().items[0];
-    await (testRuntime.getByTestId(`boton-atender-${visita.id}`).props.onPress as () => Promise<void>)();
-    await flushMicrotasks();
-
-    // Editar observación en FormularioCampoScreen
-    const inputObs = testRuntime.getByTestId('input-observaciones-libre');
-    (inputObs.props.onChangeText as (t: string) => void)('Observación de campo persistente');
-
-    // Abrir Planilla DRT desde el botón integrado (debe guardar datosCampo antes de cambiar)
-    await (testRuntime.getByTestId('boton-abrir-planilla-drt').props.onPress as () => Promise<void>)();
-    await flushMicrotasks();
-
-    expect(testRuntime.queryByTestId('boton-finalizar-drt')).not.toBeNull();
-
-    // Editar conformidad en FormularioDrtScreen y volver (guarda datosDrt)
-    (testRuntime.getByTestId('input-cliente-conformidad-nombre').props.onChangeText as (t: string) => void)(
-      'Elena Ruiz',
-    );
-    await (testRuntime.getByTestId('boton-volver-drt').props.onPress as () => Promise<void>)();
-    await flushMicrotasks();
-
-    // El acta se abrió desde el formulario de campo: al volver se regresa a él, no a la agenda.
-    expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).not.toBeNull();
-    expect(testRuntime.queryByTestId('boton-abrir-formulario-campo')).toBeNull();
-
-    expect(testRuntime.getByTestId('input-observaciones-libre').props.value).toBe(
-      'Observación de campo persistente',
-    );
-    const borrador = useBorradorStore.getState().borrador;
-    expect(borrador?.datosCampo?.observacionesLibre).toBe('Observación de campo persistente');
-    expect(borrador?.datosDrt?.firmas.clienteConformidadNombre).toBe('Elena Ruiz');
-  });
-
-  it('el acta DRT abierta desde la agenda vuelve a la agenda; abierta desde el formulario vuelve al formulario', async () => {
-    testRuntime.render(AgendaScreen);
     await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
     const visita = useAgendaStore.getState().items[0];
     await (testRuntime.getByTestId(`boton-atender-${visita.id}`).props.onPress as () => Promise<void>)();
     await flushMicrotasks();
 
-    // Desde el formulario -> acta -> vuelve al formulario.
-    await (testRuntime.getByTestId('boton-abrir-planilla-drt').props.onPress as () => Promise<void>)();
-    await flushMicrotasks();
-    await (testRuntime.getByTestId('boton-volver-drt').props.onPress as () => Promise<void>)();
-    await flushMicrotasks();
-    expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).not.toBeNull();
+    // Editar observación en Paso 8 (Diagnóstico) y la actividad en Paso 1 (Datos del servicio)
+    irAlPaso(testRuntime, 8);
+    (testRuntime.getByTestId('input-observaciones-libre').props.onChangeText as (t: string) => void)(
+      'Observación de campo persistente',
+    );
+    irAlPaso(testRuntime, 1);
+    (testRuntime.getByTestId('chip-actividad-MONITOREO').props.onPress as () => void)();
 
-    // Del formulario a la agenda, y de la placa al acta -> vuelve a la agenda.
-    await (testRuntime.getByTestId('boton-volver-formulario').props.onPress as () => Promise<void>)();
+    // Volver a la agenda: guarda ambos borradores de forma atómica
+    await (testRuntime.getByTestId('cabecera-formulario-volver').props.onPress as () => Promise<void>)();
     await flushMicrotasks();
+
+    expect(testRuntime.queryByTestId('cabecera-formulario')).toBeNull();
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('boton-abrir-formulario-campo'))).toBe(
+      'Continuar servicio',
+    );
+    expect(testRuntime.queryByTestId('boton-abrir-acta-drt')).toBeNull();
+
+    const borrador = useBorradorStore.getState().borrador;
+    expect(borrador?.datosCampo?.observacionesLibre).toBe('Observación de campo persistente');
+    expect(borrador?.datosDrt?.actividad).toBe('MONITOREO');
+
+    // Al tocar "Continuar servicio" vuelve al flujo unificado con ambos datos intactos
+    (testRuntime.getByTestId('boton-abrir-formulario-campo').props.onPress as () => void)();
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
+    irAlPaso(testRuntime, 8);
+    expect(testRuntime.getByTestId('input-observaciones-libre').props.value).toBe(
+      'Observación de campo persistente',
+    );
+  });
+
+  it('un borrador antiguo con acta DRT separada (sin datosCampo) aún se puede abrir en FormularioDrtScreen y volver a la agenda', async () => {
+    const ID_LEGADO = '55555555-5555-4000-8000-000000000099';
+    await useBorradorStore.getState().actualizarDrt(
+      {
+        servicioId: ID_LEGADO,
+        clienteRazonSocial: 'Cliente Legado S.A.',
+        sedeDireccion: 'Planta Antigua',
+        fecha: '2026-04-10',
+        horaInicio: '08:00',
+        horaTermino: '09:30',
+        areaTratadaM2: 450,
+        actividad: 'MONITOREO',
+        roedoresDetectados: [],
+        resultadosRecomendaciones: '',
+        observacionesCliente: '',
+        firmas: {
+          personalResponsableNombre: 'Juan Perez',
+          personalResponsableCargo: 'TECNICO_OPERADOR',
+          clienteConformidadNombre: 'Elena Ruiz',
+          clienteConformidadCargo: 'Jefa',
+          fecha: '2026-04-10',
+          responsableNoDisponible: false,
+        },
+        planillaEstaciones: [],
+        fotos: [],
+      },
+      { usuarioId: TECNICO_UUID, servicioTipo: 'DESRATIZACION_DRT' },
+    );
+
+    testRuntime.render(AgendaScreen);
+    await flushMicrotasks();
+
     expect(testRuntime.queryByTestId('boton-abrir-acta-drt')).not.toBeNull();
     (testRuntime.getByTestId('boton-abrir-acta-drt').props.onPress as () => void)();
     await flushMicrotasks();
-    expect(testRuntime.queryByTestId('boton-finalizar-drt')).not.toBeNull();
-    await (testRuntime.getByTestId('boton-volver-drt').props.onPress as () => Promise<void>)();
+    expect(testRuntime.queryByTestId('cabecera-drt')).not.toBeNull();
+
+    await (testRuntime.getByTestId('cabecera-drt-volver').props.onPress as () => Promise<void>)();
     await flushMicrotasks();
+    expect(testRuntime.queryByTestId('cabecera-drt')).toBeNull();
     expect(testRuntime.queryByTestId('boton-abrir-acta-drt')).not.toBeNull();
-    expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).toBeNull();
   });
 
-  it('la placa del servicio en curso ofrece "Acta DRT" solo si el servicio es DRT', async () => {
+  it('la placa del servicio en curso no muestra "Acta DRT" en flujos nuevos (ni DSS ni DRT)', async () => {
     const ID_DSS = '55555555-5555-4000-8000-000000000001';
     const ID_DRT = '55555555-5555-4000-8000-000000000002';
 
@@ -310,7 +341,8 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await useBorradorStore.getState().iniciarBorrador(ID_DRT, { servicioTipo: 'DRT' });
     testRuntime.render(AgendaScreen);
     await flushMicrotasks();
-    expect(testRuntime.queryByTestId('boton-abrir-acta-drt')).not.toBeNull();
+    expect(testRuntime.queryByTestId('boton-abrir-formulario-campo')).not.toBeNull();
+    expect(testRuntime.queryByTestId('boton-abrir-acta-drt')).toBeNull();
   });
 
   it('el botón atrás de Android vuelve a "Mi agenda" desde otra pestaña y en "Mi agenda" deja el comportamiento normal', async () => {
@@ -335,20 +367,20 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     expect(ultimoManejador()()).toBe(false);
   });
 
-  it('el estado vacío de cada pestaña ofrece el siguiente paso útil', async () => {
+  it('el estado vacío de Agenda ofrece el siguiente paso útil hacia Sedes y muestra las 3 pestañas', async () => {
     vi.spyOn(MobileApiClient.prototype, 'obtenerAgenda').mockImplementation(async (fecha: string) => ({
       fecha,
       visitas: [] as never,
     }));
     testRuntime.render(AgendaScreen);
     await flushMicrotasks();
-    await vi.waitFor(() => expect(testRuntime.getTextContent()).toContain('No tiene visitas programadas para hoy.'));
-    expect(testRuntime.queryByTestId('boton-vacio-ver-abiertas')).not.toBeNull();
-
-    (testRuntime.getByTestId('boton-vacio-ver-abiertas').props.onPress as () => void)();
-    await flushMicrotasks();
-    expect(testRuntime.getTextContent()).toContain('No hay visitas sin técnico asignado para hoy.');
-    expect(testRuntime.queryByTestId('boton-vacio-ver-abiertas')).toBeNull();
+    await vi.waitFor(() =>
+      expect(testRuntime.getTextContent()).toContain('No tiene visitas programadas ni disponibles para hoy.'),
+    );
+    expect(testRuntime.queryByTestId('tab-abiertas')).toBeNull();
+    expect(testRuntime.queryByTestId('tab-mi-agenda')).not.toBeNull();
+    expect(testRuntime.queryByTestId('tab-sedes')).not.toBeNull();
+    expect(testRuntime.queryByTestId('tab-cerrados')).not.toBeNull();
 
     (testRuntime.getByTestId('boton-vacio-ver-sedes').props.onPress as () => void)();
     await flushMicrotasks();
@@ -410,7 +442,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       await boton('Finalizar y enviar')!.onPress!();
       await flushMicrotasks();
 
-      expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).not.toBeNull();
+      expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
       expect(useBorradorStore.getState().borrador?.datosCampo).toBeDefined();
     });
 
@@ -449,8 +481,6 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     testRuntime.render(AgendaScreen);
     await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
     await vi.waitFor(() => expect(useAgendaStore.getState().cargando).toBe(false));
-    (testRuntime.getByTestId('tab-abiertas').props.onPress as () => void)();
-    await flushMicrotasks();
     const texto = testRuntime.getTextContent();
     expect(texto).toContain('Tomar visita');
     expect(texto).not.toMatch(/\(C1\d\)|§/);
@@ -469,6 +499,69 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     expect(testRuntime.queryByTestId('aviso-sesion-vencida')).not.toBeNull();
     expect(testRuntime.getTextContent()).toContain('Su sesión venció. Inicie sesión nuevamente cuando tenga señal.');
     useSincronizacionStore.setState({ resultados: {} });
+  });
+
+  it('Agenda unifica visitas asignadas y disponibles sin asignar, y Sedes agrupa por cliente con filtro por servicio y limpiar búsqueda', async () => {
+    testRuntime.render(AgendaScreen);
+    await flushMicrotasks();
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
+
+    // En Agenda aparecen ambas secciones sin cambiar de pestaña
+    expect(testRuntime.queryByTestId('seccion-asignadas')).not.toBeNull();
+    expect(testRuntime.queryByTestId('seccion-disponibles')).not.toBeNull();
+
+    // Ir a Sedes: agrupa por cliente y permite filtrar por texto y limpiar con botón X
+    (testRuntime.getByTestId('tab-sedes').props.onPress as () => void)();
+    await flushMicrotasks();
+    await vi.waitFor(() => expect(useAgendaStore.getState().sedesActivas.length).toBeGreaterThan(0));
+
+    const primerClienteId = useAgendaStore.getState().sedesActivas[0].clienteId;
+    expect(testRuntime.queryByTestId(`grupo-cliente-${primerClienteId}`)).not.toBeNull();
+
+    (testRuntime.getByTestId('input-buscar-sede').props.onChangeText as (t: string) => void)('lurin');
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('boton-limpiar-busqueda-sede')).not.toBeNull();
+    expect(testRuntime.getTextContent()).toContain('CD_LURIN');
+
+    (testRuntime.getByTestId('boton-limpiar-busqueda-sede').props.onPress as () => void)();
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('boton-limpiar-busqueda-sede')).toBeNull();
+  });
+
+  it('al iniciar una segunda visita conserva la primera como borrador activo y muestra "2 servicios en curso" con modal para alternar', async () => {
+    testRuntime.render(AgendaScreen);
+    await flushMicrotasks();
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThanOrEqual(2));
+
+    const [visita1, visita2] = useAgendaStore.getState().items;
+
+    // 1. Atender visita 1 y volver a la agenda (queda pendiente)
+    await (testRuntime.getByTestId(`boton-atender-${visita1.id}`).props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+    await (testRuntime.getByTestId('cabecera-formulario-volver').props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+
+    // 2. Atender visita 2 y volver a la agenda (ahora hay 2 pendientes)
+    await (testRuntime.getByTestId(`boton-atender-${visita2.id}`).props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+    await (testRuntime.getByTestId('cabecera-formulario-volver').props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+
+    expect(useBorradorStore.getState().borradores).toHaveLength(2);
+    expect(testRuntime.getTextContent()).toContain('2 servicios en curso');
+    expect(testRuntime.queryByTestId('boton-ver-borradores')).not.toBeNull();
+    expect(testRuntime.queryByTestId(`boton-continuar-${visita1.id}`)).not.toBeNull();
+    expect(testRuntime.queryByTestId(`boton-continuar-${visita2.id}`)).not.toBeNull();
+
+    // 3. Abrir modal y reanudar visita 1 sin perder visita 2
+    (testRuntime.getByTestId('boton-ver-borradores').props.onPress as () => void)();
+    await flushMicrotasks();
+    expect(testRuntime.queryByTestId('modal-borradores')).not.toBeNull();
+    (testRuntime.getByTestId(`modal-continuar-${visita1.servicioId}`).props.onPress as () => void)();
+    await flushMicrotasks();
+
+    expect(useBorradorStore.getState().borrador?.servicioId).toBe(visita1.servicioId);
+    expect(useBorradorStore.getState().borradores).toHaveLength(2);
   });
 
   describe('Pestaña CERRADOS (GAF-104: F1, F3, F5, F6, F7)', () => {
@@ -674,7 +767,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       await (testRuntime.getByTestId(`boton-corregir-${observado.id}`).props.onPress as () => Promise<void>)();
       await flushMicrotasks();
 
-      expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).not.toBeNull();
+      expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
       const borrador = useBorradorStore.getState().borrador;
       expect(borrador?.servicioId).toBe(observado.servicioId);
       expect(borrador?.usuarioId).toBe(TECNICO_UUID);

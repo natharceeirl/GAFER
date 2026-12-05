@@ -1,6 +1,13 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { OutboxQueue, MemoryOutboxStorage, ErrorPersistenciaLocal } from './outbox';
 import { OperacionSync } from '@gafer/contracts';
+
+import { limpiarEventosLog } from '../log';
+
+// Los avisos de diagnóstico van al logger (silencioso fuera de __DEV__): se vacía entre pruebas.
+beforeEach(() => {
+  limpiarEventosLog();
+});
 
 describe('OutboxQueue (Móvil Offline-First con sync.v1 - GAP-05)', () => {
   const dummyOperacion: OperacionSync = {

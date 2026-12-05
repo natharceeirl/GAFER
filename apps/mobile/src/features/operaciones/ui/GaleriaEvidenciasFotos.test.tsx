@@ -63,6 +63,7 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
       actorId: TECNICO_UUID,
       archivosRepo,
       capturador,
+      marcador: { marcar: async (foto) => foto },
     });
 
     await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
@@ -260,5 +261,126 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
     expect(capturador.recuperarCapturaPendiente).not.toHaveBeenCalled();
     expect(onFotosChange).not.toHaveBeenCalled();
     expect(await fs.existe(fotoExistente.rutaLocalRelativa)).toBe(true);
+  });
+
+  it('muestra botones sin emojis, renderiza la miniatura real y abre visor ampliado al tocar la foto', async () => {
+    const jpegReal = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0xff, 0xd9]);
+    const guardada = await archivosRepo.guardarFoto({
+      inspectionId: SERVICIO_UUID,
+      nombre: 'evidencia_preview.jpg',
+      buffer: jpegReal,
+      mimeType: 'image/jpeg',
+      actorId: TECNICO_UUID,
+    });
+    const foto: FotoEvidenciaDrt = {
+      id: guardada.file_id,
+      nombre: 'evidencia_preview.jpg',
+      rutaLocalRelativa: guardada.local_path_relative,
+      tamanoBytes: guardada.size_bytes,
+      sha256: guardada.sha256,
+      mimeType: guardada.mime_type,
+      capturadaEn: guardada.captured_at,
+    };
+
+    const { configurarFilesystem, reiniciarFilesystemPorDefecto } = await import(
+      '../../../shared/storage/filesystem'
+    );
+    configurarFilesystem(fs);
+    try {
+      testRuntime.render(GaleriaEvidenciasFotos, {
+        inspectionId: SERVICIO_UUID,
+        fotos: [foto],
+        onFotosChange: vi.fn(),
+        archivosRepo,
+      });
+      await flushMicrotasks(10);
+
+      const texto = testRuntime.getTextContent();
+      expect(texto).toContain('Tomar foto');
+      expect(texto).toContain('Galería');
+      expect(texto).not.toContain('📷');
+      expect(texto).not.toContain('🖼️');
+
+      // Miniatura real cargada desde el filesystem
+      const miniatura = testRuntime.getByTestId(`miniatura-foto-${foto.id}`);
+      expect((miniatura.props.source as { uri: string }).uri).toMatch(/^data:image\/jpeg;base64,/);
+
+      // Al tocar la foto se abre el visor ampliado y se puede cerrar
+      (testRuntime.getByTestId(`ver-foto-${foto.id}`).props.onPress as () => void)();
+      await flushMicrotasks();
+      expect(testRuntime.queryByTestId('imagen-visor-ampliada')).not.toBeNull();
+
+      (testRuntime.getByTestId('cerrar-visor-foto').props.onPress as () => void)();
+      await flushMicrotasks();
+      expect(testRuntime.queryByTestId('imagen-visor-ampliada')).toBeNull();
+    } finally {
+      reiniciarFilesystemPorDefecto();
+    }
+  });
+
+  it('marca la foto con sede y tipo de servicio antes de guardarla (B6) y guarda solo la marcada', async () => {
+    const original = new Uint8Array([0xff, 0xd8, 0x01, 0xff, 0xd9]);
+    const marcada = new Uint8Array([0xff, 0xd8, 0x02, 0x02, 0x02, 0xff, 0xd9]);
+    const marcar = vi.fn(async (foto: { nombre: string }) => ({
+      ...foto,
+      uri: 'file:///x.jpg',
+      mimeType: 'image/jpeg',
+      buffer: marcada,
+    }));
+    const capturador: CapturadorFotosPort = {
+      capturarDesdeCamara: vi.fn(async () => ({
+        uri: 'file:///camera/a.jpg',
+        nombre: 'a.jpg',
+        mimeType: 'image/jpeg',
+        buffer: original,
+        origen: 'CAMARA' as const,
+      })),
+      seleccionarDeGaleria: vi.fn(async () => null),
+    };
+    const onFotosChange = vi.fn<(fotos: FotoEvidenciaDrt[]) => void>();
+    testRuntime.render(GaleriaEvidenciasFotos, {
+      inspectionId: SERVICIO_UUID,
+      fotos: [],
+      onFotosChange,
+      archivosRepo,
+      capturador,
+      sedeNombre: 'Planta Norte',
+      tipoServicioNombre: 'Desratización',
+      marcador: { marcar },
+    });
+    await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
+
+    expect(marcar).toHaveBeenCalledTimes(1);
+    const args = marcar.mock.calls[0] as unknown as [unknown, string, { sedeNombre: string; tipoServicioNombre: string }];
+    expect(args[1]).toBe('CAMARA');
+    expect(args[2]).toMatchObject({ sedeNombre: 'Planta Norte', tipoServicioNombre: 'Desratización' });
+    const guardada = onFotosChange.mock.calls[0][0][0];
+    expect(guardada.tamanoBytes).toBe(marcada.byteLength);
+    expect(await fs.leerBytes(guardada.rutaLocalRelativa)).toEqual(marcada);
+  });
+
+  it('si la marca falla guarda la foto original sin bloquear al técnico (B6)', async () => {
+    const original = new Uint8Array([0xff, 0xd8, 0x01, 0xff, 0xd9]);
+    const capturador: CapturadorFotosPort = {
+      capturarDesdeCamara: vi.fn(async () => ({
+        uri: 'file:///camera/a.jpg',
+        nombre: 'a.jpg',
+        mimeType: 'image/jpeg',
+        buffer: original,
+      })),
+      seleccionarDeGaleria: vi.fn(async () => null),
+    };
+    const onFotosChange = vi.fn<(fotos: FotoEvidenciaDrt[]) => void>();
+    testRuntime.render(GaleriaEvidenciasFotos, {
+      inspectionId: SERVICIO_UUID,
+      fotos: [],
+      onFotosChange,
+      archivosRepo,
+      capturador,
+      marcador: { marcar: async () => Promise.reject(new Error('skia roto')) },
+    });
+    await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
+    const guardada = onFotosChange.mock.calls[0][0][0];
+    expect(await fs.leerBytes(guardada.rutaLocalRelativa)).toEqual(original);
   });
 });

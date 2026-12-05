@@ -128,15 +128,55 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
   });
 
   describe('roles', () => {
-    it('el Técnico titular lee planos y mapas y registra lo visto, pero no crea planos', async () => {
+    it('el Técnico titular de una visita activa crea planos (idempotente por id) y registra lo visto; otro Técnico recibe 403', async () => {
       const plano = (await crearPlano()).body;
       const titular = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
       const visitaId = await crearVisita('2026-03-01', '08:00', proyectoId, titular.id);
+      await t.db.query(`UPDATE servicios_contratados SET estado = 'INACTIVO' WHERE proyecto_id = $1`, [proyectoId]);
       const denegado = await http.post(`/mapa-murino/proyectos/${proyectoId}/planos`, { nombre: 'Otro' }, autorizacion('TECNICO_OPERADOR'));
       expect(denegado.status).toBe(403);
+
+      const idMovil = randomUUID();
+      const creado = await http.post(
+        `/mapa-murino/proyectos/${proyectoId}/planos`,
+        { id: idMovil, nombre: 'Desde app' },
+        autorizacion('TECNICO_OPERADOR', { id: titular.id }),
+      );
+      expect(creado.status).toBe(201);
+      expect(creado.body.id).toBe(idMovil);
+
+      const reenvio = await http.post(
+        `/mapa-murino/proyectos/${proyectoId}/planos`,
+        { id: idMovil, nombre: 'Desde app' },
+        autorizacion('TECNICO_OPERADOR', { id: titular.id }),
+      );
+      expect(reenvio.status).toBe(200);
+      expect(reenvio.body).toEqual(creado.body);
+
+      const choqueNombre = await http.post(
+        `/mapa-murino/proyectos/${proyectoId}/planos`,
+        { id: idMovil, nombre: 'Otro nombre' },
+        autorizacion('TECNICO_OPERADOR', { id: titular.id }),
+      );
+      expect(choqueNombre.status).toBe(409);
+
       expect((await registrar(plano.id, visitaId, [instalar(A, 1)], 'TECNICO_OPERADOR', titular.id)).status).toBe(200);
       expect((await verMapa(plano.id, visitaId)).status).toBe(200);
       expect((await http.get(`/mapa-murino/planos/${plano.id}/visitas`, autorizacion('TECNICO_OPERADOR'))).status).toBe(200);
+    });
+
+    it('un Técnico sin visita programada pero con un servicio activo en la sede crea planos; sin servicio activo recibe 403', async () => {
+      const tecnico = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
+      const comoTecnico = autorizacion('TECNICO_OPERADOR', { id: tecnico.id });
+      const ruta = `/mapa-murino/proyectos/${proyectoId}/planos`;
+
+      const creado = await http.post(ruta, { nombre: 'Al vuelo' }, comoTecnico);
+      expect(creado.status).toBe(201);
+
+      await t.db.query(`UPDATE servicios_contratados SET estado = 'INACTIVO' WHERE proyecto_id = $1`, [proyectoId]);
+      const denegado = await http.post(ruta, { nombre: 'Sin servicio' }, comoTecnico);
+      expect(denegado.status).toBe(403);
+      expect(denegado.body.message).toContain('servicio activo');
     });
 
     it('un Técnico que no es el titular recibe 403 y no se guarda nada; el Supervisor sí registra', async () => {
@@ -333,7 +373,7 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
       expect((await verMapa(plano.id, v1)).body).toEqual(guardado);
     });
 
-    it('responde 409 si una estación retirada vuelve con otro tipo, y el mapa no cambia', async () => {
+    it('GAF-102: una estación retirada puede volver con otro tipo; cada visita conserva el tipo con que se vio', async () => {
       const plano = (await crearPlano()).body;
       const v1 = await crearVisita('2026-03-01');
       const v2 = await crearVisita('2026-03-10');
@@ -341,10 +381,12 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
       await registrar(plano.id, v1, [instalar(A, 1), instalar(B, 2)]);
       await registrar(plano.id, v2, [inspeccionar(B, 2, false)]);
 
-      const otroTipo = await registrar(plano.id, v3, [inspeccionar(B, 2, false), instalar(A, 1, { tipoEstacion: 'TRAMPA_MECANICA' })]);
-      expect(otroTipo.status).toBe(409);
-      expect(otroTipo.body.message).toContain('tipo');
-      expect((await verMapa(plano.id, v3)).status).toBe(404);
+      const otroTipo = await registrar(plano.id, v3, [inspeccionar(B, 2, false), instalar(A, 1, { tipoEstacion: 'TRAMPA_MECANICA', tipoDispositivo: 'TRAMPA_GOMA' })]);
+      expect(otroTipo.status).toBe(200);
+      const tipoDeA = async (visita: string) =>
+        (await verMapa(plano.id, visita)).body.estaciones.find((e: { estacion: { id: string } }) => e.estacion.id === A).estacion;
+      expect(await tipoDeA(v3)).toMatchObject({ tipoDispositivo: 'TRAMPA_GOMA', tipoEstacion: 'TRAMPA_MECANICA', estadoVisita: 'SIN_ACTIVIDAD' });
+      expect(await tipoDeA(v1)).toMatchObject({ tipoDispositivo: 'CEBO_RATICIDA', tipoEstacion: 'CEBO_RATICIDA' });
     });
 
     it('una visita en revisión ya no admite cambios: el mapa queda como se vio', async () => {
@@ -435,6 +477,8 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
       expect(sinTablas.rows[0]).toEqual({ p: null, e: null, v: null });
       await t.db.query(up);
       await t.db.query(upImagen);
+      // La 022 (tipo de dispositivo, GAF-102) agrega columnas a estas tablas: se vuelve a aplicar después.
+      await t.db.query(await readFile(path.join(dir, '022_mapa_tipo_dispositivo.up.sql'), 'utf-8'));
       const reconstruidas = await t.db.query(`SELECT to_regclass('planos') AS p, to_regclass('planos_imagenes') AS i`);
       expect(reconstruidas.rows[0].p).not.toBeNull();
       expect(reconstruidas.rows[0].i).not.toBeNull();

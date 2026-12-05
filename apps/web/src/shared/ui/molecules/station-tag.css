@@ -8,37 +8,28 @@
   transition: background-color 160ms ease-out, color 160ms ease-out;
 }
 
+/* placa clara: el marcador se lee sobre cualquier color de aura, igual que en el plano */
 .station-tag__icono {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
   flex: 0 0 auto;
   border-radius: 999px;
-  border: 2.5px solid currentColor;
-  /* placa clara: el ícono (última visita) se lee sobre cualquier color de aura, igual que en el plano */
   background: var(--gf-panel-raised);
-  font-family: var(--gf-font-mono);
-  font-weight: 600;
-  font-size: 13px;
-}
-
-.station-tag__icono--verde {
-  color: var(--gf-verde);
-}
-.station-tag__icono--rojo {
-  color: var(--gf-rojo);
-}
-
-/* forma del ícono según tipo de estación — spec §5.2: círculo para cebo raticida, cuadrado para otro tipo de trampa */
-.station-tag__icono--cuadrado {
-  border-radius: 6px;
+  line-height: 0;
 }
 
 .station-tag__label {
+  display: grid;
+  gap: 2px;
   font-size: 12px;
   font-weight: 700;
+  letter-spacing: 0.02em;
+  text-align: left;
+}
+
+.station-tag__aura {
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }

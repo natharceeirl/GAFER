@@ -41,8 +41,12 @@ import { Pool } from 'pg';
 import {
   ActaServicioDrtSchema,
   claveEvidenciaDeInspeccion,
+  estadoVisitaDe,
   PayloadEstacionSyncSchema,
+  tipoEstacionDe,
+  type EstadoFisicoEstacion,
   type ItemEstacionPlanilla,
+  type TipoDispositivoElegible,
 } from '@gafer/contracts';
 import { createHash } from 'crypto';
 import { createDatabasePool } from '../connection';
@@ -56,6 +60,7 @@ import {
   destinoDocumento,
   DestinoDocumento,
   estadoEstacion,
+  estadoFisicoEstacion,
   EstadoPlanilla,
   instanteLima,
   marcaVisita,
@@ -63,6 +68,7 @@ import {
   semillaDe,
   sumarDias,
   sumarMinutos,
+  tipoDispositivoEstacion,
   uuidDeterminista,
   informesACertificar,
 } from './operacion/plan-demo';
@@ -423,10 +429,6 @@ const POSICIONES_ESTACION = [
   { x: 730, y: 430 },
 ];
 
-function tipoEstacionDe(numeroEnPlano: number): 'CEBO_RATICIDA' | 'TRAMPA_MECANICA' {
-  return numeroEnPlano === 4 || numeroEnPlano === 8 ? 'TRAMPA_MECANICA' : 'CEBO_RATICIDA';
-}
-
 async function asegurarVisita(
   ctx: Contexto,
   ref: string,
@@ -684,36 +686,43 @@ async function ejecutarDrt(
   const lote = 'RB-2026-0412';
   const vencimiento = sumarDias(ctx.hoy, 300);
   const planilla: ItemEstacionPlanilla[] = [];
-  const estados: Array<{ numero: number; tipo: 'CEBO_RATICIDA' | 'TRAMPA_MECANICA'; estado: EstadoPlanilla }> = [];
+  const estados: Array<{ numero: number; tipo: TipoDispositivoElegible; estado: EstadoPlanilla; cambioCebo: boolean }> = [];
   planos.forEach((plano, p) => {
     for (let n = 1; n <= 8; n++) {
-      const numero = p * 8 + n;
-      const tipo = tipoEstacionDe(n);
+      // La numeración es por plano: 1..8 en cada plano (UNIQUE (plano_id, numero)).
+      const numero = n;
+      // GAF-102: mayoría de cebo raticida y una trampa de cada tipo por plano; estados que dan los 4 de la leyenda.
+      const tipo = tipoDispositivoEstacion(n, plan.rotacion + p);
+      const esCebo = tipo === 'CEBO_RATICIDA';
       const estado = estadoEstacion(n, visitaIndice, plan.rotacion + p);
+      const estadoFisico: EstadoFisicoEstacion = estadoFisicoEstacion(n, visitaIndice, plan.rotacion + p);
       const consumo = estado === 'CON_CONSUMO';
+      const cambioCebo = !instalacion && esCebo && estado === 'SIN_ACTIVIDAD' && estadoFisico === 'MALAS_CONDICIONES';
       const porcentaje = consumo ? ([25, 50, 75, 100] as const)[(numero + visitaIndice) % 4] : 0;
-      const gramos = tipo === 'CEBO_RATICIDA' ? 40 : 0;
+      const gramos = esCebo ? 40 : 0;
       const consumidos = Math.round((gramos * porcentaje) / 100);
-      estados.push({ numero, tipo, estado });
+      const repuestos = cambioCebo ? gramos : consumidos;
+      estados.push({ numero, tipo, estado, cambioCebo });
       planilla.push({
         numero,
         estado,
         consumoGramos: consumidos,
-        repuestoGramos: consumidos,
-        tipoCebo: tipo === 'CEBO_RATICIDA' ? 'BLOQUE_10G' : 'NINGUNO',
-        cantidadGramos: gramos,
-        lote: tipo === 'CEBO_RATICIDA' ? lote : 'N/A',
-        vencimiento,
+        repuestoGramos: repuestos,
+        // Como la app: una trampa no lleva cebo, gramos, lote ni vencimiento (su atrayente es opcional).
+        ...(esCebo ? { tipoCebo: 'BLOQUE_10G', cantidadGramos: gramos, lote, vencimiento } : {}),
         huboConsumo: instalacion ? false : consumo,
         porcentajeConsumo: porcentaje,
-        estadoFisico: estado === 'SIN_ACCESO' || estado === 'EXTRAVIADA' ? 'MALAS_CONDICIONES' : 'BUENAS_CONDICIONES',
-        cantidadReposicion: consumidos,
+        estadoFisico,
+        cantidadReposicion: repuestos,
         esInstalacion: instalacion,
         planoId: plano.id,
-        ...(instalacion ? { posicion: { x: POSICIONES_ESTACION[n - 1].x + p * 6, y: POSICIONES_ESTACION[n - 1].y }, tipoEstacion: tipo } : {}),
+        ...(instalacion
+          ? { posicion: { x: POSICIONES_ESTACION[n - 1].x + p * 6, y: POSICIONES_ESTACION[n - 1].y }, tipoEstacion: tipoEstacionDe(tipo), tipoDispositivo: tipo }
+          : {}),
         ...(estado === 'SIN_ACCESO' ? { observaciones: 'Sin acceso: zona cerrada con candado por el cliente' } : {}),
         ...(estado === 'EXTRAVIADA' ? { observaciones: 'Estación extraviada; se repuso en el mismo punto' } : {}),
-        ...(tipo === 'TRAMPA_MECANICA' && consumo ? { observaciones: 'Trampa activada con captura' } : {}),
+        ...(cambioCebo ? { observaciones: 'Cebo húmedo y enmohecido: se cambió por mal estado' } : {}),
+        ...(!esCebo && consumo ? { observaciones: 'Trampa activada con captura' } : {}),
       });
     }
   });
@@ -721,8 +730,9 @@ async function ejecutarDrt(
   const archivos = archivosDe(ref, servicio, fecha, horaInicio, 2);
   const firma = archivos.find((a) => a.tipo === 'SIGNATURE')!;
   const cebos = estados.filter((e) => e.tipo === 'CEBO_RATICIDA');
-  const trampas = estados.filter((e) => e.tipo === 'TRAMPA_MECANICA');
+  const trampas = estados.filter((e) => e.tipo !== 'CEBO_RATICIDA');
   const consumidos = instalacion ? 0 : cebos.filter((e) => e.estado === 'CON_CONSUMO').length;
+  const cambiados = cebos.filter((e) => e.cambioCebo).length;
   const activadas = instalacion ? 0 : trampas.filter((e) => e.estado === 'CON_CONSUMO').length;
   const acta = ActaServicioDrtSchema.parse({
     servicioId: servicio.id,
@@ -737,7 +747,7 @@ async function ejecutarDrt(
     tipoCebo: 'BLOQUE_10G',
     cebosInstalados: cebos.length,
     cebosConsumidos: consumidos,
-    cebosRepuestos: consumidos,
+    cebosRepuestos: consumidos + cambiados,
     tipoTrampa: 'MECANICA',
     trampasInstaladas: trampas.length,
     trampasActivadas: activadas,
@@ -769,26 +779,36 @@ async function ejecutarDrt(
   const cuando = instanteLima(fecha, sumarMinutos(horaInicio, 60));
   const opsEstacion = planilla.map((est) => {
     const huboConsumo = est.huboConsumo ?? false;
+    // GAF-102: como la app, una trampa solo informa su captura (`huboConsumo`), sin datos de cebo.
+    const datosCebo =
+      est.tipoCebo === undefined
+        ? {}
+        : {
+            porcentajeConsumo: huboConsumo ? est.porcentajeConsumo : 0,
+            cantidadGramos: est.cantidadGramos,
+            consumoGramos: huboConsumo ? est.consumoGramos : 0,
+            cantidadReposicion: est.cantidadReposicion ?? 0,
+            tipoCebo: est.tipoCebo,
+            lote: est.lote,
+            vencimiento: est.vencimiento,
+          };
     const payload = PayloadEstacionSyncSchema.parse({
       numeroEstacion: est.numero,
       huboConsumo,
-      porcentajeConsumo: huboConsumo ? est.porcentajeConsumo : 0,
-      cantidadGramos: est.cantidadGramos,
-      consumoGramos: huboConsumo ? est.consumoGramos : 0,
-      cantidadReposicion: est.cantidadReposicion ?? 0,
-      tipoCebo: est.tipoCebo,
-      lote: est.lote,
-      vencimiento: est.vencimiento,
+      ...datosCebo,
       estadoFisico: est.estadoFisico,
       esInstalacion: instalacion,
       planoId: est.planoId,
       ...(est.posicion ? { posicion: est.posicion } : {}),
       ...(est.tipoEstacion ? { tipoEstacion: est.tipoEstacion } : {}),
+      ...(est.tipoDispositivo ? { tipoDispositivo: est.tipoDispositivo } : {}),
+      // GAF-102: el estado de la planilla decide "sin inspección" en la leyenda del mapa.
+      estadoEstacion: est.estado,
       colorIcono: huboConsumo ? 'ROJO' : 'VERDE',
       ...(instalacion ? { colorAura: 'SIN_COLOR' } : {}),
       ...(est.observaciones ? { observaciones: est.observaciones } : {}),
     });
-    return operacion(`${ref}:estacion:${est.numero}`, 'REGISTRO_ESTACION', insp.id, tecnico.id, cuando, payload);
+    return operacion(`${ref}:estacion:${est.planoId}:${est.numero}`, 'REGISTRO_ESTACION', insp.id, tecnico.id, cuando, payload);
   });
 
   const res = await sincronizar(ctx, tecnico, insp.id, [
@@ -802,7 +822,7 @@ async function ejecutarDrt(
   await subirEvidencias(ctx, tecnico, archivos, insp.id);
 
   const raticida = ctx.insumos.find((i) => servicio.insumos.includes(i.id) && i.unidad === 'BLOQUE') ?? ctx.insumos.find((i) => i.unidad === 'BLOQUE');
-  const bloques = instalacion ? cebos.length : consumidos;
+  const bloques = instalacion ? cebos.length : consumidos + cambiados;
   const consumosDrt =
     raticida && bloques > 0
       ? [{ insumoId: raticida.id, dosisAplicada: '1 bloque por estación', lote: loteDe(raticida, 0), cantidadUtilizada: bloques, vencimiento, unidad: 'bloque', zonas: planos.map((p) => p.nombre).join(', ') }]
@@ -1196,6 +1216,25 @@ async function main(): Promise<void> {
       );
       console.log(`  ${plan.cliente}/${plan.proyecto}: ${auras.join(' | ')}`);
     }
+    console.log('\nLeyenda GAFER esperada (tipos de dispositivo y estados en todas las visitas de los planos DRT):');
+    const tipos = new Map<string, number>();
+    const estadosVisita = new Map<string, number>();
+    for (const plan of PROYECTOS_DRT) {
+      (planos.get(plan.ref) ?? []).forEach((_, p) => {
+        for (let n = 1; n <= 8; n++) {
+          const tipo = tipoDispositivoEstacion(n, plan.rotacion + p);
+          tipos.set(tipo, (tipos.get(tipo) ?? 0) + 1);
+          plan.dias.forEach((__, v) => {
+            const estado = estadoEstacion(n, v, plan.rotacion + p);
+            const inspeccion = v === 0 ? null : { huboConsumo: estado === 'CON_CONSUMO', estadoEstacion: estado, estadoFisico: estadoFisicoEstacion(n, v, plan.rotacion + p) };
+            const visita = estadoVisitaDe(inspeccion);
+            estadosVisita.set(visita, (estadosVisita.get(visita) ?? 0) + 1);
+          });
+        }
+      });
+    }
+    console.log(`  estaciones por tipo: ${[...tipos].map(([k, n]) => `${k}=${n}`).join(', ')}`);
+    console.log(`  estados en visitas: ${[...estadosVisita].map(([k, n]) => `${k}=${n}`).join(', ')}`);
     console.log('\nVerificación:');
     for (const l of verificacion) console.log(l);
     if (ctx.avisos.length) {

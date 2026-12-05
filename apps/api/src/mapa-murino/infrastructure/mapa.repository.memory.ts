@@ -20,6 +20,12 @@ export class MapaRepositoryMemory implements MapaRepository {
   /** planoId -> numero -> estacionId (una estación retirada sigue ocupando su número, como en la base) */
   private readonly numeros = new Map<string, Map<number, string>>();
 
+  private readonly proyectosConServicioActivo = new Set<string>();
+
+  sembrarServicioActivo(proyectoId: string): void {
+    this.proyectosConServicioActivo.add(proyectoId);
+  }
+
   sembrarProyecto(proyectoId: string): void {
     this.proyectos.add(proyectoId);
   }
@@ -34,13 +40,19 @@ export class MapaRepositoryMemory implements MapaRepository {
   }
 
   /** Estaciones que alguna vez ocuparon un número en el plano (como la tabla `mapa_estaciones`). */
-  estacionesRegistradas(planoId: string): { id: string; numero: number; tipoEstacion: EventoEstacion['tipoEstacion'] }[] {
-    const tipos = new Map<string, EventoEstacion['tipoEstacion']>();
-    for (const eventos of this.eventos.get(planoId)?.values() ?? []) for (const e of eventos) tipos.set(e.estacionId, e.tipoEstacion);
+  estacionesRegistradas(
+    planoId: string,
+  ): { id: string; numero: number; tipoEstacion: EventoEstacion['tipoEstacion']; tipoDispositivo?: EventoEstacion['tipoDispositivo'] }[] {
+    // Como en la base, vale el tipo con que se registró la estación (el primero que se guardó).
+    const tipos = new Map<string, Pick<EventoEstacion, 'tipoEstacion' | 'tipoDispositivo'>>();
+    for (const eventos of this.eventos.get(planoId)?.values() ?? []) {
+      for (const e of eventos) if (!tipos.has(e.estacionId)) tipos.set(e.estacionId, { tipoEstacion: e.tipoEstacion, tipoDispositivo: e.tipoDispositivo });
+    }
     return [...(this.numeros.get(planoId) ?? new Map<number, string>()).entries()].map(([numero, id]) => ({
       id,
       numero,
-      tipoEstacion: tipos.get(id) ?? 'CEBO_RATICIDA',
+      tipoEstacion: tipos.get(id)?.tipoEstacion ?? 'CEBO_RATICIDA',
+      tipoDispositivo: tipos.get(id)?.tipoDispositivo,
     }));
   }
 
@@ -53,6 +65,9 @@ export class MapaRepositoryMemory implements MapaRepository {
   }
 
   async crearPlano(plano: PlanoMapa): Promise<void> {
+    if (this.planos.has(plano.id)) {
+      throw new ConflictoMapaError('Ya existe un plano con ese identificador');
+    }
     const delProyecto = [...this.planos.values()].filter((p) => p.proyectoId === plano.proyectoId);
     if (delProyecto.some((p) => p.nombre === plano.nombre)) {
       throw new ConflictoMapaError(`Ya existe un plano llamado "${plano.nombre}" en el proyecto`);
@@ -75,6 +90,13 @@ export class MapaRepositoryMemory implements MapaRepository {
   async buscarVisita(visitaId: string): Promise<VisitaProgramadaMapa | null> {
     const visita = this.visitas.get(visitaId);
     return visita ? { ...visita } : null;
+  }
+
+  async tecnicoPuedeGestionarPlanos(proyectoId: string, tecnicoId: string): Promise<boolean> {
+    if (this.proyectosConServicioActivo.has(proyectoId)) return true;
+    return [...this.visitas.values()].some(
+      (v) => v.proyectoId === proyectoId && v.tecnicoTitularId === tecnicoId && v.estadoCampo !== 'EN_REVISION',
+    );
   }
 
   async historialDelPlano(planoId: string): Promise<VisitaDelPlanoGuardada[]> {

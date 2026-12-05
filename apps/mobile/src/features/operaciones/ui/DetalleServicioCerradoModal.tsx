@@ -16,6 +16,7 @@ import type { ResumenServicioTecnico } from '@gafer/contracts';
 import { MobileApiClient } from '../../../shared/api/api-client';
 import { Button, AlertBanner } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
+import { fuente } from '../../../shared/theme/tipografia';
 import {
   etiquetaEstadoInspeccion,
   etiquetaTipoServicio,
@@ -124,7 +125,7 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
         <View style={styles.header}>
           <View style={styles.headerTexto}>
             <Text style={styles.titulo} accessibilityRole="header">Reporte del servicio</Text>
-            <Text style={styles.subtitulo}>{servicio.codigoInspeccion}</Text>
+            <Text style={styles.subtitulo} numberOfLines={1}>{servicio.codigoInspeccion}</Text>
           </View>
           <TouchableOpacity
             testID="boton-cerrar-modal-detalle"
@@ -180,7 +181,7 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
             </View>
             <View style={styles.filaDato}>
               <Text style={styles.etiqueta}>Fecha de ejecución</Text>
-              <Text style={styles.valor}>{servicio.fechaEjecucion}</Text>
+              <Text style={styles.valor}>{servicio.fechaEjecucion || 'No especificada'}</Text>
             </View>
             <View style={styles.filaDato}>
               <Text style={styles.etiqueta}>Horario</Text>
@@ -402,11 +403,12 @@ const styles = StyleSheet.create({
   },
   titulo: {
     fontSize: TOKENS.fs.destacado,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.marcaInk,
   },
   subtitulo: {
     fontSize: TOKENS.fs.etiqueta,
+    ...fuente('400'),
     color: TOKENS.marcaInkSoft,
     marginTop: 2,
   },
@@ -422,7 +424,7 @@ const styles = StyleSheet.create({
   textoBotonCerrarModal: {
     color: TOKENS.marcaInk,
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
   },
   contenido: {
     flex: 1,
@@ -450,10 +452,11 @@ const styles = StyleSheet.create({
   badgeTexto: {
     color: TOKENS.sobreColor,
     fontSize: TOKENS.fs.nota,
-    fontWeight: '700',
+    ...fuente('700'),
   },
   explicacionInmutable: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.inkSoft,
     lineHeight: 21,
   },
@@ -476,7 +479,7 @@ const styles = StyleSheet.create({
   },
   seccionTitulo: {
     fontSize: TOKENS.fs.destacado,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
     marginBottom: 10,
   },
@@ -490,12 +493,13 @@ const styles = StyleSheet.create({
   },
   etiqueta: {
     fontSize: TOKENS.fs.etiqueta,
+    ...fuente('400'),
     color: TOKENS.inkFaint,
     flex: 1,
   },
   valor: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '600',
+    ...fuente('600'),
     color: TOKENS.ink,
     flex: 1,
     textAlign: 'right',
@@ -507,11 +511,13 @@ const styles = StyleSheet.create({
   },
   textoVacio: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.inkFaint,
     fontStyle: 'italic',
   },
   descripcionCorreccion: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.inkSoft,
     marginBottom: 6,
     lineHeight: 21,
@@ -528,14 +534,14 @@ const styles = StyleSheet.create({
   contadorCaracteres: {
     fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.inkFaint,
-    fontWeight: '600',
+    ...fuente('600'),
   },
   subseccionSnapshot: {
     marginBottom: 10,
   },
   subseccionTitulo: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.inkSoft,
     marginBottom: 6,
   },
@@ -549,22 +555,24 @@ const styles = StyleSheet.create({
   },
   itemSnapshotTitulo: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
   },
   itemSnapshotDetalle: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.inkSoft,
     marginTop: 2,
   },
   fechaCierreTexto: {
     fontSize: TOKENS.fs.etiqueta,
+    ...fuente('400'),
     color: TOKENS.inkFaint,
     marginTop: 4,
   },
   etiquetaInput: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '600',
+    ...fuente('600'),
     color: TOKENS.inkSoft,
   },
   inputArea: {
@@ -574,13 +582,14 @@ const styles = StyleSheet.create({
     borderRadius: TOKENS.radiusMd,
     padding: 10,
     fontSize: 16,
+    ...fuente('400'),
     color: TOKENS.ink,
     minHeight: 96,
     textAlignVertical: 'top',
   },
   textoErrorMotivo: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.rojo,
     marginTop: 4,
   },
@@ -602,7 +611,7 @@ const styles = StyleSheet.create({
   },
   textoBotonCancelar: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '600',
+    ...fuente('600'),
     color: TOKENS.ink,
   },
   botonEnviarCorreccion: {
@@ -615,7 +624,7 @@ const styles = StyleSheet.create({
   },
   textoBotonEnviar: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.marcaInk,
   },
   botonDeshabilitado: {

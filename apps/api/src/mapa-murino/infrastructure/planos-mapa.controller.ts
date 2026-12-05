@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, UseFilters } from '@nestjs/common';
+import { Body, Controller, Get, HttpStatus, Param, ParseUUIDPipe, Post, Put, Res, UseFilters } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { EstadoMapaSync, ImagenDelPlano, MapaVisita, Plano, VisitaDelPlano } from '@gafer/contracts';
 import type { TokenPayload } from '../../auth/domain/ports/token.service.port';
@@ -46,17 +47,30 @@ export class PlanosMapaController {
   }
 
   @Post('proyectos/:proyectoId/planos')
-  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR')
   @ApiOperation({
     summary: 'Crear un plano del proyecto',
-    description: 'Un proyecto admite hasta 20 planos (409 al superarlos) y no repite nombres de plano.',
+    description:
+      'Un proyecto admite hasta 20 planos (409 al superarlos) y no repite nombres de plano. ' +
+      'Si se envía `id` y ya existe en el mismo proyecto con el mismo nombre, devuelve 200 con el existente (idempotente). ' +
+      'Un Técnico solo puede crear planos en proyectos donde es titular de al menos una visita activa o la sede tiene un servicio activo (403 en otro caso).',
   })
   @ApiParam({ name: 'proyectoId', description: 'UUID del proyecto' })
+  @ApiResponse({ status: 200, description: 'Plano ya existente (idempotente por id y nombre)' })
+  @ApiResponse({ status: 201, description: 'Plano creado' })
   @ApiResponse({ status: 400, description: 'Datos inválidos', type: BadRequestErrorDto })
+  @ApiResponse({ status: 403, description: 'El Técnico no es titular de una visita activa ni tiene un servicio activo en la sede' })
   @ApiResponse({ status: 404, description: 'Proyecto no encontrado', type: NotFoundErrorDto })
-  @ApiResponse({ status: 409, description: 'El proyecto ya tiene 20 planos o el nombre ya existe' })
-  async crear(@Param('proyectoId', new ParseUUIDPipe()) proyectoId: string, @Body() dto: CrearPlanoDto): Promise<Plano> {
-    return aPlano(await this.crearPlano.ejecutar(proyectoId, dto), null);
+  @ApiResponse({ status: 409, description: 'El proyecto ya tiene 20 planos, el nombre ya existe o el id choca con otro plano' })
+  async crear(
+    @Param('proyectoId', new ParseUUIDPipe()) proyectoId: string,
+    @Body() dto: CrearPlanoDto,
+    @UsuarioActual() usuario: TokenPayload,
+    @Res({ passthrough: true }) res?: Response,
+  ): Promise<Plano> {
+    const { plano, creado } = await this.crearPlano.ejecutarConEstado(proyectoId, dto, { id: usuario.id, cargo: usuario.cargo });
+    if (!creado) res?.status(HttpStatus.OK);
+    return aPlano(plano, creado ? null : await this.imagen.vigente(plano.id));
   }
 
   @Get('proyectos/:proyectoId/planos')

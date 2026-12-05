@@ -3,11 +3,10 @@ import { Button } from '../../../shared/ui/atoms/Button';
 import type { Estacion } from '@gafer/contracts';
 import type { EstacionConEstado, Punto } from '../model/aura';
 import { dentroDelPoligono } from '../model/geometria';
+import { marcadorDe, PROPORCION_CIRCULO, RADIO_AURA_MARCADOR, RADIO_MARCADOR, verticesTriangulo } from '../model/marcador';
 import './terreno-canvas.css';
 
 const RADIO_VERTICE = 5;
-const RADIO_ESTACION = 10;
-const RADIO_AURA = 17;
 const RADIO_IRRADIACION = 100;
 const TAMANO_CUADRICULA = 32;
 
@@ -32,18 +31,42 @@ function leerPaleta(el: HTMLElement) {
   };
 }
 
-function colorIcono(paleta: ReturnType<typeof leerPaleta>, color: Estacion['colorIcono']) {
-  return color === 'VERDE' ? paleta.verde : paleta.rojo;
+/** Contorno del marcador: el triángulo amarillo y el círculo crema se leen sobre cualquier fondo (igual que el PDF). */
+const CONTORNO_MARCADOR = '#1c1c1c';
+
+/** Traza el triángulo del marcador de GAFER (GAF-102), con la punta hacia arriba y centrado en (x, y). */
+function trazarTriangulo(ctx: CanvasRenderingContext2D, x: number, y: number, radio: number) {
+  const [arriba, derecha, izquierda] = verticesTriangulo({ x, y }, radio);
+  ctx.beginPath();
+  ctx.moveTo(arriba.x, arriba.y);
+  ctx.lineTo(derecha.x, derecha.y);
+  ctx.lineTo(izquierda.x, izquierda.y);
+  ctx.closePath();
 }
 
-/** Dibuja el contorno del ícono en la forma que marca el tipo de estación — spec §5.2. */
-function trazarFormaEstacion(ctx: CanvasRenderingContext2D, x: number, y: number, radio: number, tipo: Estacion['tipoEstacion']) {
+/** Marcador de GAFER: triángulo del color del tipo de dispositivo, círculo inscrito del color del estado y el número. */
+function dibujarMarcador(ctx: CanvasRenderingContext2D, estacion: Estacion, x: number, y: number) {
+  const m = marcadorDe(estacion);
+  trazarTriangulo(ctx, x, y, RADIO_MARCADOR);
+  ctx.fillStyle = m.colorTipo;
+  ctx.fill();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = CONTORNO_MARCADOR;
+  ctx.stroke();
+
   ctx.beginPath();
-  if (tipo === 'CEBO_RATICIDA') {
-    ctx.arc(x, y, radio, 0, Math.PI * 2);
-  } else {
-    ctx.rect(x - radio, y - radio, radio * 2, radio * 2);
-  }
+  ctx.arc(x, y, RADIO_MARCADOR * PROPORCION_CIRCULO, 0, Math.PI * 2);
+  ctx.fillStyle = m.colorEstado;
+  ctx.fill();
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+
+  ctx.fillStyle = CONTORNO_MARCADOR;
+  ctx.font = `700 ${estacion.numero >= 100 ? 7 : 9}px "JetBrains Mono", monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(estacion.numero), x, y + 0.5);
 }
 
 function colorAura(paleta: ReturnType<typeof leerPaleta>, color: Estacion['colorAura']): string | null {
@@ -114,6 +137,8 @@ interface TerrenoCanvasProps {
   reubicaciones?: Array<{ id: string; desde: Punto }>;
   /** Estaciones instaladas en la visita mirada. */
   nuevas?: string[];
+  /** GAF-102: capa opcional del aura (halo de cada estación y mapa de calor). */
+  aura?: boolean;
 }
 
 /**
@@ -139,6 +164,7 @@ export function TerrenoCanvas({
   soloLectura = false,
   reubicaciones = [],
   nuevas = [],
+  aura = true,
 }: TerrenoCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [cursor, setCursor] = useState<Punto | null>(null);
@@ -205,7 +231,7 @@ export function TerrenoCanvas({
     // "lighter", oscurece los focos cuando se juntan varias auras. Una
     // estación sin aura (SIN_COLOR) no aporta nada. Va recortado al
     // polígono para no pintar fuera del terreno.
-    if (cerrado) {
+    if (cerrado && aura) {
       const conAura = colocadas.filter((c) => c.estacion.colorAura !== 'SIN_COLOR');
       if (conAura.length > 0) {
         ctx.save();
@@ -266,16 +292,16 @@ export function TerrenoCanvas({
       const { x, y } = destino.posicion;
       const angulo = Math.atan2(y - desde.y, x - desde.x);
       const fin = {
-        x: x - Math.cos(angulo) * (RADIO_AURA + 2),
-        y: y - Math.sin(angulo) * (RADIO_AURA + 2),
+        x: x - Math.cos(angulo) * (RADIO_AURA_MARCADOR + 2),
+        y: y - Math.sin(angulo) * (RADIO_AURA_MARCADOR + 2),
       };
       ctx.strokeStyle = paleta.info;
       ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 4]);
-      trazarFormaEstacion(ctx, desde.x, desde.y, RADIO_ESTACION, destino.estacion.tipoEstacion);
+      trazarTriangulo(ctx, desde.x, desde.y, RADIO_MARCADOR);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(desde.x + Math.cos(angulo) * RADIO_ESTACION, desde.y + Math.sin(angulo) * RADIO_ESTACION);
+      ctx.moveTo(desde.x + Math.cos(angulo) * RADIO_MARCADOR, desde.y + Math.sin(angulo) * RADIO_MARCADOR);
       ctx.lineTo(fin.x, fin.y);
       ctx.stroke();
       ctx.setLineDash([]);
@@ -288,13 +314,13 @@ export function TerrenoCanvas({
       ctx.fill();
     });
 
-    // estaciones colocadas — halo individual de aura (capa 2, spec §5.2) + ícono (última visita) + número
+    // estaciones colocadas — halo individual del aura si está activada (spec §5.2) + marcador de GAFER (GAF-102)
     colocadas.forEach(({ estacion, posicion }) => {
       const { x, y } = posicion;
-      const colorDeAura = colorAura(paleta, estacion.colorAura);
+      const colorDeAura = aura ? colorAura(paleta, estacion.colorAura) : null;
       if (colorDeAura) {
         ctx.beginPath();
-        ctx.arc(x, y, RADIO_AURA, 0, Math.PI * 2);
+        ctx.arc(x, y, RADIO_AURA_MARCADOR, 0, Math.PI * 2);
         ctx.fillStyle = colorDeAura;
         ctx.globalAlpha = 0.28;
         ctx.shadowColor = colorDeAura;
@@ -304,22 +330,11 @@ export function TerrenoCanvas({
         ctx.shadowBlur = 0;
       }
 
-      trazarFormaEstacion(ctx, x, y, RADIO_ESTACION, estacion.tipoEstacion);
-      ctx.fillStyle = paleta.panelRaised;
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = colorIcono(paleta, estacion.colorIcono);
-      ctx.stroke();
-
-      ctx.fillStyle = paleta.ink;
-      ctx.font = '700 11px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(String(estacion.numero), x, y + 1);
+      dibujarMarcador(ctx, estacion, x, y);
 
       if (nuevas.includes(estacion.id)) {
         ctx.beginPath();
-        ctx.arc(x, y, RADIO_AURA + 3, 0, Math.PI * 2);
+        ctx.arc(x, y, RADIO_AURA_MARCADOR + 3, 0, Math.PI * 2);
         ctx.setLineDash([3, 3]);
         ctx.lineWidth = 2;
         ctx.strokeStyle = paleta.info;
@@ -329,7 +344,7 @@ export function TerrenoCanvas({
 
       if (estacion.id === seleccionadaId) {
         ctx.beginPath();
-        ctx.arc(x, y, RADIO_ESTACION + 5, 0, Math.PI * 2);
+        ctx.arc(x, y, RADIO_MARCADOR + 4, 0, Math.PI * 2);
         ctx.setLineDash([2, 3]);
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = paleta.ink;
@@ -340,7 +355,7 @@ export function TerrenoCanvas({
 
     // fantasma de la próxima estación a colocar, siguiendo el cursor
     if (cerrado && !todasColocadas && siguienteEstacion && cursor && dentroDelPoligono(cursor, puntos)) {
-      trazarFormaEstacion(ctx, cursor.x, cursor.y, RADIO_ESTACION, siguienteEstacion.estacion.tipoEstacion);
+      trazarTriangulo(ctx, cursor.x, cursor.y, RADIO_MARCADOR);
       ctx.fillStyle = paleta.ink;
       ctx.globalAlpha = 0.08;
       ctx.fill();
@@ -351,7 +366,7 @@ export function TerrenoCanvas({
       ctx.stroke();
       ctx.setLineDash([]);
     }
-  }, [puntos, cerrado, cursor, colocadas, todasColocadas, siguienteEstacion, seleccionadaId, reubicaciones, nuevas]);
+  }, [puntos, cerrado, cursor, colocadas, todasColocadas, siguienteEstacion, seleccionadaId, reubicaciones, nuevas, aura]);
 
   useEffect(() => {
     dibujar();
@@ -384,7 +399,7 @@ export function TerrenoCanvas({
     if (cerrado) {
       // Un clic sobre una estación ya colocada la selecciona para ver su
       // historial (§5.6); las estaciones son fijas, no se reubican.
-      const tocada = colocadas.find((e2) => Math.hypot(punto.x - e2.posicion.x, punto.y - e2.posicion.y) <= RADIO_AURA);
+      const tocada = colocadas.find((e2) => Math.hypot(punto.x - e2.posicion.x, punto.y - e2.posicion.y) <= RADIO_AURA_MARCADOR);
       if (tocada) {
         onSeleccionar(tocada.estacion.id);
         return;

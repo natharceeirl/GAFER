@@ -34,6 +34,12 @@ export interface MapaRepository {
   buscarPlano(planoId: string): Promise<PlanoMapa | null>;
   listarPlanos(proyectoId: string): Promise<PlanoMapa[]>;
   buscarVisita(visitaId: string): Promise<VisitaProgramadaMapa | null>;
+  /**
+   * Regla única del permiso de planos del Técnico: es titular de al menos una visita del proyecto que no está en
+   * revisión, o el proyecto tiene algún servicio contratado activo (atención en sede sin visita programada, GAF-114:
+   * la visita nace al sincronizar la inspección, después de subir los planos).
+   */
+  tecnicoPuedeGestionarPlanos(proyectoId: string, tecnicoId: string): Promise<boolean>;
   /** Visitas del plano con registro, de la más antigua a la más reciente (fecha, hora, id). */
   historialDelPlano(planoId: string): Promise<VisitaDelPlanoGuardada[]>;
   /**

@@ -25,6 +25,10 @@ export function resumirSincronizacion(entrada: {
   colaEnvioPendiente: boolean;
   ultimaPasada: string | null;
   resultados: Record<string, ResultadoSincronizacionServicio>;
+  /** Planos creados en el teléfono que aún no terminan de subir (PENDIENTE_CREAR / PENDIENTE_IMAGEN). */
+  planosPendientes?: number;
+  /** Planos que el servidor rechazó (ERROR_DEFINITIVO). */
+  planosConError?: number;
 }): ResumenSincronizacion {
   if (entrada.sincronizando) return { tono: 'espera', texto: 'Enviando datos al servidor…' };
 
@@ -43,6 +47,14 @@ export function resumirSincronizacion(entrada: {
     };
   }
 
+  const planosConError = entrada.planosConError ?? 0;
+  if (planosConError > 0) {
+    return {
+      tono: 'error',
+      texto: `El servidor no aceptó ${plural(planosConError, 'plano', 'planos')}. Revise el aviso en el paso Estaciones.`,
+    };
+  }
+
   const conProblema = Object.values(entrada.resultados).filter(
     (r) => r.estado === 'ERROR' || r.estado === 'ARCHIVOS_PENDIENTES',
   ).length;
@@ -51,6 +63,13 @@ export function resumirSincronizacion(entrada: {
     return {
       tono: 'espera',
       texto: `Sin enviar: ${plural(conProblema, 'servicio', 'servicios')}. Está guardado en el teléfono y se envía solo con señal.`,
+    };
+  }
+  const planosPendientes = entrada.planosPendientes ?? 0;
+  if (planosPendientes > 0) {
+    return {
+      tono: 'espera',
+      texto: `Sin enviar: ${plural(planosPendientes, 'plano', 'planos')}. Está guardado en el teléfono y se envía solo con señal.`,
     };
   }
   if (entrada.colaEnvioPendiente) {

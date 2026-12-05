@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ActaServicioDrtBorrador } from '@gafer/contracts';
-import { calcularFaltantes, contarPorSeccion, faltantesDeCampo } from './acta-faltantes';
+import { calcularFaltantes, claveEstacionDeFaltante, contarPorSeccion, faltantesDeCampo } from './acta-faltantes';
 import { crearEstacionDrt } from './estaciones-drt';
 
 const SERVICIO = '2d28d740-8716-4bd3-8f94-71019c34a493';
@@ -67,14 +67,38 @@ describe('qué le falta al acta DRT (GAF-117)', () => {
     expect(faltantesDeCampo(faltantes, 'campo-que-no-existe')).toEqual([]);
   });
 
-  it('los faltantes de una estación se atribuyen a ella, en la sección 8', () => {
+  it('los faltantes de una estación se atribuyen a ella (por plano y número), en la sección 8', () => {
     const acta = actaVacia();
     acta.planillaEstaciones = [crearEstacionDrt(1), crearEstacionDrt(2, { tipoCebo: 'BLOQUE_10G', cantidadGramos: 20, lote: 'L-1', vencimiento: '2027-01-01', estadoFisico: 'BUENAS_CONDICIONES' })];
     const faltantes = calcularFaltantes(acta);
-    const deEstacion1 = faltantes.filter((f) => f.campo === 'estacion.1');
+    const deEstacion1 = faltantes.filter((f) => f.campo === 'estacion.#1');
     expect(deEstacion1.length).toBeGreaterThan(0);
     expect(deEstacion1.every((f) => f.seccion === 8 && f.etiqueta === 'Estación #1')).toBe(true);
-    expect(faltantes.some((f) => f.campo === 'estacion.2' && /tipo de estación|consumo/i.test(f.mensaje) === false)).toBe(false);
+    expect(deEstacion1.every((f) => !/^Estación #/.test(f.mensaje))).toBe(true);
+    expect(faltantes.some((f) => f.campo === 'estacion.#2' && /tipo de estación|consumo/i.test(f.mensaje) === false)).toBe(false);
+  });
+
+  it('el mismo número en dos planos son dos estaciones: el faltante es solo de la que falla', () => {
+    const PLANTA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const ALMACEN = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const completa = { tipoCebo: 'BLOQUE_10G' as const, cantidadGramos: 20, lote: 'L-1', vencimiento: '2027-01-01', estadoFisico: 'BUENAS_CONDICIONES' as const };
+    const acta = actaVacia();
+    acta.planillaEstaciones = [
+      { ...crearEstacionDrt(2, completa), planoId: ALMACEN },
+      { ...crearEstacionDrt(2), planoId: PLANTA },
+    ];
+    const faltantes = calcularFaltantes(acta);
+    expect(faltantes.some((f) => f.campo === `estacion.${PLANTA}#2`)).toBe(true);
+    expect(faltantes.some((f) => f.campo === `estacion.${ALMACEN}#2`)).toBe(false);
+    expect(claveEstacionDeFaltante(`estacion.${PLANTA}#2`)).toBe(`${PLANTA}#2`);
+    expect(claveEstacionDeFaltante('firmas.firma')).toBeUndefined();
+  });
+
+  it('dos estaciones con la misma clave (borrador viejo) se marcan en vez de pasar', () => {
+    const acta = actaVacia();
+    acta.planillaEstaciones = [crearEstacionDrt(2), crearEstacionDrt(2)];
+    const faltantes = calcularFaltantes(acta);
+    expect(faltantes.some((f) => f.campo === 'estacion.#2' && /repetida/.test(f.mensaje))).toBe(true);
   });
 
   it('con "Responsable no disponible" ya no exige nombre, cargo ni firma del cliente', () => {

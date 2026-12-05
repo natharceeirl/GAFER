@@ -47,8 +47,8 @@ describe('acumularEstaciones (GAF-62)', () => {
       op({ numeroEstacion: 2, huboConsumo: false }),
       op({ numeroEstacion: 1, huboConsumo: true }, 'ACTUALIZACION_ESTACION'),
     ]);
-    expect([...r.keys()]).toEqual([1, 2]);
-    expect(r.get(1)).toMatchObject({ numeroEstacion: 1, huboConsumo: true, lote: 'L-1' });
+    expect([...r.keys()]).toEqual(['|1', '|2']);
+    expect(r.get('|1')).toMatchObject({ numeroEstacion: 1, huboConsumo: true, lote: 'L-1' });
   });
 
   it('ignora operaciones que no son de estación y payloads sin número de estación', () => {
@@ -62,11 +62,48 @@ describe('acumularEstaciones (GAF-62)', () => {
 
   it('no arrastra campos técnicos de la auditoría (operationId, clienteTimestamp)', () => {
     const r = acumularEstaciones([op({ numeroEstacion: 1, operationId: 'x', clienteTimestamp: 'y' })]);
-    expect(r.get(1)).toEqual({ numeroEstacion: 1 });
+    expect(r.get('|1')).toEqual({ numeroEstacion: 1 });
+  });
+});
+
+describe('acumularEstaciones: numeración por plano', () => {
+  it('mantiene separadas dos estaciones con el mismo número en planos distintos', () => {
+    const r = acumularEstaciones([
+      op({ numeroEstacion: 1, planoId: P1, lote: 'A' }),
+      op({ numeroEstacion: 1, planoId: P2, lote: 'B' }),
+    ]);
+    expect(r.size).toBe(2);
+    expect(r.get(`${P1}|1`)).toMatchObject({ lote: 'A' });
+    expect(r.get(`${P2}|1`)).toMatchObject({ lote: 'B' });
+  });
+
+  it('una operación sin planoId se suma a la única estación con ese número', () => {
+    const r = acumularEstaciones([op({ numeroEstacion: 1, planoId: P1, lote: 'A' }), op({ numeroEstacion: 1, huboConsumo: true }, 'ACTUALIZACION_ESTACION')]);
+    expect(r.size).toBe(1);
+    expect(r.get(`${P1}|1`)).toMatchObject({ lote: 'A', huboConsumo: true });
   });
 });
 
 describe('traducirAlMapa (GAF-62)', () => {
+  it('con planoId, el mismo número en dos planos proyecta las dos estaciones', () => {
+    const estaciones = acumularEstaciones([
+      op({ numeroEstacion: 1, planoId: P1, posicion: { x: 5, y: 6 }, tipoEstacion: 'CEBO_RATICIDA', esInstalacion: true }),
+      op({ numeroEstacion: 1, planoId: P2, posicion: { x: 7, y: 8 }, tipoEstacion: 'CEBO_RATICIDA', esInstalacion: true }),
+    ]);
+    const r = traducirAlMapa(estaciones, [plano(P1), plano(P2)], nuevoId);
+    expect(r.tipo).toBe('LISTA');
+    if (r.tipo === 'LISTA') {
+      expect(r.porPlano.map((g) => [g.planoId, g.estaciones.map((e) => e.numero)])).toEqual([[P1, [1]], [P2, [1]]]);
+    }
+  });
+
+  it('sin planoId y con el número presente en dos planos queda pendiente, sin fusión', () => {
+    const estaciones = acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo })]);
+    const r = traducirAlMapa(estaciones, [plano(P1, [enMapa(E1, 1, P1)]), plano(P2, [enMapa(E2, 1, P2)])], nuevoId);
+    expect(r.tipo).toBe('PENDIENTE');
+    if (r.tipo === 'PENDIENTE') expect(r.motivos.join(' ')).toMatch(/estación 1 existe en 2 planos.*planoId/);
+  });
+
   it('con planoId y posicion instala la estación nueva en ese plano', () => {
     const estaciones = acumularEstaciones([
       op({ numeroEstacion: 1, estacionId: E1, planoId: P2, posicion: { x: 5, y: 6 }, tipoEstacion: 'TRAMPA_MECANICA', esInstalacion: true }),
@@ -78,7 +115,16 @@ describe('traducirAlMapa (GAF-62)', () => {
         {
           planoId: P2,
           estaciones: [
-            { estacionId: E1, numero: 1, tipoEstacion: 'TRAMPA_MECANICA', posicion: { x: 5, y: 6 }, instalada: true, reubicada: false, inspeccion: null },
+            {
+              estacionId: E1,
+              numero: 1,
+              tipoEstacion: 'TRAMPA_MECANICA',
+              tipoDispositivo: 'TRAMPA_SIN_ESPECIFICAR',
+              posicion: { x: 5, y: 6 },
+              instalada: true,
+              reubicada: false,
+              inspeccion: null,
+            },
           ],
         },
       ],
@@ -98,6 +144,7 @@ describe('traducirAlMapa (GAF-62)', () => {
               estacionId: E1,
               numero: 1,
               tipoEstacion: 'CEBO_RATICIDA',
+              tipoDispositivo: 'CEBO_RATICIDA',
               posicion: { x: 40, y: 50 },
               instalada: false,
               reubicada: false,
@@ -167,13 +214,122 @@ describe('traducirAlMapa (GAF-62)', () => {
   it('una estación nueva sin tipo de estación queda pendiente', () => {
     const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, esInstalacion: true, posicion: { x: 1, y: 1 } })]), [plano(P1)], nuevoId);
     expect(r.tipo).toBe('PENDIENTE');
-    if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toContain('tipoEstacion');
+    if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toContain('tipoDispositivo');
+  });
+});
+
+describe('traducirAlMapa · GAF-102 tipo de dispositivo y estado de la planilla', () => {
+  const entradaDe = (r: ReturnType<typeof traducirAlMapa>) => (r.tipo === 'LISTA' ? r.porPlano[0].estaciones[0] : null);
+
+  it('instala con el tipo de dispositivo que eligió el técnico, sin necesitar la forma', () => {
+    const r = traducirAlMapa(
+      acumularEstaciones([op({ numeroEstacion: 1, esInstalacion: true, posicion: { x: 1, y: 1 }, tipoDispositivo: 'TRAMPA_GOMA' })]),
+      [plano(P1)],
+      nuevoId,
+    );
+    expect(entradaDe(r)).toMatchObject({ tipoDispositivo: 'TRAMPA_GOMA', tipoEstacion: 'TRAMPA_MECANICA', instalada: true });
+  });
+
+  it('una app anterior que instala con la forma sigue funcionando', () => {
+    const r = traducirAlMapa(
+      acumularEstaciones([op({ numeroEstacion: 1, esInstalacion: true, posicion: { x: 1, y: 1 }, tipoEstacion: 'CEBO_RATICIDA' })]),
+      [plano(P1)],
+      nuevoId,
+    );
+    expect(entradaDe(r)).toMatchObject({ tipoDispositivo: 'CEBO_RATICIDA', tipoEstacion: 'CEBO_RATICIDA' });
+  });
+
+  it('sin tipo declarado conserva el tipo de dispositivo que la estación ya tenía', () => {
+    const previa = enMapa(E1, 1, P1);
+    previa.estacion = { ...previa.estacion, tipoEstacion: 'TRAMPA_MECANICA', tipoDispositivo: 'TRAMPA_CAPTURA' };
+    const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo })]), [plano(P1, [previa])], nuevoId);
+    expect(entradaDe(r)).toMatchObject({ tipoDispositivo: 'TRAMPA_CAPTURA', tipoEstacion: 'TRAMPA_MECANICA' });
+  });
+
+  it('el técnico puede cambiar el tipo de una estación ya instalada', () => {
+    const r = traducirAlMapa(
+      acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo, tipoDispositivo: 'TRAMPA_GOLPE' })]),
+      [plano(P1, [enMapa(E1, 1, P1)])],
+      nuevoId,
+    );
+    expect(entradaDe(r)).toMatchObject({ tipoDispositivo: 'TRAMPA_GOLPE', tipoEstacion: 'TRAMPA_MECANICA' });
+  });
+
+  it('una estación retirada que vuelve a instalarse con su número toma el tipo que tenía registrado', () => {
+    const p = plano(P1);
+    p.registradas.push({ id: E2, numero: 2, tipoEstacion: 'TRAMPA_MECANICA', tipoDispositivo: 'TRAMPA_GOMA' });
+    const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 2, esInstalacion: true, posicion: { x: 1, y: 2 } })]), [p], nuevoId);
+    expect(entradaDe(r)).toMatchObject({ estacionId: E2, tipoDispositivo: 'TRAMPA_GOMA' });
+  });
+
+  it('lleva el estado de la planilla a la inspección (sin acceso o extraviada = sin inspección en la leyenda)', () => {
+    const r = traducirAlMapa(
+      acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo, estadoEstacion: 'SIN_ACCESO' })]),
+      [plano(P1, [enMapa(E1, 1, P1)])],
+      nuevoId,
+    );
+    expect(entradaDe(r)?.inspeccion).toMatchObject({ estadoEstacion: 'SIN_ACCESO' });
+  });
+
+  it('una app anterior sin estado de planilla no lo inventa', () => {
+    const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo })]), [plano(P1, [enMapa(E1, 1, P1)])], nuevoId);
+    expect(entradaDe(r)?.inspeccion).not.toHaveProperty('estadoEstacion');
   });
 
   it('una estación ya instalada sin los datos de la inspección queda pendiente y dice cuáles faltan', () => {
     const r = traducirAlMapa(acumularEstaciones([op({ numeroEstacion: 1, huboConsumo: true })]), [plano(P1, [enMapa(E1, 1, P1)])], nuevoId);
     expect(r.tipo).toBe('PENDIENTE');
     if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toMatch(/estación 1.*tipoCebo/);
+  });
+
+  describe('trampas sin cebo', () => {
+    const trampa = (tipoDispositivo: string) => {
+      const previa = enMapa(E1, 1, P1);
+      previa.estacion = { ...previa.estacion, tipoEstacion: 'TRAMPA_MECANICA', tipoDispositivo: tipoDispositivo as never };
+      return [plano(P1, [previa])];
+    };
+
+    it.each(['TRAMPA_GOMA', 'TRAMPA_GOLPE', 'TRAMPA_CAPTURA', 'TRAMPA_SIN_ESPECIFICAR'])(
+      'una %s sin tipo de cebo, gramos, lote ni vencimiento se lleva al mapa con su captura',
+      (tipo) => {
+        const r = traducirAlMapa(
+          acumularEstaciones([op({ numeroEstacion: 1, huboConsumo: true, estadoFisico: 'BUENAS_CONDICIONES', estadoEstacion: 'CON_CONSUMO' })]),
+          trampa(tipo),
+          nuevoId,
+        );
+        expect(r.tipo).toBe('LISTA');
+        expect(entradaDe(r)?.inspeccion).toEqual({ huboConsumo: true, estadoFisico: 'BUENAS_CONDICIONES', estadoEstacion: 'CON_CONSUMO' });
+      },
+    );
+
+    it('una trampa conserva el atrayente si el técnico lo indicó; lote y cebo en blanco no se guardan', () => {
+      const r = traducirAlMapa(
+        acumularEstaciones([op({ numeroEstacion: 1, huboConsumo: false, tipoCebo: 'PASTA', lote: ' ', cantidadGramos: 0 })]),
+        trampa('TRAMPA_GOMA'),
+        nuevoId,
+      );
+      expect(entradaDe(r)?.inspeccion).toMatchObject({ tipoCebo: 'PASTA', cantidadGramos: 0 });
+      expect(entradaDe(r)?.inspeccion).not.toHaveProperty('lote');
+    });
+
+    it('una trampa elegida en esta visita sobre un cebo raticida tampoco exige cebo', () => {
+      const r = traducirAlMapa(
+        acumularEstaciones([op({ numeroEstacion: 1, huboConsumo: false, tipoDispositivo: 'TRAMPA_GOLPE' })]),
+        [plano(P1, [enMapa(E1, 1, P1)])],
+        nuevoId,
+      );
+      expect(r.tipo).toBe('LISTA');
+    });
+
+    it('el cebo raticida sigue exigiendo tipo de cebo, gramos, lote y vencimiento (un lote en blanco no cuenta)', () => {
+      const r = traducirAlMapa(
+        acumularEstaciones([op({ numeroEstacion: 1, huboConsumo: false, tipoCebo: 'BLOQUE_10G', cantidadGramos: 20, lote: '  ' })]),
+        [plano(P1, [enMapa(E1, 1, P1)])],
+        nuevoId,
+      );
+      expect(r.tipo).toBe('PENDIENTE');
+      if (r.tipo === 'PENDIENTE') expect(r.motivos[0]).toBe('Faltan datos de la inspección de la estación 1: lote, vencimiento');
+    });
   });
 
   it('un lote parcial no retira estaciones: si falta alguna del plano queda pendiente', () => {
@@ -229,6 +385,30 @@ describe('traducirAlMapa (GAF-62)', () => {
         porcentajeConsumo: 50,
         cantidadReposicion: 10,
       });
+    }
+  });
+
+  it('con posicionEnImagen y sin posicion deriva {x: round(px*1000), y: round(py*1000)} y recoge la ubicación en imagen', () => {
+    const estaciones = acumularEstaciones([
+      op({ numeroEstacion: 1, esInstalacion: true, tipoEstacion: 'CEBO_RATICIDA', posicionEnImagen: { x: 0.2564, y: 0.7512 } }),
+    ]);
+    const r = traducirAlMapa(estaciones, [plano(P1)], nuevoId);
+    expect(r.tipo).toBe('LISTA');
+    if (r.tipo === 'LISTA') {
+      expect(r.porPlano[0].estaciones[0]).toMatchObject({ estacionId: NUEVO, posicion: { x: 256, y: 751 }, instalada: true, reubicada: false });
+      expect(r.porPlano[0].ubicacionesEnImagen).toEqual([{ estacionId: NUEVO, posicion: { x: 0.2564, y: 0.7512 } }]);
+    }
+  });
+
+  it('detecta reubicación cuando cambia posicionEnImagen sin enviar posicion', () => {
+    const estaciones = acumularEstaciones([
+      op({ numeroEstacion: 1, posicionEnImagen: { x: 0.8, y: 0.6 }, ...inspeccionSinConsumo }),
+    ]);
+    const r = traducirAlMapa(estaciones, [plano(P1, [enMapa(E1, 1, P1, { x: 250, y: 500 })])], nuevoId);
+    expect(r.tipo).toBe('LISTA');
+    if (r.tipo === 'LISTA') {
+      expect(r.porPlano[0].estaciones[0]).toMatchObject({ reubicada: true, posicion: { x: 800, y: 600 } });
+      expect(r.porPlano[0].ubicacionesEnImagen).toEqual([{ estacionId: E1, posicion: { x: 0.8, y: 0.6 } }]);
     }
   });
 });

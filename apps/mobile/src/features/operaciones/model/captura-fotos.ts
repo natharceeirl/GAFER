@@ -11,6 +11,10 @@ export interface FotoCapturada {
   tamanoBytes?: number;
   buffer?: Uint8Array;
   base64?: string;
+  /** EXIF DateTimeOriginal ("YYYY:MM:DD HH:MM:SS"), solo si el picker lo entrega. */
+  exifFechaOriginal?: string;
+  /** Origen de la foto, para la marca de agua. */
+  origen?: 'CAMARA' | 'GALERIA';
 }
 
 export interface CapturadorFotosPort {
@@ -25,6 +29,7 @@ export interface ExpoImagePickerAssetLike {
   mimeType?: string | null;
   fileSize?: number;
   base64?: string | null;
+  exif?: Record<string, unknown> | null;
 }
 
 export interface ExpoImagePickerResultLike {
@@ -46,7 +51,7 @@ function cargarModuloExpoImagePicker(): ExpoImagePickerModuleLike {
   return require('expo-image-picker') as ExpoImagePickerModuleLike;
 }
 
-function mapearAssetAFoto(asset: ExpoImagePickerAssetLike): FotoCapturada {
+function mapearAssetAFoto(asset: ExpoImagePickerAssetLike, origen: 'CAMARA' | 'GALERIA'): FotoCapturada {
   const nombreDesdeUri = asset.uri.split('/').pop() || `evidencia_${Date.now()}.jpg`;
   return {
     uri: asset.uri,
@@ -54,6 +59,9 @@ function mapearAssetAFoto(asset: ExpoImagePickerAssetLike): FotoCapturada {
     mimeType: asset.mimeType || 'image/jpeg',
     tamanoBytes: asset.fileSize,
     base64: asset.base64 ?? undefined,
+    exifFechaOriginal:
+      typeof asset.exif?.DateTimeOriginal === 'string' ? asset.exif.DateTimeOriginal : undefined,
+    origen,
   };
 }
 
@@ -89,7 +97,7 @@ export class ExpoImagePickerCapturador implements CapturadorFotosPort {
       return null;
     }
 
-    return mapearAssetAFoto(resultado.assets[0]);
+    return mapearAssetAFoto(resultado.assets[0], 'CAMARA');
   }
 
   async seleccionarDeGaleria(): Promise<FotoCapturada | null> {
@@ -103,14 +111,14 @@ export class ExpoImagePickerCapturador implements CapturadorFotosPort {
       mediaTypes: ['images'],
       quality: 0.85,
       allowsEditing: false,
-      exif: false,
+      exif: true,
     });
 
     if (resultado.canceled || !resultado.assets || resultado.assets.length === 0) {
       return null;
     }
 
-    return mapearAssetAFoto(resultado.assets[0]);
+    return mapearAssetAFoto(resultado.assets[0], 'GALERIA');
   }
 
   async recuperarCapturaPendiente(): Promise<FotoCapturada | null> {
@@ -122,7 +130,7 @@ export class ExpoImagePickerCapturador implements CapturadorFotosPort {
     if (!pendiente || !('canceled' in pendiente) || pendiente.canceled || !pendiente.assets?.length) {
       return null;
     }
-    return mapearAssetAFoto(pendiente.assets[0]);
+    return mapearAssetAFoto(pendiente.assets[0], 'CAMARA');
   }
 }
 

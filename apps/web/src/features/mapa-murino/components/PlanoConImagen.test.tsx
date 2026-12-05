@@ -70,7 +70,7 @@ describe('PlanoConImagen en modo ubicar', () => {
     const onUbicar = vi.fn();
     render(<Editable onUbicar={onUbicar} />);
     const area = medirImagen();
-    const estacion = screen.getByRole('button', { name: 'Estación 1' });
+    const estacion = screen.getByRole('button', { name: /^Estación 1 ·/ });
 
     fireEvent.pointerDown(estacion, { clientX: 100, clientY: 100, pointerId: 1 });
     fireEvent.pointerMove(area, { clientX: 101, clientY: 101, pointerId: 1 });
@@ -87,7 +87,7 @@ describe('PlanoConImagen en modo ubicar', () => {
     render(<Editable onUbicar={onUbicar} />);
     const area = medirImagen();
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Estación 1' }), { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerDown(screen.getByRole('button', { name: /^Estación 1 ·/ }), { clientX: 100, clientY: 100, pointerId: 1 });
     fireEvent.pointerMove(area, { clientX: 200, clientY: 120, pointerId: 1 });
     fireEvent.pointerUp(area, { clientX: 300, clientY: 150, pointerId: 1 });
     fireEvent.click(area, { clientX: 300, clientY: 150 });
@@ -95,7 +95,7 @@ describe('PlanoConImagen en modo ubicar', () => {
     expect(onUbicar).toHaveBeenCalledTimes(1);
     expect(onUbicar).toHaveBeenCalledWith(E1, { x: 0.75, y: 0.75 });
     // Mientras se guarda, la estación no vuelve a su lugar anterior.
-    expect(screen.getByRole('button', { name: 'Estación 1' })).toHaveStyle({ left: '75%', top: '75%' });
+    expect(screen.getByRole('button', { name: /^Estación 1 ·/ })).toHaveStyle({ left: '75%', top: '75%' });
   });
 
   it('soltar fuera del área termina el arrastre en el borde en lugar de descartarlo', () => {
@@ -103,7 +103,7 @@ describe('PlanoConImagen en modo ubicar', () => {
     render(<Editable onUbicar={onUbicar} />);
     const area = medirImagen();
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Estación 1' }), { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerDown(screen.getByRole('button', { name: /^Estación 1 ·/ }), { clientX: 100, clientY: 100, pointerId: 1 });
     fireEvent.pointerMove(area, { clientX: 380, clientY: 100, pointerId: 1 });
     fireEvent.pointerLeave(area, { clientX: 450, clientY: 100, pointerId: 1 });
     fireEvent.pointerUp(area, { clientX: 450, clientY: 100, pointerId: 1 });
@@ -116,11 +116,11 @@ describe('PlanoConImagen en modo ubicar', () => {
     render(<Editable onUbicar={onUbicar} />);
     const area = medirImagen();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Estación 2' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Estación 2 ·/ }));
     fireEvent.click(area, { clientX: 40, clientY: 20 });
 
     expect(onUbicar).toHaveBeenCalledWith(E2, { x: 0.1, y: 0.1 });
-    expect(screen.getByRole('button', { name: 'Estación 2' })).toHaveStyle({ left: '10%', top: '10%' });
+    expect(screen.getByRole('button', { name: /^Estación 2 ·/ })).toHaveStyle({ left: '10%', top: '10%' });
     expect(screen.queryByText(/Moviendo estación/)).toBeNull();
   });
 
@@ -153,7 +153,7 @@ describe('PlanoConImagen en modo ubicar', () => {
     render(<Editable onUbicar={onUbicar} />);
     const area = medirImagen();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Estación 2' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Estación 2 ·/ }));
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByText(/Moviendo estación/)).toBeNull();
     fireEvent.click(area, { clientX: 40, clientY: 20 });
@@ -166,13 +166,13 @@ describe('PlanoConImagen en modo ubicar', () => {
     render(<Editable onUbicar={onUbicar} />);
     const area = medirImagen();
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Estación 1' }), { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerDown(screen.getByRole('button', { name: /^Estación 1 ·/ }), { clientX: 100, clientY: 100, pointerId: 1 });
     fireEvent.pointerMove(area, { clientX: 200, clientY: 120, pointerId: 1 });
     fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.pointerUp(area, { clientX: 300, clientY: 150, pointerId: 1 });
 
     expect(onUbicar).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Estación 1' })).toHaveStyle({ left: '25%', top: '50%' });
+    expect(screen.getByRole('button', { name: /^Estación 1 ·/ })).toHaveStyle({ left: '25%', top: '50%' });
   });
 
   it('muestra cómo mover las estaciones', () => {

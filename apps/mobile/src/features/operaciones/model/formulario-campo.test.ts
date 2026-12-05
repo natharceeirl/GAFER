@@ -3,6 +3,7 @@ import {
   crearFormularioCampo,
   clasificarTipoServicio,
   validarCierre,
+  validarCamposCierre,
   cerrarFormulario,
   registrarGuardado,
   aCerrarInspeccionPayload,
@@ -91,9 +92,12 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       observaciones: ['Acceso normal a todas las zonas asignadas'],
       observacionesLibre: 'Cebaderos perimetrales inspeccionados.',
       recomendaciones: ['Mantener despejada la franja de 30 cm de los zócalos'],
+      personalDetalle: [{ nombre: 'Marco Ponce', cargo: 'Técnico', dni: '45678912' }],
       firma: FIRMA_VALIDA,
+      firmaTecnico: FIRMA_VALIDA,
       firmanteNombre: 'Julio Valdivia',
       firmanteCargo: 'Supervisor de Planta',
+      certificadoEntregado: true,
       certificadoNumero: 'CERT-ALICORP-001-2026',
       certificadoEmision: '2026-11-03',
       certificadoVencimiento: '2026-12-03',
@@ -144,6 +148,13 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
   });
 
   describe('validarCierre (§4 - Validación por bloques)', () => {
+    it('el cierre no envía los datos locales de la visita DRT (drtLocal)', () => {
+      const f = { ...formularioCompleto(), drtLocal: { ceboVisita: { lote: 'L', segundoLote: false, lote2: '' }, ceboPropio: ['#1'], resultadosManual: [] } };
+      const cerrado = cerrarFormulario(f, 'Marco Ponce', '2026-04-15T10:00:00.000Z');
+      expect('drtLocal' in cerrado).toBe(false);
+      expect(cerrado.estado).toBe('ENVIADO_A_REVISION');
+    });
+
     it('permite cerrar un formulario completo sin errores', () => {
       const errores = validarCierre(formularioCompleto());
       expect(errores).toEqual({});
@@ -152,7 +163,8 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
     it('bloquea el cierre de un formulario recién abierto e indica los bloques faltantes', () => {
       const errores = validarCierre(formularioBase());
       expect(errores.insumos).toBeDefined();
-      expect(errores.condiciones).toBeDefined();
+      // Las condiciones ambientales son opcionales: vacías no bloquean el cierre.
+      expect(errores.condiciones).toBeUndefined();
       expect(errores.diagnostico).toBeDefined();
       expect(errores.conformidad).toBeDefined();
       expect(errores.certificado).toBeDefined();
@@ -173,6 +185,12 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(validarCierre({ ...f, insumos: [{ ...f.insumos[0], vencimiento: '' }] }).insumos).toBeDefined();
     });
 
+    it('las condiciones ambientales vacías no bloquean el cierre; lo escrito debe estar en rango', () => {
+      const f = formularioCompleto();
+      expect(validarCierre({ ...f, temperatura: '', humedad: '', viento: '' }).condiciones).toBeUndefined();
+      expect(validarCierre({ ...f, temperatura: '', humedad: '40', viento: '' }).condiciones).toBeUndefined();
+    });
+
     it('valida rangos estrictos de condiciones ambientales', () => {
       const f = formularioCompleto();
       expect(validarCierre({ ...f, temperatura: '85' }).condiciones).toBeDefined(); // > 60 °C
@@ -189,6 +207,49 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
         firmanteCargo: '',
       };
       expect(validarCierre(f).conformidad).toBeUndefined();
+    });
+
+    it('exige cargo y DNI de 8 dígitos de cada integrante del personal', () => {
+      const f = formularioCompleto();
+      expect(validarCierre(f).personal).toBeUndefined();
+      const sinDni = { ...f, personalDetalle: [{ nombre: 'Marco Ponce', cargo: 'Técnico', dni: '1234' }] };
+      expect(validarCierre(sinDni).personal).toMatch(/DNI/);
+      expect(validarCamposCierre(sinDni)['personal.0.dni']).toMatch(/8 dígitos/);
+      const sinCargo = { ...f, personalDetalle: [{ nombre: 'Marco Ponce', cargo: '', dni: '45678912' }] };
+      expect(validarCierre(sinCargo).personal).toMatch(/cargo/);
+      expect(validarCamposCierre(sinCargo)['personal.0.cargo']).toBeDefined();
+      // Un borrador anterior (solo nombres) pide completar cargo y DNI.
+      const { personalDetalle: _omitido, ...viejo } = f;
+      expect(validarCierre(viejo as FormularioCampo).personal).toBeDefined();
+    });
+
+    it('exige la firma del técnico responsable aunque el responsable del cliente no estuviera', () => {
+      const sinFirma = { ...formularioCompleto(), firmaTecnico: null };
+      expect(validarCierre(sinFirma).conformidad).toMatch(/técnico responsable/);
+      expect(validarCamposCierre(sinFirma)['conformidad.firmaTecnico']).toBeDefined();
+      const clienteAusente = { ...sinFirma, responsableNoDisponible: true, firma: null, firmanteNombre: '', firmanteCargo: '' };
+      expect(validarCierre(clienteAusente).conformidad).toMatch(/técnico responsable/);
+    });
+
+    it('la firma del supervisor es opcional, pero si se envía debe ser válida', () => {
+      const f = formularioCompleto();
+      expect(validarCierre({ ...f, firmaSupervisor: null }).conformidad).toBeUndefined();
+      expect(validarCierre({ ...f, firmaSupervisor: FIRMA_VALIDA }).conformidad).toBeUndefined();
+      expect(validarCierre({ ...f, firmaSupervisor: 'no-es-una-firma' }).conformidad).toMatch(/supervisor/);
+      expect(validarCamposCierre({ ...f, firmaSupervisor: 'no-es-una-firma' })['conformidad.firmaSupervisor']).toBeDefined();
+    });
+
+    it('exige responder Sí o No a "¿Se entregó el certificado?" solo cuando el servicio emite certificado', () => {
+      const sinResponder = { ...formularioCompleto(), certificadoEntregado: undefined };
+      expect(validarCierre(sinResponder).conformidad).toMatch(/entregó el certificado/);
+      expect(validarCamposCierre(sinResponder)['conformidad.certificadoEntregado']).toMatch(/Sí o No/);
+      // "No" es una respuesta válida: la obligación es contestar, no entregar.
+      const no = { ...formularioCompleto(), certificadoEntregado: false };
+      expect(validarCierre(no).conformidad).toBeUndefined();
+      expect(validarCamposCierre(no)['conformidad.certificadoEntregado']).toBeUndefined();
+      const sinCertificado = { ...sinResponder, requiereCertificado: false };
+      expect(validarCierre(sinCertificado).conformidad).toBeUndefined();
+      expect(validarCamposCierre(sinCertificado)['conformidad.certificadoEntregado']).toBeUndefined();
     });
 
     it('valida fechas del certificado de saneamiento cuando es requerido', () => {

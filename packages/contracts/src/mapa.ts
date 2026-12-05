@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FechaSchema } from './comun';
-import { ColorAuraSchema, EstacionSchema, TipoEstacionSchema } from './estacion';
+import { ColorAuraSchema, EstacionSchema, TipoDispositivoSchema, TipoEstacionSchema } from './estacion';
 import { InspeccionRegistradaSchema } from './inspeccion';
 
 /** Spec Mapas §5.1 — capacidad del mapa de un proyecto. */
@@ -14,6 +14,8 @@ export type Punto = z.infer<typeof PuntoSchema>;
 
 /** Terreno de un plano: su contorno y si ya está cerrado. */
 export const CrearPlanoSchema = z.object({
+  /** Lo genera la app al crear el plano sin señal: reenviar el mismo id no duplica el plano (devuelve el existente). */
+  id: z.string().uuid().optional(),
   nombre: z.string().trim().min(1, 'El nombre del plano es obligatorio').max(100, 'El nombre del plano no puede superar 100 caracteres'),
   puntos: z.array(PuntoSchema).max(500, 'El contorno no puede tener más de 500 puntos').default([]),
   cerrado: z.boolean().default(false),
@@ -115,6 +117,11 @@ export const EstacionVisitaEntradaSchema = z.object({
   estacionId: z.string().uuid('El estacionId debe ser un UUID válido'),
   numero: z.number().int().min(1, 'El número de estación va de 1 a 100').max(LIMITES_MAPA.estacionesPorPlano, 'El número de estación va de 1 a 100'),
   tipoEstacion: TipoEstacionSchema,
+  /**
+   * GAF-102: tipo de dispositivo; prevalece sobre `tipoEstacion`. Sin él, la estación conserva su tipo si la forma
+   * coincide, o toma el de la forma (`resolverTipoDispositivo`).
+   */
+  tipoDispositivo: TipoDispositivoSchema.optional(),
   posicion: PuntoSchema,
   instalada: z.boolean().default(false),
   reubicada: z.boolean().default(false),
@@ -144,6 +151,9 @@ export const ResumenMapaSchema = z.object({
   cuadrados: z.number().int().nonnegative(),
   icono: z.record(z.number().int().nonnegative()),
   aura: z.record(z.number().int().nonnegative()),
+  /** GAF-102: estaciones por tipo de dispositivo y por estado en la visita. Faltan en los reportes congelados antes. */
+  porTipo: z.record(z.number().int().nonnegative()).optional(),
+  porEstado: z.record(z.number().int().nonnegative()).optional(),
   desde: FechaSchema,
   hasta: FechaSchema,
 });

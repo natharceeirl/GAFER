@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ActaServicioDrtSchema, VisitaProgramadaSchema } from '@gafer/contracts';
-import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sqlite';
+import { inicializarBaseDeDatos, cerrarBaseDeDatos, obtenerBaseDeDatos } from '../../../shared/db/sqlite';
 import { BorradorRepository } from '../../operaciones/model/borrador-repository';
 import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
 import {
@@ -8,6 +8,10 @@ import {
   ordenarAgendaPorHora,
   filtrarAgendaPorTecnico,
   filtrarSedesActivas,
+  agruparSedesPorCliente,
+  extraerTiposServicioSedes,
+  construirListaAgendaHoy,
+  normalizarTextoBusqueda,
   useAgendaStore,
   ItemAgenda,
   SedeActiva,
@@ -160,6 +164,66 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       expect(resultado).toHaveLength(1);
       expect(resultado[0].clienteRazonSocial).toBe('ALICORP S.A.A.');
     });
+
+    it('ignora tildes al buscar y permite filtrar por tipo de servicio', () => {
+      const sedesConTilde: SedeActiva[] = [
+        {
+          id: 's-3',
+          clienteId: 'c-3',
+          clienteRazonSocial: 'Clínica San Martín S.A.C.',
+          nombre: 'CD_LURÍN',
+          direccionSede: 'Av. Los Ángeles',
+          distrito: 'Lurín',
+          servicios: [
+            { servicioId: 'srv-drt', tipoServicio: 'DRT', requiereCertificado: false, insumosAutorizados: [], equiposAutorizados: [], dosisReferencial: {} },
+            { servicioId: 'srv-dsf', tipoServicio: 'DSF', requiereCertificado: true, insumosAutorizados: [], equiposAutorizados: [], dosisReferencial: {} },
+          ],
+        },
+        {
+          id: 's-4',
+          clienteId: 'c-3',
+          clienteRazonSocial: 'Clínica San Martín S.A.C.',
+          nombre: 'SEDE_SURCO',
+          direccionSede: 'Av. Primavera',
+          distrito: 'Surco',
+          servicios: [
+            { servicioId: 'srv-dss', tipoServicio: 'DSS', requiereCertificado: false, insumosAutorizados: [], equiposAutorizados: [], dosisReferencial: {} },
+          ],
+        },
+      ];
+
+      expect(normalizarTextoBusqueda('Clínica Lurín')).toBe('clinica lurin');
+      expect(filtrarSedesActivas(sedesConTilde, 'lurin')).toHaveLength(1);
+      expect(filtrarSedesActivas(sedesConTilde, 'clinica')).toHaveLength(2);
+      expect(filtrarSedesActivas(sedesConTilde, 'desratizacion')).toHaveLength(1);
+
+      const soloDrt = filtrarSedesActivas(sedesConTilde, '', 'DRT');
+      expect(soloDrt).toHaveLength(1);
+      expect(soloDrt[0].servicios.map((s) => s.tipoServicio)).toEqual(['DRT']);
+
+      expect(extraerTiposServicioSedes(sedesConTilde)).toEqual(['DRT', 'DSF', 'DSS']);
+
+      const grupos = agruparSedesPorCliente(sedesConTilde);
+      expect(grupos).toHaveLength(1);
+      expect(grupos[0].sedes).toHaveLength(2);
+    });
+  });
+
+  describe('construirListaAgendaHoy', () => {
+    it('muestra primero las visitas asignadas al técnico y debajo las disponibles sin asignar', () => {
+      const lista = construirListaAgendaHoy(listaVisitas, tecnicoId);
+      expect(lista.map((e) => e.id)).toEqual([
+        'seccion-asignadas',
+        'visita-1',
+        'seccion-disponibles',
+        'visita-2',
+      ]);
+    });
+
+    it('si no hay asignadas, muestra solo la sección de disponibles sin encabezado vacío', () => {
+      const lista = construirListaAgendaHoy([visitaAbierta], tecnicoId);
+      expect(lista.map((e) => e.id)).toEqual(['seccion-disponibles', 'visita-2']);
+    });
   });
 
   describe('useAgendaStore', () => {
@@ -232,6 +296,19 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       expect((await new EnviosServicioRepository().obtener(sede.servicios[0].servicioId))?.visitaId).toBeNull();
     });
 
+    it('el borrador guarda el proyecto (sede) para reabrirse con su Mapa Murino, atendiendo una visita o una sede', async () => {
+      const store = useAgendaStore.getState();
+      await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
+      const visita = useAgendaStore.getState().items[0];
+      await store.iniciarAtencionVisita(visita.id);
+      expect(useBorradorStore.getState().borrador?.configServicio?.proyectoId).toBe(visita.proyectoId);
+
+      await store.cargarSedes(crearFuenteSedesDePrueba());
+      const sede = useAgendaStore.getState().sedesActivas[0];
+      await useAgendaStore.getState().iniciarAtencionEnSede(sede, sede.servicios[0]);
+      expect(useBorradorStore.getState().borrador?.configServicio?.proyectoId).toBe(sede.id);
+    });
+
     it('un servicio con el cierre pendiente o ya cerrado en el servidor figura como cerrado en el celular', async () => {
       const store = useAgendaStore.getState();
       await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
@@ -244,6 +321,39 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       await useAgendaStore.getState().refrescarServiciosCerrados();
 
       expect(useAgendaStore.getState().serviciosCerrados).toEqual(expect.arrayContaining([a.servicioId, b.servicioId]));
+    });
+
+    it('un servicio cerrado en una visita anterior vuelve a poder atenderse en sede (una inspección por visita)', async () => {
+      const store = useAgendaStore.getState();
+      await store.cargarSedes(crearFuenteSedesDePrueba());
+      const sede = useAgendaStore.getState().sedesActivas[0];
+      const servicio = sede.servicios[0];
+      const envios = new EnviosServicioRepository();
+      await envios.registrarAtencion(servicio.servicioId, { usuarioId: tecnicoId, visitaId: null });
+      await envios.guardarInspeccion(servicio.servicioId, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
+      await envios.registrarSeccionFinalizada(servicio.servicioId, tecnicoId, { quedanSeccionesAbiertas: false });
+      await envios.marcarCerrado(servicio.servicioId);
+
+      // El mismo día: es la misma atención y no se duplica.
+      await useAgendaStore.getState().refrescarServiciosCerrados();
+      expect(useAgendaStore.getState().serviciosCerrados).toContain(servicio.servicioId);
+      expect(await useAgendaStore.getState().iniciarAtencionEnSede(sede, servicio)).toBe(false);
+
+      // Un día después: la visita anterior ya no bloquea y se abre una atención nueva, sin la inspección vieja.
+      const ayer = new Date(Date.now() - 36 * 3600 * 1000).toISOString();
+      await obtenerBaseDeDatos().runAsync('UPDATE envios_servicio SET actualizado_en = ? WHERE servicio_id = ?;', [
+        ayer,
+        servicio.servicioId,
+      ]);
+      await useAgendaStore.getState().refrescarServiciosCerrados();
+      expect(useAgendaStore.getState().serviciosCerrados).not.toContain(servicio.servicioId);
+      expect(await useAgendaStore.getState().iniciarAtencionEnSede(sede, servicio)).toBe(true);
+      expect(await envios.obtener(servicio.servicioId)).toMatchObject({
+        cierre: 'SIN_SOLICITAR',
+        inspeccionId: null,
+        visitaId: null,
+        datosCierre: null,
+      });
     });
 
     it('reabrir una visita tras cerrar la app conserva las notas del técnico (hallazgos 1 y 2 del PR #29)', async () => {

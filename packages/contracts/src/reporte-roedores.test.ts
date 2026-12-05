@@ -140,3 +140,28 @@ describe('ReporteRoedoresSchema (datos congelados del reporte)', () => {
     expect(ReporteRoedoresSchema.safeParse({ ...reporte(), version: 2 }).success).toBe(false);
   });
 });
+
+describe('GAF-102 · leyenda de tipos y estados en el reporte', () => {
+  it('pide opcionalmente si el reporte lleva el aura', () => {
+    expect(CrearReporteRoedoresSchema.parse({ proyectoId: PROYECTO, incluirAura: false })).toEqual({ proyectoId: PROYECTO, incluirAura: false });
+    expect(CrearReporteRoedoresSchema.safeParse({ proyectoId: PROYECTO, incluirAura: 'no' }).success).toBe(false);
+  });
+
+  it('congela cómo se dibujan los marcadores y si se muestra el aura; los reportes anteriores no lo traen', () => {
+    const conPresentacion = reporte({ presentacion: { marcador: 'TIPO_Y_ESTADO', aura: false } });
+    expect(ReporteRoedoresSchema.parse(conPresentacion).presentacion).toEqual({ marcador: 'TIPO_Y_ESTADO', aura: false });
+    expect(ReporteRoedoresSchema.parse(reporte()).presentacion).toBeUndefined();
+  });
+
+  it('el resumen puede contar las estaciones por tipo de dispositivo y por estado', () => {
+    const base = reporte();
+    const resumen = {
+      ...base.planos[0].resumen,
+      porTipo: { CEBO_RATICIDA: 1, TRAMPA_GOMA: 0, TRAMPA_GOLPE: 0, TRAMPA_CAPTURA: 0, TRAMPA_SIN_ESPECIFICAR: 0 },
+      porEstado: { SIN_ACTIVIDAD: 0, CON_ACTIVIDAD: 1, SIN_INSPECCION: 0, CAMBIO_CEBO: 0 },
+    };
+    const datos = ReporteRoedoresSchema.parse({ ...base, planos: [{ ...base.planos[0], resumen }] });
+    expect(datos.planos[0].resumen.porEstado).toEqual(resumen.porEstado);
+    expect(datos.planos[0].resumen.porTipo?.CEBO_RATICIDA).toBe(1);
+  });
+});

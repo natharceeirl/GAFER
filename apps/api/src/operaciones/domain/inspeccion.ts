@@ -1,4 +1,5 @@
 import type { EstadoInspeccion } from '@gafer/contracts';
+import { fechaHoyLima } from '../../shared/fecha-hoy';
 
 export type { EstadoInspeccion };
 
@@ -57,7 +58,7 @@ export class Inspeccion {
       this.servicioId = servicioId!;
       this._visitaId = null;
       this.codigoInspeccion = codigoInspeccion || `INSP-${propsOrId.slice(0, 8)}`;
-      this.fechaEjecucion = new Date().toISOString().split('T')[0];
+      this.fechaEjecucion = fechaHoyLima();
       this.horaInicio = null;
       this.horaFin = null;
       this.tecnicosParticipantes = [];

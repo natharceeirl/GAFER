@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
+  LayoutChangeEvent,
   Modal,
   PanResponder,
   ScrollView,
@@ -8,6 +9,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { generarPngFirmaBase64 } from '../model/firma-png';
@@ -17,6 +19,8 @@ import {
   TrazoFirma,
 } from '../model/firma-svg';
 import { TOKENS } from '../../../shared/theme/tokens';
+import { fuente } from '../../../shared/theme/tipografia';
+import { Icono } from '../../../shared/ui/Icono';
 
 export interface ResultadoFirma {
   firmaBase64: string | null;
@@ -38,12 +42,22 @@ export interface FirmaPadModalProps {
   cargoContactoInicial?: string;
   responsableNoDisponibleInicial?: boolean;
   motivoNoDisponibleInicial?: string;
+  /** Título del modal; por defecto la firma de conformidad del cliente. */
+  titulo?: string;
   /** Permite alternar "Responsable no disponible" dentro del modal. Por defecto true cuando se usa `onGuardar`. */
   permitirNoDisponible?: boolean;
 }
 
-const ANCHO_LIENZO = 320;
-const ALTO_LIENZO = 160;
+const ANCHO_LIENZO_DEFECTO = 320;
+const ALTO_LIENZO = 220;
+const ALTO_LIENZO_MAX = 300;
+/** Botones del modal: al menos 56 dp para firmar con guantes o con prisa. */
+const ALTO_BOTON = 56;
+
+/** Lienzo más alto en pantallas grandes (tablet), sin pasar de 300 dp. */
+export function altoLienzoPara(altoPantalla: number): number {
+  return Math.max(ALTO_LIENZO, Math.min(ALTO_LIENZO_MAX, Math.round(altoPantalla * 0.28)));
+}
 
 interface SegmentoTrazo {
   key: string;
@@ -78,10 +92,10 @@ function construirSegmentos(trazos: TrazoFirma[]): SegmentoTrazo[] {
   return segmentos;
 }
 
-function limitarPunto(x: number, y: number): PuntoFirma {
+function limitarPunto(x: number, y: number, ancho: number, alto: number): PuntoFirma {
   return {
-    x: Math.max(0, Math.min(ANCHO_LIENZO, x)),
-    y: Math.max(0, Math.min(ALTO_LIENZO, y)),
+    x: Math.max(0, Math.min(ancho, x)),
+    y: Math.max(0, Math.min(alto, y)),
   };
 }
 
@@ -104,19 +118,40 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
   responsableNoDisponibleInicial = false,
   motivoNoDisponibleInicial = '',
   permitirNoDisponible,
+  titulo = 'Firma de conformidad del cliente',
 }) => {
+  const { height: altoPantalla } = useWindowDimensions();
+  const altoLienzo = altoLienzoPara(altoPantalla);
   const mostrarOpcionNoDisponible = permitirNoDisponible ?? Boolean(onGuardar);
 
   const [trazos, setTrazos] = useState<TrazoFirma[]>([]);
   const [errorTrazo, setErrorTrazo] = useState<string | null>(null);
+  const [tamanoLienzo, setTamanoLienzo] = useState({
+    ancho: ANCHO_LIENZO_DEFECTO,
+    alto: altoLienzo,
+  });
   const [noDisponible, setNoDisponible] = useState<boolean>(
     mostrarOpcionNoDisponible ? responsableNoDisponibleInicial : false,
   );
   const [motivo, setMotivo] = useState<string>(motivoNoDisponibleInicial);
 
   const trazoActivoRef = useRef<TrazoFirma>([]);
+  const tamanoLienzoRef = useRef(tamanoLienzo);
+  tamanoLienzoRef.current = tamanoLienzo;
   const noDisponibleRef = useRef<boolean>(noDisponible);
   noDisponibleRef.current = mostrarOpcionNoDisponible ? noDisponible : false;
+
+  const handleLayoutLienzo = (evt: LayoutChangeEvent) => {
+    const ancho = Math.round(evt.nativeEvent.layout.width);
+    const alto = Math.round(evt.nativeEvent.layout.height);
+    if (ancho > 0 && alto > 0) {
+      const siguiente = { ancho, alto };
+      tamanoLienzoRef.current = siguiente;
+      setTamanoLienzo((prev) =>
+        prev.ancho === ancho && prev.alto === alto ? prev : siguiente,
+      );
+    }
+  };
 
   // Resincronizar estado local al abrir el modal o cuando cambian las props iniciales (F4)
   useEffect(() => {
@@ -141,14 +176,16 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
         onMoveShouldSetPanResponder: () => !noDisponibleRef.current,
         onPanResponderGrant: (evt) => {
           if (noDisponibleRef.current) return;
-          const punto = limitarPunto(evt.nativeEvent.locationX, evt.nativeEvent.locationY);
+          const { ancho, alto } = tamanoLienzoRef.current;
+          const punto = limitarPunto(evt.nativeEvent.locationX, evt.nativeEvent.locationY, ancho, alto);
           trazoActivoRef.current = [punto];
           setErrorTrazo(null);
           setTrazos((prev) => [...prev, [punto]]);
         },
         onPanResponderMove: (evt) => {
           if (noDisponibleRef.current) return;
-          const punto = limitarPunto(evt.nativeEvent.locationX, evt.nativeEvent.locationY);
+          const { ancho, alto } = tamanoLienzoRef.current;
+          const punto = limitarPunto(evt.nativeEvent.locationX, evt.nativeEvent.locationY, ancho, alto);
           trazoActivoRef.current = [...trazoActivoRef.current, punto];
           setTrazos((prev) => {
             if (prev.length === 0) return [[punto]];
@@ -213,7 +250,8 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
     }
 
     try {
-      const firmaDataUri = generarPngFirmaBase64(trazos, ANCHO_LIENZO, ALTO_LIENZO);
+      const { ancho, alto } = tamanoLienzoRef.current;
+      const firmaDataUri = generarPngFirmaBase64(trazos, ancho, alto);
       if (onGuardar) {
         await onGuardar({
           firmaBase64: firmaDataUri,
@@ -248,7 +286,7 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
             showsVerticalScrollIndicator={false}
           >
             <Text style={styles.titulo} accessibilityRole="header">
-              Firma de conformidad del cliente
+              {titulo}
             </Text>
             {nombreMostrado || cargoMostrado ? (
               <Text style={styles.subtitulo}>
@@ -271,7 +309,7 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
                 accessibilityLabel="El responsable del cliente no estuvo disponible"
               >
                 <View style={styles.checkbox}>
-                  <Text style={styles.checkboxTexto}>{noDisponible ? '✓' : ''}</Text>
+                  {noDisponible ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.naranja} /> : null}
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.textoNoDisponible}>
@@ -309,7 +347,8 @@ export const FirmaPadModal: React.FC<FirmaPadModalProps> = ({
 
               <View
                 testID="lienzo-firma"
-                style={styles.lienzo}
+                style={[styles.lienzo, { height: altoLienzo }]}
+                onLayout={handleLayoutLienzo}
                 accessibilityLabel="Recuadro de firma"
                 {...panResponder.panHandlers}
               >
@@ -396,7 +435,7 @@ const styles = StyleSheet.create({
   },
   tarjeta: {
     width: '100%',
-    maxWidth: 380,
+    maxWidth: 560,
     maxHeight: '100%',
     backgroundColor: TOKENS.panel,
     borderRadius: TOKENS.radiusMd,
@@ -410,18 +449,19 @@ const styles = StyleSheet.create({
   },
   titulo: {
     fontSize: TOKENS.fs.destacado,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
     marginBottom: 4,
   },
   subtitulo: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.marca,
     marginBottom: 8,
   },
   subtituloSecundario: {
     fontSize: TOKENS.fs.etiqueta,
+    ...fuente('400'),
     color: TOKENS.inkSoft,
     marginBottom: 8,
   },
@@ -451,18 +491,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: TOKENS.panelRaised,
   },
-  checkboxTexto: {
-    fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '900',
-    color: TOKENS.naranja,
-  },
   textoNoDisponible: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.ink,
   },
   subtextoNoDisponible: {
     fontSize: TOKENS.fs.nota,
+    ...fuente('400'),
     color: TOKENS.inkFaint,
   },
   contenedorMotivo: {
@@ -471,7 +507,7 @@ const styles = StyleSheet.create({
   },
   etiquetaMotivo: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.inkSoft,
   },
   inputMotivo: {
@@ -481,19 +517,20 @@ const styles = StyleSheet.create({
     borderRadius: TOKENS.radiusMd,
     padding: 10,
     fontSize: 16,
+    ...fuente('400'),
     color: TOKENS.ink,
     minHeight: 80,
     textAlignVertical: 'top',
   },
   instruccion: {
     fontSize: TOKENS.fs.cuerpo,
+    ...fuente('400'),
     color: TOKENS.inkSoft,
     marginBottom: 10,
   },
   lienzo: {
-    width: ANCHO_LIENZO,
+    width: '100%',
     height: ALTO_LIENZO,
-    alignSelf: 'center',
     backgroundColor: TOKENS.sobreColor,
     borderWidth: 1.5,
     borderColor: TOKENS.ruleStrong,
@@ -506,7 +543,7 @@ const styles = StyleSheet.create({
   placeholderLienzo: {
     fontSize: TOKENS.fs.destacado,
     color: TOKENS.inkFaint,
-    fontWeight: '600',
+    ...fuente('600'),
   },
   segmentoTrazo: {
     position: 'absolute',
@@ -516,7 +553,7 @@ const styles = StyleSheet.create({
   },
   textoError: {
     fontSize: TOKENS.fs.etiqueta,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.rojo,
     marginTop: 8,
   },
@@ -530,7 +567,7 @@ const styles = StyleSheet.create({
   },
   botonSecundario: {
     flex: 1,
-    minHeight: TOKENS.toquePrincipal,
+    minHeight: ALTO_BOTON,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: TOKENS.panelRaised,
@@ -541,11 +578,11 @@ const styles = StyleSheet.create({
   },
   textoSecundario: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '700',
+    ...fuente('700'),
     color: TOKENS.ink,
   },
   botonPrimario: {
-    minHeight: TOKENS.toquePrincipal,
+    minHeight: ALTO_BOTON,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: TOKENS.marca,
@@ -557,7 +594,7 @@ const styles = StyleSheet.create({
   },
   textoPrimario: {
     fontSize: TOKENS.fs.cuerpo,
-    fontWeight: '800',
+    ...fuente('800'),
     color: TOKENS.marcaInk,
   },
 });

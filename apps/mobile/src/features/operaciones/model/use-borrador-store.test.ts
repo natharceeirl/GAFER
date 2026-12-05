@@ -5,9 +5,15 @@ import { BorradorRepository } from './borrador-repository';
 import { crearFormularioCampo, EQUIPOS_CATALOGO_SEMILLA, FormularioCampo, INSUMOS_CATALOGO_SEMILLA } from './formulario-campo';
 import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sqlite';
 import { OutboxQueue } from '../../../shared/db/outbox';
+import { completarPersonalYFirmaTecnico } from '../../../test-utils/firmas';
 
 function reiniciarStore() {
-  useBorradorStore.setState({ borrador: null, colaEnvioPendiente: false, errorPersistencia: null });
+  useBorradorStore.setState({
+    borrador: null,
+    borradores: [],
+    colaEnvioPendiente: false,
+    errorPersistencia: null,
+  });
 }
 
 describe('useBorradorStore (Mobile)', () => {
@@ -391,7 +397,9 @@ describe('useBorradorStore (Mobile)', () => {
       f.viento = '8';
       f.estadoGeneral = 'Bueno';
       f.nivelInfestacion = 'Nulo';
+      f.detalleServicio = { tipo: 'DSF', objetivos: ['Bacterias'], objetivoOtro: '' };
       f.responsableNoDisponible = true;
+      completarPersonalYFirmaTecnico(f);
       return f;
     }
 

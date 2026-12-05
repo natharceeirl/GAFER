@@ -4,6 +4,7 @@ import type { SolicitarSubidaImagenPlano, SubidaImagenPlano } from '@gafer/contr
 import { claveImagenPlano } from '../domain/imagen-plano';
 import { ALMACEN_IMAGEN_PLANO, AlmacenImagenPlano } from '../domain/ports/almacen-imagen-plano';
 import { MAPA_REPOSITORY, MapaRepository } from '../domain/ports/mapa.repository';
+import { ActorMapa, verificarPermisoDePlano } from '../domain/registro-visita';
 
 /**
  * Primer paso para poner una imagen de fondo al plano: el servidor elige una clave nueva (nunca la de otra imagen)
@@ -17,8 +18,12 @@ export class SolicitarSubidaImagenPlanoUseCase {
     @Inject(ALMACEN_IMAGEN_PLANO) private readonly almacen: AlmacenImagenPlano,
   ) {}
 
-  async ejecutar(planoId: string, datos: SolicitarSubidaImagenPlano): Promise<SubidaImagenPlano> {
-    if (!(await this.mapa.buscarPlano(planoId))) throw new NotFoundException(`Plano ${planoId} no encontrado`);
+  async ejecutar(planoId: string, datos: SolicitarSubidaImagenPlano, actor?: ActorMapa): Promise<SubidaImagenPlano> {
+    const plano = await this.mapa.buscarPlano(planoId);
+    if (!plano) throw new NotFoundException(`Plano ${planoId} no encontrado`);
+    if (actor?.cargo === 'TECNICO_OPERADOR') {
+      verificarPermisoDePlano(actor, await this.mapa.tecnicoPuedeGestionarPlanos(plano.proyectoId, actor.id));
+    }
     const key = claveImagenPlano(planoId, datos.contentType, randomUUID());
     const uploadUrl = await this.almacen.urlDeSubida(key, datos.contentType);
     return { key, uploadUrl, expiresInSeconds: this.almacen.vigenciaSubidaSegundos };

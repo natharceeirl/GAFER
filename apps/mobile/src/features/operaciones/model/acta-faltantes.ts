@@ -4,7 +4,7 @@
  * del cliente y la planilla por estación.
  */
 import { ActaServicioDrtSchema, type ActaServicioDrtBorrador } from '@gafer/contracts';
-import { validarEstacionesPlanilla } from './estaciones-drt';
+import { claveEstacion, validarEstacionesPlanilla } from './estaciones-drt';
 
 export interface Faltante {
   /** Ruta del campo ("actividad", "firmas.clienteConformidadNombre") o "estacion.<n>" para la planilla. */
@@ -59,6 +59,7 @@ function describirCampo(ruta: string): { seccion: number | null; etiqueta: strin
   if (exacto) return exacto;
   if (ruta.startsWith('firmas.')) return { seccion: 7, etiqueta: 'Firmas y conformidad' };
   if (ruta.startsWith('planillaEstaciones')) return { seccion: 8, etiqueta: 'Planilla de estaciones' };
+  if (ruta.startsWith('fotos.')) return { seccion: null, etiqueta: 'Fotos de evidencia' };
   return { seccion: null, etiqueta: 'Un dato del acta' };
 }
 
@@ -80,11 +81,14 @@ function valorEnRuta(acta: unknown, path: (string | number)[]): unknown {
 function mensajeClaro(i: IncidenciaZod, eleccion?: boolean, valor?: unknown): string {
   // Hora y fecha: se evita el jargon de formato; el usuario las elige con el selector.
   const esHora = /HH:mm/.test(i.message);
-  const esFecha = /AAAA-MM-DD/.test(i.message);
+  const esFecha = /AAAA-MM-DD|YYYY-MM-DD/.test(i.message);
   if (esHora || esFecha) {
     const vacio = valor === undefined || valor === null || (typeof valor === 'string' && valor.trim() === '');
     if (vacio) return 'Falta completar';
     return esHora ? 'Elija la hora con el selector' : 'Elija la fecha con el selector';
+  }
+  if (/Decisión C15/i.test(i.message)) {
+    return 'La foto supera 1 MB. Elimínela o tome una más liviana';
   }
   // Un campo que nunca se llenó llega de zod como "Required" o "Invalid input": se dice qué hacer.
   if (i.code === 'invalid_enum_value' || i.code === 'invalid_type' || /^required$/i.test(i.message)) {
@@ -92,6 +96,14 @@ function mensajeClaro(i: IncidenciaZod, eleccion?: boolean, valor?: unknown): st
   }
   if (i.code === 'too_small') return 'Falta completar';
   return i.message;
+}
+
+/** Prefijo del campo de un faltante de estación: `estacion.<clave de la estación>`. */
+export const PREFIJO_CAMPO_ESTACION = 'estacion.';
+
+/** Clave de la estación a la que se refiere un faltante (undefined si no es de una estación). */
+export function claveEstacionDeFaltante(campo: string): string | undefined {
+  return campo.startsWith(PREFIJO_CAMPO_ESTACION) ? campo.slice(PREFIJO_CAMPO_ESTACION.length) : undefined;
 }
 
 export function calcularFaltantes(acta: ActaServicioDrtBorrador): Faltante[] {
@@ -130,14 +142,26 @@ export function calcularFaltantes(acta: ActaServicioDrtBorrador): Faltante[] {
     }
   }
 
-  // Planilla por estación: cada mensaje de la validación técnica empieza con "Estación #N: ".
-  const estaciones = validarEstacionesPlanilla(acta.planillaEstaciones ?? [], !!acta.primeraVisita);
-  for (const texto of estaciones.errores) {
-    const m = /^Estación #(\d+):\s*(.*)$/.exec(texto);
-    if (m) {
-      agregar({ campo: `estacion.${m[1]}`, seccion: 8, etiqueta: `Estación #${m[1]}`, mensaje: m[2] });
-    } else {
+  // Planilla por estación: la identidad es (plano, número), así que cada estación se valida por separado y su
+  // faltante lleva su clave (`estacion.<planoId>#<número>`). Cada mensaje empieza con "Estación #N: ".
+  const lista = acta.planillaEstaciones ?? [];
+  if (lista.length === 0) {
+    for (const texto of validarEstacionesPlanilla(lista, !!acta.primeraVisita).errores) {
       agregar({ campo: 'planillaEstaciones', seccion: 8, etiqueta: 'Planilla de estaciones', mensaje: texto });
+    }
+  }
+  const claves = new Set<string>();
+  for (const est of lista) {
+    const clave = claveEstacion(est);
+    const campo = `${PREFIJO_CAMPO_ESTACION}${clave}`;
+    const etiqueta = `Estación #${est.numero}`;
+    // Un borrador viejo puede traer dos estaciones con la misma clave: se marca en vez de dejarlas pasar.
+    if (claves.has(clave)) {
+      agregar({ campo, seccion: 8, etiqueta, mensaje: `La estación ${est.numero} está repetida en el plano` });
+    }
+    claves.add(clave);
+    for (const texto of validarEstacionesPlanilla([est], !!acta.primeraVisita).errores) {
+      agregar({ campo, seccion: 8, etiqueta, mensaje: texto.replace(/^Estación #\d+:\s*/, '') });
     }
   }
 

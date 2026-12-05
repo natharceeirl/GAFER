@@ -98,8 +98,11 @@ export class EnviosServicioRepository {
        ON CONFLICT(servicio_id) DO UPDATE SET
          usuario_id = excluded.usuario_id,
          inspeccion_id = CASE
+           WHEN envios_servicio.cierre = 'CERRADO' THEN NULL
            WHEN envios_servicio.visita_id IS excluded.visita_id THEN envios_servicio.inspeccion_id
            ELSE NULL END,
+         cierre_payload_json = CASE WHEN envios_servicio.cierre = 'CERRADO' THEN NULL ELSE envios_servicio.cierre_payload_json END,
+         aviso_cierre = CASE WHEN envios_servicio.cierre = 'CERRADO' THEN NULL ELSE envios_servicio.aviso_cierre END,
          visita_id = excluded.visita_id,
          cierre = 'SIN_SOLICITAR',
          intentos_cierre = 0,
@@ -168,10 +171,16 @@ export class EnviosServicioRepository {
     return filas.map((f) => f.servicio_id);
   }
 
-  /** Servicios que en este teléfono ya no se editan: esperan el cierre o el servidor ya lo confirmó. */
-  async listarCerradosEnTelefono(): Promise<string[]> {
+  /**
+   * Servicios que en este teléfono ya no se editan: esperan el cierre o el servidor ya lo confirmó. Con `desde` (ISO),
+   * un cierre confirmado antes de esa marca es de una visita anterior y no cuenta: el servicio se puede atender de nuevo.
+   */
+  async listarCerradosEnTelefono(desde?: string): Promise<string[]> {
     const filas = await this.getDb().getAllAsync<{ servicio_id: string }>(
-      `SELECT servicio_id FROM envios_servicio WHERE cierre IN ('PENDIENTE', 'CERRADO') ORDER BY actualizado_en ASC;`,
+      `SELECT servicio_id FROM envios_servicio
+       WHERE cierre = 'PENDIENTE' OR (cierre = 'CERRADO' AND (? IS NULL OR actualizado_en >= ?))
+       ORDER BY actualizado_en ASC;`,
+      [desde ?? null, desde ?? null],
     );
     return filas.map((f) => f.servicio_id);
   }

@@ -14,6 +14,8 @@ interface Props {
   rol: string;
   /** Visita elegida en el mapa; sin ella, el servidor toma la última visita con estaciones registradas. */
   visita?: VisitaElegida | null;
+  /** GAF-102: si el reporte dibuja el aura (la misma capa que se ve en el mapa). Por defecto, sí. */
+  incluirAura?: boolean;
 }
 
 const fechaCorta = (f: string) => f.split('-').reverse().join('/');
@@ -24,7 +26,7 @@ const fechaCorta = (f: string) => f.split('-').reverse().join('/');
  * Administración y Supervisión (las mismas que gestionan los planos); el reporte queda en revisión y su PDF se genera
  * al aprobarlo.
  */
-export function GenerarReporteRoedores({ proyectoId, rol, visita = null }: Props) {
+export function GenerarReporteRoedores({ proyectoId, rol, visita = null, incluirAura = true }: Props) {
   const generar = useCrearReporteRoedores();
   if (!puedeCrearPlanos(rol)) return null;
 
@@ -34,13 +36,18 @@ export function GenerarReporteRoedores({ proyectoId, rol, visita = null }: Props
         type="button"
         variant="secondary"
         disabled={generar.isPending}
-        onClick={() => generar.mutate(visita ? { proyectoId, visitaId: visita.id } : { proyectoId })}
+        onClick={() =>
+          generar.mutate({ proyectoId, ...(visita ? { visitaId: visita.id } : {}), ...(incluirAura ? {} : { incluirAura: false }) })
+        }
       >
         {generar.isPending
           ? 'Generando reporte…'
-          : visita
-            ? `Generar reporte de roedores (visita del ${fechaCorta(visita.fecha)})`
-            : 'Generar reporte de roedores'}
+          : `Generar reporte de roedores${
+              [visita ? `visita del ${fechaCorta(visita.fecha)}` : '', incluirAura ? '' : 'sin aura']
+                .filter(Boolean)
+                .map((s, i, todas) => (i === 0 ? ' (' : '') + s + (i === todas.length - 1 ? ')' : ''))
+                .join(', ')
+            }`}
       </Button>
       {generar.isSuccess ? (
         <p className="mapa-aviso" role="status">

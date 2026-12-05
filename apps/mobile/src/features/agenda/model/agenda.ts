@@ -20,9 +20,20 @@ import {
   InsumoServicioConfig,
 } from '../../operaciones/model/formulario-campo';
 import { generarUuid } from '../../../shared/utils/uuid';
+import { etiquetaTipoServicio } from '../../operaciones/model/formato-servicio';
 
 export type ModoFiltroAgenda = 'MIS_VISITAS' | 'TODAS' | 'DISPONIBLES';
 export type TipoPrioridadVisita = 'ASIGNADA' | 'ABIERTA' | 'OTRO_TECNICO';
+
+export interface GrupoSedesCliente {
+  clienteId: string;
+  clienteRazonSocial: string;
+  sedes: SedeActiva[];
+}
+
+export type ElementoListaAgenda =
+  | { tipo: 'SECCION'; id: string; titulo: string; cantidad: number }
+  | { tipo: 'VISITA'; id: string; visita: ItemAgenda };
 
 export interface ItemAgenda extends VisitaProgramada {
   clienteRazonSocial: string;
@@ -82,7 +93,7 @@ export function clasificarPrioridadVisita(
  * Ordena las visitas cronológicamente por hora (HH:mm).
  */
 export function ordenarAgendaPorHora(items: ItemAgenda[]): ItemAgenda[] {
-  return [...items].sort((a, b) => a.hora.localeCompare(b.hora));
+  return [...items].sort((a, b) => (a.hora ?? '').localeCompare(b.hora ?? ''));
 }
 
 /**
@@ -105,22 +116,127 @@ export function filtrarAgendaPorTecnico(
 }
 
 /**
- * Filtra la lista de sedes activas por texto de búsqueda (nombre, razón social o distrito).
+ * Normaliza texto para búsqueda insensible a mayúsculas y tildes/diacríticos.
+ */
+export function normalizarTextoBusqueda(texto: string | null | undefined): string {
+  return (texto ?? '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Filtra la lista de sedes activas por texto (nombre, cliente, distrito, dirección o servicio,
+ * sin distinguir tildes) y opcionalmente por tipo de servicio.
  */
 export function filtrarSedesActivas(
   sedes: SedeActiva[],
   busqueda: string,
+  tipoServicio?: TipoServicio | null,
 ): SedeActiva[] {
-  const termino = busqueda.trim().toLowerCase();
-  if (!termino) return sedes;
+  const termino = normalizarTextoBusqueda(busqueda);
 
-  return sedes.filter(
-    (s) =>
-      s.nombre.toLowerCase().includes(termino) ||
-      s.clienteRazonSocial.toLowerCase().includes(termino) ||
-      s.distrito.toLowerCase().includes(termino) ||
-      s.direccionSede.toLowerCase().includes(termino),
-  );
+  const filtradas: SedeActiva[] = [];
+  for (const sede of sedes) {
+    const serviciosActivos = tipoServicio
+      ? sede.servicios.filter((srv) => srv.tipoServicio === tipoServicio)
+      : sede.servicios;
+
+    if (tipoServicio && serviciosActivos.length === 0) {
+      continue;
+    }
+
+    if (termino) {
+      const coincideSede =
+        normalizarTextoBusqueda(sede.nombre).includes(termino) ||
+        normalizarTextoBusqueda(sede.clienteRazonSocial).includes(termino) ||
+        normalizarTextoBusqueda(sede.distrito).includes(termino) ||
+        normalizarTextoBusqueda(sede.direccionSede).includes(termino) ||
+        serviciosActivos.some(
+          (srv) =>
+            normalizarTextoBusqueda(srv.tipoServicio).includes(termino) ||
+            normalizarTextoBusqueda(etiquetaTipoServicio(srv.tipoServicio)).includes(termino),
+        );
+      if (!coincideSede) continue;
+    }
+
+    filtradas.push(tipoServicio ? { ...sede, servicios: serviciosActivos } : sede);
+  }
+
+  return filtradas;
+}
+
+/**
+ * Agrupa sedes activas por cliente preservando el orden recibido.
+ */
+export function agruparSedesPorCliente(sedes: SedeActiva[]): GrupoSedesCliente[] {
+  const mapa = new Map<string, GrupoSedesCliente>();
+  for (const sede of sedes) {
+    const existente = mapa.get(sede.clienteId);
+    if (existente) {
+      existente.sedes.push(sede);
+    } else {
+      mapa.set(sede.clienteId, {
+        clienteId: sede.clienteId,
+        clienteRazonSocial: sede.clienteRazonSocial,
+        sedes: [sede],
+      });
+    }
+  }
+  return Array.from(mapa.values());
+}
+
+/**
+ * Devuelve los tipos de servicio únicos presentes en las sedes activas, ordenados alfabéticamente.
+ */
+export function extraerTiposServicioSedes(sedes: SedeActiva[]): TipoServicio[] {
+  const tipos = new Set<TipoServicio>();
+  for (const sede of sedes) {
+    for (const srv of sede.servicios) {
+      tipos.add(srv.tipoServicio);
+    }
+  }
+  return Array.from(tipos).sort();
+}
+
+/**
+ * Arma la lista unificada de visitas de hoy para la pestaña Agenda:
+ * primero las asignadas al técnico y debajo las disponibles (sin titular).
+ */
+export function construirListaAgendaHoy(
+  items: ItemAgenda[],
+  tecnicoId: string,
+): ElementoListaAgenda[] {
+  const asignadas = filtrarAgendaPorTecnico(items, tecnicoId, 'MIS_VISITAS');
+  const disponibles = filtrarAgendaPorTecnico(items, tecnicoId, 'DISPONIBLES');
+  const resultado: ElementoListaAgenda[] = [];
+
+  if (asignadas.length > 0) {
+    resultado.push({
+      tipo: 'SECCION',
+      id: 'seccion-asignadas',
+      titulo: 'Asignadas a ti',
+      cantidad: asignadas.length,
+    });
+    for (const visita of asignadas) {
+      resultado.push({ tipo: 'VISITA', id: visita.id, visita });
+    }
+  }
+
+  if (disponibles.length > 0) {
+    resultado.push({
+      tipo: 'SECCION',
+      id: 'seccion-disponibles',
+      titulo: 'Disponibles · sin asignar',
+      cantidad: disponibles.length,
+    });
+    for (const visita of disponibles) {
+      resultado.push({ tipo: 'VISITA', id: visita.id, visita });
+    }
+  }
+
+  return resultado;
 }
 
 /** Fecha de hoy en la hora del celular (AAAA-MM-DD); toISOString daría el día siguiente por la tarde en Perú. */
@@ -201,6 +317,28 @@ async function registrarAtencion(servicioId: string, tecnicoId: string | null, v
   }
 }
 
+/** Inicio del día local en ISO (para comparar con las marcas de tiempo guardadas en UTC). */
+function inicioDelDiaLocalIso(): string {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.toISOString();
+}
+
+/**
+ * Una copia local bloqueada de una atención de un día anterior no debe impedir abrir la nueva visita del mismo servicio:
+ * sus datos ya están en el servidor. (La del mismo día no llega aquí: el servicio figura como cerrado.)
+ */
+async function liberarCopiaBloqueadaAnterior(servicioId: string, tecnicoId: string | null): Promise<void> {
+  if (!tecnicoId) return;
+  try {
+    const repo = new BorradorRepository();
+    const previo = await repo.obtenerPorServicioId(servicioId, tecnicoId);
+    if (previo?.bloqueada) await repo.eliminar(servicioId, tecnicoId);
+  } catch {
+    // Si no se puede leer, iniciarBorrador reporta el fallo de persistencia.
+  }
+}
+
 export const useAgendaStore = create<AgendaState>((set, get) => ({
   items: [],
   sedesActivas: [],
@@ -258,10 +396,18 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         return;
       }
 
+      const borradoresActivos = useBorradorStore.getState().borradores;
+      const idsEnCurso = new Set<string>(
+        borradoresActivos
+          .filter((b) => !b.bloqueada && (!b.usuarioId || b.usuarioId === tecnicoId))
+          .map((b) => b.servicioId),
+      );
+      if (borradorActivo && !borradorActivo.bloqueada && (!borradorActivo.usuarioId || borradorActivo.usuarioId === tecnicoId)) {
+        idsEnCurso.add(borradorActivo.servicioId);
+      }
+
       const visitasConEstado = visitas.map((v) =>
-        borradorActivo &&
-        (!borradorActivo.usuarioId || borradorActivo.usuarioId === tecnicoId) &&
-        v.servicioId === borradorActivo.servicioId
+        idsEnCurso.has(v.servicioId)
           ? { ...v, estadoCampo: 'EN_CURSO' as EstadoCampo }
           : v,
       );
@@ -304,7 +450,10 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
 
   refrescarServiciosCerrados: async () => {
     const tecnicoId = get().tecnicoId;
-    const cerrados = new Set<string>(get().serviciosCerrados);
+    // Un servicio contratado activo se atiende en cada visita: solo bloquea la MISMA atención (lo que espera envío o
+    // lo cerrado hoy). Lo cerrado en un día anterior vuelve a poder atenderse (una inspección por visita, no por contrato).
+    const inicioDia = inicioDelDiaLocalIso();
+    const cerrados = new Set<string>();
     try {
       // Cerrados que aún esperan envío: están en la cola de salida.
       const outbox = new OutboxQueue();
@@ -315,11 +464,11 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
           cerrados.add(registro.operacion.agregadoId);
         }
       }
-      // Finalizados en este celular: esperan el cierre en el servidor o el servidor ya lo confirmó.
-      for (const servicioId of await new EnviosServicioRepository().listarCerradosEnTelefono()) {
+      // Finalizados en este celular: esperan el cierre en el servidor o el servidor lo confirmó hoy.
+      for (const servicioId of await new EnviosServicioRepository().listarCerradosEnTelefono(inicioDia)) {
         cerrados.add(servicioId);
       }
-      // Cerrados que ya se enviaron: su borrador quedó bloqueado al confirmarlos el servidor.
+      // Cerrados hoy que ya se enviaron: su borrador quedó bloqueado al confirmarlos el servidor.
       if (tecnicoId) {
         const repo = new BorradorRepository();
         const ids = new Set<string>([
@@ -328,11 +477,12 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         ]);
         for (const id of ids) {
           const borrador = await repo.obtenerPorServicioId(id, tecnicoId).catch(() => null);
-          if (borrador?.bloqueada) cerrados.add(id);
+          if (borrador?.bloqueada && (borrador.actualizadoEn ?? '') >= inicioDia) cerrados.add(id);
         }
       }
     } catch {
       // Sin acceso al almacenamiento: se conserva lo ya sabido en esta sesión.
+      get().serviciosCerrados.forEach((id) => cerrados.add(id));
     }
     set({ serviciosCerrados: [...cerrados] });
   },
@@ -349,6 +499,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       visita.dosisReferencial !== undefined ||
       visita.equiposAutorizados !== undefined;
 
+    await liberarCopiaBloqueadaAnterior(visita.servicioId, get().tecnicoId);
     // La inspección del servidor se crea ligada a esta visita (GET/POST con visitaId) al sincronizar.
     if (!(await registrarAtencion(visita.servicioId, get().tecnicoId, visita.id))) return false;
 
@@ -364,13 +515,16 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         servicioTipo: visita.servicioTipo,
         configServicio: tieneConfigServicio
           ? {
+              proyectoId: visita.proyectoId,
               tipoServicio: visita.tipoServicio,
               requiereCertificado: visita.requiereCertificado,
               insumosAutorizados: visita.insumosAutorizados,
               dosisReferencial: visita.dosisReferencial,
               equiposAutorizados: visita.equiposAutorizados,
             }
-          : undefined,
+          : visita.proyectoId
+            ? { proyectoId: visita.proyectoId }
+            : undefined,
       },
       visita.observaciones ?? '',
     );
@@ -389,6 +543,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
 
   iniciarAtencionEnSede: async (sede: SedeActiva, servicio: ServicioAtencion): Promise<boolean> => {
     if (get().serviciosCerrados.includes(servicio.servicioId)) return false;
+    await liberarCopiaBloqueadaAnterior(servicio.servicioId, get().tecnicoId);
     // Atención en sede sin visita programada: la inspección se crea solo con el servicio.
     if (!(await registrarAtencion(servicio.servicioId, get().tecnicoId, null))) return false;
     // El servicio es uno real de la sede: así lo registrado se puede sincronizar con el servidor.
@@ -399,6 +554,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       numeroOrden: 'CONTINGENCIA',
       servicioTipo: servicio.tipoServicio,
       configServicio: {
+        proyectoId: sede.id,
         tipoServicio: servicio.tipoServicio,
         requiereCertificado: servicio.requiereCertificado,
         insumosAutorizados: servicio.insumosAutorizados,

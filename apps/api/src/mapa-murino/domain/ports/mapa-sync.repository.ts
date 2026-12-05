@@ -1,4 +1,4 @@
-import type { CargoPersonal, EstadoMapaSync, TipoEstacion } from '@gafer/contracts';
+import type { CargoPersonal, EstadoMapaSync, TipoDispositivo, TipoEstacion } from '@gafer/contracts';
 
 /** A qué proyecto y visita programada pertenece una inspección, tal como lo necesita el mapa. */
 export interface ContextoInspeccionMapa {
@@ -25,6 +25,8 @@ export interface EstacionRegistradaPlano {
   id: string;
   numero: number;
   tipoEstacion: TipoEstacion;
+  /** GAF-102: tipo con que se registró la estación. */
+  tipoDispositivo?: TipoDispositivo;
 }
 
 /** Lo que necesita el puente entre la sincronización de campo y el Mapa Murino (GAF-62). */

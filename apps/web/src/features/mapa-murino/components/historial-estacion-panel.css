@@ -38,6 +38,15 @@
   flex-wrap: wrap;
 }
 
+.historial-panel__leyenda {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gf-ink);
+}
+
 .historial-panel__icono {
   font-family: var(--gf-font-ui);
   font-size: 12px;

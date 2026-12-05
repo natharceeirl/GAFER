@@ -11,6 +11,13 @@ const SERVICIO = '11111111-2222-4333-8444-555555555555';
 const INSPECCION = '99999999-8888-4777-8666-555555555555';
 const ACTOR = '33333333-3333-4000-8000-000000000001';
 
+import { limpiarEventosLog } from '../../../shared/log';
+
+// Los avisos de diagnóstico van al logger (silencioso fuera de __DEV__): se vacía entre pruebas.
+beforeEach(() => {
+  limpiarEventosLog();
+});
+
 describe('useSincronizacionStore', () => {
   beforeEach(async () => {
     await cerrarBaseDeDatos();
@@ -41,5 +48,28 @@ describe('useSincronizacionStore', () => {
     expect(api.cerrarInspeccion).toHaveBeenCalledWith(INSPECCION, 'tok', null);
     expect(useSincronizacionStore.getState().resultados[SERVICIO]?.estado).toBe('CERRADO');
     expect(useBorradorStore.getState().colaEnvioPendiente).toBe(false);
+  });
+
+  it('descarga los catálogos de texto en cada pasada, aunque no haya nada que enviar', async () => {
+    const catalogos = [{ id: 'hallazgos' as const, titulo: 'Hallazgos', items: ['H1'] }];
+    const api = {
+      asegurarInspeccion: vi.fn(),
+      solicitarUrlSubida: vi.fn(),
+      subirAUrlPrefirmada: vi.fn(),
+      obtenerCatalogosTexto: vi.fn(async () => catalogos),
+    };
+    const guardar = vi.fn(async () => undefined);
+    const fs = new MemoryFilesystemAdapter();
+    const outbox = new OutboxQueue();
+    await outbox.inicializar();
+
+    await useSincronizacionStore.getState().sincronizarAhora({
+      token: 'tok',
+      catalogosRepo: { guardar },
+      deps: { api, outbox, fs, archivos: new ArchivosLocalRepository(undefined, fs), apiUrl: 'http://api.test' },
+    });
+
+    expect(api.obtenerCatalogosTexto).toHaveBeenCalledWith('tok');
+    expect(guardar).toHaveBeenCalledWith(catalogos);
   });
 });

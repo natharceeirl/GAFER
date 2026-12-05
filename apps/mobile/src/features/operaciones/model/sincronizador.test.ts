@@ -39,6 +39,13 @@ function respuestaLote(procesadas: string[], extra: object = {}) {
   });
 }
 
+import { limpiarEventosLog } from '../../../shared/log';
+
+// Los avisos de diagnóstico van al logger (silencioso fuera de __DEV__): se vacía entre pruebas.
+beforeEach(() => {
+  limpiarEventosLog();
+});
+
 describe('Motor de sincronización', () => {
   let outbox: OutboxQueue;
   let archivos: ArchivosLocalRepository;
