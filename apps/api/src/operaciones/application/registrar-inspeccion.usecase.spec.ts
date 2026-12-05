@@ -169,6 +169,23 @@ describe('RegistrarInspeccionUseCase', () => {
       expect((await repo.buscarPorId(creada.id))!.tecnicosParticipantes).toEqual([TECNICO]);
     });
 
+    it('sin visita, si otro abre a la vez el borrador de una visita ajena (23505), vuelve a verificar el acceso: 409 y no se suma', async () => {
+      repo.titulares.set(V1, TECNICO.id);
+      const guardarOriginal = repo.guardar.bind(repo);
+      let creadaPorOtro: Inspeccion | undefined;
+      jest.spyOn(repo, 'guardar').mockImplementationOnce(async () => {
+        // El titular abre su visita justo entre la verificación y el INSERT del tercero.
+        creadaPorOtro = new Inspeccion('55555555-5555-4555-8555-555555555551', SERVICIO);
+        creadaPorOtro.vincularVisita(V1);
+        creadaPorOtro.agregarParticipante(TECNICO);
+        await guardarOriginal(creadaPorOtro);
+        throw Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' });
+      });
+
+      await expect(usecase.ejecutar(SERVICIO, { participante: TERCERO })).rejects.toThrow(ConflictException);
+      expect((await repo.buscarPorId(creadaPorOtro!.id))!.tecnicosParticipantes).toEqual([TECNICO]);
+    });
+
     it('sin visita (atención en sede) en un servicio inactivo el técnico recibe 403', async () => {
       repo.serviciosInactivos.add(SERVICIO);
       await expect(usecase.ejecutar(SERVICIO, { participante: TECNICO })).rejects.toThrow(ForbiddenException);

@@ -50,6 +50,8 @@ export class RegistrarInspeccionUseCase {
         error?.code === '23505' ||
         error?.message?.includes('idx_inspecciones_servicio_borrador_unico')
       ) {
+        // El borrador que ganó puede ser de una visita de otro técnico: se vuelve a verificar antes de sumarse.
+        if (opciones.participante) await this.verificarAcceso(servicioId, opciones.participante.id, opciones.visitaId);
         const borrador = await this.inspeccionExistente(servicioId, opciones);
         if (borrador) return borrador;
       }
