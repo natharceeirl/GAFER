@@ -428,6 +428,15 @@ describe('traducirAlMapa · GAF-102 tipo de dispositivo y estado de la planilla'
     else throw new Error(r.motivos.join());
   });
 
+  it('un temblor bajo la tolerancia respecto de la ubicación en la imagen no la reescribe (no pisa lo ubicado en la web ni deriva)', () => {
+    const p = { ...plano(P1, [enMapa(E1, 1, P1, { x: 250, y: 500 })]), ubicacionesImagen: [{ estacionId: E1, posicion: { x: 0.8, y: 0.6 } }] };
+    const estaciones = acumularEstaciones([op({ numeroEstacion: 1, estacionId: E1, posicionEnImagen: { x: 0.8015, y: 0.5992 }, ...inspeccionSinConsumo })]);
+    const r = traducirAlMapa(estaciones, [p], nuevoId);
+    if (r.tipo !== 'LISTA') throw new Error(r.motivos.join());
+    expect(r.porPlano[0].estaciones[0]).toMatchObject({ reubicada: false, posicion: { x: 250, y: 500 } });
+    expect(r.porPlano[0].ubicacionesEnImagen).toBeUndefined();
+  });
+
   it('un temblor bajo la tolerancia no reubica: conserva la posición anterior', () => {
     const estaciones = acumularEstaciones([op({ numeroEstacion: 1, posicionEnImagen: { x: 0.2511, y: 0.4989 }, ...inspeccionSinConsumo })]);
     const r = traducirAlMapa(estaciones, [plano(P1, [enMapa(E1, 1, P1, { x: 250, y: 500 })])], nuevoId);

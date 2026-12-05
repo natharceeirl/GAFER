@@ -125,10 +125,13 @@ export function traducirAlMapa(
       continue;
     }
 
-    const entrada = construirEntrada(p, plano, anterior, nuevoId, motivos);
-    if (entrada) {
+    const construida = construirEntrada(p, plano, anterior, nuevoId, motivos);
+    if (construida) {
+      const { entrada, conservaUbicacionEnImagen } = construida;
       porPlano.set(plano.id, [...(porPlano.get(plano.id) ?? []), entrada]);
-      if (p.posicionEnImagen) {
+      // Dentro de la tolerancia la ubicación vigente en la imagen se conserva: no se pisa lo ubicado en la web ni se
+      // deja que temblores sucesivos la corran de a poco.
+      if (p.posicionEnImagen && !conservaUbicacionEnImagen) {
         ubicacionesPorPlano.set(plano.id, [
           ...(ubicacionesPorPlano.get(plano.id) ?? []),
           { estacionId: entrada.estacionId, posicion: p.posicionEnImagen },
@@ -193,7 +196,7 @@ function construirEntrada(
   anterior: EstacionEnMapa | undefined,
   nuevoId: () => string,
   motivos: string[],
-): EstacionVisitaEntrada | null {
+): { entrada: EstacionVisitaEntrada; conservaUbicacionEnImagen: boolean } | null {
   const n = p.numeroEstacion;
   const registrada = plano.registradas.find((r) => r.numero === n);
   const idConocido = anterior?.estacion.id ?? registrada?.id;
@@ -240,7 +243,7 @@ function construirEntrada(
     inspeccion = r.data;
   }
 
-  return {
+  const entrada: EstacionVisitaEntrada = {
     estacionId: p.estacionId ?? idConocido ?? nuevoId(),
     numero: n,
     tipoEstacion: tipoEstacionDe(tipoDispositivo),
@@ -250,6 +253,7 @@ function construirEntrada(
     reubicada: !instalada && anterior !== undefined && !sinMoverse && !(anterior.posicion.x === posicion.x && anterior.posicion.y === posicion.y),
     inspeccion,
   };
+  return { entrada, conservaUbicacionEnImagen: sinMoverse && enImagen !== undefined };
 }
 
 /**

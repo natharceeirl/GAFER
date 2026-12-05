@@ -11,6 +11,8 @@ import { autorizacion, autorizacionDePersonal, crearUsuarioConClave } from '../s
 import { resetDb } from '../support/db';
 import { api, Api, crearEscenario, Escenario } from '../support/fixtures';
 
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52]);
+
 const datosInspeccion = {
   tipoCebo: 'BLOQUE_10G',
   cantidadGramos: 20,
@@ -541,6 +543,18 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
     it('cuatro visitas: aura que escala, historial con sus fechas, visitas pasadas intactas, reenvío idempotente y estadísticas por mes', async () => {
       const planoA = await crearPlano('Almacén');
       const planoB = await crearPlano('Patio');
+      // El plano A tiene imagen: la app ubica sus estaciones sobre ella.
+      const subida = await http.post(`/mapa-murino/planos/${planoA}/imagen/subida`, { contentType: 'image/png', tamanoBytes: PNG.length }, autorizacion('SUPERVISOR'));
+      expect(subida.status).toBe(201);
+      t.imagenesPlano.guardar(subida.body.key, PNG);
+      expect((await http.put(`/mapa-murino/planos/${planoA}/imagen`, { key: subida.body.key }, autorizacion('SUPERVISOR'))).status).toBe(200);
+      const ubicacionEnImagen = async (estacionId: string) => {
+        const planos = (await http.get(`/mapa-murino/proyectos/${esc.proyectoId}/planos`, tecnico)).body as Array<{
+          id: string;
+          imagen: { ubicaciones: Array<{ estacionId: string; posicion: { x: number; y: number } }> } | null;
+        }>;
+        return planos.find((p) => p.id === planoA)?.imagen?.ubicaciones.find((u) => u.estacionId === estacionId)?.posicion;
+      };
       const fechas = ['2026-01-05', '2026-02-05', '2026-03-05', '2026-04-05'];
       const visitas: string[] = [];
       for (const f of fechas) visitas.push(await crearVisita(f));
@@ -594,6 +608,8 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
         if (n === 0) mapaV1 = (await verMapa(planoA, visita)).body;
         if (n === 1) {
           loteV2 = lote;
+          // El temblor no reescribe la ubicación sobre la imagen (no pisa lo ubicado en la web ni la corre de a poco).
+          expect(await ubicacionEnImagen(idsA[0])).toEqual(lugar.a1);
           // Reenviar el mismo lote (la respuesta se perdió) no cambia nada.
           const antes = (await verMapa(planoA, visita)).body;
           const reenvio = await sincronizar(insp, lote);
