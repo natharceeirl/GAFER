@@ -8,13 +8,20 @@ import {
   type CerrarInspeccion,
   type ConsumoInsumo,
   type FotoEvidenciaDrt,
+  type PersonalCierre,
   type TipoDocumento,
   type TipoServicio,
 } from '@gafer/contracts';
 import { esFirmaDataUriValida } from './firma-svg';
 import type { DrtLocal } from './drt-visita';
 import { detalleServicioVacio, errorDetalleCierre, validarDetalleCampos, type DetalleServicio } from './detalle-servicio';
-import { esDniValido, integrantesDe, problemaDePersonal, type IntegrantePersonal } from './personal-firmas';
+import {
+  esCargoSupervisor,
+  esDniValido,
+  integrantesDe,
+  problemaDePersonal,
+  type IntegrantePersonal,
+} from './personal-firmas';
 
 export type EstadoFormulario = 'BORRADOR' | 'ENVIADO_A_REVISION' | 'CERRADO';
 
@@ -24,6 +31,9 @@ export interface InsumoAplicado {
   principioActivo?: string;
   dosisReferencial?: string;
   dosisReal?: string;
+  /** Registro sanitario DIGESA y concentración del catálogo (solo se muestran). */
+  registroDigesa?: string;
+  concentracion?: string;
   aplicado: boolean;
   lote: string;
   vencimiento: string;
@@ -47,6 +57,8 @@ export interface FormularioCampo {
   clienteRazon: string;
   proyectoId?: string;
   proyectoNombre: string;
+  /** Dirección real de la sede. Ausente en borradores anteriores: se usa el nombre de la sede. */
+  sedeDireccion?: string;
   servicioId: string;
   servicioEtiqueta: string;
   tipoServicio: TipoServicio;
@@ -54,6 +66,8 @@ export interface FormularioCampo {
   fecha: string;
   horaInicio: string;
   horaFin: string;
+  /** Áreas atendidas en la visita (cabecera del acta). */
+  areas?: string;
   /** Nombres del personal que intervino (se mantiene en sintonía con `personalDetalle`). */
   personal: string[];
   /** Personal con cargo y DNI. Ausente en borradores anteriores: ver `integrantesDe`. */
@@ -76,8 +90,12 @@ export interface FormularioCampo {
   observaciones: string[];
   observacionesLibre: string;
   recomendaciones: string[];
+  /** Observaciones que el cliente pide dejar en el acta (Conformidad). */
+  observacionesCliente?: string;
   fotos: FotoCampo[];
   firma: string | null;
+  /** Fecha y hora ISO en que firmó el cliente. */
+  firmaClienteEn?: string;
   firmanteNombre: string;
   firmanteCargo: string;
   responsableNoDisponible: boolean;
@@ -87,6 +105,10 @@ export interface FormularioCampo {
   firmaSupervisor?: string | null;
   /** ¿Se entregó el certificado al cliente? Obligatorio (Sí/No) cuando el servicio emite certificado; `undefined` = sin responder. */
   certificadoEntregado?: boolean;
+  /**
+   * Número y fechas del certificado: el número lo asigna el servidor (requisito 19), la app ya no los pide. Se conservan
+   * para leer borradores anteriores.
+   */
   certificadoNumero?: string;
   certificadoEmision?: string;
   certificadoVencimiento?: string;
@@ -118,8 +140,7 @@ export type BloqueCierre =
   | 'detalle'
   | 'condiciones'
   | 'diagnostico'
-  | 'conformidad'
-  | 'certificado';
+  | 'conformidad';
 
 export const NOMBRE_BLOQUE: Record<BloqueCierre, string> = {
   personal: 'Personal que intervino',
@@ -130,7 +151,6 @@ export const NOMBRE_BLOQUE: Record<BloqueCierre, string> = {
   condiciones: 'Condiciones ambientales',
   diagnostico: 'Diagnóstico y hallazgos',
   conformidad: 'Conformidad del cliente',
-  certificado: 'Certificado de saneamiento',
 };
 
 export interface InsumoCatalogoItem {
@@ -302,11 +322,15 @@ export interface InsumoServicioConfig {
   nombreComercial?: string;
   principioActivo?: string;
   dosisReferencial?: string;
+  registroDigesa?: string;
+  concentracion?: string;
 }
 
 export interface ConfigServicioBorrador {
   /** Proyecto (sede) del servidor: permite reabrir el borrador con su Mapa Murino sin tener la visita ni la sede a mano. */
   proyectoId?: string;
+  /** Dirección real de la sede, para la cabecera del acta. */
+  sedeDireccion?: string;
   tipoServicio?: TipoServicio;
   requiereCertificado?: boolean;
   insumosAutorizados?: Array<string | InsumoServicioConfig>;
@@ -459,11 +483,15 @@ export function crearFormularioCampo({
       catalogoItem?.dosisReferencial ||
       undefined;
 
+    const registroDigesa = typeof item === 'object' ? item.registroDigesa?.trim() : undefined;
+    const concentracion = typeof item === 'object' ? item.concentracion?.trim() : undefined;
     insumosAplicados.push({
       insumoId,
       nombreComercial,
       principioActivo,
       dosisReferencial: dosisRef,
+      ...(registroDigesa ? { registroDigesa } : {}),
+      ...(concentracion ? { concentracion } : {}),
       dosisReal: '',
       aplicado: false,
       lote: '',
@@ -513,6 +541,7 @@ export function crearFormularioCampo({
     clienteRazon: cliente.razonSocial,
     proyectoId: sede.id,
     proyectoNombre: sede.nombre,
+    ...(sede.direccion?.trim() ? { sedeDireccion: sede.direccion.trim() } : {}),
     servicioId: servicio.id,
     servicioEtiqueta: servicio.tipo,
     tipoServicio,
@@ -542,14 +571,12 @@ export function crearFormularioCampo({
     observaciones: [],
     observacionesLibre: '',
     recomendaciones: [],
+    observacionesCliente: '',
     fotos: [],
     firma: null,
     firmanteNombre: '',
     firmanteCargo: '',
     responsableNoDisponible: false,
-    certificadoNumero: '',
-    certificadoEmision: '',
-    certificadoVencimiento: '',
     estado: 'BORRADOR',
     guardados: [],
   };
@@ -644,28 +671,7 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
     errores.conformidad ??= 'Indique si se entregó el certificado (Sí o No).';
   }
 
-  // Bloque 8: Certificado (si aplica)
-  if (f.requiereCertificado) {
-    if (
-      vacio(f.certificadoNumero) ||
-      vacio(f.certificadoEmision) ||
-      vacio(f.certificadoVencimiento)
-    ) {
-      errores.certificado =
-        'Complete número de certificado, fecha de emisión y fecha de vencimiento.';
-    } else if (
-      !esFechaIsoValida(f.certificadoEmision) ||
-      !esFechaIsoValida(f.certificadoVencimiento)
-    ) {
-      errores.certificado =
-        'Las fechas de emisión y vencimiento del certificado deben ser fechas válidas. Elija la fecha con el selector.';
-    } else if (
-      f.certificadoVencimiento!.trim() <= f.certificadoEmision!.trim()
-    ) {
-      errores.certificado =
-        'La fecha de vencimiento del certificado debe ser posterior a la de emisión.';
-    }
-  }
+  // El número, la emisión y el vencimiento del certificado los asigna el servidor (requisito 19).
 
   return errores;
 }
@@ -759,27 +765,6 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
     campos['conformidad.certificadoEntregado'] = 'Indique si se entregó el certificado (Sí o No).';
   }
 
-  if (f.requiereCertificado) {
-    if (vacio(f.certificadoNumero)) {
-      campos['certificado.numero'] = 'Ingrese el número de certificado.';
-    }
-    if (vacio(f.certificadoEmision)) {
-      campos['certificado.emision'] = 'Elija la fecha de emisión.';
-    } else if (!esFechaIsoValida(f.certificadoEmision)) {
-      campos['certificado.emision'] = 'Elija una fecha válida con el selector.';
-    }
-    if (vacio(f.certificadoVencimiento)) {
-      campos['certificado.vencimiento'] = 'Elija la fecha de vencimiento.';
-    } else if (!esFechaIsoValida(f.certificadoVencimiento)) {
-      campos['certificado.vencimiento'] = 'Elija una fecha válida con el selector.';
-    } else if (
-      esFechaIsoValida(f.certificadoEmision) &&
-      f.certificadoVencimiento!.trim() <= f.certificadoEmision!.trim()
-    ) {
-      campos['certificado.vencimiento'] = 'Debe ser posterior a la fecha de emisión.';
-    }
-  }
-
   return campos;
 }
 
@@ -845,11 +830,31 @@ export function aCerrarInspeccionPayload(f: FormularioCampo): CerrarInspeccion {
       ...(i.zonas?.trim() ? { zonas: i.zonas.trim() } : {}),
     }));
 
+  const personalDetalle = personalDelCierre(f);
   return {
     consumos,
     equiposIds: f.equipos,
     personalIds: undefined,
+    ...(personalDetalle.length > 0 ? { personalDetalle } : {}),
   };
+}
+
+/** Rol en el servicio según el cargo escrito: supervisor de campo, supervisor u operador técnico. */
+function rolDeCargo(cargo: string): PersonalCierre['rol'] {
+  if (!esCargoSupervisor(cargo)) return 'OPERADOR_TECNICO';
+  return /campo/i.test(cargo) ? 'SUPERVISOR_CAMPO' : 'SUPERVISOR';
+}
+
+/** Personal registrado (nombre, cargo, DNI válido y rol) para que el servidor lo congele al cerrar (requisito 17). */
+function personalDelCierre(f: FormularioCampo): PersonalCierre[] {
+  return integrantesDe(f)
+    .filter((i) => i.nombre.trim())
+    .map((i) => ({
+      nombre: i.nombre.trim(),
+      cargo: i.cargo.trim(),
+      ...(esDniValido(i.dni) ? { dni: i.dni.trim() } : {}),
+      rol: rolDeCargo(i.cargo),
+    }));
 }
 
 export const AVISO_INSUMOS_NO_REGISTRADOS = 'Insumos o equipos no registrados en el servidor; avise a la oficina.';

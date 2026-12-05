@@ -16,7 +16,7 @@ const faltante = (campo: string, seccion: number | null): Faltante => ({
 });
 
 describe('pasos del formulario de campo', () => {
-  it('incluye 7 pasos sin certificado y 8 con certificado para servicios no DRT; las condiciones van dentro de Diagnóstico', () => {
+  it('incluye 7 pasos para servicios no DRT, con o sin certificado; las condiciones van dentro de Diagnóstico', () => {
     const sinCert = pasosCampo(false);
     expect(sinCert.map((p) => p.clave)).toEqual([
       'personal',
@@ -30,14 +30,13 @@ describe('pasos del formulario de campo', () => {
     expect(sinCert.every((p) => !/^\d+\./.test(p.titulo))).toBe(true);
     expect(sinCert.some((p) => p.titulo === 'Condiciones ambientales')).toBe(false);
 
+    // El certificado se responde en Conformidad ("¿Se entregó?"); el número lo asigna el servidor.
     const conCert = pasosCampo(true);
-    expect(conCert).toHaveLength(8);
-    expect(conCert[7]).toEqual({ numero: 8, clave: 'certificado', titulo: 'Certificado' });
+    expect(conCert).toEqual(sinCert);
     expect(pasoDeBloque(conCert, 'conformidad')).toBe(7);
-    expect(pasoDeBloque(sinCert, 'certificado')).toBeNull();
   });
 
-  it('servicios DRT: 10 pasos (11 con certificado) en el orden de campo', () => {
+  it('servicios DRT: 10 pasos (también con certificado) en el orden de campo', () => {
     const drt = pasosCampo(false, true);
     expect(drt).toHaveLength(10);
     expect(drt.map((p) => p.clave)).toEqual([
@@ -65,9 +64,7 @@ describe('pasos del formulario de campo', () => {
       'Conformidad y firma',
     ]);
 
-    const drtConCert = pasosCampo(true, true);
-    expect(drtConCert).toHaveLength(11);
-    expect(drtConCert[10]).toEqual({ numero: 11, clave: 'certificado', titulo: 'Certificado' });
+    expect(pasosCampo(true, true)).toEqual(drt);
   });
 
   it('cada faltante del acta DRT lleva al paso donde se corrige', () => {

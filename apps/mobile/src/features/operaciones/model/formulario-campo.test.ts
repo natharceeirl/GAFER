@@ -167,7 +167,6 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(errores.condiciones).toBeUndefined();
       expect(errores.diagnostico).toBeDefined();
       expect(errores.conformidad).toBeDefined();
-      expect(errores.certificado).toBeDefined();
     });
 
     it('exige al menos un técnico y un equipo', () => {
@@ -252,26 +251,9 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(validarCamposCierre(sinCertificado)['conformidad.certificadoEntregado']).toBeUndefined();
     });
 
-    it('valida fechas del certificado de saneamiento cuando es requerido', () => {
-      const f = formularioCompleto();
-      // Vencimiento anterior a emisión
-      const fInvalido = {
-        ...f,
-        certificadoEmision: '2026-11-03',
-        certificadoVencimiento: '2026-10-01',
-      };
-      expect(validarCierre(fInvalido).certificado).toBeDefined();
-    });
-
-    it('no exige certificado si el servicio no lo requiere', () => {
-      const f = {
-        ...formularioCompleto(),
-        requiereCertificado: false,
-        certificadoNumero: '',
-        certificadoEmision: '',
-        certificadoVencimiento: '',
-      };
-      expect(validarCierre(f).certificado).toBeUndefined();
+    it('el número y las fechas del certificado no se piden: los asigna el servidor (requisito 19)', () => {
+      const f = { ...formularioCompleto(), certificadoNumero: '', certificadoEmision: '', certificadoVencimiento: '' };
+      expect(validarCierre(f)).toEqual({});
     });
   });
 
@@ -395,38 +377,6 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
         validarCierre({ ...f, insumos: [{ ...f.insumos[0], vencimiento: '2027-02-29' }] }).insumos,
       ).toBeDefined();
 
-      // Certificado con texto libre que pasaría comparación lexicográfica ('xyz' > 'abc')
-      expect(
-        validarCierre({
-          ...f,
-          certificadoEmision: 'abc',
-          certificadoVencimiento: 'xyz',
-        }).certificado,
-      ).toBeDefined();
-      // Formato DD/MM/AAAA rechazado explícitamente
-      expect(
-        validarCierre({
-          ...f,
-          certificadoEmision: '03/11/2026',
-          certificadoVencimiento: '01/12/2026',
-        }).certificado,
-      ).toBeDefined();
-      // Fecha calendario inexistente (febrero 30)
-      expect(
-        validarCierre({
-          ...f,
-          certificadoEmision: '2026-02-01',
-          certificadoVencimiento: '2026-02-30',
-        }).certificado,
-      ).toBeDefined();
-      // Fecha vencimiento igual a emisión
-      expect(
-        validarCierre({
-          ...f,
-          certificadoEmision: '2026-11-03',
-          certificadoVencimiento: '2026-11-03',
-        }).certificado,
-      ).toBeDefined();
     });
   });
 });

@@ -1502,6 +1502,17 @@ describe('Recorrido de estaciones', () => {
     it('sin datos del servidor no muestra nada', () => {
       testRuntime.render(RecorridoEstaciones, props({}, [revisada(1), revisada(2)]).p);
       expect(testRuntime.queryByTestId('historial-estacion-1')).toBeNull();
+      expect(testRuntime.queryByTestId('ultima-reposicion-1')).toBeNull();
+    });
+
+    it('muestra la fecha de la última reposición de cebo (requisito 11)', () => {
+      const historial = [
+        insp('2026-09-01', { huboConsumo: true, porcentajeConsumo: 50, cantidadReposicion: 10 }),
+        insp('2026-10-12'),
+      ];
+      const { p } = props({}, [revisada(1), revisada(2)], { datos: datosDe(construirEstacionesServidor(mapaVisita(historial), imagen)) });
+      testRuntime.render(RecorridoEstaciones, p);
+      expect(texto('ultima-reposicion-1')).toContain('Última reposición: 01/09/2026');
     });
   });
 

@@ -22,6 +22,7 @@ import {
   estacionRevisada,
   historialReciente,
   siguientePendiente,
+  ultimaReposicion,
 } from '../../../model/recorrido-estaciones';
 import type { AccionesEstacion, CeboVisitaEnTarjeta } from '../EstacionCard';
 import { OPCIONES_CEBO } from '../pasos/constantes';
@@ -645,10 +646,9 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
 
   // El historial sale de las estaciones del plano de la estación (plano + número), no del plano que se esté mirando.
   const servidorDeActiva = estActiva?.planoId ? mapa?.datos[estActiva.planoId]?.estaciones : undefined;
-  const historial = useMemo(
-    () => historialReciente(estActiva ? servidorDeActiva?.find((s) => s.numero === estActiva.numero)?.historial : undefined),
-    [estActiva, servidorDeActiva],
-  );
+  const historialServidor = estActiva ? servidorDeActiva?.find((s) => s.numero === estActiva.numero)?.historial : undefined;
+  const historial = useMemo(() => historialReciente(historialServidor), [historialServidor]);
+  const fechaUltimaReposicion = useMemo(() => ultimaReposicion(historialServidor), [historialServidor]);
 
   const sinUbicarEnPlano = Boolean(
     vista === 'plano' && estActiva && (!estActiva.planoId || estActiva.planoId === planoId) && sinUbicar.includes(estActiva.numero),
@@ -739,6 +739,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       acciones={accionesEstacion}
       ceboVisita={ceboEnPanel}
       historial={historial}
+      ultimaReposicion={fechaUltimaReposicion}
       sinUbicarEnPlano={sinUbicarEnPlano}
       pendientes={pendientes}
       pendientesOtros={pendientesOtros}
