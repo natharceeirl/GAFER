@@ -6,7 +6,7 @@
  *   v1.0  2026-10-08  ihuayhuam  Creación del archivo (GAF-94).
  */
 import { leerMigraciones } from '../migrator';
-import { DATOS_DEMO, DatosDemo } from './datos-demo';
+import { CODIGOS_CLIENTE_DEMO, DATOS_DEMO, DatosDemo, NOMBRES_INSUMO_DEMO } from './datos-demo';
 import { rucTieneDigitoVerificador, validarDatosDemo } from './validar-datos-demo';
 
 function copia(): DatosDemo {
@@ -50,19 +50,29 @@ describe('Datos de ejemplo del seed (GAF-94)', () => {
     expect(porCargo('ADMINISTRADOR').length).toBeGreaterThanOrEqual(1);
     expect(porCargo('SUPERVISOR').length).toBeGreaterThanOrEqual(1);
     expect(porCargo('TECNICO_OPERADOR').length).toBeGreaterThanOrEqual(3);
-    for (const persona of DATOS_DEMO.personal) {
-      expect(persona.usuario).toMatch(/^demo\./);
-    }
+    const usuarios = DATOS_DEMO.personal.map((p) => p.usuario);
+    expect(usuarios).toEqual(['admin', 'supervisor', 'tecnico1', 'tecnico2', 'tecnico3']);
   });
 
-  it('es claramente ficticio: RUC con dígito verificador, correos de example.com y claves con prefijo DEMO', () => {
+  it('los RUC son ficticios (rango 2099…) con dígito verificador y las claves naturales tienen formato realista', () => {
     for (const cliente of DATOS_DEMO.clientes) {
       expect(rucTieneDigitoVerificador(cliente.ruc)).toBe(true);
-      expect(cliente.contactoCorreo).toMatch(/@example\.com$/);
-      expect(cliente.codigoCorto).toMatch(/^DEMO/);
+      expect(cliente.ruc).toMatch(/^2099/);
     }
-    for (const insumo of DATOS_DEMO.insumos) expect(insumo.registroDigesa).toMatch(/^DEMO-/);
-    for (const equipo of DATOS_DEMO.equipos) expect(equipo.codigoInterno).toMatch(/^EQ-DEMO-/);
+    for (const insumo of DATOS_DEMO.insumos) expect(insumo.registroDigesa).toMatch(/^PSP-\d{4}-\d{4}$/);
+    for (const equipo of DATOS_DEMO.equipos) expect(equipo.codigoInterno).toMatch(/^EQ-\d{3}$/);
+    for (const persona of DATOS_DEMO.personal) expect(persona.dni).toMatch(/^[1-7]\d{7}$/);
+  });
+
+  it('ningún dato visible dice "demo" ni "ejemplo" (web, app móvil y PDF)', () => {
+    // Se omiten las claves de almacenamiento (invisibles) y el nombre del Director que la migración deja por defecto no está aquí.
+    const visibles = JSON.stringify({ ...DATOS_DEMO, insumos: DATOS_DEMO.insumos.map(({ fichaTecnicaKey, hojaMsdsKey, ...resto }) => resto) });
+    expect(visibles).not.toMatch(/demo|ejemplo|example/i);
+  });
+
+  it('los nombres exportados para reconocer las filas del seed coinciden con los datos', () => {
+    expect(CODIGOS_CLIENTE_DEMO).toEqual(DATOS_DEMO.clientes.map((c) => c.codigoCorto));
+    expect(NOMBRES_INSUMO_DEMO).toEqual(DATOS_DEMO.insumos.map((i) => i.nombreComercial));
   });
 
   it('los textos de catálogo no repiten los que ya siembran las migraciones', async () => {
@@ -97,11 +107,11 @@ describe('Datos de ejemplo del seed (GAF-94)', () => {
 
     it('un servicio que usa un insumo o equipo fuera del conjunto', () => {
       const datos = copia();
-      datos.servicios[0].insumos = ['DEMO-NO-EXISTE'];
-      datos.servicios[0].equipos = ['EQ-DEMO-999'];
+      datos.servicios[0].insumos = ['PSP-0000-0000'];
+      datos.servicios[0].equipos = ['EQ-999'];
       const problemas = validarDatosDemo(datos).join('\n');
-      expect(problemas).toMatch(/DEMO-NO-EXISTE/);
-      expect(problemas).toMatch(/EQ-DEMO-999/);
+      expect(problemas).toMatch(/PSP-0000-0000/);
+      expect(problemas).toMatch(/EQ-999/);
     });
 
     it('claves naturales repetidas (RUC, código de equipo, DNI)', () => {
