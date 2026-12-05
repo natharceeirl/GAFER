@@ -16,6 +16,7 @@ import {
   House,
   LogOut,
   Maximize,
+  Redo2,
   RefreshCw,
   Trash2,
   CircleDot,
@@ -29,6 +30,7 @@ import {
   SquareCheck,
   Triangle,
   TriangleAlert,
+  Undo2,
   X,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -70,6 +72,8 @@ export const ICONOS = {
   envioError: CloudAlert,
   lista: List,
   mapa: MapaIcono,
+  deshacer: Undo2,
+  rehacer: Redo2,
 } as const satisfies Record<string, LucideIcon>;
 
 export type NombreIcono = keyof typeof ICONOS;

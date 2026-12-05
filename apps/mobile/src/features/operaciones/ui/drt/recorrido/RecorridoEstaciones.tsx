@@ -93,21 +93,31 @@ export interface RecorridoEstacionesProps {
 export const MAX_PILA_DESHACER = 20;
 
 /**
- * Estado de la estación ANTES de la acción (no un delta): su identidad (plano + número) y lo que había, para
- * restaurarla exactamente. Una entrada nunca toca otra estación con el mismo número de otro plano: opera solo sobre `clave`.
+ * Foto de la estación en un instante (no un delta): su identidad (plano + número) y lo que había, para restaurarla
+ * exactamente. Una entrada nunca toca otra estación con el mismo número de otro plano: opera solo sobre `clave`.
  */
 interface EstadoPrevio {
   clave: string;
   planoId: string;
   numero: number;
   existia: boolean;
+  /** Existe en el borrador pero está retirada de la visita. */
+  retirada: boolean;
   posicion: PuntoNormalizado | undefined;
   tipoDispositivo: TipoDispositivoElegible | undefined;
   /** El servidor ya la conoce (o ya se enlazó): retirarla la marca retirada en vez de descartarla. */
   conocida: boolean;
 }
 
-type Deshacer = { accion: 'crear' | 'mover' | 'tipo' | 'retirar'; previo: EstadoPrevio };
+/**
+ * `previo`: la estación antes de la acción (lo que restaura Deshacer). `posterior`: la foto completa de después de la
+ * acción, tomada al deshacerla (lo que vuelve a aplicar Rehacer).
+ */
+type Deshacer = { accion: 'crear' | 'mover' | 'tipo' | 'retirar'; previo: EstadoPrevio; posterior?: EstadoPrevio };
+
+const MISMO_PUNTO = 1e-6;
+const mismoPunto = (a: PuntoNormalizado | undefined, b: PuntoNormalizado | undefined) =>
+  a !== undefined && b !== undefined && Math.abs(a.x - b.x) < MISMO_PUNTO && Math.abs(a.y - b.y) < MISMO_PUNTO;
 
 /**
  * Recorrido de estaciones (paso 3 del DRT): el mapa es la pantalla. Celular vertical: plano arriba (~55 %) y panel de
@@ -154,6 +164,9 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   // Pila de deshacer de la sesión de Editar (la más reciente al final); `pendientesDeshacer` es su tamaño para pintar el botón.
   const pilaRef = useRef<Deshacer[]>([]);
   const [pendientesDeshacer, setPendientesDeshacer] = useState(0);
+  // Pila de rehacer, simétrica: Deshacer mueve la entrada aquí, Rehacer la devuelve; una acción nueva la vacía.
+  const rehacerRef = useRef<Deshacer[]>([]);
+  const [pendientesRehacer, setPendientesRehacer] = useState(0);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const nonceRef = useRef(0);
 
@@ -244,20 +257,38 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       planoId,
       numero,
       existia: Boolean(est),
+      retirada: Boolean(est?.retirada),
       posicion: marcador?.posicion,
       tipoDispositivo: est ? tipoDispositivoEnPlanilla(est) : undefined,
       conocida: Boolean(est?.estacionId) || servidorDelPlano.some((x) => x.numero === numero),
     };
   }, []);
 
-  const apilarDeshacer = useCallback((d: Deshacer) => {
+  const empujarDeshacer = useCallback((d: Deshacer) => {
     pilaRef.current = [...pilaRef.current, d].slice(-MAX_PILA_DESHACER);
     setPendientesDeshacer(pilaRef.current.length);
   }, []);
 
+  const empujarRehacer = useCallback((d: Deshacer) => {
+    rehacerRef.current = [...rehacerRef.current, d].slice(-MAX_PILA_DESHACER);
+    setPendientesRehacer(rehacerRef.current.length);
+  }, []);
+
+  /** Acción nueva del usuario: entra a la pila de deshacer y lo deshecho ya no se puede rehacer. */
+  const apilarDeshacer = useCallback(
+    (d: Deshacer) => {
+      empujarDeshacer(d);
+      rehacerRef.current = [];
+      setPendientesRehacer(0);
+    },
+    [empujarDeshacer],
+  );
+
   const vaciarPila = useCallback(() => {
     pilaRef.current = [];
     setPendientesDeshacer(0);
+    rehacerRef.current = [];
+    setPendientesRehacer(0);
   }, []);
 
   /** Elige la estación (por su clave), abre su plano y centra el mapa en ella. */
@@ -341,11 +372,12 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       if (v.unaSola) {
         salirDeUnaSola();
         apilarDeshacer({ accion: 'crear', previo: previoCrear });
+        // Aquí ya no hay franja de Editar (se vuelve a Inspeccionar): el aviso es la única forma de deshacer.
         mostrarAviso(`Estación ${numero} creada. Para agregar varias, use ✎ Editar`, true);
         return;
       }
       apilarDeshacer({ accion: 'crear', previo: previoCrear });
-      mostrarAviso(`Estación ${numero} creada.`, true);
+      mostrarAviso(`Estación ${numero} creada.`, false);
     },
     [apilarDeshacer, estadoPrevio, mostrarAviso, salirDeUnaSola],
   );
@@ -362,7 +394,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       v.accionesEstacion.cambiarTipoDispositivo(clave, tipo);
       const deshacible = Boolean(previo && previo.tipoDispositivo && previo.tipoDispositivo !== tipo);
       if (previo && deshacible) apilarDeshacer({ accion: 'tipo', previo });
-      mostrarAviso(`Estación ${activa.numero} cambiada a ${LEYENDA_TIPO_DISPOSITIVO[tipo].texto}`, deshacible);
+      mostrarAviso(`Estación ${activa.numero} cambiada a ${LEYENDA_TIPO_DISPOSITIVO[tipo].texto}`, false);
     },
     [apilarDeshacer, estadoPrevio, mostrarAviso],
   );
@@ -380,7 +412,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       }
       v.mapa.onUbicar(clave, v.planoId, pos, v.servidor);
       apilarDeshacer({ accion: 'mover', previo });
-      mostrarAviso(`Estación ${numero} movida.`, true);
+      mostrarAviso(`Estación ${numero} movida.`, false);
     },
     [apilarDeshacer, estadoPrevio, mostrarAviso],
   );
@@ -402,10 +434,9 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
             const previo = estadoPrevio(planoActual, numero);
             if (!previo.existia && s) actual.mapa?.onVincular(planoActual, [s]);
             onRetirarEstacion(clave, Boolean(s));
-            // Solo en Editar hay pila (el botón "Deshacer (N)" vive en su franja); en Inspeccionar basta "Deshacer retiro" del panel.
-            const deshacible = actual.modo === 'editar';
-            if (deshacible) apilarDeshacer({ accion: 'retirar', previo });
-            mostrarAviso(`Estación ${numero} retirada.`, deshacible);
+            // Solo en Editar hay pila (Deshacer vive en su franja); en Inspeccionar basta "Deshacer retiro" del panel.
+            if (actual.modo === 'editar') apilarDeshacer({ accion: 'retirar', previo });
+            mostrarAviso(`Estación ${numero} retirada.`, false);
           },
         },
       ]);
@@ -416,7 +447,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   /**
    * Revierte la acción más reciente de la pila (cada toque, una) restaurando el estado previo de SU estación (plano +
    * número). Si esa estación ya no está como se esperaba (otra acción la quitó, etc.), la entrada se descarta sin
-   * error y sin tocar a ninguna otra.
+   * error y sin tocar a ninguna otra. Lo deshecho pasa a la pila de rehacer con la foto de cómo estaba.
    */
   const deshacer = useCallback(() => {
     const d = pilaRef.current[pilaRef.current.length - 1];
@@ -427,29 +458,77 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     const { previo } = d;
     const actual = v.estaciones.find((e) => claveEstacion(e) === previo.clave) as EstacionMapa | undefined;
     const viva = actual !== undefined && !actual.retirada;
+    const posterior = estadoPrevio(previo.planoId, previo.numero);
+    const hecho = () => empujarRehacer({ ...d, posterior });
     if (d.accion === 'crear') {
       // Se quita aunque después se haya movido o cambiado de tipo.
       if (!actual) return;
       onRetirarEstacion(previo.clave, false);
       mostrarAviso(`Estación ${previo.numero} quitada.`, false);
+      hecho();
     } else if (d.accion === 'mover') {
       if (!viva || !previo.posicion) return;
       const servidorDelPlano = v.mapa?.datos[previo.planoId]?.estaciones ?? v.servidor;
       v.mapa?.onUbicar(previo.clave, previo.planoId, previo.posicion, servidorDelPlano);
       mostrarAviso(`Estación ${previo.numero} vuelve a su lugar.`, false);
+      hecho();
     } else if (d.accion === 'tipo') {
       if (!viva || !previo.tipoDispositivo) return;
       v.accionesEstacion.cambiarTipoDispositivo(previo.clave, previo.tipoDispositivo);
       mostrarAviso(`Estación ${previo.numero} vuelve a ${LEYENDA_TIPO_DISPOSITIVO[previo.tipoDispositivo].texto}`, false);
+      hecho();
     } else if (actual?.retirada) {
       v.accionesEstacion.cambiarDato(previo.clave, 'retirada', false);
       mostrarAviso(`Estación ${previo.numero} vuelve al plano.`, false);
+      hecho();
     } else if (!actual && v.mapa && previo.tipoDispositivo && previo.posicion) {
       // Solo existía en el borrador y se descartó: se vuelve a crear con su tipo y su lugar.
       v.mapa.onCrearEstacion({ numero: previo.numero, tipoDispositivo: previo.tipoDispositivo, planoId: previo.planoId, posicion: previo.posicion, estadoFisico: 'BUENAS_CONDICIONES', seleccionar: false });
       mostrarAviso(`Estación ${previo.numero} vuelve al plano.`, false);
+      hecho();
     }
-  }, [mostrarAviso, onRetirarEstacion]);
+  }, [empujarRehacer, estadoPrevio, mostrarAviso, onRetirarEstacion]);
+
+  /**
+   * Vuelve a aplicar la última acción deshecha con la foto de después. Solo si la estación sigue como la dejó Deshacer;
+   * si no, la entrada se descarta sin error (y sin tocar a otra estación con el mismo número de otro plano). Rehacer una
+   * creación con el número ya ocupado se descarta con aviso: nunca se duplica una clave.
+   */
+  const rehacer = useCallback(() => {
+    const r = rehacerRef.current[rehacerRef.current.length - 1];
+    if (!r) return;
+    rehacerRef.current = rehacerRef.current.slice(0, -1);
+    setPendientesRehacer(rehacerRef.current.length);
+    const v = vivo.current;
+    const { previo, posterior } = r;
+    if (!posterior || !v.mapa) return;
+    const actual = v.estaciones.find((e) => claveEstacion(e) === previo.clave) as EstacionMapa | undefined;
+    const viva = actual !== undefined && !actual.retirada;
+    const servidorDelPlano = v.mapa.datos[previo.planoId]?.estaciones ?? v.servidor;
+    const ahora = estadoPrevio(previo.planoId, previo.numero);
+    if (r.accion === 'crear') {
+      if (actual || servidorDelPlano.some((x) => x.numero === previo.numero)) {
+        mostrarAviso(`No se puede rehacer: el número ${previo.numero} ya está en uso`, false);
+        return;
+      }
+      if (!posterior.tipoDispositivo || !posterior.posicion) return;
+      v.mapa.onCrearEstacion({ numero: previo.numero, tipoDispositivo: posterior.tipoDispositivo, planoId: previo.planoId, posicion: posterior.posicion, estadoFisico: 'BUENAS_CONDICIONES', seleccionar: false });
+      mostrarAviso(`Estación ${previo.numero} vuelve a crearse.`, false);
+    } else if (r.accion === 'mover') {
+      if (!viva || !mismoPunto(ahora.posicion, previo.posicion) || !posterior.posicion) return;
+      v.mapa.onUbicar(previo.clave, previo.planoId, posterior.posicion, servidorDelPlano);
+      mostrarAviso(`Estación ${previo.numero} movida.`, false);
+    } else if (r.accion === 'tipo') {
+      if (!viva || ahora.tipoDispositivo !== previo.tipoDispositivo || !posterior.tipoDispositivo) return;
+      v.accionesEstacion.cambiarTipoDispositivo(previo.clave, posterior.tipoDispositivo);
+      mostrarAviso(`Estación ${previo.numero} cambiada a ${LEYENDA_TIPO_DISPOSITIVO[posterior.tipoDispositivo].texto}`, false);
+    } else {
+      if (!viva) return;
+      onRetirarEstacion(previo.clave, servidorDelPlano.some((x) => x.numero === previo.numero));
+      mostrarAviso(`Estación ${previo.numero} retirada.`, false);
+    }
+    empujarDeshacer(r);
+  }, [empujarDeshacer, estadoPrevio, mostrarAviso, onRetirarEstacion]);
 
   /**
    * Siguiente estación pendiente: recorre el plano activo; al terminarlo pasa al siguiente plano con pendientes
@@ -700,6 +779,8 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         onTipoNuevo={elegirTipoNuevo}
         pendientesDeshacer={pendientesDeshacer}
         onDeshacer={deshacer}
+        pendientesRehacer={pendientesRehacer}
+        onRehacer={rehacer}
         onLeyenda={() => setLeyendaAbierta(true)}
         onNuevoPlano={() => setNuevoPlanoAbierto(true)}
       />

@@ -35,6 +35,10 @@ export interface BarraRecorridoProps {
   pendientesDeshacer?: number;
   /** Revierte la acción más reciente de la sesión de Editar. */
   onDeshacer?: () => void;
+  /** Acciones deshechas que se pueden volver a hacer (0: el botón no aparece). */
+  pendientesRehacer?: number;
+  /** Vuelve a aplicar la última acción deshecha. */
+  onRehacer?: () => void;
   /** Se puede crear un plano nuevo (hay conexión con el mapa del proyecto). */
   puedeCrearPlano: boolean;
   onPlano: (id: string) => void;
@@ -105,6 +109,8 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
   tipoNuevo,
   pendientesDeshacer = 0,
   onDeshacer,
+  pendientesRehacer = 0,
+  onRehacer,
   puedeCrearPlano,
   onPlano,
   onModo,
@@ -134,7 +140,20 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
               accessibilityLabel={`Deshacer el último cambio del plano, ${pendientesDeshacer} en total`}
               style={({ pressed }) => [estilos.botonDeshacerFranja, pressed ? estilos.presionado : null]}
             >
-              <Text style={estilos.textoDeshacerFranja} numberOfLines={1}>{`Deshacer (${pendientesDeshacer})`}</Text>
+              <Icono nombre="deshacer" tamano="md" />
+              <Text style={estilos.contadorFranja} numberOfLines={1}>{pendientesDeshacer}</Text>
+            </Pressable>
+          ) : null}
+          {pendientesRehacer > 0 && onRehacer ? (
+            <Pressable
+              testID="editar-rehacer"
+              onPress={onRehacer}
+              accessibilityRole="button"
+              accessibilityLabel={`Rehacer el último cambio deshecho, ${pendientesRehacer} en total`}
+              style={({ pressed }) => [estilos.botonDeshacerFranja, pressed ? estilos.presionado : null]}
+            >
+              <Icono nombre="rehacer" tamano="md" />
+              <Text style={estilos.contadorFranja} numberOfLines={1}>{pendientesRehacer}</Text>
             </Pressable>
           ) : null}
           <Pressable
@@ -301,15 +320,18 @@ const estilos = StyleSheet.create({
   botonDeshacerFranja: {
     flexShrink: 0,
     height: ALTO_TOQUE,
+    minWidth: ALTO_TOQUE,
     paddingHorizontal: TOKENS.esp.sm,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 3,
     borderWidth: 2,
     borderColor: TOKENS.ink,
     borderRadius: TOKENS.radius,
     backgroundColor: TOKENS.panelRaised,
   },
-  textoDeshacerFranja: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
+  contadorFranja: { ...fuente('700'), fontSize: 12, color: TOKENS.ink },
   botonListo: {
     flexShrink: 0,
     height: ALTO_TOQUE,

@@ -435,12 +435,12 @@ describe('Recorrido de estaciones', () => {
       expect(zona.right as number).toBeGreaterThanOrEqual(64);
     });
 
-    it('el aviso con Deshacer cabe en el ancho: texto de 2 líneas que se encoge y botón de 48 dp dentro de la píldora', () => {
+    it('el aviso con Deshacer (solo tras "+ N", sin franja) cabe en el ancho: texto de 2 líneas que se encoge y botón de 48 dp dentro de la píldora', () => {
       rnTools.setWindowDimensions(360, 800);
       const { p } = props({}, [revisada(1), revisada(2)]);
       testRuntime.render(RecorridoEstaciones, p);
-      medirVisor();
-      entrarEditar();
+      presionar('boton-vista');
+      presionar('boton-agregar-estacion');
       medirVisor();
       tocarMapa(40, 120);
       const aviso = testRuntime.getByTestId('mapa-aviso');
@@ -651,8 +651,9 @@ describe('Recorrido de estaciones', () => {
       // El tipo elegido queda fijo para la siguiente.
       tocarMapa(200, 190);
       expect(p.mapa!.onCrearEstacion).toHaveBeenLastCalledWith(expect.objectContaining({ tipoDispositivo: 'TRAMPA_GOLPE' }));
-      // El botón del aviso está disponible (su efecto sobre un borrador con estado se prueba en "deshacer de varios niveles").
-      expect(testRuntime.queryByTestId('mapa-deshacer')).not.toBeNull();
+      // En Editar, deshacer vive en la franja: el aviso es solo texto.
+      expect(testRuntime.queryByTestId('mapa-deshacer')).toBeNull();
+      expect(testRuntime.queryByTestId('editar-deshacer')).not.toBeNull();
     });
 
     it('con la estación elegida sin lugar en el plano, el toque se lo da en vez de crear otra', () => {
@@ -693,7 +694,8 @@ describe('Recorrido de estaciones', () => {
       expect(p.mapa!.onUbicar).toHaveBeenCalledWith(clave(1), PLANO, { x: 0.5, y: 0.5 }, servidorBase);
       expect(texto('mapa-aviso')).toContain('Estación 1 movida');
 
-      presionar('mapa-deshacer');
+      expect(testRuntime.queryByTestId('mapa-deshacer')).toBeNull();
+      presionar('editar-deshacer');
       expect(p.mapa!.onUbicar).toHaveBeenLastCalledWith(clave(1), PLANO, { x: 0.2, y: 0.3 }, servidorBase);
     });
 
@@ -824,9 +826,9 @@ describe('Recorrido de estaciones', () => {
       renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
       expect(botonFranja()).toBeNull();
       tocarMapa(40, 120);
-      expect(texto('editar-deshacer')).toBe('Deshacer (1)');
+      expect(texto('editar-deshacer')).toBe('1');
       tocarMapa(200, 190);
-      expect(texto('editar-deshacer')).toBe('Deshacer (2)');
+      expect(texto('editar-deshacer')).toBe('2');
     });
 
     it('crear 3 y deshacer 3 veces: quedan 0 nuevas y el estado es el inicial', () => {
@@ -857,7 +859,7 @@ describe('Recorrido de estaciones', () => {
       tocarMapa(40, 120);
       presionar('tipo-nuevo-TRAMPA_GOMA');
       expect(modelo.estaciones.find((e) => e.numero === 3)!.tipoDispositivo).toBe('TRAMPA_GOMA');
-      expect(texto('editar-deshacer')).toBe('Deshacer (2)');
+      expect(texto('editar-deshacer')).toBe('2');
       presionar('editar-deshacer');
       expect(modelo.estaciones.find((e) => e.numero === 3)!.tipoDispositivo).toBe('CEBO_RATICIDA');
     });
@@ -872,7 +874,7 @@ describe('Recorrido de estaciones', () => {
       // Mover la 3 después de crearla: deshacer su creación igual la borra.
       arrastrar([40, 120], [60, 130]);
       retirar(200, 190); // retira la 1 (ya movida a 0.5, 0.5)
-      expect(texto('editar-deshacer')).toBe('Deshacer (6)');
+      expect(texto('editar-deshacer')).toBe('6');
       expect(foto()).not.toEqual(inicial);
       for (let i = 0; i < 6; i++) presionar('editar-deshacer');
       expect(foto()).toEqual(inicial);
@@ -926,13 +928,13 @@ describe('Recorrido de estaciones', () => {
     it('la pila guarda como máximo 20 acciones', () => {
       renderConEstado([]);
       for (let i = 0; i < 25; i++) tocarMapa(20 + (i % 5) * 80, 100 + Math.floor(i / 5) * 45);
-      expect(texto('editar-deshacer')).toBe('Deshacer (20)');
+      expect(texto('editar-deshacer')).toBe('20');
     });
 
     it('"Listo" vacía la pila: al volver a Editar no queda nada por deshacer', () => {
       renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
       tocarMapa(40, 120);
-      expect(texto('editar-deshacer')).toBe('Deshacer (1)');
+      expect(texto('editar-deshacer')).toBe('1');
       presionar('modo-listo');
       expect(botonFranja()).toBeNull();
       entrarEditar();
@@ -950,6 +952,118 @@ describe('Recorrido de estaciones', () => {
         const estilo = ([] as Record<string, unknown>[]).concat(testRuntime.getByTestId(id).props.style as never).filter(Boolean);
         expect(estilo).toEqual(expect.arrayContaining([expect.objectContaining({ height: 48, flexShrink: 0 })]));
       }
+    });
+
+    describe('rehacer', () => {
+      const botonRehacer = () => testRuntime.queryByTestId('editar-rehacer');
+      const claves = () => modelo.estaciones.map(claveEstacion);
+
+      it('deshacer 6 acciones mixtas da el estado inicial y rehacer 6 veces da el estado final', () => {
+        renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
+        const inicial = foto();
+        tocarMapa(40, 120); // crea la 3
+        arrastrar([80, 150], [200, 190]); // mueve la 1
+        tocarMapa(300, 250); // crea la 4
+        presionar('tipo-nuevo-TRAMPA_GOMA'); // tipo de la 4
+        arrastrar([40, 120], [60, 130]); // mueve la 3
+        retirar(200, 190); // retira la 1
+        const final = foto();
+        expect(botonRehacer()).toBeNull();
+        for (let i = 0; i < 6; i++) presionar('editar-deshacer');
+        expect(foto()).toEqual(inicial);
+        expect(texto('editar-rehacer')).toBe('6');
+        for (let i = 0; i < 6; i++) presionar('editar-rehacer');
+        expect(foto()).toEqual(final);
+        expect(botonRehacer()).toBeNull();
+        expect(texto('editar-deshacer')).toBe('6');
+        expect(new Set(claves()).size).toBe(claves().length);
+      });
+
+      it('los botones son íconos con contador y etiqueta completa', () => {
+        renderConEstado([base(1, PLANO, 0.2, 0.3)]);
+        tocarMapa(40, 120);
+        presionar('editar-deshacer');
+        expect(iconos('editar-rehacer')).toContain('Redo2');
+        expect(testRuntime.getByTestId('editar-rehacer').props.accessibilityLabel).toBe('Rehacer el último cambio deshecho, 1 en total');
+        const estilo = ([] as Record<string, unknown>[]).concat(testRuntime.getByTestId('editar-rehacer').props.style as never).filter(Boolean);
+        expect(estilo).toEqual(expect.arrayContaining([expect.objectContaining({ height: 48, flexShrink: 0 })]));
+      });
+
+      it('deshacer 2 y hacer una acción nueva vacía rehacer', () => {
+        renderConEstado([base(1, PLANO, 0.2, 0.3)]);
+        tocarMapa(40, 120);
+        tocarMapa(200, 190);
+        presionar('editar-deshacer');
+        presionar('editar-deshacer');
+        expect(texto('editar-rehacer')).toBe('2');
+        tocarMapa(300, 250);
+        expect(botonRehacer()).toBeNull();
+      });
+
+      it('rehacer una creación con el número ya ocupado se descarta con aviso y no duplica la clave', () => {
+        renderConEstado([base(1, PLANO, 0.2, 0.3)]);
+        tocarMapa(40, 120); // crea la 3 (la 2 es del servidor)
+        presionar('editar-deshacer');
+        aplicar((es) => [...es, base(3, PLANO, 0.9, 0.9)]); // otra vía ocupa el 3
+        const antes = foto();
+        presionar('editar-rehacer');
+        expect(ops.onCrearEstacion).toHaveBeenCalledTimes(1);
+        expect(foto()).toEqual(antes);
+        expect(new Set(claves()).size).toBe(claves().length);
+        expect(texto('mapa-aviso')).toContain('No se puede rehacer: el número 3 ya está en uso');
+        expect(botonRehacer()).toBeNull();
+      });
+
+      it('una entrada huérfana (la estación ya no existe) se descarta sin error ni cambios', () => {
+        renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
+        arrastrar([80, 150], [200, 190]);
+        presionar('editar-deshacer');
+        aplicar((es) => es.filter((e) => claveEstacion(e) !== clave(1)));
+        const antes = foto();
+        ops.onUbicar.mockClear();
+        expect(() => presionar('editar-rehacer')).not.toThrow();
+        expect(foto()).toEqual(antes);
+        expect(ops.onUbicar).not.toHaveBeenCalled();
+        expect(botonRehacer()).toBeNull();
+      });
+
+      it('la misma clave numérica en otro plano no se toca al rehacer', () => {
+        renderConEstado([base(1, PLANO, 0.2, 0.3), base(1, OTRO_PLANO, 0.7, 0.7)]);
+        arrastrar([80, 150], [200, 190]);
+        presionar('editar-deshacer');
+        presionar('editar-rehacer');
+        const propia = modelo.estaciones.find((e) => claveEstacion(e) === clave(1))!;
+        const ajena = modelo.estaciones.find((e) => claveEstacion(e) === clave(1, OTRO_PLANO))!;
+        expect(propia.posicionEnImagen).toEqual({ x: 0.5, y: 0.5 });
+        expect(ajena.posicionEnImagen).toEqual({ x: 0.7, y: 0.7 });
+        // Si la de este plano desaparece, rehacer no mueve a la del otro plano.
+        presionar('editar-deshacer');
+        aplicar((es) => es.filter((e) => claveEstacion(e) !== clave(1)));
+        presionar('editar-rehacer');
+        expect(modelo.estaciones.find((e) => claveEstacion(e) === clave(1, OTRO_PLANO))!.posicionEnImagen).toEqual({ x: 0.7, y: 0.7 });
+      });
+
+      it('la pila de rehacer guarda como máximo 20', () => {
+        renderConEstado([]);
+        for (let i = 0; i < 25; i++) tocarMapa(20 + (i % 5) * 80, 100 + Math.floor(i / 5) * 45);
+        for (let i = 0; i < 20; i++) presionar('editar-deshacer');
+        expect(texto('editar-rehacer')).toBe('20');
+      });
+
+      it('"Listo" vacía ambas pilas y en Editar no existe el Deshacer del aviso', () => {
+        renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
+        tocarMapa(40, 120);
+        tocarMapa(200, 190);
+        presionar('editar-deshacer');
+        expect(testRuntime.queryByTestId('mapa-aviso')).not.toBeNull();
+        expect(testRuntime.queryByTestId('mapa-deshacer')).toBeNull();
+        expect(texto('editar-deshacer')).toBe('1');
+        expect(texto('editar-rehacer')).toBe('1');
+        presionar('modo-listo');
+        entrarEditar();
+        expect(botonFranja()).toBeNull();
+        expect(botonRehacer()).toBeNull();
+      });
     });
   });
 

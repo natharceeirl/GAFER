@@ -39,4 +39,6 @@ export const Square = crear('Square');
 export const SquareCheck = crear('SquareCheck');
 export const Triangle = crear('Triangle');
 export const TriangleAlert = crear('TriangleAlert');
+export const Undo2 = crear('Undo2');
+export const Redo2 = crear('Redo2');
 export const X = crear('X');
