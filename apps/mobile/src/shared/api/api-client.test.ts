@@ -426,30 +426,61 @@ describe('MobileApiClient: cierre, visita, evidencias y sesión vencida', () => 
   const resp = (body: unknown, status = 200) =>
     ({ ok: status < 400, status, statusText: String(status), json: async () => body }) as Response;
 
-  it('asegurarInspeccion busca y crea la inspección ligada a la visita atendida', async () => {
-    const fetchFn = vi
-      .fn()
-      .mockResolvedValueOnce(resp(null))
-      .mockResolvedValueOnce(resp({ id: INSPECCION, estado: 'BORRADOR' }, 201));
+  it('asegurarInspeccion abre (o se suma a) la inspección de la visita con un POST idempotente, sin consultar antes', async () => {
+    const fetchFn = vi.fn().mockResolvedValueOnce(resp({ id: INSPECCION, estado: 'BORRADOR' }, 201));
     const cliente = new MobileApiClient(URL, fetchFn as unknown as typeof fetch);
 
     expect(await cliente.asegurarInspeccion(SERVICIO, 'tok', VISITA)).toEqual({ id: INSPECCION, estado: 'BORRADOR' });
 
-    expect(fetchFn.mock.calls[0][0]).toBe(
-      `${URL}/api/operaciones/inspecciones?servicioId=${SERVICIO}&visitaId=${VISITA}`,
-    );
-    expect(JSON.parse(fetchFn.mock.calls[1][1].body)).toEqual({ servicioId: SERVICIO, visitaId: VISITA });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn.mock.calls[0][0]).toBe(`${URL}/api/operaciones/inspecciones`);
+    expect(fetchFn.mock.calls[0][1].method).toBe('POST');
+    expect(JSON.parse(fetchFn.mock.calls[0][1].body)).toEqual({ servicioId: SERVICIO, visitaId: VISITA });
   });
 
   it('asegurarInspeccion sin visita (atención en sede) envía solo el servicio', async () => {
-    const fetchFn = vi
-      .fn()
-      .mockResolvedValueOnce(resp(null))
-      .mockResolvedValueOnce(resp({ id: INSPECCION, estado: 'BORRADOR' }, 201));
+    const fetchFn = vi.fn().mockResolvedValueOnce(resp({ id: INSPECCION, estado: 'BORRADOR' }, 201));
     const cliente = new MobileApiClient(URL, fetchFn as unknown as typeof fetch);
     await cliente.asegurarInspeccion(SERVICIO, 'tok', null);
-    expect(fetchFn.mock.calls[0][0]).toBe(`${URL}/api/operaciones/inspecciones?servicioId=${SERVICIO}`);
-    expect(JSON.parse(fetchFn.mock.calls[1][1].body)).toEqual({ servicioId: SERVICIO });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchFn.mock.calls[0][1].body)).toEqual({ servicioId: SERVICIO });
+  });
+
+  it('asegurarInspeccion: el 409 de una visita ya cerrada se informa como CERRADO (con su id si se puede leer)', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(resp({ message: 'La inspección de esta visita ya está cerrada', codigo: 'INSPECCION_CERRADA' }, 409))
+      .mockResolvedValueOnce(resp({ id: INSPECCION, estado: 'CERRADO' }));
+    const cliente = new MobileApiClient(URL, fetchFn as unknown as typeof fetch);
+
+    expect(await cliente.asegurarInspeccion(SERVICIO, 'tok', VISITA)).toEqual({ id: INSPECCION, estado: 'CERRADO' });
+    expect(fetchFn.mock.calls[1][0]).toBe(`${URL}/api/operaciones/inspecciones?servicioId=${SERVICIO}&visitaId=${VISITA}`);
+  });
+
+  it('asegurarInspeccion: si la cerrada no se puede leer (403), igual se informa CERRADO sin id', async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValueOnce(resp({ message: 'ya está cerrada', codigo: 'INSPECCION_CERRADA' }, 409))
+      .mockResolvedValueOnce(resp({ message: 'No tiene permisos' }, 403));
+    const cliente = new MobileApiClient(URL, fetchFn as unknown as typeof fetch);
+
+    expect(await cliente.asegurarInspeccion(SERVICIO, 'tok', VISITA)).toEqual({ id: '', estado: 'CERRADO' });
+  });
+
+  it('asegurarInspeccion: otro 409 (borrador de otra visita abierto) y el 403 se informan como error, sin consultar', async () => {
+    const otraVisita = vi
+      .fn()
+      .mockResolvedValueOnce(resp({ message: 'El servicio tiene abierta la inspección de otra visita', codigo: 'INSPECCION_DE_OTRA_VISITA' }, 409));
+    await expect(
+      new MobileApiClient(URL, otraVisita as unknown as typeof fetch).asegurarInspeccion(SERVICIO, 'tok', VISITA),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(otraVisita).toHaveBeenCalledTimes(1);
+
+    const sinPermiso = vi.fn().mockResolvedValueOnce(resp({ message: 'La visita está asignada a otro técnico' }, 403));
+    await expect(
+      new MobileApiClient(URL, sinPermiso as unknown as typeof fetch).asegurarInspeccion(SERVICIO, 'tok', VISITA),
+    ).rejects.toMatchObject({ statusCode: 403, message: 'La visita está asignada a otro técnico' });
+    expect(sinPermiso).toHaveBeenCalledTimes(1);
   });
 
   it('cerrarInspeccion hace POST /cerrar con el token y devuelve el estado', async () => {

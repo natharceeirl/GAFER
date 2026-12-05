@@ -145,6 +145,16 @@ export class KyselyMapaSyncRepository implements MapaSyncRepository {
       motivos: fila.motivos as string[],
     };
   }
+
+  async participaEnInspeccion(inspeccionId: string, personalId: string): Promise<boolean> {
+    const fila = await this.db
+      .selectFrom('inspecciones')
+      .select('id')
+      .where('id', '=', inspeccionId)
+      .where(sql<boolean>`tecnicos_participantes @> jsonb_build_array(jsonb_build_object('id', ${personalId}::text))`)
+      .executeTakeFirst();
+    return Boolean(fila);
+  }
 }
 
 /**
@@ -183,4 +193,5 @@ async function contextoEn(db: Kysely<GaferDatabase>, inspeccionId: string): Prom
     visitaId: null,
     motivoSinVisita: `La inspección no tiene visita vinculada y hay varias visitas del servicio el ${insp.fecha}: no se sabe a cuál pertenece`,
   };
+
 }

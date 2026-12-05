@@ -150,8 +150,12 @@ export class PlanosMapaController {
   })
   @ApiParam({ name: 'inspeccionId', description: 'UUID de la inspección' })
   @ApiOkResponse({ description: 'Estado del mapa de la inspección' })
+  @ApiResponse({ status: 403, description: 'El Técnico no participa en la inspección' })
   @ApiResponse({ status: 404, description: 'La inspección aún no sincronizó estaciones', type: NotFoundErrorDto })
-  async sincronizacion(@Param('inspeccionId', new ParseUUIDPipe()) inspeccionId: string): Promise<EstadoMapaSync> {
-    return this.estadoSync.ejecutar(inspeccionId);
+  async sincronizacion(
+    @Param('inspeccionId', new ParseUUIDPipe()) inspeccionId: string,
+    @UsuarioActual() usuario: TokenPayload,
+  ): Promise<EstadoMapaSync> {
+    return this.estadoSync.ejecutar(inspeccionId, { id: usuario.id, cargo: usuario.cargo });
   }
 }

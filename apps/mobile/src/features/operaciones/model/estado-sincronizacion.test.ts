@@ -169,7 +169,7 @@ describe('resumirSincronizacion', () => {
   });
 
   it('un cierre denegado o una inspección ya cerrada en el servidor no se informan como "Todo enviado"', () => {
-    for (const estado of ['CIERRE_DENEGADO', 'INSPECCION_CERRADA'] as const) {
+    for (const estado of ['CIERRE_DENEGADO', 'INSPECCION_CERRADA', 'SIN_PERMISO'] as const) {
       const res = resumirSincronizacion({
         sincronizando: false,
         colaEnvioPendiente: false,
@@ -202,5 +202,26 @@ describe('resumirSincronizacion con planos locales', () => {
 
   it('sin planos pendientes sigue diciendo "Todo enviado"', () => {
     expect(resumirSincronizacion({ ...base, planosPendientes: 0, planosConError: 0 }).texto).toMatch(/^Todo enviado/);
+  });
+});
+
+describe('sin permiso (403) y operaciones rechazadas', () => {
+  it('describe el 403 con el motivo y qué hacer, en tono de error', () => {
+    const d = describirSincronizacion({ ...base, estado: 'SIN_PERMISO', error: 'La visita está asignada a otro técnico. Avise a su supervisor.' });
+    expect(d).toEqual({ tono: 'error', texto: 'La visita está asignada a otro técnico. Avise a su supervisor.' });
+  });
+
+  it('operaciones apartadas (FAILED) se informan con la opción de reintentar, nunca como "Todo enviado"', () => {
+    const res = resumirSincronizacion({
+      sincronizando: false,
+      colaEnvioPendiente: false,
+      ultimaPasada: new Date(2026, 10, 30, 9, 5).toISOString(),
+      resultados: {},
+      operacionesFallidas: 3,
+    });
+    expect(res).toEqual({
+      tono: 'error',
+      texto: '3 datos no se pudieron enviar y siguen guardados en el teléfono. Toque "Reintentar".',
+    });
   });
 });

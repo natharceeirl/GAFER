@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { Inspeccion } from '../domain/inspeccion';
 import {
@@ -6,10 +6,16 @@ import {
   InspeccionRepository,
 } from '../domain/ports/inspeccion.repository';
 
+/** Código del 409 de una visita cuya inspección ya se cerró: la app lo distingue de otros conflictos. */
+export const CODIGO_INSPECCION_CERRADA = 'INSPECCION_CERRADA';
+/** Código del 409 cuando el servicio tiene abierta la inspección de una visita que el técnico no puede atender. */
+export const CODIGO_INSPECCION_DE_OTRA_VISITA = 'INSPECCION_DE_OTRA_VISITA';
+
 export interface OpcionesRegistroInspeccion {
   /**
    * Técnico que abre la inspección (o se une al borrador ya abierto). Queda como participante desde el inicio para
-   * que pueda consultarla, sincronizar y subir evidencias antes del cierre.
+   * que pueda consultarla, sincronizar y subir evidencias antes del cierre. Solo se pasa para el Técnico Operador:
+   * con él se aplica qué visitas puede atender (Administrador y Supervisor no tienen esa restricción).
    */
   participante?: { id: string; nombre: string };
   /** Visita programada que se atiende. Debe ser del mismo servicio; vincula la inspección a esa visita. */
@@ -26,6 +32,8 @@ export class RegistrarInspeccionUseCase {
     if (opciones.visitaId && !(await this.repo.visitaEsDelServicio(opciones.visitaId, servicioId))) {
       throw new BadRequestException(`La visita ${opciones.visitaId} no existe o no pertenece al servicio ${servicioId}`);
     }
+
+    if (opciones.participante) await this.verificarAcceso(servicioId, opciones.participante.id, opciones.visitaId);
 
     const existente = await this.inspeccionExistente(servicioId, opciones);
     if (existente) return existente;
@@ -69,7 +77,12 @@ export class RegistrarInspeccionUseCase {
     if (deVisita) {
       // Un borrador, o la inspección devuelta al técnico para corregir (OBSERVADO, GAF-48), se retoma.
       if (!deVisita.esEditable()) {
-        throw new ConflictException('La inspección de esta visita ya está cerrada: no se abre otra');
+        throw new ConflictException({
+          statusCode: 409,
+          error: 'Conflict',
+          message: 'La inspección de esta visita ya está cerrada: no se abre otra',
+          codigo: CODIGO_INSPECCION_CERRADA,
+        });
       }
       return this.sumarParticipante(deVisita, participante);
     }
@@ -84,6 +97,45 @@ export class RegistrarInspeccionUseCase {
     await this.repo.vincularVisita(abierta.id, visitaId);
     if (abierta.visitaId !== visitaId) abierta.vincularVisita(visitaId);
     return this.sumarParticipante(abierta, participante);
+  }
+
+  /**
+   * GAF-104: un técnico abre o se suma solo a la inspección de una visita que le corresponde: es su titular, la visita
+   * no tiene titular, es una atención en sede (cualquier técnico activo atiende una sede activa, decisión C12), o ya
+   * participa en ella. Sin visita (atención en sede) el servicio debe estar activo, y si el borrador abierto del
+   * servicio es de una visita de otro técnico no se suma (409, sin revelar la inspección ajena).
+   */
+  private async verificarAcceso(servicioId: string, tecnicoId: string, visitaId?: string): Promise<void> {
+    if (visitaId) {
+      const deVisita = await this.repo.buscarPorVisita(servicioId, visitaId);
+      if (deVisita?.participa(tecnicoId)) return;
+      if (!(await this.puedeAtenderVisita(visitaId, tecnicoId))) {
+        throw new ForbiddenException('La visita está asignada a otro técnico: no puede abrir ni sumarse a su inspección');
+      }
+      return;
+    }
+
+    const abierta = await this.repo.buscarAbiertaPorServicio(servicioId);
+    if (abierta?.participa(tecnicoId)) return;
+    if (abierta?.visitaId && !(await this.puedeAtenderVisita(abierta.visitaId, tecnicoId))) {
+      throw new ConflictException({
+        statusCode: 409,
+        error: 'Conflict',
+        message: 'El servicio tiene abierta la inspección de una visita asignada a otro técnico: espere a que se cierre',
+        codigo: CODIGO_INSPECCION_DE_OTRA_VISITA,
+      });
+    }
+    if (!(await this.repo.servicioActivo(servicioId))) {
+      throw new ForbiddenException('El servicio no está activo: no admite atenciones en sede');
+    }
+  }
+
+  private async puedeAtenderVisita(visitaId: string, tecnicoId: string): Promise<boolean> {
+    const asignacion = await this.repo.asignacionDeVisita(visitaId);
+    if (!asignacion) return false;
+    return (
+      asignacion.titularId === null || asignacion.titularId === tecnicoId || asignacion.origen === 'ATENCION_EN_SEDE'
+    );
   }
 
   private async sumarParticipante(

@@ -50,6 +50,8 @@ export interface MapaSyncRepository {
   cargosDePersonal(personalIds: readonly string[]): Promise<Map<string, CargoPersonal>>;
   guardarEstado(inspeccionId: string, estado: EstadoMapaSync): Promise<void>;
   buscarEstado(inspeccionId: string): Promise<EstadoMapaSync | null>;
+  /** ¿El técnico participa en la inspección? (GAF-104: un técnico solo consulta lo de sus inspecciones.) */
+  participaEnInspeccion(inspeccionId: string, personalId: string): Promise<boolean>;
 }
 
 export const MAPA_SYNC_REPOSITORY = Symbol('MAPA_SYNC_REPOSITORY');

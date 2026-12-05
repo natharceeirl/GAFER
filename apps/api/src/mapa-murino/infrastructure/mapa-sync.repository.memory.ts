@@ -8,11 +8,20 @@ export class MapaSyncRepositoryMemory implements MapaSyncRepository {
   private readonly estados = new Map<string, EstadoMapaSync>();
   private readonly personal = new Map<string, CargoPersonal>();
   private readonly atenciones: { inspeccionId: string; titularId: string | null }[] = [];
+  private readonly participantes = new Map<string, string[]>();
 
   constructor(private readonly mapa: MapaRepositoryMemory) {}
 
   sembrarInspeccion(inspeccionId: string, contexto: ContextoInspeccionMapa): void {
     this.contextos.set(inspeccionId, { ...contexto });
+  }
+
+  sembrarParticipantes(inspeccionId: string, personalIds: string[]): void {
+    this.participantes.set(inspeccionId, [...personalIds]);
+  }
+
+  async participaEnInspeccion(inspeccionId: string, personalId: string): Promise<boolean> {
+    return (this.participantes.get(inspeccionId) ?? []).includes(personalId);
   }
 
   sembrarPersonal(personalId: string, cargo: CargoPersonal): void {

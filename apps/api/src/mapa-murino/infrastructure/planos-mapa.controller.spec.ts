@@ -41,18 +41,19 @@ async function armar(tecnicoTitularId: string | null) {
   const repo = new MapaRepositoryMemory();
   repo.sembrarProyecto(PROYECTO);
   repo.sembrarVisita({ id: 'v1', proyectoId: PROYECTO, fecha: '2026-03-01', hora: '08:00', estadoCampo: 'EN_CURSO', tecnicoTitularId });
+  const sync = new MapaSyncRepositoryMemory(repo);
   const controller = new PlanosMapaController(
     new CrearPlanoUseCase(repo),
     new ListarPlanosUseCase(repo),
     new ListarVisitasPlanoUseCase(repo),
     new ObtenerMapaVisitaUseCase(repo),
     new RegistrarVisitaMapaUseCase(repo),
-    new ObtenerEstadoMapaSyncUseCase(new MapaSyncRepositoryMemory(repo)),
+    new ObtenerEstadoMapaSyncUseCase(sync),
     new LeerImagenPlanoUseCase(new ImagenPlanoRepositoryMemory(), new AlmacenImagenPlanoMemory()),
   );
   const plano = await controller.crear(PROYECTO, { nombre: 'Planta', puntos: [], cerrado: true }, usuario('SUPERVISOR'));
   const registrar = (actor: TokenPayload) => controller.registrar(plano.id, 'v1', { estaciones: [estacion] }, actor);
-  return { repo, controller, plano, registrar };
+  return { repo, sync, controller, plano, registrar };
 }
 
 describe('PlanosMapaController: quién registra el mapa de una visita', () => {
@@ -77,6 +78,17 @@ describe('PlanosMapaController: quién registra el mapa de una visita', () => {
   it.each<CargoPersonal>(['SUPERVISOR', 'ADMINISTRADOR'])('el %s registra aunque no sea el titular, también sin titular', async (cargo) => {
     expect((await (await armar(TITULAR)).registrar(usuario(cargo))).estaciones).toHaveLength(1);
     expect((await (await armar(null)).registrar(usuario(cargo))).estaciones).toHaveLength(1);
+  });
+
+  it('el estado del mapa de una inspección lo ve el Técnico que participa; otro Técnico recibe 403', async () => {
+    const { sync, controller } = await armar(TITULAR);
+    const INSP = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    sync.sembrarParticipantes(INSP, [TITULAR]);
+    await sync.guardarEstado(INSP, { estado: 'ACTUALIZADO', visitaId: 'v1', planos: [], motivos: [] });
+
+    await expect(controller.sincronizacion(INSP, usuario('TECNICO_OPERADOR', TITULAR))).resolves.toMatchObject({ estado: 'ACTUALIZADO' });
+    await expect(controller.sincronizacion(INSP, usuario('TECNICO_OPERADOR', OTRO_TECNICO))).rejects.toThrow(PermisoMapaError);
+    await expect(controller.sincronizacion(INSP, usuario('SUPERVISOR'))).resolves.toMatchObject({ estado: 'ACTUALIZADO' });
   });
 
   it('cualquier Técnico lee el mapa de la visita', async () => {
