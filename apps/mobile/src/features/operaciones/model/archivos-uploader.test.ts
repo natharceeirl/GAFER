@@ -103,4 +103,57 @@ describe('subirArchivosPendientes', () => {
     expect((await repo.obtenerPorId(foto.file_id))?.upload_status).toBe('UPLOADED');
     expect(await fs.existe(foto.local_path_relative)).toBe(true);
   });
+
+  it('no sube las fotos de un borrador abierto (DRAFT): se registran al finalizar la sección', async () => {
+    const foto = await repo.guardarFoto({ inspectionId: INS, buffer: new Uint8Array([0xff, 0xd8, 3, 0xff, 0xd9]), actorId: ACTOR, enBorrador: true });
+    const api = {
+      solicitarUrlSubida: vi.fn(async (key: string) => ({ key, uploadUrl: `https://s3/${key}` })),
+      subirAUrlPrefirmada: vi.fn(async () => undefined),
+    };
+    const r = await subirArchivosPendientes(INS, { repo, fs, api, inspeccionServidorId: INS_SERVIDOR });
+    expect(r).toEqual({ subidos: [], fallidos: [], perdidos: [], rechazados: [] });
+    expect(api.solicitarUrlSubida).not.toHaveBeenCalled();
+    expect((await repo.obtenerPorId(foto.file_id))?.upload_status).toBe('DRAFT');
+  });
+
+  it('si el archivo local ya no existe lo marca FAILED una sola vez y no frena el envío de los demás', async () => {
+    const perdida = await repo.guardarFoto({ inspectionId: INS, buffer: new Uint8Array([0xff, 0xd8, 4, 0xff, 0xd9]), actorId: ACTOR });
+    const buena = await repo.guardarFoto({ inspectionId: INS, buffer: new Uint8Array([0xff, 0xd8, 5, 0xff, 0xd9]), actorId: ACTOR });
+    await fs.eliminar(perdida.local_path_relative);
+    const api = {
+      solicitarUrlSubida: vi.fn(async (key: string) => ({ key, uploadUrl: `https://s3/${key}` })),
+      subirAUrlPrefirmada: vi.fn(async () => undefined),
+    };
+    const deps = { repo, fs, api, inspeccionServidorId: INS_SERVIDOR };
+
+    const r = await subirArchivosPendientes(INS, deps);
+    expect(r.fallidos).toEqual([]);
+    expect(r.perdidos).toEqual([perdida.file_id]);
+    expect(r.subidos).toEqual([buena.file_id]);
+    expect((await repo.obtenerPorId(perdida.file_id))?.upload_status).toBe('FAILED');
+
+    const r2 = await subirArchivosPendientes(INS, deps);
+    expect(r2.perdidos).toEqual([]);
+    expect(api.solicitarUrlSubida).toHaveBeenCalledTimes(1);
+  });
+
+  it('un 403 al pedir la URL (inspección cerrada por otro) deja la foto REJECTED, conserva el archivo y no reintenta', async () => {
+    const foto = await repo.guardarFoto({ inspectionId: INS, buffer: new Uint8Array([0xff, 0xd8, 6, 0xff, 0xd9]), actorId: ACTOR });
+    const api = {
+      solicitarUrlSubida: vi.fn(async () => {
+        throw new ApiError('La inspección ya está cerrada: no admite nuevas evidencias', 403);
+      }),
+      subirAUrlPrefirmada: vi.fn(),
+    };
+    const deps = { repo, fs, api, inspeccionServidorId: INS_SERVIDOR };
+
+    const r = await subirArchivosPendientes(INS, deps);
+    expect(r.fallidos).toEqual([]);
+    expect(r.rechazados).toEqual([foto.file_id]);
+    expect((await repo.obtenerPorId(foto.file_id))?.upload_status).toBe('REJECTED');
+    expect(await fs.existe(foto.local_path_relative)).toBe(true);
+
+    await subirArchivosPendientes(INS, deps);
+    expect(api.solicitarUrlSubida).toHaveBeenCalledTimes(1);
+  });
 });

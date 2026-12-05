@@ -13,8 +13,16 @@ export interface ClienteSubidaArchivos {
 
 export interface ResultadoSubida {
   subidos: string[];
+  /** Fallos que se reintentan en la próxima pasada (sin red, error del servidor...). */
   fallidos: { fileId: string; error: string }[];
+  /** Archivos que ya no existen en el teléfono: quedan FAILED y no se reintentan. */
+  perdidos: string[];
+  /** Evidencias que el servidor no admite (403: inspección cerrada por otro): quedan REJECTED, sin borrar nada. */
+  rechazados: string[];
 }
+
+/** Estados que no se suben: borrador abierto o terminales (archivo perdido, rechazado por el servidor). */
+const ESTADOS_SIN_SUBIDA = new Set<FilaFileLocal['upload_status']>(['DRAFT', 'FAILED', 'REJECTED']);
 
 /**
  * Sube fotos y firmas pendientes. El archivo se guardó en el teléfono con el id local (`INS_<servicioId>`); la clave
@@ -35,7 +43,7 @@ export async function subirArchivosPendientes(
   },
 ): Promise<ResultadoSubida> {
   const archivos: FilaFileLocal[] = await deps.repo.listarPorInspeccion(inspectionId);
-  const resultado: ResultadoSubida = { subidos: [], fallidos: [] };
+  const resultado: ResultadoSubida = { subidos: [], fallidos: [], perdidos: [], rechazados: [] };
 
   for (const archivo of archivos) {
     if (archivo.upload_status === 'UPLOADED') {
@@ -44,10 +52,17 @@ export async function subirArchivosPendientes(
       }
       continue;
     }
+    if (ESTADOS_SIN_SUBIDA.has(archivo.upload_status)) continue;
     const claveRemota =
       claveEvidenciaDeInspeccion(archivo.local_path_relative, deps.inspeccionServidorId) ??
       archivo.local_path_relative;
     try {
+      // Un archivo que ya no está en el teléfono nunca subirá: se marca FAILED en vez de fallar en cada pasada.
+      if (!(await deps.fs.existe(archivo.local_path_relative))) {
+        await deps.repo.marcarFallido(archivo.file_id);
+        resultado.perdidos.push(archivo.file_id);
+        continue;
+      }
       const bytes = await deps.fs.leerBytes(archivo.local_path_relative);
       let key: string;
       try {
@@ -55,6 +70,14 @@ export async function subirArchivosPendientes(
         await deps.api.subirAUrlPrefirmada(destino.uploadUrl, bytes, archivo.mime_type);
         key = destino.key;
       } catch (err) {
+        // 403: el servidor no admite la evidencia (inspección cerrada por otro, o técnico sin permiso). Reintentar no
+        // cambia nada: queda REJECTED (visible) y se conserva todo en el teléfono. El lote sigue su curso y el
+        // servidor responde que la inspección está cerrada, lo que bloquea el borrador como INSPECCION_CERRADA.
+        if (err instanceof ApiError && err.statusCode === 403) {
+          await deps.repo.marcarRechazado(archivo.file_id);
+          resultado.rechazados.push(archivo.file_id);
+          continue;
+        }
         // 409: la inspección ya se cerró con esta evidencia registrada; ya está en el almacenamiento.
         if (!(err instanceof ApiError && err.statusCode === 409)) throw err;
         key = claveRemota;

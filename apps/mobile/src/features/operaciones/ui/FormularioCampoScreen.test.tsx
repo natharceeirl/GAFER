@@ -559,7 +559,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
     await (testRuntime.getByTestId('boton-seleccionar-galeria').props.onPress as () => Promise<void>)();
 
-    // Guardar borrador y verificar persistencia en borrador + files_local + outbox REGISTRO_ARCHIVO
+    // Guardar borrador y verificar persistencia en borrador + files_local (sin REGISTRO_ARCHIVO hasta finalizar)
     await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
     const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
     expect(enDisco?.datosCampo?.fotos).toHaveLength(2);
@@ -576,7 +576,13 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     const opsArchivo = outbox
       .obtenerPendientes()
       .filter((p) => p.operacion.tipo === 'REGISTRO_ARCHIVO' && p.operacion.agregadoId === SERVICIO_UUID);
-    expect(opsArchivo).toHaveLength(2);
+    // Las fotos del borrador no se registran ni se suben hasta finalizar la sección.
+    expect(opsArchivo).toHaveLength(0);
+    expect(archivosGuardados.map((a) => a.upload_status)).toEqual(['DRAFT', 'DRAFT']);
+
+    // Tras la cámara se ofreció tomar otra; se descarta esa pregunta para revisar la del borrado.
+    expect(rnTools.alertMock.mock.calls[0][0]).toBe('Foto guardada');
+    rnTools.alertMock.mockClear();
 
     // Eliminar la primera foto pide confirmación (Cancelar primero, Eliminar destructivo)
     const primeraFotoId = enDisco!.datosCampo!.fotos[0].id;
@@ -1571,4 +1577,82 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     });
   });
 
+
+  describe('guardado sin pérdidas', () => {
+    it('al salir de la pantalla guarda los cambios recientes (<1.5 s) aunque no se pulse Volver', async () => {
+      await prepararBorrador({ configServicio: { requiereCertificado: false } });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+      irAlPaso(testRuntime, 5);
+      (testRuntime.getByTestId('input-observaciones-libre').props.onChangeText as (t: string) => void)(
+        'Escrito justo antes de salir',
+      );
+
+      testRuntime.unmount();
+      await flushMicrotasks(40);
+
+      const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+      expect(enDisco?.datosCampo?.observacionesLibre).toBe('Escrito justo antes de salir');
+    });
+
+    it('si la app pasa a segundo plano guarda enseguida, sin esperar el autoguardado', async () => {
+      await prepararBorrador({ configServicio: { requiereCertificado: false } });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+      irAlPaso(testRuntime, 5);
+      (testRuntime.getByTestId('input-observaciones-libre').props.onChangeText as (t: string) => void)(
+        'Antes de contestar una llamada',
+      );
+
+      rnTools.triggerAppState('background');
+      await flushMicrotasks(40);
+
+      const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+      expect(enDisco?.datosCampo?.observacionesLibre).toBe('Antes de contestar una llamada');
+    });
+
+    it('guarda el borrador apenas se agrega una foto', async () => {
+      await prepararBorrador({ configServicio: { requiereCertificado: false } });
+      const capturadorFotos: CapturadorFotosPort = {
+        capturarDesdeCamara: vi.fn(async () => ({
+          uri: 'file:///camera/a.jpg',
+          nombre: 'a.jpg',
+          mimeType: 'image/jpeg',
+          buffer: new Uint8Array([0xff, 0xd8, 1, 0xff, 0xd9]),
+        })),
+        seleccionarDeGaleria: vi.fn(async () => null),
+      };
+      testRuntime.render(FormularioCampoScreen, {
+        onVolver: vi.fn(),
+        archivosRepo: new ArchivosLocalRepository(undefined, new MemoryFilesystemAdapter()),
+        capturadorFotos,
+      });
+      irAlPaso(testRuntime, 6);
+      await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
+
+      await vi.advanceTimersByTimeAsync(50);
+      await flushMicrotasks(40);
+
+      const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+      expect(enDisco?.datosCampo?.fotos.map((f) => f.nombre)).toEqual(['a.jpg']);
+    });
+
+    it('recuerda el paso por su nombre: al reabrir vuelve al mismo paso aunque cambie la numeración', async () => {
+      await prepararBorrador({ configServicio: { requiereCertificado: false } });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+      irAlPaso(testRuntime, 6);
+      await flushMicrotasks(40);
+
+      const guardado = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+      expect(guardado?.pasoActualClave).toBe('fotos');
+      testRuntime.unmount();
+
+      // Un número de paso viejo (p. ej. guardado antes de que el servicio pidiera certificado) no manda: manda el nombre.
+      await new BorradorRepository().guardarPasoActual(SERVICIO_UUID, 2, TECNICO_UUID, 'fotos');
+      await useBorradorStore.getState().restaurarActivoDeUsuario(TECNICO_UUID);
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'))).toContain(
+        'Fotos de evidencia',
+      );
+    });
+  });
 });

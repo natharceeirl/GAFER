@@ -11,6 +11,7 @@ import {
   BackHandler,
   KeyboardAvoidingView,
   useWindowDimensions,
+  AppState,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -90,6 +91,7 @@ import { ProgresoPasos } from './pasos/ProgresoPasos';
 import { BarraPasos } from './pasos/BarraPasos';
 import {
   clavePasoDeFaltanteDrt,
+  numeroPasoGuardado,
   pasosCampo,
   primerPasoConError,
   resumirPasosCampo,
@@ -415,8 +417,15 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   }, [acta, formulario, tecnicoNombre, tecnicoCargo, esDrt, drtUi.drtLocal.resultadosManual]);
 
   const scrollRef = useRef<ScrollView>(null);
-  // "Continuar servicio" reabre en el último paso visitado; un borrador viejo sin el dato abre en el paso 1.
-  const [pasoInicial] = useState(() => Math.max(1, borrador?.pasoActual ?? 1));
+  // "Continuar servicio" reabre en el último paso visitado (por su clave: la numeración cambia si el servicio pide
+  // certificado); un borrador viejo sin el dato abre en el paso 1.
+  const [pasoInicial] = useState(() =>
+    numeroPasoGuardado(
+      pasosCampo(formulario.requiereCertificado, formulario.tipoServicio === 'DRT'),
+      borrador?.pasoActualClave,
+      borrador?.pasoActual,
+    ),
+  );
   const [paso, setPaso] = useState(pasoInicial);
   const [visitados, setVisitados] = useState<Record<number, boolean>>({ 1: true, [pasoInicial]: true });
   const [listaPasosAbierta, setListaPasosAbierta] = useState(false);
@@ -499,11 +508,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     (numero: number) => {
       const destino = Math.min(totalPasos, Math.max(1, numero));
       setPaso(destino);
-      void useBorradorStore.getState().guardarPasoActual(destino);
+      void useBorradorStore.getState().guardarPasoActual(destino, pasos[destino - 1]?.clave);
       setVisitados((prev) => (prev[destino] ? prev : { ...prev, [destino]: true }));
       setListaPasosAbierta(false);
     },
-    [totalPasos],
+    [totalPasos, pasos],
   );
   const ultimoFormularioRef = useRef(formulario);
   ultimoFormularioRef.current = formulario;
@@ -519,6 +528,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const mensajeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const guardadoEnCursoRef = useRef<Promise<boolean> | null>(null);
   const guardadoFirmaEnCursoRef = useRef<Promise<void> | null>(null);
+  const guardadoInmediatoRef = useRef(false);
 
   const usuarioId = usuario?.id ?? borrador?.usuarioId;
 
@@ -529,10 +539,15 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     }
   }, []);
 
+  // Guarda ya lo que el autoguardado tenía pendiente (cambios de los últimos 1,5 s). Se usa al salir de la pantalla y
+  // cuando la app pasa a segundo plano: Android puede cerrarla sin aviso y esos cambios se perderían.
+  const guardarPendienteAhoraRef = useRef<() => void>(() => undefined);
+
   useEffect(() => {
     montadoRef.current = true;
     return () => {
       montadoRef.current = false;
+      guardarPendienteAhoraRef.current();
       cancelarAutoGuardado();
       if (mensajeTimerRef.current !== null) {
         clearTimeout(mensajeTimerRef.current);
@@ -554,7 +569,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       const nuevoForm = construirFormularioInicial(borrador, usuario);
       setFormulario(nuevoForm);
       setActa(construirActaInicial(borrador, nuevoForm, usuario));
-      const pasoGuardado = Math.max(1, borrador.pasoActual ?? 1);
+      const pasoGuardado = numeroPasoGuardado(
+        pasosCampo(nuevoForm.requiereCertificado, nuevoForm.tipoServicio === 'DRT'),
+        borrador.pasoActualClave,
+        borrador.pasoActual,
+      );
       setPaso(pasoGuardado);
       setVisitados({ 1: true, [pasoGuardado]: true });
       setListaPasosAbierta(false);
@@ -638,6 +657,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     }
 
     cancelarAutoGuardado();
+    // Tras agregar o quitar una foto se guarda enseguida: la foto ya está en el teléfono y el formulario debe saberlo.
+    const espera = guardadoInmediatoRef.current ? 0 : 1500;
+    guardadoInmediatoRef.current = false;
     autoSaveTimerRef.current = setTimeout(() => {
       autoSaveTimerRef.current = null;
       if (finalizandoRef.current || finalizadoRef.current) {
@@ -653,10 +675,25 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           );
         }
       });
-    }, 1500);
+    }, espera);
 
     return cancelarAutoGuardado;
   }, [formulario, acta, finalizado, guardarFormulario, cancelarAutoGuardado]);
+
+  guardarPendienteAhoraRef.current = () => {
+    if (autoSaveTimerRef.current === null) return;
+    cancelarAutoGuardado();
+    if (finalizandoRef.current || finalizadoRef.current) return;
+    void guardarFormulario(ultimoFormularioRef.current, ultimaActaRef.current);
+  };
+
+  useEffect(() => {
+    if (typeof AppState?.addEventListener !== 'function') return undefined;
+    const suscripcion = AppState.addEventListener('change', (estado) => {
+      if (estado === 'background' || estado === 'inactive') guardarPendienteAhoraRef.current();
+    });
+    return () => suscripcion?.remove?.();
+  }, []);
 
   // Equipos a renderizar en Bloque 2: combina catálogo autorizado del servicio + catálogo semilla + IDs seleccionados
   const equiposDisponibles = useMemo<EquipoCatalogoItem[]>(() => {
@@ -1961,7 +1998,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               sedeNombre={formulario.proyectoNombre}
               tipoServicioNombre={NOMBRES_TIPO_SERVICIO[formulario.tipoServicio] ?? formulario.tipoServicio}
               soloLectura={finalizado || !formulario.servicioId.trim()}
-              onFotosChange={(fotosActualizadas) => cambiar('fotos', fotosActualizadas)}
+              onFotosChange={(fotosActualizadas) => {
+                guardadoInmediatoRef.current = true;
+                cambiar('fotos', fotosActualizadas);
+              }}
             />
           </View>
         );

@@ -17,9 +17,19 @@ export interface FotoCapturada {
   origen?: 'CAMARA' | 'GALERIA';
 }
 
+/** Máximo de fotos de evidencia por servicio (spec §6.1; el informe PDF lleva hasta 20). */
+export const MAX_FOTOS_POR_SERVICIO = 20;
+
+/** Cuántas fotos más se pueden agregar al servicio. */
+export function cupoDeFotos(fotosActuales: number): number {
+  return Math.max(0, MAX_FOTOS_POR_SERVICIO - fotosActuales);
+}
+
 export interface CapturadorFotosPort {
   capturarDesdeCamara(): Promise<FotoCapturada | null>;
   seleccionarDeGaleria(): Promise<FotoCapturada | null>;
+  /** Selección múltiple en la galería, como máximo `limite` fotos. Lista vacía si el técnico cancela. */
+  seleccionarVariasDeGaleria?(limite: number): Promise<FotoCapturada[]>;
   recuperarCapturaPendiente?(): Promise<FotoCapturada | null>;
 }
 
@@ -119,6 +129,29 @@ export class ExpoImagePickerCapturador implements CapturadorFotosPort {
     }
 
     return mapearAssetAFoto(resultado.assets[0], 'GALERIA');
+  }
+
+  async seleccionarVariasDeGaleria(limite: number): Promise<FotoCapturada[]> {
+    if (limite <= 0) return [];
+    const picker = this.obtenerPicker();
+    const permiso = await picker.requestMediaLibraryPermissionsAsync();
+    if (!permiso.granted) {
+      throw new Error('Se requiere permiso de galería para seleccionar fotografías de evidencia.');
+    }
+
+    const resultado = await picker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.85,
+      allowsEditing: false,
+      allowsMultipleSelection: true,
+      selectionLimit: limite,
+      orderedSelection: true,
+      exif: true,
+    });
+
+    if (resultado.canceled || !resultado.assets) return [];
+    // `selectionLimit` no se respeta en todas las versiones de Android: el tope se aplica también aquí.
+    return resultado.assets.slice(0, limite).map((asset) => mapearAssetAFoto(asset, 'GALERIA'));
   }
 
   async recuperarCapturaPendiente(): Promise<FotoCapturada | null> {

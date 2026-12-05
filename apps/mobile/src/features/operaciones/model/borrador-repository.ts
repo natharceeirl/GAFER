@@ -15,6 +15,7 @@ import {
 import { SqliteDatabasePort, obtenerBaseDeDatos } from '../../../shared/db/sqlite';
 import { OutboxQueue } from '../../../shared/db/outbox';
 import { EnviosServicioRepository } from './envios-servicio.repository';
+import { promoverFotosDeBorrador } from './archivos-local.repository';
 import { generarUuid } from '../../../shared/utils/uuid';
 import { BorradorInspeccion, MetadataBorrador } from './use-borrador-store';
 import {
@@ -44,6 +45,12 @@ interface DatosBorradorJson {
   guardadoPor?: GuardadoPorBorrador;
   /** Último paso del acta DRT que el técnico visitó (1..N); sin el dato (borradores viejos) se abre en el paso 1. */
   pasoActual?: number;
+  /** Clave del último paso visitado ('fotos', 'conformidad'...): manda sobre el número si la numeración cambió. */
+  pasoActualClave?: string;
+}
+
+function idsDeFotos(fotos: readonly { id: string }[] | undefined): string[] {
+  return (fotos ?? []).map((f) => f.id);
 }
 
 function leerPasoActual(valor: unknown): number | undefined {
@@ -66,6 +73,7 @@ function parsearDatosJson(raw: string | null): DatosBorradorJson {
       'datosCampo' in parsed ||
       'configServicio' in parsed ||
       'pasoActual' in parsed ||
+      'pasoActualClave' in parsed ||
       ('guardadoPor' in parsed && !('planillaEstaciones' in parsed) && !('actividad' in parsed))
     ) {
       return {
@@ -74,6 +82,8 @@ function parsearDatosJson(raw: string | null): DatosBorradorJson {
         configServicio: parsed.configServicio as ConfigServicioBorrador | undefined,
         guardadoPor: parsed.guardadoPor as GuardadoPorBorrador | undefined,
         pasoActual: leerPasoActual(parsed.pasoActual),
+        pasoActualClave:
+          typeof parsed.pasoActualClave === 'string' && parsed.pasoActualClave ? parsed.pasoActualClave : undefined,
       };
     }
 
@@ -125,6 +135,7 @@ export class BorradorRepository {
       configServicio,
       guardadoPor: guardadoPorInfo,
       pasoActual,
+      pasoActualClave,
     } = parsearDatosJson(fila.datos_json);
 
     const bloqueo = verificarBloqueoInspeccion({
@@ -143,6 +154,7 @@ export class BorradorRepository {
       observaciones: fila.observaciones ?? '',
       configServicio,
       pasoActual,
+      pasoActualClave,
       datosDrt,
       datosCampo,
       actualizadoEn: fila.actualizado_en,
@@ -264,7 +276,7 @@ export class BorradorRepository {
    * Recuerda el último paso del acta DRT visitado, para que "Continuar servicio" reabra ahí. No toca `actualizado_en`
    * ni los datos del formulario; un borrador bloqueado o inexistente no se modifica.
    */
-  async guardarPasoActual(servicioId: string, paso: number, usuarioId?: string): Promise<void> {
+  async guardarPasoActual(servicioId: string, paso: number, usuarioId?: string, clave?: string): Promise<void> {
     const propietario = usuarioId ?? '';
     await this.getDb().withExclusiveTransactionAsync(async (tx) => {
       const fila = await tx.getFirstAsync<FilaBorradorDb>(
@@ -273,8 +285,9 @@ export class BorradorRepository {
       );
       if (!fila || this.mapearFilaABorrador(fila).bloqueada) return;
       const combinado = parsearDatosJson(fila.datos_json);
-      if (combinado.pasoActual === paso) return;
+      if (combinado.pasoActual === paso && combinado.pasoActualClave === clave) return;
       combinado.pasoActual = paso;
+      combinado.pasoActualClave = clave;
       await tx.runAsync(
         `UPDATE borradores_inspeccion SET datos_json = ? WHERE servicio_id = ? AND usuario_id = ?;`,
         [JSON.stringify(combinado), servicioId, propietario],
@@ -711,8 +724,12 @@ export class BorradorRepository {
     }>,
     seccionesCerradas: 'datosDrt' | 'datosCampo' | readonly ('datosDrt' | 'datosCampo')[],
     datosCierre?: CerrarInspeccion,
+    fotosIds: readonly string[] = [],
   ): Promise<void> {
     await this.getDb().withExclusiveTransactionAsync(async (tx) => {
+      // Las fotos del borrador solo vivían en el teléfono: al finalizar se registran para subirse al servidor.
+      await promoverFotosDeBorrador(tx, fotosIds, usuarioId, deviceId);
+
       // El cierre solo lleva insumos y equipos que el servidor conoce (los de la configuración recibida del servidor).
       let cierre: { datos: CerrarInspeccion; omitidos: number } | undefined;
       if (datosCierre) {
@@ -813,7 +830,7 @@ export class BorradorRepository {
         priority: 'NORMAL' as const,
       })),
       { operacion, aggregateType: 'SERVICIO_DRT', priority: 'HIGH' },
-    ], 'datosDrt');
+    ], 'datosDrt', undefined, idsDeFotos(actaCerrada.fotos));
 
     return {
       operationId,
@@ -849,7 +866,7 @@ export class BorradorRepository {
 
     await this.encolarYQuitarBorrador(cerrado.servicioId, usuarioId, deviceId, [
       { operacion, aggregateType: 'INSPECCION_CAMPO', priority: 'HIGH' },
-    ], 'datosCampo', aCerrarInspeccionPayload(cerrado));
+    ], 'datosCampo', aCerrarInspeccionPayload(cerrado), idsDeFotos(cerrado.fotos));
 
     return { operationId };
   }
@@ -935,6 +952,7 @@ export class BorradorRepository {
       ],
       ['datosDrt', 'datosCampo'],
       aCerrarInspeccionPayload(cerrado),
+      [...idsDeFotos(cerrado.fotos), ...idsDeFotos(actaCerrada.fotos)],
     );
 
     return {
