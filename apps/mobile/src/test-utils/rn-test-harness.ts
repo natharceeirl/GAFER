@@ -452,6 +452,7 @@ export function createReactNativeMock() {
     (title: string, message?: string, buttons?: AlertButtonLike[]) => void
   >();
   const backHandlers = new Set<() => boolean>();
+  const appStateHandlers = new Set<(estado: string) => void>();
   // Tamaño de pantalla que ve `useWindowDimensions` (celular vertical por defecto); cambiable con `setWindowDimensions`.
   let ventana = { width: 400, height: 800, scale: 1, fontScale: 1 };
 
@@ -508,6 +509,13 @@ export function createReactNativeMock() {
         };
       }),
     },
+    AppState: {
+      currentState: 'active',
+      addEventListener: vi.fn((event: string, handler: (estado: string) => void) => {
+        if (event === 'change') appStateHandlers.add(handler);
+        return { remove: () => appStateHandlers.delete(handler) };
+      }),
+    },
     View: makeHost('View'),
     Text: makeHost('Text'),
     ScrollView: makeHost('ScrollView'),
@@ -542,6 +550,11 @@ export function createReactNativeMock() {
     }
   };
 
+  /** Simula que la app pasa a segundo plano ('background'/'inactive') o vuelve ('active'). */
+  const triggerAppState = (estado: 'active' | 'background' | 'inactive') => {
+    for (const handler of Array.from(appStateHandlers)) handler(estado);
+  };
+
   const setWindowDimensions = (width: number, height: number) => {
     ventana = { ...ventana, width, height };
   };
@@ -549,6 +562,7 @@ export function createReactNativeMock() {
   const reset = () => {
     alertMock.mockReset();
     backHandlers.clear();
+    appStateHandlers.clear();
     ventana = { ...ventana, width: 400, height: 800 };
   };
 
@@ -556,6 +570,7 @@ export function createReactNativeMock() {
     rnMock,
     alertMock,
     triggerHardwareBack,
+    triggerAppState,
     setWindowDimensions,
     reset,
   };

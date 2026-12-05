@@ -1,5 +1,8 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { URL_API_NO_CONFIGURADA } from './api-url';
 import {
+  obtenerBaseUrl,
+  verificarConfiguracionApi,
   MobileApiClient,
   CredencialesInvalidasError,
   UsuarioInactivoError,
@@ -99,6 +102,31 @@ describe('MobileApiClient', () => {
     const client = new MobileApiClient('http://test-server:3000', mockFetch as any);
 
     await expect(client.login('tecnico', 'clave')).rejects.toThrow(ApiError);
+  });
+
+  describe('URL base desde EXPO_PUBLIC_API_URL', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('usa la URL configurada en el build', () => {
+      vi.stubEnv('EXPO_PUBLIC_API_URL', 'https://api.gafer.pe/');
+      expect(verificarConfiguracionApi()).toEqual({ ok: true, url: 'https://api.gafer.pe' });
+      expect(obtenerBaseUrl()).toBe('https://api.gafer.pe');
+      expect(new MobileApiClient().getBaseUrl()).toBe('https://api.gafer.pe');
+    });
+
+    it('sin URL configurada no cae en una IP de desarrollo: usa un dominio que nunca resuelve', () => {
+      vi.stubEnv('EXPO_PUBLIC_API_URL', '');
+      expect(verificarConfiguracionApi().ok).toBe(false);
+      expect(obtenerBaseUrl()).toBe(URL_API_NO_CONFIGURADA);
+    });
+
+    it('fuera de __DEV__ rechaza HTTP', () => {
+      vi.stubEnv('EXPO_PUBLIC_API_URL', 'http://192.168.18.205:3000');
+      expect(verificarConfiguracionApi().ok).toBe(false);
+      expect(obtenerBaseUrl()).toBe(URL_API_NO_CONFIGURADA);
+    });
   });
 
   it('permite consultar y actualizar la URL base dinámicamente', () => {

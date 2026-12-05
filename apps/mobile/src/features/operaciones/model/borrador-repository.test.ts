@@ -5,6 +5,9 @@ import {
   cerrarBaseDeDatos,
 } from '../../../shared/db/sqlite';
 import { OutboxQueue } from '../../../shared/db/outbox';
+import { obtenerBaseDeDatos } from '../../../shared/db/sqlite';
+import { MemoryFilesystemAdapter } from '../../../shared/storage/filesystem';
+import { ArchivosLocalRepository } from './archivos-local.repository';
 import { BorradorRepository } from './borrador-repository';
 import { EnviosServicioRepository } from './envios-servicio.repository';
 import { useBorradorStore } from './use-borrador-store';
@@ -497,6 +500,85 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
     expect(pendientes[0].operacion.tipo).toBe('REGISTRO_SERVICIO_CAMPO');
     expect(pendientes[0].operacion.agregadoId).toBe(f.servicioId);
     expect(pendientes[0].operacion.actorId).toBe(usuarioUuid);
+  });
+
+  it('al finalizar registra las fotos del borrador (DRAFT → PENDING) en la misma transacción', async () => {
+    const servicioUuid = 'd2222222-2222-4000-8000-000000000009';
+    const usuarioUuid = '33333333-3333-4000-8000-000000000009';
+    const f: FormularioCampo = crearFormularioCampo({
+      cliente: { id: 'c2', razonSocial: 'GLORIA S.A.' },
+      sede: { id: 'p2', nombre: 'PLANTA_HUACHIPA' },
+      servicio: {
+        id: servicioUuid,
+        tipo: 'DESINFECCION AMBIENTAL',
+        tipoServicio: 'DSF',
+        requiereCertificado: false,
+        insumosAutorizados: [
+          {
+            insumoId: INSUMOS_CATALOGO_SEMILLA[5].id,
+            nombreComercial: INSUMOS_CATALOGO_SEMILLA[5].nombreComercial,
+            dosisReferencial: '5 ml por litro de agua',
+          },
+        ],
+        equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[1].id],
+      },
+      tecnicoNombre: 'Marco Ponce',
+      tecnicoId: usuarioUuid,
+    });
+    f.metodos = ['Nebulización'];
+    f.insumos[0].aplicado = true;
+    f.insumos[0].lote = 'L-GLORIA-001';
+    f.insumos[0].vencimiento = '2027-10-01';
+    f.insumos[0].cantidad = '50';
+    f.insumos[0].unidad = 'l';
+    f.insumos[0].zonas = 'Nave industrial 1 y 2';
+    f.temperatura = '20';
+    f.humedad = '70';
+    f.viento = '10';
+    f.estadoGeneral = 'Bueno';
+    f.nivelInfestacion = 'Nulo';
+    f.detalleServicio = { tipo: 'DSF', objetivos: ['Bacterias'], objetivoOtro: '' };
+    f.responsableNoDisponible = true;
+    completarPersonalYFirmaTecnico(f);
+
+    const archivos = new ArchivosLocalRepository(obtenerBaseDeDatos(), new MemoryFilesystemAdapter());
+    const foto = await archivos.guardarFoto({
+      inspectionId: servicioUuid,
+      buffer: new Uint8Array([1, 2, 3]),
+      actorId: usuarioUuid,
+      enBorrador: true,
+    });
+    const descartada = await archivos.guardarFoto({
+      inspectionId: servicioUuid,
+      buffer: new Uint8Array([4, 5, 6]),
+      actorId: usuarioUuid,
+      enBorrador: true,
+    });
+    f.fotos = [
+      {
+        id: foto.file_id,
+        nombre: 'Evidencia_1.jpg',
+        rutaLocalRelativa: foto.local_path_relative,
+        tamanoBytes: foto.size_bytes,
+        sha256: foto.sha256,
+        mimeType: foto.mime_type,
+        capturadaEn: foto.captured_at,
+      },
+    ];
+    await repo.guardarCampo(f, { usuarioId: usuarioUuid });
+
+    await repo.finalizarYEncolarCampo(f, usuarioUuid);
+
+    expect((await archivos.obtenerPorId(foto.file_id))?.upload_status).toBe('PENDING');
+    // Una foto que no está en el formulario finalizado no se registra.
+    expect((await archivos.obtenerPorId(descartada.file_id))?.upload_status).toBe('DRAFT');
+    const outbox = new OutboxQueue();
+    await outbox.inicializar();
+    const tipos = outbox.obtenerPendientes().map((p) => p.operacion.tipo);
+    expect([...tipos].sort()).toEqual(['REGISTRO_ARCHIVO', 'REGISTRO_SERVICIO_CAMPO']);
+    const opArchivo = outbox.obtenerPendientes().find((p) => p.operacion.tipo === 'REGISTRO_ARCHIVO');
+    expect(opArchivo?.operacion.payload.fileId).toBe(foto.file_id);
+    expect(opArchivo?.operacion.actorId).toBe(usuarioUuid);
   });
 
   it('rechaza finalizarYEncolarCampo con usuarioId o servicioId no-UUID y conserva el borrador sin contaminar sync_outbox (F6)', async () => {

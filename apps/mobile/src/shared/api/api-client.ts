@@ -24,6 +24,8 @@ import {
   SolicitudCorreccion,
   SolicitudCorreccionSchema,
 } from '@gafer/contracts';
+import { log } from '../log';
+import { resolverApiUrl, URL_API_NO_CONFIGURADA, type ResultadoApiUrl } from './api-url';
 
 export class ApiError extends Error {
   constructor(
@@ -76,21 +78,30 @@ export class ErrorDeConexion extends Error {
   }
 }
 
-export const DEFAULT_DEV_API_URL = 'http://192.168.18.205:3000';
+/**
+ * Valida la URL de la API con la que se empaquetó este build. App.tsx la consulta al arrancar y,
+ * si no es válida, muestra una pantalla de configuración en lugar del inicio de sesión.
+ */
+export function verificarConfiguracionApi(): ResultadoApiUrl {
+  // Acceso literal a process.env.EXPO_PUBLIC_API_URL: Expo solo inserta el valor con esta forma exacta.
+  const valor = typeof process !== 'undefined' ? process.env.EXPO_PUBLIC_API_URL : undefined;
+  return resolverApiUrl({ valor, esDesarrollo: typeof __DEV__ !== 'undefined' && __DEV__ === true });
+}
+
+let configuracionInvalidaAvisada = false;
 
 /**
- * Resuelve la URL base de la API según variables de entorno o valor por defecto.
- * En desarrollo local por Wi-Fi, prefiere la IP de la máquina de desarrollo sobre 10.0.2.2.
+ * URL base de la API. Nunca lanza (se usa como valor por defecto al construir clientes al importar módulos):
+ * con configuración inválida devuelve un dominio que no resuelve, de modo que ninguna petición sale a un servidor equivocado.
  */
 export function obtenerBaseUrl(): string {
-  if (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) {
-    const envUrl = process.env.EXPO_PUBLIC_API_URL.trim();
-    if (envUrl.includes('10.0.2.2') || envUrl.includes('localhost')) {
-      return DEFAULT_DEV_API_URL;
-    }
-    return envUrl;
+  const resultado = verificarConfiguracionApi();
+  if (resultado.ok) return resultado.url;
+  if (!configuracionInvalidaAvisada) {
+    configuracionInvalidaAvisada = true;
+    log.error(`Configuración de API inválida: ${resultado.motivo}`);
   }
-  return DEFAULT_DEV_API_URL;
+  return URL_API_NO_CONFIGURADA;
 }
 
 export class MobileApiClient {

@@ -11,6 +11,7 @@ import { create } from 'zustand';
 import { ActaServicioDrt, ActaServicioDrtBorrador } from '@gafer/contracts';
 import { BorradorRepository } from './borrador-repository';
 import { EnviosServicioRepository } from './envios-servicio.repository';
+import { ArchivosLocalRepository } from './archivos-local.repository';
 import { ConfigServicioBorrador, FormularioCampo } from './formulario-campo';
 
 export interface MetadataBorrador {
@@ -38,6 +39,8 @@ export interface BorradorInspeccion {
   configServicio?: ConfigServicioBorrador;
   /** Último paso del acta DRT visitado (1..N); sin dato, el paso 1. */
   pasoActual?: number;
+  /** Clave del último paso visitado; al reabrir manda sobre el número (la numeración cambia con el certificado). */
+  pasoActualClave?: string;
   datosDrt?: ActaServicioDrtBorrador;
   datosCampo?: FormularioCampo;
   actualizadoEn?: string;
@@ -75,7 +78,7 @@ interface BorradorStore {
   /** Devuelve false si no hay borrador activo o si no se pudo guardar en disco. */
   actualizarObservaciones: (observaciones: string) => Promise<boolean>;
   /** Recuerda en disco el último paso del acta DRT visitado en el borrador activo. Devuelve false si no se pudo. */
-  guardarPasoActual: (paso: number) => Promise<boolean>;
+  guardarPasoActual: (paso: number, clave?: string) => Promise<boolean>;
   /** Guarda el acta DRT en disco y luego la muestra. Devuelve false si no se pudo guardar. */
   actualizarDrt: (acta: ActaServicioDrtBorrador, metadata?: MetadataBorrador) => Promise<boolean>;
   /** Guarda el formulario de campo en disco y luego lo muestra. Devuelve false si no se pudo guardar. */
@@ -136,8 +139,8 @@ interface BorradorStore {
   /** Elimina el borrador activo del disco y de la pantalla. */
   limpiar: () => Promise<void>;
   /**
-   * El técnico descarta lo que no envió del servicio activo. Solo borra el borrador: lo que ya está en la cola de
-   * envío no se toca. Si otra sección del servicio ya se finalizó, el servicio queda para cerrarse con lo enviado.
+   * El técnico descarta lo que no envió del servicio activo. Borra el borrador y sus fotos (las que el servidor aún
+   * no conoce); lo que ya está en la cola de envío de una sección finalizada no se toca. Si otra sección del servicio ya se finalizó, el servicio queda para cerrarse con lo enviado.
    * Devuelve false si no se pudo borrar del disco.
    */
   descartarBorrador: (servicioId?: string) => Promise<boolean>;
@@ -235,17 +238,20 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     return true;
   },
 
-  guardarPasoActual: async (paso) => {
+  guardarPasoActual: async (paso, clave) => {
     const actual = get().borrador;
     if (!actual || actual.bloqueada) return false;
-    if (actual.pasoActual === paso) return true;
+    if (actual.pasoActual === paso && actual.pasoActualClave === clave) return true;
     try {
-      await new BorradorRepository().guardarPasoActual(actual.servicioId, paso, actual.usuarioId);
+      await new BorradorRepository().guardarPasoActual(actual.servicioId, paso, actual.usuarioId, clave);
       const mismo = (b: BorradorInspeccion) =>
         b.servicioId === actual.servicioId && (b.usuarioId ?? '') === (actual.usuarioId ?? '');
       set((state) => ({
-        borrador: state.borrador && mismo(state.borrador) ? { ...state.borrador, pasoActual: paso } : state.borrador,
-        borradores: state.borradores.map((b) => (mismo(b) ? { ...b, pasoActual: paso } : b)),
+        borrador:
+          state.borrador && mismo(state.borrador)
+            ? { ...state.borrador, pasoActual: paso, pasoActualClave: clave }
+            : state.borrador,
+        borradores: state.borradores.map((b) => (mismo(b) ? { ...b, pasoActual: paso, pasoActualClave: clave } : b)),
       }));
       return true;
     } catch (error) {
@@ -594,6 +600,16 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     } catch (error) {
       set({ errorPersistencia: describirError(error) });
       return false;
+    }
+    // Las fotos del borrador descartado no deben quedar en el teléfono ni subirse. Si otra sección ya se finalizó,
+    // solo se borran las del borrador (las finalizadas esperan en la cola). Un fallo aquí no revive el borrador: la
+    // foto queda DRAFT, que nunca se sube.
+    try {
+      await new ArchivosLocalRepository().descartarFotosDeServicio(actual.servicioId, {
+        soloBorrador: cierrePendiente,
+      });
+    } catch {
+      // Sin consecuencias para el servidor: una foto DRAFT nunca se registra ni se sube.
     }
     revisionEstado += 1;
     set((state) => {

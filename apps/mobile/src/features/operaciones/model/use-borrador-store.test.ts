@@ -6,6 +6,13 @@ import { crearFormularioCampo, EQUIPOS_CATALOGO_SEMILLA, FormularioCampo, INSUMO
 import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sqlite';
 import { OutboxQueue } from '../../../shared/db/outbox';
 import { completarPersonalYFirmaTecnico } from '../../../test-utils/firmas';
+import {
+  MemoryFilesystemAdapter,
+  configurarFilesystem,
+  reiniciarFilesystemPorDefecto,
+} from '../../../shared/storage/filesystem';
+import { ArchivosLocalRepository } from './archivos-local.repository';
+import { generarPngFirmaBase64 } from './firma-png';
 
 function reiniciarStore() {
   useBorradorStore.setState({
@@ -473,6 +480,61 @@ describe('useBorradorStore (Mobile)', () => {
       spyGuardar.mockRestore();
 
       expect(useBorradorStore.getState().borrador).toBeNull();
+    });
+  });
+
+  describe('descartarBorrador limpia las fotos del servicio', () => {
+    const SERVICIO = 'd5555555-2222-4000-8000-000000000001';
+    const ACTOR = '33333333-3333-4000-8000-000000000005';
+    let fs: MemoryFilesystemAdapter;
+
+    beforeEach(() => {
+      fs = new MemoryFilesystemAdapter();
+      configurarFilesystem(fs);
+    });
+
+    afterEach(() => {
+      reiniciarFilesystemPorDefecto();
+    });
+
+    it('borra las fotos del borrador y sus archivos, y conserva la firma ya encolada', async () => {
+      await useBorradorStore.getState().iniciarBorrador(SERVICIO);
+      const archivos = new ArchivosLocalRepository();
+      const foto = await archivos.guardarFoto({
+        inspectionId: SERVICIO,
+        buffer: new Uint8Array([1, 2, 3]),
+        actorId: ACTOR,
+        enBorrador: true,
+      });
+      const firma = await archivos.guardarFirma({
+        inspectionId: SERVICIO,
+        firmaBase64: generarPngFirmaBase64([[{ x: 0, y: 0 }, { x: 5, y: 5 }]]),
+        actorId: ACTOR,
+      });
+
+      expect(await useBorradorStore.getState().descartarBorrador(SERVICIO)).toBe(true);
+
+      expect(await archivos.obtenerPorId(foto.file_id)).toBeNull();
+      expect(await fs.existe(foto.local_path_relative)).toBe(false);
+      expect(await archivos.obtenerPorId(firma.file_id)).not.toBeNull();
+    });
+
+    it('si no se pueden limpiar las fotos el borrador igual se descarta', async () => {
+      await useBorradorStore.getState().iniciarBorrador(SERVICIO);
+      const archivos = new ArchivosLocalRepository();
+      const foto = await archivos.guardarFoto({
+        inspectionId: SERVICIO,
+        buffer: new Uint8Array([1, 2, 3]),
+        actorId: ACTOR,
+        enBorrador: true,
+      });
+      vi.spyOn(fs, 'eliminar').mockRejectedValueOnce(new Error('EACCES'));
+
+      expect(await useBorradorStore.getState().descartarBorrador(SERVICIO)).toBe(true);
+
+      expect(useBorradorStore.getState().borrador).toBeNull();
+      // La foto que no se pudo borrar sigue DRAFT: nunca se sube y se vuelve a intentar al descartar de nuevo.
+      expect((await archivos.obtenerPorId(foto.file_id))?.upload_status).toBe('DRAFT');
     });
   });
 });

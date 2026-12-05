@@ -98,6 +98,20 @@ export function pasoDeBloque(pasos: readonly PasoCampo[], clave: ClavePasoCampo)
   return pasos.find((p) => p.clave === clave)?.numero ?? null;
 }
 
+/**
+ * Paso en que se reabre un borrador: el de la clave guardada si existe (la numeración cambia, p. ej., cuando el
+ * servicio pide certificado); si no, el número guardado dentro del rango; sin datos, el paso 1.
+ */
+export function numeroPasoGuardado(
+  pasos: readonly PasoCampo[],
+  clave: string | undefined,
+  numero: number | undefined,
+): number {
+  const porClave = pasos.find((p) => p.clave === clave)?.numero;
+  if (porClave !== undefined) return porClave;
+  return Math.min(pasos.length, Math.max(1, numero ?? 1));
+}
+
 function errorDelPaso(clave: ClavePasoCampo, errores: Partial<Record<BloqueCierre, string>>): number {
   return bloquesDelPaso(clave).filter((b) => Boolean(errores[b])).length;
 }

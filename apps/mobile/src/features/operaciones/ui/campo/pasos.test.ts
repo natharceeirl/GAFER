@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Faltante } from '../../model/acta-faltantes';
 import {
   clavePasoDeFaltanteDrt,
+  numeroPasoGuardado,
   pasoDeBloque,
   pasosCampo,
   primerPasoConError,
@@ -153,5 +154,22 @@ describe('pasos del formulario de campo', () => {
     expect(metodos?.estado).toBe('faltan');
     expect(metodos?.faltan).toBe(1);
     expect(primerPasoConError(pasos, { detalle: 'x' })?.clave).toBe('metodos');
+  });
+});
+
+describe('numeroPasoGuardado', () => {
+  const sinCertificado = pasosCampo(false);
+  const conCertificado = pasosCampo(true);
+
+  it('usa la clave guardada aunque el número haya quedado viejo', () => {
+    const numeroFotos = sinCertificado.find((p) => p.clave === 'fotos')!.numero;
+    expect(numeroPasoGuardado(sinCertificado, 'fotos', 2)).toBe(numeroFotos);
+    expect(numeroPasoGuardado(conCertificado, 'certificado', 3)).toBe(conCertificado.length);
+  });
+
+  it('sin clave (borradores viejos) o con una clave que ya no existe usa el número, dentro del rango', () => {
+    expect(numeroPasoGuardado(sinCertificado, undefined, 3)).toBe(3);
+    expect(numeroPasoGuardado(sinCertificado, 'certificado', 99)).toBe(sinCertificado.length);
+    expect(numeroPasoGuardado(sinCertificado, undefined, undefined)).toBe(1);
   });
 });
