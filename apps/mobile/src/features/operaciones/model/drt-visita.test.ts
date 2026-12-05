@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ActaServicioDrtBorrador, ItemEstacionPlanilla } from '@gafer/contracts';
-import { crearEstacionDrt } from './estaciones-drt';
+import { claveEstacion, crearEstacionDrt } from './estaciones-drt';
 import {
   CEBO_VISITA_VACIO,
   aplicarResultadosCalculados,
@@ -11,6 +11,7 @@ import {
   estacionUsaCeboVisita,
   normalizarDrtLocal,
   propagarCeboVisita,
+  renombrarClaveCeboPropio,
   resumenCebo,
   type CeboVisita,
 } from './drt-visita';
@@ -137,6 +138,30 @@ describe('cebo de la visita y estaciones', () => {
     const etiqueta = (t: string) => (t === 'BLOQUE_10G' ? 'Bloque 10g' : t);
     expect(resumenCebo(cebo(), etiqueta)).toBe('Bloque 10g · 20 g · Lote L-1 · vence 05/2027');
     expect(resumenCebo(CEBO_VISITA_VACIO, etiqueta)).toBe('sin datos todavía');
+  });
+});
+
+describe('cebo propio al cambiar la clave de una estación (ubicarla en un plano o renumerarla)', () => {
+  it('la clave vieja se reemplaza por la nueva en el mismo lugar', () => {
+    expect(renombrarClaveCeboPropio(['p1#1', '#2', 'p1#5'], '#2', 'p1#3')).toEqual(['p1#1', 'p1#3', 'p1#5']);
+  });
+
+  it('sin la clave vieja la lista queda igual (misma referencia)', () => {
+    const propias = ['p1#1'];
+    expect(renombrarClaveCeboPropio(propias, '#2', 'p1#3')).toBe(propias);
+  });
+
+  it('no duplica la clave nueva si ya figuraba', () => {
+    expect(renombrarClaveCeboPropio(['#2', 'p1#3'], '#2', 'p1#3')).toEqual(['p1#3']);
+  });
+
+  it('la estación renumerada conserva su cebo propio cuando cambia el cebo de la visita', () => {
+    const propio = { tipoCebo: 'PELLET' as const, cantidadGramos: 50, lote: 'PROPIO', vencimiento: '2028-01-01' };
+    const sinPlano = estacion(2, propio);
+    const ubicada = { ...sinPlano, numero: 3, planoId: 'p1' };
+    const propias = renombrarClaveCeboPropio([claveEstacion(sinPlano)], claveEstacion(sinPlano), claveEstacion(ubicada));
+    const [despues] = propagarCeboVisita([ubicada], cebo(), cebo({ lote: 'L-2' }), propias, { actualizadoEn: 'x', actualizadoPor: 'y' });
+    expect(despues).toMatchObject(propio);
   });
 });
 

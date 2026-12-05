@@ -118,6 +118,20 @@ export function normalizarDrtLocal(crudo: unknown, estaciones: readonly ItemEsta
   };
 }
 
+/**
+ * La estación `anterior` pasó a llamarse `nueva` (se ubicó en un plano y, si su número estaba ocupado, se renumeró):
+ * su marca de cebo propio la acompaña. Sin la clave vieja devuelve la misma lista.
+ */
+export function renombrarClaveCeboPropio(propias: readonly string[], anterior: string, nueva: string): string[] {
+  if (anterior === nueva || !propias.includes(anterior)) return propias as string[];
+  const resultado: string[] = [];
+  for (const c of propias) {
+    const clave = c === anterior ? nueva : c;
+    if (!resultado.includes(clave)) resultado.push(clave);
+  }
+  return resultado;
+}
+
 /** Cebo que copia una estación nueva; undefined si la visita aún no tiene ningún dato de cebo. */
 export function ceboParaEstacion(cebo: CeboVisita | undefined): Partial<CeboEstacion> {
   if (!cebo) return {};

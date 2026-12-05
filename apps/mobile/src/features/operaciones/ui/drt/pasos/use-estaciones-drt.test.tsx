@@ -25,6 +25,7 @@ interface SondaProps {
   estaciones?: ReturnType<typeof en>[];
   faltantes?: Faltante[];
   setActa?: (cambio: (prev: ActaServicioDrtBorrador) => ActaServicioDrtBorrador) => void;
+  onClaveCambiada?: (anterior: string, nueva: string) => void;
 }
 
 function Sonda(props: SondaProps) {
@@ -39,6 +40,7 @@ function Sonda(props: SondaProps) {
     faltantesVisibles: faltantes,
     scrollRef: { current: null },
     autoSeleccionar: props.autoSeleccionar,
+    onClaveCambiada: props.onClaveCambiada,
   });
   return { type: 'View', props: {}, children: [] };
 }
@@ -168,6 +170,31 @@ describe('useEstacionesDrt: la identidad de una estación es (plano, número)', 
     const claves = acta.planillaEstaciones.map((e) => k(e.planoId, e.numero)).sort();
     expect(claves).toEqual([k(PLANTA, 1), k(PLANTA, 2), k(PLANTA, 3)].sort());
     expect((acta.planillaEstaciones.find((e) => e.numero === 3) as { posicionEnImagen?: unknown })?.posicionEnImagen).toEqual({ x: 0.3, y: 0.3 });
+  });
+
+  it('ubicar una estación sin plano avisa el cambio de clave (renumerada o no) para que sus datos aparte la sigan', () => {
+    let acta = { planillaEstaciones: [en(PLANTA, 1), en(PLANTA, 2), en(undefined, 2), en(undefined, 7)] } as unknown as ActaServicioDrtBorrador;
+    const setActa = (cambio: (prev: ActaServicioDrtBorrador) => ActaServicioDrtBorrador) => {
+      acta = cambio(acta);
+    };
+    const onClaveCambiada = vi.fn();
+    testRuntime.render(Sonda, { autoSeleccionar: false, estaciones: acta.planillaEstaciones as never, setActa, onClaveCambiada });
+    ultimo?.ubicarEstacionEnPlano(k(undefined, 2), PLANTA, { x: 0.3, y: 0.3 }, []);
+    expect(onClaveCambiada).toHaveBeenLastCalledWith(k(undefined, 2), k(PLANTA, 3));
+    ultimo?.ubicarEstacionEnPlano(k(undefined, 7), PLANTA, { x: 0.4, y: 0.4 }, []);
+    expect(onClaveCambiada).toHaveBeenLastCalledWith(k(undefined, 7), k(PLANTA, 7));
+    expect(onClaveCambiada).toHaveBeenCalledTimes(2);
+  });
+
+  it('mover una estación que ya es del plano no cambia su clave ni lo avisa', () => {
+    let acta = { planillaEstaciones: [en(PLANTA, 1)] } as unknown as ActaServicioDrtBorrador;
+    const setActa = (cambio: (prev: ActaServicioDrtBorrador) => ActaServicioDrtBorrador) => {
+      acta = cambio(acta);
+    };
+    const onClaveCambiada = vi.fn();
+    testRuntime.render(Sonda, { autoSeleccionar: false, estaciones: acta.planillaEstaciones as never, setActa, onClaveCambiada });
+    ultimo?.ubicarEstacionEnPlano(k(PLANTA, 1), PLANTA, { x: 0.3, y: 0.3 }, []);
+    expect(onClaveCambiada).not.toHaveBeenCalled();
   });
 
   it('dos estaciones con la misma clave (borrador viejo) no hacen fallar el hook', () => {
