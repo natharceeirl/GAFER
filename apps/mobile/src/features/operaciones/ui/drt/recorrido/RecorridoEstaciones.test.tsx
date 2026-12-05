@@ -254,7 +254,7 @@ describe('Recorrido de estaciones', () => {
       rnTools.setWindowDimensions(411, 914);
       testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: null }, [pendiente(1), pendiente(2)]).p);
       expect(ESTILO('recorrido-zona-mapa').flex).toBe(1);
-      expect(ESTILO('recorrido-zona-panel').maxHeight).toBe(96);
+      expect(ESTILO('recorrido-zona-panel').maxHeight).toBe(48);
       const franja = testRuntime.getByTestId('recorrido-zona-panel');
       expect(descendientes(franja).some((n) => n.type === 'ScrollView')).toBe(false);
       expect(descendientes(franja).some((n) => n.props.testID === 'boton-siguiente-pendiente')).toBe(true);
@@ -267,22 +267,20 @@ describe('Recorrido de estaciones', () => {
       expect(ESTILO('recorrido-zona-panel').flex).toBe(45);
       const scroll = descendientes(testRuntime.getByTestId('recorrido-zona-panel')).find((n) => n.type === 'ScrollView')!;
       expect(descendientes(scroll).some((n) => n.props.testID === 'boton-siguiente-pendiente')).toBe(false);
-      const boton = testRuntime.getByTestId('boton-siguiente-pendiente');
-      const estilo = [boton.props.style].flat(5) as Record<string, unknown>[];
-      expect(estilo.some((x) => x && x.height === 56)).toBe(true);
+      expect(testRuntime.getByTestId('boton-siguiente-pendiente')).toBeDefined();
     });
 
-    it('celular, Plano: ampliar la ficha la lleva a 85 %, se mantiene al cambiar de estación y se reinicia al cambiar de vista', () => {
+    it('celular, Plano: ampliar la ficha la lleva a 62 % (plano 38 %), se mantiene al cambiar de estación y se reinicia al cambiar de vista', () => {
       rnTools.setWindowDimensions(411, 914);
       const { p } = props({}, [pendiente(1), pendiente(2)]);
       testRuntime.render(RecorridoEstaciones, p);
       expect(testRuntime.getByTestId('boton-ampliar-ficha').props.accessibilityLabel).toBe('Ampliar ficha');
       presionar('boton-ampliar-ficha');
-      expect(ESTILO('recorrido-zona-panel').flex).toBe(85);
-      expect(ESTILO('recorrido-zona-mapa').flex).toBe(15);
+      expect(ESTILO('recorrido-zona-panel').flex).toBe(62);
+      expect(ESTILO('recorrido-zona-mapa').flex).toBe(38);
       expect(testRuntime.getByTestId('boton-ampliar-ficha').props.accessibilityLabel).toBe('Reducir ficha');
       presionar('boton-estacion-siguiente');
-      expect(ESTILO('recorrido-zona-panel').flex).toBe(85);
+      expect(ESTILO('recorrido-zona-panel').flex).toBe(62);
       presionar('boton-ampliar-ficha');
       expect(ESTILO('recorrido-zona-panel').flex).toBe(45);
       presionar('boton-ampliar-ficha');
@@ -448,7 +446,6 @@ describe('Recorrido de estaciones', () => {
       const { p } = props({ onContinuar }, [revisada(1), revisada(2)]);
       testRuntime.render(RecorridoEstaciones, { ...p, estacionSeleccionada: null });
       expect(texto('boton-siguiente-pendiente')).toContain('Continuar a Resultados');
-      expect(testRuntime.getByTestId('boton-siguiente-pendiente').props.disabled).toBe(false);
       presionar('boton-siguiente-pendiente');
       expect(onContinuar).toHaveBeenCalledTimes(1);
     });
@@ -457,7 +454,7 @@ describe('Recorrido de estaciones', () => {
       const onContinuar = vi.fn();
       const { p } = props({ onContinuar, estacionSeleccionada: null }, [pendiente(1), revisada(2)]);
       testRuntime.render(RecorridoEstaciones, p);
-      expect(texto('boton-siguiente-pendiente')).toContain('Siguiente pendiente');
+      expect(texto('boton-siguiente-pendiente')).toContain('Faltan 1 · Siguiente');
       presionar('boton-siguiente-pendiente');
       expect(onContinuar).not.toHaveBeenCalled();
     });
@@ -660,11 +657,51 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.queryByTestId('chip-porcentaje-estacion-1-0')).toBeNull();
       presionar('chip-porcentaje-estacion-1-75');
       expect(acciones.cambiarPorcentaje).toHaveBeenCalledWith(1, 75);
+      expect(acciones.cambiarRepuesto).toHaveBeenLastCalledWith(1, 15);
+      acciones.cambiarRepuesto.mockClear();
       expect(texto('repuesto-valor-1')).toBe('10 g');
       presionar('repuesto-mas-1');
       expect(acciones.cambiarRepuesto).toHaveBeenLastCalledWith(1, 15);
       presionar('repuesto-menos-1');
       expect(acciones.cambiarRepuesto).toHaveBeenLastCalledWith(1, 5);
+    });
+
+    it('al elegir un % prellena lo repuesto con lo consumido, salvo que ya se haya ajustado a mano', () => {
+      const sin = revisada(1, { estado: 'CON_CONSUMO', huboConsumo: true, porcentajeConsumo: 25, consumoGramos: 5, cantidadReposicion: 0, repuestoGramos: 0 });
+      const a = props({}, [sin]);
+      testRuntime.render(RecorridoEstaciones, a.p);
+      presionar('chip-porcentaje-estacion-1-50');
+      expect(a.acciones.cambiarRepuesto).toHaveBeenLastCalledWith(1, 10);
+      testRuntime.unmount();
+
+      const manual = revisada(1, { estado: 'CON_CONSUMO', huboConsumo: true, porcentajeConsumo: 25, consumoGramos: 5, cantidadReposicion: 8, repuestoGramos: 8 });
+      const b = props({}, [manual]);
+      testRuntime.render(RecorridoEstaciones, b.p);
+      presionar('chip-porcentaje-estacion-1-50');
+      expect(b.acciones.cambiarRepuesto).toHaveBeenLastCalledWith(1, 8);
+    });
+
+    it('el estado físico va en una sola fila con su etiqueta', () => {
+      testRuntime.render(RecorridoEstaciones, props({}, [revisada(1)]).p);
+      const fila = descendientes(testRuntime.getByTestId('estacion-card-1')).find(
+        (n) =>
+          descendientes(n).some((d) => d.props.testID === 'chip-estado-fisico-estacion-1-BUENAS_CONDICIONES') &&
+          descendientes(n).some((d) => d.props.testID === 'chip-estado-fisico-estacion-1-MALAS_CONDICIONES') &&
+          descendientes(n).some((d) => d.type === 'Text' && d.children.join('') === 'Estado físico') &&
+          [n.props.style].flat(5).some((x) => x && (x as { flexDirection?: string }).flexDirection === 'row'),
+      );
+      expect(fila).toBeDefined();
+      expect([fila!.props.style].flat(5).some((x) => x && (x as { minHeight?: number }).minHeight === 48)).toBe(true);
+    });
+
+    it('los mensajes con campo propio no se repiten arriba; los demás sí', () => {
+      const est = revisada(1, { estado: 'SIN_ACCESO' });
+      const { p } = props({ mensajesEstacionActiva: ['Debe indicar el motivo en observaciones (SIN_ACCESO).', 'Falta algo sin campo propio.'] }, [est]);
+      testRuntime.render(RecorridoEstaciones, p);
+      const t = testRuntime.getTextContent(testRuntime.getByTestId('estacion-card-1'));
+      expect(t).not.toContain('• Debe indicar el motivo');
+      expect(t).toContain('Indique el motivo de falta de acceso.');
+      expect(t).toContain('• Falta algo sin campo propio.');
     });
 
     it('una trampa con captura no pide porcentaje ni repuesto, y sus textos hablan de captura', () => {
@@ -706,7 +743,7 @@ describe('Recorrido de estaciones', () => {
     it('el botón salta a la próxima estación sin revisar por número y da la vuelta', () => {
       const { p } = props({ estacionSeleccionada: 1 }, lista());
       testRuntime.render(RecorridoEstaciones, p);
-      expect(texto('boton-siguiente-pendiente')).toContain('Siguiente pendiente');
+      expect(texto('boton-siguiente-pendiente')).toBe('Faltan 1 · Siguiente');
       presionar('boton-siguiente-pendiente');
       expect(p.onSeleccionarEstacion).toHaveBeenLastCalledWith(3);
       testRuntime.unmount();
@@ -717,11 +754,24 @@ describe('Recorrido de estaciones', () => {
       expect(otra.p.onSeleccionarEstacion).toHaveBeenLastCalledWith(1);
     });
 
-    it('sin pendientes queda deshabilitado con "Todas revisadas"', () => {
-      const { p } = props({}, [revisada(1), revisada(2)]);
-      testRuntime.render(RecorridoEstaciones, p);
-      expect(testRuntime.getByTestId('boton-siguiente-pendiente').props.disabled).toBe(true);
-      expect(texto('boton-siguiente-pendiente')).toContain('Todas revisadas');
+    it('sin pendientes y sin paso siguiente el pie no se muestra', () => {
+      testRuntime.render(RecorridoEstaciones, props({}, [revisada(1), revisada(2)]).p);
+      expect(testRuntime.queryByTestId('boton-siguiente-pendiente')).toBeNull();
+    });
+
+    it('en la última pendiente el pie no se muestra', () => {
+      testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: 1 }, [pendiente(1), revisada(2)]).p);
+      expect(testRuntime.queryByTestId('boton-siguiente-pendiente')).toBeNull();
+    });
+
+    it('el pie es una barra de 48 dp y "Continuar a Resultados" va destacado', () => {
+      testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: 1 }, [pendiente(1), pendiente(2)]).p);
+      const pie = descendientes(testRuntime.getByTestId('estacion-card-1')).find((n) => n.children.includes(testRuntime.getByTestId('boton-siguiente-pendiente')))!;
+      expect([pie.props.style].flat(5).some((x) => x && (x as { height?: number }).height === 48)).toBe(true);
+      testRuntime.unmount();
+      const continuar = props({ onContinuar: vi.fn() }, [revisada(1), revisada(2)]);
+      testRuntime.render(RecorridoEstaciones, continuar.p);
+      expect(texto('boton-siguiente-pendiente')).toBe('Continuar a Resultados');
     });
 
     it('el contador cuenta como revisadas las registradas y las marcadas sin acceso o extraviadas', () => {

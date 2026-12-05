@@ -530,10 +530,10 @@ const estilos = StyleSheet.create({
   columna: { flex: 1 },
   zonaMapa: { flex: 55 },
   zonaMapaLlena: { flex: 1 },
-  zonaFranja: { flexGrow: 0, flexShrink: 0, maxHeight: 96 },
+  zonaFranja: { flexGrow: 0, flexShrink: 0, maxHeight: 48 },
   zonaPanel: { flex: 45 },
-  zonaMapaFranja: { flex: 15 },
-  zonaPanelAmplia: { flex: 85 },
+  zonaMapaFranja: { flex: 38 },
+  zonaPanelAmplia: { flex: 62 },
   zonaListaChica: { flex: 30 },
   zonaPanelGrande: { flex: 70 },
 });

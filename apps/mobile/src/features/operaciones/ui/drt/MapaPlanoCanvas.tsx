@@ -218,6 +218,15 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
     // Solo cuando se pide un nuevo centrado.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enfocar?.nonce]);
+  // Si el visor cambia de alto (ficha ampliada o reducida), la estación elegida se vuelve a centrar en el nuevo alto.
+  const altoVisorPrevio = useRef(visor.alto);
+  useEffect(() => {
+    const cambio = altoVisorPrevio.current !== visor.alto;
+    altoVisorPrevio.current = visor.alto;
+    if (cambio && seleccionada !== null && seleccionada !== undefined) enfoquePendiente.current = seleccionada;
+    // Solo cuando cambia el alto medido.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visor.alto]);
   useEffect(() => {
     intentarEnfoque();
     // Cuando el visor, la imagen o las estaciones quedan listos después de pedir el centrado.
