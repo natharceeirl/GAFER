@@ -117,14 +117,20 @@ export async function cargarDatosPlano(
   return { imagenUri, estaciones: construirEstacionesServidor(mapa, plano.servidor?.imagen), desactualizado };
 }
 
+/** Un plano creado en el teléfono sube su foto como la primera versión de la imagen del plano. */
+const VERSION_IMAGEN_SUBIDA_DESDE_TELEFONO = 1;
+
 async function resolverImagen(
   plano: PlanoMapa,
   deps: { fs: FilesystemPort; fetchFn?: typeof fetch },
 ): Promise<string | null> {
-  if (plano.local && (await deps.fs.existe(plano.local.imagenRuta))) {
+  const imagen = plano.servidor?.imagen;
+  // La foto del teléfono es la versión que el teléfono subió (la primera). Si la web subió una más nueva, las
+  // ubicaciones del servidor son de esa otra imagen: se descarga la vigente en lugar de dibujar sobre la vieja.
+  const fotoLocalVigente = !imagen || imagen.version === VERSION_IMAGEN_SUBIDA_DESDE_TELEFONO;
+  if (plano.local && fotoLocalVigente && (await deps.fs.existe(plano.local.imagenRuta))) {
     return deps.fs.obtenerUri?.(plano.local.imagenRuta) ?? null;
   }
-  const imagen = plano.servidor?.imagen;
   if (!imagen) return null;
   const ruta = rutaImagenPlanoCache(plano.id, imagen.version, imagen.contentType);
   if (await deps.fs.existe(ruta)) return deps.fs.obtenerUri?.(ruta) ?? null;
