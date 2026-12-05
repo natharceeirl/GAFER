@@ -1,5 +1,5 @@
 import type { CerrarInspeccion, EstadoMapaSync } from '@gafer/contracts';
-import { CODIGO_SIN_PERMISO, PermisoDenegadoError, type OutboxQueue } from '../../../shared/db/outbox';
+import { CODIGO_DEMASIADO_GRANDE, CODIGO_SIN_PERMISO, PermisoDenegadoError, type OutboxQueue } from '../../../shared/db/outbox';
 import type { FilesystemPort } from '../../../shared/storage/filesystem';
 import { ApiError, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
 import type { ArchivosLocalRepository } from './archivos-local.repository';
@@ -91,6 +91,11 @@ export function mensajeSinPermiso(motivo: string): string {
   const limpio = motivo.replace(/^HTTP 403:\s*/, '').trim();
   return `${limpio ? `${limpio}. ` : ''}${MENSAJE_SIN_PERMISO}`;
 }
+
+export const MENSAJE_DATOS_RECHAZADOS = 'Hay datos rechazados por el servidor. Revise y use Reintentar.';
+
+export const MENSAJE_DEMASIADO_GRANDE =
+  'Un registro supera el tamaño máximo que acepta el servidor (5 MB) y no se pudo enviar. Revise sus fotos o firmas y use Reintentar.';
 
 const MENSAJE_OPERACIONES_RECHAZADAS =
   'El servidor rechazó parte de los datos de este servicio: no se cierra hasta revisarlos. Avise a su supervisor.';
@@ -185,6 +190,12 @@ export async function sincronizarServicio(
       }
       if (cerrada) return { servicioId, inspeccionId, estado: 'INSPECCION_CERRADA' };
       const quedanPendientes = deps.outbox.obtenerPendientes().some((p) => p.operacion.agregadoId === servicioId);
+      if (!respuesta && !quedanPendientes) {
+        // Nada llegó y nada quedó pendiente: el servidor rechazó los datos. No se reintenta solo.
+        const demasiadoGrandes = await deps.outbox.contarFallidas(servicioId, CODIGO_DEMASIADO_GRANDE);
+        const error = demasiadoGrandes > 0 ? MENSAJE_DEMASIADO_GRANDE : MENSAJE_DATOS_RECHAZADOS;
+        return { servicioId, inspeccionId, estado: 'ERROR', error };
+      }
       if (!respuesta || quedanPendientes) {
         return { servicioId, inspeccionId, estado: 'ERROR', error: 'El servidor no aceptó el lote; se reintentará.' };
       }

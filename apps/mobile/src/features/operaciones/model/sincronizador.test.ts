@@ -189,6 +189,39 @@ describe('Motor de sincronización', () => {
     expect(outbox.obtenerPendientes()).toHaveLength(0);
   });
 
+  it('si el servidor rechaza todo el lote por sus datos, no dice que se reintentará: pide revisar y usar Reintentar', async () => {
+    await outbox.encolar(op(1));
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 422,
+      statusText: 'Unprocessable',
+      json: async () => ({ message: 'payload inválido' }),
+    });
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn }));
+
+    expect(r.estado).toBe('ERROR');
+    expect(r.error).toBe('Hay datos rechazados por el servidor. Revise y use Reintentar.');
+    expect(r.error).not.toMatch(/se reintentará/);
+  });
+
+  it('si una operación sola supera el límite del servidor (DEMASIADO_GRANDE), lo dice con un mensaje propio', async () => {
+    await outbox.encolar(op(1));
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 413,
+      statusText: 'Payload Too Large',
+      json: async () => ({ message: 'request entity too large' }),
+    });
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn }));
+
+    expect(r.estado).toBe('ERROR');
+    expect(r.error).toBe(
+      'Un registro supera el tamaño máximo que acepta el servidor (5 MB) y no se pudo enviar. Revise sus fotos o firmas y use Reintentar.',
+    );
+  });
+
   it('si el servidor aceptó solo parte del lote, no se informa como sincronizado: lo demás se reintenta', async () => {
     await outbox.encolar(op(1));
     await outbox.encolar(op(2));
