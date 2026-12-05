@@ -139,10 +139,44 @@ describe('Cola de planos creados en el teléfono', () => {
     const r = await sincronizarPlanosLocales({ repo, fs, api });
     expect(r.fallidos).toEqual([{ planoId: PLANO, error: 'Solo un técnico con un servicio activo puede gestionar planos' }]);
     expect(await repo.obtener(PLANO)).toMatchObject({ estado: 'ERROR_DEFINITIVO', ultimoError: 'Solo un técnico con un servicio activo puede gestionar planos' });
-    expect(await repo.listarPendientes()).toEqual([]);
+    expect(await repo.listarParaReintentar()).toEqual([]);
+    // Sigue sin estar en el servidor: las inspecciones que lo usan esperan (no se envían en silencio).
+    expect((await repo.listarPendientes()).map((p) => p.id)).toEqual([PLANO]);
 
     await sincronizarPlanosLocales({ repo, fs, api });
     expect(api.crearPlano).toHaveBeenCalledTimes(1);
+  });
+
+  it('409 por nombre repetido en el proyecto: reintenta con un sufijo y conserva la foto local', async () => {
+    await crear();
+    const api = apiFalsa();
+    api.crearPlano.mockRejectedValueOnce(new ApiError('Ya existe un plano con ese nombre en el proyecto', 409));
+
+    const r = await sincronizarPlanosLocales({ repo, fs, api });
+    expect(r.listos).toEqual([PLANO]);
+    expect(api.crearPlano).toHaveBeenLastCalledWith(PROYECTO, { id: PLANO, nombre: 'Almacén (2)', puntos: [], cerrado: true }, undefined);
+    expect(await repo.obtener(PLANO)).toMatchObject({ estado: 'LISTO', nombre: 'Almacén (2)' });
+    expect(await fs.existe(rutaImagenPlanoLocal(PLANO))).toBe(true);
+  });
+
+  it('409 porque el mismo plano (mismo id) ya existe con otro nombre: lo adopta y sube la imagen', async () => {
+    await crear();
+    const api = apiFalsa();
+    api.crearPlano.mockRejectedValueOnce(new ApiError('Ya existe un plano con ese identificador y otro nombre', 409));
+    const r = await sincronizarPlanosLocales({ repo, fs, api });
+    expect(r.listos).toEqual([PLANO]);
+    expect(api.confirmarImagenPlano).toHaveBeenCalledTimes(1);
+    expect((await repo.obtener(PLANO))?.estado).toBe('LISTO');
+  });
+
+  it('un plano rechazado se puede renombrar y reintentar: vuelve a la cola desde el inicio', async () => {
+    await crear();
+    await repo.marcarErrorDefinitivo(PLANO, 'rechazado');
+    await repo.reintentarConNombre(PLANO, '  Almacén norte ');
+    expect(await repo.obtener(PLANO)).toMatchObject({ estado: 'PENDIENTE_CREAR', nombre: 'Almacén norte', ultimoError: null, intentos: 0 });
+    const api = apiFalsa();
+    expect((await sincronizarPlanosLocales({ repo, fs, api })).listos).toEqual([PLANO]);
+    await expect(repo.reintentarConNombre(PLANO, '  ')).rejects.toThrow(/nombre/);
   });
 
   it('un rechazo definitivo al confirmar la imagen también marca ERROR_DEFINITIVO', async () => {
@@ -256,7 +290,7 @@ describe('sincronizarPendientes: los planos suben antes que las inspecciones', (
     expect(outbox.obtenerPendientes()).toHaveLength(1);
   });
 
-  it('si el servidor rechaza el plano (403), el plano queda en ERROR_DEFINITIVO y el servicio se sincroniza igual', async () => {
+  it('si el servidor rechaza el plano (403), el plano queda en ERROR_DEFINITIVO y el servicio que lo usa espera', async () => {
     const api = {
       ...apiFalsa(),
       asegurarInspeccion: vi.fn(async () => ({ id: INSPECCION, estado: 'BORRADOR' })),
@@ -266,8 +300,9 @@ describe('sincronizarPendientes: los planos suben antes que las inspecciones', (
     const fetchFn = lote();
     const r = await sincronizarPendientes({ api: api as never, outbox, archivos, fs, apiUrl: 'http://api.test', token: 'tok', fetchFn, planosLocales: repo });
 
-    expect(r[0].estado).toBe('SINCRONIZADO');
-    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(r).toEqual([{ servicioId: SERVICIO, estado: 'ERROR', error: MENSAJE_PLANO_PENDIENTE }]);
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(outbox.obtenerPendientes()).toHaveLength(1);
     expect(await repo.obtener(PLANO)).toMatchObject({ estado: 'ERROR_DEFINITIVO', ultimoError: 'Sin servicio activo' });
   });
 });

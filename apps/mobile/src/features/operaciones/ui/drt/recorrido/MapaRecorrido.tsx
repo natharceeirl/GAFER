@@ -17,9 +17,10 @@ import {
 import { MapaPlanoCanvas, type ModoMapa } from "../MapaPlanoCanvas";
 import { textoEstadoImagen } from "../texto-imagen-plano";
 import { ALTO_TOQUE, TEXTO_CAMPO } from "./PanelEstacion";
+import { AvisoPlanoRechazado, TEXTO_PLANO_RECHAZADO } from "../AvisoPlanoRechazado";
 
 export const TEXTO_PLANO_PENDIENTE = "Plano pendiente de subir";
-export const TEXTO_PLANO_RECHAZADO = "No se pudo subir el plano";
+export { TEXTO_PLANO_RECHAZADO };
 
 export interface AvisoMapa {
   texto: string;
@@ -50,6 +51,8 @@ export interface MapaRecorridoProps {
   onMoverEstacion: (numero: number, posicion: PuntoNormalizado) => void;
   onPulsacionLarga: (numero: number) => void;
   onDeshacer: () => void;
+  /** Plano rechazado por el servidor: lo renombra y vuelve a la cola. Sin él solo se muestra el motivo. */
+  onReintentarPlano?: (planoId: string, nombre: string) => Promise<void>;
 }
 
 /** El plano del recorrido: avisos de estado del plano, el lienzo (ocupa todo el alto disponible) y el aviso con "Deshacer". */
@@ -73,6 +76,7 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
   onMoverEstacion,
   onPulsacionLarga,
   onDeshacer,
+  onReintentarPlano,
 }) => {
   const avisoImagen = datosPlano
     ? textoEstadoImagen(estadoImagenPlano(plano, datosPlano, cargandoDatos))
@@ -84,12 +88,7 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
           {errorPlano}
         </Text>
       ) : null}
-      {plano.local?.estado === "ERROR_DEFINITIVO" ? (
-        <Text testID="mapa-plano-error" style={estilos.error}>
-          {TEXTO_PLANO_RECHAZADO}:{" "}
-          {plano.local.ultimoError ?? "el servidor lo rechazó"}
-        </Text>
-      ) : null}
+      <AvisoPlanoRechazado plano={plano} onReintentar={onReintentarPlano} />
       {plano.pendiente ? (
         <Text testID="mapa-plano-pendiente" style={estilos.pendiente}>
           {TEXTO_PLANO_PENDIENTE}

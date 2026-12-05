@@ -54,6 +54,8 @@ export interface MapaRecorridoDeps {
     seleccionar?: boolean;
   }) => void;
   onVincular: (planoId: string, estaciones: readonly EstacionServidor[]) => void;
+  /** Plano rechazado por el servidor: lo renombra y vuelve a la cola. */
+  onReintentarPlano?: (planoId: string, nombre: string) => Promise<void>;
 }
 
 export interface RecorridoEstacionesProps {
@@ -691,6 +693,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         onMoverEstacion={moverEstacion}
         onPulsacionLarga={pedirRetirar}
         onDeshacer={deshacer}
+        onReintentarPlano={mapa?.onReintentarPlano}
       />
     ) : (
       <ListaRecorrido
