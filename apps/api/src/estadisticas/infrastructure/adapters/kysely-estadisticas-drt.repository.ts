@@ -12,6 +12,7 @@ interface FilaRegistro {
   codigo_inspeccion: string;
   fecha: string;
   proyecto_id: string;
+  servicio_id: string;
   proyecto_nombre: string;
   codigo_corto: string;
   payload_nuevo: unknown;
@@ -28,7 +29,9 @@ function json(valor: unknown): unknown {
 }
 
 /**
- * GAF-106: lecturas de las estadísticas DRT. El acta vigente de cada inspección es su último REGISTRO_SERVICIO_DRT,
+ * GAF-106: lecturas de las estadísticas DRT. La fecha de cada inspección es la de su visita: la app sin señal crea la
+ * inspección al sincronizar (su `fecha_ejecucion` es ese día), y el monitoreo cuenta en el mes en que se hizo.
+ * Sin visita vinculada se usa la fecha de ejecución. El acta vigente de cada inspección es su último REGISTRO_SERVICIO_DRT,
  * con el mismo orden que usa el informe PDF (recepción en el servidor y, a igualdad, la marca del dispositivo).
  */
 @Injectable()
@@ -40,8 +43,9 @@ export class KyselyEstadisticasDrtRepository implements EstadisticasDrtRepositor
       SELECT DISTINCT ON (i.id)
         i.id AS inspeccion_id,
         i.codigo_inspeccion,
-        to_char(i.fecha_ejecucion, 'YYYY-MM-DD') AS fecha,
+        to_char(COALESCE(v.fecha, i.fecha_ejecucion), 'YYYY-MM-DD') AS fecha,
         p.id AS proyecto_id,
+        s.id AS servicio_id,
         p.nombre AS proyecto_nombre,
         c.codigo_corto,
         a.payload_nuevo
@@ -50,17 +54,19 @@ export class KyselyEstadisticasDrtRepository implements EstadisticasDrtRepositor
       JOIN proyectos p ON p.id = s.proyecto_id
       JOIN clientes c ON c.id = p.cliente_id
       JOIN inspecciones_auditoria a ON a.inspeccion_id = i.id AND a.accion = 'REGISTRO_SERVICIO_DRT'
+      LEFT JOIN visitas v ON v.id = i.visita_id
       WHERE i.estado IN ${ESTADOS_EJECUTADA}
-        AND i.fecha_ejecucion BETWEEN ${desde}::date AND ${hasta}::date
+        AND COALESCE(v.fecha, i.fecha_ejecucion) BETWEEN ${desde}::date AND ${hasta}::date
         ${clienteId ? sql`AND c.id = ${clienteId}` : sql``}
         ${proyectoId ? sql`AND p.id = ${proyectoId}` : sql``}
-      ORDER BY i.id, a.server_received_at DESC, a.payload_nuevo->>'clienteTimestamp' DESC
+      ORDER BY i.id, a.payload_nuevo->>'clienteTimestamp' DESC NULLS LAST, a.server_received_at DESC
     `.execute(this.db);
     return rows.map((f) => ({
       inspeccionId: f.inspeccion_id,
       codigoInspeccion: f.codigo_inspeccion,
       fecha: f.fecha,
       proyectoId: f.proyecto_id,
+      servicioId: f.servicio_id,
       proyectoNombre: f.proyecto_nombre,
       clienteCodigoCorto: f.codigo_corto,
       acta: json(f.payload_nuevo),

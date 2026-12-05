@@ -123,11 +123,45 @@ export const ESCALA_ENFOQUE_OBJETIVO = 2;
 /**
  * Zoom con el que se enfoca una estación. Nunca acerca más de lo necesario: con zoom manual del usuario o con
  * un zoom ya >= 1.5x solo se centra; si estaba más alejado se lleva a 2x (en celular más zoom hace que un marcador
- * llene casi todo el visor).
+ * llene casi todo el visor). `tope` (ver `escalaQueMuestraVecinas`) limita el zoom automático para que las estaciones
+ * vecinas sigan a la vista; si un enfoque anterior ya había acercado más, se aleja hasta el tope. El zoom manual
+ * nunca se toca.
  */
-export function escalaParaEnfocar(escalaActual: number, zoomManual: boolean): number {
-  if (zoomManual || escalaActual >= ESCALA_ENFOQUE_CONSERVAR) return escalaActual;
-  return Math.max(escalaActual, ESCALA_ENFOQUE_OBJETIVO);
+export function escalaParaEnfocar(escalaActual: number, zoomManual: boolean, tope = Infinity): number {
+  if (zoomManual) return escalaActual;
+  const objetivo = escalaActual >= ESCALA_ENFOQUE_CONSERVAR ? escalaActual : ESCALA_ENFOQUE_OBJETIVO;
+  return Math.max(ESCALA_MIN, Math.min(objetivo, tope));
+}
+
+/** Estaciones vecinas que deben quedar a la vista al enfocar una. */
+export const VECINAS_A_LA_VISTA = 2;
+/** Margen (dp) entre una vecina y el borde del visor: su marcador se ve entero. */
+export const MARGEN_VECINA_DP = 32;
+
+/**
+ * Mayor zoom con el que, centrada la estación en `pos`, sus `VECINAS_A_LA_VISTA` vecinas más cercanas siguen dentro
+ * del visor (con `MARGEN_VECINA_DP` de margen). Sin vecinas no hay tope (Infinity); nunca baja de `ESCALA_MIN`.
+ */
+export function escalaQueMuestraVecinas(
+  pos: PuntoNormalizado,
+  vecinas: readonly PuntoNormalizado[],
+  rect: RectImagen,
+  visorAncho: number,
+  visorAlto: number,
+): number {
+  if (vecinas.length === 0 || rect.ancho <= 0 || rect.alto <= 0) return Infinity;
+  const libreX = Math.max(visorAncho / 2 - MARGEN_VECINA_DP, 0);
+  const libreY = Math.max(visorAlto / 2 - MARGEN_VECINA_DP, 0);
+  const cercanas = vecinas
+    .map((v) => ({ dx: Math.abs(v.x - pos.x) * rect.ancho, dy: Math.abs(v.y - pos.y) * rect.alto }))
+    .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy))
+    .slice(0, VECINAS_A_LA_VISTA);
+  let tope = Infinity;
+  for (const { dx, dy } of cercanas) {
+    if (dx > 0) tope = Math.min(tope, libreX / dx);
+    if (dy > 0) tope = Math.min(tope, libreY / dy);
+  }
+  return Math.max(ESCALA_MIN, tope);
 }
 
 /**

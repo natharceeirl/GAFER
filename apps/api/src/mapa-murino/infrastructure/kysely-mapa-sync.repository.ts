@@ -9,8 +9,8 @@ import { AtencionEnSede, ContextoInspeccionMapa, EstacionRegistradaPlano, MapaSy
 export class KyselyMapaSyncRepository implements MapaSyncRepository {
   constructor(@Inject(KYSELY_DATABASE) private readonly db: Kysely<GaferDatabase>) {}
 
-  async contextoDeInspeccion(inspeccionId: string): Promise<ContextoInspeccionMapa | null> {
-    return contextoEn(this.db, inspeccionId);
+  async contextoDeInspeccion(inspeccionId: string, fechaCampo?: string): Promise<ContextoInspeccionMapa | null> {
+    return contextoEn(this.db, inspeccionId, fechaCampo);
   }
 
   async vincularAtencionEnSede(inspeccionId: string, atencion: AtencionEnSede): Promise<ContextoInspeccionMapa | null> {
@@ -18,7 +18,7 @@ export class KyselyMapaSyncRepository implements MapaSyncRepository {
       // La fila bloqueada serializa las sincronizaciones de la inspección: la segunda ve la visita ya vinculada.
       const bloqueada = await trx.selectFrom('inspecciones').select('id').where('id', '=', inspeccionId).forUpdate().executeTakeFirst();
       if (!bloqueada) return null;
-      const contexto = await contextoEn(trx, inspeccionId);
+      const contexto = await contextoEn(trx, inspeccionId, atencion.fecha);
       if (!contexto || contexto.visitaId || !contexto.sinVisitaProgramada) return contexto;
 
       const insp = await trx
@@ -35,6 +35,8 @@ export class KyselyMapaSyncRepository implements MapaSyncRepository {
         ])
         .where('i.id', '=', inspeccionId)
         .executeTakeFirstOrThrow();
+      // El día en que se trabajó en el campo (la app sin señal crea la inspección al sincronizar, días después).
+      if (atencion.fecha) insp.fecha = atencion.fecha;
 
       const creada = await trx
         .insertInto('visitas')
@@ -145,13 +147,24 @@ export class KyselyMapaSyncRepository implements MapaSyncRepository {
       motivos: fila.motivos as string[],
     };
   }
+
+  async participaEnInspeccion(inspeccionId: string, personalId: string): Promise<boolean> {
+    const fila = await this.db
+      .selectFrom('inspecciones')
+      .select('id')
+      .where('id', '=', inspeccionId)
+      .where(sql<boolean>`tecnicos_participantes @> jsonb_build_array(jsonb_build_object('id', ${personalId}::text))`)
+      .executeTakeFirst();
+    return Boolean(fila);
+  }
 }
 
 /**
- * La visita es la vinculada a la inspección; si no tiene, la única del mismo servicio en la fecha de ejecución.
+ * La visita es la vinculada a la inspección; si no tiene, la única del mismo servicio en el día en que se trabajó en
+ * el campo (`fechaCampo`) o, sin él, en la fecha de ejecución.
  * Sin ninguna ese día se marca `sinVisitaProgramada` (atención en sede, GAF-114); con varias no se sabe cuál es.
  */
-async function contextoEn(db: Kysely<GaferDatabase>, inspeccionId: string): Promise<ContextoInspeccionMapa | null> {
+async function contextoEn(db: Kysely<GaferDatabase>, inspeccionId: string, fechaCampo?: string): Promise<ContextoInspeccionMapa | null> {
   const insp = await db
     .selectFrom('inspecciones as i')
     .innerJoin('servicios_contratados as s', 's.id', 'i.servicio_id')
@@ -161,6 +174,7 @@ async function contextoEn(db: Kysely<GaferDatabase>, inspeccionId: string): Prom
   if (!insp) return null;
 
   if (insp.visita_id) return { proyectoId: insp.proyecto_id, visitaId: insp.visita_id };
+  if (fechaCampo) insp.fecha = fechaCampo;
 
   const visitas = await db
     .selectFrom('visitas')
@@ -183,4 +197,5 @@ async function contextoEn(db: Kysely<GaferDatabase>, inspeccionId: string): Prom
     visitaId: null,
     motivoSinVisita: `La inspección no tiene visita vinculada y hay varias visitas del servicio el ${insp.fecha}: no se sabe a cuál pertenece`,
   };
+
 }

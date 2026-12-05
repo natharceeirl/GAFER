@@ -21,6 +21,8 @@ export interface RegistroDrt {
   proyectoId: string;
   proyectoNombre: string;
   clienteCodigoCorto: string;
+  /** Servicio contratado de la inspección: cada servicio DRT tiene sus propias estaciones. */
+  servicioId?: string;
   acta: unknown;
 }
 
@@ -181,9 +183,10 @@ export function calcularEstadisticasDrt(
   /** El acta no divide por área las trampas ni las especies: con el filtro no se informan. */
   const delActa = <T>(valor: T): T | null => (area === null ? valor : null);
 
-  const ultimaPorSede = new Map<string, InspeccionLeida>();
-  for (const i of inspecciones) ultimaPorSede.set(i.registro.proyectoId, i);
-  const actuales = [...ultimaPorSede.values()];
+  // Situación actual: la última inspección de cada servicio (una sede puede tener más de un servicio DRT).
+  const ultimaPorServicio = new Map<string, InspeccionLeida>();
+  for (const i of inspecciones) ultimaPorServicio.set(i.registro.servicioId ?? i.registro.proyectoId, i);
+  const actuales = [...ultimaPorServicio.values()];
 
   const ultimasInspecciones: InspeccionDrt[] = inspecciones.slice(-MAX_ULTIMAS).map((i) => ({
     inspeccionId: i.registro.inspeccionId,

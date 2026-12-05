@@ -175,9 +175,9 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       expect(texto).toContain(visita.sedeNombre);
       abrirListaPasos(testRuntime);
       expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).toBeNull();
-      // 10 pasos DRT + Certificado (esta visita lo requiere)
-      expect(testRuntime.queryByTestId('paso-fila-11')).not.toBeNull();
-      expect(testRuntime.queryByTestId('paso-fila-12')).toBeNull();
+      // 10 pasos DRT: el certificado se responde en Conformidad, no tiene paso propio (requisito 19)
+      expect(testRuntime.queryByTestId('paso-fila-10')).not.toBeNull();
+      expect(testRuntime.queryByTestId('paso-fila-11')).toBeNull();
       // Insumos y dosis es el paso 6 en un servicio DRT
       (testRuntime.getByTestId('paso-fila-6').props.onPress as () => void)();
       expect(testRuntime.getTextContent()).toContain('DemoRaticida Bloque B');

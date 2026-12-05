@@ -82,6 +82,22 @@ describe('calcularEstadisticasDrt (GAF-106)', () => {
     expect(r.areasDisponibles).toEqual(['Almacén', 'Patio']);
   });
 
+  it('la situación actual toma la última inspección de cada servicio: dos servicios DRT de la misma sede suman los dos', () => {
+    const una = (n: number) => ({ planillaEstaciones: Array.from({ length: n }, (_, i) => estacion(i + 1, 'CON_CONSUMO')), trampasActivadas: 0 });
+    const SERVICIO_1 = 'd1111111-1111-4111-8111-111111111111';
+    const SERVICIO_2 = 'd2222222-2222-4222-8222-222222222222';
+    const r = calcularEstadisticasDrt(
+      [
+        registro({ fecha: '2026-11-02', acta: una(1), servicioId: SERVICIO_1 }),
+        registro({ fecha: '2026-11-05', acta: una(2), servicioId: SERVICIO_1 }),
+        registro({ fecha: '2026-11-03', acta: una(3), servicioId: SERVICIO_2 }),
+      ],
+      PLANOS,
+      periodo,
+    );
+    expect(r.situacionActual).toMatchObject({ inspecciones: 2, puntosControl: 5 });
+  });
+
   it('la situación actual suma la última inspección de cada sede; las últimas 5 van de la más antigua a la más reciente', () => {
     const una = (n: number) => ({ planillaEstaciones: Array.from({ length: n }, (_, i) => estacion(i + 1, 'CON_CONSUMO')), trampasActivadas: 1 });
     const registros = [

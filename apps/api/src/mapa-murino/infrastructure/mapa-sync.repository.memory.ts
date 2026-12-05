@@ -8,11 +8,20 @@ export class MapaSyncRepositoryMemory implements MapaSyncRepository {
   private readonly estados = new Map<string, EstadoMapaSync>();
   private readonly personal = new Map<string, CargoPersonal>();
   private readonly atenciones: { inspeccionId: string; titularId: string | null }[] = [];
+  private readonly participantes = new Map<string, string[]>();
 
   constructor(private readonly mapa: MapaRepositoryMemory) {}
 
   sembrarInspeccion(inspeccionId: string, contexto: ContextoInspeccionMapa): void {
     this.contextos.set(inspeccionId, { ...contexto });
+  }
+
+  sembrarParticipantes(inspeccionId: string, personalIds: string[]): void {
+    this.participantes.set(inspeccionId, [...personalIds]);
+  }
+
+  async participaEnInspeccion(inspeccionId: string, personalId: string): Promise<boolean> {
+    return (this.participantes.get(inspeccionId) ?? []).includes(personalId);
   }
 
   sembrarPersonal(personalId: string, cargo: CargoPersonal): void {
@@ -28,12 +37,12 @@ export class MapaSyncRepositoryMemory implements MapaSyncRepository {
     return c ? { ...c } : null;
   }
 
-  async vincularAtencionEnSede(inspeccionId: string, { titularId }: AtencionEnSede): Promise<ContextoInspeccionMapa | null> {
+  async vincularAtencionEnSede(inspeccionId: string, { titularId, fecha }: AtencionEnSede): Promise<ContextoInspeccionMapa | null> {
     const c = this.contextos.get(inspeccionId);
     if (!c) return null;
     if (c.visitaId || !c.sinVisitaProgramada) return { ...c };
     const visitaId = `atencion-${inspeccionId}`;
-    this.mapa.sembrarVisita({ id: visitaId, proyectoId: c.proyectoId, fecha: '2026-03-15', hora: '08:00', estadoCampo: 'EN_CURSO', tecnicoTitularId: titularId });
+    this.mapa.sembrarVisita({ id: visitaId, proyectoId: c.proyectoId, fecha: fecha ?? '2026-03-15', hora: '08:00', estadoCampo: 'EN_CURSO', tecnicoTitularId: titularId });
     this.atenciones.push({ inspeccionId, titularId });
     const vinculado = { proyectoId: c.proyectoId, visitaId };
     this.contextos.set(inspeccionId, vinculado);

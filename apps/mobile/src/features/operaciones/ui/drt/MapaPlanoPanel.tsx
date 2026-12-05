@@ -19,10 +19,11 @@ import type { PuntoNormalizado } from '../../model/mapa-geometria';
 import { contornoDelPlano, estadoImagenPlano, marcoDelPlano } from '../../model/mapa-marco';
 import { MapaPlanoCanvas } from './MapaPlanoCanvas';
 import { textoEstadoImagen } from './texto-imagen-plano';
+import { AvisoPlanoRechazado, TEXTO_PLANO_RECHAZADO } from './AvisoPlanoRechazado';
 
 export const TEXTO_PLANO_VACIO = 'Toma una foto del plano del local para ubicar las estaciones';
 export const TEXTO_PLANO_PENDIENTE = 'Plano pendiente de subir';
-export const TEXTO_PLANO_RECHAZADO = 'No se pudo subir el plano';
+export { TEXTO_PLANO_RECHAZADO };
 
 type Temporizador = number;
 
@@ -45,6 +46,8 @@ export interface MapaPlanoPanelProps {
   onUbicar: (clave: string, planoId: string, posicion: PuntoNormalizado, servidor: readonly EstacionServidor[]) => void;
   onCrearEstacion: (datos: { numero: number; tipoDispositivo: TipoDispositivoElegible; planoId: string; posicion: PuntoNormalizado }) => void;
   onVincular: (planoId: string, estaciones: readonly EstacionServidor[]) => void;
+  /** Plano rechazado por el servidor: lo renombra y vuelve a la cola. Sin él solo se muestra el motivo. */
+  onReintentarPlano?: (planoId: string, nombre: string) => Promise<void>;
 }
 
 const OPCIONES_TIPO: OpcionChip<TipoDispositivoElegible>[] = TIPOS_DISPOSITIVO.map((tipo) => ({
@@ -73,6 +76,7 @@ export const MapaPlanoPanel: React.FC<MapaPlanoPanelProps> = ({
   onUbicar,
   onCrearEstacion,
   onVincular,
+  onReintentarPlano,
 }) => {
   const [planoId, setPlanoId] = useState<string | undefined>(planoInicialId);
   const [formAbierto, setFormAbierto] = useState(false);
@@ -279,11 +283,7 @@ export const MapaPlanoPanel: React.FC<MapaPlanoPanelProps> = ({
 
       {plano ? (
         <View>
-          {plano.local?.estado === 'ERROR_DEFINITIVO' ? (
-            <Text testID="mapa-plano-error" style={styles.textoError}>
-              {TEXTO_PLANO_RECHAZADO}: {plano.local.ultimoError ?? 'el servidor lo rechazó'}
-            </Text>
-          ) : null}
+          <AvisoPlanoRechazado plano={plano} onReintentar={onReintentarPlano} />
           {plano.pendiente ? (
             <Text testID="mapa-plano-pendiente" style={styles.textoPendiente}>
               {TEXTO_PLANO_PENDIENTE}

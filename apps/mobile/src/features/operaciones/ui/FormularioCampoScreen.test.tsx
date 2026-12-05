@@ -670,7 +670,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
   describe('navegación por pasos', () => {
     const textoProgreso = () => testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'));
 
-    it('recorre los pasos con Siguiente y Anterior, oculta Anterior en el paso 1 e incluye Certificado solo si aplica', async () => {
+    it('recorre los pasos con Siguiente y Anterior, oculta Anterior en el paso 1; el certificado no agrega paso', async () => {
       await prepararBorrador({ configServicio: { requiereCertificado: false } });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
 
@@ -696,17 +696,17 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       pasoAnterior(testRuntime);
       expect(textoProgreso()).toBe('Paso 6 de 7 · Fotos de evidencia');
 
-      // Con certificado son 8 pasos y el último es Certificado.
+      // Con certificado siguen siendo 7 pasos: el número lo asigna el servidor (requisito 19), no se escribe en campo.
       testRuntime.unmount();
       await prepararBorrador({
         servicioId: 'd2222222-2222-4000-8000-000000000002',
         configServicio: { requiereCertificado: true },
       });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
-      expect(textoProgreso()).toBe('Paso 1 de 8 · Datos del servicio');
-      irAlPaso(testRuntime, 8);
-      expect(textoProgreso()).toBe('Paso 8 de 8 · Certificado');
-      expect(testRuntime.queryByTestId('input-certificado-numero')).not.toBeNull();
+      expect(textoProgreso()).toBe('Paso 1 de 7 · Datos del servicio');
+      irAlPaso(testRuntime, 7);
+      expect(textoProgreso()).toBe('Paso 7 de 7 · Conformidad y firma');
+      expect(testRuntime.queryByTestId('input-certificado-numero')).toBeNull();
       expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).not.toBeNull();
       expect(testRuntime.queryByTestId('boton-paso-siguiente')).toBeNull();
     });
@@ -718,7 +718,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
       irAlPaso(testRuntime, 7);
-      expect(textoProgreso()).toBe('Paso 7 de 8 · Conformidad y firma');
+      expect(textoProgreso()).toBe('Paso 7 de 7 · Conformidad y firma');
       expect(testRuntime.queryByTestId('certificado-entregado')).not.toBeNull();
       expect(testRuntime.getByTestId('certificado-entregado-si').props.accessibilityState).toEqual({ selected: false });
       expect(testRuntime.getByTestId('certificado-entregado-no').props.accessibilityState).toEqual({ selected: false });
@@ -731,6 +731,18 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
       irAlPaso(testRuntime, 7);
       expect(testRuntime.queryByTestId('certificado-entregado')).toBeNull();
+    });
+
+    it('pide áreas atendidas en Datos del servicio y observaciones del cliente en Conformidad (requisitos 5-7 y 15)', async () => {
+      await prepararBorrador({ configServicio: { requiereCertificado: false } });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+      (testRuntime.getByTestId('input-areas-atendidas').props.onChangeText as (t: string) => void)('Almacén y cocina');
+      expect(testRuntime.getByTestId('input-areas-atendidas').props.value).toBe('Almacén y cocina');
+
+      irAlPaso(testRuntime, 7);
+      (testRuntime.getByTestId('input-observaciones-cliente').props.onChangeText as (t: string) => void)('Conforme');
+      expect(testRuntime.getByTestId('input-observaciones-cliente').props.value).toBe('Conforme');
     });
 
     it('solo el último paso muestra "Finalizar servicio" y Guardar borrador confirma en línea', async () => {

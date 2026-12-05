@@ -3,10 +3,12 @@ import { Button } from '../../../shared/ui/atoms/Button';
 import type { Estacion } from '@gafer/contracts';
 import type { EstacionConEstado, Punto } from '../model/aura';
 import { dentroDelPoligono } from '../model/geometria';
+import { aEspacioPlano, aPixeles, radioEnPixeles, type TamanoLienzo } from '../model/espacio-plano';
 import { marcadorDe, PROPORCION_CIRCULO, RADIO_AURA_MARCADOR, RADIO_MARCADOR, verticesTriangulo } from '../model/marcador';
 import './terreno-canvas.css';
 
 const RADIO_VERTICE = 5;
+/** Radio del halo irradiado, en el espacio del plano (0..1000): escala con el lienzo. */
 const RADIO_IRRADIACION = 100;
 const TAMANO_CUADRICULA = 32;
 
@@ -150,7 +152,7 @@ interface TerrenoCanvasProps {
  * proyecto").
  */
 export function TerrenoCanvas({
-  puntos,
+  puntos: puntosGuardados,
   cerrado,
   estaciones,
   seleccionadaId,
@@ -162,16 +164,17 @@ export function TerrenoCanvas({
   onColocar,
   onSeleccionar,
   soloLectura = false,
-  reubicaciones = [],
+  reubicaciones: reubicacionesGuardadas = [],
   nuevas = [],
   aura = true,
 }: TerrenoCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [cursor, setCursor] = useState<Punto | null>(null);
 
-  const colocadas = estaciones.filter((e): e is EstacionConEstado & { posicion: Punto } => e.posicion !== null);
+  // Posiciones guardadas en el espacio del plano (0..1000); el dibujo y los clics las pasan a píxeles del lienzo.
+  const colocadasGuardadas = estaciones.filter((e): e is EstacionConEstado & { posicion: Punto } => e.posicion !== null);
   const siguienteEstacion = estaciones.find((e) => e.posicion === null) ?? null;
-  const todasColocadas = colocadas.length === estaciones.length;
+  const todasColocadas = colocadasGuardadas.length === estaciones.length;
 
   const dibujar = useCallback(() => {
     const canvas = canvasRef.current;
@@ -187,6 +190,12 @@ export function TerrenoCanvas({
     ctx.clearRect(0, 0, width, height);
 
     const paleta = leerPaleta(canvas);
+    // Lo guardado está en el espacio del plano (0..1000); se dibuja en píxeles de este lienzo.
+    const lienzo: TamanoLienzo = { ancho: width, alto: height };
+    const puntos = puntosGuardados.map((p) => aPixeles(p, lienzo));
+    const colocadas = colocadasGuardadas.map((c) => ({ ...c, posicion: aPixeles(c.posicion, lienzo) }));
+    const reubicaciones = reubicacionesGuardadas.map((r) => ({ ...r, desde: aPixeles(r.desde, lienzo) }));
+    const radioIrradiacion = radioEnPixeles(RADIO_IRRADIACION, lienzo);
 
     // cuadrícula — apenas visible, es referencia, no protagonista. El
     // color sale de --gf-rule (ya resuelve claro/oscuro); la opacidad
@@ -243,13 +252,13 @@ export function TerrenoCanvas({
         conAura.forEach(({ estacion, posicion }) => {
           const color = colorAura(paleta, estacion.colorAura);
           if (!color) return;
-          const gradiente = ctx.createRadialGradient(posicion.x, posicion.y, 0, posicion.x, posicion.y, RADIO_IRRADIACION);
+          const gradiente = ctx.createRadialGradient(posicion.x, posicion.y, 0, posicion.x, posicion.y, radioIrradiacion);
           gradiente.addColorStop(0, color);
           gradiente.addColorStop(1, transparente(color));
           ctx.globalAlpha = intensidadAura(estacion.colorAura);
           ctx.fillStyle = gradiente;
           ctx.beginPath();
-          ctx.arc(posicion.x, posicion.y, RADIO_IRRADIACION, 0, Math.PI * 2);
+          ctx.arc(posicion.x, posicion.y, radioIrradiacion, 0, Math.PI * 2);
           ctx.fill();
         });
         ctx.globalAlpha = 1;
@@ -366,7 +375,7 @@ export function TerrenoCanvas({
       ctx.stroke();
       ctx.setLineDash([]);
     }
-  }, [puntos, cerrado, cursor, colocadas, todasColocadas, siguienteEstacion, seleccionadaId, reubicaciones, nuevas, aura]);
+  }, [puntosGuardados, cerrado, cursor, colocadasGuardadas, todasColocadas, siguienteEstacion, seleccionadaId, reubicacionesGuardadas, nuevas, aura]);
 
   useEffect(() => {
     dibujar();
@@ -392,8 +401,16 @@ export function TerrenoCanvas({
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
 
+  function lienzoDe(e: ReactPointerEvent<HTMLCanvasElement>): TamanoLienzo {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return { ancho: rect.width, alto: rect.height };
+  }
+
   function manejarClic(e: ReactPointerEvent<HTMLCanvasElement>) {
     const punto = posicionDesdeEvento(e);
+    const lienzo = lienzoDe(e);
+    const puntos = puntosGuardados.map((p) => aPixeles(p, lienzo));
+    const colocadas = colocadasGuardadas.map((c) => ({ ...c, posicion: aPixeles(c.posicion, lienzo) }));
 
     // modo estaciones — el terreno ya está cerrado
     if (cerrado) {
@@ -411,7 +428,7 @@ export function TerrenoCanvas({
       // real, no donde caiga la cuadrícula.
       if (!siguienteEstacion) return;
       if (!dentroDelPoligono(punto, puntos)) return;
-      onColocar(siguienteEstacion.estacion.id, punto);
+      onColocar(siguienteEstacion.estacion.id, aEspacioPlano(punto, lienzo));
       return;
     }
 
@@ -431,7 +448,7 @@ export function TerrenoCanvas({
         return;
       }
     }
-    onAgregarPunto(imantarAGrilla(punto));
+    onAgregarPunto(aEspacioPlano(imantarAGrilla(punto), lienzo));
   }
 
   function manejarMovimiento(e: ReactPointerEvent<HTMLCanvasElement>) {
@@ -441,8 +458,8 @@ export function TerrenoCanvas({
   }
 
   function deshacer() {
-    if (colocadas.length > 0) {
-      onColocar(colocadas[colocadas.length - 1].estacion.id, null);
+    if (colocadasGuardadas.length > 0) {
+      onColocar(colocadasGuardadas[colocadasGuardadas.length - 1].estacion.id, null);
       return;
     }
     if (cerrado) {
@@ -452,7 +469,7 @@ export function TerrenoCanvas({
     onDeshacerPunto();
   }
 
-  const etiquetaDeshacer = colocadas.length > 0 ? 'Deshacer estación' : cerrado ? 'Reabrir terreno' : 'Deshacer punto';
+  const etiquetaDeshacer = colocadasGuardadas.length > 0 ? 'Deshacer estación' : cerrado ? 'Reabrir terreno' : 'Deshacer punto';
 
   return (
     <div className="terreno-canvas">
@@ -464,7 +481,7 @@ export function TerrenoCanvas({
           onPointerMove={manejarMovimiento}
           onPointerLeave={() => setCursor(null)}
         />
-        {puntos.length === 0 ? (
+        {puntosGuardados.length === 0 ? (
           <p className="terreno-canvas__vacio">
             {soloLectura ? 'Este plano no tiene contorno registrado' : 'Haga clic en el lienzo para marcar el primer punto del terreno'}
           </p>
@@ -489,18 +506,18 @@ export function TerrenoCanvas({
       {soloLectura ? null : (
         <div className="terreno-canvas__barra">
           <span className="terreno-canvas__conteo tabular">
-            {puntos.length} {puntos.length === 1 ? 'punto' : 'puntos'}
+            {puntosGuardados.length} {puntosGuardados.length === 1 ? 'punto' : 'puntos'}
             {cerrado
-              ? ` · cerrado${estaciones.length > 0 ? ` · ${colocadas.length}/${estaciones.length} estaciones` : ''}`
-              : puntos.length >= 3
+              ? ` · cerrado${estaciones.length > 0 ? ` · ${colocadasGuardadas.length}/${estaciones.length} estaciones` : ''}`
+              : puntosGuardados.length >= 3
                 ? ' · haga clic en el primer punto para cerrar'
                 : ''}
           </span>
           <div className="terreno-canvas__botones">
-            <Button type="button" variant="secondary" onClick={deshacer} disabled={puntos.length === 0 && colocadas.length === 0}>
+            <Button type="button" variant="secondary" onClick={deshacer} disabled={puntosGuardados.length === 0 && colocadasGuardadas.length === 0}>
               {etiquetaDeshacer}
             </Button>
-            <Button type="button" variant="secondary" onClick={onLimpiarPlano} disabled={puntos.length === 0}>
+            <Button type="button" variant="secondary" onClick={onLimpiarPlano} disabled={puntosGuardados.length === 0}>
               Limpiar
             </Button>
           </div>

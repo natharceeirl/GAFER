@@ -24,6 +24,7 @@ export const LABELS_CEBO: Record<TipoCeboDrt, string> = {
   PASTA: 'Pasta',
   LIQUIDO: 'Líquido',
   NINGUNO: 'Ninguno',
+  OTRO: 'Otro',
 };
 
 export const LABELS_TRAMPA: Record<TipoTrampaDrt, string> = {

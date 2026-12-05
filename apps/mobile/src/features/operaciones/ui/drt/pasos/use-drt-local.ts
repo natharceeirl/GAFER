@@ -6,6 +6,7 @@ import {
   aplicarCeboAEstacion,
   normalizarDrtLocal,
   propagarCeboVisita,
+  renombrarClaveCeboPropio,
   type CampoResultado,
   type CeboVisita,
   type DrtLocal,
@@ -100,6 +101,17 @@ export function useDrtLocal({
     [actualizarLocal, estaBloqueadaRef, meta, setActa],
   );
 
+  /** Una estación cambió de clave (se ubicó en un plano o se renumeró): su cebo propio no se pierde. */
+  const renombrarEstacion = useCallback(
+    (anterior: string, nueva: string) => {
+      actualizarLocal((previo) => {
+        const ceboPropio = renombrarClaveCeboPropio(previo.ceboPropio, anterior, nueva);
+        return ceboPropio === previo.ceboPropio ? previo : { ...previo, ceboPropio };
+      });
+    },
+    [actualizarLocal],
+  );
+
   /** El técnico corrige a mano un total de Resultados DRT; queda marcado "editado a mano". */
   const editarResultado = useCallback(
     (campo: CampoResultado, valor: number | undefined) => {
@@ -132,6 +144,7 @@ export function useDrtLocal({
     cambiarCeboVisita,
     marcarCeboPropio,
     usarCeboVisita,
+    renombrarEstacion,
     editarResultado,
     volverAlCalculo,
   };

@@ -6,7 +6,8 @@ import { obtenerBaseDeDatos } from '../../../shared/db/sqlite';
  * - PENDIENTE_CREAR: el plano aún no existe en el servidor.
  * - PENDIENTE_IMAGEN: el plano existe en el servidor; falta subir y confirmar su imagen.
  * - LISTO: plano e imagen confirmados. La imagen local se conserva.
- * - ERROR_DEFINITIVO: el servidor rechazó el plano (403, 404, 409 o 400): no se reintenta y no retiene inspecciones.
+ * - ERROR_DEFINITIVO: el servidor rechazó el plano (403, 404, 409 o 400): no se reintenta solo. Las inspecciones que
+ *   lo usan esperan (el servidor las rechazaría) hasta que el técnico lo renombre y reintente (`reintentarConNombre`).
  */
 export type EstadoPlanoLocal = 'PENDIENTE_CREAR' | 'PENDIENTE_IMAGEN' | 'LISTO' | 'ERROR_DEFINITIVO';
 
@@ -100,12 +101,42 @@ export class PlanosLocalesRepository {
     return filas.map(aPlanoLocal);
   }
 
-  /** Planos que aún se reintentan (ni completos ni rechazados), del más antiguo al más reciente. */
+  /**
+   * Planos que todavía no están completos en el servidor, incluidos los rechazados: un servicio con estaciones en
+   * ellos no se envía (el servidor rechazaría todo el mapa de la inspección por un plano que no conoce).
+   */
   async listarPendientes(): Promise<PlanoLocal[]> {
+    const filas = await this.db.getAllAsync<FilaPlanoLocal>(
+      `SELECT ${COLUMNAS} FROM planos_locales WHERE estado <> 'LISTO' ORDER BY creado_en ASC;`,
+    );
+    return filas.map(aPlanoLocal);
+  }
+
+  /** Planos que la cola reintenta sola (ni completos ni rechazados), del más antiguo al más reciente. */
+  async listarParaReintentar(): Promise<PlanoLocal[]> {
     const filas = await this.db.getAllAsync<FilaPlanoLocal>(
       `SELECT ${COLUMNAS} FROM planos_locales WHERE estado NOT IN ('LISTO', 'ERROR_DEFINITIVO') ORDER BY creado_en ASC;`,
     );
     return filas.map(aPlanoLocal);
+  }
+
+  /** Cambia el nombre con que se crea el plano en el servidor (sin tocar su estado). */
+  async renombrar(id: string, nombre: string): Promise<void> {
+    await this.db.runAsync(`UPDATE planos_locales SET nombre = ?, actualizado_en = ? WHERE id = ?;`, [nombre, new Date().toISOString(), id]);
+  }
+
+  /**
+   * El técnico corrige un plano rechazado: con el nombre indicado vuelve a la cola desde el inicio (crear es idempotente
+   * por id). La foto local se conserva.
+   */
+  async reintentarConNombre(id: string, nombre: string): Promise<void> {
+    const limpio = nombre.trim();
+    if (!limpio) throw new Error('Escriba el nombre del plano.');
+    if (limpio.length > 100) throw new Error('El nombre del plano no puede superar 100 caracteres.');
+    await this.db.runAsync(
+      `UPDATE planos_locales SET nombre = ?, estado = 'PENDIENTE_CREAR', clave_subida = NULL, intentos = 0, ultimo_error = NULL, actualizado_en = ? WHERE id = ?;`,
+      [limpio, new Date().toISOString(), id],
+    );
   }
 
   /** Cuántos planos siguen reintentándose y cuántos rechazó el servidor (para la barra de estado de envío). */

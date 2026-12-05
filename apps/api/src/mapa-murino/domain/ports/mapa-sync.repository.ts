@@ -19,6 +19,11 @@ export interface AtencionEnSede {
   titularId: string | null;
   /** Quien sincronizó las estaciones; queda en la auditoría. */
   actorId: string | null;
+  /**
+   * Día (AAAA-MM-DD, Lima) en que se trabajó en el campo, según la operación más temprana. La app sin señal crea la
+   * inspección al sincronizar, así que su fecha de ejecución puede ser otra; sin este dato se usa la de la inspección.
+   */
+  fecha?: string;
 }
 
 export interface EstacionRegistradaPlano {
@@ -33,12 +38,13 @@ export interface EstacionRegistradaPlano {
 export interface MapaSyncRepository {
   /**
    * La visita es la que tiene vinculada la inspección; si no tiene, la única visita del mismo servicio en la fecha
-   * de ejecución. Devuelve null si la inspección no existe.
+   * de ejecución (o en `fechaCampo`, el día en que se trabajó en el campo, si se conoce). Devuelve null si la
+   * inspección no existe.
    */
-  contextoDeInspeccion(inspeccionId: string): Promise<ContextoInspeccionMapa | null>;
+  contextoDeInspeccion(inspeccionId: string, fechaCampo?: string): Promise<ContextoInspeccionMapa | null>;
   /**
    * GAF-114: la inspección se hizo sin visita programada. En una sola transacción y con la inspección bloqueada crea
-   * la visita de la atención (origen ATENCION_EN_SEDE, en la fecha de ejecución, EN_CURSO, con `titularId`), la
+   * la visita de la atención (origen ATENCION_EN_SEDE, en `atencion.fecha` o la fecha de ejecución, EN_CURSO, con `titularId`), la
    * vincula a la inspección (`inspecciones.visita_id`) y lo audita a nombre de `actorId` (quien sincronizó). Es idempotente: si la inspección ya quedó
    * vinculada, o si mientras tanto apareció una visita del servicio ese día, devuelve el contexto sin crear otra.
    * Devuelve null si la inspección no existe.
@@ -50,6 +56,8 @@ export interface MapaSyncRepository {
   cargosDePersonal(personalIds: readonly string[]): Promise<Map<string, CargoPersonal>>;
   guardarEstado(inspeccionId: string, estado: EstadoMapaSync): Promise<void>;
   buscarEstado(inspeccionId: string): Promise<EstadoMapaSync | null>;
+  /** ¿El técnico participa en la inspección? (GAF-104: un técnico solo consulta lo de sus inspecciones.) */
+  participaEnInspeccion(inspeccionId: string, personalId: string): Promise<boolean>;
 }
 
 export const MAPA_SYNC_REPOSITORY = Symbol('MAPA_SYNC_REPOSITORY');

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plano } from '@gafer/contracts';
+import { useSincronizacionStore } from './use-sincronizacion-store';
 
 export interface FuentePlanos {
   obtener: (proyectoId: string) => Promise<Plano[]>;
@@ -33,6 +34,8 @@ export async function cargarPlanosProyecto(proyectoId: string, fuente: FuentePla
 
 export function usePlanosProyecto(proyectoId: string | undefined, fuente: FuentePlanos | undefined): EstadoPlanos {
   const [estado, setEstado] = useState<EstadoPlanos>({ planos: [], cargando: Boolean(proyectoId && fuente), desactualizados: false });
+  // Tras cada pasada de sincronización un plano creado en el teléfono pudo quedar en el servidor (o la web subió uno).
+  const ultimaPasada = useSincronizacionStore((s) => s.ultimaPasada);
 
   useEffect(() => {
     if (!proyectoId || !fuente) {
@@ -47,9 +50,9 @@ export function usePlanosProyecto(proyectoId: string | undefined, fuente: Fuente
     return () => {
       vigente = false;
     };
-    // La fuente se arma en el componente padre; solo importa cambiar de proyecto.
+    // La fuente se arma en el componente padre; importa cambiar de proyecto y cada pasada de sincronización.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [proyectoId]);
+  }, [proyectoId, ultimaPasada]);
 
   return estado;
 }

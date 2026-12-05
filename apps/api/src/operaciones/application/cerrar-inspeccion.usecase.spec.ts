@@ -191,3 +191,24 @@ describe('CerrarInspeccionUseCase: descuento de inventario (GAF-78)', () => {
     await expect(usecase.execute({ inspeccionId: 'insp-1', actor: ACTOR })).rejects.toThrow('base de datos no disponible');
   });
 });
+
+describe('CerrarInspeccionUseCase: personal registrado en campo (requisitos 17 y 21)', () => {
+  it('sin personalIds congela el personal de campo con nombre, cargo, DNI y rol', async () => {
+    const informe: InformeInspeccionPort = { emitirParaInspeccionCerrada: jest.fn(async () => ({ id: 'doc-1', codigo: 'X' })) };
+    const { repo, usecase } = montar(informe);
+    await inspeccionAbierta(repo);
+
+    const cerrada = await usecase.execute({
+      inspeccionId: 'insp-1',
+      personalDetalle: [
+        { nombre: 'Persona Uno', cargo: 'Técnico', dni: '12345678', rol: 'OPERADOR_TECNICO' },
+        { nombre: 'Persona Dos', cargo: 'Supervisor de campo', rol: 'SUPERVISOR_CAMPO' },
+      ],
+    });
+
+    expect(cerrada.getSnapshot().personal).toEqual([
+      expect.objectContaining({ nombreCompleto: 'Persona Uno', cargo: 'Técnico', dni: '12345678', rol: 'OPERADOR_TECNICO', origen: 'CAMPO' }),
+      expect.objectContaining({ nombreCompleto: 'Persona Dos', cargo: 'Supervisor de campo', dni: null, rol: 'SUPERVISOR_CAMPO', origen: 'CAMPO' }),
+    ]);
+  });
+});

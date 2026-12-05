@@ -52,6 +52,11 @@ export interface UseEstacionesDrtParams {
    * estación elegida el plano se achica y el primer toque caería en un vacío que la suelta.
    */
   autoSeleccionar?: boolean;
+  /**
+   * Una estación cambió de clave (sin plano que se ubica en uno, renumerada si su número ya estaba ocupado): lo que
+   * se guarda aparte por clave (p. ej. el cebo propio) la sigue.
+   */
+  onClaveCambiada?: (anterior: string, nueva: string) => void;
 }
 
 /**
@@ -69,6 +74,7 @@ export function useEstacionesDrt({
   scrollRef,
   ceboVisitaRef,
   autoSeleccionar = true,
+  onClaveCambiada,
 }: UseEstacionesDrtParams) {
   const [estacionSeleccionada, setEstacionSeleccionada] = useState<string | null>(null);
   const autoSeleccionSuspendida = useRef(false);
@@ -77,6 +83,8 @@ export function useEstacionesDrt({
   const yCuerpoPaso = useRef(0);
   const ultimaActaRef = useRef(acta);
   ultimaActaRef.current = acta;
+  const onClaveCambiadaRef = useRef(onClaveCambiada);
+  onClaveCambiadaRef.current = onClaveCambiada;
 
   const metaActualizacionEstacion = useCallback(
     () => ({
@@ -355,7 +363,9 @@ export function useEstacionesDrt({
       const previa = ultimaActaRef.current.planillaEstaciones.find((e) => claveEstacion(e) === clave);
       if (previa && !previa.planoId) {
         const numero = numeroAlUbicar(previa as EstacionMapa, planoId, ultimaActaRef.current.planillaEstaciones as EstacionMapa[], servidor);
-        setEstacionSeleccionada((actual) => (actual === clave ? claveEstacion({ planoId, numero }) : actual));
+        const nueva = claveEstacion({ planoId, numero });
+        setEstacionSeleccionada((actual) => (actual === clave ? nueva : actual));
+        onClaveCambiadaRef.current?.(clave, nueva);
       }
       setActa((prev) => ({
         ...prev,

@@ -90,6 +90,18 @@ function fechaCorta(fecha: string): string {
   return mes && dia ? `${dia}/${mes}` : fecha;
 }
 
+/**
+ * Fecha (DD/MM/AAAA) de la última inspección con reposición de cebo (requisito 11), del historial que trae el mapa;
+ * `null` si no hay ninguna.
+ */
+export function ultimaReposicion(historial: readonly InspeccionRegistrada[] | undefined): string | null {
+  const repuestas = (historial ?? []).filter((i) => (i.cantidadReposicion ?? i.cantidadRepuesta ?? 0) > 0);
+  if (repuestas.length === 0) return null;
+  const ultima = repuestas.reduce((a, b) => (b.fecha > a.fecha ? b : a));
+  const [anio, mes, dia] = ultima.fecha.split('-');
+  return anio && mes && dia ? `${dia}/${mes}/${anio}` : ultima.fecha;
+}
+
 /** Las últimas `cantidad` inspecciones (de la más antigua a la más reciente) listas para mostrar con su color. */
 export function historialReciente(
   historial: readonly InspeccionRegistrada[] | undefined,

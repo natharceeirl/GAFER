@@ -15,6 +15,7 @@ const SRV_2_UUID = '22222222-2222-4222-8222-222222222222';
 const TEC_UUID = '33333333-3333-4333-8333-333333333331';
 const OTRO_TEC_UUID = '33333333-3333-4333-8333-333333333339';
 const ADM_UUID = '44444444-4444-4444-8444-444444444441';
+const VISITA_UUID = '55555555-5555-4555-8555-555555555551';
 
 describe('OperacionesController', () => {
   let controller: OperacionesController;
@@ -329,7 +330,7 @@ describe('OperacionesController', () => {
       res.forEach((item) => expect(() => ResumenServicioTecnicoSchema.parse(item)).not.toThrow());
     });
 
-    it('debe denegar con ForbiddenException a un técnico que consulta por servicioId una inspección ajena (F4)', async () => {
+    it('debe denegar con ForbiddenException a un técnico que consulta por visita una inspección ajena (F4)', async () => {
       const inspAjena = new Inspeccion({
         id: INSP_1_UUID,
         servicioId: SRV_1_UUID,
@@ -339,9 +340,49 @@ describe('OperacionesController', () => {
       });
       mockObtener.ejecutarPorServicioId.mockResolvedValue(inspAjena);
 
-      await expect(controller.consultar(SRV_1_UUID, usuarioTecnico)).rejects.toThrow(
+      await expect(controller.consultar(SRV_1_UUID, usuarioTecnico, VISITA_UUID)).rejects.toThrow(
         ForbiddenException,
       );
+    });
+
+    it('sin visita, el borrador abierto de otro técnico no bloquea: responde null y no revela la inspección ajena', async () => {
+      const inspAjena = new Inspeccion({
+        id: INSP_1_UUID,
+        servicioId: SRV_1_UUID,
+        codigoInspeccion: 'GAFER-2026-AJENA',
+        fechaEjecucion: '2026-11-03',
+        tecnicosParticipantes: [{ id: OTRO_TEC_UUID, nombre: 'Carlos Ruiz' }],
+      });
+      mockObtener.ejecutarPorServicioId.mockResolvedValue(inspAjena);
+
+      await expect(controller.consultar(SRV_1_UUID, usuarioTecnico)).resolves.toBeNull();
+      await expect(controller.consultar(SRV_1_UUID, usuarioAdmin)).resolves.toMatchObject({ id: INSP_1_UUID });
+    });
+
+    it('la consulta, el detalle y el cierre no entregan el DNI del personal al técnico; al administrador sí', async () => {
+      const conDni = () =>
+        new Inspeccion({
+          id: INSP_1_UUID,
+          servicioId: SRV_1_UUID,
+          codigoInspeccion: 'GAFER-2026-DNI',
+          fechaEjecucion: '2026-11-03',
+          tecnicosParticipantes: [{ id: TEC_UUID, nombre: 'Juan Perez' }],
+          snapshotCatalogos: { personal: [{ nombre: 'Carlos Ruiz', dni: '87654321' }] },
+        });
+      mockObtener.ejecutarPorServicioId.mockResolvedValue(conDni());
+      mockObtener.ejecutarPorId.mockResolvedValue(conDni());
+      mockCerrar.execute.mockResolvedValue(conDni());
+
+      const respuestas = [
+        await controller.consultar(SRV_1_UUID, usuarioTecnico),
+        await controller.obtenerPorId(INSP_1_UUID, usuarioTecnico),
+        await controller.cerrar(INSP_1_UUID, undefined, usuarioTecnico),
+      ];
+      for (const r of respuestas) {
+        expect(JSON.stringify(r)).not.toContain('87654321');
+        expect(JSON.stringify(r)).toContain('Carlos Ruiz');
+      }
+      expect(JSON.stringify(await controller.obtenerPorId(INSP_1_UUID, usuarioAdmin))).toContain('87654321');
     });
 
     it('debe permitir consultar por servicioId al técnico participante o al administrador (F4)', async () => {

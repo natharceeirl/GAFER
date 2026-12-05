@@ -169,6 +169,22 @@ export class CerrarInspeccionUseCase {
       }
     }
 
+    // Sin personal del catálogo, se congela el registrado en campo (nombre, cargo, DNI y rol). El controlador oculta el
+    // DNI al técnico como con el resto del snapshot.
+    if (snapshotPersonal.length === 0 && command.personalDetalle?.length) {
+      const congeladoEn = new Date().toISOString();
+      for (const integrante of command.personalDetalle) {
+        snapshotPersonal.push({
+          nombreCompleto: integrante.nombre,
+          cargo: integrante.cargo,
+          dni: integrante.dni ?? null,
+          rol: integrante.rol,
+          origen: 'CAMPO',
+          congeladoEn,
+        });
+      }
+    }
+
     const snapshotFinal = {
       insumos: snapshotInsumos,
       equipos: snapshotEquipos,

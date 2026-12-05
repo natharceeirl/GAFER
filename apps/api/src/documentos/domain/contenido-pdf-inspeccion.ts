@@ -8,7 +8,9 @@ import type {
   ControlRoedoresPdf,
   DetalleServicioPdf,
   DispositivosInsectosPdf,
-  InsumoPdf,   PersonalPdf,
+  FirmanteInterno,
+  InsumoPdf,
+  PersonalPdf,
   RegistroServicioPdf,
   TipoAnexoInsumo,
 } from './ports/pdf.ports';
@@ -126,11 +128,17 @@ export function equiposDesdeSnapshot(snapshot: Registro): string[] {
   });
 }
 
-/** Personal congelado al cierre (con su cargo); si no se congeló, los técnicos participantes de la inspección. */
+/**
+ * Personal congelado al cierre (con su cargo, y DNI y rol si se registraron en campo); si no se congeló, los técnicos
+ * participantes de la inspección.
+ */
 export function personalDesdeInspeccion(snapshot: Registro, tecnicos: ReadonlyArray<{ id?: string; nombre: string }>): PersonalPdf[] {
-  const congelado = lista(snapshot.personal).flatMap((p) => {
+  const congelado = lista(snapshot.personal).flatMap((p): PersonalPdf[] => {
     const nombre = texto(p.nombreCompleto) ?? [texto(p.nombres), texto(p.apellidos)].filter(Boolean).join(' ');
-    return nombre ? [{ nombre, cargo: texto(p.cargo) ?? 'TECNICO_OPERADOR' }] : [];
+    if (!nombre) return [];
+    const dni = texto(p.dni);
+    const rol = texto(p.rol);
+    return [{ nombre, cargo: texto(p.cargo) ?? 'TECNICO_OPERADOR', ...(dni ? { dni } : {}), ...(rol ? { rol } : {}) }];
   });
   if (congelado.length > 0) return congelado;
   return tecnicos.filter((t) => texto(t.nombre)).map((t) => ({ nombre: t.nombre.trim(), cargo: 'TECNICO_OPERADOR' }));
@@ -152,6 +160,8 @@ export function insumosDeCatalogoSinRepetir<T extends { id: string }>(porServici
 export interface ObservacionesInforme {
   observaciones: string[];
   recomendaciones: string[];
+  /** Observaciones del cliente escritas en Conformidad (requisito 15). Ausente si no hay. */
+  observacionesCliente?: string;
 }
 
 /** Operaciones de sincronización que llevan el registro completo del servicio. */
@@ -177,9 +187,35 @@ export function observacionesDesdeRegistro(accion: string | null, payload: unkno
     return { observaciones: textos(payload.observacionesCliente), recomendaciones: textos(payload.resultadosRecomendaciones) };
   }
   if (accion === 'REGISTRO_SERVICIO_CAMPO') {
-    return { observaciones: textos(payload.observaciones, payload.observacionesLibre), recomendaciones: textos(payload.recomendaciones) };
+    const delCliente = texto(payload.observacionesCliente);
+    return {
+      observaciones: textos(payload.observaciones, payload.observacionesLibre),
+      recomendaciones: textos(payload.recomendaciones),
+      ...(delCliente ? { observacionesCliente: delCliente } : {}),
+    };
   }
   return { observaciones: [], recomendaciones: [] };
+}
+
+/** Fecha-hora ISO válida; otro valor = no consta. */
+function fechaHora(valor: unknown): string | null {
+  const t = texto(valor);
+  return t && !Number.isNaN(Date.parse(t)) && /^\d{4}-\d{2}-\d{2}T/.test(t) ? t : null;
+}
+
+function lotesDe(valor: unknown): Array<{ lote: string; vencimiento: string | null }> {
+  return lista(valor).flatMap((l) => {
+    const lote = texto(l.lote);
+    return lote ? [{ lote, vencimiento: texto(l.vencimiento) }] : [];
+  });
+}
+
+function capturasDe(valor: unknown): Array<{ especie: string; cantidad: number }> {
+  return lista(valor).flatMap((c) => {
+    const especie = texto(c.especie);
+    const cantidad = conteo(c.cantidad);
+    return especie && cantidad !== null ? [{ especie, cantidad }] : [];
+  });
 }
 
 /** Un conteo registrado (entero o decimal no negativo); otro valor = no consta. */
@@ -198,7 +234,20 @@ function controlRoedoresDe(acta: Registro): ControlRoedoresPdf {
     trampasInstaladas: conteo(acta.trampasInstaladas),
     trampasActivadas: conteo(acta.trampasActivadas),
     especies: Array.isArray(acta.roedoresDetectados) ? textos(acta.roedoresDetectados) : [],
+    ...opcional('tipoCeboOtro', texto(acta.tipoCeboOtro)),
+    ...opcional('componenteActivo', texto(acta.componenteActivo)),
+    ...opcionalLista('lotes', lotesDe(acta.lotes)),
+    ...opcionalLista('capturas', capturasDe(acta.capturasPorEspecie)),
   };
+}
+
+/** `{ [clave]: valor }` solo si el valor consta: los informes anteriores no cambian de forma. */
+function opcional<K extends string, V>(clave: K, valor: V | null): Partial<Record<K, V>> {
+  return valor === null ? {} : ({ [clave]: valor } as Record<K, V>);
+}
+
+function opcionalLista<K extends string, V>(clave: K, valor: V[]): Partial<Record<K, V[]>> {
+  return valor.length === 0 ? {} : ({ [clave]: valor } as Record<K, V[]>);
 }
 
 function conUnidad(valor: unknown, unidad: string): string | null {
@@ -309,8 +358,10 @@ export function registroDesdeServicio(accion: string | null, payload: unknown): 
         nombre: texto(payload.firmanteNombre),
         cargo: texto(payload.firmanteCargo),
         responsableNoDisponible: payload.responsableNoDisponible === true,
-        motivo: null,
+        motivo: texto(payload.motivoNoDisponible),
+        ...opcional('firmadoEn', fechaHora(payload.firmaClienteEn)),
       },
+      ...opcional('areas', texto(payload.areas)),
       certificado: {
         numero: texto(payload.certificadoNumero),
         vencimiento: texto(payload.certificadoVencimiento),
@@ -331,8 +382,80 @@ export function registroDesdeServicio(accion: string | null, payload: unknown): 
         cargo: texto(firmas.clienteConformidadCargo),
         responsableNoDisponible: firmas.responsableNoDisponible === true,
         motivo: texto(firmas.motivoNoDisponible),
+        ...opcional('firmadoEn', fechaHora(firmas.firmadoEn)),
       },
+      ...opcional('areas', texto(payload.areas)),
     };
   }
   return null;
+}
+
+/** Último registro sincronizado de un tipo (acción y payload). */
+export interface RegistroSincronizado {
+  accion: string | null;
+  payload: unknown;
+}
+
+/**
+ * Un servicio DRT sincroniza el formulario de campo y el acta DRT. El informe toma lo general (método, diagnóstico,
+ * conformidad, observaciones del catálogo) del formulario de campo y el control de roedores y el área tratada del acta,
+ * para que ninguno de los dos se pierda según cuál llegó último. Con un solo registro, se usa ese.
+ */
+export function contenidoDeRegistros(
+  campo: RegistroSincronizado | null,
+  drt: RegistroSincronizado | null,
+): { observaciones: ObservacionesInforme; registro: RegistroServicioPdf | null } {
+  const deCampo = campo ? registroDesdeServicio(campo.accion, campo.payload) : null;
+  const deDrt = drt ? registroDesdeServicio(drt.accion, drt.payload) : null;
+  if (!deCampo || !deDrt || !campo) {
+    const unico = deCampo ? campo : deDrt ? drt : null;
+    return {
+      observaciones: unico ? observacionesDesdeRegistro(unico.accion, unico.payload) : { observaciones: [], recomendaciones: [] },
+      registro: deCampo ?? deDrt,
+    };
+  }
+  const observaciones = observacionesDesdeRegistro(campo.accion, campo.payload);
+  const delClienteActa = esRegistro(drt?.payload) ? texto(drt.payload.observacionesCliente) : null;
+  const observacionesCliente = observaciones.observacionesCliente ?? delClienteActa;
+  const firmadoEn = deCampo.conformidad.firmadoEn ?? deDrt.conformidad.firmadoEn;
+  const areas = deCampo.areas ?? deDrt.areas;
+  return {
+    observaciones: { ...observaciones, ...opcional('observacionesCliente', observacionesCliente ?? null) },
+    registro: {
+      ...deCampo,
+      areaTratadaM2: deDrt.areaTratadaM2,
+      controlRoedores: deDrt.controlRoedores,
+      conformidad: {
+        ...deCampo.conformidad,
+        motivo: deCampo.conformidad.motivo ?? deDrt.conformidad.motivo,
+        ...opcional('firmadoEn', firmadoEn ?? null),
+      },
+      ...opcional('areas', areas ?? null),
+    },
+  };
+}
+
+function esCargoSupervisorCampo(cargo: string | null): boolean {
+  return (cargo ?? '').toLowerCase().startsWith('supervisor');
+}
+
+/**
+ * Técnico encargado y supervisor de campo con su firma, del registro del formulario de campo (requisito 18). El nombre
+ * sale del personal registrado: el primer integrante con cargo Técnico (o el primero) y el primero con cargo Supervisor.
+ */
+export function firmantesInternosDesdeRegistro(
+  accion: string | null,
+  payload: unknown,
+): { tecnico: FirmanteInterno | null; supervisor: FirmanteInterno | null } {
+  if (accion !== 'REGISTRO_SERVICIO_CAMPO' || !esRegistro(payload)) return { tecnico: null, supervisor: null };
+  const detalle = lista(payload.personalDetalle).map((p) => ({ nombre: texto(p.nombre), cargo: texto(p.cargo) }));
+  const integrantes = detalle.length > 0 ? detalle : textos(payload.personal).map((nombre) => ({ nombre, cargo: null }));
+  const tecnico = integrantes.find((i) => i.cargo === 'Técnico') ?? integrantes.find((i) => !esCargoSupervisorCampo(i.cargo)) ?? integrantes[0];
+  const supervisor = integrantes.find((i) => esCargoSupervisorCampo(i.cargo));
+  const firmaTecnico = texto(payload.firmaTecnico);
+  const firmaSupervisor = texto(payload.firmaSupervisor);
+  return {
+    tecnico: firmaTecnico || tecnico ? { firma: firmaTecnico, nombre: tecnico?.nombre ?? null, cargo: tecnico?.cargo ?? null } : null,
+    supervisor: firmaSupervisor || supervisor ? { firma: firmaSupervisor, nombre: supervisor?.nombre ?? null, cargo: supervisor?.cargo ?? null } : null,
+  };
 }

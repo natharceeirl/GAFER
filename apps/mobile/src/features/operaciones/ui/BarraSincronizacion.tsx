@@ -1,11 +1,12 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
 import { Icono, type NombreIcono } from '../../../shared/ui';
 import { resumirSincronizacion } from '../model/estado-sincronizacion';
 import { useSincronizacionStore } from '../model/use-sincronizacion-store';
 import { useBorradorStore } from '../model/use-borrador-store';
+import { useAuthStore } from '../../auth/model/use-auth-store';
 
 const COLOR_ICONO = { ok: TOKENS.hoja, espera: TOKENS.amarilloRelleno, error: TOKENS.rojoInk } as const;
 const ICONO_TONO: Record<keyof typeof COLOR_ICONO, NombreIcono> = {
@@ -26,11 +27,17 @@ export function BarraSincronizacion({ style }: { style?: ViewStyle }) {
   const planosPendientes = useSincronizacionStore((s) => s.planosPendientes);
   const planosConError = useSincronizacionStore((s) => s.planosConError);
   const refrescarPlanos = useSincronizacionStore((s) => s.refrescarPlanos);
+  const operacionesFallidas = useSincronizacionStore((s) => s.operacionesFallidas);
+  const refrescarFallidas = useSincronizacionStore((s) => s.refrescarFallidas);
+  const reintentarFallidas = useSincronizacionStore((s) => s.reintentarFallidas);
+  const token = useAuthStore((s) => s.token);
+  const usuarioId = useAuthStore((s) => s.usuario?.id);
 
-  // Al abrir la app ya puede haber planos guardados sin subir (de una sesión anterior).
+  // Al abrir la app ya puede haber planos sin subir o datos apartados (de una sesión anterior).
   useEffect(() => {
     refrescarPlanos().catch(() => undefined);
-  }, [refrescarPlanos]);
+    refrescarFallidas().catch(() => undefined);
+  }, [refrescarPlanos, refrescarFallidas]);
 
   const resumen = resumirSincronizacion({
     sincronizando,
@@ -39,7 +46,9 @@ export function BarraSincronizacion({ style }: { style?: ViewStyle }) {
     colaEnvioPendiente,
     planosPendientes,
     planosConError,
+    operacionesFallidas,
   });
+  const puedeReintentar = operacionesFallidas > 0 && !sincronizando && Boolean(token);
 
   return (
     <View
@@ -53,6 +62,20 @@ export function BarraSincronizacion({ style }: { style?: ViewStyle }) {
       <Text style={styles.texto} numberOfLines={2}>
         {resumen.texto}
       </Text>
+      {puedeReintentar && token ? (
+        <Pressable
+          testID="boton-reintentar-envio"
+          accessibilityRole="button"
+          accessibilityLabel="Reintentar el envío de los datos guardados"
+          hitSlop={8}
+          style={styles.boton}
+          onPress={() => {
+            reintentarFallidas({ token, ...(usuarioId ? { usuarioId } : {}) }).catch(() => undefined);
+          }}
+        >
+          <Text style={styles.textoBoton}>Reintentar</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -66,6 +89,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: TOKENS.esp.lg,
     paddingVertical: TOKENS.esp.sm,
     minHeight: 36,
+  },
+  boton: {
+    minHeight: 32,
+    justifyContent: 'center',
+    paddingHorizontal: TOKENS.esp.sm,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: TOKENS.marcaInk,
+  },
+  textoBoton: {
+    color: TOKENS.marcaInk,
+    fontSize: TOKENS.fs.etiqueta,
+    ...fuente('700'),
   },
   texto: {
     flex: 1,

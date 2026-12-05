@@ -15,7 +15,9 @@ import {
   traducirAlMapa,
   UbicacionSyncPlano,
 } from '../domain/traduccion-sync';
+import { ubicacionesResueltas } from './leer-imagen-plano.usecase';
 import { RegistrarVisitaMapaUseCase } from './registrar-visita-mapa.usecase';
+import { fechaHoyLima } from '../../shared/fecha-hoy';
 
 export const GENERAR_ID_ESTACION = Symbol('GENERAR_ID_ESTACION');
 
@@ -68,7 +70,8 @@ export class ProyectarSyncEnMapaUseCase {
     let visitaId: string | null = null;
     const actualizados: string[] = [];
     try {
-      let contexto = await this.sync.contextoDeInspeccion(inspeccionId);
+      const fechaCampo = fechaDeCampo(operaciones);
+      let contexto = await this.sync.contextoDeInspeccion(inspeccionId, fechaCampo);
       if (!contexto) return pendiente(null, [], [`La inspección ${inspeccionId} no existe`]);
       visitaId = contexto.visitaId;
 
@@ -92,14 +95,17 @@ export class ProyectarSyncEnMapaUseCase {
       const traduccion = traducirAlMapa(estaciones, planos, this.nuevoId);
       if (traduccion.tipo === 'PENDIENTE') return pendiente(visita, [], traduccion.motivos);
 
+      const avisos: string[] = [];
       for (const grupo of traduccion.porPlano) {
         const datos = RegistrarVisitaMapaSchema.safeParse({ estaciones: grupo.estaciones });
         if (!datos.success) return pendiente(visita, actualizados, datos.error.issues.map((i) => i.message));
         await this.registrar.ejecutar(grupo.planoId, visita, datos.data, permiso.actor);
-        await this.guardarUbicacionesEnImagen(grupo.planoId, grupo.ubicacionesEnImagen);
+        const aviso = await this.guardarUbicacionesEnImagen(grupo.planoId, grupo.ubicacionesEnImagen);
+        if (aviso) avisos.push(aviso);
         actualizados.push(grupo.planoId);
       }
-      return { estado: 'ACTUALIZADO', visitaId: visita, planos: actualizados, motivos: [] };
+      // El mapa de la visita quedó registrado; si las ubicaciones sobre la imagen no, el motivo queda a la vista.
+      return { estado: 'ACTUALIZADO', visitaId: visita, planos: actualizados, motivos: avisos };
     } catch (error) {
       if (esErrorEsperado(error)) return pendiente(visitaId, actualizados, [(error as Error).message]);
       this.logger.error(`No se pudo llevar al mapa la inspección ${inspeccionId}`, error as Error);
@@ -139,17 +145,30 @@ export class ProyectarSyncEnMapaUseCase {
     return { actor: { id: ultimo, cargo: cargos.get(ultimo)! } };
   }
 
-  private async guardarUbicacionesEnImagen(planoId: string, ubicaciones?: readonly UbicacionSyncPlano[]): Promise<void> {
-    if (!this.imagenes || !ubicaciones?.length) return;
+  /** Devuelve el motivo si las ubicaciones no se pudieron guardar (el mapa de la visita ya quedó registrado). */
+  private async guardarUbicacionesEnImagen(planoId: string, ubicaciones?: readonly UbicacionSyncPlano[]): Promise<string | null> {
+    if (!this.imagenes || !ubicaciones?.length) return null;
     try {
-      if ((await this.imagenes.versiones(planoId)).length === 0) return;
+      if ((await this.imagenes.versiones(planoId)).length === 0) return null;
       for (const u of ubicaciones) {
         await this.imagenes.ubicarEnVigente(planoId, u.estacionId, u.posicion);
       }
+      return null;
     } catch (error) {
-      if (error instanceof ConflictoMapaError) return;
-      this.logger.warn(`No se pudieron guardar las ubicaciones sobre la imagen del plano ${planoId}: ${(error as Error).message}`);
+      if (error instanceof ConflictoMapaError) return null;
+      const detalle = (error as Error).message;
+      this.logger.warn(`No se pudieron guardar las ubicaciones sobre la imagen del plano ${planoId}: ${detalle}`);
+      return `El mapa de la visita se registró, pero las ubicaciones sobre la imagen del plano ${planoId} no se guardaron: ${detalle}`;
     }
+  }
+
+  /** Ubicaciones vigentes sobre la imagen actual del plano (vacío si no tiene imagen). */
+  private async ubicacionesVigentes(planoId: string): Promise<UbicacionSyncPlano[]> {
+    if (!this.imagenes) return [];
+    const versiones = await this.imagenes.versiones(planoId);
+    if (versiones.length === 0) return [];
+    const vigente = versiones[versiones.length - 1].version;
+    return (await ubicacionesResueltas(this.imagenes, planoId, versiones, vigente)).map((u) => ({ estacionId: u.estacionId, posicion: u.posicion }));
   }
 
   /**
@@ -160,9 +179,10 @@ export class ProyectarSyncEnMapaUseCase {
   private async atencionEnSede(operaciones: readonly OperacionEstacionConActor[]): Promise<AtencionEnSede> {
     const deEstacion = operaciones.filter((op) => (TIPOS_OPERACION_ESTACION as readonly string[]).includes(op.tipo));
     const actorId = deEstacion[deEstacion.length - 1]?.actorId ?? null;
-    if (!actorId) return { titularId: null, actorId: null };
+    const fecha = fechaDeCampo(operaciones);
+    if (!actorId) return { titularId: null, actorId: null, ...(fecha ? { fecha } : {}) };
     const cargos = await this.sync.cargosDePersonal([actorId]);
-    return { titularId: cargos.get(actorId) === 'TECNICO_OPERADOR' ? actorId : null, actorId };
+    return { titularId: cargos.get(actorId) === 'TECNICO_OPERADOR' ? actorId : null, actorId, ...(fecha ? { fecha } : {}) };
   }
 
   private async planosParaSync(proyectoId: string, visitaId: string): Promise<PlanoParaSync[]> {
@@ -175,6 +195,7 @@ export class ProyectarSyncEnMapaUseCase {
           nombre: plano.nombre,
           previo: historial.length > 0 ? estadoDelMapa(historial, historial.length - 1) : [],
           registradas: await this.sync.estacionesDelPlano(plano.id),
+          ubicacionesImagen: await this.ubicacionesVigentes(plano.id),
         };
       }),
     );
@@ -192,3 +213,16 @@ const esErrorEsperado = (error: unknown) =>
   error instanceof ReglaMapaError ||
   error instanceof PermisoMapaError ||
   error instanceof ConflictoMapaError || error instanceof LimiteMapaExcedidoError || error instanceof HttpException;
+
+/**
+ * Día (AAAA-MM-DD, Lima) en que se trabajó en el campo: el de la operación de estación más temprana según la marca
+ * del dispositivo (`clienteTimestamp`). Sin marcas válidas, undefined (se usa la fecha de la inspección).
+ */
+export function fechaDeCampo(operaciones: readonly OperacionEstacionSync[]): string | undefined {
+  const marcas = operaciones
+    .filter((op) => (TIPOS_OPERACION_ESTACION as readonly string[]).includes(op.tipo))
+    .map((op) => Date.parse(String(op.payload?.clienteTimestamp ?? '')))
+    .filter((t) => Number.isFinite(t));
+  if (marcas.length === 0) return undefined;
+  return fechaHoyLima(new Date(Math.min(...marcas)));
+}

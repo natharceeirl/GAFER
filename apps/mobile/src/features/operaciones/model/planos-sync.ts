@@ -42,7 +42,7 @@ export async function sincronizarPlanosLocales(deps: {
   token?: string;
 }): Promise<ResultadoSyncPlanos> {
   const resultado: ResultadoSyncPlanos = { listos: [], fallidos: [], sinConexion: false };
-  const pendientes = await deps.repo.listarPendientes();
+  const pendientes = await deps.repo.listarParaReintentar();
 
   for (const plano of pendientes) {
     try {
@@ -72,11 +72,7 @@ async function procesarPlano(
   deps: { repo: PlanosLocalesRepository; fs: FilesystemPort; api: ClientePlanos; token?: string },
 ): Promise<void> {
   if (plano.estado === 'PENDIENTE_CREAR') {
-    await deps.api.crearPlano(
-      plano.proyectoId,
-      { id: plano.id, nombre: plano.nombre, puntos: [], cerrado: true },
-      deps.token,
-    );
+    await crearEnServidor(plano, deps);
     await deps.repo.marcarCreado(plano.id);
   }
 
@@ -101,4 +97,34 @@ async function procesarPlano(
 
   await deps.api.confirmarImagenPlano(plano.id, clave, deps.token);
   await deps.repo.marcarListo(plano.id);
+}
+
+/** Intentos de nombre con sufijo ("Almacén (2)", "Almacén (3)", ...) ante un nombre ya usado en el proyecto. */
+const MAX_SUFIJOS_NOMBRE = 9;
+
+const esNombreRepetido = (error: unknown) =>
+  error instanceof ApiError && error.statusCode === 409 && /nombre en el proyecto/i.test(error.message);
+const esMismoPlanoConOtroNombre = (error: unknown) =>
+  error instanceof ApiError && error.statusCode === 409 && /mismo identificador|ese identificador y otro nombre/i.test(error.message);
+
+/**
+ * Crea el plano en el servidor. Un 409 por nombre repetido reintenta con un sufijo (y lo guarda); un 409 porque el
+ * mismo plano (mismo id, mismo proyecto) ya existe con otro nombre lo adopta: ya está creado.
+ */
+async function crearEnServidor(
+  plano: PlanoLocal,
+  deps: { repo: PlanosLocalesRepository; api: ClientePlanos; token?: string },
+): Promise<void> {
+  const base = plano.nombre;
+  for (let intento = 1; intento <= MAX_SUFIJOS_NOMBRE; intento++) {
+    const nombre = intento === 1 ? base : `${base.slice(0, 100 - ` (${intento})`.length)} (${intento})`;
+    try {
+      await deps.api.crearPlano(plano.proyectoId, { id: plano.id, nombre, puntos: [], cerrado: true }, deps.token);
+      if (nombre !== plano.nombre) await deps.repo.renombrar(plano.id, nombre);
+      return;
+    } catch (error) {
+      if (esMismoPlanoConOtroNombre(error)) return;
+      if (!esNombreRepetido(error) || intento === MAX_SUFIJOS_NOMBRE) throw error;
+    }
+  }
 }

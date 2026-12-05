@@ -1,5 +1,5 @@
 import { MENSAJE_SESION_VENCIDA } from '../../../shared/api/api-client';
-import { MENSAJE_CIERRE_DENEGADO, type ResultadoSincronizacionServicio } from './sincronizador';
+import { MENSAJE_CIERRE_DENEGADO, MENSAJE_SIN_PERMISO, type ResultadoSincronizacionServicio } from './sincronizador';
 
 export type TonoSincronizacion = 'ok' | 'espera' | 'error';
 
@@ -29,6 +29,8 @@ export function resumirSincronizacion(entrada: {
   planosPendientes?: number;
   /** Planos que el servidor rechazó (ERROR_DEFINITIVO). */
   planosConError?: number;
+  /** Operaciones apartadas (FAILED): rechazadas por el servidor o sin permiso; esperan "Reintentar". */
+  operacionesFallidas?: number;
 }): ResumenSincronizacion {
   if (entrada.sincronizando) return { tono: 'espera', texto: 'Enviando datos al servidor…' };
 
@@ -38,12 +40,20 @@ export function resumirSincronizacion(entrada: {
     return { tono: 'error', texto: MENSAJE_SESION_VENCIDA };
   }
   const rechazados = resultados.filter(
-    (r) => r.estado === 'CIERRE_DENEGADO' || r.estado === 'INSPECCION_CERRADA',
+    (r) => r.estado === 'CIERRE_DENEGADO' || r.estado === 'INSPECCION_CERRADA' || r.estado === 'SIN_PERMISO',
   ).length;
   if (rechazados > 0) {
     return {
       tono: 'error',
       texto: `El servidor no aceptó ${plural(rechazados, 'servicio', 'servicios')}. Revise el aviso en la agenda.`,
+    };
+  }
+
+  const operacionesFallidas = entrada.operacionesFallidas ?? 0;
+  if (operacionesFallidas > 0) {
+    return {
+      tono: 'error',
+      texto: `${plural(operacionesFallidas, 'dato no se pudo enviar y sigue guardado', 'datos no se pudieron enviar y siguen guardados')} en el teléfono. Toque "Reintentar".`,
     };
   }
 
@@ -107,6 +117,8 @@ export function describirSincronizacion(r: ResultadoSincronizacionServicio | und
         : { tono: 'ok', texto: 'Servicio cerrado y enviado a revisión.' };
     case 'CIERRE_DENEGADO':
       return { tono: 'error', texto: r.error ?? MENSAJE_CIERRE_DENEGADO };
+    case 'SIN_PERMISO':
+      return { tono: 'error', texto: r.error ?? MENSAJE_SIN_PERMISO };
     case 'SESION_VENCIDA':
       return { tono: 'error', texto: MENSAJE_SESION_VENCIDA };
     case 'ERROR':

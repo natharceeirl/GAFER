@@ -22,6 +22,7 @@ import {
   estacionRevisada,
   historialReciente,
   siguientePendiente,
+  ultimaReposicion,
 } from '../../../model/recorrido-estaciones';
 import type { AccionesEstacion, CeboVisitaEnTarjeta } from '../EstacionCard';
 import { OPCIONES_CEBO } from '../pasos/constantes';
@@ -54,6 +55,8 @@ export interface MapaRecorridoDeps {
     seleccionar?: boolean;
   }) => void;
   onVincular: (planoId: string, estaciones: readonly EstacionServidor[]) => void;
+  /** Plano rechazado por el servidor: lo renombra y vuelve a la cola. */
+  onReintentarPlano?: (planoId: string, nombre: string) => Promise<void>;
 }
 
 export interface RecorridoEstacionesProps {
@@ -113,7 +116,13 @@ interface EstadoPrevio {
  * `previo`: la estación antes de la acción (lo que restaura Deshacer). `posterior`: la foto completa de después de la
  * acción, tomada al deshacerla (lo que vuelve a aplicar Rehacer).
  */
-type Deshacer = { accion: 'crear' | 'mover' | 'tipo' | 'retirar'; previo: EstadoPrevio; posterior?: EstadoPrevio };
+type Deshacer = {
+  accion: 'crear' | 'mover' | 'tipo' | 'retirar';
+  previo: EstadoPrevio;
+  posterior?: EstadoPrevio;
+  /** Solo 'tipo': el chip de tipo elegido antes y después del cambio, para que el chip siga a Deshacer y Rehacer. */
+  chip?: { antes: TipoDispositivoElegible; despues: TipoDispositivoElegible };
+};
 
 const MISMO_PUNTO = 1e-6;
 const mismoPunto = (a: PuntoNormalizado | undefined, b: PuntoNormalizado | undefined) =>
@@ -385,15 +394,16 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   /** Editar: el chip de tipo fija el de las próximas estaciones y corrige el de la activa (si no está bloqueada). */
   const elegirTipoNuevo = useCallback(
     (tipo: TipoDispositivoElegible) => {
-      setTipoNuevo(tipo);
       const v = vivo.current;
+      const chipAntes = v.tipoNuevo;
+      setTipoNuevo(tipo);
       const activa = v.estActiva;
       if (v.modo !== 'editar' || v.bloqueada || !activa) return;
       const clave = claveEstacion(activa);
       const previo = activa.planoId ? estadoPrevio(activa.planoId, activa.numero) : null;
       v.accionesEstacion.cambiarTipoDispositivo(clave, tipo);
       const deshacible = Boolean(previo && previo.tipoDispositivo && previo.tipoDispositivo !== tipo);
-      if (previo && deshacible) apilarDeshacer({ accion: 'tipo', previo });
+      if (previo && deshacible) apilarDeshacer({ accion: 'tipo', previo, chip: { antes: chipAntes, despues: tipo } });
       mostrarAviso(`Estación ${activa.numero} cambiada a ${LEYENDA_TIPO_DISPOSITIVO[tipo].texto}`, false);
     },
     [apilarDeshacer, estadoPrevio, mostrarAviso],
@@ -475,6 +485,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     } else if (d.accion === 'tipo') {
       if (!viva || !previo.tipoDispositivo) return;
       v.accionesEstacion.cambiarTipoDispositivo(previo.clave, previo.tipoDispositivo);
+      if (d.chip) setTipoNuevo(d.chip.antes);
       mostrarAviso(`Estación ${previo.numero} vuelve a ${LEYENDA_TIPO_DISPOSITIVO[previo.tipoDispositivo].texto}`, false);
       hecho();
     } else if (actual?.retirada) {
@@ -521,6 +532,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     } else if (r.accion === 'tipo') {
       if (!viva || ahora.tipoDispositivo !== previo.tipoDispositivo || !posterior.tipoDispositivo) return;
       v.accionesEstacion.cambiarTipoDispositivo(previo.clave, posterior.tipoDispositivo);
+      if (r.chip) setTipoNuevo(r.chip.despues);
       mostrarAviso(`Estación ${previo.numero} cambiada a ${LEYENDA_TIPO_DISPOSITIVO[posterior.tipoDispositivo].texto}`, false);
     } else {
       if (!viva) return;
@@ -645,10 +657,9 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
 
   // El historial sale de las estaciones del plano de la estación (plano + número), no del plano que se esté mirando.
   const servidorDeActiva = estActiva?.planoId ? mapa?.datos[estActiva.planoId]?.estaciones : undefined;
-  const historial = useMemo(
-    () => historialReciente(estActiva ? servidorDeActiva?.find((s) => s.numero === estActiva.numero)?.historial : undefined),
-    [estActiva, servidorDeActiva],
-  );
+  const historialServidor = estActiva ? servidorDeActiva?.find((s) => s.numero === estActiva.numero)?.historial : undefined;
+  const historial = useMemo(() => historialReciente(historialServidor), [historialServidor]);
+  const fechaUltimaReposicion = useMemo(() => ultimaReposicion(historialServidor), [historialServidor]);
 
   const sinUbicarEnPlano = Boolean(
     vista === 'plano' && estActiva && (!estActiva.planoId || estActiva.planoId === planoId) && sinUbicar.includes(estActiva.numero),
@@ -691,6 +702,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         onMoverEstacion={moverEstacion}
         onPulsacionLarga={pedirRetirar}
         onDeshacer={deshacer}
+        onReintentarPlano={mapa?.onReintentarPlano}
       />
     ) : (
       <ListaRecorrido
@@ -739,6 +751,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       acciones={accionesEstacion}
       ceboVisita={ceboEnPanel}
       historial={historial}
+      ultimaReposicion={fechaUltimaReposicion}
       sinUbicarEnPlano={sinUbicarEnPlano}
       pendientes={pendientes}
       pendientesOtros={pendientesOtros}

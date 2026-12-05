@@ -24,6 +24,8 @@ export const TipoCeboDrtSchema = z.enum([
   'PASTA',
   'LIQUIDO',
   'NINGUNO',
+  /** Otra formulación: se describe en `tipoCeboOtro`. */
+  'OTRO',
 ]);
 export type TipoCeboDrt = z.infer<typeof TipoCeboDrtSchema>;
 
@@ -100,6 +102,8 @@ export const FirmaConformidadDrtSchema = z
     firmaRutaLocalRelativa: z.string().min(1).optional(),
     responsableNoDisponible: z.boolean().optional().default(false),
     motivoNoDisponible: z.string().optional(),
+    /** Fecha y hora en que firmó el cliente (requisito 18). Opcional: los teléfonos anteriores no la envían. */
+    firmadoEn: z.string().datetime({ offset: true }).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.responsableNoDisponible) {
@@ -134,6 +138,20 @@ export const FirmaConformidadDrtSchema = z
   });
 export type FirmaConformidadDrt = z.infer<typeof FirmaConformidadDrtSchema>;
 
+/** Lote del cebo de la visita con su vencimiento. El acta real admite hasta dos. */
+export const LoteCeboDrtSchema = z.object({
+  lote: z.string().trim().min(1, 'Indique el número de lote'),
+  vencimiento: FechaSchema.optional(),
+});
+export type LoteCeboDrt = z.infer<typeof LoteCeboDrtSchema>;
+
+/** Roedores capturados de una especie (requisito 10). */
+export const CapturaEspecieDrtSchema = z.object({
+  especie: EspecieRoedorDrtSchema,
+  cantidad: z.number().int().nonnegative(),
+});
+export type CapturaEspecieDrt = z.infer<typeof CapturaEspecieDrtSchema>;
+
 const ActaServicioDrtBase = z.object({
   // 1. Datos Generales
   servicioId: z.string().uuid(),
@@ -144,12 +162,20 @@ const ActaServicioDrtBase = z.object({
   horaInicio: HoraSchema,
   horaTermino: HoraSchema,
   primeraVisita: z.boolean().optional(),
+  /** Áreas atendidas en la visita (texto libre de la cabecera). */
+  areas: z.string().trim().optional(),
 
   // 2. Actividad
   actividad: ActividadDrtSchema,
 
   // 3. Cebos Químicos
   tipoCebo: TipoCeboDrtSchema,
+  /** Descripción del cebo cuando `tipoCebo` es OTRO. */
+  tipoCeboOtro: z.string().trim().optional(),
+  /** Componente (principio) activo del cebo. */
+  componenteActivo: z.string().trim().optional(),
+  /** Lotes del cebo de la visita con su vencimiento (máximo 2). Ausente en actas anteriores. */
+  lotes: z.array(LoteCeboDrtSchema).max(2, 'El acta admite hasta 2 lotes de cebo').optional(),
   cebosInstalados: z.number().int().nonnegative(),
   cebosConsumidos: z.number().int().nonnegative(),
   cebosRepuestos: z.number().int().nonnegative(),
@@ -161,6 +187,8 @@ const ActaServicioDrtBase = z.object({
 
   // 5. Especies de Roedores
   roedoresDetectados: z.array(EspecieRoedorDrtSchema).default([]),
+  /** Cantidad capturada por especie. Complementa `roedoresDetectados`; ausente en actas anteriores. */
+  capturasPorEspecie: z.array(CapturaEspecieDrtSchema).optional(),
 
   // 6. Diagnóstico y Observaciones
   resultadosRecomendaciones: z.string().default(''),
@@ -196,6 +224,13 @@ export const ActaServicioDrtSchema = ActaServicioDrtBase.superRefine((acta, ctx)
   if (acta.trampasActivadas > acta.trampasInstaladas) {
     ctx.addIssue({ code: 'custom', path: ['trampasActivadas'], message: 'Las trampas activadas no pueden superar las instaladas' });
   }
+  const especies = new Set<string>();
+  (acta.capturasPorEspecie ?? []).forEach((c, i) => {
+    if (especies.has(c.especie)) {
+      ctx.addIssue({ code: 'custom', path: ['capturasPorEspecie', i, 'especie'], message: 'La especie está repetida' });
+    }
+    especies.add(c.especie);
+  });
   // La numeración es por plano: la identidad de una estación es (planoId, número).
   const vistos = new Set<string>();
   acta.planillaEstaciones.forEach((est, i) => {

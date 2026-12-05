@@ -47,6 +47,7 @@ import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
 import { log } from '../../../shared/log';
 import { ErrorBoundary } from '../../../shared/ui/ErrorBoundary';
+import { usePrecargaPlanos } from '../../operaciones/model/precarga-planos';
 
 /** Tope visual para contadores: evita que un número enorme desborde chips y pestañas. */
 function formatearConteo(n: number): string {
@@ -153,6 +154,9 @@ export const AgendaScreen: React.FC = () => {
   useEffect(() => {
     recargarAgendaYSedes();
   }, [recargarAgendaYSedes]);
+
+  // Mapa Murino sin señal: los planos (lista, imagen y último mapa) de los proyectos de la agenda quedan en el teléfono.
+  usePrecargaPlanos(items.map((i) => i.proyectoId), token);
 
   // GAF-115: saber qué servicios ya se cerraron en este celular (en cola o ya enviados).
   useEffect(() => {
