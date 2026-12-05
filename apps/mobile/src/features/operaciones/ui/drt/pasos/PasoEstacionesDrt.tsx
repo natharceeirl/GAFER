@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import type { ItemEstacionPlanilla } from '@gafer/contracts';
-import { ChipGroup } from '../../../../../shared/ui';
+import { ChipGroup, Icono, estiloFilaIcono } from '../../../../../shared/ui';
+import { TOKENS } from '../../../../../shared/theme/tokens';
 import { AccionesEstacion, EstacionCard, PlanoOpcion } from '../EstacionCard';
 import { TableroEstaciones } from '../TableroEstaciones';
 import { MapaPlanoPanel, type MapaPlanoPanelProps } from '../MapaPlanoPanel';
@@ -245,9 +246,12 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
         style={[styles.botonAgregarEstacionGrande, bloqueada && styles.controlBloqueado]}
         onPress={() => onAgregarEstaciones(cantidadAgregar)}
       >
-        <Text style={styles.textoBotonAgregarGrande}>
-          ＋ Agregar {cantidadAgregar === 1 ? '1 estación' : `${cantidadAgregar} estaciones`}
-        </Text>
+        <View style={estiloFilaIcono}>
+          <Icono nombre="mas" color={TOKENS.marcaInk} />
+          <Text style={styles.textoBotonAgregarGrande}>
+            Agregar {cantidadAgregar === 1 ? '1 estación' : `${cantidadAgregar} estaciones`}
+          </Text>
+        </View>
       </TouchableOpacity>
       {estaciones.length > 0 && onCopiarCeboATodas ? (
         <View>

@@ -461,7 +461,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       textoVacio={
         vista === 'plano'
           ? 'Aún no hay estaciones. Pase a «Editar plano» y toque el plano para crear la primera.'
-          : 'Aún no hay estaciones. Toque «＋ Agregar estación» para crear la primera.'
+          : 'Aún no hay estaciones. Toque «Agregar estación» para crear la primera.'
       }
       onSeleccionar={seleccionar}
       onRegistrarEstado={registrarEstado}

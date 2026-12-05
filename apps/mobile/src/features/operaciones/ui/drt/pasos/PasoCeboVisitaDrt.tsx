@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { TipoCeboDrtSchema, type TipoCeboDrt } from '@gafer/contracts';
-import { SelectorFecha } from '../../../../../shared/ui';
+import { Icono, SelectorFecha, estiloFilaIcono } from '../../../../../shared/ui';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import { fuente } from '../../../../../shared/theme/tipografia';
 import type { CeboVisita } from '../../../model/drt-visita';
@@ -121,7 +121,10 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({ cebo, bloq
           style={[local.botonSecundario, bloqueada && styles.controlBloqueado]}
           onPress={() => onCambiar({ segundoLote: true })}
         >
-          <Text style={local.textoBotonSecundario}>＋ Agregar segundo lote</Text>
+          <View style={estiloFilaIcono}>
+            <Icono nombre="mas" color={TOKENS.info} />
+            <Text style={local.textoBotonSecundario}>Agregar segundo lote</Text>
+          </View>
         </TouchableOpacity>
       )}
     </View>

@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { TOKENS } from '../theme/tokens';
 import { fuente } from '../theme/tipografia';
+import { Icono, estiloFilaIcono } from './Icono';
 import { log } from '../log';
 
 /** Alto táctil de los botones de recuperación: cómodo con guantes (≥ 56 dp). */
@@ -56,6 +57,9 @@ export class ErrorBoundary extends React.Component<Props, Estado> {
     }
     return (
       <View style={styles.contenedor} testID="error-boundary">
+        <View style={styles.iconoAviso}>
+          <Icono nombre="advertencia" tamano="lg" color={TOKENS.marcaInk} />
+        </View>
         <Text style={styles.titulo} accessibilityRole="header">
           {MENSAJE_RECUPERACION}
         </Text>
@@ -66,7 +70,10 @@ export class ErrorBoundary extends React.Component<Props, Estado> {
           accessibilityRole="button"
           accessibilityLabel="Volver a intentar"
         >
-          <Text style={styles.textoPrimario}>Volver a intentar</Text>
+          <View style={estiloFilaIcono}>
+            <Icono nombre="reintentar" color={TOKENS.marcaBorde} />
+            <Text style={styles.textoPrimario}>Volver a intentar</Text>
+          </View>
         </TouchableOpacity>
         <TouchableOpacity
           testID="error-boundary-inicio"
@@ -75,7 +82,10 @@ export class ErrorBoundary extends React.Component<Props, Estado> {
           accessibilityRole="button"
           accessibilityLabel="Ir al inicio"
         >
-          <Text style={styles.textoSecundario}>Ir al inicio</Text>
+          <View style={estiloFilaIcono}>
+            <Icono nombre="inicio" color={TOKENS.marcaInk} />
+            <Text style={styles.textoSecundario}>Ir al inicio</Text>
+          </View>
         </TouchableOpacity>
       </View>
     );
@@ -91,6 +101,7 @@ const styles = StyleSheet.create({
     padding: 24,
     gap: 16,
   },
+  iconoAviso: { alignItems: 'center' },
   titulo: {
     fontSize: 22,
     ...fuente('800'),

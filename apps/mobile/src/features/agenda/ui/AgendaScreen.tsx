@@ -755,6 +755,7 @@ export const AgendaScreen: React.FC = () => {
           accessibilityRole="button"
           accessibilityLabel="Cerrar sesión"
         >
+          <Icono nombre="salir" color={TOKENS.marcaInk} />
           <Text style={styles.textoSalir}>Salir</Text>
         </TouchableOpacity>
       </View>
@@ -1211,6 +1212,8 @@ const styles = StyleSheet.create({
     minWidth: TOKENS.toque,
     minHeight: TOKENS.toque,
     paddingHorizontal: 16,
+    flexDirection: 'row',
+    gap: 6,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: TOKENS.radiusSm,

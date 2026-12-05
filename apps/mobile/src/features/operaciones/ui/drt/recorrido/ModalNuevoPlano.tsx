@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import { fuente } from '../../../../../shared/theme/tipografia';
+import { Icono, estiloFilaIcono } from '../../../../../shared/ui';
 import type { OrigenImagenPlano } from '../../../model/captura-plano';
 import { ALTO_PRINCIPAL, ALTO_TOQUE, TEXTO_CAMPO } from './PanelEstacion';
 
@@ -55,7 +56,10 @@ export const ModalNuevoPlano: React.FC<ModalNuevoPlanoProps> = ({ visible, onCre
               accessibilityLabel="Tomar la foto del plano con la cámara"
               style={[estilos.boton, inactivo ? estilos.inactivo : null]}
             >
-              <Text style={estilos.botonTexto}>Cámara</Text>
+              <View style={estiloFilaIcono}>
+                <Icono nombre="camara" color={TOKENS.marcaInk} />
+                <Text style={estilos.botonTexto}>Cámara</Text>
+              </View>
             </Pressable>
             <Pressable
               testID="mapa-plano-galeria"
@@ -65,7 +69,10 @@ export const ModalNuevoPlano: React.FC<ModalNuevoPlanoProps> = ({ visible, onCre
               accessibilityLabel="Elegir la foto del plano de la galería"
               style={[estilos.boton, inactivo ? estilos.inactivo : null]}
             >
-              <Text style={estilos.botonTexto}>Galería</Text>
+              <View style={estiloFilaIcono}>
+                <Icono nombre="galeria" color={TOKENS.marcaInk} />
+                <Text style={estilos.botonTexto}>Galería</Text>
+              </View>
             </Pressable>
           </View>
           <Pressable testID="mapa-plano-cancelar" onPress={onCerrar} accessibilityRole="button" accessibilityLabel="Cancelar" style={estilos.cancelar}>
