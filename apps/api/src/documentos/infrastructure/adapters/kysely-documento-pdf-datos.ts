@@ -6,14 +6,15 @@ import {
   ACCIONES_REGISTRO_SERVICIO,
   anexosDesdeSnapshot,
   ClavesAnexo,
+  contenidoDeRegistros,
+  firmantesInternosDesdeRegistro,
   equiposDesdeSnapshot,
   insumosDeCatalogoSinRepetir,
   insumosDesdeSnapshot,
   insumosSinAnexosCongelados,
   insumosSinFichaCongelada,
-  observacionesDesdeRegistro,
   personalDesdeInspeccion,
-  registroDesdeServicio,
+  RegistroSincronizado,
 } from '../../domain/contenido-pdf-inspeccion';
 import { interpretarFirma, esImagenFirma } from '../../domain/firma-imagen';
 import { imagenesDelReporteRoedores } from '../../domain/imagenes-reporte-roedores';
@@ -26,6 +27,8 @@ import {
   DatosInformePdf,
   DocumentoPdfDatosPort,
   EmpresaPdf,
+  FirmaInternaPdf,
+  FirmanteInterno,
   FotoPdf,
   InspeccionPdf,
   InsumoPdf,
@@ -166,18 +169,36 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
    * fuente de verdad de lo que llegó desde la app; el catálogo de textos no se consulta. De él salen la sección 6
    * (GAF-109) y lo registrado en campo (método, condiciones, diagnóstico, acciones, conformidad).
    */
-  private async ultimoRegistro(inspeccionId: string | null): Promise<{ accion: string | null; payload: unknown }> {
-    if (!inspeccionId) return { accion: null, payload: null };
+  private async ultimoRegistro(
+    inspeccionId: string | null,
+    accion: (typeof ACCIONES_REGISTRO_SERVICIO)[number],
+  ): Promise<RegistroSincronizado | null> {
+    if (!inspeccionId) return null;
     const ultimo = await this.db
       .selectFrom('inspecciones_auditoria')
       .select(['accion', 'payload_nuevo'])
       .where('inspeccion_id', '=', inspeccionId)
-      .where('accion', 'in', [...ACCIONES_REGISTRO_SERVICIO])
+      .where('accion', '=', accion)
       .orderBy('server_received_at', 'desc')
       .orderBy(sql`payload_nuevo->>'clienteTimestamp'`, 'desc')
       .limit(1)
       .executeTakeFirst();
-    return { accion: ultimo?.accion ?? null, payload: jsonDe<unknown>(ultimo?.payload_nuevo, null) };
+    return ultimo ? { accion: ultimo.accion, payload: jsonDe<unknown>(ultimo.payload_nuevo, null) } : null;
+  }
+
+  /** Último formulario de campo y última acta DRT sincronizados (un servicio DRT envía ambos). */
+  private async registrosDelServicio(inspeccionId: string | null) {
+    const [campo, drt] = await Promise.all([
+      this.ultimoRegistro(inspeccionId, 'REGISTRO_SERVICIO_CAMPO'),
+      this.ultimoRegistro(inspeccionId, 'REGISTRO_SERVICIO_DRT'),
+    ]);
+    return { campo, ...contenidoDeRegistros(campo, drt) };
+  }
+
+  /** Firma del técnico encargado o del supervisor de campo, resuelta a imagen (requisito 18). */
+  private async firmaInterna(firmante: FirmanteInterno | null, origen: string): Promise<FirmaInternaPdf | null> {
+    if (!firmante) return null;
+    return { firma: await this.resolverFirma(firmante.firma, origen), nombre: firmante.nombre, cargo: firmante.cargo };
   }
 
   /**
@@ -338,8 +359,13 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
         this.resolverFirma(valor, 'responsable del cliente'),
       ),
       this.fotos(doc.inspeccion_id),
-      this.ultimoRegistro(doc.inspeccion_id),
+      this.registrosDelServicio(doc.inspeccion_id),
       this.resolverFirma(valorLogoEmpresa(config?.parametros), 'configuración del sistema', 'El logo de la empresa'),
+    ]);
+    const firmantes = firmantesInternosDesdeRegistro(registroServicio.campo?.accion ?? null, registroServicio.campo?.payload);
+    const [firmaTecnico, firmaSupervisor] = await Promise.all([
+      this.firmaInterna(firmantes.tecnico, 'técnico encargado'),
+      this.firmaInterna(firmantes.supervisor, 'supervisor de campo'),
     ]);
     const datosAprobacion: AprobacionPdf | null = aprobacion
       ? {
@@ -416,11 +442,12 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       servicios,
       insumos,
       personal,
-      observaciones: observacionesDesdeRegistro(registroServicio.accion, registroServicio.payload),
+      observaciones: registroServicio.observaciones,
       inspeccion: datosInspeccion,
-      registro: registroDesdeServicio(registroServicio.accion, registroServicio.payload),
+      registro: registroServicio.registro,
       aprobacion: datosAprobacion,
       firmaCliente,
+      ...(firmaTecnico || firmaSupervisor ? { firmasInternas: { tecnico: firmaTecnico, supervisor: firmaSupervisor } } : {}),
       fotos: fotos.fotos,
       fotosPendientes: fotos.pendientes,
       anexos,

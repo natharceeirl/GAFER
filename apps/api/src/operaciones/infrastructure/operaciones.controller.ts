@@ -274,6 +274,7 @@ export class OperacionesController {
       consumos: dto?.consumos,
       equiposIds: dto?.equiposIds,
       personalIds: dto?.personalIds,
+      personalDetalle: dto?.personalDetalle,
       ...(actor ? { actor } : {}),
     });
     return {

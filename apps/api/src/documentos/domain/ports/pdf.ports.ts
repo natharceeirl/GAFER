@@ -107,6 +107,25 @@ export interface PersonalPdf {
   nombre: string;
   /** Código del cargo (`TECNICO_OPERADOR`, `SUPERVISOR`...); el renderizador muestra su etiqueta. */
   cargo: string;
+  /** DNI registrado en campo. Ausente si no se registró. */
+  dni?: string;
+  /** Rol en el servicio (`OPERADOR_TECNICO`, `SUPERVISOR_CAMPO`, `SUPERVISOR`). Ausente en cierres anteriores. */
+  rol?: string;
+}
+
+/** Firma de un integrante del servicio (técnico encargado o supervisor de campo) tal como llegó en el registro. */
+export interface FirmanteInterno {
+  /** Data URL o clave de almacenamiento; `null` = no firmó. */
+  firma: string | null;
+  nombre: string | null;
+  cargo: string | null;
+}
+
+/** Firma ya resuelta a imagen para el PDF. */
+export interface FirmaInternaPdf {
+  firma: Buffer | null;
+  nombre: string | null;
+  cargo: string | null;
 }
 
 export interface InspeccionPdf {
@@ -129,6 +148,13 @@ export interface ControlRoedoresPdf {
   trampasActivadas: number | null;
   /** Códigos de especie (`R_RATTUS`, `R_NORVEGICUS`, `MUS_MUSCULUS`). */
   especies: string[];
+  /** Descripción del cebo cuando el tipo es `OTRO`. */
+  tipoCeboOtro?: string;
+  componenteActivo?: string;
+  /** Lotes del cebo con su vencimiento (hasta 2). Ausente en actas anteriores. */
+  lotes?: Array<{ lote: string; vencimiento: string | null }>;
+  /** Capturas por especie. Ausente en actas anteriores. */
+  capturas?: Array<{ especie: string; cantidad: number }>;
 }
 
 /**
@@ -162,7 +188,16 @@ export interface RegistroServicioPdf {
   /** Área tratada declarada en el acta (m²). */
   areaTratadaM2: number | null;
   controlRoedores: ControlRoedoresPdf | null;
-  conformidad: { nombre: string | null; cargo: string | null; responsableNoDisponible: boolean; motivo: string | null };
+  conformidad: {
+    nombre: string | null;
+    cargo: string | null;
+    responsableNoDisponible: boolean;
+    motivo: string | null;
+    /** Fecha y hora ISO de la firma del cliente. Ausente si la app no la envió. */
+    firmadoEn?: string;
+  };
+  /** Áreas atendidas declaradas en la cabecera. Ausente si no se registraron. */
+  areas?: string;
   /** `entregado`: respuesta "¿Se entregó el certificado?" del acta; `null`/ausente = no se respondió. */
   certificado: { numero: string | null; vencimiento: string | null; entregado?: boolean | null };
   /** Detalle propio del servicio de campo. Ausente o `null` = no aplica o no se registró. */
@@ -223,7 +258,7 @@ export interface DatosInformePdf {
    * Sección 6 (GAF-109): los textos registrados en la inspección vinculada (acta DRT o formulario de campo), copiados
    * por valor del catálogo. Listas vacías si no hay inspección o no se registró nada: el PDF lo marca, no rellena.
    */
-  observaciones: { observaciones: string[]; recomendaciones: string[] };
+  observaciones: { observaciones: string[]; recomendaciones: string[]; observacionesCliente?: string };
   inspeccion: InspeccionPdf | null;
   /** Registro del servicio de la inspección vinculada. Ausente o `null` = sin inspección o sin registro sincronizado. */
   registro?: RegistroServicioPdf | null;
@@ -234,6 +269,8 @@ export interface DatosInformePdf {
    * al momento del servicio (o firma aún no capturada): el PDF lo marca, nunca dibuja otra firma.
    */
   firmaCliente: Buffer | null;
+  /** Firmas del técnico encargado y del supervisor de campo capturadas en la app. Ausente o `null` = no constan. */
+  firmasInternas?: { tecnico: FirmaInternaPdf | null; supervisor: FirmaInternaPdf | null };
   /**
    * Hasta 20 fotos (sección 7): las sincronizadas desde la app para la inspección del documento, en orden de captura.
    * Vacío si el documento no está vinculado a una inspección o no hay fotos utilizables.
