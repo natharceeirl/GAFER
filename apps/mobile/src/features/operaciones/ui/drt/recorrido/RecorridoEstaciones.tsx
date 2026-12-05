@@ -4,7 +4,7 @@ import type { EstadoEstacionPlanilla, ItemEstacionPlanilla, TipoDispositivoElegi
 import { LEYENDA_TIPO_DISPOSITIVO } from '@gafer/contracts';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import type { OrigenImagenPlano } from '../../../model/captura-plano';
-import { claveEstacion } from '../../../model/estaciones-drt';
+import { claveEstacion, tipoDispositivoEnPlanilla } from '../../../model/estaciones-drt';
 import {
   construirMarcadores,
   numeroAlUbicar,
@@ -89,9 +89,25 @@ export interface RecorridoEstacionesProps {
   onRetirarEstacion: (clave: string, existeEnServidor: boolean) => void;
 }
 
-type Deshacer =
-  | { tipo: 'mover'; numero: number; planoId: string; anterior: PuntoNormalizado }
-  | { tipo: 'crear'; numero: number; planoId: string };
+/** Máximo de acciones que se pueden deshacer en una sesión de Editar. */
+export const MAX_PILA_DESHACER = 20;
+
+/**
+ * Estado de la estación ANTES de la acción (no un delta): su identidad (plano + número) y lo que había, para
+ * restaurarla exactamente. Una entrada nunca toca otra estación con el mismo número de otro plano: opera solo sobre `clave`.
+ */
+interface EstadoPrevio {
+  clave: string;
+  planoId: string;
+  numero: number;
+  existia: boolean;
+  posicion: PuntoNormalizado | undefined;
+  tipoDispositivo: TipoDispositivoElegible | undefined;
+  /** El servidor ya la conoce (o ya se enlazó): retirarla la marca retirada en vez de descartarla. */
+  conocida: boolean;
+}
+
+type Deshacer = { accion: 'crear' | 'mover' | 'tipo' | 'retirar'; previo: EstadoPrevio };
 
 /**
  * Recorrido de estaciones (paso 3 del DRT): el mapa es la pantalla. Celular vertical: plano arriba (~55 %) y panel de
@@ -135,7 +151,9 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const [enfocar, setEnfocar] = useState<{ numero: number; nonce: number } | null>(null);
   const [fichaAmpliada, setFichaAmpliada] = useState(false);
   const [aviso, setAviso] = useState<AvisoMapa | null>(null);
-  const deshacerRef = useRef<Deshacer | null>(null);
+  // Pila de deshacer de la sesión de Editar (la más reciente al final); `pendientesDeshacer` es su tamaño para pintar el botón.
+  const pilaRef = useRef<Deshacer[]>([]);
+  const [pendientesDeshacer, setPendientesDeshacer] = useState(0);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const nonceRef = useRef(0);
 
@@ -208,14 +226,38 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   }, [estaciones, estacionSeleccionada, hayPlanos, planoId]);
   const actualPendiente = estActiva ? !estActiva.retirada && !estacionRevisada(estActiva) : false;
 
-  const mostrarAviso = useCallback((texto: string, deshacer: Deshacer | null) => {
+  const mostrarAviso = useCallback((texto: string, puedeDeshacer: boolean) => {
     if (temporizador.current) clearTimeout(temporizador.current);
-    deshacerRef.current = deshacer;
-    setAviso({ texto, puedeDeshacer: deshacer !== null });
-    temporizador.current = setTimeout(() => {
-      deshacerRef.current = null;
-      setAviso(null);
-    }, DURACION_AVISO_MS);
+    setAviso({ texto, puedeDeshacer });
+    temporizador.current = setTimeout(() => setAviso(null), DURACION_AVISO_MS);
+  }, []);
+
+  /** Foto de la estación `clave` en este instante (antes de que la acción la cambie). */
+  const estadoPrevio = useCallback((planoId: string, numero: number): EstadoPrevio => {
+    const v = vivo.current;
+    const clave = claveEstacion({ planoId, numero });
+    const est = v.estaciones.find((e) => claveEstacion(e) === clave) as EstacionMapa | undefined;
+    const servidorDelPlano = v.mapa?.datos[planoId]?.estaciones ?? v.servidor;
+    const marcador = construirMarcadores(planoId, v.estaciones as readonly EstacionMapa[], servidorDelPlano).marcadores.find((m) => m.numero === numero);
+    return {
+      clave,
+      planoId,
+      numero,
+      existia: Boolean(est),
+      posicion: marcador?.posicion,
+      tipoDispositivo: est ? tipoDispositivoEnPlanilla(est) : undefined,
+      conocida: Boolean(est?.estacionId) || servidorDelPlano.some((x) => x.numero === numero),
+    };
+  }, []);
+
+  const apilarDeshacer = useCallback((d: Deshacer) => {
+    pilaRef.current = [...pilaRef.current, d].slice(-MAX_PILA_DESHACER);
+    setPendientesDeshacer(pilaRef.current.length);
+  }, []);
+
+  const vaciarPila = useCallback(() => {
+    pilaRef.current = [];
+    setPendientesDeshacer(0);
   }, []);
 
   /** Elige la estación (por su clave), abre su plano y centra el mapa en ella. */
@@ -277,15 +319,16 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
           numeroFinal === activa.numero
             ? `Estación ${activa.numero} ubicada.`
             : `Estación ${activa.numero} ubicada como ${numeroFinal} en ${nombrePlano}`,
-          null,
+          false,
         );
         return;
       }
       const numero = siguienteNumeroLibre(v.estaciones as readonly EstacionMapa[], v.servidor, v.planoId);
       if (numero === null) {
-        mostrarAviso('El plano ya tiene 100 estaciones.', null);
+        mostrarAviso('El plano ya tiene 100 estaciones.', false);
         return;
       }
+      const previoCrear = estadoPrevio(v.planoId, numero);
       // La estación nueva queda activa (en celular el panel sigue oculto en Editar), para poder corregir su tipo.
       v.mapa.onCrearEstacion({
         numero,
@@ -297,12 +340,14 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       });
       if (v.unaSola) {
         salirDeUnaSola();
-        mostrarAviso(`Estación ${numero} creada. Para agregar varias, use ✎ Editar`, { tipo: 'crear', numero, planoId: v.planoId });
+        apilarDeshacer({ accion: 'crear', previo: previoCrear });
+        mostrarAviso(`Estación ${numero} creada. Para agregar varias, use ✎ Editar`, true);
         return;
       }
-      mostrarAviso(`Estación ${numero} creada.`, { tipo: 'crear', numero, planoId: v.planoId });
+      apilarDeshacer({ accion: 'crear', previo: previoCrear });
+      mostrarAviso(`Estación ${numero} creada.`, true);
     },
-    [mostrarAviso, salirDeUnaSola],
+    [apilarDeshacer, estadoPrevio, mostrarAviso, salirDeUnaSola],
   );
 
   /** Editar: el chip de tipo fija el de las próximas estaciones y corrige el de la activa (si no está bloqueada). */
@@ -312,27 +357,32 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       const v = vivo.current;
       const activa = v.estActiva;
       if (v.modo !== 'editar' || v.bloqueada || !activa) return;
-      v.accionesEstacion.cambiarTipoDispositivo(claveEstacion(activa), tipo);
-      mostrarAviso(`Estación ${activa.numero} cambiada a ${LEYENDA_TIPO_DISPOSITIVO[tipo].texto}`, null);
+      const clave = claveEstacion(activa);
+      const previo = activa.planoId ? estadoPrevio(activa.planoId, activa.numero) : null;
+      v.accionesEstacion.cambiarTipoDispositivo(clave, tipo);
+      const deshacible = Boolean(previo && previo.tipoDispositivo && previo.tipoDispositivo !== tipo);
+      if (previo && deshacible) apilarDeshacer({ accion: 'tipo', previo });
+      mostrarAviso(`Estación ${activa.numero} cambiada a ${LEYENDA_TIPO_DISPOSITIVO[tipo].texto}`, deshacible);
     },
-    [mostrarAviso],
+    [apilarDeshacer, estadoPrevio, mostrarAviso],
   );
 
   const moverEstacion = useCallback(
     (numero: number, pos: PuntoNormalizado) => {
       const v = vivo.current;
       if (v.modo !== 'editar' || v.bloqueada || !v.planoId || !v.mapa) return;
-      const previo = construirMarcadores(v.planoId, v.estaciones as readonly EstacionMapa[], v.servidor).marcadores.find((m) => m.numero === numero);
-      if (!previo) return;
+      const previo = estadoPrevio(v.planoId, numero);
+      if (!previo.posicion) return;
       const clave = claveEstacion({ planoId: v.planoId, numero });
       if (!v.estaciones.some((e) => claveEstacion(e) === clave)) {
         const s = v.servidor.find((x) => x.numero === numero);
         if (s) v.mapa.onVincular(v.planoId, [s]);
       }
       v.mapa.onUbicar(clave, v.planoId, pos, v.servidor);
-      mostrarAviso(`Estación ${numero} movida.`, { tipo: 'mover', numero, planoId: v.planoId, anterior: previo.posicion });
+      apilarDeshacer({ accion: 'mover', previo });
+      mostrarAviso(`Estación ${numero} movida.`, true);
     },
-    [mostrarAviso],
+    [apilarDeshacer, estadoPrevio, mostrarAviso],
   );
 
   const pedirRetirar = useCallback(
@@ -349,26 +399,55 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
             const actual = vivo.current;
             const s = actual.servidor.find((x) => x.numero === numero);
             const clave = claveEstacion({ planoId: planoActual, numero });
-            if (!actual.estaciones.some((e) => claveEstacion(e) === clave) && s) actual.mapa?.onVincular(planoActual, [s]);
+            const previo = estadoPrevio(planoActual, numero);
+            if (!previo.existia && s) actual.mapa?.onVincular(planoActual, [s]);
             onRetirarEstacion(clave, Boolean(s));
-            mostrarAviso(`Estación ${numero} retirada.`, null);
+            // Solo en Editar hay pila (el botón "Deshacer (N)" vive en su franja); en Inspeccionar basta "Deshacer retiro" del panel.
+            const deshacible = actual.modo === 'editar';
+            if (deshacible) apilarDeshacer({ accion: 'retirar', previo });
+            mostrarAviso(`Estación ${numero} retirada.`, deshacible);
           },
         },
       ]);
     },
-    [mostrarAviso, onRetirarEstacion],
+    [apilarDeshacer, estadoPrevio, mostrarAviso, onRetirarEstacion],
   );
 
+  /**
+   * Revierte la acción más reciente de la pila (cada toque, una) restaurando el estado previo de SU estación (plano +
+   * número). Si esa estación ya no está como se esperaba (otra acción la quitó, etc.), la entrada se descarta sin
+   * error y sin tocar a ninguna otra.
+   */
   const deshacer = useCallback(() => {
-    const d = deshacerRef.current;
+    const d = pilaRef.current[pilaRef.current.length - 1];
     const v = vivo.current;
     if (!d) return;
-    if (d.tipo === 'mover') {
-      v.mapa?.onUbicar(claveEstacion({ planoId: d.planoId, numero: d.numero }), d.planoId, d.anterior, v.servidor);
-      mostrarAviso(`Estación ${d.numero} vuelve a su lugar.`, null);
-    } else {
-      onRetirarEstacion(claveEstacion({ planoId: d.planoId, numero: d.numero }), false);
-      mostrarAviso(`Estación ${d.numero} quitada.`, null);
+    pilaRef.current = pilaRef.current.slice(0, -1);
+    setPendientesDeshacer(pilaRef.current.length);
+    const { previo } = d;
+    const actual = v.estaciones.find((e) => claveEstacion(e) === previo.clave) as EstacionMapa | undefined;
+    const viva = actual !== undefined && !actual.retirada;
+    if (d.accion === 'crear') {
+      // Se quita aunque después se haya movido o cambiado de tipo.
+      if (!actual) return;
+      onRetirarEstacion(previo.clave, false);
+      mostrarAviso(`Estación ${previo.numero} quitada.`, false);
+    } else if (d.accion === 'mover') {
+      if (!viva || !previo.posicion) return;
+      const servidorDelPlano = v.mapa?.datos[previo.planoId]?.estaciones ?? v.servidor;
+      v.mapa?.onUbicar(previo.clave, previo.planoId, previo.posicion, servidorDelPlano);
+      mostrarAviso(`Estación ${previo.numero} vuelve a su lugar.`, false);
+    } else if (d.accion === 'tipo') {
+      if (!viva || !previo.tipoDispositivo) return;
+      v.accionesEstacion.cambiarTipoDispositivo(previo.clave, previo.tipoDispositivo);
+      mostrarAviso(`Estación ${previo.numero} vuelve a ${LEYENDA_TIPO_DISPOSITIVO[previo.tipoDispositivo].texto}`, false);
+    } else if (actual?.retirada) {
+      v.accionesEstacion.cambiarDato(previo.clave, 'retirada', false);
+      mostrarAviso(`Estación ${previo.numero} vuelve al plano.`, false);
+    } else if (!actual && v.mapa && previo.tipoDispositivo && previo.posicion) {
+      // Solo existía en el borrador y se descartó: se vuelve a crear con su tipo y su lugar.
+      v.mapa.onCrearEstacion({ numero: previo.numero, tipoDispositivo: previo.tipoDispositivo, planoId: previo.planoId, posicion: previo.posicion, estadoFisico: 'BUENAS_CONDICIONES', seleccionar: false });
+      mostrarAviso(`Estación ${previo.numero} vuelve al plano.`, false);
     }
   }, [mostrarAviso, onRetirarEstacion]);
 
@@ -390,9 +469,9 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       // Saltar a otro plano no puede pasar en silencio: el mismo número existe en cada plano.
       if (destino.planoId && destino.planoId !== v.planoId) {
         const nombre = v.mapa.planos.find((p) => p.id === destino.planoId)?.nombre;
-        mostrarAviso(`Pasó al plano ${nombre ?? 'siguiente'}: estación ${destino.numero}.`, null);
+        mostrarAviso(`Pasó al plano ${nombre ?? 'siguiente'}: estación ${destino.numero}.`, false);
       } else if (!destino.planoId && v.planoId) {
-        mostrarAviso(`Pasó a las estaciones sin plano asignado: estación ${destino.numero}.`, null);
+        mostrarAviso(`Pasó a las estaciones sin plano asignado: estación ${destino.numero}.`, false);
       }
     },
     [mostrarAviso, seleccionar],
@@ -419,26 +498,31 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     if (siguiente !== null) irAPendiente(siguiente);
   }, [buscarSiguientePendiente, estacionSeleccionada, irAPendiente]);
 
+  // Cada sesión de Editar empieza con la pila vacía y "Listo" (volver a Inspeccionar) la vacía.
   const cambiarModo = useCallback((m: ModoRecorrido) => {
+    vaciarPila();
     setUnaSola(false);
     setModoElegido(m);
-  }, []);
+  }, [vaciarPila]);
 
   // Cambiar de planta no cambia la vista: desde la Lista se sigue en la Lista con la otra planta.
   const cambiarPlano = useCallback((id: string) => {
+    // Deshacer no cruza de plano: la pila de la sesión se vacía al cambiar de plano.
+    vaciarPila();
     setPlanoElegido(id);
-  }, []);
+  }, [vaciarPila]);
 
   // Con planos, "+ N" lleva al plano en Editar (la estación nace ubicada al tocar); sin planos crea la estación sin plano.
   const agregarDesdeLista = useCallback(() => {
     if (vivo.current.mapa && vivo.current.mapa.planos.length > 0) {
+      vaciarPila();
       setVistaElegida('plano');
       setUnaSola(true);
       setModoElegido('editar');
       return;
     }
     onAgregarEstacion();
-  }, [onAgregarEstacion]);
+  }, [onAgregarEstacion, vaciarPila]);
 
   // Lista por planta: solo las del plano activo; las que no tienen plano (o con uno inexistente) van aparte.
   const { enPlanoActivo, sinPlanoAsignado } = useMemo(() => {
@@ -519,6 +603,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         vacio={estaciones.length === 0 && modo === 'inspeccionar'}
         puedeEmpezar={!bloqueada}
         onEmpezar={() => {
+          vaciarPila();
           setUnaSola(false);
           setModoElegido('editar');
         }}
@@ -613,6 +698,8 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         onModo={cambiarModo}
         onVista={setVistaElegida}
         onTipoNuevo={elegirTipoNuevo}
+        pendientesDeshacer={pendientesDeshacer}
+        onDeshacer={deshacer}
         onLeyenda={() => setLeyendaAbierta(true)}
         onNuevoPlano={() => setNuevoPlanoAbierto(true)}
       />

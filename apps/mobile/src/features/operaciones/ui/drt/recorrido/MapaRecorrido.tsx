@@ -164,12 +164,13 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
           </View>
         ) : null}
         {aviso ? (
+          <View testID="mapa-aviso-zona" style={estilos.avisoZona} pointerEvents="box-none">
           <View
             testID="mapa-aviso"
             style={estilos.aviso}
             accessibilityLiveRegion="polite"
           >
-            <Text style={estilos.avisoTexto} numberOfLines={1}>
+            <Text style={estilos.avisoTexto} numberOfLines={2}>
               {aviso.texto}
             </Text>
             {aviso.puedeDeshacer ? (
@@ -183,6 +184,7 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
                 <Text style={estilos.botonDeshacerTexto}>Deshacer</Text>
               </Pressable>
             ) : null}
+          </View>
           </View>
         ) : null}
       </View>
@@ -239,13 +241,19 @@ const estilos = StyleSheet.create({
     borderRadius: TOKENS.radius,
   },
   ayudaTexto: { ...fuente("700"), fontSize: TEXTO_CAMPO, color: "#ffffff" },
-  // Píldora pequeña abajo a la izquierda (los controles de zoom van a la derecha): máximo 56 dp de alto.
-  aviso: {
+  // Zona abajo a la izquierda que deja libre la columna de zoom de la derecha (botones de 48 dp + márgenes): la
+  // píldora crece con su contenido hasta ocupar esa zona, nunca la sobrepasa.
+  avisoZona: {
     position: "absolute",
     left: TOKENS.esp.sm,
+    right: 72,
     bottom: TOKENS.esp.sm,
-    maxWidth: "70%",
-    maxHeight: 56,
+    flexDirection: "row",
+    justifyContent: "flex-start",
+  },
+  // El texto envuelve hasta 2 líneas (flexShrink) y el botón Deshacer (>= 48 dp) siempre queda dentro de la píldora.
+  aviso: {
+    flexShrink: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: TOKENS.esp.sm,
@@ -253,15 +261,17 @@ const estilos = StyleSheet.create({
     paddingLeft: TOKENS.esp.md,
     paddingRight: 4,
     backgroundColor: TOKENS.ink,
-    borderRadius: 24,
+    borderRadius: 28,
   },
   avisoTexto: {
     flexShrink: 1,
+    minWidth: 0,
     ...fuente("700"),
     fontSize: TEXTO_CAMPO,
     color: "#ffffff",
   },
   botonDeshacer: {
+    flexShrink: 0,
     minHeight: ALTO_TOQUE,
     paddingHorizontal: TOKENS.esp.md,
     justifyContent: "center",

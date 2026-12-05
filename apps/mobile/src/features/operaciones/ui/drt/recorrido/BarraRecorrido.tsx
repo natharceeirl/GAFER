@@ -31,6 +31,10 @@ export interface BarraRecorridoProps {
   /** Pantalla estrecha: texto abreviado y botones solo con ícono. */
   compacta: boolean;
   tipoNuevo: TipoDispositivoElegible;
+  /** Acciones que se pueden deshacer en esta sesión de Editar (0: el botón no aparece). */
+  pendientesDeshacer?: number;
+  /** Revierte la acción más reciente de la sesión de Editar. */
+  onDeshacer?: () => void;
   /** Se puede crear un plano nuevo (hay conexión con el mapa del proyecto). */
   puedeCrearPlano: boolean;
   onPlano: (id: string) => void;
@@ -99,6 +103,8 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
   bloqueada,
   compacta,
   tipoNuevo,
+  pendientesDeshacer = 0,
+  onDeshacer,
   puedeCrearPlano,
   onPlano,
   onModo,
@@ -117,9 +123,20 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
     return (
       <View testID="barra-recorrido" style={estilos.barra}>
         <View testID="barra-editando" style={[estilos.fila, estilos.filaEditando]}>
-          <Text style={[estilos.textoEditando, estilos.relleno]} numberOfLines={1}>
+          <Text style={[estilos.textoEditando, estilos.nombreEditando]} numberOfLines={1} ellipsizeMode="tail">
             {activo ? `Editando plano · ${activo.nombre}` : 'Editando plano'}
           </Text>
+          {pendientesDeshacer > 0 && onDeshacer ? (
+            <Pressable
+              testID="editar-deshacer"
+              onPress={onDeshacer}
+              accessibilityRole="button"
+              accessibilityLabel={`Deshacer el último cambio del plano, ${pendientesDeshacer} en total`}
+              style={({ pressed }) => [estilos.botonDeshacerFranja, pressed ? estilos.presionado : null]}
+            >
+              <Text style={estilos.textoDeshacerFranja} numberOfLines={1}>{`Deshacer (${pendientesDeshacer})`}</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             testID="modo-listo"
             onPress={() => onModo('inspeccionar')}
@@ -277,9 +294,24 @@ const estilos = StyleSheet.create({
     borderColor: TOKENS.ink,
   },
   fila: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.sm, height: ALTO_TOQUE },
-  filaEditando: { backgroundColor: TOKENS.amarilloRelleno, borderRadius: TOKENS.radius, paddingLeft: TOKENS.esp.md },
+  filaEditando: { backgroundColor: TOKENS.amarilloRelleno, borderRadius: TOKENS.radius, paddingLeft: TOKENS.esp.md, overflow: 'hidden', gap: TOKENS.esp.xs },
   textoEditando: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
+  // El nombre del plano cede el sitio a los botones (elipsis); los botones nunca se encogen ni salen de la franja.
+  nombreEditando: { flex: 1, flexShrink: 1, minWidth: 0 },
+  botonDeshacerFranja: {
+    flexShrink: 0,
+    height: ALTO_TOQUE,
+    paddingHorizontal: TOKENS.esp.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: TOKENS.ink,
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.panelRaised,
+  },
+  textoDeshacerFranja: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
   botonListo: {
+    flexShrink: 0,
     height: ALTO_TOQUE,
     paddingHorizontal: TOKENS.esp.md,
     alignItems: 'center',

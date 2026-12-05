@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { ImagenDelPlano, InspeccionRegistrada, MapaVisita } from '@gafer/contracts';
 import { LEYENDA_ESTADO_VISITA, LEYENDA_TIPO_DISPOSITIVO } from '@gafer/contracts';
+import React from 'react';
 import type { RenderedNode } from '../../../../../test-utils/rn-test-harness';
 
 const { testRuntime, rnTools } = await vi.hoisted(async () => {
@@ -427,11 +428,33 @@ describe('Recorrido de estaciones', () => {
       expect(p.mapa!.onCrearEstacion).toHaveBeenCalledTimes(2);
       for (const llamada of (p.mapa!.onCrearEstacion as ReturnType<typeof vi.fn>).mock.calls) expect(llamada[0].seleccionar).toBe(true);
       expect(testRuntime.queryByTestId('recorrido-zona-panel')).toBeNull();
-      const aviso = testRuntime.getByTestId('mapa-aviso').props.style as Record<string, unknown>;
-      expect(aviso.maxHeight).toBeLessThanOrEqual(56);
-      expect(aviso.left).toBeDefined();
-      expect(aviso.right).toBeUndefined();
-      expect(testRuntime.getByTestId('mapa-aviso').props.style).toMatchObject({ position: 'absolute' });
+      // La zona del aviso va abajo a la izquierda y deja libre la columna de zoom de la derecha.
+      const zona = testRuntime.getByTestId('mapa-aviso-zona').props.style as Record<string, unknown>;
+      expect(zona).toMatchObject({ position: 'absolute' });
+      expect(zona.left).toBeDefined();
+      expect(zona.right as number).toBeGreaterThanOrEqual(64);
+    });
+
+    it('el aviso con Deshacer cabe en el ancho: texto de 2 líneas que se encoge y botón de 48 dp dentro de la píldora', () => {
+      rnTools.setWindowDimensions(360, 800);
+      const { p } = props({}, [revisada(1), revisada(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      medirVisor();
+      entrarEditar();
+      medirVisor();
+      tocarMapa(40, 120);
+      const aviso = testRuntime.getByTestId('mapa-aviso');
+      const pildora = aviso.props.style as Record<string, unknown>;
+      // La píldora se encoge con el ancho de su zona (no tiene ancho fijo ni porcentaje que la desborde).
+      expect(pildora.flexShrink).toBe(1);
+      expect(pildora.maxWidth).toBeUndefined();
+      const textoAviso = descendientes(aviso).find((n) => n.props.numberOfLines !== undefined)!;
+      expect(textoAviso.props.numberOfLines).toBe(2);
+      expect(textoAviso.props.style).toMatchObject({ flexShrink: 1, minWidth: 0 });
+      const boton = testRuntime.getByTestId('mapa-deshacer');
+      // El botón es hijo directo de la píldora, no se encoge y mide al menos 48 dp.
+      expect(aviso.children).toContain(boton);
+      expect(boton.props.style).toMatchObject({ flexShrink: 0, minHeight: 48 });
     });
 
     it('en tablet la estación creada sí se elige (el panel fijo la necesita)', () => {
@@ -628,9 +651,8 @@ describe('Recorrido de estaciones', () => {
       // El tipo elegido queda fijo para la siguiente.
       tocarMapa(200, 190);
       expect(p.mapa!.onCrearEstacion).toHaveBeenLastCalledWith(expect.objectContaining({ tipoDispositivo: 'TRAMPA_GOLPE' }));
-
-      presionar('mapa-deshacer');
-      expect(p.onRetirarEstacion).toHaveBeenCalledWith(clave(3), false);
+      // El botón del aviso está disponible (su efecto sobre un borrador con estado se prueba en "deshacer de varios niveles").
+      expect(testRuntime.queryByTestId('mapa-deshacer')).not.toBeNull();
     });
 
     it('con la estación elegida sin lugar en el plano, el toque se lo da en vez de crear otra', () => {
@@ -712,6 +734,222 @@ describe('Recorrido de estaciones', () => {
       const { p } = props({ bloqueada: true }, [revisada(1)]);
       testRuntime.render(RecorridoEstaciones, p);
       expect(testRuntime.getByTestId('boton-editar').props.disabled).toBe(true);
+    });
+  });
+
+  describe('Editar: deshacer de varios niveles', () => {
+    const OTRO_PLANO = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    type Modelo = { estaciones: EstacionMapa[]; seleccionada: string | null };
+    let modelo: Modelo;
+    let ops: Record<string, ReturnType<typeof vi.fn>>;
+    let aplicar: (f: (e: EstacionMapa[]) => EstacionMapa[]) => void;
+
+    /** Borrador con estado real: aplica las llamadas del recorrido para poder comparar el estado antes y después. */
+    function renderConEstado(inicial: EstacionMapa[]) {
+      rnTools.setWindowDimensions(360, 800);
+      modelo = { estaciones: inicial, seleccionada: null };
+      const { p, acciones } = props({}, []);
+      const mapaBase = p.mapa!;
+      let refrescar: () => void = () => undefined;
+      const cambiar = (f: (e: EstacionMapa[]) => EstacionMapa[]) => {
+        modelo.estaciones = f(modelo.estaciones);
+        refrescar();
+      };
+      const sobre = (clave: string, f: (e: EstacionMapa) => EstacionMapa) =>
+        cambiar((es) => es.map((e) => (claveEstacion(e) === clave ? f(e) : e)));
+      aplicar = cambiar;
+      ops = {
+        onCrearEstacion: vi.fn((d: { numero: number; tipoDispositivo: 'CEBO_RATICIDA'; planoId: string; posicion: { x: number; y: number }; seleccionar?: boolean }) => {
+          cambiar((es) => [...es, { ...crearEstacionDrt(d.numero, { tipoDispositivo: d.tipoDispositivo, estadoFisico: 'BUENAS_CONDICIONES' }), planoId: d.planoId, posicionEnImagen: d.posicion }]);
+          if (d.seleccionar !== false) modelo.seleccionada = claveEstacion({ planoId: d.planoId, numero: d.numero });
+          refrescar();
+        }),
+        onUbicar: vi.fn((c: string, _pl: string, pos: { x: number; y: number }) => sobre(c, (e) => ({ ...e, posicionEnImagen: pos }))),
+        onRetirarEstacion: vi.fn((c: string, existe: boolean) =>
+          cambiar((es) => (existe ? es.map((e) => (claveEstacion(e) === c ? { ...e, retirada: true } : e)) : es.filter((e) => claveEstacion(e) !== c))),
+        ),
+        cambiarTipoDispositivo: vi.fn((c: string, t: 'CEBO_RATICIDA') => sobre(c, (e) => ({ ...e, tipoDispositivo: t }))),
+        cambiarDato: vi.fn((c: string, campo: string, valor: unknown) => sobre(c, (e) => ({ ...e, [campo]: valor }))),
+      };
+      const Envoltorio = () => {
+        const [, setVersion] = React.useState(0);
+        refrescar = () => setVersion((n) => n + 1);
+        return React.createElement(RecorridoEstaciones, {
+          ...p,
+          estaciones: modelo.estaciones,
+          estacionSeleccionada: modelo.seleccionada,
+          mapa: { ...mapaBase, onUbicar: ops.onUbicar, onCrearEstacion: ops.onCrearEstacion } as typeof mapaBase,
+          accionesEstacion: { ...acciones, cambiarTipoDispositivo: ops.cambiarTipoDispositivo, cambiarDato: ops.cambiarDato } as unknown as Acciones,
+          onRetirarEstacion: ops.onRetirarEstacion,
+          onSeleccionarEstacion: (c: string) => {
+            modelo.seleccionada = c;
+          },
+        });
+      };
+      testRuntime.render(Envoltorio as never, {} as never);
+      medirVisor();
+      entrarEditar();
+      medirVisor();
+    }
+    /** Lo que importa de cada estación, para comparar con deep equal. */
+    const foto = () =>
+      modelo.estaciones.map((e) => ({
+        clave: claveEstacion(e),
+        posicion: e.posicionEnImagen,
+        tipo: e.tipoDispositivo ?? null,
+        retirada: Boolean(e.retirada),
+      }));
+    const base = (numero: number, planoId: string, x: number, y: number): EstacionMapa => ({
+      ...revisada(numero),
+      planoId,
+      tipoDispositivo: 'CEBO_RATICIDA',
+      posicionEnImagen: { x, y },
+    });
+    const botonFranja = () => testRuntime.queryByTestId('editar-deshacer');
+    const arrastrar = (de: [number, number], a: [number, number]) => {
+      (visorProps().onPanResponderGrant as (e: unknown) => void)(toque(...de));
+      (visorProps().onPanResponderMove as (e: unknown, s: unknown) => void)(toque(...a), { dx: a[0] - de[0], dy: a[1] - de[1] });
+      (visorProps().onPanResponderRelease as () => void)();
+    };
+    const retirar = (x: number, y: number) => {
+      (visorProps().onPanResponderGrant as (e: unknown) => void)(toque(x, y));
+      vi.advanceTimersByTime(600);
+      (visorProps().onPanResponderRelease as () => void)();
+      rnTools.alertMock.mock.calls.at(-1)![2]!.find((b) => b.text === 'Retirar')!.onPress!();
+    };
+
+    beforeEach(() => rnTools.alertMock.mockClear());
+
+    it('sin acciones no hay botón fijo; cada acción lo cuenta', () => {
+      renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
+      expect(botonFranja()).toBeNull();
+      tocarMapa(40, 120);
+      expect(texto('editar-deshacer')).toBe('Deshacer (1)');
+      tocarMapa(200, 190);
+      expect(texto('editar-deshacer')).toBe('Deshacer (2)');
+    });
+
+    it('crear 3 y deshacer 3 veces: quedan 0 nuevas y el estado es el inicial', () => {
+      renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
+      const inicial = foto();
+      tocarMapa(40, 120);
+      tocarMapa(200, 190);
+      tocarMapa(300, 250);
+      expect(modelo.estaciones).toHaveLength(5);
+      presionar('editar-deshacer');
+      presionar('editar-deshacer');
+      presionar('editar-deshacer');
+      expect(modelo.estaciones).toHaveLength(2);
+      expect(foto()).toEqual(inicial);
+      expect(botonFranja()).toBeNull();
+    });
+
+    it('mover y deshacer devuelve la estación a su posición anterior', () => {
+      renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
+      arrastrar([80, 150], [200, 190]);
+      expect(modelo.estaciones[0].posicionEnImagen).toEqual({ x: 0.5, y: 0.5 });
+      presionar('editar-deshacer');
+      expect(modelo.estaciones[0].posicionEnImagen).toEqual({ x: 0.2, y: 0.3 });
+    });
+
+    it('cambiar el tipo con el chip y deshacer vuelve al tipo anterior', () => {
+      renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
+      tocarMapa(40, 120);
+      presionar('tipo-nuevo-TRAMPA_GOMA');
+      expect(modelo.estaciones.find((e) => e.numero === 3)!.tipoDispositivo).toBe('TRAMPA_GOMA');
+      expect(texto('editar-deshacer')).toBe('Deshacer (2)');
+      presionar('editar-deshacer');
+      expect(modelo.estaciones.find((e) => e.numero === 3)!.tipoDispositivo).toBe('CEBO_RATICIDA');
+    });
+
+    it('secuencia mixta (crear, mover, crear, tipo, retirar) deshecha 5 veces vuelve al estado inicial exacto', () => {
+      renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
+      const inicial = foto();
+      tocarMapa(40, 120); // crea la 3
+      arrastrar([80, 150], [200, 190]); // mueve la 1
+      tocarMapa(300, 250); // crea la 4 (queda activa)
+      presionar('tipo-nuevo-TRAMPA_GOMA'); // cambia el tipo de la 4
+      // Mover la 3 después de crearla: deshacer su creación igual la borra.
+      arrastrar([40, 120], [60, 130]);
+      retirar(200, 190); // retira la 1 (ya movida a 0.5, 0.5)
+      expect(texto('editar-deshacer')).toBe('Deshacer (6)');
+      expect(foto()).not.toEqual(inicial);
+      for (let i = 0; i < 6; i++) presionar('editar-deshacer');
+      expect(foto()).toEqual(inicial);
+      expect(botonFranja()).toBeNull();
+    });
+
+    it('deshacer un retiro restaura la estación del servidor con su posición y tipo', () => {
+      renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
+      const inicial = foto();
+      retirar(80, 150);
+      expect(modelo.estaciones.find((e) => e.numero === 1)!.retirada).toBe(true);
+      presionar('editar-deshacer');
+      expect(foto()).toEqual(inicial);
+    });
+
+    it('deshacer el retiro de una estación solo del borrador (descartada) la vuelve a crear con su tipo y lugar', () => {
+      renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
+      tocarMapa(40, 120); // la 3
+      const antes = foto();
+      retirar(40, 120);
+      expect(modelo.estaciones.some((e) => e.numero === 3)).toBe(false);
+      presionar('editar-deshacer');
+      expect(foto()).toEqual(antes);
+    });
+
+    it('una entrada huérfana (la estación ya no existe) se descarta sin error y sin tocar nada', () => {
+      renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6), base(3, OTRO_PLANO, 0.1, 0.1)]);
+      tocarMapa(40, 120); // crea la 3 de PLANO (la 3 de OTRO_PLANO ya existe)
+      // Otra vía quita la estación creada.
+      aplicar((es) => es.filter((e) => claveEstacion(e) !== clave(3)));
+      const sinLaCreada = foto();
+      expect(() => presionar('editar-deshacer')).not.toThrow();
+      expect(foto()).toEqual(sinLaCreada);
+      expect(ops.onRetirarEstacion).not.toHaveBeenCalled();
+      expect(botonFranja()).toBeNull();
+    });
+
+    it('la misma clave numérica en otro plano no se toca al deshacer', () => {
+      renderConEstado([base(1, PLANO, 0.2, 0.3), base(1, OTRO_PLANO, 0.7, 0.7)]);
+      arrastrar([80, 150], [200, 190]); // mueve la 1 de PLANO
+      presionar('editar-deshacer');
+      const ajena = modelo.estaciones.find((e) => claveEstacion(e) === clave(1, OTRO_PLANO))!;
+      expect(ajena.posicionEnImagen).toEqual({ x: 0.7, y: 0.7 });
+      expect(ops.onUbicar).toHaveBeenLastCalledWith(clave(1), PLANO, { x: 0.2, y: 0.3 }, expect.anything());
+      // Deshacer una creación tampoco borra la del mismo número en el otro plano.
+      tocarMapa(300, 250); // crea la 2 de PLANO
+      presionar('editar-deshacer');
+      expect(modelo.estaciones.map(claveEstacion).sort()).toEqual([clave(1), clave(1, OTRO_PLANO)].sort());
+    });
+
+    it('la pila guarda como máximo 20 acciones', () => {
+      renderConEstado([]);
+      for (let i = 0; i < 25; i++) tocarMapa(20 + (i % 5) * 80, 100 + Math.floor(i / 5) * 45);
+      expect(texto('editar-deshacer')).toBe('Deshacer (20)');
+    });
+
+    it('"Listo" vacía la pila: al volver a Editar no queda nada por deshacer', () => {
+      renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
+      tocarMapa(40, 120);
+      expect(texto('editar-deshacer')).toBe('Deshacer (1)');
+      presionar('modo-listo');
+      expect(botonFranja()).toBeNull();
+      entrarEditar();
+      expect(botonFranja()).toBeNull();
+    });
+
+    it('la franja de Editar contiene el nombre con elipsis y los botones sin desbordar', () => {
+      renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
+      tocarMapa(40, 120);
+      const fila = testRuntime.getByTestId('barra-editando');
+      expect(fila.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ overflow: 'hidden' })]));
+      const nombre = descendientes(fila).find((n) => n.props.numberOfLines === 1 && n.props.ellipsizeMode === 'tail')!;
+      expect(nombre.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ minWidth: 0, flexShrink: 1 })]));
+      for (const id of ['modo-listo', 'editar-deshacer']) {
+        const estilo = ([] as Record<string, unknown>[]).concat(testRuntime.getByTestId(id).props.style as never).filter(Boolean);
+        expect(estilo).toEqual(expect.arrayContaining([expect.objectContaining({ height: 48, flexShrink: 0 })]));
+      }
     });
   });
 
