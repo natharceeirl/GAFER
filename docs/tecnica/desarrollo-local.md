@@ -85,8 +85,9 @@ Variables solo de scripts:
 |---|---|---|
 | `GAFER_CLAVE`, `GAFER_USUARIO`, `GAFER_CARGO`, `GAFER_DNI`, `GAFER_NOMBRES`, `GAFER_APELLIDOS`, `GAFER_TELEFONO` | `db:crear-usuario` | Datos del usuario; la clave solo se acepta por `GAFER_CLAVE` o por consola |
 | `GAFER_API_URL` | `db:seed:operacion` | Por defecto `http://localhost:3000/api` |
-| `GAFER_DEMO_CLAVE_ADMIN`, `_SUPERVISOR`, `_TECNICO1`, `_TECNICO2`, `_TECNICO3` | `db:seed:operacion` | Claves de los usuarios de ejemplo (las imprime `db:seed:demo`) |
-| `GAFER_DEMO_USUARIO_ADMIN`, `_SUPERVISOR`, `_TECNICO1` … `_TECNICO3` | `db:seed:operacion` | Opcional; por defecto `demo.admin`, `demo.supervisor`, `demo.tecnico1..3` |
+| `GAFER_SEED_CLAVE` | `db:seed:demo`, `db:seed:operacion` | Clave única (12 a 128 caracteres) para todos los usuarios del seed; en `db:seed:operacion` es el valor por defecto de las cinco `GAFER_DEMO_CLAVE_*` |
+| `GAFER_DEMO_CLAVE_ADMIN`, `_SUPERVISOR`, `_TECNICO1`, `_TECNICO2`, `_TECNICO3` | `db:seed:operacion` | Claves de los usuarios del seed (las imprime `db:seed:demo`); tienen prioridad sobre `GAFER_SEED_CLAVE` |
+| `GAFER_DEMO_USUARIO_ADMIN`, `_SUPERVISOR`, `_TECNICO1` … `_TECNICO3` | `db:seed:operacion` | Opcional; por defecto `admin`, `supervisor`, `tecnico1..3` |
 | `TEST_DATABASE_URL` | pruebas e2e | Ver [Pruebas](./pruebas.md) |
 
 Nunca suba un `.env` al repositorio (está en `.gitignore`).
@@ -110,8 +111,8 @@ Son datos **ficticios**; no se cargan en producción.
 pnpm db:seed:demo
 ```
 
-- Crea clientes, sedes, servicios, insumos, equipos y cinco usuarios: `demo.admin`, `demo.supervisor`, `demo.tecnico1` a `demo.tecnico3`.
-- El repositorio no guarda ninguna clave. El seed genera una clave aleatoria para cada usuario nuevo y la imprime **una sola vez** en la consola.
+- Crea clientes, sedes, servicios, insumos, equipos y cinco usuarios: `admin`, `supervisor`, `tecnico1` a `tecnico3`.
+- El repositorio no guarda ninguna clave. El seed genera una clave aleatoria para cada usuario nuevo y la imprime **una sola vez** en la consola; con `GAFER_SEED_CLAVE=<clave>` (12 a 128 caracteres) todos usan esa misma clave, y `pnpm db:seed:operacion` la toma de la misma variable.
 - Si pierde las claves: `pnpm db:seed:demo --regenerar-claves`.
 - Quitar los datos de ejemplo: `pnpm db:seed:demo --limpiar`.
 - Destino que no sea `localhost`/`127.0.0.1`: agregar `--confirmar-destino-remoto`.

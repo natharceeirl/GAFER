@@ -146,24 +146,33 @@ pnpm dev:api
 
 | Entidad | Cantidad | Clave natural (la que usa para no duplicar) |
 |---|---|---|
-| Clientes de rubros variados | 12 | RUC (con dígito verificador, rango ficticio `2099…`) y código corto `DEMO…` |
+| Clientes de rubros variados | 12 | RUC (con dígito verificador, rango ficticio `2099…`) y código corto (p. ej. `PAMPADORA`) |
 | Sedes | 23 (1 a 3 por cliente) | cliente + nombre de la sede |
 | Servicios contratados | 56 (1 a 3 por sede) | sede + tipo; cubren los 7 tipos, varias frecuencias y algunos con certificado |
-| Insumos | 12 | `registroDigesa` con prefijo `DEMO-` (nombres comerciales ficticios, principios activos genéricos) |
-| Equipos | 11 | `codigoInterno` con prefijo `EQ-DEMO-` |
-| Personal con usuario | 5: `demo.admin`, `demo.supervisor`, `demo.tecnico1` a `demo.tecnico3` | DNI ficticio (`99…`) y usuario |
+| Insumos | 12 | `registroDigesa` (formato `PSP-NNNN-AAAA`) y nombre comercial (nombres ficticios, ingredientes activos reales) |
+| Equipos | 11 | `codigoInterno` (`EQ-001` a `EQ-011`) |
+| Personal con usuario | 5: `admin`, `supervisor`, `tecnico1` a `tecnico3` (con nombres de persona verosímiles) | DNI ficticio y usuario |
 | Textos de catálogo | 56, agregados a los que ya siembra la migración | el propio texto |
 
-Los datos viven en `apps/api/src/database/seed/datos-demo.ts` (fuente de verdad del seed y de la limpieza) y se validan con los esquemas de `@gafer/contracts` antes de escribir. El Director Técnico de ejemplo es el que ya siembra la migración; el seed solo lo completa si la fila estuviera vacía.
+Los datos viven en `apps/api/src/database/seed/datos-demo.ts` (fuente de verdad del seed y de la limpieza) y se validan con los esquemas de `@gafer/contracts` antes de escribir. El Director Técnico genérico que deja la migración (`Ing. Director Demo`) se reemplaza por uno ficticio realista; si ya lo cambiaste a mano, no se toca. Ningún dato visible (web, app, PDF) lleva las palabras «demo» o «ejemplo»: el seed reconoce sus filas por las claves naturales declaradas en `datos-demo.ts`, no por un prefijo.
 
-**Claves:** no hay ninguna en el repositorio. Cada usuario nuevo recibe una clave al azar (32 caracteres), guardada solo como hash scrypt, y la tabla usuario/cargo/clave se imprime **una vez** en la consola (no se escribe en archivos). Si pierdes la tabla, usa `--regenerar-claves`. El `TECNICO_OPERADOR` solo puede iniciar sesión desde la app móvil (cliente `mobile`); la web lo rechaza (decisión C10).
+**Claves:** no hay ninguna en el repositorio. Por defecto cada usuario nuevo recibe una clave al azar (32 caracteres), guardada solo como hash scrypt, y la tabla usuario/cargo/clave se imprime **una vez** en la consola (no se escribe en archivos). Si pierdes la tabla, usa `--regenerar-claves`. Para una clave fácil de tipear en un celular define `GAFER_SEED_CLAVE` (12 a 128 caracteres, la política de la API): todos los usuarios que se crean o regeneran usan esa misma clave; si no cumple la política, el seed se detiene con un mensaje claro y sin escribir nada. El `TECNICO_OPERADOR` solo puede iniciar sesión desde la app móvil (cliente `mobile`); la web lo rechaza (decisión C10).
+
+**Carga completa de prueba en dos comandos** (con la API, el worker, PostgreSQL, Redis y MinIO levantados):
+
+```bash
+GAFER_SEED_CLAVE='MiClaveDePrueba26' pnpm db:seed:demo        # catálogo y usuarios
+GAFER_SEED_CLAVE='MiClaveDePrueba26' pnpm db:seed:operacion   # operación: visitas, inspecciones, documentos, inventario
+```
+
+(En PowerShell: `$env:GAFER_SEED_CLAVE = 'MiClaveDePrueba26'` y luego cada comando.) `db:seed:operacion` toma `GAFER_SEED_CLAVE` como valor por defecto de cada `GAFER_DEMO_CLAVE_*`; las específicas tienen prioridad.
 
 **Idempotente:** volver a correrlo no duplica nada; informa "sin cambios" por entidad y no toca lo que ya existe ni las claves vigentes.
 
 | Comando | Efecto |
 |---|---|
 | `pnpm db:seed:demo` | Carga los datos que falten |
-| `pnpm db:seed:demo --regenerar-claves` | Además, genera claves nuevas para los usuarios de ejemplo que ya existen |
+| `pnpm db:seed:demo --regenerar-claves` | Además, genera claves nuevas para los usuarios del seed que ya existen |
 | `pnpm db:seed:demo --limpiar` | Elimina **solo** las filas del conjunto de datos (servicios, sedes, clientes, insumos, equipos, personal y sus textos). Sirve para cuando lleguen los datos reales |
 | `pnpm db:seed:demo --confirmar-destino-remoto` | Obligatorio si `DATABASE_URL` no apunta a `localhost` ni `127.0.0.1` |
 
@@ -213,7 +222,7 @@ cp apps/api/.env.example apps/api/.env      # y agrega JWT_SECRET (mínimo 32 ca
 pnpm infra:up
 docker compose -f infra/docker-compose.yml exec postgres createdb -U gafer gafer_test   # base de las pruebas e2e, una sola vez
 pnpm db:migrate
-pnpm db:seed:demo      # datos de ejemplo y un usuario por rol; imprime las claves UNA sola vez
+pnpm db:seed:demo      # datos de prueba y un usuario por rol; imprime las claves UNA sola vez (o define GAFER_SEED_CLAVE para usar una sola clave)
 pnpm dev:api           # terminal 1: http://localhost:3000
 pnpm dev:web           # terminal 2: http://localhost:5173
 ```
@@ -222,11 +231,11 @@ pnpm dev:web           # terminal 2: http://localhost:5173
 
 **Ingreso por rol** (los usuarios no distinguen mayúsculas):
 
-| Rol | Usuario de ejemplo | Dónde entra |
+| Rol | Usuario del seed | Dónde entra |
 |---|---|---|
-| Administrador | `demo.admin` | Web y app móvil |
-| Supervisor | `demo.supervisor` | Web y app móvil |
-| Técnico operador | `demo.tecnico1` a `demo.tecnico3` | Solo app móvil; la web responde 403 (decisión C10) |
+| Administrador | `admin` | Web y app móvil |
+| Supervisor | `supervisor` | Web y app móvil |
+| Técnico operador | `tecnico1` a `tecnico3` | Solo app móvil; la web responde 403 (decisión C10) |
 
 **Verificación del entorno:**
 

@@ -15,13 +15,13 @@ Aplicación móvil offline-first para técnicos operadores de GAFER Saneamiento 
 
 ## Usuarios de ejemplo para pruebas locales
 
-El repositorio **no guarda ninguna contraseña**. Los usuarios los crea el seed de datos de ejemplo (`pnpm db:seed:demo`, ver el README de la raíz), que genera una clave **aleatoria** para cada uno y la imprime **una sola vez** en la consola. Cópiala en ese momento; si la pierdes, regenérala con `pnpm db:seed:demo --regenerar-claves`.
+El repositorio **no guarda ninguna contraseña**. Los usuarios los crea el seed de datos de ejemplo (`pnpm db:seed:demo`, ver el README de la raíz), que genera una clave **aleatoria** para cada uno y la imprime **una sola vez** en la consola (o, si defines `GAFER_SEED_CLAVE`, usa esa misma clave legible para todos). Cópiala en ese momento; si la pierdes, regenérala con `pnpm db:seed:demo --regenerar-claves`.
 
 | Usuario | Rol / Cargo | Dónde puede ingresar |
 | :--- | :--- | :--- |
-| `demo.tecnico1`, `demo.tecnico2`, `demo.tecnico3` | TECNICO_OPERADOR | Solo la app móvil (`cliente: 'mobile'`) |
-| `demo.supervisor` | SUPERVISOR | Web y app móvil |
-| `demo.admin` | ADMINISTRADOR | Web y app móvil |
+| `tecnico1`, `tecnico2`, `tecnico3` | TECNICO_OPERADOR | Solo la app móvil (`cliente: 'mobile'`) |
+| `supervisor` | SUPERVISOR | Web y app móvil |
+| `admin` | ADMINISTRADOR | Web y app móvil |
 
 Los nombres de usuario no distinguen mayúsculas, pero las claves sí.
 
