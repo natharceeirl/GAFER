@@ -480,6 +480,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     faltantesVisibles: faltantesDrtVisibles,
     scrollRef,
     ceboVisitaRef: drtUi.ceboVisitaRef,
+    onClaveCambiada: drtUi.renombrarEstacion,
     // Celular: el recorrido arranca sin estación elegida (plano a todo el alto); tablet: elige la primera pendiente.
     autoSeleccionar: disposicionRecorrido(anchoVentana, altoVentana) === 'tablet',
   });

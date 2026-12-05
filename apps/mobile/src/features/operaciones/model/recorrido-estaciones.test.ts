@@ -3,7 +3,7 @@ import type { ImagenDelPlano, InspeccionRegistrada, MapaVisita } from '@gafer/co
 import { LEYENDA_ESTADO_VISITA } from '@gafer/contracts';
 import { claveEstacion, crearEstacionDrt } from './estaciones-drt';
 import { construirEstacionesServidor, construirMarcadores, type EstacionMapa, type EstacionServidor } from './mapa-estaciones';
-import { escalaParaEnfocar, vistaCentradaEn } from './mapa-geometria';
+import { ESCALA_MIN, escalaParaEnfocar, escalaQueMuestraVecinas, vistaCentradaEn } from './mapa-geometria';
 import {
   contarRevisadas,
   disposicionRecorrido,
@@ -223,6 +223,48 @@ describe('zoom al enfocar una estación', () => {
     expect(manual.escala).toBe(1.2);
     // (200 * 1.2) + tx = 200
     expect(manual.tx).toBeCloseTo(-40);
+  });
+});
+
+describe('el zoom al enfocar deja ver las estaciones vecinas', () => {
+  const rect = { x: 0, y: 0, ancho: 400, alto: 400 };
+
+  it('sin vecinas no hay tope', () => {
+    expect(escalaQueMuestraVecinas({ x: 0.5, y: 0.5 }, [], rect, 400, 400)).toBe(Infinity);
+  });
+
+  it('el tope deja la vecina más cercana dentro del visor, con margen para su marcador', () => {
+    // Vecina a 100 dp en x: a escala e queda a 100*e del centro; debe caber en 200 - 32 (margen) => e <= 1.68.
+    const tope = escalaQueMuestraVecinas({ x: 0.5, y: 0.5 }, [{ x: 0.75, y: 0.5 }], rect, 400, 400);
+    expect(tope).toBeCloseTo(1.68);
+  });
+
+  it('cuenta las dos vecinas más cercanas, no las lejanas', () => {
+    const tope = escalaQueMuestraVecinas(
+      { x: 0.5, y: 0.5 },
+      [{ x: 0.55, y: 0.5 }, { x: 0.5, y: 0.6 }, { x: 0.99, y: 0.99 }],
+      rect,
+      400,
+      400,
+    );
+    // La segunda vecina está a 40 dp en y: (200 - 32) / 40 = 4.2; la lejana no limita.
+    expect(tope).toBeCloseTo(4.2);
+  });
+
+  it('nunca baja de la escala mínima aunque la vecina esté en el borde opuesto', () => {
+    expect(escalaQueMuestraVecinas({ x: 0, y: 0 }, [{ x: 1, y: 1 }], rect, 400, 400)).toBe(ESCALA_MIN);
+  });
+
+  it('con vecinas cerca el enfoque automático no pasa del tope', () => {
+    expect(escalaParaEnfocar(1, false, 1.3)).toBeCloseTo(1.3);
+    // Ya acercado por un enfoque anterior (no por el usuario): se aleja hasta el tope.
+    expect(escalaParaEnfocar(2, false, 1.3)).toBeCloseTo(1.3);
+    // Tope holgado: el objetivo de siempre.
+    expect(escalaParaEnfocar(1, false, 5)).toBe(2);
+  });
+
+  it('con zoom manual el tope no cambia nada: solo centra', () => {
+    expect(escalaParaEnfocar(3, true, 1.3)).toBe(3);
   });
 });
 

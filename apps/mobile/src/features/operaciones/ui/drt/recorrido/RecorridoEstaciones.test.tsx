@@ -344,12 +344,30 @@ describe('Recorrido de estaciones', () => {
 
     it('modo normal: plano activo con su avance, avance total, vista, editar e info en la misma fila', () => {
       rnTools.setWindowDimensions(411, 914);
-      const { p } = props({}, [revisada(1, { planoId: PLANO }), pendiente(2, { planoId: PLANO } as Partial<EstacionMapa>)]);
+      const { p } = props({}, [revisada(1, { planoId: PLANO }), pendiente(2, { planoId: PLANO } as Partial<EstacionMapa>), pendienteEn(1, otroPlano.id)]);
       testRuntime.render(RecorridoEstaciones, { ...p, mapa: { ...p.mapa!, planos: [planoServidor, otroPlano] } });
-      expect(texto('recorrido-avance')).toBe('1/2');
+      expect(texto('recorrido-avance')).toBe('1/3');
       expect(texto('recorrido-plano-activo')).toContain('Almacén');
       expect(texto('recorrido-plano-activo')).toContain('1/2');
       expect(testRuntime.queryByTestId('barra-editando')).toBeNull();
+    });
+
+    it('el avance no se repite: si el del plano es igual al total, el botón del plano no lo muestra', () => {
+      rnTools.setWindowDimensions(360, 800);
+      // Un solo plano: su avance es el total.
+      testRuntime.render(RecorridoEstaciones, props({}, [revisada(1), pendiente(2)]).p);
+      expect(texto('recorrido-avance')).toBe('1/2');
+      expect(texto('recorrido-plano-activo')).toContain('Almacén');
+      expect(texto('recorrido-plano-activo')).not.toContain('1/2');
+      expect(testRuntime.getByTestId('recorrido-plano-activo').props.accessibilityLabel).not.toContain('1/2');
+    });
+
+    it('el avance no se repite con varios planos si todas las estaciones están en el plano activo', () => {
+      rnTools.setWindowDimensions(1024, 1366);
+      const { p } = props({}, [revisada(1), pendiente(2)]);
+      testRuntime.render(RecorridoEstaciones, { ...p, mapa: { ...p.mapa!, planos: [planoServidor, otroPlano] } });
+      expect(texto('recorrido-avance')).toBe('1/2 revisadas');
+      expect(texto('recorrido-plano-activo')).not.toContain('1/2');
     });
 
     it('con varios planos, elegir uno del menú lo cierra y lo deja activo', () => {
@@ -862,6 +880,20 @@ describe('Recorrido de estaciones', () => {
       expect(texto('editar-deshacer')).toBe('2');
       presionar('editar-deshacer');
       expect(modelo.estaciones.find((e) => e.numero === 3)!.tipoDispositivo).toBe('CEBO_RATICIDA');
+    });
+
+    it('deshacer un cambio de tipo devuelve el chip al tipo anterior y rehacer lo vuelve a elegir', () => {
+      renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
+      const elegido = (t: string) => Boolean((testRuntime.getByTestId(`tipo-nuevo-${t}`).props.accessibilityState as { selected?: boolean } | undefined)?.selected);
+      tocarMapa(40, 120);
+      presionar('tipo-nuevo-TRAMPA_GOMA');
+      expect(elegido('TRAMPA_GOMA')).toBe(true);
+      presionar('editar-deshacer');
+      expect(elegido('CEBO_RATICIDA')).toBe(true);
+      expect(elegido('TRAMPA_GOMA')).toBe(false);
+      presionar('editar-rehacer');
+      expect(elegido('TRAMPA_GOMA')).toBe(true);
+      expect(elegido('CEBO_RATICIDA')).toBe(false);
     });
 
     it('secuencia mixta (crear, mover, crear, tipo, retirar) deshecha 5 veces vuelve al estado inicial exacto', () => {
