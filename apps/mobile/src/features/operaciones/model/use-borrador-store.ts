@@ -39,6 +39,8 @@ export interface BorradorInspeccion {
   configServicio?: ConfigServicioBorrador;
   /** Último paso del acta DRT visitado (1..N); sin dato, el paso 1. */
   pasoActual?: number;
+  /** Clave del último paso visitado; al reabrir manda sobre el número (la numeración cambia con el certificado). */
+  pasoActualClave?: string;
   datosDrt?: ActaServicioDrtBorrador;
   datosCampo?: FormularioCampo;
   actualizadoEn?: string;
@@ -76,7 +78,7 @@ interface BorradorStore {
   /** Devuelve false si no hay borrador activo o si no se pudo guardar en disco. */
   actualizarObservaciones: (observaciones: string) => Promise<boolean>;
   /** Recuerda en disco el último paso del acta DRT visitado en el borrador activo. Devuelve false si no se pudo. */
-  guardarPasoActual: (paso: number) => Promise<boolean>;
+  guardarPasoActual: (paso: number, clave?: string) => Promise<boolean>;
   /** Guarda el acta DRT en disco y luego la muestra. Devuelve false si no se pudo guardar. */
   actualizarDrt: (acta: ActaServicioDrtBorrador, metadata?: MetadataBorrador) => Promise<boolean>;
   /** Guarda el formulario de campo en disco y luego lo muestra. Devuelve false si no se pudo guardar. */
@@ -236,17 +238,20 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     return true;
   },
 
-  guardarPasoActual: async (paso) => {
+  guardarPasoActual: async (paso, clave) => {
     const actual = get().borrador;
     if (!actual || actual.bloqueada) return false;
-    if (actual.pasoActual === paso) return true;
+    if (actual.pasoActual === paso && actual.pasoActualClave === clave) return true;
     try {
-      await new BorradorRepository().guardarPasoActual(actual.servicioId, paso, actual.usuarioId);
+      await new BorradorRepository().guardarPasoActual(actual.servicioId, paso, actual.usuarioId, clave);
       const mismo = (b: BorradorInspeccion) =>
         b.servicioId === actual.servicioId && (b.usuarioId ?? '') === (actual.usuarioId ?? '');
       set((state) => ({
-        borrador: state.borrador && mismo(state.borrador) ? { ...state.borrador, pasoActual: paso } : state.borrador,
-        borradores: state.borradores.map((b) => (mismo(b) ? { ...b, pasoActual: paso } : b)),
+        borrador:
+          state.borrador && mismo(state.borrador)
+            ? { ...state.borrador, pasoActual: paso, pasoActualClave: clave }
+            : state.borrador,
+        borradores: state.borradores.map((b) => (mismo(b) ? { ...b, pasoActual: paso, pasoActualClave: clave } : b)),
       }));
       return true;
     } catch (error) {

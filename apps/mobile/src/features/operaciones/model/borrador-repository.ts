@@ -45,6 +45,8 @@ interface DatosBorradorJson {
   guardadoPor?: GuardadoPorBorrador;
   /** Último paso del acta DRT que el técnico visitó (1..N); sin el dato (borradores viejos) se abre en el paso 1. */
   pasoActual?: number;
+  /** Clave del último paso visitado ('fotos', 'conformidad'...): manda sobre el número si la numeración cambió. */
+  pasoActualClave?: string;
 }
 
 function idsDeFotos(fotos: readonly { id: string }[] | undefined): string[] {
@@ -71,6 +73,7 @@ function parsearDatosJson(raw: string | null): DatosBorradorJson {
       'datosCampo' in parsed ||
       'configServicio' in parsed ||
       'pasoActual' in parsed ||
+      'pasoActualClave' in parsed ||
       ('guardadoPor' in parsed && !('planillaEstaciones' in parsed) && !('actividad' in parsed))
     ) {
       return {
@@ -79,6 +82,8 @@ function parsearDatosJson(raw: string | null): DatosBorradorJson {
         configServicio: parsed.configServicio as ConfigServicioBorrador | undefined,
         guardadoPor: parsed.guardadoPor as GuardadoPorBorrador | undefined,
         pasoActual: leerPasoActual(parsed.pasoActual),
+        pasoActualClave:
+          typeof parsed.pasoActualClave === 'string' && parsed.pasoActualClave ? parsed.pasoActualClave : undefined,
       };
     }
 
@@ -130,6 +135,7 @@ export class BorradorRepository {
       configServicio,
       guardadoPor: guardadoPorInfo,
       pasoActual,
+      pasoActualClave,
     } = parsearDatosJson(fila.datos_json);
 
     const bloqueo = verificarBloqueoInspeccion({
@@ -148,6 +154,7 @@ export class BorradorRepository {
       observaciones: fila.observaciones ?? '',
       configServicio,
       pasoActual,
+      pasoActualClave,
       datosDrt,
       datosCampo,
       actualizadoEn: fila.actualizado_en,
@@ -269,7 +276,7 @@ export class BorradorRepository {
    * Recuerda el último paso del acta DRT visitado, para que "Continuar servicio" reabra ahí. No toca `actualizado_en`
    * ni los datos del formulario; un borrador bloqueado o inexistente no se modifica.
    */
-  async guardarPasoActual(servicioId: string, paso: number, usuarioId?: string): Promise<void> {
+  async guardarPasoActual(servicioId: string, paso: number, usuarioId?: string, clave?: string): Promise<void> {
     const propietario = usuarioId ?? '';
     await this.getDb().withExclusiveTransactionAsync(async (tx) => {
       const fila = await tx.getFirstAsync<FilaBorradorDb>(
@@ -278,8 +285,9 @@ export class BorradorRepository {
       );
       if (!fila || this.mapearFilaABorrador(fila).bloqueada) return;
       const combinado = parsearDatosJson(fila.datos_json);
-      if (combinado.pasoActual === paso) return;
+      if (combinado.pasoActual === paso && combinado.pasoActualClave === clave) return;
       combinado.pasoActual = paso;
+      combinado.pasoActualClave = clave;
       await tx.runAsync(
         `UPDATE borradores_inspeccion SET datos_json = ? WHERE servicio_id = ? AND usuario_id = ?;`,
         [JSON.stringify(combinado), servicioId, propietario],
