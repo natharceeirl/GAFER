@@ -278,7 +278,8 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
     ]);
     expect(d.servicios).toHaveLength(1);
     expect(d.servicios[0].equipos).toEqual([expect.stringContaining('Nebulizadora')]);
-    expect(d.personal).toEqual([{ nombre: 'Juan Perez Gomez', cargo: 'TECNICO_OPERADOR' }]);
+    // El PDF lleva el DNI congelado del personal (requisito 17).
+    expect(d.personal).toEqual([{ nombre: 'Juan Perez Gomez', cargo: 'TECNICO_OPERADOR', dni: '45890012' }]);
   });
 
   describe('anexos de los insumos consumidos (GAF-50)', () => {
@@ -476,6 +477,76 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
         controlRoedores: { actividad: 'MONITOREO', cebosInstalados: 12, cebosConsumidos: 3, especies: ['R_RATTUS'] },
         conformidad: { responsableNoDisponible: true, motivo: 'Sin responsable en sede' },
       });
+    });
+
+    it('servicio DRT con formulario y acta: combina ambos, con observaciones del cliente, firmas internas y personal de campo (requisitos 15, 17, 18)', async () => {
+      const firma =
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      const insp = await abrirInspeccion();
+      const sync = await http.post(
+        `/operaciones/inspecciones/${insp}/sincronizar`,
+        {
+          inspeccionId: insp,
+          operaciones: [
+            registroServicio(
+              insp,
+              'REGISTRO_SERVICIO_DRT',
+              {
+                observacionesCliente: 'Cliente conforme',
+                areaTratadaM2: 300,
+                actividad: 'MONITOREO',
+                tipoCebo: 'BLOQUE_10G',
+                lotes: [{ lote: 'L-1', vencimiento: '2027-05-01' }, { lote: 'L-2' }],
+                capturasPorEspecie: [{ especie: 'MUS_MUSCULUS', cantidad: 2 }],
+                firmas: { responsableNoDisponible: false, firmadoEn: '2026-11-30T15:10:00.000Z' },
+              },
+              '2026-11-30T15:00:00.000Z',
+            ),
+            registroServicio(
+              insp,
+              'REGISTRO_SERVICIO_CAMPO',
+              {
+                observaciones: ['Observación de catálogo'],
+                recomendaciones: ['Recomendación demo'],
+                metodos: ['Cebado'],
+                firmanteNombre: 'Responsable demo',
+                firmanteCargo: 'Jefe demo',
+                responsableNoDisponible: false,
+                observacionesCliente: 'Cliente conforme',
+                areas: 'Almacén',
+                firmaTecnico: firma,
+                personalDetalle: [{ nombre: 'Técnico Demo', cargo: 'Técnico', dni: '12345678' }],
+              },
+              '2026-11-30T15:00:00.000Z',
+            ),
+          ],
+        },
+        tecnico,
+      );
+      expect(sync.status).toBe(201);
+      const cierre = await http.post(
+        `/operaciones/inspecciones/${insp}/cerrar`,
+        { personalDetalle: [{ nombre: 'Técnico Demo', cargo: 'Técnico', dni: '12345678', rol: 'OPERADOR_TECNICO' }] },
+        tecnico,
+      );
+      expect(cierre.status).toBe(201);
+      // El técnico no ve el DNI en la respuesta del cierre.
+      expect(cierre.body.snapshotCatalogos.personal).toEqual([expect.not.objectContaining({ dni: expect.anything() })]);
+      const [doc] = await documentosDe(insp);
+      const d = (await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(doc.id))!;
+
+      expect(d.observaciones).toEqual({ observaciones: ['Observación de catálogo'], recomendaciones: ['Recomendación demo'], observacionesCliente: 'Cliente conforme' });
+      expect(d.registro).toMatchObject({
+        origen: 'CAMPO',
+        metodos: ['Cebado'],
+        areas: 'Almacén',
+        areaTratadaM2: 300,
+        controlRoedores: { actividad: 'MONITOREO', lotes: [{ lote: 'L-1', vencimiento: '2027-05-01' }, { lote: 'L-2', vencimiento: null }], capturas: [{ especie: 'MUS_MUSCULUS', cantidad: 2 }] },
+        conformidad: { nombre: 'Responsable demo', firmadoEn: '2026-11-30T15:10:00.000Z' },
+      });
+      expect(d.firmasInternas?.tecnico).toMatchObject({ nombre: 'Técnico Demo', cargo: 'Técnico' });
+      expect(d.firmasInternas?.tecnico?.firma).toBeInstanceOf(Buffer);
+      expect(d.personal).toEqual([{ nombre: 'Técnico Demo', cargo: 'Técnico', dni: '12345678', rol: 'OPERADOR_TECNICO' }]);
     });
 
     it('sin registro sincronizado las listas llegan vacías (el PDF dice que no hay información)', async () => {

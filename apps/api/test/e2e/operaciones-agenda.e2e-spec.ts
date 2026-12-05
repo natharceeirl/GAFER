@@ -67,6 +67,8 @@ describe('GAF-112: agenda del técnico (PostgreSQL E2E)', () => {
     const [v] = AgendaResponseSchema.parse(res.body).visitas;
     expect(v.insumosAutorizados).toHaveLength(1);
     expect(v.insumosAutorizados[0]).toMatchObject({ insumoId: esc.insumoId, dosisReferencial: '5 ml/L', unidadMedida: 'L' });
+    // Requisito 9: registro DIGESA y concentración del catálogo para la tarjeta del insumo.
+    expect(v.insumosAutorizados[0]).toEqual(expect.objectContaining({ registroDigesa: expect.any(String), concentracion: expect.any(String) }));
     expect(v.equiposAutorizados[0]).toMatchObject({ id: esc.equipoId });
   });
 
