@@ -415,7 +415,7 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.getByTestId('mapa-ayuda-editar').props.numberOfLines).toBe(1);
     });
 
-    it('crear estaciones seguidas no cambia la selección y el aviso es una píldora baja a la izquierda', () => {
+    it('crear estaciones seguidas deja la nueva activa sin abrir el panel y el aviso es una píldora baja a la izquierda', () => {
       rnTools.setWindowDimensions(411, 914);
       const { p } = props({}, [revisada(1), revisada(2)]);
       testRuntime.render(RecorridoEstaciones, p);
@@ -425,8 +425,8 @@ describe('Recorrido de estaciones', () => {
       tocarMapa(40, 120);
       tocarMapa(200, 190);
       expect(p.mapa!.onCrearEstacion).toHaveBeenCalledTimes(2);
-      for (const llamada of (p.mapa!.onCrearEstacion as ReturnType<typeof vi.fn>).mock.calls) expect(llamada[0].seleccionar).toBe(false);
-      expect(p.onSeleccionarEstacion).not.toHaveBeenCalled();
+      for (const llamada of (p.mapa!.onCrearEstacion as ReturnType<typeof vi.fn>).mock.calls) expect(llamada[0].seleccionar).toBe(true);
+      expect(testRuntime.queryByTestId('recorrido-zona-panel')).toBeNull();
       const aviso = testRuntime.getByTestId('mapa-aviso').props.style as Record<string, unknown>;
       expect(aviso.maxHeight).toBeLessThanOrEqual(56);
       expect(aviso.left).toBeDefined();
@@ -444,6 +444,49 @@ describe('Recorrido de estaciones', () => {
       tocarMapa(40, 120);
       expect((p.mapa!.onCrearEstacion as ReturnType<typeof vi.fn>).mock.calls[0][0].seleccionar).toBe(true);
       expect(testRuntime.queryByTestId('recorrido-zona-panel')).not.toBeNull();
+    });
+  });
+
+  describe('Editar: el chip de tipo corrige la estación activa', () => {
+    it('crear y tocar "goma" cambia el tipo de esa estación y el de la siguiente', () => {
+      rnTools.setWindowDimensions(411, 914);
+      // La estación recién creada queda activa (la creación pide seleccionarla); aquí ya figura como activa.
+      const { p, acciones } = props({ estacionSeleccionada: clave(2) }, [revisada(1), revisada(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      medirVisor();
+      entrarEditar();
+      medirVisor();
+      presionar('tipo-nuevo-TRAMPA_GOMA');
+      expect(acciones.cambiarTipoDispositivo).toHaveBeenCalledTimes(1);
+      expect(acciones.cambiarTipoDispositivo).toHaveBeenCalledWith(clave(2), 'TRAMPA_GOMA');
+      expect(texto('mapa-aviso')).toContain('Estación 2 cambiada a ' + LEYENDA_TIPO_DISPOSITIVO.TRAMPA_GOMA.texto);
+      tocarMapa(40, 120);
+      expect(p.mapa!.onCrearEstacion).toHaveBeenLastCalledWith(expect.objectContaining({ numero: 3, tipoDispositivo: 'TRAMPA_GOMA', seleccionar: true }));
+    });
+
+    it('sin estación activa solo cambia el tipo de la siguiente', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const { p, acciones } = props({ estacionSeleccionada: null }, [revisada(1), revisada(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      medirVisor();
+      entrarEditar();
+      medirVisor();
+      presionar('tipo-nuevo-TRAMPA_GOMA');
+      expect(acciones.cambiarTipoDispositivo).not.toHaveBeenCalled();
+      tocarMapa(40, 120);
+      expect(p.mapa!.onCrearEstacion).toHaveBeenLastCalledWith(expect.objectContaining({ tipoDispositivo: 'TRAMPA_GOMA' }));
+    });
+
+    it('no toca la estación de otro plano con el mismo número', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const otra = pendienteEn(3, 'otro-plano');
+      const { p, acciones } = props({ estacionSeleccionada: clave(3) }, [revisada(1), { ...revisada(3), planoId: PLANO }, otra]);
+      testRuntime.render(RecorridoEstaciones, p);
+      entrarEditar();
+      presionar('tipo-nuevo-TRAMPA_GOMA');
+      expect(acciones.cambiarTipoDispositivo).toHaveBeenCalledTimes(1);
+      expect(acciones.cambiarTipoDispositivo).toHaveBeenCalledWith(clave(3), 'TRAMPA_GOMA');
+      expect(acciones.cambiarTipoDispositivo).not.toHaveBeenCalledWith(clave(3, 'otro-plano'), expect.anything());
     });
   });
 
@@ -548,7 +591,7 @@ describe('Recorrido de estaciones', () => {
         planoId: PLANO,
         posicion: { x: 0.1, y: 0.15 },
         estadoFisico: 'BUENAS_CONDICIONES',
-        seleccionar: false, // celular: la nueva no se elige
+        seleccionar: true, // queda activa para poder corregir su tipo; el panel sigue oculto en Editar
       });
       expect(texto('mapa-aviso')).toContain('Estación 3 creada');
 

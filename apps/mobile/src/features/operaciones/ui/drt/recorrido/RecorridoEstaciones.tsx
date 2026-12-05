@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { EstadoEstacionPlanilla, ItemEstacionPlanilla, TipoDispositivoElegible } from '@gafer/contracts';
+import { LEYENDA_TIPO_DISPOSITIVO } from '@gafer/contracts';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import type { OrigenImagenPlano } from '../../../model/captura-plano';
 import { claveEstacion } from '../../../model/estaciones-drt';
@@ -276,16 +277,29 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         mostrarAviso('El plano ya tiene 100 estaciones.', null);
         return;
       }
-      // Celular: la estación nueva no se elige, para que el plano siga libre y se pueda crear la siguiente.
+      // La estación nueva queda activa (en celular el panel sigue oculto en Editar), para poder corregir su tipo.
       v.mapa.onCrearEstacion({
         numero,
         tipoDispositivo: v.tipoNuevo,
         planoId: v.planoId,
         posicion: pos,
         estadoFisico: 'BUENAS_CONDICIONES',
-        seleccionar: v.tablet,
+        seleccionar: true,
       });
       mostrarAviso(`Estación ${numero} creada.`, { tipo: 'crear', numero, planoId: v.planoId });
+    },
+    [mostrarAviso],
+  );
+
+  /** Editar: el chip de tipo fija el de las próximas estaciones y corrige el de la activa (si no está bloqueada). */
+  const elegirTipoNuevo = useCallback(
+    (tipo: TipoDispositivoElegible) => {
+      setTipoNuevo(tipo);
+      const v = vivo.current;
+      const activa = v.estActiva;
+      if (v.modo !== 'editar' || v.bloqueada || !activa) return;
+      v.accionesEstacion.cambiarTipoDispositivo(claveEstacion(activa), tipo);
+      mostrarAviso(`Estación ${activa.numero} cambiada a ${LEYENDA_TIPO_DISPOSITIVO[tipo].texto}`, null);
     },
     [mostrarAviso],
   );
@@ -573,7 +587,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         onPlano={cambiarPlano}
         onModo={setModoElegido}
         onVista={setVistaElegida}
-        onTipoNuevo={setTipoNuevo}
+        onTipoNuevo={elegirTipoNuevo}
         onLeyenda={() => setLeyendaAbierta(true)}
         onNuevoPlano={() => setNuevoPlanoAbierto(true)}
       />
