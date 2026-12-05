@@ -125,6 +125,22 @@ describe('SincronizarInspeccionUseCase (GAP-02)', () => {
     expect(res.conflictos[0].valorDesplazado).toEqual({ numeroEstacion: 5, colorAura: 'VERDE' });
   });
 
+  it('no hay colision entre el mismo numero de estacion en planos distintos', async () => {
+    const inspeccion = new Inspeccion('insp-1', 'srv-1');
+    mockInspeccionRepo.buscarPorId.mockResolvedValue(inspeccion);
+    const plano = (n: string) => `${n}${n}${n}${n}${n}${n}${n}${n}-${n}${n}${n}${n}-4${n}${n}${n}-8${n}${n}${n}-${n.repeat(12)}`;
+    const opP1: OperacionSync = { ...dummyOp, operationId: '22222222-2222-2222-2222-222222222222', payload: { numeroEstacion: 1, planoId: plano('1') } };
+    const opP2: OperacionSync = { ...dummyOp, operationId: '33333333-3333-3333-3333-333333333333', payload: { numeroEstacion: 1, planoId: plano('2') } };
+    const opP1Otra: OperacionSync = { ...dummyOp, operationId: '44444444-4444-4444-4444-444444444444', payload: { numeroEstacion: 1, planoId: plano('1') } };
+
+    const res = await useCase.ejecutar('insp-1', [opP1, opP2]);
+    expect(res.procesadas).toHaveLength(2);
+    expect(res.conflictos).toHaveLength(0);
+
+    const colision = await useCase.ejecutar('insp-1', [opP1, opP1Otra]);
+    expect(colision.conflictos).toHaveLength(1);
+  });
+
   describe('puente al Mapa Murino (GAF-62)', () => {
     const opEstacion = (operationId: string, numeroEstacion: number, tipo: OperacionSync['tipo'] = 'REGISTRO_ESTACION'): OperacionSync => ({
       ...dummyOp,

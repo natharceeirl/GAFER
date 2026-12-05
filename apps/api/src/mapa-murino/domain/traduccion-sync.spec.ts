@@ -47,8 +47,8 @@ describe('acumularEstaciones (GAF-62)', () => {
       op({ numeroEstacion: 2, huboConsumo: false }),
       op({ numeroEstacion: 1, huboConsumo: true }, 'ACTUALIZACION_ESTACION'),
     ]);
-    expect([...r.keys()]).toEqual([1, 2]);
-    expect(r.get(1)).toMatchObject({ numeroEstacion: 1, huboConsumo: true, lote: 'L-1' });
+    expect([...r.keys()]).toEqual(['|1', '|2']);
+    expect(r.get('|1')).toMatchObject({ numeroEstacion: 1, huboConsumo: true, lote: 'L-1' });
   });
 
   it('ignora operaciones que no son de estación y payloads sin número de estación', () => {
@@ -62,11 +62,48 @@ describe('acumularEstaciones (GAF-62)', () => {
 
   it('no arrastra campos técnicos de la auditoría (operationId, clienteTimestamp)', () => {
     const r = acumularEstaciones([op({ numeroEstacion: 1, operationId: 'x', clienteTimestamp: 'y' })]);
-    expect(r.get(1)).toEqual({ numeroEstacion: 1 });
+    expect(r.get('|1')).toEqual({ numeroEstacion: 1 });
+  });
+});
+
+describe('acumularEstaciones: numeración por plano', () => {
+  it('mantiene separadas dos estaciones con el mismo número en planos distintos', () => {
+    const r = acumularEstaciones([
+      op({ numeroEstacion: 1, planoId: P1, lote: 'A' }),
+      op({ numeroEstacion: 1, planoId: P2, lote: 'B' }),
+    ]);
+    expect(r.size).toBe(2);
+    expect(r.get(`${P1}|1`)).toMatchObject({ lote: 'A' });
+    expect(r.get(`${P2}|1`)).toMatchObject({ lote: 'B' });
+  });
+
+  it('una operación sin planoId se suma a la única estación con ese número', () => {
+    const r = acumularEstaciones([op({ numeroEstacion: 1, planoId: P1, lote: 'A' }), op({ numeroEstacion: 1, huboConsumo: true }, 'ACTUALIZACION_ESTACION')]);
+    expect(r.size).toBe(1);
+    expect(r.get(`${P1}|1`)).toMatchObject({ lote: 'A', huboConsumo: true });
   });
 });
 
 describe('traducirAlMapa (GAF-62)', () => {
+  it('con planoId, el mismo número en dos planos proyecta las dos estaciones', () => {
+    const estaciones = acumularEstaciones([
+      op({ numeroEstacion: 1, planoId: P1, posicion: { x: 5, y: 6 }, tipoEstacion: 'CEBO_RATICIDA', esInstalacion: true }),
+      op({ numeroEstacion: 1, planoId: P2, posicion: { x: 7, y: 8 }, tipoEstacion: 'CEBO_RATICIDA', esInstalacion: true }),
+    ]);
+    const r = traducirAlMapa(estaciones, [plano(P1), plano(P2)], nuevoId);
+    expect(r.tipo).toBe('LISTA');
+    if (r.tipo === 'LISTA') {
+      expect(r.porPlano.map((g) => [g.planoId, g.estaciones.map((e) => e.numero)])).toEqual([[P1, [1]], [P2, [1]]]);
+    }
+  });
+
+  it('sin planoId y con el número presente en dos planos queda pendiente, sin fusión', () => {
+    const estaciones = acumularEstaciones([op({ numeroEstacion: 1, ...inspeccionSinConsumo })]);
+    const r = traducirAlMapa(estaciones, [plano(P1, [enMapa(E1, 1, P1)]), plano(P2, [enMapa(E2, 1, P2)])], nuevoId);
+    expect(r.tipo).toBe('PENDIENTE');
+    if (r.tipo === 'PENDIENTE') expect(r.motivos.join(' ')).toMatch(/estación 1 existe en 2 planos.*planoId/);
+  });
+
   it('con planoId y posicion instala la estación nueva en ese plano', () => {
     const estaciones = acumularEstaciones([
       op({ numeroEstacion: 1, estacionId: E1, planoId: P2, posicion: { x: 5, y: 6 }, tipoEstacion: 'TRAMPA_MECANICA', esInstalacion: true }),

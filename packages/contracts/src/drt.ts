@@ -196,12 +196,14 @@ export const ActaServicioDrtSchema = ActaServicioDrtBase.superRefine((acta, ctx)
   if (acta.trampasActivadas > acta.trampasInstaladas) {
     ctx.addIssue({ code: 'custom', path: ['trampasActivadas'], message: 'Las trampas activadas no pueden superar las instaladas' });
   }
-  const vistos = new Set<number>();
+  // La numeración es por plano: la identidad de una estación es (planoId, número).
+  const vistos = new Set<string>();
   acta.planillaEstaciones.forEach((est, i) => {
-    if (vistos.has(est.numero)) {
-      ctx.addIssue({ code: 'custom', path: ['planillaEstaciones', i, 'numero'], message: `La estación ${est.numero} está repetida en la planilla` });
+    const clave = `${est.planoId ?? ''}|${est.numero}`;
+    if (vistos.has(clave)) {
+      ctx.addIssue({ code: 'custom', path: ['planillaEstaciones', i, 'numero'], message: `La estación ${est.numero} está repetida en el plano` });
     }
-    vistos.add(est.numero);
+    vistos.add(clave);
   });
 });
 export type ActaServicioDrt = z.infer<typeof ActaServicioDrtSchema>;

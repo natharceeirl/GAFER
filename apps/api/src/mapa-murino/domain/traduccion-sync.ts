@@ -59,22 +59,35 @@ const esTipoEstacion = (tipo: string) => (TIPOS_OPERACION_ESTACION as readonly s
 const mismoPunto = (a: Punto, b: Punto) => a.x === b.x && a.y === b.y;
 const CAMPOS_PAYLOAD = new Set(Object.keys(PayloadEstacionSyncSchema.shape));
 
-/** Estado acumulado de cada estación de la inspección, por número, en el orden en que llegaron. */
-export function acumularEstaciones(operaciones: readonly OperacionEstacionSync[]): Map<number, Record<string, unknown>> {
-  const acumulado = new Map<number, Record<string, unknown>>();
+/** Clave de una estación en la inspección: (planoId, número). Sin planoId, solo el número. */
+export const claveEstacion = (planoId: string | undefined | null, numero: number) => `${planoId ?? ''}|${numero}`;
+
+/**
+ * Estado acumulado de cada estación de la inspección, por (planoId, número), en el orden en que llegaron.
+ * Una operación sin planoId se suma a la estación con ese número si es única; si el número ya existe en
+ * varios planos queda aparte, y `traducirAlMapa` la deja pendiente (ambigua), nunca la fusiona.
+ */
+export function acumularEstaciones(operaciones: readonly OperacionEstacionSync[]): Map<string, Record<string, unknown>> {
+  const acumulado = new Map<string, Record<string, unknown>>();
   for (const op of operaciones) {
     if (!esTipoEstacion(op.tipo)) continue;
     const numero = op.payload?.numeroEstacion;
     if (typeof numero !== 'number' || !Number.isInteger(numero)) continue;
     const campos = Object.fromEntries(Object.entries(op.payload).filter(([k, v]) => CAMPOS_PAYLOAD.has(k) && v !== undefined));
-    acumulado.set(numero, { ...(acumulado.get(numero) ?? {}), ...campos });
+    const planoId = typeof op.payload.planoId === 'string' && op.payload.planoId ? op.payload.planoId : undefined;
+    let clave = claveEstacion(planoId, numero);
+    if (!planoId && !acumulado.has(clave)) {
+      const mismos = [...acumulado].filter(([, v]) => v.numeroEstacion === numero);
+      if (mismos.length === 1) clave = mismos[0][0];
+    }
+    acumulado.set(clave, { ...(acumulado.get(clave) ?? {}), ...campos });
   }
   return acumulado;
 }
 
 /** Lleva lo acumulado de la inspección a las entradas de `RegistrarVisitaMapa`, agrupadas por plano. */
 export function traducirAlMapa(
-  estaciones: ReadonlyMap<number, Record<string, unknown>>,
+  estaciones: ReadonlyMap<string, Record<string, unknown>>,
   planos: readonly PlanoParaSync[],
   nuevoId: () => string,
 ): TraduccionMapa {
@@ -83,7 +96,8 @@ export function traducirAlMapa(
   const ubicacionesPorPlano = new Map<string, UbicacionSyncPlano[]>();
   const retiradasPorPlano = new Map<string, Set<number>>();
 
-  for (const [numero, crudo] of estaciones) {
+  for (const crudo of estaciones.values()) {
+    const numero = crudo.numeroEstacion as number;
     const parseo = PayloadEstacionSyncSchema.safeParse(crudo);
     if (!parseo.success) {
       motivos.push(`Los datos de la estación ${numero} no son válidos: ${parseo.error.issues.map((i) => i.path.join('.') || i.message).join(', ')}`);
@@ -152,6 +166,10 @@ function resolverPlano(p: PayloadEstacionSync, planos: readonly PlanoParaSync[],
   if (!p.esInstalacion) {
     const conEseNumero = planos.filter((pl) => pl.previo.some((e) => e.estacion.numero === n));
     if (conEseNumero.length === 1) return conEseNumero[0];
+    if (conEseNumero.length > 1) {
+      motivos.push(`La estación ${n} existe en ${conEseNumero.length} planos y no se sabe a cuál corresponde: envíe planoId`);
+      return null;
+    }
   }
   if (planos.length === 1) return planos[0];
   motivos.push(`No se sabe en qué plano está la estación ${n}: el proyecto tiene ${planos.length} planos; envíe planoId`);

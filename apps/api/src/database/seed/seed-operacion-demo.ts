@@ -689,7 +689,8 @@ async function ejecutarDrt(
   const estados: Array<{ numero: number; tipo: TipoDispositivoElegible; estado: EstadoPlanilla; cambioCebo: boolean }> = [];
   planos.forEach((plano, p) => {
     for (let n = 1; n <= 8; n++) {
-      const numero = p * 8 + n;
+      // La numeración es por plano: 1..8 en cada plano (UNIQUE (plano_id, numero)).
+      const numero = n;
       // GAF-102: mayoría de cebo raticida y una trampa de cada tipo por plano; estados que dan los 4 de la leyenda.
       const tipo = tipoDispositivoEstacion(n, plan.rotacion + p);
       const esCebo = tipo === 'CEBO_RATICIDA';
@@ -807,7 +808,7 @@ async function ejecutarDrt(
       ...(instalacion ? { colorAura: 'SIN_COLOR' } : {}),
       ...(est.observaciones ? { observaciones: est.observaciones } : {}),
     });
-    return operacion(`${ref}:estacion:${est.numero}`, 'REGISTRO_ESTACION', insp.id, tecnico.id, cuando, payload);
+    return operacion(`${ref}:estacion:${est.planoId}:${est.numero}`, 'REGISTRO_ESTACION', insp.id, tecnico.id, cuando, payload);
   });
 
   const res = await sincronizar(ctx, tecnico, insp.id, [
