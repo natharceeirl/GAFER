@@ -40,3 +40,11 @@ export function esToqueParaCrear(g: ResumenGesto): boolean {
     g.duracionMs < MAX_DURACION_TOQUE_MS
   );
 }
+
+/**
+ * ¿El toque que se suelta pertenece a un ciclo multitáctil (o llega en su periodo de gracia)? Entonces no es un toque
+ * deliberado: no crea, no selecciona una estación ni deselecciona al tocar un vacío.
+ */
+export function esGestoContaminado(g: Pick<ResumenGesto, 'huboMultitactil' | 'msDesdeFinMultitactil'>): boolean {
+  return Boolean(g.huboMultitactil) || (g.msDesdeFinMultitactil ?? Number.POSITIVE_INFINITY) < GRACIA_MULTITACTIL_MS;
+}

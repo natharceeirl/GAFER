@@ -1192,6 +1192,51 @@ describe('Recorrido de estaciones', () => {
         expect(p.mapa!.onCrearEstacion).toHaveBeenCalledTimes(1);
       });
 
+      const pellizcoDedoPorDedo = (x: number, y: number) => {
+        grantConEstado(dedos([x, y], [x + 100, y]), 2);
+        liberar(dedos([x + 100, y]), { numberActiveTouches: 1 });
+        grantConEstado(dedos([x, y]), 1);
+        liberar(dedos(), { numberActiveTouches: 0 });
+      };
+
+      it('sobre una estación no la selecciona (Editar), ni dentro de la gracia; después de 350 ms sí', () => {
+        const p = montar();
+        const onSel = (p.onSeleccionarEstacion as ReturnType<typeof vi.fn>);
+        pellizcoDedoPorDedo(80, 150);
+        expect(onSel).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(300);
+        tocarMapa(80, 150);
+        expect(onSel).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(60);
+        tocarMapa(80, 150);
+        expect(onSel).toHaveBeenCalledWith(clave(1));
+      });
+
+      it('en Inspeccionar (celular) ni selecciona una estación ni deselecciona al soltar sobre un vacío', () => {
+        rnTools.setWindowDimensions(360, 800);
+        const { p } = props({}, [revisada(1), revisada(2)]);
+        testRuntime.render(RecorridoEstaciones, p);
+        medirVisor();
+        pellizcoDedoPorDedo(80, 150);
+        pellizcoDedoPorDedo(200, 190);
+        expect(p.onSeleccionarEstacion).not.toHaveBeenCalled();
+        expect(p.onDeseleccionarEstacion).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(400);
+        tocarMapa(80, 150);
+        expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(clave(1));
+        tocarMapa(200, 190);
+        expect(p.onDeseleccionarEstacion).toHaveBeenCalledTimes(1);
+      });
+
+      it('en tablet rige lo mismo', () => {
+        rnTools.setWindowDimensions(1024, 1366);
+        const { p } = props({}, [revisada(1), revisada(2)]);
+        testRuntime.render(RecorridoEstaciones, p);
+        medirVisor();
+        pellizcoDedoPorDedo(80, 150);
+        expect(p.onSeleccionarEstacion).not.toHaveBeenCalled();
+      });
+
       it('un toque normal sigue creando y no deja gracia: otro toque seguido también crea', () => {
         const p = montar();
         tocarMapa(40, 120);

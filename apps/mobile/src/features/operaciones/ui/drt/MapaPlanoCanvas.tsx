@@ -23,7 +23,7 @@ import {
 } from '../../model/mapa-geometria';
 import { aMarco, desdeMarco, type MarcoPlano } from '../../model/mapa-marco';
 import { centroMarcador, colorRellenoMarcador, crearPictureMarcador, GROSOR_ARO_SELECCION, radioIconoParaAncho } from './mapa-dibujo';
-import { esToqueParaCrear } from './mapa-toque';
+import { esGestoContaminado, esToqueParaCrear } from './mapa-toque';
 
 type Temporizador = number;
 
@@ -310,7 +310,11 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
       if (confirmar) {
         if (g.modo === 'arrastre' && g.numeroArrastre !== null) {
           mover(g.numeroArrastre, pantallaANormalizado(g.ultimo.x, g.ultimo.y, v, r));
-        } else if (g.modo === 'ninguno' && !g.movido && medido) {
+        } else if (g.modo === 'ninguno' && !g.movido && medido && !esGestoContaminado({
+          huboMultitactil: ciclo.current.huboMultitactil,
+          msDesdeFinMultitactil: ciclo.current.finMultitactilMs === null ? undefined : Date.now() - ciclo.current.finMultitactilMs,
+        })) {
+          // Un ciclo multitáctil (o su gracia de 350 ms) nunca selecciona, deselecciona ni crea.
           const numero = estacionTocada(g.inicio.x, g.inicio.y, ms, v, r);
           if (numero !== null) tocar(numero);
           // Con la foto aún sin decodificar, un toque en vacío no suelta la estación ni coloca nada: la posición sería falsa.
