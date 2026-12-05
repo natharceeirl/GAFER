@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { RegistrarInspeccionUseCase } from './registrar-inspeccion.usecase';
 import { InspeccionRepositoryMemory } from '../infrastructure/inspeccion.repository.memory';
 import { Inspeccion } from '../domain/inspeccion';
@@ -107,6 +107,85 @@ describe('RegistrarInspeccionUseCase', () => {
     it('rechaza 409 otra visita mientras hay abierta la inspección de una visita distinta', async () => {
       await usecase.ejecutar(SERVICIO, { visitaId: V1 });
       await expect(usecase.ejecutar(SERVICIO, { visitaId: V2 })).rejects.toThrow(ConflictException);
+    });
+  });
+  describe('permisos del técnico: solo abre o se suma a lo que le corresponde (GAF-104)', () => {
+    const V1 = '44444444-4444-4444-8444-444444444441';
+    const TERCERO = { id: '33333333-3333-4333-8333-333333333337', nombre: 'Luis Soto' };
+
+    beforeEach(() => {
+      repo.visitas.set(V1, SERVICIO);
+    });
+
+    it('el titular de la visita abre su inspección', async () => {
+      repo.titulares.set(V1, TECNICO.id);
+      const creada = await usecase.ejecutar(SERVICIO, { visitaId: V1, participante: TECNICO });
+      expect(creada.tecnicosParticipantes).toEqual([TECNICO]);
+    });
+
+    it('una visita sin titular la atiende cualquier técnico, y otro técnico se suma', async () => {
+      const creada = await usecase.ejecutar(SERVICIO, { visitaId: V1, participante: TECNICO });
+      const unida = await usecase.ejecutar(SERVICIO, { visitaId: V1, participante: OTRO });
+      expect(unida.id).toBe(creada.id);
+      expect(unida.tecnicosParticipantes).toEqual([TECNICO, OTRO]);
+    });
+
+    it('un técnico que no es titular de la visita recibe 403 y no se suma a la inspección', async () => {
+      repo.titulares.set(V1, TECNICO.id);
+      const creada = await usecase.ejecutar(SERVICIO, { visitaId: V1, participante: TECNICO });
+      await expect(usecase.ejecutar(SERVICIO, { visitaId: V1, participante: TERCERO })).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect((await repo.buscarPorId(creada.id))!.tecnicosParticipantes).toEqual([TECNICO]);
+    });
+
+    it('un técnico no titular tampoco abre una visita ajena que aún no tiene inspección (403)', async () => {
+      repo.titulares.set(V1, TECNICO.id);
+      await expect(usecase.ejecutar(SERVICIO, { visitaId: V1, participante: TERCERO })).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('quien ya participa sigue sincronizando aunque no sea el titular (idempotente)', async () => {
+      repo.titulares.set(V1, TECNICO.id);
+      const creada = await usecase.ejecutar(SERVICIO, { visitaId: V1, participante: TECNICO });
+      await repo.agregarParticipante(creada.id, OTRO);
+      const otra = await usecase.ejecutar(SERVICIO, { visitaId: V1, participante: OTRO });
+      expect(otra.id).toBe(creada.id);
+    });
+
+    it('la atención en sede (visita creada por el servidor) admite a cualquier técnico', async () => {
+      repo.titulares.set(V1, TECNICO.id);
+      repo.origenes.set(V1, 'ATENCION_EN_SEDE');
+      const creada = await usecase.ejecutar(SERVICIO, { visitaId: V1, participante: TECNICO });
+      const unida = await usecase.ejecutar(SERVICIO, { visitaId: V1, participante: TERCERO });
+      expect(unida.id).toBe(creada.id);
+    });
+
+    it('sin visita, un técnico no se suma al borrador de una visita asignada a otro: 409, nunca la ve', async () => {
+      repo.titulares.set(V1, TECNICO.id);
+      const creada = await usecase.ejecutar(SERVICIO, { visitaId: V1, participante: TECNICO });
+      await expect(usecase.ejecutar(SERVICIO, { participante: TERCERO })).rejects.toThrow(ConflictException);
+      expect((await repo.buscarPorId(creada.id))!.tecnicosParticipantes).toEqual([TECNICO]);
+    });
+
+    it('sin visita (atención en sede) en un servicio inactivo el técnico recibe 403', async () => {
+      repo.serviciosInactivos.add(SERVICIO);
+      await expect(usecase.ejecutar(SERVICIO, { participante: TECNICO })).rejects.toThrow(ForbiddenException);
+    });
+
+    it('administrador o supervisor (sin participante) no tienen estas restricciones', async () => {
+      repo.titulares.set(V1, TECNICO.id);
+      repo.serviciosInactivos.add(SERVICIO);
+      await expect(usecase.ejecutar(SERVICIO, { visitaId: V1 })).resolves.toBeDefined();
+    });
+
+    it('el 409 de una visita ya cerrada lleva el código INSPECCION_CERRADA', async () => {
+      const primera = await usecase.ejecutar(SERVICIO, { visitaId: V1, participante: TECNICO });
+      primera.cerrar();
+      const error = await usecase.ejecutar(SERVICIO, { visitaId: V1, participante: TECNICO }).catch((e) => e);
+      expect(error).toBeInstanceOf(ConflictException);
+      expect((error as ConflictException).getResponse()).toMatchObject({ codigo: 'INSPECCION_CERRADA' });
     });
   });
 });

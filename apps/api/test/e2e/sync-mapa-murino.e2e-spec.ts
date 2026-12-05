@@ -468,7 +468,12 @@ describe('Sincronización de estaciones hacia el Mapa Murino (GAF-62)', () => {
     await crearPlano('Planta');
     const titular = await crearUsuarioConClave(t.db, 'TECNICO_OPERADOR');
     const visita = await crearVisita('2026-03-01', titular.id);
-    const insp = await abrirInspeccion(visita);
+    // Un técnico no titular ya no abre la visita de otro (403, GAF-104); participa si se sumó en sede (cuadrilla)
+    // antes de que la inspección quedara vinculada a esa visita.
+    const directa = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId, visitaId: visita }, tecnico);
+    expect(directa.status).toBe(403);
+    const insp = await abrirInspeccion();
+    await t.db.query('UPDATE inspecciones SET visita_id = $1 WHERE id = $2', [visita, insp]);
 
     const res = await sincronizar(insp, [instalar(insp, 1)]);
 

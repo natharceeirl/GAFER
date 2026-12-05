@@ -2,7 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { Kysely, sql, Transaction } from 'kysely';
 import { GaferDatabase } from '../../../database/types';
 import { Inspeccion, EstadoInspeccion } from '../../domain/inspeccion';
-import { InspeccionRepository } from '../../domain/ports/inspeccion.repository';
+import { AsignacionVisita, InspeccionRepository } from '../../domain/ports/inspeccion.repository';
 
 /** Lo que el técnico ve en "mis servicios": sus inspecciones cerradas y las devueltas para corregir (GAF-48). */
 const ESTADOS_VISIBLES_TECNICO: EstadoInspeccion[] = ['CERRADO', 'OBSERVADO'];
@@ -119,6 +119,25 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
       .select('id')
       .where('id', '=', visitaId)
       .where('servicio_id', '=', servicioId)
+      .executeTakeFirst();
+    return Boolean(fila);
+  }
+
+  async asignacionDeVisita(visitaId: string): Promise<AsignacionVisita | null> {
+    const fila = await this.db
+      .selectFrom('visitas')
+      .select(['tecnico_titular_id', 'origen'])
+      .where('id', '=', visitaId)
+      .executeTakeFirst();
+    return fila ? { titularId: fila.tecnico_titular_id, origen: fila.origen } : null;
+  }
+
+  async servicioActivo(servicioId: string): Promise<boolean> {
+    const fila = await this.db
+      .selectFrom('servicios_contratados')
+      .select('id')
+      .where('id', '=', servicioId)
+      .where('estado', '=', 'ACTIVO')
       .executeTakeFirst();
     return Boolean(fila);
   }

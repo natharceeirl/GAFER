@@ -98,7 +98,7 @@ describe('GAF-104: Mis servicios cerrados, autorización y solicitud de correcci
     expect(parsed.servicioTipo).toBe(delRepo[0].servicioTipo);
   });
 
-  it('GET /operaciones/inspecciones?servicioId=<uuid> rechaza con 403 a un técnico no participante y permite al participante (F4)', async () => {
+  it('GET /operaciones/inspecciones?servicioId=<uuid> no revela a un técnico no participante (null, sin bloquear) y permite al participante (F4)', async () => {
     const esc = await crearEscenario(http);
     const otroTecnicoId = randomUUID();
     const inspId = randomUUID();
@@ -113,7 +113,10 @@ describe('GAF-104: Mis servicios cerrados, autorización y solicitud de correcci
       `/operaciones/inspecciones?servicioId=${esc.servicioId}`,
       autorizacion('TECNICO_OPERADOR', { id: otroTecnicoId, usuario: 'OTRO' }),
     );
-    expect(ajeno.status).toBe(403);
+    // Sin visita, el borrador ajeno no se revela ni bloquea al técnico (puede abrir o sumarse con el POST).
+    expect(ajeno.status).toBe(200);
+    expect(ajeno.body?.id).toBeUndefined();
+    expect(JSON.stringify(ajeno.body ?? null)).not.toContain(inspId);
 
     const propio = await http.get(
       `/operaciones/inspecciones?servicioId=${esc.servicioId}`,

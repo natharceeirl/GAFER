@@ -19,7 +19,9 @@ export function ApiCrearInspeccionDoc() {
       description:
         'Crea (o devuelve) el borrador de inspección del servicio. El técnico que llama queda como participante. ' +
         'Con visitaId la inspección se vincula a esa visita programada (del mismo servicio); un borrador abierto sin ' +
-        'visita se vincula a ella.',
+        'visita se vincula a ella. Es idempotente: la app lo usa para abrir o sumarse antes de sincronizar. ' +
+        'Un Técnico solo abre o se suma a la inspección de una visita de la que es titular, sin titular o de atención ' +
+        'en sede (o en la que ya participa); sin visita, el servicio debe estar activo.',
     }),
     ApiResponse({
       status: 201,
@@ -33,8 +35,14 @@ export function ApiCrearInspeccionDoc() {
     }),
     ApiResponse({
       status: 409,
-      description: 'La inspección de esa visita ya está cerrada, o el servicio tiene abierta la de otra visita',
+      description:
+        'La inspección de esa visita ya está cerrada (codigo INSPECCION_CERRADA), o el servicio tiene abierta la de ' +
+        'otra visita (codigo INSPECCION_DE_OTRA_VISITA si es de una visita asignada a otro técnico)',
       type: ConflictErrorDto,
+    }),
+    ApiResponse({
+      status: 403,
+      description: 'El Técnico no es titular de la visita, o el servicio sin visita no está activo',
     }),
     ApiResponse({
       status: 404,
@@ -120,7 +128,8 @@ export function ApiConsultarInspeccionDoc() {
       description:
         'Sin visitaId: devuelve la inspección abierta (BORRADOR) del servicio; las cerradas de visitas anteriores no se ' +
         'devuelven y la app abre un borrador nuevo para la visita siguiente. Con visitaId: devuelve la inspección de esa ' +
-        'visita, también si ya está cerrada, para que la app bloquee esa visita.',
+        'visita, también si ya está cerrada, para que la app bloquee esa visita. Un Técnico solo ve inspecciones en ' +
+        'las que participa: con visitaId, la de otro técnico responde 403; sin visitaId, responde null (no bloquea).',
     }),
     ApiQuery({ name: 'servicioId', required: true, description: 'Servicio contratado' }),
     ApiQuery({ name: 'visitaId', required: false, description: 'Visita programada que se atiende (UUID)' }),

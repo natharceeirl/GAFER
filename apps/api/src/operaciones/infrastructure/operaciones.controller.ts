@@ -59,6 +59,11 @@ function ocultarDniDelSnapshot(snapshot: Record<string, unknown>): Record<string
   };
 }
 
+/** El snapshot tal como lo ve quien consulta: sin el DNI del personal si es un técnico. */
+function snapshotPara(snapshot: Record<string, unknown>, user: TokenPayload | undefined): Record<string, unknown> {
+  return user?.cargo === 'TECNICO_OPERADOR' ? ocultarDniDelSnapshot(snapshot) : snapshot;
+}
+
 @ApiTags('Operaciones')
 @ApiBearerAuth()
 @Controller('operaciones/inspecciones')
@@ -140,7 +145,11 @@ export class OperacionesController {
       return null;
     }
 
-    // GAF-104: El técnico operador solo puede consultar inspecciones donde participó
+    // GAF-104: el técnico operador solo consulta inspecciones donde participa. Sin visita (atención en sede) el
+    // borrador abierto del servicio puede ser de otro técnico: no se revela y tampoco bloquea al que consulta (null).
+    if (!visitaId && user?.cargo === 'TECNICO_OPERADOR' && !inspeccion.participa(user.id)) {
+      return null;
+    }
     this.verificarPermisoTecnico(
       inspeccion,
       user,
@@ -158,7 +167,7 @@ export class OperacionesController {
       horaInicio: inspeccion.horaInicio,
       horaFin: inspeccion.horaFin,
       tecnicosParticipantes: inspeccion.tecnicosParticipantes,
-      snapshotCatalogos: inspeccion.getSnapshot(),
+      snapshotCatalogos: snapshotPara(inspeccion.getSnapshot(), user),
       observacion: await this.observacionDe(inspeccion),
     };
   }
@@ -184,9 +193,7 @@ export class OperacionesController {
     const observaciones = await this.observacionesDe(visibles);
     return visibles
       .map((insp) => {
-        const snapshotCompleto = insp.getSnapshot();
-        const snapshot =
-          user?.cargo === 'TECNICO_OPERADOR' ? ocultarDniDelSnapshot(snapshotCompleto) : snapshotCompleto;
+        const snapshot = snapshotPara(insp.getSnapshot(), user);
         const clienteRazonSocial =
           (typeof snapshot.clienteRazonSocial === 'string' && snapshot.clienteRazonSocial) ||
           insp.clienteRazonSocial;
@@ -244,7 +251,7 @@ export class OperacionesController {
       horaInicio: inspeccion.horaInicio,
       horaFin: inspeccion.horaFin,
       tecnicosParticipantes: inspeccion.tecnicosParticipantes,
-      snapshotCatalogos: inspeccion.getSnapshot(),
+      snapshotCatalogos: snapshotPara(inspeccion.getSnapshot(), user),
       observacion: await this.observacionDe(inspeccion),
     };
   }
@@ -280,7 +287,7 @@ export class OperacionesController {
       id: inspeccion.id,
       estado: inspeccion.getEstado(),
       tecnicosParticipantes: inspeccion.tecnicosParticipantes,
-      snapshotCatalogos: inspeccion.getSnapshot(),
+      snapshotCatalogos: snapshotPara(inspeccion.getSnapshot(), user),
       versionSync: inspeccion.getVersionSync(),
     };
   }

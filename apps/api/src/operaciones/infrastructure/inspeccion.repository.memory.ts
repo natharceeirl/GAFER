@@ -1,12 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { Inspeccion } from '../domain/inspeccion';
-import { InspeccionRepository } from '../domain/ports/inspeccion.repository';
+import { AsignacionVisita, InspeccionRepository } from '../domain/ports/inspeccion.repository';
 
 @Injectable()
 export class InspeccionRepositoryMemory implements InspeccionRepository {
   private readonly store = new Map<string, Inspeccion>();
   /** visitaId -> servicioId de las visitas programadas conocidas (solo pruebas). */
   readonly visitas = new Map<string, string>();
+  /** visitaId -> técnico titular (sin entrada: la visita no tiene titular). */
+  readonly titulares = new Map<string, string>();
+  /** visitaId -> origen (sin entrada: PROGRAMADA). */
+  readonly origenes = new Map<string, AsignacionVisita['origen']>();
+  /** Servicios dados de baja (los demás están activos). */
+  readonly serviciosInactivos = new Set<string>();
 
   async guardar(inspeccion: Inspeccion): Promise<void> {
     this.store.set(inspeccion.id, inspeccion);
@@ -37,6 +43,15 @@ export class InspeccionRepositoryMemory implements InspeccionRepository {
 
   async visitaEsDelServicio(visitaId: string, servicioId: string): Promise<boolean> {
     return this.visitas.get(visitaId) === servicioId;
+  }
+
+  async asignacionDeVisita(visitaId: string): Promise<AsignacionVisita | null> {
+    if (!this.visitas.has(visitaId)) return null;
+    return { titularId: this.titulares.get(visitaId) ?? null, origen: this.origenes.get(visitaId) ?? 'PROGRAMADA' };
+  }
+
+  async servicioActivo(servicioId: string): Promise<boolean> {
+    return !this.serviciosInactivos.has(servicioId);
   }
 
   async agregarParticipante(inspeccionId: string, tecnico: { id: string; nombre: string }): Promise<void> {
