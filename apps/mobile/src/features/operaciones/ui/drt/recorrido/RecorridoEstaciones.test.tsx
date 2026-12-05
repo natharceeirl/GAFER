@@ -953,6 +953,88 @@ describe('Recorrido de estaciones', () => {
     });
   });
 
+  describe('Editar: solo un toque real crea una estación', () => {
+    const dedos = (...pts: [number, number][]) => ({ nativeEvent: { touches: pts.map(([x, y]) => ({ locationX: x, locationY: y })) } });
+    const montar = () => {
+      rnTools.setWindowDimensions(360, 800);
+      const r = props({}, [revisada(1), revisada(2)]);
+      testRuntime.render(RecorridoEstaciones, r.p);
+      medirVisor();
+      entrarEditar();
+      medirVisor();
+      return r.p;
+    };
+    const grant = (e: unknown) => (visorProps().onPanResponderGrant as (e: unknown) => void)(e);
+    const mover = (e: unknown, dx: number, dy: number) => (visorProps().onPanResponderMove as (e: unknown, s: unknown) => void)(e, { dx, dy });
+    const soltar = () => (visorProps().onPanResponderRelease as () => void)();
+
+    it('un toque breve y quieto crea la estación (también con un pequeño temblor)', () => {
+      const p = montar();
+      grant(dedos([40, 120]));
+      mover(dedos([43, 121]), 3, 1);
+      soltar();
+      expect(p.mapa!.onCrearEstacion).toHaveBeenCalledTimes(1);
+    });
+
+    it('un toque largo (250 ms o más) sobre un vacío no crea', () => {
+      const p = montar();
+      grant(dedos([40, 120]));
+      vi.advanceTimersByTime(260);
+      soltar();
+      expect(p.mapa!.onCrearEstacion).not.toHaveBeenCalled();
+    });
+
+    it('mover el dedo 10 dp o más no crea, aunque vuelva al punto de partida', () => {
+      const p = montar();
+      grant(dedos([40, 120]));
+      mover(dedos([52, 120]), 12, 0);
+      mover(dedos([40, 120]), 0, 0);
+      soltar();
+      expect(p.mapa!.onCrearEstacion).not.toHaveBeenCalled();
+    });
+
+    it('un segundo dedo momentáneo (sin llegar a mover) cancela el toque', () => {
+      const p = montar();
+      grant(dedos([40, 120]));
+      (visorProps().onPanResponderStart as (e: unknown) => void)(dedos([40, 120], [200, 190]));
+      soltar();
+      expect(p.mapa!.onCrearEstacion).not.toHaveBeenCalled();
+    });
+
+    it('pellizcar y soltar el último dedo no crea', () => {
+      const p = montar();
+      grant(dedos([100, 150]));
+      mover(dedos([100, 150], [200, 150]), 0, 0);
+      mover(dedos([80, 150], [220, 150]), 0, 0);
+      soltar();
+      expect(p.mapa!.onCrearEstacion).not.toHaveBeenCalled();
+      expect(p.mapa!.onUbicar).not.toHaveBeenCalled();
+    });
+
+    it('desplazar el plano con un dedo no crea', () => {
+      const p = montar();
+      grant(dedos([300, 250]));
+      mover(dedos([260, 250]), -40, 0);
+      soltar();
+      expect(p.mapa!.onCrearEstacion).not.toHaveBeenCalled();
+    });
+
+    it('en tablet rige la misma regla', () => {
+      rnTools.setWindowDimensions(1024, 1366);
+      const { p } = props({}, [revisada(1), revisada(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      medirVisor();
+      entrarEditar();
+      medirVisor();
+      grant(dedos([40, 120]));
+      (visorProps().onPanResponderStart as (e: unknown) => void)(dedos([40, 120], [200, 190]));
+      soltar();
+      expect(p.mapa!.onCrearEstacion).not.toHaveBeenCalled();
+      tocarMapa(40, 120);
+      expect(p.mapa!.onCrearEstacion).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('panel de la estación', () => {
     it('"Sin actividad" registra la estación (estado físico Bueno por defecto) y avanza a la siguiente pendiente', () => {
       const { p, acciones } = props({}, [pendiente(1), revisada(2), pendiente(3)]);

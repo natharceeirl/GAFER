@@ -1,0 +1,30 @@
+/** Lo que se sabe de un gesto sobre el plano al soltar el dedo. */
+export interface ResumenGesto {
+  /** Mayor número de dedos que tocaron el plano a la vez durante el gesto (aunque fuera un instante). */
+  maxToques: number;
+  /** Mayor distancia (dp) que el dedo llegó a separarse del punto donde empezó, aunque luego volviera. */
+  distanciaMax: number;
+  /** Tiempo (ms) entre apoyar el primer dedo y soltar el último. */
+  duracionMs: number;
+  /** El gesto llegó a ser pellizco, desplazamiento del plano, arrastre de estación o pulsación larga. */
+  hizoOtroGesto: boolean;
+}
+
+/** Un toque para crear se mueve menos que esto (dp) en total. */
+export const MAX_DISTANCIA_TOQUE_DP = 10;
+/** Un toque para crear dura menos que esto (ms). */
+export const MAX_DURACION_TOQUE_MS = 250;
+
+/**
+ * ¿El gesto fue un toque real? En Editar, tocar un vacío crea una estación: solo vale un toque con un dedo, que casi no
+ * se mueve y es breve. Un segundo dedo (aunque sea un instante), un pellizco, un desplazamiento del plano o un toque
+ * largo jamás crean una estación, tampoco al soltar el último dedo de un pellizco.
+ */
+export function esToqueParaCrear(g: ResumenGesto): boolean {
+  return (
+    g.maxToques === 1 &&
+    !g.hizoOtroGesto &&
+    g.distanciaMax < MAX_DISTANCIA_TOQUE_DP &&
+    g.duracionMs < MAX_DURACION_TOQUE_MS
+  );
+}

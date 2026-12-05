@@ -23,6 +23,7 @@ import {
 } from '../../model/mapa-geometria';
 import { aMarco, desdeMarco, type MarcoPlano } from '../../model/mapa-marco';
 import { centroMarcador, colorRellenoMarcador, crearPictureMarcador, GROSOR_ARO_SELECCION, radioIconoParaAncho } from './mapa-dibujo';
+import { esToqueParaCrear } from './mapa-toque';
 
 type Temporizador = number;
 
@@ -72,6 +73,10 @@ interface EstadoGesto {
   numeroArrastre: number | null;
   ultimo: { x: number; y: number };
   movido: boolean;
+  /** Para decidir si el gesto fue un toque real (`esToqueParaCrear`). */
+  maxToques: number;
+  distanciaMax: number;
+  inicioMs: number;
 }
 
 type TocaLike = { locationX?: number; locationY?: number };
@@ -242,6 +247,9 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
     numeroArrastre: null,
     ultimo: { x: 0, y: 0 },
     movido: false,
+    maxToques: 0,
+    distanciaMax: 0,
+    inicioMs: 0,
   });
   const temporizador = useRef<Temporizador | null>(null);
   const limpiarTemporizador = () => {
@@ -295,7 +303,12 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
           else if (pendiente) {
             // nada
           } else if (md === 'inspeccionar') vacio(pantallaANormalizado(g.inicio.x, g.inicio.y, v, r));
-          else if (!ro && tocaImagen(g.inicio.x, g.inicio.y, v, r)) vacio(pantallaANormalizado(g.inicio.x, g.inicio.y, v, r));
+          else if (
+            !ro &&
+            tocaImagen(g.inicio.x, g.inicio.y, v, r) &&
+            // Crear o ubicar solo con un toque real: un dedo, breve y quieto (nunca tras un pellizco, un pan o un 2.º dedo).
+            esToqueParaCrear({ maxToques: g.maxToques, distanciaMax: g.distanciaMax, duracionMs: Date.now() - g.inicioMs, hizoOtroGesto: g.movido || g.modo !== 'ninguno' })
+          ) vacio(pantallaANormalizado(g.inicio.x, g.inicio.y, v, r));
         }
       }
       if (g.modo === 'arrastre') setArrastrando(null);
@@ -320,12 +333,22 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
         g.movido = false;
         g.numeroArrastre = null;
         g.distInicial = 0;
+        g.maxToques = toquesDe(evt).length;
+        g.distanciaMax = 0;
+        g.inicioMs = Date.now();
         limpiarTemporizador();
         temporizador.current = setTimeout(pulsacionLarga, RETARDO_LARGA_PULSACION_MS);
+      },
+      // Otro dedo que se apoya durante el gesto (aunque se levante enseguida): ya no es un toque.
+      onPanResponderStart: (evt) => {
+        const g = gesto.current;
+        g.maxToques = Math.max(g.maxToques, toquesDe(evt).length);
       },
       onPanResponderMove: (evt, estado) => {
         const g = gesto.current;
         const toques = toquesDe(evt);
+        g.maxToques = Math.max(g.maxToques, toques.length);
+        g.distanciaMax = Math.max(g.distanciaMax, Math.hypot(estado.dx, estado.dy));
         const { rect: r, visor: vs } = vivo.current;
         if (toques.length >= 2 && g.modo !== 'arrastre') {
           limpiarTemporizador();
