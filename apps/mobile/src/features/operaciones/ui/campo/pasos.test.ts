@@ -161,7 +161,9 @@ describe('numeroPasoGuardado', () => {
   it('usa la clave guardada aunque el número haya quedado viejo', () => {
     const numeroFotos = sinCertificado.find((p) => p.clave === 'fotos')!.numero;
     expect(numeroPasoGuardado(sinCertificado, 'fotos', 2)).toBe(numeroFotos);
-    expect(numeroPasoGuardado(conCertificado, 'certificado', 3)).toBe(conCertificado.length);
+    expect(numeroPasoGuardado(conCertificado, 'conformidad', 3)).toBe(conCertificado.length);
+    // Un borrador guardado en el antiguo paso Certificado (ya no existe) vuelve al número guardado, dentro del rango.
+    expect(numeroPasoGuardado(conCertificado, 'certificado', 3)).toBe(3);
   });
 
   it('sin clave (borradores viejos) o con una clave que ya no existe usa el número, dentro del rango', () => {
