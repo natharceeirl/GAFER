@@ -10,17 +10,22 @@
 #   RETENTION_DAYS   días de retención                                  (por defecto 35, mínimo recomendado 30)
 #   PG_CONTAINER     contenedor de PostgreSQL                           (por defecto gafer-postgres)
 #   MINIO_CONTAINER  contenedor de MinIO                                (por defecto gafer-minio)
+#   COMPOSE_PROJECT  proyecto de Compose (p. ej. el appName de Dokploy): ubica los contenedores por etiqueta
+#                    cuando PG_CONTAINER / MINIO_CONTAINER no están definidos (ver contenedores.sh)
 #   MINIO_BUCKET     bucket a respaldar                                 (por defecto gafer-docs)
 set -Eeuo pipefail
 umask 077
 
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/gafer}"
 RETENTION_DAYS="${RETENTION_DAYS:-35}"
-PG_CONTAINER="${PG_CONTAINER:-gafer-postgres}"
-MINIO_CONTAINER="${MINIO_CONTAINER:-gafer-minio}"
 MINIO_BUCKET="${MINIO_BUCKET:-gafer-docs}"
 
 log() { printf '[backup %s] %s\n' "$(date -u +%FT%TZ)" "$*"; }
+
+# shellcheck source=contenedores.sh
+source "$(dirname "${BASH_SOURCE[0]}")/contenedores.sh"
+resolver_contenedores || exit 2
+log "contenedores: PostgreSQL=$PG_CONTAINER MinIO=$MINIO_CONTAINER"
 
 case "$RETENTION_DAYS" in
   ''|*[!0-9]*) log "RETENTION_DAYS inválido: $RETENTION_DAYS"; exit 2 ;;
