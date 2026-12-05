@@ -32,6 +32,9 @@ export type EntidadDemo = (typeof ORDEN_SIEMBRA)[number];
 /** Servicios → sedes → clientes (y los textos primero, que no dependen de nadie). */
 export const ORDEN_LIMPIEZA: readonly EntidadDemo[] = [...ORDEN_SIEMBRA].reverse();
 
+/** Valor por defecto que deja la migración 020 en `configuracion_sistema.director_nombre`. */
+const DIRECTOR_GENERICO_MIGRACION = 'Ing. Director Demo';
+
 export interface ConteoEntidad {
   creados: number;
   sinCambios: number;
@@ -40,6 +43,8 @@ export interface ConteoEntidad {
 export interface OpcionesSembrado {
   /** Genera una clave nueva para los usuarios de ejemplo que ya existen. */
   regenerarClaves: boolean;
+  /** Clave única para todos los usuarios que se crean o regeneran (GAFER_SEED_CLAVE); sin ella, claves al azar. */
+  claveUnica?: string;
 }
 
 export interface ResultadoSembrado {
@@ -104,7 +109,7 @@ async function sembrarPersonal(
     const porUsuario = await trx.selectFrom('personal').select(['id']).where('usuario', '=', usuario).executeTakeFirst();
 
     if (!porDni && !porUsuario) {
-      const clave = generarClaveDemo();
+      const clave = opciones.claveUnica ?? generarClaveDemo();
       await crearOActualizarUsuario(trx, { ...persona, clave });
       credenciales.push({ usuario: persona.usuario, cargo: persona.cargo, clave, motivo: 'creado' });
       conteo.creados++;
@@ -115,7 +120,7 @@ async function sembrarPersonal(
       throw conflicto(`La persona de ejemplo ${persona.usuario} (DNI ${persona.dni})`);
     }
     if (opciones.regenerarClaves) {
-      const clave = generarClaveDemo();
+      const clave = opciones.claveUnica ?? generarClaveDemo();
       await trx
         .updateTable('personal')
         .set({ clave_hash: await generarHashClave(clave), updated_at: new Date() })
@@ -345,11 +350,12 @@ async function sembrarTextos(trx: Trx, datos: DatosDemo, conteo: ConteoEntidad):
   }
 }
 
-/** La migración ya trae un Director Técnico de ejemplo; solo se completa si la fila estuviera vacía. */
+/** La migración deja un Director Técnico genérico (`Ing. Director Demo`) o vacío; solo en esos casos se reemplaza por el del seed. */
 async function completarDirector(trx: Trx, datos: DatosDemo, conteo: ConteoEntidad): Promise<void> {
   const config = await trx.selectFrom('configuracion_sistema').select(['director_nombre']).where('id', '=', 'global').executeTakeFirst();
   if (!config) throw new Error('Falta la configuración del sistema: ejecuta primero pnpm db:migrate.');
-  if (config.director_nombre.trim() !== '') {
+  const nombreActual = config.director_nombre.trim();
+  if (nombreActual !== '' && nombreActual !== DIRECTOR_GENERICO_MIGRACION) {
     conteo.sinCambios++;
     return;
   }

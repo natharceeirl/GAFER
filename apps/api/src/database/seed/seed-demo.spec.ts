@@ -38,13 +38,13 @@ describe('Resumen que imprime db:seed:demo', () => {
   it('la limpieza lista lo eliminado y avisa lo que conservó', () => {
     const resultado: ResultadoLimpieza = {
       eliminados: { textos: 56, servicios: 10, sedes: 3, clientes: 1, equipos: 0, insumos: 0, personal: 5 },
-      omitidos: ['Sede DEMOPAMPA/PLANTA_ATE: conserva servicios, se conserva.'],
+      omitidos: ['Sede PAMPADORA/PLANTA_ATE: conserva servicios, se conserva.'],
     };
 
     const texto = formatearResumenLimpieza(resultado);
 
     expect(texto).toMatch(/servicios\s+10 eliminados/);
     expect(texto).toMatch(/Se conservaron 1 fila/);
-    expect(texto).toContain('DEMOPAMPA/PLANTA_ATE');
+    expect(texto).toContain('PAMPADORA/PLANTA_ATE');
   });
 });

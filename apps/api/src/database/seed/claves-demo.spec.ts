@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { ClaveNuevaSchema } from '@gafer/contracts';
 import { verificarClave } from '../../auth/domain/clave-hash';
-import { CredencialDemo, formatearCredenciales, generarClaveDemo } from './claves-demo';
+import { CredencialDemo, formatearCredenciales, generarClaveDemo, leerClaveUnica } from './claves-demo';
 
 describe('Claves de los usuarios de ejemplo', () => {
   jest.setTimeout(25000);
@@ -26,36 +26,51 @@ describe('Claves de los usuarios de ejemplo', () => {
       insertInto: () => ({
         values: (valores: Record<string, unknown>) => {
           guardado.push(valores);
-          return { returning: () => ({ executeTakeFirstOrThrow: async () => ({ id: 'x', usuario: 'DEMO.ADMIN', cargo: 'ADMINISTRADOR', estado: 'ACTIVO' }) }) };
+          return { returning: () => ({ executeTakeFirstOrThrow: async () => ({ id: 'x', usuario: 'ADMIN', cargo: 'ADMINISTRADOR', estado: 'ACTIVO' }) }) };
         },
       }),
     };
 
     await crearOActualizarUsuario(db as never, {
-      usuario: 'demo.admin',
+      usuario: 'admin',
       cargo: 'ADMINISTRADOR',
-      dni: '99000001',
-      nombres: 'Administrador',
-      apellidos: 'Demo Gafer',
-      telefono: '955030001',
+      dni: '43218765',
+      nombres: 'Marco Antonio',
+      apellidos: 'Quispe Huamán',
+      telefono: '987412365',
       clave,
     });
 
     expect(await verificarClave(clave, guardado[0].clave_hash as string)).toBe(true);
   });
 
+  describe('clave única GAFER_SEED_CLAVE', () => {
+    it('sin la variable devuelve undefined (se conservan las claves al azar)', () => {
+      expect(leerClaveUnica({})).toBeUndefined();
+    });
+
+    it('acepta una clave legible que cumple la política (12 a 128 caracteres)', () => {
+      expect(leerClaveUnica({ GAFER_SEED_CLAVE: 'Gafer2026Prueba' })).toBe('Gafer2026Prueba');
+    });
+
+    it('rechaza con un mensaje claro una clave de menos de 12 caracteres o vacía', () => {
+      expect(() => leerClaveUnica({ GAFER_SEED_CLAVE: 'corta' })).toThrow(/GAFER_SEED_CLAVE no es válida.*12 caracteres/);
+      expect(() => leerClaveUnica({ GAFER_SEED_CLAVE: '' })).toThrow(/GAFER_SEED_CLAVE no es válida/);
+    });
+  });
+
   it('la tabla impresa lista usuario, cargo y clave, y avisa que se muestra una sola vez', () => {
     const credenciales: CredencialDemo[] = [
-      { usuario: 'demo.admin', cargo: 'ADMINISTRADOR', clave: 'clave-uno-generada-0001', motivo: 'creado' },
-      { usuario: 'demo.supervisor', cargo: 'SUPERVISOR', clave: 'clave-dos-generada-0002', motivo: 'regenerada' },
+      { usuario: 'admin', cargo: 'ADMINISTRADOR', clave: 'clave-uno-generada-0001', motivo: 'creado' },
+      { usuario: 'supervisor', cargo: 'SUPERVISOR', clave: 'clave-dos-generada-0002', motivo: 'regenerada' },
     ];
 
     const tabla = formatearCredenciales(credenciales);
 
-    expect(tabla).toContain('demo.admin');
+    expect(tabla).toContain('admin');
     expect(tabla).toContain('ADMINISTRADOR');
     expect(tabla).toContain('clave-uno-generada-0001');
-    expect(tabla).toContain('demo.supervisor');
+    expect(tabla).toContain('supervisor');
     expect(tabla).toMatch(/una sola vez/i);
     expect(tabla).toMatch(/TECNICO_OPERADOR.*(móvil|mobile)|(móvil|mobile).*TECNICO_OPERADOR/is);
   });
