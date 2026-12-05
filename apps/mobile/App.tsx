@@ -17,6 +17,7 @@ import { fuente } from './src/shared/theme/tipografia';
 import { log } from './src/shared/log';
 import { ErrorBoundary } from './src/shared/ui/ErrorBoundary';
 import { sincronizarAlReconectar } from './src/features/operaciones/model/sincronizar-al-reconectar';
+import { verificarConfiguracionApi } from './src/shared/api/api-client';
 
 // Registrar SecureStore antes de que restaurarSesion() lea la sesión en dispositivos nativos.
 if (Platform.OS === 'android' || Platform.OS === 'ios') {
@@ -161,11 +162,28 @@ function AppContent() {
   return <AgendaScreen />;
 }
 
+// URL de la API con la que se empaquetó el build (EXPO_PUBLIC_API_URL). Se valida una sola vez al cargar.
+const CONFIGURACION_API = verificarConfiguracionApi();
+
+/** Build sin URL de API válida: se bloquea el uso para que nada se envíe a un servidor equivocado. */
+function ConfiguracionApiInvalida({ motivo }: { motivo: string }) {
+  return (
+    <View style={styles.splashContenedor}>
+      <StatusBar style="light" />
+      <Text style={styles.tituloSplash}>La aplicación no tiene servidor configurado</Text>
+      <Text style={styles.subtituloSplash}>
+        Este build no puede conectarse a la API. Avise a soporte para que instalen la versión correcta.
+      </Text>
+      <Text style={styles.detalleError}>{motivo}</Text>
+    </View>
+  );
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
       <ErrorBoundary nombre="la aplicación">
-        <AppContent />
+        {CONFIGURACION_API.ok ? <AppContent /> : <ConfiguracionApiInvalida motivo={CONFIGURACION_API.motivo} />}
       </ErrorBoundary>
     </SafeAreaProvider>
   );
