@@ -40,6 +40,11 @@ export class GenerarPdfConsumer implements OnModuleDestroy {
     this.worker.on('error', (error) => this.logger.error(`Error del worker de PDF: ${error.message}`));
   }
 
+  /** ¿El worker de BullMQ está iniciado y corriendo? Lo usa el latido del healthcheck. */
+  estaEscuchando(): boolean {
+    return this.worker?.isRunning() ?? false;
+  }
+
   async onModuleDestroy(): Promise<void> {
     await this.worker?.close();
     this.worker = null;

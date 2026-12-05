@@ -42,4 +42,8 @@ COPY --from=build --chown=node:node /app/apps/worker/dist ./apps/worker/dist
 COPY --from=build --chown=node:node /app/apps/worker/assets ./apps/worker/assets
 USER node
 WORKDIR /app/apps/worker
+# Sin servidor HTTP: el worker reescribe un archivo de latido mientras escucha la cola y Redis responde
+# (src/salud/latido.ts). Sano = latido de menos de 60 s.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD ["node", "dist/salud/latido.js"]
 CMD ["node", "dist/main.js"]

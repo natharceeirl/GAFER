@@ -46,4 +46,15 @@ describe('GenerarPdfConsumer', () => {
     expect(renderer.reporteRoedores).toBeInstanceOf(PdfkitReporteRoedoresRenderer);
     await moduleRef.close();
   });
+
+  it('estaEscuchando: falso antes de iniciar y cuando el worker de BullMQ dejó de correr (healthcheck)', () => {
+    const consumer = new GenerarPdfConsumer({} as GenerarPdfDocumentoUseCase);
+    expect(consumer.estaEscuchando()).toBe(false);
+
+    const corriendo = { value: true };
+    (consumer as unknown as { worker: { isRunning: () => boolean } }).worker = { isRunning: () => corriendo.value };
+    expect(consumer.estaEscuchando()).toBe(true);
+    corriendo.value = false;
+    expect(consumer.estaEscuchando()).toBe(false);
+  });
 });
