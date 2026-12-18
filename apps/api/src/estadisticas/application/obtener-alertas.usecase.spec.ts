@@ -9,6 +9,7 @@ function repo(parcial: Partial<{ [K in keyof AlertasRepository]: Awaited<ReturnT
     parametrosSistema: jest.fn().mockResolvedValue(parcial.parametrosSistema ?? {}),
     certificados: jest.fn().mockResolvedValue(parcial.certificados ?? []),
     documentosEnRevision: jest.fn().mockResolvedValue(parcial.documentosEnRevision ?? []),
+    solicitudesCorreccion: jest.fn().mockResolvedValue(parcial.solicitudesCorreccion ?? []),
     ultimosServicios: jest.fn().mockResolvedValue(parcial.ultimosServicios ?? []),
     planosConHistorial: jest.fn().mockResolvedValue(parcial.planosConHistorial ?? []),
   };
@@ -29,6 +30,16 @@ describe('ObtenerAlertasUseCase (GAF-74)', () => {
         { servicioId: 's-vencido', tipoServicio: 'DSS', proyectoNombre: 'P', clienteId: CLIENTE, codigoCorto: 'QA001', vence: '2026-11-30', anticipacionCliente: undefined },
       ],
       ultimosServicios: [{ clienteId: CLIENTE, codigoCorto: 'QA001', ultimoServicio: '2026-01-10', alta: '2025-01-01' }],
+      solicitudesCorreccion: [{
+        documentoId: 'd1',
+        codigo: 'INF-QA001-001-2026',
+        clienteId: CLIENTE,
+        codigoCorto: 'QA001',
+        solicitadoPor: 'Inés López',
+        motivo: 'Falta una observación.',
+        solicitadaEn: AHORA,
+        ultimaDevolucion: null,
+      }],
     });
 
     const { anticipacionCertificadoPorDefecto, alertas } = await new ObtenerAlertasUseCase(r).ejecutar(AHORA);
@@ -36,6 +47,7 @@ describe('ObtenerAlertasUseCase (GAF-74)', () => {
     expect(anticipacionCertificadoPorDefecto).toBe(15);
     expect(alertas.map((a) => a.id)).toEqual([
       'CERTIFICADO_POR_VENCER:s-vencido',
+      'CORRECCION_SOLICITADA:d1',
       'CERTIFICADO_POR_VENCER:s-cerca',
       `CLIENTE_SIN_SERVICIO:${CLIENTE}`,
     ]);

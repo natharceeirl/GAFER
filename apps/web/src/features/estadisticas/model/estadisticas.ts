@@ -49,6 +49,7 @@ const CATEGORIAS: Array<{ categoria: CategoriaAlerta; titulo: string; tono: Tono
   // GAF-79: alertas del inventario (stock bajo y consumos que no se pudieron descontar por la unidad).
   { categoria: 'STOCK_BAJO', titulo: 'Insumos con stock bajo', tono: 'amarillo' },
   { categoria: 'DOCUMENTO_PENDIENTE', titulo: 'Documentos en revisión +48 h', tono: 'amarillo' },
+  { categoria: 'CORRECCION_SOLICITADA', titulo: 'Correcciones pedidas por técnicos', tono: 'amarillo' },
   { categoria: 'CONSUMO_SIN_CONVERSION', titulo: 'Consumos sin descontar', tono: 'ink' },
   { categoria: 'CLIENTE_SIN_SERVICIO', titulo: 'Clientes sin servicio 90+ días', tono: 'ink' },
 ];

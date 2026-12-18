@@ -1,0 +1,188 @@
+import { Children, type ReactNode } from 'react';
+import { NOMBRES_TIPO_SERVICIO, TipoServicioSchema, type ContenidoInforme } from '@gafer/contracts';
+import { fechaCorta } from '../../../shared/lib/fecha';
+import { useContenidoInforme } from '../api/use-documentos';
+import { CargandoDocumentos, ErrorLecturaDocumentos } from './EstadoConsultaDocumentos';
+import { ImagenInformeMiniatura } from './ImagenInformeMiniatura';
+import './contenido-informe.css';
+
+const CARGOS: Record<string, string> = {
+  ADMINISTRADOR: 'Administrador',
+  SUPERVISOR: 'Supervisor de Operaciones',
+  TECNICO_OPERADOR: 'Técnico Operador',
+};
+
+const ETIQUETAS_DRT: Record<string, string> = {
+  EVALUACION: 'Evaluación', INSTALACION: 'Instalación', MONITOREO: 'Monitoreo', EMERGENCIA: 'Emergencia',
+  BLOQUE_5G: 'Bloque de 5 g', BLOQUE_10G: 'Bloque de 10 g', PELLETS: 'Pellets', PASTA: 'Pasta', LIQUIDO: 'Líquido',
+  NINGUNO: 'Ninguno', OTRO: 'Otro', MECANICA: 'Mecánica', PEGATINA: 'Pegante', JAULA: 'Jaula', NINGUNA: 'Ninguna',
+  R_RATTUS: 'Rattus rattus (rata negra)', R_NORVEGICUS: 'Rattus norvegicus (rata parda)', MUS_MUSCULUS: 'Mus musculus (ratón casero)',
+  CEBO_RATICIDA: 'Cebo raticida', TRAMPA_MECANICA: 'Trampa mecánica', TRAMPA_GOMA: 'Trampa de goma',
+  TRAMPA_GOLPE: 'Trampa de golpe', TRAMPA_CAPTURA: 'Trampa de captura', TRAMPA_SIN_ESPECIFICAR: 'Trampa sin especificar',
+  SIN_ACTIVIDAD: 'Sin actividad', SIN_CONSUMO: 'Sin consumo', CON_CONSUMO: 'Con consumo', SIN_ACCESO: 'Sin acceso', EXTRAVIADA: 'Extraviada',
+};
+
+function nombreServicio(tipo: string | null): string | null {
+  const conocido = TipoServicioSchema.safeParse(tipo);
+  return conocido.success ? NOMBRES_TIPO_SERVICIO[conocido.data] : tipo;
+}
+
+function etiquetaDrt(codigo: string | null): string | null {
+  return codigo === null ? null : ETIQUETAS_DRT[codigo] ?? codigo;
+}
+
+function conUnidad(valor: string | number | null, unidad: string): string | null {
+  if (valor === null) return null;
+  if (typeof valor === 'string' && valor.endsWith(unidad)) return valor;
+  return `${valor} ${unidad}`;
+}
+
+function campos(pares: ReadonlyArray<readonly [string, string | number | null]>) {
+  const visibles = pares.filter(([, valor]) => valor !== null);
+  if (visibles.length === 0) return null;
+  return (
+    <dl className="documento-datos contenido-informe__datos">
+      {visibles.map(([etiqueta, valor], i) => <div key={i}><dt>{etiqueta}</dt><dd>{valor}</dd></div>)}
+    </dl>
+  );
+}
+
+function lista(textos: string[], titulo?: string) {
+  if (textos.length === 0) return null;
+  return (
+    <div>
+      {titulo ? <h4>{titulo}</h4> : null}
+      <ul>{textos.map((texto, i) => <li key={i}>{texto}</li>)}</ul>
+    </div>
+  );
+}
+
+function bloque(titulo: string, ...nodos: ReactNode[]) {
+  const hijos = Children.toArray(nodos);
+  return hijos.length ? <div className="contenido-informe__bloque" key={titulo}><h3>{titulo}</h3>{hijos}</div> : null;
+}
+
+function DetalleServicio({ detalle }: { detalle: NonNullable<ContenidoInforme['detalleServicio']> }) {
+  return (
+    <div className="contenido-informe__grupo">
+      <h4>Detalle del servicio: {nombreServicio(detalle.tipo)}</h4>
+      {campos(detalle.campos.map(({ etiqueta, valor }) => [etiqueta, valor]))}
+      {detalle.dispositivos.map(({ titulo, filas }) => (
+        <div key={titulo}>
+          <h5>{titulo}</h5>
+          <ul className="contenido-informe__fichas">
+            {filas.map((fila, i) => (
+              <li key={i}>{campos([['Código', fila.codigo], ['Ubicación', fila.ubicacion], ['Estado', fila.estado], ['Capturas', fila.capturas]])}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function controlRoedores(drt: ContenidoInforme['drt'], fecha: (valor: string | null) => string | null) {
+  if (!drt) return null;
+  const datos = campos([
+    ['Actividad', etiquetaDrt(drt.actividad)],
+    ['Tipo de cebo', [etiquetaDrt(drt.tipoCebo), drt.tipoCeboOtro].filter(Boolean).join(': ') || null],
+    ['Componente activo', drt.componenteActivo],
+    ['Lotes', drt.lotes.map(({ lote, vencimiento }) => vencimiento ? `${lote} (vence ${fecha(vencimiento)})` : lote).join(', ') || null],
+    ['Cebos instalados', drt.cebosInstalados], ['Cebos consumidos', drt.cebosConsumidos], ['Cebos repuestos', drt.cebosRepuestos],
+    ['Tipo de trampa', etiquetaDrt(drt.tipoTrampa)], ['Trampas instaladas', drt.trampasInstaladas], ['Trampas activadas', drt.trampasActivadas],
+  ]);
+  const estaciones = drt.estaciones.map((e) => campos([
+    ['Estación', e.numero], ['Plano', e.plano], ['Zona', e.zona], ['Tipo', etiquetaDrt(e.tipo)], ['Estado', etiquetaDrt(e.estado)],
+    ['Consumo', conUnidad(e.consumoGramos, 'g')], ['Repuesto', conUnidad(e.repuestoGramos, 'g')], ['Observación', e.observacion],
+  ])).filter(Boolean);
+  if (!datos && estaciones.length === 0) return null;
+  return (
+    <div className="contenido-informe__grupo">
+      <h4>Control de roedores (acta de servicio DRT)</h4>
+      {datos}
+      {estaciones.length > 0 ? (
+        <>
+          <h5>Planilla de estaciones de control</h5>
+          <ul className="contenido-informe__fichas">
+            {estaciones.map((estacion, i) => <li key={i}>{estacion}</li>)}
+          </ul>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+type Momento = (iso: string) => string;
+
+function informe(d: ContenidoInforme, id: string, hoy: string, momento: Momento) {
+  const s = d.servicio;
+  const c = d.conformidad;
+  const area = conUnidad(s.areaTratadaM2, 'm²');
+  const fecha = (valor: string | null) => valor && fechaCorta(valor, hoy);
+  const galeria = (tipo: 'PHOTO' | 'SIGNATURE') => {
+    const imagenes = d.imagenes.filter((imagen) => imagen.tipo === tipo);
+    return imagenes.length ? (
+      <ul className="contenido-informe__galeria">
+        {imagenes.map((imagen) => <ImagenInformeMiniatura key={imagen.id} documentoId={id} imagen={imagen} momento={momento} />)}
+      </ul>
+    ) : null;
+  };
+  const productos = d.insumos.map((i) => campos([
+    ['Producto', i.nombre], ['Principio activo', i.principioActivo !== i.nombre ? i.principioActivo : null],
+    ['Reg. DIGESA', i.registroDigesa], ['Concentración', i.concentracion],
+    ['Dosis', i.dosis], ['Lote', i.lote], ['Vencimiento', fecha(i.vencimiento)],
+    ['Cantidad', i.unidad ? conUnidad(i.cantidad, i.unidad) : i.cantidad], ['Zonas', i.zonas],
+  ])).filter(Boolean);
+  const bloques = [
+    bloque('Datos del servicio', campos([
+      ['Tipo de servicio', nombreServicio(s.tipo)], ['Fecha de ejecución', fecha(s.fecha)],
+      ['Hora de inicio', s.horaInicio?.slice(0, 5) ?? null], ['Hora de término', s.horaFin?.slice(0, 5) ?? null],
+      ['Área total', conUnidad(s.areaTotalM2, 'm²')], ['Área tratada', area && s.areaSegunContrato ? `${area} (según contrato)` : area],
+      ['Áreas atendidas', s.areas],
+    ])),
+    bloque('1. Diagnóstico', campos([
+      ['Estado general de áreas', d.diagnostico.estadoGeneral], ['Nivel de infestación', d.diagnostico.nivelInfestacion],
+      ['Roedores detectados', d.drt?.especies.map(etiquetaDrt).join(', ') || null],
+      ['Roedores capturados', d.drt?.capturas.map(({ especie, cantidad }) => `${etiquetaDrt(especie)}: ${cantidad}`).join(', ') || null],
+    ]), lista(d.diagnostico.hallazgos, 'Hallazgos'), d.diagnostico.detalle && <p>{d.diagnostico.detalle}</p>),
+    bloque('2. Trabajos realizados', controlRoedores(d.drt, fecha)),
+    bloque('3. Productos utilizados', productos.length > 0 && (
+      <ul className="contenido-informe__fichas">{productos.map((producto, i) => <li key={i}>{producto}</li>)}</ul>
+    )),
+    bloque('4. Equipos y método de aplicación', lista(d.equipos, 'Equipos utilizados'), lista(d.metodos, 'Método de aplicación'),
+      d.detalleServicio && <DetalleServicio detalle={d.detalleServicio} />),
+    bloque('5. Condiciones ambientales', campos([
+      ['Temperatura', conUnidad(d.condicionesAmbientales.temperatura, '°C')],
+      ['Humedad relativa', conUnidad(d.condicionesAmbientales.humedad, '%')], ['Viento', d.condicionesAmbientales.viento],
+    ])),
+    bloque('6. Acciones correctivas', lista(d.accionesCorrectivas)),
+    bloque('7. Observaciones y recomendaciones', lista(d.observaciones, 'Observaciones'), lista(d.recomendaciones, 'Recomendaciones'),
+      c.observacionesCliente && <div><h4>Observaciones del cliente</h4><p>{c.observacionesCliente}</p></div>),
+    bloque('8. Personal que intervino', lista(d.personal.map(({ nombre, cargo }) => (
+      cargo ? `${nombre} · ${CARGOS[cargo] ?? cargo}` : nombre
+    )))),
+    bloque('9. Panel fotográfico', galeria('PHOTO')),
+    bloque('10. Conformidad y firmas', c.responsableNoDisponible && <p>Responsable no disponible</p>,
+      campos([
+        ['Contacto', c.responsableNoDisponible ? null : c.contacto],
+        ['Cargo', c.responsableNoDisponible ? null : c.cargo],
+        ['Motivo', c.motivo],
+      ]), galeria('SIGNATURE')),
+  ].filter(Boolean);
+
+  return bloques.length ? bloques : <p className="documento-meta">No hay datos de campo registrados.</p>;
+}
+
+export function ContenidoInformeSeccion({ id, hoy, momento }: { id: string; hoy: string; momento: Momento }) {
+  const consulta = useContenidoInforme(id);
+  return (
+    <section className="documento-seccion contenido-informe" aria-labelledby="contenido-informe-titulo">
+      <h2 id="contenido-informe-titulo">Contenido del informe</h2>
+      {consulta.isPending ? <CargandoDocumentos mensaje="Cargando contenido del informe…" /> : null}
+      {consulta.isError ? (
+        <ErrorLecturaDocumentos error={consulta.error} recurso="el contenido del informe" onReintentar={() => void consulta.refetch()} />
+      ) : null}
+      {consulta.data ? informe(consulta.data, id, hoy, momento) : null}
+    </section>
+  );
+}

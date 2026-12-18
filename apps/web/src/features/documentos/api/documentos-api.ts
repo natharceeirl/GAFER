@@ -1,4 +1,5 @@
 import type { CertificadoEmitido, CrearReporteRoedores, EstadoDocumento, ReporteRoedoresCreado } from '@gafer/contracts';
+import { ContenidoInformeSchema } from '@gafer/contracts';
 import { apiFetch, apiFetchBlob } from '../../../shared/api/http-client';
 import {
   detalleDeApi,
@@ -25,6 +26,14 @@ export async function listarDocumentos(filtros: FiltrosDocumentos = {}): Promise
 
 export async function obtenerDocumento(id: string): Promise<DocumentoVista> {
   return detalleDeApi(await apiFetch<DocumentoDetalleApi>(`${RUTA}/${id}`));
+}
+
+export async function obtenerContenidoInforme(id: string) {
+  return ContenidoInformeSchema.parse(await apiFetch(`${RUTA}/${id}/contenido`));
+}
+
+export function descargarEvidenciaInforme(id: string, evidenciaId: string): Promise<Blob> {
+  return apiFetchBlob(`${RUTA}/${id}/evidencias/${encodeURIComponent(evidenciaId)}/archivo`);
 }
 
 export async function transicionarDocumento(id: string, nuevoEstado: EstadoDocumento, motivo?: string): Promise<void> {

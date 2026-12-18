@@ -7,6 +7,7 @@ import { fechaLocal } from '../../../shared/lib/fecha';
 import { json, llamadasApi, simularApiProgramacion, visitaApi } from '../../programacion/pruebas/api-programacion-simulada';
 import type { Alerta, VisitaProgramacion } from '@gafer/contracts';
 import {
+  ALERTA_CORRECCION,
   ALERTAS,
   CLIENTE_ID,
   PROYECTO_ID,
@@ -220,6 +221,38 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Producto Demo: quedan 2 L/ }));
     expect(inventario).toHaveBeenCalledTimes(1);
     expect(acciones.cliente).not.toHaveBeenCalled();
+  });
+
+  it('muestra las correcciones pedidas en su tarjeta, abre el informe y las exporta al CSV', async () => {
+    simularApiEstadisticas(fetchMock, { alertas: [ALERTA_CORRECCION] });
+    const crearUrl = vi.fn<(archivo: Blob) => string>(() => 'blob:alertas');
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = crearUrl;
+      static revokeObjectURL = vi.fn();
+    });
+    const descargar = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      montar();
+      const tarjeta = await within(seccion(/Alertas activas/)).findByRole('button', { name: /Correcciones pedidas por técnicos/ });
+      expect(tarjeta).toHaveTextContent('1');
+      fireEvent.click(tarjeta);
+      const fila = screen.getByRole('button', { name: /Inés López pide corregir/ });
+      expect(fila).toHaveTextContent(ALERTA_CORRECCION.mensaje);
+      fireEvent.click(within(fila).getByText('Abrir documento →'));
+      expect(acciones.documento).toHaveBeenCalledWith(ALERTA_CORRECCION.entidad.documentoId);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Exportar alertas' }));
+      expect(descargar).toHaveBeenCalledTimes(1);
+      const csv = await new Promise<string>((resolver, rechazar) => {
+        const lector = new FileReader();
+        lector.onload = () => resolver(String(lector.result));
+        lector.onerror = () => rechazar(lector.error);
+        lector.readAsText(crearUrl.mock.calls[0][0]);
+      });
+      expect(csv).toContain(`"Media","CORRECCION_SOLICITADA","${ALERTA_CORRECCION.mensaje}","${ALERTA_CORRECCION.fecha}"`);
+    } finally {
+      descargar.mockRestore();
+    }
   });
 
   it('sin alertas lo dice, y si el API falla permite reintentar', async () => {

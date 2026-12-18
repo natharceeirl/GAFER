@@ -12,7 +12,13 @@ const DATA_URL = /^data:([\w.+-]+\/[\w.+-]+);base64,([A-Za-z0-9+/]+={0,2})$/;
 
 /** ¿Los primeros bytes son los de un PNG o un JPEG? */
 export function esImagenFirma(bytes: Buffer): boolean {
-  return bytes.subarray(0, PNG.length).equals(PNG) || bytes.subarray(0, JPEG.length).equals(JPEG);
+  return tipoImagenFirma(bytes) !== null;
+}
+
+export function tipoImagenFirma(bytes: Buffer): 'image/png' | 'image/jpeg' | null {
+  if (bytes.subarray(0, PNG.length).equals(PNG)) return 'image/png';
+  if (bytes.subarray(0, JPEG.length).equals(JPEG)) return 'image/jpeg';
+  return null;
 }
 
 /** `null` si no hay firma utilizable; imagen ya decodificada o clave por resolver en el almacenamiento. */

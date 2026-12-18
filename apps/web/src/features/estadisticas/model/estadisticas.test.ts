@@ -68,6 +68,7 @@ describe('agruparAlertas (GAF-69)', () => {
       ['CERTIFICADO_POR_VENCER', 'Certificados vencidos o por vencer', 'amarillo', ['v1']],
       ['STOCK_BAJO', 'Insumos con stock bajo', 'amarillo', ['s1']],
       ['DOCUMENTO_PENDIENTE', 'Documentos en revisión +48 h', 'amarillo', []],
+      ['CORRECCION_SOLICITADA', 'Correcciones pedidas por técnicos', 'amarillo', []],
       ['CONSUMO_SIN_CONVERSION', 'Consumos sin descontar', 'ink', []],
       ['CLIENTE_SIN_SERVICIO', 'Clientes sin servicio 90+ días', 'ink', ['c1']],
     ]);

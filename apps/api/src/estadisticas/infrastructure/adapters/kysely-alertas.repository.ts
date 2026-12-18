@@ -4,7 +4,7 @@ import { REGLAS_ALERTAS } from '@gafer/contracts';
 import { Kysely, sql } from 'kysely';
 import { GaferDatabase } from '../../../database/types';
 import type { AlertasRepository } from '../../domain/ports/alertas.repository';
-import type { CertificadoServicio, ClienteUltimoServicio, DocumentoEnRevision, PlanoConHistorial } from '../../domain/alertas';
+import type { CertificadoServicio, ClienteUltimoServicio, DocumentoEnRevision, PlanoConHistorial, SolicitudCorreccionInforme } from '../../domain/alertas';
 
 /** Inspección cerrada en campo (GAF-71): cuenta como servicio ejecutado. */
 const ESTADOS_EJECUTADA = sql`('CERRADO', 'ENVIADO_A_REVISION', 'APROBADO')`;
@@ -117,6 +117,52 @@ export class KyselyAlertasRepository implements AlertasRepository {
       codigoCorto: f.codigo_corto,
       enviadoEn: new Date(f.enviado_en),
     }));
+  }
+
+  async solicitudesCorreccion(): Promise<SolicitudCorreccionInforme[]> {
+    const { rows } = await sql<{
+      documento_id: string;
+      codigo: string;
+      cliente_id: string;
+      codigo_corto: string;
+      solicitado_por: string | null;
+      motivo: string | null;
+      fecha_solicitud: string | null;
+      server_received_at: Date;
+      ultima_devolucion: Date | null;
+    }>`
+      SELECT d.id AS documento_id, d.codigo, d.cliente_id, c.codigo_corto,
+             a.payload_nuevo ->> 'solicitadoPor' AS solicitado_por,
+             a.payload_nuevo ->> 'motivo' AS motivo,
+             a.payload_nuevo ->> 'fechaSolicitud' AS fecha_solicitud,
+             a.server_received_at, dev.ultima_devolucion
+        FROM inspecciones_auditoria a
+        JOIN inspecciones i ON i.id = a.inspeccion_id
+        JOIN documentos d ON d.inspeccion_id = i.id AND d.tipo = 'INFORME'
+        JOIN clientes c ON c.id = d.cliente_id
+        LEFT JOIN (
+          SELECT documento_id, max(created_at) AS ultima_devolucion
+            FROM documentos_transiciones
+           WHERE estado_nuevo = 'OBSERVADO'
+           GROUP BY documento_id
+        ) dev ON dev.documento_id = d.id
+       WHERE a.accion = 'SOLICITUD_CORRECCION' AND i.estado = 'CERRADO' AND c.estado = 'ACTIVO'
+       ORDER BY a.server_received_at DESC, a.id DESC
+    `.execute(this.db);
+
+    return rows.map((f) => {
+      const fechaSolicitud = Date.parse(f.fecha_solicitud ?? '');
+      return {
+        documentoId: f.documento_id,
+        codigo: f.codigo,
+        clienteId: f.cliente_id,
+        codigoCorto: f.codigo_corto,
+        solicitadoPor: f.solicitado_por?.trim() || 'Técnico',
+        motivo: f.motivo ?? '',
+        solicitadaEn: new Date(Number.isNaN(fechaSolicitud) ? f.server_received_at : fechaSolicitud),
+        ultimaDevolucion: f.ultima_devolucion,
+      };
+    });
   }
 
   async ultimosServicios(): Promise<ClienteUltimoServicio[]> {

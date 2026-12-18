@@ -5,6 +5,7 @@ import {
   alertasDeAuraRoja,
   alertasDeCertificados,
   alertasDeClientesSinServicio,
+  alertasDeCorrecciones,
   alertasDeDocumentos,
   anticipacionDelSistema,
   ordenarAlertas,
@@ -24,10 +25,11 @@ export class ObtenerAlertasUseCase {
 
   async ejecutar(ahora: Date = new Date()): Promise<AlertasResponse> {
     const hoy = fechaHoyLima(ahora);
-    const [parametros, certificados, documentos, clientes, planos, inventario] = await Promise.all([
+    const [parametros, certificados, documentos, correcciones, clientes, planos, inventario] = await Promise.all([
       this.repo.parametrosSistema(),
       this.repo.certificados(),
       this.repo.documentosEnRevision(),
+      this.repo.solicitudesCorreccion(),
       this.repo.ultimosServicios(),
       this.repo.planosConHistorial(),
       this.inventario ? this.inventario.alertas() : Promise.resolve({ total: 0, items: [] }),
@@ -41,6 +43,7 @@ export class ObtenerAlertasUseCase {
         ...alertasDeAuraRoja(planos),
         ...alertasDeCertificados(certificados, hoy, porDefecto),
         ...alertasDeDocumentos(documentos, ahora),
+        ...alertasDeCorrecciones(correcciones),
         ...alertasDeClientesSinServicio(clientes, hoy),
         ...alertasDeInventario(inventario.items, hoy),
       ]),

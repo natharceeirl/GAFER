@@ -1,7 +1,7 @@
 /**
  * estadisticas-alertas.e2e-spec.ts
  * GAF-74 contra PostgreSQL real: cada alerta del panel aparece cuando se cumple su regla y desaparece cuando deja de
- * cumplirse (certificados por vencer, documentos en revisión +48 h, clientes sin servicio 90+ días y aura roja).
+ * cumplirse, incluidas las solicitudes de corrección de los técnicos.
  */
 import { randomUUID } from 'crypto';
 import { AlertasResponseSchema, type Alerta, type CategoriaAlerta } from '@gafer/contracts';
@@ -35,8 +35,8 @@ describe('GAF-74: alertas del panel de control (PostgreSQL E2E)', () => {
     await t.close();
   });
 
-  async function alertas(categoria: CategoriaAlerta): Promise<Alerta[]> {
-    const res = await http.get('/estadisticas/alertas', supervisor);
+  async function alertas(categoria: CategoriaAlerta, quien = supervisor): Promise<Alerta[]> {
+    const res = await http.get('/estadisticas/alertas', quien);
     expect(res.status).toBe(200);
     return AlertasResponseSchema.parse(res.body).alertas.filter((a) => a.categoria === categoria);
   }
@@ -135,6 +135,54 @@ describe('GAF-74: alertas del panel de control (PostgreSQL E2E)', () => {
 
       expect(await alertas('DOCUMENTO_PENDIENTE')).toEqual([]);
     });
+  });
+
+  it('muestra la última corrección que pide el técnico y deja de mostrarla al devolver el informe', async () => {
+    const esc = await crearEscenario(http);
+    const tecnico = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId });
+    const admin = await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'ADM.ALERTAS');
+    const abierta = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, tecnico);
+    expect(abierta.status).toBe(201);
+    const inspeccionId = abierta.body.id as string;
+    const cerrar = () => http.post(`/operaciones/inspecciones/${inspeccionId}/cerrar`, { equiposIds: [esc.equipoId] }, tecnico);
+    expect((await cerrar()).status).toBe(201);
+    const { rows: [informe] } = await t.db.query('SELECT id, codigo FROM documentos WHERE inspeccion_id = $1', [inspeccionId]);
+
+    const solicitar = async (motivo: string) => {
+      const res = await http.post(`/operaciones/inspecciones/${inspeccionId}/solicitar-correccion`, { motivo }, tecnico);
+      expect(res.status).toBe(201);
+      return fechaHoyLima(new Date(res.body.solicitadaEn));
+    };
+    const categoria = 'CORRECCION_SOLICITADA';
+    await solicitar('Falta la lectura inicial.');
+    const motivo = 'Falta también la lectura final.';
+    const fecha = await solicitar(motivo);
+
+    const pendientes = await alertas(categoria);
+    expect(pendientes).toHaveLength(1);
+    expect(pendientes[0]).toMatchObject({
+      id: `CORRECCION_SOLICITADA:${informe.id}`,
+      severidad: 'MEDIA',
+      entidad: { tipo: 'DOCUMENTO', documentoId: informe.id, codigo: informe.codigo, clienteId: esc.clienteId },
+      fecha,
+    });
+    expect(pendientes[0].mensaje).toContain(`Prueba TECNICO_OPERADOR pide corregir ${informe.codigo}: ${motivo}`);
+    expect(await alertas(categoria, admin)).toEqual(pendientes);
+
+    const observacion = await http.post(`/documentos/${informe.id}/transicion`, {
+      nuevoEstado: 'OBSERVADO',
+      motivo: 'Completar las lecturas del informe.',
+    }, supervisor);
+    expect(observacion.status).toBe(201);
+    expect(await alertas(categoria)).toEqual([]);
+    expect((await cerrar()).status).toBe(201);
+    expect(await alertas(categoria)).toEqual([]);
+
+    const nuevoMotivo = 'Queda por corregir la ubicación.';
+    await solicitar(nuevoMotivo);
+    expect(await alertas(categoria)).toEqual([expect.objectContaining({ mensaje: expect.stringContaining(nuevoMotivo) })]);
+    await t.db.query(`UPDATE clientes SET estado = 'INACTIVO' WHERE id = $1`, [esc.clienteId]);
+    expect(await alertas(categoria)).toEqual([]);
   });
 
   describe('clientes sin servicio', () => {

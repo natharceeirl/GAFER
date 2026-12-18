@@ -92,6 +92,13 @@ export const ALERTAS = {
   },
 } satisfies Record<string, Alerta>;
 
+export const ALERTA_CORRECCION = {
+  ...ALERTAS.documento,
+  id: 'CORRECCION_SOLICITADA:d1',
+  categoria: 'CORRECCION_SOLICITADA',
+  mensaje: 'KAPPA: Inés López pide corregir INF-KAPPA-001-2026: Falta una observación.',
+} satisfies Alerta;
+
 export function documentoApi(parcial: Partial<DocumentoResumenApi> = {}): DocumentoResumenApi {
   return {
     id: 'd1111111-1111-4111-8111-111111111111',

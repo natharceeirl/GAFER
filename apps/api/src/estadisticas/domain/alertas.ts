@@ -32,6 +32,17 @@ export interface DocumentoEnRevision {
   enviadoEn: Date;
 }
 
+export interface SolicitudCorreccionInforme {
+  documentoId: string;
+  codigo: string;
+  clienteId: string;
+  codigoCorto: string;
+  solicitadoPor: string;
+  motivo: string;
+  solicitadaEn: Date;
+  ultimaDevolucion: Date | null;
+}
+
 export interface ClienteUltimoServicio {
   clienteId: string;
   codigoCorto: string;
@@ -54,6 +65,7 @@ export interface PlanoConHistorial {
 
 const DIA_MS = 86_400_000;
 const HORA_MS = 3_600_000;
+const LARGO_MAXIMO_MOTIVO = 200;
 
 function aUtc(fecha: string): number {
   const [a, m, d] = fecha.split('-').map(Number);
@@ -118,6 +130,30 @@ export function alertasDeDocumentos(documentos: readonly DocumentoEnRevision[], 
         fecha: fechaHoyLima(d.enviadoEn),
       },
     ];
+  });
+}
+
+export function alertasDeCorrecciones(solicitudes: readonly SolicitudCorreccionInforme[]): Alerta[] {
+  const porInforme = new Map<string, SolicitudCorreccionInforme>();
+  for (const solicitud of solicitudes) {
+    if (solicitud.ultimaDevolucion && solicitud.ultimaDevolucion > solicitud.solicitadaEn) continue;
+    const anterior = porInforme.get(solicitud.documentoId);
+    if (!anterior || solicitud.solicitadaEn > anterior.solicitadaEn) porInforme.set(solicitud.documentoId, solicitud);
+  }
+
+  return Array.from(porInforme.values(), (s): Alerta => {
+    const caracteres = Array.from(s.motivo.trim());
+    const motivo = caracteres.length > LARGO_MAXIMO_MOTIVO
+      ? `${caracteres.slice(0, LARGO_MAXIMO_MOTIVO - 1).join('').trimEnd()}…`
+      : caracteres.join('');
+    return {
+      id: `CORRECCION_SOLICITADA:${s.documentoId}`,
+      categoria: 'CORRECCION_SOLICITADA',
+      severidad: 'MEDIA',
+      entidad: { tipo: 'DOCUMENTO', documentoId: s.documentoId, codigo: s.codigo, clienteId: s.clienteId, codigoCorto: s.codigoCorto },
+      mensaje: `${s.codigoCorto}: ${s.solicitadoPor} pide corregir ${s.codigo}: ${motivo}`,
+      fecha: fechaHoyLima(s.solicitadaEn),
+    };
   });
 }
 
