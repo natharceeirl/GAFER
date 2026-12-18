@@ -9,6 +9,7 @@ import {
   VisitaProgramacionRepository,
 } from '../../domain/ports/visita-programacion.repository';
 import { ServicioProgramable, TecnicoCandidato } from '../../domain/visita-programada';
+import { ESTADO_CAMPO_DERIVADO } from './estado-campo-visita';
 
 /**
  * Una visita se puede cambiar mientras siga PENDIENTE en el campo, sin inspección vinculada (inspecciones.visita_id)
@@ -192,7 +193,7 @@ function consultaVisitas(db: Db) {
       'visitas.servicio_id',
       'visitas.tecnico_titular_id',
       'visitas.observaciones',
-      'visitas.estado_campo',
+      ESTADO_CAMPO_DERIVADO.as('estado_campo'),
       'visitas.origen',
       'clientes.razon_social',
       'clientes.codigo_corto',

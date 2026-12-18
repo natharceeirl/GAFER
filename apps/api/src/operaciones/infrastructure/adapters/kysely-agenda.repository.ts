@@ -3,6 +3,7 @@ import { Kysely, sql } from 'kysely';
 import { VisitaAgenda } from '@gafer/contracts';
 import { GaferDatabase } from '../../../database/types';
 import { cargarCatalogoServicios } from './catalogo-servicio';
+import { ESTADO_CAMPO_DERIVADO } from './estado-campo-visita';
 import { AgendaRepository, FiltroAgenda } from '../../domain/ports/agenda.repository';
 
 @Injectable()
@@ -25,7 +26,7 @@ export class KyselyAgendaRepository implements AgendaRepository {
         'visitas.servicio_id',
         'visitas.tecnico_titular_id',
         'visitas.observaciones',
-        'visitas.estado_campo',
+        ESTADO_CAMPO_DERIVADO.as('estado_campo'),
         'clientes.razon_social',
         'proyectos.nombre as sede_nombre',
         'proyectos.direccion_sede',
