@@ -51,6 +51,7 @@ export interface PdfApi {
 
 /** `GET /documentos/:id` (DocumentoDetalleResponseDto). */
 export interface DocumentoDetalleApi extends DocumentoResumenApi {
+  inspeccionId?: string | null;
   transiciones: TransicionApi[];
   pdf: PdfApi;
   /** PDF anteriores, reemplazados al reabrir el documento (GAF-51). */
@@ -115,6 +116,7 @@ export interface VersionPdfVista {
 
 export interface DocumentoVista {
   fila: DocumentoFila;
+  inspeccionId: string | null;
   historial: EventoHistorial[];
   pdf: PdfApi;
   versionesPdf: VersionPdfVista[];
@@ -165,6 +167,7 @@ export function filaDeApi(d: DocumentoResumenApi): DocumentoFila {
 export function detalleDeApi(d: DocumentoDetalleApi): DocumentoVista {
   return {
     fila: filaDeApi(d),
+    inspeccionId: d.inspeccionId ?? null,
     historial: d.transiciones.map((t) => ({
       estadoAnterior: t.estadoAnterior,
       estadoNuevo: t.estadoNuevo,

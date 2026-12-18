@@ -3,6 +3,7 @@ import {
   alertasDeAuraRoja,
   alertasDeCertificados,
   alertasDeClientesSinServicio,
+  alertasDeCorrecciones,
   alertasDeDocumentos,
   anticipacionDelCliente,
   anticipacionDelSistema,
@@ -11,6 +12,7 @@ import {
   type ClienteUltimoServicio,
   type DocumentoEnRevision,
   type PlanoConHistorial,
+  type SolicitudCorreccionInforme,
 } from './alertas';
 
 const HOY = '2026-12-03';
@@ -112,6 +114,57 @@ describe('alertasDeDocumentos (GAF-74)', () => {
   it('la fecha es la del envío en Lima, no en UTC', () => {
     const [alerta] = alertasDeDocumentos([documento('2026-11-30T02:00:00Z')], AHORA);
     expect(alerta.fecha).toBe('2026-11-29');
+  });
+});
+
+describe('alertasDeCorrecciones', () => {
+  const solicitud = (parcial: Partial<SolicitudCorreccionInforme> = {}): SolicitudCorreccionInforme => ({
+    documentoId: DOCUMENTO,
+    codigo: 'INF-QA001-001-2026',
+    clienteId: CLIENTE,
+    codigoCorto: 'QA001',
+    solicitadoPor: 'Inés López',
+    motivo: 'Falta una observación.',
+    solicitadaEn: new Date('2026-12-03T02:00:00Z'),
+    ultimaDevolucion: null,
+    ...parcial,
+  });
+
+  it('alerta sobre el informe por una solicitud pendiente y usa su fecha en Lima', () => {
+    expect(alertasDeCorrecciones([solicitud()])).toEqual([{
+      id: `CORRECCION_SOLICITADA:${DOCUMENTO}`,
+      categoria: 'CORRECCION_SOLICITADA',
+      severidad: 'MEDIA',
+      entidad: { tipo: 'DOCUMENTO', documentoId: DOCUMENTO, codigo: 'INF-QA001-001-2026', clienteId: CLIENTE, codigoCorto: 'QA001' },
+      mensaje: 'QA001: Inés López pide corregir INF-QA001-001-2026: Falta una observación.',
+      fecha: '2026-12-02',
+    }]);
+  });
+
+  it('oculta una solicitud si el informe se devolvió después', () => {
+    const devuelta = solicitud({ ultimaDevolucion: new Date('2026-12-03T02:00:00.001Z') });
+    expect(alertasDeCorrecciones([devuelta])).toEqual([]);
+  });
+
+  it('muestra solo la solicitud más reciente de cada informe', () => {
+    const reciente = solicitud({ motivo: 'Motivo más reciente.', solicitadaEn: new Date('2026-12-03T04:00:00Z') });
+    const otra = solicitud({ documentoId: SERVICIO });
+    const alertas = alertasDeCorrecciones([reciente, solicitud(), otra]);
+    expect(alertas.map((a) => a.id)).toEqual([`CORRECCION_SOLICITADA:${DOCUMENTO}`, `CORRECCION_SOLICITADA:${SERVICIO}`]);
+    expect(alertas[0].mensaje).toMatch(/Motivo más reciente\.$/);
+  });
+
+  it('vuelve a alertar por una solicitud posterior a la devolución', () => {
+    const ultimaDevolucion = new Date('2026-12-03T06:00:00Z');
+    const nueva = solicitud({ ultimaDevolucion, solicitadaEn: new Date('2026-12-03T08:00:00Z'), motivo: 'Nueva corrección.' });
+    expect(alertasDeCorrecciones([solicitud({ ultimaDevolucion }), nueva])).toEqual([
+      expect.objectContaining({ fecha: '2026-12-03', mensaje: expect.stringMatching(/Nueva corrección\.$/) }),
+    ]);
+  });
+
+  it('recorta el motivo a 200 caracteres, incluida la elipsis', () => {
+    const [alerta] = alertasDeCorrecciones([solicitud({ motivo: 'á'.repeat(201) })]);
+    expect(alerta.mensaje).toBe(`QA001: Inés López pide corregir INF-QA001-001-2026: ${'á'.repeat(199)}…`);
   });
 });
 

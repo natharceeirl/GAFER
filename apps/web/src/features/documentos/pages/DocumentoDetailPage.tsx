@@ -19,6 +19,8 @@ import { DialogoObservacion, type TextosDialogoMotivo } from '../components/Dial
 import { VersionesPdfSeccion } from '../components/VersionesPdfSeccion';
 import { EvidenciasSeccion } from '../components/EvidenciasSeccion';
 import { PdfDocumentoSeccion } from '../components/PdfDocumentoSeccion';
+import { ContenidoInformeSeccion } from '../components/ContenidoInformeSeccion';
+import { SolicitudCorreccionAviso } from '../../estadisticas/components/SolicitudCorreccionAviso';
 import { CertificadoSeccion, EmitirCertificadoAccion } from '../components/CertificadoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
 import { momentoLima } from '../model/momento';
@@ -135,12 +137,26 @@ export function DocumentoDetailPage({
     );
   }
 
-  const { fila: doc, historial, pdf, versionesPdf, evidencias, certificado, datosCertificado } = consulta.data;
+  const { fila: doc, historial, pdf, versionesPdf, evidencias, certificado, datosCertificado, inspeccionId } = consulta.data;
   // GAF-39: el PDF aprobado es inmutable; con fotos o firmas pendientes el API rechaza la aprobación (409).
   const conPendientes = evidencias.pendientes > 0;
   const gestionaPdf = puedeGestionarPdf(rol);
   const revisa = puedeRevisarDocumento(rol);
   const observacion = ultimaObservacion(historial);
+  const mostrarContenido = revisa && inspeccionId !== null && pdf.estado !== 'GENERADO';
+  const mostrarPdf = (
+    <PdfDocumentoSeccion
+      id={id}
+      codigo={doc.codigo}
+      pdf={pdf}
+      aprobado={puedeGenerarPdf(doc.estado)}
+      puedeGestionar={gestionaPdf}
+      momento={momento}
+      ocupado={solicitarPdf.isPending || descargarPdf.isPending}
+      onGenerar={() => void generarPdf()}
+      onDescargar={() => void descargar()}
+    />
+  );
 
   function abrir(nueva: Accion | null) {
     setAccion(nueva);
@@ -357,6 +373,7 @@ export function DocumentoDetailPage({
             </p>
           ) : null}
 
+          {revisa ? <SolicitudCorreccionAviso documentoId={id} /> : null}
           {observacion ? (
             <section className="documento-seccion documento-observacion" aria-labelledby="observacion-titulo">
               <h2 id="observacion-titulo">Última observación</h2>
@@ -431,17 +448,12 @@ export function DocumentoDetailPage({
           </div>
         </div>
 
-        <PdfDocumentoSeccion
-          id={id}
-          codigo={doc.codigo}
-          pdf={pdf}
-          aprobado={puedeGenerarPdf(doc.estado)}
-          puedeGestionar={gestionaPdf}
-          momento={momento}
-          ocupado={solicitarPdf.isPending || descargarPdf.isPending}
-          onGenerar={() => void generarPdf()}
-          onDescargar={() => void descargar()}
-        />
+        {mostrarContenido ? (
+          <div className="documento-contenido-columna">
+            {puedeGenerarPdf(doc.estado) ? mostrarPdf : null}
+            <ContenidoInformeSeccion key={id} id={id} hoy={hoy} momento={momento} />
+          </div>
+        ) : mostrarPdf}
       </div>
     </div>
   );

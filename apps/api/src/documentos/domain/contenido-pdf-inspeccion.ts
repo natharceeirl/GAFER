@@ -1,7 +1,7 @@
 /**
  * Contenido del PDF que sale de la inspección vinculada al documento (GAF-107, GAF-108).
- * El PDF refleja lo congelado al cierre (`snapshot_catalogos`) y lo registrado en campo; nunca el catálogo actual,
- * para que renombrar un insumo después del cierre no cambie un informe ya emitido.
+ * El PDF refleja lo congelado al cierre (`snapshot_catalogos`) y lo registrado en campo.
+ * El catálogo actual completa la ficha de seguridad y las claves de anexos que faltan en snapshots antiguos.
  */
 import type {
   AnexoInsumoPdf,
@@ -38,32 +38,46 @@ function texto(valor: unknown): string | null {
   return typeof valor === 'string' && valor.trim() !== '' ? valor.trim() : null;
 }
 
-function cantidadDe(insumo: Registro): string | null {
+function medidaDe(insumo: Registro): { cantidad: number | null; unidad: string | null } {
   const cantidad = insumo.cantidadUtilizada;
-  if (typeof cantidad !== 'number' || !Number.isFinite(cantidad)) return null;
-  const unidad = texto(insumo.unidad) ?? texto(insumo.unidadMedida);
-  return unidad ? `${cantidad} ${unidad}` : String(cantidad);
+  return {
+    cantidad: typeof cantidad === 'number' && Number.isFinite(cantidad) ? cantidad : null,
+    unidad: texto(insumo.unidad) ?? texto(insumo.unidadMedida),
+  };
+}
+
+/** Datos del consumo congelado comunes al PDF y a la revisión. */
+export function consumosDesdeSnapshot(snapshot: unknown) {
+  return lista(esRegistro(snapshot) ? snapshot.insumos : null).map((insumo) => ({
+    insumo,
+    nombre: texto(insumo.nombreHistorico),
+    principioActivo: texto(insumo.principioActivo),
+    registroDigesa: texto(insumo.registroDigesa),
+    concentracion: texto(insumo.concentracion),
+    lote: texto(insumo.lote),
+    dosis: texto(insumo.dosisAplicada),
+    vencimiento: texto(insumo.vencimiento),
+    zonas: texto(insumo.zonas),
+    ...medidaDe(insumo),
+  }));
 }
 
 /** Insumos aplicados en la inspección, uno por consumo registrado. */
 export function insumosDesdeSnapshot(snapshot: Registro, fichasCatalogo?: ReadonlyMap<string, FichaSeguridadInsumo>): InsumoPdf[] {
-  return lista(snapshot.insumos).map((insumo) => {
+  return consumosDesdeSnapshot(snapshot).map(({ insumo, nombre, principioActivo, registroDigesa, concentracion, cantidad, unidad, ...datos }) => {
     const fichaCatalogo = typeof insumo.insumoId === 'string' ? fichasCatalogo?.get(insumo.insumoId) : undefined;
     const ficha = Object.fromEntries(
       CAMPOS_FICHA.map((campo) => [campo, campo in insumo ? texto(insumo[campo]) : (fichaCatalogo?.[campo] ?? null)]),
     ) as unknown as FichaSeguridadInsumo;
     return {
-      producto: texto(insumo.nombreHistorico) ?? '',
-      principioActivo: texto(insumo.principioActivo) ?? '',
-      registroDigesa: texto(insumo.registroDigesa) ?? '',
-      concentracion: texto(insumo.concentracion) ?? '',
+      producto: nombre ?? '',
+      principioActivo: principioActivo ?? '',
+      registroDigesa: registroDigesa ?? '',
+      concentracion: concentracion ?? '',
       presentacion: texto(insumo.presentacion) ?? '',
       ...ficha,
-      lote: texto(insumo.lote),
-      dosis: texto(insumo.dosisAplicada),
-      vencimiento: texto(insumo.vencimiento),
-      cantidad: cantidadDe(insumo),
-      zonas: texto(insumo.zonas),
+      ...datos,
+      cantidad: cantidad === null ? null : [cantidad, unidad].filter((v) => v !== null).join(' '),
     };
   });
 }
@@ -141,7 +155,55 @@ export function personalDesdeInspeccion(snapshot: Registro, tecnicos: ReadonlyAr
     return [{ nombre, cargo: texto(p.cargo) ?? 'TECNICO_OPERADOR', ...(dni ? { dni } : {}), ...(rol ? { rol } : {}) }];
   });
   if (congelado.length > 0) return congelado;
-  return tecnicos.filter((t) => texto(t.nombre)).map((t) => ({ nombre: t.nombre.trim(), cargo: 'TECNICO_OPERADOR' }));
+  return lista(tecnicos).flatMap((t) => {
+    const nombre = texto(t.nombre);
+    return nombre ? [{ nombre, cargo: 'TECNICO_OPERADOR' }] : [];
+  });
+}
+
+/** Planilla del mismo envío del acta DRT que aporta los totales del informe. */
+export function estacionesDesdeActa(
+  acta: unknown,
+  planos?: ReadonlyMap<string, string>,
+  registros: readonly unknown[] = [],
+) {
+  const porNumero = new Map<number, Registro[]>();
+  for (const registro of lista(registros)) {
+    const numero = conteo(registro.numeroEstacion);
+    if (numero === null) continue;
+    const candidatos = porNumero.get(numero) ?? [];
+    candidatos.push(registro);
+    porNumero.set(numero, candidatos);
+  }
+  return lista(esRegistro(acta) ? acta.planillaEstaciones : null).map((estacion) => {
+    const numero = conteo(estacion.numero);
+    const planoActa = texto(estacion.planoId);
+    const id = texto(estacion.estacionId);
+    const candidatos = numero === null ? [] : porNumero.get(numero) ?? [];
+    const registro = id ? candidatos.find((r) => r.estacionId === id && (!planoActa || r.planoId === planoActa))
+      : planoActa ? candidatos.find((r) => r.planoId === planoActa)
+      : ubicacionUnivoca(candidatos);
+    const planoId = planoActa ?? texto(registro?.planoId);
+    return {
+      numero,
+      plano: texto(estacion.planoNombre ?? estacion.nombrePlano ?? estacion.plano)
+        ?? texto(registro?.planoNombre ?? registro?.nombrePlano ?? registro?.plano)
+        ?? (planoId ? texto(planos?.get(planoId)) : null),
+      zona: texto(estacion.zona) ?? texto(registro?.zona),
+      tipo: texto(estacion.tipoDispositivo) ?? texto(estacion.tipoEstacion) ?? texto(estacion.tipoCebo),
+      estado: texto(estacion.estado) ?? texto(estacion.estadoFisico),
+      consumoGramos: conteo(estacion.consumoGramos),
+      repuestoGramos: conteo(estacion.cantidadReposicion) ?? conteo(estacion.repuestoGramos),
+      observacion: texto(estacion.observaciones) ?? texto(estacion.observacion),
+    };
+  });
+}
+
+/** Los registros vienen del más reciente al más antiguo. Un número ambiguo no identifica un plano. */
+function ubicacionUnivoca(registros: Registro[]): Registro | undefined {
+  const ubicados = registros.filter((r) => texto(r.planoId) ?? texto(r.planoNombre ?? r.nombrePlano ?? r.plano) ?? texto(r.zona));
+  const ubicaciones = new Set(ubicados.map((r) => texto(r.planoId) ?? texto(r.planoNombre ?? r.nombrePlano ?? r.plano) ?? texto(r.zona)));
+  return ubicaciones.size === 1 ? ubicados[0] : undefined;
 }
 
 /** Documento sin inspección: insumos autorizados de varios servicios, cada uno una sola vez (por id, en orden). */

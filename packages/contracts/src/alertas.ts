@@ -14,6 +14,9 @@ import { FechaSchema } from './comun';
  *   Severidad ALTA si ya venció; MEDIA si todavía no.
  * - DOCUMENTO_PENDIENTE: documento en ENVIADO_A_REVISION hace más de 48 horas, contadas desde su última transición a
  *   ese estado (documentos_transiciones). Severidad MEDIA.
+ * - CORRECCION_SOLICITADA: última solicitud de corrección del informe (inspecciones_auditoria, SOLICITUD_CORRECCION)
+ *   si la inspección sigue CERRADO y el informe no pasó a OBSERVADO después de la solicitud. Severidad MEDIA.
+ *   Fecha: la de la solicitud.
  * - CLIENTE_SIN_SERVICIO: 90 días o más desde el último servicio (última inspección cerrada del cliente, GAF-71). Un
  *   cliente que nunca recibió servicio cuenta desde su fecha de alta, para no alertar a un cliente recién registrado.
  *   Severidad BAJA.
@@ -36,6 +39,7 @@ export const REGLAS_ALERTAS = {
 export const CategoriaAlertaSchema = z.enum([
   'CERTIFICADO_POR_VENCER',
   'DOCUMENTO_PENDIENTE',
+  'CORRECCION_SOLICITADA',
   'CLIENTE_SIN_SERVICIO',
   'ESTACION_AURA_ROJA',
   'STOCK_BAJO',
@@ -98,8 +102,8 @@ export const AlertaSchema = z.object({
   entidad: EntidadAlertaSchema,
   mensaje: z.string().min(1),
   /**
-   * Fecha de referencia: vencimiento del certificado, envío a revisión del documento, último servicio (o alta) del
-   * cliente, o visita en que la estación quedó en rojo.
+   * Fecha de referencia según la categoría, como el vencimiento del certificado, el envío a revisión o la solicitud
+   * de corrección del documento.
    */
   fecha: FechaSchema,
 });

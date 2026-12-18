@@ -75,6 +75,18 @@ describe('AlertaSchema (GAF-74)', () => {
     expect(AlertaSchema.parse(sinConversion)).toEqual(sinConversion);
   });
 
+  it('valida una solicitud de corrección que enlaza al informe', () => {
+    const correccion = {
+      id: `CORRECCION_SOLICITADA:${DOCUMENTO}`,
+      categoria: 'CORRECCION_SOLICITADA',
+      severidad: 'MEDIA',
+      entidad: { tipo: 'DOCUMENTO', documentoId: DOCUMENTO, codigo: 'INF-QA001-001-2026', clienteId: CLIENTE, codigoCorto: 'QA001' },
+      mensaje: 'QA001: Inés López pide corregir INF-QA001-001-2026: Falta una observación.',
+      fecha: '2026-12-01',
+    };
+    expect(AlertaSchema.parse(correccion)).toEqual(correccion);
+  });
+
   it('rechaza una categoría o severidad desconocida, una fecha mal formada y un id de entidad inválido', () => {
     esperarFallaEn(AlertaSchema, { ...certificado, categoria: 'OTRA' }, 'categoria');
     esperarFallaEn(AlertaSchema, { ...certificado, severidad: 'CRITICA' }, 'severidad');

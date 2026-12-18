@@ -88,6 +88,8 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // Fases 2 a 5 y expediente heredado
   ['GET /api/documentos', 'AS'],
   ['GET /api/documentos/:id', 'AS'],
+  ['GET /api/documentos/:id/contenido', 'AS'],
+  ['GET /api/documentos/:id/evidencias/:evidenciaId/archivo', 'AS'],
   ['POST /api/documentos', 'AS'],
   ['POST /api/documentos/:id/transicion', 'AS'],
   ['POST /api/documentos/:id/pdf', 'AS'],

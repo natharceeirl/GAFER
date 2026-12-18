@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { estadisticasKeys } from '../../estadisticas/api/use-estadisticas';
 import type { CrearReporteRoedores, EstadoDocumento } from '@gafer/contracts';
 import {
   crearReporteRoedores,
+  descargarEvidenciaInforme,
   descargarPdf,
   descargarPdfVersion,
   emitirCertificado,
   listarDocumentos,
+  obtenerContenidoInforme,
   obtenerDocumento,
   reabrirDocumento,
   solicitarPdf,
@@ -17,6 +20,7 @@ export const documentosKeys = {
   todos: ['documentos'] as const,
   lista: (filtros: FiltrosDocumentos) => ['documentos', 'lista', filtros] as const,
   detalle: (id: string) => ['documentos', 'detalle', id] as const,
+  contenido: (id: string) => [...documentosKeys.detalle(id), 'contenido'] as const,
 };
 
 /** Documentos del API, del más reciente al más antiguo. */
@@ -42,12 +46,35 @@ export function useDocumento(id: string | null, { intervaloPdfMs = INTERVALO_PDF
   });
 }
 
+export function useContenidoInforme(id: string) {
+  return useQuery({
+    queryKey: documentosKeys.contenido(id),
+    queryFn: () => obtenerContenidoInforme(id),
+    retry: false,
+    gcTime: 0,
+  });
+}
+
+export function useEvidenciaInforme(id: string, evidenciaId: string, habilitada: boolean) {
+  return useQuery({
+    queryKey: [...documentosKeys.detalle(id), 'evidencia', evidenciaId],
+    queryFn: () => descargarEvidenciaInforme(id, evidenciaId),
+    enabled: habilitada,
+    retry: false,
+    gcTime: 0,
+  });
+}
+
 export function useTransicionarDocumento() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, nuevoEstado, motivo }: { id: string; nuevoEstado: EstadoDocumento; motivo?: string }) =>
       transicionarDocumento(id, nuevoEstado, motivo),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: documentosKeys.todos }),
+    // Las alertas del panel dependen del estado del documento (revisión pendiente, corrección pedida).
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: documentosKeys.todos }),
+      queryClient.invalidateQueries({ queryKey: estadisticasKeys.alertas }),
+    ]),
   });
 }
 
@@ -83,7 +110,11 @@ export function useReabrirDocumento() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, motivo }: { id: string; motivo: string }) => reabrirDocumento(id, motivo),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: documentosKeys.todos }),
+    // Las alertas del panel dependen del estado del documento (revisión pendiente, corrección pedida).
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: documentosKeys.todos }),
+      queryClient.invalidateQueries({ queryKey: estadisticasKeys.alertas }),
+    ]),
   });
 }
 

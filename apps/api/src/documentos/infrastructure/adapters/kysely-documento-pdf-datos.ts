@@ -7,7 +7,6 @@ import {
   anexosDesdeSnapshot,
   ClavesAnexo,
   contenidoDeRegistros,
-  firmantesInternosDesdeRegistro,
   equiposDesdeSnapshot,
   insumosDeCatalogoSinRepetir,
   insumosDesdeSnapshot,
@@ -28,7 +27,6 @@ import {
   DocumentoPdfDatosPort,
   EmpresaPdf,
   FirmaInternaPdf,
-  FirmanteInterno,
   FotoPdf,
   InspeccionPdf,
   InsumoPdf,
@@ -39,6 +37,9 @@ import {
 } from '../../domain/ports/pdf.ports';
 import { REPORTE_ROEDORES_REPOSITORY, ReporteRoedoresRepository } from '../../domain/ports/reporte-roedores.port';
 import { CERTIFICADO_REPOSITORY, CertificadoRepository } from '../../domain/ports/certificado.port';
+import type { DatosContenidoInformePort, FirmaInformeResuelta } from '../../domain/ports/contenido-informe.port';
+import { EVIDENCIAS_INSPECCION, EvidenciaRegistrada, EvidenciasInspeccionPort } from '../../domain/ports/evidencias-inspeccion.port';
+import { proyectarContenidoInforme, resolverFirmasInforme } from '../../domain/contenido-informe';
 
 /** El PDF lleva hasta 20 fotografías (sección 7). */
 const MAX_FOTOS_PDF = 20;
@@ -75,11 +76,16 @@ interface ContenidoPdf {
   anexos: AnexosPdf;
 }
 
+function firmaInterna(resuelta: FirmaInformeResuelta | undefined): FirmaInternaPdf | null {
+  if (!resuelta?.firmante) return null;
+  return { firma: resuelta.bytes, nombre: resuelta.firmante.nombre, cargo: resuelta.firmante.cargo };
+}
+
 /** Columnas JSONB: el driver las entrega ya interpretadas, pero se aceptan también como texto. */
 function jsonDe<T>(valor: unknown, porDefecto: T): T {
   if (typeof valor === 'string') {
     try {
-      return JSON.parse(valor) as T;
+      return (JSON.parse(valor) ?? porDefecto) as T;
     } catch {
       return porDefecto;
     }
@@ -96,13 +102,23 @@ function datosServicio(s: Selectable<ServiciosContratadosTable>): Omit<ServicioP
   };
 }
 
+function datosInspeccionDe(fila: {
+  codigo_inspeccion: string;
+  fecha_ejecucion: string;
+  hora_inicio: string | null;
+  hora_fin: string | null;
+}): InspeccionPdf {
+  return { codigo: fila.codigo_inspeccion, fechaEjecucion: fila.fecha_ejecucion, horaInicio: fila.hora_inicio, horaFin: fila.hora_fin };
+}
+
 @Injectable()
-export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
+export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosContenidoInformePort {
   private readonly logger = new Logger(KyselyDocumentoPdfDatos.name);
 
   constructor(
     @Inject(KYSELY_DATABASE) private readonly db: Kysely<GaferDatabase>,
     @Inject(ALMACEN_PDF) private readonly almacen: AlmacenPdfPort,
+    @Inject(EVIDENCIAS_INSPECCION) private readonly evidenciasInspeccion: EvidenciasInspeccionPort,
     @Optional() @Inject(REPORTE_ROEDORES_REPOSITORY) private readonly reportesRoedores?: ReporteRoedoresRepository,
     // GAF-101: la imagen de fondo de los planos del reporte de roedores se lee con el mismo tope por partes que los anexos.
     @Optional() @Inject(LECTOR_ANEXOS) private readonly lector?: LectorAnexosPort,
@@ -126,13 +142,19 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
    * devuelve `null`: el PDF muestra la marca de ausencia en vez de dibujar algo que no existe. También resuelve el logo
    * de la empresa (mismo formato).
    */
-  private async resolverFirma(valor: string | null | undefined, origen: string, que = 'La firma'): Promise<Buffer | null> {
+  private async resolverFirma(
+    valor: string | null | undefined,
+    origen: string,
+    que = 'La firma',
+    permiteClave?: (clave: string) => boolean,
+  ): Promise<Buffer | null> {
     const firma = interpretarFirma(valor);
     if (!firma) {
       if (valor?.trim()) this.logger.warn(`${que} (${origen}) no es una imagen PNG/JPEG válida: se omite`);
       return null;
     }
     if (firma.tipo === 'imagen') return firma.bytes;
+    if (permiteClave && !permiteClave(firma.clave)) return null;
     const bytes = await this.almacen.obtener(firma.clave);
     if (!bytes || !esImagenFirma(bytes)) {
       this.logger.warn(`${que} (${origen}) ${bytes ? 'no es una imagen PNG/JPEG válida' : 'no existe en el almacenamiento'}: se omite`);
@@ -152,16 +174,6 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       .orderBy('capturada_en')
       .orderBy('id')
       .execute();
-  }
-
-  /**
-   * Firma del responsable del cliente: la guardada en el documento; si no hay, la última firma capturada en la
-   * inspección del documento (sincronizada desde la app).
-   */
-  private async valorFirmaCliente(firmaDocumento: string | null, inspeccionId: string | null): Promise<string | null> {
-    if (firmaDocumento?.trim()) return firmaDocumento;
-    const firmas = await this.evidencias(inspeccionId, 'SIGNATURE');
-    return firmas.length > 0 ? firmas[firmas.length - 1].storage_key : null;
   }
 
   /**
@@ -193,13 +205,79 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       this.ultimoRegistro(inspeccionId, 'REGISTRO_SERVICIO_CAMPO'),
       this.ultimoRegistro(inspeccionId, 'REGISTRO_SERVICIO_DRT'),
     ]);
-    return { campo, ...contenidoDeRegistros(campo, drt) };
+    return { campo, drt, ...contenidoDeRegistros(campo, drt) };
   }
 
-  /** Firma del técnico encargado o del supervisor de campo, resuelta a imagen (requisito 18). */
-  private async firmaInterna(firmante: FirmanteInterno | null, origen: string): Promise<FirmaInternaPdf | null> {
-    if (!firmante) return null;
-    return { firma: await this.resolverFirma(firmante.firma, origen), nombre: firmante.nombre, cargo: firmante.cargo };
+  private async inspeccionParaInforme(inspeccionId: string) {
+    return this.db
+      .selectFrom('inspecciones')
+      .select([
+        'codigo_inspeccion',
+        'hora_inicio',
+        'hora_fin',
+        'tecnicos_participantes',
+        'snapshot_catalogos',
+        'servicio_id',
+        sql<string>`to_char(fecha_ejecucion, 'YYYY-MM-DD')`.as('fecha_ejecucion'),
+      ])
+      .where('id', '=', inspeccionId)
+      .executeTakeFirst();
+  }
+
+  async documentoParaContenido(id: string) {
+    return this.db.selectFrom('documentos').select(['inspeccion_id', 'firma_cliente']).where('id', '=', id).executeTakeFirst();
+  }
+
+  async cargarContenido(inspeccionId: string, firmaCliente: string | null, evidencias: readonly EvidenciaRegistrada[]) {
+    const [inspeccion, { campo, drt, registro, observaciones }] = await Promise.all([
+      this.inspeccionParaInforme(inspeccionId),
+      this.registrosDelServicio(inspeccionId),
+    ]);
+    const servicio = inspeccion
+      ? await this.db.selectFrom('servicios_contratados').selectAll().where('id', '=', inspeccion.servicio_id).executeTakeFirst()
+      : undefined;
+    const snapshot = jsonDe<Record<string, unknown>>(inspeccion?.snapshot_catalogos, {});
+    const [planos, registrosEstacion, firmas] = await Promise.all([
+      drt && servicio
+        ? this.db.selectFrom('planos').select(['id', 'nombre']).where('proyecto_id', '=', servicio.proyecto_id).execute()
+        : [],
+      drt ? this.db.selectFrom('inspecciones_auditoria').select('payload_nuevo')
+        .where('inspeccion_id', '=', inspeccionId).where('accion', 'in', ['REGISTRO_ESTACION', 'ACTUALIZACION_ESTACION'])
+        .orderBy('server_received_at', 'desc').orderBy('id', 'desc').execute() : [],
+      this.resolverFirmas(inspeccionId, firmaCliente, campo, registro?.conformidad.responsableNoDisponible === true, evidencias),
+    ]);
+    return {
+      contenido: proyectarContenidoInforme(
+        inspeccion ? datosInspeccionDe(inspeccion) : null,
+        servicio ? datosServicio(servicio) : null,
+        snapshot,
+        jsonDe(inspeccion?.tecnicos_participantes, []),
+        registro,
+        observaciones,
+        drt?.payload,
+        {
+          planos: new Map(planos.map(({ id, nombre }) => [id, nombre])),
+          registrosEstacion: registrosEstacion.map((r) => jsonDe(r.payload_nuevo, null)),
+        },
+      ),
+      firmas,
+    };
+  }
+
+  async firmasParaContenido(inspeccionId: string, firmaCliente: string | null, evidencias: readonly EvidenciaRegistrada[]) {
+    const { campo, registro } = await this.registrosDelServicio(inspeccionId);
+    return this.resolverFirmas(inspeccionId, firmaCliente, campo, registro?.conformidad.responsableNoDisponible === true, evidencias);
+  }
+
+  private resolverFirmas(
+    inspeccionId: string | null,
+    firmaCliente: string | null,
+    campo: RegistroSincronizado | null,
+    responsableNoDisponible: boolean,
+    evidencias: readonly EvidenciaRegistrada[],
+  ) {
+    return resolverFirmasInforme(inspeccionId, firmaCliente, campo, responsableNoDisponible, evidencias,
+      (valor, origen, permiteClave) => this.resolverFirma(valor, origen, 'La firma', permiteClave));
   }
 
   /**
@@ -228,8 +306,8 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
 
   /**
    * Documento vinculado a una inspección: insumos, equipos y personal tal como quedaron congelados al cierre y lo
-   * registrado en campo (GAF-107, GAF-108). El catálogo actual solo completa la ficha de seguridad de snapshots
-   * cerrados antes de que se congelara.
+   * registrado en campo (GAF-107, GAF-108). El catálogo actual completa la ficha de seguridad y las claves
+   * de anexos que faltan en snapshots antiguos.
    */
   private async contenidoDeInspeccion(
     filasServicio: Selectable<ServiciosContratadosTable>[],
@@ -351,23 +429,22 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
         .executeTakeFirst(),
     ]);
 
-    const [personalAprobador, firmaDirector, firmaCliente, fotos, registroServicio, logoEmpresa] = await Promise.all([
+    const [personalAprobador, firmaDirector, registradas, fotos, registroServicio, logoEmpresa] = await Promise.all([
       aprobacion
         ? this.db.selectFrom('personal').select(['nombres', 'apellidos']).where('usuario', '=', aprobacion.actor_usuario).executeTakeFirst()
         : undefined,
       this.resolverFirma(doc.firma_director?.trim() ? doc.firma_director : config?.director_firma, 'Director Técnico'),
-      this.valorFirmaCliente(doc.firma_cliente, doc.inspeccion_id).then((valor) =>
-        this.resolverFirma(valor, 'responsable del cliente'),
-      ),
+      doc.inspeccion_id ? this.evidenciasInspeccion.listar(doc.inspeccion_id) : [],
       this.fotos(doc.inspeccion_id),
       this.registrosDelServicio(doc.inspeccion_id),
       this.resolverFirma(valorLogoEmpresa(config?.parametros), 'configuración del sistema', 'El logo de la empresa'),
     ]);
-    const firmantes = firmantesInternosDesdeRegistro(registroServicio.campo?.accion ?? null, registroServicio.campo?.payload);
-    const [firmaTecnico, firmaSupervisor] = await Promise.all([
-      this.firmaInterna(firmantes.tecnico, 'técnico encargado'),
-      this.firmaInterna(firmantes.supervisor, 'supervisor de campo'),
-    ]);
+    const [cliente, tecnico, supervisor] = await this.resolverFirmas(
+      doc.inspeccion_id, doc.firma_cliente, registroServicio.campo,
+      registroServicio.registro?.conformidad.responsableNoDisponible === true, registradas,
+    );
+    const firmaTecnico = firmaInterna(tecnico);
+    const firmaSupervisor = firmaInterna(supervisor);
     const datosAprobacion: AprobacionPdf | null = aprobacion
       ? {
           usuario: aprobacion.actor_usuario,
@@ -377,21 +454,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
         }
       : null;
 
-    const inspeccion = doc.inspeccion_id
-      ? await this.db
-          .selectFrom('inspecciones')
-          .select([
-            'codigo_inspeccion',
-            'hora_inicio',
-            'hora_fin',
-            'tecnicos_participantes',
-            'snapshot_catalogos',
-            'servicio_id',
-            sql<string>`to_char(fecha_ejecucion, 'YYYY-MM-DD')`.as('fecha_ejecucion'),
-          ])
-          .where('id', '=', doc.inspeccion_id)
-          .executeTakeFirst()
-      : undefined;
+    const inspeccion = doc.inspeccion_id ? await this.inspeccionParaInforme(doc.inspeccion_id) : undefined;
 
     // Servicios de la sede; si el documento viene de una inspección, solo el servicio inspeccionado.
     let consultaServicios = this.db.selectFrom('servicios_contratados').selectAll().orderBy('created_at').orderBy('id');
@@ -411,10 +474,6 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
     // Certificado de saneamiento: el CERTIFICADO lleva sus datos congelados; el INFORME, el certificado emitido sobre él.
     const certificado = doc.tipo === 'CERTIFICADO' && this.certificados ? await this.certificados.buscar(doc.id) : null;
     const certificadoAnexo = doc.tipo === 'INFORME' ? await this.certificadoDelInforme(doc.id) : null;
-
-    const datosInspeccion: InspeccionPdf | null = inspeccion
-      ? { codigo: inspeccion.codigo_inspeccion, fechaEjecucion: inspeccion.fecha_ejecucion, horaInicio: inspeccion.hora_inicio, horaFin: inspeccion.hora_fin }
-      : null;
 
     return {
       documento: { id: doc.id, tipo: doc.tipo, codigo: doc.codigo, numeroCorrelativo: doc.numero_correlativo, estado: doc.estado, fecha: doc.fecha },
@@ -444,10 +503,10 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort {
       insumos,
       personal,
       observaciones: registroServicio.observaciones,
-      inspeccion: datosInspeccion,
+      inspeccion: inspeccion ? datosInspeccionDe(inspeccion) : null,
       registro: registroServicio.registro,
       aprobacion: datosAprobacion,
-      firmaCliente,
+      firmaCliente: cliente?.bytes ?? null,
       ...(firmaTecnico || firmaSupervisor ? { firmasInternas: { tecnico: firmaTecnico, supervisor: firmaSupervisor } } : {}),
       fotos: fotos.fotos,
       fotosPendientes: fotos.pendientes,

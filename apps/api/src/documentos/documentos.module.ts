@@ -37,11 +37,14 @@ import { EmitirCertificadoUseCase } from './application/emitir-certificado.useca
 import { CERTIFICADO_ORIGEN, CERTIFICADO_REPOSITORY } from './domain/ports/certificado.port';
 import { KyselyCertificadoOrigen, KyselyCertificadoRepository } from './infrastructure/adapters/kysely-certificado';
 import { CertificadosController } from './infrastructure/certificados.controller';
+import { ContenidoInformeController } from './infrastructure/contenido-informe.controller';
+import { LeerContenidoInformeUseCase } from './application/leer-contenido-informe.usecase';
+import { DATOS_CONTENIDO_INFORME } from './domain/ports/contenido-informe.port';
 
 @Module({
   // GAF-63: el Reporte de Inspección de Roedores toma los datos del mapa murino.
   imports: [MapaMurinoModule],
-  controllers: [DocumentosController, ReportesRoedoresController, CertificadosController],
+  controllers: [DocumentosController, ReportesRoedoresController, CertificadosController, ContenidoInformeController],
   providers: [
     CrearDocumentoUseCase,
     TransicionarDocumentoUseCase,
@@ -65,6 +68,8 @@ import { CertificadosController } from './infrastructure/certificados.controller
     { provide: EVIDENCIAS_INSPECCION, useClass: KyselyEvidenciasInspeccion },
     { provide: INSPECCION_ORIGEN, useClass: KyselyInspeccionOrigen },
     { provide: DOCUMENTO_PDF_DATOS, useClass: KyselyDocumentoPdfDatos },
+    { provide: DATOS_CONTENIDO_INFORME, useExisting: DOCUMENTO_PDF_DATOS },
+    LeerContenidoInformeUseCase,
     { provide: ALMACEN_PDF, useClass: AlmacenPdfS3 },
     { provide: LECTOR_ANEXOS, useClass: LectorAnexosS3 },
     { provide: COLA_PDF, useClass: ColaPdfBullmq },
