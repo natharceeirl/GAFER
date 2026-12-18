@@ -22,6 +22,7 @@ export * from './estacion';
 export * from './visita';
 export * from './visita-programacion';
 export * from './inspeccion';
+export * from './correccion';
 export * from './documento';
 export * from './sync.v1';
 export * from './auth';
