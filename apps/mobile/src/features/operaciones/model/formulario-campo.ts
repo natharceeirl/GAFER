@@ -582,6 +582,17 @@ export function crearFormularioCampo({
   };
 }
 
+/** Aviso en el bloque de equipos cuando el servicio no tiene ninguno autorizado en el servidor. */
+export const MENSAJE_SIN_EQUIPOS_AUTORIZADOS = 'Este servicio no tiene equipos autorizados. Avise a su supervisor.';
+
+/**
+ * El servicio no trae equipos autorizados (y no hay ninguno marcado): no hay qué elegir, así que no se exige uno para
+ * cerrar. Solo se ofrecen los equipos autorizados del servicio, nunca los de ejemplo.
+ */
+export function sinEquiposAutorizados(f: Pick<FormularioCampo, 'equipos' | 'equiposCatalogo'>): boolean {
+  return (f.equiposCatalogo?.length ?? 0) === 0 && f.equipos.length === 0;
+}
+
 /**
  * Valida los bloques obligatorios requeridos para cerrar una inspección (§4, §8.2).
  * El borrador parcial puede guardarse sin validar; el cierre es estricto.
@@ -598,7 +609,7 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
   }
 
   // Bloque 2: Herramientas y equipos
-  if (f.equipos.length === 0) {
+  if (f.equipos.length === 0 && !sinEquiposAutorizados(f)) {
     errores.equipos = 'Marque al menos un equipo o herramienta utilizado en campo.';
   }
 
@@ -692,7 +703,7 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
     });
   }
 
-  if (f.equipos.length === 0) {
+  if (f.equipos.length === 0 && !sinEquiposAutorizados(f)) {
     campos.equipos = 'Seleccione al menos un equipo o herramienta.';
   }
 

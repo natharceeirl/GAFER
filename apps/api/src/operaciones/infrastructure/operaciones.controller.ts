@@ -23,8 +23,10 @@ import {
   ApiSincronizarInspeccionDoc,
   ApiListarMisServiciosDoc,
   ApiSolicitarCorreccionDoc,
+  ApiObtenerDatosCorreccionDoc,
 } from './operaciones.controller.doc';
 import { SincronizarInspeccionUseCase } from '../application/sincronizar-inspeccion.usecase';
+import { ObtenerDatosCorreccionUseCase } from '../application/obtener-datos-correccion.usecase';
 import { AuditoriaService } from '../../shared/auditoria/auditoria.service';
 import { Optional } from '@nestjs/common';
 import {
@@ -79,6 +81,8 @@ export class OperacionesController {
     @Optional()
     @Inject(OBSERVACION_INSPECCION)
     private readonly observaciones?: ObservacionInspeccionPort,
+    @Optional()
+    private readonly datosCorreccion?: ObtenerDatosCorreccionUseCase,
   ) {}
 
   /** GAF-48: motivo de la devolución de las inspecciones OBSERVADO (las demás no figuran en el mapa). */
@@ -254,6 +258,20 @@ export class OperacionesController {
       snapshotCatalogos: snapshotPara(inspeccion.getSnapshot(), user),
       observacion: await this.observacionDe(inspeccion),
     };
+  }
+
+  @Get(':id/datos-correccion')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR')
+  @ApiObtenerDatosCorreccionDoc()
+  async datosParaCorreccion(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @UsuarioActual() user?: TokenPayload,
+  ) {
+    if (!this.datosCorreccion) throw new Error('ObtenerDatosCorreccionUseCase no configurado');
+    return this.datosCorreccion.ejecutar(id, {
+      id: user?.id ?? '',
+      esTecnico: user?.cargo === 'TECNICO_OPERADOR',
+    });
   }
 
   @Post(':id/cerrar')

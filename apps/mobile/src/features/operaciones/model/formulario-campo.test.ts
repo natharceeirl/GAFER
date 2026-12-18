@@ -4,6 +4,7 @@ import {
   clasificarTipoServicio,
   validarCierre,
   validarCamposCierre,
+  sinEquiposAutorizados,
   cerrarFormulario,
   registrarGuardado,
   aCerrarInspeccionPayload,
@@ -174,6 +175,17 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       const errores = validarCierre(f);
       expect(errores.personal).toBeDefined();
       expect(errores.equipos).toBeDefined();
+    });
+
+    it('un servicio sin equipos autorizados no exige equipos para cerrar (no hay qué elegir)', () => {
+      const base = formularioCompleto();
+      const sinAutorizados = { ...base, equipos: [], equiposCatalogo: [] };
+      expect(validarCierre(sinAutorizados).equipos).toBeUndefined();
+      expect(validarCamposCierre(sinAutorizados).equipos).toBeUndefined();
+      expect(sinEquiposAutorizados(sinAutorizados)).toBe(true);
+      // Con equipos autorizados la regla sigue igual.
+      expect(validarCierre({ ...base, equipos: [] }).equipos).toBeDefined();
+      expect(validarCamposCierre({ ...base, equipos: [] }).equipos).toBeDefined();
     });
 
     it('exige lote, vencimiento, cantidad > 0 y zonas en los insumos aplicados', () => {

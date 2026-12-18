@@ -80,6 +80,7 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['GET /api/operaciones/inspecciones/mis-servicios', 'AST'],
   ['GET /api/operaciones/inspecciones/solicitudes-correccion', 'AS'],
   ['GET /api/operaciones/inspecciones/:id', 'AST'],
+  ['GET /api/operaciones/inspecciones/:id/datos-correccion', 'AST'],
   ['POST /api/operaciones/inspecciones/:id/cerrar', 'AST'],
   ['POST /api/operaciones/inspecciones/:id/solicitar-correccion', 'AST'],
   ['GET /api/operaciones/inspecciones/:id/auditoria', 'A'],

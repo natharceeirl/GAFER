@@ -361,7 +361,10 @@ export const AgendaScreen: React.FC = () => {
     if (iniciandoAtencionRef.current) return;
     iniciandoAtencionRef.current = true;
     try {
-      if (await reabrirServicioObservado(servicio)) setModoFormularioCampo(true);
+      // Los datos del envío (lo que el técnico llenó y la configuración del servicio) se piden al servidor.
+      const cliente = new MobileApiClient();
+      const fuenteCorreccion = { obtener: (inspeccionId: string) => cliente.obtenerDatosCorreccion(inspeccionId, token || undefined) };
+      if (await reabrirServicioObservado(servicio, fuenteCorreccion)) setModoFormularioCampo(true);
     } finally {
       iniciandoAtencionRef.current = false;
     }
@@ -377,7 +380,9 @@ export const AgendaScreen: React.FC = () => {
   const visitasHoyPorServicio = useMemo(() => {
     const mapa = new Map<string, ItemAgenda>();
     for (const visita of items) {
-      if (!mapa.has(visita.servicioId)) {
+      // Con varias visitas del servicio hoy, se vincula la que aún falta atender (no la que ya está en revisión).
+      const actual = mapa.get(visita.servicioId);
+      if (!actual || (actual.estadoCampo === 'EN_REVISION' && visita.estadoCampo !== 'EN_REVISION')) {
         mapa.set(visita.servicioId, visita);
       }
     }
@@ -418,7 +423,9 @@ export const AgendaScreen: React.FC = () => {
     const esTitular = item.tecnicoTitularId === tecnicoId;
     const esAbierta = item.tecnicoTitularId === null;
     const estaCerrado = serviciosCerradosLocal.includes(item.servicioId);
-    const estaEnCurso = !estaCerrado && idsBorradoresActivos.has(item.servicioId);
+    // El servidor ya tiene la inspección de esta visita cerrada o en revisión.
+    const yaAtendida = !estaCerrado && item.estadoCampo === 'EN_REVISION';
+    const estaEnCurso = !estaCerrado && !yaAtendida && idsBorradoresActivos.has(item.servicioId);
 
     return (
       <View style={styles.fichaOrden}>
@@ -479,6 +486,11 @@ export const AgendaScreen: React.FC = () => {
             <View testID={`servicio-cerrado-${item.id}`} style={styles.badgeEnCurso}>
               <Icono nombre="completo" color={TOKENS.verde} />
               <Text style={styles.textoEnCurso}>Servicio cerrado</Text>
+            </View>
+          ) : yaAtendida ? (
+            <View testID={`visita-atendida-${item.id}`} style={styles.badgeEnCurso}>
+              <Icono nombre="completo" color={TOKENS.verde} />
+              <Text style={styles.textoEnCurso}>Visita atendida · en revisión</Text>
             </View>
           ) : estaEnCurso ? (
             <TouchableOpacity
@@ -563,6 +575,20 @@ export const AgendaScreen: React.FC = () => {
                           <Icono nombre="completo" color={TOKENS.verde} />
                           <Text style={[styles.textoEnCurso, styles.textoEnCursoFlexible]} numberOfLines={2}>
                             Cerrado: {etiquetaTipoServicio(servicio.tipoServicio)}
+                          </Text>
+                        </View>
+                      );
+                    }
+                    if (visitaHoy?.estadoCampo === 'EN_REVISION') {
+                      return (
+                        <View
+                          key={servicio.servicioId}
+                          testID={`visita-atendida-${servicio.servicioId}`}
+                          style={styles.badgeEnCurso}
+                        >
+                          <Icono nombre="completo" color={TOKENS.verde} />
+                          <Text style={[styles.textoEnCurso, styles.textoEnCursoFlexible]} numberOfLines={2}>
+                            Visita atendida hoy: {etiquetaTipoServicio(servicio.tipoServicio)} · en revisión
                           </Text>
                         </View>
                       );

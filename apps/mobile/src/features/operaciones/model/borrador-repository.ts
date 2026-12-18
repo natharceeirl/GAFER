@@ -966,6 +966,71 @@ export class BorradorRepository {
   }
 
   /**
+   * Reabre para corregir un servicio que el Supervisor devolvió (OBSERVADO): al finalizar, el borrador local se borró,
+   * así que se vuelve a crear con lo que el servidor guardó del envío. Formulario, acta, configuración y el registro del
+   * envío (misma inspección, sin cierre solicitado) se guardan en UNA transacción: o queda todo o no cambia nada. Una
+   * copia local anterior (por ejemplo, bloqueada por lo ya enviado) se reemplaza.
+   */
+  async reabrirParaCorreccion(datos: {
+    servicioId: string;
+    usuarioId: string;
+    inspeccionId: string;
+    clienteRazonSocial?: string;
+    sedeNombre?: string;
+    numeroOrden?: string;
+    servicioTipo?: string;
+    configServicio: ConfigServicioBorrador;
+    datosCampo?: FormularioCampo;
+    datosDrt?: ActaServicioDrtBorrador;
+  }): Promise<BorradorInspeccion> {
+    const ahora = new Date().toISOString();
+    return this.getDb().withExclusiveTransactionAsync(async (tx) => {
+      const contenido: DatosBorradorJson = { configServicio: datos.configServicio };
+      if (datos.datosCampo) contenido.datosCampo = datos.datosCampo;
+      if (datos.datosDrt) contenido.datosDrt = datos.datosDrt;
+      const observaciones =
+        datos.datosCampo?.observacionesLibre ||
+        (datos.datosCampo && datos.datosCampo.observaciones.length > 0 ? datos.datosCampo.observaciones.join('. ') : '') ||
+        datos.datosDrt?.resultadosRecomendaciones ||
+        '';
+
+      await tx.runAsync(`DELETE FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`, [
+        datos.servicioId,
+        datos.usuarioId,
+      ]);
+      await tx.runAsync(
+        `INSERT INTO borradores_inspeccion (
+          servicio_id, usuario_id, cliente_razon_social, sede_nombre, numero_orden, servicio_tipo,
+          observaciones, datos_json, actualizado_en, server_version, sync_status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'PENDING_SYNC');`,
+        [
+          datos.servicioId,
+          datos.usuarioId,
+          datos.clienteRazonSocial ?? null,
+          datos.sedeNombre ?? null,
+          datos.numeroOrden ?? null,
+          datos.servicioTipo ?? null,
+          observaciones,
+          JSON.stringify(contenido),
+          ahora,
+        ],
+      );
+      await new EnviosServicioRepository(tx).reabrirParaCorreccion(datos.servicioId, {
+        usuarioId: datos.usuarioId,
+        inspeccionId: datos.inspeccionId,
+        visitaId: null,
+      });
+
+      const fila = await tx.getFirstAsync<FilaBorradorDb>(
+        `SELECT * FROM borradores_inspeccion WHERE servicio_id = ? AND usuario_id = ?;`,
+        [datos.servicioId, datos.usuarioId],
+      );
+      if (!fila) throw new Error(`No se pudo reabrir la corrección del servicio ${datos.servicioId}`);
+      return this.mapearFilaABorrador(fila);
+    });
+  }
+
+  /**
    * Actualiza las observaciones del borrador de manera atómica y durable para el técnico dueño.
    */
   async actualizarObservaciones(

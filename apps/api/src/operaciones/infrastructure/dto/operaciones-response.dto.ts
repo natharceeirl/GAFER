@@ -160,3 +160,72 @@ export class LoteSyncResponseDto {
   @ApiProperty({ example: '2026-09-20T18:00:00.000Z' })
   serverReceivedAt!: string;
 }
+
+export class InsumoCorreccionDto {
+  @ApiProperty({ example: 'i1111111-1111-4111-8111-111111111111' })
+  insumoId!: string;
+  @ApiProperty({ example: 'Cipermetrina 25% CE' })
+  nombreComercial!: string;
+  @ApiProperty({ example: 'Cipermetrina' })
+  principioActivo!: string;
+  @ApiProperty({ example: '5 ml/L' })
+  dosisReferencial!: string;
+  @ApiProperty({ example: 'L' })
+  unidadMedida!: string;
+  @ApiProperty({ required: false })
+  registroDigesa?: string;
+  @ApiProperty({ required: false })
+  concentracion?: string;
+}
+
+export class EquipoCorreccionDto {
+  @ApiProperty({ example: 'e1111111-1111-4111-8111-111111111111' })
+  id!: string;
+  @ApiProperty({ example: 'Aspersora manual 10 L' })
+  nombre!: string;
+  @ApiProperty({ example: 'EQ-001' })
+  codigoInterno!: string;
+  @ApiProperty({ example: 'ASPERSION' })
+  tipo!: string;
+}
+
+export class ConfigServicioCorreccionDto {
+  @ApiProperty({ example: 'p1111111-1111-4111-8111-111111111111' })
+  proyectoId!: string;
+  @ApiProperty({ example: 'Av. Lima 123' })
+  sedeDireccion!: string;
+  @ApiProperty({ example: 'DRT' })
+  tipoServicio!: string;
+  @ApiProperty()
+  requiereCertificado!: boolean;
+  @ApiProperty({ type: [InsumoCorreccionDto], description: 'Autorizados hoy más los del último cierre' })
+  insumosAutorizados!: InsumoCorreccionDto[];
+  @ApiProperty({ type: [EquipoCorreccionDto], description: 'Autorizados hoy más los del último cierre' })
+  equiposAutorizados!: EquipoCorreccionDto[];
+  @ApiProperty({ type: 'object', additionalProperties: { type: 'string' } })
+  dosisReferencial!: Record<string, string>;
+}
+
+export class DatosCorreccionResponseDto {
+  @ApiProperty({ example: '22222222-2222-4222-8222-222222222222' })
+  inspeccionId!: string;
+  @ApiProperty({ example: 's1111111-1111-4111-8111-111111111111' })
+  servicioId!: string;
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: true,
+    nullable: true,
+    description: 'Último formulario de campo enviado (REGISTRO_SERVICIO_CAMPO), sin metadatos de sincronización; null si no hay',
+  })
+  campo!: Record<string, unknown> | null;
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: true,
+    nullable: true,
+    description:
+      'Última acta DRT enviada (REGISTRO_SERVICIO_DRT) con los datos del mapa de cada estación; null si no hay',
+  })
+  acta!: Record<string, unknown> | null;
+  @ApiProperty({ type: ConfigServicioCorreccionDto })
+  configServicio!: ConfigServicioCorreccionDto;
+}

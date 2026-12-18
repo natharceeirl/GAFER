@@ -108,13 +108,15 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
     (async () => {
       const resueltas: Record<string, string> = {};
       for (const foto of fotos) {
-        const uriDirecta = fs.obtenerUri?.(foto.rutaLocalRelativa);
-        if (uriDirecta) {
-          resueltas[foto.id] = uriDirecta;
-          continue;
-        }
         try {
+          // Una foto ya enviada (p. ej. al corregir un servicio devuelto) puede no estar en este teléfono:
+          // sin archivo se muestra el indicador numérico, no una imagen en blanco.
           const existe = await fs.existe(foto.rutaLocalRelativa);
+          const uriDirecta = existe ? fs.obtenerUri?.(foto.rutaLocalRelativa) : undefined;
+          if (uriDirecta) {
+            resueltas[foto.id] = uriDirecta;
+            continue;
+          }
           if (existe) {
             const bytes = await fs.leerBytes(foto.rutaLocalRelativa);
             const mime = foto.mimeType || 'image/jpeg';

@@ -4,6 +4,7 @@ import {
   InspeccionDetalleResponseDto,
   InspeccionResponseDto,
   InspeccionCerradaResponseDto,
+  DatosCorreccionResponseDto,
   LoteSyncResponseDto,
 } from './dto/operaciones-response.dto';
 import {
@@ -251,5 +252,29 @@ export function ApiSolicitarCorreccionDoc() {
       description: 'Inspección no encontrada',
       type: NotFoundErrorDto,
     }),
+  );
+}
+
+export function ApiObtenerDatosCorreccionDoc() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Datos para corregir una inspección devuelta (OBSERVADO)',
+      description:
+        'Devuelve lo último que el técnico envió (formulario de campo y acta DRT, con la ubicación de cada estación en ' +
+        'el mapa) y la configuración del servicio (sede, tipo, certificado, insumos y equipos; incluye los del último ' +
+        'cierre aunque ya no estén autorizados). La app los usa para reabrir la corrección sin volver a llenarlo todo. ' +
+        'El DNI del personal solo vuelve al técnico que envió ese formulario: a otro técnico participante se le ' +
+        'devuelve vacío. Un técnico solo consulta inspecciones donde participa.',
+    }),
+    ApiParam({
+      name: 'id',
+      description: 'UUID de la inspección en estado OBSERVADO',
+      example: 'insp-1111111-1111-1111-1111-111111111111',
+    }),
+    ApiResponse({ status: 200, description: 'Datos de corrección', type: DatosCorreccionResponseDto }),
+    ApiResponse({ status: 400, description: 'UUID de inspección inválido', type: BadRequestErrorDto }),
+    ApiResponse({ status: 403, description: 'El técnico no participa en esta inspección' }),
+    ApiResponse({ status: 404, description: 'Inspección o servicio no encontrado', type: NotFoundErrorDto }),
+    ApiResponse({ status: 409, description: 'La inspección no está en estado OBSERVADO', type: ConflictErrorDto }),
   );
 }

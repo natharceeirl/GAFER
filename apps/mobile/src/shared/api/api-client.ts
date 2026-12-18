@@ -2,6 +2,8 @@ import {
   AgendaResponse,
   AgendaResponseSchema,
   CerrarInspeccion,
+  DatosCorreccion,
+  DatosCorreccionSchema,
   LoginRequest,
   CatalogoTexto,
   CatalogoTextoSchema,
@@ -351,6 +353,52 @@ export class MobileApiClient {
         response.status,
       );
     }
+  }
+
+  /**
+   * Lo que el técnico envió de una inspección que el Supervisor devolvió (OBSERVADO) y la configuración del servicio
+   * (GET /api/operaciones/inspecciones/:id/datos-correccion). Con esto se reabre la corrección sin volver a llenar todo.
+   */
+  async obtenerDatosCorreccion(inspeccionId: string, token?: string): Promise<DatosCorreccion> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
+    let response: Response;
+    try {
+      response = await this.fetchFn(
+        `${this.activeBaseUrl}/api/operaciones/inspecciones/${encodeURIComponent(inspeccionId)}/datos-correccion`,
+        { method: 'GET', headers, signal: controller.signal as any },
+      );
+    } catch {
+      throw new ErrorDeConexion(`No se pudo conectar para traer los datos de la corrección en ${this.activeBaseUrl}`);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+    if (!response.ok) {
+      if (response.status === 401) throw new SesionVencidaError();
+      let errorData: any = null;
+      try {
+        errorData = await response.json();
+      } catch {
+        // sin cuerpo JSON
+      }
+      throw new ApiError(
+        errorData?.message || `Error al traer los datos de la corrección (${response.status})`,
+        response.status,
+        errorData,
+      );
+    }
+    let cuerpo: unknown;
+    try {
+      cuerpo = await response.json();
+    } catch {
+      throw new ApiError('Respuesta inválida del servidor al traer los datos de la corrección', 502);
+    }
+    const parsed = DatosCorreccionSchema.safeParse(cuerpo);
+    if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al traer los datos de la corrección', 502);
+    return parsed.data;
   }
 
   /** Agenda del día del técnico autenticado (GET /api/operaciones/agenda?fecha=), validada contra el contrato (GAF-112). */
