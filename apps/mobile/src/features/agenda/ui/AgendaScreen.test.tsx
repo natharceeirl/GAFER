@@ -30,7 +30,7 @@ import { MobileApiClient, ErrorDeConexion, SesionVencidaError, MENSAJE_SESION_VE
 import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
 import { crearFormularioCampo } from '../../operaciones/model/formulario-campo';
 import { useAuthStore } from '../../auth/model/use-auth-store';
-import { useAgendaStore } from '../model/agenda';
+import { useAgendaStore, type ItemAgenda } from '../model/agenda';
 import { useSincronizacionStore } from '../../operaciones/model/use-sincronizacion-store';
 import { crearSedesDePrueba, crearVisitasDePrueba } from '../model/agenda.fixtures';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
@@ -209,6 +209,48 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     expect(useBorradorStore.getState().borrador).toBeNull();
     expect(useBorradorStore.getState().errorPersistencia).not.toBeNull();
     expect(testRuntime.getTextContent()).toContain('No se pudo guardar en el almacenamiento');
+  });
+
+  it('una visita ya en revisión no ofrece Atender/Tomar: se ve como atendida y no abre un formulario nuevo', async () => {
+    vi.spyOn(MobileApiClient.prototype, 'obtenerAgenda').mockImplementation(async (fecha: string) => ({
+      fecha,
+      visitas: (crearVisitasDePrueba(fecha, TECNICO_UUID) as ItemAgenda[]).map((v, i) =>
+        i === 0 ? { ...v, estadoCampo: 'EN_REVISION' as const } : v,
+      ) as never,
+    }));
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
+    await flushMicrotasks();
+    const atendida = useAgendaStore.getState().items.find((v) => v.estadoCampo === 'EN_REVISION')!;
+    const otra = useAgendaStore.getState().items.find((v) => v.estadoCampo !== 'EN_REVISION')!;
+
+    expect(testRuntime.queryByTestId(`boton-atender-${atendida.id}`)).toBeNull();
+    expect(testRuntime.getTextContent(testRuntime.getByTestId(`visita-atendida-${atendida.id}`))).toContain('Visita atendida');
+    expect(testRuntime.queryByTestId(`boton-atender-${otra.id}`)).not.toBeNull();
+    expect(useBorradorStore.getState().borrador).toBeNull();
+  });
+
+  it('en Sedes, un servicio con la visita de hoy ya en revisión no ofrece Atender; uno sin visita sí', async () => {
+    const sedesPrueba = crearSedesDePrueba().sedes.map((x) => ({ id: x.proyectoId, servicios: x.servicios }));
+    const conVisita = { sd: sedesPrueba[0], sv: sedesPrueba[0].servicios[0] };
+    const sinVisita = { sd: sedesPrueba[1], sv: sedesPrueba[1].servicios[0] };
+    vi.spyOn(MobileApiClient.prototype, 'obtenerAgenda').mockImplementation(async (fecha: string) => ({
+      fecha,
+      visitas: [
+        { ...(crearVisitasDePrueba(fecha, TECNICO_UUID)[0] as ItemAgenda), servicioId: conVisita.sv.servicioId, estadoCampo: 'EN_REVISION' as const },
+      ] as never,
+    }));
+    testRuntime.render(AgendaScreen);
+    await flushMicrotasks();
+    (testRuntime.getByTestId('tab-sedes').props.onPress as () => void)();
+    await flushMicrotasks();
+    await vi.waitFor(() => expect(useAgendaStore.getState().sedesActivas.length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(useAgendaStore.getState().cargando).toBe(false));
+    await flushMicrotasks();
+
+    expect(testRuntime.queryByTestId(`boton-sede-${conVisita.sd.id}-${conVisita.sv.servicioId}`)).toBeNull();
+    expect(testRuntime.queryByTestId(`visita-atendida-${conVisita.sv.servicioId}`)).not.toBeNull();
+    expect(testRuntime.queryByTestId(`boton-sede-${sinVisita.sd.id}-${sinVisita.sv.servicioId}`)).not.toBeNull();
   });
 
   it('espera iniciarAtencionEnSede y abre FormularioCampoScreen con servicioId UUID válido y sin exigir certificado (F1, F3, F5)', async () => {
@@ -741,6 +783,27 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       },
     };
 
+    const INSUMO_OBS = 'f1111111-2222-4000-8000-0000000000a1';
+    const EQUIPO_OBS = 'f1111111-2222-4000-8000-0000000000b1';
+    const PROYECTO_OBS = 'f1111111-2222-4000-8000-0000000000c1';
+    const datosCorreccion = {
+      inspeccionId: observado.id,
+      servicioId: observado.servicioId,
+      campo: null,
+      acta: null,
+      configServicio: {
+        proyectoId: PROYECTO_OBS,
+        sedeDireccion: 'Km 12 Carretera Central',
+        tipoServicio: 'DSF' as const,
+        requiereCertificado: false,
+        insumosAutorizados: [
+          { insumoId: INSUMO_OBS, nombreComercial: 'Cloro real', principioActivo: 'Hipoclorito', dosisReferencial: '5 ml/L', unidadMedida: 'L' },
+        ],
+        equiposAutorizados: [{ id: EQUIPO_OBS, nombre: 'Aspersora real', codigoInterno: 'EQ-77', tipo: 'ASPERSION' }],
+        dosisReferencial: {},
+      },
+    };
+
     async function abrirCerrados() {
       testRuntime.render(AgendaScreen);
       await flushMicrotasks();
@@ -761,6 +824,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
 
     it('un servicio OBSERVADO se reabre como borrador para corregir y reenviar a la misma inspección', async () => {
       vi.spyOn(MobileApiClient.prototype, 'obtenerMisServicios').mockResolvedValue([observado]);
+      const obtenerDatos = vi.spyOn(MobileApiClient.prototype, 'obtenerDatosCorreccion').mockResolvedValue(datosCorreccion);
       useAgendaStore.setState({ serviciosCerrados: [observado.servicioId] });
       await abrirCerrados();
 
@@ -773,11 +837,30 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       expect(borrador?.usuarioId).toBe(TECNICO_UUID);
       expect(borrador?.clienteRazonSocial).toBe('MINERA SUR S.A.');
       expect(useAgendaStore.getState().serviciosCerrados).not.toContain(observado.servicioId);
+      expect(obtenerDatos).toHaveBeenCalledWith(observado.id, 'token-test');
+      // El formulario nace con la configuración REAL del servicio (no con datos de ejemplo).
+      expect(borrador?.configServicio?.proyectoId).toBe(PROYECTO_OBS);
+      expect(borrador?.configServicio?.equiposAutorizados).toEqual(datosCorreccion.configServicio.equiposAutorizados);
       // Al sincronizar se usa la inspección observada (no se crea otra) y al finalizar se vuelve a cerrar.
       expect(await new EnviosServicioRepository().obtener(observado.servicioId)).toMatchObject({
         inspeccionId: observado.id,
         cierre: 'SIN_SOLICITAR',
       });
+    });
+
+    it('sin señal al corregir no cambia nada, conserva lo local y muestra el aviso en la pestaña de cerrados', async () => {
+      vi.spyOn(MobileApiClient.prototype, 'obtenerMisServicios').mockResolvedValue([observado]);
+      vi.spyOn(MobileApiClient.prototype, 'obtenerDatosCorreccion').mockRejectedValue(new ErrorDeConexion('sin señal'));
+      useAgendaStore.setState({ serviciosCerrados: [observado.servicioId] });
+      await abrirCerrados();
+
+      await (testRuntime.getByTestId(`boton-corregir-${observado.id}`).props.onPress as () => Promise<void>)();
+      await flushMicrotasks();
+
+      expect(testRuntime.queryByTestId('cabecera-formulario')).toBeNull();
+      expect(testRuntime.getTextContent()).toContain('Necesita conexión para traer los datos del servicio. Intente de nuevo cuando tenga señal.');
+      expect(useBorradorStore.getState().borrador).toBeNull();
+      expect(await new EnviosServicioRepository().obtener(observado.servicioId)).toBeNull();
     });
 
     it('si el cierre se hizo sin los insumos/equipos, la tarjeta del cerrado lo avisa', async () => {

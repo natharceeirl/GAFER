@@ -8,10 +8,11 @@ import {
   EstadoCampo,
   TipoServicio,
   ResumenServicioTecnico,
+  DatosCorreccion,
 } from '@gafer/contracts';
-import { useBorradorStore, MENSAJE_ERROR_PERSISTENCIA } from '../../operaciones/model/use-borrador-store';
+import { useBorradorStore, MENSAJE_ERROR_PERSISTENCIA, type BorradorInspeccion } from '../../operaciones/model/use-borrador-store';
 import { BorradorRepository } from '../../operaciones/model/borrador-repository';
-import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
+import { EnviosServicioRepository, type EnvioServicio } from '../../operaciones/model/envios-servicio.repository';
 import { OutboxQueue } from '../../../shared/db/outbox';
 import {
   EquipoCatalogoItem,
@@ -20,6 +21,8 @@ import {
   InsumoServicioConfig,
 } from '../../operaciones/model/formulario-campo';
 import { generarUuid } from '../../../shared/utils/uuid';
+import { ApiError, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
+import { construirCorreccion } from '../../operaciones/model/correccion-servicio';
 import { etiquetaTipoServicio } from '../../operaciones/model/formato-servicio';
 
 export type ModoFiltroAgenda = 'MIS_VISITAS' | 'TODAS' | 'DISPONIBLES';
@@ -263,6 +266,27 @@ export interface FuenteSedes {
   };
 }
 
+/** De dónde salen los datos de una corrección: lo que el técnico envió y la configuración del servicio (el servidor). */
+export interface FuenteCorreccion {
+  obtener: (inspeccionId: string) => Promise<DatosCorreccion>;
+}
+
+export const MENSAJE_CORRECCION_SIN_CONEXION =
+  'Necesita conexión para traer los datos del servicio. Intente de nuevo cuando tenga señal.';
+export const MENSAJE_CORRECCION_OTRA_ATENCION =
+  'Este servicio tiene otra atención abierta o pendiente de envío en este teléfono. Termínela, envíela o descártela antes de corregir este servicio.';
+export const MENSAJE_CORRECCION_YA_FINALIZADA =
+  'La corrección de este servicio ya se finalizó y se enviará cuando haya señal.';
+export const MENSAJE_CORRECCION_NO_DEVUELTO =
+  'Este servicio ya no está devuelto para corregir. Actualice la lista de cerrados.';
+
+/** Por qué no se pudieron traer los datos de la corrección, en palabras del técnico. */
+function mensajeDeFalloCorreccion(error: unknown): string {
+  if (error instanceof SesionVencidaError) return MENSAJE_SESION_VENCIDA;
+  if (error instanceof ApiError && error.statusCode === 409) return MENSAJE_CORRECCION_NO_DEVUELTO;
+  return MENSAJE_CORRECCION_SIN_CONEXION;
+}
+
 export interface AgendaState {
   items: ItemAgenda[];
   sedesActivas: SedeActiva[];
@@ -298,9 +322,11 @@ export interface AgendaState {
   iniciarAtencionEnSede: (sede: SedeActiva, servicio: ServicioAtencion) => Promise<boolean>;
   /**
    * Reabre como borrador un servicio que el Supervisor devolvió (OBSERVADO) para corregirlo. Lo corregido se envía a
-   * la MISMA inspección y, al finalizar, se vuelve a cerrar. Resuelve a false si no se pudo guardar en disco.
+   * la MISMA inspección y, al finalizar, se vuelve a cerrar. El teléfono borra su borrador al finalizar, así que pide al
+   * servidor lo que se envió ANTES de tocar nada local: sin señal (o con error) no cambia nada y avisa. Si ya hay un
+   * borrador de esta misma corrección con datos, lo continúa tal cual (sin red). Resuelve a false si no se pudo abrir.
    */
-  reabrirServicioObservado: (servicio: ResumenServicioTecnico) => Promise<boolean>;
+  reabrirServicioObservado: (servicio: ResumenServicioTecnico, fuente: FuenteCorreccion) => Promise<boolean>;
   reiniciarEstado: () => void;
 }
 
@@ -406,8 +432,9 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         idsEnCurso.add(borradorActivo.servicioId);
       }
 
+      // Una visita ya atendida (EN_REVISION en el servidor) no vuelve a EN_CURSO por un borrador de otra visita del servicio.
       const visitasConEstado = visitas.map((v) =>
-        idsEnCurso.has(v.servicioId)
+        idsEnCurso.has(v.servicioId) && v.estadoCampo !== 'EN_REVISION'
           ? { ...v, estadoCampo: 'EN_CURSO' as EstadoCampo }
           : v,
       );
@@ -490,6 +517,8 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
   iniciarAtencionVisita: async (visitaId: string): Promise<boolean> => {
     const visita = get().items.find((v) => v.id === visitaId);
     if (!visita) return false;
+    // La visita ya se atendió (su inspección está cerrada o en revisión): no se vuelve a iniciar.
+    if (visita.estadoCampo === 'EN_REVISION') return false;
     if (get().serviciosCerrados.includes(visita.servicioId)) return false;
 
     const tieneConfigServicio =
@@ -570,35 +599,71 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     return true;
   },
 
-  reabrirServicioObservado: async (servicio: ResumenServicioTecnico): Promise<boolean> => {
+  reabrirServicioObservado: async (servicio: ResumenServicioTecnico, fuente: FuenteCorreccion): Promise<boolean> => {
     if (servicio.estado !== 'OBSERVADO') return false;
     const tecnicoId = get().tecnicoId;
     if (!tecnicoId) return false;
-    try {
-      const repo = new BorradorRepository();
-      // Una copia local bloqueada de lo ya enviado no debe impedir editar la corrección: sus datos están en el servidor.
-      const previo = await repo.obtenerPorServicioId(servicio.servicioId, tecnicoId);
-      if (previo?.bloqueada) await repo.eliminar(servicio.servicioId, tecnicoId);
-      await new EnviosServicioRepository().reabrirParaCorreccion(servicio.servicioId, {
-        usuarioId: tecnicoId,
-        inspeccionId: servicio.id,
-        visitaId: null,
-      });
-    } catch (error) {
-      useBorradorStore.setState({
-        errorPersistencia: `${MENSAJE_ERROR_PERSISTENCIA} (${error instanceof Error ? error.message : String(error)})`,
-      });
-      return false;
-    }
-
-    const guardado = await useBorradorStore.getState().iniciarBorrador(servicio.servicioId, {
+    const avisar = (mensaje: string) => useBorradorStore.setState({ errorPersistencia: mensaje });
+    const metadata = {
       usuarioId: tecnicoId,
       clienteRazonSocial: servicio.clienteRazonSocial,
       sedeNombre: servicio.sedeNombre,
       numeroOrden: servicio.codigoInspeccion,
       servicioTipo: servicio.servicioTipo,
-    });
-    if (!guardado) return false;
+    };
+
+    let previo: BorradorInspeccion | null;
+    let envio: EnvioServicio | null;
+    try {
+      previo = await new BorradorRepository().obtenerPorServicioId(servicio.servicioId, tecnicoId);
+      envio = await new EnviosServicioRepository().obtener(servicio.servicioId);
+    } catch (error) {
+      avisar(`${MENSAJE_ERROR_PERSISTENCIA} (${error instanceof Error ? error.message : String(error)})`);
+      return false;
+    }
+
+    const esDeEstaCorreccion = envio?.inspeccionId === servicio.id;
+    const abierto = previo !== null && !previo.bloqueada;
+    const esperandoEnvio = envio?.cierre === 'PENDIENTE' || envio?.cierre === 'ESPERANDO_SECCIONES';
+    const trabajoLocal = previo?.datosCampo !== undefined || previo?.datosDrt !== undefined;
+
+    // Una corrección a medias de esta misma inspección se continúa tal cual: sin red y sin pisar lo avanzado.
+    // (Sin configuración del servicio es una copia dejada por un error anterior: se vuelve a armar abajo.)
+    const continuar = esDeEstaCorreccion && abierto && trabajoLocal && previo?.configServicio !== undefined && envio?.cierre !== 'PENDIENTE';
+    if (!continuar) {
+      if (esDeEstaCorreccion && esperandoEnvio) {
+        avisar(MENSAJE_CORRECCION_YA_FINALIZADA);
+        return false;
+      }
+      // Otra atención de este mismo servicio (abierta o pendiente de envío) no se pisa.
+      if (!esDeEstaCorreccion && (abierto || esperandoEnvio)) {
+        avisar(MENSAJE_CORRECCION_OTRA_ATENCION);
+        return false;
+      }
+    }
+
+    if (continuar) {
+      if (!(await useBorradorStore.getState().iniciarBorrador(servicio.servicioId, metadata))) return false;
+    } else {
+      // Los datos se piden ANTES de tocar nada local: sin señal no se borra ni cambia nada.
+      let datos: DatosCorreccion;
+      try {
+        datos = await fuente.obtener(servicio.id);
+      } catch (error) {
+        avisar(mensajeDeFalloCorreccion(error));
+        return false;
+      }
+      const { configServicio, formulario, acta } = construirCorreccion(datos, servicio);
+      const guardado = await useBorradorStore.getState().reabrirParaCorreccion({
+        servicioId: servicio.servicioId,
+        inspeccionId: servicio.id,
+        ...metadata,
+        configServicio,
+        ...(formulario ? { datosCampo: formulario } : {}),
+        ...(acta ? { datosDrt: acta } : {}),
+      });
+      if (!guardado) return false;
+    }
 
     set((estado) => ({
       serviciosCerrados: estado.serviciosCerrados.filter((id) => id !== servicio.servicioId),

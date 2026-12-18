@@ -418,6 +418,43 @@ describe('MobileApiClient', () => {
   });
 });
 
+describe('MobileApiClient: obtenerDatosCorreccion', () => {
+  const INSPECCION = '99999999-8888-4777-8666-555555555555';
+  const SERVICIO = '11111111-2222-4333-8444-555555555555';
+  const cuerpo = {
+    inspeccionId: INSPECCION,
+    servicioId: SERVICIO,
+    campo: { observacionesLibre: 'x' },
+    acta: null,
+    configServicio: {
+      proyectoId: '33333333-3333-4333-8333-333333333333',
+      sedeDireccion: 'Av. Lima 123',
+      tipoServicio: 'DSS',
+      requiereCertificado: false,
+      insumosAutorizados: [],
+      equiposAutorizados: [],
+      dosisReferencial: {},
+    },
+  };
+  const resp = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body }) as Response;
+
+  it('pide los datos de la inspección con el token y valida la respuesta contra el contrato', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(resp(cuerpo));
+    const cliente = new MobileApiClient('http://api.test', fetchFn as unknown as typeof fetch);
+    expect(await cliente.obtenerDatosCorreccion(INSPECCION, 'jwt')).toEqual(cuerpo);
+    expect(fetchFn.mock.calls[0][0]).toBe(`http://api.test/api/operaciones/inspecciones/${INSPECCION}/datos-correccion`);
+    expect(fetchFn.mock.calls[0][1].headers.Authorization).toBe('Bearer jwt');
+  });
+
+  it('distingue sesión vencida, respuesta inválida, rechazo del servidor y falta de conexión', async () => {
+    const con = (f: unknown) => new MobileApiClient('http://api.test', f as unknown as typeof fetch);
+    await expect(con(vi.fn().mockResolvedValue(resp({}, 401))).obtenerDatosCorreccion(INSPECCION)).rejects.toBeInstanceOf(SesionVencidaError);
+    await expect(con(vi.fn().mockResolvedValue(resp({ x: 1 }))).obtenerDatosCorreccion(INSPECCION)).rejects.toMatchObject({ statusCode: 502 });
+    await expect(con(vi.fn().mockResolvedValue(resp({ message: 'no está devuelta' }, 409))).obtenerDatosCorreccion(INSPECCION)).rejects.toMatchObject({ statusCode: 409 });
+    await expect(con(vi.fn().mockRejectedValue(new Error('red'))).obtenerDatosCorreccion(INSPECCION)).rejects.toBeInstanceOf(ErrorDeConexion);
+  });
+});
+
 describe('MobileApiClient: cierre, visita, evidencias y sesión vencida', () => {
   const URL = 'http://api.test';
   const SERVICIO = '11111111-2222-4333-8444-555555555555';

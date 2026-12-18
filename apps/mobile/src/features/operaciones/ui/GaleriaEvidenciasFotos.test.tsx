@@ -321,6 +321,35 @@ describe('GaleriaEvidenciasFotos (F2, F9, F10)', () => {
     }
   });
 
+  it('una foto ya enviada que no está en este teléfono muestra el indicador numérico, no una imagen en blanco', async () => {
+    const { configurarFilesystem, reiniciarFilesystemPorDefecto } = await import('../../../shared/storage/filesystem');
+    // El filesystem nativo entrega siempre una URI directa, exista o no el archivo.
+    const nativo = Object.assign(Object.create(fs), { obtenerUri: (ruta: string) => `file:///docs/${ruta}` });
+    configurarFilesystem(nativo);
+    try {
+      const ausente: FotoEvidenciaDrt = {
+        id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        nombre: 'enviada.jpg',
+        rutaLocalRelativa: 'otro-telefono/enviada.jpg',
+        tamanoBytes: 1000,
+        sha256: 'x',
+        mimeType: 'image/jpeg',
+        capturadaEn: '2026-12-01T10:00:00.000Z',
+      };
+      testRuntime.render(GaleriaEvidenciasFotos, {
+        inspectionId: SERVICIO_UUID,
+        fotos: [ausente],
+        onFotosChange: vi.fn(),
+        archivosRepo,
+      });
+      await flushMicrotasks(10);
+      expect(testRuntime.queryByTestId(`miniatura-foto-${ausente.id}`)).toBeNull();
+      expect(testRuntime.getTextContent()).toContain('#1');
+    } finally {
+      reiniciarFilesystemPorDefecto();
+    }
+  });
+
   it('marca la foto con sede y tipo de servicio antes de guardarla (B6) y guarda solo la marcada', async () => {
     const original = new Uint8Array([0xff, 0xd8, 0x01, 0xff, 0xd9]);
     const marcada = new Uint8Array([0xff, 0xd8, 0x02, 0x02, 0x02, 0xff, 0xd9]);

@@ -75,6 +75,11 @@ interface BorradorStore {
     metadata?: MetadataBorrador,
     observacionesIniciales?: string,
   ) => Promise<boolean>;
+  /**
+   * Reabre un servicio devuelto (OBSERVADO) para corregirlo: guarda en disco, de una sola vez, el borrador con lo que el
+   * servidor tenía y el registro del envío, y recién entonces lo muestra. Devuelve false (sin cambiar nada) si falla.
+   */
+  reabrirParaCorreccion: (datos: Parameters<BorradorRepository['reabrirParaCorreccion']>[0]) => Promise<boolean>;
   /** Devuelve false si no hay borrador activo o si no se pudo guardar en disco. */
   actualizarObservaciones: (observaciones: string) => Promise<boolean>;
   /** Recuerda en disco el último paso del acta DRT visitado en el borrador activo. Devuelve false si no se pudo. */
@@ -189,6 +194,24 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     try {
       const repo = new BorradorRepository();
       const persistido = await repo.guardar(servicioId, metadata, observacionesIniciales);
+      revisionEstado += 1;
+      set((state) => ({
+        borrador: persistido,
+        borradores: upsertBorradorEnLista(state.borradores, persistido),
+        colaEnvioPendiente: false,
+        errorPersistencia: null,
+      }));
+      return true;
+    } catch (error) {
+      set({ errorPersistencia: describirError(error) });
+      return false;
+    }
+  },
+
+  reabrirParaCorreccion: async (datos) => {
+    revisionEstado += 1;
+    try {
+      const persistido = await new BorradorRepository().reabrirParaCorreccion(datos);
       revisionEstado += 1;
       set((state) => ({
         borrador: persistido,
