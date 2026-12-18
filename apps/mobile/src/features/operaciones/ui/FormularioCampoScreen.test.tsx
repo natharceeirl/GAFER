@@ -196,6 +196,33 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(testRuntime.queryByTestId('input-certificado-numero')).toBeNull();
   });
 
+  it('ofrece solo los equipos autorizados del servicio (sin mezclar los de ejemplo)', async () => {
+    await prepararBorrador({
+      servicioTipo: 'DESINSECTACION Y DESRATIZACION',
+      configServicio: { requiereCertificado: false, equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[4].id] },
+    });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), onAbrirPlanillaDrt: vi.fn() });
+    abrirListaPasos(testRuntime);
+    (testRuntime.getByTestId('paso-fila-5').props.onPress as () => void)();
+    expect(testRuntime.queryByTestId(`equipo-toggle-${EQUIPOS_CATALOGO_SEMILLA[4].id}`)).not.toBeNull();
+    expect(testRuntime.queryByTestId(`equipo-toggle-${EQUIPOS_CATALOGO_SEMILLA[0].id}`)).toBeNull();
+    expect(testRuntime.queryByTestId('aviso-sin-equipos')).toBeNull();
+  });
+
+  it('un servicio sin equipos autorizados avisa que se lo diga al supervisor y no ofrece equipos de ejemplo', async () => {
+    await prepararBorrador({
+      servicioTipo: 'DESINSECTACION Y DESRATIZACION',
+      configServicio: { requiereCertificado: false, equiposAutorizados: [] },
+    });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), onAbrirPlanillaDrt: vi.fn() });
+    abrirListaPasos(testRuntime);
+    (testRuntime.getByTestId('paso-fila-5').props.onPress as () => void)();
+    expect(testRuntime.getTextContent()).toContain('Este servicio no tiene equipos autorizados. Avise a su supervisor.');
+    for (const eq of EQUIPOS_CATALOGO_SEMILLA) {
+      expect(testRuntime.queryByTestId(`equipo-toggle-${eq.id}`)).toBeNull();
+    }
+  });
+
   it('captura firma táctil real en FirmaPadModal y genera un SVG Base64 válido en vez de mockFirmaTrace (F7)', async () => {
     await prepararBorrador({ configServicio: { requiereCertificado: false } });
 

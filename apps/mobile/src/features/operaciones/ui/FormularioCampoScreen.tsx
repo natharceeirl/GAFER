@@ -36,7 +36,7 @@ import {
   ESTADOS_GENERALES,
   NIVELES_INFESTACION,
   UNIDADES,
-  EQUIPOS_CATALOGO_SEMILLA,
+  MENSAJE_SIN_EQUIPOS_AUTORIZADOS,
   crearFormularioCampo,
   validarCierre,
   validarCamposCierre,
@@ -696,16 +696,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     return () => suscripcion?.remove?.();
   }, []);
 
-  // Equipos a renderizar en Bloque 2: combina catálogo autorizado del servicio + catálogo semilla + IDs seleccionados
+  // Equipos a renderizar en Bloque 2: los autorizados del servicio más los ya seleccionados (nunca los de ejemplo)
   const equiposDisponibles = useMemo<EquipoCatalogoItem[]>(() => {
     const mapa = new Map<string, EquipoCatalogoItem>();
     for (const eq of formulario.equiposCatalogo ?? []) {
       mapa.set(eq.id, eq);
-    }
-    for (const eq of EQUIPOS_CATALOGO_SEMILLA) {
-      if (!mapa.has(eq.id)) {
-        mapa.set(eq.id, eq);
-      }
     }
     for (const eqId of formulario.equipos) {
       if (!mapa.has(eqId)) {
@@ -1467,6 +1462,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             <Text style={styles.indicacionBloque}>
               Marque los equipos que usó en la atención.
             </Text>
+            {equiposDisponibles.length === 0 ? (
+              <Text testID="aviso-sin-equipos" style={styles.indicacionBloque}>
+                {MENSAJE_SIN_EQUIPOS_AUTORIZADOS}
+              </Text>
+            ) : null}
 
             <View style={[styles.listaEquipos, errorCampo('equipos') ? styles.grupoConError : null]}>
               {equiposDisponibles.map((eq) => {
