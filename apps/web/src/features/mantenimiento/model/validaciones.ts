@@ -1,4 +1,4 @@
-import { ClaveNuevaSchema, ConfiguracionSistemaActualizacionSchema, EquipoRegistroSchema, InsumoRegistroSchema, PersonalRegistroSchema } from '@gafer/contracts';
+import { ClaveNuevaSchema, ConfiguracionSistemaActualizacionSchema, EquipoRegistroSchema, InsumoRegistroSchema, PersonalRegistroSchema, PREFIJO_RESOLUCION_SANITARIA_PDF, TAMANO_MAXIMO_PDF_MANTENIMIENTO } from '@gafer/contracts';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { actualizacionDeConfiguracion, campoDeRutaConfiguracion, type DatosConfiguracion } from './configuracion-mapper';
 import { campoDeRutaEquipo, registroDeEquipo, type DatosEquipo } from './equipo-mapper';
@@ -130,8 +130,8 @@ export function validarFirma(archivo: File): string | null {
   return null;
 }
 
-/** Tamaño máximo de una ficha técnica o MSDS: 10 MB, de sobra para un PDF escaneado y sin riesgo para la subida directa. */
-export const TAMANO_MAXIMO_PDF = 10 * 1024 * 1024;
+/** Tamaño máximo de un PDF de Mantenimiento. */
+export const TAMANO_MAXIMO_PDF = TAMANO_MAXIMO_PDF_MANTENIMIENTO;
 
 /** Revisa en el navegador, antes de pedir la URL de subida, que el archivo sea un PDF de tamaño razonable. */
 export function validarPdf(archivo: File): string | null {
@@ -141,12 +141,12 @@ export function validarPdf(archivo: File): string | null {
   return null;
 }
 
-export type CarpetaPdf = 'ficha-tecnica' | 'hoja-msds';
+export type CarpetaPdf = 'ficha-tecnica' | 'hoja-msds' | 'resolucion-sanitaria';
 
 /**
- * Clave de almacenamiento de un PDF nuevo. Al subirlo el insumo puede no existir todavía (el alta exige las
- * claves), por eso la clave no lleva su id sino un identificador aleatorio.
+ * Cada subida recibe una clave nueva para que un reemplazo no sobrescriba el PDF vigente antes de guardar.
  */
 export function claveDePdf(carpeta: CarpetaPdf): string {
-  return `insumos/${carpeta}/${crypto.randomUUID()}.pdf`;
+  const prefijo = carpeta === 'resolucion-sanitaria' ? PREFIJO_RESOLUCION_SANITARIA_PDF : `insumos/${carpeta}/`;
+  return `${prefijo}${crypto.randomUUID()}.pdf`;
 }

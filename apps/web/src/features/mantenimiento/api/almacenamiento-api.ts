@@ -23,7 +23,7 @@ const MENSAJE_SUBIDA = 'No se pudo subir el archivo. Intente de nuevo.';
 
 /**
  * Sube un PDF al almacenamiento: pide al API una URL prefirmada, envía el archivo con un PUT directo a esa URL
- * y devuelve la clave que luego se guarda en el insumo. El PUT no lleva la sesión del API: la URL ya está firmada.
+ * y devuelve la clave que luego se guarda. El PUT no lleva la sesión del API: la URL ya está firmada.
  */
 export async function subirPdf(archivo: File, carpeta: CarpetaPdf): Promise<string> {
   const key = claveDePdf(carpeta);
@@ -45,4 +45,18 @@ export async function urlDeDescarga(key: string): Promise<string> {
   const solicitud: GenerarDownloadUrl = { key };
   const { downloadUrl } = await apiFetch<RespuestaDescarga>(`${RUTA}/download-url`, { metodo: 'POST', cuerpo: solicitud });
   return downloadUrl;
+}
+
+export async function descargarPdf(key: string): Promise<Blob> {
+  const url = await urlDeDescarga(key);
+  let respuesta: Response;
+  try {
+    respuesta = await fetch(url);
+  } catch {
+    throw errorDeRed();
+  }
+  if (!respuesta.ok) {
+    throw new ErrorApi({ tipo: 'servidor', status: respuesta.status, mensaje: 'No se pudo descargar el PDF. Intente de nuevo.' });
+  }
+  return respuesta.blob();
 }

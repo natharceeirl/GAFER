@@ -28,13 +28,15 @@ vi.mock('expo-status-bar', () => ({
 import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sqlite';
 import { MobileApiClient, ErrorDeConexion, SesionVencidaError, MENSAJE_SESION_VENCIDA } from '../../../shared/api/api-client';
 import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
+import { ArchivosLocalRepository } from '../../operaciones/model/archivos-local.repository';
 import { crearFormularioCampo } from '../../operaciones/model/formulario-campo';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import { useAgendaStore, type ItemAgenda } from '../model/agenda';
 import { useSincronizacionStore } from '../../operaciones/model/use-sincronizacion-store';
 import { crearSedesDePrueba, crearVisitasDePrueba } from '../model/agenda.fixtures';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
-import { OutboxQueue } from '../../../shared/db/outbox';
+import { CODIGO_SIN_PERMISO, OutboxQueue } from '../../../shared/db/outbox';
+import { configurarFilesystem, MemoryFilesystemAdapter, reiniciarFilesystemPorDefecto } from '../../../shared/storage/filesystem';
 import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
 import { AgendaScreen } from './AgendaScreen';
 
@@ -431,7 +433,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     ).toBe(true);
   });
 
-  describe('Descartar el borrador activo desde la franja verde', () => {
+  describe('Descartar borradores desde la agenda', () => {
     async function abrirVisita() {
       useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
       testRuntime.render(AgendaScreen);
@@ -516,6 +518,55 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       // Lo que estaba en la cola de envío no se toca.
       await outbox.inicializar();
       expect(outbox.obtenerPendientes()).toHaveLength(1);
+    });
+
+    it('al descartar una foto rechazada desaparece el aviso de ese borrador y se conserva el aviso de otro', async () => {
+      configurarFilesystem(new MemoryFilesystemAdapter());
+      try {
+        const visita = await abrirVisita();
+        const otroServicioId = '55555555-5555-4555-8555-555555555557';
+        await useBorradorStore.getState().iniciarBorrador(otroServicioId, { usuarioId: TECNICO_UUID });
+        const archivos = new ArchivosLocalRepository();
+        const foto = await archivos.guardarFoto({
+          inspectionId: visita.servicioId,
+          actorId: TECNICO_UUID,
+          buffer: new Uint8Array([1, 2, 3]),
+        });
+        await archivos.marcarRechazado(foto.file_id);
+        const outbox = new OutboxQueue();
+        await outbox.inicializar();
+        await outbox.apartarPendientes(visita.servicioId, 'Foto rechazada', CODIGO_SIN_PERMISO);
+
+        const otroResultado = { servicioId: otroServicioId, estado: 'ARCHIVOS_PENDIENTES' } as const;
+        useSincronizacionStore.setState({
+          resultados: {
+            [visita.servicioId]: { servicioId: visita.servicioId, estado: 'SIN_PERMISO' },
+            [otroServicioId]: otroResultado,
+          },
+        });
+        await useSincronizacionStore.getState().refrescarFallidas();
+        await flushMicrotasks();
+        expect(useSincronizacionStore.getState().operacionesFallidas).toBe(1);
+        expect(testRuntime.getTextContent(testRuntime.getByTestId('barra-sincronizacion'))).toContain('El servidor no aceptó 1 servicio');
+
+        (testRuntime.getByTestId('boton-ver-borradores').props.onPress as () => void)();
+        await flushMicrotasks();
+        await (testRuntime.getByTestId(`modal-descartar-${visita.servicioId}`).props.onPress as () => Promise<void>)();
+        await flushMicrotasks();
+        await boton('Descartar')!.onPress!();
+        await flushMicrotasks();
+
+        expect(useSincronizacionStore.getState().resultados).toEqual({ [otroServicioId]: otroResultado });
+        expect(useSincronizacionStore.getState().operacionesFallidas).toBe(0);
+        expect(await archivos.obtenerPorId(foto.file_id)).toBeNull();
+        expect(useBorradorStore.getState().borradores.map((b) => b.servicioId)).toEqual([otroServicioId]);
+        const aviso = testRuntime.getTextContent(testRuntime.getByTestId('barra-sincronizacion'));
+        expect(aviso).not.toContain('El servidor no aceptó');
+        expect(aviso).toContain('Sin enviar: 1 servicio');
+      } finally {
+        useSincronizacionStore.setState({ resultados: {}, operacionesFallidas: 0 });
+        reiniciarFilesystemPorDefecto();
+      }
     });
   });
 

@@ -2,6 +2,7 @@ import { createTestApp, TestApp } from '../support/app';
 import { asignarClavePrueba, autorizacion, autorizacionDePersonal, CLAVE_PRUEBA } from '../support/auth';
 import { resetDb, leerSnapshotCrudo, sembrarInspeccionCerrada } from '../support/db';
 import { api, Api } from '../support/fixtures';
+import { S3StorageService } from '../../src/shared/infrastructure/storage/s3-storage.service';
 
 describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)', () => {
   let t: TestApp;
@@ -1205,6 +1206,85 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       const resGetNull = await http.get('/mantenimiento/configuracion');
       expect(resGetNull.status).toBe(200);
       expect(resGetNull.body.director).toBeNull();
+    });
+
+    it('crea y lee los datos de la empresa, valida el RUC y conserva los demás parámetros', async () => {
+      const ruta = '/mantenimiento/configuracion';
+      const admin = await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'R.SALAS');
+      const empresa = { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456789', direccion: 'Av. Unión 123', telefono: '955555555' };
+      expect((await http.get(ruta, admin)).body.parametros.empresa).toBeUndefined();
+      expect((await http.patch(ruta, { parametros: { versionPlantilla: '2.0' } }, admin)).status).toBe(200);
+
+      const bloqueado = await http.patch(ruta, { parametros: { empresa } }, autorizacion('SUPERVISOR'));
+      expect(bloqueado.status).toBe(403);
+      const invalido = await http.patch(ruta, { parametros: { empresa: { ...empresa, ruc: '1234' } } }, admin);
+      expect(invalido.status).toBe(400);
+
+      const guardado = await http.patch(ruta, { parametros: { empresa } }, admin);
+      expect(guardado.status).toBe(200);
+      const lectura = await http.get(ruta, admin);
+      expect(lectura.status).toBe(200);
+      expect(lectura.body.parametros).toMatchObject({ empresa, versionPlantilla: '2.0' });
+      const auditoria = await http.get('/mantenimiento/auditoria?accion=ACTUALIZAR_CONFIGURACION_SISTEMA', admin);
+      expect(auditoria.status).toBe(200);
+      expect(auditoria.body.items).toEqual(expect.arrayContaining([
+        expect.objectContaining({ payloadNuevo: expect.objectContaining({ parametros: expect.objectContaining({ empresa }) }) }),
+      ]));
+    });
+
+    it('asocia, reemplaza y retira el PDF de la licencia sanitaria con permisos de Administrador', async () => {
+      const ruta = '/mantenimiento/configuracion';
+      const admin = await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'R.SALAS');
+      const supervisor = autorizacion('SUPERVISOR');
+      const primera = 'empresa/resolucion-sanitaria/11111111-1111-4111-8111-111111111111.pdf';
+      const segunda = 'empresa/resolucion-sanitaria/22222222-2222-4222-8222-222222222222.pdf';
+      const asociar = (resolucionSanitariaKey: string | null, sesion = admin) =>
+        http.patch(ruta, { parametros: { empresa: { resolucionSanitariaKey } } }, sesion);
+      const solicitar = (key: string, sesion = admin) =>
+        http.post('/mantenimiento/storage/upload-url', { key, contentType: 'application/pdf' }, sesion);
+      const descarga = (key: string, sesion = admin) => http.post('/mantenimiento/storage/download-url', { key }, sesion);
+
+      // El almacén en memoria representa el PUT directo del navegador, igual que para las imágenes de planos.
+      const leerInicio = jest.spyOn(t.app.get(S3StorageService), 'leerInicio').mockImplementation(async (clave, bytes) => {
+        const pdf = await t.almacen.obtener(clave);
+        return pdf ? { tamanoBytes: pdf.length, inicio: pdf.subarray(0, bytes) } : null;
+      });
+
+      try {
+        const empresa = { razonSocial: 'Empresa Demo', ruc: '20123456789' };
+        expect((await http.patch(ruta, { parametros: { empresa, plantilla: '2.0' } }, admin)).status).toBe(200);
+        expect((await solicitar(primera, supervisor)).status).toBe(403);
+        expect((await asociar(primera, supervisor)).status).toBe(403);
+        expect((await solicitar(primera)).body.uploadUrl).toEqual(expect.any(String));
+        expect((await asociar(primera)).status).toBe(400);
+
+        await t.almacen.guardar(primera, Buffer.from('%PDF-1.4\n%%EOF'));
+        expect((await asociar(primera)).body.parametros.empresa.resolucionSanitariaKey).toBe(primera);
+        expect((await descarga(primera, supervisor)).status).toBe(403);
+        expect((await descarga(primera)).body.downloadUrl).toEqual(expect.any(String));
+
+        expect((await solicitar(segunda)).status).toBe(201);
+        await t.almacen.guardar(segunda, Buffer.from('No es un PDF'));
+        expect((await asociar(segunda)).status).toBe(400);
+        expect((await http.get(ruta, admin)).body.parametros.empresa.resolucionSanitariaKey).toBe(primera);
+        await t.almacen.guardar(segunda, Buffer.from('%PDF-1.7\n%%EOF'));
+        expect((await asociar(segunda)).body.parametros.empresa.resolucionSanitariaKey).toBe(segunda);
+
+        expect((await asociar(null)).status).toBe(200);
+        expect((await http.get(ruta, admin)).body.parametros).toMatchObject({
+          empresa: { ...empresa, resolucionSanitariaKey: null },
+          plantilla: '2.0',
+        });
+        const auditoria = await http.get('/mantenimiento/auditoria?accion=ACTUALIZAR_CONFIGURACION_SISTEMA', admin);
+        expect(auditoria.body.items).toEqual(expect.arrayContaining([
+          expect.objectContaining({
+            payloadAnterior: expect.objectContaining({ parametros: expect.objectContaining({ empresa: { ...empresa, resolucionSanitariaKey: segunda } }) }),
+            payloadNuevo: expect.objectContaining({ parametros: expect.objectContaining({ empresa: { ...empresa, resolucionSanitariaKey: null } }) }),
+          }),
+        ]));
+      } finally {
+        leerInicio.mockRestore();
+      }
     });
 
     it('permite consulta de auditoría exclusivamente a ADMINISTRADOR y registra trazabilidad', async () => {

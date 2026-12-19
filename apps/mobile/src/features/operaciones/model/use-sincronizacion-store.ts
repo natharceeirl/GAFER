@@ -27,6 +27,7 @@ interface EstadoSincronizacion {
   refrescarPlanos: () => Promise<void>;
   /** Relee de SQLite cuántas operaciones quedaron apartadas (FAILED). */
   refrescarFallidas: (outbox?: OutboxQueue) => Promise<void>;
+  actualizarTrasDescartarBorrador: (servicioId: string) => Promise<void>;
   /** Una pasada a la vez: si ya hay una en curso, esta no hace nada. */
   sincronizarAhora: (opciones: OpcionesPasada) => Promise<void>;
   /**
@@ -43,6 +44,12 @@ interface OpcionesPasada {
   catalogosRepo?: Pick<CatalogosTextoCacheRepository, 'guardar'>;
 }
 
+// Una pasada en curso puede terminar con un resultado de antes del descarte.
+const descartadosDurantePasada = new Set<string>();
+const estadosDeEnvioIncompleto = new Set<ResultadoSincronizacionServicio['estado']>([
+  'ARCHIVOS_PENDIENTES', 'ERROR', 'SIN_PERMISO', 'INSPECCION_CERRADA', 'CIERRE_DENEGADO',
+]);
+
 export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) => ({
   sincronizando: false,
   ultimaPasada: null,
@@ -57,6 +64,30 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
       set({ operacionesFallidas: await cola.contarFallidas() });
     } catch {
       // Sin acceso a SQLite no se puede contar: se conserva lo último sabido.
+    }
+  },
+
+  actualizarTrasDescartarBorrador: async (servicioId) => {
+    try {
+      const outbox = new OutboxQueue();
+      await outbox.inicializar();
+      const pendientes = outbox.obtenerPendientes();
+      const cierres = await new EnviosServicioRepository().listarCierresPendientes();
+      const rechazadas = await outbox.contarRechazadas(servicioId);
+      await get().refrescarFallidas(outbox);
+      useBorradorStore.setState({ colaEnvioPendiente: pendientes.length > 0 || cierres.length > 0 });
+      if (cierres.includes(servicioId) || pendientes.some((p) => p.operacion.agregadoId === servicioId) || rechazadas > 0) return;
+
+      if (get().sincronizando) descartadosDurantePasada.add(servicioId);
+      set((estado) => {
+        const resultado = estado.resultados[servicioId];
+        if (!resultado || !estadosDeEnvioIncompleto.has(resultado.estado)) return estado;
+        const resultados = { ...estado.resultados };
+        delete resultados[servicioId];
+        return { resultados };
+      });
+    } catch (error) {
+      log.warn('No se pudo actualizar el aviso de envío tras descartar el borrador:', error);
     }
   },
 
@@ -83,6 +114,7 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
 
   sincronizarAhora: async ({ token, usuarioId, deps, catalogosRepo }) => {
     if (get().sincronizando) return;
+    descartadosDurantePasada.clear();
     set({ sincronizando: true });
     try {
       const outbox = deps?.outbox ?? new OutboxQueue();
@@ -114,7 +146,9 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
         ultimaPasada: new Date().toISOString(),
         resultados: {
           ...estado.resultados,
-          ...Object.fromEntries(resultados.map((r) => [r.servicioId, r])),
+          ...Object.fromEntries(resultados
+            .filter((r) => !estadosDeEnvioIncompleto.has(r.estado) || !descartadosDurantePasada.has(r.servicioId))
+            .map((r) => [r.servicioId, r])),
         },
       }));
       // Lo que ya se envió deja de estar pendiente en la pantalla.

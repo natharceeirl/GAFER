@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfiguracionSeccion } from './ConfiguracionSeccion';
 import { useSesion } from '../../../shared/api/sesion';
@@ -27,7 +27,78 @@ describe('ConfiguracionSeccion', () => {
   });
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  describe('licencia sanitaria', () => {
+    const etiqueta = /PDF de la licencia sanitaria/;
+    const claveAnterior = 'empresa/resolucion-sanitaria/11111111-1111-4111-8111-111111111111.pdf';
+    const archivoPdf = () => new File(['%PDF-1.4'], 'licencia.pdf', { type: 'application/pdf' });
+
+    it.each([
+      { archivo: new File(['png'], 'licencia.png', { type: 'image/png' }), mensaje: 'El archivo debe ser un PDF.' },
+      { archivo: new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'licencia.pdf', { type: 'application/pdf' }), mensaje: /pesa más de 10 MB/ },
+    ])('rechaza archivos inválidos antes de pedir una URL', async ({ archivo, mensaje }) => {
+      montar(crearEstadoApi());
+      fireEvent.change(await screen.findByLabelText(etiqueta), { target: { files: [archivo] } });
+
+      expect(screen.getByRole('alert')).toHaveTextContent(mensaje);
+      expect(llamadasA(fetchMock, 'POST', '/storage/upload-url')).toHaveLength(0);
+      expect(screen.getByRole('button', { name: 'Guardar licencia sanitaria' })).toBeDisabled();
+    });
+
+    it('sube el PDF y guarda la clave sin exigir que se guarde el formulario del director', async () => {
+      const estado = crearEstadoApi({ configuracion: configuracionApi({ director: null, resolucionSanitaria: '' }) });
+      montar(estado);
+      expect(await screen.findByText('Sin archivo cargado.')).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText(etiqueta), { target: { files: [archivoPdf()] } });
+      await screen.findByText('Archivo cargado: licencia.pdf');
+      expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar licencia sanitaria' }));
+
+      expect(await screen.findByText('Licencia sanitaria guardada.')).toBeInTheDocument();
+      expect(estado.subidos).toEqual([expect.stringMatching(/^empresa\/resolucion-sanitaria\/[\da-f-]{36}\.pdf$/)]);
+      expect(llamadasA(fetchMock, 'PATCH')[0].cuerpo).toEqual({ parametros: { empresa: { resolucionSanitariaKey: estado.subidos[0] } } });
+    });
+
+    it('reemplaza y quita la licencia, conservando los demás datos de configuración', async () => {
+      const empresa = { razonSocial: 'Empresa Demo', resolucionSanitariaKey: claveAnterior };
+      const estado = crearEstadoApi({ configuracion: configuracionApi({ parametros: { empresa, plantilla: '2.0' } }) });
+      montar(estado);
+      const licencia = within(await screen.findByRole('form', { name: 'Licencia sanitaria' }));
+      expect(licencia.getByText('Archivo cargado.')).toBeInTheDocument();
+      fireEvent.change(licencia.getByLabelText(etiqueta), { target: { files: [archivoPdf()] } });
+      await licencia.findByText('Archivo cargado: licencia.pdf');
+      expect(estado.configuracion.parametros).toMatchObject({ empresa: { resolucionSanitariaKey: claveAnterior } });
+      fireEvent.click(licencia.getByRole('button', { name: 'Guardar licencia sanitaria' }));
+      await licencia.findByText('Licencia sanitaria guardada.');
+
+      expect(estado.subidos[0]).not.toBe(claveAnterior);
+      expect(estado.configuracion.parametros).toEqual({ empresa: { ...empresa, resolucionSanitariaKey: estado.subidos[0] }, plantilla: '2.0' });
+      fireEvent.click(licencia.getByRole('button', { name: 'Quitar PDF' }));
+      fireEvent.click(licencia.getByRole('button', { name: 'Guardar licencia sanitaria' }));
+      await licencia.findByText('Licencia sanitaria retirada.');
+
+      expect(licencia.queryByRole('button', { name: 'Descargar PDF' })).toBeNull();
+      expect(estado.configuracion.parametros).toEqual({ empresa: { ...empresa, resolucionSanitariaKey: null }, plantilla: '2.0' });
+    });
+
+    it('descarga la licencia cargada con la URL prefirmada', async () => {
+      vi.stubGlobal('URL', class extends URL {
+        static createObjectURL = vi.fn(() => 'blob:licencia');
+        static revokeObjectURL = vi.fn();
+      });
+      const descargar = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        expect(this.download).toBe('resolucion-sanitaria.pdf');
+        expect(this.href).toBe('blob:licencia');
+      });
+      montar(crearEstadoApi({ configuracion: configuracionApi({ parametros: { empresa: { resolucionSanitariaKey: claveAnterior } } }) }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Descargar PDF' }));
+
+      await waitFor(() => expect(descargar).toHaveBeenCalledTimes(1));
+      expect(llamadasA(fetchMock, 'POST', '/storage/download-url')[0].cuerpo).toEqual({ key: claveAnterior });
+    });
   });
 
   it('el Administrador ve el formulario con el Director Técnico y la resolución del API', async () => {
@@ -122,6 +193,7 @@ describe('ConfiguracionSeccion', () => {
     expect(screen.getByText('0023-2024-DESA/MINSA')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Guardar configuración' })).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Licencia sanitaria' })).toBeNull();
     expect(screen.getByText(/Solo el Administrador puede modificarla/)).toBeInTheDocument();
   });
 

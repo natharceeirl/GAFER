@@ -3,8 +3,7 @@ import { repartirError, type ErroresDeServidor } from '../../cliente-expediente/
 
 /**
  * Traducción entre `GET/PATCH /mantenimiento/configuracion` y el formulario del Director Técnico (decisión C7).
- * El formulario aplana el director (`director.cip` es `directorCip`). Los `parametros` globales no se editan desde
- * la pantalla: el API los acepta como un diccionario libre y no hay claves conocidas que mostrar.
+ * El formulario aplana el director (`director.cip` es `directorCip`).
  */
 
 export interface DatosConfiguracion {

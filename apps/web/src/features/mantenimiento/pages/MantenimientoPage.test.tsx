@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MantenimientoPage } from './MantenimientoPage';
 import { useSesion } from '../../../shared/api/sesion';
 import type { Rol } from '../../auth/model/roles';
-import { catalogoApi, crearEstadoApi, equipoApi, insumoApi, llamadasA, personalApi, simularApiMantenimiento, type EstadoApi } from '../pruebas/api-mantenimiento-simulada';
+import { catalogoApi, configuracionApi, crearEstadoApi, equipoApi, insumoApi, llamadasA, personalApi, simularApiMantenimiento, type EstadoApi } from '../pruebas/api-mantenimiento-simulada';
 
 const fetchMock = vi.fn();
 
@@ -52,7 +52,7 @@ describe('MantenimientoPage', () => {
       montar('ADMINISTRADOR', crearEstadoApi({ insumos: [insumoApi(1)] }));
 
       const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
-      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Insumos', 'Equipos', 'Personal', 'Configuración', 'Catálogos de texto']);
+      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Insumos', 'Equipos', 'Personal', 'Configuración', 'Datos de la empresa', 'Catálogos de texto']);
       expect(await screen.findByText('Insumo 1')).toBeInTheDocument();
     });
 
@@ -77,6 +77,43 @@ describe('MantenimientoPage', () => {
       expect(await screen.findByText(/No tiene permiso para ver los equipos/)).toBeInTheDocument();
       irA('Configuración');
       expect(await screen.findByLabelText('Nombre completo')).toBeInTheDocument();
+    });
+  });
+
+  describe('datos de la empresa', () => {
+    it('carga los datos que se imprimen en los PDF', async () => {
+      const empresa = { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456789', direccion: 'Av. Unión 123', telefono: '955555555' };
+      montar('ADMINISTRADOR', crearEstadoApi({ configuracion: configuracionApi({ parametros: { empresa } }) }));
+      irA('Datos de la empresa');
+
+      expect(await screen.findByLabelText('Razón social')).toHaveValue(empresa.razonSocial);
+      expect(screen.getByLabelText('RUC')).toHaveValue(empresa.ruc);
+      expect(screen.getByLabelText('Dirección')).toHaveValue(empresa.direccion);
+      expect(screen.getByLabelText('Teléfono')).toHaveValue(empresa.telefono);
+    });
+
+    it('permite cargar la empresa desde cero y exige un RUC de 11 dígitos', async () => {
+      montar('ADMINISTRADOR');
+      irA('Datos de la empresa');
+      expect(await screen.findByLabelText('Razón social')).toHaveValue('');
+      expect(screen.getByLabelText('RUC')).toHaveValue('');
+      escribir('Razón social', ' Saneamiento Andino S.A.C. ');
+      escribir('RUC', '2012345678X');
+      const guardar = screen.getByRole('button', { name: 'Guardar datos de la empresa' });
+      fireEvent.click(guardar);
+
+      expect(screen.getByLabelText('RUC')).toHaveAccessibleDescription('El RUC tiene 11 dígitos, sin letras ni espacios');
+      expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
+
+      escribir('RUC', '20123456789');
+      escribir('Dirección', 'Av. Unión 123');
+      escribir('Teléfono', '955555555');
+      fireEvent.click(guardar);
+
+      expect(await screen.findByText('Datos de la empresa guardados.')).toBeInTheDocument();
+      expect(llamadasA(fetchMock, 'PATCH', '/configuracion')[0].cuerpo).toEqual({
+        parametros: { empresa: { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456789', direccion: 'Av. Unión 123', telefono: '955555555' } },
+      });
     });
   });
 

@@ -349,8 +349,10 @@ export const AgendaScreen: React.FC = () => {
         text: 'Descartar',
         style: 'destructive' as const,
         onPress: async () => {
-          await descartarBorrador(objetivo.servicioId);
-          refrescarServiciosCerrados();
+          if (await descartarBorrador(objetivo.servicioId)) {
+            await useSincronizacionStore.getState().actualizarTrasDescartarBorrador(objetivo.servicioId);
+            refrescarServiciosCerrados();
+          }
         },
       },
     ]);

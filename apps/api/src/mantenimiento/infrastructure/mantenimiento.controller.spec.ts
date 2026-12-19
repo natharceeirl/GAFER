@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
-import { CargoPersonal } from '@gafer/contracts';
+import { CargoPersonal, TAMANO_MAXIMO_PDF_MANTENIMIENTO } from '@gafer/contracts';
 import { TokenPayload } from '../../auth/domain/ports/token.service.port';
 import { MantenimientoController } from './mantenimiento.controller';
 import { RegistrarClienteUseCase } from '../application/registrar-cliente.usecase';
@@ -31,6 +31,7 @@ import { ServicioContratado } from '../domain/servicio-contratado';
 import { Insumo } from '../domain/insumo';
 import { Equipo } from '../domain/equipo';
 import { Personal } from '../domain/personal';
+import { ConfiguracionSistema } from '../domain/configuracion-sistema';
 
 function usuarioConCargo(cargo: CargoPersonal): TokenPayload {
   return { id: 'u-1', usuario: 'USUARIO', cargo, tokenVersion: 1 };
@@ -163,6 +164,7 @@ describe('MantenimientoController', () => {
       getBucketName: jest.fn().mockReturnValue('gafer-test-bucket'),
       generarPresignedUploadUrl: jest.fn().mockResolvedValue('https://s3.gafer.pe/upload?signed=1'),
       generarPresignedDownloadUrl: jest.fn().mockResolvedValue('https://s3.gafer.pe/download?signed=1'),
+      leerInicio: jest.fn(),
       subirBuffer: jest.fn(),
     } as any;
 
@@ -1227,6 +1229,46 @@ describe('MantenimientoController', () => {
         usuario,
       );
       expect(patchRes.director?.firma).toBe('data:image/png;base64,abc');
+    });
+
+    describe('PDF de la resolución sanitaria', () => {
+      const clave = 'empresa/resolucion-sanitaria/11111111-1111-4111-8111-111111111111.pdf';
+      const admin = usuarioConCargo('ADMINISTRADOR');
+      const parametros = { empresa: { resolucionSanitariaKey: clave } };
+
+      it('solo firma la subida de la licencia con el tipo application/pdf', async () => {
+        await expect(controller.generarUploadUrl({ key: clave, contentType: 'image/png' }, admin)).rejects.toThrow('debe ser un archivo PDF');
+        expect(mockStorageService.generarPresignedUploadUrl).not.toHaveBeenCalled();
+
+        await expect(controller.generarUploadUrl({ key: clave, contentType: 'application/pdf' }, admin)).resolves.toMatchObject({ key: clave, uploadUrl: expect.any(String) });
+        expect(mockStorageService.generarPresignedUploadUrl).toHaveBeenCalledWith(clave, 'application/pdf');
+      });
+
+      it.each([
+        { archivo: null, error: 'antes de guardar' },
+        { archivo: { tamanoBytes: 12, inicio: Buffer.from('PNG!!') }, error: 'debe ser un archivo PDF' },
+        { archivo: { tamanoBytes: TAMANO_MAXIMO_PDF_MANTENIMIENTO + 1, inicio: Buffer.from('%PDF-') }, error: 'no puede superar 10 MB' },
+      ])('rechaza una licencia que no se puede asociar ($error)', async ({ archivo, error }) => {
+        mockStorageService.leerInicio.mockResolvedValue(archivo);
+        await expect(controller.actualizarConfiguracion({ parametros }, admin)).rejects.toThrow(error);
+        expect(mockActualizarConfiguracionUseCase.execute).not.toHaveBeenCalled();
+      });
+
+      it('comprueba el archivo antes de guardar la clave y permite quitarla sin consultar el almacenamiento', async () => {
+        const config = new ConfiguracionSistema();
+        mockStorageService.leerInicio.mockResolvedValue({ tamanoBytes: TAMANO_MAXIMO_PDF_MANTENIMIENTO, inicio: Buffer.from('%PDF-') });
+        mockActualizarConfiguracionUseCase.execute.mockResolvedValue(config);
+
+        await controller.actualizarConfiguracion({ parametros }, admin);
+        await controller.actualizarConfiguracion({ parametros: { empresa: { resolucionSanitariaKey: null } } }, admin);
+
+        expect(mockStorageService.leerInicio).toHaveBeenCalledTimes(1);
+        expect(mockStorageService.leerInicio).toHaveBeenCalledWith(clave, 5);
+        expect(mockActualizarConfiguracionUseCase.execute).toHaveBeenNthCalledWith(1, expect.objectContaining({ parametros }));
+        expect(mockActualizarConfiguracionUseCase.execute).toHaveBeenNthCalledWith(2, expect.objectContaining({
+          parametros: { empresa: { resolucionSanitariaKey: null } },
+        }));
+      });
     });
 
     it('debe consultar la bitácora de auditoría', async () => {

@@ -52,7 +52,7 @@ describe('hooks de configuración', () => {
     await waitFor(() => expect(lectura.result.current.isSuccess).toBe(true));
     const { result } = renderHook(() => useActualizarConfiguracion(), { wrapper: envoltorio });
 
-    await act(() => result.current.mutateAsync({ directorNombre: 'Ing. Ana Paz', directorCip: '12345', directorFirma: null, resolucionSanitaria: '0023-2024-DESA/MINSA' }));
+    await act(() => result.current.mutateAsync({ director: { nombre: 'Ing. Ana Paz', cip: '12345', firma: null }, resolucionSanitaria: '0023-2024-DESA/MINSA' }));
 
     const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
     expect(JSON.parse(patch?.[1].body)).toEqual({ director: { nombre: 'Ing. Ana Paz', cip: '12345', firma: null }, resolucionSanitaria: '0023-2024-DESA/MINSA' });

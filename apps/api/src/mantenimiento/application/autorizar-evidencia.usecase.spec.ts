@@ -33,6 +33,15 @@ describe('AutorizarEvidenciaUseCase', () => {
   const usecase = new AutorizarEvidenciaUseCase(puerto);
   const tecnico = usuario('TECNICO_OPERADOR');
 
+  it('reserva al Administrador la subida y descarga de la licencia sanitaria', async () => {
+    const clave = `empresa/resolucion-sanitaria/${ABIERTA}.pdf`;
+    const admin = usuario('ADMINISTRADOR');
+    await expect(usecase.paraSubir(clave, tecnico)).rejects.toThrow(ForbiddenException);
+    await expect(usecase.paraDescargar(clave, tecnico)).rejects.toThrow(ForbiddenException);
+    await expect(usecase.paraSubir(clave, admin)).resolves.toBeUndefined();
+    await expect(usecase.paraDescargar(clave, admin)).resolves.toBeUndefined();
+  });
+
   describe('subida reanudable de una evidencia pendiente (GAF-39)', () => {
     it('con la inspección cerrada, el técnico puede volver a pedir la URL de una evidencia aún pendiente', async () => {
       await expect(usecase.paraSubir(PENDIENTE, tecnico)).resolves.toBeUndefined();
