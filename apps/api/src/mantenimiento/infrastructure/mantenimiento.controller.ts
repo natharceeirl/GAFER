@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Inject,
+  InternalServerErrorException,
   NotFoundException,
   Optional,
   Param,
@@ -14,6 +15,8 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuditoriaService } from '../../shared/auditoria/auditoria.service';
+import type { Transaction } from 'kysely';
+import type { GaferDatabase } from '../../database/types';
 import { instantaneaAuditable } from './instantanea-auditoria';
 
 // Use Cases - Creación
@@ -988,11 +991,9 @@ export class MantenimientoController {
     @UsuarioActual() usuario?: TokenPayload,
   ): Promise<PersonalResponseDto> {
     const anterior = instantaneaAuditable(await this.personalRepo.buscarPorId(id));
-    const personal = await this.actualizarPersonalUseCase.execute({
-      id,
-      ...dto,
-    });
-    await this.auditar(usuario, 'ACTUALIZAR_PERSONAL', 'personal', anterior, personal);
+    const personal = await this.actualizarPersonalUseCase.execute({ id, ...dto }, (nuevo, trx) =>
+      this.auditar(usuario, 'ACTUALIZAR_PERSONAL', 'personal', anterior, nuevo, trx),
+    );
     return {
       id: personal.id,
       dni: personal.dni,
@@ -1026,8 +1027,9 @@ export class MantenimientoController {
     @UsuarioActual() usuario?: TokenPayload,
   ): Promise<EstadoSimpleResponseDto> {
     const anterior = instantaneaAuditable(await this.personalRepo.buscarPorId(id));
-    const personal = await this.activarPersonalUseCase.execute(id);
-    await this.auditar(usuario, 'ACTIVAR_PERSONAL', 'personal', anterior, personal);
+    const personal = await this.activarPersonalUseCase.execute(id, (nuevo, trx) =>
+      this.auditar(usuario, 'ACTIVAR_PERSONAL', 'personal', anterior, nuevo, trx),
+    );
     return { id: personal.id, estado: personal.getEstado() };
   }
 
@@ -1280,7 +1282,7 @@ export class MantenimientoController {
 
   /**
    * GAF-75: deja en la auditoría el alta o el cambio de un registro de Mantenimiento, con el valor anterior (copiado antes
-   * de ejecutar el caso de uso) y el nuevo. Solo se llama cuando el caso de uso terminó bien.
+   * de ejecutar el caso de uso) y el nuevo. El desbloqueo se audita antes de confirmar su transacción.
    */
   private async auditar(
     usuario: TokenPayload | undefined,
@@ -1288,9 +1290,13 @@ export class MantenimientoController {
     entidad: string,
     anterior: Record<string, unknown> | null,
     nuevo: { id: string },
+    trx?: Transaction<GaferDatabase>,
   ): Promise<void> {
-    if (!this.auditoria) return;
-    await this.auditoria.registrarEvento({
+    if (!this.auditoria) {
+      if (trx) throw new InternalServerErrorException('No se pudo registrar el desbloqueo en auditoría');
+      return;
+    }
+    const evento = {
       actorId: usuario?.id ?? null,
       actorUsuario: usuario?.usuario ?? 'DESCONOCIDO',
       actorRol: usuario?.cargo ?? 'DESCONOCIDO',
@@ -1300,7 +1306,12 @@ export class MantenimientoController {
       entidadId: nuevo.id,
       payloadAnterior: anterior,
       payloadNuevo: instantaneaAuditable(nuevo),
-    });
+    };
+    if (trx) {
+      await this.auditoria.registrarEvento({ ...evento, detalles: { intentosLoginReiniciados: true } }, trx);
+    } else {
+      await this.auditoria.registrarEvento(evento);
+    }
   }
 
   /** El actor sale siempre de la sesión validada por AuthGuard; ningún encabezado puede suplantarlo. */

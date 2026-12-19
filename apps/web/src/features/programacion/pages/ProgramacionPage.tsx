@@ -27,7 +27,7 @@ export function ProgramacionPage() {
       <TicketHeader
         code={`${agenda.length} VISITAS · ${fechaAgenda}`}
         title="Programación de visitas"
-        meta="Los técnicos ven la agenda en la app Android; cualquier técnico activo puede atender cualquier visita"
+        meta="Un técnico activo solo puede abrir una inspección o sumarse a ella si es el titular de la visita, si ya participa en la inspección, si la visita no tiene titular o si es una atención en sede."
       />
 
       <div className="prog-page__cuerpo">

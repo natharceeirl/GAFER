@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { PERSONAL_REPOSITORY, PersonalRepository } from '../domain/ports/personal.repository';
+import { AuditarDesbloqueoPersonal, PERSONAL_REPOSITORY, PersonalRepository } from '../domain/ports/personal.repository';
 import { Personal } from '../domain/personal';
 
 @Injectable()
@@ -9,14 +9,14 @@ export class ActivarPersonalUseCase {
     private readonly personalRepository: PersonalRepository,
   ) {}
 
-  async execute(id: string): Promise<Personal> {
+  async execute(id: string, auditarDesbloqueo: AuditarDesbloqueoPersonal): Promise<Personal> {
     const personal = await this.personalRepository.buscarPorId(id);
     if (!personal) {
       throw new NotFoundException(`Personal con ID ${id} no encontrado`);
     }
 
     personal.activar();
-    await this.personalRepository.guardar(personal);
+    await this.personalRepository.guardar(personal, auditarDesbloqueo);
     return personal;
   }
 }

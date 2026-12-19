@@ -10,6 +10,7 @@ import { KYSELY_DATABASE } from '../../database/database.module';
 import { PERSONAL_REPOSITORY, PersonalRepository } from '../domain/ports/personal.repository';
 import { AuditoriaService } from '../../shared/auditoria/auditoria.service';
 import { generarHashClave } from '../../auth/domain/clave-hash';
+import { reiniciarIntentosLogin } from '../../auth/infrastructure/adapters/kysely-intentos-login.repository';
 
 export interface AsignarClavePersonalCommand {
   personalId: string;
@@ -43,32 +44,34 @@ export class AsignarClavePersonalUseCase {
 
     const hash = await generarHashClave(command.clave);
 
-    await this.db
-      .updateTable('personal')
-      .set({
-        clave_hash: hash,
-        updated_at: new Date() as any,
-      })
-      .where('id', '=', command.personalId)
-      .execute();
+    await this.db.transaction().execute(async (trx) => {
+      const actualizado = await trx
+        .updateTable('personal')
+        .set({ clave_hash: hash, updated_at: new Date() })
+        .where('id', '=', command.personalId)
+        .returning('usuario')
+        .executeTakeFirstOrThrow();
+      await reiniciarIntentosLogin(trx, actualizado.usuario);
 
-    await this.auditoriaService.registrarEvento({
-      actorId: command.actorId ?? null,
-      actorUsuario: command.actorUsuario,
-      actorRol: command.actorRol,
-      modulo: 'PERSONAL',
-      accion: 'ASIGNAR_CLAVE_USUARIO',
-      entidad: 'personal',
-      entidadId: command.personalId,
-      payloadAnterior: {
-        personalId: command.personalId,
-        usuario: personal.usuario,
-      },
-      payloadNuevo: {
-        personalId: command.personalId,
-        usuario: personal.usuario,
-        claveAsignada: true,
-      },
+      await this.auditoriaService.registrarEvento({
+        actorId: command.actorId ?? null,
+        actorUsuario: command.actorUsuario,
+        actorRol: command.actorRol,
+        modulo: 'PERSONAL',
+        accion: 'ASIGNAR_CLAVE_USUARIO',
+        entidad: 'personal',
+        entidadId: command.personalId,
+        detalles: { intentosLoginReiniciados: true },
+        payloadAnterior: {
+          personalId: command.personalId,
+          usuario: personal.usuario,
+        },
+        payloadNuevo: {
+          personalId: command.personalId,
+          usuario: actualizado.usuario,
+          claveAsignada: true,
+        },
+      }, trx);
     });
   }
 }

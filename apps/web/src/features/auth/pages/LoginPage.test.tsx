@@ -72,6 +72,16 @@ describe('LoginPage', () => {
     expect(screen.getByRole('button', { name: 'Ingresar' })).toBeEnabled();
   });
 
+  it('muestra los minutos de bloqueo que devuelve el servidor', async () => {
+    const message = 'Demasiados intentos fallidos. Vuelva a intentar en 12 minutos.';
+    fetchMock.mockResolvedValue(json(429, { statusCode: 429, message }));
+    montar();
+
+    completar('r.salas', 'mala');
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(useSesion.getState().token).toBeNull();
+  });
+
   it('Técnico Operador: muestra que no tiene acceso a la web y no inicia sesión', async () => {
     fetchMock.mockResolvedValue(json(200, { token: 'jwt-2', usuario: { ...usuarioApi, cargo: 'TECNICO_OPERADOR' } }));
     montar();
