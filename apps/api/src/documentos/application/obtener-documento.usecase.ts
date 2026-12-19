@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import type { CertificadoDeInforme, CertificadoSaneamiento, EvidenciaDocumento } from '@gafer/contracts';
+import type { CertificadoDeInforme, CertificadoSaneamiento, CrearReporteRoedores, EvidenciaDocumento } from '@gafer/contracts';
 import { motivoNoEmitible, requiereCertificado } from '../domain/certificado-saneamiento';
 import { CERTIFICADO_ORIGEN, CERTIFICADO_REPOSITORY, CertificadoOrigenPort, CertificadoRepository } from '../domain/ports/certificado.port';
 import {
@@ -7,6 +7,7 @@ import {
   DocumentoDetalleLectura,
   DocumentoRepository,
 } from '../domain/ports/documento.repository';
+import { REPORTE_ROEDORES_REPOSITORY, ReporteRoedoresRepository } from '../domain/ports/reporte-roedores.port';
 import { VerificarEvidenciasUseCase } from './verificar-evidencias.usecase';
 
 /** Detalle con las fotos y firmas de la inspección del documento y su estado de llegada (GAF-39). */
@@ -17,6 +18,8 @@ export interface DocumentoDetalleConEvidencias extends DocumentoDetalleLectura {
   certificado?: CertificadoDeInforme | null;
   /** Solo en un CERTIFICADO: sus datos congelados al emitirlo. `null` en otros tipos. */
   datosCertificado?: CertificadoSaneamiento | null;
+  /** Visita y presentación originales para crear un reporte a partir de uno anulado. */
+  origenReporte?: CrearReporteRoedores;
 }
 
 @Injectable()
@@ -26,6 +29,7 @@ export class ObtenerDocumentoUseCase {
     @Optional() private readonly verificarEvidencias?: VerificarEvidenciasUseCase,
     @Optional() @Inject(CERTIFICADO_REPOSITORY) private readonly certificados?: CertificadoRepository,
     @Optional() @Inject(CERTIFICADO_ORIGEN) private readonly origenCertificado?: CertificadoOrigenPort,
+    @Optional() @Inject(REPORTE_ROEDORES_REPOSITORY) private readonly reportes?: ReporteRoedoresRepository,
   ) {}
 
   async ejecutar(id: string): Promise<DocumentoDetalleConEvidencias> {
@@ -35,6 +39,14 @@ export class ObtenerDocumentoUseCase {
     }
     const evidencias =
       detalle.inspeccionId && this.verificarEvidencias ? await this.verificarEvidencias.ejecutar(detalle.inspeccionId) : [];
+    if (detalle.tipo === 'REPORTE' && detalle.estado === 'ANULADO') {
+      const reporte = await this.reportes?.buscar(detalle.id);
+      return {
+        ...detalle,
+        evidencias,
+        ...(reporte && { origenReporte: { proyectoId: reporte.proyectoId, visitaId: reporte.visitaId, incluirAura: reporte.presentacion?.aura } }),
+      };
+    }
     if (!this.certificados || !this.origenCertificado) return { ...detalle, evidencias };
     return {
       ...detalle,

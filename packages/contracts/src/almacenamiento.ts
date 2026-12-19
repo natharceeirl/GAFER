@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+export const PREFIJO_RESOLUCION_SANITARIA_PDF = 'empresa/resolucion-sanitaria/';
+export const TAMANO_MAXIMO_PDF_MANTENIMIENTO = 10 * 1024 * 1024;
+
 /** Solicitud de una URL prefirmada para subir un archivo (ficha técnica, hoja MSDS) al almacenamiento S3. */
 export const GenerarUploadUrlSchema = z.object({
   key: z.string().min(1).describe('Clave de destino en MinIO S3'),

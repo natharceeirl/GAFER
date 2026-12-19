@@ -42,7 +42,7 @@ export function filtrarDocumentos(documentos: readonly DocumentoFila[], filtros:
 
 /** Cuántos documentos hay en cada estado, más el total. */
 export function contarPorEstado(documentos: readonly DocumentoFila[]): ConteoEstados {
-  const conteo: ConteoEstados = { TODOS: 0, BORRADOR: 0, CERRADO: 0, ENVIADO_A_REVISION: 0, OBSERVADO: 0, APROBADO: 0, ENVIADO: 0 };
+  const conteo: ConteoEstados = { TODOS: 0, BORRADOR: 0, CERRADO: 0, ENVIADO_A_REVISION: 0, OBSERVADO: 0, APROBADO: 0, ENVIADO: 0, ANULADO: 0 };
   for (const d of documentos) {
     conteo.TODOS += 1;
     conteo[d.estado] += 1;

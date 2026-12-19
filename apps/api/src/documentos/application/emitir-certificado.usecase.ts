@@ -20,7 +20,8 @@ export const RELOJ_CERTIFICADO = Symbol('RELOJ_CERTIFICADO');
  * congelan en la misma transacción y, ya confirmada, se encola su PDF igual que al aprobar un informe.
  *
  * El informe queda bloqueado durante la transacción: dos emisiones simultáneas se serializan y la segunda responde 409
- * (además, la base tiene un índice único por informe). Una regla incumplida responde 409 sin consumir número.
+ * (además, la base tiene un índice único por informe entre los certificados no anulados). Una regla incumplida
+ * responde 409 sin consumir número.
  */
 @Injectable()
 export class EmitirCertificadoUseCase {

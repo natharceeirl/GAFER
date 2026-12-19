@@ -538,7 +538,7 @@ export function ApiActualizarConfiguracionDoc() {
   return applyDecorators(
     ApiOperation({
       summary: 'Actualizar configuración global del sistema (Exclusivo ADMINISTRADOR)',
-      description: 'Permite modificar Director Técnico, CIP, firma digital o resolución sanitaria. Registra evento en auditoría.',
+      description: 'Permite modificar la configuración y asociar o retirar el PDF de la resolución sanitaria. Registra el cambio en auditoría.',
     }),
     ApiResponse({ status: 200, description: 'Configuración actualizada', type: ConfiguracionSistemaResponseDto }),
     ApiResponse({ status: 400, description: 'Datos de configuración inválidos', type: BadRequestErrorDto }),

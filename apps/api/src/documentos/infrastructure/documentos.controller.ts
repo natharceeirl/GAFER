@@ -257,6 +257,7 @@ export class DocumentosController {
       '`motivo` (mínimo 10 caracteres; si falta responde 400 nombrando el campo) y, si el documento sale de una inspección, ' +
       'la devuelve al técnico (inspección OBSERVADO) en la misma transacción; al volver a cerrarla, el mismo documento regresa a ' +
       'ENVIADO_A_REVISION. APROBADO → ENVIADO marca el documento como enviado al cliente. ' +
+      'Un REPORTE o CERTIFICADO en OBSERVADO puede pasar a ANULADO con motivo; queda en el historial y en el listado. ' +
       'GAF-39: no se aprueba un documento cuya inspección tiene fotos o firmas pendientes de llegar al servidor (409): ' +
       'el PDF aprobado es inmutable y no debe salir sin ellas.',
   })
@@ -264,7 +265,7 @@ export class DocumentosController {
   @ApiOkResponse({ type: DocumentoTransicionadoResponseDto })
   @ApiResponse({ status: 400, description: 'Transición no permitida o datos inválidos', type: BadRequestErrorDto })
   @ApiResponse({ status: 404, description: 'Documento no encontrado', type: NotFoundErrorDto })
-  @ApiResponse({ status: 409, description: 'Aprobar con fotos o firmas de la inspección pendientes, o inspección que no se puede devolver' })
+  @ApiResponse({ status: 409, description: 'Anulación no permitida, evidencia pendiente o inspección que no se puede devolver' })
   async transicionar(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: TransicionarDocumentoDto,
@@ -276,7 +277,7 @@ export class DocumentosController {
       actorDe(usuario),
       dto.motivo,
     );
-    // Aprobar, observar y marcar como enviado al cliente quedan aquí, con el estado anterior y el nuevo (GAF-75).
+    // Cada transición administrativa registra el estado anterior y el nuevo (GAF-75).
     await this.auditoria?.registrarEvento({
       actorId: usuario.id,
       actorUsuario: usuario.usuario,
@@ -301,7 +302,8 @@ export class DocumentosController {
       '(mínimo 10 caracteres; si falta responde 400). El documento vuelve a OBSERVADO con el mismo número y código; si sale de ' +
       'una inspección, esta vuelve al técnico (OBSERVADO) para que la corrija y la cierre otra vez, y el documento regresa a la ' +
       'cola de revisión. El PDF emitido se conserva como versión anterior (con su huella SHA-256) y la nueva aprobación emite ' +
-      'otro PDF. Queda en el historial (con el motivo) y en la auditoría (REABRIR_PARA_MODIFICAR, con valor anterior y nuevo). ' +
+      'otro PDF del informe. Para reportes y certificados, la reapertura permite anular el documento. ' +
+      'Queda en el historial (con el motivo) y en la auditoría (REABRIR_PARA_MODIFICAR, con valor anterior y nuevo). ' +
       'El Supervisor y el Técnico no pueden (403). 409 si el documento no está aprobado o su PDF se está generando.',
   })
   @ApiParam({ name: 'id', description: 'UUID del documento' })

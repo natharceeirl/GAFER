@@ -107,6 +107,7 @@ export function simularApiMantenimiento(fetchMock: Mock, estado: EstadoApi) {
     const metodo = init?.method ?? 'GET';
 
     if (String(url).startsWith(ORIGEN_ALMACENAMIENTO)) {
+      if (metodo === 'GET') return new Response('%PDF-1.4', { headers: { 'Content-Type': 'application/pdf' } });
       if (estado.fallosDeSubida > 0) {
         estado.fallosDeSubida -= 1;
         return new Response('error', { status: 500 });
@@ -133,6 +134,15 @@ export function simularApiMantenimiento(fetchMock: Mock, estado: EstadoApi) {
       if (estado.rol !== 'ADMINISTRADOR') return prohibidoParaElRol();
       if (cuerpo.director) estado.configuracion.director = { nombre: cuerpo.director.nombre, cip: cuerpo.director.cip, firma: cuerpo.director.firma ?? null };
       if (cuerpo.resolucionSanitaria) estado.configuracion.resolucionSanitaria = cuerpo.resolucionSanitaria;
+      if (cuerpo.parametros) {
+        const actuales = estado.configuracion.parametros as { empresa?: Record<string, unknown> } | undefined;
+        const nuevos = cuerpo.parametros;
+        estado.configuracion.parametros = {
+          ...actuales,
+          ...nuevos,
+          ...(nuevos.empresa ? { empresa: { ...actuales?.empresa, ...nuevos.empresa } } : {}),
+        };
+      }
       return json(200, estado.configuracion);
     }
 

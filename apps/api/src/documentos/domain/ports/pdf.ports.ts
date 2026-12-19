@@ -229,6 +229,8 @@ export interface AnexoInsumoPdf {
 export interface AnexosPdf {
   conInspeccion: boolean;
   insumos: AnexoInsumoPdf[];
+  /** Clave del PDF original de GAFER en `configuracion_sistema.parametros.empresa.resolucionSanitariaKey`. */
+  resolucionSanitariaKey?: string | null;
 }
 
 /** Todo lo que el renderizador necesita: datos ya resueltos, sin acceso a la base. */

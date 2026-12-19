@@ -323,6 +323,19 @@ describe('PDF del documento: API y datos (GAF-54, GAF-55)', () => {
       expect((await datos.cargar(id))!.empresa.resolucionSanitaria).toBeNull();
     });
 
+    it('entrega por separado el número de resolución y la clave del PDF de la empresa', async () => {
+      const id = await aprobado();
+      expect((await datos.cargar(id))!.anexos.resolucionSanitariaKey).toBeNull();
+
+      await t.db.query(
+        `UPDATE configuracion_sistema SET parametros = $1::jsonb, resolucion_sanitaria = 'RS-DEMO-0001' WHERE id = 'global'`,
+        [JSON.stringify({ empresa: { resolucionSanitariaKey: ' empresa/resolucion.pdf ' } })],
+      );
+      const informe = (await datos.cargar(id))!;
+      expect(informe.empresa.resolucionSanitaria).toBe('RS-DEMO-0001');
+      expect(informe.anexos.resolucionSanitariaKey).toBe('empresa/resolucion.pdf');
+    });
+
     it('el logo propio de parametros.empresa.logo llega como bytes; uno inválido llega null (el worker usa el de GAFER)', async () => {
       const id = await aprobado();
       const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY44YAAAAASUVORK5CYII=';

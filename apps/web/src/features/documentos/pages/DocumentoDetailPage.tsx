@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { EstadoDocumento } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import type { Rol } from '../../auth/model/roles';
 import {
+  useCrearReporteRoedores,
   useDescargarPdf,
   useDescargarPdfVersion,
   useDocumento,
+  useEmitirCertificado,
   useReabrirDocumento,
   useSolicitarPdf,
   useTransicionarDocumento,
@@ -52,7 +55,7 @@ interface DocumentoDetailPageProps {
   accionesExtra?: ReactNode;
 }
 
-type Accion = 'aprobar' | 'observar' | 'enviar' | 'reabrir';
+type Accion = 'aprobar' | 'observar' | 'enviar' | 'reabrir' | 'anular';
 
 const TEXTOS_REAPERTURA: TextosDialogoMotivo = {
   titulo: 'Reabrir el documento aprobado',
@@ -61,6 +64,22 @@ const TEXTOS_REAPERTURA: TextosDialogoMotivo = {
     'Queda en el historial y en la auditoría. El documento vuelve a Observado con el mismo número; el PDF actual se conserva como versión anterior.',
   placeholder: 'Qué se debe modificar y por qué…',
   confirmar: 'Confirmar reapertura',
+};
+
+const TEXTOS_OBSERVACION_SIN_INSPECCION: TextosDialogoMotivo = {
+  titulo: 'Observar documento',
+  etiqueta: 'Motivo de la observación',
+  ayuda: 'El motivo queda en el historial. El documento observado se podrá anular.',
+  placeholder: 'Por qué se observa el documento…',
+  confirmar: 'Confirmar observación',
+};
+
+const TEXTOS_ANULACION: TextosDialogoMotivo = {
+  titulo: 'Anular documento',
+  etiqueta: 'Motivo de la anulación',
+  ayuda: 'La anulación y su motivo quedarán en el historial.',
+  placeholder: 'Por qué se anula el documento…',
+  confirmar: 'Confirmar anulación',
 };
 
 /**
@@ -103,6 +122,8 @@ export function DocumentoDetailPage({
   const descargarPdf = useDescargarPdf();
   const reabrirDocumento = useReabrirDocumento();
   const descargarPdfVersion = useDescargarPdfVersion();
+  const crearReporte = useCrearReporteRoedores();
+  const emitirCertificado = useEmitirCertificado();
 
   const [accion, setAccion] = useState<Accion | null>(null);
   const [motivo, setMotivo] = useState('');
@@ -137,13 +158,15 @@ export function DocumentoDetailPage({
     );
   }
 
-  const { fila: doc, historial, pdf, versionesPdf, evidencias, certificado, datosCertificado, inspeccionId } = consulta.data;
+  const { fila: doc, historial, pdf, versionesPdf, evidencias, certificado, datosCertificado, inspeccionId, origenReporte } = consulta.data;
   // GAF-39: el PDF aprobado es inmutable; con fotos o firmas pendientes el API rechaza la aprobación (409).
   const conPendientes = evidencias.pendientes > 0;
-  const gestionaPdf = puedeGestionarPdf(rol);
+  const anulado = doc.estado === 'ANULADO';
+  const esInforme = doc.tipo === 'INFORME';
+  const gestionaPdf = !anulado && puedeGestionarPdf(rol);
   const revisa = puedeRevisarDocumento(rol);
   const observacion = ultimaObservacion(historial);
-  const mostrarContenido = revisa && inspeccionId !== null && pdf.estado !== 'GENERADO';
+  const mostrarContenido = !anulado && revisa && inspeccionId !== null && pdf.estado !== 'GENERADO';
   const mostrarPdf = (
     <PdfDocumentoSeccion
       id={id}
@@ -164,7 +187,7 @@ export function DocumentoDetailPage({
     setErrorMotivo(undefined);
   }
 
-  async function cambiarEstado(nuevoEstado: 'APROBADO' | 'OBSERVADO' | 'ENVIADO', mensaje: string, motivoTransicion?: string) {
+  async function cambiarEstado(nuevoEstado: EstadoDocumento, mensaje: string, motivoTransicion?: string) {
     setError(null);
     setErrorMotivo(undefined);
     setAviso(null);
@@ -187,11 +210,28 @@ export function DocumentoDetailPage({
     try {
       await reabrirDocumento.mutateAsync({ id, motivo: motivoReapertura });
       setAccion(null);
-      setAviso('Documento reabierto para modificar: el PDF anterior se conserva y la nueva aprobación emitirá otro.');
+      setAviso(esInforme
+        ? 'Documento reabierto para modificar: el PDF anterior se conserva y la nueva aprobación emitirá otro.'
+        : 'Documento reabierto. Ahora puede anularlo para crear uno nuevo.');
     } catch (e) {
       const deMotivo = e instanceof ErrorApi ? e.campos.motivo : undefined;
       if (deMotivo) setErrorMotivo(deMotivo);
       else setError(mensajeDeError(e));
+    }
+  }
+
+  async function crearUnoNuevo() {
+    setError(null);
+    setAviso(null);
+    try {
+      const nuevo = origenReporte ? await crearReporte.mutateAsync(origenReporte)
+        : datosCertificado ? await emitirCertificado.mutateAsync(datosCertificado.informeId) : null;
+      if (nuevo) {
+        setAviso(`Documento ${nuevo.codigo} creado.`);
+        onAbrirDocumento?.(nuevo.id);
+      }
+    } catch (e) {
+      setError(mensajeDeError(e));
     }
   }
 
@@ -228,12 +268,16 @@ export function DocumentoDetailPage({
   const enRevision = doc.estado === 'ENVIADO_A_REVISION';
   const enviable = revisa && puedeMarcarEnviado(doc.estado, pdf);
   const reabrible = puedeReabrirDocumento(rol, doc.estado, pdf);
+  const anulable = !esInforme && revisa && doc.estado === 'OBSERVADO';
+  const puedeCrearOtro = anulado && revisa && (origenReporte || datosCertificado);
   const bloqueoAprobacion = motivoAprobacionBloqueada(evidencias);
   const nota =
     doc.estado === 'BORRADOR' || doc.estado === 'CERRADO'
       ? 'El técnico todavía no lo ha enviado a revisión. Aparecerá para aprobar cuando lo envíe desde la app Android.'
       : doc.estado === 'OBSERVADO'
-        ? 'Se devolvió al técnico para que lo corrija. Volverá a Documentos en revisión cuando lo cierre de nuevo desde la app.'
+        ? esInforme
+          ? 'Se devolvió al técnico para que lo corrija. Volverá a Documentos en revisión cuando lo cierre de nuevo desde la app.'
+          : 'Puede anular este documento y crear uno nuevo con los datos de su origen.'
         : null;
 
   return (
@@ -253,7 +297,15 @@ export function DocumentoDetailPage({
               {accion === null ? (
                 <div className="documento-acciones__botones">
                   {/* Acciones adicionales (p. ej. emitir certificado): van antes de las del flujo de revisión. */}
-                  {accionesExtra}
+                  {!anulado && accionesExtra}
+                  {anulable ? (
+                    <Button variant="secondary" onClick={() => abrir('anular')}>Anular documento</Button>
+                  ) : null}
+                  {puedeCrearOtro ? (
+                    <Button variant="primary" onClick={() => void crearUnoNuevo()} disabled={crearReporte.isPending || emitirCertificado.isPending}>
+                      Crear uno nuevo
+                    </Button>
+                  ) : null}
                   {doc.tipo === 'INFORME' && puedeEmitirCertificado(rol, certificado) ? (
                     <EmitirCertificadoAccion
                       informeId={id}
@@ -328,14 +380,25 @@ export function DocumentoDetailPage({
               </div>
             ) : accion === 'observar' ? (
               <DialogoObservacion
+                textos={esInforme ? undefined : TEXTOS_OBSERVACION_SIN_INSPECCION}
                 enviando={transicionar.isPending}
                 errorMotivo={errorMotivo}
-                onConfirmar={(texto) => void cambiarEstado('OBSERVADO', 'Documento observado: se devolvió al técnico para que lo corrija.', texto)}
+                onConfirmar={(texto) => void cambiarEstado('OBSERVADO', esInforme
+                  ? 'Documento observado: se devolvió al técnico para que lo corrija.' : 'Documento observado.', texto)}
+                onVolver={() => abrir(null)}
+              />
+            ) : accion === 'anular' ? (
+              <DialogoObservacion
+                textos={TEXTOS_ANULACION}
+                minimo={1}
+                enviando={transicionar.isPending}
+                errorMotivo={errorMotivo}
+                onConfirmar={(texto) => void cambiarEstado('ANULADO', 'Documento anulado.', texto)}
                 onVolver={() => abrir(null)}
               />
             ) : accion === 'reabrir' ? (
               <DialogoObservacion
-                textos={TEXTOS_REAPERTURA}
+                textos={esInforme ? TEXTOS_REAPERTURA : { ...TEXTOS_REAPERTURA, ayuda: 'El documento vuelve a Observado para que pueda anularlo. El PDF actual se conserva en el historial.' }}
                 enviando={reabrirDocumento.isPending}
                 errorMotivo={errorMotivo}
                 onConfirmar={(texto) => void reabrir(texto)}
@@ -453,7 +516,7 @@ export function DocumentoDetailPage({
             {puedeGenerarPdf(doc.estado) ? mostrarPdf : null}
             <ContenidoInformeSeccion key={id} id={id} hoy={hoy} momento={momento} />
           </div>
-        ) : mostrarPdf}
+        ) : !anulado && mostrarPdf}
       </div>
     </div>
   );

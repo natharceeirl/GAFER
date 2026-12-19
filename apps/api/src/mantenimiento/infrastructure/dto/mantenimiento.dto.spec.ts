@@ -285,6 +285,23 @@ describe('ActualizarCatalogoTextoDto y AgregarItemCatalogoTextoDto', () => {
 });
 
 describe('ActualizarConfiguracionDto', () => {
+  it('rechaza claves ajenas al directorio de la licencia sanitaria', () => {
+    expect(rutasRechazadas(ActualizarConfiguracionDto, { parametros: { empresa: { resolucionSanitariaKey: 'insumos/ficha.pdf' } } }))
+      .toEqual(['parametros.empresa.resolucionSanitariaKey']);
+  });
+
+  it('valida los datos de la empresa y conserva parámetros adicionales', () => {
+    expect(validarDto(ActualizarConfiguracionDto, {
+      parametros: { empresa: { razonSocial: ' Empresa Demo ', ruc: '20123456789', logo: 'logo.png' }, diasVigencia: 30 },
+    })).toEqual({
+      parametros: { empresa: { razonSocial: 'Empresa Demo', ruc: '20123456789', logo: 'logo.png' }, diasVigencia: 30 },
+    });
+  });
+
+  it.each(['2012345678', '20123456789X', '2012345678X', 20123456789])('rechaza el RUC inválido %s', (ruc) => {
+    expect(rutasRechazadas(ActualizarConfiguracionDto, { parametros: { empresa: { ruc } } })).toEqual(['parametros.empresa.ruc']);
+  });
+
   it('acepta actualización de director y resolución', () => {
     expect(
       validarDto(ActualizarConfiguracionDto, {

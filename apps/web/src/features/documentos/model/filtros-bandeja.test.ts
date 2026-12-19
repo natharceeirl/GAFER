@@ -60,6 +60,7 @@ describe('contarPorEstado', () => {
       OBSERVADO: 1,
       APROBADO: 1,
       ENVIADO: 1,
+      ANULADO: 0,
     });
   });
 

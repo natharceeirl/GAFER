@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { Kysely, sql } from 'kysely';
+import { Kysely, sql, Transaction } from 'kysely';
 import { GaferDatabase } from '../../database/types';
 import { KYSELY_DATABASE } from '../../database/database.module';
 import {
@@ -141,12 +141,13 @@ export class AuditoriaService {
     payloadAnterior?: Record<string, unknown> | null;
     payloadNuevo?: Record<string, unknown> | null;
     detalles?: Record<string, unknown>;
-  }) {
+  }, transaccion?: Transaction<GaferDatabase>) {
     this.logger.log(
       `[auditoria:${params.modulo}] ${params.accion} sobre ${params.entidad}:${params.entidadId} por ${params.actorUsuario} (${params.actorRol})`,
     );
 
-    if (!this.db) {
+    const db = transaccion ?? this.db;
+    if (!db) {
       return null;
     }
 
@@ -157,7 +158,7 @@ export class AuditoriaService {
         ? sql<string>`(SELECT id FROM personal WHERE id = ${params.actorId}::uuid)`
         : null;
 
-    const row = await this.db
+    const row = await db
       .insertInto('auditoria_eventos')
       .values({
         actor_id: actorId,

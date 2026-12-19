@@ -4,6 +4,7 @@ import { CrearDocumentoUseCase } from './crear-documento.usecase';
 import { EmitirCertificadoUseCase } from './emitir-certificado.usecase';
 import { EmitirInformeInspeccionUseCase } from './emitir-informe-inspeccion.usecase';
 import { ObtenerDocumentoUseCase } from './obtener-documento.usecase';
+import { ReabrirDocumentoUseCase } from './reabrir-documento.usecase';
 import { SolicitarPdfDocumentoUseCase } from './solicitar-pdf-documento.usecase';
 import { TransicionarDocumentoUseCase } from './transicionar-documento.usecase';
 import { CertificadoOrigenMemory, CertificadoRepositoryMemory } from '../infrastructure/certificado.memory';
@@ -52,6 +53,7 @@ function montar() {
     certificados,
     emitirInforme: new EmitirInformeInspeccionUseCase(repo, crear, inspecciones, tx),
     transicionar: new TransicionarDocumentoUseCase(repo, tx),
+    reabrir: new ReabrirDocumentoUseCase(repo, tx),
     uc: new EmitirCertificadoUseCase(repo, crear, origen, certificados, tx, solicitarPdf, () => AHORA),
     obtener: new ObtenerDocumentoUseCase(repo, undefined, certificados, origen),
   };
@@ -136,6 +138,24 @@ describe('EmitirCertificadoUseCase', () => {
     const sinCertificado = await informeAprobado(m, 'insp-3');
     await expect(m.uc.ejecutar(sinCertificado.id, SUPERVISOR)).rejects.toThrow('no requiere certificado');
     expect(m.cola.trabajos).toEqual([]);
+  });
+
+  it('emite otro certificado del mismo informe tras reabrir y anular el anterior', async () => {
+    const m = montar();
+    const informe = await informeAprobado(m);
+    const anterior = await m.uc.ejecutar(informe.id, SUPERVISOR);
+    const guardado = (await m.repo.buscarPorId(anterior.documento.id))!;
+    guardado.marcarPdfFallido('Fallo de generación');
+    await m.repo.guardar(guardado);
+    await m.reabrir.ejecutar(guardado.id, { ...SUPERVISOR, rol: 'ADMINISTRADOR' }, 'Datos del servicio incorrectos');
+    await m.transicionar.ejecutar(guardado.id, 'ANULADO', SUPERVISOR, 'Datos incorrectos');
+
+    expect((await m.obtener.ejecutar(informe.id)).certificado?.emitible).toBe(true);
+    const reemplazo = await m.uc.ejecutar(informe.id, SUPERVISOR);
+    expect(reemplazo.documento.numeroCorrelativo).toBe(2);
+    expect(reemplazo.documento.id).not.toBe(guardado.id);
+    expect(await m.certificados.buscar(guardado.id)).toEqual(anterior.datos);
+    expect((await m.certificados.buscarPorInforme(informe.id))?.documentoId).toBe(reemplazo.documento.id);
   });
 
   it('404 si el informe no existe', async () => {

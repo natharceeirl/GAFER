@@ -8,12 +8,15 @@ import { KyselyUsuarioRepository } from './infrastructure/adapters/kysely-usuari
 import { USUARIO_REPOSITORY } from './domain/ports/usuario.repository';
 import { AuthGuard } from './infrastructure/guards/auth.guard';
 import { RolesGuard } from './infrastructure/guards/roles.guard';
+import { INTENTOS_LOGIN_REPOSITORY } from './domain/intentos-login';
+import { KyselyIntentosLoginRepository } from './infrastructure/adapters/kysely-intentos-login.repository';
 
 @Module({
   imports: [DatabaseModule],
   controllers: [AuthController],
   providers: [
     LoginUseCase,
+    { provide: INTENTOS_LOGIN_REPOSITORY, useClass: KyselyIntentosLoginRepository },
     TokenService,
     {
       provide: TOKEN_SERVICE,

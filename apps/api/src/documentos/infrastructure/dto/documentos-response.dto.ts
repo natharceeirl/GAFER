@@ -250,6 +250,12 @@ export class DocumentoDetalleResponseDto extends DocumentoResumenResponseDto {
   })
   datosCertificado?: Record<string, unknown> | null;
 
+  @ApiPropertyOptional({
+    description: 'Sede y visita de un reporte de roedores anulado, para crear otro del mismo período',
+    example: { proyectoId: 'b1111111-1111-4111-8111-111111111111', visitaId: 'e1111111-1111-4111-8111-111111111111', incluirAura: true },
+  })
+  origenReporte?: { proyectoId: string; visitaId?: string; incluirAura?: boolean };
+
   @ApiProperty({
     type: [EvidenciaDocumentoResponseDto],
     description: 'Fotos y firmas de la inspección del documento, en orden de captura (vacío si no sale de una inspección)',

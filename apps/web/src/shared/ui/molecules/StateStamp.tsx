@@ -8,6 +8,7 @@ const ETIQUETA_POR_ESTADO: Record<EstadoDocumento, string> = {
   OBSERVADO: 'Observado',
   APROBADO: 'Aprobado',
   ENVIADO: 'Enviado',
+  ANULADO: 'Anulado',
 };
 
 const CLASE_POR_ESTADO: Record<EstadoDocumento, string> = {
@@ -17,6 +18,7 @@ const CLASE_POR_ESTADO: Record<EstadoDocumento, string> = {
   OBSERVADO: 'state-stamp--observado',
   APROBADO: 'state-stamp--aprobado',
   ENVIADO: 'state-stamp--enviado',
+  ANULADO: 'state-stamp--cerrado',
 };
 
 interface StateStampProps {

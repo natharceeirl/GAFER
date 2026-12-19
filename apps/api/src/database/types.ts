@@ -232,6 +232,7 @@ export type TipoDocumentoDb = 'INFORME' | 'REPORTE' | 'CERTIFICADO';
 
 export interface DocumentosTable {
   id: string;
+  informe_certificado_id: Generated<string | null>;
   cliente_id: string;
   proyecto_id: string | null;
   inspeccion_id: string | null;
@@ -450,7 +451,15 @@ export interface PlanosImagenUbicacionesTable {
   updated_at: Generated<Date>;
 }
 
+export interface IntentosLoginTable {
+  usuario_hash: string;
+  fallos: Generated<number>;
+  bloqueado_hasta: Date | null;
+  ultimo_intento_en: Generated<Date>;
+}
+
 export interface GaferDatabase {
+  auth_intentos_login: IntentosLoginTable;
   visitas: VisitasTable;
   planos: PlanosTable;
   planos_imagenes: PlanosImagenesTable;

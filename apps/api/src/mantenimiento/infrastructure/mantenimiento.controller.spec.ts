@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
-import { CargoPersonal } from '@gafer/contracts';
+import { CargoPersonal, TAMANO_MAXIMO_PDF_MANTENIMIENTO } from '@gafer/contracts';
 import { TokenPayload } from '../../auth/domain/ports/token.service.port';
 import { MantenimientoController } from './mantenimiento.controller';
 import { RegistrarClienteUseCase } from '../application/registrar-cliente.usecase';
@@ -31,6 +31,7 @@ import { ServicioContratado } from '../domain/servicio-contratado';
 import { Insumo } from '../domain/insumo';
 import { Equipo } from '../domain/equipo';
 import { Personal } from '../domain/personal';
+import { ConfiguracionSistema } from '../domain/configuracion-sistema';
 
 function usuarioConCargo(cargo: CargoPersonal): TokenPayload {
   return { id: 'u-1', usuario: 'USUARIO', cargo, tokenVersion: 1 };
@@ -163,6 +164,7 @@ describe('MantenimientoController', () => {
       getBucketName: jest.fn().mockReturnValue('gafer-test-bucket'),
       generarPresignedUploadUrl: jest.fn().mockResolvedValue('https://s3.gafer.pe/upload?signed=1'),
       generarPresignedDownloadUrl: jest.fn().mockResolvedValue('https://s3.gafer.pe/download?signed=1'),
+      leerInicio: jest.fn(),
       subirBuffer: jest.fn(),
     } as any;
 
@@ -1229,6 +1231,46 @@ describe('MantenimientoController', () => {
       expect(patchRes.director?.firma).toBe('data:image/png;base64,abc');
     });
 
+    describe('PDF de la resolución sanitaria', () => {
+      const clave = 'empresa/resolucion-sanitaria/11111111-1111-4111-8111-111111111111.pdf';
+      const admin = usuarioConCargo('ADMINISTRADOR');
+      const parametros = { empresa: { resolucionSanitariaKey: clave } };
+
+      it('solo firma la subida de la licencia con el tipo application/pdf', async () => {
+        await expect(controller.generarUploadUrl({ key: clave, contentType: 'image/png' }, admin)).rejects.toThrow('debe ser un archivo PDF');
+        expect(mockStorageService.generarPresignedUploadUrl).not.toHaveBeenCalled();
+
+        await expect(controller.generarUploadUrl({ key: clave, contentType: 'application/pdf' }, admin)).resolves.toMatchObject({ key: clave, uploadUrl: expect.any(String) });
+        expect(mockStorageService.generarPresignedUploadUrl).toHaveBeenCalledWith(clave, 'application/pdf');
+      });
+
+      it.each([
+        { archivo: null, error: 'antes de guardar' },
+        { archivo: { tamanoBytes: 12, inicio: Buffer.from('PNG!!') }, error: 'debe ser un archivo PDF' },
+        { archivo: { tamanoBytes: TAMANO_MAXIMO_PDF_MANTENIMIENTO + 1, inicio: Buffer.from('%PDF-') }, error: 'no puede superar 10 MB' },
+      ])('rechaza una licencia que no se puede asociar ($error)', async ({ archivo, error }) => {
+        mockStorageService.leerInicio.mockResolvedValue(archivo);
+        await expect(controller.actualizarConfiguracion({ parametros }, admin)).rejects.toThrow(error);
+        expect(mockActualizarConfiguracionUseCase.execute).not.toHaveBeenCalled();
+      });
+
+      it('comprueba el archivo antes de guardar la clave y permite quitarla sin consultar el almacenamiento', async () => {
+        const config = new ConfiguracionSistema();
+        mockStorageService.leerInicio.mockResolvedValue({ tamanoBytes: TAMANO_MAXIMO_PDF_MANTENIMIENTO, inicio: Buffer.from('%PDF-') });
+        mockActualizarConfiguracionUseCase.execute.mockResolvedValue(config);
+
+        await controller.actualizarConfiguracion({ parametros }, admin);
+        await controller.actualizarConfiguracion({ parametros: { empresa: { resolucionSanitariaKey: null } } }, admin);
+
+        expect(mockStorageService.leerInicio).toHaveBeenCalledTimes(1);
+        expect(mockStorageService.leerInicio).toHaveBeenCalledWith(clave, 5);
+        expect(mockActualizarConfiguracionUseCase.execute).toHaveBeenNthCalledWith(1, expect.objectContaining({ parametros }));
+        expect(mockActualizarConfiguracionUseCase.execute).toHaveBeenNthCalledWith(2, expect.objectContaining({
+          parametros: { empresa: { resolucionSanitariaKey: null } },
+        }));
+      });
+    });
+
     it('debe consultar la bitácora de auditoría', async () => {
       mockConsultarAuditoriaUseCase.execute.mockResolvedValue({
         items: [
@@ -1340,16 +1382,40 @@ describe('MantenimientoController', () => {
       expect([evento.payloadAnterior.estadoOperativo, evento.payloadNuevo.estadoOperativo]).toEqual(['OPERATIVO', 'MANTENIMIENTO']);
     });
 
-    it('editar personal deja ACTUALIZAR_PERSONAL', async () => {
+    it('editar personal registra ACTUALIZAR_PERSONAL en la transacción', async () => {
       const datos = { id: 'p-1', dni: '45892312', nombres: 'Juan', apellidos: 'Perez', cargo: 'TECNICO_OPERADOR' as const, telefono: '958123456' };
       mockPersonalRepo.buscarPorId.mockResolvedValue(new Personal(datos));
-      mockActualizarPersonalUseCase.execute.mockResolvedValue(new Personal({ ...datos, cargo: 'SUPERVISOR' }));
+      const trx = {};
+      mockActualizarPersonalUseCase.execute.mockImplementation(async (_command, auditar) => {
+        const nuevo = new Personal({ ...datos, cargo: 'SUPERVISOR' });
+        await auditar(nuevo, trx);
+        return nuevo;
+      });
 
       await controller.actualizarPersonal('p-1', { cargo: 'SUPERVISOR' }, admin);
 
-      const evento = mockAuditoria.registrarEvento.mock.calls[0][0];
+      const [evento, transaccion] = mockAuditoria.registrarEvento.mock.calls[0];
       expect(evento).toEqual(expect.objectContaining({ accion: 'ACTUALIZAR_PERSONAL', entidad: 'personal', entidadId: 'p-1' }));
       expect([evento.payloadAnterior.cargo, evento.payloadNuevo.cargo]).toEqual(['TECNICO_OPERADOR', 'SUPERVISOR']);
+      expect(transaccion).toBe(trx);
+    });
+
+    it('reactivar personal propaga el fallo de auditoría dentro de la transacción', async () => {
+      const personal = new Personal({
+        id: 'p-1', dni: '45892312', nombres: 'Juan', apellidos: 'Perez', cargo: 'SUPERVISOR', telefono: '958123456',
+      });
+      const trx = {};
+      mockActivarPersonalUseCase.execute.mockImplementation(async (_id, auditar) => {
+        await auditar(personal, trx);
+        return personal;
+      });
+      mockAuditoria.registrarEvento.mockRejectedValueOnce(new Error('Falló la auditoría'));
+
+      await expect(controller.activarPersonal('p-1', admin)).rejects.toThrow('Falló la auditoría');
+      expect(mockAuditoria.registrarEvento).toHaveBeenCalledWith(
+        expect.objectContaining({ accion: 'ACTIVAR_PERSONAL', detalles: { intentosLoginReiniciados: true } }),
+        trx,
+      );
     });
 
     it('si el caso de uso falla no se audita nada', async () => {

@@ -45,7 +45,7 @@ describe('DocumentoSchema (contrato original)', () => {
     });
     expect(ok.success).toBe(true);
   });
-  it('los seis estados del flujo siguen vigentes', () => expect(EstadoDocumentoSchema.options).toHaveLength(6));
+  it('los seis estados del flujo siguen vigentes y se suma ANULADO', () => expect(EstadoDocumentoSchema.options).toHaveLength(7));
 });
 
 const resumen = {

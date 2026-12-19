@@ -1,12 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DatosConfiguracion } from '../model/configuracion-mapper';
 import { actualizarConfiguracion, obtenerConfiguracion } from './configuracion-api';
 
 export const configuracionKeys = {
   sistema: ['mantenimiento', 'configuracion'] as const,
 };
 
-/** Configuración del sistema (Director Técnico y resolución sanitaria); la leen Administrador y Supervisor. */
+/** Configuración del sistema compartida por las secciones de mantenimiento. */
 export function useConfiguracionSistema(habilitado = true) {
   return useQuery({ queryKey: configuracionKeys.sistema, queryFn: obtenerConfiguracion, enabled: habilitado });
 }
@@ -15,7 +14,7 @@ export function useConfiguracionSistema(habilitado = true) {
 export function useActualizarConfiguracion() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (datos: DatosConfiguracion) => actualizarConfiguracion(datos),
+    mutationFn: actualizarConfiguracion,
     onSuccess: (guardada) => queryClient.setQueryData(configuracionKeys.sistema, guardada),
   });
 }

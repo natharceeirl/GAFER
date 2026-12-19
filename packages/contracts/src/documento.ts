@@ -8,6 +8,7 @@ export const EstadoDocumentoSchema = z.enum([
   'OBSERVADO',
   'APROBADO',
   'ENVIADO',
+  'ANULADO',
 ]);
 export type EstadoDocumento = z.infer<typeof EstadoDocumentoSchema>;
 
@@ -29,9 +30,12 @@ export const TransicionDocumentoSchema = z
       .trim()
       .max(MOTIVO_TRANSICION_MAXIMO, `El motivo no puede superar ${MOTIVO_TRANSICION_MAXIMO} caracteres`)
       .optional()
-      .describe(`Motivo de la transición; obligatorio al observar (mínimo ${MOTIVO_OBSERVACION_MINIMO} caracteres)`),
+      .describe(`Motivo de la transición; obligatorio al observar (mínimo ${MOTIVO_OBSERVACION_MINIMO} caracteres) o anular`),
   })
   .superRefine((transicion, ctx) => {
+    if (transicion.nuevoEstado === 'ANULADO' && !transicion.motivo) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['motivo'], message: 'El motivo es obligatorio para anular el documento' });
+    }
     if (transicion.nuevoEstado !== 'OBSERVADO') return;
     if ((transicion.motivo ?? '').length < MOTIVO_OBSERVACION_MINIMO) {
       ctx.addIssue({

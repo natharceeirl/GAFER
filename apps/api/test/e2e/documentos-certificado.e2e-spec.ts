@@ -157,6 +157,36 @@ describe('Certificado de saneamiento (POST /documentos/:id/certificado)', () => 
     expect(rows).toEqual([{ ultimo_numero: 1 }]);
   });
 
+  it('anula un certificado reabierto y admite una sola emisión nueva para el informe', async () => {
+    const { informeId } = await informeAprobado();
+    const { body: primero } = await emitir(informeId);
+    const ruta = `/documentos/${primero.id}`;
+    const motivo = 'El documento tiene datos incorrectos';
+    const anular = (sesion = supervisor, texto?: string) => http.post(`${ruta}/transicion`, { nuevoEstado: 'ANULADO', motivo: texto }, sesion);
+    expect((await anular(supervisor, motivo)).status).toBe(409);
+    await t.db.query("UPDATE documentos SET pdf_estado = 'ERROR' WHERE id = $1", [primero.id]);
+    const admin = await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'ADM.CERT');
+    expect((await http.post(`${ruta}/reabrir`, { motivo }, admin)).status).toBe(201);
+    expect((await anular(tecnico, motivo)).status).toBe(403);
+    expect((await anular()).status).toBe(400);
+    expect((await anular(supervisor, motivo)).status).toBe(201);
+
+    const detalle = (await http.get(ruta, supervisor)).body;
+    expect(detalle.estado).toBe('ANULADO');
+    expect(detalle.transiciones.at(-1)).toMatchObject({ estadoAnterior: 'OBSERVADO', estadoNuevo: 'ANULADO', motivo });
+    const auditoria = await t.db.query(
+      "SELECT payload_anterior, payload_nuevo, detalles FROM auditoria_eventos WHERE entidad_id = $1 AND accion = 'TRANSICION'",
+      [primero.id],
+    );
+    expect(auditoria.rows).toContainEqual({ payload_anterior: { estado: 'OBSERVADO' }, payload_nuevo: { estado: 'ANULADO' }, detalles: { motivo } });
+    const emisiones = await Promise.all([emitir(informeId), emitir(informeId)]);
+    expect(emisiones.map((r) => r.status).sort()).toEqual([201, 409]);
+    const nuevo = emisiones.find((r) => r.status === 201)!.body;
+    expect(nuevo).toMatchObject({ informeId, numeroCorrelativo: 2 });
+    expect(nuevo.id).not.toBe(primero.id);
+    expect((await http.get(`/documentos/${informeId}`, supervisor)).body.certificado.emitido.id).toBe(nuevo.id);
+  });
+
   it('409 si el informe aún está en revisión o si su servicio no requiere certificado', async () => {
     const { informeId } = await informeDeInspeccion();
     const enRevision = await emitir(informeId);
@@ -190,7 +220,7 @@ describe('Certificado de saneamiento (POST /documentos/:id/certificado)', () => 
          SELECT $1, informe_id, inspeccion_id, servicio_id, fecha_servicio, vigencia_dias, vigente_hasta, datos FROM certificados_saneamiento WHERE documento_id = $2`,
         [informeId, cert.id],
       ),
-    ).rejects.toMatchObject({ code: '23505', constraint: 'uq_certificados_saneamiento_informe' });
+    ).rejects.toMatchObject({ code: '23505', constraint: 'uq_documentos_certificado_informe_no_anulado' });
   });
 
   it('los datos del PDF: el certificado lleva sus datos congelados y la resolución sanitaria; el informe, su certificado', async () => {

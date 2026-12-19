@@ -138,6 +138,26 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
     expect(auditoria.rows).toEqual([expect.objectContaining({ accion: 'CREAR', payload_nuevo: expect.objectContaining({ tipo: 'REPORTE', visitaId: visitas[3] }) })]);
   });
 
+  it('anula un reporte observado, mantiene su visita y crea otro correlativo para el mismo período', async () => {
+    const { visitas } = await mapaConVisitas();
+    const origen = { proyectoId, visitaId: visitas[2], incluirAura: false };
+    const { body: anterior } = await generar(origen);
+    const ruta = `/documentos/${anterior.id}`;
+    const motivo = 'Se corrigió el registro de la visita';
+    const sesion = gestion.SUPERVISOR;
+    expect((await http.post(`${ruta}/transicion`, { nuevoEstado: 'OBSERVADO', motivo }, sesion)).status).toBe(201);
+    expect((await http.post(`${ruta}/transicion`, { nuevoEstado: 'ANULADO', motivo }, sesion)).status).toBe(201);
+
+    const detalle = (await http.get(ruta, sesion)).body;
+    expect(detalle).toMatchObject({ estado: 'ANULADO', origenReporte: origen });
+    const bandeja = await http.get('/documentos?estado=ANULADO', sesion);
+    expect(bandeja.body).toEqual([expect.objectContaining({ id: anterior.id })]);
+    const nuevo = await generar(detalle.origenReporte);
+    expect(nuevo.status).toBe(201);
+    expect(nuevo.body).toMatchObject({ numeroCorrelativo: 2, visitaId: visitas[2], estado: 'ENVIADO_A_REVISION' });
+    expect(nuevo.body.id).not.toBe(anterior.id);
+  });
+
   it('GAF-102: congela la leyenda de tipos y estados, con o sin aura según se pida', async () => {
     const { visitas } = await mapaConVisitas();
     const conAura = await generar({ proyectoId, visitaId: visitas[3] });

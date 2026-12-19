@@ -1,16 +1,32 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely } from 'kysely';
+import { reiniciarIntentosLogin } from '../../../auth/infrastructure/adapters/kysely-intentos-login.repository';
 import { GaferDatabase } from '../../../database/types';
 import { Personal, CargoPersonal } from '../../domain/personal';
 import { EstadoGeneral } from '../../domain/cliente';
-import { PersonalRepository } from '../../domain/ports/personal.repository';
+import { AuditarDesbloqueoPersonal, PersonalRepository } from '../../domain/ports/personal.repository';
 
 @Injectable()
 export class KyselyPersonalRepository implements PersonalRepository {
   constructor(private readonly db: Kysely<GaferDatabase>) {}
 
-  async guardar(personal: Personal): Promise<void> {
-    await this.db
+  async guardar(personal: Personal, auditarDesbloqueo?: AuditarDesbloqueoPersonal): Promise<void> {
+    if (!auditarDesbloqueo) return this.guardarPersonal(this.db, personal);
+
+    await this.db.transaction().execute(async (trx) => {
+      const anterior = await trx.selectFrom('personal')
+        .select('usuario')
+        .where('id', '=', personal.id)
+        .forUpdate()
+        .executeTakeFirst();
+      await this.guardarPersonal(trx, personal);
+      await reiniciarIntentosLogin(trx, anterior?.usuario, personal.usuario);
+      await auditarDesbloqueo(personal, trx);
+    });
+  }
+
+  private async guardarPersonal(db: Kysely<GaferDatabase>, personal: Personal): Promise<void> {
+    await db
       .insertInto('personal')
       .values({
         id: personal.id,

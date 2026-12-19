@@ -146,7 +146,7 @@ describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final de
     expect(avisos).toHaveBeenCalledWith(expect.stringContaining('a/msds.pdf'));
   });
 
-  it('sin inspección vinculada no adjunta anexos y el índice lo dice', async () => {
+  it('sin inspección ni archivos configurados no adjunta anexos de insumos', async () => {
     const lector = new LectorMemoria({});
     const d = datos({ conInspeccion: false, insumos: [] });
     const base = await paginasDelInforme(d);
@@ -157,6 +157,30 @@ describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final de
     expect(textos[base]).toContain('ÍNDICE DE ANEXOS');
     expect(textos[base]).toContain('no está vinculado a una inspección');
     expect(lector.pedidos).toEqual([]);
+  });
+
+  it('adjunta el PDF de la resolución de licencia aunque el informe no tenga inspección', async () => {
+    const clave = 'empresa/licencia.pdf';
+    const lector = new LectorMemoria({ [clave]: await pdfDePrueba('PDF ORIGINAL DE LA LICENCIA') });
+    const d = datos({ conInspeccion: false, insumos: [], resolucionSanitariaKey: clave });
+    const base = await paginasDelInforme(d);
+
+    const textos = await paginas(await new InformeConAnexosRenderer(informe, lector).renderizar(d));
+
+    expect(textos).toHaveLength(base + 2);
+    expect(textos[base]).toContain('Resolución de licencia: Adjunto (1 pág.)');
+    expect(textos[base + 1].trim()).toBe('PDF ORIGINAL DE LA LICENCIA');
+  });
+
+  it('marca como no disponible la resolución cuyo archivo no se encuentra', async () => {
+    const lector = new LectorMemoria({});
+    const d = datos({ conInspeccion: false, insumos: [], resolucionSanitariaKey: 'empresa/licencia.pdf' });
+    const base = await paginasDelInforme(d);
+
+    const textos = await paginas(await new InformeConAnexosRenderer(informe, lector).renderizar(d));
+
+    expect(textos).toHaveLength(base + 1);
+    expect(textos[base]).toContain('Resolución de licencia: No disponible');
   });
 
   it('los anexos que superan el tope total se omiten con una marca visible; los que caben se adjuntan', async () => {

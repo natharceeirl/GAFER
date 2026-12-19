@@ -9,6 +9,13 @@ import { AuthGuard } from './infrastructure/guards/auth.guard';
 import { RolesGuard } from './infrastructure/guards/roles.guard';
 import { ROLES_KEY } from './infrastructure/decorators/roles.decorator';
 import { IS_PUBLIC_KEY } from './infrastructure/decorators/public.decorator';
+import {
+  hashUsuarioLogin,
+  IntentosLogin,
+  IntentosLoginRepository,
+  registrarResultadoLogin,
+} from './domain/intentos-login';
+import { AuditoriaService } from '../shared/auditoria/auditoria.service';
 
 const CLAVE_ADMIN = 'clave-admin-de-prueba';
 const CLAVE_SUPERVISOR = 'clave-supervisor-de-prueba';
@@ -26,9 +33,30 @@ class UsuarioRepositoryEnMemoria implements UsuarioRepository {
   }
 }
 
+class IntentosLoginEnMemoria implements IntentosLoginRepository {
+  private readonly estados = new Map<string, IntentosLogin>();
+
+  async buscarBloqueo(usuario: string): Promise<Date | null> {
+    return this.estados.get(hashUsuarioLogin(usuario))?.bloqueado_hasta ?? null;
+  }
+
+  async registrarIntento(usuario: string, claveValida: boolean) {
+    const hash = hashUsuarioLogin(usuario);
+    const anterior = this.estados.get(hash) ?? { fallos: 0, bloqueado_hasta: null };
+    const nuevo = registrarResultadoLogin(anterior, claveValida, Date.now());
+    this.estados.set(hash, nuevo);
+    return {
+      bloqueadoHasta: nuevo.bloqueado_hasta,
+      bloqueoNuevo: nuevo !== anterior && nuevo.bloqueado_hasta !== null,
+    };
+  }
+}
+
 describe('Autenticación y Roles (GAF-8 / Spec §12 y Decisión C10)', () => {
   let tokenService: TokenService;
+  let usuarioRepo: UsuarioRepository;
   let loginUseCase: LoginUseCase;
+  const auditoria = { registrarEvento: jest.fn() };
 
   beforeAll(async () => {
     const usuarios = [
@@ -39,7 +67,17 @@ describe('Autenticación y Roles (GAF-8 / Spec §12 y Decisión C10)', () => {
       new Usuario('u-inactivo', '10000005', 'Ines', 'Inactiva', 'SUPERVISOR', '958000005', 'I.INACTIVA', await generarHashClave(CLAVE_SUPERVISOR), 'INACTIVO'),
     ];
     tokenService = new TokenService();
-    loginUseCase = new LoginUseCase(new UsuarioRepositoryEnMemoria(usuarios), tokenService);
+    usuarioRepo = new UsuarioRepositoryEnMemoria(usuarios);
+  });
+
+  beforeEach(() => {
+    auditoria.registrarEvento.mockClear();
+    loginUseCase = new LoginUseCase(
+      usuarioRepo,
+      tokenService,
+      new IntentosLoginEnMemoria(),
+      auditoria as unknown as AuditoriaService,
+    );
   });
 
   describe('1. Entidad Usuario y Verificación de Clave', () => {
@@ -155,6 +193,86 @@ describe('Autenticación y Roles (GAF-8 / Spec §12 y Decisión C10)', () => {
 
       process.env.JWT_SECRET = 'otro-secreto-distinto-para-pruebas-0123456789';
       expect(() => new TokenService().verificarToken(token)).toThrow(UnauthorizedException);
+    });
+  });
+
+  describe('Bloqueo de inicio de sesión', () => {
+    // Cada caso deriva varias claves (scrypt): con el equipo cargado supera los 5 s por defecto.
+    jest.setTimeout(20_000);
+    const momento = new Date('2026-01-01T00:00:00Z').getTime();
+    const mensaje429 = 'Demasiados intentos fallidos. Vuelva a intentar en 15 minutos.';
+    const login = (usuario = 'r.admin', clave = 'clave incorrecta', cliente: 'web' | 'mobile' = 'web') =>
+      loginUseCase.ejecutar({ usuario, clave, cliente });
+
+    async function cuatroFallos(usuario: string) {
+      for (let i = 0; i < 4; i += 1) {
+        await expect(login(usuario)).rejects.toMatchObject({ status: 401, message: 'Credenciales inválidas' });
+      }
+    }
+
+    beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(momento));
+    afterEach(() => jest.restoreAllMocks());
+
+    it('bloquea al quinto fallo e impide entrar con la clave correcta desde ambos clientes', async () => {
+      await cuatroFallos('r.admin');
+      await expect(login(' R.ADMIN ', 'incorrecta', 'mobile')).rejects.toMatchObject({ status: 429, message: mensaje429 });
+      await expect(login('r.admin', CLAVE_ADMIN)).rejects.toMatchObject({ status: 429, message: mensaje429 });
+      await expect(login('R.ADMIN', CLAVE_ADMIN, 'mobile')).rejects.toMatchObject({ status: 429, message: mensaje429 });
+      expect(auditoria.registrarEvento).toHaveBeenCalledTimes(1);
+      expect(auditoria.registrarEvento).toHaveBeenCalledWith(expect.objectContaining({
+        accion: 'BLOQUEAR_LOGIN',
+        actorUsuario: 'ANÓNIMO',
+        entidadId: 'u-admin',
+      }));
+    });
+
+    it('muestra el minuto restante y permite entrar al vencer el plazo original', async () => {
+      await cuatroFallos('r.admin');
+      await expect(login()).rejects.toMatchObject({ status: 429 });
+
+      jest.mocked(Date.now).mockReturnValue(momento + 15 * 60_000 - 1);
+      await expect(login()).rejects.toMatchObject({ status: 429, message: /en 1 minuto\.$/ });
+
+      jest.mocked(Date.now).mockReturnValue(momento + 15 * 60_000);
+      await expect(login('r.admin', CLAVE_ADMIN)).resolves.toHaveProperty('token');
+    });
+
+    it('un ingreso correcto reinicia la cuenta de fallos consecutivos', async () => {
+      await cuatroFallos('r.admin');
+      await expect(login('r.admin', CLAVE_ADMIN)).resolves.toHaveProperty('token');
+      await cuatroFallos('r.admin');
+      await expect(login()).rejects.toMatchObject({ status: 429, message: mensaje429 });
+    });
+
+    it.each([
+      { usuario: 'i.inactiva', clave: CLAVE_SUPERVISOR, mensaje: 'El usuario se encuentra inactivo' },
+      { usuario: 't.tecnico', clave: CLAVE_TECNICO, mensaje: /solo tiene acceso a la aplicación móvil/ },
+    ])('conserva los fallos si la clave de $usuario es correcta pero el acceso se deniega', async ({
+      usuario,
+      clave,
+      mensaje,
+    }) => {
+      await cuatroFallos(usuario);
+      await expect(login(usuario, clave)).rejects.toMatchObject({
+        status: 403,
+        message: typeof mensaje === 'string' ? mensaje : expect.stringMatching(mensaje),
+      });
+      await expect(login(usuario)).rejects.toMatchObject({ status: 429, message: mensaje429 });
+    });
+
+    it('conserva los fallos si no se pudo emitir el token', async () => {
+      await cuatroFallos('r.admin');
+      jest.spyOn(tokenService, 'generarToken').mockImplementationOnce(() => {
+        throw new Error('Falló la emisión');
+      });
+      await expect(login('r.admin', CLAVE_ADMIN)).rejects.toThrow('Falló la emisión');
+      await expect(login()).rejects.toMatchObject({ status: 429, message: mensaje429 });
+    });
+
+    it('da el mismo mensaje a un nombre de usuario inexistente', async () => {
+      await cuatroFallos('desconocido');
+      await expect(login(' DESCONOCIDO ')).rejects.toMatchObject({ status: 429, message: mensaje429 });
+      await expect(login('desconocido', CLAVE_ADMIN)).rejects.toMatchObject({ status: 429, message: mensaje429 });
     });
   });
 
