@@ -4,6 +4,7 @@ import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import type { Rol } from '../../auth/model/roles';
 import { CatalogosTextoSeccion } from './CatalogosTextoSeccion';
 import { ConfiguracionSeccion } from './ConfiguracionSeccion';
+import { EmpresaSeccion } from './EmpresaSeccion';
 import { EquipoFormulario } from './EquipoFormulario';
 import { EquiposSeccion } from './EquiposSeccion';
 import { InsumoFormulario } from './InsumoFormulario';
@@ -17,6 +18,7 @@ const SECCIONES = {
   equipos: 'Equipos',
   personal: 'Personal',
   configuracion: 'Configuración',
+  empresa: 'Datos de la empresa',
   catalogos: 'Catálogos de texto',
 } as const;
 
@@ -28,7 +30,7 @@ type SeccionId = keyof typeof SECCIONES;
  * El orden es el de la navegación: cada rol abre en su primera sección.
  */
 const SECCIONES_POR_ROL: Record<Rol, SeccionId[]> = {
-  ADMINISTRADOR: ['insumos', 'equipos', 'personal', 'configuracion', 'catalogos'],
+  ADMINISTRADOR: ['insumos', 'equipos', 'personal', 'configuracion', 'empresa', 'catalogos'],
   SUPERVISOR: ['catalogos', 'configuracion'],
 };
 
@@ -95,6 +97,7 @@ export function MantenimientoPage({ rol }: MantenimientoPageProps) {
           {seccion === 'equipos' && <EquiposSeccion onNuevo={() => setFormulario({ tipo: 'equipo' })} onEditar={(equipo) => setFormulario({ tipo: 'equipo', equipo })} />}
           {seccion === 'personal' && <PersonalSeccion onNuevo={() => setFormulario({ tipo: 'persona' })} onEditar={(persona) => setFormulario({ tipo: 'persona', persona })} />}
           {seccion === 'configuracion' && <ConfiguracionSeccion soloLectura={rol !== 'ADMINISTRADOR'} />}
+          {seccion === 'empresa' && rol === 'ADMINISTRADOR' && <EmpresaSeccion />}
           {seccion === 'catalogos' && <CatalogosTextoSeccion />}
         </div>
       </div>

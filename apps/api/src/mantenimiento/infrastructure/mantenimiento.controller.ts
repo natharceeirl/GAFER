@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -14,6 +15,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { PREFIJO_RESOLUCION_SANITARIA_PDF, TAMANO_MAXIMO_PDF_MANTENIMIENTO } from '@gafer/contracts';
 import { AuditoriaService } from '../../shared/auditoria/auditoria.service';
 import type { Transaction } from 'kysely';
 import type { GaferDatabase } from '../../database/types';
@@ -119,6 +121,7 @@ import {
   AgregarItemCatalogoTextoDto,
   ActualizarConfiguracionDto,
   ConsultaAuditoriaDto,
+  esClaveResolucionSanitaria,
 } from './dto/mantenimiento.dto';
 import { PaginacionQueryDto } from '../../shared/infrastructure/dto/paginacion.dto';
 import { fechaHoyLima } from '../../shared/fecha-hoy';
@@ -1071,6 +1074,10 @@ export class MantenimientoController {
   ): Promise<UploadUrlResponseDto> {
     // El técnico solo sube fotos y firmas de inspecciones abiertas donde participa; la clave libre es del administrador.
     await this.autorizarEvidencia.paraSubir(dto.key, usuario);
+    if (dto.key.startsWith(PREFIJO_RESOLUCION_SANITARIA_PDF) &&
+        (!esClaveResolucionSanitaria(dto.key) || dto.contentType !== 'application/pdf')) {
+      throw new BadRequestException('La resolución sanitaria debe ser un archivo PDF');
+    }
     const uploadUrl = await this.storageService.generarPresignedUploadUrl(
       dto.key,
       dto.contentType,
@@ -1228,6 +1235,18 @@ export class MantenimientoController {
     @UsuarioActual() usuario: TokenPayload,
   ): Promise<ConfiguracionSistemaResponseDto> {
     const actor = this.resolverActor(usuario);
+    const clave = dto.parametros?.empresa?.resolucionSanitariaKey;
+    if (clave) {
+      const firmaPdf = Buffer.from('%PDF-');
+      const archivo = await this.storageService.leerInicio(clave, firmaPdf.length);
+      if (!archivo) throw new BadRequestException('Suba el PDF de la resolución sanitaria antes de guardar');
+      if (archivo.tamanoBytes > TAMANO_MAXIMO_PDF_MANTENIMIENTO) {
+        throw new BadRequestException('El PDF de la resolución sanitaria no puede superar 10 MB');
+      }
+      if (!firmaPdf.equals(archivo.inicio)) {
+        throw new BadRequestException('La resolución sanitaria debe ser un archivo PDF');
+      }
+    }
     const config = await this.actualizarConfiguracionUseCase.execute({
       director: dto.director,
       resolucionSanitaria: dto.resolucionSanitaria,

@@ -640,7 +640,7 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
       return {
         borrador: state.borrador?.servicioId === actual.servicioId ? (restantes[0] ?? null) : state.borrador,
         borradores: restantes,
-        colaEnvioPendiente: cierrePendiente,
+        colaEnvioPendiente: cierrePendiente || state.colaEnvioPendiente,
         errorPersistencia: null,
       };
     });

@@ -1115,6 +1115,29 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
     });
 
     describe('Configuración Global y Auditoría', () => {
+      it('permite al Administrador actualizar la empresa, conserva otras claves y audita el cambio', async () => {
+        const { ActualizarConfiguracionUseCase } = await import('./actualizar-configuracion.usecase');
+        const { ConfiguracionSistema } = await import('../domain/configuracion-sistema');
+        const anteriores = { empresa: { razonSocial: 'Empresa anterior', logo: 'logo.png' }, versionPlantilla: '2.0' };
+        const config = new ConfiguracionSistema('global', null, null, null, '0023-2024-DESA/MINSA', anteriores);
+        const repo = { obtener: jest.fn().mockResolvedValue(config), guardar: jest.fn() };
+        const useCase = new ActualizarConfiguracionUseCase(repo, mockAuditoriaService);
+        const parametros = { empresa: { razonSocial: 'Empresa Demo', ruc: '20123456789' } };
+
+        await expect(useCase.execute({ parametros, actorUsuario: 'SUPER', actorRol: 'SUPERVISOR' })).rejects.toThrow('Solo ADMINISTRADOR');
+        expect(repo.guardar).not.toHaveBeenCalled();
+        expect(mockAuditoriaService.registrarEvento).not.toHaveBeenCalled();
+
+        await useCase.execute({ parametros, actorUsuario: 'ADMIN', actorRol: 'ADMINISTRADOR' });
+        const esperados = { empresa: { ...parametros.empresa, logo: 'logo.png' }, versionPlantilla: '2.0' };
+        expect(repo.guardar).toHaveBeenCalledWith(expect.objectContaining({ parametros: esperados }));
+        expect(mockAuditoriaService.registrarEvento).toHaveBeenCalledWith(expect.objectContaining({
+          accion: 'ACTUALIZAR_CONFIGURACION_SISTEMA',
+          payloadAnterior: expect.objectContaining({ parametros: anteriores }),
+          payloadNuevo: expect.objectContaining({ parametros: esperados }),
+        }));
+      });
+
       it('actualizar-configuracion actualiza Director Técnico y registra auditoría solo si es ADMINISTRADOR', async () => {
         const { ActualizarConfiguracionUseCase } = await import('./actualizar-configuracion.usecase');
         const { ConfiguracionSistema } = await import('../domain/configuracion-sistema');

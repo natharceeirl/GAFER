@@ -42,6 +42,12 @@ export class ConfiguracionSistema {
   }
 
   actualizarParametros(parametros: Record<string, unknown>): void {
+    const anterior = this.parametros.empresa;
+    const nueva = parametros.empresa;
     this.parametros = { ...this.parametros, ...parametros };
+    if (anterior && typeof anterior === 'object' && !Array.isArray(anterior) &&
+        nueva && typeof nueva === 'object' && !Array.isArray(nueva)) {
+      this.parametros.empresa = { ...anterior, ...nueva };
+    }
   }
 }

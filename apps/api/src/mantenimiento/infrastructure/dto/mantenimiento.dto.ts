@@ -18,10 +18,13 @@ import {
   PersonalRegistroSchema,
   ProyectoActualizacionSchema,
   ProyectoRegistroSchema,
+  PREFIJO_RESOLUCION_SANITARIA_PDF,
+  RucSchema,
   CambioEstadoTrabajoSchema,
   ServicioContratadoActualizacionSchema,
   ServicioContratadoRegistroSchema,
 } from '@gafer/contracts';
+import { z } from 'zod';
 import { createZodDtoDocumentado } from '../../../shared/infrastructure/dto/zod-dto-documentado';
 
 export class CrearClienteDto extends createZodDtoDocumentado(ClienteRegistroSchema, {
@@ -221,14 +224,33 @@ export class AgregarItemCatalogoTextoDto extends createZodDtoDocumentado(Agregar
   item: 'ROEDOR DE TECHO (Rattus rattus)',
 }) {}
 
-export class ActualizarConfiguracionDto extends createZodDtoDocumentado(ConfiguracionSistemaActualizacionSchema, {
+const ActualizarConfiguracionSchema = ConfiguracionSistemaActualizacionSchema.extend({
+  parametros: z.object({
+    empresa: z.object({
+      razonSocial: z.string().trim().min(1, 'Ingrese la razón social').optional(),
+      ruc: RucSchema.optional(),
+      direccion: z.string().trim().optional(),
+      telefono: z.string().trim().optional(),
+      resolucionSanitariaKey: z.string().refine(esClaveResolucionSanitaria, {
+        message: 'La clave debe ser de un PDF de resolución sanitaria',
+      }).nullable().optional(),
+    }).passthrough().nullable().optional(),
+  }).passthrough().optional().describe('Parámetros globales del sistema, incluidos los datos de la empresa para PDF'),
+});
+
+export function esClaveResolucionSanitaria(clave: string): boolean {
+  return clave.startsWith(PREFIJO_RESOLUCION_SANITARIA_PDF) &&
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.pdf$/i.test(clave.slice(PREFIJO_RESOLUCION_SANITARIA_PDF.length));
+}
+
+export class ActualizarConfiguracionDto extends createZodDtoDocumentado(ActualizarConfiguracionSchema, {
   director: {
     nombre: 'Ing. Director Demo',
     cip: '84512',
     firma: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY44YAAAAASUVORK5CYII=',
   },
   resolucionSanitaria: '0023-2024-DESA/MINSA',
-  parametros: {},
+  parametros: { empresa: { razonSocial: 'Empresa Demo S.A.C.', ruc: '20123456789' } },
 }) {}
 
 export class ConsultaAuditoriaDto extends createZodDtoDocumentado(ConsultaAuditoriaFiltrosSchema, {

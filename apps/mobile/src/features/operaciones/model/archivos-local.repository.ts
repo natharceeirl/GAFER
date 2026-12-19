@@ -372,7 +372,7 @@ export class ArchivosLocalRepository {
     for (const foto of fotos) {
       let borrada = false;
       await this.getDb().withExclusiveTransactionAsync(async (tx) => {
-        borrada = await this.borrarSiNoRegistrada(tx, foto, Boolean(opciones?.soloBorrador));
+        borrada = await this.borrarSiNoRegistrada(tx, foto, Boolean(opciones?.soloBorrador), true);
       });
       if (borrada) borradas += 1;
     }
@@ -384,10 +384,11 @@ export class ArchivosLocalRepository {
     tx: SqliteDatabasePort,
     fila: FilaFileLocal,
     soloBorrador: boolean,
+    incluirApartadas = false,
   ): Promise<boolean> {
     const esBorrador = fila.upload_status === 'DRAFT';
     if (soloBorrador && !esBorrador) return false;
-    const opsPendientes = esBorrador ? [] : await operacionesPendientesDeArchivo(tx, fila);
+    const opsPendientes = esBorrador ? [] : await operacionesPendientesDeArchivo(tx, fila, incluirApartadas && !fila.remote_file_id);
     if (!esBorrador && opsPendientes.length === 0) return false;
 
     await tx.runAsync(`DELETE FROM files_local WHERE file_id = ?;`, [fila.file_id]);
@@ -476,11 +477,12 @@ async function encolarRegistroArchivo(
   });
 }
 
-/** Ids de las operaciones REGISTRO_ARCHIVO aún PENDING (no enviadas) de un archivo. */
-async function operacionesPendientesDeArchivo(tx: SqliteDatabasePort, fila: FilaFileLocal): Promise<string[]> {
+/** Ids de los registros de un archivo que el servidor aún no ha aceptado. */
+async function operacionesPendientesDeArchivo(tx: SqliteDatabasePort, fila: FilaFileLocal, incluirApartadas = false): Promise<string[]> {
+  const estados = incluirApartadas ? "status IN ('PENDING', 'FAILED', 'REJECTED')" : "status = 'PENDING'";
   const ops = await tx.getAllAsync<{ operation_id: string; payload_json: string }>(
     `SELECT operation_id, payload_json FROM sync_outbox
-     WHERE aggregate_id = ? AND operation_type = 'REGISTRO_ARCHIVO' AND status = 'PENDING';`,
+     WHERE aggregate_id = ? AND operation_type = 'REGISTRO_ARCHIVO' AND ${estados};`,
     [fila.inspection_id],
   );
   return ops.flatMap((op) => {

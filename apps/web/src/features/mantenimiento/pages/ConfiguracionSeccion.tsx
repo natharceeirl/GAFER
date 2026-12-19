@@ -6,11 +6,12 @@ import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsul
 import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { useActualizarConfiguracion, useConfiguracionSistema } from '../api/use-configuracion';
 import { ErrorLectura } from '../components/ErrorLectura';
-import { camposDeErrorConfiguracion, datosDeConfiguracion, type DatosConfiguracion } from '../model/configuracion-mapper';
+import { LicenciaSanitaria } from '../components/LicenciaSanitaria';
+import { actualizacionDeConfiguracion, camposDeErrorConfiguracion, datosDeConfiguracion, type DatosConfiguracion } from '../model/configuracion-mapper';
 import { validarConfiguracion, validarFirma } from '../model/validaciones';
 
 const NOTA_ANEXOS =
-  'Anexos del PDF: la ficha técnica y la MSDS de cada insumo se adjuntan solas cuando el insumo se consume, junto con la Resolución de licencia sanitaria de GAFER.';
+  'La ficha técnica y la MSDS se adjuntan al informe cuando se registra el consumo del insumo. El Administrador puede cargar por separado el PDF de la licencia sanitaria.';
 
 interface FormularioProps {
   configuracion: ConfiguracionSistema;
@@ -18,7 +19,7 @@ interface FormularioProps {
 
 /**
  * Director Técnico (decisión C7): se carga una sola vez y el sistema estampa su firma y CIP en cada PDF al
- * aprobarse, sin un cuarto usuario. Incluye la resolución sanitaria que se anexa a los documentos.
+ * aprobarse, sin un cuarto usuario. El número de resolución sanitaria se muestra en los documentos.
  */
 function FormularioConfiguracion({ configuracion }: FormularioProps) {
   const guardar = useActualizarConfiguracion();
@@ -60,7 +61,7 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
     e.preventDefault();
     setIntentado(true);
     if (guardar.isPending || Object.keys(errores).length > 0) return;
-    guardar.mutate(datos, { onSuccess: () => setAviso('Configuración actualizada. El Director Técnico se estampará en los próximos documentos que se aprueben.') });
+    guardar.mutate(actualizacionDeConfiguracion(datos), { onSuccess: () => setAviso('Configuración actualizada. El Director Técnico se estampará en los próximos documentos que se aprueben.') });
   }
 
   return (
@@ -150,5 +151,16 @@ export function ConfiguracionSeccion({ soloLectura = false }: Props) {
   if (configuracion.isPending) return <EstadoCargando mensaje="Cargando configuración…" />;
   if (configuracion.isError) return <ErrorLectura error={configuracion.error} recurso="la configuración" onReintentar={() => void configuracion.refetch()} />;
 
-  return soloLectura ? <VistaConfiguracion configuracion={configuracion.data} /> : <FormularioConfiguracion configuracion={configuracion.data} />;
+  if (soloLectura) return <VistaConfiguracion configuracion={configuracion.data} />;
+
+  const empresa = configuracion.data.parametros?.empresa;
+  const clave = empresa && typeof empresa === 'object' && 'resolucionSanitariaKey' in empresa
+    ? empresa.resolucionSanitariaKey
+    : null;
+  return (
+    <div className="mant-director">
+      <FormularioConfiguracion configuracion={configuracion.data} />
+      <LicenciaSanitaria claveGuardada={typeof clave === 'string' ? clave : ''} />
+    </div>
+  );
 }
