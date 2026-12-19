@@ -73,6 +73,7 @@ export function errorDeRespuesta(status: number, cuerpo: CuerpoError | null, hay
   if (status === 409) return new ErrorApi({ tipo: 'conflicto', status, mensaje: texto ?? MENSAJE_CONFLICTO });
   // 422: la petición es válida pero no se puede atender así (p. ej. una exportación demasiado grande); el mensaje explica qué hacer.
   if (status === 422) return new ErrorApi({ tipo: 'validacion', status, mensaje: texto ?? MENSAJE_VALIDACION });
+  if (status === 429) return new ErrorApi({ tipo: 'servidor', status, mensaje: texto ?? MENSAJE_SERVIDOR });
   return new ErrorApi({ tipo: 'servidor', status, mensaje: MENSAJE_SERVIDOR });
 }
 

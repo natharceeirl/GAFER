@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { PERSONAL_REPOSITORY, PersonalRepository } from '../domain/ports/personal.repository';
+import { AuditarDesbloqueoPersonal, PERSONAL_REPOSITORY, PersonalRepository } from '../domain/ports/personal.repository';
 import { CargoPersonal, Personal } from '../domain/personal';
 
 export interface ActualizarPersonalCommand {
@@ -19,7 +19,7 @@ export class ActualizarPersonalUseCase {
     private readonly personalRepository: PersonalRepository,
   ) {}
 
-  async execute(command: ActualizarPersonalCommand): Promise<Personal> {
+  async execute(command: ActualizarPersonalCommand, auditarDesbloqueo: AuditarDesbloqueoPersonal): Promise<Personal> {
     const personal = await this.personalRepository.buscarPorId(command.id);
     if (!personal) {
       throw new NotFoundException(`Personal con ID ${command.id} no encontrado`);
@@ -46,7 +46,7 @@ export class ActualizarPersonalUseCase {
     }
 
     personal.actualizarDatos(command);
-    await this.personalRepository.guardar(personal);
+    await this.personalRepository.guardar(personal, auditarDesbloqueo);
     return personal;
   }
 }

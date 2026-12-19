@@ -30,6 +30,7 @@ export class AuthController {
   })
   @ApiResponse({ status: 200, description: 'Sesión iniciada exitosamente' })
   @ApiResponse({ status: 401, description: 'Credenciales inválidas' })
+  @ApiResponse({ status: 429, description: 'Demasiados intentos fallidos. Indica los minutos restantes del bloqueo.' })
   @ApiResponse({
     status: 403,
     description: 'Acceso denegado (usuario inactivo o técnico intentando acceder a web)',

@@ -1340,16 +1340,40 @@ describe('MantenimientoController', () => {
       expect([evento.payloadAnterior.estadoOperativo, evento.payloadNuevo.estadoOperativo]).toEqual(['OPERATIVO', 'MANTENIMIENTO']);
     });
 
-    it('editar personal deja ACTUALIZAR_PERSONAL', async () => {
+    it('editar personal registra ACTUALIZAR_PERSONAL en la transacción', async () => {
       const datos = { id: 'p-1', dni: '45892312', nombres: 'Juan', apellidos: 'Perez', cargo: 'TECNICO_OPERADOR' as const, telefono: '958123456' };
       mockPersonalRepo.buscarPorId.mockResolvedValue(new Personal(datos));
-      mockActualizarPersonalUseCase.execute.mockResolvedValue(new Personal({ ...datos, cargo: 'SUPERVISOR' }));
+      const trx = {};
+      mockActualizarPersonalUseCase.execute.mockImplementation(async (_command, auditar) => {
+        const nuevo = new Personal({ ...datos, cargo: 'SUPERVISOR' });
+        await auditar(nuevo, trx);
+        return nuevo;
+      });
 
       await controller.actualizarPersonal('p-1', { cargo: 'SUPERVISOR' }, admin);
 
-      const evento = mockAuditoria.registrarEvento.mock.calls[0][0];
+      const [evento, transaccion] = mockAuditoria.registrarEvento.mock.calls[0];
       expect(evento).toEqual(expect.objectContaining({ accion: 'ACTUALIZAR_PERSONAL', entidad: 'personal', entidadId: 'p-1' }));
       expect([evento.payloadAnterior.cargo, evento.payloadNuevo.cargo]).toEqual(['TECNICO_OPERADOR', 'SUPERVISOR']);
+      expect(transaccion).toBe(trx);
+    });
+
+    it('reactivar personal propaga el fallo de auditoría dentro de la transacción', async () => {
+      const personal = new Personal({
+        id: 'p-1', dni: '45892312', nombres: 'Juan', apellidos: 'Perez', cargo: 'SUPERVISOR', telefono: '958123456',
+      });
+      const trx = {};
+      mockActivarPersonalUseCase.execute.mockImplementation(async (_id, auditar) => {
+        await auditar(personal, trx);
+        return personal;
+      });
+      mockAuditoria.registrarEvento.mockRejectedValueOnce(new Error('Falló la auditoría'));
+
+      await expect(controller.activarPersonal('p-1', admin)).rejects.toThrow('Falló la auditoría');
+      expect(mockAuditoria.registrarEvento).toHaveBeenCalledWith(
+        expect.objectContaining({ accion: 'ACTIVAR_PERSONAL', detalles: { intentosLoginReiniciados: true } }),
+        trx,
+      );
     });
 
     it('si el caso de uso falla no se audita nada', async () => {

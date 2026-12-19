@@ -147,7 +147,7 @@ export function FormularioVisita({ hoy, tecnicos, cargandoTecnicos, onProgramada
           id="prog-tecnico"
           label="Técnico titular (opcional)"
           error={errores.tecnicoTitularId}
-          ayuda="Solo ordena su agenda: cualquier técnico activo puede atender la visita."
+          ayuda="Con titular, solo pueden atender la visita el titular o un técnico que ya participa en la inspección. Sin titular, puede atenderla cualquier técnico activo."
           ancho="completo"
         >
           <select

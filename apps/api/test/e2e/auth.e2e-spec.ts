@@ -1,7 +1,8 @@
 import request = require('supertest');
 import { createTestApp, TestApp } from '../support/app';
-import { crearUsuarioConClave, UsuarioPrueba } from '../support/auth';
+import { autorizacion, crearUsuarioConClave, UsuarioPrueba } from '../support/auth';
 import { resetDb } from '../support/db';
+import { hashUsuarioLogin } from '../../src/auth/domain/intentos-login';
 
 describe('Autenticación y Control de Acceso por Roles E2E (GAF-8 / Spec §12)', () => {
   let app: TestApp;
@@ -90,6 +91,75 @@ describe('Autenticación y Control de Acceso por Roles E2E (GAF-8 / Spec §12)',
 
       expect(res.status).toBe(401);
       expect(res.body.message).toBe('Credenciales inválidas');
+    });
+  });
+
+  describe('Bloqueo de inicio de sesión persistente', () => {
+    const entrar = (usuario: string, clave: string, cliente: 'web' | 'mobile' = 'web') =>
+      request(app.baseUrl).post('/api/auth/login').send({ usuario, clave, cliente });
+
+    async function bloquear(usuario: string) {
+      for (let i = 0; i < 4; i += 1) {
+        await entrar(usuario, 'clave incorrecta').expect(401);
+      }
+      return entrar(usuario, 'clave incorrecta').expect(429);
+    }
+
+    it('serializa fallos concurrentes y comparte el bloqueo entre web y móvil', async () => {
+      const cuenta = await crearUsuarioConClave(app.db, 'SUPERVISOR', 'bloqueo.prueba');
+      const respuestas = await Promise.all(
+        Array.from({ length: 6 }, () => entrar(cuenta.usuario, 'clave incorrecta')),
+      );
+      expect(respuestas.map((respuesta) => respuesta.status).sort()).toEqual([401, 401, 401, 401, 429, 429]);
+      const conocido = await entrar(' bloqueo.prueba ', cuenta.clave, 'mobile').expect(429);
+      const desconocido = await bloquear('sin.cuenta');
+      expect(conocido.body.message).toBe('Demasiados intentos fallidos. Vuelva a intentar en 15 minutos.');
+      expect(desconocido.body.message).toBe(conocido.body.message);
+
+      const estado = await app.db.query(
+        'SELECT fallos, bloqueado_hasta FROM auth_intentos_login WHERE usuario_hash = $1',
+        [hashUsuarioLogin(cuenta.usuario)],
+      );
+      expect(estado.rows).toEqual([{ fallos: 5, bloqueado_hasta: expect.any(Date) }]);
+      const auditoria = await app.db.query(
+        "SELECT actor_id, actor_usuario, payload_nuevo FROM auditoria_eventos WHERE accion = 'BLOQUEAR_LOGIN' AND entidad_id = $1",
+        [cuenta.id],
+      );
+      expect(auditoria.rows).toEqual([{
+        actor_id: null,
+        actor_usuario: 'ANÓNIMO',
+        payload_nuevo: { bloqueadoHasta: estado.rows[0].bloqueado_hasta.toISOString() },
+      }]);
+
+      await app.db.query(
+        "UPDATE auth_intentos_login SET bloqueado_hasta = NOW() - INTERVAL '1 second' WHERE usuario_hash = $1",
+        [hashUsuarioLogin(cuenta.usuario)],
+      );
+      await entrar(cuenta.usuario, cuenta.clave).expect(200);
+    });
+
+    it.each([
+      { accion: 'restablecer la clave', sufijo: '/clave', datos: { clave: 'clave-nueva-de-prueba' } },
+      { accion: 'reactivar al usuario', sufijo: '/activar', datos: {} },
+      { accion: 'editar el usuario', sufijo: '', datos: { usuario: 'EDITADO.PRUEBA' } },
+    ])('permite volver a entrar después de $accion como Administrador', async ({ sufijo, datos }) => {
+      const cuenta = await crearUsuarioConClave(app.db, 'SUPERVISOR');
+      await bloquear(cuenta.usuario);
+      await entrar(cuenta.usuario, cuenta.clave).expect(429);
+
+      const cabeceras = autorizacion('ADMINISTRADOR', { id: admin.id, usuario: admin.usuario });
+      const ruta = `/api/mantenimiento/personal/${cuenta.id}`;
+      if (sufijo === '/activar') {
+        await request(app.baseUrl).patch(`${ruta}/desactivar`).set(cabeceras).expect(200);
+      }
+      if (datos.usuario) await bloquear(datos.usuario);
+
+      await request(app.baseUrl).patch(ruta + sufijo).set(cabeceras).send(datos).expect(200);
+      await entrar(datos.usuario ?? cuenta.usuario, datos.clave ?? cuenta.clave).expect(200);
+      const anterior = await app.db.query('SELECT 1 FROM auth_intentos_login WHERE usuario_hash = $1', [
+        hashUsuarioLogin(cuenta.usuario),
+      ]);
+      expect(anterior.rowCount).toBe(0);
     });
   });
 

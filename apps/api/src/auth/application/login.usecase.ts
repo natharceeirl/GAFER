@@ -1,11 +1,21 @@
 import {
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { LoginRequest, LoginResponse } from '@gafer/contracts';
+import { AuditoriaService } from '../../shared/auditoria/auditoria.service';
 import { verificarContraHashFicticio } from '../domain/clave-hash';
+import { Usuario } from '../domain/usuario';
+import {
+  hashUsuarioLogin,
+  INTENTOS_LOGIN_REPOSITORY,
+  IntentosLoginRepository,
+  minutosDeBloqueo,
+} from '../domain/intentos-login';
 import {
   UsuarioRepository,
   USUARIO_REPOSITORY,
@@ -22,9 +32,15 @@ export class LoginUseCase {
     private readonly usuarioRepo: UsuarioRepository,
     @Inject(TOKEN_SERVICE)
     private readonly tokenService: TokenServicePort,
+    @Inject(INTENTOS_LOGIN_REPOSITORY)
+    private readonly intentosLogin: IntentosLoginRepository,
+    private readonly auditoria: AuditoriaService,
   ) {}
 
   async ejecutar(dto: LoginRequest): Promise<LoginResponse> {
+    const minutos = minutosDeBloqueo(await this.intentosLogin.buscarBloqueo(dto.usuario));
+    if (minutos > 0) throw this.errorDeBloqueo(minutos);
+
     const usuario = await this.usuarioRepo.buscarPorUsuario(dto.usuario);
 
     // Siempre se calcula un hash (aunque el usuario no exista o no tenga clave) para que el tiempo
@@ -33,26 +49,31 @@ export class LoginUseCase {
       ? await usuario.verificarPassword(dto.clave)
       : await verificarContraHashFicticio(dto.clave);
 
-    if (!usuario || !claveValida) {
+    const accesoDenegado = usuario && claveValida ? this.verificarAcceso(usuario, dto.cliente || 'web') : null;
+    const token = usuario && claveValida && !accesoDenegado ? this.tokenService.generarToken(usuario) : null;
+
+    // Una clave válida con acceso denegado respeta el bloqueo sin reiniciar el contador.
+    const { bloqueadoHasta, bloqueoNuevo } = accesoDenegado
+      ? { bloqueadoHasta: await this.intentosLogin.buscarBloqueo(dto.usuario), bloqueoNuevo: false }
+      : await this.intentosLogin.registrarIntento(dto.usuario, token !== null);
+    const minutosRestantes = minutosDeBloqueo(bloqueadoHasta);
+    if (bloqueoNuevo) {
+      await this.auditoria.registrarEvento({
+        actorUsuario: 'ANÓNIMO',
+        actorRol: 'ANONIMO',
+        modulo: 'AUTH',
+        accion: 'BLOQUEAR_LOGIN',
+        entidad: 'auth_intentos_login',
+        entidadId: usuario?.id ?? hashUsuarioLogin(dto.usuario),
+        payloadNuevo: { bloqueadoHasta },
+      });
+    }
+    if (minutosRestantes > 0) throw this.errorDeBloqueo(minutosRestantes);
+
+    if (accesoDenegado) throw accesoDenegado;
+    if (!usuario || token === null) {
       throw new UnauthorizedException('Credenciales inválidas');
     }
-
-    if (usuario.estado !== 'ACTIVO') {
-      throw new ForbiddenException('El usuario se encuentra inactivo');
-    }
-
-    const clienteOrigen = dto.cliente || 'web';
-
-    // Regla de Negocio C10 / Spec §12 y §16:
-    // El Técnico Operador trabaja exclusivamente desde la app Android (offline-first).
-    // La interfaz web no admite acceso para el rol de Técnico Operador.
-    if (clienteOrigen === 'web' && !usuario.puedeAccederAWeb()) {
-      throw new ForbiddenException(
-        'El rol TECNICO_OPERADOR solo tiene acceso a la aplicación móvil (decisión C10, §16)',
-      );
-    }
-
-    const token = this.tokenService.generarToken(usuario);
 
     return {
       token,
@@ -65,5 +86,25 @@ export class LoginUseCase {
         usuario: usuario.usuario,
       },
     };
+  }
+
+  private verificarAcceso(usuario: Usuario, cliente: LoginRequest['cliente']): ForbiddenException | null {
+    if (usuario.estado !== 'ACTIVO') return new ForbiddenException('El usuario se encuentra inactivo');
+
+    // Regla de Negocio C10 / Spec §12 y §16.
+    if (cliente === 'web' && !usuario.puedeAccederAWeb()) {
+      return new ForbiddenException(
+        'El rol TECNICO_OPERADOR solo tiene acceso a la aplicación móvil (decisión C10, §16)',
+      );
+    }
+    return null;
+  }
+
+  private errorDeBloqueo(minutos: number): HttpException {
+    const unidad = minutos === 1 ? 'minuto' : 'minutos';
+    return new HttpException(
+      `Demasiados intentos fallidos. Vuelva a intentar en ${minutos} ${unidad}.`,
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
   }
 }

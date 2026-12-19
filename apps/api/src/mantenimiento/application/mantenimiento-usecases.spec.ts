@@ -747,14 +747,15 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         listarTodos: jest.fn(),
       };
       const useCase = new ActualizarPersonalUseCase(mockRepo);
+      const auditar = jest.fn();
       const res = await useCase.execute({
         id: 'p1',
         nombres: 'Luis Alberto',
         cargo: 'SUPERVISOR',
-      });
+      }, auditar);
       expect(res.nombres).toBe('Luis Alberto');
       expect(res.cargo).toBe('SUPERVISOR');
-      expect(mockRepo.guardar).toHaveBeenCalledTimes(1);
+      expect(mockRepo.guardar).toHaveBeenCalledWith(res, auditar);
     });
 
     it('rechaza actualización si nuevo DNI pertenece a otro colaborador', async () => {
@@ -786,7 +787,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
       };
       const useCase = new ActualizarPersonalUseCase(mockRepo);
       await expect(
-        useCase.execute({ id: 'p1', dni: '70809010' }),
+        useCase.execute({ id: 'p1', dni: '70809010' }, jest.fn()),
       ).rejects.toThrow('Ya existe un colaborador registrado con el DNI: 70809010');
     });
   });
@@ -813,16 +814,18 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         listarTodos: jest.fn(),
       };
       const useCase = new ActivarPersonalUseCase(mockRepo);
-      const res = await useCase.execute('p1');
+      const auditar = jest.fn();
+      const res = await useCase.execute('p1', auditar);
       expect(res.getEstado()).toBe('ACTIVO');
-      expect(mockRepo.guardar).toHaveBeenCalledTimes(1);
+      expect(mockRepo.guardar).toHaveBeenCalledWith(res, auditar);
     });
   });
 
   describe('AsignarClavePersonalUseCase', () => {
-    it('asigna clave a un usuario con hash scrypt y registra auditoría', async () => {
+    it.each([true, false])('confirma el desbloqueo si la auditoría se guarda (%s)', async (auditoriaGuardada) => {
       const { AsignarClavePersonalUseCase } = await import('./asignar-clave-personal.usecase');
       const { Personal } = await import('../domain/personal');
+      const { hashUsuarioLogin } = await import('../../auth/domain/intentos-login');
       const personal = new Personal({
         id: 'p1',
         dni: '45892312',
@@ -840,35 +843,66 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         listarActivos: jest.fn(),
         listarTodos: jest.fn(),
       };
-      const mockKyselyDb = {
+      const bloqueo = new Set([hashUsuarioLogin('JPEREZ'), hashUsuarioLogin('OTRO')]);
+      const bloqueoEnTransaccion = new Set(bloqueo);
+      const borrarPorHash = jest.fn((_columna: string, _operador: string, hash: string) => ({
+        execute: async () => bloqueoEnTransaccion.delete(hash),
+      }));
+      const trx = {
         updateTable: jest.fn().mockReturnValue({
           set: jest.fn().mockReturnValue({
             where: jest.fn().mockReturnValue({
-              execute: jest.fn().mockResolvedValue(undefined),
+              returning: jest.fn().mockReturnValue({
+                executeTakeFirstOrThrow: jest.fn().mockResolvedValue({ usuario: 'JPEREZ' }),
+              }),
             }),
           }),
         }),
+        deleteFrom: jest.fn().mockReturnValue({ where: borrarPorHash }),
+      };
+      const mockKyselyDb = {
+        transaction: () => ({
+          execute: async (operacion: (db: typeof trx) => Promise<void>) => {
+            await operacion(trx);
+            bloqueo.clear();
+            for (const hash of bloqueoEnTransaccion) bloqueo.add(hash);
+          },
+        }),
       } as any;
       const mockAuditoria = {
-        registrarEvento: jest.fn().mockResolvedValue({ id: 'evt-1' }),
+        registrarEvento: jest.fn().mockImplementation(async () => {
+          if (!auditoriaGuardada) throw new Error('Falló la auditoría');
+          return { id: 'evt-1' };
+        }),
       } as any;
 
       const useCase = new AsignarClavePersonalUseCase(mockPersonalRepo, mockKyselyDb, mockAuditoria);
-      await useCase.execute({
+      const resultado = useCase.execute({
         personalId: 'p1',
         clave: 'Gafer2026!Segura',
         actorId: 'admin-1',
         actorUsuario: 'ADMIN',
         actorRol: 'ADMINISTRADOR',
       });
+      if (auditoriaGuardada) {
+        await expect(resultado).resolves.toBeUndefined();
+      } else {
+        await expect(resultado).rejects.toThrow('Falló la auditoría');
+      }
 
-      expect(mockKyselyDb.updateTable).toHaveBeenCalledWith('personal');
+      expect(trx.updateTable).toHaveBeenCalledWith('personal');
+      expect(trx.deleteFrom).toHaveBeenCalledWith('auth_intentos_login');
+      expect(borrarPorHash).toHaveBeenCalledWith('usuario_hash', '=', hashUsuarioLogin('JPEREZ'));
+      expect(bloqueo.has(hashUsuarioLogin('JPEREZ'))).toBe(!auditoriaGuardada);
+      expect(bloqueo.has(hashUsuarioLogin('OTRO'))).toBe(true);
       expect(mockAuditoria.registrarEvento).toHaveBeenCalledWith(
         expect.objectContaining({
           modulo: 'PERSONAL',
           accion: 'ASIGNAR_CLAVE_USUARIO',
           entidadId: 'p1',
+          detalles: { intentosLoginReiniciados: true },
         }),
+        trx,
       );
     }, 15000);
 
