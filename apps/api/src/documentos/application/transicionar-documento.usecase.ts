@@ -1,5 +1,5 @@
-import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
-import { ACTOR_SISTEMA, ActorDocumento, Documento, EstadoDocumento, MotivoObligatorioError } from '../domain/documento';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { ACTOR_SISTEMA, ActorDocumento, AnulacionNoPermitidaError, Documento, EstadoDocumento, MotivoObligatorioError } from '../domain/documento';
 import { DOCUMENTO_REPOSITORY, DocumentoRepository } from '../domain/ports/documento.repository';
 import { INSPECCION_ORIGEN, InspeccionOrigenPort } from '../domain/ports/inspeccion-origen.port';
 import { TRANSACCION, TransaccionPort } from '../domain/ports/transaccion.port';
@@ -49,6 +49,9 @@ export class TransicionarDocumentoUseCase {
     actor: ActorDocumento = ACTOR_SISTEMA,
     motivo?: string | null,
   ): Promise<{ documento: Documento; estadoAnterior: EstadoDocumento }> {
+    if (nuevoEstado === 'ANULADO' && actor.rol !== 'ADMINISTRADOR' && actor.rol !== 'SUPERVISOR') {
+      throw new ForbiddenException('Solo el Administrador o el Supervisor puede anular un documento');
+    }
     if (nuevoEstado === 'APROBADO') await this.exigirEvidenciasRecibidas(id);
     let estadoAnterior: EstadoDocumento | undefined;
     const documento = await this.transaccion.ejecutar(async (contexto) => {
@@ -61,6 +64,7 @@ export class TransicionarDocumentoUseCase {
         documento.exigirTransicion(nuevoEstado, motivo);
       } catch (error) {
         if (error instanceof MotivoObligatorioError) throw new BadRequestException(error.message);
+        if (error instanceof AnulacionNoPermitidaError) throw new ConflictException(error.message);
         throw error;
       }
       // GAF-48: observar el informe de una inspección la devuelve al técnico en la misma transacción. Si la

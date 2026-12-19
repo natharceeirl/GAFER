@@ -1,6 +1,7 @@
 import type {
   CertificadoDeInforme,
   CertificadoSaneamiento,
+  CrearReporteRoedores,
   EstadoDocumento,
   EstadoEvidencia,
   EvidenciaDocumento,
@@ -62,6 +63,7 @@ export interface DocumentoDetalleApi extends DocumentoResumenApi {
   certificado?: CertificadoDeInforme | null;
   /** Solo en un CERTIFICADO: sus datos congelados al emitirlo. */
   datosCertificado?: CertificadoSaneamiento | null;
+  origenReporte?: CrearReporteRoedores;
 }
 
 /** Foto o firma de la inspección, lista para mostrar (GAF-39). */
@@ -123,6 +125,7 @@ export interface DocumentoVista {
   evidencias: EvidenciasVista;
   certificado: CertificadoDeInforme | null;
   datosCertificado: CertificadoSaneamiento | null;
+  origenReporte?: CrearReporteRoedores;
 }
 
 const ETIQUETA_EVIDENCIA: Record<EvidenciaDocumento['tipo'], EvidenciaVista['etiqueta']> = {
@@ -189,6 +192,7 @@ export function detalleDeApi(d: DocumentoDetalleApi): DocumentoVista {
     evidencias: evidenciasDeApi(d.evidencias),
     certificado: d.certificado ?? null,
     datosCertificado: d.datosCertificado ?? null,
+    ...(d.origenReporte && { origenReporte: d.origenReporte }),
   };
 }
 

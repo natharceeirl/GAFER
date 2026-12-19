@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DocumentoDetailPage } from './DocumentoDetailPage';
 import { useSesion } from '../../../shared/api/sesion';
-import { detalleApi, ID_DOC, json, simularApiDocumentos } from '../pruebas/api-documentos-simulada';
+import { detalleApi, ID_DOC, json, llamadasApi, simularApiDocumentos } from '../pruebas/api-documentos-simulada';
 
 const fetchMock = vi.fn();
 const onAbrirDocumento = vi.fn();
@@ -77,5 +77,23 @@ describe('DocumentoDetailPage: certificado de saneamiento', () => {
     simularApiDocumentos(fetchMock, { detalle: detalleApi({ tipo: 'CERTIFICADO', codigo: 'CERTIFICADO-007-2026', estado: 'APROBADO' }) });
     montar();
     expect(await screen.findByText(/^Certificado · /)).toBeInTheDocument();
+  });
+
+  it('emite el reemplazo de un certificado anulado desde el informe original', async () => {
+    const informeId = 'informe-original';
+    simularApiDocumentos(fetchMock, { detalle: detalleApi({
+      tipo: 'CERTIFICADO', estado: 'ANULADO',
+      datosCertificado: {
+        version: 1, informeId, informeCodigo: 'INFORME-KAPPA-010-2026', inspeccionId: 'insp-1', inspeccionCodigo: 'INSP-010',
+        servicioId: 'serv-1', tiposServicio: ['DRT'], fechaServicio: '2026-11-20', fechaEmision: '2026-11-22',
+        vigenciaDias: 90, vigenteHasta: '2027-02-18', areaTratadaM2: 10, productos: [],
+      },
+    }) });
+    montar();
+    const crear = await screen.findByRole('button', { name: 'Crear uno nuevo' });
+    fetchMock.mockResolvedValueOnce(json(201, { id: CERTIFICADO, codigo: 'CERTIFICADO-008-2026' }));
+    fireEvent.click(crear);
+    await waitFor(() => expect(onAbrirDocumento).toHaveBeenCalledWith(CERTIFICADO));
+    expect(llamadasApi(fetchMock, 'POST', `/${informeId}/certificado`)).toHaveLength(1);
   });
 });

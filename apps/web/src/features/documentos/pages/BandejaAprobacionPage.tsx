@@ -25,6 +25,7 @@ const CHIPS: Array<{ id: FiltroEstado; etiqueta: string; tono: string }> = [
   { id: 'OBSERVADO', etiqueta: 'Observados', tono: 'naranja' },
   { id: 'APROBADO', etiqueta: 'Aprobados', tono: 'verde' },
   { id: 'ENVIADO', etiqueta: 'Enviados', tono: 'verde' },
+  { id: 'ANULADO', etiqueta: 'Anulados', tono: 'todos' },
 ];
 
 const TIPOS: TipoDocumentoApi[] = ['INFORME', 'REPORTE', 'CERTIFICADO'];

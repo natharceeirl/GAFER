@@ -318,6 +318,7 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
       const d = (await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(doc.id))!;
       expect(d.anexos).toEqual({
         conInspeccion: true,
+        resolucionSanitariaKey: null,
         insumos: [
           {
             producto: esc.insumoOriginal.nombreComercial,
@@ -358,7 +359,7 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
       const doc = await http.post('/documentos', { clienteId: esc.clienteId, tipo: 'INFORME', proyectoId: esc.proyectoId }, supervisor);
       expect(doc.status).toBe(201);
       const d = (await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(doc.body.id))!;
-      expect(d.anexos).toEqual({ conInspeccion: false, insumos: [] });
+      expect(d.anexos).toEqual({ conInspeccion: false, resolucionSanitariaKey: null, insumos: [] });
     });
   });
 

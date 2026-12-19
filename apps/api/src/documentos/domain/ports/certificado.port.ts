@@ -44,11 +44,11 @@ export interface CertificadoGuardado {
 }
 
 export interface CertificadoRepository {
-  /** Congela los datos del certificado. Un informe tiene a lo sumo un certificado y los datos no se modifican. */
+  /** Congela los datos del certificado. Un informe tiene a lo sumo un certificado no anulado. */
   guardar(documentoId: string, datos: CertificadoSaneamiento, contexto?: ContextoTransaccional): Promise<void>;
   /** Datos congelados del documento CERTIFICADO, o `null` si el documento no es un certificado. */
   buscar(documentoId: string): Promise<CertificadoSaneamiento | null>;
-  /** Certificado emitido para el informe, o `null` si aún no tiene. */
+  /** Certificado no anulado del informe, o `null` si no tiene. */
   buscarPorInforme(informeId: string, contexto?: ContextoTransaccional): Promise<CertificadoEmitidoLectura | null>;
 }
 export const CERTIFICADO_REPOSITORY = Symbol('CERTIFICADO_REPOSITORY');

@@ -631,13 +631,17 @@ function anexos(doc: Doc, d: DatosInformePdf): void {
   const insumos = d.anexos.conInspeccion
     ? 'Fichas técnicas, hojas de seguridad (MSDS) y resoluciones DIGESA de los insumos consumidos: se adjuntan al final, según el índice de anexos.'
     : 'Documento sin inspección vinculada: no se adjuntan anexos de insumos.';
-  // Documentos de GAFER que todavía no tienen fuente de datos: se marcan, no se inventan.
   const filas: Array<[string, string]> = [
     ['Documentos de los productos', insumos],
     anexoCertificado(d),
-    ['Hoja de conformidad de servicios', 'Anexo pendiente'],
-    ['Resolución de licencia', 'Anexo pendiente'],
   ];
+  const numero = d.empresa.resolucionSanitaria;
+  if (numero || d.anexos.resolucionSanitariaKey) {
+    filas.push([
+      numero ? `Resolución de licencia ${numero}` : 'Resolución de licencia',
+      d.anexos.resolucionSanitariaKey ? 'Consulte el índice de anexos.' : 'Archivo no configurado.',
+    ]);
+  }
   filas.forEach(([nombre, estado], i) => {
     asegurarEspacio(doc, 28);
     const y = doc.y;

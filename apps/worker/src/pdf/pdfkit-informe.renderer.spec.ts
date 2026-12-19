@@ -373,7 +373,7 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     expect(seccionDe(texto, '8. Personal que intervino', '9. Panel fotográfico')).toContain('N° Nombre Cargo 1 Juan Perez Gomez Técnico Operador');
   });
 
-  it('sin firmas disponibles deja marcas claras, no firmas inventadas, y los anexos pendientes (GAF-55)', async () => {
+  it('indica las firmas ausentes y omite los anexos sin fuente configurada', async () => {
     const pdf = await renderer.renderizar(datosBase());
     const texto = normal((await leer(pdf)).texto);
     expect(await contarImagenes(pdf)).toBe(0);
@@ -388,8 +388,15 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     expect(texto).not.toContain('Firma pendiente');
     const anexos = texto.slice(texto.indexOf('11. Anexos'));
     expect(anexos).toContain('Anexo 2: Certificado de saneamiento ambiental — Pendiente de emisión');
-    expect(anexos).toContain('Anexo 3: Hoja de conformidad de servicios — Anexo pendiente');
-    expect(anexos).toContain('Anexo 4: Resolución de licencia — Anexo pendiente');
+    expect(anexos).not.toContain('Hoja de conformidad de servicios');
+    expect(anexos).not.toContain('Resolución de licencia');
+  });
+
+  it('muestra el número de resolución y el estado del archivo cuando solo se configuró el número', async () => {
+    const d = datosBase();
+    d.empresa.resolucionSanitaria = 'RS-DEMO-0001';
+    const texto = normal((await leer(await renderer.renderizar(d))).texto);
+    expect(texto).toContain('Resolución de licencia RS-DEMO-0001 — Archivo no configurado.');
   });
 
   it('con certificado emitido por el sistema, la sección 10 y los anexos usan ese certificado (no el de campo)', async () => {

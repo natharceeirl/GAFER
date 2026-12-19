@@ -232,6 +232,7 @@ export type TipoDocumentoDb = 'INFORME' | 'REPORTE' | 'CERTIFICADO';
 
 export interface DocumentosTable {
   id: string;
+  informe_certificado_id: Generated<string | null>;
   cliente_id: string;
   proyecto_id: string | null;
   inspeccion_id: string | null;

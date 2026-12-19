@@ -71,7 +71,8 @@ export class KyselyAlertasRepository implements AlertasRepository {
         LEFT JOIN LATERAL (
           SELECT cs.documento_id
             FROM certificados_saneamiento cs
-           WHERE cs.servicio_id = s.id AND cs.fecha_servicio = u.ultima
+            JOIN documentos d ON d.id = cs.documento_id
+           WHERE cs.servicio_id = s.id AND cs.fecha_servicio = u.ultima AND d.estado <> 'ANULADO'
            ORDER BY cs.created_at DESC
            LIMIT 1
         ) cert ON TRUE

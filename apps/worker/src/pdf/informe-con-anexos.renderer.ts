@@ -56,24 +56,35 @@ export class InformeConAnexosRenderer implements PdfRendererPort {
   async renderizar(datos: DatosInformePdf): Promise<Buffer> {
     const final = await PDFDocument.load(await this.informe.renderizar(datos), { updateMetadata: false });
     const paginasInforme = final.getPageCount();
-    // El certificado de saneamiento del informe (si su PDF ya está emitido) va primero; luego los anexos de insumos.
+    // El certificado va primero, seguido de la licencia y los anexos de insumos.
     const certificado = await this.adjuntarCertificado(final, datos);
-    const filas = await this.adjuntar(final, datos, this.limiteBytes - certificado.bytes);
+    const restante = this.limiteBytes - certificado.bytes;
+    const claveLicencia = datos.anexos.resolucionSanitariaKey;
+    const licencia = claveLicencia ? await this.adjuntarArchivo(final, datos, claveLicencia, restante) : null;
+    const filas = await this.adjuntar(final, datos, restante - (licencia?.bytes ?? 0));
 
-    const indice = await PDFDocument.load(await renderizarIndice(datos, filas, this.limiteBytes, certificado.estado));
+    const indice = await PDFDocument.load(await renderizarIndice(datos, filas, this.limiteBytes, certificado.estado, licencia?.estado));
     const paginasIndice = await final.copyPages(indice, indice.getPageIndices());
     paginasIndice.forEach((pagina, i) => final.insertPage(paginasInforme + i, pagina));
 
     return Buffer.from(await final.save());
   }
 
-  /** Lee y agrega al final las hojas de cada anexo, en orden; devuelve el estado de cada uno para el índice. */
   /** Adjunta el PDF emitido del certificado de saneamiento del informe; devuelve su estado y los bytes usados del tope. */
   private async adjuntarCertificado(final: PDFDocument, datos: DatosInformePdf): Promise<{ estado: EstadoAnexoCertificado; bytes: number }> {
     const clave = datos.certificadoAnexo?.storageKey;
     if (!datos.certificadoAnexo) return { estado: { estado: 'PENDIENTE' }, bytes: 0 };
     if (!clave) return { estado: { estado: 'SIN_PDF' }, bytes: 0 };
-    const lectura = await this.lector.leer(clave, this.limiteBytes);
+    return this.adjuntarArchivo(final, datos, clave, this.limiteBytes);
+  }
+
+  private async adjuntarArchivo(
+    final: PDFDocument,
+    datos: DatosInformePdf,
+    clave: string,
+    restante: number,
+  ): Promise<{ estado: Exclude<EstadoAnexo, { estado: 'NO_REGISTRADO' }>; bytes: number }> {
+    const lectura = await this.lector.leer(clave, restante);
     if (lectura.estado === 'NO_EXISTE') {
       this.avisar(datos, clave, 'no existe en el almacenamiento');
       return { estado: { estado: 'NO_DISPONIBLE' }, bytes: 0 };
@@ -90,6 +101,7 @@ export class InformeConAnexosRenderer implements PdfRendererPort {
     return { estado: { estado: 'ADJUNTO', paginas }, bytes: lectura.contenido.length };
   }
 
+  /** Lee los anexos de insumos en orden y devuelve su estado para el índice. */
   private async adjuntar(final: PDFDocument, datos: DatosInformePdf, tope: number): Promise<FilaIndice[]> {
     let restante = tope;
     const filas: FilaIndice[] = [];
@@ -101,25 +113,9 @@ export class InformeConAnexosRenderer implements PdfRendererPort {
           estados[tipo] = { estado: 'NO_REGISTRADO' };
           continue;
         }
-        const lectura = await this.lector.leer(clave, restante);
-        if (lectura.estado === 'NO_EXISTE') {
-          this.avisar(datos, clave, 'no existe en el almacenamiento');
-          estados[tipo] = { estado: 'NO_DISPONIBLE' };
-          continue;
-        }
-        if (lectura.estado === 'EXCEDE_LIMITE') {
-          this.avisar(datos, clave, `no cabe en el tope total de anexos (${formatoMb(this.limiteBytes)} MB)`);
-          estados[tipo] = { estado: 'OMITIDO' };
-          continue;
-        }
-        const paginas = await copiarHojas(final, lectura.contenido);
-        if (paginas === null) {
-          this.avisar(datos, clave, 'no es un PDF legible');
-          estados[tipo] = { estado: 'NO_DISPONIBLE' };
-          continue;
-        }
-        restante -= lectura.contenido.length;
-        estados[tipo] = { estado: 'ADJUNTO', paginas };
+        const archivo = await this.adjuntarArchivo(final, datos, clave, restante);
+        restante -= archivo.bytes;
+        estados[tipo] = archivo.estado;
       }
       filas.push({ producto: insumo.producto, registroDigesa: insumo.registroDigesa, estados });
     }
@@ -183,7 +179,13 @@ function textoEstado(e: EstadoAnexo): string {
   }
 }
 
-function renderizarIndice(datos: DatosInformePdf, filas: FilaIndice[], limiteBytes: number, certificado: EstadoAnexoCertificado): Promise<Buffer> {
+function renderizarIndice(
+  datos: DatosInformePdf,
+  filas: FilaIndice[],
+  limiteBytes: number,
+  certificado: EstadoAnexoCertificado,
+  licencia: EstadoAnexo | undefined,
+): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFKit({ size: 'A4', margins: { top: MARGEN, bottom: MARGEN + 20, left: MARGEN, right: MARGEN }, bufferPages: true });
     const partes: Buffer[] = [];
@@ -191,7 +193,7 @@ function renderizarIndice(datos: DatosInformePdf, filas: FilaIndice[], limiteByt
     doc.on('end', () => resolve(Buffer.concat(partes)));
     doc.on('error', reject);
     try {
-      dibujarIndice(doc, datos, filas, limiteBytes, certificado);
+      dibujarIndice(doc, datos, filas, limiteBytes, certificado, licencia);
       pieDePagina(doc, datos.documento.codigo);
       doc.end();
     } catch (error) {
@@ -200,13 +202,23 @@ function renderizarIndice(datos: DatosInformePdf, filas: FilaIndice[], limiteByt
   });
 }
 
-function dibujarIndice(doc: Doc, datos: DatosInformePdf, filas: FilaIndice[], limiteBytes: number, certificado: EstadoAnexoCertificado): void {
+function dibujarIndice(
+  doc: Doc,
+  datos: DatosInformePdf,
+  filas: FilaIndice[],
+  limiteBytes: number,
+  certificado: EstadoAnexoCertificado,
+  licencia: EstadoAnexo | undefined,
+): void {
   doc.font('Helvetica-Bold').fontSize(15).fillColor(COLOR_TEXTO).text('ÍNDICE DE ANEXOS', MARGEN, MARGEN, { width: ANCHO_UTIL, align: 'center' });
   doc.font('Helvetica-Bold').fontSize(10.5).text(`N° ${datos.documento.codigo}`, MARGEN, doc.y + 2, { width: ANCHO_UTIL, align: 'center' });
   doc.moveDown(1.2);
 
   doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO);
   doc.text(lineaIndiceCertificado(datos, certificado), MARGEN, doc.y, { width: ANCHO_UTIL });
+  if (licencia) {
+    doc.text(`Resolución de licencia: ${textoEstado(licencia)}`, MARGEN, doc.y, { width: ANCHO_UTIL });
+  }
   doc.moveDown(0.8);
 
   const nota = (texto: string) => doc.font('Helvetica-Oblique').fontSize(9).fillColor(COLOR_SUAVE).text(texto, MARGEN, doc.y, { width: ANCHO_UTIL });

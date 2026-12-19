@@ -47,7 +47,7 @@ export class CertificadosController {
     description:
       'Crea el documento CERTIFICADO (secuencia global, `CERTIFICADO-NNN-AAAA`) del cliente y la sede del INFORME indicado, ' +
       'vinculado a él, a su inspección y a su servicio. Requisitos: el informe está APROBADO (o ENVIADO), sale de una ' +
-      'inspección y su servicio requiere certificado y tiene vigencia en días. Un informe tiene un solo certificado. ' +
+      'inspección y su servicio requiere certificado y tiene vigencia en días. Un informe tiene un solo certificado no anulado. ' +
       'Se emite ya APROBADO (su contenido sale del informe, que ya pasó la revisión) y su PDF se encola como al aprobar ' +
       'cualquier documento; una vez emitido es inmutable (SHA-256, versiones si se reabre). Vigente hasta: fecha del ' +
       'servicio + vigencia del servicio. Los datos (servicios, productos con registro DIGESA, área tratada) se congelan al emitirlo.',

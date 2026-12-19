@@ -59,7 +59,7 @@ export class KyselyCertificadoOrigen implements CertificadoOrigenPort {
   }
 }
 
-/** Certificados en `certificados_saneamiento` (migración 023). La base impide modificarlos, borrarlos o repetirlos. */
+/** Datos congelados de los certificados. Solo puede existir un certificado no anulado por informe. */
 @Injectable()
 export class KyselyCertificadoRepository implements CertificadoRepository {
   constructor(@Inject(KYSELY_DATABASE) private readonly db: Kysely<GaferDatabase>) {}
@@ -97,7 +97,8 @@ export class KyselyCertificadoRepository implements CertificadoRepository {
         sql<string>`c.datos->>'fechaEmision'`.as('fecha_emision'),
         sql<string>`to_char(c.vigente_hasta, 'YYYY-MM-DD')`.as('vigente_hasta'),
       ])
-      .where('c.informe_id', '=', informeId)
+      .where('d.informe_certificado_id', '=', informeId)
+      .where('d.estado', '!=', 'ANULADO')
       .executeTakeFirst();
     return fila
       ? { documentoId: fila.documento_id, codigo: fila.codigo, estado: fila.estado as EstadoDocumento, fechaEmision: fila.fecha_emision, vigenteHasta: fila.vigente_hasta }

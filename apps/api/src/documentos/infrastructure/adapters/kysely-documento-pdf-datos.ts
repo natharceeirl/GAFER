@@ -50,10 +50,13 @@ function fechaHoraLima(capturada: Date): { fecha: string; hora: string } {
   return { fecha: lima.slice(0, 10), hora: lima.slice(11, 16) };
 }
 
+function texto(valor: unknown): string | null {
+  return typeof valor === 'string' ? valor.trim() || null : null;
+}
+
 /** Datos de GAFER que aún no tienen columnas propias viven en `configuracion_sistema.parametros.empresa`. */
 function empresaDe(parametros: Record<string, unknown> | undefined, resolucionSanitaria?: string | null): EmpresaPdf {
   const crudo = (parametros?.empresa ?? {}) as Record<string, unknown>;
-  const texto = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
   return {
     razonSocial: texto(crudo.razonSocial),
     ruc: texto(crudo.ruc),
@@ -65,8 +68,7 @@ function empresaDe(parametros: Record<string, unknown> | undefined, resolucionSa
 
 /** Logo propio configurado en `parametros.empresa.logo` (data URL PNG/JPEG o clave de almacenamiento), si hay. */
 function valorLogoEmpresa(parametros: Record<string, unknown> | undefined): string | null {
-  const logo = ((parametros?.empresa ?? {}) as Record<string, unknown>).logo;
-  return typeof logo === 'string' && logo.trim() !== '' ? logo.trim() : null;
+  return texto((parametros?.empresa as Record<string, unknown> | undefined)?.logo);
 }
 
 interface ContenidoPdf {
@@ -131,7 +133,8 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       .selectFrom('certificados_saneamiento as c')
       .innerJoin('documentos as d', 'd.id', 'c.documento_id')
       .select(['d.codigo', 'd.pdf_estado', 'd.pdf_storage_key', sql<string>`to_char(c.vigente_hasta, 'YYYY-MM-DD')`.as('vigente_hasta')])
-      .where('c.informe_id', '=', informeId)
+      .where('d.informe_certificado_id', '=', informeId)
+      .where('d.estado', '!=', 'ANULADO')
       .executeTakeFirst();
     if (!fila) return null;
     return { codigo: fila.codigo, vigenteHasta: fila.vigente_hasta, storageKey: fila.pdf_estado === 'GENERADO' ? fila.pdf_storage_key : null };
@@ -383,7 +386,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
         return insumo;
       }),
       personal: [],
-      // Sin inspección no hay insumos consumidos: no se adjuntan anexos (decisión C14).
+      // Sin inspección no se adjuntan anexos de insumos consumidos (decisión C14).
       anexos: { conInspeccion: false, insumos: [] },
     };
   }
@@ -510,7 +513,10 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       ...(firmaTecnico || firmaSupervisor ? { firmasInternas: { tecnico: firmaTecnico, supervisor: firmaSupervisor } } : {}),
       fotos: fotos.fotos,
       fotosPendientes: fotos.pendientes,
-      anexos,
+      anexos: {
+        ...anexos,
+        resolucionSanitariaKey: texto((config?.parametros?.empresa as Record<string, unknown> | undefined)?.resolucionSanitariaKey),
+      },
       reporteRoedores,
       imagenesPlanos,
       certificado,

@@ -64,6 +64,28 @@ describe('DocumentoDetailPage', () => {
     expect(within(barra).getByText('En revisión')).toBeInTheDocument();
   });
 
+  it('anula un reporte observado y crea otro para la sede y la visita del reporte anulado', async () => {
+    const origenReporte = { proyectoId: 'proyecto', visitaId: 'visita', incluirAura: false };
+    simularApiDocumentos(fetchMock, { detalle: detalleApi({ tipo: 'REPORTE', estado: 'OBSERVADO', origenReporte }) });
+    montar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Anular documento' }));
+    const dialogo = screen.getByRole('dialog');
+    const confirmar = within(dialogo).getByRole('button', { name: 'Confirmar anulación' });
+    fireEvent.click(confirmar);
+    expect(within(dialogo).getByText('Indique el motivo.')).toBeInTheDocument();
+    fireEvent.change(within(dialogo).getByRole('textbox', { name: 'Motivo de la anulación' }), { target: { value: 'Datos incorrectos' } });
+    fireEvent.click(confirmar);
+
+    const crear = await screen.findByRole('button', { name: 'Crear uno nuevo' });
+    expect(screen.queryByRole('button', { name: 'Anular documento' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Historial de estados' })).getByText('Datos incorrectos')).toBeInTheDocument();
+    fetchMock.mockResolvedValueOnce(json(201, { id: 'nuevo', codigo: 'REPORTE-KAPPA-015-2026' }));
+    fireEvent.click(crear);
+    expect(await screen.findByText('Documento REPORTE-KAPPA-015-2026 creado.')).toBeInTheDocument();
+    const [, init] = llamadasApi(fetchMock, 'POST', '/reportes-roedores')[0];
+    expect(JSON.parse(String(init.body))).toEqual(origenReporte);
+  });
+
   it('un error de lectura ofrece reintentar', async () => {
     fetchMock.mockResolvedValueOnce(json(404, { message: 'Documento no encontrado' }));
     montar();

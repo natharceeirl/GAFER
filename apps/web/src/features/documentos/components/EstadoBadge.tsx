@@ -9,6 +9,7 @@ export const ETIQUETA_ESTADO: Record<EstadoDocumento, string> = {
   OBSERVADO: 'Observado',
   APROBADO: 'Aprobado',
   ENVIADO: 'Enviado',
+  ANULADO: 'Anulado',
 };
 
 const CLASE: Record<EstadoDocumento, string> = {
@@ -18,6 +19,7 @@ const CLASE: Record<EstadoDocumento, string> = {
   OBSERVADO: 'badge badge--naranja',
   APROBADO: 'badge badge--verde',
   ENVIADO: 'badge badge--verde',
+  ANULADO: 'badge badge--sin-color',
 };
 
 /** Estado de un Documento: en las páginas de Documentos se ve como etiqueta plana (estado-plano.css). */

@@ -6,16 +6,20 @@ export type EstadoDocumento =
   | 'ENVIADO_A_REVISION'
   | 'OBSERVADO'
   | 'APROBADO'
-  | 'ENVIADO';
+  | 'ENVIADO'
+  | 'ANULADO';
 
 const TRANSICIONES_PERMITIDAS: Record<EstadoDocumento, EstadoDocumento[]> = {
   BORRADOR: ['CERRADO'],
   CERRADO: ['ENVIADO_A_REVISION'],
   ENVIADO_A_REVISION: ['OBSERVADO', 'APROBADO'],
-  OBSERVADO: ['ENVIADO_A_REVISION'],
+  OBSERVADO: ['ENVIADO_A_REVISION', 'ANULADO'],
   APROBADO: ['ENVIADO'],
   ENVIADO: [],
+  ANULADO: [],
 };
+
+export class AnulacionNoPermitidaError extends Error {}
 
 /** Falta el motivo que exige la transición (observar). La capa HTTP lo traduce a 400. */
 export class MotivoObligatorioError extends Error {
@@ -271,6 +275,15 @@ export class Documento {
    * la transición (p. ej. devolver la inspección al técnico al observar).
    */
   exigirTransicion(nuevoEstado: EstadoDocumento, motivo?: string | null): void {
+    if (nuevoEstado === 'ANULADO') {
+      if (this.tipo === 'INFORME' || this.estado !== 'OBSERVADO') {
+        throw new AnulacionNoPermitidaError('Solo se puede anular un reporte o certificado observado');
+      }
+      if (!motivo?.trim()) throw new MotivoObligatorioError('El motivo es obligatorio para anular el documento');
+    }
+    if (nuevoEstado === 'ENVIADO_A_REVISION' && this.estado === 'OBSERVADO' && this.tipo !== 'INFORME') {
+      throw new AnulacionNoPermitidaError('El reporte o certificado observado debe anularse para crear uno nuevo');
+    }
     const permitidas = TRANSICIONES_PERMITIDAS[this.estado];
     if (!permitidas.includes(nuevoEstado)) {
       throw new Error(`No se puede pasar de ${this.estado} a ${nuevoEstado}`);

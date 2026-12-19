@@ -32,9 +32,7 @@ export class CertificadoRepositoryMemory implements CertificadoRepository {
 
   async guardar(documentoId: string, datos: CertificadoSaneamiento): Promise<void> {
     if (this.datos.has(documentoId)) throw new Error(`Los datos del certificado ${documentoId} ya están congelados`);
-    if ([...this.datos.values()].some((d) => d.informeId === datos.informeId)) {
-      throw new Error(`El informe ${datos.informeId} ya tiene un certificado`);
-    }
+    if (await this.buscarPorInforme(datos.informeId)) throw new Error(`El informe ${datos.informeId} ya tiene un certificado`);
     this.datos.set(documentoId, structuredClone(datos));
   }
 
@@ -47,7 +45,7 @@ export class CertificadoRepositoryMemory implements CertificadoRepository {
     for (const [documentoId, datos] of this.datos) {
       if (datos.informeId !== informeId) continue;
       const documento = await this.documentos.buscarPorId(documentoId);
-      if (!documento) return null;
+      if (!documento || documento.getEstado() === 'ANULADO') continue;
       return { documentoId, codigo: documento.codigo, estado: documento.getEstado(), fechaEmision: datos.fechaEmision, vigenteHasta: datos.vigenteHasta };
     }
     return null;
