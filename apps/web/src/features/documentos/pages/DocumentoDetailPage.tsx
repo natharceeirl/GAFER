@@ -31,6 +31,7 @@ import {
   ETIQUETA_TIPO,
   motivoAprobacionBloqueada,
   puedeEmitirCertificado,
+  admiteVistaPrevia,
   puedeGenerarPdf,
   puedeGestionarPdf,
   puedeMarcarEnviado,
@@ -174,6 +175,7 @@ export function DocumentoDetailPage({
       pdf={pdf}
       aprobado={puedeGenerarPdf(doc.estado)}
       puedeGestionar={gestionaPdf}
+      vistaPrevia={admiteVistaPrevia(doc.estado)}
       momento={momento}
       ocupado={solicitarPdf.isPending || descargarPdf.isPending}
       onGenerar={() => void generarPdf()}

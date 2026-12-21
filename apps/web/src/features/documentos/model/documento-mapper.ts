@@ -7,6 +7,7 @@ import type {
   EvidenciaDocumento,
   VersionPdfDocumento,
 } from '@gafer/contracts';
+import { ESTADOS_CON_VISTA_PREVIA } from '@gafer/contracts';
 
 /**
  * Único punto de traducción entre el API de documentos (`/documentos`) y el modelo de vista.
@@ -250,6 +251,11 @@ export function ultimaObservacion(historial: EventoHistorial[]): EventoHistorial
 /** Se marca como enviado al cliente (GAF-52) un documento aprobado cuyo PDF ya está emitido. */
 export function puedeMarcarEnviado(estado: EstadoDocumento, pdf: PdfApi): boolean {
   return estado === 'APROBADO' && pdf.estado === 'GENERADO';
+}
+
+/** Vista previa (borrador) del PDF: solo en revisión u observado (el API exige lo mismo). */
+export function admiteVistaPrevia(estado: EstadoDocumento): boolean {
+  return (ESTADOS_CON_VISTA_PREVIA as readonly EstadoDocumento[]).includes(estado);
 }
 
 /** El PDF solo se genera para documentos aprobados o ya enviados al cliente. */

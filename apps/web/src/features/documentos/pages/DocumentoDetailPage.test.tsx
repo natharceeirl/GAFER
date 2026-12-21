@@ -244,12 +244,26 @@ describe('DocumentoDetailPage', () => {
   });
 
   describe('estado del PDF', () => {
-    it('antes de la aprobación explica que aún no se genera', async () => {
-      simularApiDocumentos(fetchMock);
+    it('antes de enviarse a revisión explica que aún no se genera', async () => {
+      simularApiDocumentos(fetchMock, { detalle: detalleApi({ estado: 'BORRADOR' }) });
       montar();
       const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
       expect(within(pdf).getByText('Se genera cuando el documento está aprobado.')).toBeInTheDocument();
       expect(within(pdf).queryByRole('button')).toBeNull();
+    });
+
+    it.each(['ENVIADO_A_REVISION', 'OBSERVADO'] as const)('en %s ofrece la vista previa (borrador) y la muestra en el visor', async (estado) => {
+      Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:borrador'), revokeObjectURL: vi.fn() });
+      simularApiDocumentos(fetchMock, { detalle: detalleApi({ estado }) });
+      montar();
+      const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
+      expect(within(pdf).queryByText('Se genera cuando el documento está aprobado.')).toBeNull();
+      fireEvent.click(within(pdf).getByRole('button', { name: 'Ver vista previa (borrador)' }));
+      expect(await within(pdf).findByTitle('Vista previa (borrador) de INFORME-KAPPA-014-2026')).toBeInTheDocument();
+      expect(llamadasApi(fetchMock, 'POST', '/vista-previa')).toHaveLength(1);
+      // Nunca pasa por las rutas del PDF final.
+      expect(llamadasApi(fetchMock, 'POST', `/${ID_DOC}/pdf`)).toHaveLength(0);
+      expect(llamadasApi(fetchMock, 'GET', `/${ID_DOC}/pdf`)).toHaveLength(0);
     });
 
     it('aprobado y sin PDF permite generarlo', async () => {

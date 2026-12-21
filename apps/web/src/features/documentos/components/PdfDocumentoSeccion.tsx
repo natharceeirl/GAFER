@@ -5,6 +5,7 @@ import { useCoincideMedia } from '../lib/use-coincide-media';
 import { useUrlDeBlob } from '../lib/use-url-de-blob';
 import { etiquetaPdf, type PdfApi } from '../model/documento-mapper';
 import { IconoDescargar, IconoDocumento, IconoPestana } from './Iconos';
+import { VistaPreviaBorrador } from './VistaPreviaBorrador';
 
 const CLASE: Record<string, string> = {
   PENDIENTE: 'badge badge--amarillo',
@@ -25,6 +26,8 @@ interface Props {
   aprobado: boolean;
   /** El rol puede generar, reintentar, ver y descargar. */
   puedeGestionar: boolean;
+  /** En revisión u observado: se ofrece la vista previa (borrador) en lugar del PDF final, que aún no existe. */
+  vistaPrevia?: boolean;
   /** Da formato a un instante (fecha y hora de Lima). */
   momento: (iso: string) => string;
   ocupado: boolean;
@@ -37,7 +40,7 @@ interface Props {
  * pestaña) y un visor en la misma página. El API exige el token, así que el visor muestra el archivo descargado como
  * Blob mediante una URL de objeto que se libera al salir. En pantalla ancha se carga solo; en el teléfono, a pedido.
  */
-export function PdfDocumentoSeccion({ id, codigo, pdf, aprobado, puedeGestionar, momento, ocupado, onGenerar, onDescargar }: Props) {
+export function PdfDocumentoSeccion({ id, codigo, pdf, aprobado, puedeGestionar, vistaPrevia = false, momento, ocupado, onGenerar, onDescargar }: Props) {
   const enCurso = pdf.estado === 'PENDIENTE' || pdf.estado === 'GENERANDO';
   const conVisor = aprobado && puedeGestionar && pdf.estado === 'GENERADO';
   const ancho = useCoincideMedia(CONSULTA_DOS_COLUMNAS);
@@ -54,7 +57,11 @@ export function PdfDocumentoSeccion({ id, codigo, pdf, aprobado, puedeGestionar,
       </div>
 
       {!aprobado ? (
-        <p className="documento-pdf__nota">Se genera cuando el documento está aprobado.</p>
+        vistaPrevia && puedeGestionar ? (
+          <VistaPreviaBorrador id={id} codigo={codigo} />
+        ) : (
+          <p className="documento-pdf__nota">Se genera cuando el documento está aprobado.</p>
+        )
       ) : (
         <>
           {pdf.estado === 'GENERADO' && pdf.generadoAt ? (

@@ -1,5 +1,5 @@
 import type { CertificadoEmitido, CrearReporteRoedores, EstadoDocumento, ReporteRoedoresCreado } from '@gafer/contracts';
-import { ContenidoInformeSchema } from '@gafer/contracts';
+import { ContenidoInformeSchema, EstadoVistaPreviaSchema, type EstadoVistaPrevia } from '@gafer/contracts';
 import { apiFetch, apiFetchBlob } from '../../../shared/api/http-client';
 import {
   detalleDeApi,
@@ -47,6 +47,22 @@ export async function solicitarPdf(id: string): Promise<void> {
 
 export function descargarPdf(id: string): Promise<Blob> {
   return apiFetchBlob(`${RUTA}/${id}/pdf`);
+}
+
+/**
+ * Vista previa (borrador) del PDF de un documento en revisión u observado: la dibuja el worker con el mismo generador
+ * del PDF final y la marca "BORRADOR". Nunca usa las rutas del PDF final.
+ */
+export async function solicitarVistaPrevia(id: string): Promise<EstadoVistaPrevia> {
+  return EstadoVistaPreviaSchema.parse(await apiFetch(`${RUTA}/${id}/vista-previa`, { metodo: 'POST' }));
+}
+
+export async function consultarVistaPrevia(id: string, solicitudId: string): Promise<EstadoVistaPrevia> {
+  return EstadoVistaPreviaSchema.parse(await apiFetch(`${RUTA}/${id}/vista-previa/${solicitudId}`));
+}
+
+export function descargarVistaPrevia(id: string, solicitudId: string): Promise<Blob> {
+  return apiFetchBlob(`${RUTA}/${id}/vista-previa/${solicitudId}/pdf`);
 }
 
 /** GAF-51: solo el Administrador; el motivo es obligatorio. */

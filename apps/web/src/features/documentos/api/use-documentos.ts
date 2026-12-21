@@ -3,15 +3,18 @@ import { estadisticasKeys } from '../../estadisticas/api/use-estadisticas';
 import type { CrearReporteRoedores, EstadoDocumento } from '@gafer/contracts';
 import {
   crearReporteRoedores,
+  consultarVistaPrevia,
   descargarEvidenciaInforme,
   descargarPdf,
   descargarPdfVersion,
+  descargarVistaPrevia,
   emitirCertificado,
   listarDocumentos,
   obtenerContenidoInforme,
   obtenerDocumento,
   reabrirDocumento,
   solicitarPdf,
+  solicitarVistaPrevia,
   transicionarDocumento,
   type FiltrosDocumentos,
 } from './documentos-api';
@@ -99,6 +102,35 @@ export function usePdfParaVer(id: string, generadoAt: string | null, habilitado:
     staleTime: Infinity,
     gcTime: 0,
   });
+}
+
+/** Pide una vista previa (borrador) nueva; cada pedido refleja lo que llegó hasta ese momento. */
+export function useSolicitarVistaPrevia() {
+  return useMutation({ mutationFn: (id: string) => solicitarVistaPrevia(id) });
+}
+
+const INTERVALO_VISTA_PREVIA_MS = 2000;
+
+/**
+ * Avance de una vista previa pedida y, cuando está lista, su archivo como Blob para el visor. Mientras el worker la
+ * dibuja se consulta de nuevo cada pocos segundos. Fuera de la clave `documentos`: las mutaciones no la recargan.
+ */
+export function useVistaPrevia(id: string, solicitudId: string | null, { intervaloMs = INTERVALO_VISTA_PREVIA_MS }: { intervaloMs?: number } = {}) {
+  const estado = useQuery({
+    queryKey: ['documento-vista-previa', id, solicitudId] as const,
+    queryFn: () => consultarVistaPrevia(id, solicitudId as string),
+    enabled: solicitudId !== null,
+    refetchInterval: (consulta) => (consulta.state.data?.estado === 'PENDIENTE' ? intervaloMs : false),
+    gcTime: 0,
+  });
+  const archivo = useQuery({
+    queryKey: ['documento-vista-previa-pdf', id, solicitudId] as const,
+    queryFn: () => descargarVistaPrevia(id, solicitudId as string),
+    enabled: solicitudId !== null && estado.data?.estado === 'LISTA',
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  return { estado, archivo };
 }
 
 export function useDescargarPdf() {

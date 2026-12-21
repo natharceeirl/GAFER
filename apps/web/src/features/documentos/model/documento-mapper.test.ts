@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  admiteVistaPrevia,
   detalleDeApi,
   etiquetaPdf,
   etiquetaTipoDocumento,
@@ -214,5 +215,13 @@ describe('motivoAprobacionBloqueada', () => {
     expect(motivoAprobacionBloqueada(de([evidencia('Firma', 'PENDIENTE'), evidencia('Plano', 'PENDIENTE'), evidencia('Foto', 'PENDIENTE')]))).toBe(
       'Faltan 1 foto, 1 firma y 1 plano por llegar',
     );
+  });
+});
+
+describe('admiteVistaPrevia', () => {
+  it('solo en revisión u observado: antes no hay contenido y, aprobado, ya existe el PDF final', () => {
+    expect(admiteVistaPrevia('ENVIADO_A_REVISION')).toBe(true);
+    expect(admiteVistaPrevia('OBSERVADO')).toBe(true);
+    for (const estado of ['BORRADOR', 'CERRADO', 'APROBADO', 'ENVIADO', 'ANULADO'] as const) expect(admiteVistaPrevia(estado)).toBe(false);
   });
 });
