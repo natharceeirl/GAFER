@@ -1,4 +1,4 @@
-import { NOMBRES_TIPO_SERVICIO, vigenciaCertificado, type CertificadoSaneamiento, type ProductoCertificado } from '@gafer/contracts';
+import { ETIQUETAS_ESTADO_DOCUMENTO, NOMBRES_TIPO_SERVICIO, vigenciaCertificado, type CertificadoSaneamiento, type ProductoCertificado } from '@gafer/contracts';
 import type { EstadoDocumento } from './documento';
 import type { TipoDocumento } from './ports/numerador-correlativo.port';
 import type { CertificadoEmitidoLectura, ServicioCertificable } from './ports/certificado.port';
@@ -36,7 +36,7 @@ export function motivoNoEmitible(
   if (origen.servicio.vigenciaDias === null || origen.servicio.vigenciaDias <= 0) {
     return `El servicio de ${servicio} requiere certificado pero no tiene configurada la vigencia en días`;
   }
-  if (!ESTADOS_CERTIFICABLES.includes(informe.estado)) return `El informe ${informe.codigo} aún no está aprobado (estado actual: ${informe.estado})`;
+  if (!ESTADOS_CERTIFICABLES.includes(informe.estado)) return `El informe ${informe.codigo} aún no está aprobado (estado actual: ${ETIQUETAS_ESTADO_DOCUMENTO[informe.estado]})`;
   if (!origen.inspeccion.fechaEjecucion) return `La inspección ${origen.inspeccion.codigo} no tiene fecha de ejecución registrada`;
   return null;
 }
