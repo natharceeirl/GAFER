@@ -1,0 +1,50 @@
+import { Test } from '@nestjs/testing';
+import {
+  DOCUMENTO_REPOSITORY,
+  DocumentoRepositoryMemory,
+  GenerarVistaPreviaUseCase,
+  KYSELY_DATABASE,
+  PDF_RENDERER,
+  PDF_RENDERER_VISTA_PREVIA,
+  TRANSACCION,
+  TransaccionMemory,
+} from '@gafer/api';
+import { WorkerModule } from '../worker.module';
+import { RendererBorrador } from '../pdf/marca-borrador';
+import { GenerarVistaPreviaConsumer } from './generar-vista-previa.consumer';
+
+describe('GenerarVistaPreviaConsumer', () => {
+  it('delega cada trabajo en el caso de uso de apps/api', async () => {
+    const generar = { ejecutar: jest.fn().mockResolvedValue(undefined) };
+    const consumer = new GenerarVistaPreviaConsumer(generar as unknown as GenerarVistaPreviaUseCase);
+    await consumer.procesar({ documentoId: 'doc-1', solicitudId: 'sol-1' });
+    expect(generar.ejecutar).toHaveBeenCalledWith({ documentoId: 'doc-1', solicitudId: 'sol-1' });
+  });
+
+  it('un fallo se propaga: la cola deja el trabajo en error y la web lo muestra', async () => {
+    const generar = { ejecutar: jest.fn().mockRejectedValue(new Error('MinIO caído')) };
+    const consumer = new GenerarVistaPreviaConsumer(generar as unknown as GenerarVistaPreviaUseCase);
+    await expect(consumer.procesar({ documentoId: 'doc-1', solicitudId: 'sol-1' })).rejects.toThrow('MinIO caído');
+  });
+
+  it('el módulo arma la vista previa con el mismo renderizador del PDF final, marcado como borrador', async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [WorkerModule] })
+      .overrideProvider(KYSELY_DATABASE)
+      .useValue({})
+      .overrideProvider(DOCUMENTO_REPOSITORY)
+      .useValue(new DocumentoRepositoryMemory())
+      .overrideProvider(TRANSACCION)
+      .useValue(new TransaccionMemory())
+      .compile();
+    expect(moduleRef.get(GenerarVistaPreviaConsumer)).toBeInstanceOf(GenerarVistaPreviaConsumer);
+    expect(moduleRef.get(GenerarVistaPreviaUseCase)).toBeInstanceOf(GenerarVistaPreviaUseCase);
+    const borrador = moduleRef.get(PDF_RENDERER_VISTA_PREVIA);
+    expect(borrador).toBeInstanceOf(RendererBorrador);
+    expect(borrador.base).toBe(moduleRef.get(PDF_RENDERER));
+    await moduleRef.close();
+  });
+
+  it('estaEscuchando: falso antes de iniciar', () => {
+    expect(new GenerarVistaPreviaConsumer({} as GenerarVistaPreviaUseCase).estaEscuchando()).toBe(false);
+  });
+});

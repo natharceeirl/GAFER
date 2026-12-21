@@ -3,9 +3,12 @@ import {
   DatabaseModule,
   DocumentosModule,
   GenerarPdfDocumentoUseCase,
+  GenerarVistaPreviaUseCase,
   LECTOR_ANEXOS,
   LectorAnexosPort,
   PDF_RENDERER,
+  PDF_RENDERER_VISTA_PREVIA,
+  PdfRendererPort,
   StorageModule,
 } from '@gafer/api';
 import { GenerarPdfConsumer } from './jobs/generar-pdf.consumer';
@@ -14,6 +17,8 @@ import { InformeConAnexosRenderer, limiteAnexosBytes } from './pdf/informe-con-a
 import { PdfkitReporteRoedoresRenderer } from './pdf/reporte-roedores.renderer';
 import { RendererPorTipo } from './pdf/renderer-por-tipo';
 import { PdfkitCertificadoRenderer } from './pdf/certificado.renderer';
+import { RendererBorrador } from './pdf/marca-borrador';
+import { GenerarVistaPreviaConsumer } from './jobs/generar-vista-previa.consumer';
 
 @Module({
   imports: [DatabaseModule, StorageModule, DocumentosModule],
@@ -34,6 +39,15 @@ import { PdfkitCertificadoRenderer } from './pdf/certificado.renderer';
       inject: [LECTOR_ANEXOS],
     },
     GenerarPdfConsumer,
+    // Vista previa (borrador) de un documento en revisión: el MISMO renderizador del PDF final, con anexos incluidos,
+    // y encima la marca "BORRADOR" en cada hoja. Su caso de uso no calcula huella ni guarda en la clave del PDF final.
+    {
+      provide: PDF_RENDERER_VISTA_PREVIA,
+      useFactory: (final: PdfRendererPort) => new RendererBorrador(final),
+      inject: [PDF_RENDERER],
+    },
+    GenerarVistaPreviaUseCase,
+    GenerarVistaPreviaConsumer,
   ],
 })
 export class WorkerModule {}

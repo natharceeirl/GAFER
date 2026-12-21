@@ -9,6 +9,7 @@ import { conexionRedis } from '@gafer/api';
 import Redis, { type RedisOptions } from 'ioredis';
 import { WorkerModule } from './worker.module';
 import { GenerarPdfConsumer } from './jobs/generar-pdf.consumer';
+import { GenerarVistaPreviaConsumer } from './jobs/generar-vista-previa.consumer';
 import { iniciarLatido } from './salud/latido';
 
 async function bootstrap() {
@@ -17,12 +18,14 @@ async function bootstrap() {
   app.enableShutdownHooks();
   const consumer = app.get(GenerarPdfConsumer);
   consumer.iniciar();
+  const vistaPrevia = app.get(GenerarVistaPreviaConsumer);
+  vistaPrevia.iniciar();
 
   // Healthcheck: late mientras la cola está activa y Redis responde (sin cola offline: un PING sin conexión falla al instante).
   const redisSalud = new Redis({ ...(conexionRedis() as RedisOptions), enableOfflineQueue: false, maxRetriesPerRequest: 1 });
   redisSalud.on('error', () => undefined); // el worker de BullMQ ya registra los errores de Redis
   // Al recibir SIGTERM, enableShutdownHooks cierra la app y vuelve a emitir la señal: el proceso termina igual.
-  iniciarLatido(async () => consumer.estaEscuchando() && (await redisSalud.ping()) === 'PONG');
+  iniciarLatido(async () => consumer.estaEscuchando() && vistaPrevia.estaEscuchando() && (await redisSalud.ping()) === 'PONG');
 
   logger.log('Worker listo — a la espera de jobs (PDF; fotos y alertas de vencimiento aún sin implementar).');
 }
