@@ -32,7 +32,7 @@ gafer/
 5. **Inmutabilidad estricta (Sección 13):** Agregar o editar catálogos jamás altera inspecciones anteriores. Los datos históricos se congelan en **Snapshots de ejecución** al momento del servicio y no se recalculan.
 6. **Los PDFs aprobados son inmutables:** Se almacenan como objetos finales con hash SHA-256. Nunca se regeneran al descargarse.
 7. **Resolución de conflictos en el servidor:** El criterio de "último dato ingresado" se resuelve mediante la hora de recepción en el servidor (`server_received_at + monotonic_version`), nunca por el reloj del teléfono móvil.
-8. **Numeración correlativa atómica:** La numeración de informes y reportes se asigna exclusivamente en PostgreSQL durante la aprobación mediante una operación atómica (`NumeradorCorrelativoPort`), jamás en el cliente ni con `MAX(n)+1`.
+8. **Numeración correlativa atómica:** La numeración de informes y reportes se asigna exclusivamente en PostgreSQL al crear el documento (al cerrar la inspección, cuando el informe entra a revisión) mediante una operación atómica (`NumeradorCorrelativoPort`), jamás en el cliente ni con `MAX(n)+1`.
 9. **Generación de PDFs asíncrona:** La API no renderiza PDFs. Encola un trabajo en Redis/BullMQ para que el `apps/worker` lo procese sin degradar la respuesta HTTP.
 10. **Dominio puro y desacoplado:** La lógica del Mapa Murino (máquina de estados de auras de calor y niveles de consumo) reside en clases de dominio puro, sin I/O, testeables en milisegundos.
 11. **Feature-Sliced Design (FSD) unificado:** Tanto la Web como la App Móvil organizan su código frontend en capas (`app`, `pages`, `widgets`, `features`, `entities`, `shared`), separando estado local de borrador del cache remoto.
