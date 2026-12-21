@@ -12,6 +12,35 @@ export const EstadoDocumentoSchema = z.enum([
 ]);
 export type EstadoDocumento = z.infer<typeof EstadoDocumentoSchema>;
 
+/** Nombre legible de cada estado, el mismo en la web y en los mensajes del servidor. */
+export const ETIQUETAS_ESTADO_DOCUMENTO: Record<EstadoDocumento, string> = {
+  BORRADOR: 'Borrador',
+  CERRADO: 'Cerrado',
+  ENVIADO_A_REVISION: 'En revisión',
+  OBSERVADO: 'Observado',
+  APROBADO: 'Aprobado',
+  ENVIADO: 'Enviado',
+  ANULADO: 'Anulado',
+};
+
+/**
+ * Estados en que el Supervisor puede pedir la vista previa (borrador) del PDF: el documento aún no tiene PDF final
+ * porque ese se genera al aprobar.
+ */
+export const ESTADOS_CON_VISTA_PREVIA = ['ENVIADO_A_REVISION', 'OBSERVADO'] as const satisfies readonly EstadoDocumento[];
+
+/**
+ * Respuesta de `POST /documentos/:id/vista-previa` y `GET /documentos/:id/vista-previa/:solicitudId`. La vista previa
+ * se dibuja en el worker; mientras está `PENDIENTE` la web vuelve a consultar.
+ */
+export const EstadoVistaPreviaSchema = z.object({
+  solicitudId: z.string().uuid(),
+  estado: z.enum(['PENDIENTE', 'LISTA', 'ERROR']),
+  /** Motivo del fallo cuando el estado es `ERROR`. */
+  error: z.string().nullable(),
+});
+export type EstadoVistaPrevia = z.infer<typeof EstadoVistaPreviaSchema>;
+
 /** Largo mínimo (sin espacios al inicio ni al final) del motivo con que se observa un documento (GAF-48). */
 export const MOTIVO_OBSERVACION_MINIMO = 10;
 export const MOTIVO_TRANSICION_MAXIMO = 500;

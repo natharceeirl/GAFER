@@ -40,11 +40,16 @@ import { CertificadosController } from './infrastructure/certificados.controller
 import { ContenidoInformeController } from './infrastructure/contenido-informe.controller';
 import { LeerContenidoInformeUseCase } from './application/leer-contenido-informe.usecase';
 import { DATOS_CONTENIDO_INFORME } from './domain/ports/contenido-informe.port';
+import { VistaPreviaController } from './infrastructure/vista-previa.controller';
+import { SolicitarVistaPreviaUseCase } from './application/solicitar-vista-previa.usecase';
+import { ConsultarVistaPreviaUseCase } from './application/consultar-vista-previa.usecase';
+import { COLA_VISTA_PREVIA } from './domain/ports/vista-previa.port';
+import { ColaVistaPreviaBullmq } from './infrastructure/adapters/cola-vista-previa-bullmq';
 
 @Module({
   // GAF-63: el Reporte de Inspección de Roedores toma los datos del mapa murino.
   imports: [MapaMurinoModule],
-  controllers: [DocumentosController, ReportesRoedoresController, CertificadosController, ContenidoInformeController],
+  controllers: [DocumentosController, ReportesRoedoresController, CertificadosController, ContenidoInformeController, VistaPreviaController],
   providers: [
     CrearDocumentoUseCase,
     TransicionarDocumentoUseCase,
@@ -73,6 +78,10 @@ import { DATOS_CONTENIDO_INFORME } from './domain/ports/contenido-informe.port';
     { provide: ALMACEN_PDF, useClass: AlmacenPdfS3 },
     { provide: LECTOR_ANEXOS, useClass: LectorAnexosS3 },
     { provide: COLA_PDF, useClass: ColaPdfBullmq },
+    // Vista previa (borrador) del PDF en revisión: la dibuja el worker en su propia cola; nunca toca el PDF final.
+    SolicitarVistaPreviaUseCase,
+    ConsultarVistaPreviaUseCase,
+    { provide: COLA_VISTA_PREVIA, useClass: ColaVistaPreviaBullmq },
     { provide: DOCUMENTO_REPOSITORY, useClass: KyselyDocumentoRepository },
     { provide: NUMERADOR_CORRELATIVO, useClass: KyselyNumeradorCorrelativo },
     { provide: TRANSACCION, useClass: KyselyTransaccion },

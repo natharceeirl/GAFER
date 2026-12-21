@@ -3,7 +3,10 @@ import {
   DocumentoDetalleSchema,
   DocumentoResumenSchema,
   DocumentoSchema,
+  ESTADOS_CON_VISTA_PREVIA,
+  ETIQUETAS_ESTADO_DOCUMENTO,
   EstadoDocumentoSchema,
+  EstadoVistaPreviaSchema,
   MOTIVO_OBSERVACION_MINIMO,
   ReabrirDocumentoSchema,
   TransicionDocumentoSchema,
@@ -143,5 +146,25 @@ describe('VersionPdfDocumentoSchema (GAF-51: PDF anteriores del documento)', () 
   it('rechaza una huella que no es SHA-256 hexadecimal o una versión no positiva', () => {
     expect(VersionPdfDocumentoSchema.safeParse({ ...version, sha256: 'abc' }).success).toBe(false);
     expect(VersionPdfDocumentoSchema.safeParse({ ...version, version: 0 }).success).toBe(false);
+  });
+});
+
+describe('ETIQUETAS_ESTADO_DOCUMENTO', () => {
+  it('da una etiqueta legible a cada estado del documento', () => {
+    for (const estado of EstadoDocumentoSchema.options) expect(ETIQUETAS_ESTADO_DOCUMENTO[estado]).toMatch(/^[A-ZÁÉÍÓÚ][a-záéíóúñ ]+$/);
+    expect(ETIQUETAS_ESTADO_DOCUMENTO.ENVIADO_A_REVISION).toBe('En revisión');
+    expect(ETIQUETAS_ESTADO_DOCUMENTO.OBSERVADO).toBe('Observado');
+  });
+});
+
+describe('Vista previa (borrador) del PDF', () => {
+  it('solo existe mientras el documento está en revisión u observado', () => {
+    expect(ESTADOS_CON_VISTA_PREVIA).toEqual(['ENVIADO_A_REVISION', 'OBSERVADO']);
+  });
+
+  it('el estado de una solicitud es pendiente, lista o con error', () => {
+    const lista = { solicitudId: '7f1c2a8e-3b4d-4c5e-9f60-718293a4b5c6', estado: 'LISTA', error: null };
+    expect(EstadoVistaPreviaSchema.parse(lista)).toEqual(lista);
+    expect(EstadoVistaPreviaSchema.safeParse({ ...lista, estado: 'GENERADO' }).success).toBe(false);
   });
 });

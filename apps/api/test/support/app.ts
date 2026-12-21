@@ -5,6 +5,7 @@
  * Historial de versiones
  *   v1.0  2026-09-20  ahilacondo  Creación del archivo.
  *   v1.1  2026-09-20  ahilacondo  Cierra bien las conexiones al terminar.
+ *   v1.2  2026-12-21  ihuayhuam   Cola de vistas previas en memoria.
  */
 import 'reflect-metadata';
 import { INestApplication } from '@nestjs/common';
@@ -15,7 +16,8 @@ import { AppModule } from '../../src/app.module';
 import { KYSELY_DATABASE } from '../../src/database/database.module';
 import { DomainExceptionFilter } from '../../src/shared/infrastructure/filters/domain-exception.filter';
 import { ALMACEN_PDF, COLA_PDF, LECTOR_ANEXOS } from '../../src/documentos/domain/ports/pdf.ports';
-import { AlmacenPdfMemory, ColaPdfMemory } from '../../src/documentos/infrastructure/pdf.memory';
+import { AlmacenPdfMemory, ColaPdfMemory, ColaVistaPreviaMemory } from '../../src/documentos/infrastructure/pdf.memory';
+import { COLA_VISTA_PREVIA } from '../../src/documentos/domain/ports/vista-previa.port';
 import { ARCHIVO_ALMACENADO } from '../../src/shared/ports/archivo-almacenado.port';
 import { ALMACEN_IMAGEN_PLANO } from '../../src/mapa-murino/domain/ports/almacen-imagen-plano';
 import { AlmacenImagenPlanoMemory } from '../../src/mapa-murino/infrastructure/almacen-imagen-plano.memory';
@@ -30,6 +32,8 @@ export interface TestApp {
   /** Cola y almacenamiento del PDF en memoria: las pruebas HTTP no necesitan Redis ni MinIO. */
   cola: ColaPdfMemory;
   almacen: AlmacenPdfMemory;
+  /** Cola de vistas previas (borrador) del PDF en memoria. */
+  colaVistaPrevia: ColaVistaPreviaMemory;
   /** Imágenes de los planos en memoria (GAF-101): `guardar` hace lo que haría el PUT del navegador. */
   imagenesPlano: AlmacenImagenPlanoMemory;
   close(): Promise<void>;
@@ -39,12 +43,15 @@ export interface TestApp {
 export async function createTestApp(): Promise<TestApp> {
   const cola = new ColaPdfMemory();
   const almacen = new AlmacenPdfMemory();
+  const colaVistaPrevia = new ColaVistaPreviaMemory();
   const imagenesPlano = new AlmacenImagenPlanoMemory();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(COLA_PDF)
     .useValue(cola)
     .overrideProvider(ALMACEN_PDF)
     .useValue(almacen)
+    .overrideProvider(COLA_VISTA_PREVIA)
+    .useValue(colaVistaPrevia)
     // GAF-39: la llegada de fotos y firmas se comprueba en el mismo almacenamiento en memoria.
     .overrideProvider(ARCHIVO_ALMACENADO)
     .useValue(almacen)
@@ -69,6 +76,7 @@ export async function createTestApp(): Promise<TestApp> {
     db,
     cola,
     almacen,
+    colaVistaPrevia,
     imagenesPlano,
     async close() {
       await db.end();

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AlmacenPdfPort, ColaPdfPort, LecturaAnexo, LectorAnexosPort } from '../domain/ports/pdf.ports';
+import type { ColaVistaPreviaPort, ConsultaTrabajoVistaPrevia, TrabajoVistaPreviaPdf } from '../domain/ports/vista-previa.port';
 
 /** Solo para pruebas: la aplicación usa la cola de Redis (`ColaPdfBullmq`). */
 @Injectable()
@@ -45,5 +46,35 @@ export class AlmacenPdfMemory implements AlmacenPdfPort, LectorAnexosPort {
 
   vaciar(): void {
     this.objetos.clear();
+  }
+}
+
+/** Solo para pruebas: la aplicación usa la cola de Redis (`ColaVistaPreviaBullmq`). */
+@Injectable()
+export class ColaVistaPreviaMemory implements ColaVistaPreviaPort {
+  readonly trabajos: TrabajoVistaPreviaPdf[] = [];
+  private readonly estados = new Map<string, ConsultaTrabajoVistaPrevia>();
+  fallar: Error | null = null;
+
+  async encolar(trabajo: TrabajoVistaPreviaPdf): Promise<void> {
+    if (this.fallar) throw this.fallar;
+    this.trabajos.push(trabajo);
+    this.estados.set(trabajo.solicitudId, { documentoId: trabajo.documentoId, estado: 'PENDIENTE', error: null });
+  }
+
+  async consultar(solicitudId: string): Promise<ConsultaTrabajoVistaPrevia | null> {
+    return this.estados.get(solicitudId) ?? null;
+  }
+
+  /** Simula lo que hace el worker al terminar (o fallar) el trabajo. */
+  terminar(solicitudId: string, estado: 'LISTA' | 'ERROR', error: string | null = null): void {
+    const actual = this.estados.get(solicitudId);
+    if (actual) this.estados.set(solicitudId, { ...actual, estado, error });
+  }
+
+  vaciar(): void {
+    this.trabajos.length = 0;
+    this.estados.clear();
+    this.fallar = null;
   }
 }

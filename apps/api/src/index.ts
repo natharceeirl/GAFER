@@ -13,6 +13,9 @@ export { GenerarPdfDocumentoUseCase } from './documentos/application/generar-pdf
 export { DOCUMENTO_REPOSITORY } from './documentos/domain/ports/documento.repository';
 export { TRANSACCION } from './documentos/domain/ports/transaccion.port';
 export * from './documentos/domain/ports/pdf.ports';
+// Vista previa (borrador) del PDF: el worker la dibuja con el mismo generador y la marca "BORRADOR".
+export { GenerarVistaPreviaUseCase } from './documentos/application/generar-vista-previa.usecase';
+export * from './documentos/domain/ports/vista-previa.port';
 export { conexionRedis, OPCIONES_TRABAJO_PDF, ColaPdfBullmq } from './documentos/infrastructure/adapters/cola-pdf-bullmq';
 export { S3StorageService } from './shared/infrastructure/storage/s3-storage.service';
 export { DocumentoRepositoryMemory } from './documentos/infrastructure/documento.repository.memory';
