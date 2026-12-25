@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { EstadoActivoInactivoSchema } from './cliente';
 import { DniSchema, FechaSchema, ObservacionesSchema, TelefonoSchema } from './comun';
+import { TipoServicioSchema } from './servicio';
 
 /** Spec §7.5 — insumos químicos y biológicos. */
 export const PresentacionInsumoSchema = z.enum(['LIQUIDO', 'POLVO', 'BLOQUE', 'SOBRE', 'GEL', 'OTRO']);
@@ -185,7 +186,12 @@ export type PersonalRegistro = z.infer<typeof PersonalRegistroSchema>;
 export const PersonalActualizacionSchema = PersonalRegistroSchema.partial();
 export type PersonalActualizacion = z.infer<typeof PersonalActualizacionSchema>;
 
-/** Spec §7.7 — catálogos de texto editables desde el panel web. */
+/**
+ * Spec §7.7 y §13 — catálogos de texto editables desde el panel web. Los seis primeros son los que conoce una app ya
+ * instalada; los del formulario de campo (método, estado general, nivel y tipo de infestación, causa de malas
+ * condiciones de una estación) se agregaron después y la API solo los entrega a quien los pide (ver
+ * `CATALOGOS_TEXTO_LEGADO`).
+ */
 export const CatalogoTextoIdSchema = z.enum([
   'hallazgos',
   'acciones-correctivas',
@@ -193,8 +199,27 @@ export const CatalogoTextoIdSchema = z.enum([
   'recomendaciones',
   'giros',
   'motivos-modificacion',
+  'metodos-aplicacion',
+  'estados-generales',
+  'niveles-infestacion',
+  'tipos-infestacion',
+  'causas-malas-condiciones',
 ]);
 export type CatalogoTextoId = z.infer<typeof CatalogoTextoIdSchema>;
+
+/**
+ * Spec §7.7 — a qué tipos de servicio aplica un item (hallazgo o acción) y, en una acción correctiva, a qué hallazgos
+ * responde. Sin vínculo, el item se ofrece siempre.
+ */
+export const VinculoItemCatalogoSchema = z.object({
+  servicios: z.array(TipoServicioSchema).optional().describe('Tipos de servicio donde se ofrece el item'),
+  hallazgos: z.array(z.string().trim().min(1)).optional().describe('Hallazgos a los que responde la acción correctiva'),
+});
+export type VinculoItemCatalogo = z.infer<typeof VinculoItemCatalogoSchema>;
+
+/** Vínculos por texto del item. */
+export const VinculosCatalogoSchema = z.record(VinculoItemCatalogoSchema);
+export type VinculosCatalogo = z.infer<typeof VinculosCatalogoSchema>;
 
 export const CatalogoTextoSchema = z.object({
   id: CatalogoTextoIdSchema,
@@ -202,6 +227,8 @@ export const CatalogoTextoSchema = z.object({
   items: z.array(z.string().min(1)),
   /** "Motivos de modificación" lo edita solo el Administrador. */
   soloAdministrador: z.boolean().optional(),
+  /** Solo en hallazgos y acciones correctivas (§7.7). */
+  vinculos: VinculosCatalogoSchema.optional(),
 });
 export type CatalogoTexto = z.infer<typeof CatalogoTextoSchema>;
 

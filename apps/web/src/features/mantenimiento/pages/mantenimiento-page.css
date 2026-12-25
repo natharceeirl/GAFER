@@ -321,3 +321,37 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Formulario de campo configurable (§4.5, §7.7): vínculos y alta de campos, con los tokens existentes. */
+.mant-vinculos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  border: 1px solid var(--gf-rule);
+  border-radius: var(--gf-radius);
+  padding: 8px 12px;
+  margin: 8px 0;
+}
+.mant-vinculos label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.mant-campo-nuevo {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+.mant-campo-nuevo label {
+  display: grid;
+  gap: 4px;
+  font-family: var(--gf-font-ui);
+  color: var(--gf-ink-soft);
+}
+.mant-campo-nuevo label:has(input[type='checkbox']) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}

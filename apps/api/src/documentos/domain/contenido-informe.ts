@@ -3,6 +3,7 @@ import type { InspeccionPdf, RegistroServicioPdf, ServicioPdf } from './ports/pd
 import type { FirmaInformeResuelta } from './ports/contenido-informe.port';
 import type { EvidenciaRegistrada } from './ports/evidencias-inspeccion.port';
 import {
+  conEtiquetasHistoricas,
   consumosDesdeSnapshot,
   equiposDesdeSnapshot,
   estacionesDesdeActa,
@@ -26,7 +27,7 @@ export function proyectarContenidoInforme(
   },
 ): Omit<ContenidoInforme, 'imagenes'> {
   const conformidad = registro?.conformidad;
-  const drt = registro?.controlRoedores;
+  const drt = conEtiquetasHistoricas(registro, snapshot)?.controlRoedores;
   return {
     servicio: {
       tipo: servicio?.tipoServicio ?? null,
@@ -60,11 +61,13 @@ export function proyectarContenidoInforme(
     drt: drt ? {
       ...drt,
       tipoCeboOtro: drt.tipoCeboOtro ?? null,
+      ...(drt.tipoCeboEtiqueta ? { tipoCeboEtiqueta: drt.tipoCeboEtiqueta } : {}),
       componenteActivo: drt.componenteActivo ?? null,
       lotes: drt.lotes ?? [],
       capturas: drt.capturas ?? [],
       estaciones: estacionesDesdeActa(acta, opciones?.planos, opciones?.registrosEstacion),
     } : null,
+    ...(registro?.camposPersonalizados?.length ? { camposPersonalizados: registro.camposPersonalizados } : {}),
   };
 }
 

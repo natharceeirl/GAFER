@@ -59,6 +59,19 @@ function lista(textos: string[], titulo?: string) {
   );
 }
 
+type BloqueCampo = NonNullable<ContenidoInforme['camposPersonalizados']>[number]['bloque'];
+
+/** §4.5 — campos que agregó el Administrador, en el bloque del informe que les corresponde. */
+function camposPersonalizados(d: ContenidoInforme, ...bloques: BloqueCampo[]) {
+  return campos((d.camposPersonalizados ?? []).filter((c) => bloques.includes(c.bloque)).map((c) => [c.etiqueta, c.valor] as const));
+}
+
+/** §4.12 — cada hallazgo con la zona registrada, si la hay. */
+function hallazgosConZona(d: ContenidoInforme['diagnostico']): string[] {
+  const zonas = new Map((d.hallazgosZona ?? []).map((z) => [z.hallazgo, z.zona]));
+  return d.hallazgos.map((h) => (zonas.get(h) ? `${h} (zona: ${zonas.get(h)})` : h));
+}
+
 function bloque(titulo: string, ...nodos: ReactNode[]) {
   const hijos = Children.toArray(nodos);
   return hijos.length ? <div className="contenido-informe__bloque" key={titulo}><h3>{titulo}</h3>{hijos}</div> : null;
@@ -87,7 +100,8 @@ function controlRoedores(drt: ContenidoInforme['drt'], fecha: (valor: string | n
   if (!drt) return null;
   const datos = campos([
     ['Actividad', etiquetaDrt(drt.actividad)],
-    ['Tipo de cebo', [etiquetaDrt(drt.tipoCebo), drt.tipoCeboOtro].filter(Boolean).join(': ') || null],
+    // §13: el texto congelado al cierre; un contenido anterior usa el de fábrica.
+    ['Tipo de cebo', [drt.tipoCeboEtiqueta ?? etiquetaDrt(drt.tipoCebo), drt.tipoCeboOtro].filter(Boolean).join(': ') || null],
     ['Componente activo', drt.componenteActivo],
     ['Lotes', drt.lotes.map(({ lote, vencimiento }) => vencimiento ? `${lote} (vence ${fecha(vencimiento)})` : lote).join(', ') || null],
     ['Cebos instalados', drt.cebosInstalados], ['Cebos consumidos', drt.cebosConsumidos], ['Cebos repuestos', drt.cebosRepuestos],
@@ -136,7 +150,7 @@ function informe(d: ContenidoInforme, id: string, hoy: string, momento: Momento)
     ['Cantidad', i.unidad ? conUnidad(i.cantidad, i.unidad) : i.cantidad], ['Zonas', i.zonas],
   ])).filter(Boolean);
   const bloques = [
-    bloque('Datos del servicio', campos([
+    bloque('Datos del servicio', camposPersonalizados(d, 'IDENTIFICACION'), campos([
       ['Tipo de servicio', nombreServicio(s.tipo)], ['Fecha de ejecución', fecha(s.fecha)],
       ['Hora de inicio', s.horaInicio?.slice(0, 5) ?? null], ['Hora de término', s.horaFin?.slice(0, 5) ?? null],
       ['Área total', conUnidad(s.areaTotalM2, 'm²')], ['Área tratada', area && s.areaSegunContrato ? `${area} (según contrato)` : area],
@@ -144,32 +158,35 @@ function informe(d: ContenidoInforme, id: string, hoy: string, momento: Momento)
     ])),
     bloque('1. Diagnóstico', campos([
       ['Estado general de áreas', d.diagnostico.estadoGeneral], ['Nivel de infestación', d.diagnostico.nivelInfestacion],
+      ['Tipo de infestación', d.diagnostico.tipoInfestacion ?? null],
       ['Roedores detectados', d.drt?.especies.map(etiquetaDrt).join(', ') || null],
       ['Roedores capturados', d.drt?.capturas.map(({ especie, cantidad }) => `${etiquetaDrt(especie)}: ${cantidad}`).join(', ') || null],
-    ]), lista(d.diagnostico.hallazgos, 'Hallazgos'), d.diagnostico.detalle && <p>{d.diagnostico.detalle}</p>),
+    ]), lista(hallazgosConZona(d.diagnostico), 'Hallazgos'), d.diagnostico.detalle && <p>{d.diagnostico.detalle}</p>,
+      camposPersonalizados(d, 'DIAGNOSTICO')),
     bloque('2. Trabajos realizados', controlRoedores(d.drt, fecha)),
     bloque('3. Productos utilizados', productos.length > 0 && (
       <ul className="contenido-informe__fichas">{productos.map((producto, i) => <li key={i}>{producto}</li>)}</ul>
-    )),
+    ), camposPersonalizados(d, 'INSUMOS')),
     bloque('4. Equipos y método de aplicación', lista(d.equipos, 'Equipos utilizados'), lista(d.metodos, 'Método de aplicación'),
-      d.detalleServicio && <DetalleServicio detalle={d.detalleServicio} />),
+      d.detalleServicio && <DetalleServicio detalle={d.detalleServicio} />, camposPersonalizados(d, 'EQUIPOS', 'METODOS')),
     bloque('5. Condiciones ambientales', campos([
       ['Temperatura', conUnidad(d.condicionesAmbientales.temperatura, '°C')],
       ['Humedad relativa', conUnidad(d.condicionesAmbientales.humedad, '%')], ['Viento', d.condicionesAmbientales.viento],
-    ])),
-    bloque('6. Acciones correctivas', lista(d.accionesCorrectivas)),
+    ]), camposPersonalizados(d, 'CONDICIONES')),
+    bloque('6. Acciones correctivas', lista(d.accionesCorrectivas), camposPersonalizados(d, 'ACCIONES')),
     bloque('7. Observaciones y recomendaciones', lista(d.observaciones, 'Observaciones'), lista(d.recomendaciones, 'Recomendaciones'),
-      c.observacionesCliente && <div><h4>Observaciones del cliente</h4><p>{c.observacionesCliente}</p></div>),
+      c.observacionesCliente && <div><h4>Observaciones del cliente</h4><p>{c.observacionesCliente}</p></div>,
+      camposPersonalizados(d, 'OBSERVACIONES', 'RECOMENDACIONES')),
     bloque('8. Personal que intervino', lista(d.personal.map(({ nombre, cargo }) => (
       cargo ? `${nombre} · ${CARGOS[cargo] ?? cargo}` : nombre
-    )))),
+    ))), camposPersonalizados(d, 'PERSONAL')),
     bloque('9. Panel fotográfico', galeria('PHOTO')),
     bloque('10. Conformidad y firmas', c.responsableNoDisponible && <p>Responsable no disponible</p>,
       campos([
         ['Contacto', c.responsableNoDisponible ? null : c.contacto],
         ['Cargo', c.responsableNoDisponible ? null : c.cargo],
         ['Motivo', c.motivo],
-      ]), galeria('SIGNATURE')),
+      ]), camposPersonalizados(d, 'CONFORMIDAD', 'CERTIFICADO'), galeria('SIGNATURE')),
   ].filter(Boolean);
 
   return bloques.length ? bloques : <p className="documento-meta">No hay datos de campo registrados.</p>;

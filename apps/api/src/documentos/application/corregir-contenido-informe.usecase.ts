@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import type { CorreccionContenidoInforme, EdicionContenidoInforme } from '@gafer/contracts';
 import {
   aplicarCorrecciones,
+  type CatalogoCorreccion,
   construirCorrecciones,
   contenidoEditable,
   CorreccionNoPermitidaError,
@@ -53,6 +54,8 @@ export class LeerEdicionContenidoUseCase {
         insumos: catalogo.insumos.map(({ id, nombre, unidad, concentracion }) => ({ id, nombre, unidad: unidad ?? null, concentracion: concentracion ?? null })),
         equipos: catalogo.equipos.map(({ id, nombre }) => ({ id, nombre })),
         personal: catalogo.personal.map(({ id, nombre, cargo }) => ({ id, nombre, cargo: cargo ?? null })),
+        // §13: opciones vigentes de los catálogos de texto editables.
+        ...opcionesDeTexto(catalogo.textos),
       },
       correcciones: historial,
     };
@@ -86,7 +89,7 @@ export class CorregirContenidoInformeUseCase {
       }
       const { cambios } = solicitud;
       const base = await this.datos.baseContenido(documento.inspeccionId);
-      const usaCatalogo = Boolean(cambios.insumos || cambios.equipos || cambios.personal);
+      const usaCatalogo = Boolean(cambios.insumos || cambios.equipos || cambios.personal || cambios.metodos || cambios.diagnostico);
       const catalogo = usaCatalogo ? await this.repo.catalogo(documento.inspeccionId) : { insumos: [], equipos: [], personal: [] };
       const nuevas = traducir(() => construirCorrecciones(base, correcciones, cambios, catalogo, new Date()));
       const cambiados = diferencias(
@@ -107,6 +110,21 @@ export class CorregirContenidoInformeUseCase {
     });
     return this.lectura.ejecutar(id);
   }
+}
+
+function opcionesDeTexto(textos: CatalogoCorreccion['textos']): Partial<EdicionContenidoInforme['opciones']> {
+  if (!textos) return {};
+  const de = (id: keyof NonNullable<CatalogoCorreccion['textos']>) => textos[id] ?? [];
+  return {
+    metodos: de('metodos-aplicacion'),
+    estadosGenerales: de('estados-generales'),
+    nivelesInfestacion: de('niveles-infestacion'),
+    tiposInfestacion: de('tipos-infestacion'),
+    hallazgos: de('hallazgos'),
+    accionesCorrectivas: de('acciones-correctivas'),
+    observaciones: de('observaciones'),
+    recomendaciones: de('recomendaciones'),
+  };
 }
 
 function traducir<T>(accion: () => T): T {

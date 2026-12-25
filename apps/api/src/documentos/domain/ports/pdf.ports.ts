@@ -1,5 +1,6 @@
 import type { AccionCorrectivaPendiente } from '../reporte-roedores-programa';
 import { TIPOS_ANEXO_INSUMO, type CertificadoSaneamiento, type ReporteRoedores, type TipoAnexoInsumo } from '@gafer/contracts';
+import type { BloqueFormulario } from '@gafer/contracts';
 
 /**
  * Puertos de la generación asíncrona del PDF (GAF-54 / PoC GAF-41).
@@ -151,6 +152,8 @@ export interface ControlRoedoresPdf {
   especies: string[];
   /** Descripción del cebo cuando el tipo es `OTRO`. */
   tipoCeboOtro?: string;
+  /** Texto del tipo de cebo vigente al cierre de la inspección (§13). Ausente si no se resolvió. */
+  tipoCeboEtiqueta?: string;
   componenteActivo?: string;
   /** Lotes del cebo con su vencimiento (hasta 2). Ausente en actas anteriores. */
   lotes?: Array<{ lote: string; vencimiento: string | null }>;
@@ -184,8 +187,19 @@ export interface RegistroServicioPdf {
   origen: 'CAMPO' | 'DRT';
   metodos: string[];
   condiciones: { temperatura: string | null; humedad: string | null; viento: string | null };
-  diagnostico: { estadoGeneral: string | null; nivelInfestacion: string | null; hallazgos: string[]; detalle: string | null };
+  diagnostico: {
+    estadoGeneral: string | null;
+    nivelInfestacion: string | null;
+    /** §4.12 — ausente si no se registró. */
+    tipoInfestacion?: string | null;
+    hallazgos: string[];
+    /** §4.12 — hallazgos asociados a una zona; ausente si no se registró ninguno. */
+    hallazgosZona?: Array<{ hallazgo: string; zona: string }>;
+    detalle: string | null;
+  };
   acciones: string[];
+  /** §4.5 — campos agregados por el Administrador, con la etiqueta congelada y el valor ya redactado. */
+  camposPersonalizados?: Array<{ bloque: BloqueFormulario; etiqueta: string; valor: string }>;
   /** Área tratada declarada en el acta (m²). */
   areaTratadaM2: number | null;
   controlRoedores: ControlRoedoresPdf | null;

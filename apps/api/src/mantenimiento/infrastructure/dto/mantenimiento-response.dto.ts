@@ -424,6 +424,13 @@ export class CatalogoTextoResponseDto {
 
   @ApiProperty({ example: false, description: 'Indica si es de acceso exclusivo para ADMINISTRADOR' })
   soloAdministrador?: boolean;
+
+  @ApiProperty({
+    required: false,
+    example: { 'Excretas frescas': { servicios: ['DRT'] } },
+    description: 'Hallazgos y acciones correctivas: tipos de servicio (y hallazgos) de cada item (§7.7)',
+  })
+  vinculos?: Record<string, { servicios?: string[]; hallazgos?: string[] }>;
 }
 
 export class DirectorTecnicoResponseDto {

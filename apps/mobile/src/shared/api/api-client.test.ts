@@ -380,13 +380,19 @@ describe('MobileApiClient', () => {
       const client = new MobileApiClient('http://test-server:3000', mockFetch as any);
       expect(await client.obtenerCatalogosTexto('jwt')).toEqual(catalogos);
       expect(mockFetch).toHaveBeenCalledWith(
-        'http://test-server:3000/api/mantenimiento/catalogos-texto',
+        'http://test-server:3000/api/mantenimiento/catalogos-texto?todos=true',
         expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer jwt' }) }),
       );
     });
 
+    it('descarta un catálogo que no entiende (de un servidor más nuevo) sin perder los demás', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => [...catalogos, { id: 'catalogo-futuro', titulo: 'X', items: [] }] });
+      const client = new MobileApiClient('http://s', mockFetch as any);
+      expect(await client.obtenerCatalogosTexto()).toEqual(catalogos);
+    });
+
     it('distingue respuesta inválida, sesión vencida, error del servidor y falta de conexión', async () => {
-      const malo = new MobileApiClient('http://s', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => [{ id: 'otro' }] }) as any);
+      const malo = new MobileApiClient('http://s', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ id: 'otro' }) }) as any);
       await expect(malo.obtenerCatalogosTexto()).rejects.toMatchObject({ statusCode: 502 });
       const e401 = new MobileApiClient('http://s', vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({}) }) as any);
       await expect(e401.obtenerCatalogosTexto()).rejects.toBeInstanceOf(SesionVencidaError);
@@ -396,6 +402,31 @@ describe('MobileApiClient', () => {
       await expect(caido.obtenerCatalogosTexto()).rejects.toBeInstanceOf(ErrorDeConexion);
     });
   });
+  describe('obtenerConfiguracionFormulario (§4.5, §13)', () => {
+    const configuracion = { etiquetas: [], camposPersonalizados: [] };
+
+    it('pide la configuración con el token y valida la respuesta', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => configuracion });
+      const client = new MobileApiClient('http://test-server:3000', mockFetch as any);
+      expect(await client.obtenerConfiguracionFormulario('jwt')).toEqual(configuracion);
+      expect(mockFetch).toHaveBeenCalledWith(
+        'http://test-server:3000/api/mantenimiento/configuracion-formulario',
+        expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer jwt' }) }),
+      );
+    });
+
+    it('un servidor anterior sin la ruta (404) devuelve null; lo demás se distingue', async () => {
+      const e404 = new MobileApiClient('http://s', vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({}) }) as any);
+      expect(await e404.obtenerConfiguracionFormulario()).toBeNull();
+      const malo = new MobileApiClient('http://s', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ etiquetas: 'x' }) }) as any);
+      await expect(malo.obtenerConfiguracionFormulario()).rejects.toMatchObject({ statusCode: 502 });
+      const e401 = new MobileApiClient('http://s', vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({}) }) as any);
+      await expect(e401.obtenerConfiguracionFormulario()).rejects.toBeInstanceOf(SesionVencidaError);
+      const caido = new MobileApiClient('http://s', vi.fn().mockRejectedValue(new Error('x')) as any);
+      await expect(caido.obtenerConfiguracionFormulario()).rejects.toBeInstanceOf(ErrorDeConexion);
+    });
+  });
+
   describe('obtenerSedesActivas (GAF-113)', () => {
     it('pide las sedes con el token y valida la respuesta contra el contrato', async () => {
       const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ sedes: [] }) });

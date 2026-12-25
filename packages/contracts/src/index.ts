@@ -40,3 +40,4 @@ export * from './certificado';
 export * from './contenido-informe';
 export * from './edicion-contenido-informe';
 export * from './seleccion-pdf-informe';
+export * from './formulario-configurable';

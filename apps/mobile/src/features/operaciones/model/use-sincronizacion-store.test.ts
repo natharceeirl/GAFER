@@ -50,15 +50,18 @@ describe('useSincronizacionStore', () => {
     expect(useBorradorStore.getState().colaEnvioPendiente).toBe(false);
   });
 
-  it('descarga los catálogos de texto en cada pasada, aunque no haya nada que enviar', async () => {
+  it('descarga los catálogos de texto y la configuración del formulario en cada pasada, aunque no haya nada que enviar', async () => {
     const catalogos = [{ id: 'hallazgos' as const, titulo: 'Hallazgos', items: ['H1'] }];
     const api = {
       asegurarInspeccion: vi.fn(),
       solicitarUrlSubida: vi.fn(),
       subirAUrlPrefirmada: vi.fn(),
       obtenerCatalogosTexto: vi.fn(async () => catalogos),
+      obtenerConfiguracionFormulario: vi.fn(async () => configuracion),
     };
+    const configuracion = { etiquetas: [], camposPersonalizados: [] };
     const guardar = vi.fn(async () => undefined);
+    const guardarConfiguracion = vi.fn(async () => undefined);
     const fs = new MemoryFilesystemAdapter();
     const outbox = new OutboxQueue();
     await outbox.inicializar();
@@ -66,11 +69,14 @@ describe('useSincronizacionStore', () => {
     await useSincronizacionStore.getState().sincronizarAhora({
       token: 'tok',
       catalogosRepo: { guardar },
+      configuracionRepo: { guardar: guardarConfiguracion },
       deps: { api, outbox, fs, archivos: new ArchivosLocalRepository(undefined, fs), apiUrl: 'http://api.test' },
     });
 
     expect(api.obtenerCatalogosTexto).toHaveBeenCalledWith('tok');
     expect(guardar).toHaveBeenCalledWith(catalogos);
+    // §4.5, §13: etiquetas y campos personalizados también quedan para trabajar sin señal.
+    expect(guardarConfiguracion).toHaveBeenCalledWith(configuracion);
   });
 
   it('reintentarFallidas devuelve a la cola lo apartado, sincroniza y actualiza el contador', async () => {

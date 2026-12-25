@@ -61,6 +61,7 @@ import { ActualizarConfiguracionUseCase } from '../application/actualizar-config
 import { ConsultarAuditoriaUseCase } from '../application/consultar-auditoria.usecase';
 import { insumoAResponse } from './dto/insumo-response.mapper';
 import { equipoAResponse } from './dto/equipo-response.mapper';
+import { catalogoTextoAResponse } from './formulario-configurable.controller';
 import { TokenPayload } from '../../auth/domain/ports/token.service.port';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { UsuarioActual } from '../../auth/infrastructure/decorators/usuario-actual.decorator';
@@ -1081,14 +1082,13 @@ export class MantenimientoController {
   @Get('catalogos-texto')
   @Roles('ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR')
   @ApiListarCatalogosTextoDoc()
-  async listarCatalogosTexto(@UsuarioActual() usuario: TokenPayload): Promise<CatalogoTextoResponseDto[]> {
-    const catalogos = await this.listarCatalogosTextoUseCase.execute(usuario.cargo);
-    return catalogos.map((c) => ({
-      id: c.id,
-      titulo: c.titulo,
-      items: c.items,
-      soloAdministrador: c.soloAdministrador,
-    }));
+  async listarCatalogosTexto(
+    @UsuarioActual() usuario: TokenPayload,
+    @Query('todos') todos?: string,
+  ): Promise<CatalogoTextoResponseDto[]> {
+    // Sin `todos=true` solo los catálogos que conocen las apps instaladas (ver ListarCatalogosTextoUseCase).
+    const catalogos = await this.listarCatalogosTextoUseCase.execute(usuario.cargo, { todos: todos === 'true' });
+    return catalogos.map(catalogoTextoAResponse);
   }
 
   @Get('catalogos-texto/:id')
@@ -1099,12 +1099,7 @@ export class MantenimientoController {
     @UsuarioActual() usuario: TokenPayload,
   ): Promise<CatalogoTextoResponseDto> {
     const catalogo = await this.obtenerCatalogoTextoUseCase.execute(id, usuario.cargo);
-    return {
-      id: catalogo.id,
-      titulo: catalogo.titulo,
-      items: catalogo.items,
-      soloAdministrador: catalogo.soloAdministrador,
-    };
+    return catalogoTextoAResponse(catalogo);
   }
 
   @Put('catalogos-texto/:id')
@@ -1123,12 +1118,7 @@ export class MantenimientoController {
       actorUsuario: actor.actorUsuario,
       actorRol: actor.actorRol,
     });
-    return {
-      id: catalogo.id,
-      titulo: catalogo.titulo,
-      items: catalogo.items,
-      soloAdministrador: catalogo.soloAdministrador,
-    };
+    return catalogoTextoAResponse(catalogo);
   }
 
   @Post('catalogos-texto/:id/items')
@@ -1147,12 +1137,7 @@ export class MantenimientoController {
       actorUsuario: actor.actorUsuario,
       actorRol: actor.actorRol,
     });
-    return {
-      id: catalogo.id,
-      titulo: catalogo.titulo,
-      items: catalogo.items,
-      soloAdministrador: catalogo.soloAdministrador,
-    };
+    return catalogoTextoAResponse(catalogo);
   }
 
   // ==========================================

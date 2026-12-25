@@ -6,7 +6,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import type { CerrarInspeccion, ConsumoInsumo } from '@gafer/contracts';
+import { congelarEtiquetas, type CerrarInspeccion, type ConsumoInsumo } from '@gafer/contracts';
 import { Inspeccion } from '../domain/inspeccion';
 import {
   INSPECCION_REPOSITORY,
@@ -32,6 +32,10 @@ import {
   TransaccionCierrePort,
 } from '../domain/ports/informe-inspeccion.port';
 import { DESCUENTO_INVENTARIO, DescuentoInventarioPort } from '../domain/ports/descuento-inventario.port';
+import {
+  CATALOGO_ETIQUETAS_REPOSITORY,
+  CatalogoEtiquetasRepository,
+} from '../../mantenimiento/domain/ports/catalogo-etiquetas.repository';
 
 export type ConsumoInsumoCommand = ConsumoInsumo;
 
@@ -59,6 +63,9 @@ export class CerrarInspeccionUseCase {
     @Optional()
     @Inject(DESCUENTO_INVENTARIO)
     private readonly inventario?: DescuentoInventarioPort,
+    @Optional()
+    @Inject(CATALOGO_ETIQUETAS_REPOSITORY)
+    private readonly etiquetas?: CatalogoEtiquetasRepository,
   ) {}
 
   async execute(command: CerrarInspeccionCommand): Promise<Inspeccion> {
@@ -189,6 +196,9 @@ export class CerrarInspeccionUseCase {
       insumos: snapshotInsumos,
       equipos: snapshotEquipos,
       personal: snapshotPersonal,
+      // §13: texto vigente de los códigos fijos (tipo de cebo, tipo de equipo, presentación). Los documentos de esta
+      // inspección lo usan aunque después se edite la etiqueta en Mantenimiento.
+      ...(this.etiquetas ? { etiquetas: congelarEtiquetas(await this.etiquetas.listar()) } : {}),
       fechaCierre: new Date().toISOString(),
     };
 

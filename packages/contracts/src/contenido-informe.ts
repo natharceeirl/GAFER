@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CampoPersonalizadoInformeSchema, HallazgoZonaSchema } from './formulario-configurable';
 
 const texto = z.string().nullable();
 const numero = z.number().finite().nullable();
@@ -48,7 +49,16 @@ export const ContenidoInformeSchema = z.object({
       filas: z.array(z.object({ codigo: texto, ubicacion: texto, estado: texto, capturas: numero })),
     })),
   }).nullable(),
-  diagnostico: z.object({ estadoGeneral: texto, nivelInfestacion: texto, hallazgos: textos, detalle: texto }),
+  diagnostico: z.object({
+    estadoGeneral: texto,
+    nivelInfestacion: texto,
+    /** §4.12 — ausente en registros anteriores. */
+    tipoInfestacion: texto.optional(),
+    hallazgos: textos,
+    /** §4.12 — hallazgos asociados a una zona o área. */
+    hallazgosZona: z.array(HallazgoZonaSchema).optional(),
+    detalle: texto,
+  }),
   accionesCorrectivas: textos,
   observaciones: textos,
   recomendaciones: textos,
@@ -64,6 +74,8 @@ export const ContenidoInformeSchema = z.object({
     actividad: texto,
     tipoCebo: texto,
     tipoCeboOtro: texto,
+    /** Texto del tipo de cebo vigente al cierre (§13); ausente en contenidos anteriores. */
+    tipoCeboEtiqueta: texto.optional(),
     componenteActivo: texto,
     lotes: z.array(z.object({ lote: z.string(), vencimiento: texto })),
     cebosInstalados: numero,
@@ -86,5 +98,7 @@ export const ContenidoInformeSchema = z.object({
     })),
   }).nullable(),
   imagenes: z.array(ImagenInformeSchema),
+  /** §4.5 — campos que agregó el Administrador, con la etiqueta congelada al registrar. */
+  camposPersonalizados: z.array(CampoPersonalizadoInformeSchema).optional(),
 });
 export type ContenidoInforme = z.infer<typeof ContenidoInformeSchema>;

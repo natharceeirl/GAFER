@@ -32,9 +32,6 @@ import {
   InsumoAplicado,
   EquipoCatalogoItem,
   BloqueCierre,
-  METODOS_APLICACION,
-  ESTADOS_GENERALES,
-  NIVELES_INFESTACION,
   UNIDADES,
   MENSAJE_SIN_EQUIPOS_AUTORIZADOS,
   crearFormularioCampo,
@@ -85,6 +82,17 @@ import { SelectorCatalogoTexto } from './campo/SelectorCatalogoTexto';
 import { DetalleServicioPaso } from './campo/DetalleServicio';
 import { tieneDetalleServicio } from '../model/detalle-servicio';
 import { CatalogosTextoCacheRepository, opcionesCatalogoCampo } from '../model/catalogos-texto';
+import { ConfiguracionFormularioCacheRepository } from '../model/configuracion-formulario';
+import { useEtiquetasFormulario } from '../model/etiquetas-formulario';
+import {
+  cambiarValorCampo,
+  cambiarZonaHallazgo,
+  camposDelPaso,
+  sincronizarCamposPersonalizados,
+} from '../model/campos-personalizados';
+import { CamposPersonalizadosPaso } from './campo/CamposPersonalizadosPaso';
+import { OpcionesUnicas } from './campo/OpcionesUnicas';
+import { ZonasHallazgos } from './campo/ZonasHallazgos';
 import { GaleriaEvidenciasFotos } from './GaleriaEvidenciasFotos';
 import { BarraSincronizacion } from './BarraSincronizacion';
 import { ProgresoPasos } from './pasos/ProgresoPasos';
@@ -99,7 +107,7 @@ import {
 import { CampoDecimal } from './drt/CampoDecimal';
 import { RecorridoEstaciones } from './drt/recorrido/RecorridoEstaciones';
 import {
-  LABELS_CEBO,
+  useLabelsCebo,
   PasoActividadDrt,
   PasoCeboVisitaDrt,
   PasoResultadosDrt,
@@ -134,6 +142,8 @@ export interface FormularioCampoScreenProps {
   preferenciasRepo?: PreferenciasTecnicoRepository;
   /** Catálogos de texto descargados (SQLite). Sin ellos se usa el catálogo escrito en la app. */
   catalogosRepo?: Pick<CatalogosTextoCacheRepository, 'obtener'>;
+  /** Etiquetas y campos personalizados descargados (SQLite). Sin ellos, etiquetas de fábrica y sin campos extra. */
+  configuracionRepo?: Pick<ConfiguracionFormularioCacheRepository, 'obtener'>;
 }
 
 interface UsuarioBasico {
@@ -322,6 +332,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   capturadorFotos,
   preferenciasRepo,
   catalogosRepo,
+  configuracionRepo,
 }) => {
   const { usuario, token } = useAuthStore();
   const borrador = useBorradorStore((state) => state.borrador);
@@ -369,9 +380,38 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     };
   }, [catalogosRepo]);
   const opcionesCatalogo = useMemo(
-    () => opcionesCatalogoCampo(catalogosTexto, formulario.tipoServicio),
-    [catalogosTexto, formulario.tipoServicio],
+    () => opcionesCatalogoCampo(catalogosTexto, formulario.tipoServicio, formulario.hallazgos),
+    [catalogosTexto, formulario.tipoServicio, formulario.hallazgos],
   );
+  // §5.1: causas de malas condiciones para el panel de estaciones (catálogo editable).
+  useEffect(() => {
+    useEtiquetasFormulario.getState().establecerCausas(opcionesCatalogo.causasMalasCondiciones);
+  }, [opcionesCatalogo.causasMalasCondiciones]);
+  const labelsCebo = useLabelsCebo();
+
+  // §4.5, §13: etiquetas de códigos fijos y campos personalizados de la última descarga (sin señal, la copia local).
+  // Los campos se congelan en el borrador con su definición; un formulario ya cerrado no se toca.
+  useEffect(() => {
+    let vigente = true;
+    (async () => {
+      try {
+        const configuracion = await (configuracionRepo ?? new ConfiguracionFormularioCacheRepository()).obtener();
+        if (!vigente || !configuracion) return;
+        useEtiquetasFormulario.getState().establecer(configuracion.etiquetas);
+        if (borradorRef.current?.bloqueada) return;
+        setFormulario((prev) => {
+          if (prev.estado !== 'BORRADOR') return prev;
+          const campos = sincronizarCamposPersonalizados(prev, configuracion.camposPersonalizados);
+          return JSON.stringify(campos) === JSON.stringify(prev.camposPersonalizados ?? []) ? prev : { ...prev, camposPersonalizados: campos };
+        });
+      } catch {
+        // Sin acceso a la copia local: etiquetas de fábrica y sin campos extra.
+      }
+    })();
+    return () => {
+      vigente = false;
+    };
+  }, [configuracionRepo]);
 
   const esDrt = formulario.tipoServicio === 'DRT';
   const tecnicoNombre = usuario ? `${usuario.nombres} ${usuario.apellidos}` : 'Técnico Operador';
@@ -753,6 +793,15 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     setErrorValidacion(null);
   };
 
+  const cambiarCampoPersonalizado = (campoId: string, valor: Parameters<typeof cambiarValorCampo>[2]) => {
+    setFormulario((prev) => ({ ...prev, camposPersonalizados: cambiarValorCampo(prev.camposPersonalizados ?? [], campoId, valor) }));
+    setErrorValidacion(null);
+  };
+
+  const cambiarZona = (hallazgo: string, zona: string) => {
+    setFormulario((prev) => ({ ...prev, hallazgosZona: cambiarZonaHallazgo(prev.hallazgosZona, hallazgo, zona) }));
+  };
+
   const toggleItemCatalogo = (
     campo: 'hallazgos' | 'acciones' | 'observaciones' | 'recomendaciones',
     item: string,
@@ -763,7 +812,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       const nuevos = existe
         ? actual.filter((it) => it !== item)
         : [...actual, item];
-      return { ...prev, [campo]: nuevos };
+      // §4.12: un hallazgo desmarcado pierde su zona.
+      const zonas = campo === 'hallazgos' && existe ? { hallazgosZona: cambiarZonaHallazgo(prev.hallazgosZona, item, '') } : {};
+      return { ...prev, [campo]: nuevos, ...zonas };
     });
   };
 
@@ -1353,7 +1404,23 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     </SeccionPlegable>
   );
 
+  /** Cada paso con los campos que agregó el Administrador a sus bloques (§4.5). */
   const renderCuerpoPaso = () => {
+    const campos = camposDelPaso(formulario.camposPersonalizados, pasoActivo.clave as BloqueCierre);
+    if (campos.length === 0) return renderCuerpoPasoBase();
+    return (
+      <View>
+        {renderCuerpoPasoBase()}
+        <CamposPersonalizadosPaso
+          campos={campos}
+          onCambio={cambiarCampoPersonalizado}
+          errorCampo={(clave) => errorCampo(clave) ?? undefined}
+        />
+      </View>
+    );
+  };
+
+  const renderCuerpoPasoBase = () => {
     switch (pasoActivo.clave) {
       case 'personal':
         return (
@@ -1736,7 +1803,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         return (
           <View style={styles.pasoCuerpo}>
             <View style={[styles.contenedorChips, errorCampo('metodos') ? styles.grupoConError : null]}>
-              {METODOS_APLICACION.map((metodo) => {
+              {[...opcionesCatalogo.metodos, ...formulario.metodos.filter((m) => !opcionesCatalogo.metodos.includes(m))].map((metodo) => {
                 const activo = formulario.metodos.includes(metodo);
                 return (
                   <TouchableOpacity
@@ -1783,75 +1850,30 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       case 'diagnostico':
         return (
           <View style={styles.pasoCuerpo}>
-            <Text style={styles.labelInput}>Estado general del establecimiento (*)</Text>
-            <View
-              style={[
-                styles.filaBotonesSeleccion,
-                errorCampo('diagnostico.estadoGeneral') ? styles.grupoConError : null,
-              ]}
-            >
-              {ESTADOS_GENERALES.map((est) => (
-                <TouchableOpacity
-                  key={est}
-                  testID={`estado-general-${est}`}
-                  onPress={() => cambiar('estadoGeneral', est)}
-                  style={[
-                    styles.botonOpcion,
-                    formulario.estadoGeneral === est && styles.botonOpcionActivo,
-                  ]}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: formulario.estadoGeneral === est }}
-                  accessibilityLabel={`Estado general: ${est}`}
-                >
-                  <Text
-                    style={[
-                      styles.textoBotonOpcion,
-                      formulario.estadoGeneral === est && styles.textoBotonOpcionActivo,
-                    ]}
-                  >
-                    {est}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            {errorCampo('diagnostico.estadoGeneral') ? (
-              <Text style={styles.textoErrorInline}>{errorCampo('diagnostico.estadoGeneral')}</Text>
-            ) : null}
-
-            <Text style={styles.labelInput}>Nivel de infestación (*)</Text>
-            <View
-              style={[
-                styles.filaBotonesSeleccion,
-                errorCampo('diagnostico.nivelInfestacion') ? styles.grupoConError : null,
-              ]}
-            >
-              {NIVELES_INFESTACION.map((niv) => (
-                <TouchableOpacity
-                  key={niv}
-                  testID={`nivel-infestacion-${niv}`}
-                  onPress={() => cambiar('nivelInfestacion', niv)}
-                  style={[
-                    styles.botonOpcion,
-                    formulario.nivelInfestacion === niv && styles.botonOpcionActivo,
-                  ]}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: formulario.nivelInfestacion === niv }}
-                  accessibilityLabel={`Nivel de infestación: ${niv}`}
-                >
-                  <Text
-                    style={[
-                      styles.textoBotonOpcion,
-                      formulario.nivelInfestacion === niv && styles.textoBotonOpcionActivo,
-                    ]}
-                  >
-                    {niv}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            {errorCampo('diagnostico.nivelInfestacion') ? (
-              <Text style={styles.textoErrorInline}>{errorCampo('diagnostico.nivelInfestacion')}</Text>
-            ) : null}
+            <OpcionesUnicas
+              etiqueta="Estado general del establecimiento (*)"
+              prefijo="estado-general"
+              opciones={opcionesCatalogo.estadosGenerales}
+              valor={formulario.estadoGeneral}
+              onCambio={(v) => cambiar('estadoGeneral', v)}
+              error={errorCampo('diagnostico.estadoGeneral') ?? undefined}
+            />
+            <OpcionesUnicas
+              etiqueta="Nivel de infestación (*)"
+              prefijo="nivel-infestacion"
+              opciones={opcionesCatalogo.nivelesInfestacion}
+              valor={formulario.nivelInfestacion}
+              onCambio={(v) => cambiar('nivelInfestacion', v)}
+              error={errorCampo('diagnostico.nivelInfestacion') ?? undefined}
+            />
+            <OpcionesUnicas
+              etiqueta="Tipo de infestación"
+              prefijo="tipo-infestacion"
+              opciones={opcionesCatalogo.tiposInfestacion}
+              valor={formulario.tipoInfestacion}
+              onCambio={(v) => cambiar('tipoInfestacion', v || undefined)}
+              opcional
+            />
 
             <SelectorCatalogoTexto
               titulo="Hallazgos observados"
@@ -1860,6 +1882,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               marcados={formulario.hallazgos}
               onAlternar={(t) => toggleItemCatalogo('hallazgos', t)}
             />
+            <ZonasHallazgos hallazgos={formulario.hallazgos} zonas={formulario.hallazgosZona} onCambio={cambiarZona} />
             <SelectorCatalogoTexto
               titulo="Acciones correctivas"
               clave="acciones"
@@ -1974,7 +1997,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             }
             accionesEstacion={estacionesUi.accionesEstacion}
             ceboVisita={{
-              resumen: resumenCebo(drtUi.drtLocal.ceboVisita, (t) => LABELS_CEBO[t]),
+              resumen: resumenCebo(drtUi.drtLocal.ceboVisita, (t) => labelsCebo[t]),
               propias: drtUi.drtLocal.ceboPropio,
               coincide: (e) => estacionCoincideConCebo(e, drtUi.drtLocal.ceboVisita),
               onMarcarPropio: drtUi.marcarCeboPropio,

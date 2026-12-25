@@ -7,6 +7,7 @@ import {
   actualizarEstadoEstacion,
   actualizarCantidadGramosEstacion,
   actualizarEstadoFisicoEstacion,
+  actualizarCausaEstadoFisicoEstacion,
   copiarCeboALote,
   erroresPorCampoEstacion,
   validarEstacionesPlanilla,
@@ -277,6 +278,19 @@ describe('Estaciones DRT (§5.1, GAF-35)', () => {
 
       expect(conDanio.estadoFisico).toBe('MALAS_CONDICIONES');
       expect(conDanio.observaciones).toBe('Tapa rota por montacarga');
+    });
+
+    it('volver a buenas condiciones quita la causa de las malas (§5.1)', () => {
+      const mala = actualizarCausaEstadoFisicoEstacion(actualizarEstadoFisicoEstacion(estacionCompleta(1), 'MALAS_CONDICIONES'), 'Agua');
+      expect(mala.causaEstadoFisico).toBe('Agua');
+      expect(actualizarCausaEstadoFisicoEstacion(mala, undefined).causaEstadoFisico).toBeUndefined();
+      expect(actualizarEstadoFisicoEstacion(mala, 'BUENAS_CONDICIONES').causaEstadoFisico).toBeUndefined();
+    });
+
+    it('la causa viaja en el payload solo con malas condiciones', () => {
+      const mala = actualizarCausaEstadoFisicoEstacion(actualizarEstadoFisicoEstacion(estacionCompleta(1), 'MALAS_CONDICIONES', 'Húmeda'), 'Agua');
+      expect(construirPayloadEstacionSync(mala).causaEstadoFisico).toBe('Agua');
+      expect(construirPayloadEstacionSync({ ...mala, estadoFisico: 'BUENAS_CONDICIONES' }).causaEstadoFisico).toBeUndefined();
     });
   });
 

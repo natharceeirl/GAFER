@@ -7,7 +7,10 @@ import { FechaSchema } from './comun';
  * las del formulario de campo de la app.
  */
 
-/** Opciones del formulario de campo (app móvil). */
+/**
+ * Valores iniciales de los catálogos "Estado general del área" y "Niveles de infestación". Las opciones vigentes se
+ * editan en Mantenimiento (§13): ver `CATALOGOS_TEXTO_DEFECTO`.
+ */
 export const ESTADOS_GENERALES_AREA = ['Bueno', 'Regular', 'Deficiente'] as const;
 export const NIVELES_INFESTACION = ['Nulo', 'Bajo', 'Moderado', 'Alto'] as const;
 
@@ -35,9 +38,15 @@ export const CondicionesAmbientalesSchema = z.object({
   viento: medida(0, 200, 'El viento debe estar entre 0 y 200 km/h'),
 });
 
+/** Texto elegido de un catálogo editable: el servidor comprueba que exista en el catálogo vigente (o que no cambió). */
+const opcionCatalogo = (mensaje: string) =>
+  z.string({ required_error: mensaje, invalid_type_error: mensaje }).trim().min(1, mensaje).max(300, 'Máximo 300 caracteres');
+
 export const DiagnosticoCorregidoSchema = z.object({
-  estadoGeneral: z.enum(ESTADOS_GENERALES_AREA, { errorMap: () => ({ message: 'Seleccione el estado general del área' }) }),
-  nivelInfestacion: z.enum(NIVELES_INFESTACION, { errorMap: () => ({ message: 'Seleccione el nivel de infestación' }) }),
+  estadoGeneral: opcionCatalogo('Seleccione el estado general del área'),
+  nivelInfestacion: opcionCatalogo('Seleccione el nivel de infestación'),
+  /** §4.12 — opcional; vacío = no se registró. */
+  tipoInfestacion: textoOpcional.optional(),
   hallazgos: textos,
   detalle: textoLibre.nullable().transform((v) => (v === '' ? null : v)),
 });
@@ -89,7 +98,13 @@ export const ContenidoEditableInformeSchema = z.object({
   areas: texto,
   metodos: z.array(z.string()),
   condicionesAmbientales: z.object({ temperatura: texto, humedad: texto, viento: texto }),
-  diagnostico: z.object({ estadoGeneral: texto, nivelInfestacion: texto, hallazgos: z.array(z.string()), detalle: texto }),
+  diagnostico: z.object({
+    estadoGeneral: texto,
+    nivelInfestacion: texto,
+    tipoInfestacion: texto.optional(),
+    hallazgos: z.array(z.string()),
+    detalle: texto,
+  }),
   accionesCorrectivas: z.array(z.string()),
   observaciones: z.array(z.string()),
   recomendaciones: z.array(z.string()),
@@ -130,6 +145,15 @@ export const EdicionContenidoInformeSchema = z.object({
   motivoNoEditable: z.string().nullable(),
   valores: ContenidoEditableInformeSchema,
   opciones: z.object({
+    /** Opciones vigentes de los catálogos editables (§13); ausentes si el servidor es anterior. */
+    metodos: z.array(z.string()).optional(),
+    estadosGenerales: z.array(z.string()).optional(),
+    nivelesInfestacion: z.array(z.string()).optional(),
+    tiposInfestacion: z.array(z.string()).optional(),
+    hallazgos: z.array(z.string()).optional(),
+    accionesCorrectivas: z.array(z.string()).optional(),
+    observaciones: z.array(z.string()).optional(),
+    recomendaciones: z.array(z.string()).optional(),
     insumos: z.array(z.object({ id: z.string(), nombre: z.string(), unidad: texto, concentracion: texto })),
     equipos: z.array(z.object({ id: z.string(), nombre: z.string() })),
     personal: z.array(z.object({ id: z.string(), nombre: z.string(), cargo: texto })),

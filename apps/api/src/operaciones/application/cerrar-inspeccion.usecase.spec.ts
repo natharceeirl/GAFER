@@ -138,6 +138,22 @@ describe('CerrarInspeccionUseCase: snapshot de los insumos aplicados (GAF-107, G
   });
 });
 
+describe('CerrarInspeccionUseCase: etiquetas congeladas (§13)', () => {
+  it('congela en el snapshot las etiquetas vigentes de los códigos fijos', async () => {
+    const repo = new InspeccionRepositoryMemory();
+    await inspeccionAbierta(repo);
+    const etiquetas = {
+      listar: jest.fn(async () => [{ id: 'tipos-cebo', titulo: 'Tipos de cebo', opciones: [{ codigo: 'PELLETS', etiqueta: 'Pellet granulado' }] }]),
+      guardar: jest.fn(),
+    };
+    const insumos = { buscarPorId: jest.fn() } as unknown as InsumoRepository;
+    const cerrada = await new CerrarInspeccionUseCase(repo, insumos, undefined, undefined, undefined, undefined, undefined, etiquetas as never).execute({
+      inspeccionId: 'insp-1',
+    });
+    expect((cerrada.getSnapshot() as Record<string, unknown>).etiquetas).toEqual({ 'tipos-cebo': { PELLETS: 'Pellet granulado' } });
+  });
+});
+
 describe('CerrarInspeccionUseCase: descuento de inventario (GAF-78)', () => {
   const catalogo = {
     buscarPorId: jest.fn(async (id: string) => ({ id, nombreComercial: 'Producto Demo', unidadMedida: 'L' })),

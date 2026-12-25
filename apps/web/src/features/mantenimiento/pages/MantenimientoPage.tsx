@@ -3,6 +3,9 @@ import type { Equipo, Insumo, Personal } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import type { Rol } from '../../auth/model/roles';
 import { CatalogosTextoSeccion } from './CatalogosTextoSeccion';
+import { CamposFormularioSeccion } from './CamposFormularioSeccion';
+import { EtiquetasCatalogoSeccion } from './EtiquetasCatalogoSeccion';
+import { useEtiquetasCatalogo } from '../api/use-formulario-configurable';
 import { ConfiguracionSeccion } from './ConfiguracionSeccion';
 import { EmpresaSeccion } from './EmpresaSeccion';
 import { EquipoFormulario } from './EquipoFormulario';
@@ -20,6 +23,8 @@ const SECCIONES = {
   configuracion: 'Configuración',
   empresa: 'Datos de la empresa',
   catalogos: 'Catálogos de texto',
+  etiquetas: 'Etiquetas de códigos',
+  campos: 'Campos del formulario',
 } as const;
 
 type SeccionId = keyof typeof SECCIONES;
@@ -30,8 +35,9 @@ type SeccionId = keyof typeof SECCIONES;
  * El orden es el de la navegación: cada rol abre en su primera sección.
  */
 const SECCIONES_POR_ROL: Record<Rol, SeccionId[]> = {
-  ADMINISTRADOR: ['insumos', 'equipos', 'personal', 'configuracion', 'empresa', 'catalogos'],
-  SUPERVISOR: ['catalogos', 'configuracion'],
+  ADMINISTRADOR: ['insumos', 'equipos', 'personal', 'configuracion', 'empresa', 'catalogos', 'etiquetas', 'campos'],
+  // §7.7: el Supervisor edita catálogos y sus etiquetas; los campos de cada bloque los define el Administrador (§4).
+  SUPERVISOR: ['catalogos', 'etiquetas', 'configuracion'],
 };
 
 interface MantenimientoPageProps {
@@ -50,6 +56,8 @@ export function MantenimientoPage({ rol, seccionInicial }: MantenimientoPageProp
   );
   const [formulario, setFormulario] = useState<Formulario | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  // §13: etiquetas editadas de tipos de equipo y presentaciones, para listados y formularios de esta pantalla.
+  useEtiquetasCatalogo();
 
   function cerrarFormulario(mensaje: string | null) {
     setFormulario(null);
@@ -102,6 +110,8 @@ export function MantenimientoPage({ rol, seccionInicial }: MantenimientoPageProp
           {seccion === 'personal' && <PersonalSeccion onNuevo={() => setFormulario({ tipo: 'persona' })} onEditar={(persona) => setFormulario({ tipo: 'persona', persona })} />}
           {seccion === 'configuracion' && <ConfiguracionSeccion soloLectura={rol !== 'ADMINISTRADOR'} />}
           {seccion === 'empresa' && rol === 'ADMINISTRADOR' && <EmpresaSeccion />}
+          {seccion === 'etiquetas' && <EtiquetasCatalogoSeccion />}
+          {seccion === 'campos' && rol === 'ADMINISTRADOR' && <CamposFormularioSeccion />}
           {seccion === 'catalogos' && <CatalogosTextoSeccion />}
         </div>
       </div>

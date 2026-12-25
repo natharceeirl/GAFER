@@ -58,6 +58,18 @@ describe('HistorialEstacionPanel (GAF-102)', () => {
     expect(filas[2]).toHaveTextContent('Estado: Con actividad');
   });
 
+  it('una estación en malas condiciones muestra la causa registrada (§5.1)', () => {
+    render(
+      <HistorialEstacionPanel
+        estacion={estacion}
+        historial={[inspeccion({ fecha: '2026-09-15', estadoFisico: 'MALAS_CONDICIONES', causaEstadoFisico: 'Agua' })]}
+        aura
+        onCerrar={() => {}}
+      />,
+    );
+    expect(screen.getByRole('listitem')).toHaveTextContent('Estado físico: malas condiciones (Agua)');
+  });
+
   it('una trampa sin cebo dice si hubo captura y no muestra gramos ni lote', () => {
     render(
       <HistorialEstacionPanel

@@ -416,7 +416,7 @@ describe('PdfkitReporteRoedoresRenderer · leyenda de GAFER (GAF-102)', () => {
         if (i !== ULTIMA || !e.inspeccion) return { ...e, tipoDispositivo, tipoEstacion };
         const extra =
           e.numero === 2
-            ? { estadoFisico: 'MALAS_CONDICIONES' as const, observaciones: 'Cebo con hongos' }
+            ? { estadoFisico: 'MALAS_CONDICIONES' as const, causaEstadoFisico: 'Agua', observaciones: 'Cebo con hongos' }
             : e.numero === 3
               ? { estadoEstacion: 'SIN_ACCESO' as const, observaciones: 'Candado' }
               : {};
@@ -434,6 +434,11 @@ describe('PdfkitReporteRoedoresRenderer · leyenda de GAFER (GAF-102)', () => {
   }
 
   const leyendaDe = (t: string) => t.slice(t.indexOf('Tipo de dispositivo'), t.indexOf('Estaciones', t.indexOf('Tipo de dispositivo')));
+
+  it('el historial de la estación en malas condiciones indica la causa registrada (§5.1)', async () => {
+    const { texto } = await leer(await renderer.renderizar(datosBase({ reporteRoedores: reporteGafer(false) })));
+    expect(texto.replace(/\s+/g, ' ')).toContain('Malas condiciones (Agua)');
+  });
 
   it('la leyenda muestra los 4 tipos y los 4 estados por separado, y el aura cuando se congeló con ella', async () => {
     const { texto } = await leer(await renderer.renderizar(datosBase({ reporteRoedores: reporteGafer(true) })));

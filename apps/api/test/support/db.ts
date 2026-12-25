@@ -5,15 +5,23 @@
  * Historial de versiones
  *   v1.0  2026-09-20  ahilacondo  Creación del archivo.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Pool } from 'pg';
 import { assertTestDatabase, TEST_DATABASE_URL } from './config';
+
+/** Semilla idempotente de los catálogos del formulario de campo y sus etiquetas (migración 034). */
+const SEMILLA_CATALOGOS_FORMULARIO = readFileSync(
+  join(__dirname, '../../../../infra/migrations/034_catalogos_formulario_campo.up.sql'),
+  'utf8',
+);
 
 /** Vacía todas las tablas (solo en bases _test). */
 export async function resetDb(db: Pool): Promise<void> {
   assertTestDatabase(TEST_DATABASE_URL);
   await db.query(
     `TRUNCATE auth_intentos_login, auditoria_eventos, correlativos_globales, documentos_transiciones, documentos, correlativos, inspecciones_auditoria, inspecciones, servicios_contratados, proyectos,
-              clientes, insumos, equipos, personal, catalogos_texto, configuracion_sistema RESTART IDENTITY CASCADE;
+              clientes, insumos, equipos, personal, catalogos_texto, catalogos_etiquetas, campos_personalizados, configuracion_sistema RESTART IDENTITY CASCADE;
 
      INSERT INTO catalogos_texto (id, titulo, items, solo_administrador)
      VALUES 
@@ -36,6 +44,7 @@ export async function resetDb(db: Pool): Promise<void> {
      )
      ON CONFLICT (id) DO NOTHING;`,
   );
+  await db.query(SEMILLA_CATALOGOS_FORMULARIO);
 }
 
 export interface CambiosInsumo {

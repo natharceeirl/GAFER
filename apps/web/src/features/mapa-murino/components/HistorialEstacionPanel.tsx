@@ -116,7 +116,10 @@ export function HistorialEstacionPanel({
                 <span className="historial-panel__detalle">{detalleCebo(insp, trampa)}</span>
                 <span className="historial-panel__detalle">Estado: {LEYENDA_ESTADO_VISITA[estadoVisitaDe(insp)].texto}</span>
                 {insp.estadoFisico ? (
-                  <span className="historial-panel__detalle">Estado físico: {ESTADO_FISICO[insp.estadoFisico]}</span>
+                  <span className="historial-panel__detalle">
+                    Estado físico: {ESTADO_FISICO[insp.estadoFisico]}
+                    {insp.estadoFisico === 'MALAS_CONDICIONES' && insp.causaEstadoFisico ? ` (${insp.causaEstadoFisico})` : ''}
+                  </span>
                 ) : null}
                 <span className="historial-panel__detalle">Observaciones: {insp.observaciones ?? 'sin observaciones'}</span>
               </li>

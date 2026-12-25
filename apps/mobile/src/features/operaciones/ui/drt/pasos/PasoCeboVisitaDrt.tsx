@@ -1,12 +1,11 @@
 import React from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { TipoCeboDrtSchema, type TipoCeboDrt } from '@gafer/contracts';
 import { Icono, SelectorFecha, estiloFilaIcono } from '../../../../../shared/ui';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import { fuente } from '../../../../../shared/theme/tipografia';
 import type { CeboVisita } from '../../../model/drt-visita';
 import { CampoDecimal } from '../CampoDecimal';
-import { LABELS_CEBO, pasosDrtStyles as styles } from './constantes';
+import { pasosDrtStyles as styles, useOpcionesCebo } from './constantes';
 
 export interface PasoCeboVisitaDrtProps {
   cebo: CeboVisita;
@@ -21,6 +20,7 @@ export interface PasoCeboVisitaDrtProps {
  */
 export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({ cebo, bloqueada, errorDe, onCambiar }) => {
   const estiloInput = [styles.inputTexto, local.texto16, bloqueada && styles.inputBloqueado];
+  const opcionesCebo = useOpcionesCebo();
   return (
     <View style={styles.pasoCuerpo}>
       <Text style={styles.instruccionTexto}>
@@ -30,7 +30,7 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({ cebo, bloq
 
       <Text style={[styles.campoEtiqueta, local.texto16]}>Formulación del cebo (obligatorio)</Text>
       <View style={[styles.chipsContenedor, errorDe('tipoCebo') ? styles.grupoConError : null]}>
-        {TipoCeboDrtSchema.options.map((tc: TipoCeboDrt) => {
+        {opcionesCebo.map(({ valor: tc, etiqueta }) => {
           const seleccionado = cebo.tipoCebo === tc;
           return (
             <TouchableOpacity
@@ -43,7 +43,7 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({ cebo, bloq
               onPress={() => onCambiar({ tipoCebo: tc })}
             >
               <Text style={[styles.chipTexto, local.texto16, seleccionado && styles.chipTextoActivo]}>
-                {LABELS_CEBO[tc]}
+                {etiqueta}
               </Text>
             </TouchableOpacity>
           );

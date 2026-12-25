@@ -462,6 +462,25 @@ Los catálogos de texto alimentan las listas de los formularios (por ejemplo, el
 
 Regla: **el texto del catálogo se copia** en cada formulario al momento de usarlo. Los cambios se aplican desde ese momento y **no alteran lo ya registrado** en visitas y documentos anteriores.
 
+También son catálogos de texto las opciones del formulario de campo: **Métodos de aplicación**, **Estado general del área**, **Niveles de infestación**, **Tipos de infestación** y **Causas de malas condiciones de una estación**. La app los descarga al sincronizar y los usa sin señal.
+
+- **Vínculos** (solo en **Tipos de hallazgo** y **Acciones correctivas**): hacer clic en **Vínculos** junto al texto, marcar los tipos de servicio donde se ofrece y, en una acción correctiva, los hallazgos a los que responde. Hacer clic en **Guardar vínculos**. Sin nada marcado, el texto se ofrece en todos los servicios.
+
+### 8.6 Etiquetas de códigos
+
+Cambia el texto que se muestra para las **Presentaciones de insumo**, los **Tipos de equipo** y los **Tipos de cebo**. Se edita la etiqueta de cada opción y se hace clic en **Guardar**. Las opciones no se agregan ni se quitan porque el sistema las usa en sus reglas. Los documentos ya cerrados conservan la etiqueta que tenían.
+
+### 8.7 Campos del formulario
+
+Agrega campos al formulario de campo de la app (solo el Administrador):
+
+1. Escribir el **Nombre del campo**.
+2. Elegir el **Bloque** donde aparece (por ejemplo, Diagnóstico y hallazgos), el **Tipo de servicio** (o **Todos los servicios**) y el **Tipo de dato**: Texto, Número, Sí / No o Lista de opciones (una opción por línea).
+3. Marcar **Obligatorio** si el técnico debe llenarlo antes de finalizar.
+4. Hacer clic en **Agregar campo**.
+
+**Desactivar** deja de pedir el campo desde la próxima sincronización de la app. Las visitas ya registradas conservan el nombre y el valor que tenían, en la web y en el PDF.
+
 ---
 
 ## 9. Panel de control

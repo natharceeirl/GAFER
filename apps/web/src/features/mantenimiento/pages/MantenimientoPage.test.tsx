@@ -54,7 +54,7 @@ describe('MantenimientoPage', () => {
       montar('ADMINISTRADOR', crearEstadoApi({ insumos: [insumoApi(1)] }));
 
       const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
-      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Insumos', 'Equipos', 'Personal', 'Configuración', 'Datos de la empresa', 'Catálogos de texto']);
+      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Insumos', 'Equipos', 'Personal', 'Configuración', 'Datos de la empresa', 'Catálogos de texto', 'Etiquetas de códigos', 'Campos del formulario']);
       expect(await screen.findByText('Insumo 1')).toBeInTheDocument();
     });
 
@@ -68,7 +68,7 @@ describe('MantenimientoPage', () => {
       montar('SUPERVISOR', crearEstadoApi({ rol: 'SUPERVISOR', catalogos: [catalogoApi('giros', 'Giros de negocio', ['Energía'])] }));
 
       const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
-      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Catálogos de texto', 'Configuración']);
+      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Catálogos de texto', 'Etiquetas de códigos', 'Configuración']);
       expect(await screen.findByRole('heading', { name: 'Giros de negocio' })).toBeInTheDocument();
 
       irA('Configuración');

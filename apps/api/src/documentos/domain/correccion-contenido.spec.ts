@@ -184,3 +184,60 @@ describe('Corrección del contenido del informe (dominio)', () => {
     ]);
   });
 });
+
+describe('Corrección con catálogos editables (§4.12, §13)', () => {
+  const textos = {
+    'estados-generales': ['Bueno', 'Regular', 'Deficiente', 'Crítico'],
+    'niveles-infestacion': ['Nulo', 'Bajo', 'Moderado', 'Alto'],
+    'tipos-infestacion': ['Roedores', 'Insectos rastreros'],
+    'metodos-aplicacion': ['Aspersión', 'Nebulización'],
+  };
+  const conTextos: CatalogoCorreccion = { ...catalogo, textos };
+  const diagnostico = { estadoGeneral: 'Crítico', nivelInfestacion: 'Bajo', hallazgos: ['Excretas frescas'], detalle: null };
+
+  function conZonas(): BaseContenidoInforme {
+    const b = base();
+    b.registro!.diagnostico = {
+      ...b.registro!.diagnostico,
+      tipoInfestacion: 'Roedores',
+      hallazgosZona: [{ hallazgo: 'Excretas frescas', zona: 'Almacén' }],
+    };
+    return b;
+  }
+
+  it('acepta un valor agregado al catálogo y conserva tipo de infestación y zonas si no se tocan', () => {
+    const r = construirCorrecciones(conZonas(), {}, { diagnostico }, conTextos, new Date());
+    expect(r.diagnostico).toEqual({ ...diagnostico, tipoInfestacion: 'Roedores', hallazgosZona: [{ hallazgo: 'Excretas frescas', zona: 'Almacén' }] });
+  });
+
+  it('corrige el tipo de infestación y quita la zona de un hallazgo que se quitó', () => {
+    const r = construirCorrecciones(conZonas(), {}, { diagnostico: { ...diagnostico, hallazgos: [], tipoInfestacion: 'Insectos rastreros' } }, conTextos, new Date());
+    expect(r.diagnostico).toEqual({ ...diagnostico, hallazgos: [], tipoInfestacion: 'Insectos rastreros' });
+  });
+
+  it('rechaza un valor que no está en el catálogo vigente ni en lo registrado', () => {
+    expect(() => construirCorrecciones(base(), {}, { diagnostico: { ...diagnostico, estadoGeneral: 'Inventado' } }, conTextos, new Date())).toThrow(
+      ReferenciaCatalogoInvalidaError,
+    );
+    expect(() => construirCorrecciones(base(), {}, { metodos: ['Fumigación aérea'] }, conTextos, new Date())).toThrow(ReferenciaCatalogoInvalidaError);
+    expect(() => construirCorrecciones(base(), {}, { diagnostico: { ...diagnostico, tipoInfestacion: 'Aves' } }, conTextos, new Date())).toThrow(
+      ReferenciaCatalogoInvalidaError,
+    );
+  });
+
+  it('acepta lo ya registrado aunque se haya quitado del catálogo (la historia no cambia)', () => {
+    const sinBueno = { ...conTextos, textos: { ...textos, 'estados-generales': ['Regular'], 'metodos-aplicacion': [] } };
+    expect(() =>
+      construirCorrecciones(base(), {}, { diagnostico: { ...diagnostico, estadoGeneral: 'Bueno' }, metodos: ['Aspersión'] }, sinBueno, new Date()),
+    ).not.toThrow();
+  });
+
+  it('el tipo de infestación es un campo corregible con su diferencia', () => {
+    const antes = contenidoEditable(conZonas());
+    expect(antes.diagnostico).toEqual({ estadoGeneral: 'Bueno', nivelInfestacion: 'Bajo', tipoInfestacion: 'Roedores', hallazgos: ['Excretas frescas'], detalle: null });
+    const despues = contenidoEditable(aplicarCorrecciones(conZonas(), { diagnostico: { ...conZonas().registro!.diagnostico, tipoInfestacion: null } }));
+    expect(diferencias(antes, despues, antes)).toEqual([
+      { campo: 'diagnostico.tipoInfestacion', anterior: 'Roedores', nuevo: null, original: 'Roedores' },
+    ]);
+  });
+});

@@ -8,6 +8,7 @@ import {
   anexosConInsumoDesdeSnapshot,
   type AnexoConInsumo,
   ClavesAnexo,
+  conEtiquetasHistoricas,
   contenidoDeRegistros,
   equiposDesdeSnapshot,
   insumosDeCatalogoSinRepetir,
@@ -670,7 +671,8 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       personal,
       observaciones: corregido.observaciones,
       inspeccion: inspeccion ? datosInspeccionDe(inspeccion) : null,
-      registro: corregido.registro,
+      // §13: el tipo de cebo con el texto congelado al cerrar, no con la etiqueta editada después.
+      registro: conEtiquetasHistoricas(corregido.registro, corregido.snapshot),
       aprobacion: datosAprobacion,
       firmaCliente: cliente?.bytes ?? null,
       ...(firmaTecnico || firmaSupervisor ? { firmasInternas: { tecnico: firmaTecnico, supervisor: firmaSupervisor } } : {}),
