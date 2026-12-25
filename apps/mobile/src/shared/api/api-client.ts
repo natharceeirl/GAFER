@@ -7,6 +7,8 @@ import {
   LoginRequest,
   CatalogoTexto,
   CatalogoTextoSchema,
+  ConfiguracionFormularioSchema,
+  type ConfiguracionFormulario,
   SedesActivasResponse,
   SedesActivasResponseSchema,
   CrearPlano,
@@ -652,7 +654,9 @@ export class MobileApiClient {
     const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
     let response: Response;
     try {
-      response = await this.fetchFn(`${this.activeBaseUrl}/api/mantenimiento/catalogos-texto`, {
+      // `todos=true`: también los catálogos del formulario (método, estado general, infestación, causas). Un servidor
+      // anterior ignora el parámetro y entrega los de siempre.
+      response = await this.fetchFn(`${this.activeBaseUrl}/api/mantenimiento/catalogos-texto?todos=true`, {
         method: 'GET',
         headers,
         signal: controller.signal as any,
@@ -672,8 +676,44 @@ export class MobileApiClient {
       }
       throw new ApiError(errorData?.message || `Error al cargar los catálogos de texto (${response.status})`, response.status, errorData);
     }
-    const parsed = CatalogoTextoSchema.array().safeParse(await response.json());
-    if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al cargar los catálogos de texto', 502);
+    const cuerpo: unknown = await response.json();
+    if (!Array.isArray(cuerpo)) throw new ApiError('Respuesta inválida del servidor al cargar los catálogos de texto', 502);
+    // Un catálogo que esta versión no conoce (agregado en el servidor después) se descarta; los demás se conservan.
+    return cuerpo.flatMap((c) => {
+      const r = CatalogoTextoSchema.safeParse(c);
+      return r.success ? [r.data] : [];
+    });
+  }
+
+  /**
+   * Etiquetas de códigos fijos y campos personalizados activos (GET /api/mantenimiento/configuracion-formulario), para
+   * armar el formulario sin señal. Un servidor anterior sin la ruta responde 404: devuelve null.
+   */
+  async obtenerConfiguracionFormulario(token?: string): Promise<ConfiguracionFormulario | null> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
+    let response: Response;
+    try {
+      response = await this.fetchFn(`${this.activeBaseUrl}/api/mantenimiento/configuracion-formulario`, {
+        method: 'GET',
+        headers,
+        signal: controller.signal as any,
+      });
+    } catch {
+      throw new ErrorDeConexion(`No se pudo conectar para cargar la configuración del formulario en ${this.activeBaseUrl}`);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      if (response.status === 401) throw new SesionVencidaError();
+      throw new ApiError(`Error al cargar la configuración del formulario (${response.status})`, response.status);
+    }
+    const parsed = ConfiguracionFormularioSchema.safeParse(await response.json());
+    if (!parsed.success) throw new ApiError('Respuesta inválida del servidor al cargar la configuración del formulario', 502);
     return parsed.data;
   }
 

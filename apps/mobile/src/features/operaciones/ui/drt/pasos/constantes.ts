@@ -1,14 +1,15 @@
+import { useMemo } from 'react';
 import { StyleSheet } from 'react-native';
 import {
   ActividadDrt,
   EspecieRoedorDrt,
   TipoCeboDrt,
-  TipoCeboDrtSchema,
   TipoTrampaDrt,
 } from '@gafer/contracts';
 import type { OpcionChip } from '../../../../../shared/ui';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import { fuente } from '../../../../../shared/theme/tipografia';
+import { etiquetasCebo, opcionesCebo, useEtiquetasFormulario } from '../../../model/etiquetas-formulario';
 
 export const LABELS_ACTIVIDAD: Record<ActividadDrt, string> = {
   EVALUACION: 'Evaluación',
@@ -17,15 +18,20 @@ export const LABELS_ACTIVIDAD: Record<ActividadDrt, string> = {
   EMERGENCIA: 'Emergencia',
 };
 
-export const LABELS_CEBO: Record<TipoCeboDrt, string> = {
-  BLOQUE_5G: 'Bloque 5g',
-  BLOQUE_10G: 'Bloque 10g',
-  PELLETS: 'Pellets',
-  PASTA: 'Pasta',
-  LIQUIDO: 'Líquido',
-  NINGUNO: 'Ninguno',
-  OTRO: 'Otro',
-};
+/** Etiquetas de fábrica de los tipos de cebo; las vigentes (editables en Mantenimiento, §13) las da `useLabelsCebo`. */
+export const LABELS_CEBO: Record<TipoCeboDrt, string> = etiquetasCebo(null);
+
+/** Etiquetas vigentes de los tipos de cebo (última configuración descargada). */
+export function useLabelsCebo(): Record<TipoCeboDrt, string> {
+  const etiquetas = useEtiquetasFormulario((s) => s.etiquetas);
+  return useMemo(() => etiquetasCebo(etiquetas), [etiquetas]);
+}
+
+/** Opciones de tipo de cebo con las etiquetas vigentes, en el orden de Mantenimiento. */
+export function useOpcionesCebo(): OpcionChip<TipoCeboDrt>[] {
+  const etiquetas = useEtiquetasFormulario((s) => s.etiquetas);
+  return useMemo(() => opcionesCebo(etiquetas), [etiquetas]);
+}
 
 export const LABELS_TRAMPA: Record<TipoTrampaDrt, string> = {
   MECANICA: 'Mecánica',
@@ -40,10 +46,8 @@ export const LABELS_ROEDOR: Record<EspecieRoedorDrt, string> = {
   MUS_MUSCULUS: 'Mus musculus (Casero)',
 };
 
-export const OPCIONES_CEBO: OpcionChip<TipoCeboDrt>[] = TipoCeboDrtSchema.options.map((tc) => ({
-  valor: tc,
-  etiqueta: LABELS_CEBO[tc],
-}));
+/** Opciones de fábrica (sin configuración descargada). */
+export const OPCIONES_CEBO: OpcionChip<TipoCeboDrt>[] = opcionesCebo(null);
 
 export type CantidadTexto = '1' | '5' | '10';
 

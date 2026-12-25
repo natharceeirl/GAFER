@@ -12,7 +12,7 @@ import type { ResumenEstaciones } from '../estaciones-ui';
 import {
   CantidadTexto,
   OPCIONES_CANTIDAD,
-  OPCIONES_CEBO,
+  useOpcionesCebo,
   pasosDrtStyles as styles,
 } from './constantes';
 
@@ -78,6 +78,7 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
   onLayoutCuerpo,
   onLayoutTarjeta,
 }) => {
+  const opcionesCebo = useOpcionesCebo();
   const [modoElegido, setModoElegido] = useState<'lista' | 'plano' | null>(null);
   const modo = !mapa ? 'lista' : (modoElegido ?? (mapa.planos.length > 0 ? 'plano' : 'lista'));
   return (
@@ -210,7 +211,7 @@ export const PasoEstacionesDrt: React.FC<PasoEstacionesDrtProps> = ({
           esPrimera={primeraVisita || !!estacionActiva.esInstalacion}
           faltantes={faltantesPorEstacion.get(claveEstacion(estacionActiva)) ?? 0}
           mensajes={mensajesEstacionActiva}
-          opcionesCebo={OPCIONES_CEBO}
+          opcionesCebo={opcionesCebo}
           planos={planos}
           planosDesactualizados={planosDesactualizados}
           acciones={accionesEstacion}

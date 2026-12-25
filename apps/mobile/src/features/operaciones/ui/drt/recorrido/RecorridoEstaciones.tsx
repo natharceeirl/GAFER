@@ -25,7 +25,7 @@ import {
   ultimaReposicion,
 } from '../../../model/recorrido-estaciones';
 import type { AccionesEstacion, CeboVisitaEnTarjeta } from '../EstacionCard';
-import { OPCIONES_CEBO } from '../pasos/constantes';
+import { useOpcionesCebo } from '../pasos/constantes';
 import { BarraRecorrido, type AvancePlano, type ModoRecorrido, type VistaRecorrido } from './BarraRecorrido';
 import { LeyendaMapaModal } from './LeyendaMapaModal';
 import { ListaRecorrido } from './ListaRecorrido';
@@ -150,6 +150,8 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   onAgregarEstacion,
   onRetirarEstacion,
 }) => {
+  // §13: etiquetas de los tipos de cebo editadas en Mantenimiento (última configuración descargada).
+  const opcionesCebo = useOpcionesCebo();
   const { width, height } = useWindowDimensions();
   const disposicion = disposicionRecorrido(width, height);
   const tablet = disposicion === 'tablet';
@@ -747,7 +749,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       esPrimera={primeraVisita || Boolean(estActiva?.esInstalacion)}
       faltantes={estActiva ? (faltantesPorEstacion.get(claveEstacion(estActiva)) ?? 0) : 0}
       mensajes={mensajesEstacionActiva}
-      opcionesCebo={OPCIONES_CEBO}
+      opcionesCebo={opcionesCebo}
       acciones={accionesEstacion}
       ceboVisita={ceboEnPanel}
       historial={historial}
