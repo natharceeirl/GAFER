@@ -20,12 +20,12 @@ export class ObtenerResumenClientesUseCase {
   async ejecutar(consulta: ResumenClientesQuery, hoy: string = fechaHoyLima()): Promise<ResumenClientesResponse> {
     const periodo = { desde: consulta.desde, hasta: consulta.hasta };
     const tipo = consulta.tipoServicio ? { tipoServicio: consulta.tipoServicio } : {};
-    // Las dos lecturas son independientes: una sola consulta de consumos para todos los clientes (sin N+1).
-    const [filas, lineas] = await Promise.all([
+    // Las dos lecturas son independientes: una sola consulta de consumos, ya agrupada, para toda la cartera (sin N+1).
+    const [filas, grupos] = await Promise.all([
       this.repo.resumenClientes({ ...periodo, hoy, ...tipo }),
-      this.operacion.lineasDeConsumo({ ...periodo, ...tipo }),
+      this.operacion.consumosPorCliente({ ...periodo, ...tipo }),
     ]);
-    const consumos = consumosRecientesPorCliente(lineas, periodo);
+    const consumos = consumosRecientesPorCliente(grupos);
     return {
       ...periodo,
       clientes: filas.map((f) => ({

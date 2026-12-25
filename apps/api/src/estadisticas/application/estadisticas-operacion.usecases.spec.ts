@@ -8,8 +8,9 @@ const INSUMO = 'a1111111-1111-4111-8111-111111111111';
 function repo(): jest.Mocked<EstadisticasOperacionRepository> {
   return {
     inspeccionesPorTipo: jest.fn().mockResolvedValue([{ fecha: '2026-11-10', tipo: 'DSS' }]),
+    consumosPorCliente: jest.fn().mockResolvedValue([]),
     lineasDeConsumo: jest.fn().mockResolvedValue([
-      { inspeccionId: 'i1', fecha: '2026-11-10', insumoId: INSUMO, cantidad: 500, unidad: 'ml', insumo: { nombre: 'Ciper', unidad: 'L' } },
+      { clienteId: CLIENTE, inspeccionId: 'i1', fecha: '2026-11-10', insumoId: INSUMO, cantidad: 500, unidad: 'ml', insumo: { nombre: 'Ciper', unidad: 'L' } },
     ]),
   };
 }

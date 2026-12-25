@@ -1,5 +1,5 @@
 import { ConsumoInsumosResponseSchema, ServiciosPorTipoResponseSchema } from '@gafer/contracts';
-import { calcularConsumoInsumos, calcularServiciosPorTipo, consumosRecientesPorCliente, LineaConsumo } from './estadisticas-operacion';
+import { calcularConsumoInsumos, calcularServiciosPorTipo, ConsumoAgrupado, consumosRecientesPorCliente, LineaConsumo } from './estadisticas-operacion';
 
 const CEROS = { DSF: 0, DSS: 0, DRT: 0, LRA: 0, LTG: 0, LTS: 0, LAM: 0 };
 const PERIODO = { desde: '2026-09-15', hasta: '2026-11-30' };
@@ -125,37 +125,41 @@ describe('calcularConsumoInsumos', () => {
 describe('consumosRecientesPorCliente (spec §11: consumos recientes del resumen de clientes)', () => {
   const ciper = { nombre: 'Cipermetrina', unidad: 'L' as const };
   const cebo = { nombre: 'Cebo bloque', unidad: 'G' as const };
-  const linea = (clienteId: string, inspeccionId: string, insumoId: string, cantidad: unknown, unidad: unknown, insumo: LineaConsumo['insumo']) => ({
+  const CIPER = 'a1111111-1111-4111-8111-111111111111';
+  const CEBO = 'b1111111-1111-4111-8111-111111111111';
+  const grupo = (clienteId: string, insumoId: string, unidad: unknown, cantidad: number, inspecciones: number, insumo: ConsumoAgrupado['insumo']) => ({
     clienteId,
-    inspeccionId,
-    fecha: '2026-11-10',
     insumoId,
-    cantidad,
     unidad,
+    cantidad,
+    inspecciones,
     insumo,
   });
 
-  it('agrupa por cliente, convierte a la unidad del insumo y ordena por las inspecciones que lo usaron', () => {
-    const r = consumosRecientesPorCliente(
-      [
-        linea('c1', 'i1', 'a1111111-1111-4111-8111-111111111111', 500, 'ML', ciper),
-        linea('c1', 'i2', 'a1111111-1111-4111-8111-111111111111', 1, 'L', ciper),
-        linea('c1', 'i2', 'b1111111-1111-4111-8111-111111111111', 30, 'G', cebo),
-        linea('c2', 'i3', 'b1111111-1111-4111-8111-111111111111', 10, 'G', cebo),
-      ],
-      { desde: '2026-11-01', hasta: '2026-11-30' },
-    );
+  it('suma por cliente e insumo cada unidad registrada convertida a la del insumo, y ordena por inspecciones', () => {
+    const r = consumosRecientesPorCliente([
+      grupo('c1', CIPER, 'ml', 500, 2, ciper),
+      grupo('c1', CIPER, 'L', 1, 2, ciper),
+      grupo('c1', CEBO, 'g', 30, 1, cebo),
+      grupo('c2', CEBO, null, 10, 1, cebo),
+    ]);
 
     expect(r.get('c1')).toEqual([
-      { insumoId: 'a1111111-1111-4111-8111-111111111111', nombre: 'Cipermetrina', unidad: 'L', cantidad: 1.5, inspecciones: 2 },
-      { insumoId: 'b1111111-1111-4111-8111-111111111111', nombre: 'Cebo bloque', unidad: 'G', cantidad: 30, inspecciones: 1 },
+      { insumoId: CIPER, nombre: 'Cipermetrina', unidad: 'L', cantidad: 1.5, inspecciones: 2 },
+      { insumoId: CEBO, nombre: 'Cebo bloque', unidad: 'G', cantidad: 30, inspecciones: 1 },
     ]);
-    expect(r.get('c2')).toEqual([{ insumoId: 'b1111111-1111-4111-8111-111111111111', nombre: 'Cebo bloque', unidad: 'G', cantidad: 10, inspecciones: 1 }]);
+    // Sin unidad registrada se asume la del insumo, como en el consumo mensual.
+    expect(r.get('c2')).toEqual([{ insumoId: CEBO, nombre: 'Cebo bloque', unidad: 'G', cantidad: 10, inspecciones: 1 }]);
     expect(r.has('c3')).toBe(false);
   });
 
+  it('no suma lo que no se puede convertir ni lo que ya no está en el catálogo', () => {
+    const r = consumosRecientesPorCliente([grupo('c1', CIPER, 'kg', 3, 1, ciper), grupo('c1', CEBO, 'g', 5, 1, null)]);
+    expect(r.has('c1')).toBe(false);
+  });
+
   it('se queda con los 3 insumos más usados del cliente', () => {
-    const lineas = ['1', '2', '3', '4'].map((n) => linea('c1', `i${n}`, `a111111${n}-1111-4111-8111-111111111111`, 1, 'L', { nombre: `Insumo ${n}`, unidad: 'L' }));
-    expect(consumosRecientesPorCliente(lineas, { desde: '2026-11-01', hasta: '2026-11-30' }).get('c1')).toHaveLength(3);
+    const grupos = ['1', '2', '3', '4'].map((n) => grupo('c1', `a111111${n}-1111-4111-8111-111111111111`, 'L', 1, Number(n), { nombre: `Insumo ${n}`, unidad: 'L' }));
+    expect(consumosRecientesPorCliente(grupos).get('c1')?.map((c) => c.nombre)).toEqual(['Insumo 4', 'Insumo 3', 'Insumo 2']);
   });
 });

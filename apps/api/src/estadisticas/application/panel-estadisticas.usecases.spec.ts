@@ -2,7 +2,7 @@ import { ObtenerResumenClientesUseCase } from './obtener-resumen-clientes.usecas
 import { ObtenerControlActividadesUseCase } from './obtener-control-actividades.usecase';
 import { ObtenerClientesSinServicioUseCase } from './obtener-clientes-sin-servicio.usecase';
 import { EstadisticasOperacionRepository } from '../domain/ports/estadisticas-operacion.repository';
-import { LineaConsumoCliente } from '../domain/estadisticas-operacion';
+import { ConsumoAgrupado } from '../domain/estadisticas-operacion';
 import {
   ActividadTecnicoDatos,
   PanelEstadisticasRepository,
@@ -47,8 +47,12 @@ function repo(datos: { clientes?: ResumenClienteDatos[]; actividad?: ActividadTe
   return fake;
 }
 
-function operacion(lineas: LineaConsumoCliente[] = []): jest.Mocked<EstadisticasOperacionRepository> {
-  return { inspeccionesPorTipo: jest.fn().mockResolvedValue([]), lineasDeConsumo: jest.fn().mockResolvedValue(lineas) };
+function operacion(grupos: ConsumoAgrupado[] = []): jest.Mocked<EstadisticasOperacionRepository> {
+  return {
+    inspeccionesPorTipo: jest.fn().mockResolvedValue([]),
+    lineasDeConsumo: jest.fn().mockResolvedValue([]),
+    consumosPorCliente: jest.fn().mockResolvedValue(grupos),
+  };
 }
 
 describe('ObtenerResumenClientesUseCase (GAF-71)', () => {
@@ -65,17 +69,15 @@ describe('ObtenerResumenClientesUseCase (GAF-71)', () => {
     ]);
   });
 
-  it('agrega los consumos recientes de cada cliente con las líneas de sus inspecciones del período', async () => {
+  it('agrega los consumos recientes de cada cliente, leídos ya agrupados para toda la cartera', async () => {
     const insumo = 'a1111111-1111-4111-8111-111111111111';
-    const lineas = [
-      { clienteId: cliente().clienteId, inspeccionId: 'i1', fecha: '2026-11-10', insumoId: insumo, cantidad: 250, unidad: 'ml', insumo: { nombre: 'Ciper', unidad: 'L' as const } },
-    ];
-    const op = operacion(lineas);
+    const grupos = [{ clienteId: cliente().clienteId, insumoId: insumo, unidad: 'ml', cantidad: 250, inspecciones: 1, insumo: { nombre: 'Ciper', unidad: 'L' as const } }];
+    const op = operacion(grupos);
     const r = repo({ clientes: [cliente(), cliente({ clienteId: 'otro', codigoCorto: 'SIGMA' })] });
 
     const { clientes } = await new ObtenerResumenClientesUseCase(r, op).ejecutar(PERIODO, HOY);
 
-    expect(op.lineasDeConsumo).toHaveBeenCalledWith(PERIODO);
+    expect(op.consumosPorCliente).toHaveBeenCalledWith(PERIODO);
     expect(clientes[0].consumosRecientes).toEqual([{ insumoId: insumo, nombre: 'Ciper', unidad: 'L', cantidad: 0.25, inspecciones: 1 }]);
     expect(clientes[1].consumosRecientes).toEqual([]);
   });
@@ -86,7 +88,7 @@ describe('ObtenerResumenClientesUseCase (GAF-71)', () => {
     await new ObtenerResumenClientesUseCase(r, op).ejecutar({ ...PERIODO, tipoServicio: 'DRT' }, HOY);
 
     expect(r.resumenClientes).toHaveBeenCalledWith({ ...PERIODO, hoy: HOY, tipoServicio: 'DRT' });
-    expect(op.lineasDeConsumo).toHaveBeenCalledWith({ ...PERIODO, tipoServicio: 'DRT' });
+    expect(op.consumosPorCliente).toHaveBeenCalledWith({ ...PERIODO, tipoServicio: 'DRT' });
   });
 
   it('sin visitas programadas el cumplimiento queda en null, no en 0 ni en 100', async () => {
