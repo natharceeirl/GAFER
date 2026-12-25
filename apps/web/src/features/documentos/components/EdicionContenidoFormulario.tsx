@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { ESTADOS_GENERALES_AREA, NIVELES_INFESTACION, type EdicionContenidoInforme } from '@gafer/contracts';
+import { CATALOGOS_TEXTO_DEFECTO, type EdicionContenidoInforme } from '@gafer/contracts';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
@@ -7,6 +7,7 @@ import { useCorregirContenido } from '../api/use-documentos';
 import {
   cambiosDelFormulario,
   formularioDesde,
+  opcionesConActual,
   validarFormulario,
   type FormularioContenido,
   type InsumoFormulario,
@@ -101,13 +102,19 @@ export function EdicionContenidoFormulario({ documentoId, edicion, onCancelar, o
         <Campo id="ec-estado-general" label="Estado general de áreas" error={error('diagnostico.estadoGeneral')}>
           <select {...ariaError('ec-estado-general', error('diagnostico.estadoGeneral'))} value={f.estadoGeneral} onChange={(e) => cambiar({ estadoGeneral: e.target.value })}>
             <option value="">Seleccione…</option>
-            {ESTADOS_GENERALES_AREA.map((v) => <option key={v} value={v}>{v}</option>)}
+            {opcionesConActual(edicion.opciones.estadosGenerales, f.estadoGeneral, CATALOGOS_TEXTO_DEFECTO['estados-generales']).map((v) => <option key={v} value={v}>{v}</option>)}
           </select>
         </Campo>
         <Campo id="ec-nivel" label="Nivel de infestación" error={error('diagnostico.nivelInfestacion')}>
           <select {...ariaError('ec-nivel', error('diagnostico.nivelInfestacion'))} value={f.nivelInfestacion} onChange={(e) => cambiar({ nivelInfestacion: e.target.value })}>
             <option value="">Seleccione…</option>
-            {NIVELES_INFESTACION.map((v) => <option key={v} value={v}>{v}</option>)}
+            {opcionesConActual(edicion.opciones.nivelesInfestacion, f.nivelInfestacion, CATALOGOS_TEXTO_DEFECTO['niveles-infestacion']).map((v) => <option key={v} value={v}>{v}</option>)}
+          </select>
+        </Campo>
+        <Campo id="ec-tipo-infestacion" label="Tipo de infestación" error={error('diagnostico.tipoInfestacion')}>
+          <select {...ariaError('ec-tipo-infestacion', error('diagnostico.tipoInfestacion'))} value={f.tipoInfestacion} onChange={(e) => cambiar({ tipoInfestacion: e.target.value })}>
+            <option value="">Sin registrar</option>
+            {opcionesConActual(edicion.opciones.tiposInfestacion, f.tipoInfestacion, CATALOGOS_TEXTO_DEFECTO['tipos-infestacion']).map((v) => <option key={v} value={v}>{v}</option>)}
           </select>
         </Campo>
         {texto('ec-hallazgos', 'Hallazgos', 'hallazgos', { area: true, ayuda: AYUDA_LISTA, error: error('diagnostico.hallazgos') })}
@@ -186,7 +193,10 @@ export function EdicionContenidoFormulario({ documentoId, edicion, onCancelar, o
             </div>
           </div>
         ) : <p className="documento-meta">El servicio no tiene equipos asignados.</p>}
-        {texto('ec-metodos', 'Método de aplicación', 'metodos', { area: true, ayuda: AYUDA_LISTA })}
+        {texto('ec-metodos', 'Método de aplicación', 'metodos', {
+          area: true,
+          ayuda: `${AYUDA_LISTA} Métodos del catálogo: ${(edicion.opciones.metodos ?? CATALOGOS_TEXTO_DEFECTO['metodos-aplicacion']).join(', ')}.`,
+        })}
       </Bloque>
 
       <Bloque titulo="5. Condiciones ambientales">

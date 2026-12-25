@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ContenidoEditableInforme } from '@gafer/contracts';
-import { cambiosDelFormulario, etiquetaCampo, formularioDesde, textoValor, validarFormulario } from './edicion-contenido';
+import { cambiosDelFormulario, etiquetaCampo, formularioDesde, opcionesConActual, textoValor, validarFormulario } from './edicion-contenido';
 
 const INSUMO = '6f1d7a52-3a4b-4c1d-9e2f-0a1b2c3d4e5f';
 const EQUIPO = '8b3f9c74-5c6d-4e3f-9a41-2c3d4e5f6071';
@@ -20,6 +20,25 @@ const valores: ContenidoEditableInforme = {
 };
 
 describe('Formulario de corrección del contenido', () => {
+  it('corrige el tipo de infestación dentro del diagnóstico (§4.12)', () => {
+    const f = formularioDesde({ ...valores, diagnostico: { ...valores.diagnostico, tipoInfestacion: 'Roedores' } });
+    expect(f.tipoInfestacion).toBe('Roedores');
+    f.tipoInfestacion = '';
+    expect(cambiosDelFormulario(f, { ...valores, diagnostico: { ...valores.diagnostico, tipoInfestacion: 'Roedores' } }).diagnostico).toEqual({
+      estadoGeneral: 'Bueno',
+      nivelInfestacion: 'Bajo',
+      tipoInfestacion: null,
+      hallazgos: ['Excretas frescas'],
+      detalle: null,
+    });
+  });
+
+  it('las opciones vienen del catálogo vigente y conservan el valor registrado (§13)', () => {
+    expect(opcionesConActual(['Nulo', 'Severo'], 'Bajo', ['Nulo'])).toEqual(['Nulo', 'Severo', 'Bajo']);
+    expect(opcionesConActual(undefined, '', ['Nulo', 'Bajo'])).toEqual(['Nulo', 'Bajo']);
+    expect(opcionesConActual(['Nulo'], 'Nulo', [])).toEqual(['Nulo']);
+  });
+
   it('sin cambios no envía ninguna sección', () => {
     expect(cambiosDelFormulario(formularioDesde(valores), valores)).toEqual({});
   });

@@ -125,6 +125,37 @@ describe('Contenido del informe en el detalle', () => {
     expect(within(screen.getByText('Segundo piso').closest('li')!).queryByText('Zona')).not.toBeInTheDocument();
   });
 
+  it('muestra tipo de infestación, zona de cada hallazgo, campos personalizados y el cebo con su etiqueta congelada (§4.5, §4.12, §13)', async () => {
+    simular({
+      ...contenido,
+      diagnostico: {
+        estadoGeneral: 'Bueno',
+        nivelInfestacion: 'Bajo',
+        tipoInfestacion: 'Roedores',
+        hallazgos: ['Excretas frescas'],
+        hallazgosZona: [{ hallazgo: 'Excretas frescas', zona: 'Almacén norte' }],
+        detalle: null,
+      },
+      drt: {
+        actividad: null, tipoCebo: 'PELLETS', tipoCeboOtro: null, tipoCeboEtiqueta: 'Pellet granulado', componenteActivo: null, lotes: [],
+        cebosInstalados: null, cebosConsumidos: null, cebosRepuestos: null, tipoTrampa: null,
+        trampasInstaladas: null, trampasActivadas: null, especies: [], capturas: [], estaciones: [],
+      },
+      camposPersonalizados: [
+        { bloque: 'DIAGNOSTICO', etiqueta: 'Temperatura de cámara', valor: '4' },
+        { bloque: 'CONFORMIDAD', etiqueta: 'Turno', valor: 'Tarde' },
+      ],
+    });
+    montar();
+    const diagnostico = (await screen.findByRole('heading', { name: '1. Diagnóstico' })).closest('.contenido-informe__bloque') as HTMLElement;
+    expect(within(diagnostico).getByText('Roedores')).toBeInTheDocument();
+    expect(within(diagnostico).getByText('Excretas frescas (zona: Almacén norte)')).toBeInTheDocument();
+    expect(within(diagnostico).getByText('Temperatura de cámara')).toBeInTheDocument();
+    expect(screen.getByText('Pellet granulado')).toBeInTheDocument();
+    const conformidad = screen.getByRole('heading', { name: '10. Conformidad y firmas' }).closest('.contenido-informe__bloque') as HTMLElement;
+    expect(within(conformidad).getByText('Tarde')).toBeInTheDocument();
+  });
+
   it('muestra la firma elegida y mantiene el aviso de la firma pendiente sin solicitar su imagen', async () => {
     simularUrlDeImagen();
     simular({ ...contenido, imagenes: [

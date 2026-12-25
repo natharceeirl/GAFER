@@ -33,6 +33,8 @@ export interface FormularioContenido {
   viento: string;
   estadoGeneral: string;
   nivelInfestacion: string;
+  /** §4.12 — vacío si no se registró. */
+  tipoInfestacion: string;
   hallazgos: string;
   detalle: string;
   accionesCorrectivas: string;
@@ -55,6 +57,7 @@ export function formularioDesde(v: ContenidoEditableInforme): FormularioContenid
     viento: v.condicionesAmbientales.viento ?? '',
     estadoGeneral: v.diagnostico.estadoGeneral ?? '',
     nivelInfestacion: v.diagnostico.nivelInfestacion ?? '',
+    tipoInfestacion: v.diagnostico.tipoInfestacion ?? '',
     hallazgos: lineas(v.diagnostico.hallazgos),
     detalle: v.diagnostico.detalle ?? '',
     accionesCorrectivas: lineas(v.accionesCorrectivas),
@@ -93,6 +96,7 @@ function secciones(f: FormularioContenido) {
     diagnostico: {
       estadoGeneral: opcional(f.estadoGeneral),
       nivelInfestacion: opcional(f.nivelInfestacion),
+      tipoInfestacion: opcional(f.tipoInfestacion),
       hallazgos: lista(f.hallazgos),
       detalle: opcional(f.detalle),
     },
@@ -144,6 +148,7 @@ const ETIQUETAS: Record<string, string> = {
   'condicionesAmbientales.viento': 'Viento',
   'diagnostico.estadoGeneral': 'Estado general de áreas',
   'diagnostico.nivelInfestacion': 'Nivel de infestación',
+  'diagnostico.tipoInfestacion': 'Tipo de infestación',
   'diagnostico.hallazgos': 'Hallazgos',
   'diagnostico.detalle': 'Detalle del diagnóstico',
   accionesCorrectivas: 'Acciones correctivas',
@@ -179,4 +184,13 @@ export function textoValor(valor: unknown): string {
     return [nombre ? String(nombre) : null, lote ? `lote ${String(lote)}` : null].filter(Boolean).join(', ') || 'Sin dato';
   }
   return String(valor);
+}
+
+/**
+ * Opciones de un catálogo editable (§13): las vigentes que entrega el API (o las iniciales si el servidor es anterior),
+ * más el valor registrado si ya no está en el catálogo, para no perderlo al corregir.
+ */
+export function opcionesConActual(vigentes: readonly string[] | undefined, actual: string, iniciales: readonly string[]): string[] {
+  const base = [...(vigentes ?? iniciales)];
+  return actual && !base.includes(actual) ? [...base, actual] : base;
 }
