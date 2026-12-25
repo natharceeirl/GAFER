@@ -95,8 +95,18 @@ describeSiHayInfra('PDF asíncrono contra Redis, MinIO y PostgreSQL (GAF-54)', (
   afterAll(async () => {
     // Primero se detiene el worker: un trabajo en vuelo no debe tocar filas que se están borrando.
     await moduleRef.close();
-    // La base impide cambiar la huella de un PDF emitido, pero no borrar el documento: se borra todo lo del cliente.
-    await pool.query('DELETE FROM documentos_transiciones WHERE documento_id IN (SELECT id FROM documentos WHERE cliente_id = $1)', [clienteId]);
+    // El historial de transiciones es de solo inserción (migración 030): la limpieza de la prueba desactiva los
+    // triggers solo dentro de su transacción (session_replication_role exige superusuario, como en la base local).
+    // Los documentos se borran después, fuera de ese modo, para que las claves foráneas sigan actuando.
+    const limpieza = await pool.connect();
+    try {
+      await limpieza.query('BEGIN');
+      await limpieza.query('SET LOCAL session_replication_role = replica');
+      await limpieza.query('DELETE FROM documentos_transiciones WHERE documento_id IN (SELECT id FROM documentos WHERE cliente_id = $1)', [clienteId]);
+      await limpieza.query('COMMIT');
+    } finally {
+      limpieza.release();
+    }
     await pool.query('DELETE FROM documentos WHERE cliente_id = $1', [clienteId]);
     await pool.query('DELETE FROM correlativos WHERE cliente_id = $1', [clienteId]);
     await pool.query('DELETE FROM clientes WHERE id = $1', [clienteId]);
