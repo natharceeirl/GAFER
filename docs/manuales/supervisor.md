@@ -313,7 +313,7 @@ El panel tiene cinco pestañas.
 
 ### 7.2 Estadísticas
 
-Gráficos de **Servicios ejecutados vs. programados**, **Servicios por técnico**, **Vencimientos de certificados**, **Estaciones con aura roja** y **Clientes sin servicio en 90+ días**.
+Gráficos de **Servicios ejecutados vs. programados** (filtros de **Período**, **Técnico**, **Cliente** y **Tipo de servicio**), **Servicios por tipo** (período: **Mes actual**, **Trimestre actual**, **Año actual** o los últimos 3, 6 o 12 meses; **Cliente** y **Técnico**), **Servicios por técnico**, **Clientes sin servicio en 90+ días** (filtro por **Tipo de servicio**), **Vencimientos de certificados** (vencidos, en 30, 60 y 90 días; filtro por **Tipo de servicio**), **Consumo mensual de insumos** (filtros de **Insumo**, período, **Cliente**, **Técnico** y **Tipo de servicio**) y **Estaciones con aura roja** (filtros por **Cliente** y **Proyecto**).
 
 ### 7.3 DRT
 
@@ -321,11 +321,11 @@ Gráficos de desratización: **Situación actual**, **Últimas 5 inspecciones**,
 
 ### 7.4 Resumen de clientes
 
-Tabla de clientes activos con último servicio, **Próxima visita**, **Próximo vencimiento** y **Cumplimiento** del período elegido (**Desde** / **Hasta**).
+Tabla de clientes activos con **Último servicio**, **Próxima visita**, **Próximo vencimiento**, **Consumos recientes** (los insumos más usados en el período, en su unidad) y **Cumplimiento** del período elegido (**Desde** / **Hasta**). Con **Tipo de servicio** solo muestra los clientes que tienen contratado ese servicio y sus datos de ese servicio.
 
 ### 7.5 Control de actividades
 
-Tabla por técnico con **Visitas programadas**, **Visitas ejecutadas**, **Cumplimiento**, **Inspecciones cerradas** e **Inspecciones abiertas**. Se puede filtrar por **Técnico** y período. Para volver a los valores iniciales, pulsar **Limpiar filtros**.
+Tabla por técnico con **Visitas programadas**, **Visitas ejecutadas**, **Cumplimiento**, **Inspecciones cerradas** e **Inspecciones abiertas**. Se puede filtrar por **Técnico**, **Cliente**, **Proyecto** (las sedes del cliente elegido), **Tipo de servicio** y período. Para volver a los valores iniciales, pulsar **Limpiar filtros**.
 
 Si la fecha **Hasta** es anterior a **Desde**, se muestra **Indique un período válido: la fecha final no puede ser anterior a la inicial.**
 
@@ -407,7 +407,7 @@ Además, nadie puede hacer desde la web lo siguiente:
 - **Contorno del plano.** El contorno del terreno solo se dibuja al crear el plano. Una vez creado, el plano se muestra en solo lectura y no hay una opción para dibujar o corregir el contorno.
 - **Ubicación de estaciones sobre la imagen.** Solo se hace sobre la última visita y requiere que el plano tenga imagen.
 - **Reporte de roedores.** Siempre se genera con la última visita registrada de la sede; no se puede elegir otra visita desde la pantalla.
-- **Expediente del cliente.** Las secciones **Historial de servicios por proyecto**, la numeración **Último informe** / **Último reporte** y la lista de estaciones en rojo del **Programa de control de roedores** pueden no reflejar los datos reales. Para información confiable, consultar **Documentos**, **Mapa Murino** y el **Panel de control**.
+- **Expediente del cliente.** La numeración **Último informe** / **Último reporte** y la lista de estaciones en rojo del **Programa de control de roedores** pueden no reflejar los datos reales. Para información confiable, consultar **Documentos**, **Mapa Murino** y el **Panel de control**. El **Historial de servicios** y la **Carpeta de PDF** sí se cargan desde los datos reales.
 - **Sesión por pestaña.** Al cerrar la pestaña se pierde la sesión; al abrir una pestaña nueva hay que volver a ingresar.
 - **Quitar un texto de un catálogo** no pide confirmación.
 

@@ -155,7 +155,8 @@ Los botones disponibles dependen del estado actual:
 
 - **Vista del técnico (app)**: muestra una maqueta de cómo ve el técnico a este cliente en la app Android (sedes, servicios, insumos y equipos).
 - **Programa de control de roedores**: aparece si el cliente tiene un servicio de Desratización activo. El botón **Abrir Mapa Murino** lleva a sus planos.
-- **Historial de servicios por proyecto** y **Carpeta de PDF**: ver «Limitaciones conocidas».
+- **Historial de servicios (N)**: todos los servicios ejecutados del cliente, sin límite de fechas, 20 por página (**Anterior** / **Siguiente**). **Ordenar por** **Fecha de servicio** (el más reciente primero) o **Servicio realizado** (por tipo de servicio y luego fecha); se puede filtrar por **Proyecto** y **Tipo de servicio**.
+- **Carpeta de PDF (N)**: los documentos aprobados o enviados, agrupados como CLIENTE / PROYECTO / SERVICIO / AÑO, con **Descargar** en cada PDF.
 
 ---
 
@@ -451,7 +452,7 @@ El Panel de control es la pantalla inicial. En la cabecera ofrece **Nuevo client
 
 ### 9.2 Pestaña Estadísticas
 
-Gráficos de **Servicios ejecutados vs. programados** (con filtros de período y técnico), **Servicios por técnico**, **Vencimientos de certificados** (vencidos, en 30, 60 y 90 días), **Estaciones con aura roja** (filtro por cliente) y **Clientes sin servicio en 90+ días**.
+Gráficos de **Servicios ejecutados vs. programados** (filtros de **Período**, **Técnico**, **Cliente** y **Tipo de servicio**), **Servicios por tipo** (período: **Mes actual**, **Trimestre actual**, **Año actual** o los últimos 3, 6 o 12 meses; **Cliente** y **Técnico**), **Servicios por técnico**, **Clientes sin servicio en 90+ días** (filtro por **Tipo de servicio**), **Vencimientos de certificados** (vencidos, en 30, 60 y 90 días; filtro por **Tipo de servicio**), **Consumo mensual de insumos** (filtros de **Insumo**, período, **Cliente**, **Técnico** y **Tipo de servicio**) y **Estaciones con aura roja** (filtros por **Cliente** y **Proyecto**).
 
 ### 9.3 Pestaña DRT
 
@@ -459,11 +460,11 @@ Estadísticas de desratización a partir del acta DRT de cada inspección ejecut
 
 ### 9.4 Pestaña Resumen de clientes
 
-Tabla de clientes activos con **Último servicio**, **Próxima visita**, **Próximo vencimiento** y **Cumplimiento** (visitas programadas del período hasta hoy que ya tienen su inspección cerrada).
+Tabla de clientes activos con **Último servicio**, **Próxima visita**, **Próximo vencimiento**, **Consumos recientes** (los insumos más usados en el período, en su unidad) y **Cumplimiento** (visitas programadas del período hasta hoy que ya tienen su inspección cerrada). Con **Tipo de servicio** solo muestra los clientes que tienen contratado ese servicio y sus datos de ese servicio.
 
 ### 9.5 Pestaña Control de actividades
 
-Tabla por técnico con **Visitas programadas**, **Visitas ejecutadas**, **Cumplimiento**, **Inspecciones cerradas** e **Inspecciones abiertas**. Se filtra por período y **Técnico**.
+Tabla por técnico con **Visitas programadas**, **Visitas ejecutadas**, **Cumplimiento**, **Inspecciones cerradas** e **Inspecciones abiertas**. Se filtra por **Técnico**, **Cliente**, **Proyecto** (las sedes del cliente elegido), **Tipo de servicio** y período.
 
 ---
 
@@ -523,7 +524,7 @@ Si el resultado supera 50 000 eventos, el sistema no exporta y pide acotar los f
 ## 12. Limitaciones conocidas
 
 - **Claves del personal:** la web no tiene una pantalla para asignar o cambiar la clave de una persona. El sistema ya admite esta operación, pero hoy la realiza el equipo técnico.
-- **Expediente del cliente:** el **Historial de servicios por proyecto**, la **Carpeta de PDF** y la numeración (**Último informe**, **Último reporte**, **Último servicio**) aún no se cargan desde los datos reales; en clientes reales suelen aparecer vacíos.
+- **Expediente del cliente:** la numeración (**Último informe**, **Último reporte**, **Último servicio**) aún no se carga por completo desde los datos reales.
 - **Vencimiento del certificado:** la alerta de vencimiento dentro del expediente y la columna **Último servicio** de la cartera aún no reciben datos reales. Para seguir los vencimientos, usar el Panel de control (alertas y pestañas Estadísticas y Resumen de clientes).
 - **Contorno del plano:** el contorno del terreno solo se puede dibujar al crear el plano; hoy no se puede editar después.
 - **Inventario:** la web no muestra el detalle de movimientos de stock; solo la cantidad disponible y la fecha del último movimiento.
