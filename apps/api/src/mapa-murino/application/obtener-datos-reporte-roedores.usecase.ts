@@ -37,14 +37,23 @@ export class ObtenerDatosReporteRoedoresUseCase {
     }
 
     const { id, fecha } = visita;
-    // Solo los planos con registro en la visita se dibujan: los demás no necesitan imagen.
+    // Solo los planos con registro en la visita se dibujan: los demás no necesitan imagen. El mapa comparativo (§10.2)
+    // dibuja además el plano en su visita anterior, con la imagen que aplicaba ese día.
     const imagenes = await Promise.all(
-      planos.map((plano, i) => (historiales[i].some((v) => v.id === id) ? this.imagenParaFecha(plano.id, fecha) : Promise.resolve(null))),
+      planos.map(async (plano, i) => {
+        const indice = historiales[i].findIndex((v) => v.id === id);
+        if (indice < 0) return { imagen: null, imagenAnterior: null };
+        const [imagen, imagenAnterior] = await Promise.all([
+          this.imagenParaFecha(plano.id, fecha),
+          indice > 0 ? this.imagenParaFecha(plano.id, historiales[i][indice - 1].fecha) : Promise.resolve(null),
+        ]);
+        return { imagen, imagenAnterior };
+      }),
     );
     const reporte = reporteRoedores({
       proyectoId,
       visita: { id, fecha },
-      planos: planos.map((plano, i) => ({ plano, historial: historiales[i], imagen: imagenes[i] })),
+      planos: planos.map((plano, i) => ({ plano, historial: historiales[i], ...imagenes[i] })),
     });
     if (!reporte) {
       throw new ConflictException(`La visita del ${visita.fecha} no tiene estaciones registradas en ningún plano del proyecto`);
