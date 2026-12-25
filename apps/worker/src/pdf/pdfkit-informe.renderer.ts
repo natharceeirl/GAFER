@@ -104,12 +104,21 @@ const ESPECIES_DRT: Record<string, string> = {
  * de anexos. Lo que no tiene fuente de datos queda como marca visible, nunca como dato inventado. Los anexos de insumos
  * los une `InformeConAnexosRenderer` (GAF-50).
  */
+/** Numeración del informe cuando se le unen hojas al final (ver `InformeConAnexosRenderer`). */
+export interface PaginacionInforme {
+  paginasPosteriores?: number;
+}
+
 @Injectable()
 export class PdfkitInformeRenderer {
   /** `logoPorDefecto`: el logo empaquetado de GAFER; `null` = membrete solo con texto (si la empresa no tiene logo propio). */
   constructor(private readonly logoPorDefecto: Buffer | null = cargarLogoGafer()) {}
 
-  renderizar(datos: DatosInformePdf): Promise<Buffer> {
+  /**
+   * `paginacion.paginasPosteriores`: hojas que se unen después del informe (índice y anexos, GAF-50). Spec §6.1: el
+   * "Página X de Y" del membrete cuenta el PDF completo, no solo el cuerpo del informe.
+   */
+  renderizar(datos: DatosInformePdf, paginacion: PaginacionInforme = {}): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({
         size: 'A4',
@@ -125,7 +134,7 @@ export class PdfkitInformeRenderer {
       try {
         const logo = abrirLogo(doc, datos, this.logoPorDefecto);
         dibujar(doc, datos, logo);
-        membreteYPie(doc, datos, logo);
+        membreteYPie(doc, datos, logo, paginacion.paginasPosteriores ?? 0);
         doc.end();
       } catch (error) {
         reject(error);
@@ -867,8 +876,9 @@ function lineaAjustada(doc: Doc, texto: string, x: number, y: number, ancho: num
   doc.fontSize(t).text(texto, x, y, { width: ancho, lineBreak: false });
 }
 
-function membreteYPie(doc: Doc, d: DatosInformePdf, logo: LogoAbierto | null): void {
+function membreteYPie(doc: Doc, d: DatosInformePdf, logo: LogoAbierto | null, paginasPosteriores: number): void {
   const rango = doc.bufferedPageRange();
+  const total = rango.count + paginasPosteriores;
   const e = d.empresa;
   const lineaEmpresa = `RUC: ${e.ruc ?? NO_CONFIGURADO}   ·   Resolución sanitaria: ${e.resolucionSanitaria ?? NO_CONFIGURADO}`;
   const lineaDirector = `Director Técnico: ${d.director.nombre || NO_CONFIGURADO} · CIP ${d.director.cip || NO_CONFIGURADO}`;
@@ -899,7 +909,7 @@ function membreteYPie(doc: Doc, d: DatosInformePdf, logo: LogoAbierto | null): v
     doc.text(tituloDe(d), xDer, y, { width: ANCHO_UTIL - anchoIzq, align: 'right', lineBreak: false });
     doc.font('Helvetica').fontSize(8).fillColor(COLOR_TEXTO);
     doc.text(`N° ${d.documento.codigo}`, xDer, y + 14, { width: ANCHO_UTIL - anchoIzq, align: 'right', lineBreak: false });
-    doc.fillColor(COLOR_SUAVE).text(`Página ${i + 1} de ${rango.count}`, xDer, y + 24, { width: ANCHO_UTIL - anchoIzq, align: 'right', lineBreak: false });
+    doc.fillColor(COLOR_SUAVE).text(`Página ${i + 1} de ${total}`, xDer, y + 24, { width: ANCHO_UTIL - anchoIzq, align: 'right', lineBreak: false });
     doc.save().moveTo(MARGEN, y + 46).lineTo(MARGEN + ANCHO_UTIL, y + 46).lineWidth(1.2).strokeColor(COLOR_ACENTO).stroke().restore();
 
     const yPie = ALTO_PAGINA - 40;
