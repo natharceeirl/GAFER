@@ -59,6 +59,18 @@ import { KyselyInsumoRepository } from './infrastructure/adapters/kysely-insumo.
 import { KyselyEquipoRepository } from './infrastructure/adapters/kysely-equipo.repository';
 import { KyselyPersonalRepository } from './infrastructure/adapters/kysely-personal.repository';
 import { KyselyCatalogoTextoRepository } from './infrastructure/adapters/kysely-catalogo-texto.repository';
+import { KyselyCatalogoEtiquetasRepository } from './infrastructure/adapters/kysely-catalogo-etiquetas.repository';
+import { KyselyCampoPersonalizadoRepository } from './infrastructure/adapters/kysely-campo-personalizado.repository';
+import { CATALOGO_ETIQUETAS_REPOSITORY } from './domain/ports/catalogo-etiquetas.repository';
+import { CAMPO_PERSONALIZADO_REPOSITORY } from './domain/ports/campo-personalizado.repository';
+import { FormularioConfigurableController } from './infrastructure/formulario-configurable.controller';
+import { ActualizarVinculosCatalogoTextoUseCase } from './application/actualizar-vinculos-catalogo-texto.usecase';
+import { ActualizarCatalogoEtiquetasUseCase, ListarCatalogosEtiquetasUseCase } from './application/catalogos-etiquetas.usecases';
+import {
+  ActualizarCampoPersonalizadoUseCase,
+  ListarCamposPersonalizadosUseCase,
+  RegistrarCampoPersonalizadoUseCase,
+} from './application/campos-personalizados.usecases';
 import { KyselyConfiguracionRepository } from './infrastructure/adapters/kysely-configuracion.repository';
 import { AuthModule } from '../auth/auth.module';
 import { AutorizarEvidenciaUseCase } from './application/autorizar-evidencia.usecase';
@@ -68,8 +80,17 @@ import { KyselyInspeccionEvidencia } from './infrastructure/adapters/kysely-insp
 
 @Module({
   imports: [StorageModule, AuthModule],
-  controllers: [MantenimientoController],
+  controllers: [MantenimientoController, FormularioConfigurableController],
   providers: [
+    // Formulario de campo configurable (§4, §7.7, §13)
+    ActualizarVinculosCatalogoTextoUseCase,
+    ListarCatalogosEtiquetasUseCase,
+    ActualizarCatalogoEtiquetasUseCase,
+    ListarCamposPersonalizadosUseCase,
+    RegistrarCampoPersonalizadoUseCase,
+    ActualizarCampoPersonalizadoUseCase,
+    { provide: CATALOGO_ETIQUETAS_REPOSITORY, useClass: KyselyCatalogoEtiquetasRepository },
+    { provide: CAMPO_PERSONALIZADO_REPOSITORY, useClass: KyselyCampoPersonalizadoRepository },
     // Casos de Uso
     RegistrarClienteUseCase,
     ActualizarClienteUseCase,
@@ -126,6 +147,7 @@ import { KyselyInspeccionEvidencia } from './infrastructure/adapters/kysely-insp
     { provide: INSPECCION_EVIDENCIA_PORT, useClass: KyselyInspeccionEvidencia },
   ],
   exports: [
+    CATALOGO_ETIQUETAS_REPOSITORY,
     RegistrarClienteUseCase,
     ActualizarClienteUseCase,
     DesactivarClienteUseCase,

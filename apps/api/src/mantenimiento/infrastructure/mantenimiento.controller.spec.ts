@@ -1135,7 +1135,13 @@ describe('MantenimientoController', () => {
 
       expect(res).toHaveLength(1);
       expect(res[0].id).toBe('hallazgos');
-      expect(mockListarCatalogosTextoUseCase.execute).toHaveBeenCalledWith('SUPERVISOR');
+      expect(mockListarCatalogosTextoUseCase.execute).toHaveBeenCalledWith('SUPERVISOR', { todos: false });
+    });
+
+    it('con ?todos=true pide también los catálogos del formulario de campo', async () => {
+      mockListarCatalogosTextoUseCase.execute.mockResolvedValue([]);
+      await controller.listarCatalogosTexto(usuarioSesion('TECNICO_OPERADOR'), 'true');
+      expect(mockListarCatalogosTextoUseCase.execute).toHaveBeenCalledWith('TECNICO_OPERADOR', { todos: true });
     });
 
     it('debe obtener un catálogo de texto por ID', async () => {

@@ -198,8 +198,34 @@ export interface CatalogosTextoTable {
   titulo: string;
   items: ColumnType<string[], string, string>;
   solo_administrador: Generated<boolean>;
+  /** Migración 034: vínculos por item (servicios y hallazgos). */
+  vinculos: ColumnType<Record<string, unknown>, string | undefined, string>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+}
+
+/** Migración 034: etiquetas editables de códigos fijos. */
+export interface CatalogosEtiquetasTable {
+  id: string;
+  titulo: string;
+  opciones: ColumnType<Array<{ codigo: string; etiqueta: string }>, string, string>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+/** Migración 035: campos que el Administrador agrega a un bloque del formulario de campo. */
+export interface CamposPersonalizadosTable {
+  id: string;
+  tipo_servicio: string | null;
+  bloque: string;
+  etiqueta: string;
+  tipo: string;
+  requerido: boolean;
+  opciones: ColumnType<string[], string, string>;
+  orden: number;
+  activo: boolean;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | undefined, Date>;
 }
 
 export interface ConfiguracionSistemaTable {
@@ -487,6 +513,8 @@ export interface GaferDatabase {
   inspecciones_auditoria: InspeccionesAuditoriaTable;
   inspecciones_evidencias: InspeccionesEvidenciasTable;
   catalogos_texto: CatalogosTextoTable;
+  catalogos_etiquetas: CatalogosEtiquetasTable;
+  campos_personalizados: CamposPersonalizadosTable;
   configuracion_sistema: ConfiguracionSistemaTable;
   auditoria_eventos: AuditoriaEventosTable;
   documentos: DocumentosTable;
