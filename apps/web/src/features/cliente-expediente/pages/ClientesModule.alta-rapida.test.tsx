@@ -11,7 +11,7 @@ const fetchMock = vi.fn();
 interface Opciones {
   rol?: Rol;
   iniciarEnAltaRapida?: boolean;
-  onProgramarVisita?: () => void;
+  onProgramarVisita?: (seleccion: { clienteId: string; proyectoId: string; servicioId: string | null }) => void;
 }
 
 function montar(estado: EstadoSimulado, { rol = 'ADMINISTRADOR', iniciarEnAltaRapida, onProgramarVisita = () => {} }: Opciones = {}) {
@@ -149,6 +149,15 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
 
     fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
     expect(onProgramarVisita).toHaveBeenCalledTimes(1);
+    const servicioCreado = cuerpoDe(llamadasA(fetchMock, 'POST', '/servicios-contratados')[0]) as { proyectoId: string };
+    expect(onProgramarVisita).toHaveBeenCalledWith({
+      clienteId: expect.any(String),
+      proyectoId: servicioCreado.proyectoId,
+      servicioId: expect.any(String),
+    });
+    const [preseleccion] = onProgramarVisita.mock.calls[0] as [{ clienteId: string; servicioId: string }];
+    expect(preseleccion.clienteId).not.toBe('');
+    expect(preseleccion.servicioId).not.toBe('');
   });
 
   it('«Agregar otro servicio» vuelve al paso 3 en la misma sede y el resumen suma el nuevo servicio', async () => {

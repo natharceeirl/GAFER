@@ -8,7 +8,7 @@ import { useClientes } from '../../cliente-expediente/api/use-clientes';
 import { useSedes } from '../../cliente-expediente/api/use-sedes';
 import { etiquetaFrecuencia, etiquetaTipoServicio } from '../../cliente-expediente/model/catalogos-servicio';
 import { useProgramarVisita } from '../api/use-programacion';
-import { registroDeVisita, serviciosProgramables, validarVisita, type DatosVisita } from '../model/programacion';
+import { registroDeVisita, serviciosProgramables, validarVisita, type DatosVisita, type PreseleccionVisita } from '../model/programacion';
 
 const VACIO: Omit<DatosVisita, 'fecha'> = {
   clienteId: '',
@@ -36,12 +36,20 @@ interface Props {
   tecnicos: TecnicoProgramable[];
   cargandoTecnicos: boolean;
   onProgramada: (fecha: string, aviso: string) => void;
+  /** Cliente, sede y servicio con los que el formulario abre ya elegidos. */
+  preseleccion?: PreseleccionVisita;
 }
 
 /** Alta de una visita con clientes, sedes, servicios y técnicos reales del API (GAF-72). */
-export function FormularioVisita({ hoy, tecnicos, cargandoTecnicos, onProgramada }: Props) {
+export function FormularioVisita({ hoy, tecnicos, cargandoTecnicos, onProgramada, preseleccion }: Props) {
   const clientes = useClientes();
-  const [datos, setDatos] = useState<DatosVisita>({ ...VACIO, fecha: hoy });
+  const [datos, setDatos] = useState<DatosVisita>(() => ({
+    ...VACIO,
+    ...(preseleccion
+      ? { clienteId: preseleccion.clienteId, proyectoId: preseleccion.proyectoId, servicioId: preseleccion.servicioId ?? '' }
+      : {}),
+    fecha: hoy,
+  }));
   const [intentado, setIntentado] = useState(false);
   const sedes = useSedes(datos.clienteId === '' ? null : datos.clienteId);
   const programar = useProgramarVisita();

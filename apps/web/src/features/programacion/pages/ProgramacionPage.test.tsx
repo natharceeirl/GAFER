@@ -23,10 +23,10 @@ const fetchMock = vi.fn();
 const HOY = fechaLocal();
 const MANANA = fechaLocal(1);
 
-function montar() {
+function montar(preseleccion?: { clienteId: string; proyectoId: string; servicioId: string | null }) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-      <ProgramacionPage />
+      <ProgramacionPage preseleccion={preseleccion} />
     </QueryClientProvider>,
   );
 }
@@ -150,6 +150,21 @@ describe('ProgramacionPage (GAF-72)', () => {
       expect(servicios.filter((s) => /DSF|LRA/.test(s ?? ''))).toEqual([]);
       const titulares = within(screen.getByLabelText('Técnico titular (opcional)')).getAllByRole('option').map((o) => o.textContent);
       expect(titulares).toEqual(['Sin titular', 'Juan Perez Gomez', 'Ana Torres Ruiz']);
+    });
+
+    it('desde el alta rápida llega con el cliente, la sede y el servicio recién creados ya elegidos', async () => {
+      simularApiProgramacion(fetchMock);
+      montar({ clienteId: CLIENTE_ID, proyectoId: SEDE_ID, servicioId: SERVICIO_ID });
+
+      await waitFor(() => expect(screen.getByLabelText('Cliente')).toHaveValue(CLIENTE_ID));
+      await waitFor(() => expect(screen.getByLabelText('Sede')).toHaveValue(SEDE_ID));
+      await waitFor(() => expect(screen.getByLabelText('Servicio')).toHaveValue(SERVICIO_ID));
+
+      fireEvent.change(screen.getByLabelText('Fecha'), { target: { value: MANANA } });
+      fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '10:00' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
+      await screen.findByText(`Visita programada: KAPPA · PLANTA_NORTE, ${MANANA} a las 10:00.`);
+      expect(cuerpoDe(llamadasApi(fetchMock, 'POST', '/operaciones/visitas')[0])).toMatchObject({ servicioId: SERVICIO_ID });
     });
 
     it('programa la visita en el servidor y la muestra en la agenda de esa fecha', async () => {
