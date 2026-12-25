@@ -34,7 +34,7 @@ describe('hooks de catálogos de texto', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual(catalogos);
-    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/api\/mantenimiento\/catalogos-texto$/);
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/api\/mantenimiento\/catalogos-texto\?todos=true$/);
   });
 
   it('agrega un texto con POST y deja el catálogo actualizado en la caché', async () => {

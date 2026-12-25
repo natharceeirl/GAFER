@@ -1,3 +1,4 @@
+import { LISTA_ETIQUETAS_CODIFICADAS_DEFECTO } from '@gafer/contracts';
 import type { Mock } from 'vitest';
 
 /**
@@ -26,6 +27,10 @@ export interface EstadoApi {
   fallosDeSubida: number;
   /** Claves de los archivos subidos con PUT. */
   subidos: string[];
+  /** Etiquetas de los códigos fijos (§13). */
+  etiquetas: Registro[];
+  /** Campos personalizados del formulario de campo (§4.5). */
+  campos: Registro[];
 }
 
 export const configuracionApi = (extra: Partial<Registro> = {}): Registro => ({
@@ -62,6 +67,8 @@ export const crearEstadoApi = (parcial: Partial<EstadoApi> = {}): EstadoApi => (
   prohibido: false,
   fallosDeSubida: 0,
   subidos: [],
+  etiquetas: structuredClone(LISTA_ETIQUETAS_CODIFICADAS_DEFECTO) as unknown as Registro[],
+  campos: [],
   ...parcial,
 });
 
@@ -144,6 +151,39 @@ export function simularApiMantenimiento(fetchMock: Mock, estado: EstadoApi) {
         };
       }
       return json(200, estado.configuracion);
+    }
+
+    // Formulario de campo configurable (§4.5, §7.7, §13).
+    const vinculos = ruta.match(/^\/catalogos-texto\/([^/]+)\/vinculos$/);
+    if (vinculos && metodo === 'PUT') {
+      if (!['hallazgos', 'acciones-correctivas'].includes(vinculos[1])) return json(400, { statusCode: 400, message: 'El catálogo no admite vínculos' });
+      const catalogo = estado.catalogos.find((c) => c.id === vinculos[1]);
+      if (!catalogo) return json(404, { statusCode: 404, message: 'Catálogo no encontrado' });
+      catalogo.vinculos = cuerpo.vinculos;
+      return json(200, catalogo);
+    }
+    if (ruta === '/etiquetas-catalogo' && metodo === 'GET') return json(200, estado.etiquetas);
+    const etiquetas = ruta.match(/^\/etiquetas-catalogo\/([^/]+)$/);
+    if (etiquetas && metodo === 'PUT') {
+      const catalogo = estado.etiquetas.find((c) => c.id === etiquetas[1]);
+      if (!catalogo) return json(404, { statusCode: 404, message: 'No encontrado' });
+      catalogo.opciones = cuerpo.opciones;
+      return json(200, catalogo);
+    }
+    if (ruta === '/campos-personalizados') {
+      if (metodo === 'GET') return json(200, estado.campos);
+      if (estado.rol !== 'ADMINISTRADOR') return prohibidoParaElRol();
+      const creado: Registro = { id: nuevoId(), opciones: [], orden: 0, activo: true, ...cuerpo };
+      estado.campos.push(creado);
+      return json(201, creado);
+    }
+    const campo = ruta.match(/^\/campos-personalizados\/([^/]+)$/);
+    if (campo) {
+      if (estado.rol !== 'ADMINISTRADOR') return prohibidoParaElRol();
+      const registro = estado.campos.find((c) => c.id === campo[1]);
+      if (!registro) return json(404, { statusCode: 404, message: 'No encontrado' });
+      Object.assign(registro, cuerpo);
+      return json(200, registro);
     }
 
     if (ruta === '/catalogos-texto' && metodo === 'GET') {

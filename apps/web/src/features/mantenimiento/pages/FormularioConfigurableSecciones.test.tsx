@@ -1,0 +1,135 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { CatalogosTextoSeccion } from './CatalogosTextoSeccion';
+import { EtiquetasCatalogoSeccion } from './EtiquetasCatalogoSeccion';
+import { CamposFormularioSeccion } from './CamposFormularioSeccion';
+import { useSesion } from '../../../shared/api/sesion';
+import { etiquetaTipoEquipo } from '../model/catalogos-etiquetas';
+import { catalogoApi, crearEstadoApi, llamadasA, simularApiMantenimiento, type EstadoApi } from '../pruebas/api-mantenimiento-simulada';
+
+const fetchMock = vi.fn();
+
+function montar(estado: EstadoApi, elemento: ReactNode) {
+  simularApiMantenimiento(fetchMock, estado);
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+      {elemento}
+    </QueryClientProvider>,
+  );
+}
+
+const tarjeta = (titulo: string) => screen.getByRole('heading', { name: titulo }).closest('.mant-catalogo') as HTMLElement;
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+  sessionStorage.clear();
+  useSesion.setState({ token: 'jwt', usuario: null });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('Vínculos de hallazgos y acciones correctivas (§7.7)', () => {
+  const catalogos = () => [
+    catalogoApi('hallazgos', 'Tipos de hallazgo', ['Roedores vivos', 'Cucarachas']),
+    catalogoApi('acciones-correctivas', 'Acciones correctivas', ['Refuerzo de cebado']),
+    catalogoApi('metodos-aplicacion', 'Métodos de aplicación', ['Aspersión']),
+  ];
+
+  it('pide todos los catálogos, incluidos los del formulario de campo', async () => {
+    montar(crearEstadoApi({ catalogos: catalogos() }), <CatalogosTextoSeccion />);
+    expect(await screen.findByRole('heading', { name: 'Métodos de aplicación' })).toBeInTheDocument();
+    expect(llamadasA(fetchMock, 'GET')[0].url).toContain('/mantenimiento/catalogos-texto?todos=true');
+    // Un catálogo sin vínculos no ofrece el botón.
+    expect(within(tarjeta('Métodos de aplicación')).queryByRole('button', { name: /Servicios de/ })).toBeNull();
+  });
+
+  it('vincula un hallazgo a tipos de servicio y lo muestra junto al texto', async () => {
+    const estado = crearEstadoApi({ catalogos: catalogos() });
+    montar(estado, <CatalogosTextoSeccion />);
+    await screen.findByRole('heading', { name: 'Tipos de hallazgo' });
+    fireEvent.click(within(tarjeta('Tipos de hallazgo')).getByRole('button', { name: 'Servicios de Roedores vivos' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Desratización/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar vínculos' }));
+    expect(await within(tarjeta('Tipos de hallazgo')).findByText('Solo en: DRT')).toBeInTheDocument();
+    expect(llamadasA(fetchMock, 'PUT', '/hallazgos/vinculos')[0].cuerpo).toEqual({ vinculos: { 'Roedores vivos': { servicios: ['DRT'] } } });
+  });
+
+  it('una acción correctiva se vincula también a hallazgos', async () => {
+    montar(crearEstadoApi({ catalogos: catalogos() }), <CatalogosTextoSeccion />);
+    await screen.findByRole('heading', { name: 'Acciones correctivas' });
+    fireEvent.click(within(tarjeta('Acciones correctivas')).getByRole('button', { name: 'Servicios de Refuerzo de cebado' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Roedores vivos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar vínculos' }));
+    await within(tarjeta('Acciones correctivas')).findByText('Para: Roedores vivos');
+    expect(llamadasA(fetchMock, 'PUT', '/acciones-correctivas/vinculos')[0].cuerpo).toEqual({
+      vinculos: { 'Refuerzo de cebado': { hallazgos: ['Roedores vivos'] } },
+    });
+  });
+});
+
+describe('EtiquetasCatalogoSeccion (§13)', () => {
+  it('cambia la etiqueta de un código fijo y la usan las demás pantallas', async () => {
+    montar(crearEstadoApi(), <EtiquetasCatalogoSeccion />);
+    const tipos = (await screen.findByRole('heading', { name: 'Tipos de equipo' })).closest('.mant-catalogo') as HTMLElement;
+    fireEvent.change(within(tipos).getByLabelText('Etiqueta de NEBULIZACION'), { target: { value: 'Nebulización en frío' } });
+    fireEvent.click(within(tipos).getByRole('button', { name: 'Guardar Tipos de equipo' }));
+    await vi.waitFor(() => expect(etiquetaTipoEquipo('NEBULIZACION')).toBe('Nebulización en frío'));
+    const [put] = llamadasA(fetchMock, 'PUT', '/etiquetas-catalogo/tipos-equipo');
+    expect((put.cuerpo as { opciones: Array<{ codigo: string; etiqueta: string }> }).opciones).toContainEqual({ codigo: 'NEBULIZACION', etiqueta: 'Nebulización en frío' });
+    expect(screen.getByText(/no cambian los documentos ya cerrados/)).toBeInTheDocument();
+  });
+
+  it('no guarda una etiqueta vacía', async () => {
+    montar(crearEstadoApi(), <EtiquetasCatalogoSeccion />);
+    const cebo = (await screen.findByRole('heading', { name: 'Tipos de cebo' })).closest('.mant-catalogo') as HTMLElement;
+    fireEvent.change(within(cebo).getByLabelText('Etiqueta de PELLETS'), { target: { value: ' ' } });
+    fireEvent.click(within(cebo).getByRole('button', { name: 'Guardar Tipos de cebo' }));
+    expect(await within(cebo).findByRole('alert')).toHaveTextContent('Ninguna etiqueta puede quedar vacía');
+    expect(llamadasA(fetchMock, 'PUT')).toHaveLength(0);
+  });
+});
+
+describe('CamposFormularioSeccion (§4.5)', () => {
+  it('el Administrador agrega un campo a un bloque y lo desactiva', async () => {
+    const estado = crearEstadoApi();
+    montar(estado, <CamposFormularioSeccion />);
+    expect(await screen.findByText('Aún no hay campos agregados al formulario.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Nombre del campo'), { target: { value: 'Turno' } });
+    fireEvent.change(screen.getByLabelText('Bloque'), { target: { value: 'CONFORMIDAD' } });
+    fireEvent.change(screen.getByLabelText('Tipo de dato'), { target: { value: 'LISTA' } });
+    fireEvent.change(screen.getByLabelText('Opciones (una por línea)'), { target: { value: 'Mañana\nTarde\n' } });
+    fireEvent.click(screen.getByLabelText('Obligatorio'));
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar campo' }));
+
+    const fila = (await screen.findByRole('cell', { name: 'Turno' })).closest('tr') as HTMLElement;
+    expect(fila).toHaveTextContent('Conformidad del cliente');
+    expect(fila).toHaveTextContent('Todos los servicios');
+    expect(llamadasA(fetchMock, 'POST', '/campos-personalizados')[0].cuerpo).toEqual({
+      tipoServicio: null,
+      bloque: 'CONFORMIDAD',
+      etiqueta: 'Turno',
+      tipo: 'LISTA',
+      requerido: true,
+      opciones: ['Mañana', 'Tarde'],
+      orden: 0,
+    });
+
+    fireEvent.click(within(fila).getByRole('button', { name: 'Desactivar Turno' }));
+    await vi.waitFor(() => expect(estado.campos[0].activo).toBe(false));
+  });
+
+  it('una lista sin opciones no se envía', async () => {
+    montar(crearEstadoApi(), <CamposFormularioSeccion />);
+    await screen.findByText('Aún no hay campos agregados al formulario.');
+    fireEvent.change(screen.getByLabelText('Nombre del campo'), { target: { value: 'Turno' } });
+    fireEvent.change(screen.getByLabelText('Tipo de dato'), { target: { value: 'LISTA' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar campo' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Una lista necesita al menos una opción');
+    expect(llamadasA(fetchMock, 'POST')).toHaveLength(0);
+  });
+});

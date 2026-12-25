@@ -1,9 +1,10 @@
 import { useId, useState } from 'react';
-import type { CatalogoTexto } from '@gafer/contracts';
+import { CATALOGOS_CON_VINCULOS, type CatalogoTexto } from '@gafer/contracts';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
 import { useActualizarCatalogoTexto, useAgregarItemCatalogo, useCatalogosTexto } from '../api/use-catalogos-texto';
+import { PanelVinculos, resumenVinculo } from '../components/PanelVinculos';
 import { ErrorLectura } from '../components/ErrorLectura';
 import { quitarItem, reemplazarItem, validarItem } from '../model/catalogo-texto';
 import '../../cliente-expediente/components/dialogo-estado-trabajo.css';
@@ -14,7 +15,10 @@ interface EdicionItem {
 }
 
 /** Un catálogo de texto editable (§7.7): agregar, renombrar y quitar textos sin intervención del desarrollador. */
-function TarjetaCatalogo({ catalogo }: { catalogo: CatalogoTexto }) {
+function TarjetaCatalogo({ catalogo, hallazgos }: { catalogo: CatalogoTexto; hallazgos: readonly string[] }) {
+  const admiteVinculos = (CATALOGOS_CON_VINCULOS as readonly string[]).includes(catalogo.id);
+  /** Texto cuyo panel de vínculos está abierto. */
+  const [vinculando, setVinculando] = useState<string | null>(null);
   const agregar = useAgregarItemCatalogo();
   const reemplazar = useActualizarCatalogoTexto();
   const [nuevo, setNuevo] = useState('');
@@ -97,8 +101,28 @@ function TarjetaCatalogo({ catalogo }: { catalogo: CatalogoTexto }) {
               </>
             ) : (
               <>
-                <span>{item}</span>
+                <span>
+                  {item}
+                  {admiteVinculos && resumenVinculo(catalogo.vinculos?.[item]) ? (
+                    <>
+                      {' '}
+                      <span className="mant-barra__texto">{resumenVinculo(catalogo.vinculos?.[item])}</span>
+                    </>
+                  ) : null}
+                </span>
                 <span className="mant-acciones">
+                  {admiteVinculos ? (
+                    <button
+                      type="button"
+                      className="mant-enlace"
+                      aria-label={`Servicios de ${item}`}
+                      aria-expanded={vinculando === item}
+                      onClick={() => setVinculando(vinculando === item ? null : item)}
+                      disabled={ocupado}
+                    >
+                      Vínculos
+                    </button>
+                  ) : null}
                   <button type="button" className="mant-enlace" aria-label={`Editar ${item}`} onClick={() => { limpiarErrores(); setPorQuitar(null); setEdicion({ posicion: i, texto: item }); }} disabled={ocupado}>
                     Editar
                   </button>
@@ -106,6 +130,14 @@ function TarjetaCatalogo({ catalogo }: { catalogo: CatalogoTexto }) {
                     ×
                   </button>
                 </span>
+                {vinculando === item ? (
+                  <PanelVinculos
+                    catalogo={catalogo}
+                    item={item}
+                    hallazgos={catalogo.id === 'acciones-correctivas' ? hallazgos : null}
+                    onCerrar={() => setVinculando(null)}
+                  />
+                ) : null}
                 {porQuitar === i ? (
                   <div className="dialogo-estado" role="dialog" aria-labelledby={`${idConfirmacion}-titulo`}>
                     <p id={`${idConfirmacion}-titulo`} className="dialogo-estado__titulo">
@@ -166,7 +198,7 @@ export function CatalogosTextoSeccion() {
       </p>
       <div className="mant-catalogos-grid">
         {catalogos.data.map((c) => (
-          <TarjetaCatalogo key={c.id} catalogo={c} />
+          <TarjetaCatalogo key={c.id} catalogo={c} hallazgos={catalogos.data.find((h) => h.id === 'hallazgos')?.items ?? []} />
         ))}
       </div>
     </div>
