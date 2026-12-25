@@ -303,6 +303,7 @@ El panel tiene cinco pestañas.
   - **Estaciones en aura roja**
   - **Certificados vencidos o por vencer**
   - **Insumos con stock bajo**
+  - **Equipos con mantenimiento programado** (el catálogo de equipos lo abre solo el Administrador)
   - **Documentos en revisión +48 h**
   - **Consumos sin descontar**
   - **Clientes sin servicio 90+ días**
@@ -422,7 +423,7 @@ Si **Aprobar documento** está desactivado o aparece **No se puede aprobar el do
 El documento debe estar **Aprobado** y su PDF debe figurar como **Generado**. Si el PDF figura **Con error**, pulsar **Generar PDF**.
 
 **Aprobé un documento con un error. ¿Cómo lo corrijo?**
-El Supervisor no puede reabrir documentos aprobados. Pedirlo al Administrador, indicando el código del documento y el motivo.
+El Supervisor no puede reabrir documentos aprobados. Pedirlo al Administrador, indicando el código del documento y el motivo (el Administrador lo elige del catálogo **Motivos de modificación** y puede agregar un detalle).
 
 **Al observar aparece «Indique un motivo de al menos 10 caracteres.»**
 Escribir un motivo más detallado. El técnico lo leerá para saber qué corregir.

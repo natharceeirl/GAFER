@@ -101,7 +101,8 @@ Para salir en cualquier momento, hacer clic en **Salir del alta rápida**. Lo ya
 1. Abrir el expediente del cliente.
 2. Hacer clic en **Editar ficha**.
 3. Modificar los datos y, si corresponde, cambiar el **Estado** a **Activo** o **Inactivo**.
-4. Hacer clic en **Guardar ficha**.
+4. Opcionalmente, en **Campos adicionales (opcional)**, registrar datos propios del cliente que no tienen un campo fijo (por ejemplo, sector o turno de atención): **Agregar campo**, escribir el nombre y el valor; **Quitar** para eliminarlo. Cada campo necesita nombre y valor, y los nombres no se repiten. Se muestran en la ficha del cliente.
+5. Hacer clic en **Guardar ficha**.
 
 Reglas:
 
@@ -112,12 +113,15 @@ Reglas:
 
 1. En el expediente, hacer clic en **Nueva sede** (o en **Editar** junto a una sede existente).
 2. Completar:
-   - **Nombre del proyecto**: de 4 a 20 caracteres en mayúsculas, sin espacios (por ejemplo, PLANTA o ALMACEN). No se puede repetir dentro del mismo cliente.
+   - **Nombre del proyecto**: de 4 a 20 caracteres en mayúsculas, sin espacios (por ejemplo, PLANTA o ALMACEN). No se puede repetir dentro del mismo cliente. La regla aplica también al cambiar el nombre; una sede antigua con un nombre de otro largo se puede editar sin cambiarlo.
+   - **DNI de la persona natural**: solo en las sedes del cliente **VARIOS** (8 dígitos, no se repite dentro de VARIOS).
    - **Dirección de la sede**, **Distrito**, **Provincia** y **Departamento**.
    - **Contacto en la sede**: **Nombre**, **Cargo** y **Teléfono**.
    - **Observaciones del proyecto (opcional)**: condiciones de acceso, restricciones o EPP adicional.
    - **Monto presupuestado (opcional)** y **Moneda** (Soles o Dólares).
 3. Hacer clic en **Registrar sede** (o **Guardar sede**).
+
+**Personas naturales:** no se registran como cliente. El sistema trae el cliente **VARIOS** (código reservado 12345678910): cada persona natural se registra como una sede de VARIOS, con su DNI.
 
 Para dar de baja una sede, hacer clic en **Desactivar**. Las sedes inactivas aparecen en el panel **Proyectos inactivos**, donde se pueden reactivar con **Activar**.
 
@@ -126,12 +130,13 @@ Para dar de baja una sede, hacer clic en **Desactivar**. Las sedes inactivas apa
 1. En el expediente, junto a la sede, hacer clic en **+ Servicio** (o en **Editar** junto a un servicio existente).
 2. Completar:
    - **Tipo de servicio**: Desinsectación, Desratización, Limpieza de reservorios de agua potable, Limpieza de trampas de grasa, Limpieza de tanques sépticos o Limpieza de ambientes. No se puede cambiar al editar.
-   - **Frecuencia**: Diaria, Semanal, Quincenal, Mensual, Bimestral, Trimestral, Semestral, Anual o Puntual.
+   - **Frecuencia**: Diaria, Semanal, Cada 10 días, Quincenal, Mensual, Bimestral, Trimestral, Semestral, Anual o Puntual.
    - **Área total del local** y **Área a tratar por visita** (en m²). El área a tratar no puede superar el área total.
    - **Insumos autorizados y dosis**: marcar al menos un insumo. Al marcarlo, la **Dosis referencial para este servicio** se completa con la dosis estándar del catálogo y se puede ajustar. Solo aparecen insumos activos.
    - **Equipos asignados**: marcar al menos un equipo. Un equipo **Fuera de servicio** no se puede asignar.
    - **¿Requiere certificado?**: **Sí** o **No**. Si es **Sí**, indicar la **Vigencia del certificado** en días.
    - **Monto del servicio (opcional)** y **Moneda**.
+   - **Observaciones del servicio (opcional)**: indicaciones para el técnico; las ve en la app, en la tarjeta de la visita.
 3. Hacer clic en **Registrar servicio** (o **Guardar servicio**).
 
 Para dar de baja un servicio, hacer clic en **Desactivar**; para reactivarlo, en **Activar**.
@@ -254,14 +259,14 @@ Reglas:
 
 1. Abrir un documento **Aprobado** o **Enviado** (con el PDF ya terminado de generar).
 2. Hacer clic en **Reabrir para modificar**.
-3. Escribir el **Motivo de la modificación** (mínimo 10 caracteres).
+3. Elegir el **Motivo de la modificación** de la lista (son los del catálogo **Motivos de modificación**, ver 8.5) y, si hace falta, escribir un **Detalle (opcional)**.
 4. Hacer clic en **Confirmar reapertura**.
 
 Resultado:
 
 - El documento vuelve a **Observado** con el mismo número. Al aprobarlo de nuevo conserva ese número: no se asigna otro.
 - El PDF anterior se conserva como versión anterior; la nueva aprobación emitirá otro PDF.
-- El motivo queda en el historial y en la auditoría.
+- El motivo elegido y el detalle quedan en el historial y en la auditoría.
 - Mientras está **Observado**, el contenido del informe se puede corregir (ver 6.10); cada corrección queda registrada con usted como quien la autorizó.
 
 ### 6.9 Versiones anteriores del PDF
@@ -354,6 +359,7 @@ Al abrir **Mantenimiento**, el menú interno muestra **Insumos**, **Equipos**, *
 5. En **Anexos del PDF**, cargar obligatoriamente:
    - **Ficha técnica (PDF)**.
    - **Hoja de seguridad MSDS (PDF)**.
+   - **Autorización DIGESA — resolución directoral (PDF)**.
 
    Cada archivo debe ser PDF, no estar vacío y pesar como máximo 10 MB. Se sube al elegirlo; una vez cargado se puede revisar con **Ver PDF**. Si la subida falla, usar **Reintentar**.
 6. Hacer clic en **Registrar insumo** (o **Guardar insumo**).
@@ -362,6 +368,7 @@ Reglas:
 
 - La ficha técnica y la MSDS se anexan solas al PDF del documento cuando el insumo se consume en un servicio.
 - Los cambios en un insumo no alteran lo ya registrado en visitas y documentos.
+- Un insumo registrado antes de exigir la resolución directoral se sigue editando: la lista lo marca con **Sin autorización DIGESA** y el formulario avisa que falta; conviene adjuntarla.
 - La columna **N° DIGESA** muestra **Registro vencido**, **Registro por vencer** o **Vigente** según la fecha de vencimiento del registro.
 
 #### Activar o desactivar un insumo
@@ -379,7 +386,10 @@ Reglas:
    - **Nombre del equipo**.
    - **Marca y modelo (opcional)**.
    - **Fecha de adquisición**, **Último mantenimiento** y **Próximo mantenimiento** (todas opcionales).
+   - **Observaciones (opcional)**.
 3. Hacer clic en **Registrar equipo** (o **Guardar equipo**).
+
+Si un equipo **Operativo** tiene su **Próximo mantenimiento** dentro de los próximos 30 días (o ya vencido), el **Panel de control** muestra la alerta **Equipos con mantenimiento programado**; **Ver equipos** abre esta sección.
 
 #### Cambiar el estado operativo
 
@@ -441,11 +451,12 @@ El Panel de control es la pantalla inicial. En la cabecera ofrece **Nuevo client
   - Estaciones en aura roja.
   - Certificados vencidos o por vencer.
   - Insumos con stock bajo.
+  - Equipos con mantenimiento programado (próximo mantenimiento en 30 días o menos, o vencido).
   - Documentos en revisión +48 h.
   - Consumos sin descontar.
   - Clientes sin servicio 90+ días.
 
-  Hacer clic en una tarjeta para ver la lista; cada fila lleva a su destino (**Abrir documento →**, **Ver mapa →**, **Ver cliente →** o **Ver inventario →**). Para cerrar la lista, **Ocultar**.
+  Hacer clic en una tarjeta para ver la lista; cada fila lleva a su destino (**Abrir documento →**, **Ver mapa →**, **Ver cliente →**, **Ver inventario →** o **Ver equipos →**). Para cerrar la lista, **Ocultar**.
 - **Servicios de hoy**: visitas del día con hora, cliente, servicio, técnico y estado (**Pendiente**, **En curso** o **Cerrado**).
 - **Documentos pendientes**: documentos en revisión y observados. Hacer clic en uno para abrirlo.
 
