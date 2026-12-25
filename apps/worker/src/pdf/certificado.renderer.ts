@@ -202,12 +202,22 @@ function productos(doc: Doc, c: CertificadoSaneamiento, y: number): void {
   }
 }
 
+/**
+ * Versión 1: vencía a los días de vigencia desde el servicio. Versión 2 (Spec §4, §7.3): las fechas las ingresó quien lo
+ * emitió; la vigencia son los días entre la emisión y el vencimiento.
+ */
+function textoVigencia(c: CertificadoSaneamiento): string {
+  if (c.version !== 2) return `${c.vigenciaDias} días desde el servicio`;
+  const dias = Math.round((Date.parse(`${c.vigenteHasta}T00:00:00Z`) - Date.parse(`${c.fechaEmision}T00:00:00Z`)) / 86_400_000);
+  return `${dias} ${dias === 1 ? 'día' : 'días'} desde la emisión`;
+}
+
 /** Emisión y vigencia, destacadas en tres celdas. */
 function vigencia(doc: Doc, c: CertificadoSaneamiento): void {
   const celdas: Array<[string, string]> = [
     ['Fecha de emisión', fecha(c.fechaEmision)],
     ['Vigente hasta', fecha(c.vigenteHasta)],
-    ['Vigencia', `${c.vigenciaDias} días desde el servicio`],
+    ['Vigencia', textoVigencia(c)],
   ];
   const ancho = ANCHO_UTIL / celdas.length;
   doc.save().rect(MARGEN, Y_VIGENCIA, ANCHO_UTIL, ALTO_VIGENCIA).fill(COLOR_FONDO).restore();
