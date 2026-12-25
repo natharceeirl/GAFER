@@ -83,6 +83,12 @@ export class EnviosServicioRepository {
     return fila ? mapear(fila) : null;
   }
 
+  /** Todos los envíos registrados en el teléfono (uno por servicio). */
+  async listar(): Promise<EnvioServicio[]> {
+    const filas = await this.getDb().getAllAsync<FilaEnvioServicio>(`SELECT * FROM envios_servicio;`);
+    return filas.map(mapear);
+  }
+
   /**
    * Al abrir la atención: recuerda la visita (null si es atención en sede sin visita). Un cierre pendiente o una
    * sección ya finalizada no se tocan: lo que espera envío no se pierde por volver a abrir el servicio.

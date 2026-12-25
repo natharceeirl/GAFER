@@ -23,6 +23,7 @@ import {
   agruparSedesPorCliente,
   extraerTiposServicioSedes,
   construirListaAgendaHoy,
+  estadosVisitasAgenda,
   ItemAgenda,
   SedeActiva,
   GrupoSedesCliente,
@@ -85,6 +86,7 @@ export const AgendaScreen: React.FC = () => {
     errorSedes,
     cargarSedes,
     serviciosCerrados: serviciosCerradosLocal,
+    atenciones,
     refrescarServiciosCerrados,
     sedeSeleccionada,
     visitaSeleccionada,
@@ -242,6 +244,17 @@ export const AgendaScreen: React.FC = () => {
   const idsBorradoresActivos = useMemo(
     () => new Set(borradoresActivos.map((b) => b.servicioId)),
     [borradoresActivos],
+  );
+
+  // Estado de cada visita del día: con dos visitas del mismo servicio, solo la que se atiende figura en curso o cerrada.
+  const estadosVisitas = useMemo(
+    () =>
+      estadosVisitasAgenda(items, {
+        serviciosEnCurso: idsBorradoresActivos,
+        serviciosCerrados: serviciosCerradosLocal,
+        atenciones,
+      }),
+    [items, idsBorradoresActivos, serviciosCerradosLocal, atenciones],
   );
 
   // Guarda de cierre de sesión para prevención de pérdida de datos offline
@@ -428,10 +441,12 @@ export const AgendaScreen: React.FC = () => {
   const renderItemVisita = ({ item }: { item: ItemAgenda }) => {
     const esTitular = item.tecnicoTitularId === tecnicoId;
     const esAbierta = item.tecnicoTitularId === null;
-    const estaCerrado = serviciosCerradosLocal.includes(item.servicioId);
+    const estadoVisita = estadosVisitas[item.id] ?? 'PENDIENTE';
+    const estaCerrado = estadoVisita === 'CERRADA';
     // El servidor ya tiene la inspección de esta visita cerrada o en revisión.
-    const yaAtendida = !estaCerrado && item.estadoCampo === 'EN_REVISION';
-    const estaEnCurso = !estaCerrado && !yaAtendida && idsBorradoresActivos.has(item.servicioId);
+    const yaAtendida = estadoVisita === 'ATENDIDA';
+    const estaEnCurso = estadoVisita === 'EN_CURSO';
+    const enEspera = estadoVisita === 'EN_ESPERA';
 
     return (
       <View style={styles.fichaOrden}>
@@ -502,6 +517,15 @@ export const AgendaScreen: React.FC = () => {
             <View testID={`visita-atendida-${item.id}`} style={styles.badgeEnCurso}>
               <Icono nombre="completo" color={TOKENS.verde} />
               <Text style={styles.textoEnCurso}>Visita atendida · en revisión</Text>
+            </View>
+          ) : enEspera ? (
+            <View
+              testID={`visita-en-espera-${item.id}`}
+              style={styles.badgeEnEspera}
+              accessibilityLabel="Visita programada. Se atiende al terminar la otra visita de este servicio."
+            >
+              <Icono nombre="circulo" color={TOKENS.inkSoft} />
+              <Text style={styles.textoEnEspera}>Programada · se atiende al terminar la otra visita de este servicio</Text>
             </View>
           ) : estaEnCurso ? (
             <TouchableOpacity
@@ -1755,6 +1779,24 @@ const styles = StyleSheet.create({
   },
   textoEnCursoFlexible: {
     flexShrink: 1,
+  },
+  badgeEnEspera: {
+    backgroundColor: TOKENS.panel,
+    borderColor: TOKENS.rule,
+    borderWidth: 1,
+    minHeight: TOKENS.toque,
+    borderRadius: TOKENS.radiusSm,
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  textoEnEspera: {
+    flexShrink: 1,
+    color: TOKENS.inkSoft,
+    fontSize: TOKENS.fs.cuerpo,
+    ...fuente('600'),
   },
   textoEnCurso: {
     color: TOKENS.verde,

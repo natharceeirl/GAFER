@@ -12,7 +12,11 @@ import {
 } from '@gafer/contracts';
 import { useBorradorStore, MENSAJE_ERROR_PERSISTENCIA, type BorradorInspeccion } from '../../operaciones/model/use-borrador-store';
 import { BorradorRepository } from '../../operaciones/model/borrador-repository';
-import { EnviosServicioRepository, type EnvioServicio } from '../../operaciones/model/envios-servicio.repository';
+import {
+  EnviosServicioRepository,
+  type EnvioServicio,
+  type EstadoCierreServicio,
+} from '../../operaciones/model/envios-servicio.repository';
 import { OutboxQueue } from '../../../shared/db/outbox';
 import {
   EquipoCatalogoItem,
@@ -244,6 +248,77 @@ export function construirListaAgendaHoy(
   return resultado;
 }
 
+/** Qué visita se atiende en el teléfono para un servicio (null: atención en sede sin visita) y cómo va su cierre. */
+export interface AtencionServicio {
+  visitaId: string | null;
+  cierre: EstadoCierreServicio;
+}
+
+/**
+ * Cómo se ve cada visita en la agenda:
+ * - PENDIENTE: se puede atender.
+ * - EN_CURSO: es la visita que se está atendiendo (se continúa).
+ * - EN_ESPERA: otra visita del mismo servicio se está atendiendo o espera su envío; esta queda programada y se atiende
+ *   después (el borrador es uno por servicio: abrirla mezclaría los datos de las dos visitas).
+ * - ATENDIDA: el servidor ya la tiene cerrada o en revisión.
+ * - CERRADA: se finalizó en este teléfono.
+ */
+export type EstadoVisitaAgenda = 'PENDIENTE' | 'EN_CURSO' | 'EN_ESPERA' | 'ATENDIDA' | 'CERRADA';
+
+export interface ContextoEstadosVisitas {
+  /** Servicios con un borrador abierto del técnico en este teléfono. */
+  serviciosEnCurso: ReadonlySet<string>;
+  /** Servicios finalizados en este teléfono (esperan envío o el servidor confirmó el cierre hoy). */
+  serviciosCerrados: readonly string[];
+  atenciones: Readonly<Record<string, AtencionServicio>>;
+}
+
+/**
+ * Estado de cada visita del día (§8.1: el técnico ve todos los servicios programados del día). Con dos visitas del mismo
+ * servicio, solo la que se atiende figura en curso o cerrada; la otra se ve programada. Si el teléfono no sabe qué
+ * visita se atiende (borrador de la versión anterior o atención en sede), se toma la primera del día aún sin atender.
+ */
+export function estadosVisitasAgenda(
+  items: readonly ItemAgenda[],
+  contexto: ContextoEstadosVisitas,
+): Record<string, EstadoVisitaAgenda> {
+  const cerrados = new Set(contexto.serviciosCerrados);
+  const porServicio = new Map<string, ItemAgenda[]>();
+  for (const item of ordenarAgendaPorHora([...items])) {
+    porServicio.set(item.servicioId, [...(porServicio.get(item.servicioId) ?? []), item]);
+  }
+
+  const estados: Record<string, EstadoVisitaAgenda> = {};
+  for (const [servicioId, visitas] of porServicio) {
+    const enCurso = contexto.serviciosEnCurso.has(servicioId);
+    const cerrado = cerrados.has(servicioId);
+    const atencion = contexto.atenciones[servicioId];
+    const duenoRegistrado = visitas.find((v) => v.id === atencion?.visitaId)?.id;
+    const dueno = duenoRegistrado ?? (visitas.find((v) => v.estadoCampo !== 'EN_REVISION') ?? visitas[0]).id;
+    // Con el cierre ya confirmado por el servidor, otra visita del servicio es una atención nueva.
+    const cierreConfirmado = cerrado && !enCurso && duenoRegistrado !== undefined && atencion?.cierre === 'CERRADO';
+
+    for (const v of visitas) {
+      const atendida = v.estadoCampo === 'EN_REVISION';
+      if (!enCurso && !cerrado) estados[v.id] = atendida ? 'ATENDIDA' : 'PENDIENTE';
+      else if (v.id === dueno) estados[v.id] = cerrado ? 'CERRADA' : atendida ? 'ATENDIDA' : 'EN_CURSO';
+      else if (atendida) estados[v.id] = 'ATENDIDA';
+      else estados[v.id] = cierreConfirmado ? 'PENDIENTE' : 'EN_ESPERA';
+    }
+  }
+  return estados;
+}
+
+/** Servicios con un borrador abierto del técnico (los de otro técnico en el mismo teléfono no cuentan). */
+function serviciosEnCursoDe(tecnicoId: string | null): Set<string> {
+  const { borrador, borradores } = useBorradorStore.getState();
+  const ids = new Set<string>();
+  for (const b of [...borradores, ...(borrador ? [borrador] : [])]) {
+    if (!b.bloqueada && (!b.usuarioId || !tecnicoId || b.usuarioId === tecnicoId)) ids.add(b.servicioId);
+  }
+  return ids;
+}
+
 /** Fecha de hoy en la hora del celular (AAAA-MM-DD); toISOString daría el día siguiente por la tarde en Perú. */
 export function fechaLocalHoy(ahora: Date = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0');
@@ -304,6 +379,8 @@ export interface AgendaState {
   agendaDesactualizada: boolean;
   /** Servicios que el técnico ya cerró en este celular (esperan envío o ya se enviaron): no se vuelven a abrir como borrador (GAF-115). */
   serviciosCerrados: string[];
+  /** Por servicio: qué visita se atiende en este teléfono y cómo va su cierre (para distinguir visitas del mismo servicio). */
+  atenciones: Record<string, AtencionServicio>;
   fechaAgenda: string;
   /** Técnico de la sesión para el que se cargó la agenda; dueño de los borradores que abra. */
   tecnicoId: string | null;
@@ -379,6 +456,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
   error: null,
   agendaDesactualizada: false,
   serviciosCerrados: [],
+  atenciones: {},
   fechaAgenda: fechaLocalHoy(),
   tecnicoId: null,
 
@@ -483,6 +561,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     // lo cerrado hoy). Lo cerrado en un día anterior vuelve a poder atenderse (una inspección por visita, no por contrato).
     const inicioDia = inicioDelDiaLocalIso();
     const cerrados = new Set<string>();
+    let atenciones: Record<string, AtencionServicio> = get().atenciones;
     try {
       // Cerrados que aún esperan envío: están en la cola de salida.
       const outbox = new OutboxQueue();
@@ -497,13 +576,19 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       for (const servicioId of await new EnviosServicioRepository().listarCerradosEnTelefono(inicioDia)) {
         cerrados.add(servicioId);
       }
+      const ids = new Set<string>([
+        ...get().items.map((v) => v.servicioId),
+        ...get().sedesActivas.flatMap((s) => s.servicios.map((x) => x.servicioId)),
+      ]);
+      // Qué visita se atiende de cada servicio: distingue dos visitas del mismo servicio el mismo día.
+      const leidas: Record<string, AtencionServicio> = {};
+      for (const envio of await new EnviosServicioRepository().listar()) {
+        if (ids.has(envio.servicioId)) leidas[envio.servicioId] = { visitaId: envio.visitaId, cierre: envio.cierre };
+      }
+      atenciones = leidas;
       // Cerrados hoy que ya se enviaron: su borrador quedó bloqueado al confirmarlos el servidor.
       if (tecnicoId) {
         const repo = new BorradorRepository();
-        const ids = new Set<string>([
-          ...get().items.map((v) => v.servicioId),
-          ...get().sedesActivas.flatMap((s) => s.servicios.map((x) => x.servicioId)),
-        ]);
         for (const id of ids) {
           const borrador = await repo.obtenerPorServicioId(id, tecnicoId).catch(() => null);
           if (borrador?.bloqueada && (borrador.actualizadoEn ?? '') >= inicioDia) cerrados.add(id);
@@ -513,7 +598,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       // Sin acceso al almacenamiento: se conserva lo ya sabido en esta sesión.
       get().serviciosCerrados.forEach((id) => cerrados.add(id));
     }
-    set({ serviciosCerrados: [...cerrados] });
+    set({ serviciosCerrados: [...cerrados], atenciones });
   },
 
   iniciarAtencionVisita: async (visitaId: string): Promise<boolean> => {
@@ -521,7 +606,13 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     if (!visita) return false;
     // La visita ya se atendió (su inspección está cerrada o en revisión): no se vuelve a iniciar.
     if (visita.estadoCampo === 'EN_REVISION') return false;
-    if (get().serviciosCerrados.includes(visita.servicioId)) return false;
+    // Otra visita del mismo servicio se atiende o espera su envío (el borrador es uno por servicio), o esta ya se cerró.
+    const estado = estadosVisitasAgenda(get().items, {
+      serviciosEnCurso: serviciosEnCursoDe(get().tecnicoId),
+      serviciosCerrados: get().serviciosCerrados,
+      atenciones: get().atenciones,
+    })[visita.id];
+    if (estado === 'EN_ESPERA' || estado === 'CERRADA') return false;
 
     const tieneConfigServicio =
       visita.tipoServicio !== undefined ||
@@ -568,6 +659,9 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       ),
       visitaSeleccionada: { ...visita, estadoCampo: 'EN_CURSO' },
       sedeSeleccionada: null,
+      // Una atención nueva tras un cierre ya confirmado deja de figurar cerrada.
+      serviciosCerrados: state.serviciosCerrados.filter((id) => id !== visita.servicioId),
+      atenciones: { ...state.atenciones, [visita.servicioId]: { visitaId: visita.id, cierre: 'SIN_SOLICITAR' } },
     }));
 
     return true;
@@ -597,7 +691,11 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     });
     if (!guardado) return false;
 
-    set({ sedeSeleccionada: sede, visitaSeleccionada: null });
+    set((state) => ({
+      sedeSeleccionada: sede,
+      visitaSeleccionada: null,
+      atenciones: { ...state.atenciones, [servicio.servicioId]: { visitaId: null, cierre: 'SIN_SOLICITAR' } },
+    }));
     return true;
   },
 
@@ -688,6 +786,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       error: null,
       agendaDesactualizada: false,
       serviciosCerrados: [],
+      atenciones: {},
       tecnicoId: null,
     });
   },

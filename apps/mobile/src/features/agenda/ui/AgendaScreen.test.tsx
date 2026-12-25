@@ -692,6 +692,30 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     expect(testRuntime.getByTestId(`equipo-toggle-${equipoId}`).props.accessibilityState).toEqual({ checked: !marcadoAntes });
   });
 
+  it('dos visitas del mismo servicio hoy: se ven ambas, la atendida en curso y la otra programada en espera', async () => {
+    vi.spyOn(MobileApiClient.prototype, 'obtenerAgenda').mockImplementation(async (fecha: string) => {
+      const [primera] = crearVisitasDePrueba(fecha, TECNICO_UUID);
+      const segunda = { ...primera, id: 'a1111111-1111-4000-8000-0000000000b2', hora: '16:00' };
+      return { fecha, visitas: [primera, segunda] as never };
+    });
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(useAgendaStore.getState().items).toHaveLength(2));
+    const [primera, segunda] = useAgendaStore.getState().items;
+    expect(testRuntime.queryByTestId(`boton-atender-${primera.id}`)).not.toBeNull();
+    expect(testRuntime.queryByTestId(`boton-atender-${segunda.id}`)).not.toBeNull();
+
+    await (testRuntime.getByTestId(`boton-atender-${segunda.id}`).props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+    await (testRuntime.getByTestId('cabecera-formulario-volver').props.onPress as () => Promise<void>)();
+    await flushMicrotasks(40);
+
+    expect(testRuntime.queryByTestId(`boton-continuar-${segunda.id}`)).not.toBeNull();
+    expect(testRuntime.queryByTestId(`boton-continuar-${primera.id}`)).toBeNull();
+    expect(testRuntime.queryByTestId(`boton-atender-${primera.id}`)).toBeNull();
+    const enEspera = testRuntime.getByTestId(`visita-en-espera-${primera.id}`);
+    expect(testRuntime.getTextContent(enEspera)).toContain('Programada · se atiende al terminar la otra visita de este servicio');
+  });
+
   describe('Pestaña CERRADOS (GAF-104: F1, F3, F5, F6, F7)', () => {
     afterEach(() => {
       vi.restoreAllMocks();
