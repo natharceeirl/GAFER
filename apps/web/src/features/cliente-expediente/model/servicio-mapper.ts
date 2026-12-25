@@ -46,6 +46,8 @@ export interface ServicioContratado {
   fechaProgramada: string | null;
   monto?: number | null;
   moneda?: Moneda | null;
+  /** Spec §7.3: observaciones del servicio, visibles para el técnico. */
+  observaciones?: string | null;
 }
 
 export function servicioDeApi(api: ServicioContratadoDetalle): ServicioContratado {
@@ -65,6 +67,7 @@ export function servicioDeApi(api: ServicioContratadoDetalle): ServicioContratad
     estadoTrabajo: api.estadoTrabajo ?? 'PROGRAMADO',
     estadoVisible: api.estadoVisible ?? api.estadoTrabajo ?? 'PROGRAMADO',
     fechaProgramada: api.fechaProgramada ?? null,
+    observaciones: api.observaciones ?? null,
     ...(api.monto !== undefined ? { monto: api.monto } : {}),
     ...(api.moneda !== undefined ? { moneda: api.moneda } : {}),
   };
@@ -83,6 +86,7 @@ export function datosDeServicio(s: ServicioContratado): DatosServicio {
     vigenciaDias: s.vigenciaDias === null ? '' : String(s.vigenciaDias),
     monto: s.monto !== null && s.monto !== undefined ? String(s.monto) : '',
     moneda: s.moneda ?? 'PEN',
+    observaciones: s.observaciones ?? '',
   };
 }
 
@@ -94,6 +98,13 @@ function vigenciaDe(d: DatosServicio): number | null {
 function montoDe(d: DatosServicio): number | null {
   if (!d.monto || d.monto.trim() === '') return null;
   return Number(d.monto);
+}
+
+/** Observaciones recortadas; vacías son null. `undefined` si el formulario no trae el campo. */
+function observacionesDe(d: DatosServicio): string | null | undefined {
+  if (d.observaciones === undefined) return undefined;
+  const texto = d.observaciones.trim();
+  return texto === '' ? null : texto;
 }
 
 function ficha(d: DatosServicio) {
@@ -115,20 +126,27 @@ function ficha(d: DatosServicio) {
 /** Cuerpo de `POST /mantenimiento/servicios-contratados`; quien llama garantiza tipo y frecuencia ya validados. */
 export function registroDeServicio(proyectoId: string, d: DatosServicio): ServicioContratadoRegistro {
   const { monto, moneda, ...resto } = ficha(d);
-  // Al registrar, un monto vacío se omite del cuerpo (no se envía null).
+  // Al registrar, un monto vacío se omite del cuerpo (no se envía null); lo mismo las observaciones.
   const montos = monto === null ? {} : { monto, moneda };
+  const observaciones = observacionesDe(d);
   return {
     proyectoId,
     tipoServicio: d.tipo as TipoServicio,
     frecuencia: d.frecuencia as FrecuenciaServicio,
     ...resto,
     ...montos,
+    ...(observaciones ? { observaciones } : {}),
   };
 }
 
 /** Cuerpo de `PATCH /mantenimiento/servicios-contratados/:id`: el tipo y la sede no cambian. */
 export function actualizacionDeServicio(d: DatosServicio): ServicioContratadoActualizacion {
-  return { frecuencia: d.frecuencia === '' ? undefined : d.frecuencia, ...ficha(d) };
+  const observaciones = observacionesDe(d);
+  return {
+    frecuencia: d.frecuencia === '' ? undefined : d.frecuencia,
+    ...ficha(d),
+    ...(observaciones !== undefined ? { observaciones } : {}),
+  };
 }
 
 /** Campo del formulario al que corresponde una ruta del cuerpo del API. */
@@ -145,6 +163,7 @@ export function campoDeRutaServicio(ruta: string): keyof DatosServicio | null {
     vigenciaDias: 'vigenciaDias',
     monto: 'monto',
     moneda: 'moneda',
+    observaciones: 'observaciones',
   };
   return campos[ruta.split('.')[0]] ?? null;
 }

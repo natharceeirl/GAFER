@@ -483,6 +483,11 @@ export const AgendaScreen: React.FC = () => {
             Nota: {item.observaciones}
           </Text>
         ) : null}
+        {item.servicioObservaciones ? (
+          <Text style={styles.observacionesTexto} numberOfLines={3}>
+            Indicaciones del servicio: {item.servicioObservaciones}
+          </Text>
+        ) : null}
 
         <View style={styles.accionesVisita}>
           {estaCerrado ? (

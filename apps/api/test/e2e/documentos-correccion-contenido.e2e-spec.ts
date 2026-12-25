@@ -190,7 +190,7 @@ describe('Corrección del contenido del informe antes de aprobar (Spec §4)', ()
     const otro = await http.post('/mantenimiento/insumos', {
       nombreComercial: 'Deltametrina 5 SC', principioActivo: 'Deltametrina', registroDigesa: 'RD-0001-2025/DIGESA',
       concentracion: '5% p/v', presentacion: 'LIQUIDO', unidadMedida: 'L', dosisEstandar: '10 ml/L',
-      fichaTecnicaKey: 'insumos/fichas/deltametrina.pdf', hojaMsdsKey: 'insumos/msds/deltametrina.pdf',
+      fichaTecnicaKey: 'insumos/fichas/deltametrina.pdf', hojaMsdsKey: 'insumos/msds/deltametrina.pdf', resolucionKey: 'insumos/resoluciones/deltametrina.pdf',
     });
     expect(otro.status).toBe(201);
     const noAutorizado = await http.put(ruta, { version: 0, cambios: { insumos: [insumoCorregido(otro.body.id)] } }, supervisor);

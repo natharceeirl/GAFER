@@ -242,6 +242,14 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     expect(servicio).toMatch(/3[,.]500 m² \(según contrato\)/);
   });
 
+  it('la frecuencia de 10 días (spec §2) se imprime con su etiqueta', async () => {
+    const base = datosBase();
+    const datos = { ...base, servicios: base.servicios.map((s) => ({ ...s, frecuencia: 'DECADAL' })) };
+    const servicio = seccionDe(normal((await leer(await renderer.renderizar(datos))).texto), 'Datos del servicio', '1. Diagnóstico');
+    expect(servicio).toContain('Cada 10 días');
+    expect(servicio).not.toContain('DECADAL');
+  });
+
   it('el área tratada registrada en el acta reemplaza a la del contrato', async () => {
     const datos = datosBase({ registro: registroCampo({ areaTratadaM2: 1200 }) });
     const servicio = seccionDe(normal((await leer(await renderer.renderizar(datos))).texto), 'Datos del servicio', '1. Diagnóstico');

@@ -37,6 +37,7 @@ const datos: DatosInsumo = {
   proveedor: '',
   fichaTecnicaKey: 'insumos/ficha-tecnica/a.pdf',
   hojaMsdsKey: 'insumos/hoja-msds/b.pdf',
+  resolucionKey: 'insumos/resolucion-directoral/c.pdf',
   ...FICHA_TECNICA_VACIA,
 };
 

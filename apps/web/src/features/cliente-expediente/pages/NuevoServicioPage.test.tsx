@@ -181,6 +181,22 @@ describe('NuevoServicioPage — edición de servicio', () => {
     );
   });
 
+  it('spec §7.3: registra observaciones del servicio opcionales, que luego ve el técnico', () => {
+    const onRegistrar = vi.fn();
+    render(<NuevoServicioPage {...propsBase} inicial={{ ...existente, observaciones: 'Ingreso por la puerta 3' }} onRegistrar={onRegistrar} />);
+    expect(screen.getByLabelText('Observaciones del servicio (opcional)')).toHaveValue('Ingreso por la puerta 3');
+
+    escribir('Observaciones del servicio (opcional)', 'Coordinar con vigilancia');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar servicio' }));
+
+    expect(onRegistrar).toHaveBeenCalledWith(expect.objectContaining({ observaciones: 'Coordinar con vigilancia' }));
+  });
+
+  it('frecuencia: ofrece la visita cada 10 días (spec §2)', () => {
+    render(<NuevoServicioPage {...propsBase} />);
+    expect(screen.getByRole('option', { name: 'Cada 10 días' })).toHaveValue('DECADAL');
+  });
+
   it('muestra un insumo ya elegido que el catálogo marca inactivo, para poder quitarlo', () => {
     render(<NuevoServicioPage {...propsBase} inicial={{ ...existente, insumos: ['i9'], dosis: { i9: '1 ml' } }} />);
 

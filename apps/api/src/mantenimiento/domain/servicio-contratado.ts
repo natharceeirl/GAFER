@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { EstadoGeneral } from './cliente';
 import { validarMontoYMoneda } from './monto-moneda';
+import { normalizarObservaciones } from './observaciones';
 
 import { EstadoTrabajoSchema, MOTIVO_MINIMO_CARACTERES, estadoVisibleDeServicio } from '@gafer/contracts';
 import type { EstadoTrabajo, EstadoVisibleTrabajo, FrecuenciaServicio, Moneda, TipoServicio } from '@gafer/contracts';
@@ -48,6 +49,8 @@ export interface ServicioContratadoProps {
   vigenciaDias?: number | null;
   monto?: number | null;
   moneda?: Moneda | null;
+  /** Spec §7.3: observaciones del servicio, visibles para el técnico. */
+  observaciones?: string | null;
   estado?: EstadoGeneral;
   estadoTrabajo?: EstadoTrabajo;
   /** Fecha (AAAA-MM-DD) de la próxima visita programada sin ejecutar; solo de lectura, no se guarda en el servicio. */
@@ -68,6 +71,7 @@ export class ServicioContratado {
   public vigenciaDias: number | null;
   public monto: number | null;
   public moneda: Moneda | null;
+  public observaciones: string | null;
   private estado: EstadoGeneral;
   private estadoTrabajo: EstadoTrabajo;
   private readonly fechaProgramada: string | null;
@@ -111,6 +115,7 @@ export class ServicioContratado {
     this.vigenciaDias = props.vigenciaDias ?? null;
     this.monto = monto;
     this.moneda = moneda;
+    this.observaciones = normalizarObservaciones(props.observaciones);
     this.estado = props.estado ?? 'ACTIVO';
 
     const estadoTrabajo = props.estadoTrabajo ?? 'PROGRAMADO';
@@ -132,6 +137,7 @@ export class ServicioContratado {
     vigenciaDias?: number | null;
     monto?: number | null;
     moneda?: Moneda | null;
+    observaciones?: string | null;
   }): void {
     const nuevaAreaTotal = props.areaTotalM2 !== undefined ? props.areaTotalM2 : this.areaTotalM2;
     const nuevaAreaTratar = props.areaTratarM2 !== undefined ? props.areaTratarM2 : this.areaTratarM2;
@@ -163,6 +169,7 @@ export class ServicioContratado {
     if (props.dosisReferencial !== undefined) this.dosisReferencial = props.dosisReferencial;
     if (props.requiereCertificado !== undefined) this.requiereCertificado = props.requiereCertificado;
     if (props.vigenciaDias !== undefined) this.vigenciaDias = props.vigenciaDias;
+    if (props.observaciones !== undefined) this.observaciones = normalizarObservaciones(props.observaciones);
     this.monto = nuevoMonto;
     this.moneda = nuevaMoneda;
   }

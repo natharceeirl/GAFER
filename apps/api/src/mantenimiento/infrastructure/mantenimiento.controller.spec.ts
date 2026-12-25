@@ -770,6 +770,7 @@ describe('MantenimientoController', () => {
         dosisEstandar: '5 ml/L',
         fichaTecnicaKey: 'fichas/ciper.pdf',
         hojaMsdsKey: 'msds/ciper.pdf',
+        resolucionKey: 'resolucion/ciper.pdf',
       });
       mockInsumoUseCase.execute.mockResolvedValue(mockInsumo);
 
@@ -783,6 +784,7 @@ describe('MantenimientoController', () => {
         dosisEstandar: '5 ml/L',
         fichaTecnicaKey: 'fichas/ciper.pdf',
         hojaMsdsKey: 'msds/ciper.pdf',
+        resolucionKey: 'resolucion/ciper.pdf',
       });
 
       expect(res.id).toBe('ins-1');
@@ -808,6 +810,7 @@ describe('MantenimientoController', () => {
         dosisEstandar: '2.5 ml/L',
         fichaTecnicaKey: 'fichas/ciper50.pdf',
         hojaMsdsKey: 'msds/ciper50.pdf',
+        resolucionKey: 'resolucion/ciper50.pdf',
         estado: 'ACTIVO',
       });
       mockActualizarInsumoUseCase.execute.mockResolvedValue(insumoActualizado);
@@ -837,6 +840,7 @@ describe('MantenimientoController', () => {
         dosisEstandar: '5 ml/L',
         fichaTecnicaKey: 'fichas/ciper.pdf',
         hojaMsdsKey: 'msds/ciper.pdf',
+        resolucionKey: 'resolucion/ciper.pdf',
         estado: 'ACTIVO',
       });
       mockInsumoRepo.buscarPorId.mockResolvedValue(insumo);
@@ -858,6 +862,7 @@ describe('MantenimientoController', () => {
         dosisEstandar: '5 ml/L',
         fichaTecnicaKey: 'fichas/ciper.pdf',
         hojaMsdsKey: 'msds/ciper.pdf',
+        resolucionKey: 'resolucion/ciper.pdf',
         estado: 'INACTIVO',
       });
       mockDesactivarInsumoUseCase.execute.mockResolvedValue(insumoInactivo);
@@ -878,6 +883,7 @@ describe('MantenimientoController', () => {
         dosisEstandar: '5 ml/L',
         fichaTecnicaKey: 'fichas/ciper.pdf',
         hojaMsdsKey: 'msds/ciper.pdf',
+        resolucionKey: 'resolucion/ciper.pdf',
         estado: 'ACTIVO',
       });
       mockActivarInsumoUseCase.execute.mockResolvedValue(insumoActivo);

@@ -65,6 +65,25 @@ describe('InsumosSeccion', () => {
     expect(within(sinFecha).queryByText(/Registro vencido|Registro por vencer|Vigente/)).toBeNull();
   });
 
+  it('spec §7.4: avisa los insumos sin autorización DIGESA y abre la resolución de los que la tienen', async () => {
+    simularApiMantenimiento(
+      fetchMock,
+      crearEstadoApi({
+        insumos: [
+          insumoApi(1, { nombreComercial: 'Producto Con Resolución', resolucionKey: 'insumos/resolucion-directoral/a.pdf' }),
+          insumoApi(2, { nombreComercial: 'Producto Antiguo', resolucionKey: null }),
+        ],
+      }),
+    );
+    montar();
+
+    const con = (await screen.findByText('Producto Con Resolución')).closest('tr') as HTMLElement;
+    expect(within(con).getByRole('button', { name: 'Ver autorización DIGESA de Producto Con Resolución' })).toBeInTheDocument();
+    expect(within(con).queryByText('Sin autorización DIGESA')).toBeNull();
+    const sin = screen.getByText('Producto Antiguo').closest('tr') as HTMLElement;
+    expect(within(sin).getByText('Sin autorización DIGESA')).toHaveAttribute('title', 'Falta la resolución directoral (spec §7.4); adjúntela al editar el insumo.');
+  });
+
   it('sin insumos invita a registrar el primero', async () => {
     simularApiMantenimiento(fetchMock, crearEstadoApi());
     montar();

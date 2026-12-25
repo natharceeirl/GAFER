@@ -16,6 +16,8 @@ export interface DatosEquipo {
   fechaAdquisicion: string;
   ultimoMantenimiento: string;
   proximoMantenimiento: string;
+  /** Spec §7.5: observaciones libres; vacías si no hay. */
+  observaciones: string;
 }
 
 export function datosDeEquipo(e: Equipo): DatosEquipo {
@@ -27,6 +29,7 @@ export function datosDeEquipo(e: Equipo): DatosEquipo {
     fechaAdquisicion: e.fechaAdquisicion ?? '',
     ultimoMantenimiento: e.ultimoMantenimiento ?? '',
     proximoMantenimiento: e.proximoMantenimiento ?? '',
+    observaciones: e.observaciones ?? '',
   };
 }
 
@@ -42,6 +45,7 @@ function ficha(d: DatosEquipo): Omit<EquipoRegistro, 'estadoOperativo'> {
     fechaAdquisicion: textoONulo(d.fechaAdquisicion),
     ultimoMantenimiento: textoONulo(d.ultimoMantenimiento),
     proximoMantenimiento: textoONulo(d.proximoMantenimiento),
+    observaciones: textoONulo(d.observaciones),
   };
 }
 
@@ -64,6 +68,7 @@ export function campoDeRutaEquipo(ruta: string): keyof DatosEquipo | null {
     'fechaAdquisicion',
     'ultimoMantenimiento',
     'proximoMantenimiento',
+    'observaciones',
   ];
   return campos.find((c) => c === ruta) ?? null;
 }

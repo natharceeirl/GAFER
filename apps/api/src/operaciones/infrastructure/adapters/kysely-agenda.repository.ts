@@ -35,6 +35,7 @@ export class KyselyAgendaRepository implements AgendaRepository {
         'servicios_contratados.insumos_autorizados',
         'servicios_contratados.equipos_autorizados',
         'servicios_contratados.dosis_referencial',
+        'servicios_contratados.observaciones as servicio_observaciones',
         'personal.nombres as titular_nombres',
         'personal.apellidos as titular_apellidos',
       ])
@@ -71,6 +72,7 @@ export class KyselyAgendaRepository implements AgendaRepository {
       ...catalogoDe(f),
       dosisReferencial: f.dosis_referencial,
       tecnicoTitularNombre: f.titular_nombres ? `${f.titular_nombres} ${f.titular_apellidos}` : null,
+      servicioObservaciones: f.servicio_observaciones,
     }));
   }
 }

@@ -85,6 +85,8 @@ export interface ServiciosContratadosTable {
   moneda: ColumnType<Moneda | null, Moneda | null, Moneda | null>;
   /** GAF-99 (migración 004): estado del trabajo, aparte de la baja lógica. */
   estado_trabajo: Generated<EstadoTrabajo>;
+  /** Spec §7.3 (migración 031): observaciones del servicio, visibles para el técnico. */
+  observaciones: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -131,6 +133,8 @@ export interface EquiposTable {
   fecha_adquisicion: string | null;
   ultimo_mantenimiento: string | null;
   proximo_mantenimiento: string | null;
+  /** Spec §7.5 (migración 031). */
+  observaciones: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }

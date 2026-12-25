@@ -241,6 +241,11 @@
   border: 1.5px solid var(--gf-verde);
   color: var(--gf-verde);
 }
+.mant-aviso--warn {
+  background: var(--gf-panel);
+  border: 1.5px solid var(--gf-amarillo);
+  color: var(--gf-ink);
+}
 .mant-aviso--error,
 .mant-aviso--permiso {
   background: var(--gf-naranja);

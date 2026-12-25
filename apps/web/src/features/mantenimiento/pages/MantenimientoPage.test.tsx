@@ -33,6 +33,8 @@ async function llenarInsumoNuevo(digesa = 'DIG-1980-SA') {
   await screen.findByText('Archivo cargado: ficha.pdf');
   fireEvent.change(screen.getByLabelText('Hoja de seguridad MSDS (PDF)'), { target: { files: [pdf('msds.pdf')] } });
   await screen.findByText('Archivo cargado: msds.pdf');
+  fireEvent.change(screen.getByLabelText('Autorización DIGESA — resolución directoral (PDF)'), { target: { files: [pdf('resolucion.pdf')] } });
+  await screen.findByText('Archivo cargado: resolucion.pdf');
 }
 
 describe('MantenimientoPage', () => {
@@ -118,7 +120,7 @@ describe('MantenimientoPage', () => {
   });
 
   describe('insumos', () => {
-    it('crea un insumo: sube la ficha y la MSDS, lo guarda con sus claves y vuelve a la lista', async () => {
+    it('crea un insumo: sube la ficha, la MSDS y la autorización DIGESA, lo guarda con sus claves y vuelve a la lista', async () => {
       const estado = crearEstadoApi();
       montar('ADMINISTRADOR', estado);
 
@@ -136,8 +138,9 @@ describe('MantenimientoPage', () => {
         proveedor: null,
         fichaTecnicaKey: expect.stringMatching(/^insumos\/ficha-tecnica\/.+\.pdf$/),
         hojaMsdsKey: expect.stringMatching(/^insumos\/hoja-msds\/.+\.pdf$/),
+        resolucionKey: expect.stringMatching(/^insumos\/resolucion-directoral\/.+\.pdf$/),
       });
-      expect(estado.subidos).toHaveLength(2);
+      expect(estado.subidos).toHaveLength(3);
       expect(estado.subidos).toContain((alta.cuerpo as { fichaTecnicaKey: string }).fichaTecnicaKey);
     });
 

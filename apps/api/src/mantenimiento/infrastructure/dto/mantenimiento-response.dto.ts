@@ -113,7 +113,7 @@ export class ServicioContratadoResponseDto {
   @ApiProperty({ example: 'DSF', enum: ['DSF', 'DSS', 'DRT', 'LRA', 'LTG', 'LTS', 'LAM'] })
   tipoServicio!: string;
 
-  @ApiProperty({ example: 'MENSUAL' })
+  @ApiProperty({ example: 'MENSUAL', enum: ['DIARIA', 'SEMANAL', 'DECADAL', 'QUINCENAL', 'MENSUAL', 'BIMESTRAL', 'TRIMESTRAL', 'SEMESTRAL', 'ANUAL', 'PUNTUAL'] })
   frecuencia!: string;
 
   @ApiProperty({ example: 5000.5 })
@@ -167,6 +167,9 @@ export class ServicioContratadoResponseDto {
     description: 'Fecha de la próxima visita programada del servicio sin ejecutar (AAAA-MM-DD); null si no tiene',
   })
   fechaProgramada!: string | null;
+
+  @ApiProperty({ example: 'Ingreso por la puerta 3', nullable: true, required: false, description: 'Observaciones del servicio (spec §7.3)' })
+  observaciones?: string | null;
 }
 
 export class IngredienteActivoResponseDto {
@@ -295,6 +298,9 @@ export class EquipoResponseDto {
 
   @ApiProperty({ example: '2026-12-01', nullable: true })
   proximoMantenimiento?: string | null;
+
+  @ApiProperty({ example: 'Boquilla de repuesto en almacén', nullable: true, required: false, description: 'Observaciones del equipo (spec §7.5)' })
+  observaciones?: string | null;
 }
 
 export class EquipoPaginadoResponseDto {

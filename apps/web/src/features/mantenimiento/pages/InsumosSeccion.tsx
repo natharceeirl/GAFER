@@ -98,6 +98,22 @@ export function InsumosSeccion({ onNuevo, onEditar, hoy = fechaLocal() }: Props)
                   <button type="button" className="mant-enlace" aria-label={`Ver hoja MSDS de ${i.nombreComercial}`} disabled={abrir.isPending} onClick={() => abrir.mutate(i.hojaMsdsKey)}>
                     MSDS
                   </button>
+                  {' · '}
+                  {i.resolucionKey ? (
+                    <button
+                      type="button"
+                      className="mant-enlace"
+                      aria-label={`Ver autorización DIGESA de ${i.nombreComercial}`}
+                      disabled={abrir.isPending}
+                      onClick={() => abrir.mutate(i.resolucionKey as string)}
+                    >
+                      Resolución
+                    </button>
+                  ) : (
+                    <span className="mant-estado mant-estado--warn" title="Falta la resolución directoral (spec §7.4); adjúntela al editar el insumo.">
+                      Sin autorización DIGESA
+                    </span>
+                  )}
                 </td>
                 <td>
                   <span className={`mant-estado mant-estado--${i.estado === 'ACTIVO' ? 'ok' : 'off'}`}>{etiquetaEstadoActivo(i.estado)}</span>

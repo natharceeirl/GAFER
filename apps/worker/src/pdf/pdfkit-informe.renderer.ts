@@ -41,6 +41,7 @@ const FRECUENCIAS: Record<string, string> = {
   DIARIA: 'Diaria',
   PUNTUAL: 'Puntual',
   SEMANAL: 'Semanal',
+  DECADAL: 'Cada 10 días',
   QUINCENAL: 'Quincenal',
   MENSUAL: 'Mensual',
   BIMESTRAL: 'Bimestral',

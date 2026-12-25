@@ -23,6 +23,7 @@ const inicial: DatosInsumo = {
   proveedor: '',
   fichaTecnicaKey: 'insumos/ficha-tecnica/a.pdf',
   hojaMsdsKey: 'insumos/hoja-msds/b.pdf',
+  resolucionKey: '',
   ...FICHA_TECNICA_VACIA,
 };
 
@@ -64,9 +65,10 @@ describe('NuevoInsumoPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Registrar insumo' }));
 
       expect(screen.getByRole('heading', { name: 'Nuevo insumo' })).toBeInTheDocument();
-      expect(screen.getByText(/Hay 9 campos por corregir/)).toBeInTheDocument();
+      expect(screen.getByText(/Hay 10 campos por corregir/)).toBeInTheDocument();
       expect(screen.getByText('Cargue la ficha técnica en formato PDF.')).toBeInTheDocument();
       expect(screen.getByText('Cargue la hoja MSDS en formato PDF.')).toBeInTheDocument();
+      expect(screen.getByText('Cargue la autorización DIGESA (resolución directoral) en formato PDF.')).toBeInTheDocument();
       expect(onRegistrar).not.toHaveBeenCalled();
     });
 
@@ -83,6 +85,8 @@ describe('NuevoInsumoPage', () => {
       await screen.findByText('Archivo cargado: ficha.pdf');
       fireEvent.change(screen.getByLabelText('Hoja de seguridad MSDS (PDF)'), { target: { files: [pdf('msds.pdf')] } });
       await screen.findByText('Archivo cargado: msds.pdf');
+      fireEvent.change(screen.getByLabelText('Autorización DIGESA — resolución directoral (PDF)'), { target: { files: [pdf('resolucion.pdf')] } });
+      await screen.findByText('Archivo cargado: resolucion.pdf');
 
       fireEvent.click(screen.getByRole('button', { name: 'Registrar insumo' }));
 
@@ -95,6 +99,7 @@ describe('NuevoInsumoPage', () => {
         proveedor: '',
         fichaTecnicaKey: expect.stringMatching(/^insumos\/ficha-tecnica\//),
         hojaMsdsKey: expect.stringMatching(/^insumos\/hoja-msds\//),
+        resolucionKey: expect.stringMatching(/^insumos\/resolucion-directoral\//),
       });
     });
 
@@ -145,6 +150,17 @@ describe('NuevoInsumoPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
 
       expect(onRegistrar).toHaveBeenCalledWith({ ...inicial, concentracion: '0.01%' });
+    });
+
+    it('spec §7.4: un insumo antiguo sin autorización DIGESA muestra el aviso, se guarda igual y permite adjuntarla', async () => {
+      montar({ inicial });
+      expect(screen.getByText('Falta la autorización DIGESA (resolución directoral). Adjúntela para completar la ficha.')).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText('Autorización DIGESA — resolución directoral (PDF)'), { target: { files: [pdf('rd.pdf')] } });
+      await screen.findByText('Archivo cargado: rd.pdf');
+      expect(screen.queryByText(/Falta la autorización DIGESA/)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
+      expect(onRegistrar.mock.calls[0][0].resolucionKey).toMatch(/^insumos\/resolucion-directoral\//);
     });
   });
 

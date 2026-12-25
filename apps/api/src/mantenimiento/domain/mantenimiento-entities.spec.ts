@@ -199,6 +199,18 @@ describe('Mantenimiento Domain Entities — Business Rules (T2.2)', () => {
       vigenciaDias: 30,
     };
 
+    it('spec §7.3: guarda observaciones del servicio; vacías o en blanco quedan en null', () => {
+      expect(new ServicioContratado(validProps).observaciones).toBeNull();
+      const servicio = new ServicioContratado({ ...validProps, observaciones: '  Ingreso por puerta 3 ' });
+      expect(servicio.observaciones).toBe('Ingreso por puerta 3');
+      servicio.actualizarDatos({ observaciones: '   ' });
+      expect(servicio.observaciones).toBeNull();
+      servicio.actualizarDatos({ observaciones: 'Coordinar con vigilancia' });
+      servicio.actualizarDatos({ frecuencia: 'DECADAL' });
+      expect(servicio.observaciones).toBe('Coordinar con vigilancia');
+      expect(servicio.frecuencia).toBe('DECADAL');
+    });
+
     it('should create a valid ServicioContratado', () => {
       const servicio = new ServicioContratado(validProps);
       expect(servicio.tipoServicio).toBe('DSF');
@@ -351,6 +363,15 @@ describe('Mantenimiento Domain Entities — Business Rules (T2.2)', () => {
   });
 
   describe('Equipo Entity', () => {
+    it('spec §7.5: guarda observaciones del equipo; vacías quedan en null', () => {
+      const equipo = new Equipo({ codigoInterno: 'EQ-1', nombre: 'Aspersora', tipo: 'ASPERSION', observaciones: ' Boquilla nueva ' });
+      expect(equipo.observaciones).toBe('Boquilla nueva');
+      equipo.actualizarDatos({ nombre: 'Aspersora 2' });
+      expect(equipo.observaciones).toBe('Boquilla nueva');
+      equipo.actualizarDatos({ observaciones: '' });
+      expect(equipo.observaciones).toBeNull();
+    });
+
     it('should manage operational states of equipment', () => {
       const equipo = new Equipo({
         id: 'e1111111-1111-1111-1111-111111111111',

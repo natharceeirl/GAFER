@@ -145,6 +145,8 @@ export interface DatosServicio {
   vigenciaDias: string;
   monto?: string;
   moneda?: string;
+  /** Spec §7.3: observaciones del servicio para el técnico; opcional. */
+  observaciones?: string;
 }
 
 const MENSAJE_SUPERFICIE = 'Ingrese una superficie mayor a 0 m².';
