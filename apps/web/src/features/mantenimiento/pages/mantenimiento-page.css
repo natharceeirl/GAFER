@@ -117,6 +117,7 @@
 }
 .mant-catalogo__lista li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -126,6 +127,28 @@
 }
 .mant-catalogo__lista li:last-child {
   border-bottom: none;
+}
+/* El texto del ítem ocupa lo que dejan sus acciones; el panel de vínculos o la confirmación bajan a su propia línea. */
+.mant-catalogo__lista li > span:first-child {
+  flex: 1 1 0;
+  min-width: 6rem;
+}
+/* Campo de texto dentro de la lista (etiqueta de un código o edición de un ítem), con el estilo del de agregar. */
+.mant-catalogo__lista li > input[type='text'] {
+  flex: 1 1 0;
+  min-width: 8rem;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  color: var(--gf-ink);
+  font-family: var(--gf-font-ui);
+  font-size: 13.5px;
+}
+/* Con el panel de vínculos abierto, la tarjeta toma todo el ancho para que la lista de servicios respire. */
+.mant-catalogos-grid > .mant-catalogo:has(.mant-vinculos) {
+  grid-column: 1 / -1;
 }
 
 .mant-catalogo__quitar {
@@ -332,6 +355,14 @@
   padding: 8px 12px;
   margin: 8px 0;
 }
+.mant-vinculos legend {
+  padding: 0 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--gf-ink-faint);
+}
 .mant-vinculos label {
   display: inline-flex;
   align-items: center;
@@ -340,18 +371,33 @@
 }
 .mant-campo-nuevo {
   display: grid;
-  gap: 10px;
-  margin-top: 16px;
+  gap: 12px;
+  max-width: 720px;
 }
-.mant-campo-nuevo label {
-  display: grid;
-  gap: 4px;
-  font-family: var(--gf-font-ui);
-  color: var(--gf-ink-soft);
-}
-.mant-campo-nuevo label:has(input[type='checkbox']) {
+.mant-campo-nuevo__obligatorio {
   display: inline-flex;
   align-items: center;
+  align-self: end;
   gap: 8px;
   min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gf-ink-soft);
+  cursor: pointer;
+}
+.mant-campo-nuevo__obligatorio input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--gf-ink);
+}
+.mant-campo-nuevo__acciones {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Contenido de una sección: el texto de presentación separado de lo que sigue (tabla, tarjetas o formulario). */
+.mant-seccion {
+  display: grid;
+  gap: 18px;
+  align-content: start;
 }

@@ -95,6 +95,15 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
 });
 
 describe('CamposFormularioSeccion (§4.5)', () => {
+  it('el alta de un campo usa el bloque de formulario estándar, con cada control en su campo con etiqueta', async () => {
+    montar(crearEstadoApi(), <CamposFormularioSeccion />);
+    const bloque = await screen.findByRole('group', { name: 'Nuevo campo' });
+    expect(bloque).toHaveClass('ff-bloque');
+    for (const etiqueta of ['Nombre del campo', 'Bloque', 'Tipo de servicio', 'Tipo de dato']) {
+      expect(within(bloque).getByLabelText(etiqueta).closest('.ff-campo')).not.toBeNull();
+    }
+  });
+
   it('el Administrador agrega un campo a un bloque y lo desactiva', async () => {
     const estado = crearEstadoApi();
     montar(estado, <CamposFormularioSeccion />);
