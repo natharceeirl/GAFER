@@ -531,7 +531,8 @@ describe('Kysely Repositories contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)',
       expect(persistido?.items.length).toBe(itemsOriginales.length + 1);
 
       const todos = await catalogoRepo.listar();
-      expect(todos.length).toBe(6);
+      // Seis de Mantenimiento más cinco del formulario de campo (migración 034).
+      expect(todos.length).toBe(11);
     });
   });
 
