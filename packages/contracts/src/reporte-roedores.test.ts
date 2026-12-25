@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CrearReporteRoedoresSchema,
+  ReporteRoedoresCreadoSchema,
   HISTORIAL_REPORTE_ROEDORES,
   ReporteRoedoresSchema,
   type ReporteRoedores,
@@ -163,5 +164,12 @@ describe('GAF-102 · leyenda de tipos y estados en el reporte', () => {
     const datos = ReporteRoedoresSchema.parse({ ...base, planos: [{ ...base.planos[0], resumen }] });
     expect(datos.planos[0].resumen.porEstado).toEqual(resumen.porEstado);
     expect(datos.planos[0].resumen.porTipo?.CEBO_RATICIDA).toBe(1);
+  });
+});
+
+describe('ReporteRoedoresCreadoSchema', () => {
+  it('el reporte recién creado queda en revisión sin número ni código: se asignan al aprobarlo (spec §2)', () => {
+    const creado = { id: '11111111-1111-4111-8111-111111111111', codigo: null, numeroCorrelativo: null, estado: 'ENVIADO_A_REVISION', visitaId: 'v4', fechaVisita: '2026-02-04' };
+    expect(ReporteRoedoresCreadoSchema.parse(creado)).toEqual(creado);
   });
 });

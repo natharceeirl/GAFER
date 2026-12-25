@@ -1,15 +1,5 @@
-import type { EstadoDocumento } from '@gafer/contracts';
+import { ETIQUETAS_ESTADO_DOCUMENTO, type EstadoDocumento } from '@gafer/contracts';
 import './state-stamp.css';
-
-const ETIQUETA_POR_ESTADO: Record<EstadoDocumento, string> = {
-  BORRADOR: 'Borrador',
-  CERRADO: 'Cerrado',
-  ENVIADO_A_REVISION: 'En revisión',
-  OBSERVADO: 'Observado',
-  APROBADO: 'Aprobado',
-  ENVIADO: 'Enviado',
-  ANULADO: 'Anulado',
-};
 
 const CLASE_POR_ESTADO: Record<EstadoDocumento, string> = {
   BORRADOR: 'state-stamp--borrador',
@@ -39,7 +29,7 @@ export function StateStamp({ estado, animate = false }: StateStampProps) {
       className={`state-stamp ${CLASE_POR_ESTADO[estado]} ${animate ? 'state-stamp--thud' : ''}`}
       role="status"
     >
-      {ETIQUETA_POR_ESTADO[estado]}
+      {ETIQUETAS_ESTADO_DOCUMENTO[estado]}
     </div>
   );
 }

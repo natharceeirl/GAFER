@@ -8,14 +8,24 @@ export class DocumentoCreadoResponseDto {
   @ApiProperty({ example: 'd1111111-1111-4111-8111-111111111111' })
   id!: string;
 
-  @ApiProperty({ example: 'INFORME-KAPPA-014-2026', description: 'TIPO-CLIENTE-N°-AÑO; el año es solo una etiqueta' })
-  codigo!: string;
+  @ApiProperty({
+    example: null,
+    nullable: true,
+    type: String,
+    description: 'TIPO-CLIENTE-N°-AÑO; el año es solo una etiqueta. `null` hasta que el documento se aprueba (spec §2)',
+  })
+  codigo!: string | null;
 
   @ApiProperty({ enum: TIPOS, example: 'INFORME' })
   tipo!: string;
 
-  @ApiProperty({ example: 14, description: 'Correlativo por cliente y tipo; nunca se reinicia por año' })
-  numeroCorrelativo!: number;
+  @ApiProperty({
+    example: null,
+    nullable: true,
+    type: Number,
+    description: 'Correlativo por cliente y tipo; nunca se reinicia por año. Se asigna al aprobar: `null` antes',
+  })
+  numeroCorrelativo!: number | null;
 
   @ApiProperty({ enum: ESTADOS, example: 'BORRADOR' })
   estado!: string;
@@ -25,16 +35,32 @@ export class DocumentoTransicionadoResponseDto {
   @ApiProperty({ example: 'd1111111-1111-4111-8111-111111111111' })
   id!: string;
 
-  @ApiProperty({ enum: ESTADOS, example: 'CERRADO' })
+  @ApiProperty({ enum: ESTADOS, example: 'APROBADO' })
   estado!: string;
+
+  @ApiProperty({
+    example: 'INFORME-KAPPA-014-2026',
+    nullable: true,
+    type: String,
+    description: 'Código del documento: se asigna al aprobar (spec §2) y se conserva si se reabre y se vuelve a aprobar',
+  })
+  codigo!: string | null;
+
+  @ApiProperty({ example: 14, nullable: true, type: Number, description: 'Correlativo asignado al aprobar; `null` antes' })
+  numeroCorrelativo!: number | null;
 }
 
 export class DocumentoResumenResponseDto {
   @ApiProperty({ example: 'd1111111-1111-4111-8111-111111111111' })
   id!: string;
 
-  @ApiProperty({ example: 'INFORME-KAPPA-014-2026' })
-  codigo!: string;
+  @ApiProperty({
+    example: 'INFORME-KAPPA-014-2026',
+    nullable: true,
+    type: String,
+    description: '`null` mientras el documento no se aprueba: el número se asigna al aprobar (spec §2)',
+  })
+  codigo!: string | null;
 
   @ApiProperty({ example: 'a1111111-1111-4111-8111-111111111111' })
   clienteId!: string;
@@ -56,8 +82,8 @@ export class DocumentoResumenResponseDto {
   @ApiProperty({ enum: TIPOS, example: 'INFORME' })
   tipo!: string;
 
-  @ApiProperty({ example: 14 })
-  numeroCorrelativo!: number;
+  @ApiProperty({ example: 14, nullable: true, type: Number, description: 'Se asigna al aprobar; `null` antes' })
+  numeroCorrelativo!: number | null;
 
   @ApiProperty({ enum: ESTADOS, example: 'ENVIADO_A_REVISION' })
   estado!: string;

@@ -1,4 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { NumeracionDocumento } from './numeracion-documento';
+import { NumeradorCorrelativoMemory } from '../infrastructure/numerador-correlativo.memory';
+import { ClienteCodigoMemory } from '../infrastructure/cliente-codigo.memory';
 import { Documento, type EstadoDocumento } from '../domain/documento';
 import type { TipoDocumento } from '../domain/ports/numerador-correlativo.port';
 import { DocumentoRepositoryMemory } from '../infrastructure/documento.repository.memory';
@@ -10,7 +13,7 @@ const SUPERVISOR = { id: 'sup-1', usuario: 'SUP.UNO', rol: 'SUPERVISOR' };
 async function montar(tipo: TipoDocumento, estado: EstadoDocumento) {
   const repo = new DocumentoRepositoryMemory();
   await repo.guardar(new Documento('doc-1', 'cli-1', 1, { tipo, estado }));
-  return { repo, transicionar: new TransicionarDocumentoUseCase(repo, new TransaccionMemory()) };
+  return { repo, transicionar: new TransicionarDocumentoUseCase(repo, new TransaccionMemory(), new NumeracionDocumento(new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA', 'cli-2': 'SIGMA' }))) };
 }
 
 describe('Anulación de documentos', () => {

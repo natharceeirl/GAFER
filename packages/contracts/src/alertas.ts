@@ -69,7 +69,8 @@ export const EntidadAlertaSchema = z.discriminatedUnion('tipo', [
   z.object({
     tipo: z.literal('DOCUMENTO'),
     documentoId: Uuid,
-    codigo: z.string(),
+    /** `null` si el documento aún no se aprueba (el número se asigna al aprobar). */
+    codigo: z.string().nullable(),
     clienteId: Uuid,
     codigoCorto: z.string(),
   }),

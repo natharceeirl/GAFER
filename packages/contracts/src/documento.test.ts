@@ -3,7 +3,11 @@ import {
   DocumentoDetalleSchema,
   DocumentoResumenSchema,
   DocumentoSchema,
+  ETIQUETAS_ESTADO_DOCUMENTO,
   EstadoDocumentoSchema,
+  TEXTO_SIN_NUMERO_DOCUMENTO,
+  codigoDocumentoVisible,
+  codigoEnFrase,
   MOTIVO_OBSERVACION_MINIMO,
   ReabrirDocumentoSchema,
   TransicionDocumentoSchema,
@@ -45,6 +49,10 @@ describe('DocumentoSchema (contrato original)', () => {
     });
     expect(ok.success).toBe(true);
   });
+  it('sin aprobar, el número correlativo es null (se asigna al aprobar)', () => {
+    const sinNumero = { id: '11111111-1111-1111-1111-111111111111', clienteId: '22222222-2222-2222-2222-222222222222', tipo: 'INFORME', numeroCorrelativo: null, estado: 'ENVIADO_A_REVISION' };
+    expect(DocumentoSchema.safeParse(sinNumero).success).toBe(true);
+  });
   it('los seis estados del flujo siguen vigentes y se suma ANULADO', () => expect(EstadoDocumentoSchema.options).toHaveLength(7));
 });
 
@@ -60,6 +68,10 @@ const resumen = {
 
 describe('DocumentoResumenSchema (bandeja de aprobación)', () => {
   it('acepta un resumen válido', () => expect(DocumentoResumenSchema.safeParse(resumen).success).toBe(true));
+  it('antes de aprobar el documento no tiene código: llega como null (spec §2)', () => {
+    expect(DocumentoResumenSchema.safeParse({ ...resumen, codigo: null }).success).toBe(true);
+    esperarFallaEn(DocumentoResumenSchema, { ...resumen, codigo: '' }, 'codigo');
+  });
   it('rechaza tipo, estado y fecha inválidos por su campo', () => {
     esperarFallaEn(DocumentoResumenSchema, { ...resumen, tipo: 'ACTA' }, 'tipo');
     esperarFallaEn(DocumentoResumenSchema, { ...resumen, estado: 'PENDIENTE' }, 'estado');
@@ -143,5 +155,28 @@ describe('VersionPdfDocumentoSchema (GAF-51: PDF anteriores del documento)', () 
   it('rechaza una huella que no es SHA-256 hexadecimal o una versión no positiva', () => {
     expect(VersionPdfDocumentoSchema.safeParse({ ...version, sha256: 'abc' }).success).toBe(false);
     expect(VersionPdfDocumentoSchema.safeParse({ ...version, version: 0 }).success).toBe(false);
+  });
+});
+
+describe('ETIQUETAS_ESTADO_DOCUMENTO', () => {
+  it('da una etiqueta legible a cada estado del documento', () => {
+    for (const estado of EstadoDocumentoSchema.options) expect(ETIQUETAS_ESTADO_DOCUMENTO[estado]).toMatch(/^[A-ZÁÉÍÓÚ][a-záéíóúñ ]+$/);
+    expect(ETIQUETAS_ESTADO_DOCUMENTO.ENVIADO_A_REVISION).toBe('En revisión');
+    expect(ETIQUETAS_ESTADO_DOCUMENTO.OBSERVADO).toBe('Observado');
+  });
+});
+
+describe('Código de un documento sin número (spec §2: el número se asigna al aprobar)', () => {
+  it('muestra el código si lo tiene', () => {
+    expect(codigoDocumentoVisible('INFORME-KAPPA-014-2026')).toBe('INFORME-KAPPA-014-2026');
+    expect(codigoEnFrase('INFORME-KAPPA-014-2026')).toBe('INFORME-KAPPA-014-2026');
+  });
+
+  it('sin código explica que el número se asigna al aprobar, nunca «null»', () => {
+    for (const codigo of [null, undefined, '']) {
+      expect(codigoDocumentoVisible(codigo)).toBe(TEXTO_SIN_NUMERO_DOCUMENTO);
+      expect(codigoEnFrase(codigo)).toBe('sin número');
+    }
+    expect(TEXTO_SIN_NUMERO_DOCUMENTO).toBe('Sin número (se asigna al aprobar)');
   });
 });

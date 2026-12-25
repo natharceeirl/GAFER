@@ -237,8 +237,9 @@ export interface DocumentosTable {
   proyecto_id: string | null;
   inspeccion_id: string | null;
   tipo: TipoDocumentoDb;
-  codigo: string;
-  numero_correlativo: number;
+  /** Migración 026: NULL hasta que el documento se aprueba (el certificado se numera al emitirse). */
+  codigo: string | null;
+  numero_correlativo: number | null;
   estado: Generated<EstadoDocumento>;
   fecha: ColumnType<Date, Date | RawBuilder<Date>, Date>;
   creado_por_id: string | null;

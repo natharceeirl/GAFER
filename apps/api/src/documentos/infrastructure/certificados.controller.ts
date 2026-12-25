@@ -61,6 +61,8 @@ export class CertificadosController {
   })
   async emitir(@Param('id', new ParseUUIDPipe()) informeId: string, @UsuarioActual() usuario: TokenPayload): Promise<CertificadoEmitidoResponseDto> {
     const { documento, datos } = await this.emitirCertificado.ejecutar(informeId, { id: usuario.id, usuario: usuario.usuario, rol: usuario.cargo });
+    // El certificado se numera al emitirse (sale de un informe ya aprobado).
+    const { numero, codigo } = documento.numeracion();
     await this.auditoria?.registrarEvento({
       actorId: usuario.id,
       actorUsuario: usuario.usuario,
@@ -70,7 +72,7 @@ export class CertificadosController {
       entidad: 'documento',
       entidadId: documento.id,
       payloadNuevo: {
-        codigo: documento.codigo,
+        codigo,
         tipo: documento.tipo,
         estado: documento.getEstado(),
         informeId,
@@ -81,8 +83,8 @@ export class CertificadosController {
     });
     return {
       id: documento.id,
-      codigo: documento.codigo,
-      numeroCorrelativo: documento.numeroCorrelativo,
+      codigo,
+      numeroCorrelativo: numero,
       estado: documento.getEstado(),
       informeId,
       fechaServicio: datos.fechaServicio,

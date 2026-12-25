@@ -1,4 +1,4 @@
-import { REGLAS_ALERTAS } from '@gafer/contracts';
+import { codigoEnFrase, REGLAS_ALERTAS } from '@gafer/contracts';
 import type { Alerta, SeveridadAlerta } from '@gafer/contracts';
 import { estadoDelMapa, type VisitaMapa } from '../../mapa-murino/domain/mapa';
 import { fechaHoyLima } from '../../shared/fecha-hoy';
@@ -25,7 +25,8 @@ export interface CertificadoServicio {
 
 export interface DocumentoEnRevision {
   documentoId: string;
-  codigo: string;
+  /** `null`: en revisión el documento aún no tiene número (se asigna al aprobar, spec §2). */
+  codigo: string | null;
   clienteId: string;
   codigoCorto: string;
   /** Momento de la última transición a ENVIADO_A_REVISION. */
@@ -34,7 +35,8 @@ export interface DocumentoEnRevision {
 
 export interface SolicitudCorreccionInforme {
   documentoId: string;
-  codigo: string;
+  /** `null` si el informe aún no se aprobó. */
+  codigo: string | null;
   clienteId: string;
   codigoCorto: string;
   solicitadoPor: string;
@@ -126,7 +128,7 @@ export function alertasDeDocumentos(documentos: readonly DocumentoEnRevision[], 
         categoria: 'DOCUMENTO_PENDIENTE' as const,
         severidad: 'MEDIA' as const,
         entidad: { tipo: 'DOCUMENTO' as const, documentoId: d.documentoId, codigo: d.codigo, clienteId: d.clienteId, codigoCorto: d.codigoCorto },
-        mensaje: `${d.codigoCorto}: el documento ${d.codigo} espera revisión hace ${horas} h`,
+        mensaje: `${d.codigoCorto}: el documento ${codigoEnFrase(d.codigo)} espera revisión hace ${horas} h`,
         fecha: fechaHoyLima(d.enviadoEn),
       },
     ];
@@ -151,7 +153,7 @@ export function alertasDeCorrecciones(solicitudes: readonly SolicitudCorreccionI
       categoria: 'CORRECCION_SOLICITADA',
       severidad: 'MEDIA',
       entidad: { tipo: 'DOCUMENTO', documentoId: s.documentoId, codigo: s.codigo, clienteId: s.clienteId, codigoCorto: s.codigoCorto },
-      mensaje: `${s.codigoCorto}: ${s.solicitadoPor} pide corregir ${s.codigo}: ${motivo}`,
+      mensaje: `${s.codigoCorto}: ${s.solicitadoPor} pide corregir ${s.codigo ?? 'el informe sin número'}: ${motivo}`,
       fecha: fechaHoyLima(s.solicitadaEn),
     };
   });

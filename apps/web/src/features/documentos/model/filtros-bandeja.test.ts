@@ -48,6 +48,13 @@ describe('filtrarDocumentos', () => {
     expect(ids(filtrarDocumentos(documentos, { ...FILTROS_VACIOS, texto: '  ALMACEN lurin ' }))).toEqual(['003']);
     expect(ids(filtrarDocumentos(documentos, { ...FILTROS_VACIOS, texto: 'renovacion' }))).toHaveLength(3);
   });
+
+  it('un documento aún sin número (se asigna al aprobar) se encuentra por cliente o por «sin número»', () => {
+    const conSinNumero = [...documentos, doc({ id: '006', codigo: null })];
+    expect(ids(filtrarDocumentos(conSinNumero, { ...FILTROS_VACIOS, texto: 'sin numero' }))).toEqual(['006']);
+    expect(ids(filtrarDocumentos(conSinNumero, { ...FILTROS_VACIOS, texto: 'kappa-006' }))).toEqual([]);
+    expect(ids(filtrarDocumentos(conSinNumero, { ...FILTROS_VACIOS, texto: 'renovacion' }))).toContain('006');
+  });
 });
 
 describe('contarPorEstado', () => {

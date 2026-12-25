@@ -97,8 +97,9 @@ export type ReporteRoedores = z.infer<typeof ReporteRoedoresSchema>;
 
 export const ReporteRoedoresCreadoSchema = z.object({
   id: z.string().uuid(),
-  codigo: z.string().min(1),
-  numeroCorrelativo: z.number().int().positive(),
+  /** El reporte nace en revisión: código y número son `null` hasta que se aprueba (spec §2). */
+  codigo: z.string().min(1).nullable(),
+  numeroCorrelativo: z.number().int().positive().nullable(),
   estado: z.string(),
   visitaId: z.string().min(1),
   fechaVisita: FechaSchema,

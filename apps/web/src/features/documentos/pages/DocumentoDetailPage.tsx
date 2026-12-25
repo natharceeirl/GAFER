@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EstadoDocumento } from '@gafer/contracts';
+import { codigoDocumentoVisible } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
@@ -108,6 +109,11 @@ function useAltoCabecera() {
  * En pantalla ancha va en dos columnas: la información con la barra de acciones fija a la izquierda y el PDF a la
  * derecha.
  */
+/** Nombre del PDF descargado: su código (un PDF solo existe si el documento ya se aprobó y tiene número). */
+function nombrePdf(doc: { id: string; codigo: string | null }): string {
+  return doc.codigo ?? doc.id;
+}
+
 export function DocumentoDetailPage({
   id,
   rol,
@@ -170,7 +176,7 @@ export function DocumentoDetailPage({
   const mostrarPdf = (
     <PdfDocumentoSeccion
       id={id}
-      codigo={doc.codigo}
+      codigo={codigoDocumentoVisible(doc.codigo)}
       pdf={pdf}
       aprobado={puedeGenerarPdf(doc.estado)}
       puedeGestionar={gestionaPdf}
@@ -227,7 +233,7 @@ export function DocumentoDetailPage({
       const nuevo = origenReporte ? await crearReporte.mutateAsync(origenReporte)
         : datosCertificado ? await emitirCertificado.mutateAsync(datosCertificado.informeId) : null;
       if (nuevo) {
-        setAviso(`Documento ${nuevo.codigo} creado.`);
+        setAviso(nuevo.codigo ? `Documento ${nuevo.codigo} creado.` : 'Documento creado. Recibirá su número al aprobarlo.');
         onAbrirDocumento?.(nuevo.id);
       }
     } catch (e) {
@@ -239,7 +245,7 @@ export function DocumentoDetailPage({
     setError(null);
     setAviso(null);
     try {
-      guardarArchivo(await descargarPdfVersion.mutateAsync({ id, version }), `${doc.codigo}-v${version}.pdf`);
+      guardarArchivo(await descargarPdfVersion.mutateAsync({ id, version }), `${nombrePdf(doc)}-v${version}.pdf`);
     } catch (e) {
       setError(mensajeDeError(e));
     }
@@ -259,7 +265,7 @@ export function DocumentoDetailPage({
     setError(null);
     setAviso(null);
     try {
-      guardarArchivo(await descargarPdf.mutateAsync(id), `${doc.codigo}.pdf`);
+      guardarArchivo(await descargarPdf.mutateAsync(id), `${nombrePdf(doc)}.pdf`);
     } catch (e) {
       setError(mensajeDeError(e));
     }
@@ -283,7 +289,7 @@ export function DocumentoDetailPage({
   return (
     <div className="documento-page" ref={pagina}>
       <TicketHeader
-        code={doc.codigo}
+        code={codigoDocumentoVisible(doc.codigo)}
         title={`${doc.cliente} · ${doc.proyecto}`}
         meta={`${ETIQUETA_TIPO[doc.tipo]} · ${fechaCorta(doc.fecha, hoy)}`}
         action={volver}
@@ -410,7 +416,7 @@ export function DocumentoDetailPage({
                   Marcar como enviado al cliente
                 </p>
                 <p className="documento-ayuda">
-                  Confirme que ya entregó al cliente el PDF de {doc.codigo}. El documento quedará como Enviado y no se podrá
+                  Confirme que ya entregó al cliente el PDF de {codigoDocumentoVisible(doc.codigo)}. El documento quedará como Enviado y no se podrá
                   deshacer.
                 </p>
                 <div className="documento-confirmacion__botones">

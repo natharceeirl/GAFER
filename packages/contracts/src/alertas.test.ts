@@ -39,6 +39,9 @@ describe('AlertaSchema (GAF-74)', () => {
       fecha: '2026-12-01',
     };
     expect(AlertaSchema.parse(documento)).toEqual(documento);
+    // Un documento en revisión aún no tiene número (se asigna al aprobar).
+    const sinNumero = { ...documento, entidad: { ...documento.entidad, codigo: null } };
+    expect(AlertaSchema.parse(sinNumero)).toEqual(sinNumero);
 
     const estacion = {
       id: `ESTACION_AURA_ROJA:${ESTACION}`,

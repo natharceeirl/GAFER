@@ -239,7 +239,8 @@ export interface DatosInformePdf {
     id: string;
     tipo: string;
     codigo: string;
-    numeroCorrelativo: number;
+    /** `null` si el documento aún no se aprueba (el PDF definitivo solo se genera aprobado, ya con número). */
+    numeroCorrelativo: number | null;
     estado: string;
     /** AAAA-MM-DD */
     fecha: string;

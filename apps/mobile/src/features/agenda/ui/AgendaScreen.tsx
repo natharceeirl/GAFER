@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import type { ResumenServicioTecnico, ServicioAtencion, TipoServicio } from '@gafer/contracts';
+import { codigoEnFrase } from '@gafer/contracts';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import {
   useAgendaStore,
@@ -679,7 +680,7 @@ export const AgendaScreen: React.FC = () => {
             <Text style={styles.textoObservacion}>{item.observacion.motivo}</Text>
             <Text style={styles.detalleObservacion}>
               {item.observacion.autor.usuario} · {item.observacion.fecha.slice(0, 10)} · Informe{' '}
-              {item.observacion.documentoCodigo}
+              {codigoEnFrase(item.observacion.documentoCodigo)}
             </Text>
           </View>
         ) : null}

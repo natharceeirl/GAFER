@@ -1,4 +1,4 @@
-import { construirCodigoDocumento, Documento } from './documento';
+import { codigoAsignado, construirCodigoDocumento, Documento } from './documento';
 
 describe('Documento - flujo de aprobación', () => {
   it('arranca en BORRADOR', () => {
@@ -124,5 +124,57 @@ describe('Documento - historial en el mismo instante', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('Documento - número correlativo asignado al aprobar (spec §2 y §9)', () => {
+  it('un documento sin aprobar no tiene número ni código', () => {
+    const doc = new Documento('d1', 'c1', null, { tipo: 'INFORME' });
+    expect(doc.numeroCorrelativo).toBeNull();
+    expect(doc.codigo).toBeNull();
+    expect(doc.tieneNumero()).toBe(false);
+  });
+
+  it('asigna número y código una sola vez', () => {
+    const doc = new Documento('d1', 'c1', null, { tipo: 'INFORME', estado: 'ENVIADO_A_REVISION' });
+    doc.asignarNumero(7, 'INFORME-KAPPA-007-2026');
+    expect(doc.numeroCorrelativo).toBe(7);
+    expect(doc.codigo).toBe('INFORME-KAPPA-007-2026');
+    expect(() => doc.asignarNumero(8, 'INFORME-KAPPA-008-2026')).toThrow('ya tiene el número INFORME-KAPPA-007-2026');
+    expect(doc.codigo).toBe('INFORME-KAPPA-007-2026');
+  });
+
+  it('rechaza un número que no sea un entero positivo', () => {
+    const doc = new Documento('d1', 'c1', null, { estado: 'ENVIADO_A_REVISION' });
+    expect(() => doc.asignarNumero(0, 'INFORME-KAPPA-000-2026')).toThrow('entero positivo');
+    expect(doc.tieneNumero()).toBe(false);
+  });
+
+  it('no se aprueba un documento sin número: el número se asigna justo antes de aprobar', () => {
+    const doc = new Documento('d1', 'c1', null, { estado: 'ENVIADO_A_REVISION' });
+    expect(() => doc.transicionarA('APROBADO')).toThrow('sin número correlativo');
+    expect(doc.getEstado()).toBe('ENVIADO_A_REVISION');
+    doc.asignarNumero(1, 'INFORME-KAPPA-001-2026');
+    doc.transicionarA('APROBADO');
+    expect(doc.getEstado()).toBe('APROBADO');
+  });
+
+  it('observar o volver a revisión no exige número', () => {
+    const doc = new Documento('d1', 'c1', null, { estado: 'ENVIADO_A_REVISION' });
+    doc.transicionarA('OBSERVADO', undefined, 'Falta la firma del cliente');
+    doc.transicionarA('ENVIADO_A_REVISION');
+    expect(doc.getEstado()).toBe('ENVIADO_A_REVISION');
+  });
+});
+
+describe('codigoAsignado / numeracion (documentos que por regla ya están numerados)', () => {
+  it('devuelve el código, o falla si el documento aún no tiene número', () => {
+    expect(codigoAsignado('INFORME-KAPPA-001-2026', 'd1')).toBe('INFORME-KAPPA-001-2026');
+    expect(() => codigoAsignado(null, 'd1')).toThrow('El documento d1 no tiene número correlativo asignado');
+  });
+
+  it('numeracion() entrega número y código de un documento numerado', () => {
+    expect(new Documento('d1', 'c1', 3, { codigo: 'CERTIFICADO-003-2026' }).numeracion()).toEqual({ numero: 3, codigo: 'CERTIFICADO-003-2026' });
+    expect(() => new Documento('d1', 'c1', null).numeracion()).toThrow('no tiene número correlativo asignado');
   });
 });

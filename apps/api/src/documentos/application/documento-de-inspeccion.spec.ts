@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { NumeracionDocumento } from './numeracion-documento';
 import { CrearDocumentoUseCase } from './crear-documento.usecase';
 import { EmitirInformeInspeccionUseCase } from './emitir-informe-inspeccion.usecase';
 import { ObtenerDocumentoUseCase } from './obtener-documento.usecase';
@@ -29,7 +30,7 @@ function montar() {
     crear,
     inspecciones,
     emitir: new EmitirInformeInspeccionUseCase(repo, crear, inspecciones, tx),
-    transicionar: new TransicionarDocumentoUseCase(repo, tx, undefined, inspecciones),
+    transicionar: new TransicionarDocumentoUseCase(repo, tx, new NumeracionDocumento(numerador, clientes), undefined, inspecciones),
     observaciones: new ConsultarObservacionesInspeccionUseCase(repo),
     obtener: new ObtenerDocumentoUseCase(repo),
     listar: new ListarDocumentosUseCase(repo),
@@ -104,7 +105,9 @@ describe('Observar el informe de una inspección (GAF-48: devolución al técnic
       ['OBSERVADO', 'ENVIADO_A_REVISION', 'TEC.UNO'],
     ]);
     expect(historial.at(-1)?.motivo).toContain('GAFER-2026-KAPPA-001');
-    expect((await crear.ejecutar('cli-1', 'INFORME', SUPERVISOR)).numeroCorrelativo).toBe(2);
+    // Sigue sin número hasta que se apruebe (spec §2).
+    expect(reenviado.numeroCorrelativo).toBeNull();
+    expect((await crear.ejecutar('cli-1', 'INFORME', SUPERVISOR)).numeroCorrelativo).toBeNull();
   });
 });
 
@@ -146,7 +149,8 @@ describe('EmitirInformeInspeccionUseCase (cierre de la inspección)', () => {
 
     expect(emitido).toMatchObject({ tipo: 'INFORME', clienteId: 'cli-1', proyectoId: 'proy-1', inspeccionId: 'insp-cerrada' });
     expect(emitido.getEstado()).toBe('ENVIADO_A_REVISION');
-    expect(emitido.codigo).toMatch(/^INFORME-KAPPA-001-\d{4}$/);
+    // Spec §2: el informe entra a revisión sin número; lo recibe al aprobarse.
+    expect([emitido.codigo, emitido.numeroCorrelativo]).toEqual([null, null]);
     const cola = await listar.ejecutar({ estado: 'ENVIADO_A_REVISION' });
     expect(cola.map((d) => d.id)).toEqual([emitido.id]);
     const detalle = await obtener.ejecutar(emitido.id);
@@ -159,16 +163,14 @@ describe('EmitirInformeInspeccionUseCase (cierre de la inspección)', () => {
     expect(detalle.transiciones[1].motivo).toContain('GAFER-2026-KAPPA-001');
   });
 
-  it('es idempotente: repetir devuelve el mismo documento y no consume otro número', async () => {
-    const { emitir, listar, crear } = montar();
+  it('es idempotente: repetir devuelve el mismo documento y no crea otro', async () => {
+    const { emitir, listar } = montar();
 
     const primero = await emitir.ejecutar('insp-cerrada', TECNICO);
     const segundo = await emitir.ejecutar('insp-cerrada', TECNICO);
 
     expect(segundo.id).toBe(primero.id);
     expect(await listar.ejecutar({})).toHaveLength(1);
-    const siguiente = await crear.ejecutar('cli-1', 'INFORME', SUPERVISOR);
-    expect(siguiente.numeroCorrelativo).toBe(2);
   });
 
   it('no emite el informe de una inspección abierta ni de una inexistente', async () => {
@@ -189,11 +191,12 @@ describe('CrearDocumentoUseCase con inspeccionId (vínculo explícito desde la w
     expect((await obtener.ejecutar(doc.id)).inspeccionId).toBe('insp-cerrada');
   });
 
-  it('rechaza una inspección ya vinculada (409) sin consumir número', async () => {
+  it('rechaza una inspección ya vinculada (409)', async () => {
     const { crear, emitir } = montar();
     await emitir.ejecutar('insp-cerrada', TECNICO);
-    await expect(crear.ejecutar('cli-1', 'INFORME', SUPERVISOR, null, 'insp-cerrada')).rejects.toThrow(ConflictException);
-    expect((await crear.ejecutar('cli-1', 'INFORME', SUPERVISOR)).numeroCorrelativo).toBe(2);
+    await expect(crear.ejecutar('cli-1', 'INFORME', SUPERVISOR, null, 'insp-cerrada')).rejects.toThrow(
+      'La inspección GAFER-2026-KAPPA-001 ya tiene el documento sin número',
+    );
   });
 
   it('rechaza una inspección de otro cliente o de otro proyecto (400)', async () => {
@@ -206,6 +209,5 @@ describe('CrearDocumentoUseCase con inspeccionId (vínculo explícito desde la w
     const { crear } = montar();
     await expect(crear.ejecutar('cli-1', 'INFORME', SUPERVISOR, null, 'insp-abierta')).rejects.toThrow(ConflictException);
     await expect(crear.ejecutar('cli-1', 'INFORME', SUPERVISOR, null, 'no-existe')).rejects.toThrow(NotFoundException);
-    expect((await crear.ejecutar('cli-1', 'INFORME', SUPERVISOR)).numeroCorrelativo).toBe(1);
   });
 });

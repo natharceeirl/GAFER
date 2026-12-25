@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { ACTOR_SISTEMA, ActorDocumento, construirCodigoDocumento, Documento } from '../domain/documento';
+import { codigoEnFrase } from '@gafer/contracts';
+import { ACTOR_SISTEMA, ActorDocumento, Documento } from '../domain/documento';
 import { CLIENTE_CODIGO, ClienteCodigoPort } from '../domain/ports/cliente-codigo.port';
 import { DOCUMENTO_REPOSITORY, DocumentoRepository } from '../domain/ports/documento.repository';
 import { INSPECCION_ORIGEN, InspeccionOrigenPort } from '../domain/ports/inspeccion-origen.port';
@@ -11,11 +12,7 @@ import {
   TipoDocumento,
 } from '../domain/ports/numerador-correlativo.port';
 import { TRANSACCION, TransaccionPort } from '../domain/ports/transaccion.port';
-
-/** Año calendario en hora de Lima: solo etiqueta el código, nunca reinicia el contador. */
-function anioActual(): number {
-  return Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Lima', year: 'numeric' }).format(new Date()));
-}
+import { NumeracionDocumento } from './numeracion-documento';
 
 export interface DatosNuevoDocumento {
   clienteId: string;
@@ -28,17 +25,22 @@ export interface DatosNuevoDocumento {
 
 @Injectable()
 export class CrearDocumentoUseCase {
+  private readonly numeracion: NumeracionDocumento;
+
   constructor(
     @Inject(DOCUMENTO_REPOSITORY) private readonly repo: DocumentoRepository,
-    @Inject(NUMERADOR_CORRELATIVO) private readonly numerador: NumeradorCorrelativoPort,
-    @Inject(CLIENTE_CODIGO) private readonly clientes: ClienteCodigoPort,
+    @Inject(NUMERADOR_CORRELATIVO) numerador: NumeradorCorrelativoPort,
+    @Inject(CLIENTE_CODIGO) clientes: ClienteCodigoPort,
     @Inject(TRANSACCION) private readonly transaccion: TransaccionPort,
     @Optional() @Inject(INSPECCION_ORIGEN) private readonly inspecciones?: InspeccionOrigenPort,
-  ) {}
+  ) {
+    this.numeracion = new NumeracionDocumento(numerador, clientes);
+  }
 
   /**
-   * Número y documento se guardan en una sola transacción: si el guardado falla, el número vuelve
-   * al contador y la secuencia no queda con huecos.
+   * Spec §2: informes y reportes nacen sin número; lo reciben al aprobarse (`TransicionarDocumentoUseCase`). El
+   * certificado se emite sobre un informe ya aprobado y se numera al crearlo, en la misma transacción: si el guardado
+   * falla, el número vuelve al contador y la secuencia no queda con huecos.
    */
   async ejecutar(
     clienteId: string,
@@ -55,7 +57,8 @@ export class CrearDocumentoUseCase {
   /**
    * Crea el documento dentro de una transacción ya abierta. `antesDeGuardar` permite avanzar su estado
    * (p. ej. dejarlo en revisión) para que se guarde una sola vez con todo su historial.
-   * Todas las validaciones van antes de pedir el número: un rechazo no consume correlativo.
+   * Todas las validaciones van antes de pedir el número (solo el certificado lo pide aquí): un rechazo no consume
+   * correlativo.
    */
   async crearEnTransaccion(
     contexto: ContextoTransaccional,
@@ -63,22 +66,18 @@ export class CrearDocumentoUseCase {
     antesDeGuardar?: (documento: Documento) => void,
   ): Promise<Documento> {
     const { clienteId, tipo, actor } = datos;
-    const codigoCliente = await this.clientes.buscarCodigoCorto(clienteId, contexto);
-    if (codigoCliente === null) {
-      throw new NotFoundException(`Cliente ${clienteId} no encontrado`);
-    }
+    await this.numeracion.codigoCliente(clienteId, contexto);
     const proyectoId = datos.inspeccionId
       ? await this.validarInspeccion(datos.inspeccionId, clienteId, datos.proyectoId, contexto)
       : datos.proyectoId;
 
-    const numero = await this.numerador.siguienteNumero(clienteId, tipo, contexto);
-    const documento = new Documento(randomUUID(), clienteId, numero, {
+    const documento = new Documento(randomUUID(), clienteId, null, {
       tipo,
       proyectoId,
       inspeccionId: datos.inspeccionId,
       creadoPor: actor,
-      codigo: construirCodigoDocumento({ tipo, codigoCliente, numero, anio: anioActual() }),
     });
+    if (tipo === 'CERTIFICADO') await this.numeracion.asignarSiFalta(documento, contexto);
     documento.registrarCreacion(actor);
     antesDeGuardar?.(documento);
     await this.repo.guardar(documento, contexto);
@@ -108,7 +107,7 @@ export class CrearDocumentoUseCase {
     }
     const vinculado = await this.repo.buscarPorInspeccion(inspeccionId, contexto);
     if (vinculado) {
-      throw new ConflictException(`La inspección ${inspeccion.codigo} ya tiene el documento ${vinculado.codigo}`);
+      throw new ConflictException(`La inspección ${inspeccion.codigo} ya tiene el documento ${codigoEnFrase(vinculado.codigo)}`);
     }
     return inspeccion.proyectoId;
   }

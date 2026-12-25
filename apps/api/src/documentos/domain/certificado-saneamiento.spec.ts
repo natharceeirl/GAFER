@@ -38,11 +38,19 @@ describe('motivoNoEmitible', () => {
   });
 
   it('el informe debe estar aprobado: su contenido ya no cambia', () => {
-    for (const estado of ['BORRADOR', 'CERRADO', 'ENVIADO_A_REVISION', 'OBSERVADO'] as const) {
+    const etiquetas = { BORRADOR: 'Borrador', CERRADO: 'Cerrado', ENVIADO_A_REVISION: 'En revisión', OBSERVADO: 'Observado' } as const;
+    for (const [estado, etiqueta] of Object.entries(etiquetas) as Array<[keyof typeof etiquetas, string]>) {
+      // El mensaje llega tal cual a la web: muestra el nombre legible del estado, nunca el código interno.
       expect(motivoNoEmitible(informe({ estado }), origen(), null)).toBe(
-        `El informe INFORME-DEMO-004-2026 aún no está aprobado (estado actual: ${estado})`,
+        `El informe INFORME-DEMO-004-2026 aún no está aprobado (estado actual: ${etiqueta})`,
       );
     }
+  });
+
+  it('un informe en revisión aún no tiene número: el mensaje no muestra «null» (spec §2)', () => {
+    expect(motivoNoEmitible(informe({ estado: 'ENVIADO_A_REVISION', codigo: null }), origen(), null)).toBe(
+      'El informe sin número aún no está aprobado (estado actual: En revisión)',
+    );
   });
 
   it('el informe debe salir de una inspección: es la que da el servicio, la fecha y los productos', () => {

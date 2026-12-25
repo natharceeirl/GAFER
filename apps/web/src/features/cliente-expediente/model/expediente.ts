@@ -3,6 +3,10 @@ import { diasEntre } from '../../estadisticas/model/estadisticas';
 import type { DocumentoFila, TipoDocumentoApi } from '../../documentos/model/documento-mapper';
 import { periodoDelResumen } from './cliente-mapper';
 
+/** Documento con número: aprobado o enviado (el número se asigna al aprobar, §2). */
+type DocumentoNumerado = DocumentoFila & { codigo: string };
+const numerado = (d: DocumentoFila): d is DocumentoNumerado => d.codigo !== null;
+
 /** PDF de la carpeta del cliente: un documento ya aprobado o enviado (§3). */
 export interface PdfCarpeta {
   id: string;
@@ -21,7 +25,7 @@ const masReciente = <T extends { fecha: string }>(a: T, b: T) => b.fecha.localeC
 /** Documentos aprobados o enviados del cliente, del más reciente al más antiguo; la ruta es PROYECTO / TIPO / AÑO (§3). */
 export function carpetaDelCliente(documentos: readonly DocumentoFila[]): PdfCarpeta[] {
   return documentos
-    .filter((d) => CON_PDF_DEFINITIVO.has(d.estado))
+    .filter((d): d is DocumentoNumerado => CON_PDF_DEFINITIVO.has(d.estado) && numerado(d))
     .sort((a, b) => masReciente(a, b) || b.codigo.localeCompare(a.codigo))
     .map((d) => ({
       id: d.id,
@@ -33,10 +37,10 @@ export function carpetaDelCliente(documentos: readonly DocumentoFila[]): PdfCarp
     }));
 }
 
-/** Último correlativo emitido de cada tipo de documento (§3): el código se asigna al crear el documento. */
+/** Último correlativo emitido de cada tipo de documento (§3): el código se asigna al aprobar el documento (§2). */
 export function correlativos(documentos: readonly DocumentoFila[]): Record<TipoDocumento, string | null> {
   const ultimo = (tipo: TipoDocumento) =>
-    [...documentos].filter((d) => d.tipo === tipo).sort((a, b) => masReciente(a, b) || b.codigo.localeCompare(a.codigo))[0]?.codigo ?? null;
+    documentos.filter(numerado).filter((d) => d.tipo === tipo).sort((a, b) => masReciente(a, b) || b.codigo.localeCompare(a.codigo))[0]?.codigo ?? null;
   return { INFORME: ultimo('INFORME'), REPORTE: ultimo('REPORTE') };
 }
 

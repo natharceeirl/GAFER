@@ -5,7 +5,7 @@ import { KYSELY_DATABASE } from '../../../database/database.module';
 import { GaferDatabase } from '../../../database/types';
 import { insumosDesdeSnapshot } from '../../domain/contenido-pdf-inspeccion';
 import { productosSinRepetir } from '../../domain/certificado-saneamiento';
-import { EstadoDocumento } from '../../domain/documento';
+import { codigoAsignado, EstadoDocumento } from '../../domain/documento';
 import {
   CertificadoEmitidoLectura,
   CertificadoOrigenPort,
@@ -101,7 +101,7 @@ export class KyselyCertificadoRepository implements CertificadoRepository {
       .where('d.estado', '!=', 'ANULADO')
       .executeTakeFirst();
     return fila
-      ? { documentoId: fila.documento_id, codigo: fila.codigo, estado: fila.estado as EstadoDocumento, fechaEmision: fila.fecha_emision, vigenteHasta: fila.vigente_hasta }
+      ? { documentoId: fila.documento_id, codigo: codigoAsignado(fila.codigo, fila.documento_id), estado: fila.estado as EstadoDocumento, fechaEmision: fila.fecha_emision, vigenteHasta: fila.vigente_hasta }
       : null;
   }
 }

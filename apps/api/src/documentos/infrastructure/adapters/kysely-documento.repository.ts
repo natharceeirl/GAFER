@@ -2,7 +2,7 @@ import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { Kysely, Selectable, sql, Transaction } from 'kysely';
 import { KYSELY_DATABASE } from '../../../database/database.module';
 import { GaferDatabase } from '../../../database/types';
-import { Documento } from '../../domain/documento';
+import { codigoAsignado, Documento } from '../../domain/documento';
 import {
   DocumentoDetalleLectura,
   DocumentoRepository,
@@ -88,6 +88,9 @@ export class KyselyDocumentoRepository implements DocumentoRepository {
         })
         .onConflict((oc) =>
           oc.column('id').doUpdateSet({
+            // El número se fija al aprobar y nunca se borra: COALESCE conserva el que ya tuviera la fila.
+            codigo: sql<string | null>`coalesce(excluded.codigo, documentos.codigo)`,
+            numero_correlativo: sql<number | null>`coalesce(excluded.numero_correlativo, documentos.numero_correlativo)`,
             estado: documento.getEstado(),
             pdf_estado: documento.getPdf().estado,
             pdf_storage_key: documento.getPdf().storageKey,
@@ -272,7 +275,8 @@ export class KyselyDocumentoRepository implements DocumentoRepository {
       .where('v.documento_id', '=', documentoId)
       .where('v.version', '=', version)
       .executeTakeFirst();
-    return fila ?? null;
+    // Una versión archivada sale de un PDF emitido, y solo se emite el PDF de un documento aprobado (ya numerado).
+    return fila ? { ...fila, codigo: codigoAsignado(fila.codigo, documentoId) } : null;
   }
 
   private consultaResumen() {

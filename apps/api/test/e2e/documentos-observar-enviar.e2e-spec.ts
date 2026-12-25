@@ -123,7 +123,7 @@ describe('Observar, reenviar y enviar documentos (GAF-48, GAF-52)', () => {
       const res = await observar(id, { motivo: MOTIVO }, admin);
 
       expect(res.status).toBe(201);
-      expect(res.body).toEqual({ id, estado: 'OBSERVADO' });
+      expect(res.body).toEqual({ id, estado: 'OBSERVADO', codigo: null, numeroCorrelativo: null });
       const detalle = await http.get(`/documentos/${id}`, admin);
       expect(detalle.body.transiciones.at(-1)).toMatchObject({ estadoNuevo: 'OBSERVADO', motivo: MOTIVO, actorUsuario: 'ADM.OBS' });
       const eventos = await t.db.query(`SELECT detalles FROM auditoria_eventos WHERE entidad_id = $1 AND accion = 'TRANSICION' ORDER BY created_at`, [id]);
@@ -161,7 +161,8 @@ describe('Observar, reenviar y enviar documentos (GAF-48, GAF-52)', () => {
         fecha: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
         autor: { usuario: 'SUP.OBS', rol: 'SUPERVISOR' },
         documentoId,
-        documentoCodigo: expect.stringMatching(/^INFORME-/),
+        // El informe observado aún no se aprobó: no tiene número (spec §2).
+        documentoCodigo: null,
       };
 
       const inspeccion = await http.get(`/operaciones/inspecciones/${inspeccionId}`, tecnico);
@@ -185,8 +186,9 @@ describe('Observar, reenviar y enviar documentos (GAF-48, GAF-52)', () => {
       expect(recierre.body.estado).toBe('CERRADO');
       expect(recierre.body.snapshotCatalogos.equipos).toHaveLength(1);
       expect(await documentosDe(inspeccionId)).toEqual([{ ...original, estado: 'ENVIADO_A_REVISION' }]);
+      // Ni la observación ni el reenvío consumen número: se asigna al aprobar (spec §2).
       const { rows } = await t.db.query('SELECT ultimo_numero FROM correlativos WHERE cliente_id = $1 AND tipo = $2', [esc.clienteId, 'INFORME']);
-      expect(rows).toEqual([{ ultimo_numero: 1 }]);
+      expect(rows).toEqual([]);
       const cola = await http.get('/documentos?estado=ENVIADO_A_REVISION', supervisor);
       expect(cola.body.map((d: { id: string }) => d.id)).toEqual([documentoId]);
       const detalle = await http.get(`/documentos/${documentoId}`, supervisor);
@@ -246,7 +248,7 @@ describe('Observar, reenviar y enviar documentos (GAF-48, GAF-52)', () => {
       const res = await http.post(`/documentos/${id}/transicion`, { nuevoEstado: 'ENVIADO' }, supervisor);
 
       expect(res.status).toBe(201);
-      expect(res.body).toEqual({ id, estado: 'ENVIADO' });
+      expect(res.body).toEqual({ id, estado: 'ENVIADO', codigo: expect.stringMatching(/^INFORME-/), numeroCorrelativo: 1 });
       const detalle = await http.get(`/documentos/${id}`, supervisor);
       expect(detalle.body.transiciones.at(-1)).toMatchObject({ estadoAnterior: 'APROBADO', estadoNuevo: 'ENVIADO', actorUsuario: 'SUP.OBS' });
       const eventos = await t.db.query(`SELECT payload_nuevo FROM auditoria_eventos WHERE entidad_id = $1 AND accion = 'TRANSICION'`, [id]);

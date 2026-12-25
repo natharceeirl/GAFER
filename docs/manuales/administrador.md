@@ -207,9 +207,9 @@ Lo que se programa aquí aparece en la agenda de la app Android de los técnicos
 | Estado | Significado |
 |---|---|
 | Borrador / Cerrado | El técnico aún no lo envía a revisión desde la app. |
-| En revisión | Espera aprobación u observación. |
+| En revisión | Espera aprobación u observación. Aún no tiene número: se muestra **Sin número (se asigna al aprobar)**. |
 | Observado | Se devolvió al técnico para corregir. Vuelve a la bandeja cuando el técnico lo cierra de nuevo. |
-| Aprobado | Se genera el PDF definitivo. |
+| Aprobado | Recibe su número correlativo (por cliente y tipo de documento) y se genera el PDF definitivo con ese número. |
 | Enviado | Ya se entregó al cliente. |
 
 El detalle muestra **Datos del documento**, **Historial** de estados (con usuario, rol, fecha y motivo), **Fotos y firmas**, **PDF del informe** y, si existen, **Versiones anteriores del PDF**. Si el documento fue observado, también muestra la **Última observación**.
@@ -259,7 +259,7 @@ Reglas:
 
 Resultado:
 
-- El documento vuelve a **Observado** con el mismo número.
+- El documento vuelve a **Observado** con el mismo número. Al aprobarlo de nuevo conserva ese número: no se asigna otro.
 - El PDF anterior se conserva como versión anterior; la nueva aprobación emitirá otro PDF.
 - El motivo queda en el historial y en la auditoría.
 

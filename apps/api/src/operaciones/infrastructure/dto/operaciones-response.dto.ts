@@ -129,8 +129,13 @@ export class ObservacionInspeccionDto {
   @ApiProperty({ example: 'd1111111-1111-4111-8111-111111111111', description: 'Informe observado' })
   documentoId!: string;
 
-  @ApiProperty({ example: 'INFORME-KAPPA-001-2026' })
-  documentoCodigo!: string;
+  @ApiProperty({
+    example: null,
+    nullable: true,
+    type: String,
+    description: 'Código del informe; `null` porque un informe observado aún no se aprueba (el número se asigna al aprobar)',
+  })
+  documentoCodigo!: string | null;
 }
 
 export class ConflictoSyncDto {

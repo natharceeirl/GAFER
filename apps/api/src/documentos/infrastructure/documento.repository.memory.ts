@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Documento } from '../domain/documento';
+import { codigoAsignado, Documento } from '../domain/documento';
 import {
   DocumentoDetalleLectura,
   DocumentoRepository,
@@ -86,7 +86,7 @@ export class DocumentoRepositoryMemory implements DocumentoRepository {
   async buscarVersionPdf(documentoId: string, version: number): Promise<VersionPdfAlmacenada | null> {
     const doc = this.store.get(documentoId);
     const v = (this.versiones.get(documentoId) ?? []).find((x) => x.version === version);
-    return doc && v ? { version, codigo: doc.codigo, storageKey: v.storageKey, sha256: v.sha256 } : null;
+    return doc && v ? { version, codigo: codigoAsignado(doc.codigo, documentoId), storageKey: v.storageKey, sha256: v.sha256 } : null;
   }
 
   async observacionesVigentes(inspeccionIds: string[]): Promise<ObservacionVigenteLectura[]> {

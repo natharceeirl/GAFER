@@ -52,6 +52,14 @@ describe('DocumentoDetailPage', () => {
     expect(items[1]).toHaveTextContent('24 nov 2026, 13:30');
   });
 
+  it('un documento en revisión aún no tiene número: el encabezado lo dice (spec §2)', async () => {
+    simularApiDocumentos(fetchMock, { detalle: detalleApi({ codigo: null, numeroCorrelativo: null }) });
+    montar();
+
+    expect((await screen.findAllByText('Sin número (se asigna al aprobar)'))[0]).toBeInTheDocument();
+    expect(screen.queryByText(/null/)).not.toBeInTheDocument();
+  });
+
   it('deja un lugar en la barra de acciones para acciones adicionales', async () => {
     simularApiDocumentos(fetchMock);
     render(

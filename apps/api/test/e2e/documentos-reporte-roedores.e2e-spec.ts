@@ -115,8 +115,8 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
 
     const res = await generar({ proyectoId, visitaId: visitas[3] });
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ estado: 'ENVIADO_A_REVISION', numeroCorrelativo: 1, visitaId: visitas[3], fechaVisita: '2026-03-22' });
-    expect(res.body.codigo).toMatch(/^REPORTE-QA\d{3}-001-\d{4}$/);
+    // Spec §2: nace en revisión sin número ni código; los recibe al aprobarse.
+    expect(res.body).toMatchObject({ estado: 'ENVIADO_A_REVISION', codigo: null, numeroCorrelativo: null, visitaId: visitas[3], fechaVisita: '2026-03-22' });
 
     const doc = await http.get(`/documentos/${res.body.id}`);
     expect(doc.body).toMatchObject({ tipo: 'REPORTE', estado: 'ENVIADO_A_REVISION' });
@@ -138,7 +138,7 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
     expect(auditoria.rows).toEqual([expect.objectContaining({ accion: 'CREAR', payload_nuevo: expect.objectContaining({ tipo: 'REPORTE', visitaId: visitas[3] }) })]);
   });
 
-  it('anula un reporte observado, mantiene su visita y crea otro correlativo para el mismo período', async () => {
+  it('anula un reporte observado, mantiene su visita y crea otro para el mismo período', async () => {
     const { visitas } = await mapaConVisitas();
     const origen = { proyectoId, visitaId: visitas[2], incluirAura: false };
     const { body: anterior } = await generar(origen);
@@ -154,7 +154,10 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
     expect(bandeja.body).toEqual([expect.objectContaining({ id: anterior.id })]);
     const nuevo = await generar(detalle.origenReporte);
     expect(nuevo.status).toBe(201);
-    expect(nuevo.body).toMatchObject({ numeroCorrelativo: 2, visitaId: visitas[2], estado: 'ENVIADO_A_REVISION' });
+    expect(nuevo.body).toMatchObject({ numeroCorrelativo: null, visitaId: visitas[2], estado: 'ENVIADO_A_REVISION' });
+    // El anulado nunca se aprobó: no consumió número, así que el nuevo toma el 1 al aprobarse.
+    const aprobado = await http.post(`/documentos/${nuevo.body.id}/transicion`, { nuevoEstado: 'APROBADO' }, sesion);
+    expect(aprobado.body).toMatchObject({ estado: 'APROBADO', numeroCorrelativo: 1 });
     expect(nuevo.body.id).not.toBe(anterior.id);
   });
 
@@ -200,7 +203,8 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
     await registrar(planoId, visitas[3], [inspeccionar(A, 1, false), inspeccionar(B, 2, true)]);
 
     const datosPdf = await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(res.body.id);
-    expect(datosPdf?.documento).toMatchObject({ tipo: 'REPORTE', codigo: res.body.codigo });
+    // Aún sin aprobar: el código dice que el número se asigna al aprobar (el PDF definitivo solo sale aprobado).
+    expect(datosPdf?.documento).toMatchObject({ tipo: 'REPORTE', codigo: 'Sin número (se asigna al aprobar)', numeroCorrelativo: null });
     expect(datosPdf?.reporteRoedores?.visitaId).toBe(visitas[3]);
     expect(datosPdf?.reporteRoedores?.planos[0].estaciones.map((e) => e.estacion.colorAura)).toEqual(['NARANJA', 'SIN_COLOR']);
   });
@@ -311,6 +315,7 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
     await mapaConVisitas();
     expect((await generar({ proyectoId }, 'TECNICO_OPERADOR')).status).toBe(403);
     const primero = await generar({ proyectoId });
-    expect(primero.body.numeroCorrelativo).toBe(1);
+    const aprobado = await http.post(`/documentos/${primero.body.id}/transicion`, { nuevoEstado: 'APROBADO' }, gestion.SUPERVISOR);
+    expect(aprobado.body.numeroCorrelativo).toBe(1);
   });
 });

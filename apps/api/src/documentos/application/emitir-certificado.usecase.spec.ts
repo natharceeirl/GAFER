@@ -1,4 +1,5 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import { NumeracionDocumento } from './numeracion-documento';
 import { CertificadoSaneamientoSchema } from '@gafer/contracts';
 import { CrearDocumentoUseCase } from './crear-documento.usecase';
 import { EmitirCertificadoUseCase } from './emitir-certificado.usecase';
@@ -52,7 +53,7 @@ function montar() {
     cola,
     certificados,
     emitirInforme: new EmitirInformeInspeccionUseCase(repo, crear, inspecciones, tx),
-    transicionar: new TransicionarDocumentoUseCase(repo, tx),
+    transicionar: new TransicionarDocumentoUseCase(repo, tx, new NumeracionDocumento(new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA', 'cli-2': 'SIGMA' }))),
     reabrir: new ReabrirDocumentoUseCase(repo, tx),
     uc: new EmitirCertificadoUseCase(repo, crear, origen, certificados, tx, solicitarPdf, () => AHORA),
     obtener: new ObtenerDocumentoUseCase(repo, undefined, certificados, origen),

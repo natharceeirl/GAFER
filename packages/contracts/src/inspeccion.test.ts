@@ -207,6 +207,9 @@ describe('ObservacionInspeccionSchema (GAF-48: devolución al técnico)', () => 
     documentoCodigo: 'INFORME-KAPPA-001-2026',
   };
   it('acepta una observación completa', () => expect(ObservacionInspeccionSchema.safeParse(observacion).success).toBe(true));
+  it('el informe observado aún no tiene número: documentoCodigo llega como null (spec §2)', () => {
+    expect(ObservacionInspeccionSchema.safeParse({ ...observacion, documentoCodigo: null }).success).toBe(true);
+  });
   it('rechaza un motivo vacío y una fecha que no es ISO 8601', () => {
     esperarFallaEn(ObservacionInspeccionSchema, { ...observacion, motivo: '' }, 'motivo');
     esperarFallaEn(ObservacionInspeccionSchema, { ...observacion, fecha: '02/12/2026' }, 'fecha');

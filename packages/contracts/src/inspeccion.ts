@@ -82,7 +82,8 @@ export const ObservacionInspeccionSchema = z.object({
   fecha: z.string().datetime({ offset: true }),
   autor: z.object({ usuario: z.string().min(1), rol: z.string().min(1) }),
   documentoId: z.string().uuid(),
-  documentoCodigo: z.string().min(1),
+  /** `null`: el informe aún no se aprobó, así que no tiene número (spec §2). */
+  documentoCodigo: z.string().min(1).nullable(),
 });
 export type ObservacionInspeccion = z.infer<typeof ObservacionInspeccionSchema>;
 

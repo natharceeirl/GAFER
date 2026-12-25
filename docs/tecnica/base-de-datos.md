@@ -43,6 +43,7 @@ PostgreSQL 16. El esquema se define con SQL plano en `infra/migrations/` y la AP
 | 021 | `021_visita_atencion_en_sede` | Visitas creadas por una atención en sede sin visita programada |
 | 022 | — | **No existe en `main`.** El número está tomado por `022_mapa_tipo_dispositivo` en ramas `gaf-102` aún no integradas. No reutilizarlo |
 | 023 | `023_certificados_saneamiento` | Certificados de Saneamiento Ambiental: datos congelados, uno por informe |
+| 026 | `026_numeracion_al_aprobar` | `documentos.codigo` y `numero_correlativo` admiten NULL: informes y reportes se numeran al aprobarse (spec §2). Número y código van juntos y todo documento APROBADO o ENVIADO tiene número. Los documentos ya numerados conservan su número |
 
 ## Tablas protegidas por triggers
 
