@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { estadisticasKeys } from '../../estadisticas/api/use-estadisticas';
-import type { CorreccionContenidoInforme, CrearReporteRoedores, EstadoDocumento, SeleccionPdfInforme } from '@gafer/contracts';
+import type { CorreccionContenidoInforme, CrearReporteRoedores, EmitirCertificado, EstadoDocumento, SeleccionPdfInforme } from '@gafer/contracts';
 import {
   corregirContenido,
   crearReporteRoedores,
@@ -186,7 +186,7 @@ export function useCrearReporteRoedores() {
 export function useEmitirCertificado() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (informeId: string) => emitirCertificado(informeId),
+    mutationFn: ({ informeId, fechas }: { informeId: string; fechas: EmitirCertificado }) => emitirCertificado(informeId, fechas),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: documentosKeys.todos }),
   });
 }

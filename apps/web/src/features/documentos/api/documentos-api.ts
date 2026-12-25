@@ -2,6 +2,7 @@ import type {
   CertificadoEmitido,
   CorreccionContenidoInforme,
   CrearReporteRoedores,
+  EmitirCertificado,
   EstadoDocumento,
   ReporteRoedoresCreado,
   SeleccionPdfInforme,
@@ -95,6 +96,7 @@ export function descargarPdfVersion(id: string, version: number): Promise<Blob> 
 }
 
 /** Certificado de Saneamiento Ambiental de un informe aprobado: se emite ya aprobado y su PDF se genera enseguida. */
-export function emitirCertificado(informeId: string): Promise<CertificadoEmitido> {
-  return apiFetch<CertificadoEmitido>(`${RUTA}/${informeId}/certificado`, { metodo: 'POST' });
+/** Spec §4, §7.3: quien emite ingresa las fechas de emisión y de vencimiento. */
+export function emitirCertificado(informeId: string, fechas: EmitirCertificado): Promise<CertificadoEmitido> {
+  return apiFetch<CertificadoEmitido>(`${RUTA}/${informeId}/certificado`, { metodo: 'POST', cuerpo: fechas });
 }

@@ -32,7 +32,10 @@ describe('DocumentoDetailPage: certificado de saneamiento', () => {
 
   it('un informe aprobado certificable ofrece "Emitir certificado" en la barra de acciones y avisa al emitirlo', async () => {
     simularApiDocumentos(fetchMock, {
-      detalle: detalleApi({ estado: 'APROBADO', certificado: { requerido: true, emitible: true, motivoNoEmitible: null, emitido: null } }),
+      detalle: detalleApi({
+        estado: 'APROBADO',
+        certificado: { requerido: true, emitible: true, motivoNoEmitible: null, emitido: null, sugerencia: { fechaEmision: '2026-11-22', vigenteHasta: '2027-02-18' } },
+      }),
     });
     const simulado = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
@@ -91,9 +94,16 @@ describe('DocumentoDetailPage: certificado de saneamiento', () => {
     }) });
     montar();
     const crear = await screen.findByRole('button', { name: 'Crear uno nuevo' });
-    fetchMock.mockResolvedValueOnce(json(201, { id: CERTIFICADO, codigo: 'CERTIFICADO-008-2026' }));
     fireEvent.click(crear);
+    // Spec §4, §7.3: el reemplazo también pide las fechas; se sugieren hoy y hoy + la vigencia del servicio.
+    const emision = screen.getByLabelText('Fecha de emisión') as HTMLInputElement;
+    expect(emision.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    fireEvent.change(emision, { target: { value: '2026-12-01' } });
+    fireEvent.change(screen.getByLabelText('Fecha de vencimiento'), { target: { value: '2027-03-01' } });
+    fetchMock.mockResolvedValueOnce(json(201, { id: CERTIFICADO, codigo: 'CERTIFICADO-008-2026', numeroCorrelativo: 8, estado: 'APROBADO', informeId, fechaServicio: '2026-11-20', vigenteHasta: '2027-03-01' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar emisión' }));
     await waitFor(() => expect(onAbrirDocumento).toHaveBeenCalledWith(CERTIFICADO));
-    expect(llamadasApi(fetchMock, 'POST', `/${informeId}/certificado`)).toHaveLength(1);
+    const [[, init]] = llamadasApi(fetchMock, 'POST', `/${informeId}/certificado`);
+    expect(JSON.parse(String((init as RequestInit).body))).toEqual({ fechaEmision: '2026-12-01', vigenteHasta: '2027-03-01' });
   });
 });
