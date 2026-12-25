@@ -20,12 +20,13 @@ export type EstadoPdf = 'PENDIENTE' | 'GENERANDO' | 'GENERADO' | 'ERROR';
 /** Elemento de `GET /documentos` (DocumentoResumenResponseDto). */
 export interface DocumentoResumenApi {
   id: string;
-  codigo: string;
+  /** `null` hasta que el documento se aprueba: el número se asigna al aprobar (spec §2). */
+  codigo: string | null;
   clienteId: string;
   cliente: string;
   proyecto: string | null;
   tipo: TipoDocumentoApi;
-  numeroCorrelativo: number;
+  numeroCorrelativo: number | null;
   estado: EstadoDocumento;
   fecha: string;
   /** Estado de la generación del PDF; nulo si nadie lo ha pedido. */
@@ -84,7 +85,8 @@ export interface EvidenciasVista {
 /** Fila de la bandeja y del Dashboard. */
 export interface DocumentoFila {
   id: string;
-  codigo: string;
+  /** `null` hasta que el documento se aprueba; se muestra con `codigoDocumentoVisible`. */
+  codigo: string | null;
   clienteId: string;
   cliente: string;
   proyecto: string;

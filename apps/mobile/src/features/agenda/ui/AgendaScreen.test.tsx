@@ -873,6 +873,16 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       expect(testRuntime.getTextContent(motivo)).toContain('INF-2026-0007');
     });
 
+    it('el informe observado aún no tiene número (se asigna al aprobar): lo dice en vez de mostrar «null»', async () => {
+      const sinNumero = { ...observado, observacion: { ...observado.observacion, documentoCodigo: null } };
+      vi.spyOn(MobileApiClient.prototype, 'obtenerMisServicios').mockResolvedValue([sinNumero]);
+      await abrirCerrados();
+
+      const motivo = testRuntime.getTextContent(testRuntime.getByTestId(`motivo-observacion-${observado.id}`));
+      expect(motivo).toContain('Informe sin número');
+      expect(motivo).not.toContain('null');
+    });
+
     it('un servicio OBSERVADO se reabre como borrador para corregir y reenviar a la misma inspección', async () => {
       vi.spyOn(MobileApiClient.prototype, 'obtenerMisServicios').mockResolvedValue([observado]);
       const obtenerDatos = vi.spyOn(MobileApiClient.prototype, 'obtenerDatosCorreccion').mockResolvedValue(datosCorreccion);

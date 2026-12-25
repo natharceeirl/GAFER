@@ -36,6 +36,15 @@ describe('GenerarReporteRoedores (GAF-63)', () => {
     vi.unstubAllGlobals();
   });
 
+  it('el reporte recién creado aún no tiene número: el aviso no muestra «null» (spec §2)', async () => {
+    fetchMock.mockImplementation(async () => json(201, { ...creado, codigo: null, numeroCorrelativo: null }));
+    montar('SUPERVISOR');
+    fireEvent.click(screen.getByRole('button', { name: 'Generar reporte de roedores' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Reporte de la visita del 15/10/2026 creado y enviado a revisión. Recibirá su número y su PDF al aprobarlo.',
+    );
+  });
+
   it('el Administrador y el Supervisor generan el reporte de la sede con su última visita', async () => {
     fetchMock.mockImplementation(async () => json(201, creado));
     for (const rol of ['ADMINISTRADOR', 'SUPERVISOR']) {

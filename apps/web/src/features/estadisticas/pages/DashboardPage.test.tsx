@@ -268,6 +268,15 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     expect(screen.getByRole('button', { name: 'Exportar alertas' })).toBeDisabled();
   });
 
+  it('un documento pendiente sin número muestra que se asigna al aprobar (spec §2)', async () => {
+    simularApiEstadisticas(fetchMock, { documentos: [documentoApi({ id: 'doc-revision', codigo: null, numeroCorrelativo: null, fecha: hoy })] });
+    montar();
+
+    const [fila] = await within(seccion(/Documentos pendientes/)).findAllByRole('button');
+    expect(fila).toHaveTextContent('Sin número (se asigna al aprobar)');
+    expect(fila).not.toHaveTextContent('null');
+  });
+
   it('lista los documentos en revisión y los observados, y abre cada uno', async () => {
     simularApiEstadisticas(fetchMock, {
       documentos: [

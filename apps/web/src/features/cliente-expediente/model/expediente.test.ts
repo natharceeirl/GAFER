@@ -46,6 +46,11 @@ describe('carpeta y numeración (§2, §3) con los documentos del API', () => {
     expect(correlativos(documentos)).toEqual({ INFORME: 'INFORME-DEMO-003-2026', REPORTE: 'REPORTE-DEMO-002-2026' });
     expect(correlativos([])).toEqual({ INFORME: null, REPORTE: null });
   });
+
+  it('un documento aún sin número (se asigna al aprobar) no cuenta como correlativo emitido', () => {
+    const conPendiente = [...documentos, doc({ id: '6', codigo: null, fecha: '2026-04-01', estado: 'ENVIADO_A_REVISION' })];
+    expect(correlativos(conPendiente)).toEqual({ INFORME: 'INFORME-DEMO-003-2026', REPORTE: 'REPORTE-DEMO-002-2026' });
+  });
 });
 
 const visita = (p: Partial<VisitaProgramacion> & Pick<VisitaProgramacion, 'id' | 'fecha'>): VisitaProgramacion => ({

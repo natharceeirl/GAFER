@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Alerta, ColorAura } from '@gafer/contracts';
+import { codigoDocumentoVisible } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Badge } from '../../../shared/ui/atoms/Badge';
 import { Button } from '../../../shared/ui/atoms/Button';
@@ -229,7 +230,7 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
                     {pendientes.map((d) => (
                       <li key={d.id}>
                         <button type="button" className="dashboard-pendiente" onClick={() => onAbrirDocumento(d.id)}>
-                          <span className="dashboard-pendiente__codigo">{d.codigo}</span>
+                          <span className="dashboard-pendiente__codigo">{codigoDocumentoVisible(d.codigo)}</span>
                           <span className="dashboard-servicio__cliente">
                             {d.cliente} <span className="dashboard-servicio__proyecto">· {d.proyecto}</span>
                           </span>

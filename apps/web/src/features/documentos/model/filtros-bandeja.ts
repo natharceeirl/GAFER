@@ -1,4 +1,5 @@
 import type { EstadoDocumento } from '@gafer/contracts';
+import { codigoDocumentoVisible } from '@gafer/contracts';
 import type { DocumentoFila, TipoDocumentoApi } from './documento-mapper';
 
 /**
@@ -36,7 +37,7 @@ export function filtrarDocumentos(documentos: readonly DocumentoFila[], filtros:
       (!filtros.clienteId || d.clienteId === filtros.clienteId) &&
       (!filtros.desde || d.fecha >= filtros.desde) &&
       (!filtros.hasta || d.fecha <= filtros.hasta) &&
-      (!texto || normalizar(`${d.codigo} ${d.cliente} ${d.proyecto}`).includes(texto)),
+      (!texto || normalizar(`${codigoDocumentoVisible(d.codigo)} ${d.cliente} ${d.proyecto}`).includes(texto)),
   );
 }
 

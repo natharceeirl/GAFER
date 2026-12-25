@@ -60,6 +60,16 @@ describe('BandejaAprobacionPage', () => {
     expect(screen.getByText('1 en revisión')).toBeInTheDocument();
   });
 
+  it('un documento en revisión aún no tiene número: lo dice en vez de dejar la celda vacía (spec §2)', async () => {
+    simularApiDocumentos(fetchMock, { lista: [resumenApi({ codigo: null, numeroCorrelativo: null }), otro] });
+    montar();
+
+    const fila = await filaDe('Sin número (se asigna al aprobar)');
+    expect(within(fila).getByText('En revisión')).toBeInTheDocument();
+    expect(within(fila).getByRole('button', { name: 'Abrir documento sin número' })).toBeInTheDocument();
+    expect(screen.queryByText(/null/)).not.toBeInTheDocument();
+  });
+
   it('los chips de estado muestran cuántos hay y filtran la tabla', async () => {
     simularApiDocumentos(fetchMock, { lista: [resumenApi(), otro] });
     montar();

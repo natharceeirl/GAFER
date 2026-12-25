@@ -51,8 +51,9 @@ export function GenerarReporteRoedores({ proyectoId, rol, visita = null, incluir
       </Button>
       {generar.isSuccess ? (
         <p className="mapa-aviso" role="status">
-          Reporte {generar.data.codigo} (visita del {fechaCorta(generar.data.fechaVisita)}) creado y enviado a revisión. Su PDF se genera al
-          aprobarlo.
+          {generar.data.codigo
+            ? `Reporte ${generar.data.codigo} (visita del ${fechaCorta(generar.data.fechaVisita)}) creado y enviado a revisión. Su PDF se genera al aprobarlo.`
+            : `Reporte de la visita del ${fechaCorta(generar.data.fechaVisita)} creado y enviado a revisión. Recibirá su número y su PDF al aprobarlo.`}
         </p>
       ) : null}
       {generar.isError ? (

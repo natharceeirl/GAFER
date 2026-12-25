@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { EstadoDocumento } from '@gafer/contracts';
+import { codigoDocumentoVisible } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
 import { EstadoBadge } from '../components/EstadoBadge';
@@ -159,8 +160,12 @@ export function BandejaAprobacionPage({ onAbrirDocumento, filtroInicial = 'TODOS
                     <tr key={d.id} className="bandeja-tabla__fila" onClick={() => onAbrirDocumento?.(d.id)}>
                       <td className="bandeja-tabla__codigo">
                         {/* La fila entera abre el detalle; el botón da el mismo acceso con el teclado (su clic sube a la fila). */}
-                        <button type="button" className="bandeja-tabla__abrir" aria-label={`Abrir ${d.codigo}`}>
-                          {d.codigo}
+                        <button
+                          type="button"
+                          className="bandeja-tabla__abrir"
+                          aria-label={`Abrir ${d.codigo ?? 'documento sin número'}`}
+                        >
+                          {codigoDocumentoVisible(d.codigo)}
                         </button>
                       </td>
                       <td className="bandeja-tabla__tipo">{ETIQUETA_TIPO[d.tipo]}</td>
