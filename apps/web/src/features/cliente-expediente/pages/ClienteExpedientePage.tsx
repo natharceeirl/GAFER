@@ -330,6 +330,7 @@ export function ClienteExpedientePage({
                       <div className="expediente-proyecto__cabecera">
                         <span className="expediente-proyecto__nombre">{p.nombre}</span>
                         <span className="expediente-proyecto__direccion">
+                          {p.dniPersona ? `DNI ${p.dniPersona} · ` : ''}
                           {p.direccion}
                           {p.distrito ? `, ${p.distrito}` : ''}
                           {p.montoPresupuestado != null ? ` · ${p.moneda ? `${p.moneda} ` : ''}${p.montoPresupuestado.toFixed(2)}` : ''}

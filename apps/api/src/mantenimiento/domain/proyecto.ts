@@ -20,6 +20,8 @@ export interface ProyectoProps {
   observaciones?: string | null;
   montoPresupuestado?: number | null;
   moneda?: Moneda | null;
+  /** Spec §7.1: DNI de la persona natural en las sedes del cliente VARIOS. */
+  dniPersona?: string | null;
 }
 
 export class Proyecto {
@@ -37,6 +39,7 @@ export class Proyecto {
   public moneda: Moneda | null;
   private estado: EstadoGeneral;
   public observaciones: string | null;
+  public dniPersona: string | null;
 
   constructor(props: ProyectoProps) {
     if (!/^[A-Z0-9_]{3,50}$/.test(props.nombre)) {
@@ -67,6 +70,7 @@ export class Proyecto {
     this.contactoTelefono = props.contactoTelefono.trim();
     this.estado = props.estado ?? 'ACTIVO';
     this.observaciones = props.observaciones ?? null;
+    this.dniPersona = props.dniPersona ?? null;
     this.montoPresupuestado = montoPresupuestado;
     this.moneda = moneda;
   }
@@ -83,6 +87,7 @@ export class Proyecto {
     observaciones?: string | null;
     montoPresupuestado?: number | null;
     moneda?: Moneda | null;
+    dniPersona?: string | null;
   }): void {
     // Spec §7.2: un nombre nuevo o cambiado cumple la regla del alta; el nombre histórico sin cambios se conserva.
     if (props.nombre !== undefined && props.nombre !== this.nombre && !/^[A-Z0-9_]{4,20}$/.test(props.nombre)) {
@@ -128,6 +133,9 @@ export class Proyecto {
     }
     if (props.observaciones !== undefined) {
       this.observaciones = props.observaciones;
+    }
+    if (props.dniPersona !== undefined) {
+      this.dniPersona = props.dniPersona;
     }
     this.montoPresupuestado = nuevoMonto;
     this.moneda = nuevaMoneda;

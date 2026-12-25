@@ -7,6 +7,7 @@ import {
   ProyectoSchema,
 } from './proyecto';
 import { esperarFallaEn } from './pruebas';
+import { CLIENTE_VARIOS, esClienteVarios } from './cliente';
 
 const registro = {
   clienteId: '11111111-1111-1111-1111-111111111111',
@@ -40,6 +41,22 @@ describe('ProyectoRegistroSchema (Spec §7.2)', () => {
     esperarFallaEn(ProyectoRegistroSchema, { ...registro, clienteId: 'p1' }, 'clienteId');
     esperarFallaEn(ProyectoRegistroSchema, { ...registro, distrito: '' }, 'distrito');
     esperarFallaEn(ProyectoRegistroSchema, { ...registro, contactoTelefono: '12' }, 'contactoTelefono');
+  });
+});
+
+describe('Personas naturales bajo el cliente VARIOS (spec §7.1)', () => {
+  it('la sede admite el DNI de 8 dígitos de la persona natural, opcional en el contrato', () => {
+    expect(ProyectoRegistroSchema.parse({ ...registro, dniPersona: '45891234' }).dniPersona).toBe('45891234');
+    expect(ProyectoRegistroSchema.safeParse({ ...registro, dniPersona: null }).success).toBe(true);
+    esperarFallaEn(ProyectoRegistroSchema, { ...registro, dniPersona: '4589123' }, 'dniPersona');
+    esperarFallaEn(ProyectoActualizacionSchema, { dniPersona: '4589123A' }, 'dniPersona');
+    expect(ProyectoActualizacionSchema.safeParse({ dniPersona: '45891234' }).success).toBe(true);
+  });
+
+  it('el cliente VARIOS tiene el código reservado 12345678910 y el código corto VARIOS', () => {
+    expect(CLIENTE_VARIOS).toEqual({ ruc: '12345678910', codigoCorto: 'VARIOS' });
+    expect(esClienteVarios({ codigoCorto: 'VARIOS' })).toBe(true);
+    expect(esClienteVarios({ codigoCorto: 'KAPPA' })).toBe(false);
   });
 });
 

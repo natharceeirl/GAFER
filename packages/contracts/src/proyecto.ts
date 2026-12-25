@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TelefonoSchema, MonedaSchema, MontoSchema, type Moneda } from './comun';
+import { DniSchema, TelefonoSchema, MonedaSchema, MontoSchema, type Moneda } from './comun';
 import { EstadoActivoInactivoSchema } from './cliente';
 
 export const ProyectoSchema = z.object({
@@ -29,6 +29,7 @@ const ProyectoRegistroBaseSchema = z.object({
   observaciones: z.string().nullish().describe('Observaciones de acceso o seguridad de la sede'),
   montoPresupuestado: MontoSchema.nullish().describe('Monto presupuestado de la sede/proyecto (opcional, GAF-105)'),
   moneda: MonedaSchema.nullish().describe('Moneda del presupuesto (PEN o USD, opcional, GAF-105)'),
+  dniPersona: DniSchema.nullish().describe('DNI de la persona natural; obligatorio solo en las sedes del cliente VARIOS (spec §7.1)'),
 });
 
 interface ReglasMontoProyecto {
@@ -83,6 +84,7 @@ export const ProyectoActualizacionSchema = z
     observaciones: z.string().nullish().describe('Observaciones de acceso o seguridad de la sede'),
     montoPresupuestado: MontoSchema.nullish().describe('Monto presupuestado de la sede/proyecto (opcional, GAF-105)'),
     moneda: MonedaSchema.nullish().describe('Moneda del presupuesto (PEN o USD, opcional, GAF-105)'),
+    dniPersona: DniSchema.nullish().describe('DNI de la persona natural (sedes del cliente VARIOS, spec §7.1)'),
   })
   .superRefine((proyecto, ctx) => {
     if (proyecto.montoPresupuestado != null && proyecto.moneda === null) {

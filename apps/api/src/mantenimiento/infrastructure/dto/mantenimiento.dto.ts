@@ -64,6 +64,7 @@ export class CrearProyectoDto extends createZodDtoDocumentado(ProyectoRegistroSc
   observaciones: 'Requerido pase médico y EPP',
   montoPresupuestado: 15000.5,
   moneda: 'PEN',
+  dniPersona: '45891234',
 }) {}
 
 export class ActualizarProyectoDto extends createZodDtoDocumentado(ProyectoActualizacionSchema, {
@@ -78,6 +79,7 @@ export class ActualizarProyectoDto extends createZodDtoDocumentado(ProyectoActua
   observaciones: 'Acceso por garita 2',
   montoPresupuestado: 18000,
   moneda: 'USD',
+  dniPersona: '45891234',
 }) {}
 
 export class CrearServicioContratadoDto extends createZodDtoDocumentado(ServicioContratadoRegistroSchema, {

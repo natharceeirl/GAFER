@@ -510,6 +510,7 @@ export class MantenimientoController {
       observaciones: string | null;
       montoPresupuestado?: number | null;
       moneda?: Moneda | null;
+      dniPersona?: string | null;
     },
     incluirMontos = true,
   ): ProyectoResponseDto {
@@ -527,6 +528,7 @@ export class MantenimientoController {
       contactoTelefono: p.contactoTelefono,
       estado: p.getEstado(),
       observaciones: p.observaciones,
+      dniPersona: p.dniPersona ?? null,
       ...montos,
     };
   }

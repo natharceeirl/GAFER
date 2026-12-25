@@ -12,6 +12,7 @@ import { createTestApp, TestApp } from '../support/app';
 import { autorizacion } from '../support/auth';
 import { resetDb } from '../support/db';
 import { api, Api, crearEscenario } from '../support/fixtures';
+import { leerMigraciones } from '../../src/database/migrator';
 
 describe('Mantenimiento: brechas de la especificación v6 (E2E)', () => {
   let t: TestApp;
@@ -67,6 +68,69 @@ describe('Mantenimiento: brechas de la especificación v6 (E2E)', () => {
 
       const larga = await http.post('/mantenimiento/servicios-contratados', { ...base, tipoServicio: 'DSS', observaciones: 'x'.repeat(1001) });
       expect(larga.status).toBe(400);
+    });
+  });
+
+  describe('personas naturales bajo el cliente VARIOS (spec §7.1, migración 032)', () => {
+    async function sembrarVarios(): Promise<string> {
+      const migracion = (await leerMigraciones('up')).find((m) => m.nombre.startsWith('032_'));
+      // resetDb vacía los clientes: se reaplica la migración (dos veces, para comprobar que es idempotente).
+      await t.db.query(migracion!.sql);
+      await t.db.query(migracion!.sql);
+      const { rows } = await t.db.query(`SELECT id FROM clientes WHERE codigo_corto = 'VARIOS'`);
+      expect(rows).toHaveLength(1);
+      return rows[0].id;
+    }
+
+    const sede = (clienteId: string, extra: Record<string, unknown> = {}) => ({
+      clienteId,
+      nombre: 'JUAN_PEREZ',
+      direccionSede: 'Calle Las Flores 123',
+      distrito: 'Mollendo',
+      provincia: 'Islay',
+      departamento: 'Arequipa',
+      contactoNombre: 'Juan Pérez',
+      contactoCargo: 'Titular',
+      contactoTelefono: '958123456',
+      ...extra,
+    });
+
+    it('el cliente VARIOS existe con el código reservado y sus sedes exigen el DNI de la persona natural', async () => {
+      const variosId = await sembrarVarios();
+      const ficha = await http.get(`/mantenimiento/clientes/${variosId}`);
+      expect(ficha.body).toMatchObject({ ruc: '12345678910', codigoCorto: 'VARIOS', estado: 'ACTIVO' });
+
+      expect((await http.post('/mantenimiento/proyectos', sede(variosId))).status).toBe(400);
+      const alta = await http.post('/mantenimiento/proyectos', sede(variosId, { dniPersona: '45891234' }));
+      expect(alta.status).toBe(201);
+      expect(alta.body.dniPersona).toBe('45891234');
+      expect((await http.get(`/mantenimiento/proyectos/${alta.body.id}`)).body.dniPersona).toBe('45891234');
+
+      // El mismo DNI no se repite dentro de VARIOS.
+      expect((await http.post('/mantenimiento/proyectos', sede(variosId, { nombre: 'JUAN_PEREZ_2', dniPersona: '45891234' }))).status).toBe(409);
+      // Al editar no se puede dejar sin DNI.
+      expect((await http.patch(`/mantenimiento/proyectos/${alta.body.id}`, { dniPersona: null })).status).toBe(400);
+      expect((await http.patch(`/mantenimiento/proyectos/${alta.body.id}`, { dniPersona: '41234567' })).body.dniPersona).toBe('41234567');
+    });
+
+    it('las sedes de los demás clientes no llevan DNI y el RUC reservado no se puede usar en otro cliente', async () => {
+      await sembrarVarios();
+      const esc = await crearEscenario(http);
+      expect((await http.post('/mantenimiento/proyectos', sede(esc.clienteId, { dniPersona: '45891234' }))).status).toBe(400);
+      expect((await http.patch(`/mantenimiento/proyectos/${esc.proyectoId}`, { dniPersona: '45891234' })).status).toBe(400);
+
+      const otro = await http.post('/mantenimiento/clientes', {
+        razonSocial: 'Persona Natural',
+        ruc: '12345678910',
+        codigoCorto: 'PNAT',
+        direccionFiscal: 'Calle 1',
+        giroNegocio: 'Hogar',
+        contactoNombre: 'Ana',
+        contactoCargo: 'Titular',
+        contactoTelefono: '958123456',
+        contactoCorreo: 'ana@example.com',
+      });
+      expect(otro.status).toBe(409);
     });
   });
 

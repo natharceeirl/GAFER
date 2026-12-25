@@ -71,6 +71,17 @@ describe('proyecto-mapper', () => {
     expect(actualizacionDeProyecto({ ...historica, nombre: 'PLANTA_NUEVA' }).nombre).toBe('PLANTA_NUEVA');
   });
 
+  it('spec §7.1: lleva el DNI de la persona natural (sedes de VARIOS) ida y vuelta, y no lo manda vacío', () => {
+    const sede = proyectoDeApi({ ...detalle, dniPersona: '45891234' }, []);
+    expect(sede.dniPersona).toBe('45891234');
+    const formulario = datosDeProyecto(sede);
+    expect(formulario.dniPersona).toBe('45891234');
+    expect(registroDeProyecto(CLIENTE, { ...formulario, dniPersona: ' 41234567 ' }).dniPersona).toBe('41234567');
+    expect(actualizacionDeProyecto({ ...formulario, dniPersona: '41234567' }).dniPersona).toBe('41234567');
+    expect(registroDeProyecto(CLIENTE, { ...formulario, dniPersona: '' })).not.toHaveProperty('dniPersona');
+    expect(actualizacionDeProyecto({ ...formulario, dniPersona: '' })).not.toHaveProperty('dniPersona');
+  });
+
   it('registroDeProyecto arma el cuerpo del alta con textos recortados y cumple el esquema', () => {
     const cuerpo = registroDeProyecto(CLIENTE, datos);
     expect(cuerpo).toEqual({

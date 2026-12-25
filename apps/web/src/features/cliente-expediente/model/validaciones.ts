@@ -1,4 +1,5 @@
 import {
+  CLIENTE_VARIOS,
   ClienteActualizacionSchema,
   ClienteRegistroSchema,
   ProyectoActualizacionSchema,
@@ -16,7 +17,7 @@ import { actualizacionDeServicio, campoDeRutaServicio } from './servicio-mapper'
 export type Errores<K extends string> = Partial<Record<K, string>>;
 
 /** Código reservado para personas naturales, que se registran bajo el cliente VARIOS (§7.1). */
-export const RUC_VARIOS = '12345678910';
+export const RUC_VARIOS = CLIENTE_VARIOS.ruc;
 
 const OBLIGATORIO = 'Campo obligatorio.';
 
@@ -99,6 +100,8 @@ export interface DatosProyecto {
   moneda?: string;
   /** En edición: el nombre guardado. Si no cambia, no se envía ni se valida (sedes históricas de otro largo). */
   nombreOriginal?: string;
+  /** Spec §7.1: DNI de la persona natural; obligatorio solo en las sedes del cliente VARIOS. */
+  dniPersona?: string;
 }
 
 /** Id de cliente de relleno: el esquema de alta lo exige, pero el cliente ya está elegido y no se valida aquí. */
@@ -115,7 +118,7 @@ const MENSAJE_MONEDA = 'Seleccione una moneda válida (PEN o USD).';
 export function validarProyecto(
   d: DatosProyecto,
   nombresDelCliente: string[],
-  { edicion = false }: { edicion?: boolean } = {},
+  { edicion = false, personaNatural = false }: { edicion?: boolean; personaNatural?: boolean } = {},
 ): Errores<keyof DatosProyecto> {
   const e: Errores<keyof DatosProyecto> = {};
   const resultado = edicion
@@ -137,6 +140,10 @@ export function validarProyecto(
   }
 
   if (!e.nombre && nombresDelCliente.includes(d.nombre.trim())) e.nombre = 'Este cliente ya tiene una sede con ese nombre.';
+
+  if (personaNatural && !e.dniPersona && !/^\d{8}$/.test((d.dniPersona ?? '').trim())) {
+    e.dniPersona = vacio(d.dniPersona ?? '') ? OBLIGATORIO : 'El DNI tiene 8 dígitos, sin letras ni espacios';
+  }
 
   return e;
 }

@@ -64,6 +64,8 @@ export interface ProyectosTable {
   observaciones: string | null;
   monto_presupuestado: ColumnType<number | null, string | number | null, string | number | null>;
   moneda: ColumnType<Moneda | null, Moneda | null, Moneda | null>;
+  /** Spec §7.1 (migración 032): DNI de la persona natural en las sedes del cliente VARIOS. */
+  dni_persona: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }

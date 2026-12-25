@@ -42,7 +42,7 @@ const documentados: [string, Parameters<typeof metadatosOpenApi>[0], { obligator
     CrearProyectoDto,
     {
       obligatorios: ['clienteId', 'nombre', 'direccionSede', 'distrito', 'provincia', 'departamento', 'contactoNombre', 'contactoCargo', 'contactoTelefono'],
-      opcionales: ['observaciones', 'montoPresupuestado', 'moneda'],
+      opcionales: ['observaciones', 'montoPresupuestado', 'moneda', 'dniPersona'],
     },
   ],
   [

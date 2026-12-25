@@ -96,6 +96,9 @@ export class ProyectoResponseDto {
   @ApiProperty({ example: 'Requerido pase médico y EPP', nullable: true })
   observaciones!: string | null;
 
+  @ApiProperty({ example: '45891234', nullable: true, required: false, description: 'DNI de la persona natural (sedes del cliente VARIOS, spec §7.1)' })
+  dniPersona?: string | null;
+
   @ApiProperty({ example: 15000.5, nullable: true, required: false })
   montoPresupuestado?: number | null;
 

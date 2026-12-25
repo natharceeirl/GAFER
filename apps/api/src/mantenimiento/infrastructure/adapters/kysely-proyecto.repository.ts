@@ -27,6 +27,7 @@ export class KyselyProyectoRepository implements ProyectoRepository {
         observaciones: proyecto.observaciones,
         monto_presupuestado: proyecto.montoPresupuestado,
         moneda: proyecto.moneda,
+        dni_persona: proyecto.dniPersona,
       })
       .onConflict((oc) =>
         oc.column('id').doUpdateSet({
@@ -42,6 +43,7 @@ export class KyselyProyectoRepository implements ProyectoRepository {
           observaciones: proyecto.observaciones,
           monto_presupuestado: proyecto.montoPresupuestado,
           moneda: proyecto.moneda,
+          dni_persona: proyecto.dniPersona,
         }),
       )
       .execute();
@@ -95,6 +97,7 @@ export class KyselyProyectoRepository implements ProyectoRepository {
       observaciones: row.observaciones,
       montoPresupuestado: row.monto_presupuestado !== null && row.monto_presupuestado !== undefined ? Number(row.monto_presupuestado) : null,
       moneda: (row.moneda as Moneda | null) ?? null,
+      dniPersona: row.dni_persona ?? null,
     });
   }
 }

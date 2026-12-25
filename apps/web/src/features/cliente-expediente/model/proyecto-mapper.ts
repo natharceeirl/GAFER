@@ -27,6 +27,8 @@ export interface ProyectoExpediente {
   servicios: ServicioContratado[];
   montoPresupuestado?: number | null;
   moneda?: Moneda | null;
+  /** Spec §7.1: DNI de la persona natural (sedes del cliente VARIOS). */
+  dniPersona?: string | null;
 }
 
 export function proyectoDeApi(api: ProyectoDetalle, servicios: ServicioContratado[]): ProyectoExpediente {
@@ -44,6 +46,7 @@ export function proyectoDeApi(api: ProyectoDetalle, servicios: ServicioContratad
     observaciones: api.observaciones ?? '',
     estado: api.estado,
     servicios,
+    ...(api.dniPersona ? { dniPersona: api.dniPersona } : {}),
     ...(api.montoPresupuestado !== undefined ? { montoPresupuestado: api.montoPresupuestado } : {}),
     ...(api.moneda !== undefined ? { moneda: api.moneda } : {}),
   };
@@ -63,6 +66,7 @@ export function datosDeProyecto(p: ProyectoExpediente): DatosProyecto {
     montoPresupuestado: p.montoPresupuestado !== null && p.montoPresupuestado !== undefined ? String(p.montoPresupuestado) : '',
     moneda: p.moneda ?? 'PEN',
     nombreOriginal: p.nombre,
+    ...(p.dniPersona ? { dniPersona: p.dniPersona } : {}),
   };
 }
 
@@ -84,6 +88,8 @@ function ficha(d: DatosProyecto) {
     observaciones: d.observaciones.trim() === '' ? null : d.observaciones.trim(),
     montoPresupuestado: monto,
     moneda: monto !== null ? ((d.moneda as 'PEN' | 'USD') || 'PEN') : null,
+    // Spec §7.1: solo las sedes de VARIOS llevan DNI; vacío no se manda.
+    ...(d.dniPersona?.trim() ? { dniPersona: d.dniPersona.trim() } : {}),
   };
 }
 
@@ -119,6 +125,7 @@ export function campoDeRutaProyecto(ruta: string): keyof DatosProyecto | null {
     montoPresupuestado: 'montoPresupuestado',
     monto_presupuestado: 'montoPresupuestado',
     moneda: 'moneda',
+    dniPersona: 'dniPersona',
   };
   return campos[ruta] ?? null;
 }

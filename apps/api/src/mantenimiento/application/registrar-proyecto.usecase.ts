@@ -8,6 +8,7 @@ import {
 import { Proyecto, ProyectoProps } from '../domain/proyecto';
 import { PROYECTO_REPOSITORY, ProyectoRepository } from '../domain/ports/proyecto.repository';
 import { CLIENTE_REPOSITORY, ClienteRepository } from '../domain/ports/cliente.repository';
+import { exigirDniSegunCliente } from '../domain/persona-natural';
 
 export type RegistrarProyectoCommand = ProyectoProps;
 
@@ -29,6 +30,8 @@ export class RegistrarProyectoUseCase {
     if (cliente.getEstado() !== 'ACTIVO') {
       throw new BadRequestException('No se pueden crear proyectos para un cliente inactivo');
     }
+
+    exigirDniSegunCliente(cliente, command.dniPersona);
 
     const existingNombre = await this.proyectoRepository.buscarPorClienteYNombre(
       command.clienteId,
