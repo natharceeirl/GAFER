@@ -183,7 +183,7 @@ En los mismos estados (**Cerrado**, **En revisión** u **Observado**), el Admini
 3. En **Fotografías del PDF**, quitar o agregar fotos (hasta 20; el PDF las imprime 4 por hoja) y ordenarlas con **Subir** y **Bajar**. **Volver al orden de captura** deshace la elección.
 4. Pulsar **Guardar selección**. Para desistir, pulsar **Cancelar**.
 
-Si no se elige nada, el PDF lleva todos los anexos disponibles y las primeras 20 fotos por orden de captura. El panel fotográfico del PDF indica de dónde salen las fotos, y el índice de anexos marca como **No incluido** lo que se quitó. Cada foto lleva fecha, hora, el nombre de la empresa del cliente y el logo de GAFER; el encabezado de cada hoja lleva el nombre y el CIP del Director Técnico.
+Si no se elige nada, el PDF lleva todos los anexos disponibles y las primeras 20 fotos por orden de captura. El panel fotográfico del PDF indica de dónde salen las fotos, y el índice de anexos marca como **No incluido** lo que se quitó. Cada foto lleva su número, fecha, hora y el logo de GAFER; el encabezado de cada hoja lleva el nombre y el CIP del Director Técnico.
 
 Cada cambio queda en la auditoría (quién, cuándo, lo anterior y lo nuevo) y se lista en **Cambios registrados**. Si otra persona guardó mientras usted elegía, aparece un aviso y hay que recargar el documento. Un informe **Aprobado** o **Enviado** solo se cambia después de reabrirlo.
 

@@ -493,25 +493,17 @@ function panelFotografico(doc: Doc, d: DatosInformePdf, logo: LogoAbierto | null
       doc.moveDown(0.3);
       fotosPendientes(doc, d.fotosPendientes ?? 0);
     }
-    hojaDeFotos(doc, fotos.slice(inicio, inicio + FOTOS_POR_HOJA), inicio, d.cliente.razonSocial, logo);
+    hojaDeFotos(doc, fotos.slice(inicio, inicio + FOTOS_POR_HOJA), inicio, logo);
   }
   // Lo que sigue (firmas) arranca en hoja nueva: el panel ocupa sus hojas completas.
   doc.addPage();
 }
 
-/** Alto del rótulo de cada foto: número, fecha y hora, empresa del cliente y logo de GAFER (Spec §6.1). */
-const ALTO_ROTULO_FOTO = 28;
-
-/** Recorta `texto` con "…" para que entre en `ancho` con la fuente actual. */
-function recortar(doc: Doc, texto: string, ancho: number): string {
-  if (doc.widthOfString(texto) <= ancho) return texto;
-  let corto = texto;
-  while (corto.length > 1 && doc.widthOfString(`${corto}…`) > ancho) corto = corto.slice(0, -1);
-  return `${corto.trimEnd()}…`;
-}
+/** Alto del rótulo de cada foto: logo de GAFER (la empresa, Spec §6.1), número, fecha y hora. */
+const ALTO_ROTULO_FOTO = 24;
 
 /** Cuadrícula de 2 × 2 en el espacio libre de la hoja. */
-function hojaDeFotos(doc: Doc, fotos: FotoPdf[], desplazamiento: number, empresa: string, logo: LogoAbierto | null): void {
+function hojaDeFotos(doc: Doc, fotos: FotoPdf[], desplazamiento: number, logo: LogoAbierto | null): void {
   const separacion = 12;
   const y0 = doc.y + 4;
   const celdaAncho = (ANCHO_UTIL - separacion) / 2;
@@ -530,12 +522,11 @@ function hojaDeFotos(doc: Doc, fotos: FotoPdf[], desplazamiento: number, empresa
     const anchoLogo = dibujarLogo(doc, logo, x + 5, yRotulo + 5, ALTO_ROTULO_FOTO - 10, 40);
     const xTexto = x + 6 + (anchoLogo > 0 ? anchoLogo + 5 : 0);
     const anchoTexto = x + celdaAncho - 6 - xTexto;
+    const yTexto = yRotulo + ALTO_ROTULO_FOTO / 2 - 4;
     doc.font('Helvetica-Bold').fontSize(8).fillColor(COLOR_TEXTO);
-    doc.text(`Foto ${desplazamiento + i + 1}`, xTexto, yRotulo + 5, { width: anchoTexto / 2, lineBreak: false });
+    doc.text(`Foto ${desplazamiento + i + 1}`, xTexto, yTexto, { width: anchoTexto / 2, lineBreak: false });
     doc.font('Helvetica').fontSize(8).fillColor(COLOR_SUAVE);
-    doc.text(`${fechaCorta(foto.fecha)} ${foto.hora}`, xTexto + anchoTexto / 2, yRotulo + 5, { width: anchoTexto / 2, align: 'right', lineBreak: false });
-    doc.font('Helvetica').fontSize(7.5).fillColor(COLOR_TEXTO);
-    doc.text(recortar(doc, empresa, anchoTexto), xTexto, yRotulo + 16, { width: anchoTexto, lineBreak: false });
+    doc.text(`${fechaCorta(foto.fecha)} ${foto.hora}`, xTexto + anchoTexto / 2, yTexto, { width: anchoTexto / 2, align: 'right', lineBreak: false });
   });
   doc.x = MARGEN;
 }

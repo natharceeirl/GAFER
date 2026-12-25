@@ -548,12 +548,13 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     expect(sinDirector[0]).toContain('Director Técnico: No configurado · CIP No configurado');
   });
 
-  it('Spec §6.1: cada foto lleva fecha, hora, la empresa del cliente y el logo de GAFER', async () => {
+  it('Spec §6.1: cada foto lleva fecha, hora y el logo de GAFER (la empresa es GAFER), sin datos del cliente', async () => {
     const fotos = Array.from({ length: 2 }, (_, i) => ({ imagen: png1x1(), fecha: '2026-11-24', hora: `0${i + 1}:30` }));
     const conLogo = new PdfkitInformeRenderer();
     const pdf = await conLogo.renderizar(datosBase({ fotos }));
     const panel = (await hojas(pdf)).find((h) => h.includes('9. Panel fotográfico')) ?? '';
-    expect(panel).toMatch(/Foto 1 24\/11\/2026 01:30 Cliente Prueba 001 S\.A\..*Foto 2 24\/11\/2026 02:30 Cliente Prueba 001 S\.A\./);
+    expect(panel).toMatch(/Foto 1 24\/11\/2026 01:30 .*Foto 2 24\/11\/2026 02:30/);
+    expect(panel).not.toContain('Cliente Prueba 001 S.A.');
     const hojaPanel = (await hojas(pdf)).findIndex((h) => h.includes('9. Panel fotográfico'));
     const imagenes = (await imagenesPorHoja(pdf))[hojaPanel];
     // Membrete + por cada foto, la foto y el logo de su rótulo.
