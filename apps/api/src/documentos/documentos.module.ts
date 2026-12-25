@@ -25,6 +25,8 @@ import { INSPECCION_ORIGEN } from './domain/ports/inspeccion-origen.port';
 import { KyselyInspeccionOrigen } from './infrastructure/adapters/kysely-inspeccion-origen';
 import { ConsultarObservacionesInspeccionUseCase } from './application/consultar-observaciones-inspeccion.usecase';
 import { ReabrirDocumentoUseCase } from './application/reabrir-documento.usecase';
+import { MOTIVOS_MODIFICACION } from './domain/ports/motivos-modificacion.port';
+import { KyselyMotivosModificacion } from './infrastructure/adapters/kysely-motivos-modificacion';
 import { ObtenerPdfVersionDocumentoUseCase } from './application/obtener-pdf-version-documento.usecase';
 import { CrearReporteRoedoresUseCase } from './application/crear-reporte-roedores.usecase';
 import { REPORTE_ROEDORES_ORIGEN, REPORTE_ROEDORES_REPOSITORY } from './domain/ports/reporte-roedores.port';
@@ -45,11 +47,15 @@ import { BASE_CONTENIDO_INFORME, CORRECCION_CONTENIDO_REPOSITORY } from './domai
 import { KyselyCorreccionContenido } from './infrastructure/adapters/kysely-correccion-contenido';
 import { CorreccionContenidoController } from './infrastructure/correccion-contenido.controller';
 import { CorregirContenidoInformeUseCase, LeerEdicionContenidoUseCase } from './application/corregir-contenido-informe.usecase';
+import { ANEXOS_INFORME, SELECCION_PDF_REPOSITORY } from './domain/ports/seleccion-pdf.port';
+import { KyselySeleccionPdf } from './infrastructure/adapters/kysely-seleccion-pdf';
+import { SeleccionPdfController } from './infrastructure/seleccion-pdf.controller';
+import { LeerSeleccionPdfUseCase, SeleccionarPdfInformeUseCase } from './application/seleccionar-pdf-informe.usecase';
 
 @Module({
   // GAF-63: el Reporte de Inspección de Roedores toma los datos del mapa murino.
   imports: [MapaMurinoModule],
-  controllers: [DocumentosController, ReportesRoedoresController, CertificadosController, ContenidoInformeController, CorreccionContenidoController],
+  controllers: [DocumentosController, ReportesRoedoresController, CertificadosController, ContenidoInformeController, CorreccionContenidoController, SeleccionPdfController],
   providers: [
     CrearDocumentoUseCase,
     // Spec §2: asigna el número correlativo al aprobar (en la transacción de la aprobación).
@@ -62,6 +68,8 @@ import { CorregirContenidoInformeUseCase, LeerEdicionContenidoUseCase } from './
     EmitirInformeInspeccionUseCase,
     ConsultarObservacionesInspeccionUseCase,
     ReabrirDocumentoUseCase,
+    // Spec §7.7: la reapertura elige un motivo del catálogo "Motivos de modificación".
+    { provide: MOTIVOS_MODIFICACION, useClass: KyselyMotivosModificacion },
     ObtenerPdfVersionDocumentoUseCase,
     CrearReporteRoedoresUseCase,
     { provide: REPORTE_ROEDORES_ORIGEN, useClass: MapaMurinoReporteRoedoresOrigen },
@@ -82,6 +90,11 @@ import { CorregirContenidoInformeUseCase, LeerEdicionContenidoUseCase } from './
     { provide: CORRECCION_CONTENIDO_REPOSITORY, useClass: KyselyCorreccionContenido },
     LeerEdicionContenidoUseCase,
     CorregirContenidoInformeUseCase,
+    // Spec §4, §6.1, §9: el Administrador o el Supervisor elige los anexos y las fotografías del PDF antes de aprobar.
+    { provide: ANEXOS_INFORME, useExisting: DOCUMENTO_PDF_DATOS },
+    { provide: SELECCION_PDF_REPOSITORY, useClass: KyselySeleccionPdf },
+    LeerSeleccionPdfUseCase,
+    SeleccionarPdfInformeUseCase,
     { provide: ALMACEN_PDF, useClass: AlmacenPdfS3 },
     { provide: LECTOR_ANEXOS, useClass: LectorAnexosS3 },
     { provide: COLA_PDF, useClass: ColaPdfBullmq },

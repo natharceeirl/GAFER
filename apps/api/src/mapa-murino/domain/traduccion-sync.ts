@@ -268,6 +268,8 @@ function inspeccionDe(p: PayloadEstacionSync): Record<string, unknown> {
     vencimiento: p.vencimiento,
     huboConsumo: p.huboConsumo,
     estadoFisico: p.estadoFisico,
+    // §5.1: la causa (agua, polvo, calor...) solo acompaña a una estación en malas condiciones.
+    causaEstadoFisico: p.estadoFisico === 'MALAS_CONDICIONES' ? p.causaEstadoFisico?.trim() || undefined : undefined,
     // Una nota en blanco no es una observación: no se guarda.
     observaciones: p.observaciones?.trim() || undefined,
     // GAF-102: el estado de la planilla decide el estado en la leyenda; las apps anteriores no lo envían.

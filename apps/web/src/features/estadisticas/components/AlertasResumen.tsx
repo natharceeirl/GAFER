@@ -16,6 +16,7 @@ const DESTINO: Record<EnlaceAlerta['tipo'], string> = {
   mapa: 'Ver mapa →',
   cliente: 'Ver cliente →',
   inventario: 'Ver inventario →',
+  equipos: 'Ver equipos →',
 };
 
 /**

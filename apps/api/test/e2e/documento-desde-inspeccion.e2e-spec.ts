@@ -326,7 +326,7 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
           {
             producto: esc.insumoOriginal.nombreComercial,
             registroDigesa: esc.insumoOriginal.registroDigesa,
-            claves: { FICHA_TECNICA: 'insumos/fichas/cipermetrina-25.pdf', HOJA_MSDS: 'insumos/msds/cipermetrina-25.pdf', RESOLUCION: null },
+            claves: { FICHA_TECNICA: 'insumos/fichas/cipermetrina-25.pdf', HOJA_MSDS: 'insumos/msds/cipermetrina-25.pdf', RESOLUCION: 'insumos/resolucion/cipermetrina-25.pdf' },
           },
           {
             producto: 'Producto Anexos Demo',
@@ -353,7 +353,7 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
         {
           producto: 'Nombre al cierre',
           registroDigesa: 'RD-AL-CIERRE',
-          claves: { FICHA_TECNICA: 'insumos/fichas/cipermetrina-25.pdf', HOJA_MSDS: 'insumos/msds/cipermetrina-25.pdf', RESOLUCION: null },
+          claves: { FICHA_TECNICA: 'insumos/fichas/cipermetrina-25.pdf', HOJA_MSDS: 'insumos/msds/cipermetrina-25.pdf', RESOLUCION: 'insumos/resolucion/cipermetrina-25.pdf' },
         },
       ]);
     });

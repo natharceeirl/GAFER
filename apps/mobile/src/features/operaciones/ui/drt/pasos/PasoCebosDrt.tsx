@@ -1,7 +1,7 @@
 import React from 'react';
 import { Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { TipoCeboDrt, TipoCeboDrtSchema } from '@gafer/contracts';
-import { enteroOVacio, LABELS_CEBO, pasosDrtStyles as styles, textoNumero } from './constantes';
+import type { TipoCeboDrt } from '@gafer/contracts';
+import { enteroOVacio, pasosDrtStyles as styles, textoNumero, useOpcionesCebo } from './constantes';
 
 export interface PasoCebosDrtProps {
   tipoCebo: TipoCeboDrt | undefined;
@@ -37,7 +37,7 @@ export const PasoCebosDrt: React.FC<PasoCebosDrtProps> = ({
   <View style={styles.pasoCuerpo}>
     <Text style={styles.campoEtiqueta}>Formulación de cebo</Text>
     <View style={[styles.chipsContenedor, errorDe('tipoCebo') ? styles.grupoConError : null]}>
-      {TipoCeboDrtSchema.options.map((tc) => {
+      {useOpcionesCebo().map(({ valor: tc, etiqueta }) => {
         const seleccionado = tipoCebo === tc;
         return (
           <TouchableOpacity
@@ -50,7 +50,7 @@ export const PasoCebosDrt: React.FC<PasoCebosDrtProps> = ({
             onPress={() => onCambiarTipoCebo(tc)}
           >
             <Text style={[styles.chipTexto, seleccionado && styles.chipTextoActivo]}>
-              {LABELS_CEBO[tc]}
+              {etiqueta}
             </Text>
           </TouchableOpacity>
         );

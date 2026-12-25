@@ -63,6 +63,15 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['GET /api/mantenimiento/catalogos-texto/:id', 'AST'],
   ['PUT /api/mantenimiento/catalogos-texto/:id', 'AS'],
   ['POST /api/mantenimiento/catalogos-texto/:id/items', 'AS'],
+  // Formulario de campo configurable (§4, §7.7, §13): vínculos y etiquetas como los catálogos de texto; los campos de
+  // cada bloque los define solo el Administrador (§4) y el técnico los descarga.
+  ['PUT /api/mantenimiento/catalogos-texto/:id/vinculos', 'AS'],
+  ['GET /api/mantenimiento/etiquetas-catalogo', 'AST'],
+  ['PUT /api/mantenimiento/etiquetas-catalogo/:id', 'AS'],
+  ['GET /api/mantenimiento/campos-personalizados', 'AST'],
+  ['POST /api/mantenimiento/campos-personalizados', 'A'],
+  ['PATCH /api/mantenimiento/campos-personalizados/:id', 'A'],
+  ['GET /api/mantenimiento/configuracion-formulario', 'AST'],
   ['GET /api/mantenimiento/configuracion', 'AS'],
   ['PATCH /api/mantenimiento/configuracion', 'A'],
   ['GET /api/mantenimiento/auditoria', 'A'],
@@ -92,6 +101,9 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // Spec §4: el Administrador o el Supervisor corrige el contenido del informe antes de aprobarlo.
   ['GET /api/documentos/:id/contenido/edicion', 'AS'],
   ['PUT /api/documentos/:id/contenido', 'AS'],
+  // Spec §4, §6.1, §9: el Administrador o el Supervisor elige los anexos y las fotografías del PDF antes de aprobar.
+  ['GET /api/documentos/:id/seleccion-pdf', 'AS'],
+  ['PUT /api/documentos/:id/seleccion-pdf', 'AS'],
   ['GET /api/documentos/:id/evidencias/:evidenciaId/archivo', 'AS'],
   ['POST /api/documentos', 'AS'],
   ['POST /api/documentos/:id/transicion', 'AS'],
@@ -128,6 +140,11 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // Servicios por tipo y consumo mensual de insumos del panel de control (solo lectura).
   ['GET /api/estadisticas/servicios-por-tipo', 'AS'],
   ['GET /api/estadisticas/consumo-insumos', 'AS'],
+  // Spec §10.1: clientes sin servicio en 90+ días por tipo de servicio (solo lectura).
+  ['GET /api/estadisticas/clientes/sin-servicio', 'AS'],
+  // Spec §1 y §3: expediente acumulativo del cliente, historial completo y carpeta de PDF (solo lectura).
+  ['GET /api/estadisticas/clientes/:id/historial', 'AS'],
+  ['GET /api/estadisticas/clientes/:id/carpeta', 'AS'],
   // Inventario (Fase 5, decisión C5): entradas y umbrales solo el Administrador; Supervisor consulta y recibe alertas.
   // El descuento por consumo no tiene ruta: ocurre al cerrar cada inspección (GAF-78).
   ['GET /api/inventario/stock', 'AS'],
@@ -222,7 +239,7 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
     expect(ordenar(actual)).toEqual(ordenar(MATRIZ_ESPERADA));
   });
 
-  it('el Técnico no escribe en Mantenimiento y el Supervisor solo escribe en catálogos de texto', () => {
+  it('el Técnico no escribe en Mantenimiento y el Supervisor solo escribe en catálogos de texto y etiquetas', () => {
     const escrituras = rutas.filter(
       (r) =>
         r.ruta.startsWith('/api/mantenimiento/') &&
@@ -245,7 +262,7 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
         supervisor: ruta.roles.includes('SUPERVISOR'),
       }).toEqual({
         ruta: `${ruta.metodo} ${ruta.ruta}`,
-        supervisor: ruta.ruta.includes('/catalogos-texto/'),
+        supervisor: ruta.ruta.includes('/catalogos-texto/') || ruta.ruta.includes('/etiquetas-catalogo/'),
       });
     }
   });

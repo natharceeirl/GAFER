@@ -5,7 +5,8 @@ import { repartirError, type ErroresDeServidor } from '../../cliente-expediente/
  * Traducción entre el API de insumos (`/mantenimiento/insumos`) y el formulario.
  *  - El proveedor nulo se muestra como texto vacío y, vacío, se manda como nulo (para poder quitarlo).
  *  - El estado no viaja en el alta ni en la edición: tiene sus propias rutas (`activar` / `desactivar`).
- *  - La resolución del insumo (`resolucionKey`) no se edita desde esta pantalla: no se manda.
+ *  - La autorización DIGESA (`resolucionKey`, resolución directoral en PDF) es obligatoria en el alta (spec §7.4). Un
+ *    insumo antiguo sin ella se sigue editando: vacía, la edición no la manda.
  *  - Ficha técnica: todo opcional. Un texto vacío viaja como nulo (borra el dato); las presentaciones comerciales
  *    se escriben separadas por comas; una fila de ingrediente activo totalmente vacía se descarta.
  */
@@ -63,6 +64,8 @@ export interface DatosInsumo extends DatosFichaTecnica {
   fichaTecnicaKey: string;
   /** Clave de la hoja MSDS en el almacenamiento; vacía mientras no se haya subido el PDF. */
   hojaMsdsKey: string;
+  /** Clave del PDF de la autorización DIGESA (resolución directoral); vacía si aún no se subió. */
+  resolucionKey: string;
 }
 
 export function datosDeInsumo(i: Insumo): DatosInsumo {
@@ -77,6 +80,7 @@ export function datosDeInsumo(i: Insumo): DatosInsumo {
     proveedor: i.proveedor ?? '',
     fichaTecnicaKey: i.fichaTecnicaKey,
     hojaMsdsKey: i.hojaMsdsKey,
+    resolucionKey: i.resolucionKey ?? '',
     ...fichaDeInsumo(i),
   };
 }
@@ -125,6 +129,7 @@ function ficha(d: DatosInsumo): InsumoRegistro {
     dosisEstandar: d.dosisEstandar.trim(),
     fichaTecnicaKey: d.fichaTecnicaKey,
     hojaMsdsKey: d.hojaMsdsKey,
+    resolucionKey: d.resolucionKey,
     proveedor: proveedor === '' ? null : proveedor,
     ...fichaDelCuerpo(d),
   };
@@ -135,9 +140,10 @@ export function registroDeInsumo(d: DatosInsumo): InsumoRegistro {
   return ficha(d);
 }
 
-/** Cuerpo de `PATCH /mantenimiento/insumos/:id`. */
+/** Cuerpo de `PATCH /mantenimiento/insumos/:id`; sin resolución adjunta no se manda (insumo antiguo). */
 export function actualizacionDeInsumo(d: DatosInsumo): InsumoActualizacion {
-  return ficha(d);
+  const { resolucionKey, ...resto } = ficha(d);
+  return resolucionKey === '' ? resto : { ...resto, resolucionKey };
 }
 
 /** Campo del formulario al que corresponde una ruta del cuerpo del API. */
@@ -153,6 +159,7 @@ export function campoDeRutaInsumo(ruta: string): keyof DatosInsumo | null {
     'proveedor',
     'fichaTecnicaKey',
     'hojaMsdsKey',
+    'resolucionKey',
     ...TEXTOS_FICHA,
     'fechaVencimientoRegistro',
     'categoriaToxicologica',

@@ -4,7 +4,7 @@
  * certificado y cumplimiento) y control de actividades por técnico, ambos por período y solo de lectura.
  */
 import { randomUUID } from 'crypto';
-import { ControlActividadesResponseSchema, ResumenClientesResponseSchema } from '@gafer/contracts';
+import { ClientesSinServicioResponseSchema, ControlActividadesResponseSchema, ResumenClientesResponseSchema } from '@gafer/contracts';
 import { createTestApp, TestApp } from '../support/app';
 import { autorizacion, autorizacionDePersonal } from '../support/auth';
 import { resetDb } from '../support/db';
@@ -46,14 +46,53 @@ describe('GAF-71: resumen de clientes y control de actividades (PostgreSQL E2E)'
 
   async function inspeccion(
     esc: Escenario,
-    datos: { fecha: string; estado: string; visitaId?: string; tecnicos?: Array<{ id: string; nombre: string }> },
+    datos: {
+      fecha: string;
+      estado: string;
+      visitaId?: string;
+      tecnicos?: Array<{ id: string; nombre: string }>;
+      servicioId?: string;
+      insumos?: Array<Record<string, unknown>>;
+    },
   ): Promise<void> {
     correlativo += 1;
     await t.db.query(
-      `INSERT INTO inspecciones (servicio_id, visita_id, codigo_inspeccion, estado, fecha_ejecucion, tecnicos_participantes)
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
-      [esc.servicioId, datos.visitaId ?? null, `INS-GAF71-${correlativo}`, datos.estado, datos.fecha, JSON.stringify(datos.tecnicos ?? [])],
+      `INSERT INTO inspecciones (servicio_id, visita_id, codigo_inspeccion, estado, fecha_ejecucion, tecnicos_participantes, snapshot_catalogos)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)`,
+      [
+        datos.servicioId ?? esc.servicioId,
+        datos.visitaId ?? null,
+        `INS-GAF71-${correlativo}`,
+        datos.estado,
+        datos.fecha,
+        JSON.stringify(datos.tecnicos ?? []),
+        JSON.stringify({ insumos: datos.insumos ?? [], equipos: [], personal: [] }),
+      ],
     );
+  }
+
+  /** Un servicio DSF (sin certificado) en la sede del escenario. */
+  async function servicioDsf(esc: Escenario): Promise<string> {
+    const res = await http.post('/mantenimiento/servicios-contratados', {
+      proyectoId: esc.proyectoId,
+      tipoServicio: 'DSF',
+      frecuencia: 'MENSUAL',
+      areaTotalM2: 100,
+      areaTratarM2: 100,
+      requiereCertificado: false,
+    });
+    expect(res.status).toBe(201);
+    return res.body.id;
+  }
+
+  /** Visita de otro servicio contratado del escenario. */
+  async function visitaDe(esc: Escenario, servicioId: string, fecha: string, titularId: string | null = null): Promise<string> {
+    const res = await t.db.query(
+      `INSERT INTO visitas (cliente_id, proyecto_id, servicio_id, tecnico_titular_id, fecha, hora)
+       VALUES ($1, $2, $3, $4, $5, '10:00') RETURNING id`,
+      [esc.clienteId, esc.proyectoId, servicioId, titularId, fecha],
+    );
+    return res.rows[0].id;
   }
 
   describe('GET /estadisticas/clientes/resumen', () => {
@@ -92,6 +131,7 @@ describe('GAF-71: resumen de clientes y control de actividades (PostgreSQL E2E)'
         visitasProgramadas: 3,
         visitasEjecutadas: 1,
         cumplimiento: 33,
+        consumosRecientes: [],
       });
       expect(cuerpo.clientes[1]).toMatchObject({
         ultimoServicio: null,
@@ -119,6 +159,54 @@ describe('GAF-71: resumen de clientes y control de actividades (PostgreSQL E2E)'
         visitasEjecutadas: 0,
         cumplimiento: 0,
       });
+    });
+
+    it('trae los consumos recientes del período y filtra por tipo de servicio (spec §10.1 y §11)', async () => {
+      const esc = await crearEscenario(http);
+      const soloDrt = await crearEscenario(http);
+      const dsf = await servicioDsf(esc);
+      const linea = (cantidadUtilizada: number, unidad: string) => ({ insumoId: esc.insumoId, lote: 'L-1', cantidadUtilizada, unidad });
+      // DRT: ejecutado hace 10 días con 500 ml; DSF: ejecutado hace 3 días con 2 L y una visita pendiente en 5 días.
+      await inspeccion(esc, { fecha: enDias(-10), estado: 'CERRADO', insumos: [linea(500, 'ml')] });
+      await inspeccion(esc, { fecha: enDias(-3), estado: 'APROBADO', servicioId: dsf, insumos: [linea(2, 'L')] });
+      await visitaDe(esc, dsf, enDias(5));
+      await visita(esc, enDias(7));
+      // Fuera del período: no suma.
+      await inspeccion(esc, { fecha: enDias(-60), estado: 'CERRADO', insumos: [linea(9, 'L')] });
+
+      const todos = await http.get(`/estadisticas/clientes/resumen?desde=${enDias(-20)}&hasta=${enDias(0)}`, supervisor);
+      expect(todos.status).toBe(200);
+      const cuerpo = ResumenClientesResponseSchema.parse(todos.body);
+      expect(cuerpo.clientes.map((c) => c.clienteId)).toEqual([esc.clienteId, soloDrt.clienteId]);
+      expect(cuerpo.clientes[0].consumosRecientes).toEqual([
+        { insumoId: esc.insumoId, nombre: esc.insumoOriginal.nombreComercial, unidad: 'L', cantidad: 2.5, inspecciones: 2 },
+      ]);
+      expect(cuerpo.clientes[0]).toMatchObject({ ultimoServicio: enDias(-3), proximaVisita: enDias(5) });
+
+      const soloDsf = await http.get(`/estadisticas/clientes/resumen?desde=${enDias(-20)}&hasta=${enDias(0)}&tipoServicio=DSF`, supervisor);
+      expect(soloDsf.status).toBe(200);
+      // Solo el cliente con un servicio DSF, con las métricas de ese servicio (sin certificado: sin vencimiento).
+      expect(soloDsf.body.clientes).toHaveLength(1);
+      expect(soloDsf.body.clientes[0]).toMatchObject({
+        clienteId: esc.clienteId,
+        ultimoServicio: enDias(-3),
+        proximaVisita: enDias(5),
+        proximoVencimiento: null,
+        consumosRecientes: [{ insumoId: esc.insumoId, cantidad: 2, inspecciones: 1 }],
+      });
+
+      const drt = await http.get(`/estadisticas/clientes/resumen?desde=${enDias(-20)}&hasta=${enDias(0)}&tipoServicio=DRT`, supervisor);
+      expect(drt.body.clientes[0]).toMatchObject({
+        clienteId: esc.clienteId,
+        ultimoServicio: enDias(-10),
+        proximaVisita: enDias(7),
+        proximoVencimiento: enDias(20),
+        consumosRecientes: [{ cantidad: 0.5, inspecciones: 1 }],
+      });
+
+      const malo = await http.get(`/estadisticas/clientes/resumen?desde=${enDias(-20)}&hasta=${enDias(0)}&tipoServicio=X`, supervisor);
+      expect(malo.status).toBe(400);
+      expect(malo.body.errors[0].path).toBe('tipoServicio');
     });
 
     it('exige un período válido (400 con el campo) y es solo de Administración y Supervisión', async () => {
@@ -165,6 +253,37 @@ describe('GAF-71: resumen de clientes y control de actividades (PostgreSQL E2E)'
       expect(soloAna.body.tecnicos.map((f: { tecnicoId: string }) => f.tecnicoId)).toEqual([ana.id]);
     });
 
+    it('filtra por cliente, proyecto y tipo de servicio (spec §11)', async () => {
+      const esc = await crearEscenario(http);
+      const otro = await crearEscenario(http);
+      const juan = { id: esc.tecnicoId, nombre: 'Juan Perez Gomez' };
+      const dsf = await servicioDsf(esc);
+
+      const drt = await visita(esc, enDias(-6), juan.id);
+      await inspeccion(esc, { fecha: enDias(-6), estado: 'CERRADO', visitaId: drt, tecnicos: [juan] });
+      const deDsf = await visitaDe(esc, dsf, enDias(-4), juan.id);
+      await inspeccion(esc, { fecha: enDias(-4), estado: 'BORRADOR', visitaId: deDsf, tecnicos: [juan], servicioId: dsf });
+      const ajena = await visita(otro, enDias(-2), juan.id);
+      await inspeccion(otro, { fecha: enDias(-2), estado: 'APROBADO', visitaId: ajena, tecnicos: [juan] });
+
+      const periodo = `desde=${enDias(-10)}&hasta=${enDias(0)}&tecnicoId=${juan.id}`;
+      const fila = async (filtro: string) => {
+        const res = await http.get(`/estadisticas/actividades?${periodo}${filtro}`, supervisor);
+        expect(res.status).toBe(200);
+        return ControlActividadesResponseSchema.parse(res.body).tecnicos[0];
+      };
+
+      expect(await fila('')).toMatchObject({ visitasProgramadas: 3, visitasEjecutadas: 2, inspeccionesCerradas: 2, inspeccionesAbiertas: 1 });
+      expect(await fila(`&clienteId=${esc.clienteId}`)).toMatchObject({ visitasProgramadas: 2, visitasEjecutadas: 1, inspeccionesCerradas: 1, inspeccionesAbiertas: 1 });
+      expect(await fila(`&proyectoId=${otro.proyectoId}`)).toMatchObject({ visitasProgramadas: 1, visitasEjecutadas: 1, inspeccionesCerradas: 1, inspeccionesAbiertas: 0 });
+      expect(await fila('&tipoServicio=DSF')).toMatchObject({ visitasProgramadas: 1, visitasEjecutadas: 0, inspeccionesCerradas: 0, inspeccionesAbiertas: 1 });
+      expect(await fila(`&clienteId=${esc.clienteId}&tipoServicio=DRT`)).toMatchObject({ visitasProgramadas: 1, visitasEjecutadas: 1, inspeccionesCerradas: 1, inspeccionesAbiertas: 0 });
+
+      const malo = await http.get(`/estadisticas/actividades?${periodo}&proyectoId=p1`, supervisor);
+      expect(malo.status).toBe(400);
+      expect(malo.body.errors[0].path).toBe('proyectoId');
+    });
+
     it('rechaza un técnico mal formado y no admite al Técnico Operador', async () => {
       const malo = await http.get(`/estadisticas/actividades?desde=${enDias(-1)}&hasta=${enDias(0)}&tecnicoId=t1`, supervisor);
       expect(malo.status).toBe(400);
@@ -172,6 +291,52 @@ describe('GAF-71: resumen de clientes y control de actividades (PostgreSQL E2E)'
 
       const tecnico = autorizacion('TECNICO_OPERADOR', { id: randomUUID(), usuario: 'TEC.PANEL' });
       expect((await http.get(`/estadisticas/actividades?desde=${enDias(-1)}&hasta=${enDias(0)}`, tecnico)).status).toBe(403);
+    });
+  });
+
+  describe('GET /estadisticas/clientes/sin-servicio', () => {
+    it('lista los clientes con 90 días o más sin servicio y filtra por tipo de servicio (spec §10.1)', async () => {
+      const esc = await crearEscenario(http);
+      const reciente = await crearEscenario(http);
+      const dsf = await servicioDsf(esc);
+      // Alta de ambos clientes y de sus servicios hace 200 días.
+      await t.db.query(`UPDATE clientes SET created_at = now() - interval '200 days'`);
+      await t.db.query(`UPDATE servicios_contratados SET created_at = now() - interval '200 days'`);
+      // esc: DRT hace 100 días y DSF hace 10; reciente: DRT hace 5 días.
+      await inspeccion(esc, { fecha: enDias(-100), estado: 'APROBADO' });
+      await inspeccion(esc, { fecha: enDias(-10), estado: 'CERRADO', servicioId: dsf });
+      await inspeccion(reciente, { fecha: enDias(-5), estado: 'CERRADO' });
+
+      const todos = await http.get('/estadisticas/clientes/sin-servicio', supervisor);
+      expect(todos.status).toBe(200);
+      expect(ClientesSinServicioResponseSchema.parse(todos.body)).toMatchObject({ diasUmbral: 90, tipoServicio: null, clientes: [] });
+
+      const drt = await http.get('/estadisticas/clientes/sin-servicio?tipoServicio=DRT', supervisor);
+      expect(drt.status).toBe(200);
+      expect(drt.body.clientes).toEqual([
+        { clienteId: esc.clienteId, codigoCorto: expect.stringMatching(/^QA/), razonSocial: expect.any(String), ultimoServicio: enDias(-100), desde: enDias(-100), dias: 100 },
+      ]);
+
+      // Un servicio LTG contratado hace 120 días y nunca ejecutado cuenta desde la contratación.
+      await http.post('/mantenimiento/servicios-contratados', {
+        proyectoId: reciente.proyectoId,
+        tipoServicio: 'LTG',
+        frecuencia: 'MENSUAL',
+        areaTotalM2: 10,
+        areaTratarM2: 10,
+        requiereCertificado: false,
+      });
+      await t.db.query(`UPDATE servicios_contratados SET created_at = now() - interval '120 days' WHERE tipo_servicio = 'LTG'`);
+      const ltg = await http.get('/estadisticas/clientes/sin-servicio?tipoServicio=LTG', supervisor);
+      expect(ltg.body.clientes).toEqual([expect.objectContaining({ clienteId: reciente.clienteId, ultimoServicio: null, dias: 120 })]);
+    });
+
+    it('rechaza un tipo de servicio desconocido y no admite al Técnico Operador', async () => {
+      const malo = await http.get('/estadisticas/clientes/sin-servicio?tipoServicio=ABC', supervisor);
+      expect(malo.status).toBe(400);
+      expect(malo.body.errors[0].path).toBe('tipoServicio');
+      const tecnico = autorizacion('TECNICO_OPERADOR', { id: randomUUID(), usuario: 'TEC.PANEL' });
+      expect((await http.get('/estadisticas/clientes/sin-servicio', tecnico)).status).toBe(403);
     });
   });
 });

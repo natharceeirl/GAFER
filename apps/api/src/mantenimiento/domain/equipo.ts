@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 
 import type { EstadoOperativoEquipo, TipoEquipo } from '@gafer/contracts';
+import { normalizarObservaciones } from './observaciones';
 
 export type { EstadoOperativoEquipo, TipoEquipo };
 
@@ -14,6 +15,8 @@ export interface EquipoProps {
   fechaAdquisicion?: string | null;
   ultimoMantenimiento?: string | null;
   proximoMantenimiento?: string | null;
+  /** Spec §7.5. */
+  observaciones?: string | null;
 }
 
 export class Equipo {
@@ -26,6 +29,7 @@ export class Equipo {
   public fechaAdquisicion: string | null;
   public ultimoMantenimiento: string | null;
   public proximoMantenimiento: string | null;
+  public observaciones: string | null;
 
   constructor(props: EquipoProps) {
     if (!props.codigoInterno || props.codigoInterno.trim().length === 0) {
@@ -45,6 +49,7 @@ export class Equipo {
     this.fechaAdquisicion = props.fechaAdquisicion ?? null;
     this.ultimoMantenimiento = props.ultimoMantenimiento ?? null;
     this.proximoMantenimiento = props.proximoMantenimiento ?? null;
+    this.observaciones = normalizarObservaciones(props.observaciones);
   }
 
   cambiarEstadoOperativo(nuevoEstado: EstadoOperativoEquipo): void {
@@ -60,6 +65,7 @@ export class Equipo {
     fechaAdquisicion?: string | null;
     ultimoMantenimiento?: string | null;
     proximoMantenimiento?: string | null;
+    observaciones?: string | null;
   }): void {
     if (props.codigoInterno !== undefined) {
       if (!props.codigoInterno || props.codigoInterno.trim().length === 0) {
@@ -90,6 +96,9 @@ export class Equipo {
     }
     if (props.proximoMantenimiento !== undefined) {
       this.proximoMantenimiento = props.proximoMantenimiento;
+    }
+    if (props.observaciones !== undefined) {
+      this.observaciones = normalizarObservaciones(props.observaciones);
     }
   }
 

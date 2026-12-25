@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { RegistrarClienteUseCase } from './registrar-cliente.usecase';
 import { RegistrarProyectoUseCase } from './registrar-proyecto.usecase';
+import { ActualizarProyectoUseCase } from './actualizar-proyecto.usecase';
 import { RegistrarPersonalUseCase } from './registrar-personal.usecase';
 import { Cliente } from '../domain/cliente';
 import { Proyecto } from '../domain/proyecto';
@@ -130,6 +131,53 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
     });
   });
 
+  describe('Personas naturales bajo el cliente VARIOS (spec §7.1)', () => {
+    const cliente = (codigoCorto: string, ruc: string) =>
+      new Cliente({
+        id: 'c1',
+        razonSocial: codigoCorto,
+        ruc,
+        codigoCorto,
+        direccionFiscal: 'Mollendo',
+        giroNegocio: 'Varios',
+        contactoNombre: 'Contacto',
+        contactoCargo: 'Cargo',
+        contactoTelefono: '958112233',
+        contactoCorreo: 'contacto@ejemplo.pe',
+      });
+    const sede = { id: 'p1', clienteId: 'c1', nombre: 'JUAN_PEREZ', direccionSede: 'Calle 1', distrito: 'D', provincia: 'P', departamento: 'A', contactoNombre: 'Juan Pérez', contactoCargo: 'Titular', contactoTelefono: '958123456' };
+
+    it('una sede del cliente VARIOS exige el DNI de la persona natural', async () => {
+      mockClienteRepo.buscarPorId.mockResolvedValue(cliente('VARIOS', '12345678910'));
+      mockProyectoRepo.buscarPorClienteYNombre.mockResolvedValue(null);
+      const useCase = new RegistrarProyectoUseCase(mockProyectoRepo, mockClienteRepo);
+
+      await expect(useCase.execute(sede)).rejects.toThrow(/DNI/);
+      const conDni = await useCase.execute({ ...sede, dniPersona: '45891234' });
+      expect(conDni.dniPersona).toBe('45891234');
+    });
+
+    it('una sede de otro cliente no lleva DNI', async () => {
+      mockClienteRepo.buscarPorId.mockResolvedValue(cliente('SIGMA', '20512345678'));
+      mockProyectoRepo.buscarPorClienteYNombre.mockResolvedValue(null);
+      await expect(new RegistrarProyectoUseCase(mockProyectoRepo, mockClienteRepo).execute({ ...sede, dniPersona: '45891234' })).rejects.toThrow(
+        /solo.*VARIOS/,
+      );
+    });
+
+    it('al editar no se puede quitar el DNI de una persona natural ni ponerlo en otra sede', async () => {
+      const useCase = new ActualizarProyectoUseCase(mockProyectoRepo, mockClienteRepo);
+      mockProyectoRepo.buscarPorId.mockResolvedValue(new Proyecto({ ...sede, dniPersona: '45891234' }));
+      mockClienteRepo.buscarPorId.mockResolvedValue(cliente('VARIOS', '12345678910'));
+      await expect(useCase.execute({ id: 'p1', dniPersona: null })).rejects.toThrow(/DNI/);
+      expect((await useCase.execute({ id: 'p1', dniPersona: '41234567' })).dniPersona).toBe('41234567');
+
+      mockProyectoRepo.buscarPorId.mockResolvedValue(new Proyecto(sede));
+      mockClienteRepo.buscarPorId.mockResolvedValue(cliente('SIGMA', '20512345678'));
+      await expect(useCase.execute({ id: 'p1', dniPersona: '45891234' })).rejects.toThrow(/solo.*VARIOS/);
+    });
+  });
+
   describe('RegistrarProyectoUseCase', () => {
     it('should register a project when client exists and name is unique in client', async () => {
       mockClienteRepo.buscarPorId.mockResolvedValue(
@@ -232,7 +280,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
       mockProyectoRepo.buscarPorId.mockResolvedValue(proyecto);
       mockProyectoRepo.buscarPorClienteYNombre.mockResolvedValue(null);
 
-      const useCase = new ActualizarProyectoUseCase(mockProyectoRepo);
+      const useCase = new ActualizarProyectoUseCase(mockProyectoRepo, mockClienteRepo);
       const res = await useCase.execute({
         id: 'p1',
         nombre: 'SEDE_MODIFICADA',
@@ -273,7 +321,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
       mockProyectoRepo.buscarPorId.mockResolvedValue(proyecto);
       mockProyectoRepo.buscarPorClienteYNombre.mockResolvedValue(proyectoExistente);
 
-      const useCase = new ActualizarProyectoUseCase(mockProyectoRepo);
+      const useCase = new ActualizarProyectoUseCase(mockProyectoRepo, mockClienteRepo);
       await expect(
         useCase.execute({ id: 'p1', nombre: 'SEDE_EXISTENTE' }),
       ).rejects.toThrow('El cliente ya posee una sede registrada con el nombre: SEDE_EXISTENTE');
@@ -298,7 +346,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
       async function ejecutar(almacenado: Proyecto, cambios: { montoPresupuestado?: number | null; moneda?: 'PEN' | 'USD' | null }) {
         const { ActualizarProyectoUseCase } = await import('./actualizar-proyecto.usecase');
         mockProyectoRepo.buscarPorId.mockResolvedValue(almacenado);
-        return new ActualizarProyectoUseCase(mockProyectoRepo).execute({ id: 'p1', ...cambios });
+        return new ActualizarProyectoUseCase(mockProyectoRepo, mockClienteRepo).execute({ id: 'p1', ...cambios });
       }
 
       async function errorDe(promesa: Promise<unknown>) {

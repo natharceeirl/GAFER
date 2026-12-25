@@ -17,6 +17,7 @@ import {
   PersonalRegistroSchema,
   PersonalSchema,
 } from './catalogos';
+import { LARGO_MAXIMO_OBSERVACIONES } from './comun';
 import { esperarFallaEn } from './pruebas';
 
 const id = '11111111-1111-1111-1111-111111111111';
@@ -50,8 +51,18 @@ describe('InsumoSchema (Spec §7.5)', () => {
     esperarFallaEn(InsumoSchema, sinMsds, 'hojaMsdsKey');
   });
   it('el registro no lleva id ni estado', () => {
-    const { id: _i, estado: _e, ...nuevo } = insumo;
+    const { id: _i, estado: _e, ...nuevo } = { ...insumo, resolucionKey: 'insumos/producto-x/resolucion.pdf' };
     expect(InsumoRegistroSchema.safeParse(nuevo).success).toBe(true);
+  });
+  it('spec §7.4: el alta exige la autorización DIGESA (resolución directoral) en PDF', () => {
+    const { id: _i, estado: _e, ...nuevo } = insumo;
+    esperarFallaEn(InsumoRegistroSchema, nuevo, 'resolucionKey');
+    esperarFallaEn(InsumoRegistroSchema, { ...nuevo, resolucionKey: '' }, 'resolucionKey');
+    esperarFallaEn(InsumoRegistroSchema, { ...nuevo, resolucionKey: null }, 'resolucionKey');
+  });
+  it('un insumo ya registrado sin resolución sigue siendo legible y editable', () => {
+    expect(InsumoSchema.safeParse({ ...insumo, resolucionKey: null }).success).toBe(true);
+    expect(InsumoActualizacionSchema.safeParse({ concentracion: '1%' }).success).toBe(true);
   });
 });
 
@@ -64,6 +75,12 @@ const equipo = {
 };
 
 describe('EquipoSchema', () => {
+  it('spec §7.5: acepta observaciones opcionales y limita su largo', () => {
+    expect(EquipoSchema.safeParse({ ...equipo, observaciones: 'Cambiar boquilla cada 200 h' }).success).toBe(true);
+    expect(EquipoSchema.safeParse({ ...equipo, observaciones: null }).success).toBe(true);
+    esperarFallaEn(EquipoSchema, { ...equipo, observaciones: 'x'.repeat(LARGO_MAXIMO_OBSERVACIONES + 1) }, 'observaciones');
+    expect(EquipoActualizacionSchema.parse({ observaciones: '  Revisar motor  ' })).toEqual({ observaciones: 'Revisar motor' });
+  });
   it('acepta un equipo con y sin fechas de mantenimiento', () => {
     expect(EquipoSchema.safeParse(equipo).success).toBe(true);
     expect(

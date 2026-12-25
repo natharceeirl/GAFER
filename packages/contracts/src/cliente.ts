@@ -1,6 +1,16 @@
 import { z } from 'zod';
 import { RucSchema, TelefonoSchema } from './comun';
 
+/**
+ * Spec §7.1: "Para personas naturales: código 12345678910 y serán creados bajo el cliente VARIOS". Cada persona
+ * natural es una sede (proyecto) de este cliente, con su DNI. La migración 032 lo crea.
+ */
+export const CLIENTE_VARIOS = { ruc: '12345678910', codigoCorto: 'VARIOS' } as const;
+
+export function esClienteVarios(cliente: { codigoCorto: string }): boolean {
+  return cliente.codigoCorto === CLIENTE_VARIOS.codigoCorto;
+}
+
 export const EstadoActivoInactivoSchema = z.enum(['ACTIVO', 'INACTIVO']);
 export type EstadoActivoInactivo = z.infer<typeof EstadoActivoInactivoSchema>;
 

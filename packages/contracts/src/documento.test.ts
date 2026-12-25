@@ -9,8 +9,10 @@ import {
   codigoDocumentoVisible,
   codigoEnFrase,
   MOTIVO_OBSERVACION_MINIMO,
+  MOTIVO_TRANSICION_MAXIMO,
   ReabrirDocumentoSchema,
   TransicionDocumentoSchema,
+  motivoDeReapertura,
   VersionPdfDocumentoSchema,
 } from './documento';
 import { esperarFallaEn } from './pruebas';
@@ -117,22 +119,29 @@ describe('DocumentoDetalleSchema', () => {
   });
 });
 
-describe('ReabrirDocumentoSchema (GAF-51: el Administrador reabre un aprobado con motivo)', () => {
-  it('exige un motivo de al menos el mínimo de la observación, sin contar espacios', () => {
-    for (const cuerpo of [{}, { motivo: '' }, { motivo: '   corto   ' }, { motivo: 'x'.repeat(MOTIVO_OBSERVACION_MINIMO - 1) }]) {
-      const r = ReabrirDocumentoSchema.safeParse(cuerpo);
-      expect(r.success).toBe(false);
-      if (!r.success) expect(r.error.issues[0]?.path).toEqual(['motivo']);
+describe('ReabrirDocumentoSchema (GAF-51; spec §7.7: motivo predefinido del catálogo)', () => {
+  it('exige elegir un motivo del catálogo de motivos de modificación', () => {
+    for (const cuerpo of [{}, { motivoCatalogo: '' }, { motivoCatalogo: '   ' }, { motivo: 'El cliente reporta un error en el lote' }]) {
+      esperarFallaEn(ReabrirDocumentoSchema, cuerpo, 'motivoCatalogo');
     }
   });
 
-  it('acepta un motivo válido y lo devuelve sin espacios sobrantes', () => {
-    const r = ReabrirDocumentoSchema.parse({ motivo: '  El cliente reporta un error en el lote  ' });
-    expect(r).toEqual({ motivo: 'El cliente reporta un error en el lote' });
+  it('acepta el motivo del catálogo con un detalle opcional, sin espacios sobrantes', () => {
+    expect(ReabrirDocumentoSchema.parse({ motivoCatalogo: ' Solicitud del cliente ' })).toEqual({ motivoCatalogo: 'Solicitud del cliente' });
+    expect(ReabrirDocumentoSchema.parse({ motivoCatalogo: 'Solicitud del cliente', detalle: '  Lote del cebo errado ' })).toEqual({
+      motivoCatalogo: 'Solicitud del cliente',
+      detalle: 'Lote del cebo errado',
+    });
   });
 
-  it('rechaza un motivo demasiado largo', () => {
-    expect(ReabrirDocumentoSchema.safeParse({ motivo: 'x'.repeat(501) }).success).toBe(false);
+  it('el motivo completo (catálogo y detalle) no supera el máximo del historial', () => {
+    esperarFallaEn(ReabrirDocumentoSchema, { motivoCatalogo: 'Solicitud del cliente', detalle: 'x'.repeat(MOTIVO_TRANSICION_MAXIMO) }, 'detalle');
+  });
+
+  it('motivoDeReapertura arma el texto que queda en el historial', () => {
+    expect(motivoDeReapertura({ motivoCatalogo: 'Solicitud del cliente' })).toBe('Solicitud del cliente');
+    expect(motivoDeReapertura({ motivoCatalogo: 'Solicitud del cliente', detalle: ' Lote errado ' })).toBe('Solicitud del cliente — Lote errado');
+    expect(motivoDeReapertura({ motivoCatalogo: 'Solicitud del cliente', detalle: '  ' })).toBe('Solicitud del cliente');
   });
 });
 

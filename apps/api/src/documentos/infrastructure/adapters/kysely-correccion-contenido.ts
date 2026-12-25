@@ -14,22 +14,12 @@ import type {
   RegistroCorrecciones,
 } from '../../domain/ports/correccion-contenido.port';
 import type { ContextoTransaccional } from '../../domain/ports/numerador-correlativo.port';
+import { historialDeDiferencias, jsonDe, registrarDiferencias } from './auditoria-diferencias-documento';
 
 /** Acción de auditoría de cada campo corregido. */
 export const ACCION_CORREGIR_CONTENIDO = 'CORREGIR_CONTENIDO';
 
 type Ejecutor = Kysely<GaferDatabase> | Transaction<GaferDatabase>;
-
-function jsonDe<T>(valor: unknown, porDefecto: T): T {
-  if (typeof valor === 'string') {
-    try {
-      return (JSON.parse(valor) ?? porDefecto) as T;
-    } catch {
-      return porDefecto;
-    }
-  }
-  return (valor ?? porDefecto) as T;
-}
 
 @Injectable()
 export class KyselyCorreccionContenido implements CorreccionContenidoRepository {
@@ -77,7 +67,7 @@ export class KyselyCorreccionContenido implements CorreccionContenidoRepository 
       .executeTakeFirst();
     const idsInsumo = jsonDe<string[]>(servicio?.insumos_autorizados, []);
     const idsEquipo = jsonDe<string[]>(servicio?.equipos_autorizados, []);
-    const [insumos, equipos, personal] = await Promise.all([
+    const [insumos, equipos, personal, textos] = await Promise.all([
       idsInsumo.length
         ? this.db.selectFrom('insumos').selectAll().where('id', 'in', idsInsumo).where('estado', '=', 'ACTIVO').orderBy('nombre_comercial').execute()
         : [],
@@ -86,8 +76,11 @@ export class KyselyCorreccionContenido implements CorreccionContenidoRepository 
         : [],
       this.db.selectFrom('personal').select(['id', 'dni', 'nombres', 'apellidos', 'cargo'])
         .where('estado', '=', 'ACTIVO').orderBy('apellidos').orderBy('nombres').execute(),
+      this.db.selectFrom('catalogos_texto').select(['id', 'items']).execute(),
     ]);
     return {
+      // §13: catálogos de texto vigentes, para ofrecer y validar las opciones del formulario de corrección.
+      textos: Object.fromEntries(textos.map((t) => [t.id, jsonDe<string[]>(t.items, [])])),
       // Lo mismo que congela el cierre de la inspección (CerrarInspeccionUseCase).
       insumos: insumos.map((i) => ({
         id: i.id,
@@ -162,56 +155,10 @@ export class KyselyCorreccionContenido implements CorreccionContenidoRepository 
 
   async registrar(documentoId: string, registro: RegistroCorrecciones, contexto?: ContextoTransaccional): Promise<void> {
     if (!this.auditoria) throw new Error('Auditoría no disponible: la corrección no se puede registrar');
-    const transaccion = contexto as Transaction<GaferDatabase> | undefined;
-    const { actor, autorizadoPor } = registro;
-    // Uno por campo, en orden: la auditoría es inmutable (017) y comparte la transacción del guardado.
-    for (const { campo, anterior, nuevo, original } of registro.diferencias) {
-      await this.auditoria.registrarEvento({
-        actorId: actor.id,
-        actorUsuario: actor.usuario,
-        actorRol: actor.rol,
-        modulo: 'DOCUMENTOS',
-        accion: ACCION_CORREGIR_CONTENIDO,
-        entidad: 'documento',
-        entidadId: documentoId,
-        payloadAnterior: { campo, valor: anterior },
-        payloadNuevo: { campo, valor: nuevo },
-        detalles: {
-          campo,
-          valorOriginal: original,
-          version: registro.version,
-          estadoDocumento: registro.estadoDocumento,
-          autorizadoPor,
-        },
-      }, transaccion);
-    }
+    await registrarDiferencias(this.auditoria, ACCION_CORREGIR_CONTENIDO, documentoId, registro, contexto as Transaction<GaferDatabase> | undefined);
   }
 
   async historial(documentoId: string): Promise<CorreccionRegistrada[]> {
-    const filas = await this.db
-      .selectFrom('auditoria_eventos')
-      .select(['actor_usuario', 'actor_rol', 'payload_anterior', 'payload_nuevo', 'detalles', 'created_at'])
-      .where('entidad', '=', 'documento')
-      .where('entidad_id', '=', documentoId)
-      .where('accion', '=', ACCION_CORREGIR_CONTENIDO)
-      .orderBy('created_at', 'desc')
-      .orderBy('id', 'desc')
-      .limit(500)
-      .execute();
-    return filas.map((f) => {
-      const anterior = jsonDe<{ campo?: string; valor?: unknown }>(f.payload_anterior, {});
-      const nuevo = jsonDe<{ campo?: string; valor?: unknown }>(f.payload_nuevo, {});
-      const detalles = jsonDe<{ campo?: string; autorizadoPor?: { usuario?: string; rol?: string } | null }>(f.detalles, {});
-      const autorizo = detalles.autorizadoPor;
-      return {
-        campo: nuevo.campo ?? detalles.campo ?? '',
-        anterior: anterior.valor ?? null,
-        nuevo: nuevo.valor ?? null,
-        actorUsuario: f.actor_usuario,
-        actorRol: f.actor_rol,
-        fecha: new Date(f.created_at).toISOString(),
-        autorizadoPor: autorizo?.usuario && autorizo.rol ? { usuario: autorizo.usuario, rol: autorizo.rol } : null,
-      };
-    });
+    return historialDeDiferencias(this.db, ACCION_CORREGIR_CONTENIDO, documentoId);
   }
 }

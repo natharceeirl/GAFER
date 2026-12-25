@@ -8,6 +8,7 @@
 import {
   ESTADOS_DOCUMENTO_CORREGIBLES,
   type CambiosContenidoInforme,
+  type CatalogoTextoId,
   type ContenidoEditableInforme,
 } from '@gafer/contracts';
 import { consumosDesdeSnapshot, type ObservacionesInforme } from './contenido-pdf-inspeccion';
@@ -56,6 +57,11 @@ export interface CatalogoCorreccion {
   insumos: OpcionCatalogoCorreccion[];
   equipos: OpcionCatalogoCorreccion[];
   personal: OpcionCatalogoCorreccion[];
+  /**
+   * Catálogos de texto vigentes (§13). Sin ellos no se valida la opción elegida (lo que se elige de un catálogo de texto
+   * se guarda como texto, igual que en campo).
+   */
+  textos?: Partial<Record<CatalogoTextoId, string[]>>;
 }
 
 /** Un campo cambiado: lo que había, lo nuevo y lo que registró el técnico. */
@@ -174,7 +180,7 @@ export function contenidoEditable(base: BaseContenidoInforme): ContenidoEditable
     areas: r?.areas ?? null,
     metodos: r?.metodos ?? [],
     condicionesAmbientales: r?.condiciones ?? { temperatura: null, humedad: null, viento: null },
-    diagnostico: r?.diagnostico ?? { estadoGeneral: null, nivelInfestacion: null, hallazgos: [], detalle: null },
+    diagnostico: diagnosticoEditable(r?.diagnostico),
     accionesCorrectivas: r?.acciones ?? [],
     observaciones: base.observaciones.observaciones,
     recomendaciones: base.observaciones.recomendaciones,
@@ -214,9 +220,15 @@ export function construirCorrecciones(
   const congeladoEn = fecha.toISOString();
   const propuestas: CorreccionesContenido = {};
   if (cambios.areas !== undefined) propuestas.areas = cambios.areas;
-  if (cambios.metodos) propuestas.metodos = cambios.metodos;
+  const registrado = vigente.registro;
+  if (cambios.metodos) {
+    for (const metodo of cambios.metodos) {
+      exigirOpcion(catalogo, 'metodos-aplicacion', metodo, registrado?.metodos ?? [], 'El método de aplicación');
+    }
+    propuestas.metodos = cambios.metodos;
+  }
   if (cambios.condicionesAmbientales) propuestas.condicionesAmbientales = cambios.condicionesAmbientales;
-  if (cambios.diagnostico) propuestas.diagnostico = cambios.diagnostico;
+  if (cambios.diagnostico) propuestas.diagnostico = diagnosticoCorregido(cambios.diagnostico, registrado?.diagnostico, catalogo);
   if (cambios.accionesCorrectivas) propuestas.accionesCorrectivas = cambios.accionesCorrectivas;
   if (cambios.observaciones) propuestas.observaciones = cambios.observaciones;
   if (cambios.recomendaciones) propuestas.recomendaciones = cambios.recomendaciones;
@@ -280,6 +292,61 @@ export function construirCorrecciones(
   return resultado;
 }
 
+/**
+ * Lo elegido de un catálogo de texto debe existir en el catálogo vigente, salvo que sea lo ya registrado: un valor quitado
+ * del catálogo después sigue siendo válido en los informes que lo tienen (§13).
+ */
+function exigirOpcion(
+  catalogo: CatalogoCorreccion,
+  id: CatalogoTextoId,
+  valor: string | null | undefined,
+  registrados: ReadonlyArray<string | null | undefined>,
+  nombre: string,
+): void {
+  const opciones = catalogo.textos?.[id];
+  if (!opciones || valor === null || valor === undefined) return;
+  if (!opciones.includes(valor) && !registrados.includes(valor)) {
+    throw new ReferenciaCatalogoInvalidaError(`${nombre} '${valor}' no está en el catálogo vigente`);
+  }
+}
+
+type Diagnostico = RegistroServicioPdf['diagnostico'];
+
+/**
+ * El diagnóstico corregido. El tipo de infestación que no se envía se conserva (un formulario anterior no lo conoce) y
+ * las zonas de los hallazgos (§4.12), que no se corrigen aquí, siguen con los hallazgos que quedan.
+ */
+function diagnosticoCorregido(
+  cambio: NonNullable<CambiosContenidoInforme['diagnostico']>,
+  previo: Diagnostico | undefined,
+  catalogo: CatalogoCorreccion,
+): Diagnostico {
+  exigirOpcion(catalogo, 'estados-generales', cambio.estadoGeneral, [previo?.estadoGeneral], 'El estado general');
+  exigirOpcion(catalogo, 'niveles-infestacion', cambio.nivelInfestacion, [previo?.nivelInfestacion], 'El nivel de infestación');
+  exigirOpcion(catalogo, 'tipos-infestacion', cambio.tipoInfestacion, [previo?.tipoInfestacion], 'El tipo de infestación');
+  const tipoInfestacion = cambio.tipoInfestacion !== undefined ? cambio.tipoInfestacion : previo?.tipoInfestacion;
+  const zonas = (previo?.hallazgosZona ?? []).filter((z) => cambio.hallazgos.includes(z.hallazgo));
+  return {
+    estadoGeneral: cambio.estadoGeneral,
+    nivelInfestacion: cambio.nivelInfestacion,
+    ...(tipoInfestacion !== undefined ? { tipoInfestacion } : {}),
+    hallazgos: cambio.hallazgos,
+    ...(zonas.length > 0 ? { hallazgosZona: zonas } : {}),
+    detalle: cambio.detalle,
+  };
+}
+
+/** Vista editable del diagnóstico: siempre las mismas claves, en el mismo orden (las zonas no se editan aquí). */
+function diagnosticoEditable(d: Diagnostico | undefined): ContenidoEditableInforme['diagnostico'] {
+  return {
+    estadoGeneral: d?.estadoGeneral ?? null,
+    nivelInfestacion: d?.nivelInfestacion ?? null,
+    tipoInfestacion: d?.tipoInfestacion ?? null,
+    hallazgos: d?.hallazgos ?? [],
+    detalle: d?.detalle ?? null,
+  };
+}
+
 type Insumo = ContenidoEditableInforme['insumos'][number];
 const CAMPOS_INSUMO = ['lote', 'vencimiento', 'cantidad', 'concentracion', 'dosis', 'zonas'] as const;
 
@@ -311,6 +378,7 @@ export function diferencias(
     'condicionesAmbientales.viento',
     'diagnostico.estadoGeneral',
     'diagnostico.nivelInfestacion',
+    'diagnostico.tipoInfestacion',
     'diagnostico.hallazgos',
     'diagnostico.detalle',
     'accionesCorrectivas',

@@ -1,5 +1,5 @@
 import { CertificadoSaneamientoSchema } from '@gafer/contracts';
-import { armarCertificado, motivoNoEmitible, productosSinRepetir, type InformeCertificable } from './certificado-saneamiento';
+import { armarCertificado, FechasCertificadoInvalidasError, motivoNoEmitible, productosSinRepetir, type InformeCertificable } from './certificado-saneamiento';
 import type { CertificadoEmitidoLectura, ServicioCertificable } from './ports/certificado.port';
 
 const informe = (extra: Partial<InformeCertificable> = {}): InformeCertificable => ({
@@ -79,10 +79,10 @@ describe('motivoNoEmitible', () => {
 });
 
 describe('armarCertificado', () => {
-  it('congela informe, inspección, servicio, productos y la vigencia (fecha del servicio + vigencia)', () => {
-    const datos = armarCertificado(informe(), origen(), '2026-11-22');
+  it('congela informe, inspección, servicio, productos y las fechas que ingresó quien lo emite (Spec §4, §7.3)', () => {
+    const datos = armarCertificado(informe(), origen(), { fechaEmision: '2026-11-22', vigenteHasta: '2027-06-30' });
     expect(datos).toEqual({
-      version: 1,
+      version: 2,
       informeId: 'informe-1',
       informeCodigo: 'INFORME-DEMO-004-2026',
       inspeccionId: 'inspeccion-1',
@@ -92,15 +92,21 @@ describe('armarCertificado', () => {
       fechaServicio: '2026-11-20',
       fechaEmision: '2026-11-22',
       vigenciaDias: 90,
-      vigenteHasta: '2027-02-18',
+      vigenteHasta: '2027-06-30',
       areaTratadaM2: 3500,
       productos: [{ nombre: 'Cebo demo', registroDigesa: 'RD-DEMO-0001' }],
     });
     expect(CertificadoSaneamientoSchema.parse(datos)).toEqual(datos);
   });
 
+  it('rechaza un vencimiento que no es posterior a la emisión o una emisión anterior al servicio', () => {
+    expect(() => armarCertificado(informe(), origen(), { fechaEmision: '2026-11-22', vigenteHasta: '2026-11-22' })).toThrow(FechasCertificadoInvalidasError);
+    expect(() => armarCertificado(informe(), origen(), { fechaEmision: '2026-11-19', vigenteHasta: '2027-01-01' }))
+      .toThrow('La fecha de emisión no puede ser anterior a la del servicio (20/11/2026)');
+  });
+
   it('no arma un certificado que no se puede emitir', () => {
-    expect(() => armarCertificado(informe({ estado: 'OBSERVADO' }), origen(), '2026-11-22')).toThrow('aún no está aprobado');
+    expect(() => armarCertificado(informe({ estado: 'OBSERVADO' }), origen(), { fechaEmision: '2026-11-22', vigenteHasta: '2027-01-01' })).toThrow('aún no está aprobado');
   });
 });
 

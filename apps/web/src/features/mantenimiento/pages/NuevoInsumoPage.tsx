@@ -36,6 +36,7 @@ const INICIAL: DatosInsumo = {
   proveedor: '',
   fichaTecnicaKey: '',
   hojaMsdsKey: '',
+  resolucionKey: '',
   ...FICHA_TECNICA_VACIA,
 };
 
@@ -52,13 +53,16 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
   const [intentado, setIntentado] = useState(false);
   const [subiendoFicha, setSubiendoFicha] = useState(false);
   const [subiendoMsds, setSubiendoMsds] = useState(false);
-  const subiendo = subiendoFicha || subiendoMsds;
+  const [subiendoResolucion, setSubiendoResolucion] = useState(false);
+  const subiendo = subiendoFicha || subiendoMsds || subiendoResolucion;
+  /** Spec §7.4: la autorización DIGESA es obligatoria en el alta; un insumo antiguo sin ella se edita con un aviso. */
+  const exigirResolucion = !edicion || inicial.resolucionKey !== '';
 
   /** Campos que se tocaron después del último error del servidor: su error ya no aplica. */
   const [corregidos, setCorregidos] = useState<Array<keyof DatosInsumo>>([]);
   useEffect(() => setCorregidos([]), [erroresServidor]);
 
-  const errores = validarInsumo(datos, registrosExistentes);
+  const errores = validarInsumo(datos, registrosExistentes, { exigirResolucion });
   const delServidor: Errores<keyof DatosInsumo> = {};
   for (const campo of Object.keys(erroresServidor) as Array<keyof DatosInsumo>) {
     if (!corregidos.includes(campo)) delServidor[campo] = erroresServidor[campo];
@@ -272,6 +276,20 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
           onSubiendoCambio={setSubiendoMsds}
           error={visibles.hojaMsdsKey}
         />
+        <CampoPdf
+          id="ins-resolucion-directoral"
+          etiqueta="Autorización DIGESA — resolución directoral (PDF)"
+          carpeta="resolucion-directoral"
+          clave={datos.resolucionKey}
+          onCambiar={(clave) => set('resolucionKey', clave)}
+          onSubiendoCambio={setSubiendoResolucion}
+          error={visibles.resolucionKey}
+        />
+        {edicion && datos.resolucionKey === '' ? (
+          <p className="mant-aviso mant-aviso--warn ff-campo--completo" role="status">
+            Falta la autorización DIGESA (resolución directoral). Adjúntela para completar la ficha.
+          </p>
+        ) : null}
       </Bloque>
     </AltaFormLayout>
   );

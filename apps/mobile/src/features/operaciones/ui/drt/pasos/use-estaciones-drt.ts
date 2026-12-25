@@ -35,7 +35,7 @@ import { claveEstacionDeFaltante, type Faltante } from '../../../model/acta-falt
 import { ceboParaEstacion, type CeboVisita } from '../../../model/drt-visita';
 import type { AccionesEstacion } from '../EstacionCard';
 import type { ResumenEstaciones } from '../estaciones-ui';
-import { LABELS_CEBO } from './constantes';
+import { etiquetasCebo, useEtiquetasFormulario } from '../../../model/etiquetas-formulario';
 
 export interface UseEstacionesDrtParams {
   acta: ActaServicioDrtBorrador;
@@ -220,7 +220,7 @@ export function useEstacionesDrt({
 
     Alert.alert(
       'Cebo replicado',
-      `Se aplicó la formulación (${LABELS_CEBO[cebo.tipoCebo as TipoCeboDrt] ?? cebo.tipoCebo}, ${cebo.cantidadGramos} g, lote ${cebo.lote}, venc. ${cebo.vencimiento}) a todas las estaciones de cebo raticida.`,
+      `Se aplicó la formulación (${etiquetasCebo(useEtiquetasFormulario.getState().etiquetas)[cebo.tipoCebo as TipoCeboDrt] ?? cebo.tipoCebo}, ${cebo.cantidadGramos} g, lote ${cebo.lote}, venc. ${cebo.vencimiento}) a todas las estaciones de cebo raticida.`,
     );
   }, [estaBloqueadaRef, metaActualizacionEstacion, setActa]);
 

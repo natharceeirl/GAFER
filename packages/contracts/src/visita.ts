@@ -63,6 +63,8 @@ export const VisitaAgendaSchema = VisitaProgramadaSchema.extend({
   dosisReferencial: z.record(z.string()),
   equiposAutorizados: z.array(EquipoAgendaSchema),
   tecnicoTitularNombre: z.string().nullable(),
+  /** Observaciones del servicio contratado (spec §7.3), de solo lectura. Opcional: agendas guardadas antes no la traen. */
+  servicioObservaciones: z.string().nullish(),
 });
 export type VisitaAgenda = z.infer<typeof VisitaAgendaSchema>;
 
@@ -80,6 +82,8 @@ export const ServicioAtencionSchema = z.object({
   insumosAutorizados: z.array(InsumoAgendaSchema),
   dosisReferencial: z.record(z.string()),
   equiposAutorizados: z.array(EquipoAgendaSchema),
+  /** Observaciones del servicio contratado (spec §7.3), de solo lectura. */
+  observaciones: z.string().nullish(),
 });
 export type ServicioAtencion = z.infer<typeof ServicioAtencionSchema>;
 

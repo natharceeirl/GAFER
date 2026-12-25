@@ -27,6 +27,8 @@ export interface ProyectoExpediente {
   servicios: ServicioContratado[];
   montoPresupuestado?: number | null;
   moneda?: Moneda | null;
+  /** Spec §7.1: DNI de la persona natural (sedes del cliente VARIOS). */
+  dniPersona?: string | null;
 }
 
 export function proyectoDeApi(api: ProyectoDetalle, servicios: ServicioContratado[]): ProyectoExpediente {
@@ -44,6 +46,7 @@ export function proyectoDeApi(api: ProyectoDetalle, servicios: ServicioContratad
     observaciones: api.observaciones ?? '',
     estado: api.estado,
     servicios,
+    ...(api.dniPersona ? { dniPersona: api.dniPersona } : {}),
     ...(api.montoPresupuestado !== undefined ? { montoPresupuestado: api.montoPresupuestado } : {}),
     ...(api.moneda !== undefined ? { moneda: api.moneda } : {}),
   };
@@ -62,6 +65,8 @@ export function datosDeProyecto(p: ProyectoExpediente): DatosProyecto {
     observaciones: p.observaciones,
     montoPresupuestado: p.montoPresupuestado !== null && p.montoPresupuestado !== undefined ? String(p.montoPresupuestado) : '',
     moneda: p.moneda ?? 'PEN',
+    nombreOriginal: p.nombre,
+    ...(p.dniPersona ? { dniPersona: p.dniPersona } : {}),
   };
 }
 
@@ -83,6 +88,8 @@ function ficha(d: DatosProyecto) {
     observaciones: d.observaciones.trim() === '' ? null : d.observaciones.trim(),
     montoPresupuestado: monto,
     moneda: monto !== null ? ((d.moneda as 'PEN' | 'USD') || 'PEN') : null,
+    // Spec §7.1: solo las sedes de VARIOS llevan DNI; vacío no se manda.
+    ...(d.dniPersona?.trim() ? { dniPersona: d.dniPersona.trim() } : {}),
   };
 }
 
@@ -94,9 +101,13 @@ export function registroDeProyecto(clienteId: string, d: DatosProyecto): Proyect
   return { clienteId, nombre: d.nombre.trim(), ...resto, ...montos };
 }
 
-/** Cuerpo de `PATCH /mantenimiento/proyectos/:id`: el cliente propietario no cambia. */
+/**
+ * Cuerpo de `PATCH /mantenimiento/proyectos/:id`: el cliente propietario no cambia. El nombre solo viaja si cambió
+ * (spec §7.2: la regla de 4 a 20 caracteres aplica a nombres nuevos; una sede histórica se edita sin tocarlo).
+ */
 export function actualizacionDeProyecto(d: DatosProyecto): ProyectoActualizacion {
-  return { nombre: d.nombre.trim(), ...ficha(d) };
+  const nombre = d.nombre.trim();
+  return nombre === d.nombreOriginal ? ficha(d) : { nombre, ...ficha(d) };
 }
 
 /** Campo del formulario al que corresponde una ruta del cuerpo del API. */
@@ -114,6 +125,7 @@ export function campoDeRutaProyecto(ruta: string): keyof DatosProyecto | null {
     montoPresupuestado: 'montoPresupuestado',
     monto_presupuestado: 'montoPresupuestado',
     moneda: 'moneda',
+    dniPersona: 'dniPersona',
   };
   return campos[ruta] ?? null;
 }

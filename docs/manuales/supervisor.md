@@ -174,6 +174,28 @@ Lo registrado por el técnico y los catálogos no se modifican: la corrección s
 
 Si otra persona guardó correcciones mientras usted editaba, aparece **Otra persona guardó cambios en el contenido mientras usted editaba. Recargue el informe y vuelva a aplicar sus correcciones.**: lo escrito no se pierde de la pantalla, pero hay que recargar el documento. Un informe **Aprobado** o **Enviado** ya no se corrige así: el Administrador debe reabrirlo primero.
 
+### 4.9 Elegir los anexos y las fotografías del PDF
+
+En los mismos estados (**Cerrado**, **En revisión** u **Observado**), el Administrador y el Supervisor eligen qué lleva el PDF del informe:
+
+1. Abrir el documento y, en **Anexos y fotografías del PDF**, pulsar **Elegir anexos y fotografías**.
+2. En **Anexos de los productos**, marcar o desmarcar la ficha técnica, la hoja de seguridad (MSDS) y la resolución de cada insumo consumido. Solo aparecen los documentos que el insumo tiene en la biblioteca.
+3. En **Fotografías del PDF**, quitar o agregar fotos (hasta 20; el PDF las imprime 4 por hoja) y ordenarlas con **Subir** y **Bajar**. **Volver al orden de captura** deshace la elección.
+4. Pulsar **Guardar selección**. Para desistir, pulsar **Cancelar**.
+
+Si no se elige nada, el PDF lleva todos los anexos disponibles y las primeras 20 fotos por orden de captura. El panel fotográfico del PDF indica de dónde salen las fotos, y el índice de anexos marca como **No incluido** lo que se quitó. Cada foto lleva su número, fecha, hora y el logo de GAFER; el encabezado de cada hoja lleva el nombre y el CIP del Director Técnico.
+
+Cada cambio queda en la auditoría (quién, cuándo, lo anterior y lo nuevo) y se lista en **Cambios registrados**. Si otra persona guardó mientras usted elegía, aparece un aviso y hay que recargar el documento. Un informe **Aprobado** o **Enviado** solo se cambia después de reabrirlo.
+
+### 4.10 Emitir el certificado de saneamiento
+
+Con el informe **Aprobado**, si su servicio requiere certificado, pulsar **Emitir certificado** en la barra de acciones:
+
+1. Revisar la **Fecha de emisión** y la **Fecha de vencimiento**. Llegan sugeridas (hoy y hoy más la vigencia en días del servicio contratado) y se pueden cambiar.
+2. Pulsar **Confirmar emisión**.
+
+El vencimiento debe ser posterior a la emisión, y la emisión no puede ser anterior a la fecha del servicio. El número del certificado lo asigna el sistema (serie única). Las fechas ingresadas se imprimen en el PDF del certificado, quedan en la auditoría y son las que usan la alerta de **Certificados vencidos o por vencer** y el próximo vencimiento del cliente. Los certificados emitidos antes conservan sus fechas.
+
 ---
 
 ## 5. Programación de visitas
@@ -289,6 +311,12 @@ El reporte toma la última visita registrada de la sede y queda **En revisión**
 
 Si la sede todavía no tiene visitas con estaciones registradas, el sistema muestra un mensaje y no crea el reporte.
 
+El PDF del reporte tiene estas secciones: datos de la inspección, Mapa Murino Dinámico (cada plano en su propia hoja, en A4 horizontal o en A3 si el plano tiene más de 50 estaciones), insumos utilizados, personal, historial de consumos (tabla de colores por visita), tabla resumen por estación, estadísticas para el cliente, observaciones y recomendaciones, hasta 12 fotografías y el cierre con la firma del técnico y del Director Técnico.
+
+- El mapa y las estadísticas se calculan al generar el reporte y quedan fijos: lo que se revisa es lo que se emite al aprobar.
+- Los técnicos, la hora, las condiciones, las observaciones, las fotos y la firma del técnico salen de la inspección de esa visita, con las correcciones hechas en su informe.
+- **Acciones correctivas pendientes del cliente:** son las recomendaciones de la visita que ya se habían dado en visitas anteriores del mismo servicio. Se listan con la fecha en que se dieron por primera vez.
+
 ---
 
 ## 7. Panel de control
@@ -303,6 +331,7 @@ El panel tiene cinco pestañas.
   - **Estaciones en aura roja**
   - **Certificados vencidos o por vencer**
   - **Insumos con stock bajo**
+  - **Equipos con mantenimiento programado** (el catálogo de equipos lo abre solo el Administrador)
   - **Documentos en revisión +48 h**
   - **Consumos sin descontar**
   - **Clientes sin servicio 90+ días**
@@ -313,7 +342,7 @@ El panel tiene cinco pestañas.
 
 ### 7.2 Estadísticas
 
-Gráficos de **Servicios ejecutados vs. programados**, **Servicios por técnico**, **Vencimientos de certificados**, **Estaciones con aura roja** y **Clientes sin servicio en 90+ días**.
+Gráficos de **Servicios ejecutados vs. programados** (filtros de **Período**, **Técnico**, **Cliente** y **Tipo de servicio**), **Servicios por tipo** (período: **Mes actual**, **Trimestre actual**, **Año actual** o los últimos 3, 6 o 12 meses; **Cliente** y **Técnico**), **Servicios por técnico**, **Clientes sin servicio en 90+ días** (filtro por **Tipo de servicio**), **Vencimientos de certificados** (vencidos, en 30, 60 y 90 días; filtro por **Tipo de servicio**), **Consumo mensual de insumos** (filtros de **Insumo**, período, **Cliente**, **Técnico** y **Tipo de servicio**) y **Estaciones con aura roja** (filtros por **Cliente** y **Proyecto**).
 
 ### 7.3 DRT
 
@@ -321,11 +350,11 @@ Gráficos de desratización: **Situación actual**, **Últimas 5 inspecciones**,
 
 ### 7.4 Resumen de clientes
 
-Tabla de clientes activos con último servicio, **Próxima visita**, **Próximo vencimiento** y **Cumplimiento** del período elegido (**Desde** / **Hasta**).
+Tabla de clientes activos con **Último servicio**, **Próxima visita**, **Próximo vencimiento**, **Consumos recientes** (los insumos más usados en el período, en su unidad) y **Cumplimiento** del período elegido (**Desde** / **Hasta**). Con **Tipo de servicio** solo muestra los clientes que tienen contratado ese servicio y sus datos de ese servicio.
 
 ### 7.5 Control de actividades
 
-Tabla por técnico con **Visitas programadas**, **Visitas ejecutadas**, **Cumplimiento**, **Inspecciones cerradas** e **Inspecciones abiertas**. Se puede filtrar por **Técnico** y período. Para volver a los valores iniciales, pulsar **Limpiar filtros**.
+Tabla por técnico con **Visitas programadas**, **Visitas ejecutadas**, **Cumplimiento**, **Inspecciones cerradas** e **Inspecciones abiertas**. Se puede filtrar por **Técnico**, **Cliente**, **Proyecto** (las sedes del cliente elegido), **Tipo de servicio** y período. Para volver a los valores iniciales, pulsar **Limpiar filtros**.
 
 Si la fecha **Hasta** es anterior a **Desde**, se muestra **Indique un período válido: la fecha final no puede ser anterior a la inicial.**
 
@@ -362,7 +391,7 @@ El stock se descuenta automáticamente al cerrar cada servicio en la app. Las en
 
 ## 10. Mantenimiento
 
-El Supervisor ve dos secciones: **Catálogos de texto** (se abre primero) y **Configuración**.
+El Supervisor ve tres secciones: **Catálogos de texto** (se abre primero), **Etiquetas de códigos** y **Configuración**.
 
 ### 10.1 Catálogos de texto
 
@@ -373,6 +402,10 @@ Son las listas de textos que usan los formularios (por ejemplo, observaciones y 
 - **Quitar un texto**: pulsar **×** junto al texto. Se quita de inmediato, sin confirmación.
 
 Los cambios se aplican a los formularios desde ese momento y no alteran lo ya registrado en visitas y documentos. No se permiten textos vacíos ni repetidos.
+
+Las opciones del formulario de campo (métodos de aplicación, estado general, niveles y tipos de infestación, causas de malas condiciones de una estación) también se editan aquí. En **Tipos de hallazgo** y **Acciones correctivas**, el botón **Vínculos** indica en qué tipos de servicio se ofrece cada texto y, en una acción, a qué hallazgos responde. Sin nada marcado, se ofrece siempre.
+
+**Etiquetas de códigos**: cambia el texto de las presentaciones de insumo, los tipos de equipo y los tipos de cebo. Los documentos ya cerrados no cambian.
 
 ### 10.2 Configuración (solo lectura)
 
@@ -407,7 +440,7 @@ Además, nadie puede hacer desde la web lo siguiente:
 - **Contorno del plano.** El contorno del terreno solo se dibuja al crear el plano. Una vez creado, el plano se muestra en solo lectura y no hay una opción para dibujar o corregir el contorno.
 - **Ubicación de estaciones sobre la imagen.** Solo se hace sobre la última visita y requiere que el plano tenga imagen.
 - **Reporte de roedores.** Siempre se genera con la última visita registrada de la sede; no se puede elegir otra visita desde la pantalla.
-- **Expediente del cliente.** Las secciones **Historial de servicios por proyecto**, la numeración **Último informe** / **Último reporte** y la lista de estaciones en rojo del **Programa de control de roedores** pueden no reflejar los datos reales. Para información confiable, consultar **Documentos**, **Mapa Murino** y el **Panel de control**.
+- **Expediente del cliente.** La numeración **Último informe** / **Último reporte** y la lista de estaciones en rojo del **Programa de control de roedores** pueden no reflejar los datos reales. Para información confiable, consultar **Documentos**, **Mapa Murino** y el **Panel de control**. El **Historial de servicios** y la **Carpeta de PDF** sí se cargan desde los datos reales.
 - **Sesión por pestaña.** Al cerrar la pestaña se pierde la sesión; al abrir una pestaña nueva hay que volver a ingresar.
 - **Quitar un texto de un catálogo** no pide confirmación.
 
@@ -422,7 +455,7 @@ Si **Aprobar documento** está desactivado o aparece **No se puede aprobar el do
 El documento debe estar **Aprobado** y su PDF debe figurar como **Generado**. Si el PDF figura **Con error**, pulsar **Generar PDF**.
 
 **Aprobé un documento con un error. ¿Cómo lo corrijo?**
-El Supervisor no puede reabrir documentos aprobados. Pedirlo al Administrador, indicando el código del documento y el motivo.
+El Supervisor no puede reabrir documentos aprobados. Pedirlo al Administrador, indicando el código del documento y el motivo (el Administrador lo elige del catálogo **Motivos de modificación** y puede agregar un detalle).
 
 **Al observar aparece «Indique un motivo de al menos 10 caracteres.»**
 Escribir un motivo más detallado. El técnico lo leerá para saber qué corregir.

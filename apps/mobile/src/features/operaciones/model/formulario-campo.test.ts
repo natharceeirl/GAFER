@@ -161,6 +161,14 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(errores).toEqual({});
     });
 
+    it('exige los campos personalizados obligatorios en el paso de su bloque (§4.5)', () => {
+      const campo = { campoId: 'c1', bloque: 'METODOS' as const, etiqueta: 'Boquilla', tipo: 'TEXTO' as const, requerido: true, valor: null };
+      const f = { ...formularioCompleto(), camposPersonalizados: [campo] };
+      expect(validarCierre(f)).toEqual({ metodos: 'Complete: Boquilla.' });
+      expect(validarCamposCierre(f)['personalizado.c1']).toBe('Este dato es obligatorio.');
+      expect(validarCierre({ ...f, camposPersonalizados: [{ ...campo, valor: 'Cónica' }] })).toEqual({});
+    });
+
     it('bloquea el cierre de un formulario recién abierto e indica los bloques faltantes', () => {
       const errores = validarCierre(formularioBase());
       expect(errores.insumos).toBeDefined();

@@ -1,3 +1,4 @@
+import { etiquetaCodificada, opcionesCodificadas, type CatalogoEtiquetas } from '@gafer/contracts';
 import type {
   CargoPersonal,
   EstadoActivoInactivo,
@@ -25,24 +26,23 @@ export const ESTADOS_OPERATIVOS: Array<Entrada<EstadoOperativoEquipo>> = [
   { codigo: 'FUERA_SERVICIO', etiqueta: 'Fuera de servicio' },
 ];
 
-export const TIPOS_EQUIPO: Array<Entrada<TipoEquipo>> = [
-  { codigo: 'FUMIGACION', etiqueta: 'Fumigación' },
-  { codigo: 'NEBULIZACION', etiqueta: 'Nebulización' },
-  { codigo: 'ASPERSION', etiqueta: 'Aspersión' },
-  { codigo: 'LIMPIEZA', etiqueta: 'Limpieza' },
-  { codigo: 'MEDICION', etiqueta: 'Medición' },
-  { codigo: 'PROTECCION', etiqueta: 'Protección' },
-  { codigo: 'OTRO', etiqueta: 'Otro' },
-];
+/**
+ * Tipos de equipo y presentaciones de insumo: sus etiquetas se editan en Mantenimiento (§13). Son enlaces vivos que se
+ * reemplazan cuando llegan las etiquetas del API (`establecerEtiquetasVigentes`); hasta entonces, las de fábrica.
+ */
+const entradas = <C extends string>(catalogos: readonly CatalogoEtiquetas[] | null, id: 'tipos-equipo' | 'presentaciones-insumo') =>
+  opcionesCodificadas(catalogos, id).map((o) => ({ codigo: o.codigo as C, etiqueta: o.etiqueta }));
 
-export const PRESENTACIONES: Array<Entrada<PresentacionInsumo>> = [
-  { codigo: 'LIQUIDO', etiqueta: 'Líquido' },
-  { codigo: 'POLVO', etiqueta: 'Polvo' },
-  { codigo: 'BLOQUE', etiqueta: 'Bloque' },
-  { codigo: 'SOBRE', etiqueta: 'Sobre' },
-  { codigo: 'GEL', etiqueta: 'Gel' },
-  { codigo: 'OTRO', etiqueta: 'Otro' },
-];
+let vigentes: CatalogoEtiquetas[] | null = null;
+export let TIPOS_EQUIPO: Array<Entrada<TipoEquipo>> = entradas<TipoEquipo>(null, 'tipos-equipo');
+export let PRESENTACIONES: Array<Entrada<PresentacionInsumo>> = entradas<PresentacionInsumo>(null, 'presentaciones-insumo');
+
+/** Etiquetas editadas en Mantenimiento (las entrega `useEtiquetasCatalogo`). */
+export function establecerEtiquetasVigentes(catalogos: CatalogoEtiquetas[]): void {
+  vigentes = catalogos;
+  TIPOS_EQUIPO = entradas<TipoEquipo>(catalogos, 'tipos-equipo');
+  PRESENTACIONES = entradas<PresentacionInsumo>(catalogos, 'presentaciones-insumo');
+}
 
 export const UNIDADES_MEDIDA: Array<Entrada<UnidadMedidaInsumo>> = [
   { codigo: 'ML', etiqueta: 'Mililitros (ml)' },
@@ -72,8 +72,8 @@ function etiquetaDe<C extends string>(lista: Array<Entrada<C>>, codigo: C): stri
 }
 
 export const etiquetaEstadoOperativo = (codigo: EstadoOperativoEquipo) => etiquetaDe(ESTADOS_OPERATIVOS, codigo);
-export const etiquetaTipoEquipo = (codigo: TipoEquipo) => etiquetaDe(TIPOS_EQUIPO, codigo);
-export const etiquetaPresentacion = (codigo: PresentacionInsumo) => etiquetaDe(PRESENTACIONES, codigo);
+export const etiquetaTipoEquipo = (codigo: TipoEquipo) => etiquetaCodificada(vigentes, 'tipos-equipo', codigo);
+export const etiquetaPresentacion = (codigo: PresentacionInsumo) => etiquetaCodificada(vigentes, 'presentaciones-insumo', codigo);
 export const etiquetaUnidad = (codigo: UnidadMedidaInsumo) => etiquetaDe(UNIDADES_MEDIDA, codigo);
 export const etiquetaEstadoActivo = (codigo: EstadoActivoInactivo) => etiquetaDe(ESTADOS_ACTIVOS, codigo);
 export const etiquetaCargo = (codigo: CargoPersonal) => etiquetaDe(CARGOS_PERSONAL, codigo);

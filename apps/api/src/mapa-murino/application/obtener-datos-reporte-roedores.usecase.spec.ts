@@ -187,5 +187,27 @@ describe('ObtenerDatosReporteRoedoresUseCase (GAF-63)', () => {
       const sinImagen = (await uc.ejecutar(PROYECTO, v3)).planos.find((p) => p.planoId === almacen.id);
       expect(sinImagen?.imagen).toBeNull();
     });
+
+    it('el plano anterior del mapa comparativo lleva la imagen con que la web muestra esa visita anterior', async () => {
+      const { imagenes, visita, registrar, planta, uc } = await armar();
+      const [v1, v2, v3] = [visita(1), visita(2), visita(3)];
+      await registrar(planta.id, v1, [nueva(A, 1)]);
+      await registrar(planta.id, v2, [insp(A, 1, true)]);
+      await registrar(planta.id, v3, [insp(A, 1, false)]);
+      await subir(imagenes, planta.id, 1, '2026-02-01');
+      await imagenes.ubicarEnVigente(planta.id, A, { x: 0.1, y: 0.2 });
+      await subir(imagenes, planta.id, 2, '2026-02-03');
+      await imagenes.ubicarEnVigente(planta.id, A, { x: 0.6, y: 0.6 });
+
+      const plano = (await uc.ejecutar(PROYECTO, v3)).planos[0];
+      expect(plano.imagen).toMatchObject({ version: 2, ubicaciones: [{ estacionId: A, posicion: { x: 0.6, y: 0.6 } }] });
+      expect(plano.anterior).toMatchObject({
+        visitaId: v2,
+        fecha: '2026-02-02',
+        imagen: { version: 1, ubicaciones: [{ estacionId: A, posicion: { x: 0.1, y: 0.2 } }] },
+      });
+      expect(plano.anterior?.estaciones.map((e) => e.estacion.colorAura)).toEqual(['VERDE']);
+      expect(plano.estaciones[0].tendencia).toBe('BAJA');
+    });
   });
 });

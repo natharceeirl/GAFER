@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { LARGO_MAXIMO_OBSERVACIONES } from '@gafer/contracts';
 import { AltaFormLayout } from '../../cliente-expediente/components/AltaForm';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
@@ -29,6 +30,7 @@ const INICIAL: DatosEquipo = {
   fechaAdquisicion: '',
   ultimoMantenimiento: '',
   proximoMantenimiento: '',
+  observaciones: '',
 };
 
 /**
@@ -139,6 +141,18 @@ export function NuevoEquipoPage({ inicial, enviando = false, erroresServidor = S
             type="date"
             value={datos.proximoMantenimiento}
             onChange={(e) => set('proximoMantenimiento', e.target.value)}
+          />
+        </Campo>
+      </Bloque>
+
+      <Bloque titulo="Observaciones">
+        <Campo id="eq-observaciones" label="Observaciones (opcional)" error={visibles.observaciones} ancho="completo">
+          <textarea
+            {...ariaError('eq-observaciones', visibles.observaciones)}
+            maxLength={LARGO_MAXIMO_OBSERVACIONES}
+            value={datos.observaciones}
+            onChange={(e) => set('observaciones', e.target.value)}
+            placeholder="Ej.: boquilla de repuesto en almacén"
           />
         </Campo>
       </Bloque>

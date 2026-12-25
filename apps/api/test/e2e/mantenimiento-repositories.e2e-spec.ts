@@ -292,6 +292,7 @@ describe('Kysely Repositories contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)',
         dosisEstandar: '5 ml / L',
         fichaTecnicaKey: 'fichas/demo.pdf',
         hojaMsdsKey: 'msds/demo.pdf',
+        resolucionKey: 'resolucion/demo.pdf',
         resolucionRegistro: 'R.D. N° 0000-2026/DEMO',
         fechaVencimientoRegistro: '2029-06-20',
         categoriaToxicologica: 'II',
@@ -318,6 +319,7 @@ describe('Kysely Repositories contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)',
         dosisEstandar: '2 g / L',
         fichaTecnicaKey: 'fichas/demo-b.pdf',
         hojaMsdsKey: 'msds/demo-b.pdf',
+        resolucionKey: 'resolucion/demo-b.pdf',
       });
       await insumoRepo.guardar(conFicha);
       await insumoRepo.guardar(sinFicha);
@@ -375,6 +377,7 @@ describe('Kysely Repositories contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)',
         dosisEstandar: '1 bloque / estacion',
         fichaTecnicaKey: 'fichas/broma.pdf',
         hojaMsdsKey: 'msds/broma.pdf',
+        resolucionKey: 'resolucion/broma.pdf',
         estado: 'INACTIVO',
       });
 
@@ -531,7 +534,8 @@ describe('Kysely Repositories contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)',
       expect(persistido?.items.length).toBe(itemsOriginales.length + 1);
 
       const todos = await catalogoRepo.listar();
-      expect(todos.length).toBe(6);
+      // Seis de Mantenimiento más cinco del formulario de campo (migración 034).
+      expect(todos.length).toBe(11);
     });
   });
 

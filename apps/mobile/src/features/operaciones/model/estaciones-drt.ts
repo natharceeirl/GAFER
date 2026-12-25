@@ -335,14 +335,26 @@ export function actualizarEstadoFisicoEstacion(
   observaciones?: string,
   meta?: MetadataActualizacionEstacion,
 ): ItemEstacionPlanilla {
+  const { causaEstadoFisico: _causa, ...sinCausa } = estacion;
   return sellarActualizacionEstacion(
     {
-      ...estacion,
+      // La causa (agua, polvo, calor...) solo acompaña a las malas condiciones (§5.1).
+      ...(estadoFisico === 'MALAS_CONDICIONES' ? estacion : sinCausa),
       estadoFisico,
       ...(observaciones !== undefined ? { observaciones } : {}),
     },
     meta,
   );
+}
+
+/** §5.1 — causa de las malas condiciones, del catálogo "Causas de malas condiciones"; `undefined` la quita. */
+export function actualizarCausaEstadoFisicoEstacion(
+  estacion: ItemEstacionPlanilla,
+  causa: string | undefined,
+  meta?: MetadataActualizacionEstacion,
+): ItemEstacionPlanilla {
+  const { causaEstadoFisico: _causa, ...sinCausa } = estacion;
+  return sellarActualizacionEstacion(causa?.trim() ? { ...sinCausa, causaEstadoFisico: causa.trim() } : sinCausa, meta);
 }
 
 /**
@@ -592,6 +604,7 @@ export function construirPayloadEstacionSync(
     huboConsumo,
     ...datosCebo,
     estadoFisico: est.estadoFisico,
+    ...(est.estadoFisico === 'MALAS_CONDICIONES' && est.causaEstadoFisico ? { causaEstadoFisico: est.causaEstadoFisico } : {}),
     esInstalacion,
     // Mapa Murino: solo lo que el técnico declaró (plano, lugar sobre la imagen, tipo de estación, retiro).
     // La posición en la cuadrícula la deriva el servidor desde `posicionEnImagen`: ya no se envía X/Y manual.

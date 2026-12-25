@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import type { ResumenClienteFila } from '@gafer/contracts';
+import type { ResumenClienteFila, TipoServicio } from '@gafer/contracts';
 import { fechaCorta } from '../../../shared/lib/fecha';
 import { diasEntre } from '../model/estadisticas';
-import { numero } from '../model/formato';
+import { cantidad, numero } from '../model/formato';
+import { nombreUnidad } from '../model/operacion';
+import { opcionesTipoServicio, TODOS } from '../model/filtros';
+import { Filtro } from './Graficos';
 import { Cumplimiento } from './Cumplimiento';
 import { useResumenClientes } from '../api/use-estadisticas';
 import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
@@ -54,6 +57,17 @@ function Fila({ f, hoy }: { f: ResumenClienteFila; hoy: string }) {
           <span className="dash-tabla__sub">{diasVenc < 0 ? `vencido hace ${plural(-diasVenc, 'día', 'días')}` : `en ${plural(diasVenc, 'día', 'días')}`}</span>
         ) : null}
       </td>
+      <td className="dash-tabla__consumos">
+        {f.consumosRecientes.length === 0 ? (
+          <span className="dash-tabla__sub">Sin consumos en el período</span>
+        ) : (
+          f.consumosRecientes.map((c) => (
+            <span key={c.insumoId} className="dash-tabla__sub dash-tabla__recorte" title={`${c.nombre}: usado en ${plural(c.inspecciones, 'inspección', 'inspecciones')}`}>
+              {`${c.nombre}: ${cantidad(c.cantidad)} ${nombreUnidad(c.unidad)}`}
+            </span>
+          ))
+        )}
+      </td>
       <td className="tabular dash-tabla__num">
         {f.cumplimiento === null ? (
           <span className="dash-tabla__sub">Sin visitas en el período</span>
@@ -70,23 +84,34 @@ function Fila({ f, hoy }: { f: ResumenClienteFila; hoy: string }) {
 
 /**
  * Resumen de todos los clientes activos (§11), con datos del API (GAF-71): último servicio, próxima visita,
- * próximo vencimiento de certificado y cumplimiento de las visitas programadas en el período.
+ * próximo vencimiento de certificado, consumos recientes (insumos más usados en el período) y cumplimiento de las
+ * visitas programadas en el período. Con tipo de servicio, solo los clientes y las métricas de ese servicio.
  */
 export function ResumenClientes({ hoy }: Props) {
   const [periodo, setPeriodo] = useState(() => periodoDelMes(hoy));
-  const consulta = useResumenClientes(periodo);
+  const [tipoServicio, setTipoServicio] = useState(TODOS);
+  const consulta = useResumenClientes({ ...periodo, ...(tipoServicio ? { tipoServicio: tipoServicio as TipoServicio } : {}) });
   const clientes = consulta.data?.clientes ?? [];
 
   return (
     <div className="dash-actividades">
       <div className="graf-filtros dash-actividades__filtros">
+        <Filtro id="res-clientes-tipo" etiqueta="Tipo de servicio" valor={tipoServicio} opciones={opcionesTipoServicio()} onCambiar={setTipoServicio} />
         <FiltroPeriodo prefijo="res-clientes" periodo={periodo} onCambiar={setPeriodo} />
-        <button type="button" className="dash-limpiar" onClick={() => setPeriodo(periodoDelMes(hoy))}>
+        <button
+          type="button"
+          className="dash-limpiar"
+          onClick={() => {
+            setPeriodo(periodoDelMes(hoy));
+            setTipoServicio(TODOS);
+          }}
+        >
           Limpiar filtros
         </button>
       </div>
       <p className="dash-actividades__conteo">
-        El cumplimiento cuenta las visitas programadas del período hasta hoy que ya tienen su inspección cerrada.
+        El cumplimiento cuenta las visitas programadas del período hasta hoy que ya tienen su inspección cerrada. Los
+        consumos recientes son los insumos más usados en las inspecciones del período.
       </p>
 
       {!periodoValido(periodo) ? (
@@ -96,7 +121,7 @@ export function ResumenClientes({ hoy }: Props) {
       ) : consulta.isError ? (
         <EstadoError mensaje="No se pudo cargar el resumen de clientes." onReintentar={() => void consulta.refetch()} />
       ) : clientes.length === 0 ? (
-        <p className="dashboard-empty">No hay clientes activos.</p>
+        <p className="dashboard-empty">{tipoServicio ? 'Ningún cliente activo tiene contratado este tipo de servicio.' : 'No hay clientes activos.'}</p>
       ) : (
         <div className="dash-tabla-marco dash-tabla-marco--larga">
           <table className="dash-tabla">
@@ -106,6 +131,7 @@ export function ResumenClientes({ hoy }: Props) {
                 <th>Último servicio</th>
                 <th>Próxima visita</th>
                 <th>Próximo vencimiento</th>
+                <th>Consumos recientes</th>
                 <th className="dash-tabla__num">Cumplimiento</th>
               </tr>
             </thead>

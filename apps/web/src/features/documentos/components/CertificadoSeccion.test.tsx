@@ -99,7 +99,8 @@ describe('EmitirCertificadoAccion (barra de acciones)', () => {
     vi.unstubAllGlobals();
   });
 
-  const montar = () => conCliente(<EmitirCertificadoAccion informeId={INFORME} onEmitido={onEmitido} onError={onError} />);
+  const SUGERENCIA = { fechaEmision: '2026-11-22', vigenteHasta: '2027-02-20' };
+  const montar = () => conCliente(<EmitirCertificadoAccion informeId={INFORME} sugerencia={SUGERENCIA} onEmitido={onEmitido} onError={onError} />);
 
   it('emite tras confirmar y avisa con el código y la vigencia', async () => {
     fetchMock.mockResolvedValue(
@@ -108,12 +109,29 @@ describe('EmitirCertificadoAccion (barra de acciones)', () => {
     montar();
     fireEvent.click(screen.getByRole('button', { name: 'Emitir certificado' }));
     expect(screen.getByText(/Se emite ya aprobado/)).toBeInTheDocument();
+    // Spec §4, §7.3: las fechas las ingresa quien emite; llegan sugeridas (hoy y hoy + la vigencia del servicio).
+    expect(screen.getByLabelText('Fecha de emisión')).toHaveValue('2026-11-22');
+    expect(screen.getByLabelText('Fecha de vencimiento')).toHaveValue('2027-02-20');
+    fireEvent.change(screen.getByLabelText('Fecha de vencimiento'), { target: { value: '2027-02-18' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar emisión' }));
 
-    await waitFor(() => expect(onEmitido).toHaveBeenCalledWith('Certificado CERTIFICADO-007-2026 emitido, vigente hasta el 18/02/2027.'));
+    await waitFor(() => expect(onEmitido).toHaveBeenCalledWith('Certificado CERTIFICADO-007-2026 emitido, vigente hasta el 18/02/2027.', expect.objectContaining({ id: CERTIFICADO })));
     const [url, init] = fetchMock.mock.calls[0];
     expect(new URL(String(url)).pathname).toBe(`/api/documentos/${INFORME}/certificado`);
     expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ fechaEmision: '2026-11-22', vigenteHasta: '2027-02-18' });
+  });
+
+  it('no emite si el vencimiento no es posterior a la emisión o falta una fecha', () => {
+    montar();
+    fireEvent.click(screen.getByRole('button', { name: 'Emitir certificado' }));
+    fireEvent.change(screen.getByLabelText('Fecha de vencimiento'), { target: { value: '2026-11-22' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar emisión' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('La fecha de vencimiento debe ser posterior a la fecha de emisión');
+    fireEvent.change(screen.getByLabelText('Fecha de emisión'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar emisión' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Ingrese la fecha de emisión y la de vencimiento');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('cancelar no llama al API', () => {

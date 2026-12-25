@@ -1,3 +1,4 @@
+import { motivoDeReapertura } from '@gafer/contracts';
 import { Body, Controller, Get, HttpCode, Inject, Optional, Param, ParseIntPipe, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiCreatedResponse, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -305,8 +306,8 @@ export class DocumentosController {
   @ApiOperation({
     summary: 'Reabrir un documento aprobado para modificarlo (solo Administrador, GAF-51)',
     description:
-      'Decisión C4: solo el Administrador modifica un documento APROBADO (o ya ENVIADO al cliente), y debe dar el motivo ' +
-      '(mínimo 10 caracteres; si falta responde 400). El documento vuelve a OBSERVADO con el mismo número y código; si sale de ' +
+      'Decisión C4: solo el Administrador modifica un documento APROBADO (o ya ENVIADO al cliente), y debe elegir un motivo ' +
+      'del catálogo "Motivos de modificación" (spec §7.7), con un detalle opcional; si falta o no está en el catálogo responde 400. El documento vuelve a OBSERVADO con el mismo número y código; si sale de ' +
       'una inspección, esta vuelve al técnico (OBSERVADO) para que la corrija y la cierre otra vez, y el documento regresa a la ' +
       'cola de revisión. El PDF emitido se conserva como versión anterior (con su huella SHA-256) y la nueva aprobación emite ' +
       'otro PDF del informe. Para reportes y certificados, la reapertura permite anular el documento. ' +
@@ -315,7 +316,7 @@ export class DocumentosController {
   })
   @ApiParam({ name: 'id', description: 'UUID del documento' })
   @ApiCreatedResponse({ type: DocumentoReabiertoResponseDto })
-  @ApiResponse({ status: 400, description: 'Falta el motivo o es muy corto', type: BadRequestErrorDto })
+  @ApiResponse({ status: 400, description: 'Falta el motivo o no está en el catálogo de motivos de modificación', type: BadRequestErrorDto })
   @ApiResponse({ status: 403, description: 'Solo el Administrador puede reabrir un documento aprobado' })
   @ApiResponse({ status: 404, description: 'Documento no encontrado', type: NotFoundErrorDto })
   @ApiResponse({ status: 409, description: 'El documento no está aprobado, su PDF se está generando o su inspección no se puede devolver' })
@@ -324,7 +325,8 @@ export class DocumentosController {
     @Body() dto: ReabrirDocumentoDto,
     @UsuarioActual() usuario: TokenPayload,
   ): Promise<DocumentoReabiertoResponseDto> {
-    const { documento, anterior } = await this.reabrirDocumento.ejecutar(id, actorDe(usuario), dto.motivo);
+    const motivo = motivoDeReapertura(dto);
+    const { documento, anterior } = await this.reabrirDocumento.ejecutar(id, actorDe(usuario), motivo, dto.motivoCatalogo);
     const pdf = documento.getPdf();
     await this.auditoria?.registrarEvento({
       actorId: usuario.id,
@@ -348,7 +350,7 @@ export class DocumentosController {
         pdfSha256: pdf.sha256,
         pdfStorageKey: pdf.storageKey,
       },
-      detalles: { motivo: dto.motivo },
+      detalles: { motivo, motivoCatalogo: dto.motivoCatalogo, detalle: dto.detalle?.trim() || null },
     });
     return { id: documento.id, estado: documento.getEstado(), versionPdf: documento.getVersionPdf() };
   }

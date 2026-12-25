@@ -21,6 +21,7 @@ export class KyselySedesAtencionRepository implements SedesAtencionRepository {
         'servicios_contratados.insumos_autorizados',
         'servicios_contratados.equipos_autorizados',
         'servicios_contratados.dosis_referencial',
+        'servicios_contratados.observaciones',
         'proyectos.id as proyecto_id',
         'proyectos.nombre as sede_nombre',
         'proyectos.direccion_sede',
@@ -61,6 +62,7 @@ export class KyselySedesAtencionRepository implements SedesAtencionRepository {
         requiereCertificado: f.requiere_certificado,
         dosisReferencial: f.dosis_referencial,
         ...catalogoDe(f),
+        observaciones: f.observaciones,
       });
     }
     return [...sedes.values()];

@@ -64,6 +64,7 @@ export class CrearProyectoDto extends createZodDtoDocumentado(ProyectoRegistroSc
   observaciones: 'Requerido pase médico y EPP',
   montoPresupuestado: 15000.5,
   moneda: 'PEN',
+  dniPersona: '45891234',
 }) {}
 
 export class ActualizarProyectoDto extends createZodDtoDocumentado(ProyectoActualizacionSchema, {
@@ -78,6 +79,7 @@ export class ActualizarProyectoDto extends createZodDtoDocumentado(ProyectoActua
   observaciones: 'Acceso por garita 2',
   montoPresupuestado: 18000,
   moneda: 'USD',
+  dniPersona: '45891234',
 }) {}
 
 export class CrearServicioContratadoDto extends createZodDtoDocumentado(ServicioContratadoRegistroSchema, {
@@ -93,6 +95,7 @@ export class CrearServicioContratadoDto extends createZodDtoDocumentado(Servicio
   vigenciaDias: 30,
   monto: 450.0,
   moneda: 'PEN',
+  observaciones: 'Ingreso por la puerta 3; coordinar con vigilancia',
 }) {}
 
 export class ActualizarServicioContratadoDto extends createZodDtoDocumentado(ServicioContratadoActualizacionSchema, {
@@ -106,6 +109,7 @@ export class ActualizarServicioContratadoDto extends createZodDtoDocumentado(Ser
   vigenciaDias: 60,
   monto: 500,
   moneda: 'USD',
+  observaciones: 'Ingreso por la puerta 3',
 }) {}
 
 export class CambiarEstadoTrabajoServicioDto extends createZodDtoDocumentado(CambioEstadoTrabajoSchema, {
@@ -168,6 +172,7 @@ export class CrearEquipoDto extends createZodDtoDocumentado(EquipoRegistroSchema
   fechaAdquisicion: '2026-01-15',
   ultimoMantenimiento: '2026-06-01',
   proximoMantenimiento: '2026-12-01',
+  observaciones: 'Boquilla de repuesto en almacén',
 }) {}
 
 export class CambiarEstadoEquipoDto extends createZodDtoDocumentado(CambioEstadoEquipoSchema, {
@@ -180,6 +185,7 @@ export class ActualizarEquipoDto extends createZodDtoDocumentado(EquipoActualiza
   estadoOperativo: 'MANTENIMIENTO',
   ultimoMantenimiento: '2026-09-01',
   proximoMantenimiento: '2027-03-01',
+  observaciones: 'Revisar motor',
 }) {}
 
 export class CrearPersonalDto extends createZodDtoDocumentado(PersonalRegistroSchema, {

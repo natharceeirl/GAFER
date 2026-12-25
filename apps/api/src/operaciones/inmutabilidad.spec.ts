@@ -54,6 +54,7 @@ describe('Sección 13: Regla de Inmutabilidad Contractual (T2.3)', () => {
       dosisEstandar: '5 ml/L',
       fichaTecnicaKey: 'insumos/fichas/cipermetrina-25.pdf',
       hojaMsdsKey: 'insumos/msds/cipermetrina-25.pdf',
+      resolucionKey: 'insumos/resolucion/cipermetrina-25.pdf',
     });
     await insumoRepo.guardar(insumoOriginal);
 
@@ -117,6 +118,7 @@ describe('Sección 13: Regla de Inmutabilidad Contractual (T2.3)', () => {
       dosisEstandar: '2.5 ml/L',
       fichaTecnicaKey: 'insumos/fichas/cipermetrina-50.pdf',
       hojaMsdsKey: 'insumos/msds/cipermetrina-50.pdf',
+      resolucionKey: 'insumos/resolucion/cipermetrina-50.pdf',
     });
     await insumoRepo.guardar(insumoMutado);
 

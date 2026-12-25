@@ -12,6 +12,7 @@ export interface ActualizarEquipoCommand {
   fechaAdquisicion?: string | null;
   ultimoMantenimiento?: string | null;
   proximoMantenimiento?: string | null;
+  observaciones?: string | null;
 }
 
 @Injectable()

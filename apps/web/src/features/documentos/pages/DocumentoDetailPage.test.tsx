@@ -531,53 +531,67 @@ describe('DocumentoDetailPage', () => {
       expect(screen.queryByRole('button', { name: 'Reabrir para modificar' })).toBeNull();
     });
 
-    it('exige un motivo: con uno muy corto avisa y no llama al API', async () => {
+    async function elegirMotivo(dialogo: HTMLElement, motivo = 'Solicitud del cliente') {
+      const lista = within(dialogo).getByLabelText('Motivo de la modificación');
+      await within(lista).findByRole('option', { name: motivo });
+      fireEvent.change(lista, { target: { value: motivo } });
+    }
+
+    it('spec §7.7: exige elegir un motivo del catálogo de motivos de modificación; sin elegirlo avisa y no llama al API', async () => {
       simularApiDocumentos(fetchMock, { detalle: conPdf() });
       montar('ADMINISTRADOR');
       const dialogo = await abrirDialogo();
-      fireEvent.change(within(dialogo).getByLabelText('Motivo de la modificación'), { target: { value: ' corto ' } });
+      await within(within(dialogo).getByLabelText('Motivo de la modificación')).findByRole('option', { name: 'Solicitud del cliente' });
+      fireEvent.change(within(dialogo).getByLabelText('Detalle (opcional)'), { target: { value: MOTIVO } });
       fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar reapertura' }));
 
-      expect(within(dialogo).getByText('Indique un motivo de al menos 10 caracteres.')).toBeInTheDocument();
+      expect(within(dialogo).getByText('Elija un motivo del catálogo.')).toBeInTheDocument();
       expect(llamadasApi(fetchMock, 'POST', '/reabrir')).toHaveLength(0);
     });
 
-    it('con motivo reabre: avisa, queda Observado y lista el PDF anterior', async () => {
+    it('si el catálogo de motivos está vacío lo dice y no deja confirmar', async () => {
+      simularApiDocumentos(fetchMock, { detalle: conPdf(), motivosModificacion: [] });
+      montar('ADMINISTRADOR');
+      const dialogo = await abrirDialogo();
+      expect(await within(dialogo).findByText(/No hay motivos de modificación en el catálogo/)).toBeInTheDocument();
+      expect(within(dialogo).getByRole('button', { name: 'Confirmar reapertura' })).toBeDisabled();
+    });
+
+    it('con motivo del catálogo y detalle reabre: avisa, queda Observado y lista el PDF anterior', async () => {
       simularApiDocumentos(fetchMock, { detalle: conPdf() });
       montar('ADMINISTRADOR');
       const dialogo = await abrirDialogo();
-      fireEvent.change(within(dialogo).getByLabelText('Motivo de la modificación'), { target: { value: `  ${MOTIVO}  ` } });
+      await elegirMotivo(dialogo);
+      fireEvent.change(within(dialogo).getByLabelText('Detalle (opcional)'), { target: { value: `  ${MOTIVO}  ` } });
       fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar reapertura' }));
 
       expect(await screen.findByText(/Documento reabierto para modificar/)).toBeInTheDocument();
       const [post] = llamadasApi(fetchMock, 'POST', '/reabrir');
-      expect(JSON.parse(post[1].body)).toEqual({ motivo: MOTIVO });
+      expect(JSON.parse(post[1].body)).toEqual({ motivoCatalogo: 'Solicitud del cliente', detalle: MOTIVO });
       const versiones = (await screen.findByRole('heading', { name: 'Versiones anteriores del PDF' })).closest('section') as HTMLElement;
       const items = within(versiones).getAllByRole('listitem');
       expect(items).toHaveLength(1);
       expect(items[0]).toHaveTextContent('Versión 1');
-      expect(items[0]).toHaveTextContent(MOTIVO);
+      expect(items[0]).toHaveTextContent(`Solicitud del cliente — ${MOTIVO}`);
       expect(items[0]).toHaveTextContent('ADM.UNO · Administrador');
       expect(items[0]).toHaveTextContent('aaaaaaaaaaaa');
       expect(screen.queryByRole('button', { name: 'Reabrir para modificar' })).toBeNull();
     });
 
     it('el error del servidor sobre el motivo se muestra en el campo; otro error, como alerta', async () => {
-      simularApiDocumentos(fetchMock, {
-        detalle: conPdf(),
-        reabrir: json(400, { message: 'Validation failed', errors: [{ path: 'motivo', message: 'El motivo es obligatorio para reabrir el documento (mínimo 10 caracteres)' }] }),
-      });
+      const rechazo = 'Elija un motivo del catálogo de motivos de modificación';
+      simularApiDocumentos(fetchMock, { detalle: conPdf(), reabrir: json(400, { message: rechazo, errors: [{ path: 'motivoCatalogo', message: rechazo }] }) });
       montar('ADMINISTRADOR');
       let dialogo = await abrirDialogo();
-      fireEvent.change(within(dialogo).getByLabelText('Motivo de la modificación'), { target: { value: MOTIVO } });
+      await elegirMotivo(dialogo);
       fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar reapertura' }));
-      expect(await within(dialogo).findByText(/El motivo es obligatorio para reabrir el documento/)).toBeInTheDocument();
+      expect(await within(dialogo).findByText(rechazo)).toBeInTheDocument();
       cleanup();
 
       simularApiDocumentos(fetchMock, { detalle: conPdf(), reabrir: json(409, { message: 'El PDF del documento se está generando: espere a que termine para reabrirlo' }) });
       montar('ADMINISTRADOR');
       dialogo = await abrirDialogo();
-      fireEvent.change(within(dialogo).getByLabelText('Motivo de la modificación'), { target: { value: MOTIVO } });
+      await elegirMotivo(dialogo);
       fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar reapertura' }));
       expect(await screen.findByRole('alert')).toHaveTextContent('se está generando');
     });

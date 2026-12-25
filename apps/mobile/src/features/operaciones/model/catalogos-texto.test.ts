@@ -84,7 +84,7 @@ describe('opcionesCatalogoCampo', () => {
 
   it('con descarga mandan los del servidor para todos los servicios, aunque estén vacíos', () => {
     const o = opcionesCatalogoCampo(CATALOGOS, 'DRT');
-    expect(o).toEqual({ hallazgos: ['H1', 'H2'], acciones: ['A1'], observaciones: [], recomendaciones: ['R1', 'R2', 'R3'] });
+    expect(o).toMatchObject({ hallazgos: ['H1', 'H2'], acciones: ['A1'], observaciones: [], recomendaciones: ['R1', 'R2', 'R3'] });
     expect(opcionesCatalogoCampo(CATALOGOS, 'DSS')).toEqual(o);
   });
 
@@ -92,6 +92,36 @@ describe('opcionesCatalogoCampo', () => {
     const o = opcionesCatalogoCampo([CATALOGOS[0]], 'DSS');
     expect(o.hallazgos).toEqual(['H1', 'H2']);
     expect(o.recomendaciones).toEqual(CATALOGOS_CAMPO_DEFECTO.recomendaciones);
+  });
+});
+
+describe('opcionesCatalogoCampo: catálogos del formulario (§4, §13)', () => {
+  it('sin descarga usa los valores que la app traía escritos', () => {
+    const o = opcionesCatalogoCampo(null, 'DSS');
+    expect(o.metodos).toEqual(['Aspersión', 'Nebulización', 'Termonebulización', 'Cebado', 'Fumigación', 'Gel', 'Espolvoreo']);
+    expect(o.estadosGenerales).toEqual(['Bueno', 'Regular', 'Deficiente']);
+    expect(o.nivelesInfestacion).toEqual(['Nulo', 'Bajo', 'Moderado', 'Alto']);
+    expect(o.causasMalasCondiciones).toEqual(['Agua', 'Polvo', 'Calor']);
+    expect(o.tiposInfestacion.length).toBeGreaterThan(0);
+  });
+
+  it('con descarga mandan los editados en Mantenimiento', () => {
+    const o = opcionesCatalogoCampo(
+      [...CATALOGOS, { id: 'metodos-aplicacion', titulo: 'Métodos', items: ['Aspersión dirigida'] }, { id: 'niveles-infestacion', titulo: 'N', items: ['Severo'] }],
+      'DSS',
+    );
+    expect(o.metodos).toEqual(['Aspersión dirigida']);
+    expect(o.nivelesInfestacion).toEqual(['Severo']);
+  });
+
+  it('filtra hallazgos por servicio y acciones por servicio y hallazgos marcados (§7.7)', () => {
+    const catalogos: CatalogoTexto[] = [
+      { id: 'hallazgos', titulo: 'H', items: ['Roedores', 'Cucarachas', 'Fisuras'], vinculos: { Roedores: { servicios: ['DRT'] }, Cucarachas: { servicios: ['DSS'] } } },
+      { id: 'acciones-correctivas', titulo: 'A', items: ['Cebado', 'Gel', 'Sellado'], vinculos: { Cebado: { hallazgos: ['Roedores'] }, Gel: { servicios: ['DSS'] } } },
+    ];
+    expect(opcionesCatalogoCampo(catalogos, 'DRT').hallazgos).toEqual(['Roedores', 'Fisuras']);
+    expect(opcionesCatalogoCampo(catalogos, 'DRT').acciones).toEqual(['Cebado', 'Sellado']);
+    expect(opcionesCatalogoCampo(catalogos, 'DSS', ['Fisuras']).acciones).toEqual(['Gel', 'Sellado']);
   });
 });
 

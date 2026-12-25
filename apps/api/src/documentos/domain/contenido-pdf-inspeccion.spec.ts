@@ -1,4 +1,5 @@
 import {
+  conEtiquetasHistoricas,
   anexosDesdeSnapshot,
   equiposDesdeSnapshot,
   insumosDeCatalogoSinRepetir,
@@ -215,6 +216,43 @@ describe('registroDesdeServicio: lo registrado en campo para el informe', () => 
       certificado: { numero: 'CERT-DEMO-1', vencimiento: '2027-01-31', entregado: true },
       detalle: null,
     });
+  });
+
+  it('formulario de campo: tipo de infestación, hallazgos por zona y campos personalizados (§4.5, §4.12)', () => {
+    const registro = registroDesdeServicio('REGISTRO_SERVICIO_CAMPO', {
+      tipoInfestacion: 'Roedores',
+      hallazgos: ['Excretas frescas', 'Nidos activos'],
+      hallazgosZona: [
+        { hallazgo: 'Excretas frescas', zona: 'Almacén' },
+        { hallazgo: 'Nidos activos', zona: ' ' },
+        { hallazgo: 'No marcado', zona: 'Cocina' },
+      ],
+      camposPersonalizados: [
+        { campoId: 'c1', bloque: 'DIAGNOSTICO', etiqueta: 'Temperatura de cámara', tipo: 'NUMERO', valor: 4 },
+        { campoId: 'c2', bloque: 'CONFORMIDAD', etiqueta: 'Turno', tipo: 'LISTA', valor: 'Tarde' },
+        { campoId: 'c3', bloque: 'CONFORMIDAD', etiqueta: 'Acompañó el cliente', tipo: 'SI_NO', valor: false },
+        { campoId: 'c4', bloque: 'METODOS', etiqueta: 'Vacío', tipo: 'TEXTO', valor: '' },
+        { bloque: 'NO_EXISTE', etiqueta: 'Malo', valor: 'x' },
+      ],
+    });
+    expect(registro?.diagnostico).toMatchObject({
+      tipoInfestacion: 'Roedores',
+      hallazgosZona: [{ hallazgo: 'Excretas frescas', zona: 'Almacén' }],
+    });
+    expect(registro?.camposPersonalizados).toEqual([
+      { bloque: 'DIAGNOSTICO', etiqueta: 'Temperatura de cámara', valor: '4' },
+      { bloque: 'CONFORMIDAD', etiqueta: 'Turno', valor: 'Tarde' },
+      { bloque: 'CONFORMIDAD', etiqueta: 'Acompañó el cliente', valor: 'No' },
+    ]);
+  });
+
+  it('el tipo de cebo se imprime con la etiqueta congelada al cierre o, en una inspección anterior, con la de fábrica', () => {
+    const registro = registroDesdeServicio('REGISTRO_SERVICIO_DRT', { tipoCebo: 'PELLETS' });
+    expect(conEtiquetasHistoricas(registro, { etiquetas: { 'tipos-cebo': { PELLETS: 'Pellet granulado' } } })?.controlRoedores?.tipoCeboEtiqueta).toBe(
+      'Pellet granulado',
+    );
+    expect(conEtiquetasHistoricas(registro, {})?.controlRoedores?.tipoCeboEtiqueta).toBe('Pellets');
+    expect(conEtiquetasHistoricas(null, {})).toBeNull();
   });
 
   it('acta DRT: área tratada, conteos de cebos y trampas, especies y conformidad del cliente', () => {

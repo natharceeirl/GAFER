@@ -7,6 +7,11 @@ import { EnviosServicioRepository } from './envios-servicio.repository';
 import { PlanosLocalesRepository } from './planos-locales.repository';
 import { CatalogosTextoCacheRepository, refrescarCatalogosTexto, type ClienteCatalogosTexto } from './catalogos-texto';
 import {
+  ConfiguracionFormularioCacheRepository,
+  refrescarConfiguracionFormulario,
+  type ClienteConfiguracionFormulario,
+} from './configuracion-formulario';
+import {
   sincronizarPendientes,
   type DepsSincronizador,
   type ResultadoSincronizacionServicio,
@@ -42,6 +47,7 @@ interface OpcionesPasada {
   usuarioId?: string;
   deps?: Partial<DepsSincronizador>;
   catalogosRepo?: Pick<CatalogosTextoCacheRepository, 'guardar'>;
+  configuracionRepo?: Pick<ConfiguracionFormularioCacheRepository, 'guardar'>;
 }
 
 // Una pasada en curso puede terminar con un resultado de antes del descarte.
@@ -112,7 +118,7 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
     }
   },
 
-  sincronizarAhora: async ({ token, usuarioId, deps, catalogosRepo }) => {
+  sincronizarAhora: async ({ token, usuarioId, deps, catalogosRepo, configuracionRepo }) => {
     if (get().sincronizando) return;
     descartadosDurantePasada.clear();
     set({ sincronizando: true });
@@ -123,6 +129,12 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
       const api = deps?.api ?? new MobileApiClient();
       // Catálogos de texto para el Diagnóstico sin conexión: reemplazo completo en cada pasada (no falla nunca).
       await refrescarCatalogosTexto({ api: api as Partial<ClienteCatalogosTexto>, repo: catalogosRepo ?? new CatalogosTextoCacheRepository(), token });
+      // Etiquetas de códigos fijos y campos personalizados del formulario (§4.5, §13): mismo criterio.
+      await refrescarConfiguracionFormulario({
+        api: api as Partial<ClienteConfiguracionFormulario>,
+        repo: configuracionRepo ?? new ConfiguracionFormularioCacheRepository(),
+        token,
+      });
 
       const resultados = await sincronizarPendientes({
         api,

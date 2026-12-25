@@ -1,4 +1,5 @@
 import {
+  CLIENTE_VARIOS,
   ClienteActualizacionSchema,
   ClienteRegistroSchema,
   ProyectoActualizacionSchema,
@@ -8,6 +9,7 @@ import {
   type FrecuenciaServicio,
   type TipoServicio,
 } from '@gafer/contracts';
+import { validarCamposAdicionales, type CampoAdicional } from './campos-adicionales';
 import { actualizacionDeDatos, campoDeRuta, registroDeDatos } from './cliente-mapper';
 import { actualizacionDeProyecto, campoDeRutaProyecto, registroDeProyecto } from './proyecto-mapper';
 import { actualizacionDeServicio, campoDeRutaServicio } from './servicio-mapper';
@@ -15,7 +17,7 @@ import { actualizacionDeServicio, campoDeRutaServicio } from './servicio-mapper'
 export type Errores<K extends string> = Partial<Record<K, string>>;
 
 /** Código reservado para personas naturales, que se registran bajo el cliente VARIOS (§7.1). */
-export const RUC_VARIOS = '12345678910';
+export const RUC_VARIOS = CLIENTE_VARIOS.ruc;
 
 const OBLIGATORIO = 'Campo obligatorio.';
 
@@ -38,6 +40,10 @@ export interface DatosCliente {
   contactoTelefono: string;
   contactoCorreo: string;
   estado: EstadoActivoInactivo;
+  /** Spec §7.1: campos personalizados del cliente (nombre → valor). */
+  camposAdicionales?: CampoAdicional[];
+  /** Datos de `camposExtra` que no son texto: no se editan y se conservan al guardar. */
+  camposExtraOcultos?: Record<string, unknown>;
 }
 
 type Incidencia = NonNullable<ReturnType<typeof ClienteRegistroSchema.safeParse>['error']>['issues'][number];
@@ -66,9 +72,12 @@ export function validarCliente(d: DatosCliente, { edicion = false }: { edicion?:
     for (const incidencia of resultado.error.issues) {
       const campo = campoDeRuta(String(incidencia.path[0]));
       if (!campo || e[campo]) continue;
-      e[campo] = vacio(d[campo]) ? OBLIGATORIO : mensajeDe(incidencia);
+      e[campo] = vacio(String(d[campo] ?? '')) ? OBLIGATORIO : mensajeDe(incidencia);
     }
   }
+
+  const errorCampos = validarCamposAdicionales(d.camposAdicionales ?? []);
+  if (errorCampos) e.camposAdicionales = errorCampos;
 
   if (!edicion && !e.ruc && d.ruc === RUC_VARIOS) {
     e.ruc = 'Ese código es de personas naturales: regístrelas como sede del cliente VARIOS.';
@@ -89,6 +98,10 @@ export interface DatosProyecto {
   observaciones: string;
   montoPresupuestado?: string;
   moneda?: string;
+  /** En edición: el nombre guardado. Si no cambia, no se envía ni se valida (sedes históricas de otro largo). */
+  nombreOriginal?: string;
+  /** Spec §7.1: DNI de la persona natural; obligatorio solo en las sedes del cliente VARIOS. */
+  dniPersona?: string;
 }
 
 /** Id de cliente de relleno: el esquema de alta lo exige, pero el cliente ya está elegido y no se valida aquí. */
@@ -98,14 +111,14 @@ const MENSAJE_MONTO = 'Ingrese un monto numérico válido mayor o igual a 0.';
 const MENSAJE_MONEDA = 'Seleccione una moneda válida (PEN o USD).';
 
 /**
- * Valida la sede con los esquemas de `@gafer/contracts`. En edición el nombre admite de 3 a 50 caracteres,
- * como lo guarda la base. La unicidad del nombre dentro del cliente se revisa aquí contra las sedes ya cargadas
+ * Valida la sede con los esquemas de `@gafer/contracts`. Todo nombre nuevo o cambiado cumple la regla del alta
+ * (4 a 20 caracteres, spec §7.2); en edición, un nombre histórico que no cambia no se valida. La unicidad del nombre dentro del cliente se revisa aquí contra las sedes ya cargadas
  * y el servidor la confirma (409).
  */
 export function validarProyecto(
   d: DatosProyecto,
   nombresDelCliente: string[],
-  { edicion = false }: { edicion?: boolean } = {},
+  { edicion = false, personaNatural = false }: { edicion?: boolean; personaNatural?: boolean } = {},
 ): Errores<keyof DatosProyecto> {
   const e: Errores<keyof DatosProyecto> = {};
   const resultado = edicion
@@ -128,6 +141,10 @@ export function validarProyecto(
 
   if (!e.nombre && nombresDelCliente.includes(d.nombre.trim())) e.nombre = 'Este cliente ya tiene una sede con ese nombre.';
 
+  if (personaNatural && !e.dniPersona && !/^\d{8}$/.test((d.dniPersona ?? '').trim())) {
+    e.dniPersona = vacio(d.dniPersona ?? '') ? OBLIGATORIO : 'El DNI tiene 8 dígitos, sin letras ni espacios';
+  }
+
   return e;
 }
 
@@ -145,6 +162,8 @@ export interface DatosServicio {
   vigenciaDias: string;
   monto?: string;
   moneda?: string;
+  /** Spec §7.3: observaciones del servicio para el técnico; opcional. */
+  observaciones?: string;
 }
 
 const MENSAJE_SUPERFICIE = 'Ingrese una superficie mayor a 0 m².';

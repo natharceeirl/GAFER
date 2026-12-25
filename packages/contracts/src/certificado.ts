@@ -25,6 +25,26 @@ export function vigenciaCertificado(fechaServicio: string, vigenciaDias: number)
   return new Date(Date.parse(`${fechaServicio}T00:00:00Z`) + vigenciaDias * DIA_MS).toISOString().slice(0, 10);
 }
 
+/**
+ * Spec §4, §7.3 (decisión de GAFER): las fechas de emisión y de vencimiento del certificado las ingresa quien lo emite.
+ * La sugerencia es hoy y hoy más los días de vigencia del servicio contratado.
+ */
+export function sugerenciaFechasCertificado(hoy: string, vigenciaDias: number): { fechaEmision: string; vigenteHasta: string } {
+  return { fechaEmision: hoy, vigenteHasta: vigenciaCertificado(hoy, vigenciaDias) };
+}
+
+/** Body de `POST /documentos/:informeId/certificado`: las fechas que ingresa el Administrador o el Supervisor. */
+export const EmitirCertificadoSchema = z
+  .object({
+    fechaEmision: FechaSchema,
+    vigenteHasta: FechaSchema,
+  })
+  .refine((f) => f.vigenteHasta > f.fechaEmision, {
+    path: ['vigenteHasta'],
+    message: 'La fecha de vencimiento debe ser posterior a la fecha de emisión',
+  });
+export type EmitirCertificado = z.infer<typeof EmitirCertificadoSchema>;
+
 export const ProductoCertificadoSchema = z.object({
   nombre: z.string().min(1),
   /** Registro sanitario DIGESA tal como quedó congelado al cierre de la inspección; vacío si no constaba. */
@@ -32,10 +52,14 @@ export const ProductoCertificadoSchema = z.object({
 });
 export type ProductoCertificado = z.infer<typeof ProductoCertificadoSchema>;
 
-/** Datos del certificado congelados al emitirlo: corregir después el servicio o el catálogo no cambia el certificado. */
+/**
+ * Datos del certificado congelados al emitirlo: corregir después el servicio o el catálogo no cambia el certificado.
+ * Versión 1 (certificados ya emitidos): "vigente hasta" = fecha del servicio + vigencia. Versión 2: las fechas de emisión
+ * y de vencimiento las ingresó quien lo emitió (vence después de emitirse; se emite desde la fecha del servicio).
+ */
 export const CertificadoSaneamientoSchema = z
   .object({
-    version: z.literal(1),
+    version: z.union([z.literal(1), z.literal(2)]),
     informeId: z.string().min(1),
     informeCodigo: z.string().min(1),
     inspeccionId: z.string().min(1),
@@ -53,6 +77,15 @@ export const CertificadoSaneamientoSchema = z
     productos: z.array(ProductoCertificadoSchema),
   })
   .superRefine((c, ctx) => {
+    if (c.version === 2) {
+      if (c.vigenteHasta <= c.fechaEmision) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['vigenteHasta'], message: 'La fecha de vencimiento debe ser posterior a la fecha de emisión' });
+      }
+      if (c.fechaEmision < c.fechaServicio) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['fechaEmision'], message: 'La fecha de emisión no puede ser anterior a la del servicio' });
+      }
+      return;
+    }
     let esperado: string | null = null;
     try {
       esperado = vigenciaCertificado(c.fechaServicio, c.vigenciaDias);
@@ -77,6 +110,8 @@ export const CertificadoEmitidoSchema = z.object({
   estado: EstadoDocumentoSchema,
   informeId: z.string().uuid(),
   fechaServicio: FechaSchema,
+  /** Ingresada al emitir. Ausente en respuestas anteriores. */
+  fechaEmision: FechaSchema.optional(),
   vigenteHasta: FechaSchema,
 });
 export type CertificadoEmitido = z.infer<typeof CertificadoEmitidoSchema>;
@@ -98,5 +133,7 @@ export const CertificadoDeInformeSchema = z.object({
       vigenteHasta: FechaSchema,
     })
     .nullable(),
+  /** Fechas sugeridas para emitir (hoy y hoy + vigencia del servicio); solo si es emitible. */
+  sugerencia: z.object({ fechaEmision: FechaSchema, vigenteHasta: FechaSchema }).nullable().optional(),
 });
 export type CertificadoDeInforme = z.infer<typeof CertificadoDeInformeSchema>;

@@ -30,6 +30,7 @@ const datos: DatosEquipo = {
   fechaAdquisicion: '',
   ultimoMantenimiento: '',
   proximoMantenimiento: '',
+  observaciones: '',
 };
 
 function json(status: number, cuerpo: unknown) {

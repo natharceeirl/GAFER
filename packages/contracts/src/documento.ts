@@ -74,21 +74,47 @@ export const TransicionDocumentoSchema = z
   });
 export type TransicionDocumento = z.infer<typeof TransicionDocumentoSchema>;
 
+/** Largo máximo de un motivo del catálogo de motivos de modificación. */
+export const MOTIVO_CATALOGO_MAXIMO = 200;
+
+/**
+ * Texto que queda en el historial, en la observación al técnico y en la versión del PDF reemplazada: el motivo
+ * predefinido y, si se escribió, el detalle.
+ */
+export function motivoDeReapertura({ motivoCatalogo, detalle }: { motivoCatalogo: string; detalle?: string | null }): string {
+  const extra = detalle?.trim();
+  return extra ? `${motivoCatalogo.trim()} — ${extra}` : motivoCatalogo.trim();
+}
+
 /**
  * Cuerpo de `POST /documentos/:id/reabrir` (GAF-51, decisión C4). Solo el Administrador modifica un documento aprobado:
- * lo reabre con un motivo (mismas reglas que al observar), que queda en el historial y en la auditoría.
+ * lo reabre eligiendo un motivo del catálogo de motivos de modificación (spec §7.7) y, si hace falta, un detalle. El
+ * servidor comprueba que el motivo esté en el catálogo; ambos quedan en el historial y en la auditoría.
  */
-export const ReabrirDocumentoSchema = z.object({
-  motivo: z
-    .string({
-      required_error: `El motivo es obligatorio para reabrir el documento (mínimo ${MOTIVO_OBSERVACION_MINIMO} caracteres)`,
-      invalid_type_error: 'El motivo debe ser texto',
-    })
-    .trim()
-    .min(MOTIVO_OBSERVACION_MINIMO, `El motivo es obligatorio para reabrir el documento (mínimo ${MOTIVO_OBSERVACION_MINIMO} caracteres)`)
-    .max(MOTIVO_TRANSICION_MAXIMO, `El motivo no puede superar ${MOTIVO_TRANSICION_MAXIMO} caracteres`)
-    .describe(`Por qué se modifica el documento aprobado (mínimo ${MOTIVO_OBSERVACION_MINIMO} caracteres)`),
-});
+export const ReabrirDocumentoSchema = z
+  .object({
+    motivoCatalogo: z
+      .string({ required_error: 'Elija un motivo de modificación del catálogo', invalid_type_error: 'El motivo debe ser texto' })
+      .trim()
+      .min(1, 'Elija un motivo de modificación del catálogo')
+      .max(MOTIVO_CATALOGO_MAXIMO, `El motivo no puede superar ${MOTIVO_CATALOGO_MAXIMO} caracteres`)
+      .describe('Motivo predefinido del catálogo "motivos-modificacion" (spec §7.7)'),
+    detalle: z
+      .string({ invalid_type_error: 'El detalle debe ser texto' })
+      .trim()
+      .max(MOTIVO_TRANSICION_MAXIMO, `El detalle no puede superar ${MOTIVO_TRANSICION_MAXIMO} caracteres`)
+      .nullish()
+      .describe('Detalle opcional que precisa el motivo'),
+  })
+  .superRefine((cuerpo, ctx) => {
+    if (motivoDeReapertura(cuerpo).length > MOTIVO_TRANSICION_MAXIMO) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['detalle'],
+        message: `El motivo con su detalle no puede superar ${MOTIVO_TRANSICION_MAXIMO} caracteres`,
+      });
+    }
+  });
 export type ReabrirDocumento = z.infer<typeof ReabrirDocumentoSchema>;
 
 const ActorResumenSchema = z.object({ usuario: z.string().min(1), rol: z.string() });
@@ -159,6 +185,7 @@ export const DocumentoDetalleSchema = DocumentoResumenSchema.extend({
   firmaCliente: z.string(),
   /** Sincronización en dos fases (C15): las fotos llegan después que los datos. */
   fotosRecibidas: z.number().int().nonnegative().optional(),
+  /** @deprecated Índices de un borrador anterior: la selección vigente es `SeleccionPdfInformeSchema` (ids de evidencias). */
   fotosSeleccionadas: z.array(z.number().int().nonnegative()).optional(),
   comentarioObservacion: z.string().optional(),
   /** Al aprobar (C7, C13, C14). */

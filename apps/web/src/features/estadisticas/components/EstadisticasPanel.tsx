@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react';
-import { useActividadesMensuales, useAlertas, useControlActividades, useResumenClientes } from '../api/use-estadisticas';
+import type { TipoServicio } from '@gafer/contracts';
+import { useActividadesMensuales, useAlertas, useClientesSinServicio, useControlActividades, useResumenClientes } from '../api/use-estadisticas';
 import { useTecnicosProgramables } from '../../programacion/api/use-programacion';
+import { useClientes } from '../../cliente-expediente/api/use-clientes';
 import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
 import { fechaCorta } from '../../../shared/lib/fecha';
 import { periodoDelMes } from '../model/periodo';
 import { numero, porcentaje } from '../model/formato';
-import { diasEntre, periodosMensuales, serviciosPorTecnico, totalesDeActividad, vencimientosPorPlazo } from '../model/estadisticas';
+import { periodosMensuales, serviciosPorTecnico, totalesDeActividad, vencimientosPorPlazo } from '../model/estadisticas';
+import { opcionesClientes, opcionesTipoServicio, TODOS } from '../model/filtros';
 import { BarrasAgrupadas, BarrasHorizontales, Filtro, Tarjeta } from './Graficos';
 import { ConsumoInsumos, ServiciosPorTipo } from './GraficosOperacion';
 
@@ -13,7 +16,6 @@ interface Props {
   hoy: string;
 }
 
-const TODOS = '';
 const PERIODOS = [
   { valor: '1', texto: 'Mes actual' },
   { valor: '3', texto: 'Últimos 3 meses' },
@@ -24,22 +26,31 @@ const PERIODOS = [
  * Estadísticas internas del Dashboard (§10.1) con datos del API (GAF-69):
  * - Ejecutados vs. programados y servicios por técnico: control de actividades (GAF-71), un período por mes.
  * - Vencimientos de certificados: próximo vencimiento de cada cliente del resumen de clientes (GAF-71).
- * - Estaciones con aura roja y clientes sin servicio: alertas del servidor (GAF-74).
+ * - Estaciones con aura roja: alertas del servidor (GAF-74), filtradas por cliente y proyecto.
+ * - Clientes sin servicio en 90+ días: GET /estadisticas/clientes/sin-servicio, por tipo de servicio.
  * - Servicios por tipo y consumo mensual de insumos: inspecciones ejecutadas del período (tipo del servicio contratado e
  *   insumos congelados en el cierre); definiciones en @gafer/contracts (estadisticas-operacion.ts).
  */
 export function EstadisticasPanel({ hoy }: Props) {
-  const [cumpl, setCumpl] = useState({ meses: '6', tecnicoId: TODOS });
+  const [cumpl, setCumpl] = useState({ meses: '6', tecnicoId: TODOS, clienteId: TODOS, tipoServicio: TODOS });
   const [periodoTecnico, setPeriodoTecnico] = useState('3');
-  const [clienteRojo, setClienteRojo] = useState(TODOS);
+  const [tipoVencimiento, setTipoVencimiento] = useState(TODOS);
+  const [rojo, setRojo] = useState({ cliente: TODOS, proyectoId: TODOS });
+  const [tipoSinServicio, setTipoSinServicio] = useState(TODOS);
 
   const tecnicosProgramables = useTecnicosProgramables();
+  const clientes = useClientes();
   const meses = useMemo(() => periodosMensuales(hoy, Number(cumpl.meses)), [hoy, cumpl.meses]);
-  const mensual = useActividadesMensuales(meses, cumpl.tecnicoId || undefined);
+  const mensual = useActividadesMensuales(meses, {
+    ...(cumpl.tecnicoId ? { tecnicoId: cumpl.tecnicoId } : {}),
+    ...(cumpl.clienteId ? { clienteId: cumpl.clienteId } : {}),
+    ...(cumpl.tipoServicio ? { tipoServicio: cumpl.tipoServicio as TipoServicio } : {}),
+  });
   const desdeTecnico = periodosMensuales(hoy, Number(periodoTecnico))[0].desde;
   const porTecnico = useControlActividades({ desde: desdeTecnico, hasta: hoy });
-  const resumen = useResumenClientes(periodoDelMes(hoy));
+  const resumen = useResumenClientes({ ...periodoDelMes(hoy), ...(tipoVencimiento ? { tipoServicio: tipoVencimiento as TipoServicio } : {}) });
   const alertas = useAlertas();
+  const sinServicio = useClientesSinServicio(tipoSinServicio ? { tipoServicio: tipoSinServicio as TipoServicio } : {});
 
   const datosCumpl = meses.map((p, i) => ({ mes: p.mes, ...totalesDeActividad(mensual.datos[i]?.tecnicos ?? []) }));
   const totalProg = datosCumpl.reduce((s, d) => s + d.programados, 0);
@@ -48,8 +59,14 @@ export function EstadisticasPanel({ hoy }: Props) {
   const listaAlertas = alertas.data?.alertas ?? [];
   const rojas = listaAlertas.flatMap((a) => (a.entidad.tipo === 'ESTACION' ? [{ alerta: a, estacion: a.entidad }] : []));
   const clientesRojo = [...new Set(rojas.map((r) => r.estacion.codigoCorto))].sort();
-  const rojasFiltradas = rojas.filter((r) => !clienteRojo || r.estacion.codigoCorto === clienteRojo);
-  const sinServicio = listaAlertas.filter((a) => a.categoria === 'CLIENTE_SIN_SERVICIO');
+  const delCliente = rojas.filter((r) => !rojo.cliente || r.estacion.codigoCorto === rojo.cliente);
+  /** Proyectos con estaciones en rojo, solo del cliente elegido. */
+  const proyectosRojo = [...new Map(delCliente.map((r) => [r.estacion.proyectoId, `${r.estacion.codigoCorto} · ${r.estacion.proyectoNombre}`])).entries()].sort(
+    ([, a], [, b]) => a.localeCompare(b, 'es'),
+  );
+  const rojasFiltradas = delCliente.filter((r) => !rojo.proyectoId || r.estacion.proyectoId === rojo.proyectoId);
+  const listaSinServicio = sinServicio.data?.clientes ?? [];
+  const opcionesTipo = opcionesTipoServicio();
 
   const estadoAlertas = alertas.isPending ? (
     <EstadoCargando mensaje="Cargando las alertas…" />
@@ -89,6 +106,20 @@ export function EstadisticasPanel({ hoy }: Props) {
               opciones={[{ valor: TODOS, texto: 'Todos' }, ...(tecnicosProgramables.data ?? []).map((t) => ({ valor: t.id, texto: t.nombreCompleto }))]}
               onCambiar={(v) => setCumpl((p) => ({ ...p, tecnicoId: v }))}
             />
+            <Filtro
+              id="est-cumpl-cliente"
+              etiqueta="Cliente"
+              valor={cumpl.clienteId}
+              opciones={opcionesClientes(clientes.data ?? [])}
+              onCambiar={(v) => setCumpl((p) => ({ ...p, clienteId: v }))}
+            />
+            <Filtro
+              id="est-cumpl-tipo"
+              etiqueta="Tipo de servicio"
+              valor={cumpl.tipoServicio}
+              opciones={opcionesTipo}
+              onCambiar={(v) => setCumpl((p) => ({ ...p, tipoServicio: v }))}
+            />
           </>
         }
       >
@@ -117,25 +148,46 @@ export function EstadisticasPanel({ hoy }: Props) {
         )}
       </Tarjeta>
 
-      <Tarjeta titulo="Clientes sin servicio en 90+ días" ayuda="Clientes activos en riesgo de pérdida (sin servicio desde el último o desde su alta)">
-        {estadoAlertas ??
-          (sinServicio.length === 0 ? (
-            <p className="graf-vacio">Ningún cliente activo llega a los 90 días sin servicio.</p>
-          ) : (
-            <ul className="dash-lista">
-              {sinServicio.map((a) => (
-                <li key={a.id}>
-                  <span>
-                    <strong>{a.entidad.tipo === 'CLIENTE' ? a.entidad.codigoCorto : ''}</strong> · sin servicio desde {fechaCorta(a.fecha, hoy)}
-                  </span>
-                  <span className="dash-lista__dato tabular">{numero(diasEntre(a.fecha, hoy))} días</span>
-                </li>
-              ))}
-            </ul>
-          ))}
+      <Tarjeta
+        titulo="Clientes sin servicio en 90+ días"
+        ayuda={
+          tipoSinServicio
+            ? 'Clientes activos con este servicio contratado y sin ejecutarlo (desde el último o desde su contratación)'
+            : 'Clientes activos en riesgo de pérdida (sin servicio desde el último o desde su alta)'
+        }
+        filtros={<Filtro id="est-sin-servicio-tipo" etiqueta="Tipo de servicio" valor={tipoSinServicio} opciones={opcionesTipo} onCambiar={setTipoSinServicio} />}
+      >
+        {sinServicio.isPending ? (
+          <EstadoCargando mensaje="Cargando los clientes sin servicio…" />
+        ) : sinServicio.isError ? (
+          <EstadoError mensaje="No se pudieron cargar los clientes sin servicio." onReintentar={() => void sinServicio.refetch()} />
+        ) : listaSinServicio.length === 0 ? (
+          <p className="graf-vacio">Ningún cliente activo llega a los 90 días sin servicio.</p>
+        ) : (
+          <ul className="dash-lista">
+            {listaSinServicio.map((c) => (
+              <li key={c.clienteId}>
+                <span title={c.razonSocial}>
+                  <strong>{c.codigoCorto}</strong> ·{' '}
+                  {c.ultimoServicio
+                    ? `sin servicio desde ${fechaCorta(c.ultimoServicio, hoy)}`
+                    : tipoSinServicio
+                      ? `nunca tuvo servicio de este tipo (contratado el ${fechaCorta(c.desde, hoy)})`
+                      : `sin servicios desde su alta (${fechaCorta(c.desde, hoy)})`}
+                </span>
+                <span className="dash-lista__dato tabular">{numero(c.dias)} días</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </Tarjeta>
 
-      <Tarjeta titulo="Vencimientos de certificados" ayuda="Próximo vencimiento de cada cliente: vencidos y en los próximos 30, 60 y 90 días" ancho="completo">
+      <Tarjeta
+        titulo="Vencimientos de certificados"
+        ayuda="Próximo vencimiento de cada cliente: vencidos y en los próximos 30, 60 y 90 días"
+        ancho="completo"
+        filtros={<Filtro id="est-venc-tipo" etiqueta="Tipo de servicio" valor={tipoVencimiento} opciones={opcionesTipo} onCambiar={setTipoVencimiento} />}
+      >
         {resumen.isPending ? (
           <EstadoCargando mensaje="Cargando los vencimientos…" />
         ) : resumen.isError ? (
@@ -182,13 +234,22 @@ export function EstadisticasPanel({ hoy }: Props) {
         ancho="completo"
         ayuda="Aura ROJO en la última visita registrada de su plano"
         filtros={
-          <Filtro
-            id="est-rojo-cliente"
-            etiqueta="Cliente"
-            valor={clienteRojo}
-            opciones={[{ valor: TODOS, texto: 'Todos' }, ...clientesRojo.map((c) => ({ valor: c, texto: c }))]}
-            onCambiar={setClienteRojo}
-          />
+          <>
+            <Filtro
+              id="est-rojo-cliente"
+              etiqueta="Cliente"
+              valor={rojo.cliente}
+              opciones={[{ valor: TODOS, texto: 'Todos' }, ...clientesRojo.map((c) => ({ valor: c, texto: c }))]}
+              onCambiar={(cliente) => setRojo({ cliente, proyectoId: TODOS })}
+            />
+            <Filtro
+              id="est-rojo-proyecto"
+              etiqueta="Proyecto"
+              valor={rojo.proyectoId}
+              opciones={[{ valor: TODOS, texto: 'Todos' }, ...proyectosRojo.map(([valor, texto]) => ({ valor, texto }))]}
+              onCambiar={(proyectoId) => setRojo((r) => ({ ...r, proyectoId }))}
+            />
+          </>
         }
       >
         {estadoAlertas ?? (

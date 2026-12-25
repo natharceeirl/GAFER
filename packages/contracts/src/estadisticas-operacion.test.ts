@@ -69,6 +69,12 @@ describe('FiltroEstadisticasOperacionSchema', () => {
     esperarFallaEn(FiltroEstadisticasOperacionSchema, { ...periodo, proyectoId: 'p1' }, 'proyectoId');
     esperarFallaEn(FiltroEstadisticasOperacionSchema, { ...periodo, tecnicoId: 't1' }, 'tecnicoId');
   });
+
+  it('acepta el tipo de servicio (spec §10.1: consumo de insumos por tipo de servicio) y rechaza uno desconocido', () => {
+    const filtro = { desde: '2026-10-01', hasta: '2026-11-30', tipoServicio: 'LTG' };
+    expect(FiltroEstadisticasOperacionSchema.parse(filtro)).toEqual(filtro);
+    esperarFallaEn(FiltroEstadisticasOperacionSchema, { ...filtro, tipoServicio: 'ABC' }, 'tipoServicio');
+  });
 });
 
 describe('ServiciosPorTipoResponseSchema', () => {

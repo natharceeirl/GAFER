@@ -1,5 +1,14 @@
-import type { CertificadoEmitido, CorreccionContenidoInforme, CrearReporteRoedores, EstadoDocumento, ReporteRoedoresCreado } from '@gafer/contracts';
-import { ContenidoInformeSchema, EdicionContenidoInformeSchema } from '@gafer/contracts';
+import type {
+  CertificadoEmitido,
+  CorreccionContenidoInforme,
+  CrearReporteRoedores,
+  EmitirCertificado,
+  EstadoDocumento,
+  ReabrirDocumento,
+  ReporteRoedoresCreado,
+  SeleccionPdfInforme,
+} from '@gafer/contracts';
+import { ContenidoInformeSchema, EdicionContenidoInformeSchema, EdicionSeleccionPdfInformeSchema } from '@gafer/contracts';
 import { apiFetch, apiFetchBlob } from '../../../shared/api/http-client';
 import {
   detalleDeApi,
@@ -42,6 +51,16 @@ export async function corregirContenido(id: string, correccion: CorreccionConten
   return EdicionContenidoInformeSchema.parse(await apiFetch(`${RUTA}/${id}/contenido`, { metodo: 'PUT', cuerpo: correccion }));
 }
 
+/** Anexos y fotografías que lleva el PDF del informe y el historial de cambios (Spec §4, §6.1, §9). */
+export async function obtenerSeleccionPdf(id: string) {
+  return EdicionSeleccionPdfInformeSchema.parse(await apiFetch(`${RUTA}/${id}/seleccion-pdf`));
+}
+
+/** Guarda lo elegido; `version` es la leída (409 si otra persona guardó antes). */
+export async function guardarSeleccionPdf(id: string, seleccion: SeleccionPdfInforme) {
+  return EdicionSeleccionPdfInformeSchema.parse(await apiFetch(`${RUTA}/${id}/seleccion-pdf`, { metodo: 'PUT', cuerpo: seleccion }));
+}
+
 export function descargarEvidenciaInforme(id: string, evidenciaId: string): Promise<Blob> {
   return apiFetchBlob(`${RUTA}/${id}/evidencias/${encodeURIComponent(evidenciaId)}/archivo`);
 }
@@ -59,9 +78,10 @@ export function descargarPdf(id: string): Promise<Blob> {
   return apiFetchBlob(`${RUTA}/${id}/pdf`);
 }
 
-/** GAF-51: solo el Administrador; el motivo es obligatorio. */
-export async function reabrirDocumento(id: string, motivo: string): Promise<void> {
-  await apiFetch(`${RUTA}/${id}/reabrir`, { metodo: 'POST', cuerpo: { motivo: motivo.trim() } });
+/** GAF-51: solo el Administrador; el motivo se elige del catálogo de motivos de modificación (spec §7.7). */
+export async function reabrirDocumento(id: string, { motivoCatalogo, detalle }: { motivoCatalogo: string; detalle?: string }): Promise<void> {
+  const cuerpo: ReabrirDocumento = detalle?.trim() ? { motivoCatalogo, detalle: detalle.trim() } : { motivoCatalogo };
+  await apiFetch(`${RUTA}/${id}/reabrir`, { metodo: 'POST', cuerpo });
 }
 
 /**
@@ -78,6 +98,7 @@ export function descargarPdfVersion(id: string, version: number): Promise<Blob> 
 }
 
 /** Certificado de Saneamiento Ambiental de un informe aprobado: se emite ya aprobado y su PDF se genera enseguida. */
-export function emitirCertificado(informeId: string): Promise<CertificadoEmitido> {
-  return apiFetch<CertificadoEmitido>(`${RUTA}/${informeId}/certificado`, { metodo: 'POST' });
+/** Spec §4, §7.3: quien emite ingresa las fechas de emisión y de vencimiento. */
+export function emitirCertificado(informeId: string, fechas: EmitirCertificado): Promise<CertificadoEmitido> {
+  return apiFetch<CertificadoEmitido>(`${RUTA}/${informeId}/certificado`, { metodo: 'POST', cuerpo: fechas });
 }

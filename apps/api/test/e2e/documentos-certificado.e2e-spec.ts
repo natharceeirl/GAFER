@@ -53,7 +53,11 @@ describe('Certificado de saneamiento (POST /documentos/:id/certificado)', () => 
     return r;
   }
 
-  const emitir = (informeId: string, sesion = supervisor) => http.post(`/documentos/${informeId}/certificado`, {}, sesion);
+  /** Spec §4, §7.3: quien emite ingresa las fechas; sin fechas dadas se usan las sugeridas por el detalle del informe. */
+  async function emitir(informeId: string, sesion = supervisor, fechas?: { fechaEmision: string; vigenteHasta: string }) {
+    const sugeridas = fechas ?? (await http.get(`/documentos/${informeId}`, supervisor)).body.certificado?.sugerencia;
+    return http.post(`/documentos/${informeId}/certificado`, sugeridas ?? { fechaEmision: '2026-01-01', vigenteHasta: '2026-12-31' }, sesion);
+  }
 
   async function fechaEjecucion(inspeccionId: string): Promise<string> {
     const { rows } = await t.db.query(`SELECT to_char(fecha_ejecucion, 'YYYY-MM-DD') AS f FROM inspecciones WHERE id = $1`, [inspeccionId]);
@@ -70,11 +74,19 @@ describe('Certificado de saneamiento (POST /documentos/:id/certificado)', () => 
     for (let vuelta = 0; vuelta < 2; vuelta++) for (const m of migraciones) await t.db.query(m.sql);
   });
 
-  it('emite el certificado APROBADO, vinculado al informe, con vigencia = fecha del servicio + vigencia, y encola su PDF', async () => {
+  it('emite el certificado APROBADO, vinculado al informe, con las fechas que ingresó quien lo emite, y encola su PDF', async () => {
     const { informeId, inspeccionId } = await informeAprobado();
     const fecha = await fechaEjecucion(inspeccionId);
 
-    const res = await emitir(informeId);
+    expect((await http.post(`/documentos/${informeId}/certificado`, {}, supervisor)).status).toBe(400);
+    const invertidas = await emitir(informeId, supervisor, { fechaEmision: sumarDias(fecha, 5), vigenteHasta: sumarDias(fecha, 5) });
+    expect(invertidas.status).toBe(400);
+    const antesDelServicio = await emitir(informeId, supervisor, { fechaEmision: sumarDias(fecha, -1), vigenteHasta: sumarDias(fecha, 60) });
+    expect(antesDelServicio.status).toBe(400);
+    expect(antesDelServicio.body.message).toMatch(/no puede ser anterior a la del servicio/);
+    expect((await t.db.query(`SELECT count(*)::int AS n FROM documentos WHERE tipo = 'CERTIFICADO'`)).rows).toEqual([{ n: 0 }]);
+
+    const res = await emitir(informeId, supervisor, { fechaEmision: sumarDias(fecha, 2), vigenteHasta: sumarDias(fecha, 45) });
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
@@ -84,8 +96,13 @@ describe('Certificado de saneamiento (POST /documentos/:id/certificado)', () => 
       estado: 'APROBADO',
       informeId,
       fechaServicio: fecha,
-      vigenteHasta: sumarDias(fecha, 30),
+      fechaEmision: sumarDias(fecha, 2),
+      vigenteHasta: sumarDias(fecha, 45),
     });
+    const { rows: [fila] } = await t.db.query(
+      `SELECT to_char(fecha_emision, 'YYYY-MM-DD') AS emision, to_char(vigente_hasta, 'YYYY-MM-DD') AS vence, vigencia_dias, datos
+         FROM certificados_saneamiento WHERE documento_id = $1`, [res.body.id]);
+    expect(fila).toMatchObject({ emision: sumarDias(fecha, 2), vence: sumarDias(fecha, 45), vigencia_dias: 30, datos: { version: 2 } });
     expect(t.cola.trabajos).toContain(res.body.id);
 
     const { rows } = await t.db.query(
@@ -106,14 +123,22 @@ describe('Certificado de saneamiento (POST /documentos/:id/certificado)', () => 
       },
     ]);
 
-    const auditoria = await t.db.query(`SELECT actor_usuario FROM auditoria_eventos WHERE accion = 'EMITIR_CERTIFICADO' AND entidad_id = $1`, [res.body.id]);
-    expect(auditoria.rows).toEqual([{ actor_usuario: 'SUP.CERT' }]);
+    const auditoria = await t.db.query(`SELECT actor_usuario, payload_nuevo FROM auditoria_eventos WHERE accion = 'EMITIR_CERTIFICADO' AND entidad_id = $1`, [res.body.id]);
+    expect(auditoria.rows).toEqual([{
+      actor_usuario: 'SUP.CERT',
+      payload_nuevo: expect.objectContaining({ fechaEmision: sumarDias(fecha, 2), vigenteHasta: sumarDias(fecha, 45) }),
+    }]);
   });
 
   it('el detalle del informe y del certificado se enlazan; el certificado aparece en el listado por tipo', async () => {
     const { informeId } = await informeAprobado();
     const antes = await http.get(`/documentos/${informeId}`, supervisor);
-    expect(antes.body.certificado).toEqual({ requerido: true, emitible: true, motivoNoEmitible: null, emitido: null });
+    expect(antes.body.certificado).toEqual({
+      requerido: true, emitible: true, motivoNoEmitible: null, emitido: null,
+      sugerencia: { fechaEmision: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), vigenteHasta: expect.any(String) },
+    });
+    const { fechaEmision, vigenteHasta } = antes.body.certificado.sugerencia;
+    expect(vigenteHasta).toBe(sumarDias(fechaEmision, 30));
 
     const { body: cert } = await emitir(informeId);
 
@@ -166,7 +191,7 @@ describe('Certificado de saneamiento (POST /documentos/:id/certificado)', () => 
     expect((await anular(supervisor, motivo)).status).toBe(409);
     await t.db.query("UPDATE documentos SET pdf_estado = 'ERROR' WHERE id = $1", [primero.id]);
     const admin = await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'ADM.CERT');
-    expect((await http.post(`${ruta}/reabrir`, { motivo }, admin)).status).toBe(201);
+    expect((await http.post(`${ruta}/reabrir`, { motivoCatalogo: 'Error de digitación en campo', detalle: motivo }, admin)).status).toBe(201);
     expect((await anular(tecnico, motivo)).status).toBe(403);
     expect((await anular()).status).toBe(400);
     expect((await anular(supervisor, motivo)).status).toBe(201);
@@ -248,5 +273,22 @@ describe('Certificado de saneamiento (POST /documentos/:id/certificado)', () => 
     const res = await http.get('/estadisticas/alertas', supervisor);
     const alerta = res.body.alertas.find((a: { categoria: string }) => a.categoria === 'CERTIFICADO_POR_VENCER');
     expect(alerta?.entidad).toMatchObject({ tipo: 'CLIENTE', servicioId: esc.servicioId, certificadoId: cert.id });
+  });
+
+  it('la alerta y el resumen del cliente usan el vencimiento ingresado en el certificado (Spec §4, §7.3)', async () => {
+    const { informeId, inspeccionId } = await informeAprobado();
+    const fecha = await fechaEjecucion(inspeccionId);
+    const alertaDelServicio = async () =>
+      (await http.get('/estadisticas/alertas', supervisor)).body.alertas.find((a: { categoria: string }) => a.categoria === 'CERTIFICADO_POR_VENCER');
+    // Sin certificado: fecha del servicio + 30 días de vigencia.
+    expect((await alertaDelServicio())?.fecha).toBe(sumarDias(fecha, 30));
+
+    const { body: cert } = await emitir(informeId, supervisor, { fechaEmision: fecha, vigenteHasta: sumarDias(fecha, 200) });
+    expect(await alertaDelServicio()).toBeUndefined();
+    const resumen = await http.get(`/estadisticas/clientes/resumen?desde=${sumarDias(fecha, -10)}&hasta=${sumarDias(fecha, 10)}`, supervisor);
+    expect(resumen.status).toBe(200);
+    const cliente = resumen.body.clientes.find((c: { clienteId: string }) => c.clienteId === esc.clienteId);
+    expect(cliente.proximoVencimiento).toBe(sumarDias(fecha, 200));
+    expect(cert.vigenteHasta).toBe(sumarDias(fecha, 200));
   });
 });

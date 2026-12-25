@@ -1,6 +1,6 @@
 import { LIMITES_IMAGEN_PLANO, type ReporteRoedores } from '@gafer/contracts';
 import type { LecturaAnexo, LectorAnexosPort } from './ports/pdf.ports';
-import { imagenesDelReporteRoedores } from './imagenes-reporte-roedores';
+import { imagenesAnterioresDelReporteRoedores, imagenesDelReporteRoedores } from './imagenes-reporte-roedores';
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]);
@@ -85,6 +85,33 @@ describe('imagenesDelReporteRoedores (GAF-63 / GAF-101)', () => {
     const sinCampo = reporte([plano('a', null)]);
     delete (sinCampo.planos[0] as { imagen?: unknown }).imagen;
     expect(await imagenesDelReporteRoedores(sinCampo, lector, () => undefined)).toEqual({});
+    expect(lector.pedidos).toEqual([]);
+  });
+});
+
+describe('imagenesAnterioresDelReporteRoedores (§10.2 mapa comparativo)', () => {
+  const conAnterior = (p: ReturnType<typeof plano>, storageKey: string | null) => ({
+    ...p,
+    anterior: {
+      visitaId: 'v0',
+      fecha: '2026-02-01',
+      estaciones: [],
+      irradiacion: [],
+      imagen: storageKey ? { version: 1, storageKey, contentType: 'image/png' as const, vigenteDesde: '2026-01-01', ubicaciones: [] } : null,
+    },
+  });
+
+  it('lee la imagen de la visita anterior de cada plano; si es la misma que la actual reutiliza sus bytes', async () => {
+    const lector = new LectorFalso({ 'k/vieja': { estado: 'LEIDO', contenido: JPEG } });
+    const datos = reporte([conAnterior(plano('a', 'k/png'), 'k/png'), conAnterior(plano('b', 'k/png2'), 'k/vieja'), conAnterior(plano('c', null), null)]);
+    const imagenes = await imagenesAnterioresDelReporteRoedores(datos, lector, () => undefined, { a: PNG });
+    expect(imagenes).toEqual({ a: PNG, b: JPEG });
+    expect(lector.pedidos.map((p) => p.clave)).toEqual(['k/vieja']);
+  });
+
+  it('un reporte sin plano anterior (o congelado antes) no lee nada', async () => {
+    const lector = new LectorFalso({});
+    expect(await imagenesAnterioresDelReporteRoedores(reporte([plano('a', 'k/png')]), lector, () => undefined, {})).toEqual({});
     expect(lector.pedidos).toEqual([]);
   });
 });

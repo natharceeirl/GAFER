@@ -1,4 +1,5 @@
 import type { Mock } from 'vitest';
+import { motivoDeReapertura } from '@gafer/contracts';
 import type { DocumentoDetalleApi, DocumentoResumenApi, PdfApi } from '../model/documento-mapper';
 
 export function json(status: number, cuerpo: unknown): Response {
@@ -46,6 +47,8 @@ export function simularApiDocumentos(
     descarga?: Response;
     reabrir?: Response;
     descargaVersion?: Response;
+    /** Spec §7.7: items del catálogo "Motivos de modificación" que ve el diálogo de reapertura. */
+    motivosModificacion?: string[];
   } = {},
 ) {
   const estado = { detalle: inicial.detalle ?? detalleApi(), lista: inicial.lista ?? [resumenApi()] };
@@ -68,9 +71,13 @@ export function simularApiDocumentos(
       estado.lista = estado.lista.map((d) => ({ ...d, estado: nuevoEstado }));
       return json(200, { id: estado.detalle.id, estado: nuevoEstado });
     }
+    if (metodo === 'GET' && ruta === '/mantenimiento/catalogos-texto') {
+      const items = inicial.motivosModificacion ?? ['Error de digitación en campo', 'Solicitud del cliente'];
+      return json(200, [{ id: 'motivos-modificacion', titulo: 'Motivos de modificación', items, soloAdministrador: true }]);
+    }
     if (metodo === 'POST' && ruta.endsWith('/reabrir')) {
       if (inicial.reabrir) return inicial.reabrir;
-      const { motivo } = JSON.parse(String(init?.body));
+      const motivo = motivoDeReapertura(JSON.parse(String(init?.body)));
       const transicion = {
         estadoAnterior: estado.detalle.estado,
         estadoNuevo: 'OBSERVADO' as const,

@@ -37,7 +37,7 @@ import { useCatalogosTexto } from '../../mantenimiento/api/use-catalogos-texto';
 import { useTecnicosProgramables, useVisitasDelDia } from '../../programacion/api/use-programacion';
 import { vistaTecnico } from '../model/vista-tecnico';
 import { estacionesRojasDelCliente, periodoDelHistorial } from '../model/expediente';
-import { useAlertasDelExpediente, useDocumentosDelCliente, useVisitasDelCliente } from '../api/use-expediente';
+import { useAlertasDelExpediente, useCarpetaCliente, useDocumentosDelCliente, useVisitasDelCliente } from '../api/use-expediente';
 import { useDescargarPdf } from '../../documentos/api/use-documentos';
 import { guardarArchivo } from '../../documentos/model/descarga';
 import type { Rol } from '../../auth/model/roles';
@@ -103,8 +103,12 @@ export function ClientesModule({
   /** Visitas de hoy (GAF-72) y técnicos activos para la vista del técnico; solo se consultan con un expediente abierto. */
   const visitasHoy = useVisitasDelDia(clienteIdAbierto === null ? '' : hoy);
   const tecnicos = useTecnicosProgramables(clienteIdAbierto !== null);
-  /** Datos reales del expediente: documentos, visitas del último año y estaciones en rojo (alertas del panel). */
+  /**
+   * Datos reales del expediente: documentos (numeración), carpeta de PDF, visitas del último año (vista del técnico) y
+   * estaciones en rojo (alertas del panel). El historial acumulativo de servicios lo consulta su propio panel.
+   */
   const documentos = useDocumentosDelCliente(clienteIdAbierto);
+  const carpeta = useCarpetaCliente(clienteIdAbierto);
   const historial = useVisitasDelCliente(clienteIdAbierto, periodoDelHistorial(hoy));
   const alertas = useAlertasDelExpediente(clienteIdAbierto !== null);
   const descargarPdf = useDescargarPdf();
@@ -487,11 +491,11 @@ export function ClientesModule({
           error: documentos.isError ? mensajeDeError(documentos.error) : null,
           onReintentar: () => void documentos.refetch(),
         }}
-        historial={{
-          datos: historial.data ?? [],
-          cargando: historial.isPending,
-          error: historial.isError ? mensajeDeError(historial.error) : null,
-          onReintentar: () => void historial.refetch(),
+        carpeta={{
+          datos: carpeta.data?.documentos ?? [],
+          cargando: carpeta.isPending,
+          error: carpeta.isError ? mensajeDeError(carpeta.error) : null,
+          onReintentar: () => void carpeta.refetch(),
         }}
         hoy={hoy}
         programaRoedores={

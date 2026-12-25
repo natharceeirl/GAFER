@@ -1,12 +1,14 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { Kysely, Selectable, sql } from 'kysely';
-import { codigoDocumentoVisible } from '@gafer/contracts';
+import { codigoDocumentoVisible, MAX_FOTOS_PDF_INFORME } from '@gafer/contracts';
 import { KYSELY_DATABASE } from '../../../database/database.module';
 import { GaferDatabase, ServiciosContratadosTable } from '../../../database/types';
 import {
   ACCIONES_REGISTRO_SERVICIO,
-  anexosDesdeSnapshot,
+  anexosConInsumoDesdeSnapshot,
+  type AnexoConInsumo,
   ClavesAnexo,
+  conEtiquetasHistoricas,
   contenidoDeRegistros,
   equiposDesdeSnapshot,
   insumosDeCatalogoSinRepetir,
@@ -18,7 +20,9 @@ import {
 } from '../../domain/contenido-pdf-inspeccion';
 import { codigoAsignado } from '../../domain/documento';
 import { interpretarFirma, esImagenFirma } from '../../domain/firma-imagen';
-import { imagenesDelReporteRoedores } from '../../domain/imagenes-reporte-roedores';
+import { imagenesAnterioresDelReporteRoedores, imagenesDelReporteRoedores } from '../../domain/imagenes-reporte-roedores';
+import { accionesCorrectivasPendientes, type AccionCorrectivaPendiente } from '../../domain/reporte-roedores-programa';
+import { inspeccionDeLaVisita } from './kysely-reporte-roedores';
 import {
   ALMACEN_PDF,
   AlmacenPdfPort,
@@ -44,9 +48,14 @@ import { EVIDENCIAS_INSPECCION, EvidenciaRegistrada, EvidenciasInspeccionPort } 
 import { proyectarContenidoInforme, resolverFirmasInforme } from '../../domain/contenido-informe';
 import { aplicarCorrecciones, type BaseContenidoInforme, type CorreccionesContenido } from '../../domain/correccion-contenido';
 import type { BaseContenidoInformePort } from '../../domain/ports/correccion-contenido.port';
+import type { AnexosInformePort } from '../../domain/ports/seleccion-pdf.port';
+import { aplicarSeleccionAnexos, SELECCION_POR_DEFECTO, type SeleccionPdf } from '../../domain/seleccion-pdf';
+import { seleccionDeFila } from './kysely-seleccion-pdf';
 
-/** El PDF lleva hasta 20 fotografías (sección 7). */
-const MAX_FOTOS_PDF = 20;
+/** El PDF lleva hasta 20 fotografías (panel fotográfico, Spec §6.1). */
+const MAX_FOTOS_PDF = MAX_FOTOS_PDF_INFORME;
+/** Spec §6.2: el Reporte de Inspección de Roedores lleva hasta 12 fotos. */
+const MAX_FOTOS_REPORTE_ROEDORES = 12;
 
 /** Fecha y hora de captura en la hora de Perú (UTC-5, sin horario de verano), como se muestran en el PDF. */
 function fechaHoraLima(capturada: Date): { fecha: string; hora: string } {
@@ -118,7 +127,7 @@ function datosInspeccionDe(fila: {
 }
 
 @Injectable()
-export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosContenidoInformePort, BaseContenidoInformePort {
+export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosContenidoInformePort, BaseContenidoInformePort, AnexosInformePort {
   private readonly logger = new Logger(KyselyDocumentoPdfDatos.name);
 
   constructor(
@@ -175,7 +184,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
     if (!inspeccionId) return [];
     return this.db
       .selectFrom('inspecciones_evidencias')
-      .select(['storage_key', 'mime_type', 'capturada_en'])
+      .select(['id', 'storage_key', 'mime_type', 'capturada_en'])
       .where('inspeccion_id', '=', inspeccionId)
       .where('tipo', '=', tipo)
       .orderBy('capturada_en')
@@ -239,6 +248,53 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       .where('documento_id', '=', documentoId)
       .executeTakeFirst();
     return jsonDe<CorreccionesContenido>(fila?.correcciones, {});
+  }
+
+  /** Anexos y fotografías elegidos para el PDF (Spec §4, §6.1, §9); sin fila, lo de siempre. */
+  private async seleccionDe(documentoId: string): Promise<SeleccionPdf> {
+    const fila = await this.db
+      .selectFrom('documentos_seleccion_pdf')
+      .select(['anexos_excluidos', 'fotos'])
+      .where('documento_id', '=', documentoId)
+      .executeTakeFirst();
+    return seleccionDeFila(fila);
+  }
+
+  /**
+   * Anexos de los insumos que imprimiría el PDF: los del snapshot con las correcciones del contenido aplicadas. Un
+   * snapshot anterior a GAF-50 toma las claves del catálogo actual.
+   */
+  async anexosDelInforme(documentoId: string, inspeccionId: string): Promise<AnexoConInsumo[]> {
+    const [inspeccion, correcciones] = await Promise.all([this.inspeccionParaInforme(inspeccionId), this.correccionesDe(documentoId)]);
+    const { snapshot } = aplicarCorrecciones({
+      snapshot: jsonDe<Record<string, unknown>>(inspeccion?.snapshot_catalogos, {}),
+      registro: null,
+      observaciones: { observaciones: [], recomendaciones: [] },
+      tecnicos: [],
+    }, correcciones);
+    const { clavesPorId } = await this.fichasDelCatalogo(snapshot);
+    return anexosConInsumoDesdeSnapshot(snapshot, clavesPorId);
+  }
+
+  /** Ficha de seguridad y claves de anexos del catálogo actual, solo para insumos de snapshots que no las congelaron. */
+  private async fichasDelCatalogo(snapshot: Record<string, unknown>) {
+    const delCatalogo = [...new Set([...insumosSinFichaCongelada(snapshot), ...insumosSinAnexosCongelados(snapshot)])];
+    const fichas = delCatalogo.length
+      ? await this.db
+          .selectFrom('insumos')
+          .select(['id', 'categoria_toxicologica', 'antidoto', 'periodo_reingreso', 'ficha_tecnica_key', 'hoja_msds_key', 'resolucion_key'])
+          .where('id', 'in', delCatalogo)
+          .execute()
+      : [];
+    return {
+      fichasPorId: new Map(
+        fichas.map((f) => [f.id, { categoriaToxicologica: f.categoria_toxicologica, antidoto: f.antidoto, periodoReingreso: f.periodo_reingreso }]),
+      ),
+      // Snapshots cerrados antes de GAF-50: las claves de los anexos salen del catálogo actual.
+      clavesPorId: new Map<string, ClavesAnexo>(
+        fichas.map((f) => [f.id, { FICHA_TECNICA: f.ficha_tecnica_key, HOJA_MSDS: f.hoja_msds_key, RESOLUCION: f.resolucion_key }]),
+      ),
+    };
   }
 
   /** Lo registrado en campo de la inspección, sin correcciones. */
@@ -321,14 +377,23 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
   }
 
   /**
-   * Fotos de la inspección del documento. Una foto que no sea PNG/JPEG se omite; una cuyo archivo aún no llegó al
-   * almacenamiento se cuenta como pendiente (GAF-39).
+   * Fotos del panel fotográfico. Con selección (Spec §6.1), las elegidas en su orden; sin ella, las primeras 20 por orden
+   * de captura. Una foto que no sea PNG/JPEG se omite; una cuyo archivo aún no llegó al almacenamiento se cuenta como
+   * pendiente (GAF-39).
    */
-  private async fotos(inspeccionId: string | null): Promise<{ fotos: FotoPdf[]; pendientes: number }> {
+  private async fotos(
+    inspeccionId: string | null,
+    seleccion: SeleccionPdf,
+    maximo = MAX_FOTOS_PDF,
+  ): Promise<{ fotos: FotoPdf[]; pendientes: number; registradas: number }> {
     const fotos: FotoPdf[] = [];
     let pendientes = 0;
-    for (const evidencia of await this.evidencias(inspeccionId, 'PHOTO')) {
-      if (fotos.length >= MAX_FOTOS_PDF) break;
+    const registradas = await this.evidencias(inspeccionId, 'PHOTO');
+    const elegidas = seleccion.fotos === null
+      ? registradas
+      : seleccion.fotos.flatMap((id) => registradas.filter((e) => e.id === id)).slice(0, maximo);
+    for (const evidencia of elegidas) {
+      if (fotos.length >= maximo) break;
       const imagen = await this.almacen.obtener(evidencia.storage_key);
       if (!imagen) {
         this.logger.warn(`La foto ${evidencia.storage_key} aún no llegó al almacenamiento: queda pendiente`);
@@ -341,7 +406,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       }
       fotos.push({ imagen, ...fechaHoraLima(new Date(evidencia.capturada_en)) });
     }
-    return { fotos, pendientes };
+    return { fotos, pendientes, registradas: registradas.length };
   }
 
   /**
@@ -352,32 +417,18 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
   private async contenidoDeInspeccion(
     filasServicio: Selectable<ServiciosContratadosTable>[],
     inspeccion: { snapshot_catalogos: unknown; tecnicos_participantes: unknown },
+    seleccion: SeleccionPdf,
   ): Promise<ContenidoPdf> {
     const snapshot = jsonDe<Record<string, unknown>>(inspeccion.snapshot_catalogos, {});
     const tecnicos = jsonDe<Array<{ nombre: string }>>(inspeccion.tecnicos_participantes, []);
-    const sinFicha = insumosSinFichaCongelada(snapshot);
-    const sinAnexos = insumosSinAnexosCongelados(snapshot);
-    const delCatalogo = [...new Set([...sinFicha, ...sinAnexos])];
-    const fichas = delCatalogo.length
-      ? await this.db
-          .selectFrom('insumos')
-          .select(['id', 'categoria_toxicologica', 'antidoto', 'periodo_reingreso', 'ficha_tecnica_key', 'hoja_msds_key', 'resolucion_key'])
-          .where('id', 'in', delCatalogo)
-          .execute()
-      : [];
-    const fichasPorId = new Map(
-      fichas.map((f) => [f.id, { categoriaToxicologica: f.categoria_toxicologica, antidoto: f.antidoto, periodoReingreso: f.periodo_reingreso }]),
-    );
-    // Snapshots cerrados antes de GAF-50: las claves de los anexos salen del catálogo actual.
-    const clavesPorId = new Map<string, ClavesAnexo>(
-      fichas.map((f) => [f.id, { FICHA_TECNICA: f.ficha_tecnica_key, HOJA_MSDS: f.hoja_msds_key, RESOLUCION: f.resolucion_key }]),
-    );
+    const { fichasPorId, clavesPorId } = await this.fichasDelCatalogo(snapshot);
     const equipos = equiposDesdeSnapshot(snapshot);
     return {
       servicios: filasServicio.map((s) => ({ ...datosServicio(s), equipos })),
       insumos: insumosDesdeSnapshot(snapshot, fichasPorId),
       personal: personalDesdeInspeccion(snapshot, Array.isArray(tecnicos) ? tecnicos : []),
-      anexos: { conInspeccion: true, insumos: anexosDesdeSnapshot(snapshot, clavesPorId) },
+      // Spec §9: los anexos que el Administrador o el Supervisor quitó quedan marcados y no se adjuntan.
+      anexos: { conInspeccion: true, insumos: aplicarSeleccionAnexos(anexosConInsumoDesdeSnapshot(snapshot, clavesPorId), seleccion) },
     };
   }
 
@@ -428,6 +479,63 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
     };
   }
 
+  /**
+   * Reporte de roedores (spec §6.2): no tiene inspección propia; su contenido de campo (técnicos, hora, condiciones,
+   * personal, observaciones, fotos, firma del técnico) sale de la inspección de su visita, congelada al crearlo (o, en
+   * los reportes anteriores, buscada por la visita). Las correcciones de la revisión son las del informe de esa
+   * inspección, para que el reporte diga lo mismo que el informe aprobado.
+   */
+  private async inspeccionDelReporte(reporte: NonNullable<DatosInformePdf['reporteRoedores']>) {
+    const inspeccionId = reporte.inspeccionId !== undefined ? reporte.inspeccionId : await inspeccionDeLaVisita(this.db, reporte.visitaId);
+    if (!inspeccionId) return { inspeccionId: null, documentoCorregido: null };
+    const informe = await this.db
+      .selectFrom('documentos')
+      .select('id')
+      .where('inspeccion_id', '=', inspeccionId)
+      .where('tipo', '=', 'INFORME')
+      .where('estado', '!=', 'ANULADO')
+      .orderBy('created_at', 'desc')
+      .executeTakeFirst();
+    return { inspeccionId, documentoCorregido: informe?.id ?? null };
+  }
+
+  /**
+   * Acciones correctivas pendientes del cliente (§10.2): recomendaciones de la visita del reporte que ya se habían
+   * dado en inspecciones anteriores del mismo servicio contratado (regla en `accionesCorrectivasPendientes`).
+   */
+  private async accionesPendientes(inspeccionId: string, actuales: readonly string[]): Promise<AccionCorrectivaPendiente[]> {
+    const actual = await this.db
+      .selectFrom('inspecciones')
+      .select(['servicio_id', sql<string>`to_char(fecha_ejecucion, 'YYYY-MM-DD')`.as('fecha')])
+      .where('id', '=', inspeccionId)
+      .executeTakeFirst();
+    if (!actual || actuales.length === 0) return [];
+    const { rows } = await sql<{ inspeccion_id: string; fecha: string; accion: string; payload_nuevo: unknown }>`
+      SELECT DISTINCT ON (a.inspeccion_id, a.accion) a.inspeccion_id, to_char(i.fecha_ejecucion, 'YYYY-MM-DD') AS fecha, a.accion, a.payload_nuevo
+        FROM inspecciones i
+        JOIN inspecciones_auditoria a ON a.inspeccion_id = i.id
+       WHERE i.servicio_id = ${actual.servicio_id}
+         AND i.id <> ${inspeccionId}
+         AND i.fecha_ejecucion < ${actual.fecha}::date
+         AND i.estado IN ('CERRADO', 'ENVIADO_A_REVISION', 'APROBADO')
+         AND a.accion IN ('REGISTRO_SERVICIO_CAMPO', 'REGISTRO_SERVICIO_DRT')
+       ORDER BY a.inspeccion_id, a.accion, a.payload_nuevo->>'clienteTimestamp' DESC NULLS LAST, a.server_received_at DESC
+    `.execute(this.db);
+    const porInspeccion = new Map<string, { fecha: string; campo: RegistroSincronizado | null; drt: RegistroSincronizado | null }>();
+    for (const fila of rows) {
+      const actualizada = porInspeccion.get(fila.inspeccion_id) ?? { fecha: fila.fecha, campo: null, drt: null };
+      const registro = { accion: fila.accion, payload: jsonDe<unknown>(fila.payload_nuevo, null) };
+      if (fila.accion === 'REGISTRO_SERVICIO_CAMPO') actualizada.campo = registro;
+      else actualizada.drt = registro;
+      porInspeccion.set(fila.inspeccion_id, actualizada);
+    }
+    const anteriores = [...porInspeccion.values()].map(({ fecha, campo, drt }) => ({
+      fecha,
+      recomendaciones: contenidoDeRegistros(campo, drt).observaciones.recomendaciones,
+    }));
+    return accionesCorrectivasPendientes(actuales, anteriores);
+  }
+
   async cargar(documentoId: string): Promise<DatosInformePdf | null> {
     const doc = await this.db
       .selectFrom('documentos as d')
@@ -455,6 +563,13 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       .executeTakeFirst();
     if (!doc) return null;
 
+    // GAF-63: un reporte de roedores lleva los datos del mapa congelados al crearlo, no el mapa vivo.
+    const reporteRoedores = doc.tipo === 'REPORTE' && this.reportesRoedores ? await this.reportesRoedores.buscar(doc.id) : null;
+    // Spec §6.2: el reporte de roedores toma lo registrado en campo de la inspección de su visita.
+    const delReporte = reporteRoedores ? await this.inspeccionDelReporte(reporteRoedores) : null;
+    const inspeccionId = delReporte ? delReporte.inspeccionId : doc.inspeccion_id;
+    const documentoCorregido = delReporte ? delReporte.documentoCorregido : doc.inspeccion_id ? doc.id : null;
+
     const [config, sede, aprobacion] = await Promise.all([
       this.db
         .selectFrom('configuracion_sistema')
@@ -469,18 +584,19 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
         .executeTakeFirst(),
     ]);
 
+    const seleccion = doc.inspeccion_id && doc.tipo === 'INFORME' ? await this.seleccionDe(doc.id) : SELECCION_POR_DEFECTO;
     const [personalAprobador, firmaDirector, registradas, fotos, registroServicio, logoEmpresa] = await Promise.all([
       aprobacion
         ? this.db.selectFrom('personal').select(['nombres', 'apellidos']).where('usuario', '=', aprobacion.actor_usuario).executeTakeFirst()
         : undefined,
       this.resolverFirma(doc.firma_director?.trim() ? doc.firma_director : config?.director_firma, 'Director Técnico'),
-      doc.inspeccion_id ? this.evidenciasInspeccion.listar(doc.inspeccion_id) : [],
-      this.fotos(doc.inspeccion_id),
-      this.registrosDelServicio(doc.inspeccion_id),
+      inspeccionId ? this.evidenciasInspeccion.listar(inspeccionId) : [],
+      this.fotos(inspeccionId, seleccion, reporteRoedores ? MAX_FOTOS_REPORTE_ROEDORES : MAX_FOTOS_PDF),
+      this.registrosDelServicio(inspeccionId),
       this.resolverFirma(valorLogoEmpresa(config?.parametros), 'configuración del sistema', 'El logo de la empresa'),
     ]);
     const [cliente, tecnico, supervisor] = await this.resolverFirmas(
-      doc.inspeccion_id, doc.firma_cliente, registroServicio.campo,
+      inspeccionId, doc.firma_cliente, registroServicio.campo,
       registroServicio.registro?.conformidad.responsableNoDisponible === true, registradas,
     );
     const firmaTecnico = firmaInterna(tecnico);
@@ -494,14 +610,14 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
         }
       : null;
 
-    const inspeccionLeida = doc.inspeccion_id ? await this.inspeccionParaInforme(doc.inspeccion_id) : undefined;
+    const inspeccionLeida = inspeccionId ? await this.inspeccionParaInforme(inspeccionId) : undefined;
     // Spec §4: el PDF imprime lo registrado en campo con las correcciones de la revisión encima.
     const corregido = aplicarCorrecciones({
       snapshot: jsonDe<Record<string, unknown>>(inspeccionLeida?.snapshot_catalogos, {}),
       registro: registroServicio.registro,
       observaciones: registroServicio.observaciones,
       tecnicos: [],
-    }, doc.inspeccion_id ? await this.correccionesDe(doc.id) : {});
+    }, documentoCorregido ? await this.correccionesDe(documentoCorregido) : {});
     const inspeccion = inspeccionLeida && { ...inspeccionLeida, snapshot_catalogos: corregido.snapshot };
 
     // Servicios de la sede; si el documento viene de una inspección, solo el servicio inspeccionado.
@@ -511,13 +627,14 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
     const filasServicio = doc.proyecto_id || inspeccion ? await consultaServicios.execute() : [];
 
     const { servicios, insumos, personal, anexos } = inspeccion
-      ? await this.contenidoDeInspeccion(filasServicio, inspeccion)
+      ? await this.contenidoDeInspeccion(filasServicio, inspeccion, seleccion)
       : await this.contenidoDeCatalogo(filasServicio);
 
-    // GAF-63: un reporte de roedores lleva los datos del mapa congelados al crearlo, no el mapa vivo.
-    const reporteRoedores = doc.tipo === 'REPORTE' && this.reportesRoedores ? await this.reportesRoedores.buscar(doc.id) : null;
-    const imagenesPlanos =
-      reporteRoedores && this.lector ? await imagenesDelReporteRoedores(reporteRoedores, this.lector, (m) => this.logger.warn(m)) : {};
+    const avisar = (m: string) => this.logger.warn(m);
+    const imagenesPlanos = reporteRoedores && this.lector ? await imagenesDelReporteRoedores(reporteRoedores, this.lector, avisar) : {};
+    const imagenesPlanosAnteriores =
+      reporteRoedores && this.lector ? await imagenesAnterioresDelReporteRoedores(reporteRoedores, this.lector, avisar, imagenesPlanos) : {};
+    const accionesPendientes = reporteRoedores && inspeccionId ? await this.accionesPendientes(inspeccionId, corregido.observaciones.recomendaciones) : [];
 
     // Certificado de saneamiento: el CERTIFICADO lleva sus datos congelados; el INFORME, el certificado emitido sobre él.
     const certificado = doc.tipo === 'CERTIFICADO' && this.certificados ? await this.certificados.buscar(doc.id) : null;
@@ -554,18 +671,22 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       personal,
       observaciones: corregido.observaciones,
       inspeccion: inspeccion ? datosInspeccionDe(inspeccion) : null,
-      registro: corregido.registro,
+      // §13: el tipo de cebo con el texto congelado al cerrar, no con la etiqueta editada después.
+      registro: conEtiquetasHistoricas(corregido.registro, corregido.snapshot),
       aprobacion: datosAprobacion,
       firmaCliente: cliente?.bytes ?? null,
       ...(firmaTecnico || firmaSupervisor ? { firmasInternas: { tecnico: firmaTecnico, supervisor: firmaSupervisor } } : {}),
       fotos: fotos.fotos,
       fotosPendientes: fotos.pendientes,
+      origenFotos: seleccion.fotos === null ? 'CAPTURA' : 'SELECCION',
+      fotosRegistradas: fotos.registradas,
       anexos: {
         ...anexos,
         resolucionSanitariaKey: texto((config?.parametros?.empresa as Record<string, unknown> | undefined)?.resolucionSanitariaKey),
       },
       reporteRoedores,
       imagenesPlanos,
+      ...(reporteRoedores ? { imagenesPlanosAnteriores, accionesPendientes } : {}),
       certificado,
       certificadoAnexo,
     };

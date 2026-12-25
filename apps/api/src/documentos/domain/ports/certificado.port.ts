@@ -52,3 +52,6 @@ export interface CertificadoRepository {
   buscarPorInforme(informeId: string, contexto?: ContextoTransaccional): Promise<CertificadoEmitidoLectura | null>;
 }
 export const CERTIFICADO_REPOSITORY = Symbol('CERTIFICADO_REPOSITORY');
+
+/** Reloj de la sugerencia de fechas del certificado (pruebas). */
+export const RELOJ_CERTIFICADO = Symbol('RELOJ_CERTIFICADO');

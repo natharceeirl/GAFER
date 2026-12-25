@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Alerta, VisitaProgramacion } from '@gafer/contracts';
-import {
-  alertaVencimiento,
-  carpetaDelCliente,
-  correlativos,
-  estacionesRojasDelCliente,
-  historialPorProyecto,
-  periodoDelHistorial,
-} from './expediente';
+import type { Alerta, DocumentoCarpeta } from '@gafer/contracts';
+import { alertaVencimiento, carpetaPorRuta, correlativos, estacionesRojasDelCliente, paginaDelHistorial, periodoDelHistorial } from './expediente';
 import type { DocumentoFila } from '../../documentos/model/documento-mapper';
 
 const doc = (p: Partial<DocumentoFila> & Pick<DocumentoFila, 'id' | 'codigo' | 'fecha'>): DocumentoFila => ({
@@ -28,20 +21,40 @@ const documentos: DocumentoFila[] = [
   doc({ id: '5', codigo: 'INFORME-DEMO-003-2026', fecha: '2026-03-06', estado: 'BORRADOR' }),
 ];
 
-describe('carpeta y numeración (§2, §3) con los documentos del API', () => {
-  it('la carpeta solo lleva los documentos aprobados o enviados, del más reciente al más antiguo', () => {
-    expect(carpetaDelCliente(documentos).map((d) => d.codigo)).toEqual([
-      'INFORME-DEMO-002-2026',
-      'INFORME-DEMO-001-2026',
-      'REPORTE-DEMO-001-2025',
+const pdf = (p: Partial<DocumentoCarpeta> & Pick<DocumentoCarpeta, 'documentoId' | 'codigo' | 'fecha' | 'ruta'>): DocumentoCarpeta => ({
+  tipo: 'INFORME',
+  estado: 'APROBADO',
+  proyectoNombre: 'PLANTA_NORTE',
+  tipoServicio: 'DRT',
+  ...p,
+});
+
+describe('carpeta de PDF (§3: CLIENTE – PROYECTO – SERVICIO – AÑO)', () => {
+  const carpeta: DocumentoCarpeta[] = [
+    pdf({ documentoId: '1', codigo: 'INFORME-DEMO-003-2026', fecha: '2026-03-06', ruta: 'DEMO / PLANTA_NORTE / DRT / 2026' }),
+    pdf({ documentoId: '2', codigo: 'INFORME-DEMO-001-2025', fecha: '2025-12-10', ruta: 'DEMO / PLANTA_NORTE / DRT / 2025' }),
+    pdf({ documentoId: '3', codigo: 'INFORME-DEMO-002-2026', fecha: '2026-02-20', ruta: 'DEMO / ALMACEN / DSF / 2026', proyectoNombre: 'ALMACEN', tipoServicio: 'DSF' }),
+    pdf({ documentoId: '4', codigo: 'CERTIFICADO-001-2026', fecha: '2026-03-07', ruta: 'DEMO / PLANTA_NORTE / DRT / 2026', tipo: 'CERTIFICADO' }),
+  ];
+
+  it('agrupa por carpeta: proyecto y servicio en orden alfabético, el año más reciente primero', () => {
+    expect(carpetaPorRuta(carpeta).map((c) => c.ruta)).toEqual([
+      'DEMO / ALMACEN / DSF / 2026',
+      'DEMO / PLANTA_NORTE / DRT / 2026',
+      'DEMO / PLANTA_NORTE / DRT / 2025',
     ]);
   });
 
-  it('ordena la carpeta como PROYECTO / TIPO / AÑO', () => {
-    const [ultimo] = carpetaDelCliente(documentos);
-    expect(ultimo).toMatchObject({ id: '3', nombre: 'INFORME-DEMO-002-2026.pdf', ruta: 'ALMACEN / INFORME / 2026', fecha: '2026-02-20' });
+  it('dentro de cada carpeta, del documento más reciente al más antiguo, con el nombre del PDF', () => {
+    const [, norte2026] = carpetaPorRuta(carpeta);
+    expect(norte2026.pdfs).toEqual([
+      { id: '4', nombre: 'CERTIFICADO-001-2026.pdf', fecha: '2026-03-07' },
+      { id: '1', nombre: 'INFORME-DEMO-003-2026.pdf', fecha: '2026-03-06' },
+    ]);
   });
+});
 
+describe('numeración (§2, §3) con los documentos del API', () => {
   it('informa el último correlativo emitido de cada tipo de documento, en cualquier estado', () => {
     expect(correlativos(documentos)).toEqual({ INFORME: 'INFORME-DEMO-003-2026', REPORTE: 'REPORTE-DEMO-002-2026' });
     expect(correlativos([])).toEqual({ INFORME: null, REPORTE: null });
@@ -53,42 +66,15 @@ describe('carpeta y numeración (§2, §3) con los documentos del API', () => {
   });
 });
 
-const visita = (p: Partial<VisitaProgramacion> & Pick<VisitaProgramacion, 'id' | 'fecha'>): VisitaProgramacion => ({
-  hora: '09:00',
-  clienteId: 'c1',
-  proyectoId: 'p1',
-  servicioId: 's1',
-  tecnicoTitularId: null,
-  observaciones: '',
-  estadoCampo: 'EN_REVISION',
-  clienteRazonSocial: 'Empresa Demo S.A.C.',
-  clienteCodigoCorto: 'DEMO',
-  sedeNombre: 'PLANTA_NORTE',
-  servicioTipo: 'DRT',
-  tecnicoTitularNombre: 'Técnico Demo',
-  editable: false,
-  origen: 'PROGRAMADA',
-  ...p,
-});
-
-describe('historialPorProyecto (§3) con las visitas del API', () => {
-  it('agrupa por sede las visitas ya atendidas en campo, de la más reciente a la más antigua', () => {
-    const visitas = [
-      visita({ id: '1', fecha: '2025-12-10' }),
-      visita({ id: '2', fecha: '2026-01-15', servicioTipo: 'LRA' }),
-      visita({ id: '3', fecha: '2026-02-01', estadoCampo: 'PENDIENTE' }),
-      visita({ id: '4', fecha: '2026-02-20', sedeNombre: 'ALMACEN', servicioTipo: 'DSF', tecnicoTitularNombre: null }),
-      visita({ id: '5', fecha: '2026-03-05', estadoCampo: 'EN_CURSO' }),
-    ];
-    const grupos = historialPorProyecto(visitas);
-    expect(grupos.map((g) => [g.proyecto, g.servicios.map((x) => x.id)])).toEqual([
-      ['ALMACEN', ['4']],
-      ['PLANTA_NORTE', ['2', '1']],
-    ]);
-    expect(grupos[0].servicios[0]).toEqual({ id: '4', fecha: '2026-02-20', tipo: 'DSF', tecnico: null });
+describe('historial acumulativo (§1 y §3)', () => {
+  it('paginaDelHistorial resume la página actual y si hay anterior o siguiente', () => {
+    expect(paginaDelHistorial({ total: 41, limit: 20, offset: 20 })).toEqual({ desde: 21, hasta: 40, pagina: 2, paginas: 3, anterior: 0, siguiente: 40 });
+    expect(paginaDelHistorial({ total: 41, limit: 20, offset: 40 })).toEqual({ desde: 41, hasta: 41, pagina: 3, paginas: 3, anterior: 20, siguiente: null });
+    expect(paginaDelHistorial({ total: 5, limit: 20, offset: 0 })).toEqual({ desde: 1, hasta: 5, pagina: 1, paginas: 1, anterior: null, siguiente: null });
+    expect(paginaDelHistorial({ total: 0, limit: 20, offset: 0 })).toEqual({ desde: 0, hasta: 0, pagina: 1, paginas: 1, anterior: null, siguiente: null });
   });
 
-  it('periodoDelHistorial pide el último año hasta hoy', () => {
+  it('periodoDelHistorial pide el último año hasta hoy (vista del técnico)', () => {
     expect(periodoDelHistorial('2026-12-03')).toEqual({ desde: '2025-12-03', hasta: '2026-12-03' });
   });
 });

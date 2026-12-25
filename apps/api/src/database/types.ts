@@ -64,6 +64,8 @@ export interface ProyectosTable {
   observaciones: string | null;
   monto_presupuestado: ColumnType<number | null, string | number | null, string | number | null>;
   moneda: ColumnType<Moneda | null, Moneda | null, Moneda | null>;
+  /** Spec §7.1 (migración 032): DNI de la persona natural en las sedes del cliente VARIOS. */
+  dni_persona: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -85,6 +87,8 @@ export interface ServiciosContratadosTable {
   moneda: ColumnType<Moneda | null, Moneda | null, Moneda | null>;
   /** GAF-99 (migración 004): estado del trabajo, aparte de la baja lógica. */
   estado_trabajo: Generated<EstadoTrabajo>;
+  /** Spec §7.3 (migración 031): observaciones del servicio, visibles para el técnico. */
+  observaciones: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -131,6 +135,8 @@ export interface EquiposTable {
   fecha_adquisicion: string | null;
   ultimo_mantenimiento: string | null;
   proximo_mantenimiento: string | null;
+  /** Spec §7.5 (migración 031). */
+  observaciones: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -198,8 +204,34 @@ export interface CatalogosTextoTable {
   titulo: string;
   items: ColumnType<string[], string, string>;
   solo_administrador: Generated<boolean>;
+  /** Migración 034: vínculos por item (servicios y hallazgos). */
+  vinculos: ColumnType<Record<string, unknown>, string | undefined, string>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+}
+
+/** Migración 034: etiquetas editables de códigos fijos. */
+export interface CatalogosEtiquetasTable {
+  id: string;
+  titulo: string;
+  opciones: ColumnType<Array<{ codigo: string; etiqueta: string }>, string, string>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+/** Migración 035: campos que el Administrador agrega a un bloque del formulario de campo. */
+export interface CamposPersonalizadosTable {
+  id: string;
+  tipo_servicio: string | null;
+  bloque: string;
+  etiqueta: string;
+  tipo: string;
+  requerido: boolean;
+  opciones: ColumnType<string[], string, string>;
+  orden: number;
+  activo: boolean;
+  created_at: Generated<Date>;
+  updated_at: ColumnType<Date, Date | undefined, Date>;
 }
 
 export interface ConfiguracionSistemaTable {
@@ -271,6 +303,8 @@ export interface DocumentosTransicionesTable {
   actor_usuario: string;
   actor_rol: string;
   motivo: string | null;
+  /** Spec §7.7 (migración 033): motivo predefinido de una reapertura; `motivo` lleva el texto completo. */
+  motivo_catalogo: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Generated<Date>;
 }
 
@@ -295,6 +329,17 @@ export interface DocumentosVersionesPdfTable {
 export interface DocumentosContenidoCorregidoTable {
   documento_id: string;
   correcciones: ColumnType<Record<string, unknown>, string, string>;
+  version: number;
+  actualizado_por_usuario: string;
+  updated_at: ColumnType<Date, Date | RawBuilder<Date> | undefined, Date | RawBuilder<Date>>;
+}
+
+/** Spec §4, §6.1, §9: anexos y fotografías elegidos para el PDF del informe (029). */
+export interface DocumentosSeleccionPdfTable {
+  documento_id: string;
+  anexos_excluidos: ColumnType<Record<string, string[]>, string, string>;
+  /** `null` = las primeras 20 fotografías por orden de captura. */
+  fotos: ColumnType<string[] | null, string | null, string | null>;
   version: number;
   actualizado_por_usuario: string;
   updated_at: ColumnType<Date, Date | RawBuilder<Date> | undefined, Date | RawBuilder<Date>>;
@@ -365,6 +410,8 @@ export interface CertificadosSaneamientoTable {
   fecha_servicio: ColumnType<Date, string, never>;
   vigencia_dias: number;
   vigente_hasta: ColumnType<Date, string, never>;
+  /** Ingresada al emitir (029); `null` en certificados anteriores (su fecha de emisión está en `datos`). */
+  fecha_emision: ColumnType<Date | null, string | null | undefined, never>;
   datos: ColumnType<unknown, string, never>;
   created_at: Generated<Date>;
 }
@@ -487,12 +534,15 @@ export interface GaferDatabase {
   inspecciones_auditoria: InspeccionesAuditoriaTable;
   inspecciones_evidencias: InspeccionesEvidenciasTable;
   catalogos_texto: CatalogosTextoTable;
+  catalogos_etiquetas: CatalogosEtiquetasTable;
+  campos_personalizados: CamposPersonalizadosTable;
   configuracion_sistema: ConfiguracionSistemaTable;
   auditoria_eventos: AuditoriaEventosTable;
   documentos: DocumentosTable;
   documentos_transiciones: DocumentosTransicionesTable;
   documentos_versiones_pdf: DocumentosVersionesPdfTable;
   documentos_contenido_corregido: DocumentosContenidoCorregidoTable;
+  documentos_seleccion_pdf: DocumentosSeleccionPdfTable;
   inventario_movimientos: InventarioMovimientosTable;
   inventario_umbrales: InventarioUmbralesTable;
   inventario_consumos_pendientes: InventarioConsumosPendientesTable;

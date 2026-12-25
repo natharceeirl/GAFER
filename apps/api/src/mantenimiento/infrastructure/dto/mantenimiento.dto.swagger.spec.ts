@@ -42,7 +42,7 @@ const documentados: [string, Parameters<typeof metadatosOpenApi>[0], { obligator
     CrearProyectoDto,
     {
       obligatorios: ['clienteId', 'nombre', 'direccionSede', 'distrito', 'provincia', 'departamento', 'contactoNombre', 'contactoCargo', 'contactoTelefono'],
-      opcionales: ['observaciones', 'montoPresupuestado', 'moneda'],
+      opcionales: ['observaciones', 'montoPresupuestado', 'moneda', 'dniPersona'],
     },
   ],
   [
@@ -50,15 +50,15 @@ const documentados: [string, Parameters<typeof metadatosOpenApi>[0], { obligator
     CrearServicioContratadoDto,
     {
       obligatorios: ['proyectoId', 'tipoServicio', 'frecuencia', 'areaTotalM2', 'areaTratarM2'],
-      opcionales: ['insumosAutorizados', 'equiposAutorizados', 'dosisReferencial', 'requiereCertificado', 'vigenciaDias', 'monto', 'moneda'],
+      opcionales: ['insumosAutorizados', 'equiposAutorizados', 'dosisReferencial', 'requiereCertificado', 'vigenciaDias', 'monto', 'moneda', 'observaciones'],
     },
   ],
   [
     'CrearInsumoDto',
     CrearInsumoDto,
     {
-      obligatorios: ['nombreComercial', 'principioActivo', 'presentacion', 'unidadMedida', 'registroDigesa', 'concentracion', 'dosisEstandar', 'fichaTecnicaKey', 'hojaMsdsKey'],
-      opcionales: ['resolucionKey', 'proveedor', 'resolucionRegistro', 'fechaVencimientoRegistro', 'categoriaToxicologica', 'antidoto', 'periodoReingreso', 'ingredientesActivos', 'formulacion', 'grupoQuimico', 'modoAccion', 'claseUso', 'titularRegistro', 'presentacionesComerciales'],
+      obligatorios: ['nombreComercial', 'principioActivo', 'presentacion', 'unidadMedida', 'registroDigesa', 'concentracion', 'dosisEstandar', 'fichaTecnicaKey', 'hojaMsdsKey', 'resolucionKey'],
+      opcionales: ['proveedor', 'resolucionRegistro', 'fechaVencimientoRegistro', 'categoriaToxicologica', 'antidoto', 'periodoReingreso', 'ingredientesActivos', 'formulacion', 'grupoQuimico', 'modoAccion', 'claseUso', 'titularRegistro', 'presentacionesComerciales'],
     },
   ],
   [
@@ -74,7 +74,7 @@ const documentados: [string, Parameters<typeof metadatosOpenApi>[0], { obligator
     CrearEquipoDto,
     {
       obligatorios: ['codigoInterno', 'nombre', 'tipo'],
-      opcionales: ['estadoOperativo', 'marcaModelo', 'fechaAdquisicion', 'ultimoMantenimiento', 'proximoMantenimiento'],
+      opcionales: ['estadoOperativo', 'marcaModelo', 'fechaAdquisicion', 'ultimoMantenimiento', 'proximoMantenimiento', 'observaciones'],
     },
   ],
   ['CambiarEstadoEquipoDto', CambiarEstadoEquipoDto, { obligatorios: ['estadoOperativo'], opcionales: [] }],

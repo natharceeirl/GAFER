@@ -21,6 +21,7 @@ import {
 import type { EstacionMapa } from '../../../model/mapa-estaciones';
 import { estacionRevisada, type EntradaHistorial } from '../../../model/recorrido-estaciones';
 import { CampoDecimal } from '../CampoDecimal';
+import { useEtiquetasFormulario } from '../../../model/etiquetas-formulario';
 import type { AccionesEstacion, CeboVisitaEnTarjeta } from '../EstacionCard';
 
 /** Texto mínimo de campo (sp) y alturas táctiles: 48 dp en lo secundario, 56 dp en lo principal. */
@@ -204,6 +205,8 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   onSiguientePendiente,
   onContinuar,
 }: PanelEstacionProps) {
+  // §5.1: causas de malas condiciones (agua, polvo, calor...), del catálogo editable en Mantenimiento.
+  const causas = useEtiquetasFormulario((s) => s.causasMalasCondiciones);
   // "Más" se abre por estación: al pasar a otra vuelve plegado y el panel se mantiene corto.
   const [masPara, setMasPara] = useState<string | null>(null);
   const masAbierto = est !== null && masPara === claveEstacion(est);
@@ -527,6 +530,24 @@ export const PanelEstacion = React.memo(function PanelEstacion({
             </View>
           </View>
           {errores.estadoFisico ? <Text style={estilos.error}>{errores.estadoFisico}</Text> : null}
+          {est.estadoFisico === 'MALAS_CONDICIONES' && (causas.length > 0 || est.causaEstadoFisico) ? (
+            <View style={estilos.filaFisico}>
+              <Text style={estilos.etiquetaFisico}>Causa</Text>
+              <View style={estilos.chipsFisico} accessibilityRole="radiogroup" accessibilityLabel="Causa de las malas condiciones">
+                {[...causas, ...(est.causaEstadoFisico && !causas.includes(est.causaEstadoFisico) ? [est.causaEstadoFisico] : [])].map((causa) => (
+                  <Opcion
+                    key={causa}
+                    testID={`chip-causa-estacion-${n}-${causa}`}
+                    etiqueta={causa}
+                    accesibilidad={`Causa: ${causa}`}
+                    seleccionada={est.causaEstadoFisico === causa}
+                    deshabilitada={bloqueada}
+                    onPress={() => acciones.cambiarDato(clave, 'causaEstadoFisico', est.causaEstadoFisico === causa ? undefined : causa)}
+                  />
+                ))}
+              </View>
+            </View>
+          ) : null}
         </View>
 
         {observacionObligatoria ? campoObservacion : null}

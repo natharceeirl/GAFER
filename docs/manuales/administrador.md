@@ -101,7 +101,8 @@ Para salir en cualquier momento, hacer clic en **Salir del alta rápida**. Lo ya
 1. Abrir el expediente del cliente.
 2. Hacer clic en **Editar ficha**.
 3. Modificar los datos y, si corresponde, cambiar el **Estado** a **Activo** o **Inactivo**.
-4. Hacer clic en **Guardar ficha**.
+4. Opcionalmente, en **Campos adicionales (opcional)**, registrar datos propios del cliente que no tienen un campo fijo (por ejemplo, sector o turno de atención): **Agregar campo**, escribir el nombre y el valor; **Quitar** para eliminarlo. Cada campo necesita nombre y valor, y los nombres no se repiten. Se muestran en la ficha del cliente.
+5. Hacer clic en **Guardar ficha**.
 
 Reglas:
 
@@ -112,12 +113,15 @@ Reglas:
 
 1. En el expediente, hacer clic en **Nueva sede** (o en **Editar** junto a una sede existente).
 2. Completar:
-   - **Nombre del proyecto**: de 4 a 20 caracteres en mayúsculas, sin espacios (por ejemplo, PLANTA o ALMACEN). No se puede repetir dentro del mismo cliente.
+   - **Nombre del proyecto**: de 4 a 20 caracteres en mayúsculas, sin espacios (por ejemplo, PLANTA o ALMACEN). No se puede repetir dentro del mismo cliente. La regla aplica también al cambiar el nombre; una sede antigua con un nombre de otro largo se puede editar sin cambiarlo.
+   - **DNI de la persona natural**: solo en las sedes del cliente **VARIOS** (8 dígitos, no se repite dentro de VARIOS).
    - **Dirección de la sede**, **Distrito**, **Provincia** y **Departamento**.
    - **Contacto en la sede**: **Nombre**, **Cargo** y **Teléfono**.
    - **Observaciones del proyecto (opcional)**: condiciones de acceso, restricciones o EPP adicional.
    - **Monto presupuestado (opcional)** y **Moneda** (Soles o Dólares).
 3. Hacer clic en **Registrar sede** (o **Guardar sede**).
+
+**Personas naturales:** no se registran como cliente. El sistema trae el cliente **VARIOS** (código reservado 12345678910): cada persona natural se registra como una sede de VARIOS, con su DNI.
 
 Para dar de baja una sede, hacer clic en **Desactivar**. Las sedes inactivas aparecen en el panel **Proyectos inactivos**, donde se pueden reactivar con **Activar**.
 
@@ -126,12 +130,13 @@ Para dar de baja una sede, hacer clic en **Desactivar**. Las sedes inactivas apa
 1. En el expediente, junto a la sede, hacer clic en **+ Servicio** (o en **Editar** junto a un servicio existente).
 2. Completar:
    - **Tipo de servicio**: Desinsectación, Desratización, Limpieza de reservorios de agua potable, Limpieza de trampas de grasa, Limpieza de tanques sépticos o Limpieza de ambientes. No se puede cambiar al editar.
-   - **Frecuencia**: Diaria, Semanal, Quincenal, Mensual, Bimestral, Trimestral, Semestral, Anual o Puntual.
+   - **Frecuencia**: Diaria, Semanal, Cada 10 días, Quincenal, Mensual, Bimestral, Trimestral, Semestral, Anual o Puntual.
    - **Área total del local** y **Área a tratar por visita** (en m²). El área a tratar no puede superar el área total.
    - **Insumos autorizados y dosis**: marcar al menos un insumo. Al marcarlo, la **Dosis referencial para este servicio** se completa con la dosis estándar del catálogo y se puede ajustar. Solo aparecen insumos activos.
    - **Equipos asignados**: marcar al menos un equipo. Un equipo **Fuera de servicio** no se puede asignar.
-   - **¿Requiere certificado?**: **Sí** o **No**. Si es **Sí**, indicar la **Vigencia del certificado** en días.
+   - **¿Requiere certificado?**: **Sí** o **No**. Si es **Sí**, indicar la **Vigencia del certificado** en días (al emitir el certificado se sugiere como fecha de vencimiento; ver 6.12).
    - **Monto del servicio (opcional)** y **Moneda**.
+   - **Observaciones del servicio (opcional)**: indicaciones para el técnico; las ve en la app, en la tarjeta de la visita.
 3. Hacer clic en **Registrar servicio** (o **Guardar servicio**).
 
 Para dar de baja un servicio, hacer clic en **Desactivar**; para reactivarlo, en **Activar**.
@@ -155,7 +160,8 @@ Los botones disponibles dependen del estado actual:
 
 - **Vista del técnico (app)**: muestra una maqueta de cómo ve el técnico a este cliente en la app Android (sedes, servicios, insumos y equipos).
 - **Programa de control de roedores**: aparece si el cliente tiene un servicio de Desratización activo. El botón **Abrir Mapa Murino** lleva a sus planos.
-- **Historial de servicios por proyecto** y **Carpeta de PDF**: ver «Limitaciones conocidas».
+- **Historial de servicios (N)**: todos los servicios ejecutados del cliente, sin límite de fechas, 20 por página (**Anterior** / **Siguiente**). **Ordenar por** **Fecha de servicio** (el más reciente primero) o **Servicio realizado** (por tipo de servicio y luego fecha); se puede filtrar por **Proyecto** y **Tipo de servicio**.
+- **Carpeta de PDF (N)**: los documentos aprobados o enviados, agrupados como CLIENTE / PROYECTO / SERVICIO / AÑO, con **Descargar** en cada PDF.
 
 ---
 
@@ -254,14 +260,14 @@ Reglas:
 
 1. Abrir un documento **Aprobado** o **Enviado** (con el PDF ya terminado de generar).
 2. Hacer clic en **Reabrir para modificar**.
-3. Escribir el **Motivo de la modificación** (mínimo 10 caracteres).
+3. Elegir el **Motivo de la modificación** de la lista (son los del catálogo **Motivos de modificación**, ver 8.5) y, si hace falta, escribir un **Detalle (opcional)**.
 4. Hacer clic en **Confirmar reapertura**.
 
 Resultado:
 
 - El documento vuelve a **Observado** con el mismo número. Al aprobarlo de nuevo conserva ese número: no se asigna otro.
 - El PDF anterior se conserva como versión anterior; la nueva aprobación emitirá otro PDF.
-- El motivo queda en el historial y en la auditoría.
+- El motivo elegido y el detalle quedan en el historial y en la auditoría.
 - Mientras está **Observado**, el contenido del informe se puede corregir (ver 6.10); cada corrección queda registrada con usted como quien la autorizó.
 
 ### 6.9 Versiones anteriores del PDF
@@ -281,6 +287,28 @@ Se aplican las mismas reglas que en la app (por ejemplo, temperatura entre -20 y
 Lo registrado por el técnico y los catálogos no se modifican: la corrección se guarda aparte y el PDF la imprime al aprobar el informe. Cada campo cambiado queda en la auditoría con quién lo cambió, cuándo, el valor anterior y el nuevo (y, tras una reapertura, quién la autorizó). La sección **Correcciones del contenido** del documento lista esos cambios.
 
 Si otra persona guardó correcciones mientras usted editaba, aparece **Otra persona guardó cambios en el contenido mientras usted editaba. Recargue el informe y vuelva a aplicar sus correcciones.**: lo escrito no se pierde de la pantalla, pero hay que recargar el documento. Un informe **Aprobado** o **Enviado** ya no se corrige así: el Administrador debe reabrirlo primero.
+
+### 6.11 Elegir los anexos y las fotografías del PDF
+
+En los mismos estados (**Cerrado**, **En revisión** u **Observado**), el Administrador y el Supervisor eligen qué lleva el PDF del informe:
+
+1. Abrir el documento y, en **Anexos y fotografías del PDF**, pulsar **Elegir anexos y fotografías**.
+2. En **Anexos de los productos**, marcar o desmarcar la ficha técnica, la hoja de seguridad (MSDS) y la resolución de cada insumo consumido. Solo aparecen los documentos que el insumo tiene en la biblioteca.
+3. En **Fotografías del PDF**, quitar o agregar fotos (hasta 20; el PDF las imprime 4 por hoja) y ordenarlas con **Subir** y **Bajar**. **Volver al orden de captura** deshace la elección.
+4. Pulsar **Guardar selección**. Para desistir, pulsar **Cancelar**.
+
+Si no se elige nada, el PDF lleva todos los anexos disponibles y las primeras 20 fotos por orden de captura. El panel fotográfico del PDF indica de dónde salen las fotos, y el índice de anexos marca como **No incluido** lo que se quitó. Cada foto lleva su número, fecha, hora y el logo de GAFER; el encabezado de cada hoja lleva el nombre y el CIP del Director Técnico.
+
+Cada cambio queda en la auditoría (quién, cuándo, lo anterior y lo nuevo) y se lista en **Cambios registrados**. Si otra persona guardó mientras usted elegía, aparece un aviso y hay que recargar el documento. Un informe **Aprobado** o **Enviado** solo se cambia después de reabrirlo.
+
+### 6.12 Emitir el certificado de saneamiento
+
+Con el informe **Aprobado**, si su servicio requiere certificado, pulsar **Emitir certificado** en la barra de acciones:
+
+1. Revisar la **Fecha de emisión** y la **Fecha de vencimiento**. Llegan sugeridas (hoy y hoy más la vigencia en días del servicio contratado) y se pueden cambiar.
+2. Pulsar **Confirmar emisión**.
+
+El vencimiento debe ser posterior a la emisión, y la emisión no puede ser anterior a la fecha del servicio. El número del certificado lo asigna el sistema (serie única). Las fechas ingresadas se imprimen en el PDF del certificado, quedan en la auditoría y son las que usan la alerta de **Certificados vencidos o por vencer** y el próximo vencimiento del cliente. Los certificados emitidos antes conservan sus fechas.
 
 ---
 
@@ -354,6 +382,7 @@ Al abrir **Mantenimiento**, el menú interno muestra **Insumos**, **Equipos**, *
 5. En **Anexos del PDF**, cargar obligatoriamente:
    - **Ficha técnica (PDF)**.
    - **Hoja de seguridad MSDS (PDF)**.
+   - **Autorización DIGESA — resolución directoral (PDF)**.
 
    Cada archivo debe ser PDF, no estar vacío y pesar como máximo 10 MB. Se sube al elegirlo; una vez cargado se puede revisar con **Ver PDF**. Si la subida falla, usar **Reintentar**.
 6. Hacer clic en **Registrar insumo** (o **Guardar insumo**).
@@ -362,6 +391,7 @@ Reglas:
 
 - La ficha técnica y la MSDS se anexan solas al PDF del documento cuando el insumo se consume en un servicio.
 - Los cambios en un insumo no alteran lo ya registrado en visitas y documentos.
+- Un insumo registrado antes de exigir la resolución directoral se sigue editando: la lista lo marca con **Sin autorización DIGESA** y el formulario avisa que falta; conviene adjuntarla.
 - La columna **N° DIGESA** muestra **Registro vencido**, **Registro por vencer** o **Vigente** según la fecha de vencimiento del registro.
 
 #### Activar o desactivar un insumo
@@ -379,7 +409,10 @@ Reglas:
    - **Nombre del equipo**.
    - **Marca y modelo (opcional)**.
    - **Fecha de adquisición**, **Último mantenimiento** y **Próximo mantenimiento** (todas opcionales).
+   - **Observaciones (opcional)**.
 3. Hacer clic en **Registrar equipo** (o **Guardar equipo**).
+
+Si un equipo **Operativo** tiene su **Próximo mantenimiento** dentro de los próximos 30 días (o ya vencido), el **Panel de control** muestra la alerta **Equipos con mantenimiento programado**; **Ver equipos** abre esta sección.
 
 #### Cambiar el estado operativo
 
@@ -429,6 +462,25 @@ Los catálogos de texto alimentan las listas de los formularios (por ejemplo, el
 
 Regla: **el texto del catálogo se copia** en cada formulario al momento de usarlo. Los cambios se aplican desde ese momento y **no alteran lo ya registrado** en visitas y documentos anteriores.
 
+También son catálogos de texto las opciones del formulario de campo: **Métodos de aplicación**, **Estado general del área**, **Niveles de infestación**, **Tipos de infestación** y **Causas de malas condiciones de una estación**. La app los descarga al sincronizar y los usa sin señal.
+
+- **Vínculos** (solo en **Tipos de hallazgo** y **Acciones correctivas**): hacer clic en **Vínculos** junto al texto, marcar los tipos de servicio donde se ofrece y, en una acción correctiva, los hallazgos a los que responde. Hacer clic en **Guardar vínculos**. Sin nada marcado, el texto se ofrece en todos los servicios.
+
+### 8.6 Etiquetas de códigos
+
+Cambia el texto que se muestra para las **Presentaciones de insumo**, los **Tipos de equipo** y los **Tipos de cebo**. Se edita la etiqueta de cada opción y se hace clic en **Guardar**. Las opciones no se agregan ni se quitan porque el sistema las usa en sus reglas. Los documentos ya cerrados conservan la etiqueta que tenían.
+
+### 8.7 Campos del formulario
+
+Agrega campos al formulario de campo de la app (solo el Administrador):
+
+1. Escribir el **Nombre del campo**.
+2. Elegir el **Bloque** donde aparece (por ejemplo, Diagnóstico y hallazgos), el **Tipo de servicio** (o **Todos los servicios**) y el **Tipo de dato**: Texto, Número, Sí / No o Lista de opciones (una opción por línea).
+3. Marcar **Obligatorio** si el técnico debe llenarlo antes de finalizar.
+4. Hacer clic en **Agregar campo**.
+
+**Desactivar** deja de pedir el campo desde la próxima sincronización de la app. Las visitas ya registradas conservan el nombre y el valor que tenían, en la web y en el PDF.
+
 ---
 
 ## 9. Panel de control
@@ -441,17 +493,18 @@ El Panel de control es la pantalla inicial. En la cabecera ofrece **Nuevo client
   - Estaciones en aura roja.
   - Certificados vencidos o por vencer.
   - Insumos con stock bajo.
+  - Equipos con mantenimiento programado (próximo mantenimiento en 30 días o menos, o vencido).
   - Documentos en revisión +48 h.
   - Consumos sin descontar.
   - Clientes sin servicio 90+ días.
 
-  Hacer clic en una tarjeta para ver la lista; cada fila lleva a su destino (**Abrir documento →**, **Ver mapa →**, **Ver cliente →** o **Ver inventario →**). Para cerrar la lista, **Ocultar**.
+  Hacer clic en una tarjeta para ver la lista; cada fila lleva a su destino (**Abrir documento →**, **Ver mapa →**, **Ver cliente →**, **Ver inventario →** o **Ver equipos →**). Para cerrar la lista, **Ocultar**.
 - **Servicios de hoy**: visitas del día con hora, cliente, servicio, técnico y estado (**Pendiente**, **En curso** o **Cerrado**).
 - **Documentos pendientes**: documentos en revisión y observados. Hacer clic en uno para abrirlo.
 
 ### 9.2 Pestaña Estadísticas
 
-Gráficos de **Servicios ejecutados vs. programados** (con filtros de período y técnico), **Servicios por técnico**, **Vencimientos de certificados** (vencidos, en 30, 60 y 90 días), **Estaciones con aura roja** (filtro por cliente) y **Clientes sin servicio en 90+ días**.
+Gráficos de **Servicios ejecutados vs. programados** (filtros de **Período**, **Técnico**, **Cliente** y **Tipo de servicio**), **Servicios por tipo** (período: **Mes actual**, **Trimestre actual**, **Año actual** o los últimos 3, 6 o 12 meses; **Cliente** y **Técnico**), **Servicios por técnico**, **Clientes sin servicio en 90+ días** (filtro por **Tipo de servicio**), **Vencimientos de certificados** (vencidos, en 30, 60 y 90 días; filtro por **Tipo de servicio**), **Consumo mensual de insumos** (filtros de **Insumo**, período, **Cliente**, **Técnico** y **Tipo de servicio**) y **Estaciones con aura roja** (filtros por **Cliente** y **Proyecto**).
 
 ### 9.3 Pestaña DRT
 
@@ -459,11 +512,11 @@ Estadísticas de desratización a partir del acta DRT de cada inspección ejecut
 
 ### 9.4 Pestaña Resumen de clientes
 
-Tabla de clientes activos con **Último servicio**, **Próxima visita**, **Próximo vencimiento** y **Cumplimiento** (visitas programadas del período hasta hoy que ya tienen su inspección cerrada).
+Tabla de clientes activos con **Último servicio**, **Próxima visita**, **Próximo vencimiento**, **Consumos recientes** (los insumos más usados en el período, en su unidad) y **Cumplimiento** (visitas programadas del período hasta hoy que ya tienen su inspección cerrada). Con **Tipo de servicio** solo muestra los clientes que tienen contratado ese servicio y sus datos de ese servicio.
 
 ### 9.5 Pestaña Control de actividades
 
-Tabla por técnico con **Visitas programadas**, **Visitas ejecutadas**, **Cumplimiento**, **Inspecciones cerradas** e **Inspecciones abiertas**. Se filtra por período y **Técnico**.
+Tabla por técnico con **Visitas programadas**, **Visitas ejecutadas**, **Cumplimiento**, **Inspecciones cerradas** e **Inspecciones abiertas**. Se filtra por **Técnico**, **Cliente**, **Proyecto** (las sedes del cliente elegido), **Tipo de servicio** y período.
 
 ---
 
@@ -523,7 +576,7 @@ Si el resultado supera 50 000 eventos, el sistema no exporta y pide acotar los f
 ## 12. Limitaciones conocidas
 
 - **Claves del personal:** la web no tiene una pantalla para asignar o cambiar la clave de una persona. El sistema ya admite esta operación, pero hoy la realiza el equipo técnico.
-- **Expediente del cliente:** el **Historial de servicios por proyecto**, la **Carpeta de PDF** y la numeración (**Último informe**, **Último reporte**, **Último servicio**) aún no se cargan desde los datos reales; en clientes reales suelen aparecer vacíos.
+- **Expediente del cliente:** la numeración (**Último informe**, **Último reporte**, **Último servicio**) aún no se carga por completo desde los datos reales.
 - **Vencimiento del certificado:** la alerta de vencimiento dentro del expediente y la columna **Último servicio** de la cartera aún no reciben datos reales. Para seguir los vencimientos, usar el Panel de control (alertas y pestañas Estadísticas y Resumen de clientes).
 - **Contorno del plano:** el contorno del terreno solo se puede dibujar al crear el plano; hoy no se puede editar después.
 - **Inventario:** la web no muestra el detalle de movimientos de stock; solo la cantidad disponible y la fecha del último movimiento.

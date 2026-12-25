@@ -48,6 +48,8 @@ const CATEGORIAS: Array<{ categoria: CategoriaAlerta; titulo: string; tono: Tono
   { categoria: 'CERTIFICADO_POR_VENCER', titulo: 'Certificados vencidos o por vencer', tono: 'amarillo' },
   // GAF-79: alertas del inventario (stock bajo y consumos que no se pudieron descontar por la unidad).
   { categoria: 'STOCK_BAJO', titulo: 'Insumos con stock bajo', tono: 'amarillo' },
+  // Spec §7.5: alerta de mantenimiento programado de equipos (rojo si alguno ya venció).
+  { categoria: 'EQUIPO_MANTENIMIENTO', titulo: 'Equipos con mantenimiento programado', tono: 'amarillo' },
   { categoria: 'DOCUMENTO_PENDIENTE', titulo: 'Documentos en revisión +48 h', tono: 'amarillo' },
   { categoria: 'CORRECCION_SOLICITADA', titulo: 'Correcciones pedidas por técnicos', tono: 'amarillo' },
   { categoria: 'CONSUMO_SIN_CONVERSION', titulo: 'Consumos sin descontar', tono: 'ink' },
@@ -69,7 +71,8 @@ export type EnlaceAlerta =
   | { tipo: 'certificado'; documentoId: string }
   | { tipo: 'mapa'; clienteId: string; proyectoId: string }
   | { tipo: 'cliente'; clienteId: string }
-  | { tipo: 'inventario' };
+  | { tipo: 'inventario' }
+  | { tipo: 'equipos' };
 
 /**
  * A dónde lleva cada alerta: al documento, al mapa de la sede de la estación, al inventario, al certificado emitido (un
@@ -80,6 +83,7 @@ export function enlaceDeAlerta(alerta: Alerta): EnlaceAlerta {
   if (e.tipo === 'DOCUMENTO') return { tipo: 'documento', documentoId: e.documentoId };
   if (e.tipo === 'ESTACION') return { tipo: 'mapa', clienteId: e.clienteId, proyectoId: e.proyectoId };
   if (e.tipo === 'INSUMO') return { tipo: 'inventario' };
+  if (e.tipo === 'EQUIPO') return { tipo: 'equipos' };
   if (e.certificadoId) return { tipo: 'certificado', documentoId: e.certificadoId };
   return { tipo: 'cliente', clienteId: e.clienteId };
 }

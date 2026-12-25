@@ -242,6 +242,14 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     expect(servicio).toMatch(/3[,.]500 m² \(según contrato\)/);
   });
 
+  it('la frecuencia de 10 días (spec §2) se imprime con su etiqueta', async () => {
+    const base = datosBase();
+    const datos = { ...base, servicios: base.servicios.map((s) => ({ ...s, frecuencia: 'DECADAL' })) };
+    const servicio = seccionDe(normal((await leer(await renderer.renderizar(datos))).texto), 'Datos del servicio', '1. Diagnóstico');
+    expect(servicio).toContain('Cada 10 días');
+    expect(servicio).not.toContain('DECADAL');
+  });
+
   it('el área tratada registrada en el acta reemplaza a la del contrato', async () => {
     const datos = datosBase({ registro: registroCampo({ areaTratadaM2: 1200 }) });
     const servicio = seccionDe(normal((await leer(await renderer.renderizar(datos))).texto), 'Datos del servicio', '1. Diagnóstico');
@@ -366,6 +374,61 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     expect(trabajos).toContain('Tipo de cebo Bloque de 10 g');
     expect(trabajos).toContain('Cebos instalados / consumidos / repuestos 10 / 2 / 2');
     expect(trabajos).toContain('Trampas instaladas / activadas 4 / 1');
+  });
+
+  it('diagnóstico con tipo de infestación y hallazgos por zona (§4.12)', async () => {
+    const registro = registroCampo({
+      diagnostico: {
+        estadoGeneral: 'Regular',
+        nivelInfestacion: 'Bajo',
+        tipoInfestacion: 'Roedores',
+        hallazgos: ['Hallazgo demo A', 'Hallazgo demo B'],
+        hallazgosZona: [{ hallazgo: 'Hallazgo demo A', zona: 'Almacén' }],
+        detalle: null,
+      },
+    });
+    const diagnostico = seccionDe(normal((await leer(await renderer.renderizar(datosBase({ registro })))).texto), '1. Diagnóstico', '2. Trabajos');
+    expect(diagnostico).toContain('Tipo de infestación Roedores');
+    expect(diagnostico).toContain('Hallazgo demo A (zona: Almacén)');
+    expect(diagnostico).toContain('Hallazgo demo B');
+  });
+
+  it('el tipo de cebo usa la etiqueta congelada al cierre cuando existe (§13)', async () => {
+    const registro = registroCampo({
+      origen: 'DRT',
+      controlRoedores: {
+        actividad: 'MONITOREO',
+        tipoCebo: 'PELLETS',
+        tipoCeboEtiqueta: 'Pellet granulado',
+        cebosInstalados: 1,
+        cebosConsumidos: 0,
+        cebosRepuestos: 0,
+        tipoTrampa: null,
+        trampasInstaladas: null,
+        trampasActivadas: null,
+        especies: [],
+      },
+    });
+    const texto = normal((await leer(await renderer.renderizar(datosBase({ registro })))).texto);
+    expect(seccionDe(texto, '2. Trabajos realizados', '3. Productos utilizados')).toContain('Tipo de cebo Pellet granulado');
+  });
+
+  it('imprime los campos personalizados en la sección de su bloque (§4.5)', async () => {
+    const registro = registroCampo({
+      camposPersonalizados: [
+        { bloque: 'DIAGNOSTICO', etiqueta: 'Temperatura de cámara', valor: '4' },
+        { bloque: 'METODOS', etiqueta: 'Boquilla usada', valor: 'Cónica' },
+        { bloque: 'CONDICIONES', etiqueta: 'Lluvia reciente', valor: 'No' },
+        { bloque: 'ACCIONES', etiqueta: 'Acción extra', valor: 'Sí' },
+        { bloque: 'OBSERVACIONES', etiqueta: 'Nota extra', valor: 'Texto demo' },
+      ],
+    });
+    const texto = normal((await leer(await renderer.renderizar(datosBase({ registro })))).texto);
+    expect(seccionDe(texto, '1. Diagnóstico', '2. Trabajos')).toContain('Temperatura de cámara 4');
+    expect(seccionDe(texto, '4. Equipos y método de aplicación', '5. Condiciones')).toContain('Boquilla usada Cónica');
+    expect(seccionDe(texto, '5. Condiciones ambientales', '6. Acciones')).toContain('Lluvia reciente No');
+    expect(seccionDe(texto, '6. Acciones correctivas', '7. Observaciones')).toContain('Acción extra Sí');
+    expect(seccionDe(texto, '7. Observaciones', '8. Personal')).toContain('Nota extra Texto demo');
   });
 
   it('el personal que intervino lleva número, nombre y cargo', async () => {
@@ -537,6 +600,59 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     expect(seccionDe(texto, '4. Equipos y método de aplicación', '5. Condiciones')).toContain('Sin equipos registrados');
   });
 
+  it('Spec §6.1: el encabezado de cada hoja lleva el nombre y el CIP del Director Técnico; la firma sigue al final', async () => {
+    const muchos = Array.from({ length: 60 }, (_, i) => ({ producto: `Producto ${i + 1}`, principioActivo: 'A', registroDigesa: 'R', concentracion: '1%', presentacion: 'LIQUIDO' }));
+    const paginas = await hojas(await renderer.renderizar(datosBase({ insumos: muchos })));
+    expect(paginas.length).toBeGreaterThan(1);
+    for (const hoja of paginas) expect(hoja).toContain('Director Técnico: Ing. Director Demo · CIP 84512');
+    expect(seccionDe(paginas.join(' '), '10. Conformidad y firmas', '11. Anexos')).toContain('CIP 84512');
+
+    const sinDirector = await hojas(await renderer.renderizar(datosBase({ director: { nombre: '', cip: '', firma: null } })));
+    expect(sinDirector[0]).toContain('Director Técnico: No configurado · CIP No configurado');
+  });
+
+  it('Spec §6.1: cada foto lleva fecha, hora y el logo de GAFER (la empresa es GAFER), sin datos del cliente', async () => {
+    const fotos = Array.from({ length: 2 }, (_, i) => ({ imagen: png1x1(), fecha: '2026-11-24', hora: `0${i + 1}:30` }));
+    const conLogo = new PdfkitInformeRenderer();
+    const pdf = await conLogo.renderizar(datosBase({ fotos }));
+    const panel = (await hojas(pdf)).find((h) => h.includes('9. Panel fotográfico')) ?? '';
+    expect(panel).toMatch(/Foto 1 24\/11\/2026 01:30 .*Foto 2 24\/11\/2026 02:30/);
+    expect(panel).not.toContain('Cliente Prueba 001 S.A.');
+    const hojaPanel = (await hojas(pdf)).findIndex((h) => h.includes('9. Panel fotográfico'));
+    const imagenes = (await imagenesPorHoja(pdf))[hojaPanel];
+    // Membrete + por cada foto, la foto y el logo de su rótulo.
+    const logos = imagenes.filter((img) => Math.abs(img.ancho / img.alto - 480 / 282) < 0.1);
+    expect(logos).toHaveLength(1 + fotos.length);
+    expect(logos.filter((img) => img.y > 98).every((img) => img.alto <= 20)).toBe(true);
+  });
+
+  it('Spec §6.1: el panel dice de dónde salen las fotos, sin atribuir una selección que no ocurrió', async () => {
+    const fotos = [{ imagen: png1x1(), fecha: '2026-11-24', hora: '10:00' }];
+    const texto = async (extra: Partial<DatosInformePdf>) => (await leer(await renderer.renderizar(datosBase(extra)))).texto.replace(/\s+/g, ' ');
+
+    const elegidas = await texto({ fotos, origenFotos: 'SELECCION', fotosRegistradas: 5 });
+    expect(elegidas).toContain('Fotografías elegidas en la revisión del informe: 1 de 5 registradas en campo.');
+    const porCaptura = await texto({ fotos, origenFotos: 'CAPTURA', fotosRegistradas: 1 });
+    expect(porCaptura).toContain('Fotografías registradas en campo, por orden de captura.');
+    const primeras = await texto({ fotos: Array.from({ length: 20 }, () => fotos[0]), fotosRegistradas: 25 });
+    expect(primeras).toContain('Las primeras 20 de 25 fotografías registradas en campo, por orden de captura.');
+    for (const t of [elegidas, porCaptura, primeras]) expect(t).not.toContain('seleccionadas por el Supervisor');
+
+    expect(await texto({ fotosRegistradas: 0 })).toContain('La inspección no registró fotografías.');
+    expect(await texto({ origenFotos: 'SELECCION', fotosRegistradas: 4 })).toContain('No se eligieron fotografías para este informe.');
+    expect(await texto({})).not.toContain('seleccionadas por el Supervisor');
+  });
+
+  it('Spec §9: con anexos quitados en la revisión, la sección de anexos lo dice', async () => {
+    const insumo = { producto: 'P', registroDigesa: 'R', claves: { FICHA_TECNICA: 'f', HOJA_MSDS: 'm', RESOLUCION: null } };
+    const todos = (await leer(await renderer.renderizar(datosBase({ anexos: { conInspeccion: true, insumos: [insumo] } })))).texto.replace(/\s+/g, ' ');
+    expect(todos).toContain('de los insumos consumidos: se adjuntan al final');
+    const elegidos = (await leer(await renderer.renderizar(datosBase({
+      anexos: { conInspeccion: true, insumos: [{ ...insumo, excluidos: ['HOJA_MSDS'] }] },
+    })))).texto.replace(/\s+/g, ' ');
+    expect(elegidos).toContain('de los insumos consumidos, según la selección de la revisión del informe: se adjuntan al final');
+  });
+
   it('panel fotográfico: 4 fotos por hoja, numeradas, con fecha y hora; las firmas siguen en hoja nueva', async () => {
     const fotos = Array.from({ length: 5 }, (_, i) => ({ imagen: png1x1(), fecha: '2026-11-24', hora: `0${i + 1}:30` }));
     const pdf = await renderer.renderizar(datosBase({ fotos }));
@@ -628,6 +744,10 @@ describe('PdfkitInformeRenderer: logo de GAFER en el membrete', () => {
       datosBase({
         empresa: { razonSocial: 'GAFER SANEAMIENTO AMBIENTAL S.A.C.', ruc: '20999999991', direccion: 'Av. Demo 123, Arequipa', telefono: '999000111', resolucionSanitaria: 'R.D. N° 0000-2026/DEMO' },
         insumos: muchos,
+        fotos: Array.from({ length: 6 }, (_, i) => ({ imagen: png1x1(), fecha: '2026-11-24', hora: `1${i}:05` })),
+        origenFotos: 'SELECCION',
+        fotosRegistradas: 9,
+        anexos: { conInspeccion: true, insumos: [{ producto: 'Producto 1', registroDigesa: 'RD-1', claves: { FICHA_TECNICA: 'f', HOJA_MSDS: 'm', RESOLUCION: null }, excluidos: ['HOJA_MSDS'] }] },
       }),
     );
     writeFileSync(join(destino as string, 'informe-muestra.pdf'), pdf);

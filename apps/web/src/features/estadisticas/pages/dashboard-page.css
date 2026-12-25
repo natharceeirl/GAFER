@@ -274,6 +274,10 @@
 .dash-tabla__cliente {
   max-width: 22rem;
 }
+/* consumos recientes del resumen de clientes: un insumo por línea, recortado */
+.dash-tabla__consumos {
+  max-width: 16rem;
+}
 .dash-tabla__recorte {
   overflow: hidden;
   text-overflow: ellipsis;

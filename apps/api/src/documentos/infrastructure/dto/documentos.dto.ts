@@ -59,5 +59,6 @@ export class ListarDocumentosQueryDto extends createZodDtoDocumentado(ListarDocu
 
 /** GAF-51: el motivo es obligatorio (mínimo 10 caracteres) y el 400 nombra el campo `motivo`. */
 export class ReabrirDocumentoDto extends createZodDtoDocumentado(ReabrirDocumentoSchema, {
-  motivo: 'El cliente reporta un error en el lote del cebo',
+  motivoCatalogo: 'Solicitud del cliente',
+  detalle: 'El cliente reporta un error en el lote del cebo',
 }) {}

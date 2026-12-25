@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { EstadoActivoInactivoSchema } from './cliente';
-import { MonedaSchema, MontoSchema, type Moneda } from './comun';
+import { MonedaSchema, MontoSchema, ObservacionesSchema, type Moneda } from './comun';
 import { EstadoTrabajoSchema, EstadoVisibleTrabajoSchema, FechaProgramadaSchema } from './estado-trabajo';
 
 export const TipoServicioSchema = z.enum(['DSF', 'DSS', 'DRT', 'LRA', 'LTG', 'LTS', 'LAM']);
@@ -25,10 +25,14 @@ export const ServicioSchema = z.object({
 });
 export type Servicio = z.infer<typeof ServicioSchema>;
 
-/** Spec §7.3 — frecuencia del servicio; en pantalla se muestra capitalizada (ej. "Quincenal"). */
+/**
+ * Spec §7.3 — frecuencia del servicio; en pantalla se muestra capitalizada (ej. "Quincenal"). DECADAL es "cada 10
+ * días" (spec §2: visitas de monitoreo de 10, 15 o 30 días).
+ */
 export const FrecuenciaServicioSchema = z.enum([
   'DIARIA',
   'SEMANAL',
+  'DECADAL',
   'QUINCENAL',
   'MENSUAL',
   'BIMESTRAL',
@@ -53,6 +57,7 @@ const ServicioContratadoBaseSchema = z.object({
   vigenciaDias: z.number().int().positive().nullish().describe('Vigencia del certificado en días (obligatoria si requiere certificado)'),
   monto: MontoSchema.nullish().describe('Monto pactado del servicio (opcional, GAF-105)'),
   moneda: MonedaSchema.nullish().describe('Moneda del monto pactado (PEN o USD, opcional, GAF-105)'),
+  observaciones: ObservacionesSchema.nullish().describe('Observaciones del servicio (spec §7.3); el técnico las ve en la app'),
 });
 
 interface ReglasServicio {
@@ -109,6 +114,7 @@ export const ServicioContratadoActualizacionSchema = z
     vigenciaDias: z.number().int().positive().nullish().describe('Vigencia del certificado en días'),
     monto: MontoSchema.nullish().describe('Monto pactado del servicio (opcional, GAF-105)'),
     moneda: MonedaSchema.nullish().describe('Moneda del monto pactado (PEN o USD, opcional, GAF-105)'),
+    observaciones: ObservacionesSchema.nullish().describe('Observaciones del servicio (spec §7.3)'),
   })
   .superRefine((servicio, ctx) => {
     if (

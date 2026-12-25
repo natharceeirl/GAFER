@@ -17,7 +17,11 @@ const normalizarRegistro = (v: string) => v.trim().toUpperCase();
  * contra los registros de los demás insumos ya cargados, porque el API solo la comprueba en el alta (409) y no en
  * la edición.
  */
-export function validarInsumo(d: DatosInsumo, registrosDeOtrosInsumos: string[] = []): Errores<keyof DatosInsumo> {
+export function validarInsumo(
+  d: DatosInsumo,
+  registrosDeOtrosInsumos: string[] = [],
+  { exigirResolucion = true }: { exigirResolucion?: boolean } = {},
+): Errores<keyof DatosInsumo> {
   const e: Errores<keyof DatosInsumo> = {};
   const resultado = InsumoRegistroSchema.safeParse(registroDeInsumo(d));
 
@@ -41,6 +45,11 @@ export function validarInsumo(d: DatosInsumo, registrosDeOtrosInsumos: string[] 
   if (d.unidadMedida === '') e.unidadMedida = OBLIGATORIO;
   if (d.fichaTecnicaKey === '') e.fichaTecnicaKey = 'Cargue la ficha técnica en formato PDF.';
   if (d.hojaMsdsKey === '') e.hojaMsdsKey = 'Cargue la hoja MSDS en formato PDF.';
+  // Spec §7.4: obligatoria en el alta; un insumo antiguo sin ella se puede seguir editando (la pantalla lo avisa).
+  if (d.resolucionKey === '') {
+    if (exigirResolucion) e.resolucionKey = 'Cargue la autorización DIGESA (resolución directoral) en formato PDF.';
+    else delete e.resolucionKey;
+  }
   return e;
 }
 
@@ -141,7 +150,7 @@ export function validarPdf(archivo: File): string | null {
   return null;
 }
 
-export type CarpetaPdf = 'ficha-tecnica' | 'hoja-msds' | 'resolucion-sanitaria';
+export type CarpetaPdf = 'ficha-tecnica' | 'hoja-msds' | 'resolucion-directoral' | 'resolucion-sanitaria';
 
 /**
  * Cada subida recibe una clave nueva para que un reemplazo no sobrescriba el PDF vigente antes de guardar.

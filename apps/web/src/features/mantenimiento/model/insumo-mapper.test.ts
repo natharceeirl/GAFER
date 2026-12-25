@@ -30,6 +30,7 @@ const datos: DatosInsumo = {
   proveedor: '',
   fichaTecnicaKey: 'insumos/ficha-tecnica/a.pdf',
   hojaMsdsKey: 'insumos/hoja-msds/b.pdf',
+  resolucionKey: '',
   ...FICHA_TECNICA_VACIA,
 };
 
@@ -39,10 +40,18 @@ describe('insumo-mapper', () => {
   });
 
   it('arma un cuerpo de alta que cumple el esquema compartido, sin espacios sobrantes y con proveedor nulo si está vacío', () => {
-    const cuerpo = registroDeInsumo(datos);
+    const cuerpo = registroDeInsumo({ ...datos, resolucionKey: 'insumos/resolucion-directoral/c.pdf' });
+    expect(cuerpo.resolucionKey).toBe('insumos/resolucion-directoral/c.pdf');
     expect(cuerpo.nombreComercial).toBe('Brodifacoum 0.005% bloque');
     expect(cuerpo.proveedor).toBeNull();
     expect(InsumoRegistroSchema.safeParse(cuerpo).success).toBe(true);
+  });
+
+  it('spec §7.4: lleva la resolución directoral; al editar un insumo antiguo sin ella no la manda', () => {
+    expect(datosDeInsumo({ ...insumo, resolucionKey: 'insumos/resolucion-directoral/c.pdf' }).resolucionKey).toBe('insumos/resolucion-directoral/c.pdf');
+    expect(actualizacionDeInsumo(datos)).not.toHaveProperty('resolucionKey');
+    expect(actualizacionDeInsumo({ ...datos, resolucionKey: 'insumos/resolucion-directoral/c.pdf' }).resolucionKey).toBe('insumos/resolucion-directoral/c.pdf');
+    expect(campoDeRutaInsumo('resolucionKey')).toBe('resolucionKey');
   });
 
   it('manda el proveedor cuando se indica', () => {

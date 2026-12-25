@@ -1,5 +1,7 @@
+import { MAX_CONSUMOS_RECIENTES } from '@gafer/contracts';
 import type {
   ConsumoInsumosResponse,
+  ConsumoReciente,
   ConsumoMensualInsumo,
   ConteoPorTipoServicio,
   ServiciosPorTipoResponse,
@@ -100,4 +102,57 @@ export function calcularConsumoInsumos(lineas: readonly LineaConsumo[], periodo:
   }));
   resultado.sort((a, b) => b.inspecciones - a.inspecciones || a.nombre.localeCompare(b.nombre, 'es') || a.insumoId.localeCompare(b.insumoId));
   return { desde: periodo.desde, hasta: periodo.hasta, insumos: resultado, consumosSinConvertir };
+}
+
+/** Línea de consumo con el cliente de su inspección. */
+export type LineaConsumoCliente = LineaConsumo & { clienteId: string };
+
+/**
+ * Consumo de un insumo por un cliente en el período, ya sumado en la base por unidad registrada (una fila por unidad):
+ * se suma antes de convertir porque la conversión es proporcional. `inspecciones` cuenta las inspecciones distintas del
+ * cliente que usaron el insumo, sea cual sea la unidad.
+ */
+export interface ConsumoAgrupado {
+  clienteId: string;
+  insumoId: string;
+  unidad: unknown;
+  cantidad: number;
+  inspecciones: number;
+  /** El insumo en el catálogo actual; null si ya no existe. */
+  insumo: { nombre: string; unidad: UnidadMedidaInsumo } | null;
+}
+
+/**
+ * Consumos recientes del resumen de clientes (spec §11): por cliente, sus insumos más usados del período, convertidos a
+ * la unidad del insumo con las mismas reglas del consumo mensual. Lo que no se puede convertir no suma; un cliente sin
+ * consumos convertibles no figura en el resultado.
+ */
+export function consumosRecientesPorCliente(grupos: readonly ConsumoAgrupado[]): Map<string, ConsumoReciente[]> {
+  const porCliente = new Map<string, Map<string, ConsumoReciente>>();
+  for (const g of grupos) {
+    if (!g.insumo || !Number.isFinite(g.cantidad) || g.cantidad <= 0) continue;
+    const conversion = convertirAUnidadDelInsumo(g.cantidad, typeof g.unidad === 'string' ? g.unidad : null, g.insumo.unidad);
+    if (!conversion.ok) continue;
+    const insumos = porCliente.get(g.clienteId) ?? new Map<string, ConsumoReciente>();
+    const previo = insumos.get(g.insumoId);
+    insumos.set(g.insumoId, {
+      insumoId: g.insumoId,
+      nombre: g.insumo.nombre,
+      unidad: g.insumo.unidad,
+      cantidad: redondearCantidad((previo?.cantidad ?? 0) + conversion.cantidad),
+      inspecciones: g.inspecciones,
+    });
+    porCliente.set(g.clienteId, insumos);
+  }
+
+  const resultado = new Map<string, ConsumoReciente[]>();
+  for (const [clienteId, insumos] of porCliente) {
+    resultado.set(
+      clienteId,
+      [...insumos.values()]
+        .sort((a, b) => b.inspecciones - a.inspecciones || a.nombre.localeCompare(b.nombre, 'es') || a.insumoId.localeCompare(b.insumoId))
+        .slice(0, MAX_CONSUMOS_RECIENTES),
+    );
+  }
+  return resultado;
 }

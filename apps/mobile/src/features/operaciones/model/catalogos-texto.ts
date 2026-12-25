@@ -1,4 +1,11 @@
-import { CatalogoTexto, CatalogoTextoSchema, type TipoServicio } from '@gafer/contracts';
+import {
+  CatalogoTexto,
+  CatalogoTextoSchema,
+  accionesParaServicio,
+  hallazgosParaServicio,
+  itemsCatalogoTexto,
+  type TipoServicio,
+} from '@gafer/contracts';
 import { ErrorDeConexion, SesionVencidaError } from '../../../shared/api/api-client';
 import { SqliteDatabasePort, obtenerBaseDeDatos } from '../../../shared/db/sqlite';
 import { log } from '../../../shared/log';
@@ -67,22 +74,40 @@ export async function refrescarCatalogosTexto(deps: {
 }
 
 /**
- * Opciones de selección rápida del Diagnóstico. Con catálogos descargados mandan los del servidor (la API no trae el
- * tipo de servicio: se ofrecen todos); sin descarga se usa el catálogo escrito en la app, con los hallazgos filtrados
- * por tipo de servicio. Un catálogo descargado pero vacío queda vacío: así lo dejó el administrador.
+ * Opciones del formulario de campo que vienen de catálogos editables (§4, §7.7, §13). Con catálogos descargados mandan
+ * los del servidor: hallazgos filtrados por tipo de servicio y acciones por servicio y por los hallazgos marcados (sin
+ * vínculo, se ofrecen siempre). Sin descarga se usa lo que la app traía escrito. Un catálogo descargado pero vacío queda
+ * vacío: así lo dejó el administrador.
  */
-export function opcionesCatalogoCampo(catalogos: CatalogoTexto[] | null, tipo: TipoServicio): CatalogoCampoOpciones {
+export function opcionesCatalogoCampo(
+  catalogos: CatalogoTexto[] | null,
+  tipo: TipoServicio,
+  hallazgosMarcados: readonly string[] = [],
+): CatalogoCampoOpciones {
   const respaldo: CatalogoCampoOpciones = {
     ...CATALOGOS_CAMPO_DEFECTO,
     hallazgos: HALLAZGOS_CATALOGO.filter((h) => !h.servicios || h.servicios.includes(tipo)).map((h) => h.texto),
+    metodos: itemsCatalogoTexto(null, 'metodos-aplicacion'),
+    estadosGenerales: itemsCatalogoTexto(null, 'estados-generales'),
+    nivelesInfestacion: itemsCatalogoTexto(null, 'niveles-infestacion'),
+    tiposInfestacion: itemsCatalogoTexto(null, 'tipos-infestacion'),
+    causasMalasCondiciones: itemsCatalogoTexto(null, 'causas-malas-condiciones'),
   };
   if (!catalogos) return respaldo;
-  const de = (id: CatalogoTexto['id'], defecto: string[]): string[] => catalogos.find((c) => c.id === id)?.items ?? defecto;
+  const catalogo = (id: CatalogoTexto['id']) => catalogos.find((c) => c.id === id);
+  const de = (id: CatalogoTexto['id'], defecto: string[]): string[] => catalogo(id)?.items ?? defecto;
+  const hallazgos = catalogo('hallazgos');
+  const acciones = catalogo('acciones-correctivas');
   return {
-    hallazgos: de('hallazgos', respaldo.hallazgos),
-    acciones: de('acciones-correctivas', respaldo.acciones),
+    hallazgos: hallazgos ? hallazgosParaServicio(hallazgos, tipo) : respaldo.hallazgos,
+    acciones: acciones ? accionesParaServicio(acciones, tipo, hallazgosMarcados) : respaldo.acciones,
     observaciones: de('observaciones', respaldo.observaciones),
     recomendaciones: de('recomendaciones', respaldo.recomendaciones),
+    metodos: itemsCatalogoTexto(catalogos, 'metodos-aplicacion'),
+    estadosGenerales: itemsCatalogoTexto(catalogos, 'estados-generales'),
+    nivelesInfestacion: itemsCatalogoTexto(catalogos, 'niveles-infestacion'),
+    tiposInfestacion: itemsCatalogoTexto(catalogos, 'tipos-infestacion'),
+    causasMalasCondiciones: itemsCatalogoTexto(catalogos, 'causas-malas-condiciones'),
   };
 }
 

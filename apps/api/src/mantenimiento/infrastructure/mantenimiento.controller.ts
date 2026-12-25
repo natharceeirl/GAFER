@@ -60,6 +60,8 @@ import { ObtenerConfiguracionUseCase } from '../application/obtener-configuracio
 import { ActualizarConfiguracionUseCase } from '../application/actualizar-configuracion.usecase';
 import { ConsultarAuditoriaUseCase } from '../application/consultar-auditoria.usecase';
 import { insumoAResponse } from './dto/insumo-response.mapper';
+import { equipoAResponse } from './dto/equipo-response.mapper';
+import { catalogoTextoAResponse } from './formulario-configurable.controller';
 import { TokenPayload } from '../../auth/domain/ports/token.service.port';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { UsuarioActual } from '../../auth/infrastructure/decorators/usuario-actual.decorator';
@@ -509,6 +511,7 @@ export class MantenimientoController {
       observaciones: string | null;
       montoPresupuestado?: number | null;
       moneda?: Moneda | null;
+      dniPersona?: string | null;
     },
     incluirMontos = true,
   ): ProyectoResponseDto {
@@ -526,6 +529,7 @@ export class MantenimientoController {
       contactoTelefono: p.contactoTelefono,
       estado: p.getEstado(),
       observaciones: p.observaciones,
+      dniPersona: p.dniPersona ?? null,
       ...montos,
     };
   }
@@ -651,6 +655,7 @@ export class MantenimientoController {
       estadoTrabajo: s.getEstadoTrabajo(),
       estadoVisible: s.getEstadoVisible(fechaHoyLima()),
       fechaProgramada: s.getFechaProgramada(),
+      observaciones: s.observaciones,
     };
   }
 
@@ -769,17 +774,7 @@ export class MantenimientoController {
   ): Promise<EquipoResponseDto> {
     const equipo = await this.registrarEquipoUseCase.execute(dto);
     await this.auditar(usuario, 'CREAR_EQUIPO', 'equipo', null, equipo);
-    return {
-      id: equipo.id,
-      codigoInterno: equipo.codigoInterno,
-      nombre: equipo.nombre,
-      tipo: equipo.tipo,
-      marcaModelo: equipo.marcaModelo,
-      estadoOperativo: equipo.getEstadoOperativo(),
-      fechaAdquisicion: equipo.fechaAdquisicion,
-      ultimoMantenimiento: equipo.ultimoMantenimiento,
-      proximoMantenimiento: equipo.proximoMantenimiento,
-    };
+    return equipoAResponse(equipo);
   }
 
   @Get('equipos')
@@ -808,17 +803,7 @@ export class MantenimientoController {
       total,
       limit,
       offset,
-      items: paginados.map((e) => ({
-        id: e.id,
-        codigoInterno: e.codigoInterno,
-        nombre: e.nombre,
-        tipo: e.tipo,
-        marcaModelo: e.marcaModelo,
-        estadoOperativo: e.getEstadoOperativo(),
-        fechaAdquisicion: e.fechaAdquisicion,
-        ultimoMantenimiento: e.ultimoMantenimiento,
-        proximoMantenimiento: e.proximoMantenimiento,
-      })),
+      items: paginados.map(equipoAResponse),
     };
   }
 
@@ -832,17 +817,7 @@ export class MantenimientoController {
     if (!equipo) {
       throw new NotFoundException(`Equipo con ID ${id} no encontrado`);
     }
-    return {
-      id: equipo.id,
-      codigoInterno: equipo.codigoInterno,
-      nombre: equipo.nombre,
-      tipo: equipo.tipo,
-      marcaModelo: equipo.marcaModelo,
-      estadoOperativo: equipo.getEstadoOperativo(),
-      fechaAdquisicion: equipo.fechaAdquisicion,
-      ultimoMantenimiento: equipo.ultimoMantenimiento,
-      proximoMantenimiento: equipo.proximoMantenimiento,
-    };
+    return equipoAResponse(equipo);
   }
 
   @Patch('equipos/:id')
@@ -859,17 +834,7 @@ export class MantenimientoController {
       ...dto,
     });
     await this.auditar(usuario, 'ACTUALIZAR_EQUIPO', 'equipo', anterior, equipo);
-    return {
-      id: equipo.id,
-      codigoInterno: equipo.codigoInterno,
-      nombre: equipo.nombre,
-      tipo: equipo.tipo,
-      marcaModelo: equipo.marcaModelo,
-      estadoOperativo: equipo.getEstadoOperativo(),
-      fechaAdquisicion: equipo.fechaAdquisicion,
-      ultimoMantenimiento: equipo.ultimoMantenimiento,
-      proximoMantenimiento: equipo.proximoMantenimiento,
-    };
+    return equipoAResponse(equipo);
   }
 
   @Patch('equipos/:id/estado')
@@ -886,17 +851,7 @@ export class MantenimientoController {
       dto.estadoOperativo,
     );
     await this.auditar(usuario, 'CAMBIAR_ESTADO_EQUIPO', 'equipo', anterior, equipo);
-    return {
-      id: equipo.id,
-      codigoInterno: equipo.codigoInterno,
-      nombre: equipo.nombre,
-      tipo: equipo.tipo,
-      marcaModelo: equipo.marcaModelo,
-      estadoOperativo: equipo.getEstadoOperativo(),
-      fechaAdquisicion: equipo.fechaAdquisicion,
-      ultimoMantenimiento: equipo.ultimoMantenimiento,
-      proximoMantenimiento: equipo.proximoMantenimiento,
-    };
+    return equipoAResponse(equipo);
   }
 
   // ==========================================
@@ -1127,14 +1082,13 @@ export class MantenimientoController {
   @Get('catalogos-texto')
   @Roles('ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR')
   @ApiListarCatalogosTextoDoc()
-  async listarCatalogosTexto(@UsuarioActual() usuario: TokenPayload): Promise<CatalogoTextoResponseDto[]> {
-    const catalogos = await this.listarCatalogosTextoUseCase.execute(usuario.cargo);
-    return catalogos.map((c) => ({
-      id: c.id,
-      titulo: c.titulo,
-      items: c.items,
-      soloAdministrador: c.soloAdministrador,
-    }));
+  async listarCatalogosTexto(
+    @UsuarioActual() usuario: TokenPayload,
+    @Query('todos') todos?: string,
+  ): Promise<CatalogoTextoResponseDto[]> {
+    // Sin `todos=true` solo los catálogos que conocen las apps instaladas (ver ListarCatalogosTextoUseCase).
+    const catalogos = await this.listarCatalogosTextoUseCase.execute(usuario.cargo, { todos: todos === 'true' });
+    return catalogos.map(catalogoTextoAResponse);
   }
 
   @Get('catalogos-texto/:id')
@@ -1145,12 +1099,7 @@ export class MantenimientoController {
     @UsuarioActual() usuario: TokenPayload,
   ): Promise<CatalogoTextoResponseDto> {
     const catalogo = await this.obtenerCatalogoTextoUseCase.execute(id, usuario.cargo);
-    return {
-      id: catalogo.id,
-      titulo: catalogo.titulo,
-      items: catalogo.items,
-      soloAdministrador: catalogo.soloAdministrador,
-    };
+    return catalogoTextoAResponse(catalogo);
   }
 
   @Put('catalogos-texto/:id')
@@ -1169,12 +1118,7 @@ export class MantenimientoController {
       actorUsuario: actor.actorUsuario,
       actorRol: actor.actorRol,
     });
-    return {
-      id: catalogo.id,
-      titulo: catalogo.titulo,
-      items: catalogo.items,
-      soloAdministrador: catalogo.soloAdministrador,
-    };
+    return catalogoTextoAResponse(catalogo);
   }
 
   @Post('catalogos-texto/:id/items')
@@ -1193,12 +1137,7 @@ export class MantenimientoController {
       actorUsuario: actor.actorUsuario,
       actorRol: actor.actorRol,
     });
-    return {
-      id: catalogo.id,
-      titulo: catalogo.titulo,
-      items: catalogo.items,
-      soloAdministrador: catalogo.soloAdministrador,
-    };
+    return catalogoTextoAResponse(catalogo);
   }
 
   // ==========================================

@@ -20,3 +20,4 @@ export { TransaccionMemory } from './documentos/infrastructure/transaccion.memor
 // GAF-63: el worker prueba el reporte de roedores contra el mismo cálculo del mapa que ve la web.
 export { estadoDelMapa, type VisitaMapa, type EventoEstacion } from './mapa-murino/domain/mapa';
 export { reporteRoedores, planoDelReporte } from './mapa-murino/domain/reporte-roedores';
+export type { AccionCorrectivaPendiente } from './documentos/domain/reporte-roedores-programa';

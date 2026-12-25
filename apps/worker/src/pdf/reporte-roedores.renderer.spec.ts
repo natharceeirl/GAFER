@@ -5,7 +5,7 @@ import { join } from 'path';
 import { deflateSync } from 'zlib';
 import { estadoDelMapa, reporteRoedores, type DatosInformePdf, type EventoEstacion, type VisitaMapa } from '@gafer/api';
 import { LEYENDA_ESTADO_VISITA, LEYENDA_TIPO_DISPOSITIVO, type InspeccionRegistrada, type ReporteRoedores } from '@gafer/contracts';
-import { COLORES_AURA, COLORES_ICONO, PdfkitReporteRoedoresRenderer } from './reporte-roedores.renderer';
+import { COLORES_AURA, COLORES_ICONO, MAX_FOTOS_REPORTE, PdfkitReporteRoedoresRenderer, formatoDeHojaDelPlano } from './reporte-roedores.renderer';
 import { cargarLogoGafer } from './logo-gafer';
 import { imagenesPorHoja, type ImagenEnHoja } from '../testing/imagenes-pdf';
 
@@ -266,10 +266,11 @@ describe('PdfkitReporteRoedoresRenderer (GAF-63)', () => {
   it('el aura de cada estación es la del cálculo del mapa web para esa visita, y se dibuja con su color', async () => {
     const esperado = estadoDelMapa(VISITAS, ULTIMA).sort((a, b) => a.estacion.numero - b.estacion.numero);
     expect(esperado.map((e) => e.estacion.colorAura)).toEqual(['ROJO', 'VERDE', 'SIN_COLOR', 'AMARILLO']);
+    const tabla = texto.slice(texto.indexOf('6. Tabla resumen por estación'));
     for (const e of esperado) {
       const tipo = e.estacion.tipoEstacion === 'CEBO_RATICIDA' ? 'Cebo raticida' : 'Trampa mecánica';
       const icono = e.estacion.colorIcono === 'ROJO' ? 'Con consumo' : 'Sin consumo';
-      expect(texto).toMatch(new RegExp(`E-${e.estacion.numero} ${escapar(tipo)} ${icono} ${AURA_TEXTO[e.estacion.colorAura]}`));
+      expect(tabla).toMatch(new RegExp(`E-${e.estacion.numero} ${escapar(tipo)} .*?${icono} ${AURA_TEXTO[e.estacion.colorAura]} (Sube|Baja|Igual)`));
     }
 
     const colores = await coloresDeRelleno(pdf);
@@ -285,7 +286,7 @@ describe('PdfkitReporteRoedoresRenderer (GAF-63)', () => {
   });
 
   it('el historial de consumo trae las últimas 4 inspecciones de cada estación con cebo, cantidad, consumo, estado físico y observaciones', () => {
-    const historial = texto.slice(texto.indexOf('Historial de consumo'));
+    const historial = texto.slice(texto.indexOf('Historial de consumo ('), texto.indexOf('6. Tabla resumen'));
     expect(historial).toMatch(/E-1 15\/03\/2026 Bloque parafinado 20 g Sí \(50%\) 10 g — Excretas frescas junto a E1/);
     expect(historial).toMatch(/E-1 05\/04\/2026 Bloque parafinado 20 g Sí \(50%\) 10 g/);
     // E1 tuvo 5 inspecciones: la primera (08/03) queda fuera.
@@ -312,13 +313,14 @@ describe('PdfkitReporteRoedoresRenderer (GAF-63)', () => {
     it('dibuja la imagen congelada como fondo, ajustada al área del mapa sin deformarla, con el aura y las leyendas', async () => {
       const pdfConImagen = await renderer.renderizar(datosBase({ reporteRoedores: reporteConImagen(), imagenesPlanos: { 'plano-1': png(40, 20) } }));
       const imagenes = await imagenesDibujadas(pdfConImagen);
-      expect(imagenes).toHaveLength(1);
-      expect(imagenes[0].ancho / imagenes[0].alto).toBeCloseTo(2, 3);
+      // El mapa del plano y el plano actual del mapa comparativo (§10.2); la visita anterior no tenía imagen.
+      expect(imagenes).toHaveLength(2);
+      for (const imagen of imagenes) expect(imagen.ancho / imagen.alto).toBeCloseTo(2, 3);
 
       const { texto: t } = await leer(pdfConImagen);
       expect(t).toContain('Ícono: estado de la última inspección');
       expect(t).toContain('Aura: tendencia de las últimas 4 inspecciones');
-      expect(t).toMatch(/E-1 Cebo raticida Con consumo Rojo/);
+      expect(t).toMatch(/E-1 Cebo raticida Bloque parafinado 20 g 50% Con consumo Rojo/);
       expect(t).toContain('Historial de consumo');
       expect(t).not.toContain('Imagen del plano no disponible');
 
@@ -396,7 +398,7 @@ describe('PdfkitReporteRoedoresRenderer: logo de GAFER en el encabezado', () => 
   const destino = process.env.ROEDORES_MUESTRA_DIR;
   (destino ? it : it.skip)('guarda un reporte de roedores de muestra', async () => {
     mkdirSync(destino as string, { recursive: true });
-    writeFileSync(join(destino as string, 'reporte-roedores-muestra.pdf'), await new PdfkitReporteRoedoresRenderer().renderizar(datosBase()));
+    writeFileSync(join(destino as string, 'reporte-roedores-muestra.pdf'), await new PdfkitReporteRoedoresRenderer().renderizar(datosCompletos()));
   });
 });
 
@@ -414,7 +416,7 @@ describe('PdfkitReporteRoedoresRenderer · leyenda de GAFER (GAF-102)', () => {
         if (i !== ULTIMA || !e.inspeccion) return { ...e, tipoDispositivo, tipoEstacion };
         const extra =
           e.numero === 2
-            ? { estadoFisico: 'MALAS_CONDICIONES' as const, observaciones: 'Cebo con hongos' }
+            ? { estadoFisico: 'MALAS_CONDICIONES' as const, causaEstadoFisico: 'Agua', observaciones: 'Cebo con hongos' }
             : e.numero === 3
               ? { estadoEstacion: 'SIN_ACCESO' as const, observaciones: 'Candado' }
               : {};
@@ -433,6 +435,11 @@ describe('PdfkitReporteRoedoresRenderer · leyenda de GAFER (GAF-102)', () => {
 
   const leyendaDe = (t: string) => t.slice(t.indexOf('Tipo de dispositivo'), t.indexOf('Estaciones', t.indexOf('Tipo de dispositivo')));
 
+  it('el historial de la estación en malas condiciones indica la causa registrada (§5.1)', async () => {
+    const { texto } = await leer(await renderer.renderizar(datosBase({ reporteRoedores: reporteGafer(false) })));
+    expect(texto.replace(/\s+/g, ' ')).toContain('Malas condiciones (Agua)');
+  });
+
   it('la leyenda muestra los 4 tipos y los 4 estados por separado, y el aura cuando se congeló con ella', async () => {
     const { texto } = await leer(await renderer.renderizar(datosBase({ reporteRoedores: reporteGafer(true) })));
     const leyenda = leyendaDe(texto);
@@ -448,10 +455,10 @@ describe('PdfkitReporteRoedoresRenderer · leyenda de GAFER (GAF-102)', () => {
   it('cada estación lleva su tipo, su estado y su aura; el resumen cuenta por estado', async () => {
     const reporteConAura = reporteGafer(true);
     const { texto } = await leer(await renderer.renderizar(datosBase({ reporteRoedores: reporteConAura })));
-    expect(texto).toMatch(/E-1 Cebo raticida Con actividad Rojo/);
-    expect(texto).toMatch(/E-2 Trampa de goma Cambio de cebo por mal estado Verde/);
-    expect(texto).toMatch(/E-3 Trampa de golpe Sin inspección Sin aura/);
-    expect(texto).toMatch(/E-4 Trampa de captura Con actividad Amarillo/);
+    expect(texto).toMatch(/E-1 Cebo raticida Bloque parafinado 20 g 50% Con actividad Rojo Igual/);
+    expect(texto).toMatch(/E-2 Trampa de goma Bloque parafinado 20 g 0% Cambio de cebo por mal estado Verde Baja/);
+    expect(texto).toMatch(/E-3 Trampa de golpe Bloque parafinado 20 g — Sin inspección Sin aura Igual/);
+    expect(texto).toMatch(/E-4 Trampa de captura Bloque parafinado 20 g 50% Con actividad Amarillo Sube/);
     const { porEstado } = reporteConAura.planos[0].resumen;
     expect(porEstado).toEqual({ SIN_ACTIVIDAD: 0, CON_ACTIVIDAD: 2, SIN_INSPECCION: 1, CAMBIO_CEBO: 1 });
     expect(texto).toContain('Planta baja 4 0 2 1 1');
@@ -471,8 +478,9 @@ describe('PdfkitReporteRoedoresRenderer · leyenda de GAFER (GAF-102)', () => {
     const { texto } = await leer(pdfSinAura);
     expect(texto).not.toContain('Aura: tendencia');
     expect(texto).not.toContain('Aura roja');
-    expect(texto).toMatch(/E-1 Cebo raticida Con actividad (?!Rojo)/);
-    expect(texto).toMatch(/E-4 Trampa de captura Con actividad (?!Amarillo)/);
+    expect(texto).toMatch(/E-1 Cebo raticida Bloque parafinado 20 g 50% Con actividad (?!Rojo)/);
+    expect(texto).toMatch(/E-4 Trampa de captura Bloque parafinado 20 g 50% Con actividad (?!Amarillo)/);
+    expect(texto).not.toContain('Por color del aura');
     // Las estaciones con aura roja y amarilla no irradian (el verde es también el relleno del terreno).
     const colores = await coloresDeRelleno(pdfSinAura);
     for (const color of [COLORES_AURA.ROJO, COLORES_AURA.AMARILLO]) expect(colores).not.toContain(color);
@@ -485,7 +493,7 @@ describe('PdfkitReporteRoedoresRenderer · leyenda de GAFER (GAF-102)', () => {
     }));
     const { texto } = await leer(await renderer.renderizar(datosBase({ reporteRoedores: reporteGafer(true, visitas) })));
     expect(leyendaDe(texto)).toContain('Trampa sin especificar');
-    expect(texto).toMatch(/E-3 Trampa sin especificar Sin inspección/);
+    expect(texto).toMatch(/E-3 Trampa sin especificar Bloque parafinado 20 g — Sin inspección/);
   });
 
   it('una trampa sin cebo muestra guiones en cebo y cantidad, y su captura como consumo', async () => {
@@ -498,7 +506,7 @@ describe('PdfkitReporteRoedoresRenderer · leyenda de GAFER (GAF-102)', () => {
       ),
     }));
     const { texto } = await leer(await renderer.renderizar(datosBase({ reporteRoedores: reporteGafer(true, visitas) })));
-    const historial = texto.slice(texto.indexOf('Historial de consumo'));
+    const historial = texto.slice(texto.indexOf('Historial de consumo ('));
     expect(historial).toMatch(/E-4 \d{2}\/\d{2}\/\d{4} — — Sí — Buenas condiciones/);
     expect(historial).not.toContain('undefined');
   });
@@ -507,9 +515,224 @@ describe('PdfkitReporteRoedoresRenderer · leyenda de GAFER (GAF-102)', () => {
     const base = reporteGafer(true);
     const conImagen = { ...base, planos: [{ ...base.planos[0], imagen: reporteConImagen().planos[0].imagen }] };
     const pdfImagen = await renderer.renderizar(datosBase({ reporteRoedores: conImagen, imagenesPlanos: { 'plano-1': png(40, 20) } }));
-    expect(await imagenesDibujadas(pdfImagen)).toHaveLength(1);
+    expect(await imagenesDibujadas(pdfImagen)).toHaveLength(2);
     const colores = await coloresDeRelleno(pdfImagen);
     expect(colores).toContain(LEYENDA_TIPO_DISPOSITIVO.TRAMPA_GOMA.color);
     expect(colores).toContain(LEYENDA_ESTADO_VISITA.CAMBIO_CEBO.color);
+  });
+});
+
+/** El reporte con la leyenda de GAFER y el aura, y el cumplimiento del contrato que agrega la API al crearlo. */
+function reporteCompleto(): ReporteRoedores {
+  const base = reporte();
+  return {
+    ...base,
+    presentacion: { marcador: 'TIPO_Y_ESTADO', aura: true },
+    estadisticas: {
+      ...base.estadisticas!,
+      cumplimiento: { realizadas: 6, programadas: 12, porcentaje: 50, desde: '2026-03-01', hasta: '2026-12-31' },
+    },
+  };
+}
+
+/** Todo lo que el PDF toma además de la inspección de la visita: técnicos, condiciones, observaciones, fotos y firmas. */
+function datosCompletos(extra: Partial<DatosInformePdf> = {}): DatosInformePdf {
+  return datosBase({
+    personal: [
+      { nombre: 'Técnico Demo Uno', cargo: 'TECNICO_OPERADOR' },
+      { nombre: 'Supervisora Demo', cargo: 'SUPERVISOR' },
+    ],
+    inspeccion: { codigo: 'INS-QA-1', fechaEjecucion: '2026-04-05', horaInicio: '10:30:00', horaFin: '10:50:00' },
+    registro: {
+      origen: 'CAMPO',
+      metodos: [],
+      condiciones: { temperatura: '24 °C', humedad: '60 %', viento: null },
+      diagnostico: { estadoGeneral: null, nivelInfestacion: null, hallazgos: [], detalle: null },
+      acciones: [],
+      areaTratadaM2: null,
+      controlRoedores: null,
+      conformidad: { nombre: null, cargo: null, responsableNoDisponible: false, motivo: null },
+      certificado: { numero: null, vencimiento: null },
+    },
+    observaciones: {
+      observaciones: ['Excretas frescas junto al almacén'],
+      recomendaciones: ['Sellar la puerta del almacén', 'Retirar cartones acumulados'],
+    },
+    fotos: Array.from({ length: 13 }, (_, i) => ({ imagen: png(40, 30), fecha: '2026-04-05', hora: `10:${String(30 + i)}` })),
+    firmasInternas: { tecnico: { firma: png(60, 20), nombre: 'Técnico Demo Uno', cargo: 'Técnico' }, supervisor: null },
+    director: { nombre: 'Ing. Director Demo', cip: '84512', firma: png(60, 20) },
+    accionesPendientes: [{ recomendacion: 'Sellar la puerta del almacén', desde: '2026-03-15', visitas: 3 }],
+    reporteRoedores: reporteCompleto(),
+    ...extra,
+  });
+}
+
+/** Ancho y alto de cada hoja del PDF. */
+async function hojas(buffer: Buffer): Promise<Array<{ ancho: number; alto: number }>> {
+  const documento = await abrir(buffer);
+  const medidas: Array<{ ancho: number; alto: number }> = [];
+  for (let n = 1; n <= documento.numPages; n++) {
+    const [x0, y0, x1, y1] = (await documento.getPage(n)).view as number[];
+    medidas.push({ ancho: x1 - x0, alto: y1 - y0 });
+  }
+  return medidas;
+}
+
+describe('PdfkitReporteRoedoresRenderer · secciones de la spec §6.2 y estadísticas §10.2', () => {
+  const renderer = new PdfkitReporteRoedoresRenderer(null);
+  let pdf: Buffer;
+  let texto: string;
+  let paginas: number;
+
+  beforeAll(async () => {
+    pdf = await renderer.renderizar(datosCompletos());
+    ({ texto, paginas } = await leer(pdf));
+  }, 30000);
+
+  const seccion = (desde: string, hasta: string) => texto.slice(texto.indexOf(desde), texto.indexOf(hasta, texto.indexOf(desde)));
+
+  it('lleva las secciones de la spec en orden, con numeración de páginas', () => {
+    const titulos = [
+      '1. Datos de la inspección',
+      '2. Mapa Murino Dinámico',
+      '3. Insumos utilizados',
+      '4. Personal',
+      '5. Historial de consumos',
+      '6. Tabla resumen por estación',
+      '7. Estadísticas de la inspección',
+      '8. Observaciones y recomendaciones',
+      '9. Fotografías',
+      'Cierre',
+    ];
+    const posiciones = titulos.map((t) => texto.indexOf(t));
+    for (const p of posiciones) expect(p).toBeGreaterThan(-1);
+    expect([...posiciones].sort((a, b) => a - b)).toEqual(posiciones);
+    expect(texto).toContain(`página ${paginas} de ${paginas}`);
+  });
+
+  it('1. datos de la inspección: técnicos, fecha, hora, visita acumulada, período, condiciones y la situación actual', () => {
+    const datos = seccion('1. Datos de la inspección', 'Resumen');
+    expect(datos).toContain('Técnico(s) Técnico Demo Uno, Supervisora Demo');
+    expect(datos).toContain('Fecha de la visita 05/04/2026');
+    expect(datos).toContain('Hora 10:30 a 10:50');
+    expect(datos).toContain('N° de visita acumulada 6 de 12 programadas');
+    expect(datos).toContain('Programa del 01/03/2026 al 31/12/2026');
+    expect(datos).toContain('Temperatura: 24 °C · Humedad: 60 %');
+    expect(datos).toContain('Se ejecutó el monitoreo de las 4 estaciones de control.');
+    expect(datos).toContain('Se evidencia consumo en 2 estaciones de control.');
+    expect(datos).toContain('Se repusieron 20 g de cebo en total.');
+  });
+
+  it('2. la hoja del mapa va en A4 horizontal (plano más ancho que alto); el resto, en A4 vertical', async () => {
+    const medidas = await hojas(pdf);
+    expect(medidas[0]).toEqual({ ancho: expect.closeTo(595.28, 1), alto: expect.closeTo(841.89, 1) });
+    expect(medidas[1]).toEqual({ ancho: expect.closeTo(841.89, 1), alto: expect.closeTo(595.28, 1) });
+    for (const hoja of medidas.slice(2)) expect(hoja.alto).toBeGreaterThan(hoja.ancho);
+  });
+
+  it('3. insumos: el cebo por lote con su vencimiento y la cantidad total repuesta en la visita', () => {
+    expect(seccion('3. Insumos utilizados', '4. Personal')).toContain('Bloque parafinado L-77 01/01/2027 4 20 g');
+  });
+
+  it('4. personal: nombre y cargo de quienes realizaron la inspección', () => {
+    const personal = seccion('4. Personal', '5. Historial');
+    expect(personal).toContain('1 Técnico Demo Uno Técnico Operador');
+    expect(personal).toContain('2 Supervisora Demo Supervisor de Operaciones');
+  });
+
+  it('5. tabla de calor: estaciones en filas y las últimas 6 visitas en columnas, con el consumo en cada una', async () => {
+    const calor = seccion('5. Historial de consumos', 'Historial de consumo (');
+    expect(calor).toContain('Estación 01/03/2026 08/03/2026 15/03/2026 22/03/2026 29/03/2026 05/04/2026');
+    expect(calor).toContain('E-1 Instalada 50% 50% 50% 50% 50%');
+    expect(calor).toMatch(/E-4 Instalada 50% 50%/);
+    expect(calor).toContain('Sin consumo 25% 50% 75% 100% Sin inspección Instalada');
+    expect(await coloresDeRelleno(pdf)).toContain('#f6c48a');
+  });
+
+  it('7. estadísticas: evolución, mapa comparativo, consumo por zona, estado actual, cumplimiento y acciones pendientes', () => {
+    const e = seccion('7. Estadísticas de la inspección', '8. Observaciones');
+    expect(e).toContain('Evolución de actividad por visita');
+    expect(e).toContain('Mapa murino comparativo');
+    expect(e).toContain('Visita anterior: 29/03/2026');
+    expect(e).toContain('Visita actual: 05/04/2026');
+    expect(e).toContain('Porcentaje de consumo por zona del local');
+    expect(e).toContain('Planta baja: 100% (2)');
+    expect(e).toContain('Estado actual de todas las estaciones');
+    expect(e).toContain('Con actividad (consumo hoy) 2');
+    expect(e).toContain('Aura roja 1');
+    expect(e).toContain('6 de 12 visitas programadas realizadas (50%)');
+    expect(e).toContain('Acciones correctivas pendientes del cliente');
+    expect(e).toContain('Sellar la puerta del almacén (recomendada desde el 15/03/2026; 3 visitas)');
+  });
+
+  it('8. observaciones y recomendaciones de la visita', () => {
+    const o = seccion('8. Observaciones y recomendaciones', '9. Fotografías');
+    expect(o).toContain('Excretas frescas junto al almacén');
+    expect(o).toContain('Retirar cartones acumulados');
+  });
+
+  it('9. a lo sumo 12 fotos, y el cierre con la firma del técnico responsable y la del Director Técnico', async () => {
+    expect(MAX_FOTOS_REPORTE).toBe(12);
+    expect(texto).toContain('Foto 12');
+    expect(texto).not.toContain('Foto 13');
+    // 12 fotos y 2 firmas (sin logo en estas pruebas).
+    expect(await imagenesDibujadas(pdf)).toHaveLength(14);
+    const cierre = texto.slice(texto.lastIndexOf('Cierre'));
+    expect(cierre).toContain('Técnico responsable');
+    expect(cierre).toContain('Técnico Demo Uno');
+    expect(cierre).toContain('Director Técnico');
+    expect(cierre).toContain('Ing. Director Demo CIP 84512');
+  });
+
+  it('sin inspección en la visita lo dice en cada sección y deja sin firma al técnico, sin inventar datos', async () => {
+    const { texto: t } = await leer(await renderer.renderizar(datosBase()));
+    expect(t).toContain('Técnico(s) —');
+    expect(t).toContain('La visita no tiene una inspección con personal registrado.');
+    expect(t).toContain('No se registraron observaciones ni recomendaciones en la visita.');
+    expect(t).toContain('La visita no tiene fotografías registradas.');
+    expect(t).toContain('Sin firma del técnico registrada');
+    expect(t).toContain('Firma del Director Técnico no configurada');
+    expect(t).toContain('No hay recomendaciones de visitas anteriores pendientes.');
+  });
+
+  it('un reporte congelado antes de las estadísticas se sigue emitiendo e indica lo que no tiene', async () => {
+    const antiguo = reporte();
+    delete antiguo.estadisticas;
+    for (const p of antiguo.planos) {
+      delete p.anterior;
+      for (const e of p.estaciones) delete e.tendencia;
+    }
+    const { texto: t } = await leer(await renderer.renderizar(datosBase({ reporteRoedores: antiguo })));
+    expect(t).toContain('No disponible: este reporte se generó antes de incluir las estadísticas para el cliente.');
+    expect(t).toMatch(/E-1 Cebo raticida Bloque parafinado 20 g 50% Con consumo Rojo —/);
+    expect(t).toContain('N° de visita acumulada —');
+  });
+
+  it('sin consumo en la visita la torta no se dibuja y lo indica', async () => {
+    const base = reporteCompleto();
+    const sinActividad = { ...base, estadisticas: { ...base.estadisticas!, porZona: [{ zona: 'Planta baja', estaciones: 4, conConsumo: 0 }] } };
+    const { texto: t } = await leer(await renderer.renderizar(datosCompletos({ reporteRoedores: sinActividad })));
+    expect(t).toContain('Sin actividad en la visita: ninguna zona registra consumo.');
+  });
+});
+
+describe('formatoDeHojaDelPlano (§6.2: A4 horizontal o A3 según el tamaño del local)', () => {
+  it('orienta la hoja según la proporción del plano y usa A3 para más de 50 estaciones', () => {
+    expect(formatoDeHojaDelPlano(1.5, 10)).toEqual({ size: 'A4', layout: 'landscape' });
+    expect(formatoDeHojaDelPlano(0.8, 10)).toEqual({ size: 'A4', layout: 'portrait' });
+    expect(formatoDeHojaDelPlano(1.0, 60)).toEqual({ size: 'A3', layout: 'portrait' });
+    expect(formatoDeHojaDelPlano(1.3, 100)).toEqual({ size: 'A3', layout: 'landscape' });
+  });
+
+  it('un local con más de 50 estaciones dibuja su plano en una hoja A3', async () => {
+    const grande = { ...PLANO, puntos: [{ x: 0, y: 0 }, { x: 960, y: 0 }, { x: 960, y: 640 }, { x: 0, y: 640 }] };
+    const eventos = Array.from({ length: 60 }, (_, i) =>
+      evento(1, null, { estacionId: `g${i + 1}`, numero: i + 1, tipoEstacion: 'CEBO_RATICIDA', posicion: { x: 32 + (i % 10) * 90, y: 32 + Math.floor(i / 10) * 90 } }),
+    );
+    const datos = reporteRoedores({ proyectoId: 'p', visita: { id: 'g1', fecha: '2026-03-01' }, planos: [{ plano: grande, historial: [{ id: 'g1', fecha: '2026-03-01', tecnico: '', eventos }] }] })!;
+    const medidas = await hojas(await new PdfkitReporteRoedoresRenderer(null).renderizar(datosBase({ reporteRoedores: datos })));
+    // A3 horizontal: 1190,55 × 841,89 pt.
+    expect(medidas[1]).toEqual({ ancho: expect.closeTo(1190.55, 1), alto: expect.closeTo(841.89, 1) });
+    expect(medidas[2]).toEqual({ ancho: expect.closeTo(595.28, 1), alto: expect.closeTo(841.89, 1) });
   });
 });

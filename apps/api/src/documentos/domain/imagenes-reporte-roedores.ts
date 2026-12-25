@@ -19,16 +19,43 @@ export async function imagenesDelReporteRoedores(
   for (const plano of reporte.planos) {
     const clave = plano.imagen?.storageKey;
     if (!clave) continue;
-    const lectura = await lector.leer(clave, LIMITES_IMAGEN_PLANO.maxBytes);
-    if (lectura.estado === 'NO_EXISTE') {
-      avisar(`La imagen ${clave} del plano ${plano.nombre} no existe en el almacenamiento: se dibuja la cuadrícula`);
-    } else if (lectura.estado === 'EXCEDE_LIMITE') {
-      avisar(`La imagen ${clave} del plano ${plano.nombre} supera los 10 MB: se dibuja la cuadrícula`);
-    } else if (!esImagenFirma(lectura.contenido)) {
-      avisar(`La imagen ${clave} del plano ${plano.nombre} no es PNG/JPEG válido: se dibuja la cuadrícula`);
-    } else {
-      imagenes[plano.planoId] = lectura.contenido;
-    }
+    const bytes = await leerImagen(clave, plano.nombre, lector, avisar);
+    if (bytes) imagenes[plano.planoId] = bytes;
   }
   return imagenes;
+}
+
+/**
+ * Spec §10.2 (mapa murino comparativo): bytes de la imagen con que se ve cada plano en su visita anterior, por
+ * `planoId`, con las mismas reglas. Si es la misma imagen que la actual, se reutilizan sus bytes (`actuales`).
+ */
+export async function imagenesAnterioresDelReporteRoedores(
+  reporte: ReporteRoedores,
+  lector: LectorAnexosPort,
+  avisar: (mensaje: string) => void,
+  actuales: Readonly<Record<string, Buffer>>,
+): Promise<Record<string, Buffer>> {
+  const imagenes: Record<string, Buffer> = {};
+  for (const plano of reporte.planos) {
+    const clave = plano.anterior?.imagen?.storageKey;
+    if (!clave) continue;
+    const reutilizada = clave === plano.imagen?.storageKey ? actuales[plano.planoId] : undefined;
+    const bytes = reutilizada ?? (await leerImagen(clave, `${plano.nombre} (visita anterior)`, lector, avisar));
+    if (bytes) imagenes[plano.planoId] = bytes;
+  }
+  return imagenes;
+}
+
+async function leerImagen(clave: string, plano: string, lector: LectorAnexosPort, avisar: (mensaje: string) => void): Promise<Buffer | null> {
+  const lectura = await lector.leer(clave, LIMITES_IMAGEN_PLANO.maxBytes);
+  if (lectura.estado === 'NO_EXISTE') {
+    avisar(`La imagen ${clave} del plano ${plano} no existe en el almacenamiento: se dibuja la cuadrícula`);
+  } else if (lectura.estado === 'EXCEDE_LIMITE') {
+    avisar(`La imagen ${clave} del plano ${plano} supera los 10 MB: se dibuja la cuadrícula`);
+  } else if (!esImagenFirma(lectura.contenido)) {
+    avisar(`La imagen ${clave} del plano ${plano} no es PNG/JPEG válido: se dibuja la cuadrícula`);
+  } else {
+    return lectura.contenido;
+  }
+  return null;
 }

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CatalogoTexto } from '@gafer/contracts';
-import { actualizarItemsCatalogo, agregarItemCatalogo, listarCatalogosTexto } from './catalogos-texto-api';
+import type { VinculosCatalogo } from '@gafer/contracts';
+import { actualizarItemsCatalogo, actualizarVinculosCatalogo, agregarItemCatalogo, listarCatalogosTexto } from './catalogos-texto-api';
 
 export const catalogosTextoKeys = {
   todos: ['mantenimiento', 'catalogos-texto'] as const,
@@ -28,4 +29,12 @@ export function useAgregarItemCatalogo() {
 export function useActualizarCatalogoTexto() {
   const aplicar = useAplicarCatalogo();
   return useMutation({ mutationFn: ({ id, items }: { id: string; items: string[] }) => actualizarItemsCatalogo(id, items), onSuccess: aplicar });
+}
+
+export function useActualizarVinculosCatalogo() {
+  const aplicar = useAplicarCatalogo();
+  return useMutation({
+    mutationFn: ({ id, vinculos }: { id: string; vinculos: VinculosCatalogo }) => actualizarVinculosCatalogo(id, vinculos),
+    onSuccess: aplicar,
+  });
 }

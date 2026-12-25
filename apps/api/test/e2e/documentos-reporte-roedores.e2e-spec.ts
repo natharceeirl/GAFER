@@ -40,6 +40,7 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
   let clienteId: string;
   let proyectoId: string;
   let servicioId: string;
+  let tecnicoId: string;
   /** Las transiciones guardan quién las hizo con clave foránea a `personal`: el actor debe existir. */
   let gestion: Record<'ADMINISTRADOR' | 'SUPERVISOR', Record<string, string>>;
   const A = randomUUID();
@@ -56,6 +57,7 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
     clienteId = esc.clienteId;
     proyectoId = esc.proyectoId;
     servicioId = esc.servicioId;
+    tecnicoId = esc.tecnicoId;
     gestion = {
       ADMINISTRADOR: await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'ADM.ROE'),
       SUPERVISOR: await autorizacionDePersonal(t.db, 'SUPERVISOR', 'SUP.ROE'),
@@ -209,6 +211,101 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
     expect(datosPdf?.reporteRoedores?.planos[0].estaciones.map((e) => e.estacion.colorAura)).toEqual(['NARANJA', 'SIN_COLOR']);
   });
 
+  describe('spec §6.2 / §10.2: inspección de la visita, estadísticas y acciones pendientes', () => {
+    const PNG_FOTO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY44YAAAAASUVORK5CYII=', 'base64');
+
+    async function crearInspeccion(visitaId: string, fecha: string, estado = 'CERRADO'): Promise<string> {
+      const id = randomUUID();
+      await t.db.query(
+        `INSERT INTO inspecciones (id, servicio_id, visita_id, codigo_inspeccion, estado, fecha_ejecucion, hora_inicio, hora_fin, tecnicos_participantes, snapshot_catalogos)
+         VALUES ($1, $2, $3, $4, $5, $6, '09:15', '10:40', $7, '{}')`,
+        [id, servicioId, visitaId, `INS-${id.slice(0, 8)}`, estado, fecha, JSON.stringify([{ id: tecnicoId, nombre: 'Técnico Demo Uno' }])],
+      );
+      return id;
+    }
+
+    const registrarServicio = (inspeccionId: string, payload: object) =>
+      t.db.query(`INSERT INTO inspecciones_auditoria (inspeccion_id, actor_id, accion, payload_nuevo) VALUES ($1, $2, 'REGISTRO_SERVICIO_CAMPO', $3)`, [
+        inspeccionId,
+        tecnicoId,
+        JSON.stringify({ operationId: randomUUID(), ...payload }),
+      ]);
+
+    const datosDe = async (documentoId: string) =>
+      (await t.db.query('SELECT datos FROM reportes_roedores WHERE documento_id = $1', [documentoId])).rows[0].datos;
+
+    it('congela la inspección de la visita, el cumplimiento del contrato y las estadísticas para el cliente', async () => {
+      const { visitas } = await mapaConVisitas();
+      await crearVisita('2026-04-01'); // programada en el contrato, aún sin ejecutar
+      for (const [i, fecha] of ['2026-03-01', '2026-03-08', '2026-03-15'].entries()) await crearInspeccion(visitas[i], fecha);
+      const actual = await crearInspeccion(visitas[3], '2026-03-22');
+
+      const res = await generar({ proyectoId, visitaId: visitas[3] });
+      expect(res.status).toBe(201);
+      const datos = await datosDe(res.body.id);
+      expect(datos.inspeccionId).toBe(actual);
+      expect(datos.estadisticas).toMatchObject({
+        visitaAcumulada: 4,
+        cumplimiento: { realizadas: 4, programadas: 5, porcentaje: 80, desde: '2026-03-01', hasta: '2026-04-01' },
+        porZona: [{ zona: 'Planta baja', estaciones: 2, conConsumo: 1 }],
+        insumos: [{ rodenticida: 'Bloque', lote: 'L-1', vencimiento: '2027-01-01', estaciones: 2, cantidadRepuestaGramos: 0 }],
+      });
+      expect(datos.estadisticas.evolucion.map((v: { conConsumo: number }) => v.conConsumo)).toEqual([0, 1, 2, 1]);
+      expect(datos.estadisticas.historialConsumo[0].filas).toHaveLength(2);
+      expect(datos.planos[0].anterior).toMatchObject({ visitaId: visitas[2], fecha: '2026-03-15' });
+      expect(datos.planos[0].estaciones.map((e: { tendencia: string }) => e.tendencia)).toEqual(['SUBE', 'BAJA']);
+    });
+
+    it('sin inspección en la visita el reporte se crea igual: sin inspección vinculada y sin personal ni fotos en el PDF', async () => {
+      const { visitas } = await mapaConVisitas();
+      const res = await generar({ proyectoId, visitaId: visitas[3] });
+      expect((await datosDe(res.body.id)).inspeccionId).toBeNull();
+      const pdf = await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(res.body.id);
+      expect(pdf).toMatchObject({ personal: [], fotos: [], inspeccion: null, accionesPendientes: [] });
+    });
+
+    it('el PDF toma de la inspección de la visita los técnicos, la hora, las condiciones, las observaciones, hasta 12 fotos y la firma del técnico', async () => {
+      const { visitas } = await mapaConVisitas();
+      const anterior = await crearInspeccion(visitas[2], '2026-03-15');
+      await registrarServicio(anterior, { recomendaciones: ['Sellar la puerta del almacén', 'Retirar cartones'] });
+      const actual = await crearInspeccion(visitas[3], '2026-03-22');
+      await registrarServicio(actual, {
+        temperatura: '24 °C',
+        humedad: '60 %',
+        observaciones: ['Excretas frescas junto al almacén'],
+        recomendaciones: ['Sellar la puerta del almacén.', 'Colocar malla en los ductos'],
+        personalDetalle: [{ nombre: 'Técnico Demo Uno', cargo: 'Técnico' }],
+        firmaTecnico: `data:image/png;base64,${PNG_FOTO.toString('base64')}`,
+      });
+      for (let i = 0; i < 14; i++) {
+        const clave = `inspections/INS_${actual}/photos/PH_${i}.png`;
+        await t.db.query(
+          `INSERT INTO inspecciones_evidencias (id, inspeccion_id, tipo, storage_key, sha256, size_bytes, mime_type, capturada_en, actor_id, operation_id, recibida_en)
+           VALUES ($1, $2, 'PHOTO', $3, $4, $5, 'image/png', $6, $7, $8, NOW())`,
+          [randomUUID(), actual, clave, 'a'.repeat(64), PNG_FOTO.length, new Date(Date.UTC(2026, 2, 22, 15, i)).toISOString(), tecnicoId, randomUUID()],
+        );
+        await t.almacen.guardar(clave, PNG_FOTO);
+      }
+
+      const res = await generar({ proyectoId, visitaId: visitas[3] });
+      const pdf = await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(res.body.id);
+      expect(pdf?.personal).toEqual([{ nombre: 'Técnico Demo Uno', cargo: 'TECNICO_OPERADOR' }]);
+      expect(pdf?.inspeccion?.horaInicio).toMatch(/^09:15/);
+      expect(pdf?.inspeccion?.horaFin).toMatch(/^10:40/);
+      expect(pdf?.registro?.condiciones).toMatchObject({ temperatura: '24 °C', humedad: '60 %' });
+      expect(pdf?.observaciones).toMatchObject({
+        observaciones: ['Excretas frescas junto al almacén'],
+        recomendaciones: ['Sellar la puerta del almacén.', 'Colocar malla en los ductos'],
+      });
+      // §6.2: hasta 12 fotografías.
+      expect(pdf?.fotos).toHaveLength(12);
+      expect(pdf?.firmasInternas?.tecnico).toMatchObject({ nombre: 'Técnico Demo Uno', cargo: 'Técnico' });
+      expect(Buffer.from(pdf?.firmasInternas?.tecnico?.firma ?? []).equals(PNG_FOTO)).toBe(true);
+      // §10.2: la recomendación dada el 15/03 se repite el 22/03, así que sigue pendiente.
+      expect(pdf?.accionesPendientes).toEqual([{ recomendacion: 'Sellar la puerta del almacén.', desde: '2026-03-15', visitas: 2 }]);
+    });
+  });
+
   describe('plano con imagen de fondo (GAF-101)', () => {
     /** Basta la firma PNG para que el servidor acepte la subida (imagen generada en la prueba). */
     const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52]);
@@ -279,6 +376,9 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
       const conImagen = await pdf.cargar(res.body.id);
       expect(conImagen?.reporteRoedores?.planos[0].imagen?.storageKey).toBe(clave);
       expect(Buffer.from(conImagen?.imagenesPlanos?.[planoId] ?? []).equals(Buffer.from(PNG))).toBe(true);
+      // §10.2 mapa comparativo: la visita anterior se ve con la misma versión de la imagen.
+      expect(conImagen?.reporteRoedores?.planos[0].anterior?.imagen?.storageKey).toBe(clave);
+      expect(Buffer.from(conImagen?.imagenesPlanosAnteriores?.[planoId] ?? []).equals(Buffer.from(PNG))).toBe(true);
     });
   });
 

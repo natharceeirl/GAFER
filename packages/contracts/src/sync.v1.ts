@@ -51,6 +51,10 @@ export const PayloadEstacionSyncSchema = z.object({
   lote: z.string().optional(),
   vencimiento: FechaSchema.optional(),
   estadoFisico: EstadoFisicoEstacionSchema.optional(),
+  causaEstadoFisico: z
+    .string()
+    .optional()
+    .describe('Causa de las malas condiciones (texto del catálogo "Causas de malas condiciones"); las apps anteriores no la envían'),
   esInstalacion: z.boolean().optional(),
   colorIcono: ColorIconoSchema.optional(),
   colorAura: ColorAuraSchema.optional(),

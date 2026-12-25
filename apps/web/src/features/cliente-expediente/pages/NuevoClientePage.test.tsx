@@ -142,6 +142,43 @@ describe('NuevoClientePage — edición de la ficha', () => {
     expect(screen.getByLabelText('Giro del negocio')).toHaveValue('Minería');
   });
 
+  it('spec §7.1: agrega, edita y quita campos adicionales del cliente sin programar', () => {
+    const onRegistrar = vi.fn();
+    render(
+      <NuevoClientePage
+        giros={GIROS}
+        inicial={{ ...existente, camposAdicionales: [{ clave: 'Sector', valor: 'Privado' }, { clave: 'Turno', valor: 'Noche' }] }}
+        onRegistrar={onRegistrar}
+        onCancelar={() => {}}
+      />,
+    );
+    expect(screen.getByLabelText('Nombre del campo 1')).toHaveValue('Sector');
+    expect(screen.getByLabelText('Valor del campo 2')).toHaveValue('Noche');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar campo Turno' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar campo' }));
+    escribir('Nombre del campo 2', 'Nivel de tensión');
+    escribir('Valor del campo 2', '220 kV');
+    escribir('Valor del campo 1', 'Público');
+    enviar('Guardar ficha');
+
+    expect(onRegistrar.mock.calls[0][0].camposAdicionales).toEqual([
+      { clave: 'Sector', valor: 'Público' },
+      { clave: 'Nivel de tensión', valor: '220 kV' },
+    ]);
+  });
+
+  it('un campo adicional incompleto o repetido no deja guardar', () => {
+    const onRegistrar = vi.fn();
+    render(<NuevoClientePage giros={GIROS} inicial={existente} onRegistrar={onRegistrar} onCancelar={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar campo' }));
+    escribir('Nombre del campo 1', 'Sector');
+    enviar('Guardar ficha');
+
+    expect(screen.getByText('Cada campo adicional necesita un nombre y un valor.')).toBeInTheDocument();
+    expect(onRegistrar).not.toHaveBeenCalled();
+  });
+
   it('un valor de anticipación fuera de la lista se conserva como opción', () => {
     render(<NuevoClientePage giros={GIROS} inicial={existente} anticipacionInicial={20} onRegistrar={() => {}} onCancelar={() => {}} />);
 

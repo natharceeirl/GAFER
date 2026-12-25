@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EstadoDocumento } from '@gafer/contracts';
-import { codigoDocumentoVisible } from '@gafer/contracts';
+import { codigoDocumentoVisible, sugerenciaFechasCertificado } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
@@ -11,7 +11,6 @@ import {
   useDescargarPdf,
   useDescargarPdfVersion,
   useDocumento,
-  useEmitirCertificado,
   useReabrirDocumento,
   useSolicitarPdf,
   useTransicionarDocumento,
@@ -20,11 +19,13 @@ import { CargandoDocumentos, ErrorLecturaDocumentos } from '../components/Estado
 import { ETIQUETA_ESTADO, EstadoBadge } from '../components/EstadoBadge';
 import { IconoVolver } from '../components/Iconos';
 import { DialogoObservacion, type TextosDialogoMotivo } from '../components/DialogoObservacion';
+import { DialogoReapertura, type MotivoReapertura } from '../components/DialogoReapertura';
 import { VersionesPdfSeccion } from '../components/VersionesPdfSeccion';
 import { EvidenciasSeccion } from '../components/EvidenciasSeccion';
 import { PdfDocumentoSeccion } from '../components/PdfDocumentoSeccion';
 import { ContenidoInformeSeccion } from '../components/ContenidoInformeSeccion';
 import { CorreccionesContenidoSeccion } from '../components/CorreccionesContenidoSeccion';
+import { SeleccionPdfSeccion } from '../components/SeleccionPdfSeccion';
 import { SolicitudCorreccionAviso } from '../../estadisticas/components/SolicitudCorreccionAviso';
 import { CertificadoSeccion, EmitirCertificadoAccion } from '../components/CertificadoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
@@ -59,14 +60,8 @@ interface DocumentoDetailPageProps {
 
 type Accion = 'aprobar' | 'observar' | 'enviar' | 'reabrir' | 'anular';
 
-const TEXTOS_REAPERTURA: TextosDialogoMotivo = {
-  titulo: 'Reabrir el documento aprobado',
-  etiqueta: 'Motivo de la modificación',
-  ayuda:
-    'Queda en el historial y en la auditoría. El documento vuelve a Observado con el mismo número; el PDF actual se conserva como versión anterior.',
-  placeholder: 'Qué se debe modificar y por qué…',
-  confirmar: 'Confirmar reapertura',
-};
+const AYUDA_REAPERTURA =
+  'Queda en el historial y en la auditoría. El documento vuelve a Observado con el mismo número; el PDF actual se conserva como versión anterior.';
 
 const TEXTOS_OBSERVACION_SIN_INSPECCION: TextosDialogoMotivo = {
   titulo: 'Observar documento',
@@ -130,7 +125,6 @@ export function DocumentoDetailPage({
   const reabrirDocumento = useReabrirDocumento();
   const descargarPdfVersion = useDescargarPdfVersion();
   const crearReporte = useCrearReporteRoedores();
-  const emitirCertificado = useEmitirCertificado();
 
   const [accion, setAccion] = useState<Accion | null>(null);
   const [motivo, setMotivo] = useState('');
@@ -210,18 +204,18 @@ export function DocumentoDetailPage({
     }
   }
 
-  async function reabrir(motivoReapertura: string) {
+  async function reabrir(motivoReapertura: MotivoReapertura) {
     setError(null);
     setErrorMotivo(undefined);
     setAviso(null);
     try {
-      await reabrirDocumento.mutateAsync({ id, motivo: motivoReapertura });
+      await reabrirDocumento.mutateAsync({ id, ...motivoReapertura });
       setAccion(null);
       setAviso(esInforme
         ? 'Documento reabierto para modificar: el PDF anterior se conserva y la nueva aprobación emitirá otro.'
         : 'Documento reabierto. Ahora puede anularlo para crear uno nuevo.');
     } catch (e) {
-      const deMotivo = e instanceof ErrorApi ? e.campos.motivo : undefined;
+      const deMotivo = e instanceof ErrorApi ? (e.campos.motivoCatalogo ?? e.campos.detalle) : undefined;
       if (deMotivo) setErrorMotivo(deMotivo);
       else setError(mensajeDeError(e));
     }
@@ -231,8 +225,7 @@ export function DocumentoDetailPage({
     setError(null);
     setAviso(null);
     try {
-      const nuevo = origenReporte ? await crearReporte.mutateAsync(origenReporte)
-        : datosCertificado ? await emitirCertificado.mutateAsync(datosCertificado.informeId) : null;
+      const nuevo = origenReporte ? await crearReporte.mutateAsync(origenReporte) : null;
       if (nuevo) {
         setAviso(nuevo.codigo ? `Documento ${nuevo.codigo} creado.` : 'Documento creado. Recibirá su número al aprobarlo.');
         onAbrirDocumento?.(nuevo.id);
@@ -308,14 +301,31 @@ export function DocumentoDetailPage({
                   {anulable ? (
                     <Button variant="secondary" onClick={() => abrir('anular')}>Anular documento</Button>
                   ) : null}
-                  {puedeCrearOtro ? (
-                    <Button variant="primary" onClick={() => void crearUnoNuevo()} disabled={crearReporte.isPending || emitirCertificado.isPending}>
+                  {puedeCrearOtro && datosCertificado && !origenReporte ? (
+                    // Spec §4, §7.3: el certificado de reemplazo también lleva las fechas que ingresa quien lo emite.
+                    <EmitirCertificadoAccion
+                      informeId={datosCertificado.informeId}
+                      etiqueta="Crear uno nuevo"
+                      sugerencia={sugerenciaFechasCertificado(hoy, datosCertificado.vigenciaDias)}
+                      onEmitido={(mensaje, emitido) => {
+                        setError(null);
+                        setAviso(mensaje);
+                        onAbrirDocumento?.(emitido.id);
+                      }}
+                      onError={(mensaje) => {
+                        setAviso(null);
+                        setError(mensaje);
+                      }}
+                    />
+                  ) : puedeCrearOtro ? (
+                    <Button variant="primary" onClick={() => void crearUnoNuevo()} disabled={crearReporte.isPending}>
                       Crear uno nuevo
                     </Button>
                   ) : null}
                   {doc.tipo === 'INFORME' && puedeEmitirCertificado(rol, certificado) ? (
                     <EmitirCertificadoAccion
                       informeId={id}
+                      sugerencia={certificado?.sugerencia}
                       onEmitido={(mensaje) => {
                         setError(null);
                         setAviso(mensaje);
@@ -404,11 +414,11 @@ export function DocumentoDetailPage({
                 onVolver={() => abrir(null)}
               />
             ) : accion === 'reabrir' ? (
-              <DialogoObservacion
-                textos={esInforme ? TEXTOS_REAPERTURA : { ...TEXTOS_REAPERTURA, ayuda: 'El documento vuelve a Observado para que pueda anularlo. El PDF actual se conserva en el historial.' }}
+              <DialogoReapertura
+                ayuda={esInforme ? AYUDA_REAPERTURA : 'El documento vuelve a Observado para que pueda anularlo. El PDF actual se conserva en el historial.'}
                 enviando={reabrirDocumento.isPending}
                 errorMotivo={errorMotivo}
-                onConfirmar={(texto) => void reabrir(texto)}
+                onConfirmar={(motivo) => void reabrir(motivo)}
                 onVolver={() => abrir(null)}
               />
             ) : accion === 'enviar' ? (
@@ -524,6 +534,7 @@ export function DocumentoDetailPage({
           <div className="documento-contenido-columna">
             {puedeGenerarPdf(doc.estado) ? mostrarPdf : null}
             <ContenidoInformeSeccion key={id} id={id} hoy={hoy} momento={momento} />
+            {esInforme ? <SeleccionPdfSeccion key={`seleccion-${id}`} id={id} momento={momento} /> : null}
           </div>
         ) : !anulado && mostrarPdf}
       </div>
