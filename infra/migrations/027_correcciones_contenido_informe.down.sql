@@ -1,0 +1,3 @@
+DROP TRIGGER IF EXISTS trg_documentos_contenido_corregido_editable ON documentos_contenido_corregido;
+DROP FUNCTION IF EXISTS documentos_contenido_corregido_editable();
+DROP TABLE IF EXISTS documentos_contenido_corregido;

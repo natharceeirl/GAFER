@@ -290,6 +290,15 @@ export interface DocumentosVersionesPdfTable {
   created_at: Generated<Date>;
 }
 
+/** Migración 027: correcciones del contenido de un informe antes de aprobarlo (Spec §4, §8.3). */
+export interface DocumentosContenidoCorregidoTable {
+  documento_id: string;
+  correcciones: ColumnType<Record<string, unknown>, string, string>;
+  version: number;
+  actualizado_por_usuario: string;
+  updated_at: ColumnType<Date, Date | RawBuilder<Date> | undefined, Date | RawBuilder<Date>>;
+}
+
 /** NUMERIC llega de `pg` como texto (sin pérdida de precisión); se convierte en el adapter. */
 type Numerico = ColumnType<string, string | number, never>;
 type NumericoNulo = ColumnType<string | null, string | number | null, never>;
@@ -482,6 +491,7 @@ export interface GaferDatabase {
   documentos: DocumentosTable;
   documentos_transiciones: DocumentosTransicionesTable;
   documentos_versiones_pdf: DocumentosVersionesPdfTable;
+  documentos_contenido_corregido: DocumentosContenidoCorregidoTable;
   inventario_movimientos: InventarioMovimientosTable;
   inventario_umbrales: InventarioUmbralesTable;
   inventario_consumos_pendientes: InventarioConsumosPendientesTable;

@@ -23,7 +23,7 @@ export class LeerContenidoInformeUseCase {
   async ejecutar(id: string): Promise<ContenidoInforme> {
     const { inspeccionId, firmaCliente } = await this.documento(id);
     const registradas = await this.evidencias.listar(inspeccionId);
-    const { contenido, firmas } = await this.datos.cargarContenido(inspeccionId, firmaCliente, registradas);
+    const { contenido, firmas } = await this.datos.cargarContenido(inspeccionId, firmaCliente, registradas, id);
     const imagenes: ImagenInforme[] = registradas.filter((e) => e.tipo === 'PHOTO').map((e, i) => ({
       id: e.id,
       tipo: 'PHOTO',
