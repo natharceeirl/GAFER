@@ -99,6 +99,8 @@ export interface TransicionDocumento {
   estadoNuevo: EstadoDocumento;
   actor: ActorDocumento;
   motivo: string | null;
+  /** Spec §7.7: motivo predefinido del catálogo, en las reaperturas; `motivo` lleva el texto completo. */
+  motivoCatalogo?: string | null;
   fecha: Date;
 }
 
@@ -222,7 +224,7 @@ export class Documento {
    * sobrescribe) y el PDF vigente queda libre para que la nueva aprobación emita otro, con otra huella y otra clave.
    * El número y el código del documento no cambian.
    */
-  reabrirParaModificar(actor: ActorDocumento, motivo?: string | null): void {
+  reabrirParaModificar(actor: ActorDocumento, motivo?: string | null, motivoCatalogo?: string | null): void {
     this.exigirReapertura(motivo);
     const motivoLimpio = (motivo ?? '').trim();
     const fecha = this.fechaSiguiente();
@@ -239,7 +241,14 @@ export class Documento {
       this.versionPdf += 1;
     }
     this.pdf = { estado: null, storageKey: null, generadoAt: null, error: null, intentos: 0, sha256: null };
-    this.transicionesPendientes.push({ estadoAnterior: this.estado, estadoNuevo: 'OBSERVADO', actor, motivo: motivoLimpio, fecha });
+    this.transicionesPendientes.push({
+      estadoAnterior: this.estado,
+      estadoNuevo: 'OBSERVADO',
+      actor,
+      motivo: motivoLimpio,
+      ...(motivoCatalogo?.trim() ? { motivoCatalogo: motivoCatalogo.trim() } : {}),
+      fecha,
+    });
     this.estado = 'OBSERVADO';
   }
 

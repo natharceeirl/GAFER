@@ -170,7 +170,7 @@ describe('Corrección del contenido del informe antes de aprobar (Spec §4)', ()
     const ruta = `/documentos/${documentoId}/contenido`;
     expect((await http.post(`/documentos/${documentoId}/transicion`, { nuevoEstado: 'APROBADO' }, supervisor)).status).toBe(201);
     await generar.ejecutar(documentoId);
-    expect((await http.post(`/documentos/${documentoId}/reabrir`, { motivo: MOTIVO }, admin)).status).toBe(201);
+    expect((await http.post(`/documentos/${documentoId}/reabrir`, { motivoCatalogo: 'Solicitud del cliente', detalle: MOTIVO }, admin)).status).toBe(201);
 
     const res = await http.put(ruta, { version: 0, cambios: { insumos: [insumoCorregido(esc.insumoId, 'L-7')] } }, supervisor);
     expect(res.status).toBe(200);
@@ -178,7 +178,7 @@ describe('Corrección del contenido del informe antes de aprobar (Spec §4)', ()
       `SELECT detalles FROM auditoria_eventos WHERE accion = 'CORREGIR_CONTENIDO' AND entidad_id = $1`, [documentoId]);
     expect(rows.length).toBeGreaterThan(0);
     for (const { detalles } of rows) {
-      expect(detalles).toMatchObject({ estadoDocumento: 'OBSERVADO', autorizadoPor: { usuario: 'ADM.COR', rol: 'ADMINISTRADOR', motivo: MOTIVO } });
+      expect(detalles).toMatchObject({ estadoDocumento: 'OBSERVADO', autorizadoPor: { usuario: 'ADM.COR', rol: 'ADMINISTRADOR', motivo: `Solicitud del cliente — ${MOTIVO}` } });
     }
     const edicion = EdicionContenidoInformeSchema.parse((await http.get(`${ruta}/edicion`, supervisor)).body);
     expect(edicion.correcciones[0].autorizadoPor).toEqual({ usuario: 'ADM.COR', rol: 'ADMINISTRADOR' });

@@ -275,6 +275,8 @@ export interface DocumentosTransicionesTable {
   actor_usuario: string;
   actor_rol: string;
   motivo: string | null;
+  /** Spec §7.7 (migración 033): motivo predefinido de una reapertura; `motivo` lleva el texto completo. */
+  motivo_catalogo: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Generated<Date>;
 }
 

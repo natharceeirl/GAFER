@@ -20,6 +20,7 @@ import { CargandoDocumentos, ErrorLecturaDocumentos } from '../components/Estado
 import { ETIQUETA_ESTADO, EstadoBadge } from '../components/EstadoBadge';
 import { IconoVolver } from '../components/Iconos';
 import { DialogoObservacion, type TextosDialogoMotivo } from '../components/DialogoObservacion';
+import { DialogoReapertura, type MotivoReapertura } from '../components/DialogoReapertura';
 import { VersionesPdfSeccion } from '../components/VersionesPdfSeccion';
 import { EvidenciasSeccion } from '../components/EvidenciasSeccion';
 import { PdfDocumentoSeccion } from '../components/PdfDocumentoSeccion';
@@ -59,14 +60,8 @@ interface DocumentoDetailPageProps {
 
 type Accion = 'aprobar' | 'observar' | 'enviar' | 'reabrir' | 'anular';
 
-const TEXTOS_REAPERTURA: TextosDialogoMotivo = {
-  titulo: 'Reabrir el documento aprobado',
-  etiqueta: 'Motivo de la modificación',
-  ayuda:
-    'Queda en el historial y en la auditoría. El documento vuelve a Observado con el mismo número; el PDF actual se conserva como versión anterior.',
-  placeholder: 'Qué se debe modificar y por qué…',
-  confirmar: 'Confirmar reapertura',
-};
+const AYUDA_REAPERTURA =
+  'Queda en el historial y en la auditoría. El documento vuelve a Observado con el mismo número; el PDF actual se conserva como versión anterior.';
 
 const TEXTOS_OBSERVACION_SIN_INSPECCION: TextosDialogoMotivo = {
   titulo: 'Observar documento',
@@ -210,18 +205,18 @@ export function DocumentoDetailPage({
     }
   }
 
-  async function reabrir(motivoReapertura: string) {
+  async function reabrir(motivoReapertura: MotivoReapertura) {
     setError(null);
     setErrorMotivo(undefined);
     setAviso(null);
     try {
-      await reabrirDocumento.mutateAsync({ id, motivo: motivoReapertura });
+      await reabrirDocumento.mutateAsync({ id, ...motivoReapertura });
       setAccion(null);
       setAviso(esInforme
         ? 'Documento reabierto para modificar: el PDF anterior se conserva y la nueva aprobación emitirá otro.'
         : 'Documento reabierto. Ahora puede anularlo para crear uno nuevo.');
     } catch (e) {
-      const deMotivo = e instanceof ErrorApi ? e.campos.motivo : undefined;
+      const deMotivo = e instanceof ErrorApi ? (e.campos.motivoCatalogo ?? e.campos.detalle) : undefined;
       if (deMotivo) setErrorMotivo(deMotivo);
       else setError(mensajeDeError(e));
     }
@@ -404,11 +399,11 @@ export function DocumentoDetailPage({
                 onVolver={() => abrir(null)}
               />
             ) : accion === 'reabrir' ? (
-              <DialogoObservacion
-                textos={esInforme ? TEXTOS_REAPERTURA : { ...TEXTOS_REAPERTURA, ayuda: 'El documento vuelve a Observado para que pueda anularlo. El PDF actual se conserva en el historial.' }}
+              <DialogoReapertura
+                ayuda={esInforme ? AYUDA_REAPERTURA : 'El documento vuelve a Observado para que pueda anularlo. El PDF actual se conserva en el historial.'}
                 enviando={reabrirDocumento.isPending}
                 errorMotivo={errorMotivo}
-                onConfirmar={(texto) => void reabrir(texto)}
+                onConfirmar={(motivo) => void reabrir(motivo)}
                 onVolver={() => abrir(null)}
               />
             ) : accion === 'enviar' ? (

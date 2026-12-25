@@ -25,6 +25,8 @@ import { INSPECCION_ORIGEN } from './domain/ports/inspeccion-origen.port';
 import { KyselyInspeccionOrigen } from './infrastructure/adapters/kysely-inspeccion-origen';
 import { ConsultarObservacionesInspeccionUseCase } from './application/consultar-observaciones-inspeccion.usecase';
 import { ReabrirDocumentoUseCase } from './application/reabrir-documento.usecase';
+import { MOTIVOS_MODIFICACION } from './domain/ports/motivos-modificacion.port';
+import { KyselyMotivosModificacion } from './infrastructure/adapters/kysely-motivos-modificacion';
 import { ObtenerPdfVersionDocumentoUseCase } from './application/obtener-pdf-version-documento.usecase';
 import { CrearReporteRoedoresUseCase } from './application/crear-reporte-roedores.usecase';
 import { REPORTE_ROEDORES_ORIGEN, REPORTE_ROEDORES_REPOSITORY } from './domain/ports/reporte-roedores.port';
@@ -62,6 +64,8 @@ import { CorregirContenidoInformeUseCase, LeerEdicionContenidoUseCase } from './
     EmitirInformeInspeccionUseCase,
     ConsultarObservacionesInspeccionUseCase,
     ReabrirDocumentoUseCase,
+    // Spec §7.7: la reapertura elige un motivo del catálogo "Motivos de modificación".
+    { provide: MOTIVOS_MODIFICACION, useClass: KyselyMotivosModificacion },
     ObtenerPdfVersionDocumentoUseCase,
     CrearReporteRoedoresUseCase,
     { provide: REPORTE_ROEDORES_ORIGEN, useClass: MapaMurinoReporteRoedoresOrigen },
