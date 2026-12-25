@@ -219,7 +219,7 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
       await t.db.query(
         `INSERT INTO inspecciones (id, servicio_id, visita_id, codigo_inspeccion, estado, fecha_ejecucion, hora_inicio, hora_fin, tecnicos_participantes, snapshot_catalogos)
          VALUES ($1, $2, $3, $4, $5, $6, '09:15', '10:40', $7, '{}')`,
-        [id, servicioId, visitaId, `INS-${id.slice(0, 8)}`, estado, fecha, JSON.stringify([{ id: tecnicoId, nombre: 'Isaac Técnico' }])],
+        [id, servicioId, visitaId, `INS-${id.slice(0, 8)}`, estado, fecha, JSON.stringify([{ id: tecnicoId, nombre: 'Técnico Demo Uno' }])],
       );
       return id;
     }
@@ -274,7 +274,7 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
         humedad: '60 %',
         observaciones: ['Excretas frescas junto al almacén'],
         recomendaciones: ['Sellar la puerta del almacén.', 'Colocar malla en los ductos'],
-        personalDetalle: [{ nombre: 'Isaac Técnico', cargo: 'Técnico' }],
+        personalDetalle: [{ nombre: 'Técnico Demo Uno', cargo: 'Técnico' }],
         firmaTecnico: `data:image/png;base64,${PNG_FOTO.toString('base64')}`,
       });
       for (let i = 0; i < 14; i++) {
@@ -289,7 +289,7 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
 
       const res = await generar({ proyectoId, visitaId: visitas[3] });
       const pdf = await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(res.body.id);
-      expect(pdf?.personal).toEqual([{ nombre: 'Isaac Técnico', cargo: 'TECNICO_OPERADOR' }]);
+      expect(pdf?.personal).toEqual([{ nombre: 'Técnico Demo Uno', cargo: 'TECNICO_OPERADOR' }]);
       expect(pdf?.inspeccion?.horaInicio).toMatch(/^09:15/);
       expect(pdf?.inspeccion?.horaFin).toMatch(/^10:40/);
       expect(pdf?.registro?.condiciones).toMatchObject({ temperatura: '24 °C', humedad: '60 %' });
@@ -299,7 +299,7 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
       });
       // §6.2: hasta 12 fotografías.
       expect(pdf?.fotos).toHaveLength(12);
-      expect(pdf?.firmasInternas?.tecnico).toMatchObject({ nombre: 'Isaac Técnico', cargo: 'Técnico' });
+      expect(pdf?.firmasInternas?.tecnico).toMatchObject({ nombre: 'Técnico Demo Uno', cargo: 'Técnico' });
       expect(Buffer.from(pdf?.firmasInternas?.tecnico?.firma ?? []).equals(PNG_FOTO)).toBe(true);
       // §10.2: la recomendación dada el 15/03 se repite el 22/03, así que sigue pendiente.
       expect(pdf?.accionesPendientes).toEqual([{ recomendacion: 'Sellar la puerta del almacén.', desde: '2026-03-15', visitas: 2 }]);
