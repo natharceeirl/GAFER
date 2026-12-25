@@ -3,6 +3,7 @@ import {
   CrearReporteRoedoresSchema,
   ReporteRoedoresCreadoSchema,
   HISTORIAL_REPORTE_ROEDORES,
+  COLUMNAS_HISTORIAL_CONSUMO,
   ReporteRoedoresSchema,
   type ReporteRoedores,
 } from './reporte-roedores';
@@ -171,5 +172,74 @@ describe('ReporteRoedoresCreadoSchema', () => {
   it('el reporte recién creado queda en revisión sin número ni código: se asignan al aprobarlo (spec §2)', () => {
     const creado = { id: '11111111-1111-4111-8111-111111111111', codigo: null, numeroCorrelativo: null, estado: 'ENVIADO_A_REVISION', visitaId: 'v4', fechaVisita: '2026-02-04' };
     expect(ReporteRoedoresCreadoSchema.parse(creado)).toEqual(creado);
+  });
+});
+
+describe('Spec §6.2 / §10.2 · estadísticas e inspección del reporte', () => {
+  const ESTACION = '33333333-3333-4333-8333-333333333333';
+  const estadisticas = {
+    visitaAcumulada: 4,
+    evolucion: [
+      { visitaId: 'v1', fecha: '2026-03-01', estaciones: 1, conConsumo: 0 },
+      { visitaId: VISITA, fecha: '2026-03-04', estaciones: 1, conConsumo: 1 },
+    ],
+    historialConsumo: [
+      {
+        planoId: 'plano-1',
+        nombre: 'Planta baja',
+        visitas: [
+          { visitaId: 'v1', fecha: '2026-03-01' },
+          { visitaId: VISITA, fecha: '2026-03-04' },
+        ],
+        filas: [{ estacionId: ESTACION, numero: 1, celdas: [{ estado: 'INSTALADA' }, { estado: 'CON_CONSUMO', porcentaje: 50 }] }],
+      },
+    ],
+    porZona: [{ zona: 'Planta baja', estaciones: 1, conConsumo: 1 }],
+    estadoActual: { porEstado: { CON_ACTIVIDAD: 1 }, icono: { ROJO: 1 }, aura: { AMARILLO: 1 } },
+    insumos: [{ rodenticida: 'Bloque', lote: 'L-1', vencimiento: '2027-01-01', estaciones: 1, cantidadRepuestaGramos: 10 }],
+    cumplimiento: { realizadas: 4, programadas: 12, porcentaje: 33, desde: '2026-03-01', hasta: '2026-12-01' },
+  };
+
+  it('congela las estadísticas para el cliente, la tendencia de cada estación, el plano anterior y la inspección de la visita', () => {
+    const base = reporte();
+    const anterior = {
+      visitaId: 'v3',
+      fecha: '2026-03-03',
+      estaciones: [{ estacion: base.planos[0].estaciones[0].estacion, posicion: { x: 64, y: 64 } }],
+      irradiacion: base.planos[0].irradiacion,
+      imagen: null,
+    };
+    const datos = ReporteRoedoresSchema.parse({
+      ...base,
+      inspeccionId: '55555555-5555-4555-8555-555555555555',
+      estadisticas,
+      planos: [{ ...base.planos[0], anterior, estaciones: [{ ...base.planos[0].estaciones[0], tendencia: 'SUBE' }] }],
+    });
+    expect(datos.estadisticas).toEqual(estadisticas);
+    expect(datos.planos[0].estaciones[0].tendencia).toBe('SUBE');
+    expect(datos.planos[0].anterior?.fecha).toBe('2026-03-03');
+    expect(datos.inspeccionId).toBe('55555555-5555-4555-8555-555555555555');
+  });
+
+  it('los reportes congelados antes no traen estadísticas, tendencia ni plano anterior y siguen siendo válidos', () => {
+    const datos = ReporteRoedoresSchema.parse(reporte());
+    expect(datos.estadisticas).toBeUndefined();
+    expect(datos.inspeccionId).toBeUndefined();
+    expect(datos.planos[0].anterior).toBeUndefined();
+    expect(datos.planos[0].estaciones[0].tendencia).toBeUndefined();
+  });
+
+  it('la tabla de calor lleva a lo sumo las últimas 6 visitas y solo porcentajes de consumo en pasos de 25', () => {
+    expect(COLUMNAS_HISTORIAL_CONSUMO).toBe(6);
+    const [plano] = estadisticas.historialConsumo;
+    const siete = Array.from({ length: 7 }, (_, i) => ({ visitaId: `v${i}`, fecha: '2026-03-01' }));
+    expect(ReporteRoedoresSchema.safeParse(reporte({ estadisticas: { ...estadisticas, historialConsumo: [{ ...plano, visitas: siete }] } } as never)).success).toBe(false);
+    const celdaMala = { ...plano, filas: [{ ...plano.filas[0], celdas: [{ estado: 'CON_CONSUMO', porcentaje: 30 }] }] };
+    expect(ReporteRoedoresSchema.safeParse(reporte({ estadisticas: { ...estadisticas, historialConsumo: [celdaMala] } } as never)).success).toBe(false);
+  });
+
+  it('el cumplimiento puede faltar si el proyecto no tiene visitas programadas', () => {
+    const datos = ReporteRoedoresSchema.parse(reporte({ estadisticas: { ...estadisticas, cumplimiento: null } } as never));
+    expect(datos.estadisticas?.cumplimiento).toBeNull();
   });
 });
