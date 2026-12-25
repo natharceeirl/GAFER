@@ -12,7 +12,8 @@ export interface FirmaInformeResuelta {
 
 export interface DatosContenidoInformePort {
   documentoParaContenido(id: string): Promise<{ inspeccion_id: string | null; firma_cliente: string | null } | undefined>;
-  cargarContenido(inspeccionId: string, firmaCliente: string | null, evidencias: readonly EvidenciaRegistrada[]): Promise<{
+  /** Con `documentoId`, aplica las correcciones guardadas del documento (Spec §4). */
+  cargarContenido(inspeccionId: string, firmaCliente: string | null, evidencias: readonly EvidenciaRegistrada[], documentoId?: string): Promise<{
     contenido: Omit<ContenidoInforme, 'imagenes'>;
     firmas: FirmaInformeResuelta[];
   }>;

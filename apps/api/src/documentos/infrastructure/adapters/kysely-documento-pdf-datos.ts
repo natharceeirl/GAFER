@@ -42,6 +42,8 @@ import { CERTIFICADO_REPOSITORY, CertificadoRepository } from '../../domain/port
 import type { DatosContenidoInformePort, FirmaInformeResuelta } from '../../domain/ports/contenido-informe.port';
 import { EVIDENCIAS_INSPECCION, EvidenciaRegistrada, EvidenciasInspeccionPort } from '../../domain/ports/evidencias-inspeccion.port';
 import { proyectarContenidoInforme, resolverFirmasInforme } from '../../domain/contenido-informe';
+import { aplicarCorrecciones, type BaseContenidoInforme, type CorreccionesContenido } from '../../domain/correccion-contenido';
+import type { BaseContenidoInformePort } from '../../domain/ports/correccion-contenido.port';
 
 /** El PDF lleva hasta 20 fotografías (sección 7). */
 const MAX_FOTOS_PDF = 20;
@@ -116,7 +118,7 @@ function datosInspeccionDe(fila: {
 }
 
 @Injectable()
-export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosContenidoInformePort {
+export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosContenidoInformePort, BaseContenidoInformePort {
   private readonly logger = new Logger(KyselyDocumentoPdfDatos.name);
 
   constructor(
@@ -229,19 +231,52 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       .executeTakeFirst();
   }
 
+  /** Correcciones del Administrador o el Supervisor sobre lo registrado en campo (Spec §4); `{}` si no hay. */
+  private async correccionesDe(documentoId: string): Promise<CorreccionesContenido> {
+    const fila = await this.db
+      .selectFrom('documentos_contenido_corregido')
+      .select('correcciones')
+      .where('documento_id', '=', documentoId)
+      .executeTakeFirst();
+    return jsonDe<CorreccionesContenido>(fila?.correcciones, {});
+  }
+
+  /** Lo registrado en campo de la inspección, sin correcciones. */
+  async baseContenido(inspeccionId: string): Promise<BaseContenidoInforme> {
+    const [inspeccion, { registro, observaciones }] = await Promise.all([
+      this.inspeccionParaInforme(inspeccionId),
+      this.registrosDelServicio(inspeccionId),
+    ]);
+    const tecnicos = jsonDe<Array<{ id?: string; nombre: string }>>(inspeccion?.tecnicos_participantes, []);
+    return {
+      snapshot: jsonDe<Record<string, unknown>>(inspeccion?.snapshot_catalogos, {}),
+      registro,
+      observaciones,
+      tecnicos: Array.isArray(tecnicos) ? tecnicos : [],
+    };
+  }
+
   async documentoParaContenido(id: string) {
     return this.db.selectFrom('documentos').select(['inspeccion_id', 'firma_cliente']).where('id', '=', id).executeTakeFirst();
   }
 
-  async cargarContenido(inspeccionId: string, firmaCliente: string | null, evidencias: readonly EvidenciaRegistrada[]) {
-    const [inspeccion, { campo, drt, registro, observaciones }] = await Promise.all([
+  async cargarContenido(inspeccionId: string, firmaCliente: string | null, evidencias: readonly EvidenciaRegistrada[], documentoId?: string) {
+    const [inspeccion, registros, correcciones] = await Promise.all([
       this.inspeccionParaInforme(inspeccionId),
       this.registrosDelServicio(inspeccionId),
+      documentoId ? this.correccionesDe(documentoId) : {},
     ]);
+    const { campo, drt } = registros;
+    const tecnicos = jsonDe<Array<{ nombre: string }>>(inspeccion?.tecnicos_participantes, []);
+    const { snapshot, registro, observaciones } = aplicarCorrecciones({
+      snapshot: jsonDe<Record<string, unknown>>(inspeccion?.snapshot_catalogos, {}),
+      registro: registros.registro,
+      observaciones: registros.observaciones,
+      tecnicos,
+    }, correcciones);
     const servicio = inspeccion
       ? await this.db.selectFrom('servicios_contratados').selectAll().where('id', '=', inspeccion.servicio_id).executeTakeFirst()
       : undefined;
-    const snapshot = jsonDe<Record<string, unknown>>(inspeccion?.snapshot_catalogos, {});
     const [planos, registrosEstacion, firmas] = await Promise.all([
       drt && servicio
         ? this.db.selectFrom('planos').select(['id', 'nombre']).where('proyecto_id', '=', servicio.proyecto_id).execute()
@@ -256,7 +291,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
         inspeccion ? datosInspeccionDe(inspeccion) : null,
         servicio ? datosServicio(servicio) : null,
         snapshot,
-        jsonDe(inspeccion?.tecnicos_participantes, []),
+        tecnicos,
         registro,
         observaciones,
         drt?.payload,
@@ -459,7 +494,15 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
         }
       : null;
 
-    const inspeccion = doc.inspeccion_id ? await this.inspeccionParaInforme(doc.inspeccion_id) : undefined;
+    const inspeccionLeida = doc.inspeccion_id ? await this.inspeccionParaInforme(doc.inspeccion_id) : undefined;
+    // Spec §4: el PDF imprime lo registrado en campo con las correcciones de la revisión encima.
+    const corregido = aplicarCorrecciones({
+      snapshot: jsonDe<Record<string, unknown>>(inspeccionLeida?.snapshot_catalogos, {}),
+      registro: registroServicio.registro,
+      observaciones: registroServicio.observaciones,
+      tecnicos: [],
+    }, doc.inspeccion_id ? await this.correccionesDe(doc.id) : {});
+    const inspeccion = inspeccionLeida && { ...inspeccionLeida, snapshot_catalogos: corregido.snapshot };
 
     // Servicios de la sede; si el documento viene de una inspección, solo el servicio inspeccionado.
     let consultaServicios = this.db.selectFrom('servicios_contratados').selectAll().orderBy('created_at').orderBy('id');
@@ -509,9 +552,9 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       servicios,
       insumos,
       personal,
-      observaciones: registroServicio.observaciones,
+      observaciones: corregido.observaciones,
       inspeccion: inspeccion ? datosInspeccionDe(inspeccion) : null,
-      registro: registroServicio.registro,
+      registro: corregido.registro,
       aprobacion: datosAprobacion,
       firmaCliente: cliente?.bytes ?? null,
       ...(firmaTecnico || firmaSupervisor ? { firmasInternas: { tecnico: firmaTecnico, supervisor: firmaSupervisor } } : {}),

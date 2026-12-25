@@ -1,0 +1,151 @@
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException, type ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { EdicionContenidoInformeSchema } from '@gafer/contracts';
+import { RolesGuard } from '../../auth/infrastructure/guards/roles.guard';
+import { CorreccionContenidoMemory } from '../infrastructure/correccion-contenido.memory';
+import { TransaccionMemory } from '../infrastructure/transaccion.memory';
+import { CorreccionContenidoController } from '../infrastructure/correccion-contenido.controller';
+import type { BaseContenidoInforme } from '../domain/correccion-contenido';
+import { CorregirContenidoInformeUseCase, LeerEdicionContenidoUseCase } from './corregir-contenido-informe.usecase';
+
+const SUPERVISOR = { id: '11111111-1111-4111-8111-111111111111', usuario: 'SUP.UNO', rol: 'SUPERVISOR' };
+const ADMIN = { id: '22222222-2222-4222-8222-222222222222', usuario: 'ADM.UNO', rol: 'ADMINISTRADOR' };
+const TECNICO = { id: '33333333-3333-4333-8333-333333333333', usuario: 'TEC.UNO', rol: 'TECNICO_OPERADOR' };
+const INSUMO = '6f1d7a52-3a4b-4c1d-9e2f-0a1b2c3d4e5f';
+const OTRO_INSUMO = '6f1d7a52-3a4b-4c1d-9e2f-0a1b2c3d4e60';
+
+function base(): BaseContenidoInforme {
+  return {
+    snapshot: {
+      insumos: [{ insumoId: INSUMO, nombreHistorico: 'Cipermetrina', lote: 'L-1', vencimiento: '2027-01-31', cantidadUtilizada: 1, unidad: 'L', zonas: 'Almacén', concentracion: '25 %', dosisAplicada: '5 ml/L' }],
+      equipos: [],
+      personal: [{ nombreCompleto: 'María Paredes', cargo: 'Técnica' }],
+    },
+    registro: {
+      origen: 'CAMPO', metodos: ['Aspersión'], condiciones: { temperatura: '22', humedad: null, viento: null },
+      diagnostico: { estadoGeneral: 'Bueno', nivelInfestacion: 'Bajo', hallazgos: [], detalle: null }, acciones: [],
+      areaTratadaM2: null, controlRoedores: null, conformidad: { nombre: null, cargo: null, responsableNoDisponible: true, motivo: null },
+      certificado: { numero: null, vencimiento: null },
+    },
+    observaciones: { observaciones: [], recomendaciones: [] },
+    tecnicos: [],
+  };
+}
+
+const insumo = { insumoId: INSUMO, lote: 'L-2', vencimiento: '2027-06-30', cantidad: 2, concentracion: '25 %', dosis: '5 ml/L', zonas: 'Almacén' };
+
+function montar(estado: 'ENVIADO_A_REVISION' | 'OBSERVADO' | 'APROBADO' | 'ENVIADO' | 'CERRADO' = 'ENVIADO_A_REVISION') {
+  const memoria = new CorreccionContenidoMemory();
+  memoria.documentos.set('doc-1', { id: 'doc-1', tipo: 'INFORME', estado, inspeccionId: 'insp-1' });
+  memoria.bases.set('insp-1', base());
+  memoria.catalogoVigente = {
+    insumos: [{ id: OTRO_INSUMO, nombre: 'Deltametrina', unidad: 'kg', concentracion: '5 %', congelado: { insumoId: OTRO_INSUMO, nombreHistorico: 'Deltametrina' } }],
+    equipos: [],
+    personal: [],
+  };
+  const lectura = new LeerEdicionContenidoUseCase(memoria, memoria);
+  const corregir = new CorregirContenidoInformeUseCase(memoria, memoria, new TransaccionMemory(), lectura);
+  return { memoria, lectura, corregir };
+}
+
+describe('Corregir el contenido del informe antes de aprobarlo', () => {
+  it.each(['edicion', 'corregir'] as const)('restringe %s a Administrador y Supervisor', (metodo) => {
+    const guardia = new RolesGuard(new Reflector());
+    const acceso = (cargo: string) => guardia.canActivate({
+      getHandler: () => CorreccionContenidoController.prototype[metodo],
+      getClass: () => CorreccionContenidoController,
+      switchToHttp: () => ({ getRequest: () => ({ user: { cargo } }) }),
+    } as unknown as ExecutionContext);
+    expect(acceso('ADMINISTRADOR')).toBe(true);
+    expect(acceso('SUPERVISOR')).toBe(true);
+    expect(() => acceso('TECNICO_OPERADOR')).toThrow(ForbiddenException);
+  });
+
+  it('el técnico no corrige aunque llegue al caso de uso (403)', async () => {
+    const { corregir } = montar();
+    await expect(corregir.ejecutar('doc-1', TECNICO, { version: 0, cambios: { areas: 'Cocina' } })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it.each(['APROBADO', 'ENVIADO'] as const)('rechaza corregir un informe %s (409): se modifica reabriéndolo', async (estado) => {
+    const { corregir, memoria } = montar(estado);
+    await expect(corregir.ejecutar('doc-1', ADMIN, { version: 0, cambios: { areas: 'Cocina' } })).rejects.toBeInstanceOf(ConflictException);
+    expect(memoria.eventos).toHaveLength(0);
+  });
+
+  it('rechaza un reporte (409), un documento inexistente o sin inspección (404)', async () => {
+    const { corregir, memoria } = montar();
+    memoria.documentos.set('rep-1', { id: 'rep-1', tipo: 'REPORTE', estado: 'ENVIADO_A_REVISION', inspeccionId: 'insp-1' });
+    memoria.documentos.set('sin-insp', { id: 'sin-insp', tipo: 'INFORME', estado: 'ENVIADO_A_REVISION', inspeccionId: null });
+    const cambios = { version: 0, cambios: { areas: 'Cocina' } };
+    await expect(corregir.ejecutar('rep-1', SUPERVISOR, cambios)).rejects.toBeInstanceOf(ConflictException);
+    await expect(corregir.ejecutar('nada', SUPERVISOR, cambios)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(corregir.ejecutar('sin-insp', SUPERVISOR, cambios)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it.each(['ENVIADO_A_REVISION', 'OBSERVADO', 'CERRADO'] as const)('guarda la corrección en %s y audita cada campo con su valor anterior y nuevo', async (estado) => {
+    const { corregir, memoria } = montar(estado);
+    const edicion = await corregir.ejecutar('doc-1', SUPERVISOR, {
+      version: 0,
+      cambios: { insumos: [insumo], observaciones: ['Humedad elevada'] },
+    });
+    expect(EdicionContenidoInformeSchema.parse(edicion)).toMatchObject({ version: 1, editable: true });
+    expect(edicion.valores.insumos[0]).toMatchObject({ lote: 'L-2', vencimiento: '2027-06-30', cantidad: 2, nombre: 'Cipermetrina' });
+    expect(edicion.valores.observaciones).toEqual(['Humedad elevada']);
+    expect(memoria.eventos).toHaveLength(1);
+    expect(memoria.eventos[0]).toMatchObject({ actor: SUPERVISOR, version: 1, estadoDocumento: estado, autorizadoPor: null });
+    expect(memoria.eventos[0].diferencias).toEqual([
+      { campo: 'observaciones', anterior: [], nuevo: ['Humedad elevada'], original: [] },
+      { campo: 'insumos[0].lote', anterior: 'L-1', nuevo: 'L-2', original: 'L-1' },
+      { campo: 'insumos[0].vencimiento', anterior: '2027-01-31', nuevo: '2027-06-30', original: '2027-01-31' },
+      { campo: 'insumos[0].cantidad', anterior: 1, nuevo: 2, original: 1 },
+    ]);
+    // Lo registrado por el técnico no cambia: la corrección va aparte.
+    expect(await memoria.baseContenido('insp-1')).toEqual(base());
+  });
+
+  it('rechaza un guardado basado en una versión vieja (409) sin pisar al otro', async () => {
+    const { corregir, memoria } = montar();
+    await corregir.ejecutar('doc-1', SUPERVISOR, { version: 0, cambios: { areas: 'Cocina' } });
+    await expect(corregir.ejecutar('doc-1', ADMIN, { version: 0, cambios: { areas: 'Patio' } })).rejects.toBeInstanceOf(ConflictException);
+    expect((await memoria.correcciones('doc-1'))).toEqual({ correcciones: { areas: 'Cocina' }, version: 1 });
+    const segunda = await corregir.ejecutar('doc-1', ADMIN, { version: 1, cambios: { areas: 'Patio' } });
+    expect(segunda.version).toBe(2);
+    expect(memoria.eventos[1].diferencias).toEqual([{ campo: 'areas', anterior: 'Cocina', nuevo: 'Patio', original: null }]);
+  });
+
+  it('sin cambios reales no sube la versión ni audita', async () => {
+    const { corregir, memoria } = montar();
+    const edicion = await corregir.ejecutar('doc-1', SUPERVISOR, { version: 0, cambios: { metodos: ['Aspersión'] } });
+    expect(edicion.version).toBe(0);
+    expect(memoria.eventos).toHaveLength(0);
+  });
+
+  it('rechaza un insumo que no está autorizado para el servicio (400)', async () => {
+    const { corregir } = montar();
+    const ajeno = { ...insumo, insumoId: '00000000-0000-4000-8000-000000000000' };
+    await expect(corregir.ejecutar('doc-1', SUPERVISOR, { version: 0, cambios: { insumos: [ajeno] } })).rejects.toBeInstanceOf(BadRequestException);
+    const autorizado = await corregir.ejecutar('doc-1', SUPERVISOR, { version: 0, cambios: { insumos: [insumo, { ...insumo, insumoId: OTRO_INSUMO }] } });
+    expect(autorizado.valores.insumos[1]).toMatchObject({ nombre: 'Deltametrina', unidad: 'kg' });
+  });
+
+  it('tras la reapertura del Administrador, registra quién autorizó la corrección', async () => {
+    const { corregir, memoria } = montar('OBSERVADO');
+    const reapertura = { usuario: 'ADM.UNO', rol: 'ADMINISTRADOR', fecha: '2026-12-24T14:00:00.000Z', motivo: 'Error en el lote informado' };
+    memoria.reaperturas.set('doc-1', reapertura);
+    const edicion = await corregir.ejecutar('doc-1', SUPERVISOR, { version: 0, cambios: { areas: 'Cocina' } });
+    expect(memoria.eventos[0].autorizadoPor).toEqual(reapertura);
+    expect(edicion.correcciones[0]).toMatchObject({
+      campo: 'areas', anterior: null, nuevo: 'Cocina', actorUsuario: 'SUP.UNO', autorizadoPor: { usuario: 'ADM.UNO', rol: 'ADMINISTRADOR' },
+    });
+  });
+
+  it('la lectura indica si se puede editar y por qué no; las opciones solo si se puede', async () => {
+    const editable = await montar('OBSERVADO').lectura.ejecutar('doc-1');
+    expect(editable).toMatchObject({ editable: true, motivoNoEditable: null, version: 0 });
+    expect(editable.opciones.insumos).toEqual([{ id: OTRO_INSUMO, nombre: 'Deltametrina', unidad: 'kg', concentracion: '5 %' }]);
+    const aprobado = await montar('APROBADO').lectura.ejecutar('doc-1');
+    expect(aprobado).toMatchObject({ editable: false, motivoNoEditable: expect.stringContaining('reabrirlo') });
+    expect(aprobado.opciones).toEqual({ insumos: [], equipos: [], personal: [] });
+    await expect(montar().lectura.ejecutar('nada')).rejects.toBeInstanceOf(NotFoundException);
+  });
+});

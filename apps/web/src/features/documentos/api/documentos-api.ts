@@ -1,5 +1,5 @@
-import type { CertificadoEmitido, CrearReporteRoedores, EstadoDocumento, ReporteRoedoresCreado } from '@gafer/contracts';
-import { ContenidoInformeSchema } from '@gafer/contracts';
+import type { CertificadoEmitido, CorreccionContenidoInforme, CrearReporteRoedores, EstadoDocumento, ReporteRoedoresCreado } from '@gafer/contracts';
+import { ContenidoInformeSchema, EdicionContenidoInformeSchema } from '@gafer/contracts';
 import { apiFetch, apiFetchBlob } from '../../../shared/api/http-client';
 import {
   detalleDeApi,
@@ -30,6 +30,16 @@ export async function obtenerDocumento(id: string): Promise<DocumentoVista> {
 
 export async function obtenerContenidoInforme(id: string) {
   return ContenidoInformeSchema.parse(await apiFetch(`${RUTA}/${id}/contenido`));
+}
+
+/** Valores corregibles, opciones del catálogo e historial de correcciones del informe (Spec §4). */
+export async function obtenerEdicionContenido(id: string) {
+  return EdicionContenidoInformeSchema.parse(await apiFetch(`${RUTA}/${id}/contenido/edicion`));
+}
+
+/** Guarda las secciones corregidas; `version` es la leída (409 si otra persona guardó antes). */
+export async function corregirContenido(id: string, correccion: CorreccionContenidoInforme) {
+  return EdicionContenidoInformeSchema.parse(await apiFetch(`${RUTA}/${id}/contenido`, { metodo: 'PUT', cuerpo: correccion }));
 }
 
 export function descargarEvidenciaInforme(id: string, evidenciaId: string): Promise<Blob> {
