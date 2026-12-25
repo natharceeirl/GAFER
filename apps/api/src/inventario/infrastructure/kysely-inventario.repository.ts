@@ -10,7 +10,7 @@ import {
   NuevoMovimiento,
 } from '../domain/ports/inventario.repository';
 import { claveConsumo, ConsumoPendiente } from '../domain/consumo-inspeccion';
-import { estaBajoUmbral } from '../domain/stock-insumo';
+import { estaBajoUmbral, faltanteDeStock } from '../domain/stock-insumo';
 
 const aNumero = (valor: string | number | null): number | null => (valor === null ? null : Number(valor));
 
@@ -137,6 +137,7 @@ export class KyselyInventarioRepository implements InventarioRepository {
         cantidadDisponible,
         umbralMinimo,
         bajoUmbral: estaBajoUmbral(cantidadDisponible, umbralMinimo),
+        stockInsuficiente: faltanteDeStock(cantidadDisponible) > 0,
         ultimoMovimiento: f.ultimo ? new Date(f.ultimo).toISOString() : null,
       };
     });

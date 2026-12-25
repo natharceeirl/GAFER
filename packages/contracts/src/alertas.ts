@@ -24,7 +24,8 @@ import { FechaSchema } from './comun';
  * - ESTACION_AURA_ROJA: estación en aura ROJO en la última visita registrada de su plano (proyecto ACTIVO), con la
  *   misma regla del Mapa Murino (un nivel por visita). Severidad ALTA.
  * - STOCK_BAJO (GAF-79): insumo con stock en o por debajo de su umbral mínimo (las de GET /inventario/alertas).
- *   Severidad ALTA si ya no queda stock (cero o negativo); MEDIA si todavía queda. Fecha: hoy.
+ *   Severidad ALTA si ya no queda stock (cero o negativo); MEDIA si todavía queda. Fecha: hoy. Un saldo negativo
+ *   (STOCK_INSUFICIENTE en inventario) también cae en esta categoría, siempre ALTA, aunque el insumo no tenga umbral.
  * - CONSUMO_SIN_CONVERSION (GAF-78): consumo de una inspección cuya unidad no se pudo convertir a la del insumo y quedó
  *   sin descontar, pendiente de ajuste. Severidad MEDIA. Fecha: cuándo se registró.
  * - EQUIPO_MANTENIMIENTO (spec §7.5, "alerta de mantenimiento programado"): equipo OPERATIVO cuya fecha de próximo

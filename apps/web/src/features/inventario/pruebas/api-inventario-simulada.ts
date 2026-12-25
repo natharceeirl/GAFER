@@ -16,6 +16,7 @@ export function stockApi(cambios: Partial<StockInsumo> = {}): StockInsumo {
     cantidadDisponible: 4,
     umbralMinimo: 5,
     bajoUmbral: true,
+    stockInsuficiente: false,
     ultimoMovimiento: '2026-12-01T15:00:00.000Z',
     ...cambios,
   };
@@ -37,7 +38,11 @@ export function simularApiInventario(
 ) {
   const estado = { stock: inicial.stock ?? [stockApi(), stockApi({ insumoId: OTRO_INSUMO_ID, nombreComercial: 'Producto Demo B', unidadMedida: 'KG', cantidadDisponible: 20, umbralMinimo: null, bajoUmbral: false })] };
   const r = inicial.respuestas ?? {};
-  const recalcular = (s: StockInsumo): StockInsumo => ({ ...s, bajoUmbral: s.umbralMinimo !== null && s.cantidadDisponible <= s.umbralMinimo });
+  const recalcular = (s: StockInsumo): StockInsumo => ({
+    ...s,
+    bajoUmbral: s.umbralMinimo !== null && s.cantidadDisponible <= s.umbralMinimo,
+    stockInsuficiente: s.cantidadDisponible < 0,
+  });
 
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
     const ruta = new URL(String(url)).pathname.replace(/^\/api/, '');
@@ -48,7 +53,10 @@ export function simularApiInventario(
     if (metodo === 'GET' && ruta === '/inventario/alertas') {
       const items: AlertaInventario[] = [
         ...estado.stock
-          .filter((s) => s.bajoUmbral && s.umbralMinimo !== null)
+          .filter((s) => s.cantidadDisponible < 0)
+          .map((s) => ({ tipo: 'STOCK_INSUFICIENTE' as const, insumoId: s.insumoId, nombreComercial: s.nombreComercial, unidadMedida: s.unidadMedida, cantidadDisponible: s.cantidadDisponible, faltante: -s.cantidadDisponible })),
+        ...estado.stock
+          .filter((s) => s.cantidadDisponible >= 0 && s.bajoUmbral && s.umbralMinimo !== null)
           .map((s) => ({ tipo: 'STOCK_BAJO' as const, insumoId: s.insumoId, nombreComercial: s.nombreComercial, unidadMedida: s.unidadMedida, cantidadDisponible: s.cantidadDisponible, umbralMinimo: s.umbralMinimo as number })),
         ...(inicial.pendientes ?? []),
       ];

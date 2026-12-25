@@ -65,11 +65,23 @@ describe('respuestas de inventario', () => {
           cantidadDisponible: -1.5,
           umbralMinimo: null,
           bajoUmbral: false,
+          stockInsuficiente: true,
           ultimoMovimiento: null,
         },
       ],
     });
     expect(r.items[0].cantidadDisponible).toBe(-1.5);
+    expect(r.items[0].stockInsuficiente).toBe(true);
+  });
+
+  it('el stock insuficiente es una alerta propia con lo que falta registrar', () => {
+    const r = AlertasInventarioResponseSchema.parse({
+      total: 1,
+      items: [
+        { tipo: 'STOCK_INSUFICIENTE', insumoId: INSUMO, nombreComercial: 'Gel Demo', unidadMedida: 'G', cantidadDisponible: -180, faltante: 180 },
+      ],
+    });
+    expect(r.items[0]).toMatchObject({ tipo: 'STOCK_INSUFICIENTE', faltante: 180 });
   });
 
   it('las alertas distinguen stock bajo y consumos sin conversión de unidad', () => {

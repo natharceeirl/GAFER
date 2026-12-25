@@ -119,6 +119,11 @@
   color: var(--gf-rojo);
   font-weight: 700;
 }
+.inv-tabla__faltante {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
 .inv-umbral {
   display: flex;
   flex-wrap: wrap;
