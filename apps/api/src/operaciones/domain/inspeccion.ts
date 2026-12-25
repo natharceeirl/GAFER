@@ -1,5 +1,6 @@
 import type { EstadoInspeccion } from '@gafer/contracts';
 import { fechaHoyLima } from '../../shared/fecha-hoy';
+import type { HorarioServicio } from './registro-servicio';
 
 export type { EstadoInspeccion };
 
@@ -40,8 +41,8 @@ export class Inspeccion {
   private _visitaId: string | null;
   public readonly codigoInspeccion: string;
   public readonly fechaEjecucion: string;
-  public readonly horaInicio: string | null;
-  public readonly horaFin: string | null;
+  private _horaInicio: string | null;
+  private _horaFin: string | null;
   public readonly tecnicosParticipantes: Array<{ id: string; nombre: string }>;
   public readonly clienteRazonSocial?: string;
   public readonly sedeNombre?: string;
@@ -59,8 +60,8 @@ export class Inspeccion {
       this._visitaId = null;
       this.codigoInspeccion = codigoInspeccion || `INSP-${propsOrId.slice(0, 8)}`;
       this.fechaEjecucion = fechaHoyLima();
-      this.horaInicio = null;
-      this.horaFin = null;
+      this._horaInicio = null;
+      this._horaFin = null;
       this.tecnicosParticipantes = [];
       this.snapshotCatalogos = {};
       this.versionSync = 1;
@@ -80,8 +81,8 @@ export class Inspeccion {
       this._visitaId = props.visitaId ?? null;
       this.codigoInspeccion = props.codigoInspeccion.trim();
       this.fechaEjecucion = props.fechaEjecucion;
-      this.horaInicio = props.horaInicio ?? null;
-      this.horaFin = props.horaFin ?? null;
+      this._horaInicio = props.horaInicio ?? null;
+      this._horaFin = props.horaFin ?? null;
       this.tecnicosParticipantes = props.tecnicosParticipantes ?? [];
       this.clienteRazonSocial = props.clienteRazonSocial;
       this.sedeNombre = props.sedeNombre;
@@ -115,6 +116,23 @@ export class Inspeccion {
 
     this.estado = 'CERRADO';
     this.versionSync += 1;
+  }
+
+  get horaInicio(): string | null {
+    return this._horaInicio;
+  }
+
+  get horaFin(): string | null {
+    return this._horaFin;
+  }
+
+  /**
+   * Horas de inicio y término registradas en campo (§4). Con `soloSiVacio` no reemplaza una hora ya guardada; una hora
+   * `null` nunca borra la guardada.
+   */
+  registrarHorario(horario: HorarioServicio, soloSiVacio: boolean): void {
+    if (horario.horaInicio && (!soloSiVacio || !this._horaInicio)) this._horaInicio = horario.horaInicio;
+    if (horario.horaFin && (!soloSiVacio || !this._horaFin)) this._horaFin = horario.horaFin;
   }
 
   get visitaId(): string | null {

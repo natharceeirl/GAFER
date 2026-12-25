@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Inspeccion } from '../domain/inspeccion';
 import { AsignacionVisita, InspeccionRepository } from '../domain/ports/inspeccion.repository';
+import type { HorarioServicio } from '../domain/registro-servicio';
 
 @Injectable()
 export class InspeccionRepositoryMemory implements InspeccionRepository {
@@ -71,6 +72,10 @@ export class InspeccionRepositoryMemory implements InspeccionRepository {
       }
     }
     return res;
+  }
+
+  async registrarHorario(inspeccionId: string, horario: HorarioServicio, opciones: { soloSiVacio: boolean }): Promise<void> {
+    this.store.get(inspeccionId)?.registrarHorario(horario, opciones.soloSiVacio);
   }
 
   async listarTodas(): Promise<Inspeccion[]> {

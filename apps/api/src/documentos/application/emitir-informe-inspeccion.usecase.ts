@@ -6,6 +6,8 @@ import { ContextoTransaccional } from '../domain/ports/numerador-correlativo.por
 import { TRANSACCION, TransaccionPort } from '../domain/ports/transaccion.port';
 import { CrearDocumentoUseCase } from './crear-documento.usecase';
 
+const ESTADOS_QUE_ADMITEN_DATOS_TARDIOS: ReadonlySet<string> = new Set(['CERRADO', 'ENVIADO_A_REVISION']);
+
 /**
  * Informe de una inspección cerrada en campo (GAF-47: "un documento cerrado desde la app aparece en la cola").
  * Crea el INFORME del cliente y proyecto de la inspección, vinculado a ella (así el PDF carga sus fotos y la
@@ -58,6 +60,15 @@ export class EmitirInformeInspeccionUseCase {
       );
     };
     return contexto !== undefined ? trabajo(contexto) : this.transaccion.ejecutar(trabajo);
+  }
+
+  /**
+   * Puerto de Operaciones (INFORME_INSPECCION): un informe cerrado o en revisión todavía refleja lo que llega de campo
+   * (su contenido se lee de la inspección hasta aprobarlo). Aprobado, enviado o anulado, ya no cambia.
+   */
+  async admiteDatosTardios(inspeccionId: string): Promise<boolean> {
+    const documento = await this.repo.buscarPorInspeccion(inspeccionId);
+    return documento !== null && ESTADOS_QUE_ADMITEN_DATOS_TARDIOS.has(documento.getEstado());
   }
 
   /**

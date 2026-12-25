@@ -28,6 +28,9 @@ import {
 import { MAPA_SYNC_PORT, MapaSyncPort, OperacionAceptadaMapa } from '../domain/ports/mapa-sync.port';
 import { EVIDENCIA_REPOSITORY, EvidenciaRepository } from '../domain/ports/evidencia.repository';
 import { evidenciaDesdeOperacion } from '../domain/evidencia';
+import { horarioDesdeRegistro, TIPOS_DATOS_TARDIOS, TIPOS_REGISTRO_SERVICIO } from '../domain/registro-servicio';
+import { INFORME_INSPECCION, InformeInspeccionPort } from '../domain/ports/informe-inspeccion.port';
+import { Inspeccion } from '../domain/inspeccion';
 
 /**
  * Quien sincroniza, según la sesión (JWT). La auditoría y la regla del titular del Mapa Murino usan esta persona,
@@ -94,6 +97,9 @@ export class SincronizarInspeccionUseCase {
     @Optional()
     @Inject(EVIDENCIA_REPOSITORY)
     private readonly evidencias?: EvidenciaRepository,
+    @Optional()
+    @Inject(INFORME_INSPECCION)
+    private readonly informe?: InformeInspeccionPort,
   ) {}
 
   /**
@@ -122,14 +128,34 @@ export class SincronizarInspeccionUseCase {
       throw new NotFoundException(`Inspección ${inspeccionId} no encontrada`);
     }
 
-    // Solo un borrador o una inspección devuelta al técnico (OBSERVADO, GAF-48) admiten trabajo de campo.
-    if (!inspeccion.esEditable()) {
+    // Consultamos operaciones ya registradas en inspecciones_auditoria para verificar idempotencia
+    let auditoriaPrevia: any[] = [];
+    if (this.auditoriaService) {
+      auditoriaPrevia = await this.auditoriaService.listarPorInspeccion(inspeccionId);
+    } else if (this.db) {
+      auditoriaPrevia = await this.db
+        .selectFrom('inspecciones_auditoria')
+        .selectAll()
+        .where('inspeccion_id', '=', inspeccionId)
+        .orderBy('server_received_at', 'asc')
+        .execute();
+    }
+
+    // Solo un borrador o una inspección devuelta al técnico (OBSERVADO, GAF-48) admiten trabajo de campo. La excepción
+    // es una inspección que se cerró sin su registro del servicio (el cierre llegó antes que el formulario) y cuyo
+    // informe aún no se aprueba: recibe los datos que le faltan para no dejar el informe sin conformidad ni horas.
+    const tardia = !inspeccion.esEditable();
+    if (tardia && !(await this.admiteDatosTardios(inspeccion, auditoriaPrevia))) {
       throw new ConflictException(
         'La inspección está cerrada y no acepta más sincronizaciones de campo (Sección 8.2)',
       );
     }
+    // Registros del servicio ya recibidos, por tipo: en una inspección cerrada no se reemplazan.
+    const registrosRecibidos = new Set<string>(
+      auditoriaPrevia.filter((fila) => TIPOS_REGISTRO_SERVICIO.has(fila.accion)).map((fila) => fila.accion as string),
+    );
 
-    if (actor && this.personalRepo) {
+    if (actor && this.personalRepo && !tardia) {
       const persona = await this.personalRepo.buscarPorId(actor.id);
       if (!persona) {
         throw new BadRequestException(`La persona ${actor.id} de la sesión no existe en el personal`);
@@ -147,19 +173,6 @@ export class SincronizarInspeccionUseCase {
     const omitidasIdempotentes: string[] = [];
     const conflictos: ConflictoSync[] = [];
     const serverReceivedAt = new Date().toISOString();
-
-    // Consultamos operaciones ya registradas en inspecciones_auditoria para verificar idempotencia
-    let auditoriaPrevia: any[] = [];
-    if (this.auditoriaService) {
-      auditoriaPrevia = await this.auditoriaService.listarPorInspeccion(inspeccionId);
-    } else if (this.db) {
-      auditoriaPrevia = await this.db
-        .selectFrom('inspecciones_auditoria')
-        .selectAll()
-        .where('inspeccion_id', '=', inspeccionId)
-        .orderBy('server_received_at', 'asc')
-        .execute();
-    }
 
     // TECH-DEBT (Fase 3 - Mapa Murino):
     // Alcance provisorio Fase 1: Reconstrucción de estado previo de estaciones directamente desde 'inspecciones_auditoria'.
@@ -196,6 +209,16 @@ export class SincronizarInspeccionUseCase {
       // 1. Idempotencia
       if (operacionesVistas.has(op.operationId)) {
         omitidasIdempotentes.push(op.operationId);
+        continue;
+      }
+
+      // Inspección cerrada: solo entra lo que completa el informe (el registro que falta y sus fotos o firmas). Lo
+      // demás queda como conflicto resuelto: el teléfono lo conserva sin reenviarlo y nada se reabre.
+      if (tardia && (!TIPOS_DATOS_TARDIOS.has(op.tipo) || registrosRecibidos.has(op.tipo))) {
+        conflictos.push({
+          operationId: op.operationId,
+          motivo: 'La inspección ya está cerrada: este dato no se agregó al informe',
+        });
         continue;
       }
 
@@ -261,6 +284,7 @@ export class SincronizarInspeccionUseCase {
           operacionesVistas.add(op.operationId);
           procesadas.push(op.operationId);
           if (TIPOS_ESTACION.has(op.tipo)) aceptadasMapa.push({ tipo: op.tipo, payload: payloadNuevo, actorId });
+          await this.registrarAceptado(inspeccionId, op, tardia, registrosRecibidos);
         } catch (error: any) {
           // BUG-08: Captura de violación de unicidad por índice único
           if (
@@ -278,6 +302,7 @@ export class SincronizarInspeccionUseCase {
         operacionesVistas.add(op.operationId);
         procesadas.push(op.operationId);
         if (TIPOS_ESTACION.has(op.tipo)) aceptadasMapa.push({ tipo: op.tipo, payload: payloadNuevo, actorId });
+        await this.registrarAceptado(inspeccionId, op, tardia, registrosRecibidos);
       }
     }
 
@@ -288,11 +313,45 @@ export class SincronizarInspeccionUseCase {
       conflictos,
       serverReceivedAt,
     };
-    if (this.mapaSync) {
+    // Una inspección cerrada no recibe estaciones: su mapa no se recalcula.
+    if (this.mapaSync && !tardia) {
       const hayCambios = operaciones.some((op) => TIPOS_ESTACION.has(op.tipo) && procesadas.includes(op.operationId));
       respuesta.mapa = await this.llevarAlMapa(inspeccionId, aceptadasMapa, hayCambios);
     }
     return respuesta;
+  }
+
+  /**
+   * ¿La inspección cerrada admite los datos que le faltan? Solo si se cerró sin ningún registro del servicio (formulario
+   * o acta) y su informe sigue sin aprobar (cerrado o en revisión). Un informe aprobado es inmutable.
+   */
+  private async admiteDatosTardios(inspeccion: Inspeccion, auditoria: any[]): Promise<boolean> {
+    if (inspeccion.getEstado() !== 'CERRADO' || !this.informe?.admiteDatosTardios) return false;
+    const fechaCierre = Date.parse(String(inspeccion.getSnapshot().fechaCierre ?? ''));
+    if (Number.isNaN(fechaCierre)) return false;
+    const cerradaConRegistro = auditoria.some(
+      (fila) => TIPOS_REGISTRO_SERVICIO.has(fila.accion) && new Date(fila.server_received_at).getTime() <= fechaCierre,
+    );
+    if (cerradaConRegistro) return false;
+    return this.informe.admiteDatosTardios(inspeccion.id);
+  }
+
+  /**
+   * Las horas de inicio y término del registro del servicio pasan a la inspección (§4 Identificación). Con la
+   * inspección abierta manda el formulario de campo (el acta DRT solo completa lo vacío); cerrada, solo se completa.
+   */
+  private async registrarAceptado(
+    inspeccionId: string,
+    op: OperacionSync,
+    tardia: boolean,
+    registrosRecibidos: Set<string>,
+  ): Promise<void> {
+    if (!TIPOS_REGISTRO_SERVICIO.has(op.tipo)) return;
+    registrosRecibidos.add(op.tipo);
+    const horario = horarioDesdeRegistro(op.tipo, op.payload);
+    if (!horario || !this.inspeccionRepo.registrarHorario) return;
+    const soloSiVacio = tardia || op.tipo !== 'REGISTRO_SERVICIO_CAMPO';
+    await this.inspeccionRepo.registrarHorario(inspeccionId, horario, { soloSiVacio });
   }
 
   /**

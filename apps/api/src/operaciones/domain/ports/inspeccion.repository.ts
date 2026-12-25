@@ -1,4 +1,5 @@
 import { Inspeccion } from '../inspeccion';
+import type { HorarioServicio } from '../registro-servicio';
 
 export interface InspeccionRepository {
   /** `contexto`: transacción abierta (opaca) en la que guardar, p. ej. la del cierre con su informe. */
@@ -23,6 +24,11 @@ export interface InspeccionRepository {
   /** Suma un técnico a los participantes de una inspección en borrador, sin duplicarlo (operación atómica). */
   agregarParticipante(inspeccionId: string, tecnico: { id: string; nombre: string }): Promise<void>;
   listarTodas?(): Promise<Inspeccion[]>;
+  /**
+   * Guarda las horas de inicio y término registradas en campo (§4). Con `soloSiVacio` no reemplaza una hora ya
+   * guardada (inspección cerrada, o el acta DRT frente al formulario). Una hora `null` nunca borra la guardada.
+   */
+  registrarHorario?(inspeccionId: string, horario: HorarioServicio, opciones: { soloSiVacio: boolean }): Promise<void>;
 }
 
 export interface AsignacionVisita {

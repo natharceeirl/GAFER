@@ -3,6 +3,7 @@ import { Kysely, sql, Transaction } from 'kysely';
 import { GaferDatabase } from '../../../database/types';
 import { Inspeccion, EstadoInspeccion } from '../../domain/inspeccion';
 import { AsignacionVisita, InspeccionRepository } from '../../domain/ports/inspeccion.repository';
+import type { HorarioServicio } from '../../domain/registro-servicio';
 
 /** Lo que el técnico ve en "mis servicios": sus inspecciones cerradas y las devueltas para corregir (GAF-48). */
 const ESTADOS_VISIBLES_TECNICO: EstadoInspeccion[] = ['CERRADO', 'OBSERVADO'];
@@ -23,8 +24,8 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
         .set({
           estado: inspeccion.getEstado(),
           version_sync: inspeccion.getVersionSync(),
-          hora_inicio: inspeccion.horaInicio,
-          hora_fin: inspeccion.horaFin,
+          // Las horas no se tocan al cerrar: las registra la sincronización del formulario (registrarHorario), que
+          // pudo llegar después de leer la inspección para cerrarla.
           tecnicos_participantes: JSON.stringify(inspeccion.tecnicosParticipantes),
           snapshot_catalogos: JSON.stringify(inspeccion.getSnapshot()),
         })
@@ -66,6 +67,20 @@ export class KyselyInspeccionRepository implements InspeccionRepository {
           snapshot_catalogos: JSON.stringify(inspeccion.getSnapshot()),
         }).where('inspecciones.estado', '=', 'BORRADOR'),
       )
+      .execute();
+  }
+
+  async registrarHorario(inspeccionId: string, horario: HorarioServicio, opciones: { soloSiVacio: boolean }): Promise<void> {
+    const valor = (columna: 'hora_inicio' | 'hora_fin', hora: string | null) => {
+      if (hora === null) return sql<string | null>`${sql.ref(columna)}`;
+      return opciones.soloSiVacio
+        ? sql<string | null>`COALESCE(${sql.ref(columna)}, ${hora}::time)`
+        : sql<string | null>`${hora}::time`;
+    };
+    await this.db
+      .updateTable('inspecciones')
+      .set({ hora_inicio: valor('hora_inicio', horario.horaInicio), hora_fin: valor('hora_fin', horario.horaFin) })
+      .where('id', '=', inspeccionId)
       .execute();
   }
 

@@ -347,4 +347,52 @@ describe('SincronizarInspeccionUseCase (GAP-02)', () => {
       expect(inspeccion.tecnicosParticipantes).toHaveLength(0);
     });
   });
+
+  describe('horas del servicio y datos que llegan después del cierre', () => {
+    const registro = (tipo: string, payload: object, n = 2): OperacionSync => ({
+      ...dummyOp, operationId: `22222222-2222-4222-8222-00000000000${n}`, tipo: tipo as OperacionSync['tipo'], payload: payload as Record<string, unknown>,
+    });
+    const campo = registro('REGISTRO_SERVICIO_CAMPO', { horaInicio: '09:55', horaFin: '10:29', firmanteNombre: 'Ana' });
+
+    const conInforme = (admite: boolean) => new SincronizarInspeccionUseCase(
+      mockInspeccionRepo, mockPersonalRepo, mockAuditoriaService, mockDb, undefined, undefined,
+      { emitirParaInspeccionCerrada: jest.fn(), admiteDatosTardios: jest.fn().mockResolvedValue(admite) },
+    );
+    const cerradaSinRegistro = () => {
+      const inspeccion = new Inspeccion('insp-1', 'srv-1');
+      inspeccion.cerrar({ fechaCierre: '2026-12-20T15:30:00.000Z' });
+      return inspeccion;
+    };
+
+    beforeEach(() => {
+      mockInspeccionRepo.registrarHorario = jest.fn().mockResolvedValue(undefined);
+    });
+
+    it('el formulario de campo fija las horas de la inspección abierta; el acta DRT solo completa lo vacío', async () => {
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(new Inspeccion('insp-1', 'srv-1'));
+      await useCase.ejecutar('insp-1', [campo, registro('REGISTRO_SERVICIO_DRT', { horaInicio: '08:00', horaTermino: '09:00' }, 3)]);
+      expect(mockInspeccionRepo.registrarHorario.mock.calls).toEqual([
+        ['insp-1', { horaInicio: '09:55', horaFin: '10:29' }, { soloSiVacio: false }],
+        ['insp-1', { horaInicio: '08:00', horaFin: '09:00' }, { soloSiVacio: true }],
+      ]);
+    });
+
+    it('cerrada sin su formulario y con el informe en revisión: lo acepta y solo completa las horas', async () => {
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(cerradaSinRegistro());
+      const res = await conInforme(true).ejecutar('insp-1', [campo, dummyOp]);
+      expect(res.procesadas).toEqual([campo.operationId]);
+      expect(res.conflictos.map((c) => c.operationId)).toEqual([dummyOp.operationId]);
+      expect(mockInspeccionRepo.registrarHorario).toHaveBeenCalledWith('insp-1', { horaInicio: '09:55', horaFin: '10:29' }, { soloSiVacio: true });
+    });
+
+    it('cerrada con su formulario, o con el informe aprobado: 409 como siempre', async () => {
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(cerradaSinRegistro());
+      await expect(conInforme(false).ejecutar('insp-1', [campo])).rejects.toThrow('no acepta más sincronizaciones');
+      mockAuditoriaService.listarPorInspeccion.mockResolvedValue([
+        { accion: 'REGISTRO_SERVICIO_CAMPO', payload_nuevo: {}, server_received_at: new Date('2026-12-20T15:00:00.000Z') },
+      ]);
+      await expect(conInforme(true).ejecutar('insp-1', [campo])).rejects.toThrow('no acepta más sincronizaciones');
+      expect(mockInspeccionRepo.registrarHorario).not.toHaveBeenCalled();
+    });
+  });
 });
