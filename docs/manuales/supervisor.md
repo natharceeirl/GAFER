@@ -97,6 +97,8 @@ Para consultar los documentos:
 
 Para volver a la lista desde un documento, pulsar **← Bandeja de documentos**.
 
+Los documentos **En revisión** y **Observado** aún no tienen número: en la lista y en el detalle se muestran como **Sin número (se asigna al aprobar)**. El número correlativo se asigna al aprobar (ver 4.3). Para encontrarlos con el buscador, escribir el cliente, la sede o «sin número».
+
 El detalle muestra:
 
 - **Datos del documento**: Cliente, Sede, Tipo y Fecha.
@@ -115,7 +117,7 @@ Para aprobar un documento:
 4. Opcionalmente, escribir una nota en **Motivo (opcional)**; queda en el historial.
 5. Pulsar **Confirmar aprobación**. Aparece el aviso **Documento aprobado.**
 
-Al aprobar, el sistema empieza a generar el PDF automáticamente.
+Al aprobar, el sistema asigna el número correlativo del cliente para ese tipo de documento (por ejemplo, `INFORME-KAPPA-014-2026`) y empieza a generar el PDF automáticamente con ese número. Los informes y los reportes de cada cliente tienen su propia numeración, en el orden en que se aprueban. Una aprobación que no se completa (por ejemplo, por fotos o firmas pendientes) no consume número.
 
 **Bloqueo por fotos o firmas pendientes.** Si alguna foto o firma aún no llega al servidor, el botón **Aprobar documento** aparece desactivado con la nota **Se podrá aprobar cuando lleguen todas las fotos y firmas.** La app del técnico sube las evidencias cuando tiene conexión. Hay que esperar y volver a abrir el documento más tarde. Este bloqueo existe porque el PDF aprobado no se puede modificar después.
 
@@ -267,7 +269,7 @@ Cada cambio se guarda al soltar la estación o al hacer clic en la imagen.
 
 1. Elegir el **Cliente** y la **Sede**.
 2. Pulsar **Generar reporte de roedores**.
-3. Aparece el aviso **Reporte <código> (visita del <fecha>) creado y enviado a revisión. Su PDF se genera al aprobarlo.**
+3. Aparece el aviso **Reporte de la visita del <fecha> creado y enviado a revisión. Recibirá su número y su PDF al aprobarlo.**
 
 El reporte toma la última visita registrada de la sede y queda **En revisión** en **Documentos**, donde se aprueba como cualquier otro documento (ver la sección 4.3).
 
