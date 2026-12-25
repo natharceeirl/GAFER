@@ -23,6 +23,7 @@ import { VersionesPdfSeccion } from '../components/VersionesPdfSeccion';
 import { EvidenciasSeccion } from '../components/EvidenciasSeccion';
 import { PdfDocumentoSeccion } from '../components/PdfDocumentoSeccion';
 import { ContenidoInformeSeccion } from '../components/ContenidoInformeSeccion';
+import { CorreccionesContenidoSeccion } from '../components/CorreccionesContenidoSeccion';
 import { SolicitudCorreccionAviso } from '../../estadisticas/components/SolicitudCorreccionAviso';
 import { CertificadoSeccion, EmitirCertificadoAccion } from '../components/CertificadoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
@@ -498,6 +499,8 @@ export function DocumentoDetailPage({
                 ))}
               </ol>
             </section>
+
+            <CorreccionesContenidoSeccion id={id} habilitada={revisa && esInforme && inspeccionId !== null} momento={momento} />
 
             <EvidenciasSeccion evidencias={evidencias} momento={momento} />
 

@@ -1,7 +1,9 @@
-import { Children, type ReactNode } from 'react';
+import { Children, useState, type ReactNode } from 'react';
 import { NOMBRES_TIPO_SERVICIO, TipoServicioSchema, type ContenidoInforme } from '@gafer/contracts';
 import { fechaCorta } from '../../../shared/lib/fecha';
-import { useContenidoInforme } from '../api/use-documentos';
+import { Button } from '../../../shared/ui/atoms/Button';
+import { useContenidoInforme, useEdicionContenido } from '../api/use-documentos';
+import { EdicionContenidoFormulario } from './EdicionContenidoFormulario';
 import { CargandoDocumentos, ErrorLecturaDocumentos } from './EstadoConsultaDocumentos';
 import { ImagenInformeMiniatura } from './ImagenInformeMiniatura';
 import './contenido-informe.css';
@@ -173,16 +175,45 @@ function informe(d: ContenidoInforme, id: string, hoy: string, momento: Momento)
   return bloques.length ? bloques : <p className="documento-meta">No hay datos de campo registrados.</p>;
 }
 
+const AVISO_GUARDADO = 'Correcciones guardadas. El PDF las incluirá al aprobar el informe.';
+
+/**
+ * Lo registrado en campo, como lo imprimirá el PDF. Antes de aprobar, el Administrador o el Supervisor puede corregirlo
+ * (Spec §4): el API indica si el estado del informe lo permite.
+ */
 export function ContenidoInformeSeccion({ id, hoy, momento }: { id: string; hoy: string; momento: Momento }) {
   const consulta = useContenidoInforme(id);
+  const edicion = useEdicionContenido(id);
+  const [editando, setEditando] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const datosEdicion = edicion.data?.editable ? edicion.data : null;
   return (
     <section className="documento-seccion contenido-informe" aria-labelledby="contenido-informe-titulo">
-      <h2 id="contenido-informe-titulo">Contenido del informe</h2>
-      {consulta.isPending ? <CargandoDocumentos mensaje="Cargando contenido del informe…" /> : null}
-      {consulta.isError ? (
-        <ErrorLecturaDocumentos error={consulta.error} recurso="el contenido del informe" onReintentar={() => void consulta.refetch()} />
-      ) : null}
-      {consulta.data ? informe(consulta.data, id, hoy, momento) : null}
+      <div className="contenido-informe__cabecera">
+        <h2 id="contenido-informe-titulo">Contenido del informe</h2>
+        {datosEdicion && !editando ? (
+          <Button type="button" variant="secondary" onClick={() => { setAviso(null); setEditando(true); }}>
+            Editar contenido
+          </Button>
+        ) : null}
+      </div>
+      {aviso ? <p className="documento-aviso" role="status">{aviso}</p> : null}
+      {editando && datosEdicion ? (
+        <EdicionContenidoFormulario
+          documentoId={id}
+          edicion={datosEdicion}
+          onCancelar={() => setEditando(false)}
+          onGuardado={() => { setEditando(false); setAviso(AVISO_GUARDADO); }}
+        />
+      ) : (
+        <>
+          {consulta.isPending ? <CargandoDocumentos mensaje="Cargando contenido del informe…" /> : null}
+          {consulta.isError ? (
+            <ErrorLecturaDocumentos error={consulta.error} recurso="el contenido del informe" onReintentar={() => void consulta.refetch()} />
+          ) : null}
+          {consulta.data ? informe(consulta.data, id, hoy, momento) : null}
+        </>
+      )}
     </section>
   );
 }

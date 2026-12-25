@@ -1,0 +1,162 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ContenidoInforme, EdicionContenidoInforme } from '@gafer/contracts';
+import { useSesion } from '../../../shared/api/sesion';
+import { detalleApi, ID_DOC, json } from '../pruebas/api-documentos-simulada';
+import { DocumentoDetailPage } from './DocumentoDetailPage';
+
+const INSUMO = '6f1d7a52-3a4b-4c1d-9e2f-0a1b2c3d4e5f';
+const inspeccionId = 'a1111111-1111-4111-8111-111111111111';
+
+const contenido: ContenidoInforme = {
+  servicio: { tipo: 'DSS', fecha: '2026-12-18', horaInicio: null, horaFin: null, areas: 'Almacén', areaTotalM2: null, areaTratadaM2: null, areaSegunContrato: false },
+  personal: [{ nombre: 'María Paredes', cargo: 'Técnica' }],
+  insumos: [{ nombre: 'Cipermetrina', principioActivo: null, registroDigesa: null, concentracion: '25 %', dosis: null, lote: 'L-1', vencimiento: '2027-01-31', cantidad: 1.5, unidad: 'L', zonas: 'Almacén' }],
+  equipos: [],
+  metodos: ['Aspersión'],
+  detalleServicio: null,
+  diagnostico: { estadoGeneral: 'Bueno', nivelInfestacion: 'Bajo', hallazgos: [], detalle: null },
+  accionesCorrectivas: [],
+  observaciones: [],
+  recomendaciones: [],
+  condicionesAmbientales: { temperatura: '22', humedad: null, viento: null },
+  conformidad: { contacto: null, cargo: null, responsableNoDisponible: null, motivo: null, observacionesCliente: null },
+  drt: null,
+  imagenes: [],
+};
+
+function edicion(parcial: Partial<EdicionContenidoInforme> = {}): EdicionContenidoInforme {
+  return {
+    version: 3,
+    editable: true,
+    motivoNoEditable: null,
+    valores: {
+      areas: 'Almacén',
+      metodos: ['Aspersión'],
+      condicionesAmbientales: { temperatura: '22', humedad: null, viento: null },
+      diagnostico: { estadoGeneral: 'Bueno', nivelInfestacion: 'Bajo', hallazgos: [], detalle: null },
+      accionesCorrectivas: [],
+      observaciones: [],
+      recomendaciones: [],
+      insumos: [{ insumoId: INSUMO, nombre: 'Cipermetrina', lote: 'L-1', vencimiento: '2027-01-31', cantidad: 1.5, unidad: 'L', concentracion: '25 %', dosis: null, zonas: 'Almacén' }],
+      equipos: [],
+      personal: [{ personalId: null, nombre: 'María Paredes', cargo: 'Técnica' }],
+    },
+    opciones: { insumos: [], equipos: [], personal: [] },
+    correcciones: [],
+    ...parcial,
+  };
+}
+
+const fetchMock = vi.fn();
+
+function simular(datos: EdicionContenidoInforme, guardar: (cuerpo: unknown) => Response = () => json(200, datos)) {
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    const ruta = new URL(url).pathname;
+    if (ruta.endsWith('/alertas')) return json(200, { hoy: '2026-12-18', anticipacionCertificadoPorDefecto: 30, alertas: [] });
+    if (ruta.endsWith('/contenido/edicion')) return json(200, datos);
+    if (ruta.endsWith('/contenido') && init?.method === 'PUT') return guardar(JSON.parse(String(init.body)));
+    if (ruta.endsWith('/contenido')) return json(200, contenido);
+    return json(200, detalleApi({ inspeccionId, estado: datos.editable ? 'ENVIADO_A_REVISION' : 'APROBADO' }));
+  });
+}
+
+function montar() {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <DocumentoDetailPage id={ID_DOC} rol="SUPERVISOR" onVolver={() => undefined} />
+    </QueryClientProvider>,
+  );
+}
+
+const llamadasPut = () => fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'PUT');
+
+describe('Corrección del contenido del informe', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    useSesion.setState({ token: 'jwt', usuario: null });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('guarda solo lo corregido con la versión leída y vuelve a la vista de lectura', async () => {
+    const corregida = edicion({ version: 4 });
+    simular(edicion(), () => json(200, corregida));
+    montar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar contenido' }));
+    const formulario = screen.getByRole('form', { name: 'Corregir contenido del informe' });
+    fireEvent.change(within(formulario).getByLabelText('Lote'), { target: { value: 'L-2' } });
+    fireEvent.change(within(formulario).getByLabelText('Observaciones'), { target: { value: 'Humedad elevada' } });
+    fireEvent.click(within(formulario).getByRole('button', { name: 'Guardar correcciones' }));
+
+    await waitFor(() => expect(llamadasPut()).toHaveLength(1));
+    expect(JSON.parse(String((llamadasPut()[0][1] as RequestInit).body))).toEqual({
+      version: 3,
+      cambios: {
+        observaciones: ['Humedad elevada'],
+        insumos: [{ insumoId: INSUMO, lote: 'L-2', vencimiento: '2027-01-31', cantidad: 1.5, concentracion: '25 %', dosis: null, zonas: 'Almacén' }],
+      },
+    });
+    expect(await screen.findByText('Correcciones guardadas. El PDF las incluirá al aprobar el informe.')).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Corregir contenido del informe' })).not.toBeInTheDocument();
+  });
+
+  it('valida antes de enviar con las reglas del formulario de campo', async () => {
+    simular(edicion());
+    montar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar contenido' }));
+    const formulario = screen.getByRole('form', { name: 'Corregir contenido del informe' });
+    fireEvent.change(within(formulario).getByLabelText('Temperatura (°C)'), { target: { value: '75' } });
+    fireEvent.change(within(formulario).getByLabelText('Cantidad (L)'), { target: { value: '0' } });
+    fireEvent.click(within(formulario).getByRole('button', { name: 'Guardar correcciones' }));
+    expect(await within(formulario).findByText('La temperatura debe estar entre -20 y 60 °C')).toBeInTheDocument();
+    expect(within(formulario).getByText('Ingrese una cantidad mayor a 0')).toBeInTheDocument();
+    expect(llamadasPut()).toHaveLength(0);
+  });
+
+  it('si otra persona guardó antes, lo explica y conserva lo escrito', async () => {
+    const mensaje = 'Otra persona guardó cambios en el contenido mientras usted editaba. Recargue el informe y vuelva a aplicar sus correcciones.';
+    simular(edicion(), () => json(409, { statusCode: 409, message: mensaje }));
+    montar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar contenido' }));
+    const formulario = screen.getByRole('form', { name: 'Corregir contenido del informe' });
+    fireEvent.change(within(formulario).getByLabelText('Áreas atendidas'), { target: { value: 'Cocina' } });
+    fireEvent.click(within(formulario).getByRole('button', { name: 'Guardar correcciones' }));
+    expect(await within(formulario).findByRole('alert')).toHaveTextContent(mensaje);
+    expect(within(formulario).getByLabelText('Áreas atendidas')).toHaveValue('Cocina');
+  });
+
+  it('cancelar descarta lo escrito sin guardar', async () => {
+    simular(edicion());
+    montar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar contenido' }));
+    fireEvent.change(screen.getByLabelText('Áreas atendidas'), { target: { value: 'Cocina' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('form', { name: 'Corregir contenido del informe' })).not.toBeInTheDocument();
+    expect(llamadasPut()).toHaveLength(0);
+  });
+
+  it('sin permiso de edición no ofrece editar y muestra quién corrigió qué', async () => {
+    simular(edicion({
+      editable: false,
+      motivoNoEditable: 'El informe está aprobado: para modificarlo, el Administrador debe reabrirlo',
+      correcciones: [{
+        campo: 'insumos[0].lote', anterior: 'L-1', nuevo: 'L-2', actorUsuario: 'SUP.UNO', actorRol: 'SUPERVISOR',
+        fecha: '2026-12-18T15:00:00.000Z', autorizadoPor: { usuario: 'ADM.UNO', rol: 'ADMINISTRADOR' },
+      }],
+    }));
+    montar();
+    const seccion = (await screen.findByRole('heading', { name: 'Correcciones del contenido' })).closest('section') as HTMLElement;
+    expect(within(seccion).getByText('Insumo 1: lote')).toBeInTheDocument();
+    expect(within(seccion).getByText('L-1 → L-2')).toBeInTheDocument();
+    expect(within(seccion).getByText(/SUP\.UNO · SUPERVISOR/)).toBeInTheDocument();
+    expect(within(seccion).getByText('Autorizado por ADM.UNO (ADMINISTRADOR)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar contenido' })).not.toBeInTheDocument();
+  });
+});

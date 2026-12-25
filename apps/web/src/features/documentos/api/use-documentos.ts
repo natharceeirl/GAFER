@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { estadisticasKeys } from '../../estadisticas/api/use-estadisticas';
-import type { CrearReporteRoedores, EstadoDocumento } from '@gafer/contracts';
+import type { CorreccionContenidoInforme, CrearReporteRoedores, EstadoDocumento } from '@gafer/contracts';
 import {
+  corregirContenido,
   crearReporteRoedores,
   descargarEvidenciaInforme,
   descargarPdf,
@@ -9,6 +10,7 @@ import {
   emitirCertificado,
   listarDocumentos,
   obtenerContenidoInforme,
+  obtenerEdicionContenido,
   obtenerDocumento,
   reabrirDocumento,
   solicitarPdf,
@@ -21,6 +23,7 @@ export const documentosKeys = {
   lista: (filtros: FiltrosDocumentos) => ['documentos', 'lista', filtros] as const,
   detalle: (id: string) => ['documentos', 'detalle', id] as const,
   contenido: (id: string) => [...documentosKeys.detalle(id), 'contenido'] as const,
+  edicion: (id: string) => [...documentosKeys.detalle(id), 'edicion'] as const,
 };
 
 /** Documentos del API, del más reciente al más antiguo. */
@@ -52,6 +55,29 @@ export function useContenidoInforme(id: string) {
     queryFn: () => obtenerContenidoInforme(id),
     retry: false,
     gcTime: 0,
+  });
+}
+
+/** Datos para corregir el contenido y el historial de correcciones; `habilitada` evita pedirlo sin permiso. */
+export function useEdicionContenido(id: string, habilitada = true) {
+  return useQuery({
+    queryKey: documentosKeys.edicion(id),
+    queryFn: () => obtenerEdicionContenido(id),
+    enabled: habilitada,
+    retry: false,
+    gcTime: 0,
+  });
+}
+
+/** Guarda la corrección: el contenido del informe y el historial se vuelven a leer. */
+export function useCorregirContenido(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (correccion: CorreccionContenidoInforme) => corregirContenido(id, correccion),
+    onSuccess: (edicion) => {
+      queryClient.setQueryData(documentosKeys.edicion(id), edicion);
+      return queryClient.invalidateQueries({ queryKey: documentosKeys.contenido(id) });
+    },
   });
 }
 
