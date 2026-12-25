@@ -67,6 +67,8 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
   const [filtroDocumentos, setFiltroDocumentos] = useState<EstadoDocumento | undefined>(undefined);
   /** GAF-69: una alerta del panel abre el expediente de su cliente. */
   const [clienteAbierto, setClienteAbierto] = useState<string | null>(null);
+  /** Spec §7.5: la alerta de mantenimiento de equipo abre Mantenimiento en la sección de equipos. */
+  const [seccionMantenimiento, setSeccionMantenimiento] = useState<'equipos' | undefined>(undefined);
   const barra = useBarraLateral(sesion.usuario);
 
   const pantallasVisibles = PANTALLAS.filter((p) => sesion.rol === 'ADMINISTRADOR' || !SOLO_ADMINISTRADOR.includes(p.id));
@@ -106,6 +108,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
                     setDocumentoAbierto(null);
                     setFiltroDocumentos(undefined);
                     setClienteAbierto(null);
+                    setSeccionMantenimiento(undefined);
                   }}
                 >
                   {item.etiqueta}
@@ -142,6 +145,14 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
               setPantalla('MAPA_MURINO');
             }}
             onAbrirInventario={() => setPantalla('INVENTARIO')}
+            onAbrirEquipos={
+              sesion.rol === 'ADMINISTRADOR'
+                ? () => {
+                    setSeccionMantenimiento('equipos');
+                    setPantalla('MANTENIMIENTO');
+                  }
+                : undefined
+            }
             onVerDocumentosPendientes={() => {
               setFiltroDocumentos('ENVIADO_A_REVISION');
               setDocumentoAbierto(null);
@@ -175,7 +186,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
           )
         ) : null}
         {pantalla === 'MAPA_MURINO' ? <MapaMurinoPage seleccion={mapaSeleccion} onSeleccionar={setMapaSeleccion} rol={sesion.rol} /> : null}
-        {pantalla === 'MANTENIMIENTO' ? <MantenimientoPage rol={sesion.rol} /> : null}
+        {pantalla === 'MANTENIMIENTO' ? <MantenimientoPage rol={sesion.rol} seccionInicial={seccionMantenimiento} /> : null}
         {pantalla === 'INVENTARIO' ? <InventarioPage rol={sesion.rol} /> : null}
         {pantalla === 'AUDITORIA' && sesion.rol === 'ADMINISTRADOR' ? <AuditoriaPage /> : null}
       </div>

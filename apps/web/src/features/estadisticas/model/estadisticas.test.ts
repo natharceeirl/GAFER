@@ -67,6 +67,7 @@ describe('agruparAlertas (GAF-69)', () => {
       ['ESTACION_AURA_ROJA', 'Estaciones en aura roja', 'rojo', ['e1']],
       ['CERTIFICADO_POR_VENCER', 'Certificados vencidos o por vencer', 'amarillo', ['v1']],
       ['STOCK_BAJO', 'Insumos con stock bajo', 'amarillo', ['s1']],
+      ['EQUIPO_MANTENIMIENTO', 'Equipos con mantenimiento programado', 'amarillo', []],
       ['DOCUMENTO_PENDIENTE', 'Documentos en revisión +48 h', 'amarillo', []],
       ['CORRECCION_SOLICITADA', 'Correcciones pedidas por técnicos', 'amarillo', []],
       ['CONSUMO_SIN_CONVERSION', 'Consumos sin descontar', 'ink', []],
@@ -124,6 +125,16 @@ describe('enlaceDeAlerta (GAF-69)', () => {
         alerta({ categoria: 'STOCK_BAJO', entidad: { tipo: 'INSUMO', insumoId: PROYECTO, nombreComercial: 'Producto Demo', inspeccionId: null } }),
       ),
     ).toEqual({ tipo: 'inventario' });
+    expect(
+      enlaceDeAlerta(
+        alerta({ categoria: 'EQUIPO_MANTENIMIENTO', entidad: { tipo: 'EQUIPO', equipoId: PROYECTO, codigoInterno: 'EQ-1', nombre: 'Aspersora' } }),
+      ),
+    ).toEqual({ tipo: 'equipos' });
+  });
+
+  it('spec §7.5: un mantenimiento de equipo vencido marca la tarjeta en rojo', () => {
+    const grupos = agruparAlertas([alerta({ categoria: 'EQUIPO_MANTENIMIENTO', severidad: 'ALTA' })]);
+    expect(grupos.find((g) => g.categoria === 'EQUIPO_MANTENIMIENTO')?.tono).toBe('rojo');
   });
 });
 

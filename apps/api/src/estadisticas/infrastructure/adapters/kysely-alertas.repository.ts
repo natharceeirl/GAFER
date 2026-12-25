@@ -4,7 +4,7 @@ import { REGLAS_ALERTAS } from '@gafer/contracts';
 import { Kysely, sql } from 'kysely';
 import { GaferDatabase } from '../../../database/types';
 import type { AlertasRepository } from '../../domain/ports/alertas.repository';
-import type { CertificadoServicio, ClienteUltimoServicio, DocumentoEnRevision, PlanoConHistorial, SolicitudCorreccionInforme } from '../../domain/alertas';
+import type { CertificadoServicio, ClienteUltimoServicio, DocumentoEnRevision, EquipoMantenimiento, PlanoConHistorial, SolicitudCorreccionInforme } from '../../domain/alertas';
 
 /** Inspección cerrada en campo (GAF-71): cuenta como servicio ejecutado. */
 const ESTADOS_EJECUTADA = sql`('CERRADO', 'ENVIADO_A_REVISION', 'APROBADO')`;
@@ -181,6 +181,19 @@ export class KyselyAlertasRepository implements AlertasRepository {
     `.execute(this.db);
 
     return rows.map((f) => ({ clienteId: f.id, codigoCorto: f.codigo_corto, ultimoServicio: f.ultimo, alta: f.alta }));
+  }
+
+  /** Spec §7.5: solo equipos OPERATIVO; en mantenimiento o fuera de servicio no alertan. */
+  async equiposConMantenimiento(): Promise<EquipoMantenimiento[]> {
+    const filas = await this.db
+      .selectFrom('equipos')
+      .select(['id', 'codigo_interno', 'nombre', sql<string>`to_char(proximo_mantenimiento, 'YYYY-MM-DD')`.as('proximo')])
+      .where('estado_operativo', '=', 'OPERATIVO')
+      .where('proximo_mantenimiento', 'is not', null)
+      .orderBy('proximo_mantenimiento')
+      .orderBy('codigo_interno')
+      .execute();
+    return filas.map((f) => ({ equipoId: f.id, codigoInterno: f.codigo_interno, nombre: f.nombre, proximoMantenimiento: f.proximo }));
   }
 
   /**

@@ -12,6 +12,7 @@ function repo(parcial: Partial<{ [K in keyof AlertasRepository]: Awaited<ReturnT
     solicitudesCorreccion: jest.fn().mockResolvedValue(parcial.solicitudesCorreccion ?? []),
     ultimosServicios: jest.fn().mockResolvedValue(parcial.ultimosServicios ?? []),
     planosConHistorial: jest.fn().mockResolvedValue(parcial.planosConHistorial ?? []),
+    equiposConMantenimiento: jest.fn().mockResolvedValue(parcial.equiposConMantenimiento ?? []),
   };
   return fake;
 }
@@ -51,6 +52,18 @@ describe('ObtenerAlertasUseCase (GAF-74)', () => {
       'CERTIFICADO_POR_VENCER:s-cerca',
       `CLIENTE_SIN_SERVICIO:${CLIENTE}`,
     ]);
+  });
+
+  it('spec §7.5: suma el mantenimiento programado de equipos con la anticipación del sistema', async () => {
+    const r = repo({
+      parametrosSistema: { diasAnticipacionAlertaCertificado: 10 },
+      equiposConMantenimiento: [
+        { equipoId: 'eq-cerca', codigoInterno: 'EQ-1', nombre: 'Aspersora', proximoMantenimiento: '2026-12-10' },
+        { equipoId: 'eq-lejos', codigoInterno: 'EQ-2', nombre: 'Nebulizadora', proximoMantenimiento: '2026-12-20' },
+      ],
+    });
+    const { alertas } = await new ObtenerAlertasUseCase(r).ejecutar(AHORA);
+    expect(alertas.map((a) => a.id)).toEqual(['EQUIPO_MANTENIMIENTO:eq-cerca']);
   });
 
   it('suma las alertas de inventario (stock bajo) leídas del módulo de Inventario', async () => {

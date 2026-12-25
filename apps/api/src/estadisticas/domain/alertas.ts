@@ -65,6 +65,15 @@ export interface PlanoConHistorial {
   visitas: VisitaMapa[];
 }
 
+/** Equipo OPERATIVO con fecha de próximo mantenimiento (spec §7.5). */
+export interface EquipoMantenimiento {
+  equipoId: string;
+  codigoInterno: string;
+  nombre: string;
+  /** AAAA-MM-DD. */
+  proximoMantenimiento: string;
+}
+
 const DIA_MS = 86_400_000;
 const HORA_MS = 3_600_000;
 const LARGO_MAXIMO_MOTIVO = 200;
@@ -205,6 +214,25 @@ export function alertasDeAuraRoja(planos: readonly PlanoConHistorial[]): Alerta[
         mensaje: `${p.codigoCorto}: la estación ${e.estacion.numero} del plano ${p.planoNombre} (${p.proyectoNombre}) está en aura roja`,
         fecha: ultima.fecha,
       }));
+  });
+}
+
+/** Spec §7.5: alerta de mantenimiento programado; ALTA si ya venció, MEDIA dentro de la anticipación. */
+export function alertasDeMantenimientoEquipos(equipos: readonly EquipoMantenimiento[], hoy: string, anticipacion: number): Alerta[] {
+  return equipos.flatMap((e) => {
+    const dias = diasEntre(hoy, e.proximoMantenimiento);
+    if (dias > anticipacion) return [];
+    const cuando = dias < 0 ? `venció hace ${plural(-dias, 'día', 'días')}` : dias === 0 ? 'vence hoy' : `vence en ${plural(dias, 'día', 'días')}`;
+    return [
+      {
+        id: `EQUIPO_MANTENIMIENTO:${e.equipoId}`,
+        categoria: 'EQUIPO_MANTENIMIENTO' as const,
+        severidad: dias < 0 ? ('ALTA' as const) : ('MEDIA' as const),
+        entidad: { tipo: 'EQUIPO' as const, equipoId: e.equipoId, codigoInterno: e.codigoInterno, nombre: e.nombre },
+        mensaje: `${e.codigoInterno} (${e.nombre}): el mantenimiento programado ${cuando}`,
+        fecha: e.proximoMantenimiento,
+      },
+    ];
   });
 }
 

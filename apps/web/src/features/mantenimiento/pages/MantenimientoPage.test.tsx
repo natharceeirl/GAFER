@@ -8,11 +8,11 @@ import { catalogoApi, configuracionApi, crearEstadoApi, equipoApi, insumoApi, ll
 
 const fetchMock = vi.fn();
 
-function montar(rol: Rol, estado: EstadoApi = crearEstadoApi()) {
+function montar(rol: Rol, estado: EstadoApi = crearEstadoApi(), seccionInicial?: 'equipos') {
   simularApiMantenimiento(fetchMock, estado);
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-      <MantenimientoPage rol={rol} />
+      <MantenimientoPage rol={rol} seccionInicial={seccionInicial} />
     </QueryClientProvider>,
   );
 }
@@ -56,6 +56,12 @@ describe('MantenimientoPage', () => {
       const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
       expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Insumos', 'Equipos', 'Personal', 'Configuración', 'Datos de la empresa', 'Catálogos de texto']);
       expect(await screen.findByText('Insumo 1')).toBeInTheDocument();
+    });
+
+    it('puede abrir directo en equipos (desde la alerta de mantenimiento programado del panel)', async () => {
+      montar('ADMINISTRADOR', crearEstadoApi({ equipos: [equipoApi(1)] }), 'equipos');
+      const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
+      expect(within(nav).getByRole('button', { name: 'Equipos' })).toHaveClass('mant-rail__item--activo');
     });
 
     it('el Supervisor ve solo catálogos de texto y configuración, abre en catálogos y no consulta insumos, equipos ni personal', async () => {

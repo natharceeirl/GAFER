@@ -51,6 +51,8 @@ interface DashboardPageProps {
   onAbrirMapa: (clienteId: string, proyectoId: string) => void;
   /** Abre el Inventario (alertas de stock bajo y de consumos sin descontar, GAF-79). */
   onAbrirInventario?: () => void;
+  /** Spec §7.5: alerta de mantenimiento de equipo → catálogo de equipos (solo Administrador). */
+  onAbrirEquipos?: () => void;
   /** Acción principal del encabezado: Documentos filtrado en los que esperan revisión. */
   onVerDocumentosPendientes?: () => void;
 }
@@ -81,7 +83,7 @@ function exportarAlertas(alertas: Alerta[], hoy: string) {
  * Dashboard (§11): la pestaña "Hoy" es la vista por defecto (alertas del servidor, servicios del día y documentos
  * pendientes); el resto cubre las estadísticas de §10.1, el resumen de clientes y el control de actividades.
  */
-export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMapa, onAbrirInventario, onVerDocumentosPendientes }: DashboardPageProps) {
+export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMapa, onAbrirInventario, onAbrirEquipos, onVerDocumentosPendientes }: DashboardPageProps) {
   const hoy = fechaLocal();
   const ahora = useAhora();
   const visitasHoy = useVisitasDelDia(hoy);
@@ -110,6 +112,7 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
     if (enlace.tipo === 'documento' || enlace.tipo === 'certificado') onAbrirDocumento(enlace.documentoId);
     else if (enlace.tipo === 'mapa') onAbrirMapa(enlace.clienteId, enlace.proyectoId);
     else if (enlace.tipo === 'inventario') onAbrirInventario?.();
+    else if (enlace.tipo === 'equipos') onAbrirEquipos?.();
     else onAbrirCliente(enlace.clienteId);
   }
 

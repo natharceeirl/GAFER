@@ -293,4 +293,25 @@ describe('GAF-74: alertas del panel de control (PostgreSQL E2E)', () => {
     const tecnico = autorizacion('TECNICO_OPERADOR', { id: randomUUID(), usuario: 'TEC.ALERTAS' });
     expect((await http.get('/estadisticas/alertas', tecnico)).status).toBe(403);
   });
+  describe('mantenimiento programado de equipos (spec §7.5)', () => {
+    it('alerta los equipos operativos dentro de la anticipación o vencidos, y desaparece al reprogramar o retirarlos', async () => {
+      const crear = async (codigo: string, proximo: string | null) =>
+        (await http.post('/mantenimiento/equipos', { codigoInterno: codigo, nombre: `Equipo ${codigo}`, tipo: 'ASPERSION', proximoMantenimiento: proximo })).body.id as string;
+      const cerca = await crear('EQ-ALR-1', enDias(5));
+      const vencido = await crear('EQ-ALR-2', enDias(-2));
+      await crear('EQ-ALR-3', enDias(60));
+      await crear('EQ-ALR-4', null);
+
+      const iniciales = await alertas('EQUIPO_MANTENIMIENTO');
+      expect(iniciales.map((a) => [a.entidad, a.severidad, a.fecha])).toEqual([
+        [{ tipo: 'EQUIPO', equipoId: vencido, codigoInterno: 'EQ-ALR-2', nombre: 'Equipo EQ-ALR-2' }, 'ALTA', enDias(-2)],
+        [{ tipo: 'EQUIPO', equipoId: cerca, codigoInterno: 'EQ-ALR-1', nombre: 'Equipo EQ-ALR-1' }, 'MEDIA', enDias(5)],
+      ]);
+      expect(iniciales[1].mensaje).toBe('EQ-ALR-1 (Equipo EQ-ALR-1): el mantenimiento programado vence en 5 días');
+
+      await http.patch(`/mantenimiento/equipos/${vencido}/estado`, { estadoOperativo: 'MANTENIMIENTO' });
+      await http.patch(`/mantenimiento/equipos/${cerca}`, { proximoMantenimiento: enDias(90) });
+      expect(await alertas('EQUIPO_MANTENIMIENTO')).toEqual([]);
+    });
+  });
 });

@@ -5,6 +5,7 @@ import {
   alertasDeClientesSinServicio,
   alertasDeCorrecciones,
   alertasDeDocumentos,
+  alertasDeMantenimientoEquipos,
   anticipacionDelCliente,
   anticipacionDelSistema,
   ordenarAlertas,
@@ -274,6 +275,28 @@ describe('alertasDeAuraRoja (GAF-74)', () => {
 
   it('un plano sin visitas no alerta', () => {
     expect(alertasDeAuraRoja([{ ...plano([]), visitas: [] }])).toEqual([]);
+  });
+});
+
+describe('alertasDeMantenimientoEquipos (spec §7.5)', () => {
+  const EQUIPO = '77777777-7777-4777-8777-777777777777';
+  const equipo = (proximo: string) => ({ equipoId: EQUIPO, codigoInterno: 'EQ-NEB-01', nombre: 'Nebulizadora', proximoMantenimiento: proximo });
+
+  it('alerta dentro de la anticipación (MEDIA) y los vencidos (ALTA); fuera de la ventana no', () => {
+    expect(alertasDeMantenimientoEquipos([equipo('2027-01-03')], HOY, 30)).toEqual([]);
+    expect(alertasDeMantenimientoEquipos([equipo('2027-01-02')], HOY, 30)).toEqual([
+      {
+        id: `EQUIPO_MANTENIMIENTO:${EQUIPO}`,
+        categoria: 'EQUIPO_MANTENIMIENTO',
+        severidad: 'MEDIA',
+        entidad: { tipo: 'EQUIPO', equipoId: EQUIPO, codigoInterno: 'EQ-NEB-01', nombre: 'Nebulizadora' },
+        mensaje: 'EQ-NEB-01 (Nebulizadora): el mantenimiento programado vence en 30 días',
+        fecha: '2027-01-02',
+      },
+    ]);
+    expect(alertasDeMantenimientoEquipos([equipo(HOY)], HOY, 30)[0].mensaje).toBe('EQ-NEB-01 (Nebulizadora): el mantenimiento programado vence hoy');
+    const vencido = alertasDeMantenimientoEquipos([equipo('2026-12-02')], HOY, 30)[0];
+    expect(vencido).toMatchObject({ severidad: 'ALTA', mensaje: 'EQ-NEB-01 (Nebulizadora): el mantenimiento programado venció hace 1 día' });
   });
 });
 
