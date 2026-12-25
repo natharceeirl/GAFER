@@ -374,6 +374,12 @@ function tablaEstacionesGafer(doc: Doc, plano: PlanoReporteRoedores, aura: boole
   );
 }
 
+/** §5.1: en malas condiciones, con la causa registrada (agua, polvo, calor...) si la hay. */
+function estadoFisicoTexto(h: InspeccionRegistrada): string {
+  const texto = TEXTO_ESTADO_FISICO[h.estadoFisico ?? ''] ?? h.estadoFisico ?? SIN_DATO;
+  return h.estadoFisico === 'MALAS_CONDICIONES' && h.causaEstadoFisico ? `${texto} (${h.causaEstadoFisico})` : texto;
+}
+
 function filasDeHistorial(e: EstacionReporteRoedores): Celda[][] {
   const id = `E-${e.estacion.numero}`;
   if (e.historial.length === 0) return [[id, { texto: 'Sin inspecciones: instalada en la visita del reporte', span: 7 }]];
@@ -385,7 +391,7 @@ function filasDeHistorial(e: EstacionReporteRoedores): Celda[][] {
     gramos(h.cantidadGramos),
     h.huboConsumo ? `Sí${h.porcentajeConsumo !== undefined ? ` (${h.porcentajeConsumo}%)` : ''}` : 'No',
     gramos(h.cantidadReposicion ?? h.cantidadRepuesta),
-    h.estadoFisico ? TEXTO_ESTADO_FISICO[h.estadoFisico] ?? h.estadoFisico : SIN_DATO,
+    h.estadoFisico ? estadoFisicoTexto(h) : SIN_DATO,
     h.observaciones ?? '',
   ]);
 }

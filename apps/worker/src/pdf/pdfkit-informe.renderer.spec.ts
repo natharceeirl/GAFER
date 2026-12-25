@@ -368,6 +368,61 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     expect(trabajos).toContain('Trampas instaladas / activadas 4 / 1');
   });
 
+  it('diagnóstico con tipo de infestación y hallazgos por zona (§4.12)', async () => {
+    const registro = registroCampo({
+      diagnostico: {
+        estadoGeneral: 'Regular',
+        nivelInfestacion: 'Bajo',
+        tipoInfestacion: 'Roedores',
+        hallazgos: ['Hallazgo demo A', 'Hallazgo demo B'],
+        hallazgosZona: [{ hallazgo: 'Hallazgo demo A', zona: 'Almacén' }],
+        detalle: null,
+      },
+    });
+    const diagnostico = seccionDe(normal((await leer(await renderer.renderizar(datosBase({ registro })))).texto), '1. Diagnóstico', '2. Trabajos');
+    expect(diagnostico).toContain('Tipo de infestación Roedores');
+    expect(diagnostico).toContain('Hallazgo demo A (zona: Almacén)');
+    expect(diagnostico).toContain('Hallazgo demo B');
+  });
+
+  it('el tipo de cebo usa la etiqueta congelada al cierre cuando existe (§13)', async () => {
+    const registro = registroCampo({
+      origen: 'DRT',
+      controlRoedores: {
+        actividad: 'MONITOREO',
+        tipoCebo: 'PELLETS',
+        tipoCeboEtiqueta: 'Pellet granulado',
+        cebosInstalados: 1,
+        cebosConsumidos: 0,
+        cebosRepuestos: 0,
+        tipoTrampa: null,
+        trampasInstaladas: null,
+        trampasActivadas: null,
+        especies: [],
+      },
+    });
+    const texto = normal((await leer(await renderer.renderizar(datosBase({ registro })))).texto);
+    expect(seccionDe(texto, '2. Trabajos realizados', '3. Productos utilizados')).toContain('Tipo de cebo Pellet granulado');
+  });
+
+  it('imprime los campos personalizados en la sección de su bloque (§4.5)', async () => {
+    const registro = registroCampo({
+      camposPersonalizados: [
+        { bloque: 'DIAGNOSTICO', etiqueta: 'Temperatura de cámara', valor: '4' },
+        { bloque: 'METODOS', etiqueta: 'Boquilla usada', valor: 'Cónica' },
+        { bloque: 'CONDICIONES', etiqueta: 'Lluvia reciente', valor: 'No' },
+        { bloque: 'ACCIONES', etiqueta: 'Acción extra', valor: 'Sí' },
+        { bloque: 'OBSERVACIONES', etiqueta: 'Nota extra', valor: 'Texto demo' },
+      ],
+    });
+    const texto = normal((await leer(await renderer.renderizar(datosBase({ registro })))).texto);
+    expect(seccionDe(texto, '1. Diagnóstico', '2. Trabajos')).toContain('Temperatura de cámara 4');
+    expect(seccionDe(texto, '4. Equipos y método de aplicación', '5. Condiciones')).toContain('Boquilla usada Cónica');
+    expect(seccionDe(texto, '5. Condiciones ambientales', '6. Acciones')).toContain('Lluvia reciente No');
+    expect(seccionDe(texto, '6. Acciones correctivas', '7. Observaciones')).toContain('Acción extra Sí');
+    expect(seccionDe(texto, '7. Observaciones', '8. Personal')).toContain('Nota extra Texto demo');
+  });
+
   it('el personal que intervino lleva número, nombre y cargo', async () => {
     const texto = normal((await leer(await renderer.renderizar(datosBase()))).texto);
     expect(seccionDe(texto, '8. Personal que intervino', '9. Panel fotográfico')).toContain('N° Nombre Cargo 1 Juan Perez Gomez Técnico Operador');

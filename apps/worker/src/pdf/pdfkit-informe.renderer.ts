@@ -141,6 +141,7 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
   portada(doc, d);
   datosCliente(doc, d);
   datosServicio(doc, d, r);
+  camposDelBloque(doc, r, 'IDENTIFICACION');
 
   seccion(doc, '1. Diagnóstico');
   diagnostico(doc, r);
@@ -151,20 +152,25 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
   seccion(doc, '3. Productos utilizados');
   if (d.insumos.length === 0) vacio(doc);
   else tablaProductos(doc, d.insumos);
+  camposDelBloque(doc, r, 'INSUMOS');
 
   seccion(doc, '4. Equipos y método de aplicación');
   equiposYMetodo(doc, d, r);
   detalleServicio(doc, r);
+  camposDelBloque(doc, r, 'EQUIPOS', 'METODOS');
 
   seccion(doc, '5. Condiciones ambientales');
   condiciones(doc, r);
+  camposDelBloque(doc, r, 'CONDICIONES');
 
   seccion(doc, '6. Acciones correctivas');
-  if (!r || r.acciones.length === 0) vacio(doc);
-  else vinetas(doc, r.acciones);
+  if (r && r.acciones.length > 0) vinetas(doc, r.acciones);
+  else if (camposDe(r, 'ACCIONES').length === 0) vacio(doc);
+  camposDelBloque(doc, r, 'ACCIONES');
 
   seccion(doc, '7. Observaciones y recomendaciones');
   observacionesYRecomendaciones(doc, d.observaciones);
+  camposDelBloque(doc, r, 'OBSERVACIONES', 'RECOMENDACIONES');
 
   seccion(doc, '8. Personal que intervino');
   if (d.personal.length === 0) vacio(doc, 'Nombre y cargo de cada persona que intervino.');
@@ -198,9 +204,27 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
       d.personal.map((p, i) => [String(i + 1), p.nombre, CARGOS[p.cargo] ?? p.cargo]),
     );
 
+  camposDelBloque(doc, r, 'PERSONAL');
+
   panelFotografico(doc, d);
   conformidadYFirmas(doc, d, r);
+  camposDelBloque(doc, r, 'CONFORMIDAD', 'CERTIFICADO');
   anexos(doc, d);
+}
+
+type BloqueCampo = NonNullable<RegistroServicioPdf['camposPersonalizados']>[number]['bloque'];
+
+function camposDe(r: RegistroServicioPdf | null, ...bloques: BloqueCampo[]) {
+  return (r?.camposPersonalizados ?? []).filter((c) => bloques.includes(c.bloque));
+}
+
+/**
+ * §4.5 — campos que agregó el Administrador, en la sección de su bloque, como pares etiqueta/valor. La etiqueta es la
+ * congelada al registrar: editar la definición después no cambia este informe.
+ */
+function camposDelBloque(doc: Doc, r: RegistroServicioPdf | null, ...bloques: BloqueCampo[]): void {
+  const campos = camposDe(r, ...bloques);
+  if (campos.length > 0) filaDatos(doc, campos.map((c) => [c.etiqueta, c.valor]));
 }
 
 /* ------------------------------------------------------------------ Portada y datos generales */
@@ -271,6 +295,7 @@ function diagnostico(doc: Doc, r: RegistroServicioPdf | null): void {
   const pares: Array<[string, string]> = [];
   if (dg?.estadoGeneral) pares.push(['Estado general de áreas', dg.estadoGeneral]);
   if (dg?.nivelInfestacion) pares.push(['Nivel de infestación', dg.nivelInfestacion]);
+  if (dg?.tipoInfestacion) pares.push(['Tipo de infestación', dg.tipoInfestacion]);
   if (r?.controlRoedores) {
     pares.push(['Roedores detectados', especies.length ? especies.map((e) => ESPECIES_DRT[e] ?? e).join('; ') : 'Ninguno registrado']);
     const capturas = r.controlRoedores.capturas ?? [];
@@ -278,8 +303,11 @@ function diagnostico(doc: Doc, r: RegistroServicioPdf | null): void {
       pares.push(['Roedores capturados', capturas.map((c) => `${ESPECIES_DRT[c.especie] ?? c.especie}: ${c.cantidad}`).join('; ')]);
     }
   }
-  const hallazgos = dg?.hallazgos ?? [];
-  if (pares.length === 0 && hallazgos.length === 0 && !dg?.detalle) {
+  // §4.12: la zona registrada de cada hallazgo, si la hay.
+  const zonas = new Map((dg?.hallazgosZona ?? []).map((z) => [z.hallazgo, z.zona]));
+  const hallazgos = (dg?.hallazgos ?? []).map((h) => (zonas.get(h) ? `${h} (zona: ${zonas.get(h)})` : h));
+  const extras = camposDe(r, 'DIAGNOSTICO');
+  if (pares.length === 0 && hallazgos.length === 0 && !dg?.detalle && extras.length === 0) {
     vacio(doc, 'Estado general de áreas, evaluación de plagas y hallazgos del recorrido.');
     return;
   }
@@ -292,6 +320,7 @@ function diagnostico(doc: Doc, r: RegistroServicioPdf | null): void {
     subtitulo(doc, 'Detalle');
     parrafo(doc, dg.detalle);
   }
+  camposDelBloque(doc, r, 'DIAGNOSTICO');
 }
 
 function trabajosRealizados(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | null): void {
@@ -325,7 +354,7 @@ function trabajosRealizados(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf
     subtitulo(doc, 'Control de roedores (acta de servicio DRT)');
     filaDatos(doc, [
       ['Actividad', c.actividad ? (ACTIVIDADES_DRT[c.actividad] ?? c.actividad) : SIN_DATO],
-      ['Tipo de cebo', tipoCeboTexto(c.tipoCebo, c.tipoCeboOtro)],
+      ['Tipo de cebo', tipoCeboTexto(c.tipoCebo, c.tipoCeboOtro, c.tipoCeboEtiqueta)],
       ...(c.componenteActivo ? [['Componente activo', c.componenteActivo] as [string, string]] : []),
       ...(c.lotes?.length
         ? [['Lotes', c.lotes.map((l) => (l.vencimiento ? `${l.lote} (vence ${fechaCorta(l.vencimiento)})` : l.lote)).join('; ')] as [string, string]]
@@ -337,9 +366,10 @@ function trabajosRealizados(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf
   }
 }
 
-function tipoCeboTexto(tipo: string | null, otro: string | undefined): string {
+/** §13: la etiqueta congelada al cierre manda; un informe anterior usa la de fábrica. */
+function tipoCeboTexto(tipo: string | null, otro: string | undefined, congelada?: string): string {
   if (!tipo) return SIN_DATO;
-  const etiqueta = CEBOS_DRT[tipo] ?? tipo;
+  const etiqueta = congelada ?? CEBOS_DRT[tipo] ?? tipo;
   return tipo === 'OTRO' && otro ? `${etiqueta}: ${otro}` : etiqueta;
 }
 
