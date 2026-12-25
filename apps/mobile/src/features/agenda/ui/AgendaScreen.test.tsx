@@ -667,6 +667,55 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     expect(useBorradorStore.getState().borradores).toHaveLength(2);
   });
 
+  it('al volver a la agenda y continuar el servicio conserva los equipos marcados y el estado de los pasos ya revisados', async () => {
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThanOrEqual(2));
+    const visita = useAgendaStore.getState().items[1];
+
+    await (testRuntime.getByTestId(`boton-atender-${visita.id}`).props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+    irAlPaso(testRuntime, 2);
+    const equipoId = String(visita.equiposAutorizados?.[0]);
+    const toggle = testRuntime.getByTestId(`equipo-toggle-${equipoId}`);
+    const marcadoAntes = (toggle.props.accessibilityState as { checked: boolean }).checked;
+    (toggle.props.onPress as () => void)();
+    irAlPaso(testRuntime, 3);
+
+    await (testRuntime.getByTestId('cabecera-formulario-volver').props.onPress as () => Promise<void>)();
+    await flushMicrotasks(40);
+    await (testRuntime.getByTestId(`boton-continuar-${visita.id}`).props.onPress as () => Promise<void>)();
+    await flushMicrotasks(40);
+
+    abrirListaPasos(testRuntime);
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-2'))).not.toContain('Sin revisar');
+    (testRuntime.getByTestId('paso-fila-2').props.onPress as () => void)();
+    expect(testRuntime.getByTestId(`equipo-toggle-${equipoId}`).props.accessibilityState).toEqual({ checked: !marcadoAntes });
+  });
+
+  it('dos visitas del mismo servicio hoy: se ven ambas, la atendida en curso y la otra programada en espera', async () => {
+    vi.spyOn(MobileApiClient.prototype, 'obtenerAgenda').mockImplementation(async (fecha: string) => {
+      const [primera] = crearVisitasDePrueba(fecha, TECNICO_UUID);
+      const segunda = { ...primera, id: 'a1111111-1111-4000-8000-0000000000b2', hora: '16:00' };
+      return { fecha, visitas: [primera, segunda] as never };
+    });
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(useAgendaStore.getState().items).toHaveLength(2));
+    const [primera, segunda] = useAgendaStore.getState().items;
+    expect(testRuntime.queryByTestId(`boton-atender-${primera.id}`)).not.toBeNull();
+    expect(testRuntime.queryByTestId(`boton-atender-${segunda.id}`)).not.toBeNull();
+
+    await (testRuntime.getByTestId(`boton-atender-${segunda.id}`).props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+    await (testRuntime.getByTestId('cabecera-formulario-volver').props.onPress as () => Promise<void>)();
+    await flushMicrotasks(40);
+
+    expect(testRuntime.queryByTestId(`boton-continuar-${segunda.id}`)).not.toBeNull();
+    expect(testRuntime.queryByTestId(`boton-continuar-${primera.id}`)).toBeNull();
+    expect(testRuntime.queryByTestId(`boton-atender-${primera.id}`)).toBeNull();
+    const enEspera = testRuntime.getByTestId(`visita-en-espera-${primera.id}`);
+    expect(testRuntime.getTextContent(enEspera)).toContain('Programada · se atiende al terminar la otra visita de este servicio');
+  });
+
   describe('Pestaña CERRADOS (GAF-104: F1, F3, F5, F6, F7)', () => {
     afterEach(() => {
       vi.restoreAllMocks();
@@ -760,6 +809,11 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       expect(texto).toContain('CENTRAL_CHILCA');
       expect(texto).toContain('Desinfección (DSF)');
       expect(texto).toContain('OBSERVADO');
+      // La pestaña dice qué cuenta: 2 tarjetas en la lista, 1 de ellas observada (no "Cerrados (1)").
+      const tab = testRuntime.getByTestId('tab-cerrados');
+      expect(testRuntime.getTextContent(tab)).toBe('Cerrados1 observado');
+      expect(tab.props.accessibilityLabel).toBe('Cerrados, 1 observado por corregir');
+      expect(texto).not.toContain('Cerrados (1)');
       expect(testRuntime.queryByTestId(`boton-pedir-correccion-${idCerrado}`)).not.toBeNull();
       expect(testRuntime.queryByTestId(`boton-pedir-correccion-${idObservado}`)).toBeNull();
 

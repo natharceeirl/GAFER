@@ -943,6 +943,29 @@ describe('BorradorRepository & Persistencia SQLite (Criterio GAF-33, GAF-103 & G
       expect((await repo.obtenerPorServicioId('srv-paso', 'tec-A'))?.pasoActual).toBe(6);
     });
 
+    it('acumula los pasos abiertos por su nombre y los conserva al guardar el formulario', async () => {
+      await repo.guardar('srv-vis', { usuarioId: 'tec-A' });
+      await repo.guardarPasoActual('srv-vis', 2, 'tec-A', 'equipos');
+      await repo.guardarPasoActual('srv-vis', 5, 'tec-A', 'diagnostico');
+      await repo.guardarPasoActual('srv-vis', 2, 'tec-A', 'equipos');
+      expect((await repo.obtenerPorServicioId('srv-vis', 'tec-A'))?.pasosVisitados).toEqual(['equipos', 'diagnostico']);
+
+      await repo.guardarCampo(crearFormularioCampo({ cliente: { razonSocial: 'C' }, sede: { nombre: 'S' }, servicio: { id: 'srv-vis', tipo: 'DSS' } }), { usuarioId: 'tec-A' });
+      expect((await repo.obtenerPorServicioId('srv-vis', 'tec-A'))?.pasosVisitados).toEqual(['equipos', 'diagnostico']);
+    });
+
+    it('un borrador de la versión anterior (sin pasos visitados) se lee igual', async () => {
+      await repo.guardar('srv-viejo', { usuarioId: 'tec-A' });
+      const db = obtenerBaseDeDatos();
+      await db.runAsync(`UPDATE borradores_inspeccion SET datos_json = ? WHERE servicio_id = ?;`, [
+        JSON.stringify({ pasoActual: 3, pasoActualClave: 'insumos' }),
+        'srv-viejo',
+      ]);
+      const viejo = await repo.obtenerPorServicioId('srv-viejo', 'tec-A');
+      expect(viejo?.pasoActualClave).toBe('insumos');
+      expect(viejo?.pasosVisitados).toBeUndefined();
+    });
+
     it('un borrador bloqueado o inexistente no se modifica', async () => {
       await repo.guardarPasoActual('no-existe', 3, 'tec-A');
       expect(await repo.obtenerPorServicioId('no-existe', 'tec-A')).toBeNull();

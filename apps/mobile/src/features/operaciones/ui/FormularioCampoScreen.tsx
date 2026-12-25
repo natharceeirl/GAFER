@@ -101,6 +101,7 @@ import {
   clavePasoDeFaltanteDrt,
   numeroPasoGuardado,
   pasosCampo,
+  pasosVisitadosIniciales,
   primerPasoConError,
   resumirPasosCampo,
 } from './campo/pasos';
@@ -467,7 +468,14 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     ),
   );
   const [paso, setPaso] = useState(pasoInicial);
-  const [visitados, setVisitados] = useState<Record<number, boolean>>({ 1: true, [pasoInicial]: true });
+  // Los pasos ya abiertos antes de salir siguen figurando revisados al continuar (y tras reiniciar la app).
+  const [visitados, setVisitados] = useState<Record<number, boolean>>(() =>
+    pasosVisitadosIniciales(
+      pasosCampo(formulario.requiereCertificado, formulario.tipoServicio === 'DRT'),
+      borrador?.pasosVisitados,
+      pasoInicial,
+    ),
+  );
   const [listaPasosAbierta, setListaPasosAbierta] = useState(false);
   const [intentoCierre, setIntentoCierre] = useState(false);
 
@@ -616,7 +624,13 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         borrador.pasoActual,
       );
       setPaso(pasoGuardado);
-      setVisitados({ 1: true, [pasoGuardado]: true });
+      setVisitados(
+        pasosVisitadosIniciales(
+          pasosCampo(nuevoForm.requiereCertificado, nuevoForm.tipoServicio === 'DRT'),
+          borrador.pasosVisitados,
+          pasoGuardado,
+        ),
+      );
       setListaPasosAbierta(false);
       setIntentoCierre(false);
     }

@@ -4,6 +4,7 @@ import {
   clavePasoDeFaltanteDrt,
   numeroPasoGuardado,
   pasoDeBloque,
+  pasosVisitadosIniciales,
   pasosCampo,
   primerPasoConError,
   resumirPasosCampo,
@@ -170,5 +171,27 @@ describe('numeroPasoGuardado', () => {
     expect(numeroPasoGuardado(sinCertificado, undefined, 3)).toBe(3);
     expect(numeroPasoGuardado(sinCertificado, 'certificado', 99)).toBe(sinCertificado.length);
     expect(numeroPasoGuardado(sinCertificado, undefined, undefined)).toBe(1);
+  });
+});
+
+describe('pasosVisitadosIniciales', () => {
+  const pasos = pasosCampo(false);
+  const numero = (clave: string) => pasos.find((p) => p.clave === clave)!.numero;
+
+  it('al continuar un borrador marca como revisados los pasos que el técnico ya abrió (por su nombre)', () => {
+    const visitados = pasosVisitadosIniciales(pasos, ['personal', 'equipos', 'diagnostico'], numero('insumos'));
+    expect(visitados).toEqual({ 1: true, [numero('equipos')]: true, [numero('diagnostico')]: true, [numero('insumos')]: true });
+  });
+
+  it('ignora nombres de pasos que ya no existen en el formulario', () => {
+    expect(pasosVisitadosIniciales(pasos, ['certificado', 'equipos'], 1)).toEqual({ 1: true, [numero('equipos')]: true });
+  });
+
+  it('un borrador anterior sin la lista da por revisados los pasos hasta el último abierto', () => {
+    expect(pasosVisitadosIniciales(pasos, undefined, 3)).toEqual({ 1: true, 2: true, 3: true });
+  });
+
+  it('un servicio nuevo solo tiene revisado el paso 1', () => {
+    expect(pasosVisitadosIniciales(pasos, undefined, 1)).toEqual({ 1: true });
   });
 });

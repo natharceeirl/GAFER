@@ -41,6 +41,8 @@ export interface BorradorInspeccion {
   pasoActual?: number;
   /** Clave del último paso visitado; al reabrir manda sobre el número (la numeración cambia con el certificado). */
   pasoActualClave?: string;
+  /** Claves de los pasos ya abiertos; sin el dato (borrador de la versión anterior) se infieren del paso actual. */
+  pasosVisitados?: string[];
   datosDrt?: ActaServicioDrtBorrador;
   datosCampo?: FormularioCampo;
   actualizadoEn?: string;
@@ -82,8 +84,13 @@ interface BorradorStore {
   reabrirParaCorreccion: (datos: Parameters<BorradorRepository['reabrirParaCorreccion']>[0]) => Promise<boolean>;
   /** Devuelve false si no hay borrador activo o si no se pudo guardar en disco. */
   actualizarObservaciones: (observaciones: string) => Promise<boolean>;
-  /** Recuerda en disco el último paso del acta DRT visitado en el borrador activo. Devuelve false si no se pudo. */
+  /** Recuerda en disco el último paso visitado (y lo suma a los ya abiertos) en el borrador activo. False si no se pudo. */
   guardarPasoActual: (paso: number, clave?: string) => Promise<boolean>;
+  /**
+   * Espera a que terminen los guardados del formulario en curso. Al continuar un servicio se llama antes de abrirlo:
+   * así la pantalla parte de lo último guardado y no lo pisa con una copia anterior.
+   */
+  esperarGuardados: () => Promise<void>;
   /** Guarda el acta DRT en disco y luego la muestra. Devuelve false si no se pudo guardar. */
   actualizarDrt: (acta: ActaServicioDrtBorrador, metadata?: MetadataBorrador) => Promise<boolean>;
   /** Guarda el formulario de campo en disco y luego lo muestra. Devuelve false si no se pudo guardar. */
@@ -182,6 +189,45 @@ function quitarBorradorDeLista(
 
 let revisionEstado = 0;
 
+/** Guardados del formulario que aún no terminan de escribirse en disco. */
+const guardadosEnCurso = new Set<Promise<unknown>>();
+
+function registrarGuardado<T>(promesa: Promise<T>): Promise<T> {
+  guardadosEnCurso.add(promesa);
+  promesa.then(
+    () => guardadosEnCurso.delete(promesa),
+    () => guardadosEnCurso.delete(promesa),
+  );
+  return promesa;
+}
+
+function esMismoBorrador(a: BorradorInspeccion, b: BorradorInspeccion): boolean {
+  return a.servicioId === b.servicioId && (a.usuarioId ?? '') === (b.usuarioId ?? '');
+}
+
+/**
+ * Refleja en memoria lo que un guardado dejó en disco. Si mientras tanto cambió el foco (otro servicio, una
+ * restauración), el foco no se mueve, pero la copia en memoria de ESE borrador sí se actualiza: si quedara la anterior,
+ * al continuarlo la pantalla partiría de datos viejos y los volvería a guardar encima de los nuevos. Un borrador que ya
+ * no está (finalizado o descartado) no vuelve.
+ */
+function reflejarGuardado(
+  state: Pick<BorradorStore, 'borrador' | 'borradores'>,
+  persistido: BorradorInspeccion,
+  vigente: boolean,
+): Partial<BorradorStore> {
+  if (vigente) {
+    return { borrador: persistido, borradores: upsertBorradorEnLista(state.borradores, persistido), errorPersistencia: null };
+  }
+  const enFoco = state.borrador !== null && esMismoBorrador(state.borrador, persistido);
+  const enLista = state.borradores.some((b) => esMismoBorrador(b, persistido));
+  if (!enFoco && !enLista) return {};
+  return {
+    borrador: enFoco ? persistido : state.borrador,
+    borradores: enLista ? upsertBorradorEnLista(state.borradores, persistido) : state.borradores,
+  };
+}
+
 export const useBorradorStore = create<BorradorStore>((set, get) => ({
   borrador: null,
   borradores: [],
@@ -264,17 +310,23 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
   guardarPasoActual: async (paso, clave) => {
     const actual = get().borrador;
     if (!actual || actual.bloqueada) return false;
-    if (actual.pasoActual === paso && actual.pasoActualClave === clave) return true;
+    const yaVisitado = clave === undefined || (actual.pasosVisitados ?? []).includes(clave);
+    if (actual.pasoActual === paso && actual.pasoActualClave === clave && yaVisitado) return true;
     try {
       await new BorradorRepository().guardarPasoActual(actual.servicioId, paso, actual.usuarioId, clave);
-      const mismo = (b: BorradorInspeccion) =>
-        b.servicioId === actual.servicioId && (b.usuarioId ?? '') === (actual.usuarioId ?? '');
+      const mismo = (b: BorradorInspeccion) => esMismoBorrador(b, actual);
+      const conPaso = (b: BorradorInspeccion): BorradorInspeccion => {
+        const visitados = b.pasosVisitados ?? [];
+        return {
+          ...b,
+          pasoActual: paso,
+          pasoActualClave: clave,
+          ...(clave !== undefined && !visitados.includes(clave) ? { pasosVisitados: [...visitados, clave] } : {}),
+        };
+      };
       set((state) => ({
-        borrador:
-          state.borrador && mismo(state.borrador)
-            ? { ...state.borrador, pasoActual: paso, pasoActualClave: clave }
-            : state.borrador,
-        borradores: state.borradores.map((b) => (mismo(b) ? { ...b, pasoActual: paso, pasoActualClave: clave } : b)),
+        borrador: state.borrador && mismo(state.borrador) ? conPaso(state.borrador) : state.borrador,
+        borradores: state.borradores.map((b) => (mismo(b) ? conPaso(b) : b)),
       }));
       return true;
     } catch (error) {
@@ -283,23 +335,24 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     }
   },
 
+  esperarGuardados: async () => {
+    while (guardadosEnCurso.size > 0) {
+      await Promise.allSettled([...guardadosEnCurso]);
+    }
+  },
+
   actualizarDrt: async (acta, metadata) => {
     const revisionPropia = ++revisionEstado;
     try {
       const repo = new BorradorRepository();
       // El acta pertenece al técnico dueño del borrador activo (clave compuesta servicio+usuario).
-      const persistido = await repo.guardarDrt(acta, {
-        ...metadata,
-        usuarioId: metadata?.usuarioId ?? get().borrador?.usuarioId,
-      });
-      if (revisionEstado !== revisionPropia) {
-        return true;
-      }
-      set((state) => ({
-        borrador: persistido,
-        borradores: upsertBorradorEnLista(state.borradores, persistido),
-        errorPersistencia: null,
-      }));
+      const persistido = await registrarGuardado(
+        repo.guardarDrt(acta, {
+          ...metadata,
+          usuarioId: metadata?.usuarioId ?? get().borrador?.usuarioId,
+        }),
+      );
+      set((state) => reflejarGuardado(state, persistido, revisionEstado === revisionPropia));
       return true;
     } catch (error) {
       set({ errorPersistencia: describirError(error) });
@@ -312,18 +365,13 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     try {
       const repo = new BorradorRepository();
       // El formulario pertenece al técnico dueño del borrador activo (clave compuesta servicio+usuario).
-      const persistido = await repo.guardarCampo(formulario, {
-        ...metadata,
-        usuarioId: metadata?.usuarioId ?? get().borrador?.usuarioId,
-      });
-      if (revisionEstado !== revisionPropia) {
-        return true;
-      }
-      set((state) => ({
-        borrador: persistido,
-        borradores: upsertBorradorEnLista(state.borradores, persistido),
-        errorPersistencia: null,
-      }));
+      const persistido = await registrarGuardado(
+        repo.guardarCampo(formulario, {
+          ...metadata,
+          usuarioId: metadata?.usuarioId ?? get().borrador?.usuarioId,
+        }),
+      );
+      set((state) => reflejarGuardado(state, persistido, revisionEstado === revisionPropia));
       return true;
     } catch (error) {
       set({ errorPersistencia: describirError(error) });
@@ -335,18 +383,13 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     const revisionPropia = ++revisionEstado;
     try {
       const repo = new BorradorRepository();
-      const persistido = await repo.guardarUnificado(formulario, acta, {
-        ...metadata,
-        usuarioId: metadata?.usuarioId ?? get().borrador?.usuarioId,
-      });
-      if (revisionEstado !== revisionPropia) {
-        return true;
-      }
-      set((state) => ({
-        borrador: persistido,
-        borradores: upsertBorradorEnLista(state.borradores, persistido),
-        errorPersistencia: null,
-      }));
+      const persistido = await registrarGuardado(
+        repo.guardarUnificado(formulario, acta, {
+          ...metadata,
+          usuarioId: metadata?.usuarioId ?? get().borrador?.usuarioId,
+        }),
+      );
+      set((state) => reflejarGuardado(state, persistido, revisionEstado === revisionPropia));
       return true;
     } catch (error) {
       set({ errorPersistencia: describirError(error) });

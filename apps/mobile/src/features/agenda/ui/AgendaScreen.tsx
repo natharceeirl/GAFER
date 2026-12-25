@@ -23,6 +23,7 @@ import {
   agruparSedesPorCliente,
   extraerTiposServicioSedes,
   construirListaAgendaHoy,
+  estadosVisitasAgenda,
   ItemAgenda,
   SedeActiva,
   GrupoSedesCliente,
@@ -85,6 +86,7 @@ export const AgendaScreen: React.FC = () => {
     errorSedes,
     cargarSedes,
     serviciosCerrados: serviciosCerradosLocal,
+    atenciones,
     refrescarServiciosCerrados,
     sedeSeleccionada,
     visitaSeleccionada,
@@ -244,6 +246,17 @@ export const AgendaScreen: React.FC = () => {
     [borradoresActivos],
   );
 
+  // Estado de cada visita del día: con dos visitas del mismo servicio, solo la que se atiende figura en curso o cerrada.
+  const estadosVisitas = useMemo(
+    () =>
+      estadosVisitasAgenda(items, {
+        serviciosEnCurso: idsBorradoresActivos,
+        serviciosCerrados: serviciosCerradosLocal,
+        atenciones,
+      }),
+    [items, idsBorradoresActivos, serviciosCerradosLocal, atenciones],
+  );
+
   // Guarda de cierre de sesión para prevención de pérdida de datos offline
   const handleCerrarSesion = () => {
     const cantidadBorradores = borradoresActivos.length;
@@ -296,10 +309,13 @@ export const AgendaScreen: React.FC = () => {
     }
   };
 
-  const handleContinuarBorrador = (servicioId: string) => {
-    seleccionarBorrador(servicioId);
+  const handleContinuarBorrador = async (servicioId: string) => {
     setModalBorradoresVisible(false);
-    const elegido = borradoresActivos.find((b) => b.servicioId === servicioId) ?? borrador;
+    // Si al salir del formulario quedó un guardado en curso, se espera: se abre con lo último guardado, no con una copia anterior.
+    await useBorradorStore.getState().esperarGuardados();
+    seleccionarBorrador(servicioId);
+    const { borradores: activos, borrador: enFoco } = useBorradorStore.getState();
+    const elegido = activos.find((b) => b.servicioId === servicioId) ?? enFoco;
     if (elegido?.datosDrt && !elegido.datosCampo) {
       setOrigenDrt('AGENDA');
       setModoFormularioDrt(true);
@@ -341,7 +357,7 @@ export const AgendaScreen: React.FC = () => {
               text: 'Finalizar y enviar',
               onPress: () => {
                 // Se abre la sección con datos para revisarla y finalizarla desde su propio botón.
-                handleContinuarBorrador(objetivo.servicioId);
+                void handleContinuarBorrador(objetivo.servicioId);
               },
             },
           ]
@@ -425,10 +441,12 @@ export const AgendaScreen: React.FC = () => {
   const renderItemVisita = ({ item }: { item: ItemAgenda }) => {
     const esTitular = item.tecnicoTitularId === tecnicoId;
     const esAbierta = item.tecnicoTitularId === null;
-    const estaCerrado = serviciosCerradosLocal.includes(item.servicioId);
+    const estadoVisita = estadosVisitas[item.id] ?? 'PENDIENTE';
+    const estaCerrado = estadoVisita === 'CERRADA';
     // El servidor ya tiene la inspección de esta visita cerrada o en revisión.
-    const yaAtendida = !estaCerrado && item.estadoCampo === 'EN_REVISION';
-    const estaEnCurso = !estaCerrado && !yaAtendida && idsBorradoresActivos.has(item.servicioId);
+    const yaAtendida = estadoVisita === 'ATENDIDA';
+    const estaEnCurso = estadoVisita === 'EN_CURSO';
+    const enEspera = estadoVisita === 'EN_ESPERA';
 
     return (
       <View style={styles.fichaOrden}>
@@ -499,6 +517,15 @@ export const AgendaScreen: React.FC = () => {
             <View testID={`visita-atendida-${item.id}`} style={styles.badgeEnCurso}>
               <Icono nombre="completo" color={TOKENS.verde} />
               <Text style={styles.textoEnCurso}>Visita atendida · en revisión</Text>
+            </View>
+          ) : enEspera ? (
+            <View
+              testID={`visita-en-espera-${item.id}`}
+              style={styles.badgeEnEspera}
+              accessibilityLabel="Visita programada. Se atiende al terminar la otra visita de este servicio."
+            >
+              <Icono nombre="circulo" color={TOKENS.inkSoft} />
+              <Text style={styles.textoEnEspera}>Programada · se atiende al terminar la otra visita de este servicio</Text>
             </View>
           ) : estaEnCurso ? (
             <TouchableOpacity
@@ -963,10 +990,11 @@ export const AgendaScreen: React.FC = () => {
       <View style={styles.tabsContainer} accessibilityRole="tablist">
         {PESTANAS.map((pestana) => {
           const seleccionada = vistaActiva === pestana.vista;
-          const etiquetaPestana =
+          // El número dice qué cuenta: los observados (por corregir), no el total de tarjetas de la lista.
+          const observados =
             pestana.vista === 'CERRADOS' && observadosCount > 0
-              ? `${pestana.titulo} (${formatearConteo(observadosCount)})`
-              : pestana.titulo;
+              ? `${formatearConteo(observadosCount)} ${observadosCount === 1 ? 'observado' : 'observados'}`
+              : null;
           return (
             <TouchableOpacity
               key={pestana.vista}
@@ -975,10 +1003,16 @@ export const AgendaScreen: React.FC = () => {
               onPress={() => setVistaActiva(pestana.vista)}
               accessibilityRole="tab"
               accessibilityState={{ selected: seleccionada }}
+              accessibilityLabel={observados ? `${pestana.titulo}, ${observados} por corregir` : undefined}
             >
               <Text style={[styles.tabTexto, seleccionada && styles.tabTextoActivo]} numberOfLines={1}>
-                {etiquetaPestana}
+                {pestana.titulo}
               </Text>
+              {observados ? (
+                <Text style={[styles.tabSubtexto, seleccionada && styles.tabTextoActivo]} numberOfLines={1}>
+                  {observados}
+                </Text>
+              ) : null}
             </TouchableOpacity>
           );
         })}
@@ -1438,6 +1472,13 @@ const styles = StyleSheet.create({
     ...fuente('700'),
     color: TOKENS.inkFaint,
   },
+  tabSubtexto: {
+    flexShrink: 1,
+    textAlign: 'center',
+    fontSize: TOKENS.fs.nota,
+    ...fuente('600'),
+    color: TOKENS.inkFaint,
+  },
   tabTextoActivo: {
     color: TOKENS.marca,
     ...fuente('900'),
@@ -1752,6 +1793,24 @@ const styles = StyleSheet.create({
   },
   textoEnCursoFlexible: {
     flexShrink: 1,
+  },
+  badgeEnEspera: {
+    backgroundColor: TOKENS.panel,
+    borderColor: TOKENS.rule,
+    borderWidth: 1,
+    minHeight: TOKENS.toque,
+    borderRadius: TOKENS.radiusSm,
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  textoEnEspera: {
+    flexShrink: 1,
+    color: TOKENS.inkSoft,
+    fontSize: TOKENS.fs.cuerpo,
+    ...fuente('600'),
   },
   textoEnCurso: {
     color: TOKENS.verde,
