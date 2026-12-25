@@ -25,6 +25,7 @@ import { EvidenciasSeccion } from '../components/EvidenciasSeccion';
 import { PdfDocumentoSeccion } from '../components/PdfDocumentoSeccion';
 import { ContenidoInformeSeccion } from '../components/ContenidoInformeSeccion';
 import { CorreccionesContenidoSeccion } from '../components/CorreccionesContenidoSeccion';
+import { SeleccionPdfSeccion } from '../components/SeleccionPdfSeccion';
 import { SolicitudCorreccionAviso } from '../../estadisticas/components/SolicitudCorreccionAviso';
 import { CertificadoSeccion, EmitirCertificadoAccion } from '../components/CertificadoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
@@ -524,6 +525,7 @@ export function DocumentoDetailPage({
           <div className="documento-contenido-columna">
             {puedeGenerarPdf(doc.estado) ? mostrarPdf : null}
             <ContenidoInformeSeccion key={id} id={id} hoy={hoy} momento={momento} />
+            {esInforme ? <SeleccionPdfSeccion key={`seleccion-${id}`} id={id} momento={momento} /> : null}
           </div>
         ) : !anulado && mostrarPdf}
       </div>
