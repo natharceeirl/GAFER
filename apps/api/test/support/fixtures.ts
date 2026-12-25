@@ -102,6 +102,7 @@ export async function crearEscenario(http: Api): Promise<Escenario> {
     dosisEstandar: '5 ml/L',
     fichaTecnicaKey: 'insumos/fichas/cipermetrina-25.pdf',
     hojaMsdsKey: 'insumos/msds/cipermetrina-25.pdf',
+    resolucionKey: 'insumos/resolucion/cipermetrina-25.pdf',
   });
   esperar(insumo.status, 201, 'crear insumo', insumo.body);
 

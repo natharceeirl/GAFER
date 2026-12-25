@@ -14,6 +14,15 @@ export const FechaSchema = z.string().refine((valor) => {
 }, 'La fecha debe tener el formato AAAA-MM-DD y existir en el calendario');
 
 /** Hora HH:mm en formato de 24 horas. */
+/** Largo máximo de los campos libres de observaciones del mantenimiento (servicio contratado, equipo). */
+export const LARGO_MAXIMO_OBSERVACIONES = 1000;
+
+/** Observaciones opcionales: se recortan; vacío o nulo significa "sin observaciones". */
+export const ObservacionesSchema = z
+  .string()
+  .trim()
+  .max(LARGO_MAXIMO_OBSERVACIONES, `Admite hasta ${LARGO_MAXIMO_OBSERVACIONES} caracteres`);
+
 export const HoraSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'La hora debe tener el formato HH:mm');
 
 /** Teléfono con dígitos y separadores habituales; al menos 6 dígitos. */

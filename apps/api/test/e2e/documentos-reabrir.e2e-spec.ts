@@ -16,6 +16,10 @@ import { DOCUMENTO_PDF_DATOS, DocumentoPdfDatosPort, PdfRendererPort } from '../
 import { TRANSACCION, TransaccionPort } from '../../src/documentos/domain/ports/transaccion.port';
 
 const MOTIVO = 'El cliente reporta un error en el lote del cebo';
+/** Spec §7.7: la reapertura elige un motivo del catálogo "Motivos de modificación" (lo siembra resetDb) y lo detalla. */
+const CATALOGO = 'Solicitud del cliente';
+const CUERPO = { motivoCatalogo: CATALOGO, detalle: MOTIVO };
+const MOTIVO_HISTORIAL = `${CATALOGO} — ${MOTIVO}`;
 
 describe('Reabrir un documento aprobado para modificarlo (GAF-51)', () => {
   let t: TestApp;
@@ -82,8 +86,8 @@ describe('Reabrir un documento aprobado para modificarlo (GAF-51)', () => {
 
   it('el Supervisor y el Técnico no pueden modificar un documento aprobado (403) y nada cambia', async () => {
     const { documentoId } = await aprobadoConPdf();
-    expect((await reabrir(documentoId, { motivo: MOTIVO }, supervisor)).status).toBe(403);
-    expect((await reabrir(documentoId, { motivo: MOTIVO }, tecnico)).status).toBe(403);
+    expect((await reabrir(documentoId, CUERPO, supervisor)).status).toBe(403);
+    expect((await reabrir(documentoId, CUERPO, tecnico)).status).toBe(403);
     // Tampoco por la vía de las transiciones: APROBADO solo pasa a ENVIADO.
     const observar = await http.post(`/documentos/${documentoId}/transicion`, { nuevoEstado: 'OBSERVADO', motivo: MOTIVO }, supervisor);
     expect(observar.status).toBe(400);
@@ -92,9 +96,9 @@ describe('Reabrir un documento aprobado para modificarlo (GAF-51)', () => {
     expect(detalle.body.versionesPdf).toEqual([]);
   });
 
-  it('el Administrador sin motivo (o con uno muy corto) recibe 400 nombrando el campo, y nada cambia', async () => {
+  it('el Administrador sin motivo del catálogo (o con uno que no está en él) recibe 400 nombrando el motivo, y nada cambia', async () => {
     const { documentoId, inspeccionId } = await aprobadoConPdf();
-    for (const cuerpo of [{}, { motivo: '' }, { motivo: '   corto   ' }]) {
+    for (const cuerpo of [{}, { motivoCatalogo: '' }, { motivo: MOTIVO }, { motivoCatalogo: 'Motivo que no está en el catálogo', detalle: MOTIVO }]) {
       const res = await reabrir(documentoId, cuerpo);
       expect(res.status).toBe(400);
       expect(JSON.stringify(res.body)).toContain('motivo');
@@ -107,7 +111,7 @@ describe('Reabrir un documento aprobado para modificarlo (GAF-51)', () => {
     const abierta = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, tecnico);
     await http.post(`/operaciones/inspecciones/${abierta.body.id}/cerrar`, {}, tecnico);
     const { rows } = await t.db.query('SELECT id FROM documentos WHERE inspeccion_id = $1', [abierta.body.id]);
-    expect((await reabrir(rows[0].id, { motivo: MOTIVO })).status).toBe(409);
+    expect((await reabrir(rows[0].id, CUERPO)).status).toBe(409);
   });
 
   it('reabrir: auditoría con valor anterior y nuevo, transición con motivo, PDF anterior conservado y el técnico ve la observación', async () => {
@@ -119,7 +123,7 @@ describe('Reabrir un documento aprobado para modificarlo (GAF-51)', () => {
     const { rows: claves } = await t.db.query('SELECT pdf_storage_key FROM documentos WHERE id = $1', [documentoId]);
     const clave1 = claves[0].pdf_storage_key as string;
 
-    const res = await reabrir(documentoId, { motivo: `  ${MOTIVO}  ` });
+    const res = await reabrir(documentoId, { motivoCatalogo: `  ${CATALOGO} `, detalle: `  ${MOTIVO}  ` });
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ id: documentoId, estado: 'OBSERVADO', versionPdf: 2 });
@@ -129,7 +133,7 @@ describe('Reabrir un documento aprobado para modificarlo (GAF-51)', () => {
     expect(detalle.body.transiciones.at(-1)).toMatchObject({
       estadoAnterior: 'APROBADO',
       estadoNuevo: 'OBSERVADO',
-      motivo: MOTIVO,
+      motivo: MOTIVO_HISTORIAL,
       actorUsuario: 'ADM.REA',
       actorRol: 'ADMINISTRADOR',
     });
@@ -140,7 +144,7 @@ describe('Reabrir un documento aprobado para modificarlo (GAF-51)', () => {
         generadoAt: antes.body.pdf.generadoAt,
         aprobadoPor: { usuario: 'SUP.REA', rol: 'SUPERVISOR' },
         reemplazadoPor: { usuario: 'ADM.REA', rol: 'ADMINISTRADOR' },
-        motivo: MOTIVO,
+        motivo: MOTIVO_HISTORIAL,
         reemplazadoAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
       },
     ]);
@@ -156,15 +160,20 @@ describe('Reabrir un documento aprobado para modificarlo (GAF-51)', () => {
         actor_rol: 'ADMINISTRADOR',
         payload_anterior: { estado: 'APROBADO', pdfEstado: 'GENERADO', pdfVersion: 1, pdfSha256: sha1, pdfStorageKey: clave1 },
         payload_nuevo: { estado: 'OBSERVADO', pdfEstado: null, pdfVersion: 2, pdfSha256: null, pdfStorageKey: null },
-        detalles: { motivo: MOTIVO },
+        detalles: { motivo: MOTIVO_HISTORIAL, motivoCatalogo: CATALOGO, detalle: MOTIVO },
       },
     ]);
+    const { rows: transiciones } = await t.db.query(
+      `SELECT motivo, motivo_catalogo FROM documentos_transiciones WHERE documento_id = $1 AND estado_nuevo = 'OBSERVADO'`,
+      [documentoId],
+    );
+    expect(transiciones).toEqual([{ motivo: MOTIVO_HISTORIAL, motivo_catalogo: CATALOGO }]);
 
     // El técnico recibe la inspección de vuelta con el motivo.
     const inspeccion = await http.get(`/operaciones/inspecciones/${inspeccionId}`, tecnico);
     expect(inspeccion.body).toMatchObject({
       estado: 'OBSERVADO',
-      observacion: { motivo: MOTIVO, autor: { usuario: 'ADM.REA', rol: 'ADMINISTRADOR' }, documentoId },
+      observacion: { motivo: MOTIVO_HISTORIAL, autor: { usuario: 'ADM.REA', rol: 'ADMINISTRADOR' }, documentoId },
     });
 
     // El PDF anterior sigue descargable, con los mismos bytes, y su descarga queda auditada.
@@ -184,7 +193,7 @@ describe('Reabrir un documento aprobado para modificarlo (GAF-51)', () => {
     const { documentoId, inspeccionId } = await aprobadoConPdf();
     const v1 = await descargar(`/documentos/${documentoId}/pdf`);
     const sha1 = createHash('sha256').update(v1.body as Buffer).digest('hex');
-    expect((await reabrir(documentoId, { motivo: MOTIVO })).status).toBe(201);
+    expect((await reabrir(documentoId, CUERPO)).status).toBe(201);
 
     const recierre = await http.post(`/operaciones/inspecciones/${inspeccionId}/cerrar`, { equiposIds: [esc.equipoId] }, tecnico);
     expect(recierre.status).toBe(201);
@@ -211,7 +220,7 @@ describe('Reabrir un documento aprobado para modificarlo (GAF-51)', () => {
   it('también se reabre un documento ya enviado al cliente', async () => {
     const { documentoId } = await aprobadoConPdf();
     expect((await http.post(`/documentos/${documentoId}/transicion`, { nuevoEstado: 'ENVIADO' }, supervisor)).status).toBe(201);
-    const res = await reabrir(documentoId, { motivo: MOTIVO });
+    const res = await reabrir(documentoId, CUERPO);
     expect(res.status).toBe(201);
     const detalle = await http.get(`/documentos/${documentoId}`, admin);
     expect(detalle.body.transiciones.at(-1)).toMatchObject({ estadoAnterior: 'ENVIADO', estadoNuevo: 'OBSERVADO' });
@@ -222,7 +231,7 @@ describe('Reabrir un documento aprobado para modificarlo (GAF-51)', () => {
     await expect(
       t.db.query(`UPDATE documentos SET pdf_estado = NULL, pdf_sha256 = NULL, pdf_storage_key = NULL, pdf_version = 2 WHERE id = $1`, [documentoId]),
     ).rejects.toThrow(/inmutable/);
-    expect((await reabrir(documentoId, { motivo: MOTIVO })).status).toBe(201);
+    expect((await reabrir(documentoId, CUERPO)).status).toBe(201);
     await expect(t.db.query(`UPDATE documentos_versiones_pdf SET sha256 = $2 WHERE documento_id = $1`, [documentoId, 'f'.repeat(64)])).rejects.toThrow(
       /no se modifican ni se borran/,
     );

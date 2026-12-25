@@ -13,6 +13,7 @@ const equipo: Equipo = {
   fechaAdquisicion: '2024-03-10',
   ultimoMantenimiento: null,
   proximoMantenimiento: '2026-12-01',
+  observaciones: 'Boquilla de repuesto en almacén',
 };
 
 const datos: DatosEquipo = {
@@ -23,6 +24,7 @@ const datos: DatosEquipo = {
   fechaAdquisicion: '2024-03-10',
   ultimoMantenimiento: '',
   proximoMantenimiento: '2026-12-01',
+  observaciones: '  Revisar motor ',
 };
 
 describe('equipo-mapper', () => {
@@ -35,7 +37,9 @@ describe('equipo-mapper', () => {
       fechaAdquisicion: '2024-03-10',
       ultimoMantenimiento: '',
       proximoMantenimiento: '2026-12-01',
+      observaciones: 'Boquilla de repuesto en almacén',
     });
+    expect(datosDeEquipo({ ...equipo, observaciones: null }).observaciones).toBe('');
   });
 
   it('arma el alta con el código en mayúsculas, fechas vacías como nulas y sin estado (lo fija el servidor)', () => {
@@ -48,7 +52,9 @@ describe('equipo-mapper', () => {
       fechaAdquisicion: '2024-03-10',
       ultimoMantenimiento: null,
       proximoMantenimiento: '2026-12-01',
+      observaciones: 'Revisar motor',
     });
+    expect(registroDeEquipo({ ...datos, observaciones: '' }).observaciones).toBeNull();
     expect(EquipoRegistroSchema.safeParse(cuerpo).success).toBe(true);
   });
 

@@ -65,6 +65,7 @@ const insumo = {
   dosisEstandar: '5 ml / Litro de agua',
   fichaTecnicaKey: 'insumos/fichas/cipermetrina-25.pdf',
   hojaMsdsKey: 'insumos/msds/cipermetrina-25.pdf',
+  resolucionKey: 'insumos/resolucion/cipermetrina-25.pdf',
 };
 
 const equipo = { codigoInterno: 'EQ-NEB-01', nombre: 'Nebulizadora ULV Vector Fog C-150', tipo: 'NEBULIZACION', estadoOperativo: 'OPERATIVO' };

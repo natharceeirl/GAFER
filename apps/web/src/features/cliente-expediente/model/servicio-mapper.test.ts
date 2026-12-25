@@ -50,7 +50,7 @@ const datos: DatosServicio = {
 
 describe('servicio-mapper', () => {
   it('servicioDeApi conserva los códigos del contrato y completa lo que falte', () => {
-    expect(servicioDeApi(detalle)).toEqual(detalle);
+    expect(servicioDeApi(detalle)).toEqual({ ...detalle, observaciones: null });
   });
 
   it('servicioDeApi toma PROGRAMADO si un servidor anterior no envía el estado de trabajo (GAF-99)', () => {
@@ -88,8 +88,25 @@ describe('servicio-mapper', () => {
       vigenciaDias: '180',
       monto: '',
       moneda: 'PEN',
+      observaciones: '',
     });
     expect(datosDeServicio(servicioDeApi({ ...detalle, requiereCertificado: false, vigenciaDias: null })).vigenciaDias).toBe('');
+  });
+
+  it('spec §7.3: lleva las observaciones del servicio ida y vuelta; vacías no viajan en el alta y se borran con null al editar', () => {
+    const serv = servicioDeApi({ ...detalle, observaciones: 'Ingreso por la puerta 3' });
+    expect(serv.observaciones).toBe('Ingreso por la puerta 3');
+    expect(datosDeServicio(serv).observaciones).toBe('Ingreso por la puerta 3');
+    expect(servicioDeApi(detalle).observaciones).toBeNull();
+
+    const alta = registroDeServicio(PROYECTO, { ...datos, observaciones: '  Coordinar con vigilancia ' });
+    expect(alta.observaciones).toBe('Coordinar con vigilancia');
+    expect(ServicioContratadoRegistroSchema.safeParse(alta).success).toBe(true);
+    expect(registroDeServicio(PROYECTO, { ...datos, observaciones: '  ' })).not.toHaveProperty('observaciones');
+
+    expect(actualizacionDeServicio({ ...datos, observaciones: '' }).observaciones).toBeNull();
+    expect(actualizacionDeServicio({ ...datos, observaciones: 'Nueva' }).observaciones).toBe('Nueva');
+    expect(actualizacionDeServicio(datos)).not.toHaveProperty('observaciones');
   });
 
   it('registroDeServicio arma el cuerpo del alta con números, solo la dosis de los insumos elegidos, y cumple el esquema', () => {

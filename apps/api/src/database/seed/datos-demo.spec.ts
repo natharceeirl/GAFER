@@ -66,7 +66,7 @@ describe('Datos de ejemplo del seed (GAF-94)', () => {
 
   it('ningún dato visible dice "demo" ni "ejemplo" (web, app móvil y PDF)', () => {
     // Se omiten las claves de almacenamiento (invisibles) y el nombre del Director que la migración deja por defecto no está aquí.
-    const visibles = JSON.stringify({ ...DATOS_DEMO, insumos: DATOS_DEMO.insumos.map(({ fichaTecnicaKey, hojaMsdsKey, ...resto }) => resto) });
+    const visibles = JSON.stringify({ ...DATOS_DEMO, insumos: DATOS_DEMO.insumos.map(({ fichaTecnicaKey, hojaMsdsKey, resolucionKey, ...resto }) => resto) });
     expect(visibles).not.toMatch(/demo|ejemplo|example/i);
   });
 

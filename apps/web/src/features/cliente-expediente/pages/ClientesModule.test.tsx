@@ -25,7 +25,7 @@ const detalle = {
   ...resumen,
   direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
   contactoCargo: 'Jefa de Planta',
-  camposExtra: { anticipacionAlertaDias: 45 },
+  camposExtra: { anticipacionAlertaDias: 45, Sector: 'Privado' },
 };
 
 function json(status: number, cuerpo: unknown) {
@@ -124,6 +124,9 @@ describe('ClientesModule conectado al API', () => {
     expect(await screen.findByRole('heading', { name: 'Ficha del cliente' })).toBeInTheDocument();
     expect(screen.getByText('45 días antes')).toBeInTheDocument();
     expect(screen.getByText('Av. Víctor Andrés Belaúnde 147')).toBeInTheDocument();
+    // Spec §7.1: los campos adicionales del cliente se ven en su ficha.
+    const sector = screen.getByText('Sector').closest('div') as HTMLElement;
+    expect(sector).toHaveTextContent('Privado');
   });
 
   it('la cartera muestra el último servicio y el vencimiento del resumen de clientes (GAF-71)', async () => {

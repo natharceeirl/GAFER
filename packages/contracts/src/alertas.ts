@@ -27,6 +27,10 @@ import { FechaSchema } from './comun';
  *   Severidad ALTA si ya no queda stock (cero o negativo); MEDIA si todavía queda. Fecha: hoy.
  * - CONSUMO_SIN_CONVERSION (GAF-78): consumo de una inspección cuya unidad no se pudo convertir a la del insumo y quedó
  *   sin descontar, pendiente de ajuste. Severidad MEDIA. Fecha: cuándo se registró.
+ * - EQUIPO_MANTENIMIENTO (spec §7.5, "alerta de mantenimiento programado"): equipo OPERATIVO cuya fecha de próximo
+ *   mantenimiento está a la anticipación del sistema o menos (la misma de los certificados, 30 días por defecto),
+ *   incluidos los ya vencidos. Los equipos en mantenimiento o fuera de servicio no alertan. Severidad ALTA si ya venció;
+ *   MEDIA si todavía no. Fecha: la del próximo mantenimiento.
  */
 
 export const REGLAS_ALERTAS = {
@@ -45,6 +49,7 @@ export const CategoriaAlertaSchema = z.enum([
   'ESTACION_AURA_ROJA',
   'STOCK_BAJO',
   'CONSUMO_SIN_CONVERSION',
+  'EQUIPO_MANTENIMIENTO',
 ]);
 export type CategoriaAlerta = z.infer<typeof CategoriaAlertaSchema>;
 
@@ -92,6 +97,12 @@ export const EntidadAlertaSchema = z.discriminatedUnion('tipo', [
     nombreComercial: z.string(),
     /** Solo en consumos sin conversión: la inspección que lo registró. */
     inspeccionId: Uuid.nullable(),
+  }),
+  z.object({
+    tipo: z.literal('EQUIPO'),
+    equipoId: Uuid,
+    codigoInterno: z.string(),
+    nombre: z.string(),
   }),
 ]);
 export type EntidadAlerta = z.infer<typeof EntidadAlertaSchema>;

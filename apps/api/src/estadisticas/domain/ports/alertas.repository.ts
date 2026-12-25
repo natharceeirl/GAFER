@@ -1,4 +1,4 @@
-import type { CertificadoServicio, ClienteUltimoServicio, DocumentoEnRevision, PlanoConHistorial, SolicitudCorreccionInforme } from '../alertas';
+import type { CertificadoServicio, ClienteUltimoServicio, DocumentoEnRevision, EquipoMantenimiento, PlanoConHistorial, SolicitudCorreccionInforme } from '../alertas';
 
 /**
  * GAF-74: hechos que necesitan las reglas de alertas. Todo es de clientes ACTIVO; las reglas deciden qué alerta.
@@ -16,6 +16,8 @@ export interface AlertasRepository {
   ultimosServicios(): Promise<ClienteUltimoServicio[]>;
   /** Planos de proyectos ACTIVO con su historial de visitas registradas. */
   planosConHistorial(): Promise<PlanoConHistorial[]>;
+  /** Equipos OPERATIVO con fecha de próximo mantenimiento (spec §7.5). */
+  equiposConMantenimiento(): Promise<EquipoMantenimiento[]>;
 }
 
 export const ALERTAS_REPOSITORY = Symbol('ALERTAS_REPOSITORY');

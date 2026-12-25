@@ -100,7 +100,7 @@ function insumo(
     dosisEstandar,
     fichaTecnicaKey: `demo/insumos/${registro}/ficha-tecnica.pdf`,
     hojaMsdsKey: `demo/insumos/${registro}/hoja-msds.pdf`,
-    resolucionKey: null,
+    resolucionKey: `demo/insumos/${registro}/resolucion.pdf`,
     proveedor: PROVEEDOR,
   };
 }

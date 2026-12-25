@@ -10,6 +10,7 @@ import {
 } from '../domain/documento';
 import { DOCUMENTO_REPOSITORY, DocumentoRepository } from '../domain/ports/documento.repository';
 import { INSPECCION_ORIGEN, InspeccionOrigenPort } from '../domain/ports/inspeccion-origen.port';
+import { MOTIVOS_MODIFICACION, MotivosModificacionPort } from '../domain/ports/motivos-modificacion.port';
 import { TRANSACCION, TransaccionPort } from '../domain/ports/transaccion.port';
 
 /** Cómo estaba el documento antes de reabrirlo: es el `payload_anterior` de la auditoría. */
@@ -35,9 +36,25 @@ export class ReabrirDocumentoUseCase {
     @Inject(DOCUMENTO_REPOSITORY) private readonly repo: DocumentoRepository,
     @Inject(TRANSACCION) private readonly transaccion: TransaccionPort,
     @Optional() @Inject(INSPECCION_ORIGEN) private readonly inspecciones?: InspeccionOrigenPort,
+    @Optional() @Inject(MOTIVOS_MODIFICACION) private readonly motivos?: MotivosModificacionPort,
   ) {}
 
-  async ejecutar(id: string, actor: ActorDocumento, motivo: string | null | undefined): Promise<ResultadoReapertura> {
+  /**
+   * `motivo` es el texto completo que queda en el historial; `motivoCatalogo`, el motivo predefinido elegido (spec §7.7),
+   * que debe estar en el catálogo "Motivos de modificación".
+   */
+  async ejecutar(
+    id: string,
+    actor: ActorDocumento,
+    motivo: string | null | undefined,
+    motivoCatalogo?: string | null,
+  ): Promise<ResultadoReapertura> {
+    if (motivoCatalogo != null && this.motivos) {
+      const vigentes = await this.motivos.listar();
+      if (!vigentes.includes(motivoCatalogo.trim())) {
+        throw new BadRequestException('Elija un motivo del catálogo de motivos de modificación');
+      }
+    }
     return this.transaccion.ejecutar(async (contexto) => {
       const documento = await this.repo.buscarPorId(id, contexto);
       if (!documento) throw new NotFoundException(`Documento ${id} no encontrado`);
@@ -52,7 +69,7 @@ export class ReabrirDocumentoUseCase {
       if (documento.inspeccionId && this.inspecciones) {
         await this.inspecciones.devolverParaCorreccion(documento.inspeccionId, contexto);
       }
-      documento.reabrirParaModificar(actor, motivo);
+      documento.reabrirParaModificar(actor, motivo, motivoCatalogo);
       await this.repo.guardar(documento, contexto);
       return { documento, anterior };
     });

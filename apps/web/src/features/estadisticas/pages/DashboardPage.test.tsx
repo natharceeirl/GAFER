@@ -223,6 +223,30 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     expect(acciones.cliente).not.toHaveBeenCalled();
   });
 
+  it('spec §7.5: muestra el mantenimiento programado de equipos y lleva al catálogo de equipos', async () => {
+    const mantenimiento: Alerta = {
+      id: 'EQUIPO_MANTENIMIENTO:e1',
+      categoria: 'EQUIPO_MANTENIMIENTO',
+      severidad: 'MEDIA',
+      entidad: { tipo: 'EQUIPO', equipoId: '77777777-7777-4777-8777-777777777777', codigoInterno: 'EQ-NEB-01', nombre: 'Nebulizadora' },
+      mensaje: 'EQ-NEB-01 (Nebulizadora): el mantenimiento programado vence en 5 días',
+      fecha: hoy,
+    };
+    simularApiEstadisticas(fetchMock, { alertas: [mantenimiento] });
+    const equipos = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <DashboardPage rol="ADMINISTRADOR" onAbrirDocumento={acciones.documento} onAbrirCliente={acciones.cliente} onAbrirMapa={acciones.mapa} onAbrirEquipos={equipos} />
+      </QueryClientProvider>,
+    );
+
+    const tarjeta = await within(seccion(/Alertas activas/)).findByRole('button', { name: /Equipos con mantenimiento programado/ });
+    fireEvent.click(tarjeta);
+    fireEvent.click(screen.getByRole('button', { name: /EQ-NEB-01 \(Nebulizadora\)/ }));
+    expect(equipos).toHaveBeenCalledTimes(1);
+    expect(acciones.cliente).not.toHaveBeenCalled();
+  });
+
   it('muestra las correcciones pedidas en su tarjeta, abre el informe y las exporta al CSV', async () => {
     simularApiEstadisticas(fetchMock, { alertas: [ALERTA_CORRECCION] });
     const crearUrl = vi.fn<(archivo: Blob) => string>(() => 'blob:alertas');

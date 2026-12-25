@@ -218,17 +218,22 @@ describe('DocumentosController', () => {
     const MOTIVO = 'El cliente reporta un error en el lote del cebo';
     const SHA = 'c'.repeat(64);
 
-    it('POST :id/reabrir reabre con el actor y el motivo, y audita valor anterior y nuevo', async () => {
+    it('POST :id/reabrir reabre con el actor, el motivo del catálogo y su detalle, y audita valor anterior y nuevo', async () => {
       const doc = new Documento('doc-1', CLIENTE, 1, { codigo: 'INFORME-KAL-001-2026', estado: 'OBSERVADO', versionPdf: 2 });
       mockReabrir.ejecutar.mockResolvedValue({
         documento: doc,
         anterior: { estado: 'APROBADO', pdf: { estado: 'GENERADO', version: 1, sha256: SHA, storageKey: 'documentos/doc-1/x.pdf' } },
       });
 
-      const res = await controller.reabrir('doc-1', { motivo: MOTIVO }, ADMIN);
+      const res = await controller.reabrir('doc-1', { motivoCatalogo: 'Solicitud del cliente', detalle: MOTIVO }, ADMIN);
 
       expect(res).toEqual({ id: 'doc-1', estado: 'OBSERVADO', versionPdf: 2 });
-      expect(mockReabrir.ejecutar).toHaveBeenCalledWith('doc-1', { id: ADMIN.id, usuario: 'ADM.UNO', rol: 'ADMINISTRADOR' }, MOTIVO);
+      expect(mockReabrir.ejecutar).toHaveBeenCalledWith(
+        'doc-1',
+        { id: ADMIN.id, usuario: 'ADM.UNO', rol: 'ADMINISTRADOR' },
+        `Solicitud del cliente — ${MOTIVO}`,
+        'Solicitud del cliente',
+      );
       expect(auditoria.registrarEvento).toHaveBeenCalledWith({
         actorId: ADMIN.id,
         actorUsuario: 'ADM.UNO',
@@ -239,7 +244,7 @@ describe('DocumentosController', () => {
         entidadId: 'doc-1',
         payloadAnterior: { estado: 'APROBADO', pdfEstado: 'GENERADO', pdfVersion: 1, pdfSha256: SHA, pdfStorageKey: 'documentos/doc-1/x.pdf' },
         payloadNuevo: { estado: 'OBSERVADO', pdfEstado: null, pdfVersion: 2, pdfSha256: null, pdfStorageKey: null },
-        detalles: { motivo: MOTIVO },
+        detalles: { motivo: `Solicitud del cliente — ${MOTIVO}`, motivoCatalogo: 'Solicitud del cliente', detalle: MOTIVO },
       });
     });
 

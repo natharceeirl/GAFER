@@ -11,6 +11,7 @@ const inicial: DatosEquipo = {
   fechaAdquisicion: '2024-03-10',
   ultimoMantenimiento: '',
   proximoMantenimiento: '',
+  observaciones: 'Boquilla nueva',
 };
 
 const onRegistrar = vi.fn();
@@ -54,7 +55,16 @@ describe('NuevoEquipoPage', () => {
       fechaAdquisicion: '',
       ultimoMantenimiento: '',
       proximoMantenimiento: '',
+      observaciones: '',
     });
+  });
+
+  it('spec §7.5: registra observaciones del equipo', () => {
+    montar({ inicial });
+    expect(screen.getByLabelText('Observaciones (opcional)')).toHaveValue('Boquilla nueva');
+    escribir('Observaciones (opcional)', 'Revisar motor');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar equipo' }));
+    expect(onRegistrar).toHaveBeenCalledWith({ ...inicial, observaciones: 'Revisar motor' });
   });
 
   it('el tipo se elige con etiquetas de pantalla y valores de la base', () => {

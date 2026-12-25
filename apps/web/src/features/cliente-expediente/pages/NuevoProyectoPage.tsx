@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MONTO_MAXIMO } from '@gafer/contracts';
+import { MONTO_MAXIMO, esClienteVarios } from '@gafer/contracts';
 import { AltaFormLayout } from '../components/AltaForm';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { validarProyecto, type DatosProyecto, type Errores } from '../model/validaciones';
@@ -59,7 +59,9 @@ export function NuevoProyectoPage({
   const [corregidos, setCorregidos] = useState<Array<keyof DatosProyecto>>([]);
   useEffect(() => setCorregidos([]), [erroresServidor]);
 
-  const errores = validarProyecto(datos, nombresExistentes, { edicion });
+  /** Spec §7.1: las sedes del cliente VARIOS son personas naturales y llevan su DNI. */
+  const personaNatural = esClienteVarios(cliente);
+  const errores = validarProyecto(datos, nombresExistentes, { edicion, personaNatural });
   const delServidor: Errores<keyof DatosProyecto> = {};
   for (const campo of Object.keys(erroresServidor) as Array<keyof DatosProyecto>) {
     if (!corregidos.includes(campo)) delServidor[campo] = erroresServidor[campo];
@@ -95,6 +97,25 @@ export function NuevoProyectoPage({
       onCancelar={onCancelar}
     >
       <Bloque titulo="Sede">
+        {personaNatural ? (
+          <Campo
+            id="pro-dni"
+            label="DNI de la persona natural"
+            error={visibles.dniPersona}
+            ayuda="Las personas naturales se registran como sedes del cliente VARIOS, con su DNI."
+          >
+            <input
+              {...ariaError('pro-dni', visibles.dniPersona)}
+              className="ff-campo__mono"
+              type="text"
+              inputMode="numeric"
+              maxLength={8}
+              value={datos.dniPersona ?? ''}
+              onChange={(e) => set('dniPersona', e.target.value.replace(/\D/g, ''))}
+              placeholder="Ej.: 45891234"
+            />
+          </Campo>
+        ) : null}
         <Campo
           id="pro-nombre"
           label="Nombre del proyecto"

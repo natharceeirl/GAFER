@@ -177,12 +177,12 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
 
       // 4. Actualizar sede
       const updateSedeRes = await http.patch(`/mantenimiento/proyectos/${sedeId}`, {
-        nombre: 'PLANTA_CONCENTRADORA_SUR',
+        nombre: 'PLANTA_CONC_SUR',
         contactoCargo: 'Superintendente de Planta',
         observaciones: 'Ingreso únicamente con camioneta 4x4 y pértiga',
       });
       expect(updateSedeRes.status).toBe(200);
-      expect(updateSedeRes.body.nombre).toBe('PLANTA_CONCENTRADORA_SUR');
+      expect(updateSedeRes.body.nombre).toBe('PLANTA_CONC_SUR');
       expect(updateSedeRes.body.contactoCargo).toBe('Superintendente de Planta');
       expect(updateSedeRes.body.observaciones).toBe(
         'Ingreso únicamente con camioneta 4x4 y pértiga',
@@ -279,6 +279,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         dosisEstandar: '10 ml / Litro',
         fichaTecnicaKey: 'insumos/fichas/deltametrina.pdf',
         hojaMsdsKey: 'insumos/msds/deltametrina.pdf',
+        resolucionKey: 'insumos/resolucion/deltametrina.pdf',
       });
       const insumoId = insumoRes.body.id;
 
@@ -666,6 +667,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         dosisEstandar: '5 ml / L',
         fichaTecnicaKey: 'insumos/fichas/demo.pdf',
         hojaMsdsKey: 'insumos/msds/demo.pdf',
+        resolucionKey: 'insumos/resolucion/demo.pdf',
         resolucionRegistro: 'R.D. N° 0000-2026/DEMO',
         fechaVencimientoRegistro: '2029-06-20',
         categoriaToxicologica: 'II',
@@ -713,6 +715,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         dosisEstandar: '2 g / L',
         fichaTecnicaKey: 'insumos/fichas/demo-b.pdf',
         hojaMsdsKey: 'insumos/msds/demo-b.pdf',
+        resolucionKey: 'insumos/resolucion/demo-b.pdf',
       });
       expect(sinFicha.status).toBe(201);
       expect(sinFicha.body).toMatchObject({ fechaVencimientoRegistro: null, categoriaToxicologica: null, ingredientesActivos: [], presentacionesComerciales: [] });
@@ -729,6 +732,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         dosisEstandar: '7 g / L',
         fichaTecnicaKey: 'insumos/fichas/demo-c.pdf',
         hojaMsdsKey: 'insumos/msds/demo-c.pdf',
+        resolucionKey: 'insumos/resolucion/demo-c.pdf',
       };
       expect((await http.post('/mantenimiento/insumos', { ...base, categoriaToxicologica: 'IV' })).status).toBe(400);
       expect((await http.post('/mantenimiento/insumos', { ...base, fechaVencimientoRegistro: '2029-02-30' })).status).toBe(400);
@@ -747,6 +751,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         dosisEstandar: '4 ml / L',
         fichaTecnicaKey: 'insumos/fichas/demo-d.pdf',
         hojaMsdsKey: 'insumos/msds/demo-d.pdf',
+        resolucionKey: 'insumos/resolucion/demo-d.pdf',
       };
       const largos = { resolucionRegistro: 150, periodoReingreso: 150, formulacion: 150, grupoQuimico: 150, titularRegistro: 150, claseUso: 250 };
       const creado = await http.post('/mantenimiento/insumos', base);
@@ -777,6 +782,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         dosisEstandar: '1 ml/L',
         fichaTecnicaKey: 'fichas/a.pdf',
         hojaMsdsKey: 'msds/a.pdf',
+        resolucionKey: 'resolucion/a.pdf',
       });
 
       const dupRes = await http.post('/mantenimiento/insumos', {
@@ -789,6 +795,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         dosisEstandar: '2 g/L',
         fichaTecnicaKey: 'fichas/b.pdf',
         hojaMsdsKey: 'msds/b.pdf',
+        resolucionKey: 'resolucion/b.pdf',
       });
       expect(dupRes.status).toBe(409);
     });
@@ -804,6 +811,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         dosisEstandar: '1 ml/L',
         fichaTecnicaKey: 'fichas/1.pdf',
         hojaMsdsKey: 'msds/1.pdf',
+        resolucionKey: 'resolucion/1.pdf',
       });
       const insumo2Res = await http.post('/mantenimiento/insumos', {
         nombreComercial: 'Insumo Original 2',
@@ -815,6 +823,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         dosisEstandar: '2 g/L',
         fichaTecnicaKey: 'fichas/2.pdf',
         hojaMsdsKey: 'msds/2.pdf',
+        resolucionKey: 'resolucion/2.pdf',
       });
 
       const patchDupRes = await http.patch(`/mantenimiento/insumos/${insumo1Res.body.id}`, {
@@ -1354,6 +1363,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
         dosisEstandar: '5 ml/L',
         fichaTecnicaKey: 'insumos/fichas/inmutable.pdf',
         hojaMsdsKey: 'insumos/msds/inmutable.pdf',
+        resolucionKey: 'insumos/resolucion/inmutable.pdf',
       });
       const equipoRes = await http.post('/mantenimiento/equipos', {
         codigoInterno: 'EQ-INM-01',

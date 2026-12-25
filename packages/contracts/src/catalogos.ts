@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { EstadoActivoInactivoSchema } from './cliente';
-import { DniSchema, FechaSchema, TelefonoSchema } from './comun';
+import { DniSchema, FechaSchema, ObservacionesSchema, TelefonoSchema } from './comun';
 
 /** Spec §7.5 — insumos químicos y biológicos. */
 export const PresentacionInsumoSchema = z.enum(['LIQUIDO', 'POLVO', 'BLOQUE', 'SOBRE', 'GEL', 'OTRO']);
@@ -111,7 +111,15 @@ export const InsumoSchema = z.object({
 });
 export type Insumo = z.infer<typeof InsumoSchema>;
 
-export const InsumoRegistroSchema = InsumoSchema.omit({ id: true, estado: true });
+/**
+ * Spec §7.4: la autorización DIGESA (resolución directoral, PDF) es obligatoria en el alta. Los insumos registrados
+ * antes de esta regla pueden no tenerla: se siguen leyendo y editando, y la pantalla avisa que falta.
+ */
+export const InsumoRegistroSchema = InsumoSchema.omit({ id: true, estado: true }).extend({
+  resolucionKey: z.string({ required_error: 'Adjunte la autorización DIGESA (resolución directoral)' })
+    .min(1, 'Adjunte la autorización DIGESA (resolución directoral)')
+    .describe('Clave en MinIO S3 del PDF de la autorización DIGESA (resolución directoral)'),
+});
 export type InsumoRegistro = z.infer<typeof InsumoRegistroSchema>;
 
 /** Datos que se pueden corregir de un insumo ya registrado: cualquier subconjunto de los del alta. */
@@ -135,6 +143,7 @@ export const EquipoSchema = z.object({
   fechaAdquisicion: FechaSchema.nullish().describe('Fecha de adquisición (AAAA-MM-DD)'),
   ultimoMantenimiento: FechaSchema.nullish().describe('Fecha del último mantenimiento (AAAA-MM-DD)'),
   proximoMantenimiento: FechaSchema.nullish().describe('Fecha del próximo mantenimiento (AAAA-MM-DD)'),
+  observaciones: ObservacionesSchema.nullish().describe('Observaciones del equipo (spec §7.5)'),
 });
 export type Equipo = z.infer<typeof EquipoSchema>;
 

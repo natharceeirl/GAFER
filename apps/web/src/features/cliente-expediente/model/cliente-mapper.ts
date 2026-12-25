@@ -1,5 +1,6 @@
 import type { ClienteActualizacion, ClienteDetalle, ClienteRegistro, ResumenClienteFila, ResumenClientesQuery } from '@gafer/contracts';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
+import { camposAdicionalesDe, camposExtraDe } from './campos-adicionales';
 import type { ClienteFila } from './cliente-fila';
 import type { DatosCliente, Errores } from './validaciones';
 
@@ -8,6 +9,7 @@ import type { DatosCliente, Errores } from './validaciones';
  * Diferencias que se resuelven aquí:
  *  - `giroNegocio` es `giro` en la vista y el contacto llega plano (`contactoNombre`…) pero se muestra agrupado.
  *  - El API no guarda la anticipación de la alerta de vencimiento: se persiste en `camposExtra.anticipacionAlertaDias`.
+ *  - Los campos adicionales del cliente (spec §7.1) también van en `camposExtra`; al editar se reenvía la bolsa completa.
  *  - El API de clientes no trae último servicio ni próximo vencimiento: llegan como `null` y se completan con el resumen
  *    de clientes del panel (`GET /estadisticas/clientes/resumen`, GAF-71) mediante `conResumen`.
  */
@@ -88,6 +90,7 @@ export function filaDeApi(api: ClienteDetalle): ClienteFila {
     ultimoServicio: null,
     proximoVencimiento: null,
     anticipacionAlertaDias: anticipacionDe(api.camposExtra),
+    camposExtra: api.camposExtra ?? {},
     estado: api.estado,
   };
 }
@@ -104,6 +107,8 @@ export function datosDeFila(c: ClienteFila): DatosCliente {
     contactoTelefono: c.contacto.telefono,
     contactoCorreo: c.contacto.correo,
     estado: c.estado,
+    camposAdicionales: camposAdicionalesDe(c.camposExtra).editables,
+    camposExtraOcultos: camposAdicionalesDe(c.camposExtra).ocultos,
   };
 }
 
@@ -116,7 +121,7 @@ function ficha(d: DatosCliente, anticipacionAlertaDias: number) {
     contactoCargo: d.contactoCargo.trim(),
     contactoTelefono: d.contactoTelefono.trim(),
     contactoCorreo: d.contactoCorreo.trim(),
-    camposExtra: { [CLAVE_ANTICIPACION]: anticipacionAlertaDias },
+    camposExtra: camposExtraDe(d.camposAdicionales ?? [], d.camposExtraOcultos ?? {}, anticipacionAlertaDias),
   };
 }
 

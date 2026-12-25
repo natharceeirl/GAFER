@@ -7,6 +7,7 @@ import {
   alertasDeClientesSinServicio,
   alertasDeCorrecciones,
   alertasDeDocumentos,
+  alertasDeMantenimientoEquipos,
   anticipacionDelSistema,
   ordenarAlertas,
 } from '../domain/alertas';
@@ -25,13 +26,14 @@ export class ObtenerAlertasUseCase {
 
   async ejecutar(ahora: Date = new Date()): Promise<AlertasResponse> {
     const hoy = fechaHoyLima(ahora);
-    const [parametros, certificados, documentos, correcciones, clientes, planos, inventario] = await Promise.all([
+    const [parametros, certificados, documentos, correcciones, clientes, planos, equipos, inventario] = await Promise.all([
       this.repo.parametrosSistema(),
       this.repo.certificados(),
       this.repo.documentosEnRevision(),
       this.repo.solicitudesCorreccion(),
       this.repo.ultimosServicios(),
       this.repo.planosConHistorial(),
+      this.repo.equiposConMantenimiento(),
       this.inventario ? this.inventario.alertas() : Promise.resolve({ total: 0, items: [] }),
     ]);
     const porDefecto = anticipacionDelSistema(parametros);
@@ -45,6 +47,8 @@ export class ObtenerAlertasUseCase {
         ...alertasDeDocumentos(documentos, ahora),
         ...alertasDeCorrecciones(correcciones),
         ...alertasDeClientesSinServicio(clientes, hoy),
+        // Spec §7.5: mantenimiento programado, con la misma anticipación del sistema que los certificados.
+        ...alertasDeMantenimientoEquipos(equipos, hoy, porDefecto),
         ...alertasDeInventario(inventario.items, hoy),
       ]),
     };

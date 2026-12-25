@@ -20,6 +20,7 @@ export const TIPOS_SERVICIO: Array<{ id: TipoServicio; nombre: string }> = [
 export const FRECUENCIAS: Array<{ codigo: FrecuenciaServicio; etiqueta: string }> = [
   { codigo: 'DIARIA', etiqueta: 'Diaria' },
   { codigo: 'SEMANAL', etiqueta: 'Semanal' },
+  { codigo: 'DECADAL', etiqueta: 'Cada 10 días' },
   { codigo: 'QUINCENAL', etiqueta: 'Quincenal' },
   { codigo: 'MENSUAL', etiqueta: 'Mensual' },
   { codigo: 'BIMESTRAL', etiqueta: 'Bimestral' },

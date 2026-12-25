@@ -36,14 +36,18 @@ const SECCIONES_POR_ROL: Record<Rol, SeccionId[]> = {
 
 interface MantenimientoPageProps {
   rol: Rol;
+  /** Sección con la que abre (por ejemplo, equipos desde la alerta de mantenimiento); si el rol no la ve, la primera. */
+  seccionInicial?: SeccionId;
 }
 
 /** Formulario abierto en lugar de la pantalla: alta (sin registro) o edición (con el registro elegido). */
 type Formulario = { tipo: 'insumo'; insumo?: Insumo } | { tipo: 'equipo'; equipo?: Equipo } | { tipo: 'persona'; persona?: Personal };
 
-export function MantenimientoPage({ rol }: MantenimientoPageProps) {
+export function MantenimientoPage({ rol, seccionInicial }: MantenimientoPageProps) {
   const seccionesVisibles = SECCIONES_POR_ROL[rol];
-  const [seccion, setSeccion] = useState<SeccionId>(seccionesVisibles[0]);
+  const [seccion, setSeccion] = useState<SeccionId>(
+    seccionInicial && seccionesVisibles.includes(seccionInicial) ? seccionInicial : seccionesVisibles[0],
+  );
   const [formulario, setFormulario] = useState<Formulario | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 

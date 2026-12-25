@@ -36,6 +36,7 @@ export class KyselyServicioContratadoRepository implements ServicioContratadoRep
         vigencia_dias: servicio.vigenciaDias,
         monto: servicio.monto,
         moneda: servicio.moneda,
+        observaciones: servicio.observaciones,
         estado: servicio.getEstado(),
         estado_trabajo: servicio.getEstadoTrabajo(),
       })
@@ -52,6 +53,7 @@ export class KyselyServicioContratadoRepository implements ServicioContratadoRep
           vigencia_dias: servicio.vigenciaDias,
           monto: servicio.monto,
           moneda: servicio.moneda,
+          observaciones: servicio.observaciones,
           estado: servicio.getEstado(),
           estado_trabajo: servicio.getEstadoTrabajo(),
         }),
@@ -111,6 +113,7 @@ export class KyselyServicioContratadoRepository implements ServicioContratadoRep
       vigenciaDias: row.vigencia_dias ? Number(row.vigencia_dias) : null,
       monto: row.monto !== null && row.monto !== undefined ? Number(row.monto) : null,
       moneda: (row.moneda as Moneda | null) ?? null,
+      observaciones: row.observaciones ?? null,
       estado: row.estado as EstadoGeneral,
       estadoTrabajo: row.estado_trabajo as EstadoTrabajo,
       fechaProgramada: row.fecha_programada ?? null,

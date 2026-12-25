@@ -64,6 +64,8 @@ export interface ProyectosTable {
   observaciones: string | null;
   monto_presupuestado: ColumnType<number | null, string | number | null, string | number | null>;
   moneda: ColumnType<Moneda | null, Moneda | null, Moneda | null>;
+  /** Spec §7.1 (migración 032): DNI de la persona natural en las sedes del cliente VARIOS. */
+  dni_persona: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -85,6 +87,8 @@ export interface ServiciosContratadosTable {
   moneda: ColumnType<Moneda | null, Moneda | null, Moneda | null>;
   /** GAF-99 (migración 004): estado del trabajo, aparte de la baja lógica. */
   estado_trabajo: Generated<EstadoTrabajo>;
+  /** Spec §7.3 (migración 031): observaciones del servicio, visibles para el técnico. */
+  observaciones: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -131,6 +135,8 @@ export interface EquiposTable {
   fecha_adquisicion: string | null;
   ultimo_mantenimiento: string | null;
   proximo_mantenimiento: string | null;
+  /** Spec §7.5 (migración 031). */
+  observaciones: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -271,6 +277,8 @@ export interface DocumentosTransicionesTable {
   actor_usuario: string;
   actor_rol: string;
   motivo: string | null;
+  /** Spec §7.7 (migración 033): motivo predefinido de una reapertura; `motivo` lleva el texto completo. */
+  motivo_catalogo: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Generated<Date>;
 }
 

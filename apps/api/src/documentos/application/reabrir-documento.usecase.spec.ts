@@ -65,6 +65,32 @@ function montar() {
 }
 
 describe('ReabrirDocumentoUseCase (GAF-51)', () => {
+  it('spec §7.7: el motivo predefinido debe estar en el catálogo de motivos de modificación y queda en la transición', async () => {
+    const { repo, inspecciones, aprobadoConPdf } = montar();
+    const motivos = { listar: jest.fn().mockResolvedValue(['Solicitud del cliente', 'Error de digitación en campo']) };
+    const reabrir = new ReabrirDocumentoUseCase(repo, new TransaccionMemory(), inspecciones, motivos);
+    const id = await aprobadoConPdf();
+
+    await expect(reabrir.ejecutar(id, ADMIN, 'Motivo inventado — detalle', 'Motivo inventado')).rejects.toBeInstanceOf(BadRequestException);
+    expect((await repo.buscarPorId(id))!.getEstado()).toBe('APROBADO');
+
+    const guardar = jest.spyOn(repo, 'guardar');
+    const { documento } = await reabrir.ejecutar(id, ADMIN, 'Solicitud del cliente — Lote errado', 'Solicitud del cliente');
+    expect(documento.getEstado()).toBe('OBSERVADO');
+    expect(guardar).toHaveBeenCalledTimes(1);
+  });
+
+  it('el dominio guarda el motivo del catálogo junto al texto completo en la transición', async () => {
+    const { repo, aprobadoConPdf } = montar();
+    const id = await aprobadoConPdf();
+    const documento = (await repo.buscarPorId(id))!;
+    documento.vaciarTransicionesPendientes();
+    documento.reabrirParaModificar(ADMIN, 'Solicitud del cliente — Lote errado', 'Solicitud del cliente');
+    expect(documento.vaciarTransicionesPendientes()).toEqual([
+      expect.objectContaining({ estadoNuevo: 'OBSERVADO', motivo: 'Solicitud del cliente — Lote errado', motivoCatalogo: 'Solicitud del cliente' }),
+    ]);
+  });
+
   it('reabre un aprobado: OBSERVADO, inspección devuelta, PDF anterior archivado con su huella y aprobador', async () => {
     const { reabrir, obtener, inspecciones, aprobadoConPdf } = montar();
     const id = await aprobadoConPdf('ins-1');

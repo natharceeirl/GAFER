@@ -50,6 +50,8 @@ export interface ItemAgenda extends VisitaProgramada {
   equiposAutorizados?: Array<string | EquipoCatalogoItem>;
   tecnicoTitularNombre?: string | null;
   numeroOrden?: string;
+  /** Observaciones del servicio contratado (spec §7.3), de solo lectura. */
+  servicioObservaciones?: string | null;
 }
 
 /** Sede activa para atender sin visita programada, con los servicios que el técnico puede elegir (GAF-113). */

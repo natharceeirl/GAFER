@@ -22,6 +22,7 @@ const base = {
   dosisEstandar: '5 ml por litro de agua',
   fichaTecnicaKey: 'insumos/demo/ficha.pdf',
   hojaMsdsKey: 'insumos/demo/msds.pdf',
+  resolucionKey: 'insumos/demo/resolucion.pdf',
   estado: 'ACTIVO',
 };
 

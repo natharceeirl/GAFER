@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AltaFormLayout } from '../components/AltaForm';
 import { Bloque, Campo, Opciones, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { ANTICIPACION_ALERTA_POR_DEFECTO } from '../model/cliente-mapper';
+import { LARGO_MAXIMO_CLAVE_CAMPO, LARGO_MAXIMO_VALOR_CAMPO, type CampoAdicional } from '../model/campos-adicionales';
 import { normalizarCodigo, validarCliente, type DatosCliente, type Errores } from '../model/validaciones';
 
 interface Props {
@@ -68,6 +69,14 @@ export function NuevoClientePage({
   function set<K extends keyof DatosCliente>(campo: K, valor: DatosCliente[K]) {
     setDatos((prev) => ({ ...prev, [campo]: valor }));
     setCorregidos((prev) => (prev.includes(campo) ? prev : [...prev, campo]));
+  }
+
+  const campos = datos.camposAdicionales ?? [];
+  function setCampo(i: number, cambio: Partial<CampoAdicional>) {
+    set(
+      'camposAdicionales',
+      campos.map((c, j) => (j === i ? { ...c, ...cambio } : c)),
+    );
   }
 
   function registrar() {
@@ -222,6 +231,45 @@ export function NuevoClientePage({
             placeholder="Ej.: contacto@empresa.pe"
           />
         </Campo>
+      </Bloque>
+
+      <Bloque titulo="Campos adicionales (opcional)" error={visibles.camposAdicionales}>
+        <p className="ff-campo ff-campo--completo">Datos propios de este cliente que no tienen un campo fijo (por ejemplo, sector o turno de atención).</p>
+        {campos.map((campo, i) => (
+          <div key={i} className="ff-campo ff-campo--completo">
+            <div className="alta-campo-extra__fila">
+              <input
+                type="text"
+                aria-label={`Nombre del campo ${i + 1}`}
+                placeholder="Nombre del campo"
+                maxLength={LARGO_MAXIMO_CLAVE_CAMPO}
+                value={campo.clave}
+                onChange={(e) => setCampo(i, { clave: e.target.value })}
+              />
+              <input
+                type="text"
+                aria-label={`Valor del campo ${i + 1}`}
+                placeholder="Valor"
+                maxLength={LARGO_MAXIMO_VALOR_CAMPO}
+                value={campo.valor}
+                onChange={(e) => setCampo(i, { valor: e.target.value })}
+              />
+              <button
+                type="button"
+                className="alta-enlace"
+                aria-label={`Quitar campo ${campo.clave.trim() || i + 1}`}
+                onClick={() => set('camposAdicionales', campos.filter((_, j) => j !== i))}
+              >
+                Quitar
+              </button>
+            </div>
+          </div>
+        ))}
+        <div className="ff-campo ff-campo--completo">
+          <button type="button" className="alta-enlace" onClick={() => set('camposAdicionales', [...campos, { clave: '', valor: '' }])}>
+            Agregar campo
+          </button>
+        </div>
       </Bloque>
 
       <Bloque titulo="Alertas de vencimiento">

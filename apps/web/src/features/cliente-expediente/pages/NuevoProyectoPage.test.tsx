@@ -31,6 +31,32 @@ function completarAlta() {
   escribir('Teléfono', '054 223344');
 }
 
+describe('NuevoProyectoPage — personas naturales del cliente VARIOS (spec §7.1)', () => {
+  const varios = clienteDePrueba({ codigoCorto: 'VARIOS', ruc: '12345678910', razonSocial: 'VARIOS (personas naturales)' });
+
+  it('en una sede de VARIOS pide el DNI de la persona natural (8 dígitos) y lo entrega', () => {
+    const onRegistrar = vi.fn();
+    render(<NuevoProyectoPage cliente={varios} nombresExistentes={[]} onRegistrar={onRegistrar} onCancelar={() => {}} />);
+    completarAlta();
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
+    expect(onRegistrar).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('DNI de la persona natural')).toHaveAttribute('aria-invalid', 'true');
+
+    escribir('DNI de la persona natural', '4589123');
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
+    expect(onRegistrar).not.toHaveBeenCalled();
+
+    escribir('DNI de la persona natural', '45891234');
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
+    expect(onRegistrar).toHaveBeenCalledWith(expect.objectContaining({ dniPersona: '45891234' }));
+  });
+
+  it('en la sede de otro cliente no pide DNI', () => {
+    render(<NuevoProyectoPage cliente={cliente} nombresExistentes={[]} onRegistrar={() => {}} onCancelar={() => {}} />);
+    expect(screen.queryByLabelText('DNI de la persona natural')).toBeNull();
+  });
+});
+
 describe('NuevoProyectoPage — alta de sede', () => {
   it('con datos válidos entrega la sede (nombre en mayúsculas y con guion bajo) y no ofrece elegir estado', () => {
     const onRegistrar = vi.fn();

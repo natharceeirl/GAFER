@@ -191,7 +191,7 @@ describe('Certificado de saneamiento (POST /documentos/:id/certificado)', () => 
     expect((await anular(supervisor, motivo)).status).toBe(409);
     await t.db.query("UPDATE documentos SET pdf_estado = 'ERROR' WHERE id = $1", [primero.id]);
     const admin = await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'ADM.CERT');
-    expect((await http.post(`${ruta}/reabrir`, { motivo }, admin)).status).toBe(201);
+    expect((await http.post(`${ruta}/reabrir`, { motivoCatalogo: 'Error de digitación en campo', detalle: motivo }, admin)).status).toBe(201);
     expect((await anular(tecnico, motivo)).status).toBe(403);
     expect((await anular()).status).toBe(400);
     expect((await anular(supervisor, motivo)).status).toBe(201);

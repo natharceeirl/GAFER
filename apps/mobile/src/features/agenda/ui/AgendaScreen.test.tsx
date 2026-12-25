@@ -570,6 +570,16 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     });
   });
 
+  it('muestra las observaciones del servicio contratado (spec §7.3) en la tarjeta de la visita, solo para leer', async () => {
+    vi.spyOn(MobileApiClient.prototype, 'obtenerAgenda').mockImplementation(async (fecha: string) => ({
+      fecha,
+      visitas: crearVisitasDePrueba(fecha, TECNICO_UUID).map((v, i) => (i === 0 ? { ...v, servicioObservaciones: 'Coordinar ingreso con vigilancia' } : v)) as never,
+    }));
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(testRuntime.getTextContent()).toContain('Indicaciones del servicio: Coordinar ingreso con vigilancia'));
+  });
+
   it('no muestra códigos internos en las etiquetas de la agenda', async () => {
     testRuntime.render(AgendaScreen);
     await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MONTO_MAXIMO, type Equipo, type FrecuenciaServicio, type Insumo, type TipoServicio } from '@gafer/contracts';
+import { LARGO_MAXIMO_OBSERVACIONES, MONTO_MAXIMO, type Equipo, type FrecuenciaServicio, type Insumo, type TipoServicio } from '@gafer/contracts';
 import { AltaFormLayout } from '../components/AltaForm';
 import { EstadoCargando, EstadoError } from '../components/EstadoConsulta';
 import { Bloque, Campo, Opciones, ariaError } from '../../../shared/ui/molecules/FormFields';
@@ -225,6 +225,21 @@ export function NuevoServicioPage({
             />
             <span>m²</span>
           </div>
+        </Campo>
+        <Campo
+          id="ser-observaciones"
+          label="Observaciones del servicio (opcional)"
+          error={visibles.observaciones}
+          ayuda="Indicaciones para el técnico; las ve en la app al atender el servicio."
+          ancho="completo"
+        >
+          <textarea
+            {...ariaError('ser-observaciones', visibles.observaciones)}
+            maxLength={LARGO_MAXIMO_OBSERVACIONES}
+            value={datos.observaciones ?? ''}
+            onChange={(e) => set('observaciones', e.target.value)}
+            placeholder="Ingreso por la puerta 3; coordinar con vigilancia."
+          />
         </Campo>
       </Bloque>
 

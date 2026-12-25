@@ -4,6 +4,7 @@ import type {
   CrearReporteRoedores,
   EmitirCertificado,
   EstadoDocumento,
+  ReabrirDocumento,
   ReporteRoedoresCreado,
   SeleccionPdfInforme,
 } from '@gafer/contracts';
@@ -77,9 +78,10 @@ export function descargarPdf(id: string): Promise<Blob> {
   return apiFetchBlob(`${RUTA}/${id}/pdf`);
 }
 
-/** GAF-51: solo el Administrador; el motivo es obligatorio. */
-export async function reabrirDocumento(id: string, motivo: string): Promise<void> {
-  await apiFetch(`${RUTA}/${id}/reabrir`, { metodo: 'POST', cuerpo: { motivo: motivo.trim() } });
+/** GAF-51: solo el Administrador; el motivo se elige del catálogo de motivos de modificación (spec §7.7). */
+export async function reabrirDocumento(id: string, { motivoCatalogo, detalle }: { motivoCatalogo: string; detalle?: string }): Promise<void> {
+  const cuerpo: ReabrirDocumento = detalle?.trim() ? { motivoCatalogo, detalle: detalle.trim() } : { motivoCatalogo };
+  await apiFetch(`${RUTA}/${id}/reabrir`, { metodo: 'POST', cuerpo });
 }
 
 /**

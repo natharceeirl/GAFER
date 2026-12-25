@@ -21,6 +21,7 @@ export class KyselyEquipoRepository implements EquipoRepository {
         fecha_adquisicion: equipo.fechaAdquisicion,
         ultimo_mantenimiento: equipo.ultimoMantenimiento,
         proximo_mantenimiento: equipo.proximoMantenimiento,
+        observaciones: equipo.observaciones,
       })
       .onConflict((oc) =>
         oc.column('id').doUpdateSet({
@@ -32,6 +33,7 @@ export class KyselyEquipoRepository implements EquipoRepository {
           fecha_adquisicion: equipo.fechaAdquisicion,
           ultimo_mantenimiento: equipo.ultimoMantenimiento,
           proximo_mantenimiento: equipo.proximoMantenimiento,
+          observaciones: equipo.observaciones,
         }),
       )
       .execute();
@@ -89,6 +91,7 @@ export class KyselyEquipoRepository implements EquipoRepository {
       fechaAdquisicion: row.fecha_adquisicion ? String(row.fecha_adquisicion) : null,
       ultimoMantenimiento: row.ultimo_mantenimiento ? String(row.ultimo_mantenimiento) : null,
       proximoMantenimiento: row.proximo_mantenimiento ? String(row.proximo_mantenimiento) : null,
+      observaciones: row.observaciones ?? null,
     });
   }
 }

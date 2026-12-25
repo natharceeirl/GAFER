@@ -117,6 +117,7 @@ export class KyselyDocumentoRepository implements DocumentoRepository {
               actor_usuario: t.actor.usuario,
               actor_rol: t.actor.rol,
               motivo: t.motivo,
+              motivo_catalogo: t.motivoCatalogo ?? null,
               created_at: t.fecha,
             })),
           )

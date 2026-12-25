@@ -14,6 +14,7 @@ const insumo: DatosInsumo = {
   proveedor: '',
   fichaTecnicaKey: 'insumos/ficha-tecnica/a.pdf',
   hojaMsdsKey: 'insumos/hoja-msds/b.pdf',
+  resolucionKey: 'insumos/resolucion-directoral/c.pdf',
   ...FICHA_TECNICA_VACIA,
 };
 
@@ -25,6 +26,7 @@ const equipo: DatosEquipo = {
   fechaAdquisicion: '',
   ultimoMantenimiento: '',
   proximoMantenimiento: '',
+  observaciones: '',
 };
 
 const pdf = (nombre: string, tipo: string, bytes: number) => new File([new Uint8Array(bytes)], nombre, { type: tipo });
@@ -56,6 +58,14 @@ describe('validarInsumo', () => {
     const errores = validarInsumo({ ...insumo, registroDigesa: ' dig-2451-sa ' }, ['DIG-2451-SA', 'DIG-1']);
     expect(errores.registroDigesa).toBe('Ya existe un insumo con ese registro DIGESA.');
     expect(validarInsumo(insumo, ['DIG-1'])).toEqual({});
+  });
+
+  it('spec §7.4: el alta exige la autorización DIGESA (resolución directoral) en PDF', () => {
+    expect(validarInsumo({ ...insumo, resolucionKey: '' }).resolucionKey).toBe('Cargue la autorización DIGESA (resolución directoral) en formato PDF.');
+  });
+
+  it('en la edición de un insumo antiguo sin resolución no bloquea el guardado', () => {
+    expect(validarInsumo({ ...insumo, resolucionKey: '' }, [], { exigirResolucion: false })).toEqual({});
   });
 
   it('exige la ficha técnica y la hoja MSDS en PDF', () => {

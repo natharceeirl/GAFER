@@ -18,6 +18,7 @@ export interface ActualizarServicioContratadoCommand {
   vigenciaDias?: number | null;
   monto?: number | null;
   moneda?: Moneda | null;
+  observaciones?: string | null;
 }
 
 @Injectable()

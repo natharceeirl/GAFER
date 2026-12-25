@@ -59,7 +59,27 @@ describe('proyecto-mapper', () => {
       observaciones: '',
       montoPresupuestado: '',
       moneda: 'PEN',
+      nombreOriginal: 'PLANTA_NORTE',
     });
+  });
+
+  it('spec §7.2: la edición solo manda el nombre si cambió (una sede histórica de nombre largo se edita igual)', () => {
+    const historica = datosDeProyecto(proyectoDeApi({ ...detalle, nombre: 'PLANTA_HISTORICA_CON_NOMBRE_LARGO' }, []));
+    const sinCambio = actualizacionDeProyecto({ ...historica, distrito: 'Islay' });
+    expect(sinCambio).not.toHaveProperty('nombre');
+    expect(ProyectoActualizacionSchema.safeParse(sinCambio).success).toBe(true);
+    expect(actualizacionDeProyecto({ ...historica, nombre: 'PLANTA_NUEVA' }).nombre).toBe('PLANTA_NUEVA');
+  });
+
+  it('spec §7.1: lleva el DNI de la persona natural (sedes de VARIOS) ida y vuelta, y no lo manda vacío', () => {
+    const sede = proyectoDeApi({ ...detalle, dniPersona: '45891234' }, []);
+    expect(sede.dniPersona).toBe('45891234');
+    const formulario = datosDeProyecto(sede);
+    expect(formulario.dniPersona).toBe('45891234');
+    expect(registroDeProyecto(CLIENTE, { ...formulario, dniPersona: ' 41234567 ' }).dniPersona).toBe('41234567');
+    expect(actualizacionDeProyecto({ ...formulario, dniPersona: '41234567' }).dniPersona).toBe('41234567');
+    expect(registroDeProyecto(CLIENTE, { ...formulario, dniPersona: '' })).not.toHaveProperty('dniPersona');
+    expect(actualizacionDeProyecto({ ...formulario, dniPersona: '' })).not.toHaveProperty('dniPersona');
   });
 
   it('registroDeProyecto arma el cuerpo del alta con textos recortados y cumple el esquema', () => {

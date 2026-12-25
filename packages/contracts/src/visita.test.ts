@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EstadoCampoSchema, VisitaProgramadaSchema } from './visita';
+import { EstadoCampoSchema, ServicioAtencionSchema, VisitaAgendaSchema, VisitaProgramadaSchema } from './visita';
 import { esperarFallaEn } from './pruebas';
 
 const visita = {
@@ -30,5 +30,33 @@ describe('VisitaProgramadaSchema (Spec §8.1, decisión C12)', () => {
 describe('EstadoCampoSchema', () => {
   it('cubre los tres estados que llegan desde la app', () => {
     expect(EstadoCampoSchema.options).toEqual(['PENDIENTE', 'EN_CURSO', 'EN_REVISION']);
+  });
+});
+
+describe('Observaciones del servicio en la agenda y en la atención en sede (spec §7.3)', () => {
+  const agenda = {
+    ...visita,
+    clienteRazonSocial: 'Cliente S.A.',
+    sedeNombre: 'PLANTA',
+    sedeDireccion: 'Av. 1',
+    servicioTipo: 'DRT',
+    tipoServicio: 'DRT',
+    requiereCertificado: false,
+    insumosAutorizados: [],
+    dosisReferencial: {},
+    equiposAutorizados: [],
+    tecnicoTitularNombre: null,
+  };
+
+  it('la visita de la agenda las trae opcionales (agendas guardadas antes no las tienen)', () => {
+    expect(VisitaAgendaSchema.safeParse(agenda).success).toBe(true);
+    expect(VisitaAgendaSchema.parse({ ...agenda, servicioObservaciones: 'Ingreso por puerta 3' }).servicioObservaciones).toBe('Ingreso por puerta 3');
+    expect(VisitaAgendaSchema.safeParse({ ...agenda, servicioObservaciones: null }).success).toBe(true);
+  });
+
+  it('el servicio atendible en sede también', () => {
+    const servicio = { servicioId: visita.servicioId, tipoServicio: 'DSF', requiereCertificado: false, insumosAutorizados: [], dosisReferencial: {}, equiposAutorizados: [] };
+    expect(ServicioAtencionSchema.safeParse(servicio).success).toBe(true);
+    expect(ServicioAtencionSchema.parse({ ...servicio, observaciones: 'Coordinar' }).observaciones).toBe('Coordinar');
   });
 });

@@ -64,6 +64,19 @@ describe('AlertaSchema (GAF-74)', () => {
     expect(AlertaSchema.parse(estacion)).toEqual(estacion);
   });
 
+  it('spec §7.5: valida la alerta de mantenimiento programado de un equipo', () => {
+    const equipo = {
+      id: `EQUIPO_MANTENIMIENTO:${PLANO}`,
+      categoria: 'EQUIPO_MANTENIMIENTO',
+      severidad: 'MEDIA',
+      entidad: { tipo: 'EQUIPO', equipoId: PLANO, codigoInterno: 'EQ-NEB-01', nombre: 'Nebulizadora' },
+      mensaje: 'EQ-NEB-01 (Nebulizadora): el mantenimiento programado vence en 5 días',
+      fecha: '2026-12-08',
+    };
+    expect(AlertaSchema.parse(equipo)).toEqual(equipo);
+    esperarFallaEn(AlertaSchema, { ...equipo, entidad: { ...equipo.entidad, equipoId: 'x' } }, 'entidad.equipoId');
+  });
+
   it('valida las alertas de inventario sobre un insumo (GAF-79)', () => {
     const stockBajo = {
       id: `STOCK_BAJO:${PLANO}`,

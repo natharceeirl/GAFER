@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MONTO_MAXIMO } from './comun';
+import { LARGO_MAXIMO_OBSERVACIONES, MONTO_MAXIMO } from './comun';
 import {
   FrecuenciaServicioSchema,
   ServicioContratadoActualizacionSchema,
@@ -21,8 +21,8 @@ const registro = {
 };
 
 describe('FrecuenciaServicioSchema', () => {
-  it('acepta las 9 frecuencias del catálogo', () => {
-    for (const f of ['DIARIA', 'SEMANAL', 'QUINCENAL', 'MENSUAL', 'BIMESTRAL', 'TRIMESTRAL', 'SEMESTRAL', 'ANUAL', 'PUNTUAL']) {
+  it('acepta las 10 frecuencias del catálogo, incluida la decadal (cada 10 días, spec §2)', () => {
+    for (const f of ['DIARIA', 'SEMANAL', 'DECADAL', 'QUINCENAL', 'MENSUAL', 'BIMESTRAL', 'TRIMESTRAL', 'SEMESTRAL', 'ANUAL', 'PUNTUAL']) {
       expect(FrecuenciaServicioSchema.safeParse(f).success).toBe(true);
     }
   });
@@ -30,6 +30,12 @@ describe('FrecuenciaServicioSchema', () => {
 });
 
 describe('ServicioContratadoRegistroSchema (Spec §7.3)', () => {
+  it('acepta observaciones del servicio opcionales, recortadas y con largo máximo', () => {
+    expect(ServicioContratadoRegistroSchema.parse({ ...registro, observaciones: '  Ingreso por puerta 3  ' }).observaciones).toBe('Ingreso por puerta 3');
+    expect(ServicioContratadoRegistroSchema.safeParse({ ...registro, observaciones: null }).success).toBe(true);
+    esperarFallaEn(ServicioContratadoRegistroSchema, { ...registro, observaciones: 'x'.repeat(LARGO_MAXIMO_OBSERVACIONES + 1) }, 'observaciones');
+    expect(ServicioContratadoActualizacionSchema.parse({ observaciones: null })).toEqual({ observaciones: null });
+  });
   it('acepta un servicio válido sin certificado', () => expect(ServicioContratadoRegistroSchema.safeParse(registro).success).toBe(true));
 
   it('acepta área a tratar igual al área total (borde)', () => {

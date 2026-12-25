@@ -160,7 +160,7 @@ export function useDescargarPdf() {
 export function useReabrirDocumento() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, motivo }: { id: string; motivo: string }) => reabrirDocumento(id, motivo),
+    mutationFn: ({ id, motivoCatalogo, detalle }: { id: string; motivoCatalogo: string; detalle?: string }) => reabrirDocumento(id, { motivoCatalogo, detalle }),
     // Las alertas del panel dependen del estado del documento (revisión pendiente, corrección pedida).
     onSuccess: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: documentosKeys.todos }),

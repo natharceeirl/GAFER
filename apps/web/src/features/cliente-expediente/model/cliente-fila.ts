@@ -18,5 +18,7 @@ export interface ClienteFila {
   proximoVencimiento: string | null;
   /** Días de anticipación con que se avisa el vencimiento del certificado (§3, configurable). */
   anticipacionAlertaDias: number;
+  /** Bolsa de campos personalizados del cliente (spec §7.1), tal como la guarda el API. */
+  camposExtra?: Record<string, unknown>;
   estado: 'ACTIVO' | 'INACTIVO';
 }
