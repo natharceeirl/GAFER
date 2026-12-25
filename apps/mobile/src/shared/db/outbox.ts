@@ -418,6 +418,22 @@ export class OutboxQueue {
     return this.cola.filter((op) => !op.sincronizado && !op.rechazado);
   }
 
+  /**
+   * Operaciones PENDING de un agregado según el disco, no la memoria: otras instancias de la cola (la transacción que
+   * finaliza un servicio, el registro de una firma) encolan sin pasar por esta. El cierre de la inspección se decide
+   * con este número, para no cerrar en el servidor antes de que lleguen los datos.
+   */
+  async contarPendientes(aggregateId: string): Promise<number> {
+    if (this.db) {
+      const fila = await this.db.getFirstAsync<{ total: number }>(
+        `SELECT COUNT(*) AS total FROM sync_outbox WHERE aggregate_id = ? AND status = 'PENDING';`,
+        [aggregateId],
+      );
+      return Number(fila?.total ?? 0);
+    }
+    return this.obtenerPendientes().filter((r) => r.operacion.agregadoId === aggregateId).length;
+  }
+
   obtenerRechazadas(): OutboxRecord[] {
     return this.cola.filter((op) => Boolean(op.rechazado));
   }
