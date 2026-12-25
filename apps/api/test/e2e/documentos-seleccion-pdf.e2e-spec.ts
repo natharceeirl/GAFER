@@ -48,6 +48,9 @@ describe('Selección de anexos y fotografías del PDF del informe (Spec §4, §6
     t.cola.trabajos.length = 0;
     impresos = [];
     esc = await crearEscenario(http);
+    // Insumo anterior a la regla de §7.4 (autorización DIGESA obligatoria): sin resolución en la biblioteca, así se
+    // prueba que no se puede incluir en el PDF un anexo que el insumo no tiene.
+    await t.db.query('UPDATE insumos SET resolucion_key = NULL WHERE id = $1', [esc.insumoId]);
     tecnico = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId, usuario: 'TEC.SEL' });
     supervisor = await autorizacionDePersonal(t.db, 'SUPERVISOR', 'SUP.SEL');
     admin = await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'ADM.SEL');
@@ -168,7 +171,7 @@ describe('Selección de anexos y fotografías del PDF del informe (Spec §4, §6
     await expect(t.db.query('UPDATE documentos_seleccion_pdf SET version = 9 WHERE documento_id = $1', [documentoId]))
       .rejects.toThrow(/no se puede cambiar/);
 
-    expect((await http.post(`/documentos/${documentoId}/reabrir`, { motivo: 'Cambiar el orden de las fotos' }, admin)).status).toBe(201);
+    expect((await http.post(`/documentos/${documentoId}/reabrir`, { motivoCatalogo: 'Solicitud del cliente', detalle: 'Cambiar el orden de las fotos' }, admin)).status).toBe(201);
     const reabierta = await http.put(ruta, { version: 1, fotosSeleccionadas: null }, supervisor);
     expect(reabierta.status).toBe(200);
     expect(reabierta.body.fotos).toMatchObject({ personalizada: false, fotosSeleccionadas: fotos });
