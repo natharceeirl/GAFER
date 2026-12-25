@@ -282,6 +282,19 @@ Lo registrado por el técnico y los catálogos no se modifican: la corrección s
 
 Si otra persona guardó correcciones mientras usted editaba, aparece **Otra persona guardó cambios en el contenido mientras usted editaba. Recargue el informe y vuelva a aplicar sus correcciones.**: lo escrito no se pierde de la pantalla, pero hay que recargar el documento. Un informe **Aprobado** o **Enviado** ya no se corrige así: el Administrador debe reabrirlo primero.
 
+### 6.11 Elegir los anexos y las fotografías del PDF
+
+En los mismos estados (**Cerrado**, **En revisión** u **Observado**), el Administrador y el Supervisor eligen qué lleva el PDF del informe:
+
+1. Abrir el documento y, en **Anexos y fotografías del PDF**, pulsar **Elegir anexos y fotografías**.
+2. En **Anexos de los productos**, marcar o desmarcar la ficha técnica, la hoja de seguridad (MSDS) y la resolución de cada insumo consumido. Solo aparecen los documentos que el insumo tiene en la biblioteca.
+3. En **Fotografías del PDF**, quitar o agregar fotos (hasta 20; el PDF las imprime 4 por hoja) y ordenarlas con **Subir** y **Bajar**. **Volver al orden de captura** deshace la elección.
+4. Pulsar **Guardar selección**. Para desistir, pulsar **Cancelar**.
+
+Si no se elige nada, el PDF lleva todos los anexos disponibles y las primeras 20 fotos por orden de captura. El panel fotográfico del PDF indica de dónde salen las fotos, y el índice de anexos marca como **No incluido** lo que se quitó. Cada foto lleva fecha, hora, el nombre de la empresa del cliente y el logo de GAFER; el encabezado de cada hoja lleva el nombre y el CIP del Director Técnico.
+
+Cada cambio queda en la auditoría (quién, cuándo, lo anterior y lo nuevo) y se lista en **Cambios registrados**. Si otra persona guardó mientras usted elegía, aparece un aviso y hay que recargar el documento. Un informe **Aprobado** o **Enviado** solo se cambia después de reabrirlo.
+
 ---
 
 ## 7. Mapa Murino
