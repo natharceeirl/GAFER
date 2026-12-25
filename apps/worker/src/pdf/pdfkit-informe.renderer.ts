@@ -122,8 +122,9 @@ export class PdfkitInformeRenderer {
       doc.on('error', reject);
 
       try {
-        dibujar(doc, datos);
-        membreteYPie(doc, datos, abrirLogo(doc, datos, this.logoPorDefecto));
+        const logo = abrirLogo(doc, datos, this.logoPorDefecto);
+        dibujar(doc, datos, logo);
+        membreteYPie(doc, datos, logo);
         doc.end();
       } catch (error) {
         reject(error);
@@ -136,7 +137,7 @@ function tituloDe(d: DatosInformePdf): string {
   return TITULOS[d.documento.tipo] ?? 'DOCUMENTO';
 }
 
-function dibujar(doc: Doc, d: DatosInformePdf): void {
+function dibujar(doc: Doc, d: DatosInformePdf, logo: LogoAbierto | null): void {
   const r = d.registro ?? null;
   portada(doc, d);
   datosCliente(doc, d);
@@ -198,7 +199,7 @@ function dibujar(doc: Doc, d: DatosInformePdf): void {
       d.personal.map((p, i) => [String(i + 1), p.nombre, CARGOS[p.cargo] ?? p.cargo]),
     );
 
-  panelFotografico(doc, d);
+  panelFotografico(doc, d, logo);
   conformidadYFirmas(doc, d, r);
   anexos(doc, d);
 }
@@ -457,26 +458,60 @@ function observacionesYRecomendaciones(doc: Doc, o: DatosInformePdf['observacion
 
 /* ------------------------------------------------------------------ Panel fotográfico */
 
-function panelFotografico(doc: Doc, d: DatosInformePdf): void {
+/**
+ * Spec §6.1: de dónde salen las fotos del panel, dicho tal cual. Solo se habla de una selección si el Administrador o
+ * el Supervisor eligió las fotos en la revisión del informe.
+ */
+function origenDeFotos(d: DatosInformePdf, impresas: number): string {
+  const registradas = d.fotosRegistradas;
+  if (d.origenFotos === 'SELECCION') {
+    if (impresas === 0) return 'No se eligieron fotografías para este informe.';
+    return registradas === undefined
+      ? 'Fotografías elegidas en la revisión del informe.'
+      : `Fotografías elegidas en la revisión del informe: ${impresas} de ${registradas} registradas en campo.`;
+  }
+  if (impresas === 0) return registradas === 0 ? 'La inspección no registró fotografías.' : 'Sin fotografías disponibles.';
+  return registradas !== undefined && registradas > impresas
+    ? `Las primeras ${impresas} de ${registradas} fotografías registradas en campo, por orden de captura.`
+    : 'Fotografías registradas en campo, por orden de captura.';
+}
+
+function panelFotografico(doc: Doc, d: DatosInformePdf, logo: LogoAbierto | null): void {
   const fotos = d.fotos.slice(0, MAX_FOTOS);
+  const origen = origenDeFotos(d, fotos.length);
   if (fotos.length === 0) {
     seccion(doc, '9. Panel fotográfico');
     fotosPendientes(doc, d.fotosPendientes ?? 0);
-    vacio(doc, 'Hasta 20 fotografías seleccionadas por el Supervisor.');
+    vacio(doc, origen);
     return;
   }
   for (let inicio = 0; inicio < fotos.length; inicio += FOTOS_POR_HOJA) {
     doc.addPage();
     seccion(doc, inicio === 0 ? '9. Panel fotográfico' : '9. Panel fotográfico (continuación)');
-    if (inicio === 0) fotosPendientes(doc, d.fotosPendientes ?? 0);
-    hojaDeFotos(doc, fotos.slice(inicio, inicio + FOTOS_POR_HOJA), inicio);
+    if (inicio === 0) {
+      doc.font('Helvetica').fontSize(8.5).fillColor(COLOR_SUAVE).text(origen, MARGEN, doc.y, { width: ANCHO_UTIL });
+      doc.moveDown(0.3);
+      fotosPendientes(doc, d.fotosPendientes ?? 0);
+    }
+    hojaDeFotos(doc, fotos.slice(inicio, inicio + FOTOS_POR_HOJA), inicio, d.cliente.razonSocial, logo);
   }
   // Lo que sigue (firmas) arranca en hoja nueva: el panel ocupa sus hojas completas.
   doc.addPage();
 }
 
+/** Alto del rótulo de cada foto: número, fecha y hora, empresa del cliente y logo de GAFER (Spec §6.1). */
+const ALTO_ROTULO_FOTO = 28;
+
+/** Recorta `texto` con "…" para que entre en `ancho` con la fuente actual. */
+function recortar(doc: Doc, texto: string, ancho: number): string {
+  if (doc.widthOfString(texto) <= ancho) return texto;
+  let corto = texto;
+  while (corto.length > 1 && doc.widthOfString(`${corto}…`) > ancho) corto = corto.slice(0, -1);
+  return `${corto.trimEnd()}…`;
+}
+
 /** Cuadrícula de 2 × 2 en el espacio libre de la hoja. */
-function hojaDeFotos(doc: Doc, fotos: FotoPdf[], desplazamiento: number): void {
+function hojaDeFotos(doc: Doc, fotos: FotoPdf[], desplazamiento: number, empresa: string, logo: LogoAbierto | null): void {
   const separacion = 12;
   const y0 = doc.y + 4;
   const celdaAncho = (ANCHO_UTIL - separacion) / 2;
@@ -486,15 +521,21 @@ function hojaDeFotos(doc: Doc, fotos: FotoPdf[], desplazamiento: number): void {
     const y = y0 + Math.floor(i / 2) * (celdaAlto + separacion);
     doc.save().rect(x, y, celdaAncho, celdaAlto).lineWidth(0.5).strokeColor(COLOR_LINEA).stroke().restore();
     try {
-      doc.image(foto.imagen, x + 5, y + 5, { fit: [celdaAncho - 10, celdaAlto - 30], align: 'center', valign: 'center' });
+      doc.image(foto.imagen, x + 5, y + 5, { fit: [celdaAncho - 10, celdaAlto - ALTO_ROTULO_FOTO - 10], align: 'center', valign: 'center' });
     } catch {
       doc.font('Helvetica-Oblique').fontSize(8).fillColor(COLOR_SUAVE).text('(imagen no disponible)', x + 5, y + celdaAlto / 2 - 6, { width: celdaAncho - 10, align: 'center' });
     }
-    doc.save().rect(x, y + celdaAlto - 20, celdaAncho, 20).fill(COLOR_FONDO).restore();
+    const yRotulo = y + celdaAlto - ALTO_ROTULO_FOTO;
+    doc.save().rect(x, yRotulo, celdaAncho, ALTO_ROTULO_FOTO).fill(COLOR_FONDO).restore();
+    const anchoLogo = dibujarLogo(doc, logo, x + 5, yRotulo + 5, ALTO_ROTULO_FOTO - 10, 40);
+    const xTexto = x + 6 + (anchoLogo > 0 ? anchoLogo + 5 : 0);
+    const anchoTexto = x + celdaAncho - 6 - xTexto;
     doc.font('Helvetica-Bold').fontSize(8).fillColor(COLOR_TEXTO);
-    doc.text(`Foto ${desplazamiento + i + 1}`, x + 6, y + celdaAlto - 14, { width: celdaAncho / 2, lineBreak: false });
+    doc.text(`Foto ${desplazamiento + i + 1}`, xTexto, yRotulo + 5, { width: anchoTexto / 2, lineBreak: false });
     doc.font('Helvetica').fontSize(8).fillColor(COLOR_SUAVE);
-    doc.text(`${fechaCorta(foto.fecha)} ${foto.hora}`, x + celdaAncho / 2, y + celdaAlto - 14, { width: celdaAncho / 2 - 6, align: 'right', lineBreak: false });
+    doc.text(`${fechaCorta(foto.fecha)} ${foto.hora}`, xTexto + anchoTexto / 2, yRotulo + 5, { width: anchoTexto / 2, align: 'right', lineBreak: false });
+    doc.font('Helvetica').fontSize(7.5).fillColor(COLOR_TEXTO);
+    doc.text(recortar(doc, empresa, anchoTexto), xTexto, yRotulo + 16, { width: anchoTexto, lineBreak: false });
   });
   doc.x = MARGEN;
 }
@@ -628,8 +669,10 @@ function dibujarFirma(doc: Doc, imagen: Buffer, x: number, y: number, ancho: num
 function anexos(doc: Doc, d: DatosInformePdf): void {
   seccion(doc, '11. Anexos');
   // Biblioteca de anexos (GAF-50): el worker une estos archivos al final del PDF, después del índice de anexos.
+  // Spec §9: si se quitaron anexos en la revisión, el texto lo dice; el índice detalla cuáles no se incluyeron.
+  const elegidos = d.anexos.insumos.some((i) => (i.excluidos?.length ?? 0) > 0);
   const insumos = d.anexos.conInspeccion
-    ? 'Fichas técnicas, hojas de seguridad (MSDS) y resoluciones DIGESA de los insumos consumidos: se adjuntan al final, según el índice de anexos.'
+    ? `Fichas técnicas, hojas de seguridad (MSDS) y resoluciones DIGESA de los insumos consumidos${elegidos ? ', según la selección de la revisión del informe' : ''}: se adjuntan al final, según el índice de anexos.`
     : 'Documento sin inspección vinculada: no se adjuntan anexos de insumos.';
   const filas: Array<[string, string]> = [
     ['Documentos de los productos', insumos],
@@ -788,7 +831,8 @@ function asegurarEspacio(doc: Doc, alto: number): void {
 /* ------------------------------------------------------------------ Membrete y pie */
 
 /**
- * Membrete en cada hoja (razón social, RUC y resolución sanitaria de GAFER; título y código del documento) y pie con
+ * Membrete en cada hoja (razón social, RUC y resolución sanitaria de GAFER, nombre y CIP del Director Técnico; título y
+ * código del documento) y pie con
  * el código y "Página X de Y". Lo no configurado se marca, no se inventa.
  */
 /** Alto del logo en el membrete; el texto de la empresa empieza a su derecha. */
@@ -805,6 +849,7 @@ function membreteYPie(doc: Doc, d: DatosInformePdf, logo: LogoAbierto | null): v
   const rango = doc.bufferedPageRange();
   const e = d.empresa;
   const lineaEmpresa = `RUC: ${e.ruc ?? NO_CONFIGURADO}   ·   Resolución sanitaria: ${e.resolucionSanitaria ?? NO_CONFIGURADO}`;
+  const lineaDirector = `Director Técnico: ${d.director.nombre || NO_CONFIGURADO} · CIP ${d.director.cip || NO_CONFIGURADO}`;
   const contacto = [e.direccion ? `Dirección: ${e.direccion}` : null, e.telefono ? `Teléfono: ${e.telefono}` : null].filter(Boolean).join('   ·   ');
   for (let i = 0; i < rango.count; i++) {
     doc.switchToPage(rango.start + i);
@@ -823,6 +868,9 @@ function membreteYPie(doc: Doc, d: DatosInformePdf, logo: LogoAbierto | null): v
     doc.font('Helvetica').fillColor(COLOR_SUAVE);
     lineaAjustada(doc, lineaEmpresa, xTexto, y + 14, anchoTexto, 7.5);
     if (contacto) lineaAjustada(doc, contacto, xTexto, y + 24, anchoTexto, 7.5);
+    // Spec §6.1: el encabezado lleva el nombre y el CIP del Director Técnico (la firma sigue en la sección 10).
+    doc.font('Helvetica-Bold').fillColor(COLOR_TEXTO);
+    lineaAjustada(doc, lineaDirector, xTexto, contacto ? y + 34 : y + 24, anchoTexto, 7.5);
 
     const xDer = MARGEN + anchoIzq;
     doc.font('Helvetica-Bold').fontSize(9.5).fillColor(COLOR_TEXTO);
@@ -830,7 +878,7 @@ function membreteYPie(doc: Doc, d: DatosInformePdf, logo: LogoAbierto | null): v
     doc.font('Helvetica').fontSize(8).fillColor(COLOR_TEXTO);
     doc.text(`N° ${d.documento.codigo}`, xDer, y + 14, { width: ANCHO_UTIL - anchoIzq, align: 'right', lineBreak: false });
     doc.fillColor(COLOR_SUAVE).text(`Página ${i + 1} de ${rango.count}`, xDer, y + 24, { width: ANCHO_UTIL - anchoIzq, align: 'right', lineBreak: false });
-    doc.save().moveTo(MARGEN, y + 38).lineTo(MARGEN + ANCHO_UTIL, y + 38).lineWidth(1.2).strokeColor(COLOR_ACENTO).stroke().restore();
+    doc.save().moveTo(MARGEN, y + 46).lineTo(MARGEN + ANCHO_UTIL, y + 46).lineWidth(1.2).strokeColor(COLOR_ACENTO).stroke().restore();
 
     const yPie = ALTO_PAGINA - 40;
     doc.save().moveTo(MARGEN, yPie - 6).lineTo(MARGEN + ANCHO_UTIL, yPie - 6).lineWidth(0.4).strokeColor(COLOR_LINEA).stroke().restore();
