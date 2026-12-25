@@ -809,6 +809,11 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       expect(texto).toContain('CENTRAL_CHILCA');
       expect(texto).toContain('Desinfección (DSF)');
       expect(texto).toContain('OBSERVADO');
+      // La pestaña dice qué cuenta: 2 tarjetas en la lista, 1 de ellas observada (no "Cerrados (1)").
+      const tab = testRuntime.getByTestId('tab-cerrados');
+      expect(testRuntime.getTextContent(tab)).toBe('Cerrados1 observado');
+      expect(tab.props.accessibilityLabel).toBe('Cerrados, 1 observado por corregir');
+      expect(texto).not.toContain('Cerrados (1)');
       expect(testRuntime.queryByTestId(`boton-pedir-correccion-${idCerrado}`)).not.toBeNull();
       expect(testRuntime.queryByTestId(`boton-pedir-correccion-${idObservado}`)).toBeNull();
 

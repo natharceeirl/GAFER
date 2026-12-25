@@ -252,7 +252,7 @@ describe('AgendaScreen con datos extremos', () => {
 
     const texto = testRuntime.getTextContent();
     expect(texto).not.toMatch(/undefined|null|NaN/);
-    expect(texto).toContain('Cerrados (99+)');
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('tab-cerrados'))).toBe('Cerrados99+ observados');
     expect(textosLargosSinTope()).toEqual([]);
   });
 

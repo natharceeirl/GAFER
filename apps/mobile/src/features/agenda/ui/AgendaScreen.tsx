@@ -990,10 +990,11 @@ export const AgendaScreen: React.FC = () => {
       <View style={styles.tabsContainer} accessibilityRole="tablist">
         {PESTANAS.map((pestana) => {
           const seleccionada = vistaActiva === pestana.vista;
-          const etiquetaPestana =
+          // El número dice qué cuenta: los observados (por corregir), no el total de tarjetas de la lista.
+          const observados =
             pestana.vista === 'CERRADOS' && observadosCount > 0
-              ? `${pestana.titulo} (${formatearConteo(observadosCount)})`
-              : pestana.titulo;
+              ? `${formatearConteo(observadosCount)} ${observadosCount === 1 ? 'observado' : 'observados'}`
+              : null;
           return (
             <TouchableOpacity
               key={pestana.vista}
@@ -1002,10 +1003,16 @@ export const AgendaScreen: React.FC = () => {
               onPress={() => setVistaActiva(pestana.vista)}
               accessibilityRole="tab"
               accessibilityState={{ selected: seleccionada }}
+              accessibilityLabel={observados ? `${pestana.titulo}, ${observados} por corregir` : undefined}
             >
               <Text style={[styles.tabTexto, seleccionada && styles.tabTextoActivo]} numberOfLines={1}>
-                {etiquetaPestana}
+                {pestana.titulo}
               </Text>
+              {observados ? (
+                <Text style={[styles.tabSubtexto, seleccionada && styles.tabTextoActivo]} numberOfLines={1}>
+                  {observados}
+                </Text>
+              ) : null}
             </TouchableOpacity>
           );
         })}
@@ -1463,6 +1470,13 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 14,
     ...fuente('700'),
+    color: TOKENS.inkFaint,
+  },
+  tabSubtexto: {
+    flexShrink: 1,
+    textAlign: 'center',
+    fontSize: TOKENS.fs.nota,
+    ...fuente('600'),
     color: TOKENS.inkFaint,
   },
   tabTextoActivo: {
