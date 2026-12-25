@@ -179,6 +179,38 @@ describe('AuditoriaPage (GAF-75)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('una corrección de contenido ({ campo, valor }) muestra el campo y los valores anterior y nuevo legibles', async () => {
+    const correccion = evento({
+      id: 'e3333333-3333-4333-8333-333333333333',
+      accion: 'CORREGIR_CONTENIDO',
+      payloadAnterior: { campo: 'conclusiones', valor: 'Texto anterior' },
+      payloadNuevo: { campo: 'conclusiones', valor: 'Texto corregido' },
+      detalles: { campo: 'conclusiones', version: 2 },
+    });
+    const seleccion = evento({
+      id: 'e4444444-4444-4444-8444-444444444444',
+      accion: 'SELECCIONAR_CONTENIDO_PDF',
+      payloadAnterior: { campo: 'anexos', valor: { producto: 'Producto Demo', incluidos: ['FICHA_TECNICA', 'HOJA_MSDS'] } },
+      payloadNuevo: { campo: 'anexos', valor: { producto: 'Producto Demo', incluidos: ['FICHA_TECNICA'] } },
+    });
+    simularApi({ consulta: () => json(200, pagina([correccion, seleccion])) });
+    montar();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle de CORREGIR_CONTENIDO' }));
+    let detalle = screen.getByRole('dialog', { name: 'Detalle del evento' });
+    const fila = within(within(detalle).getByRole('table')).getByText('conclusiones').closest('tr') as HTMLElement;
+    expect(within(fila).getByText('Texto anterior')).toBeInTheDocument();
+    expect(within(fila).getByText('Texto corregido')).toBeInTheDocument();
+    expect(within(detalle).queryByText('valor')).not.toBeInTheDocument();
+    fireEvent.click(within(detalle).getByRole('button', { name: 'Cerrar' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle de SELECCIONAR_CONTENIDO_PDF' }));
+    detalle = screen.getByRole('dialog', { name: 'Detalle del evento' });
+    const anexos = within(detalle).getByText('anexos').closest('tr') as HTMLElement;
+    expect(within(anexos).getByText(/incluidos: FICHA_TECNICA, HOJA_MSDS/)).toBeInTheDocument();
+    expect(within(anexos).getByText(/incluidos: FICHA_TECNICA$/)).toBeInTheDocument();
+  });
+
   it('exporta a CSV con los filtros aplicados', async () => {
     simularApi();
     montar();

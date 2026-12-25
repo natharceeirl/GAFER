@@ -31,6 +31,21 @@ describe('diferenciasDeEvento (GAF-75)', () => {
     ]);
   });
 
+  it('un cambio de un solo campo ({ campo, valor }) es una fila con el nombre del campo y sus valores', () => {
+    expect(diferenciasDeEvento({ campo: 'conclusiones', valor: 'Antes' }, { campo: 'conclusiones', valor: 'Después' })).toEqual([
+      { campo: 'conclusiones', anterior: 'Antes', nuevo: 'Después', cambio: 'modificado' },
+    ]);
+  });
+
+  it('en la forma { campo, valor } un valor ausente cuenta como vacío y no deja la columna en blanco', () => {
+    expect(diferenciasDeEvento({ campo: 'observaciones' }, { campo: 'observaciones', valor: 'Nueva' })).toEqual([
+      { campo: 'observaciones', anterior: null, nuevo: 'Nueva', cambio: 'modificado' },
+    ]);
+    expect(diferenciasDeEvento({ campo: 'fotos', valor: ['a'] }, { campo: 'fotos', valor: ['a'] })).toEqual([
+      { campo: 'fotos', anterior: ['a'], nuevo: ['a'], cambio: 'igual' },
+    ]);
+  });
+
   it('sin valores no hay filas', () => {
     expect(diferenciasDeEvento(null, null)).toEqual([]);
   });
@@ -42,8 +57,25 @@ describe('textoDeValor', () => {
     expect(textoDeValor(12.5)).toBe('12.5');
     expect(textoDeValor(true)).toBe('Sí');
     expect(textoDeValor(false)).toBe('No');
-    expect(textoDeValor(['a', 'b'])).toBe('["a","b"]');
+    expect(textoDeValor(['a', 'b'])).toBe('a, b');
     expect(textoDeValor(null)).toBe('(vacío)');
     expect(textoDeValor('')).toBe('(vacío)');
+  });
+});
+
+describe('textoDeValor con objetos y listas', () => {
+  it('un objeto se muestra como "clave: valor" por línea', () => {
+    expect(textoDeValor({ producto: 'Producto Demo', incluidos: ['FICHA_TECNICA', 'HOJA_MSDS'], activo: true })).toBe(
+      'producto: Producto Demo\nincluidos: FICHA_TECNICA, HOJA_MSDS\nactivo: Sí',
+    );
+  });
+
+  it('una lista de objetos se muestra elemento por elemento', () => {
+    expect(textoDeValor([{ nombre: 'Ana', rol: 'TECNICO' }, { nombre: 'Luis' }])).toBe('• nombre: Ana; rol: TECNICO\n• nombre: Luis');
+  });
+
+  it('una lista u objeto vacíos cuentan como vacíos', () => {
+    expect(textoDeValor([])).toBe('(vacío)');
+    expect(textoDeValor({})).toBe('(vacío)');
   });
 });
