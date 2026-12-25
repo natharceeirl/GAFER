@@ -19,6 +19,7 @@ const stockFila = (cambios: Record<string, unknown> = {}) => ({
   cantidadDisponible: 10,
   umbralMinimo: null,
   bajoUmbral: false,
+  stockInsuficiente: false,
   ultimoMovimiento: null,
   ...cambios,
 });
@@ -124,6 +125,21 @@ describe('ConsultarInventarioUseCase: alertas (GAF-79)', () => {
     expect(total).toBe(1);
     expect(items).toEqual([
       { tipo: 'STOCK_BAJO', insumoId: INSUMO, nombreComercial: 'Producto Demo', unidadMedida: 'L', cantidadDisponible: 2, umbralMinimo: 2 },
+    ]);
+  });
+
+  it('un saldo negativo es STOCK_INSUFICIENTE (tenga o no umbral) y no se reporta además como stock bajo', async () => {
+    const repo = repoFalso({
+      listarStock: jest.fn(async () => [
+        stockFila({ unidadMedida: 'G', cantidadDisponible: -180, umbralMinimo: null, bajoUmbral: false, stockInsuficiente: true }),
+        stockFila({ insumoId: 'ins-2', cantidadDisponible: -2, umbralMinimo: 5, bajoUmbral: true, stockInsuficiente: true }),
+      ]),
+    });
+    const { total, items } = await new ConsultarInventarioUseCase(repo).alertas();
+    expect(total).toBe(2);
+    expect(items).toEqual([
+      { tipo: 'STOCK_INSUFICIENTE', insumoId: INSUMO, nombreComercial: 'Producto Demo', unidadMedida: 'G', cantidadDisponible: -180, faltante: 180 },
+      { tipo: 'STOCK_INSUFICIENTE', insumoId: 'ins-2', nombreComercial: 'Producto Demo', unidadMedida: 'L', cantidadDisponible: -2, faltante: 2 },
     ]);
   });
 });

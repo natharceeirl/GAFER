@@ -53,4 +53,19 @@ describe('alertasDeInventario (GAF-79 en el panel)', () => {
       fecha: '2026-12-01',
     });
   });
+
+  it('stock insuficiente (saldo negativo): ALTA en el grupo de stock, con lo que falta registrar', () => {
+    const [alerta] = alertasDeInventario(
+      [{ tipo: 'STOCK_INSUFICIENTE', insumoId: INSUMO, nombreComercial: 'Gel Demo', unidadMedida: 'G', cantidadDisponible: -180, faltante: 180 }],
+      HOY,
+    );
+    expect(alerta).toEqual({
+      id: `STOCK_INSUFICIENTE:${INSUMO}`,
+      categoria: 'STOCK_BAJO',
+      severidad: 'ALTA',
+      entidad: { tipo: 'INSUMO', insumoId: INSUMO, nombreComercial: 'Gel Demo', inspeccionId: null },
+      mensaje: 'Gel Demo: stock insuficiente, faltan 180 G por registrar entradas (saldo -180 G)',
+      fecha: HOY,
+    });
+  });
 });

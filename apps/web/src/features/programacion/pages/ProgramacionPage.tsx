@@ -7,14 +7,16 @@ import { EstadoCargando, EstadoError } from '../../cliente-expediente/components
 import { useTecnicosProgramables, useVisitasDelDia } from '../api/use-programacion';
 import { FilaVisita } from '../components/FilaVisita';
 import { FormularioVisita } from '../components/FormularioVisita';
+import type { PreseleccionVisita } from '../model/programacion';
 import './programacion-page.css';
 
 /**
  * Programación de visitas (§8.1, GAF-72), para Administrador y Supervisor, contra el API: lo que se programa aquí
  * lo ve el técnico en la agenda de la app Android (C10, C11). El titular es opcional (C12). La auditoría la registra
- * el servidor en cada alta, cambio y cancelación.
+ * el servidor en cada alta, cambio y cancelación. `preseleccion` abre el formulario con cliente, sede y servicio ya
+ * elegidos (desde el resumen del alta rápida).
  */
-export function ProgramacionPage() {
+export function ProgramacionPage({ preseleccion }: { preseleccion?: PreseleccionVisita } = {}) {
   const hoy = fechaLocal();
   const [fechaAgenda, setFechaAgenda] = useState(hoy);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -72,6 +74,7 @@ export function ProgramacionPage() {
             hoy={hoy}
             tecnicos={tecnicos.data ?? []}
             cargandoTecnicos={tecnicos.isPending}
+            preseleccion={preseleccion}
             onProgramada={(fecha, texto) => {
               setAviso(texto);
               setFechaAgenda(fecha);

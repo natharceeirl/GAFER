@@ -13,6 +13,7 @@ import {
 } from '@gafer/contracts';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { Button } from '../../../shared/ui/atoms/Button';
+import { Bloque, Campo } from '../../../shared/ui/molecules/FormFields';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
 import { useActualizarCampoPersonalizado, useCamposPersonalizados, useCrearCampoPersonalizado } from '../api/use-formulario-configurable';
 import { ErrorLectura } from '../components/ErrorLectura';
@@ -122,61 +123,69 @@ export function CamposFormularioSeccion() {
         </table>
       )}
 
-      <form className="mant-catalogo mant-campo-nuevo" onSubmit={enviar} noValidate>
-        <h3>Nuevo campo</h3>
-        <label>
-          Nombre del campo
-          <input type="text" value={borrador.etiqueta} maxLength={120} onChange={(e) => cambiar('etiqueta', e.target.value)} />
-        </label>
-        <label>
-          Bloque
-          <select value={borrador.bloque} onChange={(e) => cambiar('bloque', e.target.value as BloqueFormulario)}>
-            {BloqueFormularioSchema.options.map((b) => (
-              <option key={b} value={b}>
-                {NOMBRES_BLOQUE_FORMULARIO[b]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Tipo de servicio
-          <select value={borrador.tipoServicio} onChange={(e) => cambiar('tipoServicio', e.target.value as TipoServicio | '')}>
-            <option value="">Todos los servicios</option>
-            {TipoServicioSchema.options.map((t) => (
-              <option key={t} value={t}>
-                {NOMBRES_TIPO_SERVICIO[t]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Tipo de dato
-          <select value={borrador.tipo} onChange={(e) => cambiar('tipo', e.target.value as TipoCampoPersonalizado)}>
-            {TipoCampoPersonalizadoSchema.options.map((t) => (
-              <option key={t} value={t}>
-                {NOMBRES_TIPO_CAMPO[t]}
-              </option>
-            ))}
-          </select>
-        </label>
-        {borrador.tipo === 'LISTA' ? (
-          <label>
-            Opciones (una por línea)
-            <textarea rows={4} value={borrador.opciones} onChange={(e) => cambiar('opciones', e.target.value)} />
+      <form className="mant-campo-nuevo" onSubmit={enviar} noValidate>
+        <Bloque titulo="Nuevo campo">
+          <Campo id="campo-nuevo-etiqueta" label="Nombre del campo" ancho="completo">
+            <input
+              id="campo-nuevo-etiqueta"
+              type="text"
+              value={borrador.etiqueta}
+              maxLength={120}
+              onChange={(e) => cambiar('etiqueta', e.target.value)}
+            />
+          </Campo>
+          <Campo id="campo-nuevo-bloque" label="Bloque">
+            <select id="campo-nuevo-bloque" value={borrador.bloque} onChange={(e) => cambiar('bloque', e.target.value as BloqueFormulario)}>
+              {BloqueFormularioSchema.options.map((b) => (
+                <option key={b} value={b}>
+                  {NOMBRES_BLOQUE_FORMULARIO[b]}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <Campo id="campo-nuevo-servicio" label="Tipo de servicio">
+            <select
+              id="campo-nuevo-servicio"
+              value={borrador.tipoServicio}
+              onChange={(e) => cambiar('tipoServicio', e.target.value as TipoServicio | '')}
+            >
+              <option value="">Todos los servicios</option>
+              {TipoServicioSchema.options.map((t) => (
+                <option key={t} value={t}>
+                  {NOMBRES_TIPO_SERVICIO[t]}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <Campo id="campo-nuevo-tipo" label="Tipo de dato">
+            <select id="campo-nuevo-tipo" value={borrador.tipo} onChange={(e) => cambiar('tipo', e.target.value as TipoCampoPersonalizado)}>
+              {TipoCampoPersonalizadoSchema.options.map((t) => (
+                <option key={t} value={t}>
+                  {NOMBRES_TIPO_CAMPO[t]}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <label className="mant-campo-nuevo__obligatorio">
+            <input type="checkbox" checked={borrador.requerido} onChange={(e) => cambiar('requerido', e.target.checked)} />
+            Obligatorio
           </label>
-        ) : null}
-        <label>
-          <input type="checkbox" checked={borrador.requerido} onChange={(e) => cambiar('requerido', e.target.checked)} />
-          Obligatorio
-        </label>
+          {borrador.tipo === 'LISTA' ? (
+            <Campo id="campo-nuevo-opciones" label="Opciones (una por línea)" ancho="completo">
+              <textarea id="campo-nuevo-opciones" rows={4} value={borrador.opciones} onChange={(e) => cambiar('opciones', e.target.value)} />
+            </Campo>
+          ) : null}
+        </Bloque>
         {error ? (
           <p className="mant-aviso mant-aviso--error" role="alert">
             {error}
           </p>
         ) : null}
-        <Button type="submit" disabled={crear.isPending}>
-          Agregar campo
-        </Button>
+        <div className="mant-campo-nuevo__acciones">
+          <Button type="submit" disabled={crear.isPending}>
+            Agregar campo
+          </Button>
+        </div>
       </form>
     </div>
   );

@@ -212,6 +212,12 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     expect(paginas.join(' ')).toContain('Producto 60');
   });
 
+  it('con hojas posteriores (índice y anexos que se unen después) el total "de Y" las incluye', async () => {
+    const pdf = await renderer.renderizar(datosBase(), { paginasPosteriores: 5 });
+    const paginas = await hojas(pdf);
+    paginas.forEach((hoja, i) => expect(hoja).toContain(`Página ${i + 1} de ${paginas.length + 5}`));
+  });
+
   it('sigue el orden de secciones del modelo de GAFER, con tildes y ñ legibles', async () => {
     const { texto } = await leer(await renderer.renderizar(datosBase()));
     expect(enOrden(texto)).toBe(true);

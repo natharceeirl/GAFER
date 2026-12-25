@@ -177,10 +177,18 @@ describe('Inventario (GAF-78, GAF-79, GAF-80)', () => {
       ]);
     });
 
-    it('el stock puede quedar negativo: el cierre del técnico nunca se bloquea', async () => {
+    it('el stock puede quedar negativo: el cierre del técnico nunca se bloquea, pero se informa como stock insuficiente', async () => {
       const inspeccionId = await abrirInspeccion();
       expect((await cerrar(inspeccionId, [consumo(2)])).status).toBe(201);
-      expect((await stockDelInsumo()).cantidadDisponible).toBe(-2);
+      expect(await stockDelInsumo()).toMatchObject({ cantidadDisponible: -2, stockInsuficiente: true });
+      expect((await alertas()).items).toEqual([
+        expect.objectContaining({ tipo: 'STOCK_INSUFICIENTE', insumoId: esc.insumoId, cantidadDisponible: -2, faltante: 2 }),
+      ]);
+
+      // Una entrada que cubre el faltante quita la alerta.
+      await entrada(2);
+      expect(await stockDelInsumo()).toMatchObject({ cantidadDisponible: 0, stockInsuficiente: false });
+      expect((await alertas()).items).toEqual([]);
     });
 
     it('una unidad incompatible no descuenta: queda como alerta pendiente hasta un recierre con unidad compatible', async () => {

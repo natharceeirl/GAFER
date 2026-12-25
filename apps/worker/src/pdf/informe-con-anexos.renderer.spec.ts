@@ -1,7 +1,7 @@
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
 import { Logger } from '@nestjs/common';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { degrees, PDFDocument, StandardFonts } from 'pdf-lib';
 import type { AnexoInsumoPdf, AnexosPdf, DatosInformePdf, LecturaAnexo, LectorAnexosPort } from '@gafer/api';
 import { InformeConAnexosRenderer, limiteAnexosBytes } from './informe-con-anexos.renderer';
 import { PdfkitInformeRenderer } from './pdfkit-informe.renderer';
@@ -62,6 +62,11 @@ function insumo(producto: string, claves: Partial<AnexoInsumoPdf['claves']>): An
   return { producto, registroDigesa: `RD-${producto}`, claves: { FICHA_TECNICA: null, HOJA_MSDS: null, RESOLUCION: null, ...claves } };
 }
 
+/** Texto original de una hoja de anexo, sin la numeración "Página X de Y" que le agrega el worker. */
+function sinNumeracion(texto: string): string {
+  return texto.replace(/\S+ · Página \d+ de \d+/, '').trim();
+}
+
 /** Texto de cada hoja (pdf.js). */
 async function paginas(buffer: Buffer): Promise<string[]> {
   const documento = await pdfjs.getDocument({ data: new Uint8Array(buffer), verbosity: 0 }).promise;
@@ -115,7 +120,7 @@ describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final de
     expect(indice).toContain('ÍNDICE DE ANEXOS');
     expect(indice).toMatch(/Producto A[\s\S]*Adjunto \(2 págs?\.\)[\s\S]*Adjunto \(1 pág\.\)[\s\S]*No registrado/);
     expect(indice).toContain('Producto B');
-    expect(textos.slice(base + 1).map((t) => t.trim())).toEqual([
+    expect(textos.slice(base + 1).map(sinNumeracion)).toEqual([
       'ANEXO A FICHA 1',
       'ANEXO A FICHA 2',
       'ANEXO A MSDS 1',
@@ -124,6 +129,61 @@ describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final de
       'ANEXO B RESOLUCION 1',
     ]);
     expect(textos.join('\n')).not.toContain('ANEXO DE OTRO INSUMO');
+  });
+
+  describe('Spec §6.1: numeración "Página X de Y" de todo el PDF, anexos incluidos', () => {
+    it('el total cuenta informe, índice y anexos; cada hoja lleva su número, también las de los anexos', async () => {
+      const lector = new LectorMemoria({
+        'a/ficha.pdf': await pdfDePrueba('ANEXO A FICHA 1', 'ANEXO A FICHA 2'),
+        'a/msds.pdf': await pdfDePrueba('ANEXO A MSDS 1'),
+      });
+      const d = datos({ conInspeccion: true, insumos: [insumo('Producto A', { FICHA_TECNICA: 'a/ficha.pdf', HOJA_MSDS: 'a/msds.pdf' })] });
+      const base = await paginasDelInforme(d);
+
+      const textos = await paginas(await new InformeConAnexosRenderer(informe, lector).renderizar(d));
+
+      const total = base + 1 + 3;
+      expect(textos).toHaveLength(total);
+      textos.forEach((texto, i) => expect(texto.replace(/\s+/g, ' ')).toContain(`Página ${i + 1} de ${total}`));
+      expect(textos.join(' ')).not.toMatch(new RegExp(`Página \\d+ de ${base}(?!\\d)`));
+      expect(textos[base]).not.toContain('hoja 1 de');
+      expect(textos.slice(base + 1).map(sinNumeracion)).toEqual(['ANEXO A FICHA 1', 'ANEXO A FICHA 2', 'ANEXO A MSDS 1']);
+    });
+
+    it('el número de un anexo va en una franja agregada bajo la hoja: no tapa ni mueve su contenido', async () => {
+      const lector = new LectorMemoria({ 'a/ficha.pdf': await pdfDePrueba('ANEXO A FICHA 1') });
+      const d = datos({ conInspeccion: true, insumos: [insumo('Producto A', { FICHA_TECNICA: 'a/ficha.pdf' })] });
+
+      const final = await PDFDocument.load(await new InformeConAnexosRenderer(informe, lector).renderizar(d));
+      const anexo = final.getPage(final.getPageCount() - 1);
+      const caja = anexo.getMediaBox();
+      // La hoja original (300 × 200) queda intacta en su lugar; la franja de la numeración se suma por debajo.
+      expect(caja.x).toBe(0);
+      expect(caja.width).toBe(300);
+      expect(caja.y).toBeLessThan(0);
+      expect(caja.y + caja.height).toBe(200);
+    });
+
+    it('en una hoja de anexo girada la numeración queda abajo y legible', async () => {
+      const girado = await PDFDocument.create();
+      const fuente = await girado.embedFont(StandardFonts.Helvetica);
+      const hoja = girado.addPage([200, 300]);
+      hoja.drawText('ANEXO GIRADO', { x: 20, y: 100, size: 14, font: fuente });
+      hoja.setRotation(degrees(90));
+      const lector = new LectorMemoria({ 'a/ficha.pdf': Buffer.from(await girado.save()) });
+      const d = datos({ conInspeccion: true, insumos: [insumo('Producto A', { FICHA_TECNICA: 'a/ficha.pdf' })] });
+      const base = await paginasDelInforme(d);
+
+      const bytes = await new InformeConAnexosRenderer(informe, lector).renderizar(d);
+      const textos = await paginas(bytes);
+
+      expect(textos[base + 1].replace(/\s+/g, ' ')).toContain(`Página ${base + 2} de ${base + 2}`);
+      const caja = (await PDFDocument.load(bytes)).getPage(base + 1).getMediaBox();
+      // Girada 90°, el borde inferior visible es el derecho de la hoja sin girar: la franja se suma ahí.
+      expect(caja.x).toBe(0);
+      expect(caja.width).toBeGreaterThan(200);
+      expect(caja.height).toBe(300);
+    });
   });
 
   it('Spec §9: los anexos que se quitaron en la revisión no se leen ni se adjuntan; el índice los marca como no incluidos', async () => {
@@ -144,7 +204,7 @@ describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final de
     const textos = await paginas(await new InformeConAnexosRenderer(informe, lector).renderizar(d));
 
     expect(lector.pedidos.map((p) => p.clave)).toEqual(['a/msds.pdf']);
-    expect(textos.slice(base + 1).map((t) => t.trim())).toEqual(['ANEXO A MSDS 1']);
+    expect(textos.slice(base + 1).map(sinNumeracion)).toEqual(['ANEXO A MSDS 1']);
     expect(textos[base]).toMatch(/Producto A[\s\S]*No incluido[\s\S]*Adjunto \(1 pág\.\)[\s\S]*No incluido/);
     expect(textos[base].replace(/\s+/g, ' ')).toContain('no incluido = el Administrador o el Supervisor no lo eligió para este informe');
   });
@@ -164,7 +224,7 @@ describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final de
 
     expect(textos).toHaveLength(base + 1 + 1);
     expect(textos[base].match(/No disponible/g)).toHaveLength(2);
-    expect(textos[base + 1].trim()).toBe('ANEXO B FICHA 1');
+    expect(sinNumeracion(textos[base + 1])).toBe('ANEXO B FICHA 1');
     expect(avisos).toHaveBeenCalledWith(expect.stringContaining('a/no-existe.pdf'));
     expect(avisos).toHaveBeenCalledWith(expect.stringContaining('a/msds.pdf'));
   });
@@ -192,7 +252,7 @@ describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final de
 
     expect(textos).toHaveLength(base + 2);
     expect(textos[base]).toContain('Resolución de licencia: Adjunto (1 pág.)');
-    expect(textos[base + 1].trim()).toBe('PDF ORIGINAL DE LA LICENCIA');
+    expect(sinNumeracion(textos[base + 1])).toBe('PDF ORIGINAL DE LA LICENCIA');
   });
 
   it('marca como no disponible la resolución cuyo archivo no se encuentra', async () => {
@@ -218,7 +278,7 @@ describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final de
 
     expect(textos).toHaveLength(base + 1 + 1);
     expect(textos[base]).toContain('Omitido (límite)');
-    expect(textos[base + 1].trim()).toBe('ANEXO CHICO');
+    expect(sinNumeracion(textos[base + 1])).toBe('ANEXO CHICO');
     expect(lector.pedidos.every((p) => p.maxBytes <= limite)).toBe(true);
     expect(avisos).toHaveBeenCalledWith(expect.stringContaining('a/ficha.pdf'));
   });
@@ -237,7 +297,7 @@ describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final de
       const textos = await paginas(await new InformeConAnexosRenderer(informe, lector).renderizar(d));
 
       expect(textos).toHaveLength(base + 1 + 2);
-      expect(textos.slice(base + 1).map((t) => t.trim())).toEqual(['HOJA DEL CERTIFICADO', 'ANEXO A FICHA 1']);
+      expect(textos.slice(base + 1).map(sinNumeracion)).toEqual(['HOJA DEL CERTIFICADO', 'ANEXO A FICHA 1']);
       expect(textos[base].replace(/\s+/g, ' ')).toContain(
         'Certificado de saneamiento ambiental N° CERTIFICADO-007-2026 (vigente hasta el 18/02/2027): Adjunto (1 pág.)',
       );

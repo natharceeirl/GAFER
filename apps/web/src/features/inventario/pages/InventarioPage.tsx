@@ -17,6 +17,7 @@ interface InventarioPageProps {
 }
 
 type AlertaSinConversion = Extract<AlertaInventario, { tipo: 'CONSUMO_SIN_CONVERSION' }>;
+type AlertaInsuficiente = Extract<AlertaInventario, { tipo: 'STOCK_INSUFICIENTE' }>;
 
 const entradaVacia = (): DatosEntrada => ({ insumoId: '', lote: '', cantidad: '', fecha: fechaLocal(), proveedor: '' });
 
@@ -35,8 +36,9 @@ export function InventarioPage({ rol }: InventarioPageProps) {
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
 
   const insumos = useMemo(() => stock.data ?? [], [stock.data]);
-  const filas = useMemo(() => (soloStockBajo ? insumos.filter((s) => s.bajoUmbral) : insumos), [insumos, soloStockBajo]);
+  const filas = useMemo(() => (soloStockBajo ? insumos.filter((s) => s.bajoUmbral || s.stockInsuficiente) : insumos), [insumos, soloStockBajo]);
   const stockBajo = (alertas.data?.items ?? []).filter((a) => a.tipo === 'STOCK_BAJO');
+  const insuficientes = (alertas.data?.items ?? []).filter((a): a is AlertaInsuficiente => a.tipo === 'STOCK_INSUFICIENTE');
   const sinConversion = (alertas.data?.items ?? []).filter((a): a is AlertaSinConversion => a.tipo === 'CONSUMO_SIN_CONVERSION');
   const errores = intentado ? validarEntrada(entrada) : {};
   const camposServidor = registrar.error instanceof ErrorApi ? registrar.error.campos : {};
@@ -67,7 +69,7 @@ export function InventarioPage({ rol }: InventarioPageProps) {
   return (
     <div className="inv-page">
       <TicketHeader
-        code={`${stockBajo.length} bajo umbral`}
+        code={insuficientes.length > 0 ? `${insuficientes.length} sin stock suficiente` : `${stockBajo.length} bajo umbral`}
         title="Inventario"
         meta={
           gestiona
@@ -77,6 +79,14 @@ export function InventarioPage({ rol }: InventarioPageProps) {
       />
 
       <div className="inv-page__body">
+        {insuficientes.length > 0 ? (
+          <p className="inv-error" role="status">
+            Stock insuficiente en {insuficientes.length === 1 ? '1 insumo' : `${insuficientes.length} insumos`}:{' '}
+            {insuficientes.map((a) => `${a.nombreComercial} (faltan ${formatearCantidad(a.faltante)} ${a.unidadMedida})`).join(', ')}. Los
+            servicios cerrados consumieron más de lo registrado: registre las entradas pendientes.
+          </p>
+        ) : null}
+
         {stockBajo.length > 0 ? (
           <p className="inv-alerta" role="status">
             {stockBajo.length === 1 ? '1 insumo está' : `${stockBajo.length} insumos están`} en o por debajo del umbral mínimo:{' '}
@@ -176,7 +186,7 @@ export function InventarioPage({ rol }: InventarioPageProps) {
         ) : stock.isError ? (
           <EstadoError mensaje={mensajeDeError(stock.error)} onReintentar={() => void stock.refetch()} />
         ) : filas.length === 0 ? (
-          <p className="inv-empty">{soloStockBajo ? 'Ningún insumo por debajo de su umbral mínimo.' : 'No hay insumos activos en el catálogo.'}</p>
+          <p className="inv-empty">{soloStockBajo ? 'Ningún insumo por debajo de su umbral mínimo ni con stock insuficiente.' : 'No hay insumos activos en el catálogo.'}</p>
         ) : (
           <table className="inv-tabla tabular">
             <thead>
@@ -192,8 +202,13 @@ export function InventarioPage({ rol }: InventarioPageProps) {
               {filas.map((s) => (
                 <tr key={s.insumoId}>
                   <td>{s.nombreComercial}</td>
-                  <td className={s.cantidadDisponible < 0 ? 'inv-tabla__negativo' : undefined}>
+                  <td className={s.stockInsuficiente ? 'inv-tabla__negativo' : undefined}>
                     {formatearCantidad(s.cantidadDisponible)} {s.unidadMedida}
+                    {s.stockInsuficiente ? (
+                      <span className="inv-tabla__faltante">
+                        Faltan {formatearCantidad(-s.cantidadDisponible)} {s.unidadMedida} por registrar entradas
+                      </span>
+                    ) : null}
                   </td>
                   <td>
                     {gestiona ? (
@@ -205,7 +220,9 @@ export function InventarioPage({ rol }: InventarioPageProps) {
                     )}
                   </td>
                   <td>
-                    {s.umbralMinimo === null ? (
+                    {s.stockInsuficiente ? (
+                      <span className="inv-estado inv-estado--reponer">Stock insuficiente</span>
+                    ) : s.umbralMinimo === null ? (
                       <span className="inv-estado">—</span>
                     ) : (
                       <span className={`inv-estado ${s.bajoUmbral ? 'inv-estado--reponer' : 'inv-estado--ok'}`}>{s.bajoUmbral ? 'Reponer' : 'Ok'}</span>

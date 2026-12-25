@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { InventarioPage } from './InventarioPage';
 import { useSesion } from '../../../shared/api/sesion';
 import type { Rol } from '../../auth/model/roles';
-import { cuerpoDe, INSUMO_ID, json, llamadasApi, simularApiInventario } from '../pruebas/api-inventario-simulada';
+import { cuerpoDe, INSUMO_ID, json, llamadasApi, simularApiInventario, stockApi } from '../pruebas/api-inventario-simulada';
 
 const fetchMock = vi.fn();
 
@@ -41,6 +41,36 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     expect(within(fila).getByText('Reponer')).toBeInTheDocument();
     expect(within(await filaDe('Producto Demo B')).getByText('Sin umbral')).toBeInTheDocument();
     expect(await screen.findByText(/1 insumo está en o por debajo del umbral mínimo: Producto Demo A/)).toBeInTheDocument();
+  });
+
+  it('un saldo negativo se muestra como stock insuficiente, con lo que falta registrar, aunque no tenga umbral', async () => {
+    simularApiInventario(fetchMock, {
+      stock: [stockApi({ nombreComercial: 'Gel Demo', unidadMedida: 'G', cantidadDisponible: -180, umbralMinimo: null, bajoUmbral: false, stockInsuficiente: true })],
+    });
+    montar('SUPERVISOR');
+
+    const fila = await filaDe('Gel Demo');
+    expect(within(fila).getByText('-180 G')).toBeInTheDocument();
+    expect(within(fila).getByText('Faltan 180 G por registrar entradas')).toBeInTheDocument();
+    expect(within(fila).getByText('Stock insuficiente')).toBeInTheDocument();
+    expect(await screen.findByText(/Stock insuficiente en 1 insumo: Gel Demo \(faltan 180 G\)/)).toBeInTheDocument();
+  });
+
+  it('una entrada que cubre el faltante quita el aviso de stock insuficiente', async () => {
+    simularApiInventario(fetchMock, {
+      stock: [stockApi({ nombreComercial: 'Gel Demo', unidadMedida: 'G', cantidadDisponible: -180, umbralMinimo: null, bajoUmbral: false, stockInsuficiente: true })],
+    });
+    montar();
+    await filaDe('Gel Demo');
+
+    fireEvent.change(screen.getByLabelText('Producto'), { target: { value: INSUMO_ID } });
+    fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'L-9' } });
+    fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '500' } });
+    fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'Proveedor Demo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar entrada' }));
+
+    expect(await within(await filaDe('Gel Demo')).findByText('320 G')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/Stock insuficiente en/)).not.toBeInTheDocument());
   });
 
   it('el Supervisor consulta pero no registra entradas ni cambia umbrales (decisión C5)', async () => {

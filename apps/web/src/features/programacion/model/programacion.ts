@@ -71,3 +71,10 @@ export function cambiosDeVisita(original: VisitaProgramacion, e: DatosEdicion): 
 export function serviciosProgramables(servicios: ServicioContratado[]): ServicioContratado[] {
   return servicios.filter((s) => s.estado === 'ACTIVO' && s.estadoTrabajo !== 'CONCLUIDO' && s.estadoTrabajo !== 'CANCELADO');
 }
+
+/** Cliente, sede y servicio que llegan ya elegidos a Programación (p. ej. desde el resumen del alta rápida). */
+export interface PreseleccionVisita {
+  clienteId: string;
+  proyectoId: string;
+  servicioId: string | null;
+}

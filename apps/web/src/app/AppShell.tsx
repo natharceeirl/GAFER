@@ -14,6 +14,7 @@ import { MapaMurinoPage, type SeleccionMapa } from '../features/mapa-murino/page
 import { MantenimientoPage } from '../features/mantenimiento/pages/MantenimientoPage';
 import { InventarioPage } from '../features/inventario/pages/InventarioPage';
 import { ProgramacionPage } from '../features/programacion/pages/ProgramacionPage';
+import type { PreseleccionVisita } from '../features/programacion/model/programacion';
 import { AuditoriaPage } from '../features/auditoria/pages/AuditoriaPage';
 import './app-shell.css';
 
@@ -69,6 +70,8 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
   const [clienteAbierto, setClienteAbierto] = useState<string | null>(null);
   /** Spec §7.5: la alerta de mantenimiento de equipo abre Mantenimiento en la sección de equipos. */
   const [seccionMantenimiento, setSeccionMantenimiento] = useState<'equipos' | undefined>(undefined);
+  /** El resumen del alta rápida abre Programación con el cliente, la sede y el servicio recién creados. */
+  const [preseleccionVisita, setPreseleccionVisita] = useState<PreseleccionVisita | undefined>(undefined);
   const barra = useBarraLateral(sesion.usuario);
 
   const pantallasVisibles = PANTALLAS.filter((p) => sesion.rol === 'ADMINISTRADOR' || !SOLO_ADMINISTRADOR.includes(p.id));
@@ -109,6 +112,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
                     setFiltroDocumentos(undefined);
                     setClienteAbierto(null);
                     setSeccionMantenimiento(undefined);
+                    setPreseleccionVisita(undefined);
                   }}
                 >
                   {item.etiqueta}
@@ -160,7 +164,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
             }}
           />
         ) : null}
-        {pantalla === 'PROGRAMACION' ? <ProgramacionPage /> : null}
+        {pantalla === 'PROGRAMACION' ? <ProgramacionPage preseleccion={preseleccionVisita} /> : null}
         {pantalla === 'CLIENTES' ? (
           <ClientesModule
             rol={sesion.rol}
@@ -169,7 +173,10 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
               setPantalla('MAPA_MURINO');
             }}
             clienteInicial={clienteAbierto}
-            onProgramarVisita={() => setPantalla('PROGRAMACION')}
+            onProgramarVisita={(seleccion) => {
+              setPreseleccionVisita(seleccion);
+              setPantalla('PROGRAMACION');
+            }}
           />
         ) : null}
         {pantalla === 'DOCUMENTOS' ? (

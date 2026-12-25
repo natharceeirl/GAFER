@@ -1,4 +1,4 @@
-import { estaBajoUmbral } from './stock-insumo';
+import { estaBajoUmbral, faltanteDeStock } from './stock-insumo';
 
 describe('estaBajoUmbral (GAF-79)', () => {
   it('alerta cuando la cantidad llega al umbral o baja de él', () => {
@@ -13,5 +13,17 @@ describe('estaBajoUmbral (GAF-79)', () => {
 
   it('sin umbral definido no hay alerta', () => {
     expect(estaBajoUmbral(-3, null)).toBe(false);
+  });
+});
+
+describe('faltanteDeStock', () => {
+  it('un saldo negativo es la cantidad que falta registrar como entrada', () => {
+    expect(faltanteDeStock(-180)).toBe(180);
+    expect(faltanteDeStock(-0.0005)).toBe(0.001);
+  });
+
+  it('con saldo cero o positivo no falta nada', () => {
+    expect(faltanteDeStock(0)).toBe(0);
+    expect(faltanteDeStock(12)).toBe(0);
   });
 });

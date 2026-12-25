@@ -11,8 +11,11 @@ interface Props {
   sede: ProyectoExpediente;
   onAgregarServicio: () => void;
   onVerExpediente: () => void;
-  /** Sin este acceso (fuera del armazón de la aplicación) no se ofrece programar la visita. */
-  onProgramarVisita?: () => void;
+  /**
+   * Abre Programación con el cliente, la sede y el último servicio registrados ya elegidos. Sin este acceso (fuera del
+   * armazón de la aplicación) no se ofrece programar la visita.
+   */
+  onProgramarVisita?: (seleccion: { clienteId: string; proyectoId: string; servicioId: string | null }) => void;
 }
 
 /** Pantalla final del alta rápida (GAF-99): lo que quedó registrado y los siguientes pasos habituales. */
@@ -49,7 +52,11 @@ export function ResumenAltaRapida({ cliente, sede, onAgregarServicio, onVerExped
             Ver expediente
           </Button>
           {onProgramarVisita ? (
-            <Button type="button" variant="secondary" onClick={onProgramarVisita}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => onProgramarVisita({ clienteId: cliente.id, proyectoId: sede.id, servicioId: sede.servicios.at(-1)?.id ?? null })}
+            >
               Programar visita
             </Button>
           ) : null}

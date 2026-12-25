@@ -60,8 +60,8 @@ type Vista =
 interface ClientesModuleProps {
   rol: Rol;
   onAbrirMapaMurino: (clienteId: string) => void;
-  /** Abre la pantalla de Programación desde el resumen del alta rápida. */
-  onProgramarVisita?: () => void;
+  /** Abre la pantalla de Programación desde el resumen del alta rápida, con cliente, sede y servicio ya elegidos. */
+  onProgramarVisita?: (seleccion: { clienteId: string; proyectoId: string; servicioId: string | null }) => void;
   /** Abre directamente el paso 1 del alta rápida (acceso desde el panel de control); solo para el Administrador. */
   iniciarEnAltaRapida?: boolean;
   /** Abre directamente el expediente de este cliente (enlace desde una alerta del panel de control, GAF-69). */

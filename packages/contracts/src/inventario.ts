@@ -52,7 +52,11 @@ export const UmbralStockSchema = z.object({
 });
 export type UmbralStock = z.infer<typeof UmbralStockSchema>;
 
-/** Stock disponible de un insumo. Puede ser negativo: el cierre de un servicio nunca se bloquea por falta de stock. */
+/**
+ * Stock disponible de un insumo. Puede ser negativo: el cierre de un servicio nunca se bloquea por falta de stock (el
+ * producto ya se aplicó en campo). Un saldo negativo no es un stock normal: es stock insuficiente, con entradas sin
+ * registrar, y se informa como tal (`stockInsuficiente` y la alerta STOCK_INSUFICIENTE).
+ */
 export const StockInsumoSchema = z.object({
   insumoId: z.string().uuid(),
   nombreComercial: z.string(),
@@ -60,6 +64,7 @@ export const StockInsumoSchema = z.object({
   cantidadDisponible: z.number(),
   umbralMinimo: z.number().nullable(),
   bajoUmbral: z.boolean().describe('true si hay umbral y la cantidad disponible es igual o menor'),
+  stockInsuficiente: z.boolean().describe('true si la cantidad disponible es negativa: faltan entradas por registrar'),
   ultimoMovimiento: z.string().nullable().describe('Fecha y hora del último movimiento (ISO 8601)'),
 });
 export type StockInsumo = z.infer<typeof StockInsumoSchema>;
@@ -115,6 +120,17 @@ export const AlertaStockBajoSchema = AlertaBaseSchema.extend({
 });
 
 /**
+ * Saldo negativo: se consumió más de lo que entró (entradas sin registrar). Se informa siempre, tenga o no umbral, y en
+ * su lugar no se emite STOCK_BAJO. `faltante` es lo que falta registrar, en la unidad del insumo. Desaparece cuando una
+ * entrada deja el saldo en cero o más.
+ */
+export const AlertaStockInsuficienteSchema = AlertaBaseSchema.extend({
+  tipo: z.literal('STOCK_INSUFICIENTE'),
+  cantidadDisponible: z.number(),
+  faltante: z.number().positive(),
+});
+
+/**
  * Consumo de una inspección cuya unidad no se puede convertir a la del insumo: no se descontó y queda pendiente de
  * ajuste. Desaparece si la inspección se vuelve a cerrar con una unidad compatible.
  */
@@ -128,7 +144,11 @@ export const AlertaConsumoSinConversionSchema = AlertaBaseSchema.extend({
   registradoEn: z.string(),
 });
 
-export const AlertaInventarioSchema = z.discriminatedUnion('tipo', [AlertaStockBajoSchema, AlertaConsumoSinConversionSchema]);
+export const AlertaInventarioSchema = z.discriminatedUnion('tipo', [
+  AlertaStockBajoSchema,
+  AlertaStockInsuficienteSchema,
+  AlertaConsumoSinConversionSchema,
+]);
 export type AlertaInventario = z.infer<typeof AlertaInventarioSchema>;
 
 export const AlertasInventarioResponseSchema = z.object({
