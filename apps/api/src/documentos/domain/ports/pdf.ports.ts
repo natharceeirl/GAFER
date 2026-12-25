@@ -1,4 +1,5 @@
 import type { CertificadoSaneamiento, ReporteRoedores } from '@gafer/contracts';
+import type { AccionCorrectivaPendiente } from '../reporte-roedores-programa';
 
 /**
  * Puertos de la generación asíncrona del PDF (GAF-54 / PoC GAF-41).
@@ -298,6 +299,13 @@ export interface DatosInformePdf {
    * ausente o ilegible) se dibuja sobre la cuadrícula con la nota "Imagen del plano no disponible".
    */
   imagenesPlanos?: Record<string, Buffer>;
+  /** Spec §10.2 (mapa comparativo): bytes de la imagen de cada plano en su visita anterior, por `planoId`. */
+  imagenesPlanosAnteriores?: Record<string, Buffer>;
+  /**
+   * Spec §10.2: acciones correctivas pendientes del cliente (recomendaciones de la visita ya dadas en visitas anteriores
+   * del programa; ver `accionesCorrectivasPendientes`). Solo en el reporte de roedores.
+   */
+  accionesPendientes?: AccionCorrectivaPendiente[];
   /**
    * Datos congelados del Certificado de Saneamiento Ambiental. Solo los documentos CERTIFICADO los tienen; con ellos el
    * worker dibuja el certificado (una hoja) en vez del informe.

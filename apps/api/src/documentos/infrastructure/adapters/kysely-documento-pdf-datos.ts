@@ -18,7 +18,9 @@ import {
 } from '../../domain/contenido-pdf-inspeccion';
 import { codigoAsignado } from '../../domain/documento';
 import { interpretarFirma, esImagenFirma } from '../../domain/firma-imagen';
-import { imagenesDelReporteRoedores } from '../../domain/imagenes-reporte-roedores';
+import { imagenesAnterioresDelReporteRoedores, imagenesDelReporteRoedores } from '../../domain/imagenes-reporte-roedores';
+import { accionesCorrectivasPendientes, type AccionCorrectivaPendiente } from '../../domain/reporte-roedores-programa';
+import { inspeccionDeLaVisita } from './kysely-reporte-roedores';
 import {
   ALMACEN_PDF,
   AlmacenPdfPort,
@@ -47,6 +49,8 @@ import type { BaseContenidoInformePort } from '../../domain/ports/correccion-con
 
 /** El PDF lleva hasta 20 fotografías (sección 7). */
 const MAX_FOTOS_PDF = 20;
+/** Spec §6.2: el Reporte de Inspección de Roedores lleva hasta 12 fotos. */
+const MAX_FOTOS_REPORTE_ROEDORES = 12;
 
 /** Fecha y hora de captura en la hora de Perú (UTC-5, sin horario de verano), como se muestran en el PDF. */
 function fechaHoraLima(capturada: Date): { fecha: string; hora: string } {
@@ -324,11 +328,11 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
    * Fotos de la inspección del documento. Una foto que no sea PNG/JPEG se omite; una cuyo archivo aún no llegó al
    * almacenamiento se cuenta como pendiente (GAF-39).
    */
-  private async fotos(inspeccionId: string | null): Promise<{ fotos: FotoPdf[]; pendientes: number }> {
+  private async fotos(inspeccionId: string | null, maximo = MAX_FOTOS_PDF): Promise<{ fotos: FotoPdf[]; pendientes: number }> {
     const fotos: FotoPdf[] = [];
     let pendientes = 0;
     for (const evidencia of await this.evidencias(inspeccionId, 'PHOTO')) {
-      if (fotos.length >= MAX_FOTOS_PDF) break;
+      if (fotos.length >= maximo) break;
       const imagen = await this.almacen.obtener(evidencia.storage_key);
       if (!imagen) {
         this.logger.warn(`La foto ${evidencia.storage_key} aún no llegó al almacenamiento: queda pendiente`);
@@ -428,6 +432,63 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
     };
   }
 
+  /**
+   * Reporte de roedores (spec §6.2): no tiene inspección propia; su contenido de campo (técnicos, hora, condiciones,
+   * personal, observaciones, fotos, firma del técnico) sale de la inspección de su visita, congelada al crearlo (o, en
+   * los reportes anteriores, buscada por la visita). Las correcciones de la revisión son las del informe de esa
+   * inspección, para que el reporte diga lo mismo que el informe aprobado.
+   */
+  private async inspeccionDelReporte(reporte: NonNullable<DatosInformePdf['reporteRoedores']>) {
+    const inspeccionId = reporte.inspeccionId !== undefined ? reporte.inspeccionId : await inspeccionDeLaVisita(this.db, reporte.visitaId);
+    if (!inspeccionId) return { inspeccionId: null, documentoCorregido: null };
+    const informe = await this.db
+      .selectFrom('documentos')
+      .select('id')
+      .where('inspeccion_id', '=', inspeccionId)
+      .where('tipo', '=', 'INFORME')
+      .where('estado', '!=', 'ANULADO')
+      .orderBy('created_at', 'desc')
+      .executeTakeFirst();
+    return { inspeccionId, documentoCorregido: informe?.id ?? null };
+  }
+
+  /**
+   * Acciones correctivas pendientes del cliente (§10.2): recomendaciones de la visita del reporte que ya se habían
+   * dado en inspecciones anteriores del mismo servicio contratado (regla en `accionesCorrectivasPendientes`).
+   */
+  private async accionesPendientes(inspeccionId: string, actuales: readonly string[]): Promise<AccionCorrectivaPendiente[]> {
+    const actual = await this.db
+      .selectFrom('inspecciones')
+      .select(['servicio_id', sql<string>`to_char(fecha_ejecucion, 'YYYY-MM-DD')`.as('fecha')])
+      .where('id', '=', inspeccionId)
+      .executeTakeFirst();
+    if (!actual || actuales.length === 0) return [];
+    const { rows } = await sql<{ inspeccion_id: string; fecha: string; accion: string; payload_nuevo: unknown }>`
+      SELECT DISTINCT ON (a.inspeccion_id, a.accion) a.inspeccion_id, to_char(i.fecha_ejecucion, 'YYYY-MM-DD') AS fecha, a.accion, a.payload_nuevo
+        FROM inspecciones i
+        JOIN inspecciones_auditoria a ON a.inspeccion_id = i.id
+       WHERE i.servicio_id = ${actual.servicio_id}
+         AND i.id <> ${inspeccionId}
+         AND i.fecha_ejecucion < ${actual.fecha}::date
+         AND i.estado IN ('CERRADO', 'ENVIADO_A_REVISION', 'APROBADO')
+         AND a.accion IN ('REGISTRO_SERVICIO_CAMPO', 'REGISTRO_SERVICIO_DRT')
+       ORDER BY a.inspeccion_id, a.accion, a.payload_nuevo->>'clienteTimestamp' DESC NULLS LAST, a.server_received_at DESC
+    `.execute(this.db);
+    const porInspeccion = new Map<string, { fecha: string; campo: RegistroSincronizado | null; drt: RegistroSincronizado | null }>();
+    for (const fila of rows) {
+      const actualizada = porInspeccion.get(fila.inspeccion_id) ?? { fecha: fila.fecha, campo: null, drt: null };
+      const registro = { accion: fila.accion, payload: jsonDe<unknown>(fila.payload_nuevo, null) };
+      if (fila.accion === 'REGISTRO_SERVICIO_CAMPO') actualizada.campo = registro;
+      else actualizada.drt = registro;
+      porInspeccion.set(fila.inspeccion_id, actualizada);
+    }
+    const anteriores = [...porInspeccion.values()].map(({ fecha, campo, drt }) => ({
+      fecha,
+      recomendaciones: contenidoDeRegistros(campo, drt).observaciones.recomendaciones,
+    }));
+    return accionesCorrectivasPendientes(actuales, anteriores);
+  }
+
   async cargar(documentoId: string): Promise<DatosInformePdf | null> {
     const doc = await this.db
       .selectFrom('documentos as d')
@@ -455,6 +516,13 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       .executeTakeFirst();
     if (!doc) return null;
 
+    // GAF-63: un reporte de roedores lleva los datos del mapa congelados al crearlo, no el mapa vivo.
+    const reporteRoedores = doc.tipo === 'REPORTE' && this.reportesRoedores ? await this.reportesRoedores.buscar(doc.id) : null;
+    // Spec §6.2: el reporte de roedores toma lo registrado en campo de la inspección de su visita.
+    const delReporte = reporteRoedores ? await this.inspeccionDelReporte(reporteRoedores) : null;
+    const inspeccionId = delReporte ? delReporte.inspeccionId : doc.inspeccion_id;
+    const documentoCorregido = delReporte ? delReporte.documentoCorregido : doc.inspeccion_id ? doc.id : null;
+
     const [config, sede, aprobacion] = await Promise.all([
       this.db
         .selectFrom('configuracion_sistema')
@@ -474,13 +542,13 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
         ? this.db.selectFrom('personal').select(['nombres', 'apellidos']).where('usuario', '=', aprobacion.actor_usuario).executeTakeFirst()
         : undefined,
       this.resolverFirma(doc.firma_director?.trim() ? doc.firma_director : config?.director_firma, 'Director Técnico'),
-      doc.inspeccion_id ? this.evidenciasInspeccion.listar(doc.inspeccion_id) : [],
-      this.fotos(doc.inspeccion_id),
-      this.registrosDelServicio(doc.inspeccion_id),
+      inspeccionId ? this.evidenciasInspeccion.listar(inspeccionId) : [],
+      this.fotos(inspeccionId, reporteRoedores ? MAX_FOTOS_REPORTE_ROEDORES : MAX_FOTOS_PDF),
+      this.registrosDelServicio(inspeccionId),
       this.resolverFirma(valorLogoEmpresa(config?.parametros), 'configuración del sistema', 'El logo de la empresa'),
     ]);
     const [cliente, tecnico, supervisor] = await this.resolverFirmas(
-      doc.inspeccion_id, doc.firma_cliente, registroServicio.campo,
+      inspeccionId, doc.firma_cliente, registroServicio.campo,
       registroServicio.registro?.conformidad.responsableNoDisponible === true, registradas,
     );
     const firmaTecnico = firmaInterna(tecnico);
@@ -494,14 +562,14 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
         }
       : null;
 
-    const inspeccionLeida = doc.inspeccion_id ? await this.inspeccionParaInforme(doc.inspeccion_id) : undefined;
+    const inspeccionLeida = inspeccionId ? await this.inspeccionParaInforme(inspeccionId) : undefined;
     // Spec §4: el PDF imprime lo registrado en campo con las correcciones de la revisión encima.
     const corregido = aplicarCorrecciones({
       snapshot: jsonDe<Record<string, unknown>>(inspeccionLeida?.snapshot_catalogos, {}),
       registro: registroServicio.registro,
       observaciones: registroServicio.observaciones,
       tecnicos: [],
-    }, doc.inspeccion_id ? await this.correccionesDe(doc.id) : {});
+    }, documentoCorregido ? await this.correccionesDe(documentoCorregido) : {});
     const inspeccion = inspeccionLeida && { ...inspeccionLeida, snapshot_catalogos: corregido.snapshot };
 
     // Servicios de la sede; si el documento viene de una inspección, solo el servicio inspeccionado.
@@ -514,10 +582,11 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       ? await this.contenidoDeInspeccion(filasServicio, inspeccion)
       : await this.contenidoDeCatalogo(filasServicio);
 
-    // GAF-63: un reporte de roedores lleva los datos del mapa congelados al crearlo, no el mapa vivo.
-    const reporteRoedores = doc.tipo === 'REPORTE' && this.reportesRoedores ? await this.reportesRoedores.buscar(doc.id) : null;
-    const imagenesPlanos =
-      reporteRoedores && this.lector ? await imagenesDelReporteRoedores(reporteRoedores, this.lector, (m) => this.logger.warn(m)) : {};
+    const avisar = (m: string) => this.logger.warn(m);
+    const imagenesPlanos = reporteRoedores && this.lector ? await imagenesDelReporteRoedores(reporteRoedores, this.lector, avisar) : {};
+    const imagenesPlanosAnteriores =
+      reporteRoedores && this.lector ? await imagenesAnterioresDelReporteRoedores(reporteRoedores, this.lector, avisar, imagenesPlanos) : {};
+    const accionesPendientes = reporteRoedores && inspeccionId ? await this.accionesPendientes(inspeccionId, corregido.observaciones.recomendaciones) : [];
 
     // Certificado de saneamiento: el CERTIFICADO lleva sus datos congelados; el INFORME, el certificado emitido sobre él.
     const certificado = doc.tipo === 'CERTIFICADO' && this.certificados ? await this.certificados.buscar(doc.id) : null;
@@ -566,6 +635,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       },
       reporteRoedores,
       imagenesPlanos,
+      ...(reporteRoedores ? { imagenesPlanosAnteriores, accionesPendientes } : {}),
       certificado,
       certificadoAnexo,
     };
