@@ -14,6 +14,7 @@ function filtroDeConsulta(filtro: FiltroEstadisticasOperacion): FiltroInspeccion
     ...(filtro.clienteId ? { clienteId: filtro.clienteId } : {}),
     ...(filtro.proyectoId ? { proyectoId: filtro.proyectoId } : {}),
     ...(filtro.tecnicoId ? { tecnicoId: filtro.tecnicoId } : {}),
+    ...(filtro.tipoServicio ? { tipoServicio: filtro.tipoServicio } : {}),
   };
 }
 

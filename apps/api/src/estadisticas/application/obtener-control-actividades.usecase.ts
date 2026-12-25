@@ -4,7 +4,10 @@ import { PANEL_ESTADISTICAS_REPOSITORY, PanelEstadisticasRepository } from '../d
 import { porcentajeCumplimiento } from '../domain/cumplimiento';
 import { fechaHoyLima } from '../../shared/fecha-hoy';
 
-/** GAF-71: visitas e inspecciones de cada técnico en el período; las visitas sin titular van en una fila aparte, al final. */
+/**
+ * GAF-71: visitas e inspecciones de cada técnico en el período; las visitas sin titular van en una fila aparte, al final.
+ * Filtros opcionales (spec §11): técnico, cliente, sede y tipo de servicio.
+ */
 @Injectable()
 export class ObtenerControlActividadesUseCase {
   constructor(@Inject(PANEL_ESTADISTICAS_REPOSITORY) private readonly repo: PanelEstadisticasRepository) {}
@@ -15,6 +18,9 @@ export class ObtenerControlActividadesUseCase {
       hasta: filtro.hasta,
       hoy,
       ...(filtro.tecnicoId ? { tecnicoId: filtro.tecnicoId } : {}),
+      ...(filtro.clienteId ? { clienteId: filtro.clienteId } : {}),
+      ...(filtro.proyectoId ? { proyectoId: filtro.proyectoId } : {}),
+      ...(filtro.tipoServicio ? { tipoServicio: filtro.tipoServicio } : {}),
     });
     const tecnicos = filas
       .filter((f) => f.tecnicoId !== null || f.visitasProgramadas > 0)

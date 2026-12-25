@@ -25,6 +25,15 @@ describe('Servicios por tipo y consumo de insumos del panel', () => {
     expect(resultado.porMes).toHaveLength(1);
   });
 
+  it('pasa el tipo de servicio al repositorio (spec §10.1)', async () => {
+    const r = repo();
+    const conTipo = { ...filtro, tipoServicio: 'LTG' as const };
+    await new ObtenerServiciosPorTipoUseCase(r).ejecutar(conTipo);
+    await new ObtenerConsumoInsumosUseCase(r).ejecutar(conTipo);
+    expect(r.inspeccionesPorTipo).toHaveBeenCalledWith(conTipo);
+    expect(r.lineasDeConsumo).toHaveBeenCalledWith(conTipo);
+  });
+
   it('consumo de insumos: filtra en el repositorio y convierte a la unidad del insumo', async () => {
     const r = repo();
     const resultado = await new ObtenerConsumoInsumosUseCase(r).ejecutar(filtro);

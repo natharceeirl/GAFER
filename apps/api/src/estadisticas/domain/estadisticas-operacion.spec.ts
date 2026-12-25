@@ -1,5 +1,5 @@
 import { ConsumoInsumosResponseSchema, ServiciosPorTipoResponseSchema } from '@gafer/contracts';
-import { calcularConsumoInsumos, calcularServiciosPorTipo, LineaConsumo } from './estadisticas-operacion';
+import { calcularConsumoInsumos, calcularServiciosPorTipo, consumosRecientesPorCliente, LineaConsumo } from './estadisticas-operacion';
 
 const CEROS = { DSF: 0, DSS: 0, DRT: 0, LRA: 0, LTG: 0, LTS: 0, LAM: 0 };
 const PERIODO = { desde: '2026-09-15', hasta: '2026-11-30' };
@@ -119,5 +119,43 @@ describe('calcularConsumoInsumos', () => {
       ['Abate gel', 1, 5],
       ['Ciper 25 EC', 1, 9],
     ]);
+  });
+});
+
+describe('consumosRecientesPorCliente (spec §11: consumos recientes del resumen de clientes)', () => {
+  const ciper = { nombre: 'Cipermetrina', unidad: 'L' as const };
+  const cebo = { nombre: 'Cebo bloque', unidad: 'G' as const };
+  const linea = (clienteId: string, inspeccionId: string, insumoId: string, cantidad: unknown, unidad: unknown, insumo: LineaConsumo['insumo']) => ({
+    clienteId,
+    inspeccionId,
+    fecha: '2026-11-10',
+    insumoId,
+    cantidad,
+    unidad,
+    insumo,
+  });
+
+  it('agrupa por cliente, convierte a la unidad del insumo y ordena por las inspecciones que lo usaron', () => {
+    const r = consumosRecientesPorCliente(
+      [
+        linea('c1', 'i1', 'a1111111-1111-4111-8111-111111111111', 500, 'ML', ciper),
+        linea('c1', 'i2', 'a1111111-1111-4111-8111-111111111111', 1, 'L', ciper),
+        linea('c1', 'i2', 'b1111111-1111-4111-8111-111111111111', 30, 'G', cebo),
+        linea('c2', 'i3', 'b1111111-1111-4111-8111-111111111111', 10, 'G', cebo),
+      ],
+      { desde: '2026-11-01', hasta: '2026-11-30' },
+    );
+
+    expect(r.get('c1')).toEqual([
+      { insumoId: 'a1111111-1111-4111-8111-111111111111', nombre: 'Cipermetrina', unidad: 'L', cantidad: 1.5, inspecciones: 2 },
+      { insumoId: 'b1111111-1111-4111-8111-111111111111', nombre: 'Cebo bloque', unidad: 'G', cantidad: 30, inspecciones: 1 },
+    ]);
+    expect(r.get('c2')).toEqual([{ insumoId: 'b1111111-1111-4111-8111-111111111111', nombre: 'Cebo bloque', unidad: 'G', cantidad: 10, inspecciones: 1 }]);
+    expect(r.has('c3')).toBe(false);
+  });
+
+  it('se queda con los 3 insumos más usados del cliente', () => {
+    const lineas = ['1', '2', '3', '4'].map((n) => linea('c1', `i${n}`, `a111111${n}-1111-4111-8111-111111111111`, 1, 'L', { nombre: `Insumo ${n}`, unidad: 'L' }));
+    expect(consumosRecientesPorCliente(lineas, { desde: '2026-11-01', hasta: '2026-11-30' }).get('c1')).toHaveLength(3);
   });
 });

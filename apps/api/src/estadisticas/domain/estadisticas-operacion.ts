@@ -1,5 +1,7 @@
+import { MAX_CONSUMOS_RECIENTES } from '@gafer/contracts';
 import type {
   ConsumoInsumosResponse,
+  ConsumoReciente,
   ConsumoMensualInsumo,
   ConteoPorTipoServicio,
   ServiciosPorTipoResponse,
@@ -100,4 +102,29 @@ export function calcularConsumoInsumos(lineas: readonly LineaConsumo[], periodo:
   }));
   resultado.sort((a, b) => b.inspecciones - a.inspecciones || a.nombre.localeCompare(b.nombre, 'es') || a.insumoId.localeCompare(b.insumoId));
   return { desde: periodo.desde, hasta: periodo.hasta, insumos: resultado, consumosSinConvertir };
+}
+
+/** Línea de consumo con el cliente de su inspección, para el resumen de clientes. */
+export type LineaConsumoCliente = LineaConsumo & { clienteId: string };
+
+/**
+ * Consumos recientes del resumen de clientes (spec §11): por cliente, sus insumos más usados del período con las mismas
+ * reglas del consumo mensual. Un cliente sin consumos convertibles no figura en el resultado.
+ */
+export function consumosRecientesPorCliente(lineas: readonly LineaConsumoCliente[], periodo: Periodo): Map<string, ConsumoReciente[]> {
+  const porCliente = new Map<string, LineaConsumoCliente[]>();
+  for (const linea of lineas) porCliente.set(linea.clienteId, [...(porCliente.get(linea.clienteId) ?? []), linea]);
+
+  const resultado = new Map<string, ConsumoReciente[]>();
+  for (const [clienteId, propias] of porCliente) {
+    const { insumos } = calcularConsumoInsumos(propias, periodo);
+    if (insumos.length === 0) continue;
+    resultado.set(
+      clienteId,
+      insumos
+        .slice(0, MAX_CONSUMOS_RECIENTES)
+        .map((i) => ({ insumoId: i.insumoId, nombre: i.nombre, unidad: i.unidad, cantidad: i.total, inspecciones: i.inspecciones })),
+    );
+  }
+  return resultado;
 }
