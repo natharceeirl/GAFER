@@ -135,6 +135,28 @@ describe('Estadísticas: servicios por tipo y consumo de insumos (PostgreSQL E2E
     expect(tecnico.body.insumos[0].total).toBe(2);
   });
 
+  it('filtra servicios por tipo y consumo de insumos por tipo de servicio (spec §10.1)', async () => {
+    const esc = await crearEscenario(http);
+    const dsf = await servicioDsf(esc);
+    const linea = (cantidadUtilizada: number) => ({ insumoId: esc.insumoId, lote: 'L-1', cantidadUtilizada, unidad: 'L' });
+    await inspeccion({ servicioId: esc.servicioId, fecha: '2026-11-08', estado: 'APROBADO', insumos: [linea(1)] });
+    await inspeccion({ servicioId: dsf, fecha: '2026-11-10', estado: 'CERRADO', insumos: [linea(4)] });
+
+    const tipos = await http.get('/estadisticas/servicios-por-tipo?desde=2026-11-01&hasta=2026-11-30&tipoServicio=DSF', supervisor);
+    expect(tipos.status).toBe(200);
+    expect(tipos.body.totales).toEqual({ ...CEROS, DSF: 1 });
+
+    const consumoDrt = await http.get('/estadisticas/consumo-insumos?desde=2026-11-01&hasta=2026-11-30&tipoServicio=DRT', supervisor);
+    expect(consumoDrt.status).toBe(200);
+    expect(consumoDrt.body.insumos.map((i: { total: number }) => i.total)).toEqual([1]);
+    const consumoDsf = await http.get('/estadisticas/consumo-insumos?desde=2026-11-01&hasta=2026-11-30&tipoServicio=DSF', supervisor);
+    expect(consumoDsf.body.insumos.map((i: { total: number }) => i.total)).toEqual([4]);
+
+    const malo = await http.get('/estadisticas/consumo-insumos?desde=2026-11-01&hasta=2026-11-30&tipoServicio=XYZ', supervisor);
+    expect(malo.status).toBe(400);
+    expect(malo.body.errors[0].path).toBe('tipoServicio');
+  });
+
   it('exige un período válido de hasta 366 días y es solo de Administración y Supervisión', async () => {
     for (const ruta of ['servicios-por-tipo', 'consumo-insumos']) {
       const invertido = await http.get(`/estadisticas/${ruta}?desde=2026-11-30&hasta=2026-11-01`, supervisor);

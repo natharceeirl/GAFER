@@ -32,6 +32,7 @@ export * from './mapa';
 export * from './estadisticas';
 export * from './estadisticas-drt';
 export * from './estadisticas-operacion';
+export * from './expediente';
 export * from './inventario';
 export * from './reporte-roedores';
 export * from './alertas';

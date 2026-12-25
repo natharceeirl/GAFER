@@ -9,15 +9,20 @@ import type { CertificadoServicio, ClienteUltimoServicio, DocumentoEnRevision, P
 /** Inspección cerrada en campo (GAF-71): cuenta como servicio ejecutado. */
 const ESTADOS_EJECUTADA = sql`('CERRADO', 'ENVIADO_A_REVISION', 'APROBADO')`;
 
-interface FilaEstacionVisita {
+interface FilaPlano {
   plano_id: string;
   plano_nombre: string;
   proyecto_id: string;
   proyecto_nombre: string;
   cliente_id: string;
   codigo_corto: string;
+}
+
+interface FilaEstacionVisita {
+  plano_id: string;
   visita_id: string;
   fecha: string;
+  hora: string;
   estacion_id: string;
   numero: number;
   tipo_estacion: TipoEstacion;
@@ -186,30 +191,41 @@ export class KyselyAlertasRepository implements AlertasRepository {
 
   /**
    * Todo el historial de cada plano: el aura de una estación depende de la secuencia completa de sus inspecciones,
-   * así que no basta con las últimas visitas. Se lee en una sola consulta y se agrupa por plano y visita.
+   * así que no basta con las últimas visitas. Se lee en dos consultas: los planos (una fila por plano, ya en orden) y
+   * lo registrado en cada visita, sin repetir en cada fila los nombres del plano, la sede y el cliente (spec §1.2:
+   * con 1,000 clientes son cientos de miles de filas).
    */
   async planosConHistorial(): Promise<PlanoConHistorial[]> {
-    const { rows } = await sql<FilaEstacionVisita>`
-      SELECT pl.id AS plano_id, pl.nombre AS plano_nombre, pr.id AS proyecto_id, pr.nombre AS proyecto_nombre,
-             c.id AS cliente_id, c.codigo_corto,
-             mv.visita_id, to_char(v.fecha, 'YYYY-MM-DD') AS fecha,
-             mv.estacion_id, me.numero, me.tipo_estacion, mv.pos_x, mv.pos_y, mv.instalada,
-             mv.reubicada_desde_x, mv.reubicada_desde_y, mv.inspeccion
-        FROM mapa_visita_estaciones mv
-        JOIN mapa_estaciones me ON me.id = mv.estacion_id
-        JOIN visitas v ON v.id = mv.visita_id
-        JOIN planos pl ON pl.id = mv.plano_id
-        JOIN proyectos pr ON pr.id = pl.proyecto_id
-        JOIN clientes c ON c.id = pr.cliente_id
-       WHERE c.estado = 'ACTIVO' AND pr.estado = 'ACTIVO'
-       ORDER BY c.codigo_corto, pr.nombre, pl.nombre, pl.id, v.fecha, v.hora, v.id, me.numero
-    `.execute(this.db);
+    const [{ rows: filasPlanos }, { rows }] = await Promise.all([
+      sql<FilaPlano>`
+        SELECT pl.id AS plano_id, pl.nombre AS plano_nombre, pr.id AS proyecto_id, pr.nombre AS proyecto_nombre,
+               c.id AS cliente_id, c.codigo_corto
+          FROM planos pl
+          JOIN proyectos pr ON pr.id = pl.proyecto_id
+          JOIN clientes c ON c.id = pr.cliente_id
+         WHERE c.estado = 'ACTIVO' AND pr.estado = 'ACTIVO'
+         ORDER BY c.codigo_corto, pr.nombre, pl.nombre, pl.id
+      `.execute(this.db),
+      // Sin ORDER BY: ordenar cientos de miles de filas desborda work_mem y va a disco; cada plano se ordena abajo,
+      // que son pocas visitas y estaciones por plano.
+      sql<FilaEstacionVisita>`
+        SELECT mv.plano_id, mv.visita_id, to_char(v.fecha, 'YYYY-MM-DD') AS fecha, to_char(v.hora, 'HH24:MI:SS') AS hora,
+               mv.estacion_id, me.numero, me.tipo_estacion, mv.pos_x, mv.pos_y, mv.instalada,
+               mv.reubicada_desde_x, mv.reubicada_desde_y, mv.inspeccion
+          FROM mapa_visita_estaciones mv
+          JOIN mapa_estaciones me ON me.id = mv.estacion_id
+          JOIN visitas v ON v.id = mv.visita_id
+          JOIN planos pl ON pl.id = mv.plano_id
+          JOIN proyectos pr ON pr.id = pl.proyecto_id
+          JOIN clientes c ON c.id = pr.cliente_id
+         WHERE c.estado = 'ACTIVO' AND pr.estado = 'ACTIVO'
+      `.execute(this.db),
+    ]);
 
-    const planos: PlanoConHistorial[] = [];
-    for (const f of rows) {
-      let plano = planos[planos.length - 1];
-      if (!plano || plano.planoId !== f.plano_id) {
-        plano = {
+    const planos = new Map<string, PlanoConHistorial>(
+      filasPlanos.map((f) => [
+        f.plano_id,
+        {
           planoId: f.plano_id,
           planoNombre: f.plano_nombre,
           proyectoId: f.proyecto_id,
@@ -217,15 +233,21 @@ export class KyselyAlertasRepository implements AlertasRepository {
           clienteId: f.cliente_id,
           codigoCorto: f.codigo_corto,
           visitas: [],
-        };
-        planos.push(plano);
+        },
+      ]),
+    );
+    const visitas = new Map<string, { plano: PlanoConHistorial; hora: string; visita: PlanoConHistorial['visitas'][number] }>();
+    for (const f of rows) {
+      const plano = planos.get(f.plano_id);
+      if (!plano) continue;
+      const clave = `${f.plano_id}:${f.visita_id}`;
+      let registro = visitas.get(clave);
+      if (!registro) {
+        registro = { plano, hora: f.hora, visita: { id: f.visita_id, fecha: f.fecha, tecnico: '', eventos: [] } };
+        visitas.set(clave, registro);
+        plano.visitas.push(registro.visita);
       }
-      let visita = plano.visitas[plano.visitas.length - 1];
-      if (!visita || visita.id !== f.visita_id) {
-        visita = { id: f.visita_id, fecha: f.fecha, tecnico: '', eventos: [] };
-        plano.visitas.push(visita);
-      }
-      visita.eventos.push({
+      registro.visita.eventos.push({
         estacionId: f.estacion_id,
         numero: f.numero,
         planoId: f.plano_id,
@@ -236,6 +258,13 @@ export class KyselyAlertasRepository implements AlertasRepository {
         inspeccion: f.inspeccion ? { ...f.inspeccion, fecha: f.fecha } : null,
       });
     }
-    return planos;
+    // El mismo orden que antes daba la consulta: visitas por fecha, hora e id; estaciones por número.
+    const hora = new Map([...visitas.values()].map((r) => [r.visita, r.hora]));
+    for (const plano of planos.values()) {
+      plano.visitas.sort((a, b) => a.fecha.localeCompare(b.fecha) || hora.get(a)!.localeCompare(hora.get(b)!) || a.id.localeCompare(b.id));
+      for (const visita of plano.visitas) visita.eventos.sort((a, b) => a.numero - b.numero);
+    }
+    // Solo los planos con alguna visita registrada, en el orden de cliente, sede y plano.
+    return [...planos.values()].filter((p) => p.visitas.length > 0);
   }
 }

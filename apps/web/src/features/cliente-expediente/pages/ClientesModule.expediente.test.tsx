@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { Alerta, VisitaProgramacion } from '@gafer/contracts';
+import type { Alerta, DocumentoCarpeta, ServicioHistorial, VisitaProgramacion } from '@gafer/contracts';
 import { ClientesModule } from './ClientesModule';
 import { useSesion } from '../../../shared/api/sesion';
 import { CLIENTE_ID, SEDE_ID, SERVICIO_ID, estadoConServicios, simularApiExpediente } from '../pruebas/api-expediente-simulada';
@@ -74,6 +74,43 @@ const estacionRoja: Alerta = {
   fecha: '2026-11-28',
 };
 
+const carpetaApi: DocumentoCarpeta[] = [
+  {
+    documentoId: 'd1',
+    codigo: 'INFORME-DEMO-004-2026',
+    tipo: 'INFORME',
+    estado: 'APROBADO',
+    fecha: '2026-11-02',
+    proyectoNombre: 'PLANTA_NORTE',
+    tipoServicio: 'DRT',
+    ruta: 'DEMO / PLANTA_NORTE / DRT / 2026',
+  },
+  {
+    documentoId: 'd3',
+    codigo: 'CERTIFICADO-009-2025',
+    tipo: 'CERTIFICADO',
+    estado: 'ENVIADO',
+    fecha: '2025-06-01',
+    proyectoNombre: 'PLANTA_NORTE',
+    tipoServicio: 'DSF',
+    ruta: 'DEMO / PLANTA_NORTE / DSF / 2025',
+  },
+];
+
+const servicioHistorial = (n: number, cambios: Partial<ServicioHistorial> = {}): ServicioHistorial => ({
+  inspeccionId: `a${String(n).padStart(7, '0')}-1111-4111-8111-111111111111`,
+  codigoInspeccion: `INS-${String(n).padStart(4, '0')}`,
+  fecha: '2026-11-02',
+  tipoServicio: 'DRT',
+  proyectoId: SEDE_ID,
+  proyectoNombre: 'PLANTA_NORTE',
+  tecnicos: ['Técnico Demo'],
+  estado: 'APROBADO',
+  documentoId: null,
+  documentoCodigo: null,
+  ...cambios,
+});
+
 /** Expediente simulado más documentos, visitas del cliente, alertas y el PDF de un documento. */
 function simularApi() {
   simularApiExpediente(fetchMock, estadoConServicios());
@@ -89,6 +126,17 @@ function simularApi() {
     }
     if (pathname === '/api/estadisticas/alertas') return json(200, { hoy: '2026-12-03', anticipacionCertificadoPorDefecto: 30, alertas: [estacionRoja] });
     if (pathname === '/api/estadisticas/clientes/resumen') return json(200, { desde: '2025-12-03', hasta: '2026-12-03', clientes: [] });
+    if (pathname === `/api/estadisticas/clientes/${CLIENTE_ID}/carpeta`) return json(200, { clienteId: CLIENTE_ID, codigoCorto: 'DEMO', documentos: carpetaApi });
+    if (pathname === `/api/estadisticas/clientes/${CLIENTE_ID}/historial`) {
+      const orden = searchParams.get('orden') ?? 'fecha';
+      const offset = Number(searchParams.get('offset') ?? 0);
+      const limit = Number(searchParams.get('limit') ?? 20);
+      const items =
+        offset === 0
+          ? [servicioHistorial(1, { documentoCodigo: 'INFORME-DEMO-004-2026', documentoId: 'd1' }), servicioHistorial(2, { fecha: '2019-04-10', tipoServicio: 'DSF' })]
+          : [servicioHistorial(3, { fecha: '2018-01-05' })];
+      return json(200, { total: 21, limit, offset, orden, items });
+    }
     return expediente(url, init);
   });
 }
@@ -126,28 +174,58 @@ describe('expediente del cliente con datos reales del API', () => {
     expect(urls().find((u) => u.pathname === '/api/documentos')?.searchParams.get('clienteId')).toBe(CLIENTE_ID);
   });
 
-  it('la carpeta de PDF lista solo los documentos aprobados o enviados y permite descargarlos', async () => {
+  it('la carpeta de PDF ordena los documentos como CLIENTE / PROYECTO / SERVICIO / AÑO y permite descargarlos', async () => {
     simularApi();
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:demo'), revokeObjectURL: vi.fn() }));
     montar();
 
-    const carpeta = await screen.findByRole('button', { name: 'Carpeta de PDF (1)' });
+    const carpeta = await screen.findByRole('button', { name: 'Carpeta de PDF (2)' });
     fireEvent.click(carpeta);
+    const rutas = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(rutas).toEqual(expect.arrayContaining(['DEMO / PLANTA_NORTE / DRT / 2026', 'DEMO / PLANTA_NORTE / DSF / 2025']));
     expect(screen.getByText('INFORME-DEMO-004-2026.pdf')).toBeInTheDocument();
+    expect(screen.getByText('CERTIFICADO-009-2025.pdf')).toBeInTheDocument();
     expect(screen.queryByText('REPORTE-DEMO-007-2026.pdf')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Descargar INFORME-DEMO-004-2026.pdf' }));
     await waitFor(() => expect(urls().some((u) => u.pathname === '/api/documentos/d1/pdf')).toBe(true));
   });
 
-  it('el historial por sede sale de las visitas del cliente ya atendidas en campo', async () => {
+  it('el historial es acumulativo: muestra servicios de años anteriores, se ordena por fecha o servicio y se pagina', async () => {
     simularApi();
     montar();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Historial de servicios por proyecto' }));
-    await waitFor(() => expect(screen.getByText('Técnico Demo')).toBeInTheDocument());
-    const visitas = urls().find((u) => u.pathname === '/api/operaciones/visitas' && u.searchParams.get('clienteId'));
-    expect(visitas?.searchParams.get('clienteId')).toBe(CLIENTE_ID);
+    fireEvent.click(await screen.findByRole('button', { name: 'Historial de servicios (21)' }));
+    const historial = (await screen.findByRole('list', { name: 'Historial de servicios' })) as HTMLElement;
+    const filas = within(historial).getAllByRole('listitem');
+    expect(filas).toHaveLength(2);
+    expect(filas[0]).toHaveTextContent('PLANTA_NORTE');
+    expect(filas[0]).toHaveTextContent('DRT');
+    expect(filas[0]).toHaveTextContent('Técnico Demo');
+    expect(filas[0]).toHaveTextContent('INFORME-DEMO-004-2026');
+    expect(filas[1]).toHaveTextContent('2019');
+    expect(screen.getByText('Servicios 1 a 20 de 21')).toBeInTheDocument();
+
+    const historialUrls = () => urls().filter((u) => u.pathname === `/api/estadisticas/clientes/${CLIENTE_ID}/historial`);
+    expect(historialUrls()[0].searchParams.get('orden')).toBe('fecha');
+
+    fireEvent.change(screen.getByLabelText('Ordenar por'), { target: { value: 'servicio' } });
+    await waitFor(() => expect(historialUrls().at(-1)?.searchParams.get('orden')).toBe('servicio'));
+
+    // Mientras llega la página reordenada no se puede avanzar.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Página siguiente' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
+    await waitFor(() => expect(historialUrls().at(-1)?.searchParams.get('offset')).toBe('20'));
+    expect(await screen.findByText('Servicios 21 a 21 de 21')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Página siguiente' })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Tipo de servicio'), { target: { value: 'DSF' } });
+    await waitFor(() => {
+      const ultima = historialUrls().at(-1)!;
+      expect(ultima.searchParams.get('tipoServicio')).toBe('DSF');
+      // Al cambiar el filtro vuelve a la primera página.
+      expect(ultima.searchParams.get('offset')).toBe('0');
+    });
   });
 
   it('el programa de control de roedores muestra las estaciones en rojo de las alertas del panel', async () => {

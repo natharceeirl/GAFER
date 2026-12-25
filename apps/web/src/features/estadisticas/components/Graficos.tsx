@@ -49,13 +49,15 @@ interface FiltroProps {
   valor: string;
   opciones: Array<{ valor: string; texto: string }>;
   onCambiar: (valor: string) => void;
+  /** Un filtro que depende de otro (el proyecto del cliente) se deshabilita mientras no aplica. */
+  deshabilitado?: boolean;
 }
 
-export function Filtro({ id, etiqueta, valor, opciones, onCambiar }: FiltroProps) {
+export function Filtro({ id, etiqueta, valor, opciones, onCambiar, deshabilitado = false }: FiltroProps) {
   return (
     <label className="graf-filtro" htmlFor={id}>
       <span>{etiqueta}</span>
-      <select id={id} value={valor} onChange={(e) => onCambiar(e.target.value)}>
+      <select id={id} value={valor} disabled={deshabilitado} onChange={(e) => onCambiar(e.target.value)}>
         {opciones.map((o) => (
           <option key={o.valor} value={o.valor}>
             {o.texto}

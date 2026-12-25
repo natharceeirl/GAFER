@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ControlActividades } from './ControlActividades';
 import { useSesion } from '../../../shared/api/sesion';
-import { OTRO_TECNICO_ID, consultasA, filaTecnico, json, simularApiEstadisticas } from '../pruebas/api-estadisticas-simulada';
+import { CLIENTE_ID, OTRO_TECNICO_ID, PROYECTO_ID, consultasA, filaTecnico, json, simularApiEstadisticas } from '../pruebas/api-estadisticas-simulada';
 
 const fetchMock = vi.fn();
 const HOY = '2026-11-20';
@@ -69,6 +69,36 @@ describe('ControlActividades: actividad por técnico desde el API (GAF-71)', () 
 
     fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-11-15' } });
     await waitFor(() => expect(consultasA(fetchMock, '/estadisticas/actividades').at(-1)?.get('hasta')).toBe('2026-11-15'));
+  });
+
+  it('filtra por cliente, proyecto del cliente y tipo de servicio (spec §11)', async () => {
+    simularApiEstadisticas(fetchMock, {
+      tecnicos,
+      cartera: [{ id: CLIENTE_ID, codigoCorto: 'KAPPA', razonSocial: 'Kappa Energía S.A.' }],
+      sedes: { [CLIENTE_ID]: [{ id: PROYECTO_ID, nombre: 'PLANTA_NORTE' }] },
+    });
+    montar();
+    await screen.findByText('Juan Perez Gomez', { selector: 'td' });
+
+    // Sin cliente no hay proyectos que elegir.
+    expect(screen.getByLabelText('Proyecto')).toBeDisabled();
+    await screen.findByRole('option', { name: 'KAPPA · Kappa Energía S.A.' });
+    fireEvent.change(screen.getByLabelText('Cliente'), { target: { value: CLIENTE_ID } });
+    await screen.findByRole('option', { name: 'PLANTA_NORTE' });
+    fireEvent.change(screen.getByLabelText('Proyecto'), { target: { value: PROYECTO_ID } });
+    fireEvent.change(screen.getByLabelText('Tipo de servicio'), { target: { value: 'LAM' } });
+
+    await waitFor(() => {
+      const ultima = consultasA(fetchMock, '/estadisticas/actividades').at(-1)!;
+      expect(ultima.get('clienteId')).toBe(CLIENTE_ID);
+      expect(ultima.get('proyectoId')).toBe(PROYECTO_ID);
+      expect(ultima.get('tipoServicio')).toBe('LAM');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    expect(screen.getByLabelText('Cliente')).toHaveValue('');
+    expect(screen.getByLabelText('Proyecto')).toHaveValue('');
+    expect(screen.getByLabelText('Tipo de servicio')).toHaveValue('');
   });
 
   it('avisa cuando no hay actividad y cuando el API falla', async () => {

@@ -2,6 +2,7 @@ import type { Mock } from 'vitest';
 import type {
   ActividadTecnico,
   Alerta,
+  ClienteSinServicio,
   ConsumoInsumosResponse,
   EstadisticasDrtResponse,
   ResumenClienteFila,
@@ -29,6 +30,7 @@ export function filaCliente(cambios: Partial<ResumenClienteFila> = {}): ResumenC
     visitasProgramadas: 4,
     visitasEjecutadas: 3,
     cumplimiento: 75,
+    consumosRecientes: [],
     ...cambios,
   };
 }
@@ -123,6 +125,7 @@ interface Respuestas {
   drt?: Response;
   serviciosPorTipo?: Response;
   consumoInsumos?: Response;
+  sinServicio?: Response;
 }
 
 /**
@@ -139,6 +142,8 @@ export function simularApiEstadisticas(
     drt?: EstadisticasDrtResponse;
     serviciosPorTipo?: ServiciosPorTipoResponse;
     consumoInsumos?: ConsumoInsumosResponse;
+    /** Clientes sin servicio en 90+ días de cada tipo de servicio ('' = todos). */
+    sinServicio?: Record<string, ClienteSinServicio[]>;
     /** Cartera de clientes y sedes de cada cliente para los filtros (GAF-106). */
     cartera?: Array<{ id: string; codigoCorto: string; razonSocial: string }>;
     sedes?: Record<string, Array<{ id: string; nombre: string }>>;
@@ -150,6 +155,13 @@ export function simularApiEstadisticas(
     const consulta = Object.fromEntries(url.searchParams.entries());
     if (url.pathname.endsWith('/estadisticas/clientes/resumen')) {
       return datos.respuestas?.clientes ?? json(200, { desde: consulta.desde, hasta: consulta.hasta, clientes: datos.clientes ?? [] });
+    }
+    if (url.pathname.endsWith('/estadisticas/clientes/sin-servicio')) {
+      const tipo = consulta.tipoServicio ?? '';
+      return (
+        datos.respuestas?.sinServicio ??
+        json(200, { hoy: '2026-12-03', diasUmbral: 90, tipoServicio: tipo || null, clientes: datos.sinServicio?.[tipo] ?? [] })
+      );
     }
     if (url.pathname.endsWith('/estadisticas/actividades')) {
       const tecnicos = (datos.tecnicos ?? []).filter((t) => !consulta.tecnicoId || t.tecnicoId === consulta.tecnicoId);

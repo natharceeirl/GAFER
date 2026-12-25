@@ -131,6 +131,11 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // Servicios por tipo y consumo mensual de insumos del panel de control (solo lectura).
   ['GET /api/estadisticas/servicios-por-tipo', 'AS'],
   ['GET /api/estadisticas/consumo-insumos', 'AS'],
+  // Spec §10.1: clientes sin servicio en 90+ días por tipo de servicio (solo lectura).
+  ['GET /api/estadisticas/clientes/sin-servicio', 'AS'],
+  // Spec §1 y §3: expediente acumulativo del cliente, historial completo y carpeta de PDF (solo lectura).
+  ['GET /api/estadisticas/clientes/:id/historial', 'AS'],
+  ['GET /api/estadisticas/clientes/:id/carpeta', 'AS'],
   // Inventario (Fase 5, decisión C5): entradas y umbrales solo el Administrador; Supervisor consulta y recibe alertas.
   // El descuento por consumo no tiene ruta: ocurre al cerrar cada inspección (GAF-78).
   ['GET /api/inventario/stock', 'AS'],

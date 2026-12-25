@@ -72,6 +72,30 @@ describe('ServiciosPorTipo: inspecciones ejecutadas por tipo de servicio y mes',
     });
   });
 
+  it('filtra por mes, trimestre o año en curso (spec §10.1)', async () => {
+    simularApiEstadisticas(fetchMock, { serviciosPorTipo: respuestaServiciosPorTipo(), cartera });
+    montar(<ServiciosPorTipo hoy={HOY} />);
+    await screen.findByRole('img', { name: /Barras apiladas por mes/ });
+    const periodo = screen.getByLabelText('Período');
+    expect(within(periodo).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Mes actual',
+      'Trimestre actual',
+      'Año actual',
+      'Últimos 3 meses',
+      'Últimos 6 meses',
+      'Últimos 12 meses',
+    ]);
+
+    for (const [alcance, desde] of [
+      ['mes', '2026-11-01'],
+      ['trimestre', '2026-10-01'],
+      ['anio', '2026-01-01'],
+    ]) {
+      fireEvent.change(periodo, { target: { value: alcance } });
+      await waitFor(() => expect(consultasA(fetchMock, '/estadisticas/servicios-por-tipo').at(-1)?.get('desde')).toBe(desde));
+    }
+  });
+
   it('sin servicios lo dice y si el API falla permite reintentar', async () => {
     simularApiEstadisticas(fetchMock);
     montar(<ServiciosPorTipo hoy={HOY} />);
@@ -103,6 +127,16 @@ describe('ConsumoInsumos: consumo mensual de los insumos más usados', () => {
 
     expect(await screen.findByRole('img', { name: 'Barras por mes: consumo de Gel cucarachicida en g' })).toBeInTheDocument();
     expect(card).toHaveTextContent('Total del período: 300 g en 2 inspecciones');
+  });
+
+  it('filtra por tipo de servicio, además de producto, cliente, técnico y período (spec §10.1)', async () => {
+    simularApiEstadisticas(fetchMock, { consumoInsumos: respuestaConsumoInsumos(), cartera });
+    montar(<ConsumoInsumos hoy={HOY} />);
+    await screen.findByRole('img', { name: /consumo de Cipermetrina 25 EC/ });
+
+    fireEvent.change(screen.getByLabelText('Tipo de servicio'), { target: { value: 'DSS' } });
+
+    await waitFor(() => expect(consultasA(fetchMock, '/estadisticas/consumo-insumos').at(-1)?.get('tipoServicio')).toBe('DSS'));
   });
 
   it('sin consumos lo dice y si el API falla permite reintentar', async () => {

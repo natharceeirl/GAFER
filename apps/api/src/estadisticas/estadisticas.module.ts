@@ -19,6 +19,10 @@ import { KyselyEstadisticasDrtRepository } from './infrastructure/adapters/kysel
 import { ObtenerConsumoInsumosUseCase, ObtenerServiciosPorTipoUseCase } from './application/estadisticas-operacion.usecases';
 import { ESTADISTICAS_OPERACION_REPOSITORY } from './domain/ports/estadisticas-operacion.repository';
 import { KyselyEstadisticasOperacionRepository } from './infrastructure/adapters/kysely-estadisticas-operacion.repository';
+import { ObtenerClientesSinServicioUseCase } from './application/obtener-clientes-sin-servicio.usecase';
+import { ObtenerCarpetaClienteUseCase, ObtenerHistorialServiciosUseCase } from './application/expediente-cliente.usecases';
+import { EXPEDIENTE_CLIENTE_REPOSITORY } from './domain/ports/expediente-cliente.repository';
+import { KyselyExpedienteClienteRepository } from './infrastructure/adapters/kysely-expediente-cliente.repository';
 
 @Module({
   imports: [InventarioModule],
@@ -42,6 +46,12 @@ import { KyselyEstadisticasOperacionRepository } from './infrastructure/adapters
     ObtenerServiciosPorTipoUseCase,
     ObtenerConsumoInsumosUseCase,
     { provide: ESTADISTICAS_OPERACION_REPOSITORY, useClass: KyselyEstadisticasOperacionRepository },
+    // Spec §10.1: clientes sin servicio en 90+ días, por tipo de servicio.
+    ObtenerClientesSinServicioUseCase,
+    // Spec §1 y §3: expediente acumulativo (historial completo y carpeta CLIENTE / PROYECTO / SERVICIO / AÑO).
+    ObtenerHistorialServiciosUseCase,
+    ObtenerCarpetaClienteUseCase,
+    { provide: EXPEDIENTE_CLIENTE_REPOSITORY, useClass: KyselyExpedienteClienteRepository },
   ],
 })
 export class EstadisticasModule {}

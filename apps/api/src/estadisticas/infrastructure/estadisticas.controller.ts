@@ -1,10 +1,13 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   AlertasResponse,
+  CarpetaClienteResponse,
+  ClientesSinServicioResponse,
   ConsumoInsumosResponse,
   ControlActividadesResponse,
   EstadisticasDrtResponse,
+  HistorialServiciosResponse,
   ResumenClientesResponse,
   ServiciosPorTipoResponse,
 } from '@gafer/contracts';
@@ -15,10 +18,14 @@ import { ObtenerAlertasUseCase } from '../application/obtener-alertas.usecase';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { ObtenerEstadisticasDrtUseCase } from '../application/obtener-estadisticas-drt.usecase';
 import { ObtenerConsumoInsumosUseCase, ObtenerServiciosPorTipoUseCase } from '../application/estadisticas-operacion.usecases';
+import { ObtenerClientesSinServicioUseCase } from '../application/obtener-clientes-sin-servicio.usecase';
+import { ObtenerCarpetaClienteUseCase, ObtenerHistorialServiciosUseCase } from '../application/expediente-cliente.usecases';
 import {
+  ClientesSinServicioQueryDto,
   ControlActividadesQueryDto,
   EstadisticasDrtQueryDto,
   FiltroEstadisticasOperacionDto,
+  HistorialServiciosQueryDto,
   ResumenClientesQueryDto,
 } from './dto/panel-estadisticas.dto';
 
@@ -34,6 +41,9 @@ export class EstadisticasController {
     private readonly obtenerEstadisticasDrt: ObtenerEstadisticasDrtUseCase,
     private readonly obtenerServiciosPorTipo: ObtenerServiciosPorTipoUseCase,
     private readonly obtenerConsumoInsumos: ObtenerConsumoInsumosUseCase,
+    private readonly obtenerClientesSinServicio: ObtenerClientesSinServicioUseCase,
+    private readonly obtenerHistorialServicios: ObtenerHistorialServiciosUseCase,
+    private readonly obtenerCarpetaCliente: ObtenerCarpetaClienteUseCase,
   ) {}
 
   @Get('alertas')
@@ -57,8 +67,9 @@ export class EstadisticasController {
     summary: 'Resumen de clientes del panel de control (GAF-71)',
     description:
       'Por cliente activo: último servicio (última inspección cerrada), próxima visita sin ejecutar, próximo vencimiento ' +
-      'de certificado (última inspección cerrada del servicio + vigencia) y cumplimiento del período (visitas ejecutadas / ' +
-      'visitas programadas hasta hoy). Período máximo de 366 días.',
+      'de certificado (última inspección cerrada del servicio + vigencia), cumplimiento del período (visitas ejecutadas / ' +
+      'visitas programadas hasta hoy) y consumos recientes (los 3 insumos más usados del período). Con tipoServicio, solo ' +
+      'los clientes con un servicio de ese tipo y las métricas de esos servicios. Período máximo de 366 días.',
   })
   @ApiResponse({ status: 200, description: '{ desde, hasta, clientes }' })
   @ApiResponse({ status: 400, description: 'Período inválido (errors señala el campo)' })
@@ -72,10 +83,11 @@ export class EstadisticasController {
     summary: 'Control de actividades por técnico (GAF-71)',
     description:
       'Por técnico: visitas como titular programadas hasta hoy y ejecutadas, cumplimiento, e inspecciones del período en ' +
-      'que participó (cerradas y abiertas). Sin técnico en el filtro agrega una fila para las visitas sin titular.',
+      'que participó (cerradas y abiertas). Sin técnico en el filtro agrega una fila para las visitas sin titular. Filtros ' +
+      'opcionales de cliente, sede (proyecto) y tipo de servicio, que acotan las visitas y las inspecciones.',
   })
   @ApiResponse({ status: 200, description: '{ desde, hasta, tecnicos }' })
-  @ApiResponse({ status: 400, description: 'Período o técnico inválido (errors señala el campo)' })
+  @ApiResponse({ status: 400, description: 'Período, técnico, cliente, sede o tipo de servicio inválidos (errors señala el campo)' })
   async actividades(@Query() filtro: ControlActividadesQueryDto): Promise<ControlActividadesResponse> {
     return this.obtenerControlActividades.ejecutar(filtro);
   }
@@ -103,7 +115,7 @@ export class EstadisticasController {
     description:
       'Cuenta las inspecciones ejecutadas (CERRADO, ENVIADO_A_REVISION o APROBADO) con fecha de ejecución en el período ' +
       'según el tipo de su servicio contratado: totales del período y un elemento por mes con los 7 tipos. Filtros ' +
-      'opcionales de cliente, sede y técnico participante. Período máximo de 366 días. Las definiciones están en ' +
+      'opcionales de cliente, sede, técnico participante y tipo de servicio. Período máximo de 366 días. Las definiciones están en ' +
       '@gafer/contracts (estadisticas-operacion.ts).',
   })
   @ApiResponse({ status: 200, description: '{ desde, hasta, total, totales, porMes }' })
@@ -120,13 +132,60 @@ export class EstadisticasController {
       'Suma por mes los insumos congelados al cerrar cada inspección ejecutada del período (cantidad registrada en campo, ' +
       'convertida a la unidad del insumo: ml ↔ L y g ↔ kg), fechados por la ejecución del servicio. Los insumos van del ' +
       'más usado (en más inspecciones) al menos usado; lo que no se puede convertir se cuenta en consumosSinConvertir. ' +
-      'Filtros opcionales de cliente, sede y técnico participante. Período máximo de 366 días. Las definiciones están en ' +
+      'Filtros opcionales de cliente, sede, técnico participante y tipo de servicio. Período máximo de 366 días. Las definiciones están en ' +
       '@gafer/contracts (estadisticas-operacion.ts).',
   })
   @ApiResponse({ status: 200, description: '{ desde, hasta, insumos, consumosSinConvertir }' })
   @ApiResponse({ status: 400, description: 'Período, cliente, sede o técnico inválidos (errors señala el campo)' })
   async consumoInsumos(@Query() filtro: FiltroEstadisticasOperacionDto): Promise<ConsumoInsumosResponse> {
     return this.obtenerConsumoInsumos.ejecutar(filtro);
+  }
+
+  @Get('clientes/sin-servicio')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @ApiOperation({
+    summary: 'Clientes sin servicio en 90 días o más, por tipo de servicio',
+    description:
+      'Clientes activos con 90 días o más desde su último servicio (o desde su alta si nunca lo recibieron), de más a ' +
+      'menos días. Con tipoServicio, solo los clientes con un servicio activo de ese tipo y el último servicio de ese ' +
+      'tipo (o la contratación del servicio si nunca se ejecutó).',
+  })
+  @ApiResponse({ status: 200, description: '{ hoy, diasUmbral, tipoServicio, clientes }' })
+  @ApiResponse({ status: 400, description: 'Tipo de servicio inválido (errors señala el campo)' })
+  async clientesSinServicio(@Query() consulta: ClientesSinServicioQueryDto): Promise<ClientesSinServicioResponse> {
+    return this.obtenerClientesSinServicio.ejecutar(consulta);
+  }
+
+  @Get('clientes/:id/historial')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @ApiOperation({
+    summary: 'Historial acumulativo de servicios del cliente (expediente digital)',
+    description:
+      'Todas las inspecciones ejecutadas del cliente (CERRADO, ENVIADO_A_REVISION o APROBADO), sin límite de fechas, ' +
+      'paginadas con limit y offset. orden=fecha: más reciente primero; orden=servicio: por tipo de servicio y luego ' +
+      'fecha. Filtros opcionales de sede (proyecto) y tipo de servicio.',
+  })
+  @ApiParam({ name: 'id', description: 'UUID del cliente' })
+  @ApiResponse({ status: 200, description: '{ total, limit, offset, orden, items }' })
+  @ApiResponse({ status: 400, description: 'Cliente, orden, página o filtros inválidos' })
+  @ApiResponse({ status: 404, description: 'El cliente no existe' })
+  async historial(@Param('id', new ParseUUIDPipe()) id: string, @Query() consulta: HistorialServiciosQueryDto): Promise<HistorialServiciosResponse> {
+    return this.obtenerHistorialServicios.ejecutar(id, consulta);
+  }
+
+  @Get('clientes/:id/carpeta')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @ApiOperation({
+    summary: 'Carpeta de PDF del cliente: CLIENTE / PROYECTO / SERVICIO / AÑO',
+    description:
+      'Documentos del cliente con PDF definitivo (APROBADO o ENVIADO), del más reciente al más antiguo, con la ruta de ' +
+      'su carpeta. El servicio sale de la inspección del informe, del servicio certificado o de la visita del reporte.',
+  })
+  @ApiParam({ name: 'id', description: 'UUID del cliente' })
+  @ApiResponse({ status: 200, description: '{ clienteId, codigoCorto, documentos }' })
+  @ApiResponse({ status: 404, description: 'El cliente no existe' })
+  async carpeta(@Param('id', new ParseUUIDPipe()) id: string): Promise<CarpetaClienteResponse> {
+    return this.obtenerCarpetaCliente.ejecutar(id);
   }
 
   @Get('clientes/:id/resumen')

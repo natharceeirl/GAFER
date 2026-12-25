@@ -338,6 +338,9 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
       alertas: Object.values(ALERTAS),
       clientes: [filaCliente({ codigoCorto: 'KAPPA', proximoVencimiento: hoy })],
       tecnicos: [filaTecnico(), filaTecnico({ tecnicoId: null, tecnicoNombre: null, visitasProgramadas: 1, visitasEjecutadas: 0 })],
+      sinServicio: {
+        '': [{ clienteId: '99999999-9999-4999-8999-999999999999', codigoCorto: 'SIGMA', razonSocial: 'Sigma', ultimoServicio: '2026-08-30', desde: '2026-08-30', dias: 95 }],
+      },
     });
     montar();
     fireEvent.click(screen.getByRole('tab', { name: 'Estadísticas' }));
@@ -357,7 +360,7 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     const rojas = screen.getByRole('heading', { name: 'Estaciones con aura roja' }).closest('section') as HTMLElement;
     expect(await within(rojas).findByText(/estación 7/)).toBeInTheDocument();
     const sinServicio = screen.getByRole('heading', { name: 'Clientes sin servicio en 90+ días' }).closest('section') as HTMLElement;
-    expect(within(sinServicio).getByText('SIGMA')).toBeInTheDocument();
+    expect(await within(sinServicio).findByText('SIGMA')).toBeInTheDocument();
 
     // Servicios por tipo y consumo de insumos vuelven con datos del API.
     const porTipo = screen.getByRole('heading', { name: 'Servicios por tipo' }).closest('section') as HTMLElement;
