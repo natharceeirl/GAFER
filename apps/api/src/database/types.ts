@@ -376,6 +376,8 @@ export interface CertificadosSaneamientoTable {
   fecha_servicio: ColumnType<Date, string, never>;
   vigencia_dias: number;
   vigente_hasta: ColumnType<Date, string, never>;
+  /** Ingresada al emitir (029); `null` en certificados anteriores (su fecha de emisión está en `datos`). */
+  fecha_emision: ColumnType<Date | null, string | null | undefined, never>;
   datos: ColumnType<unknown, string, never>;
   created_at: Generated<Date>;
 }

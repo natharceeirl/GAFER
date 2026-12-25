@@ -59,7 +59,8 @@ export class KyselyPanelEstadisticasRepository implements PanelEstadisticasRepos
         (SELECT to_char(min(v.fecha), 'YYYY-MM-DD')
            FROM visitas v
           WHERE v.cliente_id = c.id AND v.fecha >= ${hoy}::date AND NOT ${VISITA_EJECUTADA}) AS proxima_visita,
-        (SELECT to_char(min(u.ultima + s.vigencia_dias), 'YYYY-MM-DD')
+        -- Spec §4, §7.3: el certificado emitido para la última inspección manda su vencimiento (ingresado al emitirlo).
+        (SELECT to_char(min(COALESCE(cert.vigente_hasta, u.ultima + s.vigencia_dias)), 'YYYY-MM-DD')
            FROM servicios_contratados s
            JOIN proyectos p ON p.id = s.proyecto_id
            CROSS JOIN LATERAL (
@@ -67,6 +68,14 @@ export class KyselyPanelEstadisticasRepository implements PanelEstadisticasRepos
                FROM inspecciones i
               WHERE i.servicio_id = s.id AND i.estado IN ${ESTADOS_EJECUTADA}
            ) u
+           LEFT JOIN LATERAL (
+             SELECT cs.vigente_hasta
+               FROM certificados_saneamiento cs
+               JOIN documentos d ON d.id = cs.documento_id
+              WHERE cs.servicio_id = s.id AND cs.fecha_servicio = u.ultima AND d.estado <> 'ANULADO'
+              ORDER BY cs.created_at DESC
+              LIMIT 1
+           ) cert ON TRUE
           WHERE p.cliente_id = c.id
             AND s.estado = 'ACTIVO'
             AND s.requiere_certificado

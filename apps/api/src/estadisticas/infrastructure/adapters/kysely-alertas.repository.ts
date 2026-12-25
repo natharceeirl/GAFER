@@ -56,7 +56,8 @@ export class KyselyAlertasRepository implements AlertasRepository {
       certificado_id: string | null;
     }>`
       SELECT s.id AS servicio_id, s.tipo_servicio, p.nombre AS proyecto_nombre, c.id AS cliente_id, c.codigo_corto,
-             to_char(u.ultima + s.vigencia_dias, 'YYYY-MM-DD') AS vence,
+             -- Spec §4, §7.3: si se emitió el certificado de la última inspección, vence cuando dice el certificado.
+             to_char(COALESCE(cert.vigente_hasta, u.ultima + s.vigencia_dias), 'YYYY-MM-DD') AS vence,
              c.campos_extra -> ${REGLAS_ALERTAS.claveAnticipacionCliente}::text AS anticipacion,
              cert.documento_id AS certificado_id
         FROM servicios_contratados s
@@ -69,7 +70,7 @@ export class KyselyAlertasRepository implements AlertasRepository {
         ) u
         -- El certificado emitido para la inspección que vence (la última), si se emitió: la alerta enlaza a él.
         LEFT JOIN LATERAL (
-          SELECT cs.documento_id
+          SELECT cs.documento_id, cs.vigente_hasta
             FROM certificados_saneamiento cs
             JOIN documentos d ON d.id = cs.documento_id
            WHERE cs.servicio_id = s.id AND cs.fecha_servicio = u.ultima AND d.estado <> 'ANULADO'

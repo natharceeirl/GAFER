@@ -44,7 +44,7 @@ PostgreSQL 16. El esquema se define con SQL plano en `infra/migrations/` y la AP
 | 022 | — | **No existe en `main`.** El número está tomado por `022_mapa_tipo_dispositivo` en ramas `gaf-102` aún no integradas. No reutilizarlo |
 | 023 | `023_certificados_saneamiento` | Certificados de Saneamiento Ambiental: datos congelados, uno por informe |
 | 026 | `026_numeracion_al_aprobar` | `documentos.codigo` y `numero_correlativo` admiten NULL: informes y reportes se numeran al aprobarse (spec §2). Número y código van juntos y todo documento APROBADO o ENVIADO tiene número. Los documentos ya numerados conservan su número |
-| 029 | `029_seleccion_pdf_informe` | Anexos y fotografías elegidos para el PDF del informe antes de aprobarlo (spec §4, §6.1, §9). Sin fila, el PDF lleva todos los anexos y las primeras 20 fotografías por orden de captura. Cada cambio queda en `auditoria_eventos` (`SELECCIONAR_CONTENIDO_PDF`) |
+| 029 | `029_seleccion_pdf_informe` | Anexos y fotografías elegidos para el PDF del informe antes de aprobarlo (spec §4, §6.1, §9). Sin fila, el PDF lleva todos los anexos y las primeras 20 fotografías por orden de captura. Cada cambio queda en `auditoria_eventos` (`SELECCIONAR_CONTENIDO_PDF`). Además, `certificados_saneamiento.fecha_emision`: fechas de emisión y vencimiento ingresadas al emitir el certificado (spec §4, §7.3); los anteriores conservan `vigente_hasta = fecha_servicio + vigencia_dias` |
 
 ## Tablas protegidas por triggers
 

@@ -5,6 +5,10 @@
 -- `anexos_excluidos`: por id de insumo, los anexos disponibles que no se adjuntan. `fotos`: ids de las evidencias
 -- elegidas, en orden; NULL = orden de captura. `version` es el control de concurrencia optimista, como en 027. El
 -- detalle de cada cambio (valor anterior y nuevo) queda en auditoria_eventos (SELECCIONAR_CONTENIDO_PDF), inmutable (017).
+-- También (Spec §4, §7.3, decisión de GAFER): las fechas de emisión y de vencimiento del certificado de saneamiento las
+-- ingresa quien lo emite. `certificados_saneamiento.fecha_emision` guarda la ingresada; los certificados anteriores la
+-- dejan NULL y conservan su regla (vigente_hasta = fecha_servicio + vigencia_dias). No se actualizan filas: la tabla es
+-- inmutable (023).
 -- Numerada 029 para no chocar con otra migración 028 en curso.
 -- Idempotente: el migrador reaplica todas las migraciones en orden.
 
@@ -40,3 +44,12 @@ DROP TRIGGER IF EXISTS trg_documentos_seleccion_pdf_editable ON documentos_selec
 CREATE TRIGGER trg_documentos_seleccion_pdf_editable
     BEFORE INSERT OR UPDATE OR DELETE ON documentos_seleccion_pdf
     FOR EACH ROW EXECUTE FUNCTION documentos_seleccion_pdf_editable();
+
+-- Certificado de saneamiento: fechas ingresadas al emitirlo (Spec §4, §7.3).
+ALTER TABLE certificados_saneamiento ADD COLUMN IF NOT EXISTS fecha_emision DATE;
+ALTER TABLE certificados_saneamiento DROP CONSTRAINT IF EXISTS ck_certificados_saneamiento_vigencia;
+ALTER TABLE certificados_saneamiento DROP CONSTRAINT IF EXISTS ck_certificados_saneamiento_fechas;
+ALTER TABLE certificados_saneamiento ADD CONSTRAINT ck_certificados_saneamiento_fechas CHECK (
+    (fecha_emision IS NULL AND vigente_hasta = fecha_servicio + vigencia_dias)
+    OR (fecha_emision IS NOT NULL AND fecha_emision >= fecha_servicio AND vigente_hasta > fecha_emision)
+);

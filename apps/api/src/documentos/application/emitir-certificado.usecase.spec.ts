@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { NumeracionDocumento } from './numeracion-documento';
 import { CertificadoSaneamientoSchema } from '@gafer/contracts';
 import { CrearDocumentoUseCase } from './crear-documento.usecase';
@@ -21,6 +21,8 @@ const TECNICO = { id: '22222222-2222-4222-8222-222222222222', usuario: 'TEC.UNO'
 const SUPERVISOR = { id: '11111111-1111-4111-8111-111111111111', usuario: 'SUP.UNO', rol: 'SUPERVISOR' };
 // 2026-11-22 10:00 en Lima.
 const AHORA = new Date('2026-11-22T15:00:00Z');
+/** Spec §4, §7.3: las fechas las ingresa quien emite el certificado. */
+const FECHAS = { fechaEmision: '2026-11-22', vigenteHasta: '2027-02-18' };
 
 function servicio(inspeccionId: string, extra: Partial<ServicioCertificable['servicio']> = {}): ServicioCertificable {
   return {
@@ -55,8 +57,8 @@ function montar() {
     emitirInforme: new EmitirInformeInspeccionUseCase(repo, crear, inspecciones, tx),
     transicionar: new TransicionarDocumentoUseCase(repo, tx, new NumeracionDocumento(new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA', 'cli-2': 'SIGMA' }))),
     reabrir: new ReabrirDocumentoUseCase(repo, tx),
-    uc: new EmitirCertificadoUseCase(repo, crear, origen, certificados, tx, solicitarPdf, () => AHORA),
-    obtener: new ObtenerDocumentoUseCase(repo, undefined, certificados, origen),
+    uc: new EmitirCertificadoUseCase(repo, crear, origen, certificados, tx, solicitarPdf),
+    obtener: new ObtenerDocumentoUseCase(repo, undefined, certificados, origen, undefined, () => AHORA),
   };
 }
 
@@ -72,7 +74,7 @@ describe('EmitirCertificadoUseCase', () => {
     const m = montar();
     const informe = await informeAprobado(m);
 
-    const { documento, datos } = await m.uc.ejecutar(informe.id, SUPERVISOR);
+    const { documento, datos } = await m.uc.ejecutar(informe.id, SUPERVISOR, FECHAS);
 
     expect(documento.tipo).toBe('CERTIFICADO');
     expect(documento.codigo).toMatch(/^CERTIFICADO-001-\d{4}$/);
@@ -97,10 +99,25 @@ describe('EmitirCertificadoUseCase', () => {
     expect(await m.certificados.buscar(documento.id)).toEqual(datos);
   });
 
+  it('Spec §4, §7.3: guarda las fechas de emisión y vencimiento que ingresó quien lo emite', async () => {
+    const m = montar();
+    const informe = await informeAprobado(m);
+    const { datos } = await m.uc.ejecutar(informe.id, SUPERVISOR, { fechaEmision: '2026-11-25', vigenteHasta: '2027-11-25' });
+    expect(datos).toMatchObject({ version: 2, fechaEmision: '2026-11-25', vigenteHasta: '2027-11-25', vigenciaDias: 90 });
+  });
+
+  it('rechaza fechas incoherentes (400) sin consumir número', async () => {
+    const m = montar();
+    const informe = await informeAprobado(m);
+    await expect(m.uc.ejecutar(informe.id, SUPERVISOR, { fechaEmision: '2026-11-19', vigenteHasta: '2027-01-01' })).rejects.toBeInstanceOf(BadRequestException);
+    const { documento } = await m.uc.ejecutar(informe.id, SUPERVISOR, FECHAS);
+    expect(documento.codigo).toMatch(/^CERTIFICADO-001-/);
+  });
+
   it('deja en el historial que se emitió aprobado a partir del informe, a nombre de quien lo emitió', async () => {
     const m = montar();
     const informe = await informeAprobado(m);
-    const { documento } = await m.uc.ejecutar(informe.id, SUPERVISOR);
+    const { documento } = await m.uc.ejecutar(informe.id, SUPERVISOR, FECHAS);
 
     const detalle = await m.obtener.ejecutar(documento.id);
     expect(detalle.transiciones.map((t) => [t.estadoNuevo, t.actorUsuario])).toEqual([
@@ -114,37 +131,37 @@ describe('EmitirCertificadoUseCase', () => {
 
   it('los certificados comparten una única secuencia, aunque sean de informes distintos', async () => {
     const m = montar();
-    const a = await m.uc.ejecutar((await informeAprobado(m, 'insp-1')).id, SUPERVISOR);
-    const b = await m.uc.ejecutar((await informeAprobado(m, 'insp-2')).id, SUPERVISOR);
+    const a = await m.uc.ejecutar((await informeAprobado(m, 'insp-1')).id, SUPERVISOR, FECHAS);
+    const b = await m.uc.ejecutar((await informeAprobado(m, 'insp-2')).id, SUPERVISOR, FECHAS);
     expect([a.documento.numeroCorrelativo, b.documento.numeroCorrelativo]).toEqual([1, 2]);
   });
 
   it('un informe tiene un solo certificado: el segundo intento responde 409 sin consumir número', async () => {
     const m = montar();
     const informe = await informeAprobado(m);
-    const { documento } = await m.uc.ejecutar(informe.id, SUPERVISOR);
+    const { documento } = await m.uc.ejecutar(informe.id, SUPERVISOR, FECHAS);
 
-    await expect(m.uc.ejecutar(informe.id, SUPERVISOR)).rejects.toThrow(
+    await expect(m.uc.ejecutar(informe.id, SUPERVISOR, FECHAS)).rejects.toThrow(
       new ConflictException(`El informe ${informe.codigo} ya tiene el certificado ${documento.codigo}`),
     );
-    const otro = await m.uc.ejecutar((await informeAprobado(m, 'insp-2')).id, SUPERVISOR);
+    const otro = await m.uc.ejecutar((await informeAprobado(m, 'insp-2')).id, SUPERVISOR, FECHAS);
     expect(otro.documento.numeroCorrelativo).toBe(2);
   });
 
   it('409 si el informe no está aprobado o si su servicio no requiere certificado', async () => {
     const m = montar();
     const enRevision = await m.emitirInforme.ejecutar('insp-1', TECNICO);
-    await expect(m.uc.ejecutar(enRevision.id, SUPERVISOR)).rejects.toThrow(ConflictException);
+    await expect(m.uc.ejecutar(enRevision.id, SUPERVISOR, FECHAS)).rejects.toThrow(ConflictException);
 
     const sinCertificado = await informeAprobado(m, 'insp-3');
-    await expect(m.uc.ejecutar(sinCertificado.id, SUPERVISOR)).rejects.toThrow('no requiere certificado');
+    await expect(m.uc.ejecutar(sinCertificado.id, SUPERVISOR, FECHAS)).rejects.toThrow('no requiere certificado');
     expect(m.cola.trabajos).toEqual([]);
   });
 
   it('emite otro certificado del mismo informe tras reabrir y anular el anterior', async () => {
     const m = montar();
     const informe = await informeAprobado(m);
-    const anterior = await m.uc.ejecutar(informe.id, SUPERVISOR);
+    const anterior = await m.uc.ejecutar(informe.id, SUPERVISOR, FECHAS);
     const guardado = (await m.repo.buscarPorId(anterior.documento.id))!;
     guardado.marcarPdfFallido('Fallo de generación');
     await m.repo.guardar(guardado);
@@ -152,7 +169,7 @@ describe('EmitirCertificadoUseCase', () => {
     await m.transicionar.ejecutar(guardado.id, 'ANULADO', SUPERVISOR, 'Datos incorrectos');
 
     expect((await m.obtener.ejecutar(informe.id)).certificado?.emitible).toBe(true);
-    const reemplazo = await m.uc.ejecutar(informe.id, SUPERVISOR);
+    const reemplazo = await m.uc.ejecutar(informe.id, SUPERVISOR, FECHAS);
     expect(reemplazo.documento.numeroCorrelativo).toBe(2);
     expect(reemplazo.documento.id).not.toBe(guardado.id);
     expect(await m.certificados.buscar(guardado.id)).toEqual(anterior.datos);
@@ -161,7 +178,7 @@ describe('EmitirCertificadoUseCase', () => {
 
   it('404 si el informe no existe', async () => {
     const m = montar();
-    await expect(m.uc.ejecutar('no-existe', SUPERVISOR)).rejects.toThrow(NotFoundException);
+    await expect(m.uc.ejecutar('no-existe', SUPERVISOR, FECHAS)).rejects.toThrow(NotFoundException);
   });
 
   it('si no se puede encolar el PDF, el certificado queda emitido con el error visible para reintentar', async () => {
@@ -169,7 +186,7 @@ describe('EmitirCertificadoUseCase', () => {
     const informe = await informeAprobado(m);
     m.cola.fallar = new Error('Redis caído');
 
-    const { documento } = await m.uc.ejecutar(informe.id, SUPERVISOR);
+    const { documento } = await m.uc.ejecutar(informe.id, SUPERVISOR, FECHAS);
 
     const guardado = await m.repo.buscarPorId(documento.id);
     expect(guardado?.getEstado()).toBe('APROBADO');
@@ -182,14 +199,18 @@ describe('Detalle del documento con su certificado', () => {
     const m = montar();
     const informe = await informeAprobado(m);
 
-    expect((await m.obtener.ejecutar(informe.id)).certificado).toEqual({ requerido: true, emitible: true, motivoNoEmitible: null, emitido: null });
+    // Sugerencia para el formulario: hoy y hoy + 90 días de vigencia del servicio.
+    expect((await m.obtener.ejecutar(informe.id)).certificado).toEqual({
+      requerido: true, emitible: true, motivoNoEmitible: null, emitido: null, sugerencia: { fechaEmision: '2026-11-22', vigenteHasta: '2027-02-20' },
+    });
 
-    const { documento } = await m.uc.ejecutar(informe.id, SUPERVISOR);
+    const { documento } = await m.uc.ejecutar(informe.id, SUPERVISOR, FECHAS);
     expect((await m.obtener.ejecutar(informe.id)).certificado).toEqual({
       requerido: true,
       emitible: false,
       motivoNoEmitible: `El informe ${informe.codigo} ya tiene el certificado ${documento.codigo}`,
       emitido: { id: documento.id, codigo: documento.codigo, estado: 'APROBADO', fechaEmision: '2026-11-22', vigenteHasta: '2027-02-18' },
+      sugerencia: null,
     });
   });
 
@@ -205,7 +226,7 @@ describe('Detalle del documento con su certificado', () => {
   it('el certificado trae sus datos congelados; otros tipos no llevan campos de certificado', async () => {
     const m = montar();
     const informe = await informeAprobado(m);
-    const { documento, datos } = await m.uc.ejecutar(informe.id, SUPERVISOR);
+    const { documento, datos } = await m.uc.ejecutar(informe.id, SUPERVISOR, FECHAS);
 
     const detalle = await m.obtener.ejecutar(documento.id);
     expect(detalle.datosCertificado).toEqual(datos);
