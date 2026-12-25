@@ -22,6 +22,10 @@ export interface EstadoSimulado {
   servicios: Fila[];
   /** Si tiene texto, el cambio de estado responde 400 con ese mensaje en el campo `motivo`. */
   errorMotivo: string | null;
+  /** Planos del mapa murino por sede (alta rápida con desratización). */
+  planos?: Fila[];
+  /** Si es `true`, el almacenamiento rechaza el envío directo de la imagen del plano. */
+  falloSubidaPlano?: boolean;
 }
 
 const clienteKappa = (): Fila => ({
@@ -136,9 +140,35 @@ const nuevoId = () => `aaaaaaaa-0000-4000-8000-${String(++contador).padStart(12,
 export function simularApiExpediente(fetchMock: Mock, estado: EstadoSimulado): EstadoSimulado {
   contador = 0;
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
-    const ruta = new URL(url).pathname.replace('/api/mantenimiento', '');
+    const direccion = new URL(url);
+    const ruta = direccion.pathname.replace('/api/mantenimiento', '');
     const metodo = init?.method ?? 'GET';
+
+    // Almacenamiento: el navegador envía la imagen del plano directo a la URL prefirmada.
+    if (direccion.host === 'almacen.test') {
+      return estado.falloSubidaPlano ? new Response('', { status: 500 }) : new Response('', { status: 200 });
+    }
     const cuerpo = init?.body ? JSON.parse(init.body as string) : undefined;
+
+    const planosDe = ruta.match(/^\/api\/mapa-murino\/proyectos\/([^/]+)\/planos$/);
+    if (planosDe) {
+      estado.planos ??= [];
+      if (metodo === 'GET') return json(200, estado.planos.filter((p) => p.proyectoId === planosDe[1]));
+      const plano = { id: nuevoId(), proyectoId: planosDe[1], imagen: null, ...cuerpo } as Fila;
+      estado.planos.push(plano);
+      return json(201, plano);
+    }
+    const subida = ruta.match(/^\/api\/mapa-murino\/planos\/([^/]+)\/imagen\/subida$/);
+    if (subida && metodo === 'POST') {
+      return json(201, { key: `planos/${subida[1]}/v1.png`, uploadUrl: `https://almacen.test/planos/${subida[1]}/v1.png`, expiresInSeconds: 300 });
+    }
+    const imagen = ruta.match(/^\/api\/mapa-murino\/planos\/([^/]+)\/imagen$/);
+    if (imagen && metodo === 'PUT') {
+      const plano = (estado.planos ?? []).find((p) => p.id === imagen[1]);
+      if (!plano) return json(404, { statusCode: 404, message: 'Plano no encontrado' });
+      plano.imagen = { version: 1, url: 'https://almacen.test/planos/v1.png', contentType: 'image/png', vigenteDesde: fechaLocal(), ubicaciones: [] };
+      return json(200, plano.imagen);
+    }
 
     if (ruta === '/catalogos-texto') {
       return json(200, [{ id: 'giros', titulo: 'Giros de negocio', items: ['Alimentos', 'Energía'], soloAdministrador: false }]);

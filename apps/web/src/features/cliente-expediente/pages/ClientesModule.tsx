@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { ClientesListPage } from './ClientesListPage';
 import { ClienteExpedientePage } from './ClienteExpedientePage';
 import { NuevoClientePage } from './NuevoClientePage';
@@ -7,6 +8,11 @@ import { NuevoServicioPage } from './NuevoServicioPage';
 import { EstadoCargando, EstadoError } from '../components/EstadoConsulta';
 import { PasosAltaRapida } from '../components/PasosAltaRapida';
 import { ResumenAltaRapida } from '../components/ResumenAltaRapida';
+import { PasoSedeAltaRapida } from '../components/PasoSedeAltaRapida';
+import { PlanoAltaRapida } from '../components/PlanoAltaRapida';
+import { pideElPlano, sedePrincipalRegistrada } from '../model/alta-rapida';
+import { listarPlanos } from '../../mapa-murino/api/mapa-api';
+import { mapaKeys } from '../../mapa-murino/api/use-mapa';
 import type { ClienteFila } from '../model/cliente-fila';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { camposDeError, conResumen, datosDeFila, periodoDelResumen } from '../model/cliente-mapper';
@@ -49,7 +55,9 @@ type Vista =
   | { tipo: 'alta-cliente' }
   | { tipo: 'alta-sede'; clienteId: string; aviso: string }
   | { tipo: 'alta-servicio'; clienteId: string; proyectoId: string; aviso: string | null }
-  | { tipo: 'alta-resumen'; clienteId: string; proyectoId: string }
+  // Solo en desratización y si la sede aún no tiene plano: el plano del local, opcional.
+  | { tipo: 'alta-plano'; clienteId: string; proyectoId: string }
+  | { tipo: 'alta-resumen'; clienteId: string; proyectoId: string; aviso?: string | null }
   | { tipo: 'editar-cliente'; clienteId: string }
   | { tipo: 'expediente'; clienteId: string; aviso: string | null }
   | { tipo: 'nuevo-proyecto'; clienteId: string }
@@ -83,6 +91,7 @@ export function ClientesModule({
   const giros = useCatalogosTexto().data?.find((c) => c.id === 'giros')?.items ?? [];
   /** Solo el Administrador da de alta clientes, sedes y servicios (§12, decisión C1). */
   const puedeDarDeAlta = rol === 'ADMINISTRADOR';
+  const queryClient = useQueryClient();
   const [vista, setVista] = useState<Vista>(() =>
     iniciarEnAltaRapida && puedeDarDeAlta
       ? { tipo: 'alta-cliente' }
@@ -197,7 +206,7 @@ export function ClientesModule({
     }
   }
 
-  /** Paso 2 del alta rápida: la sede recién creada pasa directo al paso 3. */
+  /** Paso 2 del alta rápida (formulario completo o sede PRINCIPAL): la sede recién creada pasa directo al paso 3. */
   async function registrarSedeAltaRapida(clienteId: string, d: DatosProyecto) {
     try {
       const sede = await crearSede.mutateAsync({ clienteId, datos: d });
@@ -207,13 +216,31 @@ export function ClientesModule({
     }
   }
 
-  /** Paso 3 del alta rápida: tras guardar el servicio se muestra el resumen. */
+  /**
+   * Paso 3 del alta rápida: tras guardar el servicio se muestra el resumen. En desratización, si la sede aún no
+   * tiene plano, antes se ofrece cargar el plano del local (paso 4, opcional).
+   */
   async function registrarServicioAltaRapida(clienteId: string, proyectoId: string, d: DatosServicio) {
     try {
       await crearServicio.mutateAsync({ proyectoId, datos: d });
-      irA({ tipo: 'alta-resumen', clienteId, proyectoId });
     } catch {
       // El error queda en la mutación y el formulario lo muestra por campo.
+      return;
+    }
+    if (pideElPlano(d.tipo) && !(await tienePlano(proyectoId))) {
+      irA({ tipo: 'alta-plano', clienteId, proyectoId });
+      return;
+    }
+    irA({ tipo: 'alta-resumen', clienteId, proyectoId });
+  }
+
+  /** Si no se puede consultar, se ofrece el paso del plano igual: es opcional y se puede omitir. */
+  async function tienePlano(proyectoId: string): Promise<boolean> {
+    try {
+      const planos = await queryClient.fetchQuery({ queryKey: mapaKeys.planos(proyectoId), queryFn: () => listarPlanos(proyectoId) });
+      return planos.length > 0;
+    } catch {
+      return false;
     }
   }
 
@@ -322,7 +349,7 @@ export function ClientesModule({
   }
 
   if (
-    (vista.tipo === 'alta-sede' || vista.tipo === 'alta-servicio' || vista.tipo === 'alta-resumen') &&
+    (vista.tipo === 'alta-sede' || vista.tipo === 'alta-servicio' || vista.tipo === 'alta-plano' || vista.tipo === 'alta-resumen') &&
     puedeDarDeAlta &&
     cliente
   ) {
@@ -332,14 +359,28 @@ export function ClientesModule({
     if (vista.tipo === 'alta-sede') {
       return (
         <PasosAltaRapida paso={2} aviso={vista.aviso} onSalir={salir}>
-          <NuevoProyectoPage
+          <PasoSedeAltaRapida
             cliente={cliente}
-            nombresExistentes={proyectos.map((p) => p.nombre)}
+            sedePrincipalId={sedePrincipalRegistrada(proyectos)?.id ?? null}
             enviando={crearSede.isPending}
             erroresServidor={erroresSede?.campos}
             errorGeneral={erroresSede?.general}
-            onRegistrar={(d) => void registrarSedeAltaRapida(cliente.id, d)}
+            onRegistrarPrincipal={(d) => void registrarSedeAltaRapida(cliente.id, d)}
+            onUsarSede={(proyectoId) =>
+              irA({ tipo: 'alta-servicio', clienteId: cliente.id, proyectoId, aviso: 'Se usará la sede PRINCIPAL ya registrada. Ahora agregue el servicio contratado.' })
+            }
             onCancelar={salir}
+            formularioCompleto={
+              <NuevoProyectoPage
+                cliente={cliente}
+                nombresExistentes={proyectos.map((p) => p.nombre)}
+                enviando={crearSede.isPending}
+                erroresServidor={erroresSede?.campos}
+                errorGeneral={erroresSede?.general}
+                onRegistrar={(d) => void registrarSedeAltaRapida(cliente.id, d)}
+                onCancelar={salir}
+              />
+            }
           />
         </PasosAltaRapida>
       );
@@ -382,10 +423,20 @@ export function ClientesModule({
       );
     }
 
+    if (vista.tipo === 'alta-plano') {
+      const irAlResumen = (aviso: string | null) => irA({ tipo: 'alta-resumen', clienteId: cliente.id, proyectoId: sede.id, aviso });
+      return (
+        <PasosAltaRapida paso={4} onSalir={salir}>
+          <PlanoAltaRapida codigoCliente={cliente.codigoCorto} proyectoId={sede.id} nombreSede={sede.nombre} onListo={irAlResumen} />
+        </PasosAltaRapida>
+      );
+    }
+
     return (
       <ResumenAltaRapida
         cliente={cliente}
         sede={sede}
+        aviso={vista.aviso ?? null}
         onAgregarServicio={() => irA({ tipo: 'alta-servicio', clienteId: cliente.id, proyectoId: sede.id, aviso: null })}
         onVerExpediente={salir}
         onProgramarVisita={onProgramarVisita}

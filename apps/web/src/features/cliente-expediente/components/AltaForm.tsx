@@ -8,6 +8,8 @@ interface AltaFormLayoutProps {
   title: string;
   meta: string;
   textoConfirmar: string;
+  /** Texto del botón secundario (por defecto «Cancelar»). */
+  textoCancelar?: string;
   cantidadErrores: number;
   mostrarErrores: boolean;
   onSubmit: () => void;
@@ -27,6 +29,7 @@ export function AltaFormLayout({
   title,
   meta,
   textoConfirmar,
+  textoCancelar = 'Cancelar',
   cantidadErrores,
   mostrarErrores,
   onSubmit,
@@ -67,7 +70,7 @@ export function AltaFormLayout({
         {children}
         <div className="alta-form__acciones">
           <Button type="button" variant="secondary" onClick={onCancelar} disabled={enviando}>
-            Cancelar
+            {textoCancelar}
           </Button>
           <Button type="submit" variant="primary" disabled={enviando || bloqueado}>
             {enviando ? 'Guardando…' : textoConfirmar}

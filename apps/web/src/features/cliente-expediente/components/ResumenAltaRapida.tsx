@@ -4,11 +4,14 @@ import { Badge } from '../../../shared/ui/atoms/Badge';
 import type { ClienteFila } from '../model/cliente-fila';
 import type { ProyectoExpediente } from '../model/proyecto-mapper';
 import { colorEstadoTrabajo, etiquetaEstadoTrabajo, etiquetaFrecuencia, etiquetaTipoServicio } from '../model/catalogos-servicio';
+import './pasos-alta-rapida.css';
 import './resumen-alta-rapida.css';
 
 interface Props {
   cliente: ClienteFila;
   sede: ProyectoExpediente;
+  /** Confirmación del último paso guardado (por ejemplo, el plano del local). */
+  aviso?: string | null;
   onAgregarServicio: () => void;
   onVerExpediente: () => void;
   /**
@@ -19,10 +22,15 @@ interface Props {
 }
 
 /** Pantalla final del alta rápida (GAF-99): lo que quedó registrado y los siguientes pasos habituales. */
-export function ResumenAltaRapida({ cliente, sede, onAgregarServicio, onVerExpediente, onProgramarVisita }: Props) {
+export function ResumenAltaRapida({ cliente, sede, aviso = null, onAgregarServicio, onVerExpediente, onProgramarVisita }: Props) {
   return (
     <div className="alta-resumen-page">
       <TicketHeader code={`${cliente.codigoCorto} · ${sede.nombre}`} title="Alta completada" meta="Alta rápida · cliente, sede y servicio registrados" />
+      {aviso ? (
+        <p className="alta-rapida__aviso" role="status">
+          {aviso}
+        </p>
+      ) : null}
       <section className="alta-resumen" aria-labelledby="alta-resumen-titulo">
         <h2 id="alta-resumen-titulo" className="alta-resumen__titulo">
           Resumen del alta
