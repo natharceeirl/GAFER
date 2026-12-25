@@ -362,7 +362,7 @@ El stock se descuenta automáticamente al cerrar cada servicio en la app. Las en
 
 ## 10. Mantenimiento
 
-El Supervisor ve dos secciones: **Catálogos de texto** (se abre primero) y **Configuración**.
+El Supervisor ve tres secciones: **Catálogos de texto** (se abre primero), **Etiquetas de códigos** y **Configuración**.
 
 ### 10.1 Catálogos de texto
 
@@ -373,6 +373,10 @@ Son las listas de textos que usan los formularios (por ejemplo, observaciones y 
 - **Quitar un texto**: pulsar **×** junto al texto. Se quita de inmediato, sin confirmación.
 
 Los cambios se aplican a los formularios desde ese momento y no alteran lo ya registrado en visitas y documentos. No se permiten textos vacíos ni repetidos.
+
+Las opciones del formulario de campo (métodos de aplicación, estado general, niveles y tipos de infestación, causas de malas condiciones de una estación) también se editan aquí. En **Tipos de hallazgo** y **Acciones correctivas**, el botón **Vínculos** indica en qué tipos de servicio se ofrece cada texto y, en una acción, a qué hallazgos responde. Sin nada marcado, se ofrece siempre.
+
+**Etiquetas de códigos**: cambia el texto de las presentaciones de insumo, los tipos de equipo y los tipos de cebo. Los documentos ya cerrados no cambian.
 
 ### 10.2 Configuración (solo lectura)
 

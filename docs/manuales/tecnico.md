@@ -185,9 +185,12 @@ Escribir **Temp. (°C)** (de -20 a 60), **Humedad (%)** (de 0 a 100) y **Viento 
 
 ### Bloque 6. Diagnóstico y Hallazgos
 
-- Elegir **Estado General del Establecimiento**: Bueno, Regular o Deficiente.
-- Elegir **Nivel de Infestación**: Nulo, Bajo, Moderado o Alto.
-- Opcional: tocar hallazgos de la lista rápida, y escribir en **Detalle de Hallazgos y Acciones** y **Observaciones Libres de Campo**.
+- Elegir **Estado General del Establecimiento** y **Nivel de Infestación** (por ejemplo, Bueno, Regular o Deficiente; Nulo, Bajo, Moderado o Alto). Las opciones las define la oficina y llegan al sincronizar.
+- Opcional: elegir el **Tipo de infestación** (tocarlo otra vez lo quita).
+- Opcional: tocar hallazgos de la lista rápida. Para cada hallazgo marcado se puede escribir la **Zona o área** donde se observó. La lista de hallazgos y acciones correctivas muestra las del tipo de servicio.
+- Opcional: escribir en **Detalle de Hallazgos y Acciones** y **Observaciones Libres de Campo**.
+
+**Campos agregados por la oficina**: al final de un paso pueden aparecer campos extra. Los marcados con (*) son obligatorios para finalizar.
 
 ### Bloque 7. Conformidad del Cliente y Firma
 
@@ -290,11 +293,11 @@ Tocar **Estación #N** para abrirla o cerrarla. Cada estación muestra **✓ Com
 
 Datos de cada estación:
 
-- **Formulación Cebo**: Bloque 5g, Bloque 10g, Pellets, Pasta, Líquido o Ninguno.
+- **Formulación Cebo**: Bloque de 5 g, Bloque de 10 g, Pellets, Pasta, Líquido o Ninguno (los nombres los define la oficina).
 - **Gramos Base**: gramos de cebo instalados (mayor a 0).
 - **Lote** del cebo.
 - **Vencimiento del cebo**: calendario o botón **Hoy**. **Quitar** borra la fecha elegida.
-- **Estado Físico de la Estación**: **Buenas Condiciones** o **Malas Condiciones**. Si se marca Malas Condiciones, es obligatorio escribir el **Detalle del daño físico**.
+- **Estado Físico de la Estación**: **Buenas Condiciones** o **Malas Condiciones**. Si se marca Malas Condiciones, es obligatorio escribir el **Detalle del daño físico** y se puede tocar la **Causa** (por ejemplo, agua, polvo o calor).
 - **Tipo de estación**: **Cebo raticida** o **Trampa mecánica**. Es obligatorio en la primera visita.
 - **Plano**: si la sede tiene planos cargados, tocar el plano donde está la estación. Tocar el mismo plano otra vez lo quita. Si dice **(lista guardada, sin conexión)**, es la última lista descargada.
 - **Posición X en el plano** y **Posición Y en el plano**: la ubicación de la estación en el plano. Se guarda solo si se llenan las dos.
