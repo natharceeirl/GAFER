@@ -8,6 +8,7 @@ import {
   type FrecuenciaServicio,
   type TipoServicio,
 } from '@gafer/contracts';
+import { validarCamposAdicionales, type CampoAdicional } from './campos-adicionales';
 import { actualizacionDeDatos, campoDeRuta, registroDeDatos } from './cliente-mapper';
 import { actualizacionDeProyecto, campoDeRutaProyecto, registroDeProyecto } from './proyecto-mapper';
 import { actualizacionDeServicio, campoDeRutaServicio } from './servicio-mapper';
@@ -38,6 +39,10 @@ export interface DatosCliente {
   contactoTelefono: string;
   contactoCorreo: string;
   estado: EstadoActivoInactivo;
+  /** Spec §7.1: campos personalizados del cliente (nombre → valor). */
+  camposAdicionales?: CampoAdicional[];
+  /** Datos de `camposExtra` que no son texto: no se editan y se conservan al guardar. */
+  camposExtraOcultos?: Record<string, unknown>;
 }
 
 type Incidencia = NonNullable<ReturnType<typeof ClienteRegistroSchema.safeParse>['error']>['issues'][number];
@@ -66,9 +71,12 @@ export function validarCliente(d: DatosCliente, { edicion = false }: { edicion?:
     for (const incidencia of resultado.error.issues) {
       const campo = campoDeRuta(String(incidencia.path[0]));
       if (!campo || e[campo]) continue;
-      e[campo] = vacio(d[campo]) ? OBLIGATORIO : mensajeDe(incidencia);
+      e[campo] = vacio(String(d[campo] ?? '')) ? OBLIGATORIO : mensajeDe(incidencia);
     }
   }
+
+  const errorCampos = validarCamposAdicionales(d.camposAdicionales ?? []);
+  if (errorCampos) e.camposAdicionales = errorCampos;
 
   if (!edicion && !e.ruc && d.ruc === RUC_VARIOS) {
     e.ruc = 'Ese código es de personas naturales: regístrelas como sede del cliente VARIOS.';

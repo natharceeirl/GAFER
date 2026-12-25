@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { camposAdicionalesDe } from '../model/campos-adicionales';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { FoldPanel } from '../../../shared/ui/molecules/FoldPanel';
 import { PerforatedDivider } from '../../../shared/ui/molecules/PerforatedDivider';
@@ -252,6 +253,12 @@ export function ClienteExpedientePage({
               <dt>Dirección fiscal</dt>
               <dd>{cliente.direccionFiscal || '—'}</dd>
             </div>
+            {camposAdicionalesDe(cliente.camposExtra).editables.map((campo) => (
+              <div key={campo.clave} className="expediente-ficha__dato">
+                <dt>{campo.clave}</dt>
+                <dd>{campo.valor}</dd>
+              </div>
+            ))}
             <div className="expediente-ficha__dato expediente-ficha__dato--completo">
               <dt>Contacto principal</dt>
               <dd>

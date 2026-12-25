@@ -56,6 +56,7 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
       ultimoServicio: null,
       proximoVencimiento: null,
       anticipacionAlertaDias: 45,
+      camposExtra: { anticipacionAlertaDias: 45, otro: 'x' },
       estado: 'ACTIVO',
     });
   });
@@ -109,6 +110,18 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
       contactoTelefono: '959 214 380',
       contactoCorreo: 'rquiroz@kappa.pe',
       estado: 'ACTIVO',
+      camposAdicionales: [{ clave: 'otro', valor: 'x' }],
+      camposExtraOcultos: {},
+    });
+  });
+
+  it('spec §7.1: la edición guarda los campos adicionales del formulario junto con la anticipación', () => {
+    const formulario = datosDeFila(filaDeApi({ ...detalle, camposExtra: { anticipacionAlertaDias: 45, otro: 'x', lista: [1, 2] } }));
+    const cuerpo = actualizacionDeDatos({ ...formulario, camposAdicionales: [{ clave: 'sector', valor: 'Privado' }] }, 15);
+    expect(cuerpo.camposExtra).toEqual({ lista: [1, 2], sector: 'Privado', anticipacionAlertaDias: 15 });
+    expect(registroDeDatos({ ...datos, camposAdicionales: [{ clave: 'turno', valor: 'Noche' }] }, 30).camposExtra).toEqual({
+      turno: 'Noche',
+      anticipacionAlertaDias: 30,
     });
   });
 

@@ -48,3 +48,26 @@
     flex-direction: column-reverse;
   }
 }
+
+/* Spec §7.1: filas de campos adicionales del cliente (nombre, valor, quitar). */
+.alta-campo-extra__fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.alta-enlace {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--gf-ink);
+  text-decoration: underline;
+  cursor: pointer;
+}
+@media (max-width: 480px) {
+  .alta-campo-extra__fila {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
