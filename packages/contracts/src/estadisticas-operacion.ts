@@ -2,13 +2,15 @@ import { z } from 'zod';
 import { FechaSchema } from './comun';
 import { UnidadMedidaInsumoSchema } from './catalogos';
 import { PeriodoBaseSchema, validarPeriodo } from './estadisticas';
+import { TipoServicioSchema } from './servicio';
 
 /**
  * Servicios por tipo y consumo mensual de insumos del panel de control (Administrador y Supervisor).
  *
  * Fuente común: las inspecciones ejecutadas (CERRADO, ENVIADO_A_REVISION o APROBADO, como en `estadisticas.ts`) con
  * `fecha_ejecucion` dentro del período. Cada inspección va al mes (AAAA-MM) de su fecha de ejecución.
- * Filtros opcionales: cliente, sede (proyecto) y técnico (participante de la inspección, `tecnicos_participantes`).
+ * Filtros opcionales: cliente, sede (proyecto), técnico (participante de la inspección, `tecnicos_participantes`) y
+ * tipo de servicio (el del servicio contratado de la inspección).
  *
  * Servicios por tipo:
  * - Una inspección ejecutada cuenta como un servicio del tipo de su servicio contratado (`servicios_contratados.tipo_servicio`).
@@ -37,6 +39,7 @@ export const FiltroEstadisticasOperacionSchema = PeriodoBaseSchema.extend({
   clienteId: z.string().uuid().optional().describe('Solo las sedes de este cliente'),
   proyectoId: z.string().uuid().optional().describe('Solo esta sede (proyecto)'),
   tecnicoId: z.string().uuid().optional().describe('Solo las inspecciones en que participó este técnico'),
+  tipoServicio: TipoServicioSchema.optional().describe('Solo las inspecciones de servicios contratados de este tipo'),
 }).superRefine(validarPeriodo);
 export type FiltroEstadisticasOperacion = z.infer<typeof FiltroEstadisticasOperacionSchema>;
 
