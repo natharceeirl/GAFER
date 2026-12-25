@@ -1400,6 +1400,19 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.queryByTestId('mas-estacion-1')).toBeNull();
     });
 
+    it('en malas condiciones ofrece la causa del catálogo y la registra (§5.1)', () => {
+      const { p, acciones } = props({}, [revisada(1, { estadoFisico: 'MALAS_CONDICIONES' })]);
+      testRuntime.render(RecorridoEstaciones, p);
+      expect(testRuntime.queryByTestId('chip-causa-estacion-1-Agua')).not.toBeNull();
+      presionar('chip-causa-estacion-1-Polvo');
+      expect(acciones.cambiarDato).toHaveBeenCalledWith(clave(1), 'causaEstadoFisico', 'Polvo');
+    });
+
+    it('en buenas condiciones no pide causa', () => {
+      testRuntime.render(RecorridoEstaciones, props({}, [revisada(1)]).p);
+      expect(testRuntime.queryByTestId('chip-causa-estacion-1-Agua')).toBeNull();
+    });
+
     it('en una instalación no se evalúa estado ni consumo: solo el estado físico', () => {
       testRuntime.render(RecorridoEstaciones, props({ primeraVisita: true }, [revisada(1)]).p);
       expect(testRuntime.queryByTestId('chip-estado-estacion-SIN_ACTIVIDAD')).toBeNull();

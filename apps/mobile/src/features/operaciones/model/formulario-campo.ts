@@ -8,11 +8,14 @@ import {
   type CerrarInspeccion,
   type ConsumoInsumo,
   type FotoEvidenciaDrt,
+  type HallazgoZona,
+  type ValorCampoPersonalizado,
   type PersonalCierre,
   type TipoDocumento,
   type TipoServicio,
 } from '@gafer/contracts';
 import { esFirmaDataUriValida } from './firma-svg';
+import { erroresCamposPersonalizados } from './campos-personalizados';
 import type { DrtLocal } from './drt-visita';
 import { detalleServicioVacio, errorDetalleCierre, validarDetalleCampos, type DetalleServicio } from './detalle-servicio';
 import {
@@ -84,7 +87,13 @@ export interface FormularioCampo {
   viento: string;
   estadoGeneral: string;
   nivelInfestacion: string;
+  /** §4.12 — tipo de infestación (catálogo). Ausente en borradores anteriores. */
+  tipoInfestacion?: string;
   hallazgos: string[];
+  /** §4.12 — zona o área de cada hallazgo marcado. Ausente en borradores anteriores. */
+  hallazgosZona?: HallazgoZona[];
+  /** §4.5 — campos que agregó el Administrador, con su definición congelada y el valor. */
+  camposPersonalizados?: ValorCampoPersonalizado[];
   hallazgosDetalle: string;
   acciones: string[];
   observaciones: string[];
@@ -118,18 +127,10 @@ export interface FormularioCampo {
   drtLocal?: DrtLocal;
 }
 
-export const METODOS_APLICACION = [
-  'Aspersión',
-  'Nebulización',
-  'Termonebulización',
-  'Cebado',
-  'Fumigación',
-  'Gel',
-  'Espolvoreo',
-];
-
-export const ESTADOS_GENERALES = ['Bueno', 'Regular', 'Deficiente'];
-export const NIVELES_INFESTACION = ['Nulo', 'Bajo', 'Moderado', 'Alto'];
+/*
+ * Métodos de aplicación, estado general y nivel de infestación vienen de catálogos editables en Mantenimiento (§13):
+ * ver `opcionesCatalogoCampo`. Sin descarga se usan los valores iniciales de `CATALOGOS_TEXTO_DEFECTO`.
+ */
 export const UNIDADES = ['g', 'kg', 'ml', 'L', 'unidad', 'sobre', 'bloque'];
 
 export type BloqueCierre =
@@ -173,9 +174,16 @@ export interface CatalogoCampoOpciones {
   acciones: string[];
   observaciones: string[];
   recomendaciones: string[];
+  /** Catálogos del formulario editables en Mantenimiento (§4, §13). */
+  metodos: string[];
+  estadosGenerales: string[];
+  nivelesInfestacion: string[];
+  tiposInfestacion: string[];
+  causasMalasCondiciones: string[];
 }
 
-export const CATALOGOS_CAMPO_DEFECTO: CatalogoCampoOpciones = {
+/** Textos de respaldo (sin descarga) de los catálogos que la app ya traía escritos. */
+export const CATALOGOS_CAMPO_DEFECTO: Pick<CatalogoCampoOpciones, 'hallazgos' | 'acciones' | 'observaciones' | 'recomendaciones'> = {
   hallazgos: [
     'Actividad de roedores en área perimetral',
     'Presencia de insectos rastreros en trastienda',
@@ -658,6 +666,9 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
     errores.diagnostico = 'Indique el estado general y el nivel de infestación.';
   }
 
+  // §4.5: campos obligatorios que agregó el Administrador, en el paso de su bloque (después de los propios del paso).
+  const personalizados = erroresCamposPersonalizados(f.camposPersonalizados).porBloque;
+
   // Bloque 7: Conformidad del cliente
   if (!f.responsableNoDisponible) {
     if (vacio(f.firmanteNombre) || vacio(f.firmanteCargo)) {
@@ -683,6 +694,10 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
   }
 
   // El número, la emisión y el vencimiento del certificado los asigna el servidor (requisito 19).
+
+  for (const [bloque, mensaje] of Object.entries(personalizados) as Array<[BloqueCierre, string]>) {
+    errores[bloque] ??= mensaje;
+  }
 
   return errores;
 }
@@ -775,6 +790,8 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
   if (f.requiereCertificado && typeof f.certificadoEntregado !== 'boolean') {
     campos['conformidad.certificadoEntregado'] = 'Indique si se entregó el certificado (Sí o No).';
   }
+
+  Object.assign(campos, erroresCamposPersonalizados(f.camposPersonalizados).porCampo);
 
   return campos;
 }

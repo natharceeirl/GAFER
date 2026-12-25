@@ -1150,7 +1150,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       (testRuntime.getByTestId('boton-mas-estacion').props.onPress as () => void)();
       expect(testRuntime.queryByTestId('cebo-visita-estacion-1')).not.toBeNull();
       expect(testRuntime.getTextContent(testRuntime.getByTestId('cebo-visita-estacion-1'))).toContain(
-        'Bloque 10g · 20 g · Lote L-VIS-1',
+        // Etiqueta del catálogo "Tipos de cebo" (la misma que imprime el informe).
+        'Bloque de 10 g · 20 g · Lote L-VIS-1',
       );
       expect(testRuntime.queryByTestId('boton-replicar-cebo')).toBeNull();
       (
@@ -1604,6 +1605,67 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     });
   });
 
+
+  describe('Formulario configurable desde Mantenimiento (§4, §4.5, §4.12, §13)', () => {
+    const tocar = (id: string) => (testRuntime.getByTestId(id).props.onPress as () => void)();
+    const catalogos: CatalogoTexto[] = [
+      { id: 'metodos-aplicacion', titulo: 'Métodos', items: ['Aspersión dirigida'] },
+      { id: 'niveles-infestacion', titulo: 'Niveles', items: ['Nulo', 'Severo'] },
+      { id: 'tipos-infestacion', titulo: 'Tipos', items: ['Roedores'] },
+      { id: 'hallazgos', titulo: 'Hallazgos', items: ['Excretas frescas'] },
+    ];
+    const configuracion = {
+      etiquetas: [],
+      camposPersonalizados: [
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          tipoServicio: null,
+          bloque: 'DIAGNOSTICO' as const,
+          etiqueta: 'Temperatura de cámara',
+          tipo: 'NUMERO' as const,
+          requerido: true,
+          opciones: [],
+          orden: 0,
+          activo: true,
+        },
+      ],
+    };
+    const abrir = async () => {
+      await prepararBorrador({ configServicio: { requiereCertificado: false } });
+      testRuntime.render(FormularioCampoScreen, {
+        onVolver: vi.fn(),
+        catalogosRepo: { obtener: async () => catalogos },
+        configuracionRepo: { obtener: async () => configuracion },
+      });
+      await flushMicrotasks(40);
+    };
+
+    it('métodos, niveles y tipos de infestación salen de los catálogos descargados', async () => {
+      await abrir();
+      irAlPaso(testRuntime, 4);
+      expect(testRuntime.queryByTestId('metodo-chip-Aspersión dirigida')).not.toBeNull();
+      irAlPaso(testRuntime, 5);
+      expect(testRuntime.queryByTestId('nivel-infestacion-Severo')).not.toBeNull();
+      expect(testRuntime.queryByTestId('nivel-infestacion-Alto')).toBeNull();
+      tocar('tipo-infestacion-Roedores');
+      expect(testRuntime.getByTestId('tipo-infestacion-Roedores').props.accessibilityState).toEqual({ selected: true });
+    });
+
+    it('pide la zona de un hallazgo marcado y el campo personalizado en su paso', async () => {
+      await abrir();
+      irAlPaso(testRuntime, 5);
+      expect(testRuntime.queryByTestId('zonas-hallazgos')).toBeNull();
+      (testRuntime.findAll((n) => n.props.testID === 'catalogo-hallazgos-chip')[0].props.onPress as () => void)();
+      (testRuntime.getByTestId('zona-hallazgo-0').props.onChangeText as (t: string) => void)('Almacén');
+      expect(testRuntime.getByTestId('zona-hallazgo-0').props.value).toBe('Almacén');
+      expect(testRuntime.getTextContent()).toContain('Temperatura de cámara (*)');
+      (testRuntime.getByTestId('campo-personalizado-11111111-1111-4111-8111-111111111111').props.onChangeText as (t: string) => void)('4');
+      await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+      const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
+      expect(enDisco?.datosCampo?.hallazgosZona).toEqual([{ hallazgo: 'Excretas frescas', zona: 'Almacén' }]);
+      expect(enDisco?.datosCampo?.camposPersonalizados?.[0]).toMatchObject({ etiqueta: 'Temperatura de cámara', valor: 4 });
+    });
+  });
 
   describe('guardado sin pérdidas', () => {
     it('al salir de la pantalla guarda los cambios recientes (<1.5 s) aunque no se pulse Volver', async () => {
