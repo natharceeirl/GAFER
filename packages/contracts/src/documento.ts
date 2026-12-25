@@ -12,6 +12,17 @@ export const EstadoDocumentoSchema = z.enum([
 ]);
 export type EstadoDocumento = z.infer<typeof EstadoDocumentoSchema>;
 
+/** Nombre legible de cada estado, el mismo en la web y en los mensajes del servidor. */
+export const ETIQUETAS_ESTADO_DOCUMENTO: Record<EstadoDocumento, string> = {
+  BORRADOR: 'Borrador',
+  CERRADO: 'Cerrado',
+  ENVIADO_A_REVISION: 'En revisión',
+  OBSERVADO: 'Observado',
+  APROBADO: 'Aprobado',
+  ENVIADO: 'Enviado',
+  ANULADO: 'Anulado',
+};
+
 /** Largo mínimo (sin espacios al inicio ni al final) del motivo con que se observa un documento (GAF-48). */
 export const MOTIVO_OBSERVACION_MINIMO = 10;
 export const MOTIVO_TRANSICION_MAXIMO = 500;

@@ -3,6 +3,7 @@ import {
   DocumentoDetalleSchema,
   DocumentoResumenSchema,
   DocumentoSchema,
+  ETIQUETAS_ESTADO_DOCUMENTO,
   EstadoDocumentoSchema,
   MOTIVO_OBSERVACION_MINIMO,
   ReabrirDocumentoSchema,
@@ -143,5 +144,13 @@ describe('VersionPdfDocumentoSchema (GAF-51: PDF anteriores del documento)', () 
   it('rechaza una huella que no es SHA-256 hexadecimal o una versión no positiva', () => {
     expect(VersionPdfDocumentoSchema.safeParse({ ...version, sha256: 'abc' }).success).toBe(false);
     expect(VersionPdfDocumentoSchema.safeParse({ ...version, version: 0 }).success).toBe(false);
+  });
+});
+
+describe('ETIQUETAS_ESTADO_DOCUMENTO', () => {
+  it('da una etiqueta legible a cada estado del documento', () => {
+    for (const estado of EstadoDocumentoSchema.options) expect(ETIQUETAS_ESTADO_DOCUMENTO[estado]).toMatch(/^[A-ZÁÉÍÓÚ][a-záéíóúñ ]+$/);
+    expect(ETIQUETAS_ESTADO_DOCUMENTO.ENVIADO_A_REVISION).toBe('En revisión');
+    expect(ETIQUETAS_ESTADO_DOCUMENTO.OBSERVADO).toBe('Observado');
   });
 });

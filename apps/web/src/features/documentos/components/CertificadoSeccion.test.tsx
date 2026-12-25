@@ -62,7 +62,7 @@ describe('CertificadoSeccion (columna de información)', () => {
   });
 
   it('si aún no se puede emitir, explica por qué', () => {
-    seccion({ certificado: { requerido: true, emitible: false, motivoNoEmitible: 'El informe X aún no está aprobado (estado actual: ENVIADO_A_REVISION)', emitido: null } });
+    seccion({ certificado: { requerido: true, emitible: false, motivoNoEmitible: 'El informe X aún no está aprobado (estado actual: En revisión)', emitido: null } });
     expect(screen.getByText(/aún no está aprobado/)).toBeInTheDocument();
   });
 

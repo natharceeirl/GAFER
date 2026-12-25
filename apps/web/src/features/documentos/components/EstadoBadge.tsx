@@ -1,16 +1,9 @@
-import type { EstadoDocumento } from '@gafer/contracts';
+import { ETIQUETAS_ESTADO_DOCUMENTO, type EstadoDocumento } from '@gafer/contracts';
 import '../../../shared/ui/atoms/badge.css';
 import './estado-plano.css';
 
-export const ETIQUETA_ESTADO: Record<EstadoDocumento, string> = {
-  BORRADOR: 'Borrador',
-  CERRADO: 'Cerrado',
-  ENVIADO_A_REVISION: 'En revisión',
-  OBSERVADO: 'Observado',
-  APROBADO: 'Aprobado',
-  ENVIADO: 'Enviado',
-  ANULADO: 'Anulado',
-};
+/** Nombre legible de cada estado: el mismo que usa el servidor en sus mensajes (`@gafer/contracts`). */
+export const ETIQUETA_ESTADO = ETIQUETAS_ESTADO_DOCUMENTO;
 
 const CLASE: Record<EstadoDocumento, string> = {
   BORRADOR: 'badge badge--sin-color',
