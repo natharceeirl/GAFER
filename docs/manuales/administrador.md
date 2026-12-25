@@ -130,7 +130,7 @@ Para dar de baja una sede, hacer clic en **Desactivar**. Las sedes inactivas apa
    - **Área total del local** y **Área a tratar por visita** (en m²). El área a tratar no puede superar el área total.
    - **Insumos autorizados y dosis**: marcar al menos un insumo. Al marcarlo, la **Dosis referencial para este servicio** se completa con la dosis estándar del catálogo y se puede ajustar. Solo aparecen insumos activos.
    - **Equipos asignados**: marcar al menos un equipo. Un equipo **Fuera de servicio** no se puede asignar.
-   - **¿Requiere certificado?**: **Sí** o **No**. Si es **Sí**, indicar la **Vigencia del certificado** en días.
+   - **¿Requiere certificado?**: **Sí** o **No**. Si es **Sí**, indicar la **Vigencia del certificado** en días (al emitir el certificado se sugiere como fecha de vencimiento; ver 6.12).
    - **Monto del servicio (opcional)** y **Moneda**.
 3. Hacer clic en **Registrar servicio** (o **Guardar servicio**).
 
@@ -294,6 +294,15 @@ En los mismos estados (**Cerrado**, **En revisión** u **Observado**), el Admini
 Si no se elige nada, el PDF lleva todos los anexos disponibles y las primeras 20 fotos por orden de captura. El panel fotográfico del PDF indica de dónde salen las fotos, y el índice de anexos marca como **No incluido** lo que se quitó. Cada foto lleva fecha, hora, el nombre de la empresa del cliente y el logo de GAFER; el encabezado de cada hoja lleva el nombre y el CIP del Director Técnico.
 
 Cada cambio queda en la auditoría (quién, cuándo, lo anterior y lo nuevo) y se lista en **Cambios registrados**. Si otra persona guardó mientras usted elegía, aparece un aviso y hay que recargar el documento. Un informe **Aprobado** o **Enviado** solo se cambia después de reabrirlo.
+
+### 6.12 Emitir el certificado de saneamiento
+
+Con el informe **Aprobado**, si su servicio requiere certificado, pulsar **Emitir certificado** en la barra de acciones:
+
+1. Revisar la **Fecha de emisión** y la **Fecha de vencimiento**. Llegan sugeridas (hoy y hoy más la vigencia en días del servicio contratado) y se pueden cambiar.
+2. Pulsar **Confirmar emisión**.
+
+El vencimiento debe ser posterior a la emisión, y la emisión no puede ser anterior a la fecha del servicio. El número del certificado lo asigna el sistema (serie única). Las fechas ingresadas se imprimen en el PDF del certificado, quedan en la auditoría y son las que usan la alerta de **Certificados vencidos o por vencer** y el próximo vencimiento del cliente. Los certificados emitidos antes conservan sus fechas.
 
 ---
 
