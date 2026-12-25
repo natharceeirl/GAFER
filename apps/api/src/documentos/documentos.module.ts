@@ -45,11 +45,15 @@ import { BASE_CONTENIDO_INFORME, CORRECCION_CONTENIDO_REPOSITORY } from './domai
 import { KyselyCorreccionContenido } from './infrastructure/adapters/kysely-correccion-contenido';
 import { CorreccionContenidoController } from './infrastructure/correccion-contenido.controller';
 import { CorregirContenidoInformeUseCase, LeerEdicionContenidoUseCase } from './application/corregir-contenido-informe.usecase';
+import { ANEXOS_INFORME, SELECCION_PDF_REPOSITORY } from './domain/ports/seleccion-pdf.port';
+import { KyselySeleccionPdf } from './infrastructure/adapters/kysely-seleccion-pdf';
+import { SeleccionPdfController } from './infrastructure/seleccion-pdf.controller';
+import { LeerSeleccionPdfUseCase, SeleccionarPdfInformeUseCase } from './application/seleccionar-pdf-informe.usecase';
 
 @Module({
   // GAF-63: el Reporte de Inspección de Roedores toma los datos del mapa murino.
   imports: [MapaMurinoModule],
-  controllers: [DocumentosController, ReportesRoedoresController, CertificadosController, ContenidoInformeController, CorreccionContenidoController],
+  controllers: [DocumentosController, ReportesRoedoresController, CertificadosController, ContenidoInformeController, CorreccionContenidoController, SeleccionPdfController],
   providers: [
     CrearDocumentoUseCase,
     // Spec §2: asigna el número correlativo al aprobar (en la transacción de la aprobación).
@@ -82,6 +86,11 @@ import { CorregirContenidoInformeUseCase, LeerEdicionContenidoUseCase } from './
     { provide: CORRECCION_CONTENIDO_REPOSITORY, useClass: KyselyCorreccionContenido },
     LeerEdicionContenidoUseCase,
     CorregirContenidoInformeUseCase,
+    // Spec §4, §6.1, §9: el Administrador o el Supervisor elige los anexos y las fotografías del PDF antes de aprobar.
+    { provide: ANEXOS_INFORME, useExisting: DOCUMENTO_PDF_DATOS },
+    { provide: SELECCION_PDF_REPOSITORY, useClass: KyselySeleccionPdf },
+    LeerSeleccionPdfUseCase,
+    SeleccionarPdfInformeUseCase,
     { provide: ALMACEN_PDF, useClass: AlmacenPdfS3 },
     { provide: LECTOR_ANEXOS, useClass: LectorAnexosS3 },
     { provide: COLA_PDF, useClass: ColaPdfBullmq },

@@ -44,6 +44,7 @@ PostgreSQL 16. El esquema se define con SQL plano en `infra/migrations/` y la AP
 | 022 | — | **No existe en `main`.** El número está tomado por `022_mapa_tipo_dispositivo` en ramas `gaf-102` aún no integradas. No reutilizarlo |
 | 023 | `023_certificados_saneamiento` | Certificados de Saneamiento Ambiental: datos congelados, uno por informe |
 | 026 | `026_numeracion_al_aprobar` | `documentos.codigo` y `numero_correlativo` admiten NULL: informes y reportes se numeran al aprobarse (spec §2). Número y código van juntos y todo documento APROBADO o ENVIADO tiene número. Los documentos ya numerados conservan su número |
+| 029 | `029_seleccion_pdf_informe` | Anexos y fotografías elegidos para el PDF del informe antes de aprobarlo (spec §4, §6.1, §9). Sin fila, el PDF lleva todos los anexos y las primeras 20 fotografías por orden de captura. Cada cambio queda en `auditoria_eventos` (`SELECCIONAR_CONTENIDO_PDF`) |
 
 ## Tablas protegidas por triggers
 
@@ -56,6 +57,7 @@ La base, no solo la API, impide modificar estos datos. Un intento lanza una exce
 | `documentos_versiones_pdf` | `trg_documentos_versiones_pdf_inmutable` (014) | Solo inserción |
 | `reportes_roedores` | `trg_reportes_roedores_inmutable` (019) | Datos congelados: no UPDATE ni DELETE |
 | `certificados_saneamiento` | `trg_certificados_saneamiento_inmutable` (023) | Datos congelados: no UPDATE ni DELETE |
+| `documentos_seleccion_pdf` | `trg_documentos_seleccion_pdf_editable` (029) | Solo cambia con el informe CERRADO, ENVIADO_A_REVISION u OBSERVADO; aprobado, se cambia reabriéndolo |
 | `planos_imagenes` | `trg_planos_imagenes_inmutable` (015) | Versiones de imagen: no UPDATE ni DELETE |
 | `documentos` | `trg_documentos_pdf_inmutable` (007, ajustado en 014) | Con PDF `GENERADO`, no cambian su huella ni su archivo (salvo el paso a versión anterior al reabrir) |
 | `inspecciones` | `trg_proteger_snapshot_inspeccion` (001, ajustado en 013) | El snapshot de catálogos de una inspección cerrada no cambia y no vuelve a BORRADOR |

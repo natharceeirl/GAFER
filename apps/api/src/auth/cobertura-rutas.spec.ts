@@ -92,6 +92,9 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // Spec §4: el Administrador o el Supervisor corrige el contenido del informe antes de aprobarlo.
   ['GET /api/documentos/:id/contenido/edicion', 'AS'],
   ['PUT /api/documentos/:id/contenido', 'AS'],
+  // Spec §4, §6.1, §9: el Administrador o el Supervisor elige los anexos y las fotografías del PDF antes de aprobar.
+  ['GET /api/documentos/:id/seleccion-pdf', 'AS'],
+  ['PUT /api/documentos/:id/seleccion-pdf', 'AS'],
   ['GET /api/documentos/:id/evidencias/:evidenciaId/archivo', 'AS'],
   ['POST /api/documentos', 'AS'],
   ['POST /api/documentos/:id/transicion', 'AS'],
