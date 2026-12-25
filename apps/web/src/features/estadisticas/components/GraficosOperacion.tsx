@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import type { FiltroEstadisticasOperacion } from '@gafer/contracts';
+import type { FiltroEstadisticasOperacion, TipoServicio } from '@gafer/contracts';
 import { useConsumoInsumos, useServiciosPorTipo } from '../api/use-estadisticas';
 import { useClientes } from '../../cliente-expediente/api/use-clientes';
 import { useTecnicosProgramables } from '../../programacion/api/use-programacion';
 import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
-import { periodosMensuales } from '../model/estadisticas';
+import { ALCANCES_PERIODO, periodoDelAlcance, type AlcancePeriodo } from '../model/periodo';
+import { opcionesClientes, opcionesTipoServicio, TODOS } from '../model/filtros';
 import { cantidad, numero } from '../model/formato';
 import { consumoDelInsumo, insumosMasUsados, nombreUnidad, serviciosPorTipoPorMes } from '../model/operacion';
 import { BarrasApiladas, BarrasSeries, etiquetaMes, Filtro, Tarjeta } from './Graficos';
@@ -18,48 +19,72 @@ interface Props {
   hoy: string;
 }
 
-const TODOS = '';
 /** Insumos que ofrece el selector: los más usados del período. */
 const MAX_INSUMOS = 10;
-const PERIODOS = [
-  { valor: '3', texto: 'Últimos 3 meses' },
-  { valor: '6', texto: 'Últimos 6 meses' },
-  { valor: '12', texto: 'Últimos 12 meses' },
-];
 
 interface EstadoFiltro {
-  meses: string;
+  alcance: AlcancePeriodo;
   clienteId: string;
   tecnicoId: string;
+  tipoServicio: string;
 }
 
-/** Período (meses completos hasta hoy), cliente y técnico de cada tarjeta; cada una tiene los suyos. */
+/**
+ * Período (mes, trimestre o año en curso, o los últimos meses hasta hoy), cliente, técnico y tipo de servicio de cada
+ * tarjeta; cada una tiene los suyos.
+ */
 function useFiltroOperacion(hoy: string) {
-  const [estado, setEstado] = useState<EstadoFiltro>({ meses: '6', clienteId: TODOS, tecnicoId: TODOS });
+  const [estado, setEstado] = useState<EstadoFiltro>({ alcance: '6', clienteId: TODOS, tecnicoId: TODOS, tipoServicio: TODOS });
   const filtro: FiltroEstadisticasOperacion = {
-    desde: periodosMensuales(hoy, Number(estado.meses))[0].desde,
-    hasta: hoy,
+    ...periodoDelAlcance(hoy, estado.alcance),
     ...(estado.clienteId ? { clienteId: estado.clienteId } : {}),
     ...(estado.tecnicoId ? { tecnicoId: estado.tecnicoId } : {}),
+    ...(estado.tipoServicio ? { tipoServicio: estado.tipoServicio as TipoServicio } : {}),
   };
   return { estado, setEstado, filtro };
 }
 
-function FiltrosOperacion({ prefijo, estado, onCambiar }: { prefijo: string; estado: EstadoFiltro; onCambiar: (e: EstadoFiltro) => void }) {
+function FiltrosOperacion({
+  prefijo,
+  estado,
+  onCambiar,
+  conTipoServicio = false,
+}: {
+  prefijo: string;
+  estado: EstadoFiltro;
+  onCambiar: (e: EstadoFiltro) => void;
+  /** El consumo de insumos se filtra también por tipo de servicio (spec §10.1). */
+  conTipoServicio?: boolean;
+}) {
   const clientes = useClientes();
   const tecnicos = useTecnicosProgramables();
-  const opcionesCliente = [
-    { valor: TODOS, texto: 'Todos' },
-    ...[...(clientes.data ?? [])]
-      .sort((a, b) => a.codigoCorto.localeCompare(b.codigoCorto, 'es'))
-      .map((c) => ({ valor: c.id, texto: `${c.codigoCorto} · ${c.razonSocial}` })),
-  ];
   const opcionesTecnico = [{ valor: TODOS, texto: 'Todos' }, ...(tecnicos.data ?? []).map((t) => ({ valor: t.id, texto: t.nombreCompleto }))];
   return (
     <>
-      <Filtro id={`${prefijo}-periodo`} etiqueta="Período" valor={estado.meses} opciones={PERIODOS} onCambiar={(v) => onCambiar({ ...estado, meses: v })} />
-      <Filtro id={`${prefijo}-cliente`} etiqueta="Cliente" valor={estado.clienteId} opciones={opcionesCliente} onCambiar={(v) => onCambiar({ ...estado, clienteId: v })} />
+      <Filtro
+        id={`${prefijo}-periodo`}
+        etiqueta="Período"
+        valor={estado.alcance}
+        opciones={ALCANCES_PERIODO}
+        onCambiar={(v) => onCambiar({ ...estado, alcance: v as AlcancePeriodo })}
+      />
+      <Filtro
+        id={`${prefijo}-cliente`}
+        etiqueta="Cliente"
+        valor={estado.clienteId}
+        opciones={opcionesClientes(clientes.data ?? [])}
+        onCambiar={(v) => onCambiar({ ...estado, clienteId: v })}
+      />
       <Filtro id={`${prefijo}-tecnico`} etiqueta="Técnico" valor={estado.tecnicoId} opciones={opcionesTecnico} onCambiar={(v) => onCambiar({ ...estado, tecnicoId: v })} />
+      {conTipoServicio ? (
+        <Filtro
+          id={`${prefijo}-tipo`}
+          etiqueta="Tipo de servicio"
+          valor={estado.tipoServicio}
+          opciones={opcionesTipoServicio()}
+          onCambiar={(v) => onCambiar({ ...estado, tipoServicio: v })}
+        />
+      ) : null}
     </>
   );
 }
@@ -125,7 +150,7 @@ export function ConsumoInsumos({ hoy }: Props) {
             opciones={opciones.length > 0 ? opciones.map((i) => ({ valor: i.insumoId, texto: `${i.nombre} (${nombreUnidad(i.unidad)})` })) : [{ valor: TODOS, texto: 'Sin consumos' }]}
             onCambiar={setInsumoId}
           />
-          <FiltrosOperacion prefijo="est-consumo" estado={estado} onCambiar={setEstado} />
+          <FiltrosOperacion prefijo="est-consumo" estado={estado} onCambiar={setEstado} conTipoServicio />
         </>
       }
     >

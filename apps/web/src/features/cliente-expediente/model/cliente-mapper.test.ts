@@ -186,6 +186,7 @@ describe('conResumen (último servicio y próximo vencimiento del resumen de cli
       visitasProgramadas: 0,
       visitasEjecutadas: 0,
       cumplimiento: null,
+      consumosRecientes: [],
     },
   ];
 

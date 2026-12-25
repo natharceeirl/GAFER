@@ -70,6 +70,39 @@ describe('ResumenClientes: datos reales del API (GAF-71)', () => {
     expect(consulta.get('hasta')).toBe(HOY);
   });
 
+  it('muestra los consumos recientes de cada cliente en la unidad del insumo (spec §11)', async () => {
+    simularApiEstadisticas(fetchMock, {
+      clientes: [
+        filaCliente({
+          consumosRecientes: [
+            { insumoId: 'a1111111-1111-4111-8111-111111111111', nombre: 'Cipermetrina 25 EC', unidad: 'L', cantidad: 1.25, inspecciones: 2 },
+            { insumoId: 'a2222222-2222-4222-8222-222222222222', nombre: 'Gel cucarachicida', unidad: 'G', cantidad: 300, inspecciones: 1 },
+          ],
+        }),
+        filaCliente({ clienteId: '22222222-2222-4222-8222-222222222222', codigoCorto: 'SIGMA' }),
+      ],
+    });
+    montar();
+
+    expect(await screen.findByRole('columnheader', { name: 'Consumos recientes' })).toBeInTheDocument();
+    const [kappa, sigma] = screen.getAllByRole('row').slice(1);
+    expect(kappa).toHaveTextContent('Cipermetrina 25 EC: 1.25 L');
+    expect(kappa).toHaveTextContent('Gel cucarachicida: 300 g');
+    expect(sigma).toHaveTextContent('Sin consumos en el período');
+  });
+
+  it('filtra por tipo de servicio y lo limpia con los demás filtros', async () => {
+    simularApiEstadisticas(fetchMock, { clientes: [filaCliente()] });
+    montar();
+    await screen.findByText('KAPPA');
+
+    fireEvent.change(screen.getByLabelText('Tipo de servicio'), { target: { value: 'DRT' } });
+    await waitFor(() => expect(consultasA(fetchMock, '/estadisticas/clientes/resumen').at(-1)?.get('tipoServicio')).toBe('DRT'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    expect(screen.getByLabelText('Tipo de servicio')).toHaveValue('');
+  });
+
   it('vuelve a consultar al cambiar el período', async () => {
     simularApiEstadisticas(fetchMock, { clientes: [filaCliente()] });
     montar();
