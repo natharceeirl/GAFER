@@ -47,6 +47,8 @@ interface DatosBorradorJson {
   pasoActual?: number;
   /** Clave del último paso visitado ('fotos', 'conformidad'...): manda sobre el número si la numeración cambió. */
   pasoActualClave?: string;
+  /** Claves de los pasos que el técnico ya abrió, para que al continuar no figuren "Sin revisar" (sin el dato: borrador viejo). */
+  pasosVisitados?: string[];
 }
 
 function idsDeFotos(fotos: readonly { id: string }[] | undefined): string[] {
@@ -55,6 +57,11 @@ function idsDeFotos(fotos: readonly { id: string }[] | undefined): string[] {
 
 function leerPasoActual(valor: unknown): number | undefined {
   return typeof valor === 'number' && Number.isInteger(valor) && valor >= 1 ? valor : undefined;
+}
+
+function leerPasosVisitados(valor: unknown): string[] | undefined {
+  if (!Array.isArray(valor)) return undefined;
+  return valor.filter((c): c is string => typeof c === 'string' && c.length > 0);
 }
 
 function parsearDatosJson(raw: string | null): DatosBorradorJson {
@@ -74,6 +81,7 @@ function parsearDatosJson(raw: string | null): DatosBorradorJson {
       'configServicio' in parsed ||
       'pasoActual' in parsed ||
       'pasoActualClave' in parsed ||
+      'pasosVisitados' in parsed ||
       ('guardadoPor' in parsed && !('planillaEstaciones' in parsed) && !('actividad' in parsed))
     ) {
       return {
@@ -84,6 +92,7 @@ function parsearDatosJson(raw: string | null): DatosBorradorJson {
         pasoActual: leerPasoActual(parsed.pasoActual),
         pasoActualClave:
           typeof parsed.pasoActualClave === 'string' && parsed.pasoActualClave ? parsed.pasoActualClave : undefined,
+        pasosVisitados: leerPasosVisitados(parsed.pasosVisitados),
       };
     }
 
@@ -136,6 +145,7 @@ export class BorradorRepository {
       guardadoPor: guardadoPorInfo,
       pasoActual,
       pasoActualClave,
+      pasosVisitados,
     } = parsearDatosJson(fila.datos_json);
 
     const bloqueo = verificarBloqueoInspeccion({
@@ -155,6 +165,7 @@ export class BorradorRepository {
       configServicio,
       pasoActual,
       pasoActualClave,
+      ...(pasosVisitados ? { pasosVisitados } : {}),
       datosDrt,
       datosCampo,
       actualizadoEn: fila.actualizado_en,
@@ -285,9 +296,12 @@ export class BorradorRepository {
       );
       if (!fila || this.mapearFilaABorrador(fila).bloqueada) return;
       const combinado = parsearDatosJson(fila.datos_json);
-      if (combinado.pasoActual === paso && combinado.pasoActualClave === clave) return;
+      const visitados = combinado.pasosVisitados ?? [];
+      const nuevoVisitado = clave !== undefined && !visitados.includes(clave);
+      if (combinado.pasoActual === paso && combinado.pasoActualClave === clave && !nuevoVisitado) return;
       combinado.pasoActual = paso;
       combinado.pasoActualClave = clave;
+      if (nuevoVisitado) combinado.pasosVisitados = [...visitados, clave];
       await tx.runAsync(
         `UPDATE borradores_inspeccion SET datos_json = ? WHERE servicio_id = ? AND usuario_id = ?;`,
         [JSON.stringify(combinado), servicioId, propietario],

@@ -296,10 +296,13 @@ export const AgendaScreen: React.FC = () => {
     }
   };
 
-  const handleContinuarBorrador = (servicioId: string) => {
-    seleccionarBorrador(servicioId);
+  const handleContinuarBorrador = async (servicioId: string) => {
     setModalBorradoresVisible(false);
-    const elegido = borradoresActivos.find((b) => b.servicioId === servicioId) ?? borrador;
+    // Si al salir del formulario quedó un guardado en curso, se espera: se abre con lo último guardado, no con una copia anterior.
+    await useBorradorStore.getState().esperarGuardados();
+    seleccionarBorrador(servicioId);
+    const { borradores: activos, borrador: enFoco } = useBorradorStore.getState();
+    const elegido = activos.find((b) => b.servicioId === servicioId) ?? enFoco;
     if (elegido?.datosDrt && !elegido.datosCampo) {
       setOrigenDrt('AGENDA');
       setModoFormularioDrt(true);
@@ -341,7 +344,7 @@ export const AgendaScreen: React.FC = () => {
               text: 'Finalizar y enviar',
               onPress: () => {
                 // Se abre la sección con datos para revisarla y finalizarla desde su propio botón.
-                handleContinuarBorrador(objetivo.servicioId);
+                void handleContinuarBorrador(objetivo.servicioId);
               },
             },
           ]

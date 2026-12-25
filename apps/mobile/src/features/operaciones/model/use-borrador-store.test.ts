@@ -220,6 +220,95 @@ describe('useBorradorStore (Mobile)', () => {
     expect(useBorradorStore.getState().borrador?.datosCampo?.observacionesLibre).toBe('Guardado ok');
   });
 
+  describe('continuar un borrador trae lo último guardado', () => {
+    const TECNICO = '33333333-3333-4000-8000-000000000007';
+    const SRV_A = 'd7777777-0001-4000-8000-000000000001';
+    const SRV_B = 'd7777777-0002-4000-8000-000000000002';
+    const formularioA = () => {
+      const f = crearFormularioCampo({
+        cliente: { razonSocial: 'CLIENTE A' },
+        sede: { nombre: 'SEDE A' },
+        servicio: { id: SRV_A, tipo: 'DSS', equiposAutorizados: [EQUIPOS_CATALOGO_SEMILLA[0].id, EQUIPOS_CATALOGO_SEMILLA[1].id] },
+      });
+      return { ...f, equipos: [EQUIPOS_CATALOGO_SEMILLA[1].id] };
+    };
+
+    /** Retiene el guardado en disco del formulario hasta que la prueba lo libere. */
+    function retenerGuardadoCampo(): () => void {
+      let liberar!: () => void;
+      const espera = new Promise<void>((resolve) => {
+        liberar = resolve;
+      });
+      const original = BorradorRepository.prototype.guardarCampo;
+      vi.spyOn(BorradorRepository.prototype, 'guardarCampo').mockImplementationOnce(async function (
+        this: BorradorRepository,
+        f,
+        m,
+      ) {
+        await espera;
+        return original.call(this, f, m);
+      });
+      return liberar;
+    }
+
+    beforeEach(async () => {
+      await useBorradorStore.getState().iniciarBorrador(SRV_B, { usuarioId: TECNICO });
+      await useBorradorStore.getState().iniciarBorrador(SRV_A, { usuarioId: TECNICO });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('un guardado que termina después de cambiar de servicio igual actualiza su borrador en la lista', async () => {
+      const liberar = retenerGuardadoCampo();
+      const guardado = useBorradorStore.getState().actualizarCampo(formularioA(), { usuarioId: TECNICO });
+      useBorradorStore.getState().seleccionarBorrador(SRV_B);
+      liberar();
+      expect(await guardado).toBe(true);
+
+      // El foco no se mueve, pero al continuar A se abre con lo último que quedó en disco.
+      expect(useBorradorStore.getState().borrador?.servicioId).toBe(SRV_B);
+      useBorradorStore.getState().seleccionarBorrador(SRV_A);
+      expect(useBorradorStore.getState().borrador?.datosCampo?.equipos).toEqual([EQUIPOS_CATALOGO_SEMILLA[1].id]);
+    });
+
+    it('esperarGuardados espera a que termine el guardado en curso antes de continuar', async () => {
+      const liberar = retenerGuardadoCampo();
+      const guardado = useBorradorStore.getState().actualizarCampo(formularioA(), { usuarioId: TECNICO });
+      let listo = false;
+      const espera = useBorradorStore.getState().esperarGuardados().then(() => {
+        listo = true;
+      });
+      await Promise.resolve();
+      expect(listo).toBe(false);
+      liberar();
+      await espera;
+      await guardado;
+      expect(listo).toBe(true);
+      expect(useBorradorStore.getState().borrador?.datosCampo?.equipos).toEqual([EQUIPOS_CATALOGO_SEMILLA[1].id]);
+    });
+
+    it('un guardado que termina después de descartar el borrador no lo devuelve a la lista', async () => {
+      const liberar = retenerGuardadoCampo();
+      const guardado = useBorradorStore.getState().actualizarCampo(formularioA(), { usuarioId: TECNICO });
+      await useBorradorStore.getState().eliminarBorrador(SRV_A);
+      liberar();
+      await guardado;
+      expect(useBorradorStore.getState().borradores.map((b) => b.servicioId)).toEqual([SRV_B]);
+    });
+
+    it('guardarPasoActual recuerda los pasos ya abiertos del borrador activo', async () => {
+      await useBorradorStore.getState().guardarPasoActual(2, 'equipos');
+      await useBorradorStore.getState().guardarPasoActual(4, 'metodos');
+      expect(useBorradorStore.getState().borrador?.pasosVisitados).toEqual(['equipos', 'metodos']);
+      expect(useBorradorStore.getState().borradores.find((b) => b.servicioId === SRV_A)?.pasosVisitados).toEqual([
+        'equipos',
+        'metodos',
+      ]);
+    });
+  });
+
   it('una restauración tardía no sobrescribe un borrador iniciado después (F3)', async () => {
     let resolverLectura!: (valor: { servicioId: string; usuarioId: string; observaciones: string } | null) => void;
     const lecturaPendiente = new Promise<{

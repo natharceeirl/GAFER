@@ -109,6 +109,28 @@ export function numeroPasoGuardado(
   return Math.min(pasos.length, Math.max(1, numero ?? 1));
 }
 
+/**
+ * Pasos que ya figuran revisados al abrir un borrador: el 1, el paso en que se reabre y los que el técnico ya abrió
+ * (guardados por su nombre). Un borrador de la versión anterior no tiene la lista: se dan por revisados los pasos hasta
+ * el último abierto, que es por donde avanzó.
+ */
+export function pasosVisitadosIniciales(
+  pasos: readonly PasoCampo[],
+  clavesVisitadas: readonly string[] | undefined,
+  pasoInicial: number,
+): Record<number, boolean> {
+  const visitados: Record<number, boolean> = { 1: true, [pasoInicial]: true };
+  if (clavesVisitadas === undefined) {
+    for (let n = 1; n <= pasoInicial; n += 1) visitados[n] = true;
+    return visitados;
+  }
+  for (const clave of clavesVisitadas) {
+    const numero = pasos.find((p) => p.clave === clave)?.numero;
+    if (numero !== undefined) visitados[numero] = true;
+  }
+  return visitados;
+}
+
 function errorDelPaso(clave: ClavePasoCampo, errores: Partial<Record<BloqueCierre, string>>): number {
   return bloquesDelPaso(clave).filter((b) => Boolean(errores[b])).length;
 }

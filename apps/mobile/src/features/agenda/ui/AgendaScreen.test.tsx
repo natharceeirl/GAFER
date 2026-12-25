@@ -667,6 +667,31 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     expect(useBorradorStore.getState().borradores).toHaveLength(2);
   });
 
+  it('al volver a la agenda y continuar el servicio conserva los equipos marcados y el estado de los pasos ya revisados', async () => {
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThanOrEqual(2));
+    const visita = useAgendaStore.getState().items[1];
+
+    await (testRuntime.getByTestId(`boton-atender-${visita.id}`).props.onPress as () => Promise<void>)();
+    await flushMicrotasks();
+    irAlPaso(testRuntime, 2);
+    const equipoId = String(visita.equiposAutorizados?.[0]);
+    const toggle = testRuntime.getByTestId(`equipo-toggle-${equipoId}`);
+    const marcadoAntes = (toggle.props.accessibilityState as { checked: boolean }).checked;
+    (toggle.props.onPress as () => void)();
+    irAlPaso(testRuntime, 3);
+
+    await (testRuntime.getByTestId('cabecera-formulario-volver').props.onPress as () => Promise<void>)();
+    await flushMicrotasks(40);
+    await (testRuntime.getByTestId(`boton-continuar-${visita.id}`).props.onPress as () => Promise<void>)();
+    await flushMicrotasks(40);
+
+    abrirListaPasos(testRuntime);
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-2'))).not.toContain('Sin revisar');
+    (testRuntime.getByTestId('paso-fila-2').props.onPress as () => void)();
+    expect(testRuntime.getByTestId(`equipo-toggle-${equipoId}`).props.accessibilityState).toEqual({ checked: !marcadoAntes });
+  });
+
   describe('Pestaña CERRADOS (GAF-104: F1, F3, F5, F6, F7)', () => {
     afterEach(() => {
       vi.restoreAllMocks();
