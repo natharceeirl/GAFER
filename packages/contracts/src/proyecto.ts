@@ -11,12 +11,14 @@ export const ProyectoSchema = z.object({
 });
 export type Proyecto = z.infer<typeof ProyectoSchema>;
 
+/** Spec §7.2: nombre de la sede de 4 a 20 caracteres, en mayúsculas y sin espacios. Aplica al alta y a todo cambio. */
+export const NombreProyectoSchema = z
+  .string()
+  .regex(/^[A-Z0-9_]{4,20}$/, 'De 4 a 20 caracteres en mayúsculas, sin espacios (ej. PLANTA, CSF_SUNNY)');
+
 const ProyectoRegistroBaseSchema = z.object({
   clienteId: z.string().uuid().describe('ID del cliente propietario'),
-  nombre: z
-    .string()
-    .regex(/^[A-Z0-9_]{4,20}$/, 'De 4 a 20 caracteres en mayúsculas, sin espacios (ej. PLANTA, CSF_SUNNY)')
-    .describe('Nombre de la sede en mayúsculas y sin espacios (4 a 20 caracteres)'),
+  nombre: NombreProyectoSchema.describe('Nombre de la sede en mayúsculas y sin espacios (4 a 20 caracteres)'),
   direccionSede: z.string().min(1).describe('Dirección física de la sede'),
   distrito: z.string().min(1).describe('Distrito'),
   provincia: z.string().min(1).describe('Provincia'),
@@ -56,7 +58,7 @@ function aplicarReglasMontoProyecto(proyecto: ReglasMontoProyecto, ctx: z.Refine
 export const ProyectoRegistroSchema = ProyectoRegistroBaseSchema.superRefine(aplicarReglasMontoProyecto);
 export type ProyectoRegistro = z.infer<typeof ProyectoRegistroSchema>;
 
-/** Sede persistida: la base de datos admite nombres de 3 a 50 caracteres. */
+/** Sede persistida: la base de datos admite nombres históricos de 3 a 50 caracteres; se siguen leyendo. */
 export const ProyectoDetalleSchema = ProyectoRegistroBaseSchema.extend({
   id: z.string().uuid(),
   nombre: z.string().regex(/^[A-Z0-9_]{3,50}$/),
@@ -64,14 +66,13 @@ export const ProyectoDetalleSchema = ProyectoRegistroBaseSchema.extend({
 }).superRefine(aplicarReglasMontoProyecto);
 export type ProyectoDetalle = z.infer<typeof ProyectoDetalleSchema>;
 
-/** Actualización parcial de una sede física */
+/**
+ * Actualización parcial de una sede física. El nombre solo viaja si cambia, y entonces cumple la regla del alta
+ * (spec §7.2); una sede histórica con otro largo se edita sin tocar su nombre.
+ */
 export const ProyectoActualizacionSchema = z
   .object({
-    nombre: z
-      .string()
-      .regex(/^[A-Z0-9_]{3,50}$/, 'De 3 a 50 caracteres en mayúsculas, sin espacios (ej. PLANTA, CSF_SUNNY)')
-      .optional()
-      .describe('Nombre de la sede en mayúsculas y sin espacios (3 a 50 caracteres)'),
+    nombre: NombreProyectoSchema.optional().describe('Nuevo nombre de la sede en mayúsculas y sin espacios (4 a 20 caracteres)'),
     direccionSede: z.string().min(1).optional().describe('Dirección física de la sede'),
     distrito: z.string().min(1).optional().describe('Distrito'),
     provincia: z.string().min(1).optional().describe('Provincia'),

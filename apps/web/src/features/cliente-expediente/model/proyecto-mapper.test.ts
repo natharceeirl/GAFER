@@ -59,7 +59,16 @@ describe('proyecto-mapper', () => {
       observaciones: '',
       montoPresupuestado: '',
       moneda: 'PEN',
+      nombreOriginal: 'PLANTA_NORTE',
     });
+  });
+
+  it('spec §7.2: la edición solo manda el nombre si cambió (una sede histórica de nombre largo se edita igual)', () => {
+    const historica = datosDeProyecto(proyectoDeApi({ ...detalle, nombre: 'PLANTA_HISTORICA_CON_NOMBRE_LARGO' }, []));
+    const sinCambio = actualizacionDeProyecto({ ...historica, distrito: 'Islay' });
+    expect(sinCambio).not.toHaveProperty('nombre');
+    expect(ProyectoActualizacionSchema.safeParse(sinCambio).success).toBe(true);
+    expect(actualizacionDeProyecto({ ...historica, nombre: 'PLANTA_NUEVA' }).nombre).toBe('PLANTA_NUEVA');
   });
 
   it('registroDeProyecto arma el cuerpo del alta con textos recortados y cumple el esquema', () => {

@@ -79,6 +79,15 @@ describe('ProyectoActualizacionSchema', () => {
   it('rechaza nombre con formato inválido en actualización', () => {
     esperarFallaEn(ProyectoActualizacionSchema, { nombre: 'planta baja' }, 'nombre');
   });
+
+  it('spec §7.2: un nombre nuevo o cambiado cumple la misma regla del alta (4 a 20 caracteres)', () => {
+    esperarFallaEn(ProyectoActualizacionSchema, { nombre: 'ABC' }, 'nombre');
+    esperarFallaEn(ProyectoActualizacionSchema, { nombre: 'A'.repeat(21) }, 'nombre');
+    expect(ProyectoActualizacionSchema.safeParse({ nombre: 'ABCD' }).success).toBe(true);
+    expect(ProyectoActualizacionSchema.safeParse({ nombre: 'A'.repeat(20) }).success).toBe(true);
+    // Sin nombre, una sede histórica de nombre largo se sigue editando.
+    expect(ProyectoActualizacionSchema.safeParse({ contactoTelefono: '958999888' }).success).toBe(true);
+  });
 });
 
 describe('Montos y presupuestos opcionales en proyectos/sedes (GAF-105)', () => {

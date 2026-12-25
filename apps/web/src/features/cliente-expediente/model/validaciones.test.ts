@@ -130,9 +130,12 @@ describe('validarProyecto (§7.2)', () => {
     );
   });
 
-  it('en edición admite los nombres de 3 a 50 caracteres que guarda la base', () => {
-    expect(validarProyecto({ ...proyectoValido, nombre: 'ABC' }, [], { edicion: true })).toEqual({});
-    expect(validarProyecto({ ...proyectoValido, nombre: 'AB' }, [], { edicion: true }).nombre).toBeDefined();
+  it('spec §7.2: en edición un nombre histórico sin cambios se acepta; uno cambiado cumple 4 a 20 caracteres', () => {
+    const historica = { ...proyectoValido, nombre: 'PLANTA_HISTORICA_CON_NOMBRE_LARGO', nombreOriginal: 'PLANTA_HISTORICA_CON_NOMBRE_LARGO' };
+    expect(validarProyecto(historica, [], { edicion: true })).toEqual({});
+    expect(validarProyecto({ ...historica, nombre: 'ABC' }, [], { edicion: true }).nombre).toBeDefined();
+    expect(validarProyecto({ ...historica, nombre: 'OTRA_PLANTA_CON_NOMBRE_LARGO' }, [], { edicion: true }).nombre).toBeDefined();
+    expect(validarProyecto({ ...historica, nombre: 'PLANTA_NUEVA' }, [], { edicion: true })).toEqual({});
   });
 
   it('acepta montoPresupuestado opcional o vacío y valida números no negativos, tope y moneda (GAF-105)', () => {

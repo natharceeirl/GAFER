@@ -177,12 +177,12 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
 
       // 4. Actualizar sede
       const updateSedeRes = await http.patch(`/mantenimiento/proyectos/${sedeId}`, {
-        nombre: 'PLANTA_CONCENTRADORA_SUR',
+        nombre: 'PLANTA_CONC_SUR',
         contactoCargo: 'Superintendente de Planta',
         observaciones: 'Ingreso únicamente con camioneta 4x4 y pértiga',
       });
       expect(updateSedeRes.status).toBe(200);
-      expect(updateSedeRes.body.nombre).toBe('PLANTA_CONCENTRADORA_SUR');
+      expect(updateSedeRes.body.nombre).toBe('PLANTA_CONC_SUR');
       expect(updateSedeRes.body.contactoCargo).toBe('Superintendente de Planta');
       expect(updateSedeRes.body.observaciones).toBe(
         'Ingreso únicamente con camioneta 4x4 y pértiga',

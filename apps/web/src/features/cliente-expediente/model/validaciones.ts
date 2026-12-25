@@ -89,6 +89,8 @@ export interface DatosProyecto {
   observaciones: string;
   montoPresupuestado?: string;
   moneda?: string;
+  /** En edición: el nombre guardado. Si no cambia, no se envía ni se valida (sedes históricas de otro largo). */
+  nombreOriginal?: string;
 }
 
 /** Id de cliente de relleno: el esquema de alta lo exige, pero el cliente ya está elegido y no se valida aquí. */
@@ -98,8 +100,8 @@ const MENSAJE_MONTO = 'Ingrese un monto numérico válido mayor o igual a 0.';
 const MENSAJE_MONEDA = 'Seleccione una moneda válida (PEN o USD).';
 
 /**
- * Valida la sede con los esquemas de `@gafer/contracts`. En edición el nombre admite de 3 a 50 caracteres,
- * como lo guarda la base. La unicidad del nombre dentro del cliente se revisa aquí contra las sedes ya cargadas
+ * Valida la sede con los esquemas de `@gafer/contracts`. Todo nombre nuevo o cambiado cumple la regla del alta
+ * (4 a 20 caracteres, spec §7.2); en edición, un nombre histórico que no cambia no se valida. La unicidad del nombre dentro del cliente se revisa aquí contra las sedes ya cargadas
  * y el servidor la confirma (409).
  */
 export function validarProyecto(

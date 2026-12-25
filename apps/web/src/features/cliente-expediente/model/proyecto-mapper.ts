@@ -62,6 +62,7 @@ export function datosDeProyecto(p: ProyectoExpediente): DatosProyecto {
     observaciones: p.observaciones,
     montoPresupuestado: p.montoPresupuestado !== null && p.montoPresupuestado !== undefined ? String(p.montoPresupuestado) : '',
     moneda: p.moneda ?? 'PEN',
+    nombreOriginal: p.nombre,
   };
 }
 
@@ -94,9 +95,13 @@ export function registroDeProyecto(clienteId: string, d: DatosProyecto): Proyect
   return { clienteId, nombre: d.nombre.trim(), ...resto, ...montos };
 }
 
-/** Cuerpo de `PATCH /mantenimiento/proyectos/:id`: el cliente propietario no cambia. */
+/**
+ * Cuerpo de `PATCH /mantenimiento/proyectos/:id`: el cliente propietario no cambia. El nombre solo viaja si cambió
+ * (spec §7.2: la regla de 4 a 20 caracteres aplica a nombres nuevos; una sede histórica se edita sin tocarlo).
+ */
 export function actualizacionDeProyecto(d: DatosProyecto): ProyectoActualizacion {
-  return { nombre: d.nombre.trim(), ...ficha(d) };
+  const nombre = d.nombre.trim();
+  return nombre === d.nombreOriginal ? ficha(d) : { nombre, ...ficha(d) };
 }
 
 /** Campo del formulario al que corresponde una ruta del cuerpo del API. */

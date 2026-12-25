@@ -70,6 +70,16 @@ describe('Mantenimiento Domain Entities — Business Rules (T2.2)', () => {
       contactoTelefono: '954987654',
     };
 
+    it('spec §7.2: un nombre cambiado cumple 4 a 20 caracteres; uno histórico largo se conserva al editar otros datos', () => {
+      const historica = new Proyecto({ ...validProps, nombre: 'PLANTA_HISTORICA_CON_NOMBRE_LARGO' });
+      historica.actualizarDatos({ nombre: 'PLANTA_HISTORICA_CON_NOMBRE_LARGO', distrito: 'Islay' });
+      expect(historica.nombre).toBe('PLANTA_HISTORICA_CON_NOMBRE_LARGO');
+      expect(() => historica.actualizarDatos({ nombre: 'OTRA_PLANTA_CON_NOMBRE_LARGO' })).toThrow(/4 y 20/);
+      expect(() => historica.actualizarDatos({ nombre: 'ABC' })).toThrow(/4 y 20/);
+      historica.actualizarDatos({ nombre: 'PLANTA_NUEVA' });
+      expect(historica.nombre).toBe('PLANTA_NUEVA');
+    });
+
     it('should create a valid Proyecto entity', () => {
       const proyecto = new Proyecto(validProps);
       expect(proyecto.nombre).toBe('PLANTA_SUR');

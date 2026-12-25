@@ -70,6 +70,23 @@ describe('Mantenimiento: brechas de la especificación v6 (E2E)', () => {
     });
   });
 
+  describe('nombre del proyecto (spec §7.2)', () => {
+    it('un cambio de nombre exige 4 a 20 caracteres; una sede histórica de nombre largo se sigue leyendo y editando', async () => {
+      const esc = await crearEscenario(http);
+      expect((await http.patch(`/mantenimiento/proyectos/${esc.proyectoId}`, { nombre: 'PLANTA_CON_NOMBRE_MUY_LARGO' })).status).toBe(400);
+      expect((await http.patch(`/mantenimiento/proyectos/${esc.proyectoId}`, { nombre: 'ABC' })).status).toBe(400);
+
+      await t.db.query(`UPDATE proyectos SET nombre = 'PLANTA_HISTORICA_CON_NOMBRE_LARGO' WHERE id = $1`, [esc.proyectoId]);
+      const lectura = await http.get(`/mantenimiento/proyectos/${esc.proyectoId}`);
+      expect(lectura.status).toBe(200);
+      expect(lectura.body.nombre).toBe('PLANTA_HISTORICA_CON_NOMBRE_LARGO');
+      const edicion = await http.patch(`/mantenimiento/proyectos/${esc.proyectoId}`, { distrito: 'Islay' });
+      expect(edicion.status).toBe(200);
+      expect(edicion.body).toMatchObject({ nombre: 'PLANTA_HISTORICA_CON_NOMBRE_LARGO', distrito: 'Islay' });
+      expect((await http.patch(`/mantenimiento/proyectos/${esc.proyectoId}`, { nombre: 'PLANTA_NUEVA' })).body.nombre).toBe('PLANTA_NUEVA');
+    });
+  });
+
   describe('frecuencia cada 10 días (spec §2)', () => {
     it('registra y actualiza un servicio con frecuencia DECADAL', async () => {
       const esc = await crearEscenario(http);
