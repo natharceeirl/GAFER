@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { FoldPanel } from '../../../shared/ui/molecules/FoldPanel';
-import { PerforatedDivider } from '../../../shared/ui/molecules/PerforatedDivider';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Badge } from '../../../shared/ui/atoms/Badge';
 import type { ClienteFila } from '../model/cliente-fila';
@@ -17,15 +16,9 @@ import {
 import { accionesDeEstadoTrabajo, estadoDeSede, type AccionEstadoTrabajo } from '../model/estado-trabajo';
 import { DialogoEstadoTrabajo } from '../components/DialogoEstadoTrabajo';
 import { EstadoCargando, EstadoError } from '../components/EstadoConsulta';
-import type { VisitaProgramacion } from '@gafer/contracts';
-import {
-  alertaVencimiento,
-  carpetaDelCliente,
-  correlativos,
-  historialPorProyecto,
-  type EstacionRoja,
-  type PdfCarpeta,
-} from '../model/expediente';
+import type { DocumentoCarpeta } from '@gafer/contracts';
+import { alertaVencimiento, carpetaPorRuta, correlativos, type EstacionRoja } from '../model/expediente';
+import { HistorialServicios } from '../components/HistorialServicios';
 import type { DocumentoFila } from '../../documentos/model/documento-mapper';
 import type { EstadoVisitasHoy, SedeTecnico } from '../model/vista-tecnico';
 import { VistaTecnicoApp } from '../components/VistaTecnicoApp';
@@ -34,10 +27,10 @@ import './cliente-expediente-page.css';
 interface Props {
   cliente: ClienteFila;
   proyectos: ProyectoExpediente[];
-  /** Documentos del cliente (`GET /documentos?clienteId=`): numeración y carpeta de PDF. */
+  /** Documentos del cliente (`GET /documentos?clienteId=`): numeración correlativa. */
   documentos: Consulta<DocumentoFila[]>;
-  /** Visitas del cliente del último año (`GET /operaciones/visitas?clienteId=`): historial por sede. */
-  historial: Consulta<VisitaProgramacion[]>;
+  /** Carpeta de PDF (`GET /estadisticas/clientes/:id/carpeta`): CLIENTE / PROYECTO / SERVICIO / AÑO (§3). */
+  carpeta: Consulta<DocumentoCarpeta[]>;
   hoy: string;
   /** Solo se pasa si el cliente tiene Desratización contratada (§5); las estaciones salen de las alertas del panel. */
   programaRoedores: Consulta<EstacionRoja[]> | null;
@@ -108,12 +101,6 @@ const TEXTO_CONFIRMAR: Record<AccionEstadoTrabajo['id'], string> = {
 const fechaLarga = (f: string) => new Date(`${f}T00:00:00`).toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' });
 const fechaCorta = (f: string) => new Date(`${f}T00:00:00`).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
 
-function agruparPorRuta(pdfs: PdfCarpeta[]) {
-  const grupos = new Map<string, PdfCarpeta[]>();
-  for (const pdf of pdfs) grupos.set(pdf.ruta, [...(grupos.get(pdf.ruta) ?? []), pdf]);
-  return [...grupos.entries()].sort(([a], [b]) => a.localeCompare(b));
-}
-
 /** Estado de la sede calculado a partir de sus servicios activos (GAF-99); sin servicios activos no se muestra. */
 function EstadoSede({ sedeId, servicios }: { sedeId: string; servicios: ProyectoExpediente['servicios'] }) {
   const estado = estadoDeSede(servicios);
@@ -135,7 +122,7 @@ export function ClienteExpedientePage({
   cliente,
   proyectos,
   documentos,
-  historial,
+  carpeta,
   hoy,
   programaRoedores,
   onDescargarPdf,
@@ -163,7 +150,7 @@ export function ClienteExpedientePage({
 }: Props) {
   const proyectosActivos = proyectos.filter((p) => p.estado === 'ACTIVO');
   const proyectosInactivos = proyectos.filter((p) => p.estado === 'INACTIVO');
-  const carpeta = carpetaDelCliente(documentos.datos);
+  const carpetas = carpetaPorRuta(carpeta.datos);
   const ultimos = correlativos(documentos.datos);
   const sinCorrelativo = documentos.cargando ? 'Cargando…' : documentos.error ? 'No disponible' : 'Sin emitir';
   const alerta = cliente.estado === 'ACTIVO' ? alertaVencimiento(cliente.proximoVencimiento, hoy, cliente.anticipacionAlertaDias) : null;
@@ -484,44 +471,12 @@ export function ClienteExpedientePage({
           </FoldPanel>
         ) : null}
 
-        <FoldPanel label="Historial de servicios por proyecto">
-          <SegunConsulta consulta={historial} mensaje="Cargando el historial de servicios…">
-            {(visitas) => {
-              const porProyecto = historialPorProyecto(visitas);
-              return porProyecto.length === 0 ? (
-                <p className="expediente-vacio">Sin servicios atendidos en el último año.</p>
-              ) : (
-                porProyecto.map(({ proyecto, servicios }) => (
-                  <div key={proyecto} className="expediente-historial__grupo">
-                    <h3 className="expediente-historial__titulo">
-                      {proyecto}{' '}
-                      <span className="expediente-proyecto__frecuencia">
-                        · {servicios.length} {servicios.length === 1 ? 'servicio' : 'servicios'}
-                      </span>
-                    </h3>
-                    <ul className="expediente-historial">
-                      {servicios.map((h, i) => (
-                        <li key={h.id}>
-                          <div className="expediente-historial__fila">
-                            <span className="expediente-historial__fecha tabular">{fechaCorta(h.fecha)}</span>
-                            <span className="expediente-historial__tipo">{h.tipo}</span>
-                            <span className="expediente-historial__tecnico">{h.tecnico ?? '—'}</span>
-                          </div>
-                          {i < servicios.length - 1 && <PerforatedDivider />}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))
-              );
-            }}
-          </SegunConsulta>
-        </FoldPanel>
+        <HistorialServicios clienteId={cliente.id} proyectos={proyectos.map((p) => ({ id: p.id, nombre: p.nombre }))} />
 
-        <FoldPanel label={`Carpeta de PDF (${carpeta.length})`}>
-          <SegunConsulta consulta={documentos} mensaje="Cargando los documentos…">
+        <FoldPanel label={`Carpeta de PDF (${carpeta.datos.length})`}>
+          <SegunConsulta consulta={carpeta} mensaje="Cargando la carpeta de PDF…">
             {() =>
-              carpeta.length === 0 ? (
+              carpetas.length === 0 ? (
                 <p className="expediente-vacio">Todavía no hay documentos aprobados para este cliente.</p>
               ) : (
                 <>
@@ -530,7 +485,7 @@ export function ClienteExpedientePage({
                       {errorDescarga}
                     </p>
                   ) : null}
-                  {agruparPorRuta(carpeta).map(([ruta, pdfs]) => (
+                  {carpetas.map(({ ruta, pdfs }) => (
                     <div key={ruta} className="expediente-carpeta">
                       <h3 className="expediente-carpeta__ruta">{ruta}</h3>
                       <ul className="expediente-pdfs">

@@ -1,39 +1,39 @@
-import type { Alerta, TipoDocumento, TipoServicio, VisitaProgramacion } from '@gafer/contracts';
+import type { Alerta, DocumentoCarpeta, TipoDocumento } from '@gafer/contracts';
 import { diasEntre } from '../../estadisticas/model/estadisticas';
-import type { DocumentoFila, TipoDocumentoApi } from '../../documentos/model/documento-mapper';
+import type { DocumentoFila } from '../../documentos/model/documento-mapper';
 import { periodoDelResumen } from './cliente-mapper';
 
 /** Documento con número: aprobado o enviado (el número se asigna al aprobar, §2). */
 type DocumentoNumerado = DocumentoFila & { codigo: string };
 const numerado = (d: DocumentoFila): d is DocumentoNumerado => d.codigo !== null;
 
-/** PDF de la carpeta del cliente: un documento ya aprobado o enviado (§3). */
+const masReciente = <T extends { fecha: string }>(a: T, b: T) => b.fecha.localeCompare(a.fecha);
+
+/** PDF de una carpeta, listo para mostrar y descargar. */
 export interface PdfCarpeta {
   id: string;
   nombre: string;
-  codigo: string;
-  tipo: TipoDocumentoApi;
-  ruta: string;
   fecha: string;
 }
 
-/** Estados en que el documento ya tiene su PDF definitivo. */
-const CON_PDF_DEFINITIVO = new Set(['APROBADO', 'ENVIADO']);
-
-const masReciente = <T extends { fecha: string }>(a: T, b: T) => b.fecha.localeCompare(a.fecha);
-
-/** Documentos aprobados o enviados del cliente, del más reciente al más antiguo; la ruta es PROYECTO / TIPO / AÑO (§3). */
-export function carpetaDelCliente(documentos: readonly DocumentoFila[]): PdfCarpeta[] {
-  return documentos
-    .filter((d): d is DocumentoNumerado => CON_PDF_DEFINITIVO.has(d.estado) && numerado(d))
-    .sort((a, b) => masReciente(a, b) || b.codigo.localeCompare(a.codigo))
-    .map((d) => ({
-      id: d.id,
-      nombre: `${d.codigo}.pdf`,
-      codigo: d.codigo,
-      tipo: d.tipo,
-      ruta: `${d.proyecto} / ${d.tipo} / ${d.fecha.slice(0, 4)}`,
-      fecha: d.fecha,
+/**
+ * Carpeta de PDF del cliente (§3) agrupada por su ruta CLIENTE / PROYECTO / SERVICIO / AÑO (la arma el API):
+ * proyecto y servicio en orden alfabético, el año más reciente primero y, dentro, del documento más reciente al más
+ * antiguo.
+ */
+export function carpetaPorRuta(documentos: readonly DocumentoCarpeta[]): Array<{ ruta: string; pdfs: PdfCarpeta[] }> {
+  const grupos = new Map<string, DocumentoCarpeta[]>();
+  for (const d of documentos) grupos.set(d.ruta, [...(grupos.get(d.ruta) ?? []), d]);
+  const clave = (d: DocumentoCarpeta) => [d.proyectoNombre ?? '', d.tipoServicio ?? '', d.fecha.slice(0, 4)] as const;
+  return [...grupos.entries()]
+    .sort(([, [a]], [, [b]]) => {
+      const [pa, sa, aa] = clave(a);
+      const [pb, sb, ab] = clave(b);
+      return pa.localeCompare(pb, 'es') || sa.localeCompare(sb) || ab.localeCompare(aa);
+    })
+    .map(([ruta, docs]) => ({
+      ruta,
+      pdfs: [...docs].sort((a, b) => masReciente(a, b) || b.codigo.localeCompare(a.codigo)).map((d) => ({ id: d.documentoId, nombre: `${d.codigo}.pdf`, fecha: d.fecha })),
     }));
 }
 
@@ -44,28 +44,20 @@ export function correlativos(documentos: readonly DocumentoFila[]): Record<TipoD
   return { INFORME: ultimo('INFORME'), REPORTE: ultimo('REPORTE') };
 }
 
-/** Servicio atendido en campo, tal como se muestra en el historial. */
-export interface ServicioHistorial {
-  id: string;
-  fecha: string;
-  tipo: TipoServicio;
-  /** Técnico titular de la visita; null si no tenía. */
-  tecnico: string | null;
-}
-
-/** El historial del expediente cubre el último año, igual que el resumen de clientes. */
+/** Las visitas del último año alimentan la vista del técnico (C10); el historial del expediente es acumulativo. */
 export const periodoDelHistorial = periodoDelResumen;
 
-/** Historial cronológico por sede (§3): las visitas que ya tienen su inspección cerrada en campo (EN_REVISION). */
-export function historialPorProyecto(visitas: readonly VisitaProgramacion[]): Array<{ proyecto: string; servicios: ServicioHistorial[] }> {
-  const atendidas = visitas.filter((v) => v.estadoCampo === 'EN_REVISION').sort(masReciente);
-  const proyectos = [...new Set(atendidas.map((v) => v.sedeNombre))].sort();
-  return proyectos.map((proyecto) => ({
-    proyecto,
-    servicios: atendidas
-      .filter((v) => v.sedeNombre === proyecto)
-      .map((v) => ({ id: v.id, fecha: v.fecha, tipo: v.servicioTipo, tecnico: v.tecnicoTitularNombre })),
-  }));
+/** Página del historial acumulativo: rango mostrado y desplazamiento de la página anterior y la siguiente. */
+export function paginaDelHistorial({ total, limit, offset }: { total: number; limit: number; offset: number }) {
+  const paginas = Math.max(1, Math.ceil(total / limit));
+  return {
+    desde: total === 0 ? 0 : offset + 1,
+    hasta: Math.min(offset + limit, total),
+    pagina: Math.floor(offset / limit) + 1,
+    paginas,
+    anterior: offset > 0 ? Math.max(0, offset - limit) : null,
+    siguiente: offset + limit < total ? offset + limit : null,
+  };
 }
 
 /** Estación en rojo en la última visita de su plano (alerta ESTACION_AURA_ROJA del panel, GAF-74). */

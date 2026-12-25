@@ -134,13 +134,53 @@
   margin: 0;
   padding: 0;
 }
+.expediente-historial li + li {
+  border-top: 1px dashed var(--gf-rule);
+}
 .expediente-historial__fila {
   display: grid;
-  grid-template-columns: 100px 50px 130px 1fr;
+  grid-template-columns: 100px 44px minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-areas: 'fecha tipo proyecto tecnico doc';
   gap: 10px;
   padding: 8px 0;
   font-size: 13px;
   align-items: baseline;
+}
+.expediente-historial__fecha {
+  grid-area: fecha;
+}
+.expediente-historial__tipo {
+  grid-area: tipo;
+}
+.expediente-historial__proyecto {
+  grid-area: proyecto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.expediente-historial__tecnico {
+  grid-area: tecnico;
+}
+.expediente-historial__doc {
+  grid-area: doc;
+}
+/* Expediente acumulativo: filtros arriba y paginación abajo. */
+.expediente-historial__filtros {
+  margin-bottom: 10px;
+}
+.expediente-historial__paginas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--gf-ink-soft);
+}
+.expediente-historial__botones {
+  display: inline-flex;
+  gap: 8px;
 }
 .expediente-historial__fecha {
   font-family: var(--gf-font-mono);
