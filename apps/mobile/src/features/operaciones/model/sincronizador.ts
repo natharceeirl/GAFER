@@ -117,6 +117,9 @@ export async function sincronizarServicio(
   servicioId: string,
   deps: DepsSincronizador,
 ): Promise<ResultadoSincronizacionServicio> {
+  // La cola en memoria pudo leerse antes de que el técnico finalizara (otra instancia encoló el formulario, la firma y
+  // el cierre en SQLite): se relee para enviar los datos en esta misma pasada, antes del cierre.
+  await deps.outbox.inicializar();
   const pendientes = deps.outbox.obtenerPendientes().filter((p) => p.operacion.agregadoId === servicioId);
   const envio = deps.envios ? await deps.envios.obtener(servicioId) : null;
   const cierrePendiente = envio?.cierre === 'PENDIENTE';
@@ -153,13 +156,15 @@ export async function sincronizarServicio(
       await deps.envios?.guardarInspeccion(servicioId, inspeccionId);
     }
 
-    const subida = await subirArchivosPendientes(servicioId, {
-      repo: deps.archivos,
-      fs: deps.fs,
-      api: deps.api,
-      token: deps.token,
-      inspeccionServidorId: inspeccionId,
-    });
+    const subirArchivos = () =>
+      subirArchivosPendientes(servicioId, {
+        repo: deps.archivos,
+        fs: deps.fs,
+        api: deps.api,
+        token: deps.token,
+        inspeccionServidorId: inspeccionId,
+      });
+    let subida = await subirArchivos();
 
     let resultado: ResultadoSincronizacionServicio = {
       servicioId,
@@ -200,6 +205,14 @@ export async function sincronizarServicio(
         return { servicioId, inspeccionId, estado: 'ERROR', error: 'El servidor no aceptó el lote; se reintentará.' };
       }
       resultado = { ...resultado, mapa: respuesta.mapa, conflictos: respuesta.conflictos.length };
+      if (subida.rechazados.length > 0) {
+        // Un 403 al subir puede deberse a que el servidor aún no registraba la evidencia (inspección cerrada antes de
+        // que llegaran los datos). Aceptado el lote, se intenta una vez más; si vuelve a rechazarla, queda REJECTED.
+        await deps.archivos.reabrirRechazados(subida.rechazados);
+        const reintento = await subirArchivos();
+        subida = { ...reintento, subidos: [...subida.subidos, ...reintento.subidos] };
+        resultado = { ...resultado, archivosSubidos: subida.subidos.length };
+      }
     }
 
     if (subida.fallidos.length > 0) {
@@ -228,8 +241,9 @@ async function cerrarSiCorresponde(
   resultado: ResultadoSincronizacionServicio,
   deps: DepsSincronizador & { envios: EnviosServicioRepository },
 ): Promise<ResultadoSincronizacionServicio> {
-  const quedanPendientes = deps.outbox.obtenerPendientes().some((p) => p.operacion.agregadoId === servicioId);
-  if (quedanPendientes) return resultado;
+  // Se cuenta en SQLite, no en la memoria de esta pasada: un dato encolado mientras viajaba el lote (el formulario, la
+  // firma del cliente) debe llegar antes que el cierre, que congela el informe. Se cerrará en la próxima pasada.
+  if ((await deps.outbox.contarPendientes(servicioId)) > 0) return resultado;
   if ((await deps.outbox.contarRechazadas(servicioId)) > 0) {
     await deps.envios.registrarFalloCierre(servicioId, MENSAJE_OPERACIONES_RECHAZADAS);
     return { ...resultado, estado: 'ERROR', error: MENSAJE_OPERACIONES_RECHAZADAS };

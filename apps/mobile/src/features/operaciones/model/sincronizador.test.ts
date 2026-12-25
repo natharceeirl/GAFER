@@ -389,6 +389,82 @@ describe('Motor de sincronización: cierre de la inspección en el servidor', ()
     expect(outbox.obtenerPendientes()).toHaveLength(0);
   });
 
+  it('con la cola en memoria desactualizada (se finalizó durante la pasada), envía los datos antes de cerrar', async () => {
+    // La pasada leyó la cola (vacía) y mientras tanto el técnico finalizó sin señal: el formulario, la firma del
+    // cliente y el cierre quedaron en SQLite por otra instancia de la cola (la de la transacción de finalizar).
+    const db = await inicializarBaseDeDatos();
+    await envios.registrarAtencion(SERVICIO, { usuarioId: ACTOR, visitaId: VISITA });
+    const formulario: OperacionSync = {
+      operationId: 'bbbbbbbb-bbbb-4bbb-8bbb-000000000001',
+      tipo: 'REGISTRO_SERVICIO_CAMPO',
+      agregadoId: SERVICIO,
+      actorId: ACTOR,
+      clienteTimestamp: '2026-11-30T10:29:00.000Z',
+      payload: { horaInicio: '09:55', horaFin: '10:29', firmanteNombre: 'Ana', firmanteCargo: 'Jefa', responsableNoDisponible: false },
+    };
+    await new OutboxQueue(db).encolar(formulario);
+    await envios.registrarSeccionFinalizada(SERVICIO, ACTOR, { quedanSeccionesAbiertas: false, datosCierre: DATOS_CIERRE });
+    const enviados: string[] = [];
+    const fetchFn = vi.fn(async (_url: string, init: { body: string }) => {
+      orden.push('lote');
+      const ids = JSON.parse(init.body).operaciones.map((o: OperacionSync) => o.operationId);
+      enviados.push(...ids);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ inspeccionId: INSPECCION, procesadas: ids, omitidasIdempotentes: [], conflictos: [], serverReceivedAt: '2026-11-30T10:00:01.000Z' }),
+      };
+    }) as unknown as typeof fetch;
+
+    const r = await sincronizarPendientes(deps({ fetchFn }));
+
+    expect(orden).toEqual(['lote', 'cerrar']);
+    expect(enviados).toEqual([formulario.operationId]);
+    expect(r[0]?.estado).toBe('CERRADO');
+  });
+
+  it('una firma rechazada (403) antes del lote se vuelve a subir si el servidor aceptó su registro en ese lote', async () => {
+    // Inspección cerrada antes de que llegaran los datos (app anterior): el servidor no deja subir una evidencia que aún
+    // no registró, pero acepta el formulario y la firma que faltaban; ya registrada, la firma sí se puede subir.
+    await servicioFinalizado();
+    api.solicitarUrlSubida
+      .mockRejectedValueOnce(new ApiError('La inspección ya está cerrada: no admite nuevas evidencias', 403))
+      .mockImplementation(async (key: string) => ({ key, uploadUrl: `https://s3/${key}` }));
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
+
+    expect(orden).toEqual(['lote', 'archivo', 'cerrar']);
+    expect(r.estado).toBe('CERRADO');
+    expect(r.archivosSubidos).toBe(1);
+    expect((await archivos.listarPorInspeccion(SERVICIO))[0].upload_status).toBe('UPLOADED');
+  });
+
+  it('no cierra si en SQLite quedan datos del servicio sin enviar que la cola en memoria no conoce', async () => {
+    await servicioFinalizado();
+    const db = await inicializarBaseDeDatos();
+    const fetchFn = vi.fn(async (_url: string, init: { body: string }) => {
+      orden.push('lote');
+      const ids = JSON.parse(init.body).operaciones.map((o: OperacionSync) => o.operationId);
+      // Mientras el lote viaja, la firma del cliente se encola por otra instancia de la cola.
+      if (!enviadaFirma) {
+        enviadaFirma = true;
+        await new OutboxQueue(db).encolar({ ...op(99), operationId: 'cccccccc-cccc-4ccc-8ccc-000000000099', tipo: 'REGISTRO_ARCHIVO', payload: { fileId: 'f-1' } });
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ inspeccionId: INSPECCION, procesadas: ids, omitidasIdempotentes: [], conflictos: [], serverReceivedAt: '2026-11-30T10:00:01.000Z' }),
+      };
+    }) as unknown as typeof fetch;
+    let enviadaFirma = false;
+
+    const r = await sincronizarServicio(SERVICIO, deps({ fetchFn }));
+
+    expect(api.cerrarInspeccion).not.toHaveBeenCalled();
+    expect(r.estado).not.toBe('CERRADO');
+    expect((await envios.obtener(SERVICIO))?.cierre).toBe('PENDIENTE');
+  });
+
   it('si el servidor rechaza los insumos/equipos del cierre (400), cierra igual sin ellos y deja el aviso', async () => {
     await servicioFinalizado();
     api.cerrarInspeccion

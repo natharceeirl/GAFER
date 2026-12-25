@@ -420,6 +420,19 @@ export class ArchivosLocalRepository {
   }
 
   /**
+   * Devuelve a PENDING evidencias que el servidor rechazó (403) antes de registrarlas: tras aceptar su REGISTRO_ARCHIVO
+   * en el lote, ya admite el archivo (inspección cerrada antes de que llegaran los datos).
+   */
+  async reabrirRechazados(fileIds: readonly string[]): Promise<void> {
+    for (const fileId of fileIds) {
+      await this.getDb().runAsync(
+        `UPDATE files_local SET upload_status = 'PENDING' WHERE file_id = ? AND upload_status = 'REJECTED';`,
+        [fileId],
+      );
+    }
+  }
+
+  /**
    * Actualiza el estado de upload a UPLOADED confirmando el remote_file_id.
    */
   async marcarSubido(fileId: string, remoteFileId: string): Promise<void> {
