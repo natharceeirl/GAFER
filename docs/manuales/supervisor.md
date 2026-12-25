@@ -158,6 +158,20 @@ Cuando el Administrador reabre un documento aprobado, el PDF anterior se conserv
 
 Para descargar una versión anterior, pulsar **Descargar** en la versión que corresponda. El archivo se guarda como `<código>-v<número>.pdf`.
 
+### 4.8 Corregir el contenido del informe antes de aprobarlo
+
+Mientras un informe está **Cerrado**, **En revisión** u **Observado** (también después de que el Administrador lo reabre), el Administrador y el Supervisor pueden complementar o corregir lo registrado en campo:
+
+1. Abrir el documento y, en **Contenido del informe**, pulsar **Editar contenido**.
+2. Corregir lo necesario: áreas atendidas, diagnóstico (estado general, nivel de infestación, hallazgos y detalle), insumos aplicados (producto autorizado del servicio, lote, vencimiento, cantidad, concentración, dosis y zonas), equipos asignados al servicio, método de aplicación, condiciones ambientales, acciones correctivas, observaciones, recomendaciones y personal (del personal activo). En las listas se escribe un elemento por línea.
+3. Pulsar **Guardar correcciones**. Para desistir, pulsar **Cancelar**.
+
+Se aplican las mismas reglas que en la app (por ejemplo, temperatura entre -20 y 60 °C, lote y zonas obligatorios y cantidad mayor a 0). Las firmas, los datos de conformidad del cliente y las fotos no se corrigen.
+
+Lo registrado por el técnico y los catálogos no se modifican: la corrección se guarda aparte y el PDF la imprime al aprobar el informe. Cada campo cambiado queda en la auditoría con quién lo cambió, cuándo, el valor anterior y el nuevo (y, tras una reapertura, quién la autorizó). La sección **Correcciones del contenido** del documento lista esos cambios.
+
+Si otra persona guardó correcciones mientras usted editaba, aparece **Otra persona guardó cambios en el contenido mientras usted editaba. Recargue el informe y vuelva a aplicar sus correcciones.**: lo escrito no se pierde de la pantalla, pero hay que recargar el documento. Un informe **Aprobado** o **Enviado** ya no se corrige así: el Administrador debe reabrirlo primero.
+
 ---
 
 ## 5. Programación de visitas
