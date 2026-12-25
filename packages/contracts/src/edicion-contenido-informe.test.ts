@@ -26,13 +26,16 @@ describe('Corrección del contenido del informe', () => {
     expect(condiciones({ temperatura: 'templado' }).success).toBe(false);
   });
 
-  it('exige estado general y nivel de infestación de las opciones del formulario', () => {
+  it('exige estado general y nivel de infestación; los valores vienen de catálogos editables (§13)', () => {
     const diagnostico = (d: object) => CorreccionContenidoInformeSchema.safeParse({
       version: 0, cambios: { diagnostico: { estadoGeneral: 'Bueno', nivelInfestacion: 'Bajo', hallazgos: [], detalle: null, ...d } },
     });
     expect(diagnostico({}).success).toBe(true);
     expect(diagnostico({ estadoGeneral: null }).success).toBe(false);
-    expect(diagnostico({ nivelInfestacion: 'Severo' }).success).toBe(false);
+    expect(diagnostico({ nivelInfestacion: ' ' }).success).toBe(false);
+    // Un valor agregado al catálogo en Mantenimiento se acepta (el servidor comprueba que exista).
+    expect(diagnostico({ nivelInfestacion: 'Severo', tipoInfestacion: 'Roedores' }).success).toBe(true);
+    expect(diagnostico({ tipoInfestacion: '' }).success).toBe(true);
   });
 
   it('exige lote, vencimiento válido, cantidad mayor a 0 y zonas en cada insumo', () => {

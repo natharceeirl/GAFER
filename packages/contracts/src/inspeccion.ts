@@ -38,6 +38,8 @@ export const InspeccionRegistradaSchema = z.object({
   porcentajeConsumo: PorcentajeConsumoSchema.optional(),
   cantidadReposicion: z.number().nonnegative().optional(),
   estadoFisico: EstadoFisicoEstacionSchema.optional(),
+  /** Spec §5.1 — causa de las malas condiciones (agua, polvo, calor...), texto del catálogo congelado al registrar. */
+  causaEstadoFisico: z.string().trim().min(1).optional(),
   cantidadRepuesta: z.number().nonnegative().optional(),
   /** Lo que el técnico anotó de la estación en esa inspección (§5.6). */
   observaciones: z.string().trim().min(1, 'Las observaciones no pueden estar vacías').optional(),

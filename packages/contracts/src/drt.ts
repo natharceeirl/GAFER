@@ -63,6 +63,8 @@ export const ItemEstacionPlanillaSchema = z.object({
   huboConsumo: z.boolean().optional(),
   porcentajeConsumo: PorcentajeConsumoSchema.optional(),
   estadoFisico: EstadoFisicoEstacionSchema.optional(),
+  /** Spec §5.1 — causa de las malas condiciones (agua, polvo, calor...), del catálogo "Causas de malas condiciones". */
+  causaEstadoFisico: z.string().optional(),
   cantidadReposicion: z.number().nonnegative().optional(),
   esInstalacion: z.boolean().optional(),
   // Trabajo colaborativo multi-técnico (§8.2, GAF-37):
