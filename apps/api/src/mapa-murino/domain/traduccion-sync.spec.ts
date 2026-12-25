@@ -302,6 +302,21 @@ describe('traducirAlMapa · GAF-102 tipo de dispositivo y estado de la planilla'
       },
     );
 
+    it('guarda la causa de las malas condiciones (§5.1) y la descarta si la estación está en buenas condiciones', () => {
+      const conCausa = traducirAlMapa(
+        acumularEstaciones([op({ numeroEstacion: 1, huboConsumo: false, estadoFisico: 'MALAS_CONDICIONES', causaEstadoFisico: ' Agua ' })]),
+        trampa('TRAMPA_GOMA'),
+        nuevoId,
+      );
+      expect(entradaDe(conCausa)?.inspeccion).toMatchObject({ estadoFisico: 'MALAS_CONDICIONES', causaEstadoFisico: 'Agua' });
+      const buenas = traducirAlMapa(
+        acumularEstaciones([op({ numeroEstacion: 1, huboConsumo: false, estadoFisico: 'BUENAS_CONDICIONES', causaEstadoFisico: 'Agua' })]),
+        trampa('TRAMPA_GOMA'),
+        nuevoId,
+      );
+      expect(entradaDe(buenas)?.inspeccion).not.toHaveProperty('causaEstadoFisico');
+    });
+
     it('una trampa conserva el atrayente si el técnico lo indicó; lote y cebo en blanco no se guardan', () => {
       const r = traducirAlMapa(
         acumularEstaciones([op({ numeroEstacion: 1, huboConsumo: false, tipoCebo: 'PASTA', lote: ' ', cantidadGramos: 0 })]),

@@ -15,6 +15,14 @@ import type {
   TipoAnexoInsumo,
 } from './ports/pdf.ports';
 
+import {
+  BloqueFormularioSchema,
+  etiquetaHistorica,
+  textoValorCampo,
+  type EtiquetasCongeladas,
+  type ValorCampo,
+} from '@gafer/contracts';
+
 type Registro = Record<string, unknown>;
 
 /** Ficha de seguridad del catálogo, solo para snapshots cerrados antes de que se congelara (GAF-107). */
@@ -412,10 +420,13 @@ export function registroDesdeServicio(accion: string | null, payload: unknown): 
       diagnostico: {
         estadoGeneral: texto(payload.estadoGeneral),
         nivelInfestacion: texto(payload.nivelInfestacion),
+        ...opcional('tipoInfestacion', texto(payload.tipoInfestacion)),
         hallazgos: textos(payload.hallazgos),
+        ...opcionalLista('hallazgosZona', hallazgosZonaDe(payload.hallazgosZona, textos(payload.hallazgos))),
         detalle: texto(payload.hallazgosDetalle),
       },
       acciones: textos(payload.acciones),
+      ...opcionalLista('camposPersonalizados', camposPersonalizadosDe(payload.camposPersonalizados)),
       conformidad: {
         nombre: texto(payload.firmanteNombre),
         cargo: texto(payload.firmanteCargo),
@@ -450,6 +461,45 @@ export function registroDesdeServicio(accion: string | null, payload: unknown): 
     };
   }
   return null;
+}
+
+/** §4.12 — zona de cada hallazgo marcado; los hallazgos ya desmarcados y las zonas en blanco no se imprimen. */
+function hallazgosZonaDe(valor: unknown, marcados: string[]): Array<{ hallazgo: string; zona: string }> {
+  return lista(valor).flatMap((h) => {
+    const hallazgo = texto(h.hallazgo);
+    const zona = texto(h.zona);
+    return hallazgo && zona && marcados.includes(hallazgo) ? [{ hallazgo, zona }] : [];
+  });
+}
+
+/**
+ * §4.5 — valores de los campos que agregó el Administrador, con la etiqueta congelada en el registro: cambiar la
+ * definición después no altera este informe. Un campo sin respuesta no se imprime.
+ */
+function camposPersonalizadosDe(valor: unknown): NonNullable<RegistroServicioPdf['camposPersonalizados']> {
+  return lista(valor).flatMap((c) => {
+    const bloque = BloqueFormularioSchema.safeParse(c.bloque);
+    const etiqueta = texto(c.etiqueta);
+    const crudo = c.valor;
+    const valido = ['string', 'number', 'boolean'].includes(typeof crudo) || crudo === null;
+    const redactado = valido ? textoValorCampo(crudo as ValorCampo) : '';
+    return bloque.success && etiqueta && redactado ? [{ bloque: bloque.data, etiqueta, valor: redactado }] : [];
+  });
+}
+
+/**
+ * §13 — completa los textos de códigos fijos (tipo de cebo) con la etiqueta congelada en el snapshot al cerrar. Una
+ * inspección cerrada antes de congelarlas usa la etiqueta de fábrica, que es la que se mostraba entonces: editar la
+ * etiqueta en Mantenimiento nunca cambia un documento ya registrado.
+ */
+export function conEtiquetasHistoricas(registro: RegistroServicioPdf | null, snapshot: Registro): RegistroServicioPdf | null {
+  const control = registro?.controlRoedores;
+  if (!registro || !control?.tipoCebo) return registro;
+  const congeladas = (esRegistro(snapshot.etiquetas) ? snapshot.etiquetas : null) as EtiquetasCongeladas | null;
+  return {
+    ...registro,
+    controlRoedores: { ...control, tipoCeboEtiqueta: etiquetaHistorica(congeladas, 'tipos-cebo', control.tipoCebo) },
+  };
 }
 
 /** Último registro sincronizado de un tipo (acción y payload). */

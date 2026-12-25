@@ -77,7 +77,7 @@ export class KyselyCorreccionContenido implements CorreccionContenidoRepository 
       .executeTakeFirst();
     const idsInsumo = jsonDe<string[]>(servicio?.insumos_autorizados, []);
     const idsEquipo = jsonDe<string[]>(servicio?.equipos_autorizados, []);
-    const [insumos, equipos, personal] = await Promise.all([
+    const [insumos, equipos, personal, textos] = await Promise.all([
       idsInsumo.length
         ? this.db.selectFrom('insumos').selectAll().where('id', 'in', idsInsumo).where('estado', '=', 'ACTIVO').orderBy('nombre_comercial').execute()
         : [],
@@ -86,8 +86,11 @@ export class KyselyCorreccionContenido implements CorreccionContenidoRepository 
         : [],
       this.db.selectFrom('personal').select(['id', 'dni', 'nombres', 'apellidos', 'cargo'])
         .where('estado', '=', 'ACTIVO').orderBy('apellidos').orderBy('nombres').execute(),
+      this.db.selectFrom('catalogos_texto').select(['id', 'items']).execute(),
     ]);
     return {
+      // §13: catálogos de texto vigentes, para ofrecer y validar las opciones del formulario de corrección.
+      textos: Object.fromEntries(textos.map((t) => [t.id, jsonDe<string[]>(t.items, [])])),
       // Lo mismo que congela el cierre de la inspección (CerrarInspeccionUseCase).
       insumos: insumos.map((i) => ({
         id: i.id,
