@@ -60,12 +60,15 @@ export class EmitirInformeInspeccionUseCase {
     return contexto !== undefined ? trabajo(contexto) : this.transaccion.ejecutar(trabajo);
   }
 
-  /** Puerto de Operaciones (INFORME_INSPECCION): el cierre solo necesita id y código del informe. */
+  /**
+   * Puerto de Operaciones (INFORME_INSPECCION): el cierre solo necesita id y código del informe. El código es `null`
+   * mientras el informe no se apruebe (el número se asigna al aprobar).
+   */
   async emitirParaInspeccionCerrada(
     inspeccionId: string,
     actor: ActorDocumento | undefined,
     contexto?: ContextoTransaccional,
-  ): Promise<{ id: string; codigo: string }> {
+  ): Promise<{ id: string; codigo: string | null }> {
     const documento = await this.ejecutar(inspeccionId, actor ?? ACTOR_SISTEMA, contexto);
     return { id: documento.id, codigo: documento.codigo };
   }

@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import { NumeracionDocumento } from './numeracion-documento';
 import { ConflictException, InternalServerErrorException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { CrearDocumentoUseCase } from './crear-documento.usecase';
 import { TransicionarDocumentoUseCase } from './transicionar-documento.usecase';
@@ -47,7 +48,7 @@ function montar() {
   const cola = new ColaPdfMemory();
   const almacen = new AlmacenPdfMemory();
   const solicitar = new SolicitarPdfDocumentoUseCase(repo, tx, cola);
-  const transicionar = new TransicionarDocumentoUseCase(repo, tx, solicitar);
+  const transicionar = new TransicionarDocumentoUseCase(repo, tx, new NumeracionDocumento(new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA', 'cli-2': 'SIGMA' })), solicitar);
   const crear = new CrearDocumentoUseCase(
     repo,
     new NumeradorCorrelativoMemory(),
@@ -71,7 +72,7 @@ function montar() {
       if (datos.nulo) return null;
       const doc = await repo.buscarPorId(id);
       if (!doc) return null;
-      const base = datosDe(id, doc.codigo);
+      const base = datosDe(id, doc.numeracion().codigo);
       return { ...base, cliente: { ...base.cliente, giroNegocio: datos.textoCatalogo } };
     },
   };

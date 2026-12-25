@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { Kysely, Selectable, sql } from 'kysely';
+import { codigoDocumentoVisible } from '@gafer/contracts';
 import { KYSELY_DATABASE } from '../../../database/database.module';
 import { GaferDatabase, ServiciosContratadosTable } from '../../../database/types';
 import {
@@ -15,6 +16,7 @@ import {
   personalDesdeInspeccion,
   RegistroSincronizado,
 } from '../../domain/contenido-pdf-inspeccion';
+import { codigoAsignado } from '../../domain/documento';
 import { interpretarFirma, esImagenFirma } from '../../domain/firma-imagen';
 import { imagenesDelReporteRoedores } from '../../domain/imagenes-reporte-roedores';
 import {
@@ -137,7 +139,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       .where('d.estado', '!=', 'ANULADO')
       .executeTakeFirst();
     if (!fila) return null;
-    return { codigo: fila.codigo, vigenteHasta: fila.vigente_hasta, storageKey: fila.pdf_estado === 'GENERADO' ? fila.pdf_storage_key : null };
+    return { codigo: codigoAsignado(fila.codigo, informeId), vigenteHasta: fila.vigente_hasta, storageKey: fila.pdf_estado === 'GENERADO' ? fila.pdf_storage_key : null };
   }
 
   /**
@@ -479,7 +481,9 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
     const certificadoAnexo = doc.tipo === 'INFORME' ? await this.certificadoDelInforme(doc.id) : null;
 
     return {
-      documento: { id: doc.id, tipo: doc.tipo, codigo: doc.codigo, numeroCorrelativo: doc.numero_correlativo, estado: doc.estado, fecha: doc.fecha },
+      // El PDF definitivo solo se genera aprobado, ya con número (spec §9; lo exige `GenerarPdfDocumentoUseCase`). Leer los
+      // datos antes de aprobar no falla: el código dice que aún no tiene número.
+      documento: { id: doc.id, tipo: doc.tipo, codigo: codigoDocumentoVisible(doc.codigo), numeroCorrelativo: doc.numero_correlativo, estado: doc.estado, fecha: doc.fecha },
       empresa: { ...empresaDe(config?.parametros, config?.resolucion_sanitaria), logo: logoEmpresa },
       director: { nombre: config?.director_nombre ?? '', cip: config?.director_cip ?? '', firma: firmaDirector },
       cliente: {

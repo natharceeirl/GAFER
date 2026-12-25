@@ -47,6 +47,12 @@ describe('motivoNoEmitible', () => {
     }
   });
 
+  it('un informe en revisión aún no tiene número: el mensaje no muestra «null» (spec §2)', () => {
+    expect(motivoNoEmitible(informe({ estado: 'ENVIADO_A_REVISION', codigo: null }), origen(), null)).toBe(
+      'El informe sin número aún no está aprobado (estado actual: En revisión)',
+    );
+  });
+
   it('el informe debe salir de una inspección: es la que da el servicio, la fecha y los productos', () => {
     expect(motivoNoEmitible(informe({ inspeccionId: null }), null, null)).toBe(
       'El informe INFORME-DEMO-004-2026 no sale de una inspección: no hay servicio que certificar',

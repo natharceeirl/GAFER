@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import { NumeracionDocumento } from './numeracion-documento';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { CrearDocumentoUseCase } from './crear-documento.usecase';
 import { TransicionarDocumentoUseCase } from './transicionar-documento.usecase';
@@ -27,7 +28,7 @@ function montar() {
   const almacen = new AlmacenPdfMemory();
   const inspecciones = new InspeccionOrigenMemory();
   const solicitar = new SolicitarPdfDocumentoUseCase(repo, tx, cola);
-  const transicionar = new TransicionarDocumentoUseCase(repo, tx, solicitar, inspecciones);
+  const transicionar = new TransicionarDocumentoUseCase(repo, tx, new NumeracionDocumento(new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA', 'cli-2': 'SIGMA' })), solicitar, inspecciones);
   const crear = new CrearDocumentoUseCase(repo, new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA' }), tx);
   let emision = 0;
   const renderer = {

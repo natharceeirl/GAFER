@@ -111,7 +111,8 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
     expect(cola.status).toBe(200);
     expect(cola.body).toEqual([expect.objectContaining({ id: docs[0].id, tipo: 'INFORME', inspeccionId: insp, clienteId: esc.clienteId })]);
     const detalle = await http.get(`/documentos/${docs[0].id}`, supervisor);
-    expect(detalle.body.numeroCorrelativo).toBe(1);
+    // Spec §2: el informe entra a revisión sin número; lo recibe al aprobarse.
+    expect(detalle.body).toMatchObject({ codigo: null, numeroCorrelativo: null });
     expect(detalle.body.transiciones.map((x: { estadoNuevo: string; actorUsuario: string }) => [x.estadoNuevo, x.actorUsuario])).toEqual([
       ['BORRADOR', 'TEC.CIERRE'],
       ['CERRADO', 'TEC.CIERRE'],
@@ -119,7 +120,7 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
     ]);
   });
 
-  describe('quién puede cerrar (el cierre emite el informe y consume número)', () => {
+  describe('quién puede cerrar (el cierre emite el informe)', () => {
     const numerosConsumidos = async () =>
       (await t.db.query('SELECT ultimo_numero FROM correlativos WHERE cliente_id = $1', [esc.clienteId])).rows;
 
@@ -175,8 +176,9 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
     expect((await cerrar(insp)).status).toBe(409);
 
     expect(await documentosDe(insp)).toHaveLength(1);
+    // Emitir el informe no consume número: se asigna al aprobarlo (spec §2).
     const { rows } = await t.db.query('SELECT ultimo_numero FROM correlativos WHERE cliente_id = $1 AND tipo = $2', [esc.clienteId, 'INFORME']);
-    expect(rows).toEqual([{ ultimo_numero: 1 }]);
+    expect(rows).toEqual([]);
   });
 
   it('dos cierres simultáneos dejan una sola inspección cerrada con un solo documento', async () => {
@@ -186,11 +188,12 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
 
     expect(estados).toEqual([201, 409, 409]);
     expect(await documentosDe(insp)).toHaveLength(1);
+    // Emitir el informe no consume número: se asigna al aprobarlo (spec §2).
     const { rows } = await t.db.query('SELECT ultimo_numero FROM correlativos WHERE cliente_id = $1 AND tipo = $2', [esc.clienteId, 'INFORME']);
-    expect(rows).toEqual([{ ultimo_numero: 1 }]);
+    expect(rows).toEqual([]);
   });
 
-  it('si el informe no se puede emitir, la inspección no queda cerrada y el número no se gasta', async () => {
+  it('si el informe no se puede emitir, la inspección no queda cerrada', async () => {
     const insp = await abrirInspeccion();
     // Un trigger temporal hace fallar el guardado del documento (simula una falla de la base a mitad del cierre).
     await t.db.query(`CREATE OR REPLACE FUNCTION fn_prueba_falla_documento() RETURNS trigger AS $$
@@ -207,10 +210,10 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
     expect(rows).toEqual([{ estado: 'BORRADOR' }]);
     expect((await t.db.query('SELECT 1 FROM correlativos WHERE cliente_id = $1', [esc.clienteId])).rows).toEqual([]);
 
-    // El reintento funciona y el informe toma el número 1.
+    // El reintento funciona: el informe queda en revisión (sin número hasta aprobarlo).
     expect((await cerrar(insp)).status).toBe(201);
     const [doc] = await documentosDe(insp);
-    expect((await http.get(`/documentos/${doc.id}`, supervisor)).body.numeroCorrelativo).toBe(1);
+    expect((await http.get(`/documentos/${doc.id}`, supervisor)).body).toMatchObject({ estado: 'ENVIADO_A_REVISION', numeroCorrelativo: null });
   });
 
   it('los datos del PDF del informe emitido traen la firma del cliente y las fotos sincronizadas', async () => {
@@ -603,14 +606,16 @@ describe('Documento desde la inspección (cierre → informe en la cola de revis
       expect((await http.get(`/documentos/${res.body.id}`, supervisor)).body.inspeccionId).toBe(insp);
     });
 
-    it('409 si la inspección ya tiene documento (p. ej. el emitido al cerrarla), sin gastar número', async () => {
+    it('409 si la inspección ya tiene documento (p. ej. el emitido al cerrarla)', async () => {
       const insp = await abrirInspeccion();
       expect((await cerrar(insp)).status).toBe(201);
 
       const res = await crear({ clienteId: esc.clienteId, inspeccionId: insp });
 
       expect(res.status).toBe(409);
-      expect((await crear({ clienteId: esc.clienteId })).body.numeroCorrelativo).toBe(2);
+      // El informe emitido aún no tiene número: el mensaje no muestra «null».
+      expect(res.body.message).toMatch(/ya tiene el documento sin número$/);
+      expect(await documentosDe(insp)).toHaveLength(1);
     });
 
     it('dos vínculos simultáneos a la misma inspección: uno gana y el otro recibe 409', async () => {

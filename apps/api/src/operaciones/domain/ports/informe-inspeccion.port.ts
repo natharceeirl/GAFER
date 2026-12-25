@@ -14,7 +14,7 @@ export interface InformeInspeccionPort {
     inspeccionId: string,
     actor: ActorCierre | undefined,
     contexto?: unknown,
-  ): Promise<{ id: string; codigo: string }>;
+  ): Promise<{ id: string; codigo: string | null }>;
 }
 
 /** Ejecuta el cierre y la emisión del informe de forma atómica: o se guardan ambos o ninguno. */

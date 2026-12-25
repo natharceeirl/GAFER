@@ -4,7 +4,8 @@ import { ContextoTransaccional, TipoDocumento } from './numerador-correlativo.po
 /** Fila de la cola de revisión / listado. */
 export interface DocumentoResumenLectura {
   id: string;
-  codigo: string;
+  /** `null` hasta que el documento se aprueba (spec §2). */
+  codigo: string | null;
   clienteId: string;
   /** Razón social del cliente. */
   cliente: string;
@@ -13,7 +14,7 @@ export interface DocumentoResumenLectura {
   /** Inspección de campo de la que sale el documento (fotos y firma del PDF), si tiene una. */
   inspeccionId: string | null;
   tipo: TipoDocumento;
-  numeroCorrelativo: number;
+  numeroCorrelativo: number | null;
   estado: EstadoDocumento;
   /** AAAA-MM-DD */
   fecha: string;
@@ -76,7 +77,8 @@ export interface DocumentoDetalleLectura extends DocumentoResumenLectura {
 export interface ObservacionVigenteLectura {
   inspeccionId: string;
   documentoId: string;
-  documentoCodigo: string;
+  /** `null`: el informe observado aún no se aprobó, así que no tiene número. */
+  documentoCodigo: string | null;
   motivo: string;
   actorUsuario: string;
   actorRol: string;

@@ -98,7 +98,7 @@ export class KyselyAlertasRepository implements AlertasRepository {
 
   async documentosEnRevision(): Promise<DocumentoEnRevision[]> {
     // Un documento puede volver a revisión tras ser observado: cuenta desde el último envío.
-    const { rows } = await sql<{ id: string; codigo: string; cliente_id: string; codigo_corto: string; enviado_en: Date }>`
+    const { rows } = await sql<{ id: string; codigo: string | null; cliente_id: string; codigo_corto: string; enviado_en: Date }>`
       SELECT d.id, d.codigo, d.cliente_id, c.codigo_corto,
              COALESCE(
                (SELECT max(t.created_at) FROM documentos_transiciones t
@@ -123,7 +123,7 @@ export class KyselyAlertasRepository implements AlertasRepository {
   async solicitudesCorreccion(): Promise<SolicitudCorreccionInforme[]> {
     const { rows } = await sql<{
       documento_id: string;
-      codigo: string;
+      codigo: string | null;
       cliente_id: string;
       codigo_corto: string;
       solicitado_por: string | null;

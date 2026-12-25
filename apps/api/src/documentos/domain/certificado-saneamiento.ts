@@ -1,4 +1,4 @@
-import { ETIQUETAS_ESTADO_DOCUMENTO, NOMBRES_TIPO_SERVICIO, vigenciaCertificado, type CertificadoSaneamiento, type ProductoCertificado } from '@gafer/contracts';
+import { codigoEnFrase, ETIQUETAS_ESTADO_DOCUMENTO, NOMBRES_TIPO_SERVICIO, vigenciaCertificado, type CertificadoSaneamiento, type ProductoCertificado } from '@gafer/contracts';
 import type { EstadoDocumento } from './documento';
 import type { TipoDocumento } from './ports/numerador-correlativo.port';
 import type { CertificadoEmitidoLectura, ServicioCertificable } from './ports/certificado.port';
@@ -14,7 +14,8 @@ import type { CertificadoEmitidoLectura, ServicioCertificable } from './ports/ce
 /** Lo que las reglas miran del informe de origen. */
 export interface InformeCertificable {
   id: string;
-  codigo: string;
+  /** `null` mientras el informe no se aprueba (el número se asigna al aprobar). */
+  codigo: string | null;
   tipo: TipoDocumento;
   estado: EstadoDocumento;
   inspeccionId: string | null;
@@ -28,15 +29,16 @@ export function motivoNoEmitible(
   origen: ServicioCertificable | null,
   existente: CertificadoEmitidoLectura | null,
 ): string | null {
-  if (informe.tipo !== 'INFORME') return `Solo se emite un certificado sobre un informe: ${informe.codigo} es un ${informe.tipo}`;
-  if (existente) return `El informe ${informe.codigo} ya tiene el certificado ${existente.codigo}`;
-  if (!informe.inspeccionId || !origen) return `El informe ${informe.codigo} no sale de una inspección: no hay servicio que certificar`;
+  const codigo = codigoEnFrase(informe.codigo);
+  if (informe.tipo !== 'INFORME') return `Solo se emite un certificado sobre un informe: ${codigo} es un ${informe.tipo}`;
+  if (existente) return `El informe ${codigo} ya tiene el certificado ${existente.codigo}`;
+  if (!informe.inspeccionId || !origen) return `El informe ${codigo} no sale de una inspección: no hay servicio que certificar`;
   const servicio = NOMBRES_TIPO_SERVICIO[origen.servicio.tipo] ?? origen.servicio.tipo;
-  if (!origen.servicio.requiereCertificado) return `El servicio de ${servicio} del informe ${informe.codigo} no requiere certificado`;
+  if (!origen.servicio.requiereCertificado) return `El servicio de ${servicio} del informe ${codigo} no requiere certificado`;
   if (origen.servicio.vigenciaDias === null || origen.servicio.vigenciaDias <= 0) {
     return `El servicio de ${servicio} requiere certificado pero no tiene configurada la vigencia en días`;
   }
-  if (!ESTADOS_CERTIFICABLES.includes(informe.estado)) return `El informe ${informe.codigo} aún no está aprobado (estado actual: ${ETIQUETAS_ESTADO_DOCUMENTO[informe.estado]})`;
+  if (!ESTADOS_CERTIFICABLES.includes(informe.estado)) return `El informe ${codigo} aún no está aprobado (estado actual: ${ETIQUETAS_ESTADO_DOCUMENTO[informe.estado]})`;
   if (!origen.inspeccion.fechaEjecucion) return `La inspección ${origen.inspeccion.codigo} no tiene fecha de ejecución registrada`;
   return null;
 }
@@ -50,6 +52,8 @@ export function requiereCertificado(informe: InformeCertificable, origen: Servic
 export function armarCertificado(informe: InformeCertificable, origen: ServicioCertificable | null, fechaEmision: string): CertificadoSaneamiento {
   const motivo = motivoNoEmitible(informe, origen, null);
   if (motivo || !origen) throw new Error(motivo ?? 'Certificado no emitible');
+  // Un informe aprobado siempre tiene número (migración 026): sin él, el certificado no tendría a qué remitir.
+  if (!informe.codigo) throw new Error(`El informe ${informe.id} está aprobado pero no tiene número correlativo`);
   const fechaServicio = origen.inspeccion.fechaEjecucion as string;
   const vigenciaDias = origen.servicio.vigenciaDias as number;
   return {

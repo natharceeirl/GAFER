@@ -34,9 +34,12 @@ export class GenerarPdfDocumentoUseCase {
       const documento = await this.repo.buscarPorId(id, contexto);
       if (!documento) throw new NotFoundException(`Documento ${id} no encontrado`);
       if (!documento.debeGenerarPdf()) return null;
+      // Solo se pide el PDF de un documento aprobado, y aprobar le asigna el número (spec §9): sin él no hay PDF.
+      if (!documento.codigo) throw new Error(`Documento ${id}: no tiene número correlativo, no se puede generar su PDF`);
+      const codigo = documento.codigo;
       documento.iniciarGeneracionPdf();
       await this.repo.guardar(documento, contexto);
-      return clavePdfDocumento(id, documento.codigo, documento.getVersionPdf());
+      return clavePdfDocumento(id, codigo, documento.getVersionPdf());
     });
     if (!clave) return;
 

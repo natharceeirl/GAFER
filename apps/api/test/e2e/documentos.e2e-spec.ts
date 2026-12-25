@@ -39,23 +39,44 @@ describe('API de documentos (GAF-47, GAF-49)', () => {
     return http.post(`/documentos/${id}/transicion`, { nuevoEstado, motivo }, await autorizacionDePersonal(t.db, 'SUPERVISOR', 'SUP.UNO'));
   }
 
-  it('crea un documento numerado por cliente y tipo, con código y sede', async () => {
+  /** Lleva el documento a revisión y lo aprueba: aprobar es lo que le asigna el número (spec §2). */
+  async function aprobar(id: string) {
+    await transicionar(id, 'CERRADO');
+    await transicionar(id, 'ENVIADO_A_REVISION');
+    return transicionar(id, 'APROBADO');
+  }
+
+  it('crea un documento con sede, sin número: el número y el código se asignan al aprobarlo, por cliente y tipo', async () => {
     const a = await crear('INFORME', 'SUPERVISOR', { proyectoId });
     const b = await crear('INFORME', 'ADMINISTRADOR');
     const c = await crear('REPORTE');
     expect(a.status).toBe(201);
-    expect(a.body).toMatchObject({ tipo: 'INFORME', numeroCorrelativo: 1, estado: 'BORRADOR' });
-    expect(a.body.codigo).toMatch(/^INFORME-QA\d{3}-001-\d{4}$/);
-    expect(b.body.numeroCorrelativo).toBe(2);
-    expect(c.body.numeroCorrelativo).toBe(1);
+    expect(a.body).toMatchObject({ tipo: 'INFORME', codigo: null, numeroCorrelativo: null, estado: 'BORRADOR' });
+
+    const [ra, rb, rc] = [await aprobar(b.body.id), await aprobar(a.body.id), await aprobar(c.body.id)];
+    expect(ra.body).toMatchObject({ estado: 'APROBADO', numeroCorrelativo: 1, codigo: expect.stringMatching(/^INFORME-QA\d{3}-001-\d{4}$/) });
+    expect(rb.body.numeroCorrelativo).toBe(2);
+    expect(rc.body).toMatchObject({ numeroCorrelativo: 1, codigo: expect.stringMatching(/^REPORTE-QA\d{3}-001-\d{4}$/) });
+    const auditoria = await t.db.query(
+      `SELECT payload_nuevo FROM auditoria_eventos WHERE entidad_id = $1 AND accion = 'TRANSICION' AND payload_nuevo->>'estado' = 'APROBADO'`,
+      [b.body.id],
+    );
+    expect(auditoria.rows[0].payload_nuevo).toEqual({ estado: 'APROBADO', codigo: ra.body.codigo, numeroCorrelativo: 1 });
 
     const detalle = await http.get(`/documentos/${a.body.id}`, autorizacion('SUPERVISOR'));
     expect(detalle.body.proyecto).toMatch(/^PLANTA_/);
   });
 
-  it('peticiones simultáneas por HTTP no repiten ni saltan números', async () => {
+  it('aprobaciones simultáneas por HTTP no repiten ni saltan números', async () => {
     await autorizacionDePersonal(t.db, 'SUPERVISOR', 'SUP.UNO'); // el usuario ya existe: las peticiones no compiten por crearlo
-    const respuestas = await Promise.all(Array.from({ length: 20 }, () => crear('INFORME')));
+    const ids: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      const { id } = (await crear('INFORME')).body;
+      await transicionar(id, 'CERRADO');
+      await transicionar(id, 'ENVIADO_A_REVISION');
+      ids.push(id);
+    }
+    const respuestas = await Promise.all(ids.map((id) => transicionar(id, 'APROBADO')));
     expect(respuestas.every((r) => r.status === 201)).toBe(true);
     expect(respuestas.map((r) => r.body.numeroCorrelativo).sort((x, y) => x - y)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
   });
@@ -78,7 +99,7 @@ describe('API de documentos (GAF-47, GAF-49)', () => {
     const res = await http.post('/documentos', { clienteId: randomUUID(), tipo: 'INFORME' }, autorizacion('SUPERVISOR'));
     expect(res.status).toBe(404);
     const ok = await crear();
-    expect(ok.body.numeroCorrelativo).toBe(1);
+    expect((await aprobar(ok.body.id)).body.numeroCorrelativo).toBe(1);
   });
 
   it('un documento cerrado aparece en la cola de revisión y llega a aprobado con su historial', async () => {

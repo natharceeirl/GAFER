@@ -1,4 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
+import { NumeracionDocumento } from './numeracion-documento';
 import { CrearDocumentoUseCase } from './crear-documento.usecase';
 import { TransicionarDocumentoUseCase } from './transicionar-documento.usecase';
 import { ListarDocumentosUseCase } from './listar-documentos.usecase';
@@ -18,23 +19,19 @@ function montar() {
   return {
     repo,
     crear: new CrearDocumentoUseCase(repo, numerador, clientes, tx),
-    transicionar: new TransicionarDocumentoUseCase(repo, tx),
+    transicionar: new TransicionarDocumentoUseCase(repo, tx, new NumeracionDocumento(numerador, clientes)),
     listar: new ListarDocumentosUseCase(repo),
     obtener: new ObtenerDocumentoUseCase(repo),
   };
 }
 
 describe('CrearDocumentoUseCase', () => {
-  it('numera por cliente y tipo, arma el código y deja la creación en el historial', async () => {
+  it('crea informes y reportes sin número (se asigna al aprobar) y deja la creación en el historial', async () => {
     const { crear, obtener } = montar();
     const a = await crear.ejecutar('cli-1', 'INFORME', ACTOR);
-    const b = await crear.ejecutar('cli-1', 'INFORME', ACTOR);
     const c = await crear.ejecutar('cli-1', 'REPORTE', ACTOR);
-    const d = await crear.ejecutar('cli-2', 'INFORME', ACTOR);
 
-    expect([a.numeroCorrelativo, b.numeroCorrelativo, c.numeroCorrelativo, d.numeroCorrelativo]).toEqual([1, 2, 1, 1]);
-    expect(a.codigo).toMatch(/^INFORME-KAPPA-001-\d{4}$/);
-    expect(d.codigo).toMatch(/^INFORME-SIGMA-001-\d{4}$/);
+    expect([a.numeroCorrelativo, a.codigo, c.numeroCorrelativo, c.codigo]).toEqual([null, null, null, null]);
 
     const detalle = await obtener.ejecutar(a.id);
     expect(detalle.transiciones).toHaveLength(1);
@@ -51,8 +48,9 @@ describe('CrearDocumentoUseCase', () => {
 
   it('rechaza un cliente inexistente sin consumir número', async () => {
     const { crear } = montar();
+    await expect(crear.ejecutar('no-existe', 'CERTIFICADO', ACTOR)).rejects.toThrow(NotFoundException);
     await expect(crear.ejecutar('no-existe', 'INFORME', ACTOR)).rejects.toThrow(NotFoundException);
-    const ok = await crear.ejecutar('cli-1', 'INFORME', ACTOR);
+    const ok = await crear.ejecutar('cli-1', 'CERTIFICADO', ACTOR);
     expect(ok.numeroCorrelativo).toBe(1);
   });
 });

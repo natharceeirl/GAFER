@@ -46,7 +46,7 @@ export class CertificadoRepositoryMemory implements CertificadoRepository {
       if (datos.informeId !== informeId) continue;
       const documento = await this.documentos.buscarPorId(documentoId);
       if (!documento || documento.getEstado() === 'ANULADO') continue;
-      return { documentoId, codigo: documento.codigo, estado: documento.getEstado(), fechaEmision: datos.fechaEmision, vigenteHasta: datos.vigenteHasta };
+      return { documentoId, codigo: documento.numeracion().codigo, estado: documento.getEstado(), fechaEmision: datos.fechaEmision, vigenteHasta: datos.vigenteHasta };
     }
     return null;
   }

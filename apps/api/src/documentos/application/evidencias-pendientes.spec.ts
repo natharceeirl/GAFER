@@ -1,4 +1,5 @@
 import { ConflictException } from '@nestjs/common';
+import { NumeracionDocumento } from './numeracion-documento';
 import { CrearDocumentoUseCase } from './crear-documento.usecase';
 import { EmitirInformeInspeccionUseCase } from './emitir-informe-inspeccion.usecase';
 import { ObtenerDocumentoUseCase } from './obtener-documento.usecase';
@@ -36,7 +37,7 @@ function montar() {
     verificar,
     emitir: new EmitirInformeInspeccionUseCase(repo, crear, inspecciones, tx),
     crear,
-    transicionar: new TransicionarDocumentoUseCase(repo, tx, undefined, inspecciones, verificar),
+    transicionar: new TransicionarDocumentoUseCase(repo, tx, new NumeracionDocumento(new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA', 'cli-2': 'SIGMA' })), undefined, inspecciones, verificar),
     obtener: new ObtenerDocumentoUseCase(repo, verificar),
   };
 }

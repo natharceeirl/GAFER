@@ -104,7 +104,8 @@ export interface TransicionDocumento {
 
 export interface DocumentoProps {
   tipo?: TipoDocumento;
-  codigo?: string;
+  /** `TIPO-CLIENTE-N°-AÑO`; `null` mientras el documento no se aprueba (el número se asigna al aprobar, spec §2). */
+  codigo?: string | null;
   estado?: EstadoDocumento;
   proyectoId?: string | null;
   /** Inspección de la que sale el documento (fotos y firma del PDF). Se fija al crearlo y no cambia. */
@@ -122,8 +123,9 @@ export class Documento {
   private pdf: PdfDocumento;
   private versionPdf: number;
   private versionesPdfPendientes: VersionPdfArchivada[] = [];
+  private numero: number | null;
+  private codigoAsignado: string | null;
   readonly tipo: TipoDocumento;
-  readonly codigo: string;
   readonly proyectoId: string | null;
   readonly inspeccionId: string | null;
   readonly fecha: Date | null;
@@ -132,18 +134,57 @@ export class Documento {
   constructor(
     public readonly id: string,
     public readonly clienteId: string,
-    public readonly numeroCorrelativo: number,
+    numeroCorrelativo: number | null,
     props: DocumentoProps = {},
   ) {
     this.estado = props.estado ?? 'BORRADOR';
     this.tipo = props.tipo ?? 'INFORME';
-    this.codigo = props.codigo ?? '';
+    this.numero = numeroCorrelativo;
+    this.codigoAsignado = props.codigo ?? null;
     this.proyectoId = props.proyectoId ?? null;
     this.inspeccionId = props.inspeccionId ?? null;
     this.fecha = props.fecha ?? null;
     this.creadoPor = props.creadoPor ?? null;
     this.pdf = { estado: null, storageKey: null, generadoAt: null, error: null, intentos: 0, sha256: null, ...props.pdf };
     this.versionPdf = props.versionPdf ?? 1;
+  }
+
+  /**
+   * Correlativo por cliente y tipo (el certificado, global). Spec §2: se asigna al aprobar; antes es `null`. Una vez
+   * asignado no cambia, ni siquiera si el Administrador reabre el documento y se vuelve a aprobar.
+   */
+  get numeroCorrelativo(): number | null {
+    return this.numero;
+  }
+
+  /** Código legible (`INFORME-KAPPA-014-2026`); `null` hasta que el documento tenga número. */
+  get codigo(): string | null {
+    return this.codigoAsignado;
+  }
+
+  tieneNumero(): boolean {
+    return this.numero !== null;
+  }
+
+  /** Número y código de un documento que por regla ya está numerado (aprobado, enviado o certificado). */
+  numeracion(): { numero: number; codigo: string } {
+    const codigo = codigoAsignado(this.codigoAsignado, this.id);
+    return { numero: this.numero as number, codigo };
+  }
+
+  /**
+   * Fija el número correlativo y el código. Ocurre una sola vez en la vida del documento (al aprobarlo, o al emitir un
+   * certificado): reasignarlo dejaría un hueco o un número repetido en la secuencia del cliente.
+   */
+  asignarNumero(numero: number, codigo: string): void {
+    if (this.numero !== null) {
+      throw new Error(`El documento ${this.id} ya tiene el número ${this.codigoAsignado ?? this.numero}: no se puede reasignar`);
+    }
+    if (!Number.isInteger(numero) || numero <= 0) {
+      throw new Error(`El número correlativo debe ser un entero positivo (recibido: ${numero})`);
+    }
+    this.numero = numero;
+    this.codigoAsignado = codigo;
   }
 
   getVersionPdf(): number {
@@ -170,7 +211,7 @@ export class Documento {
     }
     if (this.pdf.estado === 'PENDIENTE' || this.pdf.estado === 'GENERANDO') {
       throw new PdfEnCursoError(
-        `El PDF del documento ${this.codigo || this.id} se está generando: espere a que termine para reabrirlo`,
+        `El PDF del documento ${this.codigo ?? this.id} se está generando: espere a que termine para reabrirlo`,
       );
     }
   }
@@ -222,7 +263,7 @@ export class Documento {
       throw new Error(`Solo se puede generar el PDF de un documento aprobado (estado actual: ${this.estado})`);
     }
     if (this.pdf.estado === 'GENERADO') {
-      throw new Error(`El PDF del documento ${this.codigo || this.id} ya fue emitido y es inmutable: no se puede volver a generar`);
+      throw new Error(`El PDF del documento ${this.codigo ?? this.id} ya fue emitido y es inmutable: no se puede volver a generar`);
     }
     this.pdf = { ...this.pdf, estado: 'PENDIENTE', error: null, intentos: 0 };
   }
@@ -296,6 +337,11 @@ export class Documento {
 
   transicionarA(nuevoEstado: EstadoDocumento, actor: ActorDocumento = ACTOR_SISTEMA, motivo?: string | null): void {
     this.exigirTransicion(nuevoEstado, motivo);
+    // Spec §2/§9: el documento aprobado lleva su número. Quien aprueba lo asigna después de validar la transición
+    // (`exigirTransicion`) y antes de aplicarla, en la misma transacción: un rechazo no consume correlativo.
+    if (nuevoEstado === 'APROBADO' && this.numero === null) {
+      throw new Error(`No se puede aprobar el documento ${this.id} sin número correlativo: asígnelo al aprobar`);
+    }
     const motivoLimpio = motivo?.trim() || null;
     this.transicionesPendientes.push({
       estadoAnterior: this.estado,
@@ -317,6 +363,15 @@ export class Documento {
     this.transicionesPendientes = [];
     return pendientes;
   }
+}
+
+/**
+ * Código de un documento que por regla ya está numerado: aprobado o enviado (spec §2), certificado (se numera al
+ * emitirse) o versión archivada de un PDF (solo se emite al aprobar). Falla si no lo está: sería un dato inconsistente.
+ */
+export function codigoAsignado(codigo: string | null, documentoId: string): string {
+  if (!codigo) throw new Error(`El documento ${documentoId} no tiene número correlativo asignado`);
+  return codigo;
 }
 
 /**

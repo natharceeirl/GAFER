@@ -6,12 +6,14 @@ import { TRANSACCION, TransaccionPort } from '../domain/ports/transaccion.port';
 import { SolicitarPdfDocumentoUseCase } from './solicitar-pdf-documento.usecase';
 import { VerificarEvidenciasUseCase } from './verificar-evidencias.usecase';
 import { mensajeEvidenciasPendientes } from '../domain/ports/evidencias-inspeccion.port';
+import { NumeracionDocumento } from './numeracion-documento';
 
 @Injectable()
 export class TransicionarDocumentoUseCase {
   constructor(
     @Inject(DOCUMENTO_REPOSITORY) private readonly repo: DocumentoRepository,
     @Inject(TRANSACCION) private readonly transaccion: TransaccionPort,
+    private readonly numeracion: NumeracionDocumento,
     @Optional() private readonly solicitarPdf?: SolicitarPdfDocumentoUseCase,
     @Optional() @Inject(INSPECCION_ORIGEN) private readonly inspecciones?: InspeccionOrigenPort,
     @Optional() private readonly verificarEvidencias?: VerificarEvidenciasUseCase,
@@ -72,6 +74,10 @@ export class TransicionarDocumentoUseCase {
       if (nuevoEstado === 'OBSERVADO' && documento.inspeccionId && this.inspecciones) {
         await this.inspecciones.devolverParaCorreccion(documento.inspeccionId, contexto);
       }
+      // Spec §2/§9: el número se asigna al aprobar, en la misma transacción que el cambio de estado (si algo falla, el
+      // número vuelve al contador). Va después de todas las validaciones: un rechazo no consume correlativo. Un documento
+      // reabierto y vuelto a aprobar conserva el número que ya tenía.
+      if (nuevoEstado === 'APROBADO') await this.numeracion.asignarSiFalta(documento, contexto);
       documento.transicionarA(nuevoEstado, actor, motivo);
       await this.repo.guardar(documento, contexto);
       return documento;

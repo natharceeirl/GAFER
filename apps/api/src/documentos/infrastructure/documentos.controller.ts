@@ -204,10 +204,11 @@ export class DocumentosController {
   @Post()
   @Roles('ADMINISTRADOR', 'SUPERVISOR')
   @ApiOperation({
-    summary: 'Crear documento y asignar su número correlativo',
+    summary: 'Crear documento (el número correlativo se asigna al aprobarlo)',
     description:
-      'Informes y reportes se numeran por cliente y tipo; el contador nunca se reinicia por año. ' +
-      'El número lo asigna la base de datos de forma atómica. Con `inspeccionId` el documento queda vinculado a esa ' +
+      'Spec §2: informes y reportes se numeran por cliente y tipo al APROBARLOS; mientras tanto `codigo` y ' +
+      '`numeroCorrelativo` son `null`. El contador nunca se reinicia por año y lo asigna la base de datos de forma ' +
+      'atómica. Con `inspeccionId` el documento queda vinculado a esa ' +
       'inspección cerrada (su PDF lleva las fotos y la firma del cliente); el cierre de una inspección ya emite su informe, ' +
       'así que esto sirve para inspecciones cerradas que aún no tienen documento.',
   })
@@ -256,7 +257,9 @@ export class DocumentosController {
       'Una transición no permitida responde 400. Cada cambio queda en el historial. Observar (Administrador o Supervisor) exige ' +
       '`motivo` (mínimo 10 caracteres; si falta responde 400 nombrando el campo) y, si el documento sale de una inspección, ' +
       'la devuelve al técnico (inspección OBSERVADO) en la misma transacción; al volver a cerrarla, el mismo documento regresa a ' +
-      'ENVIADO_A_REVISION. APROBADO → ENVIADO marca el documento como enviado al cliente. ' +
+      'ENVIADO_A_REVISION. Aprobar asigna el número correlativo del cliente y tipo (spec §2) en la misma transacción; ' +
+      'un documento reabierto y vuelto a aprobar conserva su número, y una aprobación rechazada no consume número. ' +
+      'APROBADO → ENVIADO marca el documento como enviado al cliente. ' +
       'Un REPORTE o CERTIFICADO en OBSERVADO puede pasar a ANULADO con motivo; queda en el historial y en el listado. ' +
       'GAF-39: no se aprueba un documento cuya inspección tiene fotos o firmas pendientes de llegar al servidor (409): ' +
       'el PDF aprobado es inmutable y no debe salir sin ellas.',
@@ -287,10 +290,14 @@ export class DocumentosController {
       entidad: 'documento',
       entidadId: documento.id,
       payloadAnterior: { estado: estadoAnterior },
-      payloadNuevo: { estado: documento.getEstado() },
+      // Spec §2: la aprobación asigna el número correlativo; la auditoría deja constancia de cuál fue.
+      payloadNuevo:
+        dto.nuevoEstado === 'APROBADO'
+          ? { estado: documento.getEstado(), codigo: documento.codigo, numeroCorrelativo: documento.numeroCorrelativo }
+          : { estado: documento.getEstado() },
       detalles: dto.motivo ? { motivo: dto.motivo } : {},
     });
-    return { id: documento.id, estado: documento.getEstado() };
+    return { id: documento.id, estado: documento.getEstado(), codigo: documento.codigo, numeroCorrelativo: documento.numeroCorrelativo };
   }
 
   @Post(':id/reabrir')

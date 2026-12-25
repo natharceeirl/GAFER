@@ -88,13 +88,13 @@ describe('DocumentosController', () => {
 
   describe('transicionar (POST /documentos/:id/transicion)', () => {
     it('transiciona con el actor y el motivo, y lo audita con el estado anterior y el nuevo (GAF-75)', async () => {
-      const doc = new Documento('doc-1', CLIENTE, 101);
+      const doc = new Documento('doc-1', CLIENTE, null);
       doc.transicionarA('CERRADO');
       mockTransicionar.ejecutarConAnterior.mockResolvedValue({ documento: doc, estadoAnterior: 'BORRADOR' });
 
       const res = await controller.transicionar('doc-1', { nuevoEstado: 'CERRADO', motivo: 'Listo' }, USUARIO);
 
-      expect(res).toEqual({ id: 'doc-1', estado: 'CERRADO' });
+      expect(res).toEqual({ id: 'doc-1', estado: 'CERRADO', codigo: null, numeroCorrelativo: null });
       expect(mockTransicionar.ejecutarConAnterior).toHaveBeenCalledWith('doc-1', 'CERRADO', ACTOR, 'Listo');
       expect(auditoria.registrarEvento).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -102,6 +102,24 @@ describe('DocumentosController', () => {
           accion: 'TRANSICION',
           payloadAnterior: { estado: 'BORRADOR' },
           payloadNuevo: { estado: 'CERRADO' },
+        }),
+      );
+    });
+
+    it('al aprobar responde y audita el número correlativo asignado (spec §2)', async () => {
+      const doc = new Documento('doc-1', CLIENTE, null, { estado: 'ENVIADO_A_REVISION' });
+      doc.asignarNumero(14, 'INFORME-KAL-014-2026');
+      doc.transicionarA('APROBADO');
+      mockTransicionar.ejecutarConAnterior.mockResolvedValue({ documento: doc, estadoAnterior: 'ENVIADO_A_REVISION' });
+
+      const res = await controller.transicionar('doc-1', { nuevoEstado: 'APROBADO' }, USUARIO);
+
+      expect(res).toEqual({ id: 'doc-1', estado: 'APROBADO', codigo: 'INFORME-KAL-014-2026', numeroCorrelativo: 14 });
+      expect(auditoria.registrarEvento).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accion: 'TRANSICION',
+          payloadAnterior: { estado: 'ENVIADO_A_REVISION' },
+          payloadNuevo: { estado: 'APROBADO', codigo: 'INFORME-KAL-014-2026', numeroCorrelativo: 14 },
         }),
       );
     });

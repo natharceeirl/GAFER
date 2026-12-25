@@ -23,6 +23,22 @@ export const ETIQUETAS_ESTADO_DOCUMENTO: Record<EstadoDocumento, string> = {
   ANULADO: 'Anulado',
 };
 
+/**
+ * Spec §2: el número correlativo (y con él el código `TIPO-CLIENTE-N°-AÑO`) se asigna al aprobar el documento. Antes el
+ * API devuelve `codigo: null`; este es el texto que se muestra en su lugar.
+ */
+export const TEXTO_SIN_NUMERO_DOCUMENTO = 'Sin número (se asigna al aprobar)';
+
+/** Código para mostrar solo (celda, encabezado, etiqueta): el código o el aviso de que aún no tiene número. */
+export function codigoDocumentoVisible(codigo: string | null | undefined): string {
+  return codigo || TEXTO_SIN_NUMERO_DOCUMENTO;
+}
+
+/** Código dentro de una frase («el informe INFORME-KAPPA-014-2026» / «el informe sin número»). */
+export function codigoEnFrase(codigo: string | null | undefined): string {
+  return codigo || 'sin número';
+}
+
 /** Largo mínimo (sin espacios al inicio ni al final) del motivo con que se observa un documento (GAF-48). */
 export const MOTIVO_OBSERVACION_MINIMO = 10;
 export const MOTIVO_TRANSICION_MAXIMO = 500;
@@ -96,7 +112,8 @@ export const DocumentoSchema = z.object({
   id: z.string().uuid(),
   clienteId: z.string().uuid(),
   tipo: TipoDocumentoSchema,
-  numeroCorrelativo: z.number().int().positive(),
+  /** `null` hasta que el documento se aprueba (spec §2). */
+  numeroCorrelativo: z.number().int().positive().nullable(),
   estado: EstadoDocumentoSchema,
 });
 export type Documento = z.infer<typeof DocumentoSchema>;
@@ -104,7 +121,8 @@ export type Documento = z.infer<typeof DocumentoSchema>;
 /** Fila de la bandeja de aprobación: nombres legibles en lugar de ids. */
 export const DocumentoResumenSchema = z.object({
   id: z.string().min(1),
-  codigo: z.string().min(1),
+  /** `null` hasta que el documento se aprueba: el número se asigna al aprobar (spec §2). */
+  codigo: z.string().min(1).nullable(),
   cliente: z.string().min(1),
   proyecto: z.string().min(1),
   tipo: TipoDocumentoSchema,

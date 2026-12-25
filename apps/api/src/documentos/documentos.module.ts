@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { DocumentosController } from './infrastructure/documentos.controller';
 import { CrearDocumentoUseCase } from './application/crear-documento.usecase';
+import { NumeracionDocumento } from './application/numeracion-documento';
 import { TransicionarDocumentoUseCase } from './application/transicionar-documento.usecase';
 import { ListarDocumentosUseCase } from './application/listar-documentos.usecase';
 import { ObtenerDocumentoUseCase } from './application/obtener-documento.usecase';
@@ -47,6 +48,8 @@ import { DATOS_CONTENIDO_INFORME } from './domain/ports/contenido-informe.port';
   controllers: [DocumentosController, ReportesRoedoresController, CertificadosController, ContenidoInformeController],
   providers: [
     CrearDocumentoUseCase,
+    // Spec §2: asigna el número correlativo al aprobar (en la transacción de la aprobación).
+    NumeracionDocumento,
     TransicionarDocumentoUseCase,
     ListarDocumentosUseCase,
     ObtenerDocumentoUseCase,

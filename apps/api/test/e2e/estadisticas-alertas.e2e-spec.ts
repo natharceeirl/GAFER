@@ -91,13 +91,14 @@ describe('GAF-74: alertas del panel de control (PostgreSQL E2E)', () => {
   });
 
   describe('documentos pendientes de revisión', () => {
-    async function documentoEnRevision(esc: Escenario, horasAtras: number): Promise<{ id: string; codigo: string }> {
+    /** `numerado: false` = como hoy (spec §2: sin número hasta aprobar); `true` = documento histórico numerado al crearse. */
+    async function documentoEnRevision(esc: Escenario, horasAtras: number, numerado = true): Promise<{ id: string; codigo: string | null }> {
       correlativo += 1;
-      const codigo = `INF-GAF74-${correlativo}`;
+      const codigo = numerado ? `INF-GAF74-${correlativo}` : null;
       const res = await t.db.query(
         `INSERT INTO documentos (cliente_id, proyecto_id, tipo, codigo, numero_correlativo, estado)
          VALUES ($1, $2, 'INFORME', $3, $4, 'ENVIADO_A_REVISION') RETURNING id`,
-        [esc.clienteId, esc.proyectoId, codigo, correlativo],
+        [esc.clienteId, esc.proyectoId, codigo, numerado ? correlativo : null],
       );
       const id = res.rows[0].id as string;
       await t.db.query(
@@ -110,7 +111,7 @@ describe('GAF-74: alertas del panel de control (PostgreSQL E2E)', () => {
 
     it('aparece pasadas las 48 horas desde el último envío y desaparece al revisarlo o reenviarlo', async () => {
       const esc = await crearEscenario(http);
-      const viejo = await documentoEnRevision(esc, 50);
+      const viejo = await documentoEnRevision(esc, 50, false);
       const reciente = await documentoEnRevision(esc, 47);
       const reenviado = await documentoEnRevision(esc, 72);
 
@@ -120,7 +121,7 @@ describe('GAF-74: alertas del panel de control (PostgreSQL E2E)', () => {
         { tipo: 'DOCUMENTO', documentoId: viejo.id, codigo: viejo.codigo, clienteId: esc.clienteId, codigoCorto: expect.stringMatching(/^QA/) },
       ]);
       expect(iniciales[1]).toMatchObject({ severidad: 'MEDIA', fecha: fechaHoyLima(new Date(Date.now() - 50 * 3_600_000)) });
-      expect(iniciales[1].mensaje).toMatch(/espera revisión hace 50 h$/);
+      expect(iniciales[1].mensaje).toMatch(/: el documento sin número espera revisión hace 50 h$/);
       expect(iniciales.map((a) => a.id)).not.toContain(`DOCUMENTO_PENDIENTE:${reciente.id}`);
 
       // Observado y enviado de nuevo hace una hora: el plazo vuelve a empezar.
@@ -130,8 +131,11 @@ describe('GAF-74: alertas del panel de control (PostgreSQL E2E)', () => {
                 ($1, 'OBSERVADO', 'ENVIADO_A_REVISION', now() - interval '1 hour')`,
         [reenviado.id],
       );
-      // Aprobado: ya no está pendiente.
-      await t.db.query(`UPDATE documentos SET estado = 'APROBADO' WHERE id = $1`, [viejo.id]);
+      // Aprobado (y numerado al aprobarse, como exige la base): ya no está pendiente.
+      await t.db.query(
+        `UPDATE documentos SET estado = 'APROBADO', codigo = 'INF-GAF74-APROBADO', numero_correlativo = 999 WHERE id = $1`,
+        [viejo.id],
+      );
 
       expect(await alertas('DOCUMENTO_PENDIENTE')).toEqual([]);
     });
@@ -166,7 +170,9 @@ describe('GAF-74: alertas del panel de control (PostgreSQL E2E)', () => {
       entidad: { tipo: 'DOCUMENTO', documentoId: informe.id, codigo: informe.codigo, clienteId: esc.clienteId },
       fecha,
     });
-    expect(pendientes[0].mensaje).toContain(`Prueba TECNICO_OPERADOR pide corregir ${informe.codigo}: ${motivo}`);
+    // El informe en revisión aún no tiene número (spec §2): el mensaje no muestra «null».
+    expect(informe.codigo).toBeNull();
+    expect(pendientes[0].mensaje).toContain(`Prueba TECNICO_OPERADOR pide corregir el informe sin número: ${motivo}`);
     expect(await alertas(categoria, admin)).toEqual(pendientes);
 
     const observacion = await http.post(`/documentos/${informe.id}/transicion`, {

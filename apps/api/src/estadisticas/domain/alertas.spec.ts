@@ -111,6 +111,12 @@ describe('alertasDeDocumentos (GAF-74)', () => {
     });
   });
 
+  it('un documento en revisión aún no tiene número: lo dice en lugar de mostrar «null» (spec §2)', () => {
+    const [alerta] = alertasDeDocumentos([{ ...documento('2026-12-01T13:00:00Z'), codigo: null }], AHORA);
+    expect(alerta.entidad).toMatchObject({ tipo: 'DOCUMENTO', codigo: null });
+    expect(alerta.mensaje).toBe('QA001: el documento sin número espera revisión hace 50 h');
+  });
+
   it('la fecha es la del envío en Lima, no en UTC', () => {
     const [alerta] = alertasDeDocumentos([documento('2026-11-30T02:00:00Z')], AHORA);
     expect(alerta.fecha).toBe('2026-11-29');
@@ -139,6 +145,11 @@ describe('alertasDeCorrecciones', () => {
       mensaje: 'QA001: Inés López pide corregir INF-QA001-001-2026: Falta una observación.',
       fecha: '2026-12-02',
     }]);
+  });
+
+  it('si el informe aún no tiene número (no se ha aprobado) lo dice en lugar de mostrar «null»', () => {
+    const [alerta] = alertasDeCorrecciones([solicitud({ codigo: null })]);
+    expect(alerta.mensaje).toBe('QA001: Inés López pide corregir el informe sin número: Falta una observación.');
   });
 
   it('oculta una solicitud si el informe se devolvió después', () => {

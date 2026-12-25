@@ -19,11 +19,18 @@ export class ReporteRoedoresCreadoResponseDto {
   @ApiProperty({ example: 'd1111111-1111-4111-8111-111111111111' })
   id!: string;
 
-  @ApiProperty({ example: 'REPORTE-KAPPA-003-2026', description: 'REPORTE-CLIENTE-N°-AÑO; numeración propia de los reportes del cliente' })
-  codigo!: string;
+  @ApiProperty({
+    example: null,
+    nullable: true,
+    type: String,
+    description:
+      'REPORTE-CLIENTE-N°-AÑO; numeración propia de los reportes del cliente. El reporte nace en revisión: `null` hasta que ' +
+      'se aprueba, que es cuando se le asigna el número (spec §2).',
+  })
+  codigo!: string | null;
 
-  @ApiProperty({ example: 3 })
-  numeroCorrelativo!: number;
+  @ApiProperty({ example: null, nullable: true, type: Number, description: '`null` hasta que el reporte se aprueba' })
+  numeroCorrelativo!: number | null;
 
   @ApiProperty({ enum: EstadoDocumentoSchema.options, example: 'ENVIADO_A_REVISION' })
   estado!: string;

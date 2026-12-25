@@ -8,6 +8,8 @@ import { ReporteRoedoresRepositoryMemory } from '../infrastructure/reporte-roedo
 import { TransaccionMemory } from '../infrastructure/transaccion.memory';
 import { CrearDocumentoUseCase } from './crear-documento.usecase';
 import { CrearReporteRoedoresUseCase } from './crear-reporte-roedores.usecase';
+import { NumeracionDocumento } from './numeracion-documento';
+import { TransicionarDocumentoUseCase } from './transicionar-documento.usecase';
 import { ObtenerDocumentoUseCase } from './obtener-documento.usecase';
 
 const ACTOR = { id: '11111111-1111-4111-8111-111111111111', usuario: 'SUP.UNO', rol: 'SUPERVISOR' };
@@ -60,7 +62,8 @@ describe('CrearReporteRoedoresUseCase (GAF-63)', () => {
 
     expect(origen.llamadas).toEqual([['proy-1', 'v4']]);
     expect(documento.tipo).toBe('REPORTE');
-    expect(documento.codigo).toMatch(/^REPORTE-KAPPA-001-\d{4}$/);
+    // Spec §2: el reporte queda en revisión sin número; lo recibe al aprobarse.
+    expect([documento.codigo, documento.numeroCorrelativo]).toEqual([null, null]);
     expect(documento.proyectoId).toBe('proy-1');
     expect(documento.inspeccionId).toBeNull();
     expect(documento.getEstado()).toBe('ENVIADO_A_REVISION');
@@ -80,11 +83,18 @@ describe('CrearReporteRoedoresUseCase (GAF-63)', () => {
     expect((await reportes.buscar(documento.id))?.presentacion).toEqual({ marcador: 'TIPO_Y_ESTADO', aura: false });
   });
 
-  it('cada reporte del mismo cliente toma el siguiente número de su serie REPORTE', async () => {
-    const { uc } = montar(new OrigenFalso(async () => ({ clienteId: 'cli-1', reporte: reporte() })));
+  it('al aprobarlo, el reporte toma el siguiente número de su serie REPORTE (spec §2)', async () => {
+    const { uc, repo } = montar(new OrigenFalso(async () => ({ clienteId: 'cli-1', reporte: reporte() })));
+    const numeracion = new NumeracionDocumento(new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA' }));
+    const transicionar = new TransicionarDocumentoUseCase(repo, new TransaccionMemory(), numeracion);
     const a = await uc.ejecutar('proy-1', undefined, ACTOR);
     const b = await uc.ejecutar('proy-1', undefined, ACTOR);
-    expect([a.documento.numeroCorrelativo, b.documento.numeroCorrelativo]).toEqual([1, 2]);
+
+    const aprobadoB = await transicionar.ejecutar(b.documento.id, 'APROBADO', ACTOR);
+    const aprobadoA = await transicionar.ejecutar(a.documento.id, 'APROBADO', ACTOR);
+
+    expect([aprobadoB.numeroCorrelativo, aprobadoA.numeroCorrelativo]).toEqual([1, 2]);
+    expect(aprobadoB.codigo).toMatch(/^REPORTE-KAPPA-001-\d{4}$/);
   });
 
   it('los datos congelados no cambian aunque el mapa cambie después', async () => {
