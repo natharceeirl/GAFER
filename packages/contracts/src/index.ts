@@ -37,3 +37,4 @@ export * from './reporte-roedores';
 export * from './alertas';
 export * from './certificado';
 export * from './contenido-informe';
+export * from './edicion-contenido-informe';
