@@ -289,6 +289,12 @@ El reporte toma la última visita registrada de la sede y queda **En revisión**
 
 Si la sede todavía no tiene visitas con estaciones registradas, el sistema muestra un mensaje y no crea el reporte.
 
+El PDF del reporte tiene estas secciones: datos de la inspección, Mapa Murino Dinámico (cada plano en su propia hoja, en A4 horizontal o en A3 si el plano tiene más de 50 estaciones), insumos utilizados, personal, historial de consumos (tabla de colores por visita), tabla resumen por estación, estadísticas para el cliente, observaciones y recomendaciones, hasta 12 fotografías y el cierre con la firma del técnico y del Director Técnico.
+
+- El mapa y las estadísticas se calculan al generar el reporte y quedan fijos: lo que se revisa es lo que se emite al aprobar.
+- Los técnicos, la hora, las condiciones, las observaciones, las fotos y la firma del técnico salen de la inspección de esa visita, con las correcciones hechas en su informe.
+- **Acciones correctivas pendientes del cliente:** son las recomendaciones de la visita que ya se habían dado en visitas anteriores del mismo servicio. Se listan con la fecha en que se dieron por primera vez.
+
 ---
 
 ## 7. Panel de control
