@@ -107,13 +107,19 @@ export function insumosSinAnexosCongelados(snapshot: Registro): string[] {
     .filter((id): id is string => typeof id === 'string');
 }
 
+/** Anexos de un insumo consumido y el id del insumo (`null` en registros antiguos sin id). */
+export interface AnexoConInsumo {
+  insumoId: string | null;
+  anexo: AnexoInsumoPdf;
+}
+
 /**
  * Anexos de los insumos consumidos en la inspección (decisión C14): cada insumo una sola vez, en el orden del primer
  * consumo, con las claves congeladas al cierre. Un snapshot anterior a GAF-50 toma las claves del catálogo actual.
  */
-export function anexosDesdeSnapshot(snapshot: Registro, clavesCatalogo?: ReadonlyMap<string, ClavesAnexo>): AnexoInsumoPdf[] {
+export function anexosConInsumoDesdeSnapshot(snapshot: Registro, clavesCatalogo?: ReadonlyMap<string, ClavesAnexo>): AnexoConInsumo[] {
   const vistos = new Set<string>();
-  const anexos: AnexoInsumoPdf[] = [];
+  const anexos: AnexoConInsumo[] = [];
   for (const insumo of lista(snapshot.insumos)) {
     const id = typeof insumo.insumoId === 'string' ? insumo.insumoId : null;
     if (id) {
@@ -127,9 +133,14 @@ export function anexosDesdeSnapshot(snapshot: Registro, clavesCatalogo?: Readonl
         campo in insumo ? texto(insumo[campo]) : (catalogo?.[tipo] ?? null),
       ]),
     ) as ClavesAnexo;
-    anexos.push({ producto: texto(insumo.nombreHistorico) ?? '', registroDigesa: texto(insumo.registroDigesa) ?? '', claves });
+    anexos.push({ insumoId: id, anexo: { producto: texto(insumo.nombreHistorico) ?? '', registroDigesa: texto(insumo.registroDigesa) ?? '', claves } });
   }
   return anexos;
+}
+
+/** Los anexos de `anexosConInsumoDesdeSnapshot`, sin el id del insumo. */
+export function anexosDesdeSnapshot(snapshot: Registro, clavesCatalogo?: ReadonlyMap<string, ClavesAnexo>): AnexoInsumoPdf[] {
+  return anexosConInsumoDesdeSnapshot(snapshot, clavesCatalogo).map(({ anexo }) => anexo);
 }
 
 /** Equipos usados en la inspección, con el nombre y código congelados al cierre. */

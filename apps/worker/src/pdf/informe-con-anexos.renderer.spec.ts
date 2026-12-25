@@ -126,6 +126,29 @@ describe('InformeConAnexosRenderer: anexos de los insumos consumidos al final de
     expect(textos.join('\n')).not.toContain('ANEXO DE OTRO INSUMO');
   });
 
+  it('Spec §9: los anexos que se quitaron en la revisión no se leen ni se adjuntan; el índice los marca como no incluidos', async () => {
+    const lector = new LectorMemoria({
+      'a/ficha.pdf': await pdfDePrueba('ANEXO A FICHA 1'),
+      'a/msds.pdf': await pdfDePrueba('ANEXO A MSDS 1'),
+      'a/resolucion.pdf': await pdfDePrueba('ANEXO A RESOLUCION 1'),
+    });
+    const d = datos({
+      conInspeccion: true,
+      insumos: [{
+        ...insumo('Producto A', { FICHA_TECNICA: 'a/ficha.pdf', HOJA_MSDS: 'a/msds.pdf', RESOLUCION: 'a/resolucion.pdf' }),
+        excluidos: ['FICHA_TECNICA', 'RESOLUCION'],
+      }],
+    });
+    const base = await paginasDelInforme(d);
+
+    const textos = await paginas(await new InformeConAnexosRenderer(informe, lector).renderizar(d));
+
+    expect(lector.pedidos.map((p) => p.clave)).toEqual(['a/msds.pdf']);
+    expect(textos.slice(base + 1).map((t) => t.trim())).toEqual(['ANEXO A MSDS 1']);
+    expect(textos[base]).toMatch(/Producto A[\s\S]*No incluido[\s\S]*Adjunto \(1 pág\.\)[\s\S]*No incluido/);
+    expect(textos[base].replace(/\s+/g, ' ')).toContain('no incluido = el Administrador o el Supervisor no lo eligió para este informe');
+  });
+
   it('un archivo inexistente o ilegible se lista como no disponible, se registra en el log y el informe igual se genera', async () => {
     const lector = new LectorMemoria({
       'a/msds.pdf': Buffer.from('esto no es un PDF'),

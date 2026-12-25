@@ -240,7 +240,16 @@ export class CertificadoEmitidoResumenResponseDto {
   @ApiProperty({ example: '2026-11-22' })
   fechaEmision!: string;
 
-  @ApiProperty({ example: '2027-02-18', description: 'Fecha del servicio + vigencia del servicio contratado' })
+  @ApiProperty({ example: '2027-02-18', description: 'Fecha de vencimiento ingresada al emitir (antes de 029: fecha del servicio + vigencia)' })
+  vigenteHasta!: string;
+}
+
+/** Fechas sugeridas para emitir el certificado (Spec §4, §7.3). */
+export class SugerenciaFechasCertificadoResponseDto {
+  @ApiProperty({ example: '2026-11-22', description: 'Hoy (hora de Lima)' })
+  fechaEmision!: string;
+
+  @ApiProperty({ example: '2027-02-20', description: 'Hoy + vigencia en días del servicio contratado' })
   vigenteHasta!: string;
 }
 
@@ -257,6 +266,9 @@ export class CertificadoDeInformeResponseDto {
 
   @ApiProperty({ nullable: true, type: CertificadoEmitidoResumenResponseDto, description: 'El certificado emitido para este informe, si existe' })
   emitido!: CertificadoEmitidoResumenResponseDto | null;
+
+  @ApiPropertyOptional({ nullable: true, type: SugerenciaFechasCertificadoResponseDto, description: 'Fechas sugeridas para emitir; nulo si no es emitible' })
+  sugerencia?: SugerenciaFechasCertificadoResponseDto | null;
 }
 
 export class DocumentoDetalleResponseDto extends DocumentoResumenResponseDto {

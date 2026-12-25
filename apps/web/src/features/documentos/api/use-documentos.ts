@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { estadisticasKeys } from '../../estadisticas/api/use-estadisticas';
-import type { CorreccionContenidoInforme, CrearReporteRoedores, EstadoDocumento } from '@gafer/contracts';
+import type { CorreccionContenidoInforme, CrearReporteRoedores, EmitirCertificado, EstadoDocumento, SeleccionPdfInforme } from '@gafer/contracts';
 import {
   corregirContenido,
   crearReporteRoedores,
@@ -11,6 +11,8 @@ import {
   listarDocumentos,
   obtenerContenidoInforme,
   obtenerEdicionContenido,
+  obtenerSeleccionPdf,
+  guardarSeleccionPdf,
   obtenerDocumento,
   reabrirDocumento,
   solicitarPdf,
@@ -24,6 +26,7 @@ export const documentosKeys = {
   detalle: (id: string) => ['documentos', 'detalle', id] as const,
   contenido: (id: string) => [...documentosKeys.detalle(id), 'contenido'] as const,
   edicion: (id: string) => [...documentosKeys.detalle(id), 'edicion'] as const,
+  seleccionPdf: (id: string) => [...documentosKeys.detalle(id), 'seleccion-pdf'] as const,
 };
 
 /** Documentos del API, del más reciente al más antiguo. */
@@ -77,6 +80,28 @@ export function useCorregirContenido(id: string) {
     onSuccess: (edicion) => {
       queryClient.setQueryData(documentosKeys.edicion(id), edicion);
       return queryClient.invalidateQueries({ queryKey: documentosKeys.contenido(id) });
+    },
+  });
+}
+
+/** Anexos y fotografías del PDF del informe; `habilitada` evita pedirlo sin permiso. */
+export function useSeleccionPdf(id: string, habilitada = true) {
+  return useQuery({
+    queryKey: documentosKeys.seleccionPdf(id),
+    queryFn: () => obtenerSeleccionPdf(id),
+    enabled: habilitada,
+    retry: false,
+    gcTime: 0,
+  });
+}
+
+/** Guarda la selección: la respuesta ya trae la selección vigente y el historial. */
+export function useGuardarSeleccionPdf(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (seleccion: SeleccionPdfInforme) => guardarSeleccionPdf(id, seleccion),
+    onSuccess: (edicion) => {
+      queryClient.setQueryData(documentosKeys.seleccionPdf(id), edicion);
     },
   });
 }
@@ -161,7 +186,7 @@ export function useCrearReporteRoedores() {
 export function useEmitirCertificado() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (informeId: string) => emitirCertificado(informeId),
+    mutationFn: ({ informeId, fechas }: { informeId: string; fechas: EmitirCertificado }) => emitirCertificado(informeId, fechas),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: documentosKeys.todos }),
   });
 }

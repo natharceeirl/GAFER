@@ -159,6 +159,7 @@ export const DocumentoDetalleSchema = DocumentoResumenSchema.extend({
   firmaCliente: z.string(),
   /** Sincronización en dos fases (C15): las fotos llegan después que los datos. */
   fotosRecibidas: z.number().int().nonnegative().optional(),
+  /** @deprecated Índices de un borrador anterior: la selección vigente es `SeleccionPdfInformeSchema` (ids de evidencias). */
   fotosSeleccionadas: z.array(z.number().int().nonnegative()).optional(),
   comentarioObservacion: z.string().optional(),
   /** Al aprobar (C7, C13, C14). */

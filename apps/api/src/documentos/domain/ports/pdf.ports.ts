@@ -1,5 +1,5 @@
-import type { CertificadoSaneamiento, ReporteRoedores } from '@gafer/contracts';
 import type { AccionCorrectivaPendiente } from '../reporte-roedores-programa';
+import { TIPOS_ANEXO_INSUMO, type CertificadoSaneamiento, type ReporteRoedores, type TipoAnexoInsumo } from '@gafer/contracts';
 
 /**
  * Puertos de la generación asíncrona del PDF (GAF-54 / PoC GAF-41).
@@ -212,8 +212,7 @@ export interface FotoPdf {
 }
 
 /** Documentos de la biblioteca de anexos de un insumo, en el orden en que se adjuntan al PDF (GAF-50). */
-export const TIPOS_ANEXO_INSUMO = ['FICHA_TECNICA', 'HOJA_MSDS', 'RESOLUCION'] as const;
-export type TipoAnexoInsumo = (typeof TIPOS_ANEXO_INSUMO)[number];
+export { TIPOS_ANEXO_INSUMO, type TipoAnexoInsumo };
 
 /** Un insumo consumido en el servicio y las claves de sus anexos en el almacenamiento. */
 export interface AnexoInsumoPdf {
@@ -221,6 +220,11 @@ export interface AnexoInsumoPdf {
   registroDigesa: string;
   /** Clave del PDF por tipo; `null` = el insumo no tiene ese archivo registrado. */
   claves: Record<TipoAnexoInsumo, string | null>;
+  /**
+   * Spec §9: anexos disponibles que el Administrador o el Supervisor quitó del PDF de este informe. El índice los marca
+   * como no incluidos y no se adjuntan. Ausente = se adjuntan todos los disponibles.
+   */
+  excluidos?: TipoAnexoInsumo[];
 }
 
 /**
@@ -276,10 +280,17 @@ export interface DatosInformePdf {
   /** Firmas del técnico encargado y del supervisor de campo capturadas en la app. Ausente o `null` = no constan. */
   firmasInternas?: { tecnico: FirmaInternaPdf | null; supervisor: FirmaInternaPdf | null };
   /**
-   * Hasta 20 fotos (sección 7): las sincronizadas desde la app para la inspección del documento, en orden de captura.
-   * Vacío si el documento no está vinculado a una inspección o no hay fotos utilizables.
+   * Hasta 20 fotos (panel fotográfico, 4 por hoja): las elegidas en la revisión, en su orden, o, si no se eligieron,
+   * las primeras por orden de captura. Vacío si el documento no está vinculado a una inspección o no hay fotos utilizables.
    */
   fotos: FotoPdf[];
+  /**
+   * Spec §6.1: de dónde salen las fotos del panel, para que el PDF lo diga sin inventar. `SELECCION`: elegidas por el
+   * Administrador o el Supervisor antes de aprobar; `CAPTURA`: las primeras por orden de captura. Ausente = `CAPTURA`.
+   */
+  origenFotos?: 'SELECCION' | 'CAPTURA';
+  /** Fotos registradas en la inspección (todas, elegidas o no). Ausente = no consta. */
+  fotosRegistradas?: number;
   /**
    * GAF-39: fotos que la sincronización registró pero cuyo archivo aún no llegó al almacenamiento. La aprobación se
    * bloquea mientras haya alguna, así que en un PDF aprobado es 0; si aun así llega uno (PDF regenerado de un documento

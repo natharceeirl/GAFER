@@ -1,4 +1,4 @@
-import { codigoEnFrase, ETIQUETAS_ESTADO_DOCUMENTO, NOMBRES_TIPO_SERVICIO, vigenciaCertificado, type CertificadoSaneamiento, type ProductoCertificado } from '@gafer/contracts';
+import { codigoEnFrase, ETIQUETAS_ESTADO_DOCUMENTO, NOMBRES_TIPO_SERVICIO, type CertificadoSaneamiento, type EmitirCertificado, type ProductoCertificado } from '@gafer/contracts';
 import type { EstadoDocumento } from './documento';
 import type { TipoDocumento } from './ports/numerador-correlativo.port';
 import type { CertificadoEmitidoLectura, ServicioCertificable } from './ports/certificado.port';
@@ -48,16 +48,28 @@ export function requiereCertificado(informe: InformeCertificable, origen: Servic
   return informe.tipo === 'INFORME' && origen?.servicio.requiereCertificado === true;
 }
 
-/** Datos que se congelan al emitir. Lanza si el certificado no se puede emitir. */
-export function armarCertificado(informe: InformeCertificable, origen: ServicioCertificable | null, fechaEmision: string): CertificadoSaneamiento {
+/** Las fechas ingresadas no sirven (400): el vencimiento no es posterior a la emisión o se emite antes del servicio. */
+export class FechasCertificadoInvalidasError extends Error {}
+
+const fechaLegible = (iso: string) => iso.split('-').reverse().join('/');
+
+/**
+ * Datos que se congelan al emitir. Spec §4, §7.3 (decisión de GAFER): la fecha de emisión y la de vencimiento las ingresa
+ * quien emite. Lanza si el certificado no se puede emitir o si las fechas no son coherentes.
+ */
+export function armarCertificado(informe: InformeCertificable, origen: ServicioCertificable | null, fechas: EmitirCertificado): CertificadoSaneamiento {
   const motivo = motivoNoEmitible(informe, origen, null);
   if (motivo || !origen) throw new Error(motivo ?? 'Certificado no emitible');
   // Un informe aprobado siempre tiene número (migración 026): sin él, el certificado no tendría a qué remitir.
   if (!informe.codigo) throw new Error(`El informe ${informe.id} está aprobado pero no tiene número correlativo`);
   const fechaServicio = origen.inspeccion.fechaEjecucion as string;
-  const vigenciaDias = origen.servicio.vigenciaDias as number;
+  const { fechaEmision, vigenteHasta } = fechas;
+  if (vigenteHasta <= fechaEmision) throw new FechasCertificadoInvalidasError('La fecha de vencimiento debe ser posterior a la fecha de emisión');
+  if (fechaEmision < fechaServicio) {
+    throw new FechasCertificadoInvalidasError(`La fecha de emisión no puede ser anterior a la del servicio (${fechaLegible(fechaServicio)})`);
+  }
   return {
-    version: 1,
+    version: 2,
     informeId: informe.id,
     informeCodigo: informe.codigo,
     inspeccionId: origen.inspeccion.id,
@@ -66,8 +78,8 @@ export function armarCertificado(informe: InformeCertificable, origen: ServicioC
     tiposServicio: [origen.servicio.tipo],
     fechaServicio,
     fechaEmision,
-    vigenciaDias,
-    vigenteHasta: vigenciaCertificado(fechaServicio, vigenciaDias),
+    vigenciaDias: origen.servicio.vigenciaDias as number,
+    vigenteHasta,
     areaTratadaM2: origen.servicio.areaTratarM2,
     productos: productosSinRepetir(origen.productos),
   };

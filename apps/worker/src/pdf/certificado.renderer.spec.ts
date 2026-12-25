@@ -187,6 +187,16 @@ describe('PdfkitCertificadoRenderer', () => {
     expect(texto).toContain('90 días desde el servicio');
   });
 
+  it('Spec §4, §7.3: imprime las fechas de emisión y vencimiento ingresadas al emitir', async () => {
+    const { texto } = await leer(await renderer.renderizar(datosBase({
+      certificado: certificado({ version: 2, fechaEmision: '2026-11-25', vigenteHasta: '2027-05-24' }),
+    })));
+    expect(texto).toContain('Fecha de emisión 25/11/2026');
+    expect(texto).toContain('Vigente hasta 24/05/2027');
+    expect(texto).toContain('180 días desde la emisión');
+    expect(texto).not.toContain('desde el servicio');
+  });
+
   it('firma el Director Técnico con su nombre y CIP; con imagen configurada la dibuja', async () => {
     const sinFirma = await renderer.renderizar(datosBase());
     const { texto } = await leer(sinFirma);
@@ -258,7 +268,10 @@ describe('PdfkitCertificadoRenderer', () => {
   const destino = process.env.CERTIFICADO_MUESTRA_DIR;
   (destino ? it : it.skip)('guarda un certificado de muestra', async () => {
     mkdirSync(destino as string, { recursive: true });
-    const pdf = await new PdfkitCertificadoRenderer().renderizar(datosBase({ director: { nombre: 'Ing. Director Demo', cip: '84512', firma: png(240, 80) } }));
+    const pdf = await new PdfkitCertificadoRenderer().renderizar(datosBase({
+      director: { nombre: 'Ing. Director Demo', cip: '84512', firma: png(240, 80) },
+      certificado: certificado({ version: 2, fechaEmision: '2026-11-25', vigenteHasta: '2027-05-24' }),
+    }));
     writeFileSync(join(destino as string, 'certificado-muestra.pdf'), pdf);
   });
 });

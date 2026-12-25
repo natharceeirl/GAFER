@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ImagenInforme } from '@gafer/contracts';
 import { ErrorApi } from '../../../shared/api/errores';
@@ -11,9 +11,11 @@ interface Props {
   documentoId: string;
   imagen: ImagenInforme;
   momento: (iso: string) => string;
+  /** Controles bajo la miniatura (por ejemplo, para elegirla para el PDF). */
+  children?: ReactNode;
 }
 
-export function ImagenInformeMiniatura({ documentoId, imagen, momento }: Props) {
+export function ImagenInformeMiniatura({ documentoId, imagen, momento, children }: Props) {
   const cliente = useQueryClient();
   const archivo = useEvidenciaInforme(documentoId, imagen.id, !imagen.soloPendiente);
   const url = useUrlDeBlob(archivo.data);
@@ -93,6 +95,7 @@ export function ImagenInformeMiniatura({ documentoId, imagen, momento }: Props) 
           onReintentar={() => void reintentar()}
         />
       )}
+      {children}
     </li>
   );
 }

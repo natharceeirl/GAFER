@@ -1076,7 +1076,11 @@ async function certificados(ctx: Contexto): Promise<void> {
   const emitidos: string[] = [];
   for (const informeId of informesACertificar(rows.map((r) => ({ informeId: r.informe_id, servicioId: r.servicio_id, fecha: r.fecha })), MAX_CERTIFICADOS)) {
     try {
-      const { body } = await ctx.api.post(`/documentos/${informeId}/certificado`, {}, ctx.supervisor);
+      // Spec §4, §7.3: las fechas las ingresa quien emite; el demo usa las sugeridas por el detalle del informe.
+      const { body: informe } = await ctx.api.get(`/documentos/${informeId}`, ctx.supervisor);
+      const fechas = informe?.certificado?.sugerencia;
+      if (!fechas) throw new Error('el informe no ofrece fechas sugeridas para el certificado');
+      const { body } = await ctx.api.post(`/documentos/${informeId}/certificado`, fechas, ctx.supervisor);
       emitidos.push(body.id);
       sumar(ctx, 'certificados de saneamiento emitidos (PDF)');
     } catch (error) {

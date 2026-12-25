@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { NOMBRES_TIPO_SERVICIO, type CertificadoDeInforme, type CertificadoSaneamiento } from '@gafer/contracts';
+import { NOMBRES_TIPO_SERVICIO, type CertificadoDeInforme, type CertificadoEmitido, type CertificadoSaneamiento } from '@gafer/contracts';
 import { Button } from '../../../shared/ui/atoms/Button';
+import { Campo } from '../../../shared/ui/molecules/FormFields';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { useEmitirCertificado } from '../api/use-documentos';
 import type { TipoDocumentoApi } from '../model/documento-mapper';
@@ -58,8 +59,12 @@ export function CertificadoSeccion({ tipo, certificado, datosCertificado, onAbri
 
 interface AccionProps {
   informeId: string;
-  /** Mensaje de éxito para el aviso de la página. */
-  onEmitido: (mensaje: string) => void;
+  /** Fechas sugeridas por el API (hoy y hoy + la vigencia del servicio); quien emite puede cambiarlas. */
+  sugerencia?: { fechaEmision: string; vigenteHasta: string } | null;
+  /** Texto del botón que abre la confirmación. */
+  etiqueta?: string;
+  /** Mensaje de éxito para el aviso de la página y el certificado emitido. */
+  onEmitido: (mensaje: string, emitido: CertificadoEmitido) => void;
   /** Mensaje de error para el aviso de la página. */
   onError: (mensaje: string) => void;
 }
@@ -68,15 +73,28 @@ interface AccionProps {
  * "Emitir certificado" para la barra de acciones (Administrador y Supervisor, cuando el API indica que se puede; lo
  * decide la página). Pide confirmación en el mismo lugar antes de llamar al API.
  */
-export function EmitirCertificadoAccion({ informeId, onEmitido, onError }: AccionProps) {
+export function EmitirCertificadoAccion({ informeId, sugerencia, etiqueta = 'Emitir certificado', onEmitido, onError }: AccionProps) {
   const emitir = useEmitirCertificado();
   const [confirmando, setConfirmando] = useState(false);
+  const [fechaEmision, setFechaEmision] = useState(sugerencia?.fechaEmision ?? '');
+  const [vigenteHasta, setVigenteHasta] = useState(sugerencia?.vigenteHasta ?? '');
+  const [invalidas, setInvalidas] = useState<string | null>(null);
 
   async function confirmar() {
+    // Spec §4, §7.3: las fechas de emisión y de vencimiento las ingresa quien emite.
+    if (!fechaEmision || !vigenteHasta) {
+      setInvalidas('Ingrese la fecha de emisión y la de vencimiento.');
+      return;
+    }
+    if (vigenteHasta <= fechaEmision) {
+      setInvalidas('La fecha de vencimiento debe ser posterior a la fecha de emisión.');
+      return;
+    }
+    setInvalidas(null);
     try {
-      const emitido = await emitir.mutateAsync(informeId);
+      const emitido = await emitir.mutateAsync({ informeId, fechas: { fechaEmision, vigenteHasta } });
       setConfirmando(false);
-      onEmitido(`Certificado ${emitido.codigo} emitido, vigente hasta el ${fecha(emitido.vigenteHasta)}.`);
+      onEmitido(`Certificado ${emitido.codigo} emitido, vigente hasta el ${fecha(emitido.vigenteHasta)}.`, emitido);
     } catch (e) {
       onError(mensajeDeError(e));
     }
@@ -85,7 +103,7 @@ export function EmitirCertificadoAccion({ informeId, onEmitido, onError }: Accio
   if (!confirmando) {
     return (
       <Button variant="primary" onClick={() => setConfirmando(true)}>
-        Emitir certificado
+        {etiqueta}
       </Button>
     );
   }
@@ -98,6 +116,15 @@ export function EmitirCertificadoAccion({ informeId, onEmitido, onError }: Accio
         Se emite ya aprobado, con la siguiente numeración de certificados, y su PDF se genera enseguida. Toma del informe el
         servicio, la fecha, los productos y el área tratada. Un informe tiene un solo certificado.
       </p>
+      <div className="documento-confirmacion__campos">
+        <Campo id="certificado-fecha-emision" label="Fecha de emisión">
+          <input id="certificado-fecha-emision" type="date" value={fechaEmision} onChange={(e) => setFechaEmision(e.target.value)} />
+        </Campo>
+        <Campo id="certificado-fecha-vencimiento" label="Fecha de vencimiento" ayuda="Sugerida: la emisión más la vigencia del servicio.">
+          <input id="certificado-fecha-vencimiento" type="date" value={vigenteHasta} onChange={(e) => setVigenteHasta(e.target.value)} />
+        </Campo>
+      </div>
+      {invalidas ? <p className="documento-error" role="alert">{invalidas}</p> : null}
       <div className="documento-confirmacion__botones">
         <Button variant="secondary" onClick={() => setConfirmando(false)} disabled={emitir.isPending}>
           Cancelar

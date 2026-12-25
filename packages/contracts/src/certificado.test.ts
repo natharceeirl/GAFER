@@ -3,6 +3,8 @@ import {
   CertificadoDeInformeSchema,
   CertificadoEmitidoSchema,
   CertificadoSaneamientoSchema,
+  EmitirCertificadoSchema,
+  sugerenciaFechasCertificado,
   TITULO_CERTIFICADO_SANEAMIENTO,
   vigenciaCertificado,
   type CertificadoSaneamiento,
@@ -64,6 +66,35 @@ describe('CertificadoSaneamientoSchema', () => {
 
   it('admite un servicio sin productos registrados (el PDF lo dice, no inventa)', () => {
     expect(CertificadoSaneamientoSchema.safeParse(certificado({ productos: [] })).success).toBe(true);
+  });
+});
+
+describe('fechas del certificado ingresadas por GAFER (Spec §4, §7.3)', () => {
+  it('un certificado nuevo (versión 2) lleva las fechas ingresadas: vence después de emitirse y se emite desde el servicio', () => {
+    const v2 = certificado({ version: 2, fechaEmision: '2026-11-25', vigenteHasta: '2027-05-25' });
+    expect(CertificadoSaneamientoSchema.parse(v2)).toEqual(v2);
+    const rutas = (c: CertificadoSaneamiento) => {
+      const r = CertificadoSaneamientoSchema.safeParse(c);
+      return r.success ? [] : r.error.issues.map((i) => i.path.join('.'));
+    };
+    expect(rutas(certificado({ version: 2, fechaEmision: '2026-11-25', vigenteHasta: '2026-11-25' }))).toContain('vigenteHasta');
+    expect(rutas(certificado({ version: 2, fechaEmision: '2026-11-19', vigenteHasta: '2027-01-01' }))).toContain('fechaEmision');
+  });
+
+  it('la solicitud de emisión exige ambas fechas y el vencimiento posterior a la emisión', () => {
+    expect(EmitirCertificadoSchema.parse({ fechaEmision: '2026-11-25', vigenteHasta: '2027-05-25' })).toEqual({ fechaEmision: '2026-11-25', vigenteHasta: '2027-05-25' });
+    expect(EmitirCertificadoSchema.safeParse({ fechaEmision: '2026-11-25' }).success).toBe(false);
+    expect(EmitirCertificadoSchema.safeParse({ fechaEmision: '2026-11-25', vigenteHasta: '2026-11-24' }).success).toBe(false);
+    expect(EmitirCertificadoSchema.safeParse({ fechaEmision: '2026-02-30', vigenteHasta: '2027-01-01' }).success).toBe(false);
+  });
+
+  it('sugiere hoy y hoy más los días de vigencia del servicio', () => {
+    expect(sugerenciaFechasCertificado('2026-12-25', 90)).toEqual({ fechaEmision: '2026-12-25', vigenteHasta: '2027-03-25' });
+  });
+
+  it('el detalle del informe trae la sugerencia cuando se puede emitir', () => {
+    const conSugerencia = { requerido: true, emitible: true, motivoNoEmitible: null, emitido: null, sugerencia: { fechaEmision: '2026-12-25', vigenteHasta: '2027-03-25' } };
+    expect(CertificadoDeInformeSchema.parse(conSugerencia)).toEqual(conSugerencia);
   });
 });
 

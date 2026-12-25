@@ -25,6 +25,8 @@ export function limiteAnexosBytes(valor = process.env.PDF_ANEXOS_MAX_MB): number
 type EstadoAnexo =
   | { estado: 'ADJUNTO'; paginas: number }
   | { estado: 'NO_REGISTRADO' }
+  /** Spec §9: el Administrador o el Supervisor no lo eligió para este informe. */
+  | { estado: 'NO_INCLUIDO' }
   | { estado: 'NO_DISPONIBLE' }
   | { estado: 'OMITIDO' };
 
@@ -83,7 +85,7 @@ export class InformeConAnexosRenderer implements PdfRendererPort {
     datos: DatosInformePdf,
     clave: string,
     restante: number,
-  ): Promise<{ estado: Exclude<EstadoAnexo, { estado: 'NO_REGISTRADO' }>; bytes: number }> {
+  ): Promise<{ estado: Exclude<EstadoAnexo, { estado: 'NO_REGISTRADO' } | { estado: 'NO_INCLUIDO' }>; bytes: number }> {
     const lectura = await this.lector.leer(clave, restante);
     if (lectura.estado === 'NO_EXISTE') {
       this.avisar(datos, clave, 'no existe en el almacenamiento');
@@ -111,6 +113,10 @@ export class InformeConAnexosRenderer implements PdfRendererPort {
         const clave = insumo.claves[tipo];
         if (!clave) {
           estados[tipo] = { estado: 'NO_REGISTRADO' };
+          continue;
+        }
+        if (insumo.excluidos?.includes(tipo)) {
+          estados[tipo] = { estado: 'NO_INCLUIDO' };
           continue;
         }
         const archivo = await this.adjuntarArchivo(final, datos, clave, restante);
@@ -172,6 +178,8 @@ function textoEstado(e: EstadoAnexo): string {
       return `Adjunto (${e.paginas} ${e.paginas === 1 ? 'pág.' : 'págs.'})`;
     case 'NO_REGISTRADO':
       return 'No registrado';
+    case 'NO_INCLUIDO':
+      return 'No incluido';
     case 'NO_DISPONIBLE':
       return 'No disponible';
     case 'OMITIDO':
@@ -232,9 +240,10 @@ function dibujarIndice(
     return;
   }
 
+  const hayNoIncluidos = filas.some((f) => Object.values(f.estados).some((e) => e.estado === 'NO_INCLUIDO'));
   doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO);
   doc.text(
-    'A continuación se adjuntan, en este orden, la ficha técnica, la hoja de seguridad (MSDS) y la resolución DIGESA de cada insumo consumido en el servicio, tal como estaban registradas al cierre de la inspección.',
+    `A continuación se adjuntan, en este orden, la ficha técnica, la hoja de seguridad (MSDS) y la resolución DIGESA de cada insumo consumido en el servicio, tal como estaban registradas al cierre de la inspección${hayNoIncluidos ? ', salvo las que no se eligieron para este informe' : ''}.`,
     MARGEN,
     doc.y,
     { width: ANCHO_UTIL },
@@ -246,7 +255,7 @@ function dibujarIndice(
   );
   doc.moveDown(0.8);
   nota(
-    `Estados: no registrado = el insumo no tiene ese archivo en el catálogo; no disponible = el archivo no se encontró o no es un PDF legible; omitido = los anexos superan el tope total de ${formatoMb(limiteBytes)} MB por documento. Cada anexo conserva su paginación original.`,
+    `Estados: no registrado = el insumo no tiene ese archivo en el catálogo;${hayNoIncluidos ? ' no incluido = el Administrador o el Supervisor no lo eligió para este informe;' : ''} no disponible = el archivo no se encontró o no es un PDF legible; omitido = los anexos superan el tope total de ${formatoMb(limiteBytes)} MB por documento. Cada anexo conserva su paginación original.`,
   );
 }
 

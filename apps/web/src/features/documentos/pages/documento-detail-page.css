@@ -159,6 +159,22 @@
   font-size: 14px;
   resize: vertical;
 }
+.documento-confirmacion input[type='date'] {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel);
+  color: var(--gf-ink);
+  font-family: var(--gf-font-ui);
+  font-size: 14px;
+}
+/* Fechas del certificado (Spec §4, §7.3). */
+.documento-confirmacion__campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px 12px;
+}
 .documento-confirmacion textarea::placeholder {
   color: var(--gf-ink-faint);
 }

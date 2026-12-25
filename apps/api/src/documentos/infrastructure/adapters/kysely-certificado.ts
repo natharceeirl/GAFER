@@ -75,6 +75,8 @@ export class KyselyCertificadoRepository implements CertificadoRepository {
         fecha_servicio: datos.fechaServicio,
         vigencia_dias: datos.vigenciaDias,
         vigente_hasta: datos.vigenteHasta,
+        // Spec §4, §7.3: fecha ingresada al emitir; los certificados versión 1 la calculaban (sin columna).
+        fecha_emision: datos.version === 2 ? datos.fechaEmision : null,
         datos: JSON.stringify(datos),
       })
       .execute();

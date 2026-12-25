@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EstadoDocumento } from '@gafer/contracts';
-import { codigoDocumentoVisible } from '@gafer/contracts';
+import { codigoDocumentoVisible, sugerenciaFechasCertificado } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
@@ -11,7 +11,6 @@ import {
   useDescargarPdf,
   useDescargarPdfVersion,
   useDocumento,
-  useEmitirCertificado,
   useReabrirDocumento,
   useSolicitarPdf,
   useTransicionarDocumento,
@@ -25,6 +24,7 @@ import { EvidenciasSeccion } from '../components/EvidenciasSeccion';
 import { PdfDocumentoSeccion } from '../components/PdfDocumentoSeccion';
 import { ContenidoInformeSeccion } from '../components/ContenidoInformeSeccion';
 import { CorreccionesContenidoSeccion } from '../components/CorreccionesContenidoSeccion';
+import { SeleccionPdfSeccion } from '../components/SeleccionPdfSeccion';
 import { SolicitudCorreccionAviso } from '../../estadisticas/components/SolicitudCorreccionAviso';
 import { CertificadoSeccion, EmitirCertificadoAccion } from '../components/CertificadoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
@@ -130,7 +130,6 @@ export function DocumentoDetailPage({
   const reabrirDocumento = useReabrirDocumento();
   const descargarPdfVersion = useDescargarPdfVersion();
   const crearReporte = useCrearReporteRoedores();
-  const emitirCertificado = useEmitirCertificado();
 
   const [accion, setAccion] = useState<Accion | null>(null);
   const [motivo, setMotivo] = useState('');
@@ -231,8 +230,7 @@ export function DocumentoDetailPage({
     setError(null);
     setAviso(null);
     try {
-      const nuevo = origenReporte ? await crearReporte.mutateAsync(origenReporte)
-        : datosCertificado ? await emitirCertificado.mutateAsync(datosCertificado.informeId) : null;
+      const nuevo = origenReporte ? await crearReporte.mutateAsync(origenReporte) : null;
       if (nuevo) {
         setAviso(nuevo.codigo ? `Documento ${nuevo.codigo} creado.` : 'Documento creado. Recibirá su número al aprobarlo.');
         onAbrirDocumento?.(nuevo.id);
@@ -308,14 +306,31 @@ export function DocumentoDetailPage({
                   {anulable ? (
                     <Button variant="secondary" onClick={() => abrir('anular')}>Anular documento</Button>
                   ) : null}
-                  {puedeCrearOtro ? (
-                    <Button variant="primary" onClick={() => void crearUnoNuevo()} disabled={crearReporte.isPending || emitirCertificado.isPending}>
+                  {puedeCrearOtro && datosCertificado && !origenReporte ? (
+                    // Spec §4, §7.3: el certificado de reemplazo también lleva las fechas que ingresa quien lo emite.
+                    <EmitirCertificadoAccion
+                      informeId={datosCertificado.informeId}
+                      etiqueta="Crear uno nuevo"
+                      sugerencia={sugerenciaFechasCertificado(hoy, datosCertificado.vigenciaDias)}
+                      onEmitido={(mensaje, emitido) => {
+                        setError(null);
+                        setAviso(mensaje);
+                        onAbrirDocumento?.(emitido.id);
+                      }}
+                      onError={(mensaje) => {
+                        setAviso(null);
+                        setError(mensaje);
+                      }}
+                    />
+                  ) : puedeCrearOtro ? (
+                    <Button variant="primary" onClick={() => void crearUnoNuevo()} disabled={crearReporte.isPending}>
                       Crear uno nuevo
                     </Button>
                   ) : null}
                   {doc.tipo === 'INFORME' && puedeEmitirCertificado(rol, certificado) ? (
                     <EmitirCertificadoAccion
                       informeId={id}
+                      sugerencia={certificado?.sugerencia}
                       onEmitido={(mensaje) => {
                         setError(null);
                         setAviso(mensaje);
@@ -524,6 +539,7 @@ export function DocumentoDetailPage({
           <div className="documento-contenido-columna">
             {puedeGenerarPdf(doc.estado) ? mostrarPdf : null}
             <ContenidoInformeSeccion key={id} id={id} hoy={hoy} momento={momento} />
+            {esInforme ? <SeleccionPdfSeccion key={`seleccion-${id}`} id={id} momento={momento} /> : null}
           </div>
         ) : !anulado && mostrarPdf}
       </div>

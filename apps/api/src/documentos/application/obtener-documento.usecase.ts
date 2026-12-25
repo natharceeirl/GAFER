@@ -1,7 +1,8 @@
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import type { CertificadoDeInforme, CertificadoSaneamiento, CrearReporteRoedores, EvidenciaDocumento } from '@gafer/contracts';
+import { sugerenciaFechasCertificado, type CertificadoDeInforme, type CertificadoSaneamiento, type CrearReporteRoedores, type EvidenciaDocumento } from '@gafer/contracts';
+import { fechaHoyLima } from '../../shared/fecha-hoy';
 import { motivoNoEmitible, requiereCertificado } from '../domain/certificado-saneamiento';
-import { CERTIFICADO_ORIGEN, CERTIFICADO_REPOSITORY, CertificadoOrigenPort, CertificadoRepository } from '../domain/ports/certificado.port';
+import { CERTIFICADO_ORIGEN, CERTIFICADO_REPOSITORY, CertificadoOrigenPort, CertificadoRepository, RELOJ_CERTIFICADO } from '../domain/ports/certificado.port';
 import {
   DOCUMENTO_REPOSITORY,
   DocumentoDetalleLectura,
@@ -30,6 +31,7 @@ export class ObtenerDocumentoUseCase {
     @Optional() @Inject(CERTIFICADO_REPOSITORY) private readonly certificados?: CertificadoRepository,
     @Optional() @Inject(CERTIFICADO_ORIGEN) private readonly origenCertificado?: CertificadoOrigenPort,
     @Optional() @Inject(REPORTE_ROEDORES_REPOSITORY) private readonly reportes?: ReporteRoedoresRepository,
+    @Optional() @Inject(RELOJ_CERTIFICADO) private readonly ahora: () => Date = () => new Date(),
   ) {}
 
   async ejecutar(id: string): Promise<DocumentoDetalleConEvidencias> {
@@ -67,6 +69,7 @@ export class ObtenerDocumentoUseCase {
       certificados.buscarPorInforme(detalle.id),
     ]);
     const motivo = motivoNoEmitible(informe, origen, emitido);
+    const vigenciaDias = origen?.servicio.vigenciaDias;
     return {
       requerido: requiereCertificado(informe, origen),
       emitible: motivo === null,
@@ -74,6 +77,8 @@ export class ObtenerDocumentoUseCase {
       emitido: emitido
         ? { id: emitido.documentoId, codigo: emitido.codigo, estado: emitido.estado, fechaEmision: emitido.fechaEmision, vigenteHasta: emitido.vigenteHasta }
         : null,
+      // Spec §4, §7.3: quien emite ingresa las fechas; se sugieren hoy y hoy + la vigencia del servicio.
+      sugerencia: motivo === null && vigenciaDias ? sugerenciaFechasCertificado(fechaHoyLima(this.ahora()), vigenciaDias) : null,
     };
   }
 }

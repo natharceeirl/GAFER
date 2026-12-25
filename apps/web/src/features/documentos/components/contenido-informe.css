@@ -199,3 +199,10 @@
   flex-wrap: wrap;
   gap: 10px;
 }
+
+/* Anexos y fotografías del PDF (Spec §4, §6.1, §9). */
+.seleccion-pdf__controles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
