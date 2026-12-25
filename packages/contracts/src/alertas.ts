@@ -6,8 +6,9 @@ import { FechaSchema } from './comun';
  * no se guardan: una alerta aparece y desaparece sola según los datos.
  *
  * Reglas (solo clientes ACTIVO):
- * - CERTIFICADO_POR_VENCER: por cada servicio ACTIVO que requiere certificado y tiene vigencia, el vencimiento es la
- *   última inspección cerrada del servicio + `vigencia_dias` (misma definición que el resumen de clientes, GAF-71).
+ * - CERTIFICADO_POR_VENCER: por cada servicio ACTIVO que requiere certificado y tiene vigencia, el vencimiento es el
+ *   ingresado en el certificado emitido para la última inspección cerrada (Spec §4, §7.3); sin certificado, esa
+ *   inspección + `vigencia_dias` (misma definición que el resumen de clientes, GAF-71).
  *   Alerta cuando faltan `anticipación` días o menos (incluye los ya vencidos). La anticipación es la de la ficha del
  *   cliente (`camposExtra.anticipacionAlertaDias`, entero positivo); si no la tiene, la del sistema
  *   (`configuracion_sistema.parametros.diasAnticipacionAlertaCertificado`) y, si tampoco existe, 30 días.
