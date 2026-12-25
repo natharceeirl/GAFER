@@ -32,6 +32,8 @@
  *   - inspecciones.fecha_ejecucion, hora_inicio, hora_fin, created_at y updated_at,
  *   - inspecciones_auditoria.server_received_at e inspecciones_evidencias.created_at / recibida_en,
  *   - documentos.fecha, created_at y updated_at, y documentos_transiciones.created_at (para la alerta de más de 48 h).
+ * inspecciones_auditoria y documentos_transiciones son de solo inserción (§8.4): se fechan solo con permiso de superusuario
+ * (ver sinTriggersDeBitacora); sin él, quedan con la fecha de carga.
  * No se tocan (triggers de inmutabilidad o solo inserción): auditoria_eventos, inventario_movimientos (los consumos
  * quedan con la fecha del día de carga), documentos_versiones_pdf, reportes_roedores, certificados_saneamiento (los
  * certificados se emiten con la fecha del día de carga; su vigencia sale de la fecha retroactiva del servicio),
@@ -907,6 +909,27 @@ async function programacionFutura(ctx: Contexto): Promise<void> {
   }
 }
 
+/**
+ * Spec §8.4: `inspecciones_auditoria` y `documentos_transiciones` son de solo inserción (migración 030). El seed de demo
+ * necesita fechar en el pasado sus propias filas para simular historial; lo hace en una transacción con
+ * `session_replication_role = replica`, que solo puede activar un superusuario de PostgreSQL. La aplicación nunca puede
+ * saltarse el trigger. Si el usuario de la base no tiene ese permiso, el ajuste se omite con un aviso.
+ */
+async function sinTriggersDeBitacora(ctx: Contexto, que: string, fn: (q: (sql: string, valores: unknown[]) => Promise<unknown>) => Promise<void>): Promise<void> {
+  const cliente = await ctx.db.connect();
+  try {
+    await cliente.query('BEGIN');
+    await cliente.query("SET LOCAL session_replication_role = 'replica'");
+    await fn((sql, valores) => cliente.query(sql, valores));
+    await cliente.query('COMMIT');
+  } catch (error) {
+    await cliente.query('ROLLBACK').catch(() => undefined);
+    ctx.avisos.push(`No se fecharon en el pasado ${que}: ${(error as Error).message}`);
+  } finally {
+    cliente.release();
+  }
+}
+
 /** Fechas retroactivas de lo que generó cada inspección (ver la cabecera del archivo). */
 async function ajustarFechas(ctx: Contexto, ejecutadas: Ejecutada[]): Promise<void> {
   for (const e of ejecutadas) {
@@ -916,7 +939,9 @@ async function ajustarFechas(ctx: Contexto, ejecutadas: Ejecutada[]): Promise<vo
       `UPDATE inspecciones SET fecha_ejecucion = $2, hora_inicio = $3, hora_fin = $4, created_at = $5, updated_at = $6 WHERE id = $1`,
       [e.inspeccionId, e.fecha, e.horaInicio, e.horaFin, inicio, fin],
     );
-    await ctx.db.query(`UPDATE inspecciones_auditoria SET server_received_at = $2 WHERE inspeccion_id = $1 AND server_received_at > $2`, [e.inspeccionId, fin]);
+    await sinTriggersDeBitacora(ctx, 'los registros de auditoría de la inspección', (q) =>
+      q(`UPDATE inspecciones_auditoria SET server_received_at = $2 WHERE inspeccion_id = $1 AND server_received_at > $2`, [e.inspeccionId, fin]).then(() => undefined),
+    );
     await ctx.db.query(`UPDATE inspecciones_evidencias SET created_at = $2, recibida_en = CASE WHEN recibida_en IS NULL THEN NULL ELSE $2::timestamptz END WHERE inspeccion_id = $1`, [
       e.inspeccionId,
       fin,
@@ -936,7 +961,9 @@ async function ajustarTransiciones(ctx: Contexto, ejecutadas: Ejecutada[]): Prom
     if (!doc.rowCount) continue;
     const { rows } = await ctx.db.query('SELECT id FROM documentos_transiciones WHERE documento_id = $1 ORDER BY created_at, id', [doc.rows[0].id]);
     const momentos = momentosTransiciones(rows.length, instanteLima(e.fecha, e.horaFin), ahora);
-    for (const [i, t] of rows.entries()) await ctx.db.query('UPDATE documentos_transiciones SET created_at = $2 WHERE id = $1', [t.id, momentos[i]]);
+    await sinTriggersDeBitacora(ctx, 'las transiciones del documento', async (q) => {
+      for (const [i, t] of rows.entries()) await q('UPDATE documentos_transiciones SET created_at = $2 WHERE id = $1', [t.id, momentos[i]]);
+    });
     if (momentos.length) await ctx.db.query('UPDATE documentos SET updated_at = $2 WHERE id = $1', [doc.rows[0].id, momentos[momentos.length - 1]]);
   }
 }
@@ -1001,7 +1028,8 @@ async function reabrirYCorregir(ctx: Contexto, e: Ejecutada): Promise<void> {
   if (doc.estado === 'APROBADO' && doc.pdf_version === 1 && doc.pdf_estado === 'GENERADO') {
     await ctx.api.post(
       `/documentos/${doc.id}/reabrir`,
-      { motivo: 'El cliente pidió corregir las zonas tratadas indicadas en el informe aprobado.' },
+      // Spec §7.7: el motivo sale del catálogo «Motivos de modificación» (sembrado por la migración 001).
+      { motivoCatalogo: 'Solicitud del cliente', detalle: 'El cliente pidió corregir las zonas tratadas indicadas en el informe aprobado.' },
       ctx.admin,
     );
     sumar(ctx, 'documentos: reabiertos por el administrador');
