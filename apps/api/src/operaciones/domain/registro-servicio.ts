@@ -6,7 +6,8 @@ export const TIPOS_REGISTRO_SERVICIO: ReadonlySet<string> = new Set(['REGISTRO_S
 
 /**
  * Lo único que se admite en una inspección ya cerrada cuyo informe no se aprobó, si se cerró sin su registro del
- * servicio (el cierre llegó antes que el formulario): el registro que falta y las fotos o firmas que lo acompañan.
+ * servicio (el cierre llegó antes que el formulario): el registro que falta y las fotos o firmas que viajan en el
+ * mismo lote.
  */
 export const TIPOS_DATOS_TARDIOS: ReadonlySet<string> = new Set([...TIPOS_REGISTRO_SERVICIO, 'REGISTRO_ARCHIVO']);
 

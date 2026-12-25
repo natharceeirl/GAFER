@@ -145,7 +145,10 @@ export class SincronizarInspeccionUseCase {
     // es una inspección que se cerró sin su registro del servicio (el cierre llegó antes que el formulario) y cuyo
     // informe aún no se aprueba: recibe los datos que le faltan para no dejar el informe sin conformidad ni horas.
     const tardia = !inspeccion.esEditable();
-    if (tardia && !(await this.admiteDatosTardios(inspeccion, auditoriaPrevia))) {
+    // Solo un lote que trae el registro del servicio que falta abre la excepción (sus fotos y firmas viajan con él); uno
+    // con solo estaciones o solo fotos sigue recibiendo 409 (§8.2).
+    const traeDatosTardios = operaciones.some((op) => TIPOS_REGISTRO_SERVICIO.has(op.tipo));
+    if (tardia && !(traeDatosTardios && (await this.admiteDatosTardios(inspeccion, auditoriaPrevia)))) {
       throw new ConflictException(
         'La inspección está cerrada y no acepta más sincronizaciones de campo (Sección 8.2)',
       );

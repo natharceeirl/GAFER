@@ -385,6 +385,13 @@ describe('SincronizarInspeccionUseCase (GAP-02)', () => {
       expect(mockInspeccionRepo.registrarHorario).toHaveBeenCalledWith('insp-1', { horaInicio: '09:55', horaFin: '10:29' }, { soloSiVacio: true });
     });
 
+    it('cerrada sin su formulario pero con un lote sin el registro del servicio (solo estaciones o fotos): 409', async () => {
+      mockInspeccionRepo.buscarPorId.mockResolvedValue(cerradaSinRegistro());
+      await expect(conInforme(true).ejecutar('insp-1', [dummyOp])).rejects.toThrow('no acepta más sincronizaciones');
+      const foto = registro('REGISTRO_ARCHIVO', { fileId: 'f-1' }, 4);
+      await expect(conInforme(true).ejecutar('insp-1', [foto])).rejects.toThrow('no acepta más sincronizaciones');
+    });
+
     it('cerrada con su formulario, o con el informe aprobado: 409 como siempre', async () => {
       mockInspeccionRepo.buscarPorId.mockResolvedValue(cerradaSinRegistro());
       await expect(conInforme(false).ejecutar('insp-1', [campo])).rejects.toThrow('no acepta más sincronizaciones');
