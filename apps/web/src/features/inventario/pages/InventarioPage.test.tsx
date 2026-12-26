@@ -8,10 +8,10 @@ import { cuerpoDe, INSUMO_ID, json, llamadasApi, simularApiInventario, stockApi 
 
 const fetchMock = vi.fn();
 
-function montar(rol: Rol = 'ADMINISTRADOR') {
+function montar(rol: Rol = 'ADMINISTRADOR', onRegistrarInsumo?: () => void) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-      <InventarioPage rol={rol} />
+      <InventarioPage rol={rol} onRegistrarInsumo={onRegistrarInsumo} />
     </QueryClientProvider>,
   );
 }
@@ -165,5 +165,84 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     simularApiInventario(fetchMock, { respuestas: { stock: json(500, {}) } });
     montar();
     expect(await screen.findByRole('button', { name: /Reintentar/ })).toBeInTheDocument();
+  });
+
+  describe('producto que no está en la lista', () => {
+    it('el Administrador ve la ayuda bajo el producto y el enlace abre el alta de insumos', async () => {
+      simularApiInventario(fetchMock);
+      const registrarInsumo = vi.fn();
+      montar('ADMINISTRADOR', registrarInsumo);
+      await filaDe('Producto Demo A');
+
+      const formulario = screen.getByRole('group', { name: 'Registrar entrada de stock' });
+      expect(within(formulario).getByText(/¿El producto no está en la lista\? Regístrelo en/)).toBeInTheDocument();
+      fireEvent.click(within(formulario).getByRole('button', { name: 'Mantenimiento › Insumos' }));
+      expect(registrarInsumo).toHaveBeenCalledTimes(1);
+    });
+
+    it('sin acceso al alta de insumos la ayuda pide al Administrador que lo registre, sin enlace', async () => {
+      simularApiInventario(fetchMock);
+      montar('ADMINISTRADOR');
+      await filaDe('Producto Demo A');
+
+      expect(screen.getByText('¿El producto no está en la lista? Pida al Administrador que lo registre en Mantenimiento › Insumos.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Mantenimiento › Insumos' })).not.toBeInTheDocument();
+    });
+
+    it('con el catálogo vacío el Supervisor ve la ayuda sin enlace aunque reciba la acción', async () => {
+      simularApiInventario(fetchMock, { stock: [] });
+      montar('SUPERVISOR', vi.fn());
+
+      expect(await screen.findByText('No hay insumos activos en el catálogo.')).toBeInTheDocument();
+      expect(screen.getByText(/Pida al Administrador que lo registre en Mantenimiento › Insumos\./)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Mantenimiento › Insumos' })).not.toBeInTheDocument();
+    });
+
+    it('con el catálogo vacío el Administrador tiene el enlace para registrar el primer insumo', async () => {
+      simularApiInventario(fetchMock, { stock: [] });
+      const registrarInsumo = vi.fn();
+      montar('ADMINISTRADOR', registrarInsumo);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Mantenimiento › Insumos' }));
+      expect(registrarInsumo).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('momento de los errores de la entrada', () => {
+    it('elegir el producto no muestra errores en los demás campos', async () => {
+      simularApiInventario(fetchMock);
+      montar();
+      await filaDe('Producto Demo A');
+
+      fireEvent.change(screen.getByLabelText('Producto'), { target: { value: INSUMO_ID } });
+      fireEvent.blur(screen.getByLabelText('Producto'));
+
+      expect(screen.queryByText('Campo obligatorio.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Ingrese una cantidad mayor a 0.')).not.toBeInTheDocument();
+    });
+
+    it('al salir de un campo vacío muestra solo el error de ese campo', async () => {
+      simularApiInventario(fetchMock);
+      montar();
+      await filaDe('Producto Demo A');
+
+      fireEvent.change(screen.getByLabelText('Producto'), { target: { value: INSUMO_ID } });
+      fireEvent.blur(screen.getByLabelText('Cantidad'));
+
+      expect(screen.getByText('Ingrese una cantidad mayor a 0.')).toBeInTheDocument();
+      expect(screen.queryByText('Campo obligatorio.')).not.toBeInTheDocument();
+    });
+
+    it('al intentar registrar muestra todos los errores pendientes', async () => {
+      simularApiInventario(fetchMock);
+      montar();
+      await filaDe('Producto Demo A');
+
+      fireEvent.change(screen.getByLabelText('Producto'), { target: { value: INSUMO_ID } });
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar entrada' }));
+
+      expect(screen.getAllByText('Campo obligatorio.')).toHaveLength(2);
+      expect(screen.getByText('Ingrese una cantidad mayor a 0.')).toBeInTheDocument();
+    });
   });
 });

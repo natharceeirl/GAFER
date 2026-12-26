@@ -14,10 +14,33 @@ import './inventario-page.css';
 
 interface InventarioPageProps {
   rol: Rol;
+  /** Abre Mantenimiento › Insumos con el alta de un insumo nuevo; solo la recibe quien puede crear insumos (Administrador). */
+  onRegistrarInsumo?: () => void;
 }
 
 type AlertaSinConversion = Extract<AlertaInventario, { tipo: 'CONSUMO_SIN_CONVERSION' }>;
 type AlertaInsuficiente = Extract<AlertaInventario, { tipo: 'STOCK_INSUFICIENTE' }>;
+
+type CampoEntrada = keyof DatosEntrada;
+
+/**
+ * El producto solo se elige de la lista: un insumo nuevo exige registro DIGESA, ficha técnica, MSDS y resolución
+ * (spec §7.4), así que se da de alta en Mantenimiento › Insumos, exclusivo del Administrador.
+ */
+function AyudaProductoNuevo({ onRegistrarInsumo }: { onRegistrarInsumo?: () => void }) {
+  if (!onRegistrarInsumo) {
+    return <p className="inv-ayuda">¿El producto no está en la lista? Pida al Administrador que lo registre en Mantenimiento › Insumos.</p>;
+  }
+  return (
+    <p className="inv-ayuda">
+      ¿El producto no está en la lista? Regístrelo en{' '}
+      <button type="button" className="inv-ayuda__enlace" onClick={onRegistrarInsumo}>
+        Mantenimiento › Insumos
+      </button>
+      .
+    </p>
+  );
+}
 
 const entradaVacia = (): DatosEntrada => ({ insumoId: '', lote: '', cantidad: '', fecha: fechaLocal(), proveedor: '' });
 
@@ -25,13 +48,15 @@ const entradaVacia = (): DatosEntrada => ({ insumoId: '', lote: '', cantidad: ''
  * Inventario (Fase 5): entradas y umbrales del Administrador; consulta y alertas para el Supervisor (decisión C5).
  * El consumo se descuenta solo al cerrar cada servicio (GAF-78).
  */
-export function InventarioPage({ rol }: InventarioPageProps) {
+export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) {
   const stock = useStock();
   const alertas = useAlertasInventario();
   const registrar = useRegistrarEntrada();
   const [soloStockBajo, setSoloStockBajo] = useState(false);
   const [entrada, setEntrada] = useState<DatosEntrada>(entradaVacia);
   const [intentado, setIntentado] = useState(false);
+  /** Campos que el usuario ya dejó: su error se muestra sin esperar a que intente registrar. */
+  const [tocados, setTocados] = useState<Partial<Record<CampoEntrada, boolean>>>({});
   const [aviso, setAviso] = useState<string | null>(null);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
 
@@ -40,10 +65,14 @@ export function InventarioPage({ rol }: InventarioPageProps) {
   const stockBajo = (alertas.data?.items ?? []).filter((a) => a.tipo === 'STOCK_BAJO');
   const insuficientes = (alertas.data?.items ?? []).filter((a): a is AlertaInsuficiente => a.tipo === 'STOCK_INSUFICIENTE');
   const sinConversion = (alertas.data?.items ?? []).filter((a): a is AlertaSinConversion => a.tipo === 'CONSUMO_SIN_CONVERSION');
-  const errores = intentado ? validarEntrada(entrada) : {};
+  const errores = Object.fromEntries(
+    Object.entries(validarEntrada(entrada)).filter(([campo]) => intentado || tocados[campo as CampoEntrada]),
+  ) as ReturnType<typeof validarEntrada>;
   const camposServidor = registrar.error instanceof ErrorApi ? registrar.error.campos : {};
   const elegido = insumos.find((s) => s.insumoId === entrada.insumoId);
   const gestiona = puedeGestionarInventario(rol);
+  const registrarInsumo = gestiona ? onRegistrarInsumo : undefined;
+  const tocar = (campo: CampoEntrada) => () => setTocados((prev) => (prev[campo] ? prev : { ...prev, [campo]: true }));
 
   function set<K extends keyof DatosEntrada>(campo: K, valor: DatosEntrada[K]) {
     setEntrada((prev) => ({ ...prev, [campo]: valor }));
@@ -61,6 +90,7 @@ export function InventarioPage({ rol }: InventarioPageProps) {
         setAviso(`Entrada registrada: ${formatearCantidad(cuerpo.cantidad)} ${elegido.unidadMedida} de ${elegido.nombreComercial}, lote ${cuerpo.lote}.`);
         setEntrada(entradaVacia());
         setIntentado(false);
+        setTocados({});
       },
       onError: (err) => setErrorEnvio(mensajeDeError(err)),
     });
@@ -122,7 +152,12 @@ export function InventarioPage({ rol }: InventarioPageProps) {
             ) : null}
             <Bloque titulo="Registrar entrada de stock">
               <Campo id="inv-producto" label="Producto" error={errores.insumoId ?? camposServidor.insumoId} ancho="completo">
-                <select {...ariaError('inv-producto', errores.insumoId)} value={entrada.insumoId} onChange={(e) => set('insumoId', e.target.value)}>
+                <select
+                  {...ariaError('inv-producto', errores.insumoId)}
+                  value={entrada.insumoId}
+                  onChange={(e) => set('insumoId', e.target.value)}
+                  onBlur={tocar('insumoId')}
+                >
                   <option value="">Seleccione el producto…</option>
                   {insumos.map((s) => (
                     <option key={s.insumoId} value={s.insumoId}>
@@ -130,6 +165,7 @@ export function InventarioPage({ rol }: InventarioPageProps) {
                     </option>
                   ))}
                 </select>
+                <AyudaProductoNuevo onRegistrarInsumo={registrarInsumo} />
               </Campo>
               <Campo id="inv-lote" label="Lote" error={errores.lote ?? camposServidor.lote}>
                 <input
@@ -138,6 +174,7 @@ export function InventarioPage({ rol }: InventarioPageProps) {
                   className="ff-campo__mono"
                   value={entrada.lote}
                   onChange={(e) => set('lote', e.target.value.toUpperCase())}
+                  onBlur={tocar('lote')}
                   placeholder="L-0001"
                 />
               </Campo>
@@ -150,13 +187,20 @@ export function InventarioPage({ rol }: InventarioPageProps) {
                     inputMode="decimal"
                     value={entrada.cantidad}
                     onChange={(e) => set('cantidad', e.target.value)}
+                    onBlur={tocar('cantidad')}
                     placeholder="0"
                   />
                   <span>{elegido?.unidadMedida ?? '—'}</span>
                 </div>
               </Campo>
               <Campo id="inv-fecha" label="Fecha de ingreso" error={errores.fecha ?? camposServidor.fecha}>
-                <input {...ariaError('inv-fecha', errores.fecha)} type="date" value={entrada.fecha} onChange={(e) => set('fecha', e.target.value)} />
+                <input
+                  {...ariaError('inv-fecha', errores.fecha)}
+                  type="date"
+                  value={entrada.fecha}
+                  onChange={(e) => set('fecha', e.target.value)}
+                  onBlur={tocar('fecha')}
+                />
               </Campo>
               <Campo id="inv-proveedor" label="Proveedor" error={errores.proveedor ?? camposServidor.proveedor}>
                 <input
@@ -164,6 +208,7 @@ export function InventarioPage({ rol }: InventarioPageProps) {
                   type="text"
                   value={entrada.proveedor}
                   onChange={(e) => set('proveedor', e.target.value)}
+                  onBlur={tocar('proveedor')}
                   placeholder="Nombre del proveedor"
                 />
               </Campo>
@@ -186,7 +231,14 @@ export function InventarioPage({ rol }: InventarioPageProps) {
         ) : stock.isError ? (
           <EstadoError mensaje={mensajeDeError(stock.error)} onReintentar={() => void stock.refetch()} />
         ) : filas.length === 0 ? (
-          <p className="inv-empty">{soloStockBajo ? 'Ningún insumo por debajo de su umbral mínimo ni con stock insuficiente.' : 'No hay insumos activos en el catálogo.'}</p>
+          soloStockBajo ? (
+            <p className="inv-empty">Ningún insumo por debajo de su umbral mínimo ni con stock insuficiente.</p>
+          ) : (
+            <div className="inv-empty">
+              <p>No hay insumos activos en el catálogo.</p>
+              <AyudaProductoNuevo onRegistrarInsumo={registrarInsumo} />
+            </div>
+          )
         ) : (
           <table className="inv-tabla tabular">
             <thead>

@@ -8,11 +8,11 @@ import { catalogoApi, configuracionApi, crearEstadoApi, equipoApi, insumoApi, ll
 
 const fetchMock = vi.fn();
 
-function montar(rol: Rol, estado: EstadoApi = crearEstadoApi(), seccionInicial?: 'equipos') {
+function montar(rol: Rol, estado: EstadoApi = crearEstadoApi(), seccionInicial?: 'equipos' | 'insumos', nuevoInsumo?: boolean) {
   simularApiMantenimiento(fetchMock, estado);
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-      <MantenimientoPage rol={rol} seccionInicial={seccionInicial} />
+      <MantenimientoPage rol={rol} seccionInicial={seccionInicial} nuevoInsumo={nuevoInsumo} />
     </QueryClientProvider>,
   );
 }
@@ -62,6 +62,25 @@ describe('MantenimientoPage', () => {
       montar('ADMINISTRADOR', crearEstadoApi({ equipos: [equipoApi(1)] }), 'equipos');
       const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
       expect(within(nav).getByRole('button', { name: 'Equipos' })).toHaveClass('mant-rail__item--activo');
+    });
+
+    it('puede abrir directo en el alta de un insumo (desde la ayuda de Inventario) y al cancelar queda en insumos', async () => {
+      montar('ADMINISTRADOR', crearEstadoApi({ insumos: [insumoApi(1)] }), 'insumos', true);
+
+      expect(screen.getByRole('heading', { name: 'Nuevo insumo' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+      const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
+      expect(within(nav).getByRole('button', { name: 'Insumos' })).toHaveClass('mant-rail__item--activo');
+      expect(await screen.findByText('Insumo 1')).toBeInTheDocument();
+    });
+
+    it('el Supervisor no abre el alta de insumos aunque se pida', async () => {
+      montar('SUPERVISOR', crearEstadoApi({ rol: 'SUPERVISOR' }), 'insumos', true);
+
+      expect(screen.queryByRole('heading', { name: 'Nuevo insumo' })).not.toBeInTheDocument();
+      const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
+      expect(within(nav).getByRole('button', { name: 'Catálogos de texto' })).toHaveClass('mant-rail__item--activo');
     });
 
     it('el Supervisor ve solo catálogos de texto y configuración, abre en catálogos y no consulta insumos, equipos ni personal', async () => {

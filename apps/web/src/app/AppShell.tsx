@@ -68,8 +68,12 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
   const [filtroDocumentos, setFiltroDocumentos] = useState<EstadoDocumento | undefined>(undefined);
   /** GAF-69: una alerta del panel abre el expediente de su cliente. */
   const [clienteAbierto, setClienteAbierto] = useState<string | null>(null);
-  /** Spec §7.5: la alerta de mantenimiento de equipo abre Mantenimiento en la sección de equipos. */
-  const [seccionMantenimiento, setSeccionMantenimiento] = useState<'equipos' | undefined>(undefined);
+  /**
+   * Spec §7.5: la alerta de mantenimiento de equipo abre Mantenimiento en la sección de equipos; la ayuda de Inventario
+   * lo abre en insumos con el alta de un insumo nuevo.
+   */
+  const [seccionMantenimiento, setSeccionMantenimiento] = useState<'equipos' | 'insumos' | undefined>(undefined);
+  const [nuevoInsumo, setNuevoInsumo] = useState(false);
   /** El resumen del alta rápida abre Programación con el cliente, la sede y el servicio recién creados. */
   const [preseleccionVisita, setPreseleccionVisita] = useState<PreseleccionVisita | undefined>(undefined);
   const barra = useBarraLateral(sesion.usuario);
@@ -112,6 +116,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
                     setFiltroDocumentos(undefined);
                     setClienteAbierto(null);
                     setSeccionMantenimiento(undefined);
+                    setNuevoInsumo(false);
                     setPreseleccionVisita(undefined);
                   }}
                 >
@@ -153,6 +158,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
               sesion.rol === 'ADMINISTRADOR'
                 ? () => {
                     setSeccionMantenimiento('equipos');
+                    setNuevoInsumo(false);
                     setPantalla('MANTENIMIENTO');
                   }
                 : undefined
@@ -193,8 +199,21 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
           )
         ) : null}
         {pantalla === 'MAPA_MURINO' ? <MapaMurinoPage seleccion={mapaSeleccion} onSeleccionar={setMapaSeleccion} rol={sesion.rol} /> : null}
-        {pantalla === 'MANTENIMIENTO' ? <MantenimientoPage rol={sesion.rol} seccionInicial={seccionMantenimiento} /> : null}
-        {pantalla === 'INVENTARIO' ? <InventarioPage rol={sesion.rol} /> : null}
+        {pantalla === 'MANTENIMIENTO' ? <MantenimientoPage rol={sesion.rol} seccionInicial={seccionMantenimiento} nuevoInsumo={nuevoInsumo} /> : null}
+        {pantalla === 'INVENTARIO' ? (
+          <InventarioPage
+            rol={sesion.rol}
+            onRegistrarInsumo={
+              sesion.rol === 'ADMINISTRADOR'
+                ? () => {
+                    setSeccionMantenimiento('insumos');
+                    setNuevoInsumo(true);
+                    setPantalla('MANTENIMIENTO');
+                  }
+                : undefined
+            }
+          />
+        ) : null}
         {pantalla === 'AUDITORIA' && sesion.rol === 'ADMINISTRADOR' ? <AuditoriaPage /> : null}
       </div>
     </div>

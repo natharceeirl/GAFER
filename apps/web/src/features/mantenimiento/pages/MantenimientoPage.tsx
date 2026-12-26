@@ -44,17 +44,21 @@ interface MantenimientoPageProps {
   rol: Rol;
   /** Sección con la que abre (por ejemplo, equipos desde la alerta de mantenimiento); si el rol no la ve, la primera. */
   seccionInicial?: SeccionId;
+  /** Abre directamente el alta de un insumo (desde la ayuda de Inventario); solo para quien ve la sección de insumos. */
+  nuevoInsumo?: boolean;
 }
 
 /** Formulario abierto en lugar de la pantalla: alta (sin registro) o edición (con el registro elegido). */
 type Formulario = { tipo: 'insumo'; insumo?: Insumo } | { tipo: 'equipo'; equipo?: Equipo } | { tipo: 'persona'; persona?: Personal };
 
-export function MantenimientoPage({ rol, seccionInicial }: MantenimientoPageProps) {
+export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: MantenimientoPageProps) {
   const seccionesVisibles = SECCIONES_POR_ROL[rol];
   const [seccion, setSeccion] = useState<SeccionId>(
     seccionInicial && seccionesVisibles.includes(seccionInicial) ? seccionInicial : seccionesVisibles[0],
   );
-  const [formulario, setFormulario] = useState<Formulario | null>(null);
+  const [formulario, setFormulario] = useState<Formulario | null>(
+    nuevoInsumo && seccionesVisibles.includes('insumos') ? { tipo: 'insumo' } : null,
+  );
   const [aviso, setAviso] = useState<string | null>(null);
   // §13: etiquetas editadas de tipos de equipo y presentaciones, para listados y formularios de esta pantalla.
   useEtiquetasCatalogo();
