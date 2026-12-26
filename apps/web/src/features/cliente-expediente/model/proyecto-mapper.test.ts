@@ -56,11 +56,20 @@ describe('proyecto-mapper', () => {
       contactoNombre: 'Luis Rojas',
       contactoCargo: 'Jefe de Planta',
       contactoTelefono: '054 223344',
+      contactoTelefonoOriginal: '054 223344',
       observaciones: '',
       montoPresupuestado: '',
       moneda: 'PEN',
       nombreOriginal: 'PLANTA_NORTE',
     });
+  });
+
+  it('la edición solo manda el teléfono si cambió (un teléfono guardado con la regla anterior no bloquea la sede)', () => {
+    const antigua = datosDeProyecto(proyectoDeApi({ ...detalle, contactoTelefono: '223344' }, []));
+    const sinCambio = actualizacionDeProyecto({ ...antigua, distrito: 'Islay' });
+    expect(sinCambio).not.toHaveProperty('contactoTelefono');
+    expect(ProyectoActualizacionSchema.safeParse(sinCambio).success).toBe(true);
+    expect(actualizacionDeProyecto({ ...antigua, contactoTelefono: '054 223 344' }).contactoTelefono).toBe('054 223 344');
   });
 
   it('spec §7.2: la edición solo manda el nombre si cambió (una sede histórica de nombre largo se edita igual)', () => {

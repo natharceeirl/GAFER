@@ -38,6 +38,11 @@ export interface DatosCliente {
   contactoNombre: string;
   contactoCargo: string;
   contactoTelefono: string;
+  /**
+   * En edición: el teléfono guardado. Si no cambia, no se envía ni se valida (puede venir de antes de la regla de
+   * 9 dígitos y no debe impedir corregir el resto de la ficha).
+   */
+  contactoTelefonoOriginal?: string;
   contactoCorreo: string;
   estado: EstadoActivoInactivo;
   /** Spec §7.1: campos personalizados del cliente (nombre → valor). */
@@ -95,6 +100,8 @@ export interface DatosProyecto {
   contactoNombre: string;
   contactoCargo: string;
   contactoTelefono: string;
+  /** En edición: el teléfono guardado. Si no cambia, no se envía ni se valida (registros previos a la regla de 9 dígitos). */
+  contactoTelefonoOriginal?: string;
   observaciones: string;
   montoPresupuestado?: string;
   moneda?: string;

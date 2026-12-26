@@ -105,6 +105,7 @@ export function datosDeFila(c: ClienteFila): DatosCliente {
     contactoNombre: c.contacto.nombre,
     contactoCargo: c.contacto.cargo,
     contactoTelefono: c.contacto.telefono,
+    contactoTelefonoOriginal: c.contacto.telefono,
     contactoCorreo: c.contacto.correo,
     estado: c.estado,
     camposAdicionales: camposAdicionalesDe(c.camposExtra).editables,
@@ -132,7 +133,9 @@ export function registroDeDatos(d: DatosCliente, anticipacionAlertaDias: number)
 
 /** Cuerpo de `PATCH /mantenimiento/clientes/:id`: el RUC y el código corto no cambian (§2) y el estado tiene sus propias rutas. */
 export function actualizacionDeDatos(d: DatosCliente, anticipacionAlertaDias: number): ClienteActualizacion {
-  return ficha(d, anticipacionAlertaDias);
+  const { contactoTelefono, ...resto } = ficha(d, anticipacionAlertaDias);
+  // El teléfono solo viaja si cambió: uno guardado antes de la regla de 9 dígitos no bloquea la edición del resto.
+  return contactoTelefono === d.contactoTelefonoOriginal?.trim() ? resto : { ...resto, contactoTelefono };
 }
 
 /** Campo del formulario al que corresponde una ruta del cuerpo del API. */

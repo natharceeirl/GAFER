@@ -16,6 +16,8 @@ export interface DatosPersonal {
   apellidos: string;
   cargo: CargoPersonal | '';
   telefono: string;
+  /** En edición: el teléfono guardado. Si no cambia, no se envía ni se valida (registros previos a la regla de 9 dígitos). */
+  telefonoOriginal?: string;
   usuario: string;
 }
 
@@ -31,6 +33,7 @@ export function datosDePersonal(p: Personal): DatosPersonal {
     apellidos: p.apellidos.trim(),
     cargo: p.cargo,
     telefono: p.telefono,
+    telefonoOriginal: p.telefono,
     usuario: p.usuario ?? '',
   };
 }
@@ -55,7 +58,13 @@ export function registroDePersonal(d: DatosPersonal): PersonalRegistro {
 
 /** Cuerpo de `PATCH /mantenimiento/personal/:id`. */
 export function actualizacionDePersonal(d: DatosPersonal): PersonalActualizacion {
-  return ficha(d);
+  const { telefono, ...resto } = ficha(d);
+  return telefonoSinCambios(d) ? resto : { ...resto, telefono };
+}
+
+/** En edición, el teléfono guardado que no cambia no se envía ni se valida (puede ser previo a la regla de 9 dígitos). */
+export function telefonoSinCambios(d: DatosPersonal): boolean {
+  return d.telefonoOriginal !== undefined && d.telefono.trim() === d.telefonoOriginal.trim();
 }
 
 export function campoDeRutaPersonal(ruta: string): keyof DatosPersonal | null {

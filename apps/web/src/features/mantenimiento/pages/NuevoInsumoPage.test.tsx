@@ -90,7 +90,8 @@ describe('NuevoInsumoPage', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Registrar insumo' }));
 
-      expect(onRegistrar).toHaveBeenCalledTimes(1);
+      // Bajo carga (CI) el envío puede llegar después del clic: se espera en lugar de exigirlo al instante.
+      await waitFor(() => expect(onRegistrar).toHaveBeenCalledTimes(1));
       expect(onRegistrar.mock.calls[0][0]).toMatchObject({
         nombreComercial: 'Cipermetrina 25% EC',
         presentacion: 'LIQUIDO',

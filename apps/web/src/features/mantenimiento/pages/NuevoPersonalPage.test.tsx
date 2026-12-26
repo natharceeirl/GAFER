@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LARGO_MAXIMO_TELEFONO } from '@gafer/contracts';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { NuevoPersonalPage } from './NuevoPersonalPage';
 import type { DatosPersonal } from '../model/personal-mapper';
@@ -48,6 +49,13 @@ describe('NuevoPersonalPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Registrar persona' }));
 
     expect(onRegistrar).toHaveBeenCalledWith({ dni: '45892312', nombres: 'Marco Antonio', apellidos: 'Ponce Quispe', cargo: 'TECNICO_OPERADOR', telefono: '958123456', usuario: '' });
+  });
+
+  it('el teléfono admite un largo acotado con teclado telefónico', () => {
+    montar();
+    const telefono = screen.getByLabelText('Teléfono');
+    expect(telefono).toHaveAttribute('inputmode', 'tel');
+    expect(telefono).toHaveAttribute('maxlength', String(LARGO_MAXIMO_TELEFONO));
   });
 
   it('el cargo se elige con etiquetas de pantalla', () => {

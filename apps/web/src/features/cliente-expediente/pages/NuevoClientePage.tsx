@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { LARGO_MAXIMO_TELEFONO } from '@gafer/contracts';
 import { AltaFormLayout } from '../components/AltaForm';
 import { Bloque, Campo, Opciones, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { ANTICIPACION_ALERTA_POR_DEFECTO } from '../model/cliente-mapper';
@@ -217,6 +218,8 @@ export function NuevoClientePage({
           <input
             {...ariaError('cli-contacto-telefono', visibles.contactoTelefono)}
             type="tel"
+            inputMode="tel"
+            maxLength={LARGO_MAXIMO_TELEFONO}
             value={datos.contactoTelefono}
             onChange={(e) => set('contactoTelefono', e.target.value)}
             placeholder="Ej.: 900 000 000"
