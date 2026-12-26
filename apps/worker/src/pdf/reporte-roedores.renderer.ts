@@ -198,7 +198,7 @@ function encabezado(doc: Doc, d: DatosInformePdf, r: ReporteRoedores, logo: Logo
   const sede = d.sede ? [d.sede.nombre, d.sede.direccion, d.sede.distrito].filter((s) => s?.trim()).join(' · ') : SIN_DATO;
   const aprobacion = d.aprobacion
     ? `Aprobado por: ${d.aprobacion.nombre ?? d.aprobacion.usuario} (${d.aprobacion.cargo}) el ${fechaLima(d.aprobacion.fecha)}`
-    : 'Aprobación: pendiente';
+    : 'Aprobación: Pendiente de aprobación';
   const lineas = [
     `Cliente: ${d.cliente.razonSocial} · RUC ${d.cliente.ruc}`,
     `Sede: ${sede}`,
