@@ -63,3 +63,51 @@
   font-weight: 700;
   font-size: 14px;
 }
+
+/* Paso 2: opción para la empresa sin sedes (se registra la sede PRINCIPAL con los datos del cliente). */
+.alta-rapida__opcion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 740px;
+  margin: 12px auto 0;
+  padding: 10px 16px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  font-family: var(--gf-font-ui);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--gf-ink);
+  cursor: pointer;
+}
+.alta-rapida__opcion input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--gf-ink);
+}
+.alta-rapida__datos {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 14px;
+}
+.alta-rapida__datos dt {
+  color: var(--gf-ink-soft);
+  font-weight: 600;
+}
+.alta-rapida__datos dd {
+  margin: 0;
+  color: var(--gf-ink);
+}
+.alta-rapida__mono {
+  font-family: var(--gf-font-mono);
+  font-weight: 700;
+}
+.alta-rapida__nota {
+  margin: 0;
+  font-size: 13px;
+  color: var(--gf-ink-soft);
+}

@@ -75,7 +75,7 @@ La información se organiza en tres niveles: **Cliente → Sede (proyecto) → S
 
 ### 4.2 Alta rápida de un cliente (cliente, sede y servicio)
 
-El alta rápida guía en tres pasos: **Cliente**, **Sede** y **Servicio**. Cada paso se guarda antes de pasar al siguiente.
+El alta rápida guía en tres pasos: **Cliente**, **Sede** y **Servicio**, más un cuarto paso opcional, **Plano**, en desratización. Cada paso se guarda antes de pasar al siguiente.
 
 1. Hacer clic en **Nuevo cliente** (en la Cartera de clientes o en el Panel de control).
 2. **Paso 1 — Cliente.** Completar:
@@ -88,8 +88,10 @@ El alta rápida guía en tres pasos: **Cliente**, **Sede** y **Servicio**. Cada 
    - **Avisar el vencimiento del certificado con**: 15, 30, 45, 60 o 90 días de anticipación (30 por defecto).
 3. Hacer clic en **Registrar cliente**.
 4. **Paso 2 — Sede.** Completar los datos de la sede (ver 4.4) y hacer clic en **Registrar sede**.
+   - Si la empresa no tiene sedes, marcar **La empresa no tiene sedes**. Se registra la sede **PRINCIPAL** con la dirección fiscal y el contacto principal del cliente; solo se piden **Distrito**, **Provincia** y **Departamento**. Hacer clic en **Registrar sede PRINCIPAL**. Si el cliente ya tiene una sede PRINCIPAL, se usa esa (**Continuar con la sede PRINCIPAL**).
 5. **Paso 3 — Servicio.** Completar los datos del servicio (ver 4.5) y hacer clic en **Registrar servicio**.
-6. Se muestra el resumen **Alta completada**, con tres opciones:
+6. **Paso 4 — Plano (solo desratización, opcional).** Si el servicio es DRT y la sede aún no tiene plano, se pide el plano del local: **Nombre del plano** (por defecto «Planta principal») e **Imagen del plano** (PNG o JPEG, hasta 10 MB). Hacer clic en **Guardar plano**, u **Omitir, lo cargaré después**. El plano se puede cambiar después en Mapa murino.
+7. Se muestra el resumen **Alta completada**, con tres opciones:
    - **Agregar otro servicio** a la misma sede.
    - **Ver expediente** del cliente.
    - **Programar visita** (abre la pantalla de Programación).

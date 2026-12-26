@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClientesModule } from './ClientesModule';
 import { useSesion } from '../../../shared/api/sesion';
 import type { Rol } from '../../auth/model/roles';
-import { cuerpoDe, estadoSoloCliente, llamadasA, simularApiExpediente, type EstadoSimulado } from '../pruebas/api-expediente-simulada';
+import { cuerpoDe, estadoSoloCliente, llamadasA, sedeEjemplo, simularApiExpediente, type EstadoSimulado } from '../pruebas/api-expediente-simulada';
 
 const fetchMock = vi.fn();
 
@@ -267,5 +267,168 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     expect(await screen.findByRole('heading', { name: 'Cartera de clientes' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Nuevo cliente' })).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Alta rápida de cliente' })).not.toBeInTheDocument();
+  });
+
+  async function hastaElPasoSede() {
+    pulsar(await screen.findByRole('button', { name: 'Nuevo cliente' }));
+    await llenarCliente();
+    pulsar(screen.getByRole('button', { name: 'Registrar cliente' }));
+    await screen.findByRole('heading', { name: 'Nueva sede' });
+  }
+
+  async function hastaElPasoPlano() {
+    await hastaElPasoSede();
+    llenarSede();
+    pulsar(screen.getByRole('button', { name: 'Registrar sede' }));
+    await screen.findByRole('heading', { name: 'Nuevo servicio' });
+    await llenarServicio('DRT');
+    pulsar(screen.getByRole('button', { name: 'Registrar servicio' }));
+    await screen.findByRole('heading', { name: 'Plano del local' });
+  }
+
+  const imagenPng = () => new File([new Uint8Array(2048)], 'plano-local.png', { type: 'image/png' });
+
+  describe('empresa sin sedes', () => {
+    it('registra la sede PRINCIPAL con la dirección fiscal y el contacto principal del cliente', async () => {
+      montar(estadoSoloCliente());
+      await hastaElPasoSede();
+
+      fireEvent.click(screen.getByRole('checkbox', { name: 'La empresa no tiene sedes' }));
+      expect(screen.queryByRole('heading', { name: 'Nueva sede' })).not.toBeInTheDocument();
+      expect(screen.getByText('Av. Ejército 101')).toBeInTheDocument();
+      expect(screen.getByText(/Carla Pinto/)).toBeInTheDocument();
+      escribir('Distrito', 'Cayma');
+      pulsar(screen.getByRole('button', { name: 'Registrar sede PRINCIPAL' }));
+
+      expect(await screen.findByRole('heading', { name: 'Nuevo servicio' })).toBeInTheDocument();
+      expect(pasoActual()).toHaveTextContent('Paso 3 de 3');
+      expect(cuerpoDe(llamadasA(fetchMock, 'POST', '/proyectos')[0])).toMatchObject({
+        nombre: 'PRINCIPAL',
+        direccionSede: 'Av. Ejército 101',
+        distrito: 'Cayma',
+        provincia: 'Arequipa',
+        departamento: 'Arequipa',
+        contactoNombre: 'Carla Pinto',
+        contactoCargo: 'Jefa de Calidad',
+        contactoTelefono: '959 123 456',
+      });
+    });
+
+    it('sin distrito no registra la sede y lo indica', async () => {
+      montar(estadoSoloCliente());
+      await hastaElPasoSede();
+
+      fireEvent.click(screen.getByRole('checkbox', { name: 'La empresa no tiene sedes' }));
+      pulsar(screen.getByRole('button', { name: 'Registrar sede PRINCIPAL' }));
+
+      expect(await screen.findByText('Campo obligatorio.')).toBeInTheDocument();
+      expect(llamadasA(fetchMock, 'POST', '/proyectos')).toHaveLength(0);
+      expect(pasoActual()).toHaveTextContent('Paso 2 de 3');
+    });
+
+    it('desmarcar la opción vuelve al formulario completo de la sede', async () => {
+      montar(estadoSoloCliente());
+      await hastaElPasoSede();
+      const opcion = screen.getByRole('checkbox', { name: 'La empresa no tiene sedes' });
+
+      fireEvent.click(opcion);
+      fireEvent.click(opcion);
+
+      expect(screen.getByRole('heading', { name: 'Nueva sede' })).toBeInTheDocument();
+    });
+
+    it('si el cliente ya tiene la sede PRINCIPAL la reutiliza sin crear otra', async () => {
+      const estado = estadoSoloCliente();
+      // El cliente que crea el alta recibe el primer id simulado.
+      estado.sedes.push({ ...sedeEjemplo(), id: 'bbbbbbbb-0000-4000-8000-000000000001', clienteId: 'aaaaaaaa-0000-4000-8000-000000000001', nombre: 'PRINCIPAL' });
+      montar(estado);
+      await hastaElPasoSede();
+
+      fireEvent.click(screen.getByRole('checkbox', { name: 'La empresa no tiene sedes' }));
+      pulsar(screen.getByRole('button', { name: 'Continuar con la sede PRINCIPAL' }));
+
+      expect(await screen.findByRole('heading', { name: 'Nuevo servicio' })).toBeInTheDocument();
+      expect(llamadasA(fetchMock, 'POST', '/proyectos')).toHaveLength(0);
+    });
+  });
+
+  describe('plano del local en desratización', () => {
+    it('tras registrar un servicio DRT pide el plano, lo crea con su imagen y muestra el resumen', async () => {
+      const estado = estadoSoloCliente();
+      montar(estado);
+      await hastaElPasoPlano();
+
+      expect(pasoActual()).toHaveTextContent('Paso 4 de 4');
+      expect(screen.getByLabelText('Nombre del plano')).toHaveValue('Planta principal');
+      fireEvent.change(screen.getByLabelText('Imagen del plano'), { target: { files: [imagenPng()] } });
+      pulsar(screen.getByRole('button', { name: 'Guardar plano' }));
+
+      expect(await screen.findByRole('heading', { name: 'Alta completada' })).toBeInTheDocument();
+      expect(screen.getByText(/Plano Planta principal registrado/)).toHaveAttribute('role', 'status');
+      const sedeId = (cuerpoDe(llamadasA(fetchMock, 'POST', '/servicios-contratados')[0]) as { proyectoId: string }).proyectoId;
+      expect(cuerpoDe(llamadasA(fetchMock, 'POST', `/proyectos/${sedeId}/planos`)[0])).toMatchObject({ nombre: 'Planta principal' });
+      expect(llamadasA(fetchMock, 'PUT').filter(([url]) => String(url).startsWith('https://almacen.test/'))).toHaveLength(1);
+      expect(estado.planos?.[0]?.imagen).not.toBeNull();
+    });
+
+    it('se puede omitir: va al resumen sin crear el plano', async () => {
+      montar(estadoSoloCliente());
+      await hastaElPasoPlano();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Omitir, lo cargaré después' }));
+
+      expect(await screen.findByRole('heading', { name: 'Alta completada' })).toBeInTheDocument();
+      expect(llamadasA(fetchMock, 'POST', '/planos')).toHaveLength(0);
+    });
+
+    it('sin imagen no guarda y lo indica', async () => {
+      montar(estadoSoloCliente());
+      await hastaElPasoPlano();
+
+      pulsar(screen.getByRole('button', { name: 'Guardar plano' }));
+
+      expect(await screen.findByText('Elija la imagen del plano.')).toBeInTheDocument();
+      expect(llamadasA(fetchMock, 'POST', '/planos')).toHaveLength(0);
+    });
+
+    it('si falla la subida de la imagen, reintentar no duplica el plano', async () => {
+      const estado = estadoSoloCliente();
+      estado.falloSubidaPlano = true;
+      montar(estado);
+      await hastaElPasoPlano();
+      fireEvent.change(screen.getByLabelText('Imagen del plano'), { target: { files: [imagenPng()] } });
+      pulsar(screen.getByRole('button', { name: 'Guardar plano' }));
+      expect(await screen.findByText('No se pudo subir la imagen. Intente de nuevo.')).toBeInTheDocument();
+
+      estado.falloSubidaPlano = false;
+      pulsar(screen.getByRole('button', { name: 'Guardar plano' }));
+
+      expect(await screen.findByRole('heading', { name: 'Alta completada' })).toBeInTheDocument();
+      expect(llamadasA(fetchMock, 'POST', '/planos')).toHaveLength(1);
+    });
+
+    it('si la sede ya tiene plano, no pide otro', async () => {
+      montar(estadoSoloCliente());
+      await hastaElPasoPlano();
+      fireEvent.change(screen.getByLabelText('Imagen del plano'), { target: { files: [imagenPng()] } });
+      pulsar(screen.getByRole('button', { name: 'Guardar plano' }));
+      await screen.findByRole('heading', { name: 'Alta completada' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Agregar otro servicio' }));
+      await screen.findByRole('heading', { name: 'Nuevo servicio' });
+      await llenarServicio('DRT');
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar servicio' }));
+
+      expect(await screen.findByRole('heading', { name: 'Alta completada' })).toBeInTheDocument();
+      expect(llamadasA(fetchMock, 'POST', '/planos')).toHaveLength(1);
+    });
+
+    it('un servicio que no es de desratización no pide el plano', async () => {
+      montar(estadoSoloCliente());
+      await recorrerAlta();
+
+      expect(screen.queryByRole('heading', { name: 'Plano del local' })).not.toBeInTheDocument();
+      expect(llamadasA(fetchMock, 'GET', '/planos')).toHaveLength(0);
+    });
   });
 });
