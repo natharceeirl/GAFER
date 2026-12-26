@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MONTO_MAXIMO, esClienteVarios } from '@gafer/contracts';
+import { LARGO_MAXIMO_TELEFONO, MONTO_MAXIMO, esClienteVarios } from '@gafer/contracts';
 import { AltaFormLayout } from '../components/AltaForm';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { validarProyecto, type DatosProyecto, type Errores } from '../model/validaciones';
@@ -198,6 +198,8 @@ export function NuevoProyectoPage({
           <input
             {...ariaError('pro-contacto-telefono', visibles.contactoTelefono)}
             type="tel"
+            inputMode="tel"
+            maxLength={LARGO_MAXIMO_TELEFONO}
             value={datos.contactoTelefono}
             onChange={(e) => set('contactoTelefono', e.target.value)}
             placeholder="Ej.: 054 000000"

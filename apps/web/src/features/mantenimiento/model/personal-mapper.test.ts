@@ -38,7 +38,7 @@ describe('personal-mapper', () => {
   });
 
   it('lleva el personal del API al formulario (usuario nulo es texto vacío)', () => {
-    expect(datosDePersonal(personal)).toEqual({ ...datos, nombres: 'Marco Antonio', usuario: 'M.PONCE' });
+    expect(datosDePersonal(personal)).toEqual({ ...datos, nombres: 'Marco Antonio', usuario: 'M.PONCE', telefonoOriginal: '958123456' });
     expect(datosDePersonal({ ...personal, usuario: null }).usuario).toBe('');
   });
 
@@ -53,6 +53,20 @@ describe('personal-mapper', () => {
     expect(cuerpo.usuario).toBe('m.ponce');
     expect(Object.keys(cuerpo).sort()).toEqual(['apellidos', 'cargo', 'dni', 'nombres', 'telefono', 'usuario']);
     expect(PersonalActualizacionSchema.safeParse(cuerpo).success).toBe(true);
+  });
+
+  it('la edición solo manda el teléfono si cambió (un teléfono guardado con la regla anterior no bloquea la ficha)', () => {
+    const antiguo = datosDePersonal({ ...personal, telefono: '123456' });
+    const sinCambio = actualizacionDePersonal({ ...antiguo, cargo: 'SUPERVISOR' });
+    expect(sinCambio).not.toHaveProperty('telefono');
+    expect(PersonalActualizacionSchema.safeParse(sinCambio).success).toBe(true);
+    expect(validarPersonal({ ...antiguo, cargo: 'SUPERVISOR' })).toEqual({});
+    expect(validarPersonal({ ...antiguo, telefono: '1234567' }).telefono).toMatch(/9 dígitos/);
+    expect(actualizacionDePersonal({ ...antiguo, telefono: '987654321' }).telefono).toBe('987654321');
+  });
+
+  it('rechaza en el alta un teléfono que no tiene 9 dígitos', () => {
+    expect(validarPersonal({ ...datos, telefono: '95812345678901234567' }).telefono).toMatch(/9 dígitos/);
   });
 
   it('traduce las rutas del API a campos del formulario', () => {

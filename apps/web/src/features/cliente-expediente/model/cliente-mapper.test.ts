@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ClienteDetalle } from '@gafer/contracts';
+import { ClienteActualizacionSchema, type ClienteDetalle } from '@gafer/contracts';
 import { ErrorApi } from '../../../shared/api/errores';
 import {
   ANTICIPACION_ALERTA_POR_DEFECTO,
@@ -108,11 +108,20 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
       contactoNombre: 'Rosa Quiroz',
       contactoCargo: 'Jefa de Planta',
       contactoTelefono: '959 214 380',
+      contactoTelefonoOriginal: '959 214 380',
       contactoCorreo: 'rquiroz@kappa.pe',
       estado: 'ACTIVO',
       camposAdicionales: [{ clave: 'otro', valor: 'x' }],
       camposExtraOcultos: {},
     });
+  });
+
+  it('la edición solo manda el teléfono si cambió (un teléfono guardado con la regla anterior no bloquea la ficha)', () => {
+    const formulario = datosDeFila(filaDeApi({ ...detalle, contactoTelefono: '12345678901234567890' }));
+    const sinCambio = actualizacionDeDatos({ ...formulario, razonSocial: 'Kappa Energía Perú S.A.' }, 30);
+    expect(sinCambio).not.toHaveProperty('contactoTelefono');
+    expect(ClienteActualizacionSchema.safeParse(sinCambio).success).toBe(true);
+    expect(actualizacionDeDatos({ ...formulario, contactoTelefono: ' 987 654 321 ' }, 30).contactoTelefono).toBe('987 654 321');
   });
 
   it('spec §7.1: la edición guarda los campos adicionales del formulario junto con la anticipación', () => {

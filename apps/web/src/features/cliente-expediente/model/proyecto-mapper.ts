@@ -62,6 +62,7 @@ export function datosDeProyecto(p: ProyectoExpediente): DatosProyecto {
     contactoNombre: p.contactoNombre,
     contactoCargo: p.contactoCargo,
     contactoTelefono: p.contactoTelefono,
+    contactoTelefonoOriginal: p.contactoTelefono,
     observaciones: p.observaciones,
     montoPresupuestado: p.montoPresupuestado !== null && p.montoPresupuestado !== undefined ? String(p.montoPresupuestado) : '',
     moneda: p.moneda ?? 'PEN',
@@ -107,7 +108,10 @@ export function registroDeProyecto(clienteId: string, d: DatosProyecto): Proyect
  */
 export function actualizacionDeProyecto(d: DatosProyecto): ProyectoActualizacion {
   const nombre = d.nombre.trim();
-  return nombre === d.nombreOriginal ? ficha(d) : { nombre, ...ficha(d) };
+  const { contactoTelefono, ...resto } = ficha(d);
+  // El teléfono solo viaja si cambió: uno guardado antes de la regla de 9 dígitos no bloquea la edición del resto.
+  const cuerpo = contactoTelefono === d.contactoTelefonoOriginal?.trim() ? resto : { ...resto, contactoTelefono };
+  return nombre === d.nombreOriginal ? cuerpo : { nombre, ...cuerpo };
 }
 
 /** Campo del formulario al que corresponde una ruta del cuerpo del API. */
