@@ -3,9 +3,13 @@ import {
   DatabaseModule,
   DocumentosModule,
   GenerarPdfDocumentoUseCase,
+  GenerarVistaPreviaUseCase,
   LECTOR_ANEXOS,
   LectorAnexosPort,
+  LimpiarVistasPreviasUseCase,
   PDF_RENDERER,
+  PDF_RENDERER_VISTA_PREVIA,
+  PdfRendererPort,
   StorageModule,
 } from '@gafer/api';
 import { GenerarPdfConsumer } from './jobs/generar-pdf.consumer';
@@ -14,6 +18,9 @@ import { InformeConAnexosRenderer, limiteAnexosBytes } from './pdf/informe-con-a
 import { PdfkitReporteRoedoresRenderer } from './pdf/reporte-roedores.renderer';
 import { RendererPorTipo } from './pdf/renderer-por-tipo';
 import { PdfkitCertificadoRenderer } from './pdf/certificado.renderer';
+import { RendererBorrador } from './pdf/marca-borrador';
+import { GenerarVistaPreviaConsumer } from './jobs/generar-vista-previa.consumer';
+import { LimpiadorVistasPrevias } from './jobs/limpiar-vistas-previas';
 
 @Module({
   imports: [DatabaseModule, StorageModule, DocumentosModule],
@@ -34,6 +41,18 @@ import { PdfkitCertificadoRenderer } from './pdf/certificado.renderer';
       inject: [LECTOR_ANEXOS],
     },
     GenerarPdfConsumer,
+    // Spec §8.3: vista previa (borrador) de un reporte en revisión. El MISMO renderizador del PDF final y encima la
+    // marca "BORRADOR" en cada hoja. Su caso de uso no calcula huella ni guarda en la clave del PDF final; los
+    // borradores de más de 24 horas se limpian cada hora.
+    {
+      provide: PDF_RENDERER_VISTA_PREVIA,
+      useFactory: (final: PdfRendererPort) => new RendererBorrador(final),
+      inject: [PDF_RENDERER],
+    },
+    GenerarVistaPreviaUseCase,
+    GenerarVistaPreviaConsumer,
+    LimpiarVistasPreviasUseCase,
+    LimpiadorVistasPrevias,
   ],
 })
 export class WorkerModule {}

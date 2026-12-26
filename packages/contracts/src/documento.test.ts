@@ -14,6 +14,11 @@ import {
   TransicionDocumentoSchema,
   motivoDeReapertura,
   VersionPdfDocumentoSchema,
+  ESTADOS_CON_VISTA_PREVIA,
+  EstadoVistaPreviaSchema,
+  MENSAJE_VISTA_PREVIA_SIN_RESPUESTA,
+  TIEMPO_MAXIMO_VISTA_PREVIA_MS,
+  admiteVistaPrevia,
 } from './documento';
 import { esperarFallaEn } from './pruebas';
 
@@ -187,5 +192,32 @@ describe('Código de un documento sin número (spec §2: el número se asigna al
       expect(codigoEnFrase(codigo)).toBe('sin número');
     }
     expect(TEXTO_SIN_NUMERO_DOCUMENTO).toBe('Sin número (se asigna al aprobar)');
+  });
+});
+
+describe('Vista previa (borrador) del PDF de un reporte en revisión (spec §8.3)', () => {
+  it('solo existe para el Reporte de Inspección de Roedores en revisión u observado', () => {
+    expect(ESTADOS_CON_VISTA_PREVIA).toEqual(['ENVIADO_A_REVISION', 'OBSERVADO']);
+    expect(admiteVistaPrevia('REPORTE', 'ENVIADO_A_REVISION')).toBe(true);
+    expect(admiteVistaPrevia('REPORTE', 'OBSERVADO')).toBe(true);
+    for (const estado of ['BORRADOR', 'CERRADO', 'APROBADO', 'ENVIADO', 'ANULADO'] as const) {
+      expect(admiteVistaPrevia('REPORTE', estado)).toBe(false);
+    }
+    // El informe ya muestra su contenido editable en la revisión: no lleva vista previa.
+    expect(admiteVistaPrevia('INFORME', 'ENVIADO_A_REVISION')).toBe(false);
+    expect(admiteVistaPrevia('INFORME', 'OBSERVADO')).toBe(false);
+  });
+
+  it('el estado de una solicitud es pendiente, lista o con error', () => {
+    const lista = { solicitudId: '7f1c2a8e-3b4d-4c5e-9f60-718293a4b5c6', estado: 'LISTA', error: null };
+    expect(EstadoVistaPreviaSchema.parse(lista)).toEqual(lista);
+    expect(EstadoVistaPreviaSchema.safeParse({ ...lista, estado: 'GENERADO' }).success).toBe(false);
+  });
+
+  it('tiene un tiempo máximo de espera y un mensaje claro si el servicio de PDF no responde', () => {
+    expect(TIEMPO_MAXIMO_VISTA_PREVIA_MS).toBe(120_000);
+    expect(MENSAJE_VISTA_PREVIA_SIN_RESPUESTA).toBe(
+      'No se pudo generar la vista previa: el servicio de PDF no respondió. Intente de nuevo.',
+    );
   });
 });

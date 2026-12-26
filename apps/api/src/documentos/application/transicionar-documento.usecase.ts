@@ -7,6 +7,7 @@ import { SolicitarPdfDocumentoUseCase } from './solicitar-pdf-documento.usecase'
 import { VerificarEvidenciasUseCase } from './verificar-evidencias.usecase';
 import { mensajeEvidenciasPendientes } from '../domain/ports/evidencias-inspeccion.port';
 import { NumeracionDocumento } from './numeracion-documento';
+import { ALMACEN_VISTA_PREVIA, AlmacenVistaPreviaPort } from '../domain/ports/vista-previa.port';
 
 @Injectable()
 export class TransicionarDocumentoUseCase {
@@ -17,6 +18,7 @@ export class TransicionarDocumentoUseCase {
     @Optional() private readonly solicitarPdf?: SolicitarPdfDocumentoUseCase,
     @Optional() @Inject(INSPECCION_ORIGEN) private readonly inspecciones?: InspeccionOrigenPort,
     @Optional() private readonly verificarEvidencias?: VerificarEvidenciasUseCase,
+    @Optional() @Inject(ALMACEN_VISTA_PREVIA) private readonly vistasPrevias?: AlmacenVistaPreviaPort,
   ) {}
 
   private readonly logger = new Logger(TransicionarDocumentoUseCase.name);
@@ -82,6 +84,17 @@ export class TransicionarDocumentoUseCase {
       await this.repo.guardar(documento, contexto);
       return documento;
     });
+
+    // Los borradores (vista previa) quedan ligados a la revisión en que se pidieron: tras cualquier transición ya no se
+    // entregan, así que se borran. Aprobado, el documento tiene su PDF final. Si el almacenamiento falla, el cambio de
+    // estado se mantiene y el limpiador del worker los borra a las 24 horas.
+    if (this.vistasPrevias) {
+      try {
+        await this.vistasPrevias.eliminarDeDocumento(id);
+      } catch (error) {
+        this.logger.warn(`No se pudieron borrar las vistas previas del documento ${id}: ${(error as Error).message}`);
+      }
+    }
 
     // Aprobar encola el PDF (GAF-54), ya con la aprobación confirmada. Si encolar falla, la aprobación
     // se mantiene y el error queda visible en el documento (`pdf.estado = ERROR`) para reintentar.

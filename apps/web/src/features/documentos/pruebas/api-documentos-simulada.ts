@@ -7,6 +7,7 @@ export function json(status: number, cuerpo: unknown): Response {
 }
 
 export const ID_DOC = 'd1111111-1111-4111-8111-111111111111';
+export const SOLICITUD_VISTA_PREVIA = 'e2222222-2222-4222-8222-222222222222';
 
 export function resumenApi(parcial: Partial<DocumentoResumenApi> = {}): DocumentoResumenApi {
   return {
@@ -49,6 +50,8 @@ export function simularApiDocumentos(
     descargaVersion?: Response;
     /** Spec §7.7: items del catálogo "Motivos de modificación" que ve el diálogo de reapertura. */
     motivosModificacion?: string[];
+    /** Spec §8.3: vista previa (borrador): respuesta del pedido, estados sucesivos de la consulta, motivo del error y archivo. */
+    vistaPrevia?: { pedido?: Response; estados?: Array<'PENDIENTE' | 'LISTA' | 'ERROR'>; error?: string; archivo?: Response };
   } = {},
 ) {
   const estado = { detalle: inicial.detalle ?? detalleApi(), lista: inicial.lista ?? [resumenApi()] };
@@ -108,6 +111,14 @@ export function simularApiDocumentos(
         versionesPdf,
       };
       return json(201, { id: estado.detalle.id, estado: 'OBSERVADO', versionPdf: (anterior.version ?? 1) + 1 });
+    }
+    if (ruta.includes('/vista-previa')) {
+      const vista = inicial.vistaPrevia ?? {};
+      if (metodo === 'POST') return vista.pedido?.clone() ?? json(202, { solicitudId: SOLICITUD_VISTA_PREVIA, estado: 'PENDIENTE', error: null });
+      if (ruta.endsWith('/pdf')) return vista.archivo?.clone() ?? new Response('%PDF-1.4 BORRADOR', { status: 200, headers: { 'Content-Type': 'application/pdf' } });
+      const estados = vista.estados ?? ['LISTA'];
+      const actual = estados.length > 1 ? (estados.shift() as string) : estados[0];
+      return json(200, { solicitudId: SOLICITUD_VISTA_PREVIA, estado: actual, error: actual === 'ERROR' ? (vista.error ?? 'imagen corrupta') : null });
     }
     if (metodo === 'GET' && /\/pdf\/versiones\/\d+$/.test(ruta)) {
       return inicial.descargaVersion?.clone() ?? new Response('%PDF-1.4 v1', { status: 200, headers: { 'Content-Type': 'application/pdf' } });

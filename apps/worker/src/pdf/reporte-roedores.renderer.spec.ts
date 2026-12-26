@@ -8,6 +8,7 @@ import { LEYENDA_ESTADO_VISITA, LEYENDA_TIPO_DISPOSITIVO, type InspeccionRegistr
 import { COLORES_AURA, COLORES_ICONO, MAX_FOTOS_REPORTE, PdfkitReporteRoedoresRenderer, formatoDeHojaDelPlano } from './reporte-roedores.renderer';
 import { cargarLogoGafer } from './logo-gafer';
 import { imagenesPorHoja, type ImagenEnHoja } from '../testing/imagenes-pdf';
+import { NOTA_VISTA_PREVIA, RendererBorrador } from './marca-borrador';
 
 const PLANO = { id: 'plano-1', nombre: 'Planta baja', puntos: [{ x: 0, y: 0 }, { x: 416, y: 0 }, { x: 416, y: 288 }, { x: 0, y: 288 }], cerrado: true };
 const ALMACEN = { id: 'plano-2', nombre: 'Almacén', puntos: [{ x: 0, y: 0 }, { x: 256, y: 0 }, { x: 256, y: 192 }], cerrado: true };
@@ -735,4 +736,35 @@ describe('formatoDeHojaDelPlano (§6.2: A4 horizontal o A3 según el tamaño del
     expect(medidas[1]).toEqual({ ancho: expect.closeTo(1190.55, 1), alto: expect.closeTo(841.89, 1) });
     expect(medidas[2]).toEqual({ ancho: expect.closeTo(595.28, 1), alto: expect.closeTo(841.89, 1) });
   });
+});
+
+describe('Vista previa (borrador) del reporte en revisión (spec §8.3)', () => {
+  /** Como lo entrega el cargador mientras está en revisión: sin número; la aprobación, la de una aprobación anterior. */
+  const enRevision = () =>
+    datosCompletos({
+      documento: { id: 'd1', tipo: 'REPORTE', codigo: 'Sin número (se asigna al aprobar)', numeroCorrelativo: null, estado: 'ENVIADO_A_REVISION', fecha: '2026-04-06' },
+    });
+
+  it('lleva la marca BORRADOR en cada hoja, sin número y pendiente de aprobación, nunca el aprobador anterior', async () => {
+    const borrador = await new RendererBorrador(new PdfkitReporteRoedoresRenderer()).renderizar(enRevision());
+    const documento = await abrir(borrador);
+    for (let n = 1; n <= documento.numPages; n++) {
+      const texto = (await (await documento.getPage(n)).getTextContent()).items.map((i: { str: string }) => i.str).join(' ');
+      expect(texto).toContain('BORRADOR');
+      expect(texto).toContain(NOTA_VISTA_PREVIA);
+    }
+    const { texto } = await leer(borrador);
+    expect(texto).toContain('REPORTE DE INSPECCIÓN DE ROEDORES');
+    expect(texto).toContain('Sin número (se asigna al aprobar)');
+    expect(texto).toContain('Pendiente de aprobación');
+    expect(texto).not.toContain('Sara Supervisora Demo');
+    expect(texto).not.toMatch(/Aprobado (por|en el sistema)/);
+  }, 30000);
+
+  // Muestra para revisión visual: `VISTA_PREVIA_MUESTRA_DIR=/ruta pnpm --filter @gafer/worker test -- reporte-roedores`.
+  const destino = process.env.VISTA_PREVIA_MUESTRA_DIR;
+  (destino ? it : it.skip)('guarda una vista previa (borrador) de muestra', async () => {
+    mkdirSync(destino as string, { recursive: true });
+    writeFileSync(join(destino as string, 'vista-previa-reporte-roedores.pdf'), await new RendererBorrador(new PdfkitReporteRoedoresRenderer()).renderizar(enRevision()));
+  }, 30000);
 });

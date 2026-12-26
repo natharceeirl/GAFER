@@ -6,6 +6,8 @@ import {
   HeadBucketCommand,
   HeadObjectCommand,
   CreateBucketCommand,
+  DeleteObjectsCommand,
+  ListObjectsV2Command,
   NoSuchKey,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -233,5 +235,30 @@ export class S3StorageService implements OnApplicationBootstrap {
       partes.push(Buffer.from(parte));
     }
     return { estado: 'LEIDO', contenido: Buffer.concat(partes, total) };
+  }
+  /** Objetos bajo un prefijo, con su fecha de última modificación (recorre todas las páginas). */
+  async listarObjetos(prefijo: string): Promise<Array<{ clave: string; modificado: Date }>> {
+    const objetos: Array<{ clave: string; modificado: Date }> = [];
+    let continuacion: string | undefined;
+    do {
+      const respuesta = await this.client.send(
+        new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefijo, ContinuationToken: continuacion }),
+      );
+      for (const objeto of respuesta.Contents ?? []) {
+        if (objeto.Key) objetos.push({ clave: objeto.Key, modificado: objeto.LastModified ?? new Date(0) });
+      }
+      continuacion = respuesta.IsTruncated ? respuesta.NextContinuationToken : undefined;
+    } while (continuacion);
+    return objetos;
+  }
+
+  /** Borra objetos (S3 acepta hasta 1000 claves por pedido). */
+  async eliminarObjetos(claves: string[]): Promise<void> {
+    for (let i = 0; i < claves.length; i += 1000) {
+      const lote = claves.slice(i, i + 1000);
+      await this.client.send(
+        new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects: lote.map((Key) => ({ Key })), Quiet: true } }),
+      );
+    }
   }
 }

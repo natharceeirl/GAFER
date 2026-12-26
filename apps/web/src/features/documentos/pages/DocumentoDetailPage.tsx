@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EstadoDocumento } from '@gafer/contracts';
-import { codigoDocumentoVisible, sugerenciaFechasCertificado } from '@gafer/contracts';
+import { admiteVistaPrevia, codigoDocumentoVisible, sugerenciaFechasCertificado } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
@@ -168,6 +168,9 @@ export function DocumentoDetailPage({
   const revisa = puedeRevisarDocumento(rol);
   const observacion = ultimaObservacion(historial);
   const mostrarContenido = !anulado && revisa && inspeccionId !== null && pdf.estado !== 'GENERADO';
+  // Spec §8.3: el reporte de roedores en revisión se revisa en su vista previa (borrador). La sección del PDF se muestra
+  // siempre que la admita, con o sin la columna de contenido.
+  const conVistaPrevia = gestionaPdf && admiteVistaPrevia(doc.tipo, doc.estado);
   const mostrarPdf = (
     <PdfDocumentoSeccion
       id={id}
@@ -175,6 +178,7 @@ export function DocumentoDetailPage({
       pdf={pdf}
       aprobado={puedeGenerarPdf(doc.estado)}
       puedeGestionar={gestionaPdf}
+      vistaPrevia={conVistaPrevia}
       momento={momento}
       ocupado={solicitarPdf.isPending || descargarPdf.isPending}
       onGenerar={() => void generarPdf()}
@@ -532,7 +536,7 @@ export function DocumentoDetailPage({
 
         {mostrarContenido ? (
           <div className="documento-contenido-columna">
-            {puedeGenerarPdf(doc.estado) ? mostrarPdf : null}
+            {puedeGenerarPdf(doc.estado) || conVistaPrevia ? mostrarPdf : null}
             <ContenidoInformeSeccion key={id} id={id} hoy={hoy} momento={momento} />
             {esInforme ? <SeleccionPdfSeccion key={`seleccion-${id}`} id={id} momento={momento} /> : null}
           </div>

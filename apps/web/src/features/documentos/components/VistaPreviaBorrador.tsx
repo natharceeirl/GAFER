@@ -1,0 +1,104 @@
+import { useEffect, useState } from 'react';
+import { MENSAJE_VISTA_PREVIA_SIN_RESPUESTA, TIEMPO_MAXIMO_VISTA_PREVIA_MS } from '@gafer/contracts';
+import { Button } from '../../../shared/ui/atoms/Button';
+import { mensajeDeError } from '../../../shared/api/errores';
+import { useSolicitarVistaPrevia, useVistaPrevia } from '../api/use-documentos';
+import { useUrlDeBlob } from '../lib/use-url-de-blob';
+import { IconoDocumento, IconoPestana } from './Iconos';
+
+/** Margen sobre el tiempo máximo del API: si ni así llega respuesta, la web deja de esperar por su cuenta. */
+const MARGEN_ESPERA_MS = 15_000;
+
+interface Props {
+  id: string;
+  codigo: string;
+  /** Cada cuánto se consulta el avance mientras el worker la dibuja (las pruebas lo acortan). */
+  intervaloMs?: number;
+  /** Cuánto se espera como máximo antes de dejar de consultar y ofrecer reintentar (las pruebas lo acortan). */
+  tiempoMaximoMs?: number;
+}
+
+/**
+ * Spec §8.3: vista previa (borrador) del PDF del reporte de roedores mientras está en revisión u observado: el
+ * Supervisor ve el mapa, la tabla de calor y los gráficos antes de aprobar u observar. La dibuja el worker con el mismo
+ * generador del PDF final y la marca "BORRADOR"; no es el PDF final ni se guarda como tal. Se pide a demanda.
+ */
+export function VistaPreviaBorrador({ id, codigo, intervaloMs, tiempoMaximoMs = TIEMPO_MAXIMO_VISTA_PREVIA_MS + MARGEN_ESPERA_MS }: Props) {
+  const solicitar = useSolicitarVistaPrevia();
+  const [solicitudId, setSolicitudId] = useState<string | null>(null);
+  const [agotada, setAgotada] = useState(false);
+  const { estado, archivo } = useVistaPrevia(id, solicitudId, { intervaloMs, activa: !agotada });
+  const url = useUrlDeBlob(archivo.data);
+  const pendiente = solicitudId !== null && (estado.data === undefined || estado.data.estado === 'PENDIENTE');
+
+  // Si el servicio de PDF no responde, no se espera para siempre: se deja de consultar y se ofrece reintentar.
+  useEffect(() => {
+    if (!pendiente) return undefined;
+    const temporizador = setTimeout(() => setAgotada(true), tiempoMaximoMs);
+    return () => clearTimeout(temporizador);
+  }, [pendiente, solicitudId, tiempoMaximoMs]);
+
+  async function pedir() {
+    setSolicitudId(null);
+    setAgotada(false);
+    try {
+      setSolicitudId((await solicitar.mutateAsync(id)).solicitudId);
+    } catch {
+      // El mensaje se muestra desde el estado de la mutación.
+    }
+  }
+
+  const fallo = estado.data?.estado === 'ERROR';
+  const error = solicitar.isError
+    ? mensajeDeError(solicitar.error)
+    : agotada && pendiente
+      ? MENSAJE_VISTA_PREVIA_SIN_RESPUESTA
+      : fallo
+        ? estado.data?.error === MENSAJE_VISTA_PREVIA_SIN_RESPUESTA
+          ? MENSAJE_VISTA_PREVIA_SIN_RESPUESTA
+          : 'No se pudo generar la vista previa. Intente de nuevo.'
+        : estado.isError
+          ? mensajeDeError(estado.error)
+          : archivo.isError
+            ? mensajeDeError(archivo.error)
+            : null;
+  const preparando = !error && (solicitar.isPending || (solicitudId !== null && !url));
+  const pedida = solicitudId !== null || solicitar.isPending || solicitar.isError;
+
+  return (
+    <>
+      <p className="documento-pdf__nota">
+        El PDF final se genera al aprobar. Mientras tanto puede revisar una vista previa con la marca de agua «BORRADOR»: no
+        es válida como documento final.
+      </p>
+      {error ? (
+        <p className="documento-pdf__error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="documento-pdf__acciones">
+        <Button variant={pedida ? 'secondary' : 'primary'} onClick={() => void pedir()} disabled={preparando}>
+          <IconoDocumento />
+          {!pedida ? 'Ver vista previa (borrador)' : error ? 'Intentar de nuevo' : 'Actualizar vista previa'}
+        </Button>
+        {url ? (
+          <a className="documento-pdf__pestana" href={url} target="_blank" rel="noopener noreferrer">
+            <IconoPestana />
+            Abrir en pestaña nueva
+          </a>
+        ) : null}
+      </div>
+      {preparando || url ? (
+        <div id="documento-pdf-visor" className="documento-pdf__marco">
+          {url ? (
+            <iframe className="documento-pdf__visor" src={`${url}#view=FitH`} title={`Vista previa (borrador) de ${codigo}`} />
+          ) : (
+            <p className="documento-pdf__vacio" role="status">
+              Preparando la vista previa…
+            </p>
+          )}
+        </div>
+      ) : null}
+    </>
+  );
+}

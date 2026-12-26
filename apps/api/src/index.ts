@@ -13,6 +13,10 @@ export { GenerarPdfDocumentoUseCase } from './documentos/application/generar-pdf
 export { DOCUMENTO_REPOSITORY } from './documentos/domain/ports/documento.repository';
 export { TRANSACCION } from './documentos/domain/ports/transaccion.port';
 export * from './documentos/domain/ports/pdf.ports';
+// Spec §8.3: el worker dibuja la vista previa (borrador) con el mismo generador y la marca "BORRADOR", y la limpia.
+export { GenerarVistaPreviaUseCase } from './documentos/application/generar-vista-previa.usecase';
+export { LimpiarVistasPreviasUseCase } from './documentos/application/limpiar-vistas-previas.usecase';
+export * from './documentos/domain/ports/vista-previa.port';
 export { conexionRedis, OPCIONES_TRABAJO_PDF, ColaPdfBullmq } from './documentos/infrastructure/adapters/cola-pdf-bullmq';
 export { S3StorageService } from './shared/infrastructure/storage/s3-storage.service';
 export { DocumentoRepositoryMemory } from './documentos/infrastructure/documento.repository.memory';
