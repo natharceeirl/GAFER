@@ -63,6 +63,8 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
   const cerrarSesion = useSesion((s) => s.cerrar);
   const [pantalla, setPantalla] = useState<Pantalla>('DASHBOARD');
   const [documentoAbierto, setDocumentoAbierto] = useState<string | null>(null);
+  /** Spec §4: el informe se abrió desde su reporte de roedores para corregirlo: entra directo a editar el contenido. */
+  const [editarContenido, setEditarContenido] = useState(false);
   const [mapaSeleccion, setMapaSeleccion] = useState<SeleccionMapa | null>(null);
   /** El acceso directo del panel abre Documentos filtrado en «En revisión»; el menú lo abre sin filtro. */
   const [filtroDocumentos, setFiltroDocumentos] = useState<EstadoDocumento | undefined>(undefined);
@@ -80,9 +82,10 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
 
   const pantallasVisibles = PANTALLAS.filter((p) => sesion.rol === 'ADMINISTRADOR' || !SOLO_ADMINISTRADOR.includes(p.id));
 
-  function abrirDocumento(id: string) {
+  function abrirDocumento(id: string, editar = false) {
     setPantalla('DOCUMENTOS');
     setDocumentoAbierto(id);
+    setEditarContenido(editar);
   }
 
   return (
@@ -113,6 +116,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
                   onClick={() => {
                     setPantalla(item.id);
                     setDocumentoAbierto(null);
+                    setEditarContenido(false);
                     setFiltroDocumentos(undefined);
                     setClienteAbierto(null);
                     setSeccionMantenimiento(undefined);
@@ -191,11 +195,20 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
               key={documentoAbierto}
               id={documentoAbierto}
               rol={sesion.rol}
-              onVolver={() => setDocumentoAbierto(null)}
-              onAbrirDocumento={setDocumentoAbierto}
+              onVolver={() => {
+                setDocumentoAbierto(null);
+                setEditarContenido(false);
+              }}
+              onAbrirDocumento={(id) => abrirDocumento(id)}
+              editarContenidoAlAbrir={editarContenido}
+              onCorregirInforme={(id) => abrirDocumento(id, true)}
+              onAbrirMapaMurino={(seleccion) => {
+                setMapaSeleccion(seleccion);
+                setPantalla('MAPA_MURINO');
+              }}
             />
           ) : (
-            <BandejaAprobacionPage onAbrirDocumento={setDocumentoAbierto} filtroInicial={filtroDocumentos} />
+            <BandejaAprobacionPage onAbrirDocumento={(id) => abrirDocumento(id)} filtroInicial={filtroDocumentos} />
           )
         ) : null}
         {pantalla === 'MAPA_MURINO' ? <MapaMurinoPage seleccion={mapaSeleccion} onSeleccionar={setMapaSeleccion} rol={sesion.rol} /> : null}

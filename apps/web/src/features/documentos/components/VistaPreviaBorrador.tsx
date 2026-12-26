@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MENSAJE_VISTA_PREVIA_SIN_RESPUESTA, TIEMPO_MAXIMO_VISTA_PREVIA_MS } from '@gafer/contracts';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { mensajeDeError } from '../../../shared/api/errores';
@@ -16,6 +16,11 @@ interface Props {
   intervaloMs?: number;
   /** Cuánto se espera como máximo antes de dejar de consultar y ofrecer reintentar (las pruebas lo acortan). */
   tiempoMaximoMs?: number;
+  /**
+   * Spec §4: cambia cada vez que se regenera el reporte. El borrador anterior ya no vale (el API lo rechaza), así que se
+   * pide uno nuevo sin esperar a que el Supervisor lo pida.
+   */
+  actualizar?: number;
 }
 
 /**
@@ -23,7 +28,7 @@ interface Props {
  * Supervisor ve el mapa, la tabla de calor y los gráficos antes de aprobar u observar. La dibuja el worker con el mismo
  * generador del PDF final y la marca "BORRADOR"; no es el PDF final ni se guarda como tal. Se pide a demanda.
  */
-export function VistaPreviaBorrador({ id, codigo, intervaloMs, tiempoMaximoMs = TIEMPO_MAXIMO_VISTA_PREVIA_MS + MARGEN_ESPERA_MS }: Props) {
+export function VistaPreviaBorrador({ id, codigo, intervaloMs, tiempoMaximoMs = TIEMPO_MAXIMO_VISTA_PREVIA_MS + MARGEN_ESPERA_MS, actualizar = 0 }: Props) {
   const solicitar = useSolicitarVistaPrevia();
   const [solicitudId, setSolicitudId] = useState<string | null>(null);
   const [agotada, setAgotada] = useState(false);
@@ -37,6 +42,13 @@ export function VistaPreviaBorrador({ id, codigo, intervaloMs, tiempoMaximoMs = 
     const temporizador = setTimeout(() => setAgotada(true), tiempoMaximoMs);
     return () => clearTimeout(temporizador);
   }, [pendiente, solicitudId, tiempoMaximoMs]);
+
+  // Tras regenerar el reporte se pide la vista previa de su nueva revisión (la primera vez, a pedido del usuario).
+  const pedirAlActualizar = useRef(pedir);
+  pedirAlActualizar.current = pedir;
+  useEffect(() => {
+    if (actualizar > 0) void pedirAlActualizar.current();
+  }, [actualizar]);
 
   async function pedir() {
     setSolicitudId(null);
