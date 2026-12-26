@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { inventarioKeys } from '../../inventario/api/use-inventario';
 import type { DatosInsumo } from '../model/insumo-mapper';
 import { actualizarInsumo, cambiarEstadoInsumo, crearInsumo, listarInsumos } from './insumos-api';
 
@@ -17,10 +18,15 @@ export function useInsumos(habilitado = true) {
 /**
  * Cualquier cambio en un insumo deja obsoleto el catálogo, tanto en Mantenimiento como en el formulario de servicio.
  * Se vuelve a leer también si nadie lo está mostrando (el formulario reemplaza la lista): así al volver ya está al día.
+ * El stock de Inventario lista los insumos activos: un alta, un cambio de nombre o una desactivación también lo cambian.
  */
 function useInvalidarInsumos() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: insumosKeys.todos, refetchType: 'all' });
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: insumosKeys.todos, refetchType: 'all' }),
+      queryClient.invalidateQueries({ queryKey: inventarioKeys.todo }),
+    ]);
 }
 
 export function useCrearInsumo() {

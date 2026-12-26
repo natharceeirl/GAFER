@@ -111,6 +111,16 @@ describe('hooks de insumos', () => {
       await waitFor(() => expect(llamadas('GET', '/insumos')).toHaveLength(2));
     });
 
+    it('un insumo nuevo deja obsoleto el stock de Inventario, para que aparezca en su lista de productos', async () => {
+      fetchMock.mockImplementation(async () => json(201, insumoApi(1)));
+      cliente.setQueryData(['inventario', 'stock'], []);
+      const { result } = renderHook(() => useCrearInsumo(), { wrapper: envoltorio });
+
+      await act(() => result.current.mutateAsync(datos));
+
+      await waitFor(() => expect(cliente.getQueryState(['inventario', 'stock'])?.isInvalidated).toBe(true));
+    });
+
     it('edita un insumo con PATCH a su id', async () => {
       fetchMock.mockResolvedValue(json(200, insumoApi(1)));
       const { result } = renderHook(() => useActualizarInsumo(), { wrapper: envoltorio });
