@@ -134,6 +134,36 @@ export type VersionPdfDocumento = z.infer<typeof VersionPdfDocumentoSchema>;
 export const TipoDocumentoSchema = z.enum(['INFORME', 'REPORTE']);
 export type TipoDocumento = z.infer<typeof TipoDocumentoSchema>;
 
+/**
+ * Spec §8.3 (ENVIADO A REVISIÓN): el Supervisor revisa el documento antes de aprobarlo. El Reporte de Inspección de
+ * Roedores es sobre todo visual (mapa, tabla de calor, gráficos §10.2), así que se revisa con una vista previa (borrador)
+ * del PDF con la marca de agua "BORRADOR". Solo mientras está en revisión u observado: desde la aprobación existe el
+ * PDF final. El informe no la lleva: su contenido ya se ve y se corrige en la revisión.
+ */
+export const ESTADOS_CON_VISTA_PREVIA = ['ENVIADO_A_REVISION', 'OBSERVADO'] as const satisfies readonly EstadoDocumento[];
+export const TIPOS_CON_VISTA_PREVIA = ['REPORTE'] as const satisfies readonly TipoDocumento[];
+
+export function admiteVistaPrevia(tipo: string, estado: string): boolean {
+  return (TIPOS_CON_VISTA_PREVIA as readonly string[]).includes(tipo) && (ESTADOS_CON_VISTA_PREVIA as readonly string[]).includes(estado);
+}
+
+/** Pasado este tiempo sin que el worker termine, la solicitud se informa como fallida (el servicio de PDF no respondió). */
+export const TIEMPO_MAXIMO_VISTA_PREVIA_MS = 120_000;
+export const MENSAJE_VISTA_PREVIA_SIN_RESPUESTA =
+  'No se pudo generar la vista previa: el servicio de PDF no respondió. Intente de nuevo.';
+
+/**
+ * Respuesta de `POST /documentos/:id/vista-previa` y `GET /documentos/:id/vista-previa/:solicitudId`. La vista previa
+ * se dibuja en el worker; mientras está `PENDIENTE` la web vuelve a consultar.
+ */
+export const EstadoVistaPreviaSchema = z.object({
+  solicitudId: z.string().uuid(),
+  estado: z.enum(['PENDIENTE', 'LISTA', 'ERROR']),
+  /** Motivo del fallo cuando el estado es `ERROR`. */
+  error: z.string().nullable(),
+});
+export type EstadoVistaPrevia = z.infer<typeof EstadoVistaPreviaSchema>;
+
 export const DocumentoSchema = z.object({
   id: z.string().uuid(),
   clienteId: z.string().uuid(),

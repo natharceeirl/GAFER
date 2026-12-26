@@ -206,3 +206,36 @@ describe('S3StorageService: endpoint público para URLs prefirmadas (despliegue 
     );
   });
 });
+
+describe('S3StorageService: listar y borrar por prefijo (vistas previas temporales)', () => {
+  function conSend(send: jest.Mock) {
+    const servicio = new S3StorageService();
+    (servicio as unknown as { client: { send: jest.Mock } }).client = { send };
+    return servicio;
+  }
+
+  it('lista todas las páginas del prefijo con la fecha de cada objeto', async () => {
+    const send = jest
+      .fn()
+      .mockResolvedValueOnce({ Contents: [{ Key: 'p/a.pdf', LastModified: new Date('2026-12-01T00:00:00Z') }], IsTruncated: true, NextContinuationToken: 't1' })
+      .mockResolvedValueOnce({ Contents: [{ Key: 'p/b.pdf', LastModified: new Date('2026-12-02T00:00:00Z') }], IsTruncated: false });
+    const servicio = conSend(send);
+    expect(await servicio.listarObjetos('p/')).toEqual([
+      { clave: 'p/a.pdf', modificado: new Date('2026-12-01T00:00:00Z') },
+      { clave: 'p/b.pdf', modificado: new Date('2026-12-02T00:00:00Z') },
+    ]);
+    expect(send.mock.calls[0][0].input).toMatchObject({ Prefix: 'p/' });
+    expect(send.mock.calls[1][0].input).toMatchObject({ Prefix: 'p/', ContinuationToken: 't1' });
+  });
+
+  it('borra en lotes de hasta 1000 claves y no llama si no hay nada que borrar', async () => {
+    const send = jest.fn().mockResolvedValue({});
+    const servicio = conSend(send);
+    await servicio.eliminarObjetos([]);
+    expect(send).not.toHaveBeenCalled();
+    await servicio.eliminarObjetos(Array.from({ length: 1001 }, (_, i) => `p/${i}.pdf`));
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[0][0].input.Delete.Objects).toHaveLength(1000);
+    expect(send.mock.calls[1][0].input.Delete.Objects).toEqual([{ Key: 'p/1000.pdf' }]);
+  });
+});

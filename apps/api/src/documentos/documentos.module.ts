@@ -51,11 +51,17 @@ import { ANEXOS_INFORME, SELECCION_PDF_REPOSITORY } from './domain/ports/selecci
 import { KyselySeleccionPdf } from './infrastructure/adapters/kysely-seleccion-pdf';
 import { SeleccionPdfController } from './infrastructure/seleccion-pdf.controller';
 import { LeerSeleccionPdfUseCase, SeleccionarPdfInformeUseCase } from './application/seleccionar-pdf-informe.usecase';
+import { VistaPreviaController } from './infrastructure/vista-previa.controller';
+import { SolicitarVistaPreviaUseCase } from './application/solicitar-vista-previa.usecase';
+import { ConsultarVistaPreviaUseCase } from './application/consultar-vista-previa.usecase';
+import { ALMACEN_VISTA_PREVIA, COLA_VISTA_PREVIA } from './domain/ports/vista-previa.port';
+import { ColaVistaPreviaBullmq } from './infrastructure/adapters/cola-vista-previa-bullmq';
+import { AlmacenVistaPreviaS3 } from './infrastructure/adapters/almacen-vista-previa-s3';
 
 @Module({
   // GAF-63: el Reporte de Inspección de Roedores toma los datos del mapa murino.
   imports: [MapaMurinoModule],
-  controllers: [DocumentosController, ReportesRoedoresController, CertificadosController, ContenidoInformeController, CorreccionContenidoController, SeleccionPdfController],
+  controllers: [DocumentosController, ReportesRoedoresController, CertificadosController, ContenidoInformeController, CorreccionContenidoController, SeleccionPdfController, VistaPreviaController],
   providers: [
     CrearDocumentoUseCase,
     // Spec §2: asigna el número correlativo al aprobar (en la transacción de la aprobación).
@@ -98,6 +104,12 @@ import { LeerSeleccionPdfUseCase, SeleccionarPdfInformeUseCase } from './applica
     { provide: ALMACEN_PDF, useClass: AlmacenPdfS3 },
     { provide: LECTOR_ANEXOS, useClass: LectorAnexosS3 },
     { provide: COLA_PDF, useClass: ColaPdfBullmq },
+    // Spec §8.3: vista previa (borrador) del PDF de un reporte en revisión. La dibuja el worker en su propia cola; los
+    // archivos van a `vistas-previas/` y nunca tocan el PDF final. El almacén se exporta: el worker los limpia.
+    SolicitarVistaPreviaUseCase,
+    ConsultarVistaPreviaUseCase,
+    { provide: COLA_VISTA_PREVIA, useClass: ColaVistaPreviaBullmq },
+    { provide: ALMACEN_VISTA_PREVIA, useClass: AlmacenVistaPreviaS3 },
     { provide: DOCUMENTO_REPOSITORY, useClass: KyselyDocumentoRepository },
     { provide: NUMERADOR_CORRELATIVO, useClass: KyselyNumeradorCorrelativo },
     { provide: TRANSACCION, useClass: KyselyTransaccion },
@@ -119,6 +131,8 @@ import { LeerSeleccionPdfUseCase, SeleccionarPdfInformeUseCase } from './applica
     ALMACEN_PDF,
     // El worker une al PDF los anexos de los insumos consumidos (GAF-50).
     LECTOR_ANEXOS,
+    // El worker dibuja las vistas previas (borrador) y limpia las de más de 24 horas.
+    ALMACEN_VISTA_PREVIA,
   ],
 })
 export class DocumentosModule {}
