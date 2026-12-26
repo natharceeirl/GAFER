@@ -82,6 +82,36 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       expect(actRes.body.estado).toBe('ACTIVO');
     });
 
+    it('exige un teléfono peruano de 9 dígitos, pero un teléfono guardado con la regla anterior no bloquea la edición', async () => {
+      const cliente = {
+        razonSocial: 'Teléfonos Andinos S.A.C.',
+        ruc: '20601234568',
+        codigoCorto: 'TELAND',
+        direccionFiscal: 'Calle Mercaderes 1, Arequipa',
+        giroNegocio: 'Comercio',
+        contactoNombre: 'Ana Torres',
+        contactoCargo: 'Administradora',
+        contactoCorreo: 'atorres@teland.pe',
+      };
+      const largo = await http.post('/mantenimiento/clientes', { ...cliente, contactoTelefono: '95812345678901234567' });
+      expect(largo.status).toBe(400);
+      expect(JSON.stringify(largo.body)).toContain('9 dígitos');
+
+      const creado = await http.post('/mantenimiento/clientes', { ...cliente, contactoTelefono: '+51 (054) 123-456' });
+      expect(creado.status).toBe(201);
+      expect(creado.body.contactoTelefono).toBe('+51 (054) 123-456');
+
+      // Teléfono registrado antes de la regla de 9 dígitos.
+      await t.db.query(`UPDATE clientes SET contacto_telefono = '123456' WHERE id = $1`, [creado.body.id]);
+      const sinTelefono = await http.patch(`/mantenimiento/clientes/${creado.body.id}`, { razonSocial: 'Teléfonos Andinos del Sur S.A.C.' });
+      expect(sinTelefono.status).toBe(200);
+      expect(sinTelefono.body.razonSocial).toBe('Teléfonos Andinos del Sur S.A.C.');
+      expect(sinTelefono.body.contactoTelefono).toBe('123456');
+
+      const invalido = await http.patch(`/mantenimiento/clientes/${creado.body.id}`, { contactoTelefono: '1234567' });
+      expect(invalido.status).toBe(400);
+    });
+
     it('rechaza cliente con RUC o código corto duplicado', async () => {
       await http.post('/mantenimiento/clientes', {
         razonSocial: 'Empresa A',

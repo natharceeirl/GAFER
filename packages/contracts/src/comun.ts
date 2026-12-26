@@ -25,11 +25,36 @@ export const ObservacionesSchema = z
 
 export const HoraSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'La hora debe tener el formato HH:mm');
 
-/** Teléfono con dígitos y separadores habituales; al menos 6 dígitos. */
+/** Largo máximo del campo de teléfono en los formularios: cabe la forma más larga válida, "+51 (054) 123-456". */
+export const LARGO_MAXIMO_TELEFONO = 18;
+
+export const MENSAJE_TELEFONO_PERU =
+  'Ingrese un teléfono de 9 dígitos: celular (9xx xxx xxx) o fijo con código de ciudad (01 xxx xxxx, 054 xxx xxx).';
+
+/**
+ * Número nacional de 9 dígitos de un teléfono peruano, o `null` si no lo es. Ignora espacios, guiones y paréntesis
+ * y acepta el prefijo de país `+51` (o `51` cuando le siguen exactamente 9 dígitos). El número empieza con 9
+ * (celular) o con 0 (fijo con código de ciudad: Lima 01 + 7 dígitos, provincias p. ej. 054 + 6 dígitos).
+ */
+export function numeroTelefonoPeru(valor: string): string | null {
+  const compacto = valor.replace(/[\s()-]/g, '');
+  let nacional: string;
+  if (compacto.startsWith('+')) {
+    if (!compacto.startsWith('+51')) return null;
+    nacional = compacto.slice(3);
+  } else if (/^51\d{9}$/.test(compacto)) {
+    nacional = compacto.slice(2);
+  } else {
+    nacional = compacto;
+  }
+  return /^[90]\d{8}$/.test(nacional) ? nacional : null;
+}
+
+/** Teléfono peruano (celular o fijo, 9 dígitos); se guarda tal como se escribió, sin normalizarlo. */
 export const TelefonoSchema = z
   .string()
-  .regex(/^[0-9 +()-]+$/, 'El teléfono solo admite dígitos y + ( ) -')
-  .refine((valor) => valor.replace(/\D/g, '').length >= 6, 'El teléfono debe tener al menos 6 dígitos');
+  .regex(/^[0-9 +()-]+$/, 'El teléfono solo admite dígitos, espacios y + ( ) -')
+  .refine((valor) => numeroTelefonoPeru(valor) !== null, MENSAJE_TELEFONO_PERU);
 
 /** Monedas permitidas para montos y presupuestos (PEN: Soles, USD: Dólares - GAF-105). */
 export const MONEDAS_VALIDAS = ['PEN', 'USD'] as const;

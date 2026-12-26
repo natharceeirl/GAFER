@@ -78,6 +78,13 @@ describe('validarCliente (§7.1)', () => {
     expect(errores).toEqual({});
   });
 
+  it('exige 9 dígitos en el teléfono; en edición uno guardado con la regla anterior se acepta si no cambia', () => {
+    const antiguo = { ...clienteValido, contactoTelefono: '12345678901234567890', contactoTelefonoOriginal: '12345678901234567890' };
+    expect(validarCliente(antiguo, { edicion: true })).toEqual({});
+    expect(validarCliente({ ...antiguo, contactoTelefono: '1234567890' }, { edicion: true }).contactoTelefono).toMatch(/9 dígitos/);
+    expect(validarCliente({ ...clienteValido, contactoTelefono: '95812345678901234567' }).contactoTelefono).toMatch(/9 dígitos/);
+  });
+
   it('en edición sigue exigiendo el resto de la ficha', () => {
     const errores = validarCliente({ ...clienteValido, razonSocial: ' ', contactoCorreo: 'x' }, { edicion: true });
     expect(Object.keys(errores).sort()).toEqual(['contactoCorreo', 'razonSocial']);
@@ -126,8 +133,15 @@ describe('validarProyecto (§7.2)', () => {
 
   it('muestra el mensaje del esquema cuando el teléfono no es válido', () => {
     expect(validarProyecto({ ...proyectoValido, contactoTelefono: 'abc' }, []).contactoTelefono).toBe(
-      'El teléfono solo admite dígitos y + ( ) -',
+      'El teléfono solo admite dígitos, espacios y + ( ) -',
     );
+    expect(validarProyecto({ ...proyectoValido, contactoTelefono: '95812345678901234567' }, []).contactoTelefono).toMatch(/9 dígitos/);
+  });
+
+  it('en edición un teléfono guardado con la regla anterior se acepta si no cambia; uno cambiado cumple los 9 dígitos', () => {
+    const antigua = { ...proyectoValido, contactoTelefono: '223344', contactoTelefonoOriginal: '223344' };
+    expect(validarProyecto(antigua, [], { edicion: true })).toEqual({});
+    expect(validarProyecto({ ...antigua, contactoTelefono: '2233445' }, [], { edicion: true }).contactoTelefono).toMatch(/9 dígitos/);
   });
 
   it('spec §7.2: en edición un nombre histórico sin cambios se acepta; uno cambiado cumple 4 a 20 caracteres', () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { LARGO_MAXIMO_TELEFONO } from '@gafer/contracts';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { NuevoProyectoPage } from './NuevoProyectoPage';
 import { clienteDePrueba } from '../pruebas/fabricas';
@@ -67,6 +68,21 @@ describe('NuevoProyectoPage — alta de sede', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
 
     expect(onRegistrar).toHaveBeenCalledWith(expect.objectContaining({ nombre: 'PLANTA_NORTE', provincia: 'Arequipa', departamento: 'Arequipa' }));
+  });
+
+  it('exige un teléfono peruano de 9 dígitos y muestra el error en el campo', () => {
+    const onRegistrar = vi.fn();
+    render(<NuevoProyectoPage cliente={cliente} nombresExistentes={[]} onRegistrar={onRegistrar} onCancelar={() => {}} />);
+    completarAlta();
+    const telefono = screen.getByLabelText('Teléfono');
+    expect(telefono).toHaveAttribute('inputmode', 'tel');
+    expect(telefono).toHaveAttribute('maxlength', String(LARGO_MAXIMO_TELEFONO));
+    escribir('Teléfono', '9581234');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
+
+    expect(onRegistrar).not.toHaveBeenCalled();
+    expect(screen.getByText('Ingrese un teléfono de 9 dígitos: celular (9xx xxx xxx) o fijo con código de ciudad (01 xxx xxxx, 054 xxx xxx).')).toBeInTheDocument();
   });
 
   it('no envía y marca los campos si faltan datos o el nombre ya existe', () => {

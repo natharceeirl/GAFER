@@ -3,7 +3,7 @@ import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { actualizacionDeConfiguracion, campoDeRutaConfiguracion, type DatosConfiguracion } from './configuracion-mapper';
 import { campoDeRutaEquipo, registroDeEquipo, type DatosEquipo } from './equipo-mapper';
 import { campoDeRutaInsumo, registroDeInsumo, type DatosInsumo } from './insumo-mapper';
-import { campoDeRutaPersonal, registroDePersonal, type DatosPersonal } from './personal-mapper';
+import { campoDeRutaPersonal, registroDePersonal, telefonoSinCambios, type DatosPersonal } from './personal-mapper';
 
 const OBLIGATORIO = 'Campo obligatorio.';
 
@@ -87,8 +87,8 @@ export function validarPersonal(d: DatosPersonal, existentes: PersonalExistente 
   if (!resultado.success) {
     for (const incidencia of resultado.error.issues) {
       const campo = campoDeRutaPersonal(String(incidencia.path[0]));
-      if (!campo || e[campo]) continue;
-      e[campo] = vacio(d[campo]) || incidencia.code === 'invalid_enum_value' ? OBLIGATORIO : incidencia.message;
+      if (!campo || e[campo] || (campo === 'telefono' && telefonoSinCambios(d))) continue;
+      e[campo] = vacio(d[campo] ?? '') || incidencia.code === 'invalid_enum_value' ? OBLIGATORIO : incidencia.message;
     }
   }
   if (d.cargo === '') e.cargo = OBLIGATORIO;

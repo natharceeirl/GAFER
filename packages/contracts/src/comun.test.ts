@@ -3,6 +3,7 @@ import {
   DniSchema,
   FechaSchema,
   HoraSchema,
+  LARGO_MAXIMO_TELEFONO,
   MONTO_MAXIMO,
   MontoSchema,
   PaginacionQuerySchema,
@@ -39,17 +40,55 @@ describe('HoraSchema', () => {
   it.each(['24:00', '12:60', '8:30', '08:30:00', ''])('rechaza %j', (v) => expect(HoraSchema.safeParse(v).success).toBe(false));
 });
 
-describe('TelefonoSchema', () => {
-  it('acepta formatos habituales', () => {
-    expect(TelefonoSchema.safeParse('958123456').success).toBe(true);
-    expect(TelefonoSchema.safeParse('+51 (054) 123-456').success).toBe(true);
+describe('TelefonoSchema (Perú: 9 dígitos)', () => {
+  const MENSAJE = 'Ingrese un teléfono de 9 dígitos: celular (9xx xxx xxx) o fijo con código de ciudad (01 xxx xxxx, 054 xxx xxx).';
+
+  it.each([
+    '958123456',
+    '987 654 321',
+    '987-654-321',
+    '01 234 5678',
+    '(01) 234-5678',
+    '054 123 456',
+    '(054) 123-456',
+    '+51 987 654 321',
+    '+51987654321',
+    '+51 (054) 123-456',
+    '51987654321',
+    '51 987 654 321',
+  ])('acepta %s', (valor) => {
+    expect(TelefonoSchema.safeParse(valor).success).toBe(true);
   });
-  it('rechaza letras o menos de 6 dígitos', () => {
-    expect(TelefonoSchema.safeParse('95812a').success).toBe(false);
-    expect(TelefonoSchema.safeParse('12345').success).toBe(false);
+
+  it.each([
+    ['8 dígitos', '95812345'],
+    ['10 dígitos', '9581234567'],
+    ['20 dígitos', '95812345678901234567'],
+    ['empieza con otro dígito', '558123456'],
+    ['fijo sin cero inicial', '54123456'],
+    ['+51 con 8 dígitos', '+51 95812345'],
+    ['+51 con 10 dígitos', '+51 9581234567'],
+    ['51 sin el resto de dígitos', '5195812345'],
+    ['+ fuera del inicio', '98765+4321'],
+    ['letras', '95812345a'],
+    ['vacío', '   '],
+  ])('rechaza %s', (_caso, valor) => {
+    const resultado = TelefonoSchema.safeParse(valor);
+    expect(resultado.success).toBe(false);
   });
-  it('los rechazos se conservan aunque el dato traiga espacios extremos vacíos', () => {
-    expect(TelefonoSchema.safeParse('   ').success).toBe(false);
+
+  it('explica la regla en el mensaje de error', () => {
+    const resultado = TelefonoSchema.safeParse('95812345678901234567');
+    expect(resultado.success).toBe(false);
+    expect(resultado.error?.issues[0].message).toBe(MENSAJE);
+  });
+
+  it('la forma válida más larga cabe en el largo máximo de los formularios', () => {
+    expect('+51 (054) 123-456'.length).toBeLessThanOrEqual(LARGO_MAXIMO_TELEFONO);
+  });
+
+  it('guarda el teléfono tal como se escribió, sin normalizarlo', () => {
+    expect(TelefonoSchema.parse('+51 (054) 123-456')).toBe('+51 (054) 123-456');
   });
 });
 
