@@ -8,7 +8,7 @@ import type {
   ReporteRoedoresCreado,
   SeleccionPdfInforme,
 } from '@gafer/contracts';
-import { ContenidoInformeSchema, EdicionContenidoInformeSchema, EdicionSeleccionPdfInformeSchema } from '@gafer/contracts';
+import { ContenidoInformeSchema, EdicionContenidoInformeSchema, EdicionSeleccionPdfInformeSchema, EstadoVistaPreviaSchema, type EstadoVistaPrevia } from '@gafer/contracts';
 import { apiFetch, apiFetchBlob } from '../../../shared/api/http-client';
 import {
   detalleDeApi,
@@ -93,6 +93,22 @@ export function crearReporteRoedores(datos: CrearReporteRoedores): Promise<Repor
 }
 
 /** GAF-51: PDF de una versión anterior del documento. */
+/**
+ * Spec §8.3: vista previa (borrador) del PDF de un reporte en revisión u observado. La dibuja el worker con el mismo
+ * generador del PDF final y la marca "BORRADOR". Nunca usa las rutas del PDF final.
+ */
+export async function solicitarVistaPrevia(id: string): Promise<EstadoVistaPrevia> {
+  return EstadoVistaPreviaSchema.parse(await apiFetch(`${RUTA}/${id}/vista-previa`, { metodo: 'POST' }));
+}
+
+export async function consultarVistaPrevia(id: string, solicitudId: string): Promise<EstadoVistaPrevia> {
+  return EstadoVistaPreviaSchema.parse(await apiFetch(`${RUTA}/${id}/vista-previa/${solicitudId}`));
+}
+
+export function descargarVistaPrevia(id: string, solicitudId: string): Promise<Blob> {
+  return apiFetchBlob(`${RUTA}/${id}/vista-previa/${solicitudId}/pdf`);
+}
+
 export function descargarPdfVersion(id: string, version: number): Promise<Blob> {
   return apiFetchBlob(`${RUTA}/${id}/pdf/versiones/${version}`);
 }

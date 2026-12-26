@@ -2,8 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { estadisticasKeys } from '../../estadisticas/api/use-estadisticas';
 import type { CorreccionContenidoInforme, CrearReporteRoedores, EmitirCertificado, EstadoDocumento, SeleccionPdfInforme } from '@gafer/contracts';
 import {
+  consultarVistaPrevia,
   corregirContenido,
   crearReporteRoedores,
+  descargarVistaPrevia,
+  solicitarVistaPrevia,
   descargarEvidenciaInforme,
   descargarPdf,
   descargarPdfVersion,
@@ -150,6 +153,36 @@ export function usePdfParaVer(id: string, generadoAt: string | null, habilitado:
     staleTime: Infinity,
     gcTime: 0,
   });
+}
+
+/** Spec §8.3: pide una vista previa (borrador) nueva; reemplaza a la anterior del documento. */
+export function useSolicitarVistaPrevia() {
+  return useMutation({ mutationFn: (id: string) => solicitarVistaPrevia(id) });
+}
+
+const INTERVALO_VISTA_PREVIA_MS = 2000;
+
+/**
+ * Avance de una vista previa pedida y, cuando está lista, su archivo como Blob para el visor. Mientras el worker la
+ * dibuja se consulta de nuevo cada pocos segundos, hasta que termina, falla o se agota (`activa` en falso). Fuera de la
+ * clave `documentos`: las mutaciones del documento no la recargan.
+ */
+export function useVistaPrevia(id: string, solicitudId: string | null, { intervaloMs = INTERVALO_VISTA_PREVIA_MS, activa = true } = {}) {
+  const estado = useQuery({
+    queryKey: ['documento-vista-previa', id, solicitudId] as const,
+    queryFn: () => consultarVistaPrevia(id, solicitudId as string),
+    enabled: solicitudId !== null && activa,
+    refetchInterval: (consulta) => (activa && consulta.state.data?.estado === 'PENDIENTE' ? intervaloMs : false),
+    gcTime: 0,
+  });
+  const archivo = useQuery({
+    queryKey: ['documento-vista-previa-pdf', id, solicitudId] as const,
+    queryFn: () => descargarVistaPrevia(id, solicitudId as string),
+    enabled: solicitudId !== null && estado.data?.estado === 'LISTA',
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  return { estado, archivo };
 }
 
 export function useDescargarPdf() {

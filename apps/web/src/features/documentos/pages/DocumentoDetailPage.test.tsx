@@ -260,6 +260,41 @@ describe('DocumentoDetailPage', () => {
       expect(within(pdf).queryByRole('button')).toBeNull();
     });
 
+    // Spec §8.3: el Supervisor revisa el reporte de roedores (mapa, tabla de calor, gráficos) en su vista previa.
+    describe.each([
+      ['sin inspección vinculada', null],
+      ['con la inspección de su visita (se muestra también el contenido)', 'f3333333-3333-4333-8333-333333333333'],
+    ])('reporte de roedores %s', (_caso, inspeccionId) => {
+      it.each(['ENVIADO_A_REVISION', 'OBSERVADO'] as const)('en %s ofrece la vista previa (borrador) y la muestra en el visor', async (estado) => {
+        Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:borrador'), revokeObjectURL: vi.fn() });
+        simularApiDocumentos(fetchMock, { detalle: detalleApi({ tipo: 'REPORTE', codigo: null, numeroCorrelativo: null, estado, inspeccionId }) });
+        montar();
+        const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
+        expect(within(pdf).queryByText('Se genera cuando el documento está aprobado.')).toBeNull();
+        fireEvent.click(within(pdf).getByRole('button', { name: 'Ver vista previa (borrador)' }));
+        expect(await within(pdf).findByTitle('Vista previa (borrador) de Sin número (se asigna al aprobar)')).toBeInTheDocument();
+        expect(llamadasApi(fetchMock, 'POST', '/vista-previa')).toHaveLength(1);
+        // Nunca pasa por las rutas del PDF final.
+        expect(llamadasApi(fetchMock, 'POST', `/${ID_DOC}/pdf`)).toHaveLength(0);
+        expect(llamadasApi(fetchMock, 'GET', `/${ID_DOC}/pdf`)).toHaveLength(0);
+      });
+    });
+
+    it('el informe en revisión no lleva vista previa: su contenido se revisa en la pantalla', async () => {
+      simularApiDocumentos(fetchMock, { detalle: detalleApi({ estado: 'ENVIADO_A_REVISION' }) });
+      montar();
+      const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
+      expect(within(pdf).getByText('Se genera cuando el documento está aprobado.')).toBeInTheDocument();
+      expect(within(pdf).queryByRole('button', { name: 'Ver vista previa (borrador)' })).toBeNull();
+    });
+
+    it('un reporte aprobado o anulado no ofrece la vista previa', async () => {
+      simularApiDocumentos(fetchMock, { detalle: detalleApi({ tipo: 'REPORTE', estado: 'APROBADO' }) });
+      montar();
+      await screen.findByRole('heading', { name: 'PDF del documento' });
+      expect(screen.queryByRole('button', { name: 'Ver vista previa (borrador)' })).toBeNull();
+    });
+
     it('aprobado y sin PDF permite generarlo', async () => {
       simularApiDocumentos(fetchMock, { detalle: aprobado() });
       montar();
