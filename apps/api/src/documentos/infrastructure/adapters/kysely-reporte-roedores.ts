@@ -4,11 +4,15 @@ import { ReporteRoedoresSchema, type ReporteRoedores } from '@gafer/contracts';
 import { KYSELY_DATABASE } from '../../../database/database.module';
 import { GaferDatabase } from '../../../database/types';
 import { ObtenerDatosReporteRoedoresUseCase } from '../../../mapa-murino/application/obtener-datos-reporte-roedores.usecase';
+import type { ActorDocumento } from '../../domain/documento';
 import { ContextoTransaccional } from '../../domain/ports/numerador-correlativo.port';
 import { cumplimientoDelPrograma } from '../../domain/reporte-roedores-programa';
-import { ReporteRoedoresOrigenPort, ReporteRoedoresRepository } from '../../domain/ports/reporte-roedores.port';
+import { InformeDeLaVisita, ReporteRoedoresOrigenPort, ReporteRoedoresRepository } from '../../domain/ports/reporte-roedores.port';
 
-/** Datos congelados del reporte en `reportes_roedores` (migración 019). La base impide modificarlos o borrarlos. */
+/**
+ * Datos congelados del reporte: la versión 1 en `reportes_roedores` (migración 019) y cada regeneración en
+ * `reportes_roedores_versiones` (036). La base impide modificar o borrar cualquiera de ellas.
+ */
 @Injectable()
 export class KyselyReporteRoedoresRepository implements ReporteRoedoresRepository {
   constructor(@Inject(KYSELY_DATABASE) private readonly db: Kysely<GaferDatabase>) {}
@@ -21,9 +25,46 @@ export class KyselyReporteRoedoresRepository implements ReporteRoedoresRepositor
       .execute();
   }
 
-  /** Valida el JSON guardado: un dato corrupto falla la generación del PDF en vez de emitir un reporte equivocado. */
+  /**
+   * La versión siguiente se calcula con la fila del documento bloqueada por quien llama (misma transacción), así que dos
+   * regeneraciones simultáneas no chocan; si chocaran, la clave primaria rechaza la segunda.
+   */
+  async guardarVersion(documentoId: string, reporte: ReporteRoedores, actor: ActorDocumento, contexto?: ContextoTransaccional): Promise<number> {
+    const ejecutor = (contexto as Transaction<GaferDatabase> | undefined) ?? this.db;
+    const { ultima } = await ejecutor
+      .selectFrom('reportes_roedores_versiones')
+      .select((eb) => eb.fn.max<number | null>('version').as('ultima'))
+      .where('documento_id', '=', documentoId)
+      .executeTakeFirstOrThrow();
+    const version = (ultima ?? 1) + 1;
+    await ejecutor
+      .insertInto('reportes_roedores_versiones')
+      .values({
+        documento_id: documentoId,
+        version,
+        datos: JSON.stringify(reporte),
+        // El actor se vincula solo si existe en personal (como en la auditoría); su usuario queda siempre.
+        actor_id: actor.id ? sql<string>`(SELECT id FROM personal WHERE id::text = ${actor.id})` : null,
+        actor_usuario: actor.usuario,
+      })
+      .execute();
+    return version;
+  }
+
+  /**
+   * La versión vigente: la última regeneración o, si no hubo, la de la creación. Valida el JSON guardado: un dato
+   * corrupto falla la generación del PDF en vez de emitir un reporte equivocado.
+   */
   async buscar(documentoId: string): Promise<ReporteRoedores | null> {
-    const fila = await this.db.selectFrom('reportes_roedores').select('datos').where('documento_id', '=', documentoId).executeTakeFirst();
+    const regenerada = await this.db
+      .selectFrom('reportes_roedores_versiones')
+      .select('datos')
+      .where('documento_id', '=', documentoId)
+      .orderBy('version', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    const fila =
+      regenerada ?? (await this.db.selectFrom('reportes_roedores').select('datos').where('documento_id', '=', documentoId).executeTakeFirst());
     if (!fila) return null;
     const crudo = typeof fila.datos === 'string' ? JSON.parse(fila.datos) : fila.datos;
     return ReporteRoedoresSchema.parse(crudo);
@@ -50,6 +91,27 @@ export async function inspeccionDeLaVisita(db: Kysely<GaferDatabase>, visitaId: 
     .orderBy('i.id', 'desc')
     .executeTakeFirst();
   return fila?.id ?? null;
+}
+
+/**
+ * Informe (INFORME no anulado, el más reciente) de la inspección. De él salen las secciones de texto del reporte de
+ * roedores con sus correcciones (spec §4).
+ */
+export async function informeDeLaInspeccion(db: Kysely<GaferDatabase>, inspeccionId: string): Promise<InformeDeLaVisita | null> {
+  const fila = await db
+    .selectFrom('documentos')
+    .select(['id', 'codigo', 'estado'])
+    .where('inspeccion_id', '=', inspeccionId)
+    .where('tipo', '=', 'INFORME')
+    .where('estado', '!=', 'ANULADO')
+    .orderBy('created_at', 'desc')
+    .executeTakeFirst();
+  return fila ? { id: fila.id, codigo: fila.codigo, estado: fila.estado } : null;
+}
+
+/** Inspección del reporte: la congelada al crearlo o, en los reportes anteriores a ese dato, la buscada por la visita. */
+export async function inspeccionDelReporte(db: Kysely<GaferDatabase>, reporte: Pick<ReporteRoedores, 'inspeccionId' | 'visitaId'>): Promise<string | null> {
+  return reporte.inspeccionId !== undefined ? reporte.inspeccionId : inspeccionDeLaVisita(db, reporte.visitaId);
 }
 
 /**
@@ -86,6 +148,11 @@ export class MapaMurinoReporteRoedoresOrigen implements ReporteRoedoresOrigenPor
           : {}),
       },
     };
+  }
+
+  async informeDeLaVisita(reporte: ReporteRoedores): Promise<InformeDeLaVisita | null> {
+    const inspeccionId = await inspeccionDelReporte(this.db, reporte);
+    return inspeccionId ? informeDeLaInspeccion(this.db, inspeccionId) : null;
   }
 
   /** Visitas programadas del servicio contratado de la visita, con si se ejecutaron (inspección cerrada vinculada). */

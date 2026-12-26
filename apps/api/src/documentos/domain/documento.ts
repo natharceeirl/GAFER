@@ -45,6 +45,19 @@ export class PdfEnCursoError extends Error {
   }
 }
 
+/** El reporte no se puede regenerar (otro tipo, o ya aprobado, enviado o anulado). La capa HTTP responde 409. */
+export class RegeneracionNoPermitidaError extends Error {
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = 'RegeneracionNoPermitidaError';
+  }
+}
+
+/** Spec §4: el reporte se corrige (regenera) antes de la aprobación: en revisión u observado. */
+export const ESTADOS_REPORTE_REGENERABLE: readonly EstadoDocumento[] = ['ENVIADO_A_REVISION', 'OBSERVADO'];
+
+export const MOTIVO_REGENERACION_REPORTE = 'Reporte regenerado con los datos actuales del mapa murino';
+
 /** Estados desde los que el Administrador puede reabrir un documento para modificarlo (GAF-51, decisión C4). */
 export const ESTADOS_REABRIBLES: readonly EstadoDocumento[] = ['APROBADO', 'ENVIADO'];
 
@@ -250,6 +263,38 @@ export class Documento {
       fecha,
     });
     this.estado = 'OBSERVADO';
+  }
+
+  /** Verifica, sin cambiar nada, que el reporte se pueda regenerar con los datos actuales del mapa murino. */
+  exigirRegeneracionReporte(): void {
+    if (this.tipo !== 'REPORTE') {
+      throw new RegeneracionNoPermitidaError('Solo se puede regenerar un Reporte de Inspección de Roedores');
+    }
+    if (this.estado === 'APROBADO' || this.estado === 'ENVIADO') {
+      throw new RegeneracionNoPermitidaError(
+        'El reporte ya está aprobado y su contenido es definitivo: para regenerarlo, el Administrador debe reabrirlo primero',
+      );
+    }
+    if (!ESTADOS_REPORTE_REGENERABLE.includes(this.estado)) {
+      throw new RegeneracionNoPermitidaError(`Solo se puede regenerar un reporte en revisión u observado (estado actual: ${this.estado})`);
+    }
+  }
+
+  /**
+   * Spec §4: el reporte se regeneró con los datos actuales del mapa murino (el número no cambia: se asigna al aprobar).
+   * Queda en el historial. Un reporte en revisión sigue en revisión; uno observado vuelve a revisión, porque la
+   * regeneración es su corrección (sin ella, un reporte observado solo podía anularse).
+   */
+  registrarRegeneracionReporte(actor: ActorDocumento): void {
+    this.exigirRegeneracionReporte();
+    this.transicionesPendientes.push({
+      estadoAnterior: this.estado,
+      estadoNuevo: 'ENVIADO_A_REVISION',
+      actor,
+      motivo: MOTIVO_REGENERACION_REPORTE,
+      fecha: this.fechaSiguiente(),
+    });
+    this.estado = 'ENVIADO_A_REVISION';
   }
 
   /** Entrega (y olvida) las versiones de PDF archivadas aún no persistidas: las guarda el repositorio. */

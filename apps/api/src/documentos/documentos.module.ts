@@ -31,7 +31,8 @@ import { ObtenerPdfVersionDocumentoUseCase } from './application/obtener-pdf-ver
 import { CrearReporteRoedoresUseCase } from './application/crear-reporte-roedores.usecase';
 import { REPORTE_ROEDORES_ORIGEN, REPORTE_ROEDORES_REPOSITORY } from './domain/ports/reporte-roedores.port';
 import { KyselyReporteRoedoresRepository, MapaMurinoReporteRoedoresOrigen } from './infrastructure/adapters/kysely-reporte-roedores';
-import { ReportesRoedoresController } from './infrastructure/reportes-roedores.controller';
+import { RegenerarReporteRoedoresController, ReportesRoedoresController } from './infrastructure/reportes-roedores.controller';
+import { RegenerarReporteRoedoresUseCase } from './application/regenerar-reporte-roedores.usecase';
 import { MapaMurinoModule } from '../mapa-murino/mapa-murino.module';
 import { VerificarEvidenciasUseCase } from './application/verificar-evidencias.usecase';
 import { EVIDENCIAS_INSPECCION } from './domain/ports/evidencias-inspeccion.port';
@@ -61,7 +62,7 @@ import { AlmacenVistaPreviaS3 } from './infrastructure/adapters/almacen-vista-pr
 @Module({
   // GAF-63: el Reporte de Inspección de Roedores toma los datos del mapa murino.
   imports: [MapaMurinoModule],
-  controllers: [DocumentosController, ReportesRoedoresController, CertificadosController, ContenidoInformeController, CorreccionContenidoController, SeleccionPdfController, VistaPreviaController],
+  controllers: [DocumentosController, ReportesRoedoresController, RegenerarReporteRoedoresController, CertificadosController, ContenidoInformeController, CorreccionContenidoController, SeleccionPdfController, VistaPreviaController],
   providers: [
     CrearDocumentoUseCase,
     // Spec §2: asigna el número correlativo al aprobar (en la transacción de la aprobación).
@@ -78,6 +79,8 @@ import { AlmacenVistaPreviaS3 } from './infrastructure/adapters/almacen-vista-pr
     { provide: MOTIVOS_MODIFICACION, useClass: KyselyMotivosModificacion },
     ObtenerPdfVersionDocumentoUseCase,
     CrearReporteRoedoresUseCase,
+    // Spec §4: regenerar el reporte (antes de aprobarlo) con el mapa murino actual, sin anularlo.
+    RegenerarReporteRoedoresUseCase,
     { provide: REPORTE_ROEDORES_ORIGEN, useClass: MapaMurinoReporteRoedoresOrigen },
     { provide: REPORTE_ROEDORES_REPOSITORY, useClass: KyselyReporteRoedoresRepository },
     // Certificado de Saneamiento Ambiental: se emite sobre un informe aprobado; sus datos quedan congelados (023).
