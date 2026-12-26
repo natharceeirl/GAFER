@@ -196,6 +196,16 @@ Con el informe **Aprobado**, si su servicio requiere certificado, pulsar **Emiti
 
 El vencimiento debe ser posterior a la emisión, y la emisión no puede ser anterior a la fecha del servicio. El número del certificado lo asigna el sistema (serie única). Las fechas ingresadas se imprimen en el PDF del certificado, quedan en la auditoría y son las que usan la alerta de **Certificados vencidos o por vencer** y el próximo vencimiento del cliente. Los certificados emitidos antes conservan sus fechas.
 
+### 4.11 Vista previa (borrador) del reporte de roedores
+
+Un **Reporte de Inspección de Roedores** **En revisión** u **Observado** todavía no tiene PDF final. Para revisar el mapa, la tabla de calor y los gráficos antes de aprobarlo:
+
+1. Abrir el reporte y, en **PDF del documento**, pulsar **Ver vista previa (borrador)**.
+2. Esperar el mensaje **Preparando la vista previa…**. Al terminar, el borrador se muestra en el visor y se puede **Abrir en pestaña nueva**.
+3. **Actualizar vista previa** pide un borrador nuevo y reemplaza al anterior.
+
+El borrador lleva la marca de agua **BORRADOR** en cada hoja, figura **Sin número** y **Pendiente de aprobación**, y no es válido como documento final. No cambia el documento: el número, la aprobación y el PDF final se asignan al aprobar. Si el documento cambia (por ejemplo, se observa o se aprueba), el borrador anterior deja de estar disponible y se borra; los borradores también se borran a las 24 horas. Si el servicio de PDF no responde en 2 minutos, aparece **No se pudo generar la vista previa: el servicio de PDF no respondió. Intente de nuevo.** y el botón **Intentar de nuevo**. Los informes no tienen vista previa: su contenido se revisa y corrige en la misma pantalla (sección 4.8).
+
 ---
 
 ## 5. Programación de visitas
