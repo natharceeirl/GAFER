@@ -18,9 +18,11 @@
   overflow-y: auto;
 }
 
-/* Barra plegada: queda una franja angosta con el botón para volver a desplegarla. */
+/* La barra plegada conserva todos los controles en una columna de iconos. */
 .app-shell--barra-oculta .app-shell__rail {
-  flex-basis: 52px;
+  box-sizing: border-box;
+  flex-basis: 60px;
+  gap: 12px;
   padding: 18px 8px;
 }
 
@@ -29,10 +31,6 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
-}
-/* Un display propio anula el atributo hidden: se refuerza para que la barra plegada no muestre las opciones. */
-.app-shell__opciones[hidden] {
-  display: none;
 }
 
 .app-shell__plegar {
@@ -54,19 +52,6 @@
   border-color: var(--gf-ink);
   color: var(--gf-ink);
 }
-.app-shell--barra-oculta .app-shell__plegar {
-  align-self: center;
-}
-/* Plegada, la franja solo muestra la flecha; el texto queda para el lector de pantalla. */
-.app-shell--barra-oculta .app-shell__plegar-texto {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 .app-shell__nav {
   list-style: none;
   margin: 0;
@@ -77,7 +62,11 @@
 }
 
 .app-shell__nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
+  min-height: 38px;
   padding: 9px 10px;
   border: none;
   border-radius: var(--gf-radius);
@@ -138,6 +127,9 @@
 }
 
 .app-shell__salir {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 8px 10px;
   border: 1.5px solid var(--gf-rojo);
   border-radius: var(--gf-radius);
@@ -152,6 +144,29 @@
 .app-shell__salir:hover {
   background: var(--gf-rojo);
   color: var(--gf-rojo-ink);
+}
+
+.app-shell__rail button > svg {
+  flex: none;
+}
+
+.app-shell--barra-oculta .app-shell__sesion-usuario {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.app-shell--barra-oculta .app-shell__rail button {
+  box-sizing: border-box;
+  justify-content: center;
+  align-self: center;
+  flex: none;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
 }
 
 /* En pantallas angostas la barra pasa arriba y se vuelve al scroll normal de la página. */
@@ -178,7 +193,24 @@
     flex-wrap: wrap;
   }
   .app-shell--barra-oculta .app-shell__rail {
+    flex-basis: auto;
+    align-items: flex-start;
+    gap: 8px;
     padding: 10px 14px;
+  }
+  .app-shell--barra-oculta .app-shell__opciones {
+    gap: 8px;
+    align-items: center;
+  }
+  .app-shell--barra-oculta .app-shell__sesion {
+    flex-direction: row;
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .app-shell--barra-oculta .app-shell__rail button {
+    min-width: 44px;
+    min-height: 44px;
   }
   .app-shell__plegar {
     align-self: flex-start;

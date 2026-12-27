@@ -50,10 +50,14 @@
   letter-spacing: 0.03em;
   color: var(--gf-ink-faint);
 }
+.ff-campo__req {
+  margin-inline-start: 4px;
+  color: var(--gf-rojo);
+}
 .ff-campo input,
 .ff-campo select,
 .ff-campo textarea {
-  min-height: 44px;
+  min-height: 38px;
   padding: 8px 12px;
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);

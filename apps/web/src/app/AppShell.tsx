@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import type { EstadoDocumento } from '@gafer/contracts';
+import {
+  Building2, Calendar, FileText, LayoutDashboard, LogOut, MapPin, Package, PanelLeftClose, PanelLeftOpen, ShieldCheck,
+  Wrench, type LucideIcon,
+} from 'lucide-react';
 import { useSesion } from '../shared/api/sesion';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { LogoGafer } from '../shared/ui/atoms/LogoGafer';
 import { BotonTema } from '../shared/ui/atoms/BotonTema';
+import { ToastContainer } from '../shared/ui/molecules/ToastContainer';
 import { useBarraLateral } from '../shared/lib/barra-lateral';
 import { NOMBRE_ROL, type Rol } from '../features/auth/model/roles';
 import { DashboardPage } from '../features/estadisticas/pages/DashboardPage';
@@ -33,15 +38,15 @@ type Pantalla =
  * formulario de campo viven solo en la app Android (decisiones C10 y C11);
  * Mantenimiento e Inventario se restringen por rol dentro de cada pantalla.
  */
-const PANTALLAS: Array<{ id: Pantalla; etiqueta: string }> = [
-  { id: 'DASHBOARD', etiqueta: 'Panel de control' },
-  { id: 'PROGRAMACION', etiqueta: 'Programación' },
-  { id: 'CLIENTES', etiqueta: 'Clientes' },
-  { id: 'DOCUMENTOS', etiqueta: 'Documentos' },
-  { id: 'MAPA_MURINO', etiqueta: 'Mapa Murino' },
-  { id: 'MANTENIMIENTO', etiqueta: 'Mantenimiento' },
-  { id: 'INVENTARIO', etiqueta: 'Inventario' },
-  { id: 'AUDITORIA', etiqueta: 'Auditoría' },
+const PANTALLAS: Array<{ id: Pantalla; etiqueta: string; Icono: LucideIcon }> = [
+  { id: 'DASHBOARD', etiqueta: 'Panel de control', Icono: LayoutDashboard },
+  { id: 'PROGRAMACION', etiqueta: 'Programación', Icono: Calendar },
+  { id: 'CLIENTES', etiqueta: 'Clientes', Icono: Building2 },
+  { id: 'DOCUMENTOS', etiqueta: 'Documentos', Icono: FileText },
+  { id: 'MAPA_MURINO', etiqueta: 'Mapa Murino', Icono: MapPin },
+  { id: 'MANTENIMIENTO', etiqueta: 'Mantenimiento', Icono: Wrench },
+  { id: 'INVENTARIO', etiqueta: 'Inventario', Icono: Package },
+  { id: 'AUDITORIA', etiqueta: 'Auditoría', Icono: ShieldCheck },
 ];
 
 /** La bitácora de auditoría es exclusiva del Administrador (decisión C6). */
@@ -50,13 +55,15 @@ const SOLO_ADMINISTRADOR: Pantalla[] = ['AUDITORIA'];
 export function AppShell() {
   const usuarioSesion = useSesion((s) => s.usuario);
 
-  if (!usuarioSesion) return <LoginPage />;
-
-  /** El rol sale de la sesión del API; la web solo admite Administrador y Supervisor (§16). */
-  const sesion = { rol: usuarioSesion.cargo as Rol, usuario: usuarioSesion.usuario };
-
-  // La clave reinicia el armazón al cambiar de usuario: pantalla inicial y su propia preferencia de barra.
-  return <ShellConSesion key={sesion.usuario} rol={sesion.rol} usuario={sesion.usuario} />;
+  return (
+    <>
+      {usuarioSesion ? (
+        // La clave reinicia el armazón al cambiar de usuario, con su propia preferencia de barra.
+        <ShellConSesion key={usuarioSesion.usuario} rol={usuarioSesion.cargo as Rol} usuario={usuarioSesion.usuario} />
+      ) : <LoginPage />}
+      <ToastContainer />
+    </>
+  );
 }
 
 function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
@@ -77,6 +84,8 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
   /** El resumen del alta rápida abre Programación con el cliente, la sede y el servicio recién creados. */
   const [preseleccionVisita, setPreseleccionVisita] = useState<PreseleccionVisita | undefined>(undefined);
   const barra = useBarraLateral(sesion.usuario);
+  const etiquetaPlegar = barra.oculta ? 'Mostrar menú' : 'Ocultar menú';
+  const IconoPlegar = barra.oculta ? PanelLeftOpen : PanelLeftClose;
 
   const pantallasVisibles = PANTALLAS.filter((p) => sesion.rol === 'ADMINISTRADOR' || !SOLO_ADMINISTRADOR.includes(p.id));
 
@@ -91,17 +100,18 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
         <button
           type="button"
           className="app-shell__plegar"
+          aria-label={etiquetaPlegar}
           aria-expanded={!barra.oculta}
           aria-controls="menu-principal-opciones"
+          title={barra.oculta ? etiquetaPlegar : undefined}
           onClick={barra.alternar}
         >
-          <span aria-hidden="true">{barra.oculta ? '»' : '«'}</span>
-          <span className="app-shell__plegar-texto">{barra.oculta ? 'Mostrar menú' : 'Ocultar menú'}</span>
+          <IconoPlegar size={18} aria-hidden="true" />
+          <span hidden={barra.oculta}>{etiquetaPlegar}</span>
         </button>
 
-        {/* Con la barra oculta las opciones siguen en el DOM pero `hidden` las saca de la vista y del lector de pantalla. */}
-        <div id="menu-principal-opciones" className="app-shell__opciones" hidden={barra.oculta}>
-          <LogoGafer ancho={148} />
+        <div id="menu-principal-opciones" className="app-shell__opciones">
+          {!barra.oculta ? <LogoGafer ancho={148} /> : null}
           <ul className="app-shell__nav">
             {pantallasVisibles.map((item) => (
               <li key={item.id}>
@@ -110,6 +120,9 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
                   className={
                     pantalla === item.id ? 'app-shell__nav-btn app-shell__nav-btn--activo' : 'app-shell__nav-btn'
                   }
+                  aria-current={pantalla === item.id ? 'page' : undefined}
+                  aria-label={item.etiqueta}
+                  title={barra.oculta ? item.etiqueta : undefined}
                   onClick={() => {
                     setPantalla(item.id);
                     setDocumentoAbierto(null);
@@ -120,7 +133,8 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
                     setPreseleccionVisita(undefined);
                   }}
                 >
-                  {item.etiqueta}
+                  <item.Icono size={18} aria-hidden="true" />
+                  <span hidden={barra.oculta}>{item.etiqueta}</span>
                 </button>
               </li>
             ))}
@@ -131,9 +145,16 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
               <span className="app-shell__sesion-nombre">{sesion.usuario}</span>
               <span className="app-shell__sesion-rol">{NOMBRE_ROL[sesion.rol]}</span>
             </div>
-            <BotonTema />
-            <button type="button" className="app-shell__salir" onClick={cerrarSesion}>
-              Cerrar sesión
+            <BotonTema soloIcono={barra.oculta} />
+            <button
+              type="button"
+              className="app-shell__salir"
+              aria-label="Cerrar sesión"
+              title={barra.oculta ? 'Cerrar sesión' : undefined}
+              onClick={cerrarSesion}
+            >
+              <LogOut size={16} aria-hidden="true" />
+              <span hidden={barra.oculta}>Cerrar sesión</span>
             </button>
           </div>
         </div>

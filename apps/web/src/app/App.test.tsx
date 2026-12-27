@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { App } from './App';
 import { useSesion } from '../shared/api/sesion';
 
@@ -118,7 +118,7 @@ describe('App: barra lateral plegable', () => {
     useSesion.setState({ token: null, usuario: null });
   });
 
-  it('empieza desplegada y se puede ocultar y volver a mostrar', () => {
+  it('empieza desplegada y la barra plegada conserva la navegación y los controles de sesión', () => {
     useSesion.getState().iniciar('jwt', usuario('ADMINISTRADOR'));
     render(<App />);
 
@@ -128,14 +128,27 @@ describe('App: barra lateral plegable', () => {
 
     fireEvent.click(ocultar);
 
-    expect(screen.queryByRole('button', { name: 'Programación' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Cerrar sesión' })).not.toBeInTheDocument();
+    const menu = within(screen.getByRole('navigation', { name: 'Menú principal' }));
+    for (const nombre of ['Panel de control', 'Programación', 'Clientes', 'Documentos', 'Mapa Murino', 'Mantenimiento', 'Inventario', 'Auditoría']) {
+      const boton = menu.getByRole('button', { name: nombre });
+      expect(boton).toBeVisible();
+      expect(boton).toBeEnabled();
+      expect(boton).toHaveAttribute('title', nombre);
+      expect(boton.querySelector('svg')).toBeInTheDocument();
+    }
+    expect(menu.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
+    expect(menu.getByRole('button', { name: /Cambiar a modo/ })).toBeVisible();
     const mostrar = screen.getByRole('button', { name: 'Mostrar menú' });
     expect(mostrar).toHaveAttribute('aria-expanded', 'false');
 
-    fireEvent.click(mostrar);
+    const programacion = menu.getByRole('button', { name: 'Programación' });
+    fireEvent.click(programacion);
+    expect(screen.getByRole('heading', { name: 'Programación de visitas' })).toBeVisible();
+    expect(programacion).toHaveAttribute('aria-current', 'page');
+    expect(mostrar).toHaveAttribute('aria-expanded', 'false');
 
-    expect(screen.getByRole('button', { name: 'Programación' })).toBeInTheDocument();
+    fireEvent.click(mostrar);
+    expect(screen.getByRole('button', { name: 'Ocultar menú' })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('con la barra oculta el contenido sigue en pantalla', () => {
@@ -157,7 +170,7 @@ describe('App: barra lateral plegable', () => {
     render(<App />);
 
     expect(screen.getByRole('button', { name: 'Mostrar menú' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Programación' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Programación' })).toBeVisible();
   });
 
   it('la preferencia es de cada usuario: otro usuario en el mismo navegador la ve desplegada', () => {

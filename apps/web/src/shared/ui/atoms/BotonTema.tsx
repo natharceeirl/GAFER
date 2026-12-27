@@ -2,12 +2,13 @@ import { opuesto, useTema } from '../../lib/tema';
 import './boton-tema.css';
 
 /** Cambia entre modo claro y oscuro. La etiqueta dice a qué modo se pasa. */
-export function BotonTema() {
+export function BotonTema({ soloIcono = false }: { soloIcono?: boolean }) {
   const { tema, alternar } = useTema();
   const destino = opuesto(tema);
+  const etiqueta = `Cambiar a modo ${destino}`;
 
   return (
-    <button type="button" className="boton-tema" onClick={alternar} aria-label={`Cambiar a modo ${destino}`}>
+    <button type="button" className="boton-tema" onClick={alternar} aria-label={etiqueta} title={soloIcono ? etiqueta : undefined}>
       {destino === 'claro' ? (
         <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
           <circle cx="10" cy="10" r="3.6" fill="none" stroke="currentColor" strokeWidth="1.8" />
@@ -23,7 +24,7 @@ export function BotonTema() {
           <path d="M15.5 12.6A6.6 6.6 0 0 1 7.4 4.5a6.6 6.6 0 1 0 8.1 8.1Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
         </svg>
       )}
-      <span>Modo {destino}</span>
+      <span hidden={soloIcono}>Modo {destino}</span>
     </button>
   );
 }
