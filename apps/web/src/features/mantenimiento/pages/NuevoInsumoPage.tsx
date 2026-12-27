@@ -3,8 +3,9 @@ import { CategoriaToxicologicaSchema, ETIQUETAS_CATEGORIA_TOXICOLOGICA, type Pre
 import { AltaFormLayout } from '../../cliente-expediente/components/AltaForm';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
+import { useCatalogosPersonalizados } from '../api/use-formulario-configurable';
 import { CampoPdf } from '../components/CampoPdf';
-import { PRESENTACIONES, UNIDADES_MEDIDA } from '../model/catalogos-etiquetas';
+import { opcionesCatalogoMantenimiento, UNIDADES_MEDIDA } from '../model/catalogos-etiquetas';
 import { FICHA_TECNICA_VACIA, type DatosInsumo, type IngredienteFormulario } from '../model/insumo-mapper';
 import { validarInsumo } from '../model/validaciones';
 
@@ -26,7 +27,7 @@ interface Props {
 const SIN_ERRORES: Errores<keyof DatosInsumo> = {};
 
 const UNIDADES_SOLIDOS = ['G', 'KG', 'UNIDAD'] as const;
-const UNIDADES_SUGERIDAS: Record<PresentacionInsumo, readonly UnidadMedidaInsumo[]> = {
+const UNIDADES_SUGERIDAS: Partial<Record<PresentacionInsumo, readonly UnidadMedidaInsumo[]>> = {
   LIQUIDO: ['ML', 'L'],
   POLVO: UNIDADES_SOLIDOS,
   BLOQUE: UNIDADES_SOLIDOS,
@@ -65,7 +66,9 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
   const [subiendoMsds, setSubiendoMsds] = useState(false);
   const [subiendoResolucion, setSubiendoResolucion] = useState(false);
   const subiendo = subiendoFicha || subiendoMsds || subiendoResolucion;
-  const sugeridas = datos.presentacion ? UNIDADES_SUGERIDAS[datos.presentacion] : [];
+  const { data: personalizadas } = useCatalogosPersonalizados();
+  const presentaciones = opcionesCatalogoMantenimiento('presentaciones-insumo', personalizadas, datos.presentacion);
+  const sugeridas = UNIDADES_SUGERIDAS[datos.presentacion] ?? [];
   /** Spec §7.4: la autorización DIGESA es obligatoria en el alta; un insumo antiguo sin ella se edita con un aviso. */
   const exigirResolucion = !edicion || inicial.resolucionKey !== '';
 
@@ -155,9 +158,9 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
           />
         </Campo>
         <Campo obligatorio id="ins-presentacion" label="Presentación" error={visibles.presentacion}>
-          <select required {...ariaError('ins-presentacion', visibles.presentacion)} value={datos.presentacion} onChange={(e) => set('presentacion', e.target.value as DatosInsumo['presentacion'])}>
+          <select required {...ariaError('ins-presentacion', visibles.presentacion)} value={datos.presentacion} onChange={(e) => set('presentacion', e.target.value)}>
             <option value="">Seleccione…</option>
-            {PRESENTACIONES.map((p) => (
+            {presentaciones.map((p) => (
               <option key={p.codigo} value={p.codigo}>
                 {p.etiqueta}
               </option>

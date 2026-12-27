@@ -3,9 +3,14 @@ import { EstadoActivoInactivoSchema } from './cliente';
 import { DniSchema, FechaSchema, ObservacionesSchema, TelefonoSchema } from './comun';
 import { TipoServicioSchema } from './servicio';
 
+export const CodigoCatalogoMantenimientoSchema = z.string().regex(
+  /^[A-Z0-9_]{2,40}$/,
+  'Use de 2 a 40 caracteres: letras mayúsculas, números o guiones bajos',
+);
+
 /** Spec §7.5 — insumos químicos y biológicos. */
 export const PresentacionInsumoSchema = z.enum(['LIQUIDO', 'POLVO', 'BLOQUE', 'SOBRE', 'GEL', 'OTRO']);
-export type PresentacionInsumo = z.infer<typeof PresentacionInsumoSchema>;
+export type PresentacionInsumo = z.infer<typeof CodigoCatalogoMantenimientoSchema>;
 
 export const UnidadMedidaInsumoSchema = z.enum(['ML', 'L', 'G', 'KG', 'SOBRE', 'BLOQUE', 'UNIDAD']);
 export type UnidadMedidaInsumo = z.infer<typeof UnidadMedidaInsumoSchema>;
@@ -98,7 +103,7 @@ export const InsumoSchema = z.object({
   id: z.string().uuid(),
   nombreComercial: z.string().min(1).describe('Nombre comercial'),
   principioActivo: z.string().min(1).describe('Principio activo'),
-  presentacion: PresentacionInsumoSchema.describe('Presentación del producto'),
+  presentacion: CodigoCatalogoMantenimientoSchema.describe('Código de presentación del producto, fijo o personalizado'),
   unidadMedida: UnidadMedidaInsumoSchema.describe('Unidad de medida del stock y de los consumos'),
   registroDigesa: z.string().min(1).describe('Registro DIGESA oficial'),
   concentracion: z.string().min(1).describe('Concentración'),
@@ -129,7 +134,7 @@ export type InsumoActualizacion = z.infer<typeof InsumoActualizacionSchema>;
 
 /** Spec §7.5 — equipos operativos; los códigos son los de la base de datos, no las etiquetas de pantalla. */
 export const TipoEquipoSchema = z.enum(['FUMIGACION', 'NEBULIZACION', 'ASPERSION', 'LIMPIEZA', 'MEDICION', 'PROTECCION', 'OTRO']);
-export type TipoEquipo = z.infer<typeof TipoEquipoSchema>;
+export type TipoEquipo = z.infer<typeof CodigoCatalogoMantenimientoSchema>;
 
 export const EstadoOperativoEquipoSchema = z.enum(['OPERATIVO', 'MANTENIMIENTO', 'FUERA_SERVICIO']);
 export type EstadoOperativoEquipo = z.infer<typeof EstadoOperativoEquipoSchema>;
@@ -138,7 +143,7 @@ export const EquipoSchema = z.object({
   id: z.string().uuid(),
   codigoInterno: z.string().min(1).describe('Código único interno GAFER'),
   nombre: z.string().min(1).describe('Nombre del equipo'),
-  tipo: TipoEquipoSchema.describe('Tipo de equipo'),
+  tipo: CodigoCatalogoMantenimientoSchema.describe('Código de tipo de equipo, fijo o personalizado'),
   marcaModelo: z.string().nullish().describe('Marca y modelo'),
   estadoOperativo: EstadoOperativoEquipoSchema.describe('Estado operativo actual'),
   fechaAdquisicion: FechaSchema.nullish().describe('Fecha de adquisición (AAAA-MM-DD)'),

@@ -40,7 +40,6 @@ export function validarInsumo(
   if (!e.registroDigesa && registro !== '' && registrosDeOtrosInsumos.some((r) => normalizarRegistro(r) === registro)) {
     e.registroDigesa = 'Ya existe un insumo con ese registro DIGESA.';
   }
-  // El cuerpo se arma con la presentación y la unidad ya elegidas; un valor vacío lo rechaza el esquema como enum inválido.
   if (d.presentacion === '') e.presentacion = OBLIGATORIO;
   if (d.unidadMedida === '') e.unidadMedida = OBLIGATORIO;
   if (d.fichaTecnicaKey === '') e.fichaTecnicaKey = 'Cargue la ficha técnica en formato PDF.';

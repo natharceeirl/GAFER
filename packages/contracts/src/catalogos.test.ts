@@ -41,8 +41,7 @@ describe('InsumoSchema (Spec §7.5)', () => {
     expect(InsumoSchema.safeParse(insumo).success).toBe(true);
     expect(InsumoSchema.safeParse({ ...insumo, resolucionKey: null, proveedor: null }).success).toBe(true);
   });
-  it('rechaza presentación o unidad fuera del catálogo', () => {
-    esperarFallaEn(InsumoSchema, { ...insumo, presentacion: 'ESPUMA' }, 'presentacion');
+  it('rechaza una unidad fuera del catálogo', () => {
     esperarFallaEn(InsumoSchema, { ...insumo, unidadMedida: 'LITRO' }, 'unidadMedida');
   });
   it('exige ficha técnica y hoja MSDS', () => {
@@ -96,9 +95,18 @@ describe('EquipoSchema', () => {
     esperarFallaEn(EquipoSchema, { ...equipo, ultimoMantenimiento: '01/08/2026' }, 'ultimoMantenimiento');
     esperarFallaEn(EquipoSchema, { ...equipo, proximoMantenimiento: '2027-02-30' }, 'proximoMantenimiento');
   });
-  it('rechaza código interno vacío y tipo desconocido', () => {
+  it('rechaza un código interno vacío', () => {
     esperarFallaEn(EquipoSchema, { ...equipo, codigoInterno: '' }, 'codigoInterno');
-    esperarFallaEn(EquipoSchema, { ...equipo, tipo: 'MARTILLO' }, 'tipo');
+  });
+  it.each(['NEBULIZACION', 'DRON_1', 'A1', 'A'.repeat(40)])('acepta el código de tipo %j al leer, registrar y actualizar', (tipo) => {
+    expect(EquipoSchema.parse({ ...equipo, tipo }).tipo).toBe(tipo);
+    expect(EquipoRegistroSchema.parse({ ...equipo, tipo }).tipo).toBe(tipo);
+    expect(EquipoActualizacionSchema.parse({ tipo })).toEqual({ tipo });
+  });
+  it.each(['', 'A', 'A'.repeat(41), 'dron', 'DRON-1', ' DRON_1'])('rechaza el código de tipo %j al leer, registrar y actualizar', (tipo) => {
+    esperarFallaEn(EquipoSchema, { ...equipo, tipo }, 'tipo');
+    esperarFallaEn(EquipoRegistroSchema, { ...equipo, tipo }, 'tipo');
+    esperarFallaEn(EquipoActualizacionSchema, { tipo }, 'tipo');
   });
   it('el registro no lleva id', () => {
     const { id: _i, ...nuevo } = equipo;
@@ -195,7 +203,6 @@ describe('EquipoActualizacionSchema', () => {
 
   it('mantiene las reglas de validación de los campos que llegan', () => {
     esperarFallaEn(EquipoActualizacionSchema, { codigoInterno: '' }, 'codigoInterno');
-    esperarFallaEn(EquipoActualizacionSchema, { tipo: 'DESCONOCIDO' }, 'tipo');
     esperarFallaEn(EquipoActualizacionSchema, { estadoOperativo: 'INEXISTENTE' }, 'estadoOperativo');
   });
 });

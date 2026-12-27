@@ -1,4 +1,4 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   AlertasResponse,
@@ -16,13 +16,18 @@ import { ObtenerResumenClientesUseCase } from '../application/obtener-resumen-cl
 import { ObtenerControlActividadesUseCase } from '../application/obtener-control-actividades.usecase';
 import { ObtenerAlertasUseCase } from '../application/obtener-alertas.usecase';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
+import { UsuarioActual } from '../../auth/infrastructure/decorators/usuario-actual.decorator';
+import type { TokenPayload } from '../../auth/domain/ports/token.service.port';
 import { ObtenerEstadisticasDrtUseCase } from '../application/obtener-estadisticas-drt.usecase';
 import { ObtenerConsumoInsumosUseCase, ObtenerServiciosPorTipoUseCase } from '../application/estadisticas-operacion.usecases';
 import { ObtenerClientesSinServicioUseCase } from '../application/obtener-clientes-sin-servicio.usecase';
 import { ObtenerCarpetaClienteUseCase, ObtenerHistorialServiciosUseCase } from '../application/expediente-cliente.usecases';
+import { RecomendacionesClienteUseCase } from '../application/recomendaciones-cliente.usecase';
+import type { RecomendacionCliente } from '../domain/ports/recomendaciones-cliente.repository';
 import {
   ClientesSinServicioQueryDto,
   ControlActividadesQueryDto,
+  CumplimientoRecomendacionDto,
   EstadisticasDrtQueryDto,
   FiltroEstadisticasOperacionDto,
   HistorialServiciosQueryDto,
@@ -44,6 +49,7 @@ export class EstadisticasController {
     private readonly obtenerClientesSinServicio: ObtenerClientesSinServicioUseCase,
     private readonly obtenerHistorialServicios: ObtenerHistorialServiciosUseCase,
     private readonly obtenerCarpetaCliente: ObtenerCarpetaClienteUseCase,
+    private readonly recomendacionesCliente: RecomendacionesClienteUseCase,
   ) {}
 
   @Get('alertas')
@@ -186,6 +192,30 @@ export class EstadisticasController {
   @ApiResponse({ status: 404, description: 'El cliente no existe' })
   async carpeta(@Param('id', new ParseUUIDPipe()) id: string): Promise<CarpetaClienteResponse> {
     return this.obtenerCarpetaCliente.ejecutar(id);
+  }
+
+  @Get('clientes/:clienteId/recomendaciones')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @ApiOperation({ summary: 'Listar recomendaciones registradas para el cliente y su cumplimiento' })
+  @ApiParam({ name: 'clienteId', description: 'UUID del cliente' })
+  @ApiResponse({ status: 200, description: '{ items } con el número de inspecciones y la última fecha por recomendación' })
+  @ApiResponse({ status: 404, description: 'El cliente no existe' })
+  async recomendaciones(@Param('clienteId', new ParseUUIDPipe()) clienteId: string): Promise<{ items: RecomendacionCliente[] }> {
+    return this.recomendacionesCliente.listar(clienteId);
+  }
+
+  @Patch('clientes/:clienteId/recomendaciones/cumplimiento')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @ApiOperation({ summary: 'Actualizar el cumplimiento de una recomendación del cliente' })
+  @ApiParam({ name: 'clienteId', description: 'UUID del cliente' })
+  @ApiResponse({ status: 200, description: 'Recomendación con su cumplimiento actualizado' })
+  @ApiResponse({ status: 404, description: 'El cliente o la recomendación no existe' })
+  async actualizarCumplimientoRecomendacion(
+    @Param('clienteId', new ParseUUIDPipe()) clienteId: string,
+    @Body() dto: CumplimientoRecomendacionDto,
+    @UsuarioActual() usuario: TokenPayload,
+  ): Promise<RecomendacionCliente> {
+    return this.recomendacionesCliente.actualizarCumplimiento(clienteId, dto, usuario);
   }
 
   @Get('clientes/:id/resumen')

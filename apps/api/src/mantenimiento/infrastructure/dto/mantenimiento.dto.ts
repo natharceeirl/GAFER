@@ -151,7 +151,7 @@ export class CrearInsumoDto extends createZodDtoDocumentado(InsumoRegistroSchema
 export class ActualizarInsumoDto extends createZodDtoDocumentado(InsumoActualizacionSchema, {
   nombreComercial: 'Cipermetrina 50% Ultra Concentrada (REFORMULADO 2028)',
   principioActivo: 'Cipermetrina Pura',
-  presentacion: 'LIQUIDO',
+  presentacion: 'ESPUMA_2',
   unidadMedida: 'L',
   registroDigesa: 'RD-9999-2028/DIGESA/SA',
   concentracion: '50% p/v',
@@ -181,6 +181,7 @@ export class CambiarEstadoEquipoDto extends createZodDtoDocumentado(CambioEstado
 
 export class ActualizarEquipoDto extends createZodDtoDocumentado(EquipoActualizacionSchema, {
   nombre: 'Nebulizadora ULV Vector Fog C-150 Plus',
+  tipo: 'ULV_PORTATIL',
   marcaModelo: 'Vector Fog C-150+',
   estadoOperativo: 'MANTENIMIENTO',
   ultimoMantenimiento: '2026-09-01',

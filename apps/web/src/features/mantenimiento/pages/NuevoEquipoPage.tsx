@@ -3,7 +3,8 @@ import { LARGO_MAXIMO_OBSERVACIONES } from '@gafer/contracts';
 import { AltaFormLayout } from '../../cliente-expediente/components/AltaForm';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
-import { TIPOS_EQUIPO } from '../model/catalogos-etiquetas';
+import { useCatalogosPersonalizados } from '../api/use-formulario-configurable';
+import { opcionesCatalogoMantenimiento } from '../model/catalogos-etiquetas';
 import type { DatosEquipo } from '../model/equipo-mapper';
 import { validarEquipo } from '../model/validaciones';
 
@@ -41,6 +42,8 @@ export function NuevoEquipoPage({ inicial, enviando = false, erroresServidor = S
   const edicion = inicial !== undefined;
   const [datos, setDatos] = useState<DatosEquipo>(inicial ?? INICIAL);
   const [intentado, setIntentado] = useState(false);
+  const { data: personalizadas } = useCatalogosPersonalizados();
+  const tipos = opcionesCatalogoMantenimiento('tipos-equipo', personalizadas, datos.tipo);
 
   /** Campos que se tocaron después del último error del servidor: su error ya no aplica. */
   const [corregidos, setCorregidos] = useState<Array<keyof DatosEquipo>>([]);
@@ -89,9 +92,9 @@ export function NuevoEquipoPage({ inicial, enviando = false, erroresServidor = S
           />
         </Campo>
         <Campo obligatorio id="eq-tipo" label="Tipo de equipo" error={visibles.tipo}>
-          <select required {...ariaError('eq-tipo', visibles.tipo)} value={datos.tipo} onChange={(e) => set('tipo', e.target.value as DatosEquipo['tipo'])}>
+          <select required {...ariaError('eq-tipo', visibles.tipo)} value={datos.tipo} onChange={(e) => set('tipo', e.target.value)}>
             <option value="">Seleccione…</option>
-            {TIPOS_EQUIPO.map((t) => (
+            {tipos.map((t) => (
               <option key={t.codigo} value={t.codigo}>
                 {t.etiqueta}
               </option>

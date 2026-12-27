@@ -314,6 +314,45 @@
   overflow-wrap: anywhere;
 }
 
+.expediente-recomendaciones__resumen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  font-size: 13px;
+}
+.expediente-recomendaciones__lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.expediente-recomendacion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--gf-rule);
+}
+.expediente-recomendacion + .expediente-recomendacion {
+  margin-top: 12px;
+}
+.expediente-recomendacion__detalle {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.expediente-recomendacion__estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.expediente-recomendacion__meta {
+  margin: 4px 0 0;
+  color: var(--gf-ink-soft);
+  font-size: 13px;
+}
+
 .expediente-roedores {
   display: grid;
   gap: 12px;

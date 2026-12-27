@@ -49,6 +49,18 @@ describe('Ficha técnica del insumo', () => {
     expect(InsumoSchema.safeParse(base).success).toBe(true);
   });
 
+  it.each(['LIQUIDO', 'ESPUMA_2', 'A1', 'A'.repeat(40)])('acepta la presentación %j al leer, registrar y actualizar', (presentacion) => {
+    expect(InsumoSchema.parse({ ...base, presentacion }).presentacion).toBe(presentacion);
+    expect(InsumoRegistroSchema.parse({ ...base, presentacion }).presentacion).toBe(presentacion);
+    expect(InsumoActualizacionSchema.parse({ presentacion })).toEqual({ presentacion });
+  });
+
+  it.each(['', 'A', 'A'.repeat(41), 'espuma', 'ESPUMA-2', ' ESPUMA_2'])('rechaza la presentación %j al leer, registrar y actualizar', (presentacion) => {
+    esperarFallaEn(InsumoSchema, { ...base, presentacion }, 'presentacion');
+    esperarFallaEn(InsumoRegistroSchema, { ...base, presentacion }, 'presentacion');
+    esperarFallaEn(InsumoActualizacionSchema, { presentacion }, 'presentacion');
+  });
+
   it('acepta la ficha técnica completa y los campos en nulo', () => {
     expect(InsumoSchema.safeParse({ ...base, ...ficha }).success).toBe(true);
     const nulos = Object.fromEntries(

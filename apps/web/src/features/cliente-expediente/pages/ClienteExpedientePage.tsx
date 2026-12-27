@@ -20,6 +20,7 @@ import { EstadoCargando, EstadoError } from '../components/EstadoConsulta';
 import type { DocumentoCarpeta } from '@gafer/contracts';
 import { alertaVencimiento, carpetaPorRuta, correlativos, type EstacionRoja } from '../model/expediente';
 import { HistorialServicios } from '../components/HistorialServicios';
+import { RecomendacionesCumplimiento } from '../components/RecomendacionesCumplimiento';
 import type { DocumentoFila } from '../../documentos/model/documento-mapper';
 import type { EstadoVisitasHoy, SedeTecnico } from '../model/vista-tecnico';
 import { VistaTecnicoApp } from '../components/VistaTecnicoApp';
@@ -489,6 +490,8 @@ export function ClienteExpedientePage({
         ) : null}
 
         <HistorialServicios clienteId={cliente.id} proyectos={proyectos.map((p) => ({ id: p.id, nombre: p.nombre }))} />
+
+        <RecomendacionesCumplimiento clienteId={cliente.id} hoy={hoy} />
 
         <FoldPanel label={`Carpeta de PDF (${carpeta.datos.length})`}>
           <SegunConsulta consulta={carpeta} mensaje="Cargando la carpeta de PDF…">
