@@ -4,6 +4,7 @@ import { KeyRound, Pencil, Power, PowerOff } from 'lucide-react';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
+import { ConfirmDialog } from '../../../shared/ui/molecules/ConfirmDialog';
 import { DataTable } from '../../../shared/ui/molecules/DataTable';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
 import { useActivarPersonal, useAsignarClavePersonal, useDesactivarPersonal, usePersonal } from '../api/use-personal';
@@ -27,6 +28,7 @@ export function PersonalSeccion({ onNuevo, onEditar }: Props) {
   /** Persona cuya clave se está asignando. */
   const [conClave, setConClave] = useState<{ persona: Personal; disparador: HTMLButtonElement } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [personaPorDesactivar, setPersonaPorDesactivar] = useState<Personal | null>(null);
 
   if (personal.isPending) return <EstadoCargando mensaje="Cargando personal…" />;
   if (personal.isError) return <ErrorLectura error={personal.error} recurso="el personal" onReintentar={() => void personal.refetch()} />;
@@ -113,7 +115,7 @@ export function PersonalSeccion({ onNuevo, onEditar }: Props) {
                     icono={activo ? PowerOff : Power}
                     etiqueta={`${activo ? 'Desactivar' : 'Activar'} a ${nombre}`}
                     disabled={ocupado}
-                    onClick={() => cambiarEstado(p)}
+                    onClick={() => activo ? setPersonaPorDesactivar(p) : cambiarEstado(p)}
                   />
                 </div>
               );
@@ -128,6 +130,20 @@ export function PersonalSeccion({ onNuevo, onEditar }: Props) {
         mensajeVacio={personal.data.length ? 'No hay personal que coincida con la búsqueda.' : 'Todavía no hay personal registrado.'}
       />
       {aviso ? <p className="mant-aviso" role="status">{aviso}</p> : null}
+      {personaPorDesactivar && (
+        <ConfirmDialog
+          abierto
+          titulo={`Desactivar a ${nombreCompleto(personaPorDesactivar)}`}
+          mensaje="La persona quedará inactiva. Puede volver a activarla desde esta lista."
+          etiquetaConfirmar="Desactivar"
+          variante="peligro"
+          onCancelar={() => setPersonaPorDesactivar(null)}
+          onConfirmar={() => {
+            cambiarEstado(personaPorDesactivar);
+            setPersonaPorDesactivar(null);
+          }}
+        />
+      )}
       {conClave?.persona.usuario ? (
         <DialogoClave
           nombre={nombreCompleto(conClave.persona)}

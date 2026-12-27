@@ -97,18 +97,35 @@ describe('EquiposSeccion', () => {
     expect(await screen.findByText('Equipo 1')).toBeInTheDocument();
   });
 
-  it('cambia el estado operativo con el código de la base y lo muestra al recargar la lista', async () => {
+  it('confirma antes de poner el equipo fuera de servicio y permite reactivarlo directamente', async () => {
     simularApiMantenimiento(fetchMock, crearEstadoApi({ equipos: [equipoApi(1)] }));
     montar();
 
     const selector = await screen.findByRole('combobox', { name: 'Estado operativo de Equipo 1' });
     fireEvent.change(selector, { target: { value: 'FUERA_SERVICIO' } });
+    const dialogo = screen.getByRole('dialog', { name: 'Poner fuera de servicio a Equipo 1' });
+    expect(selector).toHaveDisplayValue('Operativo');
+    expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(selector).toHaveDisplayValue('Operativo');
+    expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
 
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Estado operativo de Equipo 1' })).toHaveDisplayValue('Fuera de servicio'));
+    fireEvent.change(selector, { target: { value: 'FUERA_SERVICIO' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Poner fuera de servicio' }));
+    await waitFor(() => {
+      expect(selector).toHaveDisplayValue('Fuera de servicio');
+      expect(selector).toBeEnabled();
+    });
     expect(llamadasA(fetchMock, 'PATCH')[0]).toMatchObject({
       url: expect.stringMatching(/\/equipos\/11111111-0000-4000-8000-000000000001\/estado$/),
       cuerpo: { estadoOperativo: 'FUERA_SERVICIO' },
     });
+
+    fireEvent.change(selector, { target: { value: 'OPERATIVO' } });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(selector).toHaveDisplayValue('Operativo'));
+    expect(llamadasA(fetchMock, 'PATCH')[1].cuerpo).toEqual({ estadoOperativo: 'OPERATIVO' });
   });
 
   it('si el cambio de estado falla lo avisa y conserva el estado anterior', async () => {

@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import type { Equipo, EstadoOperativoEquipo } from '@gafer/contracts';
 import { Pencil } from 'lucide-react';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
+import { ConfirmDialog } from '../../../shared/ui/molecules/ConfirmDialog';
 import { DataTable } from '../../../shared/ui/molecules/DataTable';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
 import { useCambiarEstadoEquipo, useEquipos } from '../api/use-equipos';
@@ -25,6 +27,7 @@ const CLASE_ESTADO: Record<EstadoOperativoEquipo, string> = {
 export function EquiposSeccion({ onNuevo, onEditar }: Props) {
   const equipos = useEquipos();
   const cambiarEstado = useCambiarEstadoEquipo();
+  const [equipoPorDesactivar, setEquipoPorDesactivar] = useState<Equipo | null>(null);
 
   if (equipos.isPending) return <EstadoCargando mensaje="Cargando equipos…" />;
   if (equipos.isError) return <ErrorLectura error={equipos.error} recurso="los equipos" onReintentar={() => void equipos.refetch()} />;
@@ -67,7 +70,11 @@ export function EquiposSeccion({ onNuevo, onEditar }: Props) {
                 aria-label={`Estado operativo de ${e.nombre}`}
                 value={e.estadoOperativo}
                 disabled={cambiarEstado.isPending}
-                onChange={(ev) => guardarEstado(e, ev.target.value as EstadoOperativoEquipo)}
+                onChange={(ev) => {
+                  const estado = ev.target.value as EstadoOperativoEquipo;
+                  if (estado === 'FUERA_SERVICIO') setEquipoPorDesactivar(e);
+                  else guardarEstado(e, estado);
+                }}
               >
                 {ESTADOS_OPERATIVOS.map((s) => (
                   <option key={s.codigo} value={s.codigo}>
@@ -96,6 +103,20 @@ export function EquiposSeccion({ onNuevo, onEditar }: Props) {
         ariaLabel="Equipos"
         mensajeVacio={equipos.data.length ? 'No hay equipos que coincidan con la búsqueda.' : 'Todavía no hay equipos registrados.'}
       />
+      {equipoPorDesactivar && (
+        <ConfirmDialog
+          abierto
+          titulo={`Poner fuera de servicio a ${equipoPorDesactivar.nombre}`}
+          mensaje="El equipo no se podrá asignar a un servicio contratado mientras esté fuera de servicio."
+          etiquetaConfirmar="Poner fuera de servicio"
+          variante="peligro"
+          onCancelar={() => setEquipoPorDesactivar(null)}
+          onConfirmar={() => {
+            guardarEstado(equipoPorDesactivar, 'FUERA_SERVICIO');
+            setEquipoPorDesactivar(null);
+          }}
+        />
+      )}
     </div>
   );
 }

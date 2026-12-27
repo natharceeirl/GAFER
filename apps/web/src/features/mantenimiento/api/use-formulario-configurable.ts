@@ -46,7 +46,7 @@ export function useCatalogosPersonalizados() {
 export function useGuardarOpcionPersonalizada(id: CatalogoEtiquetasId) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (datos: OpcionEtiquetada | { codigo: string; cambios: { etiqueta: string } | { activo: false } }) =>
+    mutationFn: (datos: OpcionEtiquetada | { codigo: string; cambios: Parameters<typeof editarOpcionPersonalizada>[2] }) =>
       'cambios' in datos ? editarOpcionPersonalizada(id, datos.codigo, datos.cambios) : agregarOpcionPersonalizada(id, datos),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: formularioConfigurableKeys.catalogosPersonalizados }),
   });

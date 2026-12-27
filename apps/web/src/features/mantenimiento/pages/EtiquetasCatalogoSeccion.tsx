@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { CatalogoEtiquetas, CatalogoEtiquetasId } from '@gafer/contracts';
-import { PowerOff, Save } from 'lucide-react';
+import { Power, PowerOff, Save } from 'lucide-react';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { Button } from '../../../shared/ui/atoms/Button';
+import { ConfirmDialog } from '../../../shared/ui/molecules/ConfirmDialog';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
 import { useActualizarEtiquetasCatalogo, useCatalogosPersonalizados, useEtiquetasCatalogo, useGuardarOpcionPersonalizada } from '../api/use-formulario-configurable';
 import { AccionTabla } from '../components/AccionTabla';
@@ -68,6 +69,7 @@ function TarjetaEtiquetas({ catalogo, personalizadas }: { catalogo: CatalogoEtiq
 
 function OpcionPersonalizadaFila({ id, opcion }: { id: CatalogoEtiquetasId; opcion: OpcionPersonalizada }) {
   const [etiqueta, setEtiqueta] = useState(opcion.etiqueta);
+  const [confirmarDesactivacion, setConfirmarDesactivacion] = useState(false);
   const guardar = useGuardarOpcionPersonalizada(id);
   useEffect(() => setEtiqueta(opcion.etiqueta), [opcion.etiqueta]);
 
@@ -92,15 +94,34 @@ function OpcionPersonalizadaFila({ id, opcion }: { id: CatalogoEtiquetasId; opci
           disabled={guardar.isPending || !etiqueta.trim() || etiqueta.trim() === opcion.etiqueta}
           onClick={() => guardar.mutate({ codigo: opcion.codigo, cambios: { etiqueta: etiqueta.trim() } })}
         />
-        {opcion.activo && (
+        {opcion.activo ? (
           <AccionTabla
             icono={PowerOff}
             etiqueta={`Desactivar ${opcion.codigo}`}
             disabled={guardar.isPending}
-            onClick={() => guardar.mutate({ codigo: opcion.codigo, cambios: { activo: false } })}
+            onClick={() => setConfirmarDesactivacion(true)}
+          />
+        ) : (
+          <AccionTabla
+            icono={Power}
+            etiqueta={`Reactivar ${opcion.codigo}`}
+            disabled={guardar.isPending}
+            onClick={() => guardar.mutate({ codigo: opcion.codigo, cambios: { activo: true } })}
           />
         )}
       </div>
+      <ConfirmDialog
+        abierto={confirmarDesactivacion}
+        titulo={`Desactivar ${opcion.codigo}`}
+        mensaje="Esta opción dejará de aparecer en formularios nuevos. Los registros existentes la conservarán. Puede reactivarla en cualquier momento."
+        etiquetaConfirmar="Desactivar"
+        variante="peligro"
+        onCancelar={() => setConfirmarDesactivacion(false)}
+        onConfirmar={() => {
+          setConfirmarDesactivacion(false);
+          guardar.mutate({ codigo: opcion.codigo, cambios: { activo: false } });
+        }}
+      />
       {guardar.error && <p className="mant-aviso mant-aviso--error" role="alert">{mensajeDeError(guardar.error)}</p>}
     </li>
   );
@@ -172,7 +193,7 @@ export function EtiquetasCatalogoSeccion() {
       <p className="mant-barra__texto">
         Cambie el texto que se muestra en la web, la app y los documentos nuevos. Las etiquetas nuevas no cambian los documentos ya cerrados.
       </p>
-      <p className="mant-barra__texto">Los formularios admiten por ahora solo los códigos predefinidos.</p>
+      <p className="mant-barra__texto">Las opciones personalizadas activas aparecen en los formularios compatibles.</p>
       {personalizadas.isPending && <EstadoCargando mensaje="Cargando opciones personalizadas…" />}
       {personalizadas.isError && (
         <ErrorLectura error={personalizadas.error} recurso="las opciones personalizadas" onReintentar={() => void personalizadas.refetch()} />

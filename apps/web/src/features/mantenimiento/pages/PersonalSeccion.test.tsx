@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PersonalSeccion } from './PersonalSeccion';
 import { useSesion } from '../../../shared/api/sesion';
@@ -152,11 +152,22 @@ describe('PersonalSeccion', () => {
     simularApiMantenimiento(fetchMock, crearEstadoApi({ personal: [personalApi(1)] }));
     montar();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Desactivar a Nombre1 Apellido1' }));
-    expect(await screen.findByRole('button', { name: 'Activar a Nombre1 Apellido1' })).toBeInTheDocument();
+    const desactivar = await screen.findByRole('button', { name: 'Desactivar a Nombre1 Apellido1' });
+    fireEvent.click(desactivar);
+    const dialogo = screen.getByRole('dialog', { name: 'Desactivar a Nombre1 Apellido1' });
+    expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
+
+    fireEvent.click(desactivar);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desactivar' }));
+    const activar = await screen.findByRole('button', { name: 'Activar a Nombre1 Apellido1' });
+    await waitFor(() => expect(activar).toBeEnabled());
     expect(llamadasA(fetchMock, 'PATCH')[0].url).toMatch(/\/personal\/22222222-0000-4000-8000-000000000001\/desactivar$/);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Activar a Nombre1 Apellido1' }));
+    fireEvent.click(activar);
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByRole('button', { name: 'Desactivar a Nombre1 Apellido1' })).toBeInTheDocument();
   });
 
@@ -169,6 +180,7 @@ describe('PersonalSeccion', () => {
     montar();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Desactivar a Nombre1 Apellido1' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desactivar' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No se puede desactivar');
     expect(screen.getByText('Nombre1 Apellido1')).toBeInTheDocument();

@@ -20,9 +20,9 @@ export class ActualizarCatalogoEtiquetasDto extends createZodDtoDocumentado(Cata
 export class AgregarOpcionPersonalizadaDto extends createZodDto(OpcionEtiquetadaSchema.strict()) {}
 
 export class EditarOpcionPersonalizadaDto extends createZodDto(OpcionEtiquetadaSchema.pick({ etiqueta: true }).extend({
-  activo: z.literal(false),
+  activo: z.boolean(),
 }).partial().strict().refine((cambios) => cambios.etiqueta !== undefined || cambios.activo !== undefined, {
-  message: 'Indique una etiqueta nueva o desactive la opción',
+  message: 'Indique una etiqueta nueva o cambie el estado de la opción',
 })) {}
 
 export class CrearCampoPersonalizadoDto extends createZodDto(CampoPersonalizadoRegistroSchema) {}

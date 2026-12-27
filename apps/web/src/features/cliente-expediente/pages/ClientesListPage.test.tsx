@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { ClientesListPage } from './ClientesListPage';
 import type { ClienteListado } from '../model/cliente-mapper';
 
@@ -31,12 +31,51 @@ describe('ClientesListPage', () => {
   it('lista los clientes y abre la ficha al elegir uno', () => {
     const { onAbrirCliente } = montar();
 
-    fireEvent.click(screen.getByRole('button', { name: /Kappa Energía S\.A\./ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ver expediente de Kappa Energía S.A.' }));
 
     expect(onAbrirCliente).toHaveBeenCalledWith(clientes[0]);
     expect(screen.getByText('Inactivo')).toBeInTheDocument();
     expect(screen.getByText('Activo')).toBeInTheDocument();
     expect(screen.queryByText('INACTIVO')).toBeNull();
+  });
+
+  it('pide confirmación antes de desactivar y permite cancelar sin cambiar el estado', () => {
+    const onCambiarEstadoCliente = vi.fn();
+    montar({ onCambiarEstadoCliente });
+    const boton = screen.getByRole('button', { name: 'Desactivar cliente Kappa Energía S.A.' });
+    expect(boton).toHaveAttribute('title', 'Desactivar cliente');
+    boton.focus();
+    fireEvent.click(boton);
+
+    const dialogo = screen.getByRole('dialog', { name: 'Desactivar cliente' });
+    expect(dialogo).toHaveAccessibleDescription(
+      '¿Desactivar a «Kappa Energía S.A.»? Es una baja lógica: el historial de visitas, reportes y certificados se conserva y podrá reactivarlo cuando lo necesite.',
+    );
+    expect(onCambiarEstadoCliente).not.toHaveBeenCalled();
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(boton).toHaveFocus();
+    expect(onCambiarEstadoCliente).not.toHaveBeenCalled();
+
+    fireEvent.click(boton);
+    const confirmacion = screen.getByRole('dialog', { name: 'Desactivar cliente' });
+    fireEvent.click(within(confirmacion).getByRole('button', { name: 'Desactivar' }));
+    expect(onCambiarEstadoCliente).toHaveBeenCalledTimes(1);
+    expect(onCambiarEstadoCliente).toHaveBeenCalledWith(clientes[0], false);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('reactiva a un cliente inactivo directamente', () => {
+    const onCambiarEstadoCliente = vi.fn();
+    montar({ onCambiarEstadoCliente });
+
+    const boton = screen.getByRole('button', { name: 'Reactivar cliente Phi Industrial S.A.' });
+    expect(boton).toHaveAttribute('title', 'Reactivar cliente');
+    fireEvent.click(boton);
+
+    expect(onCambiarEstadoCliente).toHaveBeenCalledTimes(1);
+    expect(onCambiarEstadoCliente).toHaveBeenCalledWith(clientes[1], true);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('muestra “—” donde el API no entrega último servicio ni vencimiento', () => {

@@ -44,7 +44,7 @@ export class CatalogosPersonalizadosUseCase {
   async editar(
     id: CatalogoEtiquetasId,
     codigo: string,
-    cambios: { etiqueta?: string; activo?: false },
+    cambios: { etiqueta?: string; activo?: boolean },
     actor: Actor,
   ): Promise<OpcionPersonalizada> {
     this.exigirAdministrador(actor);

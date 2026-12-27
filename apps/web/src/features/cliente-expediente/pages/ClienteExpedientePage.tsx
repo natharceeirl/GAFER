@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { camposAdicionalesDe, contactosAdicionalesDe } from '../model/campos-adicionales';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { FoldPanel } from '../../../shared/ui/molecules/FoldPanel';
+import { ConfirmDialog } from '../../../shared/ui/molecules/ConfirmDialog';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Badge } from '../../../shared/ui/atoms/Badge';
 import type { ClienteFila } from '../model/cliente-fila';
@@ -160,6 +161,11 @@ export function ClienteExpedientePage({
   const { telefonosAdicionales = [], correosAdicionales = [] } = contactosAdicionalesDe(cliente.camposExtra);
   const [verApp, setVerApp] = useState(false);
   const [confirmando, setConfirmando] = useState<Confirmacion | null>(null);
+  const [bajaPendiente, setBajaPendiente] = useState<{
+    titulo: string;
+    mensaje: string;
+    desactivar: () => void;
+  } | null>(null);
   /** Con el diálogo abierto, sus errores se muestran dentro de él. */
   const errorTrabajoGeneral = confirmando ? null : (errorEstadoTrabajo?.general ?? null);
 
@@ -343,7 +349,11 @@ export function ClienteExpedientePage({
                               className="expediente-proyecto__agregar"
                               aria-label={`Desactivar sede ${p.nombre}`}
                               disabled={cambiandoEstado}
-                              onClick={() => onCambiarEstadoProyecto(p.id, false)}
+                              onClick={() => setBajaPendiente({
+                                titulo: 'Desactivar sede',
+                                mensaje: `¿Desactivar la sede «${p.nombre}»? Podrá reactivarla cuando lo necesite.`,
+                                desactivar: () => onCambiarEstadoProyecto(p.id, false),
+                              })}
                             >
                               Desactivar
                             </button>
@@ -402,7 +412,17 @@ export function ClienteExpedientePage({
                                     className="expediente-proyecto__agregar"
                                     aria-label={`${s.estado === 'ACTIVO' ? 'Desactivar' : 'Activar'} servicio ${s.tipoServicio} en ${p.nombre}`}
                                     disabled={cambiandoEstado}
-                                    onClick={() => onCambiarEstadoServicio(s.id, s.estado !== 'ACTIVO')}
+                                    onClick={() => {
+                                      if (s.estado === 'INACTIVO') {
+                                        onCambiarEstadoServicio(s.id, true);
+                                        return;
+                                      }
+                                      setBajaPendiente({
+                                        titulo: 'Desactivar servicio',
+                                        mensaje: `¿Desactivar el servicio ${s.tipoServicio} en «${p.nombre}»? Podrá reactivarlo cuando lo necesite.`,
+                                        desactivar: () => onCambiarEstadoServicio(s.id, false),
+                                      });
+                                    }}
                                   >
                                     {s.estado === 'ACTIVO' ? 'Desactivar' : 'Activar'}
                                   </button>
@@ -533,6 +553,21 @@ export function ClienteExpedientePage({
           </SegunConsulta>
         </FoldPanel>
       </div>
+
+      {puedeDarDeAlta && bajaPendiente ? (
+        <ConfirmDialog
+          abierto
+          variante="peligro"
+          titulo={bajaPendiente.titulo}
+          mensaje={bajaPendiente.mensaje}
+          etiquetaConfirmar="Desactivar"
+          onCancelar={() => setBajaPendiente(null)}
+          onConfirmar={() => {
+            setBajaPendiente(null);
+            bajaPendiente.desactivar();
+          }}
+        />
+      ) : null}
 
       {verApp ? <VistaTecnicoApp
           cliente={cliente}

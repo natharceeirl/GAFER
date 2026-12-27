@@ -1,5 +1,6 @@
 /* La ventana no hace scroll: la barra lateral queda fija y solo el contenido se desplaza. */
 .app-shell {
+  position: relative;
   display: flex;
   height: 100vh;
   height: 100dvh;
@@ -94,6 +95,7 @@
 }
 
 .app-shell__stage {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   overflow-y: auto;

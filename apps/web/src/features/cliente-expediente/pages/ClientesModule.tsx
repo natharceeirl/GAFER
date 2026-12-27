@@ -15,7 +15,7 @@ import { listarPlanos } from '../../mapa-murino/api/mapa-api';
 import { mapaKeys } from '../../mapa-murino/api/use-mapa';
 import type { ClienteFila } from '../model/cliente-fila';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
-import { camposDeError, conResumen, datosDeFila, periodoDelResumen } from '../model/cliente-mapper';
+import { camposDeError, conResumen, datosDeFila, periodoDelResumen, type ClienteListado } from '../model/cliente-mapper';
 import { camposDeErrorProyecto, datosDeProyecto } from '../model/proyecto-mapper';
 import { camposDeErrorServicio, datosDeServicio } from '../model/servicio-mapper';
 import { etiquetaFrecuencia } from '../model/catalogos-servicio';
@@ -144,7 +144,8 @@ export function ClientesModule({
   const erroresAlta = useMemo(() => (crear.error ? camposDeError(crear.error) : null), [crear.error]);
   const errorEdicion = actualizar.error ?? activar.error ?? desactivar.error;
   const erroresEdicion = useMemo(() => (errorEdicion ? camposDeError(errorEdicion) : null), [errorEdicion]);
-  const guardandoFicha = actualizar.isPending || activar.isPending || desactivar.isPending;
+  const cambiandoEstadoCliente = activar.isPending || desactivar.isPending;
+  const guardandoFicha = actualizar.isPending || cambiandoEstadoCliente;
 
   const errorSede = crearSede.error ?? actualizarSede.error;
   const erroresSede = useMemo(() => (errorSede ? camposDeErrorProyecto(errorSede) : null), [errorSede]);
@@ -286,16 +287,27 @@ export function ClientesModule({
     }
   }
 
+  function cambiarEstadoCliente(cliente: ClienteListado, activa: boolean) {
+    (activa ? activar : desactivar).mutate(cliente.id, {
+      onSuccess: () => toast.exito(activa ? 'Cliente reactivado.' : 'Cliente desactivado.'),
+      onError: (error) => toast.error(mensajeDeError(error)),
+    });
+  }
+
   function cambiarEstadoProyecto(proyectoId: string, activa: boolean) {
     activarSede.reset();
     desactivarSede.reset();
-    (activa ? activarSede : desactivarSede).mutate(proyectoId);
+    (activa ? activarSede : desactivarSede).mutate(proyectoId, {
+      onSuccess: () => toast.exito(activa ? 'Sede reactivada.' : 'Sede desactivada.'),
+    });
   }
 
   function cambiarEstadoServicio(servicioId: string, activa: boolean) {
     activarServicio.reset();
     desactivarServicio.reset();
-    (activa ? activarServicio : desactivarServicio).mutate(servicioId);
+    (activa ? activarServicio : desactivarServicio).mutate(servicioId, {
+      onSuccess: () => toast.exito(activa ? 'Servicio reactivado.' : 'Servicio desactivado.'),
+    });
   }
 
   async function descargar(documentoId: string, nombre: string) {
@@ -638,6 +650,8 @@ export function ClientesModule({
       onReintentar={() => void lista.refetch()}
       onAbrirCliente={(c) => irA({ tipo: 'expediente', clienteId: c.id, aviso: null })}
       onEditarCliente={puedeDarDeAlta ? (c) => irA({ tipo: 'editar-cliente', clienteId: c.id }) : undefined}
+      onCambiarEstadoCliente={puedeDarDeAlta ? cambiarEstadoCliente : undefined}
+      cambiandoEstado={cambiandoEstadoCliente}
       puedeCrearCliente={puedeDarDeAlta}
       onNuevoCliente={() => irA({ tipo: 'alta-cliente' })}
     />

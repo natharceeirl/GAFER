@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { vigenciaRegistro, type Insumo } from '@gafer/contracts';
 import { FileCheck, FileText, FileWarning, Pencil, Power, PowerOff } from 'lucide-react';
 import { fechaLocal } from '../../../shared/lib/fecha';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
+import { ConfirmDialog } from '../../../shared/ui/molecules/ConfirmDialog';
 import { DataTable } from '../../../shared/ui/molecules/DataTable';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
 import { useActivarInsumo, useDesactivarInsumo, useInsumos } from '../api/use-insumos';
@@ -43,6 +45,7 @@ export function InsumosSeccion({ onNuevo, onEditar, hoy = fechaLocal() }: Props)
   const activar = useActivarInsumo();
   const desactivar = useDesactivarInsumo();
   const abrir = useAbrirPdf();
+  const [insumoPorDesactivar, setInsumoPorDesactivar] = useState<Insumo | null>(null);
 
   if (insumos.isPending) return <EstadoCargando mensaje="Cargando insumos…" />;
   if (insumos.isError) return <ErrorLectura error={insumos.error} recurso="los insumos" onReintentar={() => void insumos.refetch()} />;
@@ -144,7 +147,7 @@ export function InsumosSeccion({ onNuevo, onEditar, hoy = fechaLocal() }: Props)
                   icono={i.estado === 'ACTIVO' ? PowerOff : Power}
                   etiqueta={`${i.estado === 'ACTIVO' ? 'Desactivar' : 'Activar'} insumo ${i.nombreComercial}`}
                   disabled={ocupado}
-                  onClick={() => cambiarEstado(i)}
+                  onClick={() => i.estado === 'ACTIVO' ? setInsumoPorDesactivar(i) : cambiarEstado(i)}
                 />
               </div>
             ),
@@ -158,6 +161,20 @@ export function InsumosSeccion({ onNuevo, onEditar, hoy = fechaLocal() }: Props)
         ariaLabel="Insumos"
         mensajeVacio={insumos.data.length ? 'No hay insumos que coincidan con la búsqueda.' : 'Todavía no hay insumos registrados.'}
       />
+      {insumoPorDesactivar && (
+        <ConfirmDialog
+          abierto
+          titulo={`Desactivar insumo ${insumoPorDesactivar.nombreComercial}`}
+          mensaje="El insumo dejará de estar disponible para nuevos registros de consumo. Puede volver a activarlo desde esta lista."
+          etiquetaConfirmar="Desactivar"
+          variante="peligro"
+          onCancelar={() => setInsumoPorDesactivar(null)}
+          onConfirmar={() => {
+            cambiarEstado(insumoPorDesactivar);
+            setInsumoPorDesactivar(null);
+          }}
+        />
+      )}
     </div>
   );
 }

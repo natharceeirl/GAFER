@@ -1,10 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useId, useState } from 'react';
+import { Combobox } from '../../../shared/ui/molecules/Combobox';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { useClientes } from '../../cliente-expediente/api/use-clientes';
 import { useSedes } from '../../cliente-expediente/api/use-sedes';
 import { CargandoMapa, ErrorLecturaMapa } from '../components/EstadoConsultaMapa';
 import { PlanosProyecto } from '../components/PlanosProyecto';
-import { GenerarReporteRoedores, type VisitaElegida } from '../components/GenerarReporteRoedores';
 import './mapa-murino-page.css';
 
 export interface SeleccionMapa {
@@ -27,68 +27,50 @@ export function MapaMurinoPage({ seleccion, onSeleccionar, rol }: Props) {
   const sedes = useSedes(cliente?.id ?? null);
   const listaSedes = sedes.data ?? [];
   const sede = listaSedes.find((s) => s.id === seleccion?.proyectoId) ?? listaSedes[0] ?? null;
-  const sedeId = sede?.id ?? null;
-  /** Visita que se ve en el mapa, con su sede: el reporte de roedores se genera con ella (GAF-63). */
-  const [visitaVista, setVisitaVista] = useState<(VisitaElegida & { proyectoId: string }) | null>(null);
+  const clienteCampo = useId();
+  const sedeCampo = useId();
   /** GAF-102: el aura (tendencia de consumo, §5) es una capa opcional; por defecto se ve. El reporte la sigue. */
   const [aura, setAura] = useState(true);
-  const alVerVisita = useCallback(
-    (visita: VisitaElegida | null) => setVisitaVista(visita && sedeId ? { ...visita, proyectoId: sedeId } : null),
-    [sedeId],
-  );
+
+  const selectores = !clientes.isPending && !clientes.isError && cliente ? (
+    <div className="mapa-selectores">
+      <div className="mapa-selectores__campo">
+        <label htmlFor={clienteCampo}>Cliente</label>
+        <Combobox
+          id={clienteCampo}
+          ariaLabel="Cliente"
+          opciones={lista.map((c) => ({ valor: c.id, etiqueta: `${c.codigoCorto} · ${c.razonSocial}` }))}
+          valor={cliente.id}
+          onChange={(clienteId) => {
+            if (clienteId && clienteId !== cliente.id) onSeleccionar({ clienteId });
+          }}
+        />
+      </div>
+      <div className="mapa-selectores__campo">
+        <label htmlFor={sedeCampo}>Sede</label>
+        <Combobox
+          id={sedeCampo}
+          ariaLabel="Sede"
+          opciones={listaSedes.map((s) => ({ valor: s.id, etiqueta: s.nombre }))}
+          valor={sede?.id ?? ''}
+          disabled={!sede || sedes.isError}
+          onChange={(proyectoId) => {
+            if (proyectoId && proyectoId !== sede?.id) onSeleccionar({ clienteId: cliente.id, proyectoId });
+          }}
+        />
+      </div>
+    </div>
+  ) : null;
 
   function contenido() {
     if (clientes.isPending) return <CargandoMapa mensaje="Cargando clientes…" />;
     if (clientes.isError) return <ErrorLecturaMapa error={clientes.error} recurso="los clientes" onReintentar={() => clientes.refetch()} />;
     if (!cliente) return <p className="mapa-aviso">Todavía no hay clientes registrados.</p>;
+    if (sedes.isPending) return <CargandoMapa mensaje="Cargando sedes…" />;
+    if (sedes.isError) return <ErrorLecturaMapa error={sedes.error} recurso="las sedes del cliente" onReintentar={() => sedes.refetch()} />;
+    if (!sede) return <p className="mapa-aviso">Este cliente todavía no tiene sedes registradas.</p>;
 
-    return (
-      <>
-        <div className="mapa-selectores">
-          <label className="mapa-selector">
-            <span>Cliente</span>
-            <select value={cliente.id} onChange={(e) => onSeleccionar({ clienteId: e.target.value })}>
-              {lista.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.codigoCorto} · {c.razonSocial}
-                </option>
-              ))}
-            </select>
-          </label>
-          {sede ? (
-            <label className="mapa-selector">
-              <span>Sede</span>
-              <select value={sede.id} onChange={(e) => onSeleccionar({ clienteId: cliente.id, proyectoId: e.target.value })}>
-                {listaSedes.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nombre}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-        </div>
-
-        {sedes.isPending ? (
-          <CargandoMapa mensaje="Cargando sedes…" />
-        ) : sedes.isError ? (
-          <ErrorLecturaMapa error={sedes.error} recurso="las sedes del cliente" onReintentar={() => sedes.refetch()} />
-        ) : !sede ? (
-          <p className="mapa-aviso">Este cliente todavía no tiene sedes registradas.</p>
-        ) : (
-          <>
-            <GenerarReporteRoedores
-              key={`reporte-${sede.id}`}
-              proyectoId={sede.id}
-              rol={rol}
-              visita={visitaVista?.proyectoId === sede.id ? { id: visitaVista.id, fecha: visitaVista.fecha } : null}
-              incluirAura={aura}
-            />
-            <PlanosProyecto key={sede.id} proyectoId={sede.id} rol={rol} onVisitaVista={alVerVisita} aura={aura} onCambiarAura={setAura} />
-          </>
-        )}
-      </>
-    );
+    return <PlanosProyecto key={sede.id} proyectoId={sede.id} rol={rol} aura={aura} onCambiarAura={setAura} />;
   }
 
   return (
@@ -97,6 +79,7 @@ export function MapaMurinoPage({ seleccion, onSeleccionar, rol }: Props) {
         code={cliente && sede ? `${cliente.codigoCorto} · ${sede.nombre}` : 'MAPA MURINO'}
         title={cliente ? `Mapa murino · ${cliente.razonSocial}` : 'Mapa murino'}
         meta="Programa de control de roedores"
+        subnav={selectores}
       />
       <div className="mapa-page__body">{contenido()}</div>
     </div>

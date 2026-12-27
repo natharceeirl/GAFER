@@ -59,6 +59,21 @@ describe('Catálogos personalizados', () => {
     await expect(uc.agregar('tipos-equipo', { codigo: ' dron ', etiqueta: 'Otro dron' }, actor)).rejects.toBeInstanceOf(ConflictException);
   });
 
+  it('reactiva una opción desactivada conservando su código y etiqueta', async () => {
+    const { uc, auditoria } = preparar();
+    const creada = await uc.agregar('tipos-equipo', { codigo: 'DRON', etiqueta: 'Dron' }, actor);
+    const desactivada = await uc.editar('tipos-equipo', creada.codigo, { activo: false }, actor);
+
+    const reactivada = await uc.editar('tipos-equipo', creada.codigo, { activo: true }, actor);
+
+    expect(reactivada).toEqual({ codigo: 'DRON', etiqueta: 'Dron', activo: true });
+    expect((await uc.listar())['tipos-equipo']).toEqual([reactivada]);
+    expect(auditoria.registrarEvento).toHaveBeenLastCalledWith(expect.objectContaining({
+      payloadAnterior: desactivada,
+      payloadNuevo: reactivada,
+    }));
+  });
+
   it('rechaza los códigos fijos, los códigos inválidos y las escrituras de otros roles', async () => {
     const { uc } = preparar();
     const supervisor = { ...actor, actorRol: 'SUPERVISOR' };

@@ -118,7 +118,7 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
     expect(llamadasA(fetchMock, 'PUT')).toHaveLength(0);
   });
 
-  it('agrega, renombra y desactiva una opción personalizada sin cambiar las etiquetas fijas', async () => {
+  it('agrega, renombra, desactiva y reactiva una opción personalizada sin cambiar las etiquetas fijas', async () => {
     const estado = crearEstadoApi();
     montar(estado, <EtiquetasCatalogoSeccion />);
     const formulario = await screen.findByRole('form', { name: 'Agregar opción a Tipos de equipo' });
@@ -138,9 +138,30 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
       expect(estado.catalogosPersonalizados['tipos-equipo']?.[0].etiqueta).toBe('Dron aspersor');
       expect(tipos.getByRole('button', { name: 'Desactivar DRON_1' })).toBeEnabled();
     });
-    fireEvent.click(tipos.getByRole('button', { name: 'Desactivar DRON_1' }));
+    const ruta = '/catalogos-personalizados/tipos-equipo/DRON_1';
+    const desactivar = tipos.getByRole('button', { name: 'Desactivar DRON_1' });
+    fireEvent.click(desactivar);
+    let dialogo = screen.getByRole('dialog', { name: 'Desactivar DRON_1' });
+    expect(dialogo).toHaveAccessibleDescription(/formularios nuevos.*registros existentes.*reactivarla en cualquier momento/i);
+    expect(llamadasA(fetchMock, 'PATCH', ruta).map((llamada) => llamada.cuerpo)).toEqual([{ etiqueta: 'Dron aspersor' }]);
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(fila.getByText('Activa')).toBeInTheDocument();
+    expect(llamadasA(fetchMock, 'PATCH', ruta)).toHaveLength(1);
+
+    fireEvent.click(desactivar);
+    dialogo = screen.getByRole('dialog', { name: 'Desactivar DRON_1' });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Desactivar' }));
     expect(await fila.findByText('Inactiva')).toBeInTheDocument();
     expect(estado.catalogosPersonalizados['tipos-equipo']).toEqual([{ codigo: 'DRON_1', etiqueta: 'Dron aspersor', activo: false }]);
+    expect(llamadasA(fetchMock, 'PATCH', ruta)[1].cuerpo).toEqual({ activo: false });
+
+    const reactivar = fila.getByRole('button', { name: 'Reactivar DRON_1' });
+    await vi.waitFor(() => expect(reactivar).toBeEnabled());
+    fireEvent.click(reactivar);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await fila.findByText('Activa')).toBeInTheDocument();
+    expect(llamadasA(fetchMock, 'PATCH', ruta)[2].cuerpo).toEqual({ activo: true });
     expect(tipos.queryByRole('button', { name: 'Desactivar NEBULIZACION' })).not.toBeInTheDocument();
     expect(llamadasA(fetchMock, 'PUT', '/etiquetas-catalogo/tipos-equipo')).toHaveLength(0);
   });

@@ -31,7 +31,7 @@ export function agregarOpcionPersonalizada(id: CatalogoEtiquetasId, cuerpo: Opci
 export function editarOpcionPersonalizada(
   id: CatalogoEtiquetasId,
   codigo: string,
-  cuerpo: { etiqueta: string } | { activo: false },
+  cuerpo: { etiqueta: string } | { activo: boolean },
 ): Promise<OpcionPersonalizada> {
   return apiFetch<OpcionPersonalizada>(`/mantenimiento/catalogos-personalizados/${id}/${encodeURIComponent(codigo)}`, {
     metodo: 'PATCH',

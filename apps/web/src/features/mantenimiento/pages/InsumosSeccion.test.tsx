@@ -127,13 +127,23 @@ describe('InsumosSeccion', () => {
     simularApiMantenimiento(fetchMock, estado);
     montar();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Desactivar insumo Insumo 1' }));
+    const desactivar = await screen.findByRole('button', { name: 'Desactivar insumo Insumo 1' });
+    fireEvent.click(desactivar);
+    const dialogo = screen.getByRole('dialog', { name: 'Desactivar insumo Insumo 1' });
+    expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
 
-    expect(await screen.findByRole('button', { name: 'Activar insumo Insumo 1' })).toBeInTheDocument();
+    fireEvent.click(desactivar);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desactivar' }));
+    const activar = await screen.findByRole('button', { name: 'Activar insumo Insumo 1' });
+    await waitFor(() => expect(activar).toBeEnabled());
     expect(screen.getByText('Inactivo')).toBeInTheDocument();
     expect(llamadasA(fetchMock, 'PATCH')[0].url).toMatch(/\/insumos\/00000000-0000-4000-8000-000000000001\/desactivar$/);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Activar insumo Insumo 1' }));
+    fireEvent.click(activar);
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByRole('button', { name: 'Desactivar insumo Insumo 1' })).toBeInTheDocument();
   });
 
@@ -148,6 +158,7 @@ describe('InsumosSeccion', () => {
     montar();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Desactivar insumo Insumo 1' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desactivar' }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Desactivar insumo Insumo 1' })).toBeDisabled());
     terminar();
@@ -163,6 +174,7 @@ describe('InsumosSeccion', () => {
     montar();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Desactivar insumo Insumo 1' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desactivar' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Forbidden resource');
     expect(screen.getByText('Insumo 1')).toBeInTheDocument();
