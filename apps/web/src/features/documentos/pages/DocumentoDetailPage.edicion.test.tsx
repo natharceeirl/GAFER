@@ -63,10 +63,10 @@ function simular(datos: EdicionContenidoInforme, guardar: (cuerpo: unknown) => R
   });
 }
 
-function montar() {
+function montar(rol: 'SUPERVISOR' | 'ADMINISTRADOR' = 'SUPERVISOR') {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DocumentoDetailPage id={ID_DOC} rol="SUPERVISOR" onVolver={() => undefined} />
+      <DocumentoDetailPage id={ID_DOC} rol={rol} onVolver={() => undefined} />
     </QueryClientProvider>,
   );
 }
@@ -109,9 +109,10 @@ describe('Corrección del contenido del informe', () => {
   it('guarda solo lo corregido con la versión leída y vuelve a la vista de lectura', async () => {
     const corregida = edicion({ version: 4 });
     simular(edicion(), () => json(200, corregida));
-    montar();
+    montar('ADMINISTRADOR');
     fireEvent.click(await screen.findByRole('button', { name: 'Editar contenido' }));
     const formulario = screen.getByRole('form', { name: 'Corregir contenido del informe' });
+    expect(within(formulario).queryByLabelText('Confirme su contraseña de Supervisor')).not.toBeInTheDocument();
     fireEvent.change(within(formulario).getByLabelText('Lote'), { target: { value: 'L-2' } });
     fireEvent.change(within(formulario).getByLabelText('Observaciones'), { target: { value: 'Humedad elevada' } });
     fireEvent.click(within(formulario).getByRole('button', { name: 'Guardar correcciones' }));
@@ -128,6 +129,28 @@ describe('Corrección del contenido del informe', () => {
     expect(await screen.findByText(mensaje)).toHaveAttribute('role', 'status');
     expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje }));
     expect(screen.queryByRole('form', { name: 'Corregir contenido del informe' })).not.toBeInTheDocument();
+  });
+
+  it('exige la contraseña al Supervisor y la envía con las correcciones', async () => {
+    simular(edicion(), () => json(200, edicion({ version: 4 })));
+    montar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar contenido' }));
+    const formulario = within(screen.getByRole('form', { name: 'Corregir contenido del informe' }));
+    const clave = formulario.getByLabelText('Confirme su contraseña de Supervisor');
+    const guardar = formulario.getByRole('button', { name: 'Guardar correcciones' });
+    expect(clave).toHaveAttribute('type', 'password');
+    expect(clave).toBeRequired();
+    fireEvent.change(formulario.getByLabelText('Áreas atendidas'), { target: { value: 'Cocina' } });
+    fireEvent.click(guardar);
+    expect(clave).toHaveAccessibleDescription('Confirme su contraseña de Supervisor para guardar correcciones.');
+    expect(llamadasPut()).toHaveLength(0);
+
+    fireEvent.change(clave, { target: { value: ' clave de prueba ' } });
+    fireEvent.click(guardar);
+    await waitFor(() => expect(llamadasPut()).toHaveLength(1));
+    expect(JSON.parse(String((llamadasPut()[0][1] as RequestInit).body))).toEqual({
+      version: 3, cambios: { areas: 'Cocina' }, claveConfirmacion: ' clave de prueba ',
+    });
   });
 
   it('valida antes de enviar con las reglas del formulario de campo', async () => {
@@ -150,6 +173,7 @@ describe('Corrección del contenido del informe', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Editar contenido' }));
     const formulario = screen.getByRole('form', { name: 'Corregir contenido del informe' });
     fireEvent.change(within(formulario).getByLabelText('Áreas atendidas'), { target: { value: 'Cocina' } });
+    fireEvent.change(within(formulario).getByLabelText('Confirme su contraseña de Supervisor'), { target: { value: 'prueba' } });
     fireEvent.click(within(formulario).getByRole('button', { name: 'Guardar correcciones' }));
     expect(await within(formulario).findByRole('alert')).toHaveTextContent(mensaje);
     expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje }));

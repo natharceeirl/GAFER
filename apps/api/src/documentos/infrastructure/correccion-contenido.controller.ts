@@ -49,12 +49,13 @@ export class CorreccionContenidoController {
       'corregidas. Lo registrado por el técnico y los catálogos no se modifican: la corrección se guarda aparte y el PDF ' +
       'la imprime. Cada campo cambiado queda en la auditoría (CORREGIR_CONTENIDO: quién, cuándo, valor anterior, nuevo y ' +
       'original, y quién autorizó si el informe aprobado se reabrió). `version` es la leída: si otra persona guardó antes ' +
-      'responde 409. Un informe aprobado o enviado se modifica reabriéndolo (409).',
+      'responde 409. El Supervisor debe enviar su contraseña en `claveConfirmacion`. ' +
+      'Un informe aprobado o enviado se modifica reabriéndolo (409).',
   })
   @ApiParam({ name: 'id', description: 'UUID del documento' })
   @ApiOkResponse({ description: 'Datos de edición actualizados (misma forma que GET edicion)' })
   @ApiResponse({ status: 400, description: 'Datos inválidos o insumo, equipo o persona no autorizados', type: BadRequestErrorDto })
-  @ApiResponse({ status: 403, description: 'Solo el Administrador o el Supervisor' })
+  @ApiResponse({ status: 403, description: 'Rol sin permiso o contraseña del Supervisor ausente o incorrecta' })
   @ApiResponse({ status: 404, description: 'Documento no encontrado o sin inspección vinculada', type: NotFoundErrorDto })
   @ApiResponse({ status: 409, description: 'Informe aprobado, enviado o que no admite corrección, o versión desactualizada' })
   corregir(

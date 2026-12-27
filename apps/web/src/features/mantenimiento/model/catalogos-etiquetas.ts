@@ -1,6 +1,8 @@
 import { etiquetaCodificada, opcionesCodificadas, type CatalogoEtiquetas } from '@gafer/contracts';
 import type {
   CargoPersonal,
+  CatalogoEtiquetasId,
+  OpcionEtiquetada,
   EstadoActivoInactivo,
   EstadoOperativoEquipo,
   PresentacionInsumo,
@@ -17,6 +19,16 @@ import type {
 interface Entrada<C extends string> {
   codigo: C;
   etiqueta: string;
+}
+
+export interface OpcionPersonalizada extends OpcionEtiquetada {
+  activo: boolean;
+}
+
+export type CatalogosPersonalizados = Partial<Record<CatalogoEtiquetasId, OpcionPersonalizada[]>>;
+
+export function normalizarCodigoPersonalizado(valor: string): string {
+  return valor.trim().toUpperCase();
 }
 
 /** El código de la base es `FUERA_SERVICIO`; la pantalla dice "Fuera de servicio". */

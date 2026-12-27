@@ -37,16 +37,23 @@ function ordenadas(estaciones: EstacionEnMapa[]): EstacionEnMapa[] {
   return estaciones.sort((a, b) => a.estacion.numero - b.estacion.numero);
 }
 
-/**
- * Spec §10.2 (mapa murino comparativo): el plano al cierre de su visita anterior con registro, o `null` si la del
- * reporte es la primera. Sin historial de inspecciones (no se repite) y con la imagen que aplicaba entonces.
- */
+/** Última visita registrada de un mes anterior, o la previa si todas son del mismo mes. */
+export function indiceVisitaComparativa(historial: readonly VisitaMapa[], indice: number): number {
+  if (indice < 1) return -1;
+  const mesActual = historial[indice].fecha.slice(0, 7);
+  for (let candidata = indice - 1; candidata >= 0; candidata--) {
+    if (historial[candidata].fecha.slice(0, 7) < mesActual) return candidata;
+  }
+  return indice - 1;
+}
+
+/** Mapa comparativo (§10.2) al cierre de la visita elegida, con la imagen que aplicaba entonces. */
 function planoAnterior(historial: readonly VisitaMapa[], indice: number, imagen: ImagenParaReporte | null): PlanoAnteriorReporteRoedores | null {
-  if (indice < 1) return null;
-  const estaciones = ordenadas(estadoDelMapa(historial, indice - 1));
+  if (indice < 0) return null;
+  const estaciones = ordenadas(estadoDelMapa(historial, indice));
   return {
-    visitaId: historial[indice - 1].id,
-    fecha: historial[indice - 1].fecha,
+    visitaId: historial[indice].id,
+    fecha: historial[indice].fecha,
     estaciones: estaciones.map((e) => ({ estacion: e.estacion, posicion: e.posicion })),
     irradiacion: irradiacionDelMapa(estaciones).map(({ planoId: _plano, ...resto }) => resto),
     imagen: imagen ? imagenDelReporte(imagen, new Set(estaciones.map((e) => e.estacion.id))) : null,
@@ -56,7 +63,7 @@ function planoAnterior(historial: readonly VisitaMapa[], indice: number, imagen:
 /**
  * Mapa del plano al cierre de la visita, o `null` si el plano no tuvo estaciones registradas en ella. Con imagen, solo
  * se conservan las ubicaciones de las estaciones presentes en el reporte. Lleva además la tendencia del aura de cada
- * estación y el plano de la visita anterior (con `imagenAnterior`, la imagen que aplicaba entonces).
+ * estación y el plano de la visita comparativa (con `imagenAnterior`, la imagen que aplicaba entonces).
  */
 export function planoDelReporte(
   plano: PlanoParaReporte,
@@ -68,8 +75,10 @@ export function planoDelReporte(
   const indice = historial.findIndex((v) => v.id === visitaId);
   if (indice < 0) return null;
   const estaciones = ordenadas(estadoDelMapa(historial, indice));
-  const anterior = planoAnterior(historial, indice, imagenAnterior);
-  const auraAnterior = new Map(anterior?.estaciones.map((e) => [e.estacion.id, e.estacion.colorAura]));
+  const indiceComparativo = indiceVisitaComparativa(historial, indice);
+  const anterior = planoAnterior(historial, indiceComparativo, imagenAnterior);
+  const estacionesPrevias = indiceComparativo === indice - 1 ? anterior?.estaciones : estadoDelMapa(historial, indice - 1);
+  const auraAnterior = new Map(estacionesPrevias?.map((e) => [e.estacion.id, e.estacion.colorAura]));
   return {
     planoId: plano.id,
     nombre: plano.nombre,
@@ -124,7 +133,7 @@ export function reporteRoedores(datos: {
     plano: PlanoParaReporte;
     historial: readonly VisitaDelPrograma[];
     imagen?: ImagenParaReporte | null;
-    /** Imagen que aplicaba en la visita anterior del plano (mapa comparativo). */
+    /** Imagen que aplicaba en la visita elegida para el mapa comparativo. */
     imagenAnterior?: ImagenParaReporte | null;
   }>;
 }): ReporteRoedores | null {

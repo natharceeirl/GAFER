@@ -112,8 +112,8 @@ const servicioHistorial = (n: number, cambios: Partial<ServicioHistorial> = {}):
 });
 
 /** Expediente simulado más documentos, visitas del cliente, alertas y el PDF de un documento. */
-function simularApi(documentos = documentosApi) {
-  simularApiExpediente(fetchMock, estadoConServicios());
+function simularApi(documentos = documentosApi, estado = estadoConServicios()) {
+  simularApiExpediente(fetchMock, estado);
   const expediente = fetchMock.getMockImplementation()!;
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
     const { pathname, searchParams } = new URL(url);
@@ -172,6 +172,27 @@ describe('expediente del cliente con datos reales del API', () => {
     await waitFor(() => expect(numeracion).toHaveTextContent('INFORME-DEMO-004-2026'));
     expect(numeracion).toHaveTextContent('REPORTE-DEMO-007-2026');
     expect(urls().find((u) => u.pathname === '/api/documentos')?.searchParams.get('clienteId')).toBe(CLIENTE_ID);
+  });
+
+  it('muestra los teléfonos y correos adicionales junto a los principales en la ficha', async () => {
+    const estado = estadoConServicios();
+    estado.clientes[0].camposExtra = {
+      anticipacionAlertaDias: 45,
+      telefonosAdicionales: [' 987 654 321 ', '', '954 227 118'],
+      correosAdicionales: ['servicio@kappa.pe', ' ', 'ventas@kappa.pe'],
+    };
+    simularApi(documentosApi, estado);
+    montar();
+
+    const contacto = (await screen.findByText('Contacto principal')).parentElement!;
+    expect(within(contacto).getAllByRole('link').map((enlace) => enlace.getAttribute('href'))).toEqual([
+      'tel:959214380',
+      'mailto:rquiroz@kappa.pe',
+      'tel:987654321',
+      'tel:954227118',
+      'mailto:servicio@kappa.pe',
+      'mailto:ventas@kappa.pe',
+    ]);
   });
 
   it.each([

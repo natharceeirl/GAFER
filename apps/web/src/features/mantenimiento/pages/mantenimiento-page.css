@@ -196,6 +196,29 @@
   font-size: 13.5px;
 }
 
+.mant-catalogo__personalizadas {
+  margin-top: 16px;
+}
+
+.mant-catalogo__personalizadas h4 {
+  margin: 0 0 8px;
+}
+
+.mant-catalogo__personalizadas .mant-catalogo__lista span {
+  overflow-wrap: anywhere;
+}
+
+.mant-catalogo__personalizadas .mant-catalogo__agregar {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.mant-catalogo__personalizadas label {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+}
+
 @media (max-width: 640px) {
   .mant-page__body {
     grid-template-columns: 1fr;

@@ -13,6 +13,7 @@ import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { UsuarioActual } from '../../auth/infrastructure/decorators/usuario-actual.decorator';
 import { ActualizarVinculosCatalogoTextoUseCase } from '../application/actualizar-vinculos-catalogo-texto.usecase';
 import { ActualizarCatalogoEtiquetasUseCase, ListarCatalogosEtiquetasUseCase } from '../application/catalogos-etiquetas.usecases';
+import { CatalogosPersonalizadosUseCase } from '../application/catalogos-personalizados.usecase';
 import {
   ActualizarCampoPersonalizadoUseCase,
   ListarCamposPersonalizadosUseCase,
@@ -23,11 +24,19 @@ import {
   ActualizarCampoPersonalizadoDto,
   ActualizarCatalogoEtiquetasDto,
   ActualizarVinculosCatalogoTextoDto,
+  AgregarOpcionPersonalizadaDto,
   CrearCampoPersonalizadoDto,
+  EditarOpcionPersonalizadaDto,
 } from './dto/formulario-configurable.dto';
 
 function actorDe(usuario: TokenPayload) {
   return { actorId: usuario.id, actorUsuario: usuario.usuario, actorRol: usuario.cargo };
+}
+
+function idCatalogo(id: string) {
+  const catalogo = CatalogoEtiquetasIdSchema.safeParse(id);
+  if (!catalogo.success) throw new NotFoundException(`Catálogo de etiquetas '${id}' no encontrado`);
+  return catalogo.data;
 }
 
 export function catalogoTextoAResponse(c: CatalogoTexto): CatalogoTextoContrato {
@@ -56,6 +65,7 @@ export class FormularioConfigurableController {
     private readonly listarCampos: ListarCamposPersonalizadosUseCase,
     private readonly registrarCampo: RegistrarCampoPersonalizadoUseCase,
     private readonly actualizarCampo: ActualizarCampoPersonalizadoUseCase,
+    private readonly catalogosPersonalizados: CatalogosPersonalizadosUseCase,
   ) {}
 
   @Put('catalogos-texto/:id/vinculos')
@@ -91,9 +101,37 @@ export class FormularioConfigurableController {
     @Body() dto: ActualizarCatalogoEtiquetasDto,
     @UsuarioActual() usuario: TokenPayload,
   ): Promise<CatalogoEtiquetas> {
-    const catalogo = CatalogoEtiquetasIdSchema.safeParse(id);
-    if (!catalogo.success) throw new NotFoundException(`Catálogo de etiquetas '${id}' no encontrado`);
-    return this.actualizarEtiquetas.execute({ id: catalogo.data, opciones: dto.opciones, ...actorDe(usuario) });
+    return this.actualizarEtiquetas.execute({ id: idCatalogo(id), opciones: dto.opciones, ...actorDe(usuario) });
+  }
+
+  @Get('catalogos-personalizados')
+  @Roles('ADMINISTRADOR')
+  @ApiOperation({ summary: 'Listar opciones personalizadas activas e inactivas' })
+  opcionesPersonalizadas() {
+    return this.catalogosPersonalizados.listar();
+  }
+
+  @Post('catalogos-personalizados/:id')
+  @Roles('ADMINISTRADOR')
+  @ApiOperation({ summary: 'Agregar una opción personalizada a un catálogo' })
+  agregarOpcionPersonalizada(
+    @Param('id') id: string,
+    @Body() dto: AgregarOpcionPersonalizadaDto,
+    @UsuarioActual() usuario: TokenPayload,
+  ) {
+    return this.catalogosPersonalizados.agregar(idCatalogo(id), dto, actorDe(usuario));
+  }
+
+  @Patch('catalogos-personalizados/:id/:codigo')
+  @Roles('ADMINISTRADOR')
+  @ApiOperation({ summary: 'Renombrar o desactivar una opción personalizada' })
+  editarOpcionPersonalizada(
+    @Param('id') id: string,
+    @Param('codigo') codigo: string,
+    @Body() dto: EditarOpcionPersonalizadaDto,
+    @UsuarioActual() usuario: TokenPayload,
+  ) {
+    return this.catalogosPersonalizados.editar(idCatalogo(id), codigo, dto, actorDe(usuario));
   }
 
   @Get('campos-personalizados')

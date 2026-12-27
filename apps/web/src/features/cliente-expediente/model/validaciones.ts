@@ -5,11 +5,12 @@ import {
   ProyectoActualizacionSchema,
   ProyectoRegistroSchema,
   ServicioContratadoActualizacionSchema,
+  TelefonoSchema,
   type EstadoActivoInactivo,
   type FrecuenciaServicio,
   type TipoServicio,
 } from '@gafer/contracts';
-import { validarCamposAdicionales, type CampoAdicional } from './campos-adicionales';
+import { CLAVES_CONTACTOS_ADICIONALES, validarCamposAdicionales, type CampoAdicional, type ClaveContactoAdicional, type ContactosAdicionales } from './campos-adicionales';
 import { actualizacionDeDatos, campoDeRuta, registroDeDatos } from './cliente-mapper';
 import { actualizacionDeProyecto, campoDeRutaProyecto, registroDeProyecto } from './proyecto-mapper';
 import { actualizacionDeServicio, campoDeRutaServicio } from './servicio-mapper';
@@ -29,7 +30,7 @@ export function normalizarCodigo(v: string): string {
   return v.replace(/\s+/g, '').toUpperCase();
 }
 
-export interface DatosCliente {
+export interface DatosCliente extends ContactosAdicionales {
   razonSocial: string;
   ruc: string;
   codigoCorto: string;
@@ -44,6 +45,8 @@ export interface DatosCliente {
    */
   contactoTelefonoOriginal?: string;
   contactoCorreo: string;
+  /** Listas persistidas que deben vaciarse explícitamente si se quitan todos sus valores. */
+  contactosGuardados?: ClaveContactoAdicional[];
   estado: EstadoActivoInactivo;
   /** Spec §7.1: campos personalizados del cliente (nombre → valor). */
   camposAdicionales?: CampoAdicional[];
@@ -67,8 +70,8 @@ function mensajeDe(incidencia: Incidencia): string {
  * código corto no se tocan, por eso se validan contra el esquema de actualización, que no los incluye.
  * La unicidad del RUC y del código la resuelve el servidor (409).
  */
-export function validarCliente(d: DatosCliente, { edicion = false }: { edicion?: boolean } = {}): Errores<keyof DatosCliente> {
-  const e: Errores<keyof DatosCliente> = {};
+export function validarCliente(d: DatosCliente, { edicion = false }: { edicion?: boolean } = {}) {
+  const e: Errores<keyof DatosCliente | `${ClaveContactoAdicional}.${number}`> = {};
   const resultado = edicion
     ? ClienteActualizacionSchema.safeParse(actualizacionDeDatos(d, 1))
     : ClienteRegistroSchema.safeParse(registroDeDatos(d, 1));
@@ -83,6 +86,17 @@ export function validarCliente(d: DatosCliente, { edicion = false }: { edicion?:
 
   const errorCampos = validarCamposAdicionales(d.camposAdicionales ?? []);
   if (errorCampos) e.camposAdicionales = errorCampos;
+
+  for (const clave of CLAVES_CONTACTOS_ADICIONALES) {
+    const esquema = clave === 'telefonosAdicionales' ? TelefonoSchema : ClienteRegistroSchema.shape.contactoCorreo;
+    d[clave]?.forEach((entrada, i) => {
+      const valor = entrada.trim();
+      if (!valor) return;
+      const validacion = esquema.safeParse(valor);
+      const incidencia = validacion.error?.issues[0];
+      if (incidencia) e[`${clave}.${i}`] = mensajeDe(incidencia);
+    });
+  }
 
   if (!edicion && !e.ruc && d.ruc === RUC_VARIOS) {
     e.ruc = 'Ese código es de personas naturales: regístrelas como sede del cliente VARIOS.';

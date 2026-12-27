@@ -95,6 +95,45 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
     expect(await within(cebo).findByRole('alert')).toHaveTextContent('Ninguna etiqueta puede quedar vacía');
     expect(llamadasA(fetchMock, 'PUT')).toHaveLength(0);
   });
+
+  it('agrega, renombra y desactiva una opción personalizada sin cambiar las etiquetas fijas', async () => {
+    const estado = crearEstadoApi();
+    montar(estado, <EtiquetasCatalogoSeccion />);
+    const formulario = await screen.findByRole('form', { name: 'Agregar opción a Tipos de equipo' });
+    const tipos = within(tarjeta('Tipos de equipo'));
+    fireEvent.change(within(formulario).getByLabelText('Código'), { target: { value: ' dron_1 ' } });
+    fireEvent.change(within(formulario).getByLabelText('Etiqueta'), { target: { value: ' Dron ' } });
+    fireEvent.click(within(formulario).getByRole('button', { name: 'Agregar opción' }));
+    const etiqueta = await tipos.findByLabelText('Etiqueta de DRON_1');
+    expect(llamadasA(fetchMock, 'POST', '/catalogos-personalizados/tipos-equipo')[0].cuerpo).toEqual({ codigo: 'DRON_1', etiqueta: 'Dron' });
+
+    fireEvent.change(etiqueta, { target: { value: 'Dron aspersor' } });
+    fireEvent.click(tipos.getByRole('button', { name: 'Guardar etiqueta de DRON_1' }));
+    await vi.waitFor(() => {
+      expect(estado.catalogosPersonalizados['tipos-equipo']?.[0].etiqueta).toBe('Dron aspersor');
+      expect(tipos.getByRole('button', { name: 'Desactivar DRON_1' })).toBeEnabled();
+    });
+    fireEvent.click(tipos.getByRole('button', { name: 'Desactivar DRON_1' }));
+    expect(await tipos.findByText('DRON_1 (inactiva)')).toBeInTheDocument();
+    expect(estado.catalogosPersonalizados['tipos-equipo']).toEqual([{ codigo: 'DRON_1', etiqueta: 'Dron aspersor', activo: false }]);
+    expect(tipos.queryByRole('button', { name: 'Desactivar NEBULIZACION' })).not.toBeInTheDocument();
+    expect(llamadasA(fetchMock, 'PUT', '/etiquetas-catalogo/tipos-equipo')).toHaveLength(0);
+  });
+
+  it('rechaza duplicados de códigos fijos y de opciones personalizadas inactivas', async () => {
+    const estado = crearEstadoApi({ catalogosPersonalizados: {
+      'tipos-cebo': [{ codigo: 'GRANULADO', etiqueta: 'Granulado', activo: false }],
+    } });
+    montar(estado, <EtiquetasCatalogoSeccion />);
+    const formulario = await screen.findByRole('form', { name: 'Agregar opción a Tipos de cebo' });
+    fireEvent.change(within(formulario).getByLabelText('Etiqueta'), { target: { value: 'Nueva etiqueta' } });
+    for (const codigo of [' pellets ', ' granulado ']) {
+      fireEvent.change(within(formulario).getByLabelText('Código'), { target: { value: codigo } });
+      fireEvent.click(within(formulario).getByRole('button', { name: 'Agregar opción' }));
+      expect(within(tarjeta('Tipos de cebo')).getByRole('alert')).toHaveTextContent('Ya existe una opción con ese código');
+    }
+    expect(llamadasA(fetchMock, 'POST', '/catalogos-personalizados/tipos-cebo')).toHaveLength(0);
+  });
 });
 
 describe('CamposFormularioSeccion (§4.5)', () => {

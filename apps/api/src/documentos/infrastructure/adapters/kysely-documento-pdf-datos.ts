@@ -682,7 +682,9 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       fotosRegistradas: fotos.registradas,
       anexos: {
         ...anexos,
-        resolucionSanitariaKey: texto((config?.parametros?.empresa as Record<string, unknown> | undefined)?.resolucionSanitariaKey),
+        resolucionSanitariaKey: seleccion.incluirLicenciaSanitaria
+          ? texto((config?.parametros?.empresa as Record<string, unknown> | undefined)?.resolucionSanitariaKey)
+          : null,
       },
       reporteRoedores,
       imagenesPlanos,

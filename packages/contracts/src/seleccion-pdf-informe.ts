@@ -39,6 +39,8 @@ export const AnexosIncluidosInsumoSchema = z.object({
 export const SeleccionPdfInformeSchema = z.object({
   /** Versión leída: si otra persona guardó antes, responde 409. */
   version: z.number().int().min(0),
+  /** Si se omite, conserva la selección guardada. Se incluye por defecto. */
+  incluirLicenciaSanitaria: z.boolean().optional(),
   /** Solo los insumos que cambian; los demás conservan lo guardado. */
   anexos: z
     .array(AnexosIncluidosInsumoSchema)
@@ -55,6 +57,7 @@ export const EdicionSeleccionPdfInformeSchema = z.object({
   version: z.number().int().min(0),
   editable: z.boolean(),
   motivoNoEditable: z.string().nullable(),
+  incluirLicenciaSanitaria: z.boolean().default(true),
   /** Insumos consumidos (con las correcciones del contenido), en el orden del PDF. */
   anexos: z.array(z.object({
     /** `null`: insumo de un registro antiguo sin id; siempre lleva todos sus anexos. */

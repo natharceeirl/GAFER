@@ -136,11 +136,34 @@ export function insumosDeLaVisita(
   return [...grupos.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, grupo]) => grupo);
 }
 
-/**
- * Porcentaje de consumo por zona (§10.2 torta). La zona es el plano del mapa murino, igual que "Estaciones por área"
- * del panel (GAF-106): por cada plano registrado en la visita, sus estaciones y las que tuvieron consumo (ícono rojo).
- */
+const MAX_ESTACIONES_INDIVIDUALES = 6;
+
+/** Porcentaje de consumo de la visita (§10.2 torta), por plano o por estación si se dibuja un solo plano. */
 export function actividadPorZona(planos: readonly PlanoReporteRoedores[]): EstadisticasReporteRoedores['porZona'] {
+  if (planos.length === 1) {
+    const estacionesConConsumo = planos[0].estaciones
+      .filter((e) => e.estacion.colorIcono === 'ROJO')
+      .map(({ estacion, historial }) => ({
+        numero: estacion.numero,
+        // Las inspecciones que registran actividad sin cuantificarla conservan una porción mínima.
+        consumo: historial.at(-1)?.porcentajeConsumo || 1,
+      }))
+      .sort((a, b) => b.consumo - a.consumo || a.numero - b.numero);
+    const porEstacion = estacionesConConsumo.slice(0, MAX_ESTACIONES_INDIVIDUALES).map(({ numero, consumo }) => ({
+      zona: `Estación #${numero}`,
+      estaciones: 1,
+      conConsumo: consumo,
+    }));
+    const otras = estacionesConConsumo.slice(MAX_ESTACIONES_INDIVIDUALES);
+    if (otras.length > 0) {
+      porEstacion.push({
+        zona: 'Otras estaciones',
+        estaciones: otras.length,
+        conConsumo: otras.reduce((total, { consumo }) => total + consumo, 0),
+      });
+    }
+    return porEstacion;
+  }
   return planos.map((p) => ({
     zona: p.nombre,
     estaciones: p.estaciones.length,

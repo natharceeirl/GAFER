@@ -67,6 +67,7 @@ export class LeerSeleccionPdfUseCase {
       version,
       editable: motivo === null,
       motivoNoEditable: motivo,
+      incluirLicenciaSanitaria: seleccion.incluirLicenciaSanitaria,
       anexos: anexos.map((item) => ({
         insumoId: item.insumoId,
         producto: item.anexo.producto,

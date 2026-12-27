@@ -23,6 +23,10 @@ interface Props {
 
 const ANTICIPACIONES = [15, 30, 45, 60, 90];
 const SIN_ERRORES: Errores<keyof DatosCliente> = {};
+const CONTACTOS_ADICIONALES = [
+  { clave: 'telefonosAdicionales', etiqueta: 'Teléfono adicional', tipo: 'tel', maxLength: LARGO_MAXIMO_TELEFONO },
+  { clave: 'correosAdicionales', etiqueta: 'Correo adicional', tipo: 'email', maxLength: undefined },
+] as const;
 
 const INICIAL: DatosCliente = {
   razonSocial: '',
@@ -245,6 +249,39 @@ export function NuevoClientePage({
             placeholder="Ej.: contacto@empresa.pe"
           />
         </Campo>
+        {CONTACTOS_ADICIONALES.map(({ clave, etiqueta, tipo, maxLength }) => {
+          const valores = datos[clave] ?? [];
+          return (
+            <div key={clave} className="ff-campo">
+              {valores.map((valor, i) => {
+                const id = `cli-${clave}-${i}`;
+                const label = `${etiqueta} ${i + 1}`;
+                const error = (visibles as Record<string, string | undefined>)[`${clave}.${i}`];
+                return (
+                  <Campo key={id} id={id} label={label} error={error}>
+                    <input
+                      {...ariaError(id, error)}
+                      type={tipo}
+                      maxLength={maxLength}
+                      value={valor}
+                      onChange={(e) => set(clave, valores.map((actual, j) => (j === i ? e.target.value : actual)))}
+                    />
+                    <div>
+                      <button type="button" className="alta-enlace" aria-label={`Quitar ${label.toLowerCase()}`} onClick={() => set(clave, valores.filter((_, j) => j !== i))}>
+                        Quitar
+                      </button>
+                    </div>
+                  </Campo>
+                );
+              })}
+              <div>
+                <button type="button" className="alta-enlace" onClick={() => set(clave, [...valores, ''])}>
+                  Agregar {etiqueta.toLowerCase()}
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </Bloque>
 
       <Bloque titulo="Campos adicionales (opcional)" error={visibles.camposAdicionales}>

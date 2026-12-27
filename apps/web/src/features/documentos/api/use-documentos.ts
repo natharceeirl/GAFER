@@ -79,6 +79,7 @@ export function useEdicionContenido(id: string, habilitada = true) {
 export function useCorregirContenido(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    gcTime: 0,
     mutationFn: (correccion: CorreccionContenidoInforme) => corregirContenido(id, correccion),
     onSuccess: (edicion) => {
       queryClient.setQueryData(documentosKeys.edicion(id), edicion);

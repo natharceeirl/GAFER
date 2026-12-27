@@ -133,6 +133,32 @@ describe('actividad por zona y estado actual (§10.2 torta y barras)', () => {
     ]);
   });
 
+  it('en un solo plano conserva las seis estaciones de mayor consumo y suma el resto', () => {
+    const porcentajes: InspeccionRegistrada['porcentajeConsumo'][] = [25, 100, 50, undefined, 75, 25, 100, 50];
+    const [plano] = datos.planos;
+    const base = plano.estaciones[0];
+    const estaciones = porcentajes.map((porcentaje, i) => ({
+      ...base,
+      estacion: { ...base.estacion, numero: i + 1 },
+      historial: [insp(true, { porcentajeConsumo: 100 }), insp(true, { porcentajeConsumo: porcentaje })],
+    }));
+    expect(actividadPorZona([{ ...plano, estaciones }])).toEqual([
+      { zona: 'Estación #2', estaciones: 1, conConsumo: 100 },
+      { zona: 'Estación #7', estaciones: 1, conConsumo: 100 },
+      { zona: 'Estación #5', estaciones: 1, conConsumo: 75 },
+      { zona: 'Estación #3', estaciones: 1, conConsumo: 50 },
+      { zona: 'Estación #8', estaciones: 1, conConsumo: 50 },
+      { zona: 'Estación #1', estaciones: 1, conConsumo: 25 },
+      { zona: 'Otras estaciones', estaciones: 2, conConsumo: 26 },
+    ]);
+  });
+
+  it('en un solo plano sin consumo no genera porciones', () => {
+    const [plano] = datos.planos;
+    const estaciones = plano.estaciones.filter((e) => e.estacion.colorIcono !== 'ROJO');
+    expect(actividadPorZona([{ ...plano, estaciones }])).toEqual([]);
+  });
+
   it('cuenta todas las estaciones por estado en la visita, por color del ícono y por color del aura', () => {
     expect(estadoActualDeEstaciones(datos.planos)).toEqual({
       porEstado: { SIN_ACTIVIDAD: 1, CON_ACTIVIDAD: 3, SIN_INSPECCION: 0, CAMBIO_CEBO: 0 },
@@ -177,7 +203,10 @@ describe('reporteRoedores con las estadísticas para el cliente (§6.2 / §10.2)
   it('calcula las estadísticas con lo registrado en campo, sin el cumplimiento (lo agrega quien conoce el contrato)', () => {
     expect(datos.estadisticas).toMatchObject({
       visitaAcumulada: 5,
-      porZona: [{ zona: 'Planta baja', estaciones: 3, conConsumo: 2 }],
+      porZona: [
+        { zona: 'Estación #3', estaciones: 1, conConsumo: 50 },
+        { zona: 'Estación #1', estaciones: 1, conConsumo: 25 },
+      ],
       cumplimiento: null,
     });
     expect(datos.estadisticas?.evolucion.map((v) => v.conConsumo)).toEqual([0, 1, 1, 0, 2]);

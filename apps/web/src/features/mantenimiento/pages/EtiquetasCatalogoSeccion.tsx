@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
-import type { CatalogoEtiquetas } from '@gafer/contracts';
+import { useEffect, useState, type FormEvent } from 'react';
+import type { CatalogoEtiquetas, CatalogoEtiquetasId } from '@gafer/contracts';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
-import { useActualizarEtiquetasCatalogo, useEtiquetasCatalogo } from '../api/use-formulario-configurable';
+import { useActualizarEtiquetasCatalogo, useCatalogosPersonalizados, useEtiquetasCatalogo, useGuardarOpcionPersonalizada } from '../api/use-formulario-configurable';
 import { ErrorLectura } from '../components/ErrorLectura';
+import { normalizarCodigoPersonalizado, type OpcionPersonalizada } from '../model/catalogos-etiquetas';
 
-/** Un catálogo de códigos fijos: se edita el texto de cada código, no el código. */
-function TarjetaEtiquetas({ catalogo }: { catalogo: CatalogoEtiquetas }) {
+function TarjetaEtiquetas({ catalogo, personalizadas }: { catalogo: CatalogoEtiquetas; personalizadas?: OpcionPersonalizada[] }) {
   const guardar = useActualizarEtiquetasCatalogo();
   const [opciones, setOpciones] = useState(catalogo.opciones);
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
@@ -58,16 +58,111 @@ function TarjetaEtiquetas({ catalogo }: { catalogo: CatalogoEtiquetas }) {
       <Button type="button" variant="secondary" aria-label={`Guardar ${catalogo.titulo}`} onClick={enviar} disabled={guardar.isPending}>
         Guardar
       </Button>
+      {personalizadas && <OpcionesPersonalizadas catalogo={catalogo} opciones={personalizadas} />}
     </div>
   );
 }
 
-/**
- * §13 — texto de presentaciones de insumo, tipos de equipo y tipos de cebo. Los códigos los usan la base, las reglas
- * del servicio y la app instalada, por eso no se agregan ni se quitan aquí.
- */
+function OpcionPersonalizadaFila({ id, opcion }: { id: CatalogoEtiquetasId; opcion: OpcionPersonalizada }) {
+  const [etiqueta, setEtiqueta] = useState(opcion.etiqueta);
+  const guardar = useGuardarOpcionPersonalizada(id);
+  useEffect(() => setEtiqueta(opcion.etiqueta), [opcion.etiqueta]);
+
+  return (
+    <li>
+      <span>{opcion.codigo}{!opcion.activo && ' (inactiva)'}</span>
+      <input
+        type="text"
+        aria-label={`Etiqueta de ${opcion.codigo}`}
+        value={etiqueta}
+        maxLength={120}
+        onChange={(e) => setEtiqueta(e.target.value)}
+        disabled={guardar.isPending}
+      />
+      <Button
+        type="button"
+        variant="secondary"
+        aria-label={`Guardar etiqueta de ${opcion.codigo}`}
+        disabled={guardar.isPending || !etiqueta.trim() || etiqueta.trim() === opcion.etiqueta}
+        onClick={() => guardar.mutate({ codigo: opcion.codigo, cambios: { etiqueta: etiqueta.trim() } })}
+      >
+        Guardar etiqueta
+      </Button>
+      {opcion.activo && (
+        <Button
+          type="button"
+          variant="secondary"
+          aria-label={`Desactivar ${opcion.codigo}`}
+          disabled={guardar.isPending}
+          onClick={() => guardar.mutate({ codigo: opcion.codigo, cambios: { activo: false } })}
+        >
+          Desactivar
+        </Button>
+      )}
+      {guardar.error && <p className="mant-aviso mant-aviso--error" role="alert">{mensajeDeError(guardar.error)}</p>}
+    </li>
+  );
+}
+
+function OpcionesPersonalizadas({ catalogo, opciones }: { catalogo: CatalogoEtiquetas; opciones: OpcionPersonalizada[] }) {
+  const [codigo, setCodigo] = useState('');
+  const [etiqueta, setEtiqueta] = useState('');
+  const [errorLocal, setErrorLocal] = useState<string | null>(null);
+  const guardar = useGuardarOpcionPersonalizada(catalogo.id);
+
+  function agregar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setErrorLocal(null);
+    const normalizado = normalizarCodigoPersonalizado(codigo);
+    if (!/^[A-Z0-9_]{1,60}$/.test(normalizado)) {
+      setErrorLocal('Use hasta 60 letras sin tilde, números o guiones bajos en el código.');
+      return;
+    }
+    if (!etiqueta.trim()) {
+      setErrorLocal('Ingrese una etiqueta.');
+      return;
+    }
+    if ([...catalogo.opciones, ...opciones].some((opcion) => opcion.codigo === normalizado)) {
+      setErrorLocal('Ya existe una opción con ese código en este catálogo.');
+      return;
+    }
+    guardar.mutate({ codigo: normalizado, etiqueta: etiqueta.trim() }, {
+      onSuccess: () => {
+        setCodigo('');
+        setEtiqueta('');
+      },
+    });
+  }
+
+  const error = errorLocal ?? (guardar.error ? mensajeDeError(guardar.error) : null);
+  return (
+    <div className="mant-catalogo__personalizadas">
+      <h4>Opciones personalizadas</h4>
+      {opciones.length > 0 && (
+        <ul className="mant-catalogo__lista">
+          {opciones.map((opcion) => <OpcionPersonalizadaFila key={opcion.codigo} id={catalogo.id} opcion={opcion} />)}
+        </ul>
+      )}
+      <form className="mant-catalogo__agregar" aria-label={`Agregar opción a ${catalogo.titulo}`} onSubmit={agregar}>
+        <label>
+          Código
+          <input type="text" maxLength={60} required value={codigo} onChange={(e) => setCodigo(e.target.value)} disabled={guardar.isPending} />
+        </label>
+        <label>
+          Etiqueta
+          <input type="text" maxLength={120} required value={etiqueta} onChange={(e) => setEtiqueta(e.target.value)} disabled={guardar.isPending} />
+        </label>
+        <Button type="submit" variant="secondary" disabled={guardar.isPending}>Agregar opción</Button>
+      </form>
+      {error && <p className="mant-aviso mant-aviso--error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+/** §13 — etiquetas de códigos fijos y opciones personalizadas de cada catálogo. */
 export function EtiquetasCatalogoSeccion() {
   const etiquetas = useEtiquetasCatalogo();
+  const personalizadas = useCatalogosPersonalizados();
   if (etiquetas.isPending) return <EstadoCargando mensaje="Cargando etiquetas…" />;
   if (etiquetas.isError) return <ErrorLectura error={etiquetas.error} recurso="las etiquetas" onReintentar={() => void etiquetas.refetch()} />;
   return (
@@ -75,9 +170,14 @@ export function EtiquetasCatalogoSeccion() {
       <p className="mant-barra__texto">
         Cambie el texto que se muestra en la web, la app y los documentos nuevos. Las etiquetas nuevas no cambian los documentos ya cerrados.
       </p>
+      <p className="mant-barra__texto">Los formularios admiten por ahora solo los códigos predefinidos.</p>
+      {personalizadas.isPending && <EstadoCargando mensaje="Cargando opciones personalizadas…" />}
+      {personalizadas.isError && (
+        <ErrorLectura error={personalizadas.error} recurso="las opciones personalizadas" onReintentar={() => void personalizadas.refetch()} />
+      )}
       <div className="mant-catalogos-grid">
         {etiquetas.data.map((c) => (
-          <TarjetaEtiquetas key={c.id} catalogo={c} />
+          <TarjetaEtiquetas key={c.id} catalogo={c} personalizadas={personalizadas.data && (personalizadas.data[c.id] ?? [])} />
         ))}
       </div>
     </div>

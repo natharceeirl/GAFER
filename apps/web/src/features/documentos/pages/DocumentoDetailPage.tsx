@@ -172,7 +172,7 @@ export function DocumentoDetailPage({
   const conVistaPrevia = gestionaPdf && admiteVistaPrevia(doc.tipo, doc.estado);
   const contenido = mostrarContenido ? (
     <>
-      <ContenidoInformeSeccion key={id} id={id} hoy={hoy} momento={momento} />
+      <ContenidoInformeSeccion key={id} id={id} hoy={hoy} momento={momento} requiereClaveSupervisor={rol === 'SUPERVISOR'} />
       {esInforme ? <SeleccionPdfSeccion key={`seleccion-${id}`} id={id} momento={momento} /> : null}
     </>
   ) : null;

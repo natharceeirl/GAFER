@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { LARGO_MAXIMO_TELEFONO } from '@gafer/contracts';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { NuevoClientePage } from './NuevoClientePage';
+import { actualizacionDeDatos, datosDeFila, filaDeApi, registroDeDatos } from '../model/cliente-mapper';
 import type { DatosCliente } from '../model/validaciones';
 
 const GIROS = ['Alimentos', 'Energía', 'Salud'];
@@ -51,6 +52,43 @@ describe('NuevoClientePage — alta', () => {
     expect(onRegistrar).toHaveBeenCalledTimes(1);
     expect(onRegistrar.mock.calls[0][0]).toMatchObject({ ruc: '20611122233', codigoCorto: 'MUESTRA', giro: 'Alimentos', estado: 'ACTIVO' });
     expect(onRegistrar.mock.calls[0][1]).toBe(60);
+    expect(registroDeDatos(onRegistrar.mock.calls[0][0], 60).camposExtra).toEqual({ anticipacionAlertaDias: 60 });
+  });
+
+  it('valida cada contacto adicional y guarda solo los teléfonos y correos que quedan con valor', () => {
+    const guardar = vi.fn();
+    render(<NuevoClientePage giros={GIROS} onRegistrar={(datos, dias) => guardar(registroDeDatos(datos, dias))} />);
+    completarAlta();
+    for (const [etiqueta, valores] of [
+      ['Teléfono adicional', ['12', ' 987 654 321 ', '954 227 118', '   ']],
+      ['Correo adicional', ['contacto@', 'servicio@muestra.pe', 'ventas@muestra.pe', '']],
+    ] as const) {
+      valores.forEach((valor, i) => {
+        enviar(`Agregar ${etiqueta.toLowerCase()}`);
+        escribir(`${etiqueta} ${i + 1}`, valor);
+      });
+    }
+
+    enviar('Registrar cliente');
+    expect(guardar).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Hay 2 campos por corregir.');
+    expect(screen.getByLabelText('Teléfono adicional 1')).toHaveAccessibleDescription(/teléfono de 9 dígitos/);
+    expect(screen.getByLabelText('Correo adicional 1')).toHaveAccessibleDescription(/Ingrese un correo válido/);
+
+    enviar('Quitar teléfono adicional 1');
+    enviar('Quitar correo adicional 1');
+    enviar('Registrar cliente');
+
+    expect(guardar).toHaveBeenCalledTimes(1);
+    expect(guardar).toHaveBeenCalledWith(expect.objectContaining({
+      contactoTelefono: '959 123 456',
+      contactoCorreo: 'cpinto@muestra.pe',
+      camposExtra: {
+        anticipacionAlertaDias: 30,
+        telefonosAdicionales: ['987 654 321', '954 227 118'],
+        correosAdicionales: ['servicio@muestra.pe', 'ventas@muestra.pe'],
+      },
+    }));
   });
 
   it('valida con los esquemas compartidos y no envía si hay errores', () => {
@@ -163,6 +201,42 @@ describe('NuevoClientePage — edición de la ficha', () => {
     enviar('Guardar ficha');
 
     expect(onRegistrar.mock.calls[0][0]).toMatchObject({ razonSocial: 'Kappa Energía S.A.C.', ruc: '20512345678', estado: 'INACTIVO' });
+  });
+
+  it('carga los contactos guardados y permite quitarlos todos conservando los otros campos', () => {
+    const registrar = vi.fn();
+    const fila = filaDeApi({
+      ...registroDeDatos(existente, 45),
+      id: '3f0c6d5e-0d1a-4f43-9d0e-2f3a8f6f9a11',
+      estado: 'ACTIVO',
+      camposExtra: {
+        anticipacionAlertaDias: 45,
+        sector: 'Privado',
+        mapa: { planta: 1 },
+        telefonosAdicionales: ['987 654 321', '954 227 118'],
+        correosAdicionales: ['servicio@kappa.pe'],
+      },
+    });
+    render(<NuevoClientePage giros={GIROS} inicial={datosDeFila(fila)} anticipacionInicial={45} onRegistrar={registrar} />);
+    expect(screen.getByLabelText('Teléfono adicional 1')).toHaveValue('987 654 321');
+    expect(screen.getByLabelText('Teléfono adicional 2')).toHaveValue('954 227 118');
+    expect(screen.getByLabelText('Correo adicional 1')).toHaveValue('servicio@kappa.pe');
+    expect(screen.queryByLabelText('Nombre del campo 2')).not.toBeInTheDocument();
+
+    enviar('Quitar teléfono adicional 2');
+    enviar('Quitar teléfono adicional 1');
+    enviar('Quitar correo adicional 1');
+    enviar('Guardar ficha');
+
+    expect(registrar).toHaveBeenCalledTimes(1);
+    const [datos, dias] = registrar.mock.calls[0];
+    expect(actualizacionDeDatos(datos, dias).camposExtra).toEqual({
+      anticipacionAlertaDias: 45,
+      sector: 'Privado',
+      mapa: { planta: 1 },
+      telefonosAdicionales: [],
+      correosAdicionales: [],
+    });
   });
 
   it('conserva un giro que ya no está en el catálogo para no perderlo al guardar', () => {

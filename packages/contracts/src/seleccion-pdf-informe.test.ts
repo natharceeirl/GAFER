@@ -32,6 +32,12 @@ describe('Selección de anexos y fotografías del PDF del informe (Spec §4, §6
     expect(SeleccionPdfInformeSchema.parse({ version: 0, fotosSeleccionadas: null }).fotosSeleccionadas).toBeNull();
   });
 
+  it('acepta excluir la licencia sanitaria y distingue la omisión en una solicitud parcial', () => {
+    expect(SeleccionPdfInformeSchema.parse({ version: 0 })).toEqual({ version: 0 });
+    expect(SeleccionPdfInformeSchema.parse({ version: 0, incluirLicenciaSanitaria: false }).incluirLicenciaSanitaria).toBe(false);
+    expect(SeleccionPdfInformeSchema.safeParse({ version: 0, incluirLicenciaSanitaria: 'false' }).success).toBe(false);
+  });
+
   it('rechaza tipos de anexo desconocidos, repetidos o un insumo dos veces', () => {
     const anexos = (a: unknown) => SeleccionPdfInformeSchema.safeParse({ version: 0, anexos: a }).success;
     expect(anexos([{ insumoId: INSUMO, incluidos: [] }])).toBe(true);
@@ -55,7 +61,8 @@ describe('Selección de anexos y fotografías del PDF del informe (Spec §4, §6
       },
       cambios: [],
     };
-    expect(EdicionSeleccionPdfInformeSchema.parse(edicion)).toEqual(edicion);
+    expect(EdicionSeleccionPdfInformeSchema.parse(edicion)).toEqual({ ...edicion, incluirLicenciaSanitaria: true });
+    expect(EdicionSeleccionPdfInformeSchema.parse({ ...edicion, incluirLicenciaSanitaria: false }).incluirLicenciaSanitaria).toBe(false);
     expect(EdicionSeleccionPdfInformeSchema.safeParse({ ...edicion, anexos: [{ ...edicion.anexos[0], insumoId: null }] }).success).toBe(true);
   });
 });

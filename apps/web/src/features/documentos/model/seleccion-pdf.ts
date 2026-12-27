@@ -8,6 +8,7 @@ import {
 
 /** Lo que se edita: anexos por insumo, fotografías en el orden del PDF y si se volvió al orden de captura. */
 export interface FormularioSeleccion {
+  incluirLicenciaSanitaria: boolean;
   anexos: Record<string, TipoAnexoInsumo[]>;
   fotos: string[];
   restablecida: boolean;
@@ -15,6 +16,7 @@ export interface FormularioSeleccion {
 
 export function formularioSeleccion(e: EdicionSeleccionPdfInforme): FormularioSeleccion {
   return {
+    incluirLicenciaSanitaria: e.incluirLicenciaSanitaria,
     anexos: Object.fromEntries(e.anexos.flatMap((a) => (a.insumoId ? [[a.insumoId, [...a.incluidos]]] : []))),
     fotos: [...e.fotos.fotosSeleccionadas],
     restablecida: false,
@@ -54,6 +56,7 @@ export function solicitudDelFormulario(f: FormularioSeleccion, e: EdicionSelecci
     return iguales(incluidos, enOrden(a.incluidos)) ? [] : [{ insumoId: a.insumoId, incluidos }];
   });
   const solicitud: SeleccionPdfInforme = { version: e.version };
+  if (f.incluirLicenciaSanitaria !== e.incluirLicenciaSanitaria) solicitud.incluirLicenciaSanitaria = f.incluirLicenciaSanitaria;
   if (anexos.length) solicitud.anexos = anexos;
   if (f.restablecida) {
     if (e.fotos.personalizada) solicitud.fotosSeleccionadas = null;
@@ -64,12 +67,14 @@ export function solicitudDelFormulario(f: FormularioSeleccion, e: EdicionSelecci
 }
 
 export const ETIQUETAS_CAMBIO_SELECCION: Record<string, string> = {
+  incluirLicenciaSanitaria: 'Licencia sanitaria de GAFER',
   anexos: 'Anexos del PDF',
   fotosSeleccionadas: 'Fotografías del PDF',
 };
 
 /** Valor anterior o nuevo de un cambio de la auditoría, en palabras. */
 export function textoValorSeleccion(campo: string, valor: unknown): string {
+  if (campo === 'incluirLicenciaSanitaria' && typeof valor === 'boolean') return valor ? 'Incluida' : 'Excluida';
   if (campo === 'anexos' && valor && typeof valor === 'object' && !Array.isArray(valor)) {
     const { producto, incluidos } = valor as { producto?: string; incluidos?: TipoAnexoInsumo[] };
     const lista = (incluidos ?? []).map((t) => NOMBRES_ANEXO_INSUMO[t] ?? t);

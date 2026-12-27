@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { camposAdicionalesDe } from '../model/campos-adicionales';
+import { camposAdicionalesDe, contactosAdicionalesDe } from '../model/campos-adicionales';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { FoldPanel } from '../../../shared/ui/molecules/FoldPanel';
 import { Button } from '../../../shared/ui/atoms/Button';
@@ -156,6 +156,7 @@ export function ClienteExpedientePage({
   const sinCorrelativo = documentos.cargando ? 'Cargando…' : documentos.error ? 'No disponible' : 'Sin emitir';
   const alerta = cliente.estado === 'ACTIVO' ? alertaVencimiento(cliente.proximoVencimiento, hoy, cliente.anticipacionAlertaDias) : null;
   const { contacto } = cliente;
+  const { telefonosAdicionales = [], correosAdicionales = [] } = contactosAdicionalesDe(cliente.camposExtra);
   const [verApp, setVerApp] = useState(false);
   const [confirmando, setConfirmando] = useState<Confirmacion | null>(null);
   /** Con el diálogo abierto, sus errores se muestran dentro de él. */
@@ -253,13 +254,21 @@ export function ClienteExpedientePage({
                   <>
                     <strong>{contacto.nombre}</strong>
                     {contacto.cargo ? ` · ${contacto.cargo}` : ''}
-                    <span className="expediente-ficha__contacto">
-                      {contacto.telefono ? <a href={`tel:${contacto.telefono.replace(/\s/g, '')}`}>{contacto.telefono}</a> : null}
-                      {contacto.correo ? <a href={`mailto:${contacto.correo}`}>{contacto.correo}</a> : null}
-                    </span>
                   </>
                 ) : (
                   '—'
+                )}
+                {(contacto.nombre || telefonosAdicionales.length > 0 || correosAdicionales.length > 0) && (
+                  <span className="expediente-ficha__contacto">
+                    {contacto.telefono ? <a href={`tel:${contacto.telefono.replace(/\s/g, '')}`}>{contacto.telefono}</a> : null}
+                    {contacto.correo ? <a href={`mailto:${contacto.correo}`}>{contacto.correo}</a> : null}
+                    {telefonosAdicionales.map((telefono, i) => (
+                      <a key={`telefono-${i}`} href={`tel:${telefono.replace(/\s/g, '')}`}>{telefono}</a>
+                    ))}
+                    {correosAdicionales.map((correo, i) => (
+                      <a key={`correo-${i}`} href={`mailto:${correo}`}>{correo}</a>
+                    ))}
+                  </span>
                 )}
               </dd>
             </div>
