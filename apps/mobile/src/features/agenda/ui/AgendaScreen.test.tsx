@@ -85,17 +85,17 @@ describe('AgendaScreen (F1, F3, F6)', () => {
   it('abre el perfil del técnico de la sesión desde la cabecera y permite cerrarlo', async () => {
     await new PreferenciasTecnicoRepository().guardar(TECNICO_UUID, { cargo: 'Técnico de campo' });
     testRuntime.render(AgendaScreen);
-    expect(testRuntime.queryByTestId('perfil-input-cargo')).toBeNull();
+    expect(testRuntime.queryByTestId('perfil-nombre')).toBeNull();
     expect(testRuntime.getByTestId('boton-logout')).toBeDefined();
 
     (testRuntime.getByTestId('btn-perfil-tecnico').props.onPress as () => void)();
-    await vi.waitFor(() => expect(testRuntime.getByTestId('perfil-input-cargo').props.value).toBe('Técnico de campo'));
+    await vi.waitFor(() => expect(testRuntime.queryByTestId('perfil-nombre')).not.toBeNull());
 
     expect(testRuntime.getTextContent()).toContain('Mi perfil y firma habitual');
 
     const [cerrar] = testRuntime.findAll((nodo) => nodo.props.accessibilityLabel === 'Cerrar perfil');
     (cerrar.props.onPress as () => void)();
-    expect(testRuntime.queryByTestId('perfil-input-cargo')).toBeNull();
+    expect(testRuntime.queryByTestId('perfil-nombre')).toBeNull();
   });
 
   it('muestra en la visita cómo quedó su sincronización y el estado del mapa, y avisa mientras envía (GAF-111)', async () => {

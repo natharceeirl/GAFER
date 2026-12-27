@@ -422,6 +422,37 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(testRuntime.getByTestId(inputLote).props.value).toBe('LOTE-MANUAL');
   });
 
+  it('normaliza equivalencias de dosis y ofrece un chip de un toque para usar la referencia', async () => {
+    const insumoId = '22222222-2222-4000-8000-000000000002';
+    await prepararBorrador({
+      servicioTipo: 'DSS',
+      configServicio: {
+        tipoServicio: 'DSS',
+        requiereCertificado: false,
+        insumosAutorizados: [{
+          insumoId,
+          nombreComercial: 'Cipermax 25 EC',
+          dosisReferencial: '10 ml por litro de agua',
+        }],
+      },
+    });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), onAbrirPlanillaDrt: vi.fn() });
+    irAPasoCampo(testRuntime, 'insumos');
+    tocarCampo(`insumo-toggle-aplicado-${insumoId}`);
+
+    const inputDosis = `input-dosis-real-${insumoId}`;
+    const chipRef = `dosis-ref-chip-${insumoId}`;
+    tocarCampo(chipRef);
+    expect(testRuntime.getByTestId(inputDosis).props.value).toBe('10 ml por litro de agua');
+    expect(testRuntime.getTextContent()).not.toContain('La dosis ingresada es distinta de la de referencia.');
+
+    (testRuntime.getByTestId(inputDosis).props.onChangeText as (v: string) => void)('10 ml/L');
+    expect(testRuntime.getTextContent()).not.toContain('La dosis ingresada es distinta de la de referencia.');
+
+    (testRuntime.getByTestId(inputDosis).props.onChangeText as (v: string) => void)('20 ml/L');
+    expect(testRuntime.getTextContent()).toContain('La dosis ingresada es distinta de la de referencia.');
+  });
+
   it('un servicio sin equipos autorizados avisa que se lo diga al supervisor y no ofrece equipos de ejemplo', async () => {
     await prepararBorrador({
       servicioTipo: 'DESINSECTACION Y DESRATIZACION',

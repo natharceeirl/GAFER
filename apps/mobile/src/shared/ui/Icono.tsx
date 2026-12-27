@@ -31,6 +31,7 @@ import {
   Triangle,
   TriangleAlert,
   Undo2,
+  User,
   X,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -74,6 +75,7 @@ export const ICONOS = {
   mapa: MapaIcono,
   deshacer: Undo2,
   rehacer: Redo2,
+  usuario: User,
 } as const satisfies Record<string, LucideIcon>;
 
 export type NombreIcono = keyof typeof ICONOS;

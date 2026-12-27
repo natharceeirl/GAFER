@@ -315,8 +315,16 @@ function normalizarDosis(dosis: string | undefined): string {
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .replace(/(\d|^),(?=\d)/g, '$1.')
-    .replace(/(\d) (?=[a-zµμ%°])/g, '$1')
-    .replace(/\s*\/\s*/g, '/');
+    .replace(/\bpor\s+litro\s+de\s+agua\b/g, '/l')
+    .replace(/\bpor\s+litro\b/g, '/l')
+    .replace(/\bpor\s+l\b/g, '/l')
+    .replace(/\s*\/\s*l\b/g, '/l')
+    .replace(/\s*\/\s*/g, '/')
+    .replace(/\s+ml\b/g, 'ml')
+    .replace(/\s+(?:gr?|gramos?)\b/g, 'g')
+    .replace(/\s+kg\b/g, 'kg')
+    .replace(/\s+l\b/g, 'l')
+    .replace(/(\d) (?=[a-zµμ%°])/g, '$1');
 }
 
 function construirFormularioBase(
@@ -2085,6 +2093,18 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
                       <View style={styles.campoLleno}>
                         <Text style={styles.labelInput}>Dosis real aplicada</Text>
+                        {ins.dosisReferencial ? (
+                          <View style={styles.filaAtajos}>
+                            <AtajoCampo
+                              testID={`dosis-ref-chip-${ins.insumoId}`}
+                              titulo={`Usar referencia: ${ins.dosisReferencial}`}
+                              accessibilityLabel={`Usar dosis de referencia ${ins.dosisReferencial} para ${ins.nombreComercial || 'el insumo'}`}
+                              seleccionado={Boolean(dosisReal && dosisReal === dosisReferencia)}
+                              deshabilitado={estaBloqueada}
+                              onPress={() => cambiarInsumo(ins.insumoId, { dosisReal: ins.dosisReferencial })}
+                            />
+                          </View>
+                        ) : null}
                         <TextInput
                           testID={`input-dosis-real-${ins.insumoId}`}
                           style={styles.inputTexto}

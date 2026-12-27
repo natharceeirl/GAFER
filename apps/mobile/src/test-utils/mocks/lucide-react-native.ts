@@ -41,4 +41,5 @@ export const Triangle = crear('Triangle');
 export const TriangleAlert = crear('TriangleAlert');
 export const Undo2 = crear('Undo2');
 export const Redo2 = crear('Redo2');
+export const User = crear('User');
 export const X = crear('X');

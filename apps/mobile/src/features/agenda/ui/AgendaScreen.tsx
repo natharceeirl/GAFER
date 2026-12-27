@@ -855,6 +855,7 @@ export const AgendaScreen: React.FC = () => {
             accessibilityRole="button"
             accessibilityLabel="Mi perfil y firma"
           >
+            <Icono nombre="usuario" color={TOKENS.marcaInk} />
             <Text style={styles.textoBotonCabecera}>Perfil</Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1321,6 +1322,9 @@ export const AgendaScreen: React.FC = () => {
         visible={modalPerfilVisible}
         tecnicoId={tecnicoId}
         nombreCompleto={nombreUsuario}
+        usuarioNombre={usuario?.usuario}
+        dni={usuario?.dni}
+        cargo={usuario?.cargo}
         onCerrar={() => setModalPerfilVisible(false)}
       />
     </SafeAreaView>
