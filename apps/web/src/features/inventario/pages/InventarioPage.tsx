@@ -446,10 +446,11 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
                       onBlur={() => tocar('fecha')}
                     />
                   </Campo>
-                  <Campo id="inv-vencimiento" label="Vencimiento del lote (opcional)" error={errores.fechaVencimiento}>
+                  <Campo id="inv-vencimiento" label="Vencimiento del lote" error={errores.fechaVencimiento} obligatorio>
                     <input
                       {...ariaError('inv-vencimiento', errores.fechaVencimiento)}
                       type="date"
+                      required
                       value={entrada.fechaVencimiento}
                       onChange={(e) => set('fechaVencimiento', e.target.value)}
                       onBlur={() => tocar('fechaVencimiento')}

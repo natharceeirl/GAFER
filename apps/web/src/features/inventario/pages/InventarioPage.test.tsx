@@ -174,6 +174,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     expect(screen.getByRole('combobox', { name: 'Producto' })).toHaveValue('Gel Demo');
     fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'L-9' } });
     fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '500' } });
+    fireEvent.change(screen.getByLabelText('Vencimiento del lote'), { target: { value: '2027-06-30' } });
     fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'Proveedor Demo' } });
     enviarEntrada();
 
@@ -228,20 +229,21 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'l-2600' } });
     fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '6' } });
     fireEvent.change(screen.getByLabelText('Fecha de ingreso'), { target: { value: '2026-12-03' } });
+    fireEvent.change(screen.getByLabelText('Vencimiento del lote'), { target: { value: '2027-06-30' } });
     fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'Distribuidora Demo' } });
     enviarEntrada();
 
     await waitFor(() => expect(dialogo).not.toHaveAttribute('open'));
     expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje: 'Entrada registrada: 6 L de Producto Demo A, lote L-2600.' }));
     const [post] = llamadasApi(fetchMock, 'POST', '/inventario/entradas');
-    expect(cuerpoDe(post)).toEqual({ insumoId: INSUMO_ID, lote: 'L-2600', cantidad: 6, fecha: '2026-12-03', proveedor: 'Distribuidora Demo' });
+    expect(cuerpoDe(post)).toEqual({ insumoId: INSUMO_ID, lote: 'L-2600', cantidad: 6, fecha: '2026-12-03', fechaVencimiento: '2027-06-30', proveedor: 'Distribuidora Demo' });
     await waitFor(async () => expect(within(await filaDe('Producto Demo A')).getByText('10 L')).toBeInTheDocument());
     await waitFor(() => expect(screen.queryByText(/en o por debajo del umbral mínimo/)).not.toBeInTheDocument());
     expect(within(abrirEntrada()).getByRole('combobox', { name: 'Producto' })).toHaveValue('');
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Cerrar' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Movimientos recientes' }));
     const movimientos = within(await screen.findByRole('table', { name: 'Movimientos recientes' }));
-    expect(await movimientos.findByRole('cell', { name: 'L-2600' })).toBeInTheDocument();
+    expect(await movimientos.findByRole('cell', { name: /L-2600/ })).toBeInTheDocument();
   });
 
   it('envía el vencimiento del lote y permite buscar la entrada por esa fecha', async () => {
@@ -254,7 +256,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'L-2700' } });
     fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '6' } });
     fireEvent.change(screen.getByLabelText('Fecha de ingreso'), { target: { value: '2026-12-03' } });
-    fireEvent.change(screen.getByLabelText('Vencimiento del lote (opcional)'), { target: { value: '2027-02-28' } });
+    fireEvent.change(screen.getByLabelText('Vencimiento del lote'), { target: { value: '2027-02-28' } });
     fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'Distribuidora Demo' } });
     enviarEntrada();
 
@@ -290,6 +292,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     elegirProducto('Demo A');
     fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'L-1' } });
     fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('Vencimiento del lote'), { target: { value: '2027-06-30' } });
     fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'Distribuidora Demo' } });
     enviarEntrada();
 
@@ -432,7 +435,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
       elegirProducto('Demo A');
       enviarEntrada();
 
-      expect(screen.getAllByText('Campo obligatorio.')).toHaveLength(2);
+      expect(screen.getAllByText('Campo obligatorio.')).toHaveLength(3);
       expect(screen.getByText('Ingrese una cantidad mayor a 0.')).toBeInTheDocument();
     });
   });

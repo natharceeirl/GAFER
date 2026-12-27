@@ -7,7 +7,7 @@ const entrada: DatosEntrada = {
   lote: ' l-2600 ',
   cantidad: '10.5',
   fecha: '2026-12-03',
-  fechaVencimiento: '',
+  fechaVencimiento: '2028-02-29',
   proveedor: ' Distribuidora Demo ',
 };
 
@@ -23,17 +23,17 @@ describe('validarEntrada', () => {
     expect(validarEntrada(entrada)).toEqual({});
   });
 
-  it('exige producto, lote, cantidad positiva, fecha y proveedor', () => {
+  it('exige producto, lote, cantidad positiva, fecha, vencimiento y proveedor', () => {
     const e = validarEntrada({ insumoId: '', lote: ' ', cantidad: '0', fecha: '', fechaVencimiento: '', proveedor: '' });
-    expect(Object.keys(e).sort()).toEqual(['cantidad', 'fecha', 'insumoId', 'lote', 'proveedor']);
+    expect(Object.keys(e).sort()).toEqual(['cantidad', 'fecha', 'fechaVencimiento', 'insumoId', 'lote', 'proveedor']);
   });
 
   it('admite como máximo 3 decimales', () => {
     expect(validarEntrada({ ...entrada, cantidad: '1.2345' }).cantidad).toBe('Use como máximo 3 decimales.');
   });
 
-  it('acepta un vencimiento en blanco o una fecha válida con espacios alrededor', () => {
-    expect(validarEntrada({ ...entrada, fechaVencimiento: '   ' })).toEqual({});
+  it('exige un vencimiento no vacío y acepta una fecha válida con espacios alrededor', () => {
+    expect(validarEntrada({ ...entrada, fechaVencimiento: '   ' }).fechaVencimiento).toBe('Campo obligatorio.');
     expect(validarEntrada({ ...entrada, fechaVencimiento: ' 2028-02-29 ' })).toEqual({});
   });
 
@@ -44,7 +44,7 @@ describe('validarEntrada', () => {
 
 describe('aEntradaStock', () => {
   it('arma el cuerpo del API: cantidad numérica, lote en mayúsculas y textos sin espacios sobrantes', () => {
-    expect(aEntradaStock(entrada)).toEqual({ insumoId: INSUMO, lote: 'L-2600', cantidad: 10.5, fecha: '2026-12-03', proveedor: 'Distribuidora Demo' });
+    expect(aEntradaStock(entrada)).toEqual({ insumoId: INSUMO, lote: 'L-2600', cantidad: 10.5, fecha: '2026-12-03', fechaVencimiento: '2028-02-29', proveedor: 'Distribuidora Demo' });
   });
 
   it('omite el vencimiento en blanco e incluye la fecha sin espacios si se proporciona', () => {

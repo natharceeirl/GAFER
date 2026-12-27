@@ -29,7 +29,8 @@ export function validarEntrada(d: DatosEntrada): Partial<Record<keyof DatosEntra
   if (!(cantidad > 0)) e.cantidad = 'Ingrese una cantidad mayor a 0.';
   else if (!tieneComoMuchoTresDecimales(cantidad)) e.cantidad = 'Use como máximo 3 decimales.';
   if (d.fecha === '') e.fecha = 'Campo obligatorio.';
-  if (fechaVencimiento !== '' && !FechaSchema.safeParse(fechaVencimiento).success) {
+  if (fechaVencimiento === '') e.fechaVencimiento = 'Campo obligatorio.';
+  else if (!FechaSchema.safeParse(fechaVencimiento).success) {
     e.fechaVencimiento = 'Ingrese una fecha válida.';
   }
   if (d.proveedor.trim() === '') e.proveedor = 'Campo obligatorio.';
