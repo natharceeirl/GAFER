@@ -1,5 +1,5 @@
 import type { CerrarInspeccion, EstadoMapaSync } from '@gafer/contracts';
-import { CODIGO_DEMASIADO_GRANDE, CODIGO_SIN_PERMISO, PermisoDenegadoError, type OutboxQueue } from '../../../shared/db/outbox';
+import { CODIGO_DEMASIADO_GRANDE, CODIGO_RECHAZO_VALIDACION, CODIGO_SIN_PERMISO, PermisoDenegadoError, type OutboxQueue } from '../../../shared/db/outbox';
 import type { FilesystemPort } from '../../../shared/storage/filesystem';
 import { ApiError, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
 import type { ArchivosLocalRepository } from './archivos-local.repository';
@@ -42,6 +42,7 @@ export type EstadoSincronizacionServicio =
    * guardados como FAILED y no se reintentan solos: se reenvían con "Reintentar" cuando el supervisor lo resuelva.
    */
   | 'SIN_PERMISO'
+  | 'DATOS_RECHAZADOS'
   | 'ERROR';
 
 export interface ResultadoSincronizacionServicio {
@@ -67,6 +68,8 @@ export interface DepsSincronizador {
   fs: FilesystemPort;
   apiUrl: string;
   token?: string;
+  usuarioId?: string;
+  sesionVigente?: () => boolean;
   fetchFn?: typeof fetch;
   /**
    * Planos creados en el teléfono. Se suben ANTES de enviar las inspecciones para que el `planoId` de las estaciones
@@ -124,6 +127,9 @@ export async function sincronizarServicio(
   const envio = deps.envios ? await deps.envios.obtener(servicioId) : null;
   const cierrePendiente = envio?.cierre === 'PENDIENTE';
   if (pendientes.length === 0 && !cierrePendiente) return { servicioId, estado: 'SIN_PENDIENTES' };
+  if (pendientes.length === 0 && (await deps.outbox.contarRechazadas(servicioId)) > 0) {
+    return { servicioId, estado: 'DATOS_RECHAZADOS', error: MENSAJE_OPERACIONES_RECHAZADAS };
+  }
 
   try {
     let inspeccionId: string;
@@ -135,12 +141,12 @@ export async function sincronizarServicio(
       try {
         inspeccion = await deps.api.asegurarInspeccion(servicioId, deps.token, envio?.visitaId ?? null);
       } catch (error) {
-        if (!(error instanceof ApiError && error.statusCode === 403) || error instanceof SesionVencidaError) throw error;
-        // La visita es de otro técnico: reintentar no cambia nada. Se apartan los datos (sin borrarlos) y se avisa.
-        const aviso = mensajeSinPermiso(error.message);
-        await deps.outbox.apartarPendientes(servicioId, aviso, CODIGO_SIN_PERMISO);
-        if (cierrePendiente) await deps.envios?.registrarFalloCierre(servicioId, aviso);
-        return { servicioId, estado: 'SIN_PERMISO', error: aviso };
+        if (!esRechazoPermanente(error)) throw error;
+        const motivo = mensaje(error);
+        const sinPermiso = error.statusCode === 403;
+        await deps.outbox.apartarPendientes(servicioId, motivo, sinPermiso ? CODIGO_SIN_PERMISO : CODIGO_RECHAZO_VALIDACION);
+        if (cierrePendiente) await deps.envios?.registrarFalloCierre(servicioId, motivo, true);
+        return { servicioId, estado: sinPermiso ? 'SIN_PERMISO' : 'DATOS_RECHAZADOS', error: sinPermiso ? mensajeSinPermiso(motivo) : motivo };
       }
       inspeccionId = inspeccion.id;
       const conId = inspeccionId ? { inspeccionId } : {};
@@ -150,8 +156,11 @@ export async function sincronizarServicio(
           await deps.envios?.marcarCerrado(servicioId);
           return { servicioId, ...conId, estado: 'CERRADO' };
         }
+        const motivo = 'El servicio ya está cerrado en el servidor: no admite más cambios.';
+        await deps.outbox.rechazarPorInspeccionCerrada(servicioId, motivo);
+        if (cierrePendiente) await deps.envios?.registrarFalloCierre(servicioId, motivo, true);
         await deps.onInspeccionCerrada?.(servicioId);
-        return { servicioId, ...conId, estado: 'INSPECCION_CERRADA' };
+        return { servicioId, ...conId, estado: 'INSPECCION_CERRADA', error: motivo };
       }
       await deps.envios?.guardarInspeccion(servicioId, inspeccionId);
     }
@@ -162,6 +171,7 @@ export async function sincronizarServicio(
         fs: deps.fs,
         api: deps.api,
         token: deps.token,
+        usuarioId: deps.usuarioId,
         inspeccionServidorId: inspeccionId,
       });
     let subida = await subirArchivos();
@@ -174,32 +184,34 @@ export async function sincronizarServicio(
     };
 
     if (pendientes.length > 0) {
-      let cerrada = false;
+      let motivoCierre: string | undefined;
       let respuesta;
       try {
         respuesta = await deps.outbox.enviarLote(
           deps.apiUrl,
           inspeccionId,
           deps.fetchFn,
-          async () => {
-            cerrada = true;
+          async (_id, motivo) => {
+            motivoCierre = motivo;
             await deps.onInspeccionCerrada?.(servicioId);
           },
           { agregadoLocalId: servicioId, token: deps.token },
         );
       } catch (error) {
         if (!(error instanceof PermisoDenegadoError)) throw error;
-        const aviso = mensajeSinPermiso(error.message);
-        if (cierrePendiente) await deps.envios?.registrarFalloCierre(servicioId, aviso);
-        return { servicioId, inspeccionId, estado: 'SIN_PERMISO', error: aviso };
+        if (cierrePendiente) await deps.envios?.registrarFalloCierre(servicioId, error.message, true);
+        return { servicioId, inspeccionId, estado: 'SIN_PERMISO', error: mensajeSinPermiso(error.message) };
       }
-      if (cerrada) return { servicioId, inspeccionId, estado: 'INSPECCION_CERRADA' };
+      if (motivoCierre) {
+        if (cierrePendiente) await deps.envios?.registrarFalloCierre(servicioId, motivoCierre, true);
+        return { servicioId, inspeccionId, estado: 'INSPECCION_CERRADA', error: motivoCierre };
+      }
       const quedanPendientes = deps.outbox.obtenerPendientes().some((p) => p.operacion.agregadoId === servicioId);
-      if (!respuesta && !quedanPendientes) {
-        // Nada llegó y nada quedó pendiente: el servidor rechazó los datos. No se reintenta solo.
+      const rechazadas = !quedanPendientes && (await deps.outbox.contarRechazadas(servicioId)) > 0;
+      if (!respuesta && rechazadas) {
         const demasiadoGrandes = await deps.outbox.contarFallidas(servicioId, CODIGO_DEMASIADO_GRANDE);
         const error = demasiadoGrandes > 0 ? MENSAJE_DEMASIADO_GRANDE : MENSAJE_DATOS_RECHAZADOS;
-        return { servicioId, inspeccionId, estado: 'ERROR', error };
+        return { servicioId, inspeccionId, estado: 'DATOS_RECHAZADOS', error };
       }
       if (!respuesta || quedanPendientes) {
         return { servicioId, inspeccionId, estado: 'ERROR', error: 'El servidor no aceptó el lote; se reintentará.' };
@@ -213,6 +225,7 @@ export async function sincronizarServicio(
         subida = { ...reintento, subidos: [...subida.subidos, ...reintento.subidos] };
         resultado = { ...resultado, archivosSubidos: subida.subidos.length };
       }
+      if (rechazadas) return { ...resultado, estado: 'DATOS_RECHAZADOS', error: MENSAJE_DATOS_RECHAZADOS };
     }
 
     if (subida.fallidos.length > 0) {
@@ -265,9 +278,10 @@ async function cerrarSiCorresponde(
     }
   } catch (error) {
     if (error instanceof SesionVencidaError) throw error;
-    if (error instanceof ApiError && error.statusCode === 403) {
-      await deps.envios.registrarFalloCierre(servicioId, MENSAJE_CIERRE_DENEGADO);
-      return { ...resultado, estado: 'CIERRE_DENEGADO', error: MENSAJE_CIERRE_DENEGADO };
+    if (esRechazoPermanente(error)) {
+      const motivo = mensaje(error);
+      await deps.envios.registrarFalloCierre(servicioId, motivo, true);
+      return { ...resultado, estado: 'CIERRE_DENEGADO', error: motivo };
     }
     await deps.envios.registrarFalloCierre(servicioId, mensaje(error));
     return { ...resultado, estado: 'ERROR', error: mensaje(error) };
@@ -306,6 +320,7 @@ export async function sincronizarPendientes(deps: DepsSincronizador): Promise<Re
   const servicios = [...new Set([...conOperaciones, ...porCerrar])];
   const resultados: ResultadoSincronizacionServicio[] = [];
   for (const servicioId of servicios) {
+    if (deps.sesionVigente?.() === false) break;
     // Un servicio con estaciones en un plano que aún no está completo en el servidor espera a la próxima pasada.
     if (usaPlanoSinSubir(deps, servicioId, planosSinSubir)) {
       resultados.push({ servicioId, estado: 'ERROR', error: MENSAJE_PLANO_PENDIENTE });
@@ -329,5 +344,16 @@ function usaPlanoSinSubir(deps: DepsSincronizador, servicioId: string, planosSin
 }
 
 function mensaje(error: unknown): string {
+  if (error instanceof ApiError) {
+    const detalle = (error.detalles as { message?: unknown } | undefined)?.message;
+    if (Array.isArray(detalle)) {
+      const motivos = detalle.filter((m): m is string => typeof m === 'string' && Boolean(m.trim()));
+      if (motivos.length > 0) return motivos.join('\n');
+    }
+  }
   return error instanceof Error ? error.message : String(error);
+}
+
+function esRechazoPermanente(error: unknown): error is ApiError {
+  return error instanceof ApiError && [400, 403, 404, 410, 422].includes(error.statusCode);
 }

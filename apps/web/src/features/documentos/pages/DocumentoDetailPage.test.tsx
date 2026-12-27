@@ -444,6 +444,8 @@ describe('DocumentoDetailPage', () => {
         detalle: {
           ...base,
           estado: 'OBSERVADO',
+          codigo: null,
+          numeroCorrelativo: null,
           transiciones: [
             ...base.transiciones,
             { estadoAnterior: 'ENVIADO_A_REVISION', estadoNuevo: 'OBSERVADO', actorId: null, actorUsuario: 'SUP.UNO', actorRol: 'SUPERVISOR', motivo: 'Primera observación', fecha: '2026-11-25T10:00:00.000Z' },
@@ -459,6 +461,7 @@ describe('DocumentoDetailPage', () => {
       expect(within(observacion).queryByText('Primera observación')).toBeNull();
       expect(screen.getByText(/Se devolvió al técnico/)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Aprobar documento' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Volver a aprobar' })).toBeNull();
     });
 
     it('sin permiso de gestión no ofrece observar', async () => {
@@ -611,6 +614,20 @@ describe('DocumentoDetailPage', () => {
       expect(items[0]).toHaveTextContent('ADM.UNO · Administrador');
       expect(items[0]).toHaveTextContent('aaaaaaaaaaaa');
       expect(screen.queryByRole('button', { name: 'Reabrir para modificar' })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Volver a aprobar' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirmar aprobación' }));
+      expect(await screen.findByText('Documento aprobado.')).toBeInTheDocument();
+      const [aprobacion] = llamadasApi(fetchMock, 'POST', '/transicion');
+      expect(JSON.parse(aprobacion[1].body)).toEqual({ nuevoEstado: 'APROBADO' });
+      expect(screen.getByText('INFORME-KAPPA-014-2026')).toBeInTheDocument();
+    });
+
+    it('el Supervisor puede volver a aprobar un informe observado con correlativo aunque aún no tenga un PDF anterior', async () => {
+      simularApiDocumentos(fetchMock, { detalle: detalleApi({ estado: 'OBSERVADO' }) });
+      montar('SUPERVISOR');
+      expect(await screen.findByRole('button', { name: 'Volver a aprobar' })).toBeEnabled();
+      expect(screen.queryByText(/Volverá a Documentos en revisión/)).not.toBeInTheDocument();
     });
 
     it('el error del servidor sobre el motivo se muestra en el campo; otro error, como alerta', async () => {

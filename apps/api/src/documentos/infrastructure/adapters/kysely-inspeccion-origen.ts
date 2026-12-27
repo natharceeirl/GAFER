@@ -6,6 +6,7 @@ import { ContextoTransaccional } from '../../domain/ports/numerador-correlativo.
 import {
   InspeccionOrigen,
   InspeccionOrigenPort,
+  mensajeInspeccionNoCerrable,
   mensajeInspeccionNoDevolvible,
 } from '../../domain/ports/inspeccion-origen.port';
 
@@ -40,6 +41,19 @@ export class KyselyInspeccionOrigen implements InspeccionOrigenPort {
       .executeTakeFirst();
     if (Number(resultado.numUpdatedRows ?? 0) === 0) {
       throw new ConflictException(mensajeInspeccionNoDevolvible(inspeccionId));
+    }
+  }
+
+  async cerrarTrasCorreccionWeb(inspeccionId: string, contexto: ContextoTransaccional): Promise<void> {
+    const ejecutor = contexto as Transaction<GaferDatabase>;
+    const resultado = await ejecutor
+      .updateTable('inspecciones')
+      .set({ estado: 'CERRADO', version_sync: sql`version_sync + 1`, updated_at: sql`now()` })
+      .where('id', '=', inspeccionId)
+      .where('estado', '=', 'OBSERVADO')
+      .executeTakeFirst();
+    if (Number(resultado.numUpdatedRows ?? 0) === 0) {
+      throw new ConflictException(mensajeInspeccionNoCerrable(inspeccionId));
     }
   }
 }

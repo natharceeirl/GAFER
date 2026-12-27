@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import { InspeccionOrigen, InspeccionOrigenPort, mensajeInspeccionNoDevolvible } from '../domain/ports/inspeccion-origen.port';
+import { InspeccionOrigen, InspeccionOrigenPort, mensajeInspeccionNoCerrable, mensajeInspeccionNoDevolvible } from '../domain/ports/inspeccion-origen.port';
 
 /** Para pruebas unitarias: inspecciones fijas. */
 export class InspeccionOrigenMemory implements InspeccionOrigenPort {
@@ -18,5 +18,11 @@ export class InspeccionOrigenMemory implements InspeccionOrigenPort {
     const inspeccion = this.inspecciones.get(inspeccionId);
     if (inspeccion?.estado !== 'CERRADO') throw new ConflictException(mensajeInspeccionNoDevolvible(inspeccionId));
     this.inspecciones.set(inspeccionId, { ...inspeccion, estado: 'OBSERVADO' });
+  }
+
+  async cerrarTrasCorreccionWeb(inspeccionId: string): Promise<void> {
+    const inspeccion = this.inspecciones.get(inspeccionId);
+    if (inspeccion?.estado !== 'OBSERVADO') throw new ConflictException(mensajeInspeccionNoCerrable(inspeccionId));
+    this.inspecciones.set(inspeccionId, { ...inspeccion, estado: 'CERRADO' });
   }
 }

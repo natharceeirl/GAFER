@@ -321,6 +321,10 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
       fireEvent.click(screen.getByRole('checkbox', { name: 'La empresa no tiene sedes' }));
       pulsar(screen.getByRole('button', { name: 'Registrar sede PRINCIPAL' }));
 
+      const aviso = screen.getByRole('alert');
+      expect(aviso).toBeVisible();
+      expect(aviso).toHaveTextContent('Hay 1 campo por corregir.');
+      expect(screen.getByLabelText('Distrito')).toHaveFocus();
       expect(await screen.findByText('Campo obligatorio.')).toBeInTheDocument();
       expect(llamadasA(fetchMock, 'POST', '/proyectos')).toHaveLength(0);
       expect(pasoActual()).toHaveTextContent('Paso 2 de 3');

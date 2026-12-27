@@ -120,6 +120,7 @@ export interface VersionPdfVista {
 
 export interface DocumentoVista {
   fila: DocumentoFila;
+  numeroCorrelativo: number | null;
   inspeccionId: string | null;
   historial: EventoHistorial[];
   pdf: PdfApi;
@@ -172,6 +173,7 @@ export function filaDeApi(d: DocumentoResumenApi): DocumentoFila {
 export function detalleDeApi(d: DocumentoDetalleApi): DocumentoVista {
   return {
     fila: filaDeApi(d),
+    numeroCorrelativo: d.numeroCorrelativo,
     inspeccionId: d.inspeccionId ?? null,
     historial: d.transiciones.map((t) => ({
       estadoAnterior: t.estadoAnterior,

@@ -60,9 +60,10 @@ export function NuevoClientePage({
   const errores = validarCliente(datos, { edicion });
   const delServidor: Errores<keyof DatosCliente> = {};
   for (const campo of Object.keys(erroresServidor) as Array<keyof DatosCliente>) {
-    if (!corregidos.includes(campo) && !(edicion && (campo === 'ruc' || campo === 'codigoCorto'))) delServidor[campo] = erroresServidor[campo];
+    if (!corregidos.includes(campo)) delServidor[campo] = erroresServidor[campo];
   }
   const visibles = { ...(intentado ? errores : {}), ...delServidor };
+  const aviso = errorGeneral ?? (Object.values(delServidor).filter(Boolean).join(' ') || null);
 
   const girosOpciones = datos.giro !== '' && !giros.includes(datos.giro) ? [datos.giro, ...giros] : giros;
   const anticipaciones = ANTICIPACIONES.includes(anticipacion) ? ANTICIPACIONES : [...ANTICIPACIONES, anticipacion].sort((a, b) => a - b);
@@ -107,7 +108,7 @@ export function NuevoClientePage({
       cantidadErrores={Object.keys(errores).length}
       mostrarErrores={intentado}
       enviando={enviando}
-      errorGeneral={errorGeneral}
+      errorGeneral={aviso}
       onSubmit={registrar}
       onCancelar={onCancelar}
     >
@@ -125,13 +126,13 @@ export function NuevoClientePage({
         <Campo
           id="cli-ruc"
           label="RUC"
-          error={visibles.ruc}
+          error={edicion ? undefined : visibles.ruc}
           ayuda={
             edicion ? 'No se puede cambiar una vez registrado.' : '11 dígitos. Las personas naturales se registran como sede del cliente VARIOS.'
           }
         >
           <input
-            {...ariaError('cli-ruc', visibles.ruc)}
+            {...ariaError('cli-ruc', edicion ? undefined : visibles.ruc)}
             className="ff-campo__mono"
             type="text"
             inputMode="numeric"
@@ -145,7 +146,7 @@ export function NuevoClientePage({
         <Campo
           id="cli-codigo"
           label="Código corto"
-          error={visibles.codigoCorto}
+          error={edicion ? undefined : visibles.codigoCorto}
           ayuda={
             edicion
               ? 'No se puede cambiar: arma la numeración de todos sus documentos.'
@@ -153,7 +154,7 @@ export function NuevoClientePage({
           }
         >
           <input
-            {...ariaError('cli-codigo', visibles.codigoCorto)}
+            {...ariaError('cli-codigo', edicion ? undefined : visibles.codigoCorto)}
             className="ff-campo__mono"
             type="text"
             maxLength={10}

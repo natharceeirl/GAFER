@@ -112,12 +112,12 @@ const servicioHistorial = (n: number, cambios: Partial<ServicioHistorial> = {}):
 });
 
 /** Expediente simulado más documentos, visitas del cliente, alertas y el PDF de un documento. */
-function simularApi() {
+function simularApi(documentos = documentosApi) {
   simularApiExpediente(fetchMock, estadoConServicios());
   const expediente = fetchMock.getMockImplementation()!;
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
     const { pathname, searchParams } = new URL(url);
-    if (pathname === '/api/documentos') return json(200, searchParams.get('clienteId') === CLIENTE_ID ? documentosApi : []);
+    if (pathname === '/api/documentos') return json(200, searchParams.get('clienteId') === CLIENTE_ID ? documentos : []);
     if (pathname === '/api/documentos/d1/pdf') return new Response('%PDF-1.4', { status: 200, headers: { 'Content-Type': 'application/pdf' } });
     if (pathname === '/api/operaciones/visitas/tecnicos') return json(200, { tecnicos: [] });
     if (pathname === '/api/operaciones/visitas') {
@@ -172,6 +172,28 @@ describe('expediente del cliente con datos reales del API', () => {
     await waitFor(() => expect(numeracion).toHaveTextContent('INFORME-DEMO-004-2026'));
     expect(numeracion).toHaveTextContent('REPORTE-DEMO-007-2026');
     expect(urls().find((u) => u.pathname === '/api/documentos')?.searchParams.get('clienteId')).toBe(CLIENTE_ID);
+  });
+
+  it.each([
+    { hayReporteAnterior: true, esperado: 'REPORTE-DEMO-007-2026' },
+    { hayReporteAnterior: false, esperado: 'Sin emitir' },
+  ])('excluye el último reporte anulado y muestra $esperado', async ({ hayReporteAnterior, esperado }) => {
+    const [informe, reporte] = documentosApi;
+    const reporteAnulado = {
+      ...reporte,
+      id: 'd4',
+      codigo: 'REPORTE-DEMO-008-2026',
+      numeroCorrelativo: 8,
+      estado: 'ANULADO',
+      fecha: '2026-11-21',
+    };
+    simularApi([informe, reporteAnulado, ...(hayReporteAnterior ? [{ ...reporte, estado: 'APROBADO' }] : [])]);
+    montar();
+
+    const numeracion = await screen.findByLabelText('Numeración correlativa');
+    await within(numeracion).findByText(informe.codigo);
+    expect(within(numeracion).getByText('Último reporte').parentElement).toHaveTextContent(esperado);
+    expect(numeracion).not.toHaveTextContent(reporteAnulado.codigo);
   });
 
   it('la carpeta de PDF ordena los documentos como CLIENTE / PROYECTO / SERVICIO / AÑO y permite descargarlos', async () => {

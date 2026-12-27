@@ -152,7 +152,7 @@ export function ClienteExpedientePage({
   const proyectosActivos = proyectos.filter((p) => p.estado === 'ACTIVO');
   const proyectosInactivos = proyectos.filter((p) => p.estado === 'INACTIVO');
   const carpetas = carpetaPorRuta(carpeta.datos);
-  const ultimos = correlativos(documentos.datos);
+  const ultimos = correlativos(documentos.datos.filter((d) => d.tipo !== 'REPORTE' || d.estado !== 'ANULADO'));
   const sinCorrelativo = documentos.cargando ? 'Cargando…' : documentos.error ? 'No disponible' : 'Sin emitir';
   const alerta = cliente.estado === 'ACTIVO' ? alertaVencimiento(cliente.proximoVencimiento, hoy, cliente.anticipacionAlertaDias) : null;
   const { contacto } = cliente;

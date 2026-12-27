@@ -47,15 +47,9 @@ export function PasoSedeAltaRapida({
   // Lo que falla fuera de la ubicación viene de la ficha del cliente: ahí no se corrige, se usa el formulario completo.
   const deLaFicha = (Object.keys(errores) as Array<keyof DatosProyecto>).filter((c) => !CAMPOS_UBICACION.includes(c as keyof UbicacionSede));
   const visibles: Errores<keyof DatosProyecto> = { ...(intentado ? errores : {}), ...erroresServidor };
-  // Un rechazo del servidor sobre un campo que aquí no se muestra (por ejemplo, el nombre) se muestra arriba.
-  const delServidorFuera = (Object.keys(erroresServidor) as Array<keyof DatosProyecto>)
-    .filter((c) => !CAMPOS_UBICACION.includes(c as keyof UbicacionSede))
-    .map((c) => erroresServidor[c])
-    .filter(Boolean)
-    .join(' ');
   const general =
     errorGeneral ??
-    (delServidorFuera || null) ??
+    (Object.values(erroresServidor).filter(Boolean).join(' ') || null) ??
     (intentado && deLaFicha.length > 0
       ? 'Los datos de la ficha del cliente no bastan para la sede (dirección o contacto). Desmarque la opción y registre la sede con el formulario completo.'
       : null);

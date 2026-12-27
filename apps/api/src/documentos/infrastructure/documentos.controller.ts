@@ -259,7 +259,8 @@ export class DocumentosController {
       '`motivo` (mínimo 10 caracteres; si falta responde 400 nombrando el campo) y, si el documento sale de una inspección, ' +
       'la devuelve al técnico (inspección OBSERVADO) en la misma transacción; al volver a cerrarla, el mismo documento regresa a ' +
       'ENVIADO_A_REVISION. Aprobar asigna el número correlativo del cliente y tipo (spec §2) en la misma transacción; ' +
-      'un documento reabierto y vuelto a aprobar conserva su número, y una aprobación rechazada no consume número. ' +
+      'un INFORME observado con número y código puede volver directamente a APROBADO, conservando su numeración. ' +
+      'Si su inspección sigue observada, se cierra en la misma transacción. Una aprobación rechazada no consume número. ' +
       'APROBADO → ENVIADO marca el documento como enviado al cliente. ' +
       'Un REPORTE o CERTIFICADO en OBSERVADO puede pasar a ANULADO con motivo; queda en el historial y en el listado. ' +
       'GAF-39: no se aprueba un documento cuya inspección tiene fotos o firmas pendientes de llegar al servidor (409): ' +
@@ -309,7 +310,8 @@ export class DocumentosController {
       'Decisión C4: solo el Administrador modifica un documento APROBADO (o ya ENVIADO al cliente), y debe elegir un motivo ' +
       'del catálogo "Motivos de modificación" (spec §7.7), con un detalle opcional; si falta o no está en el catálogo responde 400. El documento vuelve a OBSERVADO con el mismo número y código; si sale de ' +
       'una inspección, esta vuelve al técnico (OBSERVADO) para que la corrija y la cierre otra vez, y el documento regresa a la ' +
-      'cola de revisión. El PDF emitido se conserva como versión anterior (con su huella SHA-256) y la nueva aprobación emite ' +
+      'cola de revisión. Si el informe se corrige en Web, el Administrador o Supervisor puede aprobarlo desde OBSERVADO. ' +
+      'El PDF emitido se conserva como versión anterior (con su huella SHA-256) y la nueva aprobación emite ' +
       'otro PDF del informe. Para reportes y certificados, la reapertura permite anular el documento. ' +
       'Queda en el historial (con el motivo) y en la auditoría (REABRIR_PARA_MODIFICAR, con valor anterior y nuevo). ' +
       'El Supervisor y el Técnico no pueden (403). 409 si el documento no está aprobado o su PDF se está generando.',

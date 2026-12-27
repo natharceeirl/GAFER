@@ -106,6 +106,49 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
   });
 
+  it('muestra el motivo guardado aunque el servicio ya no esté en la agenda y permite descartar solo su rechazo', async () => {
+    const servicioId = '55555555-5555-4555-8555-555555555560';
+    const otroTecnico = '33333333-3333-4000-8000-000000000002';
+    const cola = new OutboxQueue(undefined, TECNICO_UUID);
+    const colaAjena = new OutboxQueue(undefined, otroTecnico);
+    const operacion = {
+      operationId: '55555555-5555-4555-8555-555555555561',
+      agregadoId: servicioId,
+      tipo: 'REGISTRO_ESTACION' as const,
+      actorId: TECNICO_UUID,
+      clienteTimestamp: new Date().toISOString(),
+      payload: { numeroEstacion: 1 },
+    };
+    await cola.encolar(operacion);
+    const rechazo = vi.fn().mockResolvedValue({
+      ok: false, status: 422, statusText: 'Unprocessable Entity',
+      json: async () => ({ message: ['El plano no corresponde a la sede', 'La estación no existe'] }),
+    });
+    await cola.enviarLote('http://api.test', servicioId, rechazo);
+    await cola.encolar({ ...operacion, operationId: '55555555-5555-4555-8555-555555555562' });
+    await colaAjena.encolar({ ...operacion, operationId: '55555555-5555-4555-8555-555555555563', actorId: otroTecnico });
+    await colaAjena.apartarPendientes(servicioId, 'Rechazo de otro técnico', CODIGO_SIN_PERMISO);
+
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(testRuntime.queryByTestId(`rechazo-sync-${servicioId}`)).not.toBeNull());
+    const texto = testRuntime.getTextContent();
+    expect(texto).toContain('El plano no corresponde a la sede');
+    expect(texto).toContain('La estación no existe');
+    expect(texto).not.toContain('Rechazo de otro técnico');
+    expect(testRuntime.getByTestId(`reintentar-sync-${servicioId}`).props.disabled).toBe(false);
+
+    (testRuntime.getByTestId(`descartar-sync-${servicioId}`).props.onPress as () => void)();
+    const [, , acciones] = rnTools.alertMock.mock.calls.at(-1)!;
+    expect(await cola.contarRechazadas(servicioId)).toBe(1);
+    await acciones?.find((accion) => accion.text === 'Descartar')?.onPress?.();
+    await flushMicrotasks();
+
+    expect(testRuntime.queryByTestId(`rechazo-sync-${servicioId}`)).toBeNull();
+    expect(await cola.contarRechazadas(servicioId)).toBe(0);
+    expect(await cola.contarPendientes(servicioId)).toBe(1);
+    expect(await colaAjena.contarRechazadas(servicioId)).toBe(1);
+  });
+
   it('un servicio cerrado en este celular se ve cerrado y no se puede abrir otra vez como borrador vacío (GAF-115)', async () => {
     useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
     testRuntime.render(AgendaScreen);

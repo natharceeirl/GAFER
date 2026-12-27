@@ -7,13 +7,14 @@
  * - SIN_SOLICITAR: el servicio se está atendiendo (o se reabrió para corregir una observación).
  * - ESPERANDO_SECCIONES: ya se finalizó una sección, pero queda otra abierta (acta DRT o formulario de campo).
  * - PENDIENTE: no queda nada abierto; se cierra en el servidor apenas se envíe todo lo demás.
+ * - RECHAZADO: el servidor rechazó el envío o el cierre y el técnico debe reintentar o descartarlo.
  * - CERRADO: el servidor confirmó el cierre.
  */
 import type { CerrarInspeccion } from '@gafer/contracts';
 import type { SqliteDatabasePort } from '../../../shared/db/sqlite/database-port';
 import { obtenerBaseDeDatos } from '../../../shared/db/sqlite';
 
-export type EstadoCierreServicio = 'SIN_SOLICITAR' | 'ESPERANDO_SECCIONES' | 'PENDIENTE' | 'CERRADO';
+export type EstadoCierreServicio = 'SIN_SOLICITAR' | 'ESPERANDO_SECCIONES' | 'PENDIENTE' | 'RECHAZADO' | 'CERRADO';
 
 export interface EnvioServicio {
   servicioId: string;
@@ -46,7 +47,7 @@ interface FilaEnvioServicio {
 function mapear(fila: FilaEnvioServicio): EnvioServicio {
   return {
     servicioId: fila.servicio_id,
-    usuarioId: fila.usuario_id,
+    usuarioId: fila.usuario_id || null,
     visitaId: fila.visita_id,
     inspeccionId: fila.inspeccion_id,
     cierre: fila.cierre as EstadoCierreServicio,
@@ -69,23 +70,33 @@ function leerDatosCierre(json: string | null): CerrarInspeccion | null {
 
 export class EnviosServicioRepository {
   /** Acepta la base o una transacción en curso (así el cierre se pide en la misma transacción que el encolado). */
-  constructor(private readonly db?: SqliteDatabasePort) {}
+  constructor(private readonly db?: SqliteDatabasePort, private readonly usuarioId?: string) {}
 
   private getDb(): SqliteDatabasePort {
     return this.db ?? obtenerBaseDeDatos();
   }
 
+  private get filtroUsuario(): string {
+    return this.usuarioId === undefined ? '' : ' AND usuario_id = ?';
+  }
+
+  private get parametrosUsuario(): string[] {
+    return this.usuarioId === undefined ? [] : [this.usuarioId];
+  }
+
   async obtener(servicioId: string): Promise<EnvioServicio | null> {
     const fila = await this.getDb().getFirstAsync<FilaEnvioServicio>(
-      `SELECT * FROM envios_servicio WHERE servicio_id = ?;`,
-      [servicioId],
+      `SELECT * FROM envios_servicio WHERE servicio_id = ?${this.filtroUsuario};`,
+      [servicioId, ...this.parametrosUsuario],
     );
     return fila ? mapear(fila) : null;
   }
 
-  /** Todos los envíos registrados en el teléfono (uno por servicio). */
+  /** Envíos registrados en el teléfono (uno por servicio y técnico). */
   async listar(): Promise<EnvioServicio[]> {
-    const filas = await this.getDb().getAllAsync<FilaEnvioServicio>(`SELECT * FROM envios_servicio;`);
+    const filas = await this.getDb().getAllAsync<FilaEnvioServicio>(
+      `SELECT * FROM envios_servicio WHERE 1 = 1${this.filtroUsuario};`, this.parametrosUsuario,
+    );
     return filas.map(mapear);
   }
 
@@ -101,8 +112,7 @@ export class EnviosServicioRepository {
     await this.getDb().runAsync(
       `INSERT INTO envios_servicio (servicio_id, usuario_id, visita_id, inspeccion_id, cierre, actualizado_en)
        VALUES (?, ?, ?, NULL, 'SIN_SOLICITAR', ?)
-       ON CONFLICT(servicio_id) DO UPDATE SET
-         usuario_id = excluded.usuario_id,
+       ON CONFLICT(servicio_id, usuario_id) DO UPDATE SET
          inspeccion_id = CASE
            WHEN envios_servicio.cierre = 'CERRADO' THEN NULL
            WHEN envios_servicio.visita_id IS excluded.visita_id THEN envios_servicio.inspeccion_id
@@ -114,8 +124,8 @@ export class EnviosServicioRepository {
          intentos_cierre = 0,
          ultimo_error = NULL,
          actualizado_en = excluded.actualizado_en
-       WHERE envios_servicio.cierre NOT IN ('PENDIENTE', 'ESPERANDO_SECCIONES');`,
-      [servicioId, datos.usuarioId ?? null, datos.visitaId, ahora],
+       WHERE envios_servicio.cierre NOT IN ('PENDIENTE', 'ESPERANDO_SECCIONES', 'RECHAZADO');`,
+      [servicioId, datos.usuarioId ?? '', datos.visitaId, ahora],
     );
   }
 
@@ -130,8 +140,7 @@ export class EnviosServicioRepository {
     await this.getDb().runAsync(
       `INSERT INTO envios_servicio (servicio_id, usuario_id, cierre, cierre_payload_json, aviso_cierre, actualizado_en)
        VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(servicio_id) DO UPDATE SET
-         usuario_id = excluded.usuario_id,
+       ON CONFLICT(servicio_id, usuario_id) DO UPDATE SET
          cierre = excluded.cierre,
          aviso_cierre = CASE WHEN excluded.cierre_payload_json IS NULL THEN envios_servicio.aviso_cierre
            ELSE excluded.aviso_cierre END,
@@ -157,22 +166,23 @@ export class EnviosServicioRepository {
   async solicitarCierreSiHayEnviado(servicioId: string): Promise<boolean> {
     const r = await this.getDb().runAsync(
       `UPDATE envios_servicio SET cierre = 'PENDIENTE', actualizado_en = ?
-       WHERE servicio_id = ? AND cierre IN ('ESPERANDO_SECCIONES', 'PENDIENTE');`,
-      [new Date().toISOString(), servicioId],
+       WHERE servicio_id = ? AND cierre IN ('ESPERANDO_SECCIONES', 'PENDIENTE')${this.filtroUsuario};`,
+      [new Date().toISOString(), servicioId, ...this.parametrosUsuario],
     );
     return r.changes > 0;
   }
 
   async guardarInspeccion(servicioId: string, inspeccionId: string): Promise<void> {
     await this.getDb().runAsync(
-      `UPDATE envios_servicio SET inspeccion_id = ?, actualizado_en = ? WHERE servicio_id = ?;`,
-      [inspeccionId, new Date().toISOString(), servicioId],
+      `UPDATE envios_servicio SET inspeccion_id = ?, actualizado_en = ? WHERE servicio_id = ?${this.filtroUsuario};`,
+      [inspeccionId, new Date().toISOString(), servicioId, ...this.parametrosUsuario],
     );
   }
 
   async listarCierresPendientes(): Promise<string[]> {
     const filas = await this.getDb().getAllAsync<{ servicio_id: string }>(
-      `SELECT servicio_id FROM envios_servicio WHERE cierre = 'PENDIENTE' ORDER BY actualizado_en ASC;`,
+      `SELECT servicio_id FROM envios_servicio WHERE cierre = 'PENDIENTE'${this.filtroUsuario} ORDER BY actualizado_en ASC;`,
+      this.parametrosUsuario,
     );
     return filas.map((f) => f.servicio_id);
   }
@@ -184,9 +194,9 @@ export class EnviosServicioRepository {
   async listarCerradosEnTelefono(desde?: string): Promise<string[]> {
     const filas = await this.getDb().getAllAsync<{ servicio_id: string }>(
       `SELECT servicio_id FROM envios_servicio
-       WHERE cierre = 'PENDIENTE' OR (cierre = 'CERRADO' AND (? IS NULL OR actualizado_en >= ?))
+       WHERE (cierre IN ('PENDIENTE', 'RECHAZADO') OR (cierre = 'CERRADO' AND (? IS NULL OR actualizado_en >= ?)))${this.filtroUsuario}
        ORDER BY actualizado_en ASC;`,
-      [desde ?? null, desde ?? null],
+      [desde ?? null, desde ?? null, ...this.parametrosUsuario],
     );
     return filas.map((f) => f.servicio_id);
   }
@@ -196,25 +206,51 @@ export class EnviosServicioRepository {
     await this.getDb().runAsync(
       `UPDATE envios_servicio
        SET cierre = 'CERRADO', ultimo_error = NULL, aviso_cierre = COALESCE(?, aviso_cierre), actualizado_en = ?
-       WHERE servicio_id = ?;`,
-      [aviso ?? null, new Date().toISOString(), servicioId],
+       WHERE servicio_id = ?${this.filtroUsuario};`,
+      [aviso ?? null, new Date().toISOString(), servicioId, ...this.parametrosUsuario],
     );
   }
 
   /** Avisos de cierre por servicio (para mostrarlos en las tarjetas de servicios cerrados). */
   async listarAvisosCierre(): Promise<Record<string, string>> {
     const filas = await this.getDb().getAllAsync<{ servicio_id: string; aviso_cierre: string }>(
-      `SELECT servicio_id, aviso_cierre FROM envios_servicio WHERE aviso_cierre IS NOT NULL;`,
+      `SELECT servicio_id, aviso_cierre FROM envios_servicio WHERE aviso_cierre IS NOT NULL${this.filtroUsuario};`,
+      this.parametrosUsuario,
     );
     return Object.fromEntries(filas.map((f) => [f.servicio_id, f.aviso_cierre]));
   }
 
-  async registrarFalloCierre(servicioId: string, motivo: string): Promise<void> {
+  async registrarFalloCierre(servicioId: string, motivo: string, rechazado = false): Promise<void> {
     await this.getDb().runAsync(
       `UPDATE envios_servicio
-       SET intentos_cierre = intentos_cierre + 1, ultimo_error = ?, actualizado_en = ?
-       WHERE servicio_id = ?;`,
-      [motivo, new Date().toISOString(), servicioId],
+       SET cierre = CASE WHEN ? THEN 'RECHAZADO' ELSE cierre END,
+           intentos_cierre = intentos_cierre + 1, ultimo_error = ?, actualizado_en = ?
+       WHERE servicio_id = ? AND cierre = 'PENDIENTE'${this.filtroUsuario};`,
+      [Number(rechazado), motivo, new Date().toISOString(), servicioId, ...this.parametrosUsuario],
+    );
+  }
+
+  async listarCierresRechazados(): Promise<{ servicioId: string; motivo: string | null }[]> {
+    return this.getDb().getAllAsync(
+      `SELECT servicio_id AS servicioId, ultimo_error AS motivo FROM envios_servicio WHERE cierre = 'RECHAZADO'${this.filtroUsuario};`,
+      this.parametrosUsuario,
+    );
+  }
+
+  async reintentarCierre(servicioId: string): Promise<void> {
+    await this.getDb().runAsync(
+      `UPDATE envios_servicio SET cierre = 'PENDIENTE', ultimo_error = NULL, actualizado_en = ?
+       WHERE servicio_id = ? AND cierre = 'RECHAZADO'${this.filtroUsuario};`,
+      [new Date().toISOString(), servicioId, ...this.parametrosUsuario],
+    );
+  }
+
+  async descartarCierreRechazado(servicioId: string): Promise<void> {
+    await this.getDb().runAsync(
+      `UPDATE envios_servicio SET cierre = 'SIN_SOLICITAR', cierre_payload_json = NULL, aviso_cierre = NULL,
+         ultimo_error = NULL, actualizado_en = ?
+       WHERE servicio_id = ? AND cierre = 'RECHAZADO'${this.filtroUsuario};`,
+      [new Date().toISOString(), servicioId, ...this.parametrosUsuario],
     );
   }
 
@@ -226,8 +262,7 @@ export class EnviosServicioRepository {
     await this.getDb().runAsync(
       `INSERT INTO envios_servicio (servicio_id, usuario_id, visita_id, inspeccion_id, cierre, actualizado_en)
        VALUES (?, ?, ?, ?, 'SIN_SOLICITAR', ?)
-       ON CONFLICT(servicio_id) DO UPDATE SET
-         usuario_id = excluded.usuario_id,
+       ON CONFLICT(servicio_id, usuario_id) DO UPDATE SET
          visita_id = excluded.visita_id,
          inspeccion_id = excluded.inspeccion_id,
          cierre = 'SIN_SOLICITAR',

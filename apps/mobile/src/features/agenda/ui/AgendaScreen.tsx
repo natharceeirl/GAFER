@@ -103,6 +103,8 @@ export const AgendaScreen: React.FC = () => {
   const borrador = useBorradorStore((state) => state.borrador);
   const borradores = useBorradorStore((state) => state.borradores);
   const resultadosSync = useSincronizacionStore((state) => state.resultados);
+  const rechazosSync = useSincronizacionStore((state) => state.rechazos);
+  const sincronizando = useSincronizacionStore((state) => state.sincronizando);
   const descartarBorrador = useBorradorStore((state) => state.descartarBorrador);
   const seleccionarBorrador = useBorradorStore((state) => state.seleccionarBorrador);
   const descargarBorrador = useBorradorStore((state) => state.descargarDeMemoria);
@@ -181,7 +183,7 @@ export const AgendaScreen: React.FC = () => {
       } catch (errCache) {
         log.warn('No se pudo guardar la lista de cerrados:', errCache);
       }
-      setAvisosCierre(await new EnviosServicioRepository().listarAvisosCierre().catch(() => ({})));
+      setAvisosCierre(await new EnviosServicioRepository(undefined, tecnicoId).listarAvisosCierre().catch(() => ({})));
     } catch (err: unknown) {
       let guardado = null;
       try {
@@ -191,7 +193,7 @@ export const AgendaScreen: React.FC = () => {
       }
       if (guardado) {
         // Los avisos del cierre son locales: también se muestran sin señal.
-        setAvisosCierre(await new EnviosServicioRepository().listarAvisosCierre().catch(() => ({})));
+        setAvisosCierre(await new EnviosServicioRepository(undefined, tecnicoId).listarAvisosCierre().catch(() => ({})));
         setServiciosCerrados(guardado.servicios);
         setCerradosDescargadoEn(guardado.actualizadoEn);
         setCerradosSesionVencida(err instanceof SesionVencidaError);
@@ -333,7 +335,7 @@ export const AgendaScreen: React.FC = () => {
     const tieneDatos = objetivo.datosCampo !== undefined || objetivo.datosDrt !== undefined;
     let parteFinalizada = false;
     try {
-      parteFinalizada = (await new EnviosServicioRepository().obtener(objetivo.servicioId))?.cierre === 'ESPERANDO_SECCIONES';
+      parteFinalizada = (await new EnviosServicioRepository(undefined, tecnicoId).obtener(objetivo.servicioId))?.cierre === 'ESPERANDO_SECCIONES';
     } catch {
       // Sin acceso al almacenamiento: se avisa igual que se borrará lo no enviado.
     }
@@ -369,6 +371,36 @@ export const AgendaScreen: React.FC = () => {
           if (await descartarBorrador(objetivo.servicioId)) {
             await useSincronizacionStore.getState().actualizarTrasDescartarBorrador(objetivo.servicioId);
             refrescarServiciosCerrados();
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleReintentarRechazo = async (servicioId: string) => {
+    if (!usuario || !token) return;
+    try {
+      await useSincronizacionStore.getState().reintentarFallidas({ token, usuarioId: usuario.id }, servicioId);
+    } catch {
+      Alert.alert('No se pudo reintentar el envío', 'Inténtelo de nuevo.');
+    }
+  };
+
+  const handleDescartarRechazo = (servicioId: string, cierreRechazado: boolean) => {
+    if (!usuario) return;
+    const usuarioId = usuario.id;
+    const mensaje = cierreRechazado
+      ? 'Se descartarán los datos rechazados y se cancelará la solicitud de cierre. Lo que ya recibió el servidor se conserva.'
+      : 'Se descartarán solo los datos rechazados. Si el cierre sigue pendiente, se enviará con los datos restantes.';
+    Alert.alert('Descartar envío rechazado', `${mensaje} Esta acción no se puede deshacer.`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Descartar', style: 'destructive',
+        onPress: async () => {
+          try {
+            await useSincronizacionStore.getState().descartarRechazo(servicioId, usuarioId);
+          } catch {
+            Alert.alert('No se pudo descartar el envío', 'Inténtelo de nuevo.');
           }
         },
       },
@@ -826,6 +858,38 @@ export const AgendaScreen: React.FC = () => {
       </View>
 
       <BarraSincronizacion />
+
+      {rechazosSync.length > 0 ? (
+        <ScrollView testID="avisos-envio-rechazado" style={styles.avisosRechazo}>
+          {rechazosSync.map(({ servicioId, motivos, cierreRechazado }) => {
+            const visita = visitasHoyPorServicio.get(servicioId);
+            const sede = sedesActivas.find((s) => s.servicios.some((servicio) => servicio.servicioId === servicioId));
+            const nombre = visita?.sedeNombre ?? sede?.nombre ?? `Servicio ${servicioId}`;
+            return (
+              <View key={servicioId} testID={`rechazo-sync-${servicioId}`} style={styles.avisoRechazo}>
+                <Text accessibilityRole="header" style={styles.estadoSyncTexto}>Envío rechazado · {nombre}</Text>
+                <Text accessibilityLiveRegion="polite" style={styles.motivoRechazo}>{motivos.join('\n')}</Text>
+                <View style={styles.accionesRechazo}>
+                  <TouchableOpacity
+                    testID={`reintentar-sync-${servicioId}`} accessibilityRole="button"
+                    accessibilityLabel={`Reintentar envío de ${nombre}`} disabled={sincronizando || !token}
+                    onPress={() => void handleReintentarRechazo(servicioId)} style={styles.botonRechazo}
+                  >
+                    <Text style={styles.textoBotonVerReporte}>Reintentar</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID={`descartar-sync-${servicioId}`} accessibilityRole="button"
+                    accessibilityLabel={`Descartar envío rechazado de ${nombre}`} disabled={sincronizando}
+                    onPress={() => handleDescartarRechazo(servicioId, cierreRechazado)} style={styles.botonRechazo}
+                  >
+                    <Text style={styles.textoBotonPedirCorreccion}>Descartar</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            );
+          })}
+        </ScrollView>
+      ) : null}
 
       {/* Placa compacta de servicio(s) en curso */}
       {borrador ? (
@@ -1760,6 +1824,31 @@ const styles = StyleSheet.create({
   },
   estadoSyncError: {
     color: TOKENS.rojo,
+  },
+  avisosRechazo: {
+    flexGrow: 0,
+    maxHeight: 208,
+  },
+  avisoRechazo: {
+    backgroundColor: TOKENS.panel,
+    borderBottomWidth: 1,
+    borderBottomColor: TOKENS.rule,
+    paddingHorizontal: TOKENS.esp.lg,
+    paddingVertical: TOKENS.esp.sm,
+  },
+  motivoRechazo: {
+    color: TOKENS.ink,
+    fontSize: TOKENS.fs.cuerpo,
+    marginTop: TOKENS.esp.sm,
+  },
+  accionesRechazo: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: TOKENS.esp.lg,
+  },
+  botonRechazo: {
+    justifyContent: 'center',
+    minHeight: TOKENS.toque,
   },
   servicioTexto: {
     fontSize: TOKENS.fs.cuerpo,

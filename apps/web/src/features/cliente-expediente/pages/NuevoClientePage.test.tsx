@@ -64,9 +64,21 @@ describe('NuevoClientePage — alta', () => {
 
     expect(onRegistrar).not.toHaveBeenCalled();
     expect(screen.getByText('El RUC tiene 11 dígitos, sin letras ni espacios')).toBeInTheDocument();
-    expect(screen.getByLabelText('RUC')).toHaveAttribute('aria-invalid', 'true');
+    const ruc = screen.getByLabelText('RUC');
+    expect(ruc).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('Correo')).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByRole('alert')).toHaveTextContent('Hay 2 campos por corregir.');
+    const aviso = screen.getByRole('alert');
+    expect(aviso).toBeVisible();
+    expect(aviso).toHaveTextContent('Hay 2 campos por corregir.');
+    expect(ruc).toHaveFocus();
+
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(ruc, 'scrollIntoView', { value: scrollIntoView });
+    screen.getByRole('button', { name: 'Registrar cliente' }).focus();
+    enviar('Registrar cliente');
+
+    expect(ruc).toHaveFocus();
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
   });
 
   it('exige un teléfono peruano de 9 dígitos y muestra el error en el campo', () => {

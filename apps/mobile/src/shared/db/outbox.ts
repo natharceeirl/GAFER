@@ -74,6 +74,11 @@ interface FilaSyncOutboxDb {
   last_error_message_sanitized: string | null;
 }
 
+export interface RechazoOutbox {
+  servicioId: string;
+  motivo: string | null;
+}
+
 /** Fallo al leer o escribir el almacenamiento local, distinto de un error de red o del servidor. */
 export class ErrorPersistenciaLocal extends Error {
   constructor(mensaje: string, causa?: unknown) {
@@ -174,7 +179,7 @@ export class OutboxQueue {
   private db?: SqliteDatabasePort;
   private storage?: OutboxStorage;
 
-  constructor(target?: SqliteDatabasePort | OutboxStorage) {
+  constructor(target?: SqliteDatabasePort | OutboxStorage, private readonly usuarioId?: string) {
     if (target && 'execAsync' in target) {
       this.db = target;
     } else if (target && 'getItem' in target) {
@@ -193,6 +198,14 @@ export class OutboxQueue {
     }
   }
 
+  private get filtroUsuario(): string {
+    return this.usuarioId === undefined ? '' : ' AND user_id = ?';
+  }
+
+  private get parametrosUsuario(): string[] {
+    return this.usuarioId === undefined ? [] : [this.usuarioId];
+  }
+
   /**
    * Carga las operaciones pendientes desde SQLite (o storage de fallback).
    */
@@ -200,11 +213,12 @@ export class OutboxQueue {
     if (this.db) {
       const filas = await this.db.getAllAsync<FilaSyncOutboxDb>(
         `SELECT * FROM sync_outbox 
-         WHERE status = 'PENDING'
+         WHERE status = 'PENDING'${this.filtroUsuario}
          ORDER BY 
            CASE priority WHEN 'CRITICAL' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'NORMAL' THEN 3 ELSE 4 END ASC,
            aggregate_seq ASC,
            created_at_local ASC;`,
+        this.parametrosUsuario,
       );
 
       const corruptas: string[] = [];
@@ -315,6 +329,9 @@ export class OutboxQueue {
     operacion: OperacionSync,
     opciones?: OpcionesEncolarOutbox,
   ): Promise<OutboxRecord> {
+    if (this.usuarioId !== undefined && operacion.actorId !== this.usuarioId) {
+      throw new Error('La operación pertenece a otro técnico.');
+    }
     const enMemoria = this.cola.find((r) => r.operacion.operationId === operacion.operationId);
     if (enMemoria) {
       return enMemoria;
@@ -415,7 +432,8 @@ export class OutboxQueue {
   }
 
   obtenerPendientes(): OutboxRecord[] {
-    return this.cola.filter((op) => !op.sincronizado && !op.rechazado);
+    return this.cola.filter((op) => !op.sincronizado && !op.rechazado &&
+      (this.usuarioId === undefined || op.operacion.actorId === this.usuarioId));
   }
 
   /**
@@ -426,8 +444,8 @@ export class OutboxQueue {
   async contarPendientes(aggregateId: string): Promise<number> {
     if (this.db) {
       const fila = await this.db.getFirstAsync<{ total: number }>(
-        `SELECT COUNT(*) AS total FROM sync_outbox WHERE aggregate_id = ? AND status = 'PENDING';`,
-        [aggregateId],
+        `SELECT COUNT(*) AS total FROM sync_outbox WHERE aggregate_id = ? AND status = 'PENDING'${this.filtroUsuario};`,
+        [aggregateId, ...this.parametrosUsuario],
       );
       return Number(fila?.total ?? 0);
     }
@@ -445,8 +463,8 @@ export class OutboxQueue {
   async contarRechazadas(aggregateId: string): Promise<number> {
     if (this.db) {
       const fila = await this.db.getFirstAsync<{ total: number }>(
-        `SELECT COUNT(*) AS total FROM sync_outbox WHERE aggregate_id = ? AND status IN ('FAILED', 'REJECTED');`,
-        [aggregateId],
+        `SELECT COUNT(*) AS total FROM sync_outbox WHERE aggregate_id = ? AND status IN ('FAILED', 'REJECTED')${this.filtroUsuario};`,
+        [aggregateId, ...this.parametrosUsuario],
       );
       return Number(fila?.total ?? 0);
     }
@@ -460,8 +478,8 @@ export class OutboxQueue {
       await this.db.withExclusiveTransactionAsync(async (tx) => {
         for (const id of ids) {
           await tx.runAsync(
-            `UPDATE sync_outbox SET status = 'SYNCED' WHERE operation_id = ?;`,
-            [id],
+            `UPDATE sync_outbox SET status = 'SYNCED' WHERE operation_id = ?${this.filtroUsuario};`,
+            [id, ...this.parametrosUsuario],
           );
         }
       });
@@ -482,7 +500,7 @@ export class OutboxQueue {
   async limpiarSincronizados(): Promise<void> {
     if (this.db) {
       await this.db.withExclusiveTransactionAsync(async (tx) => {
-        await tx.runAsync(`DELETE FROM sync_outbox WHERE status = 'SYNCED';`);
+        await tx.runAsync(`DELETE FROM sync_outbox WHERE status = 'SYNCED'${this.filtroUsuario};`, this.parametrosUsuario);
       });
     }
 
@@ -511,7 +529,7 @@ export class OutboxQueue {
     apiUrl: string,
     inspeccionId: string,
     fetchFn: typeof fetch = fetch,
-    onInspeccionCerrada?: (inspeccionId: string) => void | Promise<void>,
+    onInspeccionCerrada?: (inspeccionId: string, motivo: string) => void | Promise<void>,
     opciones?: OpcionesEnvioLote,
   ): Promise<LoteSyncResponse | null> {
     // Dentro de una inspección el orden lo da la secuencia, no la prioridad.
@@ -565,7 +583,7 @@ export class OutboxQueue {
       if (status === 409) {
         // Solo HTTP 409 indica cierre definitivo en el servidor (§8.2).
         await this.registrarIntentoFallido(restantes, motivo, { inspeccionId });
-        if (onInspeccionCerrada) await onInspeccionCerrada(inspeccionId);
+        if (onInspeccionCerrada) await onInspeccionCerrada(inspeccionId, motivo);
         return null;
       }
       if (status === 403) {
@@ -601,8 +619,8 @@ export class OutboxQueue {
     const claves = new Set<string>();
     if (!this.db) return claves;
     const filas = await this.db.getAllAsync<{ operation_type: string; payload_json: string }>(
-      `SELECT operation_type, payload_json FROM sync_outbox WHERE aggregate_id = ? AND status = 'FAILED';`,
-      [aggregateId],
+      `SELECT operation_type, payload_json FROM sync_outbox WHERE aggregate_id = ? AND status = 'FAILED'${this.filtroUsuario};`,
+      [aggregateId, ...this.parametrosUsuario],
     );
     for (const fila of filas) {
       let payload: Record<string, unknown> = {};
@@ -658,12 +676,11 @@ export class OutboxQueue {
       });
 
       if (!response.ok) {
-        let detalleError = response.statusText;
+        let detalleError = response.statusText || 'El servidor rechazó el envío';
         try {
-          const jsonError = (await response.json()) as { message?: string } | undefined;
-          if (jsonError && typeof jsonError.message === 'string') {
-            detalleError = jsonError.message;
-          }
+          const jsonError = (await response.json()) as { message?: unknown } | undefined;
+          const mensajes = Array.isArray(jsonError?.message) ? jsonError.message : [jsonError?.message];
+          detalleError = mensajes.filter((m): m is string => typeof m === 'string' && Boolean(m.trim())).join('\n') || detalleError;
         } catch {
           // Fallback a statusText
         }
@@ -709,12 +726,46 @@ export class OutboxQueue {
     return ids.length;
   }
 
+  async rechazarPorInspeccionCerrada(aggregateId: string, motivo: string): Promise<void> {
+    await this.apartar(
+      this.obtenerPendientes().filter((r) => r.operacion.agregadoId === aggregateId).map((r) => r.operacion.operationId),
+      'REJECTED', motivo, 'INSPECCION_CERRADA',
+    );
+  }
+
+  async listarRechazos(): Promise<RechazoOutbox[]> {
+    if (!this.db) return [];
+    return this.db.getAllAsync<RechazoOutbox>(
+      `SELECT aggregate_id AS servicioId, last_error_message_sanitized AS motivo
+       FROM sync_outbox WHERE status IN ('FAILED', 'REJECTED')${this.filtroUsuario}
+       ORDER BY created_at_local, aggregate_seq;`,
+      this.parametrosUsuario,
+    );
+  }
+
+  async descartarRechazos(aggregateId: string): Promise<void> {
+    // Una evidencia descartada tampoco se debe subir por separado en la próxima pasada.
+    await this.db?.runAsync(
+      `UPDATE files_local SET upload_status = 'REJECTED'
+       WHERE upload_status = 'PENDING' AND file_id IN (
+         SELECT CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.fileId') END
+         FROM sync_outbox WHERE status IN ('FAILED', 'REJECTED') AND aggregate_id = ?
+           AND operation_type = 'REGISTRO_ARCHIVO'${this.filtroUsuario}
+       );`,
+      [aggregateId, ...this.parametrosUsuario],
+    );
+    await this.db?.runAsync(
+      `DELETE FROM sync_outbox WHERE status IN ('FAILED', 'REJECTED') AND aggregate_id = ?${this.filtroUsuario};`,
+      [aggregateId, ...this.parametrosUsuario],
+    );
+  }
+
   /** Operaciones FAILED (de un agregado o de todos, y opcionalmente con un código): las que esperan revisión o un reintento manual. */
   async contarFallidas(aggregateId?: string, codigo?: string): Promise<number> {
     if (!this.db) return 0;
-    const parametros = [...(aggregateId ? [aggregateId] : []), ...(codigo ? [codigo] : [])];
+    const parametros = [...(aggregateId ? [aggregateId] : []), ...(codigo ? [codigo] : []), ...this.parametrosUsuario];
     const fila = await this.db.getFirstAsync<{ total: number }>(
-      `SELECT COUNT(*) AS total FROM sync_outbox WHERE status = 'FAILED'${aggregateId ? ' AND aggregate_id = ?' : ''}${codigo ? ' AND last_error_code = ?' : ''};`,
+      `SELECT COUNT(*) AS total FROM sync_outbox WHERE status = 'FAILED'${aggregateId ? ' AND aggregate_id = ?' : ''}${codigo ? ' AND last_error_code = ?' : ''}${this.filtroUsuario};`,
       parametros,
     );
     return Number(fila?.total ?? 0);
@@ -722,22 +773,19 @@ export class OutboxQueue {
 
   /**
    * Devuelve a la cola las operaciones FAILED (de un agregado o de todas) para reenviarlas en la próxima pasada.
-   * Las CONFLICT (el servidor ya resolvió) y las REJECTED (inspección cerrada) no se tocan. Devuelve cuántas volvieron.
+   * Las CONFLICT no se tocan. Las REJECTED solo se reintentan mediante la acción explícita de un servicio.
    */
-  async reintentarFallidas(aggregateId?: string): Promise<number> {
+  async reintentarFallidas(aggregateId?: string, incluirRechazadas = false): Promise<number> {
     if (!this.db) return 0;
     const filtro = aggregateId ? ' AND aggregate_id = ?' : '';
-    const parametros = aggregateId ? [aggregateId] : [];
-    const total = await this.contarFallidas(aggregateId);
-    if (total === 0) return 0;
-    await this.db.withExclusiveTransactionAsync(async (tx) => {
-      await tx.runAsync(
-        `UPDATE sync_outbox SET status = 'PENDING', last_error_code = NULL, next_retry_at = NULL WHERE status = 'FAILED'${filtro};`,
-        parametros,
-      );
-    });
+    const estados = incluirRechazadas ? "status IN ('FAILED', 'REJECTED')" : "status = 'FAILED'";
+    const { changes } = await this.db.runAsync(
+      `UPDATE sync_outbox SET status = 'PENDING', last_error_code = NULL, next_retry_at = NULL
+       WHERE ${estados}${filtro}${this.filtroUsuario};`,
+      [...(aggregateId ? [aggregateId] : []), ...this.parametrosUsuario],
+    );
     await this.inicializar();
-    return total;
+    return changes;
   }
 
   /**
@@ -746,7 +794,7 @@ export class OutboxQueue {
    */
   private async apartar(
     ids: string[],
-    estado: 'FAILED' | 'CONFLICT',
+    estado: 'FAILED' | 'CONFLICT' | 'REJECTED',
     motivo: string,
     codigo: string | null = null,
   ): Promise<void> {
@@ -755,14 +803,17 @@ export class OutboxQueue {
       await this.db.withExclusiveTransactionAsync(async (tx) => {
         for (const id of ids) {
           await tx.runAsync(
-            `UPDATE sync_outbox SET status = ?, last_error_message_sanitized = ?, last_error_code = ? WHERE operation_id = ?;`,
-            [estado, motivo, codigo, id],
+            `UPDATE sync_outbox SET status = ?, last_error_message_sanitized = ?, last_error_code = ? WHERE operation_id = ?${this.filtroUsuario};`,
+            [estado, motivo, codigo, id, ...this.parametrosUsuario],
           );
         }
       });
     }
     const set = new Set(ids);
-    const siguiente = this.cola.filter((r) => !set.has(r.operacion.operationId));
+    const siguiente = this.cola.flatMap((r) => {
+      if (!set.has(r.operacion.operationId)) return [r];
+      return !this.db && estado === 'REJECTED' ? [{ ...r, rechazado: true, ultimoError: motivo }] : [];
+    });
     if (this.storage) {
       await this.storage.setItem(this.storageKey, JSON.stringify(siguiente));
     }
@@ -796,13 +847,14 @@ export class OutboxQueue {
                    last_error_code = ?,
                    last_error_message_sanitized = ?,
                    status = ?
-               WHERE operation_id = ?;`,
+               WHERE operation_id = ?${this.filtroUsuario};`,
               [
                 ahora,
                 cierre ? 'INSPECCION_CERRADA' : null,
                 errorMsg,
                 cierre ? 'REJECTED' : 'PENDING',
                 item.operacion.operationId,
+                ...this.parametrosUsuario,
               ],
             );
           }
@@ -812,8 +864,8 @@ export class OutboxQueue {
               `UPDATE borradores_inspeccion 
                SET sync_status = 'LOCKED',
                    actualizado_en = ?
-               WHERE servicio_id = ?;`,
-              [ahora, cierre.inspeccionId],
+               WHERE servicio_id = ?${this.usuarioId === undefined ? '' : ' AND usuario_id = ?'};`,
+              [ahora, cierre.inspeccionId, ...this.parametrosUsuario],
             );
           }
         });

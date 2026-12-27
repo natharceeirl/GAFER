@@ -53,6 +53,7 @@ function montar() {
   return {
     repo,
     cola,
+    origen,
     certificados,
     emitirInforme: new EmitirInformeInspeccionUseCase(repo, crear, inspecciones, tx),
     transicionar: new TransicionarDocumentoUseCase(repo, tx, new NumeracionDocumento(new NumeradorCorrelativoMemory(), new ClienteCodigoMemory({ 'cli-1': 'KAPPA', 'cli-2': 'SIGMA' }))),
@@ -195,9 +196,10 @@ describe('EmitirCertificadoUseCase', () => {
 });
 
 describe('Detalle del documento con su certificado', () => {
-  it('el informe certificable muestra que se puede emitir; una vez emitido, enlaza al certificado', async () => {
+  it.each(['APROBADO', 'ENVIADO'] as const)('en %s el informe certificable permite emitir y luego enlaza al certificado', async (estado) => {
     const m = montar();
     const informe = await informeAprobado(m);
+    if (estado === 'ENVIADO') await m.transicionar.ejecutar(informe.id, estado, SUPERVISOR);
 
     // Sugerencia para el formulario: hoy y hoy + 90 días de vigencia del servicio.
     expect((await m.obtener.ejecutar(informe.id)).certificado).toEqual({
@@ -210,6 +212,20 @@ describe('Detalle del documento con su certificado', () => {
       emitible: false,
       motivoNoEmitible: `El informe ${informe.codigo} ya tiene el certificado ${documento.codigo}`,
       emitido: { id: documento.id, codigo: documento.codigo, estado: 'APROBADO', fechaEmision: '2026-11-22', vigenteHasta: '2027-02-18' },
+      sugerencia: null,
+    });
+  });
+
+  it('un informe aprobado con servicio sin vigencia explica el requisito pendiente', async () => {
+    const m = montar();
+    m.origen.agregar(servicio('insp-1', { vigenciaDias: null }));
+    const informe = await informeAprobado(m);
+
+    expect((await m.obtener.ejecutar(informe.id)).certificado).toMatchObject({
+      requerido: true,
+      emitible: false,
+      motivoNoEmitible: expect.stringContaining('no tiene configurada la vigencia en días'),
+      emitido: null,
       sugerencia: null,
     });
   });

@@ -5,7 +5,7 @@
 
 import { SqliteDatabasePort } from './database-port';
 
-export const ESQUEMA_VERSION_ACTUAL = 9;
+export const ESQUEMA_VERSION_ACTUAL = 10;
 
 export interface Migracion {
   version: number;
@@ -300,6 +300,45 @@ export const MIGRACIONES: Migracion[] = [
           firma_data_uri TEXT,
           actualizado_en TEXT NOT NULL
         );
+      `);
+    },
+  },
+  {
+    version: 10,
+    descripcion: 'Aísla envíos y evidencias pendientes por técnico',
+    ejecutar: async (db: SqliteDatabasePort) => {
+      await db.execAsync(`
+        ALTER TABLE envios_servicio RENAME TO envios_servicio_v9;
+        CREATE TABLE envios_servicio (
+          servicio_id TEXT NOT NULL,
+          usuario_id TEXT NOT NULL,
+          visita_id TEXT,
+          inspeccion_id TEXT,
+          cierre TEXT NOT NULL DEFAULT 'SIN_SOLICITAR',
+          cierre_payload_json TEXT,
+          aviso_cierre TEXT,
+          intentos_cierre INTEGER NOT NULL DEFAULT 0,
+          ultimo_error TEXT,
+          actualizado_en TEXT NOT NULL,
+          PRIMARY KEY (servicio_id, usuario_id)
+        );
+        INSERT INTO envios_servicio
+        SELECT e.servicio_id, COALESCE(e.usuario_id, (
+                 SELECT MIN(o.user_id) FROM sync_outbox o WHERE o.aggregate_id = e.servicio_id
+                 HAVING COUNT(DISTINCT o.user_id) = 1
+               ), ''), e.visita_id, e.inspeccion_id, e.cierre, e.cierre_payload_json,
+               e.aviso_cierre, e.intentos_cierre, e.ultimo_error, e.actualizado_en
+        FROM envios_servicio_v9 e;
+        DROP TABLE envios_servicio_v9;
+
+        ALTER TABLE files_local ADD COLUMN usuario_id TEXT;
+        UPDATE files_local AS f SET usuario_id = COALESCE((
+          SELECT o.user_id FROM sync_outbox o
+          WHERE o.aggregate_id = f.inspection_id AND o.operation_type = 'REGISTRO_ARCHIVO'
+            AND CASE WHEN json_valid(o.payload_json) THEN json_extract(o.payload_json, '$.fileId') END = f.file_id
+          ORDER BY o.aggregate_seq DESC LIMIT 1
+        ), (SELECT NULLIF(e.usuario_id, '') FROM envios_servicio e WHERE e.servicio_id = f.inspection_id));
+        CREATE INDEX idx_sync_outbox_usuario ON sync_outbox (user_id, status, aggregate_id);
       `);
     },
   },

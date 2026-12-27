@@ -27,7 +27,7 @@ import { ContenidoInformeSeccion } from '../components/ContenidoInformeSeccion';
 import { CorreccionesContenidoSeccion } from '../components/CorreccionesContenidoSeccion';
 import { SeleccionPdfSeccion } from '../components/SeleccionPdfSeccion';
 import { SolicitudCorreccionAviso } from '../../estadisticas/components/SolicitudCorreccionAviso';
-import { CertificadoSeccion, EmitirCertificadoAccion } from '../components/CertificadoSeccion';
+import { CertificadoSeccion, EmitirCertificadoAccion, FormularioEmisionCertificado } from '../components/CertificadoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
 import { momentoLima } from '../model/momento';
 import {
@@ -58,10 +58,10 @@ interface DocumentoDetailPageProps {
   accionesExtra?: ReactNode;
 }
 
-type Accion = 'aprobar' | 'observar' | 'enviar' | 'reabrir' | 'anular';
+type Accion = 'aprobar' | 'observar' | 'enviar' | 'reabrir' | 'anular' | 'certificarEnBarra' | 'certificarEnSeccion';
 
 const AYUDA_REAPERTURA =
-  'Queda en el historial y en la auditoría. El documento vuelve a Observado con el mismo número; el PDF actual se conserva como versión anterior.';
+  'El informe vuelve a Observado con el mismo número. Puede corregirlo y volver a aprobarlo aquí. Si ya se emitió un PDF, se conserva en el historial.';
 
 const TEXTOS_OBSERVACION_SIN_INSPECCION: TextosDialogoMotivo = {
   titulo: 'Observar documento',
@@ -159,7 +159,7 @@ export function DocumentoDetailPage({
     );
   }
 
-  const { fila: doc, historial, pdf, versionesPdf, evidencias, certificado, datosCertificado, inspeccionId, origenReporte } = consulta.data;
+  const { fila: doc, numeroCorrelativo, historial, pdf, versionesPdf, evidencias, certificado, datosCertificado, inspeccionId, origenReporte } = consulta.data;
   // GAF-39: el PDF aprobado es inmutable; con fotos o firmas pendientes el API rechaza la aprobación (409).
   const conPendientes = evidencias.pendientes > 0;
   const anulado = doc.estado === 'ANULADO';
@@ -270,16 +270,37 @@ export function DocumentoDetailPage({
   }
 
   const enRevision = doc.estado === 'ENVIADO_A_REVISION';
+  const informeReabierto = esInforme && doc.estado === 'OBSERVADO' && numeroCorrelativo != null && doc.codigo !== null;
+  const aprobable = revisa && (enRevision || informeReabierto);
   const enviable = revisa && puedeMarcarEnviado(doc.estado, pdf);
   const reabrible = puedeReabrirDocumento(rol, doc.estado, pdf);
   const anulable = !esInforme && revisa && doc.estado === 'OBSERVADO';
   const puedeCrearOtro = anulado && revisa && (origenReporte || datosCertificado);
+  const certificadoPendiente = esInforme && puedeGenerarPdf(doc.estado) && certificado?.requerido && !certificado.emitido;
+  const emitirCertificado = certificadoPendiente && puedeEmitirCertificado(rol, certificado);
+  const formularioCertificado = emitirCertificado ? (
+    <FormularioEmisionCertificado
+      informeId={id}
+      sugerencia={certificado?.sugerencia}
+      onCancelar={() => abrir(null)}
+      onEmitido={(mensaje) => {
+        abrir(null);
+        setAviso(mensaje);
+      }}
+      onError={(mensaje) => {
+        setAviso(null);
+        setError(mensaje);
+      }}
+    />
+  ) : null;
   const bloqueoAprobacion = motivoAprobacionBloqueada(evidencias);
   const nota =
     doc.estado === 'BORRADOR' || doc.estado === 'CERRADO'
       ? 'El técnico todavía no lo ha enviado a revisión. Aparecerá para aprobar cuando lo envíe desde la app Android.'
       : doc.estado === 'OBSERVADO'
-        ? esInforme
+        ? informeReabierto && revisa
+          ? 'Puede corregir el informe y volver a aprobarlo aquí con el mismo número.'
+          : esInforme
           ? 'Se devolvió al técnico para que lo corrija. Volverá a Documentos en revisión cuando lo cierre de nuevo desde la app.'
           : 'Puede anular este documento y crear uno nuevo con los datos de su origen.'
         : null;
@@ -326,26 +347,15 @@ export function DocumentoDetailPage({
                       Crear uno nuevo
                     </Button>
                   ) : null}
-                  {doc.tipo === 'INFORME' && puedeEmitirCertificado(rol, certificado) ? (
-                    <EmitirCertificadoAccion
-                      informeId={id}
-                      sugerencia={certificado?.sugerencia}
-                      onEmitido={(mensaje) => {
-                        setError(null);
-                        setAviso(mensaje);
-                      }}
-                      onError={(mensaje) => {
-                        setAviso(null);
-                        setError(mensaje);
-                      }}
-                    />
+                  {emitirCertificado ? (
+                    <Button variant="primary" onClick={() => abrir('certificarEnBarra')}>Emitir certificado</Button>
                   ) : null}
                   {enRevision && revisa ? (
                     <Button variant="secondary" onClick={() => abrir('observar')}>
                       Observar documento
                     </Button>
                   ) : null}
-                  {enRevision ? (
+                  {aprobable ? (
                     // Un botón deshabilitado no muestra su title en todos los navegadores: el motivo va en el envoltorio.
                     <span className="documento-acciones__envoltura" title={bloqueoAprobacion ?? undefined}>
                       <Button
@@ -354,7 +364,7 @@ export function DocumentoDetailPage({
                         disabled={conPendientes}
                         aria-describedby={bloqueoAprobacion ? 'doc-aprobar-bloqueo' : undefined}
                       >
-                        Aprobar documento
+                        {informeReabierto ? 'Volver a aprobar' : 'Aprobar documento'}
                       </Button>
                     </span>
                   ) : null}
@@ -372,14 +382,20 @@ export function DocumentoDetailPage({
               ) : null}
             </div>
 
-            {accion === null && enRevision && bloqueoAprobacion ? (
+            {accion === null && aprobable && bloqueoAprobacion ? (
               <p id="doc-aprobar-bloqueo" className="documento-acciones__nota">
                 {bloqueoAprobacion}. Se podrá aprobar cuando lleguen todas las fotos y firmas.
               </p>
             ) : null}
             {accion === null && nota ? <p className="documento-acciones__nota">{nota}</p> : null}
+            {accion === null && certificadoPendiente && revisa && !emitirCertificado ? (
+              <p className="documento-acciones__nota">
+                Para emitir el certificado, revise los requisitos en la sección Certificado de saneamiento.
+                {certificado?.motivoNoEmitible ? ` ${certificado.motivoNoEmitible}.` : null}
+              </p>
+            ) : null}
 
-            {accion === 'aprobar' ? (
+            {accion === 'certificarEnBarra' ? formularioCertificado : accion === 'aprobar' ? (
               <div className="documento-confirmacion">
                 <label htmlFor="doc-motivo-aprobacion">Motivo (opcional)</label>
                 <textarea
@@ -496,6 +512,9 @@ export function DocumentoDetailPage({
             tipo={doc.tipo}
             certificado={certificado}
             datosCertificado={datosCertificado}
+            accionEmision={accion === 'certificarEnSeccion' ? formularioCertificado : emitirCertificado && accion === null ? (
+              <Button variant="primary" onClick={() => abrir('certificarEnSeccion')}>Emitir certificado</Button>
+            ) : null}
             onAbrirDocumento={onAbrirDocumento}
           />
 

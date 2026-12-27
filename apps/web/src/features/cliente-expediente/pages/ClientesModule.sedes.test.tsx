@@ -75,15 +75,15 @@ let contador = 0;
 const nuevoId = () => `aaaaaaaa-0000-4000-8000-${String(++contador).padStart(12, '0')}`;
 
 /** API simulada en memoria: cliente, sedes, servicios y catálogos de insumos y equipos. */
-function simularApi(estado: Estado) {
+function simularApi(estado: Estado, clienteApi = cliente) {
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
     const { pathname } = new URL(url);
     const ruta = pathname.replace('/api/mantenimiento', '');
     const metodo = init?.method ?? 'GET';
     const cuerpo = init?.body ? JSON.parse(init.body as string) : undefined;
 
-    if (ruta === '/clientes') return json(200, { total: 1, limit: 100, offset: 0, items: [cliente] });
-    if (ruta === `/clientes/${CLIENTE}`) return json(200, cliente);
+    if (ruta === '/clientes') return json(200, { total: 1, limit: 100, offset: 0, items: [clienteApi] });
+    if (ruta === `/clientes/${CLIENTE}`) return json(200, clienteApi);
 
     if (ruta === '/insumos' || ruta === '/equipos') {
       if (estado.catalogosProhibidos) return json(403, { statusCode: 403, message: 'Forbidden resource' });
@@ -348,8 +348,42 @@ describe('expediente: sedes y servicios conectados al API', () => {
       );
       fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
 
-      expect(await screen.findByText('Este cliente ya tiene una sede con ese nombre.')).toBeInTheDocument();
-      expect(screen.getByLabelText('Nombre del proyecto')).toHaveAttribute('aria-invalid', 'true');
+      const aviso = await screen.findByRole('alert');
+      expect(aviso).toBeVisible();
+      expect(aviso).toHaveTextContent('Este cliente ya tiene una sede con ese nombre.');
+      expect(aviso).toHaveFocus();
+      const nombre = screen.getByLabelText('Nombre del proyecto');
+      expect(nombre).toHaveAttribute('aria-invalid', 'true');
+      expect(nombre).toHaveAccessibleDescription('Este cliente ya tiene una sede con ese nombre.');
+      expect(screen.getByRole('button', { name: 'Registrar sede' })).toBeEnabled();
+    });
+
+    it('muestra y enfoca el aviso si el API rechaza un DNI duplicado', async () => {
+      simularApi(estadoVacio(), { ...cliente, codigoCorto: 'VARIOS', ruc: '12345678910' });
+      const base = fetchMock.getMockImplementation()!;
+      const mensaje = 'Ya existe una sede registrada con el DNI: 45891234';
+      fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+        init?.method === 'POST' && url.endsWith('/proyectos')
+          ? json(409, { statusCode: 409, message: mensaje })
+          : base(url, init),
+      );
+      montar();
+      await abrirExpediente();
+      fireEvent.click(await screen.findByRole('button', { name: 'Nueva sede' }));
+      escribir('DNI de la persona natural', '45891234');
+      escribir('Nombre del proyecto', 'OTRA_SEDE');
+      escribir('Dirección de la sede', 'Av. 1');
+      escribir('Distrito', 'Yanahuara');
+      escribir('Nombre', 'A');
+      escribir('Cargo', 'B');
+      escribir('Teléfono', '054 223344');
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
+
+      const aviso = await screen.findByRole('alert');
+      expect(aviso).toBeVisible();
+      expect(aviso).toHaveTextContent(mensaje);
+      expect(aviso).toHaveFocus();
+      expect(cuerpoDe(llamadas('POST', '/proyectos')[0])).toMatchObject({ dniPersona: '45891234' });
       expect(screen.getByRole('button', { name: 'Registrar sede' })).toBeEnabled();
     });
 

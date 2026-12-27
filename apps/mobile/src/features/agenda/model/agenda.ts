@@ -564,7 +564,8 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     let atenciones: Record<string, AtencionServicio> = get().atenciones;
     try {
       // Cerrados que aún esperan envío: están en la cola de salida.
-      const outbox = new OutboxQueue();
+      const outbox = new OutboxQueue(undefined, tecnicoId ?? '');
+      const envios = new EnviosServicioRepository(undefined, tecnicoId ?? '');
       await outbox.inicializar();
       for (const registro of outbox.obtenerPendientes()) {
         const tipo = registro.operacion.tipo;
@@ -573,7 +574,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         }
       }
       // Finalizados en este celular: esperan el cierre en el servidor o el servidor lo confirmó hoy.
-      for (const servicioId of await new EnviosServicioRepository().listarCerradosEnTelefono(inicioDia)) {
+      for (const servicioId of await envios.listarCerradosEnTelefono(inicioDia)) {
         cerrados.add(servicioId);
       }
       const ids = new Set<string>([
@@ -582,7 +583,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       ]);
       // Qué visita se atiende de cada servicio: distingue dos visitas del mismo servicio el mismo día.
       const leidas: Record<string, AtencionServicio> = {};
-      for (const envio of await new EnviosServicioRepository().listar()) {
+      for (const envio of await envios.listar()) {
         if (ids.has(envio.servicioId)) leidas[envio.servicioId] = { visitaId: envio.visitaId, cierre: envio.cierre };
       }
       atenciones = leidas;
@@ -598,7 +599,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       // Sin acceso al almacenamiento: se conserva lo ya sabido en esta sesión.
       get().serviciosCerrados.forEach((id) => cerrados.add(id));
     }
-    set({ serviciosCerrados: [...cerrados], atenciones });
+    if (get().tecnicoId === tecnicoId) set({ serviciosCerrados: [...cerrados], atenciones });
   },
 
   iniciarAtencionVisita: async (visitaId: string): Promise<boolean> => {
@@ -716,7 +717,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     let envio: EnvioServicio | null;
     try {
       previo = await new BorradorRepository().obtenerPorServicioId(servicio.servicioId, tecnicoId);
-      envio = await new EnviosServicioRepository().obtener(servicio.servicioId);
+      envio = await new EnviosServicioRepository(undefined, tecnicoId).obtener(servicio.servicioId);
     } catch (error) {
       avisar(`${MENSAJE_ERROR_PERSISTENCIA} (${error instanceof Error ? error.message : String(error)})`);
       return false;
@@ -724,12 +725,13 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
 
     const esDeEstaCorreccion = envio?.inspeccionId === servicio.id;
     const abierto = previo !== null && !previo.bloqueada;
-    const esperandoEnvio = envio?.cierre === 'PENDIENTE' || envio?.cierre === 'ESPERANDO_SECCIONES';
+    const esperandoEnvio = envio?.cierre === 'PENDIENTE' || envio?.cierre === 'ESPERANDO_SECCIONES' || envio?.cierre === 'RECHAZADO';
     const trabajoLocal = previo?.datosCampo !== undefined || previo?.datosDrt !== undefined;
 
     // Una corrección a medias de esta misma inspección se continúa tal cual: sin red y sin pisar lo avanzado.
     // (Sin configuración del servicio es una copia dejada por un error anterior: se vuelve a armar abajo.)
-    const continuar = esDeEstaCorreccion && abierto && trabajoLocal && previo?.configServicio !== undefined && envio?.cierre !== 'PENDIENTE';
+    const continuar = esDeEstaCorreccion && abierto && trabajoLocal && previo?.configServicio !== undefined &&
+      envio?.cierre !== 'PENDIENTE' && envio?.cierre !== 'RECHAZADO';
     if (!continuar) {
       if (esDeEstaCorreccion && esperandoEnvio) {
         avisar(MENSAJE_CORRECCION_YA_FINALIZADA);

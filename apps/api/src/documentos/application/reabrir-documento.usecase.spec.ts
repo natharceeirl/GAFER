@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import { NumeracionDocumento } from './numeracion-documento';
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { CrearDocumentoUseCase } from './crear-documento.usecase';
 import { TransicionarDocumentoUseCase } from './transicionar-documento.usecase';
 import { SolicitarPdfDocumentoUseCase } from './solicitar-pdf-documento.usecase';
@@ -121,19 +121,28 @@ describe('ReabrirDocumentoUseCase (GAF-51)', () => {
     ]);
   });
 
-  it('la nueva aprobación emite otro PDF (otra clave y otra huella) y el anterior sigue intacto y descargable', async () => {
-    const { reabrir, transicionar, generar, obtener, obtenerPdf, obtenerVersion, almacen, aprobadoConPdf } = montar();
-    const id = await aprobadoConPdf();
+  it.each([{ estado: 'APROBADO', actor: SUPERVISOR }, { estado: 'ENVIADO', actor: ADMIN }] as const)(
+    'reaprueba un informe reabierto desde $estado, conserva su número y emite otra versión del PDF', async ({ estado, actor }) => {
+    const { reabrir, transicionar, generar, obtener, obtenerPdf, obtenerVersion, almacen, inspecciones, aprobadoConPdf } = montar();
+    const id = await aprobadoConPdf('ins-1');
     const v1 = await obtenerPdf.ejecutar(id);
+    const { codigo, numeroCorrelativo } = await obtener.ejecutar(id);
+    if (estado === 'ENVIADO') await transicionar.ejecutar(id, estado, SUPERVISOR);
     await reabrir.ejecutar(id, ADMIN, MOTIVO);
 
-    await transicionar.ejecutar(id, 'ENVIADO_A_REVISION', SUPERVISOR);
-    await transicionar.ejecutar(id, 'APROBADO', SUPERVISOR);
+    const tecnico = { id: 'tec-1', usuario: 'TEC.UNO', rol: 'TECNICO_OPERADOR' };
+    await expect(transicionar.ejecutar(id, 'APROBADO', tecnico)).rejects.toBeInstanceOf(ForbiddenException);
+    expect((await inspecciones.buscar('ins-1'))?.estado).toBe('OBSERVADO');
+    await transicionar.ejecutar(id, 'APROBADO', actor);
+    expect((await inspecciones.buscar('ins-1'))?.estado).toBe('CERRADO');
+    expect((await obtener.ejecutar(id)).pdf.estado).toBe('PENDIENTE');
     await generar.ejecutar(id);
 
     const v2 = await obtenerPdf.ejecutar(id);
     expect(v2.sha256).not.toBe(v1.sha256);
     const detalle = await obtener.ejecutar(id);
+    expect(detalle).toMatchObject({ estado: 'APROBADO', codigo, numeroCorrelativo });
+    expect(detalle.transiciones.at(-1)).toMatchObject({ estadoAnterior: 'OBSERVADO', estadoNuevo: 'APROBADO' });
     expect(detalle.pdf).toMatchObject({ estado: 'GENERADO', version: 2, sha256: v2.sha256 });
     expect(detalle.versionesPdf.map((v) => [v.version, v.sha256])).toEqual([[1, v1.sha256]]);
 
@@ -141,6 +150,7 @@ describe('ReabrirDocumentoUseCase (GAF-51)', () => {
     expect(anterior.contenido.equals(v1.contenido)).toBe(true);
     expect(anterior).toMatchObject({ version: 1, sha256: v1.sha256, nombreArchivo: `${v1.codigo}-v1.pdf` });
     expect(createHash('sha256').update((await almacen.obtener(`documentos/${id}/${v1.codigo}.pdf`))!).digest('hex')).toBe(v1.sha256);
+    expect(await almacen.obtener(`documentos/${id}/${v1.codigo}-v2.pdf`)).toEqual(v2.contenido);
   });
 
   it('un trabajo de PDF que llega tarde al documento reabierto no lo genera', async () => {

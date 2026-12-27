@@ -229,8 +229,13 @@ describe('ClientesModule conectado al API', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Registrar cliente' }));
 
-    expect(await screen.findByText('Ya hay un cliente registrado con ese RUC.')).toBeInTheDocument();
-    expect(screen.getByLabelText('RUC')).toHaveAttribute('aria-invalid', 'true');
+    const aviso = await screen.findByRole('alert');
+    expect(aviso).toBeVisible();
+    expect(aviso).toHaveTextContent('Ya hay un cliente registrado con ese RUC.');
+    expect(aviso).toHaveFocus();
+    const ruc = screen.getByLabelText('RUC');
+    expect(ruc).toHaveAttribute('aria-invalid', 'true');
+    expect(ruc).toHaveAccessibleDescription('Ya hay un cliente registrado con ese RUC.');
     expect(screen.getByRole('button', { name: 'Registrar cliente' })).toBeEnabled();
   });
 

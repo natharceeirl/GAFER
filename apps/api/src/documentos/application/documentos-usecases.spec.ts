@@ -80,6 +80,20 @@ describe('TransicionarDocumentoUseCase', () => {
     expect(detalle.transiciones).toHaveLength(1);
   });
 
+  it('un informe observado antes de la primera aprobación debe volver a revisión', async () => {
+    const { crear, transicionar, obtener } = montar();
+    const doc = await crear.ejecutar('cli-1', 'INFORME', ACTOR);
+    await transicionar.ejecutar(doc.id, 'CERRADO', ACTOR);
+    await transicionar.ejecutar(doc.id, 'ENVIADO_A_REVISION', ACTOR);
+    await transicionar.ejecutar(doc.id, 'OBSERVADO', ACTOR, 'Corregir las observaciones');
+
+    await expect(transicionar.ejecutar(doc.id, 'APROBADO', ACTOR)).rejects.toThrow('No se puede pasar de OBSERVADO a APROBADO');
+    expect(await obtener.ejecutar(doc.id)).toMatchObject({ estado: 'OBSERVADO', numeroCorrelativo: null, codigo: null });
+
+    await transicionar.ejecutar(doc.id, 'ENVIADO_A_REVISION', ACTOR);
+    expect((await transicionar.ejecutar(doc.id, 'APROBADO', ACTOR)).numeroCorrelativo).toBe(1);
+  });
+
   it('responde NotFound si el documento no existe', async () => {
     const { transicionar } = montar();
     await expect(transicionar.ejecutar('x', 'CERRADO', ACTOR)).rejects.toThrow(NotFoundException);

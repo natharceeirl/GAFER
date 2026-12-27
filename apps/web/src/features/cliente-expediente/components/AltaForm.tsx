@@ -1,4 +1,4 @@
-import type { FormEvent, ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Button } from '../../../shared/ui/atoms/Button';
 import './alta-form.css';
@@ -18,9 +18,20 @@ interface AltaFormLayoutProps {
   enviando?: boolean;
   /** Impide guardar sin cambiar el texto del botón (por ejemplo, mientras se sube un archivo). */
   bloqueado?: boolean;
-  /** Error que no corresponde a un campo (red caída, permisos, etc.). */
+  /** Mensaje de error para el aviso del formulario. */
   errorGeneral?: string | null;
   children: ReactNode;
+}
+
+function enfocarError(elemento: HTMLElement) {
+  if (typeof elemento.scrollIntoView !== 'function') {
+    elemento.focus();
+    return;
+  }
+
+  const reducirMovimiento = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  elemento.focus({ preventScroll: true });
+  elemento.scrollIntoView({ behavior: reducirMovimiento ? 'auto' : 'smooth', block: 'center' });
 }
 
 /** Hoja de alta de Mantenimiento (§7): los errores recién aparecen al intentar registrar, no mientras se escribe. */
@@ -39,8 +50,25 @@ export function AltaFormLayout({
   errorGeneral = null,
   children,
 }: AltaFormLayoutProps) {
+  const aviso = useRef<HTMLDivElement>(null);
+  const [intentos, setIntentos] = useState(0);
+  const ultimoIntento = useRef(0);
+  const hayErroresDeValidacion = mostrarErrores && cantidadErrores > 0;
+
+  useEffect(() => {
+    const nuevoIntento = intentos !== ultimoIntento.current;
+    ultimoIntento.current = intentos;
+    if (!aviso.current || enviando || (!nuevoIntento && !errorGeneral)) return;
+
+    const primerCampoInvalido = errorGeneral
+      ? null
+      : aviso.current.closest('form')?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)');
+    enfocarError(primerCampoInvalido ?? aviso.current);
+  }, [enviando, errorGeneral, intentos]);
+
   function enviar(e: FormEvent) {
     e.preventDefault();
+    setIntentos((prev) => prev + 1);
     onSubmit();
   }
 
@@ -57,15 +85,15 @@ export function AltaFormLayout({
         }
       />
       <form className="alta-form" onSubmit={enviar} noValidate>
-        {mostrarErrores && cantidadErrores > 0 ? (
-          <p className="alta-form__resumen" role="alert">
-            {cantidadErrores === 1 ? 'Hay 1 campo por corregir.' : `Hay ${cantidadErrores} campos por corregir.`} Están marcados abajo.
-          </p>
-        ) : null}
-        {errorGeneral ? (
-          <p className="alta-form__resumen" role="alert">
-            {errorGeneral}
-          </p>
+        {hayErroresDeValidacion || errorGeneral ? (
+          <div className="alta-form__resumen" role="alert" tabIndex={-1} ref={aviso}>
+            {hayErroresDeValidacion ? (
+              <div>
+                {cantidadErrores === 1 ? 'Hay 1 campo por corregir.' : `Hay ${cantidadErrores} campos por corregir.`} Están marcados abajo.
+              </div>
+            ) : null}
+            {errorGeneral ? <div>{errorGeneral}</div> : null}
+          </div>
         ) : null}
         {children}
         <div className="alta-form__acciones">

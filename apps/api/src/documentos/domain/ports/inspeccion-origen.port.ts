@@ -19,10 +19,16 @@ export interface InspeccionOrigenPort {
    * vuelva a cerrar. Conserva participantes, evidencias y snapshot. Si la inspección no está CERRADO lanza 409.
    */
   devolverParaCorreccion(inspeccionId: string, contexto?: ContextoTransaccional): Promise<void>;
+  /** Cierra una inspección observada al reaprobar su informe desde Web, conservando los datos de campo. */
+  cerrarTrasCorreccionWeb(inspeccionId: string, contexto: ContextoTransaccional): Promise<void>;
 }
 
 export const INSPECCION_ORIGEN = Symbol('INSPECCION_ORIGEN');
 
 export function mensajeInspeccionNoDevolvible(inspeccionId: string): string {
   return `La inspección ${inspeccionId} no está cerrada: no se puede devolver al técnico`;
+}
+
+export function mensajeInspeccionNoCerrable(inspeccionId: string): string {
+  return `La inspección ${inspeccionId} no está observada: no se puede cerrar al reaprobar el informe`;
 }

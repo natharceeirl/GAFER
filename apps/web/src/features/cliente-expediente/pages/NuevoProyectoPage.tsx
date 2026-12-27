@@ -67,6 +67,7 @@ export function NuevoProyectoPage({
     if (!corregidos.includes(campo)) delServidor[campo] = erroresServidor[campo];
   }
   const visibles = { ...(intentado ? errores : {}), ...delServidor };
+  const aviso = errorGeneral ?? (Object.values(delServidor).filter(Boolean).join(' ') || null);
 
   function set<K extends keyof DatosProyecto>(campo: K, valor: DatosProyecto[K]) {
     setDatos((prev) => ({ ...prev, [campo]: valor }));
@@ -92,7 +93,7 @@ export function NuevoProyectoPage({
       cantidadErrores={Object.keys(errores).length}
       mostrarErrores={intentado}
       enviando={enviando}
-      errorGeneral={errorGeneral}
+      errorGeneral={aviso}
       onSubmit={registrar}
       onCancelar={onCancelar}
     >

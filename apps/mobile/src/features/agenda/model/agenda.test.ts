@@ -326,7 +326,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       const store = useAgendaStore.getState();
       await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
       const [a, b] = useAgendaStore.getState().items;
-      const envios = new EnviosServicioRepository();
+      const envios = new EnviosServicioRepository(undefined, tecnicoId);
       await envios.registrarSeccionFinalizada(a.servicioId, tecnicoId, { quedanSeccionesAbiertas: false });
       await envios.registrarSeccionFinalizada(b.servicioId, tecnicoId, { quedanSeccionesAbiertas: false });
       await envios.marcarCerrado(b.servicioId);
@@ -338,10 +338,11 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
 
     it('un servicio cerrado en una visita anterior vuelve a poder atenderse en sede (una inspección por visita)', async () => {
       const store = useAgendaStore.getState();
+      await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
       await store.cargarSedes(crearFuenteSedesDePrueba());
       const sede = useAgendaStore.getState().sedesActivas[0];
       const servicio = sede.servicios[0];
-      const envios = new EnviosServicioRepository();
+      const envios = new EnviosServicioRepository(undefined, tecnicoId);
       await envios.registrarAtencion(servicio.servicioId, { usuarioId: tecnicoId, visitaId: null });
       await envios.guardarInspeccion(servicio.servicioId, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
       await envios.registrarSeccionFinalizada(servicio.servicioId, tecnicoId, { quedanSeccionesAbiertas: false });

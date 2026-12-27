@@ -30,24 +30,47 @@ describe('DocumentoDetailPage: certificado de saneamiento', () => {
     vi.unstubAllGlobals();
   });
 
-  it('un informe aprobado certificable ofrece "Emitir certificado" en la barra de acciones y avisa al emitirlo', async () => {
+  it.each([
+    { estado: 'APROBADO', entrada: 'Acciones del documento' },
+    { estado: 'ENVIADO', entrada: 'Certificado de saneamiento' },
+  ] as const)('en $estado ofrece emitir en ambos lugares y confirma desde $entrada', async ({ estado, entrada }) => {
     simularApiDocumentos(fetchMock, {
       detalle: detalleApi({
-        estado: 'APROBADO',
+        estado,
         certificado: { requerido: true, emitible: true, motivoNoEmitible: null, emitido: null, sugerencia: { fechaEmision: '2026-11-22', vigenteHasta: '2027-02-18' } },
       }),
     });
     const simulado = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
       (init?.method ?? 'GET') === 'POST' && String(url).endsWith('/certificado')
-        ? json(201, { id: CERTIFICADO, codigo: 'CERTIFICADO-007-2026', numeroCorrelativo: 7, estado: 'APROBADO', informeId: ID_DOC, fechaServicio: '2026-11-20', vigenteHasta: '2027-02-18' })
+        ? json(201, { id: CERTIFICADO, codigo: 'CERTIFICADO-007-2026', numeroCorrelativo: 7, estado: 'APROBADO', informeId: ID_DOC, fechaServicio: '2026-11-20', fechaEmision: '2026-11-22', vigenteHasta: '2027-02-18' })
         : simulado(url, init),
     );
     montar();
     const barra = await screen.findByRole('region', { name: 'Acciones del documento' });
-    fireEvent.click(within(barra).getByRole('button', { name: 'Emitir certificado' }));
-    fireEvent.click(within(barra).getByRole('button', { name: 'Confirmar emisión' }));
+    const seccion = screen.getByRole('region', { name: 'Certificado de saneamiento' });
+    expect(within(barra).getByRole('button', { name: 'Emitir certificado' })).toBeEnabled();
+    expect(within(seccion).getByRole('button', { name: 'Emitir certificado' })).toBeEnabled();
+    const region = screen.getByRole('region', { name: entrada });
+    fireEvent.click(within(region).getByRole('button', { name: 'Emitir certificado' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Emitir el certificado de saneamiento' });
+    expect(region).toContainElement(dialogo);
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar emisión' }));
     expect(await screen.findByText('Certificado CERTIFICADO-007-2026 emitido, vigente hasta el 18/02/2027.')).toBeInTheDocument();
+    expect(llamadasApi(fetchMock, 'POST', '/certificado')).toHaveLength(1);
+  });
+
+  it('si falta la vigencia del servicio, la barra y la sección explican el requisito', async () => {
+    const motivo = 'El servicio requiere certificado pero no tiene configurada la vigencia en días';
+    simularApiDocumentos(fetchMock, {
+      detalle: detalleApi({ estado: 'APROBADO', certificado: { requerido: true, emitible: false, motivoNoEmitible: motivo, emitido: null } }),
+    });
+    montar();
+    const barra = await screen.findByRole('region', { name: 'Acciones del documento' });
+    const seccion = screen.getByRole('region', { name: 'Certificado de saneamiento' });
+    expect(within(barra).getByText(/no tiene configurada la vigencia en días/)).toBeInTheDocument();
+    expect(within(seccion).getByText(motivo)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Emitir certificado' })).not.toBeInTheDocument();
   });
 
   it('el Supervisor no ve "Emitir certificado" en un informe que aún no se puede certificar', async () => {
@@ -74,6 +97,7 @@ describe('DocumentoDetailPage: certificado de saneamiento', () => {
     montar();
     fireEvent.click(await screen.findByRole('button', { name: 'Ver certificado' }));
     expect(onAbrirDocumento).toHaveBeenCalledWith(CERTIFICADO);
+    expect(screen.queryByRole('button', { name: 'Emitir certificado' })).not.toBeInTheDocument();
   });
 
   it('el tipo se muestra con su nombre legible', async () => {
