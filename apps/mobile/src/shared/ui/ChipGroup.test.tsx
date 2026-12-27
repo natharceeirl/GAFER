@@ -1,16 +1,19 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 
-const { testRuntime, rnTools } = await vi.hoisted(async () => {
+const { testRuntime, rnTools, pressableMock } = await vi.hoisted(async () => {
   const { createReactTestRuntime, createReactNativeMock } = await import('../../test-utils/rn-test-harness');
+  const rnTools = createReactNativeMock();
   return {
     testRuntime: createReactTestRuntime(),
-    rnTools: createReactNativeMock(),
+    rnTools,
+    pressableMock: vi.fn(rnTools.rnMock.Pressable),
   };
 });
 
 vi.mock('react', () => testRuntime.reactMock);
-vi.mock('react-native', () => rnTools.rnMock);
+vi.mock('react-native', () => ({ ...rnTools.rnMock, Pressable: pressableMock }));
 
+import type { PressableProps } from 'react-native';
 import { ChipGroup } from './ChipGroup';
 
 const OPCIONES = [
@@ -26,7 +29,10 @@ function opciones() {
 }
 
 describe('ChipGroup', () => {
-  afterEach(() => testRuntime.unmount());
+  afterEach(() => {
+    testRuntime.unmount();
+    pressableMock.mockClear();
+  });
 
   it('selección única: role radio, estado, testIDs y marca de elegido', () => {
     const onCambio = vi.fn<(v: Valor) => void>();
@@ -76,6 +82,32 @@ describe('ChipGroup', () => {
     expect(onCambio).toHaveBeenLastCalledWith([]);
   });
 
+  it('mantiene 48 dp y aplica la escala solo mientras se presionan chips habilitados', () => {
+    testRuntime.render(ChipGroup<Valor>, {
+      opciones: opciones(),
+      valor: 'consumo',
+      onCambio: vi.fn(),
+      testIDPrefix: 'chip',
+      accesibleEtiqueta: 'Estado',
+    });
+
+    for (const id of ['chip-ok', 'chip-consumo']) {
+      const chip = testRuntime.getByTestId(id);
+      const reposo = Object.assign({}, ...(chip.props.style as object[]));
+      expect(chip.type).toBe('Pressable');
+      expect(reposo).toMatchObject({ minHeight: 48, minWidth: 48 });
+      expect(reposo).not.toHaveProperty('transform');
+
+      const [props] = pressableMock.mock.calls.find(([props]) => props.testID === id)!;
+      const estilo = props.style as PressableProps['style'];
+      expect(typeof estilo).toBe('function');
+      expect(typeof estilo === 'function' && estilo({ pressed: true })).toContainEqual({
+        transform: [{ scale: 0.97 }],
+        opacity: 0.94,
+      });
+    }
+  });
+
   it('deshabilitado no deja elegir y lo informa en el estado', () => {
     testRuntime.render(ChipGroup<Valor>, {
       opciones: opciones(),
@@ -88,5 +120,10 @@ describe('ChipGroup', () => {
     const chip = testRuntime.getByTestId('chip-ok');
     expect(chip.props.disabled).toBe(true);
     expect((chip.props.accessibilityState as { disabled: boolean }).disabled).toBe(true);
+    const [props] = pressableMock.mock.calls.find(([props]) => props.testID === 'chip-ok')!;
+    const estilo = props.style as PressableProps['style'];
+    expect(typeof estilo === 'function' && estilo({ pressed: true })).not.toContainEqual(
+      expect.objectContaining({ transform: expect.any(Array) }),
+    );
   });
 });

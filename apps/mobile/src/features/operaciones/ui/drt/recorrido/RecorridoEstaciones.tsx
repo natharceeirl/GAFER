@@ -34,7 +34,10 @@ import { ModalNuevoPlano } from './ModalNuevoPlano';
 import { PanelEstacion } from './PanelEstacion';
 
 const SIN_ESTACIONES: EstacionServidor[] = [];
+const SIN_PLANOS: readonly PlanoMapa[] = [];
+const SIN_MENSAJES: readonly string[] = [];
 const DURACION_AVISO_MS = 8000;
+const ListaRecorridoMemo = React.memo(ListaRecorrido);
 
 /** Lo que el recorrido necesita del Mapa Murino del proyecto; sin él solo existe la vista Lista. */
 export interface MapaRecorridoDeps {
@@ -154,7 +157,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const disposicion = disposicionRecorrido(width, height);
   const tablet = disposicion === 'tablet';
 
-  const planosMapa = mapa?.planos ?? [];
+  const planosMapa = mapa?.planos ?? SIN_PLANOS;
   const hayPlanos = planosMapa.length > 0;
   const [vistaElegida, setVistaElegida] = useState<VistaRecorrido | null>(null);
   const vista: VistaRecorrido = hayPlanos ? (vistaElegida ?? 'plano') : 'lista';
@@ -643,14 +646,24 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     [],
   );
 
-  const ceboEnPanel: CeboVisitaEnTarjeta | undefined = ceboVisita && estActiva
-    ? {
-        resumen: ceboVisita.resumen,
-        onMarcarPropio: ceboVisita.onMarcarPropio,
-        onUsarVisita: ceboVisita.onUsarVisita,
-        propio: !ceboVisita.coincide(estActiva) || ceboVisita.propias.includes(claveEstacion(estActiva)),
-      }
-    : undefined;
+  const { resumen, onMarcarPropio, onUsarVisita } = ceboVisita ?? {};
+  const propio = Boolean(ceboVisita && estActiva && (
+    !ceboVisita.coincide(estActiva) || ceboVisita.propias.includes(claveEstacion(estActiva))
+  ));
+  const tieneCeboEnPanel = Boolean(ceboVisita && estActiva);
+  const ceboEnPanel = useMemo<CeboVisitaEnTarjeta | undefined>(
+    () => tieneCeboEnPanel && resumen !== undefined && onMarcarPropio && onUsarVisita
+      ? { resumen, onMarcarPropio, onUsarVisita, propio }
+      : undefined,
+    [tieneCeboEnPanel, resumen, onMarcarPropio, onUsarVisita, propio],
+  );
+  const accionesPanel = useMemo(
+    () => ({ ...accionesEstacion, cambiarTipoDispositivo: cambiarTipoSeleccionada }),
+    [accionesEstacion, cambiarTipoSeleccionada],
+  );
+  const { anterior, siguiente } = vecinas;
+  const vecinasPanel = useMemo(() => ({ anterior, siguiente }), [anterior, siguiente]);
+  const cerrarFichaEnEdicion = useCallback(() => setFichaEnEdicion(false), []);
 
   // El historial sale de las estaciones del plano de la estación (plano + número), no del plano que se esté mirando.
   const servidorDeActiva = estActiva?.planoId ? mapa?.datos[estActiva.planoId]?.estaciones : undefined;
@@ -700,7 +713,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         onReintentarPlano={mapa?.onReintentarPlano}
       />
     ) : (
-      <ListaRecorrido
+      <ListaRecorridoMemo
         estaciones={enPlanoActivo}
         sinPlano={sinPlanoAsignado}
         seleccionada={estacionSeleccionada}
@@ -739,13 +752,13 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     <PanelEstacion
       est={estActiva}
       total={totalDelPlano}
-      vecinas={vecinas}
+      vecinas={vecinasPanel}
       bloqueada={bloqueada}
       esPrimera={primeraVisita || Boolean(estActiva?.esInstalacion)}
       faltantes={estActiva ? (faltantesPorEstacion.get(claveEstacion(estActiva)) ?? 0) : 0}
-      mensajes={mensajesEstacionActiva}
+      mensajes={mensajesEstacionActiva.length > 0 ? mensajesEstacionActiva : SIN_MENSAJES}
       opcionesCebo={opcionesCebo}
-      acciones={{ ...accionesEstacion, cambiarTipoDispositivo: cambiarTipoSeleccionada }}
+      acciones={accionesPanel}
       ceboVisita={ceboEnPanel}
       historial={historial}
       ultimaReposicion={fechaUltimaReposicion}
@@ -756,7 +769,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       franja={franja}
       ampliada={ampliada}
       onAlternarAmpliada={puedeAmpliar ? alternarAmpliada : undefined}
-      onCerrar={!tablet ? (modo === 'editar' ? () => setFichaEnEdicion(false) : onDeseleccionarEstacion) : undefined}
+      onCerrar={tablet ? undefined : modo === 'editar' ? cerrarFichaEnEdicion : onDeseleccionarEstacion}
       textoVacio={
         vista === 'plano'
           ? 'Aún no hay estaciones. Pase a «Editar plano» y toque el plano para crear la primera.'
@@ -830,7 +843,7 @@ const estilos = StyleSheet.create({
   columna: { flex: 1 },
   zonaMapa: { flex: 55 },
   zonaMapaLlena: { flex: 1 },
-  zonaFranja: { flexGrow: 0, flexShrink: 0, maxHeight: 48 },
+  zonaFranja: { flexGrow: 0, flexShrink: 0, minHeight: TOKENS.toque },
   zonaPanel: { flex: 45 },
   zonaMapaFranja: { flex: 30 },
   zonaPanelAmplia: { flex: 70 },

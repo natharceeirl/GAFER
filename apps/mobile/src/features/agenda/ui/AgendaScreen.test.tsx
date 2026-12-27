@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { OperacionSyncSchema } from '@gafer/contracts';
 import { flushMicrotasks } from '../../../test-utils/rn-test-harness';
-import { abrirListaPasos, irAlPaso } from '../../../test-utils/pasos';
+import { abrirListaPasos, irAPasoCampo } from '../../../test-utils/pasos';
+import { irAPasoCampoDrt } from '../../../test-utils/drt-pasos';
 
 const { testRuntime, rnTools } = await vi.hoisted(async () => {
   const { createReactTestRuntime, createReactNativeMock } = await import(
@@ -213,18 +214,18 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       await promesaClick;
       await flushMicrotasks();
 
-      // FormularioCampoScreen se montó con los datos reales de la visita y los 10 pasos unificados DRT
+      // FormularioCampoScreen se montó con los datos reales de la visita y los 6 pasos unificados DRT
       expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
       const texto = testRuntime.getTextContent();
       expect(texto).toContain(visita.clienteRazonSocial);
       expect(texto).toContain(visita.sedeNombre);
       abrirListaPasos(testRuntime);
       expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).toBeNull();
-      // 10 pasos DRT: el certificado se responde en Conformidad, no tiene paso propio (requisito 19)
-      expect(testRuntime.queryByTestId('paso-fila-10')).not.toBeNull();
-      expect(testRuntime.queryByTestId('paso-fila-11')).toBeNull();
-      // Insumos y dosis es el paso 6 en un servicio DRT
-      (testRuntime.getByTestId('paso-fila-6').props.onPress as () => void)();
+      // 6 pasos DRT: el certificado se responde en Conformidad, no tiene paso propio (requisito 19)
+      expect(testRuntime.queryByTestId('paso-fila-6')).not.toBeNull();
+      expect(testRuntime.queryByTestId('paso-fila-7')).toBeNull();
+      // Insumos, equipos y método es el paso 3 en un servicio DRT
+      (testRuntime.getByTestId('paso-fila-3').props.onPress as () => void)();
       expect(testRuntime.getTextContent()).toContain('DemoRaticida Bloque B');
       expect(useBorradorStore.getState().borrador?.servicioId).toBe(visita.servicioId);
       expect(
@@ -318,9 +319,10 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await flushMicrotasks();
 
     expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
-    // Contingencia no exige bloque de certificado por defecto (8 pasos)
+    // Contingencia no agrega un paso de certificado
     abrirListaPasos(testRuntime);
-    expect(testRuntime.queryByTestId('paso-fila-9')).toBeNull();
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-5'))).toContain('Conformidad y firma');
+    expect(testRuntime.queryByTestId('paso-fila-6')).toBeNull();
     expect(testRuntime.queryByTestId('input-certificado-numero')).toBeNull();
     const borrador = useBorradorStore.getState().borrador;
     expect(borrador?.clienteRazonSocial).toBe(sede.clienteRazonSocial);
@@ -339,12 +341,12 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await (testRuntime.getByTestId(`boton-atender-${visita.id}`).props.onPress as () => Promise<void>)();
     await flushMicrotasks();
 
-    // Editar observación en Paso 8 (Diagnóstico) y la actividad en Paso 1 (Datos del servicio)
-    irAlPaso(testRuntime, 8);
+    // Editar la observación en Diagnóstico y la actividad en Datos y cebo
+    irAPasoCampoDrt(testRuntime, 'diagnostico');
     (testRuntime.getByTestId('input-observaciones-libre').props.onChangeText as (t: string) => void)(
       'Observación de campo persistente',
     );
-    irAlPaso(testRuntime, 1);
+    irAPasoCampoDrt(testRuntime, 'personal');
     (testRuntime.getByTestId('chip-actividad-MONITOREO').props.onPress as () => void)();
 
     // Volver a la agenda: guarda ambos borradores de forma atómica
@@ -365,7 +367,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     (testRuntime.getByTestId('boton-abrir-formulario-campo').props.onPress as () => void)();
     await flushMicrotasks();
     expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
-    irAlPaso(testRuntime, 8);
+    irAPasoCampoDrt(testRuntime, 'diagnostico');
     expect(testRuntime.getByTestId('input-observaciones-libre').props.value).toBe(
       'Observación de campo persistente',
     );
@@ -717,12 +719,12 @@ describe('AgendaScreen (F1, F3, F6)', () => {
 
     await (testRuntime.getByTestId(`boton-atender-${visita.id}`).props.onPress as () => Promise<void>)();
     await flushMicrotasks();
-    irAlPaso(testRuntime, 2);
+    irAPasoCampo(testRuntime, 'insumos');
     const equipoId = String(visita.equiposAutorizados?.[0]);
     const toggle = testRuntime.getByTestId(`equipo-toggle-${equipoId}`);
     const marcadoAntes = (toggle.props.accessibilityState as { checked: boolean }).checked;
     (toggle.props.onPress as () => void)();
-    irAlPaso(testRuntime, 3);
+    irAPasoCampo(testRuntime, 'diagnostico');
 
     await (testRuntime.getByTestId('cabecera-formulario-volver').props.onPress as () => Promise<void>)();
     await flushMicrotasks(40);

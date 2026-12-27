@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Icono } from '../../../../shared/ui';
 import { TOKENS } from '../../../../shared/theme/tokens';
@@ -36,6 +36,13 @@ interface BarraPasosNavegacionProps {
 export const BarraPasos: React.FC<BarraPasosProps | BarraPasosNavegacionProps> = (props) =>
   'pasos' in props ? <BarraNavegacion {...props} /> : <BarraAcciones {...props} />;
 
+const ESTADO_VISUAL = {
+  completo: { icono: 'confirmar', color: TOKENS.verde },
+  prellenado: { icono: 'editar', color: TOKENS.info },
+  pendiente: { icono: 'advertencia', color: TOKENS.inkSoft },
+  opcional: { icono: 'circulo', color: TOKENS.inkSoft },
+} as const;
+
 const BarraNavegacion: React.FC<BarraPasosNavegacionProps> = ({
   pasoActual,
   pasos,
@@ -47,6 +54,8 @@ const BarraNavegacion: React.FC<BarraPasosNavegacionProps> = ({
       const actual = paso.numero === pasoActual;
       const estado = estadoAvancePaso(paso);
       const etiqueta = ETIQUETA_AVANCE[estado];
+      const { icono, color } = ESTADO_VISUAL[estado];
+      const colorEstado = intentoFinalizar && estado === 'pendiente' ? TOKENS.rojo : color;
       return (
         <Pressable
           key={paso.numero}
@@ -55,12 +64,18 @@ const BarraNavegacion: React.FC<BarraPasosNavegacionProps> = ({
           accessibilityRole="button"
           accessibilityLabel={`Paso ${paso.numero}, ${paso.titulo}, ${etiqueta.texto}`}
           accessibilityState={{ selected: actual }}
-          style={({ pressed }) => [styles.paso, pressed && styles.pasoPresionado, actual && styles.pasoActual]}
+          style={({ pressed }) => [
+            styles.paso,
+            pressed && styles.pasoPresionado,
+            actual && styles.pasoActual,
+            pressed && styles.controlPresionado,
+          ]}
         >
-          <Text style={styles.numeroPaso}>{paso.numero}</Text>
-          <Text style={[styles.estadoPaso, estilosEstado[estado], intentoFinalizar && estado === 'pendiente' && styles.pasoConFaltantes]}>
-            {etiqueta.abreviado}
-          </Text>
+          <View style={styles.filaNumeroPaso}>
+            <Text style={styles.numeroPaso}>{paso.numero}</Text>
+            <Icono nombre={icono} tamano="sm" color={colorEstado} />
+          </View>
+          <Text style={[styles.estadoPaso, { color: colorEstado }]}>{etiqueta.abreviado}</Text>
         </Pressable>
       );
     })}
@@ -113,15 +128,15 @@ const BarraAcciones: React.FC<BarraPasosProps> = ({
   if (tecladoAbierto) {
     return (
       <View style={styles.barraTeclado}>
-        <TouchableOpacity
+        <Pressable
           testID="boton-ocultar-teclado"
-          style={styles.botonOcultarTeclado}
+          style={({ pressed }) => [styles.botonOcultarTeclado, pressed && styles.controlPresionado]}
           onPress={() => Keyboard.dismiss()}
           accessibilityRole="button"
           accessibilityLabel="Ocultar teclado"
         >
           <Text style={styles.textoOcultarTeclado}>Listo · ocultar teclado</Text>
-        </TouchableOpacity>
+        </Pressable>
       </View>
     );
   }
@@ -141,7 +156,7 @@ const BarraAcciones: React.FC<BarraPasosProps> = ({
       testID={testIdFinalizar}
       // Celular: tres botones en una fila; el título completo se cortaría ("Finalizar s…"), así que va abreviado.
       titulo={totalFaltantes > 0 ? `Revisar (${faltantesTexto})` : celular ? 'Finalizar' : tituloFinalizar}
-      icono={totalFaltantes > 0 ? undefined : 'confirmar'}
+      icono={totalFaltantes > 0 ? 'advertencia' : 'confirmar'}
       accessibilityLabel={totalFaltantes > 0 ? undefined : tituloFinalizar}
       onPress={onFinalizar}
       deshabilitado={ocupado}
@@ -189,11 +204,10 @@ const BarraAcciones: React.FC<BarraPasosProps> = ({
         </View>
       ) : null}
       {totalFaltantes > 0 && onIrAlSiguienteFaltante ? (
-        <TouchableOpacity
+        <Pressable
           testID="tira-faltantes"
-          style={styles.tiraFaltantes}
+          style={({ pressed }) => [styles.tiraFaltantes, pressed && styles.controlPresionado]}
           onPress={onIrAlSiguienteFaltante}
-          activeOpacity={0.8}
           accessibilityRole="button"
           accessibilityLabel={`Faltan ${faltantesTexto} datos. Ir al siguiente campo faltante`}
         >
@@ -202,15 +216,19 @@ const BarraAcciones: React.FC<BarraPasosProps> = ({
           </Text>
           <Text style={styles.accionTiraFaltantes} numberOfLines={1}>{etiquetaIrAFaltante}</Text>
           <Icono nombre="siguiente" tamano="sm" color={TOKENS.rojo} />
-        </TouchableOpacity>
+        </Pressable>
       ) : null}
 
       {celular ? (
         <View testID="barra-pasos-una-fila" style={styles.filaCelular}>
           {botonAnterior}
-          <TouchableOpacity
+          <Pressable
             testID="boton-guardar-borrador"
-            style={[styles.celularGuardar, ocupado && styles.botonDeshabilitado]}
+            style={({ pressed }) => [
+              styles.celularGuardar,
+              pressed && !ocupado && styles.controlPresionado,
+              ocupado && styles.botonDeshabilitado,
+            ]}
             onPress={onGuardarBorrador}
             disabled={ocupado}
             accessibilityRole="button"
@@ -220,16 +238,20 @@ const BarraAcciones: React.FC<BarraPasosProps> = ({
             <Text style={styles.textoBotonBorrador} numberOfLines={1}>
               {guardandoBorrador ? 'Guardando…' : 'Guardar'}
             </Text>
-          </TouchableOpacity>
+          </Pressable>
           {botonSiguiente}
         </View>
       ) : (
       <View style={styles.barraAccionesFija}>
         {/* Sub-fila compacta de guardado de borrador */}
         <View style={styles.filaBorrador}>
-          <TouchableOpacity
+          <Pressable
             testID="boton-guardar-borrador"
-            style={[styles.botonBorradorCompacto, ocupado && styles.botonDeshabilitado]}
+            style={({ pressed }) => [
+              styles.botonBorradorCompacto,
+              pressed && !ocupado && styles.controlPresionado,
+              ocupado && styles.botonDeshabilitado,
+            ]}
             onPress={onGuardarBorrador}
             disabled={ocupado}
             accessibilityRole="button"
@@ -239,7 +261,7 @@ const BarraAcciones: React.FC<BarraPasosProps> = ({
             <Text style={styles.textoBotonBorrador} numberOfLines={1}>
               {guardandoBorrador ? 'Guardando…' : 'Guardar borrador'}
             </Text>
-          </TouchableOpacity>
+          </Pressable>
           {mensajeGuardado ? (
             <View style={styles.confirmacionGuardado}>
               <Icono nombre="confirmar" tamano="sm" color={TOKENS.verde} />
@@ -266,13 +288,6 @@ const BarraAcciones: React.FC<BarraPasosProps> = ({
   );
 };
 
-const estilosEstado = StyleSheet.create({
-  completo: { color: TOKENS.verde },
-  prellenado: { color: TOKENS.info },
-  pendiente: { color: TOKENS.inkSoft },
-  opcional: { color: TOKENS.inkSoft },
-});
-
 const styles = StyleSheet.create({
   pasos: {
     flexDirection: 'row',
@@ -295,9 +310,10 @@ const styles = StyleSheet.create({
   },
   pasoPresionado: { backgroundColor: TOKENS.bg },
   pasoActual: { borderColor: TOKENS.marca, backgroundColor: TOKENS.verdeInk },
+  filaNumeroPaso: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.xs },
   numeroPaso: { fontSize: TOKENS.fs.cuerpo, ...fuente('800'), color: TOKENS.ink },
   estadoPaso: { fontSize: TOKENS.fs.nota, ...fuente('700') },
-  pasoConFaltantes: { color: TOKENS.rojo },
+  controlPresionado: { transform: [{ scale: 0.97 }], opacity: 0.94 },
   barraSegura: {
     backgroundColor: TOKENS.panelRaised,
     borderTopWidth: 1.5,
@@ -312,7 +328,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   botonOcultarTeclado: {
-    minHeight: 40,
+    minHeight: TOKENS.toque,
     paddingHorizontal: 14,
     justifyContent: 'center',
     borderRadius: TOKENS.radiusSm,
@@ -326,6 +342,7 @@ const styles = StyleSheet.create({
     color: TOKENS.marca,
   },
   tiraFaltantes: {
+    minHeight: TOKENS.toque,
     backgroundColor: TOKENS.rojoInk,
     borderBottomWidth: 1,
     borderBottomColor: TOKENS.rojo,
@@ -361,7 +378,7 @@ const styles = StyleSheet.create({
   },
   botonBorradorCompacto: {
     flexShrink: 0,
-    minHeight: 40,
+    minHeight: TOKENS.toque,
     paddingHorizontal: 12,
     borderRadius: TOKENS.radiusSm,
     borderWidth: 1,
@@ -401,11 +418,13 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: TOKENS.esp.sm,
   },
-  celularAnterior: { flex: 1, minHeight: 48, height: 48, marginVertical: 0 },
-  celularSiguiente: { flex: 1.3, minHeight: 48, height: 48, marginVertical: 0 },
+  celularAnterior: { flex: 1, minHeight: TOKENS.toque, height: TOKENS.toque, marginVertical: 0 },
+  celularSiguiente: { flex: 1.3, minHeight: TOKENS.toque, height: TOKENS.toque, marginVertical: 0 },
   celularGuardar: {
     flex: 1,
-    height: 48,
+    minHeight: TOKENS.toque,
+    minWidth: TOKENS.toque,
+    height: TOKENS.toque,
     paddingHorizontal: 8,
     borderRadius: TOKENS.radiusSm,
     borderWidth: 1,
@@ -416,8 +435,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
   },
-  celularFinalizar: { flex: 1.3, minHeight: 48, height: 48, marginVertical: 0, backgroundColor: TOKENS.verde, borderColor: TOKENS.verde },
-  celularFinalizarPendiente: { flex: 1.3, minHeight: 48, height: 48, marginVertical: 0, backgroundColor: TOKENS.naranja, borderColor: TOKENS.naranja },
+  celularFinalizar: { flex: 1.3, minHeight: TOKENS.toque, height: TOKENS.toque, marginVertical: 0, backgroundColor: TOKENS.verde, borderColor: TOKENS.verde },
+  celularFinalizarPendiente: { flex: 1.3, minHeight: TOKENS.toque, height: TOKENS.toque, marginVertical: 0, paddingHorizontal: TOKENS.esp.xs, backgroundColor: TOKENS.naranja, borderColor: TOKENS.naranja },
   toqueGuardado: {
     position: 'absolute',
     bottom: '100%',
@@ -445,19 +464,19 @@ const styles = StyleSheet.create({
   },
   botonAnterior: {
     flex: 0.9,
-    minHeight: 54,
+    minHeight: TOKENS.toque,
     height: 54,
     marginVertical: 0,
   },
   botonSiguiente: {
     flex: 1.45,
-    minHeight: 54,
+    minHeight: TOKENS.toque,
     height: 54,
     marginVertical: 0,
   },
   botonFinalizar: {
     flex: 1.45,
-    minHeight: 54,
+    minHeight: TOKENS.toque,
     height: 54,
     marginVertical: 0,
     backgroundColor: TOKENS.verde,
@@ -465,7 +484,7 @@ const styles = StyleSheet.create({
   },
   botonFinalizarPendiente: {
     flex: 1.45,
-    minHeight: 54,
+    minHeight: TOKENS.toque,
     height: 54,
     marginVertical: 0,
     backgroundColor: TOKENS.naranja,

@@ -1,3 +1,5 @@
+import { pasoDeBloque, pasosCampo, type ClavePasoCampo } from '../features/operaciones/ui/campo/pasos';
+
 interface RuntimeConTestId {
   getByTestId: (testID: string) => { props: Record<string, unknown> };
 }
@@ -11,6 +13,13 @@ export function abrirListaPasos(runtime: RuntimeConTestId): void {
 export function irAlPaso(runtime: RuntimeConTestId, n: number): void {
   abrirListaPasos(runtime);
   (runtime.getByTestId(`paso-fila-${n}`).props.onPress as () => void)();
+}
+
+/** Abre un paso del formulario de campo por su clave. */
+export function irAPasoCampo(runtime: RuntimeConTestId, clave: ClavePasoCampo, esDrt = false): void {
+  const numero = pasoDeBloque(pasosCampo(false, esDrt), clave);
+  if (numero === null) throw new Error(`El formulario no tiene el paso ${clave}.`);
+  irAlPaso(runtime, numero);
 }
 
 /** Avanza al siguiente paso usando el botón "Siguiente". */

@@ -1,24 +1,14 @@
-/**
- * Pasos del formulario general de campo.
- *
- * Servicios DRT (10 pasos): Datos del servicio (con la Actividad), Cebo de la visita, Estaciones,
- * Resultados DRT, Herramientas y equipos, Insumos y dosis, Métodos de aplicación, Diagnóstico y hallazgos (con las
- * condiciones ambientales, opcionales), Fotos de evidencia y Conformidad y firma.
- * Los demás servicios: el mismo orden sin los pasos de cebo, estaciones y resultados DRT.
- * DSS, DSF, LRA y LTG muestran su "Detalle del servicio" como sección al final de Métodos de aplicación.
- * El certificado no tiene paso propio: en Conformidad solo se responde si se entregó; el número lo asigna el servidor.
- */
 import type { Faltante } from '../../model/acta-faltantes';
 import type { BloqueCierre } from '../../model/formulario-campo';
 import { textoEstadoPaso, type EstadoPaso, type ResumenPaso } from '../pasos/tipos';
 
-export type ClavePasoDrt = 'drt_cebo_visita' | 'drt_estaciones' | 'drt_resultados';
-
-/**
- * Los bloques 'condiciones' y 'detalle' no tienen paso propio: las condiciones se corrigen dentro de Diagnóstico y
- * hallazgos; el detalle del servicio (DSS, DSF, LRA, LTG), dentro de Métodos de aplicación.
- */
-export type ClavePasoCampo = Exclude<BloqueCierre, 'condiciones' | 'detalle'> | 'fotos' | ClavePasoDrt;
+export type ClavePasoCampo =
+  | 'personal'
+  | 'drt_estaciones'
+  | 'insumos'
+  | 'diagnostico'
+  | 'fotos'
+  | 'conformidad';
 
 export interface PasoCampo {
   numero: number;
@@ -28,34 +18,15 @@ export interface PasoCampo {
 
 type ItemPaso = { clave: ClavePasoCampo; titulo: string };
 
-const PASO_DATOS: ItemPaso = { clave: 'personal', titulo: 'Datos del servicio' };
-
-const PASOS_DRT: readonly ItemPaso[] = [
-  { clave: 'drt_cebo_visita', titulo: 'Cebo de la visita' },
-  { clave: 'drt_estaciones', titulo: 'Estaciones' },
-  { clave: 'drt_resultados', titulo: 'Resultados DRT' },
-];
-
-const PASOS_COMUNES: readonly ItemPaso[] = [
-  { clave: 'equipos', titulo: 'Herramientas y equipos' },
-  { clave: 'insumos', titulo: 'Insumos y dosis' },
-  { clave: 'metodos', titulo: 'Métodos de aplicación' },
-  { clave: 'diagnostico', titulo: 'Diagnóstico y hallazgos' },
-  { clave: 'fotos', titulo: 'Fotos de evidencia' },
-  { clave: 'conformidad', titulo: 'Conformidad y firma' },
-];
-
-/** Bloques de cierre que se corrigen en cada paso (Diagnóstico incluye las condiciones ambientales). */
-function bloquesDelPaso(clave: ClavePasoCampo): readonly BloqueCierre[] {
+/** Bloques de cierre que se corrigen en cada paso. */
+export function bloquesDelPaso(clave: ClavePasoCampo): readonly BloqueCierre[] {
   switch (clave) {
     case 'diagnostico':
       return ['diagnostico', 'condiciones'];
-    case 'metodos':
-      return ['metodos', 'detalle'];
+    case 'insumos':
+      return ['insumos', 'equipos', 'metodos', 'detalle'];
     case 'fotos':
-    case 'drt_cebo_visita':
     case 'drt_estaciones':
-    case 'drt_resultados':
       return [];
     default:
       return [clave];
@@ -69,10 +40,9 @@ export function clavePasoDeFaltanteDrt(f: Faltante): ClavePasoCampo | null {
     case 2: // La Actividad se elige en Datos del servicio.
       return 'personal';
     case 3:
-      return f.campo === 'tipoCebo' ? 'drt_cebo_visita' : 'drt_resultados';
+      return f.campo === 'tipoCebo' ? 'personal' : 'diagnostico';
     case 4:
     case 5:
-      return 'drt_resultados';
     case 6:
       return 'diagnostico';
     case 7:
@@ -87,12 +57,34 @@ export function clavePasoDeFaltanteDrt(f: Faltante): ClavePasoCampo | null {
 
 /** `_requiereCertificado` ya no agrega pasos (requisito 19); se mantiene para no cambiar a quien llama. */
 export function pasosCampo(_requiereCertificado: boolean, esDrt = false): PasoCampo[] {
-  const lista: ItemPaso[] = [PASO_DATOS, ...(esDrt ? PASOS_DRT : []), ...PASOS_COMUNES];
+  const lista: ItemPaso[] = [{ clave: 'personal', titulo: esDrt ? 'Datos y cebo' : 'Datos del servicio' }];
+  if (esDrt) lista.push({ clave: 'drt_estaciones', titulo: 'Estaciones' });
+  lista.push(
+    { clave: 'insumos', titulo: 'Insumos, equipos y método' },
+    { clave: 'diagnostico', titulo: esDrt ? 'Resultados y diagnóstico' : 'Diagnóstico y hallazgos' },
+    { clave: 'fotos', titulo: 'Fotos de evidencia' },
+    { clave: 'conformidad', titulo: 'Conformidad y firma' },
+  );
   return lista.map((item, idx) => ({ numero: idx + 1, ...item }));
 }
 
-export function pasoDeBloque(pasos: readonly PasoCampo[], clave: ClavePasoCampo): number | null {
-  return pasos.find((p) => p.clave === clave)?.numero ?? null;
+export function pasoDeBloque(pasos: readonly PasoCampo[], clave: ClavePasoCampo | BloqueCierre): number | null {
+  return pasos.find((p) => p.clave === clave || bloquesDelPaso(p.clave).some((bloque) => bloque === clave))?.numero ?? null;
+}
+
+function claveActual(clave: string | undefined): string | undefined {
+  switch (clave) {
+    case 'drt_cebo_visita':
+      return 'personal';
+    case 'equipos':
+    case 'metodos':
+    case 'detalle':
+      return 'insumos';
+    case 'drt_resultados':
+      return 'diagnostico';
+    default:
+      return clave;
+  }
 }
 
 /**
@@ -104,7 +96,7 @@ export function numeroPasoGuardado(
   clave: string | undefined,
   numero: number | undefined,
 ): number {
-  const porClave = pasos.find((p) => p.clave === clave)?.numero;
+  const porClave = pasos.find((p) => p.clave === claveActual(clave))?.numero;
   if (porClave !== undefined) return porClave;
   return Math.min(pasos.length, Math.max(1, numero ?? 1));
 }
@@ -125,7 +117,7 @@ export function pasosVisitadosIniciales(
     return visitados;
   }
   for (const clave of clavesVisitadas) {
-    const numero = pasos.find((p) => p.clave === clave)?.numero;
+    const numero = pasos.find((p) => p.clave === claveActual(clave))?.numero;
     if (numero !== undefined) visitados[numero] = true;
   }
   return visitados;

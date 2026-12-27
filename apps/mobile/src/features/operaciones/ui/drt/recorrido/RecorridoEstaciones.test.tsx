@@ -262,7 +262,7 @@ describe('Recorrido de estaciones', () => {
       rnTools.setWindowDimensions(411, 914);
       testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: null }, [pendiente(1), pendiente(2)]).p);
       expect(ESTILO('recorrido-zona-mapa').flex).toBe(1);
-      expect(ESTILO('recorrido-zona-panel').maxHeight).toBe(48);
+      expect(ESTILO('recorrido-zona-panel').minHeight).toBe(48);
       const franja = testRuntime.getByTestId('recorrido-zona-panel');
       expect(descendientes(franja).some((n) => n.type === 'ScrollView')).toBe(false);
       expect(descendientes(franja).some((n) => n.props.testID === 'boton-siguiente-pendiente')).toBe(true);
@@ -1392,7 +1392,7 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.getTextContent(testRuntime.getByTestId('boton-mas-estacion'))).not.toContain('retirar');
     });
 
-    it('permite usar el cebo de la visita en la estación activa con los detalles plegados', () => {
+    it('confirma brevemente el cebo aplicado con los detalles plegados', () => {
       const onUsarVisita = vi.fn();
       const ceboVisita = {
         resumen: 'Pellets · 30 g · Lote L-B · vence ene. 2027',
@@ -1402,13 +1402,46 @@ describe('Recorrido de estaciones', () => {
         onUsarVisita,
       };
       const { p } = props({ estacionSeleccionada: clave(2), ceboVisita }, [revisada(2)]);
-      testRuntime.render(RecorridoEstaciones, p);
+      let actualizarProps!: (next: typeof p) => void;
+      function Host() {
+        const [actual, setActual] = testRuntime.reactMock.useState(p);
+        actualizarProps = setActual;
+        return testRuntime.reactMock.createElement(RecorridoEstaciones, actual as unknown as Record<string, unknown>);
+      }
+      testRuntime.render(Host);
       expect(testRuntime.queryByTestId('mas-estacion-2')).toBeNull();
       expect(texto('boton-usar-cebo-visita-2')).toBe('Usar cebo de la visita');
+      expect(testRuntime.getByTestId('boton-usar-cebo-visita-2').props.style)
+        .toContainEqual(expect.objectContaining({ minHeight: 48 }));
       expect(texto('estacion-card-2')).toContain(ceboVisita.resumen);
       presionar('boton-usar-cebo-visita-2');
       expect(onUsarVisita).toHaveBeenCalledTimes(1);
       expect(onUsarVisita).toHaveBeenCalledWith(clave(2));
+      actualizarProps({ ...p, ceboVisita: { ...ceboVisita, propias: [], coincide: () => true } });
+      expect(testRuntime.queryByTestId('boton-usar-cebo-visita-2')).toBeNull();
+      expect(texto('estacion-card-2')).toContain('Cebo de la visita aplicado');
+      expect(rnTools.alertMock).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(3000);
+      expect(texto('estacion-card-2')).not.toContain('Cebo de la visita aplicado');
+    });
+
+    it('descarta la confirmación del cebo al cambiar de estación', () => {
+      const ceboVisita = {
+        resumen: 'Pellets · 30 g',
+        propias: [clave(1)],
+        coincide: () => true,
+        onMarcarPropio: vi.fn(),
+        onUsarVisita: vi.fn(),
+      };
+      const { p } = props({ ceboVisita }, [revisada(1), revisada(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      presionar('boton-usar-cebo-visita-1');
+      expect(texto('estacion-card-1')).toContain('Cebo de la visita aplicado');
+
+      testRuntime.render(RecorridoEstaciones, { ...p, estacionSeleccionada: clave(2) });
+      expect(texto('estacion-card-2')).not.toContain('Cebo de la visita aplicado');
+      testRuntime.render(RecorridoEstaciones, p);
+      expect(texto('estacion-card-1')).not.toContain('Cebo de la visita aplicado');
     });
 
     it('omite la acción de copiar cebo en una trampa o visita bloqueada', () => {
@@ -1489,10 +1522,10 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.queryByTestId('boton-siguiente-pendiente')).toBeNull();
     });
 
-    it('el pie es una barra de 48 dp y "Continuar a Resultados" va destacado', () => {
+    it('el botón del pie mide al menos 48 dp y permite continuar a Resultados', () => {
       testRuntime.render(RecorridoEstaciones, props({ estacionSeleccionada: clave(1) }, [pendiente(1), pendiente(2)]).p);
-      const pie = descendientes(testRuntime.getByTestId('estacion-card-1')).find((n) => n.children.includes(testRuntime.getByTestId('boton-siguiente-pendiente')))!;
-      expect([pie.props.style].flat(5).some((x) => x && (x as { height?: number }).height === 48)).toBe(true);
+      expect(testRuntime.getByTestId('boton-siguiente-pendiente').props.style)
+        .toContainEqual(expect.objectContaining({ minHeight: 48 }));
       testRuntime.unmount();
       const continuar = props({ onContinuar: vi.fn() }, [revisada(1), revisada(2)]);
       testRuntime.render(RecorridoEstaciones, continuar.p);
@@ -1938,7 +1971,7 @@ describe('Recorrido de estaciones', () => {
       testRuntime.render(RecorridoEstaciones, p);
       testRuntime.render(RecorridoEstaciones, { ...p, estacionSeleccionada: null });
       expect(testRuntime.queryByTestId('boton-cerrar-ficha')).toBeNull();
-      expect((testRuntime.getByTestId('recorrido-zona-panel').props.style as { maxHeight?: number }).maxHeight).toBe(48);
+      expect((testRuntime.getByTestId('recorrido-zona-panel').props.style as { minHeight?: number }).minHeight).toBe(48);
     });
 
     it('en tablet no se muestra: el panel es fijo', () => {

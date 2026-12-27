@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import {
   TipoTrampaDrtSchema,
   type CapturaEspecieDrt,
@@ -47,6 +47,8 @@ const ID_INPUT: Record<CampoResultado, string> = {
 };
 
 const ORIGEN_AUTOMATICO = 'Calculado automáticamente desde estaciones';
+const VALOR_RESTAURADO = 'Valor automático restaurado';
+const DURACION_CONFIRMACION_MS = 3000;
 
 function plural(n: number, uno: string, varios: string): string {
   return `${n} ${n === 1 ? uno : varios}`;
@@ -77,9 +79,25 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
   onToggleEspecie,
   onCambiarCaptura,
 }) => {
+  const [restaurado, setRestaurado] = useState<CampoResultado | null>(null);
+  const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => () => clearTimeout(temporizador.current), []);
+
+  const restaurar = (campo: CampoResultado) => {
+    onVolverAlCalculo(campo);
+    setRestaurado(campo);
+    if (Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibilityWithOptions(VALOR_RESTAURADO, { queue: true });
+    }
+    clearTimeout(temporizador.current);
+    temporizador.current = setTimeout(() => setRestaurado(null), DURACION_CONFIRMACION_MS);
+  };
+
   const fila = (f: (typeof FILAS)[number]) => {
     const editado = manuales.includes(f.campo);
     const error = errorDe(f.campo);
+    const mostrarConfirmacion = restaurado === f.campo && !editado;
     return (
       <View key={f.campo} style={local.fila} testID={`resultado-${f.campo}`}>
         <View style={local.filaCabecera}>
@@ -92,33 +110,39 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
             {editado ? 'Editado a mano' : 'Calculado'}
           </Text>
         </View>
-        <View style={local.filaControl}>
-          <TextInput
-            testID={ID_INPUT[f.campo]}
-            style={[
-              styles.inputTexto,
-              local.inputNumero,
-              bloqueada && styles.inputBloqueado,
-              error ? styles.inputConError : null,
-            ]}
-            editable={!bloqueada}
-            value={textoNumero(editado ? valores[f.campo] : calculados[f.campo])}
-            keyboardType="number-pad"
-            accessibilityLabel={f.etiqueta}
-            onChangeText={(t) => onEditar(f.campo, enteroOVacio(t))}
-          />
-          {editado ? (
-            <TouchableOpacity
-              testID={`volver-calculo-${f.campo}`}
-              disabled={bloqueada}
-              accessibilityRole="button"
-              accessibilityLabel={`${f.etiqueta}: restaurar valor automático (${calculados[f.campo]})`}
-              style={[local.botonVolver, bloqueada && styles.controlBloqueado]}
-              onPress={() => onVolverAlCalculo(f.campo)}
-            >
-              <Text style={local.textoBotonVolver}>Restaurar valor automático ({calculados[f.campo]})</Text>
-            </TouchableOpacity>
-          ) : null}
+        <View>
+          <View style={local.filaControl}>
+            <TextInput
+              testID={ID_INPUT[f.campo]}
+              style={[
+                styles.inputTexto,
+                local.inputNumero,
+                bloqueada && styles.inputBloqueado,
+                error ? styles.inputConError : null,
+              ]}
+              editable={!bloqueada}
+              value={textoNumero(editado ? valores[f.campo] : calculados[f.campo])}
+              keyboardType="number-pad"
+              accessibilityLabel={f.etiqueta}
+              onChangeText={(t) => onEditar(f.campo, enteroOVacio(t))}
+            />
+            {editado ? (
+              <TouchableOpacity
+                testID={`volver-calculo-${f.campo}`}
+                disabled={bloqueada}
+                accessibilityRole="button"
+                accessibilityLabel={`Restaurar valor automático (${calculados[f.campo]}) para ${f.etiqueta.toLowerCase()}`}
+                accessibilityState={{ disabled: bloqueada }}
+                style={[local.botonVolver, bloqueada && styles.controlBloqueado]}
+                onPress={() => restaurar(f.campo)}
+              >
+                <Text style={local.textoBotonVolver}>Restaurar valor automático ({calculados[f.campo]})</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <Text accessibilityLiveRegion="polite" style={mostrarConfirmacion ? local.confirmacion : local.confirmacionOculta}>
+            {mostrarConfirmacion ? VALOR_RESTAURADO : null}
+          </Text>
         </View>
         {error ? <Text style={styles.textoErrorCampo}>{error}</Text> : null}
       </View>
@@ -132,7 +156,7 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
         <Text style={[local.origen, local.badgeResumen]}>{ORIGEN_AUTOMATICO}</Text>
         <Text style={local.resumenTexto}>{textoResumenEstados(calculados)}</Text>
         <Text style={local.resumenAyuda}>
-          Puedes corregir un total y restaurar su valor automático cuando lo necesites.
+          Edita los totales o restaura sus valores automáticos.
         </Text>
       </View>
 
@@ -221,4 +245,6 @@ const local = StyleSheet.create({
     backgroundColor: TOKENS.infoInk,
   },
   textoBotonVolver: { ...fuente('800'), fontSize: 16, color: TOKENS.info },
+  confirmacion: { ...fuente('700'), fontSize: TOKENS.fs.cuerpo, color: TOKENS.verde, marginTop: TOKENS.esp.xs },
+  confirmacionOculta: { height: 0 },
 });

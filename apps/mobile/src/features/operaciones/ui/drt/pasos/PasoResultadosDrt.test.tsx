@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { testRuntime, rnTools } = await vi.hoisted(async () => {
   const { createReactTestRuntime, createReactNativeMock } = await import('../../../../../test-utils/rn-test-harness');
@@ -17,6 +17,13 @@ import { crearEstacionDrt } from '../../../model/estaciones-drt';
 import { PasoResultadosDrt, type PasoResultadosDrtProps } from './PasoResultadosDrt';
 
 describe('PasoResultadosDrt', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    testRuntime.unmount();
+    rnTools.reset();
+    vi.useRealTimers();
+  });
+
   it('distingue el total automático, el ajuste manual y la restauración de una fila', () => {
     const calculados = calcularResultadosDrt([crearEstacionDrt(1)]);
     const onEditar = vi.fn();
@@ -37,8 +44,16 @@ describe('PasoResultadosDrt', () => {
     const campo = () => testRuntime.getByTestId('input-cebos-instalados');
     const origen = () => testRuntime.getByTestId('origen-cebosInstalados');
     const idRestaurar = 'volver-calculo-cebosInstalados';
+    const textoFila = (campo: string) => testRuntime.getTextContent(testRuntime.getByTestId(`resultado-${campo}`));
 
-    testRuntime.render(PasoResultadosDrt, props);
+    let actualizarProps!: (next: PasoResultadosDrtProps) => void;
+    function Host() {
+      const [actual, setActual] = testRuntime.reactMock.useState<PasoResultadosDrtProps>(props);
+      actualizarProps = setActual;
+      return testRuntime.reactMock.createElement(PasoResultadosDrt, actual as unknown as Record<string, unknown>);
+    }
+
+    testRuntime.render(Host);
     expect(testRuntime.getTextContent(testRuntime.getByTestId('resumen-resultados-drt')))
       .toContain('Calculado automáticamente desde estaciones');
     expect(origen().props.accessibilityLabel).toBe('Calculado automáticamente desde estaciones');
@@ -47,17 +62,22 @@ describe('PasoResultadosDrt', () => {
     (campo().props.onChangeText as (valor: string) => void)('7');
     expect(onEditar).toHaveBeenCalledWith('cebosInstalados', 7);
 
-    testRuntime.render(PasoResultadosDrt, { ...props, manuales: ['cebosInstalados'] });
+    actualizarProps({ ...props, manuales: ['cebosInstalados'] });
     expect(campo().props.value).toBe('7');
     expect(testRuntime.getTextContent(origen())).toBe('Editado a mano');
     const restaurar = testRuntime.getByTestId(idRestaurar);
     expect(testRuntime.getTextContent(restaurar)).toBe(`Restaurar valor automático (${calculados.cebosInstalados})`);
+    expect(restaurar.props.style).toContainEqual(expect.objectContaining({ minHeight: 48 }));
     (restaurar.props.onPress as () => void)();
     expect(onVolverAlCalculo).toHaveBeenCalledWith('cebosInstalados');
 
-    testRuntime.render(PasoResultadosDrt, props);
+    actualizarProps(props);
     expect(campo().props.value).toBe(String(calculados.cebosInstalados));
     expect(testRuntime.queryByTestId(idRestaurar)).toBeNull();
-    testRuntime.unmount();
+    expect(textoFila('cebosInstalados')).toContain('Valor automático restaurado');
+    expect(textoFila('cebosConsumidos')).not.toContain('Valor automático restaurado');
+    expect(rnTools.alertMock).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(3000);
+    expect(textoFila('cebosInstalados')).not.toContain('Valor automático restaurado');
   });
 });

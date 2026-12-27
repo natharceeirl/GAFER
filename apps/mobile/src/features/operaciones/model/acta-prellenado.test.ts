@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import type { ActaServicioDrtBorrador } from '@gafer/contracts';
-import { prellenarActaDesdeFormulario } from './acta-prellenado';
+import type { ActaServicioDrtBorrador, ItemEstacionPlanilla } from '@gafer/contracts';
+import { editarInsumoAplicado, prellenarActaDesdeFormulario, propagarCeboAlInsumo } from './acta-prellenado';
+import { crearFormularioCampo } from './formulario-campo';
+import { DRT_LOCAL_VACIO } from './drt-visita';
 
 function acta(parcial: Partial<ActaServicioDrtBorrador> = {}): ActaServicioDrtBorrador {
   return {
@@ -63,5 +65,66 @@ describe('prellenarActaDesdeFormulario', () => {
   it('conserva el área registrada por el técnico', () => {
     const original = acta({ areas: 'Perímetro', areaTratadaM2: 250 });
     expect(prellenarActaDesdeFormulario(original, { proyectoNombre: 'Planta Norte' })).toBe(original);
+  });
+});
+
+describe('propagarCeboAlInsumo', () => {
+  const formularioDrt = () => ({
+    ...crearFormularioCampo({
+      cliente: { razonSocial: 'Cliente Demo' },
+      sede: { nombre: 'Planta Norte' },
+      servicio: {
+        id: acta().servicioId, tipo: 'DESRATIZACION', tipoServicio: 'DRT', requiereCertificado: false,
+        insumosAutorizados: [
+          { insumoId: 'insecticida', nombreComercial: 'Insecticida', principioActivo: 'Cipermetrina' },
+          { insumoId: 'cebo', nombreComercial: 'Cebo en bloque', principioActivo: 'Brodifacoum' },
+        ],
+      },
+      fecha: '2026-11-30', horaInicio: '09:00', horaFin: '10:00', tecnicoNombre: 'Juan Perez',
+    }),
+    drtLocal: {
+      ...DRT_LOCAL_VACIO,
+      ceboVisita: { ...DRT_LOCAL_VACIO.ceboVisita, lote: 'L-1', vencimiento: '2027-06-15' },
+    },
+  });
+  const estacion = (numero: number, cambios: Partial<ItemEstacionPlanilla> = {}): ItemEstacionPlanilla => ({
+    numero, estado: 'CON_CONSUMO', lote: 'L-1', vencimiento: '2027-06-15', ...cambios,
+  });
+
+  it('copia lote, vencimiento y gramos de reposición al rodenticida autorizado', () => {
+    const original = formularioDrt();
+    const visita = acta({ planillaEstaciones: [
+      estacion(1, { consumoGramos: 10, repuestoGramos: 8, cantidadReposicion: 12 }),
+      estacion(2, { consumoGramos: 4 }),
+      estacion(3, { consumoGramos: 20, cantidadReposicion: 0 }),
+      estacion(4, { repuestoGramos: 30, retirada: true }),
+      estacion(5, { repuestoGramos: 30, tipoDispositivo: 'TRAMPA_GOMA' }),
+      estacion(6, { repuestoGramos: 30, lote: 'L-2' }),
+      estacion(7, { repuestoGramos: 2 }),
+    ] });
+    const resultado = propagarCeboAlInsumo(original, visita);
+    expect(resultado.insumos[0]).toBe(original.insumos[0]);
+    expect(resultado.insumos[1]).toMatchObject({ aplicado: true, lote: 'L-1', vencimiento: '2027-06-15', cantidad: '18', unidad: 'g' });
+    expect(original.insumos[1].aplicado).toBe(false);
+    expect(propagarCeboAlInsumo(resultado, visita)).toBe(resultado);
+  });
+
+  it('actualiza los campos automáticos y conserva correcciones incluso si están vacías', () => {
+    const inicial = propagarCeboAlInsumo(formularioDrt(), acta({ planillaEstaciones: [estacion(1, { consumoGramos: 4 })] }));
+    const editado = editarInsumoAplicado(inicial, 'cebo', { lote: '', aplicado: false, zonas: 'Patio' });
+    const nuevo = propagarCeboAlInsumo({
+      ...editado,
+      drtLocal: { ...editado.drtLocal!, ceboVisita: { ...editado.drtLocal!.ceboVisita, vencimiento: '2027-07-01' } },
+    }, acta({ primeraVisita: true, planillaEstaciones: [estacion(1, { vencimiento: '2027-07-01', cantidadGramos: 20 })] }));
+    expect(nuevo.insumos[1]).toMatchObject({ aplicado: false, lote: '', vencimiento: '2027-07-01', cantidad: '20', zonas: 'Patio' });
+  });
+
+  it('respeta los valores manuales de borradores anteriores y no agrega insumos al catálogo', () => {
+    const original = formularioDrt();
+    const declarado = { ...original.insumos[1], aplicado: true, lote: 'MANUAL', cantidad: '3', unidad: 'bloque' };
+    const entrada = { ...original, insumos: [original.insumos[0], declarado] };
+    expect(propagarCeboAlInsumo(entrada, acta()).insumos[1]).toMatchObject({ ...declarado, vencimiento: '2027-06-15' });
+    const sinRaticida = { ...original, insumos: [original.insumos[0]] };
+    expect(propagarCeboAlInsumo(sinRaticida, acta())).toBe(sinRaticida);
   });
 });
