@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import type { EstadoDocumento } from '@gafer/contracts';
+import type { EstadoDocumento, UsuarioSesion } from '@gafer/contracts';
 import {
   Building2, Calendar, FileText, LayoutDashboard, LogOut, MapPin, Package, PanelLeftClose, PanelLeftOpen, ShieldCheck,
-  Wrench, type LucideIcon,
+  UserCog, Wrench, type LucideIcon,
 } from 'lucide-react';
 import { useSesion } from '../shared/api/sesion';
 import { LoginPage } from '../features/auth/pages/LoginPage';
@@ -21,6 +21,7 @@ import { InventarioPage } from '../features/inventario/pages/InventarioPage';
 import { ProgramacionPage } from '../features/programacion/pages/ProgramacionPage';
 import type { PreseleccionVisita } from '../features/programacion/model/programacion';
 import { AuditoriaPage } from '../features/auditoria/pages/AuditoriaPage';
+import { MiCuentaModal } from './MiCuentaModal';
 import './app-shell.css';
 
 type Pantalla =
@@ -38,19 +39,34 @@ type Pantalla =
  * formulario de campo viven solo en la app Android (decisiones C10 y C11);
  * Mantenimiento e Inventario se restringen por rol dentro de cada pantalla.
  */
-const PANTALLAS: Array<{ id: Pantalla; etiqueta: string; Icono: LucideIcon }> = [
-  { id: 'DASHBOARD', etiqueta: 'Panel de control', Icono: LayoutDashboard },
-  { id: 'PROGRAMACION', etiqueta: 'Programación', Icono: Calendar },
-  { id: 'CLIENTES', etiqueta: 'Clientes', Icono: Building2 },
-  { id: 'DOCUMENTOS', etiqueta: 'Documentos', Icono: FileText },
-  { id: 'MAPA_MURINO', etiqueta: 'Mapa Murino', Icono: MapPin },
-  { id: 'MANTENIMIENTO', etiqueta: 'Mantenimiento', Icono: Wrench },
-  { id: 'INVENTARIO', etiqueta: 'Inventario', Icono: Package },
-  { id: 'AUDITORIA', etiqueta: 'Auditoría', Icono: ShieldCheck },
+const GRUPOS_MENU: Array<{
+  titulo: string;
+  soloAdministrador?: boolean;
+  opciones: Array<{ id: Pantalla; etiqueta: string; Icono: LucideIcon }>;
+}> = [
+  {
+    titulo: 'Operación',
+    opciones: [
+      { id: 'DASHBOARD', etiqueta: 'Panel de control', Icono: LayoutDashboard },
+      { id: 'PROGRAMACION', etiqueta: 'Programación', Icono: Calendar },
+      { id: 'CLIENTES', etiqueta: 'Clientes', Icono: Building2 },
+      { id: 'DOCUMENTOS', etiqueta: 'Documentos', Icono: FileText },
+      { id: 'MAPA_MURINO', etiqueta: 'Mapa Murino', Icono: MapPin },
+    ],
+  },
+  {
+    titulo: 'Gestión',
+    opciones: [
+      { id: 'INVENTARIO', etiqueta: 'Inventario', Icono: Package },
+      { id: 'MANTENIMIENTO', etiqueta: 'Mantenimiento', Icono: Wrench },
+    ],
+  },
+  {
+    titulo: 'Control',
+    soloAdministrador: true,
+    opciones: [{ id: 'AUDITORIA', etiqueta: 'Auditoría', Icono: ShieldCheck }],
+  },
 ];
-
-/** La bitácora de auditoría es exclusiva del Administrador (decisión C6). */
-const SOLO_ADMINISTRADOR: Pantalla[] = ['AUDITORIA'];
 
 export function AppShell() {
   const usuarioSesion = useSesion((s) => s.usuario);
@@ -59,14 +75,20 @@ export function AppShell() {
     <>
       {usuarioSesion ? (
         // La clave reinicia el armazón al cambiar de usuario, con su propia preferencia de barra.
-        <ShellConSesion key={usuarioSesion.usuario} rol={usuarioSesion.cargo as Rol} usuario={usuarioSesion.usuario} />
+        <ShellConSesion key={usuarioSesion.usuario} usuarioSesion={usuarioSesion} />
       ) : <LoginPage />}
       <ToastContainer />
     </>
   );
 }
 
-function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
+function ShellConSesion({ usuarioSesion }: { usuarioSesion: UsuarioSesion }) {
+  const { usuario } = usuarioSesion;
+  const rol = usuarioSesion.cargo as Rol;
+  const nombre = [usuarioSesion.nombres.trim(), usuarioSesion.apellidos.trim()].filter(Boolean).join(' ');
+  const iniciales = (nombre
+    ? nombre.split(/\s+/).slice(0, 2).map((parte) => parte[0]).join('')
+    : usuario.slice(0, 2)).toLocaleUpperCase('es');
   const cerrarSesion = useSesion((s) => s.cerrar);
   const [pantalla, setPantalla] = useState<Pantalla>('DASHBOARD');
   const [documentoAbierto, setDocumentoAbierto] = useState<string | null>(null);
@@ -79,11 +101,14 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
    * Spec §7.5: la alerta de mantenimiento de equipo abre Mantenimiento en la sección de equipos; la ayuda de Inventario
    * lo abre en insumos con el alta de un insumo nuevo.
    */
-  const [seccionMantenimiento, setSeccionMantenimiento] = useState<'equipos' | 'insumos' | undefined>(undefined);
+  const [seccionMantenimiento, setSeccionMantenimiento] = useState<'equipos' | 'insumos' | 'personal' | undefined>(undefined);
   const [nuevoInsumo, setNuevoInsumo] = useState(false);
+  // Mantenimiento lee su sección inicial al montarse, incluso si el atajo se usa desde la misma pantalla.
+  const [aperturaPersonal, setAperturaPersonal] = useState(0);
+  const [disparadorCuenta, setDisparadorCuenta] = useState<HTMLButtonElement | null>(null);
   /** El resumen del alta rápida abre Programación con el cliente, la sede y el servicio recién creados. */
   const [preseleccionVisita, setPreseleccionVisita] = useState<PreseleccionVisita | undefined>(undefined);
-  const barra = useBarraLateral(sesion.usuario);
+  const barra = useBarraLateral(usuario);
   const etiquetaPlegar = barra.oculta ? 'Mostrar menú' : 'Ocultar menú';
   const IconoPlegar = barra.oculta ? PanelLeftOpen : PanelLeftClose;
   const stageRef = useRef<HTMLElement>(null);
@@ -94,9 +119,30 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
     if (stageRef.current && getComputedStyle(stageRef.current).overflowY === 'visible') {
       document.scrollingElement?.scrollTo?.({ top: 0 });
     }
-  }, [pantalla, documentoAbierto, clienteAbierto]);
+  }, [pantalla, documentoAbierto, clienteAbierto, aperturaPersonal]);
 
-  const pantallasVisibles = PANTALLAS.filter((p) => sesion.rol === 'ADMINISTRADOR' || !SOLO_ADMINISTRADOR.includes(p.id));
+  useEffect(() => {
+    if (aperturaPersonal > 0) stageRef.current?.focus({ preventScroll: true });
+  }, [aperturaPersonal]);
+
+  const gruposVisibles = GRUPOS_MENU.filter((grupo) => !grupo.soloAdministrador || rol === 'ADMINISTRADOR');
+
+  function navegar(destino: Pantalla) {
+    setPantalla(destino);
+    setDocumentoAbierto(null);
+    setFiltroDocumentos(undefined);
+    setClienteAbierto(null);
+    setSeccionMantenimiento(undefined);
+    setNuevoInsumo(false);
+    setPreseleccionVisita(undefined);
+  }
+
+  function abrirPersonal() {
+    setDisparadorCuenta(null);
+    navegar('MANTENIMIENTO');
+    setSeccionMantenimiento('personal');
+    setAperturaPersonal((aperturas) => aperturas + 1);
+  }
 
   function abrirDocumento(id: string) {
     setPantalla('DOCUMENTOS');
@@ -106,54 +152,69 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
   return (
     <div className={barra.oculta ? 'app-shell app-shell--barra-oculta' : 'app-shell'}>
       <nav id="menu-principal" className="app-shell__rail" aria-label="Menú principal">
-        <button
-          type="button"
-          className="app-shell__plegar"
-          aria-label={etiquetaPlegar}
-          aria-expanded={!barra.oculta}
-          aria-controls="menu-principal-opciones"
-          title={barra.oculta ? etiquetaPlegar : undefined}
-          onClick={barra.alternar}
-        >
-          <IconoPlegar size={18} aria-hidden="true" />
-          <span hidden={barra.oculta}>{etiquetaPlegar}</span>
-        </button>
+        <div className="app-shell__cabecera">
+          {!barra.oculta ? <LogoGafer ancho={124} /> : null}
+          <button
+            type="button"
+            className="app-shell__plegar"
+            aria-label={etiquetaPlegar}
+            aria-expanded={!barra.oculta}
+            aria-controls="menu-principal-opciones"
+            title={etiquetaPlegar}
+            onClick={barra.alternar}
+          >
+            <IconoPlegar size={18} aria-hidden="true" />
+          </button>
+        </div>
 
         <div id="menu-principal-opciones" className="app-shell__opciones">
-          {!barra.oculta ? <LogoGafer ancho={148} /> : null}
-          <ul className="app-shell__nav">
-            {pantallasVisibles.map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className={
-                    pantalla === item.id ? 'app-shell__nav-btn app-shell__nav-btn--activo' : 'app-shell__nav-btn'
-                  }
-                  aria-current={pantalla === item.id ? 'page' : undefined}
-                  aria-label={item.etiqueta}
-                  title={barra.oculta ? item.etiqueta : undefined}
-                  onClick={() => {
-                    setPantalla(item.id);
-                    setDocumentoAbierto(null);
-                    setFiltroDocumentos(undefined);
-                    setClienteAbierto(null);
-                    setSeccionMantenimiento(undefined);
-                    setNuevoInsumo(false);
-                    setPreseleccionVisita(undefined);
-                  }}
-                >
-                  <item.Icono size={18} aria-hidden="true" />
-                  <span hidden={barra.oculta}>{item.etiqueta}</span>
-                </button>
-              </li>
+          <div className="app-shell__grupos">
+            {gruposVisibles.map(({ titulo, opciones }) => (
+              <div className="app-shell__grupo" key={titulo}>
+                <p className="app-shell__grupo-titulo" hidden={barra.oculta}>{titulo}</p>
+                <ul className="app-shell__nav" role="list" aria-label={titulo}>
+                  {opciones.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className={
+                          pantalla === item.id ? 'app-shell__nav-btn app-shell__nav-btn--activo' : 'app-shell__nav-btn'
+                        }
+                        aria-current={pantalla === item.id ? 'page' : undefined}
+                        aria-label={item.etiqueta}
+                        title={barra.oculta ? item.etiqueta : undefined}
+                        onClick={() => navegar(item.id)}
+                      >
+                        <item.Icono size={18} aria-hidden="true" />
+                        <span hidden={barra.oculta}>{item.etiqueta}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
+          </div>
 
           <div className="app-shell__sesion">
-            <div className="app-shell__sesion-usuario">
-              <span className="app-shell__sesion-nombre">{sesion.usuario}</span>
-              <span className="app-shell__sesion-rol">{NOMBRE_ROL[sesion.rol]}</span>
-            </div>
+            <button
+              type="button"
+              className="app-shell__cuenta-btn"
+              aria-label="Mi cuenta"
+              aria-haspopup="dialog"
+              title="Mi cuenta"
+              onClick={(evento) => setDisparadorCuenta(evento.currentTarget)}
+            >
+              <span className="app-shell__avatar" aria-hidden="true">{iniciales}</span>
+              {!barra.oculta ? (
+                <>
+                  <span className="app-shell__sesion-usuario">
+                    <span className="app-shell__sesion-nombre">{usuario}</span>
+                    <span className="app-shell__sesion-rol">{NOMBRE_ROL[rol]}</span>
+                  </span>
+                  <UserCog size={16} aria-hidden="true" />
+                </>
+              ) : null}
+            </button>
             <BotonTema soloIcono={barra.oculta} />
             <button
               type="button"
@@ -169,10 +230,10 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
         </div>
       </nav>
 
-      <main className="app-shell__stage" ref={stageRef} key={`${pantalla}:${documentoAbierto ?? ''}`}>
+      <main className="app-shell__stage" ref={stageRef} tabIndex={-1} key={`${pantalla}:${documentoAbierto ?? ''}`}>
         {pantalla === 'DASHBOARD' ? (
           <DashboardPage
-            rol={sesion.rol}
+            rol={rol}
             onAbrirDocumento={abrirDocumento}
             onAbrirCliente={(clienteId) => {
               setClienteAbierto(clienteId);
@@ -184,7 +245,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
             }}
             onAbrirInventario={() => setPantalla('INVENTARIO')}
             onAbrirEquipos={
-              sesion.rol === 'ADMINISTRADOR'
+              rol === 'ADMINISTRADOR'
                 ? () => {
                     setSeccionMantenimiento('equipos');
                     setNuevoInsumo(false);
@@ -202,7 +263,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
         {pantalla === 'PROGRAMACION' ? <ProgramacionPage preseleccion={preseleccionVisita} /> : null}
         {pantalla === 'CLIENTES' ? (
           <ClientesModule
-            rol={sesion.rol}
+            rol={rol}
             onAbrirMapaMurino={(clienteId) => {
               setMapaSeleccion({ clienteId });
               setPantalla('MAPA_MURINO');
@@ -219,7 +280,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
             <DocumentoDetailPage
               key={documentoAbierto}
               id={documentoAbierto}
-              rol={sesion.rol}
+              rol={rol}
               onVolver={() => setDocumentoAbierto(null)}
               onAbrirDocumento={setDocumentoAbierto}
             />
@@ -227,13 +288,15 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
             <BandejaAprobacionPage onAbrirDocumento={setDocumentoAbierto} filtroInicial={filtroDocumentos} />
           )
         ) : null}
-        {pantalla === 'MAPA_MURINO' ? <MapaMurinoPage seleccion={mapaSeleccion} onSeleccionar={setMapaSeleccion} rol={sesion.rol} /> : null}
-        {pantalla === 'MANTENIMIENTO' ? <MantenimientoPage rol={sesion.rol} seccionInicial={seccionMantenimiento} nuevoInsumo={nuevoInsumo} /> : null}
+        {pantalla === 'MAPA_MURINO' ? <MapaMurinoPage seleccion={mapaSeleccion} onSeleccionar={setMapaSeleccion} rol={rol} /> : null}
+        {pantalla === 'MANTENIMIENTO' ? (
+          <MantenimientoPage key={aperturaPersonal} rol={rol} seccionInicial={seccionMantenimiento} nuevoInsumo={nuevoInsumo} />
+        ) : null}
         {pantalla === 'INVENTARIO' ? (
           <InventarioPage
-            rol={sesion.rol}
+            rol={rol}
             onRegistrarInsumo={
-              sesion.rol === 'ADMINISTRADOR'
+              rol === 'ADMINISTRADOR'
                 ? () => {
                     setSeccionMantenimiento('insumos');
                     setNuevoInsumo(true);
@@ -243,8 +306,18 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
             }
           />
         ) : null}
-        {pantalla === 'AUDITORIA' && sesion.rol === 'ADMINISTRADOR' ? <AuditoriaPage /> : null}
+        {pantalla === 'AUDITORIA' && rol === 'ADMINISTRADOR' ? <AuditoriaPage /> : null}
       </main>
+      {disparadorCuenta ? (
+        <MiCuentaModal
+          usuario={usuarioSesion}
+          rol={rol}
+          nombre={nombre}
+          disparador={disparadorCuenta}
+          onCerrar={() => setDisparadorCuenta(null)}
+          onAbrirPersonal={abrirPersonal}
+        />
+      ) : null}
     </div>
   );
 }

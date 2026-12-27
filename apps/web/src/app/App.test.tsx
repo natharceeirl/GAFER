@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { App } from './App';
+import { asignarClavePersonal } from '../features/mantenimiento/api/personal-api';
 import { useSesion } from '../shared/api/sesion';
+import { useToasts } from '../shared/lib/toast';
+
+vi.mock('../features/mantenimiento/api/personal-api', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../features/mantenimiento/api/personal-api')>(),
+  asignarClavePersonal: vi.fn(),
+}));
 
 const usuario = (cargo: 'ADMINISTRADOR' | 'SUPERVISOR') => ({
   id: '3f0c6d5e-0d1a-4f43-9d0e-2f3a8f6f9a11',
@@ -12,13 +19,28 @@ const usuario = (cargo: 'ADMINISTRADOR' | 'SUPERVISOR') => ({
   usuario: 'r.salas',
 });
 
-describe('App: acceso según la sesión del API', () => {
-  beforeEach(() => {
-    sessionStorage.clear();
-    window.localStorage.clear();
-    useSesion.setState({ token: null, usuario: null });
-  });
+beforeEach(() => {
+  sessionStorage.clear();
+  window.localStorage.clear();
+  useSesion.getState().cerrar();
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const ruta = new URL(url).pathname;
+    const datos = ruta.endsWith('/catalogos-texto') || ruta.endsWith('/etiquetas-catalogo')
+      ? []
+      : { total: 0, limit: 100, offset: 0, items: [] };
+    return new Response(JSON.stringify(datos), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }));
+});
 
+afterEach(() => {
+  act(() => {
+    useSesion.getState().cerrar();
+    useToasts.setState({ toasts: [] });
+  });
+  vi.unstubAllGlobals();
+});
+
+describe('App: acceso según la sesión del API', () => {
   it('sin sesión muestra el ingreso con usuario y clave', () => {
     render(<App />);
 
@@ -30,8 +52,12 @@ describe('App: acceso según la sesión del API', () => {
     useSesion.getState().iniciar('jwt', usuario('SUPERVISOR'));
     render(<App />);
 
-    expect(screen.getByText('Supervisor')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Auditoría' })).not.toBeInTheDocument();
+    const menu = within(screen.getByRole('navigation', { name: 'Menú principal' }));
+    expect(menu.getByText('Supervisor')).toBeInTheDocument();
+    expect(menu.getByRole('list', { name: 'Operación' })).toBeVisible();
+    expect(menu.getByRole('list', { name: 'Gestión' })).toBeVisible();
+    expect(menu.queryByRole('list', { name: 'Control' })).not.toBeInTheDocument();
+    expect(menu.queryByRole('button', { name: 'Auditoría' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
 
@@ -39,11 +65,21 @@ describe('App: acceso según la sesión del API', () => {
     expect(screen.getByRole('heading', { name: 'Ingreso al sistema' })).toBeInTheDocument();
   });
 
-  it('el Administrador ve la bitácora de auditoría', () => {
+  it('el Administrador ve las opciones agrupadas por Operación, Gestión y Control', () => {
     useSesion.getState().iniciar('jwt', usuario('ADMINISTRADOR'));
     render(<App />);
 
-    expect(screen.getByRole('button', { name: 'Auditoría' })).toBeInTheDocument();
+    const menu = within(screen.getByRole('navigation', { name: 'Menú principal' }));
+    const opcionesPorGrupo = {
+      Operación: ['Panel de control', 'Programación', 'Clientes', 'Documentos', 'Mapa Murino'],
+      Gestión: ['Inventario', 'Mantenimiento'],
+      Control: ['Auditoría'],
+    };
+    for (const [titulo, opciones] of Object.entries(opcionesPorGrupo)) {
+      expect(menu.getByText(titulo)).toBeVisible();
+      const grupo = within(menu.getByRole('list', { name: titulo }));
+      expect(grupo.getAllByRole('button')).toEqual(opciones.map((name) => grupo.getByRole('button', { name })));
+    }
   });
 
   it('al cambiar de pantalla el contenido vuelve arriba: el contenedor con scroll se reinicia', () => {
@@ -70,22 +106,6 @@ describe('App: acceso según la sesión del API', () => {
 });
 
 describe('App: acceso directo «Ver documentos pendientes» en el panel de control', () => {
-  beforeEach(() => {
-    sessionStorage.clear();
-    window.localStorage.clear();
-    useSesion.setState({ token: null, usuario: null });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        const cuerpo = String(url).includes('/catalogos-texto') ? [] : { total: 0, limit: 100, offset: 0, items: [] };
-        return new Response(JSON.stringify(cuerpo), { status: 200, headers: { 'Content-Type': 'application/json' } });
-      }),
-    );
-  });
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
   it.each(['ADMINISTRADOR', 'SUPERVISOR'] as const)('%s: abre Documentos filtrado en «En revisión»', async (cargo) => {
     useSesion.getState().iniciar('jwt', usuario(cargo));
     render(<App />);
@@ -112,12 +132,6 @@ describe('App: acceso directo «Ver documentos pendientes» en el panel de contr
 });
 
 describe('App: barra lateral plegable', () => {
-  beforeEach(() => {
-    sessionStorage.clear();
-    window.localStorage.clear();
-    useSesion.setState({ token: null, usuario: null });
-  });
-
   it('empieza desplegada y la barra plegada conserva la navegación y los controles de sesión', () => {
     useSesion.getState().iniciar('jwt', usuario('ADMINISTRADOR'));
     render(<App />);
@@ -138,6 +152,10 @@ describe('App: barra lateral plegable', () => {
     }
     expect(menu.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
     expect(menu.getByRole('button', { name: /Cambiar a modo/ })).toBeVisible();
+    expect(menu.getByRole('button', { name: 'Mi cuenta' })).toBeVisible();
+    expect(menu.getByText('Operación')).not.toBeVisible();
+    expect(menu.getByText('Gestión')).not.toBeVisible();
+    expect(menu.getByText('Control')).not.toBeVisible();
     const mostrar = screen.getByRole('button', { name: 'Mostrar menú' });
     expect(mostrar).toHaveAttribute('aria-expanded', 'false');
 
@@ -206,5 +224,92 @@ describe('App: barra lateral plegable', () => {
     });
 
     expect(screen.getByRole('button', { name: 'Mostrar menú' })).toBeInTheDocument();
+  });
+});
+
+describe('App: Mi cuenta', () => {
+  beforeEach(() => {
+    vi.mocked(asignarClavePersonal).mockReset().mockResolvedValue(undefined);
+  });
+
+  it('el Supervisor consulta su cuenta y cierra el diálogo con Escape', () => {
+    useSesion.getState().iniciar('jwt', usuario('SUPERVISOR'));
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar menú' }));
+    const cuenta = screen.getByRole('button', { name: 'Mi cuenta' });
+    fireEvent.click(cuenta);
+
+    const dialogo = screen.getByRole('dialog', { name: 'Mi cuenta' });
+    const modal = within(dialogo);
+    expect(modal.getByText('Rosa Agárate')).toBeVisible();
+    expect(modal.getByText('r.salas')).toBeVisible();
+    expect(modal.getByText('Supervisor')).toBeVisible();
+    expect(modal.getByText('Para restablecer su contraseña, solicítelo al Administrador.')).toBeVisible();
+    expect(modal.queryByRole('form', { name: 'Cambiar mi contraseña' })).not.toBeInTheDocument();
+    expect(modal.queryByRole('button', { name: 'Gestionar usuarios y personal' })).not.toBeInTheDocument();
+
+    const cerrar = modal.getByRole('button', { name: 'Cerrar Mi cuenta' });
+    expect(cerrar).toHaveFocus();
+    fireEvent.keyDown(cerrar, { key: 'Escape' });
+    expect(dialogo).not.toBeInTheDocument();
+    expect(cuenta).toHaveFocus();
+  });
+
+  it('el atajo abre Mantenimiento en Personal, también desde otra sección de Mantenimiento', async () => {
+    useSesion.getState().iniciar('jwt', usuario('ADMINISTRADOR'));
+    render(<App />);
+
+    const cuenta = screen.getByRole('button', { name: 'Mi cuenta' });
+    fireEvent.click(cuenta);
+    const dialogo = screen.getByRole('dialog', { name: 'Mi cuenta' });
+    expect(within(dialogo).getByText('Administrador')).toBeVisible();
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Gestionar usuarios y personal' }));
+
+    expect(dialogo).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Mantenimiento' })).toBeVisible();
+    const secciones = within(screen.getByRole('navigation', { name: 'Secciones de mantenimiento' }));
+    expect(secciones.getByRole('button', { name: 'Personal' })).toHaveAttribute('aria-current', 'true');
+
+    fireEvent.click(secciones.getByRole('button', { name: 'Equipos' }));
+    fireEvent.click(cuenta);
+    fireEvent.click(screen.getByRole('button', { name: 'Gestionar usuarios y personal' }));
+
+    const seccionesActuales = within(screen.getByRole('navigation', { name: 'Secciones de mantenimiento' }));
+    expect(seccionesActuales.getByRole('button', { name: 'Personal' })).toHaveAttribute('aria-current', 'true');
+    expect(await screen.findByRole('button', { name: 'Nueva persona' })).toBeVisible();
+  });
+
+  it('valida la longitud y la confirmación antes de actualizar la contraseña del Administrador', async () => {
+    const administrador = usuario('ADMINISTRADOR');
+    useSesion.getState().iniciar('jwt', administrador);
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mi cuenta' }));
+    const modal = within(screen.getByRole('dialog', { name: 'Mi cuenta' }));
+    const clave = modal.getByLabelText('Nueva contraseña');
+    const confirmacion = modal.getByLabelText('Confirmar contraseña');
+    const guardar = modal.getByRole('button', { name: 'Guardar contraseña' });
+
+    fireEvent.change(clave, { target: { value: 'Corta123' } });
+    fireEvent.change(confirmacion, { target: { value: 'Corta123' } });
+    fireEvent.click(guardar);
+    expect(clave).toHaveAccessibleDescription('La clave debe tener al menos 12 caracteres');
+    expect(clave).toHaveFocus();
+
+    const nuevaClave = 'Prueba-local-123';
+    fireEvent.change(clave, { target: { value: nuevaClave } });
+    fireEvent.click(guardar);
+    expect(confirmacion).toHaveAccessibleDescription('Las claves no coinciden.');
+    expect(asignarClavePersonal).not.toHaveBeenCalled();
+
+    fireEvent.change(confirmacion, { target: { value: nuevaClave } });
+    fireEvent.click(guardar);
+
+    expect(await screen.findByText('Contraseña actualizada.')).toBeVisible();
+    expect(asignarClavePersonal).toHaveBeenCalledTimes(1);
+    expect(asignarClavePersonal).toHaveBeenCalledWith(administrador.id, nuevaClave);
+    expect(clave).toHaveValue('');
+    expect(confirmacion).toHaveValue('');
   });
 });
