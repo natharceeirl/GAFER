@@ -219,6 +219,20 @@
   gap: 8px;
 }
 
+.prog-servicios__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.prog-servicios__alternar.btn {
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
 .prog-frecuencia {
   min-width: 0;
   margin: 0;

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ClientesListPage } from './ClientesListPage';
 import { ClienteExpedientePage } from './ClienteExpedientePage';
@@ -39,7 +39,7 @@ import {
 import { useEquipos } from '../../mantenimiento/api/use-equipos';
 import { useInsumos } from '../../mantenimiento/api/use-insumos';
 import { useResumenClientes } from '../../estadisticas/api/use-estadisticas';
-import { useCatalogosTexto } from '../../mantenimiento/api/use-catalogos-texto';
+import { useAgregarItemCatalogo, useCatalogosTexto } from '../../mantenimiento/api/use-catalogos-texto';
 import { useTecnicosProgramables, useVisitasDelDia } from '../../programacion/api/use-programacion';
 import { vistaTecnico } from '../model/vista-tecnico';
 import { estacionesRojasDelCliente, periodoDelHistorial } from '../model/expediente';
@@ -90,6 +90,7 @@ export function ClientesModule({
 }: ClientesModuleProps) {
   /** Giros del negocio: salen del catálogo de texto editable (§7.7), de modo que un cambio en Mantenimiento se ve aquí. */
   const giros = useCatalogosTexto().data?.find((c) => c.id === 'giros')?.items ?? [];
+  const agregarGiro = useAgregarItemCatalogo();
   /** Solo el Administrador da de alta clientes, sedes y servicios (§12, decisión C1). */
   const puedeDarDeAlta = rol === 'ADMINISTRADOR';
   const queryClient = useQueryClient();
@@ -124,7 +125,8 @@ export function ClientesModule({
   const alertas = useAlertasDelExpediente(clienteIdAbierto !== null);
   const descargarPdf = useDescargarPdf();
   const [descargando, setDescargando] = useState<string | null>(null);
-  const [consultandoPlano, setConsultandoPlano] = useState(false);
+  const [registrandoServicios, setRegistrandoServicios] = useState(false);
+  const registroServicios = useRef<{ enCurso: boolean; guardados: DatosServicio[] }>({ enCurso: false, guardados: [] });
   const insumos = useInsumos(puedeLeerCatalogos && clienteIdAbierto !== null);
   const equipos = useEquipos(puedeLeerCatalogos && clienteIdAbierto !== null);
   const crear = useCrearCliente();
@@ -160,6 +162,10 @@ export function ClientesModule({
   }, [cambiarEstadoTrabajo.error]);
   const errorEstado = activarSede.error ?? desactivarSede.error ?? activarServicio.error ?? desactivarServicio.error;
   const errorCatalogos = insumos.error ?? equipos.error;
+  const tiposRegistrados = registroServicios.current.guardados.map((s) => s.tipo).join(', ');
+  const avisoRegistroParcial = !registrandoServicios && tiposRegistrados
+    ? `Ya se guardaron los siguientes servicios: ${tiposRegistrados}. Se omitirán al reintentar.`
+    : null;
 
   function irA(siguiente: Vista) {
     for (const mutacion of [
@@ -180,7 +186,18 @@ export function ClientesModule({
       mutacion.reset();
     }
     setCambiosClientePendientes(false);
+    registroServicios.current.guardados = [];
     setVista(siguiente);
+  }
+
+  async function registrarGiro(item: string) {
+    try {
+      await agregarGiro.mutateAsync({ id: 'giros', item });
+      toast.exito('Giro registrado.');
+    } catch (error) {
+      toast.error(mensajeDeError(error));
+      throw error;
+    }
   }
 
   async function registrarCliente(d: DatosCliente, anticipacion: number) {
@@ -225,24 +242,39 @@ export function ClientesModule({
     }
   }
 
-  /**
-   * Paso 3 del alta rápida: tras guardar el servicio se muestra el resumen. En desratización, si la sede aún no
-   * tiene plano, se ofrece cargarlo dentro del paso Servicio antes de mostrar el resumen.
-   */
-  async function registrarServicioAltaRapida(clienteId: string, proyectoId: string, d: DatosServicio) {
-    setConsultandoPlano(pideElPlano(d.tipo));
+  async function registrarServicios(clienteId: string, proyectoId: string, nombreSede: string, servicios: DatosServicio[]) {
+    const registro = registroServicios.current;
+    if (registro.enCurso) return;
+    registro.enCurso = true;
+    setRegistrandoServicios(true);
+    let tipoEnCurso: DatosServicio['tipo'] = '';
     try {
-      await crearServicio.mutateAsync({ proyectoId, datos: d });
-      toast.exito('Servicio registrado.');
-      if (pideElPlano(d.tipo) && !(await tienePlano(proyectoId))) {
-        irA({ tipo: 'alta-plano', clienteId, proyectoId });
+      for (const datos of servicios) {
+        // Si una solicitud falla, el siguiente intento conserva los servicios ya confirmados por el API.
+        if (registro.guardados.some((s) => s.tipo === datos.tipo)) continue;
+        tipoEnCurso = datos.tipo;
+        await crearServicio.mutateAsync({ proyectoId, datos });
+        registro.guardados.push(datos);
+      }
+      const { guardados } = registro;
+      const confirmacion = guardados.length === 1 ? 'Servicio registrado.' : `${guardados.length} servicios registrados.`;
+      toast.exito(confirmacion);
+      if (vista.tipo === 'alta-servicio') {
+        const faltaPlano = guardados.some((s) => pideElPlano(s.tipo)) && !(await tienePlano(proyectoId));
+        irA({ tipo: faltaPlano ? 'alta-plano' : 'alta-resumen', clienteId, proyectoId });
         return;
       }
-      irA({ tipo: 'alta-resumen', clienteId, proyectoId });
+      const primero = guardados[0];
+      const aviso = guardados.length === 1 && primero?.frecuencia
+        ? `Servicio ${primero.tipo} (${etiquetaFrecuencia(primero.frecuencia).toLowerCase()}) registrado en ${nombreSede}.`
+        : confirmacion;
+      irA({ tipo: 'expediente', clienteId, aviso });
     } catch (error) {
-      toast.error(mensajeDeError(error));
+      const mensaje = mensajeDeError(error);
+      toast.error(servicios.length > 1 && tipoEnCurso ? `No se pudo registrar ${tipoEnCurso}. ${mensaje}` : mensaje);
     } finally {
-      setConsultandoPlano(false);
+      registro.enCurso = false;
+      setRegistrandoServicios(false);
     }
   }
 
@@ -261,17 +293,6 @@ export function ClientesModule({
       await actualizarSede.mutateAsync({ id: proyectoId, datos: d });
       toast.exito('Sede actualizada.');
       irA({ tipo: 'expediente', clienteId, aviso: `Sede ${d.nombre} actualizada.` });
-    } catch (error) {
-      toast.error(mensajeDeError(error));
-    }
-  }
-
-  async function registrarServicio(clienteId: string, proyectoId: string, nombreSede: string, d: DatosServicio) {
-    try {
-      await crearServicio.mutateAsync({ proyectoId, datos: d });
-      toast.exito('Servicio registrado.');
-      const frecuencia = etiquetaFrecuencia(d.frecuencia as Exclude<DatosServicio['frecuencia'], ''>).toLowerCase();
-      irA({ tipo: 'expediente', clienteId, aviso: `Servicio ${d.tipo} (${frecuencia}) registrado en ${nombreSede}.` });
     } catch (error) {
       toast.error(mensajeDeError(error));
     }
@@ -346,6 +367,7 @@ export function ClientesModule({
           erroresServidor={erroresAlta?.campos}
           errorGeneral={erroresAlta?.general}
           onRegistrar={registrarCliente}
+          onAgregarGiro={registrarGiro}
           onCambioPendiente={setCambiosClientePendientes}
         />
       </PasosAltaRapida>
@@ -441,7 +463,7 @@ export function ClientesModule({
           paso={3}
           onVolverLista={volverLista}
           onVerExpediente={abrirExpediente}
-          enviando={crearServicio.isPending || consultandoPlano}
+          enviando={registrandoServicios}
         >
           <NuevoServicioPage
             cliente={cliente}
@@ -454,11 +476,12 @@ export function ClientesModule({
               if (insumos.isError) void insumos.refetch();
               if (equipos.isError) void equipos.refetch();
             }}
-            enviando={crearServicio.isPending || consultandoPlano}
+            enviando={registrandoServicios}
             erroresServidor={erroresServicio?.campos}
             errorGeneral={erroresServicio?.general}
-            avisoContextual={vista.aviso}
-            onRegistrar={(d) => void registrarServicioAltaRapida(cliente.id, sede.id, d)}
+            avisoContextual={avisoRegistroParcial ?? vista.aviso}
+            onGuardar={(d) => void registrarServicios(cliente.id, sede.id, sede.nombre, [d])}
+            onGuardarVarios={(varios) => void registrarServicios(cliente.id, sede.id, sede.nombre, varios)}
           />
         </PasosAltaRapida>
       );
@@ -503,6 +526,7 @@ export function ClientesModule({
         erroresServidor={erroresEdicion?.campos}
         errorGeneral={erroresEdicion?.general}
         onRegistrar={(d, anticipacion) => void guardarFicha(cliente, d, anticipacion)}
+        onAgregarGiro={registrarGiro}
         onCancelar={() => irA({ tipo: 'expediente', clienteId: cliente.id, aviso: null })}
       />
     );
@@ -557,14 +581,16 @@ export function ClientesModule({
             if (insumos.isError) void insumos.refetch();
             if (equipos.isError) void equipos.refetch();
           }}
-          enviando={crearServicio.isPending || actualizarServicio.isPending}
+          enviando={registrandoServicios || actualizarServicio.isPending}
           erroresServidor={erroresServicio?.campos}
           errorGeneral={erroresServicio?.general}
-          onRegistrar={(d) =>
+          avisoContextual={avisoRegistroParcial}
+          onGuardar={(d) =>
             servicio
               ? void guardarServicio(cliente.id, servicio.id, servicio.tipoServicio, d)
-              : void registrarServicio(cliente.id, proyecto.id, proyecto.nombre, d)
+              : void registrarServicios(cliente.id, proyecto.id, proyecto.nombre, [d])
           }
+          onGuardarVarios={servicio ? undefined : (varios) => void registrarServicios(cliente.id, proyecto.id, proyecto.nombre, varios)}
           onCancelar={() => irA({ tipo: 'expediente', clienteId: cliente.id, aviso: null })}
         />
       );

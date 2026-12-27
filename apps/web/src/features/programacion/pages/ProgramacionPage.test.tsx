@@ -24,6 +24,13 @@ const HOY = fechaLocal();
 const MANANA = fechaLocal(1);
 const ANIO_SIGUIENTE = Number(HOY.slice(0, 4)) + 1;
 const FEBRERO = `${ANIO_SIGUIENTE}-02`;
+const SERVICIO_DSF_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const SERVICIO_DSS_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const SERVICIOS_SEDE = [
+  servicioEjemplo(),
+  servicioEjemplo({ id: SERVICIO_DSF_ID, tipoServicio: 'DSF', frecuencia: 'MENSUAL' }),
+  servicioEjemplo({ id: SERVICIO_DSS_ID, tipoServicio: 'DSS', frecuencia: 'SEMANAL' }),
+];
 
 function montar(preseleccion?: { clienteId: string; proyectoId: string; servicioId: string | null }) {
   return render(
@@ -44,13 +51,20 @@ async function elegirOpcion(campo: string, consulta: string, opcion: string | Re
   fireEvent.click(await screen.findByRole('option', { name: opcion }));
 }
 
-/** Elige cliente, sede y servicio en el formulario, esperando cada carga del API. */
-async function elegirServicio() {
+async function elegirSede() {
   await elegirOpcion('Cliente', 'energia', /KAPPA/);
   await elegirOpcion('Sede', 'norte', 'PLANTA_NORTE');
+}
+
+async function elegirServicioPorFrecuencia() {
+  await elegirSede();
   const servicio = screen.getByRole('combobox', { name: 'Servicio' });
   await within(servicio).findByRole('option', { name: /DRT/ });
   fireEvent.change(servicio, { target: { value: SERVICIO_ID } });
+}
+
+async function serviciosAProgramar() {
+  return within(await screen.findByRole('group', { name: 'Servicios a programar' }));
 }
 
 describe('ProgramacionPage (GAF-72)', () => {
@@ -109,14 +123,16 @@ describe('ProgramacionPage (GAF-72)', () => {
     const fechas = [7, 14, 21, 28].map((dia) => `${FEBRERO}-${String(dia).padStart(2, '0')}`);
     let rechazar = true;
     simularApiProgramacion(fetchMock, {
-      servicios: [servicioEjemplo({ frecuencia: 'SEMANAL' })],
+      servicios: [servicioEjemplo({ frecuencia: 'SEMANAL' }), SERVICIOS_SEDE[1]],
       respuestas: { post: ({ fecha }) => rechazar && fecha === fechas[2] ? json(409, { message: 'La sede no está disponible.' }) : undefined },
     });
     montar();
     fireEvent.change(screen.getByLabelText('Ver agenda del'), { target: { value: fechas[0] } });
     fireEvent.click(screen.getByRole('button', { name: 'Calendario mensual' }));
     fireEvent.click(screen.getByRole('button', { name: 'Programar mes por frecuencia' }));
-    await elegirServicio();
+    await elegirServicioPorFrecuencia();
+    expect(screen.getByRole('combobox', { name: 'Servicio' })).not.toHaveAttribute('multiple');
+    expect(screen.queryByRole('group', { name: 'Servicios a programar' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Fecha de inicio'), { target: { value: fechas[0] } });
     fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '10:00' } });
     const [primera, excluida, fallida, ultima] = within(screen.getByRole('group', { name: 'Fechas previstas' })).getAllByRole('checkbox');
@@ -153,7 +169,7 @@ describe('ProgramacionPage (GAF-72)', () => {
     simularApiProgramacion(fetchMock, { servicios: [servicioEjemplo({ frecuencia: 'QUINCENAL' })] });
     montar();
     fireEvent.click(screen.getByRole('button', { name: 'Programar mes por frecuencia' }));
-    await elegirServicio();
+    await elegirServicioPorFrecuencia();
     const inicio = screen.getByLabelText('Fecha de inicio');
     fireEvent.change(inicio, { target: { value: `${FEBRERO}-26` } });
     const previstas = within(screen.getByRole('group', { name: 'Fechas previstas' }));
@@ -185,7 +201,7 @@ describe('ProgramacionPage (GAF-72)', () => {
     });
     montar();
     fireEvent.click(screen.getByRole('button', { name: 'Programar mes por frecuencia' }));
-    await elegirServicio();
+    await elegirServicioPorFrecuencia();
     fireEvent.change(screen.getByLabelText('Fecha de inicio'), { target: { value: fechas[0] } });
     const hora = screen.getByLabelText(/^Hora/);
     fireEvent.change(hora, { target: { value: '10:00' } });
@@ -293,10 +309,113 @@ describe('ProgramacionPage (GAF-72)', () => {
   });
 
   describe('programar', () => {
+    it('valida la selección, permite seleccionar todos o limpiar y programa los servicios marcados', async () => {
+      simularApiProgramacion(fetchMock, { servicios: SERVICIOS_SEDE });
+      montar();
+      await elegirSede();
+      const servicios = await serviciosAProgramar();
+      const primera = servicios.getByRole('checkbox', { name: 'DRT — Desratización · Quincenal' });
+      const segunda = servicios.getByRole('checkbox', { name: 'DSF — Desinfección · Mensual' });
+      const tercera = servicios.getByRole('checkbox', { name: 'DSS — Desinsectación · Semanal' });
+      const programar = screen.getByRole('button', { name: 'Programar visita' });
+      const hora = screen.getByLabelText(/^Hora/);
+      fireEvent.change(hora, { target: { value: '09:15' } });
+      fireEvent.click(programar);
+      expect(screen.getByRole('alert')).toHaveTextContent('Seleccione al menos un servicio.');
+      expect(llamadasApi(fetchMock, 'POST', '/operaciones/visitas')).toHaveLength(0);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Seleccionar todos' }));
+      expect(servicios.getAllByRole('checkbox', { checked: true })).toHaveLength(3);
+      fireEvent.click(screen.getByRole('button', { name: 'Limpiar' }));
+      expect(servicios.getAllByRole('checkbox', { checked: false })).toHaveLength(3);
+      fireEvent.click(primera);
+      fireEvent.click(segunda);
+      fireEvent.click(programar);
+
+      expect(await screen.findByText('2 visitas programadas.')).toHaveAttribute('role', 'status');
+      expect(llamadasApi(fetchMock, 'POST', '/operaciones/visitas').map(cuerpoDe)).toEqual(
+        [SERVICIO_ID, SERVICIO_DSF_ID].map((servicioId) => ({ servicioId, fecha: HOY, hora: '09:15', tecnicoTitularId: null })),
+      );
+      expect(primera).toBeChecked();
+      expect(segunda).toBeChecked();
+      expect(tercera).not.toBeChecked();
+      expect(hora).toHaveValue('');
+    });
+
+    it('omite el duplicado exacto y programa los demás servicios, incluidos los de una visita cancelada', async () => {
+      simularApiProgramacion(fetchMock, {
+        servicios: SERVICIOS_SEDE,
+        visitas: [
+          visitaApi({ fecha: MANANA }),
+          Object.assign(visitaApi({ id: SERVICIO_DSF_ID, fecha: MANANA, servicioId: SERVICIO_DSF_ID }), { estado: 'CANCELADA' }),
+          visitaApi({ id: SERVICIO_DSS_ID, fecha: MANANA, hora: '08:45', servicioId: SERVICIO_DSS_ID }),
+        ],
+      });
+      montar();
+      await elegirSede();
+      fireEvent.click(await screen.findByRole('button', { name: 'Seleccionar todos' }));
+      fireEvent.change(screen.getByLabelText(/^Fecha/), { target: { value: MANANA } });
+      fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '08:30' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
+
+      const mensaje = '2 visitas programadas (1 duplicada omitida).';
+      expect(await screen.findByText(mensaje)).toHaveAttribute('role', 'status');
+      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje }));
+      expect(llamadasApi(fetchMock, 'POST', '/operaciones/visitas').map(cuerpoDe)).toEqual(
+        [SERVICIO_DSF_ID, SERVICIO_DSS_ID].map((servicioId) => ({ servicioId, fecha: MANANA, hora: '08:30', tecnicoTitularId: null })),
+      );
+    });
+
+    it('bloquea el envío cuando todos los servicios seleccionados son duplicados', async () => {
+      simularApiProgramacion(fetchMock, {
+        servicios: SERVICIOS_SEDE.slice(0, 2),
+        visitas: [visitaApi({ fecha: HOY }), visitaApi({ id: SERVICIO_DSF_ID, fecha: HOY, servicioId: SERVICIO_DSF_ID })],
+      });
+      montar();
+      await elegirSede();
+      fireEvent.click(await screen.findByRole('button', { name: 'Seleccionar todos' }));
+      fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '08:30' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
+
+      const mensaje = 'Ya existen visitas para todos los servicios seleccionados en la fecha y hora elegidas.';
+      expect(await screen.findByRole('alert')).toHaveTextContent(mensaje);
+      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje }));
+      expect(llamadasApi(fetchMock, 'POST', '/operaciones/visitas')).toHaveLength(0);
+    });
+
+    it('continúa después de un servicio rechazado y permite reintentarlo sin duplicar los ya programados', async () => {
+      let rechazar = true;
+      simularApiProgramacion(fetchMock, {
+        servicios: SERVICIOS_SEDE,
+        respuestas: { post: ({ servicioId }) => rechazar && servicioId === SERVICIO_DSF_ID ? json(409, { message: 'El servicio está cerrado.' }) : undefined },
+      });
+      montar();
+      await elegirSede();
+      fireEvent.click(await screen.findByRole('button', { name: 'Seleccionar todos' }));
+      const hora = screen.getByLabelText(/^Hora/);
+      fireEvent.change(hora, { target: { value: '08:30' } });
+      const programar = screen.getByRole('button', { name: 'Programar visita' });
+      fireEvent.click(programar);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/DSF.*El servicio está cerrado/);
+      expect(screen.getByText('2 visitas programadas.')).toBeInTheDocument();
+      expect(hora).toHaveValue('08:30');
+      const idsEnviados = () => llamadasApi(fetchMock, 'POST', '/operaciones/visitas').map(cuerpoDe);
+      expect(idsEnviados()).toEqual([SERVICIO_ID, SERVICIO_DSF_ID, SERVICIO_DSS_ID].map((servicioId) => expect.objectContaining({ servicioId })));
+
+      rechazar = false;
+      fireEvent.click(programar);
+      expect(await screen.findByText('1 visita programada (2 duplicadas omitidas).')).toBeInTheDocument();
+      expect(idsEnviados()).toHaveLength(4);
+      expect(idsEnviados().at(-1)).toMatchObject({ servicioId: SERVICIO_DSF_ID });
+      expect(hora).toHaveValue('');
+    });
+
     it('bloquea el duplicado exacto aunque la agenda muestre otro día', async () => {
       simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: MANANA })] });
       montar();
-      await elegirServicio();
+      await elegirSede();
+      await serviciosAProgramar();
       fireEvent.change(screen.getByLabelText(/^Fecha/), { target: { value: MANANA } });
       fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '08:30' } });
       const programar = screen.getByRole('button', { name: 'Programar visita' });
@@ -314,7 +433,7 @@ describe('ProgramacionPage (GAF-72)', () => {
       expect(await screen.findByText(/Visita programada.*08:45/)).toBeInTheDocument();
     });
 
-    it('ofrece clientes, sedes y servicios reales, y técnicos activos como titulares', async () => {
+    it('preselecciona el único servicio programable y ofrece técnicos activos como titulares', async () => {
       simularApiProgramacion(fetchMock, {
         servicios: [
           servicioEjemplo(),
@@ -323,10 +442,15 @@ describe('ProgramacionPage (GAF-72)', () => {
         ],
       });
       montar();
-      await elegirServicio();
+      await elegirSede();
 
-      const servicios = within(screen.getByRole('combobox', { name: 'Servicio' })).getAllByRole('option').map((o) => o.textContent);
-      expect(servicios.filter((s) => /DSF|LRA/.test(s ?? ''))).toEqual([]);
+      const servicios = await serviciosAProgramar();
+      expect(servicios.getAllByRole('checkbox')).toHaveLength(1);
+      const servicio = servicios.getByRole('checkbox', { name: /DRT/ });
+      expect(servicio).toBeChecked();
+      expect(screen.queryByRole('button', { name: 'Seleccionar todos' })).toBeNull();
+      fireEvent.click(servicio);
+      expect(servicio).not.toBeChecked();
       const tecnico = screen.getByRole('combobox', { name: 'Técnico titular (opcional)' });
       await waitFor(() => expect(tecnico).toBeEnabled());
       expect(tecnico).toHaveAttribute('placeholder', 'Sin titular');
@@ -336,12 +460,13 @@ describe('ProgramacionPage (GAF-72)', () => {
     });
 
     it('desde el alta rápida llega con el cliente, la sede y el servicio recién creados ya elegidos', async () => {
-      simularApiProgramacion(fetchMock);
+      simularApiProgramacion(fetchMock, { servicios: SERVICIOS_SEDE });
       montar({ clienteId: CLIENTE_ID, proyectoId: SEDE_ID, servicioId: SERVICIO_ID });
 
       await waitFor(() => expect(screen.getByRole('combobox', { name: 'Cliente' })).toHaveValue('KAPPA · Kappa Energía S.A.'));
       await waitFor(() => expect(screen.getByRole('combobox', { name: 'Sede' })).toHaveValue('PLANTA_NORTE'));
-      await waitFor(() => expect(screen.getByRole('combobox', { name: 'Servicio' })).toHaveValue(SERVICIO_ID));
+      const servicios = await serviciosAProgramar();
+      expect(servicios.getAllByRole('checkbox', { checked: true })).toEqual([servicios.getByRole('checkbox', { name: /DRT/ })]);
 
       fireEvent.change(screen.getByLabelText(/^Fecha/), { target: { value: MANANA } });
       fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '10:00' } });
@@ -353,7 +478,8 @@ describe('ProgramacionPage (GAF-72)', () => {
     it('programa la visita en el servidor y la muestra en la agenda de esa fecha', async () => {
       simularApiProgramacion(fetchMock);
       montar();
-      await elegirServicio();
+      await elegirSede();
+      const servicios = await serviciosAProgramar();
       fireEvent.change(screen.getByLabelText(/^Fecha/), { target: { value: MANANA } });
       fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '09:15' } });
       await elegirOpcion('Técnico titular (opcional)', 'perez', 'Juan Perez Gomez');
@@ -368,7 +494,7 @@ describe('ProgramacionPage (GAF-72)', () => {
       expect(screen.getByLabelText('Ver agenda del')).toHaveValue(MANANA);
       expect(screen.getByRole('combobox', { name: 'Cliente' })).toHaveValue('KAPPA · Kappa Energía S.A.');
       expect(screen.getByRole('combobox', { name: 'Sede' })).toHaveValue('PLANTA_NORTE');
-      expect(screen.getByRole('combobox', { name: 'Servicio' })).toHaveValue(SERVICIO_ID);
+      expect(servicios.getByRole('checkbox', { name: /DRT/ })).toBeChecked();
       expect(screen.getByRole('combobox', { name: 'Técnico titular (opcional)' })).toHaveValue('Juan Perez Gomez');
       expect(screen.getByLabelText(/^Fecha/)).toHaveValue(MANANA);
       expect(screen.getByLabelText(/^Hora/)).toHaveValue('');
@@ -378,16 +504,18 @@ describe('ProgramacionPage (GAF-72)', () => {
     it('limpia todos los campos y vuelve a la fecha de hoy', async () => {
       simularApiProgramacion(fetchMock);
       montar();
-      await elegirServicio();
+      await elegirSede();
+      await serviciosAProgramar();
       await elegirOpcion('Técnico titular (opcional)', 'perez', 'Juan Perez Gomez');
       fireEvent.change(screen.getByLabelText(/^Fecha/), { target: { value: MANANA } });
       fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '09:15' } });
       fireEvent.change(screen.getByLabelText('Observaciones previas (opcional)'), { target: { value: 'Traer EPP' } });
       fireEvent.click(screen.getByRole('button', { name: 'Limpiar formulario' }));
 
-      for (const name of ['Cliente', 'Sede', 'Servicio', 'Técnico titular (opcional)']) {
+      for (const name of ['Cliente', 'Sede', 'Técnico titular (opcional)']) {
         expect(screen.getByRole('combobox', { name })).toHaveValue('');
       }
+      expect(screen.queryByRole('group', { name: 'Servicios a programar' })).toBeNull();
       expect(screen.getByLabelText(/^Fecha/)).toHaveValue(HOY);
       expect(screen.getByLabelText(/^Hora/)).toHaveValue('');
       expect(screen.getByLabelText('Observaciones previas (opcional)')).toHaveValue('');
@@ -397,7 +525,8 @@ describe('ProgramacionPage (GAF-72)', () => {
     it('sin titular envía tecnicoTitularId null', async () => {
       simularApiProgramacion(fetchMock);
       montar();
-      await elegirServicio();
+      await elegirSede();
+      await serviciosAProgramar();
       fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '07:00' } });
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
 
@@ -430,7 +559,8 @@ describe('ProgramacionPage (GAF-72)', () => {
         },
       });
       montar();
-      await elegirServicio();
+      await elegirSede();
+      await serviciosAProgramar();
       fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '07:00' } });
       await elegirOpcion('Técnico titular (opcional)', 'torres', 'Ana Torres Ruiz');
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
@@ -445,7 +575,8 @@ describe('ProgramacionPage (GAF-72)', () => {
         respuestas: { post: json(409, { message: 'El servicio está CONCLUIDO: no admite visitas. Reábralo desde su ficha antes de programar.' }) },
       });
       montar();
-      await elegirServicio();
+      await elegirSede();
+      await serviciosAProgramar();
       fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '07:00' } });
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
 

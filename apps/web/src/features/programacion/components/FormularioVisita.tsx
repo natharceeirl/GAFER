@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { TecnicoProgramable } from '@gafer/contracts';
+import type { TecnicoProgramable, VisitaProgramacion } from '@gafer/contracts';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { Combobox } from '../../../shared/ui/molecules/Combobox';
 import { Button } from '../../../shared/ui/atoms/Button';
@@ -46,7 +46,7 @@ interface Props {
   preseleccion?: PreseleccionVisita;
 }
 
-/** Alta de una visita con clientes, sedes, servicios y técnicos reales del API (GAF-72). */
+/** Alta de visitas con clientes, sedes, servicios y técnicos reales del API (GAF-72). */
 export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargandoTecnicos, onProgramada, preseleccion }: Props) {
   const clientes = useClientes();
   const [campos, setCampos] = useState(() => ({
@@ -55,23 +55,35 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
       ? { clienteId: preseleccion.clienteId, proyectoId: preseleccion.proyectoId, servicioId: preseleccion.servicioId ?? '' }
       : {}),
   }));
-  const datos = { ...campos, fecha };
+  const [serviciosElegidos, setServiciosElegidos] = useState<string[] | null>(
+    () => preseleccion?.servicioId ? [preseleccion.servicioId] : null,
+  );
   const [intentado, setIntentado] = useState(false);
   const [porFrecuencia, setPorFrecuencia] = useState(false);
   const [excluidas, setExcluidas] = useState<string[]>([]);
   const [fallidas, setFallidas] = useState<Record<string, string>>({});
   const [errorLocal, setErrorLocal] = useState<{ fecha: string; mensaje: string } | null>(null);
-  const [verificando, setVerificando] = useState(false);
-  const sedes = useSedes(datos.clienteId === '' ? null : datos.clienteId);
+  const [faseEnvio, setFaseEnvio] = useState<'verificando' | 'programando' | null>(null);
+  const sedes = useSedes(campos.clienteId === '' ? null : campos.clienteId);
   const programar = useProgramarVisita();
   const programarLote = useProgramarVisitasPorFrecuencia();
-  const guardando = verificando || programar.isPending || programarLote.isPending;
+  const guardando = faseEnvio !== null || programar.isPending || programarLote.isPending;
 
   const clientesActivos = (clientes.data ?? []).filter((c) => c.estado === 'ACTIVO');
   const sedesActivas = (sedes.data ?? []).filter((s) => s.estado === 'ACTIVO');
-  const sede = sedesActivas.find((s) => s.id === datos.proyectoId);
-  const servicios = sede ? serviciosProgramables(sede.servicios) : [];
-  const servicio = servicios.find((s) => s.id === datos.servicioId);
+  const sede = sedesActivas.find((s) => s.id === campos.proyectoId);
+  const servicios = (sede ? serviciosProgramables(sede.servicios) : []).map((s) => ({
+    ...s,
+    etiqueta: `${etiquetaTipoServicio(s.tipoServicio)} · ${etiquetaFrecuencia(s.frecuencia)}`,
+  }));
+  const servicio = servicios.find((s) => s.id === campos.servicioId);
+  // Una selección vacía explícita se conserva aunque la sede tenga un solo servicio.
+  const serviciosSeleccionados = servicios.length === 1 && serviciosElegidos?.length !== 0
+    ? servicios
+    : servicios.filter((s) => serviciosElegidos?.includes(s.id));
+  const todosSeleccionados = serviciosSeleccionados.length === servicios.length;
+  const servicioPrincipal = porFrecuencia ? servicio : serviciosSeleccionados[0];
+  const datos = { ...campos, fecha, servicioId: servicioPrincipal?.id ?? '' };
   const fechaValida = /^\d{4}-\d{2}-\d{2}$/.test(fecha);
   const fechas = porFrecuencia && servicio && fecha >= hoy ? fechasPorFrecuencia(fecha, servicio.frecuencia) : [];
   const visitasDia = useVisitasDelDia(fecha, !porFrecuencia && fechaValida && fecha >= hoy && datos.servicioId !== '');
@@ -81,12 +93,14 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
     fechas.length > 0,
   );
   const visitas = porFrecuencia ? visitasMes : visitasDia;
-  const programadas = fechasYaProgramadas(visitas.data ?? [], datos);
+  const programadas = fechasYaProgramadas(visitasMes.data ?? [], datos);
   const incluidas = fechas.filter((dia) => !excluidas.includes(dia));
   const seleccionadas = incluidas.filter((dia) => !programadas.has(dia));
   const omitidas = incluidas.length - seleccionadas.length;
   const servidor = erroresDelServidor(programar.error);
-  const errores: Errores = { ...(intentado ? validarVisita(datos, hoy) : {}), ...servidor.campos };
+  const validacion = validarVisita(datos, hoy);
+  if (!porFrecuencia && validacion.servicioId) validacion.servicioId = 'Seleccione al menos un servicio.';
+  const errores: Errores = { ...(intentado ? validacion : {}), ...servidor.campos };
   const mensajeGeneral = errorLocal?.fecha === fecha ? errorLocal.mensaje : servidor.general;
 
   function set<K extends keyof typeof VACIO>(campo: K, valor: (typeof VACIO)[K]) {
@@ -103,9 +117,16 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
 
   function limpiar() {
     setCampos(VACIO);
+    setServiciosElegidos(null);
     onCambiarFecha(hoy);
     reiniciarVistaPrevia();
     setIntentado(false);
+    programar.reset();
+  }
+
+  function elegirServicios(ids: string[]) {
+    setServiciosElegidos(ids);
+    setErrorLocal(null);
     programar.reset();
   }
 
@@ -128,51 +149,86 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
     });
   }
 
+  async function enviarServicios(existentes: VisitaProgramacion[]) {
+    const nuevas = serviciosSeleccionados.filter(({ id }) =>
+      !fechasYaProgramadas(existentes, { servicioId: id, hora: datos.hora }).has(fecha),
+    );
+    const duplicadas = serviciosSeleccionados.length - nuevas.length;
+    if (nuevas.length === 0) {
+      const mensaje = duplicadas === 1 ? VISITA_DUPLICADA : 'Ya existen visitas para todos los servicios seleccionados en la fecha y hora elegidas.';
+      setErrorLocal({ fecha, mensaje });
+      toast.error(mensaje);
+      return;
+    }
+
+    setFaseEnvio('programando');
+    let total = 0;
+    let ultimaVisita: VisitaProgramacion | undefined;
+    const fallos: string[] = [];
+    for (const { id, etiqueta } of nuevas) {
+      try {
+        ultimaVisita = await programar.mutateAsync(registroDeVisita({ ...datos, servicioId: id }));
+        total += 1;
+      } catch (error) {
+        const { campos, general } = erroresDelServidor(error);
+        const detalle = general ?? Object.values(campos).join(' ');
+        if (serviciosSeleccionados.length === 1) {
+          toast.error(detalle);
+          return;
+        }
+        fallos.push(`${etiqueta}. ${detalle}`);
+      }
+    }
+
+    if (ultimaVisita) {
+      const resumen = total === 1 ? '1 visita programada' : `${total} visitas programadas`;
+      const omision = duplicadas === 1 ? ' (1 duplicada omitida)' : ` (${duplicadas} duplicadas omitidas)`;
+      const mensaje = serviciosSeleccionados.length === 1
+        ? `Visita programada: ${ultimaVisita.clienteCodigoCorto} · ${ultimaVisita.sedeNombre}, ${ultimaVisita.fecha} a las ${ultimaVisita.hora}.`
+        : `${resumen}${duplicadas ? omision : ''}.`;
+      toast.exito(mensaje);
+      onProgramada(ultimaVisita.fecha, mensaje);
+    }
+    if (fallos.length > 0) {
+      programar.reset();
+      const mensaje = `No se pudieron programar estos servicios. ${fallos.join(' ')}`;
+      setErrorLocal({ fecha, mensaje });
+      toast.error(mensaje);
+      return;
+    }
+    setCampos((prev) => ({ ...prev, hora: '', observaciones: '' }));
+    setIntentado(false);
+  }
+
   async function enviar(e: FormEvent) {
     e.preventDefault();
     if (guardando) return;
     setIntentado(true);
     setErrorLocal(null);
     programar.reset();
-    if (Object.keys(validarVisita(datos, hoy)).length > 0) return;
+    if (Object.keys(validacion).length > 0) return;
     if (porFrecuencia && incluidas.length === 0) return;
 
-    let existentes = programadas;
-    if (!visitas.isSuccess || visitas.isFetching) {
-      setVerificando(true);
-      try {
+    try {
+      let existentes = visitas.data ?? [];
+      if (!visitas.isSuccess || visitas.isFetching) {
+        setFaseEnvio('verificando');
         const resultado = await visitas.refetch();
         if (!resultado.isSuccess) {
           setErrorLocal({ fecha, mensaje: 'No se pudieron verificar las visitas existentes. Intenta programar de nuevo.' });
           return;
         }
-        existentes = fechasYaProgramadas(resultado.data, datos);
-      } finally {
-        setVerificando(false);
+        existentes = resultado.data;
       }
+      if (porFrecuencia) {
+        const ocupadas = fechasYaProgramadas(existentes, datos);
+        enviarLote(incluidas.filter((dia) => !ocupadas.has(dia)));
+      } else {
+        await enviarServicios(existentes);
+      }
+    } finally {
+      setFaseEnvio(null);
     }
-    if (porFrecuencia) {
-      enviarLote(incluidas.filter((dia) => !existentes.has(dia)));
-      return;
-    }
-    if (existentes.has(fecha)) {
-      setErrorLocal({ fecha, mensaje: VISITA_DUPLICADA });
-      toast.error(VISITA_DUPLICADA);
-      return;
-    }
-    programar.mutate(registroDeVisita(datos), {
-      onSuccess: (visita) => {
-        const mensaje = `Visita programada: ${visita.clienteCodigoCorto} · ${visita.sedeNombre}, ${visita.fecha} a las ${visita.hora}.`;
-        toast.exito(mensaje);
-        onProgramada(visita.fecha, mensaje);
-        setCampos((prev) => ({ ...prev, hora: '', observaciones: '' }));
-        setIntentado(false);
-      },
-      onError: (error) => {
-        const { campos, general } = erroresDelServidor(error);
-        toast.error(general ?? Object.values(campos).join(' '));
-      },
-    });
   }
 
   if (clientes.isError) {
@@ -188,6 +244,9 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
         aria-expanded={porFrecuencia}
         aria-controls="prog-frecuencia"
         onClick={() => {
+          if (!porFrecuencia && !servicio && serviciosSeleccionados.length === 1) {
+            setCampos((prev) => ({ ...prev, servicioId: serviciosSeleccionados[0].id }));
+          }
           setPorFrecuencia(!porFrecuencia);
           setIntentado(false);
           setErrorLocal(null);
@@ -208,6 +267,7 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
             onChange={(clienteId) => {
               if (clienteId === datos.clienteId) return;
               setCampos((prev) => ({ ...prev, clienteId, proyectoId: '', servicioId: '' }));
+              setServiciosElegidos(null);
               reiniciarVistaPrevia();
               programar.reset();
             }}
@@ -226,31 +286,71 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
             onChange={(proyectoId) => {
               if (proyectoId === datos.proyectoId) return;
               setCampos((prev) => ({ ...prev, proyectoId, servicioId: '' }));
+              setServiciosElegidos(null);
               reiniciarVistaPrevia();
               programar.reset();
             }}
           />
         </Campo>
         {sedes.isError ? <EstadoError mensaje={mensajeDeError(sedes.error)} onReintentar={() => void sedes.refetch()} /> : null}
-        <Campo id="prog-servicio" label="Servicio" error={errores.servicioId} ancho="completo" obligatorio>
-          <select
-            {...ariaError('prog-servicio', errores.servicioId)}
-            value={datos.servicioId}
-            onChange={(e) => {
-              set('servicioId', e.target.value);
-              reiniciarVistaPrevia();
-            }}
-            disabled={guardando || !sede}
-            required
-          >
-            <option value="">{sede && servicios.length === 0 ? 'Esta sede no tiene servicios que admitan visitas' : 'Seleccione el servicio…'}</option>
-            {servicios.map((s) => (
-              <option key={s.id} value={s.id}>
-                {etiquetaTipoServicio(s.tipoServicio)} · {etiquetaFrecuencia(s.frecuencia)}
-              </option>
-            ))}
-          </select>
-        </Campo>
+        {porFrecuencia ? (
+          <Campo id="prog-servicio" label="Servicio" error={errores.servicioId} ancho="completo" obligatorio>
+            <select
+              {...ariaError('prog-servicio', errores.servicioId)}
+              value={datos.servicioId}
+              onChange={(e) => {
+                set('servicioId', e.target.value);
+                reiniciarVistaPrevia();
+              }}
+              disabled={guardando || !sede}
+              required
+            >
+              <option value="">{sede && servicios.length === 0 ? 'Esta sede no tiene servicios que admitan visitas' : 'Seleccione el servicio…'}</option>
+              {servicios.map((s) => <option key={s.id} value={s.id}>{s.etiqueta}</option>)}
+            </select>
+          </Campo>
+        ) : (
+          <div className={`ff-campo ff-campo--completo${errores.servicioId ? ' ff-campo--error' : ''}`}>
+            <div className="prog-servicios__cabecera">
+              <span className="ff-campo__label">Servicios</span>
+              {servicios.length > 1 ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="prog-servicios__alternar"
+                  aria-controls="prog-servicios"
+                  disabled={guardando}
+                  onClick={() => elegirServicios(todosSeleccionados ? [] : servicios.map((s) => s.id))}
+                >
+                  {todosSeleccionados ? 'Limpiar' : 'Seleccionar todos'}
+                </Button>
+              ) : null}
+            </div>
+            {servicios.length > 0 ? (
+              <div className="ff-checks" role="group" aria-label="Servicios a programar" {...ariaError('prog-servicios', errores.servicioId)}>
+                {servicios.map((s) => (
+                  <label key={s.id} className="ff-check">
+                    <input
+                      type="checkbox"
+                      name="servicios"
+                      value={s.id}
+                      checked={serviciosSeleccionados.some(({ id }) => id === s.id)}
+                      disabled={guardando}
+                      onChange={(e) => {
+                        const ids = serviciosSeleccionados.map(({ id }) => id);
+                        elegirServicios(e.target.checked ? [...ids, s.id] : ids.filter((id) => id !== s.id));
+                      }}
+                    />
+                    <span className="ff-check__nombre">{s.etiqueta}</span>
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <span className="ff-campo__ayuda">{sede ? 'Esta sede no tiene servicios que admitan visitas' : 'Seleccione una sede para ver sus servicios.'}</span>
+            )}
+            {errores.servicioId ? <span className="ff-campo__error" id="prog-servicios-error" role="alert">{errores.servicioId}</span> : null}
+          </div>
+        )}
         <Campo id="prog-fecha" label={porFrecuencia ? 'Fecha de inicio' : 'Fecha'} error={errores.fecha} obligatorio>
           <input
             {...ariaError('prog-fecha', errores.fecha)}
@@ -365,7 +465,7 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
       <div className="prog-form__acciones">
         <Button type="button" variant="secondary" disabled={guardando} onClick={limpiar}>Limpiar formulario</Button>
         <Button type="submit" variant="primary" disabled={guardando || (porFrecuencia && seleccionadas.length === 0)}>
-          {verificando ? 'Verificando visitas…' : guardando ? 'Programando…' : porFrecuencia ? 'Confirmar visitas' : 'Programar visita'}
+          {faseEnvio === 'verificando' ? 'Verificando visitas…' : guardando ? 'Programando…' : porFrecuencia ? 'Confirmar visitas' : 'Programar visita'}
         </Button>
       </div>
     </form>

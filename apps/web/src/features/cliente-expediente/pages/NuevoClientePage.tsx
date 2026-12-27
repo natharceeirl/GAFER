@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { AltaFormLayout } from '../components/AltaForm';
+import { mensajeDeError } from '../../../shared/api/errores';
+import { Button } from '../../../shared/ui/atoms/Button';
 import { Bloque, Campo, Opciones, ariaError } from '../../../shared/ui/molecules/FormFields';
+import '../../../shared/ui/molecules/confirm-dialog.css';
 import { ANTICIPACION_ALERTA_POR_DEFECTO } from '../model/cliente-mapper';
 import { LARGO_MAXIMO_CLAVE_CAMPO, LARGO_MAXIMO_VALOR_CAMPO, type CampoAdicional } from '../model/campos-adicionales';
 import { normalizarCodigo, validarCliente, type DatosCliente, type Errores } from '../model/validaciones';
@@ -17,6 +20,7 @@ interface Props {
   /** Error del servidor que no corresponde a un campo. */
   errorGeneral?: string | null;
   onRegistrar: (datos: DatosCliente, anticipacionAlertaDias: number) => void;
+  onAgregarGiro?: (nuevoGiro: string) => Promise<void>;
   onCancelar?: () => void;
   onCambioPendiente?: (pendiente: boolean) => void;
 }
@@ -41,6 +45,89 @@ const INICIAL: DatosCliente = {
   estado: 'ACTIVO',
 };
 
+function DialogoNuevoGiro({ onGuardar, onCerrar }: { onGuardar: (giro: string) => Promise<void>; onCerrar: () => void }) {
+  const id = useId();
+  const dialogo = useRef<HTMLDialogElement>(null);
+  const campo = useRef<HTMLInputElement>(null);
+  const [nombre, setNombre] = useState('');
+  const [error, setError] = useState<string>();
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    const modal = dialogo.current;
+    if (!modal) return;
+    const disparador = document.activeElement;
+    if (typeof modal.showModal === 'function') modal.showModal();
+    else modal.open = true;
+    campo.current?.focus();
+    return () => {
+      if (typeof modal.close === 'function') modal.close();
+      else modal.open = false;
+      if (disparador instanceof HTMLElement && disparador.isConnected) disparador.focus({ preventScroll: true });
+    };
+  }, []);
+
+  function cerrar() {
+    if (!guardando) onCerrar();
+  }
+
+  async function guardar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (guardando) return;
+    const giro = nombre.trim();
+    if (!giro) {
+      setError('Ingrese el nombre del giro.');
+      campo.current?.focus();
+      return;
+    }
+    setError(undefined);
+    setGuardando(true);
+    try {
+      await onGuardar(giro);
+      onCerrar();
+    } catch (motivo) {
+      setError(mensajeDeError(motivo));
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialogo}
+      className="confirm-dialog"
+      aria-modal="true"
+      aria-labelledby={`${id}-titulo`}
+      onCancel={(evento) => { evento.preventDefault(); cerrar(); }}
+      onKeyDown={(evento) => {
+        if (evento.key === 'Escape') {
+          evento.preventDefault();
+          cerrar();
+        }
+      }}
+      onClick={(evento) => { if (evento.target === evento.currentTarget) cerrar(); }}
+    >
+      <form className="confirm-dialog__panel alta-form__giro-dialogo" onSubmit={guardar} noValidate aria-busy={guardando}>
+        <h2 id={`${id}-titulo`} className="confirm-dialog__titulo">Nuevo giro</h2>
+        <Campo id={`${id}-nombre`} label="Nombre del giro" obligatorio error={error}>
+          <input
+            {...ariaError(`${id}-nombre`, error)}
+            ref={campo}
+            type="text"
+            required
+            readOnly={guardando}
+            value={nombre}
+            onChange={(evento) => { setNombre(evento.target.value); setError(undefined); }}
+          />
+        </Campo>
+        <div className="confirm-dialog__acciones">
+          <Button type="button" variant="secondary" disabled={guardando} onClick={cerrar}>Cancelar</Button>
+          <Button type="submit" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar giro'}</Button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 /** Alta y edición de la ficha del cliente — spec §3 y §7.1. Solo el Administrador llega acá (§12). */
 export function NuevoClientePage({
   giros,
@@ -50,6 +137,7 @@ export function NuevoClientePage({
   erroresServidor = SIN_ERRORES,
   errorGeneral = null,
   onRegistrar,
+  onAgregarGiro,
   onCancelar,
   onCambioPendiente,
 }: Props) {
@@ -57,6 +145,7 @@ export function NuevoClientePage({
   const [datos, setDatos] = useState<DatosCliente>(inicial ?? INICIAL);
   const [anticipacion, setAnticipacion] = useState(anticipacionInicial);
   const [intentado, setIntentado] = useState(false);
+  const [agregandoGiro, setAgregandoGiro] = useState(false);
   const base = inicial ?? INICIAL;
   const cambioPendiente = anticipacion !== anticipacionInicial ||
     (Object.keys(datos) as Array<keyof DatosCliente>).some((campo) => {
@@ -107,7 +196,7 @@ export function NuevoClientePage({
     );
   }
 
-  return (
+  const formulario = (
     <AltaFormLayout
       code={edicion ? `FICHA DE CLIENTE · ${datos.codigoCorto} · §3` : 'ALTA DE CLIENTE · §7.1'}
       title={edicion ? 'Editar ficha del cliente' : 'Nuevo cliente'}
@@ -192,14 +281,27 @@ export function NuevoClientePage({
           />
         </Campo>
         <Campo id="cli-giro" label="Giro del negocio" obligatorio error={visibles.giro} ayuda="Se edita en Mantenimiento → Catálogos de texto.">
-          <select {...ariaError('cli-giro', visibles.giro)} required value={datos.giro} onChange={(e) => set('giro', e.target.value)}>
-            <option value="">Seleccione un giro…</option>
-            {girosOpciones.map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
-          </select>
+          <div className="alta-form__giro">
+            <select {...ariaError('cli-giro', visibles.giro)} required value={datos.giro} onChange={(e) => set('giro', e.target.value)}>
+              <option value="">Seleccione un giro…</option>
+              {girosOpciones.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+            {onAgregarGiro ? (
+              <button
+                type="button"
+                className="alta-enlace"
+                aria-haspopup="dialog"
+                disabled={enviando}
+                onClick={(evento) => { evento.currentTarget.focus(); setAgregandoGiro(true); }}
+              >
+                + Nuevo giro
+              </button>
+            ) : null}
+          </div>
         </Campo>
         {edicion ? (
           <Opciones
@@ -347,5 +449,17 @@ export function NuevoClientePage({
         </Campo>
       </Bloque>
     </AltaFormLayout>
+  );
+
+  return (
+    <>
+      {formulario}
+      {agregandoGiro && onAgregarGiro ? (
+        <DialogoNuevoGiro
+          onGuardar={async (giro) => { await onAgregarGiro(giro); set('giro', giro); }}
+          onCerrar={() => setAgregandoGiro(false)}
+        />
+      ) : null}
+    </>
   );
 }

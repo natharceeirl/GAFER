@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NuevoClientePage } from './NuevoClientePage';
 import { actualizacionDeDatos, datosDeFila, filaDeApi, registroDeDatos } from '../model/cliente-mapper';
 import type { DatosCliente } from '../model/validaciones';
@@ -40,6 +40,51 @@ function enviar(texto: string) {
 }
 
 describe('NuevoClientePage — alta', () => {
+  it('agrega un giro desde el diálogo y lo selecciona sin perder la ficha en curso', async () => {
+    const onAgregarGiro = vi.fn().mockResolvedValue(undefined);
+    const onRegistrar = vi.fn();
+    render(<NuevoClientePage giros={GIROS} onAgregarGiro={onAgregarGiro} onRegistrar={onRegistrar} />);
+    completarAlta();
+
+    const abrir = screen.getByRole('button', { name: '+ Nuevo giro' });
+    fireEvent.click(abrir);
+    const dialogo = screen.getByRole('dialog', { name: 'Nuevo giro' });
+    const nombre = within(dialogo).getByLabelText('Nombre del giro');
+    expect(nombre).toHaveFocus();
+    fireEvent.change(nombre, { target: { value: '   ' } });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar giro' }));
+    expect(nombre).toHaveAccessibleDescription('Ingrese el nombre del giro.');
+    expect(onAgregarGiro).not.toHaveBeenCalled();
+
+    fireEvent.change(nombre, { target: { value: '  Logística  ' } });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar giro' }));
+    await waitFor(() => expect(dialogo).not.toBeInTheDocument());
+
+    expect(onAgregarGiro).toHaveBeenCalledTimes(1);
+    expect(onAgregarGiro).toHaveBeenCalledWith('Logística');
+    expect(onRegistrar).not.toHaveBeenCalled();
+    expect(abrir).toHaveFocus();
+    expect(screen.getByLabelText('Giro del negocio')).toHaveValue('Logística');
+    expect(screen.getByLabelText('Razón social')).toHaveValue('Muestra Alimentos S.A.C.');
+    expect(screen.getByLabelText('RUC')).toHaveValue('20611122233');
+    expect(screen.getByLabelText('Correo')).toHaveValue('cpinto@muestra.pe');
+    enviar('Registrar cliente');
+    expect(onRegistrar).toHaveBeenCalledWith(expect.objectContaining({ giro: 'Logística', codigoCorto: 'MUESTRA' }), 30);
+  });
+
+  it('permite descartar el giro con Escape o fuera del panel', () => {
+    const onAgregarGiro = vi.fn();
+    render(<NuevoClientePage giros={GIROS} onAgregarGiro={onAgregarGiro} onRegistrar={() => {}} />);
+    enviar('+ Nuevo giro');
+    fireEvent.keyDown(screen.getByLabelText('Nombre del giro'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    enviar('+ Nuevo giro');
+    fireEvent.click(screen.getByRole('dialog', { name: 'Nuevo giro' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(onAgregarGiro).not.toHaveBeenCalled();
+  });
+
   it('con datos válidos entrega la ficha normalizada y la anticipación elegida', () => {
     const onRegistrar = vi.fn();
     render(<NuevoClientePage giros={GIROS} onRegistrar={onRegistrar} onCancelar={() => {}} />);

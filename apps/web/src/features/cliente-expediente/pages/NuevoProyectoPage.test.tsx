@@ -23,7 +23,7 @@ function escribir(etiqueta: string, valor: string) {
 }
 
 function completarAlta() {
-  escribir('Nombre del proyecto', 'planta norte');
+  escribir('Nombre de la sede o local', 'planta norte');
   escribir('Dirección de la sede', 'Parque Industrial Mz. B');
   escribir('Distrito', 'Cerro Colorado');
   escribir('Nombre', 'Luis Rojas');
@@ -114,7 +114,7 @@ describe('NuevoProyectoPage — alta de sede', () => {
     );
 
     expect(screen.getByText('Teléfono rechazado')).toBeInTheDocument();
-    expect(screen.getByLabelText('Nombre del proyecto')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Nombre de la sede o local')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText('Los datos enviados no son válidos.')).toBeInTheDocument();
 
     escribir('Teléfono', '054 998877');
@@ -139,8 +139,8 @@ describe('NuevoProyectoPage — edición de sede', () => {
     render(<NuevoProyectoPage cliente={cliente} nombresExistentes={[]} inicial={existente} onRegistrar={onRegistrar} onCancelar={() => {}} />);
 
     expect(screen.getByRole('heading', { name: 'Editar sede' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Nombre del proyecto')).toHaveValue('PLANTA_NORTE');
-    expect(screen.getByLabelText('Observaciones del proyecto (opcional)')).toHaveValue('Ingreso con casco');
+    expect(screen.getByLabelText('Nombre de la sede o local')).toHaveValue('PLANTA_NORTE');
+    expect(screen.getByLabelText('Observaciones de la sede (opcional)')).toHaveValue('Ingreso con casco');
 
     escribir('Distrito', 'Yanahuara');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar sede' }));

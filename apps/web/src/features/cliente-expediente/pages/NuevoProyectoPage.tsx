@@ -127,10 +127,10 @@ export function NuevoProyectoPage({
         ) : null}
         <Campo
           id="pro-nombre"
-          label="Nombre del proyecto"
+          label="Nombre de la sede o local"
           obligatorio
           error={visibles.nombre}
-          ayuda="4 a 20 caracteres en mayúsculas, sin espacios (ej. PLANTA, ALMACEN, CSF_SUNNY)."
+          ayuda="Identificador corto de la sucursal o local (4 a 20 caracteres en mayúsculas, sin espacios, ej. SEDE_PRINCIPAL, PLANTA_SUR, LOCAL_MIRAFLORES)."
           ancho="completo"
         >
           <input
@@ -226,15 +226,15 @@ export function NuevoProyectoPage({
         </Campo>
         <Campo
           id="pro-observaciones"
-          label="Observaciones del proyecto (opcional)"
-          ayuda="Condiciones de acceso, restricciones o EPP adicional que el técnico debe conocer."
+          label="Observaciones de la sede (opcional)"
+          ayuda="Opcional: completar solo si el local exige EPP específico, horarios o restricciones de acceso."
           ancho="completo"
         >
           <textarea
             id="pro-observaciones"
             value={datos.observaciones}
             onChange={(e) => set('observaciones', e.target.value)}
-            placeholder="Ingreso solo con casco y chaleco; coordinar con vigilancia."
+            placeholder="Ej. Ingreso por puerta lateral; coordinar con vigilancia"
           />
         </Campo>
       </Bloque>

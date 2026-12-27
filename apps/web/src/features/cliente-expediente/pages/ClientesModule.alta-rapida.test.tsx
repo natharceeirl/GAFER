@@ -73,7 +73,7 @@ async function llenarCliente() {
 }
 
 function llenarSede() {
-  escribir('Nombre del proyecto', 'planta norte');
+  escribir('Nombre de la sede o local', 'planta norte');
   escribir('Dirección de la sede', 'Parque Industrial Mz. B');
   escribir('Distrito', 'Cerro Colorado');
   escribir('Nombre', 'Luis Rojas');
@@ -82,7 +82,7 @@ function llenarSede() {
 }
 
 async function llenarServicio(tipo = 'DSF') {
-  escribir('Tipo de servicio', tipo);
+  fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(`^${tipo} —`) }));
   escribir('Frecuencia', 'MENSUAL');
   escribir('Área total del local', '1200');
   escribir('Área a tratar por visita', '800');
@@ -161,7 +161,7 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     expect(await screen.findByRole('heading', { name: 'Nuevo servicio' })).toBeInTheDocument();
     comprobarPaso(3, 'Servicio', 'Nuevo servicio');
     comprobarSalidaUnica();
-    const formularioServicio = screen.getByLabelText('Tipo de servicio').closest('form')!;
+    const formularioServicio = screen.getByRole('group', { name: 'Tipo de servicio (obligatorio)' }).closest('form')!;
     expect(within(formularioServicio).getByText(/Sede PLANTA_NORTE registrada/)).toHaveAttribute('role', 'status');
     const sedeCreada = cuerpoDe(llamadasA(fetchMock, 'POST', '/proyectos')[0]) as { clienteId: string };
     expect(sedeCreada.clienteId).toMatch(/^aaaaaaaa-/);
@@ -359,6 +359,20 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     await screen.findByRole('heading', { name: 'Nueva sede' });
   }
 
+  it('registra un giro nuevo en el catálogo sin salir del paso del cliente', async () => {
+    montar(estadoSoloCliente(), { iniciarEnAltaRapida: true });
+    await llenarCliente();
+    fireEvent.click(screen.getByRole('button', { name: '+ Nuevo giro' }));
+    escribir('Nombre del giro', 'Logística');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar giro' }));
+
+    await waitFor(() => expect(screen.getByLabelText('Giro del negocio')).toHaveValue('Logística'));
+    comprobarPaso(1, 'Cliente', 'Nuevo cliente');
+    expect(screen.getByLabelText('Razón social')).toHaveValue('Muestra Alimentos S.A.C.');
+    expect(cuerpoDe(llamadasA(fetchMock, 'POST', '/catalogos-texto/giros/items')[0])).toEqual({ item: 'Logística' });
+    expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje: 'Giro registrado.' }));
+  });
+
   async function hastaElPasoPlano() {
     await hastaElPasoSede();
     llenarSede();
@@ -441,6 +455,42 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
   });
 
   describe('plano del local en desratización', () => {
+    it('reintenta solo los servicios pendientes y ofrece el plano si uno de los registrados es DRT', async () => {
+      const estado = estadoSoloCliente();
+      montar(estado);
+      await hastaElPasoSede();
+      llenarSede();
+      pulsar(screen.getByRole('button', { name: 'Registrar sede' }));
+      await screen.findByRole('heading', { name: 'Nuevo servicio' });
+      await llenarServicio('DRT');
+      fireEvent.click(screen.getByRole('checkbox', { name: 'DSF — Desinfección' }));
+
+      const base = fetchMock.getMockImplementation()!;
+      let rechazarDesinfeccion = true;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+        if (rechazarDesinfeccion && init?.method === 'POST' && url.endsWith('/servicios-contratados') &&
+          JSON.parse(String(init.body)).tipoServicio === 'DSF') {
+          rechazarDesinfeccion = false;
+          return Promise.resolve(new Response(JSON.stringify({ message: 'Error al registrar DSF' }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' },
+          }));
+        }
+        return base(url, init);
+      });
+      pulsar(screen.getByRole('button', { name: 'Registrar servicios' }));
+      expect(await screen.findByText(/Ya se guardaron los siguientes servicios: DRT/)).toBeInTheDocument();
+      expect(estado.servicios.map((s) => s.tipoServicio)).toEqual(['DRT']);
+      expect(llamadasA(fetchMock, 'GET', '/planos')).toHaveLength(0);
+
+      pulsar(screen.getByRole('button', { name: 'Registrar servicios' }));
+      expect(await screen.findByRole('heading', { name: 'Plano del local' })).toBeInTheDocument();
+      expect(estado.servicios.map((s) => s.tipoServicio)).toEqual(['DRT', 'DSF']);
+      expect(llamadasA(fetchMock, 'POST', '/servicios-contratados').map((llamada) => cuerpoDe(llamada)))
+        .toMatchObject([{ tipoServicio: 'DRT' }, { tipoServicio: 'DSF' }, { tipoServicio: 'DSF' }]);
+      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje: '2 servicios registrados.' }));
+    });
+
     it('tras registrar un servicio DRT pide el plano, lo crea con su imagen y muestra el resumen', async () => {
       const estado = estadoSoloCliente();
       montar(estado);

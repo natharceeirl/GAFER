@@ -117,7 +117,7 @@ export function PasoSedeAltaRapida({
     >
       <Bloque titulo="Datos tomados del cliente">
         <dl className="alta-rapida__datos">
-          <dt>Nombre de la sede</dt>
+          <dt>Nombre de la sede o local</dt>
           <dd className="alta-rapida__mono">{NOMBRE_SEDE_PRINCIPAL}</dd>
           <dt>Dirección</dt>
           <dd>{datos.direccion}</dd>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { LARGO_MAXIMO_OBSERVACIONES, MONTO_MAXIMO, type Equipo, type FrecuenciaServicio, type Insumo, type TipoServicio } from '@gafer/contracts';
 import { AltaFormLayout } from '../components/AltaForm';
 import { EstadoCargando, EstadoError } from '../components/EstadoConsulta';
+import { fechaLocal } from '../../../shared/lib/fecha';
 import { Combobox } from '../../../shared/ui/molecules/Combobox';
 import { Bloque, Campo, Opciones, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { FRECUENCIAS, TIPOS_SERVICIO, etiquetaTipoServicio } from '../model/catalogos-servicio';
@@ -10,7 +11,9 @@ import type { ClienteFila } from '../model/cliente-fila';
 import type { ProyectoExpediente } from '../model/proyecto-mapper';
 import { etiquetaEstadoOperativo, etiquetaTipoEquipo } from '../../mantenimiento/model/catalogos-etiquetas';
 
-interface Props {
+type GuardarServicio = (datos: DatosServicio) => void;
+
+type Props = {
   cliente: ClienteFila;
   proyecto: ProyectoExpediente;
   insumos: Insumo[];
@@ -29,11 +32,15 @@ interface Props {
   /** Error del servidor que no corresponde a un campo. */
   errorGeneral?: string | null;
   avisoContextual?: string | null;
-  onRegistrar: (datos: DatosServicio) => void;
+  onGuardarVarios?: (servicios: DatosServicio[]) => void;
   onCancelar?: () => void;
-}
+} & (
+  | { onGuardar: GuardarServicio; onRegistrar?: GuardarServicio }
+  | { onGuardar?: undefined; onRegistrar: GuardarServicio }
+);
 
 const SIN_ERRORES: Errores<keyof DatosServicio> = {};
+const DIA_MS = 24 * 60 * 60 * 1000;
 
 const INICIAL: DatosServicio = {
   tipo: '',
@@ -76,22 +83,32 @@ export function NuevoServicioPage({
   errorGeneral = null,
   avisoContextual,
   onRegistrar,
+  onGuardar = onRegistrar,
+  onGuardarVarios,
   onCancelar,
 }: Props) {
-  const edicion = inicial !== undefined;
+  const edicion = inicial != null;
   const [datos, setDatos] = useState<DatosServicio>(inicial ?? INICIAL);
+  const [tipos, setTipos] = useState<TipoServicio[]>([]);
   const [intentado, setIntentado] = useState(false);
 
   /** Campos que se tocaron después del último error del servidor: su error ya no aplica. */
   const [corregidos, setCorregidos] = useState<Array<keyof DatosServicio>>([]);
   useEffect(() => setCorregidos([]), [erroresServidor]);
 
-  const errores = validarServicio(datos);
+  const datosParaGuardar: DatosServicio = edicion ? datos : { ...datos, tipo: tipos[0] ?? '' };
+  const errores = validarServicio(datosParaGuardar);
   const delServidor: Errores<keyof DatosServicio> = {};
   for (const campo of Object.keys(erroresServidor) as Array<keyof DatosServicio>) {
     if (!corregidos.includes(campo)) delServidor[campo] = erroresServidor[campo];
   }
   const visibles = { ...(intentado ? errores : {}), ...delServidor };
+  const hoyUtc = Date.parse(`${fechaLocal()}T00:00:00Z`);
+  const dias = Number(datos.vigenciaDias);
+  const vencimiento = new Date(hoyUtc + dias * DIA_MS);
+  const fechaVencimiento = datos.vigenciaDias && Number.isInteger(dias) && vencimiento.getUTCFullYear() > 0
+    ? vencimiento.toISOString().split('T')[0].replace(/^\+0*/, '')
+    : '';
 
   const opcionesInsumos = insumos
     .filter((i) => i.estado === 'ACTIVO' && !datos.insumos.includes(i.id))
@@ -103,6 +120,11 @@ export function NuevoServicioPage({
   function set<K extends keyof DatosServicio>(campo: K, valor: DatosServicio[K]) {
     setDatos((prev) => ({ ...prev, [campo]: valor }));
     setCorregidos((prev) => (prev.includes(campo) ? prev : [...prev, campo]));
+  }
+
+  function alternarTipo(tipo: TipoServicio) {
+    setTipos((prev) => prev.includes(tipo) ? prev.filter((t) => t !== tipo) : onGuardarVarios ? [...prev, tipo] : [tipo]);
+    setCorregidos((prev) => (prev.includes('tipo') ? prev : [...prev, 'tipo']));
   }
 
   function alternarInsumo(id: string, dosisCatalogo: string) {
@@ -127,7 +149,11 @@ export function NuevoServicioPage({
   function registrar() {
     setIntentado(true);
     if (enviando || Object.keys(errores).length > 0) return;
-    onRegistrar(datos);
+    if (!edicion && tipos.length > 1 && onGuardarVarios) {
+      onGuardarVarios(tipos.map((tipo) => ({ ...datos, tipo })));
+      return;
+    }
+    onGuardar?.(datosParaGuardar);
   }
 
   const catalogos = cargandoCatalogos ? (
@@ -149,7 +175,7 @@ export function NuevoServicioPage({
           ? `${cliente.razonSocial} · sede ${proyecto.nombre} · el tipo de servicio no se puede cambiar`
           : `${cliente.razonSocial} · sede ${proyecto.nombre} · cada servicio lleva su propia numeración de documentos`
       }
-      textoConfirmar={edicion ? 'Guardar servicio' : 'Registrar servicio'}
+      textoConfirmar={edicion ? 'Guardar servicio' : tipos.length > 1 ? 'Registrar servicios' : 'Registrar servicio'}
       cantidadErrores={Object.keys(errores).length}
       mostrarErrores={intentado}
       enviando={enviando}
@@ -159,22 +185,36 @@ export function NuevoServicioPage({
       onCancelar={onCancelar}
     >
       <Bloque titulo="Servicio contratado">
-        <Campo id="ser-tipo" label="Tipo de servicio" obligatorio={!edicion} error={visibles.tipo}>
-          <select
-            {...ariaError('ser-tipo', visibles.tipo)}
-            required={!edicion}
-            value={datos.tipo}
-            disabled={edicion}
-            onChange={(e) => set('tipo', e.target.value as TipoServicio | '')}
-          >
-            <option value="">Seleccione un tipo…</option>
-            {TIPOS_SERVICIO.map((t) => (
-              <option key={t.id} value={t.id}>
-                {etiquetaTipoServicio(t.id)}
-              </option>
-            ))}
-          </select>
-        </Campo>
+        {edicion ? (
+          <Campo id="ser-tipo" label="Tipo de servicio" error={visibles.tipo}>
+            <select {...ariaError('ser-tipo', visibles.tipo)} value={datos.tipo} disabled>
+              {TIPOS_SERVICIO.map(({ id }) => <option key={id} value={id}>{etiquetaTipoServicio(id)}</option>)}
+            </select>
+          </Campo>
+        ) : (
+          <div className="ff-campo ff-campo--completo">
+            <span className="ff-campo__label" id="ser-tipos-etiqueta">Tipo de servicio (obligatorio)</span>
+            <div className="ff-chips" role="group" aria-labelledby="ser-tipos-etiqueta" aria-describedby="ser-tipos-ayuda">
+              {TIPOS_SERVICIO.map(({ id }) => (
+                <label key={id} className="ff-chip alta-servicio__tipo">
+                  <input
+                    type="checkbox"
+                    checked={tipos.includes(id)}
+                    disabled={enviando}
+                    aria-invalid={Boolean(visibles.tipo) || undefined}
+                    aria-describedby={visibles.tipo ? 'ser-tipos-error' : undefined}
+                    onChange={() => alternarTipo(id)}
+                  />
+                  {etiquetaTipoServicio(id)}
+                </label>
+              ))}
+            </div>
+            <span id="ser-tipos-ayuda" className="ff-campo__ayuda">
+              {onGuardarVarios ? 'Seleccione uno o más tipos. Los servicios seleccionados compartirán los datos de este formulario.' : 'Seleccione un tipo.'}
+            </span>
+            {visibles.tipo ? <span id="ser-tipos-error" className="ff-campo__error">{visibles.tipo}</span> : null}
+          </div>
+        )}
         <Campo id="ser-frecuencia" label="Frecuencia" obligatorio error={visibles.frecuencia}>
           <select
             {...ariaError('ser-frecuencia', visibles.frecuencia)}
@@ -349,28 +389,40 @@ export function NuevoServicioPage({
           error={visibles.requiereCertificado}
         />
         {datos.requiereCertificado ? (
-          <Campo
-            id="ser-vigencia-dias"
-            label="Vigencia del certificado"
-            obligatorio
-            error={visibles.vigenciaDias}
-            ayuda="Días que el certificado de este servicio se mantiene vigente."
-          >
-            <div className="ff-sufijo">
+          <div className="ff-campo">
+            <Campo id="ser-vencimiento" label="Fecha de vencimiento del certificado" obligatorio error={visibles.vigenciaDias}>
               <input
-                {...ariaError('ser-vigencia-dias', visibles.vigenciaDias)}
+                {...ariaError('ser-vencimiento', visibles.vigenciaDias)}
+                aria-describedby={visibles.vigenciaDias ? 'ser-vencimiento-error' : 'ser-vigencia-resumen'}
+                type="date"
                 required
-                type="number"
-                min={1}
-                step={1}
-                inputMode="numeric"
-                value={datos.vigenciaDias}
-                onChange={(e) => set('vigenciaDias', e.target.value)}
-                placeholder="180"
+                min={fechaLocal(1)}
+                value={fechaVencimiento}
+                onChange={(e) => {
+                  const fechaUtc = e.target.valueAsNumber;
+                  set('vigenciaDias', Number.isFinite(fechaUtc) ? String((fechaUtc - hoyUtc) / DIA_MS) : '');
+                }}
               />
-              <span>días</span>
+            </Campo>
+            <span id="ser-vigencia-resumen" className="ff-campo__ayuda" role="status">
+              {fechaVencimiento && dias > 0 ? `Equivale a ${dias} ${dias === 1 ? 'día' : 'días'} de vigencia` : ''}
+            </span>
+            <div className="alta-servicio__dias">
+              <Campo id="ser-vigencia-dias" label="Días">
+                <input
+                  id="ser-vigencia-dias"
+                  type="number"
+                  min={1}
+                  step={1}
+                  inputMode="numeric"
+                  aria-invalid={Boolean(visibles.vigenciaDias) || undefined}
+                  aria-describedby={visibles.vigenciaDias ? 'ser-vencimiento-error' : undefined}
+                  value={datos.vigenciaDias}
+                  onChange={(e) => set('vigenciaDias', e.target.value)}
+                />
+              </Campo>
             </div>
-          </Campo>
+          </div>
         ) : null}
       </Bloque>
 

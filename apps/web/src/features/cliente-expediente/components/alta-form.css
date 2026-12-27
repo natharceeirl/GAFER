@@ -69,6 +69,51 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+.alta-form__giro {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.alta-form__giro select {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.alta-form__giro .alta-enlace {
+  min-height: 32px;
+  font-size: 13px;
+}
+.alta-form__giro .alta-enlace:disabled {
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+.alta-form__giro-dialogo {
+  display: grid;
+  gap: 16px;
+}
+
+.alta-servicio__tipo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+}
+.alta-servicio__tipo:has(input:checked) {
+  border-color: var(--gf-ink);
+}
+.alta-servicio__tipo input[type='checkbox'] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--gf-ink);
+}
+.alta-servicio__dias {
+  max-width: 8rem;
+}
+
 @media (max-width: 480px) {
   .alta-campo-extra__fila {
     grid-template-columns: minmax(0, 1fr);
