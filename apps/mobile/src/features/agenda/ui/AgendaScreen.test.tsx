@@ -29,6 +29,7 @@ vi.mock('expo-status-bar', () => ({
 import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sqlite';
 import { MobileApiClient, ErrorDeConexion, SesionVencidaError, MENSAJE_SESION_VENCIDA } from '../../../shared/api/api-client';
 import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
+import { PreferenciasTecnicoRepository } from '../../operaciones/model/preferencias-tecnico.repository';
 import { ArchivosLocalRepository } from '../../operaciones/model/archivos-local.repository';
 import { crearFormularioCampo } from '../../operaciones/model/formulario-campo';
 import { useAuthStore } from '../../auth/model/use-auth-store';
@@ -79,6 +80,22 @@ describe('AgendaScreen (F1, F3, F6)', () => {
   afterEach(async () => {
     testRuntime.unmount();
     await cerrarBaseDeDatos();
+  });
+
+  it('abre el perfil del técnico de la sesión desde la cabecera y permite cerrarlo', async () => {
+    await new PreferenciasTecnicoRepository().guardar(TECNICO_UUID, { cargo: 'Técnico de campo' });
+    testRuntime.render(AgendaScreen);
+    expect(testRuntime.queryByTestId('perfil-input-cargo')).toBeNull();
+    expect(testRuntime.getByTestId('boton-logout')).toBeDefined();
+
+    (testRuntime.getByTestId('btn-perfil-tecnico').props.onPress as () => void)();
+    await vi.waitFor(() => expect(testRuntime.getByTestId('perfil-input-cargo').props.value).toBe('Técnico de campo'));
+
+    expect(testRuntime.getTextContent()).toContain('Mi perfil y firma habitual');
+
+    const [cerrar] = testRuntime.findAll((nodo) => nodo.props.accessibilityLabel === 'Cerrar perfil');
+    (cerrar.props.onPress as () => void)();
+    expect(testRuntime.queryByTestId('perfil-input-cargo')).toBeNull();
   });
 
   it('muestra en la visita cómo quedó su sincronización y el estado del mapa, y avisa mientras envía (GAF-111)', async () => {

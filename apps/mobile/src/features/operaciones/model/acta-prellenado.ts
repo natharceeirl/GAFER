@@ -81,20 +81,36 @@ export function propagarCeboAlInsumo(
   };
 }
 
-/** Los lotes de la visita corresponden únicamente al insumo vinculado al cebo. */
-export function lotesSugeridosInsumo(formulario: FormularioConInsumoCebo, id: string) {
-  const drt = formulario.drtLocal;
-  if (formulario.tipoServicio !== 'DRT' || drt?.insumoCebo?.id !== id) return [];
-  const cebo = drt.ceboVisita;
-  if (!cebo || cebo.tipoCebo === 'NINGUNO') return [];
+export interface LoteSugeridoInsumo {
+  lote: string;
+  vencimiento?: string;
+  cantidadDisponible?: number;
+  unidadMedida?: string;
+}
 
-  const principal = { lote: cebo.lote?.trim() || '', vencimiento: cebo.vencimiento };
-  const segundo = { lote: cebo.lote2?.trim() || '', vencimiento: cebo.vencimiento2 };
-  if (!cebo.segundoLote || !segundo.lote) return principal.lote ? [principal] : [];
-  if (principal.lote === segundo.lote) {
-    return [{ ...principal, vencimiento: principal.vencimiento || segundo.vencimiento }];
+export function lotesSugeridosInsumo(formulario: FormularioConInsumoCebo, id: string): LoteSugeridoInsumo[] {
+  const sugeridos = new Map<string, LoteSugeridoInsumo>();
+  const drt = formulario.drtLocal;
+  const cebo = formulario.tipoServicio === 'DRT' && drt?.insumoCebo?.id === id ? drt.ceboVisita : undefined;
+  if (cebo && cebo.tipoCebo !== 'NINGUNO') {
+    const principal = cebo.lote?.trim();
+    const segundo = cebo.segundoLote ? cebo.lote2?.trim() : undefined;
+    if (principal) sugeridos.set(principal.toLowerCase(), { lote: principal, vencimiento: cebo.vencimiento });
+    if (segundo) {
+      const clave = segundo.toLowerCase();
+      const previo = sugeridos.get(clave);
+      sugeridos.set(clave, { lote: previo?.lote ?? segundo, vencimiento: previo?.vencimiento || cebo.vencimiento2 });
+    }
   }
-  return principal.lote ? [principal, segundo] : [segundo];
+
+  const inventario = formulario.insumos.find((insumo) => insumo.insumoId === id)?.lotesDisponibles ?? [];
+  for (const { lote, cantidadDisponible, unidadMedida } of inventario) {
+    const limpio = lote.trim();
+    if (!limpio) continue;
+    const clave = limpio.toLowerCase();
+    sugeridos.set(clave, { ...(sugeridos.get(clave) ?? { lote: limpio }), cantidadDisponible, unidadMedida });
+  }
+  return [...sugeridos.values()];
 }
 
 export function editarInsumoAplicado(

@@ -43,6 +43,7 @@ import { EnviosServicioRepository } from '../../operaciones/model/envios-servici
 import { AgendaCacheRepository } from '../model/agenda-cache.repository';
 import { SedesCacheRepository } from '../model/sedes-cache.repository';
 import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
+import { PerfilTecnicoModal } from './PerfilTecnicoModal';
 import { BarraSincronizacion } from '../../operaciones/ui/BarraSincronizacion';
 import { Button, AlertBanner, Icono } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
@@ -116,6 +117,7 @@ export const AgendaScreen: React.FC = () => {
   const [filtroTipoServicioSede, setFiltroTipoServicioSede] = useState<TipoServicio | null>(null);
   const [clientesExpandidos, setClientesExpandidos] = useState<Record<string, boolean>>({});
   const [modalBorradoresVisible, setModalBorradoresVisible] = useState(false);
+  const [modalPerfilVisible, setModalPerfilVisible] = useState(false);
   const [modoFormularioDrt, setModoFormularioDrt] = useState(false);
   const [modoFormularioCampo, setModoFormularioCampo] = useState(false);
   // Desde dónde se abrió el acta DRT: al volver se regresa a ese mismo lugar.
@@ -845,16 +847,27 @@ export const AgendaScreen: React.FC = () => {
           </Text>
         </View>
 
-        <TouchableOpacity
-          testID="boton-logout"
-          style={styles.botonSalir}
-          onPress={handleCerrarSesion}
-          accessibilityRole="button"
-          accessibilityLabel="Cerrar sesión"
-        >
-          <Icono nombre="salir" color={TOKENS.marcaInk} />
-          <Text style={styles.textoSalir}>Salir</Text>
-        </TouchableOpacity>
+        <View style={styles.accionesCabecera}>
+          <TouchableOpacity
+            testID="btn-perfil-tecnico"
+            style={styles.botonCabecera}
+            onPress={() => setModalPerfilVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Mi perfil y firma"
+          >
+            <Text style={styles.textoBotonCabecera}>Perfil</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="boton-logout"
+            style={styles.botonCabecera}
+            onPress={handleCerrarSesion}
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar sesión"
+          >
+            <Icono nombre="salir" color={TOKENS.marcaInk} />
+            <Text style={styles.textoBotonCabecera}>Salir</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <BarraSincronizacion />
@@ -1304,6 +1317,12 @@ export const AgendaScreen: React.FC = () => {
           cargarServiciosCerrados();
         }}
       />
+      <PerfilTecnicoModal
+        visible={modalPerfilVisible}
+        tecnicoId={tecnicoId}
+        nombreCompleto={nombreUsuario}
+        onCerrar={() => setModalPerfilVisible(false)}
+      />
     </SafeAreaView>
   );
 };
@@ -1325,6 +1344,7 @@ const styles = StyleSheet.create({
   },
   headerInfo: {
     flex: 1,
+    marginRight: 8,
   },
   appTitulo: {
     color: TOKENS.marcaInkSoft,
@@ -1343,11 +1363,16 @@ const styles = StyleSheet.create({
     ...fuente('700'),
     marginTop: 1,
   },
-  botonSalir: {
+  accionesCabecera: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+  },
+  botonCabecera: {
     backgroundColor: TOKENS.marcaBorde,
     minWidth: TOKENS.toque,
     minHeight: TOKENS.toque,
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     flexDirection: 'row',
     gap: 6,
     alignItems: 'center',
@@ -1356,7 +1381,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: TOKENS.marcaInkSoft,
   },
-  textoSalir: {
+  textoBotonCabecera: {
     color: TOKENS.marcaInk,
     fontSize: TOKENS.fs.cuerpo,
     ...fuente('800'),

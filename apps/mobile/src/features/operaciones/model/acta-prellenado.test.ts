@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { ActaServicioDrtBorrador, ItemEstacionPlanilla } from '@gafer/contracts';
-import { editarInsumoAplicado, prellenarActaDesdeFormulario, propagarCeboAlInsumo } from './acta-prellenado';
+import type { ActaServicioDrtBorrador, ItemEstacionPlanilla, LoteDisponibleAgenda } from '@gafer/contracts';
+import { editarInsumoAplicado, lotesSugeridosInsumo, prellenarActaDesdeFormulario, propagarCeboAlInsumo } from './acta-prellenado';
 import { crearFormularioCampo } from './formulario-campo';
 import { DRT_LOCAL_VACIO } from './drt-visita';
 
@@ -68,6 +68,38 @@ describe('prellenarActaDesdeFormulario', () => {
   });
 });
 
+describe('lotes de Inventario', () => {
+  const loteA = { lote: 'LOTE-A', cantidadDisponible: 12, unidadMedida: 'L' };
+  const loteB = { lote: 'LOTE-B', cantidadDisponible: 3, unidadMedida: 'L' };
+  function formularioDss(lotesDisponibles: LoteDisponibleAgenda[]) {
+    return crearFormularioCampo({
+      cliente: { razonSocial: 'Cliente Demo' },
+      sede: { nombre: 'Planta Norte' },
+      servicio: {
+        id: acta().servicioId, tipo: 'DESINSECTACION', tipoServicio: 'DSS',
+        insumosAutorizados: [{ insumoId: 'insecticida', lotesDisponibles }],
+      },
+    });
+  }
+
+  it('sugiere los lotes del insumo en un servicio DSS', () => {
+    const formulario = formularioDss([loteA, loteB]);
+    expect(lotesSugeridosInsumo(formulario, 'insecticida')).toEqual([loteA, loteB]);
+    expect(lotesSugeridosInsumo(formulario, 'otro')).toEqual([]);
+  });
+
+  it('al marcar aplicado copia el único lote sin reemplazar un vencimiento ingresado', () => {
+    const formulario = editarInsumoAplicado(formularioDss([loteA]), 'insecticida', { vencimiento: '2027-06-15' });
+    const aplicado = editarInsumoAplicado(formulario, 'insecticida', { aplicado: true });
+    expect(aplicado.insumos[0]).toMatchObject({ aplicado: true, lote: 'LOTE-A', vencimiento: '2027-06-15' });
+  });
+
+  it('deja vacío el lote cuando hay más de una sugerencia', () => {
+    const aplicado = editarInsumoAplicado(formularioDss([loteA, loteB]), 'insecticida', { aplicado: true });
+    expect(aplicado.insumos[0]).toMatchObject({ aplicado: true, lote: '', vencimiento: '' });
+  });
+});
+
 describe('propagarCeboAlInsumo', () => {
   const formularioDrt = () => ({
     ...crearFormularioCampo({
@@ -89,6 +121,25 @@ describe('propagarCeboAlInsumo', () => {
   });
   const estacion = (numero: number, cambios: Partial<ItemEstacionPlanilla> = {}): ItemEstacionPlanilla => ({
     numero, estado: 'CON_CONSUMO', lote: 'L-1', vencimiento: '2027-06-15', ...cambios,
+  });
+
+  it('combina el stock de Inventario con el vencimiento del cebo para el mismo lote', () => {
+    const original = propagarCeboAlInsumo(formularioDrt(), acta());
+    const loteAdicional = { lote: 'L-2', cantidadDisponible: 3, unidadMedida: 'KG' };
+    const formulario = {
+      ...original,
+      insumos: [
+        original.insumos[0],
+        {
+          ...original.insumos[1],
+          lotesDisponibles: [{ lote: ' l-1 ', cantidadDisponible: 15, unidadMedida: 'KG' }, loteAdicional],
+        },
+      ],
+    };
+    expect(lotesSugeridosInsumo(formulario, 'cebo')).toEqual([
+      { lote: 'L-1', vencimiento: '2027-06-15', cantidadDisponible: 15, unidadMedida: 'KG' },
+      loteAdicional,
+    ]);
   });
 
   it('copia lote, vencimiento y gramos de reposición al rodenticida autorizado', () => {

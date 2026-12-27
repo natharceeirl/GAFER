@@ -162,6 +162,22 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(testRuntime.getByTestId(campo).props.value).toBe('Cocina');
   });
 
+  it.each([
+    { areaTratada: undefined, esperada: 'Almacén' },
+    { areaTratada: ' Cocina ', esperada: 'Cocina' },
+  ])('muestra el aviso de última visita y deja el área editable ($esperada)', async ({ areaTratada, esperada }) => {
+    await prepararBorrador({ configServicio: {
+      tipoServicio: 'DSS',
+      areaTratada,
+      ultimaVisita: { fecha: '2026-10-03', areas: 'Almacén', metodos: ['Aspersión'], equipos: [] },
+    } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+    expect(testRuntime.queryByTestId('aviso-prellenado-ultima-visita')).not.toBeNull();
+    expect(testRuntime.getTextContent()).toContain('Sugerido desde visita del 2026-10-03 (editable).');
+    expect(testRuntime.getByTestId('input-areas-atendidas').props).toMatchObject({ value: esperada, editable: true });
+  });
+
   it('precarga insumosAutorizados, dosisReferencial, equipos autorizados fuera de semilla y respeta requiereCertificado: false (F4, F5)', async () => {
     const equipoExterno = {
       id: 'e9999999-9999-4000-8000-000000000099',
@@ -366,6 +382,35 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(testRuntime.queryByTestId(dosis)).toBeNull();
     pulsar(aplicado);
     expect(testRuntime.getByTestId(dosis).props.value).toBe('  2.5ML  / l ');
+  });
+
+  it('muestra el stock de cada lote al marcar aplicado y permite elegirlo o escribir otro', async () => {
+    const insumoId = INSUMOS_CATALOGO_SEMILLA[0].id;
+    await prepararBorrador({ configServicio: {
+      tipoServicio: 'DSS',
+      insumosAutorizados: [{
+        insumoId,
+        lotesDisponibles: [
+          { lote: 'LOTE-A', cantidadDisponible: 12, unidadMedida: 'L' },
+          { lote: 'LOTE-B', cantidadDisponible: 3, unidadMedida: 'L' },
+        ],
+      }],
+    } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAPasoCampo(testRuntime, 'insumos');
+
+    const chip = `lote-chip-${insumoId}-LOTE-A`;
+    const inputLote = `input-lote-${insumoId}`;
+    expect(testRuntime.queryByTestId(chip)).toBeNull();
+    tocarCampo(`insumo-toggle-aplicado-${insumoId}`);
+    expect(testRuntime.getTextContent()).toContain('LOTE-A · 12 L');
+    expect(testRuntime.getTextContent()).toContain('LOTE-B · 3 L');
+    expect(testRuntime.getByTestId(chip).props.accessibilityLabel).toMatch(/LOTE-A.*stock disponible 12 L/);
+    expect(testRuntime.getByTestId(inputLote).props.value).toBe('');
+    tocarCampo(chip);
+    expect(testRuntime.getByTestId(inputLote).props).toMatchObject({ value: 'LOTE-A', editable: true });
+    (testRuntime.getByTestId(inputLote).props.onChangeText as (valor: string) => void)('LOTE-MANUAL');
+    expect(testRuntime.getByTestId(inputLote).props.value).toBe('LOTE-MANUAL');
   });
 
   it('un servicio sin equipos autorizados avisa que se lo diga al supervisor y no ofrece equipos de ejemplo', async () => {

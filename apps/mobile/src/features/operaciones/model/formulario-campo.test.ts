@@ -170,6 +170,49 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(f.equipos).toContain(EQUIPOS_CATALOGO_SEMILLA[0].id);
     });
 
+    it('precarga lotes, unidad y datos de la última visita con los equipos aún autorizados', () => {
+      const [primero, segundo, anterior] = EQUIPOS_CATALOGO_SEMILLA;
+      const lotesDisponibles = [{ lote: 'LOTE-A', cantidadDisponible: 12, unidadMedida: 'L' }];
+      const f = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        servicio: {
+          ...mockServicio,
+          equiposAutorizados: [primero.id, segundo.id],
+          insumosAutorizados: [{ insumoId: 'insumo-externo', unidadMedida: 'L', lotesDisponibles }],
+          ultimaVisita: {
+            fecha: '2026-10-03',
+            areas: ' Almacén y patio ',
+            metodos: [' Estaciones ', 'Estaciones', '', '  ', 'Inspección'],
+            equipos: [anterior.id, segundo.id],
+          },
+        },
+      });
+
+      expect(f.insumos[0]).toMatchObject({ lotesDisponibles, unidad: 'l', aplicado: false, lote: '' });
+      expect(f.areas).toBe('Almacén y patio');
+      expect(f.metodos).toEqual(['Estaciones', 'Inspección']);
+      expect(f.equipos).toEqual([segundo.id]);
+      expect(f.equiposCatalogo?.map((equipo) => equipo.id)).toEqual([primero.id, segundo.id]);
+      expect(f.prellenadoDesdeFecha).toBe('2026-10-03');
+    });
+
+    it('mantiene los equipos autorizados y el método genérico si la última visita no aporta opciones válidas', () => {
+      const equiposAutorizados = EQUIPOS_CATALOGO_SEMILLA.slice(0, 2).map((equipo) => equipo.id);
+      const f = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        servicio: {
+          ...mockServicio,
+          equiposAutorizados,
+          ultimaVisita: { fecha: '2026-10-03', areas: '  ', metodos: [' '], equipos: [EQUIPOS_CATALOGO_SEMILLA[2].id] },
+        },
+      });
+      expect(f.equipos).toEqual(equiposAutorizados);
+      expect(f.metodos).toEqual(['Cebado']);
+      expect(f.areas).toBeUndefined();
+    });
+
     it('incluye al técnico en la lista de personal participante', () => {
       const f = formularioBase();
       expect(f.personal).toContain('Marco Ponce');

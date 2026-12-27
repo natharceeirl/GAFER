@@ -302,10 +302,11 @@ function construirFormularioInicial(
     : undefined;
   const sedeNombre = borrador?.sedeNombre?.trim() ||
     (borrador?.datosCampo || formularioInicial ? base.proyectoNombre : undefined);
-  return prellenarAreaTratada(formulario, {
-    areaTratada: borrador?.datosDrt?.areas?.trim() || areaConfigurada,
-    sedeNombre,
-  });
+  const areaTratada = borrador?.datosDrt?.areas?.trim() || areaConfigurada?.trim();
+  if (areaTratada && !borrador?.datosCampo && !formularioInicial) {
+    return { ...formulario, areas: areaTratada };
+  }
+  return prellenarAreaTratada(formulario, { areaTratada, sedeNombre });
 }
 
 function normalizarDosis(dosis: string | undefined): string {
@@ -367,6 +368,7 @@ function construirFormularioBase(
       insumosAutorizados: cfg?.insumosAutorizados,
       dosisReferencial: cfg?.dosisReferencial,
       equiposAutorizados: cfg?.equiposAutorizados,
+      ultimaVisita: cfg?.ultimaVisita,
     },
     tecnicoNombre,
     tecnicoId: usuario?.id,
@@ -1789,6 +1791,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       case 'personal':
         return (
           <View style={styles.pasoCuerpo}>
+            {formulario.prellenadoDesdeFecha ? (
+              <Text testID="aviso-prellenado-ultima-visita" style={styles.indicacionBloque}>
+                Sugerido desde visita del {formulario.prellenadoDesdeFecha} (editable).
+              </Text>
+            ) : null}
             <View style={styles.cardInfo}>
               <Text style={styles.labelFijo}>Cliente</Text>
               <Text style={styles.valorFijo}>{formulario.clienteRazon || 'No especificado'}</Text>
@@ -1961,20 +1968,25 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     <View style={styles.camposInsumo}>
                       {lotesSugeridos.length > 0 ? (
                         <View style={styles.filaAtajos} testID={`lotes-sugeridos-${ins.insumoId}`}>
-                          {lotesSugeridos.map(({ lote, vencimiento }) => (
-                            <AtajoCampo
-                              key={lote}
-                              testID={`lote-chip-${ins.insumoId}-${lote}`}
-                              titulo={lote}
-                              accessibilityLabel={`Usar lote ${lote} para ${ins.nombreComercial || 'el insumo'}`}
-                              seleccionado={ins.lote === lote}
-                              deshabilitado={estaBloqueada}
-                              onPress={() => cambiarInsumo(ins.insumoId, {
-                                lote,
-                                vencimiento: vencimiento || (ins.lote === lote ? ins.vencimiento : ''),
-                              })}
-                            />
-                          ))}
+                          {lotesSugeridos.map(({ lote, vencimiento, cantidadDisponible, unidadMedida }) => {
+                            const stock = cantidadDisponible === undefined
+                              ? undefined
+                              : `${cantidadDisponible}${unidadMedida ? ` ${unidadMedida}` : ''}`;
+                            return (
+                              <AtajoCampo
+                                key={lote}
+                                testID={`lote-chip-${ins.insumoId}-${lote}`}
+                                titulo={stock === undefined ? lote : `${lote} · ${stock}`}
+                                accessibilityLabel={`Usar lote ${lote} para ${ins.nombreComercial || 'el insumo'}${stock === undefined ? '' : `, stock disponible ${stock}`}`}
+                                seleccionado={ins.lote === lote}
+                                deshabilitado={estaBloqueada}
+                                onPress={() => cambiarInsumo(ins.insumoId, {
+                                  lote,
+                                  vencimiento: vencimiento || (ins.lote === lote ? ins.vencimiento : ''),
+                                })}
+                              />
+                            );
+                          })}
                         </View>
                       ) : null}
                       <View style={styles.campoLleno}>

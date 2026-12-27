@@ -41,6 +41,17 @@ describe('PreferenciasTecnicoRepository', () => {
     expect((await repo.obtener(USUARIO)).firmaDataUri).toBe(FIRMA_PNG_PRUEBA);
   });
 
+  it('elimina solo la firma habitual del técnico y conserva su DNI y cargo', async () => {
+    await repo.guardar(USUARIO, { dni: '12345678', cargo: 'Técnico' });
+    await repo.guardarFirmaHabitual(USUARIO, FIRMA_PNG_PRUEBA);
+    await repo.guardarFirmaHabitual(OTRO, FIRMA_PNG_PRUEBA);
+
+    await repo.eliminarFirmaHabitual(USUARIO);
+
+    expect(await repo.obtener(USUARIO)).toEqual({ dni: '12345678', cargo: 'Técnico' });
+    expect((await repo.obtener(OTRO)).firmaDataUri).toBe(FIRMA_PNG_PRUEBA);
+  });
+
   it('actualiza el DNI y mantiene lo demás; cada usuario tiene lo suyo', async () => {
     await repo.guardar(USUARIO, { dni: '11111111', cargo: 'Técnico' });
     await repo.guardar(USUARIO, { dni: '22222222' });

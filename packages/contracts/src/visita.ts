@@ -23,6 +23,14 @@ export const VisitaProgramadaSchema = z.object({
 });
 export type VisitaProgramada = z.infer<typeof VisitaProgramadaSchema>;
 
+/** Lote con stock disponible en inventario para sugerir al técnico sin conexión. */
+export const LoteDisponibleAgendaSchema = z.object({
+  lote: z.string(),
+  cantidadDisponible: z.number(),
+  unidadMedida: z.string(),
+});
+export type LoteDisponibleAgenda = z.infer<typeof LoteDisponibleAgendaSchema>;
+
 /** Insumo autorizado para el servicio, con los datos que el técnico necesita ver sin conexión. */
 export const InsumoAgendaSchema = z.object({
   insumoId: z.string().uuid(),
@@ -35,6 +43,7 @@ export const InsumoAgendaSchema = z.object({
   registroDigesa: z.string().optional(),
   /** Concentración del catálogo. Opcional por la misma razón. */
   concentracion: z.string().optional(),
+  lotesDisponibles: z.array(LoteDisponibleAgendaSchema).optional(),
 });
 export type InsumoAgenda = z.infer<typeof InsumoAgendaSchema>;
 
@@ -46,6 +55,15 @@ export const EquipoAgendaSchema = z.object({
   tipo: z.string(),
 });
 export type EquipoAgenda = z.infer<typeof EquipoAgendaSchema>;
+
+/** Sugerencias precargables desde la última inspección cerrada del mismo servicio. */
+export const UltimaVisitaServicioSchema = z.object({
+  fecha: FechaSchema,
+  areas: z.string().optional(),
+  metodos: z.array(z.string()).default([]),
+  equipos: z.array(z.string().uuid()).default([]),
+});
+export type UltimaVisitaServicio = z.infer<typeof UltimaVisitaServicioSchema>;
 
 /**
  * Visita de la agenda del técnico: la visita programada más lo del cliente, la sede y el servicio que la app
@@ -65,6 +83,7 @@ export const VisitaAgendaSchema = VisitaProgramadaSchema.extend({
   tecnicoTitularNombre: z.string().nullable(),
   /** Observaciones del servicio contratado (spec §7.3), de solo lectura. Opcional: agendas guardadas antes no la traen. */
   servicioObservaciones: z.string().nullish(),
+  ultimaVisita: UltimaVisitaServicioSchema.nullish(),
 });
 export type VisitaAgenda = z.infer<typeof VisitaAgendaSchema>;
 
@@ -84,6 +103,7 @@ export const ServicioAtencionSchema = z.object({
   equiposAutorizados: z.array(EquipoAgendaSchema),
   /** Observaciones del servicio contratado (spec §7.3), de solo lectura. */
   observaciones: z.string().nullish(),
+  ultimaVisita: UltimaVisitaServicioSchema.nullish(),
 });
 export type ServicioAtencion = z.infer<typeof ServicioAtencionSchema>;
 

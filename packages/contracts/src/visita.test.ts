@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EstadoCampoSchema, ServicioAtencionSchema, VisitaAgendaSchema, VisitaProgramadaSchema } from './visita';
+import { EstadoCampoSchema, InsumoAgendaSchema, ServicioAtencionSchema, VisitaAgendaSchema, VisitaProgramadaSchema } from './visita';
 import { esperarFallaEn } from './pruebas';
 
 const visita = {
@@ -33,21 +33,26 @@ describe('EstadoCampoSchema', () => {
   });
 });
 
-describe('Observaciones del servicio en la agenda y en la atención en sede (spec §7.3)', () => {
-  const agenda = {
-    ...visita,
-    clienteRazonSocial: 'Cliente S.A.',
-    sedeNombre: 'PLANTA',
-    sedeDireccion: 'Av. 1',
-    servicioTipo: 'DRT',
-    tipoServicio: 'DRT',
-    requiereCertificado: false,
-    insumosAutorizados: [],
-    dosisReferencial: {},
-    equiposAutorizados: [],
-    tecnicoTitularNombre: null,
-  };
+const servicio = {
+  servicioId: visita.servicioId,
+  tipoServicio: 'DSF',
+  requiereCertificado: false,
+  insumosAutorizados: [],
+  dosisReferencial: {},
+  equiposAutorizados: [],
+};
+const agenda = {
+  ...visita,
+  ...servicio,
+  clienteRazonSocial: 'Cliente S.A.',
+  sedeNombre: 'PLANTA',
+  sedeDireccion: 'Av. 1',
+  servicioTipo: 'DRT',
+  tipoServicio: 'DRT',
+  tecnicoTitularNombre: null,
+};
 
+describe('Observaciones del servicio en la agenda y en la atención en sede (spec §7.3)', () => {
   it('la visita de la agenda las trae opcionales (agendas guardadas antes no las tienen)', () => {
     expect(VisitaAgendaSchema.safeParse(agenda).success).toBe(true);
     expect(VisitaAgendaSchema.parse({ ...agenda, servicioObservaciones: 'Ingreso por puerta 3' }).servicioObservaciones).toBe('Ingreso por puerta 3');
@@ -55,8 +60,58 @@ describe('Observaciones del servicio en la agenda y en la atención en sede (spe
   });
 
   it('el servicio atendible en sede también', () => {
-    const servicio = { servicioId: visita.servicioId, tipoServicio: 'DSF', requiereCertificado: false, insumosAutorizados: [], dosisReferencial: {}, equiposAutorizados: [] };
     expect(ServicioAtencionSchema.safeParse(servicio).success).toBe(true);
     expect(ServicioAtencionSchema.parse({ ...servicio, observaciones: 'Coordinar' }).observaciones).toBe('Coordinar');
+  });
+});
+
+describe('Lotes y sugerencias para el trabajo sin conexión', () => {
+  const insumo = {
+    insumoId: '55555555-5555-4555-8555-555555555555',
+    nombreComercial: 'Insumo de prueba',
+    principioActivo: 'Principio activo',
+    dosisReferencial: '5 ml/L',
+    unidadMedida: 'L',
+  };
+  const lotesDisponibles = [{ lote: 'L-01', cantidadDisponible: 2.5, unidadMedida: 'L' }];
+  const ultimaVisita = {
+    fecha: '2026-10-01',
+    areas: 'Almacén',
+    metodos: ['Aspersión'],
+    equipos: ['66666666-6666-4666-8666-666666666666'],
+  };
+
+  it('acepta un insumo anterior y conserva los lotes cuando se incluyen', () => {
+    expect(InsumoAgendaSchema.parse(insumo)).toEqual(insumo);
+    expect(InsumoAgendaSchema.parse({ ...insumo, lotesDisponibles }).lotesDisponibles).toEqual(lotesDisponibles);
+  });
+
+  describe.each([
+    { nombre: 'VisitaAgendaSchema', esquema: VisitaAgendaSchema, dato: agenda },
+    { nombre: 'ServicioAtencionSchema', esquema: ServicioAtencionSchema, dato: servicio },
+  ])('$nombre', ({ esquema, dato }) => {
+    it('acepta datos de caché sin lotes ni última visita', () => {
+      const guardado = { ...dato, insumosAutorizados: [insumo] };
+      expect(esquema.parse(guardado)).toEqual(guardado);
+    });
+
+    it('conserva los lotes y la última visita', () => {
+      const actualizado = { ...dato, insumosAutorizados: [{ ...insumo, lotesDisponibles }], ultimaVisita };
+      expect(esquema.parse(actualizado)).toEqual(actualizado);
+    });
+
+    it('acepta null o una última visita sin áreas y completa las listas cuando faltan', () => {
+      expect(esquema.parse({ ...dato, ultimaVisita: null }).ultimaVisita).toBeNull();
+      expect(esquema.parse({ ...dato, ultimaVisita: { fecha: ultimaVisita.fecha } }).ultimaVisita).toEqual({
+        fecha: ultimaVisita.fecha,
+        metodos: [],
+        equipos: [],
+      });
+    });
+
+    it('rechaza una fecha inválida o un equipo que no es UUID', () => {
+      esperarFallaEn(esquema, { ...dato, ultimaVisita: { ...ultimaVisita, fecha: '2026-02-30' } }, 'ultimaVisita.fecha');
+      esperarFallaEn(esquema, { ...dato, ultimaVisita: { ...ultimaVisita, equipos: ['equipo-1'] } }, 'ultimaVisita.equipos.0');
+    });
   });
 });

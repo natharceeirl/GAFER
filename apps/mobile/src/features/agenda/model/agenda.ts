@@ -9,6 +9,7 @@ import {
   TipoServicio,
   ResumenServicioTecnico,
   DatosCorreccion,
+  type UltimaVisitaServicio,
 } from '@gafer/contracts';
 import { useBorradorStore, MENSAJE_ERROR_PERSISTENCIA, type BorradorInspeccion } from '../../operaciones/model/use-borrador-store';
 import { BorradorRepository } from '../../operaciones/model/borrador-repository';
@@ -56,6 +57,7 @@ export interface ItemAgenda extends VisitaProgramada {
   numeroOrden?: string;
   /** Observaciones del servicio contratado (spec §7.3), de solo lectura. */
   servicioObservaciones?: string | null;
+  ultimaVisita?: UltimaVisitaServicio | null;
 }
 
 /** Sede activa para atender sin visita programada, con los servicios que el técnico puede elegir (GAF-113). */
@@ -620,7 +622,8 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       visita.requiereCertificado !== undefined ||
       visita.insumosAutorizados !== undefined ||
       visita.dosisReferencial !== undefined ||
-      visita.equiposAutorizados !== undefined;
+      visita.equiposAutorizados !== undefined ||
+      visita.ultimaVisita !== undefined;
 
     await liberarCopiaBloqueadaAnterior(visita.servicioId, get().tecnicoId);
     // La inspección del servidor se crea ligada a esta visita (GET/POST con visitaId) al sincronizar.
@@ -645,6 +648,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
               insumosAutorizados: visita.insumosAutorizados,
               dosisReferencial: visita.dosisReferencial,
               equiposAutorizados: visita.equiposAutorizados,
+              ...(visita.ultimaVisita !== undefined ? { ultimaVisita: visita.ultimaVisita } : {}),
             }
           : visita.proyectoId
             ? { proyectoId: visita.proyectoId, ...(visita.sedeDireccion ? { sedeDireccion: visita.sedeDireccion } : {}) }
@@ -688,6 +692,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         insumosAutorizados: servicio.insumosAutorizados,
         dosisReferencial: servicio.dosisReferencial,
         equiposAutorizados: servicio.equiposAutorizados,
+        ...(servicio.ultimaVisita !== undefined ? { ultimaVisita: servicio.ultimaVisita } : {}),
       },
     });
     if (!guardado) return false;

@@ -9,10 +9,12 @@ import {
   type ConsumoInsumo,
   type FotoEvidenciaDrt,
   type HallazgoZona,
+  type LoteDisponibleAgenda,
   type ValorCampoPersonalizado,
   type PersonalCierre,
   type TipoDocumento,
   type TipoServicio,
+  type UltimaVisitaServicio,
 } from '@gafer/contracts';
 import { esFirmaDataUriValida } from './firma-svg';
 import { erroresCamposPersonalizados } from './campos-personalizados';
@@ -56,6 +58,7 @@ export interface InsumoAplicado {
   /** Registro sanitario DIGESA y concentración del catálogo (solo se muestran). */
   registroDigesa?: string;
   concentracion?: string;
+  lotesDisponibles?: LoteDisponibleAgenda[];
   aplicado: boolean;
   lote: string;
   vencimiento: string;
@@ -90,6 +93,7 @@ export interface FormularioCampo {
   horaFin: string;
   /** Áreas atendidas en la visita (cabecera del acta). */
   areas?: string;
+  prellenadoDesdeFecha?: string;
   /** Nombres del personal que intervino (se mantiene en sintonía con `personalDetalle`). */
   personal: string[];
   /** Personal con cargo y DNI. Ausente en borradores anteriores: ver `integrantesDe`. */
@@ -351,6 +355,8 @@ export interface InsumoServicioConfig {
   dosisReferencial?: string;
   registroDigesa?: string;
   concentracion?: string;
+  unidadMedida?: string;
+  lotesDisponibles?: LoteDisponibleAgenda[];
 }
 
 export interface ConfigServicioBorrador {
@@ -365,6 +371,7 @@ export interface ConfigServicioBorrador {
   insumosAutorizados?: Array<string | InsumoServicioConfig>;
   dosisReferencial?: Record<string, string>;
   equiposAutorizados?: Array<string | EquipoCatalogoItem>;
+  ultimaVisita?: UltimaVisitaServicio | null;
 }
 
 export interface CrearFormularioCampoArgs {
@@ -514,6 +521,8 @@ export function crearFormularioCampo({
 
     const registroDigesa = typeof item === 'object' ? item.registroDigesa?.trim() : undefined;
     const concentracion = typeof item === 'object' ? item.concentracion?.trim() : undefined;
+    const lotesDisponibles = typeof item === 'object' ? item.lotesDisponibles : undefined;
+    const unidadConfigurada = typeof item === 'object' ? item.unidadMedida : undefined;
     insumosAplicados.push({
       insumoId,
       nombreComercial,
@@ -521,12 +530,13 @@ export function crearFormularioCampo({
       dosisReferencial: dosisRef,
       ...(registroDigesa ? { registroDigesa } : {}),
       ...(concentracion ? { concentracion } : {}),
+      ...(lotesDisponibles?.length ? { lotesDisponibles } : {}),
       dosisReal: '',
       aplicado: false,
       lote: '',
       vencimiento: '',
       cantidad: '',
-      unidad: catalogoItem?.unidadMedida?.toLowerCase() || '',
+      unidad: (catalogoItem?.unidadMedida || unidadConfigurada)?.toLowerCase() || '',
       zonas: '',
     });
   }
@@ -558,6 +568,12 @@ export function crearFormularioCampo({
   }
   // Sin equipos autorizados la lista queda vacía: no se asigna ninguno por defecto.
 
+  const { ultimaVisita } = servicio;
+  const areas = ultimaVisita?.areas?.trim();
+  const metodosPrevios = [...new Set((ultimaVisita?.metodos ?? []).map((metodo) => metodo.trim()).filter(Boolean))];
+  const equiposPrevios = new Set(ultimaVisita?.equipos);
+  const equiposSugeridos = equiposIds.filter((id) => equiposPrevios.has(id));
+
   const personalInicial: string[] = [];
   if (tecnicoNombre || tecnicoId) {
     personalInicial.push(tecnicoNombre || tecnicoId || 'Técnico Operador');
@@ -578,16 +594,18 @@ export function crearFormularioCampo({
     fecha: fechaEfectiva,
     horaInicio: horaInicioEfectiva,
     horaFin: horaFinEfectiva,
+    ...(areas ? { areas } : {}),
+    ...(ultimaVisita ? { prellenadoDesdeFecha: ultimaVisita.fecha } : {}),
     personal: personalInicial,
     personalDetalle: personalInicial.map((nombre) => ({
       nombre,
       cargo: personalPorDefecto?.cargo ?? '',
       dni: personalPorDefecto?.dni ?? '',
     })),
-    equipos: equiposIds,
+    equipos: equiposSugeridos.length ? equiposSugeridos : equiposIds,
     equiposCatalogo: equiposCatalogo.length > 0 ? equiposCatalogo : undefined,
     insumos: insumosAplicados,
-    metodos: [tipoServicio === 'DRT' ? 'Cebado' : 'Aspersión'],
+    metodos: metodosPrevios.length ? metodosPrevios : [tipoServicio === 'DRT' ? 'Cebado' : 'Aspersión'],
     ...(detalleServicioVacio(tipoServicio) ? { detalleServicio: detalleServicioVacio(tipoServicio) } : {}),
     temperatura: '',
     humedad: '',

@@ -17,7 +17,7 @@ import {
   SedeActiva,
 } from './agenda';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
-import { crearFuenteDePrueba, crearFuenteSedesDePrueba } from './agenda.fixtures';
+import { crearFuenteDePrueba, crearFuenteSedesDePrueba, crearVisitasDePrueba } from './agenda.fixtures';
 import { fechaLocalHoy } from './agenda';
 
 describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
@@ -279,6 +279,28 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       expect(borrador?.observaciones).toBe(primeraVisita.observaciones);
     });
 
+    it('conserva la última visita y los lotes al iniciar una atención desde la agenda guardada', async () => {
+      const ultimaVisita = { fecha: '2026-10-03', areas: 'Almacén', metodos: ['Aspersión'], equipos: [] };
+      const insumosAutorizados = [{
+        insumoId: '22222222-2222-4000-8000-000000000001',
+        nombreComercial: 'Insecticida',
+        principioActivo: 'Cipermetrina',
+        dosisReferencial: '10 ml/L',
+        unidadMedida: 'L',
+        lotesDisponibles: [{ lote: 'LOTE-A', cantidadDisponible: 12, unidadMedida: 'L' }],
+      }];
+      const [programada] = crearVisitasDePrueba(fechaLocalHoy(), tecnicoId);
+      const visita = { ...programada, ultimaVisita, insumosAutorizados };
+      const fuente = crearFuenteDePrueba(tecnicoId, { visitas: [visita] });
+      const store = useAgendaStore.getState();
+      await store.cargarAgenda(tecnicoId, fuente);
+      store.reiniciarEstado();
+      await store.cargarAgenda(tecnicoId, { ...fuente, obtener: async () => { throw new Error('sin conexión'); } });
+
+      expect(await store.iniciarAtencionVisita(visita.id)).toBe(true);
+      expect(useBorradorStore.getState().borrador?.configServicio).toMatchObject({ ultimaVisita, insumosAutorizados });
+    });
+
     it('al atender una visita recuerda su id para ligar la inspección del servidor; en sede sin visita no', async () => {
       const store = useAgendaStore.getState();
       await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
@@ -456,7 +478,8 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
     it('iniciarAtencionEnSede abre el borrador con el servicio REAL elegido de la sede, no uno inventado (GAF-113)', async () => {
       await useAgendaStore.getState().cargarSedes(crearFuenteSedesDePrueba());
       const sede = useAgendaStore.getState().sedesActivas[1];
-      const servicio = sede.servicios[0];
+      const ultimaVisita = { fecha: '2026-10-03', areas: 'Almacén', metodos: [], equipos: [] };
+      const servicio = { ...sede.servicios[0], ultimaVisita };
 
       const exito = await useAgendaStore.getState().iniciarAtencionEnSede(sede, servicio);
 
@@ -467,6 +490,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       expect(borrador?.numeroOrden).toBe('CONTINGENCIA');
       expect(borrador?.servicioId).toBe(servicio.servicioId);
       expect(borrador?.sedeNombre).toBe('CD_LURIN');
+      expect(borrador?.configServicio?.ultimaVisita).toEqual(ultimaVisita);
     });
 
     it('cargarSedes guarda la lista; sin conexión usa la última guardada; sin ninguna informa y no inventa sedes (GAF-113)', async () => {

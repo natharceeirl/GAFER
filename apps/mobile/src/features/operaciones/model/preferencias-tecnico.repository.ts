@@ -42,6 +42,13 @@ export class PreferenciasTecnicoRepository {
     await this.guardar(tecnicoId, { firmaDataUri: firma });
   }
 
+  async eliminarFirmaHabitual(tecnicoId: string): Promise<void> {
+    await this.db.runAsync(
+      'UPDATE preferencias_tecnico SET firma_data_uri = NULL, actualizado_en = ? WHERE usuario_id = ?;',
+      [new Date().toISOString(), tecnicoId],
+    );
+  }
+
   /** Actualiza solo lo indicado; lo demás se conserva. */
   async guardar(tecnicoId: string, cambios: PreferenciasTecnico): Promise<void> {
     await this.db.runAsync(
