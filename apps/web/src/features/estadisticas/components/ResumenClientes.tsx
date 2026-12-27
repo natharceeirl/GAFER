@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ResumenClienteFila, TipoServicio } from '@gafer/contracts';
 import { fechaCorta } from '../../../shared/lib/fecha';
+import { DataTable, type ColumnaTabla } from '../../../shared/ui/molecules/DataTable';
 import { diasEntre } from '../model/estadisticas';
 import { cantidad, numero } from '../model/formato';
 import { nombreUnidad } from '../model/operacion';
@@ -14,10 +15,10 @@ import { FiltroPeriodo } from './FiltroPeriodo';
 
 interface Props {
   hoy: string;
+  onAbrirCliente: (clienteId: string) => void;
 }
 
-function claseVencimiento(dias: number | null) {
-  if (dias === null) return '';
+function claseVencimiento(dias: number) {
   if (dias < 0) return 'dash-tabla__venc--rojo';
   if (dias <= 30) return 'dash-tabla__venc--naranja';
   if (dias <= 60) return 'dash-tabla__venc--amarillo';
@@ -26,72 +27,117 @@ function claseVencimiento(dias: number | null) {
 
 const plural = (n: number, uno: string, varios: string) => `${numero(n)} ${n === 1 ? uno : varios}`;
 
-function Fila({ f, hoy }: { f: ResumenClienteFila; hoy: string }) {
-  const diasUltimo = f.ultimoServicio ? diasEntre(f.ultimoServicio, hoy) : null;
-  const diasVisita = f.proximaVisita ? diasEntre(hoy, f.proximaVisita) : null;
-  const diasVenc = f.proximoVencimiento ? diasEntre(hoy, f.proximoVencimiento) : null;
-  return (
-    <tr>
-      <td className="dash-tabla__cliente">
-        <strong>{f.codigoCorto}</strong>
-        <span className="dash-tabla__sub dash-tabla__recorte" title={f.razonSocial}>
-          {f.razonSocial}
-        </span>
-      </td>
-      <td className="tabular">
-        {f.ultimoServicio ? fechaCorta(f.ultimoServicio, hoy) : <span className="dash-tabla__sub">Sin servicios</span>}
-        {/* «Hoy» y «Ayer» ya dicen la distancia: la línea relativa solo acompaña a fechas más antiguas */}
-        {diasUltimo !== null && diasUltimo > 1 ? (
-          <span className={diasUltimo > 90 ? 'dash-tabla__sub dash-tabla__venc--rojo' : 'dash-tabla__sub'}>
-            {`hace ${plural(diasUltimo, 'día', 'días')}`}
-          </span>
-        ) : null}
-      </td>
-      <td className="tabular">
-        {f.proximaVisita ? fechaCorta(f.proximaVisita, hoy) : <span className="dash-tabla__sub">Sin visitas programadas</span>}
-        {diasVisita !== null && diasVisita !== 0 ? <span className="dash-tabla__sub">{`en ${plural(diasVisita, 'día', 'días')}`}</span> : null}
-      </td>
-      <td className={`tabular ${claseVencimiento(diasVenc)}`}>
-        {f.proximoVencimiento ? fechaCorta(f.proximoVencimiento, hoy) : '—'}
-        {diasVenc !== null ? (
-          <span className="dash-tabla__sub">{diasVenc < 0 ? `vencido hace ${plural(-diasVenc, 'día', 'días')}` : `en ${plural(diasVenc, 'día', 'días')}`}</span>
-        ) : null}
-      </td>
-      <td className="dash-tabla__consumos">
-        {f.consumosRecientes.length === 0 ? (
-          <span className="dash-tabla__sub">Sin consumos en el período</span>
-        ) : (
-          f.consumosRecientes.map((c) => (
-            <span key={c.insumoId} className="dash-tabla__sub dash-tabla__recorte" title={`${c.nombre}: usado en ${plural(c.inspecciones, 'inspección', 'inspecciones')}`}>
-              {`${c.nombre}: ${cantidad(c.cantidad)} ${nombreUnidad(c.unidad)}`}
-            </span>
-          ))
-        )}
-      </td>
-      <td className="tabular dash-tabla__num">
-        {f.cumplimiento === null ? (
-          <span className="dash-tabla__sub">Sin visitas en el período</span>
-        ) : (
-          <>
-            <Cumplimiento pct={f.cumplimiento} />
-            <span className="dash-tabla__sub">{`${numero(f.visitasEjecutadas)} de ${plural(f.visitasProgramadas, 'visita', 'visitas')}`}</span>
-          </>
-        )}
-      </td>
-    </tr>
-  );
-}
-
 /**
  * Resumen de todos los clientes activos (§11), con datos del API (GAF-71): último servicio, próxima visita,
  * próximo vencimiento de certificado, consumos recientes (insumos más usados en el período) y cumplimiento de las
  * visitas programadas en el período. Con tipo de servicio, solo los clientes y las métricas de ese servicio.
  */
-export function ResumenClientes({ hoy }: Props) {
+export function ResumenClientes({ hoy, onAbrirCliente }: Props) {
   const [periodo, setPeriodo] = useState(() => periodoDelMes(hoy));
   const [tipoServicio, setTipoServicio] = useState(TODOS);
   const consulta = useResumenClientes({ ...periodo, ...(tipoServicio ? { tipoServicio: tipoServicio as TipoServicio } : {}) });
   const clientes = consulta.data?.clientes ?? [];
+  const columnas: ColumnaTabla<ResumenClienteFila>[] = [
+    {
+      id: 'cliente',
+      etiqueta: 'Cliente',
+      valorOrden: (fila) => fila.codigoCorto,
+      render: (fila) => (
+        <div className="dash-tabla__cliente">
+          <button type="button" className="dash-tabla__abrir-cliente" onClick={() => onAbrirCliente(fila.clienteId)}>
+            <strong>{fila.codigoCorto}</strong>
+            <span className="dash-tabla__sub dash-tabla__recorte" title={fila.razonSocial}>
+              {fila.razonSocial}
+            </span>
+          </button>
+        </div>
+      ),
+    },
+    {
+      id: 'ultimoServicio',
+      etiqueta: 'Último servicio',
+      valorOrden: (fila) => fila.ultimoServicio,
+      render: ({ ultimoServicio }) => {
+        if (!ultimoServicio) return <span className="dash-tabla__sub">Sin servicios</span>;
+        const dias = diasEntre(ultimoServicio, hoy);
+        return (
+          <div className="tabular">
+            {fechaCorta(ultimoServicio, hoy)}
+            {/* «Hoy» y «Ayer» ya dicen la distancia: la línea relativa solo acompaña a fechas más antiguas */}
+            {dias > 1 ? (
+              <span className={dias > 90 ? 'dash-tabla__sub dash-tabla__venc--rojo' : 'dash-tabla__sub'}>
+                {`hace ${plural(dias, 'día', 'días')}`}
+              </span>
+            ) : null}
+          </div>
+        );
+      },
+    },
+    {
+      id: 'proximaVisita',
+      etiqueta: 'Próxima visita',
+      valorOrden: (fila) => fila.proximaVisita,
+      render: ({ proximaVisita }) => {
+        if (!proximaVisita) return <span className="dash-tabla__sub">Sin visitas programadas</span>;
+        const dias = diasEntre(hoy, proximaVisita);
+        return (
+          <div className="tabular">
+            {fechaCorta(proximaVisita, hoy)}
+            {dias !== 0 ? <span className="dash-tabla__sub">{`en ${plural(dias, 'día', 'días')}`}</span> : null}
+          </div>
+        );
+      },
+    },
+    {
+      id: 'proximoVencimiento',
+      etiqueta: 'Próximo vencimiento',
+      valorOrden: (fila) => fila.proximoVencimiento,
+      render: ({ proximoVencimiento }) => {
+        if (!proximoVencimiento) return '—';
+        const dias = diasEntre(hoy, proximoVencimiento);
+        return (
+          <div className={`tabular ${claseVencimiento(dias)}`}>
+            {fechaCorta(proximoVencimiento, hoy)}
+            <span className="dash-tabla__sub">
+              {dias < 0 ? `vencido hace ${plural(-dias, 'día', 'días')}` : `en ${plural(dias, 'día', 'días')}`}
+            </span>
+          </div>
+        );
+      },
+    },
+    {
+      id: 'consumosRecientes',
+      etiqueta: 'Consumos recientes',
+      valorOrden: (fila) => fila.consumosRecientes[0]?.nombre,
+      render: ({ consumosRecientes }) => (
+        <div className="dash-tabla__consumos">
+          {consumosRecientes.length === 0 ? (
+            <span className="dash-tabla__sub">Sin consumos en el período</span>
+          ) : (
+            consumosRecientes.map((c) => (
+              <span key={c.insumoId} className="dash-tabla__sub dash-tabla__recorte" title={`${c.nombre}: usado en ${plural(c.inspecciones, 'inspección', 'inspecciones')}`}>
+                {`${c.nombre}: ${cantidad(c.cantidad)} ${nombreUnidad(c.unidad)}`}
+              </span>
+            ))
+          )}
+        </div>
+      ),
+    },
+    {
+      id: 'cumplimiento',
+      etiqueta: 'Cumplimiento',
+      alineacion: 'der',
+      valorOrden: (fila) => fila.cumplimiento,
+      render: ({ cumplimiento, visitasEjecutadas, visitasProgramadas }) => cumplimiento === null ? (
+        <span className="dash-tabla__sub">Sin visitas en el período</span>
+      ) : (
+        <>
+          <Cumplimiento pct={cumplimiento} />
+          <span className="dash-tabla__sub">{`${numero(visitasEjecutadas)} de ${plural(visitasProgramadas, 'visita', 'visitas')}`}</span>
+        </>
+      ),
+    },
+  ];
 
   return (
     <div className="dash-actividades">
@@ -120,27 +166,21 @@ export function ResumenClientes({ hoy }: Props) {
         <EstadoCargando mensaje="Cargando el resumen de clientes…" />
       ) : consulta.isError ? (
         <EstadoError mensaje="No se pudo cargar el resumen de clientes." onReintentar={() => void consulta.refetch()} />
-      ) : clientes.length === 0 ? (
-        <p className="dashboard-empty">{tipoServicio ? 'Ningún cliente activo tiene contratado este tipo de servicio.' : 'No hay clientes activos.'}</p>
       ) : (
-        <div className="dash-tabla-marco dash-tabla-marco--larga">
-          <table className="dash-tabla">
-            <thead>
-              <tr>
-                <th>Cliente</th>
-                <th>Último servicio</th>
-                <th>Próxima visita</th>
-                <th>Próximo vencimiento</th>
-                <th>Consumos recientes</th>
-                <th className="dash-tabla__num">Cumplimiento</th>
-              </tr>
-            </thead>
-            <tbody>
-              {clientes.map((f) => (
-                <Fila key={f.clienteId} f={f} hoy={hoy} />
-              ))}
-            </tbody>
-          </table>
+        <div className="dash-resumen-clientes__tabla">
+          <DataTable
+            filas={clientes}
+            clave={(fila) => fila.clienteId}
+            columnas={columnas}
+            ariaLabel="Resumen de clientes"
+            busqueda={{
+              placeholder: 'Buscar por código o razón social…',
+              textoBusqueda: (fila) => `${fila.codigoCorto} ${fila.razonSocial}`,
+            }}
+            mensajeVacio={clientes.length > 0
+              ? 'Ningún cliente coincide con la búsqueda.'
+              : tipoServicio ? 'Ningún cliente activo tiene contratado este tipo de servicio.' : 'No hay clientes activos.'}
+          />
         </div>
       )}
     </div>

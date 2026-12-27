@@ -273,6 +273,29 @@
 .dash-tabla__cliente {
   max-width: 22rem;
 }
+.dash-resumen-clientes__tabla {
+  min-width: 0;
+}
+.dash-resumen-clientes__tabla .dt__tabla {
+  min-width: 760px;
+}
+.dash-resumen-clientes__tabla .dt__tabla td {
+  vertical-align: top;
+}
+.dash-tabla__abrir-cliente {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.dash-tabla__abrir-cliente strong {
+  text-decoration: underline;
+}
 /* consumos recientes del resumen de clientes: un insumo por línea, recortado */
 .dash-tabla__consumos {
   max-width: 16rem;

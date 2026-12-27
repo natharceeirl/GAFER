@@ -121,12 +121,15 @@ describe('DashboardPage: servicios de hoy desde el API', () => {
     montar();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Resumen de clientes' }));
-    expect(await screen.findByText('Kappa Energía S.A.')).toBeInTheDocument();
+    const tabla = await screen.findByRole('table', { name: 'Resumen de clientes' });
+    fireEvent.click(within(tabla).getByRole('button', { name: /KAPPA.*Kappa Energía S\.A\./ }));
+    expect(acciones.cliente).toHaveBeenCalledWith(CLIENTE_ID);
     const [clientes] = consultasA(fetchMock, '/estadisticas/clientes/resumen');
     expect(clientes.get('desde')).toBe(`${hoy.slice(0, 8)}01`);
     expect(clientes.get('hasta')).toBe(hoy);
 
     fireEvent.click(screen.getByRole('tab', { name: 'Control de actividades' }));
+    expect(screen.getByLabelText('Sede')).toBeDisabled();
     expect(await screen.findByText('Juan Perez Gomez', { selector: 'td' })).toBeInTheDocument();
     expect(consultasA(fetchMock, '/estadisticas/actividades')[0].get('hasta')).toBe(hoy);
   });

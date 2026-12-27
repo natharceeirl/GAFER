@@ -267,7 +267,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
     const valor = () => testRuntime.getTextContent(testRuntime.getByTestId('selector-hora-fin-valor'));
     tocarCampo('selector-hora-fin-mas-1h');
-    expect(valor()).toBe(horaInicio === '23:45' ? '00:45' : '15:20');
+    expect(valor()).toBe(horaInicio === '23:45' ? '23:59' : '15:20');
     tocarCampo('selector-hora-fin-ahora');
     expect(valor()).toBe('14:20');
     tocarCampo('selector-hora-fin-abrir');

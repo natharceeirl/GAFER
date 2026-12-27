@@ -1740,10 +1740,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               ? 'Hora de término: una hora después del inicio'
               : 'Hora de término: una hora después de la hora actual'}
             deshabilitado={estaBloqueada}
-            onPress={() => cambiarHoraFin(ajustarHora(
-              inicioValido ? formulario.horaInicio : horaAhora(),
-              60,
-            ))}
+            onPress={() => {
+              const base = inicioValido ? formulario.horaInicio : horaAhora();
+              const [h, m] = base.split(':').map(Number);
+              const total = Math.min(23 * 60 + 59, h * 60 + m + 60);
+              cambiarHoraFin(`${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`);
+            }}
           />
         </View>
         {error ? <Text style={styles.textoErrorInline}>{error}</Text> : null}

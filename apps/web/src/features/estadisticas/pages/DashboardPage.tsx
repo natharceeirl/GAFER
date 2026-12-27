@@ -259,7 +259,7 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
 
           {pestana === 'estadisticas' ? <EstadisticasPanel hoy={hoy} /> : null}
           {pestana === 'drt' ? <EstadisticasDrt hoy={hoy} /> : null}
-          {pestana === 'clientes' ? <ResumenClientes hoy={hoy} /> : null}
+          {pestana === 'clientes' ? <ResumenClientes hoy={hoy} onAbrirCliente={onAbrirCliente} /> : null}
           {pestana === 'actividades' ? <ControlActividades hoy={hoy} /> : null}
         </div>
       </div>

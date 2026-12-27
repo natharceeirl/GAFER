@@ -71,7 +71,7 @@ describe('ControlActividades: actividad por técnico desde el API (GAF-71)', () 
     await waitFor(() => expect(consultasA(fetchMock, '/estadisticas/actividades').at(-1)?.get('hasta')).toBe('2026-11-15'));
   });
 
-  it('filtra por cliente, proyecto del cliente y tipo de servicio (spec §11)', async () => {
+  it('filtra por cliente, sede y tipo de servicio (spec §11)', async () => {
     simularApiEstadisticas(fetchMock, {
       tecnicos,
       cartera: [{ id: CLIENTE_ID, codigoCorto: 'KAPPA', razonSocial: 'Kappa Energía S.A.' }],
@@ -80,12 +80,11 @@ describe('ControlActividades: actividad por técnico desde el API (GAF-71)', () 
     montar();
     await screen.findByText('Juan Perez Gomez', { selector: 'td' });
 
-    // Sin cliente no hay proyectos que elegir.
-    expect(screen.getByLabelText('Proyecto')).toBeDisabled();
+    expect(screen.getByLabelText('Sede')).toBeDisabled();
     await screen.findByRole('option', { name: 'KAPPA · Kappa Energía S.A.' });
     fireEvent.change(screen.getByLabelText('Cliente'), { target: { value: CLIENTE_ID } });
     await screen.findByRole('option', { name: 'PLANTA_NORTE' });
-    fireEvent.change(screen.getByLabelText('Proyecto'), { target: { value: PROYECTO_ID } });
+    fireEvent.change(screen.getByLabelText('Sede'), { target: { value: PROYECTO_ID } });
     fireEvent.change(screen.getByLabelText('Tipo de servicio'), { target: { value: 'LAM' } });
 
     await waitFor(() => {
@@ -97,7 +96,7 @@ describe('ControlActividades: actividad por técnico desde el API (GAF-71)', () 
 
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
     expect(screen.getByLabelText('Cliente')).toHaveValue('');
-    expect(screen.getByLabelText('Proyecto')).toHaveValue('');
+    expect(screen.getByLabelText('Sede')).toHaveValue('');
     expect(screen.getByLabelText('Tipo de servicio')).toHaveValue('');
   });
 
