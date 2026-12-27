@@ -28,6 +28,7 @@ export const LoteDisponibleAgendaSchema = z.object({
   lote: z.string(),
   cantidadDisponible: z.number(),
   unidadMedida: z.string(),
+  fechaVencimiento: FechaSchema.nullish(),
 });
 export type LoteDisponibleAgenda = z.infer<typeof LoteDisponibleAgendaSchema>;
 

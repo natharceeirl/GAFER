@@ -1977,7 +1977,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                                 key={lote}
                                 testID={`lote-chip-${ins.insumoId}-${lote}`}
                                 titulo={stock === undefined ? lote : `${lote} · ${stock}`}
-                                accessibilityLabel={`Usar lote ${lote} para ${ins.nombreComercial || 'el insumo'}${stock === undefined ? '' : `, stock disponible ${stock}`}`}
+                                accessibilityLabel={`Usar lote ${lote} para ${ins.nombreComercial || 'el insumo'}${stock === undefined ? '' : `, stock disponible ${stock}`}${vencimiento ? `, vence ${vencimiento}` : ''}`}
                                 seleccionado={ins.lote === lote}
                                 deshabilitado={estaBloqueada}
                                 onPress={() => cambiarInsumo(ins.insumoId, {

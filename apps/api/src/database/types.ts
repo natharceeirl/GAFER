@@ -361,6 +361,7 @@ export interface InventarioMovimientosTable {
   lote: string | null;
   proveedor: string | null;
   fecha: ColumnType<string, string | undefined, never>;
+  fecha_vencimiento: ColumnType<string | null, string | null | undefined, never>;
   inspeccion_id: string | null;
   actor_id: string | null;
   actor_usuario: string | null;

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Kysely, sql, Transaction } from 'kysely';
-import type { MovimientoInventario, MovimientosFiltro, StockInsumo, UnidadMedidaInsumo } from '@gafer/contracts';
+import type { LoteStockInsumo, MovimientoInventario, MovimientosFiltro, StockInsumo, UnidadMedidaInsumo } from '@gafer/contracts';
 import { KYSELY_DATABASE } from '../../database/database.module';
 import { GaferDatabase } from '../../database/types';
 import {
@@ -69,6 +69,7 @@ export class KyselyInventarioRepository implements InventarioRepository {
           lote: m.lote ?? null,
           proveedor: m.proveedor ?? null,
           fecha: m.fecha,
+          fecha_vencimiento: m.fechaVencimiento ?? null,
           inspeccion_id: m.inspeccionId ?? null,
           actor_id: m.actor?.id ?? null,
           actor_usuario: m.actor?.usuario.toUpperCase() ?? null,
@@ -127,7 +128,37 @@ export class KyselyInventarioRepository implements InventarioRepository {
       ? consulta.where('i.id', '=', insumoId)
       : consulta.where((eb) => eb.or([eb('i.estado', '=', 'ACTIVO'), eb('m.saldo', 'is not', null)]));
 
-    return (await consulta.execute()).map((f) => {
+    const filasStock = await consulta.execute();
+    if (filasStock.length === 0) return [];
+
+    let lotesConsulta = this.db
+      .selectFrom('inventario_movimientos')
+      .select([
+        'insumo_id',
+        sql<string>`btrim(lote)`.as('lote'),
+        sql<string>`sum(cantidad)`.as('saldo'),
+        sql<string | null>`to_char(max(fecha_vencimiento), 'YYYY-MM-DD')`.as('fecha_vencimiento'),
+      ])
+      .where(sql<boolean>`lote is not null and btrim(lote) <> ''`)
+      .groupBy(['insumo_id', sql`btrim(lote)`])
+      .having(sql<boolean>`sum(cantidad) > 0`)
+      .orderBy(sql`max(created_at) desc`);
+    if (insumoId) lotesConsulta = lotesConsulta.where('insumo_id', '=', insumoId);
+
+    const lotesFilas = await lotesConsulta.execute();
+    const lotesPorInsumo = new Map<string, LoteStockInsumo[]>();
+    for (const fila of lotesFilas) {
+      const lote = {
+        lote: fila.lote,
+        cantidadDisponible: Number(fila.saldo),
+        fechaVencimiento: fila.fecha_vencimiento ?? null,
+      };
+      const lotes = lotesPorInsumo.get(fila.insumo_id);
+      if (lotes) lotes.push(lote);
+      else lotesPorInsumo.set(fila.insumo_id, [lote]);
+    }
+
+    return filasStock.map((f) => {
       const cantidadDisponible = Number(f.saldo ?? 0);
       const umbralMinimo = aNumero(f.umbral_minimo);
       return {
@@ -139,6 +170,7 @@ export class KyselyInventarioRepository implements InventarioRepository {
         bajoUmbral: estaBajoUmbral(cantidadDisponible, umbralMinimo),
         stockInsuficiente: faltanteDeStock(cantidadDisponible) > 0,
         ultimoMovimiento: f.ultimo ? new Date(f.ultimo).toISOString() : null,
+        lotes: lotesPorInsumo.get(f.id) ?? [],
       };
     });
   }
@@ -159,6 +191,7 @@ export class KyselyInventarioRepository implements InventarioRepository {
       lote: f.lote,
       proveedor: f.proveedor,
       fecha: f.fecha,
+      fechaVencimiento: f.fecha_vencimiento ?? null,
       inspeccionId: f.inspeccion_id,
       actorUsuario: f.actor_usuario,
       createdAt: f.created_at.toISOString(),

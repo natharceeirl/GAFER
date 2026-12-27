@@ -27,7 +27,17 @@ export function TablaMovimientos({ insumos }: { insumos: StockInsumo[] }) {
     { id: 'producto', etiqueta: 'Producto', render: producto, valorOrden: producto },
     { id: 'tipo', etiqueta: 'Tipo', render: tipo, valorOrden: tipo },
     { id: 'cantidad', etiqueta: 'Cantidad', render: cantidad, valorOrden: (m) => m.cantidad, alineacion: 'der' },
-    { id: 'lote', etiqueta: 'Lote', render: (m) => m.lote ?? '—', valorOrden: (m) => m.lote },
+    {
+      id: 'lote',
+      etiqueta: 'Lote',
+      render: (m) => m.fechaVencimiento ? (
+        <>
+          {m.lote ?? '—'}
+          <span className="inv-movimiento__vence">Vence {m.fechaVencimiento}</span>
+        </>
+      ) : m.lote ?? '—',
+      valorOrden: (m) => m.lote,
+    },
     { id: 'proveedor', etiqueta: 'Proveedor', render: (m) => m.proveedor ?? '—', valorOrden: (m) => m.proveedor },
   ];
 
@@ -44,7 +54,7 @@ export function TablaMovimientos({ insumos }: { insumos: StockInsumo[] }) {
       ordenInicial={{ columnaId: 'registro', direccion: 'desc' }}
       busqueda={{
         placeholder: 'Buscar movimientos…',
-        textoBusqueda: (m) => [registradoEn(m), m.fecha, producto(m), tipo(m), cantidad(m), m.lote, m.proveedor].join(' '),
+        textoBusqueda: (m) => [registradoEn(m), m.fecha, producto(m), tipo(m), cantidad(m), m.lote, m.fechaVencimiento, m.proveedor].join(' '),
       }}
       mensajeVacio={movimientos.data.length ? 'Ningún movimiento coincide con la búsqueda.' : 'No hay movimientos registrados.'}
     />

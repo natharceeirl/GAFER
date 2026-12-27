@@ -315,6 +315,30 @@
   font-size: 12px;
   font-weight: 600;
 }
+
+.inv-lotes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.inv-lotes__codigo {
+  font-weight: 600;
+}
+
+.inv-lotes__vence,
+.inv-movimiento__vence {
+  display: block;
+  color: var(--gf-ink-soft);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .inv-umbral {
   position: relative;
   display: grid;

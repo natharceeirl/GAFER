@@ -86,6 +86,23 @@ describe('Lotes y sugerencias para el trabajo sin conexión', () => {
     expect(InsumoAgendaSchema.parse({ ...insumo, lotesDisponibles }).lotesDisponibles).toEqual(lotesDisponibles);
   });
 
+  it('conserva el vencimiento válido o nulo de un lote y rechaza una fecha inválida', () => {
+    const lote = lotesDisponibles[0];
+    const actualizado = {
+      ...insumo,
+      lotesDisponibles: [
+        { ...lote, fechaVencimiento: '2027-02-28' },
+        { ...lote, lote: 'L-02', fechaVencimiento: null },
+      ],
+    };
+    expect(InsumoAgendaSchema.parse(actualizado)).toEqual(actualizado);
+    esperarFallaEn(
+      InsumoAgendaSchema,
+      { ...insumo, lotesDisponibles: [{ ...lote, fechaVencimiento: '2027-02-30' }] },
+      'lotesDisponibles.0.fechaVencimiento',
+    );
+  });
+
   describe.each([
     { nombre: 'VisitaAgendaSchema', esquema: VisitaAgendaSchema, dato: agenda },
     { nombre: 'ServicioAtencionSchema', esquema: ServicioAtencionSchema, dato: servicio },

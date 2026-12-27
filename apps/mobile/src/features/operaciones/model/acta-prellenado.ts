@@ -104,11 +104,18 @@ export function lotesSugeridosInsumo(formulario: FormularioConInsumoCebo, id: st
   }
 
   const inventario = formulario.insumos.find((insumo) => insumo.insumoId === id)?.lotesDisponibles ?? [];
-  for (const { lote, cantidadDisponible, unidadMedida } of inventario) {
+  for (const { lote, fechaVencimiento, cantidadDisponible, unidadMedida } of inventario) {
     const limpio = lote.trim();
     if (!limpio) continue;
     const clave = limpio.toLowerCase();
-    sugeridos.set(clave, { ...(sugeridos.get(clave) ?? { lote: limpio }), cantidadDisponible, unidadMedida });
+    const previo = sugeridos.get(clave);
+    const vencimiento = previo?.vencimiento || fechaVencimiento || undefined;
+    sugeridos.set(clave, {
+      ...(previo ?? { lote: limpio }),
+      ...(vencimiento ? { vencimiento } : {}),
+      cantidadDisponible,
+      unidadMedida,
+    });
   }
   return [...sugeridos.values()];
 }
@@ -123,7 +130,7 @@ export function editarInsumoAplicado(
     const lotes = lotesSugeridosInsumo(formulario, id);
     if (lotes.length === 1) {
       const { lote, vencimiento } = lotes[0];
-      cambio = { lote, ...(vencimiento ? { vencimiento } : {}), ...cambio };
+      cambio = { lote, ...(vencimiento && vacio(insumo.vencimiento) ? { vencimiento } : {}), ...cambio };
     }
   }
   const drtLocal = formulario.drtLocal;

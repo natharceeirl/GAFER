@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AlertasInventarioResponseSchema,
   EntradaStockSchema,
+  MovimientoInventarioSchema,
   MovimientosFiltroSchema,
   StockInventarioResponseSchema,
   UmbralStockSchema,
@@ -16,6 +17,13 @@ describe('EntradaStockSchema (GAF-80)', () => {
 
   it('acepta una entrada completa: el lote se guarda en mayúsculas y el proveedor sin espacios sobrantes', () => {
     expect(EntradaStockSchema.parse(entrada)).toEqual({ ...entrada, lote: 'L-2600', proveedor: 'Distribuidora Demo' });
+  });
+
+  it('acepta un vencimiento válido o nulo y rechaza una fecha inexistente', () => {
+    const fechaVencimiento = '2027-02-28';
+    expect(EntradaStockSchema.parse({ ...entrada, fechaVencimiento }).fechaVencimiento).toBe(fechaVencimiento);
+    expect(EntradaStockSchema.parse({ ...entrada, fechaVencimiento: null }).fechaVencimiento).toBeNull();
+    esperarFallaEn(EntradaStockSchema, { ...entrada, fechaVencimiento: '2027-02-30' }, 'fechaVencimiento');
   });
 
   it('exige insumo, lote, cantidad positiva, fecha válida y proveedor', () => {
@@ -55,23 +63,61 @@ describe('MovimientosFiltroSchema', () => {
 });
 
 describe('respuestas de inventario', () => {
+  const stock = {
+    insumoId: INSUMO,
+    nombreComercial: 'Producto Demo',
+    unidadMedida: 'L',
+    cantidadDisponible: 4,
+    umbralMinimo: null,
+    bajoUmbral: false,
+    stockInsuficiente: false,
+    ultimoMovimiento: null,
+  };
+
   it('el stock admite cantidades negativas (consumo mayor a lo registrado) y umbral sin definir', () => {
     const r = StockInventarioResponseSchema.parse({
-      items: [
-        {
-          insumoId: INSUMO,
-          nombreComercial: 'Producto Demo',
-          unidadMedida: 'L',
-          cantidadDisponible: -1.5,
-          umbralMinimo: null,
-          bajoUmbral: false,
-          stockInsuficiente: true,
-          ultimoMovimiento: null,
-        },
-      ],
+      items: [{ ...stock, cantidadDisponible: -1.5, stockInsuficiente: true }],
     });
     expect(r.items[0].cantidadDisponible).toBe(-1.5);
     expect(r.items[0].stockInsuficiente).toBe(true);
+    expect(r.items[0].lotes).toBeUndefined();
+  });
+
+  it('conserva el saldo y el vencimiento de cada lote y rechaza una fecha inválida', () => {
+    const lotes = [
+      { lote: 'L-1', cantidadDisponible: 1.5, fechaVencimiento: '2027-02-28' },
+      { lote: 'L-2', cantidadDisponible: 2.5, fechaVencimiento: null },
+    ];
+    const respuesta = { items: [{ ...stock, lotes }] };
+    expect(StockInventarioResponseSchema.parse(respuesta)).toEqual(respuesta);
+    esperarFallaEn(
+      StockInventarioResponseSchema,
+      { items: [{ ...stock, lotes: [{ ...lotes[0], fechaVencimiento: '2027-02-30' }] }] },
+      'items.0.lotes.0.fechaVencimiento',
+    );
+  });
+
+  it('acepta movimientos con vencimiento ausente, nulo o válido y rechaza una fecha inválida', () => {
+    const movimiento = {
+      id: '66666666-6666-4666-8666-666666666666',
+      insumoId: INSUMO,
+      tipo: 'ENTRADA',
+      cantidad: 4,
+      unidad: 'L',
+      cantidadRegistrada: null,
+      unidadRegistrada: null,
+      lote: 'L-1',
+      proveedor: 'Distribuidora Demo',
+      fecha: '2026-12-03',
+      inspeccionId: null,
+      actorUsuario: null,
+      createdAt: '2026-12-03T10:00:00.000Z',
+    };
+    const conVencimiento = { ...movimiento, fechaVencimiento: '2027-02-28' };
+    expect(MovimientoInventarioSchema.parse(movimiento)).toEqual(movimiento);
+    expect(MovimientoInventarioSchema.parse(conVencimiento)).toEqual(conVencimiento);
+    expect(MovimientoInventarioSchema.parse({ ...movimiento, fechaVencimiento: null }).fechaVencimiento).toBeNull();
+    esperarFallaEn(MovimientoInventarioSchema, { ...movimiento, fechaVencimiento: '2027-02-30' }, 'fechaVencimiento');
   });
 
   it('el stock insuficiente es una alerta propia con lo que falta registrar', () => {

@@ -6,7 +6,7 @@ import { InventarioPage } from './InventarioPage';
 import { useSesion } from '../../../shared/api/sesion';
 import { useToasts } from '../../../shared/lib/toast';
 import type { Rol } from '../../auth/model/roles';
-import { cuerpoDe, INSUMO_ID, json, llamadasApi, simularApiInventario, stockApi } from '../pruebas/api-inventario-simulada';
+import { cuerpoDe, INSUMO_ID, json, llamadasApi, OTRO_INSUMO_ID, simularApiInventario, stockApi } from '../pruebas/api-inventario-simulada';
 
 const fetchMock = vi.fn();
 
@@ -76,6 +76,30 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar todos' }));
     expect(filtro).not.toBeChecked();
     expect(await filaDe('Producto Demo B')).toBeInTheDocument();
+  });
+
+  it('muestra los lotes activos con sus saldos y los vencimientos disponibles', async () => {
+    simularApiInventario(fetchMock, {
+      stock: [
+        stockApi({ lotes: [
+          { lote: 'L-1', cantidadDisponible: 1.25, fechaVencimiento: '2027-02-28' },
+          { lote: 'L-2', cantidadDisponible: 2.75, fechaVencimiento: null },
+        ] }),
+        stockApi({ insumoId: OTRO_INSUMO_ID, nombreComercial: 'Producto Demo B', lotes: [] }),
+      ],
+    });
+    montar('SUPERVISOR');
+
+    const columna = await screen.findByRole('columnheader', { name: 'Lotes activos' });
+    const indiceColumna = (columna as HTMLTableCellElement).cellIndex;
+    const celdaConLotes = within(await filaDe('Producto Demo A')).getAllByRole('cell')[indiceColumna];
+    const [conVencimiento, sinVencimiento] = within(celdaConLotes).getAllByRole('listitem');
+    expect(conVencimiento).toHaveTextContent('L-1 · 1.25 L');
+    expect(within(conVencimiento).getByText('vence 2027-02-28')).toBeInTheDocument();
+    expect(sinVencimiento).toHaveTextContent(/^L-2 · 2\.75 L$/);
+
+    const celdaSinLotes = within(await filaDe('Producto Demo B')).getAllByRole('cell')[indiceColumna];
+    expect(celdaSinLotes).toHaveTextContent(/^—$/);
   });
 
   it('busca y ordena el stock y los movimientos recientes de forma independiente', async () => {
@@ -218,6 +242,31 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Movimientos recientes' }));
     const movimientos = within(await screen.findByRole('table', { name: 'Movimientos recientes' }));
     expect(await movimientos.findByRole('cell', { name: 'L-2600' })).toBeInTheDocument();
+  });
+
+  it('envía el vencimiento del lote y permite buscar la entrada por esa fecha', async () => {
+    simularApiInventario(fetchMock);
+    montar();
+    await filaDe('Producto Demo A');
+
+    const dialogo = abrirEntrada();
+    elegirProducto('demo a');
+    fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'L-2700' } });
+    fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('Fecha de ingreso'), { target: { value: '2026-12-03' } });
+    fireEvent.change(screen.getByLabelText('Vencimiento del lote (opcional)'), { target: { value: '2027-02-28' } });
+    fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'Distribuidora Demo' } });
+    enviarEntrada();
+
+    await waitFor(() => expect(dialogo).not.toHaveAttribute('open'));
+    const [post] = llamadasApi(fetchMock, 'POST', '/inventario/entradas');
+    expect(cuerpoDe(post)).toEqual(expect.objectContaining({ fechaVencimiento: '2027-02-28' }));
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Movimientos recientes' }));
+    const movimientos = within(await screen.findByRole('table', { name: 'Movimientos recientes' }));
+    fireEvent.change(screen.getByPlaceholderText('Buscar movimientos…'), { target: { value: '2027-02-28' } });
+    const vencimiento = await movimientos.findByText('Vence 2027-02-28');
+    expect(vencimiento.closest('td')).toHaveTextContent('L-2700');
   });
 
   it('valida la entrada antes de enviarla', async () => {

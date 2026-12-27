@@ -1,4 +1,4 @@
-import type { EntradaStock } from '@gafer/contracts';
+import { FechaSchema, type EntradaStock } from '@gafer/contracts';
 import type { Rol } from '../../auth/model/roles';
 
 export interface DatosEntrada {
@@ -6,6 +6,7 @@ export interface DatosEntrada {
   lote: string;
   cantidad: string;
   fecha: string;
+  fechaVencimiento: string;
   proveedor: string;
 }
 
@@ -22,21 +23,27 @@ const tieneComoMuchoTresDecimales = (valor: number) => Number(valor.toFixed(3)) 
 export function validarEntrada(d: DatosEntrada): Partial<Record<keyof DatosEntrada, string>> {
   const e: Partial<Record<keyof DatosEntrada, string>> = {};
   const cantidad = Number(d.cantidad);
+  const fechaVencimiento = d.fechaVencimiento.trim();
   if (d.insumoId === '') e.insumoId = 'Seleccione el producto.';
   if (d.lote.trim() === '') e.lote = 'Campo obligatorio.';
   if (!(cantidad > 0)) e.cantidad = 'Ingrese una cantidad mayor a 0.';
   else if (!tieneComoMuchoTresDecimales(cantidad)) e.cantidad = 'Use como máximo 3 decimales.';
   if (d.fecha === '') e.fecha = 'Campo obligatorio.';
+  if (fechaVencimiento !== '' && !FechaSchema.safeParse(fechaVencimiento).success) {
+    e.fechaVencimiento = 'Ingrese una fecha válida.';
+  }
   if (d.proveedor.trim() === '') e.proveedor = 'Campo obligatorio.';
   return e;
 }
 
 export function aEntradaStock(d: DatosEntrada): EntradaStock {
+  const fechaVencimiento = d.fechaVencimiento.trim();
   return {
     insumoId: d.insumoId,
     lote: d.lote.trim().toUpperCase(),
     cantidad: Number(d.cantidad),
     fecha: d.fecha,
+    ...(fechaVencimiento !== '' ? { fechaVencimiento } : {}),
     proveedor: d.proveedor.trim(),
   };
 }

@@ -28,6 +28,7 @@ export async function cargarCatalogoServicios(db: Kysely<GaferDatabase>, filas: 
           'insumo_id',
           sql<string>`btrim(lote)`.as('lote'),
           sql<string>`sum(cantidad)`.as('saldo'),
+          sql<string | null>`to_char(max(fecha_vencimiento), 'YYYY-MM-DD')`.as('fecha_vencimiento'),
         ])
         .where('insumo_id', 'in', idsInsumo)
         .where(sql<boolean>`lote is not null and btrim(lote) <> ''`)
@@ -64,6 +65,7 @@ export async function cargarCatalogoServicios(db: Kysely<GaferDatabase>, filas: 
                       lote: fila.lote,
                       cantidadDisponible: Number(fila.saldo),
                       unidadMedida: i.unidad_medida,
+                      ...(fila.fecha_vencimiento ? { fechaVencimiento: fila.fecha_vencimiento } : {}),
                     })),
                   }
                 : {}),

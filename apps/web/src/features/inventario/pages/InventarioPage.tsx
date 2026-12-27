@@ -49,7 +49,7 @@ function AyudaProductoNuevo({ onRegistrarInsumo }: { onRegistrarInsumo?: () => v
   );
 }
 
-const entradaVacia = (): DatosEntrada => ({ insumoId: '', lote: '', cantidad: '', fecha: fechaLocal(), proveedor: '' });
+const entradaVacia = (): DatosEntrada => ({ insumoId: '', lote: '', cantidad: '', fecha: fechaLocal(), fechaVencimiento: '', proveedor: '' });
 
 function estadoStock(s: StockInsumo) {
   if (s.stockInsuficiente) return 'Stock insuficiente';
@@ -75,6 +75,24 @@ function columnasStock(gestiona: boolean): ColumnaTabla<StockInsumo>[] {
           ) : null}
         </span>
       ),
+    },
+    {
+      id: 'lotes',
+      etiqueta: 'Lotes activos',
+      valorOrden: (s) => s.lotes?.length ?? 0,
+      render: (s) => {
+        if (!s.lotes || s.lotes.length === 0) return '—';
+        return (
+          <ul className="inv-lotes" role="list">
+            {s.lotes.map((l) => (
+              <li key={l.lote}>
+                <span className="inv-lotes__codigo">{l.lote}</span> · {formatearCantidad(l.cantidadDisponible)} {s.unidadMedida}
+                {l.fechaVencimiento ? <span className="inv-lotes__vence">vence {l.fechaVencimiento}</span> : null}
+              </li>
+            ))}
+          </ul>
+        );
+      },
     },
     {
       id: 'umbral',
@@ -426,6 +444,15 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
                       value={entrada.fecha}
                       onChange={(e) => set('fecha', e.target.value)}
                       onBlur={() => tocar('fecha')}
+                    />
+                  </Campo>
+                  <Campo id="inv-vencimiento" label="Vencimiento del lote (opcional)" error={errores.fechaVencimiento}>
+                    <input
+                      {...ariaError('inv-vencimiento', errores.fechaVencimiento)}
+                      type="date"
+                      value={entrada.fechaVencimiento}
+                      onChange={(e) => set('fechaVencimiento', e.target.value)}
+                      onBlur={() => tocar('fechaVencimiento')}
                     />
                   </Campo>
                   <Campo id="inv-proveedor" label="Proveedor" error={errores.proveedor} obligatorio>

@@ -88,9 +88,16 @@ describe('lotes de Inventario', () => {
     expect(lotesSugeridosInsumo(formulario, 'otro')).toEqual([]);
   });
 
-  it('al marcar aplicado copia el único lote sin reemplazar un vencimiento ingresado', () => {
-    const formulario = editarInsumoAplicado(formularioDss([loteA]), 'insecticida', { vencimiento: '2027-06-15' });
+  it('al marcar aplicado copia el único lote y su vencimiento de Inventario', () => {
+    const formulario = formularioDss([{ ...loteA, fechaVencimiento: '2027-08-30' }]);
     const aplicado = editarInsumoAplicado(formulario, 'insecticida', { aplicado: true });
+    expect(aplicado.insumos[0]).toMatchObject({ aplicado: true, lote: 'LOTE-A', vencimiento: '2027-08-30' });
+  });
+
+  it('al marcar aplicado copia el único lote y conserva el vencimiento ingresado', () => {
+    const formulario = formularioDss([{ ...loteA, fechaVencimiento: '2027-08-30' }]);
+    const editado = editarInsumoAplicado(formulario, 'insecticida', { vencimiento: '2027-06-15' });
+    const aplicado = editarInsumoAplicado(editado, 'insecticida', { aplicado: true });
     expect(aplicado.insumos[0]).toMatchObject({ aplicado: true, lote: 'LOTE-A', vencimiento: '2027-06-15' });
   });
 
@@ -123,8 +130,15 @@ describe('propagarCeboAlInsumo', () => {
     numero, estado: 'CON_CONSUMO', lote: 'L-1', vencimiento: '2027-06-15', ...cambios,
   });
 
-  it('combina el stock de Inventario con el vencimiento del cebo para el mismo lote', () => {
-    const original = propagarCeboAlInsumo(formularioDrt(), acta());
+  it.each([
+    { vencimientoCebo: undefined, esperado: '2027-08-30' },
+    { vencimientoCebo: '2027-06-15', esperado: '2027-06-15' },
+  ])('sugiere $esperado al combinar el stock con el vencimiento del cebo $vencimientoCebo', ({ vencimientoCebo, esperado }) => {
+    const base = formularioDrt();
+    const original = propagarCeboAlInsumo({
+      ...base,
+      drtLocal: { ...base.drtLocal, ceboVisita: { ...base.drtLocal.ceboVisita, vencimiento: vencimientoCebo } },
+    }, acta());
     const loteAdicional = { lote: 'L-2', cantidadDisponible: 3, unidadMedida: 'KG' };
     const formulario = {
       ...original,
@@ -132,12 +146,15 @@ describe('propagarCeboAlInsumo', () => {
         original.insumos[0],
         {
           ...original.insumos[1],
-          lotesDisponibles: [{ lote: ' l-1 ', cantidadDisponible: 15, unidadMedida: 'KG' }, loteAdicional],
+          lotesDisponibles: [
+            { lote: ' l-1 ', cantidadDisponible: 15, unidadMedida: 'KG', fechaVencimiento: '2027-08-30' },
+            loteAdicional,
+          ],
         },
       ],
     };
     expect(lotesSugeridosInsumo(formulario, 'cebo')).toEqual([
-      { lote: 'L-1', vencimiento: '2027-06-15', cantidadDisponible: 15, unidadMedida: 'KG' },
+      { lote: 'L-1', vencimiento: esperado, cantidadDisponible: 15, unidadMedida: 'KG' },
       loteAdicional,
     ]);
   });

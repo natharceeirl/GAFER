@@ -38,7 +38,7 @@ function crearKyselyMock(...resultados: unknown[][]) {
 }
 
 describe('cargarCatalogoServicios', () => {
-  it('agrupa los lotes con saldo positivo y omite los lotes de insumos sin stock', async () => {
+  it('agrupa los lotes con saldo positivo e incluye el vencimiento cuando está registrado', async () => {
     const insumo = {
       id: 'insumo-1',
       nombre_comercial: 'Insumo',
@@ -56,8 +56,8 @@ describe('cargarCatalogoServicios', () => {
     const { db, consultas } = crearKyselyMock(
       [insumo, { ...insumo, id: 'insumo-2' }],
       [
-        { insumo_id: 'insumo-1', lote: 'L-02', saldo: '2.50' },
-        { insumo_id: 'insumo-1', lote: 'L-01', saldo: '1.25' },
+        { insumo_id: 'insumo-1', lote: 'L-02', saldo: '2.50', fecha_vencimiento: '2027-02-28' },
+        { insumo_id: 'insumo-1', lote: 'L-01', saldo: '1.25', fecha_vencimiento: null },
       ],
     );
 
@@ -65,12 +65,13 @@ describe('cargarCatalogoServicios', () => {
     const [conLotes, sinLotes] = catalogoDe(fila).insumosAutorizados;
 
     expect(conLotes.lotesDisponibles).toEqual([
-      { lote: 'L-02', cantidadDisponible: 2.5, unidadMedida: 'L' },
+      { lote: 'L-02', cantidadDisponible: 2.5, unidadMedida: 'L', fechaVencimiento: '2027-02-28' },
       { lote: 'L-01', cantidadDisponible: 1.25, unidadMedida: 'L' },
     ]);
     expect(sinLotes).not.toHaveProperty('lotesDisponibles');
     expect(consultas).toHaveLength(2);
     expect(consultas[1].sql).toContain('from "inventario_movimientos"');
+    expect(consultas[1].sql).toContain(`to_char(max(fecha_vencimiento), 'YYYY-MM-DD') as "fecha_vencimiento"`);
     expect(consultas[1].sql).toContain("lote is not null and btrim(lote) <> ''");
     expect(consultas[1].sql).toContain('group by "insumo_id", btrim(lote) having sum(cantidad) > 0 order by max(created_at) desc');
     expect(consultas[1].parameters).toEqual(fila.insumos_autorizados);

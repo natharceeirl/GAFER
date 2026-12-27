@@ -384,14 +384,14 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(testRuntime.getByTestId(dosis).props.value).toBe('  2.5ML  / l ');
   });
 
-  it('muestra el stock de cada lote al marcar aplicado y permite elegirlo o escribir otro', async () => {
+  it('muestra el stock al marcar aplicado y actualiza el vencimiento al elegir un lote', async () => {
     const insumoId = INSUMOS_CATALOGO_SEMILLA[0].id;
     await prepararBorrador({ configServicio: {
       tipoServicio: 'DSS',
       insumosAutorizados: [{
         insumoId,
         lotesDisponibles: [
-          { lote: 'LOTE-A', cantidadDisponible: 12, unidadMedida: 'L' },
+          { lote: 'LOTE-A', cantidadDisponible: 12, unidadMedida: 'L', fechaVencimiento: '2027-08-30' },
           { lote: 'LOTE-B', cantidadDisponible: 3, unidadMedida: 'L' },
         ],
       }],
@@ -399,16 +399,25 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
     irAPasoCampo(testRuntime, 'insumos');
 
-    const chip = `lote-chip-${insumoId}-LOTE-A`;
+    const chipA = `lote-chip-${insumoId}-LOTE-A`;
+    const chipB = `lote-chip-${insumoId}-LOTE-B`;
     const inputLote = `input-lote-${insumoId}`;
-    expect(testRuntime.queryByTestId(chip)).toBeNull();
+    const inputVencimiento = `input-vencimiento-${insumoId}-valor`;
+    const vencimientoVisible = () => testRuntime.getTextContent(testRuntime.getByTestId(inputVencimiento));
+    expect(testRuntime.queryByTestId(chipA)).toBeNull();
     tocarCampo(`insumo-toggle-aplicado-${insumoId}`);
     expect(testRuntime.getTextContent()).toContain('LOTE-A · 12 L');
     expect(testRuntime.getTextContent()).toContain('LOTE-B · 3 L');
-    expect(testRuntime.getByTestId(chip).props.accessibilityLabel).toMatch(/LOTE-A.*stock disponible 12 L/);
+    expect(testRuntime.getByTestId(chipA).props.accessibilityLabel).toMatch(/LOTE-A.*stock disponible 12 L, vence 2027-08-30/);
+    expect(testRuntime.getByTestId(chipB).props.accessibilityLabel).not.toContain('vence');
     expect(testRuntime.getByTestId(inputLote).props.value).toBe('');
-    tocarCampo(chip);
+    expect(vencimientoVisible()).toBe('Elegir fecha');
+    tocarCampo(chipA);
     expect(testRuntime.getByTestId(inputLote).props).toMatchObject({ value: 'LOTE-A', editable: true });
+    expect(vencimientoVisible()).toBe('lun 30 ago 2027');
+    tocarCampo(chipB);
+    expect(testRuntime.getByTestId(inputLote).props.value).toBe('LOTE-B');
+    expect(vencimientoVisible()).toBe('Elegir fecha');
     (testRuntime.getByTestId(inputLote).props.onChangeText as (valor: string) => void)('LOTE-MANUAL');
     expect(testRuntime.getByTestId(inputLote).props.value).toBe('LOTE-MANUAL');
   });
