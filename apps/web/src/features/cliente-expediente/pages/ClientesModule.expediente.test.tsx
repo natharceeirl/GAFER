@@ -292,8 +292,7 @@ describe('expediente del cliente con datos reales del API', () => {
     montar();
 
     fireEvent.click(await screen.findByRole('tab', { name: 'Historial y documentos' }));
-    const carpeta = await screen.findByRole('button', { name: 'Carpeta de PDF (2)' });
-    fireEvent.click(carpeta);
+    await screen.findByRole('button', { name: 'Carpeta de PDF (2)' });
     const rutas = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
     expect(rutas).toEqual(expect.arrayContaining(['DEMO / PLANTA_NORTE / DRT / 2026', 'DEMO / PLANTA_NORTE / DSF / 2025']));
     expect(screen.getByText('INFORME-DEMO-004-2026.pdf')).toBeInTheDocument();
@@ -309,7 +308,7 @@ describe('expediente del cliente con datos reales del API', () => {
     montar();
 
     fireEvent.click(await screen.findByRole('tab', { name: 'Historial y documentos' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Historial de servicios (21)' }));
+    await screen.findByRole('button', { name: 'Historial de servicios (21)' });
     const historial = (await screen.findByRole('list', { name: 'Historial de servicios' })) as HTMLElement;
     const filas = within(historial).getAllByRole('listitem');
     expect(filas).toHaveLength(2);

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, Info } from 'lucide-react';
 import type { VisitaElegida } from './GenerarReporteRoedores';
 import { LEYENDA_ESTADO_VISITA, LEYENDA_TIPO_DISPOSITIVO, TIPOS_DISPOSITIVO, EstadoVisitaEstacionSchema } from '@gafer/contracts';
@@ -70,47 +70,6 @@ function AvisoSinEstaciones({ conImagen }: { conImagen: boolean }) {
         {conImagen ? ' Después podrá ubicarlas sobre la imagen con «Ubicar estaciones en la imagen».' : ''}
       </p>
     </div>
-  );
-}
-
-interface BarraMapaProps {
-  children: ReactNode;
-  aura: boolean;
-  onCambiarAura?: (aura: boolean) => void;
-  conSinEspecificar?: boolean;
-}
-
-function BarraMapa({ children, aura, onCambiarAura, conSinEspecificar }: BarraMapaProps) {
-  const leyendaId = useId();
-  const [leyendaAbierta, setLeyendaAbierta] = useState(false);
-
-  return (
-    <>
-      <div className="mapa-barra" role="group" aria-label="Acciones del mapa">
-        {children}
-        <div className="mapa-barra__capas">
-          {onCambiarAura ? (
-            <label className="mapa-barra__interruptor">
-              <input type="checkbox" checked={aura} onChange={(e) => onCambiarAura(e.target.checked)} />
-              Mostrar aura
-            </label>
-          ) : null}
-          <Button
-            type="button"
-            variant="secondary"
-            aria-expanded={leyendaAbierta}
-            aria-controls={leyendaId}
-            onClick={() => setLeyendaAbierta((abierta) => !abierta)}
-          >
-            <Info size={16} aria-hidden="true" />
-            Leyenda
-          </Button>
-        </div>
-      </div>
-      <div id={leyendaId} hidden={!leyendaAbierta}>
-        {leyendaAbierta ? <LeyendaMapa aura={aura} conSinEspecificar={conSinEspecificar} /> : null}
-      </div>
-    </>
   );
 }
 
@@ -299,6 +258,11 @@ export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVist
   const [elegido, setElegido] = useState<number | null>(null);
   const [seleccionadaId, setSeleccionadaId] = useState<string | null>(null);
   const [ubicando, setUbicando] = useState(false);
+  const [leyendaAbierta, setLeyendaAbierta] = useState(false);
+  const [desdeLista, setDesdeLista] = useState(false);
+  const leyendaId = useId();
+  const controlLeyendaId = useId();
+  const disparadorEstacion = useRef<HTMLElement | null>(null);
 
   const lista = visitas.data ?? [];
   const ultima = lista.length - 1;
@@ -316,30 +280,36 @@ export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVist
   if (visitas.isPending) return <CargandoMapa mensaje="Cargando visitas del plano…" />;
   if (visitas.isError) return <ErrorLecturaMapa error={visitas.error} recurso="las visitas del plano" onReintentar={() => visitas.refetch()} />;
 
-  const imagenDelPlano = gestiona ? <SubirImagenPlano proyectoId={proyectoId} planoId={plano.id} tieneImagen={plano.imagen !== null} /> : null;
-
-  if (!visita) {
-    return (
-      <div className="mapa-plano">
-        <BarraMapa aura={aura} onCambiarAura={onCambiarAura}>
-          {imagenDelPlano}
-        </BarraMapa>
-        <AvisoSinEstaciones conImagen={plano.imagen !== null} />
-        <Lienzo plano={plano} mapa={null} imagen={plano.imagen} seleccionadaId={null} onSeleccionar={sinAcciones} aura={aura} />
-      </div>
-    );
-  }
-
   function irA(i: number) {
     setElegido(Math.min(ultima, Math.max(0, i)));
     setSeleccionadaId(null);
     setUbicando(false);
   }
 
+  function seleccionarEstacion(id: string | null, enLista = false) {
+    setSeleccionadaId(id);
+    setDesdeLista(enLista);
+    if (id !== null && !ubicando) {
+      setLeyendaAbierta(false);
+      const control = document.activeElement;
+      disparadorEstacion.current = control instanceof HTMLElement && control !== document.body ? control : null;
+    }
+  }
+
+  function cerrarHistorial() {
+    setSeleccionadaId(null);
+    const disparador = disparadorEstacion.current;
+    (disparador?.isConnected ? disparador : document.getElementById(controlLeyendaId))?.focus();
+  }
+
   const datos = mapa.data ?? null;
-  const seleccionada = datos?.estaciones.find((e) => e.estacion.id === seleccionadaId) ?? null;
+  const seleccionada = ubicando ? null : (datos?.estaciones.find((e) => e.estacion.id === seleccionadaId) ?? null);
   const nuevas = indice === 0 ? [] : (datos?.nuevas ?? []);
   const reubicadas = datos?.reubicaciones ?? [];
+  const cambios = [
+    reubicadas.length ? `${reubicadas.length} ${reubicadas.length === 1 ? 'reubicada' : 'reubicadas'}` : '',
+    nuevas.length ? `${nuevas.length} ${nuevas.length === 1 ? 'nueva' : 'nuevas'}` : '',
+  ].filter(Boolean).join(' · ');
   // Las estaciones se ubican sobre la imagen vigente, con las estaciones de la última visita.
   const puedeUbicar = gestiona && plano.imagen !== null && indice === ultima;
   // Un plano con imagen nunca vuelve a la cuadrícula: si el mapa de la visita llegó sin imagen (p. ej. se leyó antes
@@ -348,136 +318,146 @@ export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVist
   const aviso = datos ? avisoDelPlano({ estacionIds: datos.estaciones.map((e) => e.estacion.id), imagen: plano.imagen }) : null;
 
   return (
-    <>
-      <section className="mapa-visitas" aria-label="Visitas del plano">
-        <div className="mapa-visitas__control">
-          <button type="button" className="mapa-visitas__paso" onClick={() => irA(indice - 1)} disabled={indice === 0} aria-label="Visita anterior">
-            ◀
-          </button>
-          <input
-            type="range"
-            min={1}
-            max={lista.length}
-            value={indice + 1}
-            onChange={(e) => irA(Number(e.target.value) - 1)}
-            aria-label="Visita"
-            className="mapa-visitas__rango"
-          />
-          <button
-            type="button"
-            className="mapa-visitas__paso"
-            onClick={() => irA(indice + 1)}
-            disabled={indice === ultima}
-            aria-label="Visita siguiente"
-          >
-            ▶
-          </button>
-        </div>
-        <p className="mapa-visitas__actual">
-          <strong>
-            Visita {indice + 1} de {lista.length}
-          </strong>{' '}
-          · {fechaCorta(visita.fecha)}
-          {indice === 0 ? <span className="mapa-visitas__marca">Instalación: sin evaluación de consumo</span> : null}
-          {indice === ultima ? <span className="mapa-visitas__marca mapa-visitas__marca--ultima">Última visita</span> : null}
-        </p>
-        {indice > 0 && datos ? (
-          <p className="mapa-visitas__cambios">
-            {reubicadas.length === 0 && nuevas.length === 0
-              ? 'Las estaciones quedaron donde estaban.'
-              : [
-                  reubicadas.length > 0
-                    ? `${reubicadas.length} ${reubicadas.length === 1 ? 'estación reubicada' : 'estaciones reubicadas'}`
-                    : '',
-                  nuevas.length > 0 ? `${nuevas.length} ${nuevas.length === 1 ? 'estación nueva' : 'estaciones nuevas'}` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ') + ' en esta visita.'}
-          </p>
-        ) : null}
-      </section>
-
-      <div className="mapa-plano">
-        <BarraMapa
-          aura={aura}
-          onCambiarAura={onCambiarAura}
-          conSinEspecificar={datos ? hayTrampaSinEspecificar(datos.estaciones.map((e) => e.estacion)) : false}
-        >
-          {imagenDelPlano}
-          {datos && puedeUbicar && aviso !== 'sin-estaciones' ? (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                setSeleccionadaId(null);
-                setUbicando(!ubicando);
-              }}
-            >
-              {ubicando ? 'Terminar de ubicar' : 'Ubicar estaciones en la imagen'}
-            </Button>
+    <div className="mapa-plano">
+      {visita ? (
+        <section className="mapa-visitas" aria-label="Visitas del plano">
+          <div className="mapa-visitas__control">
+            {lista.length > 1 ? (
+              <button type="button" className="mapa-visitas__paso" onClick={() => irA(indice - 1)} disabled={indice === 0} aria-label="Visita anterior">
+                ◀
+              </button>
+            ) : null}
+            <p className="mapa-visitas__actual" aria-live="polite" aria-atomic="true">
+              <strong>Visita {indice + 1} de {lista.length}</strong> · {fechaCorta(visita.fecha)}
+            </p>
+            {lista.length > 1 ? (
+              <button type="button" className="mapa-visitas__paso" onClick={() => irA(indice + 1)} disabled={indice === ultima} aria-label="Visita siguiente">
+                ▶
+              </button>
+            ) : null}
+          </div>
+          {indice === 0 ? (
+            <span className="mapa-visitas__marca">Instalación</span>
+          ) : indice === ultima ? (
+            <span className="mapa-visitas__marca mapa-visitas__marca--ultima">Última visita</span>
           ) : null}
-        </BarraMapa>
-        {mapa.isPending ? (
-          <CargandoMapa mensaje="Cargando el mapa de la visita…" />
-        ) : mapa.isError ? (
-          <ErrorLecturaMapa error={mapa.error} recurso="el mapa de la visita" onReintentar={() => mapa.refetch()} />
-        ) : datos ? (
-          <>
-            {aviso === 'sin-estaciones' ? <AvisoSinEstaciones conImagen={plano.imagen !== null} /> : null}
-            {puedeUbicar && !ubicando && aviso === 'sin-ubicar' ? (
-              <p className="mapa-imagen__pista">Aún no hay estaciones ubicadas. Use «Ubicar estaciones en la imagen» para colocarlas.</p>
-            ) : null}
-            {ubicando && plano.imagen && datos.imagen?.version !== plano.imagen.version ? (
-              <p className="mapa-imagen__pista">La ubicación usa la imagen vigente. Al terminar, verá la imagen de la visita.</p>
-            ) : null}
-            {ubicar.isError ? (
-              <div className="mapa-aviso mapa-aviso--error" role="alert">
-                <p>{mensajeDeError(ubicar.error)}</p>
-              </div>
-            ) : null}
-            {ubicando && puedeUbicar && plano.imagen ? (
-              <PlanoConImagen
-                nombre={plano.nombre}
-                imagen={plano.imagen}
-                estaciones={datos.estaciones}
-                seleccionadaId={seleccionadaId}
-                onSeleccionar={setSeleccionadaId}
-                aura={aura}
-                editable
-                onUbicar={(estacionId, posicion) => ubicar.mutate({ proyectoId, planoId: plano.id, estacionId, posicion })}
-              />
-            ) : (
-              <Lienzo
-                plano={plano}
-                mapa={{ ...datos, nuevas }}
-                imagen={imagenDeLaVisita}
-                seleccionadaId={seleccionadaId}
-                onSeleccionar={setSeleccionadaId}
-                aura={aura}
-              />
-            )}
-            <ResumenYEstaciones
-              key={visita.id}
-              datos={datos}
-              nombrePlano={plano.nombre}
-              primeraVisita={indice === 0}
-              aura={aura}
+          {indice > 0 && cambios ? <p className="mapa-visitas__cambios">{cambios}</p> : null}
+        </section>
+      ) : null}
+
+      <div className="mapa-barra" role="group" aria-label="Acciones del mapa">
+        {gestiona ? <SubirImagenPlano proyectoId={proyectoId} planoId={plano.id} tieneImagen={plano.imagen !== null} /> : null}
+        {datos && puedeUbicar && aviso !== 'sin-estaciones' ? (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setSeleccionadaId(null);
+              setUbicando(!ubicando);
+            }}
+          >
+            {ubicando ? 'Terminar de ubicar' : 'Ubicar estaciones en la imagen'}
+          </Button>
+        ) : null}
+        <div className="mapa-barra__capas">
+          {onCambiarAura ? (
+            <label className="mapa-barra__interruptor">
+              <input type="checkbox" checked={aura} onChange={(e) => onCambiarAura(e.target.checked)} />
+              Mostrar aura
+            </label>
+          ) : null}
+          <Button
+            id={controlLeyendaId}
+            type="button"
+            variant="secondary"
+            aria-expanded={leyendaAbierta}
+            aria-controls={leyendaAbierta ? leyendaId : undefined}
+            onClick={() => {
+              if (!ubicando) setSeleccionadaId(null);
+              setLeyendaAbierta(!leyendaAbierta);
+            }}
+          >
+            <Info size={16} aria-hidden="true" />
+            Leyenda
+          </Button>
+        </div>
+      </div>
+
+      <div className={leyendaAbierta || seleccionada ? 'mapa-lienzo mapa-lienzo--con-inspector' : 'mapa-lienzo'}>
+        <div className="mapa-lienzo__contenido">
+          {!visita || aviso === 'sin-estaciones' ? <AvisoSinEstaciones conImagen={plano.imagen !== null} /> : null}
+          {puedeUbicar && !ubicando && aviso === 'sin-ubicar' ? (
+            <p className="mapa-imagen__pista">Aún no hay estaciones ubicadas. Use «Ubicar estaciones en la imagen» para colocarlas.</p>
+          ) : null}
+          {ubicando && plano.imagen && datos && datos.imagen?.version !== plano.imagen.version ? (
+            <p className="mapa-imagen__pista">La ubicación usa la imagen vigente. Al terminar, verá la imagen de la visita.</p>
+          ) : null}
+          {visita && ubicar.isError ? (
+            <div className="mapa-aviso mapa-aviso--error" role="alert">
+              <p>{mensajeDeError(ubicar.error)}</p>
+            </div>
+          ) : null}
+          {visita && mapa.isPending ? (
+            <CargandoMapa mensaje="Cargando el mapa de la visita…" />
+          ) : visita && mapa.isError ? (
+            <ErrorLecturaMapa error={mapa.error} recurso="el mapa de la visita" onReintentar={() => mapa.refetch()} />
+          ) : ubicando && puedeUbicar && plano.imagen && datos ? (
+            <PlanoConImagen
+              nombre={plano.nombre}
+              imagen={plano.imagen}
+              estaciones={datos.estaciones}
               seleccionadaId={seleccionadaId}
               onSeleccionar={setSeleccionadaId}
+              aura={aura}
+              editable
+              onUbicar={(estacionId, posicion) => ubicar.mutate({ proyectoId, planoId: plano.id, estacionId, posicion })}
             />
-            {seleccionada && !ubicando ? (
-              <HistorialEstacionPanel
-                estacion={seleccionada.estacion}
-                historial={seleccionada.historial}
-                reubicaciones={seleccionada.reubicaciones}
-                instaladaEnVisita={seleccionada.instaladaEnVisita}
-                aura={aura}
-                onCerrar={() => setSeleccionadaId(null)}
-              />
-            ) : null}
-          </>
+          ) : (
+            <Lienzo
+              plano={plano}
+              mapa={datos ? { ...datos, nuevas } : null}
+              imagen={imagenDeLaVisita}
+              seleccionadaId={seleccionadaId}
+              onSeleccionar={seleccionarEstacion}
+              aura={aura}
+            />
+          )}
+        </div>
+
+        {leyendaAbierta ? (
+          <LeyendaMapa
+            id={leyendaId}
+            aura={aura}
+            conSinEspecificar={datos ? hayTrampaSinEspecificar(datos.estaciones.map((e) => e.estacion)) : false}
+            onCerrar={() => {
+              setLeyendaAbierta(false);
+              document.getElementById(controlLeyendaId)?.focus();
+            }}
+          />
+        ) : seleccionada ? (
+          <HistorialEstacionPanel
+            estacion={seleccionada.estacion}
+            historial={seleccionada.historial}
+            reubicaciones={seleccionada.reubicaciones}
+            instaladaEnVisita={seleccionada.instaladaEnVisita}
+            aura={aura}
+            enfocar={desdeLista}
+            onCerrar={cerrarHistorial}
+          />
         ) : null}
       </div>
-    </>
+
+      {visita && datos && !mapa.isError ? (
+        <ResumenYEstaciones
+          key={visita.id}
+          datos={datos}
+          nombrePlano={plano.nombre}
+          primeraVisita={indice === 0}
+          aura={aura}
+          seleccionadaId={seleccionadaId}
+          onSeleccionar={(id) => seleccionarEstacion(id, true)}
+        />
+      ) : null}
+    </div>
   );
 }

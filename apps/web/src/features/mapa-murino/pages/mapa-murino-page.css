@@ -23,6 +23,60 @@
   gap: 10px;
 }
 
+.mapa-lienzo,
+.mapa-lienzo__contenido {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+}
+
+.mapa-inspector {
+  min-width: 0;
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel);
+}
+
+.mapa-inspector__cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mapa-inspector__cerrar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: transparent;
+  color: var(--gf-ink-soft);
+  cursor: pointer;
+}
+
+.mapa-inspector__cerrar:hover {
+  border-color: var(--gf-ink);
+  color: var(--gf-ink);
+}
+
+@media (min-width: 960px) {
+  .mapa-lienzo--con-inspector {
+    grid-template-columns: minmax(0, 1fr) 310px;
+  }
+
+  .mapa-inspector {
+    max-height: max(440px, calc(100dvh - 200px));
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+}
+
 .mapa-barra,
 .mapa-barra__capas {
   display: flex;
@@ -174,12 +228,9 @@
 .mapa-leyenda {
   display: grid;
   gap: 12px;
-  padding: 14px 16px;
-  border: 1.5px solid var(--gf-rule-strong);
-  border-radius: var(--gf-radius);
-  background: var(--gf-panel);
 }
 .mapa-leyenda__titulo {
+  align-self: center;
   margin: 0;
   font-family: var(--gf-font-ui);
   font-size: 12px;
@@ -201,21 +252,22 @@
   color: var(--gf-ink-soft);
 }
 .mapa-leyenda__lista {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
+  display: grid;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .mapa-leyenda__item {
-  display: flex;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: 0 8px;
   font-size: 13px;
   color: var(--gf-ink);
 }
 .mapa-leyenda__detalle {
+  grid-column: 2;
   font-size: 12px;
   color: var(--gf-ink-soft);
 }
@@ -345,29 +397,29 @@
   color: var(--gf-ink-faint);
 }
 .mapa-visitas {
-  display: grid;
-  gap: 6px;
-  padding: 14px 16px;
-  border: 1.5px solid var(--gf-rule-strong);
-  border-radius: var(--gf-radius);
-  background: var(--gf-panel);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }
 .mapa-visitas__control {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-}
-.mapa-visitas__rango {
-  flex: 1;
-  min-width: 0;
-  accent-color: var(--gf-marca);
+  gap: 2px;
+  padding-inline: 2px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: 999px;
+  background: var(--gf-panel);
 }
 .mapa-visitas__paso {
-  padding: 6px 12px;
-  border: 1.5px solid var(--gf-rule-strong);
-  border-radius: var(--gf-radius);
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
   background: var(--gf-panel-raised);
   color: var(--gf-ink);
+  font-size: 11px;
   cursor: pointer;
 }
 .mapa-visitas__paso:disabled {
@@ -377,15 +429,17 @@
 .mapa-visitas__actual,
 .mapa-visitas__cambios {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--gf-ink-soft);
+}
+.mapa-visitas__actual {
+  padding: 7px 8px;
+  font-variant-numeric: tabular-nums;
 }
 .mapa-visitas__actual strong {
   color: var(--gf-ink);
 }
 .mapa-visitas__marca {
-  display: inline-block;
-  margin-left: 10px;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--gf-info);
@@ -668,6 +722,36 @@
   font-size: 14px;
   letter-spacing: 0;
   text-transform: none;
+}
+
+.mapa-nuevo-plano__imagen {
+  display: grid;
+  gap: 8px;
+}
+
+.mapa-nuevo-plano__ayuda {
+  margin: 0;
+  color: var(--gf-ink-soft);
+  font-size: 13px;
+}
+
+.mapa-nuevo-plano__miniatura {
+  display: block;
+  width: 108px;
+  height: 72px;
+  object-fit: contain;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel);
+}
+
+.mapa-nuevo-plano__contorno summary {
+  width: fit-content;
+  margin-bottom: 8px;
+  color: var(--gf-ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .mapa-base__acciones {

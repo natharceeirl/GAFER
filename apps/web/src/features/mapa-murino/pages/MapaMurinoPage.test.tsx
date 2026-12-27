@@ -129,6 +129,9 @@ describe('MapaMurinoPage', () => {
     expect(await screen.findByRole('button', { name: /Planta baja/ })).toBeInTheDocument();
     expect(await screen.findByText('Visita 2 de 2')).toBeInTheDocument();
     const resumen = await screen.findByRole('region', { name: 'Resumen de Planta baja' });
+    const visitas = within(screen.getByRole('region', { name: 'Visitas del plano' }));
+    expect(visitas.getByText('Última visita')).toBeInTheDocument();
+    expect(visitas.getByText('1 reubicada · 1 nueva')).toBeInTheDocument();
     expect(within(resumen).getByText('Estaciones').nextSibling).toHaveTextContent('2');
     const detalle = screen.getByRole('button', { name: 'Ver detalle y estaciones (2)' });
     expect(detalle).toHaveAttribute('aria-expanded', 'false');
@@ -152,18 +155,37 @@ describe('MapaMurinoPage', () => {
     expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
-  it('al ir a la visita anterior muestra el mapa como se vio ese día', async () => {
+  it('con una sola visita muestra la fecha y la instalación sin controles de navegación', async () => {
+    simular({ visitas: { [PLANO_ID]: [visitaApi()] }, mapas: { [VISITA_1]: mapaVisitaApi() } });
+    montar();
+    const control = await screen.findByRole('region', { name: 'Visitas del plano' });
+    expect(control).toHaveTextContent(/Visita 1 de 1 · 01.*2026/);
+    expect(within(control).getByText('Instalación')).toBeInTheDocument();
+    expect(within(control).queryByRole('slider')).toBeNull();
+    expect(within(control).queryByRole('button')).toBeNull();
+  });
+
+  it('permite recorrer varias visitas con las flechas y muestra el mapa de cada día', async () => {
     simular(dosVisitas);
     montar();
 
-    await screen.findByText('Visita 2 de 2');
-    fireEvent.click(screen.getByRole('button', { name: 'Visita anterior' }));
+    const control = await screen.findByRole('region', { name: 'Visitas del plano' });
+    const anterior = within(control).getByRole('button', { name: 'Visita anterior' });
+    const siguiente = within(control).getByRole('button', { name: 'Visita siguiente' });
+    expect(within(control).queryByRole('slider')).toBeNull();
+    expect(control).toHaveTextContent(/Visita 2 de 2 · 15.*2026/);
+    expect(siguiente).toBeDisabled();
+    fireEvent.click(anterior);
 
-    expect(await screen.findByText('Visita 1 de 2')).toBeInTheDocument();
-    expect(await screen.findByText(/Instalación: sin evaluación de consumo/)).toBeInTheDocument();
+    expect(control).toHaveTextContent(/Visita 1 de 2 · 01.*2026/);
+    expect(within(control).getByText('Instalación')).toBeInTheDocument();
+    expect(within(control).queryByText(/reubicada|nueva/)).toBeNull();
+    expect(anterior).toBeDisabled();
     expect(llamadasApi(fetchMock, 'GET', `/planos/${PLANO_ID}/visitas/${VISITA_1}`)).toHaveLength(1);
     const resumen = await screen.findByRole('region', { name: 'Resumen de Planta baja' });
     expect(within(resumen).getByText('Estaciones').nextSibling).toHaveTextContent('1');
+    fireEvent.click(siguiente);
+    expect(control).toHaveTextContent('Visita 2 de 2');
   });
 
   it('el reporte de roedores se genera con la visita que se está viendo en el mapa', async () => {
@@ -224,9 +246,12 @@ describe('MapaMurinoPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle y estaciones (1)' }));
     const grilla = screen.getByRole('region', { name: 'Estaciones de Planta baja' });
-    fireEvent.click(within(grilla).getByRole('button'));
+    const tarjeta = within(grilla).getByRole('button');
+    tarjeta.focus();
+    fireEvent.click(tarjeta);
 
-    const panel = await screen.findByRole('dialog', { name: 'Estación número 1' });
+    const panel = await screen.findByRole('complementary', { name: 'Estación número 1' });
+    expect(panel).toHaveFocus();
     const filas = within(panel).getAllByRole('listitem');
     expect(filas).toHaveLength(3);
     expect(within(panel).queryByText(/Cebo antiguo/)).toBeNull();
@@ -238,6 +263,9 @@ describe('MapaMurinoPage', () => {
     expect(filas[1]).toHaveTextContent('consumo 50%');
     expect(filas[1]).toHaveTextContent('Observaciones: sin observaciones');
     expect(filas[2]).toHaveTextContent('Estado físico: buenas condiciones');
+    fireEvent.keyDown(panel, { key: 'Escape' });
+    expect(panel).not.toBeInTheDocument();
+    expect(tarjeta).toHaveFocus();
   });
 
   const resumenGafer = {
@@ -282,18 +310,31 @@ describe('MapaMurinoPage', () => {
     simular();
     montar();
     expect(await screen.findByText(/Este plano todavía no tiene estaciones\. Se crean cuando un técnico registra la primera visita/)).toBeInTheDocument();
+    const lienzo = document.querySelector('.mapa-lienzo')!;
+    const canvas = lienzo.querySelector('canvas');
+    expect(lienzo).not.toHaveClass('mapa-lienzo--con-inspector');
     const control = screen.getByRole('button', { name: 'Leyenda' });
     expect(control).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('complementary', { name: 'Leyenda del mapa' })).toBeNull();
     fireEvent.click(control);
     expect(control).toHaveAttribute('aria-expanded', 'true');
     const leyenda = screen.getByRole('complementary', { name: 'Leyenda del mapa' });
+    expect(lienzo).toHaveClass('mapa-lienzo--con-inspector');
+    expect(leyenda.parentElement).toBe(lienzo);
+    expect(lienzo.querySelector('canvas')).toBe(canvas);
+    expect(control).toHaveAttribute('aria-controls', leyenda.id);
     expect(within(leyenda).getByText('Cebo raticida')).toBeInTheDocument();
     expect(within(leyenda).getByText('Sin actividad')).toBeInTheDocument();
     expect(within(leyenda).getByText('Reubicada')).toBeInTheDocument();
     fireEvent.click(control);
     expect(control).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('complementary', { name: 'Leyenda del mapa' })).toBeNull();
+    expect(lienzo).not.toHaveClass('mapa-lienzo--con-inspector');
+    fireEvent.click(control);
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar leyenda' }));
+    expect(control).toHaveFocus();
+    expect(control).toHaveAttribute('aria-expanded', 'false');
+    expect(lienzo).not.toHaveClass('mapa-lienzo--con-inspector');
   });
 
   it('con visitas, la leyenda muestra tipos, estados, niveles de aura y las marcas', async () => {
@@ -346,12 +387,16 @@ describe('MapaMurinoPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Nuevo plano' }));
 
-    expect(screen.getByText(/El contorno solo se puede dibujar al crear el plano/)).toBeInTheDocument();
-    expect(screen.queryByText(/dibujarlo después/)).toBeNull();
+    const contorno = screen.getByText('O dibujar contorno manual (sin imagen)');
+    const ayuda = screen.getByText(/El contorno solo se puede dibujar al crear el plano/);
+    expect(contorno.closest('details')).not.toHaveAttribute('open');
+    expect(ayuda).not.toBeVisible();
+    fireEvent.click(contorno);
+    expect(ayuda).toBeVisible();
     expect(screen.queryByRole('button', { name: /Generar reporte de roedores/ })).not.toBeInTheDocument();
   });
 
-  it('crea un plano y lo deja seleccionado', async () => {
+  it('crea un plano sin imagen y lo deja seleccionado', async () => {
     simular({ planos: [] });
     montar('SUPERVISOR');
 
@@ -363,7 +408,82 @@ describe('MapaMurinoPage', () => {
     expect(screen.getByRole('button', { name: 'Generar reporte de roedores' })).toBeInTheDocument();
     const [, init] = llamadasApi(fetchMock, 'POST', `/proyectos/${PROYECTO_ID}/planos`)[0];
     expect(JSON.parse(String(init.body))).toEqual({ nombre: 'Almacén', puntos: [], cerrado: false });
+    expect(llamadasApi(fetchMock, 'POST', '/imagen/subida')).toHaveLength(0);
     expect(await screen.findByText(/Este plano todavía no tiene estaciones/)).toBeInTheDocument();
+  });
+
+  it.each([
+    { nombre: 'fondo.png', tipo: 'image/png' },
+    { nombre: 'fondo.jpg', tipo: 'image/jpeg' },
+  ])('crea y selecciona un plano con $tipo desde + Plano', async ({ nombre, tipo }) => {
+    const estado = simular();
+    const revocar = vi.fn();
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = () => 'blob:plano';
+      static revokeObjectURL = revocar;
+    });
+    montar();
+
+    fireEvent.click(await screen.findByRole('button', { name: '+ Plano' }));
+    fireEvent.change(screen.getByLabelText('Nombre del plano'), { target: { value: 'Almacén' } });
+    const archivo = new File(['imagen'], nombre, { type: tipo });
+    fireEvent.change(screen.getByLabelText('Imagen del plano'), { target: { files: [archivo] } });
+    expect(screen.getByRole('img', { name: 'Vista previa de la imagen del plano' })).toHaveAttribute('src', 'blob:plano');
+    fireEvent.click(screen.getByRole('button', { name: 'Crear plano' }));
+
+    const imagen = await screen.findByRole('img', { name: 'Imagen de fondo de Almacén' });
+    const nuevo = estado.planos.find((plano) => plano.nombre === 'Almacén')!;
+    expect(screen.getByRole('button', { name: 'Almacén' })).toHaveAttribute('aria-current', 'true');
+    expect(imagen).toHaveAttribute('src', nuevo.imagen!.url);
+    const [, solicitud] = llamadasApi(fetchMock, 'POST', `/planos/${nuevo.id}/imagen/subida`)[0];
+    expect(JSON.parse(String(solicitud.body))).toEqual({ contentType: tipo, tamanoBytes: archivo.size });
+    expect(fetchMock.mock.calls.find(([, init]) => init?.body === archivo)?.[1].method).toBe('PUT');
+    expect(revocar).toHaveBeenCalledWith('blob:plano');
+  });
+
+  it('rechaza otros formatos y permite quitar la imagen para crear el plano', async () => {
+    simular();
+    montar();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Plano' }));
+    fireEvent.change(screen.getByLabelText('Nombre del plano'), { target: { value: 'Almacén' } });
+    const campo = screen.getByLabelText('Imagen del plano');
+    fireEvent.change(campo, { target: { files: [new File(['imagen'], 'fondo.gif', { type: 'image/gif' })] } });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('La imagen del plano debe ser PNG o JPEG.');
+    expect(campo).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: 'Crear plano' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar imagen' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Crear plano' }));
+    expect(await screen.findByRole('button', { name: 'Almacén' })).toHaveAttribute('aria-current', 'true');
+    expect(llamadasApi(fetchMock, 'POST', '/imagen/subida')).toHaveLength(0);
+  });
+
+  it('permite reintentar la imagen del plano ya creado sin duplicarlo', async () => {
+    const inicial = { subirArchivo: json(403, { message: 'URL vencida' }) };
+    const estado = simular(inicial);
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = () => 'blob:plano';
+      static revokeObjectURL = () => {};
+    });
+    montar();
+
+    fireEvent.click(await screen.findByRole('button', { name: '+ Plano' }));
+    fireEvent.change(screen.getByLabelText('Nombre del plano'), { target: { value: 'Almacén' } });
+    const campo = screen.getByLabelText('Imagen del plano');
+    fireEvent.change(campo, { target: { files: [new File(['imagen'], 'fondo.png', { type: 'image/png' })] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear plano' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('El plano «Almacén» se creó, pero no se pudo subir la imagen.');
+    expect(screen.getByLabelText('Nombre del plano')).toBeDisabled();
+    expect(screen.getByRole('img', { name: 'Vista previa de la imagen del plano' })).toBeInTheDocument();
+    const nuevo = estado.planos.find((plano) => plano.nombre === 'Almacén')!;
+    inicial.subirArchivo = new Response(null, { status: 200 });
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar subida' }));
+
+    expect(await screen.findByRole('img', { name: 'Imagen de fondo de Almacén' })).toBeInTheDocument();
+    expect(llamadasApi(fetchMock, 'POST', `/proyectos/${PROYECTO_ID}/planos`)).toHaveLength(1);
+    expect(llamadasApi(fetchMock, 'POST', `/planos/${nuevo.id}/imagen/subida`)).toHaveLength(2);
   });
 
   it('muestra el mensaje del servidor si el plano no se puede crear (409)', async () => {
@@ -502,17 +622,41 @@ describe('MapaMurinoPage', () => {
       expect(area.querySelector('[data-capa="aura"]')).toHaveAttribute('data-aura', 'ROJO');
     });
 
-    it('una estación elegida en el mapa abre y cierra su historial sin desmontar la imagen', async () => {
-      simular(conImagen);
+    it('al elegir estaciones del mapa, el inspector cambia al instante y la imagen sigue montada', async () => {
+      const fondo = imagenApi({
+        ubicaciones: [
+          { estacionId: E1, posicion: { x: 0.25, y: 0.5 } },
+          { estacionId: E2, posicion: { x: 0.5, y: 0.5 } },
+          { estacionId: E3, posicion: { x: 0.75, y: 0.5 } },
+        ],
+      });
+      simular({
+        planos: [planoApi({ imagen: fondo })],
+        visitas: { [PLANO_ID]: [visitaApi({ estaciones: 3 })] },
+        mapas: {
+          [VISITA_1]: mapaVisitaApi({
+            imagen: fondo,
+            estaciones: [estacionApi(), estacionApi({ id: E2, numero: 2 }), estacionApi({ id: E3, numero: 3 })],
+          }),
+        },
+      });
       montar('TECNICO_OPERADOR');
       const area = await screen.findByTestId('plano-imagen-area');
-      fireEvent.click(within(area).getByRole('button', { name: /^Estación 1 ·/ }));
-
-      const panel = screen.getByRole('dialog', { name: 'Estación número 1' });
-      expect(area).toBeInTheDocument();
-      expect(area).not.toContainElement(panel);
-      fireEvent.click(within(panel).getByRole('button', { name: 'Cerrar' }));
-      expect(screen.queryByRole('dialog')).toBeNull();
+      const lienzo = area.closest('.mapa-lienzo')!;
+      const leyenda = screen.getByRole('button', { name: 'Leyenda' });
+      fireEvent.click(leyenda);
+      for (const numero of [1, 2, 3]) {
+        fireEvent.click(within(area).getByRole('button', { name: new RegExp(`^Estación ${numero} ·`) }));
+        const panel = screen.getByRole('complementary', { name: `Estación número ${numero}` });
+        expect(screen.getAllByRole('complementary')).toEqual([panel]);
+        expect(panel.parentElement).toBe(lienzo);
+        expect(lienzo).toHaveClass('mapa-lienzo--con-inspector');
+      }
+      expect(leyenda).toHaveAttribute('aria-expanded', 'false');
+      expect(document.querySelector('dialog')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+      expect(screen.queryByRole('complementary')).toBeNull();
+      expect(lienzo).not.toHaveClass('mapa-lienzo--con-inspector');
       expect(screen.getByTestId('plano-imagen-area')).toBe(area);
     });
 
@@ -629,7 +773,7 @@ describe('MapaMurinoPage', () => {
       expect(JSON.parse(String(arrastre.body))).toEqual({ posicion: { x: 0.75, y: 0.75 } });
 
       fireEvent.click(screen.getByRole('button', { name: 'Ubicar la estación N.° 2' }));
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('complementary', { name: /Estación número/ })).toBeNull();
       fireEvent.click(area, { clientX: 40, clientY: 20 });
       await waitFor(() => expect(llamadasApi(fetchMock, 'PUT', `/estaciones/${E2}/ubicacion`)).toHaveLength(1));
       const [, clic] = llamadasApi(fetchMock, 'PUT', `/estaciones/${E2}/ubicacion`)[0];

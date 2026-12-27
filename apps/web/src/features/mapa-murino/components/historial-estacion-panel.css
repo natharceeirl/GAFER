@@ -1,45 +1,7 @@
-.historial-dialogo {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  width: 100%;
-  height: 100dvh;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  overflow: hidden;
-  overscroll-behavior: contain;
-  background: rgb(0 0 0 / 40%);
-  color: var(--gf-ink);
-}
-
-.historial-dialogo::backdrop {
-  background: transparent;
-}
-
 .historial-panel {
-  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  width: min(440px, 100vw);
-  height: 100dvh;
-  margin-inline-start: auto;
-  padding: clamp(16px, 4vw, 24px);
-  overflow: auto;
-  overflow-wrap: anywhere;
-  overscroll-behavior: contain;
-  background: var(--gf-panel-raised);
-  box-shadow: -8px 0 28px rgb(0 0 0 / 18%);
-}
-
-.historial-panel__cabecera {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
 }
 
 .historial-panel__numero {
@@ -78,24 +40,6 @@
 }
 .historial-panel__icono--rojo {
   color: var(--gf-rojo);
-}
-
-.historial-panel__cerrar {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
-  border: 1.5px solid var(--gf-rule-strong);
-  border-radius: var(--gf-radius);
-  background: transparent;
-  color: var(--gf-ink-soft);
-  font-size: 13px;
-  cursor: pointer;
-}
-.historial-panel__cerrar:hover {
-  border-color: var(--gf-ink);
-  color: var(--gf-ink);
 }
 
 .historial-panel__lista h3 {

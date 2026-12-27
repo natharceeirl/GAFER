@@ -613,47 +613,51 @@ export function ClienteExpedientePage({
         hidden={pestana !== 'historial'}
         tabIndex={0}
       >
-        <HistorialServicios clienteId={cliente.id} proyectos={proyectos.map((p) => ({ id: p.id, nombre: p.nombre }))} />
+        {pestana === 'historial' ? (
+          <>
+            <HistorialServicios clienteId={cliente.id} proyectos={proyectos.map((p) => ({ id: p.id, nombre: p.nombre }))} abiertoInicial />
 
-        <FoldPanel label={`Carpeta de PDF (${carpeta.datos.length})`}>
-          <SegunConsulta consulta={carpeta} mensaje="Cargando la carpeta de PDF…">
-            {() =>
-              carpetas.length === 0 ? (
-                <p className="expediente-vacio">Todavía no hay documentos aprobados para este cliente.</p>
-              ) : (
-                <>
-                  {errorDescarga ? (
-                    <p className="expediente-alerta expediente-alerta--vencido" role="alert">
-                      {errorDescarga}
-                    </p>
-                  ) : null}
-                  {carpetas.map(({ ruta, pdfs }) => (
-                    <div key={ruta} className="expediente-carpeta">
-                      <h3 className="expediente-carpeta__ruta">{ruta}</h3>
-                      <ul className="expediente-pdfs">
-                        {pdfs.map((f) => (
-                          <li key={f.id} className="expediente-pdf">
-                            <span className="expediente-pdf__nombre">{f.nombre}</span>
-                            <span className="expediente-pdf__ruta">{fechaCorta(f.fecha)}</span>
-                            <button
-                              type="button"
-                              className="expediente-proyecto__agregar"
-                              aria-label={`Descargar ${f.nombre}`}
-                              disabled={descargandoPdf === f.id}
-                              onClick={() => onDescargarPdf(f.id, f.nombre)}
-                            >
-                              {descargandoPdf === f.id ? 'Descargando…' : 'Descargar'}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </>
-              )
-            }
-          </SegunConsulta>
-        </FoldPanel>
+            <FoldPanel label={`Carpeta de PDF (${carpeta.datos.length})`} defaultOpen>
+              <SegunConsulta consulta={carpeta} mensaje="Cargando la carpeta de PDF…">
+                {() =>
+                  carpetas.length === 0 ? (
+                    <p className="expediente-vacio">Todavía no hay documentos aprobados para este cliente.</p>
+                  ) : (
+                    <>
+                      {errorDescarga ? (
+                        <p className="expediente-alerta expediente-alerta--vencido" role="alert">
+                          {errorDescarga}
+                        </p>
+                      ) : null}
+                      {carpetas.map(({ ruta, pdfs }) => (
+                        <div key={ruta} className="expediente-carpeta">
+                          <h3 className="expediente-carpeta__ruta">{ruta}</h3>
+                          <ul className="expediente-pdfs">
+                            {pdfs.map((f) => (
+                              <li key={f.id} className="expediente-pdf">
+                                <span className="expediente-pdf__nombre">{f.nombre}</span>
+                                <span className="expediente-pdf__ruta">{fechaCorta(f.fecha)}</span>
+                                <button
+                                  type="button"
+                                  className="expediente-proyecto__agregar"
+                                  aria-label={`Descargar ${f.nombre}`}
+                                  disabled={descargandoPdf === f.id}
+                                  onClick={() => onDescargarPdf(f.id, f.nombre)}
+                                >
+                                  {descargandoPdf === f.id ? 'Descargando…' : 'Descargar'}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </>
+                  )
+                }
+              </SegunConsulta>
+            </FoldPanel>
+          </>
+        ) : null}
       </div>
 
       <div
