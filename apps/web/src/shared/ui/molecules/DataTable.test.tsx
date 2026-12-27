@@ -18,6 +18,11 @@ const columnas: ColumnaTabla<Fila>[] = [
   { id: 'visitas', etiqueta: 'Visitas', render: (fila) => fila.visitas ?? '—', valorOrden: (fila) => fila.visitas },
 ];
 const clave = (fila: Fila) => fila.nombre;
+const filasPaginadas: Fila[] = Array.from({ length: 32 }, (_, indice) => ({
+  nombre: `Grupo ${indice < 20 ? 'A' : 'B'} ${indice + 1}`,
+  visitas: indice + 1,
+}));
+const tablaPaginada = { filas: filasPaginadas, columnas, clave, ariaLabel: 'Clientes' };
 
 function nombresVisibles() {
   const tabla = screen.getByRole('table', { name: 'Clientes' });
@@ -68,5 +73,83 @@ describe('DataTable', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }));
     expect(campo).toHaveFocus();
     expect(nombresVisibles()).toHaveLength(4);
+  });
+
+  it('avanza y retrocede por las páginas y deshabilita los botones en los límites', () => {
+    render(<DataTable {...tablaPaginada} />);
+    const anterior = screen.getByRole('button', { name: 'Anterior' });
+    const siguiente = screen.getByRole('button', { name: 'Siguiente' });
+
+    expect(screen.getByText('Mostrando 1–15 de 32')).toBeVisible();
+    expect(screen.getByText('Página 1 de 3')).toBeVisible();
+    expect(nombresVisibles()).toEqual(filasPaginadas.slice(0, 15).map(clave));
+    expect(anterior).toBeDisabled();
+
+    fireEvent.click(siguiente);
+    expect(screen.getByText('Mostrando 16–30 de 32')).toBeVisible();
+    expect(screen.getByText('Página 2 de 3')).toBeVisible();
+    expect(nombresVisibles()).toEqual(filasPaginadas.slice(15, 30).map(clave));
+
+    fireEvent.click(siguiente);
+    expect(screen.getByText('Mostrando 31–32 de 32')).toBeVisible();
+    expect(nombresVisibles()).toEqual(filasPaginadas.slice(30).map(clave));
+    expect(siguiente).toBeDisabled();
+
+    fireEvent.click(anterior);
+    expect(screen.getByText('Página 2 de 3')).toBeVisible();
+  });
+
+  it('vuelve a la primera página al cambiar las filas por página', () => {
+    render(<DataTable {...tablaPaginada} paginacion={{ tamanoInicial: 8, opciones: [8, 12] }} />);
+    const selector = screen.getByRole('combobox', { name: 'Filas por página' });
+    expect(selector).toHaveValue('8');
+    expect(nombresVisibles()).toHaveLength(8);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    fireEvent.change(selector, { target: { value: '12' } });
+
+    expect(selector).toHaveValue('12');
+    expect(screen.getByText('Mostrando 1–12 de 32')).toBeVisible();
+    expect(screen.getByText('Página 1 de 3')).toBeVisible();
+    expect(nombresVisibles()).toEqual(filasPaginadas.slice(0, 12).map(clave));
+  });
+
+  it('vuelve a la primera página al buscar o limpiar la búsqueda', () => {
+    render(<DataTable {...tablaPaginada} busqueda={{ textoBusqueda: clave }} />);
+    const siguiente = screen.getByRole('button', { name: 'Siguiente' });
+    fireEvent.click(siguiente);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la tabla' }), { target: { value: 'Grupo A' } });
+
+    expect(screen.getByText('Mostrando 1–15 de 20')).toBeVisible();
+    expect(screen.getByText('Página 1 de 2')).toBeVisible();
+    expect(nombresVisibles()).toEqual(filasPaginadas.slice(0, 15).map(clave));
+
+    fireEvent.click(siguiente);
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }));
+    expect(screen.getByText('Mostrando 1–15 de 32')).toBeVisible();
+  });
+
+  it('vuelve a la primera página al ordenar o recibir menos filas', () => {
+    const { rerender } = render(<DataTable {...tablaPaginada} />);
+    const siguiente = screen.getByRole('button', { name: 'Siguiente' });
+    fireEvent.click(siguiente);
+    fireEvent.click(screen.getByRole('button', { name: 'Visitas' }));
+    expect(screen.getByText('Mostrando 1–15 de 32')).toBeVisible();
+
+    fireEvent.click(siguiente);
+    rerender(<DataTable {...tablaPaginada} filas={filasPaginadas.slice(0, 31)} />);
+    expect(screen.getByText('Mostrando 1–15 de 31')).toBeVisible();
+  });
+
+  it('muestra todas las filas si hay diez o menos o si la paginación está desactivada', () => {
+    const { rerender } = render(
+      <DataTable {...tablaPaginada} filas={filasPaginadas.slice(0, 10)} paginacion={{ tamanoInicial: 5 }} />,
+    );
+    expect(screen.queryByRole('navigation', { name: 'Paginación de Clientes' })).not.toBeInTheDocument();
+    expect(nombresVisibles()).toHaveLength(10);
+
+    rerender(<DataTable {...tablaPaginada} paginacion={false} />);
+    expect(screen.queryByRole('navigation', { name: 'Paginación de Clientes' })).not.toBeInTheDocument();
+    expect(nombresVisibles()).toHaveLength(32);
   });
 });

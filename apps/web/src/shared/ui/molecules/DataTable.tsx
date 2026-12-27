@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { Button } from '../atoms/Button';
 import { normalizarBusqueda } from './normalizar-busqueda';
 import './data-table.css';
 
@@ -26,9 +27,16 @@ interface DataTableProps<T> {
   accionesToolbar?: ReactNode;
   mensajeVacio?: string;
   ariaLabel?: string;
+  paginacion?: false | { tamanoInicial?: number; opciones?: number[] };
 }
 
 const comparadorTexto = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+const TAMANO_PREDETERMINADO = 15;
+const OPCIONES_PREDETERMINADAS = [10, 15, 25, 50];
+
+function esTamanoValido(tamano: number) {
+  return Number.isInteger(tamano) && tamano > 0;
+}
 
 export function DataTable<T>({
   filas,
@@ -39,9 +47,13 @@ export function DataTable<T>({
   accionesToolbar,
   mensajeVacio = 'No hay resultados.',
   ariaLabel,
+  paginacion,
 }: DataTableProps<T>) {
+  const { tamanoInicial = TAMANO_PREDETERMINADO, opciones = OPCIONES_PREDETERMINADAS } = paginacion || {};
   const [consulta, setConsulta] = useState('');
   const [orden, setOrden] = useState(ordenInicial);
+  const [pagina, setPagina] = useState(1);
+  const [tamano, setTamano] = useState(() => esTamanoValido(tamanoInicial) ? tamanoInicial : TAMANO_PREDETERMINADO);
   const campoBusqueda = useRef<HTMLInputElement>(null);
   const consultaNormalizada = normalizarBusqueda(consulta);
   const filasFiltradas = busqueda && consultaNormalizada
@@ -60,11 +72,31 @@ export function DataTable<T>({
         .map(({ fila }) => fila)
     : filasFiltradas;
 
+  const totalFilas = filasVisibles.length;
+  const [totalAnterior, setTotalAnterior] = useState(totalFilas);
+  if (totalFilas !== totalAnterior) {
+    setTotalAnterior(totalFilas);
+    if (totalFilas < totalAnterior) setPagina(1);
+  }
+
+  const mostrarPaginacion = paginacion !== false && totalFilas > 10;
+  const paginas = Math.ceil(totalFilas / tamano);
+  const inicio = (pagina - 1) * tamano;
+  const fin = Math.min(inicio + tamano, totalFilas);
+  const filasPagina = mostrarPaginacion ? filasVisibles.slice(inicio, fin) : filasVisibles;
+  const tamanosDisponibles = [...new Set([...opciones.filter(esTamanoValido), tamano])];
+
+  function cambiarConsulta(valor: string) {
+    setConsulta(valor);
+    setPagina(1);
+  }
+
   function ordenarPor(columnaId: string) {
     setOrden((anterior) => ({
       columnaId,
       direccion: anterior?.columnaId === columnaId && anterior.direccion === 'asc' ? 'desc' : 'asc',
     }));
+    setPagina(1);
   }
 
   return (
@@ -80,14 +112,14 @@ export function DataTable<T>({
                 aria-label="Buscar en la tabla"
                 placeholder={busqueda.placeholder ?? 'Buscar…'}
                 value={consulta}
-                onChange={(evento) => setConsulta(evento.target.value)}
+                onChange={(evento) => cambiarConsulta(evento.target.value)}
               />
               {consulta ? (
                 <button
                   type="button"
                   aria-label="Limpiar búsqueda"
                   onClick={() => {
-                    setConsulta('');
+                    cambiarConsulta('');
                     campoBusqueda.current?.focus();
                   }}
                 >
@@ -127,7 +159,7 @@ export function DataTable<T>({
             </tr>
           </thead>
           <tbody>
-            {filasVisibles.map((fila) => (
+            {filasPagina.map((fila) => (
               <tr key={clave(fila)}>
                 {columnas.map((columna) => (
                   <td key={columna.id} data-alineacion={columna.alineacion}>
@@ -146,6 +178,37 @@ export function DataTable<T>({
           </tbody>
         </table>
       </div>
+      {mostrarPaginacion ? (
+        <nav className="dt__paginacion" aria-label={ariaLabel ? `Paginación de ${ariaLabel}` : 'Paginación de la tabla'}>
+          <span role="status">Mostrando {inicio + 1}–{fin} de {totalFilas}</span>
+          <div className="dt__paginacion-controles">
+            <label className="dt__paginacion-tamano">
+              Filas por página
+              <select
+                aria-label="Filas por página"
+                value={tamano}
+                onChange={(evento) => {
+                  setTamano(Number(evento.target.value));
+                  setPagina(1);
+                }}
+              >
+                {tamanosDisponibles.map((opcion) => <option key={opcion} value={opcion}>{opcion}</option>)}
+              </select>
+            </label>
+            <div className="dt__paginacion-navegacion">
+              <span>Página {pagina} de {paginas}</span>
+              <Button variant="secondary" type="button" disabled={pagina === 1} onClick={() => setPagina(pagina - 1)}>
+                <ChevronLeft size={16} aria-hidden="true" />
+                Anterior
+              </Button>
+              <Button variant="secondary" type="button" disabled={pagina === paginas} onClick={() => setPagina(pagina + 1)}>
+                Siguiente
+                <ChevronRight size={16} aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        </nav>
+      ) : null}
     </div>
   );
 }

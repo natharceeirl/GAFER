@@ -29,7 +29,9 @@ function montar() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <DashboardPage rol="ADMINISTRADOR" onAbrirDocumento={acciones.documento} onAbrirCliente={acciones.cliente} onAbrirMapa={acciones.mapa} />
+      <main className="app-shell__stage">
+        <DashboardPage rol="ADMINISTRADOR" onAbrirDocumento={acciones.documento} onAbrirCliente={acciones.cliente} onAbrirMapa={acciones.mapa} />
+      </main>
     </QueryClientProvider>,
   );
 }
@@ -134,7 +136,12 @@ describe('DashboardPage: servicios de hoy desde el API', () => {
     montar();
     expect(consultasA(fetchMock, '/estadisticas/drt')).toHaveLength(0);
 
+    const barra = screen.getByRole('tablist', { name: 'Secciones del panel de control' });
+    expect(barra.closest('.ticket-header-wrap')).toContainElement(screen.getByRole('heading', { name: 'Panel de control' }));
+    const scrollTo = vi.fn();
+    screen.getByRole('main').scrollTo = scrollTo;
     fireEvent.click(screen.getByRole('tab', { name: 'DRT' }));
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
     expect(await screen.findByRole('heading', { name: 'Situación actual' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Últimas 5 inspecciones' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Resumen mensual' })).toBeInTheDocument();
@@ -150,6 +157,8 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     fetchMock.mockReset();
     Object.values(acciones).forEach((a) => a.mockReset());
     vi.stubGlobal('fetch', fetchMock);
+    HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
+    HTMLDialogElement.prototype.close ??= function () { this.open = false; };
     sessionStorage.clear();
     useSesion.setState({ token: 'jwt', usuario: null });
   });
@@ -169,11 +178,16 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     expect(screen.getByRole('heading', { name: /Alertas activas/ })).toHaveTextContent('(4)');
     expect(screen.getByRole('tab', { name: /Hoy/ })).toHaveTextContent('4');
 
-    fireEvent.click(screen.getByRole('button', { name: /Estaciones en aura roja/ }));
-    expect(screen.getByRole('button', { name: /la estación 7 del plano Patio/ })).toHaveTextContent('28 nov 2026');
-    expect(screen.getByRole('button', { name: /la estación 7 del plano Patio/ })).not.toHaveTextContent('2026-11-28');
-    fireEvent.click(screen.getByRole('button', { name: /la estación 7 del plano Patio/ }));
+    const tarjeta = screen.getByRole('button', { name: /Estaciones en aura roja/ });
+    fireEvent.click(tarjeta);
+    const dialogo = screen.getByRole('dialog', { name: 'Estaciones en aura roja (1)' });
+    const fila = within(dialogo).getByRole('button', { name: /la estación 7 del plano Patio.*Ver mapa/ });
+    expect(fila).toHaveTextContent('28 nov 2026');
+    expect(fila).not.toHaveTextContent('2026-11-28');
+    fireEvent.click(fila);
     expect(acciones.mapa).toHaveBeenCalledWith(CLIENTE_ID, PROYECTO_ID);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(tarjeta).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.click(screen.getByRole('button', { name: /Certificados vencidos o por vencer/ }));
     fireEvent.click(screen.getByRole('button', { name: /vence en 7 días/ }));
@@ -186,6 +200,32 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Clientes sin servicio 90\+ días/ }));
     fireEvent.click(screen.getByRole('button', { name: /SIGMA: sin servicio hace 95 días/ }));
     expect(acciones.cliente).toHaveBeenLastCalledWith(ALERTAS.sinServicio.entidad.clienteId);
+  });
+
+  it('el panel de alertas se cierra con Escape, Cerrar o al pulsar el fondo', async () => {
+    simularApiEstadisticas(fetchMock, { alertas: [ALERTAS.documento] });
+    montar();
+    const tarjeta = await screen.findByRole('button', { name: /Documentos en revisión \+48 h/ });
+
+    fireEvent.click(tarjeta);
+    const dialogo = screen.getByRole('dialog', { name: 'Documentos en revisión +48 h (1)' });
+    expect(tarjeta).toHaveAttribute('aria-expanded', 'true');
+    expect(dialogo).toHaveAttribute('aria-modal', 'true');
+    expect(within(dialogo).getByRole('button', { name: 'Cerrar' })).toHaveFocus();
+    // El navegador emite cancel en el diálogo modal al presionar Escape.
+    fireEvent(dialogo, new Event('cancel', { cancelable: true }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(tarjeta).toHaveFocus();
+
+    fireEvent.click(tarjeta);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(tarjeta).toHaveFocus();
+
+    fireEvent.click(tarjeta);
+    fireEvent.click(screen.getByRole('dialog'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(tarjeta).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('muestra el stock bajo del inventario en su tarjeta y lleva al Inventario (GAF-79)', async () => {

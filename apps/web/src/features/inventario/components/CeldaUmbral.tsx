@@ -14,6 +14,7 @@ export function CeldaUmbral({ stock }: { stock: StockInsumo }) {
   const [error, setError] = useState<string | null>(null);
   const fijar = useFijarUmbral();
   const id = `inv-umbral-${stock.insumoId}`;
+  const dirty = (texto === '' ? null : Number(texto)) !== stock.umbralMinimo;
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
@@ -47,13 +48,16 @@ export function CeldaUmbral({ stock }: { stock: StockInsumo }) {
         onChange={(e) => setTexto(e.target.value)}
         placeholder="Sin umbral"
       />
-      <span>{stock.unidadMedida}</span>
-      <div className="dt-acciones">
-        <Button type="submit" variant="secondary" disabled={fijar.isPending}>
-          <Save size={16} aria-hidden="true" />
-          Guardar
-        </Button>
-      </div>
+      <Button
+        type="submit"
+        variant={dirty ? 'primary' : 'secondary'}
+        className="inv-umbral__guardar"
+        aria-label="Guardar umbral"
+        title="Guardar umbral"
+        disabled={fijar.isPending}
+      >
+        <Save size={15} aria-hidden="true" />
+      </Button>
       {error ? (
         <span className="inv-umbral__error" id={`${id}-error`} role="alert">
           {error}

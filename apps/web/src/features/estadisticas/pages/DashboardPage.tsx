@@ -96,6 +96,12 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
   useEffect(() => {
     const activa = barraPestanas.current?.querySelector<HTMLElement>('[aria-selected="true"]');
     activa?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    const stage = document.querySelector('.app-shell__stage');
+    stage?.scrollTo?.({ top: 0 });
+    // En el teléfono el shell deja el desplazamiento a la página.
+    if (stage && getComputedStyle(stage).overflowY === 'visible') {
+      document.scrollingElement?.scrollTo?.({ top: 0 });
+    }
   }, [pestana]);
 
   const alertas = consultaAlertas.data?.alertas ?? [];
@@ -130,27 +136,28 @@ export function DashboardPage({ rol, onAbrirDocumento, onAbrirCliente, onAbrirMa
             </Button>
           </span>
         }
+        subnav={
+          <div className="dash-pestanas" ref={barraPestanas} role="tablist" aria-label="Secciones del panel de control">
+            {PESTANAS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                role="tab"
+                id={`dash-tab-${p.id}`}
+                aria-selected={pestana === p.id}
+                aria-controls={`dash-panel-${p.id}`}
+                className={pestana === p.id ? 'dash-pestana dash-pestana--activa' : 'dash-pestana'}
+                onClick={() => setPestana(p.id)}
+              >
+                {p.etiqueta}
+                {p.id === 'hoy' && alertas.length > 0 ? <span className="dash-pestana__conteo tabular">{alertas.length}</span> : null}
+              </button>
+            ))}
+          </div>
+        }
       />
 
       <div className="dashboard-page__body">
-        <div className="dash-pestanas" ref={barraPestanas} role="tablist" aria-label="Secciones del panel de control">
-          {PESTANAS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              role="tab"
-              id={`dash-tab-${p.id}`}
-              aria-selected={pestana === p.id}
-              aria-controls={`dash-panel-${p.id}`}
-              className={pestana === p.id ? 'dash-pestana dash-pestana--activa' : 'dash-pestana'}
-              onClick={() => setPestana(p.id)}
-            >
-              {p.etiqueta}
-              {p.id === 'hoy' && alertas.length > 0 ? <span className="dash-pestana__conteo tabular">{alertas.length}</span> : null}
-            </button>
-          ))}
-        </div>
-
         <div role="tabpanel" id={`dash-panel-${pestana}`} aria-labelledby={`dash-tab-${pestana}`} className="dash-panel">
           {pestana === 'hoy' ? (
             <>

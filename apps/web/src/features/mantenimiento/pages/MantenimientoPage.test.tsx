@@ -13,7 +13,9 @@ function montar(rol: Rol, estado: EstadoApi = crearEstadoApi(), seccionInicial?:
   simularApiMantenimiento(fetchMock, estado);
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-      <MantenimientoPage rol={rol} seccionInicial={seccionInicial} nuevoInsumo={nuevoInsumo} />
+      <main className="app-shell__stage">
+        <MantenimientoPage rol={rol} seccionInicial={seccionInicial} nuevoInsumo={nuevoInsumo} />
+      </main>
     </QueryClientProvider>,
   );
 }
@@ -55,8 +57,24 @@ describe('MantenimientoPage', () => {
       montar('ADMINISTRADOR', crearEstadoApi({ insumos: [insumoApi(1)] }));
 
       const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
+      expect(nav.closest('.ticket-header-wrap')).toContainElement(screen.getByRole('heading', { name: 'Mantenimiento' }));
       expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Insumos', 'Equipos', 'Personal', 'Configuración', 'Datos de la empresa', 'Catálogos de texto', 'Etiquetas de códigos', 'Campos del formulario']);
       expect(await screen.findByText('Insumo 1')).toBeInTheDocument();
+    });
+
+    it('vuelve al inicio del área de contenido solo al cambiar de sección', async () => {
+      montar('ADMINISTRADOR');
+      const stage = screen.getByRole('main');
+      const scrollTo = vi.fn();
+      stage.scrollTo = scrollTo;
+
+      irA('Insumos');
+      expect(scrollTo).not.toHaveBeenCalled();
+      irA('Equipos');
+
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
+      expect(await screen.findByRole('button', { name: 'Nuevo equipo' })).toBeInTheDocument();
     });
 
     it('puede abrir directo en equipos (desde la alerta de mantenimiento programado del panel)', async () => {

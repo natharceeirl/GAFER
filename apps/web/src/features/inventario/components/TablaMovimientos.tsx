@@ -31,27 +31,22 @@ export function TablaMovimientos({ insumos }: { insumos: StockInsumo[] }) {
     { id: 'proveedor', etiqueta: 'Proveedor', render: (m) => m.proveedor ?? '—', valorOrden: (m) => m.proveedor },
   ];
 
+  if (movimientos.isPending) return <EstadoCargando mensaje="Cargando movimientos…" />;
+  if (movimientos.isError) {
+    return <EstadoError mensaje={mensajeDeError(movimientos.error)} onReintentar={() => void movimientos.refetch()} />;
+  }
   return (
-    <section className="inv-movimientos" aria-labelledby="inv-movimientos-titulo">
-      <h2 id="inv-movimientos-titulo">Movimientos recientes</h2>
-      {movimientos.isPending ? (
-        <EstadoCargando mensaje="Cargando movimientos…" />
-      ) : movimientos.isError ? (
-        <EstadoError mensaje={mensajeDeError(movimientos.error)} onReintentar={() => void movimientos.refetch()} />
-      ) : (
-        <DataTable
-          ariaLabel="Movimientos recientes"
-          filas={movimientos.data}
-          clave={(m) => m.id}
-          columnas={columnas}
-          ordenInicial={{ columnaId: 'registro', direccion: 'desc' }}
-          busqueda={{
-            placeholder: 'Buscar movimientos…',
-            textoBusqueda: (m) => [registradoEn(m), m.fecha, producto(m), tipo(m), cantidad(m), m.lote, m.proveedor].join(' '),
-          }}
-          mensajeVacio={movimientos.data.length ? 'Ningún movimiento coincide con la búsqueda.' : 'No hay movimientos registrados.'}
-        />
-      )}
-    </section>
+    <DataTable
+      ariaLabel="Movimientos recientes"
+      filas={movimientos.data}
+      clave={(m) => m.id}
+      columnas={columnas}
+      ordenInicial={{ columnaId: 'registro', direccion: 'desc' }}
+      busqueda={{
+        placeholder: 'Buscar movimientos…',
+        textoBusqueda: (m) => [registradoEn(m), m.fecha, producto(m), tipo(m), cantidad(m), m.lote, m.proveedor].join(' '),
+      }}
+      mensajeVacio={movimientos.data.length ? 'Ningún movimiento coincide con la búsqueda.' : 'No hay movimientos registrados.'}
+    />
   );
 }

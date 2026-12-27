@@ -1,15 +1,28 @@
-.ticket-header {
+.ticket-header-wrap {
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: 20;
+  background: var(--gf-panel-raised);
+}
+
+.alta-rapida .ticket-header-wrap {
+  position: static;
+}
+
+.ticket-header {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
   padding: 14px 20px 16px;
-  background: var(--gf-panel-raised);
   border-bottom: 2px solid var(--gf-ink);
   box-shadow: 0 3px 0 var(--gf-marca);
+}
+
+.ticket-header__subnav {
+  border-bottom: 1px solid var(--gf-rule);
+  background: var(--gf-bg);
+  padding: 0 20px;
 }
 
 .ticket-header__code {

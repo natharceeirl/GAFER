@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { EstadoDocumento } from '@gafer/contracts';
 import {
   Building2, Calendar, FileText, LayoutDashboard, LogOut, MapPin, Package, PanelLeftClose, PanelLeftOpen, ShieldCheck,
@@ -86,6 +86,15 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
   const barra = useBarraLateral(sesion.usuario);
   const etiquetaPlegar = barra.oculta ? 'Mostrar menú' : 'Ocultar menú';
   const IconoPlegar = barra.oculta ? PanelLeftOpen : PanelLeftClose;
+  const stageRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    stageRef.current?.scrollTo?.({ top: 0 });
+    // En pantallas angostas el documento se encarga del desplazamiento.
+    if (stageRef.current && getComputedStyle(stageRef.current).overflowY === 'visible') {
+      document.scrollingElement?.scrollTo?.({ top: 0 });
+    }
+  }, [pantalla, documentoAbierto, clienteAbierto]);
 
   const pantallasVisibles = PANTALLAS.filter((p) => sesion.rol === 'ADMINISTRADOR' || !SOLO_ADMINISTRADOR.includes(p.id));
 
@@ -160,8 +169,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
         </div>
       </nav>
 
-      {/* El contenido tiene su propio scroll; la clave lo reinicia al cambiar de pantalla o abrir un documento. */}
-      <div className="app-shell__stage" key={`${pantalla}:${documentoAbierto ?? ''}`}>
+      <main className="app-shell__stage" ref={stageRef} key={`${pantalla}:${documentoAbierto ?? ''}`}>
         {pantalla === 'DASHBOARD' ? (
           <DashboardPage
             rol={sesion.rol}
@@ -236,7 +244,7 @@ function ShellConSesion(sesion: { rol: Rol; usuario: string }) {
           />
         ) : null}
         {pantalla === 'AUDITORIA' && sesion.rol === 'ADMINISTRADOR' ? <AuditoriaPage /> : null}
-      </div>
+      </main>
     </div>
   );
 }

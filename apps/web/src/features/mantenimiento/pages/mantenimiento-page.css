@@ -6,25 +6,24 @@
 .mant-page__body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
-  padding: 0 24px 48px;
+  padding: 18px 24px 48px;
   align-items: start;
 }
 
 .mant-nav {
-  position: sticky;
-  top: 0;
-  z-index: 10;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  white-space: nowrap;
   gap: 4px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--gf-rule);
-  background: var(--gf-bg);
+  padding: 6px 0;
 }
 
 .mant-nav__item {
   display: flex;
+  flex: 0 0 auto;
+  white-space: nowrap;
   align-items: center;
   gap: 8px;
   text-align: left;
@@ -87,7 +86,15 @@
 .mant-seccion--tabla .dt__tabla th,
 .mant-seccion--tabla .dt__tabla td {
   padding: 6px 8px;
-  overflow-wrap: anywhere;
+}
+
+.mant-seccion--tabla .dt__tabla th {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.mant-seccion--tabla .dt__tabla td {
+  overflow-wrap: break-word;
 }
 .mant-seccion--tabla .dt__orden,
 .mant-seccion--tabla .dt-acciones {
@@ -214,7 +221,8 @@
 .mant-catalogo__panel {
   flex-basis: 100%;
   min-width: 0;
-  scroll-margin-top: 7rem;
+  /* Deja espacio para el encabezado y la navegación al desplazar el editor. */
+  scroll-margin-top: 10rem;
 }
 .mant-catalogo__edicion {
   display: flex;
@@ -291,16 +299,6 @@
 @media (max-width: 640px) {
   .mant-page__body {
     padding-inline: 16px;
-  }
-  .mant-nav {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-  }
-  .mant-nav__item {
-    flex: none;
-  }
-  .mant-catalogo__panel {
-    scroll-margin-top: 4rem;
   }
   .mant-etiquetas__lista--personalizadas li,
   .mant-catalogo__personalizadas .mant-catalogo__agregar {

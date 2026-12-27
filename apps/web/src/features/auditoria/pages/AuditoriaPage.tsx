@@ -218,6 +218,7 @@ export function AuditoriaPage({ guardarArchivo = guardarArchivoNavegador }: Prop
             </div>
             <DataTable
               ariaLabel="Eventos de auditoría"
+              paginacion={false}
               filas={pagina?.items ?? []}
               clave={(e) => e.id}
               columnas={columnas}

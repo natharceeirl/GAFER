@@ -69,6 +69,18 @@ export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: 
     setAviso(mensaje);
   }
 
+  function cambiarSeccion(id: SeccionId) {
+    setAviso(null);
+    if (id === seccion) return;
+
+    setSeccion(id);
+    const stage = document.querySelector('.app-shell__stage');
+    stage?.scrollTo?.({ top: 0 });
+    if (stage && getComputedStyle(stage).overflowY === 'visible') {
+      document.scrollingElement?.scrollTo?.({ top: 0 });
+    }
+  }
+
   if (formulario?.tipo === 'insumo') {
     return <InsumoFormulario insumo={formulario.insumo} onTerminar={cerrarFormulario} onCancelar={() => cerrarFormulario(null)} />;
   }
@@ -85,30 +97,28 @@ export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: 
         code="CATÁLOGOS · §7"
         title="Mantenimiento"
         meta={rol === 'ADMINISTRADOR' ? 'Catálogos editables — acceso completo' : 'Catálogos de texto — acceso de Supervisor'}
+        subnav={(
+          <nav className="mant-nav" aria-label="Secciones de mantenimiento">
+            {seccionesVisibles.map((id) => {
+              const { etiqueta, Icono } = SECCIONES[id];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className="mant-nav__item"
+                  aria-current={seccion === id ? 'true' : undefined}
+                  onClick={() => cambiarSeccion(id)}
+                >
+                  <Icono size={16} aria-hidden="true" />
+                  {etiqueta}
+                </button>
+              );
+            })}
+          </nav>
+        )}
       />
 
       <div className="mant-page__body">
-        <nav className="mant-nav" aria-label="Secciones de mantenimiento">
-          {seccionesVisibles.map((id) => {
-            const { etiqueta, Icono } = SECCIONES[id];
-            return (
-              <button
-                key={id}
-                type="button"
-                className="mant-nav__item"
-                aria-current={seccion === id ? 'true' : undefined}
-                onClick={() => {
-                  setSeccion(id);
-                  setAviso(null);
-                }}
-              >
-                <Icono size={16} aria-hidden="true" />
-                {etiqueta}
-              </button>
-            );
-          })}
-        </nav>
-
         <div className="mant-contenido">
           {aviso ? (
             <p className="mant-aviso mant-aviso--ok" role="status">
