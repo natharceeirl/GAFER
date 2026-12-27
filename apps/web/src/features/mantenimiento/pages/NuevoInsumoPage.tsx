@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CategoriaToxicologicaSchema, ETIQUETAS_CATEGORIA_TOXICOLOGICA } from '@gafer/contracts';
+import { CategoriaToxicologicaSchema, ETIQUETAS_CATEGORIA_TOXICOLOGICA, type PresentacionInsumo, type UnidadMedidaInsumo } from '@gafer/contracts';
 import { AltaFormLayout } from '../../cliente-expediente/components/AltaForm';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
@@ -24,6 +24,16 @@ interface Props {
 }
 
 const SIN_ERRORES: Errores<keyof DatosInsumo> = {};
+
+const UNIDADES_SOLIDOS = ['G', 'KG', 'UNIDAD'] as const;
+const UNIDADES_SUGERIDAS: Record<PresentacionInsumo, readonly UnidadMedidaInsumo[]> = {
+  LIQUIDO: ['ML', 'L'],
+  POLVO: UNIDADES_SOLIDOS,
+  BLOQUE: UNIDADES_SOLIDOS,
+  SOBRE: [...UNIDADES_SOLIDOS, 'SOBRE'],
+  GEL: UNIDADES_SOLIDOS,
+  OTRO: [],
+};
 
 const INICIAL: DatosInsumo = {
   nombreComercial: '',
@@ -55,6 +65,7 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
   const [subiendoMsds, setSubiendoMsds] = useState(false);
   const [subiendoResolucion, setSubiendoResolucion] = useState(false);
   const subiendo = subiendoFicha || subiendoMsds || subiendoResolucion;
+  const sugeridas = datos.presentacion ? UNIDADES_SUGERIDAS[datos.presentacion] : [];
   /** Spec §7.4: la autorización DIGESA es obligatoria en el alta; un insumo antiguo sin ella se edita con un aviso. */
   const exigirResolucion = !edicion || inicial.resolucionKey !== '';
 
@@ -156,11 +167,18 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
         <Campo obligatorio id="ins-unidad" label="Unidad de medida" error={visibles.unidadMedida} ayuda="Unidad en que se descuentan el stock y los consumos.">
           <select required {...ariaError('ins-unidad', visibles.unidadMedida)} value={datos.unidadMedida} onChange={(e) => set('unidadMedida', e.target.value as DatosInsumo['unidadMedida'])}>
             <option value="">Seleccione…</option>
-            {UNIDADES_MEDIDA.map((u) => (
-              <option key={u.codigo} value={u.codigo}>
-                {u.etiqueta}
-              </option>
-            ))}
+            {sugeridas.length > 0 && (
+              <optgroup label="Unidades sugeridas">
+                {UNIDADES_MEDIDA.filter((u) => sugeridas.includes(u.codigo)).map((u) => (
+                  <option key={u.codigo} value={u.codigo}>{u.etiqueta}</option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label="Otras unidades">
+              {UNIDADES_MEDIDA.filter((u) => !sugeridas.includes(u.codigo)).map((u) => (
+                <option key={u.codigo} value={u.codigo}>{u.etiqueta}</option>
+              ))}
+            </optgroup>
           </select>
         </Campo>
         <Campo obligatorio id="ins-concentracion" label="Concentración" error={visibles.concentracion}>

@@ -6,8 +6,45 @@
 }
 
 .mant-pdf__estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
   font-size: 13px;
   color: var(--gf-ink-soft);
+}
+
+.mant-pdf__badge {
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mant-pdf__badge--guardado {
+  background: var(--gf-verde);
+  color: var(--gf-verde-ink);
+}
+
+.mant-pdf__badge--pendiente {
+  background: var(--gf-naranja);
+  color: var(--gf-naranja-ink);
+}
+
+.mant-pdf__vista > summary {
+  width: fit-content;
+  padding-block: 6px;
+  color: var(--gf-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mant-pdf__visor {
+  display: block;
+  width: 100%;
+  height: clamp(240px, 55vh, 600px);
+  border: 1px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
 }
 
 .mant-pdf__error {

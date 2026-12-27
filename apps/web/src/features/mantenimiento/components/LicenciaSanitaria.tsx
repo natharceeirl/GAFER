@@ -34,14 +34,15 @@ export function LicenciaSanitaria({ claveGuardada }: { claveGuardada: string }) 
           etiqueta="PDF de la licencia sanitaria (máximo 10 MB)"
           carpeta="resolucion-sanitaria"
           clave={clave}
+          claveGuardada={claveGuardada}
           onCambiar={cambiarClave}
           onSubiendoCambio={setSubiendo}
           nombreDescarga="resolucion-sanitaria.pdf"
           deshabilitado={guardar.isPending}
         />
-        {hayCambios && (
+        {hayCambios && !clave && (
           <p className="ff-campo--completo" role="status">
-            {clave ? 'Guarde el cambio para usar este PDF.' : 'Guarde el cambio para retirar la licencia.'}
+            Guarde el cambio para retirar la licencia.
           </p>
         )}
       </Bloque>

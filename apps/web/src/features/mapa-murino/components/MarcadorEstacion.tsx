@@ -1,16 +1,11 @@
+import { useId } from 'react';
 import { LEYENDA_ESTADO_VISITA, LEYENDA_TIPO_DISPOSITIVO } from '@gafer/contracts';
-import type { ColorAura, Estacion, EstadoVisitaEstacion, TipoDispositivo } from '@gafer/contracts';
+import type { Estacion, EstadoVisitaEstacion, TipoDispositivo } from '@gafer/contracts';
 import { marcadorDe, PROPORCION_CIRCULO, RADIO_AURA_MARCADOR, RADIO_MARCADOR, verticesTriangulo } from '../model/marcador';
+import { GradienteAura } from './CapaAura';
 
 /** Tinta del contorno: el triángulo amarillo y el círculo crema se leen sobre cualquier fondo. */
 const CONTORNO = '#1c1c1c';
-
-const COLOR_AURA: Record<Exclude<ColorAura, 'SIN_COLOR'>, string> = {
-  VERDE: 'var(--gf-verde)',
-  AMARILLO: 'var(--gf-amarillo)',
-  NARANJA: 'var(--gf-naranja)',
-  ROJO: 'var(--gf-rojo)',
-};
 
 const puntos = (radio: number, centro = { x: 0, y: 0 }) =>
   verticesTriangulo(centro, radio)
@@ -33,7 +28,7 @@ interface Props {
  */
 export function MarcadorEstacion({ estacion, aura, tamano = 34, decorativo = false }: Props) {
   const m = marcadorDe(estacion);
-  const conAura = aura && estacion.colorAura !== 'SIN_COLOR';
+  const idAura = useId();
   const lado = RADIO_AURA_MARCADOR + 2;
   const accesible = decorativo
     ? { 'aria-hidden': true as const }
@@ -49,14 +44,19 @@ export function MarcadorEstacion({ estacion, aura, tamano = 34, decorativo = fal
       data-estado={m.estado}
       {...accesible}
     >
-      {conAura ? (
-        <circle
-          data-capa="aura"
-          data-aura={estacion.colorAura}
-          r={RADIO_AURA_MARCADOR}
-          fill={COLOR_AURA[estacion.colorAura as Exclude<ColorAura, 'SIN_COLOR'>]}
-          fillOpacity={0.35}
-        />
+      {aura && estacion.colorAura !== 'SIN_COLOR' ? (
+        <>
+          <defs>
+            <GradienteAura id={idAura} nivel={estacion.colorAura} />
+          </defs>
+          <circle
+            data-capa="aura"
+            data-aura={estacion.colorAura}
+            r={RADIO_AURA_MARCADOR}
+            fill={`url(#${idAura})`}
+            pointerEvents="none"
+          />
+        </>
       ) : null}
       <polygon points={puntos(RADIO_MARCADOR)} fill={m.colorTipo} stroke={CONTORNO} strokeWidth={1.2} strokeLinejoin="round" />
       <circle data-capa="estado" r={RADIO_MARCADOR * PROPORCION_CIRCULO} fill={m.colorEstado} stroke={CONTORNO} strokeWidth={0.9} />

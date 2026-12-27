@@ -105,12 +105,27 @@
   gap: 20px;
 }
 
+.mant-catalogos-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mant-catalogos-nav > button {
+  white-space: normal;
+  text-align: left;
+}
+
 .mant-catalogo h3 {
   font-family: var(--gf-font-ui);
   font-weight: 800;
   font-size: 15px;
   text-transform: uppercase;
   margin: 0 0 8px;
+}
+
+.mant-catalogo .mant-catalogo__ayuda {
+  margin-bottom: 10px;
 }
 
 .mant-catalogo__lista {
@@ -152,11 +167,6 @@
   font-family: var(--gf-font-ui);
   font-size: 13.5px;
 }
-/* Con el panel de vínculos abierto, la tarjeta toma todo el ancho para que la lista de servicios respire. */
-.mant-catalogos-grid > .mant-catalogo:has(.mant-vinculos) {
-  grid-column: 1 / -1;
-}
-
 .mant-catalogo__quitar {
   border: none;
   background: none;

@@ -198,9 +198,9 @@ describe('ClientesModule conectado al API', () => {
       contactoCorreo: 'cpinto@muestra.pe',
       camposExtra: { anticipacionAlertaDias: 60 },
     });
-    // GAF-99: el alta continúa en el paso 2 (sede); salir deja el cliente guardado y abre su expediente.
+    // GAF-99: el alta continúa en el paso 2 y el expediente ya está disponible.
     expect(screen.getByRole('heading', { name: 'Nueva sede' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Salir del alta rápida' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ver expediente' }));
     expect(await screen.findByText('60 días antes')).toBeInTheDocument();
   });
 

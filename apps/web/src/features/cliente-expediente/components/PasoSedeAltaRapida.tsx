@@ -17,7 +17,6 @@ interface Props {
   errorGeneral?: string | null;
   onRegistrarPrincipal: (datos: DatosProyecto) => void;
   onUsarSede: (sedeId: string) => void;
-  onCancelar: () => void;
 }
 
 const CAMPOS_UBICACION: Array<keyof UbicacionSede> = ['distrito', 'provincia', 'departamento'];
@@ -36,7 +35,6 @@ export function PasoSedeAltaRapida({
   errorGeneral = null,
   onRegistrarPrincipal,
   onUsarSede,
-  onCancelar,
 }: Props) {
   const [sinSedes, setSinSedes] = useState(false);
   const [ubicacion, setUbicacion] = useState<UbicacionSede>({ distrito: '', provincia: 'Arequipa', departamento: 'Arequipa' });
@@ -81,7 +79,6 @@ export function PasoSedeAltaRapida({
           enviando={enviando}
           errorGeneral={general}
           onSubmit={registrar}
-          onCancelar={onCancelar}
         >
           <Bloque titulo="Datos tomados del cliente">
             <dl className="alta-rapida__datos">

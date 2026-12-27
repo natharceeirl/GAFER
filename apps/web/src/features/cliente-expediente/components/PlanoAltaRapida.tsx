@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AltaFormLayout } from './AltaForm';
+import { PasosAltaRapida } from './PasosAltaRapida';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import { useCrearPlano, useSubirImagenPlano } from '../../mapa-murino/api/use-mapa';
@@ -13,6 +14,8 @@ interface Props {
   nombreSede: string;
   /** Plano guardado (con el aviso para el resumen) u omitido (`null`). */
   onListo: (aviso: string | null) => void;
+  onVolverLista: () => void;
+  onVerExpediente: () => void;
 }
 
 /** Los 400 traen un mensaje por campo; el resto un único mensaje listo para mostrar. */
@@ -21,10 +24,10 @@ function mensajesDe(error: unknown): string {
 }
 
 /**
- * Paso opcional del alta rápida en desratización: el plano del local (imagen PNG o JPEG) que sirve de fondo del mapa
+ * Parte opcional del paso Servicio en desratización: el plano del local (imagen PNG o JPEG) que sirve de fondo del mapa
  * murino. Se crea el plano y se sube su imagen con el mismo flujo de Mapa murino, donde se puede cambiar después.
  */
-export function PlanoAltaRapida({ codigoCliente, proyectoId, nombreSede, onListo }: Props) {
+export function PlanoAltaRapida({ codigoCliente, proyectoId, nombreSede, onListo, onVolverLista, onVerExpediente }: Props) {
   const crear = useCrearPlano();
   const subir = useSubirImagenPlano();
   const [nombre, setNombre] = useState(NOMBRE_PLANO_INICIAL);
@@ -51,13 +54,14 @@ export function PlanoAltaRapida({ codigoCliente, proyectoId, nombreSede, onListo
     }
   }
 
-  return (
+  const formulario = (
     <AltaFormLayout
       code={`PLANO DEL LOCAL · ${codigoCliente} · ${nombreSede}`}
       title="Plano del local"
       meta="Desratización · la imagen es el fondo del mapa murino; se carga una vez y se puede cambiar después en Mapa murino"
       textoConfirmar="Guardar plano"
       textoCancelar="Omitir, lo cargaré después"
+      mostrarVolver={false}
       cantidadErrores={Object.keys(errores).length}
       mostrarErrores={intentado}
       enviando={enviando}
@@ -93,5 +97,11 @@ export function PlanoAltaRapida({ codigoCliente, proyectoId, nombreSede, onListo
         </Campo>
       </Bloque>
     </AltaFormLayout>
+  );
+
+  return (
+    <PasosAltaRapida paso={3} onVolverLista={onVolverLista} onVerExpediente={onVerExpediente} enviando={enviando}>
+      {formulario}
+    </PasosAltaRapida>
   );
 }

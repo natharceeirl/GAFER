@@ -27,6 +27,7 @@ function TarjetaCatalogo({ catalogo, hallazgos }: { catalogo: CatalogoTexto; hal
   /** Posición del texto que espera confirmación para quitarse. */
   const [porQuitar, setPorQuitar] = useState<number | null>(null);
   const idConfirmacion = useId();
+  const idAyudaVinculos = useId();
 
   const ocupado = agregar.isPending || reemplazar.isPending;
   const error = errorLocal ?? (agregar.error ? mensajeDeError(agregar.error) : reemplazar.error ? mensajeDeError(reemplazar.error) : null);
@@ -76,6 +77,12 @@ function TarjetaCatalogo({ catalogo, hallazgos }: { catalogo: CatalogoTexto; hal
   return (
     <div className="mant-catalogo">
       <h3>{catalogo.titulo}</h3>
+      {admiteVinculos && (
+        <p id={idAyudaVinculos} className="mant-barra__texto mant-catalogo__ayuda">
+          Usa Vínculos para elegir en qué tipos de servicio aparece cada opción.
+          {catalogo.id === 'acciones-correctivas' && ' También puedes indicar a qué hallazgos responde cada acción.'}
+        </p>
+      )}
       <ul className="mant-catalogo__lista">
         {catalogo.items.map((item, i) => (
           <li key={`${item}-${i}`}>
@@ -116,6 +123,7 @@ function TarjetaCatalogo({ catalogo, hallazgos }: { catalogo: CatalogoTexto; hal
                       type="button"
                       className="mant-enlace"
                       aria-label={`Servicios de ${item}`}
+                      aria-describedby={idAyudaVinculos}
                       aria-expanded={vinculando === item}
                       onClick={() => setVinculando(vinculando === item ? null : item)}
                       disabled={ocupado}
@@ -130,7 +138,7 @@ function TarjetaCatalogo({ catalogo, hallazgos }: { catalogo: CatalogoTexto; hal
                     ×
                   </button>
                 </span>
-                {vinculando === item ? (
+                {admiteVinculos && vinculando === item ? (
                   <PanelVinculos
                     catalogo={catalogo}
                     item={item}
@@ -187,20 +195,41 @@ function TarjetaCatalogo({ catalogo, hallazgos }: { catalogo: CatalogoTexto; hal
 /** Catálogos de texto que el rol puede editar; el API deja fuera los solo de Administrador para el Supervisor. */
 export function CatalogosTextoSeccion() {
   const catalogos = useCatalogosTexto();
+  const [seleccion, setSeleccion] = useState<CatalogoTexto['id']>();
+  const idPanel = useId();
 
   if (catalogos.isPending) return <EstadoCargando mensaje="Cargando catálogos…" />;
   if (catalogos.isError) return <ErrorLectura error={catalogos.error} recurso="los catálogos de texto" onReintentar={() => void catalogos.refetch()} />;
+
+  const activo = catalogos.data.find((catalogo) => catalogo.id === seleccion) ?? catalogos.data[0];
+  const hallazgos = catalogos.data.find((catalogo) => catalogo.id === 'hallazgos')?.items ?? [];
 
   return (
     <div className="mant-seccion">
       <p className="mant-barra__texto">
         Los cambios se aplican a los formularios desde ese momento y no alteran lo ya registrado en visitas y documentos.
       </p>
-      <div className="mant-catalogos-grid">
-        {catalogos.data.map((c) => (
-          <TarjetaCatalogo key={c.id} catalogo={c} hallazgos={catalogos.data.find((h) => h.id === 'hallazgos')?.items ?? []} />
-        ))}
-      </div>
+      {activo && (
+        <div className="mant-catalogos-nav" role="group" aria-label="Catálogos de texto">
+          {catalogos.data.map((catalogo) => (
+            <Button
+              key={catalogo.id}
+              type="button"
+              variant={catalogo.id === activo.id ? 'primary' : 'secondary'}
+              aria-pressed={catalogo.id === activo.id}
+              aria-controls={`${idPanel}-${catalogo.id}`}
+              onClick={() => setSeleccion(catalogo.id)}
+            >
+              {catalogo.titulo}
+            </Button>
+          ))}
+        </div>
+      )}
+      {catalogos.data.map((catalogo) => (
+        <div key={catalogo.id} id={`${idPanel}-${catalogo.id}`} hidden={catalogo.id !== activo?.id}>
+          <TarjetaCatalogo catalogo={catalogo} hallazgos={hallazgos} />
+        </div>
+      ))}
     </div>
   );
 }

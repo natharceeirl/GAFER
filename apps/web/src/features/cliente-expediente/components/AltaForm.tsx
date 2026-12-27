@@ -11,10 +11,11 @@ interface AltaFormLayoutProps {
   textoConfirmar: string;
   /** Texto del botón secundario (por defecto «Cancelar»). */
   textoCancelar?: string;
+  mostrarVolver?: boolean;
   cantidadErrores: number;
   mostrarErrores: boolean;
   onSubmit: () => void;
-  onCancelar: () => void;
+  onCancelar?: () => void;
   /** Con una operación en curso los botones quedan deshabilitados. */
   enviando?: boolean;
   /** Impide guardar sin cambiar el texto del botón (por ejemplo, mientras se sube un archivo). */
@@ -42,6 +43,7 @@ export function AltaFormLayout({
   meta,
   textoConfirmar,
   textoCancelar = 'Cancelar',
+  mostrarVolver = true,
   cantidadErrores,
   mostrarErrores,
   onSubmit,
@@ -80,10 +82,12 @@ export function AltaFormLayout({
         title={title}
         meta={meta}
         action={
-          <button type="button" className="alta-page__volver" onClick={onCancelar} disabled={enviando}>
-            <ArrowLeft size={16} aria-hidden="true" />
-            Volver sin guardar
-          </button>
+          mostrarVolver && onCancelar ? (
+            <button type="button" className="alta-page__volver" onClick={onCancelar} disabled={enviando}>
+              <ArrowLeft size={16} aria-hidden="true" />
+              Volver sin guardar
+            </button>
+          ) : null
         }
       />
       <form className="alta-form" onSubmit={enviar} noValidate>
@@ -99,9 +103,11 @@ export function AltaFormLayout({
         ) : null}
         {children}
         <div className="alta-form__acciones">
-          <Button type="button" variant="secondary" onClick={onCancelar} disabled={enviando}>
-            {textoCancelar}
-          </Button>
+          {onCancelar ? (
+            <Button type="button" variant="secondary" onClick={onCancelar} disabled={enviando}>
+              {textoCancelar}
+            </Button>
+          ) : null}
           <Button type="submit" variant="primary" disabled={enviando || bloqueado}>
             {enviando ? 'Guardando…' : textoConfirmar}
           </Button>

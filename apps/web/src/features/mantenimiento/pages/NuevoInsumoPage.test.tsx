@@ -113,6 +113,22 @@ describe('NuevoInsumoPage', () => {
       expect(within(screen.getByLabelText('Unidad de medida', { normalizer: sinMarcaObligatoria })).getByRole('option', { name: 'Mililitros (ml)' })).toHaveValue('ML');
     });
 
+    it.each([
+      { presentacion: 'LIQUIDO', sugeridas: ['ML', 'L'] },
+      { presentacion: 'POLVO', sugeridas: ['G', 'KG', 'UNIDAD'] },
+      { presentacion: 'BLOQUE', sugeridas: ['G', 'KG', 'UNIDAD'] },
+      { presentacion: 'GEL', sugeridas: ['G', 'KG', 'UNIDAD'] },
+    ])('sugiere unidades para $presentacion y conserva todas las opciones', ({ presentacion, sugeridas }) => {
+      montar();
+      escribir('Presentación', presentacion);
+      const unidad = within(screen.getByLabelText('Unidad de medida', { normalizer: sinMarcaObligatoria }));
+      const opciones = (grupo: string) => within(unidad.getByRole('group', { name: grupo }))
+        .getAllByRole<HTMLOptionElement>('option').map((opcion) => opcion.value);
+
+      expect(opciones('Unidades sugeridas')).toEqual(sugeridas);
+      expect([...opciones('Unidades sugeridas'), ...opciones('Otras unidades')].sort()).toEqual(['BLOQUE', 'G', 'KG', 'L', 'ML', 'SOBRE', 'UNIDAD']);
+    });
+
     it('no deja guardar mientras se sube un PDF', async () => {
       let terminar = () => {};
       fetchMock.mockImplementation(async (url: string) => {
@@ -140,6 +156,15 @@ describe('NuevoInsumoPage', () => {
   });
 
   describe('edición', () => {
+    it('permite conservar una unidad de otras unidades después de cambiar la presentación', () => {
+      montar({ inicial });
+      escribir('Presentación', 'LIQUIDO');
+
+      expect(screen.getByLabelText('Unidad de medida', { normalizer: sinMarcaObligatoria })).toHaveValue('BLOQUE');
+      fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
+      expect(onRegistrar).toHaveBeenCalledWith({ ...inicial, presentacion: 'LIQUIDO' });
+    });
+
     it('precarga los datos del insumo y guarda los cambios', () => {
       montar({ inicial });
 

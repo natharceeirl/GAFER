@@ -35,20 +35,34 @@ describe('CatalogosTextoSeccion', () => {
     vi.unstubAllGlobals();
   });
 
-  it('el Administrador ve todos los catálogos, incluidos los solo de Administrador', async () => {
+  it('cambia de catálogo con un clic y conserva el borrador al volver', async () => {
     montar(crearEstadoApi({ catalogos: catalogos() }));
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando catálogos…');
     expect(await screen.findByRole('heading', { name: 'Giros de negocio' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Motivos de modificación' })).toBeInTheDocument();
+    const categorias = within(screen.getByRole('group', { name: 'Catálogos de texto' }));
+    const giros = categorias.getByRole('button', { name: 'Giros de negocio', pressed: true });
+    const motivos = categorias.getByRole('button', { name: 'Motivos de modificación', pressed: false });
+    expect(screen.queryByRole('heading', { name: 'Motivos de modificación' })).toBeNull();
     expect(within(tarjeta('Giros de negocio')).getByText('Energía')).toBeInTheDocument();
+    const borrador = screen.getByRole('textbox', { name: 'Nuevo texto en Giros de negocio' });
+    fireEvent.change(borrador, { target: { value: 'Minería' } });
+
+    fireEvent.click(motivos);
+    expect(motivos).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { name: 'Motivos de modificación' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Giros de negocio' })).toBeNull();
+
+    fireEvent.click(giros);
+    expect(giros).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('textbox', { name: 'Nuevo texto en Giros de negocio' })).toHaveValue('Minería');
   });
 
   it('el Supervisor no ve el catálogo de motivos (el API no se lo entrega)', async () => {
     montar(crearEstadoApi({ catalogos: catalogos(), rol: 'SUPERVISOR' }));
 
     expect(await screen.findByRole('heading', { name: 'Giros de negocio' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Motivos de modificación' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Motivos de modificación' })).toBeNull();
   });
 
   it('aclara que editar un catálogo no cambia lo ya registrado', async () => {

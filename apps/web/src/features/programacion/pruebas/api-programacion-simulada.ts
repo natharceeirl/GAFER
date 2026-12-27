@@ -1,5 +1,5 @@
 import type { Mock } from 'vitest';
-import type { TecnicoProgramable, VisitaProgramacion } from '@gafer/contracts';
+import type { TecnicoProgramable, VisitaProgramacion, VisitaRegistro } from '@gafer/contracts';
 import { CLIENTE_ID, SEDE_ID, SERVICIO_ID, sedeEjemplo, servicioEjemplo } from '../../cliente-expediente/pruebas/api-expediente-simulada';
 
 export { CLIENTE_ID, SEDE_ID, SERVICIO_ID };
@@ -57,7 +57,7 @@ export function visitaApi(cambios: Partial<VisitaProgramacion> = {}): VisitaProg
 export interface Respuestas {
   lista?: Response;
   tecnicos?: Response;
-  post?: Response;
+  post?: Response | ((registro: VisitaRegistro) => Response | undefined);
   patch?: Response;
   delete?: Response;
 }
@@ -103,7 +103,8 @@ export function simularApiProgramacion(
       return json(200, { total: items.length, items });
     }
     if (metodo === 'POST' && ruta === '/operaciones/visitas') {
-      if (r.post) return r.post;
+      const respuesta = typeof r.post === 'function' ? r.post(cuerpo) : r.post;
+      if (respuesta) return respuesta;
       const titular = tecnicos.find((t) => t.id === cuerpo.tecnicoTitularId);
       const creada = visitaApi({
         id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(estado.visitas.length + 1).padStart(12, '0')}`,

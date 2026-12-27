@@ -22,6 +22,8 @@ import {
 const fetchMock = vi.fn();
 const HOY = fechaLocal();
 const MANANA = fechaLocal(1);
+const ANIO_SIGUIENTE = Number(HOY.slice(0, 4)) + 1;
+const FEBRERO = `${ANIO_SIGUIENTE}-02`;
 
 function montar(preseleccion?: { clienteId: string; proyectoId: string; servicioId: string | null }) {
   return render(
@@ -62,6 +64,89 @@ describe('ProgramacionPage (GAF-72)', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it('consulta el mes completo, muestra sus visitas y abre el día seleccionado', async () => {
+    const fecha = `${FEBRERO}-17`;
+    const finFebrero = `${FEBRERO}-${new Date(Date.UTC(ANIO_SIGUIENTE, 2, 0)).getUTCDate()}`;
+    simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha, estadoCampo: 'EN_CURSO' })] });
+    montar();
+
+    const diaria = screen.getByRole('button', { name: 'Vista diaria' });
+    expect(diaria).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(screen.getByLabelText('Ver agenda del'), { target: { value: `${FEBRERO}-01` } });
+    fireEvent.click(screen.getByRole('button', { name: 'Calendario mensual' }));
+
+    const tabla = screen.getByRole('table', { name: `febrero de ${ANIO_SIGUIENTE}` });
+    expect(within(tabla).getAllByRole('columnheader').map((dia) => dia.textContent)).toEqual([
+      'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo',
+    ]);
+    const dia = await within(tabla).findByRole('button', { name: /17 de febrero.*1 visita$/ });
+    expect(dia).toHaveTextContent('08:30 KAPPA');
+    expect(dia).toHaveTextContent(/DRT.*En curso/);
+    const consultas = llamadasApi(fetchMock, 'GET', '/operaciones/visitas').map(([url]) => new URL(String(url)).searchParams);
+    expect(consultas.some((p) => p.get('desde') === `${FEBRERO}-01` && p.get('hasta') === finFebrero)).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mes siguiente' }));
+    expect(screen.getByRole('table', { name: `marzo de ${ANIO_SIGUIENTE}` })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hoy' }));
+    expect(screen.getByRole('button', { current: 'date' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mes anterior' }));
+    expect(screen.queryByRole('button', { current: 'date' })).toBeNull();
+
+    fireEvent.click(diaria);
+    fireEvent.change(screen.getByLabelText('Ver agenda del'), { target: { value: `${FEBRERO}-02` } });
+    fireEvent.click(screen.getByRole('button', { name: 'Calendario mensual' }));
+    fireEvent.click(await screen.findByRole('button', { name: /17 de febrero.*1 visita$/ }));
+    expect(diaria).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Ver agenda del')).toHaveValue(fecha);
+    expect(screen.getByLabelText('Ver agenda del')).toHaveFocus();
+    expect(screen.getByLabelText(/^Fecha/)).toHaveValue(fecha);
+    expect(await filaDe('08:30')).toBeInTheDocument();
+  });
+
+  it('programa solo las fechas marcadas, informa fallos parciales y reintenta sin duplicar altas', async () => {
+    const fechas = [7, 14, 21, 28].map((dia) => `${FEBRERO}-${String(dia).padStart(2, '0')}`);
+    let rechazar = true;
+    simularApiProgramacion(fetchMock, {
+      servicios: [servicioEjemplo({ frecuencia: 'SEMANAL' })],
+      respuestas: { post: ({ fecha }) => rechazar && fecha === fechas[2] ? json(409, { message: 'La sede no está disponible.' }) : undefined },
+    });
+    montar();
+    fireEvent.change(screen.getByLabelText('Ver agenda del'), { target: { value: fechas[0] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Calendario mensual' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Programar mes por frecuencia' }));
+    await elegirServicio();
+    fireEvent.change(screen.getByLabelText('Fecha de inicio'), { target: { value: fechas[0] } });
+    fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '10:00' } });
+    const [primera, excluida, fallida, ultima] = within(screen.getByRole('group', { name: 'Fechas previstas' })).getAllByRole('checkbox');
+    expect([primera, excluida, fallida, ultima].map((control) => (control as HTMLInputElement).value)).toEqual(fechas);
+    fireEvent.click(excluida);
+    expect(excluida).not.toBeChecked();
+    expect(llamadasApi(fetchMock, 'POST', '/operaciones/visitas')).toHaveLength(0);
+    const confirmar = screen.getByRole('button', { name: 'Confirmar visitas' });
+    fireEvent.click(confirmar);
+
+    expect(await screen.findByText('La sede no está disponible.')).toBeInTheDocument();
+    const cuerpos = () => llamadasApi(fetchMock, 'POST', '/operaciones/visitas').map(cuerpoDe);
+    expect(cuerpos()).toEqual([fechas[0], fechas[2], fechas[3]].map((fecha) => ({ fecha, servicioId: SERVICIO_ID, hora: '10:00', tecnicoTitularId: null })));
+    expect(primera).toBeDisabled();
+    expect(ultima).toBeDisabled();
+    expect(fallida).toBeChecked();
+    expect(fallida).toBeEnabled();
+    expect(useToasts.getState().toasts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ tipo: 'exito', mensaje: '2 visitas programadas.' }),
+      expect.objectContaining({ tipo: 'error', mensaje: expect.stringContaining('No se pudo programar 1 visita') }),
+    ]));
+    expect(await screen.findByRole('button', { name: /\b7 de febrero.*1 visita$/ })).toHaveTextContent('10:00 KAPPA');
+
+    rechazar = false;
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(screen.queryByText('La sede no está disponible.')).toBeNull());
+    expect(cuerpos()).toHaveLength(4);
+    expect(cuerpos().at(-1)).toMatchObject({ fecha: fechas[2] });
+    expect(fallida).toBeDisabled();
+    expect(confirmar).toBeDisabled();
   });
 
   describe('agenda', () => {
@@ -198,6 +283,32 @@ describe('ProgramacionPage (GAF-72)', () => {
       expect(cuerpoDe(alta)).toEqual({ servicioId: SERVICIO_ID, fecha: MANANA, hora: '09:15', tecnicoTitularId: TECNICO_ID, observaciones: 'Traer EPP' });
       expect(await screen.findByText('09:15')).toBeInTheDocument();
       expect(screen.getByLabelText('Ver agenda del')).toHaveValue(MANANA);
+      expect(screen.getByRole('combobox', { name: 'Cliente' })).toHaveValue('KAPPA · Kappa Energía S.A.');
+      expect(screen.getByRole('combobox', { name: 'Sede' })).toHaveValue('PLANTA_NORTE');
+      expect(screen.getByRole('combobox', { name: 'Servicio' })).toHaveValue(SERVICIO_ID);
+      expect(screen.getByRole('combobox', { name: 'Técnico titular (opcional)' })).toHaveValue('Juan Perez Gomez');
+      expect(screen.getByLabelText(/^Fecha/)).toHaveValue(MANANA);
+      expect(screen.getByLabelText(/^Hora/)).toHaveValue('');
+      expect(screen.getByLabelText('Observaciones previas (opcional)')).toHaveValue('');
+    });
+
+    it('limpia todos los campos y vuelve a la fecha de hoy', async () => {
+      simularApiProgramacion(fetchMock);
+      montar();
+      await elegirServicio();
+      await elegirOpcion('Técnico titular (opcional)', 'perez', 'Juan Perez Gomez');
+      fireEvent.change(screen.getByLabelText(/^Fecha/), { target: { value: MANANA } });
+      fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '09:15' } });
+      fireEvent.change(screen.getByLabelText('Observaciones previas (opcional)'), { target: { value: 'Traer EPP' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Limpiar formulario' }));
+
+      for (const name of ['Cliente', 'Sede', 'Servicio', 'Técnico titular (opcional)']) {
+        expect(screen.getByRole('combobox', { name })).toHaveValue('');
+      }
+      expect(screen.getByLabelText(/^Fecha/)).toHaveValue(HOY);
+      expect(screen.getByLabelText(/^Hora/)).toHaveValue('');
+      expect(screen.getByLabelText('Observaciones previas (opcional)')).toHaveValue('');
+      expect(llamadasApi(fetchMock, 'POST', '/operaciones/visitas')).toHaveLength(0);
     });
 
     it('sin titular envía tecnicoTitularId null', async () => {

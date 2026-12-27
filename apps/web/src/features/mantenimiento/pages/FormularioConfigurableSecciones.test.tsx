@@ -42,17 +42,20 @@ describe('Vínculos de hallazgos y acciones correctivas (§7.7)', () => {
 
   it('pide todos los catálogos, incluidos los del formulario de campo', async () => {
     montar(crearEstadoApi({ catalogos: catalogos() }), <CatalogosTextoSeccion />);
-    expect(await screen.findByRole('heading', { name: 'Métodos de aplicación' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Métodos de aplicación' }));
     expect(llamadasA(fetchMock, 'GET')[0].url).toContain('/mantenimiento/catalogos-texto?todos=true');
     // Un catálogo sin vínculos no ofrece el botón.
     expect(within(tarjeta('Métodos de aplicación')).queryByRole('button', { name: /Servicios de/ })).toBeNull();
+    expect(within(tarjeta('Métodos de aplicación')).queryByText(/Usa Vínculos/)).toBeNull();
   });
 
   it('vincula un hallazgo a tipos de servicio y lo muestra junto al texto', async () => {
     const estado = crearEstadoApi({ catalogos: catalogos() });
     montar(estado, <CatalogosTextoSeccion />);
     await screen.findByRole('heading', { name: 'Tipos de hallazgo' });
-    fireEvent.click(within(tarjeta('Tipos de hallazgo')).getByRole('button', { name: 'Servicios de Roedores vivos' }));
+    const vinculos = within(tarjeta('Tipos de hallazgo')).getByRole('button', { name: 'Servicios de Roedores vivos' });
+    expect(vinculos).toHaveAccessibleDescription('Usa Vínculos para elegir en qué tipos de servicio aparece cada opción.');
+    fireEvent.click(vinculos);
     fireEvent.click(screen.getByRole('checkbox', { name: /Desratización/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar vínculos' }));
     expect(await within(tarjeta('Tipos de hallazgo')).findByText('Solo en: DRT')).toBeInTheDocument();
@@ -61,7 +64,7 @@ describe('Vínculos de hallazgos y acciones correctivas (§7.7)', () => {
 
   it('una acción correctiva se vincula también a hallazgos', async () => {
     montar(crearEstadoApi({ catalogos: catalogos() }), <CatalogosTextoSeccion />);
-    await screen.findByRole('heading', { name: 'Acciones correctivas' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Acciones correctivas' }));
     fireEvent.click(within(tarjeta('Acciones correctivas')).getByRole('button', { name: 'Servicios de Refuerzo de cebado' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Roedores vivos' }));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar vínculos' }));

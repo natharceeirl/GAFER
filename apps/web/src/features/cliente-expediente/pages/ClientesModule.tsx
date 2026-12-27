@@ -123,6 +123,7 @@ export function ClientesModule({
   const alertas = useAlertasDelExpediente(clienteIdAbierto !== null);
   const descargarPdf = useDescargarPdf();
   const [descargando, setDescargando] = useState<string | null>(null);
+  const [consultandoPlano, setConsultandoPlano] = useState(false);
   const insumos = useInsumos(puedeLeerCatalogos && clienteIdAbierto !== null);
   const equipos = useEquipos(puedeLeerCatalogos && clienteIdAbierto !== null);
   const crear = useCrearCliente();
@@ -223,24 +224,26 @@ export function ClientesModule({
 
   /**
    * Paso 3 del alta rápida: tras guardar el servicio se muestra el resumen. En desratización, si la sede aún no
-   * tiene plano, antes se ofrece cargar el plano del local (paso 4, opcional).
+   * tiene plano, se ofrece cargarlo dentro del paso Servicio antes de mostrar el resumen.
    */
   async function registrarServicioAltaRapida(clienteId: string, proyectoId: string, d: DatosServicio) {
+    setConsultandoPlano(pideElPlano(d.tipo));
     try {
       await crearServicio.mutateAsync({ proyectoId, datos: d });
+      toast.exito('Servicio registrado.');
+      if (pideElPlano(d.tipo) && !(await tienePlano(proyectoId))) {
+        irA({ tipo: 'alta-plano', clienteId, proyectoId });
+        return;
+      }
+      irA({ tipo: 'alta-resumen', clienteId, proyectoId });
     } catch (error) {
       toast.error(mensajeDeError(error));
-      return;
+    } finally {
+      setConsultandoPlano(false);
     }
-    toast.exito('Servicio registrado.');
-    if (pideElPlano(d.tipo) && !(await tienePlano(proyectoId))) {
-      irA({ tipo: 'alta-plano', clienteId, proyectoId });
-      return;
-    }
-    irA({ tipo: 'alta-resumen', clienteId, proyectoId });
   }
 
-  /** Si no se puede consultar, se ofrece el paso del plano igual: es opcional y se puede omitir. */
+  /** Si no se puede consultar, se ofrece cargar el plano igual: es opcional y se puede omitir. */
   async function tienePlano(proyectoId: string): Promise<boolean> {
     try {
       const planos = await queryClient.fetchQuery({ queryKey: mapaKeys.planos(proyectoId), queryFn: () => listarPlanos(proyectoId) });
@@ -317,23 +320,46 @@ export function ClientesModule({
 
   const cliente = ficha.data ? conResumen(ficha.data, resumen.data?.clientes) : undefined;
   const proyectos = sedes.data ?? [];
+  const volverLista = () => irA({ tipo: 'lista' });
+  const verExpediente = (clienteId: string) => irA({ tipo: 'expediente', clienteId, aviso: null });
 
   if (vista.tipo === 'alta-cliente' && puedeDarDeAlta) {
     return (
-      <PasosAltaRapida paso={1} onSalir={() => irA({ tipo: 'lista' })}>
+      <PasosAltaRapida paso={1} onVolverLista={volverLista} enviando={crear.isPending}>
         <NuevoClientePage
           giros={giros}
           enviando={crear.isPending}
           erroresServidor={erroresAlta?.campos}
           errorGeneral={erroresAlta?.general}
           onRegistrar={registrarCliente}
-          onCancelar={() => irA({ tipo: 'lista' })}
         />
       </PasosAltaRapida>
     );
   }
 
   if (vista.tipo !== 'lista' && vista.tipo !== 'alta-cliente' && !cliente) {
+    const { clienteId } = vista;
+    const estadoFicha = (
+      <div className="clientes-page__body">
+        {ficha.isError ? (
+          <EstadoError mensaje={mensajeDeError(ficha.error)} onReintentar={() => void ficha.refetch()} />
+        ) : (
+          <EstadoCargando mensaje="Cargando la ficha del cliente…" />
+        )}
+      </div>
+    );
+    const paso = vista.tipo === 'alta-sede' ? 2
+      : vista.tipo === 'alta-servicio' || vista.tipo === 'alta-plano' ? 3
+      : vista.tipo === 'alta-resumen' ? 4
+      : null;
+    if (puedeDarDeAlta && paso !== null) {
+      return (
+        <PasosAltaRapida paso={paso} onVolverLista={volverLista} onVerExpediente={() => verExpediente(clienteId)}>
+          {estadoFicha}
+        </PasosAltaRapida>
+      );
+    }
+
     return (
       <div className="clientes-page">
         <TicketHeader
@@ -341,18 +367,12 @@ export function ClientesModule({
           title="Cliente"
           meta="Expediente digital"
           action={
-            <button type="button" className="expediente-page__volver" onClick={() => irA({ tipo: 'lista' })}>
+            <button type="button" className="expediente-page__volver" onClick={volverLista}>
               ← Volver a la cartera
             </button>
           }
         />
-        <div className="clientes-page__body">
-          {ficha.isError ? (
-            <EstadoError mensaje={mensajeDeError(ficha.error)} onReintentar={() => void ficha.refetch()} />
-          ) : (
-            <EstadoCargando mensaje="Cargando la ficha del cliente…" />
-          )}
-        </div>
+        {estadoFicha}
       </div>
     );
   }
@@ -362,12 +382,11 @@ export function ClientesModule({
     puedeDarDeAlta &&
     cliente
   ) {
-    // Salir en cualquier paso abre el expediente: lo ya guardado queda guardado.
-    const salir = () => irA({ tipo: 'expediente', clienteId: cliente.id, aviso: null });
+    const abrirExpediente = () => verExpediente(cliente.id);
 
     if (vista.tipo === 'alta-sede') {
       return (
-        <PasosAltaRapida paso={2} aviso={vista.aviso} onSalir={salir}>
+        <PasosAltaRapida paso={2} aviso={vista.aviso} onVolverLista={volverLista} onVerExpediente={abrirExpediente} enviando={crearSede.isPending}>
           <PasoSedeAltaRapida
             cliente={cliente}
             sedePrincipalId={sedePrincipalRegistrada(proyectos)?.id ?? null}
@@ -378,7 +397,6 @@ export function ClientesModule({
             onUsarSede={(proyectoId) =>
               irA({ tipo: 'alta-servicio', clienteId: cliente.id, proyectoId, aviso: 'Se usará la sede PRINCIPAL ya registrada. Ahora agregue el servicio contratado.' })
             }
-            onCancelar={salir}
             formularioCompleto={
               <NuevoProyectoPage
                 cliente={cliente}
@@ -387,7 +405,6 @@ export function ClientesModule({
                 erroresServidor={erroresSede?.campos}
                 errorGeneral={erroresSede?.general}
                 onRegistrar={(d) => void registrarSedeAltaRapida(cliente.id, d)}
-                onCancelar={salir}
               />
             }
           />
@@ -398,19 +415,27 @@ export function ClientesModule({
     const sede = proyectos.find((p) => p.id === vista.proyectoId);
     if (!sede) {
       return (
-        <div className="clientes-page__body">
-          {sedes.isError ? (
-            <EstadoError mensaje={mensajeDeError(sedes.error)} onReintentar={() => void sedes.refetch()} />
-          ) : (
-            <EstadoCargando mensaje="Cargando la sede…" />
-          )}
-        </div>
+        <PasosAltaRapida paso={vista.tipo === 'alta-resumen' ? 4 : 3} onVolverLista={volverLista} onVerExpediente={abrirExpediente}>
+          <div className="clientes-page__body">
+            {sedes.isError ? (
+              <EstadoError mensaje={mensajeDeError(sedes.error)} onReintentar={() => void sedes.refetch()} />
+            ) : (
+              <EstadoCargando mensaje="Cargando la sede…" />
+            )}
+          </div>
+        </PasosAltaRapida>
       );
     }
 
     if (vista.tipo === 'alta-servicio') {
       return (
-        <PasosAltaRapida paso={3} aviso={vista.aviso} onSalir={salir}>
+        <PasosAltaRapida
+          paso={3}
+          aviso={vista.aviso}
+          onVolverLista={volverLista}
+          onVerExpediente={abrirExpediente}
+          enviando={crearServicio.isPending || consultandoPlano}
+        >
           <NuevoServicioPage
             cliente={cliente}
             proyecto={sede}
@@ -422,11 +447,10 @@ export function ClientesModule({
               if (insumos.isError) void insumos.refetch();
               if (equipos.isError) void equipos.refetch();
             }}
-            enviando={crearServicio.isPending}
+            enviando={crearServicio.isPending || consultandoPlano}
             erroresServidor={erroresServicio?.campos}
             errorGeneral={erroresServicio?.general}
             onRegistrar={(d) => void registrarServicioAltaRapida(cliente.id, sede.id, d)}
-            onCancelar={salir}
           />
         </PasosAltaRapida>
       );
@@ -435,21 +459,29 @@ export function ClientesModule({
     if (vista.tipo === 'alta-plano') {
       const irAlResumen = (aviso: string | null) => irA({ tipo: 'alta-resumen', clienteId: cliente.id, proyectoId: sede.id, aviso });
       return (
-        <PasosAltaRapida paso={4} onSalir={salir}>
-          <PlanoAltaRapida codigoCliente={cliente.codigoCorto} proyectoId={sede.id} nombreSede={sede.nombre} onListo={irAlResumen} />
-        </PasosAltaRapida>
+        <PlanoAltaRapida
+          codigoCliente={cliente.codigoCorto}
+          proyectoId={sede.id}
+          nombreSede={sede.nombre}
+          onListo={irAlResumen}
+          onVolverLista={volverLista}
+          onVerExpediente={abrirExpediente}
+        />
       );
     }
 
     return (
-      <ResumenAltaRapida
-        cliente={cliente}
-        sede={sede}
-        aviso={vista.aviso ?? null}
-        onAgregarServicio={() => irA({ tipo: 'alta-servicio', clienteId: cliente.id, proyectoId: sede.id, aviso: null })}
-        onVerExpediente={salir}
-        onProgramarVisita={onProgramarVisita}
-      />
+      <PasosAltaRapida paso={4}>
+        <ResumenAltaRapida
+          cliente={cliente}
+          sede={sede}
+          aviso={vista.aviso ?? null}
+          onAgregarServicio={() => irA({ tipo: 'alta-servicio', clienteId: cliente.id, proyectoId: sede.id, aviso: null })}
+          onVerExpediente={abrirExpediente}
+          onVolverLista={volverLista}
+          onProgramarVisita={onProgramarVisita}
+        />
+      </PasosAltaRapida>
     );
   }
 

@@ -18,7 +18,7 @@ interface Props {
   /** Error del servidor que no corresponde a un campo. */
   errorGeneral?: string | null;
   onRegistrar: (datos: DatosCliente, anticipacionAlertaDias: number) => void;
-  onCancelar: () => void;
+  onCancelar?: () => void;
 }
 
 const ANTICIPACIONES = [15, 30, 45, 60, 90];

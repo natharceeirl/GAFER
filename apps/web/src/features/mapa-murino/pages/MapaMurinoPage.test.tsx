@@ -408,6 +408,29 @@ describe('MapaMurinoPage', () => {
       expect(screen.queryByRole('button', { name: 'Ubicar estaciones en la imagen' })).toBeNull();
     });
 
+    it('el interruptor de la leyenda quita y restaura los gradientes del mapa de calor', async () => {
+      simular({
+        ...conImagen,
+        mapas: { [VISITA_1]: mapaVisitaApi({ imagen, estaciones: [estacionApi({ colorAura: 'ROJO' })] }) },
+      });
+      montar('TECNICO_OPERADOR');
+
+      const area = await screen.findByTestId('plano-imagen-area');
+      const estacion = within(area).getByRole('button', { name: /^Estación 1 ·/ });
+      const interruptor = screen.getByRole('checkbox', { name: 'Mostrar aura (tendencia de consumo)' });
+      expect(area.querySelectorAll('radialGradient')).toHaveLength(4);
+      expect(area.querySelector('[data-capa="aura"]')).toHaveAttribute('data-aura', 'ROJO');
+
+      fireEvent.click(interruptor);
+      expect(area.querySelector('radialGradient')).toBeNull();
+      expect(area.querySelector('[data-capa="aura"]')).toBeNull();
+      expect(estacion).toBeInTheDocument();
+
+      fireEvent.click(interruptor);
+      expect(area.querySelectorAll('radialGradient')).toHaveLength(4);
+      expect(area.querySelector('[data-capa="aura"]')).toHaveAttribute('data-aura', 'ROJO');
+    });
+
     it('al recorrer las visitas anteriores cada una se ve sobre su imagen, con las ubicaciones tomadas de otra versión', async () => {
       const vigente = imagenApi({ version: 2, url: 'https://almacen.test/planos/v2.png', ubicaciones: [{ estacionId: E2, posicion: { x: 0.7, y: 0.3 } }] });
       const primera = imagenApi({

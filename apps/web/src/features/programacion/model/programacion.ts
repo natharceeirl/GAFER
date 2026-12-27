@@ -1,7 +1,13 @@
-import type { VisitaActualizacion, VisitaProgramacion, VisitaRegistro } from '@gafer/contracts';
+import type { ColorAura, EstadoCampo, VisitaActualizacion, VisitaProgramacion, VisitaRegistro } from '@gafer/contracts';
 import type { ServicioContratado } from '../../cliente-expediente/model/servicio-mapper';
 
 export type { EstadoCampo, VisitaProgramacion, VisitaProgramada } from '@gafer/contracts';
+
+export const ESTADOS_VISITA: Record<EstadoCampo, { etiqueta: string; color: ColorAura }> = {
+  PENDIENTE: { etiqueta: 'Pendiente', color: 'SIN_COLOR' },
+  EN_CURSO: { etiqueta: 'En curso', color: 'AMARILLO' },
+  EN_REVISION: { etiqueta: 'En revisión', color: 'VERDE' },
+};
 
 export interface DatosVisita {
   clienteId: string;

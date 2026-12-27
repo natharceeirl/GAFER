@@ -54,11 +54,15 @@ describe('ConfiguracionSeccion', () => {
       montar(estado);
       expect(await screen.findByText('Sin archivo cargado.')).toBeInTheDocument();
       fireEvent.change(screen.getByLabelText(etiqueta, { normalizer: sinMarcaObligatoria }), { target: { files: [archivoPdf()] } });
-      await screen.findByText('Archivo cargado: licencia.pdf');
+      await screen.findByText('licencia.pdf');
+      expect(screen.getByText('Pendiente')).toBeInTheDocument();
+      expect(screen.getByText('Nuevo archivo seleccionado (guarde los cambios para aplicarlo)')).toBeInTheDocument();
       expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
       fireEvent.click(screen.getByRole('button', { name: 'Guardar licencia sanitaria' }));
 
       expect(await screen.findByText('Licencia sanitaria guardada.')).toBeInTheDocument();
+      expect(screen.getByText('Archivo actual guardado')).toBeInTheDocument();
+      expect(screen.queryByText('Pendiente')).toBeNull();
       expect(estado.subidos).toEqual([expect.stringMatching(/^empresa\/resolucion-sanitaria\/[\da-f-]{36}\.pdf$/)]);
       expect(llamadasA(fetchMock, 'PATCH')[0].cuerpo).toEqual({ parametros: { empresa: { resolucionSanitariaKey: estado.subidos[0] } } });
     });
@@ -68,9 +72,9 @@ describe('ConfiguracionSeccion', () => {
       const estado = crearEstadoApi({ configuracion: configuracionApi({ parametros: { empresa, plantilla: '2.0' } }) });
       montar(estado);
       const licencia = within(await screen.findByRole('form', { name: 'Licencia sanitaria' }));
-      expect(licencia.getByText('Archivo cargado.')).toBeInTheDocument();
+      expect(licencia.getByText('Archivo actual guardado')).toBeInTheDocument();
       fireEvent.change(licencia.getByLabelText(etiqueta, { normalizer: sinMarcaObligatoria }), { target: { files: [archivoPdf()] } });
-      await licencia.findByText('Archivo cargado: licencia.pdf');
+      await licencia.findByText('licencia.pdf');
       expect(estado.configuracion.parametros).toMatchObject({ empresa: { resolucionSanitariaKey: claveAnterior } });
       fireEvent.click(licencia.getByRole('button', { name: 'Guardar licencia sanitaria' }));
       await licencia.findByText('Licencia sanitaria guardada.');
@@ -99,6 +103,42 @@ describe('ConfiguracionSeccion', () => {
 
       await waitFor(() => expect(descargar).toHaveBeenCalledTimes(1));
       expect(llamadasA(fetchMock, 'POST', '/storage/download-url')[0].cuerpo).toEqual({ key: claveAnterior });
+    });
+
+    it('previsualiza el PDF con la sesión y libera cada URL al sustituirlo o salir', async () => {
+      const crearUrl = vi.fn().mockReturnValueOnce('blob:licencia-guardada').mockReturnValueOnce('blob:licencia-pendiente');
+      const revocarUrl = vi.fn();
+      vi.stubGlobal('URL', class extends URL {
+        static createObjectURL = crearUrl;
+        static revokeObjectURL = revocarUrl;
+      });
+      const descargar = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      const estado = crearEstadoApi({ configuracion: configuracionApi({ parametros: { empresa: { resolucionSanitariaKey: claveAnterior } } }) });
+      const { unmount } = montar(estado);
+      const titulo = /Vista previa: PDF de la licencia sanitaria/;
+
+      fireEvent.click(await screen.findByText('Ver vista previa'));
+      expect(await screen.findByTitle(titulo)).toHaveAttribute('src', 'blob:licencia-guardada');
+      expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/storage\/download-url$/), expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer jwt' }),
+      }));
+      expect(crearUrl.mock.calls[0][0]).toHaveProperty('type', 'application/pdf');
+      expect(descargar).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Descargar PDF' })).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText(etiqueta, { normalizer: sinMarcaObligatoria }), { target: { files: [archivoPdf()] } });
+      await screen.findByText('licencia.pdf');
+      expect(screen.queryByTitle(titulo)).toBeNull();
+      expect(revocarUrl).toHaveBeenCalledWith('blob:licencia-guardada');
+      fireEvent.click(screen.getByText('Ver vista previa'));
+      expect(await screen.findByTitle(titulo)).toHaveAttribute('src', 'blob:licencia-pendiente');
+      expect(llamadasA(fetchMock, 'POST', '/storage/download-url').map(({ cuerpo }) => cuerpo)).toEqual([
+        { key: claveAnterior },
+        { key: estado.subidos[0] },
+      ]);
+
+      unmount();
+      expect(revocarUrl).toHaveBeenCalledWith('blob:licencia-pendiente');
     });
   });
 

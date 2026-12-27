@@ -29,7 +29,7 @@ interface Props {
   /** Error del servidor que no corresponde a un campo. */
   errorGeneral?: string | null;
   onRegistrar: (datos: DatosServicio) => void;
-  onCancelar: () => void;
+  onCancelar?: () => void;
 }
 
 const SIN_ERRORES: Errores<keyof DatosServicio> = {};

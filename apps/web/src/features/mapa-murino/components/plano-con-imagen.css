@@ -39,7 +39,14 @@
   -webkit-user-drag: none;
 }
 
-/* GAF-102: el botón es transparente y el marcador (triángulo del tipo, círculo del estado, halo del aura) va dentro. */
+.plano-imagen__aura {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* GAF-102: el botón es transparente y contiene el triángulo del tipo y el círculo del estado. */
 .plano-imagen__estacion {
   position: absolute;
   display: grid;
