@@ -130,9 +130,26 @@ describe('MapaMurinoPage', () => {
     expect(await screen.findByText('Visita 2 de 2')).toBeInTheDocument();
     const resumen = await screen.findByRole('region', { name: 'Resumen de Planta baja' });
     expect(within(resumen).getByText('Estaciones').nextSibling).toHaveTextContent('2');
-    const grilla = screen.getByRole('region', { name: /Estaciones de Planta baja/ });
+    const detalle = screen.getByRole('button', { name: 'Ver detalle y estaciones (2)' });
+    expect(detalle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('region', { name: 'Estaciones de Planta baja' })).toBeNull();
+
+    fireEvent.click(detalle);
+    expect(detalle).toHaveAttribute('aria-expanded', 'true');
+    const grilla = screen.getByRole('region', { name: 'Estaciones de Planta baja' });
     expect(within(grilla).getByText('reubicada')).toBeInTheDocument();
     expect(within(grilla).getByText('nueva')).toBeInTheDocument();
+
+    const buscador = screen.getByRole('searchbox', { name: 'Buscar estaciones' });
+    fireEvent.change(buscador, { target: { value: '2' } });
+    expect(within(grilla).getByRole('button', { name: /N\.° 2/ })).toBeInTheDocument();
+    expect(within(grilla).queryByRole('button', { name: /N\.° 1/ })).toBeNull();
+    fireEvent.change(buscador, { target: { value: '99' } });
+    expect(screen.getByText('No hay estaciones que coincidan con la búsqueda.')).toBeInTheDocument();
+
+    fireEvent.click(detalle);
+    expect(detalle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
   it('al ir a la visita anterior muestra el mapa como se vio ese día', async () => {
@@ -205,10 +222,11 @@ describe('MapaMurinoPage', () => {
     });
     montar();
 
-    const grilla = await screen.findByRole('region', { name: /Estaciones de Planta baja/ });
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle y estaciones (1)' }));
+    const grilla = screen.getByRole('region', { name: 'Estaciones de Planta baja' });
     fireEvent.click(within(grilla).getByRole('button'));
 
-    const panel = await screen.findByRole('complementary', { name: 'Estación número 1' });
+    const panel = await screen.findByRole('dialog', { name: 'Estación número 1' });
     const filas = within(panel).getAllByRole('listitem');
     expect(filas).toHaveLength(3);
     expect(within(panel).queryByText(/Cebo antiguo/)).toBeNull();
@@ -227,59 +245,78 @@ describe('MapaMurinoPage', () => {
     circulos: 3,
     cuadrados: 2,
     icono: { VERDE: 4, ROJO: 1 },
-    aura: { SIN_COLOR: 1, VERDE: 1, AMARILLO: 1, NARANJA: 0, ROJO: 2 },
+    aura: { SIN_COLOR: 0, VERDE: 1, AMARILLO: 1, NARANJA: 1, ROJO: 2 },
     porTipo: { CEBO_RATICIDA: 3, TRAMPA_GOMA: 1, TRAMPA_GOLPE: 0, TRAMPA_CAPTURA: 1, TRAMPA_SIN_ESPECIFICAR: 0 },
     porEstado: { SIN_ACTIVIDAD: 2, CON_ACTIVIDAD: 1, SIN_INSPECCION: 1, CAMBIO_CEBO: 1 },
     desde: '2026-09-01',
     hasta: '2026-10-01',
   };
 
-  it('la tabla resumen cuenta por tipo de dispositivo, por estado y por aura, con el período de la data (§5.5, GAF-102)', async () => {
+  it('muestra cuatro indicadores y el período, con el desglose disponible al expandir', async () => {
     simular({ visitas: { [PLANO_ID]: [visitaApi()] }, mapas: { [VISITA_1]: mapaVisitaApi({ resumen: resumenGafer }) } });
     montar();
 
     const resumen = await screen.findByRole('region', { name: 'Resumen de Planta baja' });
-    const valor = (etiqueta: RegExp) => within(resumen).getByText(etiqueta).nextSibling;
-    expect(valor(/^Estaciones$/)).toHaveTextContent('5');
-    expect(valor(/^Cebo raticida$/)).toHaveTextContent('3');
-    expect(valor(/^Trampa de goma$/)).toHaveTextContent('1');
-    expect(valor(/^Trampa de captura$/)).toHaveTextContent('1');
-    expect(within(resumen).queryByText(/Trampa sin especificar/)).toBeNull();
-    expect(valor(/^Sin actividad$/)).toHaveTextContent('2');
-    expect(valor(/^Cambio de cebo por mal estado$/)).toHaveTextContent('1');
-    expect(valor(/Período de la data/)).toHaveTextContent(/2026.*2026/);
-    expect(within(resumen).getByText('aura roja').previousSibling).toHaveTextContent('2');
-    expect(within(resumen).getByText('aura amarilla').previousSibling).toHaveTextContent('1');
+    const valor = (seccion: HTMLElement, etiqueta: string) => within(seccion).getByText(etiqueta).nextSibling;
+    expect(valor(resumen, 'Estaciones')).toHaveTextContent('5');
+    expect(valor(resumen, 'Con actividad')).toHaveTextContent('1');
+    expect(valor(resumen, 'Sin actividad')).toHaveTextContent('2');
+    expect(valor(resumen, 'Auras en alerta')).toHaveTextContent('3');
+    expect(valor(resumen, 'Período')).toHaveTextContent(/2026.*2026/);
+    expect(screen.queryByRole('region', { name: 'Desglose por dispositivo, estado y aura' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Ver detalle y estaciones/ }));
+    const desglose = screen.getByRole('region', { name: 'Desglose por dispositivo, estado y aura' });
+    expect(valor(desglose, 'Cebo raticida')).toHaveTextContent('3');
+    expect(valor(desglose, 'Trampa de goma')).toHaveTextContent('1');
+    expect(valor(desglose, 'Trampa de captura')).toHaveTextContent('1');
+    expect(within(desglose).queryByText(/Trampa sin especificar/)).toBeNull();
+    expect(valor(desglose, 'Sin actividad')).toHaveTextContent('2');
+    expect(valor(desglose, 'Cambio de cebo por mal estado')).toHaveTextContent('1');
+    expect(valor(desglose, 'aura roja')).toHaveTextContent('2');
+    expect(valor(desglose, 'aura naranja')).toHaveTextContent('1');
+    expect(valor(desglose, 'aura amarilla')).toHaveTextContent('1');
   });
 
-  it('un plano sin visitas explica que las estaciones se crean con la primera visita y muestra la leyenda', async () => {
+  it('un plano sin visitas explica que las estaciones se crean con la primera visita y permite desplegar la leyenda', async () => {
     simular();
     montar();
     expect(await screen.findByText(/Este plano todavía no tiene estaciones\. Se crean cuando un técnico registra la primera visita/)).toBeInTheDocument();
+    const control = screen.getByRole('button', { name: 'Leyenda' });
+    expect(control).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('complementary', { name: 'Leyenda del mapa' })).toBeNull();
+    fireEvent.click(control);
+    expect(control).toHaveAttribute('aria-expanded', 'true');
     const leyenda = screen.getByRole('complementary', { name: 'Leyenda del mapa' });
     expect(within(leyenda).getByText('Cebo raticida')).toBeInTheDocument();
     expect(within(leyenda).getByText('Sin actividad')).toBeInTheDocument();
     expect(within(leyenda).getByText('Reubicada')).toBeInTheDocument();
+    fireEvent.click(control);
+    expect(control).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('complementary', { name: 'Leyenda del mapa' })).toBeNull();
   });
 
   it('con visitas, la leyenda muestra tipos, estados, niveles de aura y las marcas', async () => {
     simular(dosVisitas);
     montar();
-    const leyenda = await screen.findByRole('complementary', { name: 'Leyenda del mapa' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Leyenda' }));
+    const leyenda = screen.getByRole('complementary', { name: 'Leyenda del mapa' });
     for (const texto of ['Trampa de goma', 'Con actividad', 'Sin inspección', 'Sin aura', 'Verde', 'Amarillo', 'Naranja', 'Rojo', 'Reubicada', 'Nueva']) {
       expect(within(leyenda).getByText(texto)).toBeInTheDocument();
     }
   });
 
-  it('GAF-102: el aura se apaga desde la leyenda: desaparece su resumen y el reporte se pide sin aura', async () => {
+  it('GAF-102: el aura se apaga desde la barra, conserva sus conteos y el reporte se pide sin aura', async () => {
     simular({ visitas: { [PLANO_ID]: [visitaApi()] }, mapas: { [VISITA_1]: mapaVisitaApi({ resumen: resumenGafer }) } });
     montar();
     const resumen = await screen.findByRole('region', { name: 'Resumen de Planta baja' });
-    expect(within(resumen).getByText('aura roja')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Mostrar aura (tendencia de consumo)' }));
-
-    expect(within(resumen).queryByText('aura roja')).toBeNull();
+    const barra = screen.getByRole('group', { name: 'Acciones del mapa' });
+    const interruptor = within(barra).getByRole('checkbox', { name: 'Mostrar aura' });
+    expect(interruptor).toBeChecked();
+    fireEvent.click(interruptor);
+    expect(interruptor).not.toBeChecked();
+    expect(within(resumen).getByText('Auras en alerta').nextSibling).toHaveTextContent('3');
+    fireEvent.click(within(barra).getByRole('button', { name: 'Leyenda' }));
     expect(within(screen.getByRole('complementary', { name: 'Leyenda del mapa' })).queryByText('Amarillo')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Generar reporte de roedores/ }));
     await waitFor(() => expect(llamadasApi(fetchMock, 'POST', '/documentos/reportes-roedores')).toHaveLength(1));
@@ -438,11 +475,11 @@ describe('MapaMurinoPage', () => {
       const estacion = screen.getByRole('button', { name: /^Estación 1 ·/ });
       expect(estacion).toHaveStyle({ left: '25%', top: '50%' });
       expect(screen.getByText(/Sin ubicar en la imagen/)).toHaveTextContent('N.° 2');
-      expect(screen.queryByLabelText('Subir imagen del plano')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Reemplazar imagen' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Ubicar estaciones en la imagen' })).toBeNull();
     });
 
-    it('el interruptor de la leyenda quita y restaura los gradientes del mapa de calor', async () => {
+    it('el interruptor de la barra quita y restaura los gradientes del mapa de calor', async () => {
       simular({
         ...conImagen,
         mapas: { [VISITA_1]: mapaVisitaApi({ imagen, estaciones: [estacionApi({ colorAura: 'ROJO' })] }) },
@@ -451,7 +488,7 @@ describe('MapaMurinoPage', () => {
 
       const area = await screen.findByTestId('plano-imagen-area');
       const estacion = within(area).getByRole('button', { name: /^Estación 1 ·/ });
-      const interruptor = screen.getByRole('checkbox', { name: 'Mostrar aura (tendencia de consumo)' });
+      const interruptor = screen.getByRole('checkbox', { name: 'Mostrar aura' });
       expect(area.querySelectorAll('radialGradient')).toHaveLength(4);
       expect(area.querySelector('[data-capa="aura"]')).toHaveAttribute('data-aura', 'ROJO');
 
@@ -463,6 +500,20 @@ describe('MapaMurinoPage', () => {
       fireEvent.click(interruptor);
       expect(area.querySelectorAll('radialGradient')).toHaveLength(4);
       expect(area.querySelector('[data-capa="aura"]')).toHaveAttribute('data-aura', 'ROJO');
+    });
+
+    it('una estación elegida en el mapa abre y cierra su historial sin desmontar la imagen', async () => {
+      simular(conImagen);
+      montar('TECNICO_OPERADOR');
+      const area = await screen.findByTestId('plano-imagen-area');
+      fireEvent.click(within(area).getByRole('button', { name: /^Estación 1 ·/ }));
+
+      const panel = screen.getByRole('dialog', { name: 'Estación número 1' });
+      expect(area).toBeInTheDocument();
+      expect(area).not.toContainElement(panel);
+      fireEvent.click(within(panel).getByRole('button', { name: 'Cerrar' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByTestId('plano-imagen-area')).toBe(area);
     });
 
     it('al recorrer las visitas anteriores cada una se ve sobre su imagen, con las ubicaciones tomadas de otra versión', async () => {
@@ -507,15 +558,17 @@ describe('MapaMurinoPage', () => {
     it('si ninguna estación está ubicada en la imagen, lo indica junto al botón para ubicarlas', async () => {
       simular({ ...conImagen, planos: [planoApi({ imagen: imagenApi() })], mapas: { [VISITA_1]: mapaVisitaApi({ imagen: imagenApi(), estaciones: [estacionApi()] }) } });
       montar('SUPERVISOR');
-      expect(await screen.findByRole('button', { name: 'Ubicar estaciones en la imagen' })).toBeInTheDocument();
-      expect(screen.getByText(/Ninguna estación está ubicada en la imagen todavía/)).toBeInTheDocument();
+      const barra = await screen.findByRole('group', { name: 'Acciones del mapa' });
+      expect(await within(barra).findByRole('button', { name: 'Ubicar estaciones en la imagen' })).toBeInTheDocument();
+      expect(within(barra).getByRole('button', { name: 'Reemplazar imagen' })).toBeInTheDocument();
+      expect(screen.getByText(/Aún no hay estaciones ubicadas/)).toBeInTheDocument();
     });
 
     it('con alguna estación ubicada no muestra la indicación', async () => {
       simular(conImagen);
       montar('SUPERVISOR');
       await screen.findByRole('button', { name: 'Ubicar estaciones en la imagen' });
-      expect(screen.queryByText(/Ninguna estación está ubicada en la imagen todavía/)).toBeNull();
+      expect(screen.queryByText(/Aún no hay estaciones ubicadas/)).toBeNull();
     });
 
     it('si el mapa de la visita llega sin imagen pero el plano tiene una, la visita se ve sobre la imagen, no sobre la cuadrícula', async () => {
@@ -539,12 +592,17 @@ describe('MapaMurinoPage', () => {
       montar('ADMINISTRADOR');
 
       const campo = await screen.findByLabelText('Subir imagen del plano');
+      expect(campo).not.toBeVisible();
+      expect(campo).toHaveAttribute('accept', 'image/png,image/jpeg');
+      const abrirArchivo = vi.spyOn(campo, 'click');
+      fireEvent.click(screen.getByRole('button', { name: 'Subir imagen' }));
+      expect(abrirArchivo).toHaveBeenCalledOnce();
       const archivo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'plano.png', { type: 'image/png' });
       fireEvent.change(campo, { target: { files: [archivo] } });
 
       expect(await screen.findByRole('img', { name: 'Imagen de fondo de Planta baja' })).toBeInTheDocument();
       expect(llamadasApi(fetchMock, 'PUT', `/planos/${PLANO_ID}/imagen`)).toHaveLength(1);
-      expect(screen.getByLabelText('Reemplazar imagen del plano')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reemplazar imagen' })).toBeInTheDocument();
     });
 
     it('avisa sin enviar nada si el archivo no es PNG ni JPEG', async () => {
@@ -571,6 +629,7 @@ describe('MapaMurinoPage', () => {
       expect(JSON.parse(String(arrastre.body))).toEqual({ posicion: { x: 0.75, y: 0.75 } });
 
       fireEvent.click(screen.getByRole('button', { name: 'Ubicar la estación N.° 2' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
       fireEvent.click(area, { clientX: 40, clientY: 20 });
       await waitFor(() => expect(llamadasApi(fetchMock, 'PUT', `/estaciones/${E2}/ubicacion`)).toHaveLength(1));
       const [, clic] = llamadasApi(fetchMock, 'PUT', `/estaciones/${E2}/ubicacion`)[0];

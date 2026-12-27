@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { Estacion, InspeccionRegistrada } from '@gafer/contracts';
 import { HistorialEstacionPanel } from './HistorialEstacionPanel';
 
@@ -28,10 +29,47 @@ describe('HistorialEstacionPanel (GAF-102)', () => {
 
   it('muestra el tipo de dispositivo y el estado de la estación en la visita', () => {
     render(<HistorialEstacionPanel estacion={estacion} historial={[]} aura onCerrar={() => {}} />);
-    const panel = screen.getByRole('complementary', { name: 'Estación número 4' });
+    const panel = screen.getByRole('dialog', { name: 'Estación número 4' });
+    expect(panel).toHaveAttribute('aria-modal', 'true');
     expect(panel).toHaveTextContent('ESTACIÓN N.° 4 · TRAMPA DE GOLPE');
     expect(within(panel).getByText('Sin inspección')).toBeInTheDocument();
     expect(within(panel).getByText('aura amarillo')).toBeInTheDocument();
+  });
+
+  it('enfoca el cierre al abrir y devuelve el foco a la tarjeta al cerrar con Escape', () => {
+    function Ejemplo() {
+      const [abierto, setAbierto] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setAbierto(true)}>Ver estación</button>
+          {abierto ? <HistorialEstacionPanel estacion={estacion} historial={[]} onCerrar={() => setAbierto(false)} /> : null}
+        </>
+      );
+    }
+
+    render(<Ejemplo />);
+    const tarjeta = screen.getByRole('button', { name: 'Ver estación' });
+    tarjeta.focus();
+    fireEvent.click(tarjeta);
+    const cerrar = screen.getByRole('button', { name: 'Cerrar' });
+    expect(cerrar).toHaveFocus();
+
+    fireEvent.keyDown(cerrar, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(tarjeta).toHaveFocus();
+  });
+
+  it('cierra desde el fondo o la X y mantiene el panel abierto al hacer clic en su contenido', () => {
+    const onCerrar = vi.fn();
+    render(<HistorialEstacionPanel estacion={estacion} historial={[]} onCerrar={onCerrar} />);
+    const dialogo = screen.getByRole('dialog');
+
+    fireEvent.click(within(dialogo).getByText('Últimas inspecciones'));
+    expect(onCerrar).not.toHaveBeenCalled();
+    fireEvent.click(dialogo);
+    expect(onCerrar).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cerrar' }));
+    expect(onCerrar).toHaveBeenCalledTimes(2);
   });
 
   it('sin la capa del aura no muestra el nivel de aura', () => {

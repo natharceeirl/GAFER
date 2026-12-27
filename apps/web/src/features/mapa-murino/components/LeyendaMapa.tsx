@@ -60,26 +60,18 @@ function grupos(aura: boolean, conSinEspecificar: boolean): Grupo[] {
 interface Props {
   /** Si el mapa muestra la capa del aura (tendencia de consumo, §5). */
   aura: boolean;
-  /** Activa o desactiva el aura; sin esto la leyenda no ofrece el interruptor. */
-  onCambiarAura?: (aura: boolean) => void;
   /** Alguna estación del plano es una trampa registrada antes de GAF-102 sin su tipo. */
   conSinEspecificar?: boolean;
 }
 
 /**
  * Leyenda del mapa murino con la de los reportes de GAFER (GAF-102): el tipo de dispositivo (triángulo) y el estado en
- * la visita (círculo) por separado; el aura es una capa opcional que se activa desde aquí.
+ * la visita (círculo) por separado, más las muestras de la capa de aura cuando está activa.
  */
-export function LeyendaMapa({ aura, onCambiarAura, conSinEspecificar = false }: Props) {
+export function LeyendaMapa({ aura, conSinEspecificar = false }: Props) {
   return (
     <aside className="mapa-leyenda" aria-label="Leyenda del mapa">
       <h3 className="mapa-leyenda__titulo">Leyenda</h3>
-      {onCambiarAura ? (
-        <label className="mapa-leyenda__interruptor">
-          <input type="checkbox" checked={aura} onChange={(e) => onCambiarAura(e.target.checked)} />
-          <span>Mostrar aura (tendencia de consumo)</span>
-        </label>
-      ) : null}
       {grupos(aura, conSinEspecificar).map((g) => (
         <div key={g.titulo} className="mapa-leyenda__grupo">
           <p className="mapa-leyenda__subtitulo">{g.titulo}</p>

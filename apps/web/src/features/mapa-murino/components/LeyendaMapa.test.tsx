@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { LeyendaMapa } from './LeyendaMapa';
 
 const grupo = (titulo: RegExp) => screen.getByText(titulo).closest('.mapa-leyenda__grupo') as HTMLElement;
@@ -33,20 +33,10 @@ describe('LeyendaMapa (GAF-102)', () => {
     for (const nivel of ['Sin aura', 'Verde', 'Amarillo', 'Naranja', 'Rojo']) expect(within(aura).getByText(nivel)).toBeInTheDocument();
   });
 
-  it('permite activar y desactivar el aura desde la leyenda', () => {
-    const onCambiarAura = vi.fn();
-    const { rerender } = render(<LeyendaMapa aura onCambiarAura={onCambiarAura} />);
-    const interruptor = screen.getByRole('checkbox', { name: 'Mostrar aura (tendencia de consumo)' });
-    expect(interruptor).toBeChecked();
-    fireEvent.click(interruptor);
-    expect(onCambiarAura).toHaveBeenCalledWith(false);
-    rerender(<LeyendaMapa aura={false} onCambiarAura={onCambiarAura} />);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Mostrar aura (tendencia de consumo)' }));
-    expect(onCambiarAura).toHaveBeenLastCalledWith(true);
-  });
-
-  it('sin quien lo cambie, no ofrece el interruptor', () => {
+  it('presenta las referencias en un panel identificado, con el interruptor fuera de la leyenda', () => {
     render(<LeyendaMapa aura />);
-    expect(screen.queryByRole('checkbox')).toBeNull();
+    const leyenda = screen.getByRole('complementary', { name: 'Leyenda del mapa' });
+    expect(within(leyenda).getByRole('heading', { name: 'Leyenda' })).toBeInTheDocument();
+    expect(within(leyenda).queryByRole('checkbox')).toBeNull();
   });
 });

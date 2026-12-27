@@ -420,7 +420,6 @@
   flex-wrap: wrap;
   gap: 4px 12px;
 }
-.mant-fila--inactiva td,
 .mant-seccion .dt__tabla tr:has(.mant-estado.mant-estado--off) td {
   color: var(--gf-ink-faint);
 }
@@ -486,7 +485,7 @@
   }
 }
 
-/* Formulario de campo configurable (§4.5, §7.7): vínculos y alta de campos, con los tokens existentes. */
+/* Formulario de campo configurable (§4.5, §7.7): vínculos y edición de campos. */
 .mant-vinculos {
   display: flex;
   flex-wrap: wrap;
@@ -510,12 +509,39 @@
   gap: 6px;
   min-height: 44px;
 }
-.mant-campo-nuevo {
+.mant-campo-modal {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: min(600px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel);
+  color: var(--gf-ink);
+}
+.mant-campo-modal::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.mant-campo-modal__form {
   display: grid;
   gap: 12px;
-  max-width: 720px;
+  padding: 16px;
 }
-.mant-campo-nuevo__obligatorio {
+.mant-campo-modal__cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mant-campo-modal__cabecera h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+.mant-campo-modal__obligatorio {
   display: inline-flex;
   align-items: center;
   align-self: end;
@@ -526,14 +552,16 @@
   color: var(--gf-ink-soft);
   cursor: pointer;
 }
-.mant-campo-nuevo__obligatorio input {
+.mant-campo-modal__obligatorio input {
   width: 18px;
   height: 18px;
   accent-color: var(--gf-ink);
 }
-.mant-campo-nuevo__acciones {
+.mant-campo-modal__acciones {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 8px;
 }
 
 /* Contenido de una sección: el texto de presentación separado de lo que sigue (tabla, tarjetas o formulario). */

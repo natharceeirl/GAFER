@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
 import { LEYENDA_ESTADO_VISITA, estadoVisitaDe } from '@gafer/contracts';
 import type { Estacion } from '@gafer/contracts';
 import { Badge } from '../../../shared/ui/atoms/Badge';
@@ -63,72 +65,109 @@ export function HistorialEstacionPanel({
   const ultimasTres = historial.slice(-3).reverse();
   const marcador = marcadorDe(estacion);
   const trampa = marcador.tipo !== 'CEBO_RATICIDA';
+  const dialogo = useRef<HTMLDialogElement>(null);
+  const cerrar = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const modal = dialogo.current;
+    if (!modal) return;
+    const disparador = document.activeElement;
+    if (typeof modal.showModal === 'function') modal.showModal();
+    else modal.open = true;
+    cerrar.current?.focus({ preventScroll: true });
+
+    return () => {
+      if (typeof modal.close === 'function') modal.close();
+      else modal.open = false;
+      if (disparador instanceof HTMLElement && disparador.isConnected) disparador.focus({ preventScroll: true });
+    };
+  }, []);
 
   return (
-    <aside className="historial-panel" aria-label={`Estación número ${estacion.numero}`}>
-      <div className="historial-panel__cabecera">
-        <div>
-          <span className="historial-panel__numero">
-            ESTACIÓN N.° {estacion.numero} · {marcador.textoTipo.toUpperCase()}
-          </span>
-          <div className="historial-panel__estados">
-            <span className="historial-panel__leyenda">
-              <TrianguloTipo tipo={marcador.tipo} />
-              {marcador.textoTipo}
+    <dialog
+      ref={dialogo}
+      className="historial-dialogo"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Estación número ${estacion.numero}`}
+      onCancel={(e) => {
+        e.preventDefault();
+        onCerrar();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        e.preventDefault();
+        onCerrar();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onCerrar();
+      }}
+    >
+      <div className="historial-panel">
+        <div className="historial-panel__cabecera">
+          <div>
+            <span className="historial-panel__numero">
+              ESTACIÓN N.° {estacion.numero} · {marcador.textoTipo.toUpperCase()}
             </span>
-            <span className="historial-panel__leyenda">
-              <CirculoEstado estado={marcador.estado} />
-              {marcador.textoEstado}
-            </span>
-            {aura ? (
-              <Badge color={estacion.colorAura}>
-                {estacion.colorAura === 'SIN_COLOR' ? 'sin aura' : `aura ${estacion.colorAura.toLowerCase()}`}
-              </Badge>
-            ) : null}
+            <div className="historial-panel__estados">
+              <span className="historial-panel__leyenda">
+                <TrianguloTipo tipo={marcador.tipo} />
+                {marcador.textoTipo}
+              </span>
+              <span className="historial-panel__leyenda">
+                <CirculoEstado estado={marcador.estado} />
+                {marcador.textoEstado}
+              </span>
+              {aura ? (
+                <Badge color={estacion.colorAura}>
+                  {estacion.colorAura === 'SIN_COLOR' ? 'sin aura' : `aura ${estacion.colorAura.toLowerCase()}`}
+                </Badge>
+              ) : null}
+            </div>
           </div>
+          <button ref={cerrar} type="button" className="historial-panel__cerrar" onClick={onCerrar} aria-label="Cerrar">
+            <X size={18} aria-hidden="true" />
+          </button>
         </div>
-        <button type="button" className="historial-panel__cerrar" onClick={onCerrar} aria-label="Cerrar">
-          ✕
-        </button>
+
+        {instaladaEnVisita ? (
+          <p className="historial-panel__ubicacion">Instalada en esta visita: su consumo se evalúa desde la próxima.</p>
+        ) : null}
+        {reubicaciones.length > 0 ? (
+          <p className="historial-panel__ubicacion">Reubicada el {reubicaciones.map(fecha).join(', ')}. Conserva su historial y su aura.</p>
+        ) : null}
+
+        <section className="historial-panel__lista">
+          <h3>Últimas inspecciones</h3>
+          {ultimasTres.length === 0 ? (
+            <p className="historial-panel__vacio">Sin inspecciones registradas todavía en esta estación.</p>
+          ) : (
+            <ul>
+              {ultimasTres.map((insp, i) => (
+                <li key={`${insp.fecha}-${i}`}>
+                  <div className="historial-panel__fila">
+                    <span className="tabular">{fecha(insp.fecha)}</span>
+                    <span className={insp.huboConsumo ? 'historial-panel__consumo--si' : 'historial-panel__consumo--no'}>
+                      {actividad(insp, trampa)}
+                    </span>
+                  </div>
+                  <span className="historial-panel__detalle">{detalleCebo(insp, trampa)}</span>
+                  <span className="historial-panel__detalle">Estado: {LEYENDA_ESTADO_VISITA[estadoVisitaDe(insp)].texto}</span>
+                  {insp.estadoFisico ? (
+                    <span className="historial-panel__detalle">
+                      Estado físico: {ESTADO_FISICO[insp.estadoFisico]}
+                      {insp.estadoFisico === 'MALAS_CONDICIONES' && insp.causaEstadoFisico ? ` (${insp.causaEstadoFisico})` : ''}
+                    </span>
+                  ) : null}
+                  <span className="historial-panel__detalle">Observaciones: {insp.observaciones ?? 'sin observaciones'}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <p className="historial-panel__nota">Las inspecciones se registran desde la app Android de los técnicos.</p>
       </div>
-
-      {instaladaEnVisita ? (
-        <p className="historial-panel__ubicacion">Instalada en esta visita: su consumo se evalúa desde la próxima.</p>
-      ) : null}
-      {reubicaciones.length > 0 ? (
-        <p className="historial-panel__ubicacion">Reubicada el {reubicaciones.map(fecha).join(', ')}. Conserva su historial y su aura.</p>
-      ) : null}
-
-      <section className="historial-panel__lista">
-        <h3>Últimas inspecciones</h3>
-        {ultimasTres.length === 0 ? (
-          <p className="historial-panel__vacio">Sin inspecciones registradas todavía en esta estación.</p>
-        ) : (
-          <ul>
-            {ultimasTres.map((insp, i) => (
-              <li key={`${insp.fecha}-${i}`}>
-                <div className="historial-panel__fila">
-                  <span className="tabular">{fecha(insp.fecha)}</span>
-                  <span className={insp.huboConsumo ? 'historial-panel__consumo--si' : 'historial-panel__consumo--no'}>
-                    {actividad(insp, trampa)}
-                  </span>
-                </div>
-                <span className="historial-panel__detalle">{detalleCebo(insp, trampa)}</span>
-                <span className="historial-panel__detalle">Estado: {LEYENDA_ESTADO_VISITA[estadoVisitaDe(insp)].texto}</span>
-                {insp.estadoFisico ? (
-                  <span className="historial-panel__detalle">
-                    Estado físico: {ESTADO_FISICO[insp.estadoFisico]}
-                    {insp.estadoFisico === 'MALAS_CONDICIONES' && insp.causaEstadoFisico ? ` (${insp.causaEstadoFisico})` : ''}
-                  </span>
-                ) : null}
-                <span className="historial-panel__detalle">Observaciones: {insp.observaciones ?? 'sin observaciones'}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <p className="historial-panel__nota">Las inspecciones se registran desde la app Android de los técnicos.</p>
-    </aside>
+    </dialog>
   );
 }

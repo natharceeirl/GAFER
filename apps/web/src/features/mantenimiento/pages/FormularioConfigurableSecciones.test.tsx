@@ -6,6 +6,7 @@ import { CatalogosTextoSeccion } from './CatalogosTextoSeccion';
 import { EtiquetasCatalogoSeccion } from './EtiquetasCatalogoSeccion';
 import { CamposFormularioSeccion } from './CamposFormularioSeccion';
 import { useSesion } from '../../../shared/api/sesion';
+import { useToasts } from '../../../shared/lib/toast';
 import { etiquetaTipoEquipo } from '../model/catalogos-etiquetas';
 import { catalogoApi, crearEstadoApi, llamadasA, simularApiMantenimiento, type EstadoApi } from '../pruebas/api-mantenimiento-simulada';
 
@@ -30,6 +31,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  useToasts.setState({ toasts: [] });
   vi.unstubAllGlobals();
 });
 
@@ -183,29 +185,68 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
 });
 
 describe('CamposFormularioSeccion (§4.5)', () => {
-  it('el alta de un campo usa el bloque de formulario estándar, con cada control en su campo con etiqueta', async () => {
+  const campoLista = {
+    id: 'aaaaaaaa-0000-4000-8000-000000000001',
+    etiqueta: 'Turno',
+    bloque: 'CONFORMIDAD',
+    tipoServicio: 'DRT',
+    tipo: 'LISTA',
+    requerido: true,
+    opciones: ['Mañana', 'Tarde'],
+    orden: 2,
+    activo: true,
+  };
+  const rutaCampo = `/campos-personalizados/${campoLista.id}`;
+
+  async function abrirAlta() {
+    const nuevo = await screen.findByRole('button', { name: 'Nuevo campo' });
+    fireEvent.click(nuevo);
+    return within(screen.getByRole('dialog', { name: 'Nuevo campo' }));
+  }
+
+  it('abre el formulario estándar en un diálogo que se cierra con Escape o con el botón Cerrar', async () => {
     montar(crearEstadoApi(), <CamposFormularioSeccion />);
-    const bloque = await screen.findByRole('group', { name: 'Nuevo campo' });
+    const nuevo = await screen.findByRole('button', { name: 'Nuevo campo' });
+    expect(screen.queryByLabelText('Nombre del campo')).toBeNull();
+    fireEvent.click(nuevo);
+    const dialogo = screen.getByRole('dialog', { name: 'Nuevo campo' });
+    expect(dialogo).toHaveAttribute('aria-modal', 'true');
+    const bloque = within(dialogo).getByRole('group', { name: 'Definición del campo' });
     expect(bloque).toHaveClass('ff-bloque');
     for (const etiqueta of ['Nombre del campo', 'Bloque', 'Tipo de servicio', 'Tipo de dato']) {
       expect(within(bloque).getByLabelText(etiqueta).closest('.ff-campo')).not.toBeNull();
     }
+    const nombre = within(dialogo).getByLabelText('Nombre del campo');
+    expect(nombre).toHaveFocus();
+    fireEvent.change(nombre, { target: { value: 'Borrador' } });
+    fireEvent.keyDown(nombre, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(nuevo).toHaveFocus();
+
+    const alta = await abrirAlta();
+    expect(alta.getByLabelText('Nombre del campo')).toHaveValue('');
+    fireEvent.click(alta.getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(nuevo).toHaveFocus();
   });
 
-  it('el Administrador agrega un campo a un bloque y lo desactiva', async () => {
-    const estado = crearEstadoApi();
-    montar(estado, <CamposFormularioSeccion />);
+  it('agrega un campo de lista desde el diálogo y muestra sus opciones en la tabla', async () => {
+    montar(crearEstadoApi(), <CamposFormularioSeccion />);
     expect(await screen.findByText('Aún no hay campos agregados al formulario.')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Nombre del campo'), { target: { value: 'Turno' } });
-    fireEvent.change(screen.getByLabelText('Bloque'), { target: { value: 'CONFORMIDAD' } });
-    fireEvent.change(screen.getByLabelText('Tipo de dato'), { target: { value: 'LISTA' } });
-    fireEvent.change(screen.getByLabelText('Opciones (una por línea)'), { target: { value: 'Mañana\nTarde\n' } });
-    fireEvent.click(screen.getByLabelText('Obligatorio'));
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar campo' }));
+    const alta = await abrirAlta();
+    fireEvent.change(alta.getByLabelText('Nombre del campo'), { target: { value: 'Turno' } });
+    fireEvent.change(alta.getByLabelText('Bloque'), { target: { value: 'CONFORMIDAD' } });
+    fireEvent.change(alta.getByLabelText('Tipo de dato'), { target: { value: 'LISTA' } });
+    fireEvent.change(alta.getByLabelText('Opciones (una por línea)'), { target: { value: 'Mañana\nTarde\n' } });
+    fireEvent.click(alta.getByLabelText('Obligatorio'));
+    fireEvent.click(alta.getByRole('button', { name: 'Agregar campo' }));
 
     const fila = (await screen.findByRole('cell', { name: 'Turno' })).closest('tr') as HTMLElement;
     expect(fila).toHaveTextContent('Conformidad del cliente');
     expect(fila).toHaveTextContent('Todos los servicios');
+    expect(fila).toHaveTextContent('Lista de opciones: Mañana, Tarde');
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje: 'Campo agregado.' }));
     expect(llamadasA(fetchMock, 'POST', '/campos-personalizados')[0].cuerpo).toEqual({
       tipoServicio: null,
       bloque: 'CONFORMIDAD',
@@ -215,18 +256,94 @@ describe('CamposFormularioSeccion (§4.5)', () => {
       opciones: ['Mañana', 'Tarde'],
       orden: 0,
     });
+  });
 
-    fireEvent.click(within(fila).getByRole('button', { name: 'Desactivar Turno' }));
-    await vi.waitFor(() => expect(estado.campos[0].activo).toBe(false));
+  it('precarga todos los datos y guarda los cambios desde el botón Editar', async () => {
+    const estado = crearEstadoApi({ campos: [{ ...campoLista }] });
+    montar(estado, <CamposFormularioSeccion />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar Turno' }));
+    const editar = within(screen.getByRole('dialog', { name: 'Editar campo' }));
+    const nombre = editar.getByLabelText('Nombre del campo');
+    const bloque = editar.getByLabelText('Bloque');
+    const servicio = editar.getByLabelText('Tipo de servicio');
+    const obligatorio = editar.getByLabelText('Obligatorio');
+    const opciones = editar.getByLabelText('Opciones (una por línea)');
+    expect(nombre).toHaveValue('Turno');
+    expect(bloque).toHaveValue('CONFORMIDAD');
+    expect(servicio).toHaveValue('DRT');
+    expect(editar.getByLabelText('Tipo de dato')).toHaveValue('LISTA');
+    expect(obligatorio).toBeChecked();
+    expect(opciones).toHaveValue('Mañana\nTarde');
+
+    fireEvent.change(nombre, { target: { value: 'Horario' } });
+    fireEvent.change(bloque, { target: { value: 'IDENTIFICACION' } });
+    fireEvent.change(servicio, { target: { value: '' } });
+    fireEvent.click(obligatorio);
+    fireEvent.change(opciones, { target: { value: 'Día\n Noche ' } });
+    fireEvent.click(editar.getByRole('button', { name: 'Guardar cambios' }));
+
+    const fila = (await screen.findByRole('cell', { name: 'Horario' })).closest('tr');
+    expect(fila).toHaveTextContent('Lista de opciones: Día, Noche');
+    expect(llamadasA(fetchMock, 'PATCH', rutaCampo)[0].cuerpo).toEqual({
+      etiqueta: 'Horario', bloque: 'IDENTIFICACION', tipoServicio: null, tipo: 'LISTA', requerido: false, opciones: ['Día', 'Noche'],
+    });
+    expect(estado.campos[0]).toMatchObject({ activo: true, orden: 2 });
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje: 'Campo actualizado.' }));
+
+    const buscar = screen.getByRole('searchbox', { name: 'Buscar en la tabla' });
+    fireEvent.change(buscar, { target: { value: 'Tarde' } });
+    expect(screen.getByText('No hay campos que coincidan con la búsqueda.')).toBeInTheDocument();
+    fireEvent.change(buscar, { target: { value: 'Noche' } });
+    expect(screen.getByRole('cell', { name: 'Horario' })).toBeInTheDocument();
+  });
+
+  it('pide confirmación al desactivar y reactiva directamente', async () => {
+    montar(crearEstadoApi({ campos: [{ ...campoLista }] }), <CamposFormularioSeccion />);
+    const desactivar = await screen.findByRole('button', { name: 'Desactivar Turno' });
+    fireEvent.click(desactivar);
+    const dialogo = screen.getByRole('dialog', { name: 'Desactivar Turno' });
+    expect(dialogo).toHaveAccessibleDescription(/visitas nuevas no pedirán.*inspecciones existentes conservarán.*reactivarlo/i);
+    expect(llamadasA(fetchMock, 'PATCH', rutaCampo)).toHaveLength(0);
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(llamadasA(fetchMock, 'PATCH', rutaCampo)).toHaveLength(0);
+
+    fireEvent.click(desactivar);
+    const confirmar = within(screen.getByRole('dialog', { name: 'Desactivar Turno' }));
+    fireEvent.click(confirmar.getByRole('button', { name: 'Desactivar' }));
+    expect(await screen.findByRole('cell', { name: 'Inactivo' })).toBeInTheDocument();
+    const activar = screen.getByRole('button', { name: 'Activar Turno' });
+    await vi.waitFor(() => expect(activar).toBeEnabled());
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(activar);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByRole('cell', { name: 'Activo' })).toBeInTheDocument();
+    expect(llamadasA(fetchMock, 'PATCH', rutaCampo).map(({ cuerpo }) => cuerpo)).toEqual([{ activo: false }, { activo: true }]);
   });
 
   it('una lista sin opciones no se envía', async () => {
     montar(crearEstadoApi(), <CamposFormularioSeccion />);
-    await screen.findByText('Aún no hay campos agregados al formulario.');
-    fireEvent.change(screen.getByLabelText('Nombre del campo'), { target: { value: 'Turno' } });
-    fireEvent.change(screen.getByLabelText('Tipo de dato'), { target: { value: 'LISTA' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar campo' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Una lista necesita al menos una opción');
+    const alta = await abrirAlta();
+    fireEvent.change(alta.getByLabelText('Nombre del campo'), { target: { value: 'Turno' } });
+    fireEvent.change(alta.getByLabelText('Tipo de dato'), { target: { value: 'LISTA' } });
+    fireEvent.click(alta.getByRole('button', { name: 'Agregar campo' }));
+    expect(alta.getByRole('alert')).toHaveTextContent('Una lista necesita al menos una opción');
     expect(llamadasA(fetchMock, 'POST')).toHaveLength(0);
+  });
+
+  it('muestra el error de guardado y conserva el borrador', async () => {
+    montar(crearEstadoApi({ rol: 'SUPERVISOR' }), <CamposFormularioSeccion />);
+    const alta = await abrirAlta();
+    fireEvent.change(alta.getByLabelText('Nombre del campo'), { target: { value: 'Turno' } });
+    fireEvent.click(alta.getByRole('button', { name: 'Agregar campo' }));
+
+    await vi.waitFor(() => {
+      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error' }));
+      expect(alta.getByRole('button', { name: 'Agregar campo' })).toBeEnabled();
+    });
+    expect(screen.getByRole('dialog', { name: 'Nuevo campo' })).toBeInTheDocument();
+    expect(alta.getByLabelText('Nombre del campo')).toHaveValue('Turno');
   });
 });
