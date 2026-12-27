@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LARGO_MAXIMO_TELEFONO } from '@gafer/contracts';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { NuevoProyectoPage } from './NuevoProyectoPage';
 import { clienteDePrueba } from '../pruebas/fabricas';
@@ -42,6 +41,7 @@ describe('NuevoProyectoPage — personas naturales del cliente VARIOS (spec §7.
     fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
     expect(onRegistrar).not.toHaveBeenCalled();
     expect(screen.getByLabelText('DNI de la persona natural')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('DNI de la persona natural')).toHaveAttribute('maxlength', '8');
 
     escribir('DNI de la persona natural', '4589123');
     fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
@@ -76,7 +76,7 @@ describe('NuevoProyectoPage — alta de sede', () => {
     completarAlta();
     const telefono = screen.getByLabelText('Teléfono');
     expect(telefono).toHaveAttribute('inputmode', 'tel');
-    expect(telefono).toHaveAttribute('maxlength', String(LARGO_MAXIMO_TELEFONO));
+    expect(telefono).toHaveAttribute('maxlength', '9');
     escribir('Teléfono', '9581234');
 
     fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));

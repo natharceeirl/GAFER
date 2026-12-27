@@ -100,6 +100,7 @@ export function ClientesModule({
         ? { tipo: 'expediente', clienteId: clienteInicial, aviso: null }
         : { tipo: 'lista' },
   );
+  const [cambiosClientePendientes, setCambiosClientePendientes] = useState(false);
   const hoy = fechaLocal();
   /** El API entrega insumos y equipos solo a Administrador y Técnico: el Supervisor no los consulta. */
   const puedeLeerCatalogos = rol === 'ADMINISTRADOR';
@@ -177,6 +178,7 @@ export function ClientesModule({
     ]) {
       mutacion.reset();
     }
+    setCambiosClientePendientes(false);
     setVista(siguiente);
   }
 
@@ -325,13 +327,14 @@ export function ClientesModule({
 
   if (vista.tipo === 'alta-cliente' && puedeDarDeAlta) {
     return (
-      <PasosAltaRapida paso={1} onVolverLista={volverLista} enviando={crear.isPending}>
+      <PasosAltaRapida paso={1} cambiosPendientes={cambiosClientePendientes} onVolverLista={volverLista} enviando={crear.isPending}>
         <NuevoClientePage
           giros={giros}
           enviando={crear.isPending}
           erroresServidor={erroresAlta?.campos}
           errorGeneral={erroresAlta?.general}
           onRegistrar={registrarCliente}
+          onCambioPendiente={setCambiosClientePendientes}
         />
       </PasosAltaRapida>
     );
@@ -349,7 +352,8 @@ export function ClientesModule({
       </div>
     );
     const paso = vista.tipo === 'alta-sede' ? 2
-      : vista.tipo === 'alta-servicio' || vista.tipo === 'alta-plano' ? 3
+      : vista.tipo === 'alta-servicio' ? 3
+      : vista.tipo === 'alta-plano' ? 'plano'
       : vista.tipo === 'alta-resumen' ? 4
       : null;
     if (puedeDarDeAlta && paso !== null) {
@@ -386,26 +390,18 @@ export function ClientesModule({
 
     if (vista.tipo === 'alta-sede') {
       return (
-        <PasosAltaRapida paso={2} aviso={vista.aviso} onVolverLista={volverLista} onVerExpediente={abrirExpediente} enviando={crearSede.isPending}>
+        <PasosAltaRapida paso={2} onVolverLista={volverLista} onVerExpediente={abrirExpediente} enviando={crearSede.isPending}>
           <PasoSedeAltaRapida
             cliente={cliente}
+            nombresExistentes={proyectos.map((p) => p.nombre)}
+            avisoContextual={vista.aviso}
             sedePrincipalId={sedePrincipalRegistrada(proyectos)?.id ?? null}
             enviando={crearSede.isPending}
             erroresServidor={erroresSede?.campos}
             errorGeneral={erroresSede?.general}
-            onRegistrarPrincipal={(d) => void registrarSedeAltaRapida(cliente.id, d)}
+            onRegistrar={(d) => void registrarSedeAltaRapida(cliente.id, d)}
             onUsarSede={(proyectoId) =>
               irA({ tipo: 'alta-servicio', clienteId: cliente.id, proyectoId, aviso: 'Se usará la sede PRINCIPAL ya registrada. Ahora agregue el servicio contratado.' })
-            }
-            formularioCompleto={
-              <NuevoProyectoPage
-                cliente={cliente}
-                nombresExistentes={proyectos.map((p) => p.nombre)}
-                enviando={crearSede.isPending}
-                erroresServidor={erroresSede?.campos}
-                errorGeneral={erroresSede?.general}
-                onRegistrar={(d) => void registrarSedeAltaRapida(cliente.id, d)}
-              />
             }
           />
         </PasosAltaRapida>
@@ -415,7 +411,7 @@ export function ClientesModule({
     const sede = proyectos.find((p) => p.id === vista.proyectoId);
     if (!sede) {
       return (
-        <PasosAltaRapida paso={vista.tipo === 'alta-resumen' ? 4 : 3} onVolverLista={volverLista} onVerExpediente={abrirExpediente}>
+        <PasosAltaRapida paso={vista.tipo === 'alta-resumen' ? 4 : vista.tipo === 'alta-plano' ? 'plano' : 3} onVolverLista={volverLista} onVerExpediente={abrirExpediente}>
           <div className="clientes-page__body">
             {sedes.isError ? (
               <EstadoError mensaje={mensajeDeError(sedes.error)} onReintentar={() => void sedes.refetch()} />
@@ -431,7 +427,6 @@ export function ClientesModule({
       return (
         <PasosAltaRapida
           paso={3}
-          aviso={vista.aviso}
           onVolverLista={volverLista}
           onVerExpediente={abrirExpediente}
           enviando={crearServicio.isPending || consultandoPlano}
@@ -450,6 +445,7 @@ export function ClientesModule({
             enviando={crearServicio.isPending || consultandoPlano}
             erroresServidor={erroresServicio?.campos}
             errorGeneral={erroresServicio?.general}
+            avisoContextual={vista.aviso}
             onRegistrar={(d) => void registrarServicioAltaRapida(cliente.id, sede.id, d)}
           />
         </PasosAltaRapida>

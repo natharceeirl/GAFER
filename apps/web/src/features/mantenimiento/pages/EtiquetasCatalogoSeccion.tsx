@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { CatalogoEtiquetas, CatalogoEtiquetasId } from '@gafer/contracts';
+import { PowerOff, Save } from 'lucide-react';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
 import { useActualizarEtiquetasCatalogo, useCatalogosPersonalizados, useEtiquetasCatalogo, useGuardarOpcionPersonalizada } from '../api/use-formulario-configurable';
+import { AccionTabla } from '../components/AccionTabla';
 import { ErrorLectura } from '../components/ErrorLectura';
 import { normalizarCodigoPersonalizado, type OpcionPersonalizada } from '../model/catalogos-etiquetas';
 
@@ -31,9 +33,10 @@ function TarjetaEtiquetas({ catalogo, personalizadas }: { catalogo: CatalogoEtiq
   return (
     <div className="mant-catalogo">
       <h3>{catalogo.titulo}</h3>
-      <ul className="mant-catalogo__lista">
+      <ul className="mant-catalogo__lista mant-etiquetas__lista">
         {opciones.map((o, i) => (
           <li key={o.codigo}>
+            <span className="mant-tabla__mono">{o.codigo}</span>
             <input
               type="text"
               aria-label={`Etiqueta de ${o.codigo}`}
@@ -45,6 +48,9 @@ function TarjetaEtiquetas({ catalogo, personalizadas }: { catalogo: CatalogoEtiq
           </li>
         ))}
       </ul>
+      <div className="mant-etiquetas__guardar">
+        <AccionTabla icono={Save} etiqueta={`Guardar ${catalogo.titulo}`} onClick={enviar} disabled={guardar.isPending} />
+      </div>
       {error ? (
         <p className="mant-aviso mant-aviso--error" role="alert">
           {error}
@@ -55,9 +61,6 @@ function TarjetaEtiquetas({ catalogo, personalizadas }: { catalogo: CatalogoEtiq
           Etiquetas guardadas.
         </p>
       ) : null}
-      <Button type="button" variant="secondary" aria-label={`Guardar ${catalogo.titulo}`} onClick={enviar} disabled={guardar.isPending}>
-        Guardar
-      </Button>
       {personalizadas && <OpcionesPersonalizadas catalogo={catalogo} opciones={personalizadas} />}
     </div>
   );
@@ -70,7 +73,7 @@ function OpcionPersonalizadaFila({ id, opcion }: { id: CatalogoEtiquetasId; opci
 
   return (
     <li>
-      <span>{opcion.codigo}{!opcion.activo && ' (inactiva)'}</span>
+      <span className="mant-tabla__mono">{opcion.codigo}</span>
       <input
         type="text"
         aria-label={`Etiqueta de ${opcion.codigo}`}
@@ -79,26 +82,25 @@ function OpcionPersonalizadaFila({ id, opcion }: { id: CatalogoEtiquetasId; opci
         onChange={(e) => setEtiqueta(e.target.value)}
         disabled={guardar.isPending}
       />
-      <Button
-        type="button"
-        variant="secondary"
-        aria-label={`Guardar etiqueta de ${opcion.codigo}`}
-        disabled={guardar.isPending || !etiqueta.trim() || etiqueta.trim() === opcion.etiqueta}
-        onClick={() => guardar.mutate({ codigo: opcion.codigo, cambios: { etiqueta: etiqueta.trim() } })}
-      >
-        Guardar etiqueta
-      </Button>
-      {opcion.activo && (
-        <Button
-          type="button"
-          variant="secondary"
-          aria-label={`Desactivar ${opcion.codigo}`}
-          disabled={guardar.isPending}
-          onClick={() => guardar.mutate({ codigo: opcion.codigo, cambios: { activo: false } })}
-        >
-          Desactivar
-        </Button>
-      )}
+      <div className="mant-etiquetas__acciones">
+        <span className={`mant-estado mant-estado--${opcion.activo ? 'ok' : 'off'}`}>
+          {opcion.activo ? 'Activa' : 'Inactiva'}
+        </span>
+        <AccionTabla
+          icono={Save}
+          etiqueta={`Guardar etiqueta de ${opcion.codigo}`}
+          disabled={guardar.isPending || !etiqueta.trim() || etiqueta.trim() === opcion.etiqueta}
+          onClick={() => guardar.mutate({ codigo: opcion.codigo, cambios: { etiqueta: etiqueta.trim() } })}
+        />
+        {opcion.activo && (
+          <AccionTabla
+            icono={PowerOff}
+            etiqueta={`Desactivar ${opcion.codigo}`}
+            disabled={guardar.isPending}
+            onClick={() => guardar.mutate({ codigo: opcion.codigo, cambios: { activo: false } })}
+          />
+        )}
+      </div>
       {guardar.error && <p className="mant-aviso mant-aviso--error" role="alert">{mensajeDeError(guardar.error)}</p>}
     </li>
   );
@@ -139,7 +141,7 @@ function OpcionesPersonalizadas({ catalogo, opciones }: { catalogo: CatalogoEtiq
     <div className="mant-catalogo__personalizadas">
       <h4>Opciones personalizadas</h4>
       {opciones.length > 0 && (
-        <ul className="mant-catalogo__lista">
+        <ul className="mant-catalogo__lista mant-etiquetas__lista mant-etiquetas__lista--personalizadas">
           {opciones.map((opcion) => <OpcionPersonalizadaFila key={opcion.codigo} id={catalogo.id} opcion={opcion} />)}
         </ul>
       )}
@@ -175,7 +177,7 @@ export function EtiquetasCatalogoSeccion() {
       {personalizadas.isError && (
         <ErrorLectura error={personalizadas.error} recurso="las opciones personalizadas" onReintentar={() => void personalizadas.refetch()} />
       )}
-      <div className="mant-catalogos-grid">
+      <div className="mant-etiquetas">
         {etiquetas.data.map((c) => (
           <TarjetaEtiquetas key={c.id} catalogo={c} personalizadas={personalizadas.data && (personalizadas.data[c.id] ?? [])} />
         ))}

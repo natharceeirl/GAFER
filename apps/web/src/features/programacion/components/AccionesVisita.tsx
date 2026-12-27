@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Pencil, X } from 'lucide-react';
 import type { TecnicoProgramable } from '@gafer/contracts';
 import { Button } from '../../../shared/ui/atoms/Button';
@@ -28,8 +29,15 @@ export function AccionesVisita({ visita, tecnicos, hoy }: Props) {
   const [edicion, setEdicion] = useState<DatosEdicion>({ fecha: visita.fecha, hora: visita.hora, tecnicoTitularId: visita.tecnicoTitularId ?? '' });
   const [intentado, setIntentado] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  const dialogo = useRef<HTMLDialogElement>(null);
+  const botonCancelar = useRef<HTMLButtonElement | null>(null);
   const actualizar = useActualizarVisita();
   const cancelar = useCancelarVisita();
+
+  useEffect(() => {
+    const modal = dialogo.current;
+    if (modo === 'cancelar' && modal && !modal.open) modal.showModal();
+  }, [modo, visita.editable]);
 
   const errores = intentado ? validarEdicion(edicion, visita, hoy) : {};
   // El titular actual puede haber quedado inactivo: se mantiene como opción para no perderlo sin querer.
@@ -44,7 +52,7 @@ export function AccionesVisita({ visita, tecnicos, hoy }: Props) {
     setIntentado(false);
     setAviso(null);
     actualizar.reset();
-    cancelar.reset();
+    if (!cancelar.isPending) cancelar.reset();
   }
 
   async function guardar(e: FormEvent) {
@@ -65,9 +73,17 @@ export function AccionesVisita({ visita, tecnicos, hoy }: Props) {
     }
   }
 
+  function cerrarCancelacion() {
+    if (!dialogo.current?.open) return;
+    dialogo.current.close();
+    setModo('ver');
+    botonCancelar.current?.focus();
+  }
+
   async function confirmarCancelacion() {
     try {
       await cancelar.mutateAsync(visita.id);
+      cerrarCancelacion();
       toast.exito('Visita cancelada.');
     } catch (error) {
       toast.error(textoDeError(error));
@@ -79,16 +95,55 @@ export function AccionesVisita({ visita, tecnicos, hoy }: Props) {
       <p className="prog-fila__nota">Atención ya realizada en la sede, sin visita programada: no se puede cambiar</p>
     ) : !visita.editable ? (
       <p className="prog-fila__nota">Con inspección iniciada: no se puede cambiar</p>
-    ) : modo === 'ver' ? (
+    ) : modo !== 'editar' ? (
       <div className="dt-acciones">
         <Button type="button" variant="secondary" aria-label="Editar" title="Editar" onClick={() => abrir('editar')}>
           <Pencil size={16} aria-hidden="true" />
         </Button>
-        <Button type="button" variant="secondary" aria-label="Cancelar visita" title="Cancelar visita" onClick={() => abrir('cancelar')}>
+        <Button
+          type="button"
+          variant="secondary"
+          aria-label="Cancelar visita"
+          title="Cancelar visita"
+          aria-haspopup="dialog"
+          onClick={(e) => {
+            botonCancelar.current = e.currentTarget;
+            abrir('cancelar');
+          }}
+        >
           <X size={16} aria-hidden="true" />
         </Button>
+        {modo === 'cancelar' ? createPortal(
+          <dialog
+            ref={dialogo}
+            className="prog-cancelacion"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={ids('cancelacion-titulo')}
+            aria-describedby={ids('cancelacion-descripcion')}
+            onCancel={(e) => {
+              e.preventDefault();
+              cerrarCancelacion();
+            }}
+          >
+            <h2 id={ids('cancelacion-titulo')}>¿Cancelar esta visita?</h2>
+            <p id={ids('cancelacion-descripcion')}>El técnico dejará de verla en su agenda.</p>
+            {cancelar.isError ? (
+              <p className="prog-error" role="alert">{textoDeError(cancelar.error)}</p>
+            ) : null}
+            <div className="prog-form__acciones">
+              <Button type="button" variant="secondary" onClick={cerrarCancelacion}>
+                No, volver
+              </Button>
+              <Button type="button" disabled={cancelar.isPending} onClick={() => void confirmarCancelacion()}>
+                {cancelar.isPending ? 'Cancelando…' : 'Sí, cancelar visita'}
+              </Button>
+            </div>
+          </dialog>,
+          document.body,
+        ) : null}
       </div>
-    ) : modo === 'editar' ? (
+    ) : (
       <form className="prog-edicion" onSubmit={guardar} noValidate aria-label={`Editar visita de las ${visita.hora}`}>
         <Campo id={ids('fecha')} label="Nueva fecha" error={errores.fecha} obligatorio>
           <input
@@ -137,22 +192,5 @@ export function AccionesVisita({ visita, tecnicos, hoy }: Props) {
           </Button>
         </div>
       </form>
-    ) : (
-      <div className="prog-edicion" role="group" aria-label={`Cancelar visita de las ${visita.hora}`}>
-        <p className="prog-fila__nota">¿Cancelar esta visita? El técnico dejará de verla en su agenda.</p>
-        {cancelar.isError ? (
-          <p className="prog-error" role="alert">
-            {textoDeError(cancelar.error)}
-          </p>
-        ) : null}
-        <div className="prog-fila__acciones">
-          <Button type="button" disabled={cancelar.isPending} onClick={() => void confirmarCancelacion()}>
-            {cancelar.isPending ? 'Cancelando…' : 'Sí, cancelar visita'}
-          </Button>
-          <Button type="button" variant="secondary" onClick={() => setModo('ver')}>
-            No, volver
-          </Button>
-        </div>
-      </div>
     );
 }

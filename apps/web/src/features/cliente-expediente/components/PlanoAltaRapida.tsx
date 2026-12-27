@@ -24,7 +24,7 @@ function mensajesDe(error: unknown): string {
 }
 
 /**
- * Parte opcional del paso Servicio en desratización: el plano del local (imagen PNG o JPEG) que sirve de fondo del mapa
+ * Paso opcional tras registrar un servicio de desratización: el plano del local (imagen PNG o JPEG) que sirve de fondo del mapa
  * murino. Se crea el plano y se sube su imagen con el mismo flujo de Mapa murino, donde se puede cambiar después.
  */
 export function PlanoAltaRapida({ codigoCliente, proyectoId, nombreSede, onListo, onVolverLista, onVerExpediente }: Props) {
@@ -100,7 +100,7 @@ export function PlanoAltaRapida({ codigoCliente, proyectoId, nombreSede, onListo
   );
 
   return (
-    <PasosAltaRapida paso={3} onVolverLista={onVolverLista} onVerExpediente={onVerExpediente} enviando={enviando}>
+    <PasosAltaRapida paso="plano" onVolverLista={onVolverLista} onVerExpediente={onVerExpediente} enviando={enviando}>
       {formulario}
     </PasosAltaRapida>
   );

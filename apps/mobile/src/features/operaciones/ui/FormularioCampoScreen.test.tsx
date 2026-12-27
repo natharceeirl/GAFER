@@ -110,6 +110,10 @@ function firmarComo(quien: 'tecnico' | 'supervisor') {
   (testRuntime.getByTestId('boton-confirmar-firma').props.onPress as () => void)();
 }
 
+function tocarCampo(testID: string) {
+  (testRuntime.getByTestId(testID).props.onPress as () => void)();
+}
+
 describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
   beforeEach(async () => {
     vi.useFakeTimers();
@@ -196,6 +200,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
     // F5: el paso de Insumos incluye los equipos autorizados fuera de la semilla
     (testRuntime.getByTestId('paso-fila-3').props.onPress as () => void)();
+    tocarCampo('boton-plegar-equipos');
     expect(testRuntime.queryByTestId(`equipo-toggle-${equipoExterno.id}`)).not.toBeNull();
     const textoEquipos = testRuntime.getTextContent();
     expect(textoEquipos).toContain('Termonebulizador Industrial Pro');
@@ -218,6 +223,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), onAbrirPlanillaDrt: vi.fn() });
     abrirListaPasos(testRuntime);
     (testRuntime.getByTestId('paso-fila-3').props.onPress as () => void)();
+    tocarCampo('boton-plegar-equipos');
     expect(testRuntime.queryByTestId(`equipo-toggle-${EQUIPOS_CATALOGO_SEMILLA[4].id}`)).not.toBeNull();
     expect(testRuntime.queryByTestId(`equipo-toggle-${EQUIPOS_CATALOGO_SEMILLA[0].id}`)).toBeNull();
     expect(testRuntime.queryByTestId('aviso-sin-equipos')).toBeNull();
@@ -228,6 +234,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     await prepararBorrador({ configServicio: { requiereCertificado: false, equiposAutorizados: [primero.id, segundo.id] } });
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
     irAPasoCampo(testRuntime, 'insumos');
+    expect(testRuntime.getTextContent()).toContain('Todos verificados (2/2) · Ver');
+    expect(testRuntime.queryByTestId(`equipo-toggle-${primero.id}`)).toBeNull();
+    tocarCampo('boton-plegar-equipos');
     const equipo = (id: string) => testRuntime.getByTestId(`equipo-toggle-${id}`);
     expect(equipo(primero.id).props.accessibilityRole).toBe('checkbox');
     expect(equipo(primero.id).props.accessibilityState).toMatchObject({ checked: true });
@@ -242,6 +251,91 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(equipo(primero.id).props.accessibilityState).toMatchObject({ checked: false });
     (equipo(primero.id).props.onPress as () => void)();
     expect(equipo(primero.id).props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  it.each(['23:45', 'inválida'])('ofrece atajos de hora de término con hora de inicio %s', async (horaInicio) => {
+    vi.setSystemTime(new Date(2026, 11, 27, 14, 20));
+    const formularioInicial = {
+      ...crearFormularioCampo({
+        cliente: { razonSocial: 'Cliente' },
+        sede: { nombre: 'Sede' },
+        servicio: { id: SERVICIO_UUID, tipo: 'DESINSECTACION' },
+      }),
+      horaInicio,
+    };
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), formularioInicial });
+
+    const valor = () => testRuntime.getTextContent(testRuntime.getByTestId('selector-hora-fin-valor'));
+    tocarCampo('selector-hora-fin-mas-1h');
+    expect(valor()).toBe(horaInicio === '23:45' ? '00:45' : '15:20');
+    tocarCampo('selector-hora-fin-ahora');
+    expect(valor()).toBe('14:20');
+    tocarCampo('selector-hora-fin-abrir');
+    expect(valor()).toBe('00:00');
+  });
+
+  it('completa la hora vacía al ir a Firma y conserva una hora ya registrada', async () => {
+    vi.setSystemTime(new Date(2026, 11, 27, 14, 20));
+    await prepararBorrador();
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+    irAPasoCampo(testRuntime, 'conformidad');
+    irAPasoCampo(testRuntime, 'personal');
+    const valor = () => testRuntime.getTextContent(testRuntime.getByTestId('selector-hora-fin-valor'));
+    expect(valor()).toBe('14:20');
+
+    vi.setSystemTime(new Date(2026, 11, 27, 15, 35));
+    irAPasoCampo(testRuntime, 'conformidad');
+    irAPasoCampo(testRuntime, 'personal');
+    expect(valor()).toBe('14:20');
+  });
+
+  it('completa la hora al intentar finalizar un borrador reabierto directamente en Firma', async () => {
+    vi.setSystemTime(new Date(2026, 11, 27, 14, 20));
+    await prepararBorrador();
+    await useBorradorStore.getState().guardarPasoActual(5, 'conformidad');
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+    tocarCampo('boton-cerrar-inspeccion');
+    irAPasoCampo(testRuntime, 'personal');
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('selector-hora-fin-valor'))).toBe('14:20');
+  });
+
+  it.each([true, false])('persiste el motivo de corrección y ofrece los pasos disponibles (DRT: %s)', async (esDrt) => {
+    const observacionSupervisor = 'Revisar MAPA, lotes, FOTOS, firma y hallazgos.';
+    await useBorradorStore.getState().reabrirParaCorreccion({
+      servicioId: SERVICIO_UUID,
+      usuarioId: TECNICO_UUID,
+      inspeccionId: 'd1111111-1111-4000-8000-000000000002',
+      configServicio: { tipoServicio: esDrt ? 'DRT' : 'DSS', observacionSupervisor },
+    });
+    useBorradorStore.setState({ borrador: null, borradores: [] });
+    await useBorradorStore.getState().restaurarActivoDeUsuario(TECNICO_UUID);
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+    const aviso = () => testRuntime.getTextContent(testRuntime.getByTestId('aviso-observacion-supervisor'));
+    expect(aviso()).toContain(observacionSupervisor);
+    for (const [clave, titulo] of [
+      ['fotos', 'Fotos de evidencia'],
+      ['insumos', 'Insumos, equipos y método'],
+      ['diagnostico', esDrt ? 'Resultados y diagnóstico' : 'Diagnóstico y hallazgos'],
+      ['conformidad', 'Conformidad y firma'],
+    ]) {
+      tocarCampo(`observacion-ir-${clave}`);
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos'))).toContain(titulo);
+      expect(aviso()).toContain(observacionSupervisor);
+    }
+    if (esDrt) {
+      tocarCampo('observacion-ir-drt_estaciones');
+      expect(testRuntime.queryByTestId('paso-recorrido')).not.toBeNull();
+    } else {
+      expect(testRuntime.queryByTestId('observacion-ir-drt_estaciones')).toBeNull();
+    }
+    tocarCampo('boton-plegar-observacion');
+    expect(aviso()).not.toContain(observacionSupervisor);
+    expect(testRuntime.queryByTestId('observacion-ir-fotos')).toBeNull();
+    tocarCampo('boton-plegar-observacion');
+    expect(aviso()).toContain(observacionSupervisor);
   });
 
   it('permite elegir el estado del insumo y compara la dosis con la referencia visible', async () => {
@@ -1423,6 +1517,46 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         tocar('boton-quitar-segundo-lote');
         enDisco = await guardarYLeer();
         expect(enDisco?.datosCampo?.drtLocal?.ceboVisita).toMatchObject({ segundoLote: false, lote2: '' });
+      });
+
+      it.each([true, false])('aplica el segundo lote con su vencimiento (también hay lote principal: %s)', async (dosLotes) => {
+        const insumoId = INSUMOS_CATALOGO_SEMILLA[1].id;
+        const otroId = INSUMOS_CATALOGO_SEMILLA[0].id;
+        await prepararBorrador({
+          servicioTipo: 'DESRATIZACION',
+          configServicio: { tipoServicio: 'DRT', insumosAutorizados: [insumoId, otroId] },
+        });
+        testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+        tocar('chip-cebo-BLOQUE_10G');
+        if (dosLotes) {
+          escribir('input-cebo-visita-lote', 'L-1');
+          tocar('selector-cebo-visita-vencimiento-mas-1-anio');
+        }
+        tocar('boton-agregar-segundo-lote');
+        escribir('input-cebo-visita-lote2', 'L-2');
+        tocar('selector-cebo-visita-vencimiento2-abrir');
+
+        irAPasoCampoDrt(testRuntime, 'insumos');
+        const inputLote = `input-lote-${insumoId}`;
+        const aplicado = `insumo-toggle-aplicado-${insumoId}`;
+        if (dosLotes) {
+          escribir(inputLote, '');
+          tocar(`insumo-toggle-no-aplicado-${insumoId}`);
+          tocar(aplicado);
+          expect(testRuntime.getByTestId(inputLote).props.value).toBe('');
+          expect(testRuntime.queryByTestId(`lote-chip-${insumoId}-L-1`)).not.toBeNull();
+          tocar(`lote-chip-${insumoId}-L-2`);
+        } else {
+          tocar(aplicado);
+        }
+        expect(testRuntime.getByTestId(inputLote).props.value).toBe('L-2');
+        const borrador = await guardarYLeer();
+        const aplicadoGuardado = borrador?.datosCampo?.insumos.find((i) => i.insumoId === insumoId);
+        expect(aplicadoGuardado).toMatchObject({ lote: 'L-2', vencimiento: '2027-06-15' });
+        escribir(inputLote, 'MANUAL');
+        expect(testRuntime.getByTestId(inputLote).props.value).toBe('MANUAL');
+        tocar(`insumo-toggle-aplicado-${otroId}`);
+        expect(testRuntime.queryByTestId(`lotes-sugeridos-${otroId}`)).toBeNull();
       });
 
       it('Resultados DRT: se calculan desde las estaciones y cada número se puede corregir y volver al cálculo', async () => {

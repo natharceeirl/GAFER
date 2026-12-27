@@ -22,6 +22,8 @@ interface AltaFormLayoutProps {
   bloqueado?: boolean;
   /** Mensaje de error para el aviso del formulario. */
   errorGeneral?: string | null;
+  avisoContextual?: string | null;
+  controles?: ReactNode;
   children: ReactNode;
 }
 
@@ -51,6 +53,8 @@ export function AltaFormLayout({
   enviando = false,
   bloqueado = false,
   errorGeneral = null,
+  avisoContextual,
+  controles,
   children,
 }: AltaFormLayoutProps) {
   const aviso = useRef<HTMLDivElement>(null);
@@ -91,6 +95,8 @@ export function AltaFormLayout({
         }
       />
       <form className="alta-form" onSubmit={enviar} noValidate>
+        {avisoContextual ? <p className="alta-rapida__aviso" role="status">{avisoContextual}</p> : null}
+        {controles}
         {hayErroresDeValidacion || errorGeneral ? (
           <div className="alta-form__resumen" role="alert" tabIndex={-1} ref={aviso}>
             {hayErroresDeValidacion ? (

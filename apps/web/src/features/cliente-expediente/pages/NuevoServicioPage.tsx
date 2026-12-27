@@ -28,6 +28,7 @@ interface Props {
   erroresServidor?: Errores<keyof DatosServicio>;
   /** Error del servidor que no corresponde a un campo. */
   errorGeneral?: string | null;
+  avisoContextual?: string | null;
   onRegistrar: (datos: DatosServicio) => void;
   onCancelar?: () => void;
 }
@@ -73,6 +74,7 @@ export function NuevoServicioPage({
   enviando = false,
   erroresServidor = SIN_ERRORES,
   errorGeneral = null,
+  avisoContextual,
   onRegistrar,
   onCancelar,
 }: Props) {
@@ -152,6 +154,7 @@ export function NuevoServicioPage({
       mostrarErrores={intentado}
       enviando={enviando}
       errorGeneral={errorGeneral}
+      avisoContextual={avisoContextual}
       onSubmit={registrar}
       onCancelar={onCancelar}
     >

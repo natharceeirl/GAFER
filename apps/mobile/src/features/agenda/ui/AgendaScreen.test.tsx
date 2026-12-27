@@ -721,6 +721,8 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await flushMicrotasks();
     irAPasoCampo(testRuntime, 'insumos');
     const equipoId = String(visita.equiposAutorizados?.[0]);
+    const plegar = testRuntime.queryByTestId('boton-plegar-equipos');
+    if (plegar) (plegar.props.onPress as () => void)();
     const toggle = testRuntime.getByTestId(`equipo-toggle-${equipoId}`);
     const marcadoAntes = (toggle.props.accessibilityState as { checked: boolean }).checked;
     (toggle.props.onPress as () => void)();

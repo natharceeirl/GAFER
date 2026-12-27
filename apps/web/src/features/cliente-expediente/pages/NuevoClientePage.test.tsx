@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LARGO_MAXIMO_TELEFONO } from '@gafer/contracts';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { NuevoClientePage } from './NuevoClientePage';
 import { actualizacionDeDatos, datosDeFila, filaDeApi, registroDeDatos } from '../model/cliente-mapper';
@@ -125,7 +124,7 @@ describe('NuevoClientePage — alta', () => {
     completarAlta();
     const telefono = screen.getByLabelText('Teléfono');
     expect(telefono).toHaveAttribute('inputmode', 'tel');
-    expect(telefono).toHaveAttribute('maxlength', String(LARGO_MAXIMO_TELEFONO));
+    expect(telefono).toHaveAttribute('maxlength', '9');
     escribir('Teléfono', '95812345678901234567');
 
     enviar('Registrar cliente');
@@ -185,6 +184,7 @@ describe('NuevoClientePage — edición de la ficha', () => {
     render(<NuevoClientePage giros={GIROS} inicial={existente} anticipacionInicial={45} onRegistrar={() => {}} onCancelar={() => {}} />);
 
     expect(screen.getByLabelText('RUC')).toBeDisabled();
+    expect(screen.getByLabelText('RUC')).toHaveAttribute('maxlength', '11');
     expect(screen.getByLabelText('RUC')).toHaveValue('20512345678');
     expect(screen.getByLabelText('Código corto')).toBeDisabled();
     expect(screen.getByLabelText('Código corto')).toHaveValue('KAPPA');
@@ -219,6 +219,7 @@ describe('NuevoClientePage — edición de la ficha', () => {
     });
     render(<NuevoClientePage giros={GIROS} inicial={datosDeFila(fila)} anticipacionInicial={45} onRegistrar={registrar} />);
     expect(screen.getByLabelText('Teléfono adicional 1')).toHaveValue('987 654 321');
+    expect(screen.getByLabelText('Teléfono adicional 1')).toHaveAttribute('maxlength', '9');
     expect(screen.getByLabelText('Teléfono adicional 2')).toHaveValue('954 227 118');
     expect(screen.getByLabelText('Correo adicional 1')).toHaveValue('servicio@kappa.pe');
     expect(screen.queryByLabelText('Nombre del campo 2')).not.toBeInTheDocument();

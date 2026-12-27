@@ -5,26 +5,30 @@
 
 .mant-page__body {
   display: grid;
-  grid-template-columns: 200px 1fr;
-  gap: 24px;
-  padding: 24px 32px 48px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: 0 24px 48px;
   align-items: start;
 }
 
-.mant-rail {
+.mant-nav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   gap: 4px;
-  border-right: 2px dashed var(--gf-rule);
-  padding-right: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--gf-rule);
+  background: var(--gf-bg);
 }
 
-.mant-rail__item {
+.mant-nav__item {
   display: flex;
   align-items: center;
   gap: 8px;
   text-align: left;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: none;
   background: none;
   font-family: var(--gf-font-ui);
@@ -34,14 +38,14 @@
   border-radius: var(--gf-radius);
   cursor: pointer;
 }
-.mant-rail__item > svg {
+.mant-nav__item > svg {
   flex: none;
 }
-.mant-rail__item:hover {
+.mant-nav__item:hover {
   background: var(--gf-panel);
   color: var(--gf-ink);
 }
-.mant-rail__item--activo {
+.mant-nav__item[aria-current='true'] {
   background: var(--gf-ink);
   color: var(--gf-panel);
 }
@@ -73,6 +77,48 @@
 .mant-tabla__mono {
   font-family: var(--gf-font-mono);
 }
+.mant-tabla__detalle {
+  display: block;
+  margin-top: 2px;
+  color: var(--gf-ink-soft);
+  font-size: 12px;
+}
+
+.mant-seccion--tabla .dt__tabla th,
+.mant-seccion--tabla .dt__tabla td {
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+}
+.mant-seccion--tabla .dt__orden,
+.mant-seccion--tabla .dt-acciones {
+  gap: 4px;
+}
+.mant-seccion--tabla .dt-acciones {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.mant-seccion--tabla .mant-estado-select {
+  max-width: min(100%, 11rem);
+}
+
+.mant-dialogo-clave {
+  position: fixed;
+  inset: 0;
+  width: min(480px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--gf-ink);
+}
+.mant-dialogo-clave::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.mant-dialogo-clave .dialogo-estado {
+  margin: 0;
+  padding: 16px;
+}
 
 .mant-estado {
   font-size: 11px;
@@ -99,10 +145,20 @@
   font-family: var(--gf-font-ui);
 }
 
-.mant-catalogos-grid {
+.mant-etiquetas {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 20px;
+  gap: 28px;
+}
+
+.mant-etiquetas__guardar,
+.mant-etiquetas__acciones {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.mant-etiquetas__acciones .mant-estado {
+  margin-inline-end: auto;
 }
 
 .mant-catalogos-nav {
@@ -149,16 +205,29 @@
 .mant-catalogo__lista li:last-child {
   border-bottom: none;
 }
-/* El texto del ítem ocupa lo que dejan sus acciones; el panel de vínculos o la confirmación bajan a su propia línea. */
+/* El texto conserva el espacio que dejan las acciones de la fila. */
 .mant-catalogo__lista li > span:first-child {
   flex: 1 1 0;
   min-width: 6rem;
+  overflow-wrap: anywhere;
 }
-/* Campo de texto dentro de la lista (etiqueta de un código o edición de un ítem), con el estilo del de agregar. */
-.mant-catalogo__lista li > input[type='text'] {
+.mant-catalogo__panel {
+  flex-basis: 100%;
+  min-width: 0;
+  scroll-margin-top: 7rem;
+}
+.mant-catalogo__edicion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mant-etiquetas__lista li > input,
+.mant-catalogo__edicion > input {
   flex: 1 1 0;
-  min-width: 8rem;
-  min-height: 36px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 34px;
   padding: 6px 10px;
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
@@ -167,17 +236,20 @@
   font-family: var(--gf-font-ui);
   font-size: 13.5px;
 }
-.mant-catalogo__quitar {
-  border: none;
-  background: none;
-  color: var(--gf-ink-faint);
-  font-size: 16px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 2px 6px;
+.mant-etiquetas__lista li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  padding: 5px 8px;
 }
-.mant-catalogo__quitar:hover {
-  color: var(--gf-rojo);
+.mant-etiquetas__lista--personalizadas li {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(132px, auto);
+}
+.mant-etiquetas__lista li > span:first-child {
+  min-width: 0;
+}
+.mant-etiquetas__lista .mant-aviso {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
 .mant-catalogo__agregar {
@@ -204,13 +276,10 @@
   margin: 0 0 8px;
 }
 
-.mant-catalogo__personalizadas .mant-catalogo__lista span {
-  overflow-wrap: anywhere;
-}
-
 .mant-catalogo__personalizadas .mant-catalogo__agregar {
-  flex-direction: column;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: end;
 }
 
 .mant-catalogo__personalizadas label {
@@ -221,15 +290,28 @@
 
 @media (max-width: 640px) {
   .mant-page__body {
-    grid-template-columns: 1fr;
+    padding-inline: 16px;
   }
-  .mant-rail {
-    flex-direction: row;
-    flex-wrap: wrap;
-    border-right: none;
-    border-bottom: 2px dashed var(--gf-rule);
-    padding-right: 0;
-    padding-bottom: 10px;
+  .mant-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .mant-nav__item {
+    flex: none;
+  }
+  .mant-catalogo__panel {
+    scroll-margin-top: 4rem;
+  }
+  .mant-etiquetas__lista--personalizadas li,
+  .mant-catalogo__personalizadas .mant-catalogo__agregar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+  .mant-etiquetas__acciones,
+  .mant-catalogo__personalizadas .mant-catalogo__agregar button {
+    grid-column: 1 / -1;
+  }
+  .mant-catalogo__personalizadas .mant-catalogo__agregar button {
+    justify-self: end;
   }
 }
 

@@ -9,9 +9,9 @@ import { EstadoError } from '../../cliente-expediente/components/EstadoConsulta'
 import { useClientes } from '../../cliente-expediente/api/use-clientes';
 import { useSedes } from '../../cliente-expediente/api/use-sedes';
 import { etiquetaFrecuencia, etiquetaTipoServicio } from '../../cliente-expediente/model/catalogos-servicio';
-import { useProgramarVisita, useProgramarVisitasPorFrecuencia } from '../api/use-programacion';
-import { etiquetaDia, fechasPorFrecuencia } from '../model/calendario';
-import { registroDeVisita, serviciosProgramables, validarVisita, type DatosVisita, type PreseleccionVisita } from '../model/programacion';
+import { useProgramarVisita, useProgramarVisitasPorFrecuencia, useVisitasDelDia, useVisitasDelMes } from '../api/use-programacion';
+import { etiquetaDia, etiquetaMes, fechasPorFrecuencia, primerDiaDelMes, ultimoDiaDelMes } from '../model/calendario';
+import { fechasYaProgramadas, registroDeVisita, serviciosProgramables, validarVisita, type DatosVisita, type PreseleccionVisita } from '../model/programacion';
 
 const VACIO: Omit<DatosVisita, 'fecha'> = {
   clienteId: '',
@@ -24,6 +24,7 @@ const VACIO: Omit<DatosVisita, 'fecha'> = {
 
 type Errores = Partial<Record<keyof DatosVisita, string>>;
 const CAMPOS_SERVIDOR: Array<keyof DatosVisita> = ['servicioId', 'fecha', 'hora', 'tecnicoTitularId', 'observaciones'];
+const VISITA_DUPLICADA = 'Ya existe una visita para este servicio en la fecha y hora elegidas.';
 
 /** Errores 400 del servidor llevados a los campos del formulario; lo que no tiene campo queda como mensaje general. */
 function erroresDelServidor(error: unknown): { campos: Errores; general: string | null } {
@@ -58,53 +59,62 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
   const [intentado, setIntentado] = useState(false);
   const [porFrecuencia, setPorFrecuencia] = useState(false);
   const [excluidas, setExcluidas] = useState<string[]>([]);
-  const [programadasPorServicio, setProgramadasPorServicio] = useState<Record<string, string[]>>({});
   const [fallidas, setFallidas] = useState<Record<string, string>>({});
+  const [errorLocal, setErrorLocal] = useState<{ fecha: string; mensaje: string } | null>(null);
+  const [verificando, setVerificando] = useState(false);
   const sedes = useSedes(datos.clienteId === '' ? null : datos.clienteId);
   const programar = useProgramarVisita();
   const programarLote = useProgramarVisitasPorFrecuencia();
-  const guardando = programar.isPending || programarLote.isPending;
+  const guardando = verificando || programar.isPending || programarLote.isPending;
 
   const clientesActivos = (clientes.data ?? []).filter((c) => c.estado === 'ACTIVO');
   const sedesActivas = (sedes.data ?? []).filter((s) => s.estado === 'ACTIVO');
   const sede = sedesActivas.find((s) => s.id === datos.proyectoId);
   const servicios = sede ? serviciosProgramables(sede.servicios) : [];
   const servicio = servicios.find((s) => s.id === datos.servicioId);
+  const fechaValida = /^\d{4}-\d{2}-\d{2}$/.test(fecha);
   const fechas = porFrecuencia && servicio && fecha >= hoy ? fechasPorFrecuencia(fecha, servicio.frecuencia) : [];
-  const programadas = programadasPorServicio[datos.servicioId] ?? [];
-  const seleccionadas = fechas.filter((dia) => !excluidas.includes(dia) && !programadas.includes(dia));
+  const visitasDia = useVisitasDelDia(fecha, !porFrecuencia && fechaValida && fecha >= hoy && datos.servicioId !== '');
+  const visitasMes = useVisitasDelMes(
+    fechas.length ? primerDiaDelMes(fecha) : '',
+    fechas.length ? ultimoDiaDelMes(fecha) : '',
+    fechas.length > 0,
+  );
+  const visitas = porFrecuencia ? visitasMes : visitasDia;
+  const programadas = fechasYaProgramadas(visitas.data ?? [], datos);
+  const incluidas = fechas.filter((dia) => !excluidas.includes(dia));
+  const seleccionadas = incluidas.filter((dia) => !programadas.has(dia));
+  const omitidas = incluidas.length - seleccionadas.length;
   const servidor = erroresDelServidor(programar.error);
   const errores: Errores = { ...(intentado ? validarVisita(datos, hoy) : {}), ...servidor.campos };
+  const mensajeGeneral = errorLocal?.fecha === fecha ? errorLocal.mensaje : servidor.general;
 
   function set<K extends keyof typeof VACIO>(campo: K, valor: (typeof VACIO)[K]) {
     setCampos((prev) => ({ ...prev, [campo]: valor }));
+    setErrorLocal(null);
     programar.reset();
   }
 
   function reiniciarVistaPrevia() {
     setExcluidas([]);
     setFallidas({});
+    setErrorLocal(null);
   }
 
   function limpiar() {
     setCampos(VACIO);
     onCambiarFecha(hoy);
     reiniciarVistaPrevia();
-    setProgramadasPorServicio({});
     setIntentado(false);
     programar.reset();
   }
 
-  function enviarLote() {
-    if (seleccionadas.length === 0) return;
-    programarLote.mutate(seleccionadas.map((dia) => registroDeVisita({ ...datos, fecha: dia, observaciones: '' })), {
+  function enviarLote(dias: string[]) {
+    if (dias.length === 0) return;
+    programarLote.mutate(dias.map((dia) => registroDeVisita({ ...datos, fecha: dia, observaciones: '' })), {
       onSuccess: (resultado) => {
         const total = resultado.programadas.length;
         if (total > 0) {
-          setProgramadasPorServicio((prev) => ({
-            ...prev,
-            [datos.servicioId]: [...(prev[datos.servicioId] ?? []), ...resultado.programadas],
-          }));
           toast.exito(total === 1 ? '1 visita programada.' : `${total} visitas programadas.`);
         }
         setFallidas(Object.fromEntries(resultado.fallidas.map(({ fecha: dia, error }) => [
@@ -118,14 +128,36 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
     });
   }
 
-  function enviar(e: FormEvent) {
+  async function enviar(e: FormEvent) {
     e.preventDefault();
     if (guardando) return;
     setIntentado(true);
+    setErrorLocal(null);
     programar.reset();
     if (Object.keys(validarVisita(datos, hoy)).length > 0) return;
+    if (porFrecuencia && incluidas.length === 0) return;
+
+    let existentes = programadas;
+    if (!visitas.isSuccess || visitas.isFetching) {
+      setVerificando(true);
+      try {
+        const resultado = await visitas.refetch();
+        if (!resultado.isSuccess) {
+          setErrorLocal({ fecha, mensaje: 'No se pudieron verificar las visitas existentes. Intenta programar de nuevo.' });
+          return;
+        }
+        existentes = fechasYaProgramadas(resultado.data, datos);
+      } finally {
+        setVerificando(false);
+      }
+    }
     if (porFrecuencia) {
-      enviarLote();
+      enviarLote(incluidas.filter((dia) => !existentes.has(dia)));
+      return;
+    }
+    if (existentes.has(fecha)) {
+      setErrorLocal({ fecha, mensaje: VISITA_DUPLICADA });
+      toast.error(VISITA_DUPLICADA);
       return;
     }
     programar.mutate(registroDeVisita(datos), {
@@ -158,6 +190,7 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
         onClick={() => {
           setPorFrecuencia(!porFrecuencia);
           setIntentado(false);
+          setErrorLocal(null);
           programar.reset();
         }}
       >
@@ -234,7 +267,17 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
           />
         </Campo>
         <Campo id="prog-hora" label="Hora" error={errores.hora} obligatorio>
-          <input {...ariaError('prog-hora', errores.hora)} type="time" value={datos.hora} disabled={guardando} onChange={(e) => set('hora', e.target.value)} required />
+          <input
+            {...ariaError('prog-hora', errores.hora)}
+            type="time"
+            value={datos.hora}
+            disabled={guardando}
+            onChange={(e) => {
+              set('hora', e.target.value);
+              setFallidas({});
+            }}
+            required
+          />
         </Campo>
         <Campo
           id="prog-tecnico"
@@ -258,36 +301,45 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
           {porFrecuencia ? (
             <fieldset className="prog-frecuencia">
               <legend>Fechas previstas</legend>
+              <p className="prog-frecuencia__nota">
+                Las visitas se calculan según la frecuencia, desde la fecha de inicio hasta el último día{' '}
+                {fechaValida ? `de ${etiquetaMes(fecha)}` : 'del mes elegido'}. Las repeticiones que caen en meses siguientes quedan fuera.
+              </p>
               {fechas.length ? (
                 <>
-                  <p className="prog-frecuencia__nota" aria-live="polite">{seleccionadas.length} de {fechas.length} fechas por confirmar</p>
+                  <p className="prog-frecuencia__nota" role="status">
+                    {seleccionadas.length} de {fechas.length} fechas por confirmar.
+                    {omitidas === 1 ? ' Se omitirá 1 fecha ya programada.' : omitidas > 1 ? ` Se omitirán ${omitidas} fechas ya programadas.` : ''}
+                    {seleccionadas.length === 0 && (omitidas > 0 ? ' Elige otra hora o fecha de inicio para programar más visitas.' : ' Marca al menos una fecha para continuar.')}
+                  </p>
                   <ul className="prog-frecuencia__fechas">
                     {fechas.map((dia) => {
-                      const hecha = programadas.includes(dia);
+                      const hecha = programadas.has(dia);
+                      const fallo = hecha ? undefined : fallidas[dia];
                       return (
                         <li key={dia}>
                           <label className="prog-frecuencia__fecha">
                             <input
                               type="checkbox"
                               value={dia}
-                              checked={hecha || !excluidas.includes(dia)}
+                              checked={!hecha && !excluidas.includes(dia)}
                               disabled={guardando || hecha}
-                              aria-describedby={fallidas[dia] ? `prog-fallo-${dia}` : undefined}
+                              aria-describedby={fallo ? `prog-fallo-${dia}` : undefined}
                               onChange={(e) => {
                                 const incluir = e.target.checked;
                                 setExcluidas((prev) => incluir ? prev.filter((f) => f !== dia) : [...prev, dia]);
                               }}
                             />
-                            <span>{etiquetaDia(dia)}{hecha ? <small>Programada</small> : null}</span>
+                            <span>{etiquetaDia(dia)}{hecha ? <small>Ya programada</small> : null}</span>
                           </label>
-                          {fallidas[dia] ? <small id={`prog-fallo-${dia}`} className="prog-frecuencia__fallo">{fallidas[dia]}</small> : null}
+                          {fallo ? <small id={`prog-fallo-${dia}`} className="prog-frecuencia__fallo">{fallo}</small> : null}
                         </li>
                       );
                     })}
                   </ul>
                 </>
               ) : (
-                <p className="prog-frecuencia__nota">Elige un servicio y una fecha de inicio para ver las visitas hasta fin de mes.</p>
+                <p className="prog-frecuencia__nota">Elige un servicio y una fecha de inicio a partir de hoy para ver las visitas previstas.</p>
               )}
             </fieldset>
           ) : null}
@@ -305,15 +357,15 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
           </Campo>
         ) : null}
       </Bloque>
-      {servidor.general ? (
+      {mensajeGeneral ? (
         <p className="prog-error" role="alert">
-          {servidor.general}
+          {mensajeGeneral}
         </p>
       ) : null}
       <div className="prog-form__acciones">
         <Button type="button" variant="secondary" disabled={guardando} onClick={limpiar}>Limpiar formulario</Button>
         <Button type="submit" variant="primary" disabled={guardando || (porFrecuencia && seleccionadas.length === 0)}>
-          {guardando ? 'Programando…' : porFrecuencia ? 'Confirmar visitas' : 'Programar visita'}
+          {verificando ? 'Verificando visitas…' : guardando ? 'Programando…' : porFrecuencia ? 'Confirmar visitas' : 'Programar visita'}
         </Button>
       </div>
     </form>

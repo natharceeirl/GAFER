@@ -37,7 +37,7 @@ export function EquiposSeccion({ onNuevo, onEditar }: Props) {
   }
 
   return (
-    <div className="mant-seccion">
+    <div className="mant-seccion mant-seccion--tabla">
       <div className="mant-barra">
         <p className="mant-barra__texto">Un equipo fuera de servicio no se puede asignar a un servicio contratado.</p>
         <Button type="button" variant="primary" onClick={onNuevo}>
@@ -54,13 +54,13 @@ export function EquiposSeccion({ onNuevo, onEditar }: Props) {
         clave={(e) => e.id}
         columnas={[
           { id: 'nombre', etiqueta: 'Equipo', render: (e) => e.nombre, valorOrden: (e) => e.nombre },
-          { id: 'codigo', etiqueta: 'Código interno', render: (e) => <span className="mant-tabla__mono">{e.codigoInterno}</span>, valorOrden: (e) => e.codigoInterno },
+          { id: 'codigo', etiqueta: 'Código', render: (e) => <span className="mant-tabla__mono">{e.codigoInterno}</span>, valorOrden: (e) => e.codigoInterno },
           { id: 'tipo', etiqueta: 'Tipo', render: (e) => etiquetaTipoEquipo(e.tipo), valorOrden: (e) => etiquetaTipoEquipo(e.tipo) },
           { id: 'marca', etiqueta: 'Marca y modelo', render: (e) => e.marcaModelo ?? '—', valorOrden: (e) => e.marcaModelo },
-          { id: 'proximo', etiqueta: 'Próximo mantenimiento', render: (e) => e.proximoMantenimiento ?? '—', valorOrden: (e) => e.proximoMantenimiento },
+          { id: 'proximo', etiqueta: 'Próx. mantenimiento', render: (e) => e.proximoMantenimiento ?? '—', valorOrden: (e) => e.proximoMantenimiento },
           {
             id: 'estado',
-            etiqueta: 'Estado operativo',
+            etiqueta: 'Estado',
             render: (e) => (
               <select
                 className={`mant-estado-select mant-estado--${CLASE_ESTADO[e.estadoOperativo] ?? 'off'}`}

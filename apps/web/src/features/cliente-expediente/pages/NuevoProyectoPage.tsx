@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { LARGO_MAXIMO_TELEFONO, MONTO_MAXIMO, esClienteVarios } from '@gafer/contracts';
+import { useEffect, useState, type ReactNode } from 'react';
+import { MONTO_MAXIMO, esClienteVarios } from '@gafer/contracts';
 import { AltaFormLayout } from '../components/AltaForm';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { validarProyecto, type DatosProyecto, type Errores } from '../model/validaciones';
@@ -17,6 +17,8 @@ interface Props {
   erroresServidor?: Errores<keyof DatosProyecto>;
   /** Error del servidor que no corresponde a un campo. */
   errorGeneral?: string | null;
+  avisoContextual?: string;
+  controles?: ReactNode;
   onRegistrar: (datos: DatosProyecto) => void;
   onCancelar?: () => void;
 }
@@ -48,6 +50,8 @@ export function NuevoProyectoPage({
   enviando = false,
   erroresServidor = SIN_ERRORES,
   errorGeneral = null,
+  avisoContextual,
+  controles,
   onRegistrar,
   onCancelar,
 }: Props) {
@@ -94,6 +98,8 @@ export function NuevoProyectoPage({
       mostrarErrores={intentado}
       enviando={enviando}
       errorGeneral={aviso}
+      avisoContextual={avisoContextual}
+      controles={controles}
       onSubmit={registrar}
       onCancelar={onCancelar}
     >
@@ -212,10 +218,10 @@ export function NuevoProyectoPage({
             required
             type="tel"
             inputMode="tel"
-            maxLength={LARGO_MAXIMO_TELEFONO}
+            maxLength={9}
             value={datos.contactoTelefono}
             onChange={(e) => set('contactoTelefono', e.target.value)}
-            placeholder="Ej.: 054 000000"
+            placeholder="Ej.: 054000000"
           />
         </Campo>
         <Campo

@@ -44,6 +44,7 @@ function pulsar(boton: HTMLElement) {
 
 const pasoActual = () => screen.getByRole('navigation', { name: 'Alta rápida de cliente' });
 const volverLista = () => screen.getByRole('button', { name: 'Volver a la lista de clientes' });
+const confirmarSalida = () => screen.getByRole('dialog', { name: '¿Salir del alta rápida?' });
 
 function comprobarPaso(numero: number, nombre: string, titulo: string) {
   const indicador = pasoActual();
@@ -119,6 +120,8 @@ async function recorrerAlta() {
 
 describe('alta rápida encadenada: cliente → sede → servicio → resumen (GAF-99)', () => {
   beforeEach(() => {
+    HTMLDialogElement.prototype.showModal ??= function () { this.setAttribute('open', ''); };
+    HTMLDialogElement.prototype.close ??= function () { this.removeAttribute('open'); };
     useToasts.setState({ toasts: [] });
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
@@ -146,7 +149,9 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     expect(await screen.findByRole('heading', { name: 'Nueva sede' })).toBeInTheDocument();
     comprobarPaso(2, 'Sede', 'Nueva sede');
     comprobarSalidaUnica();
-    expect(screen.getByText(/Cliente MUESTRA registrado/)).toHaveAttribute('role', 'status');
+    const opcionSinSedes = screen.getByRole('checkbox', { name: 'La empresa no tiene sedes' });
+    const formularioSede = opcionSinSedes.closest('form')!;
+    expect(within(formularioSede).getByText(/Cliente MUESTRA registrado/)).toHaveAttribute('role', 'status');
     const clienteCreado = cuerpoDe(llamadasA(fetchMock, 'POST', '/clientes')[0]) as { codigoCorto: string };
     expect(clienteCreado.codigoCorto).toBe('MUESTRA');
 
@@ -156,7 +161,8 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     expect(await screen.findByRole('heading', { name: 'Nuevo servicio' })).toBeInTheDocument();
     comprobarPaso(3, 'Servicio', 'Nuevo servicio');
     comprobarSalidaUnica();
-    expect(screen.getByText(/Sede PLANTA_NORTE registrada/)).toHaveAttribute('role', 'status');
+    const formularioServicio = screen.getByLabelText('Tipo de servicio').closest('form')!;
+    expect(within(formularioServicio).getByText(/Sede PLANTA_NORTE registrada/)).toHaveAttribute('role', 'status');
     const sedeCreada = cuerpoDe(llamadasA(fetchMock, 'POST', '/proyectos')[0]) as { clienteId: string };
     expect(sedeCreada.clienteId).toMatch(/^aaaaaaaa-/);
 
@@ -234,6 +240,21 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     expect(llamadasA(fetchMock, 'POST')).toHaveLength(0);
   });
 
+  it('en el paso 1 con cambios, permite seguir editando o confirmar la salida', async () => {
+    montar(estadoSoloCliente(), { iniciarEnAltaRapida: true });
+    escribir('Razón social', 'Muestra');
+
+    fireEvent.click(volverLista());
+    fireEvent.click(within(confirmarSalida()).getByRole('button', { name: 'Seguir con el alta' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Razón social')).toHaveValue('Muestra');
+
+    fireEvent.click(volverLista());
+    fireEvent.click(within(confirmarSalida()).getByRole('button', { name: 'Salir a la lista' }));
+    expect(await screen.findByRole('heading', { name: 'Cartera de clientes' })).toBeInTheDocument();
+    expect(llamadasA(fetchMock, 'POST')).toHaveLength(0);
+  });
+
   it('«Ver expediente» en el paso 2 abre la ficha del cliente ya registrado', async () => {
     montar(estadoSoloCliente());
     fireEvent.click(await screen.findByRole('button', { name: 'Nuevo cliente' }));
@@ -258,6 +279,7 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     expect(screen.getByRole('button', { name: 'Ver expediente' })).toBeEnabled();
 
     fireEvent.click(volverLista());
+    fireEvent.click(within(confirmarSalida()).getByRole('button', { name: 'Salir a la lista' }));
 
     expect(await screen.findByRole('heading', { name: 'Cartera de clientes' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Ver expediente de Muestra Alimentos S.A.C.' })).toBeInTheDocument();
@@ -394,10 +416,11 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     it('desmarcar la opción vuelve al formulario completo de la sede', async () => {
       montar(estadoSoloCliente());
       await hastaElPasoSede();
-      const opcion = screen.getByRole('checkbox', { name: 'La empresa no tiene sedes' });
+      const opcion = () => screen.getByRole('checkbox', { name: 'La empresa no tiene sedes' });
 
-      fireEvent.click(opcion);
-      fireEvent.click(opcion);
+      fireEvent.click(opcion());
+      expect(opcion()).toHaveFocus();
+      fireEvent.click(opcion());
 
       expect(screen.getByRole('heading', { name: 'Nueva sede' })).toBeInTheDocument();
     });
@@ -423,7 +446,9 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
       montar(estado);
       await hastaElPasoPlano();
 
-      comprobarPaso(3, 'Servicio', 'Plano del local');
+      expect(pasoActual()).toHaveTextContent('Paso opcional');
+      expect(within(pasoActual()).getByText('Plano (opcional)')).toHaveAttribute('aria-current', 'step');
+      expect(within(pasoActual()).getByText('Servicio')).not.toHaveAttribute('aria-current');
       comprobarSalidaUnica();
       expect(screen.getByLabelText('Nombre del plano')).toHaveValue('Planta principal');
       fireEvent.change(screen.getByLabelText('Imagen del plano'), { target: { files: [imagenPng()] } });

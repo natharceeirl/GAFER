@@ -354,6 +354,8 @@ export interface InsumoServicioConfig {
 }
 
 export interface ConfigServicioBorrador {
+  /** Motivo del supervisor que acompaña al borrador reabierto para corrección. */
+  observacionSupervisor?: string;
   /** Proyecto (sede) del servidor: permite reabrir el borrador con su Mapa Murino sin tener la visita ni la sede a mano. */
   proyectoId?: string;
   /** Dirección real de la sede, para la cabecera del acta. */

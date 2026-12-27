@@ -1,4 +1,7 @@
 .alta-rapida__encabezado {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: grid;
   gap: 12px;
   padding: 12px 20px;
@@ -46,8 +49,7 @@
   color: var(--gf-ink);
 }
 .alta-rapida__aviso {
-  max-width: 740px;
-  margin: 8px auto 0;
+  margin: 0;
   padding: 10px 16px;
   background: var(--gf-verde);
   color: var(--gf-verde-ink);
@@ -61,8 +63,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: 740px;
-  margin: 12px auto 0;
+  min-height: 44px;
+  box-sizing: border-box;
   padding: 10px 16px;
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
@@ -74,8 +76,11 @@
   cursor: pointer;
 }
 .alta-rapida__opcion input[type='checkbox'] {
+  flex: none;
   width: 18px;
   height: 18px;
+  min-height: 0;
+  padding: 0;
   margin: 0;
   accent-color: var(--gf-ink);
 }
@@ -102,4 +107,27 @@
   margin: 0;
   font-size: 13px;
   color: var(--gf-ink-soft);
+}
+
+.alta-rapida__dialogo {
+  max-width: min(420px, calc(100% - 32px));
+  box-sizing: border-box;
+  padding: 20px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  color: var(--gf-ink);
+}
+.alta-rapida__dialogo::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+.alta-rapida__dialogo h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.alta-rapida__dialogo p {
+  margin: 8px 0 16px;
+}
+.alta-rapida__dialogo .alta-rapida__acciones {
+  justify-content: flex-end;
 }

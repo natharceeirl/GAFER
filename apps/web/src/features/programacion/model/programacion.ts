@@ -20,6 +20,16 @@ export interface DatosVisita {
   observaciones: string;
 }
 
+type VisitaParaDuplicados = Pick<VisitaProgramacion, 'servicioId' | 'fecha' | 'hora'> & { estado?: string };
+
+export function fechasYaProgramadas(
+  visitas: readonly VisitaParaDuplicados[],
+  { servicioId, hora }: Pick<DatosVisita, 'servicioId' | 'hora'>,
+): Set<string> {
+  // El API actual elimina las canceladas. Si el listado incluye un estado de cancelación, se omite también.
+  return new Set(visitas.filter((v) => v.estado !== 'CANCELADA' && v.servicioId === servicioId && v.hora === hora).map((v) => v.fecha));
+}
+
 /** Lo que se puede cambiar de una visita ya programada. */
 export interface DatosEdicion {
   fecha: string;

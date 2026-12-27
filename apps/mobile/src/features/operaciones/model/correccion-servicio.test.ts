@@ -96,6 +96,24 @@ const campoEnviado = {
 };
 
 describe('construirCorreccion', () => {
+  it('pasa el motivo del supervisor al borrador sin mezclarlo con las observaciones del técnico', () => {
+    const { configServicio, formulario } = construirCorreccion(
+      datos({ campo: campoEnviado }),
+      {
+        ...servicio,
+        observacion: {
+          documentoId: 'doc-1',
+          documentoCodigo: null,
+          fecha: '2026-12-01T12:00:00.000Z',
+          motivo: ' Revisar lote y firma. ',
+          autor: { usuario: 'sup1', rol: 'SUPERVISOR' },
+        },
+      },
+    );
+    expect(configServicio.observacionSupervisor).toBe('Revisar lote y firma.');
+    expect(formulario?.observacionesLibre).toBe('Todo en orden');
+  });
+
   it('con lo enviado: superpone el formulario sobre la configuración y vuelve a BORRADOR', () => {
     const { formulario, configServicio } = construirCorreccion(datos({ campo: campoEnviado }), servicio);
     expect(formulario).toBeDefined();

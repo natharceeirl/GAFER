@@ -81,11 +81,35 @@ export function propagarCeboAlInsumo(
   };
 }
 
+/** Los lotes de la visita corresponden únicamente al insumo vinculado al cebo. */
+export function lotesSugeridosInsumo(formulario: FormularioConInsumoCebo, id: string) {
+  const drt = formulario.drtLocal;
+  if (formulario.tipoServicio !== 'DRT' || drt?.insumoCebo?.id !== id) return [];
+  const cebo = drt.ceboVisita;
+  if (!cebo || cebo.tipoCebo === 'NINGUNO') return [];
+
+  const principal = { lote: cebo.lote?.trim() || '', vencimiento: cebo.vencimiento };
+  const segundo = { lote: cebo.lote2?.trim() || '', vencimiento: cebo.vencimiento2 };
+  if (!cebo.segundoLote || !segundo.lote) return principal.lote ? [principal] : [];
+  if (principal.lote === segundo.lote) {
+    return [{ ...principal, vencimiento: principal.vencimiento || segundo.vencimiento }];
+  }
+  return principal.lote ? [principal, segundo] : [segundo];
+}
+
 export function editarInsumoAplicado(
   formulario: FormularioConInsumoCebo,
   id: string,
   cambio: Partial<InsumoAplicado>,
 ): FormularioConInsumoCebo {
+  const insumo = cambio.aplicado === true ? formulario.insumos.find((i) => i.insumoId === id) : undefined;
+  if (insumo && !insumo.lote?.trim()) {
+    const lotes = lotesSugeridosInsumo(formulario, id);
+    if (lotes.length === 1) {
+      const { lote, vencimiento } = lotes[0];
+      cambio = { lote, ...(vencimiento ? { vencimiento } : {}), ...cambio };
+    }
+  }
   const drtLocal = formulario.drtLocal;
   const vinculo = drtLocal?.insumoCebo;
   const camposEditados = CAMPOS_INSUMO_CEBO.filter((campo) => campo in cambio);

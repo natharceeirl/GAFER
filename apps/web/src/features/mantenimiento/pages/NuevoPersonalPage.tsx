@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { LARGO_MAXIMO_TELEFONO } from '@gafer/contracts';
 import { AltaFormLayout } from '../../cliente-expediente/components/AltaForm';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
@@ -85,7 +84,7 @@ export function NuevoPersonalPage({ inicial, existentes = SIN_EXISTENTES, envian
           />
         </Campo>
         <Campo obligatorio id="per-telefono" label="Teléfono" error={visibles.telefono}>
-          <input required {...ariaError('per-telefono', visibles.telefono)} type="tel" inputMode="tel" maxLength={LARGO_MAXIMO_TELEFONO} value={datos.telefono} onChange={(e) => set('telefono', e.target.value)} placeholder="Ej.: 900 000 000" />
+          <input required {...ariaError('per-telefono', visibles.telefono)} type="tel" inputMode="tel" maxLength={9} value={datos.telefono} onChange={(e) => set('telefono', e.target.value)} placeholder="Ej.: 900000000" />
         </Campo>
         <Campo obligatorio id="per-nombres" label="Nombres" error={visibles.nombres}>
           <input required {...ariaError('per-nombres', visibles.nombres)} type="text" value={datos.nombres} onChange={(e) => set('nombres', e.target.value)} placeholder="Ej.: Juan Carlos" />

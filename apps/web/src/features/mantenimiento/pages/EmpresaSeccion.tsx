@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { LARGO_MAXIMO_TELEFONO, RucSchema, TelefonoSchema } from '@gafer/contracts';
+import { RucSchema, TelefonoSchema } from '@gafer/contracts';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
@@ -12,10 +12,10 @@ import { enfocarCampoInvalido } from '../components/enfocar-campo-invalido';
 const AVISO_GUARDADO = 'Datos de la empresa guardados.';
 
 const CAMPOS = [
-  { clave: 'razonSocial', etiqueta: 'Razón social', modo: 'text' },
-  { clave: 'ruc', etiqueta: 'RUC', modo: 'numeric' },
-  { clave: 'direccion', etiqueta: 'Dirección', modo: 'text' },
-  { clave: 'telefono', etiqueta: 'Teléfono', modo: 'tel' },
+  { clave: 'razonSocial', etiqueta: 'Razón social', modo: 'text', maxLength: undefined },
+  { clave: 'ruc', etiqueta: 'RUC', modo: 'numeric', maxLength: 11 },
+  { clave: 'direccion', etiqueta: 'Dirección', modo: 'text', maxLength: undefined },
+  { clave: 'telefono', etiqueta: 'Teléfono', modo: 'tel', maxLength: 9 },
 ] as const;
 
 function FormularioEmpresa({ empresa }: { empresa: unknown }) {
@@ -63,7 +63,7 @@ function FormularioEmpresa({ empresa }: { empresa: unknown }) {
       {guardar.isSuccess && <p className="mant-aviso mant-aviso--ok" role="status">{AVISO_GUARDADO}</p>}
       {guardar.isError && <p className="mant-aviso mant-aviso--error" role="alert">{mensajeDeError(guardar.error)}</p>}
       <Bloque titulo="Datos de la empresa">
-        {CAMPOS.map(({ clave, etiqueta, modo }) => {
+        {CAMPOS.map(({ clave, etiqueta, modo, maxLength }) => {
           const id = `empresa-${clave}`;
           const requerido = clave === 'razonSocial' || clave === 'ruc';
           const error = intentado ? errores[clave] : undefined;
@@ -73,7 +73,7 @@ function FormularioEmpresa({ empresa }: { empresa: unknown }) {
                 {...ariaError(id, error)}
                 type={modo === 'tel' ? 'tel' : 'text'}
                 inputMode={modo}
-                maxLength={modo === 'tel' ? LARGO_MAXIMO_TELEFONO : undefined}
+                maxLength={maxLength}
                 required={requerido}
                 value={datos[clave]}
                 onChange={(evento) => {

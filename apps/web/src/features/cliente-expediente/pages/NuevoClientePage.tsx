@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { LARGO_MAXIMO_TELEFONO } from '@gafer/contracts';
 import { AltaFormLayout } from '../components/AltaForm';
 import { Bloque, Campo, Opciones, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { ANTICIPACION_ALERTA_POR_DEFECTO } from '../model/cliente-mapper';
@@ -19,12 +18,13 @@ interface Props {
   errorGeneral?: string | null;
   onRegistrar: (datos: DatosCliente, anticipacionAlertaDias: number) => void;
   onCancelar?: () => void;
+  onCambioPendiente?: (pendiente: boolean) => void;
 }
 
 const ANTICIPACIONES = [15, 30, 45, 60, 90];
 const SIN_ERRORES: Errores<keyof DatosCliente> = {};
 const CONTACTOS_ADICIONALES = [
-  { clave: 'telefonosAdicionales', etiqueta: 'Teléfono adicional', tipo: 'tel', maxLength: LARGO_MAXIMO_TELEFONO },
+  { clave: 'telefonosAdicionales', etiqueta: 'Teléfono adicional', tipo: 'tel', maxLength: 9 },
   { clave: 'correosAdicionales', etiqueta: 'Correo adicional', tipo: 'email', maxLength: undefined },
 ] as const;
 
@@ -51,11 +51,19 @@ export function NuevoClientePage({
   errorGeneral = null,
   onRegistrar,
   onCancelar,
+  onCambioPendiente,
 }: Props) {
   const edicion = inicial !== undefined;
   const [datos, setDatos] = useState<DatosCliente>(inicial ?? INICIAL);
   const [anticipacion, setAnticipacion] = useState(anticipacionInicial);
   const [intentado, setIntentado] = useState(false);
+  const base = inicial ?? INICIAL;
+  const cambioPendiente = anticipacion !== anticipacionInicial ||
+    (Object.keys(datos) as Array<keyof DatosCliente>).some((campo) => {
+      const actual = datos[campo];
+      return actual !== base[campo] && !(base[campo] === undefined && Array.isArray(actual) && actual.length === 0);
+    });
+  useEffect(() => onCambioPendiente?.(cambioPendiente), [onCambioPendiente, cambioPendiente]);
 
   /** Campos que se tocaron después del último error del servidor: su error ya no aplica. */
   const [corregidos, setCorregidos] = useState<Array<keyof DatosCliente>>([]);
@@ -233,10 +241,10 @@ export function NuevoClientePage({
             required
             type="tel"
             inputMode="tel"
-            maxLength={LARGO_MAXIMO_TELEFONO}
+            maxLength={9}
             value={datos.contactoTelefono}
             onChange={(e) => set('contactoTelefono', e.target.value)}
-            placeholder="Ej.: 900 000 000"
+            placeholder="Ej.: 900000000"
           />
         </Campo>
         <Campo id="cli-contacto-correo" label="Correo" obligatorio error={visibles.contactoCorreo}>

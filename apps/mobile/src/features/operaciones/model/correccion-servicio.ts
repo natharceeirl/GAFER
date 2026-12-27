@@ -77,7 +77,9 @@ function actaUtilizable(acta: Objeto | null): ActaServicioDrtBorrador | undefine
 
 export function construirCorreccion(datos: DatosCorreccion, servicio: ResumenServicioTecnico): CorreccionArmada {
   const c = datos.configServicio;
+  const observacionSupervisor = servicio.observacion?.motivo.trim();
   const configServicio: ConfigServicioBorrador = {
+    ...(observacionSupervisor ? { observacionSupervisor } : {}),
     proyectoId: c.proyectoId,
     ...(c.sedeDireccion ? { sedeDireccion: c.sedeDireccion } : {}),
     tipoServicio: c.tipoServicio,

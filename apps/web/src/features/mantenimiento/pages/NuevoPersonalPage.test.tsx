@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sinMarcaObligatoria } from '../pruebas/sin-marca-obligatoria';
-import { LARGO_MAXIMO_TELEFONO } from '@gafer/contracts';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { NuevoPersonalPage } from './NuevoPersonalPage';
 import type { DatosPersonal } from '../model/personal-mapper';
@@ -52,11 +51,12 @@ describe('NuevoPersonalPage', () => {
     expect(onRegistrar).toHaveBeenCalledWith({ dni: '45892312', nombres: 'Marco Antonio', apellidos: 'Ponce Quispe', cargo: 'TECNICO_OPERADOR', telefono: '958123456', usuario: '' });
   });
 
-  it('el teléfono admite un largo acotado con teclado telefónico', () => {
+  it('limita el DNI y el teléfono a su cantidad de dígitos', () => {
     montar();
+    expect(screen.getByLabelText('DNI', { normalizer: sinMarcaObligatoria })).toHaveAttribute('maxlength', '8');
     const telefono = screen.getByLabelText('Teléfono', { normalizer: sinMarcaObligatoria });
     expect(telefono).toHaveAttribute('inputmode', 'tel');
-    expect(telefono).toHaveAttribute('maxlength', String(LARGO_MAXIMO_TELEFONO));
+    expect(telefono).toHaveAttribute('maxlength', '9');
   });
 
   it('el cargo se elige con etiquetas de pantalla', () => {

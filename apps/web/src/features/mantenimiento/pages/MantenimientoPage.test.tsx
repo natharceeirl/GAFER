@@ -62,7 +62,7 @@ describe('MantenimientoPage', () => {
     it('puede abrir directo en equipos (desde la alerta de mantenimiento programado del panel)', async () => {
       montar('ADMINISTRADOR', crearEstadoApi({ equipos: [equipoApi(1)] }), 'equipos');
       const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
-      expect(within(nav).getByRole('button', { name: 'Equipos' })).toHaveClass('mant-rail__item--activo');
+      expect(within(nav).getByRole('button', { name: 'Equipos', current: true })).toBeInTheDocument();
     });
 
     it('puede abrir directo en el alta de un insumo (desde la ayuda de Inventario) y al cancelar queda en insumos', async () => {
@@ -72,7 +72,7 @@ describe('MantenimientoPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
 
       const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
-      expect(within(nav).getByRole('button', { name: 'Insumos' })).toHaveClass('mant-rail__item--activo');
+      expect(within(nav).getByRole('button', { name: 'Insumos', current: true })).toBeInTheDocument();
       expect(await screen.findByText('Insumo 1')).toBeInTheDocument();
     });
 
@@ -81,7 +81,7 @@ describe('MantenimientoPage', () => {
 
       expect(screen.queryByRole('heading', { name: 'Nuevo insumo' })).not.toBeInTheDocument();
       const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
-      expect(within(nav).getByRole('button', { name: 'Catálogos de texto' })).toHaveClass('mant-rail__item--activo');
+      expect(within(nav).getByRole('button', { name: 'Catálogos de texto', current: true })).toBeInTheDocument();
     });
 
     it('el Supervisor ve solo catálogos de texto y configuración, abre en catálogos y no consulta insumos, equipos ni personal', async () => {
@@ -124,7 +124,9 @@ describe('MantenimientoPage', () => {
       montar('ADMINISTRADOR');
       irA('Datos de la empresa');
       expect(await screen.findByLabelText('Razón social', { normalizer: sinMarcaObligatoria })).toHaveValue('');
-      expect(screen.getByLabelText('RUC', { normalizer: sinMarcaObligatoria })).toHaveValue('');
+      const ruc = screen.getByLabelText('RUC', { normalizer: sinMarcaObligatoria });
+      expect(ruc).toHaveValue('');
+      expect(ruc).toHaveAttribute('maxlength', '11');
       escribir('Razón social', ' Saneamiento Andino S.A.C. ');
       escribir('RUC', '2012345678X');
       const guardar = screen.getByRole('button', { name: 'Guardar datos de la empresa' });
@@ -139,6 +141,7 @@ describe('MantenimientoPage', () => {
       escribir('Teléfono', '95555555');
       fireEvent.click(guardar);
       const telefono = screen.getByRole('textbox', { name: 'Teléfono' });
+      expect(telefono).toHaveAttribute('maxlength', '9');
       expect(telefono).toHaveAccessibleDescription(/teléfono de 9 dígitos/);
       await waitFor(() => expect(telefono).toHaveFocus());
       expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);

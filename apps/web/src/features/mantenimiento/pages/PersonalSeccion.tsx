@@ -25,7 +25,7 @@ export function PersonalSeccion({ onNuevo, onEditar }: Props) {
   const desactivar = useDesactivarPersonal();
   const asignarClave = useAsignarClavePersonal();
   /** Persona cuya clave se está asignando. */
-  const [conClave, setConClave] = useState<Personal | null>(null);
+  const [conClave, setConClave] = useState<{ persona: Personal; disparador: HTMLButtonElement } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
   if (personal.isPending) return <EstadoCargando mensaje="Cargando personal…" />;
@@ -33,10 +33,10 @@ export function PersonalSeccion({ onNuevo, onEditar }: Props) {
 
   const ocupado = activar.isPending || desactivar.isPending || asignarClave.isPending;
 
-  function abrirClave(persona: Personal) {
+  function abrirClave(persona: Personal, disparador: HTMLButtonElement) {
     asignarClave.reset();
     setAviso(null);
-    setConClave(persona);
+    setConClave({ persona, disparador });
   }
 
   async function guardarClave(persona: Personal, clave: string) {
@@ -62,7 +62,7 @@ export function PersonalSeccion({ onNuevo, onEditar }: Props) {
   const error = activar.error ?? desactivar.error;
 
   return (
-    <div className="mant-seccion">
+    <div className="mant-seccion mant-seccion--tabla">
       <div className="mant-barra">
         <p className="mant-barra__texto">
           Cada persona inicia sesión con su usuario: registre o edite a la persona y luego asigne o cambie su clave con «Asignar clave».
@@ -71,25 +71,10 @@ export function PersonalSeccion({ onNuevo, onEditar }: Props) {
           Nueva persona
         </Button>
       </div>
-      {aviso ? (
-        <p className="mant-aviso" role="status">
-          {aviso}
-        </p>
-      ) : null}
       {error ? (
         <p className="mant-aviso mant-aviso--error" role="alert">
           {mensajeDeError(error)}
         </p>
-      ) : null}
-      {conClave?.usuario ? (
-        <DialogoClave
-          nombre={nombreCompleto(conClave)}
-          usuario={conClave.usuario}
-          enviando={asignarClave.isPending}
-          error={asignarClave.isError ? mensajeDeError(asignarClave.error) : null}
-          onGuardar={(clave) => void guardarClave(conClave, clave)}
-          onCancelar={() => setConClave(null)}
-        />
       ) : null}
       <DataTable
         filas={personal.data}
@@ -122,7 +107,7 @@ export function PersonalSeccion({ onNuevo, onEditar }: Props) {
                     etiqueta={`Asignar clave a ${nombre}`}
                     titulo={p.usuario ? undefined : 'Primero asígnele un usuario con «Editar».'}
                     disabled={ocupado || !p.usuario}
-                    onClick={() => abrirClave(p)}
+                    onClick={(evento) => abrirClave(p, evento.currentTarget)}
                   />
                   <AccionTabla
                     icono={activo ? PowerOff : Power}
@@ -142,6 +127,18 @@ export function PersonalSeccion({ onNuevo, onEditar }: Props) {
         ariaLabel="Personal"
         mensajeVacio={personal.data.length ? 'No hay personal que coincida con la búsqueda.' : 'Todavía no hay personal registrado.'}
       />
+      {aviso ? <p className="mant-aviso" role="status">{aviso}</p> : null}
+      {conClave?.persona.usuario ? (
+        <DialogoClave
+          nombre={nombreCompleto(conClave.persona)}
+          usuario={conClave.persona.usuario}
+          disparador={conClave.disparador}
+          enviando={asignarClave.isPending}
+          error={asignarClave.isError ? mensajeDeError(asignarClave.error) : null}
+          onGuardar={(clave) => void guardarClave(conClave.persona, clave)}
+          onCancelar={() => setConClave(null)}
+        />
+      ) : null}
     </div>
   );
 }

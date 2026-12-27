@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProgramacionPage } from './ProgramacionPage';
@@ -149,6 +149,68 @@ describe('ProgramacionPage (GAF-72)', () => {
     expect(confirmar).toBeDisabled();
   });
 
+  it('explica el fin de mes cuando al iniciar una quincena tarde solo cabe la primera visita', async () => {
+    simularApiProgramacion(fetchMock, { servicios: [servicioEjemplo({ frecuencia: 'QUINCENAL' })] });
+    montar();
+    fireEvent.click(screen.getByRole('button', { name: 'Programar mes por frecuencia' }));
+    await elegirServicio();
+    const inicio = screen.getByLabelText('Fecha de inicio');
+    fireEvent.change(inicio, { target: { value: `${FEBRERO}-26` } });
+    const previstas = within(screen.getByRole('group', { name: 'Fechas previstas' }));
+
+    expect(previstas.getByText(new RegExp(`hasta el último día de febrero de ${ANIO_SIGUIENTE}`)))
+      .toHaveTextContent('Las repeticiones que caen en meses siguientes quedan fuera.');
+    const [fecha] = previstas.getAllByRole('checkbox');
+    expect(previstas.getAllByRole('checkbox')).toHaveLength(1);
+    expect(fecha).toHaveAttribute('value', `${FEBRERO}-26`);
+    fireEvent.click(fecha);
+    expect(previstas.getByRole('status')).toHaveTextContent('0 de 1 fechas por confirmar. Marca al menos una fecha para continuar.');
+    expect(screen.getByRole('button', { name: 'Confirmar visitas' })).toBeDisabled();
+
+    fireEvent.change(inicio, { target: { value: '' } });
+    expect(previstas.getByText(/Elige un servicio y una fecha de inicio a partir de hoy/)).toBeInTheDocument();
+    expect(previstas.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('omite solo los duplicados exactos del lote y bloquea un segundo envío de las mismas fechas', async () => {
+    const fechas = [7, 14, 21, 28].map((dia) => `${FEBRERO}-${String(dia).padStart(2, '0')}`);
+    simularApiProgramacion(fetchMock, {
+      servicios: [servicioEjemplo({ frecuencia: 'SEMANAL' })],
+      visitas: [
+        visitaApi({ fecha: fechas[0], hora: '10:00' }),
+        Object.assign(visitaApi({ fecha: fechas[1], hora: '10:00' }), { estado: 'CANCELADA' }),
+        visitaApi({ fecha: fechas[2], hora: '10:15' }),
+        visitaApi({ fecha: fechas[3], hora: '10:00', servicioId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' }),
+      ],
+    });
+    montar();
+    fireEvent.click(screen.getByRole('button', { name: 'Programar mes por frecuencia' }));
+    await elegirServicio();
+    fireEvent.change(screen.getByLabelText('Fecha de inicio'), { target: { value: fechas[0] } });
+    const hora = screen.getByLabelText(/^Hora/);
+    fireEvent.change(hora, { target: { value: '10:00' } });
+    const previstas = within(screen.getByRole('group', { name: 'Fechas previstas' }));
+    const repetida = await previstas.findByRole('checkbox', { name: /7 de febrero.*Ya programada/ });
+    expect(repetida).toBeDisabled();
+    expect(repetida).not.toBeChecked();
+    expect(previstas.getByRole('status')).toHaveTextContent('3 de 4 fechas por confirmar. Se omitirá 1 fecha ya programada.');
+
+    const confirmar = screen.getByRole('button', { name: 'Confirmar visitas' });
+    fireEvent.click(confirmar);
+    await waitFor(() => expect(previstas.getAllByText('Ya programada')).toHaveLength(4));
+    await waitFor(() => expect(hora).toBeEnabled());
+    expect(previstas.getByRole('status')).toHaveTextContent('0 de 4 fechas por confirmar. Se omitirán 4 fechas ya programadas.');
+    expect(confirmar).toBeDisabled();
+    fireEvent.click(confirmar);
+    expect(llamadasApi(fetchMock, 'POST', '/operaciones/visitas').map(cuerpoDe)).toEqual(
+      fechas.slice(1).map((fecha) => ({ fecha, hora: '10:00', servicioId: SERVICIO_ID, tecnicoTitularId: null })),
+    );
+
+    fireEvent.change(hora, { target: { value: '11:00' } });
+    expect(repetida).toBeEnabled();
+    expect(repetida).toBeChecked();
+  });
+
   describe('agenda', () => {
     it('muestra las visitas reales del día con cliente, sede, servicio, titular y estado', async () => {
       simularApiProgramacion(fetchMock, {
@@ -231,6 +293,27 @@ describe('ProgramacionPage (GAF-72)', () => {
   });
 
   describe('programar', () => {
+    it('bloquea el duplicado exacto aunque la agenda muestre otro día', async () => {
+      simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: MANANA })] });
+      montar();
+      await elegirServicio();
+      fireEvent.change(screen.getByLabelText(/^Fecha/), { target: { value: MANANA } });
+      fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '08:30' } });
+      const programar = screen.getByRole('button', { name: 'Programar visita' });
+      fireEvent.click(programar);
+
+      const mensaje = 'Ya existe una visita para este servicio en la fecha y hora elegidas.';
+      expect(await screen.findByRole('alert')).toHaveTextContent(mensaje);
+      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje }));
+      expect(llamadasApi(fetchMock, 'POST', '/operaciones/visitas')).toHaveLength(0);
+      expect(screen.getByLabelText('Ver agenda del')).toHaveValue(HOY);
+
+      fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '08:45' } });
+      expect(screen.queryByRole('alert')).toBeNull();
+      fireEvent.click(programar);
+      expect(await screen.findByText(/Visita programada.*08:45/)).toBeInTheDocument();
+    });
+
     it('ofrece clientes, sedes y servicios reales, y técnicos activos como titulares', async () => {
       simularApiProgramacion(fetchMock, {
         servicios: [
@@ -371,6 +454,17 @@ describe('ProgramacionPage (GAF-72)', () => {
   });
 
   describe('reprogramar, cambiar titular y cancelar', () => {
+    beforeAll(() => {
+      // jsdom no implementa la apertura ni el cierre de los diálogos nativos.
+      HTMLDialogElement.prototype.showModal ??= function () {
+        this.setAttribute('open', '');
+        this.querySelector('button')?.focus();
+      };
+      HTMLDialogElement.prototype.close ??= function () {
+        this.removeAttribute('open');
+      };
+    });
+
     it('reprograma fecha y hora enviando solo lo que cambió', async () => {
       simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: HOY })] });
       montar();
@@ -420,14 +514,43 @@ describe('ProgramacionPage (GAF-72)', () => {
       expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje: expect.stringContaining('ya tiene una inspección iniciada') }));
     });
 
-    it('cancela la visita tras confirmar y la saca de la agenda', async () => {
+    it('abre la confirmación fuera de la fila y permite volver o cerrar con Escape sin cancelar la visita', async () => {
+      simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: HOY })] });
+      montar();
+      const fila = await filaDe('08:30');
+      const contenido = fila.textContent;
+      const cancelar = within(fila).getByRole('button', { name: 'Cancelar visita' });
+      fireEvent.click(cancelar);
+
+      const modal = screen.getByRole('dialog', { name: '¿Cancelar esta visita?' });
+      expect(modal).toHaveAttribute('aria-modal', 'true');
+      expect(modal).toHaveAccessibleDescription('El técnico dejará de verla en su agenda.');
+      expect(modal.parentElement).toBe(document.body);
+      expect(fila.textContent).toBe(contenido);
+      expect(within(fila).getByRole('button', { name: 'Cancelar visita' })).toBe(cancelar);
+      const volver = within(modal).getByRole('button', { name: 'No, volver' });
+      expect(volver).toHaveFocus();
+      fireEvent.click(volver);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(cancelar).toHaveFocus();
+
+      fireEvent.click(cancelar);
+      // Escape genera el evento `cancel` en un diálogo nativo.
+      fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(cancelar).toHaveFocus();
+      expect(llamadasApi(fetchMock, 'DELETE', `/operaciones/visitas/${VISITA_ID}`)).toHaveLength(0);
+    });
+
+    it('cancela la visita tras confirmar en el diálogo y la saca de la agenda', async () => {
       simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: HOY })] });
       montar();
       fireEvent.click(within(await filaDe('08:30')).getByRole('button', { name: 'Cancelar visita' }));
       expect(llamadasApi(fetchMock, 'DELETE', `/operaciones/visitas/${VISITA_ID}`)).toHaveLength(0);
-      fireEvent.click(screen.getByRole('button', { name: 'Sí, cancelar visita' }));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sí, cancelar visita' }));
 
       expect(await screen.findByText('No hay visitas programadas para esta fecha.')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
       expect(llamadasApi(fetchMock, 'DELETE', `/operaciones/visitas/${VISITA_ID}`)).toHaveLength(1);
       expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje: 'Visita cancelada.' }));
     });

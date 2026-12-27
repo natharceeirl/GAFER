@@ -1,34 +1,38 @@
-import type { ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { Button } from '../../../shared/ui/atoms/Button';
 import './pasos-alta-rapida.css';
 
-const PASOS = ['Cliente', 'Sede', 'Servicio', 'Resumen'];
+const PASOS = [[1, 'Cliente'], [2, 'Sede'], [3, 'Servicio'], ['plano', 'Plano (opcional)'], [4, 'Resumen']] as const;
+const TOTAL_PASOS_PRINCIPALES = PASOS.length - 1;
 
 interface Props {
-  paso: 1 | 2 | 3 | 4;
-  /** Confirmación de lo que se acaba de guardar en el paso anterior. */
-  aviso?: string | null;
+  paso: (typeof PASOS)[number][0];
+  cambiosPendientes?: boolean;
   onVolverLista?: () => void;
   onVerExpediente?: () => void;
   enviando?: boolean;
   children: ReactNode;
 }
 
-export function PasosAltaRapida({ paso, aviso = null, onVolverLista, onVerExpediente, enviando = false, children }: Props) {
+export function PasosAltaRapida({ paso, cambiosPendientes = false, onVolverLista, onVerExpediente, enviando = false, children }: Props) {
+  const dialogo = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  const confirmarSalida = cambiosPendientes || paso === 2 || paso === 3 || paso === 'plano';
+
   return (
     <div className="alta-rapida">
       <header className="alta-rapida__encabezado">
         <nav className="alta-rapida__pasos" aria-label="Alta rápida de cliente">
           <span className="alta-rapida__contador">
-            Paso {paso} de {PASOS.length}
+            {paso === 'plano' ? 'Paso opcional' : `Paso ${paso} de ${TOTAL_PASOS_PRINCIPALES}`}
           </span>
           <ol className="alta-rapida__lista" role="list">
-            {PASOS.map((nombre, i) => {
-              const numero = i + 1;
-              const estado = numero < paso ? 'hecho' : numero === paso ? 'actual' : 'pendiente';
+            {PASOS.filter(([numero]) => numero !== 'plano' || paso === 'plano').map(([numero, nombre]) => {
+              const hecho = typeof numero === 'number' && numero < (paso === 'plano' ? 4 : paso);
+              const estado = numero === paso ? 'actual' : hecho ? 'hecho' : 'pendiente';
               return (
                 <li key={nombre} className={`alta-rapida__paso alta-rapida__paso--${estado}`} aria-current={estado === 'actual' ? 'step' : undefined}>
-                  <span aria-hidden="true">{numero}. </span>
+                  {numero !== 'plano' ? <span aria-hidden="true">{numero}. </span> : null}
                   {nombre}
                 </li>
               );
@@ -37,7 +41,19 @@ export function PasosAltaRapida({ paso, aviso = null, onVolverLista, onVerExpedi
         </nav>
         {onVolverLista ? (
           <div className="alta-rapida__acciones">
-            <Button type="button" variant="secondary" onClick={onVolverLista} disabled={enviando}>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={enviando}
+              onClick={(e) => {
+                if (confirmarSalida) {
+                  e.currentTarget.focus();
+                  dialogo.current?.showModal();
+                } else {
+                  onVolverLista();
+                }
+              }}
+            >
               Volver a la lista de clientes
             </Button>
             {onVerExpediente ? (
@@ -48,12 +64,25 @@ export function PasosAltaRapida({ paso, aviso = null, onVolverLista, onVerExpedi
           </div>
         ) : null}
       </header>
-      {aviso ? (
-        <p className="alta-rapida__aviso" role="status">
-          {aviso}
-        </p>
-      ) : null}
       {children}
+      {onVolverLista && confirmarSalida ? (
+        <dialog ref={dialogo} className="alta-rapida__dialogo" aria-labelledby={`${id}-titulo`} aria-describedby={`${id}-detalle`}>
+          <h2 id={`${id}-titulo`}>¿Salir del alta rápida?</h2>
+          <p id={`${id}-detalle`}>
+            {paso === 1
+              ? 'Perderá los datos que aún no ha guardado.'
+              : 'Se conservará lo que ya registró y se perderán los datos sin guardar.'}
+          </p>
+          <div className="alta-rapida__acciones">
+            <Button type="button" variant="secondary" onClick={() => dialogo.current?.close()}>
+              Seguir con el alta
+            </Button>
+            <Button type="button" onClick={onVolverLista}>
+              Salir a la lista
+            </Button>
+          </div>
+        </dialog>
+      ) : null}
     </div>
   );
 }

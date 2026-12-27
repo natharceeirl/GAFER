@@ -60,7 +60,7 @@ export function InsumosSeccion({ onNuevo, onEditar, hoy = fechaLocal() }: Props)
   }
 
   return (
-    <div className="mant-seccion">
+    <div className="mant-seccion mant-seccion--tabla">
       <div className="mant-barra">
         <p className="mant-barra__texto">
           La ficha técnica y la MSDS de cada insumo se anexan solas al PDF cuando el insumo se consume (decisión C14).
@@ -79,9 +79,18 @@ export function InsumosSeccion({ onNuevo, onEditar, hoy = fechaLocal() }: Props)
         clave={(i) => i.id}
         columnas={[
           { id: 'nombre', etiqueta: 'Producto', render: (i) => i.nombreComercial, valorOrden: (i) => i.nombreComercial },
-          { id: 'principio', etiqueta: 'Principio activo', render: (i) => i.principioActivo, valorOrden: (i) => i.principioActivo },
+          {
+            id: 'principio',
+            etiqueta: 'Principio activo',
+            render: (i) => (
+              <>
+                {i.principioActivo}
+                {i.concentracion && <small className="mant-tabla__detalle">Conc. {i.concentracion}</small>}
+              </>
+            ),
+            valorOrden: (i) => i.principioActivo,
+          },
           { id: 'presentacion', etiqueta: 'Presentación', render: (i) => etiquetaPresentacion(i.presentacion), valorOrden: (i) => etiquetaPresentacion(i.presentacion) },
-          { id: 'concentracion', etiqueta: 'Conc.', render: (i) => i.concentracion },
           {
             id: 'digesa',
             etiqueta: 'N° DIGESA',
@@ -93,10 +102,10 @@ export function InsumosSeccion({ onNuevo, onEditar, hoy = fechaLocal() }: Props)
             ),
             valorOrden: (i) => i.registroDigesa,
           },
-          { id: 'dosis', etiqueta: 'Dosis estándar', render: (i) => i.dosisEstandar },
+          { id: 'dosis', etiqueta: 'Dosis', render: (i) => i.dosisEstandar },
           {
             id: 'anexos',
-            etiqueta: 'Anexos del PDF',
+            etiqueta: 'Anexos',
             render: (i) => {
               const resolucion = i.resolucionKey;
               return (

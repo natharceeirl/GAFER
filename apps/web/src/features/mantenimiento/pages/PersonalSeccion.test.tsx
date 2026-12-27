@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PersonalSeccion } from './PersonalSeccion';
@@ -18,6 +18,11 @@ function montar() {
 }
 
 describe('PersonalSeccion', () => {
+  beforeAll(() => {
+    // jsdom no implementa el ciclo de apertura y cierre de un diálogo modal.
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
+  });
   beforeEach(() => {
     fetchMock.mockReset();
     onNuevo.mockReset();
@@ -86,6 +91,22 @@ describe('PersonalSeccion', () => {
     const boton = await screen.findByRole('button', { name: 'Asignar clave a Nombre1 Apellido1' });
     expect(boton).toBeDisabled();
     expect(boton).toHaveAttribute('title', 'Primero asígnele un usuario con «Editar».');
+  });
+
+  it('abre la clave como modal, enfoca la clave nueva y devuelve el foco al cerrar con Escape', async () => {
+    simularApiMantenimiento(fetchMock, crearEstadoApi({ personal: [personalApi(1, { usuario: 'N.APELLIDO1' })] }));
+    montar();
+
+    const disparador = await screen.findByRole('button', { name: 'Asignar clave a Nombre1 Apellido1' });
+    fireEvent.click(disparador);
+    const dialogo = screen.getByRole('dialog', { name: 'Asignar clave a Nombre1 Apellido1' });
+    expect(dialogo).toHaveAttribute('aria-modal', 'true');
+    expect(within(dialogo).getByLabelText('Nueva clave')).toHaveFocus();
+
+    fireEvent(dialogo, new Event('cancel', { cancelable: true }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(disparador).toHaveFocus();
+    expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
   });
 
   it('si el API rechaza la clave muestra su mensaje dentro del diálogo', async () => {

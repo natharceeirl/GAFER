@@ -97,6 +97,7 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
         <Campo id="dir-cip" label="N° de CIP" error={visibles.directorCip} ayuda="Colegio de Ingenieros del Perú, solo números." obligatorio>
           <input
             {...ariaError('dir-cip', visibles.directorCip)}
+            maxLength={7}
             type="text"
             inputMode="numeric"
             required

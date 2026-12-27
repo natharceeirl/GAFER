@@ -88,14 +88,14 @@ export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: 
       />
 
       <div className="mant-page__body">
-        <nav className="mant-rail" aria-label="Secciones de mantenimiento">
+        <nav className="mant-nav" aria-label="Secciones de mantenimiento">
           {seccionesVisibles.map((id) => {
             const { etiqueta, Icono } = SECCIONES[id];
             return (
               <button
                 key={id}
                 type="button"
-                className={`mant-rail__item ${seccion === id ? 'mant-rail__item--activo' : ''}`}
+                className="mant-nav__item"
                 aria-current={seccion === id ? 'true' : undefined}
                 onClick={() => {
                   setSeccion(id);
