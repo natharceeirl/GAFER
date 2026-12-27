@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ClienteActualizacionSchema, ClienteDetalleSchema, ClienteRegistroSchema } from './cliente';
+import { ClienteActualizacionSchema, ClienteDetalleSchema, ClienteRegistroSchema, ClienteSchema } from './cliente';
 import { esperarFallaEn } from './pruebas';
 
 const registro = {
@@ -14,6 +14,22 @@ const registro = {
   contactoCorreo: 'cramos@kappa.pe',
 };
 
+const detalle = { ...registro, id: '11111111-1111-1111-1111-111111111111', estado: 'ACTIVO' };
+
+describe.each([
+  { nombre: 'ClienteSchema', esquema: ClienteSchema, datos: { ...detalle, rucODni: registro.ruc } },
+  { nombre: 'ClienteRegistroSchema', esquema: ClienteRegistroSchema, datos: registro },
+  { nombre: 'ClienteDetalleSchema', esquema: ClienteDetalleSchema, datos: detalle },
+])('código corto en $nombre', ({ esquema, datos }) => {
+  it.each(['ABC', 'ABCDE12345ABCDE12345', 'VET-INSTAL', 'SIGMA_1'])('acepta %j', (codigoCorto) => {
+    expect(esquema.parse({ ...datos, codigoCorto }).codigoCorto).toBe(codigoCorto);
+  });
+
+  it.each(['AB', 'ABCDE12345ABCDE123456', 'kappa', 'KALL PA', 'KALL.PA'])('rechaza %j', (codigoCorto) => {
+    esperarFallaEn(esquema, { ...datos, codigoCorto }, 'codigoCorto');
+  });
+});
+
 describe('ClienteRegistroSchema (Spec §7.1)', () => {
   it('acepta un cliente válido, con o sin campos extra', () => {
     expect(ClienteRegistroSchema.safeParse(registro).success).toBe(true);
@@ -21,15 +37,6 @@ describe('ClienteRegistroSchema (Spec §7.1)', () => {
   });
 
   it('rechaza un RUC que no tiene 11 dígitos', () => esperarFallaEn(ClienteRegistroSchema, { ...registro, ruc: '2050856' }, 'ruc'));
-
-  it.each(['KAL', 'KAPPAENERGIA', 'kappa', 'KALL PA', 'KALL_PA'])('rechaza el código corto %j', (codigo) =>
-    esperarFallaEn(ClienteRegistroSchema, { ...registro, codigoCorto: codigo }, 'codigoCorto'),
-  );
-
-  it('acepta los bordes de 4 y 10 caracteres en el código corto', () => {
-    expect(ClienteRegistroSchema.safeParse({ ...registro, codigoCorto: 'ABCD' }).success).toBe(true);
-    expect(ClienteRegistroSchema.safeParse({ ...registro, codigoCorto: 'ABCDE12345' }).success).toBe(true);
-  });
 
   it('rechaza correo inválido y razón social vacía', () => {
     esperarFallaEn(ClienteRegistroSchema, { ...registro, contactoCorreo: 'sin-arroba' }, 'contactoCorreo');
@@ -43,14 +50,7 @@ describe('ClienteRegistroSchema (Spec §7.1)', () => {
 });
 
 describe('ClienteDetalleSchema', () => {
-  const detalle = { ...registro, id: '11111111-1111-1111-1111-111111111111', estado: 'ACTIVO' };
-
   it('acepta un cliente persistido', () => expect(ClienteDetalleSchema.safeParse(detalle).success).toBe(true));
-
-  it('tolera códigos históricos de 3 caracteres o con guion bajo (regla de la base de datos)', () => {
-    expect(ClienteDetalleSchema.safeParse({ ...detalle, codigoCorto: 'ABC' }).success).toBe(true);
-    expect(ClienteDetalleSchema.safeParse({ ...detalle, codigoCorto: 'SIGMA_1' }).success).toBe(true);
-  });
 
   it('rechaza id no UUID y estado desconocido', () => {
     esperarFallaEn(ClienteDetalleSchema, { ...detalle, id: 'c1' }, 'id');

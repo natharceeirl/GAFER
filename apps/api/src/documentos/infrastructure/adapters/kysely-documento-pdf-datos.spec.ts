@@ -38,6 +38,21 @@ function crearDatos(filas: Record<string, Array<Record<string, unknown>>>, repor
 }
 
 describe('KyselyDocumentoPdfDatos', () => {
+  it('conserva las áreas del contrato en null en el contenido del informe', async () => {
+    const { datos } = crearDatos({
+      inspecciones: [{ servicio_id: 'servicio', codigo_inspeccion: 'INSP-001', fecha_ejecucion: fecha }],
+      servicios_contratados: [{ tipo_servicio: 'DRT', area_total_m2: null, area_tratar_m2: null }],
+    });
+
+    const { contenido } = await datos.cargarContenido('inspeccion', null, []);
+    expect(contenido.servicio).toMatchObject({
+      tipo: 'DRT',
+      areaTotalM2: null,
+      areaTratadaM2: null,
+      areaSegunContrato: false,
+    });
+  });
+
   it('prioriza las fotos de estaciones dañadas o críticas antes de limitar el reporte a 12', async () => {
     const evidencias = Array.from({ length: 14 }, (_, indice) => ({
       id: `foto-${indice}`,

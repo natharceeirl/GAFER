@@ -53,11 +53,11 @@ function escribir(etiqueta: string, valor: string) {
   fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
 }
 
-function completarAlta() {
+function completarAlta({ areaTotal = '1200', areaTratar = '800' } = {}) {
   fireEvent.click(screen.getByRole('checkbox', { name: 'DRT — Desratización' }));
   escribir('Frecuencia', 'QUINCENAL');
-  escribir('Área total del local', '1200');
-  escribir('Área a tratar por visita', '800');
+  escribir('Área total del local', areaTotal);
+  escribir('Área a tratar por visita', areaTratar);
   const insumo = screen.getByRole('combobox', { name: 'Agregar insumo' });
   fireEvent.change(insumo, { target: { value: 'brodi' } });
   fireEvent.keyDown(insumo, { key: 'Enter' });
@@ -91,6 +91,20 @@ describe('NuevoServicioPage — alta de servicio', () => {
         vigenciaDias: '180',
       }),
     );
+  });
+
+  it('registra un servicio sin medidas', () => {
+    const onRegistrar = vi.fn();
+    render(<NuevoServicioPage {...propsBase} onRegistrar={onRegistrar} />);
+    completarAlta({ areaTotal: '', areaTratar: '' });
+
+    expect(screen.getByLabelText('Área total del local')).not.toBeRequired();
+    expect(screen.getByLabelText('Área a tratar por visita')).not.toBeRequired();
+    expect(screen.getAllByText('Opcional si el cliente no indicó medidas.')).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar servicio' }));
+
+    expect(onRegistrar).toHaveBeenCalledWith(expect.objectContaining({ areaTotal: '', areaTratar: '' }));
   });
 
   it('muestra la regla cruzada del esquema (área a tratar mayor al total) en el campo del área a tratar', () => {

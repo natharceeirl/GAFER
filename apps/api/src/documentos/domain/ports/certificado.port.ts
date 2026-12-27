@@ -16,7 +16,7 @@ export interface ServicioCertificable {
     requiereCertificado: boolean;
     /** Días de vigencia del certificado; `null` si el servicio no los tiene configurados. */
     vigenciaDias: number | null;
-    areaTratarM2: number;
+    areaTratarM2: number | null;
   };
   /** Productos aplicados según el snapshot congelado al cierre de la inspección, sin repetir. */
   productos: ProductoCertificado[];

@@ -12,7 +12,7 @@ function fecha(iso: string): string {
  * aprobarlo, antes de que exista su certificado; por eso solo un informe cuyo PDF se genera después (p. ej. reabierto y
  * aprobado de nuevo) lo lleva adjunto. Un PDF ya emitido no se regenera.
  */
-export function anexoCertificado(d: DatosInformePdf): [string, string] {
+export function anexoCertificado(d: Pick<DatosInformePdf, 'certificadoAnexo'>): [string, string] {
   const c = d.certificadoAnexo;
   if (!c) return [NOMBRE, 'Pendiente de emisión'];
   const titulo = `${NOMBRE} N° ${c.codigo} (vigente hasta el ${fecha(c.vigenteHasta)})`;
@@ -24,7 +24,7 @@ export function anexoCertificado(d: DatosInformePdf): [string, string] {
  * técnico registró en campo. Vencimiento en AAAA-MM-DD.
  */
 export function certificadoDeConformidad(
-  d: DatosInformePdf,
+  d: Pick<DatosInformePdf, 'certificadoAnexo'>,
   registro: RegistroServicioPdf | null | undefined,
 ): { numero: string | null; vencimiento: string | null } {
   if (d.certificadoAnexo) return { numero: d.certificadoAnexo.codigo, vencimiento: d.certificadoAnexo.vigenteHasta };

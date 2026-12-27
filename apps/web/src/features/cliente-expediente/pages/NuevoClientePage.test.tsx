@@ -72,7 +72,7 @@ describe('NuevoClientePage — alta', () => {
     expect(onRegistrar).toHaveBeenCalledWith(expect.objectContaining({ giro: 'Logística', codigoCorto: 'MUESTRA' }), 30);
   });
 
-  it('permite descartar el giro con Escape o fuera del panel', () => {
+  it('permite descartar el giro con Escape, fuera del panel o con el botón Cerrar', () => {
     const onAgregarGiro = vi.fn();
     render(<NuevoClientePage giros={GIROS} onAgregarGiro={onAgregarGiro} onRegistrar={() => {}} />);
     enviar('+ Nuevo giro');
@@ -82,6 +82,13 @@ describe('NuevoClientePage — alta', () => {
     enviar('+ Nuevo giro');
     fireEvent.click(screen.getByRole('dialog', { name: 'Nuevo giro' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    const abrir = screen.getByRole('button', { name: '+ Nuevo giro' });
+    fireEvent.click(abrir);
+    const dialogo = screen.getByRole('dialog', { name: 'Nuevo giro' });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cerrar' }));
+    expect(dialogo).not.toBeInTheDocument();
+    expect(abrir).toHaveFocus();
     expect(onAgregarGiro).not.toHaveBeenCalled();
   });
 
@@ -89,12 +96,14 @@ describe('NuevoClientePage — alta', () => {
     const onRegistrar = vi.fn();
     render(<NuevoClientePage giros={GIROS} onRegistrar={onRegistrar} onCancelar={() => {}} />);
     completarAlta();
+    expect(screen.getByLabelText('Código corto')).toHaveAttribute('maxlength', '20');
+    escribir('Código corto', 'muestra-alimentos_01');
     fireEvent.change(screen.getByLabelText('Avisar el vencimiento del certificado con'), { target: { value: '60' } });
 
     enviar('Registrar cliente');
 
     expect(onRegistrar).toHaveBeenCalledTimes(1);
-    expect(onRegistrar.mock.calls[0][0]).toMatchObject({ ruc: '20611122233', codigoCorto: 'MUESTRA', giro: 'Alimentos', estado: 'ACTIVO' });
+    expect(onRegistrar.mock.calls[0][0]).toMatchObject({ ruc: '20611122233', codigoCorto: 'MUESTRA-ALIMENTOS_01', giro: 'Alimentos', estado: 'ACTIVO' });
     expect(onRegistrar.mock.calls[0][1]).toBe(60);
     expect(registroDeDatos(onRegistrar.mock.calls[0][0], 60).camposExtra).toEqual({ anticipacionAlertaDias: 60 });
   });

@@ -230,13 +230,13 @@ export function NuevoServicioPage({
             ))}
           </select>
         </Campo>
-        <Campo id="ser-area-total" label="Área total del local" obligatorio error={visibles.areaTotal}>
+        <Campo id="ser-area-total" label="Área total del local" ayuda="Opcional si el cliente no indicó medidas." error={visibles.areaTotal}>
           <div className="ff-sufijo">
             <input
               {...ariaError('ser-area-total', visibles.areaTotal)}
-              required
               type="number"
               min={0}
+              step="any"
               inputMode="decimal"
               value={datos.areaTotal}
               onChange={(e) => set('areaTotal', e.target.value)}
@@ -245,13 +245,13 @@ export function NuevoServicioPage({
             <span>m²</span>
           </div>
         </Campo>
-        <Campo id="ser-area-tratar" label="Área a tratar por visita" obligatorio error={visibles.areaTratar}>
+        <Campo id="ser-area-tratar" label="Área a tratar por visita" ayuda="Opcional si el cliente no indicó medidas." error={visibles.areaTratar}>
           <div className="ff-sufijo">
             <input
               {...ariaError('ser-area-tratar', visibles.areaTratar)}
-              required
               type="number"
               min={0}
+              step="any"
               inputMode="decimal"
               value={datos.areaTratar}
               onChange={(e) => set('areaTratar', e.target.value)}
@@ -389,7 +389,7 @@ export function NuevoServicioPage({
           error={visibles.requiereCertificado}
         />
         {datos.requiereCertificado ? (
-          <div className="ff-campo">
+          <div className="alta-servicio__vigencia ff-campo--completo">
             <Campo id="ser-vencimiento" label="Fecha de vencimiento del certificado" obligatorio error={visibles.vigenciaDias}>
               <input
                 {...ariaError('ser-vencimiento', visibles.vigenciaDias)}
@@ -404,9 +404,6 @@ export function NuevoServicioPage({
                 }}
               />
             </Campo>
-            <span id="ser-vigencia-resumen" className="ff-campo__ayuda" role="status">
-              {fechaVencimiento && dias > 0 ? `Equivale a ${dias} ${dias === 1 ? 'día' : 'días'} de vigencia` : ''}
-            </span>
             <div className="alta-servicio__dias">
               <Campo id="ser-vigencia-dias" label="Días">
                 <input
@@ -422,6 +419,9 @@ export function NuevoServicioPage({
                 />
               </Campo>
             </div>
+            <span id="ser-vigencia-resumen" className="ff-campo__ayuda ff-campo--completo" role="status">
+              {fechaVencimiento && dias > 0 ? `Equivale a ${dias} ${dias === 1 ? 'día' : 'días'} de vigencia` : ''}
+            </span>
           </div>
         ) : null}
       </Bloque>

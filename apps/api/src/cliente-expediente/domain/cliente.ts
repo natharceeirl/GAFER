@@ -1,3 +1,5 @@
+import { ClienteSchema } from '@gafer/contracts';
+
 export type EstadoActivoInactivo = 'ACTIVO' | 'INACTIVO';
 
 export class Cliente {
@@ -7,8 +9,8 @@ export class Cliente {
     public readonly razonSocial: string,
     private estado: EstadoActivoInactivo = 'ACTIVO',
   ) {
-    if (!/^[A-Z0-9]{4,10}$/.test(codigoCorto)) {
-      throw new Error('El código corto debe tener 4 a 10 caracteres en mayúsculas (ej. KAPPA)');
+    if (!ClienteSchema.shape.codigoCorto.safeParse(codigoCorto).success) {
+      throw new Error('El código corto debe tener entre 3 y 20 caracteres con letras mayúsculas, números, guiones o guiones bajos');
     }
   }
 

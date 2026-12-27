@@ -10,7 +10,7 @@ export class BadRequestErrorDto {
   @ApiProperty({
     example: [
       'El RUC debe tener exactamente 11 dígitos numéricos',
-      'El código corto debe tener entre 3 y 10 caracteres alfanuméricos en mayúsculas',
+      'El código corto debe tener entre 3 y 20 caracteres con letras mayúsculas, números, guiones o guiones bajos',
     ],
     description: 'Lista de errores de validación de sintaxis o mensaje de regla de negocio rechazada',
   })

@@ -89,6 +89,8 @@ describe('Contenido del informe en el detalle', () => {
     const region = await screen.findByRole('region', { name: 'Contenido del informe' });
     expect(await screen.findByText('María Paredes · Técnico Operador')).toBeInTheDocument();
     expect(screen.getByText('Almacén')).toBeInTheDocument();
+    expect(screen.getByText('300 m²')).toBeInTheDocument();
+    expect(screen.getByText('120 m²')).toBeInTheDocument();
     expect(screen.getByText('09:00')).toBeInTheDocument();
     expect(screen.getByText('Se revisó el área de carga')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Productos utilizados/ })).not.toBeInTheDocument();
@@ -100,6 +102,17 @@ describe('Contenido del informe en el detalle', () => {
       '4. Personal que intervino',
     ]);
     expect(screen.getByRole('button', { name: 'Aprobar documento' })).toBeInTheDocument();
+  });
+
+  it('muestra «No especificada» para las áreas nulas u omitidas', async () => {
+    simular({ ...contenido, servicio: { ...contenido.servicio, areaTotalM2: null, areaTratadaM2: undefined, areaSegunContrato: true } });
+    montar();
+
+    const region = await screen.findByRole('region', { name: 'Contenido del informe' });
+    for (const etiqueta of ['Área total', 'Área tratada']) {
+      const campo = await within(region).findByText(etiqueta);
+      expect(campo.nextElementSibling).toHaveTextContent(/^No especificada$/);
+    }
   });
 
   it('avisa si un técnico pidió corregir este informe', async () => {

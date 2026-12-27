@@ -50,8 +50,8 @@ const documentados: [string, Parameters<typeof metadatosOpenApi>[0], { obligator
     'CrearServicioContratadoDto',
     CrearServicioContratadoDto,
     {
-      obligatorios: ['proyectoId', 'tipoServicio', 'frecuencia', 'areaTotalM2', 'areaTratarM2'],
-      opcionales: ['insumosAutorizados', 'equiposAutorizados', 'dosisReferencial', 'requiereCertificado', 'vigenciaDias', 'monto', 'moneda', 'observaciones'],
+      obligatorios: ['proyectoId', 'tipoServicio', 'frecuencia'],
+      opcionales: ['areaTotalM2', 'areaTratarM2', 'insumosAutorizados', 'equiposAutorizados', 'dosisReferencial', 'requiereCertificado', 'vigenciaDias', 'monto', 'moneda', 'observaciones'],
     },
   ],
   [
@@ -154,6 +154,7 @@ describe('Swagger de los catálogos cerrados', () => {
 
   it('documenta el formato de los campos con reglas de texto', () => {
     expect(metadatosOpenApi(CrearClienteDto).ruc.pattern).toBe('^\\d{11}$');
+    expect(metadatosOpenApi(CrearClienteDto).codigoCorto.pattern).toBe('^[A-Z0-9_-]{3,20}$');
     expect(metadatosOpenApi(CrearClienteDto).contactoCorreo.format).toBe('email');
     expect(metadatosOpenApi(CrearProyectoDto).clienteId.format).toBe('uuid');
   });

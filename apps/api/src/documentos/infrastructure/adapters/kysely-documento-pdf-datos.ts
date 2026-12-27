@@ -128,8 +128,8 @@ function datosServicio(s: Selectable<ServiciosContratadosTable>): Omit<ServicioP
   return {
     tipoServicio: s.tipo_servicio,
     frecuencia: s.frecuencia,
-    areaTotalM2: Number(s.area_total_m2),
-    areaTratarM2: Number(s.area_tratar_m2),
+    areaTotalM2: s.area_total_m2 == null ? null : Number(s.area_total_m2),
+    areaTratarM2: s.area_tratar_m2 == null ? null : Number(s.area_tratar_m2),
   };
 }
 

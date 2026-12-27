@@ -40,6 +40,10 @@ function conUnidad(valor: string | number | null, unidad: string): string | null
   return `${valor} ${unidad}`;
 }
 
+function areaEnM2(valor: number | null | undefined): string | null {
+  return valor != null && valor > 0 ? conUnidad(valor, 'm²') : null;
+}
+
 function campos(pares: ReadonlyArray<readonly [string, string | number | null]>) {
   const visibles = pares.filter(([, valor]) => valor !== null);
   if (visibles.length === 0) return null;
@@ -143,7 +147,7 @@ type Momento = (iso: string) => string;
 function informe(d: ContenidoInforme, id: string, hoy: string, momento: Momento) {
   const s = d.servicio;
   const c = d.conformidad;
-  const area = conUnidad(s.areaTratadaM2, 'm²');
+  const areaTratada = areaEnM2(s.areaTratadaM2);
   const fecha = (valor: string | null) => valor && fechaCorta(valor, hoy);
   const galeria = (tipo: 'PHOTO' | 'SIGNATURE') => {
     const imagenes = d.imagenes.filter((imagen) => imagen.tipo === tipo);
@@ -162,7 +166,8 @@ function informe(d: ContenidoInforme, id: string, hoy: string, momento: Momento)
   const datosServicio = bloque('Datos del servicio', camposPersonalizados(d, 'IDENTIFICACION'), campos([
     ['Tipo de servicio', nombreServicio(s.tipo)], ['Fecha de ejecución', fecha(s.fecha)],
     ['Hora de inicio', s.horaInicio?.slice(0, 5) ?? null], ['Hora de término', s.horaFin?.slice(0, 5) ?? null],
-    ['Área total', conUnidad(s.areaTotalM2, 'm²')], ['Área tratada', area && s.areaSegunContrato ? `${area} (según contrato)` : area],
+    ['Área total', areaEnM2(s.areaTotalM2) ?? 'No especificada'],
+    ['Área tratada', areaTratada && s.areaSegunContrato ? `${areaTratada} (según contrato)` : areaTratada ?? 'No especificada'],
     ['Áreas atendidas', s.areas],
   ]));
   const bloques = [

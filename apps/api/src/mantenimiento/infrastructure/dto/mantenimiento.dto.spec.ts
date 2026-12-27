@@ -4,6 +4,7 @@ import {
   ActualizarEquipoDto,
   ActualizarConfiguracionDto,
   ActualizarInsumoDto,
+  ActualizarServicioContratadoDto,
   AgregarItemCatalogoTextoDto,
   CambiarEstadoEquipoDto,
   CambiarEstadoTrabajoServicioDto,
@@ -85,7 +86,11 @@ describe('CrearClienteDto', () => {
     expect(rutasRechazadas(CrearClienteDto, { ...cliente, ruc: '2050856' })).toEqual(['ruc']);
   });
 
-  it.each(['KAL', 'kappa', 'SIGMA_1', 'KAPPAENERGIA'])('rechaza el código corto %j (4 a 10 letras o números en mayúsculas)', (codigoCorto) => {
+  it.each(['ABC', 'VET-INSTAL', 'VET-INSTAL_123456789'])('acepta el código corto %j', (codigoCorto) => {
+    expect(validarDto(CrearClienteDto, { ...cliente, codigoCorto })).toMatchObject({ codigoCorto });
+  });
+
+  it.each(['AB', 'kappa', 'SIGMA 1', 'VET-INSTAL_1234567890'])('rechaza el código corto %j', (codigoCorto) => {
     expect(rutasRechazadas(CrearClienteDto, { ...cliente, codigoCorto })).toEqual(['codigoCorto']);
   });
 
@@ -140,6 +145,14 @@ describe('CrearServicioContratadoDto', () => {
     expect(validarDto(CrearServicioContratadoDto, sinCertificado)).toEqual(sinCertificado);
   });
 
+  it('acepta áreas nulas u omitidas', () => {
+    const { areaTotalM2: _total, areaTratarM2: _tratar, ...sinAreas } = servicio;
+    const areasNulas = { ...sinAreas, areaTotalM2: null, areaTratarM2: null };
+
+    expect(validarDto(CrearServicioContratadoDto, sinAreas)).toEqual(sinAreas);
+    expect(validarDto(CrearServicioContratadoDto, areasNulas)).toEqual(areasNulas);
+  });
+
   it('rechaza un tipo de servicio o una frecuencia fuera del catálogo', () => {
     expect(rutasRechazadas(CrearServicioContratadoDto, { ...servicio, tipoServicio: 'XXX' })).toEqual(['tipoServicio']);
     expect(rutasRechazadas(CrearServicioContratadoDto, { ...servicio, frecuencia: 'HORARIA' })).toEqual(['frecuencia']);
@@ -157,6 +170,13 @@ describe('CrearServicioContratadoDto', () => {
     const { vigenciaDias: _v, ...sinVigencia } = servicio;
     expect(rutasRechazadas(CrearServicioContratadoDto, sinVigencia)).toEqual(['vigenciaDias']);
     expect(rutasRechazadas(CrearServicioContratadoDto, { ...servicio, vigenciaDias: 0 })).toEqual(['vigenciaDias']);
+  });
+});
+
+describe('ActualizarServicioContratadoDto', () => {
+  it('conserva null explícito y deja sin valor el área omitida', () => {
+    const cambio = { areaTratarM2: null };
+    expect(validarDto(ActualizarServicioContratadoDto, cambio)).toStrictEqual(cambio);
   });
 });
 

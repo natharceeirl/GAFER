@@ -72,7 +72,7 @@ export const CertificadoSaneamientoSchema = z
     fechaEmision: FechaSchema,
     vigenciaDias: z.number().int().positive(),
     vigenteHasta: FechaSchema,
-    areaTratadaM2: z.number().nonnegative(),
+    areaTratadaM2: z.number().nonnegative().nullish(),
     /** Productos aplicados (nombre y registro DIGESA), sin repetir, del snapshot congelado de la inspección. */
     productos: z.array(ProductoCertificadoSchema),
   })

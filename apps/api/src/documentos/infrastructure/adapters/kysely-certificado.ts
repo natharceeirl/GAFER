@@ -52,7 +52,7 @@ export class KyselyCertificadoOrigen implements CertificadoOrigenPort {
         tipo: fila.tipo_servicio,
         requiereCertificado: fila.requiere_certificado,
         vigenciaDias: fila.vigencia_dias,
-        areaTratarM2: Number(fila.area_tratar_m2),
+        areaTratarM2: fila.area_tratar_m2 == null ? null : Number(fila.area_tratar_m2),
       },
       productos: productosSinRepetir(insumos.map((i) => ({ nombre: i.producto, registroDigesa: i.registroDigesa }))),
     };

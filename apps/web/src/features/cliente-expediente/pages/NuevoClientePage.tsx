@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { X } from 'lucide-react';
 import { AltaFormLayout } from '../components/AltaForm';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { Button } from '../../../shared/ui/atoms/Button';
@@ -107,7 +108,12 @@ function DialogoNuevoGiro({ onGuardar, onCerrar }: { onGuardar: (giro: string) =
       onClick={(evento) => { if (evento.target === evento.currentTarget) cerrar(); }}
     >
       <form className="confirm-dialog__panel alta-form__giro-dialogo" onSubmit={guardar} noValidate aria-busy={guardando}>
-        <h2 id={`${id}-titulo`} className="confirm-dialog__titulo">Nuevo giro</h2>
+        <div className="alta-form__giro-encabezado">
+          <h2 id={`${id}-titulo`} className="confirm-dialog__titulo">Nuevo giro</h2>
+          <Button type="button" variant="secondary" aria-label="Cerrar" disabled={guardando} onClick={cerrar}>
+            <X size={18} aria-hidden="true" />
+          </Button>
+        </div>
         <Campo id={`${id}-nombre`} label="Nombre del giro" obligatorio error={error}>
           <input
             {...ariaError(`${id}-nombre`, error)}
@@ -255,7 +261,7 @@ export function NuevoClientePage({
           ayuda={
             edicion
               ? 'No se puede cambiar: arma la numeración de todos sus documentos.'
-              : '4 a 10 caracteres en mayúsculas. Se usa en la numeración: INFORME-CÓDIGO-N°-AÑO.'
+              : '3 a 20 caracteres en mayúsculas (letras, números, _ o -). Se usa en la numeración: INFORME-CÓDIGO-N°-AÑO.'
           }
         >
           <input
@@ -263,7 +269,7 @@ export function NuevoClientePage({
             required={!edicion}
             className="ff-campo__mono"
             type="text"
-            maxLength={10}
+            maxLength={20}
             disabled={edicion}
             value={datos.codigoCorto}
             onChange={(e) => set('codigoCorto', normalizarCodigo(e.target.value))}
@@ -291,15 +297,15 @@ export function NuevoClientePage({
               ))}
             </select>
             {onAgregarGiro ? (
-              <button
+              <Button
                 type="button"
-                className="alta-enlace"
+                variant="secondary"
                 aria-haspopup="dialog"
                 disabled={enviando}
                 onClick={(evento) => { evento.currentTarget.focus(); setAgregandoGiro(true); }}
               >
                 + Nuevo giro
-              </button>
+              </Button>
             ) : null}
           </div>
         </Campo>

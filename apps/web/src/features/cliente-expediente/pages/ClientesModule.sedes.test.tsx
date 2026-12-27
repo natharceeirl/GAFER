@@ -238,8 +238,22 @@ describe('expediente: sedes y servicios conectados al API', () => {
       const sede = (await screen.findByText('PLANTA_NORTE')).closest('li') as HTMLElement;
       expect(within(sede).getByText(/Parque Industrial Mz\. B, Cerro Colorado/)).toBeInTheDocument();
       expect(within(sede).getByText(/DRT — Desratización/)).toBeInTheDocument();
-      expect(within(sede).getByText(/Quincenal/)).toBeInTheDocument();
+      expect(within(sede).getByText(/Quincenal · 800 de 1200 m²/)).toBeInTheDocument();
       expect(within(sede).getByText(/certificado de 180 días/)).toBeInTheDocument();
+    });
+
+    it.each([
+      [null, undefined, 'Medidas sin especificar'],
+      [1200, null, '1200 m² de área total'],
+      [undefined, 800, '800 m² de área a tratar'],
+    ])('muestra las áreas %s y %s como %s', async (areaTotalM2, areaTratarM2, etiqueta) => {
+      const estado = estadoConSede();
+      estado.servicios[0] = { ...estado.servicios[0], areaTotalM2, areaTratarM2 };
+      simularApi(estado);
+      montar();
+      await abrirExpediente();
+
+      expect(await screen.findByText(new RegExp(`Quincenal · ${etiqueta}`))).toBeInTheDocument();
     });
 
     it('muestra presupuesto de la sede y monto del servicio con su moneda, sin inventar PEN si falta (GAF-105)', async () => {

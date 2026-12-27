@@ -68,6 +68,7 @@ function mensajeDe(incidencia: Incidencia): string {
 /**
  * Valida la ficha con los esquemas de `@gafer/contracts` (los mismos del API). En edición el RUC y el
  * código corto no se tocan, por eso se validan contra el esquema de actualización, que no los incluye.
+ * En el alta, el esquema admite de 3 a 20 caracteres (A-Z, 0-9, _ y -) en el código corto.
  * La unicidad del RUC y del código la resuelve el servidor (409).
  */
 export function validarCliente(d: DatosCliente, { edicion = false }: { edicion?: boolean } = {}) {
@@ -191,10 +192,9 @@ const MENSAJE_SUPERFICIE = 'Ingrese una superficie mayor a 0 m².';
 const MENSAJE_VIGENCIA = 'Ingrese un número entero de días mayor a 0.';
 
 /**
- * Valida el servicio con las reglas de `@gafer/contracts` (esquema de actualización, que comparte con el alta las
- * reglas cruzadas: el área a tratar cabe en el local y el certificado exige vigencia). El tipo no está en ese
- * esquema porque no se edita: aquí se exige que se elija. Que haya al menos un insumo y un equipo, y la dosis de
- * cada insumo, son reglas de la pantalla (§7.3) que el API deja opcionales.
+ * Valida el servicio con el esquema de actualización de `@gafer/contracts`, que aplica las mismas reglas cruzadas
+ * del alta. Si se indican ambas áreas, el área a tratar debe caber en el local. Si se requiere certificado, debe
+ * indicarse su vigencia. La pantalla también exige elegir un tipo, un equipo y al menos un insumo con su dosis (§7.3).
  */
 export function validarServicio(d: DatosServicio): Errores<keyof DatosServicio> {
   const e: Errores<keyof DatosServicio> = {};
@@ -205,7 +205,7 @@ export function validarServicio(d: DatosServicio): Errores<keyof DatosServicio> 
       const campo = campoDeRutaServicio(String(incidencia.path[0]));
       if (!campo || e[campo]) continue;
       if (campo === 'areaTotal' || campo === 'areaTratar') {
-        e[campo] = vacio(d[campo]) ? OBLIGATORIO : incidencia.code === 'custom' ? incidencia.message : MENSAJE_SUPERFICIE;
+        e[campo] = incidencia.code === 'custom' ? incidencia.message : MENSAJE_SUPERFICIE;
       } else if (campo === 'vigenciaDias') {
         e[campo] = vacio(d.vigenciaDias) ? OBLIGATORIO : MENSAJE_VIGENCIA;
       } else if (campo === 'frecuencia') {
@@ -220,8 +220,6 @@ export function validarServicio(d: DatosServicio): Errores<keyof DatosServicio> 
 
   if (d.tipo === '') e.tipo = OBLIGATORIO;
   if (d.frecuencia === '') e.frecuencia = OBLIGATORIO;
-  if (vacio(d.areaTotal)) e.areaTotal = OBLIGATORIO;
-  if (vacio(d.areaTratar)) e.areaTratar = OBLIGATORIO;
 
   if (d.insumos.length === 0) e.insumos = 'Seleccione al menos un insumo autorizado.';
   else if (d.insumos.some((id) => vacio(d.dosis[id] ?? ''))) e.dosis = 'Indique la dosis de cada insumo seleccionado.';

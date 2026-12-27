@@ -80,38 +80,62 @@
   flex: 1 1 10rem;
   min-width: 0;
 }
-.alta-form__giro .alta-enlace {
-  min-height: 32px;
+.alta-form__giro .btn {
+  min-height: 38px;
+  padding: 6px 12px;
   font-size: 13px;
-}
-.alta-form__giro .alta-enlace:disabled {
-  opacity: 0.75;
-  cursor: not-allowed;
 }
 .alta-form__giro-dialogo {
   display: grid;
   gap: 16px;
 }
+.alta-form__giro-encabezado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.alta-form__giro-encabezado .btn {
+  flex-shrink: 0;
+  width: 44px;
+  padding: 0;
+}
 
-.alta-servicio__tipo {
+.ff-chip.alta-servicio__tipo {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
+  border-radius: var(--gf-radius);
 }
 .alta-servicio__tipo:has(input:checked) {
   border-color: var(--gf-ink);
+  background: color-mix(in srgb, var(--gf-ink) 8%, var(--gf-panel));
+  color: var(--gf-ink);
 }
 .alta-servicio__tipo input[type='checkbox'] {
   flex: 0 0 auto;
   width: 16px;
   height: 16px;
   min-height: 0;
+  padding: 0;
   margin: 0;
   accent-color: var(--gf-ink);
 }
+.alta-servicio__vigencia {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 5px 16px;
+}
 .alta-servicio__dias {
   max-width: 8rem;
+}
+
+@media (max-width: 560px) {
+  .alta-servicio__vigencia {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+  }
 }
 
 @media (max-width: 480px) {

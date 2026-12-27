@@ -545,7 +545,11 @@ export class MantenimientoController {
     @Body() dto: CrearServicioContratadoDto,
     @UsuarioActual() usuario?: TokenPayload,
   ): Promise<ServicioContratadoResponseDto> {
-    const servicio = await this.registrarServicioContratadoUseCase.execute(dto);
+    const servicio = await this.registrarServicioContratadoUseCase.execute({
+      ...dto,
+      areaTotalM2: dto.areaTotalM2 ?? null,
+      areaTratarM2: dto.areaTratarM2 ?? null,
+    });
     await this.auditar(usuario, 'CREAR_SERVICIO_CONTRATADO', 'servicio_contratado', null, servicio);
     return this.mapServicioResponse(servicio);
   }

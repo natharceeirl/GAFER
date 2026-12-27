@@ -29,6 +29,26 @@ describe('FrecuenciaServicioSchema', () => {
   it('rechaza etiquetas de pantalla en lugar del código', () => expect(FrecuenciaServicioSchema.safeParse('Quincenal').success).toBe(false));
 });
 
+describe('áreas opcionales del servicio contratado', () => {
+  const { areaTotalM2, areaTratarM2, ...sinAreas } = registro;
+  const detalleSinAreas = { ...sinAreas, id: '44444444-4444-4444-4444-444444444444', estado: 'ACTIVO' };
+
+  it.each([
+    {},
+    { areaTotalM2: null, areaTratarM2: null },
+    { areaTotalM2 },
+    { areaTratarM2 },
+    { areaTotalM2: null, areaTratarM2 },
+    { areaTotalM2, areaTratarM2: null },
+  ])('conserva las áreas recibidas %j', (areas) => {
+    const registroParcial = { ...sinAreas, ...areas };
+    const detalleParcial = { ...detalleSinAreas, ...areas };
+    expect(ServicioContratadoRegistroSchema.parse(registroParcial)).toStrictEqual(registroParcial);
+    expect(ServicioContratadoDetalleSchema.parse(detalleParcial)).toStrictEqual(detalleParcial);
+    expect(ServicioContratadoActualizacionSchema.parse(areas)).toStrictEqual(areas);
+  });
+});
+
 describe('ServicioContratadoRegistroSchema (Spec §7.3)', () => {
   it('acepta observaciones del servicio opcionales, recortadas y con largo máximo', () => {
     expect(ServicioContratadoRegistroSchema.parse({ ...registro, observaciones: '  Ingreso por puerta 3  ' }).observaciones).toBe('Ingreso por puerta 3');

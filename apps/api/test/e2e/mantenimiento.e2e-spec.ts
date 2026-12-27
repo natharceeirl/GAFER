@@ -1,7 +1,7 @@
 import { createTestApp, TestApp } from '../support/app';
 import { asignarClavePrueba, autorizacion, autorizacionDePersonal, CLAVE_PRUEBA } from '../support/auth';
 import { resetDb, leerSnapshotCrudo, sembrarInspeccionCerrada } from '../support/db';
-import { api, Api } from '../support/fixtures';
+import { api, Api, crearEscenario } from '../support/fixtures';
 import { S3StorageService } from '../../src/shared/infrastructure/storage/s3-storage.service';
 
 describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)', () => {
@@ -23,11 +23,12 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
 
   describe('Flujo de Clientes y Ficha de Cliente', () => {
     it('crea cliente, consulta su ficha con camposExtra y actualiza sus datos', async () => {
+      const codigoCorto = 'CESUR-INST_123456789';
       // 1. Crear cliente
       const crearRes = await http.post('/mantenimiento/clientes', {
         razonSocial: 'Consorcio Energetico del Sur S.A.',
         ruc: '20601234567',
-        codigoCorto: 'CESUR',
+        codigoCorto,
         direccionFiscal: 'Av. Costanera 100, Islay',
         giroNegocio: 'Generación Eléctrica',
         contactoNombre: 'Carlos Ramos',
@@ -42,12 +43,13 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       expect(clienteId).toBeDefined();
       expect(crearRes.body.razonSocial).toBe('Consorcio Energetico del Sur S.A.');
       expect(crearRes.body.ruc).toBe('20601234567');
-      expect(crearRes.body.codigoCorto).toBe('CESUR');
+      expect(crearRes.body.codigoCorto).toBe(codigoCorto);
       expect(crearRes.body.estado).toBe('ACTIVO');
 
       // 2. Obtener ficha completa de cliente
       const fichaRes = await http.get(`/mantenimiento/clientes/${clienteId}`);
       expect(fichaRes.status).toBe(200);
+      expect(fichaRes.body.codigoCorto).toBe(codigoCorto);
       expect(fichaRes.body.direccionFiscal).toBe('Av. Costanera 100, Islay');
       expect(fichaRes.body.contactoCargo).toBe('Jefe de SSOMA');
       expect(fichaRes.body.camposExtra).toEqual({
@@ -270,6 +272,34 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
   });
 
   describe('Flujo de Servicios Contratados por Sede (con insumos, dosis y equipos)', () => {
+    it('conserva áreas nulas al crear, actualizar y consultar un servicio', async () => {
+      const { proyectoId } = await crearEscenario(http);
+      const servicios = '/mantenimiento/servicios-contratados';
+      const areasNulas = { areaTotalM2: null, areaTratarM2: null };
+      const creado = await http.post(servicios, {
+        proyectoId, tipoServicio: 'DSF', frecuencia: 'MENSUAL', ...areasNulas,
+      });
+      expect(creado.status).toBe(201);
+      expect(creado.body).toMatchObject(areasNulas);
+
+      const ruta = `${servicios}/${creado.body.id}`;
+      const leido = await http.get(ruta);
+      expect(leido.status).toBe(200);
+      expect(leido.body).toMatchObject(areasNulas);
+
+      const conAreas = await http.patch(ruta, { areaTotalM2: 500.5, areaTratarM2: 200 });
+      expect(conAreas.status).toBe(200);
+      expect(conAreas.body).toMatchObject({ areaTotalM2: 500.5, areaTratarM2: 200 });
+
+      const borrado = await http.patch(ruta, areasNulas);
+      expect(borrado.status).toBe(200);
+      expect(borrado.body).toMatchObject(areasNulas);
+
+      const lista = await http.get(`${servicios}/proyecto/${proyectoId}`);
+      expect(lista.status).toBe(200);
+      expect(lista.body).toContainEqual(expect.objectContaining({ id: creado.body.id, ...areasNulas }));
+    });
+
     it('crea servicio contratado, verifica respuesta completa, consulta por ID y proyecto, y actualiza', async () => {
       // 1. Crear cliente y proyecto
       const clienteRes = await http.post('/mantenimiento/clientes', {

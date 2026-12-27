@@ -37,7 +37,7 @@ export interface LogoAbierto {
  * Abre el logo del documento: el propio de la empresa (configuración del sistema) si es una imagen legible; si no, el
  * empaquetado. `null` si ninguno sirve: el membrete se dibuja solo con texto, nunca se cae el PDF por el logo.
  */
-export function abrirLogo(doc: Doc, datos: DatosInformePdf, porDefecto: Buffer | null): LogoAbierto | null {
+export function abrirLogo(doc: Doc, datos: Pick<DatosInformePdf, 'empresa'>, porDefecto: Buffer | null): LogoAbierto | null {
   for (const candidato of [datos.empresa.logo, porDefecto]) {
     if (!candidato) continue;
     try {

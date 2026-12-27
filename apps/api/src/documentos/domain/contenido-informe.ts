@@ -37,7 +37,7 @@ export function proyectarContenidoInforme(
       areas: registro?.areas ?? null,
       areaTotalM2: servicio?.areaTotalM2 ?? null,
       areaTratadaM2: registro?.areaTratadaM2 ?? servicio?.areaTratarM2 ?? null,
-      areaSegunContrato: registro?.areaTratadaM2 == null && servicio != null,
+      areaSegunContrato: registro?.areaTratadaM2 == null && servicio?.areaTratarM2 != null,
     },
     personal: personalDesdeInspeccion(snapshot, tecnicos).map(({ nombre, cargo }) => ({ nombre, cargo })),
     insumos: consumosDesdeSnapshot(snapshot).map(({ nombre, principioActivo, registroDigesa, concentracion, dosis, lote, vencimiento, cantidad, unidad, zonas }) => ({

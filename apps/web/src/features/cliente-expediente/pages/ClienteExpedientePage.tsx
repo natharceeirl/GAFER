@@ -114,6 +114,13 @@ type Pestana = (typeof PESTANAS)[number]['id'];
 const fechaLarga = (f: string) => new Date(`${f}T00:00:00`).toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' });
 const fechaCorta = (f: string) => new Date(`${f}T00:00:00`).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
 
+function etiquetaMedidas(total: number | null, aTratar: number | null): string {
+  if (total != null && aTratar != null) return `${aTratar} de ${total} m²`;
+  if (total != null) return `${total} m² de área total`;
+  if (aTratar != null) return `${aTratar} m² de área a tratar`;
+  return 'Medidas sin especificar';
+}
+
 /** Estado de la sede calculado a partir de sus servicios activos (GAF-99); sin servicios activos no se muestra. */
 function EstadoSede({ sedeId, servicios }: { sedeId: string; servicios: ProyectoExpediente['servicios'] }) {
   const estado = estadoDeSede(servicios);
@@ -465,7 +472,7 @@ export function ClienteExpedientePage({
                               <span>
                                 {etiquetaTipoServicio(s.tipoServicio)}{' '}
                                 <span className="expediente-proyecto__frecuencia">
-                                  · {etiquetaFrecuencia(s.frecuencia)} · {s.areaTratarM2} de {s.areaTotalM2} m²
+                                  · {etiquetaFrecuencia(s.frecuencia)} · {etiquetaMedidas(s.areaTotalM2, s.areaTratarM2)}
                                   {s.requiereCertificado && s.vigenciaDias !== null ? ` · certificado de ${s.vigenciaDias} días` : ' · sin certificado'}
                                   {` · ${s.insumosAutorizados.length} ${s.insumosAutorizados.length === 1 ? 'insumo' : 'insumos'} · ${s.equiposAutorizados.length} ${s.equiposAutorizados.length === 1 ? 'equipo' : 'equipos'}`}
                                   {s.monto != null ? ` · ${s.moneda ? `${s.moneda} ` : ''}${s.monto.toFixed(2)}` : ''}
