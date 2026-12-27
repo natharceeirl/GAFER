@@ -373,7 +373,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(testRuntime.getTextContent()).toContain(referencia);
     pulsar(aplicado);
     expect(testRuntime.getByTestId(aplicado).props.accessibilityState).toMatchObject({ checked: true });
-    expect(testRuntime.getTextContent()).toContain(referencia);
+    expect(testRuntime.getTextContent()).toContain('Si queda vacío se usará la referencia: 2,5 ml/L');
     const escribirDosis = (valor: string) => (testRuntime.getByTestId(dosis).props.onChangeText as (t: string) => void)(valor);
     escribirDosis('3 ml/L');
     expect(testRuntime.getTextContent()).toContain(aviso);
@@ -1692,6 +1692,33 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         expect(testRuntime.getByTestId(inputLote).props.value).toBe('MANUAL');
         tocar(`insumo-toggle-aplicado-${otroId}`);
         expect(testRuntime.queryByTestId(`lotes-sugeridos-${otroId}`)).toBeNull();
+      });
+
+      it('muestra chips de lotes de Inventario en Paso 1 DRT (Datos y cebo) y rellena lote y vencimiento', async () => {
+        const insumoId = INSUMOS_CATALOGO_SEMILLA[1].id;
+        await prepararBorrador({
+          servicioTipo: 'DESRATIZACION',
+          configServicio: {
+            tipoServicio: 'DRT',
+            insumosAutorizados: [{
+              insumoId,
+              nombreComercial: 'Bromatox Bloque',
+              principioActivo: 'Brodifacoum',
+              lotesDisponibles: [
+                { lote: 'LT-BROMA-25A', cantidadDisponible: 10, unidadMedida: 'KG', fechaVencimiento: '2027-09-15' },
+                { lote: 'LT-BROMA-26B', cantidadDisponible: 4, unidadMedida: 'KG', fechaVencimiento: null },
+              ],
+            }],
+          },
+        });
+        testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+        expect(testRuntime.queryByTestId('cebo-lote-chip-LT-BROMA-25A')).not.toBeNull();
+        tocar('cebo-lote-chip-LT-BROMA-25A');
+        expect(testRuntime.getByTestId('input-cebo-visita-lote').props.value).toBe('LT-BROMA-25A');
+        expect(testRuntime.getTextContent(testRuntime.getByTestId('selector-cebo-visita-vencimiento-valor'))).toContain('2027');
+        tocar('cebo-lote-chip-LT-BROMA-26B');
+        expect(testRuntime.getByTestId('input-cebo-visita-lote').props.value).toBe('LT-BROMA-26B');
+        expect(testRuntime.getTextContent(testRuntime.getByTestId('selector-cebo-visita-vencimiento-valor'))).toBe('Elegir fecha');
       });
 
       it('Resultados DRT: se calculan desde las estaciones y cada número se puede corregir y volver al cálculo', async () => {

@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Icono, SelectorFecha, estiloFilaIcono } from '../../../../../shared/ui';
+import type { LoteDisponibleAgenda } from '@gafer/contracts';
 import { TOKENS } from '../../../../../shared/theme/tokens';
 import { fuente } from '../../../../../shared/theme/tipografia';
 import type { CeboVisita } from '../../../model/drt-visita';
@@ -9,6 +10,7 @@ import { pasosDrtStyles as styles, useOpcionesCebo } from './constantes';
 
 export interface PasoCeboVisitaDrtProps {
   cebo: CeboVisita;
+  lotesDisponibles?: readonly LoteDisponibleAgenda[];
   bloqueada: boolean;
   errorDe: (campo: string) => string | null;
   onCambiar: (cambios: Partial<CeboVisita>) => void;
@@ -18,9 +20,50 @@ export interface PasoCeboVisitaDrtProps {
  * Control químico de la visita: el cebo se registra una vez (con un segundo lote opcional) y es el valor por
  * defecto de todas las estaciones de cebo.
  */
-export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({ cebo, bloqueada, errorDe, onCambiar }) => {
+export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({
+  cebo,
+  lotesDisponibles,
+  bloqueada,
+  errorDe,
+  onCambiar,
+}) => {
   const estiloInput = [styles.inputTexto, local.texto16, bloqueada && styles.inputBloqueado];
   const opcionesCebo = useOpcionesCebo();
+  const renderChipsLote = (segundo: boolean) => {
+    if (!lotesDisponibles?.length) return null;
+    const valorActual = segundo ? cebo.lote2 : cebo.lote;
+    return (
+      <View style={styles.chipsContenedor} testID={segundo ? 'cebo-lotes2-disponibles' : 'cebo-lotes-disponibles'}>
+        {lotesDisponibles.map(({ lote, cantidadDisponible, unidadMedida, fechaVencimiento }) => {
+          const seleccionado = valorActual === lote;
+          const stock = `${cantidadDisponible}${unidadMedida ? ` ${unidadMedida}` : ''}`;
+          return (
+            <TouchableOpacity
+              key={`${segundo ? 'l2' : 'l1'}-${lote}`}
+              testID={`${segundo ? 'cebo-lote2-chip' : 'cebo-lote-chip'}-${lote}`}
+              disabled={bloqueada}
+              accessibilityRole="button"
+              accessibilityState={{ selected: seleccionado, disabled: bloqueada }}
+              accessibilityLabel={`Usar lote ${lote}, stock disponible ${stock}${fechaVencimiento ? `, vence ${fechaVencimiento}` : ''}`}
+              style={[styles.chip, seleccionado && styles.chipActivo, bloqueada && styles.controlBloqueado]}
+              onPress={() => onCambiar(
+                segundo
+                  ? { lote2: lote, vencimiento2: fechaVencimiento || (cebo.lote2 === lote ? cebo.vencimiento2 : undefined) }
+                  : { lote, vencimiento: fechaVencimiento || (cebo.lote === lote ? cebo.vencimiento : undefined) },
+              )}
+            >
+              <View style={estiloFilaIcono}>
+                {seleccionado ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marcaInk} /> : null}
+                <Text style={[styles.chipTexto, seleccionado && styles.chipTextoActivo]}>
+                  {`${lote} · ${stock}`}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    );
+  };
   return (
     <View style={styles.pasoCuerpo}>
       <Text style={styles.instruccionTexto}>
@@ -52,7 +95,7 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({ cebo, bloq
       {errorDe('tipoCebo') ? <Text style={styles.textoErrorCampo}>{errorDe('tipoCebo')}</Text> : null}
 
       {cebo.tipoCebo === 'OTRO' ? (
-        <>
+        <View>
           <Text style={[styles.campoEtiqueta, local.texto16]}>¿Qué cebo es?</Text>
           <TextInput
             testID="input-cebo-visita-otro"
@@ -63,7 +106,7 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({ cebo, bloq
             placeholderTextColor={TOKENS.placeholder}
             onChangeText={(t) => onCambiar({ tipoCeboOtro: t })}
           />
-        </>
+        </View>
       ) : null}
 
       <Text style={[styles.campoEtiqueta, local.texto16]}>Componente activo</Text>
@@ -89,6 +132,7 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({ cebo, bloq
       />
 
       <Text style={[styles.campoEtiqueta, local.texto16]}>Lote</Text>
+      {renderChipsLote(false)}
       <TextInput
         testID="input-cebo-visita-lote"
         style={estiloInput}
@@ -111,6 +155,7 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({ cebo, bloq
       {cebo.segundoLote ? (
         <View style={local.bloqueSegundoLote}>
           <Text style={[styles.campoEtiqueta, local.texto16]}>Segundo lote</Text>
+          {renderChipsLote(true)}
           <TextInput
             testID="input-cebo-visita-lote2"
             style={estiloInput}

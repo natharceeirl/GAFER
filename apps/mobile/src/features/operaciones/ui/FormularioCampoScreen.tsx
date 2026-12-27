@@ -204,7 +204,10 @@ function AtajoCampo({
         (pressed || deshabilitado) && styles.controlAtenuado,
       ]}
     >
-      <Text style={styles.textoAtajoCampo}>{titulo}</Text>
+      <View style={estiloFilaIcono}>
+        {seleccionado ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marca} /> : null}
+        <Text style={[styles.textoAtajoCampo, seleccionado && styles.textoAtajoCampoSeleccionado]}>{titulo}</Text>
+      </View>
     </Pressable>
   );
 }
@@ -1786,14 +1789,24 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     );
   };
 
-  const renderCeboVisita = () => (
-    <PasoCeboVisitaDrt
-      cebo={drtUi.drtLocal.ceboVisita}
-      bloqueada={estaBloqueada}
-      errorDe={errorDrtDe}
-      onCambiar={drtUi.cambiarCeboVisita}
-    />
-  );
+  const renderCeboVisita = () => {
+    const principio = drtUi.drtLocal.ceboVisita.componenteActivo?.trim().toLowerCase();
+    const idCebo = formulario.drtLocal && 'insumoCebo' in formulario.drtLocal
+      ? (formulario.drtLocal as { insumoCebo?: { id?: string } }).insumoCebo?.id
+      : undefined;
+    const insumoCebo = formulario.insumos.find((i) => idCebo && i.insumoId === idCebo)
+      ?? formulario.insumos.find((i) => principio && i.principioActivo?.trim().toLowerCase() === principio && i.lotesDisponibles?.length)
+      ?? formulario.insumos.find((i) => i.lotesDisponibles?.length);
+    return (
+      <PasoCeboVisitaDrt
+        cebo={drtUi.drtLocal.ceboVisita}
+        lotesDisponibles={insumoCebo?.lotesDisponibles}
+        bloqueada={estaBloqueada}
+        errorDe={errorDrtDe}
+        onCambiar={drtUi.cambiarCeboVisita}
+      />
+    );
+  };
 
   const renderResultados = () => (
     <PasoResultadosDrt
@@ -2115,32 +2128,34 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                       </View>
 
                       <View style={styles.campoLleno}>
-                        <Text style={styles.labelInput}>Dosis real aplicada</Text>
+                        <Text style={styles.labelInput}>Dosis aplicada (opcional)</Text>
+                        <TextInput
+                          testID={`input-dosis-real-${ins.insumoId}`}
+                          style={styles.inputTexto}
+                          editable={!estaBloqueada}
+                          accessibilityLabel={`Dosis aplicada: ${ins.nombreComercial || 'Insumo químico'}`}
+                          value={ins.dosisReal || ''}
+                          onChangeText={(t) =>
+                            cambiarInsumo(ins.insumoId, { dosisReal: t })
+                          }
+                          placeholder={ins.dosisReferencial ? 'Igual a la referencia si queda vacío' : 'Dosis aplicada en campo'}
+                          placeholderTextColor={TOKENS.placeholder}
+                        />
                         {ins.dosisReferencial ? (
                           <View style={styles.filaAtajos}>
+                            <Text style={styles.dosisRefTexto}>
+                              Si queda vacío se usará la referencia: {ins.dosisReferencial}
+                            </Text>
                             <AtajoCampo
                               testID={`dosis-ref-chip-${ins.insumoId}`}
-                              titulo={`Usar referencia: ${ins.dosisReferencial}`}
-                              accessibilityLabel={`Usar dosis de referencia ${ins.dosisReferencial} para ${ins.nombreComercial || 'el insumo'}`}
+                              titulo="Copiar referencia"
+                              accessibilityLabel={`Copiar dosis de referencia ${ins.dosisReferencial} para ${ins.nombreComercial || 'el insumo'}`}
                               seleccionado={Boolean(dosisReal && dosisReal === dosisReferencia)}
                               deshabilitado={estaBloqueada}
                               onPress={() => cambiarInsumo(ins.insumoId, { dosisReal: ins.dosisReferencial })}
                             />
                           </View>
                         ) : null}
-                        <TextInput
-                          testID={`input-dosis-real-${ins.insumoId}`}
-                          style={styles.inputTexto}
-                          editable={!estaBloqueada}
-                          accessibilityLabel={`Dosis real aplicada: ${ins.nombreComercial || 'Insumo químico'}`}
-                          value={ins.dosisReal || ''}
-                          onChangeText={(t) =>
-                            cambiarInsumo(ins.insumoId, { dosisReal: t })
-                          }
-                          placeholder="Dosis real en campo"
-                          placeholderTextColor={TOKENS.placeholder}
-                        />
-                        {referencia}
                         {advertenciaDosis ? (
                           <Text accessibilityLiveRegion="polite" style={styles.avisoDosisModificada}>
                             La dosis ingresada es distinta de la de referencia.
@@ -2833,12 +2848,16 @@ const styles = StyleSheet.create({
   },
   atajoCampoSeleccionado: {
     borderColor: TOKENS.marca,
+    borderWidth: 1.5,
     backgroundColor: TOKENS.verdeInk,
   },
   textoAtajoCampo: {
     ...fuente('700'),
-    color: TOKENS.marca,
+    color: TOKENS.ink,
     fontSize: TOKENS.fs.cuerpo,
+  },
+  textoAtajoCampoSeleccionado: {
+    color: TOKENS.marca,
   },
   botonPlegable: {
     minHeight: TOKENS.toque,
