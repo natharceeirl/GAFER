@@ -28,6 +28,25 @@ import {
 
 export type EstadoFormulario = 'BORRADOR' | 'ENVIADO_A_REVISION' | 'CERRADO';
 
+export type EstadoPaso = 'completo' | 'faltan' | 'sinRevisar';
+export type EstadoAvancePaso = 'completo' | 'prellenado' | 'pendiente' | 'opcional';
+
+export interface ResumenPaso {
+  numero: number;
+  titulo: string;
+  estado: EstadoPaso;
+  faltan: number;
+  texto: string;
+}
+
+/** Un paso sin revisar y sin faltantes ya tiene los datos necesarios para continuar. */
+export function estadoAvancePaso({ titulo, estado, faltan }: ResumenPaso): EstadoAvancePaso {
+  if (faltan > 0 || estado === 'faltan') return 'pendiente';
+  // Ambos formularios usan este título y sus resúmenes no incluyen la clave del paso.
+  if (titulo === 'Fotos de evidencia') return 'opcional';
+  return estado === 'completo' ? 'completo' : 'prellenado';
+}
+
 export interface InsumoAplicado {
   insumoId: string;
   nombreComercial?: string;

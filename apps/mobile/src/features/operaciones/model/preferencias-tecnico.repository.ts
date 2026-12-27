@@ -1,4 +1,5 @@
 import { SqliteDatabasePort, obtenerBaseDeDatos } from '../../../shared/db/sqlite';
+import { esFirmaDataUriValida } from './firma-svg';
 
 export interface PreferenciasTecnico {
   dni?: string;
@@ -22,10 +23,10 @@ export class PreferenciasTecnicoRepository {
     return this.dbInyectada ?? obtenerBaseDeDatos();
   }
 
-  async obtener(usuarioId: string): Promise<PreferenciasTecnico> {
+  async obtener(tecnicoId: string): Promise<PreferenciasTecnico> {
     const fila = await this.db.getFirstAsync<Fila>(
       'SELECT dni, cargo, firma_data_uri FROM preferencias_tecnico WHERE usuario_id = ?;',
-      [usuarioId],
+      [tecnicoId],
     );
     if (!fila) return {};
     return {
@@ -35,8 +36,14 @@ export class PreferenciasTecnicoRepository {
     };
   }
 
+  async guardarFirmaHabitual(tecnicoId: string, firmaDataUri: string): Promise<void> {
+    const firma = firmaDataUri.trim();
+    if (!esFirmaDataUriValida(firma)) throw new Error('La firma habitual debe ser una imagen válida.');
+    await this.guardar(tecnicoId, { firmaDataUri: firma });
+  }
+
   /** Actualiza solo lo indicado; lo demás se conserva. */
-  async guardar(usuarioId: string, cambios: PreferenciasTecnico): Promise<void> {
+  async guardar(tecnicoId: string, cambios: PreferenciasTecnico): Promise<void> {
     await this.db.runAsync(
       `INSERT INTO preferencias_tecnico (usuario_id, dni, cargo, firma_data_uri, actualizado_en)
        VALUES (?, ?, ?, ?, ?)
@@ -45,7 +52,7 @@ export class PreferenciasTecnicoRepository {
          cargo = COALESCE(excluded.cargo, cargo),
          firma_data_uri = COALESCE(excluded.firma_data_uri, firma_data_uri),
          actualizado_en = excluded.actualizado_en;`,
-      [usuarioId, cambios.dni ?? null, cambios.cargo ?? null, cambios.firmaDataUri ?? null, new Date().toISOString()],
+      [tecnicoId, cambios.dni ?? null, cambios.cargo ?? null, cambios.firmaDataUri ?? null, new Date().toISOString()],
     );
   }
 }

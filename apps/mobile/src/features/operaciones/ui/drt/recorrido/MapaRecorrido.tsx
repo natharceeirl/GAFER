@@ -38,7 +38,7 @@ export interface MapaRecorridoProps {
   modo: ModoMapa;
   soloLectura: boolean;
   enfocar: { numero: number; nonce: number } | null;
-  /** Indicación del modo editar ("Toque el plano para crear la estación 8"). */
+  /** Indicación para editar o ubicar una estación existente en el plano. */
   ayuda: string | null;
   aviso: AvisoMapa | null;
   /** Sin estaciones y en modo Inspeccionar: píldora superpuesta con el mensaje vacío. */
@@ -131,7 +131,6 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
             <Text
               testID="mapa-ayuda-editar"
               style={estilos.ayudaTexto}
-              numberOfLines={1}
             >
               {ayuda}
             </Text>
@@ -201,7 +200,7 @@ const estilos = StyleSheet.create({
     color: TOKENS.amarillo,
   },
   nota: { ...fuente("400"), fontSize: TEXTO_CAMPO, color: TOKENS.inkSoft },
-  // Píldora de una línea arriba y centrada: no tapa el plano.
+  // La indicación se ajusta al ancho del plano sin interceptar los gestos.
   ayuda: {
     position: "absolute",
     top: TOKENS.esp.sm,
@@ -239,7 +238,7 @@ const estilos = StyleSheet.create({
     backgroundColor: "#ffd400",
     borderRadius: TOKENS.radius,
   },
-  ayudaTexto: { ...fuente("700"), fontSize: TEXTO_CAMPO, color: "#ffffff" },
+  ayudaTexto: { ...fuente("700"), fontSize: TEXTO_CAMPO, color: "#ffffff", textAlign: "center" },
   // Zona abajo a la izquierda que deja libre la columna de zoom de la derecha (botones de 48 dp + márgenes): la
   // píldora crece con su contenido hasta ocupar esa zona, nunca la sobrepasa.
   avisoZona: {

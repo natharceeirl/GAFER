@@ -339,6 +339,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
             <Icono nombre="anterior" tamano="lg" />
           </Pressable>
           <View style={estilos.tituloCaja}>
+            <Text style={estilos.subtitulo}>Estación seleccionada</Text>
             <Text style={estilos.titulo} accessibilityRole="header" numberOfLines={2} ellipsizeMode="tail">
               Estación {n} · {tituloTipo}
             </Text>
@@ -552,6 +553,23 @@ export const PanelEstacion = React.memo(function PanelEstacion({
 
         {observacionObligatoria ? campoObservacion : null}
 
+        {!trampa && ceboVisita ? (
+          <View testID={ceboVisita.propio ? undefined : `cebo-visita-estacion-${n}`} style={estilos.bloque}>
+            <Text style={estilos.pista}>Cebo de la visita · {ceboVisita.resumen}</Text>
+            {ceboVisita.propio && !bloqueada ? (
+              <Pressable
+                testID={`boton-usar-cebo-visita-${n}`}
+                accessibilityRole="button"
+                accessibilityHint="Copia la formulación, los gramos, el lote y el vencimiento de la visita"
+                style={({ pressed }) => [estilos.botonSecundario, pressed ? estilos.presionado : null]}
+                onPress={() => ceboVisita.onUsarVisita(clave)}
+              >
+                <Text style={estilos.botonSecundarioTexto}>Usar cebo de la visita</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
         <Pressable
           testID={`boton-mas-estacion`}
           onPress={() => setMasPara(masAbierto ? null : clave)}
@@ -562,7 +580,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
         >
           <View style={estiloFilaIcono}>
             <Icono nombre={masAbierto ? 'desplegar' : 'siguiente'} />
-            <Text style={estilos.botonMasTexto}>Más</Text>
+            <Text style={estilos.botonMasTexto}>Detalles de la estación</Text>
           </View>
           <Text style={estilos.botonMasPista}>observaciones, dispositivo, cebo</Text>
         </Pressable>
@@ -572,8 +590,8 @@ export const PanelEstacion = React.memo(function PanelEstacion({
             {observacionObligatoria ? null : campoObservacion}
 
             <View>
-              <Etiqueta texto="Tipo de dispositivo" />
-              <View style={estilos.fila} accessibilityRole="radiogroup" accessibilityLabel="Tipo de dispositivo">
+              <Etiqueta texto="Tipo de esta estación" />
+              <View style={estilos.fila} accessibilityRole="radiogroup" accessibilityLabel="Tipo de esta estación">
                 {OPCIONES_TIPO.map((o) => (
                   <Opcion
                     key={o.valor}
@@ -594,8 +612,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
             </View>
 
             {!trampa && ceboVisita && !ceboVisita.propio ? (
-              <View testID={`cebo-visita-estacion-${n}`} style={estilos.ceboVisita}>
-                <Text style={estilos.ceboVisitaTexto}>Cebo de la visita: {ceboVisita.resumen}</Text>
+              <View style={estilos.ceboVisita}>
                 {errores.tipoCebo || errores.cantidadGramos || errores.lote || errores.vencimiento ? (
                   <Text style={estilos.error}>Complete el cebo de la visita (paso Cebo de la visita).</Text>
                 ) : null}
@@ -667,18 +684,6 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                     />
                   </View>
                 )}
-                {!trampa && ceboVisita ? (
-                  <Pressable
-                    testID={`boton-usar-cebo-visita-${n}`}
-                    disabled={bloqueada}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Usar el cebo de la visita en la estación ${n}`}
-                    style={({ pressed }) => [estilos.botonSecundario, bloqueada ? estilos.inactivo : null, pressed ? estilos.presionado : null]}
-                    onPress={() => ceboVisita.onUsarVisita(clave)}
-                  >
-                    <Text style={estilos.botonSecundarioTexto}>Usar el cebo de la visita ({ceboVisita.resumen})</Text>
-                  </Pressable>
-                ) : null}
               </View>
             )}
 
@@ -819,7 +824,6 @@ const estilos = StyleSheet.create({
     padding: TOKENS.esp.sm,
     gap: TOKENS.esp.sm,
   },
-  ceboVisitaTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
   botonSecundario: {
     minHeight: ALTO_TOQUE,
     justifyContent: 'center',

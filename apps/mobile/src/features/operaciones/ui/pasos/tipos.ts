@@ -1,12 +1,14 @@
-export type EstadoPaso = 'completo' | 'faltan' | 'sinRevisar';
+import type { EstadoAvancePaso, EstadoPaso, ResumenPaso } from '../../model/formulario-campo';
+import type { TonoStatusBadge } from '../../../../shared/ui';
 
-export interface ResumenPaso {
-  numero: number;
-  titulo: string;
-  estado: EstadoPaso;
-  faltan: number;
-  texto: string;
-}
+export type { EstadoPaso, ResumenPaso };
+
+export const ETIQUETA_AVANCE = {
+  completo: { texto: 'Completo', abreviado: 'Listo', tono: 'ok' },
+  prellenado: { texto: 'Prellenado', abreviado: 'Prell.', tono: 'info' },
+  pendiente: { texto: 'Pendiente', abreviado: 'Pend.', tono: 'neutro' },
+  opcional: { texto: 'Opcional', abreviado: 'Opc.', tono: 'neutro' },
+} as const satisfies Record<EstadoAvancePaso, { texto: string; abreviado: string; tono: TonoStatusBadge }>;
 
 export function textoEstadoPaso(estado: EstadoPaso, faltan: number): string {
   if (estado === 'completo') return 'Completo';

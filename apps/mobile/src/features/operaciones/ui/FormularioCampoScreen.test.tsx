@@ -56,7 +56,7 @@ const SERVICIO_UUID = 'd1111111-1111-4000-8000-000000000001';
 async function prepararBorrador(opciones?: {
   servicioId?: string;
   servicioTipo?: string;
-  configServicio?: ConfigServicioBorrador;
+  configServicio?: ConfigServicioBorrador & { areaTratada?: string };
   numeroOrden?: string;
 }) {
   await useBorradorStore.getState().iniciarBorrador(opciones?.servicioId ?? SERVICIO_UUID, {
@@ -143,6 +143,21 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     await cerrarBaseDeDatos();
   });
 
+  it.each([
+    { areaTratada: ' Almacén y perímetro ', esperada: 'Almacén y perímetro' },
+    { areaTratada: undefined, esperada: 'PLANTA_CALLAO' },
+  ])('prellena el área atendida con $esperada y conserva la edición del técnico', async ({ areaTratada, esperada }) => {
+    await prepararBorrador({ configServicio: { requiereCertificado: false, areaTratada } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    const campo = 'input-areas-atendidas';
+    expect(testRuntime.getByTestId(campo).props.value).toBe(esperada);
+    (testRuntime.getByTestId(campo).props.onChangeText as (t: string) => void)('Cocina');
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    testRuntime.unmount();
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    expect(testRuntime.getByTestId(campo).props.value).toBe('Cocina');
+  });
+
   it('precarga insumosAutorizados, dosisReferencial, equipos autorizados fuera de semilla y respeta requiereCertificado: false (F4, F5)', async () => {
     const equipoExterno = {
       id: 'e9999999-9999-4000-8000-000000000099',
@@ -207,6 +222,57 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(testRuntime.queryByTestId(`equipo-toggle-${EQUIPOS_CATALOGO_SEMILLA[4].id}`)).not.toBeNull();
     expect(testRuntime.queryByTestId(`equipo-toggle-${EQUIPOS_CATALOGO_SEMILLA[0].id}`)).toBeNull();
     expect(testRuntime.queryByTestId('aviso-sin-equipos')).toBeNull();
+  });
+
+  it('muestra los equipos preasignados marcados y guarda la selección del checklist', async () => {
+    const [primero, segundo] = EQUIPOS_CATALOGO_SEMILLA;
+    await prepararBorrador({ configServicio: { requiereCertificado: false, equiposAutorizados: [primero.id, segundo.id] } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAlPaso(testRuntime, 2);
+    const equipo = (id: string) => testRuntime.getByTestId(`equipo-toggle-${id}`);
+    expect(equipo(primero.id).props.accessibilityRole).toBe('checkbox');
+    expect(equipo(primero.id).props.accessibilityState).toMatchObject({ checked: true });
+    expect(equipo(segundo.id).props.accessibilityState).toMatchObject({ checked: true });
+    (equipo(primero.id).props.onPress as () => void)();
+    expect(equipo(primero.id).props.accessibilityState).toMatchObject({ checked: false });
+    expect(testRuntime.getTextContent()).toContain('1 de 2 equipos marcados');
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    testRuntime.unmount();
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAlPaso(testRuntime, 2);
+    expect(equipo(primero.id).props.accessibilityState).toMatchObject({ checked: false });
+    (equipo(primero.id).props.onPress as () => void)();
+    expect(equipo(primero.id).props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  it('permite elegir el estado del insumo y compara la dosis con la referencia visible', async () => {
+    const insumoId = INSUMOS_CATALOGO_SEMILLA[0].id;
+    await prepararBorrador({ configServicio: {
+      requiereCertificado: false, insumosAutorizados: [insumoId], dosisReferencial: { [insumoId]: '2,5 ml/L' },
+    } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAlPaso(testRuntime, 3);
+    const aplicado = `insumo-toggle-aplicado-${insumoId}`;
+    const noAplicado = `insumo-toggle-no-aplicado-${insumoId}`;
+    const dosis = `input-dosis-real-${insumoId}`;
+    const referencia = 'Referencia del servicio: 2,5 ml/L';
+    const aviso = 'La dosis ingresada es distinta de la de referencia.';
+    const pulsar = (id: string) => (testRuntime.getByTestId(id).props.onPress as () => void)();
+
+    expect(testRuntime.getByTestId(noAplicado).props.accessibilityState).toMatchObject({ checked: true });
+    expect(testRuntime.getTextContent()).toContain(referencia);
+    pulsar(aplicado);
+    expect(testRuntime.getByTestId(aplicado).props.accessibilityState).toMatchObject({ checked: true });
+    expect(testRuntime.getTextContent()).toContain(referencia);
+    const escribirDosis = (valor: string) => (testRuntime.getByTestId(dosis).props.onChangeText as (t: string) => void)(valor);
+    escribirDosis('3 ml/L');
+    expect(testRuntime.getTextContent()).toContain(aviso);
+    escribirDosis('  2.5ML  / l ');
+    expect(testRuntime.getTextContent()).not.toContain(aviso);
+    pulsar(noAplicado);
+    expect(testRuntime.queryByTestId(dosis)).toBeNull();
+    pulsar(aplicado);
+    expect(testRuntime.getByTestId(dosis).props.value).toBe('  2.5ML  / l ');
   });
 
   it('un servicio sin equipos autorizados avisa que se lo diga al supervisor y no ofrece equipos de ejemplo', async () => {
@@ -1480,7 +1546,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       expect(testRuntime.getByTestId('integrante-0-cargo-Supervisor de campo').props.accessibilityState).toEqual({ selected: true });
     });
 
-    it('la firma del técnico es obligatoria, se captura en el pad y se guarda para reutilizarla', async () => {
+    it('la firma del técnico es obligatoria y solo se recuerda si el técnico elige guardarla', async () => {
       const repo = new PreferenciasTecnicoRepository();
       await abrir();
       irAlPaso(testRuntime, 7);
@@ -1496,8 +1562,12 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       firmarComo('tecnico');
       await flushMicrotasks(40);
       const preview = testRuntime.getByTestId('preview-firma-tecnico');
-      expect(esFirmaDataUriValida((preview.props.source as { uri: string }).uri)).toBe(true);
-      expect((await repo.obtener(TECNICO_UUID)).firmaDataUri).toBeTruthy();
+      const firma = (preview.props.source as { uri: string }).uri;
+      expect(esFirmaDataUriValida(firma)).toBe(true);
+      expect((await repo.obtener(TECNICO_UUID)).firmaDataUri).toBeUndefined();
+      await (testRuntime.getByTestId('boton-guardar-firma-habitual-tecnico').props.onPress as () => Promise<void>)();
+      expect((await repo.obtener(TECNICO_UUID)).firmaDataUri).toBe(firma);
+      expect(testRuntime.queryByTestId('boton-volver-a-firmar-tecnico')).not.toBeNull();
     });
 
     it('"Usar mi firma guardada" aplica la firma que el técnico ya registró en este teléfono', async () => {
@@ -1508,6 +1578,21 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       const preview = testRuntime.getByTestId('preview-firma-tecnico');
       expect((preview.props.source as { uri: string }).uri).toBe(FIRMA_PNG_PRUEBA);
       expect(testRuntime.queryByTestId('boton-usar-firma-guardada-tecnico')).toBeNull();
+      tocar('boton-volver-a-firmar-tecnico');
+      expect(testRuntime.queryByTestId('lienzo-firma')).not.toBeNull();
+    });
+
+    it('no ofrece la firma habitual del usuario si otra persona figura como técnico responsable', async () => {
+      await new PreferenciasTecnicoRepository().guardarFirmaHabitual(TECNICO_UUID, FIRMA_PNG_PRUEBA);
+      await abrir();
+      tocar('integrante-0-cargo-Ayudante');
+      escribir('input-nuevo-integrante', 'Diana Rivas');
+      tocar('boton-agregar-integrante');
+      tocar('integrante-1-cargo-Técnico');
+      irAlPaso(testRuntime, 7);
+      expect(testRuntime.queryByTestId('boton-usar-firma-guardada-tecnico')).toBeNull();
+      firmarComo('tecnico');
+      expect(testRuntime.queryByTestId('boton-guardar-firma-habitual-tecnico')).toBeNull();
     });
 
     it('la firma del supervisor solo se ofrece si hay un integrante con cargo Supervisor, y es opcional', async () => {

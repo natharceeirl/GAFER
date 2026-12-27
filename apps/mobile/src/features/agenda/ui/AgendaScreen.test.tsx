@@ -732,7 +732,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     abrirListaPasos(testRuntime);
     expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-2'))).not.toContain('Sin revisar');
     (testRuntime.getByTestId('paso-fila-2').props.onPress as () => void)();
-    expect(testRuntime.getByTestId(`equipo-toggle-${equipoId}`).props.accessibilityState).toEqual({ checked: !marcadoAntes });
+    expect(testRuntime.getByTestId(`equipo-toggle-${equipoId}`).props.accessibilityState).toMatchObject({ checked: !marcadoAntes });
   });
 
   it('dos visitas del mismo servicio hoy: se ven ambas, la atendida en curso y la otra programada en espera', async () => {

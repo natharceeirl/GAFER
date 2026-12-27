@@ -424,14 +424,14 @@ describe('Recorrido de estaciones', () => {
   });
 
   describe('celular: Editar no elige la estación recién creada', () => {
-    it('el plano llena todo el alto (sin panel) y la ayuda es una píldora de una línea', () => {
+    it('el plano llena todo el alto y la ayuda distingue crear de editar', () => {
       rnTools.setWindowDimensions(411, 914);
       testRuntime.render(RecorridoEstaciones, props({}, [revisada(1), revisada(2)]).p);
       entrarEditar();
       expect(testRuntime.queryByTestId('recorrido-zona-panel')).toBeNull();
       expect((testRuntime.getByTestId('recorrido-zona-mapa').props.style as { flex: number }).flex).toBe(1);
-      expect(texto('mapa-ayuda-editar')).toBe('Toque para crear la estación 3 · arrastre para mover · mantenga pulsado para retirar');
-      expect(testRuntime.getByTestId('mapa-ayuda-editar').props.numberOfLines).toBe(1);
+      expect(texto('titulo-nueva-estacion')).toBe('Nueva estación');
+      expect(texto('mapa-ayuda-editar')).toContain('Toque un marcador para editar su estación');
     });
 
     it('crear estaciones seguidas deja la nueva activa sin abrir el panel y el aviso es una píldora baja a la izquierda', () => {
@@ -488,8 +488,8 @@ describe('Recorrido de estaciones', () => {
     });
   });
 
-  describe('Editar: el chip de tipo corrige la estación activa', () => {
-    it('crear y tocar "goma" cambia el tipo de esa estación y el de la siguiente', () => {
+  describe('Editar: los tipos de estación nueva y seleccionada son independientes', () => {
+    it('elegir goma con una estación activa solo cambia la próxima estación', () => {
       rnTools.setWindowDimensions(411, 914);
       // La estación recién creada queda activa (la creación pide seleccionarla); aquí ya figura como activa.
       const { p, acciones } = props({ estacionSeleccionada: clave(2) }, [revisada(1), revisada(2)]);
@@ -498,9 +498,8 @@ describe('Recorrido de estaciones', () => {
       entrarEditar();
       medirVisor();
       presionar('tipo-nuevo-TRAMPA_GOMA');
-      expect(acciones.cambiarTipoDispositivo).toHaveBeenCalledTimes(1);
-      expect(acciones.cambiarTipoDispositivo).toHaveBeenCalledWith(clave(2), 'TRAMPA_GOMA');
-      expect(texto('mapa-aviso')).toContain('Estación 2 cambiada a ' + LEYENDA_TIPO_DISPOSITIVO.TRAMPA_GOMA.texto);
+      expect(acciones.cambiarTipoDispositivo).not.toHaveBeenCalled();
+      expect(testRuntime.queryByTestId('editar-deshacer')).toBeNull();
       tocarMapa(40, 120);
       expect(p.mapa!.onCrearEstacion).toHaveBeenLastCalledWith(expect.objectContaining({ numero: 3, tipoDispositivo: 'TRAMPA_GOMA', seleccionar: true }));
     });
@@ -518,16 +517,20 @@ describe('Recorrido de estaciones', () => {
       expect(p.mapa!.onCrearEstacion).toHaveBeenLastCalledWith(expect.objectContaining({ tipoDispositivo: 'TRAMPA_GOMA' }));
     });
 
-    it('no toca la estación de otro plano con el mismo número', () => {
+    it('tocar un marcador abre la ficha y editar allí cambia solo la estación seleccionada', () => {
       rnTools.setWindowDimensions(411, 914);
-      const otra = pendienteEn(3, 'otro-plano');
-      const { p, acciones } = props({ estacionSeleccionada: clave(3) }, [revisada(1), { ...revisada(3), planoId: PLANO }, otra]);
+      const otra = pendienteEn(1, 'otro-plano');
+      const { p, acciones } = props({ estacionSeleccionada: clave(1) }, [revisada(1), otra]);
       testRuntime.render(RecorridoEstaciones, p);
       entrarEditar();
-      presionar('tipo-nuevo-TRAMPA_GOMA');
+      medirVisor();
+      tocarMapa(80, 150);
+      expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(clave(1));
+      presionar('boton-mas-estacion');
+      presionar('chip-estacion-dispositivo-1-TRAMPA_GOMA');
       expect(acciones.cambiarTipoDispositivo).toHaveBeenCalledTimes(1);
-      expect(acciones.cambiarTipoDispositivo).toHaveBeenCalledWith(clave(3), 'TRAMPA_GOMA');
-      expect(acciones.cambiarTipoDispositivo).not.toHaveBeenCalledWith(clave(3, 'otro-plano'), expect.anything());
+      expect(acciones.cambiarTipoDispositivo).toHaveBeenCalledWith(clave(1), 'TRAMPA_GOMA');
+      expect(testRuntime.getByTestId('tipo-nuevo-CEBO_RATICIDA').props.accessibilityState).toMatchObject({ selected: true });
     });
   });
 
@@ -662,7 +665,7 @@ describe('Recorrido de estaciones', () => {
         planoId: PLANO,
         posicion: { x: 0.1, y: 0.15 },
         estadoFisico: 'BUENAS_CONDICIONES',
-        seleccionar: true, // queda activa para poder corregir su tipo; el panel sigue oculto en Editar
+        seleccionar: true, // queda activa con el panel cerrado
       });
       expect(texto('mapa-aviso')).toContain('Estación 3 creada');
 
@@ -765,8 +768,8 @@ describe('Recorrido de estaciones', () => {
     let aplicar: (f: (e: EstacionMapa[]) => EstacionMapa[]) => void;
 
     /** Borrador con estado real: aplica las llamadas del recorrido para poder comparar el estado antes y después. */
-    function renderConEstado(inicial: EstacionMapa[]) {
-      rnTools.setWindowDimensions(360, 800);
+    function renderConEstado(inicial: EstacionMapa[], tablet = false) {
+      rnTools.setWindowDimensions(tablet ? 1024 : 360, tablet ? 1366 : 800);
       modelo = { estaciones: inicial, seleccionada: null };
       const { p, acciones } = props({}, []);
       const mapaBase = p.mapa!;
@@ -872,37 +875,42 @@ describe('Recorrido de estaciones', () => {
       expect(modelo.estaciones[0].posicionEnImagen).toEqual({ x: 0.2, y: 0.3 });
     });
 
-    it('cambiar el tipo con el chip y deshacer vuelve al tipo anterior', () => {
+    it('alternar el tipo nuevo tras colocar una estación conserva el tipo de ambas', () => {
       renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
       tocarMapa(40, 120);
       presionar('tipo-nuevo-TRAMPA_GOMA');
-      expect(modelo.estaciones.find((e) => e.numero === 3)!.tipoDispositivo).toBe('TRAMPA_GOMA');
+      tocarMapa(300, 250);
+      expect(modelo.estaciones.find((e) => e.numero === 3)!.tipoDispositivo).toBe('CEBO_RATICIDA');
+      expect(modelo.estaciones.find((e) => e.numero === 4)!.tipoDispositivo).toBe('TRAMPA_GOMA');
       expect(texto('editar-deshacer')).toBe('2');
       presionar('editar-deshacer');
+      expect(modelo.estaciones.some((e) => e.numero === 4)).toBe(false);
       expect(modelo.estaciones.find((e) => e.numero === 3)!.tipoDispositivo).toBe('CEBO_RATICIDA');
     });
 
-    it('deshacer un cambio de tipo devuelve el chip al tipo anterior y rehacer lo vuelve a elegir', () => {
-      renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
-      const elegido = (t: string) => Boolean((testRuntime.getByTestId(`tipo-nuevo-${t}`).props.accessibilityState as { selected?: boolean } | undefined)?.selected);
+    it('deshacer y rehacer una edición afecta solo al tipo de la estación editada', () => {
+      renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)], true);
+      presionar('tipo-nuevo-TRAMPA_GOLPE');
       tocarMapa(40, 120);
-      presionar('tipo-nuevo-TRAMPA_GOMA');
-      expect(elegido('TRAMPA_GOMA')).toBe(true);
+      presionar('boton-mas-estacion');
+      presionar('chip-estacion-dispositivo-3-TRAMPA_GOMA');
+      const tipo = () => modelo.estaciones.find((e) => e.numero === 3)!.tipoDispositivo;
+      expect(tipo()).toBe('TRAMPA_GOMA');
       presionar('editar-deshacer');
-      expect(elegido('CEBO_RATICIDA')).toBe(true);
-      expect(elegido('TRAMPA_GOMA')).toBe(false);
+      expect(tipo()).toBe('TRAMPA_GOLPE');
       presionar('editar-rehacer');
-      expect(elegido('TRAMPA_GOMA')).toBe(true);
-      expect(elegido('CEBO_RATICIDA')).toBe(false);
+      expect(tipo()).toBe('TRAMPA_GOMA');
+      expect(testRuntime.getByTestId('tipo-nuevo-TRAMPA_GOLPE').props.accessibilityState).toMatchObject({ selected: true });
     });
 
     it('secuencia mixta (crear, mover, crear, tipo, retirar) deshecha 5 veces vuelve al estado inicial exacto', () => {
-      renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
+      renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)], true);
       const inicial = foto();
       tocarMapa(40, 120); // crea la 3
       arrastrar([80, 150], [200, 190]); // mueve la 1
       tocarMapa(300, 250); // crea la 4 (queda activa)
-      presionar('tipo-nuevo-TRAMPA_GOMA'); // cambia el tipo de la 4
+      presionar('boton-mas-estacion');
+      presionar('chip-estacion-dispositivo-4-TRAMPA_GOMA');
       // Mover la 3 después de crearla: deshacer su creación igual la borra.
       arrastrar([40, 120], [60, 130]);
       retirar(200, 190); // retira la 1 (ya movida a 0.5, 0.5)
@@ -991,12 +999,13 @@ describe('Recorrido de estaciones', () => {
       const claves = () => modelo.estaciones.map(claveEstacion);
 
       it('deshacer 6 acciones mixtas da el estado inicial y rehacer 6 veces da el estado final', () => {
-        renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)]);
+        renderConEstado([base(1, PLANO, 0.2, 0.3), base(2, PLANO, 0.8, 0.6)], true);
         const inicial = foto();
         tocarMapa(40, 120); // crea la 3
         arrastrar([80, 150], [200, 190]); // mueve la 1
         tocarMapa(300, 250); // crea la 4
-        presionar('tipo-nuevo-TRAMPA_GOMA'); // tipo de la 4
+        presionar('boton-mas-estacion');
+        presionar('chip-estacion-dispositivo-4-TRAMPA_GOMA');
         arrastrar([40, 120], [60, 130]); // mueve la 3
         retirar(200, 190); // retira la 1
         const final = foto();
@@ -1381,6 +1390,39 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.queryByTestId(`chip-estacion-plano-1-${PLANO}`)).toBeNull();
       expect(testRuntime.getTextContent(testRuntime.getByTestId('boton-mas-estacion'))).toContain('observaciones, dispositivo, cebo');
       expect(testRuntime.getTextContent(testRuntime.getByTestId('boton-mas-estacion'))).not.toContain('retirar');
+    });
+
+    it('permite usar el cebo de la visita en la estación activa con los detalles plegados', () => {
+      const onUsarVisita = vi.fn();
+      const ceboVisita = {
+        resumen: 'Pellets · 30 g · Lote L-B · vence ene. 2027',
+        propias: [clave(2)],
+        coincide: () => false,
+        onMarcarPropio: vi.fn(),
+        onUsarVisita,
+      };
+      const { p } = props({ estacionSeleccionada: clave(2), ceboVisita }, [revisada(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      expect(testRuntime.queryByTestId('mas-estacion-2')).toBeNull();
+      expect(texto('boton-usar-cebo-visita-2')).toBe('Usar cebo de la visita');
+      expect(texto('estacion-card-2')).toContain(ceboVisita.resumen);
+      presionar('boton-usar-cebo-visita-2');
+      expect(onUsarVisita).toHaveBeenCalledTimes(1);
+      expect(onUsarVisita).toHaveBeenCalledWith(clave(2));
+    });
+
+    it('omite la acción de copiar cebo en una trampa o visita bloqueada', () => {
+      const ceboVisita = {
+        resumen: 'Pellets · 30 g · Lote L-B',
+        propias: [],
+        coincide: () => false,
+        onMarcarPropio: vi.fn(),
+        onUsarVisita: vi.fn(),
+      };
+      testRuntime.render(RecorridoEstaciones, props({ ceboVisita }, [revisada(1, { tipoDispositivo: 'TRAMPA_GOMA' })]).p);
+      expect(testRuntime.queryByTestId('boton-usar-cebo-visita-1')).toBeNull();
+      testRuntime.render(RecorridoEstaciones, props({ bloqueada: true, ceboVisita }, [revisada(1)]).p);
+      expect(testRuntime.queryByTestId('boton-usar-cebo-visita-1')).toBeNull();
     });
 
     it('una estación retirada muestra el aviso y "Deshacer retiro" la reactiva; sin retiro no hay botón', () => {

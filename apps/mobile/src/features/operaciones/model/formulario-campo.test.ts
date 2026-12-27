@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   crearFormularioCampo,
   clasificarTipoServicio,
+  estadoAvancePaso,
   validarCierre,
   validarCamposCierre,
   sinEquiposAutorizados,
@@ -10,6 +11,7 @@ import {
   aCerrarInspeccionPayload,
   tipoDocumentoDe,
   type FormularioCampo,
+  type ResumenPaso,
   INSUMOS_CATALOGO_SEMILLA,
   EQUIPOS_CATALOGO_SEMILLA,
 } from './formulario-campo';
@@ -104,6 +106,32 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       certificadoVencimiento: '2026-12-03',
     };
   }
+
+  describe('estado de avance de los pasos', () => {
+    const paso: ResumenPaso = {
+      numero: 3,
+      titulo: 'Métodos de aplicación',
+      estado: 'sinRevisar',
+      faltan: 0,
+      texto: 'Sin revisar',
+    };
+
+    it('distingue un paso prellenado de uno revisado y completo', () => {
+      expect(estadoAvancePaso(paso)).toBe('prellenado');
+      expect(estadoAvancePaso({ ...paso, estado: 'completo', texto: 'Completo' })).toBe('completo');
+    });
+
+    it('muestra como pendiente un paso con faltantes aun antes de abrirlo', () => {
+      expect(estadoAvancePaso({ ...paso, faltan: 1 })).toBe('pendiente');
+    });
+
+    it('las fotos son opcionales salvo que la validación detecte un problema', () => {
+      const fotos = { ...paso, titulo: 'Fotos de evidencia' };
+      expect(estadoAvancePaso(fotos)).toBe('opcional');
+      expect(estadoAvancePaso({ ...fotos, estado: 'completo' })).toBe('opcional');
+      expect(estadoAvancePaso({ ...fotos, estado: 'faltan', faltan: 1 })).toBe('pendiente');
+    });
+  });
 
   describe('crearFormularioCampo (§8.2 - Precarga)', () => {
     it('precarga identificación de cliente, sede y servicio', () => {

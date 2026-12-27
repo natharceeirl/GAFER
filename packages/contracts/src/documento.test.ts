@@ -195,17 +195,17 @@ describe('Código de un documento sin número (spec §2: el número se asigna al
   });
 });
 
-describe('Vista previa (borrador) del PDF de un reporte en revisión (spec §8.3)', () => {
-  it('solo existe para el Reporte de Inspección de Roedores en revisión u observado', () => {
+describe('Vista previa (borrador) del PDF', () => {
+  it.each(['REPORTE', 'INFORME'])('solo admite %s en revisión u observado', (tipo) => {
     expect(ESTADOS_CON_VISTA_PREVIA).toEqual(['ENVIADO_A_REVISION', 'OBSERVADO']);
-    expect(admiteVistaPrevia('REPORTE', 'ENVIADO_A_REVISION')).toBe(true);
-    expect(admiteVistaPrevia('REPORTE', 'OBSERVADO')).toBe(true);
-    for (const estado of ['BORRADOR', 'CERRADO', 'APROBADO', 'ENVIADO', 'ANULADO'] as const) {
-      expect(admiteVistaPrevia('REPORTE', estado)).toBe(false);
+    for (const estado of EstadoDocumentoSchema.options) {
+      expect(admiteVistaPrevia(tipo, estado)).toBe(estado === 'ENVIADO_A_REVISION' || estado === 'OBSERVADO');
     }
-    // El informe ya muestra su contenido editable en la revisión: no lleva vista previa.
-    expect(admiteVistaPrevia('INFORME', 'ENVIADO_A_REVISION')).toBe(false);
-    expect(admiteVistaPrevia('INFORME', 'OBSERVADO')).toBe(false);
+  });
+
+  it('excluye otros tipos aunque estén en revisión u observados', () => {
+    expect(admiteVistaPrevia('CERTIFICADO', 'ENVIADO_A_REVISION')).toBe(false);
+    expect(admiteVistaPrevia('CERTIFICADO', 'OBSERVADO')).toBe(false);
   });
 
   it('el estado de una solicitud es pendiente, lista o con error', () => {

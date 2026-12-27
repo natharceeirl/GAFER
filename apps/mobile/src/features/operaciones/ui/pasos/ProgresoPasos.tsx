@@ -2,8 +2,10 @@ import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
-import { StatusBadge, type TonoStatusBadge } from '../../../../shared/ui';
-import { textoEstadoPaso, type EstadoPaso, type ResumenPaso } from './tipos';
+import { StatusBadge } from '../../../../shared/ui';
+import { estadoAvancePaso } from '../../model/formulario-campo';
+import { BarraPasos } from './BarraPasos';
+import { ETIQUETA_AVANCE, textoEstadoPaso, type EstadoPaso, type ResumenPaso } from './tipos';
 
 export { textoEstadoPaso, type EstadoPaso, type ResumenPaso };
 
@@ -22,22 +24,8 @@ export interface ProgresoPasosProps {
   onIrAlPaso: (numero: number) => void;
 }
 
-const TONO_ESTADO: Record<EstadoPaso, TonoStatusBadge> = {
-  completo: 'ok',
-  faltan: 'error',
-  sinRevisar: 'neutro',
-};
-
-function colorSegmento(paso: ResumenPaso, actual: boolean, intentoFinalizar: boolean) {
-  if (actual) return estilosSegmento.actual;
-  if (paso.estado === 'completo') return estilosSegmento.completo;
-  if (paso.estado === 'faltan' && intentoFinalizar) return estilosSegmento.error;
-  return estilosSegmento.pendiente;
-}
-
 /**
- * Franja de progreso por pasos: "Paso N de M · Título" y un segmento por paso. Al tocarla se abre la lista
- * de pasos para saltar a cualquiera en cualquier orden.
+ * Encabezado de progreso con acceso a la lista detallada y una barra de navegación directa.
  */
 export const ProgresoPasos: React.FC<ProgresoPasosProps> = ({
   pasoActual,
@@ -54,13 +42,14 @@ export const ProgresoPasos: React.FC<ProgresoPasosProps> = ({
   const tituloActual = pasos.find((p) => p.numero === pasoActual)?.titulo ?? '';
 
   return (
-    <View>
+    <View style={styles.progreso}>
       <Pressable
         testID="progreso-pasos"
         onPress={onAbrirLista}
         style={({ pressed }) => [styles.franja, pressed ? styles.franjaPresionada : null]}
         accessibilityRole="button"
-        accessibilityLabel={`Paso ${pasoActual} de ${totalPasos}, ${tituloActual}. Abrir la lista de pasos`}
+        accessibilityLabel={`Paso ${pasoActual} de ${totalPasos}, ${tituloActual}. Ver pasos`}
+        accessibilityState={{ expanded: listaAbierta }}
       >
         <View style={styles.franjaTextos}>
           <Text testID="progreso-pasos-texto" style={styles.franjaTexto} numberOfLines={1}>
@@ -68,19 +57,13 @@ export const ProgresoPasos: React.FC<ProgresoPasosProps> = ({
           </Text>
           <Text style={styles.franjaAccion}>Ver pasos</Text>
         </View>
-        <View style={styles.segmentos}>
-          {pasos.map((p) => {
-            const actual = p.numero === pasoActual;
-            return (
-              <View
-                key={p.numero}
-                testID={`segmento-paso-${p.numero}`}
-                style={[styles.segmento, actual ? styles.segmentoActual : null, colorSegmento(p, actual, intentoFinalizar)]}
-              />
-            );
-          })}
-        </View>
       </Pressable>
+      <BarraPasos
+        pasoActual={pasoActual}
+        pasos={pasos}
+        intentoFinalizar={intentoFinalizar}
+        onIrAlPaso={onIrAlPaso}
+      />
 
       <Modal visible={listaAbierta} transparent animationType="fade" onRequestClose={onCerrarLista}>
         <View style={styles.fondoModal}>
@@ -91,6 +74,10 @@ export const ProgresoPasos: React.FC<ProgresoPasosProps> = ({
             <ScrollView keyboardShouldPersistTaps="handled">
               {pasos.map((p) => {
                 const actual = p.numero === pasoActual;
+                const estado = estadoAvancePaso(p);
+                const etiqueta = ETIQUETA_AVANCE[estado];
+                const texto = estado === 'pendiente' ? p.texto : etiqueta.texto;
+                const descripcion = estado === 'pendiente' ? `${etiqueta.texto}, ${texto}` : texto;
                 return (
                   <Pressable
                     key={p.numero}
@@ -102,14 +89,14 @@ export const ProgresoPasos: React.FC<ProgresoPasosProps> = ({
                       pressed ? styles.filaPresionada : null,
                     ]}
                     accessibilityRole="button"
-                    accessibilityLabel={`Paso ${p.numero}, ${p.titulo}, ${p.texto}`}
+                    accessibilityLabel={`Paso ${p.numero}, ${p.titulo}, ${descripcion}`}
                     accessibilityState={{ selected: actual }}
                   >
                     <Text style={styles.filaNumero}>{p.numero}</Text>
                     <Text style={styles.filaTitulo} numberOfLines={2}>
                       {p.titulo}
                     </Text>
-                    <StatusBadge tono={TONO_ESTADO[p.estado]} texto={p.texto} />
+                    <StatusBadge tono={p.estado === 'faltan' ? 'error' : etiqueta.tono} texto={texto} />
                   </Pressable>
                 );
               })}
@@ -131,22 +118,17 @@ export const ProgresoPasos: React.FC<ProgresoPasosProps> = ({
   );
 };
 
-const estilosSegmento = StyleSheet.create({
-  actual: { backgroundColor: TOKENS.marca },
-  completo: { backgroundColor: TOKENS.verde },
-  error: { backgroundColor: TOKENS.rojo },
-  pendiente: { backgroundColor: TOKENS.ruleStrong },
-});
-
 const styles = StyleSheet.create({
-  franja: {
-    minHeight: TOKENS.toque,
-    paddingHorizontal: TOKENS.esp.lg,
-    paddingVertical: TOKENS.esp.sm,
+  progreso: {
     backgroundColor: TOKENS.panelRaised,
     borderBottomWidth: 1,
     borderBottomColor: TOKENS.ruleStrong,
-    gap: TOKENS.esp.sm,
+  },
+  franja: {
+    minHeight: TOKENS.toque,
+    justifyContent: 'center',
+    paddingHorizontal: TOKENS.esp.lg,
+    paddingVertical: TOKENS.esp.sm,
   },
   franjaPresionada: { backgroundColor: TOKENS.panel },
   franjaTextos: {
@@ -166,18 +148,6 @@ const styles = StyleSheet.create({
     fontSize: TOKENS.fs.etiqueta,
     color: TOKENS.marca,
   },
-  segmentos: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    height: 10,
-  },
-  segmento: {
-    flex: 1,
-    height: 4,
-    borderRadius: 2,
-  },
-  segmentoActual: { height: 10 },
   fondoModal: {
     flex: 1,
     justifyContent: 'center',

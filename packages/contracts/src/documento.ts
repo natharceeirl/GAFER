@@ -135,13 +135,11 @@ export const TipoDocumentoSchema = z.enum(['INFORME', 'REPORTE']);
 export type TipoDocumento = z.infer<typeof TipoDocumentoSchema>;
 
 /**
- * Spec §8.3 (ENVIADO A REVISIÓN): el Supervisor revisa el documento antes de aprobarlo. El Reporte de Inspección de
- * Roedores es sobre todo visual (mapa, tabla de calor, gráficos §10.2), así que se revisa con una vista previa (borrador)
- * del PDF con la marca de agua "BORRADOR". Solo mientras está en revisión u observado: desde la aprobación existe el
- * PDF final. El informe no la lleva: su contenido ya se ve y se corrige en la revisión.
+ * Los informes y reportes se pueden revisar en PDF con la marca de agua "BORRADOR" mientras estén en revisión u
+ * observados. A partir de la aprobación se puede generar el PDF final.
  */
 export const ESTADOS_CON_VISTA_PREVIA = ['ENVIADO_A_REVISION', 'OBSERVADO'] as const satisfies readonly EstadoDocumento[];
-export const TIPOS_CON_VISTA_PREVIA = ['REPORTE'] as const satisfies readonly TipoDocumento[];
+export const TIPOS_CON_VISTA_PREVIA = ['REPORTE', 'INFORME'] as const satisfies readonly TipoDocumento[];
 
 export function admiteVistaPrevia(tipo: string, estado: string): boolean {
   return (TIPOS_CON_VISTA_PREVIA as readonly string[]).includes(tipo) && (ESTADOS_CON_VISTA_PREVIA as readonly string[]).includes(estado);

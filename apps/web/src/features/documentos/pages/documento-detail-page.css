@@ -352,6 +352,12 @@
 }
 
 /* PDF: estado, acciones y visor en la misma página */
+.documento-vistas-informe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .documento-pdf {
   grid-template-rows: auto;
   align-content: start;
@@ -413,6 +419,9 @@
   .documento-pdf__marco {
     flex: 1 1 auto;
     min-height: 0;
+  }
+  #informe-vista-previa .documento-pdf__marco {
+    min-height: 70dvh;
   }
 }
 .documento-pdf__visor {

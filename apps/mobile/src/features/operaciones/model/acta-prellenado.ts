@@ -6,10 +6,20 @@ import type { ActaServicioDrtBorrador } from '@gafer/contracts';
 import type { FormularioCampo } from './formulario-campo';
 import { ceboVisitaEnActa } from './drt-visita';
 
-export type DatosFormularioGeneral = Pick<FormularioCampo, 'fecha' | 'horaInicio'>;
+export type DatosFormularioGeneral = Pick<FormularioCampo, 'fecha' | 'horaInicio' | 'areas' | 'proyectoNombre'>;
 
 function vacio(texto: string | undefined | null): boolean {
   return texto === undefined || texto === null || texto.trim() === '';
+}
+
+/** Completa las áreas atendidas como texto. La superficie en m² se registra por separado. */
+export function prellenarAreaTratada<T extends { areas?: string }>(
+  datos: T,
+  contexto: { areaTratada?: string; sedeNombre?: string },
+): T {
+  if (!vacio(datos.areas)) return datos;
+  const areas = contexto.areaTratada?.trim() || contexto.sedeNombre?.trim();
+  return areas ? { ...datos, areas } : datos;
 }
 
 /** Devuelve el mismo objeto si no hay nada que completar. */
@@ -21,7 +31,9 @@ export function prellenarActaDesdeFormulario(
   const cambios: Partial<ActaServicioDrtBorrador> = {};
   if (vacio(acta.fecha) && !vacio(formulario.fecha)) cambios.fecha = formulario.fecha;
   if (vacio(acta.horaInicio) && !vacio(formulario.horaInicio)) cambios.horaInicio = formulario.horaInicio;
-  return Object.keys(cambios).length > 0 ? { ...acta, ...cambios } : acta;
+  const base = Object.keys(cambios).length > 0 ? { ...acta, ...cambios } : acta;
+  if (acta.cerradaEnRevision) return base;
+  return prellenarAreaTratada(base, { areaTratada: formulario.areas, sedeNombre: formulario.proyectoNombre });
 }
 
 /**

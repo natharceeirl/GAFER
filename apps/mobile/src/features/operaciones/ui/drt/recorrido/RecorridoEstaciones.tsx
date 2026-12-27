@@ -120,8 +120,6 @@ type Deshacer = {
   accion: 'crear' | 'mover' | 'tipo' | 'retirar';
   previo: EstadoPrevio;
   posterior?: EstadoPrevio;
-  /** Solo 'tipo': el chip de tipo elegido antes y después del cambio, para que el chip siga a Deshacer y Rehacer. */
-  chip?: { antes: TipoDispositivoElegible; despues: TipoDispositivoElegible };
 };
 
 const MISMO_PUNTO = 1e-6;
@@ -171,6 +169,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const [nuevoPlanoAbierto, setNuevoPlanoAbierto] = useState(false);
   const [enfocar, setEnfocar] = useState<{ numero: number; nonce: number } | null>(null);
   const [fichaAmpliada, setFichaAmpliada] = useState(false);
+  const [fichaEnEdicion, setFichaEnEdicion] = useState(false);
   const [aviso, setAviso] = useState<AvisoMapa | null>(null);
   // Pila de deshacer de la sesión de Editar (la más reciente al final); `pendientesDeshacer` es su tamaño para pintar el botón.
   const pilaRef = useRef<Deshacer[]>([]);
@@ -326,6 +325,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         if (s) v.mapa.onVincular(v.planoId, [s]);
       }
       seleccionar(clave);
+      if (v.modo === 'editar' && !v.tablet) setFichaEnEdicion(true);
     },
     [seleccionar],
   );
@@ -371,7 +371,8 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         return;
       }
       const previoCrear = estadoPrevio(v.planoId, numero);
-      // La estación nueva queda activa (en celular el panel sigue oculto en Editar), para poder corregir su tipo.
+      // La estación nueva queda activa sin abrir su ficha, para poder seguir colocando estaciones.
+      setFichaEnEdicion(false);
       v.mapa.onCrearEstacion({
         numero,
         tipoDispositivo: v.tipoNuevo,
@@ -393,20 +394,19 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     [apilarDeshacer, estadoPrevio, mostrarAviso, salirDeUnaSola],
   );
 
-  /** Editar: el chip de tipo fija el de las próximas estaciones y corrige el de la activa (si no está bloqueada). */
-  const elegirTipoNuevo = useCallback(
-    (tipo: TipoDispositivoElegible) => {
+  const cambiarTipoSeleccionada = useCallback(
+    (clave: string, tipo: TipoDispositivoElegible) => {
       const v = vivo.current;
-      const chipAntes = v.tipoNuevo;
-      setTipoNuevo(tipo);
       const activa = v.estActiva;
-      if (v.modo !== 'editar' || v.bloqueada || !activa) return;
-      const clave = claveEstacion(activa);
-      const previo = activa.planoId ? estadoPrevio(activa.planoId, activa.numero) : null;
+      if (v.bloqueada || !activa || claveEstacion(activa) !== clave) return;
+      const previo = v.modo === 'editar' && activa.planoId === v.planoId && activa.planoId
+        ? estadoPrevio(activa.planoId, activa.numero)
+        : null;
       v.accionesEstacion.cambiarTipoDispositivo(clave, tipo);
-      const deshacible = Boolean(previo && previo.tipoDispositivo && previo.tipoDispositivo !== tipo);
-      if (previo && deshacible) apilarDeshacer({ accion: 'tipo', previo, chip: { antes: chipAntes, despues: tipo } });
-      mostrarAviso(`Estación ${activa.numero} cambiada a ${LEYENDA_TIPO_DISPOSITIVO[tipo].texto}`, false);
+      if (previo?.tipoDispositivo && previo.tipoDispositivo !== tipo) {
+        apilarDeshacer({ accion: 'tipo', previo });
+        mostrarAviso(`Estación ${activa.numero} cambiada a ${LEYENDA_TIPO_DISPOSITIVO[tipo].texto}`, false);
+      }
     },
     [apilarDeshacer, estadoPrevio, mostrarAviso],
   );
@@ -487,7 +487,6 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     } else if (d.accion === 'tipo') {
       if (!viva || !previo.tipoDispositivo) return;
       v.accionesEstacion.cambiarTipoDispositivo(previo.clave, previo.tipoDispositivo);
-      if (d.chip) setTipoNuevo(d.chip.antes);
       mostrarAviso(`Estación ${previo.numero} vuelve a ${LEYENDA_TIPO_DISPOSITIVO[previo.tipoDispositivo].texto}`, false);
       hecho();
     } else if (actual?.retirada) {
@@ -534,7 +533,6 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     } else if (r.accion === 'tipo') {
       if (!viva || ahora.tipoDispositivo !== previo.tipoDispositivo || !posterior.tipoDispositivo) return;
       v.accionesEstacion.cambiarTipoDispositivo(previo.clave, posterior.tipoDispositivo);
-      if (r.chip) setTipoNuevo(r.chip.despues);
       mostrarAviso(`Estación ${previo.numero} cambiada a ${LEYENDA_TIPO_DISPOSITIVO[posterior.tipoDispositivo].texto}`, false);
     } else {
       if (!viva) return;
@@ -595,6 +593,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const cambiarModo = useCallback((m: ModoRecorrido) => {
     vaciarPila();
     setUnaSola(false);
+    setFichaEnEdicion(false);
     setModoElegido(m);
   }, [vaciarPila]);
 
@@ -602,6 +601,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const cambiarPlano = useCallback((id: string) => {
     // Deshacer no cruza de plano: la pila de la sesión se vacía al cambiar de plano.
     vaciarPila();
+    setFichaEnEdicion(false);
     setPlanoElegido(id);
   }, [vaciarPila]);
 
@@ -609,6 +609,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const agregarDesdeLista = useCallback(() => {
     if (vivo.current.mapa && vivo.current.mapa.planos.length > 0) {
       vaciarPila();
+      setFichaEnEdicion(false);
       setVistaElegida('plano');
       setUnaSola(true);
       setModoElegido('editar');
@@ -642,20 +643,14 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     [],
   );
 
-  const ceboEnPanel = useMemo<CeboVisitaEnTarjeta | undefined>(
-    () =>
-      ceboVisita && estActiva
-        ? {
-            resumen: ceboVisita.resumen,
-            onMarcarPropio: ceboVisita.onMarcarPropio,
-            onUsarVisita: ceboVisita.onUsarVisita,
-            propio: !ceboVisita.coincide(estActiva) || ceboVisita.propias.includes(claveEstacion(estActiva)),
-          }
-        : undefined,
-    // `coincide` cambia de identidad en cada render del formulario; lo que decide es la estación y el cebo.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ceboVisita?.resumen, ceboVisita?.propias, ceboVisita?.onMarcarPropio, ceboVisita?.onUsarVisita, estActiva],
-  );
+  const ceboEnPanel: CeboVisitaEnTarjeta | undefined = ceboVisita && estActiva
+    ? {
+        resumen: ceboVisita.resumen,
+        onMarcarPropio: ceboVisita.onMarcarPropio,
+        onUsarVisita: ceboVisita.onUsarVisita,
+        propio: !ceboVisita.coincide(estActiva) || ceboVisita.propias.includes(claveEstacion(estActiva)),
+      }
+    : undefined;
 
   // El historial sale de las estaciones del plano de la estación (plano + número), no del plano que se esté mirando.
   const servidorDeActiva = estActiva?.planoId ? mapa?.datos[estActiva.planoId]?.estaciones : undefined;
@@ -675,7 +670,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       ? `Toque para ubicar la estación ${estActiva.numero}`
       : unaSola
         ? `Toque el plano donde va la estación ${numeroNuevo ?? ''}`
-        : `Toque para crear la estación ${numeroNuevo ?? ''} · arrastre para mover · mantenga pulsado para retirar`;
+        : 'Toque un marcador para editar su estación. Arrastre para mover o mantenga pulsado para retirar.';
   }
 
   const cuerpoMapa =
@@ -695,9 +690,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         vacio={estaciones.length === 0 && modo === 'inspeccionar'}
         puedeEmpezar={!bloqueada}
         onEmpezar={() => {
-          vaciarPila();
-          setUnaSola(false);
-          setModoElegido('editar');
+          cambiarModo('editar');
         }}
         onTocarEstacion={tocarEstacion}
         onTocarVacio={tocarVacio}
@@ -722,8 +715,10 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   // Celular, sin estación elegida: el plano usa todo el alto. Sin estaciones en la vista Plano el panel desaparece
   // (el mensaje vive sobre el plano); con estaciones queda una franja con "Siguiente pendiente".
   const franja = !tablet && estActiva === null && estaciones.length > 0;
-  // En Editar (celular) el plano llena todo el alto aunque haya una estación elegida: se crea una tras otra sin panel.
-  const panelOculto = !tablet && vista === 'plano' && ((estActiva === null && estaciones.length === 0) || modo === 'editar');
+  // En Editar (celular) solo se abre la ficha al tocar explícitamente un marcador.
+  const panelOculto = !tablet && vista === 'plano' && (
+    (estActiva === null && estaciones.length === 0) || (modo === 'editar' && (!fichaEnEdicion || !estActiva))
+  );
 
   // Celular: Lista con estación elegida da al panel la mayor parte del alto; en Plano el panel arranca en 45 % y el
   // botón de la cabecera lo amplía (~85 %). Cambiar de vista o soltar la estación vuelve al tamaño normal.
@@ -750,7 +745,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       faltantes={estActiva ? (faltantesPorEstacion.get(claveEstacion(estActiva)) ?? 0) : 0}
       mensajes={mensajesEstacionActiva}
       opcionesCebo={opcionesCebo}
-      acciones={accionesEstacion}
+      acciones={{ ...accionesEstacion, cambiarTipoDispositivo: cambiarTipoSeleccionada }}
       ceboVisita={ceboEnPanel}
       historial={historial}
       ultimaReposicion={fechaUltimaReposicion}
@@ -761,7 +756,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       franja={franja}
       ampliada={ampliada}
       onAlternarAmpliada={puedeAmpliar ? alternarAmpliada : undefined}
-      onCerrar={!tablet && onDeseleccionarEstacion ? onDeseleccionarEstacion : undefined}
+      onCerrar={!tablet ? (modo === 'editar' ? () => setFichaEnEdicion(false) : onDeseleccionarEstacion) : undefined}
       textoVacio={
         vista === 'plano'
           ? 'Aún no hay estaciones. Pase a «Editar plano» y toque el plano para crear la primera.'
@@ -787,11 +782,12 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
         bloqueada={bloqueada}
         compacta={!tablet}
         tipoNuevo={tipoNuevo}
+        mostrarTipoNuevo={!sinUbicarEnPlano}
         puedeCrearPlano={Boolean(mapa)}
         onPlano={cambiarPlano}
         onModo={cambiarModo}
         onVista={setVistaElegida}
-        onTipoNuevo={elegirTipoNuevo}
+        onTipoNuevo={setTipoNuevo}
         pendientesDeshacer={pendientesDeshacer}
         onDeshacer={deshacer}
         pendientesRehacer={pendientesRehacer}

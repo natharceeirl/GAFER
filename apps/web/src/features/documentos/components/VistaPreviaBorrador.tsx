@@ -19,9 +19,8 @@ interface Props {
 }
 
 /**
- * Spec §8.3: vista previa (borrador) del PDF del reporte de roedores mientras está en revisión u observado: el
- * Supervisor ve el mapa, la tabla de calor y los gráficos antes de aprobar u observar. La dibuja el worker con el mismo
- * generador del PDF final y la marca "BORRADOR"; no es el PDF final ni se guarda como tal. Se pide a demanda.
+ * Vista previa del informe o reporte en revisión u observado. Se pide a demanda y el worker la dibuja con el mismo
+ * generador del PDF final y la marca "BORRADOR".
  */
 export function VistaPreviaBorrador({ id, codigo, intervaloMs, tiempoMaximoMs = TIEMPO_MAXIMO_VISTA_PREVIA_MS + MARGEN_ESPERA_MS }: Props) {
   const solicitar = useSolicitarVistaPrevia();

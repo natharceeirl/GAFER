@@ -12,7 +12,7 @@ import {
 import { admiteVistaPrevia, motivoSinVistaPrevia, revisionDocumento } from '../domain/vista-previa';
 
 /**
- * Pide al worker la vista previa (borrador) del PDF de un reporte en revisión u observado (spec §8.3). Solo encola: no
+ * Pide al worker la vista previa (borrador) del PDF de un informe o reporte en revisión u observado. Solo encola: no
  * cambia el documento, no toca su PDF ni su numeración. Cada pedido es una solicitud nueva ligada a la revisión actual
  * del documento, y reemplaza al borrador anterior del mismo documento (que se borra).
  */

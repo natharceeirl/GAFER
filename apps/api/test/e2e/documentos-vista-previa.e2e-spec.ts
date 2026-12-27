@@ -177,12 +177,11 @@ describe('Vista previa (borrador) del PDF de un reporte en revisión (spec §8.3
     expect(t.colaVistaPrevia.trabajos).toHaveLength(1);
   });
 
-  it('un informe no la lleva: su contenido se revisa en pantalla (409)', async () => {
+  it('un informe en revisión también admite vista previa BORRADOR (202)', async () => {
     const id = await informeEnRevision();
     const res = await pedir(id);
-    expect(res.status).toBe(409);
-    expect(res.body.message).toContain('solo está disponible para el Reporte de Inspección de Roedores');
-    expect(t.colaVistaPrevia.trabajos).toHaveLength(0);
+    expect(res.status).toBe(202);
+    expect(t.colaVistaPrevia.trabajos).toHaveLength(1);
   });
 
   it('aprobado ya no se pide ni se entrega (409) y sus borradores se borran', async () => {

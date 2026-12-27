@@ -31,6 +31,7 @@ import {
   FormularioCampo,
   InsumoAplicado,
   EquipoCatalogoItem,
+  EQUIPOS_CATALOGO_SEMILLA,
   BloqueCierre,
   UNIDADES,
   MENSAJE_SIN_EQUIPOS_AUTORIZADOS,
@@ -40,7 +41,7 @@ import {
 } from '../model/formulario-campo';
 import { calcularFaltantes, claveEstacionDeFaltante } from '../model/acta-faltantes';
 import { conCamposMapa } from '../model/estaciones-drt';
-import { sincronizarActaConFormulario } from '../model/acta-prellenado';
+import { prellenarAreaTratada, sincronizarActaConFormulario } from '../model/acta-prellenado';
 import {
   conIntegrantes,
   esDniValido,
@@ -226,7 +227,42 @@ function construirFormularioInicial(
   usuario: UsuarioBasico | null,
   formularioInicial?: FormularioCampo,
 ): FormularioCampo {
-  return conDrtLocal(construirFormularioBase(borrador, usuario, formularioInicial), borrador);
+  const base = conDrtLocal(construirFormularioBase(borrador, usuario, formularioInicial), borrador);
+  const cfg = borrador?.configServicio;
+  const catalogo = new Map<string, EquipoCatalogoItem>(base.equiposCatalogo?.map((equipo) => [equipo.id, equipo]));
+  // Conserva las opciones de borradores antiguos aunque el técnico quite su marca.
+  for (const equipo of [...(cfg?.equiposAutorizados ?? []), ...base.equipos]) {
+    const id = typeof equipo === 'string' ? equipo : equipo.id;
+    if (catalogo.has(id)) continue;
+    const codigoInterno = id.slice(0, 8).toUpperCase();
+    catalogo.set(id, typeof equipo === 'string'
+      ? EQUIPOS_CATALOGO_SEMILLA.find((item) => item.id === id) ?? {
+          id, codigoInterno, nombre: `Equipo autorizado (${codigoInterno})`, tipo: 'AUTORIZADO',
+        }
+      : equipo);
+  }
+  const formulario = catalogo.size ? { ...base, equiposCatalogo: Array.from(catalogo.values()) } : base;
+  if (!base.servicioId || borrador?.bloqueada || borrador?.datosDrt?.cerradaEnRevision) return formulario;
+
+  const areaConfigurada = cfg && 'areaTratada' in cfg && typeof cfg.areaTratada === 'string'
+    ? cfg.areaTratada
+    : undefined;
+  const sedeNombre = borrador?.sedeNombre?.trim() ||
+    (borrador?.datosCampo || formularioInicial ? base.proyectoNombre : undefined);
+  return prellenarAreaTratada(formulario, {
+    areaTratada: borrador?.datosDrt?.areas?.trim() || areaConfigurada,
+    sedeNombre,
+  });
+}
+
+function normalizarDosis(dosis: string | undefined): string {
+  return (dosis ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/(\d|^),(?=\d)/g, '$1.')
+    .replace(/(\d) (?=[a-zµμ%°])/g, '$1')
+    .replace(/\s*\/\s*/g, '/');
 }
 
 function construirFormularioBase(
@@ -353,7 +389,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const [errorValidacion, setErrorValidacion] = useState<string | null>(null);
   const [modalFirmaVisible, setModalFirmaVisible] = useState(false);
   const [firmaInternaObjetivo, setFirmaInternaObjetivo] = useState<'tecnico' | 'supervisor' | null>(null);
-  const [preferencias, setPreferencias] = useState<PreferenciasTecnico>({});
+  const [firmaHabitual, setFirmaHabitual] = useState<{ tecnicoId: string; firma: string } | null>(null);
+  const [firmaParaGuardar, setFirmaParaGuardar] = useState<{ tecnicoId: string; servicioId: string; firma: string } | null>(null);
   const repoPreferencias = useMemo(() => preferenciasRepo ?? new PreferenciasTecnicoRepository(), [preferenciasRepo]);
 
   // Inicializar estado del formulario con borrador activo o inicial (sin datos ficticios)
@@ -750,25 +787,6 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     return () => suscripcion?.remove?.();
   }, []);
 
-  // Equipos a renderizar en Bloque 2: los autorizados del servicio más los ya seleccionados (nunca los de ejemplo)
-  const equiposDisponibles = useMemo<EquipoCatalogoItem[]>(() => {
-    const mapa = new Map<string, EquipoCatalogoItem>();
-    for (const eq of formulario.equiposCatalogo ?? []) {
-      mapa.set(eq.id, eq);
-    }
-    for (const eqId of formulario.equipos) {
-      if (!mapa.has(eqId)) {
-        mapa.set(eqId, {
-          id: eqId,
-          codigoInterno: eqId.slice(0, 8).toUpperCase(),
-          nombre: `Equipo autorizado (${eqId.slice(0, 8)})`,
-          tipo: 'AUTORIZADO',
-        });
-      }
-    }
-    return Array.from(mapa.values());
-  }, [formulario.equiposCatalogo, formulario.equipos]);
-
   // Manejo de cambios en el formulario (los errores de campo se actualizan en vivo al corregir)
   const cambiar = <K extends keyof FormularioCampo>(campo: K, valor: FormularioCampo[K]) => {
     setFormulario((prev) => ({ ...prev, [campo]: valor }));
@@ -835,12 +853,23 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   // DNI y cargo del técnico logueado: lo recordado en este teléfono manda; si no hay nada, los de la sesión.
   const cargoSesion = cargoDesdeRolSesion(usuario?.cargo);
   const dniSesion = usuario?.dni;
+  const tecnicoId = usuario?.id;
+  const tecnicoResponsable = tecnicoResponsableDe(formulario);
+  const responsableEsUsuario = Boolean(tecnicoId && tecnicoResponsable?.nombre === tecnicoNombre);
+  const firmaGuardada = responsableEsUsuario && firmaHabitual && firmaHabitual.tecnicoId === tecnicoId
+    ? firmaHabitual.firma
+    : undefined;
+  const puedeGuardarFirma = responsableEsUsuario && firmaParaGuardar !== null &&
+    firmaParaGuardar.tecnicoId === tecnicoId && firmaParaGuardar.servicioId === formulario.servicioId &&
+    firmaParaGuardar.firma === formulario.firmaTecnico && firmaParaGuardar.firma !== firmaGuardada;
   useEffect(() => {
-    if (!usuario?.id) return undefined;
+    if (!tecnicoId) return undefined;
     let vigente = true;
     const aplicar = (p: PreferenciasTecnico) => {
       if (!vigente || estaBloqueadaRef.current) return;
-      setPreferencias(p);
+      setFirmaHabitual(p.firmaDataUri && esFirmaDataUriValida(p.firmaDataUri)
+        ? { tecnicoId, firma: p.firmaDataUri.trim() }
+        : null);
       setFormulario((prev) =>
         prellenarTecnico(
           prev,
@@ -850,17 +879,16 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         ),
       );
     };
-    repoPreferencias.obtener(usuario.id).then(aplicar, () => aplicar({}));
+    repoPreferencias.obtener(tecnicoId).then(aplicar, () => aplicar({}));
     return () => {
       vigente = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [usuario?.id, formulario.servicioId, repoPreferencias]);
+  }, [tecnicoId, formulario.servicioId, repoPreferencias]);
 
   const recordarPreferencias = (cambios: PreferenciasTecnico) => {
-    if (!usuario?.id || Object.keys(cambios).length === 0) return;
-    setPreferencias((prev) => ({ ...prev, ...cambios }));
-    repoPreferencias.guardar(usuario.id, cambios).catch(() => {
+    if (!tecnicoId || Object.keys(cambios).length === 0) return;
+    repoPreferencias.guardar(tecnicoId, cambios).catch(() => {
       // Recordarlo es una comodidad: si no se puede guardar, el servicio sigue igual.
     });
   };
@@ -886,15 +914,30 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     setFirmaInternaObjetivo(null);
     if (objetivo === 'tecnico') {
       cambiar('firmaTecnico', firmaDataUri);
-      recordarPreferencias({ firmaDataUri });
+      setFirmaParaGuardar(tecnicoId && responsableEsUsuario
+        ? { tecnicoId, servicioId: formulario.servicioId, firma: firmaDataUri }
+        : null);
     } else if (objetivo === 'supervisor') {
       cambiar('firmaSupervisor', firmaDataUri);
     }
   };
 
   const usarFirmaGuardada = () => {
-    if (esFirmaDataUriValida(preferencias.firmaDataUri)) {
-      cambiar('firmaTecnico', preferencias.firmaDataUri);
+    if (firmaGuardada && !estaBloqueadaRef.current) cambiar('firmaTecnico', firmaGuardada);
+  };
+
+  const guardarFirmaHabitual = async () => {
+    const firma = formulario.firmaTecnico;
+    if (!tecnicoId || !puedeGuardarFirma || !firma || estaBloqueadaRef.current) return;
+    try {
+      await repoPreferencias.guardarFirmaHabitual(tecnicoId, firma);
+      if (montadoRef.current && useAuthStore.getState().usuario?.id === tecnicoId) {
+        setFirmaHabitual({ tecnicoId, firma });
+      }
+    } catch {
+      if (montadoRef.current && useAuthStore.getState().usuario?.id === tecnicoId) {
+        Alert.alert('No se pudo guardar la firma habitual', 'La firma de este servicio sigue registrada. Puede volver a intentar.');
+      }
     }
   };
 
@@ -1488,6 +1531,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                 testID="input-areas-atendidas"
                 style={styles.inputTexto}
                 editable={!estaBloqueada}
+                accessibilityLabel="Áreas atendidas"
                 value={formulario.areas ?? ''}
                 onChangeText={(t) => cambiar('areas', t)}
                 placeholder="Ej. Almacén, cocina y perímetro"
@@ -1537,17 +1581,25 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           </View>
         );
 
-      case 'equipos':
+      case 'equipos': {
+        const equiposDisponibles = formulario.equiposCatalogo ?? [];
+        const confirmados = equiposDisponibles.filter((eq) => formulario.equipos.includes(eq.id)).length;
         return (
           <View style={styles.pasoCuerpo}>
-            <Text style={styles.indicacionBloque}>
-              Marque los equipos que usó en la atención.
-            </Text>
             {equiposDisponibles.length === 0 ? (
               <Text testID="aviso-sin-equipos" style={styles.indicacionBloque}>
                 {MENSAJE_SIN_EQUIPOS_AUTORIZADOS}
               </Text>
-            ) : null}
+            ) : (
+              <View>
+                <Text style={styles.indicacionBloque}>
+                  Revise los equipos marcados y desmarque los que no usó.
+                </Text>
+                <Text accessibilityLiveRegion="polite" style={styles.labelInput}>
+                  {confirmados} de {equiposDisponibles.length} equipos marcados
+                </Text>
+              </View>
+            )}
 
             <View style={[styles.listaEquipos, errorCampo('equipos') ? styles.grupoConError : null]}>
               {equiposDisponibles.map((eq) => {
@@ -1557,20 +1609,17 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     key={eq.id}
                     testID={`equipo-toggle-${eq.id}`}
                     onPress={() => toggleEquipo(eq.id)}
+                    disabled={estaBloqueada}
                     style={[
                       styles.itemEquipo,
                       seleccionado && styles.itemEquipoSeleccionado,
                     ]}
                     accessibilityRole="checkbox"
-                    accessibilityState={{ checked: seleccionado }}
+                    accessibilityState={{ checked: seleccionado, disabled: estaBloqueada }}
                     accessibilityLabel={eq.nombre}
                   >
-                    <View style={styles.checkboxEquipo}>
-                      <Icono
-                        nombre={seleccionado ? 'confirmar' : 'circulo'}
-                        tamano="sm"
-                        color={seleccionado ? TOKENS.marca : TOKENS.ruleStrong}
-                      />
+                    <View style={[styles.checkboxEquipo, seleccionado && styles.checkboxEquipoMarcado]}>
+                      {seleccionado ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marcaInk} /> : null}
                     </View>
                     <View style={styles.infoEquipo}>
                       <Text
@@ -1592,6 +1641,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             </View>
           </View>
         );
+      }
 
       case 'insumos':
         return (
@@ -1601,15 +1651,17 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             </Text>
 
             {formulario.insumos.map((ins, index) => {
-              const advertenciaDosis =
-                ins.dosisReal &&
-                ins.dosisReferencial &&
-                ins.dosisReal.trim() !== ins.dosisReferencial.trim();
+              const dosisReal = normalizarDosis(ins.dosisReal);
+              const dosisReferencia = normalizarDosis(ins.dosisReferencial);
+              const advertenciaDosis = dosisReal && dosisReferencia && dosisReal !== dosisReferencia;
+              const referencia = dosisReferencia ? (
+                <Text style={styles.dosisRefTexto}>Referencia del servicio: {ins.dosisReferencial}</Text>
+              ) : null;
 
               return (
                 <View key={ins.insumoId || index} style={styles.tarjetaInsumo}>
                   <View style={styles.cabeceraTarjetaInsumo}>
-                    <View style={styles.tituloInsumoContenedor}>
+                    <View>
                       <Text style={styles.nombreInsumo}>
                         {ins.nombreComercial || 'Insumo químico'}
                       </Text>
@@ -1630,45 +1682,40 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                       ) : null}
                     </View>
 
-                    <TouchableOpacity
-                      testID={`insumo-toggle-aplicado-${ins.insumoId}`}
-                      onPress={() =>
-                        cambiarInsumo(ins.insumoId, { aplicado: !ins.aplicado })
-                      }
-                      style={[
-                        styles.toggleInsumo,
-                        ins.aplicado ? styles.toggleInsumoActivo : styles.toggleInsumoInactivo,
-                      ]}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: !!ins.aplicado }}
-                      accessibilityLabel={`${ins.nombreComercial || 'Insumo químico'}: aplicado`}
-                    >
-                      <View style={estiloFilaIcono}>
-                        {ins.aplicado ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.verde} /> : null}
-                        <Text
-                          style={[
-                            styles.textoToggleInsumo,
-                            ins.aplicado && styles.textoToggleInsumoActivo,
-                          ]}
-                        >
-                          {ins.aplicado ? 'Aplicado' : 'No aplicado'}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  </View>
-
-                  {/* Dosis referencial de contrato */}
-                  <View style={styles.dosisRefBox}>
-                    <Text style={styles.dosisRefEtiqueta}>Dosis de referencia</Text>
-                    <Text style={styles.dosisRefTexto}>
-                      {ins.dosisReferencial || 'Estándar según ficha técnica'}
-                    </Text>
+                    <View style={styles.opcionesAplicacion}>
+                      {[true, false].map((aplicado) => {
+                        const etiqueta = aplicado ? 'Aplicado' : 'No aplicado';
+                        const activo = Boolean(ins.aplicado) === aplicado;
+                        return (
+                          <TouchableOpacity
+                            key={etiqueta}
+                            testID={`insumo-toggle-${aplicado ? 'aplicado' : 'no-aplicado'}-${ins.insumoId}`}
+                            onPress={() => cambiarInsumo(ins.insumoId, { aplicado })}
+                            disabled={estaBloqueada}
+                            style={[styles.toggleInsumo, activo && styles.toggleInsumoActivo]}
+                            accessibilityRole="radio"
+                            accessibilityState={{ checked: activo, disabled: estaBloqueada }}
+                            accessibilityLabel={`${etiqueta}: ${ins.nombreComercial || 'Insumo químico'}`}
+                          >
+                            <View style={estiloFilaIcono}>
+                              {activo ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marcaInk} /> : null}
+                              <Text style={[styles.textoToggleInsumo, activo && styles.textoToggleInsumoActivo]}>
+                                {etiqueta}
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
                   </View>
 
                   {!ins.aplicado ? (
-                    <Text testID={`ayuda-insumo-${ins.insumoId}`} style={styles.ayudaInsumo}>
-                      Si lo marca como aplicado, se le pedirá: lote, vencimiento, cantidad utilizada, unidad, dosis real y zonas tratadas.
-                    </Text>
+                    <View>
+                      {referencia}
+                      <Text testID={`ayuda-insumo-${ins.insumoId}`} style={styles.ayudaInsumo}>
+                        Si lo marca como aplicado, se le pedirá: lote, vencimiento, cantidad utilizada, unidad, dosis real y zonas tratadas.
+                      </Text>
+                    </View>
                   ) : null}
 
                   {ins.aplicado ? (
@@ -1770,6 +1817,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                         <TextInput
                           testID={`input-dosis-real-${ins.insumoId}`}
                           style={styles.inputTexto}
+                          editable={!estaBloqueada}
+                          accessibilityLabel={`Dosis real aplicada: ${ins.nombreComercial || 'Insumo químico'}`}
                           value={ins.dosisReal || ''}
                           onChangeText={(t) =>
                             cambiarInsumo(ins.insumoId, { dosisReal: t })
@@ -1777,8 +1826,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                           placeholder="Dosis real en campo"
                           placeholderTextColor={TOKENS.placeholder}
                         />
+                        {referencia}
                         {advertenciaDosis ? (
-                          <Text style={styles.avisoDosisModificada}>
+                          <Text accessibilityLiveRegion="polite" style={styles.avisoDosisModificada}>
                             La dosis ingresada es distinta de la de referencia.
                           </Text>
                         ) : null}
@@ -2241,9 +2291,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             </View>
 
             <FirmasPersonal
-              tecnico={tecnicoResponsableDe(formulario)}
+              tecnico={tecnicoResponsable}
               firmaTecnico={formulario.firmaTecnico}
-              hayFirmaGuardada={esFirmaDataUriValida(preferencias.firmaDataUri)}
+              hayFirmaGuardada={Boolean(firmaGuardada)}
+              esFirmaHabitual={Boolean(firmaGuardada && firmaGuardada === formulario.firmaTecnico)}
+              onGuardarFirmaHabitual={puedeGuardarFirma ? guardarFirmaHabitual : undefined}
               supervisor={supervisorDe(formulario)}
               firmaSupervisor={formulario.firmaSupervisor}
               errorTecnico={errorCampo('conformidad.firmaTecnico')}
@@ -2251,7 +2303,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               bloqueado={estaBloqueada}
               onCapturarTecnico={() => setFirmaInternaObjetivo('tecnico')}
               onUsarFirmaGuardada={usarFirmaGuardada}
-              onBorrarTecnico={() => cambiar('firmaTecnico', null)}
+              onBorrarTecnico={() => {
+                setFirmaParaGuardar(null);
+                cambiar('firmaTecnico', null);
+              }}
               onCapturarSupervisor={() => setFirmaInternaObjetivo('supervisor')}
               onBorrarSupervisor={() => cambiar('firmaSupervisor', null)}
             />
@@ -2766,13 +2821,17 @@ const styles = StyleSheet.create({
   checkboxEquipo: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: 6,
     backgroundColor: TOKENS.sobreColor,
     borderWidth: 1,
     borderColor: TOKENS.ruleStrong,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
+  },
+  checkboxEquipoMarcado: {
+    backgroundColor: TOKENS.marca,
+    borderColor: TOKENS.marca,
   },
   infoEquipo: {
     flex: 1,
@@ -2799,14 +2858,8 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   cabeceraTarjetaInsumo: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    gap: TOKENS.esp.sm,
     marginBottom: 8,
-  },
-  tituloInsumoContenedor: {
-    flex: 1,
-    paddingRight: 8,
   },
   nombreInsumo: {
     fontSize: TOKENS.fs.cuerpo,
@@ -2818,20 +2871,25 @@ const styles = StyleSheet.create({
     ...fuente('400'),
     color: TOKENS.inkFaint,
   },
+  opcionesAplicacion: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: TOKENS.esp.sm,
+  },
   toggleInsumo: {
     minHeight: TOKENS.toque,
+    flexGrow: 1,
     justifyContent: 'center',
+    alignItems: 'center',
     paddingHorizontal: 10,
     borderRadius: TOKENS.radius,
     borderWidth: 1,
-  },
-  toggleInsumoActivo: {
-    backgroundColor: TOKENS.verdeInk,
-    borderColor: TOKENS.verde,
-  },
-  toggleInsumoInactivo: {
     backgroundColor: TOKENS.panel,
     borderColor: TOKENS.ruleStrong,
+  },
+  toggleInsumoActivo: {
+    backgroundColor: TOKENS.marca,
+    borderColor: TOKENS.marca,
   },
   textoToggleInsumo: {
     fontSize: TOKENS.fs.etiqueta,
@@ -2839,25 +2897,13 @@ const styles = StyleSheet.create({
     color: TOKENS.inkSoft,
   },
   textoToggleInsumoActivo: {
-    color: TOKENS.verde,
-  },
-  dosisRefBox: {
-    backgroundColor: TOKENS.panel,
-    borderWidth: 1,
-    borderColor: TOKENS.rule,
-    borderRadius: TOKENS.radius,
-    padding: 8,
-    marginBottom: 10,
-  },
-  dosisRefEtiqueta: {
-    fontSize: TOKENS.fs.etiqueta,
-    ...fuente('700'),
-    color: TOKENS.inkSoft,
+    color: TOKENS.marcaInk,
   },
   dosisRefTexto: {
     fontSize: TOKENS.fs.cuerpo,
     ...fuente('800'),
     color: TOKENS.ink,
+    marginTop: 4,
   },
   camposInsumo: {
     marginTop: 4,

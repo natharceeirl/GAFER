@@ -87,6 +87,25 @@ describe('Corrección del contenido del informe', () => {
     vi.unstubAllGlobals();
   });
 
+  it('al volver de la vista previa conserva el formulario y los cambios sin guardar', async () => {
+    simular(edicion());
+    montar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar contenido' }));
+    const formulario = screen.getByRole('form', { name: 'Corregir contenido del informe' });
+    const areas = within(formulario).getByLabelText('Áreas atendidas');
+    expect(screen.getByRole('button', { name: 'Contenido y edición', pressed: true })).toBeInTheDocument();
+    fireEvent.change(areas, { target: { value: 'Cocina' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Vista previa PDF (borrador)' }));
+    expect(formulario).not.toBeVisible();
+    expect(screen.getByRole('button', { name: 'Ver vista previa (borrador)' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Contenido y edición' }));
+    expect(formulario).toBeVisible();
+    expect(areas).toHaveValue('Cocina');
+    expect(llamadasPut()).toHaveLength(0);
+  });
+
   it('guarda solo lo corregido con la versión leída y vuelve a la vista de lectura', async () => {
     const corregida = edicion({ version: 4 });
     simular(edicion(), () => json(200, corregida));

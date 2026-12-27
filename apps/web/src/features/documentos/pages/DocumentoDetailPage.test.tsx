@@ -253,11 +253,12 @@ describe('DocumentoDetailPage', () => {
 
   describe('estado del PDF', () => {
     it('antes de la aprobación explica que aún no se genera', async () => {
-      simularApiDocumentos(fetchMock);
+      simularApiDocumentos(fetchMock, { detalle: detalleApi({ estado: 'BORRADOR' }) });
       montar();
       const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
       expect(within(pdf).getByText('Se genera cuando el documento está aprobado.')).toBeInTheDocument();
       expect(within(pdf).queryByRole('button')).toBeNull();
+      expect(screen.queryByRole('group', { name: 'Vistas del informe' })).not.toBeInTheDocument();
     });
 
     // Spec §8.3: el Supervisor revisa el reporte de roedores (mapa, tabla de calor, gráficos) en su vista previa.
@@ -271,6 +272,7 @@ describe('DocumentoDetailPage', () => {
         montar();
         const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
         expect(within(pdf).queryByText('Se genera cuando el documento está aprobado.')).toBeNull();
+        expect(screen.queryByRole('group', { name: 'Vistas del informe' })).not.toBeInTheDocument();
         fireEvent.click(within(pdf).getByRole('button', { name: 'Ver vista previa (borrador)' }));
         expect(await within(pdf).findByTitle('Vista previa (borrador) de Sin número (se asigna al aprobar)')).toBeInTheDocument();
         expect(llamadasApi(fetchMock, 'POST', '/vista-previa')).toHaveLength(1);
@@ -280,12 +282,24 @@ describe('DocumentoDetailPage', () => {
       });
     });
 
-    it('el informe en revisión no lleva vista previa: su contenido se revisa en la pantalla', async () => {
-      simularApiDocumentos(fetchMock, { detalle: detalleApi({ estado: 'ENVIADO_A_REVISION' }) });
-      montar();
-      const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
-      expect(within(pdf).getByText('Se genera cuando el documento está aprobado.')).toBeInTheDocument();
-      expect(within(pdf).queryByRole('button', { name: 'Ver vista previa (borrador)' })).toBeNull();
+    it.each([
+      ['ENVIADO_A_REVISION', 'SUPERVISOR'],
+      ['OBSERVADO', 'ADMINISTRADOR'],
+    ] as const)('un informe en %s permite a %s pedir y ver el borrador PDF', async (estado, rol) => {
+      Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:borrador'), revokeObjectURL: vi.fn() });
+      simularApiDocumentos(fetchMock, { detalle: detalleApi({ estado }) });
+      montar(rol);
+
+      const vistaPdf = await screen.findByRole('button', { name: 'Vista previa PDF (borrador)', pressed: true });
+      fireEvent.click(screen.getByRole('button', { name: 'Contenido y edición' }));
+      expect(screen.queryByRole('button', { name: 'Ver vista previa (borrador)' })).not.toBeInTheDocument();
+      fireEvent.click(vistaPdf);
+      expect(llamadasApi(fetchMock, 'POST', '/vista-previa')).toHaveLength(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Ver vista previa (borrador)' }));
+
+      expect(await screen.findByTitle('Vista previa (borrador) de INFORME-KAPPA-014-2026')).toBeVisible();
+      expect(llamadasApi(fetchMock, 'POST', '/vista-previa')).toHaveLength(1);
+      expect(llamadasApi(fetchMock, 'GET', `/${ID_DOC}/pdf`)).toHaveLength(0);
     });
 
     it('un reporte aprobado o anulado no ofrece la vista previa', async () => {

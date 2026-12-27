@@ -46,6 +46,8 @@ const ID_INPUT: Record<CampoResultado, string> = {
   trampasActivadas: 'input-trampas-activadas',
 };
 
+const ORIGEN_AUTOMATICO = 'Calculado automáticamente desde estaciones';
+
 function plural(n: number, uno: string, varios: string): string {
   return `${n} ${n === 1 ? uno : varios}`;
 }
@@ -84,6 +86,7 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
           <Text style={local.etiquetaFila}>{f.etiqueta}</Text>
           <Text
             testID={`origen-${f.campo}`}
+            accessibilityLabel={editado ? 'Editado a mano' : ORIGEN_AUTOMATICO}
             style={[local.origen, editado ? local.origenManual : null]}
           >
             {editado ? 'Editado a mano' : 'Calculado'}
@@ -99,7 +102,7 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
               error ? styles.inputConError : null,
             ]}
             editable={!bloqueada}
-            value={textoNumero(valores[f.campo])}
+            value={textoNumero(editado ? valores[f.campo] : calculados[f.campo])}
             keyboardType="number-pad"
             accessibilityLabel={f.etiqueta}
             onChangeText={(t) => onEditar(f.campo, enteroOVacio(t))}
@@ -109,11 +112,11 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
               testID={`volver-calculo-${f.campo}`}
               disabled={bloqueada}
               accessibilityRole="button"
-              accessibilityLabel={`${f.etiqueta}: volver al cálculo (${calculados[f.campo]})`}
+              accessibilityLabel={`${f.etiqueta}: restaurar valor automático (${calculados[f.campo]})`}
               style={[local.botonVolver, bloqueada && styles.controlBloqueado]}
               onPress={() => onVolverAlCalculo(f.campo)}
             >
-              <Text style={local.textoBotonVolver}>Volver al cálculo ({calculados[f.campo]})</Text>
+              <Text style={local.textoBotonVolver}>Restaurar valor automático ({calculados[f.campo]})</Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -126,10 +129,10 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
     <View style={styles.pasoCuerpo}>
       <View style={local.resumen} testID="resumen-resultados-drt">
         <Text style={local.resumenTitulo}>Resumen del recorrido</Text>
+        <Text style={[local.origen, local.badgeResumen]}>{ORIGEN_AUTOMATICO}</Text>
         <Text style={local.resumenTexto}>{textoResumenEstados(calculados)}</Text>
         <Text style={local.resumenAyuda}>
-          Los totales se calculan solos desde las estaciones. Si alguno no coincide con el acta en papel, corríjalo
-          a mano; podrá volver al cálculo.
+          Puedes corregir un total y restaurar su valor automático cuando lo necesites.
         </Text>
       </View>
 
@@ -197,6 +200,14 @@ const local = StyleSheet.create({
   filaCabecera: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: TOKENS.esp.sm },
   etiquetaFila: { ...fuente('700'), fontSize: 16, color: TOKENS.ink },
   origen: { ...fuente('600'), fontSize: TOKENS.fs.etiqueta, color: TOKENS.inkSoft },
+  badgeResumen: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: TOKENS.esp.sm,
+    paddingVertical: TOKENS.esp.xs,
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.infoInk,
+    color: TOKENS.info,
+  },
   origenManual: { ...fuente('800'), color: TOKENS.info },
   filaControl: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.sm, flexWrap: 'wrap' },
   inputNumero: { width: 110, fontSize: 18, textAlign: 'center' },

@@ -12,6 +12,8 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 
 import { BarraPasos, type BarraPasosProps } from './BarraPasos';
+import { ProgresoPasos } from './ProgresoPasos';
+import type { ResumenPaso } from './tipos';
 
 const base = (extra: Partial<BarraPasosProps> = {}): BarraPasosProps => ({
   pasoActual: 3,
@@ -21,6 +23,67 @@ const base = (extra: Partial<BarraPasosProps> = {}): BarraPasosProps => ({
   onFinalizar: vi.fn(),
   onGuardarBorrador: vi.fn(),
   ...extra,
+});
+
+describe('BarraPasos de navegación directa', () => {
+  const pasos: ResumenPaso[] = [
+    { numero: 1, titulo: 'Datos del servicio', estado: 'completo', faltan: 0, texto: 'Completo' },
+    { numero: 2, titulo: 'Herramientas y equipos', estado: 'sinRevisar', faltan: 0, texto: 'Sin revisar' },
+    { numero: 3, titulo: 'Insumos y dosis', estado: 'sinRevisar', faltan: 1, texto: 'Sin revisar' },
+    { numero: 4, titulo: 'Fotos de evidencia', estado: 'sinRevisar', faltan: 0, texto: 'Sin revisar' },
+  ];
+
+  afterEach(() => testRuntime.unmount());
+
+  it('muestra los estados y permite saltar a cualquier paso hacia delante o atrás sin abrir la lista', () => {
+    const onIrAlPaso = vi.fn();
+    const onAbrirLista = vi.fn();
+    testRuntime.render(ProgresoPasos, {
+      pasoActual: 2,
+      pasos,
+      intentoFinalizar: false,
+      listaAbierta: false,
+      onAbrirLista,
+      onCerrarLista: vi.fn(),
+      onIrAlPaso,
+    });
+
+    const etiquetas = ['Completo', 'Prellenado', 'Pendiente', 'Opcional'];
+    const abreviados = ['Listo', 'Prell.', 'Pend.', 'Opc.'];
+    for (const [i, paso] of pasos.entries()) {
+      const id = `segmento-paso-${paso.numero}`;
+      const boton = testRuntime.getByTestId(id);
+      expect(boton.props.accessibilityRole).toBe('button');
+      expect(boton.props.accessibilityLabel).toBe(`Paso ${paso.numero}, ${paso.titulo}, ${etiquetas[i]}`);
+      expect(boton.props.accessibilityState).toEqual({ selected: paso.numero === 2 });
+      expect(texto(id)).toContain(abreviados[i]);
+    }
+
+    for (const numero of [4, 1, 3, 2]) {
+      (testRuntime.getByTestId(`segmento-paso-${numero}`).props.onPress as () => void)();
+    }
+    expect(onIrAlPaso.mock.calls).toEqual([[4], [1], [3], [2]]);
+    expect(onAbrirLista).not.toHaveBeenCalled();
+  });
+
+  it('la lista detallada muestra las etiquetas y conserva el salto de sus filas', () => {
+    const onIrAlPaso = vi.fn();
+    testRuntime.render(ProgresoPasos, {
+      pasoActual: 2,
+      pasos,
+      intentoFinalizar: false,
+      listaAbierta: true,
+      onAbrirLista: vi.fn(),
+      onCerrarLista: vi.fn(),
+      onIrAlPaso,
+    });
+    expect(texto('paso-fila-1')).toContain('Completo');
+    expect(texto('paso-fila-2')).toContain('Prellenado');
+    expect(testRuntime.getByTestId('paso-fila-3').props.accessibilityLabel).toContain('Pendiente, Sin revisar');
+    expect(texto('paso-fila-4')).toContain('Opcional');
+    (testRuntime.getByTestId('paso-fila-3').props.onPress as () => void)();
+    expect(onIrAlPaso).toHaveBeenCalledWith(3);
+  });
 });
 const texto = (id: string) => testRuntime.getTextContent(testRuntime.getByTestId(id));
 const estilos = (id: string) => [testRuntime.getByTestId(id).props.style].flat(5).filter(Boolean) as Record<string, unknown>[];

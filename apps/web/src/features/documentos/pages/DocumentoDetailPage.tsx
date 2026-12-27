@@ -169,9 +169,13 @@ export function DocumentoDetailPage({
   const revisa = puedeRevisarDocumento(rol);
   const observacion = ultimaObservacion(historial);
   const mostrarContenido = !anulado && revisa && inspeccionId !== null && pdf.estado !== 'GENERADO';
-  // Spec §8.3: el reporte de roedores en revisión se revisa en su vista previa (borrador). La sección del PDF se muestra
-  // siempre que la admita, con o sin la columna de contenido.
   const conVistaPrevia = gestionaPdf && admiteVistaPrevia(doc.tipo, doc.estado);
+  const contenido = mostrarContenido ? (
+    <>
+      <ContenidoInformeSeccion key={id} id={id} hoy={hoy} momento={momento} />
+      {esInforme ? <SeleccionPdfSeccion key={`seleccion-${id}`} id={id} momento={momento} /> : null}
+    </>
+  ) : null;
   const mostrarPdf = (
     <PdfDocumentoSeccion
       id={id}
@@ -558,13 +562,40 @@ export function DocumentoDetailPage({
           </div>
         </div>
 
-        {mostrarContenido ? (
+        {esInforme && conVistaPrevia ? (
+          <VistasInforme key={id} contenido={contenido} pdf={mostrarPdf} />
+        ) : mostrarContenido ? (
           <div className="documento-contenido-columna">
             {puedeGenerarPdf(doc.estado) || conVistaPrevia ? mostrarPdf : null}
-            <ContenidoInformeSeccion key={id} id={id} hoy={hoy} momento={momento} />
-            {esInforme ? <SeleccionPdfSeccion key={`seleccion-${id}`} id={id} momento={momento} /> : null}
+            {contenido}
           </div>
         ) : !anulado && mostrarPdf}
+      </div>
+    </div>
+  );
+}
+
+function VistasInforme({ contenido, pdf }: { contenido: ReactNode; pdf: ReactNode }) {
+  const [verPdf, setVerPdf] = useState(contenido === null);
+
+  return (
+    <div className="documento-contenido-columna">
+      <div className="documento-vistas-informe" role="group" aria-label="Vistas del informe">
+        <Button type="button" variant={verPdf ? 'secondary' : 'primary'} aria-pressed={!verPdf} aria-controls="informe-contenido" onClick={() => setVerPdf(false)}>
+          Contenido y edición
+        </Button>
+        <Button type="button" variant={verPdf ? 'primary' : 'secondary'} aria-pressed={verPdf} aria-controls="informe-vista-previa" onClick={() => setVerPdf(true)}>
+          Vista previa PDF (borrador)
+        </Button>
+      </div>
+      {/* El formulario sigue montado al cambiar de vista para conservar los cambios sin guardar. */}
+      <div id="informe-contenido" hidden={verPdf}>
+        <div className="documento-contenido-columna">
+          {contenido ?? <p className="documento-meta">El informe no tiene contenido editable disponible.</p>}
+        </div>
+      </div>
+      <div id="informe-vista-previa" hidden={!verPdf}>
+        {verPdf ? pdf : null}
       </div>
     </div>
   );

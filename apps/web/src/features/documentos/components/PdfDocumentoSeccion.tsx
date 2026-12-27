@@ -26,7 +26,7 @@ interface Props {
   aprobado: boolean;
   /** El rol puede generar, reintentar, ver y descargar. */
   puedeGestionar: boolean;
-  /** Spec §8.3: reporte en revisión u observado: se ofrece la vista previa (borrador), porque el PDF final aún no existe. */
+  /** Ofrece la vista previa (borrador) de un informe o reporte en revisión u observado. */
   vistaPrevia?: boolean;
   /** Da formato a un instante (fecha y hora de Lima). */
   momento: (iso: string) => string;

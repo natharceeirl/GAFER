@@ -24,6 +24,8 @@ interface BloqueFirmaProps {
   onBorrar: () => void;
   /** Solo el técnico: reutilizar la firma que ya guardó en este teléfono. */
   onUsarGuardada?: () => void;
+  onGuardarHabitual?: () => void;
+  esFirmaHabitual?: boolean;
 }
 
 const BloqueFirma: React.FC<BloqueFirmaProps> = ({
@@ -37,6 +39,8 @@ const BloqueFirma: React.FC<BloqueFirmaProps> = ({
   onCapturar,
   onBorrar,
   onUsarGuardada,
+  onGuardarHabitual,
+  esFirmaHabitual,
 }) => {
   const pie = quien ? [quien.nombre, quien.cargo].filter(Boolean).join(' · ') : '';
   return (
@@ -60,8 +64,20 @@ const BloqueFirma: React.FC<BloqueFirmaProps> = ({
           </View>
           <View style={[estiloFilaIcono, styles.filaRegistrada]}>
             <Icono nombre="confirmar" tamano="sm" color={TOKENS.verde} />
-            <Text style={styles.textoRegistrada}>Firma registrada</Text>
+            <Text accessibilityLiveRegion="polite" style={styles.textoRegistrada}>
+              {esFirmaHabitual ? 'Firma habitual registrada' : 'Firma registrada'}
+            </Text>
           </View>
+          {!bloqueado && onGuardarHabitual ? (
+            <TouchableOpacity
+              testID={`boton-guardar-firma-habitual-${testIdBase}`}
+              onPress={onGuardarHabitual}
+              style={[styles.botonSecundarioAncho, styles.botonGuardarHabitual]}
+              accessibilityRole="button"
+            >
+              <Text style={styles.textoSecundario}>Guardar como mi firma habitual</Text>
+            </TouchableOpacity>
+          ) : null}
           {!bloqueado ? (
             <View style={styles.fila}>
               <TouchableOpacity
@@ -118,6 +134,8 @@ export interface FirmasPersonalProps {
   tecnico: QuienFirma | null;
   firmaTecnico: string | null | undefined;
   hayFirmaGuardada: boolean;
+  esFirmaHabitual: boolean;
+  onGuardarFirmaHabitual?: () => void;
   /** Integrante con cargo Supervisor de campo; sin él no se pide la firma del supervisor. */
   supervisor: QuienFirma | null;
   firmaSupervisor: string | null | undefined;
@@ -136,6 +154,8 @@ export const FirmasPersonal: React.FC<FirmasPersonalProps> = ({
   tecnico,
   firmaTecnico,
   hayFirmaGuardada,
+  esFirmaHabitual,
+  onGuardarFirmaHabitual,
   supervisor,
   firmaSupervisor,
   errorTecnico,
@@ -159,6 +179,8 @@ export const FirmasPersonal: React.FC<FirmasPersonalProps> = ({
       onCapturar={onCapturarTecnico}
       onBorrar={onBorrarTecnico}
       onUsarGuardada={hayFirmaGuardada ? onUsarFirmaGuardada : undefined}
+      onGuardarHabitual={onGuardarFirmaHabitual}
+      esFirmaHabitual={esFirmaHabitual}
     />
     {supervisor ? (
       <BloqueFirma
@@ -277,6 +299,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
+  },
+  botonGuardarHabitual: {
+    width: '100%',
+    marginBottom: 8,
   },
   textoSecundario: {
     fontSize: TOKENS.fs.cuerpo,

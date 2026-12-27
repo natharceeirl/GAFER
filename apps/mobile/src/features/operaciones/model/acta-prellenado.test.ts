@@ -51,4 +51,17 @@ describe('prellenarActaDesdeFormulario', () => {
     expect(prellenarActaDesdeFormulario(sinNada, undefined)).toBe(sinNada);
     expect(prellenarActaDesdeFormulario(sinNada, { fecha: '', horaInicio: '  ' })).toBe(sinNada);
   });
+
+  it('prellena las áreas vacías con el área del formulario o con el nombre de la sede', () => {
+    const original = acta({ areas: '  ' });
+    expect(prellenarActaDesdeFormulario(original, { areas: ' Almacén ', proyectoNombre: 'Planta Norte' }).areas).toBe('Almacén');
+    const desdeSede = prellenarActaDesdeFormulario(original, { areas: ' ', proyectoNombre: 'Planta Norte' });
+    expect(desdeSede.areas).toBe('Planta Norte');
+    expect(desdeSede.areaTratadaM2).toBeUndefined();
+  });
+
+  it('conserva el área registrada por el técnico', () => {
+    const original = acta({ areas: 'Perímetro', areaTratadaM2: 250 });
+    expect(prellenarActaDesdeFormulario(original, { proyectoNombre: 'Planta Norte' })).toBe(original);
+  });
 });

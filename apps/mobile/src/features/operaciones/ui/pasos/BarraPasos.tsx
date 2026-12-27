@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Keyboard, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Icono } from '../../../../shared/ui';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
+import { estadoAvancePaso } from '../../model/formulario-campo';
 import { disposicionRecorrido } from '../../model/recorrido-estaciones';
+import { ETIQUETA_AVANCE, type ResumenPaso } from './tipos';
 
 export interface BarraPasosProps {
   pasoActual: number;
@@ -24,6 +26,47 @@ export interface BarraPasosProps {
   onIrAlSiguienteFaltante?: () => void;
 }
 
+interface BarraPasosNavegacionProps {
+  pasoActual: number;
+  pasos: readonly ResumenPaso[];
+  intentoFinalizar: boolean;
+  onIrAlPaso: (numero: number) => void;
+}
+
+export const BarraPasos: React.FC<BarraPasosProps | BarraPasosNavegacionProps> = (props) =>
+  'pasos' in props ? <BarraNavegacion {...props} /> : <BarraAcciones {...props} />;
+
+const BarraNavegacion: React.FC<BarraPasosNavegacionProps> = ({
+  pasoActual,
+  pasos,
+  intentoFinalizar,
+  onIrAlPaso,
+}) => (
+  <View style={styles.pasos}>
+    {pasos.map((paso) => {
+      const actual = paso.numero === pasoActual;
+      const estado = estadoAvancePaso(paso);
+      const etiqueta = ETIQUETA_AVANCE[estado];
+      return (
+        <Pressable
+          key={paso.numero}
+          testID={`segmento-paso-${paso.numero}`}
+          onPress={() => onIrAlPaso(paso.numero)}
+          accessibilityRole="button"
+          accessibilityLabel={`Paso ${paso.numero}, ${paso.titulo}, ${etiqueta.texto}`}
+          accessibilityState={{ selected: actual }}
+          style={({ pressed }) => [styles.paso, pressed && styles.pasoPresionado, actual && styles.pasoActual]}
+        >
+          <Text style={styles.numeroPaso}>{paso.numero}</Text>
+          <Text style={[styles.estadoPaso, estilosEstado[estado], intentoFinalizar && estado === 'pendiente' && styles.pasoConFaltantes]}>
+            {etiqueta.abreviado}
+          </Text>
+        </Pressable>
+      );
+    })}
+  </View>
+);
+
 /**
  * Barra inferior ergonómica para formularios por pasos en campo:
  * - Reserva el espacio izquierdo para "Anterior" para que "Siguiente" no salte bajo el pulgar.
@@ -33,7 +76,7 @@ export interface BarraPasosProps {
  * - Celular: una sola fila de 56 dp [Anterior] [Guardar] [Siguiente | Finalizar]; el aviso de guardado flota sobre la
  *   barra unos segundos (el "Paso X de N" ya figura en la barra de pasos de arriba). Tablet: dos filas, como antes.
  */
-export const BarraPasos: React.FC<BarraPasosProps> = ({
+const BarraAcciones: React.FC<BarraPasosProps> = ({
   pasoActual,
   totalPasos,
   onAnterior,
@@ -223,7 +266,38 @@ export const BarraPasos: React.FC<BarraPasosProps> = ({
   );
 };
 
+const estilosEstado = StyleSheet.create({
+  completo: { color: TOKENS.verde },
+  prellenado: { color: TOKENS.info },
+  pendiente: { color: TOKENS.inkSoft },
+  opcional: { color: TOKENS.inkSoft },
+});
+
 const styles = StyleSheet.create({
+  pasos: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: TOKENS.esp.xs,
+    paddingHorizontal: TOKENS.esp.sm,
+    paddingBottom: TOKENS.esp.sm,
+  },
+  paso: {
+    minWidth: TOKENS.toque,
+    minHeight: TOKENS.toque,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: TOKENS.esp.xs,
+    borderWidth: 2,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.panelRaised,
+  },
+  pasoPresionado: { backgroundColor: TOKENS.bg },
+  pasoActual: { borderColor: TOKENS.marca, backgroundColor: TOKENS.verdeInk },
+  numeroPaso: { fontSize: TOKENS.fs.cuerpo, ...fuente('800'), color: TOKENS.ink },
+  estadoPaso: { fontSize: TOKENS.fs.nota, ...fuente('700') },
+  pasoConFaltantes: { color: TOKENS.rojo },
   barraSegura: {
     backgroundColor: TOKENS.panelRaised,
     borderTopWidth: 1.5,
