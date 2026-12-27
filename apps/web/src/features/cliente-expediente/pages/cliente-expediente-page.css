@@ -12,21 +12,73 @@
   color: var(--gf-ink);
 }
 
-.expediente-page__body {
+.expediente-page__acciones-cabecera {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.expediente-pestanas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.expediente-pestana {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  border-block-end: 3px solid transparent;
+  background: transparent;
+  color: var(--gf-ink-soft);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.expediente-pestana:hover {
+  background: var(--gf-panel);
+}
+.expediente-pestana[aria-selected='true'] {
+  border-block-end-color: var(--gf-marca);
+  color: var(--gf-ink);
+}
+.expediente-pestana:focus-visible,
+.expediente-page__body:focus-visible {
+  outline-offset: -3px;
+}
+.expediente-pestana__cantidad {
+  padding: 1px 5px;
+  border: 1px solid var(--gf-amarillo);
+  border-radius: var(--gf-radius);
+  background: var(--gf-amarillo-ink);
+  color: var(--gf-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.expediente-page__body:not([hidden]) {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  padding: 20px 32px 48px;
+  padding: 20px clamp(12px, 3vw, 32px) 48px;
 }
 
 .expediente-alerta {
+  margin: 0;
   padding: 12px 16px;
-  background: var(--gf-amarillo);
-  color: var(--gf-amarillo-ink);
-  border-radius: var(--gf-radius);
+  border-inline-start: 3px solid var(--gf-amarillo);
+  background: var(--gf-amarillo-ink);
+  color: var(--gf-ink);
   font-size: 14px;
 }
-.expediente-alerta p {
-  margin: 0;
+.expediente-alerta--vencido {
+  border-inline-start-color: var(--gf-rojo);
+  background: var(--gf-rojo-ink);
+  font-weight: 700;
 }
 
 .expediente-proyectos {
@@ -76,11 +128,20 @@
 .expediente-proyecto__acciones {
   margin-left: auto;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 .expediente-proyecto__acciones .expediente-proyecto__agregar {
   margin-left: 0;
+  min-height: 32px;
+  white-space: nowrap;
+}
+.expediente-proyecto__icono {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  padding: 0;
 }
 .expediente-servicio {
   display: flex;
@@ -232,12 +293,6 @@
   }
 }
 
-.expediente-alerta--vencido {
-  background: var(--gf-rojo);
-  color: var(--gf-rojo-ink);
-  font-weight: 700;
-}
-
 .expediente-ficha {
   display: grid;
   gap: 14px;
@@ -386,11 +441,28 @@
 }
 
 @media (max-width: 560px) {
+  .expediente-proyecto__acciones {
+    flex-wrap: wrap;
+  }
+  .expediente-proyecto__acciones .expediente-proyecto__agregar {
+    min-height: 44px;
+  }
+  .expediente-proyecto__icono {
+    min-width: 44px;
+  }
   .expediente-ficha__datos {
     grid-template-columns: 1fr 1fr;
   }
   .expediente-ficha__numeracion {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .expediente-page__acciones-cabecera {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
   }
 }
 

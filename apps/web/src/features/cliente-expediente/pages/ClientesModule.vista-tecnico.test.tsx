@@ -61,8 +61,10 @@ describe('expediente: vista del técnico con las visitas de hoy del API', () => 
     montar();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Ver expediente de Kappa Energía S.A.' }));
-    await screen.findByRole('heading', { name: 'Ficha del cliente' });
-    fireEvent.click(screen.getByRole('button', { name: 'Vista del técnico (app)' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Historial y documentos' }));
+    const vista = screen.getByRole('button', { name: 'Vista del técnico (app)' });
+    expect(vista).toHaveAttribute('title', 'Previsualizar cómo ve esta cartera el técnico en la app');
+    fireEvent.click(vista);
 
     const telefono = screen.getByLabelText('Pantalla de la app del técnico');
     expect(await within(telefono).findByText('Hoy 08:30')).toBeInTheDocument();

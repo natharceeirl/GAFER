@@ -51,6 +51,11 @@
 }
 
 /* secciones: compartimentos planos con borde fino */
+.documento-seccion,
+.documento-contenido-columna {
+  scroll-margin-block-start: calc(var(--alto-cabecera) + 12px);
+}
+
 .documento-seccion {
   display: grid;
   gap: 10px;
@@ -58,7 +63,6 @@
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
   background: var(--gf-panel);
-  scroll-margin-top: calc(var(--alto-cabecera) + 12px);
 }
 .documento-seccion h2 {
   margin: 0;
@@ -87,37 +91,26 @@
   color: var(--gf-ink);
 }
 
-/* barra de acciones: fija bajo la franja superior, con el estado y las acciones del documento */
-.documento-acciones {
-  position: sticky;
-  top: var(--alto-cabecera);
-  z-index: 5;
-  display: grid;
-  gap: 10px;
-  padding: 12px 16px;
-  border: 1.5px solid var(--gf-rule-strong);
-  border-top: 2px solid var(--gf-ink);
-  border-radius: var(--gf-radius);
-  background: var(--gf-panel-raised);
-}
-.documento-acciones__fila {
+/* Controles dentro de la cabecera fija compartida. */
+.documento-cabecera__controles,
+.documento-acciones,
+.documento-acciones__botones,
+.documento-vistas-informe {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+.documento-cabecera__controles {
   justify-content: space-between;
-  gap: 10px 16px;
+  gap: 8px 16px;
+  padding-block: 8px;
 }
 .documento-acciones .badge {
   min-width: 0;
   padding: 5px 10px;
   font-size: 13.5px;
-}
-.documento-acciones__botones {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-left: auto;
 }
 .documento-acciones__envoltura {
   display: inline-flex;
@@ -351,13 +344,7 @@
   margin-top: 6px;
 }
 
-/* PDF: estado, acciones y visor en la misma página */
-.documento-vistas-informe {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
+/* PDF: estado y visor en la misma página */
 .documento-pdf {
   grid-template-rows: auto;
   align-content: start;
@@ -471,25 +458,13 @@
   outline-offset: 2px;
 }
 
-/* teléfono: la barra de acciones baja al pie, al alcance del pulgar */
 @media (max-width: 720px) {
   .documento-page__body {
     padding: 16px 16px 32px;
   }
-  .documento-acciones {
-    order: 3;
-    top: auto;
-    bottom: 0;
-    margin: 0 -16px -32px;
-    border-width: 2px 0 0;
-    border-radius: 0;
-  }
-  .documento-acciones__botones {
-    width: 100%;
-  }
-  .documento-acciones__botones > *,
-  .documento-acciones__envoltura .btn {
-    flex: 1 1 140px;
+  .documento-cabecera__controles .btn {
+    padding-inline: 8px;
+    font-size: 13px;
   }
   .documento-pdf__acciones > .btn {
     flex: 1 1 140px;

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Alerta, DocumentoCarpeta, ServicioHistorial, VisitaProgramacion } from '@gafer/contracts';
 import { ClientesModule } from './ClientesModule';
 import { useSesion } from '../../../shared/api/sesion';
+import type { CambioCumplimiento, RecomendacionCliente } from '../api/recomendaciones-api';
 import { CLIENTE_ID, SEDE_ID, SERVICIO_ID, estadoConServicios, simularApiExpediente } from '../pruebas/api-expediente-simulada';
 import { json } from '../../programacion/pruebas/api-programacion-simulada';
 
@@ -111,8 +112,8 @@ const servicioHistorial = (n: number, cambios: Partial<ServicioHistorial> = {}):
   ...cambios,
 });
 
-/** Expediente simulado más documentos, visitas del cliente, alertas y el PDF de un documento. */
-function simularApi(documentos = documentosApi, estado = estadoConServicios()) {
+/** Expediente simulado más documentos, visitas, alertas y recomendaciones. */
+function simularApi(documentos = documentosApi, estado = estadoConServicios(), recomendaciones: RecomendacionCliente[] = []) {
   simularApiExpediente(fetchMock, estado);
   const expediente = fetchMock.getMockImplementation()!;
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -126,6 +127,12 @@ function simularApi(documentos = documentosApi, estado = estadoConServicios()) {
     }
     if (pathname === '/api/estadisticas/alertas') return json(200, { hoy: '2026-12-03', anticipacionCertificadoPorDefecto: 30, alertas: [estacionRoja] });
     if (pathname === '/api/estadisticas/clientes/resumen') return json(200, { desde: '2025-12-03', hasta: '2026-12-03', clientes: [] });
+    if (pathname === `/api/estadisticas/clientes/${CLIENTE_ID}/recomendaciones`) return json(200, { items: recomendaciones });
+    if (pathname === `/api/estadisticas/clientes/${CLIENTE_ID}/recomendaciones/cumplimiento` && init?.method === 'PATCH') {
+      const cambio = JSON.parse(String(init.body)) as CambioCumplimiento;
+      recomendaciones = recomendaciones.map((item) => item.texto === cambio.texto ? { ...item, cumplida: cambio.cumplida } : item);
+      return new Response(null, { status: 204 });
+    }
     if (pathname === `/api/estadisticas/clientes/${CLIENTE_ID}/carpeta`) return json(200, { clienteId: CLIENTE_ID, codigoCorto: 'DEMO', documentos: carpetaApi });
     if (pathname === `/api/estadisticas/clientes/${CLIENTE_ID}/historial`) {
       const orden = searchParams.get('orden') ?? 'fecha';
@@ -145,7 +152,9 @@ function montar() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <ClientesModule rol="SUPERVISOR" onAbrirMapaMurino={() => {}} clienteInicial={CLIENTE_ID} />
+      <main className="app-shell__stage">
+        <ClientesModule rol="SUPERVISOR" onAbrirMapaMurino={() => {}} clienteInicial={CLIENTE_ID} />
+      </main>
     </QueryClientProvider>,
   );
 }
@@ -162,6 +171,66 @@ describe('expediente del cliente con datos reales del API', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it('navega las pestañas con el teclado y reinicia el desplazamiento con teclado o clic', async () => {
+    simularApi();
+    montar();
+
+    const stage = screen.getByRole('main');
+    const barra = within(await screen.findByRole('tablist', { name: 'Expediente del cliente' }));
+    const resumen = barra.getByRole('tab', { name: 'Resumen y sedes' });
+    const historial = barra.getByRole('tab', { name: 'Historial y documentos' });
+    const recomendaciones = barra.getByRole('tab', { name: 'Recomendaciones' });
+    expect(resumen).toHaveAttribute('aria-selected', 'true');
+    expect(historial).toHaveAttribute('tabindex', '-1');
+    expect(recomendaciones).toHaveAttribute('tabindex', '-1');
+    expect(screen.getAllByRole('tabpanel')).toEqual([screen.getByRole('tabpanel', { name: 'Resumen y sedes' })]);
+
+    resumen.focus();
+    stage.scrollTop = 250;
+    fireEvent.keyDown(resumen, { key: 'ArrowRight' });
+    expect(historial).toHaveFocus();
+    expect(historial).toHaveAttribute('aria-selected', 'true');
+    expect(historial).toHaveAttribute('tabindex', '0');
+    expect(resumen).toHaveAttribute('tabindex', '-1');
+    expect(stage.scrollTop).toBe(0);
+    expect(screen.getAllByRole('tabpanel')).toEqual([screen.getByRole('tabpanel', { name: 'Historial y documentos' })]);
+    expect(screen.queryByRole('heading', { name: 'Ficha del cliente' })).not.toBeInTheDocument();
+
+    fireEvent.keyDown(historial, { key: 'End' });
+    expect(recomendaciones).toHaveFocus();
+    fireEvent.keyDown(recomendaciones, { key: 'Home' });
+    expect(resumen).toHaveFocus();
+    fireEvent.keyDown(resumen, { key: 'ArrowLeft' });
+    expect(recomendaciones).toHaveFocus();
+    stage.scrollTop = 150;
+    fireEvent.click(resumen);
+    expect(stage.scrollTop).toBe(0);
+    expect(resumen).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('muestra las recomendaciones en su pestaña y actualiza el distintivo de pendientes', async () => {
+    const texto = 'Sellar la puerta del almacén';
+    simularApi(documentosApi, estadoConServicios(), [
+      { texto, veces: 1, ultimaFecha: '2026-11-02', cumplida: false, fechaCumplimiento: null, marcadoPor: null },
+    ]);
+    montar();
+
+    const pestana = await screen.findByRole('tab', { name: 'Recomendaciones' });
+    await waitFor(() => expect(pestana).toHaveAccessibleDescription('1 pendiente'));
+    expect(within(pestana).getByText('1')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Recomendaciones y cumplimiento' })).not.toBeInTheDocument();
+
+    fireEvent.click(pestana);
+    const panel = within(screen.getByRole('tabpanel', { name: 'Recomendaciones' }));
+    expect(panel.getByRole('heading', { name: 'Recomendaciones y cumplimiento' })).toBeVisible();
+    const marcar = panel.getByRole('button', { name: 'Marcar como cumplida' });
+    expect(marcar).toHaveAccessibleDescription(texto);
+    fireEvent.click(marcar);
+    expect(await panel.findByRole('button', { name: 'Reabrir' })).toBeVisible();
+    expect(pestana).not.toHaveAttribute('aria-describedby');
+    expect(within(pestana).queryByText('1')).not.toBeInTheDocument();
   });
 
   it('la numeración correlativa sale de los documentos del cliente', async () => {
@@ -222,6 +291,7 @@ describe('expediente del cliente con datos reales del API', () => {
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:demo'), revokeObjectURL: vi.fn() }));
     montar();
 
+    fireEvent.click(await screen.findByRole('tab', { name: 'Historial y documentos' }));
     const carpeta = await screen.findByRole('button', { name: 'Carpeta de PDF (2)' });
     fireEvent.click(carpeta);
     const rutas = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
@@ -238,6 +308,7 @@ describe('expediente del cliente con datos reales del API', () => {
     simularApi();
     montar();
 
+    fireEvent.click(await screen.findByRole('tab', { name: 'Historial y documentos' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Historial de servicios (21)' }));
     const historial = (await screen.findByRole('list', { name: 'Historial de servicios' })) as HTMLElement;
     const filas = within(historial).getAllByRole('listitem');

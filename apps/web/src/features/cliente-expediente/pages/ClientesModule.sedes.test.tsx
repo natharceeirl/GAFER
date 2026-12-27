@@ -417,7 +417,9 @@ describe('expediente: sedes y servicios conectados al API', () => {
       simularApi(estado);
       montar();
       await abrirExpediente();
-      fireEvent.click(await screen.findByRole('button', { name: 'Editar sede PLANTA_NORTE' }));
+      const editar = await screen.findByRole('button', { name: 'Editar sede PLANTA_NORTE' });
+      expect(editar).toHaveAttribute('title', 'Editar sede');
+      fireEvent.click(editar);
 
       expect(screen.getByLabelText('Nombre del proyecto')).toHaveValue('PLANTA_NORTE');
       escribir('Distrito', 'Yanahuara');
@@ -435,6 +437,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       montar();
       await abrirExpediente();
       const desactivar = await screen.findByRole('button', { name: 'Desactivar sede PLANTA_NORTE' });
+      expect(desactivar).toHaveAttribute('title', 'Desactivar sede');
       fireEvent.click(desactivar);
       const dialogo = screen.getByRole('dialog', { name: 'Desactivar sede' });
       expect(dialogo).toHaveAccessibleDescription(/PLANTA_NORTE/);
@@ -449,7 +452,9 @@ describe('expediente: sedes y servicios conectados al API', () => {
       expect(await screen.findByText('Proyectos inactivos (1)')).toBeInTheDocument();
       expect(screen.getByText('Proyectos activos (0)')).toBeInTheDocument();
       fireEvent.click(screen.getByText('Proyectos inactivos (1)'));
-      fireEvent.click(await screen.findByRole('button', { name: 'Activar sede PLANTA_NORTE' }));
+      const activar = await screen.findByRole('button', { name: 'Activar sede PLANTA_NORTE' });
+      expect(activar).toHaveAttribute('title', 'Activar sede');
+      fireEvent.click(activar);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
       expect(await screen.findByText('Proyectos activos (1)')).toBeInTheDocument();
@@ -550,7 +555,9 @@ describe('expediente: sedes y servicios conectados al API', () => {
       simularApi(estado);
       montar();
       await abrirExpediente();
-      fireEvent.click(await screen.findByRole('button', { name: 'Editar servicio DRT en PLANTA_NORTE' }));
+      const editar = await screen.findByRole('button', { name: 'Editar servicio DRT en PLANTA_NORTE' });
+      expect(editar).toHaveAttribute('title', 'Editar servicio');
+      fireEvent.click(editar);
 
       expect(screen.getByLabelText('Tipo de servicio')).toBeDisabled();
       expect(await screen.findByRole('checkbox', { name: 'Brodifacoum 0.005%' })).toBeChecked();
@@ -563,6 +570,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       expect(cuerpo).not.toHaveProperty('tipoServicio');
 
       const desactivar = await screen.findByRole('button', { name: 'Desactivar servicio DRT en PLANTA_NORTE' });
+      expect(desactivar).toHaveAttribute('title', 'Desactivar servicio');
       fireEvent.click(desactivar);
       const dialogo = screen.getByRole('dialog', { name: 'Desactivar servicio' });
       expect(dialogo).toHaveAccessibleDescription(/DRT en «PLANTA_NORTE»/);
@@ -574,6 +582,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       fireEvent.click(desactivar);
       fireEvent.click(within(screen.getByRole('dialog', { name: 'Desactivar servicio' })).getByRole('button', { name: 'Desactivar' }));
       const activar = await screen.findByRole('button', { name: 'Activar servicio DRT en PLANTA_NORTE' });
+      expect(activar).toHaveAttribute('title', 'Activar servicio');
       expect(estado.servicios[0].estado).toBe('INACTIVO');
       fireEvent.click(activar);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

@@ -68,16 +68,25 @@ describe('DocumentoDetailPage', () => {
       </QueryClientProvider>,
     );
     const barra = await screen.findByRole('region', { name: 'Acciones del documento' });
+    const cabecera = barra.closest('.ticket-header-wrap');
+    expect(cabecera).toContainElement(screen.getByRole('group', { name: 'Vistas del informe' }));
     expect(within(barra).getByRole('button', { name: 'Acción extra' })).toBeInTheDocument();
     expect(within(barra).getByText('En revisión')).toBeInTheDocument();
+    expect(within(barra).getByRole('button', { name: 'Aprobar documento' })).toBeEnabled();
+    fireEvent.click(within(barra).getByRole('button', { name: 'Observar documento' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Observar y devolver al técnico' });
+    expect(cabecera).not.toContainElement(dialogo);
+    expect(dialogo.closest('.documento-page__body')).toContainElement(screen.getByRole('heading', { name: 'Datos del documento' }));
   });
 
   it('anula un reporte observado y crea otro para la sede y la visita del reporte anulado', async () => {
     const origenReporte = { proyectoId: 'proyecto', visitaId: 'visita', incluirAura: false };
     simularApiDocumentos(fetchMock, { detalle: detalleApi({ tipo: 'REPORTE', estado: 'OBSERVADO', origenReporte }) });
     montar();
-    fireEvent.click(await screen.findByRole('button', { name: 'Anular documento' }));
+    const barra = await screen.findByRole('region', { name: 'Acciones del documento' });
+    fireEvent.click(within(barra).getByRole('button', { name: 'Anular documento' }));
     const dialogo = screen.getByRole('dialog');
+    expect(barra.closest('.ticket-header-wrap')).not.toContainElement(dialogo);
     const confirmar = within(dialogo).getByRole('button', { name: 'Confirmar anulación' });
     fireEvent.click(confirmar);
     expect(within(dialogo).getByText('Indique el motivo.')).toBeInTheDocument();
@@ -314,7 +323,7 @@ describe('DocumentoDetailPage', () => {
       montar();
       const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
       expect(within(pdf).getByText('Sin generar')).toBeInTheDocument();
-      fireEvent.click(within(pdf).getByRole('button', { name: 'Generar PDF' }));
+      fireEvent.click(within(screen.getByRole('region', { name: 'Acciones del documento' })).getByRole('button', { name: 'Generar PDF' }));
       expect(await within(pdf).findByText('Pendiente')).toBeInTheDocument();
       expect(llamadasApi(fetchMock, 'POST', '/pdf')).toHaveLength(1);
     });
@@ -328,7 +337,7 @@ describe('DocumentoDetailPage', () => {
       const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
       expect(within(pdf).getByText(etiqueta)).toBeInTheDocument();
       expect(within(pdf).getByText(/se está preparando/)).toBeInTheDocument();
-      expect(within(pdf).queryByRole('button')).toBeNull();
+      expect(within(screen.getByRole('region', { name: 'Acciones del documento' })).queryByRole('button', { name: 'Generar PDF' })).toBeNull();
     });
 
     it('GENERADO permite descargar el PDF', async () => {
@@ -336,7 +345,11 @@ describe('DocumentoDetailPage', () => {
       montar();
       const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
       expect(within(pdf).getByText('Generado')).toBeInTheDocument();
-      fireEvent.click(within(pdf).getByRole('button', { name: 'Descargar PDF' }));
+      const barra = screen.getByRole('region', { name: 'Acciones del documento' });
+      const descargar = within(barra).getByRole('button', { name: 'Descargar PDF' });
+      expect(barra.closest('.ticket-header-wrap')).toContainElement(descargar);
+      expect(within(pdf).queryByRole('button', { name: 'Descargar PDF' })).toBeNull();
+      fireEvent.click(descargar);
       await waitFor(() => expect(guardar).toHaveBeenCalledTimes(1));
       // Por forma y no con instanceof: jsdom y Node tienen su propio Blob según la versión.
       expect(Object.prototype.toString.call(guardar.mock.calls[0][0])).toBe('[object Blob]');
@@ -360,7 +373,7 @@ describe('DocumentoDetailPage', () => {
       const pdf = (await screen.findByRole('heading', { name: 'PDF del documento' })).closest('section') as HTMLElement;
       expect(within(pdf).getByText('Con error')).toBeInTheDocument();
       expect(within(pdf).getByText('No se pudo guardar en el almacén')).toBeInTheDocument();
-      fireEvent.click(within(pdf).getByRole('button', { name: 'Generar PDF' }));
+      fireEvent.click(within(screen.getByRole('region', { name: 'Acciones del documento' })).getByRole('button', { name: 'Generar PDF' }));
       await waitFor(() => expect(llamadasApi(fetchMock, 'POST', '/pdf')).toHaveLength(1));
     });
 

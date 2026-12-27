@@ -54,13 +54,15 @@ describe('DocumentoDetailPage: certificado de saneamiento', () => {
     const region = screen.getByRole('region', { name: entrada });
     fireEvent.click(within(region).getByRole('button', { name: 'Emitir certificado' }));
     const dialogo = screen.getByRole('dialog', { name: 'Emitir el certificado de saneamiento' });
-    expect(region).toContainElement(dialogo);
+    expect(barra.closest('.ticket-header-wrap')).not.toContainElement(dialogo);
+    expect(dialogo.closest('.documento-page__body')).toContainElement(dialogo);
+    if (entrada === 'Certificado de saneamiento') expect(seccion).toContainElement(dialogo);
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar emisión' }));
     expect(await screen.findByText('Certificado CERTIFICADO-007-2026 emitido, vigente hasta el 18/02/2027.')).toBeInTheDocument();
     expect(llamadasApi(fetchMock, 'POST', '/certificado')).toHaveLength(1);
   });
 
-  it('si falta la vigencia del servicio, la barra y la sección explican el requisito', async () => {
+  it('si falta la vigencia del servicio, el cuerpo y la sección explican el requisito', async () => {
     const motivo = 'El servicio requiere certificado pero no tiene configurada la vigencia en días';
     simularApiDocumentos(fetchMock, {
       detalle: detalleApi({ estado: 'APROBADO', certificado: { requerido: true, emitible: false, motivoNoEmitible: motivo, emitido: null } }),
@@ -68,7 +70,9 @@ describe('DocumentoDetailPage: certificado de saneamiento', () => {
     montar();
     const barra = await screen.findByRole('region', { name: 'Acciones del documento' });
     const seccion = screen.getByRole('region', { name: 'Certificado de saneamiento' });
-    expect(within(barra).getByText(/no tiene configurada la vigencia en días/)).toBeInTheDocument();
+    const aviso = screen.getByText(/Para emitir el certificado, revise los requisitos/);
+    expect(aviso).toHaveTextContent(motivo);
+    expect(barra.closest('.ticket-header-wrap')).not.toContainElement(aviso);
     expect(within(seccion).getByText(motivo)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Emitir certificado' })).not.toBeInTheDocument();
   });
@@ -118,7 +122,10 @@ describe('DocumentoDetailPage: certificado de saneamiento', () => {
     }) });
     montar();
     const crear = await screen.findByRole('button', { name: 'Crear uno nuevo' });
+    const cabecera = crear.closest('.ticket-header-wrap');
+    expect(cabecera).toContainElement(crear);
     fireEvent.click(crear);
+    expect(cabecera).not.toContainElement(screen.getByRole('dialog', { name: 'Emitir el certificado de saneamiento' }));
     // Spec §4, §7.3: el reemplazo también pide las fechas; se sugieren hoy y hoy + la vigencia del servicio.
     const emision = screen.getByLabelText('Fecha de emisión') as HTMLInputElement;
     expect(emision.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);

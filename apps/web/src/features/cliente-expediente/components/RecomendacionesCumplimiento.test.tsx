@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useToasts } from '../../../shared/lib/toast';
 import type { RecomendacionCliente } from '../api/recomendaciones-api';
+import { useRecomendacionesCliente } from '../api/use-recomendaciones';
 import { RecomendacionesCumplimiento } from './RecomendacionesCumplimiento';
 
 const fetchMock = vi.fn();
@@ -32,11 +33,16 @@ function respuesta(items: RecomendacionCliente[]) {
   return new Response(JSON.stringify({ items }), { status: 200 });
 }
 
+function RecomendacionesConConsulta() {
+  const { data } = useRecomendacionesCliente(CLIENTE_ID);
+  return <RecomendacionesCumplimiento clienteId={CLIENTE_ID} hoy="2026-12-08" items={data?.items ?? []} />;
+}
+
 function montar() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <RecomendacionesCumplimiento clienteId={CLIENTE_ID} hoy="2026-12-08" />
+      <RecomendacionesConConsulta />
     </QueryClientProvider>,
   );
   return queryClient;

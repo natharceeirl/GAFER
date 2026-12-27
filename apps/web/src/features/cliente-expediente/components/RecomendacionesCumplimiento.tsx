@@ -5,14 +5,12 @@ import { toast } from '../../../shared/lib/toast';
 import { Badge } from '../../../shared/ui/atoms/Badge';
 import { Button } from '../../../shared/ui/atoms/Button';
 import type { RecomendacionCliente } from '../api/recomendaciones-api';
-import { useActualizarCumplimientoRecomendacion, useRecomendacionesCliente } from '../api/use-recomendaciones';
+import { useActualizarCumplimientoRecomendacion } from '../api/use-recomendaciones';
 
-export function RecomendacionesCumplimiento({ clienteId, hoy }: { clienteId: string; hoy: string }) {
+export function RecomendacionesCumplimiento({ clienteId, hoy, items }: { clienteId: string; hoy: string; items: RecomendacionCliente[] }) {
   const tituloId = useId();
-  const { data } = useRecomendacionesCliente(clienteId);
   const { mutateAsync, isPending } = useActualizarCumplimientoRecomendacion();
-  const items = data?.items;
-  if (!items?.length) return null;
+  if (!items.length) return null;
 
   const cumplidas = items.filter((item) => item.cumplida).length;
 

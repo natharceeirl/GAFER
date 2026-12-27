@@ -1,4 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Pencil, Power, PowerOff } from 'lucide-react';
+import type { DocumentoCarpeta, EstadoTrabajo } from '@gafer/contracts';
+import { mensajeDeError } from '../../../shared/api/errores';
 import { camposAdicionalesDe, contactosAdicionalesDe } from '../model/campos-adicionales';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { FoldPanel } from '../../../shared/ui/molecules/FoldPanel';
@@ -7,7 +10,6 @@ import { Button } from '../../../shared/ui/atoms/Button';
 import { Badge } from '../../../shared/ui/atoms/Badge';
 import type { ClienteFila } from '../model/cliente-fila';
 import type { ProyectoExpediente } from '../model/proyecto-mapper';
-import type { EstadoTrabajo } from '@gafer/contracts';
 import {
   ETIQUETA_ESTADO,
   colorEstadoTrabajo,
@@ -18,7 +20,7 @@ import {
 import { accionesDeEstadoTrabajo, estadoDeSede, type AccionEstadoTrabajo } from '../model/estado-trabajo';
 import { DialogoEstadoTrabajo } from '../components/DialogoEstadoTrabajo';
 import { EstadoCargando, EstadoError } from '../components/EstadoConsulta';
-import type { DocumentoCarpeta } from '@gafer/contracts';
+import { useRecomendacionesCliente } from '../api/use-recomendaciones';
 import { alertaVencimiento, carpetaPorRuta, correlativos, type EstacionRoja } from '../model/expediente';
 import { HistorialServicios } from '../components/HistorialServicios';
 import { RecomendacionesCumplimiento } from '../components/RecomendacionesCumplimiento';
@@ -101,6 +103,14 @@ const TEXTO_CONFIRMAR: Record<AccionEstadoTrabajo['id'], string> = {
   reabrir: 'Confirmar reapertura',
 };
 
+const PESTANAS = [
+  { id: 'resumen', etiqueta: 'Resumen y sedes' },
+  { id: 'historial', etiqueta: 'Historial y documentos' },
+  { id: 'recomendaciones', etiqueta: 'Recomendaciones' },
+] as const;
+
+type Pestana = (typeof PESTANAS)[number]['id'];
+
 const fechaLarga = (f: string) => new Date(`${f}T00:00:00`).toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' });
 const fechaCorta = (f: string) => new Date(`${f}T00:00:00`).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
 
@@ -159,6 +169,11 @@ export function ClienteExpedientePage({
   const alerta = cliente.estado === 'ACTIVO' ? alertaVencimiento(cliente.proximoVencimiento, hoy, cliente.anticipacionAlertaDias) : null;
   const { contacto } = cliente;
   const { telefonosAdicionales = [], correosAdicionales = [] } = contactosAdicionalesDe(cliente.camposExtra);
+  const pestanasId = useId();
+  const [pestana, setPestana] = useState<Pestana>('resumen');
+  const recomendaciones = useRecomendacionesCliente(cliente.id);
+  const itemsRecomendaciones = recomendaciones.data?.items ?? [];
+  const pendientes = itemsRecomendaciones.filter((item) => !item.cumplida).length;
   const [verApp, setVerApp] = useState(false);
   const [confirmando, setConfirmando] = useState<Confirmacion | null>(null);
   const [bajaPendiente, setBajaPendiente] = useState<{
@@ -168,6 +183,33 @@ export function ClienteExpedientePage({
   } | null>(null);
   /** Con el diálogo abierto, sus errores se muestran dentro de él. */
   const errorTrabajoGeneral = confirmando ? null : (errorEstadoTrabajo?.general ?? null);
+
+  function cambiarPestana(destino: Pestana, origen: HTMLElement) {
+    if (destino === pestana) return;
+    setPestana(destino);
+    const stage = origen.closest('.app-shell__stage');
+    if (!stage) return;
+    stage.scrollTop = 0;
+    if (getComputedStyle(stage).overflowY === 'visible') {
+      origen.closest('.expediente-page')?.scrollIntoView?.({ block: 'start' });
+    }
+  }
+
+  function navegarPestanas(evento: KeyboardEvent<HTMLDivElement>) {
+    const indice = PESTANAS.findIndex(({ id }) => id === pestana);
+    const total = PESTANAS.length;
+    let destino: number;
+    switch (evento.key) {
+      case 'Home': destino = 0; break;
+      case 'End': destino = total - 1; break;
+      case 'ArrowLeft': destino = (indice + total - 1) % total; break;
+      case 'ArrowRight': destino = (indice + 1) % total; break;
+      default: return;
+    }
+    evento.preventDefault();
+    evento.currentTarget.querySelectorAll('button')[destino]?.focus({ preventScroll: true });
+    cambiarPestana(PESTANAS[destino].id, evento.currentTarget);
+  }
 
   async function aplicarAccion(servicioId: string, accion: AccionEstadoTrabajo, titulo: string) {
     if (accion.pideMotivo) {
@@ -190,13 +232,59 @@ export function ClienteExpedientePage({
         title={cliente.razonSocial}
         meta={`${cliente.giro} · expediente digital`}
         action={
-          <button type="button" className="expediente-page__volver" onClick={onVolver}>
-            ← Volver a la cartera
-          </button>
+          <div className="expediente-page__acciones-cabecera">
+            <button type="button" className="expediente-page__volver" onClick={onVolver}>
+              ← Volver a la cartera
+            </button>
+            <Button
+              type="button"
+              variant="secondary"
+              title="Previsualizar cómo ve esta cartera el técnico en la app"
+              onClick={() => setVerApp(true)}
+            >
+              Vista del técnico (app)
+            </Button>
+          </div>
+        }
+        subnav={
+          <div className="expediente-pestanas" role="tablist" aria-label="Expediente del cliente" onKeyDown={navegarPestanas}>
+            {PESTANAS.map(({ id, etiqueta }) => {
+              const mostrarPendientes = id === 'recomendaciones' && pendientes > 0;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  className="expediente-pestana"
+                  id={`${pestanasId}-tab-${id}`}
+                  aria-controls={`${pestanasId}-panel-${id}`}
+                  aria-selected={pestana === id}
+                  aria-describedby={mostrarPendientes ? `${pestanasId}-pendientes` : undefined}
+                  tabIndex={pestana === id ? 0 : -1}
+                  onClick={(evento) => cambiarPestana(id, evento.currentTarget)}
+                >
+                  {etiqueta}
+                  {mostrarPendientes && (
+                    <>
+                      <span className="expediente-pestana__cantidad" aria-hidden="true">{pendientes}</span>
+                      <span id={`${pestanasId}-pendientes`} hidden>{pendientes} {pendientes === 1 ? 'pendiente' : 'pendientes'}</span>
+                    </>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         }
       />
 
-      <div className="expediente-page__body">
+      <div
+        className="expediente-page__body"
+        role="tabpanel"
+        id={`${pestanasId}-panel-resumen`}
+        aria-labelledby={`${pestanasId}-tab-resumen`}
+        hidden={pestana !== 'resumen'}
+        tabIndex={0}
+      >
         {aviso ? (
           <p className="expediente-aviso" role="status">
             {aviso}
@@ -296,16 +384,13 @@ export function ClienteExpedientePage({
           </div>
         </section>
 
-        <div className="expediente-acciones">
-          <Button variant="secondary" onClick={() => setVerApp(true)}>
-            Vista del técnico (app)
-          </Button>
-          {puedeDarDeAlta ? (
+        {puedeDarDeAlta ? (
+          <div className="expediente-acciones">
             <Button variant="secondary" onClick={onNuevoProyecto}>
               Nueva sede
             </Button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
 
         {errorEstado || errorTrabajoGeneral ? (
           <p className="expediente-alerta expediente-alerta--vencido" role="alert">
@@ -341,13 +426,20 @@ export function ClienteExpedientePage({
                         <EstadoSede sedeId={p.id} servicios={p.servicios} />
                         {puedeDarDeAlta ? (
                           <span className="expediente-proyecto__acciones">
-                            <button type="button" className="expediente-proyecto__agregar" aria-label={`Editar sede ${p.nombre}`} onClick={() => onEditarProyecto(p.id)}>
-                              Editar
+                            <button
+                              type="button"
+                              className="expediente-proyecto__agregar expediente-proyecto__icono"
+                              aria-label={`Editar sede ${p.nombre}`}
+                              title="Editar sede"
+                              onClick={() => onEditarProyecto(p.id)}
+                            >
+                              <Pencil size={16} aria-hidden="true" />
                             </button>
                             <button
                               type="button"
-                              className="expediente-proyecto__agregar"
+                              className="expediente-proyecto__agregar expediente-proyecto__icono"
                               aria-label={`Desactivar sede ${p.nombre}`}
+                              title="Desactivar sede"
                               disabled={cambiandoEstado}
                               onClick={() => setBajaPendiente({
                                 titulo: 'Desactivar sede',
@@ -355,7 +447,7 @@ export function ClienteExpedientePage({
                                 desactivar: () => onCambiarEstadoProyecto(p.id, false),
                               })}
                             >
-                              Desactivar
+                              <PowerOff size={16} aria-hidden="true" />
                             </button>
                             <button type="button" className="expediente-proyecto__agregar" aria-label={`+ Servicio en ${p.nombre}`} onClick={() => onNuevoServicio(p.id)}>
                               + Servicio
@@ -401,16 +493,18 @@ export function ClienteExpedientePage({
                                     : null}
                                   <button
                                     type="button"
-                                    className="expediente-proyecto__agregar"
+                                    className="expediente-proyecto__agregar expediente-proyecto__icono"
                                     aria-label={`Editar servicio ${s.tipoServicio} en ${p.nombre}`}
+                                    title="Editar servicio"
                                     onClick={() => onEditarServicio(p.id, s.id)}
                                   >
-                                    Editar
+                                    <Pencil size={16} aria-hidden="true" />
                                   </button>
                                   <button
                                     type="button"
-                                    className="expediente-proyecto__agregar"
+                                    className="expediente-proyecto__agregar expediente-proyecto__icono"
                                     aria-label={`${s.estado === 'ACTIVO' ? 'Desactivar' : 'Activar'} servicio ${s.tipoServicio} en ${p.nombre}`}
+                                    title={s.estado === 'ACTIVO' ? 'Desactivar servicio' : 'Activar servicio'}
                                     disabled={cambiandoEstado}
                                     onClick={() => {
                                       if (s.estado === 'INACTIVO') {
@@ -424,7 +518,7 @@ export function ClienteExpedientePage({
                                       });
                                     }}
                                   >
-                                    {s.estado === 'ACTIVO' ? 'Desactivar' : 'Activar'}
+                                    {s.estado === 'ACTIVO' ? <PowerOff size={16} aria-hidden="true" /> : <Power size={16} aria-hidden="true" />}
                                   </button>
                                 </span>
                               ) : null}
@@ -462,12 +556,13 @@ export function ClienteExpedientePage({
                           <span className="expediente-proyecto__acciones">
                             <button
                               type="button"
-                              className="expediente-proyecto__agregar"
+                              className="expediente-proyecto__agregar expediente-proyecto__icono"
                               aria-label={`Activar sede ${p.nombre}`}
+                              title="Activar sede"
                               disabled={cambiandoEstado}
                               onClick={() => onCambiarEstadoProyecto(p.id, true)}
                             >
-                              Activar
+                              <Power size={16} aria-hidden="true" />
                             </button>
                           </span>
                         ) : null}
@@ -508,10 +603,17 @@ export function ClienteExpedientePage({
             </div>
           </FoldPanel>
         ) : null}
+      </div>
 
+      <div
+        className="expediente-page__body"
+        role="tabpanel"
+        id={`${pestanasId}-panel-historial`}
+        aria-labelledby={`${pestanasId}-tab-historial`}
+        hidden={pestana !== 'historial'}
+        tabIndex={0}
+      >
         <HistorialServicios clienteId={cliente.id} proyectos={proyectos.map((p) => ({ id: p.id, nombre: p.nombre }))} />
-
-        <RecomendacionesCumplimiento clienteId={cliente.id} hoy={hoy} />
 
         <FoldPanel label={`Carpeta de PDF (${carpeta.datos.length})`}>
           <SegunConsulta consulta={carpeta} mensaje="Cargando la carpeta de PDF…">
@@ -552,6 +654,25 @@ export function ClienteExpedientePage({
             }
           </SegunConsulta>
         </FoldPanel>
+      </div>
+
+      <div
+        className="expediente-page__body"
+        role="tabpanel"
+        id={`${pestanasId}-panel-recomendaciones`}
+        aria-labelledby={`${pestanasId}-tab-recomendaciones`}
+        hidden={pestana !== 'recomendaciones'}
+        tabIndex={0}
+      >
+        {itemsRecomendaciones.length > 0 ? (
+          <RecomendacionesCumplimiento clienteId={cliente.id} hoy={hoy} items={itemsRecomendaciones} />
+        ) : recomendaciones.isPending ? (
+          <EstadoCargando mensaje="Cargando las recomendaciones…" />
+        ) : recomendaciones.isError ? (
+          <EstadoError mensaje={mensajeDeError(recomendaciones.error)} onReintentar={() => void recomendaciones.refetch()} />
+        ) : (
+          <p className="expediente-vacio">Todavía no hay recomendaciones para este cliente.</p>
+        )}
       </div>
 
       {puedeDarDeAlta && bajaPendiente ? (
