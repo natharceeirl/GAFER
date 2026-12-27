@@ -1,4 +1,6 @@
 import type { Insumo } from '@gafer/contracts';
+import { mensajeDeError } from '../../../shared/api/errores';
+import { toast } from '../../../shared/lib/toast';
 import { useActualizarInsumo, useCrearInsumo, useInsumos } from '../api/use-insumos';
 import { camposDeErrorInsumo, datosDeInsumo, type DatosInsumo } from '../model/insumo-mapper';
 import { NuevoInsumoPage } from './NuevoInsumoPage';
@@ -22,10 +24,13 @@ export function InsumoFormulario({ insumo, onTerminar, onCancelar }: Props) {
     try {
       if (insumo) await actualizar.mutateAsync({ id: insumo.id, datos });
       else await crear.mutateAsync(datos);
-    } catch {
-      return; // el error queda en la mutación y se muestra en el formulario
+    } catch (error) {
+      toast.error(mensajeDeError(error));
+      return;
     }
-    onTerminar(insumo ? 'Insumo actualizado.' : 'Insumo registrado.');
+    const aviso = insumo ? 'Insumo actualizado.' : 'Insumo registrado.';
+    toast.exito(aviso);
+    onTerminar(aviso);
   }
 
   return (

@@ -130,6 +130,23 @@ describe('AuditoriaPage (GAF-75)', () => {
     });
   });
 
+  it('ordena por fecha descendente y permite buscar solo en la página cargada', async () => {
+    simularApi({ consulta: () => json(200, pagina([editarCliente, evento()], 45)) });
+    montar();
+
+    const tabla = within(await screen.findByRole('table', { name: 'Eventos de auditoría' }));
+    expect(tabla.getByRole('columnheader', { name: 'Fecha (Lima)' })).toHaveAttribute('aria-sort', 'descending');
+    expect(tabla.getAllByRole('row')[1]).toHaveTextContent('SUP.UNO');
+    fireEvent.click(tabla.getByRole('button', { name: 'Fecha (Lima)' }));
+    expect(tabla.getAllByRole('row')[1]).toHaveTextContent('ADMIN.UNO');
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la tabla' }), { target: { value: 'c-1' } });
+    expect(tabla.getByRole('cell', { name: 'cliente · c-1' })).toBeInTheDocument();
+    expect(tabla.queryByRole('cell', { name: 'SUP.UNO' })).not.toBeInTheDocument();
+    expect(screen.getByText('Eventos 1–20 de 45')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('pagina de 20 en 20', async () => {
     simularApi({ consulta: (u) => json(200, pagina([evento()], 45, Number(u.searchParams.get('offset')))) });
     montar();

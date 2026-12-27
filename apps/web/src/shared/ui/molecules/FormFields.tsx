@@ -40,9 +40,8 @@ export function Campo({ id, label, error, ayuda, ancho, obligatorio, children }:
     .join(' ');
   return (
     <div className={clases}>
-      <label htmlFor={id}>
+      <label htmlFor={id} data-obligatorio={obligatorio ? 'true' : undefined}>
         {label}
-        {obligatorio ? <span className="ff-campo__req" aria-hidden="true">*</span> : null}
       </label>
       {children}
       {error ? (

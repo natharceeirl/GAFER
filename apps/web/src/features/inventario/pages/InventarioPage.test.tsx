@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { MovimientoInventario } from '@gafer/contracts';
 import { InventarioPage } from './InventarioPage';
 import { useSesion } from '../../../shared/api/sesion';
+import { useToasts } from '../../../shared/lib/toast';
 import type { Rol } from '../../auth/model/roles';
 import { cuerpoDe, INSUMO_ID, json, llamadasApi, simularApiInventario, stockApi } from '../pruebas/api-inventario-simulada';
 
@@ -17,7 +19,14 @@ function montar(rol: Rol = 'ADMINISTRADOR', onRegistrarInsumo?: () => void) {
 }
 
 async function filaDe(producto: string): Promise<HTMLElement> {
-  return (await screen.findByRole('cell', { name: producto })).closest('tr') as HTMLElement;
+  const tabla = await screen.findByRole('table', { name: 'Stock de insumos' });
+  return within(tabla).getByRole('cell', { name: producto }).closest('tr') as HTMLElement;
+}
+
+function elegirProducto(nombre: string) {
+  const producto = screen.getByRole('combobox', { name: 'Producto' });
+  fireEvent.change(producto, { target: { value: nombre } });
+  fireEvent.keyDown(producto, { key: 'Enter' });
 }
 
 describe('InventarioPage (GAF-80, GAF-79)', () => {
@@ -26,6 +35,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     vi.stubGlobal('fetch', fetchMock);
     sessionStorage.clear();
     useSesion.setState({ token: 'jwt', usuario: null });
+    useToasts.setState({ toasts: [] });
   });
   afterEach(() => {
     cleanup();
@@ -41,6 +51,34 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     expect(within(fila).getByText('Reponer')).toBeInTheDocument();
     expect(within(await filaDe('Producto Demo B')).getByText('Sin umbral')).toBeInTheDocument();
     expect(await screen.findByText(/1 insumo está en o por debajo del umbral mínimo: Producto Demo A/)).toBeInTheDocument();
+  });
+
+  it('busca y ordena el stock y los movimientos recientes de forma independiente', async () => {
+    const anterior: MovimientoInventario = {
+      id: 'anterior', insumoId: INSUMO_ID, tipo: 'ENTRADA', cantidad: 4, unidad: 'L', lote: 'L-1',
+      proveedor: 'Distribuidora Norte', fecha: '2026-12-01', createdAt: '2026-12-01T12:00:00.000Z',
+      cantidadRegistrada: null, unidadRegistrada: null, inspeccionId: null, actorUsuario: null,
+    };
+    simularApiInventario(fetchMock, {
+      movimientos: [anterior, { ...anterior, id: 'reciente', tipo: 'CONSUMO', cantidad: -2, lote: 'L-2', createdAt: '2026-12-02T12:00:00.000Z' }],
+    });
+    montar('SUPERVISOR');
+
+    const stock = within(await screen.findByRole('table', { name: 'Stock de insumos' }));
+    const movimientos = within(await screen.findByRole('table', { name: 'Movimientos recientes' }));
+    fireEvent.click(stock.getByRole('button', { name: 'Cantidad disponible' }));
+    fireEvent.click(stock.getByRole('button', { name: 'Cantidad disponible' }));
+    expect(stock.getAllByRole('row')[1]).toHaveTextContent('Producto Demo B');
+    expect(movimientos.getAllByRole('row')[1]).toHaveTextContent('L-2');
+    expect(movimientos.getByRole('columnheader', { name: 'Registro (Lima)' })).toHaveAttribute('aria-sort', 'descending');
+    fireEvent.click(movimientos.getByRole('button', { name: 'Registro (Lima)' }));
+    expect(movimientos.getAllByRole('row')[1]).toHaveTextContent('L-1');
+
+    fireEvent.change(screen.getByPlaceholderText('Buscar en el stock…'), { target: { value: 'demo b' } });
+    fireEvent.change(screen.getByPlaceholderText('Buscar movimientos…'), { target: { value: 'l-2' } });
+    expect(stock.queryByRole('cell', { name: 'Producto Demo A' })).not.toBeInTheDocument();
+    expect(movimientos.queryByRole('cell', { name: 'L-1' })).not.toBeInTheDocument();
+    expect(movimientos.getByRole('cell', { name: 'Producto Demo A' })).toBeInTheDocument();
   });
 
   it('un saldo negativo se muestra como stock insuficiente, con lo que falta registrar, aunque no tenga umbral', async () => {
@@ -63,7 +101,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     montar();
     await filaDe('Gel Demo');
 
-    fireEvent.change(screen.getByLabelText('Producto'), { target: { value: INSUMO_ID } });
+    elegirProducto('Gel Demo');
     fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'L-9' } });
     fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '500' } });
     fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'Proveedor Demo' } });
@@ -87,7 +125,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     montar();
     await filaDe('Producto Demo A');
 
-    fireEvent.change(screen.getByLabelText('Producto'), { target: { value: INSUMO_ID } });
+    elegirProducto('demo a');
     fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'l-2600' } });
     fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '6' } });
     fireEvent.change(screen.getByLabelText('Fecha de ingreso'), { target: { value: '2026-12-03' } });
@@ -95,6 +133,9 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Registrar entrada' }));
 
     expect(await screen.findByText('Entrada registrada: 6 L de Producto Demo A, lote L-2600.')).toBeInTheDocument();
+    expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje: expect.stringContaining('L-2600') }));
+    const movimientos = within(screen.getByRole('table', { name: 'Movimientos recientes' }));
+    expect(await movimientos.findByRole('cell', { name: 'L-2600' })).toBeInTheDocument();
     const [post] = llamadasApi(fetchMock, 'POST', '/inventario/entradas');
     expect(cuerpoDe(post)).toEqual({ insumoId: INSUMO_ID, lote: 'L-2600', cantidad: 6, fecha: '2026-12-03', proveedor: 'Distribuidora Demo' });
     await waitFor(async () => expect(within(await filaDe('Producto Demo A')).getByText('10 L')).toBeInTheDocument());
@@ -117,13 +158,14 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     montar();
     await filaDe('Producto Demo A');
 
-    fireEvent.change(screen.getByLabelText('Producto'), { target: { value: INSUMO_ID } });
+    elegirProducto('Demo A');
     fireEvent.change(screen.getByLabelText('Lote'), { target: { value: 'L-1' } });
     fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '1' } });
     fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'Distribuidora Demo' } });
     fireEvent.click(screen.getByRole('button', { name: 'Registrar entrada' }));
 
-    expect(await screen.findByText('No tiene permiso para realizar esta acción.')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('No tiene permiso para realizar esta acción.');
+    expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje: 'No tiene permiso para realizar esta acción.' }));
   });
 
   it('el Administrador fija el umbral mínimo de un insumo', async () => {
@@ -137,6 +179,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
     await waitFor(() => expect(llamadasApi(fetchMock, 'PUT', `/inventario/insumos/${'55555555-5555-4555-8555-555555555555'}/umbral`)).toHaveLength(1));
     expect(cuerpoDe(llamadasApi(fetchMock, 'PUT', '/umbral')[0])).toEqual({ umbralMinimo: 25 });
     expect(await screen.findByText(/2 insumos están en o por debajo del umbral mínimo/)).toBeInTheDocument();
+    await waitFor(() => expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje: 'Umbral de Producto Demo B guardado.' })));
   });
 
   it('lista los consumos que no se pudieron descontar por la unidad', async () => {
@@ -214,7 +257,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
       montar();
       await filaDe('Producto Demo A');
 
-      fireEvent.change(screen.getByLabelText('Producto'), { target: { value: INSUMO_ID } });
+      elegirProducto('Demo A');
       fireEvent.blur(screen.getByLabelText('Producto'));
 
       expect(screen.queryByText('Campo obligatorio.')).not.toBeInTheDocument();
@@ -226,7 +269,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
       montar();
       await filaDe('Producto Demo A');
 
-      fireEvent.change(screen.getByLabelText('Producto'), { target: { value: INSUMO_ID } });
+      elegirProducto('Demo A');
       fireEvent.blur(screen.getByLabelText('Cantidad'));
 
       expect(screen.getByText('Ingrese una cantidad mayor a 0.')).toBeInTheDocument();
@@ -238,7 +281,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
       montar();
       await filaDe('Producto Demo A');
 
-      fireEvent.change(screen.getByLabelText('Producto'), { target: { value: INSUMO_ID } });
+      elegirProducto('Demo A');
       fireEvent.click(screen.getByRole('button', { name: 'Registrar entrada' }));
 
       expect(screen.getAllByText('Campo obligatorio.')).toHaveLength(2);

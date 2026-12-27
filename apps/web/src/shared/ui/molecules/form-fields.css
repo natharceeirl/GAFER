@@ -50,7 +50,8 @@
   letter-spacing: 0.03em;
   color: var(--gf-ink-faint);
 }
-.ff-campo__req {
+.ff-campo > label[data-obligatorio='true']::after {
+  content: '*';
   margin-inline-start: 4px;
   color: var(--gf-rojo);
 }

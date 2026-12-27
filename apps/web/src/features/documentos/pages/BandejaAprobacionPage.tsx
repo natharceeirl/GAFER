@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
+import { FileText } from 'lucide-react';
 import type { EstadoDocumento } from '@gafer/contracts';
 import { codigoDocumentoVisible } from '@gafer/contracts';
+import { DataTable, type ColumnaTabla } from '../../../shared/ui/molecules/DataTable';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
-import { EstadoBadge } from '../components/EstadoBadge';
+import { ETIQUETA_ESTADO, EstadoBadge } from '../components/EstadoBadge';
 import { EstadoPdf } from '../components/EstadoPdf';
 import { useDocumentosLista } from '../api/use-documentos';
 import { CargandoDocumentos, ErrorLecturaDocumentos } from '../components/EstadoConsultaDocumentos';
-import { ETIQUETA_TIPO, type TipoDocumentoApi } from '../model/documento-mapper';
+import { ETIQUETA_TIPO, type DocumentoFila, type TipoDocumentoApi } from '../model/documento-mapper';
 import {
   clientesDeDocumentos,
   contarPorEstado,
@@ -38,7 +40,7 @@ interface BandejaAprobacionPageProps {
 }
 
 /**
- * Lista de Documentos: chips por estado con su conteo, barra de filtros (tipo, cliente, fechas y texto) y una tabla
+ * Lista de Documentos: chips por estado con su conteo, filtros por tipo, cliente y fechas, y una tabla con búsqueda
  * cuyas filas abren el detalle. El API entrega la lista completa, así que se filtra en el navegador.
  */
 export function BandejaAprobacionPage({ onAbrirDocumento, filtroInicial = 'TODOS' }: BandejaAprobacionPageProps) {
@@ -51,8 +53,40 @@ export function BandejaAprobacionPage({ onAbrirDocumento, filtroInicial = 'TODOS
   // Los conteos siguen a la barra de filtros, pero no al estado: cada chip dice cuántos verías al elegirlo.
   const sinEstado = useMemo(() => filtrarDocumentos(todos, { ...filtros, estado: 'TODOS' }), [todos, filtros]);
   const conteo = useMemo(() => contarPorEstado(sinEstado), [sinEstado]);
-  const documentos = useMemo(() => filtrarDocumentos(sinEstado, filtros), [sinEstado, filtros]);
+  const documentos = filtros.estado === 'TODOS' ? sinEstado : sinEstado.filter((d) => d.estado === filtros.estado);
   const cargado = consulta.isSuccess;
+  const columnas: ColumnaTabla<DocumentoFila>[] = [
+    {
+      id: 'codigo', etiqueta: 'Código', valorOrden: (d) => d.codigo,
+      render: (d) => (
+        <div className="dt-acciones">
+          <button
+            type="button"
+            className="bandeja-tabla__abrir"
+            aria-label={`Abrir ${d.codigo ?? 'documento sin número'}`}
+            onClick={() => onAbrirDocumento?.(d.id)}
+          >
+            <FileText size={16} aria-hidden="true" />
+            {codigoDocumentoVisible(d.codigo)}
+          </button>
+        </div>
+      ),
+    },
+    { id: 'tipo', etiqueta: 'Tipo', valorOrden: (d) => ETIQUETA_TIPO[d.tipo], render: (d) => ETIQUETA_TIPO[d.tipo] },
+    {
+      id: 'cliente', etiqueta: 'Cliente · sede', valorOrden: (d) => `${d.cliente} · ${d.proyecto}`,
+      render: (d) => <strong>{d.cliente} <span className="bandeja-tabla__sede">· {d.proyecto}</span></strong>,
+    },
+    {
+      id: 'fecha', etiqueta: 'Fecha', valorOrden: (d) => d.fecha,
+      render: (d) => <time className="bandeja-tabla__fecha tabular" dateTime={d.fecha}>{fechaCorta(d.fecha, hoy)}</time>,
+    },
+    {
+      id: 'estado', etiqueta: 'Estado', valorOrden: (d) => ETIQUETA_ESTADO[d.estado],
+      render: (d) => <EstadoBadge estado={d.estado} />,
+    },
+    { id: 'pdf', etiqueta: 'PDF', render: (d) => <EstadoPdf estado={d.pdfEstado} /> },
+  ];
 
   function cambiar<K extends keyof FiltrosBandeja>(clave: K, valor: FiltrosBandeja[K]) {
     setFiltros((f) => ({ ...f, [clave]: valor }));
@@ -114,15 +148,6 @@ export function BandejaAprobacionPage({ onAbrirDocumento, filtroInicial = 'TODOS
             <span>Hasta</span>
             <input type="date" value={filtros.hasta} min={filtros.desde || undefined} onChange={(e) => cambiar('hasta', e.target.value)} />
           </label>
-          <label className="bandeja-filtro bandeja-filtro--texto">
-            <span>Buscar</span>
-            <input
-              type="search"
-              value={filtros.texto}
-              placeholder="Código, cliente o sede"
-              onChange={(e) => cambiar('texto', e.target.value)}
-            />
-          </label>
           {hayFiltrosActivos(filtros) ? (
             <button type="button" className="bandeja-limpiar" onClick={() => setFiltros((f) => ({ ...FILTROS_VACIOS, estado: f.estado }))}>
               Limpiar filtros
@@ -136,59 +161,24 @@ export function BandejaAprobacionPage({ onAbrirDocumento, filtroInicial = 'TODOS
           <ErrorLecturaDocumentos error={consulta.error} recurso="los documentos" onReintentar={() => void consulta.refetch()} />
         ) : todos.length === 0 ? (
           <p className="bandeja-vacio">Todavía no hay documentos registrados. Aparecen aquí cuando el técnico cierra una inspección en la app.</p>
-        ) : documentos.length === 0 ? (
-          <p className="bandeja-vacio">Ningún documento coincide con los filtros.</p>
         ) : (
-          <>
-            <p className="bandeja-resumen" aria-live="polite">
-              <span className="tabular">{documentos.length}</span> {documentos.length === 1 ? 'documento' : 'documentos'}
-            </p>
-            <div className="bandeja-tabla-marco">
-              <table className="bandeja-tabla">
-                <thead>
-                  <tr>
-                    <th scope="col">Código</th>
-                    <th scope="col">Tipo</th>
-                    <th scope="col">Cliente · sede</th>
-                    <th scope="col">Fecha</th>
-                    <th scope="col">Estado</th>
-                    <th scope="col">PDF</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {documentos.map((d) => (
-                    <tr key={d.id} className="bandeja-tabla__fila" onClick={() => onAbrirDocumento?.(d.id)}>
-                      <td className="bandeja-tabla__codigo">
-                        {/* La fila entera abre el detalle; el botón da el mismo acceso con el teclado (su clic sube a la fila). */}
-                        <button
-                          type="button"
-                          className="bandeja-tabla__abrir"
-                          aria-label={`Abrir ${d.codigo ?? 'documento sin número'}`}
-                        >
-                          {codigoDocumentoVisible(d.codigo)}
-                        </button>
-                      </td>
-                      <td className="bandeja-tabla__tipo">{ETIQUETA_TIPO[d.tipo]}</td>
-                      <td className="bandeja-tabla__cliente">
-                        <span className="bandeja-tabla__recorte" title={`${d.cliente} · ${d.proyecto}`}>
-                          {d.cliente} <span className="bandeja-tabla__sede">· {d.proyecto}</span>
-                        </span>
-                      </td>
-                      <td className="bandeja-tabla__fecha tabular">
-                        <time dateTime={d.fecha}>{fechaCorta(d.fecha, hoy)}</time>
-                      </td>
-                      <td className="bandeja-tabla__estado">
-                        <EstadoBadge estado={d.estado} />
-                      </td>
-                      <td className="bandeja-tabla__pdf">
-                        <EstadoPdf estado={d.pdfEstado} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
+          <div className="bandeja-tabla" onClick={(e) => {
+            if (!(e.target instanceof Element) || e.target.closest('button, a')) return;
+            e.target.closest('tbody tr')?.querySelector<HTMLButtonElement>('.bandeja-tabla__abrir')?.click();
+          }}>
+            <DataTable
+              ariaLabel="Documentos"
+              filas={documentos}
+              clave={(d) => d.id}
+              columnas={columnas}
+              busqueda={{
+                placeholder: 'Código, cliente o sede',
+                textoBusqueda: (d) => `${codigoDocumentoVisible(d.codigo)} ${d.cliente} ${d.proyecto}`,
+              }}
+              ordenInicial={{ columnaId: 'fecha', direccion: 'desc' }}
+              mensajeVacio="Ningún documento coincide con los filtros."
+            />
+          </div>
         )}
       </div>
     </div>

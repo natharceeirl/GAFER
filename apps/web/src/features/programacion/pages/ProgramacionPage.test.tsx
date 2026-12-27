@@ -4,13 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProgramacionPage } from './ProgramacionPage';
 import { useSesion } from '../../../shared/api/sesion';
 import { fechaLocal } from '../../../shared/lib/fecha';
+import { useToasts } from '../../../shared/lib/toast';
 import { servicioEjemplo } from '../../cliente-expediente/pruebas/api-expediente-simulada';
 import {
   CLIENTE_ID,
   cuerpoDe,
   json,
   llamadasApi,
-  OTRO_TECNICO_ID,
   SEDE_ID,
   SERVICIO_ID,
   simularApiProgramacion,
@@ -32,18 +32,21 @@ function montar(preseleccion?: { clienteId: string; proyectoId: string; servicio
 }
 
 async function filaDe(hora: string): Promise<HTMLElement> {
-  return (await screen.findByText(hora)).closest('li') as HTMLElement;
+  return (await screen.findByText(hora)).closest('tr') as HTMLElement;
+}
+
+async function elegirOpcion(campo: string, consulta: string, opcion: string | RegExp) {
+  const control = await screen.findByRole('combobox', { name: campo });
+  await waitFor(() => expect(control).toBeEnabled());
+  fireEvent.change(control, { target: { value: consulta } });
+  fireEvent.click(await screen.findByRole('option', { name: opcion }));
 }
 
 /** Elige cliente, sede y servicio en el formulario, esperando cada carga del API. */
 async function elegirServicio() {
-  const cliente = await screen.findByLabelText('Cliente');
-  await within(cliente).findByRole('option', { name: /KAPPA/ });
-  fireEvent.change(cliente, { target: { value: CLIENTE_ID } });
-  const sede = screen.getByLabelText('Sede');
-  await within(sede).findByRole('option', { name: 'PLANTA_NORTE' });
-  fireEvent.change(sede, { target: { value: SEDE_ID } });
-  const servicio = screen.getByLabelText('Servicio');
+  await elegirOpcion('Cliente', 'energia', /KAPPA/);
+  await elegirOpcion('Sede', 'norte', 'PLANTA_NORTE');
+  const servicio = screen.getByRole('combobox', { name: 'Servicio' });
   await within(servicio).findByRole('option', { name: /DRT/ });
   fireEvent.change(servicio, { target: { value: SERVICIO_ID } });
 }
@@ -54,6 +57,7 @@ describe('ProgramacionPage (GAF-72)', () => {
     vi.stubGlobal('fetch', fetchMock);
     sessionStorage.clear();
     useSesion.setState({ token: 'jwt', usuario: null });
+    useToasts.setState({ toasts: [] });
   });
   afterEach(() => {
     cleanup();
@@ -64,8 +68,8 @@ describe('ProgramacionPage (GAF-72)', () => {
     it('muestra las visitas reales del día con cliente, sede, servicio, titular y estado', async () => {
       simularApiProgramacion(fetchMock, {
         visitas: [
-          visitaApi({ fecha: HOY }),
           visitaApi({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', fecha: HOY, hora: '15:00', tecnicoTitularId: null, tecnicoTitularNombre: null }),
+          visitaApi({ fecha: HOY }),
         ],
       });
       montar();
@@ -78,6 +82,13 @@ describe('ProgramacionPage (GAF-72)', () => {
       expect(within(fila).getByText('Juan Perez Gomez')).toBeInTheDocument();
       expect(within(fila).getByText('Pendiente')).toBeInTheDocument();
       expect(within(await filaDe('15:00')).getByText('Sin titular · cualquier técnico')).toBeInTheDocument();
+      const tabla = within(screen.getByRole('table', { name: 'Agenda de visitas' }));
+      expect(tabla.getAllByRole('row')[1]).toBe(fila);
+      fireEvent.click(tabla.getByRole('button', { name: 'Hora' }));
+      expect(tabla.getAllByRole('row')[2]).toBe(fila);
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la tabla' }), { target: { value: 'perez' } });
+      expect(fila).toBeInTheDocument();
+      expect(tabla.queryByText('15:00')).not.toBeInTheDocument();
 
       const [consulta] = llamadasApi(fetchMock, 'GET', '/operaciones/visitas');
       const parametros = new URL(String(consulta[0])).searchParams;
@@ -146,22 +157,26 @@ describe('ProgramacionPage (GAF-72)', () => {
       montar();
       await elegirServicio();
 
-      const servicios = within(screen.getByLabelText('Servicio')).getAllByRole('option').map((o) => o.textContent);
+      const servicios = within(screen.getByRole('combobox', { name: 'Servicio' })).getAllByRole('option').map((o) => o.textContent);
       expect(servicios.filter((s) => /DSF|LRA/.test(s ?? ''))).toEqual([]);
-      const titulares = within(screen.getByLabelText('Técnico titular (opcional)')).getAllByRole('option').map((o) => o.textContent);
-      expect(titulares).toEqual(['Sin titular', 'Juan Perez Gomez', 'Ana Torres Ruiz']);
+      const tecnico = screen.getByRole('combobox', { name: 'Técnico titular (opcional)' });
+      await waitFor(() => expect(tecnico).toBeEnabled());
+      expect(tecnico).toHaveAttribute('placeholder', 'Sin titular');
+      fireEvent.click(tecnico);
+      const titulares = within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent);
+      expect(titulares).toEqual(['Juan Perez Gomez', 'Ana Torres Ruiz']);
     });
 
     it('desde el alta rápida llega con el cliente, la sede y el servicio recién creados ya elegidos', async () => {
       simularApiProgramacion(fetchMock);
       montar({ clienteId: CLIENTE_ID, proyectoId: SEDE_ID, servicioId: SERVICIO_ID });
 
-      await waitFor(() => expect(screen.getByLabelText('Cliente')).toHaveValue(CLIENTE_ID));
-      await waitFor(() => expect(screen.getByLabelText('Sede')).toHaveValue(SEDE_ID));
-      await waitFor(() => expect(screen.getByLabelText('Servicio')).toHaveValue(SERVICIO_ID));
+      await waitFor(() => expect(screen.getByRole('combobox', { name: 'Cliente' })).toHaveValue('KAPPA · Kappa Energía S.A.'));
+      await waitFor(() => expect(screen.getByRole('combobox', { name: 'Sede' })).toHaveValue('PLANTA_NORTE'));
+      await waitFor(() => expect(screen.getByRole('combobox', { name: 'Servicio' })).toHaveValue(SERVICIO_ID));
 
-      fireEvent.change(screen.getByLabelText('Fecha'), { target: { value: MANANA } });
-      fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '10:00' } });
+      fireEvent.change(screen.getByLabelText(/^Fecha/), { target: { value: MANANA } });
+      fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '10:00' } });
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
       await screen.findByText(`Visita programada: KAPPA · PLANTA_NORTE, ${MANANA} a las 10:00.`);
       expect(cuerpoDe(llamadasApi(fetchMock, 'POST', '/operaciones/visitas')[0])).toMatchObject({ servicioId: SERVICIO_ID });
@@ -171,13 +186,14 @@ describe('ProgramacionPage (GAF-72)', () => {
       simularApiProgramacion(fetchMock);
       montar();
       await elegirServicio();
-      fireEvent.change(screen.getByLabelText('Fecha'), { target: { value: MANANA } });
-      fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '09:15' } });
-      fireEvent.change(screen.getByLabelText('Técnico titular (opcional)'), { target: { value: TECNICO_ID } });
+      fireEvent.change(screen.getByLabelText(/^Fecha/), { target: { value: MANANA } });
+      fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '09:15' } });
+      await elegirOpcion('Técnico titular (opcional)', 'perez', 'Juan Perez Gomez');
       fireEvent.change(screen.getByLabelText('Observaciones previas (opcional)'), { target: { value: '  Traer EPP  ' } });
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
 
       expect(await screen.findByText(`Visita programada: KAPPA · PLANTA_NORTE, ${MANANA} a las 09:15.`)).toHaveAttribute('role', 'status');
+      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje: expect.stringContaining('Visita programada') }));
       const [alta] = llamadasApi(fetchMock, 'POST', '/operaciones/visitas');
       expect(cuerpoDe(alta)).toEqual({ servicioId: SERVICIO_ID, fecha: MANANA, hora: '09:15', tecnicoTitularId: TECNICO_ID, observaciones: 'Traer EPP' });
       expect(await screen.findByText('09:15')).toBeInTheDocument();
@@ -188,7 +204,7 @@ describe('ProgramacionPage (GAF-72)', () => {
       simularApiProgramacion(fetchMock);
       montar();
       await elegirServicio();
-      fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '07:00' } });
+      fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '07:00' } });
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
 
       await screen.findByText(/Visita programada/);
@@ -203,7 +219,7 @@ describe('ProgramacionPage (GAF-72)', () => {
     it('valida en la pantalla antes de enviar', async () => {
       simularApiProgramacion(fetchMock);
       montar();
-      await screen.findByLabelText('Cliente');
+      await screen.findByRole('combobox', { name: 'Cliente' });
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
 
       expect(await screen.findByText('Seleccione el cliente y la sede.')).toBeInTheDocument();
@@ -221,12 +237,13 @@ describe('ProgramacionPage (GAF-72)', () => {
       });
       montar();
       await elegirServicio();
-      fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '07:00' } });
-      fireEvent.change(screen.getByLabelText('Técnico titular (opcional)'), { target: { value: OTRO_TECNICO_ID } });
+      fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '07:00' } });
+      await elegirOpcion('Técnico titular (opcional)', 'torres', 'Ana Torres Ruiz');
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
 
       expect(await screen.findByText('El técnico titular está inactivo.')).toBeInTheDocument();
       expect(screen.getByLabelText('Técnico titular (opcional)')).toHaveAttribute('aria-invalid', 'true');
+      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje: 'El técnico titular está inactivo.' }));
     });
 
     it('muestra el mensaje 409 del servidor', async () => {
@@ -235,7 +252,7 @@ describe('ProgramacionPage (GAF-72)', () => {
       });
       montar();
       await elegirServicio();
-      fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '07:00' } });
+      fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '07:00' } });
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
 
       expect(await screen.findByText(/El servicio está CONCLUIDO/)).toBeInTheDocument();
@@ -247,13 +264,14 @@ describe('ProgramacionPage (GAF-72)', () => {
       simularApiProgramacion(fetchMock, { visitas: [visitaApi({ fecha: HOY })] });
       montar();
       fireEvent.click(within(await filaDe('08:30')).getByRole('button', { name: 'Editar' }));
-      fireEvent.change(screen.getByLabelText('Nueva fecha'), { target: { value: MANANA } });
-      fireEvent.change(screen.getByLabelText('Nueva hora'), { target: { value: '11:45' } });
+      fireEvent.change(screen.getByLabelText(/^Nueva fecha/), { target: { value: MANANA } });
+      fireEvent.change(screen.getByLabelText(/^Nueva hora/), { target: { value: '11:45' } });
       fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
 
       await waitFor(() => expect(llamadasApi(fetchMock, 'PATCH', `/operaciones/visitas/${VISITA_ID}`)).toHaveLength(1));
       expect(cuerpoDe(llamadasApi(fetchMock, 'PATCH', `/operaciones/visitas/${VISITA_ID}`)[0])).toEqual({ fecha: MANANA, hora: '11:45' });
       expect(await screen.findByText('No hay visitas programadas para esta fecha.')).toBeInTheDocument();
+      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje: 'Visita actualizada.' }));
     });
 
     it('quita el titular', async () => {
@@ -284,10 +302,11 @@ describe('ProgramacionPage (GAF-72)', () => {
       });
       montar();
       fireEvent.click(within(await filaDe('08:30')).getByRole('button', { name: 'Editar' }));
-      fireEvent.change(screen.getByLabelText('Nueva hora'), { target: { value: '10:00' } });
+      fireEvent.change(screen.getByLabelText(/^Nueva hora/), { target: { value: '10:00' } });
       fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
 
       expect(await screen.findByText(/ya tiene una inspección iniciada/)).toBeInTheDocument();
+      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje: expect.stringContaining('ya tiene una inspección iniciada') }));
     });
 
     it('cancela la visita tras confirmar y la saca de la agenda', async () => {
@@ -299,6 +318,7 @@ describe('ProgramacionPage (GAF-72)', () => {
 
       expect(await screen.findByText('No hay visitas programadas para esta fecha.')).toBeInTheDocument();
       expect(llamadasApi(fetchMock, 'DELETE', `/operaciones/visitas/${VISITA_ID}`)).toHaveLength(1);
+      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje: 'Visita cancelada.' }));
     });
 
     it('si el servidor rechaza la cancelación muestra su mensaje', async () => {
@@ -312,6 +332,7 @@ describe('ProgramacionPage (GAF-72)', () => {
 
       expect(await screen.findByText(/ya tiene una inspección iniciada/)).toBeInTheDocument();
       expect(screen.getByText('08:30')).toBeInTheDocument();
+      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje: expect.stringContaining('ya tiene una inspección iniciada') }));
     });
   });
 });

@@ -56,6 +56,26 @@ describe('EquiposSeccion', () => {
     expect(onNuevo).toHaveBeenCalledTimes(1);
   });
 
+  it('ordena los códigos de mayor a menor y permite buscar y ordenar por nombre', async () => {
+    simularApiMantenimiento(fetchMock, crearEstadoApi({
+      equipos: [
+        equipoApi(2, { nombre: 'Aspersora' }),
+        equipoApi(10, { nombre: 'Medidor', marcaModelo: 'Prueba X10' }),
+      ],
+    }));
+    montar();
+
+    const tabla = await screen.findByRole('table', { name: 'Equipos' });
+    const primeraFila = () => within(tabla).getAllByRole('row')[1];
+    expect(primeraFila()).toHaveTextContent('EQ-10');
+    fireEvent.click(within(tabla).getByRole('button', { name: 'Equipo' }));
+    expect(primeraFila()).toHaveTextContent('EQ-2');
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la tabla' }), { target: { value: 'prueba x10' } });
+    expect(primeraFila()).toHaveTextContent('EQ-10');
+    expect(within(tabla).queryByText('Aspersora')).toBeNull();
+  });
+
   it('un 403 muestra un aviso de permiso claro, sin controles de escritura', async () => {
     simularApiMantenimiento(fetchMock, crearEstadoApi({ prohibido: true }));
     montar();

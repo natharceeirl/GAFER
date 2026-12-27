@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import type { TecnicoProgramable } from '@gafer/contracts';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
+import { Combobox } from '../../../shared/ui/molecules/Combobox';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
+import { toast } from '../../../shared/lib/toast';
 import { EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
 import { useClientes } from '../../cliente-expediente/api/use-clientes';
 import { useSedes } from '../../cliente-expediente/api/use-sedes';
@@ -73,9 +75,15 @@ export function FormularioVisita({ hoy, tecnicos, cargandoTecnicos, onProgramada
     if (Object.keys(validarVisita(datos, hoy)).length > 0) return;
     programar.mutate(registroDeVisita(datos), {
       onSuccess: (visita) => {
-        onProgramada(visita.fecha, `Visita programada: ${visita.clienteCodigoCorto} · ${visita.sedeNombre}, ${visita.fecha} a las ${visita.hora}.`);
+        const mensaje = `Visita programada: ${visita.clienteCodigoCorto} · ${visita.sedeNombre}, ${visita.fecha} a las ${visita.hora}.`;
+        toast.exito(mensaje);
+        onProgramada(visita.fecha, mensaje);
         setDatos({ ...VACIO, fecha: datos.fecha });
         setIntentado(false);
+      },
+      onError: (error) => {
+        const { campos, general } = erroresDelServidor(error);
+        toast.error(general ?? Object.values(campos).join(' '));
       },
     });
   }
@@ -87,55 +95,46 @@ export function FormularioVisita({ hoy, tecnicos, cargandoTecnicos, onProgramada
   return (
     <form className="prog-form" onSubmit={enviar} noValidate>
       <Bloque titulo="Programar visita">
-        <Campo id="prog-cliente" label="Cliente" ancho="completo">
-          <select
+        <Campo id="prog-cliente" label="Cliente" ancho="completo" obligatorio>
+          <Combobox
             id="prog-cliente"
-            value={datos.clienteId}
+            valor={datos.clienteId}
+            opciones={clientesActivos.map((c) => ({ valor: c.id, etiqueta: `${c.codigoCorto} · ${c.razonSocial}` }))}
             disabled={clientes.isPending}
-            onChange={(e) => {
-              setDatos((prev) => ({ ...prev, clienteId: e.target.value, proyectoId: '', servicioId: '' }));
+            ariaLabel="Cliente"
+            placeholder={clientes.isPending ? 'Cargando clientes…' : 'Seleccione el cliente…'}
+            onChange={(clienteId) => {
+              if (clienteId === datos.clienteId) return;
+              setDatos((prev) => ({ ...prev, clienteId, proyectoId: '', servicioId: '' }));
               programar.reset();
             }}
-          >
-            <option value="">{clientes.isPending ? 'Cargando clientes…' : 'Seleccione el cliente…'}</option>
-            {clientesActivos.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.codigoCorto} · {c.razonSocial}
-              </option>
-            ))}
-          </select>
+          />
         </Campo>
-        <Campo id="prog-sede" label="Sede" error={errores.proyectoId} ancho="completo">
-          <select
-            {...ariaError('prog-sede', errores.proyectoId)}
-            value={datos.proyectoId}
+        <Campo id="prog-sede" label="Sede" error={errores.proyectoId} ancho="completo" obligatorio>
+          <Combobox
+            id="prog-sede"
+            valor={datos.proyectoId}
+            opciones={sedesActivas.map((s) => ({ valor: s.id, etiqueta: s.nombre }))}
             disabled={datos.clienteId === '' || sedes.isPending}
-            onChange={(e) => {
-              setDatos((prev) => ({ ...prev, proyectoId: e.target.value, servicioId: '' }));
+            ariaLabel="Sede"
+            ariaInvalid={Boolean(errores.proyectoId) || undefined}
+            placeholder={datos.clienteId && sedes.isPending ? 'Cargando sedes…' : 'Seleccione la sede…'}
+            mensajeVacio={sedesActivas.length === 0 && !sedes.isError ? 'Este cliente no tiene sedes activas' : 'No hay sedes que coincidan.'}
+            onChange={(proyectoId) => {
+              if (proyectoId === datos.proyectoId) return;
+              setDatos((prev) => ({ ...prev, proyectoId, servicioId: '' }));
               programar.reset();
             }}
-          >
-            <option value="">
-              {datos.clienteId !== '' && sedes.isPending
-                ? 'Cargando sedes…'
-                : datos.clienteId !== '' && sedesActivas.length === 0 && !sedes.isError
-                  ? 'Este cliente no tiene sedes activas'
-                  : 'Seleccione la sede…'}
-            </option>
-            {sedesActivas.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.nombre}
-              </option>
-            ))}
-          </select>
+          />
         </Campo>
         {sedes.isError ? <EstadoError mensaje={mensajeDeError(sedes.error)} onReintentar={() => void sedes.refetch()} /> : null}
-        <Campo id="prog-servicio" label="Servicio" error={errores.servicioId} ancho="completo">
+        <Campo id="prog-servicio" label="Servicio" error={errores.servicioId} ancho="completo" obligatorio>
           <select
             {...ariaError('prog-servicio', errores.servicioId)}
             value={datos.servicioId}
             onChange={(e) => set('servicioId', e.target.value)}
             disabled={!sede}
+            required
           >
             <option value="">{sede && servicios.length === 0 ? 'Esta sede no tiene servicios que admitan visitas' : 'Seleccione el servicio…'}</option>
             {servicios.map((s) => (
@@ -145,11 +144,11 @@ export function FormularioVisita({ hoy, tecnicos, cargandoTecnicos, onProgramada
             ))}
           </select>
         </Campo>
-        <Campo id="prog-fecha" label="Fecha" error={errores.fecha}>
-          <input {...ariaError('prog-fecha', errores.fecha)} type="date" min={hoy} value={datos.fecha} onChange={(e) => set('fecha', e.target.value)} />
+        <Campo id="prog-fecha" label="Fecha" error={errores.fecha} obligatorio>
+          <input {...ariaError('prog-fecha', errores.fecha)} type="date" min={hoy} value={datos.fecha} onChange={(e) => set('fecha', e.target.value)} required />
         </Campo>
-        <Campo id="prog-hora" label="Hora" error={errores.hora}>
-          <input {...ariaError('prog-hora', errores.hora)} type="time" value={datos.hora} onChange={(e) => set('hora', e.target.value)} />
+        <Campo id="prog-hora" label="Hora" error={errores.hora} obligatorio>
+          <input {...ariaError('prog-hora', errores.hora)} type="time" value={datos.hora} onChange={(e) => set('hora', e.target.value)} required />
         </Campo>
         <Campo
           id="prog-tecnico"
@@ -158,19 +157,16 @@ export function FormularioVisita({ hoy, tecnicos, cargandoTecnicos, onProgramada
           ayuda="Con titular, solo pueden atender la visita el titular o un técnico que ya participa en la inspección. Sin titular, puede atenderla cualquier técnico activo."
           ancho="completo"
         >
-          <select
-            {...ariaError('prog-tecnico', errores.tecnicoTitularId)}
-            value={datos.tecnicoTitularId}
+          <Combobox
+            id="prog-tecnico"
+            valor={datos.tecnicoTitularId}
+            opciones={tecnicos.map((t) => ({ valor: t.id, etiqueta: t.nombreCompleto }))}
             disabled={cargandoTecnicos}
-            onChange={(e) => set('tecnicoTitularId', e.target.value)}
-          >
-            <option value="">{cargandoTecnicos ? 'Cargando técnicos…' : 'Sin titular'}</option>
-            {tecnicos.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.nombreCompleto}
-              </option>
-            ))}
-          </select>
+            ariaLabel="Técnico titular (opcional)"
+            ariaInvalid={Boolean(errores.tecnicoTitularId) || undefined}
+            placeholder={cargandoTecnicos ? 'Cargando técnicos…' : 'Sin titular'}
+            onChange={(tecnicoId) => set('tecnicoTitularId', tecnicoId)}
+          />
         </Campo>
         <Campo id="prog-observaciones" label="Observaciones previas (opcional)" error={errores.observaciones} ancho="completo">
           <textarea

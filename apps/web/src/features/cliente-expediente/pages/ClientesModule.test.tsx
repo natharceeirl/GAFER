@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClientesModule } from './ClientesModule';
+import { useToasts } from '../../../shared/lib/toast';
 import { useSesion } from '../../../shared/api/sesion';
 import type { Rol } from '../../auth/model/roles';
 
@@ -133,7 +134,7 @@ describe('ClientesModule conectado al API', () => {
     simularApi();
     montar();
 
-    const fila = await screen.findByRole('button', { name: /Kappa Energía S\.A\./ });
+    const fila = (await screen.findByRole('button', { name: /Kappa Energía S\.A\./ })).closest('tr') as HTMLElement;
     await waitFor(() => expect(fila).toHaveTextContent(/20 nov\.? 2026/));
     expect(fila).toHaveTextContent(/19 may\.? 2027/);
     const consulta = fetchMock.mock.calls.map(([url]) => String(url)).find((url) => url.includes('/estadisticas/clientes/resumen'));
@@ -214,6 +215,7 @@ describe('ClientesModule conectado al API', () => {
   });
 
   it('un RUC repetido (409) se marca en el campo y el formulario queda abierto', async () => {
+    useToasts.setState({ toasts: [] });
     simularApi();
     montar();
     fireEvent.click(await screen.findByRole('button', { name: 'Nuevo cliente' }));
@@ -233,6 +235,7 @@ describe('ClientesModule conectado al API', () => {
     expect(aviso).toBeVisible();
     expect(aviso).toHaveTextContent('Ya hay un cliente registrado con ese RUC.');
     expect(aviso).toHaveFocus();
+    expect(useToasts.getState().toasts).toEqual([expect.objectContaining({ tipo: 'error' })]);
     const ruc = screen.getByLabelText('RUC');
     expect(ruc).toHaveAttribute('aria-invalid', 'true');
     expect(ruc).toHaveAccessibleDescription('Ya hay un cliente registrado con ese RUC.');
@@ -242,10 +245,9 @@ describe('ClientesModule conectado al API', () => {
   it('edita la ficha sin tocar RUC ni código y desactiva al cliente', async () => {
     const clientes = simularApi();
     montar();
-    fireEvent.click(await screen.findByRole('button', { name: /Kappa Energía S\.A\./ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Editar ficha' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar ficha de KAPPA' }));
 
-    expect(screen.getByLabelText('RUC')).toBeDisabled();
+    expect(await screen.findByLabelText('RUC')).toBeDisabled();
     expect(screen.getByLabelText('Código corto')).toBeDisabled();
     escribir('Razón social', 'Kappa Renovación S.A.');
     escribir('Avisar el vencimiento del certificado con', '15');
@@ -270,6 +272,7 @@ describe('ClientesModule conectado al API', () => {
 
     await screen.findByRole('button', { name: /Kappa Energía S\.A\./ });
     expect(screen.queryByRole('button', { name: 'Nuevo cliente' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar ficha de KAPPA' })).not.toBeInTheDocument();
   });
 
   it('si no carga la ficha ofrece reintentar y volver', async () => {

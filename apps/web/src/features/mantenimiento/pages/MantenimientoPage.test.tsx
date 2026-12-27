@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sinMarcaObligatoria } from '../pruebas/sin-marca-obligatoria';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MantenimientoPage } from './MantenimientoPage';
@@ -17,7 +18,7 @@ function montar(rol: Rol, estado: EstadoApi = crearEstadoApi(), seccionInicial?:
   );
 }
 
-const escribir = (etiqueta: string, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
+const escribir = (etiqueta: string, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta, { normalizer: sinMarcaObligatoria }), { target: { value: valor } });
 const pdf = (nombre: string) => new File(['%PDF-1.4'], nombre, { type: 'application/pdf' });
 const irA = (seccion: string) => fireEvent.click(within(screen.getByRole('navigation', { name: 'Secciones de mantenimiento' })).getByRole('button', { name: seccion }));
 
@@ -29,11 +30,11 @@ async function llenarInsumoNuevo(digesa = 'DIG-1980-SA') {
   escribir('Registro DIGESA', digesa);
   escribir('Concentración', '25%');
   escribir('Dosis estándar', '10 ml/L');
-  fireEvent.change(screen.getByLabelText('Ficha técnica (PDF)'), { target: { files: [pdf('ficha.pdf')] } });
+  fireEvent.change(screen.getByLabelText('Ficha técnica (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('ficha.pdf')] } });
   await screen.findByText('Archivo cargado: ficha.pdf');
-  fireEvent.change(screen.getByLabelText('Hoja de seguridad MSDS (PDF)'), { target: { files: [pdf('msds.pdf')] } });
+  fireEvent.change(screen.getByLabelText('Hoja de seguridad MSDS (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('msds.pdf')] } });
   await screen.findByText('Archivo cargado: msds.pdf');
-  fireEvent.change(screen.getByLabelText('Autorización DIGESA — resolución directoral (PDF)'), { target: { files: [pdf('resolucion.pdf')] } });
+  fireEvent.change(screen.getByLabelText('Autorización DIGESA — resolución directoral (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('resolucion.pdf')] } });
   await screen.findByText('Archivo cargado: resolucion.pdf');
 }
 
@@ -103,7 +104,7 @@ describe('MantenimientoPage', () => {
       irA('Equipos');
       expect(await screen.findByText(/No tiene permiso para ver los equipos/)).toBeInTheDocument();
       irA('Configuración');
-      expect(await screen.findByLabelText('Nombre completo')).toBeInTheDocument();
+      expect(await screen.findByLabelText('Nombre completo', { normalizer: sinMarcaObligatoria })).toBeInTheDocument();
     });
   });
 
@@ -113,27 +114,35 @@ describe('MantenimientoPage', () => {
       montar('ADMINISTRADOR', crearEstadoApi({ configuracion: configuracionApi({ parametros: { empresa } }) }));
       irA('Datos de la empresa');
 
-      expect(await screen.findByLabelText('Razón social')).toHaveValue(empresa.razonSocial);
-      expect(screen.getByLabelText('RUC')).toHaveValue(empresa.ruc);
-      expect(screen.getByLabelText('Dirección')).toHaveValue(empresa.direccion);
-      expect(screen.getByLabelText('Teléfono')).toHaveValue(empresa.telefono);
+      expect(await screen.findByLabelText('Razón social', { normalizer: sinMarcaObligatoria })).toHaveValue(empresa.razonSocial);
+      expect(screen.getByLabelText('RUC', { normalizer: sinMarcaObligatoria })).toHaveValue(empresa.ruc);
+      expect(screen.getByLabelText('Dirección', { normalizer: sinMarcaObligatoria })).toHaveValue(empresa.direccion);
+      expect(screen.getByLabelText('Teléfono', { normalizer: sinMarcaObligatoria })).toHaveValue(empresa.telefono);
     });
 
     it('permite cargar la empresa desde cero y exige un RUC de 11 dígitos', async () => {
       montar('ADMINISTRADOR');
       irA('Datos de la empresa');
-      expect(await screen.findByLabelText('Razón social')).toHaveValue('');
-      expect(screen.getByLabelText('RUC')).toHaveValue('');
+      expect(await screen.findByLabelText('Razón social', { normalizer: sinMarcaObligatoria })).toHaveValue('');
+      expect(screen.getByLabelText('RUC', { normalizer: sinMarcaObligatoria })).toHaveValue('');
       escribir('Razón social', ' Saneamiento Andino S.A.C. ');
       escribir('RUC', '2012345678X');
       const guardar = screen.getByRole('button', { name: 'Guardar datos de la empresa' });
       fireEvent.click(guardar);
 
-      expect(screen.getByLabelText('RUC')).toHaveAccessibleDescription('El RUC tiene 11 dígitos, sin letras ni espacios');
+      expect(screen.getByLabelText('RUC', { normalizer: sinMarcaObligatoria })).toHaveAccessibleDescription('El RUC tiene 11 dígitos, sin letras ni espacios');
+      await waitFor(() => expect(screen.getByRole('textbox', { name: 'RUC' })).toHaveFocus());
       expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
 
       escribir('RUC', '20123456789');
       escribir('Dirección', 'Av. Unión 123');
+      escribir('Teléfono', '95555555');
+      fireEvent.click(guardar);
+      const telefono = screen.getByRole('textbox', { name: 'Teléfono' });
+      expect(telefono).toHaveAccessibleDescription(/teléfono de 9 dígitos/);
+      await waitFor(() => expect(telefono).toHaveFocus());
+      expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
+
       escribir('Teléfono', '955555555');
       fireEvent.click(guardar);
 
@@ -193,7 +202,7 @@ describe('MantenimientoPage', () => {
 
       fireEvent.click(await screen.findByRole('button', { name: 'Editar insumo Insumo 1' }));
       expect(screen.getByRole('heading', { name: 'Editar insumo' })).toBeInTheDocument();
-      expect(screen.getByLabelText('Registro DIGESA')).toHaveValue('DIG-1');
+      expect(screen.getByLabelText('Registro DIGESA', { normalizer: sinMarcaObligatoria })).toHaveValue('DIG-1');
       escribir('Dosis estándar', '2 bloques por estación');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
 
@@ -230,7 +239,7 @@ describe('MantenimientoPage', () => {
       montar('ADMINISTRADOR', estado);
 
       fireEvent.click(await screen.findByRole('button', { name: 'Editar insumo Insumo 1' }));
-      fireEvent.change(screen.getByLabelText('Ficha técnica (PDF)'), { target: { files: [pdf('nueva.pdf')] } });
+      fireEvent.change(screen.getByLabelText('Ficha técnica (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('nueva.pdf')] } });
 
       expect(await screen.findByText(/No se pudo subir el archivo/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
@@ -290,7 +299,7 @@ describe('MantenimientoPage', () => {
       montar('ADMINISTRADOR', estado);
 
       irA('Catálogos de texto');
-      fireEvent.change(await screen.findByLabelText('Nuevo texto en Giros de negocio'), { target: { value: 'Minería' } });
+      fireEvent.change(await screen.findByLabelText('Nuevo texto en Giros de negocio', { normalizer: sinMarcaObligatoria }), { target: { value: 'Minería' } });
       fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
 
       expect(await screen.findByText('Minería')).toBeInTheDocument();

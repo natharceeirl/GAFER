@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClientesModule } from './ClientesModule';
 import { useSesion } from '../../../shared/api/sesion';
+import { useToasts } from '../../../shared/lib/toast';
 import type { Rol } from '../../auth/model/roles';
 import { cuerpoDe, estadoSoloCliente, llamadasA, sedeEjemplo, simularApiExpediente, type EstadoSimulado } from '../pruebas/api-expediente-simulada';
 
@@ -70,8 +71,16 @@ async function llenarServicio(tipo = 'DSF') {
   escribir('Frecuencia', 'MENSUAL');
   escribir('Área total del local', '1200');
   escribir('Área a tratar por visita', '800');
-  fireEvent.click(await screen.findByRole('checkbox', { name: 'Brodifacoum 0.005%' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Aspersora de mochila' }));
+  const insumo = screen.getByRole('combobox', { name: 'Agregar insumo' });
+  const equipo = screen.getByRole('combobox', { name: 'Agregar equipo' });
+  await waitFor(() => {
+    expect(insumo).toBeEnabled();
+    expect(equipo).toBeEnabled();
+  });
+  fireEvent.change(insumo, { target: { value: 'Brodifacoum' } });
+  fireEvent.click(screen.getByRole('option', { name: /Brodifacoum 0\.005%/ }));
+  fireEvent.change(equipo, { target: { value: 'Aspersora' } });
+  fireEvent.click(screen.getByRole('option', { name: /Aspersora de mochila/ }));
   fireEvent.click(screen.getByRole('radio', { name: 'No' }));
 }
 
@@ -87,10 +96,16 @@ async function recorrerAlta() {
   await llenarServicio();
   pulsar(screen.getByRole('button', { name: 'Registrar servicio' }));
   await screen.findByRole('heading', { name: 'Alta completada' });
+  expect(useToasts.getState().toasts.map(({ tipo, mensaje }) => [tipo, mensaje])).toEqual([
+    ['exito', 'Cliente registrado.'],
+    ['exito', 'Sede registrada.'],
+    ['exito', 'Servicio registrado.'],
+  ]);
 }
 
 describe('alta rápida encadenada: cliente → sede → servicio → resumen (GAF-99)', () => {
   beforeEach(() => {
+    useToasts.setState({ toasts: [] });
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
     sessionStorage.clear();

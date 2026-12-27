@@ -447,6 +447,19 @@ describe('expediente: sedes y servicios conectados al API', () => {
   });
 
   describe('servicios', () => {
+    async function elegirCatalogosServicio() {
+      const insumo = screen.getByRole('combobox', { name: 'Agregar insumo' });
+      const equipo = screen.getByRole('combobox', { name: 'Agregar equipo' });
+      await waitFor(() => {
+        expect(insumo).toBeEnabled();
+        expect(equipo).toBeEnabled();
+      });
+      fireEvent.change(insumo, { target: { value: 'Brodifacoum' } });
+      fireEvent.click(screen.getByRole('option', { name: /Brodifacoum 0\.005%/ }));
+      fireEvent.change(equipo, { target: { value: 'Aspersora' } });
+      fireEvent.click(screen.getByRole('option', { name: /Aspersora de mochila/ }));
+    }
+
     it('da de alta un servicio con insumos y equipos del catálogo y lo muestra en la sede', async () => {
       const estado = estadoConSede();
       estado.servicios = [];
@@ -459,8 +472,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       escribir('Frecuencia', 'MENSUAL');
       escribir('Área total del local', '1200');
       escribir('Área a tratar por visita', '800');
-      fireEvent.click(await screen.findByRole('checkbox', { name: 'Brodifacoum 0.005%' }));
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Aspersora de mochila' }));
+      await elegirCatalogosServicio();
       fireEvent.click(screen.getByRole('radio', { name: 'Sí' }));
       escribir('Vigencia del certificado', '90');
       fireEvent.click(screen.getByRole('button', { name: 'Registrar servicio' }));
@@ -492,8 +504,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       escribir('Frecuencia', 'DIARIA');
       escribir('Área total del local', '1200');
       escribir('Área a tratar por visita', '800');
-      fireEvent.click(await screen.findByRole('checkbox', { name: 'Brodifacoum 0.005%' }));
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Aspersora de mochila' }));
+      await elegirCatalogosServicio();
       fireEvent.click(screen.getByRole('radio', { name: 'No' }));
       fireEvent.click(screen.getByRole('button', { name: 'Registrar servicio' }));
 
@@ -513,8 +524,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       escribir('Frecuencia', 'MENSUAL');
       escribir('Área total del local', '1200');
       escribir('Área a tratar por visita', '1500');
-      fireEvent.click(await screen.findByRole('checkbox', { name: 'Brodifacoum 0.005%' }));
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Aspersora de mochila' }));
+      await elegirCatalogosServicio();
       fireEvent.click(screen.getByRole('radio', { name: 'No' }));
 
       fireEvent.click(screen.getByRole('button', { name: 'Registrar servicio' }));

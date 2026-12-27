@@ -42,7 +42,7 @@ describe('BandejaAprobacionPage', () => {
   const filaDe = async (codigo: string) => (await screen.findByText(codigo)).closest('tr') as HTMLElement;
 
   it('muestra los documentos reales con cliente, sede, tipo, estado, fecha y PDF', async () => {
-    simularApiDocumentos(fetchMock, { lista: [resumenApi(), otro] });
+    simularApiDocumentos(fetchMock, { lista: [otro, resumenApi()] });
     montar();
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando documentos…');
@@ -58,6 +58,13 @@ describe('BandejaAprobacionPage', () => {
     expect(within(await filaDe('REPORTE-KAPPA-003-2026')).getByText('Generado')).toBeInTheDocument();
     expect(screen.getByText(/Sin sede/)).toBeInTheDocument();
     expect(screen.getByText('1 en revisión')).toBeInTheDocument();
+    const tabla = within(screen.getByRole('table', { name: 'Documentos' }));
+    const fecha = tabla.getByRole('columnheader', { name: 'Fecha' });
+    expect(fecha).toHaveAttribute('aria-sort', 'descending');
+    expect(tabla.getAllByRole('row')[1]).toBe(fila);
+    fireEvent.click(within(fecha).getByRole('button', { name: 'Fecha' }));
+    expect(fecha).toHaveAttribute('aria-sort', 'ascending');
+    expect(tabla.getAllByRole('row')[2]).toBe(fila);
   });
 
   it('un documento en revisión aún no tiene número: lo dice en vez de dejar la celda vacía (spec §2)', async () => {
@@ -68,6 +75,9 @@ describe('BandejaAprobacionPage', () => {
     expect(within(fila).getByText('En revisión')).toBeInTheDocument();
     expect(within(fila).getByRole('button', { name: 'Abrir documento sin número' })).toBeInTheDocument();
     expect(screen.queryByText(/null/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la tabla' }), { target: { value: 'sin numero' } });
+    expect(fila).toBeInTheDocument();
+    expect(screen.queryByText('REPORTE-KAPPA-003-2026')).not.toBeInTheDocument();
   });
 
   it('los chips de estado muestran cuántos hay y filtran la tabla', async () => {
@@ -102,7 +112,7 @@ describe('BandejaAprobacionPage', () => {
     expect(screen.queryByText('REPORTE-KAPPA-003-2026')).toBeNull();
   });
 
-  it('la barra de filtros acota por tipo, cliente, fechas y texto; «Limpiar filtros» los quita', async () => {
+  it('combina los filtros de tipo, cliente y fechas con la búsqueda de la tabla', async () => {
     const sigma = resumenApi({
       id: 'd3333333-3333-4333-8333-333333333333',
       codigo: 'CERTIFICADO-SIGMA-001-2026',
@@ -137,9 +147,13 @@ describe('BandejaAprobacionPage', () => {
     expect(screen.queryByText('CERTIFICADO-SIGMA-001-2026')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
 
-    fireEvent.change(screen.getByLabelText('Buscar'), { target: { value: 'almacen' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la tabla' }), { target: { value: '  ALMACEN lurin ' } });
     expect(screen.getByText('CERTIFICADO-SIGMA-001-2026')).toBeInTheDocument();
     expect(screen.queryByText('INFORME-KAPPA-014-2026')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: 'INFORME' } });
+    expect(screen.getByText('Ningún documento coincide con los filtros.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }));
+    expect(screen.getByText('INFORME-KAPPA-014-2026')).toBeInTheDocument();
   });
 
   it('abrir una fila entrega el id del documento, con el ratón o con el teclado', async () => {

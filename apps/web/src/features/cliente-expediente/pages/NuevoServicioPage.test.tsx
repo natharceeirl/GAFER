@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { NuevoServicioPage } from './NuevoServicioPage';
 import { clienteDePrueba } from '../pruebas/fabricas';
 import type { ProyectoExpediente } from '../model/proyecto-mapper';
@@ -58,8 +58,11 @@ function completarAlta() {
   escribir('Frecuencia', 'QUINCENAL');
   escribir('Área total del local', '1200');
   escribir('Área a tratar por visita', '800');
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Brodifacoum' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Aspersora' }));
+  const insumo = screen.getByRole('combobox', { name: 'Agregar insumo' });
+  fireEvent.change(insumo, { target: { value: 'brodi' } });
+  fireEvent.keyDown(insumo, { key: 'Enter' });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Agregar equipo' }), { target: { value: 'EQ-022' } });
+  fireEvent.click(screen.getByRole('option', { name: /Aspersora/ }));
   fireEvent.click(screen.getByRole('radio', { name: 'Sí' }));
   escribir('Vigencia del certificado', '180');
 }
@@ -143,7 +146,10 @@ describe('NuevoServicioPage — alta de servicio', () => {
 
   it('no deja asignar un equipo fuera de servicio', () => {
     render(<NuevoServicioPage {...propsBase} />);
-    expect(screen.getByRole('checkbox', { name: 'Nebulizadora' })).toBeDisabled();
+    const combo = screen.getByRole('combobox', { name: 'Agregar equipo' });
+    fireEvent.change(combo, { target: { value: 'EQ-007' } });
+    expect(within(combo.closest('.cb') as HTMLElement).queryByRole('option')).not.toBeInTheDocument();
+    expect(screen.getByText(/No hay equipos disponibles/)).toBeInTheDocument();
   });
 });
 
@@ -200,7 +206,13 @@ describe('NuevoServicioPage — edición de servicio', () => {
   it('muestra un insumo ya elegido que el catálogo marca inactivo, para poder quitarlo', () => {
     render(<NuevoServicioPage {...propsBase} inicial={{ ...existente, insumos: ['i9'], dosis: { i9: '1 ml' } }} />);
 
-    expect(screen.getByRole('checkbox', { name: 'Retirado' })).toBeChecked();
+    const retirado = screen.getByRole('checkbox', { name: 'Retirado' });
+    expect(retirado).toBeChecked();
+    fireEvent.click(retirado);
+    expect(screen.queryByLabelText('Dosis referencial para este servicio')).not.toBeInTheDocument();
+    const combo = screen.getByRole('combobox', { name: 'Agregar insumo' });
+    fireEvent.change(combo, { target: { value: 'DIG-9' } });
+    expect(within(combo.closest('.cb') as HTMLElement).queryByRole('option')).not.toBeInTheDocument();
   });
 });
 

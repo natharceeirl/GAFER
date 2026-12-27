@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sinMarcaObligatoria } from '../pruebas/sin-marca-obligatoria';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { NuevoEquipoPage } from './NuevoEquipoPage';
 import type { DatosEquipo } from '../model/equipo-mapper';
@@ -20,7 +21,7 @@ const onCancelar = vi.fn();
 const montar = (props: Partial<Parameters<typeof NuevoEquipoPage>[0]> = {}) =>
   render(<NuevoEquipoPage onRegistrar={onRegistrar} onCancelar={onCancelar} {...props} />);
 
-const escribir = (etiqueta: string, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
+const escribir = (etiqueta: string, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta, { normalizer: sinMarcaObligatoria }), { target: { value: valor } });
 
 describe('NuevoEquipoPage', () => {
   beforeEach(() => {
@@ -61,7 +62,7 @@ describe('NuevoEquipoPage', () => {
 
   it('spec §7.5: registra observaciones del equipo', () => {
     montar({ inicial });
-    expect(screen.getByLabelText('Observaciones (opcional)')).toHaveValue('Boquilla nueva');
+    expect(screen.getByLabelText('Observaciones (opcional)', { normalizer: sinMarcaObligatoria })).toHaveValue('Boquilla nueva');
     escribir('Observaciones (opcional)', 'Revisar motor');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar equipo' }));
     expect(onRegistrar).toHaveBeenCalledWith({ ...inicial, observaciones: 'Revisar motor' });
@@ -69,15 +70,15 @@ describe('NuevoEquipoPage', () => {
 
   it('el tipo se elige con etiquetas de pantalla y valores de la base', () => {
     montar();
-    expect(within(screen.getByLabelText('Tipo de equipo')).getByRole('option', { name: 'Nebulización' })).toHaveValue('NEBULIZACION');
+    expect(within(screen.getByLabelText('Tipo de equipo', { normalizer: sinMarcaObligatoria })).getByRole('option', { name: 'Nebulización' })).toHaveValue('NEBULIZACION');
   });
 
   it('en edición precarga la ficha y no ofrece cambiar el estado operativo', () => {
     montar({ inicial });
 
     expect(screen.getByRole('heading', { name: 'Editar equipo' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Marca y modelo (opcional)')).toHaveValue('Modelo XP');
-    expect(screen.getByLabelText('Fecha de adquisición (opcional)')).toHaveValue('2024-03-10');
+    expect(screen.getByLabelText('Marca y modelo (opcional)', { normalizer: sinMarcaObligatoria })).toHaveValue('Modelo XP');
+    expect(screen.getByLabelText('Fecha de adquisición (opcional)', { normalizer: sinMarcaObligatoria })).toHaveValue('2024-03-10');
     expect(screen.queryByLabelText(/Estado operativo/)).toBeNull();
 
     escribir('Nombre del equipo', 'Aspersora de mochila 25L');

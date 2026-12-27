@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sinMarcaObligatoria } from '../pruebas/sin-marca-obligatoria';
 import { LARGO_MAXIMO_TELEFONO } from '@gafer/contracts';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { NuevoPersonalPage } from './NuevoPersonalPage';
@@ -19,7 +20,7 @@ const onCancelar = vi.fn();
 const montar = (props: Partial<Parameters<typeof NuevoPersonalPage>[0]> = {}) =>
   render(<NuevoPersonalPage onRegistrar={onRegistrar} onCancelar={onCancelar} {...props} />);
 
-const escribir = (etiqueta: string, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
+const escribir = (etiqueta: string, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta, { normalizer: sinMarcaObligatoria }), { target: { value: valor } });
 
 describe('NuevoPersonalPage', () => {
   beforeEach(() => {
@@ -53,14 +54,14 @@ describe('NuevoPersonalPage', () => {
 
   it('el teléfono admite un largo acotado con teclado telefónico', () => {
     montar();
-    const telefono = screen.getByLabelText('Teléfono');
+    const telefono = screen.getByLabelText('Teléfono', { normalizer: sinMarcaObligatoria });
     expect(telefono).toHaveAttribute('inputmode', 'tel');
     expect(telefono).toHaveAttribute('maxlength', String(LARGO_MAXIMO_TELEFONO));
   });
 
   it('el cargo se elige con etiquetas de pantalla', () => {
     montar();
-    expect(within(screen.getByLabelText('Cargo')).getByRole('option', { name: 'Técnico Operador' })).toHaveValue('TECNICO_OPERADOR');
+    expect(within(screen.getByLabelText('Cargo', { normalizer: sinMarcaObligatoria })).getByRole('option', { name: 'Técnico Operador' })).toHaveValue('TECNICO_OPERADOR');
   });
 
   it('explica que la clave se asigna después, desde la lista de personal con «Asignar clave»', () => {
@@ -74,8 +75,8 @@ describe('NuevoPersonalPage', () => {
     montar({ inicial });
 
     expect(screen.getByRole('heading', { name: 'Editar persona' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Nombres')).toHaveValue('Marco Antonio');
-    expect(screen.getByLabelText('Usuario (opcional)')).toHaveValue('M.PONCE');
+    expect(screen.getByLabelText('Nombres', { normalizer: sinMarcaObligatoria })).toHaveValue('Marco Antonio');
+    expect(screen.getByLabelText('Usuario (opcional)', { normalizer: sinMarcaObligatoria })).toHaveValue('M.PONCE');
     expect(screen.getByText(/La clave se asigna después de guardar/)).toBeInTheDocument();
 
     escribir('Teléfono', '999888777');

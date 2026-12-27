@@ -1,6 +1,7 @@
 import { Children, useState, type ReactNode } from 'react';
 import { NOMBRES_TIPO_SERVICIO, TipoServicioSchema, type ContenidoInforme } from '@gafer/contracts';
 import { fechaCorta } from '../../../shared/lib/fecha';
+import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { useContenidoInforme, useEdicionContenido } from '../api/use-documentos';
 import { EdicionContenidoFormulario } from './EdicionContenidoFormulario';
@@ -220,7 +221,11 @@ export function ContenidoInformeSeccion({ id, hoy, momento }: { id: string; hoy:
           documentoId={id}
           edicion={datosEdicion}
           onCancelar={() => setEditando(false)}
-          onGuardado={() => { setEditando(false); setAviso(AVISO_GUARDADO); }}
+          onGuardado={() => {
+            setEditando(false);
+            setAviso(AVISO_GUARDADO);
+            toast.exito(AVISO_GUARDADO);
+          }}
         />
       ) : (
         <>

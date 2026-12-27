@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ContenidoInforme, EdicionContenidoInforme } from '@gafer/contracts';
 import { useSesion } from '../../../shared/api/sesion';
+import { useToasts } from '../../../shared/lib/toast';
 import { detalleApi, ID_DOC, json } from '../pruebas/api-documentos-simulada';
 import { DocumentoDetailPage } from './DocumentoDetailPage';
 
@@ -77,6 +78,7 @@ describe('Corrección del contenido del informe', () => {
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
     useSesion.setState({ token: 'jwt', usuario: null });
+    useToasts.setState({ toasts: [] });
   });
 
   afterEach(() => {
@@ -103,7 +105,9 @@ describe('Corrección del contenido del informe', () => {
         insumos: [{ insumoId: INSUMO, lote: 'L-2', vencimiento: '2027-01-31', cantidad: 1.5, concentracion: '25 %', dosis: null, zonas: 'Almacén' }],
       },
     });
-    expect(await screen.findByText('Correcciones guardadas. El PDF las incluirá al aprobar el informe.')).toBeInTheDocument();
+    const mensaje = 'Correcciones guardadas. El PDF las incluirá al aprobar el informe.';
+    expect(await screen.findByText(mensaje)).toHaveAttribute('role', 'status');
+    expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje }));
     expect(screen.queryByRole('form', { name: 'Corregir contenido del informe' })).not.toBeInTheDocument();
   });
 
@@ -129,6 +133,7 @@ describe('Corrección del contenido del informe', () => {
     fireEvent.change(within(formulario).getByLabelText('Áreas atendidas'), { target: { value: 'Cocina' } });
     fireEvent.click(within(formulario).getByRole('button', { name: 'Guardar correcciones' }));
     expect(await within(formulario).findByRole('alert')).toHaveTextContent(mensaje);
+    expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje }));
     expect(within(formulario).getByLabelText('Áreas atendidas')).toHaveValue('Cocina');
   });
 

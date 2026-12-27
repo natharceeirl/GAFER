@@ -48,6 +48,7 @@ import { useDescargarPdf } from '../../documentos/api/use-documentos';
 import { guardarArchivo } from '../../documentos/model/descarga';
 import type { Rol } from '../../auth/model/roles';
 import { fechaLocal } from '../../../shared/lib/fecha';
+import { toast } from '../../../shared/lib/toast';
 
 type Vista =
   | { tipo: 'lista' }
@@ -181,9 +182,10 @@ export function ClientesModule({
   async function registrarCliente(d: DatosCliente, anticipacion: number) {
     try {
       const creado = await crear.mutateAsync({ datos: d, anticipacionAlertaDias: anticipacion });
+      toast.exito('Cliente registrado.');
       irA({ tipo: 'alta-sede', clienteId: creado.id, aviso: `Cliente ${d.codigoCorto} registrado. Ahora agregue su primera sede.` });
-    } catch {
-      // El error queda en la mutación y el formulario lo muestra por campo.
+    } catch (error) {
+      toast.error(mensajeDeError(error));
     }
   }
 
@@ -191,18 +193,20 @@ export function ClientesModule({
     try {
       await actualizar.mutateAsync({ id: cliente.id, datos: d, anticipacionAlertaDias: anticipacion });
       if (d.estado !== cliente.estado) await (d.estado === 'ACTIVO' ? activar : desactivar).mutateAsync(cliente.id);
+      toast.exito('Cliente actualizado.');
       irA({ tipo: 'expediente', clienteId: cliente.id, aviso: 'Ficha del cliente actualizada.' });
-    } catch {
-      // El error queda en la mutación y el formulario lo muestra por campo.
+    } catch (error) {
+      toast.error(mensajeDeError(error));
     }
   }
 
   async function registrarProyecto(clienteId: string, d: DatosProyecto) {
     try {
       await crearSede.mutateAsync({ clienteId, datos: d });
+      toast.exito('Sede registrada.');
       irA({ tipo: 'expediente', clienteId, aviso: `Sede ${d.nombre} registrada. Ya puede agregarle servicios.` });
-    } catch {
-      // El error queda en la mutación y el formulario lo muestra por campo.
+    } catch (error) {
+      toast.error(mensajeDeError(error));
     }
   }
 
@@ -210,9 +214,10 @@ export function ClientesModule({
   async function registrarSedeAltaRapida(clienteId: string, d: DatosProyecto) {
     try {
       const sede = await crearSede.mutateAsync({ clienteId, datos: d });
+      toast.exito('Sede registrada.');
       irA({ tipo: 'alta-servicio', clienteId, proyectoId: sede.id, aviso: `Sede ${sede.nombre} registrada. Ahora agregue el servicio contratado.` });
-    } catch {
-      // El error queda en la mutación y el formulario lo muestra por campo.
+    } catch (error) {
+      toast.error(mensajeDeError(error));
     }
   }
 
@@ -223,10 +228,11 @@ export function ClientesModule({
   async function registrarServicioAltaRapida(clienteId: string, proyectoId: string, d: DatosServicio) {
     try {
       await crearServicio.mutateAsync({ proyectoId, datos: d });
-    } catch {
-      // El error queda en la mutación y el formulario lo muestra por campo.
+    } catch (error) {
+      toast.error(mensajeDeError(error));
       return;
     }
+    toast.exito('Servicio registrado.');
     if (pideElPlano(d.tipo) && !(await tienePlano(proyectoId))) {
       irA({ tipo: 'alta-plano', clienteId, proyectoId });
       return;
@@ -247,28 +253,31 @@ export function ClientesModule({
   async function guardarProyecto(clienteId: string, proyectoId: string, d: DatosProyecto) {
     try {
       await actualizarSede.mutateAsync({ id: proyectoId, datos: d });
+      toast.exito('Sede actualizada.');
       irA({ tipo: 'expediente', clienteId, aviso: `Sede ${d.nombre} actualizada.` });
-    } catch {
-      // El error queda en la mutación y el formulario lo muestra por campo.
+    } catch (error) {
+      toast.error(mensajeDeError(error));
     }
   }
 
   async function registrarServicio(clienteId: string, proyectoId: string, nombreSede: string, d: DatosServicio) {
     try {
       await crearServicio.mutateAsync({ proyectoId, datos: d });
+      toast.exito('Servicio registrado.');
       const frecuencia = etiquetaFrecuencia(d.frecuencia as Exclude<DatosServicio['frecuencia'], ''>).toLowerCase();
       irA({ tipo: 'expediente', clienteId, aviso: `Servicio ${d.tipo} (${frecuencia}) registrado en ${nombreSede}.` });
-    } catch {
-      // El error queda en la mutación y el formulario lo muestra por campo.
+    } catch (error) {
+      toast.error(mensajeDeError(error));
     }
   }
 
   async function guardarServicio(clienteId: string, servicioId: string, tipo: string, d: DatosServicio) {
     try {
       await actualizarServicio.mutateAsync({ id: servicioId, datos: d });
+      toast.exito('Servicio actualizado.');
       irA({ tipo: 'expediente', clienteId, aviso: `Servicio ${tipo} actualizado.` });
-    } catch {
-      // El error queda en la mutación y el formulario lo muestra por campo.
+    } catch (error) {
+      toast.error(mensajeDeError(error));
     }
   }
 
@@ -600,6 +609,7 @@ export function ClientesModule({
       error={lista.isError ? mensajeDeError(lista.error) : null}
       onReintentar={() => void lista.refetch()}
       onAbrirCliente={(c) => irA({ tipo: 'expediente', clienteId: c.id, aviso: null })}
+      onEditarCliente={puedeDarDeAlta ? (c) => irA({ tipo: 'editar-cliente', clienteId: c.id }) : undefined}
       puedeCrearCliente={puedeDarDeAlta}
       onNuevoCliente={() => irA({ tipo: 'alta-cliente' })}
     />

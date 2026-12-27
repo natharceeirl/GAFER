@@ -1,5 +1,5 @@
 import type { Mock } from 'vitest';
-import type { AlertaInventario, StockInsumo } from '@gafer/contracts';
+import type { AlertaInventario, MovimientoInventario, StockInsumo } from '@gafer/contracts';
 
 export const INSUMO_ID = '44444444-4444-4444-8444-444444444444';
 export const OTRO_INSUMO_ID = '55555555-5555-4555-8555-555555555555';
@@ -34,9 +34,12 @@ export interface RespuestasInventario {
  */
 export function simularApiInventario(
   fetchMock: Mock,
-  inicial: { stock?: StockInsumo[]; pendientes?: AlertaInventario[]; respuestas?: RespuestasInventario } = {},
+  inicial: { stock?: StockInsumo[]; movimientos?: MovimientoInventario[]; pendientes?: AlertaInventario[]; respuestas?: RespuestasInventario } = {},
 ) {
-  const estado = { stock: inicial.stock ?? [stockApi(), stockApi({ insumoId: OTRO_INSUMO_ID, nombreComercial: 'Producto Demo B', unidadMedida: 'KG', cantidadDisponible: 20, umbralMinimo: null, bajoUmbral: false })] };
+  const estado = {
+    stock: inicial.stock ?? [stockApi(), stockApi({ insumoId: OTRO_INSUMO_ID, nombreComercial: 'Producto Demo B', unidadMedida: 'KG', cantidadDisponible: 20, umbralMinimo: null, bajoUmbral: false })],
+    movimientos: inicial.movimientos ?? [],
+  };
   const r = inicial.respuestas ?? {};
   const recalcular = (s: StockInsumo): StockInsumo => ({
     ...s,
@@ -50,6 +53,7 @@ export function simularApiInventario(
     const cuerpo = init?.body ? JSON.parse(String(init.body)) : undefined;
 
     if (metodo === 'GET' && ruta === '/inventario/stock') return r.stock ?? json(200, { items: estado.stock });
+    if (metodo === 'GET' && ruta === '/inventario/movimientos') return json(200, { items: estado.movimientos });
     if (metodo === 'GET' && ruta === '/inventario/alertas') {
       const items: AlertaInventario[] = [
         ...estado.stock
@@ -65,7 +69,21 @@ export function simularApiInventario(
     if (metodo === 'POST' && ruta === '/inventario/entradas') {
       if (r.entrada) return r.entrada;
       estado.stock = estado.stock.map((s) => (s.insumoId === cuerpo.insumoId ? recalcular({ ...s, cantidadDisponible: s.cantidadDisponible + cuerpo.cantidad }) : s));
-      return json(201, estado.stock.find((s) => s.insumoId === cuerpo.insumoId));
+      const insumo = estado.stock.find((s) => s.insumoId === cuerpo.insumoId);
+      if (insumo) {
+        estado.movimientos.push({
+          ...cuerpo,
+          id: `entrada-${estado.movimientos.length + 1}`,
+          tipo: 'ENTRADA',
+          unidad: insumo.unidadMedida,
+          cantidadRegistrada: null,
+          unidadRegistrada: null,
+          inspeccionId: null,
+          actorUsuario: null,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      return json(201, insumo);
     }
     if (metodo === 'PUT' && ruta.startsWith('/inventario/insumos/')) {
       if (r.umbral) return r.umbral;

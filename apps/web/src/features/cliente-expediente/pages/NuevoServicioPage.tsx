@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { LARGO_MAXIMO_OBSERVACIONES, MONTO_MAXIMO, type Equipo, type FrecuenciaServicio, type Insumo, type TipoServicio } from '@gafer/contracts';
 import { AltaFormLayout } from '../components/AltaForm';
 import { EstadoCargando, EstadoError } from '../components/EstadoConsulta';
+import { Combobox } from '../../../shared/ui/molecules/Combobox';
 import { Bloque, Campo, Opciones, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { FRECUENCIAS, TIPOS_SERVICIO, etiquetaTipoServicio } from '../model/catalogos-servicio';
 import { validarServicio, type DatosServicio, type Errores } from '../model/validaciones';
@@ -47,20 +48,13 @@ const INICIAL: DatosServicio = {
   moneda: 'PEN',
 };
 
-/** Estado del equipo en el listado de selección: uno fuera de servicio se ve, pero no se puede asignar. */
-const estadoDeEquipo = (e: Equipo) =>
-  e.estadoOperativo === 'FUERA_SERVICIO' ? `${etiquetaEstadoOperativo(e.estadoOperativo)} — no se puede asignar` : etiquetaEstadoOperativo(e.estadoOperativo);
-
-/** Insumo o equipo que se puede marcar; `catalogo` es nulo si el catálogo no lo entregó y solo se conoce su identificador. */
-interface Opcion<T> {
-  id: string;
-  nombre: string;
-  catalogo: T | null;
+function detalleInsumo(insumo: Insumo) {
+  return `${insumo.principioActivo} · ${insumo.concentracion} · DIGESA ${insumo.registroDigesa}${insumo.estado === 'INACTIVO' ? ' · inactivo' : ''}`;
 }
 
-/** Nombre corto con el que se identifica un insumo o equipo que el catálogo no entregó. */
-const identificador = (id: string) => id.slice(0, 8);
-
+function detalleEquipo(equipo: Equipo) {
+  return `${equipo.codigoInterno} · ${etiquetaTipoEquipo(equipo.tipo)} · ${etiquetaEstadoOperativo(equipo.estadoOperativo)}`;
+}
 
 /**
  * Alta y edición de servicio por proyecto — spec §7.3. Define qué se hace, con qué
@@ -97,19 +91,12 @@ export function NuevoServicioPage({
   }
   const visibles = { ...(intentado ? errores : {}), ...delServidor };
 
-  /** Solo se ofrecen insumos activos, más los ya elegidos (aunque se hayan desactivado o el catálogo no los entregue) para poder quitarlos. */
-  const insumosVisibles: Opcion<Insumo>[] = [
-    ...insumos.filter((i) => i.estado === 'ACTIVO' || datos.insumos.includes(i.id)).map((i) => ({ id: i.id, nombre: i.nombreComercial, catalogo: i })),
-    ...datos.insumos
-      .filter((id) => !insumos.some((i) => i.id === id))
-      .map((id) => ({ id, nombre: `Insumo ${identificador(id)}`, catalogo: null })),
-  ];
-  const equiposVisibles: Opcion<Equipo>[] = [
-    ...equipos.map((e) => ({ id: e.id, nombre: e.nombre, catalogo: e })),
-    ...datos.equipos
-      .filter((id) => !equipos.some((e) => e.id === id))
-      .map((id) => ({ id, nombre: `Equipo ${identificador(id)}`, catalogo: null })),
-  ];
+  const opcionesInsumos = insumos
+    .filter((i) => i.estado === 'ACTIVO' && !datos.insumos.includes(i.id))
+    .map((i) => ({ valor: i.id, etiqueta: i.nombreComercial, detalle: detalleInsumo(i) }));
+  const opcionesEquipos = equipos
+    .filter((e) => e.estadoOperativo !== 'FUERA_SERVICIO' && !datos.equipos.includes(e.id))
+    .map((e) => ({ valor: e.id, etiqueta: e.nombre, detalle: detalleEquipo(e) }));
 
   function set<K extends keyof DatosServicio>(campo: K, valor: DatosServicio[K]) {
     setDatos((prev) => ({ ...prev, [campo]: valor }));
@@ -124,7 +111,7 @@ export function NuevoServicioPage({
       else dosis[id] = dosisCatalogo;
       return { ...prev, insumos: elegido ? prev.insumos.filter((x) => x !== id) : [...prev.insumos, id], dosis };
     });
-    setCorregidos((prev) => prev.filter((c) => c !== 'insumos' && c !== 'dosis'));
+    setCorregidos((prev) => [...new Set([...prev, 'insumos', 'dosis'] as const)]);
   }
 
   function alternarEquipo(id: string) {
@@ -132,7 +119,7 @@ export function NuevoServicioPage({
       ...prev,
       equipos: prev.equipos.includes(id) ? prev.equipos.filter((e) => e !== id) : [...prev.equipos, id],
     }));
-    setCorregidos((prev) => prev.filter((c) => c !== 'equipos'));
+    setCorregidos((prev) => (prev.includes('equipos') ? prev : [...prev, 'equipos']));
   }
 
   function registrar() {
@@ -169,9 +156,10 @@ export function NuevoServicioPage({
       onCancelar={onCancelar}
     >
       <Bloque titulo="Servicio contratado">
-        <Campo id="ser-tipo" label="Tipo de servicio" error={visibles.tipo}>
+        <Campo id="ser-tipo" label="Tipo de servicio" obligatorio={!edicion} error={visibles.tipo}>
           <select
             {...ariaError('ser-tipo', visibles.tipo)}
+            required={!edicion}
             value={datos.tipo}
             disabled={edicion}
             onChange={(e) => set('tipo', e.target.value as TipoServicio | '')}
@@ -184,9 +172,10 @@ export function NuevoServicioPage({
             ))}
           </select>
         </Campo>
-        <Campo id="ser-frecuencia" label="Frecuencia" error={visibles.frecuencia}>
+        <Campo id="ser-frecuencia" label="Frecuencia" obligatorio error={visibles.frecuencia}>
           <select
             {...ariaError('ser-frecuencia', visibles.frecuencia)}
+            required
             value={datos.frecuencia}
             onChange={(e) => set('frecuencia', e.target.value as FrecuenciaServicio | '')}
           >
@@ -198,10 +187,11 @@ export function NuevoServicioPage({
             ))}
           </select>
         </Campo>
-        <Campo id="ser-area-total" label="Área total del local" error={visibles.areaTotal}>
+        <Campo id="ser-area-total" label="Área total del local" obligatorio error={visibles.areaTotal}>
           <div className="ff-sufijo">
             <input
               {...ariaError('ser-area-total', visibles.areaTotal)}
+              required
               type="number"
               min={0}
               inputMode="decimal"
@@ -212,10 +202,11 @@ export function NuevoServicioPage({
             <span>m²</span>
           </div>
         </Campo>
-        <Campo id="ser-area-tratar" label="Área a tratar por visita" error={visibles.areaTratar}>
+        <Campo id="ser-area-tratar" label="Área a tratar por visita" obligatorio error={visibles.areaTratar}>
           <div className="ff-sufijo">
             <input
               {...ariaError('ser-area-tratar', visibles.areaTratar)}
+              required
               type="number"
               min={0}
               inputMode="decimal"
@@ -245,83 +236,107 @@ export function NuevoServicioPage({
 
       <Bloque titulo="Insumos autorizados y dosis">
         {catalogos}
-        <div className={visibles.insumos || visibles.dosis ? 'ff-campo ff-campo--completo ff-campo--error' : 'ff-campo ff-campo--completo'}>
-          <span className="ff-campo__label">Insumos del catálogo que el técnico verá precargados</span>
-          <ul className="ff-checks">
-            {insumosVisibles.map((i) => {
-              const elegido = datos.insumos.includes(i.id);
-              const completo = i.catalogo;
+        <Campo
+          id="ser-buscar-insumo"
+          label="Agregar insumo"
+          obligatorio
+          ancho="completo"
+          error={visibles.insumos}
+          ayuda="Seleccione al menos un insumo. La dosis se precarga desde el catálogo y se puede ajustar."
+        >
+          <Combobox
+            id="ser-buscar-insumo"
+            ariaLabel="Agregar insumo"
+            ariaInvalid={Boolean(visibles.insumos)}
+            placeholder="Buscar por nombre, principio activo o registro DIGESA…"
+            mensajeVacio="No hay insumos disponibles que coincidan con la búsqueda."
+            opciones={opcionesInsumos}
+            valor=""
+            disabled={cargandoCatalogos && insumos.length === 0}
+            onChange={(id) => {
+              const insumo = insumos.find((i) => i.id === id);
+              if (insumo) alternarInsumo(id, insumo.dosisEstandar);
+            }}
+          />
+        </Campo>
+        {datos.insumos.length > 0 ? (
+          <ul className="ff-checks ff-campo--completo">
+            {datos.insumos.map((id) => {
+              const insumo = insumos.find((i) => i.id === id);
               return (
-                <li key={i.id} className="ff-check">
-                  <input type="checkbox" id={`ser-insumo-${i.id}`} checked={elegido} onChange={() => alternarInsumo(i.id, completo?.dosisEstandar ?? '')} />
-                  <label htmlFor={`ser-insumo-${i.id}`} className="ff-check__nombre">
-                    {i.nombre}
+                <li key={id} className="ff-check">
+                  <input type="checkbox" id={`ser-insumo-${id}`} checked onChange={() => alternarInsumo(id, '')} />
+                  <label htmlFor={`ser-insumo-${id}`} className="ff-check__nombre">
+                    {insumo?.nombreComercial ?? `Insumo ${id.slice(0, 8)}`}
                   </label>
-                  {completo ? (
-                    <span className="ff-check__detalle">
-                      {completo.principioActivo} · {completo.concentracion} · DIGESA {completo.registroDigesa}
-                      {completo.estado === 'INACTIVO' ? ' · inactivo' : ''}
-                    </span>
-                  ) : null}
-                  {elegido ? (
-                    <div className="ff-check__dosis">
-                      <label htmlFor={`ser-dosis-${i.id}`}>Dosis referencial para este servicio</label>
+                  {insumo ? <span className="ff-check__detalle">{detalleInsumo(insumo)}</span> : null}
+                  <div className="ff-check__dosis">
+                    <Campo id={`ser-dosis-${id}`} label="Dosis referencial para este servicio" obligatorio>
                       <input
-                        id={`ser-dosis-${i.id}`}
+                        id={`ser-dosis-${id}`}
+                        aria-invalid={Boolean(visibles.dosis && !datos.dosis[id]?.trim()) || undefined}
+                        aria-describedby={visibles.dosis ? 'ser-dosis-error' : undefined}
                         type="text"
-                        value={datos.dosis[i.id] ?? ''}
-                        onChange={(e) => set('dosis', { ...datos.dosis, [i.id]: e.target.value })}
+                        required
+                        value={datos.dosis[id] ?? ''}
+                        onChange={(e) => set('dosis', { ...datos.dosis, [id]: e.target.value })}
                       />
-                    </div>
-                  ) : null}
+                    </Campo>
+                  </div>
                 </li>
               );
             })}
           </ul>
-          {visibles.insumos || visibles.dosis ? (
-            <span className="ff-campo__error">{visibles.insumos ?? visibles.dosis}</span>
-          ) : (
-            <span className="ff-campo__ayuda">Solo se listan insumos activos. La dosis se precarga desde el catálogo y se puede ajustar.</span>
-          )}
-        </div>
+        ) : null}
+        {visibles.dosis ? (
+          <span id="ser-dosis-error" className="ff-campo__error ff-campo--completo">{visibles.dosis}</span>
+        ) : null}
       </Bloque>
 
       <Bloque titulo="Equipos asignados">
-        <div className={visibles.equipos ? 'ff-campo ff-campo--completo ff-campo--error' : 'ff-campo ff-campo--completo'}>
-          <span className="ff-campo__label">Equipos del catálogo para este servicio</span>
-          <ul className="ff-checks">
-            {equiposVisibles.map((eq) => {
-              const elegido = datos.equipos.includes(eq.id);
-              const completo = eq.catalogo;
-              const deshabilitado = completo?.estadoOperativo === 'FUERA_SERVICIO' && !elegido;
+        <Campo
+          id="ser-buscar-equipo"
+          label="Agregar equipo"
+          obligatorio
+          ancho="completo"
+          error={visibles.equipos}
+          ayuda="Seleccione al menos un equipo. Los equipos fuera de servicio no se pueden agregar."
+        >
+          <Combobox
+            id="ser-buscar-equipo"
+            ariaLabel="Agregar equipo"
+            ariaInvalid={Boolean(visibles.equipos)}
+            placeholder="Buscar por nombre, código o tipo…"
+            mensajeVacio="No hay equipos disponibles que coincidan con la búsqueda."
+            opciones={opcionesEquipos}
+            valor=""
+            disabled={cargandoCatalogos && equipos.length === 0}
+            onChange={(id) => {
+              if (id) alternarEquipo(id);
+            }}
+          />
+        </Campo>
+        {datos.equipos.length > 0 ? (
+          <ul className="ff-checks ff-campo--completo">
+            {datos.equipos.map((id) => {
+              const equipo = equipos.find((e) => e.id === id);
               return (
-                <li key={eq.id} className={deshabilitado ? 'ff-check ff-check--deshabilitado' : 'ff-check'}>
-                  <input
-                    type="checkbox"
-                    id={`ser-equipo-${eq.id}`}
-                    checked={elegido}
-                    disabled={deshabilitado}
-                    onChange={() => alternarEquipo(eq.id)}
-                  />
-                  <label htmlFor={`ser-equipo-${eq.id}`} className="ff-check__nombre">
-                    {eq.nombre}
+                <li key={id} className="ff-check">
+                  <input type="checkbox" id={`ser-equipo-${id}`} checked onChange={() => alternarEquipo(id)} />
+                  <label htmlFor={`ser-equipo-${id}`} className="ff-check__nombre">
+                    {equipo?.nombre ?? `Equipo ${id.slice(0, 8)}`}
                   </label>
-                  {completo ? (
-                    <span className="ff-check__detalle">
-                      {completo.codigoInterno} · {etiquetaTipoEquipo(completo.tipo)} · {estadoDeEquipo(completo)}
-                    </span>
-                  ) : null}
+                  {equipo ? <span className="ff-check__detalle">{detalleEquipo(equipo)}</span> : null}
                 </li>
               );
             })}
           </ul>
-          {visibles.equipos ? <span className="ff-campo__error">{visibles.equipos}</span> : null}
-        </div>
+        ) : null}
       </Bloque>
 
       <Bloque titulo="Certificado">
         <Opciones
-          nombre="¿Requiere certificado?"
+          nombre="¿Requiere certificado? (obligatorio)"
           valor={datos.requiereCertificado}
           opciones={[
             { valor: true, etiqueta: 'Sí' },
@@ -334,12 +349,14 @@ export function NuevoServicioPage({
           <Campo
             id="ser-vigencia-dias"
             label="Vigencia del certificado"
+            obligatorio
             error={visibles.vigenciaDias}
             ayuda="Días que el certificado de este servicio se mantiene vigente."
           >
             <div className="ff-sufijo">
               <input
                 {...ariaError('ser-vigencia-dias', visibles.vigenciaDias)}
+                required
                 type="number"
                 min={1}
                 step={1}

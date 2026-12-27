@@ -17,6 +17,7 @@ interface Props {
   onSubiendoCambio?: (subiendo: boolean) => void;
   nombreDescarga?: string;
   deshabilitado?: boolean;
+  obligatorio?: boolean;
   /** Error del formulario sobre este campo (falta el archivo, o lo rechazó el servidor). */
   error?: string;
 }
@@ -25,7 +26,7 @@ interface Props {
  * Campo de PDF de Mantenimiento. Al elegir el archivo lo valida (tipo y tamaño),
  * lo sube de inmediato al almacenamiento y entrega la clave al formulario; si la subida falla se puede reintentar.
  */
-export function CampoPdf({ id, etiqueta, carpeta, clave, onCambiar, onSubiendoCambio, nombreDescarga, deshabilitado, error }: Props) {
+export function CampoPdf({ id, etiqueta, carpeta, clave, onCambiar, onSubiendoCambio, nombreDescarga, deshabilitado, obligatorio, error }: Props) {
   const subir = useSubirPdf();
   const abrir = useAbrirPdf(nombreDescarga);
   const [archivo, setArchivo] = useState<File | null>(null);
@@ -74,8 +75,8 @@ export function CampoPdf({ id, etiqueta, carpeta, clave, onCambiar, onSubiendoCa
   const problema = errorArchivo ?? (subir.isError ? mensajeDeError(subir.error) : abrir.isError ? mensajeDeError(abrir.error) : null);
 
   return (
-    <Campo id={id} label={etiqueta} error={error} ancho="completo">
-      <input {...ariaError(id, error)} type="file" accept="application/pdf" onChange={elegir} disabled={subir.isPending || deshabilitado} />
+    <Campo id={id} label={etiqueta} error={error} ancho="completo" obligatorio={obligatorio}>
+      <input {...ariaError(id, error)} type="file" accept="application/pdf" required={obligatorio && !clave} onChange={elegir} disabled={subir.isPending || deshabilitado} />
       <div className="mant-pdf">
         <span className="mant-pdf__estado" role="status">
           {estado}

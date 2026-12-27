@@ -68,9 +68,32 @@ describe('ClientesListPage', () => {
   it('una búsqueda sin coincidencias lo indica', () => {
     montar();
 
-    fireEvent.change(screen.getByLabelText('Buscar cliente'), { target: { value: 'zzz' } });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzz' } });
 
-    expect(screen.getByText(/Ningún cliente coincide con “zzz”/)).toBeInTheDocument();
+    expect(screen.getByText('Ningún cliente coincide con la búsqueda.')).toBeInTheDocument();
+  });
+
+  it.each(['kappa energia', '20512345678', 'kappa', 'energia'])('busca por %s', (consulta) => {
+    montar();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: consulta } });
+
+    expect(screen.getByRole('button', { name: 'Ver expediente de Kappa Energía S.A.' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ver expediente de Phi Industrial S.A.' })).not.toBeInTheDocument();
+  });
+
+  it('ordena por cliente y permite invertir el orden por último servicio', () => {
+    montar({ clientes: [
+      { ...clientes[1], ultimoServicio: '2026-02-01' },
+      { ...clientes[0], ultimoServicio: '2026-01-20' },
+    ] });
+    const expedientes = () => screen.getAllByRole('button', { name: /Ver expediente/ });
+
+    expect(expedientes()[0]).toHaveAccessibleName(/Kappa/);
+    const ordenar = screen.getByRole('button', { name: 'Último servicio' });
+    fireEvent.click(ordenar);
+    expect(expedientes()[0]).toHaveAccessibleName(/Kappa/);
+    fireEvent.click(ordenar);
+    expect(expedientes()[0]).toHaveAccessibleName(/Phi/);
   });
 
   it('el botón Nuevo cliente solo aparece si el rol puede crear', () => {

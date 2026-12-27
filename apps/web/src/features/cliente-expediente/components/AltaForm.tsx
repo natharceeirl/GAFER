@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Button } from '../../../shared/ui/atoms/Button';
 import './alta-form.css';
@@ -80,7 +81,8 @@ export function AltaFormLayout({
         meta={meta}
         action={
           <button type="button" className="alta-page__volver" onClick={onCancelar} disabled={enviando}>
-            ← Volver sin guardar
+            <ArrowLeft size={16} aria-hidden="true" />
+            Volver sin guardar
           </button>
         }
       />

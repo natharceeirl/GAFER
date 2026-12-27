@@ -20,6 +20,9 @@
 }
 
 .mant-rail__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   text-align: left;
   padding: 10px 12px;
   border: none;
@@ -30,6 +33,9 @@
   color: var(--gf-ink-soft);
   border-radius: var(--gf-radius);
   cursor: pointer;
+}
+.mant-rail__item > svg {
+  flex: none;
 }
 .mant-rail__item:hover {
   background: var(--gf-panel);
@@ -194,10 +200,31 @@
   }
 }
 
-.mant-tabla__anexos {
-  font-size: 12.5px;
-  color: var(--gf-ink-soft);
-  white-space: nowrap;
+.mant-accion-tabla {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  color: var(--gf-ink);
+  cursor: pointer;
+}
+.mant-accion-tabla:hover:not(:disabled) {
+  background: var(--gf-ink);
+  color: var(--gf-panel);
+}
+.mant-accion-tabla:disabled {
+  color: var(--gf-ink-faint);
+  cursor: default;
+}
+.mant-anexos {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
 }
 
 .mant-director {
@@ -280,7 +307,8 @@
   flex-wrap: wrap;
   gap: 4px 12px;
 }
-.mant-fila--inactiva td {
+.mant-fila--inactiva td,
+.mant-seccion .dt__tabla tr:has(.mant-estado.mant-estado--off) td {
   color: var(--gf-ink-faint);
 }
 

@@ -50,6 +50,7 @@ export function DialogoClave({ nombre, usuario, enviando, error, onGuardar, onCa
         <input
           {...ariaError(`${id}-clave`, errores.clave)}
           type="password"
+          autoFocus
           autoComplete="new-password"
           value={clave}
           onChange={(e) => setClave(e.target.value)}

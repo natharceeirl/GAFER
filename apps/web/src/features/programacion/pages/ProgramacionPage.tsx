@@ -1,14 +1,24 @@
 import { useState } from 'react';
+import type { ColorAura } from '@gafer/contracts';
+import { Badge } from '../../../shared/ui/atoms/Badge';
+import { DataTable, type ColumnaTabla } from '../../../shared/ui/molecules/DataTable';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
-import { PerforatedDivider } from '../../../shared/ui/molecules/PerforatedDivider';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { fechaLocal } from '../../../shared/lib/fecha';
 import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
+import { etiquetaTipoServicio } from '../../cliente-expediente/model/catalogos-servicio';
 import { useTecnicosProgramables, useVisitasDelDia } from '../api/use-programacion';
-import { FilaVisita } from '../components/FilaVisita';
+import { AccionesVisita } from '../components/AccionesVisita';
 import { FormularioVisita } from '../components/FormularioVisita';
-import type { PreseleccionVisita } from '../model/programacion';
+import type { EstadoCampo, PreseleccionVisita, VisitaProgramacion } from '../model/programacion';
 import './programacion-page.css';
+
+const ESTADO: Record<EstadoCampo, { etiqueta: string; color: ColorAura }> = {
+  PENDIENTE: { etiqueta: 'Pendiente', color: 'SIN_COLOR' },
+  EN_CURSO: { etiqueta: 'En curso', color: 'AMARILLO' },
+  EN_REVISION: { etiqueta: 'En revisión', color: 'VERDE' },
+};
+const SIN_TITULAR = 'Sin titular · cualquier técnico';
 
 /**
  * Programación de visitas (§8.1, GAF-72), para Administrador y Supervisor, contra el API: lo que se programa aquí
@@ -23,6 +33,39 @@ export function ProgramacionPage({ preseleccion }: { preseleccion?: Preseleccion
   const visitas = useVisitasDelDia(fechaAgenda);
   const tecnicos = useTecnicosProgramables();
   const agenda = visitas.data ?? [];
+  const columnas: ColumnaTabla<VisitaProgramacion>[] = [
+    { id: 'hora', etiqueta: 'Hora', valorOrden: (v) => v.hora, render: (v) => <time className="prog-fila__hora" dateTime={v.hora}>{v.hora}</time> },
+    {
+      id: 'sede', etiqueta: 'Cliente · sede', valorOrden: (v) => `${v.clienteCodigoCorto} · ${v.sedeNombre}`,
+      render: (v) => (
+        <>
+          <strong>{v.clienteCodigoCorto}</strong> · {v.sedeNombre}
+          {v.observaciones ? <p className="prog-fila__obs">{v.observaciones}</p> : null}
+        </>
+      ),
+    },
+    {
+      id: 'servicio', etiqueta: 'Servicio', valorOrden: (v) => etiquetaTipoServicio(v.servicioTipo),
+      render: (v) => etiquetaTipoServicio(v.servicioTipo),
+    },
+    {
+      id: 'estado', etiqueta: 'Estado', valorOrden: (v) => ESTADO[v.estadoCampo].etiqueta,
+      render: (v) => (
+        <>
+          <Badge color={ESTADO[v.estadoCampo].color}>{ESTADO[v.estadoCampo].etiqueta}</Badge>
+          {v.origen === 'ATENCION_EN_SEDE' ? <span className="prog-fila__origen">Atención sin programar</span> : null}
+        </>
+      ),
+    },
+    {
+      id: 'tecnico', etiqueta: 'Técnico titular', valorOrden: (v) => v.tecnicoTitularNombre ?? SIN_TITULAR,
+      render: (v) => v.tecnicoTitularNombre ?? SIN_TITULAR,
+    },
+    {
+      id: 'acciones', etiqueta: 'Acciones',
+      render: (v) => <AccionesVisita visita={v} tecnicos={tecnicos.data ?? []} hoy={hoy} />,
+    },
+  ];
 
   return (
     <div className="prog-page">
@@ -47,17 +90,19 @@ export function ProgramacionPage({ preseleccion }: { preseleccion?: Preseleccion
             <EstadoCargando mensaje="Cargando visitas…" />
           ) : visitas.isError ? (
             <EstadoError mensaje={mensajeDeError(visitas.error)} onReintentar={() => void visitas.refetch()} />
-          ) : agenda.length === 0 ? (
-            <p className="prog-vacio">No hay visitas programadas para esta fecha.</p>
           ) : (
-            <ul className="prog-lista">
-              {agenda.map((v, i) => (
-                <li key={v.id}>
-                  <FilaVisita visita={v} tecnicos={tecnicos.data ?? []} hoy={hoy} />
-                  {i < agenda.length - 1 && <PerforatedDivider />}
-                </li>
-              ))}
-            </ul>
+            <DataTable
+              ariaLabel="Agenda de visitas"
+              filas={agenda}
+              clave={(v) => v.id}
+              columnas={columnas}
+              busqueda={{
+                placeholder: 'Cliente, sede, servicio o técnico',
+                textoBusqueda: (v) => `${v.clienteCodigoCorto} ${v.sedeNombre} ${etiquetaTipoServicio(v.servicioTipo)} ${v.tecnicoTitularNombre ?? SIN_TITULAR} ${v.hora}`,
+              }}
+              ordenInicial={{ columnaId: 'hora', direccion: 'asc' }}
+              mensajeVacio={agenda.length ? 'Ninguna visita coincide con la búsqueda.' : 'No hay visitas programadas para esta fecha.'}
+            />
           )}
         </section>
 

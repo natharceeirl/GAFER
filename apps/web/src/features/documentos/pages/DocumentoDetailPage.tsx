@@ -4,6 +4,7 @@ import { admiteVistaPrevia, codigoDocumentoVisible, sugerenciaFechasCertificado 
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
+import { toast } from '../../../shared/lib/toast';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import type { Rol } from '../../auth/model/roles';
 import {
@@ -192,6 +193,18 @@ export function DocumentoDetailPage({
     setErrorMotivo(undefined);
   }
 
+  function confirmarAccion(mensaje: string) {
+    setAviso(mensaje);
+    toast.exito(mensaje);
+  }
+
+  function informarError(mensaje: string, campo?: string) {
+    setAviso(null);
+    if (campo) setErrorMotivo(campo);
+    else setError(mensaje);
+    toast.error(campo ?? mensaje);
+  }
+
   async function cambiarEstado(nuevoEstado: EstadoDocumento, mensaje: string, motivoTransicion?: string) {
     setError(null);
     setErrorMotivo(undefined);
@@ -200,11 +213,10 @@ export function DocumentoDetailPage({
       await transicionar.mutateAsync({ id, nuevoEstado, motivo: motivoTransicion });
       setAccion(null);
       setMotivo('');
-      setAviso(mensaje);
+      confirmarAccion(mensaje);
     } catch (e) {
       const deMotivo = e instanceof ErrorApi ? e.campos.motivo : undefined;
-      if (deMotivo) setErrorMotivo(deMotivo);
-      else setError(mensajeDeError(e));
+      informarError(mensajeDeError(e), deMotivo);
     }
   }
 
@@ -215,13 +227,12 @@ export function DocumentoDetailPage({
     try {
       await reabrirDocumento.mutateAsync({ id, ...motivoReapertura });
       setAccion(null);
-      setAviso(esInforme
+      confirmarAccion(esInforme
         ? 'Documento reabierto para modificar: el PDF anterior se conserva y la nueva aprobación emitirá otro.'
         : 'Documento reabierto. Ahora puede anularlo para crear uno nuevo.');
     } catch (e) {
       const deMotivo = e instanceof ErrorApi ? (e.campos.motivoCatalogo ?? e.campos.detalle) : undefined;
-      if (deMotivo) setErrorMotivo(deMotivo);
-      else setError(mensajeDeError(e));
+      informarError(mensajeDeError(e), deMotivo);
     }
   }
 
@@ -285,12 +296,9 @@ export function DocumentoDetailPage({
       onCancelar={() => abrir(null)}
       onEmitido={(mensaje) => {
         abrir(null);
-        setAviso(mensaje);
+        confirmarAccion(mensaje);
       }}
-      onError={(mensaje) => {
-        setAviso(null);
-        setError(mensaje);
-      }}
+      onError={informarError}
     />
   ) : null;
   const bloqueoAprobacion = motivoAprobacionBloqueada(evidencias);
@@ -334,13 +342,10 @@ export function DocumentoDetailPage({
                       sugerencia={sugerenciaFechasCertificado(hoy, datosCertificado.vigenciaDias)}
                       onEmitido={(mensaje, emitido) => {
                         setError(null);
-                        setAviso(mensaje);
+                        confirmarAccion(mensaje);
                         onAbrirDocumento?.(emitido.id);
                       }}
-                      onError={(mensaje) => {
-                        setAviso(null);
-                        setError(mensaje);
-                      }}
+                      onError={informarError}
                     />
                   ) : puedeCrearOtro ? (
                     <Button variant="primary" onClick={() => void crearUnoNuevo()} disabled={crearReporte.isPending}>

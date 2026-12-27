@@ -4,6 +4,9 @@
 }
 
 .alta-page__volver {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border: none;
   background: none;
   font-family: var(--gf-font-ui);

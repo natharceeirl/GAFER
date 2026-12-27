@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sinMarcaObligatoria } from '../pruebas/sin-marca-obligatoria';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NuevoInsumoPage } from './NuevoInsumoPage';
@@ -38,7 +39,7 @@ function montar(props: Partial<Parameters<typeof NuevoInsumoPage>[0]> = {}) {
   );
 }
 
-const escribir = (etiqueta: string, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
+const escribir = (etiqueta: string, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta, { normalizer: sinMarcaObligatoria }), { target: { value: valor } });
 const pdf = (nombre: string) => new File(['%PDF-1.4'], nombre, { type: 'application/pdf' });
 
 describe('NuevoInsumoPage', () => {
@@ -81,11 +82,11 @@ describe('NuevoInsumoPage', () => {
       escribir('Registro DIGESA', 'DIG-1980-SA');
       escribir('Concentración', '25%');
       escribir('Dosis estándar', '10 ml/L');
-      fireEvent.change(screen.getByLabelText('Ficha técnica (PDF)'), { target: { files: [pdf('ficha.pdf')] } });
+      fireEvent.change(screen.getByLabelText('Ficha técnica (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('ficha.pdf')] } });
       await screen.findByText('Archivo cargado: ficha.pdf');
-      fireEvent.change(screen.getByLabelText('Hoja de seguridad MSDS (PDF)'), { target: { files: [pdf('msds.pdf')] } });
+      fireEvent.change(screen.getByLabelText('Hoja de seguridad MSDS (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('msds.pdf')] } });
       await screen.findByText('Archivo cargado: msds.pdf');
-      fireEvent.change(screen.getByLabelText('Autorización DIGESA — resolución directoral (PDF)'), { target: { files: [pdf('resolucion.pdf')] } });
+      fireEvent.change(screen.getByLabelText('Autorización DIGESA — resolución directoral (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('resolucion.pdf')] } });
       await screen.findByText('Archivo cargado: resolucion.pdf');
 
       fireEvent.click(screen.getByRole('button', { name: 'Registrar insumo' }));
@@ -106,10 +107,10 @@ describe('NuevoInsumoPage', () => {
 
     it('las listas de presentación y unidad usan las etiquetas de pantalla, no los códigos', () => {
       montar();
-      const presentaciones = within(screen.getByLabelText('Presentación')).getAllByRole('option').map((o) => o.textContent);
+      const presentaciones = within(screen.getByLabelText('Presentación', { normalizer: sinMarcaObligatoria })).getAllByRole('option').map((o) => o.textContent);
       expect(presentaciones).toContain('Líquido');
       expect(presentaciones).not.toContain('LIQUIDO');
-      expect(within(screen.getByLabelText('Unidad de medida')).getByRole('option', { name: 'Mililitros (ml)' })).toHaveValue('ML');
+      expect(within(screen.getByLabelText('Unidad de medida', { normalizer: sinMarcaObligatoria })).getByRole('option', { name: 'Mililitros (ml)' })).toHaveValue('ML');
     });
 
     it('no deja guardar mientras se sube un PDF', async () => {
@@ -123,7 +124,7 @@ describe('NuevoInsumoPage', () => {
       });
       montar({ inicial });
 
-      fireEvent.change(screen.getByLabelText('Ficha técnica (PDF)'), { target: { files: [pdf('nueva.pdf')] } });
+      fireEvent.change(screen.getByLabelText('Ficha técnica (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('nueva.pdf')] } });
 
       await screen.findByText('Subiendo nueva.pdf…');
       expect(screen.getByRole('button', { name: 'Guardar insumo' })).toBeDisabled();
@@ -143,8 +144,8 @@ describe('NuevoInsumoPage', () => {
       montar({ inicial });
 
       expect(screen.getByRole('heading', { name: 'Editar insumo' })).toBeInTheDocument();
-      expect(screen.getByLabelText('Nombre comercial')).toHaveValue('Brodifacoum 0.005% bloque');
-      expect(screen.getByLabelText('Presentación')).toHaveValue('BLOQUE');
+      expect(screen.getByLabelText('Nombre comercial', { normalizer: sinMarcaObligatoria })).toHaveValue('Brodifacoum 0.005% bloque');
+      expect(screen.getByLabelText('Presentación', { normalizer: sinMarcaObligatoria })).toHaveValue('BLOQUE');
       expect(screen.getAllByText('Archivo cargado.')).toHaveLength(2);
 
       escribir('Concentración', '0.01%');
@@ -157,7 +158,7 @@ describe('NuevoInsumoPage', () => {
       montar({ inicial });
       expect(screen.getByText('Falta la autorización DIGESA (resolución directoral). Adjúntela para completar la ficha.')).toBeInTheDocument();
 
-      fireEvent.change(screen.getByLabelText('Autorización DIGESA — resolución directoral (PDF)'), { target: { files: [pdf('rd.pdf')] } });
+      fireEvent.change(screen.getByLabelText('Autorización DIGESA — resolución directoral (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('rd.pdf')] } });
       await screen.findByText('Archivo cargado: rd.pdf');
       expect(screen.queryByText(/Falta la autorización DIGESA/)).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
@@ -211,7 +212,7 @@ describe('NuevoInsumoPage', () => {
 
     it('la categoría toxicológica muestra las clases OMS con su grado de peligro', () => {
       montar();
-      const opciones = within(screen.getByLabelText('Categoría toxicológica (OMS)')).getAllByRole('option').map((o) => o.textContent);
+      const opciones = within(screen.getByLabelText('Categoría toxicológica (OMS)', { normalizer: sinMarcaObligatoria })).getAllByRole('option').map((o) => o.textContent);
       expect(opciones).toEqual(['Sin dato', 'Ia — Extremadamente peligroso', 'Ib — Altamente peligroso', 'II — Moderadamente peligroso', 'III — Ligeramente peligroso', 'U — Improbable que presente peligro agudo']);
     });
 
@@ -227,8 +228,8 @@ describe('NuevoInsumoPage', () => {
           ],
         },
       });
-      expect(screen.getByLabelText('Categoría toxicológica (OMS)')).toHaveValue('III');
-      expect(screen.getByLabelText('Antídoto')).toHaveValue('Vitamina K1 (demo)');
+      expect(screen.getByLabelText('Categoría toxicológica (OMS)', { normalizer: sinMarcaObligatoria })).toHaveValue('III');
+      expect(screen.getByLabelText('Antídoto', { normalizer: sinMarcaObligatoria })).toHaveValue('Vitamina K1 (demo)');
 
       fireEvent.click(screen.getByRole('button', { name: 'Quitar ingrediente activo 1' }));
       fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
@@ -277,7 +278,7 @@ describe('NuevoInsumoPage', () => {
       const { rerender } = montar({ inicial, erroresServidor: { registroDigesa: 'Ya existe un insumo con ese registro DIGESA.' } });
 
       expect(screen.getByText('Ya existe un insumo con ese registro DIGESA.')).toBeInTheDocument();
-      expect(screen.getByLabelText('Registro DIGESA')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText('Registro DIGESA', { normalizer: sinMarcaObligatoria })).toHaveAttribute('aria-invalid', 'true');
 
       escribir('Registro DIGESA', 'DIG-9999-SA');
       expect(screen.queryByText('Ya existe un insumo con ese registro DIGESA.')).toBeNull();

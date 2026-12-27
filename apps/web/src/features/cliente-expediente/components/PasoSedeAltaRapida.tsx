@@ -100,9 +100,10 @@ export function PasoSedeAltaRapida({
           ) : (
             <Bloque titulo="Ubicación">
               {CAMPOS_UBICACION.map((campo) => (
-                <Campo key={campo} id={`principal-${campo}`} label={ETIQUETAS[campo]} error={visibles[campo]}>
+                <Campo key={campo} id={`principal-${campo}`} label={ETIQUETAS[campo]} obligatorio error={visibles[campo]}>
                   <input
                     {...ariaError(`principal-${campo}`, visibles[campo])}
+                    required
                     type="text"
                     value={ubicacion[campo]}
                     onChange={(e) => setUbicacion((prev) => ({ ...prev, [campo]: e.target.value }))}

@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { CATALOGOS_TEXTO_DEFECTO, type EdicionContenidoInforme } from '@gafer/contracts';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
+import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { useCorregirContenido } from '../api/use-documentos';
@@ -64,7 +65,10 @@ export function EdicionContenidoFormulario({ documentoId, edicion, onCancelar, o
       onCancelar();
       return;
     }
-    guardar.mutate({ version: edicion.version, cambios }, { onSuccess: onGuardado });
+    guardar.mutate({ version: edicion.version, cambios }, {
+      onSuccess: onGuardado,
+      onError: (error) => toast.error(erroresDelServidor(error).general ?? mensajeDeError(error)),
+    });
   }
 
   // Productos: los autorizados del servicio y los que ya figuran en el informe (aunque ya no estén autorizados).

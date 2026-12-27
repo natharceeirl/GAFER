@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sinMarcaObligatoria } from '../pruebas/sin-marca-obligatoria';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfiguracionSeccion } from './ConfiguracionSeccion';
@@ -16,7 +17,7 @@ function montar(estado: EstadoApi, soloLectura = false) {
   );
 }
 
-const escribir = (etiqueta: string, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
+const escribir = (etiqueta: string, valor: string) => fireEvent.change(screen.getByLabelText(etiqueta, { normalizer: sinMarcaObligatoria }), { target: { value: valor } });
 
 describe('ConfiguracionSeccion', () => {
   beforeEach(() => {
@@ -41,7 +42,7 @@ describe('ConfiguracionSeccion', () => {
       { archivo: new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'licencia.pdf', { type: 'application/pdf' }), mensaje: /pesa más de 10 MB/ },
     ])('rechaza archivos inválidos antes de pedir una URL', async ({ archivo, mensaje }) => {
       montar(crearEstadoApi());
-      fireEvent.change(await screen.findByLabelText(etiqueta), { target: { files: [archivo] } });
+      fireEvent.change(await screen.findByLabelText(etiqueta, { normalizer: sinMarcaObligatoria }), { target: { files: [archivo] } });
 
       expect(screen.getByRole('alert')).toHaveTextContent(mensaje);
       expect(llamadasA(fetchMock, 'POST', '/storage/upload-url')).toHaveLength(0);
@@ -52,7 +53,7 @@ describe('ConfiguracionSeccion', () => {
       const estado = crearEstadoApi({ configuracion: configuracionApi({ director: null, resolucionSanitaria: '' }) });
       montar(estado);
       expect(await screen.findByText('Sin archivo cargado.')).toBeInTheDocument();
-      fireEvent.change(screen.getByLabelText(etiqueta), { target: { files: [archivoPdf()] } });
+      fireEvent.change(screen.getByLabelText(etiqueta, { normalizer: sinMarcaObligatoria }), { target: { files: [archivoPdf()] } });
       await screen.findByText('Archivo cargado: licencia.pdf');
       expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
       fireEvent.click(screen.getByRole('button', { name: 'Guardar licencia sanitaria' }));
@@ -68,7 +69,7 @@ describe('ConfiguracionSeccion', () => {
       montar(estado);
       const licencia = within(await screen.findByRole('form', { name: 'Licencia sanitaria' }));
       expect(licencia.getByText('Archivo cargado.')).toBeInTheDocument();
-      fireEvent.change(licencia.getByLabelText(etiqueta), { target: { files: [archivoPdf()] } });
+      fireEvent.change(licencia.getByLabelText(etiqueta, { normalizer: sinMarcaObligatoria }), { target: { files: [archivoPdf()] } });
       await licencia.findByText('Archivo cargado: licencia.pdf');
       expect(estado.configuracion.parametros).toMatchObject({ empresa: { resolucionSanitariaKey: claveAnterior } });
       fireEvent.click(licencia.getByRole('button', { name: 'Guardar licencia sanitaria' }));
@@ -105,14 +106,14 @@ describe('ConfiguracionSeccion', () => {
     montar(crearEstadoApi());
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando configuración…');
-    expect(await screen.findByLabelText('Nombre completo')).toHaveValue('Ing. Director Demo');
-    expect(screen.getByLabelText('N° de CIP')).toHaveValue('84512');
-    expect(screen.getByLabelText('Resolución sanitaria de GAFER')).toHaveValue('0023-2024-DESA/MINSA');
+    expect(await screen.findByLabelText('Nombre completo', { normalizer: sinMarcaObligatoria })).toHaveValue('Ing. Director Demo');
+    expect(screen.getByLabelText('N° de CIP', { normalizer: sinMarcaObligatoria })).toHaveValue('84512');
+    expect(screen.getByLabelText('Resolución sanitaria de GAFER', { normalizer: sinMarcaObligatoria })).toHaveValue('0023-2024-DESA/MINSA');
   });
 
   it('guarda con PATCH, avisa y el servidor devuelve el director nuevo', async () => {
     montar(crearEstadoApi());
-    await screen.findByLabelText('Nombre completo');
+    await screen.findByLabelText('Nombre completo', { normalizer: sinMarcaObligatoria });
 
     escribir('Nombre completo', 'Ing. Ana Paz Soto');
     escribir('N° de CIP', '12345');
@@ -127,10 +128,10 @@ describe('ConfiguracionSeccion', () => {
 
   it('el CIP solo admite dígitos y se exigen de 4 a 7', async () => {
     montar(crearEstadoApi());
-    await screen.findByLabelText('Nombre completo');
+    await screen.findByLabelText('Nombre completo', { normalizer: sinMarcaObligatoria });
 
     escribir('N° de CIP', 'ab12');
-    expect(screen.getByLabelText('N° de CIP')).toHaveValue('12');
+    expect(screen.getByLabelText('N° de CIP', { normalizer: sinMarcaObligatoria })).toHaveValue('12');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
 
     expect(screen.getByText('El CIP debe contener entre 4 y 7 dígitos numéricos')).toBeInTheDocument();
@@ -139,9 +140,9 @@ describe('ConfiguracionSeccion', () => {
 
   it('carga la firma como imagen, la muestra y la manda como data URL', async () => {
     montar(crearEstadoApi());
-    await screen.findByLabelText('Nombre completo');
+    await screen.findByLabelText('Nombre completo', { normalizer: sinMarcaObligatoria });
 
-    fireEvent.change(screen.getByLabelText('Firma gráfica'), { target: { files: [new File([new Uint8Array([137, 80, 78, 71])], 'firma.png', { type: 'image/png' })] } });
+    fireEvent.change(screen.getByLabelText('Firma gráfica', { normalizer: sinMarcaObligatoria }), { target: { files: [new File([new Uint8Array([137, 80, 78, 71])], 'firma.png', { type: 'image/png' })] } });
 
     expect(await screen.findByAltText('Firma cargada del Director Técnico')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
@@ -151,9 +152,9 @@ describe('ConfiguracionSeccion', () => {
 
   it('rechaza una firma que no es PNG ni JPG', async () => {
     montar(crearEstadoApi());
-    await screen.findByLabelText('Nombre completo');
+    await screen.findByLabelText('Nombre completo', { normalizer: sinMarcaObligatoria });
 
-    fireEvent.change(screen.getByLabelText('Firma gráfica'), { target: { files: [new File(['x'], 'firma.pdf', { type: 'application/pdf' })] } });
+    fireEvent.change(screen.getByLabelText('Firma gráfica', { normalizer: sinMarcaObligatoria }), { target: { files: [new File(['x'], 'firma.pdf', { type: 'application/pdf' })] } });
 
     expect(screen.getByText('La firma debe ser una imagen PNG o JPG.')).toBeInTheDocument();
     expect(screen.queryByAltText('Firma cargada del Director Técnico')).toBeNull();
@@ -178,7 +179,7 @@ describe('ConfiguracionSeccion', () => {
         ? json(400, { statusCode: 400, message: ['x'], errors: [{ path: 'resolucionSanitaria', message: 'Resolución no válida' }] })
         : lectura(url, init),
     );
-    await screen.findByLabelText('Nombre completo');
+    await screen.findByLabelText('Nombre completo', { normalizer: sinMarcaObligatoria });
 
     fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
 
@@ -203,6 +204,6 @@ describe('ConfiguracionSeccion', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('El servidor no pudo completar la operación');
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByLabelText('Nombre completo')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Nombre completo', { normalizer: sinMarcaObligatoria })).toBeInTheDocument();
   });
 });

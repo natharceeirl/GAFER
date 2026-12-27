@@ -113,9 +113,10 @@ export function NuevoClientePage({
       onCancelar={onCancelar}
     >
       <Bloque titulo="Datos de la empresa">
-        <Campo id="cli-razon" label="Razón social" error={visibles.razonSocial} ancho="completo">
+        <Campo id="cli-razon" label="Razón social" obligatorio error={visibles.razonSocial} ancho="completo">
           <input
             {...ariaError('cli-razon', visibles.razonSocial)}
+            required
             type="text"
             value={datos.razonSocial}
             onChange={(e) => set('razonSocial', e.target.value)}
@@ -126,6 +127,7 @@ export function NuevoClientePage({
         <Campo
           id="cli-ruc"
           label="RUC"
+          obligatorio={!edicion}
           error={edicion ? undefined : visibles.ruc}
           ayuda={
             edicion ? 'No se puede cambiar una vez registrado.' : '11 dígitos. Las personas naturales se registran como sede del cliente VARIOS.'
@@ -133,6 +135,7 @@ export function NuevoClientePage({
         >
           <input
             {...ariaError('cli-ruc', edicion ? undefined : visibles.ruc)}
+            required={!edicion}
             className="ff-campo__mono"
             type="text"
             inputMode="numeric"
@@ -146,6 +149,7 @@ export function NuevoClientePage({
         <Campo
           id="cli-codigo"
           label="Código corto"
+          obligatorio={!edicion}
           error={edicion ? undefined : visibles.codigoCorto}
           ayuda={
             edicion
@@ -155,6 +159,7 @@ export function NuevoClientePage({
         >
           <input
             {...ariaError('cli-codigo', edicion ? undefined : visibles.codigoCorto)}
+            required={!edicion}
             className="ff-campo__mono"
             type="text"
             maxLength={10}
@@ -164,17 +169,18 @@ export function NuevoClientePage({
             placeholder="Ej.: DEMO"
           />
         </Campo>
-        <Campo id="cli-direccion" label="Dirección fiscal" error={visibles.direccionFiscal} ancho="completo">
+        <Campo id="cli-direccion" label="Dirección fiscal" obligatorio error={visibles.direccionFiscal} ancho="completo">
           <input
             {...ariaError('cli-direccion', visibles.direccionFiscal)}
+            required
             type="text"
             value={datos.direccionFiscal}
             onChange={(e) => set('direccionFiscal', e.target.value)}
             placeholder="Ej.: Av. Principal 123, distrito, provincia"
           />
         </Campo>
-        <Campo id="cli-giro" label="Giro del negocio" error={visibles.giro} ayuda="Se edita en Mantenimiento → Catálogos de texto.">
-          <select {...ariaError('cli-giro', visibles.giro)} value={datos.giro} onChange={(e) => set('giro', e.target.value)}>
+        <Campo id="cli-giro" label="Giro del negocio" obligatorio error={visibles.giro} ayuda="Se edita en Mantenimiento → Catálogos de texto.">
+          <select {...ariaError('cli-giro', visibles.giro)} required value={datos.giro} onChange={(e) => set('giro', e.target.value)}>
             <option value="">Seleccione un giro…</option>
             {girosOpciones.map((g) => (
               <option key={g} value={g}>
@@ -197,27 +203,30 @@ export function NuevoClientePage({
       </Bloque>
 
       <Bloque titulo="Contacto principal">
-        <Campo id="cli-contacto-nombre" label="Nombre" error={visibles.contactoNombre}>
+        <Campo id="cli-contacto-nombre" label="Nombre" obligatorio error={visibles.contactoNombre}>
           <input
             {...ariaError('cli-contacto-nombre', visibles.contactoNombre)}
+            required
             type="text"
             value={datos.contactoNombre}
             onChange={(e) => set('contactoNombre', e.target.value)}
             placeholder="Ej.: Nombre Apellido"
           />
         </Campo>
-        <Campo id="cli-contacto-cargo" label="Cargo" error={visibles.contactoCargo}>
+        <Campo id="cli-contacto-cargo" label="Cargo" obligatorio error={visibles.contactoCargo}>
           <input
             {...ariaError('cli-contacto-cargo', visibles.contactoCargo)}
+            required
             type="text"
             value={datos.contactoCargo}
             onChange={(e) => set('contactoCargo', e.target.value)}
             placeholder="Ej.: Jefe de Calidad"
           />
         </Campo>
-        <Campo id="cli-contacto-telefono" label="Teléfono" error={visibles.contactoTelefono}>
+        <Campo id="cli-contacto-telefono" label="Teléfono" obligatorio error={visibles.contactoTelefono}>
           <input
             {...ariaError('cli-contacto-telefono', visibles.contactoTelefono)}
+            required
             type="tel"
             inputMode="tel"
             maxLength={LARGO_MAXIMO_TELEFONO}
@@ -226,9 +235,10 @@ export function NuevoClientePage({
             placeholder="Ej.: 900 000 000"
           />
         </Campo>
-        <Campo id="cli-contacto-correo" label="Correo" error={visibles.contactoCorreo}>
+        <Campo id="cli-contacto-correo" label="Correo" obligatorio error={visibles.contactoCorreo}>
           <input
             {...ariaError('cli-contacto-correo', visibles.contactoCorreo)}
+            required
             type="email"
             value={datos.contactoCorreo}
             onChange={(e) => set('contactoCorreo', e.target.value)}

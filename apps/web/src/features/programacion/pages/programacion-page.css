@@ -5,7 +5,7 @@
 
 .prog-page__cuerpo {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 24px;
   align-items: start;
   padding: 24px 32px 48px;
@@ -22,6 +22,7 @@
 
 .prog-agenda__cabecera {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
@@ -50,64 +51,15 @@
   font-family: var(--gf-font-ui);
 }
 
-.prog-vacio {
-  margin: 0;
-  padding: 16px;
-  border: 1.5px dashed var(--gf-rule-strong);
-  border-radius: var(--gf-radius);
-  color: var(--gf-ink-soft);
-  font-size: 14px;
-}
-
-.prog-lista {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border: 1.5px solid var(--gf-rule-strong);
-  border-radius: var(--gf-radius);
-  background: var(--gf-panel);
-}
-
-.prog-fila {
-  display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1.1fr) auto;
-  grid-template-areas:
-    'hora donde servicio estado'
-    '. tecnico tecnico tecnico';
-  align-items: center;
-  gap: 4px 12px;
-  padding: 10px 16px 6px;
-  font-size: 14px;
-}
 .prog-fila__hora {
-  grid-area: hora;
   font-family: var(--gf-font-mono);
   font-weight: 600;
 }
-.prog-fila__donde {
-  grid-area: donde;
-  font-weight: 700;
-}
-.prog-fila__donde span {
-  font-weight: 400;
-  color: var(--gf-ink-soft);
-}
-.prog-fila__servicio {
-  grid-area: servicio;
-  color: var(--gf-ink-soft);
-}
-.prog-fila > .badge {
-  grid-area: estado;
-}
-.prog-fila__tecnico {
-  grid-area: tecnico;
-  font-size: 12.5px;
-  color: var(--gf-ink-faint);
-}
 /* GAF-114: visita creada por una atención en sede sin programar. */
 .prog-fila__origen {
-  display: inline-block;
-  margin-left: 8px;
+  display: block;
+  width: fit-content;
+  margin-block-start: 4px;
   padding: 0 6px;
   border: 1px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
@@ -116,8 +68,8 @@
   color: var(--gf-ink-soft);
 }
 .prog-fila__obs {
-  margin: 0;
-  padding: 0 16px 10px 80px;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
   font-size: 12.5px;
   color: var(--gf-ink-soft);
 }
@@ -144,25 +96,26 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 0 16px 10px 80px;
+}
+.prog-page .dt-acciones .btn {
+  min-width: 44px;
+  padding-inline: 10px;
 }
 .prog-fila__nota {
   margin: 0;
-  padding: 0 16px 10px 80px;
   font-size: 12.5px;
   color: var(--gf-ink-faint);
 }
 .prog-edicion {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 12px;
-  padding: 0 16px 10px 80px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 13rem;
 }
 .prog-edicion > .prog-fila__acciones,
 .prog-edicion > .prog-fila__nota,
 .prog-edicion > .prog-error {
   grid-column: 1 / -1;
-  padding-left: 0;
 }
 .prog-error {
   margin: 0;
@@ -174,26 +127,13 @@
   font-weight: 600;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1200px) {
   .prog-page__cuerpo {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 560px) {
-  .prog-fila {
-    grid-template-columns: 48px 1fr auto;
-    grid-template-areas:
-      'hora donde estado'
-      '. servicio servicio'
-      '. tecnico tecnico';
-  }
-  .prog-fila__obs,
-  .prog-fila__acciones,
-  .prog-fila__nota,
-  .prog-edicion {
-    padding-left: 16px;
-  }
-  .prog-edicion {
-    grid-template-columns: 1fr;
+  .prog-page__cuerpo {
+    padding-inline: 16px;
   }
 }

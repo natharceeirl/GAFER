@@ -5,6 +5,7 @@
 
 .inv-page__body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   padding: 24px 32px 48px;
 }
@@ -51,34 +52,14 @@
   cursor: pointer;
 }
 
-.inv-tabla {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13.5px;
-  border: 1.5px solid var(--gf-rule-strong);
-  border-radius: var(--gf-radius);
-  overflow: hidden;
-  background: var(--gf-panel);
+.inv-movimientos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
-.inv-tabla th {
-  text-align: left;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--gf-ink-faint);
-  padding: 10px 12px;
-  border-bottom: 1.5px solid var(--gf-rule-strong);
-  background: var(--gf-panel-raised);
-}
-.inv-tabla td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--gf-rule);
-}
-.inv-tabla tr:last-child td {
-  border-bottom: none;
-}
-.inv-tabla__mono {
-  font-family: var(--gf-font-mono);
+.inv-movimientos h2 {
+  margin: 0;
+  font-size: 16px;
 }
 
 .inv-estado {

@@ -1,4 +1,6 @@
 import type { Personal } from '@gafer/contracts';
+import { mensajeDeError } from '../../../shared/api/errores';
+import { toast } from '../../../shared/lib/toast';
 import { useActualizarPersonal, useCrearPersonal, usePersonal } from '../api/use-personal';
 import { camposDeErrorPersonal, datosDePersonal, type DatosPersonal } from '../model/personal-mapper';
 import { NuevoPersonalPage } from './NuevoPersonalPage';
@@ -23,10 +25,13 @@ export function PersonalFormulario({ persona, onTerminar, onCancelar }: Props) {
     try {
       if (persona) await actualizar.mutateAsync({ id: persona.id, datos });
       else await crear.mutateAsync(datos);
-    } catch {
-      return; // el error queda en la mutación y se muestra en el formulario
+    } catch (error) {
+      toast.error(mensajeDeError(error));
+      return;
     }
-    onTerminar(persona ? 'Datos de la persona actualizados.' : 'Persona registrada.');
+    const aviso = persona ? 'Datos de la persona actualizados.' : 'Persona registrada.';
+    toast.exito(aviso);
+    onTerminar(aviso);
   }
 
   return (
