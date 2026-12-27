@@ -669,7 +669,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               testID="input-area-tratada"
               style={[styles.inputTexto, estaBloqueada && styles.inputBloqueado, errorDe('areaTratadaM2') ? styles.inputConError : null]}
               editable={!estaBloqueada}
-              valor={acta.areaTratadaM2}
+              valor={acta.areaTratadaM2 ?? undefined}
               onCambio={(n) => actualizarCampoActa((p) => ({ ...p, areaTratadaM2: n }))}
               placeholder="Ej. 1200"
               placeholderTextColor={TOKENS.placeholder}

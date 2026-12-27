@@ -88,6 +88,7 @@ function llenarBloquesMinimosSinCertificado(insumoId: string) {
   (testRuntime.getByTestId('detalle-insectosObjetivo-Cucarachas').props.onPress as () => void)();
   // Las condiciones ambientales se abren desde Diagnóstico.
   irAPasoCampo(testRuntime, 'diagnostico');
+  tocarCampo('toggle-detalles-diagnostico');
   (testRuntime.getByTestId('seccion-condiciones-cabecera').props.onPress as () => void)();
   (testRuntime.getByTestId('input-temperatura').props.onChangeText as (t: string) => void)('22');
   (testRuntime.getByTestId('input-humedad').props.onChangeText as (t: string) => void)('65');
@@ -422,6 +423,43 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(testRuntime.getByTestId(inputLote).props.value).toBe('LOTE-MANUAL');
   });
 
+  it('al marcar Aplicado sugiere como zonas las áreas atendidas del paso 1', async () => {
+    const insumoId = INSUMOS_CATALOGO_SEMILLA[0].id;
+    await prepararBorrador({ configServicio: { tipoServicio: 'DSS', insumosAutorizados: [insumoId] } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    (testRuntime.getByTestId('input-areas-atendidas').props.onChangeText as (t: string) => void)(' Cocina y almacén ');
+    irAPasoCampo(testRuntime, 'insumos');
+    tocarCampo(`insumo-toggle-aplicado-${insumoId}`);
+    expect(testRuntime.getByTestId(`input-zonas-${insumoId}`).props.value).toBe('Cocina y almacén');
+  });
+
+  it.each(['LRA', 'LTG', 'LTS', 'LAM'] as const)('el paso 3 de %s agrupa el nivel de infestación opcional en los detalles', async (tipoServicio) => {
+    await prepararBorrador({ configServicio: { tipoServicio, requiereCertificado: false } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAPasoCampo(testRuntime, 'diagnostico');
+
+    const control = () => testRuntime.getByTestId('toggle-detalles-diagnostico');
+    const detalles = () => testRuntime.getByTestId('detalles-diagnostico');
+    expect(testRuntime.getTextContent(control())).toBe('Detalles adicionales (opcional)');
+    expect(control().props.accessibilityState).toEqual({ expanded: false });
+    expect(detalles().props.style).toMatchObject({ display: 'none' });
+    expect(testRuntime.getTextContent()).toContain('Estado general del establecimiento (*)');
+    expect(testRuntime.getTextContent()).toContain('Recomendaciones');
+
+    tocarCampo('toggle-detalles-diagnostico');
+    expect(control().props.accessibilityState).toEqual({ expanded: true });
+    expect(detalles().props.style).not.toMatchObject({ display: 'none' });
+    expect(testRuntime.getTextContent(detalles())).toContain('Nivel de infestación');
+    expect(testRuntime.getTextContent(detalles())).not.toContain('Nivel de infestación (*)');
+    tocarCampo('nivel-infestacion-Bajo');
+    expect(testRuntime.getByTestId('nivel-infestacion-Bajo').props.accessibilityState).toEqual({ selected: true });
+    tocarCampo('nivel-infestacion-Bajo');
+    expect(testRuntime.getByTestId('nivel-infestacion-Bajo').props.accessibilityState).toEqual({ selected: false });
+    tocarCampo('toggle-detalles-diagnostico');
+    expect(control().props.accessibilityState).toEqual({ expanded: false });
+    expect(detalles().props.style).toMatchObject({ display: 'none' });
+  });
+
   it('normaliza equivalencias de dosis y ofrece un chip de un toque para usar la referencia', async () => {
     const insumoId = '22222222-2222-4000-8000-000000000002';
     await prepararBorrador({
@@ -613,6 +651,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     irAPasoCampo(testRuntime, 'diagnostico');
 
     // Editar observación sin esperar los 1500 ms del autoguardado
+    tocarCampo('toggle-detalles-diagnostico');
     (testRuntime.getByTestId('input-observaciones-libre').props.onChangeText as (t: string) => void)(
       'Cambio inmediato antes de salir',
     );
@@ -680,18 +719,25 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     });
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
 
+    // En Diagnóstico se puede plegar el detalle antes de intentar cerrar.
+    irAPasoCampo(testRuntime, 'diagnostico');
+    expect(testRuntime.queryByTestId('error-bloque-condiciones')).toBeNull();
+    expect(testRuntime.getTextContent()).not.toContain('Falta la temperatura.');
+    tocarCampo('toggle-detalles-diagnostico');
+    (testRuntime.getByTestId('seccion-condiciones-cabecera').props.onPress as () => void)();
+    (testRuntime.getByTestId('input-temperatura').props.onChangeText as (t: string) => void)('85');
+    tocarCampo('toggle-detalles-diagnostico');
+    expect(testRuntime.getByTestId('toggle-detalles-diagnostico').props.accessibilityState).toEqual({ expanded: false });
+
     irAPasoCampo(testRuntime, 'conformidad');
-    (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
+    tocarCampo('boton-cerrar-inspeccion');
     await flushMicrotasks();
     // Salta al primer bloque incompleto (paso 2: insumos).
     expect(testRuntime.queryByTestId('error-bloque-insumos')).not.toBeNull();
 
-    // Paso 3 (Diagnóstico): las condiciones son opcionales; solo se marca lo escrito fuera de rango, en vivo.
+    // Al revisar Diagnóstico, se abren los detalles con una condición fuera de rango.
     irAPasoCampo(testRuntime, 'diagnostico');
-    expect(testRuntime.queryByTestId('error-bloque-condiciones')).toBeNull();
-    expect(testRuntime.getTextContent()).not.toContain('Falta la temperatura.');
-    (testRuntime.getByTestId('seccion-condiciones-cabecera').props.onPress as () => void)();
-    (testRuntime.getByTestId('input-temperatura').props.onChangeText as (t: string) => void)('85');
+    expect(testRuntime.getByTestId('toggle-detalles-diagnostico').props.accessibilityState).toEqual({ expanded: true });
     expect(testRuntime.getTextContent()).toContain('Debe estar entre -20 y 60 °C.');
     (testRuntime.getByTestId('input-temperatura').props.onChangeText as (t: string) => void)('22');
     expect(testRuntime.getTextContent()).not.toContain('Debe estar entre -20 y 60 °C.');
@@ -1426,6 +1472,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       (testRuntime.getByTestId('chip-trampa-NINGUNA').props.onPress as () => void)();
 
       // Los totales se calcularon desde la estación: 1 cebo instalado, ninguna trampa
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('resumen-resultados-drt'))).toContain('1');
+      (testRuntime.getByTestId('btn-ajustar-resultados-drt').props.onPress as () => void)();
       expect(testRuntime.getTextContent(testRuntime.getByTestId('origen-cebosInstalados'))).toBe('Calculado');
 
       // Ahora Finalizar servicio debe abrir confirmación y encolar en orden
@@ -1533,7 +1581,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         const texto = testRuntime.getTextContent();
         expect(texto).toContain('Actividad de roedores en área perimetral');
         expect(texto).not.toContain('insectos rastreros');
-        expect(texto).toContain('Condiciones ambientales (opcional)');
+        expect(texto).toContain('Nivel de infestación (*)');
+        tocar('toggle-detalles-diagnostico');
+        expect(testRuntime.getTextContent()).toContain('Condiciones ambientales (opcional)');
         expect(testRuntime.getByTestId('seccion-condiciones-cabecera').props.accessibilityState).toMatchObject({ expanded: false });
         tocar('seccion-condiciones-cabecera');
         expect(testRuntime.getByTestId('seccion-condiciones-cabecera').props.accessibilityState).toMatchObject({ expanded: true });
@@ -1655,6 +1705,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         expect(testRuntime.getTextContent(testRuntime.getByTestId('resumen-resultados-drt'))).toContain(
           '2 estaciones: 1 sin actividad, 1 con consumo (cebo).',
         );
+        tocar('btn-ajustar-resultados-drt');
         const valor = (id: string) => testRuntime.getByTestId(id).props.value;
         expect(valor('input-cebos-instalados')).toBe('2');
         expect(valor('input-cebos-consumidos')).toBe('1');
@@ -1676,6 +1727,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         expect(valor('input-cebos-consumidos')).toBe('2');
 
         tocar('volver-calculo-cebosConsumidos');
+        if (testRuntime.queryByTestId('btn-ajustar-resultados-drt')) {
+          tocar('btn-ajustar-resultados-drt');
+        }
         expect(valor('input-cebos-consumidos')).toBe('1');
         expect(testRuntime.getTextContent(testRuntime.getByTestId('origen-cebosConsumidos'))).toBe('Calculado');
       });
@@ -1770,12 +1824,26 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     it('el técnico logueado aparece con su nombre y con el cargo y el DNI de la sesión', async () => {
       await abrir();
       expect(testRuntime.getTextContent(testRuntime.getByTestId('integrante-0'))).toContain('Juan Perez');
+      tocar('integrante-editar-0');
       expect(testRuntime.getByTestId('integrante-0-dni').props.value).toBe('12345678');
       expect(testRuntime.getByTestId('integrante-0-cargo-Técnico').props.accessibilityState).toEqual({ selected: true });
     });
 
+    it.each([
+      ['SUPERVISOR', 'Supervisor'],
+      ['ADMINISTRADOR', 'Administrador'],
+    ] as const)('prellena el cargo de %s desde el primer render', async (cargo, esperado) => {
+      useAuthStore.setState({ usuario: { ...useAuthStore.getState().usuario!, cargo } });
+      await prepararBorrador({ configServicio: { requiereCertificado: false } });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+      tocar('integrante-editar-0');
+      expect(testRuntime.getByTestId('integrante-0-dni').props.value).toBe('12345678');
+      expect(testRuntime.getByTestId('integrante-0-cargo-texto').props.value).toBe(esperado);
+    });
+
     it('el DNI solo admite dígitos y 8 como máximo; el cargo se elige con chips o se escribe en "Otro"', async () => {
       await abrir();
+      tocar('integrante-editar-0');
       expect(testRuntime.getByTestId('integrante-0-dni').props.keyboardType).toBe('number-pad');
       expect(testRuntime.getByTestId('integrante-0-dni').props.maxLength).toBe(8);
       escribir('integrante-0-dni', '45a678-9123456');
@@ -1807,6 +1875,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     it('recuerda el DNI y el cargo del técnico logueado para el próximo servicio', async () => {
       const repo = new PreferenciasTecnicoRepository();
       await abrir();
+      tocar('integrante-editar-0');
       escribir('integrante-0-dni', '87654321');
       tocar('integrante-0-cargo-Supervisor de campo');
       await flushMicrotasks(40);
@@ -1816,6 +1885,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       testRuntime.unmount();
       await useBorradorStore.getState().eliminarBorrador(SERVICIO_UUID);
       await abrir();
+      tocar('integrante-editar-0');
       expect(testRuntime.getByTestId('integrante-0-dni').props.value).toBe('87654321');
       expect(testRuntime.getByTestId('integrante-0-cargo-Supervisor de campo').props.accessibilityState).toEqual({ selected: true });
     });
@@ -1844,13 +1914,16 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       expect(testRuntime.queryByTestId('boton-volver-a-firmar-tecnico')).not.toBeNull();
     });
 
-    it('"Usar mi firma guardada" aplica la firma que el técnico ya registró en este teléfono', async () => {
+    it('aplica la firma habitual al abrir, y permite borrarla o volver a usarla', async () => {
       await new PreferenciasTecnicoRepository().guardar(TECNICO_UUID, { firmaDataUri: FIRMA_PNG_PRUEBA });
       await abrir();
       irAPasoCampo(testRuntime, 'conformidad');
-      tocar('boton-usar-firma-guardada-tecnico');
       const preview = testRuntime.getByTestId('preview-firma-tecnico');
       expect((preview.props.source as { uri: string }).uri).toBe(FIRMA_PNG_PRUEBA);
+      expect(testRuntime.queryByTestId('boton-usar-firma-guardada-tecnico')).toBeNull();
+      tocar('boton-borrar-firma-tecnico');
+      expect(testRuntime.queryByTestId('preview-firma-tecnico')).toBeNull();
+      tocar('boton-usar-firma-guardada-tecnico');
       expect(testRuntime.getTextContent(testRuntime.getByTestId('confirmacion-firma-guardada'))).toBe('Firma aplicada');
       expect(testRuntime.queryByTestId('boton-usar-firma-guardada-tecnico')).toBeNull();
       tocar('boton-volver-a-firmar-tecnico');
@@ -1861,15 +1934,35 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
     it('no ofrece la firma habitual del usuario si otra persona figura como técnico responsable', async () => {
       await new PreferenciasTecnicoRepository().guardarFirmaHabitual(TECNICO_UUID, FIRMA_PNG_PRUEBA);
-      await abrir();
+      await prepararBorrador({ configServicio: { requiereCertificado: false } });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+      tocar('integrante-editar-0');
       tocar('integrante-0-cargo-Ayudante');
       escribir('input-nuevo-integrante', 'Diana Rivas');
       tocar('boton-agregar-integrante');
       tocar('integrante-1-cargo-Técnico');
+      await flushMicrotasks(40);
       irAPasoCampo(testRuntime, 'conformidad');
       expect(testRuntime.queryByTestId('boton-usar-firma-guardada-tecnico')).toBeNull();
+      expect(testRuntime.queryByTestId('preview-firma-tecnico')).toBeNull();
       firmarComo('tecnico');
       expect(testRuntime.queryByTestId('boton-guardar-firma-habitual-tecnico')).toBeNull();
+    });
+
+    it('retira la firma habitual aplicada cuando cambia el técnico responsable', async () => {
+      await new PreferenciasTecnicoRepository().guardarFirmaHabitual(TECNICO_UUID, FIRMA_PNG_PRUEBA);
+      await abrir();
+      irAPasoCampo(testRuntime, 'conformidad');
+      expect(testRuntime.queryByTestId('preview-firma-tecnico')).not.toBeNull();
+
+      irAPasoCampo(testRuntime, 'personal');
+      escribir('input-nuevo-integrante', 'Diana Rivas');
+      tocar('boton-agregar-integrante');
+      tocar('integrante-1-cargo-Técnico');
+      tocar('integrante-editar-0');
+      tocar('integrante-0-cargo-Ayudante');
+      irAPasoCampo(testRuntime, 'conformidad');
+      expect(testRuntime.queryByTestId('preview-firma-tecnico')).toBeNull();
     });
 
     it('la firma del supervisor solo se ofrece si hay un integrante con cargo Supervisor, y es opcional', async () => {
@@ -1889,6 +1982,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
       // Si ya no hay supervisor entre el personal, su firma deja de ofrecerse y de enviarse.
       irAPasoCampo(testRuntime, 'personal');
+      tocar('integrante-editar-1');
       tocar('integrante-1-cargo-Ayudante');
       irAPasoCampo(testRuntime, 'conformidad');
       expect(testRuntime.queryByTestId('firma-supervisor')).toBeNull();
@@ -1954,6 +2048,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       };
       marcar('hallazgos', 'Hallazgo 2');
       marcar('acciones', 'Acción única');
+      tocar('toggle-detalles-diagnostico');
       marcar('observaciones', 'Obs B');
       marcar('recomendaciones', 'Rec A');
       await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
@@ -2009,6 +2104,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       irAPasoCampo(testRuntime, 'diagnostico');
       expect(testRuntime.queryByTestId('nivel-infestacion-Severo')).not.toBeNull();
       expect(testRuntime.queryByTestId('nivel-infestacion-Alto')).toBeNull();
+      tocar('toggle-detalles-diagnostico');
       tocar('tipo-infestacion-Roedores');
       expect(testRuntime.getByTestId('tipo-infestacion-Roedores').props.accessibilityState).toEqual({ selected: true });
     });
@@ -2034,6 +2130,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       await prepararBorrador({ configServicio: { requiereCertificado: false } });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
       irAPasoCampo(testRuntime, 'diagnostico');
+      tocarCampo('toggle-detalles-diagnostico');
       (testRuntime.getByTestId('input-observaciones-libre').props.onChangeText as (t: string) => void)(
         'Escrito justo antes de salir',
       );
@@ -2049,6 +2146,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       await prepararBorrador({ configServicio: { requiereCertificado: false } });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
       irAPasoCampo(testRuntime, 'diagnostico');
+      tocarCampo('toggle-detalles-diagnostico');
       (testRuntime.getByTestId('input-observaciones-libre').props.onChangeText as (t: string) => void)(
         'Antes de contestar una llamada',
       );

@@ -126,6 +126,10 @@ export function editarInsumoAplicado(
   cambio: Partial<InsumoAplicado>,
 ): FormularioConInsumoCebo {
   const insumo = cambio.aplicado === true ? formulario.insumos.find((i) => i.insumoId === id) : undefined;
+  const zonas = formulario.areas?.trim();
+  if (insumo && vacio(insumo.zonas) && zonas) {
+    cambio = { zonas, ...cambio };
+  }
   if (insumo && !insumo.lote?.trim()) {
     const lotes = lotesSugeridosInsumo(formulario, id);
     if (lotes.length === 1) {

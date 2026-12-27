@@ -160,7 +160,7 @@ const ActaServicioDrtBase = z.object({
   clienteRazonSocial: z.string().min(1),
   sedeDireccion: z.string().min(1),
   fecha: FechaSchema,
-  areaTratadaM2: z.number().nonnegative(),
+  areaTratadaM2: z.number().nonnegative().nullish(),
   horaInicio: HoraSchema,
   horaTermino: HoraSchema,
   primeraVisita: z.boolean().optional(),

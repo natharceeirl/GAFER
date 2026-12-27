@@ -232,6 +232,27 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(errores).toEqual({});
     });
 
+    it.each(['LRA', 'LTG', 'LTS', 'LAM'] as const)('permite cerrar %s sin nivel de infestación y exige el estado general', (tipoServicio) => {
+      const detalleServicio = tipoServicio === 'LRA'
+        ? { tipo: 'LRA' as const, tipoReservorio: 'Cisterna', ubicacion: '', piso: '', capacidadM3: 1, epp: [], herramientas: [] }
+        : tipoServicio === 'LTG'
+          ? { tipo: 'LTG' as const, capacidadL: 1, epp: [], herramientas: [] }
+          : undefined;
+      const f = { ...formularioCompleto(), tipoServicio, detalleServicio, nivelInfestacion: '' };
+      expect(validarCierre(f)).toEqual({});
+      expect(validarCamposCierre(f)).toEqual({});
+
+      const sinEstado = { ...f, estadoGeneral: '' };
+      expect(validarCierre(sinEstado).diagnostico).toBe('Indique el estado general.');
+      expect(validarCamposCierre(sinEstado)).toEqual({ 'diagnostico.estadoGeneral': 'Seleccione el estado general del área.' });
+    });
+
+    it.each(['DRT', 'DSS', 'DSF'] as const)('exige nivel de infestación al cerrar %s', (tipoServicio) => {
+      const f = { ...formularioCompleto(), tipoServicio, nivelInfestacion: '' };
+      expect(validarCierre(f).diagnostico).toBe('Indique el nivel de infestación.');
+      expect(validarCamposCierre(f)['diagnostico.nivelInfestacion']).toBe('Seleccione el nivel de infestación.');
+    });
+
     it('exige los campos personalizados obligatorios en el paso de su bloque (§4.5)', () => {
       const campo = { campoId: 'c1', bloque: 'METODOS' as const, etiqueta: 'Boquilla', tipo: 'TEXTO' as const, requerido: true, valor: null };
       const f = { ...formularioCompleto(), camposPersonalizados: [campo] };

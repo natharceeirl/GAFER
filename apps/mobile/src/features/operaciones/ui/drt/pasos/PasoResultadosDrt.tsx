@@ -79,8 +79,11 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
   onToggleEspecie,
   onCambiarCaptura,
 }) => {
+  const [ajusteAbierto, setAjusteAbierto] = useState(false);
   const [restaurado, setRestaurado] = useState<CampoResultado | null>(null);
   const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const hayErrorResultados = FILAS.some((f) => Boolean(errorDe(f.campo)));
+  const mostrarInputs = ajusteAbierto || manuales.length > 0 || hayErrorResultados;
 
   useEffect(() => () => clearTimeout(temporizador.current), []);
 
@@ -151,17 +154,37 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
 
   return (
     <View style={styles.pasoCuerpo}>
-      <View style={local.resumen} testID="resumen-resultados-drt">
+      <View style={local.resumen} testID={mostrarInputs ? undefined : 'resumen-resultados-drt'}>
         <Text style={local.resumenTitulo}>Resumen del recorrido</Text>
         <Text style={[local.origen, local.badgeResumen]}>{ORIGEN_AUTOMATICO}</Text>
         <Text style={local.resumenTexto}>{textoResumenEstados(calculados)}</Text>
-        <Text style={local.resumenAyuda}>
-          Edita los totales o restaura sus valores automáticos.
-        </Text>
+        {!mostrarInputs ? FILAS.map(({ campo, etiqueta }) => (
+          <View key={campo} style={local.filaCabecera} testID={`resultado-${campo}`}>
+            <Text style={local.etiquetaResumen}>{etiqueta}</Text>
+            <Text style={local.valorResumen}>{calculados[campo]}</Text>
+          </View>
+        )) : null}
+        {!mostrarInputs && restaurado ? (
+          <Text accessibilityLiveRegion="polite" style={local.confirmacion}>{VALOR_RESTAURADO}</Text>
+        ) : null}
+        {!mostrarInputs && !bloqueada ? (
+          <TouchableOpacity
+            testID="btn-ajustar-resultados-drt"
+            style={local.botonAjuste}
+            accessibilityRole="button"
+            onPress={() => setAjusteAbierto(true)}
+          >
+            <Text style={local.textoAjuste}>Ajustar manualmente</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
-      <Text style={local.seccion}>Cebo</Text>
-      {FILAS.filter((f) => f.grupo === 'cebo').map(fila)}
+      {mostrarInputs ? (
+        <View style={styles.pasoCuerpo}>
+          <Text style={local.seccion}>Cebo</Text>
+          {FILAS.filter((f) => f.grupo === 'cebo').map(fila)}
+        </View>
+      ) : null}
 
       <Text style={local.seccion}>Trampas</Text>
       <Text style={local.etiquetaFila}>Tipo de trampa (obligatorio)</Text>
@@ -186,7 +209,17 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
         })}
       </View>
       {errorDe('tipoTrampa') ? <Text style={styles.textoErrorCampo}>{errorDe('tipoTrampa')}</Text> : null}
-      {FILAS.filter((f) => f.grupo === 'trampa').map(fila)}
+      {mostrarInputs ? FILAS.filter((f) => f.grupo === 'trampa').map(fila) : null}
+      {mostrarInputs && manuales.length === 0 && !hayErrorResultados ? (
+        <TouchableOpacity
+          testID="btn-ocultar-ajuste-resultados-drt"
+          style={local.botonAjuste}
+          accessibilityRole="button"
+          onPress={() => setAjusteAbierto(false)}
+        >
+          <Text style={local.textoAjuste}>Ocultar ajuste</Text>
+        </TouchableOpacity>
+      ) : null}
 
       <Text style={local.seccion}>Roedores capturados</Text>
       <PasoEspeciesDrt
@@ -213,7 +246,14 @@ const local = StyleSheet.create({
   },
   resumenTitulo: { ...fuente('800'), fontSize: TOKENS.fs.destacado, color: TOKENS.ink },
   resumenTexto: { ...fuente('700'), fontSize: 16, color: TOKENS.ink },
-  resumenAyuda: { ...fuente('400'), fontSize: TOKENS.fs.cuerpo, color: TOKENS.inkSoft },
+  etiquetaResumen: { flexShrink: 1, ...fuente('400'), fontSize: TOKENS.fs.cuerpo, color: TOKENS.inkSoft },
+  valorResumen: { ...fuente('800'), fontSize: TOKENS.fs.cuerpo, color: TOKENS.ink },
+  botonAjuste: {
+    alignSelf: 'flex-start',
+    minHeight: TOKENS.toque,
+    justifyContent: 'center',
+  },
+  textoAjuste: { ...fuente('700'), fontSize: TOKENS.fs.cuerpo, color: TOKENS.marca },
   seccion: {
     ...fuente('800'),
     fontSize: TOKENS.fs.destacado,

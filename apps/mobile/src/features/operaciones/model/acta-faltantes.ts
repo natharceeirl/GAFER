@@ -123,7 +123,10 @@ export function calcularFaltantes(acta: ActaServicioDrtBorrador): Faltante[] {
       // Los fallos dentro de la planilla se explican abajo, estación por estación.
       if (ruta.startsWith('planillaEstaciones.')) continue;
       const info = describirCampo(ruta);
-      agregar({ campo: ruta, seccion: info.seccion, etiqueta: info.etiqueta, mensaje: mensajeClaro(incidencia, info.eleccion, valorEnRuta(acta, incidencia.path)) });
+      const mensaje = ruta === 'areaTratadaM2' && incidencia.code === 'too_small'
+        ? 'El área tratada no puede ser negativa'
+        : mensajeClaro(incidencia, info.eleccion, valorEnRuta(acta, incidencia.path));
+      agregar({ campo: ruta, seccion: info.seccion, etiqueta: info.etiqueta, mensaje });
     }
   }
 

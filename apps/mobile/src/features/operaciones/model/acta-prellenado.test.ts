@@ -101,6 +101,16 @@ describe('lotes de Inventario', () => {
     expect(aplicado.insumos[0]).toMatchObject({ aplicado: true, lote: 'LOTE-A', vencimiento: '2027-06-15' });
   });
 
+  it('al marcar aplicado copia las áreas atendidas y respeta las zonas existentes o explícitas', () => {
+    const formulario = { ...formularioDss([loteA]), areas: ' Cocina y almacén ' };
+    const aplicado = editarInsumoAplicado(formulario, 'insecticida', { aplicado: true });
+    expect(aplicado.insumos[0]).toMatchObject({ zonas: 'Cocina y almacén', lote: 'LOTE-A' });
+
+    const editado = editarInsumoAplicado(formulario, 'insecticida', { zonas: 'Patio' });
+    expect(editarInsumoAplicado(editado, 'insecticida', { aplicado: true }).insumos[0].zonas).toBe('Patio');
+    expect(editarInsumoAplicado(formulario, 'insecticida', { aplicado: true, zonas: 'Terraza' }).insumos[0].zonas).toBe('Terraza');
+  });
+
   it('deja vacío el lote cuando hay más de una sugerencia', () => {
     const aplicado = editarInsumoAplicado(formularioDss([loteA, loteB]), 'insecticida', { aplicado: true });
     expect(aplicado.insumos[0]).toMatchObject({ aplicado: true, lote: '', vencimiento: '' });

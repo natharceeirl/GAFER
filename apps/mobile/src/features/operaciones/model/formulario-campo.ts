@@ -640,6 +640,11 @@ export function sinEquiposAutorizados(f: Pick<FormularioCampo, 'equipos' | 'equi
   return (f.equiposCatalogo?.length ?? 0) === 0 && f.equipos.length === 0;
 }
 
+/** Los servicios de limpieza (LRA, LTG, LTS, LAM) no exigen nivel de infestación. */
+export function requiereNivelInfestacion(tipo: TipoServicio): boolean {
+  return tipo === 'DRT' || tipo === 'DSS' || tipo === 'DSF';
+}
+
 /**
  * Valida los bloques obligatorios requeridos para cerrar una inspección (§4, §8.2).
  * El borrador parcial puede guardarse sin validar; el cierre es estricto.
@@ -701,8 +706,14 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
   }
 
   // Bloque 6: Diagnóstico y hallazgos
-  if (vacio(f.estadoGeneral) || vacio(f.nivelInfestacion)) {
+  const faltaEstadoGeneral = vacio(f.estadoGeneral);
+  const faltaNivelInfestacion = requiereNivelInfestacion(f.tipoServicio) && vacio(f.nivelInfestacion);
+  if (faltaEstadoGeneral && faltaNivelInfestacion) {
     errores.diagnostico = 'Indique el estado general y el nivel de infestación.';
+  } else if (faltaEstadoGeneral) {
+    errores.diagnostico = 'Indique el estado general.';
+  } else if (faltaNivelInfestacion) {
+    errores.diagnostico = 'Indique el nivel de infestación.';
   }
 
   // §4.5: campos obligatorios que agregó el Administrador, en el paso de su bloque (después de los propios del paso).
@@ -803,7 +814,7 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
   if (vacio(f.estadoGeneral)) {
     campos['diagnostico.estadoGeneral'] = 'Seleccione el estado general del área.';
   }
-  if (vacio(f.nivelInfestacion)) {
+  if (requiereNivelInfestacion(f.tipoServicio) && vacio(f.nivelInfestacion)) {
     campos['diagnostico.nivelInfestacion'] = 'Seleccione el nivel de infestación.';
   }
 

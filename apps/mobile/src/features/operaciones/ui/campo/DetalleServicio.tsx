@@ -222,9 +222,6 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
     case 'DSS':
       return (
         <View style={estilos.cuerpo} testID="detalle-servicio-DSS">
-          <Text style={estilos.indicacion}>
-            El método se elige arriba y el producto, en el paso Insumos y dosis.
-          </Text>
           <CampoConUnidad
             clave="volumenSolucionL"
             titulo="Volumen de solución"
@@ -279,9 +276,6 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
     case 'DSF':
       return (
         <View style={estilos.cuerpo} testID="detalle-servicio-DSF">
-          <Text style={estilos.indicacion}>
-            El químico y su cantidad se registran en el paso Insumos y dosis.
-          </Text>
           <CampoConUnidad
             clave="volumenSolucionL"
             titulo="Volumen de solución"
@@ -320,9 +314,6 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
     case 'LRA':
       return (
         <View style={estilos.cuerpo} testID="detalle-servicio-LRA">
-          <Text style={estilos.indicacion}>
-            El hipoclorito y su cantidad se registran en el paso Insumos y dosis.
-          </Text>
           <Chips
             clave="tipoReservorio"
             titulo="Tipo de reservorio (*)"
@@ -373,7 +364,7 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
           />
           <Chips
             clave="herramientas"
-            titulo="Herramientas y equipos"
+            titulo="Implementos menores de limpieza"
             opciones={HERRAMIENTAS_LRA}
             marcados={d.herramientas}
             onAlternar={(v) => onCambio({ ...d, herramientas: alternar(d.herramientas, v) })}
@@ -383,7 +374,6 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
     case 'LTG':
       return (
         <View style={estilos.cuerpo} testID="detalle-servicio-LTG">
-          <Text style={estilos.indicacion}>El insumo de limpieza se registra en el paso Insumos y dosis.</Text>
           <CampoConUnidad
             clave="capacidadL"
             titulo="Capacidad de la trampa"
@@ -402,7 +392,7 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
           />
           <Chips
             clave="herramientas"
-            titulo="Herramientas"
+            titulo="Implementos menores de limpieza"
             opciones={HERRAMIENTAS_LTG}
             marcados={d.herramientas}
             onAlternar={(v) => onCambio({ ...d, herramientas: alternar(d.herramientas, v) })}
@@ -414,7 +404,6 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
 
 const estilos = StyleSheet.create({
   cuerpo: { gap: 12 },
-  indicacion: { fontSize: TOKENS.fs.etiqueta, ...fuente('400'), color: TOKENS.inkSoft },
   etiqueta: { fontSize: TOKENS.fs.etiqueta, ...fuente('700'), color: TOKENS.inkSoft, marginBottom: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   grupoConError: {

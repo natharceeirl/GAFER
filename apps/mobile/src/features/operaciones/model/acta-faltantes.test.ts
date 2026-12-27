@@ -30,6 +30,15 @@ function actaVacia(): ActaServicioDrtBorrador {
 }
 
 describe('qué le falta al acta DRT (GAF-117)', () => {
+  it('permite omitir el área tratada y marca los valores negativos', () => {
+    const acta = actaVacia();
+    expect(faltantesDeCampo(calcularFaltantes(acta), 'areaTratadaM2')).toEqual([]);
+    expect(faltantesDeCampo(calcularFaltantes({ ...acta, areaTratadaM2: 0 }), 'areaTratadaM2')).toEqual([]);
+    expect(faltantesDeCampo(calcularFaltantes({ ...acta, areaTratadaM2: -1 }), 'areaTratadaM2')).toEqual([
+      { campo: 'areaTratadaM2', seccion: 1, etiqueta: 'Área tratada (m²)', mensaje: 'El área tratada no puede ser negativa' },
+    ]);
+  });
+
   it('una hora vacía dice "Falta completar" y una inválida pide usar el selector, sin hablar de formatos', () => {
     const vacia = calcularFaltantes(actaVacia()).find((f) => f.campo === 'horaInicio');
     expect(vacia?.mensaje).toBe('Falta completar');

@@ -37,6 +37,7 @@ import {
   UNIDADES,
   MENSAJE_SIN_EQUIPOS_AUTORIZADOS,
   crearFormularioCampo,
+  requiereNivelInfestacion,
   validarCierre,
   validarCamposCierre,
 } from '../model/formulario-campo';
@@ -55,7 +56,6 @@ import {
   esDniValido,
   hayIntegranteSupervisor,
   integrantesDe,
-  cargoDesdeRolSesion,
   prellenarTecnico,
   supervisorDe,
   tecnicoResponsableDe,
@@ -269,10 +269,19 @@ function conDrtLocal(f: FormularioCampo, borrador: BorradorInspeccion | null): F
   return { ...f, drtLocal: sinCebo ? { ...desdeActa, ceboVisita: prellenado.ceboVisita } : desdeActa };
 }
 
+const CARGO_POR_ROL: Record<string, string> = {
+  TECNICO_OPERADOR: 'Técnico',
+  SUPERVISOR: 'Supervisor',
+  ADMINISTRADOR: 'Administrador',
+  DIRECTOR_TECNICO: 'Director técnico',
+};
+
 /** Cargo y DNI de la sesión con los que se prellena al técnico (lo recordado en el teléfono los reemplaza después). */
 function personalPorDefectoDe(usuario: UsuarioBasico | null): { cargo?: string; dni?: string } {
-  if (!usuario) return {};
-  return { cargo: cargoDesdeRolSesion(usuario.cargo), dni: esDniValido(usuario.dni) ? usuario.dni : undefined };
+  return {
+    dni: usuario?.dni || undefined,
+    cargo: usuario?.cargo ? (CARGO_POR_ROL[usuario.cargo.toUpperCase()] ?? usuario.cargo) : undefined,
+  };
 }
 
 function construirFormularioInicial(
@@ -593,6 +602,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const [listaPasosAbierta, setListaPasosAbierta] = useState(false);
   const [intentoCierre, setIntentoCierre] = useState(false);
   const [equiposExpandidos, setEquiposExpandidos] = useState(false);
+  const [detallesDiagnosticoAbiertos, setDetallesDiagnosticoAbiertos] = useState(false);
   const [observacionAbierta, setObservacionAbierta] = useState(true);
   const observacionSupervisor = borrador?.configServicio?.observacionSupervisor?.trim();
 
@@ -698,6 +708,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const mensajeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const guardadoEnCursoRef = useRef<Promise<boolean> | null>(null);
   const guardadoFirmaEnCursoRef = useRef<Promise<void> | null>(null);
+  const firmaAutoAplicadaRef = useRef<string | null>(null);
   const guardadoInmediatoRef = useRef(false);
 
   const mostrarConfirmacion = (tipo: 'borrador' | 'firma') => {
@@ -882,10 +893,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   }, []);
 
   // Manejo de cambios en el formulario (los errores de campo se actualizan en vivo al corregir)
-  const cambiar = <K extends keyof FormularioCampo>(campo: K, valor: FormularioCampo[K]) => {
+  const cambiar = useCallback(<K extends keyof FormularioCampo>(campo: K, valor: FormularioCampo[K]) => {
     setFormulario((prev) => ({ ...prev, [campo]: valor }));
     setErrorValidacion(null);
-  };
+  }, []);
 
   const cambiarInsumo = (insumoId: string, cambio: Partial<InsumoAplicado>) => {
     if (estaBloqueadaRef.current) return;
@@ -941,14 +952,21 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   };
 
   // DNI y cargo del técnico logueado: lo recordado en este teléfono manda; si no hay nada, los de la sesión.
-  const cargoSesion = cargoDesdeRolSesion(usuario?.cargo);
-  const dniSesion = usuario?.dni;
+  const { cargo: cargoSesion, dni: dniSesion } = personalPorDefectoDe(usuario);
   const tecnicoId = usuario?.id;
   const tecnicoResponsable = tecnicoResponsableDe(formulario);
   const responsableEsUsuario = Boolean(tecnicoId && tecnicoResponsable?.nombre === tecnicoNombre);
   const firmaGuardada = responsableEsUsuario && firmaHabitual && firmaHabitual.tecnicoId === tecnicoId
     ? firmaHabitual.firma
     : undefined;
+  useEffect(() => {
+    if (firmaGuardada && !estaBloqueada && responsableEsUsuario && !formulario.firmaTecnico &&
+      firmaAutoAplicadaRef.current !== formulario.servicioId) {
+      firmaAutoAplicadaRef.current = formulario.servicioId;
+      cambiar('firmaTecnico', firmaGuardada);
+    }
+  }, [firmaGuardada, estaBloqueada, responsableEsUsuario, formulario.servicioId, formulario.firmaTecnico, cambiar]);
+
   const puedeGuardarFirma = responsableEsUsuario && firmaParaGuardar !== null &&
     firmaParaGuardar.tecnicoId === tecnicoId && firmaParaGuardar.servicioId === formulario.servicioId &&
     firmaParaGuardar.firma === formulario.firmaTecnico && firmaParaGuardar.firma !== firmaGuardada;
@@ -986,6 +1004,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const cambiarIntegrantes = (siguientes: IntegrantePersonal[]) => {
     setFormulario((prev) => {
       const actualizado = conIntegrantes(prev, siguientes);
+      // Una firma habitual pertenece al usuario que la guardó.
+      if (firmaGuardada && actualizado.firmaTecnico === firmaGuardada &&
+        tecnicoResponsableDe(actualizado)?.nombre !== tecnicoNombre) {
+        actualizado.firmaTecnico = null;
+      }
       // Sin integrante Supervisor ya no hay firma de supervisor que enviar.
       return hayIntegranteSupervisor(actualizado) ? actualizado : { ...actualizado, firmaSupervisor: null };
     });
@@ -1464,7 +1487,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     });
   }, [esDrt, faltantesDrtVisibles, pasoActivo.clave]);
 
-  const hayErrorCondiciones = Object.keys(erroresCamposVisibles).some((k) => k.startsWith('condiciones.'));
+  const hayErrorCondiciones = Boolean(intentoCierre && erroresActuales.condiciones);
   const resumenCondiciones = [
     formulario.temperatura ? `${formulario.temperatura} °C` : '',
     formulario.humedad ? `${formulario.humedad} %` : '',
@@ -1570,7 +1593,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     const plegado = todosVerificados && !equiposExpandidos;
     return (
       <View style={styles.subseccionInsumos}>
-        <Text style={styles.tituloSeccionDetalle} accessibilityRole="header">2. Herramientas y equipos</Text>
+        <Text style={styles.tituloSeccionDetalle} accessibilityRole="header">2. Equipos de GAFER asignados</Text>
         {todosVerificados ? (
           <Pressable
             testID="boton-plegar-equipos"
@@ -1852,7 +1875,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
             {esDrt ? (
               <View style={styles.campoLleno}>
-                <Text style={styles.labelInput}>Área tratada (m²) (*)</Text>
+                <Text style={styles.labelInput}>Área tratada (m²)</Text>
                 <CampoDecimal
                   testID="input-area-tratada"
                   style={[
@@ -1860,7 +1883,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                     errorDrtDe('areaTratadaM2') ? styles.inputConError : null,
                   ]}
                   editable={!estaBloqueada}
-                  valor={actaSincronizada.areaTratadaM2}
+                  valor={actaSincronizada.areaTratadaM2 ?? undefined}
                   onCambio={(n) => actualizarCampoActa((p) => ({ ...p, areaTratadaM2: n }))}
                   placeholder="Ej. 1200"
                   placeholderTextColor={TOKENS.placeholder}
@@ -2156,7 +2179,20 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           </View>
         );
 
-      case 'diagnostico':
+      case 'diagnostico': {
+        const nivelObligatorio = requiereNivelInfestacion(formulario.tipoServicio);
+        const detallesAbiertos = detallesDiagnosticoAbiertos || hayErrorCondiciones;
+        const nivelInfestacion = (
+          <OpcionesUnicas
+            etiqueta={nivelObligatorio ? 'Nivel de infestación (*)' : 'Nivel de infestación'}
+            prefijo="nivel-infestacion"
+            opciones={opcionesCatalogo.nivelesInfestacion}
+            valor={formulario.nivelInfestacion}
+            onCambio={(v) => cambiar('nivelInfestacion', v)}
+            opcional={!nivelObligatorio}
+            error={errorCampo('diagnostico.nivelInfestacion') ?? undefined}
+          />
+        );
         return (
           <View style={styles.pasoCuerpo}>
             {esDrt ? renderResultados() : null}
@@ -2168,22 +2204,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               onCambio={(v) => cambiar('estadoGeneral', v)}
               error={errorCampo('diagnostico.estadoGeneral') ?? undefined}
             />
-            <OpcionesUnicas
-              etiqueta="Nivel de infestación (*)"
-              prefijo="nivel-infestacion"
-              opciones={opcionesCatalogo.nivelesInfestacion}
-              valor={formulario.nivelInfestacion}
-              onCambio={(v) => cambiar('nivelInfestacion', v)}
-              error={errorCampo('diagnostico.nivelInfestacion') ?? undefined}
-            />
-            <OpcionesUnicas
-              etiqueta="Tipo de infestación"
-              prefijo="tipo-infestacion"
-              opciones={opcionesCatalogo.tiposInfestacion}
-              valor={formulario.tipoInfestacion}
-              onCambio={(v) => cambiar('tipoInfestacion', v || undefined)}
-              opcional
-            />
+            {nivelObligatorio ? nivelInfestacion : null}
 
             <SelectorCatalogoTexto
               titulo="Hallazgos observados"
@@ -2213,25 +2234,6 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               numberOfLines={3}
             />
 
-            <Text style={styles.labelInput}>Observaciones de campo</Text>
-            <TextInput
-              testID="input-observaciones-libre"
-              style={[styles.inputTexto, styles.inputArea]}
-              value={formulario.observacionesLibre}
-              onChangeText={(t) => cambiar('observacionesLibre', t)}
-              placeholder="Notas de campo"
-              placeholderTextColor={TOKENS.placeholder}
-              multiline
-              numberOfLines={2}
-            />
-
-            <SelectorCatalogoTexto
-              titulo="Observaciones frecuentes"
-              clave="observaciones"
-              opciones={opcionesCatalogo.observaciones}
-              marcados={formulario.observaciones}
-              onAlternar={(t) => toggleItemCatalogo('observaciones', t)}
-            />
             <SelectorCatalogoTexto
               titulo="Recomendaciones"
               clave="recomendaciones"
@@ -2240,9 +2242,49 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               onAlternar={(t) => toggleItemCatalogo('recomendaciones', t)}
             />
 
-            {renderCondiciones()}
+            <Pressable
+              testID="toggle-detalles-diagnostico"
+              accessibilityRole="button"
+              accessibilityState={{ expanded: detallesAbiertos }}
+              onPress={() => setDetallesDiagnosticoAbiertos((abiertos) => !(abiertos || hayErrorCondiciones))}
+              style={({ pressed }) => [styles.botonPlegable, styles.cabeceraSeccion, pressed && styles.controlAtenuado]}
+            >
+              <Text style={[styles.tituloSeccionDetalle, styles.tituloEnFila]}>Detalles adicionales (opcional)</Text>
+              <Icono nombre={detallesAbiertos ? 'plegar' : 'desplegar'} color={TOKENS.inkSoft} />
+            </Pressable>
+            <View testID="detalles-diagnostico" style={detallesAbiertos ? styles.pasoCuerpo : styles.detallesDiagnosticoOcultos}>
+              {!nivelObligatorio ? nivelInfestacion : null}
+              <OpcionesUnicas
+                etiqueta="Tipo de infestación"
+                prefijo="tipo-infestacion"
+                opciones={opcionesCatalogo.tiposInfestacion}
+                valor={formulario.tipoInfestacion}
+                onCambio={(v) => cambiar('tipoInfestacion', v || undefined)}
+                opcional
+              />
+              <SelectorCatalogoTexto
+                titulo="Observaciones frecuentes"
+                clave="observaciones"
+                opciones={opcionesCatalogo.observaciones}
+                marcados={formulario.observaciones}
+                onAlternar={(t) => toggleItemCatalogo('observaciones', t)}
+              />
+              <Text style={styles.labelInput}>Observaciones de campo</Text>
+              <TextInput
+                testID="input-observaciones-libre"
+                style={[styles.inputTexto, styles.inputArea]}
+                value={formulario.observacionesLibre}
+                onChangeText={(t) => cambiar('observacionesLibre', t)}
+                placeholder="Notas de campo"
+                placeholderTextColor={TOKENS.placeholder}
+                multiline
+                numberOfLines={2}
+              />
+              {renderCondiciones()}
+            </View>
           </View>
         );
+      }
 
       case 'drt_estaciones':
         return (
@@ -2749,6 +2791,9 @@ const styles = StyleSheet.create({
   },
   pasoCuerpo: {
     gap: TOKENS.esp.xs,
+  },
+  detallesDiagnosticoOcultos: {
+    display: 'none',
   },
   cabeceraSeccion: {
     flexDirection: 'row',
