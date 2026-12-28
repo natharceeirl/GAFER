@@ -510,6 +510,41 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       expect(useAgendaStore.getState().errorSedes).toMatch(/sedes/i);
     });
 
+    it('distingue ErrorDeConexion, error de servidor y SesionVencidaError al cargar agenda/sedes', async () => {
+      const { ErrorDeConexion, SesionVencidaError } = await import('../../../shared/api/api-client');
+      const tecnicoUuid = '33333333-3333-4000-8000-000000000001';
+      const fuente = crearFuenteDePrueba(tecnicoUuid);
+
+      // Primero llena la caché
+      await useAgendaStore.getState().cargarAgenda(tecnicoUuid, fuente);
+      expect(useAgendaStore.getState().motivoAgendaDesactualizada).toBeNull();
+
+      // Error de red real -> SIN_CONEXION
+      await useAgendaStore.getState().cargarAgenda(tecnicoUuid, {
+        ...fuente,
+        obtener: async () => { throw new ErrorDeConexion(); },
+      });
+      expect(useAgendaStore.getState().agendaDesactualizada).toBe(true);
+      expect(useAgendaStore.getState().motivoAgendaDesactualizada).toBe('SIN_CONEXION');
+
+      // Error HTTP/servidor -> SERVIDOR (no miente diciendo Sin conexión)
+      await useAgendaStore.getState().cargarAgenda(tecnicoUuid, {
+        ...fuente,
+        obtener: async () => { throw new Error('HTTP 500'); },
+      });
+      expect(useAgendaStore.getState().agendaDesactualizada).toBe(true);
+      expect(useAgendaStore.getState().motivoAgendaDesactualizada).toBe('SERVIDOR');
+
+      // Sesión vencida -> error de sesión, sin marcar desactualizada
+      await useAgendaStore.getState().cargarAgenda(tecnicoUuid, {
+        ...fuente,
+        obtener: async () => { throw new SesionVencidaError(); },
+      });
+      expect(useAgendaStore.getState().agendaDesactualizada).toBe(false);
+      expect(useAgendaStore.getState().motivoAgendaDesactualizada).toBeNull();
+      expect(useAgendaStore.getState().error).toMatch(/sesión/i);
+    });
+
     it('todas las visitas semilla de cargarAgenda cumplen con UUID válido en servicioId y VisitaProgramadaSchema (F3)', async () => {
       const tecnicoUuid = '33333333-3333-4000-8000-000000000001';
       await useAgendaStore.getState().cargarAgenda(tecnicoUuid, crearFuenteDePrueba(tecnicoUuid));

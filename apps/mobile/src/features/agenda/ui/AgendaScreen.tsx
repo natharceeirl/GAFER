@@ -84,6 +84,7 @@ export const AgendaScreen: React.FC = () => {
     items,
     sedesActivas,
     sedesDesactualizadas,
+    motivoSedesDesactualizadas,
     errorSedes,
     cargarSedes,
     serviciosCerrados: serviciosCerradosLocal,
@@ -94,6 +95,7 @@ export const AgendaScreen: React.FC = () => {
     cargando,
     error,
     agendaDesactualizada,
+    motivoAgendaDesactualizada,
     cargarAgenda,
     iniciarAtencionVisita,
     iniciarAtencionEnSede,
@@ -106,6 +108,7 @@ export const AgendaScreen: React.FC = () => {
   const resultadosSync = useSincronizacionStore((state) => state.resultados);
   const rechazosSync = useSincronizacionStore((state) => state.rechazos);
   const sincronizando = useSincronizacionStore((state) => state.sincronizando);
+  const ultimaPasada = useSincronizacionStore((state) => state.ultimaPasada);
   const descartarBorrador = useBorradorStore((state) => state.descartarBorrador);
   const seleccionarBorrador = useBorradorStore((state) => state.seleccionarBorrador);
   const descargarBorrador = useBorradorStore((state) => state.descargarDeMemoria);
@@ -161,6 +164,15 @@ export const AgendaScreen: React.FC = () => {
   useEffect(() => {
     recargarAgendaYSedes();
   }, [recargarAgendaYSedes]);
+
+  const ultimaPasadaRef = useRef<string | null>(ultimaPasada);
+  useEffect(() => {
+    if (!ultimaPasada || ultimaPasada === ultimaPasadaRef.current) return;
+    ultimaPasadaRef.current = ultimaPasada;
+    if (agendaDesactualizada || sedesDesactualizadas) {
+      recargarAgendaYSedes();
+    }
+  }, [ultimaPasada, agendaDesactualizada, sedesDesactualizadas, recargarAgendaYSedes]);
 
   // Mapa Murino sin señal: los planos (lista, imagen y último mapa) de los proyectos de la agenda quedan en el teléfono.
   usePrecargaPlanos(items.map((i) => i.proyectoId), token);
@@ -996,10 +1008,14 @@ export const AgendaScreen: React.FC = () => {
         />
       ) : null}
 
-      {vistaActiva === 'SEDES_ACTIVAS' && sedesDesactualizadas ? (
+      {vistaActiva === 'SEDES_ACTIVAS' && !sesionVencida && !errorSedes && sedesDesactualizadas ? (
         <AlertBanner
           tipo="advertencia"
-          mensaje="Sin conexión: se muestran las últimas sedes guardadas."
+          mensaje={
+            motivoSedesDesactualizadas === 'SERVIDOR'
+              ? 'No se pudo actualizar con el servidor: se muestran las últimas sedes guardadas.'
+              : 'Sin conexión: se muestran las últimas sedes guardadas.'
+          }
           style={styles.alertaMensaje}
         />
       ) : null}
@@ -1014,10 +1030,14 @@ export const AgendaScreen: React.FC = () => {
         </View>
       ) : null}
 
-      {agendaDesactualizada ? (
+      {vistaActiva === 'AGENDA' && !sesionVencida && !error && agendaDesactualizada ? (
         <AlertBanner
           tipo="advertencia"
-          mensaje="Sin conexión: se muestra la última agenda guardada."
+          mensaje={
+            motivoAgendaDesactualizada === 'SERVIDOR'
+              ? 'No se pudo actualizar con el servidor: se muestra la última agenda guardada.'
+              : 'Sin conexión: se muestra la última agenda guardada.'
+          }
           style={styles.alertaMensaje}
         />
       ) : null}

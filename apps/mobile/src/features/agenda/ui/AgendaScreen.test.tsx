@@ -1089,5 +1089,23 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       expect(testRuntime.getTextContent()).toContain(MENSAJE_SESION_VENCIDA);
       expect(testRuntime.getTextContent()).not.toContain('Sin señal para actualizar');
     });
+
+    it('no apila el aviso de agenda desactualizada al cambiar a Sedes activas', async () => {
+      useAgendaStore.setState({
+        agendaDesactualizada: true,
+        motivoAgendaDesactualizada: 'SIN_CONEXION',
+        sedesDesactualizadas: true,
+        motivoSedesDesactualizadas: 'SIN_CONEXION',
+      });
+      testRuntime.render(AgendaScreen);
+      await flushMicrotasks();
+      expect(testRuntime.getTextContent()).toContain('Sin conexión: se muestra la última agenda guardada.');
+      expect(testRuntime.getTextContent()).not.toContain('Sin conexión: se muestran las últimas sedes guardadas.');
+
+      (testRuntime.getByTestId('tab-sedes').props.onPress as () => void)();
+      await flushMicrotasks();
+      expect(testRuntime.getTextContent()).not.toContain('Sin conexión: se muestra la última agenda guardada.');
+      expect(testRuntime.getTextContent()).toContain('Sin conexión: se muestran las últimas sedes guardadas.');
+    });
   });
 });

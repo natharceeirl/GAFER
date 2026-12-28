@@ -26,7 +26,7 @@ import {
   InsumoServicioConfig,
 } from '../../operaciones/model/formulario-campo';
 import { generarUuid } from '../../../shared/utils/uuid';
-import { ApiError, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
+import { ApiError, ErrorDeConexion, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
 import { construirCorreccion } from '../../operaciones/model/correccion-servicio';
 import { etiquetaTipoServicio } from '../../operaciones/model/formato-servicio';
 
@@ -366,11 +366,14 @@ function mensajeDeFalloCorreccion(error: unknown): string {
   return MENSAJE_CORRECCION_SIN_CONEXION;
 }
 
+export type MotivoDesactualizado = 'SIN_CONEXION' | 'SERVIDOR' | null;
+
 export interface AgendaState {
   items: ItemAgenda[];
   sedesActivas: SedeActiva[];
   /** true si se muestran las últimas sedes guardadas porque no se pudo consultar al servidor. */
   sedesDesactualizadas: boolean;
+  motivoSedesDesactualizadas: MotivoDesactualizado;
   errorSedes: string | null;
   sedeSeleccionada: SedeActiva | null;
   visitaSeleccionada: ItemAgenda | null;
@@ -379,6 +382,7 @@ export interface AgendaState {
   error: string | null;
   /** true si se muestra la última agenda guardada porque no se pudo consultar al servidor. */
   agendaDesactualizada: boolean;
+  motivoAgendaDesactualizada: MotivoDesactualizado;
   /** Servicios que el técnico ya cerró en este celular (esperan envío o ya se enviaron): no se vuelven a abrir como borrador (GAF-115). */
   serviciosCerrados: string[];
   /** Por servicio: qué visita se atiende en este teléfono y cómo va su cierre (para distinguir visitas del mismo servicio). */
@@ -450,6 +454,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
   items: [],
   sedesActivas: [],
   sedesDesactualizadas: false,
+  motivoSedesDesactualizadas: null,
   errorSedes: null,
   sedeSeleccionada: null,
   visitaSeleccionada: null,
@@ -457,6 +462,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
   cargando: false,
   error: null,
   agendaDesactualizada: false,
+  motivoAgendaDesactualizada: null,
   serviciosCerrados: [],
   atenciones: {},
   fechaAgenda: fechaLocalHoy(),
@@ -475,20 +481,43 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       const hoy = fechaLocalHoy();
       let visitas: ItemAgenda[];
       let desactualizada = false;
+      let motivoDesactualizada: MotivoDesactualizado = null;
       try {
         const agenda = await fuente.obtener(hoy);
         visitas = agenda.visitas;
         // Guardar la copia local no debe impedir mostrar lo recién recibido.
         await fuente.cache.guardar(tecnicoId, agenda).catch(() => undefined);
-      } catch {
-        // Sin conexión o servidor caído: se muestra la última agenda guardada de hoy.
+      } catch (err) {
+        if (err instanceof SesionVencidaError) {
+          if (get().tecnicoId === tecnicoId) {
+            set({
+              cargando: false,
+              agendaDesactualizada: false,
+              motivoAgendaDesactualizada: null,
+              error: err.message,
+            });
+          }
+          return;
+        }
+        const esSinConexion = err instanceof ErrorDeConexion;
+        // Sin conexión o error del servidor: se muestra la última agenda guardada de hoy con el motivo real.
         const guardada = await fuente.cache.obtener(tecnicoId, hoy).catch(() => null);
         if (!guardada) {
-          if (get().tecnicoId === tecnicoId) set({ cargando: false, error: 'No se pudo cargar la agenda del día. Verifique su conexión.' });
+          if (get().tecnicoId === tecnicoId) {
+            set({
+              cargando: false,
+              agendaDesactualizada: false,
+              motivoAgendaDesactualizada: null,
+              error: esSinConexion
+                ? 'Sin conexión con el servidor. Verifique su red.'
+                : 'No se pudo cargar la agenda del día. Intente de nuevo.',
+            });
+          }
           return;
         }
         visitas = guardada.visitas;
         desactualizada = true;
+        motivoDesactualizada = esSinConexion ? 'SIN_CONEXION' : 'SERVIDOR';
       }
 
       let borradorActivo = useBorradorStore.getState().borrador;
@@ -525,6 +554,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         items: ordenarAgendaPorHora(visitasConEstado),
         fechaAgenda: hoy,
         agendaDesactualizada: desactualizada,
+        motivoAgendaDesactualizada: motivoDesactualizada,
         cargando: false,
         error: null,
       });
@@ -540,14 +570,36 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     try {
       const recibidas = await fuente.obtener();
       await fuente.cache.guardar(recibidas).catch(() => undefined);
-      set({ sedesActivas: recibidas.sedes.map(aSedeActiva), sedesDesactualizadas: false, errorSedes: null });
-    } catch {
-      // Sin conexión: se usa la última lista guardada; sin ninguna, se informa y no se inventan sedes.
+      set({
+        sedesActivas: recibidas.sedes.map(aSedeActiva),
+        sedesDesactualizadas: false,
+        motivoSedesDesactualizadas: null,
+        errorSedes: null,
+      });
+    } catch (err) {
+      if (err instanceof SesionVencidaError) {
+        set({ sedesDesactualizadas: false, motivoSedesDesactualizadas: null, errorSedes: err.message });
+        return;
+      }
+      const esSinConexion = err instanceof ErrorDeConexion;
+      // Sin conexión o error del servidor: se usa la última lista guardada con el motivo real.
       const guardadas = await fuente.cache.obtener().catch(() => null);
       if (guardadas) {
-        set({ sedesActivas: guardadas.sedes.map(aSedeActiva), sedesDesactualizadas: true, errorSedes: null });
+        set({
+          sedesActivas: guardadas.sedes.map(aSedeActiva),
+          sedesDesactualizadas: true,
+          motivoSedesDesactualizadas: esSinConexion ? 'SIN_CONEXION' : 'SERVIDOR',
+          errorSedes: null,
+        });
       } else {
-        set({ sedesActivas: [], sedesDesactualizadas: false, errorSedes: 'No se pudieron cargar las sedes. Verifique su conexión.' });
+        set({
+          sedesActivas: [],
+          sedesDesactualizadas: false,
+          motivoSedesDesactualizadas: null,
+          errorSedes: esSinConexion
+            ? 'Sin conexión con el servidor. Verifique su red.'
+            : 'No se pudieron cargar las sedes. Intente de nuevo.',
+        });
       }
     }
   },
@@ -785,6 +837,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       items: [],
       sedesActivas: [],
       sedesDesactualizadas: false,
+      motivoSedesDesactualizadas: null,
       errorSedes: null,
       sedeSeleccionada: null,
       visitaSeleccionada: null,
@@ -792,6 +845,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       cargando: false,
       error: null,
       agendaDesactualizada: false,
+      motivoAgendaDesactualizada: null,
       serviciosCerrados: [],
       atenciones: {},
       tecnicoId: null,
