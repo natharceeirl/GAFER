@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { TOKENS } from '../theme/tokens';
 import { fuente } from '../theme/tipografia';
@@ -18,7 +18,19 @@ export interface SelectorFechaProps {
   atajosFuturos?: boolean;
   error?: string | null;
   deshabilitado?: boolean;
+  /** Fecha mínima "AAAA-MM-DD" (p. ej. un vencimiento no puede ser pasado). */
+  minimo?: string;
+  /** Fecha máxima "AAAA-MM-DD" (p. ej. la fecha del servicio no puede ser futura). */
+  maximo?: string;
   testID?: string;
+}
+
+/** Mensaje si la fecha queda fuera de los límites; null si está dentro o no hay límites. */
+export function fueraDeRango(fecha: string | undefined, minimo?: string, maximo?: string): string | null {
+  if (!esFechaValida(fecha)) return null;
+  if (esFechaValida(minimo) && fecha! < minimo!) return `La fecha no puede ser anterior al ${fechaLegible(minimo)}.`;
+  if (esFechaValida(maximo) && fecha! > maximo!) return `La fecha no puede ser posterior al ${fechaLegible(maximo)}.`;
+  return null;
 }
 
 /** Suma años a la fecha local de hoy. El 29 de febrero se ajusta al último día del mes. */
@@ -40,9 +52,17 @@ export const SelectorFecha: React.FC<SelectorFechaProps> = ({
   atajosFuturos = !mostrarHoy,
   error,
   deshabilitado,
+  minimo,
+  maximo,
   testID,
 }) => {
+  const [rechazo, setRechazo] = useState<string | null>(null);
   const tiene = esFechaValida(valor);
+  const elegir = (fecha: string) => {
+    const problema = fueraDeRango(fecha, minimo, maximo);
+    setRechazo(problema);
+    if (!problema) onCambio(fecha);
+  };
   const atajos = [
     ...(mostrarHoy ? [
       { id: 'hoy', texto: 'Hoy', fecha: fechaHoy },
@@ -52,9 +72,13 @@ export const SelectorFecha: React.FC<SelectorFechaProps> = ({
       { id: 'mas-1-anio', texto: '+1 año', fecha: () => fechaEnAnios(1) },
       { id: 'mas-2-anios', texto: '+2 años', fecha: () => fechaEnAnios(2) },
     ] : []),
-  ];
+  ].filter((atajo) => !fueraDeRango(atajo.fecha(), minimo, maximo));
   const abrir = () => {
-    const abierto = abrirSelectorSistema('date', fechaADate(valor), (d) => onCambio(dateAFecha(d)));
+    const limites = {
+      ...(esFechaValida(minimo) ? { minimo: fechaADate(minimo) } : {}),
+      ...(esFechaValida(maximo) ? { maximo: fechaADate(maximo) } : {}),
+    };
+    const abierto = abrirSelectorSistema('date', fechaADate(valor), (d) => elegir(dateAFecha(d)), limites);
     if (!abierto) {
       Alert.alert('No se pudo abrir el selector', 'Intente de nuevo. Si sigue fallando, reinicie la app.');
     }
@@ -83,7 +107,7 @@ export const SelectorFecha: React.FC<SelectorFechaProps> = ({
             testID={id(atajo.id)}
             disabled={deshabilitado}
             style={[styles.atajo, deshabilitado && styles.inactivo]}
-            onPress={() => onCambio(atajo.fecha())}
+            onPress={() => elegir(atajo.fecha())}
             accessibilityRole="button"
             accessibilityLabel={`${label}: ${atajo.texto}`}
           >
@@ -104,6 +128,9 @@ export const SelectorFecha: React.FC<SelectorFechaProps> = ({
         ) : null}
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {!error && (rechazo ?? fueraDeRango(valor, minimo, maximo)) ? (
+        <Text testID={id('fuera-de-rango')} style={styles.error}>{rechazo ?? fueraDeRango(valor, minimo, maximo)}</Text>
+      ) : null}
     </View>
   );
 };

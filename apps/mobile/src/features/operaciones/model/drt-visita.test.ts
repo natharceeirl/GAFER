@@ -270,6 +270,21 @@ describe('datos locales de la visita en el borrador', () => {
     ]);
     expect(conDatos).toMatchObject({ tipoCebo: 'BLOQUE_10G', cantidadGramos: 20, lote: 'L-CAT', vencimiento: '2027-08-31' });
   });
+
+  it('toma el cebo de la última visita (§8.2) y el lote único vigente del inventario (D2a-2)', () => {
+    const raticida = { insumoId: 'x', nombreComercial: 'DemoRaticida Bloque B', principioActivo: 'Brodifacoum' };
+    const previo = { tipoCebo: 'BLOQUE_10G', componenteActivo: 'Brodifacoum', cantidadGramos: 20, lote: 'L-PREVIO', vencimiento: '2027-01-31' };
+
+    // Sin inventario descargado: el de la última visita.
+    expect(ceboVisitaDesdeInsumos([raticida], previo, '2026-12-01')).toMatchObject({
+      tipoCebo: 'BLOQUE_10G', cantidadGramos: 20, lote: 'L-PREVIO', vencimiento: '2027-01-31',
+    });
+    // Con un solo lote vigente en inventario: ese, con su vencimiento.
+    const conInventario = { ...raticida, lotesDisponibles: [{ lote: 'L-NUEVO', cantidadDisponible: 40, unidadMedida: 'BLOQUE', fechaVencimiento: '2027-09-30' }] };
+    expect(ceboVisitaDesdeInsumos([conInventario], previo, '2026-12-01')).toMatchObject({ lote: 'L-NUEVO', vencimiento: '2027-09-30', tipoCebo: 'BLOQUE_10G' });
+    // Una formulación que ya no existe se ignora.
+    expect(ceboVisitaDesdeInsumos([raticida], { ...previo, tipoCebo: 'RARO' }, '2026-12-01').tipoCebo).toBeUndefined();
+  });
 });
 
 describe('hallazgos por tipo de servicio', () => {

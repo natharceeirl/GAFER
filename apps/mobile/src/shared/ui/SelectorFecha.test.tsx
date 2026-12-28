@@ -93,11 +93,51 @@ describe('SelectorFecha', () => {
     expect(testRuntime.queryByTestId('f-mas-2-anios')).toBeNull();
 
     pulsar('abrir');
-    expect(abrir).toHaveBeenCalledWith('date', new Date(2027, 5, 30), expect.any(Function));
+    expect(abrir).toHaveBeenCalledWith('date', new Date(2027, 5, 30), expect.any(Function), {});
     expect(onCambio).not.toHaveBeenCalled();
     abrir.mock.calls[0][2](new Date(2027, 6, 1));
     expect(onCambio).toHaveBeenCalledWith('2027-07-01');
     pulsar('quitar');
     expect(onQuitar).toHaveBeenCalledOnce();
+  });
+
+  describe('límites de fecha (0.6)', () => {
+    it('pasa el mínimo y el máximo al calendario y rechaza una fecha fuera de rango con un aviso junto al campo', () => {
+      const onCambio = vi.fn();
+      let elegir: (d: Date) => void = () => undefined;
+      vi.mocked(abrirSelectorSistema).mockImplementation((_m, _i, onElegir) => {
+        elegir = onElegir;
+        return true;
+      });
+      testRuntime.render(SelectorFecha, {
+        label: 'Vencimiento', valor: undefined, onCambio, mostrarHoy: false, minimo: '2026-12-28', testID: 'f',
+      });
+      pulsar('abrir');
+      expect(vi.mocked(abrirSelectorSistema).mock.calls[0][3]).toMatchObject({ minimo: new Date(2026, 11, 28) });
+
+      elegir(new Date(2026, 11, 1));
+      expect(onCambio).not.toHaveBeenCalled();
+      expect(testRuntime.getTextContent()).toContain('La fecha no puede ser anterior al');
+
+      elegir(new Date(2027, 5, 15));
+      expect(onCambio).toHaveBeenCalledWith('2027-06-15');
+    });
+
+    it('la fecha del servicio no puede ser futura: sin atajos fuera de rango y con el máximo en el calendario', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(2026, 11, 28, 10));
+      const onCambio = vi.fn();
+      testRuntime.render(SelectorFecha, { label: 'Fecha', valor: '2026-12-28', onCambio, maximo: '2026-12-28', testID: 'f' });
+      expect(testRuntime.queryByTestId('f-hoy')).not.toBeNull();
+      pulsar('abrir');
+      expect(vi.mocked(abrirSelectorSistema).mock.calls[0][3]).toMatchObject({ maximo: new Date(2026, 11, 28) });
+    });
+
+    it('un valor guardado fuera de rango se marca, para que el técnico lo corrija', () => {
+      testRuntime.render(SelectorFecha, {
+        label: 'Vencimiento', valor: '2020-01-01', onCambio: vi.fn(), mostrarHoy: false, minimo: '2026-12-28', testID: 'f',
+      });
+      expect(testRuntime.getTextContent()).toContain('La fecha no puede ser anterior al');
+    });
   });
 });

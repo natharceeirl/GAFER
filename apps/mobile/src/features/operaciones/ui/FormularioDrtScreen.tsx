@@ -31,6 +31,7 @@ import { BarraSincronizacion } from './BarraSincronizacion';
 import { useAuthStore } from '../../auth/model/use-auth-store';
 import { useBorradorStore } from '../model/use-borrador-store';
 import { Button, AlertBanner, ScreenHeader, SelectorFecha, SelectorHora } from '../../../shared/ui';
+import { fechaHoy } from '../../../shared/ui/tiempo';
 import { CampoDecimal } from './drt/CampoDecimal';
 import { calcularFaltantes, claveEstacionDeFaltante, type Faltante } from '../model/acta-faltantes';
 import { prellenarActaDesdeFormulario } from '../model/acta-prellenado';
@@ -659,6 +660,7 @@ export const FormularioDrtScreen: React.FC<FormularioDrtScreenProps> = ({
               testID="selector-fecha"
               label="Fecha del servicio"
               valor={acta.fecha}
+              maximo={fechaHoy()}
               deshabilitado={estaBloqueada}
               error={errorDe('fecha')}
               onCambio={(f) => actualizarCampoActa((p) => ({ ...p, fecha: f }))}

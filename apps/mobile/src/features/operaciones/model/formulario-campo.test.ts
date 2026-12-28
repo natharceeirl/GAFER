@@ -10,6 +10,8 @@ import {
   registrarGuardado,
   aCerrarInspeccionPayload,
   tipoDocumentoDe,
+  completarZonasInsumos,
+  cambiarAreasAtendidas,
   type FormularioCampo,
   type ResumenPaso,
   INSUMOS_CATALOGO_SEMILLA,
@@ -189,6 +191,7 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
         },
       });
 
+      // DRT: «Aplicado» y el lote los toma el insumo del cebo de la visita (ver acta-prellenado).
       expect(f.insumos[0]).toMatchObject({ lotesDisponibles, unidad: 'l', aplicado: false, lote: '' });
       expect(f.areas).toBe('Almacén y patio');
       expect(f.metodos).toEqual(['Estaciones', 'Inspección']);
@@ -553,6 +556,138 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
         validarCierre({ ...f, insumos: [{ ...f.insumos[0], vencimiento: '2027-02-29' }] }).insumos,
       ).toBeDefined();
 
+    });
+  });
+
+  describe('precarga de la segunda visita (§8.2, D3) y aplicación por defecto (D2a-8)', () => {
+    const INSUMO = '55555555-5555-4555-8555-555555555555';
+    const servicioDss = (extra: Record<string, unknown> = {}) => ({
+      ...mockServicio,
+      tipo: 'DESINSECTACION',
+      tipoServicio: 'DSS' as const,
+      insumosAutorizados: [{ insumoId: INSUMO, nombreComercial: 'Cipermetrina', unidadMedida: 'L' }],
+      ...extra,
+    });
+
+    it('trae el contacto, el diagnóstico, las acciones, observaciones y recomendaciones de la última visita (editables)', () => {
+      const f = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        servicio: servicioDss({
+          ultimaVisita: {
+            fecha: '2026-11-03',
+            metodos: [],
+            equipos: [],
+            contacto: { nombre: 'Rosa Díaz', cargo: 'Jefa de almacén' },
+            diagnostico: {
+              estadoGeneral: 'Bueno',
+              tipoInfestacion: 'Leve',
+              hallazgos: ['Fisuras o hendiduras en paredes'],
+              hallazgosDetalle: 'Fisura en muro norte',
+              acciones: ['Sellado preventivo de accesos'],
+              observaciones: ['Acceso normal a todas las zonas asignadas'],
+              observacionesLibre: 'Sin novedad',
+              recomendaciones: ['Evitar almacenamiento directo en el suelo'],
+            },
+          },
+        }),
+      });
+
+      expect(f).toMatchObject({
+        firmanteNombre: 'Rosa Díaz',
+        firmanteCargo: 'Jefa de almacén',
+        estadoGeneral: 'Bueno',
+        tipoInfestacion: 'Leve',
+        hallazgos: ['Fisuras o hendiduras en paredes'],
+        hallazgosDetalle: 'Fisura en muro norte',
+        acciones: ['Sellado preventivo de accesos'],
+        observaciones: ['Acceso normal a todas las zonas asignadas'],
+        observacionesLibre: 'Sin novedad',
+        recomendaciones: ['Evitar almacenamiento directo en el suelo'],
+        nivelInfestacion: '',
+      });
+      expect(f.firma).toBeNull();
+    });
+
+    it('con un solo insumo lo marca «Aplicado», con las zonas de las áreas atendidas y el lote único del inventario', () => {
+      const f = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        fecha: '2026-12-01',
+        servicio: servicioDss({
+          insumosAutorizados: [{
+            insumoId: INSUMO,
+            nombreComercial: 'Cipermetrina',
+            unidadMedida: 'L',
+            lotesDisponibles: [{ lote: 'L-07', cantidadDisponible: 3, unidadMedida: 'L', fechaVencimiento: '2027-06-30' }],
+          }],
+          ultimaVisita: { fecha: '2026-11-03', areas: 'Cocina y almacén', metodos: [], equipos: [] },
+        }),
+      });
+      expect(f.insumos[0]).toMatchObject({ aplicado: true, zonas: 'Cocina y almacén', lote: 'L-07', vencimiento: '2027-06-30', cantidad: '' });
+    });
+
+    it('con varios insumos no marca ninguno; un lote vencido o varios lotes no se eligen solos', () => {
+      const lotes = [
+        { lote: 'L-01', cantidadDisponible: 3, unidadMedida: 'L', fechaVencimiento: '2026-11-30' },
+      ];
+      const f = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        fecha: '2026-12-01',
+        servicio: servicioDss({
+          insumosAutorizados: [
+            { insumoId: INSUMO, unidadMedida: 'L', lotesDisponibles: lotes },
+            { insumoId: '66666666-6666-4666-8666-666666666666', unidadMedida: 'L', lotesDisponibles: [
+              { lote: 'A', cantidadDisponible: 1, unidadMedida: 'L' }, { lote: 'B', cantidadDisponible: 1, unidadMedida: 'L' },
+            ] },
+          ],
+        }),
+      });
+      expect(f.insumos.map((i) => [i.aplicado, i.lote])).toEqual([[false, ''], [false, '']]);
+    });
+
+    it('sin inventario descargado propone el lote de la última visita; si ya no está en inventario, no', () => {
+      const ultimaVisita = {
+        fecha: '2026-11-03',
+        metodos: [],
+        equipos: [],
+        insumos: [{ insumoId: INSUMO, lote: 'L-PREVIO', vencimiento: '2027-01-31' }],
+      };
+      const sinInventario = crearFormularioCampo({ cliente: mockCliente, sede: mockSede, fecha: '2026-12-01', servicio: servicioDss({ ultimaVisita }) });
+      expect(sinInventario.insumos[0]).toMatchObject({ lote: 'L-PREVIO', vencimiento: '2027-01-31' });
+
+      const agotado = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        fecha: '2026-12-01',
+        servicio: servicioDss({
+          ultimaVisita,
+          insumosAutorizados: [{ insumoId: INSUMO, unidadMedida: 'L', lotesDisponibles: [
+            { lote: 'L-1', cantidadDisponible: 1, unidadMedida: 'L' }, { lote: 'L-2', cantidadDisponible: 1, unidadMedida: 'L' },
+          ] }],
+        }),
+      });
+      expect(agotado.insumos[0].lote).toBe('');
+    });
+  });
+
+  describe('zonas tratadas que siguen a las áreas atendidas (D2a-8)', () => {
+    const insumo = (zonas: string, aplicado = true) => ({
+      insumoId: 'i', aplicado, lote: '', vencimiento: '', cantidad: '', unidad: '', zonas,
+    });
+
+    it('completa las zonas vacías de los insumos aplicados', () => {
+      expect(completarZonasInsumos([insumo(''), insumo('', false), insumo('Patio')], ' Cocina ').map((i) => i.zonas))
+        .toEqual(['Cocina', '', 'Patio']);
+    });
+
+    it('al cambiar las áreas, las zonas que eran las áreas anteriores se actualizan; las escritas a mano no', () => {
+      const f = { ...crearFormularioCampo({ cliente: mockCliente, sede: mockSede, servicio: mockServicio }), areas: 'PLANTA_CALLAO' };
+      const conInsumos = { ...f, insumos: [insumo('PLANTA_CALLAO'), insumo('Patio'), insumo('')] };
+      const cambiado = cambiarAreasAtendidas(conInsumos, 'Cocina y almacén');
+      expect(cambiado.areas).toBe('Cocina y almacén');
+      expect(cambiado.insumos.map((i) => i.zonas)).toEqual(['Cocina y almacén', 'Patio', 'Cocina y almacén']);
     });
   });
 });

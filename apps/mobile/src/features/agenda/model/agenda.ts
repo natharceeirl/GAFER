@@ -58,6 +58,8 @@ export interface ItemAgenda extends VisitaProgramada {
   /** Observaciones del servicio contratado (spec §7.3), de solo lectura. */
   servicioObservaciones?: string | null;
   ultimaVisita?: UltimaVisitaServicio | null;
+  /** Superficie a tratar del contrato (§7.3), en m². Agendas guardadas antes no la traen. */
+  areaTratarM2?: number | null;
 }
 
 /** Sede activa para atender sin visita programada, con los servicios que el técnico puede elegir (GAF-113). */
@@ -345,6 +347,33 @@ export interface FuenteSedes {
   };
 }
 
+/**
+ * Última visita del servicio que se abre en sede: se pide solo para ese servicio (no con todas las sedes) y se guarda en
+ * el teléfono para abrirlo sin señal la próxima vez.
+ */
+export interface FuenteUltimaVisita {
+  obtener: (servicioId: string) => Promise<{ ultimaVisita: UltimaVisitaServicio | null }>;
+  cache: {
+    guardar: (servicioId: string, ultimaVisita: UltimaVisitaServicio | null) => Promise<void>;
+    obtener: (servicioId: string) => Promise<UltimaVisitaServicio | null>;
+  };
+}
+
+async function ultimaVisitaDelServicio(
+  servicio: ServicioAtencion,
+  fuente: FuenteUltimaVisita | undefined,
+): Promise<UltimaVisitaServicio | null | undefined> {
+  if (!fuente) return servicio.ultimaVisita;
+  try {
+    const { ultimaVisita } = await fuente.obtener(servicio.servicioId);
+    await fuente.cache.guardar(servicio.servicioId, ultimaVisita).catch(() => undefined);
+    return ultimaVisita;
+  } catch {
+    // Sin señal: la copia de la última vez que se abrió; si no, la que traían las sedes guardadas antes.
+    return (await fuente.cache.obtener(servicio.servicioId).catch(() => null)) ?? servicio.ultimaVisita;
+  }
+}
+
 /** De dónde salen los datos de una corrección: lo que el técnico envió y la configuración del servicio (el servidor). */
 export interface FuenteCorreccion {
   obtener: (inspeccionId: string) => Promise<DatosCorreccion>;
@@ -404,7 +433,7 @@ export interface AgendaState {
   refrescarServiciosCerrados: () => Promise<void>;
   iniciarAtencionVisita: (visitaId: string) => Promise<boolean>;
   /** Resuelve a false si el borrador no se pudo guardar en disco. */
-  iniciarAtencionEnSede: (sede: SedeActiva, servicio: ServicioAtencion) => Promise<boolean>;
+  iniciarAtencionEnSede: (sede: SedeActiva, servicio: ServicioAtencion, fuenteUltimaVisita?: FuenteUltimaVisita) => Promise<boolean>;
   /**
    * Reabre como borrador un servicio que el Supervisor devolvió (OBSERVADO) para corregirlo. Lo corregido se envía a
    * la MISMA inspección y, al finalizar, se vuelve a cerrar. El teléfono borra su borrador al finalizar, así que pide al
@@ -677,7 +706,8 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       visita.insumosAutorizados !== undefined ||
       visita.dosisReferencial !== undefined ||
       visita.equiposAutorizados !== undefined ||
-      visita.ultimaVisita !== undefined;
+      visita.ultimaVisita !== undefined ||
+      visita.areaTratarM2 != null;
 
     await liberarCopiaBloqueadaAnterior(visita.servicioId, get().tecnicoId);
     // La inspección del servidor se crea ligada a esta visita (GET/POST con visitaId) al sincronizar.
@@ -703,6 +733,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
               dosisReferencial: visita.dosisReferencial,
               equiposAutorizados: visita.equiposAutorizados,
               ...(visita.ultimaVisita !== undefined ? { ultimaVisita: visita.ultimaVisita } : {}),
+              ...(visita.areaTratarM2 != null ? { areaTratarM2: visita.areaTratarM2 } : {}),
             }
           : visita.proyectoId
             ? { proyectoId: visita.proyectoId, ...(visita.sedeDireccion ? { sedeDireccion: visita.sedeDireccion } : {}) }
@@ -726,8 +757,9 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     return true;
   },
 
-  iniciarAtencionEnSede: async (sede: SedeActiva, servicio: ServicioAtencion): Promise<boolean> => {
+  iniciarAtencionEnSede: async (sede: SedeActiva, servicio: ServicioAtencion, fuenteUltimaVisita?: FuenteUltimaVisita): Promise<boolean> => {
     if (get().serviciosCerrados.includes(servicio.servicioId)) return false;
+    const ultimaVisita = await ultimaVisitaDelServicio(servicio, fuenteUltimaVisita);
     await liberarCopiaBloqueadaAnterior(servicio.servicioId, get().tecnicoId);
     // Atención en sede sin visita programada: la inspección se crea solo con el servicio.
     if (!(await registrarAtencion(servicio.servicioId, get().tecnicoId, null))) return false;
@@ -746,7 +778,8 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         insumosAutorizados: servicio.insumosAutorizados,
         dosisReferencial: servicio.dosisReferencial,
         equiposAutorizados: servicio.equiposAutorizados,
-        ...(servicio.ultimaVisita !== undefined ? { ultimaVisita: servicio.ultimaVisita } : {}),
+        ...(ultimaVisita !== undefined ? { ultimaVisita } : {}),
+        ...(servicio.areaTratarM2 != null ? { areaTratarM2: servicio.areaTratarM2 } : {}),
       },
     });
     if (!guardado) return false;

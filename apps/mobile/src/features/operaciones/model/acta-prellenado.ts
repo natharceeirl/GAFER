@@ -6,6 +6,7 @@ import type { ActaServicioDrtBorrador } from '@gafer/contracts';
 import type { FormularioCampo, InsumoAplicado } from './formulario-campo';
 import { CEBO_VISITA_VACIO, ceboVisitaDesdeInsumos, ceboVisitaEnActa, normalizarDrtLocal, type DrtLocal } from './drt-visita';
 import { esTrampa } from './estaciones-drt';
+import { buscarLoteInventario } from './lotes-inventario';
 
 export type DatosFormularioGeneral = Pick<FormularioCampo, 'fecha' | 'horaInicio' | 'areas' | 'proyectoNombre'>;
 
@@ -142,6 +143,12 @@ export function editarInsumoAplicado(
       const { lote, vencimiento } = lotes[0];
       cambio = { lote, ...(vencimiento && vacio(insumo.vencimiento) ? { vencimiento } : {}), ...cambio };
     }
+  }
+  // D2a-2: el vencimiento de un lote del inventario sale del lote.
+  if (typeof cambio.lote === 'string' && !('vencimiento' in cambio)) {
+    const actual = formulario.insumos.find((i) => i.insumoId === id);
+    const delInventario = buscarLoteInventario(cambio.lote, actual?.lotesDisponibles);
+    if (delInventario?.fechaVencimiento) cambio = { ...cambio, vencimiento: delInventario.fechaVencimiento };
   }
   const drtLocal = formulario.drtLocal;
   const vinculo = drtLocal?.insumoCebo;

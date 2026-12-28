@@ -9,10 +9,13 @@ import type {
   EspecieRoedorDrt,
   ItemEstacionPlanilla,
   LoteCeboDrt,
+  LoteDisponibleAgenda,
   TipoCeboDrt,
   TipoTrampaDrt,
+  UltimaVisitaServicio,
 } from '@gafer/contracts';
 import { TipoCeboDrtSchema } from '@gafer/contracts';
+import { loteSugerido } from './lotes-inventario';
 import {
   calcularConsumoGramos,
   claveEstacion,
@@ -355,24 +358,38 @@ function formulacionDe(i: InsumoConfigLeve): TipoCeboDrt | undefined {
 }
 
 /**
- * Cebo de la visita a partir del insumo raticida autorizado del servicio. El catálogo de la agenda hoy solo trae
- * nombre, principio activo y dosis: lote, vencimiento y presentación se usan si algún día llegan; si no, queda vacío.
+ * Cebo de la visita a partir del insumo raticida autorizado del servicio y del cebo de la última visita (§8.2). La
+ * formulación y los gramos salen de la última visita (o de la dosis del catálogo); el lote, del único lote vigente del
+ * inventario o, sin inventario descargado, del de la última visita (D2a-2).
  */
-export function ceboVisitaDesdeInsumos(insumos: ReadonlyArray<string | InsumoConfigLeve> | undefined): CeboVisita {
+export function ceboVisitaDesdeInsumos(
+  insumos: ReadonlyArray<string | InsumoConfigLeve> | undefined,
+  previo?: UltimaVisitaServicio['cebo'],
+  hoy: string = new Date().toISOString().slice(0, 10),
+): CeboVisita {
   const raticida = (insumos ?? [])
     .filter((i): i is InsumoConfigLeve => typeof i === 'object' && i !== null)
     .find(esRaticida);
-  if (!raticida) return CEBO_VISITA_VACIO;
-  const extra = raticida as Record<string, unknown>;
-  const vencimiento = texto(extra.vencimiento);
-  const gramosPorEstacion = /(\d+(?:[.,]\d+)?)\s*g\b(?=\D*estaci)/i.exec(raticida.dosisReferencial ?? '');
+  if (!raticida && !previo) return CEBO_VISITA_VACIO;
+  const extra = (raticida ?? {}) as Record<string, unknown>;
+  const vencimientoCatalogo = texto(extra.vencimiento);
+  const gramosPorEstacion = /(\d+(?:[.,]\d+)?)\s*g\b(?=\D*estaci)/i.exec(raticida?.dosisReferencial ?? '');
+  const tipoPrevio = TipoCeboDrtSchema.safeParse(previo?.tipoCebo);
+  const lotes = Array.isArray(extra.lotesDisponibles) ? (extra.lotesDisponibles as LoteDisponibleAgenda[]) : undefined;
+  const loteCatalogo = texto(extra.lote)
+    ? { lote: texto(extra.lote), ...(/^\d{4}-\d{2}-\d{2}$/.test(vencimientoCatalogo) ? { vencimiento: vencimientoCatalogo } : {}) }
+    : undefined;
+  const lote = loteSugerido(lotes, previo?.lote ? { lote: previo.lote, vencimiento: previo.vencimiento } : loteCatalogo, hoy);
+  const componente = previo?.componenteActivo?.trim() || raticida?.principioActivo?.trim();
+  const tipoCebo = tipoPrevio.success ? tipoPrevio.data : raticida ? formulacionDe(raticida) : undefined;
   return {
     ...CEBO_VISITA_VACIO,
-    ...(raticida.principioActivo?.trim() ? { componenteActivo: raticida.principioActivo.trim() } : {}),
-    tipoCebo: formulacionDe(raticida),
-    cantidadGramos: gramosPorEstacion ? Number(gramosPorEstacion[1].replace(',', '.')) : undefined,
-    lote: texto(extra.lote),
-    vencimiento: /^\d{4}-\d{2}-\d{2}$/.test(vencimiento) ? vencimiento : undefined,
+    ...(componente ? { componenteActivo: componente } : {}),
+    tipoCebo,
+    ...(tipoCebo === 'OTRO' && previo?.tipoCeboOtro ? { tipoCeboOtro: previo.tipoCeboOtro } : {}),
+    cantidadGramos: previo?.cantidadGramos ?? (gramosPorEstacion ? Number(gramosPorEstacion[1].replace(',', '.')) : undefined),
+    lote: lote?.lote ?? '',
+    vencimiento: lote?.vencimiento,
   };
 }
 

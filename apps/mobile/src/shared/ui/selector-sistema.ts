@@ -9,6 +9,7 @@ export function abrirSelectorSistema(
   modo: ModoSelectorSistema,
   valorInicial: Date,
   onElegir: (elegido: Date) => void,
+  limites?: { minimo?: Date; maximo?: Date },
 ): boolean {
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -20,6 +21,8 @@ export function abrirSelectorSistema(
       value: valorInicial,
       mode: modo,
       is24Hour: true,
+      ...(limites?.minimo ? { minimumDate: limites.minimo } : {}),
+      ...(limites?.maximo ? { maximumDate: limites.maximo } : {}),
       // API vigente de la librería (onChange quedó obsoleto): solo se actúa al confirmar; cancelar no cambia nada.
       onValueChange: (_evento: unknown, fecha: Date) => onElegir(fecha),
       onDismiss: () => undefined,

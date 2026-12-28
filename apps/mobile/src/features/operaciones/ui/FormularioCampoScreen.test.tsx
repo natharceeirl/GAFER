@@ -369,9 +369,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     const aviso = 'La dosis ingresada es distinta de la de referencia.';
     const pulsar = (id: string) => (testRuntime.getByTestId(id).props.onPress as () => void)();
 
-    expect(testRuntime.getByTestId(noAplicado).props.accessibilityState).toMatchObject({ checked: true });
-    expect(testRuntime.getTextContent()).toContain(referencia);
-    pulsar(aplicado);
+    // D2a-8: el único insumo del servicio viene marcado «Aplicado».
     expect(testRuntime.getByTestId(aplicado).props.accessibilityState).toMatchObject({ checked: true });
     expect(testRuntime.getTextContent()).toContain('Si queda vacío se usará la referencia: 2,5 ml/L');
     const escribirDosis = (valor: string) => (testRuntime.getByTestId(dosis).props.onChangeText as (t: string) => void)(valor);
@@ -381,6 +379,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(testRuntime.getTextContent()).not.toContain(aviso);
     pulsar(noAplicado);
     expect(testRuntime.queryByTestId(dosis)).toBeNull();
+    expect(testRuntime.getTextContent()).toContain(referencia);
     pulsar(aplicado);
     expect(testRuntime.getByTestId(dosis).props.value).toBe('  2.5ML  / l ');
   });
@@ -405,8 +404,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     const inputLote = `input-lote-${insumoId}`;
     const inputVencimiento = `input-vencimiento-${insumoId}-valor`;
     const vencimientoVisible = () => testRuntime.getTextContent(testRuntime.getByTestId(inputVencimiento));
-    expect(testRuntime.queryByTestId(chipA)).toBeNull();
-    tocarCampo(`insumo-toggle-aplicado-${insumoId}`);
+    // El único insumo viene «Aplicado»; con dos lotes en inventario no se elige ninguno solo.
     expect(testRuntime.getTextContent()).toContain('LOTE-A · 12 L');
     expect(testRuntime.getTextContent()).toContain('LOTE-B · 3 L');
     expect(testRuntime.getByTestId(chipA).props.accessibilityLabel).toMatch(/LOTE-A.*stock disponible 12 L, vence 2027-08-30/);
@@ -421,6 +419,77 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(vencimientoVisible()).toBe('Elegir fecha');
     (testRuntime.getByTestId(inputLote).props.onChangeText as (valor: string) => void)('LOTE-MANUAL');
     expect(testRuntime.getByTestId(inputLote).props.value).toBe('LOTE-MANUAL');
+  });
+
+  it('el área tratada (m²) llega del contrato y el cebo de la última visita se propone (§7.3, §8.2)', async () => {
+    await prepararBorrador({
+      servicioTipo: 'DRT',
+      configServicio: {
+        tipoServicio: 'DRT',
+        requiereCertificado: false,
+        areaTratarM2: 320,
+        ultimaVisita: {
+          fecha: '2026-11-03', metodos: [], equipos: [],
+          cebo: { tipoCebo: 'BLOQUE_10G', cantidadGramos: 20, lote: 'L-PREVIO', vencimiento: '2027-01-31' },
+        },
+      },
+    });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    expect(testRuntime.getByTestId('input-area-tratada').props.value).toBe('320');
+    expect(testRuntime.getByTestId('input-cebo-visita-lote').props.value).toBe('L-PREVIO');
+    expect(testRuntime.getByTestId('chip-cebo-BLOQUE_10G').props.accessibilityState).toMatchObject({ selected: true });
+  });
+
+  it('con un solo insumo sin última visita, las zonas del insumo aplicado son las áreas atendidas (la sede)', async () => {
+    const insumoId = INSUMOS_CATALOGO_SEMILLA[0].id;
+    await prepararBorrador({ configServicio: { tipoServicio: 'DSS', insumosAutorizados: [insumoId] } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAPasoCampo(testRuntime, 'insumos');
+    expect(testRuntime.getByTestId(`input-zonas-${insumoId}`).props.value).toBe('PLANTA_CALLAO');
+  });
+
+  it('el vencimiento sale del lote del inventario (solo lectura) y avisa si el lote no existe (D2a-2, D2a-9)', async () => {
+    const insumoId = INSUMOS_CATALOGO_SEMILLA[0].id;
+    await prepararBorrador({ configServicio: {
+      tipoServicio: 'DSS',
+      insumosAutorizados: [{ insumoId, lotesDisponibles: [{ lote: 'L-07', cantidadDisponible: 3, unidadMedida: 'L', fechaVencimiento: '2027-06-30' }] }],
+    } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAPasoCampo(testRuntime, 'insumos');
+
+    expect(testRuntime.getByTestId(`input-lote-${insumoId}`).props.value).toBe('L-07');
+    expect(testRuntime.getByTestId(`input-vencimiento-${insumoId}-abrir`).props.disabled).toBe(true);
+    expect(testRuntime.getTextContent()).toContain('Vencimiento (del lote)');
+    expect(testRuntime.queryByTestId(`aviso-lote-${insumoId}`)).toBeNull();
+    expect(testRuntime.getTextContent(testRuntime.getByTestId(`ayuda-dosis-cantidad-${insumoId}`))).toContain(
+      'Dosis = concentración preparada; Cantidad = total de producto usado en la visita.',
+    );
+
+    (testRuntime.getByTestId(`input-lote-${insumoId}`).props.onChangeText as (t: string) => void)('L-99');
+    expect(testRuntime.getTextContent(testRuntime.getByTestId(`aviso-lote-${insumoId}`))).toContain('no figura en el inventario');
+    expect(testRuntime.getByTestId(`input-vencimiento-${insumoId}-abrir`).props.disabled).toBe(false);
+  });
+
+  it('DRT: el lote único del inventario llena el cebo con su vencimiento de solo lectura; un lote ajeno se avisa (D2a-2)', async () => {
+    await prepararBorrador({
+      servicioTipo: 'DRT',
+      configServicio: {
+        tipoServicio: 'DRT',
+        requiereCertificado: false,
+        insumosAutorizados: [{
+          insumoId: INSUMOS_CATALOGO_SEMILLA[1].id,
+          nombreComercial: 'DemoRaticida Bloque B',
+          principioActivo: 'Brodifacoum',
+          unidadMedida: 'BLOQUE',
+          lotesDisponibles: [{ lote: 'L-RAT', cantidadDisponible: 40, unidadMedida: 'BLOQUE', fechaVencimiento: '2027-09-30' }],
+        }],
+      },
+    });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    expect(testRuntime.getByTestId('input-cebo-visita-lote').props.value).toBe('L-RAT');
+    expect(testRuntime.getByTestId('selector-cebo-visita-vencimiento-abrir').props.disabled).toBe(true);
+    (testRuntime.getByTestId('input-cebo-visita-lote').props.onChangeText as (t: string) => void)('L-FALSO');
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('aviso-cebo-lote'))).toContain('no figura en el inventario');
   });
 
   it('al marcar Aplicado sugiere como zonas las áreas atendidas del paso 1', async () => {
@@ -579,7 +648,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'))).toBe(
       'Paso 2 de 5 · Insumos, equipos y método',
     );
-    expect(testRuntime.queryByTestId('error-bloque-insumos')).not.toBeNull();
+    // El insumo viene «Aplicado» (D2a-8): lo que falta se marca junto a cada campo.
+    expect(testRuntime.getTextContent()).toContain('Ingrese una cantidad mayor a 0.');
     expect(rnTools.alertMock).not.toHaveBeenCalled();
   });
 
@@ -732,8 +802,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     irAPasoCampo(testRuntime, 'conformidad');
     tocarCampo('boton-cerrar-inspeccion');
     await flushMicrotasks();
-    // Salta al primer bloque incompleto (paso 2: insumos).
-    expect(testRuntime.queryByTestId('error-bloque-insumos')).not.toBeNull();
+    // Salta al primer bloque incompleto (paso 2: insumos), con el faltante junto al campo.
+    expect(testRuntime.getTextContent()).toContain('Ingrese una cantidad mayor a 0.');
 
     // Al revisar Diagnóstico, se abren los detalles con una condición fuera de rango.
     irAPasoCampo(testRuntime, 'diagnostico');
@@ -751,14 +821,14 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
     // Al volver al paso 2, el error de insumos sigue hasta completar el insumo aplicado.
     irAPasoCampo(testRuntime, 'insumos');
-    expect(testRuntime.queryByTestId('error-bloque-insumos')).not.toBeNull();
+    expect(testRuntime.getTextContent()).toContain('Ingrese una cantidad mayor a 0.');
     const idInsumo = INSUMOS_CATALOGO_SEMILLA[1].id;
-    (testRuntime.getByTestId(`insumo-toggle-aplicado-${idInsumo}`).props.onPress as () => void)();
     (testRuntime.getByTestId(`input-lote-${idInsumo}`).props.onChangeText as (t: string) => void)('L-01');
     (testRuntime.getByTestId(`input-vencimiento-${idInsumo}-abrir`).props.onPress as () => void)();
     (testRuntime.getByTestId(`input-cantidad-${idInsumo}`).props.onChangeText as (t: string) => void)('5');
     (testRuntime.getByTestId(`input-zonas-${idInsumo}`).props.onChangeText as (t: string) => void)('Planta');
-    expect(testRuntime.queryByTestId('error-bloque-insumos')).toBeNull();
+    expect(testRuntime.getTextContent()).not.toContain('Ingrese una cantidad mayor a 0.');
+    expect(testRuntime.getTextContent()).not.toContain('Falta el número de lote.');
   });
 
   it('muestra la previsualización real de la firma del cliente y permite volver a firmar', async () => {

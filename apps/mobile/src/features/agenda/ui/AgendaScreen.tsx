@@ -41,7 +41,7 @@ import {
 import { MobileApiClient, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
 import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
 import { AgendaCacheRepository } from '../model/agenda-cache.repository';
-import { SedesCacheRepository } from '../model/sedes-cache.repository';
+import { SedesCacheRepository, UltimaVisitaCacheRepository } from '../model/sedes-cache.repository';
 import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
 import { PerfilTecnicoModal } from './PerfilTecnicoModal';
 import { BarraSincronizacion } from '../../operaciones/ui/BarraSincronizacion';
@@ -316,7 +316,11 @@ export const AgendaScreen: React.FC = () => {
     if (iniciandoAtencionRef.current) return;
     iniciandoAtencionRef.current = true;
     try {
-      const iniciado = await iniciarAtencionEnSede(sede, servicio);
+      const cliente = new MobileApiClient();
+      const iniciado = await iniciarAtencionEnSede(sede, servicio, {
+        obtener: (servicioId) => cliente.obtenerUltimaVisitaServicio(servicioId, token || undefined),
+        cache: new UltimaVisitaCacheRepository(),
+      });
       if (iniciado) {
         setModoFormularioCampo(true);
       }

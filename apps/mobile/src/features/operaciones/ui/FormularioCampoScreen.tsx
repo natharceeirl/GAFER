@@ -37,6 +37,8 @@ import {
   UNIDADES,
   MENSAJE_SIN_EQUIPOS_AUTORIZADOS,
   MENSAJE_SIN_INSUMOS_AUTORIZADOS,
+  completarZonasInsumos,
+  cambiarAreasAtendidas,
   crearFormularioCampo,
   requiereNivelInfestacion,
   validarCierre,
@@ -142,7 +144,8 @@ import {
   estiloFilaIcono,
 } from '../../../shared/ui';
 import { abrirSelectorSistema } from '../../../shared/ui/selector-sistema';
-import { ajustarHora, dateAHora, esHoraValida, horaADate, horaAhora } from '../../../shared/ui/tiempo';
+import { ajustarHora, dateAHora, esHoraValida, fechaHoy, horaADate, horaAhora } from '../../../shared/ui/tiempo';
+import { avisoLote, buscarLoteInventario, TEXTO_AVISO_LOTE } from '../model/lotes-inventario';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
 
@@ -266,7 +269,11 @@ function conDrtLocal(f: FormularioCampo, borrador: BorradorInspeccion | null): F
   if (f.tipoServicio !== 'DRT' || f.drtLocal) return f;
   const prellenado = {
     ...DRT_LOCAL_VACIO,
-    ceboVisita: ceboVisitaDesdeInsumos(borrador?.configServicio?.insumosAutorizados),
+    ceboVisita: ceboVisitaDesdeInsumos(
+      borrador?.configServicio?.insumosAutorizados,
+      borrador?.configServicio?.ultimaVisita?.cebo,
+      f.fecha,
+    ),
   };
   if (!borrador?.datosDrt) return { ...f, drtLocal: prellenado };
   const desdeActa = drtLocalDesdeActa(borrador.datosDrt);
@@ -318,10 +325,12 @@ function construirFormularioInicial(
   const sedeNombre = borrador?.sedeNombre?.trim() ||
     (borrador?.datosCampo || formularioInicial ? base.proyectoNombre : undefined);
   const areaTratada = borrador?.datosDrt?.areas?.trim() || areaConfigurada?.trim();
-  if (areaTratada && !borrador?.datosCampo && !formularioInicial) {
-    return { ...formulario, areas: areaTratada };
-  }
-  return prellenarAreaTratada(formulario, { areaTratada, sedeNombre });
+  const conAreas = areaTratada && !borrador?.datosCampo && !formularioInicial
+    ? { ...formulario, areas: areaTratada }
+    : prellenarAreaTratada(formulario, { areaTratada, sedeNombre });
+  // Formulario nuevo: el insumo que ya viene «Aplicado» toma como zonas las áreas atendidas (D2a-8).
+  if (borrador?.datosCampo || formularioInicial) return conAreas;
+  return { ...conAreas, insumos: completarZonasInsumos(conAreas.insumos, conAreas.areas) };
 }
 
 function normalizarDosis(dosis: string | undefined): string {
@@ -432,6 +441,8 @@ function construirActaInicial(
     },
     planillaEstaciones: [],
     fotos: formulario.fotos ?? [],
+    // §7.3: la superficie a tratar del contrato; el técnico la corrige si en la visita fue otra.
+    ...(borrador?.configServicio?.areaTratarM2 != null ? { areaTratadaM2: borrador.configServicio.areaTratarM2 } : {}),
   };
   return sincronizarActaConFormulario(nueva, formulario, tecnico);
 }
@@ -904,7 +915,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
   // Manejo de cambios en el formulario (los errores de campo se actualizan en vivo al corregir)
   const cambiar = useCallback(<K extends keyof FormularioCampo>(campo: K, valor: FormularioCampo[K]) => {
-    setFormulario((prev) => ({ ...prev, [campo]: valor }));
+    setFormulario((prev) => (campo === 'areas'
+      ? cambiarAreasAtendidas(prev, String(valor ?? ''))
+      : { ...prev, [campo]: valor }));
     setErrorValidacion(null);
   }, []);
 
@@ -1830,6 +1843,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
         bloqueada={estaBloqueada}
         errorDe={errorDrtDe}
         onCambiar={drtUi.cambiarCeboVisita}
+        fechaServicio={formulario.fecha}
       />
     );
   };
@@ -1889,6 +1903,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               testID="selector-fecha-servicio"
               label="Fecha del servicio"
               valor={formulario.fecha}
+              maximo={fechaHoy()}
               error={esDrt ? errorDrtDe('fecha') : null}
               onCambio={(f) => cambiar('fecha', f)}
             />
@@ -1982,6 +1997,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
             {formulario.insumos.map((ins, index) => {
               const lotesSugeridos = lotesSugeridosInsumo(formulario, ins.insumoId);
+              const loteInventario = buscarLoteInventario(ins.lote, ins.lotesDisponibles);
+              // D2a-2: con un lote del inventario, el vencimiento es el del lote y no se edita.
+              const vencimientoDelLote = Boolean(loteInventario?.fechaVencimiento && loteInventario.fechaVencimiento === ins.vencimiento);
+              const aviso = avisoLote(ins.lote, ins.vencimiento, ins.lotesDisponibles, formulario.fecha);
               const dosisReal = normalizarDosis(ins.dosisReal);
               const dosisReferencia = normalizarDosis(ins.dosisReferencial);
               const advertenciaDosis = dosisReal && dosisReferencia && dosisReal !== dosisReferencia;
@@ -2102,14 +2121,21 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                         ) : null}
                       </View>
 
+                      {aviso ? (
+                        <Text testID={`aviso-lote-${ins.insumoId}`} accessibilityLiveRegion="polite" style={styles.avisoDosisModificada}>
+                          {TEXTO_AVISO_LOTE[aviso]}
+                        </Text>
+                      ) : null}
+
                       <SelectorFecha
                         testID={`input-vencimiento-${ins.insumoId}`}
-                        label="Vencimiento (*)"
+                        label={vencimientoDelLote ? 'Vencimiento (del lote)' : 'Vencimiento (*)'}
                         valor={ins.vencimiento}
                         error={errorCampo(`insumos.${ins.insumoId}.vencimiento`)}
                         onCambio={(f) => cambiarInsumo(ins.insumoId, { vencimiento: f })}
                         mostrarHoy={false}
-                        deshabilitado={estaBloqueada}
+                        minimo={formulario.fecha}
+                        deshabilitado={estaBloqueada || vencimientoDelLote}
                       />
 
                       <View style={styles.campoLleno}>
@@ -2185,6 +2211,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
                       <View style={styles.campoLleno}>
                         <Text style={styles.labelInput}>Dosis aplicada (opcional)</Text>
+                        <Text testID={`ayuda-dosis-cantidad-${ins.insumoId}`} style={styles.ayudaInsumo}>
+                          Dosis = concentración preparada; Cantidad = total de producto usado en la visita.
+                        </Text>
                         <TextInput
                           testID={`input-dosis-real-${ins.insumoId}`}
                           style={styles.inputTexto}
