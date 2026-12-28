@@ -130,7 +130,9 @@ describe('Mantenimiento: brechas de la especificación v6 (E2E)', () => {
         contactoTelefono: '958123456',
         contactoCorreo: 'ana@example.com',
       });
-      expect(otro.status).toBe(409);
+      // El código reservado no es un RUC (no empieza con 10 ni 20): se rechaza en la validación, antes del duplicado.
+      expect(otro.status).toBe(400);
+      expect(JSON.stringify(otro.body)).toContain('El RUC empieza con 10');
     });
   });
 
