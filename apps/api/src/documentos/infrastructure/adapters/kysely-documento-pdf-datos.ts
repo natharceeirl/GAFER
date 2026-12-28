@@ -689,6 +689,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
         : null,
       servicios,
       insumos,
+      sinAplicacion: insumos.length === 0 && Boolean(inspeccion) && corregido.snapshot.sinAplicacion === true,
       personal,
       observaciones: corregido.observaciones,
       inspeccion: inspeccion ? datosInspeccionDe(inspeccion) : null,

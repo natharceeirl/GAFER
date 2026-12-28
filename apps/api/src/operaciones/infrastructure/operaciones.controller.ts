@@ -300,6 +300,7 @@ export class OperacionesController {
       equiposIds: dto?.equiposIds,
       personalIds: dto?.personalIds,
       personalDetalle: dto?.personalDetalle,
+      sinAplicacion: dto?.sinAplicacion,
       ...(actor ? { actor } : {}),
     });
     const snapshot = inspeccion.getSnapshot();

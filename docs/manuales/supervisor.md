@@ -168,6 +168,8 @@ Mientras un informe está **Cerrado**, **En revisión** u **Observado** (tambié
 2. Corregir lo necesario: áreas atendidas, diagnóstico (estado general, nivel de infestación, hallazgos y detalle), insumos aplicados (producto autorizado del servicio, lote, vencimiento, cantidad, concentración, dosis y zonas), equipos asignados al servicio, método de aplicación, condiciones ambientales, acciones correctivas, observaciones, recomendaciones y personal (del personal activo). En las listas se escribe un elemento por línea.
 3. Pulsar **Guardar correcciones** y confirmar con su contraseña de Supervisor. Para desistir, pulsar **Cancelar**.
 
+En la sección **3. Productos utilizados** el PDF dice **Sin aplicación de productos en esta visita.** solo si el técnico lo declaró al cerrar. Si no hay insumos y tampoco esa declaración, dice **Sin información registrada**: conviene confirmar con el técnico y agregar los insumos antes de aprobar.
+
 Tras 5 contraseñas incorrectas seguidas, la confirmación se bloquea 15 minutos (aparece **Demasiadas confirmaciones de contraseña incorrectas. Vuelva a intentar en N minutos.**). El bloqueo no afecta el inicio de sesión, y cada intento fallido queda en la auditoría.
 
 Se aplican las mismas reglas que en la app (por ejemplo, temperatura entre -20 y 60 °C, lote y zonas obligatorios y cantidad mayor a 0). Las firmas, los datos de conformidad del cliente y las fotos no se corrigen.

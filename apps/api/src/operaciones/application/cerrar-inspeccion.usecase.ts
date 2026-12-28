@@ -195,6 +195,8 @@ export class CerrarInspeccionUseCase {
       insumos: snapshotInsumos,
       equipos: snapshotEquipos,
       personal: snapshotPersonal,
+      // D2b: solo consta si el técnico lo declaró. Un cierre sin insumos y sin esta marca no significa «no se aplicó».
+      ...(command.sinAplicacion ? { sinAplicacion: true } : {}),
       // §13: texto vigente de los códigos fijos (tipo de cebo, tipo de equipo, presentación). Los documentos de esta
       // inspección lo usan aunque después se edite la etiqueta en Mantenimiento.
       ...(this.etiquetas ? { etiquetas: congelarEtiquetas(await this.etiquetas.listar()) } : {}),

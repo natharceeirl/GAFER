@@ -8,6 +8,7 @@ import { autorizacion, autorizacionDePersonal } from '../support/auth';
 import { resetDb } from '../support/db';
 import { leerMigraciones } from '../../src/database/migrator';
 import { api, Api, crearEscenario, Escenario } from '../support/fixtures';
+import { DOCUMENTO_PDF_DATOS, DocumentoPdfDatosPort } from '../../src/documentos/domain/ports/pdf.ports';
 
 const MOTIVO = 'Corregir la cantidad aplicada del insumo en el almacén';
 
@@ -154,7 +155,7 @@ describe('Inventario (GAF-78, GAF-79, GAF-80)', () => {
       });
       expect(insumo.status).toBe(201);
       const id = insumo.body.id as string;
-      expect((await http.post('/inventario/entradas', { insumoId: id, lote: 'L-RAT', cantidad: 40, fecha: '2026-12-01', proveedor: 'P' }, admin)).status).toBe(201);
+      expect((await http.post('/inventario/entradas', { insumoId: id, lote: 'L-RAT', cantidad: 40, fecha: '2026-12-01', fechaVencimiento: '2028-12-01', proveedor: 'P' }, admin)).status).toBe(201);
       return id;
     }
     const disponible = async (insumoId: string) =>
@@ -193,6 +194,19 @@ describe('Inventario (GAF-78, GAF-79, GAF-80)', () => {
       const res = await http.post(`/operaciones/inspecciones/${inspeccionId}/cerrar`, { consumos: [], sinAplicacion: true }, tecnico);
       expect(res.status).toBe(201);
       expect((await stockDelInsumo()).cantidadDisponible).toBe(10);
+    });
+
+    it('el PDF solo recibe «sin aplicación» si el técnico lo declaró; un cierre sin datos no lo afirma', async () => {
+      const datos = t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS);
+      const informeDe = async (cuerpo: object) => {
+        const inspeccionId = await abrirInspeccion();
+        expect((await http.post(`/operaciones/inspecciones/${inspeccionId}/cerrar`, cuerpo, tecnico)).status).toBe(201);
+        const { rows } = await t.db.query('SELECT id FROM documentos WHERE inspeccion_id = $1', [inspeccionId]);
+        return datos.cargar(rows[0].id);
+      };
+      expect(await informeDe({ consumos: [], sinAplicacion: true })).toMatchObject({ insumos: [], sinAplicacion: true });
+      // La app vuelve a cerrar sin datos cuando el servidor rechaza los insumos (400): se aplicó producto, pero no consta.
+      expect(await informeDe({})).toMatchObject({ insumos: [], sinAplicacion: false });
     });
 
     it('rechaza (400) declarar sin aplicación y a la vez enviar consumos', async () => {

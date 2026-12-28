@@ -288,6 +288,8 @@ Se aplican las mismas reglas que en la app (por ejemplo, temperatura entre -20 y
 
 Lo registrado por el técnico y los catálogos no se modifican: la corrección se guarda aparte y el PDF la imprime al aprobar el informe. Cada campo cambiado queda en la auditoría con quién lo cambió, cuándo, el valor anterior y el nuevo (y, tras una reapertura, quién la autorizó). La sección **Correcciones del contenido** del documento lista esos cambios.
 
+En la sección **3. Productos utilizados** el PDF dice **Sin aplicación de productos en esta visita.** solo si el técnico lo declaró al cerrar. Si no hay insumos y tampoco esa declaración, dice **Sin información registrada**: conviene confirmar con el técnico y agregar los insumos antes de aprobar.
+
 Si otra persona guardó correcciones mientras usted editaba, aparece **Otra persona guardó cambios en el contenido mientras usted editaba. Recargue el informe y vuelva a aplicar sus correcciones.**: lo escrito no se pierde de la pantalla, pero hay que recargar el documento. Un informe **Aprobado** o **Enviado** ya no se corrige así: el Administrador debe reabrirlo primero.
 
 ### 6.11 Elegir los anexos y las fotografías del PDF

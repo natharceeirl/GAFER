@@ -327,11 +327,19 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     expect(seccion).toContain('Producto Demo Sin Campo RD-DEMO-0002 5% — — — — —');
   });
 
-  it('D2b: una visita sin productos aplicados lo dice («Sin aplicación de productos en esta visita»), sin tabla vacía', async () => {
-    const seccion = seccionDe(normal((await leer(await renderer.renderizar(datosBase({ insumos: [] })))).texto), '3. Productos utilizados', '4. Equipos');
+  it('D2b: la visita declarada «sin aplicación» lo dice, sin tabla vacía', async () => {
+    const seccion = seccionDe(normal((await leer(await renderer.renderizar(datosBase({ insumos: [], sinAplicacion: true })))).texto), '3. Productos utilizados', '4. Equipos');
     expect(seccion).toContain('Sin aplicación de productos en esta visita.');
     expect(seccion).not.toContain('Sin información registrada');
     expect(seccion).not.toContain('Reg. DIGESA');
+  });
+
+  it('sin insumos y sin declaración del técnico no afirma que no se aplicó producto: «Sin información registrada»', async () => {
+    for (const extra of [{}, { sinAplicacion: false }]) {
+      const seccion = seccionDe(normal((await leer(await renderer.renderizar(datosBase({ insumos: [], ...extra })))).texto), '3. Productos utilizados', '4. Equipos');
+      expect(seccion).toContain('Sin información registrada');
+      expect(seccion).not.toContain('Sin aplicación de productos');
+    }
   });
 
   it('muestra el principio activo bajo el nombre del producto cuando difiere', async () => {
@@ -641,7 +649,7 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
 
   it('las secciones sin datos dicen que no hay información en vez de quedar vacías', async () => {
     const texto = normal((await leer(await renderer.renderizar(datosBase({ servicios: [], personal: [], insumos: [], sede: null })))).texto);
-    expect(seccionDe(texto, '3. Productos utilizados', '4. Equipos')).toContain('Sin aplicación de productos en esta visita.');
+    expect(seccionDe(texto, '3. Productos utilizados', '4. Equipos')).toContain('Sin información registrada');
     expect(seccionDe(texto, '8. Personal que intervino', '9. Panel')).toContain('Sin información registrada');
     expect(seccionDe(texto, '4. Equipos y método de aplicación', '5. Condiciones')).toContain('Sin equipos registrados');
   });
