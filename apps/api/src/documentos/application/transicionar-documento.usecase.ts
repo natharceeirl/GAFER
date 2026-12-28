@@ -76,16 +76,16 @@ export class TransicionarDocumentoUseCase {
       }
       if (nuevoEstado === 'APROBADO' && estadoAnterior === 'OBSERVADO'
         && actor.rol !== 'ADMINISTRADOR' && actor.rol !== 'SUPERVISOR') {
-        throw new ForbiddenException('Solo el Administrador o el Supervisor puede reaprobar un informe observado');
+        throw new ForbiddenException('Solo el Administrador o el Supervisor puede aprobar un informe observado');
       }
       // GAF-48: observar el informe de una inspección la devuelve al técnico en la misma transacción. Si la
       // inspección no se puede devolver (409), el documento tampoco queda observado.
       if (nuevoEstado === 'OBSERVADO' && documento.inspeccionId && this.inspecciones) {
         await this.inspecciones.devolverParaCorreccion(documento.inspeccionId, contexto);
       }
-      // Si la corrección se completó en Web, la inspección vuelve a quedar cerrada sin cambiar el snapshot de campo.
-      if (nuevoEstado === 'APROBADO' && documento.tipo === 'INFORME' && documento.tieneNumero()
-        && inspeccion?.estado === 'OBSERVADO') {
+      // Si la corrección se completó en Web, la inspección vuelve a quedar cerrada sin cambiar el snapshot de campo. Vale
+      // también en la primera aprobación (aún sin número): si quedara observada, el informe no se podría reabrir después.
+      if (nuevoEstado === 'APROBADO' && documento.tipo === 'INFORME' && inspeccion?.estado === 'OBSERVADO') {
         await this.inspecciones?.cerrarTrasCorreccionWeb(inspeccion.id, { actorId: actor.id, documentoId: id }, contexto);
       }
       // Spec §2/§9: el número se asigna al aprobar, en la misma transacción que el cambio de estado (si algo falla, el

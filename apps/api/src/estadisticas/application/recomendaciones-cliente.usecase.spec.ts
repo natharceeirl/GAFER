@@ -3,7 +3,7 @@ import { RecomendacionesClienteUseCase } from './recomendaciones-cliente.usecase
 import { RecomendacionesClienteRepository } from '../domain/ports/recomendaciones-cliente.repository';
 
 const CLIENTE = '11111111-1111-4111-8111-111111111111';
-const ACTOR = { usuario: 'SUPERVISOR1' };
+const ACTOR = { id: '22222222-2222-4222-8222-222222222222', usuario: 'SUPERVISOR1', cargo: 'SUPERVISOR' };
 
 function crearRepo(): jest.Mocked<RecomendacionesClienteRepository> {
   return {
@@ -74,6 +74,34 @@ describe('RecomendacionesClienteUseCase', () => {
       CLIENTE, { texto: 'Sellar almacén', cumplida: false }, ACTOR,
     )).resolves.toMatchObject(cumplimiento);
     expect(repo.guardarCumplimiento).toHaveBeenCalledWith(CLIENTE, 'sellar almacen', cumplimiento);
+  });
+
+  it('deja en la auditoría quién marcó o reabrió la recomendación, con el valor anterior y el nuevo (spec §8.4)', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-28T02:00:00Z'));
+    const auditoria = { registrarEvento: jest.fn().mockResolvedValue(null) };
+    const caso = new RecomendacionesClienteUseCase(crearRepo(), auditoria as never);
+    await caso.actualizarCumplimiento(CLIENTE, { texto: 'Retirar cajas', cumplida: true }, ACTOR);
+    await caso.actualizarCumplimiento(CLIENTE, { texto: 'Sellar almacén', cumplida: false }, ACTOR);
+
+    const comun = {
+      actorId: ACTOR.id, actorUsuario: ACTOR.usuario, actorRol: ACTOR.cargo, modulo: 'MANTENIMIENTO', entidad: 'cliente', entidadId: CLIENTE,
+    };
+    expect(auditoria.registrarEvento.mock.calls.map(([evento]) => evento)).toEqual([
+      {
+        ...comun,
+        accion: 'MARCAR_RECOMENDACION_CUMPLIDA',
+        payloadAnterior: { cumplida: false, fechaCumplimiento: null, marcadoPor: null },
+        payloadNuevo: { cumplida: true, fechaCumplimiento: '2026-12-27', marcadoPor: ACTOR.usuario },
+        detalles: { recomendacion: 'Retirar cajas' },
+      },
+      {
+        ...comun,
+        accion: 'REABRIR_RECOMENDACION',
+        payloadAnterior: { cumplida: true, fechaCumplimiento: '2026-12-25', marcadoPor: 'ADMIN1' },
+        payloadNuevo: { cumplida: false, fechaCumplimiento: null, marcadoPor: null },
+        detalles: { recomendacion: 'Sellar almacén' },
+      },
+    ]);
   });
 
   it('responde 404 en ambas operaciones si el cliente no existe', async () => {

@@ -275,6 +275,11 @@ export interface DatosInformePdf {
    * Sin inspección: los autorizados en los servicios activos del proyecto, sin repetir.
    */
   insumos: InsumoPdf[];
+  /**
+   * D2b: el técnico declaró al cerrar que la visita fue sin aplicación de productos. Con `insumos` vacío y sin esta
+   * declaración el PDF dice «Sin información registrada»: pudo aplicarse producto sin que conste.
+   */
+  sinAplicacion?: boolean;
   personal: PersonalPdf[];
   /**
    * Sección 6 (GAF-109): los textos registrados en la inspección vinculada (acta DRT o formulario de campo), copiados

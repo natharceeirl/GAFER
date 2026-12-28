@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useToasts } from '../../../shared/lib/toast';
 import type { RecomendacionCliente } from '../api/recomendaciones-api';
+import { clientesKeys } from '../api/use-clientes';
 import { useRecomendacionesCliente } from '../api/use-recomendaciones';
 import { RecomendacionesCumplimiento } from './RecomendacionesCumplimiento';
 
@@ -117,6 +118,19 @@ describe('Recomendaciones y cumplimiento del expediente', () => {
       { tipo: 'exito', mensaje: 'Recomendación marcada como cumplida.' },
       { tipo: 'exito', mensaje: 'Recomendación reabierta.' },
     ]);
+  });
+
+  it('al marcar invalida la ficha del cliente: su edición no debe partir de datos anteriores a la marca', async () => {
+    fetchMock
+      .mockResolvedValueOnce(respuesta([pendiente]))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(respuesta([{ ...pendiente, cumplida: true }]));
+    const queryClient = montar();
+    queryClient.setQueryData(clientesKeys.detalle(CLIENTE_ID), { id: CLIENTE_ID });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Marcar como cumplida' }));
+    await screen.findByRole('button', { name: 'Reabrir' });
+    await waitFor(() => expect(queryClient.getQueryState(clientesKeys.detalle(CLIENTE_ID))?.isInvalidated).toBe(true));
   });
 
   it('conserva el estado y muestra un aviso de error si el PATCH falla', async () => {

@@ -1,4 +1,4 @@
-import { accionesCorrectivasPendientes, cumplimientoDelPrograma, itemsDeRecomendaciones } from './reporte-roedores-programa';
+import { accionesCorrectivasPendientes, cumplimientoDelPrograma, itemsDeRecomendaciones, textosCumplidos } from './reporte-roedores-programa';
 
 describe('cumplimientoDelPrograma (§10.2 barra de progreso)', () => {
   const visitas = [
@@ -61,5 +61,29 @@ describe('accionesCorrectivasPendientes (§10.2): recomendaciones que se repiten
     expect(accionesCorrectivasPendientes(['PODAR EL JARDÍN.', 'Podar el jardín'], anteriores)).toEqual([
       { recomendacion: 'PODAR EL JARDÍN.', desde: '2026-02-10', visitas: 2 },
     ]);
+  });
+});
+
+describe('recomendaciones marcadas como cumplidas en el expediente', () => {
+  const anteriores = [{ fecha: '2026-03-01', recomendaciones: ['Sellar la puerta del almacén', 'Retirar cartones', 'Colocar malla'] }];
+
+  it('no figuran como pendientes aunque el técnico las repita, sin distinguir tildes ni puntuación', () => {
+    const cumplidas = textosCumplidos({
+      'sellar la puerta del almacen': { cumplida: true, fechaCumplimiento: '2026-03-10', marcadoPor: 'SUP' },
+      'retirar cartones': { cumplida: false, fechaCumplimiento: null, marcadoPor: null },
+    });
+    expect(accionesCorrectivasPendientes(['Sellar la puerta del almacén.', 'Retirar cartones'], anteriores, cumplidas)).toEqual([
+      { recomendacion: 'Retirar cartones', desde: '2026-03-01', visitas: 2 },
+    ]);
+  });
+
+  it('un acta DRT marcada entera (varias líneas) cumple cada una de sus líneas', () => {
+    const cumplidas = textosCumplidos({ '- sellar la puerta del almacen\n- colocar malla': { cumplida: true } });
+    expect(accionesCorrectivasPendientes(['- Sellar la puerta del almacén\n- Colocar malla\n- Retirar cartones'], anteriores, cumplidas)
+      .map((p) => p.recomendacion)).toEqual(['Retirar cartones']);
+  });
+
+  it('sin marcas guardadas (o con un valor dañado) no excluye nada', () => {
+    for (const valor of [undefined, null, 'x', [], { a: null }]) expect(textosCumplidos(valor)).toEqual([]);
   });
 });

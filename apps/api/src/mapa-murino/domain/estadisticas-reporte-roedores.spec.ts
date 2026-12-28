@@ -1,6 +1,7 @@
 import type { InspeccionRegistrada } from '@gafer/contracts';
 import {
   actividadPorZona,
+  consumoPorEstacion,
   estadoActualDeEstaciones,
   evolucionDelPrograma,
   historialDeConsumo,
@@ -142,21 +143,36 @@ describe('actividad por zona y estado actual (§10.2 torta y barras)', () => {
       estacion: { ...base.estacion, numero: i + 1 },
       historial: [insp(true, { porcentajeConsumo: 100 }), insp(true, { porcentajeConsumo: porcentaje })],
     }));
-    expect(actividadPorZona([{ ...plano, estaciones }])).toEqual([
-      { zona: 'Estación #2', estaciones: 1, conConsumo: 100 },
-      { zona: 'Estación #7', estaciones: 1, conConsumo: 100 },
-      { zona: 'Estación #5', estaciones: 1, conConsumo: 75 },
-      { zona: 'Estación #3', estaciones: 1, conConsumo: 50 },
-      { zona: 'Estación #8', estaciones: 1, conConsumo: 50 },
-      { zona: 'Estación #1', estaciones: 1, conConsumo: 25 },
-      { zona: 'Otras estaciones', estaciones: 2, conConsumo: 26 },
+    expect(consumoPorEstacion([{ ...plano, estaciones }])).toEqual([
+      { numero: 2, estaciones: 1, peso: 100, porcentajeConsumo: 100 },
+      { numero: 7, estaciones: 1, peso: 100, porcentajeConsumo: 100 },
+      { numero: 5, estaciones: 1, peso: 75, porcentajeConsumo: 75 },
+      { numero: 3, estaciones: 1, peso: 50, porcentajeConsumo: 50 },
+      { numero: 8, estaciones: 1, peso: 50, porcentajeConsumo: 50 },
+      { numero: 1, estaciones: 1, peso: 25, porcentajeConsumo: 25 },
+      { numero: null, estaciones: 2, peso: 26, porcentajeConsumo: null },
     ]);
+    // «Por zona» sigue contando estaciones: nunca lleva porcentajes.
+    expect(actividadPorZona([{ ...plano, estaciones }])).toEqual([{ zona: 'Planta baja', estaciones: 8, conConsumo: 8 }]);
+  });
+
+  it('una estación con actividad sin porcentaje registrado conserva una porción mínima y lo deja en null', () => {
+    const [plano] = datos.planos;
+    const base = plano.estaciones.find((e) => e.estacion.colorIcono === 'ROJO')!;
+    const estaciones = [{ ...base, historial: [insp(true, { porcentajeConsumo: undefined })] }];
+    expect(consumoPorEstacion([{ ...plano, estaciones }])).toEqual([
+      { numero: base.estacion.numero, estaciones: 1, peso: 1, porcentajeConsumo: null },
+    ]);
+  });
+
+  it('con varios planos no hay detalle por estación', () => {
+    expect(consumoPorEstacion(datos.planos)).toBeUndefined();
   });
 
   it('en un solo plano sin consumo no genera porciones', () => {
     const [plano] = datos.planos;
     const estaciones = plano.estaciones.filter((e) => e.estacion.colorIcono !== 'ROJO');
-    expect(actividadPorZona([{ ...plano, estaciones }])).toEqual([]);
+    expect(consumoPorEstacion([{ ...plano, estaciones }])).toEqual([]);
   });
 
   it('cuenta todas las estaciones por estado en la visita, por color del ícono y por color del aura', () => {
@@ -203,9 +219,10 @@ describe('reporteRoedores con las estadísticas para el cliente (§6.2 / §10.2)
   it('calcula las estadísticas con lo registrado en campo, sin el cumplimiento (lo agrega quien conoce el contrato)', () => {
     expect(datos.estadisticas).toMatchObject({
       visitaAcumulada: 5,
-      porZona: [
-        { zona: 'Estación #3', estaciones: 1, conConsumo: 50 },
-        { zona: 'Estación #1', estaciones: 1, conConsumo: 25 },
+      porZona: [{ zona: 'Planta baja', estaciones: 3, conConsumo: 2 }],
+      consumoPorEstacion: [
+        { numero: 3, estaciones: 1, peso: 50, porcentajeConsumo: 50 },
+        { numero: 1, estaciones: 1, peso: 25, porcentajeConsumo: 25 },
       ],
       cumplimiento: null,
     });

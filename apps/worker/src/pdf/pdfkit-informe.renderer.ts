@@ -177,9 +177,11 @@ function dibujar(doc: Doc, d: DatosInformePdf, logo: LogoAbierto | null): void {
   trabajosRealizados(doc, d, r);
 
   seccion(doc, '3. Productos utilizados');
-  // D2b: un monitoreo sin consumo (o un servicio sin producto) se cierra sin inventar cantidades: se dice así.
-  if (d.insumos.length === 0) sinAplicacion(doc);
-  else tablaProductos(doc, d.insumos);
+  // D2b: «sin aplicación» solo si el técnico lo declaró al cerrar. La lista también queda vacía cuando se aplicó producto
+  // pero el servidor no pudo registrarlo, y en informes anteriores: ahí no se afirma nada.
+  if (d.insumos.length > 0) tablaProductos(doc, d.insumos);
+  else if (d.sinAplicacion) sinAplicacion(doc);
+  else vacio(doc);
   camposDelBloque(doc, r, 'INSUMOS');
 
   seccion(doc, '4. Equipos y método de aplicación');

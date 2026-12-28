@@ -68,7 +68,8 @@ describe('cargarCatalogoServicios', () => {
       { lote: 'L-02', cantidadDisponible: 2.5, unidadMedida: 'L', fechaVencimiento: '2027-02-28' },
       { lote: 'L-01', cantidadDisponible: 1.25, unidadMedida: 'L' },
     ]);
-    expect(sinLotes).not.toHaveProperty('lotesDisponibles');
+    // Sin stock va la lista vacía: así la app distingue «sin lotes» de un servidor anterior que no los enviaba.
+    expect(sinLotes.lotesDisponibles).toEqual([]);
     expect(consultas).toHaveLength(2);
     expect(consultas[1].sql).toContain('from "inventario_movimientos"');
     expect(consultas[1].sql).toContain(`to_char(max(fecha_vencimiento), 'YYYY-MM-DD') as "fecha_vencimiento"`);

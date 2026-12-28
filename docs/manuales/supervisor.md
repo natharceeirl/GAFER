@@ -83,7 +83,7 @@ Para ganar espacio en pantalla, pulsar **Ocultar menú** (« ). Para volver a ve
 |---|---|
 | **Borrador** / **Cerrado** | El técnico todavía no lo envía a revisión. |
 | **En revisión** | Espera la decisión del Supervisor o del Administrador. |
-| **Observado** | Se devolvió al técnico para que lo corrija. |
+| **Observado** | Se devolvió al técnico para que lo corrija. Si no lo hace, un informe se puede corregir y aprobar en la web (ver 4.4). |
 | **Aprobado** | Revisado y conforme. Se genera su PDF. |
 | **Enviado** | El PDF ya se entregó al cliente. Es el estado final. |
 
@@ -111,7 +111,7 @@ El detalle muestra:
 
 Para aprobar un documento:
 
-1. Abrir un documento en estado **En revisión**.
+1. Abrir un documento en estado **En revisión** (o un informe **Observado** ya corregido).
 2. Verificar en **Fotos y firmas** que todas las evidencias figuren como **Recibida**.
 3. Pulsar **Aprobar documento**.
 4. Opcionalmente, escribir una nota en **Motivo (opcional)**; queda en el historial.
@@ -131,6 +131,8 @@ Para observar un documento:
 4. Pulsar **Confirmar observación**. Para desistir, pulsar **Volver**.
 
 El documento pasa a **Observado** y el técnico ve el motivo en la app. Cuando el técnico lo corrige y lo cierra de nuevo, el documento vuelve a la bandeja como **En revisión**.
+
+Si el técnico no lo corrige, el Supervisor puede hacerlo: abrir el documento **Observado**, corregir el contenido (sección 4.8) y pulsar **Aprobar documento** (o **Volver a aprobar**, si el informe ya tenía número). El informe recibe su número en ese momento, la inspección queda cerrada y el técnico ya no puede corregirla desde la app. Esto vale solo para informes: un reporte observado se regenera o se anula.
 
 ### 4.5 Marcar como enviado al cliente
 
@@ -167,6 +169,8 @@ Mientras un informe está **Cerrado**, **En revisión** u **Observado** (tambié
 1. Abrir el documento y, en **Contenido del informe**, pulsar **Editar contenido**.
 2. Corregir lo necesario: áreas atendidas, diagnóstico (estado general, nivel de infestación, hallazgos y detalle), insumos aplicados (producto autorizado del servicio, lote, vencimiento, cantidad, concentración, dosis y zonas), equipos asignados al servicio, método de aplicación, condiciones ambientales, acciones correctivas, observaciones, recomendaciones y personal (del personal activo). En las listas se escribe un elemento por línea.
 3. Pulsar **Guardar correcciones** y confirmar con su contraseña de Supervisor. Para desistir, pulsar **Cancelar**.
+
+En la sección **3. Productos utilizados** el PDF dice **Sin aplicación de productos en esta visita.** solo si el técnico lo declaró al cerrar. Si no hay insumos y tampoco esa declaración, dice **Sin información registrada**: conviene confirmar con el técnico y agregar los insumos antes de aprobar.
 
 Tras 5 contraseñas incorrectas seguidas, la confirmación se bloquea 15 minutos (aparece **Demasiadas confirmaciones de contraseña incorrectas. Vuelva a intentar en N minutos.**). El bloqueo no afecta el inicio de sesión, y cada intento fallido queda en la auditoría.
 
@@ -335,7 +339,8 @@ El PDF del reporte tiene estas secciones: datos de la inspección, Mapa Murino D
 
 - El mapa y las estadísticas se calculan al generar el reporte y quedan fijos: lo que se revisa es lo que se emite al aprobar. Si corrige el mapa antes de aprobar, regenere el reporte (sección 4.12).
 - Los técnicos, la hora, las condiciones, las observaciones, las fotos y la firma del técnico salen de la inspección de esa visita, con las correcciones hechas en su informe.
-- **Acciones correctivas pendientes del cliente:** son las recomendaciones de la visita que ya se habían dado en visitas anteriores del mismo servicio. Se listan con la fecha en que se dieron por primera vez.
+- **Porcentaje de consumo:** si el reporte abarca varios planos, reparte las estaciones con consumo por zona (plano). Si abarca uno solo, muestra qué parte del consumo corresponde a cada estación, con el consumo registrado entre paréntesis.
+- **Acciones correctivas pendientes del cliente:** son las recomendaciones de la visita que ya se habían dado en visitas anteriores del mismo servicio. Se listan con la fecha en que se dieron por primera vez. No aparecen las que ya se marcaron como cumplidas en **Recomendaciones y cumplimiento** del expediente del cliente.
 
 ---
 

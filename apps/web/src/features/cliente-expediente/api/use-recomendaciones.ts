@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { clientesKeys } from './use-clientes';
 import { actualizarCumplimientoRecomendacion, obtenerRecomendacionesCliente, type CambioCumplimiento } from './recomendaciones-api';
 
 const recomendacionesKey = (clienteId: string) => ['expediente', clienteId, 'recomendaciones'] as const;
@@ -15,6 +16,11 @@ export function useActualizarCumplimientoRecomendacion() {
   return useMutation({
     mutationFn: ({ clienteId, cambio }: { clienteId: string; cambio: CambioCumplimiento }) =>
       actualizarCumplimientoRecomendacion(clienteId, cambio),
-    onSuccess: (_, { clienteId }) => queryClient.invalidateQueries({ queryKey: recomendacionesKey(clienteId) }),
+    // La marca se guarda en la ficha del cliente: también se vuelve a leer, para no editarla con datos anteriores.
+    onSuccess: (_, { clienteId }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: recomendacionesKey(clienteId) }),
+        queryClient.invalidateQueries({ queryKey: clientesKeys.detalle(clienteId) }),
+      ]),
   });
 }

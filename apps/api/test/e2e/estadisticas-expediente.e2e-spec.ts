@@ -9,6 +9,7 @@ import { createTestApp, TestApp } from '../support/app';
 import { autorizacion, autorizacionDePersonal } from '../support/auth';
 import { resetDb } from '../support/db';
 import { Api, api, crearEscenario, Escenario } from '../support/fixtures';
+import { CLIENTE_REPOSITORY, ClienteRepository } from '../../src/mantenimiento/domain/ports/cliente.repository';
 
 describe('Expediente acumulativo del cliente (PostgreSQL E2E)', () => {
   let t: TestApp;
@@ -64,6 +65,62 @@ describe('Expediente acumulativo del cliente (PostgreSQL E2E)', () => {
     );
     return { id: res.rows[0].id, codigo };
   }
+
+  describe('recomendaciones cumplidas', () => {
+    const TEXTO = 'Sellar la puerta del almacén';
+
+    async function conRecomendacion(): Promise<Escenario> {
+      const esc = await crearEscenario(http);
+      const inspeccionId = await inspeccion(esc.servicioId, '2026-11-20');
+      await t.db.query(
+        `INSERT INTO inspecciones_auditoria (inspeccion_id, actor_id, accion, payload_nuevo) VALUES ($1, $2, 'REGISTRO_SERVICIO_CAMPO', $3::jsonb)`,
+        [inspeccionId, esc.tecnicoId, JSON.stringify({ recomendaciones: [TEXTO] })],
+      );
+      return esc;
+    }
+    const marcar = (clienteId: string, cumplida: boolean) =>
+      http.patch(`/estadisticas/clientes/${clienteId}/recomendaciones/cumplimiento`, { texto: TEXTO, cumplida }, supervisor);
+    const recomendacion = async (clienteId: string) =>
+      (await http.get(`/estadisticas/clientes/${clienteId}/recomendaciones`, supervisor)).body.items[0];
+
+    it('editar el cliente con una ficha leída antes de la marca no la borra, y los demás campos se guardan', async () => {
+      const { clienteId } = await conRecomendacion();
+      const fichaAnterior = { sector: 'Privado', recomendacionesCumplidas: {} };
+      expect((await marcar(clienteId, true)).status).toBe(200);
+
+      const edicion = await http.patch(`/mantenimiento/clientes/${clienteId}`, { razonSocial: 'Cliente Editado S.A.', camposExtra: fichaAnterior });
+
+      expect(edicion.status).toBe(200);
+      expect(await recomendacion(clienteId)).toMatchObject({ texto: TEXTO, cumplida: true, marcadoPor: 'SUP.EXPED' });
+      expect((await http.get(`/mantenimiento/clientes/${clienteId}`)).body.camposExtra).toMatchObject({ sector: 'Privado' });
+    });
+
+    it('una marca hecha entre la lectura y el guardado de la edición tampoco se pierde', async () => {
+      const { clienteId } = await conRecomendacion();
+      const repo = t.app.get<ClienteRepository>(CLIENTE_REPOSITORY);
+      const leido = (await repo.buscarPorId(clienteId))!;
+      expect((await marcar(clienteId, true)).status).toBe(200);
+      leido.actualizarDatos({ razonSocial: 'Cliente Editado S.A.' });
+      await repo.guardar(leido);
+      expect(await recomendacion(clienteId)).toMatchObject({ cumplida: true });
+    });
+
+    it('marcar y reabrir quedan en la auditoría (spec §8.4)', async () => {
+      const { clienteId } = await conRecomendacion();
+      await marcar(clienteId, true);
+      await marcar(clienteId, false);
+      const { rows } = await t.db.query(
+        `SELECT actor_usuario, actor_rol, accion, payload_anterior->>'cumplida' AS antes, payload_nuevo->>'cumplida' AS despues, detalles
+           FROM auditoria_eventos WHERE entidad = 'cliente' AND entidad_id = $1 AND accion LIKE '%RECOMENDACION%' ORDER BY created_at`,
+        [clienteId],
+      );
+      const comun = { actor_usuario: 'SUP.EXPED', actor_rol: 'SUPERVISOR', detalles: { recomendacion: TEXTO } };
+      expect(rows).toEqual([
+        { ...comun, accion: 'MARCAR_RECOMENDACION_CUMPLIDA', antes: 'false', despues: 'true' },
+        { ...comun, accion: 'REABRIR_RECOMENDACION', antes: 'true', despues: 'false' },
+      ]);
+    });
+  });
 
   describe('GET /estadisticas/clientes/:id/historial', () => {
     it('lista todo el historial sin límite de fechas, ordenado por fecha o por servicio, y pagina', async () => {

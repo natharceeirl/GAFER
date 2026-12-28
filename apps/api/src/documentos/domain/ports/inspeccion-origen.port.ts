@@ -20,19 +20,19 @@ export interface InspeccionOrigenPort {
    */
   devolverParaCorreccion(inspeccionId: string, contexto?: ContextoTransaccional): Promise<void>;
   /**
-   * Cierra una inspección observada al reaprobar su informe desde Web, conservando los datos de campo, y deja el
-   * cierre en la bitácora de la inspección (accion CIERRE, actor = quien reaprobó).
+   * Cierra una inspección observada al aprobar su informe desde Web, conservando los datos de campo, y deja el
+   * cierre en la bitácora de la inspección (accion CIERRE, actor = quien aprobó).
    */
   cerrarTrasCorreccionWeb(inspeccionId: string, cierre: CierreWeb, contexto: ContextoTransaccional): Promise<void>;
 }
 
-/** Quién cerró la inspección al reaprobar y desde qué documento. */
+/** Quién cerró la inspección al aprobar y desde qué documento. */
 export interface CierreWeb {
   actorId: string | null;
   documentoId: string;
 }
 
-export const DETALLE_CIERRE_WEB = 'Cerrada al reaprobar el informe desde la web';
+export const DETALLE_CIERRE_WEB = 'Cerrada al aprobar el informe desde la web';
 
 export const INSPECCION_ORIGEN = Symbol('INSPECCION_ORIGEN');
 
@@ -41,5 +41,5 @@ export function mensajeInspeccionNoDevolvible(inspeccionId: string): string {
 }
 
 export function mensajeInspeccionNoCerrable(inspeccionId: string): string {
-  return `La inspección ${inspeccionId} no está observada: no se puede cerrar al reaprobar el informe`;
+  return `La inspección ${inspeccionId} no está observada: no se puede cerrar al aprobar el informe`;
 }

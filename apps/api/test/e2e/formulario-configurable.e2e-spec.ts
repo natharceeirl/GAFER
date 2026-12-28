@@ -136,6 +136,17 @@ describe('Formulario de campo configurable (§4, §7.7, §13)', () => {
       expect((await tecnico.put('/mantenimiento/etiquetas-catalogo/tipos-equipo', { opciones: equipo.opciones })).status).toBe(403);
     });
 
+    it('opciones personalizadas: códigos de 2 a 40 caracteres y ninguna para los tipos de cebo', async () => {
+      const agregar = (id: string, codigo: string) => admin.post(`/mantenimiento/catalogos-personalizados/${id}`, { codigo, etiqueta: 'Nueva' });
+      expect((await agregar('tipos-cebo', 'GRANULADO')).status).toBe(400);
+      expect((await agregar('tipos-equipo', 'A')).status).toBe(400);
+      expect((await agregar('tipos-equipo', 'A'.repeat(41))).status).toBe(400);
+      expect((await agregar('tipos-equipo', 'dron')).status).toBe(201);
+      expect((await admin.get('/mantenimiento/catalogos-personalizados')).body).toEqual({
+        'tipos-equipo': [{ codigo: 'DRON', etiqueta: 'Nueva', activo: true }],
+      });
+    });
+
     it('son catálogos de códigos, no de texto: el Supervisor los lee pero no los edita (§12)', async () => {
       const lista = await supervisor.get('/mantenimiento/etiquetas-catalogo');
       expect(lista.status).toBe(200);

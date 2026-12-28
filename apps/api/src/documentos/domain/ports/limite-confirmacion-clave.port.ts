@@ -7,11 +7,26 @@ export const LIMITE_CONFIRMACION_CLAVE = Symbol('LIMITE_CONFIRMACION_CLAVE');
  * inicio de sesión (5 fallos seguidos bloquean 15 minutos), con su propio contador por usuario.
  */
 export interface LimiteConfirmacionClave {
-  /** Hasta cuándo el usuario no puede confirmar; `null` si no está bloqueado. */
-  bloqueadoHasta(usuarioId: string): Promise<Date | null>;
   /**
-   * Registra el resultado de una confirmación. Un fallo queda en la auditoría (y el bloqueo nuevo, si lo provoca); un
-   * acierto reinicia el contador. Devuelve hasta cuándo queda bloqueado el usuario.
+   * Reserva un intento ANTES de verificar la contraseña: lo cuenta ya como fallido, en una sola operación atómica. Así,
+   * varias solicitudes simultáneas nunca verifican más contraseñas que las que permite el límite.
    */
-  registrar(actor: ActorDocumento & { id: string }, correcta: boolean, documentoId: string): Promise<Date | null>;
+  reservar(usuarioId: string): Promise<ReservaConfirmacion>;
+  /**
+   * Cierra el intento reservado. Un fallo queda en la auditoría (y el bloqueo, si lo provocó este intento); un acierto
+   * reinicia el contador y levanta el bloqueo que la propia reserva hubiera provocado.
+   */
+  resolver(
+    actor: ActorDocumento & { id: string },
+    correcta: boolean,
+    documentoId: string,
+    reserva: ReservaConfirmacion,
+  ): Promise<void>;
+}
+
+export interface ReservaConfirmacion {
+  /** `false`: el usuario ya estaba bloqueado, la contraseña no se verifica. */
+  permitida: boolean;
+  /** Hasta cuándo queda bloqueado si la contraseña resulta incorrecta; `null` si aún le quedan intentos. */
+  bloqueadoHasta: Date | null;
 }

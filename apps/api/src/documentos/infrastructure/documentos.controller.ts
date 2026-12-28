@@ -259,7 +259,8 @@ export class DocumentosController {
       '`motivo` (mínimo 10 caracteres; si falta responde 400 nombrando el campo) y, si el documento sale de una inspección, ' +
       'la devuelve al técnico (inspección OBSERVADO) en la misma transacción; al volver a cerrarla, el mismo documento regresa a ' +
       'ENVIADO_A_REVISION. Aprobar asigna el número correlativo del cliente y tipo (spec §2) en la misma transacción; ' +
-      'un INFORME observado con número y código puede volver directamente a APROBADO, conservando su numeración. ' +
+      'un INFORME observado puede pasar directamente a APROBADO (corregido en Web): conserva su número si ya lo tenía o lo ' +
+      'recibe en ese momento. ' +
       'Si su inspección sigue observada, se cierra en la misma transacción. Una aprobación rechazada no consume número. ' +
       'APROBADO → ENVIADO marca el documento como enviado al cliente. ' +
       'Un REPORTE o CERTIFICADO en OBSERVADO puede pasar a ANULADO con motivo; queda en el historial y en el listado. ' +

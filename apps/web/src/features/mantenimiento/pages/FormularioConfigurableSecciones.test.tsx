@@ -174,17 +174,39 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
 
   it('rechaza duplicados de códigos fijos y de opciones personalizadas inactivas', async () => {
     const estado = crearEstadoApi({ catalogosPersonalizados: {
-      'tipos-cebo': [{ codigo: 'GRANULADO', etiqueta: 'Granulado', activo: false }],
+      'tipos-equipo': [{ codigo: 'DRON', etiqueta: 'Dron', activo: false }],
     } });
     montar(estado, <EtiquetasCatalogoSeccion />);
-    const formulario = await screen.findByRole('form', { name: 'Agregar opción a Tipos de cebo' });
+    const formulario = await screen.findByRole('form', { name: 'Agregar opción a Tipos de equipo' });
     fireEvent.change(within(formulario).getByLabelText('Etiqueta'), { target: { value: 'Nueva etiqueta' } });
-    for (const codigo of [' pellets ', ' granulado ']) {
+    for (const codigo of [' nebulizacion ', ' dron ']) {
       fireEvent.change(within(formulario).getByLabelText('Código'), { target: { value: codigo } });
       fireEvent.click(within(formulario).getByRole('button', { name: 'Agregar opción' }));
-      expect(within(tarjeta('Tipos de cebo')).getByRole('alert')).toHaveTextContent('Ya existe una opción con ese código');
+      expect(within(tarjeta('Tipos de equipo')).getByRole('alert')).toHaveTextContent('Ya existe una opción con ese código');
     }
-    expect(llamadasA(fetchMock, 'POST', '/catalogos-personalizados/tipos-cebo')).toHaveLength(0);
+    expect(llamadasA(fetchMock, 'POST', '/catalogos-personalizados/tipos-equipo')).toHaveLength(0);
+  });
+
+  it('no acepta códigos de 1 carácter, que los formularios no ofrecerían', async () => {
+    montar(crearEstadoApi(), <EtiquetasCatalogoSeccion />);
+    const formulario = await screen.findByRole('form', { name: 'Agregar opción a Tipos de equipo' });
+    expect(within(formulario).getByLabelText('Código')).toHaveAttribute('maxLength', '40');
+    fireEvent.change(within(formulario).getByLabelText('Código'), { target: { value: 'a' } });
+    fireEvent.change(within(formulario).getByLabelText('Etiqueta'), { target: { value: 'Nueva' } });
+    fireEvent.click(within(formulario).getByRole('button', { name: 'Agregar opción' }));
+    expect(within(tarjeta('Tipos de equipo')).getByRole('alert')).toHaveTextContent('de 2 a 40');
+    expect(llamadasA(fetchMock, 'POST')).toHaveLength(0);
+  });
+
+  it('no ofrece agregar tipos de cebo (lista fija en la app), pero deja ver y desactivar los que ya existían', async () => {
+    montar(crearEstadoApi({ catalogosPersonalizados: {
+      'tipos-cebo': [{ codigo: 'GRANULADO', etiqueta: 'Granulado', activo: true }],
+    } }), <EtiquetasCatalogoSeccion />);
+    await screen.findByRole('form', { name: 'Agregar opción a Tipos de equipo' });
+    const cebo = within(tarjeta('Tipos de cebo'));
+    expect(cebo.queryByRole('form')).toBeNull();
+    expect(cebo.getByText(/lista fija de tipos de cebo/)).toBeInTheDocument();
+    expect(cebo.getByRole('button', { name: 'Desactivar GRANULADO' })).toBeInTheDocument();
   });
 });
 

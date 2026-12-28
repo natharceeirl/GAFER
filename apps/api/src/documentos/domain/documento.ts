@@ -380,9 +380,10 @@ export class Documento {
       throw new AnulacionNoPermitidaError('El reporte o certificado observado debe anularse para crear uno nuevo');
     }
     const permitidas = TRANSICIONES_PERMITIDAS[this.estado];
-    const reaprobacion = nuevoEstado === 'APROBADO' && this.estado === 'OBSERVADO'
-      && this.tipo === 'INFORME' && this.tieneNumero() && this.codigo !== null;
-    if (!permitidas.includes(nuevoEstado) && !reaprobacion) {
+    // Si el técnico no corrige el informe observado, lo corrige el Supervisor en Web y lo aprueba ahí, tenga ya número
+    // (reabierto) o no (observado antes de su primera aprobación).
+    const aprobacionTrasCorreccionWeb = nuevoEstado === 'APROBADO' && this.estado === 'OBSERVADO' && this.tipo === 'INFORME';
+    if (!permitidas.includes(nuevoEstado) && !aprobacionTrasCorreccionWeb) {
       throw new Error(`No se puede pasar de ${this.estado} a ${nuevoEstado}`);
     }
     // Observar devuelve el documento (y su inspección) al técnico: sin motivo no sabría qué corregir (GAF-48).
