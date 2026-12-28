@@ -16,11 +16,14 @@ export interface ClienteProps {
   contactoTelefono: string;
   contactoCorreo: string;
   estado?: EstadoGeneral;
+  /** Fecha de alta (la pone la base de datos); los listados la usan para «Más recientes». */
+  creadoEn?: Date | null;
   camposExtra?: Record<string, unknown>;
 }
 
 export class Cliente {
   public readonly id: string;
+  public readonly creadoEn: Date | null;
   public razonSocial: string;
   public readonly ruc: string;
   public readonly codigoCorto: string;
@@ -51,6 +54,7 @@ export class Cliente {
     }
 
     this.id = props.id ?? randomUUID();
+    this.creadoEn = props.creadoEn ?? null;
     this.razonSocial = props.razonSocial.trim();
     this.ruc = props.ruc;
     this.codigoCorto = props.codigoCorto;

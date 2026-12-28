@@ -17,10 +17,12 @@ import { nombreCompleto } from '../model/personal-mapper';
 interface Props {
   onNuevo: () => void;
   onEditar: (persona: Personal) => void;
+  /** Registro recién guardado: va primero y resaltado. */
+  resaltarId?: string | null;
 }
 
 /** Personal técnico y de supervisión (§7.6): consulta, alta, edición y activación. Solo el Administrador accede. */
-export function PersonalSeccion({ onNuevo, onEditar }: Props) {
+export function PersonalSeccion({ onNuevo, onEditar, resaltarId = null }: Props) {
   const personal = usePersonal();
   const activar = useActivarPersonal();
   const desactivar = useDesactivarPersonal();
@@ -79,6 +81,8 @@ export function PersonalSeccion({ onNuevo, onEditar }: Props) {
         </p>
       ) : null}
       <DataTable
+        resaltarId={resaltarId}
+        recientes={{ valor: (p) => p.createdAt }}
         filas={personal.data}
         clave={(p) => p.id}
         columnas={[

@@ -6,6 +6,7 @@ import { useSesion } from '../../../shared/api/sesion';
 import { useToasts } from '../../../shared/lib/toast';
 import type { Rol } from '../../auth/model/roles';
 import { cuerpoDe, estadoSoloCliente, llamadasA, sedeEjemplo, simularApiExpediente, type EstadoSimulado } from '../pruebas/api-expediente-simulada';
+import { esperarToast } from '../../../shared/lib/toast-pruebas';
 
 const fetchMock = vi.fn();
 
@@ -112,9 +113,9 @@ async function recorrerAlta() {
   pulsar(screen.getByRole('button', { name: 'Registrar servicio' }));
   await screen.findByRole('heading', { name: 'Alta completada' });
   expect(useToasts.getState().toasts.map(({ tipo, mensaje }) => [tipo, mensaje])).toEqual([
-    ['exito', 'Cliente registrado.'],
-    ['exito', 'Sede registrada.'],
-    ['exito', 'Servicio registrado.'],
+    ['exito', 'Cliente MUESTRA registrado.'],
+    ['exito', 'Sede PLANTA_NORTE registrada.'],
+    ['exito', expect.stringMatching(/^Servicio .* registrado/)],
   ]);
 }
 
@@ -151,7 +152,9 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     comprobarSalidaUnica();
     const opcionSinSedes = screen.getByRole('checkbox', { name: 'La empresa no tiene sedes' });
     const formularioSede = opcionSinSedes.closest('form')!;
-    expect(within(formularioSede).getByText(/Cliente MUESTRA registrado/)).toHaveAttribute('role', 'status');
+    // El éxito ya salió en un toast; en el paso solo queda la indicación de qué sigue.
+    expect(within(formularioSede).getByText('Ahora agregue la primera sede de MUESTRA.')).toHaveAttribute('role', 'status');
+    expect(within(formularioSede).queryByText(/Cliente MUESTRA registrado/)).toBeNull();
     const clienteCreado = cuerpoDe(llamadasA(fetchMock, 'POST', '/clientes')[0]) as { codigoCorto: string };
     expect(clienteCreado.codigoCorto).toBe('MUESTRA');
 
@@ -162,7 +165,7 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     comprobarPaso(3, 'Servicio', 'Nuevo servicio');
     comprobarSalidaUnica();
     const formularioServicio = screen.getByRole('group', { name: 'Tipo de servicio (obligatorio)' }).closest('form')!;
-    expect(within(formularioServicio).getByText(/Sede PLANTA_NORTE registrada/)).toHaveAttribute('role', 'status');
+    expect(within(formularioServicio).getByText('Ahora agregue el servicio contratado de la sede PLANTA_NORTE.')).toHaveAttribute('role', 'status');
     const sedeCreada = cuerpoDe(llamadasA(fetchMock, 'POST', '/proyectos')[0]) as { clienteId: string };
     expect(sedeCreada.clienteId).toMatch(/^aaaaaaaa-/);
 
@@ -294,7 +297,11 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     fireEvent.click(volverLista());
 
     expect(await screen.findByRole('heading', { name: 'Cartera de clientes' })).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Ver expediente de Muestra Alimentos S.A.C.' })).toBeInTheDocument();
+    const ver = await screen.findByRole('button', { name: 'Ver expediente de Muestra Alimentos S.A.C.' });
+    // 0.4: el cliente recién creado aparece primero y resaltado.
+    const fila = ver.closest('tr')!;
+    expect(fila).toHaveClass('dt__fila--nueva');
+    expect(within(screen.getByRole('table', { name: 'Cartera de clientes' })).getAllByRole('row')[1]).toBe(fila);
   });
 
   it('abrir el expediente en el paso 3 conserva la sede registrada', async () => {
@@ -509,7 +516,8 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
 
       expect(await screen.findByRole('heading', { name: 'Alta completada' })).toBeInTheDocument();
       comprobarPaso(4, 'Resumen', 'Alta completada');
-      expect(screen.getByText(/Plano Planta principal registrado/)).toHaveAttribute('role', 'status');
+      await esperarToast(/Plano Planta principal registrado/);
+      expect(screen.queryByText(/Plano Planta principal registrado/)).toBeNull();
       const sedeId = (cuerpoDe(llamadasA(fetchMock, 'POST', '/servicios-contratados')[0]) as { proyectoId: string }).proyectoId;
       expect(cuerpoDe(llamadasA(fetchMock, 'POST', `/proyectos/${sedeId}/planos`)[0])).toMatchObject({ nombre: 'Planta principal' });
       expect(llamadasA(fetchMock, 'PUT').filter(([url]) => String(url).startsWith('https://almacen.test/'))).toHaveLength(1);

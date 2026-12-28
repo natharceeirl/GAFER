@@ -252,6 +252,17 @@ describe('MantenimientoController', () => {
       expect(res.estado).toBe('ACTIVO');
     });
 
+    it('0.4: el listado de clientes expone la fecha de alta (createdAt) para ordenar por «Más recientes»', async () => {
+      const cliente = new Cliente({
+        id: 'c-9', razonSocial: 'Kappa', ruc: '20508565446', codigoCorto: 'KAPPA', direccionFiscal: 'x', giroNegocio: 'x',
+        contactoNombre: 'x', contactoCargo: 'x', contactoTelefono: '958123456', contactoCorreo: 'a@b.pe',
+        creadoEn: new Date('2026-12-20T15:00:00.000Z'),
+      });
+      mockClienteRepo.listarTodos.mockResolvedValue([cliente]);
+      const res = await controller.listarClientes({ limit: 10, offset: 0 });
+      expect(res.items[0].createdAt).toBe('2026-12-20T15:00:00.000Z');
+    });
+
     it('debe listar clientes con paginación', async () => {
       mockClienteRepo.listarTodos.mockResolvedValue([]);
       const res = await controller.listarClientes({ limit: 10, offset: 0 });
@@ -791,6 +802,17 @@ describe('MantenimientoController', () => {
       expect(res.registroDigesa).toBe('RD-1425');
     });
 
+    it('0.4: el listado de insumos expone la fecha de alta (createdAt)', async () => {
+      const insumo = new Insumo({
+        id: 'ins-9', nombreComercial: 'Fipromax 5 SC', principioActivo: 'Fipronil', presentacion: 'LIQUIDO', unidadMedida: 'L',
+        registroDigesa: 'RD-9', concentracion: '5%', dosisEstandar: '5 ml/L', fichaTecnicaKey: 'f.pdf', hojaMsdsKey: 'm.pdf',
+        creadoEn: new Date('2026-12-21T10:00:00.000Z'),
+      });
+      mockInsumoRepo.listarTodos.mockResolvedValue([insumo]);
+      const res = await controller.listarInsumos({ limit: 10, offset: 0 });
+      expect(res.items[0].createdAt).toBe('2026-12-21T10:00:00.000Z');
+    });
+
     it('debe listar insumos con paginación', async () => {
       mockInsumoRepo.listarTodos.mockResolvedValue([]);
       const res = await controller.listarInsumos({ limit: 10, offset: 0 });
@@ -966,6 +988,17 @@ describe('MantenimientoController', () => {
       });
       expect(res.id).toBe('p-1');
       expect(res.dni).toBe('45892312');
+    });
+
+    it('0.4: el listado de personal expone la fecha de alta (createdAt); sin ella, null', async () => {
+      const nueva = new Personal({
+        id: 'p-9', dni: '45892399', nombres: 'Ana Lucía', apellidos: 'Ramos Torres', cargo: 'TECNICO_OPERADOR', telefono: '958123456',
+        creadoEn: new Date('2026-12-22T09:30:00.000Z'),
+      });
+      const antigua = new Personal({ id: 'p-8', dni: '45892398', nombres: 'Luis', apellidos: 'Alva', cargo: 'SUPERVISOR', telefono: '958123456' });
+      mockPersonalRepo.listarTodos.mockResolvedValue([antigua, nueva]);
+      const res = await controller.listarPersonal({ limit: 10, offset: 0 });
+      expect(res.items.map((p) => p.createdAt)).toEqual([null, '2026-12-22T09:30:00.000Z']);
     });
 
     it('debe obtener un personal por ID', async () => {

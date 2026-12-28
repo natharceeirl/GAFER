@@ -19,6 +19,8 @@ interface Props {
   onEditar: (insumo: Insumo) => void;
   /** Fecha de referencia (AAAA-MM-DD) para juzgar la vigencia del registro; por defecto, hoy. */
   hoy?: string;
+  /** Registro recién guardado: va primero y resaltado. */
+  resaltarId?: string | null;
 }
 
 const VIGENCIA = {
@@ -40,7 +42,7 @@ function AvisoVigencia({ insumo, hoy }: { insumo: Insumo; hoy: string }) {
 }
 
 /** Catálogo de insumos (§7.5): consulta, alta, edición, activación y acceso a la ficha técnica y la MSDS de cada uno. */
-export function InsumosSeccion({ onNuevo, onEditar, hoy = fechaLocal() }: Props) {
+export function InsumosSeccion({ onNuevo, onEditar, resaltarId = null, hoy = fechaLocal() }: Props) {
   const insumos = useInsumos();
   const activar = useActivarInsumo();
   const desactivar = useDesactivarInsumo();
@@ -78,6 +80,8 @@ export function InsumosSeccion({ onNuevo, onEditar, hoy = fechaLocal() }: Props)
         </p>
       ) : null}
       <DataTable
+        resaltarId={resaltarId}
+        recientes={{ valor: (i) => i.createdAt }}
         filas={insumos.data}
         clave={(i) => i.id}
         columnas={[

@@ -106,10 +106,13 @@ export interface InsumoProps extends FichaTecnicaInsumo {
   resolucionKey?: string | null;
   proveedor?: string | null;
   estado?: EstadoGeneral;
+  /** Fecha de alta (la pone la base de datos); los listados la usan para «Más recientes». */
+  creadoEn?: Date | null;
 }
 
 export class Insumo {
   public readonly id: string;
+  public readonly creadoEn: Date | null;
   public nombreComercial: string;
   public principioActivo: string;
   public presentacion: PresentacionInsumo;
@@ -145,6 +148,7 @@ export class Insumo {
     }
 
     this.id = props.id ?? randomUUID();
+    this.creadoEn = props.creadoEn ?? null;
     this.nombreComercial = props.nombreComercial.trim();
     this.principioActivo = props.principioActivo.trim();
     this.presentacion = props.presentacion;

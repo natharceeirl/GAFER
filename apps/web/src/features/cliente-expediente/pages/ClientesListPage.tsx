@@ -33,11 +33,13 @@ interface Props {
   /** Spec §12: solo el Administrador crea clientes (§7.1 lo contradice; se sigue la tabla de roles). */
   puedeCrearCliente: boolean;
   onNuevoCliente: () => void;
+  /** Cliente recién registrado: va primero y resaltado. */
+  resaltarId?: string | null;
 }
 
 export function ClientesListPage({
   clientes, cargando, error, onReintentar, onAbrirCliente, onEditarCliente, onCambiarEstadoCliente,
-  cambiandoEstado = false, puedeCrearCliente, onNuevoCliente,
+  cambiandoEstado = false, puedeCrearCliente, onNuevoCliente, resaltarId = null,
 }: Props) {
   const [clienteADesactivar, setClienteADesactivar] = useState<ClienteListado | null>(null);
 
@@ -144,6 +146,8 @@ export function ClientesListPage({
               textoBusqueda: (c) => [c.razonSocial, c.codigoCorto, c.ruc, c.giro].join(' '),
             }}
             ordenInicial={{ columnaId: 'razonSocial', direccion: 'asc' }}
+            recientes={{ valor: (c) => c.creadoEn }}
+            resaltarId={resaltarId}
             mensajeVacio={clientes.length === 0 ? 'Aún no hay clientes registrados.' : 'Ningún cliente coincide con la búsqueda.'}
             ariaLabel="Cartera de clientes"
           />

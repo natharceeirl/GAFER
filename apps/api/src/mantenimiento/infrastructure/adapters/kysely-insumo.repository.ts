@@ -117,6 +117,7 @@ export class KyselyInsumoRepository implements InsumoRepository {
       titularRegistro: row.titular_registro,
       presentacionesComerciales: listaJson(row.presentaciones_comerciales),
       estado: row.estado as EstadoGeneral,
+      creadoEn: row.created_at ? new Date(row.created_at) : null,
     });
   }
 }

@@ -99,6 +99,7 @@ export class KyselyClienteRepository implements ClienteRepository {
       contactoTelefono: row.contacto_telefono,
       contactoCorreo: row.contacto_correo,
       estado: row.estado as EstadoGeneral,
+      creadoEn: row.created_at ? new Date(row.created_at) : null,
       camposExtra,
     });
   }

@@ -72,6 +72,7 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
       contactoNombre: 'Hugo Díaz',
       contactoTelefono: '954 227 118',
       contactoCorreo: 'hdiaz@phi.pe',
+      createdAt: '2026-12-20T15:00:00.000Z',
     });
     expect(fila).toEqual({
       id: detalle.id,
@@ -82,6 +83,7 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
       ultimoServicio: null,
       proximoVencimiento: null,
       estado: 'INACTIVO',
+      creadoEn: '2026-12-20T15:00:00.000Z',
     });
   });
 

@@ -18,7 +18,10 @@ import type { DatosCliente, Errores } from './validaciones';
 export type ClienteListado = Pick<
   ClienteFila,
   'id' | 'codigoCorto' | 'razonSocial' | 'ruc' | 'giro' | 'ultimoServicio' | 'proximoVencimiento' | 'estado'
->;
+> & {
+  /** Fecha de alta (ISO) para ordenar por «Más recientes»; null si el API no la envía. */
+  creadoEn?: string | null;
+};
 
 /** Elemento de `GET /mantenimiento/clientes` (ClienteResponseDto). */
 export interface ClienteResumenApi {
@@ -31,6 +34,7 @@ export interface ClienteResumenApi {
   contactoNombre: string;
   contactoTelefono: string;
   contactoCorreo: string;
+  createdAt?: string | null;
 }
 
 export const ANTICIPACION_ALERTA_POR_DEFECTO = 30;
@@ -51,6 +55,7 @@ export function listadoDeApi(api: ClienteResumenApi): ClienteListado {
     ultimoServicio: null,
     proximoVencimiento: null,
     estado: api.estado,
+    creadoEn: api.createdAt ?? null,
   };
 }
 

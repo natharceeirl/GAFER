@@ -5,6 +5,7 @@ import { ClientesModule } from './ClientesModule';
 import { useToasts } from '../../../shared/lib/toast';
 import { useSesion } from '../../../shared/api/sesion';
 import type { Rol } from '../../auth/model/roles';
+import { esperarToast } from '../../../shared/lib/toast-pruebas';
 
 const fetchMock = vi.fn();
 
@@ -187,7 +188,7 @@ describe('ClientesModule conectado al API', () => {
     escribir('Avisar el vencimiento del certificado con', '60');
     fireEvent.click(screen.getByRole('button', { name: 'Registrar cliente' }));
 
-    expect(await screen.findByText(/Cliente MUESTRA registrado/)).toBeInTheDocument();
+    await esperarToast('Cliente MUESTRA registrado.');
     expect(JSON.parse(llamadas('POST')[0][1].body)).toEqual({
       razonSocial: 'Muestra Alimentos S.A.C.',
       ruc: '20611122242',
@@ -201,7 +202,7 @@ describe('ClientesModule conectado al API', () => {
       camposExtra: { anticipacionAlertaDias: 60 },
     });
     // GAF-99: el alta continúa en el paso 2 y el expediente ya está disponible.
-    expect(screen.getByRole('heading', { name: 'Nueva sede' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Nueva sede' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Ver expediente' }));
     expect(await screen.findByText('60 días antes')).toBeInTheDocument();
   });
@@ -236,7 +237,8 @@ describe('ClientesModule conectado al API', () => {
     expect(aviso).toBeVisible();
     expect(aviso).toHaveTextContent('Ya hay un cliente registrado con ese RUC.');
     expect(aviso).toHaveFocus();
-    expect(useToasts.getState().toasts).toEqual([expect.objectContaining({ tipo: 'error' })]);
+    // El error queda junto al campo y en el resumen: no se repite en un toast.
+    expect(useToasts.getState().toasts).toEqual([]);
     const ruc = screen.getByLabelText('RUC');
     expect(ruc).toHaveAttribute('aria-invalid', 'true');
     expect(ruc).toHaveAccessibleDescription('Ya hay un cliente registrado con ese RUC.');
@@ -255,7 +257,7 @@ describe('ClientesModule conectado al API', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Inactivo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar ficha' }));
 
-    expect(await screen.findByText('Ficha del cliente actualizada.')).toBeInTheDocument();
+    await esperarToast('Ficha del cliente actualizada.');
     const cuerpo = JSON.parse(llamadas('PATCH')[0][1].body);
     expect(cuerpo).not.toHaveProperty('ruc');
     expect(cuerpo).not.toHaveProperty('codigoCorto');

@@ -62,6 +62,8 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       expect(listaRes.status).toBe(200);
       expect(listaRes.body.total).toBe(1);
       expect(listaRes.body.items[0].id).toBe(clienteId);
+      // 0.4: el listado trae la fecha de alta para ordenar por «Más recientes».
+      expect(Date.parse(listaRes.body.items[0].createdAt)).not.toBeNaN();
 
       // 4. Actualizar cliente
       const updateRes = await http.patch(`/mantenimiento/clientes/${clienteId}`, {
@@ -993,6 +995,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       expect(listaRes.status).toBe(200);
       expect(listaRes.body.total).toBe(1);
       expect(listaRes.body.items[0].id).toBe(supervisorId);
+      expect(Date.parse(listaRes.body.items[0].createdAt)).not.toBeNaN();
 
       // 4. Actualizar datos de personal
       const updateRes = await http.patch(`/mantenimiento/personal/${supervisorId}`, {

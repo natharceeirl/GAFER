@@ -3,6 +3,7 @@ import { sinMarcaObligatoria } from '../pruebas/sin-marca-obligatoria';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MantenimientoPage } from './MantenimientoPage';
+import { esperarToast, limpiarToasts } from '../../../shared/lib/toast-pruebas';
 import { useSesion } from '../../../shared/api/sesion';
 import type { Rol } from '../../auth/model/roles';
 import { catalogoApi, configuracionApi, crearEstadoApi, equipoApi, insumoApi, llamadasA, personalApi, simularApiMantenimiento, type EstadoApi } from '../pruebas/api-mantenimiento-simulada';
@@ -43,6 +44,7 @@ async function llenarInsumoNuevo(digesa = 'DIG-1980-SA') {
 describe('MantenimientoPage', () => {
   beforeEach(() => {
     fetchMock.mockReset();
+    limpiarToasts();
     vi.stubGlobal('fetch', fetchMock);
     sessionStorage.clear();
     useSesion.setState({ token: 'jwt', usuario: null });
@@ -183,7 +185,7 @@ describe('MantenimientoPage', () => {
       await llenarInsumoNuevo();
       fireEvent.click(screen.getByRole('button', { name: 'Registrar insumo' }));
 
-      expect(await screen.findByText('Insumo registrado.')).toBeInTheDocument();
+      await esperarToast('Insumo registrado.');
       expect(screen.getByText('Cipermetrina 25% EC')).toBeInTheDocument();
       const [alta] = llamadasA(fetchMock, 'POST', '/insumos');
       expect(alta.cuerpo).toMatchObject({
@@ -213,7 +215,7 @@ describe('MantenimientoPage', () => {
       escribir('Registro DIGESA', 'DIG-2000-SA');
       fireEvent.click(screen.getByRole('button', { name: 'Registrar insumo' }));
 
-      expect(await screen.findByText('Insumo registrado.')).toBeInTheDocument();
+      await esperarToast('Insumo registrado.');
       expect(estado.insumos).toHaveLength(2);
     });
 
@@ -227,7 +229,7 @@ describe('MantenimientoPage', () => {
       escribir('Dosis estándar', '2 bloques por estación');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
 
-      expect(await screen.findByText('Insumo actualizado.')).toBeInTheDocument();
+      await esperarToast('Insumo actualizado.');
       expect(screen.getByText('2 bloques por estación')).toBeInTheDocument();
       const [cambio] = llamadasA(fetchMock, 'PATCH');
       expect(cambio.url).toMatch(/\/insumos\/00000000-0000-4000-8000-000000000001$/);
@@ -267,15 +269,16 @@ describe('MantenimientoPage', () => {
       await screen.findByText('nueva.pdf');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
 
-      expect(await screen.findByText('Insumo actualizado.')).toBeInTheDocument();
+      await esperarToast('Insumo actualizado.');
       expect(estado.insumos[0].fichaTecnicaKey).toMatch(/^insumos\/ficha-tecnica\/.+\.pdf$/);
       expect(estado.insumos[0].fichaTecnicaKey).not.toBe('insumos/ficha-tecnica/1.pdf');
     });
   });
 
   describe('personal', () => {
-    it('registra a una persona y la muestra en la lista, avisando que la clave se asigna después con «Asignar clave»', async () => {
-      const estado = crearEstadoApi();
+    it('registra a una persona y la muestra primera y resaltada en la lista, avisando que la clave se asigna después', async () => {
+      // 20 personas ya registradas: por apellido, la nueva quedaría en la segunda página.
+      const estado = crearEstadoApi({ personal: Array.from({ length: 20 }, (_, i) => personalApi(i + 1, { apellidos: `Aguilar ${i + 1}` })) });
       montar('ADMINISTRADOR', estado);
 
       irA('Personal');
@@ -288,8 +291,11 @@ describe('MantenimientoPage', () => {
       escribir('Teléfono', '958123456');
       fireEvent.click(screen.getByRole('button', { name: 'Registrar persona' }));
 
-      expect(await screen.findByText('Persona registrada.')).toBeInTheDocument();
-      const fila = screen.getByText('Marco Antonio Ponce Quispe').closest('tr') as HTMLElement;
+      await esperarToast('Persona registrada.');
+      expect(screen.queryByText('Persona registrada.')).toBeNull();
+      const fila = (await screen.findByText('Marco Antonio Ponce Quispe')).closest('tr') as HTMLElement;
+      expect(fila).toHaveClass('dt__fila--nueva');
+      expect(within(screen.getByRole('table', { name: 'Personal' })).getAllByRole('row')[1]).toBe(fila);
       expect(within(fila).getByText('Técnico Operador')).toBeInTheDocument();
       expect(llamadasA(fetchMock, 'POST', '/personal')[0].cuerpo).toEqual({
         dni: '45892312',
@@ -309,7 +315,7 @@ describe('MantenimientoPage', () => {
       escribir('Teléfono', '999888777');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar persona' }));
 
-      expect(await screen.findByText('Datos de la persona actualizados.')).toBeInTheDocument();
+      await esperarToast('Datos de la persona actualizados.');
       expect(screen.getByText('999888777')).toBeInTheDocument();
     });
   });
@@ -340,7 +346,7 @@ describe('MantenimientoPage', () => {
       escribir('Tipo de equipo', 'MEDICION');
       fireEvent.click(screen.getByRole('button', { name: 'Registrar equipo' }));
 
-      expect(await screen.findByText('Equipo registrado.')).toBeInTheDocument();
+      await esperarToast('Equipo registrado.');
       const fila = screen.getByText('Detector de humedad').closest('tr') as HTMLElement;
       expect(within(fila).getByText('EQ-031')).toBeInTheDocument();
       expect(within(fila).getByRole('combobox')).toHaveDisplayValue('Operativo');
@@ -368,7 +374,7 @@ describe('MantenimientoPage', () => {
       escribir('Marca y modelo (opcional)', 'Modelo XP-20');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar equipo' }));
 
-      expect(await screen.findByText('Equipo actualizado.')).toBeInTheDocument();
+      await esperarToast('Equipo actualizado.');
       expect(screen.getByText('Modelo XP-20')).toBeInTheDocument();
     });
 

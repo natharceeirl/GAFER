@@ -126,6 +126,8 @@ export function ClientesModule({
   const descargarPdf = useDescargarPdf();
   const [descargando, setDescargando] = useState<string | null>(null);
   const [registrandoServicios, setRegistrandoServicios] = useState(false);
+  /** Cliente recién registrado: al volver a la cartera aparece primero y resaltado (0.4). */
+  const [clienteNuevo, setClienteNuevo] = useState<string | null>(null);
   const registroServicios = useRef<{ enCurso: boolean; guardados: DatosServicio[] }>({ enCurso: false, guardados: [] });
   const insumos = useInsumos(puedeLeerCatalogos && clienteIdAbierto !== null);
   const equipos = useEquipos(puedeLeerCatalogos && clienteIdAbierto !== null);
@@ -203,20 +205,27 @@ export function ClientesModule({
   async function registrarCliente(d: DatosCliente, anticipacion: number) {
     try {
       const creado = await crear.mutateAsync({ datos: d, anticipacionAlertaDias: anticipacion });
-      toast.exito('Cliente registrado.');
-      irA({ tipo: 'alta-sede', clienteId: creado.id, aviso: `Cliente ${d.codigoCorto} registrado. Ahora agregue su primera sede.` });
-    } catch (error) {
-      toast.error(mensajeDeError(error));
+      toast.exito(`Cliente ${d.codigoCorto} registrado.`);
+      setClienteNuevo(creado.id);
+      irA({ tipo: 'alta-sede', clienteId: creado.id, aviso: `Ahora agregue la primera sede de ${d.codigoCorto}.` });
+    } catch {
+      // El error queda en el formulario, junto al campo o en el resumen.
     }
   }
 
   async function guardarFicha(cliente: ClienteFila, d: DatosCliente, anticipacion: number) {
     try {
       await actualizar.mutateAsync({ id: cliente.id, datos: d, anticipacionAlertaDias: anticipacion });
+    } catch {
+      // El error de la ficha queda en el formulario.
+      return;
+    }
+    try {
       if (d.estado !== cliente.estado) await (d.estado === 'ACTIVO' ? activar : desactivar).mutateAsync(cliente.id);
-      toast.exito('Cliente actualizado.');
-      irA({ tipo: 'expediente', clienteId: cliente.id, aviso: 'Ficha del cliente actualizada.' });
+      toast.exito('Ficha del cliente actualizada.');
+      irA({ tipo: 'expediente', clienteId: cliente.id, aviso: null });
     } catch (error) {
+      // El cambio de estado no tiene campo en el formulario: su error se avisa aparte.
       toast.error(mensajeDeError(error));
     }
   }
@@ -224,10 +233,10 @@ export function ClientesModule({
   async function registrarProyecto(clienteId: string, d: DatosProyecto) {
     try {
       await crearSede.mutateAsync({ clienteId, datos: d });
-      toast.exito('Sede registrada.');
-      irA({ tipo: 'expediente', clienteId, aviso: `Sede ${d.nombre} registrada. Ya puede agregarle servicios.` });
-    } catch (error) {
-      toast.error(mensajeDeError(error));
+      toast.exito(`Sede ${d.nombre} registrada. Ya puede agregarle servicios.`);
+      irA({ tipo: 'expediente', clienteId, aviso: null });
+    } catch {
+      // El error queda en el formulario.
     }
   }
 
@@ -235,10 +244,10 @@ export function ClientesModule({
   async function registrarSedeAltaRapida(clienteId: string, d: DatosProyecto) {
     try {
       const sede = await crearSede.mutateAsync({ clienteId, datos: d });
-      toast.exito('Sede registrada.');
-      irA({ tipo: 'alta-servicio', clienteId, proyectoId: sede.id, aviso: `Sede ${sede.nombre} registrada. Ahora agregue el servicio contratado.` });
-    } catch (error) {
-      toast.error(mensajeDeError(error));
+      toast.exito(`Sede ${sede.nombre} registrada.`);
+      irA({ tipo: 'alta-servicio', clienteId, proyectoId: sede.id, aviso: `Ahora agregue el servicio contratado de la sede ${sede.nombre}.` });
+    } catch {
+      // El error queda en el formulario.
     }
   }
 
@@ -258,20 +267,19 @@ export function ClientesModule({
       }
       const { guardados } = registro;
       const confirmacion = guardados.length === 1 ? 'Servicio registrado.' : `${guardados.length} servicios registrados.`;
-      toast.exito(confirmacion);
+      const primero = guardados[0];
+      toast.exito(guardados.length === 1 && primero?.frecuencia
+        ? `Servicio ${primero.tipo} (${etiquetaFrecuencia(primero.frecuencia).toLowerCase()}) registrado en ${nombreSede}.`
+        : confirmacion);
       if (vista.tipo === 'alta-servicio') {
         const faltaPlano = guardados.some((s) => pideElPlano(s.tipo)) && !(await tienePlano(proyectoId));
         irA({ tipo: faltaPlano ? 'alta-plano' : 'alta-resumen', clienteId, proyectoId });
         return;
       }
-      const primero = guardados[0];
-      const aviso = guardados.length === 1 && primero?.frecuencia
-        ? `Servicio ${primero.tipo} (${etiquetaFrecuencia(primero.frecuencia).toLowerCase()}) registrado en ${nombreSede}.`
-        : confirmacion;
-      irA({ tipo: 'expediente', clienteId, aviso });
+      irA({ tipo: 'expediente', clienteId, aviso: null });
     } catch (error) {
-      const mensaje = mensajeDeError(error);
-      toast.error(servicios.length > 1 && tipoEnCurso ? `No se pudo registrar ${tipoEnCurso}. ${mensaje}` : mensaje);
+      // El error queda en el formulario; con varios servicios, el toast dice cuál faltó registrar.
+      if (servicios.length > 1 && tipoEnCurso) toast.error(`No se pudo registrar ${tipoEnCurso}. ${mensajeDeError(error)}`);
     } finally {
       registro.enCurso = false;
       setRegistrandoServicios(false);
@@ -291,20 +299,20 @@ export function ClientesModule({
   async function guardarProyecto(clienteId: string, proyectoId: string, d: DatosProyecto) {
     try {
       await actualizarSede.mutateAsync({ id: proyectoId, datos: d });
-      toast.exito('Sede actualizada.');
-      irA({ tipo: 'expediente', clienteId, aviso: `Sede ${d.nombre} actualizada.` });
-    } catch (error) {
-      toast.error(mensajeDeError(error));
+      toast.exito(`Sede ${d.nombre} actualizada.`);
+      irA({ tipo: 'expediente', clienteId, aviso: null });
+    } catch {
+      // El error queda en el formulario.
     }
   }
 
   async function guardarServicio(clienteId: string, servicioId: string, tipo: string, d: DatosServicio) {
     try {
       await actualizarServicio.mutateAsync({ id: servicioId, datos: d });
-      toast.exito('Servicio actualizado.');
-      irA({ tipo: 'expediente', clienteId, aviso: `Servicio ${tipo} actualizado.` });
-    } catch (error) {
-      toast.error(mensajeDeError(error));
+      toast.exito(`Servicio ${tipo} actualizado.`);
+      irA({ tipo: 'expediente', clienteId, aviso: null });
+    } catch {
+      // El error queda en el formulario.
     }
   }
 
@@ -488,7 +496,10 @@ export function ClientesModule({
     }
 
     if (vista.tipo === 'alta-plano') {
-      const irAlResumen = (aviso: string | null) => irA({ tipo: 'alta-resumen', clienteId: cliente.id, proyectoId: sede.id, aviso });
+      const irAlResumen = (aviso: string | null) => {
+        if (aviso) toast.exito(aviso);
+        irA({ tipo: 'alta-resumen', clienteId: cliente.id, proyectoId: sede.id, aviso: null });
+      };
       return (
         <PlanoAltaRapida
           codigoCliente={cliente.codigoCorto}
@@ -680,6 +691,7 @@ export function ClientesModule({
       cambiandoEstado={cambiandoEstadoCliente}
       puedeCrearCliente={puedeDarDeAlta}
       onNuevoCliente={() => irA({ tipo: 'alta-cliente' })}
+      resaltarId={clienteNuevo}
     />
   );
 }

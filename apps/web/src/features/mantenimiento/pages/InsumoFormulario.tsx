@@ -1,5 +1,4 @@
 import type { Insumo } from '@gafer/contracts';
-import { mensajeDeError } from '../../../shared/api/errores';
 import { toast } from '../../../shared/lib/toast';
 import { useActualizarInsumo, useCrearInsumo, useInsumos } from '../api/use-insumos';
 import { camposDeErrorInsumo, datosDeInsumo, type DatosInsumo } from '../model/insumo-mapper';
@@ -8,7 +7,8 @@ import { NuevoInsumoPage } from './NuevoInsumoPage';
 interface Props {
   /** Insumo que se edita; sin él, el formulario da de alta uno nuevo. */
   insumo?: Insumo;
-  onTerminar: (aviso: string) => void;
+  /** Vuelve a la lista con el id guardado, para mostrarlo primero y resaltado. */
+  onTerminar: (aviso: string, id: string) => void;
   onCancelar: () => void;
 }
 
@@ -21,16 +21,21 @@ export function InsumoFormulario({ insumo, onTerminar, onCancelar }: Props) {
   const errores = mutacion.error ? camposDeErrorInsumo(mutacion.error) : null;
 
   async function guardar(datos: DatosInsumo) {
+    let id: string;
     try {
-      if (insumo) await actualizar.mutateAsync({ id: insumo.id, datos });
-      else await crear.mutateAsync(datos);
-    } catch (error) {
-      toast.error(mensajeDeError(error));
+      if (insumo) {
+        await actualizar.mutateAsync({ id: insumo.id, datos });
+        id = insumo.id;
+      } else {
+        id = (await crear.mutateAsync(datos)).id;
+      }
+    } catch {
+      // El error queda en el formulario (junto al campo o en el resumen): no se repite en un toast.
       return;
     }
     const aviso = insumo ? 'Insumo actualizado.' : 'Insumo registrado.';
     toast.exito(aviso);
-    onTerminar(aviso);
+    onTerminar(aviso, id);
   }
 
   return (
