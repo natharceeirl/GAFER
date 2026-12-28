@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
-import { Canvas, Circle, Group, Image as SkiaImage, Path, Picture, Rect, Skia, useImage, type SkPicture } from '@shopify/react-native-skia';
+import { Canvas, Circle, FilterMode, Group, Image as SkiaImage, MipmapMode, Path, Picture, Rect, Skia, useImage, type SkPicture } from '@shopify/react-native-skia';
 import type { SharedValue } from 'react-native-reanimated';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
@@ -25,6 +25,7 @@ import {
 import { aMarco, desdeMarco, type MarcoPlano } from '../../model/mapa-marco';
 import { centroMarcador, colorRellenoMarcador, crearPictureMarcador, GROSOR_ARO_SELECCION, radioIconoParaAncho } from './mapa-dibujo';
 import { esGestoContaminado, esToqueParaCrear } from './mapa-toque';
+import { imagenDeCalor, rasterDelPlano } from './mapa-calor';
 
 type Temporizador = number;
 
@@ -63,6 +64,8 @@ export interface MapaPlanoCanvasProps {
   marco?: MarcoPlano | null;
   /** Contorno del plano (espacio 0..1); solo se dibuja sin imagen y con `marco`. */
   contorno?: readonly PuntoNormalizado[] | null;
+  /** Capa del mapa de calor del aura (§5.4). Por defecto, visible. */
+  aura?: boolean;
 }
 
 interface EstadoGesto {
@@ -142,6 +145,7 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
   llenar = false,
   enfocar = null,
   onPulsacionLarga,
+  aura = true,
 }) => {
   const [visor, setVisor] = useState({ ancho: 0, alto: ALTO_VISOR_MAPA });
   const [arrastrando, setArrastrando] = useState<number | null>(null);
@@ -170,6 +174,15 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
     });
     return builder.close().detach();
   }, [marcoVisible, contorno, rect]);
+
+  // Mapa de calor del aura: se recalcula solo si cambian las estaciones (posición o aura) o el tamaño del plano.
+  const claveCalor = aura ? JSON.stringify([rect.ancho, rect.alto, marcadores.map((m) => [m.posicion.x, m.posicion.y, m.colorAura])]) : '';
+  const imagenCalor = useMemo(
+    () => (aura ? imagenDeCalor(rasterDelPlano(marcadores, rect)) : null),
+    // La clave resume marcadores y rect: un nuevo arreglo con los mismos datos no vuelve a calcular.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [claveCalor],
+  );
 
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
@@ -479,6 +492,20 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
                 <Path path={pathContorno} color="rgba(255, 255, 255, 0.85)" style="fill" />
                 <Path path={pathContorno} color="#33413a" style="stroke" strokeWidth={3} strokeJoin="round" />
               </>
+            ) : null}
+            {imagenCalor && rect.ancho > 0 ? (
+              // Escala con el plano (dentro del grupo con zoom); sin foto, recortado al contorno dibujado.
+              <Group clip={pathContorno ?? undefined}>
+                <SkiaImage
+                  image={imagenCalor}
+                  x={rect.x}
+                  y={rect.y}
+                  width={rect.ancho}
+                  height={rect.alto}
+                  fit="fill"
+                  sampling={{ filter: FilterMode.Linear, mipmap: MipmapMode.None }}
+                />
+              </Group>
             ) : null}
           </Group>
           {/* Marcadores fuera del grupo escalado: tamaño constante en pantalla, solo su posición sigue la cámara. */}

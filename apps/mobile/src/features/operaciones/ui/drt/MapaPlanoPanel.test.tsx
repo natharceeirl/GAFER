@@ -147,10 +147,15 @@ describe('Vista Plano del paso de estaciones (Mapa Murino)', () => {
     medirVisor();
     const ops = operacionesPicture();
     expect(ops.filter((o) => o.tipo === 'texto')).toHaveLength(2); // el número de cada estación
-    // Leyenda de GAFER: por estación, un triángulo (relleno + contorno) y un círculo inscrito (relleno + contorno);
-    // la estación 1 suma además su aura roja.
+    // Leyenda de GAFER: por estación, un triángulo (relleno + contorno) y un círculo inscrito (relleno + contorno).
+    // El aura ya no es un halo del marcador: va en el mapa de calor, debajo.
     expect(ops.filter((o) => o.tipo === 'ruta')).toHaveLength(4);
-    expect(ops.filter((o) => o.tipo === 'circulo')).toHaveLength(5);
+    expect(ops.filter((o) => o.tipo === 'circulo')).toHaveLength(4);
+    // El aura roja de la estación 1 tiñe el plano: una imagen del campo con píxeles visibles.
+    const calor = testRuntime.findAll((n) => n.type === 'SkiaImage' && Boolean((n.props.image as { bytes?: Uint8Array } | null)?.bytes));
+    expect(calor).toHaveLength(1);
+    const pixeles = (calor[0].props.image as { bytes: Uint8Array }).bytes;
+    expect(pixeles.some((v, i) => i % 4 === 3 && v > 0)).toBe(true);
     expect(ops.filter((o) => o.tipo === 'rect')).toHaveLength(0);
     // Sin tipo ni estado del servidor: el triángulo sale de la forma anterior y el círculo del color del ícono.
     const rellenos = ops.filter((o) => o.estilo === 0);

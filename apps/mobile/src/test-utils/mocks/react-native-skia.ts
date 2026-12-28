@@ -18,6 +18,10 @@ export const useImage = (uri: string | null | undefined) =>
 export const ImageFormat = { JPEG: 3, PNG: 4, WEBP: 6 };
 
 export const PaintStyle = { Fill: 0, Stroke: 1 };
+export const AlphaType = { Unknown: 0, Opaque: 1, Premul: 2, Unpremul: 3 };
+export const ColorType = { RGBA_8888: 4 };
+export const FilterMode = { Nearest: 0, Linear: 1 };
+export const MipmapMode = { None: 0, Nearest: 1, Linear: 2 };
 
 const crearPaint = () => {
   const p: Record<string, unknown> = {};
@@ -66,6 +70,14 @@ export const Skia = {
     fromURI: async (uri: string) => ({ uri }),
   },
   Image: {
+    /** Imagen a partir de píxeles: conserva lo recibido para comprobar qué se pintó. */
+    MakeImage: (info: { width: number; height: number }, datos: { bytes: Uint8Array }, filaBytes: number) => ({
+      width: () => info.width,
+      height: () => info.height,
+      info,
+      bytes: datos.bytes,
+      filaBytes,
+    }),
     MakeImageFromEncoded: () =>
       offscreen.imagenDecodificada ? { width: () => offscreen.ancho, height: () => offscreen.alto } : null,
   },
