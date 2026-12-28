@@ -2202,7 +2202,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                               cambiarInsumo(ins.insumoId, { cantidad: t })
                             }
                             placeholder="Ej. 2,5"
-                            keyboardType="numeric"
+                            keyboardType="decimal-pad"
                             placeholderTextColor={TOKENS.placeholder}
                           />
                           {ins.unidadFija && ins.unidad ? (

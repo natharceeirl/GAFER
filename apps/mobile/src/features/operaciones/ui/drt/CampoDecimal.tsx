@@ -1,13 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { TextInput } from 'react-native';
-
-/** Número de un campo: undefined si el texto está vacío o no es un número (no se inventa un 0). */
-export function numeroOVacio(texto: string): number | undefined {
-  const limpio = texto.trim().replace(',', '.');
-  if (limpio === '') return undefined;
-  const n = Number(limpio);
-  return Number.isFinite(n) ? n : undefined;
-}
+import { numeroOVacio } from '../../model/numeros';
 
 /**
  * Entrada decimal que conserva lo que el técnico teclea ("12," o "0,") mientras escribe: si el campo mostrara

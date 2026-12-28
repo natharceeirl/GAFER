@@ -18,6 +18,7 @@ import {
 } from '@gafer/contracts';
 import { esFirmaDataUriValida } from './firma-svg';
 import { loteSugerido } from './lotes-inventario';
+import { numeroOVacio, textoConPuntoDecimal } from './numeros';
 import { erroresCamposPersonalizados } from './campos-personalizados';
 import type { DrtLocal } from './drt-visita';
 import { detalleServicioVacio, errorDetalleCierre, validarDetalleCampos, type DetalleServicio } from './detalle-servicio';
@@ -461,9 +462,12 @@ export function clasificarTipoServicio(
 }
 
 function numeroEntre(v: string, min: number, max: number): boolean {
-  if (vacio(v)) return false;
-  const n = Number(v);
-  return Number.isFinite(n) && n >= min && n <= max;
+  const n = numeroOVacio(v);
+  return n !== undefined && n >= min && n <= max;
+}
+
+function cantidadPositiva(v: string): boolean {
+  return (numeroOVacio(v) ?? 0) > 0;
 }
 
 function hoyFechaIso(): string {
@@ -815,7 +819,7 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
       (i) =>
         vacio(i.lote) ||
         vacio(i.vencimiento) ||
-        !(Number(i.cantidad) > 0) ||
+        !cantidadPositiva(i.cantidad) ||
         vacio(i.zonas),
     );
     if (tieneCamposIncompletos) {
@@ -928,7 +932,7 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
       } else if (!esFechaIsoValida(ins.vencimiento)) {
         campos[`insumos.${ins.insumoId}.vencimiento`] = 'Elija una fecha válida con el selector.';
       }
-      if (!(Number(ins.cantidad) > 0)) {
+      if (!cantidadPositiva(ins.cantidad)) {
         campos[`insumos.${ins.insumoId}.cantidad`] = 'Ingrese una cantidad mayor a 0.';
       }
       if (vacio(ins.zonas)) {
@@ -1006,6 +1010,17 @@ export function registrarGuardado(
   };
 }
 
+/** Los números escritos con coma («2,5») se envían con punto, que es lo que leen el servidor y la web. */
+export function conNumerosNormalizados<F extends Pick<FormularioCampo, 'temperatura' | 'humedad' | 'viento' | 'insumos'>>(f: F): F {
+  return {
+    ...f,
+    temperatura: textoConPuntoDecimal(f.temperatura),
+    humedad: textoConPuntoDecimal(f.humedad),
+    viento: textoConPuntoDecimal(f.viento),
+    insumos: f.insumos.map((i) => ({ ...i, cantidad: textoConPuntoDecimal(i.cantidad) })),
+  };
+}
+
 /**
  * Cierra la inspección: valida todos los bloques obligatorios, pasa a ENVIADO_A_REVISION
  * y registra los eventos de cierre.
@@ -1022,7 +1037,7 @@ export function cerrarFormulario(
   }
 
   // Los datos locales de la visita DRT no viajan en el cierre.
-  const { drtLocal: _soloLocal, ...paraEnviar } = f;
+  const { drtLocal: _soloLocal, ...paraEnviar } = conNumerosNormalizados(f);
   return {
     ...paraEnviar,
     estado: 'ENVIADO_A_REVISION',
@@ -1039,12 +1054,12 @@ export function cerrarFormulario(
  */
 export function aCerrarInspeccionPayload(f: FormularioCampo): CerrarInspeccion {
   const consumos: ConsumoInsumo[] = f.insumos
-    .filter((i) => i.aplicado && Number(i.cantidad) > 0)
+    .filter((i) => i.aplicado && cantidadPositiva(i.cantidad))
     .map((i) => ({
       insumoId: i.insumoId,
       dosisAplicada: i.dosisReal || i.dosisReferencial || 'Dosis aplicada en campo',
       lote: i.lote,
-      cantidadUtilizada: Number(i.cantidad),
+      cantidadUtilizada: numeroOVacio(i.cantidad)!,
       // Lo registrado en campo que el informe muestra (GAF-108); un campo vacío no se envía.
       ...(FechaSchema.safeParse(i.vencimiento).success ? { vencimiento: i.vencimiento } : {}),
       ...(i.unidad?.trim() ? { unidad: i.unidad.trim() } : {}),

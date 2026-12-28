@@ -9,6 +9,7 @@ import {
   cerrarFormulario,
   registrarGuardado,
   aCerrarInspeccionPayload,
+  conNumerosNormalizados,
   tipoDocumentoDe,
   completarZonasInsumos,
   cambiarAreasAtendidas,
@@ -718,6 +719,46 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(aCerrarInspeccionPayload(formularioCompleto())).not.toHaveProperty('sinAplicacion');
       const contradictorio = { ...formularioCompleto(), sinAplicacion: true };
       expect(validarCierre(contradictorio).insumos).toMatch(/Sin aplicación/);
+    });
+  });
+
+  describe('coma decimal en los números escritos', () => {
+    const conDecimales = () => {
+      const base = crearFormularioCampo({
+        cliente: { razonSocial: 'Cliente Demo' },
+        sede: { nombre: 'Planta Norte' },
+        servicio: {
+          id: 's1', tipo: 'DESINSECTACION', tipoServicio: 'DSS',
+          insumosAutorizados: [{ insumoId: 'insecticida', nombreComercial: 'Insecticida', unidadMedida: 'L' }],
+        },
+        fecha: '2026-12-28',
+      });
+      return {
+        ...base,
+        temperatura: '22,5', humedad: '65,4', viento: '10,2',
+        insumos: base.insumos.map((i) => ({ ...i, aplicado: true, lote: 'L-1', vencimiento: '2027-06-30', cantidad: '2,5', zonas: 'Patio' })),
+      };
+    };
+
+    it('acepta «2,5» como cantidad y como condición ambiental', () => {
+      const f = conDecimales();
+      expect(validarCierre(f).insumos).toBeUndefined();
+      expect(validarCierre(f).condiciones).toBeUndefined();
+      const campos = validarCamposCierre(f);
+      expect(Object.keys(campos).filter((c) => c.startsWith('insumos') || c.startsWith('condiciones'))).toEqual([]);
+      expect(validarCamposCierre({ ...f, temperatura: '60,5' })['condiciones.temperatura']).toBeDefined();
+      expect(validarCamposCierre({ ...f, temperatura: '2,5,1' })['condiciones.temperatura']).toBeDefined();
+    });
+
+    it('el cierre descuenta 2.5', () => {
+      expect(aCerrarInspeccionPayload(conDecimales()).consumos).toEqual([expect.objectContaining({ cantidadUtilizada: 2.5 })]);
+    });
+
+    it('al cerrar, el formulario que se envía lleva los números con punto', () => {
+      expect(conNumerosNormalizados(conDecimales())).toMatchObject({
+        temperatura: '22.5', humedad: '65.4', viento: '10.2', insumos: [{ cantidad: '2.5' }],
+      });
+      expect(conNumerosNormalizados({ ...conDecimales(), viento: 'Leve, norte' }).viento).toBe('Leve, norte');
     });
   });
 });
