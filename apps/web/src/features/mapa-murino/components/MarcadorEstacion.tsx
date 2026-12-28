@@ -1,11 +1,32 @@
 import { useId } from 'react';
 import { LEYENDA_ESTADO_VISITA, LEYENDA_TIPO_DISPOSITIVO } from '@gafer/contracts';
-import type { Estacion, EstadoVisitaEstacion, TipoDispositivo } from '@gafer/contracts';
+import type { ColorAura, Estacion, EstadoVisitaEstacion, TipoDispositivo } from '@gafer/contracts';
 import { marcadorDe, PROPORCION_CIRCULO, RADIO_AURA_MARCADOR, RADIO_MARCADOR, verticesTriangulo } from '../model/marcador';
-import { GradienteAura } from './CapaAura';
 
 /** Tinta del contorno: el triángulo amarillo y el círculo crema se leen sobre cualquier fondo. */
 const CONTORNO = '#1c1c1c';
+
+type NivelAura = Exclude<ColorAura, 'SIN_COLOR'>;
+
+const COLOR_AURA: Record<NivelAura, { color: string; opacidad: number }> = {
+  VERDE: { color: 'var(--gf-verde)', opacidad: 0.68 },
+  AMARILLO: { color: 'var(--gf-amarillo)', opacidad: 0.74 },
+  NARANJA: { color: 'var(--gf-naranja)', opacidad: 0.8 },
+  ROJO: { color: 'var(--gf-rojo)', opacidad: 0.86 },
+};
+
+/** Halo del marcador suelto (fuera del plano): degradé radial del color del nivel. */
+function GradienteAura({ id, nivel }: { id: string; nivel: NivelAura }) {
+  const { color, opacidad } = COLOR_AURA[nivel];
+  return (
+    <radialGradient id={id}>
+      <stop offset="0%" stopColor={color} stopOpacity={opacidad} />
+      <stop offset="35%" stopColor={color} stopOpacity={opacidad * 0.8} />
+      <stop offset="70%" stopColor={color} stopOpacity={opacidad * 0.35} />
+      <stop offset="100%" stopColor={color} stopOpacity={0} />
+    </radialGradient>
+  );
+}
 
 const puntos = (radio: number, centro = { x: 0, y: 0 }) =>
   verticesTriangulo(centro, radio)

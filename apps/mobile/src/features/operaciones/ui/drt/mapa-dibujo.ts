@@ -21,7 +21,7 @@ export function radioIconoParaAncho(anchoLienzo: number): number {
 /** Colores del ícono: verde/rojo oscuros con número blanco (legibles al sol). */
 export const COLOR_ICONO: Record<ColorIcono, string> = { VERDE: '#0f6b3a', ROJO: '#b3261e' };
 
-/** Halo de la tendencia de consumo (lo calcula el servidor): translúcido para no tapar el plano. */
+/** Muestra del aura en la leyenda (lo calcula el servidor); en el plano, el aura es el mapa de calor (`mapa-calor`). */
 export const COLOR_AURA: Record<ColorAura, string | null> = {
   SIN_COLOR: null,
   VERDE: 'rgba(34, 160, 90, 0.40)',
@@ -74,7 +74,7 @@ function pintura(color: string, estilo: PaintStyle = PaintStyle.Fill, ancho = 0)
 /** Grosor del aro amarillo de la estación seleccionada, en dp de pantalla (un aro, no un disco: no tapa el plano). */
 export const GROSOR_ARO_SELECCION = 4;
 
-/** Semilado (dp) del cuadro que contiene el dibujo de un marcador centrado en el origen (aura incluida). */
+/** Semilado (dp) del cuadro que contiene el dibujo de un marcador centrado en el origen (aro de selección incluido). */
 export const semiladoMarcador = (anchoLienzo: number): number => radioIconoParaAncho(anchoLienzo) * 2.4 + 10;
 
 /**
@@ -92,8 +92,6 @@ export function crearPictureMarcador(m: MarcadorMapa, seleccionada: boolean, anc
     const R = radioIconoParaAncho(anchoLienzo);
     const x = 0;
     const y = 0;
-    const aura = COLOR_AURA[m.colorAura];
-    if (aura) canvas.drawCircle(x, y, R * 2.4, pintura(aura));
     const pendiente = m.pendiente === true;
     const tinte = (color: string) => (pendiente ? conOpacidad(color, OPACIDAD_PENDIENTE) : color);
     const relleno = pintura(tinte(colorRellenoMarcador(m)));

@@ -7,7 +7,12 @@ import {
   LEYENDA_TIPO_DISPOSITIVO,
   TIPOS_DISPOSITIVO,
   estadoVisitaDeEstacion,
+  grillaDeCalor,
+  radioDeCalor,
+  rasterizarCalor,
   tipoDispositivoDeEstacion,
+  type FocoCalor,
+  type PaletaCalor,
 } from '@gafer/contracts';
 import type {
   CeldaHistorialConsumo,
@@ -28,6 +33,7 @@ import type {
   TipoEstacion,
 } from '@gafer/contracts';
 import { abrirLogo, cargarLogoGafer, dibujarLogo, type LogoAbierto } from './logo-gafer';
+import { pngRgba } from './png-rgba';
 import { barraDeProgreso, barrasHorizontales, graficoDeLinea, graficoDeTorta, ALTO_BARRA } from './reporte-roedores-graficos';
 
 type Doc = InstanceType<typeof PDFDocument>;
@@ -45,6 +51,16 @@ export const COLORES_AURA: Record<Exclude<ColorAura, 'SIN_COLOR'>, string> = {
   NARANJA: '#b3501e',
   ROJO: '#9c2c21',
 };
+/** Los mismos colores del aura, como componentes para el mapa de calor. */
+const PALETA_CALOR_PDF: PaletaCalor = {
+  VERDE: rgb(COLORES_AURA.VERDE),
+  AMARILLO: rgb(COLORES_AURA.AMARILLO),
+  NARANJA: rgb(COLORES_AURA.NARANJA),
+  ROJO: rgb(COLORES_AURA.ROJO),
+};
+function rgb(hex: string): [number, number, number] {
+  return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+}
 export const COLORES_ICONO: Record<ColorIcono, string> = { VERDE: '#056138', ROJO: '#9c2c21' };
 
 const TINTA = '#0f1110';
@@ -72,18 +88,19 @@ function bajoMargen(doc: Doc): number {
 /** Mismas medidas que el lienzo web, en unidades del plano. */
 const TAMANO_CUADRICULA = 32;
 const RADIO_ESTACION = 10;
-const RADIO_AURA = 17;
-/** Opacidad del halo propio de cada estación (igual que el lienzo web). */
-const OPACIDAD_HALO = 0.28;
+/** Puntos del PDF por celda del mapa de calor: el campo es suave y el visor lo estira con suavizado. */
+const PUNTOS_POR_CELDA_CALOR = 1.5;
+/** Etiqueta del contenido marcado que envuelve la imagen del mapa de calor. */
+export const MARCA_MAPA_DE_CALOR = 'MapaDeCalor';
+const MAXIMO_CELDAS_CALOR = 400;
 /** GAF-102: marcador de la leyenda de GAFER, en unidades del plano (igual que el lienzo web). */
 const RADIO_MARCADOR = 16;
-const RADIO_AURA_MARCADOR = 24;
 /** Radio del círculo de estado respecto del triángulo: queda inscrito (toca sus lados). */
 const PROPORCION_CIRCULO = 0.5;
 /**
  * Sobre la imagen del plano (GAF-101) no hay escala del terreno: como en la web, la estación mide lo mismo con
  * cualquier imagen. Una unidad del plano se dibuja como un píxel CSS (0,75 pt): la estación queda del tamaño de la web
- * (22 px) y el mapa de calor conserva su radio de irradiación.
+ * (22 px).
  */
 const ESCALA_SOBRE_IMAGEN = 0.75;
 
@@ -1056,16 +1073,20 @@ function mapa(doc: Doc, plano: PlanoReporteRoedores, marco: Marco, leyenda: Leye
 
   const poligono = plano.puntos.map((p) => e.a(p)).map((p) => [p.x, p.y] as [number, number]);
   const cerrado = plano.cerrado && poligono.length >= 3;
-  if (cerrado) {
-    doc.save().polygon(...poligono).fillOpacity(0.12).fill(COLORES_AURA.VERDE).restore();
-    // Mapa de calor (§5.4): cada estación con aura irradia un halo que se desvanece con la distancia; donde dos se
-    // superponen el color se intensifica. Recortado al terreno, igual que el lienzo web.
-    if (conAura(leyenda)) {
-      doc.save();
-      doc.polygon(...poligono).clip();
-      mapaDeCalor(doc, plano.irradiacion.map((h) => ({ ...h, centro: e.a(h.posicion) })), e.s);
-      doc.restore();
-    }
+  if (cerrado) doc.save().polygon(...poligono).fillOpacity(0.12).fill(COLORES_AURA.VERDE).restore();
+  // Mapa de calor (§5.4), recortado al terreno como en el lienzo web (sin terreno cerrado, al marco). La escala del
+  // plano es su espacio de 0 a 1000 unidades llevado a puntos.
+  if (conAura(leyenda)) {
+    doc.save();
+    if (cerrado) doc.polygon(...poligono).clip();
+    mapaDeCalor(
+      doc,
+      plano.irradiacion.map((h) => ({ ...e.a(h.posicion), colorAura: h.colorAura })),
+      plano.estaciones.map((est) => e.a(est.posicion)),
+      marco,
+      1000 * e.s,
+    );
+    doc.restore();
   }
   if (poligono.length >= 2) {
     doc.save();
@@ -1138,9 +1159,11 @@ function mapaConImagen(
       doc,
       plano.irradiacion.flatMap((h) => {
         const posicion = posiciones.get(h.estacionId);
-        return posicion ? [{ ...h, centro: a(posicion) }] : [];
+        return posicion ? [{ ...a(posicion), colorAura: h.colorAura }] : [];
       }),
-      ESCALA_SOBRE_IMAGEN,
+      [...posiciones.values()].map(a),
+      { x, y, ancho, alto },
+      Math.sqrt(ancho * alto),
     );
   }
   estacionesEn(
@@ -1157,23 +1180,28 @@ function mapaConImagen(
   return alto;
 }
 
-type IrradiacionDibujada = PlanoReporteRoedores['irradiacion'][number] & { centro: Punto };
-
 /**
- * Mapa de calor (§5.4): cada estación con aura irradia un halo que se desvanece con la distancia; donde dos se
- * superponen el color se intensifica. `escala` pasa el radio (unidades del plano) a puntos.
+ * Mapa de calor (§5.4), el mismo campo que la web y la app (`@gafer/contracts`): cada estación con aura aporta una
+ * mancha gaussiana pesada por su nivel, las manchas se suman (el área entre estaciones próximas también se colorea) y la
+ * intensidad baja con la distancia. El radio sigue la separación entre `posiciones` (todas las estaciones), en la escala
+ * del plano. Se muestrea en una grilla sobre `area` y se inserta como imagen con transparencia, en puntos del PDF.
  */
-function mapaDeCalor(doc: Doc, irradiacion: readonly IrradiacionDibujada[], escala: number): void {
-  for (const h of irradiacion) {
-    if (h.colorAura === 'SIN_COLOR') continue;
-    const color = COLORES_AURA[h.colorAura];
-    const c = h.centro;
-    const radio = h.radio * escala;
-    const gradiente = doc.radialGradient(c.x, c.y, 0, c.x, c.y, radio);
-    gradiente.stop(0, color, h.intensidad);
-    gradiente.stop(1, color, 0);
-    doc.circle(c.x, c.y, radio).fill(gradiente);
-  }
+function mapaDeCalor(doc: Doc, focos: readonly FocoCalor[], posiciones: readonly Punto[], area: Marco, escala: number): void {
+  if (!focos.some((f) => f.colorAura !== 'SIN_COLOR') || area.ancho <= 0 || area.alto <= 0) return;
+  const { columnas, filas } = grillaDeCalor(area.ancho, area.alto, PUNTOS_POR_CELDA_CALOR, MAXIMO_CELDAS_CALOR);
+  const pixeles = rasterizarCalor({
+    focos: focos.map((f) => ({ ...f, x: f.x - area.x, y: f.y - area.y })),
+    radio: radioDeCalor(posiciones, escala),
+    ancho: area.ancho,
+    alto: area.alto,
+    columnas,
+    filas,
+    paleta: PALETA_CALOR_PDF,
+  });
+  // Contenido marcado con su propia etiqueta: la capa se distingue de las imágenes del plano al leer el PDF.
+  doc.markContent(MARCA_MAPA_DE_CALOR);
+  doc.image(pngRgba(columnas, filas, pixeles), area.x, area.y, { width: area.ancho, height: area.alto });
+  doc.endMarkedContent();
 }
 
 /** El reporte anterior a GAF-102 siempre dibuja el aura; con la leyenda de GAFER, solo si se congeló con ella. */
@@ -1183,8 +1211,8 @@ function conAura(leyenda: Leyenda): boolean {
 
 /**
  * Ícono de cada estación con su número. Con la leyenda de GAFER (GAF-102): triángulo del color del tipo de dispositivo y
- * círculo del color del estado en la visita, con el halo del aura si el reporte la lleva. Antes: forma por tipo de
- * estación, borde por la última inspección y halo de aura.
+ * círculo del color del estado en la visita. Antes: forma por tipo de estación y borde por la última inspección. El aura
+ * va en el mapa de calor, debajo.
  */
 function estacionesEn(
   doc: Doc,
@@ -1193,13 +1221,10 @@ function estacionesEn(
   leyenda: Leyenda,
 ): void {
   if (leyenda) {
-    for (const { estacion, centro } of estaciones) marcadorGafer(doc, estacion, centro, k, leyenda.aura);
+    for (const { estacion, centro } of estaciones) marcadorGafer(doc, estacion, centro, k);
     return;
   }
   for (const { estacion, centro: c } of estaciones) {
-    if (estacion.colorAura !== 'SIN_COLOR') {
-      doc.save().circle(c.x, c.y, RADIO_AURA * k).fillOpacity(OPACIDAD_HALO).fill(COLORES_AURA[estacion.colorAura]).restore();
-    }
     doc.save();
     formaEstacion(doc, c, RADIO_ESTACION * k, estacion.tipoEstacion);
     doc.lineWidth(2 * k).fillAndStroke(PAPEL, COLORES_ICONO[estacion.colorIcono]);
@@ -1236,11 +1261,8 @@ function triangulo(doc: Doc, c: Punto, radio: number): Doc {
 }
 
 /** Marcador de la leyenda de GAFER: triángulo (tipo de dispositivo) con el círculo (estado) inscrito y el número. */
-function marcadorGafer(doc: Doc, estacion: EstacionReporteRoedores['estacion'], c: Punto, k: number, aura: boolean): void {
+function marcadorGafer(doc: Doc, estacion: EstacionReporteRoedores['estacion'], c: Punto, k: number): void {
   const radio = RADIO_MARCADOR * k;
-  if (aura && estacion.colorAura !== 'SIN_COLOR') {
-    doc.save().circle(c.x, c.y, RADIO_AURA_MARCADOR * k).fillOpacity(OPACIDAD_HALO).fill(COLORES_AURA[estacion.colorAura]).restore();
-  }
   doc.save();
   triangulo(doc, c, radio).lineJoin('round').lineWidth(0.8 * k).fillAndStroke(LEYENDA_TIPO_DISPOSITIVO[tipoDispositivoDeEstacion(estacion)].color, TINTA);
   doc.restore();
@@ -1356,7 +1378,7 @@ function leyendas(doc: Doc): void {
     doc.font('Helvetica').fontSize(7.5).fillColor(COLOR_TEXTO).text(TEXTO_AURA[nivel], cx + 9, cy - 4, { width: paso - 18, lineBreak: false });
   });
   doc.font('Helvetica-Oblique').fontSize(7).fillColor(COLOR_SUAVE);
-  doc.text('Sube o baja un nivel por visita. El halo irradia y se intensifica donde hay estaciones cercanas.', xa + 8, y + 44, {
+  doc.text('Sube o baja un nivel por visita. El color irradia y se intensifica entre estaciones cercanas.', xa + 8, y + 44, {
     width: ancho - 16,
   });
   doc.x = MARGEN;
