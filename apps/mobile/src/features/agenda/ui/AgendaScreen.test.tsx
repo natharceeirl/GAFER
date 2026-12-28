@@ -920,6 +920,25 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       expect(testRuntime.queryByTestId('input-motivo-correccion')).not.toBeNull();
     });
 
+    it('al confirmarse un reenvío con la pestaña abierta, vuelve a pedir la lista; sin cierres nuevos no la pide', async () => {
+      const servicioId = 'd1111111-1111-4000-8000-000000000031';
+      useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
+      const pedir = vi.spyOn(MobileApiClient.prototype, 'obtenerMisServicios').mockResolvedValue([]);
+      testRuntime.render(AgendaScreen);
+      await flushMicrotasks();
+      (testRuntime.getByTestId('tab-cerrados').props.onPress as () => void)();
+      await vi.waitFor(() => expect(pedir).toHaveBeenCalledTimes(1));
+
+      const cierre = { servicioId, estado: 'CERRADO' as const };
+      useSincronizacionStore.setState({ resultados: { [servicioId]: cierre } });
+      await vi.waitFor(() => expect(pedir).toHaveBeenCalledTimes(2));
+
+      useSincronizacionStore.setState({ resultados: { [servicioId]: cierre } });
+      await flushMicrotasks();
+      expect(pedir).toHaveBeenCalledTimes(2);
+      useSincronizacionStore.setState({ resultados: {} });
+    });
+
     it('sin señal muestra la última lista descargada con su hora; al descargar bien la guarda', async () => {
       const servicio = {
         id: 'c1111111-2222-4000-8000-000000000021',

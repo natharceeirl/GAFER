@@ -301,8 +301,8 @@ function datosServicio(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | nu
     ['Tipo de servicio', tipos.length ? tipos.join(', ') : SIN_DATO],
     ['Fecha de ejecución', d.inspeccion ? fechaCorta(d.inspeccion.fechaEjecucion) : SIN_DATO],
     ['Frecuencia', d.servicios.length ? [...new Set(d.servicios.map((s) => FRECUENCIAS[s.frecuencia] ?? s.frecuencia))].join(', ') : SIN_DATO],
-    ['Hora de inicio', d.inspeccion?.horaInicio ?? SIN_DATO],
-    ['Hora de término', d.inspeccion?.horaFin ?? SIN_DATO],
+    ['Hora de inicio', d.inspeccion?.horaInicio?.slice(0, 5) ?? SIN_DATO],
+    ['Hora de término', d.inspeccion?.horaFin?.slice(0, 5) ?? SIN_DATO],
     ['Área total', metrosContratados(maximoContratado(d.servicios.map((s) => s.areaTotalM2)))],
     ['Área tratada', areaTratada(d, r)],
     ...(r?.areas ? [['Áreas atendidas', r.areas] as [string, string]] : []),
@@ -502,7 +502,7 @@ function condiciones(doc: Doc, r: RegistroServicioPdf | null): void {
   grilla(doc, [
     ['Temperatura', conUnidad(c.temperatura, '°C')],
     ['Humedad relativa', conUnidad(c.humedad, '%')],
-    ['Viento', c.viento ?? SIN_DATO],
+    ['Viento', conUnidad(c.viento, 'km/h')],
   ]);
 }
 

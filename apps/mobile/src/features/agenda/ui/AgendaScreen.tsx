@@ -233,6 +233,15 @@ export const AgendaScreen: React.FC = () => {
     }
   }, [vistaActiva, cargarServiciosCerrados]);
 
+  // A closing confirmed while this tab is open changes the list: a resent service must stop showing as "Observado".
+  const resultadosVistosRef = useRef(resultadosSync);
+  useEffect(() => {
+    const vistos = resultadosVistosRef.current;
+    resultadosVistosRef.current = resultadosSync;
+    const hayCierreNuevo = Object.values(resultadosSync).some((r) => r.estado === 'CERRADO' && vistos[r.servicioId] !== r);
+    if (vistaActiva === 'CERRADOS' && hayCierreNuevo) void cargarServiciosCerrados();
+  }, [resultadosSync, vistaActiva, cargarServiciosCerrados]);
+
   // Botón atrás de Android: desde otra pestaña vuelve a "Agenda"; en "Agenda" deja el comportamiento normal.
   // Con un formulario abierto o el detalle de un cerrado, esas pantallas manejan su propio "atrás".
   useEffect(() => {
