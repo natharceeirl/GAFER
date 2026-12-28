@@ -61,6 +61,7 @@ function BotonIcono({
   texto,
   onPress,
   deshabilitado,
+  destacado,
 }: {
   testID: string;
   icono: NombreIcono;
@@ -69,6 +70,7 @@ function BotonIcono({
   texto?: string;
   onPress: () => void;
   deshabilitado?: boolean;
+  destacado?: boolean;
 }) {
   return (
     <Pressable
@@ -81,6 +83,7 @@ function BotonIcono({
       style={({ pressed }) => [
         estilos.botonIcono,
         texto ? estilos.botonConTexto : null,
+        destacado ? estilos.botonEditar : null,
         deshabilitado ? estilos.inactivo : null,
         pressed ? estilos.presionado : null,
       ]}
@@ -174,7 +177,7 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
         {mostrarTipoNuevo ? (
           <View>
             <Text testID="titulo-nueva-estacion" style={estilos.tituloNueva} accessibilityRole="header">
-              Nueva estación
+              Tocar el plano crea:
             </Text>
             <Text style={estilos.pistaNueva}>Elige el tipo y toca un espacio libre del plano.</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={estilos.filaPlanos} accessibilityLabel="Tipo de estación nueva">
@@ -258,6 +261,7 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
           icono="editar"
           etiqueta="Editar plano"
           texto={compacta ? undefined : 'Editar plano'}
+          destacado
           deshabilitado={bloqueada || vista !== 'plano'}
           onPress={() => onModo('editar')}
         />
@@ -384,6 +388,7 @@ const estilos = StyleSheet.create({
     backgroundColor: TOKENS.panelRaised,
   },
   botonConTexto: { width: undefined, paddingHorizontal: TOKENS.esp.md },
+  botonEditar: { borderColor: TOKENS.amarillo, backgroundColor: TOKENS.amarilloInk },
   textoFlexible: { flexShrink: 1 },
   filaPlanos: { gap: TOKENS.esp.sm, alignItems: 'center' },
   chipTipo: {

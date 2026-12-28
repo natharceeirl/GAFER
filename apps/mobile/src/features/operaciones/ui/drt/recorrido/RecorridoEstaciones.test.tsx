@@ -430,7 +430,7 @@ describe('Recorrido de estaciones', () => {
       entrarEditar();
       expect(testRuntime.queryByTestId('recorrido-zona-panel')).toBeNull();
       expect((testRuntime.getByTestId('recorrido-zona-mapa').props.style as { flex: number }).flex).toBe(1);
-      expect(texto('titulo-nueva-estacion')).toBe('Nueva estación');
+      expect(texto('titulo-nueva-estacion')).toBe('Tocar el plano crea:');
       expect(texto('mapa-ayuda-editar')).toContain('Toque un marcador para editar su estación');
     });
 
@@ -526,11 +526,41 @@ describe('Recorrido de estaciones', () => {
       medirVisor();
       tocarMapa(80, 150);
       expect(p.onSeleccionarEstacion).toHaveBeenCalledWith(clave(1));
-      presionar('boton-mas-estacion');
+      expect(texto('panel-editar-estacion')).toContain('Tipo de esta estación');
       presionar('chip-estacion-dispositivo-1-TRAMPA_GOMA');
       expect(acciones.cambiarTipoDispositivo).toHaveBeenCalledTimes(1);
       expect(acciones.cambiarTipoDispositivo).toHaveBeenCalledWith(clave(1), 'TRAMPA_GOMA');
       expect(testRuntime.getByTestId('tipo-nuevo-CEBO_RATICIDA').props.accessibilityState).toMatchObject({ selected: true });
+    });
+
+    it('la ficha en Editar ofrece retirar la estación y pide confirmación', () => {
+      rnTools.setWindowDimensions(411, 914);
+      const { p } = props({}, [revisada(1), revisada(2)]);
+      testRuntime.render(RecorridoEstaciones, p);
+      expect(testRuntime.queryByTestId('panel-editar-estacion')).toBeNull();
+      entrarEditar();
+      medirVisor();
+      tocarMapa(80, 150);
+
+      const boton = testRuntime.getByTestId('boton-retirar-estacion-1');
+      expect(descendientes(testRuntime.getByTestId('panel-editar-estacion'))).toContain(boton);
+      expect(texto('boton-retirar-estacion-1')).toBe('Retirar estación');
+      presionar('boton-retirar-estacion-1');
+      expect(p.onRetirarEstacion).not.toHaveBeenCalled();
+      const [titulo, , botones] = rnTools.alertMock.mock.calls[0];
+      expect(titulo).toBe('Retirar estación 1');
+      botones!.find((b) => b.text === 'Retirar')!.onPress!();
+      expect(p.onRetirarEstacion).toHaveBeenCalledWith(clave(1), true);
+    });
+
+    it('en tablet deshabilita el retiro de una estación sin plano aunque el plano activo tenga ese número', () => {
+      rnTools.setWindowDimensions(1024, 1366);
+      const est = { ...revisada(1), planoId: undefined };
+      testRuntime.render(RecorridoEstaciones, props({}, [est]).p);
+      entrarEditar();
+      const boton = testRuntime.getByTestId('boton-retirar-estacion-1');
+      expect(boton.props.disabled).toBe(true);
+      expect(boton.props.onPress).toBeUndefined();
     });
   });
 
@@ -564,12 +594,15 @@ describe('Recorrido de estaciones', () => {
     });
   });
 
-  describe('sin pendientes: "Continuar a Resultados"', () => {
+  describe('sin pendientes: "Continuar a Insumos"', () => {
     it('el botón fijo avanza al paso siguiente del formulario', () => {
       const onContinuar = vi.fn();
       const { p } = props({ onContinuar }, [revisada(1), revisada(2)]);
       testRuntime.render(RecorridoEstaciones, { ...p, estacionSeleccionada: null });
-      expect(texto('boton-siguiente-pendiente')).toContain('Continuar a Resultados');
+      expect(texto('boton-siguiente-pendiente')).toContain('Continuar a Insumos');
+      expect(testRuntime.getByTestId('boton-siguiente-pendiente').props.accessibilityLabel).toBe(
+        'Todas las estaciones están revisadas. Continuar al paso Insumos',
+      );
       presionar('boton-siguiente-pendiente');
       expect(onContinuar).toHaveBeenCalledTimes(1);
     });
@@ -1331,6 +1364,19 @@ describe('Recorrido de estaciones', () => {
       expect(acciones.cambiarRepuesto).toHaveBeenLastCalledWith(clave(1), 5);
     });
 
+    it('un cebadero en malas condiciones y sin actividad permite reponer el cebo', () => {
+      const est = revisada(1, { estado: 'SIN_ACTIVIDAD', estadoFisico: 'MALAS_CONDICIONES' });
+      const { p, acciones } = props({}, [est]);
+      testRuntime.render(RecorridoEstaciones, p);
+      expect(texto('estacion-card-1')).toContain('Cambio de cebo por mal estado (g)');
+      expect(texto('repuesto-valor-1')).toBe('0 g');
+      expect(texto('boton-reponer-base-1')).toBe('Reponer 20 g');
+      presionar('repuesto-mas-1');
+      expect(acciones.cambiarRepuesto).toHaveBeenLastCalledWith(clave(1), 5);
+      presionar('boton-reponer-base-1');
+      expect(acciones.cambiarRepuesto).toHaveBeenLastCalledWith(clave(1), 20);
+    });
+
     it('al elegir un % prellena lo repuesto con lo consumido, salvo que ya se haya ajustado a mano', () => {
       const sin = revisada(1, { estado: 'CON_CONSUMO', huboConsumo: true, porcentajeConsumo: 25, consumoGramos: 5, cantidadReposicion: 0, repuestoGramos: 0 });
       const a = props({}, [sin]);
@@ -1529,7 +1575,7 @@ describe('Recorrido de estaciones', () => {
       testRuntime.unmount();
       const continuar = props({ onContinuar: vi.fn() }, [revisada(1), revisada(2)]);
       testRuntime.render(RecorridoEstaciones, continuar.p);
-      expect(texto('boton-siguiente-pendiente')).toBe('Continuar a Resultados');
+      expect(texto('boton-siguiente-pendiente')).toBe('Continuar a Insumos');
     });
 
     it('el contador cuenta como revisadas las registradas y las marcadas sin acceso o extraviadas', () => {
@@ -1766,6 +1812,15 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.getByTestId('boton-editar').props.disabled).toBe(true);
       presionar('boton-vista');
       expect(testRuntime.queryByTestId('mapa-visor')).not.toBeNull();
+    });
+
+    it('la Lista señala la atención prioritaria por el aura crítica del servidor', () => {
+      testRuntime.render(RecorridoEstaciones, props({}, [pendiente(1), revisada(2)]).p);
+      presionar('boton-vista');
+      const baldosa = testRuntime.getByTestId('tile-estacion-1');
+      expect(descendientes(baldosa)).toContain(testRuntime.getByTestId('aura-critica-1'));
+      expect(baldosa.props.accessibilityLabel).toBe('Estación 1, sin revisar, atención prioritaria');
+      expect(testRuntime.queryByTestId('aura-critica-2')).toBeNull();
     });
   });
 

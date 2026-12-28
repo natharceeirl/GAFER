@@ -9,6 +9,7 @@ import {
   ceboVisitaDesdeInsumos,
   drtLocalDesdeActa,
   estacionUsaCeboVisita,
+  inferirTipoTrampaDesdeEstaciones,
   normalizarDrtLocal,
   propagarCeboVisita,
   renombrarClaveCeboPropio,
@@ -29,6 +30,36 @@ const cebo = (extra: Partial<CeboVisita> = {}): CeboVisita => ({
 const estacion = (numero: number, extra: Partial<ItemEstacionPlanilla> = {}): ItemEstacionPlanilla => ({
   ...crearEstacionDrt(numero),
   ...extra,
+});
+
+describe('inferirTipoTrampaDesdeEstaciones', () => {
+  it('deja el tipo sin definir cuando no hay estaciones activas', () => {
+    expect(inferirTipoTrampaDesdeEstaciones([])).toBeUndefined();
+    expect(inferirTipoTrampaDesdeEstaciones([{ retirada: true, tipoDispositivo: 'TRAMPA_GOMA' }])).toBeUndefined();
+  });
+
+  it('devuelve NINGUNA si solo hay cebaderos e ignora las trampas retiradas', () => {
+    expect(inferirTipoTrampaDesdeEstaciones([
+      { tipoEstacion: 'CEBO_RATICIDA' },
+      { retirada: true, tipoDispositivo: 'TRAMPA_GOLPE' },
+    ])).toBe('NINGUNA');
+  });
+
+  it.each([
+    { tipoDispositivo: 'TRAMPA_GOMA', esperado: 'PEGATINA' },
+    { tipoDispositivo: 'TRAMPA_GOLPE', esperado: 'MECANICA' },
+    { tipoDispositivo: 'TRAMPA_CAPTURA', esperado: 'JAULA' },
+  ] as const)('infiere $tipoDispositivo como $esperado aunque también haya cebaderos', ({ tipoDispositivo, esperado }) => {
+    expect(inferirTipoTrampaDesdeEstaciones([{ tipoDispositivo }, { tipoDispositivo: 'CEBO_RATICIDA' }, { tipoDispositivo }]))
+      .toBe(esperado);
+  });
+
+  it('devuelve OTRA si hay distintos tipos de trampa activos', () => {
+    expect(inferirTipoTrampaDesdeEstaciones([
+      { tipoDispositivo: 'TRAMPA_GOMA' },
+      { tipoDispositivo: 'TRAMPA_CAPTURA' },
+    ])).toBe('OTRA');
+  });
 });
 
 describe('resultados DRT calculados desde las estaciones', () => {

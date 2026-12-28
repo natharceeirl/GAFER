@@ -197,6 +197,21 @@ describe('propagarCeboAlInsumo', () => {
     expect(nuevo.insumos[1]).toMatchObject({ aplicado: false, lote: '', vencimiento: '2027-07-01', cantidad: '20', zonas: 'Patio' });
   });
 
+  it('completa las zonas del cebo aplicado incluso si los demás campos ya están sincronizados', () => {
+    const visita = acta();
+    const sincronizado = propagarCeboAlInsumo({ ...formularioDrt(), areas: '' }, visita);
+    expect(sincronizado.insumos[1].zonas).toBe('');
+
+    const resultado = propagarCeboAlInsumo({ ...sincronizado, areas: '  Almacén y perímetro  ' }, visita);
+    expect(resultado.insumos[1].zonas).toBe('Almacén y perímetro');
+    expect(resultado.insumos[0]).toBe(sincronizado.insumos[0]);
+
+    const editado = editarInsumoAplicado(resultado, 'cebo', { zonas: 'Patio' });
+    const nuevaEntrada = { ...editado, areas: 'Oficina' };
+    expect(propagarCeboAlInsumo(nuevaEntrada, visita)).toBe(nuevaEntrada);
+    expect(nuevaEntrada.insumos[1].zonas).toBe('Patio');
+  });
+
   it('respeta los valores manuales de borradores anteriores y no agrega insumos al catálogo', () => {
     const original = formularioDrt();
     const declarado = { ...original.insumos[1], aplicado: true, lote: 'MANUAL', cantidad: '3', unidad: 'bloque' };

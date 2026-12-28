@@ -87,7 +87,7 @@ export interface RecorridoEstacionesProps {
   onSeleccionarEstacion: (clave: string) => void;
   /** Celular, Inspeccionar: tocar un vacío del plano deja el recorrido sin estación elegida (el plano toma todo el alto). */
   onDeseleccionarEstacion?: () => void;
-  /** Sin pendientes, "Continuar a Resultados" avanza al paso siguiente del formulario. */
+  /** Sin pendientes, "Continuar a Insumos" avanza al paso siguiente del formulario. */
   onContinuar?: () => void;
   /** Agrega la siguiente estación sin ubicarla (vista Lista). */
   onAgregarEstacion: () => void;
@@ -191,6 +191,13 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
   const planoId = plano?.id;
   const datosPlano = planoId ? mapa?.datos[planoId] : undefined;
   const servidor = datosPlano?.estaciones ?? SIN_ESTACIONES;
+  const aurasCriticas = useMemo(() => {
+    const auras: Record<string, 'ROJO' | 'NARANJA'> = {};
+    for (const s of servidor) {
+      if (s.colorAura === 'ROJO' || s.colorAura === 'NARANJA') auras[String(s.numero)] = s.colorAura;
+    }
+    return auras;
+  }, [servidor]);
 
   // Lo que cambia en cada render y los manejadores estables necesitan leer.
   const vivo = useRef({ estaciones, bloqueada, planoId, servidor, mapa, estActiva, tipoNuevo, modo, unaSola, accionesEstacion, primeraVisita, tablet, onDeseleccionarEstacion });
@@ -458,6 +465,12 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     },
     [apilarDeshacer, estadoPrevio, mostrarAviso, onRetirarEstacion],
   );
+  // La ficha fija de tablet puede mostrar una estación de otro plano o una que aún no tiene plano asignado.
+  const numeroParaRetirar = estActiva && planoId && estActiva.planoId === planoId && !estActiva.retirada ? estActiva.numero : undefined;
+  const retirarSeleccionada = useMemo(
+    () => numeroParaRetirar === undefined ? undefined : () => pedirRetirar(numeroParaRetirar),
+    [numeroParaRetirar, pedirRetirar],
+  );
 
   /**
    * Revierte la acción más reciente de la pila (cada toque, una) restaurando el estado previo de SU estación (plano +
@@ -715,6 +728,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
     ) : (
       <ListaRecorridoMemo
         estaciones={enPlanoActivo}
+        aurasCriticas={aurasCriticas}
         sinPlano={sinPlanoAsignado}
         seleccionada={estacionSeleccionada}
         bloqueada={bloqueada}
@@ -768,6 +782,8 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       actualPendiente={actualPendiente}
       franja={franja}
       ampliada={ampliada}
+      modoEditar={modo === 'editar'}
+      onRetirar={retirarSeleccionada}
       onAlternarAmpliada={puedeAmpliar ? alternarAmpliada : undefined}
       onCerrar={tablet ? undefined : modo === 'editar' ? cerrarFichaEnEdicion : onDeseleccionarEstacion}
       textoVacio={

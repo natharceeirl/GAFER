@@ -72,11 +72,17 @@ export function propagarCeboAlInsumo(
   const cambios = CAMPOS_INSUMO_CEBO.filter((campo) =>
     !vinculacion.manuales.includes(campo) && insumo[campo] !== automaticos[campo],
   );
-  if (cambios.length === 0 && vinculacion === anterior) return formulario;
-  const actualizado = { ...insumo, ...Object.fromEntries(cambios.map((campo) => [campo, automaticos[campo]])) };
+  const zonas = automaticos.aplicado && vacio(insumo.zonas) ? formulario.areas?.trim() : undefined;
+  const hayCambiosInsumo = cambios.length > 0 || Boolean(zonas);
+  if (!hayCambiosInsumo && vinculacion === anterior) return formulario;
+  const actualizado = {
+    ...insumo,
+    ...Object.fromEntries(cambios.map((campo) => [campo, automaticos[campo]])),
+    ...(zonas ? { zonas } : {}),
+  };
   return {
     ...formulario,
-    insumos: cambios.length > 0 ? formulario.insumos.map((i) => i === insumo ? actualizado : i) : formulario.insumos,
+    insumos: hayCambiosInsumo ? formulario.insumos.map((i) => i === insumo ? actualizado : i) : formulario.insumos,
     drtLocal: { ...formulario.drtLocal, insumoCebo: vinculacion },
   };
 }

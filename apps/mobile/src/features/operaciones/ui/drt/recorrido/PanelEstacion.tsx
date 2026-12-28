@@ -67,6 +67,8 @@ export interface PanelEstacionProps {
   onAlternarAmpliada?: () => void;
   /** Celular: suelta la estación y el panel vuelve a la franja. Sin él (tablet, panel fijo) no hay botón de cerrar. */
   onCerrar?: () => void;
+  modoEditar?: boolean;
+  onRetirar?: () => void;
   onSeleccionar: (clave: string) => void;
   onRegistrarEstado: (clave: string, estado: EstadoEstacionPlanilla) => void;
   onSiguientePendiente: () => void;
@@ -249,6 +251,8 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   ampliada = false,
   onAlternarAmpliada,
   onCerrar,
+  modoEditar,
+  onRetirar,
   onSeleccionar,
   onRegistrarEstado,
   onSiguientePendiente,
@@ -281,13 +285,13 @@ export const PanelEstacion = React.memo(function PanelEstacion({
               ? `Ir a la siguiente estación pendiente. Faltan ${pendientes} por revisar`
               : pendientesOtros > 0
                 ? `Este plano está al día. Ir al siguiente plano con estaciones pendientes. Faltan ${pendientesOtros}`
-                : 'Todas las estaciones están revisadas. Continuar al paso Resultados'
+                : 'Todas las estaciones están revisadas. Continuar al paso Insumos'
           }
           style={({ pressed }) => [estilos.botonSiguiente, pressed ? estilos.presionado : null]}
         >
           <View style={estiloFilaIcono}>
             <Text style={[estilos.botonSiguienteTexto, continuar ? estilos.botonSiguienteTextoContinuar : null]}>
-              {pendientes > 0 ? `Faltan ${pendientes} · Siguiente` : pendientesOtros > 0 ? `Plano al día · Faltan ${pendientesOtros} en otro` : 'Continuar a Resultados'}
+              {pendientes > 0 ? `Faltan ${pendientes} · Siguiente` : pendientesOtros > 0 ? `Plano al día · Faltan ${pendientesOtros} en otro` : 'Continuar a Insumos'}
             </Text>
             <Icono nombre="siguiente" color={continuar ? TOKENS.marcaInk : TOKENS.ink} />
           </View>
@@ -319,6 +323,9 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   const tipoDispositivo = tipoDispositivoEnPlanilla(est);
   const trampa = esTrampa(est);
   const consumo = est.estado === 'CON_CONSUMO' && !trampa;
+  const reposicionPorMalEstado = !esPrimera && !trampa && est.estadoFisico === 'MALAS_CONDICIONES' && !consumo;
+  const mostrarStepperRepuesto = consumo || reposicionPorMalEstado;
+  const mostrarEdicion = modoEditar && !bloqueada;
   const revisada = estacionRevisada(est);
   const tituloTipo = LEYENDA_TIPO_DISPOSITIVO[tipoDispositivo ?? 'TRAMPA_SIN_ESPECIFICAR'].texto;
   const observacionObligatoria =
@@ -351,6 +358,61 @@ export const PanelEstacion = React.memo(function PanelEstacion({
     acciones.cambiarRepuesto(clave, repuestoManual ? repuesto : redondear((base * p) / 100));
   };
   const moverRepuesto = (delta: number) => acciones.cambiarRepuesto(clave, Math.max(0, redondear(repuesto + delta)));
+
+  const stepperRepuesto = mostrarStepperRepuesto ? (
+    <View style={estilos.filaStepper}>
+      {consumo ? <Text style={estilos.etiquetaStepper}>Repuso</Text> : null}
+      <Pressable
+        testID={`repuesto-menos-${n}`}
+        disabled={bloqueada || repuesto <= 0}
+        onPress={() => moverRepuesto(-pasoRepuesto)}
+        accessibilityRole="button"
+        accessibilityLabel="Disminuir lo repuesto"
+        accessibilityState={{ disabled: bloqueada || repuesto <= 0 }}
+        style={({ pressed }) => [estilos.stepperBoton, pressed ? estilos.presionado : null, bloqueada || repuesto <= 0 ? estilos.inactivo : null]}
+      >
+        <Icono nombre="menos" tamano="lg" />
+      </Pressable>
+      <Text testID={`repuesto-valor-${n}`} style={estilos.stepperValor} accessibilityLabel={`Repuso ${repuesto} gramos`}>
+        {repuesto} g
+      </Text>
+      <Pressable
+        testID={`repuesto-mas-${n}`}
+        disabled={bloqueada}
+        onPress={() => moverRepuesto(pasoRepuesto)}
+        accessibilityRole="button"
+        accessibilityLabel="Aumentar lo repuesto"
+        accessibilityState={{ disabled: bloqueada }}
+        style={({ pressed }) => [estilos.stepperBoton, pressed ? estilos.presionado : null, bloqueada ? estilos.inactivo : null]}
+      >
+        <Icono nombre="mas" tamano="lg" />
+      </Pressable>
+    </View>
+  ) : null;
+
+  const selectorTipo = mostrarEdicion || masAbierto ? (
+    <View>
+      <Etiqueta texto="Tipo de esta estación" />
+      <View style={estilos.fila} accessibilityRole="radiogroup" accessibilityLabel="Tipo de esta estación">
+        {OPCIONES_TIPO.map((o) => (
+          <Opcion
+            key={o.valor}
+            testID={`chip-estacion-dispositivo-${n}-${o.valor}`}
+            etiqueta={o.etiqueta}
+            seleccionada={tipoDispositivo === o.valor}
+            deshabilitada={bloqueada}
+            crece={false}
+            onPress={() => acciones.cambiarTipoDispositivo(clave, o.valor)}
+          />
+        ))}
+      </View>
+      {tipoDispositivo === undefined ? (
+        <Text testID={`pista-dispositivo-sin-especificar-${n}`} style={estilos.pista}>
+          Registrada como trampa sin especificar: elija el tipo de trampa.
+        </Text>
+      ) : null}
+    </View>
+  ) : null;
 
   const campoObservacion = (
     <View>
@@ -488,6 +550,30 @@ export const PanelEstacion = React.memo(function PanelEstacion({
           </Text>
         ) : null}
 
+        {mostrarEdicion ? (
+          <View testID="panel-editar-estacion" style={estilos.bloque}>
+            {selectorTipo}
+            <Pressable
+              testID={`boton-retirar-estacion-${n}`}
+              onPress={onRetirar}
+              disabled={!onRetirar}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !onRetirar }}
+              style={({ pressed }) => [
+                estilos.botonSecundario,
+                estilos.botonRetirar,
+                !onRetirar ? estilos.inactivo : null,
+                pressed ? estilos.presionado : null,
+              ]}
+            >
+              <View style={estiloFilaIcono}>
+                <Icono nombre="eliminar" color={TOKENS.rojo} />
+                <Text style={[estilos.botonSecundarioTexto, estilos.textoRetirar]}>Retirar estación</Text>
+              </View>
+            </Pressable>
+          </View>
+        ) : null}
+
         {!esPrimera ? (
           <View style={estilos.bloque}>
             <View style={estilos.fila} accessibilityRole="radiogroup" accessibilityLabel="Estado de la estación">
@@ -531,34 +617,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
               ))}
             </View>
             {errores.porcentajeConsumo ? <Text style={estilos.error}>{errores.porcentajeConsumo}</Text> : null}
-            <View style={estilos.filaStepper}>
-              <Text style={estilos.etiquetaStepper}>Repuso</Text>
-              <Pressable
-                testID={`repuesto-menos-${n}`}
-                disabled={bloqueada || repuesto <= 0}
-                onPress={() => moverRepuesto(-pasoRepuesto)}
-                accessibilityRole="button"
-                accessibilityLabel="Disminuir lo repuesto"
-                accessibilityState={{ disabled: bloqueada || repuesto <= 0 }}
-                style={({ pressed }) => [estilos.stepperBoton, pressed ? estilos.presionado : null, bloqueada || repuesto <= 0 ? estilos.inactivo : null]}
-              >
-                <Icono nombre="menos" tamano="lg" />
-              </Pressable>
-              <Text testID={`repuesto-valor-${n}`} style={estilos.stepperValor} accessibilityLabel={`Repuso ${repuesto} gramos`}>
-                {repuesto} g
-              </Text>
-              <Pressable
-                testID={`repuesto-mas-${n}`}
-                disabled={bloqueada}
-                onPress={() => moverRepuesto(pasoRepuesto)}
-                accessibilityRole="button"
-                accessibilityLabel="Aumentar lo repuesto"
-                accessibilityState={{ disabled: bloqueada }}
-                style={({ pressed }) => [estilos.stepperBoton, pressed ? estilos.presionado : null, bloqueada ? estilos.inactivo : null]}
-              >
-                <Icono nombre="mas" tamano="lg" />
-              </Pressable>
-            </View>
+            {stepperRepuesto}
           </View>
         ) : null}
 
@@ -599,6 +658,24 @@ export const PanelEstacion = React.memo(function PanelEstacion({
               </View>
             </View>
           ) : null}
+          {reposicionPorMalEstado ? (
+            <View style={estilos.ceboVisita}>
+              <Etiqueta texto="Cambio de cebo por mal estado (g)" />
+              <View style={estilos.filaReposicion}>
+                {stepperRepuesto}
+                {base > 0 && !bloqueada ? (
+                  <Pressable
+                    testID={`boton-reponer-base-${n}`}
+                    onPress={() => acciones.cambiarRepuesto(clave, base)}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [estilos.botonSecundario, pressed ? estilos.presionado : null]}
+                  >
+                    <Text style={estilos.botonSecundarioTexto}>{`Reponer ${base} g`}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
         </View>
 
         {observacionObligatoria ? campoObservacion : null}
@@ -619,39 +696,19 @@ export const PanelEstacion = React.memo(function PanelEstacion({
             <Icono nombre={masAbierto ? 'desplegar' : 'siguiente'} />
             <Text style={estilos.botonMasTexto}>{accionDetalles}</Text>
           </View>
-          <Text style={estilos.botonMasPista}>observaciones, dispositivo, cebo</Text>
+          <Text style={estilos.botonMasPista}>{mostrarEdicion ? 'observaciones, cebo' : 'observaciones, dispositivo, cebo'}</Text>
         </Pressable>
 
         {masAbierto ? (
           <View testID={`mas-estacion-${n}`} style={estilos.mas}>
             {observacionObligatoria ? null : campoObservacion}
 
-            <View>
-              <Etiqueta texto="Tipo de esta estación" />
-              <View style={estilos.fila} accessibilityRole="radiogroup" accessibilityLabel="Tipo de esta estación">
-                {OPCIONES_TIPO.map((o) => (
-                  <Opcion
-                    key={o.valor}
-                    testID={`chip-estacion-dispositivo-${n}-${o.valor}`}
-                    etiqueta={o.etiqueta}
-                    seleccionada={tipoDispositivo === o.valor}
-                    deshabilitada={bloqueada}
-                    crece={false}
-                    onPress={() => acciones.cambiarTipoDispositivo(clave, o.valor)}
-                  />
-                ))}
-              </View>
-              {tipoDispositivo === undefined ? (
-                <Text testID={`pista-dispositivo-sin-especificar-${n}`} style={estilos.pista}>
-                  Registrada como trampa sin especificar: elija el tipo de trampa.
-                </Text>
-              ) : null}
-            </View>
+            {mostrarEdicion ? null : selectorTipo}
 
             {!trampa && ceboVisita && !ceboVisita.propio ? (
               <View style={estilos.ceboVisita}>
                 {errores.tipoCebo || errores.cantidadGramos || errores.lote || errores.vencimiento ? (
-                  <Text style={estilos.error}>Complete el cebo de la visita (paso Cebo de la visita).</Text>
+                  <Text style={estilos.error}>Complete el cebo en el Paso 1 (Datos y cebo).</Text>
                 ) : null}
                 <Pressable
                   testID={`boton-cambiar-cebo-${n}`}
@@ -806,6 +863,7 @@ const estilos = StyleSheet.create({
   presionado: { opacity: 0.75 },
   inactivo: { opacity: 0.45 },
   filaStepper: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.md },
+  filaReposicion: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: TOKENS.esp.sm },
   etiquetaStepper: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink, minWidth: 64 },
   stepperBoton: {
     width: ALTO_PRINCIPAL,
@@ -875,6 +933,8 @@ const estilos = StyleSheet.create({
     backgroundColor: TOKENS.infoInk,
   },
   botonSecundarioTexto: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.info, textAlign: 'center' },
+  botonRetirar: { alignSelf: 'flex-start', borderColor: TOKENS.rojo, backgroundColor: TOKENS.rojoInk },
+  textoRetirar: { color: TOKENS.rojo },
   aplicarCebo: { marginTop: TOKENS.esp.sm },
   confirmacion: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.verde, marginTop: TOKENS.esp.xs },
   confirmacionOculta: { height: 0 },

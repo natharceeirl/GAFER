@@ -73,6 +73,7 @@ import {
   drtLocalDesdeActa,
   DRT_LOCAL_VACIO,
   estacionCoincideConCebo,
+  inferirTipoTrampaDesdeEstaciones,
   resumenCebo,
   type CampoResultado,
 } from '../model/drt-visita';
@@ -662,6 +663,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     // Celular: el recorrido arranca sin estación elegida (plano a todo el alto); tablet: elige la primera pendiente.
     autoSeleccionar: disposicionRecorrido(anchoVentana, altoVentana) === 'tablet',
   });
+  const { handleCambiarActividad } = estacionesUi;
 
   const resultadosCalculados = useMemo(
     () => calcularResultadosDrt(actaSincronizada.planillaEstaciones),
@@ -704,6 +706,8 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const esDrtRef = useRef(esDrt);
   esDrtRef.current = esDrt;
   const servicioIdCargadoRef = useRef<string>(formulario.servicioId);
+  const actividadAutoRef = useRef<string | null>(null);
+  const tipoTrampaAutoRef = useRef<boolean>(false);
   const montadoRef = useRef(true);
   const finalizandoRef = useRef(false);
   const finalizadoRef = useRef(false);
@@ -760,6 +764,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     }
     if (borrador.servicioId !== servicioIdCargadoRef.current) {
       servicioIdCargadoRef.current = borrador.servicioId;
+      tipoTrampaAutoRef.current = false;
       const nuevoForm = construirFormularioInicial(borrador, usuario);
       setFormulario(nuevoForm);
       setActa(construirActaInicial(borrador, nuevoForm, usuario));
@@ -1059,13 +1064,32 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     }
   };
 
-  const actualizarCampoActa = (
+  const actualizarCampoActa = useCallback((
     updater: (prev: ActaServicioDrtBorrador) => ActaServicioDrtBorrador,
   ) => {
     if (estaBloqueadaRef.current) return;
     setActa(updater);
     setErrorValidacion(null);
-  };
+  }, []);
+
+  const { actividad, tipoTrampa, planillaEstaciones: estacionesParaInferir } = actaSincronizada;
+  const { servicioId, prellenadoDesdeFecha } = formulario;
+  useEffect(() => {
+    if (!esDrt || estaBloqueada || servicioId !== servicioIdCargadoRef.current) return;
+    if (actividad || !prellenadoDesdeFecha || actividadAutoRef.current === servicioId) return;
+    actividadAutoRef.current = servicioId;
+    handleCambiarActividad('MONITOREO');
+  }, [esDrt, estaBloqueada, servicioId, actividad, prellenadoDesdeFecha, handleCambiarActividad]);
+
+  useEffect(() => {
+    if (!esDrt || estaBloqueada || servicioId !== servicioIdCargadoRef.current) return;
+    if (tipoTrampa || tipoTrampaAutoRef.current) return;
+    const inferido = inferirTipoTrampaDesdeEstaciones(estacionesParaInferir);
+    // El contrato del acta solo permite los tipos individuales y NINGUNA.
+    if (!inferido || inferido === 'OTRA') return;
+    tipoTrampaAutoRef.current = true;
+    actualizarCampoActa((p) => (p.tipoTrampa ? p : { ...p, tipoTrampa: inferido }));
+  }, [esDrt, estaBloqueada, servicioId, tipoTrampa, estacionesParaInferir, actualizarCampoActa]);
 
   const toggleEspecieRoedor = (esp: EspecieRoedorDrt) => {
     actualizarCampoActa((prev) => alternarEspecieRoedor(prev, esp));
@@ -1824,7 +1848,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       errorDe={errorDrtDe}
       onEditar={drtUi.editarResultado}
       onVolverAlCalculo={drtUi.volverAlCalculo}
-      onCambiarTipoTrampa={(tt) => actualizarCampoActa((p) => ({ ...p, tipoTrampa: tt }))}
+      onCambiarTipoTrampa={(tt) => {
+        if (estaBloqueadaRef.current) return;
+        tipoTrampaAutoRef.current = true;
+        actualizarCampoActa((p) => ({ ...p, tipoTrampa: tt }));
+      }}
       onToggleEspecie={toggleEspecieRoedor}
       onCambiarCaptura={(esp, n) => actualizarCampoActa((p) => cambiarCapturaEspecie(p, esp, n))}
     />
@@ -1914,7 +1942,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                   actividad={actaSincronizada.actividad}
                   bloqueada={estaBloqueada}
                   error={errorDrtDe('actividad')}
-                  onCambiarActividad={estacionesUi.handleCambiarActividad}
+                  onCambiarActividad={handleCambiarActividad}
                 />
               </View>
             ) : null}
@@ -1938,6 +1966,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               </Text>
               {renderAtajoFoto()}
             </View>
+            {esDrt ? (
+              <Text testID="aviso-insumo-drt-calculado" style={styles.indicacionBloque}>
+                El consumo del cebo se calcula desde las estaciones. Solo edita o marca otro insumo si aplicaste un producto adicional.
+              </Text>
+            ) : null}
 
             {formulario.insumos.map((ins, index) => {
               const lotesSugeridos = lotesSugeridosInsumo(formulario, ins.insumoId);

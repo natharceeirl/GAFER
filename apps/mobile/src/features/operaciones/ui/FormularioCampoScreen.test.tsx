@@ -1465,11 +1465,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
           .onPress as () => void
       )();
 
-      irAPasoCampoDrt(testRuntime, 'conformidad');
-      (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
-      await flushMicrotasks();
-      expect(textoProgreso()).toBe('Paso 4 de 6 · Resultados y diagnóstico');
-      (testRuntime.getByTestId('chip-trampa-NINGUNA').props.onPress as () => void)();
+      // DRT-7 preselecciona tipoTrampa='NINGUNA' desde la estación de cebo: vamos a Paso 4 para verificarlo.
+      irAPasoCampoDrt(testRuntime, 'diagnostico');
+      expect(testRuntime.getByTestId('chip-trampa-NINGUNA').props.accessibilityState).toMatchObject({ selected: true });
 
       // Los totales se calcularon desde la estación: 1 cebo instalado, ninguna trampa
       expect(testRuntime.getTextContent(testRuntime.getByTestId('resumen-resultados-drt'))).toContain('1');
@@ -1479,6 +1477,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       // Ahora Finalizar servicio debe abrir confirmación y encolar en orden
       irAPasoCampoDrt(testRuntime, 'conformidad');
       (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
+      await flushMicrotasks();
       expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
       const botones = rnTools.alertMock.mock.calls[0][2] as AlertButtonLike[];
       await botones.find((b) => b.text === 'Finalizar servicio')!.onPress!();
@@ -1513,9 +1512,11 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       const escribir = (id: string, t: string) =>
         (testRuntime.getByTestId(id).props.onChangeText as (t: string) => void)(t);
       const tocar = (id: string) => (testRuntime.getByTestId(id).props.onPress as () => void)();
+      const estadoChip = (id: string) => testRuntime.getByTestId(id).props.accessibilityState;
 
       it('la Actividad del paso 1 deriva primeraVisita: Instalación es primera visita; las demás no', async () => {
         await abrirDrt();
+        expect(estadoChip('chip-actividad-MONITOREO')).toMatchObject({ selected: false });
         tocar('chip-actividad-INSTALACION');
         let enDisco = await guardarYLeer();
         expect(enDisco?.datosDrt?.actividad).toBe('INSTALACION');
@@ -1529,6 +1530,99 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         irAPasoCampoDrt(testRuntime, 'drt_estaciones');
         expect(testRuntime.queryByTestId('chip-primera-visita-true')).toBeNull();
         expect(testRuntime.queryByTestId('chip-primera-visita-false')).toBeNull();
+      });
+
+      it('sugiere Monitoreo cuando hay historial y conserva la actividad elegida por el técnico', async () => {
+        await prepararBorrador({
+          servicioTipo: 'DESRATIZACION',
+          configServicio: {
+            tipoServicio: 'DRT',
+            ultimaVisita: { fecha: '2026-10-03', areas: 'Almacén', metodos: [], equipos: [] },
+          },
+        });
+        testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+        expect(estadoChip('chip-actividad-MONITOREO')).toMatchObject({ selected: true });
+        tocar('chip-actividad-EVALUACION');
+        expect((await guardarYLeer())?.datosDrt?.actividad).toBe('EVALUACION');
+      });
+
+      it('oculta los campos químicos cuando se elige ningún cebo', async () => {
+        await abrirDrt();
+        tocar('chip-cebo-BLOQUE_5G');
+        tocar('boton-agregar-segundo-lote');
+        expect(testRuntime.queryByTestId('input-cebo-visita-lote2')).not.toBeNull();
+
+        tocar('chip-cebo-NINGUNO');
+        expect(testRuntime.getTextContent(testRuntime.getByTestId('nota-cebo-ninguno'))).toBe(
+          'Solo se usarán trampas mecánicas, de goma o captura en esta visita.',
+        );
+        for (const id of [
+          'input-cebo-visita-componente', 'input-cebo-visita-gramos', 'cebo-gramos-chip-5',
+          'input-cebo-visita-lote', 'selector-cebo-visita-vencimiento-abrir',
+          'input-cebo-visita-lote2', 'selector-cebo-visita-vencimiento2-abrir',
+          'boton-agregar-segundo-lote', 'boton-quitar-segundo-lote',
+        ]) {
+          expect(testRuntime.queryByTestId(id)).toBeNull();
+        }
+      });
+
+      it('sugiere los gramos del bloque y permite elegir una cantidad desde los chips', async () => {
+        await abrirDrt();
+        const valorGramos = () => testRuntime.getByTestId('input-cebo-visita-gramos').props.value;
+        tocar('chip-cebo-BLOQUE_10G');
+        expect(valorGramos()).toBe('10');
+        tocar('chip-cebo-BLOQUE_5G');
+        expect(valorGramos()).toBe('5');
+        tocar('chip-cebo-BLOQUE_10G');
+        expect(valorGramos()).toBe('10');
+
+        for (const gramos of [5, 10, 20, 40]) {
+          const id = `cebo-gramos-chip-${gramos}`;
+          tocar(id);
+          expect(valorGramos()).toBe(String(gramos));
+          expect(estadoChip(id)).toMatchObject({ selected: true });
+        }
+
+        tocar('chip-cebo-BLOQUE_5G');
+        expect(valorGramos()).toBe('40');
+      });
+
+      it('sugiere el tipo de trampa de la planilla y conserva el cambio manual', async () => {
+        await prepararBorrador({
+          servicioTipo: 'DESRATIZACION',
+          configServicio: { tipoServicio: 'DRT', requiereCertificado: false },
+        });
+        const fecha = '2026-04-15';
+        const base = crearFormularioCampo({
+          cliente: { razonSocial: 'ALICORP S.A.A.' },
+          sede: { nombre: 'PLANTA_CALLAO' },
+          servicio: { id: SERVICIO_UUID, tipo: 'DESRATIZACION', tipoServicio: 'DRT', requiereCertificado: false },
+          fecha, horaInicio: '08:00', horaFin: '09:30', tecnicoNombre: 'Juan Perez', tecnicoId: TECNICO_UUID,
+        });
+        await useBorradorStore.getState().actualizarUnificado(base, {
+          servicioId: SERVICIO_UUID,
+          clienteRazonSocial: base.clienteRazon,
+          sedeDireccion: 'PLANTA_CALLAO',
+          fecha,
+          horaInicio: base.horaInicio,
+          horaTermino: base.horaFin,
+          roedoresDetectados: [],
+          resultadosRecomendaciones: '',
+          observacionesCliente: '',
+          firmas: {
+            personalResponsableNombre: 'Juan Perez', personalResponsableCargo: 'Técnico',
+            clienteConformidadNombre: '', clienteConformidadCargo: '', fecha,
+            responsableNoDisponible: false,
+          },
+          planillaEstaciones: [{ numero: 1, estado: 'SIN_ACTIVIDAD', tipoDispositivo: 'TRAMPA_GOMA' }],
+          fotos: [],
+        }, { usuarioId: TECNICO_UUID });
+
+        testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+        irAPasoCampoDrt(testRuntime, 'diagnostico');
+        expect(estadoChip('chip-trampa-PEGATINA')).toMatchObject({ selected: true });
+        tocar('chip-trampa-JAULA');
+        expect((await guardarYLeer())?.datosDrt?.tipoTrampa).toBe('JAULA');
       });
 
       it('el cebo de la visita se copia a las estaciones nuevas y a las existentes sin cebo propio', async () => {
@@ -1597,6 +1691,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         });
         testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
         irAPasoCampoDrt(testRuntime, 'insumos');
+        expect(testRuntime.getTextContent(testRuntime.getByTestId('aviso-insumo-drt-calculado'))).toBe(
+          'El consumo del cebo se calcula desde las estaciones. Solo edita o marca otro insumo si aplicaste un producto adicional.',
+        );
         expect(testRuntime.getTextContent(testRuntime.getByTestId(`ayuda-insumo-${insumoId}`))).toContain(
           'Marca «Aplicado» para registrar lote y consumo.',
         );
