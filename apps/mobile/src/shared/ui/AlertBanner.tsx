@@ -77,7 +77,8 @@ const styles = StyleSheet.create({
     borderRadius: TOKENS.radius,
     marginVertical: 8,
     borderWidth: 1.5,
-    width: '100%',
+    // Not width 100%: with side margins the banner would run past the screen edge.
+    alignSelf: 'stretch',
   },
   textoBase: {
     flexShrink: 1,
