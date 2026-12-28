@@ -538,6 +538,16 @@ describe('MapaMurinoPage', () => {
     expect(screen.getByRole('combobox', { name: 'Sede' })).toBeDisabled();
   });
 
+  it('spec §4: abierto desde un reporte de roedores, muestra la visita del reporte y no la última', async () => {
+    simular(dosVisitas);
+    montar('SUPERVISOR', { clienteId: CLIENTE_ID, proyectoId: PROYECTO_ID, visitaId: VISITA_1 });
+
+    expect(await screen.findByText('Visita 1 de 2')).toBeInTheDocument();
+    // Se puede seguir navegando entre visitas.
+    fireEvent.click(screen.getByRole('button', { name: 'Visita siguiente' }));
+    expect(await screen.findByText('Visita 2 de 2')).toBeInTheDocument();
+  });
+
   it('respeta la sede elegida desde el expediente del cliente', async () => {
     simular(dosVisitas);
     montar('ADMINISTRADOR', { clienteId: CLIENTE_ID, proyectoId: PROYECTO_ID });

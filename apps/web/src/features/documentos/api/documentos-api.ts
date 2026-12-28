@@ -92,7 +92,24 @@ export function crearReporteRoedores(datos: CrearReporteRoedores): Promise<Repor
   return apiFetch<ReporteRoedoresCreado>(`${RUTA}/reportes-roedores`, { metodo: 'POST', cuerpo: datos });
 }
 
-/** GAF-51: PDF de una versión anterior del documento. */
+export interface ReporteRegenerado {
+  id: string;
+  estado: EstadoDocumento;
+  codigo: string | null;
+  /** Versión de los datos congelados que queda vigente (1 es la de la creación). */
+  version: number;
+  visitaId: string;
+  fechaVisita: string;
+}
+
+/**
+ * Spec §4: vuelve a congelar en el MISMO reporte el mapa murino actual de su visita (tras corregir las estaciones). No
+ * lo anula ni crea otro; el número se asigna al aprobar. Un reporte observado vuelve a revisión.
+ */
+export function regenerarReporte(id: string): Promise<ReporteRegenerado> {
+  return apiFetch<ReporteRegenerado>(`${RUTA}/${id}/regenerar-reporte`, { metodo: 'POST' });
+}
+
 /**
  * Spec §8.3: vista previa (borrador) del PDF de un reporte en revisión u observado. La dibuja el worker con el mismo
  * generador del PDF final y la marca "BORRADOR". Nunca usa las rutas del PDF final.

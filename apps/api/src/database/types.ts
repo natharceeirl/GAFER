@@ -398,6 +398,16 @@ export interface ReportesRoedoresTable {
   created_at: Generated<Date>;
 }
 
+/** Migración 036: cada regeneración del reporte de roedores (spec §4) agrega una versión; ninguna se modifica. */
+export interface ReportesRoedoresVersionesTable {
+  documento_id: string;
+  version: number;
+  datos: ColumnType<unknown, string, never>;
+  actor_id: ColumnType<string | null, string | null | RawBuilder<string>, never>;
+  actor_usuario: string;
+  created_at: Generated<Date>;
+}
+
 /**
  * Migración 023: Certificado de Saneamiento Ambiental emitido sobre un INFORME (uno por informe), con sus datos
  * congelados al emitirlo. El JSON sigue `CertificadoSaneamientoSchema` (@gafer/contracts). Las filas no se modifican ni
@@ -548,6 +558,7 @@ export interface GaferDatabase {
   inventario_umbrales: InventarioUmbralesTable;
   inventario_consumos_pendientes: InventarioConsumosPendientesTable;
   reportes_roedores: ReportesRoedoresTable;
+  reportes_roedores_versiones: ReportesRoedoresVersionesTable;
   certificados_saneamiento: CertificadosSaneamientoTable;
   correlativos: CorrelativosTable;
   correlativos_globales: CorrelativosGlobalesTable;

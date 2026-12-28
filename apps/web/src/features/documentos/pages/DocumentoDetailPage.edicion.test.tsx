@@ -63,10 +63,10 @@ function simular(datos: EdicionContenidoInforme, guardar: (cuerpo: unknown) => R
   });
 }
 
-function montar(rol: 'SUPERVISOR' | 'ADMINISTRADOR' = 'SUPERVISOR') {
+function montar(rol: 'SUPERVISOR' | 'ADMINISTRADOR' = 'SUPERVISOR', editarContenidoAlAbrir = false) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DocumentoDetailPage id={ID_DOC} rol={rol} onVolver={() => undefined} />
+      <DocumentoDetailPage id={ID_DOC} rol={rol} onVolver={() => undefined} editarContenidoAlAbrir={editarContenidoAlAbrir} />
     </QueryClientProvider>,
   );
 }
@@ -151,6 +151,13 @@ describe('Corrección del contenido del informe', () => {
     expect(JSON.parse(String((llamadasPut()[0][1] as RequestInit).body))).toEqual({
       version: 3, cambios: { areas: 'Cocina' }, claveConfirmacion: ' clave de prueba ',
     });
+  });
+
+  it('spec §4: abierto desde el reporte de roedores de la visita, entra directo a editar el contenido', async () => {
+    simular(edicion());
+    montar('SUPERVISOR', true);
+    expect(await screen.findByRole('form', { name: 'Corregir contenido del informe' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar contenido' })).toBeNull();
   });
 
   it('valida antes de enviar con las reglas del formulario de campo', async () => {

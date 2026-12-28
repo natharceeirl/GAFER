@@ -11,6 +11,8 @@ export interface SeleccionMapa {
   clienteId: string;
   /** Sede (proyecto) del cliente; sin ella se abre la primera. */
   proyectoId?: string;
+  /** Spec §4: visita que se muestra al abrir (p. ej. la de un reporte de roedores a corregir); sin ella, la última. */
+  visitaId?: string;
 }
 
 interface Props {
@@ -70,7 +72,16 @@ export function MapaMurinoPage({ seleccion, onSeleccionar, rol }: Props) {
     if (sedes.isError) return <ErrorLecturaMapa error={sedes.error} recurso="las sedes del cliente" onReintentar={() => sedes.refetch()} />;
     if (!sede) return <p className="mapa-aviso">Este cliente todavía no tiene sedes registradas.</p>;
 
-    return <PlanosProyecto key={sede.id} proyectoId={sede.id} rol={rol} aura={aura} onCambiarAura={setAura} />;
+    return (
+      <PlanosProyecto
+        key={sede.id}
+        proyectoId={sede.id}
+        rol={rol}
+        aura={aura}
+        onCambiarAura={setAura}
+        visitaInicialId={seleccion?.proyectoId === sede.id ? seleccion.visitaId : undefined}
+      />
+    );
   }
 
   return (

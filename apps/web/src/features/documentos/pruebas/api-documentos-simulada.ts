@@ -52,6 +52,8 @@ export function simularApiDocumentos(
     motivosModificacion?: string[];
     /** Spec §8.3: vista previa (borrador): respuesta del pedido, estados sucesivos de la consulta, motivo del error y archivo. */
     vistaPrevia?: { pedido?: Response; estados?: Array<'PENDIENTE' | 'LISTA' | 'ERROR'>; error?: string; archivo?: Response };
+    /** Spec §4: respuesta de regenerar el reporte de roedores; por defecto, regenera y lo deja en revisión. */
+    regenerar?: Response;
   } = {},
 ) {
   const estado = { detalle: inicial.detalle ?? detalleApi(), lista: inicial.lista ?? [resumenApi()] };
@@ -73,6 +75,21 @@ export function simularApiDocumentos(
       estado.detalle = { ...estado.detalle, estado: nuevoEstado, transiciones: [...estado.detalle.transiciones, transicion] };
       estado.lista = estado.lista.map((d) => ({ ...d, estado: nuevoEstado }));
       return json(200, { id: estado.detalle.id, estado: nuevoEstado });
+    }
+    if (metodo === 'POST' && ruta.endsWith('/regenerar-reporte')) {
+      if (inicial.regenerar) return inicial.regenerar.clone();
+      const transicion = {
+        estadoAnterior: estado.detalle.estado,
+        estadoNuevo: 'ENVIADO_A_REVISION' as const,
+        actorId: null,
+        actorUsuario: 'SUP.UNO',
+        actorRol: 'SUPERVISOR',
+        motivo: 'Reporte regenerado con los datos actuales del mapa murino',
+        fecha: '2026-11-25T09:00:00.000Z',
+      };
+      estado.detalle = { ...estado.detalle, estado: 'ENVIADO_A_REVISION', transiciones: [...estado.detalle.transiciones, transicion] };
+      const visita = estado.detalle.correccionReporte;
+      return json(200, { id: estado.detalle.id, estado: 'ENVIADO_A_REVISION', codigo: null, version: 2, visitaId: visita?.visitaId, fechaVisita: visita?.fechaVisita });
     }
     if (metodo === 'GET' && ruta === '/mantenimiento/catalogos-texto') {
       const items = inicial.motivosModificacion ?? ['Error de digitación en campo', 'Solicitud del cliente'];

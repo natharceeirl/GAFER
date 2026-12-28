@@ -28,6 +28,8 @@ interface Props {
   /** GAF-102: capa opcional del aura (halo y mapa de calor). */
   aura?: boolean;
   onCambiarAura?: (aura: boolean) => void;
+  /** Visita que se muestra al abrir, si el plano la tiene (spec §4: la del reporte a corregir); si no, la última. */
+  visitaInicialId?: string;
 }
 
 const fechaCorta = (f: string) =>
@@ -252,7 +254,7 @@ function Lienzo({ plano, mapa, imagen, seleccionadaId, onSeleccionar, aura }: Li
  * Mapa de un plano a lo largo de sus visitas (§5). El servidor reconstruye cómo quedaron las estaciones al
  * cierre de cada visita: la posición la decide el técnico en campo y el aura acompaña a la estación si se reubica.
  */
-export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVista, aura = true, onCambiarAura }: Props) {
+export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVista, aura = true, onCambiarAura, visitaInicialId }: Props) {
   const visitas = useVisitasPlano(plano.id);
   const ubicar = useUbicarEstacionEnImagen();
   const [elegido, setElegido] = useState<number | null>(null);
@@ -266,7 +268,9 @@ export function MapaDelPlano({ plano, proyectoId, gestiona = false, onVisitaVist
 
   const lista = visitas.data ?? [];
   const ultima = lista.length - 1;
-  const indice = elegido === null ? ultima : Math.min(elegido, ultima);
+  // Hasta que se elija otra, la visita pedida al abrir (si el plano la tiene) o la última.
+  const pedida = visitaInicialId ? lista.findIndex((v) => v.id === visitaInicialId) : -1;
+  const indice = elegido === null ? (pedida >= 0 ? pedida : ultima) : Math.min(elegido, ultima);
   const visita = lista[indice] ?? null;
   const mapa = useMapaVisita(plano.id, visita?.id ?? null);
   const visitaId = visita?.id ?? null;

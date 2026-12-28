@@ -118,6 +118,8 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['POST /api/documentos/:id/vista-previa', 'AS'],
   ['GET /api/documentos/:id/vista-previa/:solicitudId', 'AS'],
   ['GET /api/documentos/:id/vista-previa/:solicitudId/pdf', 'AS'],
+  // Spec §4: quienes revisan corrigen el reporte antes de aprobarlo regenerándolo con el mapa murino actual.
+  ['POST /api/documentos/:id/regenerar-reporte', 'AS'],
   // Certificado de Saneamiento Ambiental: lo emiten Administración y Supervisión sobre un informe aprobado.
   ['POST /api/documentos/:id/certificado', 'AS'],
   ['POST /api/cliente-expediente/clientes', 'A'],

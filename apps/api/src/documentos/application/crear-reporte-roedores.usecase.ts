@@ -9,14 +9,15 @@ import {
 } from '../domain/ports/reporte-roedores.port';
 import { TRANSACCION, TransaccionPort } from '../domain/ports/transaccion.port';
 import { CrearDocumentoUseCase } from './crear-documento.usecase';
+import { congelarReporteRoedores, presentacionReporteRoedores } from './congelar-reporte-roedores';
 
 /**
  * Reporte de Inspección de Roedores de un proyecto (GAF-63). Es un documento REPORTE con el mismo ciclo que el
  * informe: queda en revisión, al aprobarlo se encola su PDF (worker) y una vez emitido es inmutable.
  *
  * Los datos del mapa se congelan AL CREARLO, en la misma transacción que el documento: lo que revisa el Supervisor es
- * exactamente lo que irá al PDF, y corregir después una visita del mapa no altera este reporte (para reflejarlo se crea
- * otro). Reabrir el documento (GAF-51) tampoco recalcula los datos.
+ * exactamente lo que irá al PDF, y corregir después una visita del mapa no altera este reporte por sí solo: para
+ * reflejarlo, antes de aprobarlo se regenera (`RegenerarReporteRoedoresUseCase`, spec §4) con el mismo cálculo.
  */
 @Injectable()
 export class CrearReporteRoedoresUseCase {
@@ -38,12 +39,12 @@ export class CrearReporteRoedoresUseCase {
     opciones: { incluirAura?: boolean } = {},
   ): Promise<{ documento: Documento; reporte: ReporteRoedores }> {
     // Se arma antes de abrir la transacción: si el mapa no tiene datos no se consume número.
-    const armado = await this.origen.armar(proyectoId, visitaId);
-    const clienteId = armado.clienteId;
-    const reporte: ReporteRoedores = {
-      ...armado.reporte,
-      presentacion: { marcador: 'TIPO_Y_ESTADO', aura: opciones.incluirAura ?? true },
-    };
+    const { clienteId, reporte } = await congelarReporteRoedores(
+      this.origen,
+      proyectoId,
+      visitaId,
+      presentacionReporteRoedores(opciones.incluirAura),
+    );
     const documento = await this.transaccion.ejecutar(async (contexto) => {
       const creado = await this.crear.crearEnTransaccion(
         contexto,

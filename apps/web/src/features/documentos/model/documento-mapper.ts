@@ -65,6 +65,19 @@ export interface DocumentoDetalleApi extends DocumentoResumenApi {
   /** Solo en un CERTIFICADO: sus datos congelados al emitirlo. */
   datosCertificado?: CertificadoSaneamiento | null;
   origenReporte?: CrearReporteRoedores;
+  correccionReporte?: CorreccionReporteApi;
+}
+
+/**
+ * Spec §4: en un reporte de roedores en revisión u observado, dónde se corrige cada parte: las estaciones en el mapa
+ * murino de su visita (y luego se regenera el reporte) y las secciones de texto en el informe de esa visita.
+ */
+export interface CorreccionReporteApi {
+  proyectoId: string;
+  visitaId: string;
+  fechaVisita: string;
+  /** `null` si la visita no tiene informe. */
+  informeVisita: { id: string; codigo: string | null; estado: EstadoDocumento } | null;
 }
 
 /** Foto o firma de la inspección, lista para mostrar (GAF-39). */
@@ -129,6 +142,7 @@ export interface DocumentoVista {
   certificado: CertificadoDeInforme | null;
   datosCertificado: CertificadoSaneamiento | null;
   origenReporte?: CrearReporteRoedores;
+  correccionReporte?: CorreccionReporteApi;
 }
 
 const ETIQUETA_EVIDENCIA: Record<EvidenciaDocumento['tipo'], EvidenciaVista['etiqueta']> = {
@@ -197,6 +211,7 @@ export function detalleDeApi(d: DocumentoDetalleApi): DocumentoVista {
     certificado: d.certificado ?? null,
     datosCertificado: d.datosCertificado ?? null,
     ...(d.origenReporte && { origenReporte: d.origenReporte }),
+    ...(d.correccionReporte && { correccionReporte: d.correccionReporte }),
   };
 }
 
@@ -249,6 +264,16 @@ export function puedeRevisarDocumento(rol: string): boolean {
 /** La observación más reciente del historial (GAF-48), o `null` si nunca se observó. */
 export function ultimaObservacion(historial: EventoHistorial[]): EventoHistorial | null {
   return [...historial].reverse().find((e) => e.estadoNuevo === 'OBSERVADO') ?? null;
+}
+
+/** Spec §4: el Administrador y el Supervisor corrigen el reporte de roedores antes de aprobarlo. */
+export function puedeCorregirReporte(rol: string, tipo: TipoDocumentoApi, estado: EstadoDocumento): boolean {
+  return puedeRevisarDocumento(rol) && tipo === 'REPORTE' && (estado === 'ENVIADO_A_REVISION' || estado === 'OBSERVADO');
+}
+
+/** Spec §4: un informe aprobado o enviado ya no se corrige directamente: el Administrador lo reabre antes. */
+export function informeYaAprobado(estado: EstadoDocumento): boolean {
+  return estado === 'APROBADO' || estado === 'ENVIADO';
 }
 
 /** Se marca como enviado al cliente (GAF-52) un documento aprobado cuyo PDF ya está emitido. */

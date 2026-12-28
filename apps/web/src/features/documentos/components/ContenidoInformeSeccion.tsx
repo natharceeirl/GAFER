@@ -220,15 +220,23 @@ const AVISO_GUARDADO = 'Correcciones guardadas. El PDF las incluirá al aprobar 
  * Lo registrado en campo, como lo imprimirá el PDF. Antes de aprobar, el Administrador o el Supervisor puede corregirlo
  * (Spec §4): el API indica si el estado del informe lo permite.
  */
-export function ContenidoInformeSeccion({ id, hoy, momento, requiereClaveSupervisor }: {
+export function ContenidoInformeSeccion({
+  id,
+  hoy,
+  momento,
+  requiereClaveSupervisor,
+  editarAlAbrir = false,
+}: {
   id: string;
   hoy: string;
   momento: Momento;
   requiereClaveSupervisor: boolean;
+  /** Spec §4: abierto desde el reporte de roedores de la visita, entra directo a editar (si el API lo permite). */
+  editarAlAbrir?: boolean;
 }) {
   const consulta = useContenidoInforme(id);
   const edicion = useEdicionContenido(id);
-  const [editando, setEditando] = useState(false);
+  const [editando, setEditando] = useState(editarAlAbrir);
   const [aviso, setAviso] = useState<string | null>(null);
   const datosEdicion = edicion.data?.editable ? edicion.data : null;
   return (

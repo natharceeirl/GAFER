@@ -13,6 +13,7 @@ import {
   useDescargarPdfVersion,
   useDocumento,
   useReabrirDocumento,
+  useRegenerarReporte,
   useSolicitarPdf,
   useTransicionarDocumento,
 } from '../api/use-documentos';
@@ -26,6 +27,7 @@ import { EvidenciasSeccion } from '../components/EvidenciasSeccion';
 import { PdfDocumentoSeccion } from '../components/PdfDocumentoSeccion';
 import { ContenidoInformeSeccion } from '../components/ContenidoInformeSeccion';
 import { CorreccionesContenidoSeccion } from '../components/CorreccionesContenidoSeccion';
+import { CorregirReporteSeccion } from '../components/CorregirReporteSeccion';
 import { SeleccionPdfSeccion } from '../components/SeleccionPdfSeccion';
 import { SolicitudCorreccionAviso } from '../../estadisticas/components/SolicitudCorreccionAviso';
 import { CertificadoSeccion, FormularioEmisionCertificado } from '../components/CertificadoSeccion';
@@ -37,6 +39,7 @@ import {
   puedeEmitirCertificado,
   puedeGenerarPdf,
   puedeGestionarPdf,
+  puedeCorregirReporte,
   puedeMarcarEnviado,
   puedeReabrirDocumento,
   puedeRevisarDocumento,
@@ -57,6 +60,12 @@ interface DocumentoDetailPageProps {
    * del flujo de revisión, antes de ellas.
    */
   accionesExtra?: ReactNode;
+  /** Spec §4: abre el informe de la visita de un reporte de roedores directamente en «Editar contenido». */
+  onCorregirInforme?: (informeId: string) => void;
+  /** Spec §4: abre el Mapa Murino en el cliente, la sede y la visita de un reporte de roedores. */
+  onAbrirMapaMurino?: (seleccion: { clienteId: string; proyectoId: string; visitaId: string }) => void;
+  /** Spec §4: el informe se abrió para corregirlo desde su reporte de roedores: entra directo a editar el contenido. */
+  editarContenidoAlAbrir?: boolean;
 }
 
 type Accion = 'aprobar' | 'observar' | 'enviar' | 'reabrir' | 'anular' | 'certificarEnBarra' | 'certificarEnSeccion' | 'reemplazarCertificado';
@@ -116,6 +125,9 @@ export function DocumentoDetailPage({
   guardarArchivo = guardarArchivoNavegador,
   onAbrirDocumento,
   accionesExtra,
+  onCorregirInforme,
+  onAbrirMapaMurino,
+  editarContenidoAlAbrir = false,
 }: DocumentoDetailPageProps) {
   const consulta = useDocumento(id);
   const transicionar = useTransicionarDocumento();
@@ -124,6 +136,9 @@ export function DocumentoDetailPage({
   const reabrirDocumento = useReabrirDocumento();
   const descargarPdfVersion = useDescargarPdfVersion();
   const crearReporte = useCrearReporteRoedores();
+  const regenerarReporte = useRegenerarReporte();
+  /** Cuenta las regeneraciones: cada una pide una vista previa nueva (la anterior ya no vale). */
+  const [regeneraciones, setRegeneraciones] = useState(0);
 
   const [accion, setAccion] = useState<Accion | null>(null);
   const [motivo, setMotivo] = useState('');
@@ -168,7 +183,8 @@ export function DocumentoDetailPage({
     );
   }
 
-  const { fila: doc, numeroCorrelativo, historial, pdf, versionesPdf, evidencias, certificado, datosCertificado, inspeccionId, origenReporte } = consulta.data;
+  const { fila: doc, numeroCorrelativo, historial, pdf, versionesPdf, evidencias, certificado, datosCertificado, inspeccionId, origenReporte, correccionReporte } =
+    consulta.data;
   // GAF-39: el PDF aprobado es inmutable; con fotos o firmas pendientes el API rechaza la aprobación (409).
   const conPendientes = evidencias.pendientes > 0;
   const anulado = doc.estado === 'ANULADO';
@@ -184,7 +200,14 @@ export function DocumentoDetailPage({
   const pdfOcupado = solicitarPdf.isPending || descargarPdf.isPending;
   const contenido = mostrarContenido ? (
     <>
-      <ContenidoInformeSeccion key={id} id={id} hoy={hoy} momento={momento} requiereClaveSupervisor={rol === 'SUPERVISOR'} />
+      <ContenidoInformeSeccion
+        key={id}
+        id={id}
+        hoy={hoy}
+        momento={momento}
+        requiereClaveSupervisor={rol === 'SUPERVISOR'}
+        editarAlAbrir={editarContenidoAlAbrir && esInforme}
+      />
       {esInforme ? <SeleccionPdfSeccion key={`seleccion-${id}`} id={id} momento={momento} /> : null}
     </>
   ) : null;
@@ -196,6 +219,7 @@ export function DocumentoDetailPage({
       aprobado={aprobado}
       puedeGestionar={gestionaPdf}
       vistaPrevia={conVistaPrevia}
+      actualizarVistaPrevia={regeneraciones}
       momento={momento}
     />
   );
@@ -268,6 +292,20 @@ export function DocumentoDetailPage({
     }
   }
 
+  async function regenerar(): Promise<boolean> {
+    setError(null);
+    setAviso(null);
+    try {
+      await regenerarReporte.mutateAsync(id);
+      setRegeneraciones((n) => n + 1);
+      setAviso('Reporte regenerado con los datos actuales del mapa murino. La vista previa se actualizó.');
+      return true;
+    } catch (e) {
+      setError(mensajeDeError(e));
+      return false;
+    }
+  }
+
   async function descargarVersion(version: number) {
     setError(null);
     setAviso(null);
@@ -330,7 +368,9 @@ export function DocumentoDetailPage({
           ? 'Puede corregir el informe y volver a aprobarlo aquí con el mismo número.'
           : esInforme
           ? 'Se devolvió al técnico para que lo corrija. Volverá a Documentos en revisión cuando lo cierre de nuevo desde la app.'
-          : 'Puede anular este documento y crear uno nuevo con los datos de su origen.'
+          : doc.tipo === 'REPORTE' && correccionReporte
+            ? 'Corrija el reporte y regénerelo para devolverlo a revisión, o anúlelo y cree uno nuevo con los datos de su origen.'
+            : 'Puede anular este documento y crear uno nuevo con los datos de su origen.'
         : null;
 
   return (
@@ -530,6 +570,22 @@ export function DocumentoDetailPage({
           ) : null}
 
           {revisa ? <SolicitudCorreccionAviso documentoId={id} /> : null}
+          {correccionReporte && puedeCorregirReporte(rol, doc.tipo, doc.estado) ? (
+            <CorregirReporteSeccion
+              correccion={correccionReporte}
+              observado={doc.estado === 'OBSERVADO'}
+              hoy={hoy}
+              regenerando={regenerarReporte.isPending}
+              onCorregirInforme={onCorregirInforme}
+              onAbrirInforme={onAbrirDocumento}
+              onAbrirMapa={
+                onAbrirMapaMurino
+                  ? () => onAbrirMapaMurino({ clienteId: doc.clienteId, proyectoId: correccionReporte.proyectoId, visitaId: correccionReporte.visitaId })
+                  : undefined
+              }
+              onRegenerar={regenerar}
+            />
+          ) : null}
           {observacion ? (
             <section className="documento-seccion documento-observacion" aria-labelledby="observacion-titulo">
               <h2 id="observacion-titulo">Última observación</h2>
@@ -581,7 +637,10 @@ export function DocumentoDetailPage({
                 {historial.map((e, i) => (
                   <li key={`${e.fecha}-${i}`} className={`documento-historial__item documento-historial__item--${e.estadoNuevo.toLowerCase()}`}>
                     <span className="documento-historial__cambio">
-                      {e.estadoAnterior ? `${ETIQUETA_ESTADO[e.estadoAnterior]} → ${ETIQUETA_ESTADO[e.estadoNuevo]}` : ETIQUETA_ESTADO[e.estadoNuevo]}
+                      {/* Sin cambio de estado (p. ej. un reporte regenerado en revisión) se muestra solo el estado. */}
+                      {e.estadoAnterior && e.estadoAnterior !== e.estadoNuevo
+                        ? `${ETIQUETA_ESTADO[e.estadoAnterior]} → ${ETIQUETA_ESTADO[e.estadoNuevo]}`
+                        : ETIQUETA_ESTADO[e.estadoNuevo]}
                     </span>
                     <span className="documento-meta">
                       {e.usuario} · {e.rol} ·{' '}

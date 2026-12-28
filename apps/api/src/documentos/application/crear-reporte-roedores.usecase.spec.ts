@@ -43,6 +43,9 @@ class OrigenFalso implements ReporteRoedoresOrigenPort {
     this.llamadas.push([proyectoId, visitaId]);
     return this.respuesta();
   }
+  async informeDeLaVisita() {
+    return null;
+  }
 }
 
 function montar(origen: ReporteRoedoresOrigenPort) {
