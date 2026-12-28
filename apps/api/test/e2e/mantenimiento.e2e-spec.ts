@@ -27,7 +27,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       // 1. Crear cliente
       const crearRes = await http.post('/mantenimiento/clientes', {
         razonSocial: 'Consorcio Energetico del Sur S.A.',
-        ruc: '20601234567',
+        ruc: '20601234581',
         codigoCorto,
         direccionFiscal: 'Av. Costanera 100, Islay',
         giroNegocio: 'Generación Eléctrica',
@@ -42,7 +42,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       const clienteId = crearRes.body.id;
       expect(clienteId).toBeDefined();
       expect(crearRes.body.razonSocial).toBe('Consorcio Energetico del Sur S.A.');
-      expect(crearRes.body.ruc).toBe('20601234567');
+      expect(crearRes.body.ruc).toBe('20601234581');
       expect(crearRes.body.codigoCorto).toBe(codigoCorto);
       expect(crearRes.body.estado).toBe('ACTIVO');
 
@@ -87,7 +87,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
     it('exige un teléfono peruano de 9 dígitos, pero un teléfono guardado con la regla anterior no bloquea la edición', async () => {
       const cliente = {
         razonSocial: 'Teléfonos Andinos S.A.C.',
-        ruc: '20601234568',
+        ruc: '20601234590',
         codigoCorto: 'TELAND',
         direccionFiscal: 'Calle Mercaderes 1, Arequipa',
         giroNegocio: 'Comercio',
@@ -117,7 +117,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
     it('rechaza cliente con RUC o código corto duplicado', async () => {
       await http.post('/mantenimiento/clientes', {
         razonSocial: 'Empresa A',
-        ruc: '20601234567',
+        ruc: '20601234581',
         codigoCorto: 'EMPA',
         direccionFiscal: 'Calle 1',
         giroNegocio: 'Comercio',
@@ -129,7 +129,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
 
       const dupRucRes = await http.post('/mantenimiento/clientes', {
         razonSocial: 'Empresa B',
-        ruc: '20601234567',
+        ruc: '20601234581',
         codigoCorto: 'EMPB',
         direccionFiscal: 'Calle 2',
         giroNegocio: 'Comercio',
@@ -142,7 +142,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
 
       const dupCodRes = await http.post('/mantenimiento/clientes', {
         razonSocial: 'Empresa C',
-        ruc: '20609999999',
+        ruc: '20609999994',
         codigoCorto: 'EMPA',
         direccionFiscal: 'Calle 3',
         giroNegocio: 'Comercio',
@@ -233,7 +233,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
     it('rechaza sede con nombre duplicado para el mismo cliente', async () => {
       const clienteRes = await http.post('/mantenimiento/clientes', {
         razonSocial: 'Agroexportadora del Sur S.A.',
-        ruc: '20509998887',
+        ruc: '20509998885',
         codigoCorto: 'AGRODEMO',
         direccionFiscal: 'Valle de Tambo',
         giroNegocio: 'Agrícola',
@@ -304,7 +304,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       // 1. Crear cliente y proyecto
       const clienteRes = await http.post('/mantenimiento/clientes', {
         razonSocial: 'Pesquera Hayduk S.A.',
-        ruc: '20401112223',
+        ruc: '20401112228',
         codigoCorto: 'HAYDUK',
         direccionFiscal: 'Puerto Mollendo',
         giroNegocio: 'Pesca y Harina',
@@ -483,7 +483,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
     it('rechaza servicio contratado si la sede está inactiva (400)', async () => {
       const clienteRes = await http.post('/mantenimiento/clientes', {
         razonSocial: 'Empresa Sede Inactiva S.A.',
-        ruc: '20509990002',
+        ruc: '20509990019',
         codigoCorto: 'EMPINAC',
         direccionFiscal: 'Av. Las Begonias 123',
         giroNegocio: 'Servicios',
@@ -524,7 +524,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
     async function crearSedeYServicioConMontos() {
       const cliente = await http.post('/mantenimiento/clientes', {
         razonSocial: 'Agroindustrial Camana S.A.',
-        ruc: '20600000001',
+        ruc: '20600000005',
         codigoCorto: 'AGROCAM',
         direccionFiscal: 'Av. Camana 100',
         giroNegocio: 'Agroindustria',
@@ -1280,7 +1280,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
     it('crea y lee los datos de la empresa, valida el RUC y conserva los demás parámetros', async () => {
       const ruta = '/mantenimiento/configuracion';
       const admin = await autorizacionDePersonal(t.db, 'ADMINISTRADOR', 'R.SALAS');
-      const empresa = { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456789', direccion: 'Av. Unión 123', telefono: '955555555' };
+      const empresa = { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456786', direccion: 'Av. Unión 123', telefono: '955555555' };
       expect((await http.get(ruta, admin)).body.parametros.empresa).toBeUndefined();
       expect((await http.patch(ruta, { parametros: { versionPlantilla: '2.0' } }, admin)).status).toBe(200);
 
@@ -1320,7 +1320,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       });
 
       try {
-        const empresa = { razonSocial: 'Empresa Demo', ruc: '20123456789' };
+        const empresa = { razonSocial: 'Empresa Demo', ruc: '20123456786' };
         expect((await http.patch(ruta, { parametros: { empresa, plantilla: '2.0' } }, admin)).status).toBe(200);
         expect((await solicitar(primera, supervisor)).status).toBe(403);
         expect((await asociar(primera, supervisor)).status).toBe(403);
@@ -1391,7 +1391,7 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
     it('Garantía de Inmutabilidad (§13): editar catálogo o configuración no altera inspecciones pasadas', async () => {
       const clienteRes = await http.post('/mantenimiento/clientes', {
         razonSocial: 'Empresa Inmutable S.A.C.',
-        ruc: '20999888771',
+        ruc: '20999888772',
         codigoCorto: 'INMUTAB',
         direccionFiscal: 'Mollendo',
         giroNegocio: 'Industrial',

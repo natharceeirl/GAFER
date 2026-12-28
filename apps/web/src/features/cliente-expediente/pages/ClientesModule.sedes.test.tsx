@@ -14,7 +14,7 @@ const EQUIPO = '22222222-2222-4222-8222-222222222222';
 const cliente = {
   id: CLIENTE,
   razonSocial: 'Kappa Energía S.A.',
-  ruc: '20512345678',
+  ruc: '20512345671',
   codigoCorto: 'KAPPA',
   estado: 'ACTIVO',
   giroNegocio: 'Energía',

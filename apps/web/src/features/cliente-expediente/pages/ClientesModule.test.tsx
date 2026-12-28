@@ -13,7 +13,7 @@ const ID = '3f0c6d5e-0d1a-4f43-9d0e-2f3a8f6f9a11';
 const resumen = {
   id: ID,
   razonSocial: 'Kappa Energía S.A.',
-  ruc: '20512345678',
+  ruc: '20512345671',
   codigoCorto: 'KAPPA',
   estado: 'ACTIVO',
   giroNegocio: 'Energía',
@@ -176,7 +176,7 @@ describe('ClientesModule conectado al API', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Nuevo cliente' }));
 
     escribir('Razón social', 'Muestra Alimentos S.A.C.');
-    escribir('RUC', '20611122233');
+    escribir('RUC', '20611122242');
     escribir('Código corto', 'muestra');
     escribir('Dirección fiscal', 'Av. Ejército 101');
     escribir('Giro del negocio', 'Alimentos');
@@ -190,7 +190,7 @@ describe('ClientesModule conectado al API', () => {
     expect(await screen.findByText(/Cliente MUESTRA registrado/)).toBeInTheDocument();
     expect(JSON.parse(llamadas('POST')[0][1].body)).toEqual({
       razonSocial: 'Muestra Alimentos S.A.C.',
-      ruc: '20611122233',
+      ruc: '20611122242',
       codigoCorto: 'MUESTRA',
       direccionFiscal: 'Av. Ejército 101',
       giroNegocio: 'Alimentos',
@@ -221,7 +221,7 @@ describe('ClientesModule conectado al API', () => {
     montar();
     fireEvent.click(await screen.findByRole('button', { name: 'Nuevo cliente' }));
     escribir('Razón social', 'Otra Kappa');
-    escribir('RUC', '20512345678');
+    escribir('RUC', '20512345671');
     escribir('Código corto', 'OTRA');
     escribir('Dirección fiscal', 'Av. 1');
     escribir('Giro del negocio', 'Energía');

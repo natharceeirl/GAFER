@@ -24,7 +24,7 @@ const CLIENTE_ID = 'f1111111-1111-4111-8111-111111111111';
 const cliente = {
   id: CLIENTE_ID,
   razonSocial: 'Kappa Renovación S.A.',
-  ruc: '20512345678',
+  ruc: '20512345671',
   codigoCorto: 'KAPPA',
   estado: 'ACTIVO',
   giroNegocio: 'Energía',

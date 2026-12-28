@@ -224,7 +224,7 @@ describe('MantenimientoController', () => {
       const mockCliente = new Cliente({
         id: 'c-1',
         razonSocial: 'Kappa Renovacion',
-        ruc: '20508565434',
+        ruc: '20508565446',
         codigoCorto: 'KAPPA',
         direccionFiscal: 'Mollendo',
         giroNegocio: 'Energia',
@@ -237,7 +237,7 @@ describe('MantenimientoController', () => {
 
       const res = await controller.crearCliente({
         razonSocial: 'Kappa Renovacion',
-        ruc: '20508565434',
+        ruc: '20508565446',
         codigoCorto: 'KAPPA',
         direccionFiscal: 'Mollendo',
         giroNegocio: 'Energia',
@@ -248,7 +248,7 @@ describe('MantenimientoController', () => {
       });
 
       expect(res.id).toBe('c-1');
-      expect(res.ruc).toBe('20508565434');
+      expect(res.ruc).toBe('20508565446');
       expect(res.estado).toBe('ACTIVO');
     });
 
@@ -264,7 +264,7 @@ describe('MantenimientoController', () => {
       const clienteActualizado = new Cliente({
         id: 'c-1',
         razonSocial: 'Kappa Renovacion S.A.C.',
-        ruc: '20508565434',
+        ruc: '20508565446',
         codigoCorto: 'KAPPA',
         direccionFiscal: 'Nueva Direccion 123',
         giroNegocio: 'Energia',
@@ -288,7 +288,7 @@ describe('MantenimientoController', () => {
       const clienteInactivo = new Cliente({
         id: 'c-1',
         razonSocial: 'Kappa Renovacion',
-        ruc: '20508565434',
+        ruc: '20508565446',
         codigoCorto: 'KAPPA',
         direccionFiscal: 'Mollendo',
         giroNegocio: 'Energia',
@@ -1322,7 +1322,7 @@ describe('MantenimientoController', () => {
     const admin = usuarioConCargo('ADMINISTRADOR');
     const datosCliente = {
       razonSocial: 'Kappa Renovacion',
-      ruc: '20508565434',
+      ruc: '20508565446',
       codigoCorto: 'KAPPA',
       direccionFiscal: 'Mollendo',
       giroNegocio: 'Energia',

@@ -160,7 +160,7 @@ describe('Rutas protegidas por autenticación y roles (GAF-93)', () => {
       const cliente = await request(app.baseUrl)
         .post('/api/mantenimiento/clientes')
         .set(autorizacion('SUPERVISOR'))
-        .send({ razonSocial: 'Cliente Supervisor S.A.', ruc: '20123456789', codigoCorto: 'SUP', direccionFiscal: 'Av. 1' });
+        .send({ razonSocial: 'Cliente Supervisor S.A.', ruc: '20123456786', codigoCorto: 'SUP', direccionFiscal: 'Av. 1' });
       esperarRechazoSinDatos(cliente, 403, 'supervisor crea cliente');
 
       const proyecto = await request(app.baseUrl)

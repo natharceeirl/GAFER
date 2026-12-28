@@ -62,7 +62,7 @@ function comprobarSalidaUnica() {
 async function llenarCliente() {
   await waitFor(() => expect(within(screen.getByLabelText('Giro del negocio')).getByRole('option', { name: 'Alimentos' })).toBeInTheDocument());
   escribir('Razón social', 'Muestra Alimentos S.A.C.');
-  escribir('RUC', '20611122233');
+  escribir('RUC', '20611122242');
   escribir('Código corto', 'muestra');
   escribir('Dirección fiscal', 'Av. Ejército 101');
   escribir('Giro del negocio', 'Alimentos');

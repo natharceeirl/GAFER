@@ -3,7 +3,7 @@ import { RucSchema, TelefonoSchema } from '@gafer/contracts';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
-import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
+import { Bloque, Campo, LeyendaObligatorios, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
 import { useActualizarConfiguracion, useConfiguracionSistema } from '../api/use-configuracion';
 import { ErrorLectura } from '../components/ErrorLectura';
@@ -62,6 +62,7 @@ function FormularioEmpresa({ empresa }: { empresa: unknown }) {
     <form className="mant-director" onSubmit={enviar} noValidate>
       {guardar.isSuccess && <p className="mant-aviso mant-aviso--ok" role="status">{AVISO_GUARDADO}</p>}
       {guardar.isError && <p className="mant-aviso mant-aviso--error" role="alert">{mensajeDeError(guardar.error)}</p>}
+      <LeyendaObligatorios />
       <Bloque titulo="Datos de la empresa">
         {CAMPOS.map(({ clave, etiqueta, modo, maxLength }) => {
           const id = `empresa-${clave}`;

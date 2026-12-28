@@ -4,8 +4,8 @@ import { ClientesListPage } from './ClientesListPage';
 import type { ClienteListado } from '../model/cliente-mapper';
 
 const clientes: ClienteListado[] = [
-  { id: 'a', codigoCorto: 'KAPPA', razonSocial: 'Kappa Energía S.A.', ruc: '20512345678', giro: 'Energía', ultimoServicio: null, proximoVencimiento: null, estado: 'ACTIVO' },
-  { id: 'b', codigoCorto: 'PHI', razonSocial: 'Phi Industrial S.A.', ruc: '20567123489', giro: 'Construcción', ultimoServicio: null, proximoVencimiento: null, estado: 'INACTIVO' },
+  { id: 'a', codigoCorto: 'KAPPA', razonSocial: 'Kappa Energía S.A.', ruc: '20512345671', giro: 'Energía', ultimoServicio: null, proximoVencimiento: null, estado: 'ACTIVO' },
+  { id: 'b', codigoCorto: 'PHI', razonSocial: 'Phi Industrial S.A.', ruc: '20567123481', giro: 'Construcción', ultimoServicio: null, proximoVencimiento: null, estado: 'INACTIVO' },
 ];
 
 function montar(props: Partial<React.ComponentProps<typeof ClientesListPage>> = {}) {
@@ -112,7 +112,7 @@ describe('ClientesListPage', () => {
     expect(screen.getByText('Ningún cliente coincide con la búsqueda.')).toBeInTheDocument();
   });
 
-  it.each(['kappa energia', '20512345678', 'kappa', 'energia'])('busca por %s', (consulta) => {
+  it.each(['kappa energia', '20512345671', 'kappa', 'energia'])('busca por %s', (consulta) => {
     montar();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: consulta } });
 

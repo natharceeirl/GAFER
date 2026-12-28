@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { ArrowLeft } from 'lucide-react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Button } from '../../../shared/ui/atoms/Button';
+import { LeyendaObligatorios } from '../../../shared/ui/molecules/FormFields';
 import './alta-form.css';
 
 interface AltaFormLayoutProps {
@@ -97,6 +98,7 @@ export function AltaFormLayout({
       <form className="alta-form" onSubmit={enviar} noValidate>
         {avisoContextual ? <p className="alta-rapida__aviso" role="status">{avisoContextual}</p> : null}
         {controles}
+        <LeyendaObligatorios />
         {hayErroresDeValidacion || errorGeneral ? (
           <div className="alta-form__resumen" role="alert" tabIndex={-1} ref={aviso}>
             {hayErroresDeValidacion ? (

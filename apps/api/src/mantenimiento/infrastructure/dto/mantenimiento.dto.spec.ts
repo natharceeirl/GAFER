@@ -25,7 +25,7 @@ const uuid = 'c1111111-1111-4111-8111-111111111111';
 
 const cliente = {
   razonSocial: 'Kappa Renovacion S.A.',
-  ruc: '20508565434',
+  ruc: '20508565446',
   codigoCorto: 'KAPPA',
   direccionFiscal: 'Av. Las Palmas 123, Mollendo',
   giroNegocio: 'Generación Eléctrica',
@@ -110,7 +110,7 @@ describe('CrearClienteDto', () => {
 describe('ActualizarClienteDto', () => {
   it('acepta un cuerpo vacío o parcial y descarta el RUC y el código corto', () => {
     expect(validarDto(ActualizarClienteDto, {})).toEqual({});
-    expect(validarDto(ActualizarClienteDto, { razonSocial: 'Kappa S.A.C.', ruc: '20508565434', codigoCorto: 'OTRO' })).toEqual({
+    expect(validarDto(ActualizarClienteDto, { razonSocial: 'Kappa S.A.C.', ruc: '20508565446', codigoCorto: 'OTRO' })).toEqual({
       razonSocial: 'Kappa S.A.C.',
     });
   });
@@ -335,13 +335,13 @@ describe('ActualizarConfiguracionDto', () => {
 
   it('valida los datos de la empresa y conserva parámetros adicionales', () => {
     expect(validarDto(ActualizarConfiguracionDto, {
-      parametros: { empresa: { razonSocial: ' Empresa Demo ', ruc: '20123456789', logo: 'logo.png' }, diasVigencia: 30 },
+      parametros: { empresa: { razonSocial: ' Empresa Demo ', ruc: '20123456786', logo: 'logo.png' }, diasVigencia: 30 },
     })).toEqual({
-      parametros: { empresa: { razonSocial: 'Empresa Demo', ruc: '20123456789', logo: 'logo.png' }, diasVigencia: 30 },
+      parametros: { empresa: { razonSocial: 'Empresa Demo', ruc: '20123456786', logo: 'logo.png' }, diasVigencia: 30 },
     });
   });
 
-  it.each(['2012345678', '20123456789X', '2012345678X', 20123456789])('rechaza el RUC inválido %s', (ruc) => {
+  it.each(['2012345678', '20123456789X', '2012345678X', 20123456786])('rechaza el RUC inválido %s', (ruc) => {
     expect(rutasRechazadas(ActualizarConfiguracionDto, { parametros: { empresa: { ruc } } })).toEqual(['parametros.empresa.ruc']);
   });
 

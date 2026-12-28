@@ -32,7 +32,7 @@ describe('Estado del PDF en PostgreSQL (GAF-54)', () => {
     const res = await t.db.query(
       `INSERT INTO clientes (razon_social, ruc, codigo_corto, direccion_fiscal, giro_negocio,
                              contacto_nombre, contacto_cargo, contacto_telefono, contacto_correo)
-       VALUES ('Cliente Demo S.A.', '20123456789', 'DEMO', 'Av. 1', 'Energía', 'Ana', 'Jefa', '999', 'a@example.com') RETURNING id`,
+       VALUES ('Cliente Demo S.A.', '20123456786', 'DEMO', 'Av. 1', 'Energía', 'Ana', 'Jefa', '999', 'a@example.com') RETURNING id`,
     );
     clienteId = res.rows[0].id;
   });

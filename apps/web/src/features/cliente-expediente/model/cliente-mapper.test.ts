@@ -18,7 +18,7 @@ import type { DatosCliente } from './validaciones';
 const detalle: ClienteDetalle = {
   id: '3f0c6d5e-0d1a-4f43-9d0e-2f3a8f6f9a11',
   razonSocial: 'Kappa Energía S.A.',
-  ruc: '20512345678',
+  ruc: '20512345671',
   codigoCorto: 'KAPPA',
   direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
   giroNegocio: 'Energía',
@@ -32,7 +32,7 @@ const detalle: ClienteDetalle = {
 
 const datos: DatosCliente = {
   razonSocial: '  Muestra Alimentos S.A.C. ',
-  ruc: '20611122233',
+  ruc: '20611122242',
   codigoCorto: 'MUESTRA',
   direccionFiscal: ' Av. Ejército 101 ',
   giro: 'Alimentos',
@@ -49,7 +49,7 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
       id: detalle.id,
       codigoCorto: 'KAPPA',
       razonSocial: 'Kappa Energía S.A.',
-      ruc: '20512345678',
+      ruc: '20512345671',
       giro: 'Energía',
       direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
       contacto: { nombre: 'Rosa Quiroz', cargo: 'Jefa de Planta', telefono: '959 214 380', correo: 'rquiroz@kappa.pe' },
@@ -65,7 +65,7 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
     const fila = listadoDeApi({
       id: detalle.id,
       razonSocial: 'Phi Industrial S.A.',
-      ruc: '20567123489',
+      ruc: '20567123481',
       codigoCorto: 'PHI',
       estado: 'INACTIVO',
       giroNegocio: 'Construcción',
@@ -77,7 +77,7 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
       id: detalle.id,
       codigoCorto: 'PHI',
       razonSocial: 'Phi Industrial S.A.',
-      ruc: '20567123489',
+      ruc: '20567123481',
       giro: 'Construcción',
       ultimoServicio: null,
       proximoVencimiento: null,
@@ -101,7 +101,7 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
   it('datosDeFila devuelve los datos del formulario de la ficha', () => {
     expect(datosDeFila(filaDeApi(detalle))).toEqual({
       razonSocial: 'Kappa Energía S.A.',
-      ruc: '20512345678',
+      ruc: '20512345671',
       codigoCorto: 'KAPPA',
       direccionFiscal: 'Av. Víctor Andrés Belaúnde 147',
       giro: 'Energía',
@@ -137,7 +137,7 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
   it('registroDeDatos arma el cuerpo del alta con textos recortados y la anticipación en camposExtra', () => {
     expect(registroDeDatos(datos, 60)).toEqual({
       razonSocial: 'Muestra Alimentos S.A.C.',
-      ruc: '20611122233',
+      ruc: '20611122242',
       codigoCorto: 'MUESTRA',
       direccionFiscal: 'Av. Ejército 101',
       giroNegocio: 'Alimentos',
@@ -172,7 +172,7 @@ describe('mapeo API ↔ modelo de vista de clientes', () => {
     });
 
     it('un 409 por RUC repetido se marca en el campo RUC', () => {
-      const error = new ErrorApi({ tipo: 'conflicto', mensaje: 'Ya existe un cliente registrado con el RUC: 20611122233', status: 409 });
+      const error = new ErrorApi({ tipo: 'conflicto', mensaje: 'Ya existe un cliente registrado con el RUC: 20611122242', status: 409 });
       expect(camposDeError(error)).toEqual({
         campos: { ruc: 'Ya hay un cliente registrado con ese RUC.' },
         general: null,

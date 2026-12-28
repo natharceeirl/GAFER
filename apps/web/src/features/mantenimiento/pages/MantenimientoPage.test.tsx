@@ -128,7 +128,7 @@ describe('MantenimientoPage', () => {
 
   describe('datos de la empresa', () => {
     it('carga los datos que se imprimen en los PDF', async () => {
-      const empresa = { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456789', direccion: 'Av. Unión 123', telefono: '955555555' };
+      const empresa = { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456786', direccion: 'Av. Unión 123', telefono: '955555555' };
       montar('ADMINISTRADOR', crearEstadoApi({ configuracion: configuracionApi({ parametros: { empresa } }) }));
       irA('Datos de la empresa');
 
@@ -154,7 +154,7 @@ describe('MantenimientoPage', () => {
       await waitFor(() => expect(screen.getByRole('textbox', { name: 'RUC' })).toHaveFocus());
       expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
 
-      escribir('RUC', '20123456789');
+      escribir('RUC', '20123456786');
       escribir('Dirección', 'Av. Unión 123');
       escribir('Teléfono', '95555555');
       fireEvent.click(guardar);
@@ -169,7 +169,7 @@ describe('MantenimientoPage', () => {
 
       expect(await screen.findByText('Datos de la empresa guardados.')).toBeInTheDocument();
       expect(llamadasA(fetchMock, 'PATCH', '/configuracion')[0].cuerpo).toEqual({
-        parametros: { empresa: { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456789', direccion: 'Av. Unión 123', telefono: '955555555' } },
+        parametros: { empresa: { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456786', direccion: 'Av. Unión 123', telefono: '955555555' } },
       });
     });
   });

@@ -1,7 +1,28 @@
 import { z } from 'zod';
 
-/** RUC peruano: exactamente 11 dígitos (Spec §7.1). */
-export const RucSchema = z.string().regex(/^\d{11}$/, 'El RUC tiene 11 dígitos, sin letras ni espacios');
+const PESOS_RUC = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+
+/** Dígito verificador del RUC (SUNAT, módulo 11) sobre los 10 primeros dígitos. */
+function digitoVerificadorRuc(primerosDiez: string): number {
+  const suma = PESOS_RUC.reduce((total, peso, i) => total + peso * Number(primerosDiez[i]), 0);
+  const resto = 11 - (suma % 11);
+  return resto === 10 ? 0 : resto === 11 ? 1 : resto;
+}
+
+/** true si el RUC tiene 11 dígitos, empieza con 10 (persona natural) o 20 (persona jurídica) y su dígito verificador cuadra. */
+export function esRucValido(ruc: string): boolean {
+  return /^(10|20)\d{9}$/.test(ruc) && digitoVerificadorRuc(ruc.slice(0, 10)) === Number(ruc[10]);
+}
+
+/** RUC peruano: 11 dígitos, prefijo 10 o 20 y dígito verificador módulo 11 (Spec §7.1). */
+export const RucSchema = z
+  .string()
+  .regex(/^\d{11}$/, 'El RUC tiene 11 dígitos, sin letras ni espacios')
+  .refine((ruc) => !/^\d{11}$/.test(ruc) || /^(10|20)/.test(ruc), 'El RUC empieza con 10 (persona natural) o 20 (empresa)')
+  .refine(
+    (ruc) => !/^(10|20)\d{9}$/.test(ruc) || esRucValido(ruc),
+    'El RUC no es válido: revise los dígitos (el dígito verificador no corresponde)',
+  );
 
 /** DNI peruano: exactamente 8 dígitos (Spec §7.6). */
 export const DniSchema = z.string().regex(/^\d{8}$/, 'El DNI tiene 8 dígitos, sin letras ni espacios');

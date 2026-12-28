@@ -12,7 +12,7 @@ export class ClienteResponseDto {
   @ApiProperty({ example: 'Kappa Renovacion S.A.', description: 'Razón social legal' })
   razonSocial!: string;
 
-  @ApiProperty({ example: '20508565434', description: 'RUC exacto de 11 dígitos' })
+  @ApiProperty({ example: '20508565446', description: 'RUC exacto de 11 dígitos' })
   ruc!: string;
 
   @ApiProperty({ example: 'VET-INSTAL', description: 'Código corto de 3 a 20 caracteres con letras mayúsculas, números, guiones y guiones bajos' })
