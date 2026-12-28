@@ -611,6 +611,8 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
 
   refrescarServiciosCerrados: async () => {
     const tecnicoId = get().tecnicoId;
+    // Sin técnico no se sabe de quién es la cola: contar con un técnico vacío daría cero pendientes.
+    if (!tecnicoId) return;
     // Un servicio contratado activo se atiende en cada visita: solo bloquea la MISMA atención (lo que espera envío o
     // lo cerrado hoy). Lo cerrado en un día anterior vuelve a poder atenderse (una inspección por visita, no por contrato).
     const inicioDia = inicioDelDiaLocalIso();
@@ -618,8 +620,8 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     let atenciones: Record<string, AtencionServicio> = get().atenciones;
     try {
       // Cerrados que aún esperan envío: están en la cola de salida.
-      const outbox = new OutboxQueue(undefined, tecnicoId ?? '');
-      const envios = new EnviosServicioRepository(undefined, tecnicoId ?? '');
+      const outbox = new OutboxQueue(undefined, tecnicoId);
+      const envios = new EnviosServicioRepository(undefined, tecnicoId);
       await outbox.inicializar();
       for (const registro of outbox.obtenerPendientes()) {
         const tipo = registro.operacion.tipo;

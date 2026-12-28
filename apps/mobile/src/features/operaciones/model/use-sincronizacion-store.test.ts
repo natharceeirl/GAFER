@@ -71,6 +71,31 @@ describe('useSincronizacionStore', () => {
     expect(useBorradorStore.getState().colaEnvioPendiente).toBe(false);
   });
 
+  it('envía el cierre pendiente que la actualización de la app dejó sin técnico (migración v10)', async () => {
+    const { obtenerBaseDeDatos } = await import('../../../shared/db/sqlite');
+    await obtenerBaseDeDatos().runAsync(
+      `INSERT INTO envios_servicio (servicio_id, usuario_id, cierre, actualizado_en) VALUES (?, '', 'PENDIENTE', ?);`,
+      [SERVICIO, '2026-11-30T10:00:00.000Z'],
+    );
+    const api = {
+      asegurarInspeccion: vi.fn(async () => ({ id: INSPECCION, estado: 'BORRADOR' })),
+      solicitarUrlSubida: vi.fn(),
+      subirAUrlPrefirmada: vi.fn(),
+      cerrarInspeccion: vi.fn(async () => ({ estado: 'CERRADO', yaEstabaCerrada: false })),
+    };
+    const fs = new MemoryFilesystemAdapter();
+    const outbox = new OutboxQueue();
+    await outbox.inicializar();
+
+    await useSincronizacionStore.getState().sincronizarAhora({
+      token: 'tok',
+      usuarioId: ACTOR,
+      deps: { api, outbox, fs, archivos: new ArchivosLocalRepository(undefined, fs), apiUrl: 'http://api.test' },
+    });
+
+    expect(api.cerrarInspeccion).toHaveBeenCalledWith(INSPECCION, 'tok', null);
+  });
+
   it('descarga los catálogos de texto y la configuración del formulario en cada pasada, aunque no haya nada que enviar', async () => {
     const catalogos = [{ id: 'hallazgos' as const, titulo: 'Hallazgos', items: ['H1'] }];
     const api = {

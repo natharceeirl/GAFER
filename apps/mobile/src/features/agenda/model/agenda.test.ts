@@ -344,6 +344,14 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       expect(useBorradorStore.getState().borrador?.configServicio?.sedeDireccion).toBe(sede.direccionSede);
     });
 
+    it('sin técnico en la sesión no cuenta pendientes: conserva lo ya sabido en vez de informar cero', async () => {
+      useAgendaStore.setState({ tecnicoId: null, serviciosCerrados: ['servicio-x'], atenciones: {} });
+
+      await useAgendaStore.getState().refrescarServiciosCerrados();
+
+      expect(useAgendaStore.getState().serviciosCerrados).toEqual(['servicio-x']);
+    });
+
     it('un servicio con el cierre pendiente o ya cerrado en el servidor figura como cerrado en el celular', async () => {
       const store = useAgendaStore.getState();
       await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));

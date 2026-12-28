@@ -21,6 +21,7 @@ import {
 import { useBorradorStore } from './use-borrador-store';
 import { BorradorRepository } from './borrador-repository';
 import { log } from '../../../shared/log';
+import { reclamarPendientesSinTecnico } from './pendientes-sin-tecnico';
 
 interface EstadoSincronizacion {
   sincronizando: boolean;
@@ -187,6 +188,14 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
     descartadosDurantePasada.clear();
     set({ sincronizando: true });
     try {
+      if (usuarioId) {
+        // Lo que la actualización de la app dejó sin técnico lo envía quien usa el teléfono: si no, nadie lo enviaría.
+        const reclamados = await reclamarPendientesSinTecnico(obtenerBaseDeDatos(), usuarioId)
+          .catch(() => ({ envios: 0, archivos: 0 }));
+        if (reclamados.envios + reclamados.archivos > 0) {
+          log.warn(`Pendientes sin técnico asignados a la sesión: ${reclamados.envios} envío(s), ${reclamados.archivos} archivo(s).`);
+        }
+      }
       outbox = deps?.outbox ?? new OutboxQueue(undefined, usuarioId);
       envios = deps?.envios ?? new EnviosServicioRepository(undefined, usuarioId);
       if (reintento) {
