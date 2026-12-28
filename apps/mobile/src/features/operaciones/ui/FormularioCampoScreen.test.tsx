@@ -42,6 +42,7 @@ import { useBorradorStore } from '../model/use-borrador-store';
 import { useSincronizacionStore } from '../model/use-sincronizacion-store';
 import { esFirmaDataUriValida } from '../model/firma-svg';
 import {
+  aCerrarInspeccionPayload,
   INSUMOS_CATALOGO_SEMILLA,
   EQUIPOS_CATALOGO_SEMILLA,
   ConfigServicioBorrador,
@@ -1875,6 +1876,40 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         expect(testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.value).toBe('16');
       });
 
+      it('muestra la cantidad de cada lote usado, deja corregirla y la envía en el cierre', async () => {
+        const insumoId = INSUMOS_CATALOGO_SEMILLA[1].id;
+        await prepararBorrador({
+          servicioTipo: 'DESRATIZACION',
+          configServicio: { tipoServicio: 'DRT', requiereCertificado: false, insumosAutorizados: [insumoId] },
+        });
+        testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+        tocar('chip-actividad-MONITOREO');
+        tocar('chip-cebo-BLOQUE_10G');
+        escribir('input-cebo-visita-lote', 'L-A');
+        escribir('input-cebo-visita-gramos', '20');
+        tocar('selector-cebo-visita-vencimiento-mas-1-anio');
+        irAPasoCampoDrt(testRuntime, 'drt_estaciones');
+        for (const n of [1, 2]) {
+          tocar('boton-agregar-estacion');
+          tocar('chip-estado-estacion-CON_CONSUMO');
+          tocar(`chip-porcentaje-estacion-${n}-50`);
+        }
+        tocar('boton-mas-estacion');
+        tocar('boton-cambiar-cebo-2');
+        escribir('input-lote-estacion-2', 'L-B');
+
+        irAPasoCampoDrt(testRuntime, 'insumos');
+        expect(testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.value).toBe('1');
+        expect(testRuntime.getTextContent(testRuntime.getByTestId(`lote-adicional-${insumoId}-L-B`))).toContain('L-B');
+        expect(testRuntime.getByTestId(`input-cantidad-lote-${insumoId}-L-B`).props.value).toBe('1');
+        escribir(`input-cantidad-lote-${insumoId}-L-B`, '1,5');
+        const guardado = await guardarYLeer();
+        expect(aCerrarInspeccionPayload(guardado!.datosCampo!).consumos?.map((c) => [c.lote, c.cantidadUtilizada, c.unidad])).toEqual([
+          ['L-A', 1, 'bloque'],
+          ['L-B', 1.5, 'bloque'],
+        ]);
+      });
+
       it('D2a-11: el nivel de infestación viene sugerido por el consumo de las estaciones y se puede cambiar', async () => {
         await prepararBorrador({
           servicioTipo: 'DESRATIZACION',
@@ -1943,6 +1978,24 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         expect(testRuntime.getByTestId(inputLote).props.value).toBe('MANUAL');
         tocar(`insumo-toggle-aplicado-${otroId}`);
         expect(testRuntime.queryByTestId(`lotes-sugeridos-${otroId}`)).toBeNull();
+      });
+
+      it('sin lotes con stock (lista vacía) avisa y no propone el de la última visita, también tras leer el borrador de SQLite', async () => {
+        const insumoId = INSUMOS_CATALOGO_SEMILLA[1].id;
+        await prepararBorrador({
+          servicioTipo: 'DESRATIZACION',
+          configServicio: {
+            tipoServicio: 'DRT',
+            insumosAutorizados: [{ insumoId, nombreComercial: 'Raticida Bloque', principioActivo: 'Brodifacoum', lotesDisponibles: [] }],
+            ultimaVisita: { fecha: '2026-11-01', metodos: [], equipos: [], cebo: { tipoCebo: 'BLOQUE_10G', lote: 'L-AGOTADO', vencimiento: '2027-06-30' } },
+          },
+        });
+        await useBorradorStore.getState().restaurarActivoDeUsuario(TECNICO_UUID);
+        testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+        expect(testRuntime.getByTestId('input-cebo-visita-lote').props.value).toBe('');
+        expect(testRuntime.getTextContent(testRuntime.getByTestId('aviso-cebo-lote'))).toContain('no tiene lotes con stock');
+        const guardado = await guardarYLeer();
+        expect(guardado?.datosCampo?.insumos[0].lotesDisponibles).toEqual([]);
       });
 
       it('muestra chips de lotes de Inventario en Paso 1 DRT (Datos y cebo) y rellena lote y vencimiento', async () => {

@@ -327,6 +327,20 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     expect(seccion).toContain('Producto Demo Sin Campo RD-DEMO-0002 5% — — — — —');
   });
 
+  it('imprime una fila por cada lote del mismo producto y su ficha de seguridad una sola vez', async () => {
+    const producto = { producto: 'Raticida Demo', principioActivo: 'Raticida Demo', registroDigesa: 'RD-DEMO-0003', concentracion: '0.005%', presentacion: 'BLOQUE', antidoto: 'Vitamina K1' };
+    const datos = datosBase({
+      insumos: [
+        { ...producto, lote: 'L-A', vencimiento: '2027-06-30', cantidad: '2 bloque' },
+        { ...producto, lote: 'L-B', vencimiento: '2028-01-31', cantidad: '4 bloque' },
+      ],
+    });
+    const seccion = seccionDe(normal((await leer(await renderer.renderizar(datos))).texto), '3. Productos utilizados', '4. Equipos');
+    expect(seccion).toContain('L-A 30/06/2027 2 bloque');
+    expect(seccion).toContain('L-B 31/01/2028 4 bloque');
+    expect(seccion.match(/Vitamina K1/g)).toHaveLength(1);
+  });
+
   it('D2b: una visita sin productos aplicados lo dice («Sin aplicación de productos en esta visita»), sin tabla vacía', async () => {
     const seccion = seccionDe(normal((await leer(await renderer.renderizar(datosBase({ insumos: [] })))).texto), '3. Productos utilizados', '4. Equipos');
     expect(seccion).toContain('Sin aplicación de productos en esta visita.');

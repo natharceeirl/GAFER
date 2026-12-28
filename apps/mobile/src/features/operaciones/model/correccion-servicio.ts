@@ -62,7 +62,10 @@ function mezclarInsumos(base: InsumoAplicado[], enviados: unknown): InsumoAplica
   if (!Array.isArray(enviados)) return base;
   const lista = enviados.filter((i): i is InsumoAplicado => esObjeto(i) && typeof i.insumoId === 'string');
   const porId = new Map(lista.map((i) => [i.insumoId, i]));
-  const mezclados = base.map((b) => (porId.has(b.insumoId) ? { ...b, ...porId.get(b.insumoId)! } : b));
+  const mezclados = base.map((b) => (porId.has(b.insumoId)
+    // Los lotes con stock son los de la descarga actual, no los del día del envío.
+    ? { ...b, ...porId.get(b.insumoId)!, ...(b.lotesDisponibles ? { lotesDisponibles: b.lotesDisponibles } : {}) }
+    : b));
   const conocidos = new Set(base.map((b) => b.insumoId));
   return [...mezclados, ...lista.filter((i) => !conocidos.has(i.insumoId))];
 }

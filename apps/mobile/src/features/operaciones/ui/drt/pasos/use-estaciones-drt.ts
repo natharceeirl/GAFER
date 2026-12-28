@@ -33,7 +33,7 @@ import {
   type EstacionServidor,
 } from '../../../model/mapa-estaciones';
 import { claveEstacionDeFaltante, type Faltante } from '../../../model/acta-faltantes';
-import { ceboParaEstacion, type CeboVisita } from '../../../model/drt-visita';
+import { calcularResultadosDrt, ceboParaEstacion, type CeboVisita } from '../../../model/drt-visita';
 import type { AccionesEstacion } from '../EstacionCard';
 import type { ResumenEstaciones } from '../estaciones-ui';
 import { etiquetasCebo, useEtiquetasFormulario } from '../../../model/etiquetas-formulario';
@@ -108,9 +108,9 @@ export function useEstacionesDrt({
       else if (est.estado === 'CON_CONSUMO') {
         conConsumo++;
         totalConsumoGramos += est.consumoGramos || 0;
-        totalRepuestoGramos += est.cantidadReposicion ?? est.repuestoGramos ?? 0;
       } else if (est.estado === 'SIN_ACCESO') sinAcceso++;
       else if (est.estado === 'EXTRAVIADA') extraviada++;
+      totalRepuestoGramos += est.cantidadReposicion ?? est.repuestoGramos ?? 0;
     }
 
     return {
@@ -129,7 +129,7 @@ export function useEstacionesDrt({
     setActa((prev) => ({
       ...prev,
       cebosConsumidos: metricasEstaciones.conConsumo,
-      cebosRepuestos: metricasEstaciones.conConsumo,
+      cebosRepuestos: calcularResultadosDrt(prev.planillaEstaciones).cebosRepuestos,
     }));
   }, [estaBloqueadaRef, metricasEstaciones.conConsumo, setActa]);
 

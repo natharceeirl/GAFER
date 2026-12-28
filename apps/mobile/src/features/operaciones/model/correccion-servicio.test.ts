@@ -142,6 +142,13 @@ describe('construirCorreccion', () => {
     expect(cierre.datos.equiposIds).toEqual([EQUIPO_B]);
   });
 
+  it('los lotes con stock son los de la descarga actual, no los del envío (vacío = sin stock)', () => {
+    const lotesDelEnvio = [{ lote: 'L-9', cantidadDisponible: 2, unidadMedida: 'L' }];
+    const d = datos({ campo: { ...campoEnviado, insumos: [{ ...campoEnviado.insumos[0], lotesDisponibles: lotesDelEnvio }] } });
+    d.configServicio.insumosAutorizados = d.configServicio.insumosAutorizados.map((i) => ({ ...i, lotesDisponibles: [] }));
+    expect(construirCorreccion(d, servicio).formulario!.insumos[1]).toMatchObject({ lote: 'L-9', lotesDisponibles: [] });
+  });
+
   it('un insumo cerrado que ya no está autorizado llega en la configuración y no se pierde', () => {
     const d = datos({ campo: campoEnviado });
     d.configServicio.insumosAutorizados = [

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { ActaServicioDrtBorrador, ItemEstacionPlanilla, LoteDisponibleAgenda } from '@gafer/contracts';
-import { editarInsumoAplicado, lotesSugeridosInsumo, prellenarActaDesdeFormulario, propagarCeboAlInsumo, proponerSinAplicacionDrt } from './acta-prellenado';
-import { crearFormularioCampo } from './formulario-campo';
+import { editarCantidadLoteAdicional, editarInsumoAplicado, lotesSugeridosInsumo, prellenarActaDesdeFormulario, propagarCeboAlInsumo, proponerSinAplicacionDrt, sincronizarActaConFormulario } from './acta-prellenado';
+import { aCerrarInspeccionPayload, crearFormularioCampo, validarCamposCierre, validarCierre } from './formulario-campo';
 import { DRT_LOCAL_VACIO } from './drt-visita';
 
 function acta(parcial: Partial<ActaServicioDrtBorrador> = {}): ActaServicioDrtBorrador {
@@ -193,6 +193,108 @@ describe('propagarCeboAlInsumo', () => {
     expect(resultado.insumos[1]).toMatchObject({ aplicado: true, lote: 'L-1', vencimiento: '2027-06-15', cantidad: '18', unidad: 'g' });
     expect(original.insumos[1].aplicado).toBe(false);
     expect(propagarCeboAlInsumo(resultado, visita)).toBe(resultado);
+  });
+
+  describe('cebo de más de un lote en la visita', () => {
+    const L2 = { lote: 'L-2', vencimiento: '2028-01-31' };
+    const consumos = (f: ReturnType<typeof propagarCeboAlInsumo>) =>
+      (aCerrarInspeccionPayload(f).consumos ?? []).map(({ lote, vencimiento, cantidadUtilizada, unidad }) => [lote, vencimiento, cantidadUtilizada, unidad]);
+    const visitaAB = acta({ planillaEstaciones: [
+      estacion(1, { cantidadReposicion: 20 }),
+      estacion(2, { cantidadReposicion: 10, ...L2 }),
+      estacion(3, { cantidadReposicion: 5, ...L2, lote: ' l-2 ' }),
+    ] });
+
+    it('envía un consumo por lote con lo repuesto de cada uno', () => {
+      const r = propagarCeboAlInsumo(formularioDrt(), visitaAB);
+      expect(r.insumos[1]).toMatchObject({
+        aplicado: true, lote: 'L-1', cantidad: '20',
+        lotesAdicionales: [{ lote: 'L-2', vencimiento: '2028-01-31', cantidad: '15', unidad: 'g' }],
+      });
+      expect(consumos(r)).toEqual([['L-1', '2027-06-15', 20, 'g'], ['L-2', '2028-01-31', 15, 'g']]);
+      expect(propagarCeboAlInsumo(r, visitaAB)).toBe(r);
+    });
+
+    it('si solo se usó el otro lote, el insumo queda aplicado con ese lote', () => {
+      const visita = acta({ planillaEstaciones: [estacion(1, { cantidadReposicion: 0 }), estacion(2, { cantidadReposicion: 10, ...L2 })] });
+      const r = proponerSinAplicacionDrt(propagarCeboAlInsumo(formularioDrt(), visita), visita);
+      expect(r.sinAplicacion).toBeFalsy();
+      expect(r.insumos[1]).toMatchObject({ aplicado: true, lote: 'L-2', vencimiento: '2028-01-31', cantidad: '10' });
+      expect(consumos(r)).toEqual([['L-2', '2028-01-31', 10, 'g']]);
+    });
+
+    it('un vencimiento distinto en la estación no deja fuera su cebo del mismo lote', () => {
+      const visita = acta({ planillaEstaciones: [estacion(1, { cantidadReposicion: 20 }), estacion(2, { cantidadReposicion: 10, vencimiento: '2027-07-15' })] });
+      expect(consumos(propagarCeboAlInsumo(formularioDrt(), visita))).toEqual([['L-1', '2027-06-15', 30, 'g']]);
+    });
+
+    it('cuenta el cebo propio de una estación aunque la visita sea sin cebo', () => {
+      const base = formularioDrt();
+      const sinCebo = { ...base, drtLocal: { ...base.drtLocal, ceboVisita: { ...DRT_LOCAL_VACIO.ceboVisita, tipoCebo: 'NINGUNO' as const } } };
+      const visita = acta({ planillaEstaciones: [estacion(1, { cantidadReposicion: 20, tipoCebo: 'NINGUNO' }), estacion(2, { cantidadReposicion: 10, tipoCebo: 'PASTA', ...L2 })] });
+      expect(consumos(propagarCeboAlInsumo(sinCebo, visita))).toEqual([['L-2', '2028-01-31', 10, 'g']]);
+    });
+
+    it('convierte cada lote a bloques con el peso del cebo de sus estaciones', () => {
+      const base = formularioDrt();
+      const enBloques = {
+        ...base,
+        insumos: base.insumos.map((i) => ({ ...i, unidad: 'bloque', unidadFija: true })),
+        drtLocal: { ...base.drtLocal, ceboVisita: { ...base.drtLocal.ceboVisita, tipoCebo: 'BLOQUE_10G' as const } },
+      };
+      const visita = acta({ planillaEstaciones: [
+        estacion(1, { cantidadReposicion: 20, tipoCebo: 'BLOQUE_10G' }),
+        estacion(2, { cantidadReposicion: 20, tipoCebo: 'BLOQUE_5G', ...L2 }),
+      ] });
+      expect(consumos(propagarCeboAlInsumo(enBloques, visita))).toEqual([['L-1', '2027-06-15', 2, 'bloque'], ['L-2', '2028-01-31', 4, 'bloque']]);
+    });
+
+    it('conserva las cantidades corregidas a mano de cada lote', () => {
+      let f = propagarCeboAlInsumo(formularioDrt(), visitaAB);
+      f = editarCantidadLoteAdicional(editarInsumoAplicado(f, 'cebo', { cantidad: '25' }), 'cebo', 'L-2', '12,5');
+      const otra = acta({ planillaEstaciones: [estacion(1, { cantidadReposicion: 40 }), estacion(2, { cantidadReposicion: 30, ...L2 })] });
+      f = propagarCeboAlInsumo(f, otra);
+      expect(consumos(f)).toEqual([['L-1', '2027-06-15', 25, 'g'], ['L-2', '2028-01-31', 12.5, 'g']]);
+
+      // Si el lote principal deja de usarse sin haberse corregido, el otro pasa a ser el principal con su corrección.
+      let g = editarCantidadLoteAdicional(propagarCeboAlInsumo(formularioDrt(), visitaAB), 'cebo', 'L-2', '12');
+      g = propagarCeboAlInsumo(g, acta({ planillaEstaciones: [estacion(2, { cantidadReposicion: 15, ...L2 })] }));
+      expect(consumos(g)).toEqual([['L-2', '2028-01-31', 12, 'g']]);
+      g = propagarCeboAlInsumo(g, visitaAB);
+      expect(consumos(g)).toEqual([['L-2', '2028-01-31', 12, 'g'], ['L-1', '2027-06-15', 20, 'g']]);
+    });
+
+    it('si el técnico corrige el número del lote principal por el del segundo, el cierre suma ambos en una línea', () => {
+      const f = editarInsumoAplicado(propagarCeboAlInsumo(formularioDrt(), visitaAB), 'cebo', { lote: 'L-2', vencimiento: '2028-01-31' });
+      expect(consumos(propagarCeboAlInsumo(f, visitaAB))).toEqual([['L-2', '2028-01-31', 35, 'g']]);
+    });
+
+    it('marcar «No aplicado» no envía ningún lote', () => {
+      const f = editarInsumoAplicado(propagarCeboAlInsumo(formularioDrt(), visitaAB), 'cebo', { aplicado: false });
+      expect(consumos(propagarCeboAlInsumo(f, visitaAB))).toEqual([]);
+    });
+
+    it('no deja cerrar con un lote adicional sin cantidad o sin vencimiento', () => {
+      const f = editarCantidadLoteAdicional(propagarCeboAlInsumo({ ...formularioDrt(), areas: 'Patio' }, visitaAB), 'cebo', 'L-2', '');
+      expect(validarCierre(f).insumos).toContain('L-2');
+      expect(validarCamposCierre(f)['insumos.cebo.lotes.L-2']).toBeDefined();
+      const completo = propagarCeboAlInsumo({ ...formularioDrt(), areas: 'Patio' }, visitaAB);
+      expect(validarCierre(completo).insumos).toBeUndefined();
+    });
+
+    it('en una corrección, lo enviado igual a la planilla sigue siendo automático: cambiar de lote no descuenta de más', () => {
+      const enviado = propagarCeboAlInsumo(formularioDrt(), visitaAB);
+      const reabierto = propagarCeboAlInsumo({ ...enviado, drtLocal: formularioDrt().drtLocal }, visitaAB);
+      const corregida = acta({ planillaEstaciones: visitaAB.planillaEstaciones.map((e) => ({ ...e, ...L2 })) });
+      expect(consumos(propagarCeboAlInsumo(reabierto, corregida))).toEqual([['L-2', '2028-01-31', 35, 'g']]);
+    });
+
+    it('el acta lista también el lote que solo figura en las estaciones (hasta 2, como admite el contrato)', () => {
+      const f = propagarCeboAlInsumo(formularioDrt(), visitaAB);
+      expect(sincronizarActaConFormulario(visitaAB, f).lotes).toEqual([{ lote: 'L-1', vencimiento: '2027-06-15' }, { lote: 'L-2', vencimiento: '2028-01-31' }]);
+      const tres = acta({ planillaEstaciones: [...visitaAB.planillaEstaciones, estacion(4, { lote: 'L-3', cantidadReposicion: 5 })] });
+      expect(sincronizarActaConFormulario(tres, f).lotes).toHaveLength(2);
+    });
   });
 
   describe('D2a-5: cebo con stock en BLOQUE', () => {

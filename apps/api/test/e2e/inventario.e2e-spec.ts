@@ -186,6 +186,57 @@ describe('Inventario (GAF-78, GAF-79, GAF-80)', () => {
     });
   });
 
+  describe('dos lotes del mismo insumo en una visita', () => {
+    const porLote = (lote: string, cantidadUtilizada: number, vencimiento: string) => ({ ...consumo(cantidadUtilizada), lote, vencimiento });
+    const saldos = async () =>
+      Object.fromEntries((await stockDelInsumo()).lotes.map((l: { lote: string; cantidadDisponible: number }) => [l.lote, l.cantidadDisponible]));
+
+    it('descuenta cada lote una sola vez, los imprime a ambos y al volver a cerrar solo registra la diferencia', async () => {
+      await entrada(10, admin, 'L-A');
+      await entrada(10, admin, 'L-B');
+      const inspeccionId = await abrirInspeccion();
+      const consumos = [porLote('L-A', 2, '2027-06-30'), porLote('L-B', 3, '2028-01-31')];
+
+      expect((await cerrar(inspeccionId, consumos)).status).toBe(201);
+      expect(await saldos()).toEqual({ 'L-A': 8, 'L-B': 7 });
+
+      const { rows: [documento] } = await t.db.query('SELECT id FROM documentos WHERE inspeccion_id = $1', [inspeccionId]);
+      const contenido = await http.get(`/documentos/${documento.id}/contenido`, supervisor);
+      expect(contenido.status).toBe(200);
+      expect(contenido.body.insumos.map((i: Record<string, unknown>) => [i.lote, i.vencimiento, i.cantidad])).toEqual([
+        ['L-A', '2027-06-30', 2],
+        ['L-B', '2028-01-31', 3],
+      ]);
+
+      // Recierre idéntico: ningún movimiento nuevo.
+      await observar(inspeccionId);
+      expect((await cerrar(inspeccionId, consumos)).status).toBe(201);
+      expect(await saldos()).toEqual({ 'L-A': 8, 'L-B': 7 });
+
+      // Se corrige solo el segundo lote (el número escrito en minúsculas es el mismo lote).
+      await observar(inspeccionId);
+      expect((await cerrar(inspeccionId, [consumos[0], porLote('l-b', 4, '2028-01-31')])).status).toBe(201);
+      expect(await saldos()).toEqual({ 'L-A': 8, 'L-B': 6 });
+
+      // Todo era del segundo lote: el primero se devuelve completo.
+      await observar(inspeccionId);
+      expect((await cerrar(inspeccionId, [porLote('L-B', 6, '2028-01-31')])).status).toBe(201);
+      expect(await saldos()).toEqual({ 'L-A': 10, 'L-B': 4 });
+
+      const { rows } = await t.db.query(
+        'SELECT tipo, lote, cantidad::float AS cantidad FROM inventario_movimientos WHERE inspeccion_id = $1 ORDER BY created_at, lote',
+        [inspeccionId],
+      );
+      expect(rows).toEqual([
+        { tipo: 'CONSUMO', lote: 'L-A', cantidad: -2 },
+        { tipo: 'CONSUMO', lote: 'L-B', cantidad: -3 },
+        { tipo: 'AJUSTE_CONSUMO', lote: 'L-B', cantidad: -1 },
+        { tipo: 'AJUSTE_CONSUMO', lote: 'L-A', cantidad: 2 },
+        { tipo: 'AJUSTE_CONSUMO', lote: 'L-B', cantidad: -2 },
+      ]);
+    });
+  });
+
   describe('D2b: monitoreo sin consumo', () => {
     it('cierra declarando «sin aplicación» sin inventar cantidades y no toca el stock', async () => {
       await entrada(10);
