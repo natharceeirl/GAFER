@@ -215,6 +215,47 @@ const ListaDispositivos: React.FC<ListaDispositivosProps> = ({ clave, titulo, si
  * Controles de campo: chips para opciones cerradas, números con unidad visible y listas repetibles. Se adapta al ancho
  * (los pares de campos pasan a una columna en celular y quedan lado a lado en tablet).
  */
+const VolumenSolucionCampo: React.FC<{
+  valor: number | undefined;
+  ayuda: string;
+  error?: string | null;
+  onCambio: (n: number | undefined) => void;
+}> = ({ valor, ayuda, error, onCambio }) => (
+  <View style={estilos.bloqueVolumen}>
+    <CampoConUnidad
+      clave="volumenSolucionL"
+      titulo="Volumen de solución preparada (opcional)"
+      unidad="L"
+      valor={valor}
+      onCambio={onCambio}
+      error={error}
+    />
+    <Text style={estilos.ayudaCampo}>{ayuda}</Text>
+    <View style={estilos.chips}>
+      {([5, 10, 15, 20] as const).map((v) => {
+        const activo = valor === v;
+        return (
+          <TouchableOpacity
+            key={v}
+            testID={`detalle-volumen-chip-${v}`}
+            onPress={() => onCambio(activo ? undefined : v)}
+            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+            style={[estilos.chip, activo && estilos.chipActivo]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: activo }}
+            accessibilityLabel={`Volumen de solución: ${v} litros`}
+          >
+            <View style={estiloFilaIcono}>
+              {activo ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marca} /> : null}
+              <Text style={[estilos.textoChip, activo && estilos.textoChipActivo]}>{v} L</Text>
+            </View>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  </View>
+);
+
 export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServicio, detalle, onCambio, errorCampo }) => {
   const [dispositivosManualAbiertos, setDispositivosManualAbiertos] = useState(false);
   const d = detalleServicioDe(tipoServicio, detalle);
@@ -226,41 +267,12 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
       const mostrarDispositivos = dispositivosManualAbiertos || totalDispositivos > 0;
       return (
         <View style={estilos.cuerpo} testID="detalle-servicio-DSS">
-          <View style={estilos.bloqueVolumen}>
-            <CampoConUnidad
-              clave="volumenSolucionL"
-              titulo="Volumen de solución preparada (opcional)"
-              unidad="L"
-              valor={d.volumenSolucionL}
-              onCambio={(n) => onCambio({ ...d, volumenSolucionL: n })}
-              error={errorCampo('detalle.volumenSolucionL')}
-            />
-            <Text style={estilos.ayudaCampo}>
-              Mezcla final con agua (ej. 15 L); déjelo vacío si usó gel o polvo.
-            </Text>
-            <View style={estilos.chips}>
-              {([5, 10, 15, 20] as const).map((v) => {
-                const activo = d.volumenSolucionL === v;
-                return (
-                  <TouchableOpacity
-                    key={v}
-                    testID={`detalle-volumen-chip-${v}`}
-                    onPress={() => onCambio({ ...d, volumenSolucionL: activo ? undefined : v })}
-                    hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
-                    style={[estilos.chip, activo && estilos.chipActivo]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: activo }}
-                    accessibilityLabel={`Volumen de solución: ${v} litros`}
-                  >
-                    <View style={estiloFilaIcono}>
-                      {activo ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marca} /> : null}
-                      <Text style={[estilos.textoChip, activo && estilos.textoChipActivo]}>{v} L</Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
+          <VolumenSolucionCampo
+            valor={d.volumenSolucionL}
+            ayuda="Mezcla final con agua (ej. 15 L); déjelo vacío si usó gel o polvo."
+            error={errorCampo('detalle.volumenSolucionL')}
+            onCambio={(n) => onCambio({ ...d, volumenSolucionL: n })}
+          />
           <Chips
             clave="insectosObjetivo"
             titulo="Insecto objetivo (*)"
@@ -326,13 +338,11 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
     case 'DSF':
       return (
         <View style={estilos.cuerpo} testID="detalle-servicio-DSF">
-          <CampoConUnidad
-            clave="volumenSolucionL"
-            titulo="Volumen de solución"
-            unidad="L"
+          <VolumenSolucionCampo
             valor={d.volumenSolucionL}
-            onCambio={(n) => onCambio({ ...d, volumenSolucionL: n })}
+            ayuda="Mezcla final con agua (ej. 20 L al 1%)."
             error={errorCampo('detalle.volumenSolucionL')}
+            onCambio={(n) => onCambio({ ...d, volumenSolucionL: n })}
           />
           <Chips
             clave="objetivos"

@@ -104,6 +104,7 @@ describe('opcionesCatalogoCampo: catálogos del formulario (§4, §13)', () => {
     expect(o.metodos).toEqual([
       'Aspersión',
       'Nebulización',
+      'Atomizado',
       'Pulverización',
       'Termonebulización',
       'Fumigación',
@@ -117,6 +118,16 @@ describe('opcionesCatalogoCampo: catálogos del formulario (§4, §13)', () => {
     expect(o.nivelesInfestacion).toEqual(['Nulo', 'Bajo', 'Moderado', 'Alto']);
     expect(o.causasMalasCondiciones).toEqual(['Agua', 'Polvo', 'Calor']);
     expect(o.tiposInfestacion.length).toBeGreaterThan(0);
+  });
+
+  it('en DSF incluye Atomizado y excluye métodos propios de plagas salvo vínculo explícito', () => {
+    const metodosDsf = opcionesCatalogoCampo(null, 'DSF').metodos;
+    expect(metodosDsf).toContain('Atomizado');
+    expect(metodosDsf).not.toContain('Cebado');
+    expect(metodosDsf).not.toContain('Gel');
+    expect(metodosDsf).not.toContain('Espolvoreo');
+    expect(metodosDsf).not.toContain('Fumigación');
+    expect(metodosDsf).not.toContain('Aspiración');
   });
 
   it('filtra metodos-aplicacion por vínculos de servicio cuando existen', () => {

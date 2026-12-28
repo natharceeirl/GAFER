@@ -55,6 +55,7 @@ export const CATALOGOS_TEXTO_DEFECTO: Record<CatalogoTextoFormularioId, string[]
   'metodos-aplicacion': [
     'Aspersión',
     'Nebulización',
+    'Atomizado',
     'Pulverización',
     'Termonebulización',
     'Cebado',

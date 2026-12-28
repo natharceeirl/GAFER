@@ -709,7 +709,7 @@ export function sinEquiposAutorizados(f: Pick<FormularioCampo, 'equipos' | 'equi
 
 /** Los servicios de limpieza (LRA, LTG, LTS, LAM) no exigen nivel de infestación. */
 export function requiereNivelInfestacion(tipo: TipoServicio): boolean {
-  return tipo === 'DRT' || tipo === 'DSS' || tipo === 'DSF';
+  return tipo === 'DRT' || tipo === 'DSS';
 }
 
 /**

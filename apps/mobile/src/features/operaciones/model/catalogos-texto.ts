@@ -84,6 +84,7 @@ export function opcionesCatalogoCampo(
   tipo: TipoServicio,
   hallazgosMarcados: readonly string[] = [],
 ): CatalogoCampoOpciones {
+  const EXCLUIDOS_DSF = new Set(['cebado', 'gel', 'espolvoreo', 'fumigación', 'fumigacion', 'aspiración', 'aspiracion']);
   const filtrarMetodos = (
     items: string[],
     catMetodos?: Pick<CatalogoTexto, 'items' | 'vinculos'>,
@@ -91,8 +92,10 @@ export function opcionesCatalogoCampo(
     const porVinculo = catMetodos?.vinculos ? hallazgosParaServicio(catMetodos, tipo) : items;
     if (tipo === 'DRT') return porVinculo;
     return porVinculo.filter((item) => {
-      if (item.trim().toLowerCase() !== 'cebado') return true;
-      return Boolean(catMetodos?.vinculos?.[item]?.servicios?.includes(tipo));
+      const clave = item.trim().toLowerCase();
+      if (catMetodos?.vinculos?.[item]?.servicios?.includes(tipo)) return true;
+      if (tipo === 'DSF') return !EXCLUIDOS_DSF.has(clave);
+      return clave !== 'cebado';
     });
   };
   const respaldo: CatalogoCampoOpciones = {
