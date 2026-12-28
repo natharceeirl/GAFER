@@ -15,7 +15,7 @@ const CAMPOS = [
   { clave: 'razonSocial', etiqueta: 'Razón social', modo: 'text', maxLength: undefined },
   { clave: 'ruc', etiqueta: 'RUC', modo: 'numeric', maxLength: 11 },
   { clave: 'direccion', etiqueta: 'Dirección', modo: 'text', maxLength: undefined },
-  { clave: 'telefono', etiqueta: 'Teléfono', modo: 'tel', maxLength: 9 },
+  { clave: 'telefono', etiqueta: 'Teléfono', modo: 'tel', maxLength: 11 },
 ] as const;
 
 function FormularioEmpresa({ empresa }: { empresa: unknown }) {

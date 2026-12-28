@@ -162,17 +162,17 @@ describe('MantenimientoPage', () => {
       escribir('Teléfono', '95555555');
       fireEvent.click(guardar);
       const telefono = screen.getByRole('textbox', { name: 'Teléfono' });
-      expect(telefono).toHaveAttribute('maxlength', '9');
+      expect(telefono).toHaveAttribute('maxlength', '11');
       expect(telefono).toHaveAccessibleDescription(/teléfono de 9 dígitos/);
       await waitFor(() => expect(telefono).toHaveFocus());
       expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
 
-      escribir('Teléfono', '955555555');
+      escribir('Teléfono', '054 421 580');
       fireEvent.click(guardar);
 
       await esperarToast('Datos de la empresa guardados.');
       expect(llamadasA(fetchMock, 'PATCH', '/configuracion')[0].cuerpo).toEqual({
-        parametros: { empresa: { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456786', direccion: 'Av. Unión 123', telefono: '955555555' } },
+        parametros: { empresa: { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456786', direccion: 'Av. Unión 123', telefono: '054 421 580' } },
       });
     });
   });

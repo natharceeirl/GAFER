@@ -29,7 +29,7 @@ interface Props {
 const ANTICIPACIONES = [15, 30, 45, 60, 90];
 const SIN_ERRORES: Errores<keyof DatosCliente> = {};
 const CONTACTOS_ADICIONALES = [
-  { clave: 'telefonosAdicionales', etiqueta: 'Teléfono adicional', tipo: 'tel', maxLength: 9 },
+  { clave: 'telefonosAdicionales', etiqueta: 'Teléfono adicional', tipo: 'tel', maxLength: 11 },
   { clave: 'correosAdicionales', etiqueta: 'Correo adicional', tipo: 'email', maxLength: undefined },
 ] as const;
 
@@ -349,7 +349,7 @@ export function NuevoClientePage({
             required
             type="tel"
             inputMode="tel"
-            maxLength={9}
+            maxLength={11}
             value={datos.contactoTelefono}
             onChange={(e) => set('contactoTelefono', e.target.value)}
             placeholder="Ej.: 900000000"

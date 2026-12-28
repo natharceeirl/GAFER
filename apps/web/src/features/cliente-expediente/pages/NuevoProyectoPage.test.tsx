@@ -76,7 +76,7 @@ describe('NuevoProyectoPage — alta de sede', () => {
     completarAlta();
     const telefono = screen.getByLabelText('Teléfono');
     expect(telefono).toHaveAttribute('inputmode', 'tel');
-    expect(telefono).toHaveAttribute('maxlength', '9');
+    expect(telefono).toHaveAttribute('maxlength', '11');
     escribir('Teléfono', '9581234');
 
     fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));

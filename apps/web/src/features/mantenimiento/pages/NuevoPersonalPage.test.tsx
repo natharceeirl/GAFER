@@ -56,7 +56,7 @@ describe('NuevoPersonalPage', () => {
     expect(screen.getByLabelText('DNI', { normalizer: sinMarcaObligatoria })).toHaveAttribute('maxlength', '8');
     const telefono = screen.getByLabelText('Teléfono', { normalizer: sinMarcaObligatoria });
     expect(telefono).toHaveAttribute('inputmode', 'tel');
-    expect(telefono).toHaveAttribute('maxlength', '9');
+    expect(telefono).toHaveAttribute('maxlength', '11');
   });
 
   it('el cargo se elige con etiquetas de pantalla', () => {

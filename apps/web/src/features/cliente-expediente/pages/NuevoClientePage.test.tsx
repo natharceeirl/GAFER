@@ -178,7 +178,7 @@ describe('NuevoClientePage — alta', () => {
     completarAlta();
     const telefono = screen.getByLabelText('Teléfono');
     expect(telefono).toHaveAttribute('inputmode', 'tel');
-    expect(telefono).toHaveAttribute('maxlength', '9');
+    expect(telefono).toHaveAttribute('maxlength', '11');
     escribir('Teléfono', '95812345678901234567');
 
     enviar('Registrar cliente');
@@ -273,7 +273,7 @@ describe('NuevoClientePage — edición de la ficha', () => {
     });
     render(<NuevoClientePage giros={GIROS} inicial={datosDeFila(fila)} anticipacionInicial={45} onRegistrar={registrar} />);
     expect(screen.getByLabelText('Teléfono adicional 1')).toHaveValue('987 654 321');
-    expect(screen.getByLabelText('Teléfono adicional 1')).toHaveAttribute('maxlength', '9');
+    expect(screen.getByLabelText('Teléfono adicional 1')).toHaveAttribute('maxlength', '11');
     expect(screen.getByLabelText('Teléfono adicional 2')).toHaveValue('954 227 118');
     expect(screen.getByLabelText('Correo adicional 1')).toHaveValue('servicio@kappa.pe');
     expect(screen.queryByLabelText('Nombre del campo 2')).not.toBeInTheDocument();

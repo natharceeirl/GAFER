@@ -218,7 +218,7 @@ export function NuevoProyectoPage({
             required
             type="tel"
             inputMode="tel"
-            maxLength={9}
+            maxLength={11}
             value={datos.contactoTelefono}
             onChange={(e) => set('contactoTelefono', e.target.value)}
             placeholder="Ej.: 054000000"

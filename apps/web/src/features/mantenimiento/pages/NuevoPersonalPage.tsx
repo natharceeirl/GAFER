@@ -84,7 +84,7 @@ export function NuevoPersonalPage({ inicial, existentes = SIN_EXISTENTES, envian
           />
         </Campo>
         <Campo obligatorio id="per-telefono" label="Teléfono" error={visibles.telefono}>
-          <input required {...ariaError('per-telefono', visibles.telefono)} type="tel" inputMode="tel" maxLength={9} value={datos.telefono} onChange={(e) => set('telefono', e.target.value)} placeholder="Ej.: 900000000" />
+          <input required {...ariaError('per-telefono', visibles.telefono)} type="tel" inputMode="tel" maxLength={11} value={datos.telefono} onChange={(e) => set('telefono', e.target.value)} placeholder="Ej.: 900000000" />
         </Campo>
         <Campo obligatorio id="per-nombres" label="Nombres" error={visibles.nombres}>
           <input required {...ariaError('per-nombres', visibles.nombres)} type="text" value={datos.nombres} onChange={(e) => set('nombres', e.target.value)} placeholder="Ej.: Juan Carlos" />
