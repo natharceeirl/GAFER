@@ -501,7 +501,10 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
       expect(within(pasoActual()).getByText('Servicio')).not.toHaveAttribute('aria-current');
       comprobarSalidaUnica();
       expect(screen.getByLabelText('Nombre del plano')).toHaveValue('Planta principal');
+      expect(screen.getByText('Sin imagen elegida')).toBeInTheDocument();
       fireEvent.change(screen.getByLabelText('Imagen del plano'), { target: { files: [imagenPng()] } });
+      expect(screen.getByText('plano-local.png')).toBeInTheDocument();
+      expect(screen.getByText('Reemplazar imagen')).toBeInTheDocument();
       pulsar(screen.getByRole('button', { name: 'Guardar plano' }));
 
       expect(await screen.findByRole('heading', { name: 'Alta completada' })).toBeInTheDocument();

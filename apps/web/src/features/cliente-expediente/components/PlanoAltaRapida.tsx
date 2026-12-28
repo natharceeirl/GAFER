@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AltaFormLayout } from './AltaForm';
 import { PasosAltaRapida } from './PasosAltaRapida';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
+import { SelectorArchivo } from '../../../shared/ui/molecules/SelectorArchivo';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import { useCrearPlano, useSubirImagenPlano } from '../../mapa-murino/api/use-mapa';
 import type { PlanoVista } from '../../mapa-murino/model/mapa-mapper';
@@ -32,9 +33,20 @@ export function PlanoAltaRapida({ codigoCliente, proyectoId, nombreSede, onListo
   const subir = useSubirImagenPlano();
   const [nombre, setNombre] = useState(NOMBRE_PLANO_INICIAL);
   const [archivo, setArchivo] = useState<File | null>(null);
+  const [miniatura, setMiniatura] = useState<string | null>(null);
   const [intentado, setIntentado] = useState(false);
   /** Plano ya creado: si la subida de la imagen falla, reintentar no crea otro plano. */
   const [plano, setPlano] = useState<PlanoVista | null>(null);
+
+  useEffect(() => {
+    if (!archivo || typeof URL.createObjectURL !== 'function') {
+      setMiniatura(null);
+      return;
+    }
+    const url = URL.createObjectURL(archivo);
+    setMiniatura(url);
+    return () => URL.revokeObjectURL(url);
+  }, [archivo]);
 
   const errores = erroresDelPlano(nombre, archivo);
   const visibles = intentado ? errores : {};
@@ -87,12 +99,17 @@ export function PlanoAltaRapida({ codigoCliente, proyectoId, nombreSede, onListo
           ayuda="PNG o JPEG, hasta 10 MB: un plano exportado de Office o una captura satelital."
           ancho="completo"
         >
-          <input
+          <SelectorArchivo
             {...ariaError('alta-plano-imagen', visibles.archivo)}
-            type="file"
             accept="image/png,image/jpeg"
             disabled={enviando}
-            onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
+            tieneArchivo={archivo !== null}
+            nombreActual={archivo?.name ?? null}
+            textoElegir="Elegir imagen"
+            textoReemplazar="Reemplazar imagen"
+            textoVacio="Sin imagen elegida"
+            onElegir={setArchivo}
+            vistaPrevia={miniatura ? <img className="sa__miniatura" src={miniatura} alt="Vista previa de la imagen del plano" /> : null}
           />
         </Campo>
       </Bloque>

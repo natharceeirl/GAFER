@@ -1,0 +1,92 @@
+.sa {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sa__fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+/* El control nativo queda accesible (etiqueta, teclado y lector) pero no se ve: el botón es su cara visible. */
+.ff-campo input.sa__input,
+.sa__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.sa__boton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 14px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  color: var(--gf-ink);
+  font-family: var(--gf-font-ui);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sa__boton:hover:not(:disabled) {
+  border-color: var(--gf-ink-soft);
+}
+
+.sa__input:focus-visible + .sa__boton {
+  outline: 2px solid var(--gf-marca);
+  outline-offset: 2px;
+}
+
+.sa__input[aria-invalid='true'] + .sa__boton {
+  border-color: var(--gf-naranja);
+}
+
+.sa__boton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sa__nombre {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gf-ink);
+}
+
+.sa__nombre--vacio {
+  font-weight: 400;
+  color: var(--gf-ink-faint);
+}
+
+.sa__acciones {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sa__miniatura {
+  display: block;
+  max-width: min(100%, 320px);
+  max-height: 200px;
+  object-fit: contain;
+  border: 1px solid var(--gf-rule);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+}

@@ -33,11 +33,11 @@ async function llenarInsumoNuevo(digesa = 'DIG-1980-SA') {
   escribir('Concentración', '25%');
   escribir('Dosis estándar', '10 ml/L');
   fireEvent.change(screen.getByLabelText('Ficha técnica (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('ficha.pdf')] } });
-  await screen.findByText('Archivo cargado: ficha.pdf');
+  await screen.findByText('ficha.pdf');
   fireEvent.change(screen.getByLabelText('Hoja de seguridad MSDS (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('msds.pdf')] } });
-  await screen.findByText('Archivo cargado: msds.pdf');
+  await screen.findByText('msds.pdf');
   fireEvent.change(screen.getByLabelText('Autorización DIGESA — resolución directoral (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('resolucion.pdf')] } });
-  await screen.findByText('Archivo cargado: resolucion.pdf');
+  await screen.findByText('resolucion.pdf');
 }
 
 describe('MantenimientoPage', () => {
@@ -264,7 +264,7 @@ describe('MantenimientoPage', () => {
 
       expect(await screen.findByText(/No se pudo subir el archivo/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-      await screen.findByText('Archivo cargado: nueva.pdf');
+      await screen.findByText('nueva.pdf');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
 
       expect(await screen.findByText('Insumo actualizado.')).toBeInTheDocument();

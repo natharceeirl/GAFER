@@ -52,7 +52,7 @@ describe('ConfiguracionSeccion', () => {
     it('sube el PDF y guarda la clave sin exigir que se guarde el formulario del director', async () => {
       const estado = crearEstadoApi({ configuracion: configuracionApi({ director: null, resolucionSanitaria: '' }) });
       montar(estado);
-      expect(await screen.findByText('Sin archivo cargado.')).toBeInTheDocument();
+      expect(await screen.findByText('Sin archivo cargado')).toBeInTheDocument();
       fireEvent.change(screen.getByLabelText(etiqueta, { normalizer: sinMarcaObligatoria }), { target: { files: [archivoPdf()] } });
       await screen.findByText('licencia.pdf');
       expect(screen.getByText('Pendiente')).toBeInTheDocument();
@@ -185,6 +185,8 @@ describe('ConfiguracionSeccion', () => {
     fireEvent.change(screen.getByLabelText('Firma gráfica', { normalizer: sinMarcaObligatoria }), { target: { files: [new File([new Uint8Array([137, 80, 78, 71])], 'firma.png', { type: 'image/png' })] } });
 
     expect(await screen.findByAltText('Firma cargada del Director Técnico')).toBeInTheDocument();
+    expect(screen.getByText('firma.png')).toBeInTheDocument();
+    expect(screen.getByText('Reemplazar firma')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
     await waitFor(() => expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(1));
     expect((llamadasA(fetchMock, 'PATCH')[0].cuerpo as { director: { firma: string } }).director.firma).toMatch(/^data:image\/png;base64,/);
@@ -203,6 +205,7 @@ describe('ConfiguracionSeccion', () => {
   it('permite quitar la firma cargada', async () => {
     montar(crearEstadoApi({ configuracion: configuracionApi({ director: { nombre: 'Ing. Ana', cip: '12345', firma: 'data:image/png;base64,AAAA' } }) }));
     await screen.findByAltText('Firma cargada del Director Técnico');
+    expect(screen.getByText('Firma guardada')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Quitar firma' }));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));

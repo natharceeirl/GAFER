@@ -98,11 +98,11 @@ describe('NuevoInsumoPage', () => {
       escribir('Concentración', '25%');
       escribir('Dosis estándar', '10 ml/L');
       fireEvent.change(screen.getByLabelText('Ficha técnica (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('ficha.pdf')] } });
-      await screen.findByText('Archivo cargado: ficha.pdf');
+      await screen.findByText('ficha.pdf');
       fireEvent.change(screen.getByLabelText('Hoja de seguridad MSDS (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('msds.pdf')] } });
-      await screen.findByText('Archivo cargado: msds.pdf');
+      await screen.findByText('msds.pdf');
       fireEvent.change(screen.getByLabelText('Autorización DIGESA — resolución directoral (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('resolucion.pdf')] } });
-      await screen.findByText('Archivo cargado: resolucion.pdf');
+      await screen.findByText('resolucion.pdf');
 
       fireEvent.click(screen.getByRole('button', { name: 'Registrar insumo' }));
 
@@ -199,7 +199,7 @@ describe('NuevoInsumoPage', () => {
       expect(screen.getByRole('heading', { name: 'Editar insumo' })).toBeInTheDocument();
       expect(screen.getByLabelText('Nombre comercial', { normalizer: sinMarcaObligatoria })).toHaveValue('Brodifacoum 0.005% bloque');
       expect(screen.getByLabelText('Presentación', { normalizer: sinMarcaObligatoria })).toHaveValue('BLOQUE');
-      expect(screen.getAllByText('Archivo cargado.')).toHaveLength(2);
+      expect(screen.getAllByText('PDF guardado')).toHaveLength(2);
 
       escribir('Concentración', '0.01%');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
@@ -212,7 +212,7 @@ describe('NuevoInsumoPage', () => {
       expect(screen.getByText('Falta la autorización DIGESA (resolución directoral). Adjúntela para completar la ficha.')).toBeInTheDocument();
 
       fireEvent.change(screen.getByLabelText('Autorización DIGESA — resolución directoral (PDF)', { normalizer: sinMarcaObligatoria }), { target: { files: [pdf('rd.pdf')] } });
-      await screen.findByText('Archivo cargado: rd.pdf');
+      await screen.findByText('rd.pdf');
       expect(screen.queryByText(/Falta la autorización DIGESA/)).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
       expect(onRegistrar.mock.calls[0][0].resolucionKey).toMatch(/^insumos\/resolucion-directoral\//);

@@ -61,10 +61,13 @@ describe('CampoPdf', () => {
     vi.restoreAllMocks();
   });
 
-  it('sin archivo avisa que falta cargarlo', () => {
+  it('sin archivo ofrece elegirlo y avisa que falta cargarlo, sin el texto del control nativo', () => {
     render(<Montaje />);
-    expect(screen.getByText('Sin archivo cargado.')).toBeInTheDocument();
+    expect(screen.getByText('Elegir PDF')).toBeInTheDocument();
+    expect(screen.getByText('Sin archivo cargado')).toBeInTheDocument();
+    expect(screen.queryByText(/Ningún archivo seleccionado/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Ver PDF/ })).toBeNull();
+    expect(screen.queryByText('Ver vista previa')).toBeNull();
   });
 
   it('rechaza en el navegador lo que no es PDF, sin llamar al API', () => {
@@ -99,7 +102,8 @@ describe('CampoPdf', () => {
     expect(screen.getByLabelText('Ficha técnica (PDF)')).toBeDisabled();
     terminar();
     await waitFor(() => expect(screen.getByTestId('clave').textContent).toMatch(/^insumos\/ficha-tecnica\/.+\.pdf$/));
-    expect(screen.getByText('Archivo cargado: ficha-brodifacoum.pdf')).toBeInTheDocument();
+    expect(screen.getByText('ficha-brodifacoum.pdf')).toBeInTheDocument();
+    expect(screen.getByText('Reemplazar PDF')).toBeInTheDocument();
     expect(screen.getByLabelText('Ficha técnica (PDF)')).toBeEnabled();
     expect(onSubiendo.mock.calls.map(([v]) => v)).toEqual([false, true, false]);
   });
@@ -120,12 +124,14 @@ describe('CampoPdf', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('con un archivo ya cargado ofrece verlo y reemplazarlo', async () => {
+  it('con un archivo ya cargado ofrece verlo, su vista previa y reemplazarlo', async () => {
     simularAlmacenamiento();
     const abrir = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     render(<Montaje inicial="insumos/ficha-tecnica/previa.pdf" />);
 
-    expect(screen.getByText('Archivo cargado.')).toBeInTheDocument();
+    expect(screen.getByText('PDF guardado')).toBeInTheDocument();
+    expect(screen.getByText('Reemplazar PDF')).toBeInTheDocument();
+    expect(screen.getByText('Ver vista previa')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Ver PDF' }));
 
     await waitFor(() => expect(abrir).toHaveBeenCalledTimes(1));

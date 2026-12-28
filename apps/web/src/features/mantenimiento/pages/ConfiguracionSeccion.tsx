@@ -1,9 +1,10 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { ConfiguracionSistema } from '@gafer/contracts';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
+import { SelectorArchivo } from '../../../shared/ui/molecules/SelectorArchivo';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { useActualizarConfiguracion, useConfiguracionSistema } from '../api/use-configuracion';
@@ -29,6 +30,7 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
   const [datos, setDatos] = useState<DatosConfiguracion>(() => datosDeConfiguracion(configuracion));
   const [intentado, setIntentado] = useState(false);
   const [errorFirma, setErrorFirma] = useState<string | null>(null);
+  const [nombreFirma, setNombreFirma] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
   /** Campos que se tocaron después del último error del servidor: su error ya no aplica. */
@@ -49,14 +51,15 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
     setAviso(null);
   }
 
-  function cargarFirma(e: ChangeEvent<HTMLInputElement>) {
-    const archivo = e.target.files?.[0];
-    if (!archivo) return;
+  function cargarFirma(archivo: File) {
     const problema = validarFirma(archivo);
     setErrorFirma(problema);
     if (problema) return;
     const lector = new FileReader();
-    lector.onload = () => set('directorFirma', typeof lector.result === 'string' ? lector.result : null);
+    lector.onload = () => {
+      set('directorFirma', typeof lector.result === 'string' ? lector.result : null);
+      setNombreFirma(archivo.name);
+    };
     lector.readAsDataURL(archivo);
   }
 
@@ -108,16 +111,34 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
           />
         </Campo>
         <Campo id="dir-firma" label="Firma gráfica" error={errorFirma ?? visibles.directorFirma} ayuda="Imagen PNG o JPG con fondo claro, de hasta 1 MB." ancho="completo">
-          <input id="dir-firma" type="file" accept="image/png,image/jpeg" onChange={cargarFirma} />
+          <SelectorArchivo
+            {...ariaError('dir-firma', errorFirma ?? visibles.directorFirma)}
+            accept="image/png,image/jpeg"
+            tieneArchivo={Boolean(datos.directorFirma)}
+            nombreActual={datos.directorFirma ? nombreFirma ?? 'Firma guardada' : null}
+            textoElegir="Elegir imagen"
+            textoReemplazar="Reemplazar firma"
+            textoVacio="Sin firma cargada"
+            onElegir={cargarFirma}
+            acciones={
+              datos.directorFirma ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    set('directorFirma', null);
+                    setNombreFirma(null);
+                  }}
+                >
+                  Quitar firma
+                </Button>
+              ) : null
+            }
+            vistaPrevia={
+              datos.directorFirma ? <img className="mant-director__firma sa__miniatura" src={datos.directorFirma} alt="Firma cargada del Director Técnico" /> : null
+            }
+          />
         </Campo>
-        {datos.directorFirma ? (
-          <div className="ff-campo--completo">
-            <img className="mant-director__firma" src={datos.directorFirma} alt="Firma cargada del Director Técnico" />
-            <Button type="button" variant="secondary" onClick={() => set('directorFirma', null)}>
-              Quitar firma
-            </Button>
-          </div>
-        ) : null}
       </Bloque>
       <Bloque titulo="Resolución sanitaria">
         <Campo id="dir-resolucion" label="Resolución sanitaria de GAFER" error={visibles.resolucionSanitaria} ancho="completo" obligatorio>
