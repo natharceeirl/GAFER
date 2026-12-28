@@ -3,16 +3,17 @@ import type { AlertaInventario, StockInsumo } from '@gafer/contracts';
 import { AlertCircle, AlertTriangle, ChevronDown, Info, PackagePlus, X } from 'lucide-react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Combobox } from '../../../shared/ui/molecules/Combobox';
+import { ConfirmDialog } from '../../../shared/ui/molecules/ConfirmDialog';
 import { DataTable, type ColumnaTabla } from '../../../shared/ui/molecules/DataTable';
 import { Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { Button } from '../../../shared/ui/atoms/Button';
-import { fechaLocal } from '../../../shared/lib/fecha';
+import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
 import { toast } from '../../../shared/lib/toast';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import type { Rol } from '../../auth/model/roles';
 import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
 import { useAlertasInventario, useRegistrarEntrada, useStock } from '../api/use-inventario';
-import { aEntradaStock, formatearCantidad, puedeGestionarInventario, validarEntrada, type DatosEntrada } from '../model/entradas';
+import { aEntradaStock, formatearCantidad, loteVencido, puedeGestionarInventario, validarEntrada, type DatosEntrada } from '../model/entradas';
 import { CeldaUmbral } from '../components/CeldaUmbral';
 import { TablaMovimientos } from '../components/TablaMovimientos';
 import './inventario-page.css';
@@ -154,6 +155,8 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
     ...camposServidor,
     ...Object.fromEntries(Object.entries(validarEntrada(entrada)).filter(([campo]) => intentado || tocados[campo as CampoEntrada])),
   };
+  const [confirmandoVencido, setConfirmandoVencido] = useState(false);
+  const vencido = loteVencido(entrada.fechaVencimiento, fechaLocal());
   const elegido = insumos.find((s) => s.insumoId === entrada.insumoId);
   const gestiona = puedeGestionarInventario(rol);
   const puedeRegistrar = gestiona && insumos.length > 0;
@@ -218,6 +221,12 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
     if (registrar.isPending) return;
     setIntentado(true);
     if (Object.keys(validarEntrada(entrada)).length > 0 || !elegido) return;
+    if (vencido) setConfirmandoVencido(true);
+    else registrarEntrada();
+  }
+
+  function registrarEntrada() {
+    if (registrar.isPending || !elegido) return;
     const cuerpo = aEntradaStock(entrada);
     registrar.mutate(cuerpo, {
       onSuccess: () => {
@@ -466,6 +475,15 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
                     />
                   </Campo>
                 </div>
+                {vencido ? (
+                  <div className="inv-vencido" role="alert">
+                    <AlertTriangle size={22} aria-hidden="true" />
+                    <div>
+                      <strong>Lote vencido</strong>
+                      <span>Este lote venció el {fechaCorta(entrada.fechaVencimiento, '')}. Un producto vencido no debe usarse en un servicio. Revise la fecha antes de registrarlo.</span>
+                    </div>
+                  </div>
+                ) : null}
                 <div className="inv-entrada__acciones">
                   <Button type="submit" variant="primary" disabled={registrar.isPending}>
                     <PackagePlus size={16} aria-hidden="true" />
@@ -477,6 +495,19 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
           </div>
         </dialog>
       ) : null}
+      <ConfirmDialog
+        abierto={confirmandoVencido}
+        titulo={`El lote ${entrada.lote.trim()} ya está vencido`}
+        mensaje={`Venció el ${fechaCorta(entrada.fechaVencimiento, '')}. Si lo registra, sumará ${entrada.cantidad} ${elegido?.unidadMedida ?? ''} al stock disponible de ${elegido?.nombreComercial ?? ''}. ¿Desea registrarlo de todos modos?`}
+        etiquetaConfirmar="Registrar de todos modos"
+        etiquetaCancelar="Revisar la fecha"
+        variante="peligro"
+        onCancelar={() => setConfirmandoVencido(false)}
+        onConfirmar={() => {
+          setConfirmandoVencido(false);
+          registrarEntrada();
+        }}
+      />
     </div>
   );
 }

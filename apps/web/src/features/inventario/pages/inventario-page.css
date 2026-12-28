@@ -372,3 +372,24 @@
   color: var(--gf-rojo);
   font-size: 12px;
 }
+
+.inv-vencido {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 16px;
+  border: 2px solid var(--gf-rojo);
+  border-radius: var(--gf-radius);
+  background: var(--gf-rojo-ink);
+  color: var(--gf-rojo);
+  font-size: 14px;
+}
+
+.inv-vencido svg {
+  flex: none;
+}
+
+.inv-vencido strong {
+  display: block;
+  font-size: 16px;
+}

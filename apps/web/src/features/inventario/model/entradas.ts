@@ -37,6 +37,12 @@ export function validarEntrada(d: DatosEntrada): Partial<Record<keyof DatosEntra
   return e;
 }
 
+/** El lote venció antes de hoy (el día del vencimiento todavía vale). Se advierte dos veces, pero no se bloquea. */
+export function loteVencido(fechaVencimiento: string, hoy: string): boolean {
+  const fecha = fechaVencimiento.trim();
+  return FechaSchema.safeParse(fecha).success && fecha < hoy;
+}
+
 export function aEntradaStock(d: DatosEntrada): EntradaStock {
   return {
     insumoId: d.insumoId,

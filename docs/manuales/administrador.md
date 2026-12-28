@@ -542,8 +542,9 @@ El consumo de insumos se descuenta automáticamente al cerrar cada servicio desd
    - **Lote**.
    - **Cantidad** (mayor a 0, con hasta 3 decimales; se expresa en la unidad del insumo).
    - **Fecha de ingreso**.
+   - **Vencimiento del lote**.
    - **Proveedor**.
-3. Hacer clic en **Registrar entrada**.
+3. Hacer clic en **Registrar entrada**. Si el lote ya venció, el formulario muestra el aviso **Lote vencido** y, al registrar, pide confirmar: **Revisar la fecha** vuelve al formulario y **Registrar de todos modos** guarda la entrada.
 
 ### 10.2 Fijar el umbral mínimo
 
