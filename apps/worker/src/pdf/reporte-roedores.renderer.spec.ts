@@ -5,9 +5,9 @@ import { join } from 'path';
 import { deflateSync } from 'zlib';
 import { estadoDelMapa, reporteRoedores, type DatosInformePdf, type EventoEstacion, type VisitaMapa } from '@gafer/api';
 import { LEYENDA_ESTADO_VISITA, LEYENDA_TIPO_DISPOSITIVO, type InspeccionRegistrada, type ReporteRoedores } from '@gafer/contracts';
-import { COLORES_AURA, COLORES_ICONO, MAX_FOTOS_REPORTE, PdfkitReporteRoedoresRenderer, formatoDeHojaDelPlano } from './reporte-roedores.renderer';
+import { COLORES_AURA, COLORES_ICONO, MARCA_MAPA_DE_CALOR, MAX_FOTOS_REPORTE, PdfkitReporteRoedoresRenderer, formatoDeHojaDelPlano } from './reporte-roedores.renderer';
 import { cargarLogoGafer } from './logo-gafer';
-import { imagenesPorHoja, type ImagenEnHoja } from '../testing/imagenes-pdf';
+import { capasDeCalorPorHoja, imagenesPorHoja, type ImagenEnHoja } from '../testing/imagenes-pdf';
 import { NOTA_VISTA_PREVIA, RendererBorrador } from './marca-borrador';
 
 const PLANO = { id: 'plano-1', nombre: 'Planta baja', puntos: [{ x: 0, y: 0 }, { x: 416, y: 0 }, { x: 416, y: 288 }, { x: 0, y: 288 }], cerrado: true };
@@ -171,9 +171,13 @@ async function imagenesDibujadas(buffer: Buffer): Promise<Array<{ ancho: number;
   for (let n = 1; n <= documento.numPages; n++) {
     const { fnArray, argsArray } = await (await documento.getPage(n)).getOperatorList();
     let ultima: number[] = [1, 0, 0, 1, 0, 0];
+    // La capa del mapa de calor va en su contenido marcado: no es una imagen del plano.
+    let enCalor = 0;
     fnArray.forEach((fn: number, i: number) => {
+      if (fn === pdfjs.OPS.beginMarkedContent && [argsArray[i]?.[0], argsArray[i]?.[0]?.name].includes(MARCA_MAPA_DE_CALOR)) enCalor++;
+      else if (fn === pdfjs.OPS.endMarkedContent && enCalor > 0) enCalor--;
       if (fn === pdfjs.OPS.transform) ultima = argsArray[i];
-      if (fn === pdfjs.OPS.paintImageXObject) imagenes.push({ ancho: Math.abs(ultima[0]), alto: Math.abs(ultima[3]) });
+      if (fn === pdfjs.OPS.paintImageXObject && enCalor === 0) imagenes.push({ ancho: Math.abs(ultima[0]), alto: Math.abs(ultima[3]) });
     });
   }
   return imagenes;
@@ -328,6 +332,16 @@ describe('PdfkitReporteRoedoresRenderer (GAF-63)', () => {
       const colores = await coloresDeRelleno(pdfConImagen);
       expect(colores).toContain(COLORES_AURA.ROJO);
       expect(colores).toContain(COLORES_ICONO.ROJO);
+
+      // El mapa de calor va sobre la imagen, del mismo tamaño que ella.
+      const fondos = (await imagenesPorHoja(pdfConImagen)).flat().filter((i) => i.ancho > 100);
+      const capas = (await capasDeCalorPorHoja(pdfConImagen)).flat();
+      expect(fondos).toHaveLength(2);
+      for (const fondo of fondos) {
+        const capa = capas.find((c) => Math.abs(c.x - fondo.x) < 0.5 && Math.abs(c.y - fondo.y) < 0.5);
+        expect(capa?.ancho).toBeCloseTo(fondo.ancho, 1);
+        expect(capa?.alto).toBeCloseTo(fondo.alto, 1);
+      }
     });
 
     it('lista bajo el plano las estaciones que no tienen posición sobre la imagen', async () => {
@@ -474,7 +488,7 @@ describe('PdfkitReporteRoedoresRenderer · leyenda de GAFER (GAF-102)', () => {
     expect(colores).toContain(COLORES_AURA.ROJO);
   });
 
-  it('sin aura no dibuja halos, ni su leyenda, ni sus columnas', async () => {
+  it('sin aura no dibuja el mapa de calor, ni su leyenda, ni sus columnas', async () => {
     const pdfSinAura = await renderer.renderizar(datosBase({ reporteRoedores: reporteGafer(false) }));
     const { texto } = await leer(pdfSinAura);
     expect(texto).not.toContain('Aura: tendencia');
@@ -485,6 +499,28 @@ describe('PdfkitReporteRoedoresRenderer · leyenda de GAFER (GAF-102)', () => {
     // Las estaciones con aura roja y amarilla no irradian (el verde es también el relleno del terreno).
     const colores = await coloresDeRelleno(pdfSinAura);
     for (const color of [COLORES_AURA.ROJO, COLORES_AURA.AMARILLO]) expect(colores).not.toContain(color);
+    expect((await capasDeCalorPorHoja(pdfSinAura)).flat()).toHaveLength(0);
+  });
+
+  it('con aura, el mapa de calor cubre el marco del plano en su hoja y en el comparativo, debajo de las estaciones', async () => {
+    const pdf = await renderer.renderizar(datosBase({ reporteRoedores: reporteGafer(true) }));
+    const hojas = await capasDeCalorPorHoja(pdf);
+    const { texto } = await leer(pdf);
+    expect(texto).toContain('Mapa murino comparativo');
+    // La hoja del plano (Planta baja; el Almacén no tiene estaciones con aura) y los dos mapas del comparativo.
+    const conCalor = hojas.flatMap((capas, i) => capas.map((c) => ({ hoja: i, ...c })));
+    expect(conCalor.length).toBeGreaterThanOrEqual(2);
+    const delPlano = conCalor[0];
+    // Cubre el marco del mapa (ancho útil de la hoja), no un halo alrededor de cada estación.
+    expect(delPlano.ancho).toBeGreaterThan(400);
+    expect(delPlano.alto).toBeGreaterThan(200);
+    // Los números de las estaciones se escriben después (encima) de la capa en la misma hoja.
+    const documento = await abrir(pdf);
+    const { fnArray } = await (await documento.getPage(delPlano.hoja + 1)).getOperatorList();
+    const indiceCalor = fnArray.indexOf(pdfjs.OPS.paintImageXObject);
+    const ultimoTexto = fnArray.lastIndexOf(pdfjs.OPS.showText);
+    expect(indiceCalor).toBeGreaterThan(-1);
+    expect(ultimoTexto).toBeGreaterThan(indiceCalor);
   });
 
   it('una estación anterior a GAF-102 sin tipo elegido figura como trampa sin especificar, también en la leyenda', async () => {
