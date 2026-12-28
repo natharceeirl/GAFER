@@ -1,0 +1,10 @@
+/* Spec §4: corregir el reporte de roedores antes de aprobarlo. Solo disposición: colores y botones del sistema. */
+.corregir-reporte {
+  display: grid;
+  gap: 10px;
+}
+.corregir-reporte__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}

@@ -206,6 +206,14 @@ Un **Reporte de Inspección de Roedores** **En revisión** u **Observado** todav
 
 El borrador lleva la marca de agua **BORRADOR** en cada hoja, figura **Sin número** y **Pendiente de aprobación**, y no es válido como documento final. No cambia el documento: el número, la aprobación y el PDF final se asignan al aprobar. Si el documento cambia (por ejemplo, se observa o se aprueba), el borrador anterior deja de estar disponible y se borra; los borradores también se borran a las 24 horas. Si el servicio de PDF no responde en 2 minutos, aparece **No se pudo generar la vista previa: el servicio de PDF no respondió. Intente de nuevo.** y el botón **Intentar de nuevo**. Los informes no tienen vista previa: su contenido se revisa y corrige en la misma pantalla (sección 4.8).
 
+### 4.12 Corregir el reporte de roedores antes de aprobarlo
+
+Un **Reporte de Inspección de Roedores** **En revisión** u **Observado** muestra el recuadro **Corregir el reporte**:
+
+- **Corregir observaciones, personal e insumos:** abre el informe de la misma visita directamente en **Editar contenido** (sección 4.8). Las observaciones, recomendaciones, el personal, los insumos declarados, las horas y los técnicos del reporte salen de ese informe; la corrección se ve en la siguiente vista previa. Si el informe ya está aprobado, aparece **El informe de la visita ya está aprobado: para corregirlo, el Administrador debe reabrirlo.** y el botón para verlo.
+- **Corregir estaciones en Mapa Murino:** abre el Mapa Murino en el cliente, la sede y la visita del reporte.
+- **Regenerar reporte:** después de corregir las estaciones, vuelve a tomar el mapa actual de esa visita en el **mismo** reporte. Pide confirmación; no anula el reporte ni crea otro, y el número se asigna al aprobar. Los datos anteriores se conservan, la regeneración queda en el historial (**Reporte regenerado con los datos actuales del mapa murino**) y la vista previa se actualiza sola. Un reporte **Observado** vuelve a **En revisión**. Un reporte aprobado no se regenera: el Administrador debe reabrirlo primero.
+
 ---
 
 ## 5. Programación de visitas
@@ -323,7 +331,7 @@ Si la sede todavía no tiene visitas con estaciones registradas, el sistema mues
 
 El PDF del reporte tiene estas secciones: datos de la inspección, Mapa Murino Dinámico (cada plano en su propia hoja, en A4 horizontal o en A3 si el plano tiene más de 50 estaciones), insumos utilizados, personal, historial de consumos (tabla de colores por visita), tabla resumen por estación, estadísticas para el cliente, observaciones y recomendaciones, hasta 12 fotografías y el cierre con la firma del técnico y del Director Técnico.
 
-- El mapa y las estadísticas se calculan al generar el reporte y quedan fijos: lo que se revisa es lo que se emite al aprobar.
+- El mapa y las estadísticas se calculan al generar el reporte y quedan fijos: lo que se revisa es lo que se emite al aprobar. Si corrige el mapa antes de aprobar, regenere el reporte (sección 4.12).
 - Los técnicos, la hora, las condiciones, las observaciones, las fotos y la firma del técnico salen de la inspección de esa visita, con las correcciones hechas en su informe.
 - **Acciones correctivas pendientes del cliente:** son las recomendaciones de la visita que ya se habían dado en visitas anteriores del mismo servicio. Se listan con la fecha en que se dieron por primera vez.
 

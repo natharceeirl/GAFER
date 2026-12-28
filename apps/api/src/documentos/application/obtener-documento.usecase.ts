@@ -8,7 +8,14 @@ import {
   DocumentoDetalleLectura,
   DocumentoRepository,
 } from '../domain/ports/documento.repository';
-import { REPORTE_ROEDORES_REPOSITORY, ReporteRoedoresRepository } from '../domain/ports/reporte-roedores.port';
+import {
+  InformeDeLaVisita,
+  REPORTE_ROEDORES_ORIGEN,
+  REPORTE_ROEDORES_REPOSITORY,
+  ReporteRoedoresOrigenPort,
+  ReporteRoedoresRepository,
+} from '../domain/ports/reporte-roedores.port';
+import { ESTADOS_REPORTE_REGENERABLE } from '../domain/documento';
 import { VerificarEvidenciasUseCase } from './verificar-evidencias.usecase';
 
 /** Detalle con las fotos y firmas de la inspección del documento y su estado de llegada (GAF-39). */
@@ -21,6 +28,21 @@ export interface DocumentoDetalleConEvidencias extends DocumentoDetalleLectura {
   datosCertificado?: CertificadoSaneamiento | null;
   /** Visita y presentación originales para crear un reporte a partir de uno anulado. */
   origenReporte?: CrearReporteRoedores;
+  /** Spec §4: en un reporte de roedores aún sin aprobar, de dónde sale cada parte para corregirlo. */
+  correccionReporte?: CorreccionReporte;
+}
+
+/**
+ * Cómo corregir un reporte de roedores antes de aprobarlo: las estaciones, en el mapa murino de su visita (y luego se
+ * regenera); las secciones de texto, en el informe de esa visita.
+ */
+export interface CorreccionReporte {
+  proyectoId: string;
+  visitaId: string;
+  /** AAAA-MM-DD */
+  fechaVisita: string;
+  /** Informe de la inspección de la visita; `null` si la visita no tiene informe. */
+  informeVisita: InformeDeLaVisita | null;
 }
 
 @Injectable()
@@ -32,6 +54,7 @@ export class ObtenerDocumentoUseCase {
     @Optional() @Inject(CERTIFICADO_ORIGEN) private readonly origenCertificado?: CertificadoOrigenPort,
     @Optional() @Inject(REPORTE_ROEDORES_REPOSITORY) private readonly reportes?: ReporteRoedoresRepository,
     @Optional() @Inject(RELOJ_CERTIFICADO) private readonly ahora: () => Date = () => new Date(),
+    @Optional() @Inject(REPORTE_ROEDORES_ORIGEN) private readonly origenReporte?: ReporteRoedoresOrigenPort,
   ) {}
 
   async ejecutar(id: string): Promise<DocumentoDetalleConEvidencias> {
@@ -49,12 +72,27 @@ export class ObtenerDocumentoUseCase {
         ...(reporte && { origenReporte: { proyectoId: reporte.proyectoId, visitaId: reporte.visitaId, incluirAura: reporte.presentacion?.aura } }),
       };
     }
+    if (detalle.tipo === 'REPORTE' && ESTADOS_REPORTE_REGENERABLE.includes(detalle.estado)) {
+      const correccionReporte = await this.correccionReporte(detalle.id);
+      return { ...detalle, evidencias, ...(correccionReporte && { correccionReporte }) };
+    }
     if (!this.certificados || !this.origenCertificado) return { ...detalle, evidencias };
     return {
       ...detalle,
       evidencias,
       certificado: detalle.tipo === 'INFORME' ? await this.certificadoDeInforme(detalle, this.certificados, this.origenCertificado) : null,
       datosCertificado: detalle.tipo === 'CERTIFICADO' ? await this.certificados.buscar(detalle.id) : null,
+    };
+  }
+
+  private async correccionReporte(id: string): Promise<CorreccionReporte | null> {
+    const reporte = await this.reportes?.buscar(id);
+    if (!reporte) return null;
+    return {
+      proyectoId: reporte.proyectoId,
+      visitaId: reporte.visitaId,
+      fechaVisita: reporte.fechaVisita,
+      informeVisita: (await this.origenReporte?.informeDeLaVisita(reporte)) ?? null,
     };
   }
 

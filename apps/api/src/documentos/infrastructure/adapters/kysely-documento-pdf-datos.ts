@@ -22,7 +22,7 @@ import { codigoAsignado } from '../../domain/documento';
 import { interpretarFirma, esImagenFirma } from '../../domain/firma-imagen';
 import { imagenesAnterioresDelReporteRoedores, imagenesDelReporteRoedores } from '../../domain/imagenes-reporte-roedores';
 import { accionesCorrectivasPendientes, type AccionCorrectivaPendiente } from '../../domain/reporte-roedores-programa';
-import { inspeccionDeLaVisita } from './kysely-reporte-roedores';
+import { informeDeLaInspeccion, inspeccionDelReporte as inspeccionCongeladaDelReporte } from './kysely-reporte-roedores';
 import {
   ALMACEN_PDF,
   AlmacenPdfPort,
@@ -486,16 +486,9 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
    * inspección, para que el reporte diga lo mismo que el informe aprobado.
    */
   private async inspeccionDelReporte(reporte: NonNullable<DatosInformePdf['reporteRoedores']>) {
-    const inspeccionId = reporte.inspeccionId !== undefined ? reporte.inspeccionId : await inspeccionDeLaVisita(this.db, reporte.visitaId);
+    const inspeccionId = await inspeccionCongeladaDelReporte(this.db, reporte);
     if (!inspeccionId) return { inspeccionId: null, documentoCorregido: null };
-    const informe = await this.db
-      .selectFrom('documentos')
-      .select('id')
-      .where('inspeccion_id', '=', inspeccionId)
-      .where('tipo', '=', 'INFORME')
-      .where('estado', '!=', 'ANULADO')
-      .orderBy('created_at', 'desc')
-      .executeTakeFirst();
+    const informe = await informeDeLaInspeccion(this.db, inspeccionId);
     return { inspeccionId, documentoCorregido: informe?.id ?? null };
   }
 

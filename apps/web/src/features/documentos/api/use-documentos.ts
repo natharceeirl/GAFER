@@ -18,6 +18,7 @@ import {
   guardarSeleccionPdf,
   obtenerDocumento,
   reabrirDocumento,
+  regenerarReporte,
   solicitarPdf,
   transicionarDocumento,
   type FiltrosDocumentos,
@@ -187,6 +188,18 @@ export function useVistaPrevia(id: string, solicitudId: string | null, { interva
 
 export function useDescargarPdf() {
   return useMutation({ mutationFn: (id: string) => descargarPdf(id) });
+}
+
+/** Spec §4: regenera el reporte de roedores con el mapa murino actual; el detalle y las alertas se vuelven a leer. */
+export function useRegenerarReporte() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => regenerarReporte(id),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: documentosKeys.todos }),
+      queryClient.invalidateQueries({ queryKey: estadisticasKeys.alertas }),
+    ]),
+  });
 }
 
 /** GAF-51: el Administrador reabre un documento aprobado para modificarlo. */

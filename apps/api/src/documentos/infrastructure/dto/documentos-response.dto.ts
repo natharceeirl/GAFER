@@ -294,6 +294,25 @@ export class DocumentoDetalleResponseDto extends DocumentoResumenResponseDto {
   })
   origenReporte?: { proyectoId: string; visitaId?: string; incluirAura?: boolean };
 
+  @ApiPropertyOptional({
+    description:
+      'Spec §4: solo en un reporte de roedores en revisión u observado. Sede y visita del mapa murino (las estaciones se ' +
+      'corrigen allí y luego se regenera el reporte) y el informe de esa visita (las secciones de texto se corrigen en él); ' +
+      '`informeVisita` es nulo si la visita no tiene informe',
+    example: {
+      proyectoId: 'b1111111-1111-4111-8111-111111111111',
+      visitaId: 'e1111111-1111-4111-8111-111111111111',
+      fechaVisita: '2026-11-24',
+      informeVisita: { id: 'd2222222-2222-4222-8222-222222222222', codigo: null, estado: 'ENVIADO_A_REVISION' },
+    },
+  })
+  correccionReporte?: {
+    proyectoId: string;
+    visitaId: string;
+    fechaVisita: string;
+    informeVisita: { id: string; codigo: string | null; estado: string } | null;
+  };
+
   @ApiProperty({
     type: [EvidenciaDocumentoResponseDto],
     description: 'Fotos y firmas de la inspección del documento, en orden de captura (vacío si no sale de una inspección)',

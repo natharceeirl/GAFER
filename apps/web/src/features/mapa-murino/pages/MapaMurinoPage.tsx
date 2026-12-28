@@ -11,6 +11,8 @@ export interface SeleccionMapa {
   clienteId: string;
   /** Sede (proyecto) del cliente; sin ella se abre la primera. */
   proyectoId?: string;
+  /** Spec §4: visita que se muestra al abrir (p. ej. la de un reporte de roedores a corregir); sin ella, la última. */
+  visitaId?: string;
 }
 
 interface Props {
@@ -84,7 +86,15 @@ export function MapaMurinoPage({ seleccion, onSeleccionar, rol }: Props) {
               visita={visitaVista?.proyectoId === sede.id ? { id: visitaVista.id, fecha: visitaVista.fecha } : null}
               incluirAura={aura}
             />
-            <PlanosProyecto key={sede.id} proyectoId={sede.id} rol={rol} onVisitaVista={alVerVisita} aura={aura} onCambiarAura={setAura} />
+            <PlanosProyecto
+              key={sede.id}
+              proyectoId={sede.id}
+              rol={rol}
+              onVisitaVista={alVerVisita}
+              aura={aura}
+              onCambiarAura={setAura}
+              visitaInicialId={seleccion?.proyectoId === sede.id ? seleccion.visitaId : undefined}
+            />
           </>
         )}
       </>

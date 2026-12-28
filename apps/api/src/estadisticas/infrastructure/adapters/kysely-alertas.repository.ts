@@ -103,12 +103,14 @@ export class KyselyAlertasRepository implements AlertasRepository {
   }
 
   async documentosEnRevision(): Promise<DocumentoEnRevision[]> {
-    // Un documento puede volver a revisión tras ser observado: cuenta desde el último envío.
+    // Un documento puede volver a revisión tras ser observado: cuenta desde el último envío. Regenerar un reporte que ya
+    // estaba en revisión (spec §4) queda en el historial sin cambiar de estado: no es un nuevo envío.
     const { rows } = await sql<{ id: string; codigo: string | null; cliente_id: string; codigo_corto: string; enviado_en: Date }>`
       SELECT d.id, d.codigo, d.cliente_id, c.codigo_corto,
              COALESCE(
                (SELECT max(t.created_at) FROM documentos_transiciones t
-                 WHERE t.documento_id = d.id AND t.estado_nuevo = 'ENVIADO_A_REVISION'),
+                 WHERE t.documento_id = d.id AND t.estado_nuevo = 'ENVIADO_A_REVISION'
+                   AND t.estado_anterior IS DISTINCT FROM t.estado_nuevo),
                d.updated_at
              ) AS enviado_en
         FROM documentos d
