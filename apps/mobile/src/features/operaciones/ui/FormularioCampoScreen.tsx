@@ -1857,7 +1857,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       ? (formulario.drtLocal as { insumoCebo?: { id?: string } }).insumoCebo?.id
       : undefined;
     const insumoCebo = formulario.insumos.find((i) => idCebo && i.insumoId === idCebo)
-      ?? formulario.insumos.find((i) => principio && i.principioActivo?.trim().toLowerCase() === principio && i.lotesDisponibles?.length)
+      ?? formulario.insumos.find((i) => principio && i.principioActivo?.trim().toLowerCase() === principio && i.lotesDisponibles)
       ?? formulario.insumos.find((i) => i.lotesDisponibles?.length);
     return (
       <PasoCeboVisitaDrt

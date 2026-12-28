@@ -60,6 +60,7 @@ export interface InsumoAplicado {
   /** Registro sanitario DIGESA y concentración del catálogo (solo se muestran). */
   registroDigesa?: string;
   concentracion?: string;
+  /** Vacía: el inventario no tiene lotes con stock. Ausente: el inventario no se descargó. */
   lotesDisponibles?: LoteDisponibleAgenda[];
   aplicado: boolean;
   lote: string;
@@ -610,7 +611,8 @@ export function crearFormularioCampo({
       dosisReferencial: dosisRef,
       ...(registroDigesa ? { registroDigesa } : {}),
       ...(concentracion ? { concentracion } : {}),
-      ...(lotesDisponibles?.length ? { lotesDisponibles } : {}),
+      // Una lista vacía (sin stock) se conserva: no es lo mismo que no haber descargado el inventario.
+      ...(lotesDisponibles ? { lotesDisponibles } : {}),
       dosisReal: '',
       aplicado: false,
       lote: lote?.lote ?? '',

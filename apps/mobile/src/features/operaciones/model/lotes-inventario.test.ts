@@ -42,4 +42,13 @@ describe('lotes del inventario sin conexión (D2a-2)', () => {
     expect(avisoLote('L-99', '2027-01-01', undefined, HOY)).toBeNull();
     expect(avisoLote('', undefined, inventario, HOY)).toBeNull();
   });
+
+  it('una lista vacía es «sin lotes con stock»: avisa y no propone el de la última visita; undefined es «sin descargar»', () => {
+    const previo = { lote: 'L-01', vencimiento: '2027-01-31' };
+    expect(loteSugerido([], previo, HOY)).toBeUndefined();
+    expect(avisoLote('L-01', '2027-01-31', [], HOY)).toBe('SIN_STOCK');
+    expect(avisoLote('', undefined, [], HOY)).toBe('SIN_STOCK');
+    expect(avisoLote('L-01', '2026-01-31', [], HOY)).toBe('VENCIDO');
+    expect(avisoLote('', undefined, undefined, HOY)).toBeNull();
+  });
 });

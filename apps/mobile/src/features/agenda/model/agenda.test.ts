@@ -279,7 +279,10 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       expect(borrador?.observaciones).toBe(primeraVisita.observaciones);
     });
 
-    it('conserva la última visita y los lotes al iniciar una atención desde la agenda guardada', async () => {
+    it.each([
+      { caso: 'con stock', lotesDisponibles: [{ lote: 'LOTE-A', cantidadDisponible: 12, unidadMedida: 'L' }] },
+      { caso: 'sin lotes con stock (lista vacía)', lotesDisponibles: [] },
+    ])('conserva la última visita y los lotes al iniciar una atención desde la agenda guardada: $caso', async ({ lotesDisponibles }) => {
       const ultimaVisita = { fecha: '2026-10-03', areas: 'Almacén', metodos: ['Aspersión'], equipos: [] };
       const insumosAutorizados = [{
         insumoId: '22222222-2222-4000-8000-000000000001',
@@ -287,7 +290,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
         principioActivo: 'Cipermetrina',
         dosisReferencial: '10 ml/L',
         unidadMedida: 'L',
-        lotesDisponibles: [{ lote: 'LOTE-A', cantidadDisponible: 12, unidadMedida: 'L' }],
+        lotesDisponibles,
       }];
       const [programada] = crearVisitasDePrueba(fechaLocalHoy(), tecnicoId);
       const visita = { ...programada, ultimaVisita, insumosAutorizados };

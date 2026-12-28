@@ -1945,6 +1945,24 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         expect(testRuntime.queryByTestId(`lotes-sugeridos-${otroId}`)).toBeNull();
       });
 
+      it('sin lotes con stock (lista vacía) avisa y no propone el de la última visita, también tras leer el borrador de SQLite', async () => {
+        const insumoId = INSUMOS_CATALOGO_SEMILLA[1].id;
+        await prepararBorrador({
+          servicioTipo: 'DESRATIZACION',
+          configServicio: {
+            tipoServicio: 'DRT',
+            insumosAutorizados: [{ insumoId, nombreComercial: 'Raticida Bloque', principioActivo: 'Brodifacoum', lotesDisponibles: [] }],
+            ultimaVisita: { fecha: '2026-11-01', metodos: [], equipos: [], cebo: { tipoCebo: 'BLOQUE_10G', lote: 'L-AGOTADO', vencimiento: '2027-06-30' } },
+          },
+        });
+        await useBorradorStore.getState().restaurarActivoDeUsuario(TECNICO_UUID);
+        testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+        expect(testRuntime.getByTestId('input-cebo-visita-lote').props.value).toBe('');
+        expect(testRuntime.getTextContent(testRuntime.getByTestId('aviso-cebo-lote'))).toContain('no tiene lotes con stock');
+        const guardado = await guardarYLeer();
+        expect(guardado?.datosCampo?.insumos[0].lotesDisponibles).toEqual([]);
+      });
+
       it('muestra chips de lotes de Inventario en Paso 1 DRT (Datos y cebo) y rellena lote y vencimiento', async () => {
         const insumoId = INSUMOS_CATALOGO_SEMILLA[1].id;
         await prepararBorrador({

@@ -1,6 +1,7 @@
 /**
  * Lotes del inventario descargados con la agenda o las sedes (§4, §7.4): sirven sin conexión para elegir el lote, tomar
  * su vencimiento y avisar si el lote escrito no existe o está vencido.
+ * Una lista vacía significa «ningún lote con stock»; `undefined`, que el inventario no se descargó.
  */
 import type { LoteDisponibleAgenda } from '@gafer/contracts';
 
@@ -55,11 +56,12 @@ export function loteSugerido(
   };
 }
 
-export type AvisoLote = 'NO_EXISTE' | 'VENCIDO' | null;
+export type AvisoLote = 'NO_EXISTE' | 'VENCIDO' | 'SIN_STOCK' | null;
 
 /**
  * Aviso del lote escrito frente al inventario descargado: no existe o está vencido (por el inventario o por la fecha
- * escrita). Sin inventario descargado no se puede saber si existe, así que solo se revisa la fecha.
+ * escrita). Si el inventario no tiene ningún lote con stock se avisa aunque no haya lote escrito. Sin inventario
+ * descargado no se puede saber si existe, así que solo se revisa la fecha.
  */
 export function avisoLote(
   lote: string | undefined,
@@ -67,14 +69,17 @@ export function avisoLote(
   lotes: readonly LoteDisponibleAgenda[] | undefined,
   hoy: string,
 ): AvisoLote {
-  if (!lote?.trim()) return null;
+  const sinStock = lotes?.length === 0;
+  if (!lote?.trim()) return sinStock ? 'SIN_STOCK' : null;
+  if (sinStock) return vencido(vencimiento, hoy) ? 'VENCIDO' : 'SIN_STOCK';
   const encontrado = buscarLoteInventario(lote, lotes);
-  if (lotes && lotes.length > 0 && !encontrado) return 'NO_EXISTE';
+  if (lotes && !encontrado) return 'NO_EXISTE';
   if (vencido(encontrado?.fechaVencimiento ?? vencimiento, hoy)) return 'VENCIDO';
   return null;
 }
 
 export const TEXTO_AVISO_LOTE: Record<Exclude<AvisoLote, null>, string> = {
   NO_EXISTE: 'Este lote no figura en el inventario. Revise el número antes de cerrar.',
+  SIN_STOCK: 'El inventario no tiene lotes con stock de este producto. Revise el número del envase y avise a la oficina.',
   VENCIDO: 'Este lote está vencido. Revise el producto antes de aplicarlo.',
 };

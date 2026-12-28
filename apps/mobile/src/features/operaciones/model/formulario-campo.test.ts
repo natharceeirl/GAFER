@@ -761,4 +761,20 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(conNumerosNormalizados({ ...conDecimales(), viento: 'Leve, norte' }).viento).toBe('Leve, norte');
     });
   });
+
+  it('una lista vacía de lotes (sin stock) llega al formulario y no propone el lote agotado de la última visita', () => {
+    const crear = (lotesDisponibles: [] | undefined) => crearFormularioCampo({
+      cliente: { razonSocial: 'Cliente Demo' },
+      sede: { nombre: 'Planta Norte' },
+      servicio: {
+        id: 's1', tipo: 'DESINSECTACION', tipoServicio: 'DSS',
+        insumosAutorizados: [{ insumoId: 'insecticida', unidadMedida: 'L', ...(lotesDisponibles ? { lotesDisponibles } : {}) }],
+        ultimaVisita: { fecha: '2026-11-01', metodos: [], equipos: [], insumos: [{ insumoId: 'insecticida', lote: 'L-AGOTADO' }] },
+      },
+      fecha: '2026-12-28',
+    }).insumos[0];
+    expect(crear([])).toMatchObject({ lotesDisponibles: [], lote: '' });
+    expect(crear(undefined)).toMatchObject({ lote: 'L-AGOTADO' });
+    expect(crear(undefined)).not.toHaveProperty('lotesDisponibles');
+  });
 });
