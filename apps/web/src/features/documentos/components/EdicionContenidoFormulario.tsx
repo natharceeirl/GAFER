@@ -270,7 +270,12 @@ export function EdicionContenidoFormulario({ documentoId, edicion, requiereClave
             value={claveConfirmacion}
             onChange={(ev) => {
               setClaveConfirmacion(ev.target.value);
-              setLocales(({ claveConfirmacion: _, ...campos }) => campos);
+              setLocales((prev) => {
+                if (!('claveConfirmacion' in prev)) return prev;
+                const next = { ...prev };
+                delete next.claveConfirmacion;
+                return next;
+              });
               guardar.reset();
             }}
           />
