@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { PlanoConImagen } from './PlanoConImagen';
 import type { ImagenPlanoVista } from '../model/mapa-mapper';
 import { estacionApi } from '../pruebas/api-mapa-simulada';
+import { alfaEn, simularLienzo2D } from '../pruebas/lienzo-simulado';
 
 const E1 = 'e1111111-1111-4111-8111-111111111111';
 const E2 = 'e2222222-2222-4222-8222-222222222222';
@@ -19,46 +20,59 @@ const imagen: ImagenPlanoVista = {
 const estaciones = [estacionApi({ colorAura: 'ROJO' }), estacionApi({ id: E2, numero: 2 }), estacionApi({ id: E3, numero: 3 })].map((e) => ({ estacion: e.estacion }));
 
 describe('capa de calor de PlanoConImagen', () => {
-  afterEach(cleanup);
+  let lienzo: ReturnType<typeof simularLienzo2D>;
+  beforeEach(() => {
+    lienzo = simularLienzo2D();
+    // El área mide lo que la imagen dibujada: 400 × 200 px.
+    vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 400, height: 200 } as DOMRect);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
-  it('dibuja focos con gradientes y radios crecientes según el nivel del aura', () => {
-    const niveles = ['VERDE', 'AMARILLO', 'NARANJA', 'ROJO', 'SIN_COLOR', 'ROJO'] as const;
-    const estacionesConAura = niveles.map((colorAura, indice) => estacionApi({ id: String(indice), numero: indice + 1, colorAura }));
-    const ubicaciones = Object.fromEntries(estacionesConAura.slice(0, 5).map(({ estacion }) => [estacion.id, { x: 0.25, y: 0.5 }]));
-    render(
-      <PlanoConImagen
-        nombre="Almacen"
-        imagen={{ ...imagen, ubicaciones }}
-        estaciones={estacionesConAura}
-        seleccionadaId={null}
-        onSeleccionar={vi.fn()}
-        aura
-      />,
-    );
+  const capa = () => screen.getByTestId('plano-imagen-area').querySelector<HTMLCanvasElement>('canvas[data-capa="aura"]');
 
-    const area = screen.getByTestId('plano-imagen-area');
-    const capa = area.querySelector('svg.plano-imagen__aura');
-    expect(capa).toHaveAttribute('pointer-events', 'none');
-    expect(capa?.nextElementSibling).toBe(screen.getByRole('button', { name: /^Estación 1 ·/ }));
+  it('pinta un mapa de calor debajo de las estaciones, sin capturar el puntero', () => {
+    render(<PlanoConImagen nombre="Almacen" imagen={imagen} estaciones={estaciones} seleccionadaId={null} onSeleccionar={vi.fn()} aura />);
+    const canvas = capa();
+    expect(canvas).toHaveClass('plano-imagen__aura');
+    expect(canvas).toHaveAttribute('aria-hidden', 'true');
+    expect(canvas?.nextElementSibling).toBe(screen.getByRole('button', { name: /^Estación 1 ·/ }));
+    expect(canvas).toBeVisible();
+    // La grilla sigue la proporción del área: unas 4 px por celda.
+    expect(canvas?.width).toBe(100);
+    expect(canvas?.height).toBe(50);
+  });
 
-    const gradientes = Array.from(area.querySelectorAll('radialGradient'));
-    const focos = Array.from(area.querySelectorAll('[data-capa="aura"]'));
-    expect(gradientes).toHaveLength(4);
-    expect(focos.map((foco) => foco.getAttribute('data-aura'))).toEqual(niveles.slice(0, 4));
+  it('la estación con aura roja tiñe su zona y la intensidad baja con la distancia; la que no tiene aura no tiñe', () => {
+    render(<PlanoConImagen nombre="Almacen" imagen={imagen} estaciones={estaciones} seleccionadaId={null} onSeleccionar={vi.fn()} aura />);
+    const registro = lienzo.registros.get(capa()!);
+    // E1 (roja) en (0.25, 0.5); E2 (sin aura) en (0.5, 0.5).
+    const centro = alfaEn(registro, 0.25, 0.5);
+    expect(centro).toBeGreaterThan(150);
+    expect(alfaEn(registro, 0.32, 0.5)).toBeLessThan(centro);
+    expect(alfaEn(registro, 0.32, 0.5)).toBeGreaterThan(0);
+    expect(alfaEn(registro, 0.5, 0.5)).toBeLessThan(alfaEn(registro, 0.32, 0.5));
+    expect(alfaEn(registro, 0.9, 0.5)).toBe(0);
+  });
 
-    let radioAnterior = 34;
-    focos.forEach((foco, indice) => {
-      const gradiente = gradientes[indice];
-      expect(foco).toHaveAttribute('fill', `url(#${gradiente.id})`);
-      const paradas = Array.from(gradiente.querySelectorAll('stop'));
-      expect(paradas.length).toBeGreaterThan(2);
-      expect(Number(paradas[0].getAttribute('stop-opacity'))).toBeGreaterThan(0.5);
-      expect(paradas.at(-1)).toHaveAttribute('stop-opacity', '0');
+  it('dos estaciones próximas con aura colorean también el área entre ellas', () => {
+    const dos = [estacionApi({ colorAura: 'NARANJA' }), estacionApi({ id: E2, numero: 2, colorAura: 'NARANJA' })].map((e) => ({ estacion: e.estacion }));
+    const juntas = { ...imagen, ubicaciones: { [E1]: { x: 0.4, y: 0.5 }, [E2]: { x: 0.5, y: 0.5 } } };
+    render(<PlanoConImagen nombre="Almacen" imagen={juntas} estaciones={dos} seleccionadaId={null} onSeleccionar={vi.fn()} aura />);
+    const conDos = alfaEn(lienzo.registros.get(capa()!), 0.45, 0.5);
+    cleanup();
+    render(<PlanoConImagen nombre="Almacen" imagen={juntas} estaciones={[dos[0]]} seleccionadaId={null} onSeleccionar={vi.fn()} aura />);
+    expect(conDos).toBeGreaterThan(alfaEn(lienzo.registros.get(capa()!), 0.45, 0.5));
+  });
 
-      const radio = Number(foco.getAttribute('r'));
-      expect(radio).toBeGreaterThan(radioAnterior);
-      radioAnterior = radio;
-    });
+  it('sin estaciones con aura la capa queda oculta; con el aura apagada no se monta', () => {
+    const sinAura = estaciones.map(({ estacion }) => ({ estacion: { ...estacion, colorAura: 'SIN_COLOR' as const } }));
+    const { rerender } = render(<PlanoConImagen nombre="Almacen" imagen={imagen} estaciones={sinAura} seleccionadaId={null} onSeleccionar={vi.fn()} aura />);
+    expect(capa()).not.toBeVisible();
+    rerender(<PlanoConImagen nombre="Almacen" imagen={imagen} estaciones={estaciones} seleccionadaId={null} onSeleccionar={vi.fn()} aura={false} />);
+    expect(capa()).toBeNull();
   });
 });
 
@@ -110,6 +124,20 @@ describe('PlanoConImagen en modo ubicar', () => {
     vi.restoreAllMocks();
   });
 
+  it('la mancha sigue a la estación mientras se arrastra', () => {
+    const lienzo = simularLienzo2D();
+    vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 400, height: 200 } as DOMRect);
+    render(<Editable onUbicar={vi.fn()} />);
+    const area = screen.getByTestId('plano-imagen-area');
+    const capa = () => area.querySelector<HTMLCanvasElement>('canvas[data-capa="aura"]');
+    expect(alfaEn(lienzo.registros.get(capa()!), 0.25, 0.5)).toBeGreaterThan(150);
+    fireEvent.pointerDown(screen.getByRole('button', { name: /^Estación 1 ·/ }), { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(area, { clientX: 300, clientY: 150, pointerId: 1 });
+    const registro = lienzo.registros.get(capa()!);
+    expect(alfaEn(registro, 0.75, 0.75)).toBeGreaterThan(150);
+    expect(alfaEn(registro, 0.25, 0.5)).toBe(0);
+  });
+
   it('un clic en una estación sin moverla la elige y no guarda nada', () => {
     const onUbicar = vi.fn();
     render(<Editable onUbicar={onUbicar} />);
@@ -133,9 +161,6 @@ describe('PlanoConImagen en modo ubicar', () => {
 
     fireEvent.pointerDown(screen.getByRole('button', { name: /^Estación 1 ·/ }), { clientX: 100, clientY: 100, pointerId: 1 });
     fireEvent.pointerMove(area, { clientX: 200, clientY: 120, pointerId: 1 });
-    const foco = area.querySelector('[data-capa="aura"][data-aura="ROJO"]');
-    expect(foco).toHaveAttribute('cx', '50%');
-    expect(foco).toHaveAttribute('cy', '60%');
     fireEvent.pointerUp(area, { clientX: 300, clientY: 150, pointerId: 1 });
     fireEvent.click(area, { clientX: 300, clientY: 150 });
 
@@ -143,8 +168,6 @@ describe('PlanoConImagen en modo ubicar', () => {
     expect(onUbicar).toHaveBeenCalledWith(E1, { x: 0.75, y: 0.75 });
     // Mientras se guarda, la estación no vuelve a su lugar anterior.
     expect(screen.getByRole('button', { name: /^Estación 1 ·/ })).toHaveStyle({ left: '75%', top: '75%' });
-    expect(foco).toHaveAttribute('cx', '75%');
-    expect(foco).toHaveAttribute('cy', '75%');
   });
 
   it('soltar fuera del área termina el arrastre en el borde en lugar de descartarlo', () => {

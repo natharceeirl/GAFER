@@ -3,13 +3,12 @@ import { Button } from '../../../shared/ui/atoms/Button';
 import type { Estacion } from '@gafer/contracts';
 import type { EstacionConEstado, Punto } from '../model/aura';
 import { dentroDelPoligono } from '../model/geometria';
-import { aEspacioPlano, aPixeles, radioEnPixeles, type TamanoLienzo } from '../model/espacio-plano';
+import { aEspacioPlano, aPixeles, type TamanoLienzo } from '../model/espacio-plano';
+import { paletaCalorDelTema, rasterDeCalor, volcarEnLienzo } from '../model/campo-calor';
 import { marcadorDe, PROPORCION_CIRCULO, RADIO_AURA_MARCADOR, RADIO_MARCADOR, verticesTriangulo } from '../model/marcador';
 import './terreno-canvas.css';
 
 const RADIO_VERTICE = 5;
-/** Radio del halo irradiado, en el espacio del plano (0..1000): escala con el lienzo. */
-const RADIO_IRRADIACION = 100;
 const TAMANO_CUADRICULA = 32;
 
 /**
@@ -30,6 +29,7 @@ function leerPaleta(el: HTMLElement) {
     naranja: leer('--gf-naranja'),
     rojo: leer('--gf-rojo'),
     info: leer('--gf-info'),
+    calor: paletaCalorDelTema(leer),
   };
 }
 
@@ -71,46 +71,26 @@ function dibujarMarcador(ctx: CanvasRenderingContext2D, estacion: Estacion, x: n
   ctx.fillText(String(estacion.numero), x, y + 0.5);
 }
 
-function colorAura(paleta: ReturnType<typeof leerPaleta>, color: Estacion['colorAura']): string | null {
-  switch (color) {
-    case 'VERDE':
-      return paleta.verde;
-    case 'AMARILLO':
-      return paleta.amarillo;
-    case 'NARANJA':
-      return paleta.naranja;
-    case 'ROJO':
-      return paleta.rojo;
-    default:
-      return null;
-  }
+interface CacheCalor {
+  clave: string;
+  lienzo: HTMLCanvasElement | null;
 }
 
-/** El mismo color con alfa 0, para que el degradé no pase por tonos grises. */
-function transparente(color: string): string {
-  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
-  return hex ? `rgba(${parseInt(hex[1], 16)}, ${parseInt(hex[2], 16)}, ${parseInt(hex[3], 16)}, 0)` : 'transparent';
-}
-
-/**
- * Intensidad del halo irradiado según el nivel de aura — a mayor
- * severidad, mayor opacidad, para que la mancha de calor "pese" más
- * en el plano (spec §5.4: "el área entre ellas también se colorea con
- * la intensidad correspondiente").
- */
-function intensidadAura(color: Estacion['colorAura']): number {
-  switch (color) {
-    case 'VERDE':
-      return 0.16;
-    case 'AMARILLO':
-      return 0.22;
-    case 'NARANJA':
-      return 0.3;
-    case 'ROJO':
-      return 0.4;
-    default:
-      return 0;
-  }
+/** Campo del aura en píxeles de este lienzo; se recalcula solo si cambian las estaciones, el tamaño o el tema. */
+function calorDelLienzo(
+  cache: { current: CacheCalor | null },
+  colocadas: Array<{ estacion: Estacion; posicion: Punto }>,
+  lienzo: TamanoLienzo,
+  paletaCalor: ReturnType<typeof leerPaleta>['calor'],
+): HTMLCanvasElement | null {
+  const focos = colocadas.map(({ estacion, posicion }) => ({ ...posicion, colorAura: estacion.colorAura }));
+  const clave = JSON.stringify([lienzo.ancho, lienzo.alto, focos, paletaCalor]);
+  if (cache.current?.clave === clave) return cache.current.lienzo;
+  const raster = rasterDeCalor({ focos, posiciones: focos, ancho: lienzo.ancho, alto: lienzo.alto, paleta: paletaCalor });
+  const imagen = raster ? document.createElement('canvas') : null;
+  const lienzoCalor = imagen && raster && volcarEnLienzo(imagen, raster) ? imagen : null;
+  cache.current = { clave, lienzo: lienzoCalor };
+  return lienzoCalor;
 }
 
 /** Imanta un punto a la intersección de cuadrícula más cercana. */
@@ -169,6 +149,8 @@ export function TerrenoCanvas({
   aura = true,
 }: TerrenoCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  /** Último mapa de calor: el cursor redibuja el lienzo a cada movimiento y el campo solo cambia con las estaciones. */
+  const calorRef = useRef<CacheCalor | null>(null);
   const [cursor, setCursor] = useState<Punto | null>(null);
 
   // Posiciones guardadas en el espacio del plano (0..1000); el dibujo y los clics las pasan a píxeles del lienzo.
@@ -196,7 +178,6 @@ export function TerrenoCanvas({
     const puntos = puntosGuardados.map((p) => aPixeles(p, lienzo));
     const colocadas = colocadasGuardadas.map((c) => ({ ...c, posicion: aPixeles(c.posicion, lienzo) }));
     const reubicaciones = reubicacionesGuardadas.map((r) => ({ ...r, desde: aPixeles(r.desde, lienzo) }));
-    const radioIrradiacion = radioEnPixeles(RADIO_IRRADIACION, lienzo);
 
     // cuadrícula — apenas visible, es referencia, no protagonista. El
     // color sale de --gf-rule (ya resuelve claro/oscuro); la opacidad
@@ -233,36 +214,26 @@ export function TerrenoCanvas({
     }
 
     // mapa de calor — irradiación del aura entre estaciones próximas
-    // (spec §5.4). Cada estación con aura activa aporta un halo radial
-    // que se desvanece con la distancia; donde dos halos se superponen
-    // el color se intensifica, así el área ENTRE dos estaciones cercanas
-    // también queda coloreada. Cada halo se desvanece hacia su propio
-    // color transparente: mezclar hacia negro transparente, o sumar con
-    // "lighter", oscurece los focos cuando se juntan varias auras. Una
-    // estación sin aura (SIN_COLOR) no aporta nada. Va recortado al
-    // polígono para no pintar fuera del terreno.
-    if (cerrado && aura) {
-      const conAura = colocadas.filter((c) => c.estacion.colorAura !== 'SIN_COLOR');
-      if (conAura.length > 0) {
+    // (spec §5.4). Cada estación con aura activa aporta una mancha
+    // gaussiana pesada por su nivel; las manchas se suman, así el área
+    // ENTRE estaciones cercanas también se colorea y la intensidad baja
+    // con la distancia. El radio sigue la separación típica entre las
+    // estaciones del plano. Una estación sin aura no aporta nada. Va
+    // recortado al terreno para no pintar fuera de él.
+    if (aura) {
+      const imagenCalor = calorDelLienzo(calorRef, colocadas, lienzo, paleta.calor);
+      if (imagenCalor) {
         ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(puntos[0].x, puntos[0].y);
-        puntos.slice(1).forEach((p) => ctx.lineTo(p.x, p.y));
-        ctx.closePath();
-        ctx.clip();
-        conAura.forEach(({ estacion, posicion }) => {
-          const color = colorAura(paleta, estacion.colorAura);
-          if (!color) return;
-          const gradiente = ctx.createRadialGradient(posicion.x, posicion.y, 0, posicion.x, posicion.y, radioIrradiacion);
-          gradiente.addColorStop(0, color);
-          gradiente.addColorStop(1, transparente(color));
-          ctx.globalAlpha = intensidadAura(estacion.colorAura);
-          ctx.fillStyle = gradiente;
+        if (cerrado) {
           ctx.beginPath();
-          ctx.arc(posicion.x, posicion.y, radioIrradiacion, 0, Math.PI * 2);
-          ctx.fill();
-        });
-        ctx.globalAlpha = 1;
+          ctx.moveTo(puntos[0].x, puntos[0].y);
+          puntos.slice(1).forEach((p) => ctx.lineTo(p.x, p.y));
+          ctx.closePath();
+          ctx.clip();
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(imagenCalor, 0, 0, width, height);
         ctx.restore();
       }
     }
@@ -324,22 +295,9 @@ export function TerrenoCanvas({
       ctx.fill();
     });
 
-    // estaciones colocadas — halo individual del aura si está activada (spec §5.2) + marcador de GAFER (GAF-102)
+    // estaciones colocadas — marcador de GAFER (GAF-102), encima del mapa de calor
     colocadas.forEach(({ estacion, posicion }) => {
       const { x, y } = posicion;
-      const colorDeAura = aura ? colorAura(paleta, estacion.colorAura) : null;
-      if (colorDeAura) {
-        ctx.beginPath();
-        ctx.arc(x, y, RADIO_AURA_MARCADOR, 0, Math.PI * 2);
-        ctx.fillStyle = colorDeAura;
-        ctx.globalAlpha = 0.28;
-        ctx.shadowColor = colorDeAura;
-        ctx.shadowBlur = 10;
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.shadowBlur = 0;
-      }
-
       dibujarMarcador(ctx, estacion, x, y);
 
       if (nuevas.includes(estacion.id)) {
