@@ -1,5 +1,4 @@
 import type { EstadoDocumento } from '@gafer/contracts';
-import { codigoDocumentoVisible } from '@gafer/contracts';
 import type { DocumentoFila, TipoDocumentoApi } from './documento-mapper';
 
 /**
@@ -14,30 +13,21 @@ export interface FiltrosBandeja {
   /** `YYYY-MM-DD`, inclusive; vacío: sin límite. */
   desde: string;
   hasta: string;
-  /** Busca en código, cliente y sede. */
-  texto: string;
 }
 
-export const FILTROS_VACIOS: FiltrosBandeja = { estado: 'TODOS', tipo: 'TODOS', clienteId: '', desde: '', hasta: '', texto: '' };
+export const FILTROS_VACIOS: FiltrosBandeja = { estado: 'TODOS', tipo: 'TODOS', clienteId: '', desde: '', hasta: '' };
 
 export type ConteoEstados = Record<'TODOS' | EstadoDocumento, number>;
 
-/** Minúsculas y sin tildes, para buscar «almacen» y encontrar «Almacén». */
-function normalizar(texto: string): string {
-  return texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
-}
-
 /** Documentos que cumplen todos los filtros, en el orden recibido. */
 export function filtrarDocumentos(documentos: readonly DocumentoFila[], filtros: FiltrosBandeja): DocumentoFila[] {
-  const texto = normalizar(filtros.texto);
   return documentos.filter(
     (d) =>
       (filtros.estado === 'TODOS' || d.estado === filtros.estado) &&
       (filtros.tipo === 'TODOS' || d.tipo === filtros.tipo) &&
       (!filtros.clienteId || d.clienteId === filtros.clienteId) &&
       (!filtros.desde || d.fecha >= filtros.desde) &&
-      (!filtros.hasta || d.fecha <= filtros.hasta) &&
-      (!texto || normalizar(`${codigoDocumentoVisible(d.codigo)} ${d.cliente} ${d.proyecto}`).includes(texto)),
+      (!filtros.hasta || d.fecha <= filtros.hasta),
   );
 }
 
@@ -53,7 +43,7 @@ export function contarPorEstado(documentos: readonly DocumentoFila[]): ConteoEst
 
 /** Si la barra de filtros tiene algo que limpiar (el estado se elige con los chips y no cuenta). */
 export function hayFiltrosActivos(filtros: FiltrosBandeja): boolean {
-  return filtros.tipo !== 'TODOS' || filtros.clienteId !== '' || filtros.desde !== '' || filtros.hasta !== '' || filtros.texto.trim() !== '';
+  return filtros.tipo !== 'TODOS' || filtros.clienteId !== '' || filtros.desde !== '' || filtros.hasta !== '';
 }
 
 /** Clientes presentes en la lista, sin repetir y en orden alfabético: opciones del filtro de cliente. */

@@ -3,6 +3,7 @@ import { Kysely, Selectable, sql } from 'kysely';
 import { codigoDocumentoVisible, MAX_FOTOS_PDF_INFORME } from '@gafer/contracts';
 import { KYSELY_DATABASE } from '../../../database/database.module';
 import { GaferDatabase, ServiciosContratadosTable } from '../../../database/types';
+import { priorizarFotosReporteRoedores } from '../../../mapa-murino/domain/fotos-reporte-roedores';
 import {
   ACCIONES_REGISTRO_SERVICIO,
   anexosConInsumoDesdeSnapshot,
@@ -108,12 +109,27 @@ function jsonDe<T>(valor: unknown, porDefecto: T): T {
   return (valor ?? porDefecto) as T;
 }
 
+/** Las descripciones de las fotos se sincronizan en el formulario de campo y en el acta DRT. */
+function textosDeFotos(...registros: Array<RegistroSincronizado | null>): Map<string, string[]> {
+  const porId = new Map<string, string[]>();
+  for (const registro of registros) {
+    const fotos = (registro?.payload as { fotos?: unknown } | null | undefined)?.fotos;
+    if (!Array.isArray(fotos)) continue;
+    for (const foto of fotos) {
+      if (typeof foto?.id !== 'string') continue;
+      const textos = [texto(foto.descripcion), texto(foto.nombre)].filter((valor): valor is string => valor !== null);
+      porId.set(foto.id, [...(porId.get(foto.id) ?? []), ...textos]);
+    }
+  }
+  return porId;
+}
+
 function datosServicio(s: Selectable<ServiciosContratadosTable>): Omit<ServicioPdf, 'equipos'> {
   return {
     tipoServicio: s.tipo_servicio,
     frecuencia: s.frecuencia,
-    areaTotalM2: Number(s.area_total_m2),
-    areaTratarM2: Number(s.area_tratar_m2),
+    areaTotalM2: s.area_total_m2 == null ? null : Number(s.area_total_m2),
+    areaTratarM2: s.area_tratar_m2 == null ? null : Number(s.area_tratar_m2),
   };
 }
 
@@ -378,20 +394,25 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
 
   /**
    * Fotos del panel fotográfico. Con selección (Spec §6.1), las elegidas en su orden; sin ella, las primeras 20 por orden
-   * de captura. Una foto que no sea PNG/JPEG se omite; una cuyo archivo aún no llegó al almacenamiento se cuenta como
+   * de captura. El reporte de roedores prioriza las incidencias antes de limitar a 12. Una foto que no sea PNG/JPEG
+   * se omite; una cuyo archivo aún no llegó al almacenamiento se cuenta como
    * pendiente (GAF-39).
    */
   private async fotos(
     inspeccionId: string | null,
     seleccion: SeleccionPdf,
-    maximo = MAX_FOTOS_PDF,
+    textosReporte?: ReadonlyMap<string, readonly string[]>,
   ): Promise<{ fotos: FotoPdf[]; pendientes: number; registradas: number }> {
+    const maximo = textosReporte ? MAX_FOTOS_REPORTE_ROEDORES : MAX_FOTOS_PDF;
     const fotos: FotoPdf[] = [];
     let pendientes = 0;
     const registradas = await this.evidencias(inspeccionId, 'PHOTO');
-    const elegidas = seleccion.fotos === null
+    const candidatas = seleccion.fotos === null
       ? registradas
       : seleccion.fotos.flatMap((id) => registradas.filter((e) => e.id === id)).slice(0, maximo);
+    const elegidas = textosReporte
+      ? priorizarFotosReporteRoedores(candidatas, (foto) => textosReporte.get(foto.id) ?? [])
+      : candidatas;
     for (const evidencia of elegidas) {
       if (fotos.length >= maximo) break;
       const imagen = await this.almacen.obtener(evidencia.storage_key);
@@ -578,14 +599,17 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
     ]);
 
     const seleccion = doc.inspeccion_id && doc.tipo === 'INFORME' ? await this.seleccionDe(doc.id) : SELECCION_POR_DEFECTO;
+    const leyendoRegistro = this.registrosDelServicio(inspeccionId);
     const [personalAprobador, firmaDirector, registradas, fotos, registroServicio, logoEmpresa] = await Promise.all([
       aprobacion
         ? this.db.selectFrom('personal').select(['nombres', 'apellidos']).where('usuario', '=', aprobacion.actor_usuario).executeTakeFirst()
         : undefined,
       this.resolverFirma(doc.firma_director?.trim() ? doc.firma_director : config?.director_firma, 'Director Técnico'),
       inspeccionId ? this.evidenciasInspeccion.listar(inspeccionId) : [],
-      this.fotos(inspeccionId, seleccion, reporteRoedores ? MAX_FOTOS_REPORTE_ROEDORES : MAX_FOTOS_PDF),
-      this.registrosDelServicio(inspeccionId),
+      reporteRoedores
+        ? leyendoRegistro.then(({ campo, drt }) => this.fotos(inspeccionId, seleccion, textosDeFotos(campo, drt)))
+        : this.fotos(inspeccionId, seleccion),
+      leyendoRegistro,
       this.resolverFirma(valorLogoEmpresa(config?.parametros), 'configuración del sistema', 'El logo de la empresa'),
     ]);
     const [cliente, tecnico, supervisor] = await this.resolverFirmas(
@@ -637,7 +661,11 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       // El PDF definitivo solo se genera aprobado, ya con número (spec §9; lo exige `GenerarPdfDocumentoUseCase`). Leer los
       // datos antes de aprobar no falla: el código dice que aún no tiene número.
       documento: { id: doc.id, tipo: doc.tipo, codigo: codigoDocumentoVisible(doc.codigo), numeroCorrelativo: doc.numero_correlativo, estado: doc.estado, fecha: doc.fecha },
-      empresa: { ...empresaDe(config?.parametros, config?.resolucion_sanitaria), logo: logoEmpresa },
+      empresa: {
+        // El resumen de anexos muestra la licencia si recibe su número o la clave de su archivo.
+        ...empresaDe(config?.parametros, seleccion.incluirLicenciaSanitaria ? config?.resolucion_sanitaria : null),
+        logo: logoEmpresa,
+      },
       director: { nombre: config?.director_nombre ?? '', cip: config?.director_cip ?? '', firma: firmaDirector },
       cliente: {
         razonSocial: doc.razon_social,
@@ -675,7 +703,9 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       fotosRegistradas: fotos.registradas,
       anexos: {
         ...anexos,
-        resolucionSanitariaKey: texto((config?.parametros?.empresa as Record<string, unknown> | undefined)?.resolucionSanitariaKey),
+        resolucionSanitariaKey: seleccion.incluirLicenciaSanitaria
+          ? texto((config?.parametros?.empresa as Record<string, unknown> | undefined)?.resolucionSanitariaKey)
+          : null,
       },
       reporteRoedores,
       imagenesPlanos,

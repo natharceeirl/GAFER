@@ -1,8 +1,10 @@
 import {
   ActualizarCatalogoTextoDto,
   ActualizarClienteDto,
+  ActualizarEquipoDto,
   ActualizarConfiguracionDto,
   ActualizarInsumoDto,
+  ActualizarServicioContratadoDto,
   AgregarItemCatalogoTextoDto,
   CambiarEstadoEquipoDto,
   CambiarEstadoTrabajoServicioDto,
@@ -84,7 +86,11 @@ describe('CrearClienteDto', () => {
     expect(rutasRechazadas(CrearClienteDto, { ...cliente, ruc: '2050856' })).toEqual(['ruc']);
   });
 
-  it.each(['KAL', 'kappa', 'SIGMA_1', 'KAPPAENERGIA'])('rechaza el código corto %j (4 a 10 letras o números en mayúsculas)', (codigoCorto) => {
+  it.each(['ABC', 'VET-INSTAL', 'VET-INSTAL_123456789'])('acepta el código corto %j', (codigoCorto) => {
+    expect(validarDto(CrearClienteDto, { ...cliente, codigoCorto })).toMatchObject({ codigoCorto });
+  });
+
+  it.each(['AB', 'kappa', 'SIGMA 1', 'VET-INSTAL_1234567890'])('rechaza el código corto %j', (codigoCorto) => {
     expect(rutasRechazadas(CrearClienteDto, { ...cliente, codigoCorto })).toEqual(['codigoCorto']);
   });
 
@@ -139,6 +145,14 @@ describe('CrearServicioContratadoDto', () => {
     expect(validarDto(CrearServicioContratadoDto, sinCertificado)).toEqual(sinCertificado);
   });
 
+  it('acepta áreas nulas u omitidas', () => {
+    const { areaTotalM2: _total, areaTratarM2: _tratar, ...sinAreas } = servicio;
+    const areasNulas = { ...sinAreas, areaTotalM2: null, areaTratarM2: null };
+
+    expect(validarDto(CrearServicioContratadoDto, sinAreas)).toEqual(sinAreas);
+    expect(validarDto(CrearServicioContratadoDto, areasNulas)).toEqual(areasNulas);
+  });
+
   it('rechaza un tipo de servicio o una frecuencia fuera del catálogo', () => {
     expect(rutasRechazadas(CrearServicioContratadoDto, { ...servicio, tipoServicio: 'XXX' })).toEqual(['tipoServicio']);
     expect(rutasRechazadas(CrearServicioContratadoDto, { ...servicio, frecuencia: 'HORARIA' })).toEqual(['frecuencia']);
@@ -156,6 +170,13 @@ describe('CrearServicioContratadoDto', () => {
     const { vigenciaDias: _v, ...sinVigencia } = servicio;
     expect(rutasRechazadas(CrearServicioContratadoDto, sinVigencia)).toEqual(['vigenciaDias']);
     expect(rutasRechazadas(CrearServicioContratadoDto, { ...servicio, vigenciaDias: 0 })).toEqual(['vigenciaDias']);
+  });
+});
+
+describe('ActualizarServicioContratadoDto', () => {
+  it('conserva null explícito y deja sin valor el área omitida', () => {
+    const cambio = { areaTratarM2: null };
+    expect(validarDto(ActualizarServicioContratadoDto, cambio)).toStrictEqual(cambio);
   });
 });
 
@@ -187,8 +208,7 @@ describe('CrearInsumoDto', () => {
     });
   });
 
-  it('rechaza presentación o unidad fuera del catálogo y textos vacíos', () => {
-    expect(rutasRechazadas(CrearInsumoDto, { ...insumo, presentacion: 'ESPUMA' })).toEqual(['presentacion']);
+  it('rechaza una unidad fuera del catálogo y textos vacíos', () => {
     expect(rutasRechazadas(CrearInsumoDto, { ...insumo, unidadMedida: 'LITRO' })).toEqual(['unidadMedida']);
     expect(rutasRechazadas(CrearInsumoDto, { ...insumo, registroDigesa: '' })).toEqual(['registroDigesa']);
   });
@@ -199,9 +219,20 @@ describe('ActualizarInsumoDto', () => {
     expect(validarDto(ActualizarInsumoDto, { concentracion: '50% p/v', estado: 'INACTIVO' })).toEqual({ concentracion: '50% p/v' });
   });
 
-  it('rechaza valores vacíos o fuera del catálogo', () => {
+  it('rechaza un nombre vacío', () => {
     expect(rutasRechazadas(ActualizarInsumoDto, { nombreComercial: '' })).toEqual(['nombreComercial']);
-    expect(rutasRechazadas(ActualizarInsumoDto, { presentacion: 'ESPUMA' })).toEqual(['presentacion']);
+  });
+});
+
+describe('Presentación de insumo en alta y edición', () => {
+  it.each(['LIQUIDO', 'ESPUMA_2'])('acepta %j', (presentacion) => {
+    expect(validarDto(CrearInsumoDto, { ...insumo, presentacion })).toMatchObject({ presentacion });
+    expect(validarDto(ActualizarInsumoDto, { presentacion })).toEqual({ presentacion });
+  });
+
+  it.each(['', 'espuma', 'ESPUMA-2'])('rechaza %j', (presentacion) => {
+    expect(rutasRechazadas(CrearInsumoDto, { ...insumo, presentacion })).toEqual(['presentacion']);
+    expect(rutasRechazadas(ActualizarInsumoDto, { presentacion })).toEqual(['presentacion']);
   });
 });
 
@@ -215,10 +246,21 @@ describe('CrearEquipoDto', () => {
     expect(validarDto(CrearEquipoDto, sinEstado)).toEqual(sinEstado);
   });
 
-  it('rechaza un tipo o un estado fuera del catálogo y un código vacío', () => {
-    expect(rutasRechazadas(CrearEquipoDto, { ...equipo, tipo: 'TRACTOR' })).toEqual(['tipo']);
+  it('rechaza un estado fuera del catálogo y un código interno vacío', () => {
     expect(rutasRechazadas(CrearEquipoDto, { ...equipo, estadoOperativo: 'ROTO' })).toEqual(['estadoOperativo']);
     expect(rutasRechazadas(CrearEquipoDto, { ...equipo, codigoInterno: '' })).toEqual(['codigoInterno']);
+  });
+});
+
+describe('Tipo de equipo en alta y edición', () => {
+  it.each(['NEBULIZACION', 'DRON_1'])('acepta %j', (tipo) => {
+    expect(validarDto(CrearEquipoDto, { ...equipo, tipo })).toMatchObject({ tipo });
+    expect(validarDto(ActualizarEquipoDto, { tipo })).toEqual({ tipo });
+  });
+
+  it.each(['', 'dron', 'DRON-1'])('rechaza %j', (tipo) => {
+    expect(rutasRechazadas(CrearEquipoDto, { ...equipo, tipo })).toEqual(['tipo']);
+    expect(rutasRechazadas(ActualizarEquipoDto, { tipo })).toEqual(['tipo']);
   });
 });
 

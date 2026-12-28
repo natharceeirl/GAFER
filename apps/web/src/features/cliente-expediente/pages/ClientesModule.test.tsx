@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ClientesModule } from './ClientesModule';
+import { useToasts } from '../../../shared/lib/toast';
 import { useSesion } from '../../../shared/api/sesion';
 import type { Rol } from '../../auth/model/roles';
 
@@ -33,7 +34,7 @@ function json(status: number, cuerpo: unknown) {
 }
 
 /** API simulada en memoria: lista, detalle, alta, edición y cambio de estado. */
-function simularApi() {
+function simularApi(rechazarCambioEstado = false) {
   const clientes = [{ ...detalle }];
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
     const { pathname } = new URL(url);
@@ -77,6 +78,7 @@ function simularApi() {
     if (!coincidencia || !cliente) return json(404, { statusCode: 404, message: 'Cliente no encontrado' });
     if (metodo === 'GET') return json(200, cliente);
     if (coincidencia[2]) {
+      if (rechazarCambioEstado) return json(409, { message: 'No se pudo cambiar el estado del cliente.' });
       cliente.estado = coincidencia[2] === 'activar' ? 'ACTIVO' : 'INACTIVO';
       return json(200, { id: cliente.id, estado: cliente.estado });
     }
@@ -109,6 +111,7 @@ describe('ClientesModule conectado al API', () => {
     vi.stubGlobal('fetch', fetchMock);
     sessionStorage.clear();
     useSesion.setState({ token: 'jwt', usuario: null });
+    useToasts.setState({ toasts: [] });
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -119,7 +122,7 @@ describe('ClientesModule conectado al API', () => {
     montar();
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando clientes…');
-    fireEvent.click(await screen.findByRole('button', { name: /Kappa Energía S\.A\./ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver expediente de Kappa Energía S.A.' }));
 
     expect(await screen.findByRole('heading', { name: 'Ficha del cliente' })).toBeInTheDocument();
     expect(screen.getByText('45 días antes')).toBeInTheDocument();
@@ -133,7 +136,7 @@ describe('ClientesModule conectado al API', () => {
     simularApi();
     montar();
 
-    const fila = await screen.findByRole('button', { name: /Kappa Energía S\.A\./ });
+    const fila = (await screen.findByRole('button', { name: 'Ver expediente de Kappa Energía S.A.' })).closest('tr') as HTMLElement;
     await waitFor(() => expect(fila).toHaveTextContent(/20 nov\.? 2026/));
     expect(fila).toHaveTextContent(/19 may\.? 2027/);
     const consulta = fetchMock.mock.calls.map(([url]) => String(url)).find((url) => url.includes('/estadisticas/clientes/resumen'));
@@ -164,7 +167,7 @@ describe('ClientesModule conectado al API', () => {
     simularApi();
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
 
-    expect(await screen.findByRole('button', { name: /Kappa Energía S\.A\./ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Ver expediente de Kappa Energía S.A.' })).toBeInTheDocument();
   });
 
   it('da de alta un cliente real: envía el cuerpo del contrato, pasa a registrar su sede y, al salir, abre su expediente', async () => {
@@ -197,9 +200,9 @@ describe('ClientesModule conectado al API', () => {
       contactoCorreo: 'cpinto@muestra.pe',
       camposExtra: { anticipacionAlertaDias: 60 },
     });
-    // GAF-99: el alta continúa en el paso 2 (sede); salir deja el cliente guardado y abre su expediente.
+    // GAF-99: el alta continúa en el paso 2 y el expediente ya está disponible.
     expect(screen.getByRole('heading', { name: 'Nueva sede' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Salir del alta rápida' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ver expediente' }));
     expect(await screen.findByText('60 días antes')).toBeInTheDocument();
   });
 
@@ -229,18 +232,23 @@ describe('ClientesModule conectado al API', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Registrar cliente' }));
 
-    expect(await screen.findByText('Ya hay un cliente registrado con ese RUC.')).toBeInTheDocument();
-    expect(screen.getByLabelText('RUC')).toHaveAttribute('aria-invalid', 'true');
+    const aviso = await screen.findByRole('alert');
+    expect(aviso).toBeVisible();
+    expect(aviso).toHaveTextContent('Ya hay un cliente registrado con ese RUC.');
+    expect(aviso).toHaveFocus();
+    expect(useToasts.getState().toasts).toEqual([expect.objectContaining({ tipo: 'error' })]);
+    const ruc = screen.getByLabelText('RUC');
+    expect(ruc).toHaveAttribute('aria-invalid', 'true');
+    expect(ruc).toHaveAccessibleDescription('Ya hay un cliente registrado con ese RUC.');
     expect(screen.getByRole('button', { name: 'Registrar cliente' })).toBeEnabled();
   });
 
   it('edita la ficha sin tocar RUC ni código y desactiva al cliente', async () => {
     const clientes = simularApi();
     montar();
-    fireEvent.click(await screen.findByRole('button', { name: /Kappa Energía S\.A\./ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Editar ficha' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar ficha de KAPPA' }));
 
-    expect(screen.getByLabelText('RUC')).toBeDisabled();
+    expect(await screen.findByLabelText('RUC')).toBeDisabled();
     expect(screen.getByLabelText('Código corto')).toBeDisabled();
     escribir('Razón social', 'Kappa Renovación S.A.');
     escribir('Avisar el vencimiento del certificado con', '15');
@@ -259,18 +267,61 @@ describe('ClientesModule conectado al API', () => {
     expect(within(ficha).getByText('15 días antes')).toBeInTheDocument();
   });
 
-  it('el Supervisor ve la cartera pero no puede crear clientes', async () => {
+  it('actualiza la cartera y avisa al desactivar y reactivar un cliente', async () => {
+    simularApi();
+    montar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Desactivar cliente Kappa Energía S.A.' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Desactivar cliente' });
+    expect(llamadas('PATCH')).toHaveLength(0);
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Desactivar' }));
+
+    const reactivar = await screen.findByRole('button', { name: 'Reactivar cliente Kappa Energía S.A.' });
+    await waitFor(() => expect(reactivar).toBeEnabled());
+    expect(useToasts.getState().toasts).toEqual([
+      expect.objectContaining({ tipo: 'exito', mensaje: 'Cliente desactivado.' }),
+    ]);
+    fireEvent.click(reactivar);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await screen.findByRole('button', { name: 'Desactivar cliente Kappa Energía S.A.' });
+    await waitFor(() => expect(useToasts.getState().toasts).toContainEqual(
+      expect.objectContaining({ tipo: 'exito', mensaje: 'Cliente reactivado.' }),
+    ));
+    expect(llamadas('PATCH').map(([url]) => new URL(url).pathname)).toEqual([
+      `/api/mantenimiento/clientes/${ID}/desactivar`,
+      `/api/mantenimiento/clientes/${ID}/activar`,
+    ]);
+  });
+
+  it('avisa si el API rechaza la desactivación y permite reintentar', async () => {
+    simularApi(true);
+    montar();
+    const desactivar = await screen.findByRole('button', { name: 'Desactivar cliente Kappa Energía S.A.' });
+    fireEvent.click(desactivar);
+    const dialogo = screen.getByRole('dialog', { name: 'Desactivar cliente' });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Desactivar' }));
+
+    await waitFor(() => expect(useToasts.getState().toasts).toEqual([
+      expect.objectContaining({ tipo: 'error', mensaje: 'No se pudo cambiar el estado del cliente.' }),
+    ]));
+    expect(desactivar).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Reactivar cliente Kappa Energía S.A.' })).not.toBeInTheDocument();
+  });
+
+  it('el Supervisor ve la cartera sin acciones de escritura', async () => {
     simularApi();
     montar('SUPERVISOR');
 
-    await screen.findByRole('button', { name: /Kappa Energía S\.A\./ });
+    await screen.findByRole('button', { name: 'Ver expediente de Kappa Energía S.A.' });
     expect(screen.queryByRole('button', { name: 'Nuevo cliente' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar ficha de KAPPA' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Desactivar cliente|Reactivar cliente/ })).not.toBeInTheDocument();
   });
 
   it('si no carga la ficha ofrece reintentar y volver', async () => {
     simularApi();
     montar();
-    const fila = await screen.findByRole('button', { name: /Kappa Energía S\.A\./ });
+    const fila = await screen.findByRole('button', { name: 'Ver expediente de Kappa Energía S.A.' });
     fetchMock.mockResolvedValueOnce(json(500, { statusCode: 500, message: 'x' }));
     fireEvent.click(fila);
 

@@ -4,6 +4,7 @@ import { admiteVistaPrevia, codigoDocumentoVisible, sugerenciaFechasCertificado 
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
+import { toast } from '../../../shared/lib/toast';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import type { Rol } from '../../auth/model/roles';
 import {
@@ -18,7 +19,7 @@ import {
 } from '../api/use-documentos';
 import { CargandoDocumentos, ErrorLecturaDocumentos } from '../components/EstadoConsultaDocumentos';
 import { ETIQUETA_ESTADO, EstadoBadge } from '../components/EstadoBadge';
-import { IconoVolver } from '../components/Iconos';
+import { IconoDescargar, IconoVolver } from '../components/Iconos';
 import { DialogoObservacion, type TextosDialogoMotivo } from '../components/DialogoObservacion';
 import { DialogoReapertura, type MotivoReapertura } from '../components/DialogoReapertura';
 import { VersionesPdfSeccion } from '../components/VersionesPdfSeccion';
@@ -29,7 +30,7 @@ import { CorreccionesContenidoSeccion } from '../components/CorreccionesContenid
 import { CorregirReporteSeccion } from '../components/CorregirReporteSeccion';
 import { SeleccionPdfSeccion } from '../components/SeleccionPdfSeccion';
 import { SolicitudCorreccionAviso } from '../../estadisticas/components/SolicitudCorreccionAviso';
-import { CertificadoSeccion, EmitirCertificadoAccion } from '../components/CertificadoSeccion';
+import { CertificadoSeccion, FormularioEmisionCertificado } from '../components/CertificadoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
 import { momentoLima } from '../model/momento';
 import {
@@ -67,10 +68,10 @@ interface DocumentoDetailPageProps {
   editarContenidoAlAbrir?: boolean;
 }
 
-type Accion = 'aprobar' | 'observar' | 'enviar' | 'reabrir' | 'anular';
+type Accion = 'aprobar' | 'observar' | 'enviar' | 'reabrir' | 'anular' | 'certificarEnBarra' | 'certificarEnSeccion' | 'reemplazarCertificado';
 
 const AYUDA_REAPERTURA =
-  'Queda en el historial y en la auditoría. El documento vuelve a Observado con el mismo número; el PDF actual se conserva como versión anterior.';
+  'El informe vuelve a Observado con el mismo número. Puede corregirlo y volver a aprobarlo aquí. Si ya se emitió un PDF, se conserva en el historial.';
 
 const TEXTOS_OBSERVACION_SIN_INSPECCION: TextosDialogoMotivo = {
   titulo: 'Observar documento',
@@ -89,14 +90,13 @@ const TEXTOS_ANULACION: TextosDialogoMotivo = {
 };
 
 /**
- * Alto de la franja superior (TicketHeader) como `--alto-cabecera` en la página: la barra de acciones y el visor se
- * quedan fijos justo debajo aunque el título ocupe dos líneas.
+ * Mide toda la cabecera, incluidas las acciones y las vistas, para situar el visor y los destinos de desplazamiento.
  */
 function useAltoCabecera() {
   const pagina = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const raiz = pagina.current;
-    const cabecera = raiz?.querySelector('.ticket-header');
+    const cabecera = raiz?.querySelector('.ticket-header-wrap');
     if (!raiz || !cabecera || typeof ResizeObserver === 'undefined') return undefined;
     const medir = () => raiz.style.setProperty('--alto-cabecera', `${Math.ceil(cabecera.getBoundingClientRect().height)}px`);
     medir();
@@ -111,8 +111,7 @@ function useAltoCabecera() {
  * Revisión de un documento: datos, historial de estados, aprobación u observación (en revisión), PDF y envío al
  * cliente (aprobado con PDF emitido). Observar exige motivo y devuelve el documento al técnico (GAF-48). Solo el
  * Administrador modifica un aprobado: lo reabre con motivo y el PDF emitido queda como versión anterior (GAF-51).
- * En pantalla ancha va en dos columnas: la información con la barra de acciones fija a la izquierda y el PDF a la
- * derecha.
+ * En pantalla ancha, la información va a la izquierda y el PDF a la derecha.
  */
 /** Nombre del PDF descargado: su código (un PDF solo existe si el documento ya se aprobó y tiene número). */
 function nombrePdf(doc: { id: string; codigo: string | null }): string {
@@ -146,7 +145,17 @@ export function DocumentoDetailPage({
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorMotivo, setErrorMotivo] = useState<string | undefined>(undefined);
+  const [vistaInforme, setVistaInforme] = useState<{ id: string; verPdf: boolean } | null>(null);
   const pagina = useAltoCabecera();
+  const confirmacion = useRef<HTMLDivElement>(null);
+  const panelInforme = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!accion || !confirmacion.current) return;
+    confirmacion.current.focus({ preventScroll: true });
+    confirmacion.current.scrollIntoView?.({ block: 'start' });
+  }, [accion]);
+
   const hoy = fechaLocal();
   const momento = (iso: string) => momentoLima(iso, hoy);
 
@@ -174,7 +183,7 @@ export function DocumentoDetailPage({
     );
   }
 
-  const { fila: doc, historial, pdf, versionesPdf, evidencias, certificado, datosCertificado, inspeccionId, origenReporte, correccionReporte } =
+  const { fila: doc, numeroCorrelativo, historial, pdf, versionesPdf, evidencias, certificado, datosCertificado, inspeccionId, origenReporte, correccionReporte } =
     consulta.data;
   // GAF-39: el PDF aprobado es inmutable; con fotos o firmas pendientes el API rechaza la aprobación (409).
   const conPendientes = evidencias.pendientes > 0;
@@ -184,22 +193,34 @@ export function DocumentoDetailPage({
   const revisa = puedeRevisarDocumento(rol);
   const observacion = ultimaObservacion(historial);
   const mostrarContenido = !anulado && revisa && inspeccionId !== null && pdf.estado !== 'GENERADO';
-  // Spec §8.3: el reporte de roedores en revisión se revisa en su vista previa (borrador). La sección del PDF se muestra
-  // siempre que la admita, con o sin la columna de contenido.
   const conVistaPrevia = gestionaPdf && admiteVistaPrevia(doc.tipo, doc.estado);
+  const conVistasInforme = esInforme && conVistaPrevia;
+  const verPdf = vistaInforme?.id === id ? vistaInforme.verPdf : !mostrarContenido;
+  const aprobado = puedeGenerarPdf(doc.estado);
+  const pdfOcupado = solicitarPdf.isPending || descargarPdf.isPending;
+  const contenido = mostrarContenido ? (
+    <>
+      <ContenidoInformeSeccion
+        key={id}
+        id={id}
+        hoy={hoy}
+        momento={momento}
+        requiereClaveSupervisor={rol === 'SUPERVISOR'}
+        editarAlAbrir={editarContenidoAlAbrir && esInforme}
+      />
+      {esInforme ? <SeleccionPdfSeccion key={`seleccion-${id}`} id={id} momento={momento} /> : null}
+    </>
+  ) : null;
   const mostrarPdf = (
     <PdfDocumentoSeccion
       id={id}
       codigo={codigoDocumentoVisible(doc.codigo)}
       pdf={pdf}
-      aprobado={puedeGenerarPdf(doc.estado)}
+      aprobado={aprobado}
       puedeGestionar={gestionaPdf}
       vistaPrevia={conVistaPrevia}
       actualizarVistaPrevia={regeneraciones}
       momento={momento}
-      ocupado={solicitarPdf.isPending || descargarPdf.isPending}
-      onGenerar={() => void generarPdf()}
-      onDescargar={() => void descargar()}
     />
   );
 
@@ -207,6 +228,23 @@ export function DocumentoDetailPage({
     setAccion(nueva);
     setError(null);
     setErrorMotivo(undefined);
+  }
+
+  function cambiarVista(verPdf: boolean) {
+    setVistaInforme({ id, verPdf });
+    panelInforme.current?.scrollIntoView?.({ block: 'start' });
+  }
+
+  function confirmarAccion(mensaje: string) {
+    setAviso(mensaje);
+    toast.exito(mensaje);
+  }
+
+  function informarError(mensaje: string, campo?: string) {
+    setAviso(null);
+    if (campo) setErrorMotivo(campo);
+    else setError(mensaje);
+    toast.error(campo ?? mensaje);
   }
 
   async function cambiarEstado(nuevoEstado: EstadoDocumento, mensaje: string, motivoTransicion?: string) {
@@ -217,11 +255,10 @@ export function DocumentoDetailPage({
       await transicionar.mutateAsync({ id, nuevoEstado, motivo: motivoTransicion });
       setAccion(null);
       setMotivo('');
-      setAviso(mensaje);
+      confirmarAccion(mensaje);
     } catch (e) {
       const deMotivo = e instanceof ErrorApi ? e.campos.motivo : undefined;
-      if (deMotivo) setErrorMotivo(deMotivo);
-      else setError(mensajeDeError(e));
+      informarError(mensajeDeError(e), deMotivo);
     }
   }
 
@@ -232,13 +269,12 @@ export function DocumentoDetailPage({
     try {
       await reabrirDocumento.mutateAsync({ id, ...motivoReapertura });
       setAccion(null);
-      setAviso(esInforme
+      confirmarAccion(esInforme
         ? 'Documento reabierto para modificar: el PDF anterior se conserva y la nueva aprobación emitirá otro.'
         : 'Documento reabierto. Ahora puede anularlo para crear uno nuevo.');
     } catch (e) {
       const deMotivo = e instanceof ErrorApi ? (e.campos.motivoCatalogo ?? e.campos.detalle) : undefined;
-      if (deMotivo) setErrorMotivo(deMotivo);
-      else setError(mensajeDeError(e));
+      informarError(mensajeDeError(e), deMotivo);
     }
   }
 
@@ -252,7 +288,7 @@ export function DocumentoDetailPage({
         onAbrirDocumento?.(nuevo.id);
       }
     } catch (e) {
-      setError(mensajeDeError(e));
+      informarError(mensajeDeError(e));
     }
   }
 
@@ -286,7 +322,7 @@ export function DocumentoDetailPage({
     try {
       await solicitarPdf.mutateAsync(id);
     } catch (e) {
-      setError(mensajeDeError(e));
+      informarError(mensajeDeError(e));
     }
   }
 
@@ -296,21 +332,41 @@ export function DocumentoDetailPage({
     try {
       guardarArchivo(await descargarPdf.mutateAsync(id), `${nombrePdf(doc)}.pdf`);
     } catch (e) {
-      setError(mensajeDeError(e));
+      informarError(mensajeDeError(e));
     }
   }
 
   const enRevision = doc.estado === 'ENVIADO_A_REVISION';
+  const informeReabierto = esInforme && doc.estado === 'OBSERVADO' && numeroCorrelativo != null && doc.codigo !== null;
+  const aprobable = revisa && (enRevision || informeReabierto);
   const enviable = revisa && puedeMarcarEnviado(doc.estado, pdf);
   const reabrible = puedeReabrirDocumento(rol, doc.estado, pdf);
   const anulable = !esInforme && revisa && doc.estado === 'OBSERVADO';
   const puedeCrearOtro = anulado && revisa && (origenReporte || datosCertificado);
+  const certificadoParaReemplazo = puedeCrearOtro && !origenReporte ? datosCertificado : null;
+  const certificadoPendiente = esInforme && aprobado && certificado?.requerido && !certificado.emitido;
+  const emitirCertificado = certificadoPendiente && puedeEmitirCertificado(rol, certificado);
+  const mostrarNotaCertificado = certificadoPendiente && revisa && !emitirCertificado;
+  const formularioCertificado = emitirCertificado ? (
+    <FormularioEmisionCertificado
+      informeId={id}
+      sugerencia={certificado?.sugerencia}
+      onCancelar={() => abrir(null)}
+      onEmitido={(mensaje) => {
+        abrir(null);
+        confirmarAccion(mensaje);
+      }}
+      onError={informarError}
+    />
+  ) : null;
   const bloqueoAprobacion = motivoAprobacionBloqueada(evidencias);
   const nota =
     doc.estado === 'BORRADOR' || doc.estado === 'CERRADO'
       ? 'El técnico todavía no lo ha enviado a revisión. Aparecerá para aprobar cuando lo envíe desde la app Android.'
       : doc.estado === 'OBSERVADO'
-        ? esInforme
+        ? informeReabierto && revisa
+          ? 'Puede corregir el informe y volver a aprobarlo aquí con el mismo número.'
+          : esInforme
           ? 'Se devolvió al técnico para que lo corrija. Volverá a Documentos en revisión cuando lo cierre de nuevo desde la app.'
           : doc.tipo === 'REPORTE' && correccionReporte
             ? 'Corrija el reporte y regénerelo para devolverlo a revisión, o anúlelo y cree uno nuevo con los datos de su origen.'
@@ -324,12 +380,9 @@ export function DocumentoDetailPage({
         title={`${doc.cliente} · ${doc.proyecto}`}
         meta={`${ETIQUETA_TIPO[doc.tipo]} · ${fechaCorta(doc.fecha, hoy)}`}
         action={volver}
-      />
-
-      <div className="documento-page__body">
-        <div className="documento-info">
-          <section className="documento-acciones" aria-label="Acciones del documento">
-            <div className="documento-acciones__fila">
+        subnav={(
+          <div className="documento-cabecera__controles">
+            <section className="documento-acciones" aria-label="Acciones del documento">
               <EstadoBadge estado={doc.estado} />
               {accion === null ? (
                 <div className="documento-acciones__botones">
@@ -338,47 +391,35 @@ export function DocumentoDetailPage({
                   {anulable ? (
                     <Button variant="secondary" onClick={() => abrir('anular')}>Anular documento</Button>
                   ) : null}
-                  {puedeCrearOtro && datosCertificado && !origenReporte ? (
-                    // Spec §4, §7.3: el certificado de reemplazo también lleva las fechas que ingresa quien lo emite.
-                    <EmitirCertificadoAccion
-                      informeId={datosCertificado.informeId}
-                      etiqueta="Crear uno nuevo"
-                      sugerencia={sugerenciaFechasCertificado(hoy, datosCertificado.vigenciaDias)}
-                      onEmitido={(mensaje, emitido) => {
-                        setError(null);
-                        setAviso(mensaje);
-                        onAbrirDocumento?.(emitido.id);
-                      }}
-                      onError={(mensaje) => {
-                        setAviso(null);
-                        setError(mensaje);
-                      }}
-                    />
-                  ) : puedeCrearOtro ? (
-                    <Button variant="primary" onClick={() => void crearUnoNuevo()} disabled={crearReporte.isPending}>
+                  {puedeCrearOtro ? (
+                    <Button
+                      variant="primary"
+                      onClick={() => certificadoParaReemplazo ? abrir('reemplazarCertificado') : void crearUnoNuevo()}
+                      disabled={crearReporte.isPending}
+                    >
                       Crear uno nuevo
                     </Button>
                   ) : null}
-                  {doc.tipo === 'INFORME' && puedeEmitirCertificado(rol, certificado) ? (
-                    <EmitirCertificadoAccion
-                      informeId={id}
-                      sugerencia={certificado?.sugerencia}
-                      onEmitido={(mensaje) => {
-                        setError(null);
-                        setAviso(mensaje);
-                      }}
-                      onError={(mensaje) => {
-                        setAviso(null);
-                        setError(mensaje);
-                      }}
-                    />
+                  {gestionaPdf && aprobado && pdf.estado === 'GENERADO' ? (
+                    <Button variant="secondary" onClick={() => void descargar()} disabled={pdfOcupado}>
+                      <IconoDescargar />
+                      Descargar PDF
+                    </Button>
+                  ) : null}
+                  {gestionaPdf && aprobado && (pdf.estado === null || pdf.estado === 'ERROR') ? (
+                    <Button variant={pdf.estado === 'ERROR' ? 'secondary' : 'primary'} onClick={() => void generarPdf()} disabled={pdfOcupado}>
+                      Generar PDF
+                    </Button>
+                  ) : null}
+                  {emitirCertificado ? (
+                    <Button variant="primary" onClick={() => abrir('certificarEnBarra')}>Emitir certificado</Button>
                   ) : null}
                   {enRevision && revisa ? (
                     <Button variant="secondary" onClick={() => abrir('observar')}>
                       Observar documento
                     </Button>
                   ) : null}
-                  {enRevision ? (
+                  {aprobable ? (
                     // Un botón deshabilitado no muestra su title en todos los navegadores: el motivo va en el envoltorio.
                     <span className="documento-acciones__envoltura" title={bloqueoAprobacion ?? undefined}>
                       <Button
@@ -387,7 +428,7 @@ export function DocumentoDetailPage({
                         disabled={conPendientes}
                         aria-describedby={bloqueoAprobacion ? 'doc-aprobar-bloqueo' : undefined}
                       >
-                        Aprobar documento
+                        {informeReabierto ? 'Volver a aprobar' : 'Aprobar documento'}
                       </Button>
                     </span>
                   ) : null}
@@ -403,81 +444,119 @@ export function DocumentoDetailPage({
                   ) : null}
                 </div>
               ) : null}
+            </section>
+            {conVistasInforme ? (
+              <div className="documento-vistas-informe" role="group" aria-label="Vistas del informe">
+                <Button type="button" variant={verPdf ? 'secondary' : 'primary'} aria-pressed={!verPdf} aria-controls="informe-contenido" onClick={() => cambiarVista(false)}>
+                  Contenido y edición
+                </Button>
+                <Button type="button" variant={verPdf ? 'primary' : 'secondary'} aria-pressed={verPdf} aria-controls="informe-vista-previa" onClick={() => cambiarVista(true)}>
+                  Vista previa PDF (borrador)
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        )}
+      />
+
+      <div className="documento-page__body">
+        <div className="documento-info">
+          {accion === null ? (nota || (aprobable && bloqueoAprobacion) || mostrarNotaCertificado) && (
+            <div className="documento-seccion">
+              {aprobable && bloqueoAprobacion ? (
+                <p id="doc-aprobar-bloqueo" className="documento-acciones__nota">
+                  {bloqueoAprobacion}. Se podrá aprobar cuando lleguen todas las fotos y firmas.
+                </p>
+              ) : null}
+              {nota ? <p className="documento-acciones__nota">{nota}</p> : null}
+              {mostrarNotaCertificado ? (
+                <p className="documento-acciones__nota">
+                  Para emitir el certificado, revise los requisitos en la sección Certificado de saneamiento.
+                  {certificado?.motivoNoEmitible ? ` ${certificado.motivoNoEmitible}.` : null}
+                </p>
+              ) : null}
             </div>
-
-            {accion === null && enRevision && bloqueoAprobacion ? (
-              <p id="doc-aprobar-bloqueo" className="documento-acciones__nota">
-                {bloqueoAprobacion}. Se podrá aprobar cuando lleguen todas las fotos y firmas.
-              </p>
-            ) : null}
-            {accion === null && nota ? <p className="documento-acciones__nota">{nota}</p> : null}
-
-            {accion === 'aprobar' ? (
-              <div className="documento-confirmacion">
-                <label htmlFor="doc-motivo-aprobacion">Motivo (opcional)</label>
-                <textarea
-                  id="doc-motivo-aprobacion"
-                  rows={2}
-                  maxLength={500}
-                  value={motivo}
-                  onChange={(e) => setMotivo(e.target.value)}
-                  placeholder="Puede dejar una nota para el historial…"
+          ) : accion !== 'certificarEnSeccion' ? (
+            <div className="documento-seccion" ref={confirmacion} tabIndex={-1}>
+              {accion === 'certificarEnBarra' ? formularioCertificado : accion === 'reemplazarCertificado' && certificadoParaReemplazo ? (
+                <FormularioEmisionCertificado
+                  informeId={certificadoParaReemplazo.informeId}
+                  sugerencia={sugerenciaFechasCertificado(hoy, certificadoParaReemplazo.vigenciaDias)}
+                  onCancelar={() => abrir(null)}
+                  onEmitido={(mensaje, emitido) => {
+                    abrir(null);
+                    confirmarAccion(mensaje);
+                    onAbrirDocumento?.(emitido.id);
+                  }}
+                  onError={informarError}
                 />
-                <div className="documento-confirmacion__botones">
-                  <Button variant="secondary" onClick={() => abrir(null)} disabled={transicionar.isPending}>
-                    Cancelar
-                  </Button>
-                  <Button variant="primary" onClick={() => void cambiarEstado('APROBADO', 'Documento aprobado.', motivo)} disabled={transicionar.isPending}>
-                    Confirmar aprobación
-                  </Button>
+              ) : accion === 'aprobar' ? (
+                <div className="documento-confirmacion">
+                  <label htmlFor="doc-motivo-aprobacion">Motivo (opcional)</label>
+                  <textarea
+                    id="doc-motivo-aprobacion"
+                    rows={2}
+                    maxLength={500}
+                    value={motivo}
+                    onChange={(e) => setMotivo(e.target.value)}
+                    placeholder="Puede dejar una nota para el historial…"
+                  />
+                  <div className="documento-confirmacion__botones">
+                    <Button variant="secondary" onClick={() => abrir(null)} disabled={transicionar.isPending}>
+                      Cancelar
+                    </Button>
+                    <Button variant="primary" onClick={() => void cambiarEstado('APROBADO', 'Documento aprobado.', motivo)} disabled={transicionar.isPending}>
+                      Confirmar aprobación
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            ) : accion === 'observar' ? (
-              <DialogoObservacion
-                textos={esInforme ? undefined : TEXTOS_OBSERVACION_SIN_INSPECCION}
-                enviando={transicionar.isPending}
-                errorMotivo={errorMotivo}
-                onConfirmar={(texto) => void cambiarEstado('OBSERVADO', esInforme
-                  ? 'Documento observado: se devolvió al técnico para que lo corrija.' : 'Documento observado.', texto)}
-                onVolver={() => abrir(null)}
-              />
-            ) : accion === 'anular' ? (
-              <DialogoObservacion
-                textos={TEXTOS_ANULACION}
-                minimo={1}
-                enviando={transicionar.isPending}
-                errorMotivo={errorMotivo}
-                onConfirmar={(texto) => void cambiarEstado('ANULADO', 'Documento anulado.', texto)}
-                onVolver={() => abrir(null)}
-              />
-            ) : accion === 'reabrir' ? (
-              <DialogoReapertura
-                ayuda={esInforme ? AYUDA_REAPERTURA : 'El documento vuelve a Observado para que pueda anularlo. El PDF actual se conserva en el historial.'}
-                enviando={reabrirDocumento.isPending}
-                errorMotivo={errorMotivo}
-                onConfirmar={(motivo) => void reabrir(motivo)}
-                onVolver={() => abrir(null)}
-              />
-            ) : accion === 'enviar' ? (
-              <div className="documento-confirmacion" role="dialog" aria-labelledby="doc-enviar-titulo">
-                <p id="doc-enviar-titulo" className="documento-confirmacion__titulo">
-                  Marcar como enviado al cliente
-                </p>
-                <p className="documento-ayuda">
-                  Confirme que ya entregó al cliente el PDF de {codigoDocumentoVisible(doc.codigo)}. El documento quedará como Enviado y no se podrá
-                  deshacer.
-                </p>
-                <div className="documento-confirmacion__botones">
-                  <Button variant="secondary" onClick={() => abrir(null)} disabled={transicionar.isPending}>
-                    Volver
-                  </Button>
-                  <Button variant="primary" onClick={() => void cambiarEstado('ENVIADO', 'Documento marcado como enviado al cliente.')} disabled={transicionar.isPending}>
-                    Confirmar envío
-                  </Button>
+              ) : accion === 'observar' ? (
+                <DialogoObservacion
+                  textos={esInforme ? undefined : TEXTOS_OBSERVACION_SIN_INSPECCION}
+                  enviando={transicionar.isPending}
+                  errorMotivo={errorMotivo}
+                  onConfirmar={(texto) => void cambiarEstado('OBSERVADO', esInforme
+                    ? 'Documento observado: se devolvió al técnico para que lo corrija.' : 'Documento observado.', texto)}
+                  onVolver={() => abrir(null)}
+                />
+              ) : accion === 'anular' ? (
+                <DialogoObservacion
+                  textos={TEXTOS_ANULACION}
+                  minimo={1}
+                  enviando={transicionar.isPending}
+                  errorMotivo={errorMotivo}
+                  onConfirmar={(texto) => void cambiarEstado('ANULADO', 'Documento anulado.', texto)}
+                  onVolver={() => abrir(null)}
+                />
+              ) : accion === 'reabrir' ? (
+                <DialogoReapertura
+                  ayuda={esInforme ? AYUDA_REAPERTURA : 'El documento vuelve a Observado para que pueda anularlo. El PDF actual se conserva en el historial.'}
+                  enviando={reabrirDocumento.isPending}
+                  errorMotivo={errorMotivo}
+                  onConfirmar={(motivo) => void reabrir(motivo)}
+                  onVolver={() => abrir(null)}
+                />
+              ) : accion === 'enviar' ? (
+                <div className="documento-confirmacion" role="dialog" aria-labelledby="doc-enviar-titulo">
+                  <p id="doc-enviar-titulo" className="documento-confirmacion__titulo">
+                    Marcar como enviado al cliente
+                  </p>
+                  <p className="documento-ayuda">
+                    Confirme que ya entregó al cliente el PDF de {codigoDocumentoVisible(doc.codigo)}. El documento quedará como Enviado y no se podrá
+                    deshacer.
+                  </p>
+                  <div className="documento-confirmacion__botones">
+                    <Button variant="secondary" onClick={() => abrir(null)} disabled={transicionar.isPending}>
+                      Volver
+                    </Button>
+                    <Button variant="primary" onClick={() => void cambiarEstado('ENVIADO', 'Documento marcado como enviado al cliente.')} disabled={transicionar.isPending}>
+                      Confirmar envío
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            ) : null}
-          </section>
+              ) : null}
+            </div>
+          ) : null}
 
           {aviso ? (
             <p className="documento-aviso" role="status">
@@ -545,6 +624,9 @@ export function DocumentoDetailPage({
             tipo={doc.tipo}
             certificado={certificado}
             datosCertificado={datosCertificado}
+            accionEmision={accion === 'certificarEnSeccion' ? formularioCertificado : emitirCertificado && accion === null ? (
+              <Button variant="primary" onClick={() => abrir('certificarEnSeccion')}>Emitir certificado</Button>
+            ) : null}
             onAbrirDocumento={onAbrirDocumento}
           />
 
@@ -586,11 +668,22 @@ export function DocumentoDetailPage({
           </div>
         </div>
 
-        {mostrarContenido ? (
+        {conVistasInforme ? (
+          <div className="documento-contenido-columna" ref={panelInforme}>
+            {/* El formulario sigue montado al cambiar de vista para conservar los cambios sin guardar. */}
+            <div id="informe-contenido" hidden={verPdf}>
+              <div className="documento-contenido-columna">
+                {contenido ?? <p className="documento-meta">El informe no tiene contenido editable disponible.</p>}
+              </div>
+            </div>
+            <div id="informe-vista-previa" hidden={!verPdf}>
+              {verPdf ? mostrarPdf : null}
+            </div>
+          </div>
+        ) : mostrarContenido ? (
           <div className="documento-contenido-columna">
-            {puedeGenerarPdf(doc.estado) || conVistaPrevia ? mostrarPdf : null}
-            <ContenidoInformeSeccion key={id} id={id} hoy={hoy} momento={momento} editarAlAbrir={editarContenidoAlAbrir && esInforme} />
-            {esInforme ? <SeleccionPdfSeccion key={`seleccion-${id}`} id={id} momento={momento} /> : null}
+            {aprobado || conVistaPrevia ? mostrarPdf : null}
+            {contenido}
           </div>
         ) : !anulado && mostrarPdf}
       </div>

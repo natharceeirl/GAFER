@@ -6,10 +6,28 @@ import { ArchivosLocalRepository } from './archivos-local.repository';
 import { EnviosServicioRepository } from './envios-servicio.repository';
 import { useSincronizacionStore } from './use-sincronizacion-store';
 import { useBorradorStore } from './use-borrador-store';
+import { useAuthStore } from '../../auth/model/use-auth-store';
+import { ApiError } from '../../../shared/api/api-client';
 
 const SERVICIO = '11111111-2222-4333-8444-555555555555';
 const INSPECCION = '99999999-8888-4777-8666-555555555555';
 const ACTOR = '33333333-3333-4000-8000-000000000001';
+const OTRO_ACTOR = '33333333-3333-4000-8000-000000000002';
+
+function iniciarSesion(actorId: string, token: string) {
+  useAuthStore.setState({ usuario: { id: actorId } as never, token, estado: 'AUTENTICADO' });
+}
+
+function operacion(actorId: string, numero: number) {
+  return {
+    operationId: `aaaaaaaa-aaaa-4aaa-8aaa-${String(numero).padStart(12, '0')}`,
+    tipo: 'REGISTRO_ESTACION' as const,
+    agregadoId: SERVICIO,
+    actorId,
+    clienteTimestamp: '2026-11-30T10:00:00.000Z',
+    payload: { numeroEstacion: numero, huboConsumo: false },
+  };
+}
 
 import { limpiarEventosLog } from '../../../shared/log';
 
@@ -25,7 +43,10 @@ describe('useSincronizacionStore', () => {
     useSincronizacionStore.setState({ sincronizando: false, resultados: {}, ultimaPasada: null });
     useBorradorStore.setState({ colaEnvioPendiente: true });
   });
-  afterEach(async () => cerrarBaseDeDatos());
+  afterEach(async () => {
+    useAuthStore.setState({ usuario: null, token: null, estado: 'NO_AUTENTICADO' });
+    await cerrarBaseDeDatos();
+  });
 
   it('usa el registro de envíos por defecto: cierra en el servidor lo que quedó pendiente de cerrar', async () => {
     await new EnviosServicioRepository().registrarSeccionFinalizada(SERVICIO, ACTOR, { quedanSeccionesAbiertas: false });
@@ -80,17 +101,14 @@ describe('useSincronizacionStore', () => {
   });
 
   it('reintentarFallidas devuelve a la cola lo apartado, sincroniza y actualiza el contador', async () => {
-    const outbox = new OutboxQueue();
+    iniciarSesion(ACTOR, 'tok');
+    const outbox = new OutboxQueue(undefined, ACTOR);
     await outbox.inicializar();
-    await outbox.encolar({
-      operationId: 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001',
-      tipo: 'REGISTRO_ESTACION',
-      agregadoId: SERVICIO,
-      actorId: ACTOR,
-      clienteTimestamp: '2026-11-30T10:00:00.000Z',
-      payload: { numeroEstacion: 1, huboConsumo: false },
-    });
+    await outbox.encolar(operacion(ACTOR, 1));
     await outbox.apartarPendientes(SERVICIO, 'sin permiso', 'SIN_PERMISO');
+    const colaAjena = new OutboxQueue(undefined, OTRO_ACTOR);
+    await colaAjena.encolar(operacion(OTRO_ACTOR, 2));
+    await colaAjena.apartarPendientes(SERVICIO, 'otro rechazo', 'SIN_PERMISO');
     await useSincronizacionStore.getState().refrescarFallidas();
     expect(useSincronizacionStore.getState().operacionesFallidas).toBe(1);
 
@@ -114,11 +132,65 @@ describe('useSincronizacionStore', () => {
 
     await useSincronizacionStore.getState().reintentarFallidas({
       token: 'tok',
-      deps: { api, outbox, fs, archivos: new ArchivosLocalRepository(undefined, fs), apiUrl: 'http://api.test', fetchFn: fetchFn as unknown as typeof fetch },
-    });
+      deps: { api, fs, archivos: new ArchivosLocalRepository(undefined, fs), apiUrl: 'http://api.test', fetchFn: fetchFn as unknown as typeof fetch },
+    }, SERVICIO);
 
     expect(fetchFn).toHaveBeenCalledTimes(1);
     expect(useSincronizacionStore.getState().resultados[SERVICIO]?.estado).toBe('SINCRONIZADO');
     expect(useSincronizacionStore.getState().operacionesFallidas).toBe(0);
+    expect(await colaAjena.contarFallidas(SERVICIO)).toBe(1);
+    expect(JSON.parse(fetchFn.mock.calls[0][1].body).operaciones.map((o: { actorId: string }) => o.actorId)).toEqual([ACTOR]);
+  });
+
+  it('al cambiar de técnico conserva los datos y cierres del anterior sin enviarlos ni mostrar sus avisos', async () => {
+    const colaAnterior = new OutboxQueue(undefined, ACTOR);
+    const enviosAnterior = new EnviosServicioRepository(undefined, ACTOR);
+    await colaAnterior.encolar(operacion(ACTOR, 1));
+    await colaAnterior.apartarPendientes(SERVICIO, 'Visita asignada a otro técnico', 'SIN_PERMISO');
+    await colaAnterior.encolar(operacion(ACTOR, 2));
+    await enviosAnterior.registrarSeccionFinalizada(SERVICIO, ACTOR, { quedanSeccionesAbiertas: false });
+
+    iniciarSesion(ACTOR, 'token-anterior');
+    await useSincronizacionStore.getState().refrescarFallidas();
+    expect(useSincronizacionStore.getState().rechazos[0]?.motivos).toEqual(['Visita asignada a otro técnico']);
+    useSincronizacionStore.setState({ resultados: { [SERVICIO]: { servicioId: SERVICIO, estado: 'SIN_PERMISO' } } });
+    useAuthStore.setState({ usuario: null, token: null, estado: 'NO_AUTENTICADO' });
+    iniciarSesion(OTRO_ACTOR, 'token-actual');
+
+    const api = { asegurarInspeccion: vi.fn(), solicitarUrlSubida: vi.fn(), subirAUrlPrefirmada: vi.fn() };
+    const deps = { api, fs: new MemoryFilesystemAdapter(), apiUrl: 'http://api.test' };
+    await useSincronizacionStore.getState().sincronizarAhora({ token: 'token-actual', deps });
+    expect(api.asegurarInspeccion).not.toHaveBeenCalled();
+    expect(useSincronizacionStore.getState()).toMatchObject({ resultados: {}, rechazos: [], operacionesFallidas: 0 });
+    expect(await colaAnterior.contarPendientes(SERVICIO)).toBe(1);
+    expect(await enviosAnterior.listarCierresPendientes()).toEqual([SERVICIO]);
+
+    iniciarSesion(ACTOR, 'token-nuevo');
+    await useSincronizacionStore.getState().refrescarFallidas();
+    expect(useSincronizacionStore.getState().rechazos[0]?.motivos).toEqual(['Visita asignada a otro técnico']);
+  });
+
+  it('una respuesta anterior al cambio de sesión no vuelve a publicar el rechazo', async () => {
+    iniciarSesion(ACTOR, 'token-anterior');
+    const colaAnterior = new OutboxQueue(undefined, ACTOR);
+    await colaAnterior.encolar(operacion(ACTOR, 1));
+    let responder!: (respuesta: { id: string; estado: string }) => void;
+    const respuesta = new Promise<{ id: string; estado: string }>((resolve) => { responder = resolve; });
+    const api = {
+      asegurarInspeccion: vi.fn(async () => {
+        await respuesta;
+        throw new ApiError('La visita está asignada a otro técnico', 403);
+      }),
+      solicitarUrlSubida: vi.fn(),
+      subirAUrlPrefirmada: vi.fn(),
+    };
+    const deps = { api, fs: new MemoryFilesystemAdapter(), apiUrl: 'http://api.test' };
+    const pasada = useSincronizacionStore.getState().sincronizarAhora({ token: 'token-anterior', deps });
+    await vi.waitFor(() => expect(api.asegurarInspeccion).toHaveBeenCalledOnce());
+    iniciarSesion(OTRO_ACTOR, 'token-actual');
+    responder({ id: INSPECCION, estado: 'BORRADOR' });
+    await pasada;
+    expect(useSincronizacionStore.getState()).toMatchObject({ sincronizando: false, ultimaPasada: null, resultados: {}, rechazos: [] });
+    expect(await colaAnterior.contarFallidas(SERVICIO)).toBe(1);
   });
 });

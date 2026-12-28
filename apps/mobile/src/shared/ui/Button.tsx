@@ -89,6 +89,7 @@ export const Button: React.FC<ButtonProps> = ({
         styles.base,
         getEstiloContenedor(),
         pressed && !estaInactivo ? getEstiloPresionado() : null,
+        pressed && !estaInactivo && styles.presionado,
         estaInactivo && styles.deshabilitado,
         style,
       ]}
@@ -117,6 +118,8 @@ export const Button: React.FC<ButtonProps> = ({
 const styles = StyleSheet.create({
   base: {
     height: TOKENS.toquePrincipal,
+    minHeight: TOKENS.toque,
+    minWidth: TOKENS.toque,
     borderRadius: TOKENS.radius,
     justifyContent: 'center',
     alignItems: 'center',
@@ -142,6 +145,10 @@ const styles = StyleSheet.create({
   contenedorPeligro: {
     backgroundColor: TOKENS.rojo,
     borderColor: TOKENS.rojoBorde,
+  },
+  presionado: {
+    transform: [{ scale: 0.97 }],
+    opacity: 0.94,
   },
   presionadoPrimario: {
     backgroundColor: TOKENS.marcaBorde,

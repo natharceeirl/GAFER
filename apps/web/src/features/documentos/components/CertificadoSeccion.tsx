@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { NOMBRES_TIPO_SERVICIO, type CertificadoDeInforme, type CertificadoEmitido, type CertificadoSaneamiento } from '@gafer/contracts';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Campo } from '../../../shared/ui/molecules/FormFields';
@@ -18,16 +18,17 @@ interface SeccionProps {
   certificado: CertificadoDeInforme | null;
   /** Solo en un CERTIFICADO: sus datos congelados. */
   datosCertificado: CertificadoSaneamiento | null;
+  accionEmision?: ReactNode;
   /** Abre otro documento (el certificado desde el informe, o el informe desde el certificado). */
   onAbrirDocumento?: (id: string) => void;
 }
 
 /**
  * Certificado de Saneamiento Ambiental en la columna de información del detalle. En un INFORME cuyo servicio lo
- * requiere: el certificado emitido (con enlace), que falta emitirlo, o por qué aún no se puede. La acción de emitir va
- * en la barra de acciones (`EmitirCertificadoAccion`). En un CERTIFICADO: sus datos congelados y su informe de origen.
+ * requiere: el certificado emitido (con enlace), la acción de emitirlo o el requisito que falta.
+ * En un CERTIFICADO: sus datos congelados y su informe de origen.
  */
-export function CertificadoSeccion({ tipo, certificado, datosCertificado, onAbrirDocumento }: SeccionProps) {
+export function CertificadoSeccion({ tipo, certificado, datosCertificado, accionEmision, onAbrirDocumento }: SeccionProps) {
   if (tipo === 'CERTIFICADO' && datosCertificado) return <DatosCertificado datos={datosCertificado} onAbrirDocumento={onAbrirDocumento} />;
   if (tipo !== 'INFORME' || !certificado || (!certificado.requerido && !certificado.emitido)) return null;
   const emitido = certificado.emitido;
@@ -47,11 +48,14 @@ export function CertificadoSeccion({ tipo, certificado, datosCertificado, onAbri
           ) : null}
         </>
       ) : (
-        <p className="documento-ayuda">
-          {certificado.emitible
-            ? 'El servicio de este informe requiere certificado y aún no se ha emitido.'
-            : (certificado.motivoNoEmitible ?? 'El servicio de este informe requiere certificado.')}
-        </p>
+        <>
+          <p className="documento-ayuda">
+            {certificado.emitible
+              ? 'El servicio de este informe requiere certificado y aún no se ha emitido.'
+              : (certificado.motivoNoEmitible ?? 'El informe requiere certificado. Revise los datos del servicio y de la inspección para emitirlo.')}
+          </p>
+          {accionEmision}
+        </>
       )}
     </section>
   );
@@ -69,13 +73,25 @@ interface AccionProps {
   onError: (mensaje: string) => void;
 }
 
-/**
- * "Emitir certificado" para la barra de acciones (Administrador y Supervisor, cuando el API indica que se puede; lo
- * decide la página). Pide confirmación en el mismo lugar antes de llamar al API.
- */
-export function EmitirCertificadoAccion({ informeId, sugerencia, etiqueta = 'Emitir certificado', onEmitido, onError }: AccionProps) {
-  const emitir = useEmitirCertificado();
+/** Acción autónoma de emisión, también usada para reemplazar un certificado anulado. */
+export function EmitirCertificadoAccion({ etiqueta = 'Emitir certificado', onEmitido, ...props }: AccionProps) {
   const [confirmando, setConfirmando] = useState(false);
+  if (!confirmando) return <Button variant="primary" onClick={() => setConfirmando(true)}>{etiqueta}</Button>;
+  return (
+    <FormularioEmisionCertificado
+      {...props}
+      onCancelar={() => setConfirmando(false)}
+      onEmitido={(mensaje, emitido) => {
+        setConfirmando(false);
+        onEmitido(mensaje, emitido);
+      }}
+    />
+  );
+}
+
+export function FormularioEmisionCertificado({ informeId, sugerencia, onEmitido, onError, onCancelar }: Omit<AccionProps, 'etiqueta'> & { onCancelar: () => void }) {
+  const emitir = useEmitirCertificado();
+  const id = useId();
   const [fechaEmision, setFechaEmision] = useState(sugerencia?.fechaEmision ?? '');
   const [vigenteHasta, setVigenteHasta] = useState(sugerencia?.vigenteHasta ?? '');
   const [invalidas, setInvalidas] = useState<string | null>(null);
@@ -93,23 +109,15 @@ export function EmitirCertificadoAccion({ informeId, sugerencia, etiqueta = 'Emi
     setInvalidas(null);
     try {
       const emitido = await emitir.mutateAsync({ informeId, fechas: { fechaEmision, vigenteHasta } });
-      setConfirmando(false);
       onEmitido(`Certificado ${emitido.codigo} emitido, vigente hasta el ${fecha(emitido.vigenteHasta)}.`, emitido);
     } catch (e) {
       onError(mensajeDeError(e));
     }
   }
 
-  if (!confirmando) {
-    return (
-      <Button variant="primary" onClick={() => setConfirmando(true)}>
-        {etiqueta}
-      </Button>
-    );
-  }
   return (
-    <div className="documento-confirmacion" role="dialog" aria-labelledby="certificado-confirmar-titulo">
-      <p id="certificado-confirmar-titulo" className="documento-confirmacion__titulo">
+    <div className="documento-confirmacion" role="dialog" aria-labelledby={`${id}-titulo`}>
+      <p id={`${id}-titulo`} className="documento-confirmacion__titulo">
         Emitir el certificado de saneamiento
       </p>
       <p className="documento-ayuda">
@@ -117,16 +125,16 @@ export function EmitirCertificadoAccion({ informeId, sugerencia, etiqueta = 'Emi
         servicio, la fecha, los productos y el área tratada. Un informe tiene un solo certificado.
       </p>
       <div className="documento-confirmacion__campos">
-        <Campo id="certificado-fecha-emision" label="Fecha de emisión">
-          <input id="certificado-fecha-emision" type="date" value={fechaEmision} onChange={(e) => setFechaEmision(e.target.value)} />
+        <Campo id={`${id}-emision`} label="Fecha de emisión">
+          <input id={`${id}-emision`} type="date" value={fechaEmision} onChange={(e) => setFechaEmision(e.target.value)} />
         </Campo>
-        <Campo id="certificado-fecha-vencimiento" label="Fecha de vencimiento" ayuda="Sugerida: la emisión más la vigencia del servicio.">
-          <input id="certificado-fecha-vencimiento" type="date" value={vigenteHasta} onChange={(e) => setVigenteHasta(e.target.value)} />
+        <Campo id={`${id}-vencimiento`} label="Fecha de vencimiento" ayuda="Sugerida: la emisión más la vigencia del servicio.">
+          <input id={`${id}-vencimiento`} type="date" value={vigenteHasta} onChange={(e) => setVigenteHasta(e.target.value)} />
         </Campo>
       </div>
       {invalidas ? <p className="documento-error" role="alert">{invalidas}</p> : null}
       <div className="documento-confirmacion__botones">
-        <Button variant="secondary" onClick={() => setConfirmando(false)} disabled={emitir.isPending}>
+        <Button variant="secondary" onClick={onCancelar} disabled={emitir.isPending}>
           Cancelar
         </Button>
         <Button variant="primary" onClick={() => void confirmar()} disabled={emitir.isPending}>

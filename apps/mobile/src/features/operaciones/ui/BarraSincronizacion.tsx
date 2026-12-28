@@ -28,6 +28,7 @@ export function BarraSincronizacion({ style }: { style?: ViewStyle }) {
   const planosConError = useSincronizacionStore((s) => s.planosConError);
   const refrescarPlanos = useSincronizacionStore((s) => s.refrescarPlanos);
   const operacionesFallidas = useSincronizacionStore((s) => s.operacionesFallidas);
+  const rechazos = useSincronizacionStore((s) => s.rechazos);
   const refrescarFallidas = useSincronizacionStore((s) => s.refrescarFallidas);
   const reintentarFallidas = useSincronizacionStore((s) => s.reintentarFallidas);
   const token = useAuthStore((s) => s.token);
@@ -37,7 +38,7 @@ export function BarraSincronizacion({ style }: { style?: ViewStyle }) {
   useEffect(() => {
     refrescarPlanos().catch(() => undefined);
     refrescarFallidas().catch(() => undefined);
-  }, [refrescarPlanos, refrescarFallidas]);
+  }, [refrescarPlanos, refrescarFallidas, usuarioId, token]);
 
   const resumen = resumirSincronizacion({
     sincronizando,
@@ -47,6 +48,7 @@ export function BarraSincronizacion({ style }: { style?: ViewStyle }) {
     planosPendientes,
     planosConError,
     operacionesFallidas,
+    rechazos,
   });
   const puedeReintentar = operacionesFallidas > 0 && !sincronizando && Boolean(token);
 

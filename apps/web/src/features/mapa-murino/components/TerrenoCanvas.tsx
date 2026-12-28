@@ -183,6 +183,7 @@ export function TerrenoCanvas({
     if (!ctx) return;
 
     const { width, height } = canvas.getBoundingClientRect();
+    if (width === 0 || height === 0) return;
     const dpr = window.devicePixelRatio || 1;
     canvas.width = width * dpr;
     canvas.height = height * dpr;
@@ -381,6 +382,10 @@ export function TerrenoCanvas({
     dibujar();
     const onCambio = () => dibujar();
     window.addEventListener('resize', onCambio);
+    // El inspector y el contorno plegable cambian el tamaño sin redimensionar la ventana.
+    const canvas = canvasRef.current;
+    const tamano = canvas && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onCambio) : null;
+    if (canvas) tamano?.observe(canvas);
     const mediaOscuro = window.matchMedia('(prefers-color-scheme: dark)');
     mediaOscuro.addEventListener('change', onCambio);
     // El botón de tema cambia data-theme en <html> sin tocar la preferencia del sistema.
@@ -392,6 +397,7 @@ export function TerrenoCanvas({
     return () => {
       window.removeEventListener('resize', onCambio);
       mediaOscuro.removeEventListener('change', onCambio);
+      tamano?.disconnect();
       observador.disconnect();
     };
   }, [dibujar]);
@@ -431,6 +437,8 @@ export function TerrenoCanvas({
       onColocar(siguienteEstacion.estacion.id, aEspacioPlano(punto, lienzo));
       return;
     }
+
+    if (soloLectura) return;
 
     // modo trazar terreno — cada vértice se imanta a la grilla, para un
     // trazo prolijo tipo plano técnico en vez de a mano alzada.

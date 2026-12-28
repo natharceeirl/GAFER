@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import {
   TipoTrampaDrtSchema,
   type CapturaEspecieDrt,
@@ -46,6 +46,10 @@ const ID_INPUT: Record<CampoResultado, string> = {
   trampasActivadas: 'input-trampas-activadas',
 };
 
+const ORIGEN_AUTOMATICO = 'Calculado automáticamente desde estaciones';
+const VALOR_RESTAURADO = 'Valor automático restaurado';
+const DURACION_CONFIRMACION_MS = 3000;
+
 function plural(n: number, uno: string, varios: string): string {
   return `${n} ${n === 1 ? uno : varios}`;
 }
@@ -75,47 +79,73 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
   onToggleEspecie,
   onCambiarCaptura,
 }) => {
+  const [ajusteAbierto, setAjusteAbierto] = useState(false);
+  const [restaurado, setRestaurado] = useState<CampoResultado | null>(null);
+  const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const hayErrorResultados = FILAS.some((f) => Boolean(errorDe(f.campo)));
+  const mostrarInputs = ajusteAbierto || manuales.length > 0 || hayErrorResultados;
+
+  useEffect(() => () => clearTimeout(temporizador.current), []);
+
+  const restaurar = (campo: CampoResultado) => {
+    onVolverAlCalculo(campo);
+    setRestaurado(campo);
+    if (Platform.OS === 'ios') {
+      AccessibilityInfo.announceForAccessibilityWithOptions(VALOR_RESTAURADO, { queue: true });
+    }
+    clearTimeout(temporizador.current);
+    temporizador.current = setTimeout(() => setRestaurado(null), DURACION_CONFIRMACION_MS);
+  };
+
   const fila = (f: (typeof FILAS)[number]) => {
     const editado = manuales.includes(f.campo);
     const error = errorDe(f.campo);
+    const mostrarConfirmacion = restaurado === f.campo && !editado;
     return (
       <View key={f.campo} style={local.fila} testID={`resultado-${f.campo}`}>
         <View style={local.filaCabecera}>
           <Text style={local.etiquetaFila}>{f.etiqueta}</Text>
           <Text
             testID={`origen-${f.campo}`}
+            accessibilityLabel={editado ? 'Editado a mano' : ORIGEN_AUTOMATICO}
             style={[local.origen, editado ? local.origenManual : null]}
           >
             {editado ? 'Editado a mano' : 'Calculado'}
           </Text>
         </View>
-        <View style={local.filaControl}>
-          <TextInput
-            testID={ID_INPUT[f.campo]}
-            style={[
-              styles.inputTexto,
-              local.inputNumero,
-              bloqueada && styles.inputBloqueado,
-              error ? styles.inputConError : null,
-            ]}
-            editable={!bloqueada}
-            value={textoNumero(valores[f.campo])}
-            keyboardType="number-pad"
-            accessibilityLabel={f.etiqueta}
-            onChangeText={(t) => onEditar(f.campo, enteroOVacio(t))}
-          />
-          {editado ? (
-            <TouchableOpacity
-              testID={`volver-calculo-${f.campo}`}
-              disabled={bloqueada}
-              accessibilityRole="button"
-              accessibilityLabel={`${f.etiqueta}: volver al cálculo (${calculados[f.campo]})`}
-              style={[local.botonVolver, bloqueada && styles.controlBloqueado]}
-              onPress={() => onVolverAlCalculo(f.campo)}
-            >
-              <Text style={local.textoBotonVolver}>Volver al cálculo ({calculados[f.campo]})</Text>
-            </TouchableOpacity>
-          ) : null}
+        <View>
+          <View style={local.filaControl}>
+            <TextInput
+              testID={ID_INPUT[f.campo]}
+              style={[
+                styles.inputTexto,
+                local.inputNumero,
+                bloqueada && styles.inputBloqueado,
+                error ? styles.inputConError : null,
+              ]}
+              editable={!bloqueada}
+              value={textoNumero(editado ? valores[f.campo] : calculados[f.campo])}
+              keyboardType="number-pad"
+              accessibilityLabel={f.etiqueta}
+              onChangeText={(t) => onEditar(f.campo, enteroOVacio(t))}
+            />
+            {editado ? (
+              <TouchableOpacity
+                testID={`volver-calculo-${f.campo}`}
+                disabled={bloqueada}
+                accessibilityRole="button"
+                accessibilityLabel={`Restaurar valor automático (${calculados[f.campo]}) para ${f.etiqueta.toLowerCase()}`}
+                accessibilityState={{ disabled: bloqueada }}
+                style={[local.botonVolver, bloqueada && styles.controlBloqueado]}
+                onPress={() => restaurar(f.campo)}
+              >
+                <Text style={local.textoBotonVolver}>Restaurar valor automático ({calculados[f.campo]})</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <Text accessibilityLiveRegion="polite" style={mostrarConfirmacion ? local.confirmacion : local.confirmacionOculta}>
+            {mostrarConfirmacion ? VALOR_RESTAURADO : null}
+          </Text>
         </View>
         {error ? <Text style={styles.textoErrorCampo}>{error}</Text> : null}
       </View>
@@ -124,17 +154,37 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
 
   return (
     <View style={styles.pasoCuerpo}>
-      <View style={local.resumen} testID="resumen-resultados-drt">
+      <View style={local.resumen} testID={mostrarInputs ? undefined : 'resumen-resultados-drt'}>
         <Text style={local.resumenTitulo}>Resumen del recorrido</Text>
+        <Text style={[local.origen, local.badgeResumen]}>{ORIGEN_AUTOMATICO}</Text>
         <Text style={local.resumenTexto}>{textoResumenEstados(calculados)}</Text>
-        <Text style={local.resumenAyuda}>
-          Los totales se calculan solos desde las estaciones. Si alguno no coincide con el acta en papel, corríjalo
-          a mano; podrá volver al cálculo.
-        </Text>
+        {!mostrarInputs ? FILAS.map(({ campo, etiqueta }) => (
+          <View key={campo} style={local.filaCabecera} testID={`resultado-${campo}`}>
+            <Text style={local.etiquetaResumen}>{etiqueta}</Text>
+            <Text style={local.valorResumen}>{calculados[campo]}</Text>
+          </View>
+        )) : null}
+        {!mostrarInputs && restaurado ? (
+          <Text accessibilityLiveRegion="polite" style={local.confirmacion}>{VALOR_RESTAURADO}</Text>
+        ) : null}
+        {!mostrarInputs && !bloqueada ? (
+          <TouchableOpacity
+            testID="btn-ajustar-resultados-drt"
+            style={local.botonAjuste}
+            accessibilityRole="button"
+            onPress={() => setAjusteAbierto(true)}
+          >
+            <Text style={local.textoAjuste}>Ajustar manualmente</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
-      <Text style={local.seccion}>Cebo</Text>
-      {FILAS.filter((f) => f.grupo === 'cebo').map(fila)}
+      {mostrarInputs ? (
+        <View style={styles.pasoCuerpo}>
+          <Text style={local.seccion}>Cebo</Text>
+          {FILAS.filter((f) => f.grupo === 'cebo').map(fila)}
+        </View>
+      ) : null}
 
       <Text style={local.seccion}>Trampas</Text>
       <Text style={local.etiquetaFila}>Tipo de trampa (obligatorio)</Text>
@@ -159,7 +209,17 @@ export const PasoResultadosDrt: React.FC<PasoResultadosDrtProps> = ({
         })}
       </View>
       {errorDe('tipoTrampa') ? <Text style={styles.textoErrorCampo}>{errorDe('tipoTrampa')}</Text> : null}
-      {FILAS.filter((f) => f.grupo === 'trampa').map(fila)}
+      {mostrarInputs ? FILAS.filter((f) => f.grupo === 'trampa').map(fila) : null}
+      {mostrarInputs && manuales.length === 0 && !hayErrorResultados ? (
+        <TouchableOpacity
+          testID="btn-ocultar-ajuste-resultados-drt"
+          style={local.botonAjuste}
+          accessibilityRole="button"
+          onPress={() => setAjusteAbierto(false)}
+        >
+          <Text style={local.textoAjuste}>Ocultar ajuste</Text>
+        </TouchableOpacity>
+      ) : null}
 
       <Text style={local.seccion}>Roedores capturados</Text>
       <PasoEspeciesDrt
@@ -186,7 +246,14 @@ const local = StyleSheet.create({
   },
   resumenTitulo: { ...fuente('800'), fontSize: TOKENS.fs.destacado, color: TOKENS.ink },
   resumenTexto: { ...fuente('700'), fontSize: 16, color: TOKENS.ink },
-  resumenAyuda: { ...fuente('400'), fontSize: TOKENS.fs.cuerpo, color: TOKENS.inkSoft },
+  etiquetaResumen: { flexShrink: 1, ...fuente('400'), fontSize: TOKENS.fs.cuerpo, color: TOKENS.inkSoft },
+  valorResumen: { ...fuente('800'), fontSize: TOKENS.fs.cuerpo, color: TOKENS.ink },
+  botonAjuste: {
+    alignSelf: 'flex-start',
+    minHeight: TOKENS.toque,
+    justifyContent: 'center',
+  },
+  textoAjuste: { ...fuente('700'), fontSize: TOKENS.fs.cuerpo, color: TOKENS.marca },
   seccion: {
     ...fuente('800'),
     fontSize: TOKENS.fs.destacado,
@@ -197,6 +264,14 @@ const local = StyleSheet.create({
   filaCabecera: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: TOKENS.esp.sm },
   etiquetaFila: { ...fuente('700'), fontSize: 16, color: TOKENS.ink },
   origen: { ...fuente('600'), fontSize: TOKENS.fs.etiqueta, color: TOKENS.inkSoft },
+  badgeResumen: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: TOKENS.esp.sm,
+    paddingVertical: TOKENS.esp.xs,
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.infoInk,
+    color: TOKENS.info,
+  },
   origenManual: { ...fuente('800'), color: TOKENS.info },
   filaControl: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.sm, flexWrap: 'wrap' },
   inputNumero: { width: 110, fontSize: 18, textAlign: 'center' },
@@ -210,4 +285,6 @@ const local = StyleSheet.create({
     backgroundColor: TOKENS.infoInk,
   },
   textoBotonVolver: { ...fuente('800'), fontSize: 16, color: TOKENS.info },
+  confirmacion: { ...fuente('700'), fontSize: TOKENS.fs.cuerpo, color: TOKENS.verde, marginTop: TOKENS.esp.xs },
+  confirmacionOculta: { height: 0 },
 });

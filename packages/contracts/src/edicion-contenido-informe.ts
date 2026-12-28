@@ -88,6 +88,7 @@ export type CambiosContenidoInforme = z.infer<typeof CambiosContenidoInformeSche
 export const CorreccionContenidoInformeSchema = z.object({
   version: z.number().int().min(0),
   cambios: CambiosContenidoInformeSchema,
+  claveConfirmacion: z.string().min(1).optional(),
 });
 export type CorreccionContenidoInforme = z.infer<typeof CorreccionContenidoInformeSchema>;
 

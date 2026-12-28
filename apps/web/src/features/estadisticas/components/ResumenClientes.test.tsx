@@ -12,7 +12,7 @@ function montar() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <ResumenClientes hoy={HOY} />
+      <ResumenClientes hoy={HOY} onAbrirCliente={vi.fn()} />
     </QueryClientProvider>,
   );
 }
@@ -48,7 +48,8 @@ describe('ResumenClientes: datos reales del API (GAF-71)', () => {
     montar();
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando el resumen de clientes…');
-    const filas = await screen.findAllByRole('row');
+    const tabla = within(await screen.findByRole('table', { name: 'Resumen de clientes' }));
+    const filas = tabla.getAllByRole('row');
     const [kappa, sigma] = filas.slice(1);
     expect(kappa).toHaveTextContent('KAPPA');
     expect(kappa).toHaveTextContent('Kappa Energía S.A.');
@@ -60,10 +61,16 @@ describe('ResumenClientes: datos reales del API (GAF-71)', () => {
     expect(kappa).not.toHaveTextContent('2026-');
     expect(kappa).toHaveTextContent('75 %');
     expect(kappa).toHaveTextContent('3 de 4 visitas');
+    expect(within(kappa).getByText('75 %').closest('.dash-cumpl')).toHaveClass('dash-cumpl--amarillo');
     expect(sigma).toHaveTextContent('Sin servicios');
     expect(sigma).toHaveTextContent('Sin visitas programadas');
     expect(sigma).toHaveTextContent('vencido hace 5 días');
+    expect(within(sigma).getByText('vencido hace 5 días').parentElement).toHaveClass('dash-tabla__venc--rojo');
     expect(sigma).toHaveTextContent('Sin visitas en el período');
+
+    fireEvent.click(tabla.getByRole('button', { name: 'Próximo vencimiento' }));
+    expect(tabla.getAllByRole('row')[1]).toHaveTextContent('SIGMA');
+    expect(tabla.getByRole('columnheader', { name: 'Próximo vencimiento' })).toHaveAttribute('aria-sort', 'ascending');
 
     const [consulta] = consultasA(fetchMock, '/estadisticas/clientes/resumen');
     expect(consulta.get('desde')).toBe('2026-11-01');
@@ -89,6 +96,45 @@ describe('ResumenClientes: datos reales del API (GAF-71)', () => {
     expect(kappa).toHaveTextContent('Cipermetrina 25 EC: 1.25 L');
     expect(kappa).toHaveTextContent('Gel cucarachicida: 300 g');
     expect(sigma).toHaveTextContent('Sin consumos en el período');
+  });
+
+  it('busca por código corto o razón social sin distinguir tildes ni mayúsculas', async () => {
+    simularApiEstadisticas(fetchMock, {
+      clientes: [
+        filaCliente(),
+        filaCliente({ clienteId: '22222222-2222-4222-8222-222222222222', codigoCorto: 'SIGMA', razonSocial: 'Industrias del Sur S.A.' }),
+      ],
+    });
+    montar();
+    const busqueda = await screen.findByRole('searchbox', { name: 'Buscar en la tabla' });
+
+    fireEvent.change(busqueda, { target: { value: 'sigma' } });
+    expect(screen.getByText('Industrias del Sur S.A.')).toBeInTheDocument();
+    expect(screen.queryByText('KAPPA')).not.toBeInTheDocument();
+
+    fireEvent.change(busqueda, { target: { value: 'energia' } });
+    expect(screen.getByText('KAPPA')).toBeInTheDocument();
+    expect(screen.queryByText('SIGMA')).not.toBeInTheDocument();
+
+    fireEvent.change(busqueda, { target: { value: 'sin coincidencias' } });
+    expect(screen.getByText('Ningún cliente coincide con la búsqueda.')).toBeInTheDocument();
+  });
+
+  it('pagina los resultados del resumen', async () => {
+    const clientes = Array.from({ length: 16 }, (_, indice) => filaCliente({
+      clienteId: `22222222-2222-4222-8222-${String(indice).padStart(12, '0')}`,
+      codigoCorto: `CLIENTE-${indice + 1}`,
+    }));
+    simularApiEstadisticas(fetchMock, { clientes });
+    montar();
+
+    const paginacion = within(await screen.findByRole('navigation', { name: 'Paginación de Resumen de clientes' }));
+    expect(paginacion.getByRole('status')).toHaveTextContent('Mostrando 1–15 de 16');
+    expect(screen.queryByText('CLIENTE-16')).not.toBeInTheDocument();
+
+    fireEvent.click(paginacion.getByRole('button', { name: 'Siguiente' }));
+    expect(paginacion.getByRole('status')).toHaveTextContent('Mostrando 16–16 de 16');
+    expect(screen.getByText('CLIENTE-16')).toBeInTheDocument();
   });
 
   it('filtra por tipo de servicio y lo limpia con los demás filtros', async () => {

@@ -23,6 +23,9 @@ import { ObtenerClientesSinServicioUseCase } from './application/obtener-cliente
 import { ObtenerCarpetaClienteUseCase, ObtenerHistorialServiciosUseCase } from './application/expediente-cliente.usecases';
 import { EXPEDIENTE_CLIENTE_REPOSITORY } from './domain/ports/expediente-cliente.repository';
 import { KyselyExpedienteClienteRepository } from './infrastructure/adapters/kysely-expediente-cliente.repository';
+import { RecomendacionesClienteUseCase } from './application/recomendaciones-cliente.usecase';
+import { RECOMENDACIONES_CLIENTE_REPOSITORY } from './domain/ports/recomendaciones-cliente.repository';
+import { KyselyRecomendacionesClienteRepository } from './infrastructure/adapters/kysely-recomendaciones-cliente.repository';
 
 @Module({
   imports: [InventarioModule],
@@ -52,6 +55,8 @@ import { KyselyExpedienteClienteRepository } from './infrastructure/adapters/kys
     ObtenerHistorialServiciosUseCase,
     ObtenerCarpetaClienteUseCase,
     { provide: EXPEDIENTE_CLIENTE_REPOSITORY, useClass: KyselyExpedienteClienteRepository },
+    RecomendacionesClienteUseCase,
+    { provide: RECOMENDACIONES_CLIENTE_REPOSITORY, useClass: KyselyRecomendacionesClienteRepository },
   ],
 })
 export class EstadisticasModule {}

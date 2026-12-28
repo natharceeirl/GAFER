@@ -34,11 +34,12 @@ interface ChipProps {
   id: string;
   numero: number;
   clave: Clave;
+  auraCritica?: 'ROJO' | 'NARANJA';
   seleccionada: boolean;
   onSeleccionar: (clave: string) => void;
 }
 
-const ChipEstacion = React.memo(function ChipEstacion({ id, numero, clave, seleccionada, onSeleccionar }: ChipProps) {
+const ChipEstacion = React.memo(function ChipEstacion({ id, numero, clave, auraCritica, seleccionada, onSeleccionar }: ChipProps) {
   const e = ESTILO[clave];
   const alTocar = useCallback(() => onSeleccionar(id), [onSeleccionar, id]);
   return (
@@ -46,7 +47,7 @@ const ChipEstacion = React.memo(function ChipEstacion({ id, numero, clave, selec
       testID={`tile-estacion-${numero}`}
       onPress={alTocar}
       accessibilityRole="button"
-      accessibilityLabel={`Estación ${numero}, ${e.nombre}`}
+      accessibilityLabel={`Estación ${numero}, ${e.nombre}${auraCritica ? ', atención prioritaria' : ''}`}
       accessibilityState={{ selected: seleccionada }}
       style={({ pressed }) => [
         estilos.chip,
@@ -58,12 +59,19 @@ const ChipEstacion = React.memo(function ChipEstacion({ id, numero, clave, selec
     >
       <Text style={[estilos.numero, { color: e.texto }]}>{numero}</Text>
       {e.marca ? <Text style={[estilos.marca, { color: e.texto }]}>{e.marca}</Text> : null}
+      {auraCritica ? (
+        <View
+          testID={`aura-critica-${numero}`}
+          style={[estilos.auraCritica, auraCritica === 'ROJO' ? estilos.auraRoja : estilos.auraNaranja]}
+        />
+      ) : null}
     </Pressable>
   );
 });
 
 export interface ListaRecorridoProps {
   estaciones: readonly ItemEstacionPlanilla[];
+  aurasCriticas?: Readonly<Record<string, 'ROJO' | 'NARANJA'>>;
   /** Estaciones sin plano asignado (solo si la sede tiene planos); van en una sección aparte. */
   sinPlano?: readonly ItemEstacionPlanilla[];
   /** Clave (plano y número) de la estación elegida. */
@@ -80,6 +88,7 @@ export interface ListaRecorridoProps {
 /** Vista Lista: cuadrícula de chips por número, coloreados por estado, terminada en la baldosa "+ N" que crea la siguiente estación. */
 export const ListaRecorrido: React.FC<ListaRecorridoProps> = ({
   estaciones,
+  aurasCriticas,
   sinPlano = [],
   seleccionada,
   bloqueada,
@@ -91,7 +100,15 @@ export const ListaRecorrido: React.FC<ListaRecorridoProps> = ({
   <ScrollView testID="lista-recorrido" style={estilos.zona} contentContainerStyle={estilos.contenido}>
     <View testID="chips-estaciones" style={estilos.cuadricula}>
       {estaciones.map((est) => (
-        <ChipEstacion key={claveEstacion(est)} id={claveEstacion(est)} numero={est.numero} clave={claveDe(est)} seleccionada={seleccionada === claveEstacion(est)} onSeleccionar={onSeleccionar} />
+        <ChipEstacion
+          key={claveEstacion(est)}
+          id={claveEstacion(est)}
+          numero={est.numero}
+          clave={claveDe(est)}
+          auraCritica={aurasCriticas?.[String(est.numero)]}
+          seleccionada={seleccionada === claveEstacion(est)}
+          onSeleccionar={onSeleccionar}
+        />
       ))}
       {!bloqueada && siguienteNumero !== null ? (
         <Pressable
@@ -139,6 +156,18 @@ const estilos = StyleSheet.create({
   chipAgregar: { backgroundColor: TOKENS.marca, borderColor: TOKENS.marcaBorde },
   chipPendiente: { borderStyle: 'dashed', borderColor: '#6b7280' },
   chipSeleccionado: { borderWidth: 5, borderColor: TOKENS.ink },
+  auraCritica: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: TOKENS.sobreColor,
+  },
+  auraRoja: { backgroundColor: TOKENS.rojo },
+  auraNaranja: { backgroundColor: TOKENS.naranja },
   numero: { ...fuente('700'), fontSize: 20 },
   marca: { ...fuente('700'), fontSize: TEXTO_CAMPO },
   seccion: { gap: TOKENS.esp.sm },

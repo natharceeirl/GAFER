@@ -200,8 +200,9 @@ describe('Motor de sincronización', () => {
 
     const r = await sincronizarServicio(SERVICIO, deps({ fetchFn }));
 
-    expect(r.estado).toBe('ERROR');
+    expect(r.estado).toBe('DATOS_RECHAZADOS');
     expect(r.error).toBe('Hay datos rechazados por el servidor. Revise y use Reintentar.');
+    expect(await outbox.listarRechazos()).toEqual([{ servicioId: SERVICIO, motivo: 'HTTP 422: payload inválido' }]);
     expect(r.error).not.toMatch(/se reintentará/);
   });
 
@@ -216,7 +217,7 @@ describe('Motor de sincronización', () => {
 
     const r = await sincronizarServicio(SERVICIO, deps({ fetchFn }));
 
-    expect(r.estado).toBe('ERROR');
+    expect(r.estado).toBe('DATOS_RECHAZADOS');
     expect(r.error).toBe(
       'Un registro supera el tamaño máximo que acepta el servidor (5 MB) y no se pudo enviar. Revise sus fotos o firmas y use Reintentar.',
     );
@@ -252,6 +253,7 @@ describe('Motor de sincronización', () => {
     expect(r.estado).toBe('INSPECCION_CERRADA');
     expect(onInspeccionCerrada).toHaveBeenCalledWith(SERVICIO);
     expect(fetchFn).not.toHaveBeenCalled();
+    expect(await outbox.contarRechazadas(SERVICIO)).toBe(1);
   });
 
   it('un 409 al enviar el lote bloquea el borrador con el id del servicio', async () => {
@@ -267,6 +269,7 @@ describe('Motor de sincronización', () => {
     const r = await sincronizarServicio(SERVICIO, deps({ fetchFn, onInspeccionCerrada }));
 
     expect(r.estado).toBe('INSPECCION_CERRADA');
+    expect(r.error).toBe('HTTP 409: La inspección está cerrada');
     expect(onInspeccionCerrada).toHaveBeenCalledWith(SERVICIO);
   });
 
@@ -490,9 +493,9 @@ describe('Motor de sincronización: cierre de la inspección en el servidor', ()
 
     const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
 
-    expect(r.estado).toBe('ERROR');
+    expect(r.estado).toBe('CIERRE_DENEGADO');
     expect(api.cerrarInspeccion).toHaveBeenCalledTimes(1);
-    expect((await envios.obtener(SERVICIO))?.cierre).toBe('PENDIENTE');
+    expect((await envios.obtener(SERVICIO))?.cierre).toBe('RECHAZADO');
   });
 
   it('el 409 al cerrar (ya estaba cerrada) cuenta como cierre exitoso', async () => {
@@ -553,15 +556,16 @@ describe('Motor de sincronización: cierre de la inspección en el servidor', ()
     expect(api.cerrarInspeccion).toHaveBeenLastCalledWith(INSPECCION, 'tok', DATOS_CIERRE);
   });
 
-  it('si el técnico no participa (403) avisa con claridad y conserva el cierre pendiente', async () => {
+  it('si el técnico no participa (403) conserva el cierre rechazado con el motivo del servidor', async () => {
     await servicioFinalizado();
     api.cerrarInspeccion.mockRejectedValue(new ApiError('No tiene permisos para cerrar servicios de otros técnicos', 403));
 
     const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
 
     expect(r.estado).toBe('CIERRE_DENEGADO');
-    expect(r.error).toMatch(/participa/);
-    expect((await envios.obtener(SERVICIO))?.cierre).toBe('PENDIENTE');
+    expect(r.error).toBe('No tiene permisos para cerrar servicios de otros técnicos');
+    expect(await envios.listarCierresRechazados()).toEqual([{ servicioId: SERVICIO, motivo: r.error }]);
+    expect(await envios.listarCierresPendientes()).toEqual([]);
     expect(await archivos.listarPorInspeccion(SERVICIO)).toHaveLength(1);
   });
 
@@ -572,7 +576,7 @@ describe('Motor de sincronización: cierre de la inspección en el servidor', ()
 
     const r = await sincronizarServicio(SERVICIO, deps({ fetchFn: loteAceptado() }));
 
-    expect(r.estado).toBe('ERROR');
+    expect(r.estado).toBe('DATOS_RECHAZADOS');
     expect(r.error).toMatch(/rechaz/i);
     expect(api.cerrarInspeccion).not.toHaveBeenCalled();
   });

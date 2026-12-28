@@ -14,13 +14,18 @@ import { historialDeDiferencias, jsonDe, registrarDiferencias } from './auditori
 export const ACCION_SELECCIONAR_CONTENIDO_PDF = 'SELECCIONAR_CONTENIDO_PDF';
 
 type Ejecutor = Kysely<GaferDatabase> | Transaction<GaferDatabase>;
+// Clave reservada del JSONB de anexos, cuyas demás claves son UUID de insumos.
+const CLAVE_LICENCIA = 'incluirLicenciaSanitaria';
+type AnexosGuardados = Record<string, TipoAnexoInsumo[]> & { [CLAVE_LICENCIA]?: unknown };
 
 /** Fila de `documentos_seleccion_pdf` como selección del dominio. */
 export function seleccionDeFila(fila: { anexos_excluidos: unknown; fotos: unknown } | undefined): SeleccionPdf {
-  if (!fila) return { anexosExcluidos: {}, fotos: SELECCION_POR_DEFECTO.fotos };
+  if (!fila) return SELECCION_POR_DEFECTO;
   const fotos = jsonDe<unknown>(fila.fotos, null);
+  const { [CLAVE_LICENCIA]: licencia, ...anexosExcluidos } = jsonDe<AnexosGuardados>(fila.anexos_excluidos, {});
   return {
-    anexosExcluidos: jsonDe<Record<string, TipoAnexoInsumo[]>>(fila.anexos_excluidos, {}),
+    incluirLicenciaSanitaria: licencia !== false,
+    anexosExcluidos,
     fotos: Array.isArray(fotos) ? fotos.filter((id): id is string => typeof id === 'string') : null,
   };
 }
@@ -47,8 +52,11 @@ export class KyselySeleccionPdf implements SeleccionPdfRepository {
   }
 
   async guardar(documentoId: string, { seleccion, version }: SeleccionGuardada, actor: ActorDocumento, contexto?: ContextoTransaccional) {
+    const anexos = seleccion.incluirLicenciaSanitaria
+      ? seleccion.anexosExcluidos
+      : { ...seleccion.anexosExcluidos, [CLAVE_LICENCIA]: false };
     const valores = {
-      anexos_excluidos: JSON.stringify(seleccion.anexosExcluidos),
+      anexos_excluidos: JSON.stringify(anexos),
       fotos: seleccion.fotos === null ? null : JSON.stringify(seleccion.fotos),
       version,
       actualizado_por_usuario: actor.usuario.toUpperCase(),

@@ -31,9 +31,9 @@ async function armar() {
   const repo = new MapaRepositoryMemory();
   repo.sembrarProyecto(PROYECTO);
   repo.sembrarProyecto('otro');
-  const visita = (n: number, proyectoId = PROYECTO) => {
+  const visita = (n: number, proyectoId = PROYECTO, fecha = `2026-02-${String(n).padStart(2, '0')}`) => {
     const id = `v${n}`;
-    repo.sembrarVisita({ id, proyectoId, fecha: `2026-02-${String(n).padStart(2, '0')}`, hora: '08:00', estadoCampo: 'EN_CURSO', tecnicoTitularId: null });
+    repo.sembrarVisita({ id, proyectoId, fecha, hora: '08:00', estadoCampo: 'EN_CURSO', tecnicoTitularId: null });
     return id;
   };
   const crearPlano = new CrearPlanoUseCase(repo);
@@ -207,6 +207,31 @@ describe('ObtenerDatosReporteRoedoresUseCase (GAF-63)', () => {
         imagen: { version: 1, ubicaciones: [{ estacionId: A, posicion: { x: 0.1, y: 0.2 } }] },
       });
       expect(plano.anterior?.estaciones.map((e) => e.estacion.colorAura)).toEqual(['VERDE']);
+      expect(plano.estaciones[0].tendencia).toBe('BAJA');
+    });
+
+    it('compara con la última visita registrada de un mes anterior, usando la imagen vigente ese día', async () => {
+      const { imagenes, visita, registrar, planta, uc } = await armar();
+      await registrar(planta.id, visita(1, PROYECTO, '2025-12-10'), [nueva(A, 1)]);
+      const comparativa = visita(2, PROYECTO, '2025-12-20');
+      await registrar(planta.id, comparativa, [insp(A, 1, false)]);
+      visita(3, PROYECTO, '2026-01-15'); // Sin registro de estaciones.
+      await registrar(planta.id, visita(4), [insp(A, 1, true)]);
+      const actual = visita(5);
+      await registrar(planta.id, actual, [insp(A, 1, false)]);
+      await subir(imagenes, planta.id, 1, '2025-12-01');
+      await imagenes.ubicarEnVigente(planta.id, A, { x: 0.1, y: 0.2 });
+      await subir(imagenes, planta.id, 2, '2026-02-01');
+      await imagenes.ubicarEnVigente(planta.id, A, { x: 0.6, y: 0.6 });
+
+      const [plano] = (await uc.ejecutar(PROYECTO, actual)).planos;
+      expect(plano.imagen?.version).toBe(2);
+      expect(plano.anterior).toMatchObject({
+        visitaId: comparativa,
+        fecha: '2025-12-20',
+        imagen: { version: 1, ubicaciones: [{ estacionId: A, posicion: { x: 0.1, y: 0.2 } }] },
+      });
+      expect(plano.anterior?.estaciones[0].estacion.colorAura).toBe('SIN_COLOR');
       expect(plano.estaciones[0].tendencia).toBe('BAJA');
     });
   });

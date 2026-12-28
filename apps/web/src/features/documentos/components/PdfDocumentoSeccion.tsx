@@ -4,7 +4,7 @@ import { usePdfParaVer } from '../api/use-documentos';
 import { useCoincideMedia } from '../lib/use-coincide-media';
 import { useUrlDeBlob } from '../lib/use-url-de-blob';
 import { etiquetaPdf, type PdfApi } from '../model/documento-mapper';
-import { IconoDescargar, IconoDocumento, IconoPestana } from './Iconos';
+import { IconoDocumento, IconoPestana } from './Iconos';
 import { VistaPreviaBorrador } from './VistaPreviaBorrador';
 
 const CLASE: Record<string, string> = {
@@ -24,25 +24,22 @@ interface Props {
   pdf: PdfApi;
   /** El documento ya está aprobado: solo entonces existe un informe definitivo. */
   aprobado: boolean;
-  /** El rol puede generar, reintentar, ver y descargar. */
+  /** El rol puede ver el PDF. */
   puedeGestionar: boolean;
-  /** Spec §8.3: reporte en revisión u observado: se ofrece la vista previa (borrador), porque el PDF final aún no existe. */
+  /** Ofrece la vista previa (borrador) de un informe o reporte en revisión u observado. */
   vistaPrevia?: boolean;
   /** Spec §4: cambia cada vez que se regenera el reporte; entonces se pide una vista previa nueva. */
   actualizarVistaPrevia?: number;
   /** Da formato a un instante (fecha y hora de Lima). */
   momento: (iso: string) => string;
-  ocupado: boolean;
-  onGenerar: () => void;
-  onDescargar: () => void;
 }
 
 /**
- * PDF del documento: estado de la generación asíncrona, sus acciones (generar/reintentar, descargar, abrir en otra
- * pestaña) y un visor en la misma página. El API exige el token, así que el visor muestra el archivo descargado como
+ * PDF del documento: estado de la generación asíncrona y visor con opción de abrir en otra pestaña.
+ * El API exige el token, así que el visor muestra el archivo descargado como
  * Blob mediante una URL de objeto que se libera al salir. En pantalla ancha se carga solo; en el teléfono, a pedido.
  */
-export function PdfDocumentoSeccion({ id, codigo, pdf, aprobado, puedeGestionar, vistaPrevia = false, actualizarVistaPrevia = 0, momento, ocupado, onGenerar, onDescargar }: Props) {
+export function PdfDocumentoSeccion({ id, codigo, pdf, aprobado, puedeGestionar, vistaPrevia = false, actualizarVistaPrevia = 0, momento }: Props) {
   const enCurso = pdf.estado === 'PENDIENTE' || pdf.estado === 'GENERANDO';
   const conVisor = aprobado && puedeGestionar && pdf.estado === 'GENERADO';
   const ancho = useCoincideMedia(CONSULTA_DOS_COLUMNAS);
@@ -74,32 +71,20 @@ export function PdfDocumentoSeccion({ id, codigo, pdf, aprobado, puedeGestionar,
           {enCurso ? <p className="documento-pdf__nota">El PDF se está preparando. Esta pantalla se actualiza sola.</p> : null}
           {pdf.estado === 'ERROR' && pdf.error ? <p className="documento-pdf__error">{pdf.error}</p> : null}
 
-          {puedeGestionar && (pdf.estado === 'GENERADO' || pdf.estado === null || pdf.estado === 'ERROR') ? (
+          {conVisor && (url || !ancho) ? (
             <div className="documento-pdf__acciones">
-              {pdf.estado === 'GENERADO' ? (
-                <>
-                  <Button variant="secondary" onClick={onDescargar} disabled={ocupado}>
-                    <IconoDescargar />
-                    Descargar PDF
-                  </Button>
-                  {url ? (
-                    <a className="documento-pdf__pestana" href={url} target="_blank" rel="noopener noreferrer">
-                      <IconoPestana />
-                      Abrir en pestaña nueva
-                    </a>
-                  ) : null}
-                  {!ancho ? (
-                    <Button variant="secondary" aria-expanded={desplegado} aria-controls="documento-pdf-visor" onClick={() => setDesplegado((d) => !d)}>
-                      <IconoDocumento />
-                      {desplegado ? 'Ocultar PDF' : 'Ver PDF'}
-                    </Button>
-                  ) : null}
-                </>
-              ) : (
-                <Button variant={pdf.estado === 'ERROR' ? 'secondary' : 'primary'} onClick={onGenerar} disabled={ocupado}>
-                  Generar PDF
+              {url ? (
+                <a className="documento-pdf__pestana" href={url} target="_blank" rel="noopener noreferrer">
+                  <IconoPestana />
+                  Abrir en pestaña nueva
+                </a>
+              ) : null}
+              {!ancho ? (
+                <Button variant="secondary" aria-expanded={desplegado} aria-controls="documento-pdf-visor" onClick={() => setDesplegado((d) => !d)}>
+                  <IconoDocumento />
+                  {desplegado ? 'Ocultar PDF' : 'Ver PDF'}
                 </Button>
-              )}
+              ) : null}
             </div>
           ) : null}
         </>

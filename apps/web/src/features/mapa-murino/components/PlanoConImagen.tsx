@@ -4,6 +4,7 @@ import type { Punto } from '../model/aura';
 import { posicionRelativa } from '../model/imagen-plano';
 import type { ImagenPlanoVista } from '../model/mapa-mapper';
 import { marcadorDe } from '../model/marcador';
+import { CapaAura } from './CapaAura';
 import { MarcadorEstacion } from './MarcadorEstacion';
 import './plano-con-imagen.css';
 
@@ -13,7 +14,7 @@ interface Props {
   estaciones: Array<{ estacion: Estacion }>;
   seleccionadaId: string | null;
   onSeleccionar: (id: string | null) => void;
-  /** GAF-102: capa opcional del aura (halo de cada estación). */
+  /** GAF-102: capa opcional del mapa de calor. */
   aura?: boolean;
   /** Administración y Supervisión: arrastrar estaciones, o elegir una y hacer clic donde va. */
   editable?: boolean;
@@ -183,6 +184,7 @@ export function PlanoConImagen({ nombre, imagen, estaciones, seleccionadaId, onS
         onClick={clicEnImagen}
       >
         <img className="plano-imagen__fondo" src={imagen.url} alt={`Imagen de fondo de ${nombre}`} draggable={false} />
+        {aura ? <CapaAura estaciones={ubicadas} /> : null}
         {ubicadas.map(({ estacion, posicion }) => (
           <button
             type="button"
@@ -211,7 +213,7 @@ export function PlanoConImagen({ nombre, imagen, estaciones, seleccionadaId, onS
               else onSeleccionar(estacion.id);
             }}
           >
-            <MarcadorEstacion estacion={estacion} aura={aura} decorativo />
+            <MarcadorEstacion estacion={estacion} aura={false} decorativo />
           </button>
         ))}
       </div>

@@ -38,7 +38,7 @@ export interface MapaRecorridoProps {
   modo: ModoMapa;
   soloLectura: boolean;
   enfocar: { numero: number; nonce: number } | null;
-  /** Indicación del modo editar ("Toque el plano para crear la estación 8"). */
+  /** Indicación para editar o ubicar una estación existente en el plano. */
   ayuda: string | null;
   aviso: AvisoMapa | null;
   /** Sin estaciones y en modo Inspeccionar: píldora superpuesta con el mensaje vacío. */
@@ -108,6 +108,17 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
         </Text>
       ) : null}
 
+      {ayuda ? (
+        <View pointerEvents="none" style={estilos.ayuda}>
+          <Text
+            testID="mapa-ayuda-editar"
+            style={estilos.ayudaTexto}
+          >
+            {ayuda}
+          </Text>
+        </View>
+      ) : null}
+
       <View style={estilos.lienzo}>
         {/* Un plano distinto es un lienzo nuevo: no hereda el zoom ni el desplazamiento del anterior. */}
         <MapaPlanoCanvas
@@ -126,17 +137,6 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
           onMoverEstacion={onMoverEstacion}
           onPulsacionLarga={onPulsacionLarga}
         />
-        {ayuda ? (
-          <View pointerEvents="none" style={estilos.ayuda}>
-            <Text
-              testID="mapa-ayuda-editar"
-              style={estilos.ayudaTexto}
-              numberOfLines={1}
-            >
-              {ayuda}
-            </Text>
-          </View>
-        ) : null}
         {vacio ? (
           <View pointerEvents="box-none" style={estilos.vacio}>
             <View testID="mapa-vacio" style={estilos.pildora}>
@@ -193,7 +193,7 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
 
 const estilos = StyleSheet.create({
   zona: { flex: 1, padding: TOKENS.esp.xs },
-  lienzo: { flex: 1 },
+  lienzo: { flex: 1, overflow: "hidden" },
   error: { ...fuente("700"), fontSize: TEXTO_CAMPO, color: TOKENS.rojo },
   pendiente: {
     ...fuente("700"),
@@ -201,16 +201,15 @@ const estilos = StyleSheet.create({
     color: TOKENS.amarillo,
   },
   nota: { ...fuente("400"), fontSize: TEXTO_CAMPO, color: TOKENS.inkSoft },
-  // Píldora de una línea arriba y centrada: no tapa el plano.
+  // Franja delgada encima del lienzo (no flota ni tapa el plano).
   ayuda: {
-    position: "absolute",
-    top: TOKENS.esp.sm,
-    alignSelf: "center",
-    maxWidth: "94%",
+    marginBottom: TOKENS.esp.xs,
     paddingVertical: 6,
     paddingHorizontal: TOKENS.esp.md,
-    backgroundColor: "rgba(15, 17, 16, 0.85)",
-    borderRadius: 18,
+    backgroundColor: TOKENS.amarilloInk,
+    borderWidth: 1,
+    borderColor: TOKENS.amarillo,
+    borderRadius: TOKENS.radius,
   },
   vacio: {
     position: "absolute",
@@ -239,14 +238,13 @@ const estilos = StyleSheet.create({
     backgroundColor: "#ffd400",
     borderRadius: TOKENS.radius,
   },
-  ayudaTexto: { ...fuente("700"), fontSize: TEXTO_CAMPO, color: "#ffffff" },
-  // Zona abajo a la izquierda que deja libre la columna de zoom de la derecha (botones de 48 dp + márgenes): la
-  // píldora crece con su contenido hasta ocupar esa zona, nunca la sobrepasa.
+  ayudaTexto: { ...fuente("700"), fontSize: TOKENS.fs.etiqueta, color: TOKENS.ink, textAlign: "center" },
+  // Encima de la fila horizontal de controles de zoom (38 dp + margen) para no taparlos.
   avisoZona: {
     position: "absolute",
     left: TOKENS.esp.sm,
-    right: 72,
-    bottom: TOKENS.esp.sm,
+    right: TOKENS.esp.sm,
+    bottom: 48,
     flexDirection: "row",
     justifyContent: "flex-start",
   },

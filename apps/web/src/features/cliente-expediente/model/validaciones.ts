@@ -5,11 +5,12 @@ import {
   ProyectoActualizacionSchema,
   ProyectoRegistroSchema,
   ServicioContratadoActualizacionSchema,
+  TelefonoSchema,
   type EstadoActivoInactivo,
   type FrecuenciaServicio,
   type TipoServicio,
 } from '@gafer/contracts';
-import { validarCamposAdicionales, type CampoAdicional } from './campos-adicionales';
+import { CLAVES_CONTACTOS_ADICIONALES, validarCamposAdicionales, type CampoAdicional, type ClaveContactoAdicional, type ContactosAdicionales } from './campos-adicionales';
 import { actualizacionDeDatos, campoDeRuta, registroDeDatos } from './cliente-mapper';
 import { actualizacionDeProyecto, campoDeRutaProyecto, registroDeProyecto } from './proyecto-mapper';
 import { actualizacionDeServicio, campoDeRutaServicio } from './servicio-mapper';
@@ -29,7 +30,7 @@ export function normalizarCodigo(v: string): string {
   return v.replace(/\s+/g, '').toUpperCase();
 }
 
-export interface DatosCliente {
+export interface DatosCliente extends ContactosAdicionales {
   razonSocial: string;
   ruc: string;
   codigoCorto: string;
@@ -44,6 +45,8 @@ export interface DatosCliente {
    */
   contactoTelefonoOriginal?: string;
   contactoCorreo: string;
+  /** Listas persistidas que deben vaciarse explícitamente si se quitan todos sus valores. */
+  contactosGuardados?: ClaveContactoAdicional[];
   estado: EstadoActivoInactivo;
   /** Spec §7.1: campos personalizados del cliente (nombre → valor). */
   camposAdicionales?: CampoAdicional[];
@@ -65,10 +68,11 @@ function mensajeDe(incidencia: Incidencia): string {
 /**
  * Valida la ficha con los esquemas de `@gafer/contracts` (los mismos del API). En edición el RUC y el
  * código corto no se tocan, por eso se validan contra el esquema de actualización, que no los incluye.
+ * En el alta, el esquema admite de 3 a 20 caracteres (A-Z, 0-9, _ y -) en el código corto.
  * La unicidad del RUC y del código la resuelve el servidor (409).
  */
-export function validarCliente(d: DatosCliente, { edicion = false }: { edicion?: boolean } = {}): Errores<keyof DatosCliente> {
-  const e: Errores<keyof DatosCliente> = {};
+export function validarCliente(d: DatosCliente, { edicion = false }: { edicion?: boolean } = {}) {
+  const e: Errores<keyof DatosCliente | `${ClaveContactoAdicional}.${number}`> = {};
   const resultado = edicion
     ? ClienteActualizacionSchema.safeParse(actualizacionDeDatos(d, 1))
     : ClienteRegistroSchema.safeParse(registroDeDatos(d, 1));
@@ -83,6 +87,17 @@ export function validarCliente(d: DatosCliente, { edicion = false }: { edicion?:
 
   const errorCampos = validarCamposAdicionales(d.camposAdicionales ?? []);
   if (errorCampos) e.camposAdicionales = errorCampos;
+
+  for (const clave of CLAVES_CONTACTOS_ADICIONALES) {
+    const esquema = clave === 'telefonosAdicionales' ? TelefonoSchema : ClienteRegistroSchema.shape.contactoCorreo;
+    d[clave]?.forEach((entrada, i) => {
+      const valor = entrada.trim();
+      if (!valor) return;
+      const validacion = esquema.safeParse(valor);
+      const incidencia = validacion.error?.issues[0];
+      if (incidencia) e[`${clave}.${i}`] = mensajeDe(incidencia);
+    });
+  }
 
   if (!edicion && !e.ruc && d.ruc === RUC_VARIOS) {
     e.ruc = 'Ese código es de personas naturales: regístrelas como sede del cliente VARIOS.';
@@ -177,10 +192,9 @@ const MENSAJE_SUPERFICIE = 'Ingrese una superficie mayor a 0 m².';
 const MENSAJE_VIGENCIA = 'Ingrese un número entero de días mayor a 0.';
 
 /**
- * Valida el servicio con las reglas de `@gafer/contracts` (esquema de actualización, que comparte con el alta las
- * reglas cruzadas: el área a tratar cabe en el local y el certificado exige vigencia). El tipo no está en ese
- * esquema porque no se edita: aquí se exige que se elija. Que haya al menos un insumo y un equipo, y la dosis de
- * cada insumo, son reglas de la pantalla (§7.3) que el API deja opcionales.
+ * Valida el servicio con el esquema de actualización de `@gafer/contracts`, que aplica las mismas reglas cruzadas
+ * del alta. Si se indican ambas áreas, el área a tratar debe caber en el local. Si se requiere certificado, debe
+ * indicarse su vigencia. La pantalla también exige elegir un tipo, un equipo y al menos un insumo con su dosis (§7.3).
  */
 export function validarServicio(d: DatosServicio): Errores<keyof DatosServicio> {
   const e: Errores<keyof DatosServicio> = {};
@@ -191,7 +205,7 @@ export function validarServicio(d: DatosServicio): Errores<keyof DatosServicio> 
       const campo = campoDeRutaServicio(String(incidencia.path[0]));
       if (!campo || e[campo]) continue;
       if (campo === 'areaTotal' || campo === 'areaTratar') {
-        e[campo] = vacio(d[campo]) ? OBLIGATORIO : incidencia.code === 'custom' ? incidencia.message : MENSAJE_SUPERFICIE;
+        e[campo] = incidencia.code === 'custom' ? incidencia.message : MENSAJE_SUPERFICIE;
       } else if (campo === 'vigenciaDias') {
         e[campo] = vacio(d.vigenciaDias) ? OBLIGATORIO : MENSAJE_VIGENCIA;
       } else if (campo === 'frecuencia') {
@@ -206,8 +220,6 @@ export function validarServicio(d: DatosServicio): Errores<keyof DatosServicio> 
 
   if (d.tipo === '') e.tipo = OBLIGATORIO;
   if (d.frecuencia === '') e.frecuencia = OBLIGATORIO;
-  if (vacio(d.areaTotal)) e.areaTotal = OBLIGATORIO;
-  if (vacio(d.areaTratar)) e.areaTratar = OBLIGATORIO;
 
   if (d.insumos.length === 0) e.insumos = 'Seleccione al menos un insumo autorizado.';
   else if (d.insumos.some((id) => vacio(d.dosis[id] ?? ''))) e.dosis = 'Indique la dosis de cada insumo seleccionado.';

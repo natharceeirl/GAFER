@@ -1,6 +1,8 @@
-import { etiquetaCodificada, opcionesCodificadas, type CatalogoEtiquetas } from '@gafer/contracts';
+import { CodigoCatalogoMantenimientoSchema, etiquetaCodificada, opcionesCodificadas, type CatalogoEtiquetas } from '@gafer/contracts';
 import type {
   CargoPersonal,
+  CatalogoEtiquetasId,
+  OpcionEtiquetada,
   EstadoActivoInactivo,
   EstadoOperativoEquipo,
   PresentacionInsumo,
@@ -17,6 +19,16 @@ import type {
 interface Entrada<C extends string> {
   codigo: C;
   etiqueta: string;
+}
+
+export interface OpcionPersonalizada extends OpcionEtiquetada {
+  activo: boolean;
+}
+
+export type CatalogosPersonalizados = Partial<Record<CatalogoEtiquetasId, OpcionPersonalizada[]>>;
+
+export function normalizarCodigoPersonalizado(valor: string): string {
+  return valor.trim().toUpperCase();
 }
 
 /** El código de la base es `FUERA_SERVICIO`; la pantalla dice "Fuera de servicio". */
@@ -36,6 +48,27 @@ const entradas = <C extends string>(catalogos: readonly CatalogoEtiquetas[] | nu
 let vigentes: CatalogoEtiquetas[] | null = null;
 export let TIPOS_EQUIPO: Array<Entrada<TipoEquipo>> = entradas<TipoEquipo>(null, 'tipos-equipo');
 export let PRESENTACIONES: Array<Entrada<PresentacionInsumo>> = entradas<PresentacionInsumo>(null, 'presentaciones-insumo');
+
+export function opcionesCatalogoMantenimiento(
+  id: 'tipos-equipo' | 'presentaciones-insumo',
+  personalizadas: CatalogosPersonalizados | undefined,
+  seleccionado: string,
+): OpcionEtiquetada[] {
+  const opciones = [...(id === 'tipos-equipo' ? TIPOS_EQUIPO : PRESENTACIONES)];
+  const opcionesPersonalizadas = personalizadas?.[id] ?? [];
+  for (const opcion of opcionesPersonalizadas) {
+    if (opcion.activo && CodigoCatalogoMantenimientoSchema.safeParse(opcion.codigo).success && !opciones.some(({ codigo }) => codigo === opcion.codigo)) {
+      opciones.push(opcion);
+    }
+  }
+
+  // Al editar, el registro puede conservar una opción desactivada o ausente del catálogo.
+  if (seleccionado && !opciones.some(({ codigo }) => codigo === seleccionado)) {
+    const etiqueta = opcionesPersonalizadas.find(({ codigo }) => codigo === seleccionado)?.etiqueta ?? seleccionado;
+    opciones.push({ codigo: seleccionado, etiqueta });
+  }
+  return opciones;
+}
 
 /** Etiquetas editadas en Mantenimiento (las entrega `useEtiquetasCatalogo`). */
 export function establecerEtiquetasVigentes(catalogos: CatalogoEtiquetas[]): void {

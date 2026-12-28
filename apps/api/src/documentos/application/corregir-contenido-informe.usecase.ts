@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import type { CorreccionContenidoInforme, EdicionContenidoInforme } from '@gafer/contracts';
 import {
   aplicarCorrecciones,
@@ -21,6 +21,7 @@ import {
   DocumentoCorregible,
 } from '../domain/ports/correccion-contenido.port';
 import { TRANSACCION, TransaccionPort } from '../domain/ports/transaccion.port';
+import { VERIFICADOR_CLAVE_SUPERVISOR, type VerificadorClaveSupervisor } from '../domain/ports/verificador-clave-supervisor.port';
 
 function conInspeccion(documento: DocumentoCorregible | null): DocumentoCorregible & { inspeccionId: string } {
   if (!documento) throw new NotFoundException('Documento no encontrado');
@@ -75,9 +76,18 @@ export class CorregirContenidoInformeUseCase {
     @Inject(BASE_CONTENIDO_INFORME) private readonly datos: BaseContenidoInformePort,
     @Inject(TRANSACCION) private readonly transaccion: TransaccionPort,
     private readonly lectura: LeerEdicionContenidoUseCase,
+    @Optional() @Inject(VERIFICADOR_CLAVE_SUPERVISOR) private readonly verificador?: VerificadorClaveSupervisor,
   ) {}
 
   async ejecutar(id: string, actor: ActorDocumento, solicitud: CorreccionContenidoInforme): Promise<EdicionContenidoInforme> {
+    if (actor.rol === 'SUPERVISOR' && this.verificador) {
+      if (!solicitud.claveConfirmacion) {
+        throw new ForbiddenException('Confirme su contraseña de Supervisor para guardar correcciones.');
+      }
+      if (!actor.id || !(await this.verificador.verificar(actor.id, solicitud.claveConfirmacion))) {
+        throw new ForbiddenException('La contraseña de Supervisor es incorrecta.');
+      }
+    }
     await this.transaccion.ejecutar(async (contexto) => {
       const documento = conInspeccion(await this.repo.documento(id, contexto));
       traducir(() => exigirCorreccionPermitida(documento, actor.rol));

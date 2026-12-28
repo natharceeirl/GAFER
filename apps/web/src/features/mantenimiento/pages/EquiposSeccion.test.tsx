@@ -56,6 +56,26 @@ describe('EquiposSeccion', () => {
     expect(onNuevo).toHaveBeenCalledTimes(1);
   });
 
+  it('ordena los códigos de mayor a menor y permite buscar y ordenar por nombre', async () => {
+    simularApiMantenimiento(fetchMock, crearEstadoApi({
+      equipos: [
+        equipoApi(2, { nombre: 'Aspersora' }),
+        equipoApi(10, { nombre: 'Medidor', marcaModelo: 'Prueba X10' }),
+      ],
+    }));
+    montar();
+
+    const tabla = await screen.findByRole('table', { name: 'Equipos' });
+    const primeraFila = () => within(tabla).getAllByRole('row')[1];
+    expect(primeraFila()).toHaveTextContent('EQ-10');
+    fireEvent.click(within(tabla).getByRole('button', { name: 'Equipo' }));
+    expect(primeraFila()).toHaveTextContent('EQ-2');
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la tabla' }), { target: { value: 'prueba x10' } });
+    expect(primeraFila()).toHaveTextContent('EQ-10');
+    expect(within(tabla).queryByText('Aspersora')).toBeNull();
+  });
+
   it('un 403 muestra un aviso de permiso claro, sin controles de escritura', async () => {
     simularApiMantenimiento(fetchMock, crearEstadoApi({ prohibido: true }));
     montar();
@@ -77,18 +97,35 @@ describe('EquiposSeccion', () => {
     expect(await screen.findByText('Equipo 1')).toBeInTheDocument();
   });
 
-  it('cambia el estado operativo con el código de la base y lo muestra al recargar la lista', async () => {
+  it('confirma antes de poner el equipo fuera de servicio y permite reactivarlo directamente', async () => {
     simularApiMantenimiento(fetchMock, crearEstadoApi({ equipos: [equipoApi(1)] }));
     montar();
 
     const selector = await screen.findByRole('combobox', { name: 'Estado operativo de Equipo 1' });
     fireEvent.change(selector, { target: { value: 'FUERA_SERVICIO' } });
+    const dialogo = screen.getByRole('dialog', { name: 'Poner fuera de servicio a Equipo 1' });
+    expect(selector).toHaveDisplayValue('Operativo');
+    expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(selector).toHaveDisplayValue('Operativo');
+    expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
 
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Estado operativo de Equipo 1' })).toHaveDisplayValue('Fuera de servicio'));
+    fireEvent.change(selector, { target: { value: 'FUERA_SERVICIO' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Poner fuera de servicio' }));
+    await waitFor(() => {
+      expect(selector).toHaveDisplayValue('Fuera de servicio');
+      expect(selector).toBeEnabled();
+    });
     expect(llamadasA(fetchMock, 'PATCH')[0]).toMatchObject({
       url: expect.stringMatching(/\/equipos\/11111111-0000-4000-8000-000000000001\/estado$/),
       cuerpo: { estadoOperativo: 'FUERA_SERVICIO' },
     });
+
+    fireEvent.change(selector, { target: { value: 'OPERATIVO' } });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(selector).toHaveDisplayValue('Operativo'));
+    expect(llamadasA(fetchMock, 'PATCH')[1].cuerpo).toEqual({ estadoOperativo: 'OPERATIVO' });
   });
 
   it('si el cambio de estado falla lo avisa y conserva el estado anterior', async () => {

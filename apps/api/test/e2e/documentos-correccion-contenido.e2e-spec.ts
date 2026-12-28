@@ -7,7 +7,7 @@
 import { randomUUID } from 'crypto';
 import { EdicionContenidoInformeSchema } from '@gafer/contracts';
 import { createTestApp, TestApp } from '../support/app';
-import { autorizacion, autorizacionDePersonal } from '../support/auth';
+import { autorizacion, autorizacionDePersonal, CLAVE_PRUEBA } from '../support/auth';
 import { leerSnapshotCrudo, resetDb } from '../support/db';
 import { api, Api, crearEscenario, Escenario } from '../support/fixtures';
 import { GenerarPdfDocumentoUseCase } from '../../src/documentos/application/generar-pdf-documento.usecase';
@@ -101,12 +101,17 @@ describe('Corrección del contenido del informe antes de aprobar (Spec §4)', ()
     expect(edicion.valores.personal).toEqual([{ personalId: null, nombre: 'María Paredes', cargo: 'Técnica' }]);
     expect(leida.text).not.toContain('12345678');
 
-    const invalida = await http.put(ruta, { version: 0, cambios: { condicionesAmbientales: { temperatura: '99', humedad: null, viento: null } } }, supervisor);
+    const invalida = await http.put(ruta, {
+      version: 0,
+      claveConfirmacion: CLAVE_PRUEBA,
+      cambios: { condicionesAmbientales: { temperatura: '99', humedad: null, viento: null } },
+    }, supervisor);
     expect(invalida.status).toBe(400);
     expect(JSON.stringify(invalida.body.message)).toContain('temperatura');
 
     const guardada = await http.put(ruta, {
       version: 0,
+      claveConfirmacion: CLAVE_PRUEBA,
       cambios: {
         insumos: [insumoCorregido(esc.insumoId)],
         diagnostico: { estadoGeneral: 'Regular', nivelInfestacion: 'Moderado', hallazgos: ['Excretas frescas'], detalle: 'Nidos bajo estantes' },
@@ -165,6 +170,23 @@ describe('Corrección del contenido del informe antes de aprobar (Spec §4)', ()
       .rejects.toThrow(/no se puede corregir/);
   });
 
+  it('rechaza con 403 la corrección del Supervisor sin la contraseña correcta', async () => {
+    const { documentoId } = await informeEnRevision();
+    const ruta = `/documentos/${documentoId}/contenido`;
+    const solicitud = { version: 0, cambios: { areas: 'Cocina' } };
+
+    const sinClave = await http.put(ruta, solicitud, supervisor);
+    expect(sinClave.status).toBe(403);
+    expect(sinClave.body.message).toContain('Confirme su contraseña de Supervisor');
+
+    const claveIncorrecta = await http.put(ruta, { ...solicitud, claveConfirmacion: 'incorrecta' }, supervisor);
+    expect(claveIncorrecta.status).toBe(403);
+    expect(claveIncorrecta.body.message).toContain('contraseña de Supervisor es incorrecta');
+
+    const edicion = EdicionContenidoInformeSchema.parse((await http.get(`${ruta}/edicion`, supervisor)).body);
+    expect(edicion).toMatchObject({ version: 0, correcciones: [] });
+  });
+
   it('tras reabrir el informe aprobado, la corrección registra al Administrador que la autorizó', async () => {
     const { documentoId } = await informeEnRevision();
     const ruta = `/documentos/${documentoId}/contenido`;
@@ -172,7 +194,9 @@ describe('Corrección del contenido del informe antes de aprobar (Spec §4)', ()
     await generar.ejecutar(documentoId);
     expect((await http.post(`/documentos/${documentoId}/reabrir`, { motivoCatalogo: 'Solicitud del cliente', detalle: MOTIVO }, admin)).status).toBe(201);
 
-    const res = await http.put(ruta, { version: 0, cambios: { insumos: [insumoCorregido(esc.insumoId, 'L-7')] } }, supervisor);
+    const res = await http.put(ruta, {
+      version: 0, claveConfirmacion: CLAVE_PRUEBA, cambios: { insumos: [insumoCorregido(esc.insumoId, 'L-7')] },
+    }, supervisor);
     expect(res.status).toBe(200);
     const { rows } = await t.db.query(
       `SELECT detalles FROM auditoria_eventos WHERE accion = 'CORREGIR_CONTENIDO' AND entidad_id = $1`, [documentoId]);
@@ -193,7 +217,9 @@ describe('Corrección del contenido del informe antes de aprobar (Spec §4)', ()
       fichaTecnicaKey: 'insumos/fichas/deltametrina.pdf', hojaMsdsKey: 'insumos/msds/deltametrina.pdf', resolucionKey: 'insumos/resoluciones/deltametrina.pdf',
     });
     expect(otro.status).toBe(201);
-    const noAutorizado = await http.put(ruta, { version: 0, cambios: { insumos: [insumoCorregido(otro.body.id)] } }, supervisor);
+    const noAutorizado = await http.put(ruta, {
+      version: 0, claveConfirmacion: CLAVE_PRUEBA, cambios: { insumos: [insumoCorregido(otro.body.id)] },
+    }, supervisor);
     expect(noAutorizado.status).toBe(400);
 
     await t.db.query('UPDATE servicios_contratados SET insumos_autorizados = $1::jsonb WHERE id = $2', [JSON.stringify([otro.body.id]), esc.servicioId]);
@@ -203,6 +229,7 @@ describe('Corrección del contenido del informe antes de aprobar (Spec §4)', ()
 
     const res = await http.put(ruta, {
       version: 0,
+      claveConfirmacion: CLAVE_PRUEBA,
       cambios: {
         insumos: [insumoCorregido(esc.insumoId), insumoCorregido(otro.body.id, 'D-1')],
         personal: [{ actual: 0 }, { personalId: esc.tecnicoId }],

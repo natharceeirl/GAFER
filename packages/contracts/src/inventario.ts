@@ -35,6 +35,7 @@ export const EntradaStockSchema = z.object({
     'Cantidad que ingresa, en la unidad de medida del insumo',
   ),
   fecha: FechaSchema.describe('Fecha de ingreso (AAAA-MM-DD)'),
+  fechaVencimiento: FechaSchema.nullish().describe('Fecha de vencimiento del lote (AAAA-MM-DD), opcional'),
   proveedor: z
     .string()
     .trim()
@@ -52,6 +53,14 @@ export const UmbralStockSchema = z.object({
 });
 export type UmbralStock = z.infer<typeof UmbralStockSchema>;
 
+/** Saldo disponible por lote activo de un insumo en almacén. */
+export const LoteStockInsumoSchema = z.object({
+  lote: z.string(),
+  cantidadDisponible: z.number(),
+  fechaVencimiento: FechaSchema.nullable(),
+});
+export type LoteStockInsumo = z.infer<typeof LoteStockInsumoSchema>;
+
 /**
  * Stock disponible de un insumo. Puede ser negativo: el cierre de un servicio nunca se bloquea por falta de stock (el
  * producto ya se aplicó en campo). Un saldo negativo no es un stock normal: es stock insuficiente, con entradas sin
@@ -66,6 +75,7 @@ export const StockInsumoSchema = z.object({
   bajoUmbral: z.boolean().describe('true si hay umbral y la cantidad disponible es igual o menor'),
   stockInsuficiente: z.boolean().describe('true si la cantidad disponible es negativa: faltan entradas por registrar'),
   ultimoMovimiento: z.string().nullable().describe('Fecha y hora del último movimiento (ISO 8601)'),
+  lotes: z.array(LoteStockInsumoSchema).optional(),
 });
 export type StockInsumo = z.infer<typeof StockInsumoSchema>;
 
@@ -90,6 +100,7 @@ export const MovimientoInventarioSchema = z.object({
   lote: z.string().nullable(),
   proveedor: z.string().nullable(),
   fecha: z.string().describe('Fecha del movimiento (AAAA-MM-DD)'),
+  fechaVencimiento: FechaSchema.nullish(),
   inspeccionId: z.string().uuid().nullable(),
   actorUsuario: z.string().nullable(),
   createdAt: z.string(),

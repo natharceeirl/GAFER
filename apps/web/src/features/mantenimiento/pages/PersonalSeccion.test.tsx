@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PersonalSeccion } from './PersonalSeccion';
 import { useSesion } from '../../../shared/api/sesion';
@@ -18,6 +18,11 @@ function montar() {
 }
 
 describe('PersonalSeccion', () => {
+  beforeAll(() => {
+    // jsdom no implementa el ciclo de apertura y cierre de un diálogo modal.
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
+  });
   beforeEach(() => {
     fetchMock.mockReset();
     onNuevo.mockReset();
@@ -88,6 +93,22 @@ describe('PersonalSeccion', () => {
     expect(boton).toHaveAttribute('title', 'Primero asígnele un usuario con «Editar».');
   });
 
+  it('abre la clave como modal, enfoca la clave nueva y devuelve el foco al cerrar con Escape', async () => {
+    simularApiMantenimiento(fetchMock, crearEstadoApi({ personal: [personalApi(1, { usuario: 'N.APELLIDO1' })] }));
+    montar();
+
+    const disparador = await screen.findByRole('button', { name: 'Asignar clave a Nombre1 Apellido1' });
+    fireEvent.click(disparador);
+    const dialogo = screen.getByRole('dialog', { name: 'Asignar clave a Nombre1 Apellido1' });
+    expect(dialogo).toHaveAttribute('aria-modal', 'true');
+    expect(within(dialogo).getByLabelText('Nueva clave')).toHaveFocus();
+
+    fireEvent(dialogo, new Event('cancel', { cancelable: true }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(disparador).toHaveFocus();
+    expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
+  });
+
   it('si el API rechaza la clave muestra su mensaje dentro del diálogo', async () => {
     simularApiMantenimiento(fetchMock, crearEstadoApi({ personal: [personalApi(1, { usuario: 'N.APELLIDO1' })] }));
     const lectura = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
@@ -131,11 +152,22 @@ describe('PersonalSeccion', () => {
     simularApiMantenimiento(fetchMock, crearEstadoApi({ personal: [personalApi(1)] }));
     montar();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Desactivar a Nombre1 Apellido1' }));
-    expect(await screen.findByRole('button', { name: 'Activar a Nombre1 Apellido1' })).toBeInTheDocument();
+    const desactivar = await screen.findByRole('button', { name: 'Desactivar a Nombre1 Apellido1' });
+    fireEvent.click(desactivar);
+    const dialogo = screen.getByRole('dialog', { name: 'Desactivar a Nombre1 Apellido1' });
+    expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
+
+    fireEvent.click(desactivar);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desactivar' }));
+    const activar = await screen.findByRole('button', { name: 'Activar a Nombre1 Apellido1' });
+    await waitFor(() => expect(activar).toBeEnabled());
     expect(llamadasA(fetchMock, 'PATCH')[0].url).toMatch(/\/personal\/22222222-0000-4000-8000-000000000001\/desactivar$/);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Activar a Nombre1 Apellido1' }));
+    fireEvent.click(activar);
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(await screen.findByRole('button', { name: 'Desactivar a Nombre1 Apellido1' })).toBeInTheDocument();
   });
 
@@ -148,6 +180,7 @@ describe('PersonalSeccion', () => {
     montar();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Desactivar a Nombre1 Apellido1' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desactivar' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No se puede desactivar');
     expect(screen.getByText('Nombre1 Apellido1')).toBeInTheDocument();

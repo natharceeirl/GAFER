@@ -39,6 +39,7 @@ export function motivoNoEmitible(
     return `El servicio de ${servicio} requiere certificado pero no tiene configurada la vigencia en días`;
   }
   if (!ESTADOS_CERTIFICABLES.includes(informe.estado)) return `El informe ${codigo} aún no está aprobado (estado actual: ${ETIQUETAS_ESTADO_DOCUMENTO[informe.estado]})`;
+  if (!informe.codigo) return 'El informe aprobado no tiene número correlativo. Se necesita su código para emitir el certificado';
   if (!origen.inspeccion.fechaEjecucion) return `La inspección ${origen.inspeccion.codigo} no tiene fecha de ejecución registrada`;
   return null;
 }

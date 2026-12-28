@@ -81,7 +81,7 @@ describe('Contrato ActaServicioDrt (GAF-103)', () => {
       expect(ActaServicioDrtSchema.safeParse(completa).success).toBe(true);
     });
 
-    it.each(['areaTratadaM2', 'cebosInstalados', 'cebosConsumidos', 'cebosRepuestos', 'trampasInstaladas', 'trampasActivadas'])(
+    it.each(['cebosInstalados', 'cebosConsumidos', 'cebosRepuestos', 'trampasInstaladas', 'trampasActivadas'])(
       'rechaza el acta si falta %s (no se convierte en 0)',
       (campo) => {
         const { [campo]: _omitido, ...sinCampo } = completa as Record<string, unknown>;
@@ -90,6 +90,12 @@ describe('Contrato ActaServicioDrt (GAF-103)', () => {
         if (!r.success) expect(r.error.issues.some((i) => i.path[0] === campo)).toBe(true);
       },
     );
+
+    it('permite omitir o dejar nulo areaTratadaM2 (opcional en campo, Bloque 14/20)', () => {
+      const { areaTratadaM2: _omitido, ...sinArea } = completa as Record<string, unknown>;
+      expect(ActaServicioDrtSchema.safeParse(sinArea).success).toBe(true);
+      expect(ActaServicioDrtSchema.safeParse({ ...sinArea, areaTratadaM2: null }).success).toBe(true);
+    });
 
     it('rechaza una hora de término igual o anterior a la de inicio', () => {
       expect(ActaServicioDrtSchema.safeParse({ ...completa, horaTermino: '09:00' }).success).toBe(false);

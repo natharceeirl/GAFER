@@ -1,4 +1,6 @@
 import type { Equipo } from '@gafer/contracts';
+import { mensajeDeError } from '../../../shared/api/errores';
+import { toast } from '../../../shared/lib/toast';
 import { useActualizarEquipo, useCrearEquipo } from '../api/use-equipos';
 import { camposDeErrorEquipo, datosDeEquipo, type DatosEquipo } from '../model/equipo-mapper';
 import { NuevoEquipoPage } from './NuevoEquipoPage';
@@ -21,10 +23,13 @@ export function EquipoFormulario({ equipo, onTerminar, onCancelar }: Props) {
     try {
       if (equipo) await actualizar.mutateAsync({ id: equipo.id, datos });
       else await crear.mutateAsync(datos);
-    } catch {
-      return; // el error queda en la mutación y se muestra en el formulario
+    } catch (error) {
+      toast.error(mensajeDeError(error));
+      return;
     }
-    onTerminar(equipo ? 'Equipo actualizado.' : 'Equipo registrado.');
+    const aviso = equipo ? 'Equipo actualizado.' : 'Equipo registrado.';
+    toast.exito(aviso);
+    onTerminar(aviso);
   }
 
   return (

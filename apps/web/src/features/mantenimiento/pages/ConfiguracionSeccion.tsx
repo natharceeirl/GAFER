@@ -1,11 +1,14 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { ConfiguracionSistema } from '@gafer/contracts';
+import { mensajeDeError } from '../../../shared/api/errores';
+import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { useActualizarConfiguracion, useConfiguracionSistema } from '../api/use-configuracion';
 import { ErrorLectura } from '../components/ErrorLectura';
+import { enfocarCampoInvalido } from '../components/enfocar-campo-invalido';
 import { LicenciaSanitaria } from '../components/LicenciaSanitaria';
 import { actualizacionDeConfiguracion, camposDeErrorConfiguracion, datosDeConfiguracion, type DatosConfiguracion } from '../model/configuracion-mapper';
 import { validarConfiguracion, validarFirma } from '../model/validaciones';
@@ -57,11 +60,22 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
     lector.readAsDataURL(archivo);
   }
 
-  function enviar(e: FormEvent) {
+  function enviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (guardar.isPending) return;
     setIntentado(true);
-    if (guardar.isPending || Object.keys(errores).length > 0) return;
-    guardar.mutate(actualizacionDeConfiguracion(datos), { onSuccess: () => setAviso('Configuración actualizada. El Director Técnico se estampará en los próximos documentos que se aprueben.') });
+    if (Object.keys(errores).length > 0) {
+      enfocarCampoInvalido(e.currentTarget);
+      return;
+    }
+    guardar.mutate(actualizacionDeConfiguracion(datos), {
+      onSuccess: () => {
+        const mensaje = 'Configuración actualizada. El Director Técnico se estampará en los próximos documentos que se aprueben.';
+        setAviso(mensaje);
+        toast.exito(mensaje);
+      },
+      onError: (error) => toast.error(mensajeDeError(error)),
+    });
   }
 
   return (
@@ -77,14 +91,16 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
         </p>
       ) : null}
       <Bloque titulo="Firma estampada en los PDF">
-        <Campo id="dir-nombre" label="Nombre completo" error={visibles.directorNombre}>
-          <input {...ariaError('dir-nombre', visibles.directorNombre)} type="text" value={datos.directorNombre} onChange={(e) => set('directorNombre', e.target.value)} placeholder="Ej.: Ing. Nombre Apellido" />
+        <Campo id="dir-nombre" label="Nombre completo" error={visibles.directorNombre} obligatorio>
+          <input {...ariaError('dir-nombre', visibles.directorNombre)} type="text" required value={datos.directorNombre} onChange={(e) => set('directorNombre', e.target.value)} placeholder="Ej.: Ing. Nombre Apellido" />
         </Campo>
-        <Campo id="dir-cip" label="N° de CIP" error={visibles.directorCip} ayuda="Colegio de Ingenieros del Perú, solo números.">
+        <Campo id="dir-cip" label="N° de CIP" error={visibles.directorCip} ayuda="Colegio de Ingenieros del Perú, solo números." obligatorio>
           <input
             {...ariaError('dir-cip', visibles.directorCip)}
+            maxLength={7}
             type="text"
             inputMode="numeric"
+            required
             className="ff-campo__mono"
             value={datos.directorCip}
             onChange={(e) => set('directorCip', e.target.value.replace(/\D/g, ''))}
@@ -104,8 +120,8 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
         ) : null}
       </Bloque>
       <Bloque titulo="Resolución sanitaria">
-        <Campo id="dir-resolucion" label="Resolución sanitaria de GAFER" error={visibles.resolucionSanitaria} ancho="completo">
-          <input {...ariaError('dir-resolucion', visibles.resolucionSanitaria)} type="text" value={datos.resolucionSanitaria} onChange={(e) => set('resolucionSanitaria', e.target.value)} placeholder="Ej.: 0000-2024-DESA/MINSA" />
+        <Campo id="dir-resolucion" label="Resolución sanitaria de GAFER" error={visibles.resolucionSanitaria} ancho="completo" obligatorio>
+          <input {...ariaError('dir-resolucion', visibles.resolucionSanitaria)} type="text" required value={datos.resolucionSanitaria} onChange={(e) => set('resolucionSanitaria', e.target.value)} placeholder="Ej.: 0000-2024-DESA/MINSA" />
         </Campo>
       </Bloque>
       <p className="mant-director__nota">{NOTA_ANEXOS}</p>

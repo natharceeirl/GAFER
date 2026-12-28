@@ -29,20 +29,21 @@ interface Props {
   clienteId: string;
   /** Sedes del cliente para el filtro por proyecto. */
   proyectos: Array<{ id: string; nombre: string }>;
+  abiertoInicial?: boolean;
 }
 
 /**
  * Expediente digital acumulativo (spec §1 y §3): todos los servicios ejecutados del cliente, sin límite de fechas,
  * paginados y ordenados por fecha de servicio o por servicio realizado, con filtros de proyecto y tipo de servicio.
  */
-export function HistorialServicios({ clienteId, proyectos }: Props) {
+export function HistorialServicios({ clienteId, proyectos, abiertoInicial = false }: Props) {
   const [consulta, setConsulta] = useState<HistorialServiciosQuery>({
     orden: 'fecha',
     limit: POR_PAGINA,
     offset: 0,
   });
   /** La lista y sus filtros se dibujan al abrir el panel; el total ya se conoce para el rótulo. */
-  const [abierto, setAbierto] = useState(false);
+  const [abierto, setAbierto] = useState(abiertoInicial);
   const historial = useHistorialServicios(clienteId, consulta);
   const datos = historial.data;
   const pagina = datos ? paginaDelHistorial(datos) : null;
@@ -58,7 +59,7 @@ export function HistorialServicios({ clienteId, proyectos }: Props) {
   }
 
   return (
-    <FoldPanel label={datos ? `Historial de servicios (${datos.total})` : 'Historial de servicios'} onToggle={setAbierto}>
+    <FoldPanel label={datos ? `Historial de servicios (${datos.total})` : 'Historial de servicios'} defaultOpen={abiertoInicial} onToggle={setAbierto}>
       {abierto ? (
         <>
           <div className="graf-filtros expediente-historial__filtros">

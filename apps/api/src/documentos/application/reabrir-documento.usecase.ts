@@ -27,8 +27,8 @@ export interface ResultadoReapertura {
 /**
  * GAF-51 (decisión C4): solo el Administrador modifica un documento aprobado, y lo hace reabriéndolo con motivo. Se
  * reutiliza el flujo de observación: el documento vuelve a OBSERVADO y, si sale de una inspección, esta vuelve al técnico
- * para que la corrija y la cierre otra vez (el mismo documento, con el mismo número, regresa a la cola de revisión). El
- * PDF emitido queda archivado como versión anterior; la nueva aprobación emite otro.
+ * para que la corrija y la cierre otra vez. Si se corrige el informe en Web, se puede reaprobar directamente. El PDF
+ * emitido queda archivado como versión anterior; la nueva aprobación conserva el número y emite otro PDF.
  */
 @Injectable()
 export class ReabrirDocumentoUseCase {
@@ -55,7 +55,10 @@ export class ReabrirDocumentoUseCase {
         throw new BadRequestException('Elija un motivo del catálogo de motivos de modificación');
       }
     }
+    const inspeccionId = this.inspecciones ? (await this.repo.buscarPorId(id))?.inspeccionId : null;
     return this.transaccion.ejecutar(async (contexto) => {
+      // El cierre en campo también toma primero la inspección y luego su informe.
+      if (inspeccionId) await this.inspecciones?.buscar(inspeccionId, contexto);
       const documento = await this.repo.buscarPorId(id, contexto);
       if (!documento) throw new NotFoundException(`Documento ${id} no encontrado`);
       const pdf = documento.getPdf();

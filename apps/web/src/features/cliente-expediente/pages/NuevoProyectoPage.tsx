@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { LARGO_MAXIMO_TELEFONO, MONTO_MAXIMO, esClienteVarios } from '@gafer/contracts';
+import { useEffect, useState, type ReactNode } from 'react';
+import { MONTO_MAXIMO, esClienteVarios } from '@gafer/contracts';
 import { AltaFormLayout } from '../components/AltaForm';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { validarProyecto, type DatosProyecto, type Errores } from '../model/validaciones';
@@ -17,8 +17,10 @@ interface Props {
   erroresServidor?: Errores<keyof DatosProyecto>;
   /** Error del servidor que no corresponde a un campo. */
   errorGeneral?: string | null;
+  avisoContextual?: string;
+  controles?: ReactNode;
   onRegistrar: (datos: DatosProyecto) => void;
-  onCancelar: () => void;
+  onCancelar?: () => void;
 }
 
 const SIN_ERRORES: Errores<keyof DatosProyecto> = {};
@@ -48,6 +50,8 @@ export function NuevoProyectoPage({
   enviando = false,
   erroresServidor = SIN_ERRORES,
   errorGeneral = null,
+  avisoContextual,
+  controles,
   onRegistrar,
   onCancelar,
 }: Props) {
@@ -67,6 +71,7 @@ export function NuevoProyectoPage({
     if (!corregidos.includes(campo)) delServidor[campo] = erroresServidor[campo];
   }
   const visibles = { ...(intentado ? errores : {}), ...delServidor };
+  const aviso = errorGeneral ?? (Object.values(delServidor).filter(Boolean).join(' ') || null);
 
   function set<K extends keyof DatosProyecto>(campo: K, valor: DatosProyecto[K]) {
     setDatos((prev) => ({ ...prev, [campo]: valor }));
@@ -92,7 +97,9 @@ export function NuevoProyectoPage({
       cantidadErrores={Object.keys(errores).length}
       mostrarErrores={intentado}
       enviando={enviando}
-      errorGeneral={errorGeneral}
+      errorGeneral={aviso}
+      avisoContextual={avisoContextual}
+      controles={controles}
       onSubmit={registrar}
       onCancelar={onCancelar}
     >
@@ -101,11 +108,13 @@ export function NuevoProyectoPage({
           <Campo
             id="pro-dni"
             label="DNI de la persona natural"
+            obligatorio
             error={visibles.dniPersona}
             ayuda="Las personas naturales se registran como sedes del cliente VARIOS, con su DNI."
           >
             <input
               {...ariaError('pro-dni', visibles.dniPersona)}
+              required
               className="ff-campo__mono"
               type="text"
               inputMode="numeric"
@@ -118,13 +127,15 @@ export function NuevoProyectoPage({
         ) : null}
         <Campo
           id="pro-nombre"
-          label="Nombre del proyecto"
+          label="Nombre de la sede o local"
+          obligatorio
           error={visibles.nombre}
-          ayuda="4 a 20 caracteres en mayúsculas, sin espacios (ej. PLANTA, ALMACEN, CSF_SUNNY)."
+          ayuda="Identificador corto de la sucursal o local (4 a 20 caracteres en mayúsculas, sin espacios, ej. SEDE_PRINCIPAL, PLANTA_SUR, LOCAL_MIRAFLORES)."
           ancho="completo"
         >
           <input
             {...ariaError('pro-nombre', visibles.nombre)}
+            required
             className="ff-campo__mono"
             type="text"
             maxLength={20}
@@ -136,38 +147,43 @@ export function NuevoProyectoPage({
         <Campo
           id="pro-direccion"
           label="Dirección de la sede"
+          obligatorio
           error={visibles.direccion}
           ayuda="Donde se ejecuta el servicio; puede ser distinta de la dirección fiscal."
           ancho="completo"
         >
           <input
             {...ariaError('pro-direccion', visibles.direccion)}
+            required
             type="text"
             value={datos.direccion}
             onChange={(e) => set('direccion', e.target.value)}
             placeholder="Ej.: Av. Industrial 456"
           />
         </Campo>
-        <Campo id="pro-distrito" label="Distrito" error={visibles.distrito}>
+        <Campo id="pro-distrito" label="Distrito" obligatorio error={visibles.distrito}>
           <input
             {...ariaError('pro-distrito', visibles.distrito)}
+            required
             type="text"
             value={datos.distrito}
             onChange={(e) => set('distrito', e.target.value)}
             placeholder="Ej.: Distrito"
           />
         </Campo>
-        <Campo id="pro-provincia" label="Provincia" error={visibles.provincia}>
+        <Campo id="pro-provincia" label="Provincia" obligatorio error={visibles.provincia}>
           <input
             {...ariaError('pro-provincia', visibles.provincia)}
+            required
             type="text"
             value={datos.provincia}
             onChange={(e) => set('provincia', e.target.value)}
           />
         </Campo>
-        <Campo id="pro-departamento" label="Departamento" error={visibles.departamento}>
+        <Campo id="pro-departamento" label="Departamento" obligatorio error={visibles.departamento}>
           <input
             {...ariaError('pro-departamento', visibles.departamento)}
+            required
             type="text"
             value={datos.departamento}
             onChange={(e) => set('departamento', e.target.value)}
@@ -176,46 +192,49 @@ export function NuevoProyectoPage({
       </Bloque>
 
       <Bloque titulo="Contacto en la sede">
-        <Campo id="pro-contacto-nombre" label="Nombre" error={visibles.contactoNombre}>
+        <Campo id="pro-contacto-nombre" label="Nombre" obligatorio error={visibles.contactoNombre}>
           <input
             {...ariaError('pro-contacto-nombre', visibles.contactoNombre)}
+            required
             type="text"
             value={datos.contactoNombre}
             onChange={(e) => set('contactoNombre', e.target.value)}
             placeholder="Ej.: Nombre Apellido"
           />
         </Campo>
-        <Campo id="pro-contacto-cargo" label="Cargo" error={visibles.contactoCargo}>
+        <Campo id="pro-contacto-cargo" label="Cargo" obligatorio error={visibles.contactoCargo}>
           <input
             {...ariaError('pro-contacto-cargo', visibles.contactoCargo)}
+            required
             type="text"
             value={datos.contactoCargo}
             onChange={(e) => set('contactoCargo', e.target.value)}
             placeholder="Ej.: Jefe de Planta"
           />
         </Campo>
-        <Campo id="pro-contacto-telefono" label="Teléfono" error={visibles.contactoTelefono}>
+        <Campo id="pro-contacto-telefono" label="Teléfono" obligatorio error={visibles.contactoTelefono}>
           <input
             {...ariaError('pro-contacto-telefono', visibles.contactoTelefono)}
+            required
             type="tel"
             inputMode="tel"
-            maxLength={LARGO_MAXIMO_TELEFONO}
+            maxLength={9}
             value={datos.contactoTelefono}
             onChange={(e) => set('contactoTelefono', e.target.value)}
-            placeholder="Ej.: 054 000000"
+            placeholder="Ej.: 054000000"
           />
         </Campo>
         <Campo
           id="pro-observaciones"
-          label="Observaciones del proyecto (opcional)"
-          ayuda="Condiciones de acceso, restricciones o EPP adicional que el técnico debe conocer."
+          label="Observaciones de la sede (opcional)"
+          ayuda="Opcional: completar solo si el local exige EPP específico, horarios o restricciones de acceso."
           ancho="completo"
         >
           <textarea
             id="pro-observaciones"
             value={datos.observaciones}
             onChange={(e) => set('observaciones', e.target.value)}
-            placeholder="Ingreso solo con casco y chaleco; coordinar con vigilancia."
+            placeholder="Ej. Ingreso por puerta lateral; coordinar con vigilancia"
           />
         </Campo>
       </Bloque>

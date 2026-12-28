@@ -32,7 +32,7 @@ export function ApiCrearClienteDoc() {
   return applyDecorators(
     ApiOperation({
       summary: 'Registrar nuevo cliente corporativo con RUC y código corto',
-      description: 'Valida RUC exacto de 11 dígitos, unicidad de código corto alfanumérico y formato de correo.',
+      description: 'Valida el RUC de 11 dígitos, el formato del correo y la unicidad del código corto de 3 a 20 caracteres.',
     }),
     ApiResponse({ status: 201, description: 'Cliente registrado exitosamente', type: ClienteResponseDto }),
     ApiResponse({ status: 400, description: 'Sintaxis o formato de datos inválido (RUC o correo)', type: BadRequestErrorDto }),

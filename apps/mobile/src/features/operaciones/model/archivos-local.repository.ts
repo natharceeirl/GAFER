@@ -160,8 +160,8 @@ export class ArchivosLocalRepository {
             file_id, inspection_id, file_type, local_path_relative, pinned,
             remote_file_id, sha256, size_bytes, mime_type, upload_status,
             retention_state, pdf_selection_status, captured_at, uploaded_at,
-            local_purge_after, purged_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+            local_purge_after, purged_at, usuario_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
           [
             fila.file_id,
             fila.inspection_id,
@@ -179,6 +179,7 @@ export class ArchivosLocalRepository {
             fila.uploaded_at,
             fila.local_purge_after,
             fila.purged_at,
+            actorId,
           ],
         );
 
@@ -314,17 +315,12 @@ export class ArchivosLocalRepository {
   async listarPorInspeccion(
     inspectionId: string,
     fileType?: FileTypeLocal,
+    usuarioId?: string,
   ): Promise<FilaFileLocal[]> {
-    const db = this.getDb();
-    if (fileType) {
-      return db.getAllAsync<FilaFileLocal>(
-        `SELECT * FROM files_local WHERE inspection_id = ? AND file_type = ? ORDER BY captured_at ASC;`,
-        [inspectionId, fileType],
-      );
-    }
-    return db.getAllAsync<FilaFileLocal>(
-      `SELECT * FROM files_local WHERE inspection_id = ? ORDER BY captured_at ASC;`,
-      [inspectionId],
+    return this.getDb().getAllAsync<FilaFileLocal>(
+      `SELECT * FROM files_local WHERE inspection_id = ?${fileType ? ' AND file_type = ?' : ''}${usuarioId === undefined ? '' : ' AND usuario_id = ?'}
+       ORDER BY captured_at ASC;`,
+      [inspectionId, ...(fileType ? [fileType] : []), ...(usuarioId === undefined ? [] : [usuarioId])],
     );
   }
 
@@ -366,8 +362,8 @@ export class ArchivosLocalRepository {
    * registradas en el servidor se conservan. Usar `soloBorrador` cuando otra sección del servicio ya se finalizó: sus
    * fotos esperan en la cola y no son del borrador descartado. Devuelve cuántas fotos se borraron.
    */
-  async descartarFotosDeServicio(inspectionId: string, opciones?: { soloBorrador?: boolean }): Promise<number> {
-    const fotos = await this.listarPorInspeccion(inspectionId, 'PHOTO');
+  async descartarFotosDeServicio(inspectionId: string, opciones?: { soloBorrador?: boolean; usuarioId?: string }): Promise<number> {
+    const fotos = await this.listarPorInspeccion(inspectionId, 'PHOTO', opciones?.usuarioId);
     let borradas = 0;
     for (const foto of fotos) {
       let borrada = false;
@@ -525,7 +521,7 @@ export async function promoverFotosDeBorrador(
       [fileId],
     );
     if (!fila) continue;
-    await tx.runAsync(`UPDATE files_local SET upload_status = 'PENDING' WHERE file_id = ?;`, [fileId]);
+    await tx.runAsync(`UPDATE files_local SET upload_status = 'PENDING', usuario_id = ? WHERE file_id = ?;`, [actorId, fileId]);
     await encolarRegistroArchivo(tx, { ...fila, upload_status: 'PENDING' }, actorId, deviceId);
     promovidas += 1;
   }

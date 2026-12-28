@@ -29,8 +29,8 @@ export interface ServicioContratado {
   proyectoId: string;
   tipoServicio: TipoServicio;
   frecuencia: FrecuenciaServicio;
-  areaTotalM2: number;
-  areaTratarM2: number;
+  areaTotalM2: number | null;
+  areaTratarM2: number | null;
   insumosAutorizados: string[];
   equiposAutorizados: string[];
   /** Dosis referencial por insumo, indexada por id de insumo. */
@@ -56,8 +56,8 @@ export function servicioDeApi(api: ServicioContratadoDetalle): ServicioContratad
     proyectoId: api.proyectoId,
     tipoServicio: api.tipoServicio,
     frecuencia: api.frecuencia,
-    areaTotalM2: api.areaTotalM2,
-    areaTratarM2: api.areaTratarM2,
+    areaTotalM2: api.areaTotalM2 ?? null,
+    areaTratarM2: api.areaTratarM2 ?? null,
     insumosAutorizados: api.insumosAutorizados ?? [],
     equiposAutorizados: api.equiposAutorizados ?? [],
     dosisReferencial: api.dosisReferencial ?? {},
@@ -77,8 +77,8 @@ export function datosDeServicio(s: ServicioContratado): DatosServicio {
   return {
     tipo: s.tipoServicio,
     frecuencia: s.frecuencia,
-    areaTotal: String(s.areaTotalM2),
-    areaTratar: String(s.areaTratarM2),
+    areaTotal: s.areaTotalM2 == null ? '' : String(s.areaTotalM2),
+    areaTratar: s.areaTratarM2 == null ? '' : String(s.areaTratarM2),
     insumos: s.insumosAutorizados,
     dosis: s.dosisReferencial,
     equipos: s.equiposAutorizados,
@@ -100,6 +100,12 @@ function montoDe(d: DatosServicio): number | null {
   return Number(d.monto);
 }
 
+function areaDe(valor: string): number | null {
+  if (valor.trim() === '') return null;
+  const area = Number(valor);
+  return Number.isFinite(area) ? area : NaN;
+}
+
 /** Observaciones recortadas; vacías son null. `undefined` si el formulario no trae el campo. */
 function observacionesDe(d: DatosServicio): string | null | undefined {
   if (d.observaciones === undefined) return undefined;
@@ -110,8 +116,8 @@ function observacionesDe(d: DatosServicio): string | null | undefined {
 function ficha(d: DatosServicio) {
   const monto = montoDe(d);
   return {
-    areaTotalM2: Number(d.areaTotal),
-    areaTratarM2: Number(d.areaTratar),
+    areaTotalM2: areaDe(d.areaTotal),
+    areaTratarM2: areaDe(d.areaTratar),
     insumosAutorizados: d.insumos,
     equiposAutorizados: d.equipos,
     // Solo se guarda la dosis de los insumos elegidos.

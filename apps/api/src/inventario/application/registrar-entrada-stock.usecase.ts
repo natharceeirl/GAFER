@@ -22,6 +22,7 @@ export class RegistrarEntradaStockUseCase {
       lote: comando.lote,
       proveedor: comando.proveedor,
       fecha: comando.fecha,
+      fechaVencimiento: comando.fechaVencimiento ?? null,
       actor: { id: comando.actorId, usuario: comando.actorUsuario, rol: comando.actorRol },
     };
     await this.repo.agregarMovimientos([movimiento]);
@@ -40,6 +41,7 @@ export class RegistrarEntradaStockUseCase {
         cantidad: movimiento.cantidad,
         unidad: movimiento.unidad,
         fecha: movimiento.fecha,
+        fechaVencimiento: movimiento.fechaVencimiento,
         proveedor: movimiento.proveedor,
       },
     });

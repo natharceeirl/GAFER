@@ -43,7 +43,7 @@ export class GenerarVistaPreviaUseCase {
 
     const datos = await this.datos.cargar(documentoId);
     if (!datos) throw new Error(`Documento ${documentoId}: no se encontraron los datos para armar la vista previa`);
-    // Aún no está aprobado: un reporte reabierto no debe mostrar a quien lo aprobó antes ("Pendiente de aprobación").
+    // Un documento reabierto vuelve a quedar pendiente de aprobación.
     const contenido = await this.renderer.renderizar({ ...datos, aprobacion: null });
     await this.almacen.guardar(claveVistaPrevia(documentoId, solicitudId), contenido);
   }

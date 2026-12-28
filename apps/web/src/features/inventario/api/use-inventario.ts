@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EntradaStock } from '@gafer/contracts';
-import { fijarUmbral, listarAlertas, listarStock, registrarEntrada } from './inventario-api';
+import { fijarUmbral, listarAlertas, listarMovimientos, listarStock, registrarEntrada } from './inventario-api';
 
 export const inventarioKeys = {
   todo: ['inventario'] as const,
   stock: ['inventario', 'stock'] as const,
+  movimientos: ['inventario', 'movimientos'] as const,
   alertas: ['inventario', 'alertas'] as const,
 };
 
@@ -13,12 +14,15 @@ export function useStock() {
   return useQuery({ queryKey: inventarioKeys.stock, queryFn: listarStock });
 }
 
+export function useMovimientos() {
+  return useQuery({ queryKey: inventarioKeys.movimientos, queryFn: listarMovimientos });
+}
+
 /** Stock bajo y consumos sin descontar por la unidad (GAF-79, GAF-78). */
 export function useAlertasInventario() {
   return useQuery({ queryKey: inventarioKeys.alertas, queryFn: listarAlertas });
 }
 
-/** Una entrada o un umbral cambian el stock y las alertas. */
 function useInvalidarInventario() {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: inventarioKeys.todo });

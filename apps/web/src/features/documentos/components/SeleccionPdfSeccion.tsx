@@ -47,6 +47,10 @@ function Resumen({ e, documentoId, momento }: { e: EdicionSeleccionPdfInforme; d
   return (
     <>
       <div className="contenido-informe__bloque">
+        <h3>Licencia sanitaria de GAFER</h3>
+        <p className="documento-meta">{e.incluirLicenciaSanitaria ? 'Incluida en la selección' : 'Excluida de la selección'}</p>
+      </div>
+      <div className="contenido-informe__bloque">
         <h3>Anexos de los productos</h3>
         {e.anexos.length ? (
           <ul>{e.anexos.map((a, i) => <li key={a.insumoId ?? i}>{`${a.producto || 'Insumo'}: ${nombresAnexos(a.incluidos)}`}</li>)}</ul>
@@ -122,6 +126,16 @@ function Formulario({ documentoId, edicion, momento, onCancelar, onGuardado }: F
 
   return (
     <form className="edicion-contenido" aria-label="Elegir anexos y fotografías del PDF" onSubmit={enviar} noValidate>
+      <Bloque titulo="Licencia sanitaria de GAFER">
+        <label className="ff-check ff-campo--completo">
+          <input
+            type="checkbox"
+            checked={f.incluirLicenciaSanitaria}
+            onChange={(ev) => cambiar({ ...f, incluirLicenciaSanitaria: ev.target.checked })}
+          />
+          Incluir licencia sanitaria de GAFER
+        </label>
+      </Bloque>
       <Bloque titulo="Anexos de los productos">
         {edicion.anexos.length === 0 ? <p className="documento-meta ff-campo--completo">La inspección no registró insumos con anexos.</p> : null}
         {edicion.anexos.map((a, i) => {

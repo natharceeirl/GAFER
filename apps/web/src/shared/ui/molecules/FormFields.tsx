@@ -30,16 +30,19 @@ interface CampoProps {
   error?: string;
   ayuda?: string;
   ancho?: 'completo';
+  obligatorio?: boolean;
   children: ReactNode;
 }
 
-export function Campo({ id, label, error, ayuda, ancho, children }: CampoProps) {
+export function Campo({ id, label, error, ayuda, ancho, obligatorio, children }: CampoProps) {
   const clases = ['ff-campo', error ? 'ff-campo--error' : '', ancho === 'completo' ? 'ff-campo--completo' : '']
     .filter(Boolean)
     .join(' ');
   return (
     <div className={clases}>
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} data-obligatorio={obligatorio ? 'true' : undefined}>
+        {label}
+      </label>
       {children}
       {error ? (
         <span className="ff-campo__error" id={`${id}-error`}>

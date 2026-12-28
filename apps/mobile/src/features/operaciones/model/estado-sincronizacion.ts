@@ -15,6 +15,10 @@ export interface ResumenSincronizacion {
   tono: TonoSincronizacion;
 }
 
+const estadosRechazados = new Set<ResultadoSincronizacionServicio['estado']>([
+  'CIERRE_DENEGADO', 'INSPECCION_CERRADA', 'SIN_PERMISO', 'DATOS_RECHAZADOS',
+]);
+
 /**
  * Estado global de envío para la barra fija de la app (auditoría UX, Fase A): el técnico debe saber siempre si
  * lo registrado ya llegó al servidor o sigue guardado solo en el teléfono. Sin señal no es un error: es la
@@ -31,6 +35,7 @@ export function resumirSincronizacion(entrada: {
   planosConError?: number;
   /** Operaciones apartadas (FAILED): rechazadas por el servidor o sin permiso; esperan "Reintentar". */
   operacionesFallidas?: number;
+  rechazos?: readonly { servicioId: string }[];
 }): ResumenSincronizacion {
   if (entrada.sincronizando) return { tono: 'espera', texto: 'Enviando datos al servidor…' };
 
@@ -39,9 +44,10 @@ export function resumirSincronizacion(entrada: {
   if (resultados.some((r) => r.estado === 'SESION_VENCIDA')) {
     return { tono: 'error', texto: MENSAJE_SESION_VENCIDA };
   }
-  const rechazados = resultados.filter(
-    (r) => r.estado === 'CIERRE_DENEGADO' || r.estado === 'INSPECCION_CERRADA' || r.estado === 'SIN_PERMISO',
-  ).length;
+  const rechazados = new Set([
+    ...resultados.filter((r) => estadosRechazados.has(r.estado)).map((r) => r.servicioId),
+    ...(entrada.rechazos ?? []).map((r) => r.servicioId),
+  ]).size;
   if (rechazados > 0) {
     return {
       tono: 'error',
@@ -110,7 +116,7 @@ export function describirSincronizacion(r: ResultadoSincronizacionServicio | und
       };
     }
     case 'INSPECCION_CERRADA':
-      return { tono: 'error', texto: 'El servicio ya está cerrado en el servidor: no admite más cambios.' };
+      return { tono: 'error', texto: r.error ?? 'El servicio ya está cerrado en el servidor: no admite más cambios.' };
     case 'CERRADO':
       return r.aviso
         ? { tono: 'espera', texto: `Servicio cerrado y enviado a revisión. ${r.aviso}` }
@@ -119,6 +125,8 @@ export function describirSincronizacion(r: ResultadoSincronizacionServicio | und
       return { tono: 'error', texto: r.error ?? MENSAJE_CIERRE_DENEGADO };
     case 'SIN_PERMISO':
       return { tono: 'error', texto: r.error ?? MENSAJE_SIN_PERMISO };
+    case 'DATOS_RECHAZADOS':
+      return { tono: 'error', texto: r.error ?? 'El servidor rechazó datos de este servicio.' };
     case 'SESION_VENCIDA':
       return { tono: 'error', texto: MENSAJE_SESION_VENCIDA };
     case 'ERROR':

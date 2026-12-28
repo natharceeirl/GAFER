@@ -5,13 +5,17 @@ import { establecerEtiquetasVigentes } from '../model/catalogos-etiquetas';
 import {
   actualizarCampoPersonalizado,
   actualizarEtiquetasCatalogo,
+  agregarOpcionPersonalizada,
   crearCampoPersonalizado,
+  editarOpcionPersonalizada,
+  listarCatalogosPersonalizados,
   listarCamposPersonalizados,
   listarEtiquetasCatalogo,
 } from './formulario-configurable-api';
 
 export const formularioConfigurableKeys = {
   etiquetas: ['mantenimiento', 'etiquetas-catalogo'] as const,
+  catalogosPersonalizados: ['mantenimiento', 'catalogos-personalizados'] as const,
   campos: ['mantenimiento', 'campos-personalizados'] as const,
 };
 
@@ -32,6 +36,19 @@ export function useActualizarEtiquetasCatalogo() {
   return useMutation({
     mutationFn: ({ id, opciones }: { id: CatalogoEtiquetasId; opciones: OpcionEtiquetada[] }) => actualizarEtiquetasCatalogo(id, opciones),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: formularioConfigurableKeys.etiquetas, refetchType: 'all' }),
+  });
+}
+
+export function useCatalogosPersonalizados() {
+  return useQuery({ queryKey: formularioConfigurableKeys.catalogosPersonalizados, queryFn: listarCatalogosPersonalizados });
+}
+
+export function useGuardarOpcionPersonalizada(id: CatalogoEtiquetasId) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (datos: OpcionEtiquetada | { codigo: string; cambios: Parameters<typeof editarOpcionPersonalizada>[2] }) =>
+      'cambios' in datos ? editarOpcionPersonalizada(id, datos.codigo, datos.cambios) : agregarOpcionPersonalizada(id, datos),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: formularioConfigurableKeys.catalogosPersonalizados }),
   });
 }
 

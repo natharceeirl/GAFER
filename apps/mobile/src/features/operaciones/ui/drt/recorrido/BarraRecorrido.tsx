@@ -31,6 +31,7 @@ export interface BarraRecorridoProps {
   /** Pantalla estrecha: texto abreviado y botones solo con ícono. */
   compacta: boolean;
   tipoNuevo: TipoDispositivoElegible;
+  mostrarTipoNuevo: boolean;
   /** Acciones que se pueden deshacer en esta sesión de Editar (0: el botón no aparece). */
   pendientesDeshacer?: number;
   /** Revierte la acción más reciente de la sesión de Editar. */
@@ -60,6 +61,7 @@ function BotonIcono({
   texto,
   onPress,
   deshabilitado,
+  destacado,
 }: {
   testID: string;
   icono: NombreIcono;
@@ -68,6 +70,7 @@ function BotonIcono({
   texto?: string;
   onPress: () => void;
   deshabilitado?: boolean;
+  destacado?: boolean;
 }) {
   return (
     <Pressable
@@ -80,6 +83,7 @@ function BotonIcono({
       style={({ pressed }) => [
         estilos.botonIcono,
         texto ? estilos.botonConTexto : null,
+        destacado ? estilos.botonEditar : null,
         deshabilitado ? estilos.inactivo : null,
         pressed ? estilos.presionado : null,
       ]}
@@ -107,6 +111,7 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
   bloqueada,
   compacta,
   tipoNuevo,
+  mostrarTipoNuevo,
   pendientesDeshacer = 0,
   onDeshacer,
   pendientesRehacer = 0,
@@ -169,29 +174,37 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
             </View>
           </Pressable>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={estilos.filaPlanos} accessibilityLabel="Tipo de las estaciones nuevas">
-          {TIPOS_DISPOSITIVO.map((t) => {
-            const elegido = t === tipoNuevo;
-            const leyenda = LEYENDA_TIPO_DISPOSITIVO[t];
-            return (
-              <Pressable
-                key={t}
-                testID={`tipo-nuevo-${t}`}
-                onPress={() => onTipoNuevo(t)}
-                accessibilityRole="radio"
-                accessibilityLabel={`Tipo de las estaciones nuevas: ${leyenda.texto}`}
-                accessibilityState={{ selected: elegido, checked: elegido }}
-                style={({ pressed }) => [estilos.chipTipo, elegido ? estilos.chipTipoElegido : null, pressed ? estilos.presionado : null]}
-              >
-                <View style={estiloFilaIcono}>
-                  <Icono nombre="triangulo" tamano="sm" color={leyenda.color} />
-                  <Text style={estilos.chipPlanoTexto}>{leyenda.texto}</Text>
-                  {elegido ? <Icono nombre="confirmar" tamano="sm" /> : null}
-                </View>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        {mostrarTipoNuevo ? (
+          <View>
+            <Text testID="titulo-nueva-estacion" style={estilos.tituloNueva} accessibilityRole="header">
+              Tocar el plano crea:
+            </Text>
+            <Text style={estilos.pistaNueva}>Elige el tipo y toca un espacio libre del plano.</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={estilos.filaPlanos} accessibilityLabel="Tipo de estación nueva">
+              {TIPOS_DISPOSITIVO.map((t) => {
+                const elegido = t === tipoNuevo;
+                const leyenda = LEYENDA_TIPO_DISPOSITIVO[t];
+                return (
+                  <Pressable
+                    key={t}
+                    testID={`tipo-nuevo-${t}`}
+                    onPress={() => onTipoNuevo(t)}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`Tipo de estación nueva: ${leyenda.texto}`}
+                    accessibilityState={{ selected: elegido, checked: elegido }}
+                    style={({ pressed }) => [estilos.chipTipo, elegido ? estilos.chipTipoElegido : null, pressed ? estilos.presionado : null]}
+                  >
+                    <View style={estiloFilaIcono}>
+                      <Icono nombre="triangulo" tamano="sm" color={leyenda.color} />
+                      <Text style={estilos.chipPlanoTexto}>{leyenda.texto}</Text>
+                      {elegido ? <Icono nombre="confirmar" tamano="sm" /> : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
       </View>
     );
   }
@@ -248,6 +261,7 @@ export const BarraRecorrido: React.FC<BarraRecorridoProps> = ({
           icono="editar"
           etiqueta="Editar plano"
           texto={compacta ? undefined : 'Editar plano'}
+          destacado
           deshabilitado={bloqueada || vista !== 'plano'}
           onPress={() => onModo('editar')}
         />
@@ -319,6 +333,8 @@ const estilos = StyleSheet.create({
   fila: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.sm, height: ALTO_TOQUE },
   filaEditando: { backgroundColor: TOKENS.amarilloRelleno, borderRadius: TOKENS.radius, paddingLeft: TOKENS.esp.md, overflow: 'hidden', gap: TOKENS.esp.xs },
   textoEditando: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink },
+  tituloNueva: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink, paddingHorizontal: TOKENS.esp.sm },
+  pistaNueva: { ...fuente('400'), fontSize: TEXTO_CAMPO, color: TOKENS.inkSoft, paddingHorizontal: TOKENS.esp.sm },
   // El nombre del plano cede el sitio a los botones (elipsis); los botones nunca se encogen ni salen de la franja.
   nombreEditando: { flex: 1, flexShrink: 1, minWidth: 0 },
   botonDeshacerFranja: {
@@ -372,6 +388,7 @@ const estilos = StyleSheet.create({
     backgroundColor: TOKENS.panelRaised,
   },
   botonConTexto: { width: undefined, paddingHorizontal: TOKENS.esp.md },
+  botonEditar: { borderColor: TOKENS.amarillo, backgroundColor: TOKENS.amarilloInk },
   textoFlexible: { flexShrink: 1 },
   filaPlanos: { gap: TOKENS.esp.sm, alignItems: 'center' },
   chipTipo: {

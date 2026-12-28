@@ -39,7 +39,14 @@
   -webkit-user-drag: none;
 }
 
-/* GAF-102: el botón es transparente y el marcador (triángulo del tipo, círculo del estado, halo del aura) va dentro. */
+.plano-imagen__aura {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* GAF-102: el botón es transparente y contiene el triángulo del tipo y el círculo del estado. */
 .plano-imagen__estacion {
   position: absolute;
   display: grid;
@@ -154,42 +161,12 @@ button.plano-imagen__pendiente {
   outline: 2px solid var(--gf-info);
 }
 
-.mapa-imagen {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
 .mapa-imagen__pista {
+  margin: 0;
   padding: 4px 10px;
   border-left: 3px solid var(--gf-info);
   background: var(--gf-panel);
   font-size: 13px;
   color: var(--gf-ink-soft);
   line-height: 1.4;
-}
-
-.mapa-imagen__archivo {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 12px;
-  border: 1.5px solid var(--gf-ink);
-  border-radius: var(--gf-radius);
-  font-family: var(--gf-font-ui);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.mapa-imagen__archivo:focus-within {
-  outline: 2px solid var(--gf-info);
-  outline-offset: 2px;
-}
-
-.mapa-imagen__archivo input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
 }

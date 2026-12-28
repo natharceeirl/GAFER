@@ -1,10 +1,14 @@
-import type { AlertasInventarioResponse, EntradaStock, StockInsumo, StockInventarioResponse } from '@gafer/contracts';
+import type { AlertasInventarioResponse, EntradaStock, MovimientosInventarioResponse, StockInsumo, StockInventarioResponse } from '@gafer/contracts';
 import { apiFetch } from '../../../shared/api/http-client';
 
 const RUTA = '/inventario';
 
 export async function listarStock(): Promise<StockInsumo[]> {
   return (await apiFetch<StockInventarioResponse>(`${RUTA}/stock`)).items;
+}
+
+export async function listarMovimientos() {
+  return (await apiFetch<MovimientosInventarioResponse>(`${RUTA}/movimientos`)).items;
 }
 
 export function listarAlertas(): Promise<AlertasInventarioResponse> {

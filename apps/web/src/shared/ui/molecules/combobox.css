@@ -1,0 +1,126 @@
+.cb {
+  position: relative;
+  min-width: 0;
+}
+
+.cb__control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 10px 4px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  color: var(--gf-ink-faint);
+}
+
+.cb__control:has(.cb__input[aria-invalid='true']) {
+  border-color: var(--gf-naranja);
+}
+
+.cb__control:has(.cb__input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cb__control > svg {
+  flex: none;
+}
+
+.cb .cb__control input.cb__input {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 35px;
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--gf-ink);
+  font: 14px var(--gf-font-ui);
+  opacity: 1;
+}
+
+.cb__input::placeholder {
+  color: var(--gf-ink-faint);
+}
+
+.cb__control button {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--gf-radius);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cb__control button:hover:not(:disabled) {
+  background: var(--gf-panel);
+  color: var(--gf-ink);
+}
+
+.cb__input:disabled,
+.cb__control button:disabled {
+  cursor: not-allowed;
+}
+
+.cb__panel {
+  position: absolute;
+  z-index: 15;
+  inset: calc(100% + 4px) 0 auto;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+}
+
+.cb__lista {
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.cb__opcion {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 8px 10px;
+  color: var(--gf-ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.cb__opcion + .cb__opcion {
+  border-top: 2px dashed var(--gf-rule);
+}
+
+.cb__opcion[aria-selected='true'] {
+  box-shadow: inset 3px 0 0 var(--gf-marca);
+  font-weight: 700;
+}
+
+.cb__opcion:hover,
+.cb__opcion--activa {
+  background: var(--gf-panel);
+}
+
+.cb__detalle,
+.cb__vacio {
+  color: var(--gf-ink-faint);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.cb__vacio {
+  margin: 0;
+  padding: 12px 10px;
+}

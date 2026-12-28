@@ -2,6 +2,7 @@ import {
   ActualizarCatalogoTextoDto,
   ActualizarClienteDto,
   ActualizarConfiguracionDto,
+  ActualizarEquipoDto,
   ActualizarInsumoDto,
   AgregarItemCatalogoTextoDto,
   AsignarClavePersonalDto,
@@ -49,8 +50,8 @@ const documentados: [string, Parameters<typeof metadatosOpenApi>[0], { obligator
     'CrearServicioContratadoDto',
     CrearServicioContratadoDto,
     {
-      obligatorios: ['proyectoId', 'tipoServicio', 'frecuencia', 'areaTotalM2', 'areaTratarM2'],
-      opcionales: ['insumosAutorizados', 'equiposAutorizados', 'dosisReferencial', 'requiereCertificado', 'vigenciaDias', 'monto', 'moneda', 'observaciones'],
+      obligatorios: ['proyectoId', 'tipoServicio', 'frecuencia'],
+      opcionales: ['areaTotalM2', 'areaTratarM2', 'insumosAutorizados', 'equiposAutorizados', 'dosisReferencial', 'requiereCertificado', 'vigenciaDias', 'monto', 'moneda', 'observaciones'],
     },
   ],
   [
@@ -137,15 +138,23 @@ describe.each(documentados)('Swagger de %s', (_nombre, dto, { obligatorios, opci
 describe('Swagger de los catálogos cerrados', () => {
   it('lista los valores permitidos de cada enum', () => {
     expect(metadatosOpenApi(CrearServicioContratadoDto).tipoServicio.enum).toEqual(['DSF', 'DSS', 'DRT', 'LRA', 'LTG', 'LTS', 'LAM']);
-    expect(metadatosOpenApi(CrearInsumoDto).presentacion.enum).toEqual(['LIQUIDO', 'POLVO', 'BLOQUE', 'SOBRE', 'GEL', 'OTRO']);
     expect(metadatosOpenApi(CrearInsumoDto).categoriaToxicologica.enum).toEqual(['IA', 'IB', 'II', 'III', 'U']);
     expect(metadatosOpenApi(CrearEquipoDto).estadoOperativo.enum).toEqual(['OPERATIVO', 'MANTENIMIENTO', 'FUERA_SERVICIO']);
     expect(metadatosOpenApi(CrearPersonalDto).cargo.enum).toEqual(['ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR']);
     expect(metadatosOpenApi(CambiarEstadoTrabajoServicioDto).estado.enum).toEqual(['PROGRAMADO', 'EJECUTADO', 'CONCLUIDO', 'CANCELADO']);
   });
 
+  it('documenta el patrón de los códigos fijos y personalizados', () => {
+    const patron = '^[A-Z0-9_]{2,40}$';
+    expect(metadatosOpenApi(CrearInsumoDto).presentacion.pattern).toBe(patron);
+    expect(metadatosOpenApi(ActualizarInsumoDto).presentacion.pattern).toBe(patron);
+    expect(metadatosOpenApi(CrearEquipoDto).tipo.pattern).toBe(patron);
+    expect(metadatosOpenApi(ActualizarEquipoDto).tipo.pattern).toBe(patron);
+  });
+
   it('documenta el formato de los campos con reglas de texto', () => {
     expect(metadatosOpenApi(CrearClienteDto).ruc.pattern).toBe('^\\d{11}$');
+    expect(metadatosOpenApi(CrearClienteDto).codigoCorto.pattern).toBe('^[A-Z0-9_-]{3,20}$');
     expect(metadatosOpenApi(CrearClienteDto).contactoCorreo.format).toBe('email');
     expect(metadatosOpenApi(CrearProyectoDto).clienteId.format).toBe('uuid');
   });

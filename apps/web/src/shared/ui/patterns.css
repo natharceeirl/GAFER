@@ -21,11 +21,8 @@
   color: var(--gf-ink-soft);
 }
 
-.compartimento input[type='text'],
-.compartimento input:not([type]),
-.compartimento input[type='date'],
-.compartimento input[type='number'],
-.compartimento select,
+.compartimento input:is([type='text'], [type='date'], [type='number'], :not([type])):not(:where(.ff-campo *)),
+.compartimento select:not(:where(.ff-campo *)),
 .compartimento textarea {
   width: 100%;
   min-height: 44px;

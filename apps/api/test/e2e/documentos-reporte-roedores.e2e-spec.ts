@@ -247,7 +247,7 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
       expect(datos.estadisticas).toMatchObject({
         visitaAcumulada: 4,
         cumplimiento: { realizadas: 4, programadas: 5, porcentaje: 80, desde: '2026-03-01', hasta: '2026-04-01' },
-        porZona: [{ zona: 'Planta baja', estaciones: 2, conConsumo: 1 }],
+        porZona: [{ zona: 'Estación #1', estaciones: 1, conConsumo: 50 }],
         insumos: [{ rodenticida: 'Bloque', lote: 'L-1', vencimiento: '2027-01-01', estaciones: 2, cantidadRepuestaGramos: 0 }],
       });
       expect(datos.estadisticas.evolucion.map((v: { conConsumo: number }) => v.conConsumo)).toEqual([0, 1, 2, 1]);

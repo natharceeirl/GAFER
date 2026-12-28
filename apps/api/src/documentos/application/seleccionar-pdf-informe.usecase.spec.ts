@@ -51,13 +51,26 @@ describe('Elegir los anexos y las fotografías del PDF del informe (Spec §4, §
   it('sin selección guardada muestra todos los anexos y las primeras fotografías por orden de captura', async () => {
     const { lectura } = montar();
     const edicion = EdicionSeleccionPdfInformeSchema.parse(await lectura.ejecutar('doc-1'));
-    expect(edicion).toMatchObject({ version: 0, editable: true, motivoNoEditable: null, cambios: [] });
+    expect(edicion).toMatchObject({ version: 0, editable: true, motivoNoEditable: null, cambios: [], incluirLicenciaSanitaria: true });
     expect(edicion.anexos).toEqual([{
       insumoId: INSUMO, producto: 'Cipermetrina', registroDigesa: 'D-1',
       disponibles: ['FICHA_TECNICA', 'HOJA_MSDS', 'RESOLUCION'], incluidos: ['FICHA_TECNICA', 'HOJA_MSDS', 'RESOLUCION'],
     }]);
     expect(edicion.fotos).toMatchObject({ maximo: 20, personalizada: false, fotosSeleccionadas: [foto(1), foto(2), foto(3)] });
     expect(edicion.fotos.disponibles.map((f) => f.etiqueta)).toEqual(['Foto 1', 'Foto 2', 'Foto 3']);
+  });
+
+  it('guarda y audita la licencia aunque sea el único cambio y conserva la preferencia al cambiar fotos', async () => {
+    const { seleccionar, lectura, memoria } = montar();
+    const excluida = await seleccionar.ejecutar('doc-1', SUPERVISOR, { version: 0, incluirLicenciaSanitaria: false });
+    expect(excluida).toMatchObject({ version: 1, incluirLicenciaSanitaria: false });
+    expect(memoria.eventos[0].diferencias).toEqual([
+      { campo: 'incluirLicenciaSanitaria', anterior: true, nuevo: false, original: true },
+    ]);
+    await seleccionar.ejecutar('doc-1', ADMIN, { version: 1, fotosSeleccionadas: [foto(2)] });
+    await expect(lectura.ejecutar('doc-1')).resolves.toMatchObject({ version: 2, incluirLicenciaSanitaria: false });
+    await expect(seleccionar.ejecutar('doc-1', ADMIN, { version: 2, incluirLicenciaSanitaria: true }))
+      .resolves.toMatchObject({ version: 3, incluirLicenciaSanitaria: true });
   });
 
   it('el Supervisor quita un anexo y elige fotografías en otro orden; queda en la auditoría y sube la versión', async () => {

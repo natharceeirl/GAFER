@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
-import { useCrearPlano } from '../api/use-mapa';
+import { useCrearPlano, useSubirImagenPlano } from '../api/use-mapa';
 import type { PlanoVista } from '../model/mapa-mapper';
 import type { Punto } from '../model/aura';
+import { errorDeImagenPlano } from '../model/imagen-plano';
 import { TerrenoCanvas } from './TerrenoCanvas';
 
 interface Props {
@@ -17,25 +18,71 @@ function mensajesDe(error: unknown): string[] {
   return error instanceof ErrorApi ? error.mensajes : [mensajeDeError(error)];
 }
 
-/**
- * Alta de un plano: nombre y contorno del terreno, que se traza punto por punto. Las estaciones no se ubican
- * aquí: las registra el técnico en cada visita.
- */
 export function NuevoPlanoForm({ proyectoId, onCreado, onCancelar }: Props) {
   const crear = useCrearPlano();
+  const subirImagen = useSubirImagenPlano();
   const [nombre, setNombre] = useState('');
   const [puntos, setPuntos] = useState<Punto[]>([]);
   const [cerrado, setCerrado] = useState(false);
   const [faltaNombre, setFaltaNombre] = useState(false);
+  const [archivo, setArchivo] = useState<File | null>(null);
+  const [miniatura, setMiniatura] = useState<string | null>(null);
+  const [errorImagen, setErrorImagen] = useState<string | null>(null);
+  const [plano, setPlano] = useState<PlanoVista | null>(null);
+  const campoImagen = useRef<HTMLInputElement>(null);
+  const ayudaImagenId = useId();
+  const errorImagenId = useId();
+  const enviando = crear.isPending || subirImagen.isPending;
 
-  function enviar(e: FormEvent) {
+  useEffect(() => {
+    if (!archivo) {
+      setMiniatura(null);
+      return;
+    }
+    const url = URL.createObjectURL(archivo);
+    setMiniatura(url);
+    return () => URL.revokeObjectURL(url);
+  }, [archivo]);
+
+  function elegirImagen(evento: ChangeEvent<HTMLInputElement>) {
+    const elegida = evento.target.files?.[0] ?? null;
+    const error = elegida ? errorDeImagenPlano(elegida) : null;
+    setErrorImagen(error);
+    setArchivo(error ? null : elegida);
+  }
+
+  function quitarImagen() {
+    const campo = campoImagen.current;
+    if (campo) {
+      campo.value = '';
+      campo.focus();
+    }
+    setArchivo(null);
+    setErrorImagen(null);
+  }
+
+  async function enviar(e: FormEvent) {
     e.preventDefault();
+    if (enviando || errorImagen) return;
     if (nombre.trim() === '') {
       setFaltaNombre(true);
       return;
     }
     setFaltaNombre(false);
-    crear.mutate({ proyectoId, datos: { nombre, puntos, cerrado } }, { onSuccess: onCreado });
+    let completo: PlanoVista;
+    try {
+      const creado = plano ?? (await crear.mutateAsync({
+        proyectoId,
+        datos: { nombre, puntos: archivo ? [] : puntos, cerrado: archivo ? false : cerrado },
+      }));
+      setPlano(creado);
+      const imagen = archivo ? await subirImagen.mutateAsync({ proyectoId, planoId: creado.id, archivo }) : creado.imagen;
+      completo = { ...creado, imagen };
+    } catch {
+      // Las mutaciones conservan el error y el formulario permite reintentar sobre el mismo plano.
+      return;
+    }
+    onCreado(completo);
   }
 
   const errores = faltaNombre ? ['Escriba el nombre del plano.'] : crear.isError ? mensajesDe(crear.error) : [];
@@ -44,29 +91,58 @@ export function NuevoPlanoForm({ proyectoId, onCreado, onCancelar }: Props) {
     <form className="mapa-nuevo-plano" onSubmit={enviar} noValidate>
       <label className="mapa-selector">
         <span>Nombre del plano</span>
-        <input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={100} placeholder="Planta baja" />
+        <input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={100} placeholder="Planta baja" disabled={enviando || plano !== null} />
       </label>
 
-      <p className="mapa-terreno__ayuda">
-        Marque el contorno del local punto por punto y vuelva a hacer clic en el primer punto para cerrarlo. El contorno solo se puede dibujar
-        al crear el plano: después no se agrega ni se modifica. Si lo deja vacío, el plano se crea sin contorno.
-      </p>
-      <TerrenoCanvas
-        puntos={puntos}
-        cerrado={cerrado}
-        estaciones={[]}
-        seleccionadaId={null}
-        onAgregarPunto={(punto) => setPuntos((prev) => [...prev, punto])}
-        onCerrarTerreno={() => setCerrado(true)}
-        onDeshacerPunto={() => setPuntos((prev) => prev.slice(0, -1))}
-        onReabrirTerreno={() => setCerrado(false)}
-        onLimpiarPlano={() => {
-          setPuntos([]);
-          setCerrado(false);
-        }}
-        onColocar={() => {}}
-        onSeleccionar={() => {}}
-      />
+      <div className="mapa-nuevo-plano__imagen">
+        <label className="mapa-selector">
+          <span>Imagen del plano</span>
+          <input
+            ref={campoImagen}
+            type="file"
+            accept="image/png,image/jpeg"
+            aria-describedby={errorImagen ? `${ayudaImagenId} ${errorImagenId}` : ayudaImagenId}
+            aria-invalid={errorImagen ? true : undefined}
+            disabled={enviando}
+            onChange={elegirImagen}
+          />
+        </label>
+        <p id={ayudaImagenId} className="mapa-nuevo-plano__ayuda">Opcional · PNG o JPEG de hasta 10 MB</p>
+        {archivo || errorImagen ? (
+          <div className="mapa-base__acciones">
+            {archivo && miniatura ? <img className="mapa-nuevo-plano__miniatura" src={miniatura} alt="Vista previa de la imagen del plano" /> : null}
+            <Button type="button" variant="secondary" disabled={enviando} onClick={quitarImagen}>Quitar imagen</Button>
+          </div>
+        ) : null}
+        {errorImagen ? <p id={errorImagenId} className="mapa-aviso mapa-aviso--error" role="alert">{errorImagen}</p> : null}
+      </div>
+
+      {!archivo && !plano ? (
+        <details className="mapa-nuevo-plano__contorno">
+          <summary>O dibujar contorno manual (sin imagen)</summary>
+          <p className="mapa-terreno__ayuda">
+            Marque el contorno del local punto por punto y vuelva a hacer clic en el primer punto para cerrarlo. El contorno solo se puede dibujar
+            al crear el plano: después no se agrega ni se modifica. Si lo deja vacío, el plano se crea sin contorno.
+          </p>
+          <TerrenoCanvas
+            puntos={puntos}
+            cerrado={cerrado}
+            estaciones={[]}
+            seleccionadaId={null}
+            soloLectura={enviando}
+            onAgregarPunto={(punto) => setPuntos((prev) => [...prev, punto])}
+            onCerrarTerreno={() => setCerrado(true)}
+            onDeshacerPunto={() => setPuntos((prev) => prev.slice(0, -1))}
+            onReabrirTerreno={() => setCerrado(false)}
+            onLimpiarPlano={() => {
+              setPuntos([]);
+              setCerrado(false);
+            }}
+            onColocar={() => {}}
+            onSeleccionar={() => {}}
+          />
+        </details>
+      ) : null}
 
       {errores.length > 0 ? (
         <div className="mapa-aviso mapa-aviso--error" role="alert">
@@ -76,12 +152,18 @@ export function NuevoPlanoForm({ proyectoId, onCreado, onCancelar }: Props) {
         </div>
       ) : null}
 
+      {plano && subirImagen.isError ? (
+        <div className="mapa-aviso mapa-aviso--error" role="alert">
+          <p>El plano «{plano.nombre}» se creó, pero no se pudo subir la imagen. Puede reintentar con este archivo o elegir otro.</p>
+        </div>
+      ) : null}
+
       <div className="mapa-base__acciones">
-        <Button type="submit" disabled={crear.isPending}>
-          {crear.isPending ? 'Creando…' : 'Crear plano'}
+        <Button type="submit" disabled={enviando || errorImagen !== null || (plano !== null && !archivo)}>
+          {crear.isPending ? 'Creando…' : subirImagen.isPending ? 'Subiendo imagen…' : plano ? 'Reintentar subida' : 'Crear plano'}
         </Button>
-        <Button type="button" variant="secondary" onClick={onCancelar} disabled={crear.isPending}>
-          Cancelar
+        <Button type="button" variant="secondary" onClick={() => (plano ? onCreado(plano) : onCancelar())} disabled={enviando}>
+          {plano ? 'Ver plano sin imagen' : 'Cancelar'}
         </Button>
       </div>
     </form>

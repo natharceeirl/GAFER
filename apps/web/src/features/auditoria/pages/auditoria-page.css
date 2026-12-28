@@ -5,6 +5,7 @@
 
 .aud-page__cuerpo {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   padding: 24px 32px 48px;
 }
@@ -12,12 +13,15 @@
 .aud-filtros {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
   gap: 12px;
 }
 .aud-filtros label {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
 }
 .aud-filtros__busqueda {
   flex: 1 1 260px;
@@ -31,8 +35,10 @@
 }
 .aud-filtros select,
 .aud-filtros input {
-  min-height: 44px;
-  padding: 8px 12px;
+  box-sizing: border-box;
+  min-height: 38px;
+  min-width: 0;
+  padding: 6px 12px;
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
   background: var(--gf-panel-raised);
@@ -41,48 +47,14 @@
   font-size: 14px;
 }
 
-.aud-tabla-marco {
-  overflow-x: auto;
-  border: 1.5px solid var(--gf-rule-strong);
-  border-radius: var(--gf-radius);
-  background: var(--gf-panel);
-}
-.aud-tabla {
-  width: 100%;
-  min-width: 860px;
-  border-collapse: collapse;
-  font-size: 13.5px;
-}
-.aud-tabla th {
-  text-align: left;
-  padding: 10px 12px;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--gf-ink-faint);
-  border-bottom: 2px solid var(--gf-ink);
-}
-.aud-tabla td {
-  padding: 10px 12px;
-  vertical-align: top;
-  border-bottom: 2px dashed var(--gf-rule);
-}
-.aud-tabla tr:last-child td {
-  border-bottom: none;
-}
 .aud-tabla__mono {
   font-family: var(--gf-font-mono);
   font-size: 12px;
 }
-.aud-tabla__rol {
-  display: block;
-  font-size: 12px;
-  color: var(--gf-ink-faint);
-}
 .aud-tabla__accion {
-  font-weight: 700;
-}
-.aud-tabla__accion {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 0;
   border: none;
   background: none;
@@ -90,9 +62,12 @@
   font: inherit;
   font-family: var(--gf-font-mono);
   font-size: 12.5px;
-  text-align: left;
+  text-align: start;
   text-decoration: underline dotted;
   cursor: pointer;
+}
+.aud-tabla__accion svg {
+  flex: none;
 }
 .aud-tabla__accion:focus-visible {
   outline: 2px solid var(--gf-marca);
@@ -111,8 +86,13 @@
 
 .aud-filtros__acciones {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px;
+}
+.aud-filtros__acciones .btn {
+  min-height: 38px;
+  padding-block: 6px;
 }
 .aud-resumen,
 .aud-paginacion {

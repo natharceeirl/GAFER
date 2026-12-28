@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Equipo, Insumo, Personal } from '@gafer/contracts';
+import { BookOpen, Building2, FlaskConical, Settings, SlidersHorizontal, Tags, Users, Wrench } from 'lucide-react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import type { Rol } from '../../auth/model/roles';
 import { CatalogosTextoSeccion } from './CatalogosTextoSeccion';
@@ -17,14 +18,14 @@ import { PersonalSeccion } from './PersonalSeccion';
 import './mantenimiento-page.css';
 
 const SECCIONES = {
-  insumos: 'Insumos',
-  equipos: 'Equipos',
-  personal: 'Personal',
-  configuracion: 'Configuración',
-  empresa: 'Datos de la empresa',
-  catalogos: 'Catálogos de texto',
-  etiquetas: 'Etiquetas de códigos',
-  campos: 'Campos del formulario',
+  insumos: { etiqueta: 'Insumos', Icono: FlaskConical },
+  equipos: { etiqueta: 'Equipos', Icono: Wrench },
+  personal: { etiqueta: 'Personal', Icono: Users },
+  configuracion: { etiqueta: 'Configuración', Icono: Settings },
+  empresa: { etiqueta: 'Datos de la empresa', Icono: Building2 },
+  catalogos: { etiqueta: 'Catálogos de texto', Icono: BookOpen },
+  etiquetas: { etiqueta: 'Etiquetas de códigos', Icono: Tags },
+  campos: { etiqueta: 'Campos del formulario', Icono: SlidersHorizontal },
 } as const;
 
 type SeccionId = keyof typeof SECCIONES;
@@ -68,6 +69,18 @@ export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: 
     setAviso(mensaje);
   }
 
+  function cambiarSeccion(id: SeccionId) {
+    setAviso(null);
+    if (id === seccion) return;
+
+    setSeccion(id);
+    const stage = document.querySelector('.app-shell__stage');
+    stage?.scrollTo?.({ top: 0 });
+    if (stage && getComputedStyle(stage).overflowY === 'visible') {
+      document.scrollingElement?.scrollTo?.({ top: 0 });
+    }
+  }
+
   if (formulario?.tipo === 'insumo') {
     return <InsumoFormulario insumo={formulario.insumo} onTerminar={cerrarFormulario} onCancelar={() => cerrarFormulario(null)} />;
   }
@@ -84,25 +97,28 @@ export function MantenimientoPage({ rol, seccionInicial, nuevoInsumo = false }: 
         code="CATÁLOGOS · §7"
         title="Mantenimiento"
         meta={rol === 'ADMINISTRADOR' ? 'Catálogos editables — acceso completo' : 'Catálogos de texto — acceso de Supervisor'}
+        subnav={(
+          <nav className="mant-nav" aria-label="Secciones de mantenimiento">
+            {seccionesVisibles.map((id) => {
+              const { etiqueta, Icono } = SECCIONES[id];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className="mant-nav__item"
+                  aria-current={seccion === id ? 'true' : undefined}
+                  onClick={() => cambiarSeccion(id)}
+                >
+                  <Icono size={16} aria-hidden="true" />
+                  {etiqueta}
+                </button>
+              );
+            })}
+          </nav>
+        )}
       />
 
       <div className="mant-page__body">
-        <nav className="mant-rail" aria-label="Secciones de mantenimiento">
-          {seccionesVisibles.map((id) => (
-            <button
-              key={id}
-              type="button"
-              className={`mant-rail__item ${seccion === id ? 'mant-rail__item--activo' : ''}`}
-              onClick={() => {
-                setSeccion(id);
-                setAviso(null);
-              }}
-            >
-              {SECCIONES[id]}
-            </button>
-          ))}
-        </nav>
-
         <div className="mant-contenido">
           {aviso ? (
             <p className="mant-aviso mant-aviso--ok" role="status">

@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { Estacion, InspeccionRegistrada } from '@gafer/contracts';
 import { HistorialEstacionPanel } from './HistorialEstacionPanel';
 
@@ -29,9 +29,37 @@ describe('HistorialEstacionPanel (GAF-102)', () => {
   it('muestra el tipo de dispositivo y el estado de la estación en la visita', () => {
     render(<HistorialEstacionPanel estacion={estacion} historial={[]} aura onCerrar={() => {}} />);
     const panel = screen.getByRole('complementary', { name: 'Estación número 4' });
+    expect(panel).toHaveClass('mapa-inspector');
+    expect(panel).not.toHaveAttribute('aria-modal');
+    expect(document.querySelector('dialog')).toBeNull();
     expect(panel).toHaveTextContent('ESTACIÓN N.° 4 · TRAMPA DE GOLPE');
     expect(within(panel).getByText('Sin inspección')).toBeInTheDocument();
     expect(within(panel).getByText('aura amarillo')).toBeInTheDocument();
+  });
+
+  it('mantiene el foco fuera del panel al abrir y permite cerrar con la X o Escape', () => {
+    const onCerrar = vi.fn();
+    const { rerender } = render(<>
+      <button type="button">Ver estación</button>
+    </>);
+    const tarjeta = screen.getByRole('button', { name: 'Ver estación' });
+    tarjeta.focus();
+    rerender(
+      <>
+        <button type="button">Ver estación</button>
+        <HistorialEstacionPanel estacion={estacion} historial={[]} onCerrar={onCerrar} />
+      </>,
+    );
+    const panel = screen.getByRole('complementary');
+    expect(tarjeta).toHaveFocus();
+
+    fireEvent.click(panel);
+    expect(onCerrar).not.toHaveBeenCalled();
+    const cerrar = within(panel).getByRole('button', { name: 'Cerrar' });
+    fireEvent.keyDown(cerrar, { key: 'Escape' });
+    expect(onCerrar).toHaveBeenCalledTimes(1);
+    fireEvent.click(cerrar);
+    expect(onCerrar).toHaveBeenCalledTimes(2);
   });
 
   it('sin la capa del aura no muestra el nivel de aura', () => {

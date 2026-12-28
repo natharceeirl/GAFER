@@ -657,7 +657,8 @@ describe('PdfkitReporteRoedoresRenderer · secciones de la spec §6.2 y estadís
     expect(e).toContain('Visita anterior: 29/03/2026');
     expect(e).toContain('Visita actual: 05/04/2026');
     expect(e).toContain('Porcentaje de consumo por zona del local');
-    expect(e).toContain('Planta baja: 100% (2)');
+    expect(e).toContain('Estación #1: 50% (50)');
+    expect(e).toContain('Estación #4: 50% (50)');
     expect(e).toContain('Estado actual de todas las estaciones');
     expect(e).toContain('Con actividad (consumo hoy) 2');
     expect(e).toContain('Aura roja 1');

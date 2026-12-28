@@ -32,10 +32,10 @@ describe('estilos globales', () => {
     expect(hover).toMatch(/color:\s*var\(--gf-rojo-ink\)/);
   });
 
-  it('las opciones de la barra plegada se ocultan de verdad: su display propio no anula el atributo hidden', () => {
+  it('la barra plegada reserva una columna de 60 px sin ocultar las opciones', () => {
     const css = leerCss('../../app/app-shell.css');
 
     expect(reglaDe('\\.app-shell__opciones', css)).toMatch(/display:\s*flex/);
-    expect(reglaDe('\\.app-shell__opciones\\[hidden\\]', css)).toMatch(/display:\s*none/);
+    expect(reglaDe('\\.app-shell--barra-oculta \\.app-shell__rail', css)).toMatch(/flex-basis:\s*60px/);
   });
 });

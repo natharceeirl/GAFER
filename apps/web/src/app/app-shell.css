@@ -1,5 +1,6 @@
 /* La ventana no hace scroll: la barra lateral queda fija y solo el contenido se desplaza. */
 .app-shell {
+  position: relative;
   display: flex;
   height: 100vh;
   height: 100dvh;
@@ -10,7 +11,7 @@
   flex: 0 0 220px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 8px;
   padding: 18px 14px;
   background: var(--gf-panel-raised);
   border-right: 2px solid var(--gf-ink);
@@ -18,9 +19,11 @@
   overflow-y: auto;
 }
 
-/* Barra plegada: queda una franja angosta con el botón para volver a desplegarla. */
+/* La barra plegada conserva todos los controles en una columna de iconos. */
 .app-shell--barra-oculta .app-shell__rail {
-  flex-basis: 52px;
+  box-sizing: border-box;
+  flex-basis: 60px;
+  gap: 12px;
   padding: 18px 8px;
 }
 
@@ -30,41 +33,60 @@
   flex-direction: column;
   gap: 18px;
 }
-/* Un display propio anula el atributo hidden: se refuerza para que la barra plegada no muestre las opciones. */
-.app-shell__opciones[hidden] {
-  display: none;
+
+.app-shell__cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-.app-shell__plegar {
-  align-self: flex-end;
+.app-shell--barra-oculta .app-shell__cabecera {
+  justify-content: center;
+}
+
+.app-shell__plegar,
+.mi-cuenta__cerrar {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 9px;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
   background: transparent;
   color: var(--gf-ink-soft);
-  font-family: var(--gf-font-ui);
-  font-weight: 600;
-  font-size: 12px;
   cursor: pointer;
 }
-.app-shell__plegar:hover {
+.app-shell__plegar:hover,
+.mi-cuenta__cerrar:hover:enabled {
   border-color: var(--gf-ink);
   color: var(--gf-ink);
 }
-.app-shell--barra-oculta .app-shell__plegar {
-  align-self: center;
+
+.mi-cuenta__cerrar:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
-/* Plegada, la franja solo muestra la flecha; el texto queda para el lector de pantalla. */
-.app-shell--barra-oculta .app-shell__plegar-texto {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+
+.app-shell__grupo-titulo {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--gf-ink-faint);
+  padding: 0 10px;
+  margin: 12px 0 4px;
+}
+
+.app-shell--barra-oculta .app-shell__grupo + .app-shell__grupo::before {
+  content: '';
+  display: block;
+  border-top: 1px solid var(--gf-rule);
+  margin: 8px 6px;
 }
 
 .app-shell__nav {
@@ -77,7 +99,11 @@
 }
 
 .app-shell__nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
+  min-height: 38px;
   padding: 9px 10px;
   border: none;
   border-radius: var(--gf-radius);
@@ -105,6 +131,7 @@
 }
 
 .app-shell__stage {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   overflow-y: auto;
@@ -112,17 +139,57 @@
 
 .app-shell__sesion {
   margin-top: auto;
-  padding-top: 14px;
-  border-top: 1.5px solid var(--gf-rule);
+  padding-top: 10px;
+  border-top: 1px solid var(--gf-rule);
   display: flex;
   flex-direction: column;
+  gap: 6px;
+}
+
+.app-shell__cuenta-btn {
+  display: flex;
+  align-items: center;
   gap: 8px;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid var(--gf-rule);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel);
+  color: var(--gf-ink-faint);
+  font-family: var(--gf-font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.app-shell__cuenta-btn:hover {
+  border-color: var(--gf-rule-strong);
+  color: var(--gf-ink);
+}
+
+.app-shell__avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--gf-marca);
+  color: var(--gf-marca-ink);
+  font-size: 11px;
+  font-weight: 800;
 }
 
 .app-shell__sesion-usuario {
   display: flex;
+  flex: 1;
+  min-width: 0;
   flex-direction: column;
   gap: 2px;
+}
+.app-shell__sesion-nombre,
+.app-shell__sesion-rol {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .app-shell__sesion-nombre {
   font-family: var(--gf-font-mono);
@@ -138,7 +205,11 @@
 }
 
 .app-shell__salir {
-  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
   border: 1.5px solid var(--gf-rojo);
   border-radius: var(--gf-radius);
   background: transparent;
@@ -154,6 +225,91 @@
   color: var(--gf-rojo-ink);
 }
 
+.app-shell__rail button > svg {
+  flex: none;
+}
+
+.app-shell--barra-oculta .app-shell__nav {
+  align-items: center;
+}
+
+.app-shell--barra-oculta :is(.app-shell__nav-btn, .app-shell__sesion button) {
+  box-sizing: border-box;
+  justify-content: center;
+  align-self: center;
+  flex: none;
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+}
+
+.mi-cuenta:modal {
+  background: transparent;
+}
+
+.mi-cuenta::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+.mi-cuenta__panel {
+  display: grid;
+  gap: 16px;
+  font-family: var(--gf-font-ui);
+}
+
+.mi-cuenta__cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mi-cuenta__datos {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--gf-rule);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel);
+  font-size: 14px;
+}
+
+.mi-cuenta__datos > div {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: 8px;
+}
+
+.mi-cuenta__datos dt {
+  color: var(--gf-ink-faint);
+  font-weight: 700;
+}
+
+.mi-cuenta__datos dd,
+.mi-cuenta__formulario h3,
+.mi-cuenta__aviso {
+  margin: 0;
+}
+
+.mi-cuenta__formulario {
+  display: grid;
+  gap: 10px;
+}
+
+.mi-cuenta__formulario h3 {
+  font-size: 1rem;
+}
+
+.mi-cuenta__formulario button {
+  justify-self: start;
+}
+
+.mi-cuenta__aviso {
+  color: var(--gf-ink-soft);
+  line-height: 1.5;
+}
+
 /* En pantallas angostas la barra pasa arriba y se vuelve al scroll normal de la página. */
 @media (max-width: 720px) {
   .app-shell {
@@ -167,20 +323,33 @@
   .app-shell__rail {
     flex: 0 0 auto;
     overflow-y: visible;
-    flex-direction: row;
-    flex-wrap: wrap;
     border-right: none;
     border-bottom: 2px solid var(--gf-ink);
   }
-  .app-shell__opciones,
   .app-shell__nav {
     flex-direction: row;
     flex-wrap: wrap;
   }
+  .app-shell__sesion {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .app-shell__cuenta-btn {
+    flex-basis: 100%;
+  }
   .app-shell--barra-oculta .app-shell__rail {
+    flex-basis: auto;
+    gap: 8px;
     padding: 10px 14px;
   }
-  .app-shell__plegar {
-    align-self: flex-start;
+  .app-shell--barra-oculta .app-shell__opciones {
+    gap: 8px;
+  }
+  .app-shell--barra-oculta :is(.app-shell__nav, .app-shell__sesion) {
+    justify-content: center;
+  }
+  .app-shell--barra-oculta :is(.app-shell__nav-btn, .app-shell__sesion button) {
+    min-width: 44px;
+    min-height: 44px;
   }
 }

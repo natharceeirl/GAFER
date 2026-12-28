@@ -33,6 +33,7 @@ export interface NuevoMovimiento {
   proveedor?: string | null;
   /** AAAA-MM-DD; por defecto, la fecha del servidor. */
   fecha?: string;
+  fechaVencimiento?: string | null;
   inspeccionId?: string | null;
   actor?: ActorMovimiento;
 }

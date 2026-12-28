@@ -1,7 +1,13 @@
-import type { VisitaActualizacion, VisitaProgramacion, VisitaRegistro } from '@gafer/contracts';
+import type { ColorAura, EstadoCampo, VisitaActualizacion, VisitaProgramacion, VisitaRegistro } from '@gafer/contracts';
 import type { ServicioContratado } from '../../cliente-expediente/model/servicio-mapper';
 
 export type { EstadoCampo, VisitaProgramacion, VisitaProgramada } from '@gafer/contracts';
+
+export const ESTADOS_VISITA: Record<EstadoCampo, { etiqueta: string; color: ColorAura }> = {
+  PENDIENTE: { etiqueta: 'Pendiente', color: 'SIN_COLOR' },
+  EN_CURSO: { etiqueta: 'En curso', color: 'AMARILLO' },
+  EN_REVISION: { etiqueta: 'En revisión', color: 'VERDE' },
+};
 
 export interface DatosVisita {
   clienteId: string;
@@ -12,6 +18,16 @@ export interface DatosVisita {
   /** Vacío: sin titular. */
   tecnicoTitularId: string;
   observaciones: string;
+}
+
+type VisitaParaDuplicados = Pick<VisitaProgramacion, 'servicioId' | 'fecha' | 'hora'> & { estado?: string };
+
+export function fechasYaProgramadas(
+  visitas: readonly VisitaParaDuplicados[],
+  { servicioId, hora }: Pick<DatosVisita, 'servicioId' | 'hora'>,
+): Set<string> {
+  // El API actual elimina las canceladas. Si el listado incluye un estado de cancelación, se omite también.
+  return new Set(visitas.filter((v) => v.estado !== 'CANCELADA' && v.servicioId === servicioId && v.hora === hora).map((v) => v.fecha));
 }
 
 /** Lo que se puede cambiar de una visita ya programada. */

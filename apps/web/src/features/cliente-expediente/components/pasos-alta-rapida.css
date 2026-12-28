@@ -1,14 +1,24 @@
-.alta-rapida__pasos {
+.alta-rapida__encabezado {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: grid;
+  gap: 12px;
+  padding: 12px 20px;
+  background: var(--gf-panel-raised);
+  border-block-end: 1px solid var(--gf-rule-strong);
+  font-family: var(--gf-font-ui);
+  font-size: 13px;
+}
+.alta-rapida__pasos,
+.alta-rapida__acciones {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px 16px;
-  max-width: 780px;
-  margin: 16px auto 0;
-  padding: 10px 20px;
-  box-sizing: border-box;
-  font-family: var(--gf-font-ui);
-  font-size: 13px;
+  gap: 8px 12px;
+}
+.alta-rapida .ticket-header {
+  position: static;
 }
 .alta-rapida__contador {
   font-family: var(--gf-font-mono);
@@ -28,34 +38,18 @@
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
   color: var(--gf-ink-faint);
+  font-weight: 700;
+  white-space: nowrap;
 }
 .alta-rapida__paso--hecho {
   color: var(--gf-ink-soft);
-  text-decoration: line-through;
 }
 .alta-rapida__paso--actual {
   border-color: var(--gf-ink);
   color: var(--gf-ink);
-  font-weight: 700;
-}
-.alta-rapida__salir {
-  margin-left: auto;
-  padding: 6px 10px;
-  border: 1.5px solid var(--gf-rule-strong);
-  border-radius: var(--gf-radius);
-  background: transparent;
-  color: var(--gf-ink-soft);
-  font-family: var(--gf-font-ui);
-  font-weight: 700;
-  cursor: pointer;
-}
-.alta-rapida__salir:hover {
-  border-color: var(--gf-ink);
-  color: var(--gf-ink);
 }
 .alta-rapida__aviso {
-  max-width: 740px;
-  margin: 8px auto 0;
+  margin: 0;
   padding: 10px 16px;
   background: var(--gf-verde);
   color: var(--gf-verde-ink);
@@ -69,8 +63,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: 740px;
-  margin: 12px auto 0;
+  min-height: 44px;
+  box-sizing: border-box;
   padding: 10px 16px;
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
@@ -82,8 +76,11 @@
   cursor: pointer;
 }
 .alta-rapida__opcion input[type='checkbox'] {
+  flex: none;
   width: 18px;
   height: 18px;
+  min-height: 0;
+  padding: 0;
   margin: 0;
   accent-color: var(--gf-ink);
 }
@@ -110,4 +107,27 @@
   margin: 0;
   font-size: 13px;
   color: var(--gf-ink-soft);
+}
+
+.alta-rapida__dialogo {
+  max-width: min(420px, calc(100% - 32px));
+  box-sizing: border-box;
+  padding: 20px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  color: var(--gf-ink);
+}
+.alta-rapida__dialogo::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+.alta-rapida__dialogo h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.alta-rapida__dialogo p {
+  margin: 8px 0 16px;
+}
+.alta-rapida__dialogo .alta-rapida__acciones {
+  justify-content: flex-end;
 }

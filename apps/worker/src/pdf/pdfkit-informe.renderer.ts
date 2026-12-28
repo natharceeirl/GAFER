@@ -1,11 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
-import type { DatosInformePdf, FotoPdf, InsumoPdf, RegistroServicioPdf } from '@gafer/api';
+import type { DatosInformePdf as DatosInformePdfApi, FotoPdf, InsumoPdf, RegistroServicioPdf } from '@gafer/api';
 import { ETIQUETAS_CATEGORIA_TOXICOLOGICA, type CategoriaToxicologica } from '@gafer/contracts';
 import { anexoCertificado, certificadoDeConformidad, certificadoEntregadoTexto } from './anexo-certificado';
 import { abrirLogo, cargarLogoGafer, dibujarLogo, type LogoAbierto } from './logo-gafer';
 
 type Doc = InstanceType<typeof PDFDocument>;
+type ServicioPdf = DatosInformePdfApi['servicios'][number];
+type DatosInformePdf = Omit<DatosInformePdfApi, 'servicios'> & {
+  servicios: Array<Omit<ServicioPdf, 'areaTotalM2' | 'areaTratarM2'> & {
+    areaTotalM2?: number | null;
+    areaTratarM2?: number | null;
+  }>;
+};
 
 const ANCHO_PAGINA = 595.28;
 const ALTO_PAGINA = 841.89;
@@ -35,6 +42,15 @@ const SERVICIOS: Array<{ codigo: string; nombre: string }> = [
   { codigo: 'DSF', nombre: 'Desinfección' },
   { codigo: 'DSS', nombre: 'Desinsectación' },
   { codigo: 'DRT', nombre: 'Desratización' },
+];
+
+/** Catálogo completo de los 7 tipos de servicio para portada, resumen y tabla de trabajos. */
+const TODOS_LOS_SERVICIOS: Array<{ codigo: string; nombre: string }> = [
+  ...SERVICIOS,
+  { codigo: 'LRA', nombre: 'Limpieza de reservorios de agua potable' },
+  { codigo: 'LTG', nombre: 'Limpieza de trampas de grasa' },
+  { codigo: 'LTS', nombre: 'Limpieza de tanques sépticos' },
+  { codigo: 'LAM', nombre: 'Limpieza de ambientes' },
 ];
 
 const FRECUENCIAS: Record<string, string> = {
@@ -241,7 +257,7 @@ function camposDelBloque(doc: Doc, r: RegistroServicioPdf | null, ...bloques: Bl
 /* ------------------------------------------------------------------ Portada y datos generales */
 
 function portada(doc: Doc, d: DatosInformePdf): void {
-  const tipos = SERVICIOS.filter((s) => d.servicios.some((x) => x.tipoServicio === s.codigo)).map((s) => s.nombre.toUpperCase());
+  const tipos = TODOS_LOS_SERVICIOS.filter((s) => d.servicios.some((x) => x.tipoServicio === s.codigo)).map((s) => s.nombre.toUpperCase());
   doc.font('Helvetica-Bold').fontSize(16).fillColor(COLOR_ACENTO).text(tituloDe(d), MARGEN, doc.y, { width: ANCHO_UTIL, align: 'center' });
   doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_SUAVE).text('Servicio de saneamiento ambiental', { width: ANCHO_UTIL, align: 'center' });
   if (tipos.length > 0) {
@@ -276,7 +292,7 @@ function datosCliente(doc: Doc, d: DatosInformePdf): void {
 
 function datosServicio(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | null): void {
   seccion(doc, 'Datos del servicio');
-  const tipos = d.servicios.map((s) => SERVICIOS.find((x) => x.codigo === s.tipoServicio)?.nombre ?? s.tipoServicio);
+  const tipos = d.servicios.map((s) => TODOS_LOS_SERVICIOS.find((x) => x.codigo === s.tipoServicio)?.nombre ?? s.tipoServicio);
   const pares: Array<[string, string]> = [
     ['Inspección', d.inspeccion?.codigo ?? 'Sin inspección vinculada'],
     ['Tipo de servicio', tipos.length ? tipos.join(', ') : SIN_DATO],
@@ -284,7 +300,7 @@ function datosServicio(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | nu
     ['Frecuencia', d.servicios.length ? [...new Set(d.servicios.map((s) => FRECUENCIAS[s.frecuencia] ?? s.frecuencia))].join(', ') : SIN_DATO],
     ['Hora de inicio', d.inspeccion?.horaInicio ?? SIN_DATO],
     ['Hora de término', d.inspeccion?.horaFin ?? SIN_DATO],
-    ['Área total', d.servicios.length ? `${metros(Math.max(...d.servicios.map((s) => s.areaTotalM2)))}` : SIN_DATO],
+    ['Área total', metrosContratados(maximoContratado(d.servicios.map((s) => s.areaTotalM2)))],
     ['Área tratada', areaTratada(d, r)],
     ...(r?.areas ? [['Áreas atendidas', r.areas] as [string, string]] : []),
   ];
@@ -294,8 +310,8 @@ function datosServicio(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | nu
 /** El área declarada en el acta si existe; si no, la contratada a tratar. */
 function areaTratada(d: DatosInformePdf, r: RegistroServicioPdf | null): string {
   if (r?.areaTratadaM2 !== null && r?.areaTratadaM2 !== undefined) return metros(r.areaTratadaM2);
-  if (d.servicios.length === 0) return SIN_DATO;
-  return `${metros(Math.max(...d.servicios.map((s) => s.areaTratarM2)))} (según contrato)`;
+  const contratada = maximoContratado(d.servicios.map((s) => s.areaTratarM2));
+  return contratada === undefined ? SIN_DATO : `${metros(contratada)} (según contrato)`;
 }
 
 /* ------------------------------------------------------------------ Secciones numeradas */
@@ -337,7 +353,12 @@ function diagnostico(doc: Doc, r: RegistroServicioPdf | null): void {
 function trabajosRealizados(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | null): void {
   // Casillas del modelo de GAFER: se marcan los servicios incluidos en el documento.
   asegurarEspacio(doc, 20);
-  const casillas = SERVICIOS.map((s) => `${s.nombre} ( ${d.servicios.some((x) => x.tipoServicio === s.codigo) ? 'X' : '  '} )`).join('        ');
+  const extrasLimpieza = TODOS_LOS_SERVICIOS.filter(
+    (s) => !SERVICIOS.some((m) => m.codigo === s.codigo) && d.servicios.some((x) => x.tipoServicio === s.codigo),
+  );
+  const casillas = [...SERVICIOS, ...extrasLimpieza]
+    .map((s) => `${s.nombre} ( ${d.servicios.some((x) => x.tipoServicio === s.codigo) ? 'X' : '  '} )`)
+    .join('        ');
   doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO).text(casillas, MARGEN + 4, doc.y, { width: ANCHO_UTIL - 4 });
   doc.moveDown(0.4);
   doc.x = MARGEN;
@@ -353,10 +374,10 @@ function trabajosRealizados(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf
         { titulo: 'Área a tratar', ancho: 0.22 },
       ],
       d.servicios.map((s) => [
-        SERVICIOS.find((x) => x.codigo === s.tipoServicio)?.nombre ?? s.tipoServicio,
+        TODOS_LOS_SERVICIOS.find((x) => x.codigo === s.tipoServicio)?.nombre ?? s.tipoServicio,
         FRECUENCIAS[s.frecuencia] ?? s.frecuencia,
-        metros(s.areaTotalM2),
-        metros(s.areaTratarM2),
+        metrosContratados(s.areaTotalM2),
+        metrosContratados(s.areaTratarM2),
       ]),
     );
 
@@ -940,6 +961,20 @@ function categoriaDe(codigo: string | null | undefined): string {
 
 function metros(valor: number): string {
   return `${new Intl.NumberFormat('es-PE', { maximumFractionDigits: 2 }).format(valor)} m²`;
+}
+
+function tieneMedicionContratada(valor: number | null | undefined): valor is number {
+  // El adaptador de PDF de la API puede convertir un área contratada nula en 0.
+  return valor != null && valor !== 0;
+}
+
+function maximoContratado(valores: Array<number | null | undefined>): number | undefined {
+  const medidos = valores.filter(tieneMedicionContratada);
+  return medidos.length > 0 ? Math.max(...medidos) : undefined;
+}
+
+function metrosContratados(valor: number | null | undefined): string {
+  return tieneMedicionContratada(valor) ? metros(valor) : SIN_DATO;
 }
 
 /** "22" → "22 °C"; un valor que ya trae texto se deja como se registró. */

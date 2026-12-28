@@ -14,27 +14,24 @@ export function esClienteVarios(cliente: { codigoCorto: string }): boolean {
 export const EstadoActivoInactivoSchema = z.enum(['ACTIVO', 'INACTIVO']);
 export type EstadoActivoInactivo = z.infer<typeof EstadoActivoInactivoSchema>;
 
+const CodigoCortoSchema = z
+  .string()
+  .regex(/^[A-Z0-9_-]{3,20}$/, 'De 3 a 20 caracteres en mayúsculas (letras, números, _ o -), sin espacios');
+
 export const ClienteSchema = z.object({
   id: z.string().uuid(),
-  codigoCorto: z
-    .string()
-    .min(4)
-    .max(10)
-    .regex(/^[A-Z0-9]+$/, 'El código corto debe estar en mayúsculas (ej. KAPPA, SIGMA)'),
+  codigoCorto: CodigoCortoSchema,
   razonSocial: z.string().min(1),
   rucODni: z.string().min(1),
   estado: EstadoActivoInactivoSchema,
 });
 export type Cliente = z.infer<typeof ClienteSchema>;
 
-/** Spec §7.1 — datos que se aceptan al registrar un cliente: código de 4 a 10 letras o números en mayúsculas. */
+/** Spec §7.1 — datos que se aceptan al registrar un cliente. */
 export const ClienteRegistroSchema = z.object({
   razonSocial: z.string().min(1).describe('Razón social legal'),
   ruc: RucSchema.describe('RUC exacto de 11 dígitos'),
-  codigoCorto: z
-    .string()
-    .regex(/^[A-Z0-9]{4,10}$/, 'De 4 a 10 letras o números en mayúsculas, sin espacios ni símbolos')
-    .describe('Código corto alfanumérico en mayúsculas (4 a 10 caracteres)'),
+  codigoCorto: CodigoCortoSchema.describe('Código corto de 3 a 20 caracteres con letras mayúsculas, números, guiones y guiones bajos'),
   direccionFiscal: z.string().min(1).describe('Dirección fiscal'),
   giroNegocio: z.string().min(1).describe('Giro de negocio'),
   contactoNombre: z.string().min(1).describe('Persona de contacto'),
@@ -49,13 +46,9 @@ export type ClienteRegistro = z.infer<typeof ClienteRegistroSchema>;
 export const ClienteActualizacionSchema = ClienteRegistroSchema.omit({ ruc: true, codigoCorto: true }).partial();
 export type ClienteActualizacion = z.infer<typeof ClienteActualizacionSchema>;
 
-/**
- * Cliente tal como lo devuelve el servidor. La base de datos admite códigos más
- * laxos que el alta (3 a 10 caracteres, con guion bajo), por eso se relaja aquí.
- */
+/** Cliente tal como lo devuelve el servidor. */
 export const ClienteDetalleSchema = ClienteRegistroSchema.extend({
   id: z.string().uuid(),
-  codigoCorto: z.string().regex(/^[A-Z0-9_]{3,10}$/),
   estado: EstadoActivoInactivoSchema,
 });
 export type ClienteDetalle = z.infer<typeof ClienteDetalleSchema>;

@@ -1,6 +1,7 @@
 import { Children, useState, type ReactNode } from 'react';
 import { NOMBRES_TIPO_SERVICIO, TipoServicioSchema, type ContenidoInforme } from '@gafer/contracts';
 import { fechaCorta } from '../../../shared/lib/fecha';
+import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { useContenidoInforme, useEdicionContenido } from '../api/use-documentos';
 import { EdicionContenidoFormulario } from './EdicionContenidoFormulario';
@@ -39,6 +40,10 @@ function conUnidad(valor: string | number | null, unidad: string): string | null
   return `${valor} ${unidad}`;
 }
 
+function areaEnM2(valor: number | null | undefined): string | null {
+  return valor != null && valor > 0 ? conUnidad(valor, 'm²') : null;
+}
+
 function campos(pares: ReadonlyArray<readonly [string, string | number | null]>) {
   const visibles = pares.filter(([, valor]) => valor !== null);
   if (visibles.length === 0) return null;
@@ -74,7 +79,16 @@ function hallazgosConZona(d: ContenidoInforme['diagnostico']): string[] {
 
 function bloque(titulo: string, ...nodos: ReactNode[]) {
   const hijos = Children.toArray(nodos);
-  return hijos.length ? <div className="contenido-informe__bloque" key={titulo}><h3>{titulo}</h3>{hijos}</div> : null;
+  return hijos.length ? { titulo, hijos } : null;
+}
+
+function BloqueInforme({ titulo, hijos, numero }: NonNullable<ReturnType<typeof bloque>> & { numero?: number }) {
+  return (
+    <div className="contenido-informe__bloque">
+      <h3>{numero === undefined ? titulo : `${numero}. ${titulo}`}</h3>
+      {hijos}
+    </div>
+  );
 }
 
 function DetalleServicio({ detalle }: { detalle: NonNullable<ContenidoInforme['detalleServicio']> }) {
@@ -133,7 +147,7 @@ type Momento = (iso: string) => string;
 function informe(d: ContenidoInforme, id: string, hoy: string, momento: Momento) {
   const s = d.servicio;
   const c = d.conformidad;
-  const area = conUnidad(s.areaTratadaM2, 'm²');
+  const areaTratada = areaEnM2(s.areaTratadaM2);
   const fecha = (valor: string | null) => valor && fechaCorta(valor, hoy);
   const galeria = (tipo: 'PHOTO' | 'SIGNATURE') => {
     const imagenes = d.imagenes.filter((imagen) => imagen.tipo === tipo);
@@ -149,47 +163,55 @@ function informe(d: ContenidoInforme, id: string, hoy: string, momento: Momento)
     ['Dosis', i.dosis], ['Lote', i.lote], ['Vencimiento', fecha(i.vencimiento)],
     ['Cantidad', i.unidad ? conUnidad(i.cantidad, i.unidad) : i.cantidad], ['Zonas', i.zonas],
   ])).filter(Boolean);
+  const datosServicio = bloque('Datos del servicio', camposPersonalizados(d, 'IDENTIFICACION'), campos([
+    ['Tipo de servicio', nombreServicio(s.tipo)], ['Fecha de ejecución', fecha(s.fecha)],
+    ['Hora de inicio', s.horaInicio?.slice(0, 5) ?? null], ['Hora de término', s.horaFin?.slice(0, 5) ?? null],
+    ['Área total', areaEnM2(s.areaTotalM2) ?? 'No especificada'],
+    ['Área tratada', areaTratada && s.areaSegunContrato ? `${areaTratada} (según contrato)` : areaTratada ?? 'No especificada'],
+    ['Áreas atendidas', s.areas],
+  ]));
   const bloques = [
-    bloque('Datos del servicio', camposPersonalizados(d, 'IDENTIFICACION'), campos([
-      ['Tipo de servicio', nombreServicio(s.tipo)], ['Fecha de ejecución', fecha(s.fecha)],
-      ['Hora de inicio', s.horaInicio?.slice(0, 5) ?? null], ['Hora de término', s.horaFin?.slice(0, 5) ?? null],
-      ['Área total', conUnidad(s.areaTotalM2, 'm²')], ['Área tratada', area && s.areaSegunContrato ? `${area} (según contrato)` : area],
-      ['Áreas atendidas', s.areas],
-    ])),
-    bloque('1. Diagnóstico', campos([
+    bloque('Diagnóstico', campos([
       ['Estado general de áreas', d.diagnostico.estadoGeneral], ['Nivel de infestación', d.diagnostico.nivelInfestacion],
       ['Tipo de infestación', d.diagnostico.tipoInfestacion ?? null],
       ['Roedores detectados', d.drt?.especies.map(etiquetaDrt).join(', ') || null],
       ['Roedores capturados', d.drt?.capturas.map(({ especie, cantidad }) => `${etiquetaDrt(especie)}: ${cantidad}`).join(', ') || null],
     ]), lista(hallazgosConZona(d.diagnostico), 'Hallazgos'), d.diagnostico.detalle && <p>{d.diagnostico.detalle}</p>,
       camposPersonalizados(d, 'DIAGNOSTICO')),
-    bloque('2. Trabajos realizados', controlRoedores(d.drt, fecha)),
-    bloque('3. Productos utilizados', productos.length > 0 && (
+    bloque('Trabajos realizados', controlRoedores(d.drt, fecha)),
+    bloque('Productos utilizados', productos.length > 0 && (
       <ul className="contenido-informe__fichas">{productos.map((producto, i) => <li key={i}>{producto}</li>)}</ul>
     ), camposPersonalizados(d, 'INSUMOS')),
-    bloque('4. Equipos y método de aplicación', lista(d.equipos, 'Equipos utilizados'), lista(d.metodos, 'Método de aplicación'),
+    bloque('Equipos y método de aplicación', lista(d.equipos, 'Equipos utilizados'), lista(d.metodos, 'Método de aplicación'),
       d.detalleServicio && <DetalleServicio detalle={d.detalleServicio} />, camposPersonalizados(d, 'EQUIPOS', 'METODOS')),
-    bloque('5. Condiciones ambientales', campos([
+    bloque('Condiciones ambientales', campos([
       ['Temperatura', conUnidad(d.condicionesAmbientales.temperatura, '°C')],
       ['Humedad relativa', conUnidad(d.condicionesAmbientales.humedad, '%')], ['Viento', d.condicionesAmbientales.viento],
     ]), camposPersonalizados(d, 'CONDICIONES')),
-    bloque('6. Acciones correctivas', lista(d.accionesCorrectivas), camposPersonalizados(d, 'ACCIONES')),
-    bloque('7. Observaciones y recomendaciones', lista(d.observaciones, 'Observaciones'), lista(d.recomendaciones, 'Recomendaciones'),
+    bloque('Acciones correctivas', lista(d.accionesCorrectivas), camposPersonalizados(d, 'ACCIONES')),
+    bloque('Observaciones y recomendaciones', lista(d.observaciones, 'Observaciones'), lista(d.recomendaciones, 'Recomendaciones'),
       c.observacionesCliente && <div><h4>Observaciones del cliente</h4><p>{c.observacionesCliente}</p></div>,
       camposPersonalizados(d, 'OBSERVACIONES', 'RECOMENDACIONES')),
-    bloque('8. Personal que intervino', lista(d.personal.map(({ nombre, cargo }) => (
+    bloque('Personal que intervino', lista(d.personal.map(({ nombre, cargo }) => (
       cargo ? `${nombre} · ${CARGOS[cargo] ?? cargo}` : nombre
     ))), camposPersonalizados(d, 'PERSONAL')),
-    bloque('9. Panel fotográfico', galeria('PHOTO')),
-    bloque('10. Conformidad y firmas', c.responsableNoDisponible && <p>Responsable no disponible</p>,
+    bloque('Panel fotográfico', galeria('PHOTO')),
+    bloque('Conformidad y firmas', c.responsableNoDisponible && <p>Responsable no disponible</p>,
       campos([
         ['Contacto', c.responsableNoDisponible ? null : c.contacto],
         ['Cargo', c.responsableNoDisponible ? null : c.cargo],
         ['Motivo', c.motivo],
       ]), camposPersonalizados(d, 'CONFORMIDAD', 'CERTIFICADO'), galeria('SIGNATURE')),
-  ].filter(Boolean);
+  ].filter((seccion) => seccion !== null);
 
-  return bloques.length ? bloques : <p className="documento-meta">No hay datos de campo registrados.</p>;
+  if (!datosServicio && bloques.length === 0) return <p className="documento-meta">No hay datos de campo registrados.</p>;
+
+  return (
+    <>
+      {datosServicio ? <BloqueInforme {...datosServicio} /> : null}
+      {bloques.map((seccion, i) => <BloqueInforme key={seccion.titulo} {...seccion} numero={i + 1} />)}
+    </>
+  );
 }
 
 const AVISO_GUARDADO = 'Correcciones guardadas. El PDF las incluirá al aprobar el informe.';
@@ -202,11 +224,13 @@ export function ContenidoInformeSeccion({
   id,
   hoy,
   momento,
+  requiereClaveSupervisor,
   editarAlAbrir = false,
 }: {
   id: string;
   hoy: string;
   momento: Momento;
+  requiereClaveSupervisor: boolean;
   /** Spec §4: abierto desde el reporte de roedores de la visita, entra directo a editar (si el API lo permite). */
   editarAlAbrir?: boolean;
 }) {
@@ -230,8 +254,13 @@ export function ContenidoInformeSeccion({
         <EdicionContenidoFormulario
           documentoId={id}
           edicion={datosEdicion}
+          requiereClaveSupervisor={requiereClaveSupervisor}
           onCancelar={() => setEditando(false)}
-          onGuardado={() => { setEditando(false); setAviso(AVISO_GUARDADO); }}
+          onGuardado={() => {
+            setEditando(false);
+            setAviso(AVISO_GUARDADO);
+            toast.exito(AVISO_GUARDADO);
+          }}
         />
       ) : (
         <>

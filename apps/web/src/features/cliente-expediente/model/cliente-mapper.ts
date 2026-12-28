@@ -1,6 +1,6 @@
 import type { ClienteActualizacion, ClienteDetalle, ClienteRegistro, ResumenClienteFila, ResumenClientesQuery } from '@gafer/contracts';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
-import { camposAdicionalesDe, camposExtraDe } from './campos-adicionales';
+import { CLAVES_CONTACTOS_ADICIONALES, camposAdicionalesDe, camposExtraDe, contactosAdicionalesDe } from './campos-adicionales';
 import type { ClienteFila } from './cliente-fila';
 import type { DatosCliente, Errores } from './validaciones';
 
@@ -96,6 +96,9 @@ export function filaDeApi(api: ClienteDetalle): ClienteFila {
 }
 
 export function datosDeFila(c: ClienteFila): DatosCliente {
+  const campos = camposAdicionalesDe(c.camposExtra);
+  const contactos = contactosAdicionalesDe(c.camposExtra);
+  const contactosGuardados = CLAVES_CONTACTOS_ADICIONALES.filter((clave) => contactos[clave] !== undefined);
   return {
     razonSocial: c.razonSocial,
     ruc: c.ruc,
@@ -108,8 +111,10 @@ export function datosDeFila(c: ClienteFila): DatosCliente {
     contactoTelefonoOriginal: c.contacto.telefono,
     contactoCorreo: c.contacto.correo,
     estado: c.estado,
-    camposAdicionales: camposAdicionalesDe(c.camposExtra).editables,
-    camposExtraOcultos: camposAdicionalesDe(c.camposExtra).ocultos,
+    camposAdicionales: campos.editables,
+    camposExtraOcultos: campos.ocultos,
+    ...contactos,
+    ...(contactosGuardados.length > 0 ? { contactosGuardados } : {}),
   };
 }
 
@@ -122,7 +127,10 @@ function ficha(d: DatosCliente, anticipacionAlertaDias: number) {
     contactoCargo: d.contactoCargo.trim(),
     contactoTelefono: d.contactoTelefono.trim(),
     contactoCorreo: d.contactoCorreo.trim(),
-    camposExtra: camposExtraDe(d.camposAdicionales ?? [], d.camposExtraOcultos ?? {}, anticipacionAlertaDias),
+    camposExtra: {
+      ...camposExtraDe(d.camposAdicionales ?? [], d.camposExtraOcultos ?? {}, anticipacionAlertaDias),
+      ...contactosAdicionalesDe(d),
+    },
   };
 }
 
@@ -134,6 +142,10 @@ export function registroDeDatos(d: DatosCliente, anticipacionAlertaDias: number)
 /** Cuerpo de `PATCH /mantenimiento/clientes/:id`: el RUC y el código corto no cambian (§2) y el estado tiene sus propias rutas. */
 export function actualizacionDeDatos(d: DatosCliente, anticipacionAlertaDias: number): ClienteActualizacion {
   const { contactoTelefono, ...resto } = ficha(d, anticipacionAlertaDias);
+  // El API fusiona camposExtra por clave. Una lista guardada se vacía enviando [].
+  for (const clave of d.contactosGuardados ?? []) {
+    resto.camposExtra[clave] ??= [];
+  }
   // El teléfono solo viaja si cambió: uno guardado antes de la regla de 9 dígitos no bloquea la edición del resto.
   return contactoTelefono === d.contactoTelefonoOriginal?.trim() ? resto : { ...resto, contactoTelefono };
 }

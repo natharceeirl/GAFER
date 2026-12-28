@@ -16,6 +16,7 @@ import { AlmacenVistaPreviaMemory, ColaVistaPreviaMemory } from '../infrastructu
 import { DatosInformePdf } from '../domain/ports/pdf.ports';
 import { claveVistaPrevia, VIGENCIA_VISTA_PREVIA_MS } from '../domain/vista-previa';
 import { EstadoDocumento } from '../domain/documento';
+import type { TipoDocumento } from '../domain/ports/numerador-correlativo.port';
 
 const SUPERVISOR = { id: '11111111-1111-4111-8111-111111111111', usuario: 'SUP.UNO', rol: 'SUPERVISOR' };
 const ADMIN = { id: '22222222-2222-4222-8222-222222222222', usuario: 'ADM.UNO', rol: 'ADMINISTRADOR' };
@@ -23,9 +24,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const INICIO = new Date('2026-12-24T15:00:00.000Z');
 
 /** Lo que devolvería el cargador del PDF final. `aprobacion` simula un documento reabierto (aprobado antes). */
-function datosDe(id: string, codigo: string, estado: string, conAprobacionAnterior: boolean): DatosInformePdf {
+function datosDe(id: string, tipo: TipoDocumento, codigo: string, estado: string, conAprobacionAnterior: boolean): DatosInformePdf {
   return {
-    documento: { id, tipo: 'REPORTE', codigo, numeroCorrelativo: null, estado, fecha: '2026-12-20' },
+    documento: { id, tipo, codigo, numeroCorrelativo: null, estado, fecha: '2026-12-20' },
     empresa: { razonSocial: null, ruc: null, direccion: null, telefono: null },
     director: { nombre: 'Director Demo', cip: '00000', firma: null },
     cliente: {
@@ -80,7 +81,7 @@ function montar() {
   const datos = {
     async cargar(id: string): Promise<DatosInformePdf | null> {
       const doc = await repo.buscarPorId(id);
-      return doc ? datosDe(id, doc.codigo ?? 'Sin número (se asigna al aprobar)', doc.getEstado(), conAprobacionAnterior.has(id)) : null;
+      return doc ? datosDe(id, doc.tipo, doc.codigo ?? 'Sin número (se asigna al aprobar)', doc.getEstado(), conAprobacionAnterior.has(id)) : null;
     },
   };
   const solicitar = new SolicitarVistaPreviaUseCase(repo, cola, almacen, reloj);
@@ -136,12 +137,12 @@ describe('SolicitarVistaPreviaUseCase', () => {
     expect(a.solicitudId).not.toBe(b.solicitudId);
   });
 
-  it('un informe no lleva vista previa: su contenido ya se revisa en pantalla (409)', async () => {
+  it('un informe aprobado responde 409 por su estado y no encola', async () => {
     const { solicitar, documentoEn, cola } = montar();
-    const id = await documentoEn('ENVIADO_A_REVISION', 'INFORME');
+    const id = await documentoEn('APROBADO', 'INFORME');
     const error = await solicitar.ejecutar(id).catch((e) => e);
     expect(error).toBeInstanceOf(ConflictException);
-    expect(error.message).toMatch(/solo está disponible para el Reporte de Inspección de Roedores/);
+    expect(error.message).toContain('Estado actual del documento: Aprobado.');
     expect(cola.trabajos).toHaveLength(0);
   });
 
@@ -194,18 +195,25 @@ describe('SolicitarVistaPreviaUseCase', () => {
 });
 
 describe('GenerarVistaPreviaUseCase (lo ejecuta el worker)', () => {
-  it('dibuja con los datos del PDF final, sin número ni aprobación, y guarda solo en la clave temporal', async () => {
-    const { solicitar, generar, documentoEn, repo, almacen, recibidos, trabajo } = montar();
-    const id = await documentoEn('ENVIADO_A_REVISION');
+  it.each([
+    { tipo: 'REPORTE', estado: 'ENVIADO_A_REVISION' },
+    { tipo: 'INFORME', estado: 'ENVIADO_A_REVISION' },
+    { tipo: 'INFORME', estado: 'OBSERVADO' },
+  ] as const)('$tipo en $estado se solicita, dibuja y entrega como borrador sin modificar el documento', async ({ tipo, estado }) => {
+    const { solicitar, generar, consultar, documentoEn, repo, cola, almacen, recibidos, trabajo } = montar();
+    const id = await documentoEn(estado, tipo);
     const antes = (await repo.obtenerDetalle(id))!;
     const { solicitudId } = await solicitar.ejecutar(id);
 
     await generar.ejecutar(trabajo(solicitudId));
+    cola.terminar(solicitudId, 'LISTA');
 
     expect(recibidos).toHaveLength(1);
-    expect(recibidos[0].documento.codigo).toBe('Sin número (se asigna al aprobar)');
+    expect(recibidos[0].documento).toMatchObject({ id, tipo, estado, codigo: 'Sin número (se asigna al aprobar)' });
     expect(recibidos[0].aprobacion).toBeNull();
-    expect(await almacen.obtener(claveVistaPrevia(id, solicitudId))).toEqual(Buffer.from('%PDF-borrador Sin número (se asigna al aprobar)'));
+    const contenido = Buffer.from('%PDF-borrador Sin número (se asigna al aprobar)');
+    expect(await almacen.obtener(claveVistaPrevia(id, solicitudId))).toEqual(contenido);
+    expect(await consultar.pdf(id, solicitudId)).toMatchObject({ contenido, nombreArchivo: `BORRADOR-${tipo}-sin-numero.pdf` });
     // El documento no cambia: ni estado, ni número, ni PDF, ni huella, ni versión, ni historial.
     expect(await repo.obtenerDetalle(id)).toEqual(antes);
     expect(await repo.buscarVersionPdf(id, 1)).toBeNull();

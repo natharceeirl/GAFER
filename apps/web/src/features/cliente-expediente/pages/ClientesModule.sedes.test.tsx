@@ -75,15 +75,15 @@ let contador = 0;
 const nuevoId = () => `aaaaaaaa-0000-4000-8000-${String(++contador).padStart(12, '0')}`;
 
 /** API simulada en memoria: cliente, sedes, servicios y catálogos de insumos y equipos. */
-function simularApi(estado: Estado) {
+function simularApi(estado: Estado, clienteApi = cliente) {
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
     const { pathname } = new URL(url);
     const ruta = pathname.replace('/api/mantenimiento', '');
     const metodo = init?.method ?? 'GET';
     const cuerpo = init?.body ? JSON.parse(init.body as string) : undefined;
 
-    if (ruta === '/clientes') return json(200, { total: 1, limit: 100, offset: 0, items: [cliente] });
-    if (ruta === `/clientes/${CLIENTE}`) return json(200, cliente);
+    if (ruta === '/clientes') return json(200, { total: 1, limit: 100, offset: 0, items: [clienteApi] });
+    if (ruta === `/clientes/${CLIENTE}`) return json(200, clienteApi);
 
     if (ruta === '/insumos' || ruta === '/equipos') {
       if (estado.catalogosProhibidos) return json(403, { statusCode: 403, message: 'Forbidden resource' });
@@ -191,7 +191,7 @@ function montar(rol: Rol = 'ADMINISTRADOR') {
 }
 
 async function abrirExpediente() {
-  fireEvent.click(await screen.findByRole('button', { name: /Kappa Energía S\.A\./ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver expediente de Kappa Energía S.A.' }));
   await screen.findByRole('heading', { name: 'Ficha del cliente' });
 }
 
@@ -238,8 +238,22 @@ describe('expediente: sedes y servicios conectados al API', () => {
       const sede = (await screen.findByText('PLANTA_NORTE')).closest('li') as HTMLElement;
       expect(within(sede).getByText(/Parque Industrial Mz\. B, Cerro Colorado/)).toBeInTheDocument();
       expect(within(sede).getByText(/DRT — Desratización/)).toBeInTheDocument();
-      expect(within(sede).getByText(/Quincenal/)).toBeInTheDocument();
+      expect(within(sede).getByText(/Quincenal · 800 de 1200 m²/)).toBeInTheDocument();
       expect(within(sede).getByText(/certificado de 180 días/)).toBeInTheDocument();
+    });
+
+    it.each([
+      [null, undefined, 'Medidas sin especificar'],
+      [1200, null, '1200 m² de área total'],
+      [undefined, 800, '800 m² de área a tratar'],
+    ])('muestra las áreas %s y %s como %s', async (areaTotalM2, areaTratarM2, etiqueta) => {
+      const estado = estadoConSede();
+      estado.servicios[0] = { ...estado.servicios[0], areaTotalM2, areaTratarM2 };
+      simularApi(estado);
+      montar();
+      await abrirExpediente();
+
+      expect(await screen.findByText(new RegExp(`Quincenal · ${etiqueta}`))).toBeInTheDocument();
     });
 
     it('muestra presupuesto de la sede y monto del servicio con su moneda, sin inventar PEN si falta (GAF-105)', async () => {
@@ -304,7 +318,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       await abrirExpediente();
       fireEvent.click(await screen.findByRole('button', { name: 'Nueva sede' }));
 
-      escribir('Nombre del proyecto', 'planta norte');
+      escribir('Nombre de la sede o local', 'planta norte');
       escribir('Dirección de la sede', 'Parque Industrial Mz. B');
       escribir('Distrito', 'Cerro Colorado');
       escribir('Nombre', 'Luis Rojas');
@@ -335,7 +349,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       // El nombre llega al servidor aunque la lista local aún no lo conozca.
       const base = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
       fireEvent.click(await screen.findByRole('button', { name: 'Nueva sede' }));
-      escribir('Nombre del proyecto', 'OTRA_SEDE');
+      escribir('Nombre de la sede o local', 'OTRA_SEDE');
       escribir('Dirección de la sede', 'Av. 1');
       escribir('Distrito', 'Yanahuara');
       escribir('Nombre', 'A');
@@ -348,8 +362,42 @@ describe('expediente: sedes y servicios conectados al API', () => {
       );
       fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
 
-      expect(await screen.findByText('Este cliente ya tiene una sede con ese nombre.')).toBeInTheDocument();
-      expect(screen.getByLabelText('Nombre del proyecto')).toHaveAttribute('aria-invalid', 'true');
+      const aviso = await screen.findByRole('alert');
+      expect(aviso).toBeVisible();
+      expect(aviso).toHaveTextContent('Este cliente ya tiene una sede con ese nombre.');
+      expect(aviso).toHaveFocus();
+      const nombre = screen.getByLabelText('Nombre de la sede o local');
+      expect(nombre).toHaveAttribute('aria-invalid', 'true');
+      expect(nombre).toHaveAccessibleDescription('Este cliente ya tiene una sede con ese nombre.');
+      expect(screen.getByRole('button', { name: 'Registrar sede' })).toBeEnabled();
+    });
+
+    it('muestra y enfoca el aviso si el API rechaza un DNI duplicado', async () => {
+      simularApi(estadoVacio(), { ...cliente, codigoCorto: 'VARIOS', ruc: '12345678910' });
+      const base = fetchMock.getMockImplementation()!;
+      const mensaje = 'Ya existe una sede registrada con el DNI: 45891234';
+      fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+        init?.method === 'POST' && url.endsWith('/proyectos')
+          ? json(409, { statusCode: 409, message: mensaje })
+          : base(url, init),
+      );
+      montar();
+      await abrirExpediente();
+      fireEvent.click(await screen.findByRole('button', { name: 'Nueva sede' }));
+      escribir('DNI de la persona natural', '45891234');
+      escribir('Nombre de la sede o local', 'OTRA_SEDE');
+      escribir('Dirección de la sede', 'Av. 1');
+      escribir('Distrito', 'Yanahuara');
+      escribir('Nombre', 'A');
+      escribir('Cargo', 'B');
+      escribir('Teléfono', '054 223344');
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
+
+      const aviso = await screen.findByRole('alert');
+      expect(aviso).toBeVisible();
+      expect(aviso).toHaveTextContent(mensaje);
+      expect(aviso).toHaveFocus();
+      expect(cuerpoDe(llamadas('POST', '/proyectos')[0])).toMatchObject({ dniPersona: '45891234' });
       expect(screen.getByRole('button', { name: 'Registrar sede' })).toBeEnabled();
     });
 
@@ -358,7 +406,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       montar();
       await abrirExpediente();
       fireEvent.click(await screen.findByRole('button', { name: 'Nueva sede' }));
-      escribir('Nombre del proyecto', 'PLANTA_SUR');
+      escribir('Nombre de la sede o local', 'PLANTA_SUR');
       escribir('Dirección de la sede', 'Av. 1');
       escribir('Distrito', 'Yanahuara');
       escribir('Nombre', 'A');
@@ -383,9 +431,11 @@ describe('expediente: sedes y servicios conectados al API', () => {
       simularApi(estado);
       montar();
       await abrirExpediente();
-      fireEvent.click(await screen.findByRole('button', { name: 'Editar sede PLANTA_NORTE' }));
+      const editar = await screen.findByRole('button', { name: 'Editar sede PLANTA_NORTE' });
+      expect(editar).toHaveAttribute('title', 'Editar sede');
+      fireEvent.click(editar);
 
-      expect(screen.getByLabelText('Nombre del proyecto')).toHaveValue('PLANTA_NORTE');
+      expect(screen.getByLabelText('Nombre de la sede o local')).toHaveValue('PLANTA_NORTE');
       escribir('Distrito', 'Yanahuara');
       fireEvent.click(screen.getByRole('button', { name: 'Guardar sede' }));
 
@@ -400,12 +450,26 @@ describe('expediente: sedes y servicios conectados al API', () => {
       simularApi(estadoConSede());
       montar();
       await abrirExpediente();
-      fireEvent.click(await screen.findByRole('button', { name: 'Desactivar sede PLANTA_NORTE' }));
+      const desactivar = await screen.findByRole('button', { name: 'Desactivar sede PLANTA_NORTE' });
+      expect(desactivar).toHaveAttribute('title', 'Desactivar sede');
+      fireEvent.click(desactivar);
+      const dialogo = screen.getByRole('dialog', { name: 'Desactivar sede' });
+      expect(dialogo).toHaveAccessibleDescription(/PLANTA_NORTE/);
+      expect(llamadas('PATCH')).toHaveLength(0);
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(llamadas('PATCH')).toHaveLength(0);
+
+      fireEvent.click(desactivar);
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Desactivar sede' })).getByRole('button', { name: 'Desactivar' }));
 
       expect(await screen.findByText('Proyectos inactivos (1)')).toBeInTheDocument();
       expect(screen.getByText('Proyectos activos (0)')).toBeInTheDocument();
       fireEvent.click(screen.getByText('Proyectos inactivos (1)'));
-      fireEvent.click(await screen.findByRole('button', { name: 'Activar sede PLANTA_NORTE' }));
+      const activar = await screen.findByRole('button', { name: 'Activar sede PLANTA_NORTE' });
+      expect(activar).toHaveAttribute('title', 'Activar sede');
+      fireEvent.click(activar);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
       expect(await screen.findByText('Proyectos activos (1)')).toBeInTheDocument();
       expect(llamadas('PATCH').map(([url]) => String(url).split('/').pop())).toEqual(['desactivar', 'activar']);
@@ -413,6 +477,19 @@ describe('expediente: sedes y servicios conectados al API', () => {
   });
 
   describe('servicios', () => {
+    async function elegirCatalogosServicio() {
+      const insumo = screen.getByRole('combobox', { name: 'Agregar insumo' });
+      const equipo = screen.getByRole('combobox', { name: 'Agregar equipo' });
+      await waitFor(() => {
+        expect(insumo).toBeEnabled();
+        expect(equipo).toBeEnabled();
+      });
+      fireEvent.change(insumo, { target: { value: 'Brodifacoum' } });
+      fireEvent.click(screen.getByRole('option', { name: /Brodifacoum 0\.005%/ }));
+      fireEvent.change(equipo, { target: { value: 'Aspersora' } });
+      fireEvent.click(screen.getByRole('option', { name: /Aspersora de mochila/ }));
+    }
+
     it('da de alta un servicio con insumos y equipos del catálogo y lo muestra en la sede', async () => {
       const estado = estadoConSede();
       estado.servicios = [];
@@ -421,14 +498,13 @@ describe('expediente: sedes y servicios conectados al API', () => {
       await abrirExpediente();
       fireEvent.click(await screen.findByRole('button', { name: '+ Servicio en PLANTA_NORTE' }));
 
-      escribir('Tipo de servicio', 'DSF');
+      fireEvent.click(screen.getByRole('checkbox', { name: 'DSF — Desinfección' }));
       escribir('Frecuencia', 'MENSUAL');
       escribir('Área total del local', '1200');
       escribir('Área a tratar por visita', '800');
-      fireEvent.click(await screen.findByRole('checkbox', { name: 'Brodifacoum 0.005%' }));
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Aspersora de mochila' }));
+      await elegirCatalogosServicio();
       fireEvent.click(screen.getByRole('radio', { name: 'Sí' }));
-      escribir('Vigencia del certificado', '90');
+      escribir('Días', '90');
       fireEvent.click(screen.getByRole('button', { name: 'Registrar servicio' }));
 
       expect(await screen.findByText(/Servicio DSF \(mensual\) registrado en PLANTA_NORTE/)).toBeInTheDocument();
@@ -454,12 +530,11 @@ describe('expediente: sedes y servicios conectados al API', () => {
       montar();
       await abrirExpediente();
       fireEvent.click(await screen.findByRole('button', { name: '+ Servicio en PLANTA_NORTE' }));
-      escribir('Tipo de servicio', 'DSF');
+      fireEvent.click(screen.getByRole('checkbox', { name: 'DSF — Desinfección' }));
       escribir('Frecuencia', 'DIARIA');
       escribir('Área total del local', '1200');
       escribir('Área a tratar por visita', '800');
-      fireEvent.click(await screen.findByRole('checkbox', { name: 'Brodifacoum 0.005%' }));
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Aspersora de mochila' }));
+      await elegirCatalogosServicio();
       fireEvent.click(screen.getByRole('radio', { name: 'No' }));
       fireEvent.click(screen.getByRole('button', { name: 'Registrar servicio' }));
 
@@ -475,12 +550,11 @@ describe('expediente: sedes y servicios conectados al API', () => {
       montar();
       await abrirExpediente();
       fireEvent.click(await screen.findByRole('button', { name: '+ Servicio en PLANTA_NORTE' }));
-      escribir('Tipo de servicio', 'DSF');
+      fireEvent.click(screen.getByRole('checkbox', { name: 'DSF — Desinfección' }));
       escribir('Frecuencia', 'MENSUAL');
       escribir('Área total del local', '1200');
       escribir('Área a tratar por visita', '1500');
-      fireEvent.click(await screen.findByRole('checkbox', { name: 'Brodifacoum 0.005%' }));
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Aspersora de mochila' }));
+      await elegirCatalogosServicio();
       fireEvent.click(screen.getByRole('radio', { name: 'No' }));
 
       fireEvent.click(screen.getByRole('button', { name: 'Registrar servicio' }));
@@ -495,7 +569,9 @@ describe('expediente: sedes y servicios conectados al API', () => {
       simularApi(estado);
       montar();
       await abrirExpediente();
-      fireEvent.click(await screen.findByRole('button', { name: 'Editar servicio DRT en PLANTA_NORTE' }));
+      const editar = await screen.findByRole('button', { name: 'Editar servicio DRT en PLANTA_NORTE' });
+      expect(editar).toHaveAttribute('title', 'Editar servicio');
+      fireEvent.click(editar);
 
       expect(screen.getByLabelText('Tipo de servicio')).toBeDisabled();
       expect(await screen.findByRole('checkbox', { name: 'Brodifacoum 0.005%' })).toBeChecked();
@@ -507,10 +583,23 @@ describe('expediente: sedes y servicios conectados al API', () => {
       expect(cuerpo).toMatchObject({ frecuencia: 'MENSUAL', areaTotalM2: 1200, vigenciaDias: 180 });
       expect(cuerpo).not.toHaveProperty('tipoServicio');
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Desactivar servicio DRT en PLANTA_NORTE' }));
+      const desactivar = await screen.findByRole('button', { name: 'Desactivar servicio DRT en PLANTA_NORTE' });
+      expect(desactivar).toHaveAttribute('title', 'Desactivar servicio');
+      fireEvent.click(desactivar);
+      const dialogo = screen.getByRole('dialog', { name: 'Desactivar servicio' });
+      expect(dialogo).toHaveAccessibleDescription(/DRT en «PLANTA_NORTE»/);
+      expect(llamadas('PATCH', '/desactivar')).toHaveLength(0);
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(llamadas('PATCH', '/desactivar')).toHaveLength(0);
+
+      fireEvent.click(desactivar);
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Desactivar servicio' })).getByRole('button', { name: 'Desactivar' }));
       const activar = await screen.findByRole('button', { name: 'Activar servicio DRT en PLANTA_NORTE' });
+      expect(activar).toHaveAttribute('title', 'Activar servicio');
       expect(estado.servicios[0].estado).toBe('INACTIVO');
       fireEvent.click(activar);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       await screen.findByRole('button', { name: 'Desactivar servicio DRT en PLANTA_NORTE' });
       expect(estado.servicios[0].estado).toBe('ACTIVO');
     });
@@ -524,7 +613,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       fireEvent.click(await screen.findByRole('button', { name: '+ Servicio en PLANTA_NORTE' }));
 
       expect(await screen.findByText(/No se pudo cargar el catálogo de insumos y equipos/)).toBeInTheDocument();
-      expect(screen.getByLabelText('Tipo de servicio')).toBeEnabled();
+      expect(screen.getByRole('checkbox', { name: 'DSF — Desinfección' })).toBeEnabled();
     });
   });
 

@@ -6,6 +6,7 @@ import {
   FiltroEstadisticasOperacionSchema,
   ResumenClientesQuerySchema,
 } from '@gafer/contracts';
+import { z } from 'zod';
 import { createZodDtoDocumentado } from '../../../shared/infrastructure/dto/zod-dto-documentado';
 
 export class ResumenClientesQueryDto extends createZodDtoDocumentado(ResumenClientesQuerySchema, {
@@ -49,3 +50,11 @@ export class HistorialServiciosQueryDto extends createZodDtoDocumentado(Historia
   proyectoId: '77777777-7777-4777-8777-777777777777',
   tipoServicio: 'DRT',
 }) {}
+
+export class CumplimientoRecomendacionDto extends createZodDtoDocumentado(
+  z.object({
+    texto: z.string().trim().min(1, 'El texto de la recomendación es obligatorio'),
+    cumplida: z.boolean(),
+  }),
+  { texto: 'Sellar la puerta del almacén', cumplida: true },
+) {}

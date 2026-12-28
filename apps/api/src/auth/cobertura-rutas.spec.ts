@@ -68,6 +68,9 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   ['PUT /api/mantenimiento/catalogos-texto/:id/vinculos', 'AS'],
   ['GET /api/mantenimiento/etiquetas-catalogo', 'AST'],
   ['PUT /api/mantenimiento/etiquetas-catalogo/:id', 'AS'],
+  ['GET /api/mantenimiento/catalogos-personalizados', 'A'],
+  ['POST /api/mantenimiento/catalogos-personalizados/:id', 'A'],
+  ['PATCH /api/mantenimiento/catalogos-personalizados/:id/:codigo', 'A'],
   ['GET /api/mantenimiento/campos-personalizados', 'AST'],
   ['POST /api/mantenimiento/campos-personalizados', 'A'],
   ['PATCH /api/mantenimiento/campos-personalizados/:id', 'A'],
@@ -151,6 +154,8 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // Spec §1 y §3: expediente acumulativo del cliente, historial completo y carpeta de PDF (solo lectura).
   ['GET /api/estadisticas/clientes/:id/historial', 'AS'],
   ['GET /api/estadisticas/clientes/:id/carpeta', 'AS'],
+  ['GET /api/estadisticas/clientes/:clienteId/recomendaciones', 'AS'],
+  ['PATCH /api/estadisticas/clientes/:clienteId/recomendaciones/cumplimiento', 'AS'],
   // Inventario (Fase 5, decisión C5): entradas y umbrales solo el Administrador; Supervisor consulta y recibe alertas.
   // El descuento por consumo no tiene ruta: ocurre al cerrar cada inspección (GAF-78).
   ['GET /api/inventario/stock', 'AS'],

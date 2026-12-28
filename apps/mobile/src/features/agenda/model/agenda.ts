@@ -9,6 +9,7 @@ import {
   TipoServicio,
   ResumenServicioTecnico,
   DatosCorreccion,
+  type UltimaVisitaServicio,
 } from '@gafer/contracts';
 import { useBorradorStore, MENSAJE_ERROR_PERSISTENCIA, type BorradorInspeccion } from '../../operaciones/model/use-borrador-store';
 import { BorradorRepository } from '../../operaciones/model/borrador-repository';
@@ -25,7 +26,7 @@ import {
   InsumoServicioConfig,
 } from '../../operaciones/model/formulario-campo';
 import { generarUuid } from '../../../shared/utils/uuid';
-import { ApiError, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
+import { ApiError, ErrorDeConexion, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
 import { construirCorreccion } from '../../operaciones/model/correccion-servicio';
 import { etiquetaTipoServicio } from '../../operaciones/model/formato-servicio';
 
@@ -56,6 +57,7 @@ export interface ItemAgenda extends VisitaProgramada {
   numeroOrden?: string;
   /** Observaciones del servicio contratado (spec §7.3), de solo lectura. */
   servicioObservaciones?: string | null;
+  ultimaVisita?: UltimaVisitaServicio | null;
 }
 
 /** Sede activa para atender sin visita programada, con los servicios que el técnico puede elegir (GAF-113). */
@@ -364,11 +366,14 @@ function mensajeDeFalloCorreccion(error: unknown): string {
   return MENSAJE_CORRECCION_SIN_CONEXION;
 }
 
+export type MotivoDesactualizado = 'SIN_CONEXION' | 'SERVIDOR' | null;
+
 export interface AgendaState {
   items: ItemAgenda[];
   sedesActivas: SedeActiva[];
   /** true si se muestran las últimas sedes guardadas porque no se pudo consultar al servidor. */
   sedesDesactualizadas: boolean;
+  motivoSedesDesactualizadas: MotivoDesactualizado;
   errorSedes: string | null;
   sedeSeleccionada: SedeActiva | null;
   visitaSeleccionada: ItemAgenda | null;
@@ -377,6 +382,7 @@ export interface AgendaState {
   error: string | null;
   /** true si se muestra la última agenda guardada porque no se pudo consultar al servidor. */
   agendaDesactualizada: boolean;
+  motivoAgendaDesactualizada: MotivoDesactualizado;
   /** Servicios que el técnico ya cerró en este celular (esperan envío o ya se enviaron): no se vuelven a abrir como borrador (GAF-115). */
   serviciosCerrados: string[];
   /** Por servicio: qué visita se atiende en este teléfono y cómo va su cierre (para distinguir visitas del mismo servicio). */
@@ -448,6 +454,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
   items: [],
   sedesActivas: [],
   sedesDesactualizadas: false,
+  motivoSedesDesactualizadas: null,
   errorSedes: null,
   sedeSeleccionada: null,
   visitaSeleccionada: null,
@@ -455,6 +462,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
   cargando: false,
   error: null,
   agendaDesactualizada: false,
+  motivoAgendaDesactualizada: null,
   serviciosCerrados: [],
   atenciones: {},
   fechaAgenda: fechaLocalHoy(),
@@ -473,20 +481,43 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       const hoy = fechaLocalHoy();
       let visitas: ItemAgenda[];
       let desactualizada = false;
+      let motivoDesactualizada: MotivoDesactualizado = null;
       try {
         const agenda = await fuente.obtener(hoy);
         visitas = agenda.visitas;
         // Guardar la copia local no debe impedir mostrar lo recién recibido.
         await fuente.cache.guardar(tecnicoId, agenda).catch(() => undefined);
-      } catch {
-        // Sin conexión o servidor caído: se muestra la última agenda guardada de hoy.
+      } catch (err) {
+        if (err instanceof SesionVencidaError) {
+          if (get().tecnicoId === tecnicoId) {
+            set({
+              cargando: false,
+              agendaDesactualizada: false,
+              motivoAgendaDesactualizada: null,
+              error: err.message,
+            });
+          }
+          return;
+        }
+        const esSinConexion = err instanceof ErrorDeConexion;
+        // Sin conexión o error del servidor: se muestra la última agenda guardada de hoy con el motivo real.
         const guardada = await fuente.cache.obtener(tecnicoId, hoy).catch(() => null);
         if (!guardada) {
-          if (get().tecnicoId === tecnicoId) set({ cargando: false, error: 'No se pudo cargar la agenda del día. Verifique su conexión.' });
+          if (get().tecnicoId === tecnicoId) {
+            set({
+              cargando: false,
+              agendaDesactualizada: false,
+              motivoAgendaDesactualizada: null,
+              error: esSinConexion
+                ? 'Sin conexión con el servidor. Verifique su red.'
+                : 'No se pudo cargar la agenda del día. Intente de nuevo.',
+            });
+          }
           return;
         }
         visitas = guardada.visitas;
         desactualizada = true;
+        motivoDesactualizada = esSinConexion ? 'SIN_CONEXION' : 'SERVIDOR';
       }
 
       let borradorActivo = useBorradorStore.getState().borrador;
@@ -523,6 +554,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         items: ordenarAgendaPorHora(visitasConEstado),
         fechaAgenda: hoy,
         agendaDesactualizada: desactualizada,
+        motivoAgendaDesactualizada: motivoDesactualizada,
         cargando: false,
         error: null,
       });
@@ -538,14 +570,36 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     try {
       const recibidas = await fuente.obtener();
       await fuente.cache.guardar(recibidas).catch(() => undefined);
-      set({ sedesActivas: recibidas.sedes.map(aSedeActiva), sedesDesactualizadas: false, errorSedes: null });
-    } catch {
-      // Sin conexión: se usa la última lista guardada; sin ninguna, se informa y no se inventan sedes.
+      set({
+        sedesActivas: recibidas.sedes.map(aSedeActiva),
+        sedesDesactualizadas: false,
+        motivoSedesDesactualizadas: null,
+        errorSedes: null,
+      });
+    } catch (err) {
+      if (err instanceof SesionVencidaError) {
+        set({ sedesDesactualizadas: false, motivoSedesDesactualizadas: null, errorSedes: err.message });
+        return;
+      }
+      const esSinConexion = err instanceof ErrorDeConexion;
+      // Sin conexión o error del servidor: se usa la última lista guardada con el motivo real.
       const guardadas = await fuente.cache.obtener().catch(() => null);
       if (guardadas) {
-        set({ sedesActivas: guardadas.sedes.map(aSedeActiva), sedesDesactualizadas: true, errorSedes: null });
+        set({
+          sedesActivas: guardadas.sedes.map(aSedeActiva),
+          sedesDesactualizadas: true,
+          motivoSedesDesactualizadas: esSinConexion ? 'SIN_CONEXION' : 'SERVIDOR',
+          errorSedes: null,
+        });
       } else {
-        set({ sedesActivas: [], sedesDesactualizadas: false, errorSedes: 'No se pudieron cargar las sedes. Verifique su conexión.' });
+        set({
+          sedesActivas: [],
+          sedesDesactualizadas: false,
+          motivoSedesDesactualizadas: null,
+          errorSedes: esSinConexion
+            ? 'Sin conexión con el servidor. Verifique su red.'
+            : 'No se pudieron cargar las sedes. Intente de nuevo.',
+        });
       }
     }
   },
@@ -564,7 +618,8 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     let atenciones: Record<string, AtencionServicio> = get().atenciones;
     try {
       // Cerrados que aún esperan envío: están en la cola de salida.
-      const outbox = new OutboxQueue();
+      const outbox = new OutboxQueue(undefined, tecnicoId ?? '');
+      const envios = new EnviosServicioRepository(undefined, tecnicoId ?? '');
       await outbox.inicializar();
       for (const registro of outbox.obtenerPendientes()) {
         const tipo = registro.operacion.tipo;
@@ -573,7 +628,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         }
       }
       // Finalizados en este celular: esperan el cierre en el servidor o el servidor lo confirmó hoy.
-      for (const servicioId of await new EnviosServicioRepository().listarCerradosEnTelefono(inicioDia)) {
+      for (const servicioId of await envios.listarCerradosEnTelefono(inicioDia)) {
         cerrados.add(servicioId);
       }
       const ids = new Set<string>([
@@ -582,7 +637,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       ]);
       // Qué visita se atiende de cada servicio: distingue dos visitas del mismo servicio el mismo día.
       const leidas: Record<string, AtencionServicio> = {};
-      for (const envio of await new EnviosServicioRepository().listar()) {
+      for (const envio of await envios.listar()) {
         if (ids.has(envio.servicioId)) leidas[envio.servicioId] = { visitaId: envio.visitaId, cierre: envio.cierre };
       }
       atenciones = leidas;
@@ -598,7 +653,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       // Sin acceso al almacenamiento: se conserva lo ya sabido en esta sesión.
       get().serviciosCerrados.forEach((id) => cerrados.add(id));
     }
-    set({ serviciosCerrados: [...cerrados], atenciones });
+    if (get().tecnicoId === tecnicoId) set({ serviciosCerrados: [...cerrados], atenciones });
   },
 
   iniciarAtencionVisita: async (visitaId: string): Promise<boolean> => {
@@ -619,7 +674,8 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       visita.requiereCertificado !== undefined ||
       visita.insumosAutorizados !== undefined ||
       visita.dosisReferencial !== undefined ||
-      visita.equiposAutorizados !== undefined;
+      visita.equiposAutorizados !== undefined ||
+      visita.ultimaVisita !== undefined;
 
     await liberarCopiaBloqueadaAnterior(visita.servicioId, get().tecnicoId);
     // La inspección del servidor se crea ligada a esta visita (GET/POST con visitaId) al sincronizar.
@@ -644,6 +700,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
               insumosAutorizados: visita.insumosAutorizados,
               dosisReferencial: visita.dosisReferencial,
               equiposAutorizados: visita.equiposAutorizados,
+              ...(visita.ultimaVisita !== undefined ? { ultimaVisita: visita.ultimaVisita } : {}),
             }
           : visita.proyectoId
             ? { proyectoId: visita.proyectoId, ...(visita.sedeDireccion ? { sedeDireccion: visita.sedeDireccion } : {}) }
@@ -687,6 +744,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
         insumosAutorizados: servicio.insumosAutorizados,
         dosisReferencial: servicio.dosisReferencial,
         equiposAutorizados: servicio.equiposAutorizados,
+        ...(servicio.ultimaVisita !== undefined ? { ultimaVisita: servicio.ultimaVisita } : {}),
       },
     });
     if (!guardado) return false;
@@ -716,7 +774,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
     let envio: EnvioServicio | null;
     try {
       previo = await new BorradorRepository().obtenerPorServicioId(servicio.servicioId, tecnicoId);
-      envio = await new EnviosServicioRepository().obtener(servicio.servicioId);
+      envio = await new EnviosServicioRepository(undefined, tecnicoId).obtener(servicio.servicioId);
     } catch (error) {
       avisar(`${MENSAJE_ERROR_PERSISTENCIA} (${error instanceof Error ? error.message : String(error)})`);
       return false;
@@ -724,12 +782,13 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
 
     const esDeEstaCorreccion = envio?.inspeccionId === servicio.id;
     const abierto = previo !== null && !previo.bloqueada;
-    const esperandoEnvio = envio?.cierre === 'PENDIENTE' || envio?.cierre === 'ESPERANDO_SECCIONES';
+    const esperandoEnvio = envio?.cierre === 'PENDIENTE' || envio?.cierre === 'ESPERANDO_SECCIONES' || envio?.cierre === 'RECHAZADO';
     const trabajoLocal = previo?.datosCampo !== undefined || previo?.datosDrt !== undefined;
 
     // Una corrección a medias de esta misma inspección se continúa tal cual: sin red y sin pisar lo avanzado.
     // (Sin configuración del servicio es una copia dejada por un error anterior: se vuelve a armar abajo.)
-    const continuar = esDeEstaCorreccion && abierto && trabajoLocal && previo?.configServicio !== undefined && envio?.cierre !== 'PENDIENTE';
+    const continuar = esDeEstaCorreccion && abierto && trabajoLocal && previo?.configServicio !== undefined &&
+      envio?.cierre !== 'PENDIENTE' && envio?.cierre !== 'RECHAZADO';
     if (!continuar) {
       if (esDeEstaCorreccion && esperandoEnvio) {
         avisar(MENSAJE_CORRECCION_YA_FINALIZADA);
@@ -778,6 +837,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       items: [],
       sedesActivas: [],
       sedesDesactualizadas: false,
+      motivoSedesDesactualizadas: null,
       errorSedes: null,
       sedeSeleccionada: null,
       visitaSeleccionada: null,
@@ -785,6 +845,7 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       cargando: false,
       error: null,
       agendaDesactualizada: false,
+      motivoAgendaDesactualizada: null,
       serviciosCerrados: [],
       atenciones: {},
       tecnicoId: null,

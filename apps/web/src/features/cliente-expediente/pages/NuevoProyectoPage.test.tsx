@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LARGO_MAXIMO_TELEFONO } from '@gafer/contracts';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { NuevoProyectoPage } from './NuevoProyectoPage';
 import { clienteDePrueba } from '../pruebas/fabricas';
@@ -24,7 +23,7 @@ function escribir(etiqueta: string, valor: string) {
 }
 
 function completarAlta() {
-  escribir('Nombre del proyecto', 'planta norte');
+  escribir('Nombre de la sede o local', 'planta norte');
   escribir('Dirección de la sede', 'Parque Industrial Mz. B');
   escribir('Distrito', 'Cerro Colorado');
   escribir('Nombre', 'Luis Rojas');
@@ -42,6 +41,7 @@ describe('NuevoProyectoPage — personas naturales del cliente VARIOS (spec §7.
     fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
     expect(onRegistrar).not.toHaveBeenCalled();
     expect(screen.getByLabelText('DNI de la persona natural')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('DNI de la persona natural')).toHaveAttribute('maxlength', '8');
 
     escribir('DNI de la persona natural', '4589123');
     fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
@@ -76,7 +76,7 @@ describe('NuevoProyectoPage — alta de sede', () => {
     completarAlta();
     const telefono = screen.getByLabelText('Teléfono');
     expect(telefono).toHaveAttribute('inputmode', 'tel');
-    expect(telefono).toHaveAttribute('maxlength', String(LARGO_MAXIMO_TELEFONO));
+    expect(telefono).toHaveAttribute('maxlength', '9');
     escribir('Teléfono', '9581234');
 
     fireEvent.click(screen.getByRole('button', { name: 'Registrar sede' }));
@@ -114,7 +114,7 @@ describe('NuevoProyectoPage — alta de sede', () => {
     );
 
     expect(screen.getByText('Teléfono rechazado')).toBeInTheDocument();
-    expect(screen.getByLabelText('Nombre del proyecto')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Nombre de la sede o local')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText('Los datos enviados no son válidos.')).toBeInTheDocument();
 
     escribir('Teléfono', '054 998877');
@@ -139,8 +139,8 @@ describe('NuevoProyectoPage — edición de sede', () => {
     render(<NuevoProyectoPage cliente={cliente} nombresExistentes={[]} inicial={existente} onRegistrar={onRegistrar} onCancelar={() => {}} />);
 
     expect(screen.getByRole('heading', { name: 'Editar sede' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Nombre del proyecto')).toHaveValue('PLANTA_NORTE');
-    expect(screen.getByLabelText('Observaciones del proyecto (opcional)')).toHaveValue('Ingreso con casco');
+    expect(screen.getByLabelText('Nombre de la sede o local')).toHaveValue('PLANTA_NORTE');
+    expect(screen.getByLabelText('Observaciones de la sede (opcional)')).toHaveValue('Ingreso con casco');
 
     escribir('Distrito', 'Yanahuara');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar sede' }));

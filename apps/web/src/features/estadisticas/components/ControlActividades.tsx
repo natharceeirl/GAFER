@@ -20,7 +20,7 @@ const SIN_SEGMENTO = { clienteId: TODOS, proyectoId: TODOS, tipoServicio: TODOS 
 /**
  * Control de actividades (§11) con datos del API (GAF-71): por técnico y período, las visitas que tuvo como titular
  * (programadas hasta hoy y ejecutadas), su cumplimiento y las inspecciones en que participó. Se filtra por técnico,
- * cliente, proyecto (sede del cliente), tipo de servicio y fecha.
+ * cliente, sede, tipo de servicio y fecha.
  */
 export function ControlActividades({ hoy }: Props) {
   const [periodo, setPeriodo] = useState(() => periodoDelMes(hoy));
@@ -37,8 +37,8 @@ export function ControlActividades({ hoy }: Props) {
     ...(segmento.tipoServicio ? { tipoServicio: segmento.tipoServicio as TipoServicio } : {}),
   });
   const filas = consulta.data?.tecnicos ?? [];
-  const opcionesProyecto = [
-    { valor: TODOS, texto: 'Todos' },
+  const opcionesSede = [
+    { valor: TODOS, texto: 'Todas' },
     ...(segmento.clienteId ? (sedes.data ?? []) : []).map((s) => ({ valor: s.id, texto: s.nombre })),
   ];
 
@@ -59,10 +59,10 @@ export function ControlActividades({ hoy }: Props) {
           onCambiar={(clienteId) => setSegmento((s) => ({ ...s, clienteId, proyectoId: TODOS }))}
         />
         <Filtro
-          id="act-proyecto"
-          etiqueta="Proyecto"
+          id="act-sede"
+          etiqueta="Sede"
           valor={segmento.proyectoId}
-          opciones={opcionesProyecto}
+          opciones={opcionesSede}
           deshabilitado={!segmento.clienteId}
           onCambiar={(proyectoId) => setSegmento((s) => ({ ...s, proyectoId }))}
         />

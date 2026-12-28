@@ -6,6 +6,7 @@ import { CorreccionContenidoMemory } from '../infrastructure/correccion-contenid
 import { TransaccionMemory } from '../infrastructure/transaccion.memory';
 import { CorreccionContenidoController } from '../infrastructure/correccion-contenido.controller';
 import type { BaseContenidoInforme } from '../domain/correccion-contenido';
+import type { VerificadorClaveSupervisor } from '../domain/ports/verificador-clave-supervisor.port';
 import { CorregirContenidoInformeUseCase, LeerEdicionContenidoUseCase } from './corregir-contenido-informe.usecase';
 
 const SUPERVISOR = { id: '11111111-1111-4111-8111-111111111111', usuario: 'SUP.UNO', rol: 'SUPERVISOR' };
@@ -34,7 +35,10 @@ function base(): BaseContenidoInforme {
 
 const insumo = { insumoId: INSUMO, lote: 'L-2', vencimiento: '2027-06-30', cantidad: 2, concentracion: '25 %', dosis: '5 ml/L', zonas: 'Almacén' };
 
-function montar(estado: 'ENVIADO_A_REVISION' | 'OBSERVADO' | 'APROBADO' | 'ENVIADO' | 'CERRADO' = 'ENVIADO_A_REVISION') {
+function montar(
+  estado: 'ENVIADO_A_REVISION' | 'OBSERVADO' | 'APROBADO' | 'ENVIADO' | 'CERRADO' = 'ENVIADO_A_REVISION',
+  verificador?: VerificadorClaveSupervisor,
+) {
   const memoria = new CorreccionContenidoMemory();
   memoria.documentos.set('doc-1', { id: 'doc-1', tipo: 'INFORME', estado, inspeccionId: 'insp-1' });
   memoria.bases.set('insp-1', base());
@@ -44,7 +48,7 @@ function montar(estado: 'ENVIADO_A_REVISION' | 'OBSERVADO' | 'APROBADO' | 'ENVIA
     personal: [],
   };
   const lectura = new LeerEdicionContenidoUseCase(memoria, memoria);
-  const corregir = new CorregirContenidoInformeUseCase(memoria, memoria, new TransaccionMemory(), lectura);
+  const corregir = new CorregirContenidoInformeUseCase(memoria, memoria, new TransaccionMemory(), lectura, verificador);
   return { memoria, lectura, corregir };
 }
 
@@ -64,6 +68,42 @@ describe('Corregir el contenido del informe antes de aprobarlo', () => {
   it('el técnico no corrige aunque llegue al caso de uso (403)', async () => {
     const { corregir } = montar();
     await expect(corregir.ejecutar('doc-1', TECNICO, { version: 0, cambios: { areas: 'Cocina' } })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('exige la contraseña del Supervisor y rechaza una incorrecta sin guardar ni auditar', async () => {
+    const verificar = jest.fn().mockResolvedValue(false);
+    const { corregir, memoria } = montar('ENVIADO_A_REVISION', { verificar });
+    const solicitud = { version: 0, cambios: { areas: 'Cocina' } };
+    await expect(corregir.ejecutar('doc-1', SUPERVISOR, solicitud)).rejects.toMatchObject({
+      status: 403,
+      message: 'Confirme su contraseña de Supervisor para guardar correcciones.',
+    });
+    expect(verificar).not.toHaveBeenCalled();
+    await expect(corregir.ejecutar('doc-1', SUPERVISOR, { ...solicitud, claveConfirmacion: 'prueba-incorrecta' }))
+      .rejects.toMatchObject({ status: 403, message: 'La contraseña de Supervisor es incorrecta.' });
+    expect(verificar).toHaveBeenCalledWith(SUPERVISOR.id, 'prueba-incorrecta');
+    expect(await memoria.correcciones('doc-1')).toMatchObject({ version: 0 });
+    expect(memoria.eventos).toHaveLength(0);
+  });
+
+  it('verifica al Supervisor por id y guarda solo los cambios del informe', async () => {
+    const verificar = jest.fn().mockResolvedValue(true);
+    const { corregir, memoria } = montar('ENVIADO_A_REVISION', { verificar });
+    const resultado = await corregir.ejecutar('doc-1', SUPERVISOR, {
+      version: 0, cambios: { areas: 'Cocina' }, claveConfirmacion: 'prueba-correcta',
+    });
+    expect(verificar).toHaveBeenCalledWith(SUPERVISOR.id, 'prueba-correcta');
+    expect(resultado).toMatchObject({ version: 1, valores: { areas: 'Cocina' } });
+    expect(await memoria.correcciones('doc-1')).toEqual({ version: 1, correcciones: { areas: 'Cocina' } });
+    expect(memoria.eventos[0].diferencias).toEqual([{ campo: 'areas', anterior: null, nuevo: 'Cocina', original: null }]);
+  });
+
+  it('permite que el Administrador guarde sin confirmar contraseña', async () => {
+    const verificar = jest.fn();
+    const { corregir } = montar('ENVIADO_A_REVISION', { verificar });
+    await expect(corregir.ejecutar('doc-1', ADMIN, { version: 0, cambios: { areas: 'Cocina' } }))
+      .resolves.toMatchObject({ version: 1 });
+    expect(verificar).not.toHaveBeenCalled();
   });
 
   it.each(['APROBADO', 'ENVIADO'] as const)('rechaza corregir un informe %s (409): se modifica reabriéndolo', async (estado) => {

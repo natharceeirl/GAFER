@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { VisitaAgenda } from '@gafer/contracts';
 import { GaferDatabase } from '../../../database/types';
-import { cargarCatalogoServicios } from './catalogo-servicio';
+import { cargarCatalogoServicios, cargarUltimaVisitaServicios } from './catalogo-servicio';
 import { ESTADO_CAMPO_DERIVADO } from './estado-campo-visita';
 import { AgendaRepository, FiltroAgenda } from '../../domain/ports/agenda.repository';
 
@@ -52,6 +52,11 @@ export class KyselyAgendaRepository implements AgendaRepository {
     if (filas.length === 0) return [];
 
     const catalogoDe = await cargarCatalogoServicios(this.db, filas);
+    const ultimaVisitaPorServicio = await cargarUltimaVisitaServicios(
+      this.db,
+      filas.map((f) => f.servicio_id),
+      new Map(filas.map((f) => [f.servicio_id, new Set(f.equipos_autorizados)])),
+    );
 
     return filas.map((f) => ({
       id: f.id,
@@ -73,6 +78,7 @@ export class KyselyAgendaRepository implements AgendaRepository {
       dosisReferencial: f.dosis_referencial,
       tecnicoTitularNombre: f.titular_nombres ? `${f.titular_nombres} ${f.titular_apellidos}` : null,
       servicioObservaciones: f.servicio_observaciones,
+      ultimaVisita: ultimaVisitaPorServicio.get(f.servicio_id) ?? null,
     }));
   }
 }

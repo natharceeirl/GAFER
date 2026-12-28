@@ -28,14 +28,19 @@ export const PersonalServicio: React.FC<PersonalServicioProps> = ({
 }) => {
   const [nuevoNombre, setNuevoNombre] = useState('');
   const [otroAbierto, setOtroAbierto] = useState<Record<number, boolean>>({});
+  const [editandoIdx, setEditandoIdx] = useState<Record<number, boolean>>({});
 
   const actualizar = (idx: number, cambios: Partial<IntegrantePersonal>) => {
     onCambiar(integrantes.map((i, n) => (n === idx ? { ...i, ...cambios } : i)));
   };
 
   const quitar = (idx: number) => {
-    onCambiar(integrantes.filter((_, n) => n !== idx));
+    const siguientes = integrantes.filter((_, n) => n !== idx);
+    onCambiar(siguientes);
     setOtroAbierto({});
+    setEditandoIdx((prev) => Object.fromEntries(
+      siguientes.map((_, n) => [n, Boolean(prev[n < idx ? n : n + 1])]),
+    ));
   };
 
   const agregar = () => {
@@ -57,12 +62,30 @@ export const PersonalServicio: React.FC<PersonalServicioProps> = ({
         const modoOtro = esOtro || Boolean(otroAbierto[idx]);
         const errorCargo = errorCampo(`personal.${idx}.cargo`);
         const errorDni = errorCampo(`personal.${idx}.dni`);
+        const completo = integrante.cargo.trim() !== '' && /^\d{8}$/.test(integrante.dni) && !errorCargo && !errorDni;
+        const compacto = completo && !editandoIdx[idx];
         return (
           <View key={`${integrante.nombre}-${idx}`} testID={`integrante-${idx}`} style={styles.tarjeta}>
             <View style={styles.cabecera}>
-              <Text style={styles.nombre} numberOfLines={2}>
-                {integrante.nombre}
-              </Text>
+              <View style={styles.identidad}>
+                <Text style={styles.nombre} numberOfLines={2}>
+                  {integrante.nombre}
+                </Text>
+                {compacto ? (
+                  <Text style={styles.resumen}>{`${integrante.cargo} · DNI ${integrante.dni}`}</Text>
+                ) : null}
+              </View>
+              {compacto && !bloqueado ? (
+                <TouchableOpacity
+                  testID={`integrante-editar-${idx}`}
+                  style={styles.botonDiscreto}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Editar datos de ${integrante.nombre}`}
+                  onPress={() => setEditandoIdx((prev) => ({ ...prev, [idx]: true }))}
+                >
+                  <Text style={styles.textoDiscreto}>Editar</Text>
+                </TouchableOpacity>
+              ) : null}
               {integrantes.length > 1 && !bloqueado ? (
                 <TouchableOpacity
                   testID={`integrante-quitar-${idx}`}
@@ -76,72 +99,90 @@ export const PersonalServicio: React.FC<PersonalServicioProps> = ({
               ) : null}
             </View>
 
-            <Text style={styles.etiqueta}>Cargo (*)</Text>
-            <View style={[styles.chips, errorCargo ? styles.conError : null]}>
-              {CARGOS_PERSONAL.map((cargo) => {
-                const activo = !modoOtro && integrante.cargo === cargo;
-                return (
+            {!compacto ? (
+              <View>
+                <Text style={styles.etiqueta}>Cargo (*)</Text>
+                <View style={[styles.chips, errorCargo ? styles.conError : null]}>
+                  {CARGOS_PERSONAL.map((cargo) => {
+                    const activo = !modoOtro && integrante.cargo === cargo;
+                    return (
+                      <TouchableOpacity
+                        key={cargo}
+                        testID={`integrante-${idx}-cargo-${cargo}`}
+                        disabled={bloqueado}
+                        onPress={() => {
+                          setOtroAbierto((prev) => ({ ...prev, [idx]: false }));
+                          actualizar(idx, { cargo });
+                        }}
+                        style={[styles.chip, activo && styles.chipActivo]}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: activo }}
+                        accessibilityLabel={`Cargo ${cargo}`}
+                      >
+                        <Text style={[styles.textoChip, activo && styles.textoChipActivo]}>{cargo}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                   <TouchableOpacity
-                    key={cargo}
-                    testID={`integrante-${idx}-cargo-${cargo}`}
+                    testID={`integrante-${idx}-cargo-otro`}
                     disabled={bloqueado}
                     onPress={() => {
-                      setOtroAbierto((prev) => ({ ...prev, [idx]: false }));
-                      actualizar(idx, { cargo });
+                      setOtroAbierto((prev) => ({ ...prev, [idx]: true }));
+                      if (CARGOS_PERSONAL.includes(integrante.cargo)) actualizar(idx, { cargo: '' });
                     }}
-                    style={[styles.chip, activo && styles.chipActivo]}
+                    style={[styles.chip, modoOtro && styles.chipActivo]}
                     accessibilityRole="radio"
-                    accessibilityState={{ selected: activo }}
-                    accessibilityLabel={`Cargo ${cargo}`}
+                    accessibilityState={{ selected: modoOtro }}
+                    accessibilityLabel="Otro cargo"
                   >
-                    <Text style={[styles.textoChip, activo && styles.textoChipActivo]}>{cargo}</Text>
+                    <Text style={[styles.textoChip, modoOtro && styles.textoChipActivo]}>Otro</Text>
                   </TouchableOpacity>
-                );
-              })}
-              <TouchableOpacity
-                testID={`integrante-${idx}-cargo-otro`}
-                disabled={bloqueado}
-                onPress={() => {
-                  setOtroAbierto((prev) => ({ ...prev, [idx]: true }));
-                  if (CARGOS_PERSONAL.includes(integrante.cargo)) actualizar(idx, { cargo: '' });
-                }}
-                style={[styles.chip, modoOtro && styles.chipActivo]}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: modoOtro }}
-                accessibilityLabel="Otro cargo"
-              >
-                <Text style={[styles.textoChip, modoOtro && styles.textoChipActivo]}>Otro</Text>
-              </TouchableOpacity>
-            </View>
-            {modoOtro ? (
-              <TextInput
-                testID={`integrante-${idx}-cargo-texto`}
-                style={[styles.input, errorCargo ? styles.inputConError : null]}
-                value={integrante.cargo}
-                editable={!bloqueado}
-                onChangeText={(t) => actualizar(idx, { cargo: t })}
-                placeholder="Escriba el cargo"
-                placeholderTextColor={TOKENS.placeholder}
-                accessibilityLabel={`Cargo de ${integrante.nombre}`}
-                autoCapitalize="sentences"
-              />
-            ) : null}
-            {errorCargo ? <Text style={styles.textoError}>{errorCargo}</Text> : null}
+                </View>
+                {modoOtro ? (
+                  <TextInput
+                    testID={`integrante-${idx}-cargo-texto`}
+                    style={[styles.input, errorCargo ? styles.inputConError : null]}
+                    value={integrante.cargo}
+                    editable={!bloqueado}
+                    onChangeText={(t) => {
+                      setEditandoIdx((prev) => (prev[idx] ? prev : { ...prev, [idx]: true }));
+                      actualizar(idx, { cargo: t });
+                    }}
+                    placeholder="Escriba el cargo"
+                    placeholderTextColor={TOKENS.placeholder}
+                    accessibilityLabel={`Cargo de ${integrante.nombre}`}
+                    autoCapitalize="sentences"
+                  />
+                ) : null}
+                {errorCargo ? <Text style={styles.textoError}>{errorCargo}</Text> : null}
 
-            <Text style={styles.etiqueta}>DNI (*)</Text>
-            <TextInput
-              testID={`integrante-${idx}-dni`}
-              style={[styles.input, errorDni ? styles.inputConError : null]}
-              value={integrante.dni}
-              editable={!bloqueado}
-              onChangeText={(t) => actualizar(idx, { dni: limpiarDni(t) })}
-              keyboardType="number-pad"
-              maxLength={8}
-              placeholder="8 dígitos"
-              placeholderTextColor={TOKENS.placeholder}
-              accessibilityLabel={`DNI de ${integrante.nombre}`}
-            />
-            {errorDni ? <Text style={styles.textoError}>{errorDni}</Text> : null}
+                <Text style={styles.etiqueta}>DNI (*)</Text>
+                <TextInput
+                  testID={`integrante-${idx}-dni`}
+                  style={[styles.input, errorDni ? styles.inputConError : null]}
+                  value={integrante.dni}
+                  editable={!bloqueado}
+                  onChangeText={(t) => actualizar(idx, { dni: limpiarDni(t) })}
+                  keyboardType="number-pad"
+                  maxLength={8}
+                  placeholder="8 dígitos"
+                  placeholderTextColor={TOKENS.placeholder}
+                  accessibilityLabel={`DNI de ${integrante.nombre}`}
+                />
+                {errorDni ? <Text style={styles.textoError}>{errorDni}</Text> : null}
+                {completo && !bloqueado ? (
+                  <TouchableOpacity
+                    testID={`integrante-listo-${idx}`}
+                    style={[styles.botonDiscreto, styles.botonListo]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Listo, cerrar edición de ${integrante.nombre}`}
+                    onPress={() => setEditandoIdx((prev) => ({ ...prev, [idx]: false }))}
+                  >
+                    <Text style={styles.textoDiscreto}>Listo</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            ) : null}
           </View>
         );
       })}
@@ -195,12 +236,21 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 6,
   },
+  identidad: { flex: 1 },
   nombre: {
-    flex: 1,
     fontSize: TOKENS.fs.cuerpo,
     ...fuente('800'),
     color: TOKENS.ink,
   },
+  resumen: { fontSize: TOKENS.fs.etiqueta, ...fuente('400'), color: TOKENS.inkSoft },
+  botonDiscreto: {
+    minHeight: ALTO_BOTON,
+    minWidth: ALTO_BOTON,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  botonListo: { alignSelf: 'flex-end' },
+  textoDiscreto: { fontSize: TOKENS.fs.etiqueta, ...fuente('700'), color: TOKENS.marca },
   botonQuitar: {
     minHeight: ALTO_BOTON,
     minWidth: ALTO_BOTON,

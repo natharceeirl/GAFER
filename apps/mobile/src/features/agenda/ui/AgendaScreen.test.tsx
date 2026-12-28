@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { OperacionSyncSchema } from '@gafer/contracts';
 import { flushMicrotasks } from '../../../test-utils/rn-test-harness';
-import { abrirListaPasos, irAlPaso } from '../../../test-utils/pasos';
+import { abrirListaPasos, irAPasoCampo } from '../../../test-utils/pasos';
+import { irAPasoCampoDrt } from '../../../test-utils/drt-pasos';
 
 const { testRuntime, rnTools } = await vi.hoisted(async () => {
   const { createReactTestRuntime, createReactNativeMock } = await import(
@@ -28,6 +29,7 @@ vi.mock('expo-status-bar', () => ({
 import { inicializarBaseDeDatos, cerrarBaseDeDatos } from '../../../shared/db/sqlite';
 import { MobileApiClient, ErrorDeConexion, SesionVencidaError, MENSAJE_SESION_VENCIDA } from '../../../shared/api/api-client';
 import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
+import { PreferenciasTecnicoRepository } from '../../operaciones/model/preferencias-tecnico.repository';
 import { ArchivosLocalRepository } from '../../operaciones/model/archivos-local.repository';
 import { crearFormularioCampo } from '../../operaciones/model/formulario-campo';
 import { useAuthStore } from '../../auth/model/use-auth-store';
@@ -80,6 +82,22 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await cerrarBaseDeDatos();
   });
 
+  it('abre el perfil del técnico de la sesión desde la cabecera y permite cerrarlo', async () => {
+    await new PreferenciasTecnicoRepository().guardar(TECNICO_UUID, { cargo: 'Técnico de campo' });
+    testRuntime.render(AgendaScreen);
+    expect(testRuntime.queryByTestId('perfil-nombre')).toBeNull();
+    expect(testRuntime.getByTestId('boton-logout')).toBeDefined();
+
+    (testRuntime.getByTestId('btn-perfil-tecnico').props.onPress as () => void)();
+    await vi.waitFor(() => expect(testRuntime.queryByTestId('perfil-nombre')).not.toBeNull());
+
+    expect(testRuntime.getTextContent()).toContain('Mi perfil y firma habitual');
+
+    const [cerrar] = testRuntime.findAll((nodo) => nodo.props.accessibilityLabel === 'Cerrar perfil');
+    (cerrar.props.onPress as () => void)();
+    expect(testRuntime.queryByTestId('perfil-nombre')).toBeNull();
+  });
+
   it('muestra en la visita cómo quedó su sincronización y el estado del mapa, y avisa mientras envía (GAF-111)', async () => {
     useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
     testRuntime.render(AgendaScreen);
@@ -104,6 +122,49 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await flushMicrotasks();
     expect(testRuntime.getTextContent()).toContain('Enviando datos al servidor');
     useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
+  });
+
+  it('muestra el motivo guardado aunque el servicio ya no esté en la agenda y permite descartar solo su rechazo', async () => {
+    const servicioId = '55555555-5555-4555-8555-555555555560';
+    const otroTecnico = '33333333-3333-4000-8000-000000000002';
+    const cola = new OutboxQueue(undefined, TECNICO_UUID);
+    const colaAjena = new OutboxQueue(undefined, otroTecnico);
+    const operacion = {
+      operationId: '55555555-5555-4555-8555-555555555561',
+      agregadoId: servicioId,
+      tipo: 'REGISTRO_ESTACION' as const,
+      actorId: TECNICO_UUID,
+      clienteTimestamp: new Date().toISOString(),
+      payload: { numeroEstacion: 1 },
+    };
+    await cola.encolar(operacion);
+    const rechazo = vi.fn().mockResolvedValue({
+      ok: false, status: 422, statusText: 'Unprocessable Entity',
+      json: async () => ({ message: ['El plano no corresponde a la sede', 'La estación no existe'] }),
+    });
+    await cola.enviarLote('http://api.test', servicioId, rechazo);
+    await cola.encolar({ ...operacion, operationId: '55555555-5555-4555-8555-555555555562' });
+    await colaAjena.encolar({ ...operacion, operationId: '55555555-5555-4555-8555-555555555563', actorId: otroTecnico });
+    await colaAjena.apartarPendientes(servicioId, 'Rechazo de otro técnico', CODIGO_SIN_PERMISO);
+
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(testRuntime.queryByTestId(`rechazo-sync-${servicioId}`)).not.toBeNull());
+    const texto = testRuntime.getTextContent();
+    expect(texto).toContain('El plano no corresponde a la sede');
+    expect(texto).toContain('La estación no existe');
+    expect(texto).not.toContain('Rechazo de otro técnico');
+    expect(testRuntime.getByTestId(`reintentar-sync-${servicioId}`).props.disabled).toBe(false);
+
+    (testRuntime.getByTestId(`descartar-sync-${servicioId}`).props.onPress as () => void)();
+    const [, , acciones] = rnTools.alertMock.mock.calls.at(-1)!;
+    expect(await cola.contarRechazadas(servicioId)).toBe(1);
+    await acciones?.find((accion) => accion.text === 'Descartar')?.onPress?.();
+    await flushMicrotasks();
+
+    expect(testRuntime.queryByTestId(`rechazo-sync-${servicioId}`)).toBeNull();
+    expect(await cola.contarRechazadas(servicioId)).toBe(0);
+    expect(await cola.contarPendientes(servicioId)).toBe(1);
+    expect(await colaAjena.contarRechazadas(servicioId)).toBe(1);
   });
 
   it('un servicio cerrado en este celular se ve cerrado y no se puede abrir otra vez como borrador vacío (GAF-115)', async () => {
@@ -170,18 +231,18 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       await promesaClick;
       await flushMicrotasks();
 
-      // FormularioCampoScreen se montó con los datos reales de la visita y los 10 pasos unificados DRT
+      // FormularioCampoScreen se montó con los datos reales de la visita y los 6 pasos unificados DRT
       expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
       const texto = testRuntime.getTextContent();
       expect(texto).toContain(visita.clienteRazonSocial);
       expect(texto).toContain(visita.sedeNombre);
       abrirListaPasos(testRuntime);
       expect(testRuntime.queryByTestId('boton-abrir-planilla-drt')).toBeNull();
-      // 10 pasos DRT: el certificado se responde en Conformidad, no tiene paso propio (requisito 19)
-      expect(testRuntime.queryByTestId('paso-fila-10')).not.toBeNull();
-      expect(testRuntime.queryByTestId('paso-fila-11')).toBeNull();
-      // Insumos y dosis es el paso 6 en un servicio DRT
-      (testRuntime.getByTestId('paso-fila-6').props.onPress as () => void)();
+      // 6 pasos DRT: el certificado se responde en Conformidad, no tiene paso propio (requisito 19)
+      expect(testRuntime.queryByTestId('paso-fila-6')).not.toBeNull();
+      expect(testRuntime.queryByTestId('paso-fila-7')).toBeNull();
+      // Insumos, equipos y método es el paso 3 en un servicio DRT
+      (testRuntime.getByTestId('paso-fila-3').props.onPress as () => void)();
       expect(testRuntime.getTextContent()).toContain('DemoRaticida Bloque B');
       expect(useBorradorStore.getState().borrador?.servicioId).toBe(visita.servicioId);
       expect(
@@ -275,9 +336,10 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await flushMicrotasks();
 
     expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
-    // Contingencia no exige bloque de certificado por defecto (8 pasos)
+    // Contingencia no agrega un paso de certificado
     abrirListaPasos(testRuntime);
-    expect(testRuntime.queryByTestId('paso-fila-9')).toBeNull();
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-5'))).toContain('Conformidad y firma');
+    expect(testRuntime.queryByTestId('paso-fila-6')).toBeNull();
     expect(testRuntime.queryByTestId('input-certificado-numero')).toBeNull();
     const borrador = useBorradorStore.getState().borrador;
     expect(borrador?.clienteRazonSocial).toBe(sede.clienteRazonSocial);
@@ -296,12 +358,12 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     await (testRuntime.getByTestId(`boton-atender-${visita.id}`).props.onPress as () => Promise<void>)();
     await flushMicrotasks();
 
-    // Editar observación en Paso 8 (Diagnóstico) y la actividad en Paso 1 (Datos del servicio)
-    irAlPaso(testRuntime, 8);
+    // Editar la observación en Diagnóstico y la actividad en Datos y cebo
+    irAPasoCampoDrt(testRuntime, 'diagnostico');
     (testRuntime.getByTestId('input-observaciones-libre').props.onChangeText as (t: string) => void)(
       'Observación de campo persistente',
     );
-    irAlPaso(testRuntime, 1);
+    irAPasoCampoDrt(testRuntime, 'personal');
     (testRuntime.getByTestId('chip-actividad-MONITOREO').props.onPress as () => void)();
 
     // Volver a la agenda: guarda ambos borradores de forma atómica
@@ -322,7 +384,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     (testRuntime.getByTestId('boton-abrir-formulario-campo').props.onPress as () => void)();
     await flushMicrotasks();
     expect(testRuntime.queryByTestId('cabecera-formulario')).not.toBeNull();
-    irAlPaso(testRuntime, 8);
+    irAPasoCampoDrt(testRuntime, 'diagnostico');
     expect(testRuntime.getByTestId('input-observaciones-libre').props.value).toBe(
       'Observación de campo persistente',
     );
@@ -674,12 +736,14 @@ describe('AgendaScreen (F1, F3, F6)', () => {
 
     await (testRuntime.getByTestId(`boton-atender-${visita.id}`).props.onPress as () => Promise<void>)();
     await flushMicrotasks();
-    irAlPaso(testRuntime, 2);
+    irAPasoCampo(testRuntime, 'insumos');
     const equipoId = String(visita.equiposAutorizados?.[0]);
+    const plegar = testRuntime.queryByTestId('boton-plegar-equipos');
+    if (plegar) (plegar.props.onPress as () => void)();
     const toggle = testRuntime.getByTestId(`equipo-toggle-${equipoId}`);
     const marcadoAntes = (toggle.props.accessibilityState as { checked: boolean }).checked;
     (toggle.props.onPress as () => void)();
-    irAlPaso(testRuntime, 3);
+    irAPasoCampo(testRuntime, 'diagnostico');
 
     await (testRuntime.getByTestId('cabecera-formulario-volver').props.onPress as () => Promise<void>)();
     await flushMicrotasks(40);
@@ -689,7 +753,7 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     abrirListaPasos(testRuntime);
     expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-2'))).not.toContain('Sin revisar');
     (testRuntime.getByTestId('paso-fila-2').props.onPress as () => void)();
-    expect(testRuntime.getByTestId(`equipo-toggle-${equipoId}`).props.accessibilityState).toEqual({ checked: !marcadoAntes });
+    expect(testRuntime.getByTestId(`equipo-toggle-${equipoId}`).props.accessibilityState).toMatchObject({ checked: !marcadoAntes });
   });
 
   it('dos visitas del mismo servicio hoy: se ven ambas, la atendida en curso y la otra programada en espera', async () => {
@@ -1024,6 +1088,24 @@ describe('AgendaScreen (F1, F3, F6)', () => {
       await vi.waitFor(() => expect(testRuntime.getTextContent()).toContain('MINERA SUR S.A.'));
       expect(testRuntime.getTextContent()).toContain(MENSAJE_SESION_VENCIDA);
       expect(testRuntime.getTextContent()).not.toContain('Sin señal para actualizar');
+    });
+
+    it('no apila el aviso de agenda desactualizada al cambiar a Sedes activas', async () => {
+      useAgendaStore.setState({
+        agendaDesactualizada: true,
+        motivoAgendaDesactualizada: 'SIN_CONEXION',
+        sedesDesactualizadas: true,
+        motivoSedesDesactualizadas: 'SIN_CONEXION',
+      });
+      testRuntime.render(AgendaScreen);
+      await flushMicrotasks();
+      expect(testRuntime.getTextContent()).toContain('Sin conexión: se muestra la última agenda guardada.');
+      expect(testRuntime.getTextContent()).not.toContain('Sin conexión: se muestran las últimas sedes guardadas.');
+
+      (testRuntime.getByTestId('tab-sedes').props.onPress as () => void)();
+      await flushMicrotasks();
+      expect(testRuntime.getTextContent()).not.toContain('Sin conexión: se muestra la última agenda guardada.');
+      expect(testRuntime.getTextContent()).toContain('Sin conexión: se muestran las últimas sedes guardadas.');
     });
   });
 });

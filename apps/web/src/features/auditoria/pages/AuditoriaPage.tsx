@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import type { EventoAuditoriaListado } from '@gafer/contracts';
+import { Eye } from 'lucide-react';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
+import { DataTable, type ColumnaTabla } from '../../../shared/ui/molecules/DataTable';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import { guardarArchivo as guardarArchivoNavegador } from '../../documentos/model/descarga';
@@ -16,6 +18,10 @@ const CAMPOS_TEXTO: Array<{ id: keyof FiltrosAuditoria; etiqueta: string; placeh
   { id: 'entidad', etiqueta: 'Entidad', placeholder: 'p. ej. documento' },
   { id: 'entidadId', etiqueta: 'ID de la entidad', placeholder: 'UUID o código' },
 ];
+
+const rolEvento = (e: EventoAuditoriaListado) => nombreDe(NOMBRE_ROL_AUDITORIA, e.actorRol);
+const moduloEvento = (e: EventoAuditoriaListado) => nombreDe(NOMBRE_MODULO, e.modulo);
+const entidadEvento = (e: EventoAuditoriaListado) => `${e.entidad} · ${e.entidadId}`;
 
 const dos = (n: number) => String(n).padStart(2, '0');
 
@@ -74,6 +80,38 @@ export function AuditoriaPage({ guardarArchivo = guardarArchivoNavegador }: Prop
 
   const pagina = consulta.data;
   const total = pagina?.total ?? 0;
+  const columnas: ColumnaTabla<EventoAuditoriaListado>[] = [
+    {
+      id: 'fecha', etiqueta: 'Fecha (Lima)', valorOrden: (e) => Date.parse(e.createdAt),
+      render: (e) => <time className="aud-tabla__mono" dateTime={e.createdAt}>{fechaHoraLima(e.createdAt)}</time>,
+    },
+    {
+      id: 'usuario', etiqueta: 'Usuario', valorOrden: (e) => e.actorUsuario,
+      render: (e) => <span className="aud-tabla__mono">{e.actorUsuario}</span>,
+    },
+    { id: 'rol', etiqueta: 'Rol', render: rolEvento, valorOrden: rolEvento },
+    { id: 'modulo', etiqueta: 'Módulo', render: moduloEvento, valorOrden: moduloEvento },
+    {
+      id: 'accion', etiqueta: 'Acción', valorOrden: (e) => e.accion,
+      render: (e) => (
+        <div className="dt-acciones">
+          <button
+            type="button"
+            className="aud-tabla__accion"
+            aria-label={`Ver detalle de ${e.accion}`}
+            onClick={() => setAbierto(e)}
+          >
+            <Eye size={16} aria-hidden="true" />
+            {e.accion}
+          </button>
+        </div>
+      ),
+    },
+    {
+      id: 'entidad', etiqueta: 'Entidad', valorOrden: entidadEvento,
+      render: (e) => <span className="aud-tabla__mono">{entidadEvento(e)}</span>,
+    },
+  ];
 
   return (
     <div className="aud-page">
@@ -178,42 +216,19 @@ export function AuditoriaPage({ guardarArchivo = guardarArchivoNavegador }: Prop
                 </span>
               ) : null}
             </div>
-            <div className="aud-tabla-marco">
-              <table className="aud-tabla">
-                <thead>
-                  <tr>
-                    <th>Fecha (Lima)</th>
-                    <th>Usuario</th>
-                    <th>Rol</th>
-                    <th>Módulo</th>
-                    <th>Acción</th>
-                    <th>Entidad</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pagina?.items.map((e) => (
-                    <tr key={e.id}>
-                      <td className="aud-tabla__mono">{fechaHoraLima(e.createdAt)}</td>
-                      <td className="aud-tabla__mono">{e.actorUsuario}</td>
-                      <td>{nombreDe(NOMBRE_ROL_AUDITORIA, e.actorRol)}</td>
-                      <td>{nombreDe(NOMBRE_MODULO, e.modulo)}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="aud-tabla__accion"
-                          aria-label={`Ver detalle de ${e.accion}`}
-                          onClick={() => setAbierto(e)}
-                        >
-                          {e.accion}
-                        </button>
-                      </td>
-                      <td className="aud-tabla__mono">{`${e.entidad} · ${e.entidadId}`}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {total === 0 ? <p className="aud-vacio">Ningún evento coincide con los filtros.</p> : null}
-            </div>
+            <DataTable
+              ariaLabel="Eventos de auditoría"
+              paginacion={false}
+              filas={pagina?.items ?? []}
+              clave={(e) => e.id}
+              columnas={columnas}
+              ordenInicial={{ columnaId: 'fecha', direccion: 'desc' }}
+              busqueda={{
+                placeholder: 'Buscar en esta página…',
+                textoBusqueda: (e) => [fechaHoraLima(e.createdAt), e.actorUsuario, rolEvento(e), e.actorRol, moduloEvento(e), e.modulo, e.accion, e.entidad, e.entidadId].join(' '),
+              }}
+              mensajeVacio={total === 0 ? 'Ningún evento coincide con los filtros.' : 'Ningún evento de esta página coincide con la búsqueda.'}
+            />
             <nav className="aud-paginacion" aria-label="Páginas del registro">
               <Button
                 type="button"

@@ -50,9 +50,9 @@ export interface CeboVisitaEnTarjeta {
   resumen: string;
   /** La estación tiene un cebo propio: sus campos se muestran completos. */
   propio: boolean;
-  /** "Cambiar para esta estación": la estación deja de seguir el cebo de la visita. */
+  /** "Cambiar cebo de la estación": la estación deja de seguir el cebo de la visita. */
   onMarcarPropio: (clave: string) => void;
-  /** "Usar el cebo de la visita": la estación vuelve al valor por defecto. */
+  /** "Usar cebo de la visita": la estación vuelve al valor por defecto. */
   onUsarVisita: (clave: string) => void;
 }
 
@@ -147,7 +147,7 @@ export const EstacionCard = React.memo(function EstacionCard({
     est.estado === 'EXTRAVIADA' ||
     Boolean(est.observaciones);
   const bloqueo = bloqueada ? styles.bloqueado : null;
-  const estiloInput = [styles.input, bloqueada ? styles.inputBloqueado : null];
+  const estiloInput = bloqueada ? INPUT_BLOQUEADO : styles.input;
 
   const erroresCampos = useMemo(
     () => (mensajes.length > 0 ? erroresPorCampoEstacion(est, esPrimera) : {}),
@@ -270,11 +270,11 @@ export const EstacionCard = React.memo(function EstacionCard({
             testID={`boton-cambiar-cebo-${n}`}
             disabled={bloqueada}
             accessibilityRole="button"
-            accessibilityLabel={`Cambiar el cebo solo para la estación ${n}`}
+            accessibilityLabel={`Cambiar cebo de la estación ${n}`}
             style={({ pressed }) => [styles.ceboVisitaBoton, bloqueo, pressed ? styles.presionado : null]}
             onPress={() => ceboVisita.onMarcarPropio(clave)}
           >
-            <Text style={styles.ceboVisitaBotonTexto}>Cambiar para esta estación</Text>
+            <Text style={styles.ceboVisitaBotonTexto}>Cambiar cebo de la estación</Text>
           </Pressable>
         </View>
       ) : (
@@ -339,11 +339,13 @@ export const EstacionCard = React.memo(function EstacionCard({
               testID={`boton-usar-cebo-visita-${n}`}
               disabled={bloqueada}
               accessibilityRole="button"
-              accessibilityLabel={`Usar el cebo de la visita en la estación ${n}`}
+              accessibilityLabel={`Usar cebo de la visita en la estación ${n}`}
+              accessibilityHint={ceboVisita.resumen}
               style={({ pressed }) => [styles.ceboVisitaBoton, bloqueo, pressed ? styles.presionado : null]}
               onPress={() => ceboVisita.onUsarVisita(clave)}
             >
-              <Text style={styles.ceboVisitaBotonTexto}>Usar el cebo de la visita ({ceboVisita.resumen})</Text>
+              <Text style={styles.ceboVisitaBotonTexto}>Usar cebo de la visita</Text>
+              <Text style={styles.ceboVisitaTexto}>{ceboVisita.resumen}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -626,3 +628,5 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
+
+const INPUT_BLOQUEADO = [styles.input, styles.inputBloqueado];

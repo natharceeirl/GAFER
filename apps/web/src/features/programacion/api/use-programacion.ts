@@ -1,18 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { VisitaActualizacion, VisitaRegistro } from '@gafer/contracts';
-import { actualizarVisita, cancelarVisita, listarTecnicosProgramables, listarVisitasDelDia, programarVisita } from './programacion-api';
+import { actualizarVisita, cancelarVisita, listarTecnicosProgramables, listarVisitas, listarVisitasDelDia, programarVisita } from './programacion-api';
 
 export const programacionKeys = {
   visitas: ['programacion', 'dia'] as const,
   delDia: (fecha: string) => ['programacion', 'dia', fecha] as const,
   /** Cuelga de `visitas` para que programar, reprogramar o cancelar también la invalide. */
   delCliente: (clienteId: string, desde: string, hasta: string) => ['programacion', 'dia', 'cliente', clienteId, desde, hasta] as const,
+  delMes: (desde: string, hasta: string) => ['programacion', 'dia', 'mes', desde, hasta] as const,
   tecnicos: ['programacion', 'tecnicos'] as const,
 };
 
 /** Agenda de una fecha desde el API (GAF-72). */
-export function useVisitasDelDia(fecha: string) {
-  return useQuery({ queryKey: programacionKeys.delDia(fecha), queryFn: () => listarVisitasDelDia(fecha), enabled: fecha !== '' });
+export function useVisitasDelDia(fecha: string, activa = true) {
+  return useQuery({ queryKey: programacionKeys.delDia(fecha), queryFn: () => listarVisitasDelDia(fecha), enabled: activa && fecha !== '' });
+}
+
+export function useVisitasDelMes(desde: string, hasta: string, activa: boolean) {
+  return useQuery({ queryKey: programacionKeys.delMes(desde, hasta), queryFn: () => listarVisitas({ desde, hasta }), enabled: activa });
 }
 
 /** Técnicos operadores activos que pueden quedar como titulares. */
@@ -29,6 +34,27 @@ function useInvalidarAgendas() {
 export function useProgramarVisita() {
   const invalidar = useInvalidarAgendas();
   return useMutation({ mutationFn: (registro: VisitaRegistro) => programarVisita(registro), onSuccess: invalidar });
+}
+
+export function useProgramarVisitasPorFrecuencia() {
+  const invalidar = useInvalidarAgendas();
+  return useMutation({
+    retry: false,
+    mutationFn: async (registros: VisitaRegistro[]) => {
+      const programadas: string[] = [];
+      const fallidas: Array<{ fecha: string; error: unknown }> = [];
+      for (const registro of registros) {
+        try {
+          await programarVisita(registro);
+          programadas.push(registro.fecha);
+        } catch (error) {
+          fallidas.push({ fecha: registro.fecha, error });
+        }
+      }
+      return { programadas, fallidas };
+    },
+    onSuccess: ({ programadas }) => programadas.length ? invalidar() : undefined,
+  });
 }
 
 export function useActualizarVisita() {

@@ -52,7 +52,24 @@ export const TITULOS_CATALOGO_TEXTO_FORMULARIO: Record<CatalogoTextoFormularioId
 };
 
 export const CATALOGOS_TEXTO_DEFECTO: Record<CatalogoTextoFormularioId, string[]> = {
-  'metodos-aplicacion': ['Aspersión', 'Nebulización', 'Termonebulización', 'Cebado', 'Fumigación', 'Gel', 'Espolvoreo'],
+  'metodos-aplicacion': [
+    'Aspersión',
+    'Nebulización',
+    'Atomizado',
+    'Pulverización',
+    'Termonebulización',
+    'Cebado',
+    'Fumigación',
+    'Gel',
+    'Espolvoreo',
+    'Vaporización',
+    'Aspiración',
+    'Lavado y cepillado',
+    'Desinfección por cloración',
+    'Extracción y limpieza manual',
+    'Succión / bombeo',
+    'Lavado y desengrase',
+  ],
   'estados-generales': ['Bueno', 'Regular', 'Deficiente'],
   'niveles-infestacion': ['Nulo', 'Bajo', 'Moderado', 'Alto'],
   'tipos-infestacion': ['Roedores', 'Insectos rastreros', 'Insectos voladores', 'Aves', 'Microorganismos'],

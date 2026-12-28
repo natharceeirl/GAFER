@@ -647,7 +647,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await (testRuntime.getByTestId('boton-finalizar-drt').props.onPress as () => Promise<void>)();
     // Dice cuántos datos faltan y lleva al primero; no una lista de códigos (GAF-117).
     expect(String(rnTools.alertMock.mock.calls.at(-1)![0])).toMatch(/^Faltan \d+ datos$/);
-    expect(String(rnTools.alertMock.mock.calls.at(-1)![1])).toContain('Área tratada');
+    expect(String(rnTools.alertMock.mock.calls.at(-1)![1])).toContain('Hora de inicio');
     expect(testRuntime.getByTestId('tira-faltantes')).toBeDefined();
     expect(String(rnTools.alertMock.mock.calls.at(-1)![1])).toMatch(/^Lo llevamos al primero: .+ \(paso 1, Datos generales\)\./);
     expect(testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'))).toBe('Paso 1 de 9 · Datos generales');

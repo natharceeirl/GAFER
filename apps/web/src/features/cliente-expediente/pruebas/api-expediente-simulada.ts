@@ -139,6 +139,7 @@ const nuevoId = () => `aaaaaaaa-0000-4000-8000-${String(++contador).padStart(12,
 /** Conecta el `fetch` simulado al estado en memoria; devuelve el mismo estado para revisarlo en la prueba. */
 export function simularApiExpediente(fetchMock: Mock, estado: EstadoSimulado): EstadoSimulado {
   contador = 0;
+  const giros = { id: 'giros', titulo: 'Giros de negocio', items: ['Alimentos', 'Energía'], soloAdministrador: false };
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
     const direccion = new URL(url);
     const ruta = direccion.pathname.replace('/api/mantenimiento', '');
@@ -171,7 +172,11 @@ export function simularApiExpediente(fetchMock: Mock, estado: EstadoSimulado): E
     }
 
     if (ruta === '/catalogos-texto') {
-      return json(200, [{ id: 'giros', titulo: 'Giros de negocio', items: ['Alimentos', 'Energía'], soloAdministrador: false }]);
+      return json(200, [giros]);
+    }
+    if (ruta === '/catalogos-texto/giros/items' && metodo === 'POST') {
+      if (!giros.items.includes(cuerpo.item)) giros.items.push(cuerpo.item);
+      return json(201, giros);
     }
     if (ruta === '/insumos') return json(200, { total: 1, limit: 100, offset: 0, items: [insumoApi] });
     if (ruta === '/equipos') return json(200, { total: 1, limit: 100, offset: 0, items: [equipoApi] });

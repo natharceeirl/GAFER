@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ContenidoInforme, EdicionContenidoInforme } from '@gafer/contracts';
 import { useSesion } from '../../../shared/api/sesion';
+import { useToasts } from '../../../shared/lib/toast';
 import { detalleApi, ID_DOC, json } from '../pruebas/api-documentos-simulada';
 import { DocumentoDetailPage } from './DocumentoDetailPage';
 
@@ -62,10 +63,10 @@ function simular(datos: EdicionContenidoInforme, guardar: (cuerpo: unknown) => R
   });
 }
 
-function montar(editarContenidoAlAbrir = false) {
+function montar(rol: 'SUPERVISOR' | 'ADMINISTRADOR' = 'SUPERVISOR', editarContenidoAlAbrir = false) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DocumentoDetailPage id={ID_DOC} rol="SUPERVISOR" onVolver={() => undefined} editarContenidoAlAbrir={editarContenidoAlAbrir} />
+      <DocumentoDetailPage id={ID_DOC} rol={rol} onVolver={() => undefined} editarContenidoAlAbrir={editarContenidoAlAbrir} />
     </QueryClientProvider>,
   );
 }
@@ -77,6 +78,7 @@ describe('Corrección del contenido del informe', () => {
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
     useSesion.setState({ token: 'jwt', usuario: null });
+    useToasts.setState({ toasts: [] });
   });
 
   afterEach(() => {
@@ -85,12 +87,32 @@ describe('Corrección del contenido del informe', () => {
     vi.unstubAllGlobals();
   });
 
-  it('guarda solo lo corregido con la versión leída y vuelve a la vista de lectura', async () => {
-    const corregida = edicion({ version: 4 });
-    simular(edicion(), () => json(200, corregida));
+  it('al volver de la vista previa conserva el formulario y los cambios sin guardar', async () => {
+    simular(edicion());
     montar();
     fireEvent.click(await screen.findByRole('button', { name: 'Editar contenido' }));
     const formulario = screen.getByRole('form', { name: 'Corregir contenido del informe' });
+    const areas = within(formulario).getByLabelText('Áreas atendidas');
+    expect(screen.getByRole('button', { name: 'Contenido y edición', pressed: true })).toBeInTheDocument();
+    fireEvent.change(areas, { target: { value: 'Cocina' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Vista previa PDF (borrador)' }));
+    expect(formulario).not.toBeVisible();
+    expect(screen.getByRole('button', { name: 'Ver vista previa (borrador)' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Contenido y edición' }));
+    expect(formulario).toBeVisible();
+    expect(areas).toHaveValue('Cocina');
+    expect(llamadasPut()).toHaveLength(0);
+  });
+
+  it('guarda solo lo corregido con la versión leída y vuelve a la vista de lectura', async () => {
+    const corregida = edicion({ version: 4 });
+    simular(edicion(), () => json(200, corregida));
+    montar('ADMINISTRADOR');
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar contenido' }));
+    const formulario = screen.getByRole('form', { name: 'Corregir contenido del informe' });
+    expect(within(formulario).queryByLabelText('Confirme su contraseña de Supervisor')).not.toBeInTheDocument();
     fireEvent.change(within(formulario).getByLabelText('Lote'), { target: { value: 'L-2' } });
     fireEvent.change(within(formulario).getByLabelText('Observaciones'), { target: { value: 'Humedad elevada' } });
     fireEvent.click(within(formulario).getByRole('button', { name: 'Guardar correcciones' }));
@@ -103,13 +125,37 @@ describe('Corrección del contenido del informe', () => {
         insumos: [{ insumoId: INSUMO, lote: 'L-2', vencimiento: '2027-01-31', cantidad: 1.5, concentracion: '25 %', dosis: null, zonas: 'Almacén' }],
       },
     });
-    expect(await screen.findByText('Correcciones guardadas. El PDF las incluirá al aprobar el informe.')).toBeInTheDocument();
+    const mensaje = 'Correcciones guardadas. El PDF las incluirá al aprobar el informe.';
+    expect(await screen.findByText(mensaje)).toHaveAttribute('role', 'status');
+    expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje }));
     expect(screen.queryByRole('form', { name: 'Corregir contenido del informe' })).not.toBeInTheDocument();
+  });
+
+  it('exige la contraseña al Supervisor y la envía con las correcciones', async () => {
+    simular(edicion(), () => json(200, edicion({ version: 4 })));
+    montar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar contenido' }));
+    const formulario = within(screen.getByRole('form', { name: 'Corregir contenido del informe' }));
+    const clave = formulario.getByLabelText('Confirme su contraseña de Supervisor');
+    const guardar = formulario.getByRole('button', { name: 'Guardar correcciones' });
+    expect(clave).toHaveAttribute('type', 'password');
+    expect(clave).toBeRequired();
+    fireEvent.change(formulario.getByLabelText('Áreas atendidas'), { target: { value: 'Cocina' } });
+    fireEvent.click(guardar);
+    expect(clave).toHaveAccessibleDescription('Confirme su contraseña de Supervisor para guardar correcciones.');
+    expect(llamadasPut()).toHaveLength(0);
+
+    fireEvent.change(clave, { target: { value: ' clave de prueba ' } });
+    fireEvent.click(guardar);
+    await waitFor(() => expect(llamadasPut()).toHaveLength(1));
+    expect(JSON.parse(String((llamadasPut()[0][1] as RequestInit).body))).toEqual({
+      version: 3, cambios: { areas: 'Cocina' }, claveConfirmacion: ' clave de prueba ',
+    });
   });
 
   it('spec §4: abierto desde el reporte de roedores de la visita, entra directo a editar el contenido', async () => {
     simular(edicion());
-    montar(true);
+    montar('SUPERVISOR', true);
     expect(await screen.findByRole('form', { name: 'Corregir contenido del informe' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Editar contenido' })).toBeNull();
   });
@@ -134,8 +180,10 @@ describe('Corrección del contenido del informe', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Editar contenido' }));
     const formulario = screen.getByRole('form', { name: 'Corregir contenido del informe' });
     fireEvent.change(within(formulario).getByLabelText('Áreas atendidas'), { target: { value: 'Cocina' } });
+    fireEvent.change(within(formulario).getByLabelText('Confirme su contraseña de Supervisor'), { target: { value: 'prueba' } });
     fireEvent.click(within(formulario).getByRole('button', { name: 'Guardar correcciones' }));
     expect(await within(formulario).findByRole('alert')).toHaveTextContent(mensaje);
+    expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje }));
     expect(within(formulario).getByLabelText('Áreas atendidas')).toHaveValue('Cocina');
   });
 

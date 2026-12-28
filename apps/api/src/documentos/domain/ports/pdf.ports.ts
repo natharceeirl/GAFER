@@ -99,8 +99,8 @@ export interface InsumoPdf {
 export interface ServicioPdf {
   tipoServicio: string;
   frecuencia: string;
-  areaTotalM2: number;
-  areaTratarM2: number;
+  areaTotalM2: number | null;
+  areaTratarM2: number | null;
   /** Con inspección vinculada: los equipos usados, congelados al cierre. Sin inspección: los autorizados. */
   equipos: string[];
 }

@@ -1,10 +1,16 @@
+import { useState } from 'react';
 import { vigenciaRegistro, type Insumo } from '@gafer/contracts';
+import { FileCheck, FileText, FileWarning, Pencil, Power, PowerOff } from 'lucide-react';
 import { fechaLocal } from '../../../shared/lib/fecha';
 import { mensajeDeError } from '../../../shared/api/errores';
+import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
+import { ConfirmDialog } from '../../../shared/ui/molecules/ConfirmDialog';
+import { DataTable } from '../../../shared/ui/molecules/DataTable';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
 import { useActivarInsumo, useDesactivarInsumo, useInsumos } from '../api/use-insumos';
 import { useAbrirPdf } from '../api/use-almacenamiento';
+import { AccionTabla } from '../components/AccionTabla';
 import { ErrorLectura } from '../components/ErrorLectura';
 import { etiquetaEstadoActivo, etiquetaPresentacion } from '../model/catalogos-etiquetas';
 
@@ -39,6 +45,7 @@ export function InsumosSeccion({ onNuevo, onEditar, hoy = fechaLocal() }: Props)
   const activar = useActivarInsumo();
   const desactivar = useDesactivarInsumo();
   const abrir = useAbrirPdf();
+  const [insumoPorDesactivar, setInsumoPorDesactivar] = useState<Insumo | null>(null);
 
   if (insumos.isPending) return <EstadoCargando mensaje="Cargando insumos…" />;
   if (insumos.isError) return <ErrorLectura error={insumos.error} recurso="los insumos" onReintentar={() => void insumos.refetch()} />;
@@ -46,8 +53,17 @@ export function InsumosSeccion({ onNuevo, onEditar, hoy = fechaLocal() }: Props)
   const ocupado = activar.isPending || desactivar.isPending;
   const error = activar.error ?? desactivar.error ?? abrir.error;
 
+  function cambiarEstado(insumo: Insumo) {
+    const activo = insumo.estado === 'ACTIVO';
+    const mutacion = activo ? desactivar : activar;
+    mutacion.mutate(insumo.id, {
+      onSuccess: () => toast.exito(activo ? 'Insumo desactivado.' : 'Insumo activado.'),
+      onError: (error) => toast.error(mensajeDeError(error)),
+    });
+  }
+
   return (
-    <div className="mant-seccion">
+    <div className="mant-seccion mant-seccion--tabla">
       <div className="mant-barra">
         <p className="mant-barra__texto">
           La ficha técnica y la MSDS de cada insumo se anexan solas al PDF cuando el insumo se consume (decisión C14).
@@ -61,83 +77,103 @@ export function InsumosSeccion({ onNuevo, onEditar, hoy = fechaLocal() }: Props)
           {mensajeDeError(error)}
         </p>
       ) : null}
-      {insumos.data.length === 0 ? (
-        <p className="clientes-page__vacio">Todavía no hay insumos registrados.</p>
-      ) : (
-        <table className="mant-tabla tabular">
-          <thead>
-            <tr>
-              <th>Producto</th>
-              <th>Principio activo</th>
-              <th>Presentación</th>
-              <th>Conc.</th>
-              <th>N° DIGESA</th>
-              <th>Dosis estándar</th>
-              <th title="Se adjuntan solos al PDF cuando el insumo se consume (decisión C14)">Anexos del PDF</th>
-              <th>Estado</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {insumos.data.map((i) => (
-              <tr key={i.id} className={i.estado === 'INACTIVO' ? 'mant-fila--inactiva' : undefined}>
-                <td>{i.nombreComercial}</td>
-                <td>{i.principioActivo}</td>
-                <td>{etiquetaPresentacion(i.presentacion)}</td>
-                <td>{i.concentracion}</td>
-                <td className="mant-tabla__mono">
-                  {i.registroDigesa}
-                  <AvisoVigencia insumo={i} hoy={hoy} />
-                </td>
-                <td>{i.dosisEstandar}</td>
-                <td className="mant-tabla__anexos">
-                  <button type="button" className="mant-enlace" aria-label={`Ver ficha técnica de ${i.nombreComercial}`} disabled={abrir.isPending} onClick={() => abrir.mutate(i.fichaTecnicaKey)}>
-                    Ficha técnica
-                  </button>
-                  {' · '}
-                  <button type="button" className="mant-enlace" aria-label={`Ver hoja MSDS de ${i.nombreComercial}`} disabled={abrir.isPending} onClick={() => abrir.mutate(i.hojaMsdsKey)}>
-                    MSDS
-                  </button>
-                  {' · '}
-                  {i.resolucionKey ? (
-                    <button
-                      type="button"
-                      className="mant-enlace"
-                      aria-label={`Ver autorización DIGESA de ${i.nombreComercial}`}
-                      disabled={abrir.isPending}
-                      onClick={() => abrir.mutate(i.resolucionKey as string)}
-                    >
-                      Resolución
-                    </button>
-                  ) : (
+      <DataTable
+        filas={insumos.data}
+        clave={(i) => i.id}
+        columnas={[
+          { id: 'nombre', etiqueta: 'Producto', render: (i) => i.nombreComercial, valorOrden: (i) => i.nombreComercial },
+          {
+            id: 'principio',
+            etiqueta: 'Principio activo',
+            render: (i) => (
+              <>
+                {i.principioActivo}
+                {i.concentracion && <small className="mant-tabla__detalle">Conc. {i.concentracion}</small>}
+              </>
+            ),
+            valorOrden: (i) => i.principioActivo,
+          },
+          { id: 'presentacion', etiqueta: 'Presentación', render: (i) => etiquetaPresentacion(i.presentacion), valorOrden: (i) => etiquetaPresentacion(i.presentacion) },
+          {
+            id: 'digesa',
+            etiqueta: 'N° DIGESA',
+            render: (i) => (
+              <span className="mant-tabla__mono">
+                {i.registroDigesa}
+                <AvisoVigencia insumo={i} hoy={hoy} />
+              </span>
+            ),
+            valorOrden: (i) => i.registroDigesa,
+          },
+          { id: 'dosis', etiqueta: 'Dosis', render: (i) => i.dosisEstandar },
+          {
+            id: 'anexos',
+            etiqueta: 'Anexos',
+            render: (i) => {
+              const resolucion = i.resolucionKey;
+              return (
+                <div className="mant-anexos">
+                  <div className="dt-acciones">
+                    <AccionTabla icono={FileText} etiqueta={`Ver ficha técnica de ${i.nombreComercial}`} disabled={abrir.isPending} onClick={() => abrir.mutate(i.fichaTecnicaKey)} />
+                    <AccionTabla icono={FileWarning} etiqueta={`Ver hoja MSDS de ${i.nombreComercial}`} disabled={abrir.isPending} onClick={() => abrir.mutate(i.hojaMsdsKey)} />
+                    {resolucion ? (
+                      <AccionTabla icono={FileCheck} etiqueta={`Ver autorización DIGESA de ${i.nombreComercial}`} disabled={abrir.isPending} onClick={() => abrir.mutate(resolucion)} />
+                    ) : null}
+                  </div>
+                  {!resolucion ? (
                     <span className="mant-estado mant-estado--warn" title="Falta la resolución directoral (spec §7.4); adjúntela al editar el insumo.">
                       Sin autorización DIGESA
                     </span>
-                  )}
-                </td>
-                <td>
-                  <span className={`mant-estado mant-estado--${i.estado === 'ACTIVO' ? 'ok' : 'off'}`}>{etiquetaEstadoActivo(i.estado)}</span>
-                </td>
-                <td>
-                  <div className="mant-acciones">
-                    <button type="button" className="mant-enlace" aria-label={`Editar insumo ${i.nombreComercial}`} disabled={ocupado} onClick={() => onEditar(i)}>
-                      Editar
-                    </button>
-                    {i.estado === 'ACTIVO' ? (
-                      <button type="button" className="mant-enlace" aria-label={`Desactivar insumo ${i.nombreComercial}`} disabled={ocupado} onClick={() => desactivar.mutate(i.id)}>
-                        Desactivar
-                      </button>
-                    ) : (
-                      <button type="button" className="mant-enlace" aria-label={`Activar insumo ${i.nombreComercial}`} disabled={ocupado} onClick={() => activar.mutate(i.id)}>
-                        Activar
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  ) : null}
+                </div>
+              );
+            },
+          },
+          {
+            id: 'estado',
+            etiqueta: 'Estado',
+            render: (i) => (
+              <span className={`mant-estado mant-estado--${i.estado === 'ACTIVO' ? 'ok' : 'off'}`}>{etiquetaEstadoActivo(i.estado)}</span>
+            ),
+            valorOrden: (i) => etiquetaEstadoActivo(i.estado),
+          },
+          {
+            id: 'acciones',
+            etiqueta: 'Acciones',
+            render: (i) => (
+              <div className="dt-acciones">
+                <AccionTabla icono={Pencil} etiqueta={`Editar insumo ${i.nombreComercial}`} disabled={ocupado} onClick={() => onEditar(i)} />
+                <AccionTabla
+                  icono={i.estado === 'ACTIVO' ? PowerOff : Power}
+                  etiqueta={`${i.estado === 'ACTIVO' ? 'Desactivar' : 'Activar'} insumo ${i.nombreComercial}`}
+                  disabled={ocupado}
+                  onClick={() => i.estado === 'ACTIVO' ? setInsumoPorDesactivar(i) : cambiarEstado(i)}
+                />
+              </div>
+            ),
+          },
+        ]}
+        busqueda={{
+          placeholder: 'Buscar por producto, principio activo o DIGESA…',
+          textoBusqueda: (i) => [i.nombreComercial, i.principioActivo, i.registroDigesa, etiquetaPresentacion(i.presentacion), i.proveedor, etiquetaEstadoActivo(i.estado)].join(' '),
+        }}
+        ordenInicial={{ columnaId: 'digesa', direccion: 'desc' }}
+        ariaLabel="Insumos"
+        mensajeVacio={insumos.data.length ? 'No hay insumos que coincidan con la búsqueda.' : 'Todavía no hay insumos registrados.'}
+      />
+      {insumoPorDesactivar && (
+        <ConfirmDialog
+          abierto
+          titulo={`Desactivar insumo ${insumoPorDesactivar.nombreComercial}`}
+          mensaje="El insumo dejará de estar disponible para nuevos registros de consumo. Puede volver a activarlo desde esta lista."
+          etiquetaConfirmar="Desactivar"
+          variante="peligro"
+          onCancelar={() => setInsumoPorDesactivar(null)}
+          onConfirmar={() => {
+            cambiarEstado(insumoPorDesactivar);
+            setInsumoPorDesactivar(null);
+          }}
+        />
       )}
     </div>
   );

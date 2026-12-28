@@ -3,10 +3,12 @@ const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { deflateSync } from 'zlib';
-import type { DatosInformePdf, RegistroServicioPdf } from '@gafer/api';
+import type { RegistroServicioPdf } from '@gafer/api';
 import { PdfkitInformeRenderer } from './pdfkit-informe.renderer';
 import { cargarLogoGafer } from './logo-gafer';
 import { imagenesPorHoja, type ImagenEnHoja } from '../testing/imagenes-pdf';
+
+type DatosInformePdf = Parameters<PdfkitInformeRenderer['renderizar']>[0];
 
 /** PNG de 1x1 píxel, armado a mano para no depender de archivos binarios en el repositorio. */
 function png1x1(): Buffer {
@@ -261,6 +263,37 @@ describe('PdfkitInformeRenderer (formato de informe de GAFER, sección 6.1)', ()
     const servicio = seccionDe(normal((await leer(await renderer.renderizar(datos))).texto), 'Datos del servicio', '1. Diagnóstico');
     expect(servicio).toMatch(/Área tratada 1[,.]200 m²/);
     expect(servicio).not.toContain('según contrato');
+  });
+
+  it.each([null, undefined, 0])('muestra guiones cuando las áreas contratadas son %s', async (area) => {
+    const datos = datosBase();
+    datos.servicios = datos.servicios.map((s) => ({ ...s, areaTotalM2: area, areaTratarM2: area }));
+    const texto = normal((await leer(await renderer.renderizar(datos))).texto);
+    const servicio = seccionDe(texto, 'Datos del servicio', '1. Diagnóstico');
+    const trabajos = seccionDe(texto, '2. Trabajos realizados', '3. Productos utilizados');
+
+    expect(servicio).toContain('Área total — Área tratada —');
+    expect(servicio).not.toContain('según contrato');
+    expect(trabajos).toContain('Desratización Mensual — —');
+    expect(texto).not.toContain('m²');
+  });
+
+  it('calcula el máximo de cada área con los servicios que tienen esa medición', async () => {
+    const datos = datosBase({
+      servicios: [
+        { tipoServicio: 'DRT', frecuencia: 'MENSUAL', equipos: [], areaTotalM2: null, areaTratarM2: null },
+        { tipoServicio: 'DSF', frecuencia: 'PUNTUAL', equipos: [], areaTotalM2: 800, areaTratarM2: 600 },
+        { tipoServicio: 'DSS', frecuencia: 'PUNTUAL', equipos: [], areaTotalM2: 750, areaTratarM2: 700 },
+      ],
+    });
+    const texto = normal((await leer(await renderer.renderizar(datos))).texto);
+    const servicio = seccionDe(texto, 'Datos del servicio', '1. Diagnóstico');
+    const trabajos = seccionDe(texto, '2. Trabajos realizados', '3. Productos utilizados');
+
+    expect(servicio).toContain('Área total 800 m² Área tratada 700 m² (según contrato)');
+    expect(trabajos).toContain('Desratización Mensual — —');
+    expect(trabajos).toContain('Desinfección Puntual 800 m² 600 m²');
+    expect(trabajos).toContain('Desinsectación Puntual 750 m² 700 m²');
   });
 
   it('trabajos realizados marca con X los servicios del documento, en el orden del modelo', async () => {
@@ -848,5 +881,25 @@ describe('PdfkitInformeRenderer: requisitos del cliente (sección 8)', () => {
   it('las áreas atendidas figuran en los datos del servicio (requisitos 5-7)', async () => {
     const t = await texto(datosBase({ registro: registroCampo({ areas: 'Almacén y cocina' }) }));
     expect(seccionDe(t, 'Datos del servicio', '1. Diagnóstico')).toContain('Áreas atendidas Almacén y cocina');
+  });
+
+  it('portada, resumen y casillas incluyen el nombre completo en servicios de limpieza (LRA)', async () => {
+    const t = await texto(
+      datosBase({
+        servicios: [
+          {
+            tipoServicio: 'LRA',
+            frecuencia: 'SEMESTRAL',
+            areaTotalM2: 0,
+            areaTratarM2: 0,
+            equipos: [],
+          },
+        ],
+      }),
+    );
+    expect(t).toContain('LIMPIEZA DE RESERVORIOS DE AGUA POTABLE');
+    expect(seccionDe(t, '2. Trabajos realizados', '3. Productos utilizados')).toContain(
+      'Limpieza de reservorios de agua potable ( X )',
+    );
   });
 });

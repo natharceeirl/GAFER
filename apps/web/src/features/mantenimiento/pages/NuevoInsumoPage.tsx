@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { CategoriaToxicologicaSchema, ETIQUETAS_CATEGORIA_TOXICOLOGICA } from '@gafer/contracts';
+import { CategoriaToxicologicaSchema, ETIQUETAS_CATEGORIA_TOXICOLOGICA, type PresentacionInsumo, type UnidadMedidaInsumo } from '@gafer/contracts';
 import { AltaFormLayout } from '../../cliente-expediente/components/AltaForm';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
+import { useCatalogosPersonalizados } from '../api/use-formulario-configurable';
 import { CampoPdf } from '../components/CampoPdf';
-import { PRESENTACIONES, UNIDADES_MEDIDA } from '../model/catalogos-etiquetas';
+import { opcionesCatalogoMantenimiento, UNIDADES_MEDIDA } from '../model/catalogos-etiquetas';
 import { FICHA_TECNICA_VACIA, type DatosInsumo, type IngredienteFormulario } from '../model/insumo-mapper';
 import { validarInsumo } from '../model/validaciones';
 
@@ -24,6 +25,16 @@ interface Props {
 }
 
 const SIN_ERRORES: Errores<keyof DatosInsumo> = {};
+
+const UNIDADES_SOLIDOS = ['G', 'KG', 'UNIDAD'] as const;
+const UNIDADES_SUGERIDAS: Partial<Record<PresentacionInsumo, readonly UnidadMedidaInsumo[]>> = {
+  LIQUIDO: ['ML', 'L'],
+  POLVO: UNIDADES_SOLIDOS,
+  BLOQUE: UNIDADES_SOLIDOS,
+  SOBRE: [...UNIDADES_SOLIDOS, 'SOBRE'],
+  GEL: UNIDADES_SOLIDOS,
+  OTRO: [],
+};
 
 const INICIAL: DatosInsumo = {
   nombreComercial: '',
@@ -55,6 +66,9 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
   const [subiendoMsds, setSubiendoMsds] = useState(false);
   const [subiendoResolucion, setSubiendoResolucion] = useState(false);
   const subiendo = subiendoFicha || subiendoMsds || subiendoResolucion;
+  const { data: personalizadas } = useCatalogosPersonalizados();
+  const presentaciones = opcionesCatalogoMantenimiento('presentaciones-insumo', personalizadas, datos.presentacion);
+  const sugeridas = UNIDADES_SUGERIDAS[datos.presentacion] ?? [];
   /** Spec §7.4: la autorización DIGESA es obligatoria en el alta; un insumo antiguo sin ella se edita con un aviso. */
   const exigirResolucion = !edicion || inicial.resolucionKey !== '';
 
@@ -115,27 +129,27 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
       onCancelar={onCancelar}
     >
       <Bloque titulo="Producto">
-        <Campo id="ins-nombre" label="Nombre comercial" error={visibles.nombreComercial} ancho="completo">
+        <Campo obligatorio id="ins-nombre" label="Nombre comercial" error={visibles.nombreComercial} ancho="completo">
           <input
-            {...ariaError('ins-nombre', visibles.nombreComercial)}
+            required {...ariaError('ins-nombre', visibles.nombreComercial)}
             type="text"
             value={datos.nombreComercial}
             onChange={(e) => set('nombreComercial', e.target.value)}
             placeholder="Ej.: Producto X 10 %"
           />
         </Campo>
-        <Campo id="ins-principio" label="Principio activo" error={visibles.principioActivo}>
+        <Campo obligatorio id="ins-principio" label="Principio activo" error={visibles.principioActivo}>
           <input
-            {...ariaError('ins-principio', visibles.principioActivo)}
+            required {...ariaError('ins-principio', visibles.principioActivo)}
             type="text"
             value={datos.principioActivo}
             onChange={(e) => set('principioActivo', e.target.value)}
             placeholder="Ej.: Principio activo"
           />
         </Campo>
-        <Campo id="ins-digesa" label="Registro DIGESA" error={visibles.registroDigesa} ayuda="Registro oficial del producto; no se repite entre insumos.">
+        <Campo obligatorio id="ins-digesa" label="Registro DIGESA" error={visibles.registroDigesa} ayuda="Registro oficial del producto; no se repite entre insumos.">
           <input
-            {...ariaError('ins-digesa', visibles.registroDigesa)}
+            required {...ariaError('ins-digesa', visibles.registroDigesa)}
             className="ff-campo__mono"
             type="text"
             value={datos.registroDigesa}
@@ -143,38 +157,45 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
             placeholder="Ej.: DIG-0000-XX"
           />
         </Campo>
-        <Campo id="ins-presentacion" label="Presentación" error={visibles.presentacion}>
-          <select {...ariaError('ins-presentacion', visibles.presentacion)} value={datos.presentacion} onChange={(e) => set('presentacion', e.target.value as DatosInsumo['presentacion'])}>
+        <Campo obligatorio id="ins-presentacion" label="Presentación" error={visibles.presentacion}>
+          <select required {...ariaError('ins-presentacion', visibles.presentacion)} value={datos.presentacion} onChange={(e) => set('presentacion', e.target.value)}>
             <option value="">Seleccione…</option>
-            {PRESENTACIONES.map((p) => (
+            {presentaciones.map((p) => (
               <option key={p.codigo} value={p.codigo}>
                 {p.etiqueta}
               </option>
             ))}
           </select>
         </Campo>
-        <Campo id="ins-unidad" label="Unidad de medida" error={visibles.unidadMedida} ayuda="Unidad en que se descuentan el stock y los consumos.">
-          <select {...ariaError('ins-unidad', visibles.unidadMedida)} value={datos.unidadMedida} onChange={(e) => set('unidadMedida', e.target.value as DatosInsumo['unidadMedida'])}>
+        <Campo obligatorio id="ins-unidad" label="Unidad de medida" error={visibles.unidadMedida} ayuda="Unidad en que se descuentan el stock y los consumos.">
+          <select required {...ariaError('ins-unidad', visibles.unidadMedida)} value={datos.unidadMedida} onChange={(e) => set('unidadMedida', e.target.value as DatosInsumo['unidadMedida'])}>
             <option value="">Seleccione…</option>
-            {UNIDADES_MEDIDA.map((u) => (
-              <option key={u.codigo} value={u.codigo}>
-                {u.etiqueta}
-              </option>
-            ))}
+            {sugeridas.length > 0 && (
+              <optgroup label="Unidades sugeridas">
+                {UNIDADES_MEDIDA.filter((u) => sugeridas.includes(u.codigo)).map((u) => (
+                  <option key={u.codigo} value={u.codigo}>{u.etiqueta}</option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label="Otras unidades">
+              {UNIDADES_MEDIDA.filter((u) => !sugeridas.includes(u.codigo)).map((u) => (
+                <option key={u.codigo} value={u.codigo}>{u.etiqueta}</option>
+              ))}
+            </optgroup>
           </select>
         </Campo>
-        <Campo id="ins-concentracion" label="Concentración" error={visibles.concentracion}>
+        <Campo obligatorio id="ins-concentracion" label="Concentración" error={visibles.concentracion}>
           <input
-            {...ariaError('ins-concentracion', visibles.concentracion)}
+            required {...ariaError('ins-concentracion', visibles.concentracion)}
             type="text"
             value={datos.concentracion}
             onChange={(e) => set('concentracion', e.target.value)}
             placeholder="0.005%"
           />
         </Campo>
-        <Campo id="ins-dosis" label="Dosis estándar" error={visibles.dosisEstandar} ayuda="Es la dosis que se propone al contratar un servicio.">
+        <Campo obligatorio id="ins-dosis" label="Dosis estándar" error={visibles.dosisEstandar} ayuda="Es la dosis que se propone al contratar un servicio.">
           <input
-            {...ariaError('ins-dosis', visibles.dosisEstandar)}
+            required {...ariaError('ins-dosis', visibles.dosisEstandar)}
             type="text"
             value={datos.dosisEstandar}
             onChange={(e) => set('dosisEstandar', e.target.value)}
@@ -231,10 +252,17 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
           <div key={i} className="ff-campo ff-campo--completo mant-ingrediente">
             <label htmlFor={`ins-ingrediente-${i}`}>{`Ingrediente activo ${i + 1}`}</label>
             <div className="mant-ingrediente__fila">
-              <input id={`ins-ingrediente-${i}`} type="text" value={ingrediente.nombre} onChange={(e) => setIngrediente(i, { nombre: e.target.value })} />
+              <input
+                id={`ins-ingrediente-${i}`}
+                type="text"
+                aria-invalid={visibles.ingredientesActivos && !ingrediente.nombre.trim() ? true : undefined}
+                value={ingrediente.nombre}
+                onChange={(e) => setIngrediente(i, { nombre: e.target.value })}
+              />
               <input
                 type="text"
                 aria-label={`Concentración del ingrediente ${i + 1}`}
+                aria-invalid={visibles.ingredientesActivos && !ingrediente.concentracion.trim() ? true : undefined}
                 placeholder="Concentración"
                 value={ingrediente.concentracion}
                 onChange={(e) => setIngrediente(i, { concentracion: e.target.value })}
@@ -259,6 +287,7 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
 
       <Bloque titulo="Anexos del PDF">
         <CampoPdf
+          obligatorio
           id="ins-ficha"
           etiqueta="Ficha técnica (PDF)"
           carpeta="ficha-tecnica"
@@ -268,6 +297,7 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
           error={visibles.fichaTecnicaKey}
         />
         <CampoPdf
+          obligatorio
           id="ins-msds"
           etiqueta="Hoja de seguridad MSDS (PDF)"
           carpeta="hoja-msds"
@@ -277,6 +307,7 @@ export function NuevoInsumoPage({ inicial, registrosExistentes = [], enviando = 
           error={visibles.hojaMsdsKey}
         />
         <CampoPdf
+          obligatorio={exigirResolucion}
           id="ins-resolucion-directoral"
           etiqueta="Autorización DIGESA — resolución directoral (PDF)"
           carpeta="resolucion-directoral"

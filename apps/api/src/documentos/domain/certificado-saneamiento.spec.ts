@@ -105,6 +105,14 @@ describe('armarCertificado', () => {
       .toThrow('La fecha de emisión no puede ser anterior a la del servicio (20/11/2026)');
   });
 
+  it('conserva el área tratada en null cuando el contrato no la indica', () => {
+    const datos = armarCertificado(informe(), origen({ areaTratarM2: null }), {
+      fechaEmision: '2026-11-22',
+      vigenteHasta: '2027-06-30',
+    });
+    expect(CertificadoSaneamientoSchema.parse(datos).areaTratadaM2).toBeNull();
+  });
+
   it('no arma un certificado que no se puede emitir', () => {
     expect(() => armarCertificado(informe({ estado: 'OBSERVADO' }), origen(), { fechaEmision: '2026-11-22', vigenteHasta: '2027-01-01' })).toThrow('aún no está aprobado');
   });

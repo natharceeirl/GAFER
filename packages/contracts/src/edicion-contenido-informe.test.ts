@@ -26,6 +26,13 @@ describe('Corrección del contenido del informe', () => {
     expect(condiciones({ temperatura: 'templado' }).success).toBe(false);
   });
 
+  it('acepta una contraseña de confirmación opcional y conserva sus espacios', () => {
+    const solicitud = { version: 0, cambios: {} };
+    expect(CorreccionContenidoInformeSchema.parse(solicitud)).toEqual(solicitud);
+    expect(CorreccionContenidoInformeSchema.parse({ ...solicitud, claveConfirmacion: ' prueba ' }).claveConfirmacion).toBe(' prueba ');
+    expect(CorreccionContenidoInformeSchema.safeParse({ ...solicitud, claveConfirmacion: '' }).success).toBe(false);
+  });
+
   it('exige estado general y nivel de infestación; los valores vienen de catálogos editables (§13)', () => {
     const diagnostico = (d: object) => CorreccionContenidoInformeSchema.safeParse({
       version: 0, cambios: { diagnostico: { estadoGeneral: 'Bueno', nivelInfestacion: 'Bajo', hallazgos: [], detalle: null, ...d } },

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { LARGO_MAXIMO_TELEFONO } from '@gafer/contracts';
 import { AltaFormLayout } from '../../cliente-expediente/components/AltaForm';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
@@ -72,9 +71,9 @@ export function NuevoPersonalPage({ inicial, existentes = SIN_EXISTENTES, envian
       onCancelar={onCancelar}
     >
       <Bloque titulo="Datos personales">
-        <Campo id="per-dni" label="DNI" error={visibles.dni}>
+        <Campo obligatorio id="per-dni" label="DNI" error={visibles.dni}>
           <input
-            {...ariaError('per-dni', visibles.dni)}
+            required {...ariaError('per-dni', visibles.dni)}
             className="ff-campo__mono"
             type="text"
             inputMode="numeric"
@@ -84,20 +83,20 @@ export function NuevoPersonalPage({ inicial, existentes = SIN_EXISTENTES, envian
             placeholder="Ej.: 12345678"
           />
         </Campo>
-        <Campo id="per-telefono" label="Teléfono" error={visibles.telefono}>
-          <input {...ariaError('per-telefono', visibles.telefono)} type="tel" inputMode="tel" maxLength={LARGO_MAXIMO_TELEFONO} value={datos.telefono} onChange={(e) => set('telefono', e.target.value)} placeholder="Ej.: 900 000 000" />
+        <Campo obligatorio id="per-telefono" label="Teléfono" error={visibles.telefono}>
+          <input required {...ariaError('per-telefono', visibles.telefono)} type="tel" inputMode="tel" maxLength={9} value={datos.telefono} onChange={(e) => set('telefono', e.target.value)} placeholder="Ej.: 900000000" />
         </Campo>
-        <Campo id="per-nombres" label="Nombres" error={visibles.nombres}>
-          <input {...ariaError('per-nombres', visibles.nombres)} type="text" value={datos.nombres} onChange={(e) => set('nombres', e.target.value)} placeholder="Ej.: Juan Carlos" />
+        <Campo obligatorio id="per-nombres" label="Nombres" error={visibles.nombres}>
+          <input required {...ariaError('per-nombres', visibles.nombres)} type="text" value={datos.nombres} onChange={(e) => set('nombres', e.target.value)} placeholder="Ej.: Juan Carlos" />
         </Campo>
-        <Campo id="per-apellidos" label="Apellidos" error={visibles.apellidos}>
-          <input {...ariaError('per-apellidos', visibles.apellidos)} type="text" value={datos.apellidos} onChange={(e) => set('apellidos', e.target.value)} placeholder="Ej.: Pérez López" />
+        <Campo obligatorio id="per-apellidos" label="Apellidos" error={visibles.apellidos}>
+          <input required {...ariaError('per-apellidos', visibles.apellidos)} type="text" value={datos.apellidos} onChange={(e) => set('apellidos', e.target.value)} placeholder="Ej.: Pérez López" />
         </Campo>
       </Bloque>
 
       <Bloque titulo="Acceso al sistema">
-        <Campo id="per-cargo" label="Cargo" error={visibles.cargo}>
-          <select {...ariaError('per-cargo', visibles.cargo)} value={datos.cargo} onChange={(e) => set('cargo', e.target.value as DatosPersonal['cargo'])}>
+        <Campo obligatorio id="per-cargo" label="Cargo" error={visibles.cargo}>
+          <select required {...ariaError('per-cargo', visibles.cargo)} value={datos.cargo} onChange={(e) => set('cargo', e.target.value as DatosPersonal['cargo'])}>
             <option value="">Seleccione…</option>
             {CARGOS_PERSONAL.map((c) => (
               <option key={c.codigo} value={c.codigo}>

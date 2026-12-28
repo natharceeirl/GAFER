@@ -7,7 +7,7 @@ import { SolicitarVistaPreviaUseCase } from '../application/solicitar-vista-prev
 import { ConsultarVistaPreviaUseCase } from '../application/consultar-vista-previa.usecase';
 
 /**
- * Spec §8.3: vista previa (borrador) del PDF del Reporte de Inspección de Roedores mientras está en revisión u
+ * Vista previa (borrador) del PDF de un informe o reporte mientras está en revisión u
  * observado. Va aparte de `GET/POST :id/pdf`: el borrador nunca se entrega por las rutas del PDF final, no tiene huella
  * SHA-256 ni versión y no cambia el documento. Queda ligado a la revisión del documento con que se pidió.
  */
@@ -26,13 +26,13 @@ export class VistaPreviaController {
   @ApiOperation({
     summary: 'Pedir la vista previa (borrador) del PDF',
     description:
-      'Encola el dibujo del PDF con el mismo generador del PDF final y la marca de agua "BORRADOR". Solo para el Reporte ' +
-      'de Inspección de Roedores en revisión u observado. Reemplaza (y borra) la vista previa anterior del documento. ' +
+      'Encola el dibujo del PDF con el mismo generador del PDF final y la marca de agua "BORRADOR". Solo para informes ' +
+      'y reportes en revisión u observados. Reemplaza (y borra) la vista previa anterior del documento. ' +
       'Consulte el avance en `GET /documentos/:id/vista-previa/:solicitudId`.',
   })
   @ApiParam({ name: 'id', description: 'UUID del documento' })
   @ApiResponse({ status: 202, description: 'Vista previa encolada (`estado: PENDIENTE`)' })
-  @ApiResponse({ status: 409, description: 'No es un reporte de roedores, o no está en revisión ni observado' })
+  @ApiResponse({ status: 409, description: 'Tipo de documento o estado incompatible con la vista previa' })
   @ApiResponse({ status: 503, description: 'La cola no respondió' })
   solicitar(@Param('id', new ParseUUIDPipe()) id: string): Promise<EstadoVistaPrevia> {
     return this.solicitarVistaPrevia.ejecutar(id);

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EstadoOperativoEquipo } from '@gafer/contracts';
+import { estadisticasKeys } from '../../estadisticas/api/use-estadisticas';
 import type { DatosEquipo } from '../model/equipo-mapper';
 import { actualizarEquipo, cambiarEstadoEquipo, crearEquipo, listarEquipos } from './equipos-api';
 
@@ -14,7 +15,11 @@ export function useEquipos(habilitado = true) {
 
 function useInvalidarEquipos() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: equiposKeys.todos, refetchType: 'all' });
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: equiposKeys.todos, refetchType: 'all' }),
+      queryClient.invalidateQueries({ queryKey: estadisticasKeys.alertas }),
+    ]);
 }
 
 export function useCrearEquipo() {

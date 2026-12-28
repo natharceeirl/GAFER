@@ -58,7 +58,7 @@ describe('Selección de anexos y fotografías del PDF (dominio, Spec §4, §6.1,
     });
 
     it('marca como excluidos los anexos que se quitaron, sin perder sus claves', () => {
-      const seleccion: SeleccionPdf = { anexosExcluidos: { [INSUMO_B]: ['FICHA_TECNICA', 'RESOLUCION'] }, fotos: null };
+      const seleccion: SeleccionPdf = { ...SELECCION_POR_DEFECTO, anexosExcluidos: { [INSUMO_B]: ['FICHA_TECNICA', 'RESOLUCION'] } };
       const [a, b, antiguo] = aplicarSeleccionAnexos(anexos, seleccion);
       expect(a).toEqual(anexos[0].anexo);
       expect(b).toEqual({ ...anexos[1].anexo, excluidos: ['FICHA_TECNICA', 'RESOLUCION'] });
@@ -67,7 +67,7 @@ describe('Selección de anexos y fotografías del PDF (dominio, Spec §4, §6.1,
     });
 
     it('guarda lo que se excluye de cada insumo y conserva los demás', () => {
-      const actual: SeleccionPdf = { anexosExcluidos: { [INSUMO_A]: ['HOJA_MSDS'] }, fotos: null };
+      const actual: SeleccionPdf = { ...SELECCION_POR_DEFECTO, anexosExcluidos: { [INSUMO_A]: ['HOJA_MSDS'] } };
       const nueva = construirSeleccion(actual, { version: 0, anexos: [{ insumoId: INSUMO_B, incluidos: ['HOJA_MSDS'] }] }, anexos, fotos);
       expect(nueva.anexosExcluidos).toEqual({ [INSUMO_A]: ['HOJA_MSDS'], [INSUMO_B]: ['FICHA_TECNICA', 'RESOLUCION'] });
       const todos = construirSeleccion(nueva, { version: 1, anexos: [{ insumoId: INSUMO_A, incluidos: ['HOJA_MSDS', 'FICHA_TECNICA'] }] }, anexos, fotos);
@@ -89,8 +89,8 @@ describe('Selección de anexos y fotografías del PDF (dominio, Spec §4, §6.1,
 
     it('con selección, las elegidas en su orden', () => {
       const elegidas = [fotos[22].id, fotos[0].id, fotos[7].id];
-      expect(fotosDelPdf(fotos, { anexosExcluidos: {}, fotos: elegidas })).toEqual(elegidas);
-      expect(fotosDelPdf(fotos, { anexosExcluidos: {}, fotos: [] })).toEqual([]);
+      expect(fotosDelPdf(fotos, { ...SELECCION_POR_DEFECTO, fotos: elegidas })).toEqual(elegidas);
+      expect(fotosDelPdf(fotos, { ...SELECCION_POR_DEFECTO, fotos: [] })).toEqual([]);
     });
 
     it('construye la selección, vuelve al orden de captura con null y conserva lo guardado si no se envía', () => {
@@ -109,7 +109,7 @@ describe('Selección de anexos y fotografías del PDF (dominio, Spec §4, §6.1,
 
   describe('diferencias para la auditoría', () => {
     it('un evento por insumo cuyo conjunto de anexos cambia, con lo original (todos)', () => {
-      const despues: SeleccionPdf = { anexosExcluidos: { [INSUMO_B]: ['RESOLUCION'] }, fotos: null };
+      const despues: SeleccionPdf = { ...SELECCION_POR_DEFECTO, anexosExcluidos: { [INSUMO_B]: ['RESOLUCION'] } };
       expect(diferenciasSeleccion(SELECCION_POR_DEFECTO, despues, anexos, fotos)).toEqual([{
         campo: 'anexos',
         anterior: { insumoId: INSUMO_B, producto: 'Deltametrina 5', incluidos: ['FICHA_TECNICA', 'HOJA_MSDS', 'RESOLUCION'] },
@@ -119,7 +119,7 @@ describe('Selección de anexos y fotografías del PDF (dominio, Spec §4, §6.1,
     });
 
     it('las fotografías se registran con su etiqueta, en el orden del PDF', () => {
-      const despues: SeleccionPdf = { anexosExcluidos: {}, fotos: [fotos[4].id, fotos[0].id] };
+      const despues: SeleccionPdf = { ...SELECCION_POR_DEFECTO, fotos: [fotos[4].id, fotos[0].id] };
       const [cambio] = diferenciasSeleccion(SELECCION_POR_DEFECTO, despues, anexos, fotos);
       expect(cambio.campo).toBe('fotosSeleccionadas');
       expect(cambio.anterior).toEqual(fotos.slice(0, 20).map(({ id, etiqueta }) => ({ id, etiqueta })));
@@ -128,7 +128,7 @@ describe('Selección de anexos y fotografías del PDF (dominio, Spec §4, §6.1,
     });
 
     it('sin cambios efectivos no hay nada que registrar', () => {
-      const igualQuePorDefecto: SeleccionPdf = { anexosExcluidos: {}, fotos: fotos.slice(0, 20).map((f) => f.id) };
+      const igualQuePorDefecto: SeleccionPdf = { ...SELECCION_POR_DEFECTO, fotos: fotos.slice(0, 20).map((f) => f.id) };
       expect(diferenciasSeleccion(SELECCION_POR_DEFECTO, igualQuePorDefecto, anexos, fotos)).toEqual([]);
     });
   });

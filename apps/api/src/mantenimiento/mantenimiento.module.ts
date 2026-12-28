@@ -66,6 +66,7 @@ import { CAMPO_PERSONALIZADO_REPOSITORY } from './domain/ports/campo-personaliza
 import { FormularioConfigurableController } from './infrastructure/formulario-configurable.controller';
 import { ActualizarVinculosCatalogoTextoUseCase } from './application/actualizar-vinculos-catalogo-texto.usecase';
 import { ActualizarCatalogoEtiquetasUseCase, ListarCatalogosEtiquetasUseCase } from './application/catalogos-etiquetas.usecases';
+import { CatalogosPersonalizadosUseCase } from './application/catalogos-personalizados.usecase';
 import {
   ActualizarCampoPersonalizadoUseCase,
   ListarCamposPersonalizadosUseCase,
@@ -86,6 +87,7 @@ import { KyselyInspeccionEvidencia } from './infrastructure/adapters/kysely-insp
     ActualizarVinculosCatalogoTextoUseCase,
     ListarCatalogosEtiquetasUseCase,
     ActualizarCatalogoEtiquetasUseCase,
+    CatalogosPersonalizadosUseCase,
     ListarCamposPersonalizadosUseCase,
     RegistrarCampoPersonalizadoUseCase,
     ActualizarCampoPersonalizadoUseCase,

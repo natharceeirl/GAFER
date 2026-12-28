@@ -66,6 +66,25 @@ describe('ObtenerAlertasUseCase (GAF-74)', () => {
     expect(alertas.map((a) => a.id)).toEqual(['EQUIPO_MANTENIMIENTO:eq-cerca']);
   });
 
+  it('usa el día de Lima para incluir el límite de mantenimiento y distinguir hoy de vencido', async () => {
+    const equipos = ['2026-12-02', '2026-12-03', '2027-01-02', '2027-01-03'].map((proximoMantenimiento, i) => ({
+      equipoId: `eq-${i}`,
+      codigoInterno: `EQ-${12 + i}`,
+      nombre: 'Aspersora',
+      proximoMantenimiento,
+    }));
+
+    const { hoy, alertas } = await new ObtenerAlertasUseCase(repo({ equiposConMantenimiento: equipos }))
+      .ejecutar(new Date('2026-12-04T04:59:00Z'));
+
+    expect(hoy).toBe('2026-12-03');
+    expect(alertas.map(({ fecha, severidad }) => [fecha, severidad])).toEqual([
+      ['2026-12-02', 'ALTA'],
+      ['2026-12-03', 'MEDIA'],
+      ['2027-01-02', 'MEDIA'],
+    ]);
+  });
+
   it('suma las alertas de inventario (stock bajo) leídas del módulo de Inventario', async () => {
     const insumoId = '44444444-4444-4444-8444-444444444444';
     const inventario = {

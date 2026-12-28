@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import type { StockInsumo } from '@gafer/contracts';
+import { Save } from 'lucide-react';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { mensajeDeError } from '../../../shared/api/errores';
+import { toast } from '../../../shared/lib/toast';
+import { ariaError } from '../../../shared/ui/molecules/FormFields';
 import { useFijarUmbral } from '../api/use-inventario';
 import { validarUmbral } from '../model/entradas';
 
@@ -11,8 +14,9 @@ export function CeldaUmbral({ stock }: { stock: StockInsumo }) {
   const [error, setError] = useState<string | null>(null);
   const fijar = useFijarUmbral();
   const id = `inv-umbral-${stock.insumoId}`;
+  const dirty = (texto === '' ? null : Number(texto)) !== stock.umbralMinimo;
 
-  function guardar(e: FormEvent) {
+  async function guardar(e: FormEvent) {
     e.preventDefault();
     const resultado = validarUmbral(texto);
     if (!resultado.ok) {
@@ -20,7 +24,14 @@ export function CeldaUmbral({ stock }: { stock: StockInsumo }) {
       return;
     }
     setError(null);
-    fijar.mutate({ insumoId: stock.insumoId, umbralMinimo: resultado.valor }, { onError: (err) => setError(mensajeDeError(err)) });
+    try {
+      await fijar.mutateAsync({ insumoId: stock.insumoId, umbralMinimo: resultado.valor });
+      toast.exito(`Umbral de ${stock.nombreComercial} ${resultado.valor === null ? 'eliminado' : 'guardado'}.`);
+    } catch (err) {
+      const mensaje = mensajeDeError(err);
+      setError(mensaje);
+      toast.error(mensaje);
+    }
   }
 
   return (
@@ -29,21 +40,26 @@ export function CeldaUmbral({ stock }: { stock: StockInsumo }) {
         Umbral de {stock.nombreComercial}
       </label>
       <input
-        id={id}
+        {...ariaError(id, error ?? undefined)}
         type="number"
         min={0}
         inputMode="decimal"
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
         placeholder="Sin umbral"
-        aria-invalid={error ? true : undefined}
       />
-      <span>{stock.unidadMedida}</span>
-      <Button type="submit" variant="secondary" disabled={fijar.isPending}>
-        Guardar
+      <Button
+        type="submit"
+        variant={dirty ? 'primary' : 'secondary'}
+        className="inv-umbral__guardar"
+        aria-label="Guardar umbral"
+        title="Guardar umbral"
+        disabled={fijar.isPending}
+      >
+        <Save size={15} aria-hidden="true" />
       </Button>
       {error ? (
-        <span className="inv-umbral__error" role="alert">
+        <span className="inv-umbral__error" id={`${id}-error`} role="alert">
           {error}
         </span>
       ) : null}

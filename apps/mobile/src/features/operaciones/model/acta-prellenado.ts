@@ -3,13 +3,167 @@
  * Nunca pisa lo que el técnico ya puso en el acta: solo llena lo que está vacío.
  */
 import type { ActaServicioDrtBorrador } from '@gafer/contracts';
-import type { FormularioCampo } from './formulario-campo';
-import { ceboVisitaEnActa } from './drt-visita';
+import type { FormularioCampo, InsumoAplicado } from './formulario-campo';
+import { CEBO_VISITA_VACIO, ceboVisitaDesdeInsumos, ceboVisitaEnActa, normalizarDrtLocal, type DrtLocal } from './drt-visita';
+import { esTrampa } from './estaciones-drt';
 
-export type DatosFormularioGeneral = Pick<FormularioCampo, 'fecha' | 'horaInicio'>;
+export type DatosFormularioGeneral = Pick<FormularioCampo, 'fecha' | 'horaInicio' | 'areas' | 'proyectoNombre'>;
 
 function vacio(texto: string | undefined | null): boolean {
   return texto === undefined || texto === null || texto.trim() === '';
+}
+
+const CAMPOS_INSUMO_CEBO = ['aplicado', 'lote', 'vencimiento', 'cantidad', 'unidad'] as const;
+type CampoInsumoCebo = (typeof CAMPOS_INSUMO_CEBO)[number];
+
+/** Las correcciones se guardan en el borrador local DRT, que se excluye del cierre. */
+export type FormularioConInsumoCebo = FormularioCampo & {
+  drtLocal?: DrtLocal & { insumoCebo?: { id: string; manuales: CampoInsumoCebo[] } };
+};
+
+function camposManualesPrevios(insumo: InsumoAplicado): CampoInsumoCebo[] {
+  // Los borradores anteriores guardaban directamente lo que el técnico declaró.
+  const campos: CampoInsumoCebo[] = [];
+  if (!vacio(insumo.lote)) campos.push('lote');
+  if (!vacio(insumo.vencimiento)) campos.push('vencimiento');
+  if (!vacio(insumo.cantidad)) campos.push('cantidad', 'unidad');
+  if (insumo.aplicado || campos.length > 0) campos.push('aplicado');
+  return campos;
+}
+
+/** Refleja el lote principal y los gramos aplicados sin sobrescribir correcciones del técnico. */
+export function propagarCeboAlInsumo(
+  formulario: FormularioConInsumoCebo,
+  acta: Pick<ActaServicioDrtBorrador, 'planillaEstaciones' | 'primeraVisita'>,
+): FormularioConInsumoCebo {
+  if (formulario.tipoServicio !== 'DRT' || !formulario.drtLocal) return formulario;
+  const { planillaEstaciones, primeraVisita } = acta;
+  const { ceboVisita } = normalizarDrtLocal(formulario.drtLocal, planillaEstaciones);
+  const anterior = formulario.drtLocal.insumoCebo;
+  const principio = ceboVisita.componenteActivo?.trim().toLowerCase();
+  const insumo = formulario.insumos.find((i) => i.insumoId === anterior?.id)
+    ?? formulario.insumos.find((i) => principio && i.principioActivo?.trim().toLowerCase() === principio)
+    ?? formulario.insumos.find((i) => /rodenticida/i.test(i.nombreComercial ?? '')
+      || ceboVisitaDesdeInsumos([i]) !== CEBO_VISITA_VACIO);
+  if (!insumo) return formulario;
+
+  const lote = ceboVisita.lote.trim();
+  const vencimiento = ceboVisita.vencimiento ?? '';
+  const gramos = ceboVisita.tipoCebo === 'NINGUNO' ? 0 : planillaEstaciones.reduce((total, est) => {
+    if (est.retirada || esTrampa(est) || est.tipoCebo === 'NINGUNO') return total;
+    // Este insumo tiene un solo lote. Los otros lotes conservan su propio registro en el acta.
+    if ((est.lote?.trim() && est.lote.trim() !== lote) || (est.vencimiento && est.vencimiento !== vencimiento)) return total;
+    const cantidad = (est.esInstalacion ?? primeraVisita)
+      ? est.cantidadGramos
+      : est.cantidadReposicion ?? est.repuestoGramos ?? est.consumoGramos;
+    return total + (cantidad ?? 0);
+  }, 0);
+
+  const vinculacion = anterior?.id === insumo.insumoId
+    ? anterior
+    : { id: insumo.insumoId, manuales: camposManualesPrevios(insumo) };
+  const automaticos: Pick<InsumoAplicado, CampoInsumoCebo> = {
+    aplicado: ceboVisita.tipoCebo !== 'NINGUNO' && Boolean(lote && vencimiento),
+    lote,
+    vencimiento,
+    cantidad: gramos > 0 ? String(Number(gramos.toPrecision(12))) : '',
+    unidad: gramos > 0 ? 'g' : insumo.unidad,
+  };
+  const cambios = CAMPOS_INSUMO_CEBO.filter((campo) =>
+    !vinculacion.manuales.includes(campo) && insumo[campo] !== automaticos[campo],
+  );
+  const zonas = automaticos.aplicado && vacio(insumo.zonas) ? formulario.areas?.trim() : undefined;
+  const hayCambiosInsumo = cambios.length > 0 || Boolean(zonas);
+  if (!hayCambiosInsumo && vinculacion === anterior) return formulario;
+  const actualizado = {
+    ...insumo,
+    ...Object.fromEntries(cambios.map((campo) => [campo, automaticos[campo]])),
+    ...(zonas ? { zonas } : {}),
+  };
+  return {
+    ...formulario,
+    insumos: hayCambiosInsumo ? formulario.insumos.map((i) => i === insumo ? actualizado : i) : formulario.insumos,
+    drtLocal: { ...formulario.drtLocal, insumoCebo: vinculacion },
+  };
+}
+
+export interface LoteSugeridoInsumo {
+  lote: string;
+  vencimiento?: string;
+  cantidadDisponible?: number;
+  unidadMedida?: string;
+}
+
+export function lotesSugeridosInsumo(formulario: FormularioConInsumoCebo, id: string): LoteSugeridoInsumo[] {
+  const sugeridos = new Map<string, LoteSugeridoInsumo>();
+  const drt = formulario.drtLocal;
+  const cebo = formulario.tipoServicio === 'DRT' && drt?.insumoCebo?.id === id ? drt.ceboVisita : undefined;
+  if (cebo && cebo.tipoCebo !== 'NINGUNO') {
+    const principal = cebo.lote?.trim();
+    const segundo = cebo.segundoLote ? cebo.lote2?.trim() : undefined;
+    if (principal) sugeridos.set(principal.toLowerCase(), { lote: principal, vencimiento: cebo.vencimiento });
+    if (segundo) {
+      const clave = segundo.toLowerCase();
+      const previo = sugeridos.get(clave);
+      sugeridos.set(clave, { lote: previo?.lote ?? segundo, vencimiento: previo?.vencimiento || cebo.vencimiento2 });
+    }
+  }
+
+  const inventario = formulario.insumos.find((insumo) => insumo.insumoId === id)?.lotesDisponibles ?? [];
+  for (const { lote, fechaVencimiento, cantidadDisponible, unidadMedida } of inventario) {
+    const limpio = lote.trim();
+    if (!limpio) continue;
+    const clave = limpio.toLowerCase();
+    const previo = sugeridos.get(clave);
+    const vencimiento = previo?.vencimiento || fechaVencimiento || undefined;
+    sugeridos.set(clave, {
+      ...(previo ?? { lote: limpio }),
+      ...(vencimiento ? { vencimiento } : {}),
+      cantidadDisponible,
+      unidadMedida,
+    });
+  }
+  return [...sugeridos.values()];
+}
+
+export function editarInsumoAplicado(
+  formulario: FormularioConInsumoCebo,
+  id: string,
+  cambio: Partial<InsumoAplicado>,
+): FormularioConInsumoCebo {
+  const insumo = cambio.aplicado === true ? formulario.insumos.find((i) => i.insumoId === id) : undefined;
+  const zonas = formulario.areas?.trim();
+  if (insumo && vacio(insumo.zonas) && zonas) {
+    cambio = { zonas, ...cambio };
+  }
+  if (insumo && !insumo.lote?.trim()) {
+    const lotes = lotesSugeridosInsumo(formulario, id);
+    if (lotes.length === 1) {
+      const { lote, vencimiento } = lotes[0];
+      cambio = { lote, ...(vencimiento && vacio(insumo.vencimiento) ? { vencimiento } : {}), ...cambio };
+    }
+  }
+  const drtLocal = formulario.drtLocal;
+  const vinculo = drtLocal?.insumoCebo;
+  const camposEditados = CAMPOS_INSUMO_CEBO.filter((campo) => campo in cambio);
+  if ('unidad' in cambio || 'cantidad' in cambio) camposEditados.push('cantidad', 'unidad');
+  return {
+    ...formulario,
+    insumos: formulario.insumos.map((i) => i.insumoId === id ? { ...i, ...cambio } : i),
+    ...(drtLocal && vinculo?.id === id && camposEditados.length > 0 ? {
+      drtLocal: { ...drtLocal, insumoCebo: { ...vinculo, manuales: [...new Set([...vinculo.manuales, ...camposEditados])] } },
+    } : {}),
+  };
+}
+
+/** Completa las áreas atendidas como texto. La superficie en m² se registra por separado. */
+export function prellenarAreaTratada<T extends { areas?: string }>(
+  datos: T,
+  contexto: { areaTratada?: string; sedeNombre?: string },
+): T {
+  if (!vacio(datos.areas)) return datos;
+  const areas = contexto.areaTratada?.trim() || contexto.sedeNombre?.trim();
+  return areas ? { ...datos, areas } : datos;
 }
 
 /** Devuelve el mismo objeto si no hay nada que completar. */
@@ -21,7 +175,9 @@ export function prellenarActaDesdeFormulario(
   const cambios: Partial<ActaServicioDrtBorrador> = {};
   if (vacio(acta.fecha) && !vacio(formulario.fecha)) cambios.fecha = formulario.fecha;
   if (vacio(acta.horaInicio) && !vacio(formulario.horaInicio)) cambios.horaInicio = formulario.horaInicio;
-  return Object.keys(cambios).length > 0 ? { ...acta, ...cambios } : acta;
+  const base = Object.keys(cambios).length > 0 ? { ...acta, ...cambios } : acta;
+  if (acta.cerradaEnRevision) return base;
+  return prellenarAreaTratada(base, { areaTratada: formulario.areas, sedeNombre: formulario.proyectoNombre });
 }
 
 /**

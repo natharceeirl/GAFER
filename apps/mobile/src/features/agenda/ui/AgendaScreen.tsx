@@ -43,6 +43,7 @@ import { EnviosServicioRepository } from '../../operaciones/model/envios-servici
 import { AgendaCacheRepository } from '../model/agenda-cache.repository';
 import { SedesCacheRepository } from '../model/sedes-cache.repository';
 import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
+import { PerfilTecnicoModal } from './PerfilTecnicoModal';
 import { BarraSincronizacion } from '../../operaciones/ui/BarraSincronizacion';
 import { Button, AlertBanner, Icono } from '../../../shared/ui';
 import { TOKENS } from '../../../shared/theme/tokens';
@@ -83,6 +84,7 @@ export const AgendaScreen: React.FC = () => {
     items,
     sedesActivas,
     sedesDesactualizadas,
+    motivoSedesDesactualizadas,
     errorSedes,
     cargarSedes,
     serviciosCerrados: serviciosCerradosLocal,
@@ -93,6 +95,7 @@ export const AgendaScreen: React.FC = () => {
     cargando,
     error,
     agendaDesactualizada,
+    motivoAgendaDesactualizada,
     cargarAgenda,
     iniciarAtencionVisita,
     iniciarAtencionEnSede,
@@ -103,6 +106,9 @@ export const AgendaScreen: React.FC = () => {
   const borrador = useBorradorStore((state) => state.borrador);
   const borradores = useBorradorStore((state) => state.borradores);
   const resultadosSync = useSincronizacionStore((state) => state.resultados);
+  const rechazosSync = useSincronizacionStore((state) => state.rechazos);
+  const sincronizando = useSincronizacionStore((state) => state.sincronizando);
+  const ultimaPasada = useSincronizacionStore((state) => state.ultimaPasada);
   const descartarBorrador = useBorradorStore((state) => state.descartarBorrador);
   const seleccionarBorrador = useBorradorStore((state) => state.seleccionarBorrador);
   const descargarBorrador = useBorradorStore((state) => state.descargarDeMemoria);
@@ -114,6 +120,7 @@ export const AgendaScreen: React.FC = () => {
   const [filtroTipoServicioSede, setFiltroTipoServicioSede] = useState<TipoServicio | null>(null);
   const [clientesExpandidos, setClientesExpandidos] = useState<Record<string, boolean>>({});
   const [modalBorradoresVisible, setModalBorradoresVisible] = useState(false);
+  const [modalPerfilVisible, setModalPerfilVisible] = useState(false);
   const [modoFormularioDrt, setModoFormularioDrt] = useState(false);
   const [modoFormularioCampo, setModoFormularioCampo] = useState(false);
   // Desde dónde se abrió el acta DRT: al volver se regresa a ese mismo lugar.
@@ -158,6 +165,15 @@ export const AgendaScreen: React.FC = () => {
     recargarAgendaYSedes();
   }, [recargarAgendaYSedes]);
 
+  const ultimaPasadaRef = useRef<string | null>(ultimaPasada);
+  useEffect(() => {
+    if (!ultimaPasada || ultimaPasada === ultimaPasadaRef.current) return;
+    ultimaPasadaRef.current = ultimaPasada;
+    if (agendaDesactualizada || sedesDesactualizadas) {
+      recargarAgendaYSedes();
+    }
+  }, [ultimaPasada, agendaDesactualizada, sedesDesactualizadas, recargarAgendaYSedes]);
+
   // Mapa Murino sin señal: los planos (lista, imagen y último mapa) de los proyectos de la agenda quedan en el teléfono.
   usePrecargaPlanos(items.map((i) => i.proyectoId), token);
 
@@ -181,7 +197,7 @@ export const AgendaScreen: React.FC = () => {
       } catch (errCache) {
         log.warn('No se pudo guardar la lista de cerrados:', errCache);
       }
-      setAvisosCierre(await new EnviosServicioRepository().listarAvisosCierre().catch(() => ({})));
+      setAvisosCierre(await new EnviosServicioRepository(undefined, tecnicoId).listarAvisosCierre().catch(() => ({})));
     } catch (err: unknown) {
       let guardado = null;
       try {
@@ -191,7 +207,7 @@ export const AgendaScreen: React.FC = () => {
       }
       if (guardado) {
         // Los avisos del cierre son locales: también se muestran sin señal.
-        setAvisosCierre(await new EnviosServicioRepository().listarAvisosCierre().catch(() => ({})));
+        setAvisosCierre(await new EnviosServicioRepository(undefined, tecnicoId).listarAvisosCierre().catch(() => ({})));
         setServiciosCerrados(guardado.servicios);
         setCerradosDescargadoEn(guardado.actualizadoEn);
         setCerradosSesionVencida(err instanceof SesionVencidaError);
@@ -333,7 +349,7 @@ export const AgendaScreen: React.FC = () => {
     const tieneDatos = objetivo.datosCampo !== undefined || objetivo.datosDrt !== undefined;
     let parteFinalizada = false;
     try {
-      parteFinalizada = (await new EnviosServicioRepository().obtener(objetivo.servicioId))?.cierre === 'ESPERANDO_SECCIONES';
+      parteFinalizada = (await new EnviosServicioRepository(undefined, tecnicoId).obtener(objetivo.servicioId))?.cierre === 'ESPERANDO_SECCIONES';
     } catch {
       // Sin acceso al almacenamiento: se avisa igual que se borrará lo no enviado.
     }
@@ -369,6 +385,36 @@ export const AgendaScreen: React.FC = () => {
           if (await descartarBorrador(objetivo.servicioId)) {
             await useSincronizacionStore.getState().actualizarTrasDescartarBorrador(objetivo.servicioId);
             refrescarServiciosCerrados();
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleReintentarRechazo = async (servicioId: string) => {
+    if (!usuario || !token) return;
+    try {
+      await useSincronizacionStore.getState().reintentarFallidas({ token, usuarioId: usuario.id }, servicioId);
+    } catch {
+      Alert.alert('No se pudo reintentar el envío', 'Inténtelo de nuevo.');
+    }
+  };
+
+  const handleDescartarRechazo = (servicioId: string, cierreRechazado: boolean) => {
+    if (!usuario) return;
+    const usuarioId = usuario.id;
+    const mensaje = cierreRechazado
+      ? 'Se descartarán los datos rechazados y se cancelará la solicitud de cierre. Lo que ya recibió el servidor se conserva.'
+      : 'Se descartarán solo los datos rechazados. Si el cierre sigue pendiente, se enviará con los datos restantes.';
+    Alert.alert('Descartar envío rechazado', `${mensaje} Esta acción no se puede deshacer.`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Descartar', style: 'destructive',
+        onPress: async () => {
+          try {
+            await useSincronizacionStore.getState().descartarRechazo(servicioId, usuarioId);
+          } catch {
+            Alert.alert('No se pudo descartar el envío', 'Inténtelo de nuevo.');
           }
         },
       },
@@ -813,19 +859,63 @@ export const AgendaScreen: React.FC = () => {
           </Text>
         </View>
 
-        <TouchableOpacity
-          testID="boton-logout"
-          style={styles.botonSalir}
-          onPress={handleCerrarSesion}
-          accessibilityRole="button"
-          accessibilityLabel="Cerrar sesión"
-        >
-          <Icono nombre="salir" color={TOKENS.marcaInk} />
-          <Text style={styles.textoSalir}>Salir</Text>
-        </TouchableOpacity>
+        <View style={styles.accionesCabecera}>
+          <TouchableOpacity
+            testID="btn-perfil-tecnico"
+            style={styles.botonCabecera}
+            onPress={() => setModalPerfilVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Mi perfil y firma"
+          >
+            <Icono nombre="usuario" color={TOKENS.marcaInk} />
+            <Text style={styles.textoBotonCabecera}>Perfil</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="boton-logout"
+            style={styles.botonCabecera}
+            onPress={handleCerrarSesion}
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar sesión"
+          >
+            <Icono nombre="salir" color={TOKENS.marcaInk} />
+            <Text style={styles.textoBotonCabecera}>Salir</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <BarraSincronizacion />
+
+      {rechazosSync.length > 0 ? (
+        <ScrollView testID="avisos-envio-rechazado" style={styles.avisosRechazo}>
+          {rechazosSync.map(({ servicioId, motivos, cierreRechazado }) => {
+            const visita = visitasHoyPorServicio.get(servicioId);
+            const sede = sedesActivas.find((s) => s.servicios.some((servicio) => servicio.servicioId === servicioId));
+            const nombre = visita?.sedeNombre ?? sede?.nombre ?? `Servicio ${servicioId}`;
+            return (
+              <View key={servicioId} testID={`rechazo-sync-${servicioId}`} style={styles.avisoRechazo}>
+                <Text accessibilityRole="header" style={styles.estadoSyncTexto}>Envío rechazado · {nombre}</Text>
+                <Text accessibilityLiveRegion="polite" style={styles.motivoRechazo}>{motivos.join('\n')}</Text>
+                <View style={styles.accionesRechazo}>
+                  <TouchableOpacity
+                    testID={`reintentar-sync-${servicioId}`} accessibilityRole="button"
+                    accessibilityLabel={`Reintentar envío de ${nombre}`} disabled={sincronizando || !token}
+                    onPress={() => void handleReintentarRechazo(servicioId)} style={styles.botonRechazo}
+                  >
+                    <Text style={styles.textoBotonVerReporte}>Reintentar</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID={`descartar-sync-${servicioId}`} accessibilityRole="button"
+                    accessibilityLabel={`Descartar envío rechazado de ${nombre}`} disabled={sincronizando}
+                    onPress={() => handleDescartarRechazo(servicioId, cierreRechazado)} style={styles.botonRechazo}
+                  >
+                    <Text style={styles.textoBotonPedirCorreccion}>Descartar</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            );
+          })}
+        </ScrollView>
+      ) : null}
 
       {/* Placa compacta de servicio(s) en curso */}
       {borrador ? (
@@ -918,10 +1008,14 @@ export const AgendaScreen: React.FC = () => {
         />
       ) : null}
 
-      {vistaActiva === 'SEDES_ACTIVAS' && sedesDesactualizadas ? (
+      {vistaActiva === 'SEDES_ACTIVAS' && !sesionVencida && !errorSedes && sedesDesactualizadas ? (
         <AlertBanner
           tipo="advertencia"
-          mensaje="Sin conexión: se muestran las últimas sedes guardadas."
+          mensaje={
+            motivoSedesDesactualizadas === 'SERVIDOR'
+              ? 'No se pudo actualizar con el servidor: se muestran las últimas sedes guardadas.'
+              : 'Sin conexión: se muestran las últimas sedes guardadas.'
+          }
           style={styles.alertaMensaje}
         />
       ) : null}
@@ -936,10 +1030,14 @@ export const AgendaScreen: React.FC = () => {
         </View>
       ) : null}
 
-      {agendaDesactualizada ? (
+      {vistaActiva === 'AGENDA' && !sesionVencida && !error && agendaDesactualizada ? (
         <AlertBanner
           tipo="advertencia"
-          mensaje="Sin conexión: se muestra la última agenda guardada."
+          mensaje={
+            motivoAgendaDesactualizada === 'SERVIDOR'
+              ? 'No se pudo actualizar con el servidor: se muestra la última agenda guardada.'
+              : 'Sin conexión: se muestra la última agenda guardada.'
+          }
           style={styles.alertaMensaje}
         />
       ) : null}
@@ -1240,6 +1338,15 @@ export const AgendaScreen: React.FC = () => {
           cargarServiciosCerrados();
         }}
       />
+      <PerfilTecnicoModal
+        visible={modalPerfilVisible}
+        tecnicoId={tecnicoId}
+        nombreCompleto={nombreUsuario}
+        usuarioNombre={usuario?.usuario}
+        dni={usuario?.dni}
+        cargo={usuario?.cargo}
+        onCerrar={() => setModalPerfilVisible(false)}
+      />
     </SafeAreaView>
   );
 };
@@ -1261,6 +1368,7 @@ const styles = StyleSheet.create({
   },
   headerInfo: {
     flex: 1,
+    marginRight: 8,
   },
   appTitulo: {
     color: TOKENS.marcaInkSoft,
@@ -1279,11 +1387,16 @@ const styles = StyleSheet.create({
     ...fuente('700'),
     marginTop: 1,
   },
-  botonSalir: {
+  accionesCabecera: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+  },
+  botonCabecera: {
     backgroundColor: TOKENS.marcaBorde,
     minWidth: TOKENS.toque,
     minHeight: TOKENS.toque,
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     flexDirection: 'row',
     gap: 6,
     alignItems: 'center',
@@ -1292,7 +1405,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: TOKENS.marcaInkSoft,
   },
-  textoSalir: {
+  textoBotonCabecera: {
     color: TOKENS.marcaInk,
     fontSize: TOKENS.fs.cuerpo,
     ...fuente('800'),
@@ -1760,6 +1873,31 @@ const styles = StyleSheet.create({
   },
   estadoSyncError: {
     color: TOKENS.rojo,
+  },
+  avisosRechazo: {
+    flexGrow: 0,
+    maxHeight: 208,
+  },
+  avisoRechazo: {
+    backgroundColor: TOKENS.panel,
+    borderBottomWidth: 1,
+    borderBottomColor: TOKENS.rule,
+    paddingHorizontal: TOKENS.esp.lg,
+    paddingVertical: TOKENS.esp.sm,
+  },
+  motivoRechazo: {
+    color: TOKENS.ink,
+    fontSize: TOKENS.fs.cuerpo,
+    marginTop: TOKENS.esp.sm,
+  },
+  accionesRechazo: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: TOKENS.esp.lg,
+  },
+  botonRechazo: {
+    justifyContent: 'center',
+    minHeight: TOKENS.toque,
   },
   servicioTexto: {
     fontSize: TOKENS.fs.cuerpo,

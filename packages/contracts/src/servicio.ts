@@ -47,8 +47,8 @@ const ServicioContratadoBaseSchema = z.object({
   proyectoId: z.string().uuid().describe('ID de la sede/proyecto'),
   tipoServicio: TipoServicioSchema.describe('Tipo de servicio (DSF, DSS, DRT, LRA, LTG, LTS, LAM)'),
   frecuencia: FrecuenciaServicioSchema.describe('Frecuencia con la que se repite el servicio'),
-  areaTotalM2: z.number().positive().describe('Superficie total en m²'),
-  areaTratarM2: z.number().positive().describe('Superficie efectiva a tratar en m²'),
+  areaTotalM2: z.number().positive().nullish().describe('Superficie total en m²'),
+  areaTratarM2: z.number().positive().nullish().describe('Superficie efectiva a tratar en m²'),
   insumosAutorizados: z.array(z.string().uuid()).optional().describe('IDs de los insumos autorizados para el servicio'),
   equiposAutorizados: z.array(z.string().uuid()).optional().describe('IDs de los equipos autorizados para el servicio'),
   /** Dosis referencial por insumo, indexada por id de insumo. */
@@ -60,20 +60,27 @@ const ServicioContratadoBaseSchema = z.object({
   observaciones: ObservacionesSchema.nullish().describe('Observaciones del servicio (spec §7.3); el técnico las ve en la app'),
 });
 
-interface ReglasServicio {
-  areaTotalM2: number;
-  areaTratarM2: number;
+interface AreasServicio {
+  areaTotalM2?: number | null;
+  areaTratarM2?: number | null;
+}
+
+interface ReglasServicio extends AreasServicio {
   requiereCertificado?: boolean;
   vigenciaDias?: number | null;
   monto?: number | null;
   moneda?: Moneda | null;
 }
 
-/** Reglas cruzadas del servicio: el área a tratar cabe en el local, el certificado exige vigencia y monto/moneda van en par. */
-function aplicarReglasServicio(servicio: ReglasServicio, ctx: z.RefinementCtx): void {
-  if (servicio.areaTratarM2 > servicio.areaTotalM2) {
+function validarAreasServicio({ areaTotalM2, areaTratarM2 }: AreasServicio, ctx: z.RefinementCtx): void {
+  if (areaTotalM2 != null && areaTratarM2 != null && areaTratarM2 > areaTotalM2) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['areaTratarM2'], message: 'No puede superar el área total del local' });
   }
+}
+
+/** Reglas cruzadas del servicio: el área a tratar cabe en el local, el certificado exige vigencia y monto/moneda van en par. */
+function aplicarReglasServicio(servicio: ReglasServicio, ctx: z.RefinementCtx): void {
+  validarAreasServicio(servicio, ctx);
   if (servicio.requiereCertificado && servicio.vigenciaDias == null) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['vigenciaDias'], message: 'Un servicio con certificado requiere vigencia en días' });
   }
@@ -105,8 +112,8 @@ export type ServicioContratadoDetalle = z.infer<typeof ServicioContratadoDetalle
 export const ServicioContratadoActualizacionSchema = z
   .object({
     frecuencia: FrecuenciaServicioSchema.optional().describe('Frecuencia con la que se repite el servicio'),
-    areaTotalM2: z.number().positive().optional().describe('Superficie total en m²'),
-    areaTratarM2: z.number().positive().optional().describe('Superficie efectiva a tratar en m²'),
+    areaTotalM2: ServicioContratadoBaseSchema.shape.areaTotalM2,
+    areaTratarM2: ServicioContratadoBaseSchema.shape.areaTratarM2,
     insumosAutorizados: z.array(z.string().uuid()).optional().describe('IDs de los insumos autorizados'),
     equiposAutorizados: z.array(z.string().uuid()).optional().describe('IDs de los equipos autorizados'),
     dosisReferencial: z.record(z.string()).optional().describe('Dosis referencial por insumo'),
@@ -117,17 +124,7 @@ export const ServicioContratadoActualizacionSchema = z
     observaciones: ObservacionesSchema.nullish().describe('Observaciones del servicio (spec §7.3)'),
   })
   .superRefine((servicio, ctx) => {
-    if (
-      servicio.areaTotalM2 !== undefined &&
-      servicio.areaTratarM2 !== undefined &&
-      servicio.areaTratarM2 > servicio.areaTotalM2
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['areaTratarM2'],
-        message: 'No puede superar el área total del local',
-      });
-    }
+    validarAreasServicio(servicio, ctx);
     if (servicio.requiereCertificado === true && servicio.vigenciaDias == null) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

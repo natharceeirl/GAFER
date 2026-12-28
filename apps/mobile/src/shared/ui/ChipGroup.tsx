@@ -76,7 +76,8 @@ export function ChipGroup<T extends string>(props: ChipGroupProps<T>): React.Rea
             style={({ pressed }) => [
               styles.chip,
               elegido ? styles.chipElegido : styles.chipLibre,
-              pressed ? (elegido ? styles.chipElegidoPresionado : styles.chipLibrePresionado) : null,
+              pressed && !deshabilitado && styles.chipPresionado,
+              pressed && !deshabilitado && (elegido ? styles.chipElegidoPresionado : styles.chipLibrePresionado),
               deshabilitado ? styles.chipInactivo : null,
             ]}
           >
@@ -107,6 +108,7 @@ const styles = StyleSheet.create({
   chip: {
     maxWidth: '100%',
     minHeight: TOKENS.toque,
+    minWidth: TOKENS.toque,
     paddingHorizontal: TOKENS.esp.lg,
     paddingVertical: TOKENS.esp.sm,
     justifyContent: 'center',
@@ -124,6 +126,10 @@ const styles = StyleSheet.create({
   chipLibre: {
     backgroundColor: TOKENS.panelRaised,
     borderColor: TOKENS.ruleStrong,
+  },
+  chipPresionado: {
+    transform: [{ scale: 0.97 }],
+    opacity: 0.94,
   },
   chipLibrePresionado: {
     backgroundColor: TOKENS.panel,

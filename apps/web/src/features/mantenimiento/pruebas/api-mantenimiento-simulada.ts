@@ -1,5 +1,6 @@
-import { LISTA_ETIQUETAS_CODIFICADAS_DEFECTO } from '@gafer/contracts';
+import { CatalogoEtiquetasIdSchema, LISTA_ETIQUETAS_CODIFICADAS_DEFECTO } from '@gafer/contracts';
 import type { Mock } from 'vitest';
+import type { CatalogosPersonalizados, OpcionPersonalizada } from '../model/catalogos-etiquetas';
 
 /**
  * API simulada en memoria para las pruebas de las pantallas de Mantenimiento: insumos, equipos y almacenamiento.
@@ -29,6 +30,7 @@ export interface EstadoApi {
   subidos: string[];
   /** Etiquetas de los códigos fijos (§13). */
   etiquetas: Registro[];
+  catalogosPersonalizados: CatalogosPersonalizados;
   /** Campos personalizados del formulario de campo (§4.5). */
   campos: Registro[];
 }
@@ -68,6 +70,7 @@ export const crearEstadoApi = (parcial: Partial<EstadoApi> = {}): EstadoApi => (
   fallosDeSubida: 0,
   subidos: [],
   etiquetas: structuredClone(LISTA_ETIQUETAS_CODIFICADAS_DEFECTO) as unknown as Registro[],
+  catalogosPersonalizados: {},
   campos: [],
   ...parcial,
 });
@@ -169,6 +172,24 @@ export function simularApiMantenimiento(fetchMock: Mock, estado: EstadoApi) {
       if (!catalogo) return json(404, { statusCode: 404, message: 'No encontrado' });
       catalogo.opciones = cuerpo.opciones;
       return json(200, catalogo);
+    }
+    if (ruta === '/catalogos-personalizados' && metodo === 'GET') {
+      return estado.rol === 'ADMINISTRADOR' ? json(200, estado.catalogosPersonalizados) : prohibidoParaElRol();
+    }
+    const personalizadas = ruta.match(/^\/catalogos-personalizados\/([^/]+)(?:\/([^/]+))?$/);
+    if (personalizadas) {
+      if (estado.rol !== 'ADMINISTRADOR') return prohibidoParaElRol();
+      const id = CatalogoEtiquetasIdSchema.parse(personalizadas[1]);
+      const opciones = estado.catalogosPersonalizados[id] ?? [];
+      if (metodo === 'POST') {
+        const opcion: OpcionPersonalizada = { codigo: cuerpo.codigo, etiqueta: cuerpo.etiqueta, activo: true };
+        estado.catalogosPersonalizados[id] = [...opciones, opcion];
+        return json(201, opcion);
+      }
+      const opcion = opciones.find((o) => o.codigo === personalizadas[2]);
+      if (!opcion) return json(404, { statusCode: 404, message: 'Opción no encontrada' });
+      Object.assign(opcion, cuerpo);
+      return json(200, opcion);
     }
     if (ruta === '/campos-personalizados') {
       if (metodo === 'GET') return json(200, estado.campos);

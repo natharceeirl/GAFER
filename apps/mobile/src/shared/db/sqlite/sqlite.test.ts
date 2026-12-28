@@ -55,6 +55,26 @@ describe('SQLite Port & Migraciones', () => {
     expect(files.length).toBe(1);
   });
 
+  it('migra los envíos existentes conservando el dueño y los datos de cierre', async () => {
+    const { MIGRACIONES } = await import('./migrations');
+    const adapter = new MemorySqliteAdapter();
+    try {
+      for (const migracion of MIGRACIONES.filter(({ version }) => version <= 9)) await migracion.ejecutar(adapter);
+      await adapter.execAsync('PRAGMA user_version = 9;');
+      await adapter.runAsync(
+        `INSERT INTO envios_servicio (servicio_id, usuario_id, visita_id, cierre, cierre_payload_json, actualizado_en)
+         VALUES (?, ?, ?, 'PENDIENTE', ?, ?);`,
+        ['servicio', 'tecnico', 'visita', '{"consumos":[]}', '2026-11-30T10:00:00.000Z'],
+      );
+      await ejecutarMigraciones(adapter);
+
+      expect(await adapter.getFirstAsync('SELECT * FROM envios_servicio WHERE servicio_id = ? AND usuario_id = ?;', ['servicio', 'tecnico']))
+        .toMatchObject({ visita_id: 'visita', cierre: 'PENDIENTE', cierre_payload_json: '{"consumos":[]}' });
+    } finally {
+      await adapter.closeAsync();
+    }
+  });
+
   it('soporta transacciones exclusivas con rollback ante error', async () => {
     const adapter = new MemorySqliteAdapter();
     await ejecutarMigraciones(adapter);

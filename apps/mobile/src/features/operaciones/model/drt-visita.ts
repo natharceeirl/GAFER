@@ -10,12 +10,14 @@ import type {
   ItemEstacionPlanilla,
   LoteCeboDrt,
   TipoCeboDrt,
+  TipoTrampaDrt,
 } from '@gafer/contracts';
 import { TipoCeboDrtSchema } from '@gafer/contracts';
 import {
   calcularConsumoGramos,
   claveEstacion,
   esTrampa,
+  tipoDispositivoEnPlanilla,
   type MetadataActualizacionEstacion,
 } from './estaciones-drt';
 
@@ -211,6 +213,32 @@ export function propagarCeboVisita(
 
 // ---------------------------------------------------------------------------------------------------------------
 // Resultados DRT calculados desde las estaciones
+
+const TIPOS_TRAMPA_POR_DISPOSITIVO = {
+  TRAMPA_GOMA: 'PEGATINA',
+  TRAMPA_GOLPE: 'MECANICA',
+  TRAMPA_CAPTURA: 'JAULA',
+} as const;
+
+/** Deriva el tipo de trampa predominante desde las estaciones activas de la planilla. */
+export function inferirTipoTrampaDesdeEstaciones(
+  estaciones: readonly Pick<ItemEstacionPlanilla, 'retirada' | 'tipoDispositivo' | 'tipoEstacion'>[],
+): TipoTrampaDrt | 'OTRA' | undefined {
+  let inferido: TipoTrampaDrt | undefined;
+  for (const estacion of estaciones) {
+    if (estacion.retirada) continue;
+    // El selector de dispositivo solo lee tipoDispositivo y tipoEstacion.
+    const dispositivo = tipoDispositivoEnPlanilla(estacion as ItemEstacionPlanilla);
+    if (!dispositivo || dispositivo === 'CEBO_RATICIDA') {
+      inferido ??= 'NINGUNA';
+      continue;
+    }
+    const tipo = TIPOS_TRAMPA_POR_DISPOSITIVO[dispositivo];
+    if (inferido && inferido !== 'NINGUNA' && inferido !== tipo) return 'OTRA';
+    inferido = tipo;
+  }
+  return inferido;
+}
 
 export interface ResultadosCalculados extends Record<CampoResultado, number> {
   totalEstaciones: number;

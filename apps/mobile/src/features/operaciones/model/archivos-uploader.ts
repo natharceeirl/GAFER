@@ -39,10 +39,11 @@ export async function subirArchivosPendientes(
     fs: FilesystemPort;
     api: ClienteSubidaArchivos;
     token?: string;
+    usuarioId?: string;
     inspeccionServidorId: string;
   },
 ): Promise<ResultadoSubida> {
-  const archivos: FilaFileLocal[] = await deps.repo.listarPorInspeccion(inspectionId);
+  const archivos: FilaFileLocal[] = await deps.repo.listarPorInspeccion(inspectionId, undefined, deps.usuarioId);
   const resultado: ResultadoSubida = { subidos: [], fallidos: [], perdidos: [], rechazados: [] };
 
   for (const archivo of archivos) {

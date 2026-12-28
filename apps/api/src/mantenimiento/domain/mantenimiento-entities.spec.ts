@@ -38,12 +38,13 @@ describe('Mantenimiento Domain Entities — Business Rules (T2.2)', () => {
       );
     });
 
-    it('should throw an error if codigoCorto format is invalid', () => {
-      expect(() => new Cliente({ ...validProps, codigoCorto: 'kappa' })).toThrow(
-        'El código corto debe tener entre 3 y 10 caracteres alfanuméricos en mayúsculas',
-      );
-      expect(() => new Cliente({ ...validProps, codigoCorto: 'K' })).toThrow(
-        'El código corto debe tener entre 3 y 10 caracteres alfanuméricos en mayúsculas',
+    it.each(['ABC', 'VET-INSTAL', 'VET-INSTAL_123456789'])('acepta el código corto %s', (codigoCorto) => {
+      expect(new Cliente({ ...validProps, codigoCorto }).codigoCorto).toBe(codigoCorto);
+    });
+
+    it.each(['kappa', 'AB', 'VET-INSTAL_1234567890'])('rechaza el código corto %s', (codigoCorto) => {
+      expect(() => new Cliente({ ...validProps, codigoCorto })).toThrow(
+        'El código corto debe tener entre 3 y 20 caracteres',
       );
     });
 
@@ -232,6 +233,23 @@ describe('Mantenimiento Domain Entities — Business Rules (T2.2)', () => {
       expect(
         () => new ServicioContratado({ ...validProps, areaTotalM2: 2000, areaTratarM2: 3000 }),
       ).toThrow('El área a tratar no puede superar el área total del establecimiento');
+    });
+
+    it('permite áreas nulas y valida las áreas informadas al actualizar', () => {
+      const servicio = new ServicioContratado({ ...validProps, areaTotalM2: null, areaTratarM2: null });
+      expect(servicio).toMatchObject({ areaTotalM2: null, areaTratarM2: null });
+
+      servicio.actualizarDatos({ areaTratarM2: 3000 });
+      expect(servicio).toMatchObject({ areaTotalM2: null, areaTratarM2: 3000 });
+      expect(() => servicio.actualizarDatos({ areaTotalM2: 2000 })).toThrow(
+        'El área a tratar no puede superar el área total del establecimiento',
+      );
+      expect(() => servicio.actualizarDatos({ areaTratarM2: 0 })).toThrow('El área a tratar debe ser mayor a 0 m²');
+
+      servicio.actualizarDatos({ areaTotalM2: 5000, areaTratarM2: null });
+      expect(servicio).toMatchObject({ areaTotalM2: 5000, areaTratarM2: null });
+      servicio.actualizarDatos({ areaTotalM2: null });
+      expect(servicio).toMatchObject({ areaTotalM2: null, areaTratarM2: null });
     });
 
     it('should throw an error if requiereCertificado is true but vigenciaDias is not specified', () => {

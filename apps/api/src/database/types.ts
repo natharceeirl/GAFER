@@ -75,8 +75,8 @@ export interface ServiciosContratadosTable {
   proyecto_id: string;
   tipo_servicio: TipoServicio;
   frecuencia: FrecuenciaServicio;
-  area_total_m2: ColumnType<number, string | number, string | number>;
-  area_tratar_m2: ColumnType<number, string | number, string | number>;
+  area_total_m2: ColumnType<number | string | null, number | string | null, number | string | null>;
+  area_tratar_m2: ColumnType<number | string | null, number | string | null, number | string | null>;
   insumos_autorizados: ColumnType<string[], string, string>;
   equipos_autorizados: ColumnType<string[], string, string>;
   dosis_referencial: ColumnType<Record<string, string>, string, string>;
@@ -361,6 +361,7 @@ export interface InventarioMovimientosTable {
   lote: string | null;
   proveedor: string | null;
   fecha: ColumnType<string, string | undefined, never>;
+  fecha_vencimiento: ColumnType<string | null, string | null | undefined, never>;
   inspeccion_id: string | null;
   actor_id: string | null;
   actor_usuario: string | null;

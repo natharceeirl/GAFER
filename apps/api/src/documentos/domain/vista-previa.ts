@@ -1,11 +1,10 @@
-import { admiteVistaPrevia, ETIQUETAS_ESTADO_DOCUMENTO, TIEMPO_MAXIMO_VISTA_PREVIA_MS } from '@gafer/contracts';
+import { admiteVistaPrevia, ETIQUETAS_ESTADO_DOCUMENTO, TIEMPO_MAXIMO_VISTA_PREVIA_MS, TIPOS_CON_VISTA_PREVIA } from '@gafer/contracts';
 import type { EstadoDocumento } from './documento';
 import type { TipoDocumento } from './ports/numerador-correlativo.port';
 import type { DocumentoDetalleLectura } from './ports/documento.repository';
 
 /**
- * Reglas de la vista previa (borrador) del PDF de un reporte en revisión (spec §8.3). Solo tiene sentido mientras el
- * reporte está en revisión u observado: antes no hay nada que revisar y, desde la aprobación, existe el PDF final.
+ * Reglas de la vista previa (borrador) del PDF de informes y reportes en revisión u observados.
  */
 export { admiteVistaPrevia, TIEMPO_MAXIMO_VISTA_PREVIA_MS };
 
@@ -16,8 +15,8 @@ export const PREFIJO_VISTAS_PREVIAS = 'vistas-previas/';
 
 /** Mensaje para quien pide la vista previa de un documento que no la admite. */
 export function motivoSinVistaPrevia(tipo: TipoDocumento, estado: EstadoDocumento): string {
-  if (tipo !== 'REPORTE') {
-    return 'La vista previa solo está disponible para el Reporte de Inspección de Roedores. El contenido del informe se revisa en esta misma pantalla.';
+  if (!(TIPOS_CON_VISTA_PREVIA as readonly TipoDocumento[]).includes(tipo)) {
+    return 'La vista previa solo está disponible para informes y reportes.';
   }
   return (
     'La vista previa solo está disponible mientras el documento está en revisión u observado. ' +

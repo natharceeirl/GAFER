@@ -85,7 +85,10 @@ describe('opcionesCatalogoCampo', () => {
   it('con descarga mandan los del servidor para todos los servicios, aunque estén vacíos', () => {
     const o = opcionesCatalogoCampo(CATALOGOS, 'DRT');
     expect(o).toMatchObject({ hallazgos: ['H1', 'H2'], acciones: ['A1'], observaciones: [], recomendaciones: ['R1', 'R2', 'R3'] });
-    expect(opcionesCatalogoCampo(CATALOGOS, 'DSS')).toEqual(o);
+    expect(opcionesCatalogoCampo(CATALOGOS, 'DSS')).toEqual({
+      ...o,
+      metodos: o.metodos.filter((m) => m !== 'Cebado'),
+    });
   });
 
   it('un catálogo ausente en la descarga cae al de la app', () => {
@@ -96,13 +99,63 @@ describe('opcionesCatalogoCampo', () => {
 });
 
 describe('opcionesCatalogoCampo: catálogos del formulario (§4, §13)', () => {
-  it('sin descarga usa los valores que la app traía escritos', () => {
+  it('sin descarga usa los valores que la app traía escritos y excluye Cebado en DSS', () => {
     const o = opcionesCatalogoCampo(null, 'DSS');
-    expect(o.metodos).toEqual(['Aspersión', 'Nebulización', 'Termonebulización', 'Cebado', 'Fumigación', 'Gel', 'Espolvoreo']);
+    expect(o.metodos).toEqual([
+      'Aspersión',
+      'Nebulización',
+      'Atomizado',
+      'Pulverización',
+      'Termonebulización',
+      'Fumigación',
+      'Gel',
+      'Espolvoreo',
+      'Vaporización',
+      'Aspiración',
+    ]);
+    expect(opcionesCatalogoCampo(null, 'DRT').metodos).toContain('Cebado');
     expect(o.estadosGenerales).toEqual(['Bueno', 'Regular', 'Deficiente']);
     expect(o.nivelesInfestacion).toEqual(['Nulo', 'Bajo', 'Moderado', 'Alto']);
     expect(o.causasMalasCondiciones).toEqual(['Agua', 'Polvo', 'Calor']);
     expect(o.tiposInfestacion.length).toBeGreaterThan(0);
+  });
+
+  it('en DSF incluye Atomizado y excluye métodos propios de plagas salvo vínculo explícito', () => {
+    const metodosDsf = opcionesCatalogoCampo(null, 'DSF').metodos;
+    expect(metodosDsf).toContain('Atomizado');
+    expect(metodosDsf).not.toContain('Cebado');
+    expect(metodosDsf).not.toContain('Gel');
+    expect(metodosDsf).not.toContain('Espolvoreo');
+    expect(metodosDsf).not.toContain('Fumigación');
+    expect(metodosDsf).not.toContain('Aspiración');
+    expect(metodosDsf).not.toContain('Lavado y cepillado');
+  });
+
+  it('en servicios de limpieza (LRA/LTG/LTS/LAM) ofrece métodos de limpieza y excluye los de plagas', () => {
+    for (const tipo of ['LRA', 'LTG', 'LTS', 'LAM'] as const) {
+      const metodos = opcionesCatalogoCampo(null, tipo).metodos;
+      expect(metodos).toContain('Lavado y cepillado');
+      expect(metodos).toContain('Extracción y limpieza manual');
+      expect(metodos).not.toContain('Cebado');
+      expect(metodos).not.toContain('Gel');
+      expect(metodos).not.toContain('Termonebulización');
+    }
+    expect(opcionesCatalogoCampo(null, 'DSS').metodos).not.toContain('Lavado y cepillado');
+    expect(opcionesCatalogoCampo(null, 'DRT').metodos).not.toContain('Succión / bombeo');
+  });
+
+  it('filtra metodos-aplicacion por vínculos de servicio cuando existen', () => {
+    const catalogos: CatalogoTexto[] = [
+      ...CATALOGOS,
+      {
+        id: 'metodos-aplicacion',
+        titulo: 'Métodos',
+        items: ['Aspersión', 'Cebado', 'Vaporización'],
+        vinculos: { Vaporización: { servicios: ['DSS'] }, Cebado: { servicios: ['DRT'] } },
+      },
+    ];
+    expect(opcionesCatalogoCampo(catalogos, 'DSS').metodos).toEqual(['Aspersión', 'Vaporización']);
+    expect(opcionesCatalogoCampo(catalogos, 'DRT').metodos).toEqual(['Aspersión', 'Cebado']);
   });
 
   it('con descarga mandan los editados en Mantenimiento', () => {

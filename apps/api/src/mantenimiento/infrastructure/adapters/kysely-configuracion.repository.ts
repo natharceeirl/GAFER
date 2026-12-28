@@ -1,12 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { Kysely, sql } from 'kysely';
 import { GaferDatabase } from '../../../database/types';
 import { KYSELY_DATABASE } from '../../../database/database.module';
+import { CATALOGOS_PERSONALIZADOS, CatalogosPersonalizados, leerCatalogosPersonalizados } from '../../domain/catalogos-personalizados';
 import { ConfiguracionSistema } from '../../domain/configuracion-sistema';
-import { ConfiguracionRepository } from '../../domain/ports/configuracion.repository';
+import { ConfiguracionCatalogosRepository, ConfiguracionRepository } from '../../domain/ports/configuracion.repository';
+
+function leerParametros(parametros: Record<string, unknown>): Record<string, unknown> {
+  return (typeof parametros === 'string' ? JSON.parse(parametros) : parametros) ?? {};
+}
 
 @Injectable()
-export class KyselyConfiguracionRepository implements ConfiguracionRepository {
+export class KyselyConfiguracionRepository implements ConfiguracionRepository, ConfiguracionCatalogosRepository {
   constructor(
     @Inject(KYSELY_DATABASE)
     private readonly db: Kysely<GaferDatabase>,
@@ -23,10 +28,7 @@ export class KyselyConfiguracionRepository implements ConfiguracionRepository {
       return new ConfiguracionSistema();
     }
 
-    const parametros =
-      typeof row.parametros === 'string'
-        ? JSON.parse(row.parametros)
-        : (row.parametros as Record<string, unknown>) ?? {};
+    const parametros = leerParametros(row.parametros);
 
     const directorNombre =
       row.director_nombre && row.director_nombre.trim() !== ''
@@ -57,6 +59,9 @@ export class KyselyConfiguracionRepository implements ConfiguracionRepository {
         ? config.actualizadoPor
         : null;
 
+    const parametros = { ...config.parametros };
+    delete parametros[CATALOGOS_PERSONALIZADOS];
+    const clave = CATALOGOS_PERSONALIZADOS;
     await this.db
       .insertInto('configuracion_sistema')
       .values({
@@ -65,7 +70,7 @@ export class KyselyConfiguracionRepository implements ConfiguracionRepository {
         director_cip: config.directorCip ?? '',
         director_firma: config.directorFirma ?? null,
         resolucion_sanitaria: config.resolucionSanitaria ?? '',
-        parametros: JSON.stringify(config.parametros ?? {}) as any,
+        parametros: JSON.stringify(parametros),
         actualizado_por: actualizadoPor,
         updated_at: new Date() as any,
       })
@@ -75,11 +80,35 @@ export class KyselyConfiguracionRepository implements ConfiguracionRepository {
           director_cip: config.directorCip ?? '',
           director_firma: config.directorFirma ?? null,
           resolucion_sanitaria: config.resolucionSanitaria ?? '',
-          parametros: JSON.stringify(config.parametros ?? {}) as any,
+          // Conserva el catálogo vigente aunque se haya guardado después de obtener la configuración.
+          parametros: sql<string>`excluded.parametros || case
+            when configuracion_sistema.parametros ? ${clave}::text
+            then jsonb_build_object(${clave}::text, configuracion_sistema.parametros -> ${clave}::text)
+            else '{}'::jsonb end`,
           actualizado_por: actualizadoPor,
           updated_at: new Date() as any,
         }),
       )
       .execute();
+  }
+
+  async actualizarCatalogosPersonalizados<T>(actualizar: (catalogos: CatalogosPersonalizados) => T): Promise<T> {
+    return this.db.transaction().execute(async (trx) => {
+      // El upsert bloquea la fila global incluso si aún no existe al comenzar la edición.
+      const fila = await trx.insertInto('configuracion_sistema')
+        .values({ id: 'global', director_firma: null, parametros: '{}', actualizado_por: null })
+        .onConflict((oc) => oc.column('id').doUpdateSet({ id: 'global' }))
+        .returning('parametros')
+        .executeTakeFirstOrThrow();
+      const parametros = leerParametros(fila.parametros);
+      const catalogos = leerCatalogosPersonalizados(parametros);
+      const resultado = actualizar(catalogos);
+
+      await trx.updateTable('configuracion_sistema')
+        .set({ parametros: JSON.stringify({ ...parametros, [CATALOGOS_PERSONALIZADOS]: catalogos }), updated_at: new Date() })
+        .where('id', '=', 'global')
+        .execute();
+      return resultado;
+    });
   }
 }

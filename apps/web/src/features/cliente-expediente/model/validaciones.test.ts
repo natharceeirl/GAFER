@@ -53,11 +53,12 @@ describe('validarCliente (§7.1)', () => {
     expect(validarCliente({ ...clienteValido, ruc: '12345678910' }).ruc).toMatch(/VARIOS/);
   });
 
-  it('pide un código corto de 4 a 10 mayúsculas o números', () => {
-    expect(validarCliente({ ...clienteValido, codigoCorto: 'MOL' }).codigoCorto).toBeDefined();
-    expect(validarCliente({ ...clienteValido, codigoCorto: 'MUESTRAALIMENTOS' }).codigoCorto).toBeDefined();
-    expect(validarCliente({ ...clienteValido, codigoCorto: 'MUES_TRA' }).codigoCorto).toBeDefined();
-    expect(validarCliente({ ...clienteValido, codigoCorto: 'MUESTRA2' }).codigoCorto).toBeUndefined();
+  it.each(['MOL', 'VET-INSTAL', 'SIGMA_1', 'ABCDE12345ABCDE12345'])('acepta el código corto %s', (codigoCorto) => {
+    expect(validarCliente({ ...clienteValido, codigoCorto }).codigoCorto).toBeUndefined();
+  });
+
+  it.each(['MO', 'ABCDE12345ABCDE123456', 'SIGMA.1', 'SIG MA', 'sigma'])('rechaza el código corto %s', (codigoCorto) => {
+    expect(validarCliente({ ...clienteValido, codigoCorto }).codigoCorto).toBeDefined();
   });
 
   it('valida el formato del correo y del teléfono', () => {
@@ -197,12 +198,18 @@ describe('validarServicio (§7.3)', () => {
     expect(errores.areaTotal).toBeUndefined();
   });
 
-  it('pide superficies mayores a 0', () => {
-    expect(validarServicio({ ...servicioValido, areaTotal: '0' }).areaTotal).toBe('Ingrese una superficie mayor a 0 m².');
-    expect(validarServicio({ ...servicioValido, areaTratar: '', areaTotal: '' })).toMatchObject({
-      areaTotal: 'Campo obligatorio.',
-      areaTratar: 'Campo obligatorio.',
-    });
+  it.each([
+    { areaTotal: '', areaTratar: ' ' },
+    { areaTotal: '1200', areaTratar: '' },
+    { areaTotal: '', areaTratar: '800.5' },
+  ])('acepta áreas opcionales con los valores %j', (areas) => {
+    expect(validarServicio({ ...servicioValido, ...areas })).toEqual({});
+  });
+
+  it.each(['0', '-1', 'abc', '1e999'])('rechaza la superficie %s aunque falte la otra medida', (valor) => {
+    const mensaje = 'Ingrese una superficie mayor a 0 m².';
+    expect(validarServicio({ ...servicioValido, areaTotal: valor, areaTratar: '' })).toEqual({ areaTotal: mensaje });
+    expect(validarServicio({ ...servicioValido, areaTotal: '', areaTratar: valor })).toEqual({ areaTratar: mensaje });
   });
 
   it('pide al menos un insumo y un equipo', () => {

@@ -41,20 +41,6 @@ describe('filtrarDocumentos', () => {
     expect(ids(filtrarDocumentos(documentos, { ...FILTROS_VACIOS, desde: '2026-12-01' }))).toEqual(['004', '005']);
     expect(ids(filtrarDocumentos(documentos, { ...FILTROS_VACIOS, hasta: '2026-10-31' }))).toEqual(['003']);
   });
-
-  it('el texto busca en código, cliente y sede sin distinguir mayúsculas ni tildes', () => {
-    expect(ids(filtrarDocumentos(documentos, { ...FILTROS_VACIOS, texto: 'reporte-kappa' }))).toEqual(['002']);
-    expect(ids(filtrarDocumentos(documentos, { ...FILTROS_VACIOS, texto: 'sigma' }))).toEqual(['003', '004']);
-    expect(ids(filtrarDocumentos(documentos, { ...FILTROS_VACIOS, texto: '  ALMACEN lurin ' }))).toEqual(['003']);
-    expect(ids(filtrarDocumentos(documentos, { ...FILTROS_VACIOS, texto: 'renovacion' }))).toHaveLength(3);
-  });
-
-  it('un documento aún sin número (se asigna al aprobar) se encuentra por cliente o por «sin número»', () => {
-    const conSinNumero = [...documentos, doc({ id: '006', codigo: null })];
-    expect(ids(filtrarDocumentos(conSinNumero, { ...FILTROS_VACIOS, texto: 'sin numero' }))).toEqual(['006']);
-    expect(ids(filtrarDocumentos(conSinNumero, { ...FILTROS_VACIOS, texto: 'kappa-006' }))).toEqual([]);
-    expect(ids(filtrarDocumentos(conSinNumero, { ...FILTROS_VACIOS, texto: 'renovacion' }))).toContain('006');
-  });
 });
 
 describe('contarPorEstado', () => {
@@ -81,8 +67,6 @@ describe('hayFiltrosActivos', () => {
   it('solo los filtros de la barra cuentan: el estado se elige aparte', () => {
     expect(hayFiltrosActivos(FILTROS_VACIOS)).toBe(false);
     expect(hayFiltrosActivos({ ...FILTROS_VACIOS, estado: 'APROBADO' })).toBe(false);
-    expect(hayFiltrosActivos({ ...FILTROS_VACIOS, texto: '   ' })).toBe(false);
-    expect(hayFiltrosActivos({ ...FILTROS_VACIOS, texto: 'kappa' })).toBe(true);
     expect(hayFiltrosActivos({ ...FILTROS_VACIOS, tipo: 'REPORTE' })).toBe(true);
     expect(hayFiltrosActivos({ ...FILTROS_VACIOS, desde: '2026-11-01' })).toBe(true);
   });

@@ -83,16 +83,36 @@ describe('Contenido del informe en el detalle', () => {
     vi.unstubAllGlobals();
   });
 
-  it('muestra lo registrado antes de aprobar y omite los bloques vacíos', async () => {
+  it('muestra lo registrado y numera sin saltos al omitir los bloques vacíos', async () => {
     simular(contenido);
     montar();
-    expect(await screen.findByRole('heading', { name: 'Contenido del informe' })).toBeInTheDocument();
+    const region = await screen.findByRole('region', { name: 'Contenido del informe' });
     expect(await screen.findByText('María Paredes · Técnico Operador')).toBeInTheDocument();
     expect(screen.getByText('Almacén')).toBeInTheDocument();
+    expect(screen.getByText('300 m²')).toBeInTheDocument();
+    expect(screen.getByText('120 m²')).toBeInTheDocument();
     expect(screen.getByText('09:00')).toBeInTheDocument();
     expect(screen.getByText('Se revisó el área de carga')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Productos utilizados/ })).not.toBeInTheDocument();
+    expect(within(region).getAllByRole('heading', { level: 3 }).map((encabezado) => encabezado.textContent)).toEqual([
+      'Datos del servicio',
+      '1. Diagnóstico',
+      '2. Equipos y método de aplicación',
+      '3. Observaciones y recomendaciones',
+      '4. Personal que intervino',
+    ]);
     expect(screen.getByRole('button', { name: 'Aprobar documento' })).toBeInTheDocument();
+  });
+
+  it('muestra «No especificada» para las áreas nulas u omitidas', async () => {
+    simular({ ...contenido, servicio: { ...contenido.servicio, areaTotalM2: null, areaTratadaM2: undefined, areaSegunContrato: true } });
+    montar();
+
+    const region = await screen.findByRole('region', { name: 'Contenido del informe' });
+    for (const etiqueta of ['Área total', 'Área tratada']) {
+      const campo = await within(region).findByText(etiqueta);
+      expect(campo.nextElementSibling).toHaveTextContent(/^No especificada$/);
+    }
   });
 
   it('avisa si un técnico pidió corregir este informe', async () => {
@@ -152,7 +172,7 @@ describe('Contenido del informe en el detalle', () => {
     expect(within(diagnostico).getByText('Excretas frescas (zona: Almacén norte)')).toBeInTheDocument();
     expect(within(diagnostico).getByText('Temperatura de cámara')).toBeInTheDocument();
     expect(screen.getByText('Pellet granulado')).toBeInTheDocument();
-    const conformidad = screen.getByRole('heading', { name: '10. Conformidad y firmas' }).closest('.contenido-informe__bloque') as HTMLElement;
+    const conformidad = screen.getByRole('heading', { name: '6. Conformidad y firmas' }).closest('.contenido-informe__bloque') as HTMLElement;
     expect(within(conformidad).getByText('Tarde')).toBeInTheDocument();
   });
 

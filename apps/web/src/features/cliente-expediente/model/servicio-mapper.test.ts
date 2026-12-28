@@ -93,6 +93,21 @@ describe('servicio-mapper', () => {
     expect(datosDeServicio(servicioDeApi({ ...detalle, requiereCertificado: false, vigenciaDias: null })).vigenciaDias).toBe('');
   });
 
+  it('mapea las áreas ausentes a campos vacíos y envía null para poder borrarlas al editar', () => {
+    const servicio = servicioDeApi({ ...detalle, areaTotalM2: null, areaTratarM2: undefined });
+    expect(servicio).toMatchObject({ areaTotalM2: null, areaTratarM2: null });
+    const formulario = datosDeServicio(servicio);
+    expect(formulario).toMatchObject({ areaTotal: '', areaTratar: '' });
+
+    const alta = registroDeServicio(PROYECTO, { ...formulario, areaTratar: '800.5' });
+    expect(alta).toMatchObject({ areaTotalM2: null, areaTratarM2: 800.5 });
+    expect(ServicioContratadoRegistroSchema.safeParse(alta).success).toBe(true);
+
+    const actualizacion = actualizacionDeServicio({ ...formulario, areaTotal: ' ' });
+    expect(actualizacion).toMatchObject({ areaTotalM2: null, areaTratarM2: null });
+    expect(ServicioContratadoActualizacionSchema.safeParse(actualizacion).success).toBe(true);
+  });
+
   it('spec §7.3: lleva las observaciones del servicio ida y vuelta; vacías no viajan en el alta y se borran con null al editar', () => {
     const serv = servicioDeApi({ ...detalle, observaciones: 'Ingreso por la puerta 3' });
     expect(serv.observaciones).toBe('Ingreso por la puerta 3');

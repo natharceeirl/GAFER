@@ -21,6 +21,7 @@ function edicion(parcial: Partial<EdicionSeleccionPdfInforme['fotos']> = {}): Ed
     version: 2,
     editable: true,
     motivoNoEditable: null,
+    incluirLicenciaSanitaria: true,
     anexos: [
       { insumoId: INSUMO, producto: 'Cipermetrina', registroDigesa: 'D-1', disponibles: ['FICHA_TECNICA', 'HOJA_MSDS'], incluidos: ['FICHA_TECNICA', 'HOJA_MSDS'] },
       { insumoId: null, producto: 'Antiguo', registroDigesa: 'D-0', disponibles: ['FICHA_TECNICA'], incluidos: ['FICHA_TECNICA'] },

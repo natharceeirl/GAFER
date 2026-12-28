@@ -14,11 +14,26 @@ export const LARGO_MAXIMO_CLAVE_CAMPO = 50;
 export const LARGO_MAXIMO_VALOR_CAMPO = 300;
 
 /** Nombres que usa el sistema dentro de `camposExtra`: no se ofrecen como campos adicionales. */
-export const CLAVES_RESERVADAS = ['anticipacionAlertaDias'] as const;
+export const CLAVES_CONTACTOS_ADICIONALES = ['telefonosAdicionales', 'correosAdicionales'] as const;
+export type ClaveContactoAdicional = (typeof CLAVES_CONTACTOS_ADICIONALES)[number];
+export type ContactosAdicionales = Partial<Record<ClaveContactoAdicional, string[]>>;
+
+export const CLAVES_RESERVADAS = ['anticipacionAlertaDias', ...CLAVES_CONTACTOS_ADICIONALES] as const;
 
 const reservada = (clave: string) => (CLAVES_RESERVADAS as readonly string[]).includes(clave);
 const editable = (valor: unknown): valor is string | number | boolean =>
   typeof valor === 'string' || typeof valor === 'number' || typeof valor === 'boolean';
+
+export function contactosAdicionalesDe(extra: Record<string, unknown> | ContactosAdicionales | undefined): ContactosAdicionales {
+  const contactos: ContactosAdicionales = {};
+  for (const clave of CLAVES_CONTACTOS_ADICIONALES) {
+    const valor = extra?.[clave];
+    if (!Array.isArray(valor)) continue;
+    const lista = valor.filter((entrada): entrada is string => typeof entrada === 'string').map((entrada) => entrada.trim()).filter(Boolean);
+    if (lista.length > 0) contactos[clave] = lista;
+  }
+  return contactos;
+}
 
 export function camposAdicionalesDe(camposExtra: Record<string, unknown> | undefined): {
   editables: CampoAdicional[];

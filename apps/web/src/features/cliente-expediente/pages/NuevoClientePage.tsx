@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
-import { LARGO_MAXIMO_TELEFONO } from '@gafer/contracts';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { X } from 'lucide-react';
 import { AltaFormLayout } from '../components/AltaForm';
+import { mensajeDeError } from '../../../shared/api/errores';
+import { Button } from '../../../shared/ui/atoms/Button';
 import { Bloque, Campo, Opciones, ariaError } from '../../../shared/ui/molecules/FormFields';
+import '../../../shared/ui/molecules/confirm-dialog.css';
 import { ANTICIPACION_ALERTA_POR_DEFECTO } from '../model/cliente-mapper';
 import { LARGO_MAXIMO_CLAVE_CAMPO, LARGO_MAXIMO_VALOR_CAMPO, type CampoAdicional } from '../model/campos-adicionales';
 import { normalizarCodigo, validarCliente, type DatosCliente, type Errores } from '../model/validaciones';
@@ -18,11 +21,17 @@ interface Props {
   /** Error del servidor que no corresponde a un campo. */
   errorGeneral?: string | null;
   onRegistrar: (datos: DatosCliente, anticipacionAlertaDias: number) => void;
-  onCancelar: () => void;
+  onAgregarGiro?: (nuevoGiro: string) => Promise<void>;
+  onCancelar?: () => void;
+  onCambioPendiente?: (pendiente: boolean) => void;
 }
 
 const ANTICIPACIONES = [15, 30, 45, 60, 90];
 const SIN_ERRORES: Errores<keyof DatosCliente> = {};
+const CONTACTOS_ADICIONALES = [
+  { clave: 'telefonosAdicionales', etiqueta: 'Teléfono adicional', tipo: 'tel', maxLength: 9 },
+  { clave: 'correosAdicionales', etiqueta: 'Correo adicional', tipo: 'email', maxLength: undefined },
+] as const;
 
 const INICIAL: DatosCliente = {
   razonSocial: '',
@@ -37,6 +46,94 @@ const INICIAL: DatosCliente = {
   estado: 'ACTIVO',
 };
 
+function DialogoNuevoGiro({ onGuardar, onCerrar }: { onGuardar: (giro: string) => Promise<void>; onCerrar: () => void }) {
+  const id = useId();
+  const dialogo = useRef<HTMLDialogElement>(null);
+  const campo = useRef<HTMLInputElement>(null);
+  const [nombre, setNombre] = useState('');
+  const [error, setError] = useState<string>();
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    const modal = dialogo.current;
+    if (!modal) return;
+    const disparador = document.activeElement;
+    if (typeof modal.showModal === 'function') modal.showModal();
+    else modal.open = true;
+    campo.current?.focus();
+    return () => {
+      if (typeof modal.close === 'function') modal.close();
+      else modal.open = false;
+      if (disparador instanceof HTMLElement && disparador.isConnected) disparador.focus({ preventScroll: true });
+    };
+  }, []);
+
+  function cerrar() {
+    if (!guardando) onCerrar();
+  }
+
+  async function guardar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (guardando) return;
+    const giro = nombre.trim();
+    if (!giro) {
+      setError('Ingrese el nombre del giro.');
+      campo.current?.focus();
+      return;
+    }
+    setError(undefined);
+    setGuardando(true);
+    try {
+      await onGuardar(giro);
+      onCerrar();
+    } catch (motivo) {
+      setError(mensajeDeError(motivo));
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialogo}
+      className="confirm-dialog"
+      aria-modal="true"
+      aria-labelledby={`${id}-titulo`}
+      onCancel={(evento) => { evento.preventDefault(); cerrar(); }}
+      onKeyDown={(evento) => {
+        if (evento.key === 'Escape') {
+          evento.preventDefault();
+          cerrar();
+        }
+      }}
+      onClick={(evento) => { if (evento.target === evento.currentTarget) cerrar(); }}
+    >
+      <form className="confirm-dialog__panel alta-form__giro-dialogo" onSubmit={guardar} noValidate aria-busy={guardando}>
+        <div className="alta-form__giro-encabezado">
+          <h2 id={`${id}-titulo`} className="confirm-dialog__titulo">Nuevo giro</h2>
+          <Button type="button" variant="secondary" aria-label="Cerrar" disabled={guardando} onClick={cerrar}>
+            <X size={18} aria-hidden="true" />
+          </Button>
+        </div>
+        <Campo id={`${id}-nombre`} label="Nombre del giro" obligatorio error={error}>
+          <input
+            {...ariaError(`${id}-nombre`, error)}
+            ref={campo}
+            type="text"
+            required
+            readOnly={guardando}
+            value={nombre}
+            onChange={(evento) => { setNombre(evento.target.value); setError(undefined); }}
+          />
+        </Campo>
+        <div className="confirm-dialog__acciones">
+          <Button type="button" variant="secondary" disabled={guardando} onClick={cerrar}>Cancelar</Button>
+          <Button type="submit" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar giro'}</Button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 /** Alta y edición de la ficha del cliente — spec §3 y §7.1. Solo el Administrador llega acá (§12). */
 export function NuevoClientePage({
   giros,
@@ -46,12 +143,22 @@ export function NuevoClientePage({
   erroresServidor = SIN_ERRORES,
   errorGeneral = null,
   onRegistrar,
+  onAgregarGiro,
   onCancelar,
+  onCambioPendiente,
 }: Props) {
   const edicion = inicial !== undefined;
   const [datos, setDatos] = useState<DatosCliente>(inicial ?? INICIAL);
   const [anticipacion, setAnticipacion] = useState(anticipacionInicial);
   const [intentado, setIntentado] = useState(false);
+  const [agregandoGiro, setAgregandoGiro] = useState(false);
+  const base = inicial ?? INICIAL;
+  const cambioPendiente = anticipacion !== anticipacionInicial ||
+    (Object.keys(datos) as Array<keyof DatosCliente>).some((campo) => {
+      const actual = datos[campo];
+      return actual !== base[campo] && !(base[campo] === undefined && Array.isArray(actual) && actual.length === 0);
+    });
+  useEffect(() => onCambioPendiente?.(cambioPendiente), [onCambioPendiente, cambioPendiente]);
 
   /** Campos que se tocaron después del último error del servidor: su error ya no aplica. */
   const [corregidos, setCorregidos] = useState<Array<keyof DatosCliente>>([]);
@@ -60,9 +167,10 @@ export function NuevoClientePage({
   const errores = validarCliente(datos, { edicion });
   const delServidor: Errores<keyof DatosCliente> = {};
   for (const campo of Object.keys(erroresServidor) as Array<keyof DatosCliente>) {
-    if (!corregidos.includes(campo) && !(edicion && (campo === 'ruc' || campo === 'codigoCorto'))) delServidor[campo] = erroresServidor[campo];
+    if (!corregidos.includes(campo)) delServidor[campo] = erroresServidor[campo];
   }
   const visibles = { ...(intentado ? errores : {}), ...delServidor };
+  const aviso = errorGeneral ?? (Object.values(delServidor).filter(Boolean).join(' ') || null);
 
   const girosOpciones = datos.giro !== '' && !giros.includes(datos.giro) ? [datos.giro, ...giros] : giros;
   const anticipaciones = ANTICIPACIONES.includes(anticipacion) ? ANTICIPACIONES : [...ANTICIPACIONES, anticipacion].sort((a, b) => a - b);
@@ -94,7 +202,7 @@ export function NuevoClientePage({
     );
   }
 
-  return (
+  const formulario = (
     <AltaFormLayout
       code={edicion ? `FICHA DE CLIENTE · ${datos.codigoCorto} · §3` : 'ALTA DE CLIENTE · §7.1'}
       title={edicion ? 'Editar ficha del cliente' : 'Nuevo cliente'}
@@ -107,14 +215,15 @@ export function NuevoClientePage({
       cantidadErrores={Object.keys(errores).length}
       mostrarErrores={intentado}
       enviando={enviando}
-      errorGeneral={errorGeneral}
+      errorGeneral={aviso}
       onSubmit={registrar}
       onCancelar={onCancelar}
     >
       <Bloque titulo="Datos de la empresa">
-        <Campo id="cli-razon" label="Razón social" error={visibles.razonSocial} ancho="completo">
+        <Campo id="cli-razon" label="Razón social" obligatorio error={visibles.razonSocial} ancho="completo">
           <input
             {...ariaError('cli-razon', visibles.razonSocial)}
+            required
             type="text"
             value={datos.razonSocial}
             onChange={(e) => set('razonSocial', e.target.value)}
@@ -125,13 +234,15 @@ export function NuevoClientePage({
         <Campo
           id="cli-ruc"
           label="RUC"
-          error={visibles.ruc}
+          obligatorio={!edicion}
+          error={edicion ? undefined : visibles.ruc}
           ayuda={
             edicion ? 'No se puede cambiar una vez registrado.' : '11 dígitos. Las personas naturales se registran como sede del cliente VARIOS.'
           }
         >
           <input
-            {...ariaError('cli-ruc', visibles.ruc)}
+            {...ariaError('cli-ruc', edicion ? undefined : visibles.ruc)}
+            required={!edicion}
             className="ff-campo__mono"
             type="text"
             inputMode="numeric"
@@ -145,42 +256,58 @@ export function NuevoClientePage({
         <Campo
           id="cli-codigo"
           label="Código corto"
-          error={visibles.codigoCorto}
+          obligatorio={!edicion}
+          error={edicion ? undefined : visibles.codigoCorto}
           ayuda={
             edicion
               ? 'No se puede cambiar: arma la numeración de todos sus documentos.'
-              : '4 a 10 caracteres en mayúsculas. Se usa en la numeración: INFORME-CÓDIGO-N°-AÑO.'
+              : '3 a 20 caracteres en mayúsculas (letras, números, _ o -). Se usa en la numeración: INFORME-CÓDIGO-N°-AÑO.'
           }
         >
           <input
-            {...ariaError('cli-codigo', visibles.codigoCorto)}
+            {...ariaError('cli-codigo', edicion ? undefined : visibles.codigoCorto)}
+            required={!edicion}
             className="ff-campo__mono"
             type="text"
-            maxLength={10}
+            maxLength={20}
             disabled={edicion}
             value={datos.codigoCorto}
             onChange={(e) => set('codigoCorto', normalizarCodigo(e.target.value))}
             placeholder="Ej.: DEMO"
           />
         </Campo>
-        <Campo id="cli-direccion" label="Dirección fiscal" error={visibles.direccionFiscal} ancho="completo">
+        <Campo id="cli-direccion" label="Dirección fiscal" obligatorio error={visibles.direccionFiscal} ancho="completo">
           <input
             {...ariaError('cli-direccion', visibles.direccionFiscal)}
+            required
             type="text"
             value={datos.direccionFiscal}
             onChange={(e) => set('direccionFiscal', e.target.value)}
             placeholder="Ej.: Av. Principal 123, distrito, provincia"
           />
         </Campo>
-        <Campo id="cli-giro" label="Giro del negocio" error={visibles.giro} ayuda="Se edita en Mantenimiento → Catálogos de texto.">
-          <select {...ariaError('cli-giro', visibles.giro)} value={datos.giro} onChange={(e) => set('giro', e.target.value)}>
-            <option value="">Seleccione un giro…</option>
-            {girosOpciones.map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
-          </select>
+        <Campo id="cli-giro" label="Giro del negocio" obligatorio error={visibles.giro} ayuda="Se edita en Mantenimiento → Catálogos de texto.">
+          <div className="alta-form__giro">
+            <select {...ariaError('cli-giro', visibles.giro)} required value={datos.giro} onChange={(e) => set('giro', e.target.value)}>
+              <option value="">Seleccione un giro…</option>
+              {girosOpciones.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+            {onAgregarGiro ? (
+              <Button
+                type="button"
+                variant="secondary"
+                aria-haspopup="dialog"
+                disabled={enviando}
+                onClick={(evento) => { evento.currentTarget.focus(); setAgregandoGiro(true); }}
+              >
+                + Nuevo giro
+              </Button>
+            ) : null}
+          </div>
         </Campo>
         {edicion ? (
           <Opciones
@@ -196,44 +323,81 @@ export function NuevoClientePage({
       </Bloque>
 
       <Bloque titulo="Contacto principal">
-        <Campo id="cli-contacto-nombre" label="Nombre" error={visibles.contactoNombre}>
+        <Campo id="cli-contacto-nombre" label="Nombre" obligatorio error={visibles.contactoNombre}>
           <input
             {...ariaError('cli-contacto-nombre', visibles.contactoNombre)}
+            required
             type="text"
             value={datos.contactoNombre}
             onChange={(e) => set('contactoNombre', e.target.value)}
             placeholder="Ej.: Nombre Apellido"
           />
         </Campo>
-        <Campo id="cli-contacto-cargo" label="Cargo" error={visibles.contactoCargo}>
+        <Campo id="cli-contacto-cargo" label="Cargo" obligatorio error={visibles.contactoCargo}>
           <input
             {...ariaError('cli-contacto-cargo', visibles.contactoCargo)}
+            required
             type="text"
             value={datos.contactoCargo}
             onChange={(e) => set('contactoCargo', e.target.value)}
             placeholder="Ej.: Jefe de Calidad"
           />
         </Campo>
-        <Campo id="cli-contacto-telefono" label="Teléfono" error={visibles.contactoTelefono}>
+        <Campo id="cli-contacto-telefono" label="Teléfono" obligatorio error={visibles.contactoTelefono}>
           <input
             {...ariaError('cli-contacto-telefono', visibles.contactoTelefono)}
+            required
             type="tel"
             inputMode="tel"
-            maxLength={LARGO_MAXIMO_TELEFONO}
+            maxLength={9}
             value={datos.contactoTelefono}
             onChange={(e) => set('contactoTelefono', e.target.value)}
-            placeholder="Ej.: 900 000 000"
+            placeholder="Ej.: 900000000"
           />
         </Campo>
-        <Campo id="cli-contacto-correo" label="Correo" error={visibles.contactoCorreo}>
+        <Campo id="cli-contacto-correo" label="Correo" obligatorio error={visibles.contactoCorreo}>
           <input
             {...ariaError('cli-contacto-correo', visibles.contactoCorreo)}
+            required
             type="email"
             value={datos.contactoCorreo}
             onChange={(e) => set('contactoCorreo', e.target.value)}
             placeholder="Ej.: contacto@empresa.pe"
           />
         </Campo>
+        {CONTACTOS_ADICIONALES.map(({ clave, etiqueta, tipo, maxLength }) => {
+          const valores = datos[clave] ?? [];
+          return (
+            <div key={clave} className="ff-campo">
+              {valores.map((valor, i) => {
+                const id = `cli-${clave}-${i}`;
+                const label = `${etiqueta} ${i + 1}`;
+                const error = (visibles as Record<string, string | undefined>)[`${clave}.${i}`];
+                return (
+                  <Campo key={id} id={id} label={label} error={error}>
+                    <input
+                      {...ariaError(id, error)}
+                      type={tipo}
+                      maxLength={maxLength}
+                      value={valor}
+                      onChange={(e) => set(clave, valores.map((actual, j) => (j === i ? e.target.value : actual)))}
+                    />
+                    <div>
+                      <button type="button" className="alta-enlace" aria-label={`Quitar ${label.toLowerCase()}`} onClick={() => set(clave, valores.filter((_, j) => j !== i))}>
+                        Quitar
+                      </button>
+                    </div>
+                  </Campo>
+                );
+              })}
+              <div>
+                <button type="button" className="alta-enlace" onClick={() => set(clave, [...valores, ''])}>
+                  Agregar {etiqueta.toLowerCase()}
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </Bloque>
 
       <Bloque titulo="Campos adicionales (opcional)" error={visibles.camposAdicionales}>
@@ -291,5 +455,17 @@ export function NuevoClientePage({
         </Campo>
       </Bloque>
     </AltaFormLayout>
+  );
+
+  return (
+    <>
+      {formulario}
+      {agregandoGiro && onAgregarGiro ? (
+        <DialogoNuevoGiro
+          onGuardar={async (giro) => { await onAgregarGiro(giro); set('giro', giro); }}
+          onCerrar={() => setAgregandoGiro(false)}
+        />
+      ) : null}
+    </>
   );
 }

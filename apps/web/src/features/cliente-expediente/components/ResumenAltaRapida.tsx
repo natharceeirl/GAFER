@@ -14,6 +14,7 @@ interface Props {
   aviso?: string | null;
   onAgregarServicio: () => void;
   onVerExpediente: () => void;
+  onVolverLista: () => void;
   /**
    * Abre Programación con el cliente, la sede y el último servicio registrados ya elegidos. Sin este acceso (fuera del
    * armazón de la aplicación) no se ofrece programar la visita.
@@ -22,7 +23,7 @@ interface Props {
 }
 
 /** Pantalla final del alta rápida (GAF-99): lo que quedó registrado y los siguientes pasos habituales. */
-export function ResumenAltaRapida({ cliente, sede, aviso = null, onAgregarServicio, onVerExpediente, onProgramarVisita }: Props) {
+export function ResumenAltaRapida({ cliente, sede, aviso = null, onAgregarServicio, onVerExpediente, onVolverLista, onProgramarVisita }: Props) {
   return (
     <div className="alta-resumen-page">
       <TicketHeader code={`${cliente.codigoCorto} · ${sede.nombre}`} title="Alta completada" meta="Alta rápida · cliente, sede y servicio registrados" />
@@ -58,6 +59,9 @@ export function ResumenAltaRapida({ cliente, sede, aviso = null, onAgregarServic
           </Button>
           <Button type="button" variant="secondary" onClick={onVerExpediente}>
             Ver expediente
+          </Button>
+          <Button type="button" variant="secondary" onClick={onVolverLista}>
+            Volver a la lista de clientes
           </Button>
           {onProgramarVisita ? (
             <Button

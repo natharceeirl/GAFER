@@ -386,6 +386,7 @@ async function inventarioInicial(ctx: Contexto): Promise<void> {
           lote: loteDe(insumo, j),
           cantidad,
           fecha: sumarDias(ctx.hoy, j === 0 ? -175 : -70),
+          fechaVencimiento: sumarDias(ctx.hoy, j === 0 ? 180 + (i % 4) * 45 : 365 + (i % 5) * 30),
           proveedor: PROVEEDORES[(i + j) % PROVEEDORES.length],
         },
         ctx.admin,

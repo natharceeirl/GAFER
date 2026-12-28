@@ -1,5 +1,7 @@
-import { useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
+import { Upload } from 'lucide-react';
 import { mensajeDeError } from '../../../shared/api/errores';
+import { Button } from '../../../shared/ui/atoms/Button';
 import { useSubirImagenPlano } from '../api/use-mapa';
 import { errorDeImagenPlano } from '../model/imagen-plano';
 
@@ -15,8 +17,9 @@ interface Props {
  */
 export function SubirImagenPlano({ proyectoId, planoId, tieneImagen }: Props) {
   const subir = useSubirImagenPlano();
+  const campo = useRef<HTMLInputElement>(null);
   const [rechazo, setRechazo] = useState<string | null>(null);
-  const texto = tieneImagen ? 'Reemplazar imagen del plano' : 'Subir imagen del plano';
+  const texto = tieneImagen ? 'Reemplazar imagen' : 'Subir imagen';
 
   function elegir(e: ChangeEvent<HTMLInputElement>) {
     const archivo = e.target.files?.[0];
@@ -31,17 +34,25 @@ export function SubirImagenPlano({ proyectoId, planoId, tieneImagen }: Props) {
   const error = rechazo ?? (subir.isError ? mensajeDeError(subir.error) : null);
 
   return (
-    <div className="mapa-imagen">
-      <label className="mapa-imagen__archivo">
-        <span>{subir.isPending ? 'Subiendo imagen…' : texto}</span>
-        <input type="file" accept="image/png,image/jpeg" aria-label={texto} onChange={elegir} disabled={subir.isPending} />
-      </label>
-      <span className="mapa-terreno__ayuda">PNG o JPEG, hasta 10 MB.</span>
+    <>
+      <Button type="button" variant="secondary" onClick={() => campo.current?.click()} disabled={subir.isPending}>
+        <Upload size={16} aria-hidden="true" />
+        {subir.isPending ? 'Subiendo imagen…' : texto}
+      </Button>
+      <input
+        ref={campo}
+        type="file"
+        accept="image/png,image/jpeg"
+        aria-label={`${texto} del plano`}
+        onChange={elegir}
+        disabled={subir.isPending}
+        hidden
+      />
       {error ? (
-        <div className="mapa-aviso mapa-aviso--error" role="alert">
+        <div className="mapa-aviso mapa-aviso--error mapa-barra__error" role="alert">
           <p>{error}</p>
         </div>
       ) : null}
-    </div>
+    </>
   );
 }

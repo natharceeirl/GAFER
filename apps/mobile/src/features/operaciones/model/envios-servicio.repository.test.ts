@@ -108,4 +108,25 @@ describe('EnviosServicioRepository (cierre del servicio en el servidor)', () => 
     });
     expect(await repo.listarCerradosEnTelefono()).toEqual([]);
   });
+
+  it('separa las atenciones del mismo servicio y permite recuperar o descartar un cierre rechazado', async () => {
+    const otroUsuario = '33333333-3333-4000-8000-000000000002';
+    const primera = new EnviosServicioRepository(undefined, USUARIO);
+    const segunda = new EnviosServicioRepository(undefined, otroUsuario);
+    await primera.registrarAtencion(SERVICIO, { usuarioId: USUARIO, visitaId: VISITA });
+    await primera.registrarSeccionFinalizada(SERVICIO, USUARIO, { quedanSeccionesAbiertas: false });
+    await primera.registrarFalloCierre(SERVICIO, 'No participa en esta inspección', true);
+    await segunda.registrarAtencion(SERVICIO, { usuarioId: otroUsuario, visitaId: OTRA_VISITA });
+    await segunda.registrarSeccionFinalizada(SERVICIO, otroUsuario, { quedanSeccionesAbiertas: false });
+    expect(await primera.listarCierresPendientes()).toEqual([]);
+    expect(await segunda.listarCierresRechazados()).toEqual([]);
+    expect(await primera.obtener(SERVICIO)).toMatchObject({ visitaId: VISITA, cierre: 'RECHAZADO' });
+
+    await primera.reintentarCierre(SERVICIO);
+    expect(await primera.listarCierresPendientes()).toEqual([SERVICIO]);
+    await primera.registrarFalloCierre(SERVICIO, 'No participa en esta inspección', true);
+    await primera.descartarCierreRechazado(SERVICIO);
+    expect(await primera.listarCierresRechazados()).toEqual([]);
+    expect(await segunda.obtener(SERVICIO)).toMatchObject({ visitaId: OTRA_VISITA, cierre: 'PENDIENTE' });
+  });
 });

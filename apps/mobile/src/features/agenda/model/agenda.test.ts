@@ -17,7 +17,7 @@ import {
   SedeActiva,
 } from './agenda';
 import { useBorradorStore } from '../../operaciones/model/use-borrador-store';
-import { crearFuenteDePrueba, crearFuenteSedesDePrueba } from './agenda.fixtures';
+import { crearFuenteDePrueba, crearFuenteSedesDePrueba, crearVisitasDePrueba } from './agenda.fixtures';
 import { fechaLocalHoy } from './agenda';
 
 describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
@@ -279,6 +279,28 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       expect(borrador?.observaciones).toBe(primeraVisita.observaciones);
     });
 
+    it('conserva la última visita y los lotes al iniciar una atención desde la agenda guardada', async () => {
+      const ultimaVisita = { fecha: '2026-10-03', areas: 'Almacén', metodos: ['Aspersión'], equipos: [] };
+      const insumosAutorizados = [{
+        insumoId: '22222222-2222-4000-8000-000000000001',
+        nombreComercial: 'Insecticida',
+        principioActivo: 'Cipermetrina',
+        dosisReferencial: '10 ml/L',
+        unidadMedida: 'L',
+        lotesDisponibles: [{ lote: 'LOTE-A', cantidadDisponible: 12, unidadMedida: 'L' }],
+      }];
+      const [programada] = crearVisitasDePrueba(fechaLocalHoy(), tecnicoId);
+      const visita = { ...programada, ultimaVisita, insumosAutorizados };
+      const fuente = crearFuenteDePrueba(tecnicoId, { visitas: [visita] });
+      const store = useAgendaStore.getState();
+      await store.cargarAgenda(tecnicoId, fuente);
+      store.reiniciarEstado();
+      await store.cargarAgenda(tecnicoId, { ...fuente, obtener: async () => { throw new Error('sin conexión'); } });
+
+      expect(await store.iniciarAtencionVisita(visita.id)).toBe(true);
+      expect(useBorradorStore.getState().borrador?.configServicio).toMatchObject({ ultimaVisita, insumosAutorizados });
+    });
+
     it('al atender una visita recuerda su id para ligar la inspección del servidor; en sede sin visita no', async () => {
       const store = useAgendaStore.getState();
       await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
@@ -326,7 +348,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       const store = useAgendaStore.getState();
       await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
       const [a, b] = useAgendaStore.getState().items;
-      const envios = new EnviosServicioRepository();
+      const envios = new EnviosServicioRepository(undefined, tecnicoId);
       await envios.registrarSeccionFinalizada(a.servicioId, tecnicoId, { quedanSeccionesAbiertas: false });
       await envios.registrarSeccionFinalizada(b.servicioId, tecnicoId, { quedanSeccionesAbiertas: false });
       await envios.marcarCerrado(b.servicioId);
@@ -338,10 +360,11 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
 
     it('un servicio cerrado en una visita anterior vuelve a poder atenderse en sede (una inspección por visita)', async () => {
       const store = useAgendaStore.getState();
+      await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
       await store.cargarSedes(crearFuenteSedesDePrueba());
       const sede = useAgendaStore.getState().sedesActivas[0];
       const servicio = sede.servicios[0];
-      const envios = new EnviosServicioRepository();
+      const envios = new EnviosServicioRepository(undefined, tecnicoId);
       await envios.registrarAtencion(servicio.servicioId, { usuarioId: tecnicoId, visitaId: null });
       await envios.guardarInspeccion(servicio.servicioId, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
       await envios.registrarSeccionFinalizada(servicio.servicioId, tecnicoId, { quedanSeccionesAbiertas: false });
@@ -455,7 +478,8 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
     it('iniciarAtencionEnSede abre el borrador con el servicio REAL elegido de la sede, no uno inventado (GAF-113)', async () => {
       await useAgendaStore.getState().cargarSedes(crearFuenteSedesDePrueba());
       const sede = useAgendaStore.getState().sedesActivas[1];
-      const servicio = sede.servicios[0];
+      const ultimaVisita = { fecha: '2026-10-03', areas: 'Almacén', metodos: [], equipos: [] };
+      const servicio = { ...sede.servicios[0], ultimaVisita };
 
       const exito = await useAgendaStore.getState().iniciarAtencionEnSede(sede, servicio);
 
@@ -466,6 +490,7 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       expect(borrador?.numeroOrden).toBe('CONTINGENCIA');
       expect(borrador?.servicioId).toBe(servicio.servicioId);
       expect(borrador?.sedeNombre).toBe('CD_LURIN');
+      expect(borrador?.configServicio?.ultimaVisita).toEqual(ultimaVisita);
     });
 
     it('cargarSedes guarda la lista; sin conexión usa la última guardada; sin ninguna informa y no inventa sedes (GAF-113)', async () => {
@@ -483,6 +508,41 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       await useAgendaStore.getState().cargarSedes(crearFuenteSedesDePrueba({ servidorCaido: true }));
       expect(useAgendaStore.getState().sedesActivas).toEqual([]);
       expect(useAgendaStore.getState().errorSedes).toMatch(/sedes/i);
+    });
+
+    it('distingue ErrorDeConexion, error de servidor y SesionVencidaError al cargar agenda/sedes', async () => {
+      const { ErrorDeConexion, SesionVencidaError } = await import('../../../shared/api/api-client');
+      const tecnicoUuid = '33333333-3333-4000-8000-000000000001';
+      const fuente = crearFuenteDePrueba(tecnicoUuid);
+
+      // Primero llena la caché
+      await useAgendaStore.getState().cargarAgenda(tecnicoUuid, fuente);
+      expect(useAgendaStore.getState().motivoAgendaDesactualizada).toBeNull();
+
+      // Error de red real -> SIN_CONEXION
+      await useAgendaStore.getState().cargarAgenda(tecnicoUuid, {
+        ...fuente,
+        obtener: async () => { throw new ErrorDeConexion(); },
+      });
+      expect(useAgendaStore.getState().agendaDesactualizada).toBe(true);
+      expect(useAgendaStore.getState().motivoAgendaDesactualizada).toBe('SIN_CONEXION');
+
+      // Error HTTP/servidor -> SERVIDOR (no miente diciendo Sin conexión)
+      await useAgendaStore.getState().cargarAgenda(tecnicoUuid, {
+        ...fuente,
+        obtener: async () => { throw new Error('HTTP 500'); },
+      });
+      expect(useAgendaStore.getState().agendaDesactualizada).toBe(true);
+      expect(useAgendaStore.getState().motivoAgendaDesactualizada).toBe('SERVIDOR');
+
+      // Sesión vencida -> error de sesión, sin marcar desactualizada
+      await useAgendaStore.getState().cargarAgenda(tecnicoUuid, {
+        ...fuente,
+        obtener: async () => { throw new SesionVencidaError(); },
+      });
+      expect(useAgendaStore.getState().agendaDesactualizada).toBe(false);
+      expect(useAgendaStore.getState().motivoAgendaDesactualizada).toBeNull();
+      expect(useAgendaStore.getState().error).toMatch(/sesión/i);
     });
 
     it('todas las visitas semilla de cargarAgenda cumplen con UUID válido en servicioId y VisitaProgramadaSchema (F3)', async () => {

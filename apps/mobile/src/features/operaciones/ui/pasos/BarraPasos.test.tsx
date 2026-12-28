@@ -1,17 +1,29 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 
-const { testRuntime, rnTools } = await vi.hoisted(async () => {
+const { testRuntime, rnTools, escucharTeclado, ocultarTeclado } = await vi.hoisted(async () => {
   const { createReactTestRuntime, createReactNativeMock } = await import('../../../../test-utils/rn-test-harness');
-  return { testRuntime: createReactTestRuntime(), rnTools: createReactNativeMock() };
+  const rnTools = createReactNativeMock();
+  return {
+    testRuntime: createReactTestRuntime(),
+    rnTools,
+    escucharTeclado: vi.fn<(evento: string, callback: () => void) => { remove: () => void }>(rnTools.rnMock.Keyboard.addListener),
+    ocultarTeclado: vi.fn(),
+  };
 });
 
 vi.mock('react', () => testRuntime.reactMock);
-vi.mock('react-native', () => rnTools.rnMock);
+vi.mock('react-native', () => ({
+  ...rnTools.rnMock,
+  Keyboard: { addListener: escucharTeclado, dismiss: ocultarTeclado },
+}));
 vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: (props: Record<string, unknown>) => ({ type: 'SafeAreaView', props }),
 }));
 
 import { BarraPasos, type BarraPasosProps } from './BarraPasos';
+import { ProgresoPasos } from './ProgresoPasos';
+import type { ResumenPaso } from './tipos';
+import { TOKENS } from '../../../../shared/theme/tokens';
 
 const base = (extra: Partial<BarraPasosProps> = {}): BarraPasosProps => ({
   pasoActual: 3,
@@ -22,6 +34,83 @@ const base = (extra: Partial<BarraPasosProps> = {}): BarraPasosProps => ({
   onGuardarBorrador: vi.fn(),
   ...extra,
 });
+
+describe('BarraPasos de navegación directa', () => {
+  const pasos: ResumenPaso[] = [
+    { numero: 1, titulo: 'Datos del servicio', estado: 'completo', faltan: 0, texto: 'Completo' },
+    { numero: 2, titulo: 'Herramientas y equipos', estado: 'sinRevisar', faltan: 0, texto: 'Sin revisar' },
+    { numero: 3, titulo: 'Insumos y dosis', estado: 'sinRevisar', faltan: 1, texto: 'Sin revisar' },
+    { numero: 4, titulo: 'Fotos de evidencia', estado: 'sinRevisar', faltan: 0, texto: 'Sin revisar' },
+  ];
+
+  afterEach(() => testRuntime.unmount());
+
+  it('muestra los estados y permite saltar a cualquier paso hacia delante o atrás sin abrir la lista', () => {
+    const onIrAlPaso = vi.fn();
+    const onAbrirLista = vi.fn();
+    testRuntime.render(ProgresoPasos, {
+      pasoActual: 2,
+      pasos,
+      intentoFinalizar: false,
+      listaAbierta: false,
+      onAbrirLista,
+      onCerrarLista: vi.fn(),
+      onIrAlPaso,
+    });
+
+    const etiquetas = ['Completo', 'Prellenado', 'Pendiente', 'Opcional'];
+    const abreviados = ['Listo', 'Prell.', 'Pend.', 'Opc.'];
+    const iconos = ['Check', 'Pencil', 'TriangleAlert', 'Circle'];
+    const colores = [TOKENS.verde, TOKENS.info, TOKENS.inkSoft, TOKENS.inkSoft];
+    for (const [i, paso] of pasos.entries()) {
+      const id = `segmento-paso-${paso.numero}`;
+      const boton = testRuntime.getByTestId(id);
+      expect(boton.type).toBe('Pressable');
+      expect(estilos(id)).toContainEqual(expect.objectContaining({ minHeight: 48, minWidth: 48 }));
+      expect(boton.props.accessibilityRole).toBe('button');
+      expect(boton.props.accessibilityLabel).toBe(`Paso ${paso.numero}, ${paso.titulo}, ${etiquetas[i]}`);
+      expect(boton.props.accessibilityState).toEqual({ selected: paso.numero === 2 });
+      expect(texto(id)).toContain(abreviados[i]);
+      expect(testRuntime.getIconNames(boton)).toEqual([iconos[i]]);
+      const etiqueta = boton.children.find((n) => typeof n !== 'string' && n.type === 'Text');
+      expect(etiqueta).toMatchObject({ props: { style: expect.arrayContaining([{ color: colores[i] }]) } });
+    }
+
+    for (const numero of [4, 1, 3, 2]) {
+      (testRuntime.getByTestId(`segmento-paso-${numero}`).props.onPress as () => void)();
+    }
+    expect(onIrAlPaso.mock.calls).toEqual([[4], [1], [3], [2]]);
+    expect(onAbrirLista).not.toHaveBeenCalled();
+  });
+
+  it('al intentar finalizar, el paso pendiente conserva su texto e icono de advertencia en rojo', () => {
+    testRuntime.render(BarraPasos, { pasoActual: 2, pasos, intentoFinalizar: true, onIrAlPaso: vi.fn() });
+    const pendiente = testRuntime.getByTestId('segmento-paso-3');
+    expect(testRuntime.getTextContent(pendiente)).toContain('Pend.');
+    expect(testRuntime.getIconNames(pendiente)).toEqual(['TriangleAlert']);
+    const etiqueta = pendiente.children.find((n) => typeof n !== 'string' && n.type === 'Text');
+    expect(etiqueta).toMatchObject({ props: { style: expect.arrayContaining([{ color: TOKENS.rojo }]) } });
+  });
+
+  it('la lista detallada muestra las etiquetas y conserva el salto de sus filas', () => {
+    const onIrAlPaso = vi.fn();
+    testRuntime.render(ProgresoPasos, {
+      pasoActual: 2,
+      pasos,
+      intentoFinalizar: false,
+      listaAbierta: true,
+      onAbrirLista: vi.fn(),
+      onCerrarLista: vi.fn(),
+      onIrAlPaso,
+    });
+    expect(texto('paso-fila-1')).toContain('Completo');
+    expect(texto('paso-fila-2')).toContain('Prellenado');
+    expect(testRuntime.getByTestId('paso-fila-3').props.accessibilityLabel).toContain('Pendiente, Sin revisar');
+    expect(texto('paso-fila-4')).toContain('Opcional');
+    (testRuntime.getByTestId('paso-fila-3').props.onPress as () => void)();
+    expect(onIrAlPaso).toHaveBeenCalledWith(3);
+  });
+});
 const texto = (id: string) => testRuntime.getTextContent(testRuntime.getByTestId(id));
 const estilos = (id: string) => [testRuntime.getByTestId(id).props.style].flat(5).filter(Boolean) as Record<string, unknown>[];
 
@@ -29,6 +118,8 @@ describe('BarraPasos en celular: una sola fila de 56 dp', () => {
   afterEach(() => {
     testRuntime.unmount();
     rnTools.reset();
+    escucharTeclado.mockClear();
+    ocultarTeclado.mockClear();
   });
 
   it('Anterior, Guardar y Siguiente comparten una fila de 56 dp y ya no repite "Paso X de N"', () => {
@@ -38,12 +129,16 @@ describe('BarraPasos en celular: una sola fila de 56 dp', () => {
     const fila = testRuntime.getByTestId('barra-pasos-una-fila');
     expect((fila.props.style as { height: number }).height).toBe(56);
     expect(testRuntime.queryByTestId('boton-paso-anterior')).not.toBeNull();
-    expect(texto('boton-paso-anterior')).toContain('Anterior');
+    expect(texto('boton-paso-anterior')).toContain('Atrás');
+    expect(testRuntime.getByTestId('boton-paso-anterior').props.accessibilityLabel).toBe('Paso anterior');
     expect(texto('boton-guardar-borrador')).toBe('Guardar');
     expect(testRuntime.getIconNames(testRuntime.getByTestId('boton-guardar-borrador'))).toEqual(['Save']);
     expect(testRuntime.getIconNames(testRuntime.getByTestId('boton-paso-anterior'))).toEqual(['ChevronLeft']);
     expect(testRuntime.getIconNames(testRuntime.getByTestId('boton-paso-siguiente'))).toEqual(['ChevronRight']);
     expect(texto('boton-paso-siguiente')).toContain('Siguiente');
+    for (const id of ['boton-paso-anterior', 'boton-guardar-borrador', 'boton-paso-siguiente']) {
+      expect(estilos(id)).toContainEqual(expect.objectContaining({ minHeight: 48 }));
+    }
     expect(testRuntime.getTextContent()).not.toMatch(/Paso 3 de 10/);
     expect(testRuntime.getByTestId('boton-guardar-borrador').props.accessibilityLabel).toBe('Guardar borrador en el teléfono');
     (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => void)();
@@ -69,8 +164,13 @@ describe('BarraPasos en celular: una sola fila de 56 dp', () => {
     expect(testRuntime.getByTestId('boton-cerrar-inspeccion').props.accessibilityLabel).toBe('Finalizar servicio');
     expect(estilos('boton-cerrar-inspeccion').some((e) => e.backgroundColor !== undefined)).toBe(true);
     testRuntime.unmount();
-    testRuntime.render(BarraPasos, base({ pasoActual: 10, totalFaltantes: 4, guardandoBorrador: true }));
+    const onIrAlSiguienteFaltante = vi.fn();
+    testRuntime.render(BarraPasos, base({ pasoActual: 10, totalFaltantes: 4, guardandoBorrador: true, onIrAlSiguienteFaltante }));
     expect(texto('boton-cerrar-inspeccion')).toContain('Revisar (4)');
+    expect(testRuntime.getIconNames(testRuntime.getByTestId('boton-cerrar-inspeccion'))).toEqual(['TriangleAlert']);
+    expect(estilos('tira-faltantes')).toContainEqual(expect.objectContaining({ minHeight: 48 }));
+    (testRuntime.getByTestId('tira-faltantes').props.onPress as () => void)();
+    expect(onIrAlSiguienteFaltante).toHaveBeenCalledOnce();
     expect(texto('boton-guardar-borrador')).toBe('Guardando…');
     expect(testRuntime.getByTestId('boton-guardar-borrador').props.disabled).toBe(true);
   });
@@ -86,11 +186,24 @@ describe('BarraPasos en celular: una sola fila de 56 dp', () => {
     expect((contenedor.props.style as { position: string }).position).toBe('absolute');
   });
 
+  it('al abrir el teclado, el control para ocultarlo conserva su etiqueta y mide al menos 48 dp', () => {
+    testRuntime.render(BarraPasos, base());
+    const [, abrirTeclado] = escucharTeclado.mock.calls.find(([evento]) => evento === 'keyboardDidShow')!;
+    abrirTeclado();
+
+    const boton = testRuntime.getByTestId('boton-ocultar-teclado');
+    expect(boton.props.accessibilityLabel).toBe('Ocultar teclado');
+    expect(estilos('boton-ocultar-teclado')).toContainEqual(expect.objectContaining({ minHeight: 48 }));
+    (boton.props.onPress as () => void)();
+    expect(ocultarTeclado).toHaveBeenCalledOnce();
+  });
+
   it('tablet conserva las dos filas (borrador arriba, navegación abajo)', () => {
     rnTools.setWindowDimensions(1024, 1366);
     testRuntime.render(BarraPasos, base());
     expect(testRuntime.queryByTestId('barra-pasos-una-fila')).toBeNull();
     expect(texto('boton-guardar-borrador')).toBe('Guardar borrador');
+    expect(estilos('boton-guardar-borrador')).toContainEqual(expect.objectContaining({ minHeight: 48 }));
     expect(testRuntime.queryByTestId('boton-paso-anterior')).not.toBeNull();
     expect(testRuntime.queryByTestId('boton-paso-siguiente')).not.toBeNull();
   });

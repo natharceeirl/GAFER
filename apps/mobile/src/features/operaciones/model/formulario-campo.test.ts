@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   crearFormularioCampo,
   clasificarTipoServicio,
+  estadoAvancePaso,
   validarCierre,
   validarCamposCierre,
   sinEquiposAutorizados,
@@ -10,6 +11,7 @@ import {
   aCerrarInspeccionPayload,
   tipoDocumentoDe,
   type FormularioCampo,
+  type ResumenPaso,
   INSUMOS_CATALOGO_SEMILLA,
   EQUIPOS_CATALOGO_SEMILLA,
 } from './formulario-campo';
@@ -105,6 +107,32 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
     };
   }
 
+  describe('estado de avance de los pasos', () => {
+    const paso: ResumenPaso = {
+      numero: 3,
+      titulo: 'Métodos de aplicación',
+      estado: 'sinRevisar',
+      faltan: 0,
+      texto: 'Sin revisar',
+    };
+
+    it('distingue un paso prellenado de uno revisado y completo', () => {
+      expect(estadoAvancePaso(paso)).toBe('prellenado');
+      expect(estadoAvancePaso({ ...paso, estado: 'completo', texto: 'Completo' })).toBe('completo');
+    });
+
+    it('muestra como pendiente un paso con faltantes aun antes de abrirlo', () => {
+      expect(estadoAvancePaso({ ...paso, faltan: 1 })).toBe('pendiente');
+    });
+
+    it('las fotos son opcionales salvo que la validación detecte un problema', () => {
+      const fotos = { ...paso, titulo: 'Fotos de evidencia' };
+      expect(estadoAvancePaso(fotos)).toBe('opcional');
+      expect(estadoAvancePaso({ ...fotos, estado: 'completo' })).toBe('opcional');
+      expect(estadoAvancePaso({ ...fotos, estado: 'faltan', faltan: 1 })).toBe('pendiente');
+    });
+  });
+
   describe('crearFormularioCampo (§8.2 - Precarga)', () => {
     it('precarga identificación de cliente, sede y servicio', () => {
       const f = formularioBase();
@@ -142,6 +170,111 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(f.equipos).toContain(EQUIPOS_CATALOGO_SEMILLA[0].id);
     });
 
+    it('precarga lotes, unidad y datos de la última visita con los equipos aún autorizados', () => {
+      const [primero, segundo, anterior] = EQUIPOS_CATALOGO_SEMILLA;
+      const lotesDisponibles = [{ lote: 'LOTE-A', cantidadDisponible: 12, unidadMedida: 'L' }];
+      const f = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        servicio: {
+          ...mockServicio,
+          equiposAutorizados: [primero.id, segundo.id],
+          insumosAutorizados: [{ insumoId: 'insumo-externo', unidadMedida: 'L', lotesDisponibles }],
+          ultimaVisita: {
+            fecha: '2026-10-03',
+            areas: ' Almacén y patio ',
+            metodos: [' Estaciones ', 'Estaciones', '', '  ', 'Inspección'],
+            equipos: [anterior.id, segundo.id],
+          },
+        },
+      });
+
+      expect(f.insumos[0]).toMatchObject({ lotesDisponibles, unidad: 'l', aplicado: false, lote: '' });
+      expect(f.areas).toBe('Almacén y patio');
+      expect(f.metodos).toEqual(['Estaciones', 'Inspección']);
+      expect(f.equipos).toEqual([segundo.id]);
+      expect(f.equiposCatalogo?.map((equipo) => equipo.id)).toEqual([primero.id, segundo.id]);
+      expect(f.prellenadoDesdeFecha).toBe('2026-10-03');
+    });
+
+    it('mantiene los equipos autorizados y el método genérico si la última visita no aporta opciones válidas', () => {
+      const equiposAutorizados = EQUIPOS_CATALOGO_SEMILLA.slice(0, 2).map((equipo) => equipo.id);
+      const f = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        servicio: {
+          ...mockServicio,
+          equiposAutorizados,
+          ultimaVisita: { fecha: '2026-10-03', areas: '  ', metodos: [' '], equipos: [EQUIPOS_CATALOGO_SEMILLA[2].id] },
+        },
+      });
+      expect(f.equipos).toEqual(equiposAutorizados);
+      expect(f.metodos).toEqual(['Cebado']);
+      expect(f.areas).toBeUndefined();
+    });
+
+    it('asigna métodos por defecto coherentes en servicios de limpieza (LRA/LTG/LTS/LAM)', () => {
+      const metodo = (tipoServicio: 'LRA' | 'LTG' | 'LTS' | 'LAM') =>
+        crearFormularioCampo({
+          cliente: mockCliente,
+          sede: mockSede,
+          servicio: { ...mockServicio, tipo: tipoServicio, tipoServicio },
+        }).metodos;
+      expect(metodo('LRA')).toEqual(['Lavado y cepillado']);
+      expect(metodo('LTG')).toEqual(['Extracción y limpieza manual']);
+      expect(metodo('LTS')).toEqual(['Extracción y limpieza manual']);
+      expect(metodo('LAM')).toEqual(['Lavado y cepillado']);
+    });
+
+    it('permite cerrar un servicio de limpieza sin insumos químicos asignados', () => {
+      const f = {
+        ...formularioCompleto(),
+        tipoServicio: 'LTG' as const,
+        detalleServicio: { tipo: 'LTG' as const, capacidadL: 100, epp: [], herramientas: [] },
+        insumos: [],
+      };
+      expect(validarCierre(f)).toEqual({});
+      expect(validarCamposCierre(f)).toEqual({});
+    });
+
+    it('prellena detalleServicio de DSS desde ultimaVisita sin capturas ni volumenSolucionL', () => {
+      const f = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        servicio: {
+          ...mockServicio,
+          tipo: 'DESINSECTACION',
+          tipoServicio: 'DSS',
+          ultimaVisita: {
+            fecha: '2026-11-20',
+            areas: 'Cocina',
+            metodos: ['Aspersión'],
+            equipos: [],
+            detalleServicio: {
+              tipo: 'DSS',
+              volumenSolucionL: 15,
+              insectosObjetivo: ['Cucarachas'],
+              insectoOtro: '',
+              trampasLuz: [{ codigo: 'TL-01', ubicacion: 'Ingreso', estado: 'Instalada', capturas: 7 }],
+              estacionesInsectos: [],
+            },
+          },
+        },
+      });
+      expect(f.detalleServicio?.tipo).toBe('DSS');
+      if (f.detalleServicio?.tipo === 'DSS') {
+        expect(f.detalleServicio.volumenSolucionL).toBeUndefined();
+        expect(f.detalleServicio.insectosObjetivo).toEqual(['Cucarachas']);
+        expect(f.detalleServicio.trampasLuz).toHaveLength(1);
+        expect(f.detalleServicio.trampasLuz[0]).toMatchObject({
+          codigo: 'TL-01',
+          ubicacion: 'Ingreso',
+          estado: 'Instalada',
+          capturas: undefined,
+        });
+      }
+    });
+
     it('incluye al técnico en la lista de personal participante', () => {
       const f = formularioBase();
       expect(f.personal).toContain('Marco Ponce');
@@ -159,6 +292,29 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
     it('permite cerrar un formulario completo sin errores', () => {
       const errores = validarCierre(formularioCompleto());
       expect(errores).toEqual({});
+    });
+
+    it.each(['DSF', 'LRA', 'LTG', 'LTS', 'LAM'] as const)('permite cerrar %s sin nivel de infestación y exige el estado general', (tipoServicio) => {
+      const detalleServicio = tipoServicio === 'DSF'
+        ? { tipo: 'DSF' as const, objetivos: ['Virus'], objetivoOtro: '' }
+        : tipoServicio === 'LRA'
+          ? { tipo: 'LRA' as const, tipoReservorio: 'Cisterna', ubicacion: '', piso: '', capacidadM3: 1, epp: [], herramientas: [] }
+          : tipoServicio === 'LTG'
+            ? { tipo: 'LTG' as const, capacidadL: 1, epp: [], herramientas: [] }
+            : undefined;
+      const f = { ...formularioCompleto(), tipoServicio, detalleServicio, nivelInfestacion: '' };
+      expect(validarCierre(f)).toEqual({});
+      expect(validarCamposCierre(f)).toEqual({});
+
+      const sinEstado = { ...f, estadoGeneral: '' };
+      expect(validarCierre(sinEstado).diagnostico).toBe('Indique el estado general.');
+      expect(validarCamposCierre(sinEstado)).toEqual({ 'diagnostico.estadoGeneral': 'Seleccione el estado general del área.' });
+    });
+
+    it.each(['DRT', 'DSS'] as const)('exige nivel de infestación al cerrar %s', (tipoServicio) => {
+      const f = { ...formularioCompleto(), tipoServicio, nivelInfestacion: '' };
+      expect(validarCierre(f).diagnostico).toBe('Indique el nivel de infestación.');
+      expect(validarCamposCierre(f)['diagnostico.nivelInfestacion']).toBe('Seleccione el nivel de infestación.');
     });
 
     it('exige los campos personalizados obligatorios en el paso de su bloque (§4.5)', () => {

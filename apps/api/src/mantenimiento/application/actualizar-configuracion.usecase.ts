@@ -1,4 +1,5 @@
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { CATALOGOS_PERSONALIZADOS } from '../domain/catalogos-personalizados';
 import { ConfiguracionSistema } from '../domain/configuracion-sistema';
 import {
   CONFIGURACION_REPOSITORY,
@@ -63,7 +64,9 @@ export class ActualizarConfiguracionUseCase {
     }
 
     if (command.parametros !== undefined) {
-      config.actualizarParametros(command.parametros);
+      const parametros = { ...command.parametros };
+      delete parametros[CATALOGOS_PERSONALIZADOS];
+      config.actualizarParametros(parametros);
     }
 
     config.actualizadoPor = command.actorId ?? null;

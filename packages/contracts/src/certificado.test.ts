@@ -59,9 +59,16 @@ describe('CertificadoSaneamientoSchema', () => {
     expect(r.success ? [] : r.error.issues.map((i) => i.path.join('.'))).toContain('vigenteHasta');
   });
 
-  it('exige al menos un servicio realizado y un área no negativa', () => {
+  it('exige al menos un servicio realizado y rechaza un área negativa', () => {
     expect(CertificadoSaneamientoSchema.safeParse(certificado({ tiposServicio: [] })).success).toBe(false);
     expect(CertificadoSaneamientoSchema.safeParse(certificado({ areaTratadaM2: -1 })).success).toBe(false);
+  });
+
+  it('acepta un área tratada omitida, nula o en cero', () => {
+    const { areaTratadaM2: _omitida, ...sinArea } = certificado();
+    expect(CertificadoSaneamientoSchema.parse(sinArea)).toStrictEqual(sinArea);
+    expect(CertificadoSaneamientoSchema.parse(certificado({ areaTratadaM2: null })).areaTratadaM2).toBeNull();
+    expect(CertificadoSaneamientoSchema.parse(certificado({ areaTratadaM2: 0 })).areaTratadaM2).toBe(0);
   });
 
   it('admite un servicio sin productos registrados (el PDF lo dice, no inventa)', () => {

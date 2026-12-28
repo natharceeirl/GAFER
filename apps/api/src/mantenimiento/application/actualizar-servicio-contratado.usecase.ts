@@ -9,8 +9,8 @@ import { actualizarConCamposMonto } from './actualizar-con-campos-monto';
 export interface ActualizarServicioContratadoCommand {
   id: string;
   frecuencia?: FrecuenciaServicio;
-  areaTotalM2?: number;
-  areaTratarM2?: number;
+  areaTotalM2?: number | null;
+  areaTratarM2?: number | null;
   insumosAutorizados?: string[];
   equiposAutorizados?: string[];
   dosisReferencial?: Record<string, string>;

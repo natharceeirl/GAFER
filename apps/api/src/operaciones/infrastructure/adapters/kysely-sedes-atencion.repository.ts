@@ -3,7 +3,7 @@ import { Kysely } from 'kysely';
 import { SedeAtencion } from '@gafer/contracts';
 import { GaferDatabase } from '../../../database/types';
 import { SedesAtencionRepository } from '../../domain/ports/sedes-atencion.repository';
-import { cargarCatalogoServicios } from './catalogo-servicio';
+import { cargarCatalogoServicios, cargarUltimaVisitaServicios } from './catalogo-servicio';
 
 @Injectable()
 export class KyselySedesAtencionRepository implements SedesAtencionRepository {
@@ -41,6 +41,11 @@ export class KyselySedesAtencionRepository implements SedesAtencionRepository {
     if (filas.length === 0) return [];
 
     const catalogoDe = await cargarCatalogoServicios(this.db, filas);
+    const ultimaVisitaPorServicio = await cargarUltimaVisitaServicios(
+      this.db,
+      filas.map((f) => f.servicio_id),
+      new Map(filas.map((f) => [f.servicio_id, new Set(f.equipos_autorizados)])),
+    );
     const sedes = new Map<string, SedeAtencion>();
     for (const f of filas) {
       let sede = sedes.get(f.proyecto_id);
@@ -63,6 +68,7 @@ export class KyselySedesAtencionRepository implements SedesAtencionRepository {
         dosisReferencial: f.dosis_referencial,
         ...catalogoDe(f),
         observaciones: f.observaciones,
+        ultimaVisita: ultimaVisitaPorServicio.get(f.servicio_id) ?? null,
       });
     }
     return [...sedes.values()];

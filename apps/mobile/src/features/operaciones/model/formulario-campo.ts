@@ -9,10 +9,12 @@ import {
   type ConsumoInsumo,
   type FotoEvidenciaDrt,
   type HallazgoZona,
+  type LoteDisponibleAgenda,
   type ValorCampoPersonalizado,
   type PersonalCierre,
   type TipoDocumento,
   type TipoServicio,
+  type UltimaVisitaServicio,
 } from '@gafer/contracts';
 import { esFirmaDataUriValida } from './firma-svg';
 import { erroresCamposPersonalizados } from './campos-personalizados';
@@ -28,6 +30,25 @@ import {
 
 export type EstadoFormulario = 'BORRADOR' | 'ENVIADO_A_REVISION' | 'CERRADO';
 
+export type EstadoPaso = 'completo' | 'faltan' | 'sinRevisar';
+export type EstadoAvancePaso = 'completo' | 'prellenado' | 'pendiente' | 'opcional';
+
+export interface ResumenPaso {
+  numero: number;
+  titulo: string;
+  estado: EstadoPaso;
+  faltan: number;
+  texto: string;
+}
+
+/** Un paso sin revisar y sin faltantes ya tiene los datos necesarios para continuar. */
+export function estadoAvancePaso({ titulo, estado, faltan }: ResumenPaso): EstadoAvancePaso {
+  if (faltan > 0 || estado === 'faltan') return 'pendiente';
+  // Ambos formularios usan este título y sus resúmenes no incluyen la clave del paso.
+  if (titulo === 'Fotos de evidencia') return 'opcional';
+  return estado === 'completo' ? 'completo' : 'prellenado';
+}
+
 export interface InsumoAplicado {
   insumoId: string;
   nombreComercial?: string;
@@ -37,11 +58,14 @@ export interface InsumoAplicado {
   /** Registro sanitario DIGESA y concentración del catálogo (solo se muestran). */
   registroDigesa?: string;
   concentracion?: string;
+  lotesDisponibles?: LoteDisponibleAgenda[];
   aplicado: boolean;
   lote: string;
   vencimiento: string;
   cantidad: string;
   unidad: string;
+  /** `true` cuando la unidad proviene del catálogo del insumo y no debe cambiarse a mano. */
+  unidadFija?: boolean;
   zonas: string;
 }
 
@@ -71,6 +95,7 @@ export interface FormularioCampo {
   horaFin: string;
   /** Áreas atendidas en la visita (cabecera del acta). */
   areas?: string;
+  prellenadoDesdeFecha?: string;
   /** Nombres del personal que intervino (se mantiene en sintonía con `personalDetalle`). */
   personal: string[];
   /** Personal con cargo y DNI. Ausente en borradores anteriores: ver `integrantesDe`. */
@@ -332,9 +357,13 @@ export interface InsumoServicioConfig {
   dosisReferencial?: string;
   registroDigesa?: string;
   concentracion?: string;
+  unidadMedida?: string;
+  lotesDisponibles?: LoteDisponibleAgenda[];
 }
 
 export interface ConfigServicioBorrador {
+  /** Motivo del supervisor que acompaña al borrador reabierto para corrección. */
+  observacionSupervisor?: string;
   /** Proyecto (sede) del servidor: permite reabrir el borrador con su Mapa Murino sin tener la visita ni la sede a mano. */
   proyectoId?: string;
   /** Dirección real de la sede, para la cabecera del acta. */
@@ -344,6 +373,7 @@ export interface ConfigServicioBorrador {
   insumosAutorizados?: Array<string | InsumoServicioConfig>;
   dosisReferencial?: Record<string, string>;
   equiposAutorizados?: Array<string | EquipoCatalogoItem>;
+  ultimaVisita?: UltimaVisitaServicio | null;
 }
 
 export interface CrearFormularioCampoArgs {
@@ -443,6 +473,68 @@ function ahoraHoraIso(): string {
   return `${h}:${m}`;
 }
 
+function hidratarDispositivosPrevios(raw: unknown, prefijo: string) {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item, idx) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+    const d = item as Record<string, unknown>;
+    const codigo = typeof d.codigo === 'string' ? d.codigo.trim() : '';
+    const ubicacion = typeof d.ubicacion === 'string' ? d.ubicacion.trim() : '';
+    const estado = typeof d.estado === 'string' ? d.estado.trim() : '';
+    if (!codigo && !ubicacion && !estado) return [];
+    return [{
+      id: `${prefijo}-${Date.now().toString(36)}-${idx}`,
+      codigo,
+      ubicacion,
+      estado,
+      capturas: undefined,
+    }];
+  });
+}
+
+function hidratarDetalleDesdeUltimaVisita(
+  tipoServicio: TipoServicio,
+  raw: Record<string, unknown> | undefined,
+): DetalleServicio | undefined {
+  const base = detalleServicioVacio(tipoServicio);
+  if (!base || !raw || raw.tipo !== tipoServicio) return base;
+  const textos = (v: unknown) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim()) : [];
+  switch (base.tipo) {
+    case 'DSS':
+      return {
+        ...base,
+        insectosObjetivo: textos(raw.insectosObjetivo),
+        insectoOtro: typeof raw.insectoOtro === 'string' ? raw.insectoOtro.trim() : '',
+        trampasLuz: hidratarDispositivosPrevios(raw.trampasLuz, 'tl-prev'),
+        estacionesInsectos: hidratarDispositivosPrevios(raw.estacionesInsectos, 'ei-prev'),
+      };
+    case 'DSF':
+      return {
+        ...base,
+        objetivos: textos(raw.objetivos),
+        objetivoOtro: typeof raw.objetivoOtro === 'string' ? raw.objetivoOtro.trim() : '',
+      };
+    case 'LRA':
+      return {
+        ...base,
+        tipoReservorio: typeof raw.tipoReservorio === 'string' ? raw.tipoReservorio.trim() : '',
+        ubicacion: typeof raw.ubicacion === 'string' ? raw.ubicacion.trim() : '',
+        piso: typeof raw.piso === 'string' ? raw.piso.trim() : '',
+        ...(typeof raw.capacidadM3 === 'number' && Number.isFinite(raw.capacidadM3) ? { capacidadM3: raw.capacidadM3 } : {}),
+        epp: textos(raw.epp),
+        herramientas: textos(raw.herramientas),
+      };
+    case 'LTG':
+      return {
+        ...base,
+        ...(typeof raw.capacidadL === 'number' && Number.isFinite(raw.capacidadL) ? { capacidadL: raw.capacidadL } : {}),
+        epp: textos(raw.epp),
+        herramientas: textos(raw.herramientas),
+      };
+  }
+}
+
 /**
  * Pre-carga el formulario de campo por bloques (§4, §8.2) con:
  * - Identificación (Cliente, Sede, Servicio)
@@ -493,6 +585,8 @@ export function crearFormularioCampo({
 
     const registroDigesa = typeof item === 'object' ? item.registroDigesa?.trim() : undefined;
     const concentracion = typeof item === 'object' ? item.concentracion?.trim() : undefined;
+    const lotesDisponibles = typeof item === 'object' ? item.lotesDisponibles : undefined;
+    const unidadConfigurada = typeof item === 'object' ? item.unidadMedida : undefined;
     insumosAplicados.push({
       insumoId,
       nombreComercial,
@@ -500,12 +594,14 @@ export function crearFormularioCampo({
       dosisReferencial: dosisRef,
       ...(registroDigesa ? { registroDigesa } : {}),
       ...(concentracion ? { concentracion } : {}),
+      ...(lotesDisponibles?.length ? { lotesDisponibles } : {}),
       dosisReal: '',
       aplicado: false,
       lote: '',
       vencimiento: '',
       cantidad: '',
-      unidad: catalogoItem?.unidadMedida?.toLowerCase() || '',
+      unidad: (catalogoItem?.unidadMedida || unidadConfigurada)?.toLowerCase() || '',
+      unidadFija: Boolean(catalogoItem?.unidadMedida || unidadConfigurada),
       zonas: '',
     });
   }
@@ -537,10 +633,18 @@ export function crearFormularioCampo({
   }
   // Sin equipos autorizados la lista queda vacía: no se asigna ninguno por defecto.
 
+  const { ultimaVisita } = servicio;
+  const areas = ultimaVisita?.areas?.trim();
+  const metodosPrevios = [...new Set((ultimaVisita?.metodos ?? []).map((metodo) => metodo.trim()).filter(Boolean))];
+  const equiposPrevios = new Set(ultimaVisita?.equipos);
+  const equiposSugeridos = equiposIds.filter((id) => equiposPrevios.has(id));
+
   const personalInicial: string[] = [];
   if (tecnicoNombre || tecnicoId) {
     personalInicial.push(tecnicoNombre || tecnicoId || 'Técnico Operador');
   }
+
+  const detalleInicial = hidratarDetalleDesdeUltimaVisita(tipoServicio, ultimaVisita?.detalleServicio);
 
   return {
     id: `${cliente.id || 'cli'}__${sede.id || 'sede'}__${servicio.id}__${fechaEfectiva}`,
@@ -557,17 +661,19 @@ export function crearFormularioCampo({
     fecha: fechaEfectiva,
     horaInicio: horaInicioEfectiva,
     horaFin: horaFinEfectiva,
+    ...(areas ? { areas } : {}),
+    ...(ultimaVisita ? { prellenadoDesdeFecha: ultimaVisita.fecha } : {}),
     personal: personalInicial,
     personalDetalle: personalInicial.map((nombre) => ({
       nombre,
       cargo: personalPorDefecto?.cargo ?? '',
       dni: personalPorDefecto?.dni ?? '',
     })),
-    equipos: equiposIds,
+    equipos: equiposSugeridos.length ? equiposSugeridos : equiposIds,
     equiposCatalogo: equiposCatalogo.length > 0 ? equiposCatalogo : undefined,
     insumos: insumosAplicados,
-    metodos: [tipoServicio === 'DRT' ? 'Cebado' : 'Aspersión'],
-    ...(detalleServicioVacio(tipoServicio) ? { detalleServicio: detalleServicioVacio(tipoServicio) } : {}),
+    metodos: metodosPrevios.length ? metodosPrevios : [metodoPorDefectoParaServicio(tipoServicio)],
+    ...(detalleInicial ? { detalleServicio: detalleInicial } : {}),
     temperatura: '',
     humedad: '',
     viento: '',
@@ -601,6 +707,35 @@ export function sinEquiposAutorizados(f: Pick<FormularioCampo, 'equipos' | 'equi
   return (f.equiposCatalogo?.length ?? 0) === 0 && f.equipos.length === 0;
 }
 
+/** Aviso en el bloque de insumos cuando el servicio no tiene insumos químicos asignados. */
+export const MENSAJE_SIN_INSUMOS_AUTORIZADOS = 'Este servicio no tiene insumos químicos asignados.';
+
+/** El servicio no trae insumos químicos asignados: se permite cerrar sin exigir un insumo aplicado. */
+export function sinInsumosAutorizados(f: Pick<FormularioCampo, 'insumos'>): boolean {
+  return f.insumos.length === 0;
+}
+
+/** Método inicial coherente para la primera visita de cada tipo de servicio. */
+export function metodoPorDefectoParaServicio(tipo: TipoServicio): string {
+  switch (tipo) {
+    case 'DRT':
+      return 'Cebado';
+    case 'LRA':
+    case 'LAM':
+      return 'Lavado y cepillado';
+    case 'LTG':
+    case 'LTS':
+      return 'Extracción y limpieza manual';
+    default:
+      return 'Aspersión';
+  }
+}
+
+/** Los servicios de limpieza (LRA, LTG, LTS, LAM) no exigen nivel de infestación. */
+export function requiereNivelInfestacion(tipo: TipoServicio): boolean {
+  return tipo === 'DRT' || tipo === 'DSS';
+}
+
 /**
  * Valida los bloques obligatorios requeridos para cerrar una inspección (§4, §8.2).
  * El borrador parcial puede guardarse sin validar; el cierre es estricto.
@@ -623,9 +758,9 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
 
   // Bloque 3: Insumos químicos
   const aplicados = f.insumos.filter((i) => i.aplicado);
-  if (aplicados.length === 0) {
+  if (aplicados.length === 0 && !sinInsumosAutorizados(f)) {
     errores.insumos = 'Marque al menos un insumo aplicado en la inspección.';
-  } else {
+  } else if (aplicados.length > 0) {
     const tieneCamposIncompletos = aplicados.some(
       (i) =>
         vacio(i.lote) ||
@@ -662,8 +797,14 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
   }
 
   // Bloque 6: Diagnóstico y hallazgos
-  if (vacio(f.estadoGeneral) || vacio(f.nivelInfestacion)) {
+  const faltaEstadoGeneral = vacio(f.estadoGeneral);
+  const faltaNivelInfestacion = requiereNivelInfestacion(f.tipoServicio) && vacio(f.nivelInfestacion);
+  if (faltaEstadoGeneral && faltaNivelInfestacion) {
     errores.diagnostico = 'Indique el estado general y el nivel de infestación.';
+  } else if (faltaEstadoGeneral) {
+    errores.diagnostico = 'Indique el estado general.';
+  } else if (faltaNivelInfestacion) {
+    errores.diagnostico = 'Indique el nivel de infestación.';
   }
 
   // §4.5: campos obligatorios que agregó el Administrador, en el paso de su bloque (después de los propios del paso).
@@ -723,9 +864,9 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
   }
 
   const aplicados = f.insumos.filter((i) => i.aplicado);
-  if (aplicados.length === 0) {
+  if (aplicados.length === 0 && !sinInsumosAutorizados(f)) {
     campos.insumos = 'Marque al menos un insumo aplicado en el servicio.';
-  } else {
+  } else if (aplicados.length > 0) {
     for (const ins of aplicados) {
       if (vacio(ins.lote)) {
         campos[`insumos.${ins.insumoId}.lote`] = 'Falta el número de lote.';
@@ -764,7 +905,7 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
   if (vacio(f.estadoGeneral)) {
     campos['diagnostico.estadoGeneral'] = 'Seleccione el estado general del área.';
   }
-  if (vacio(f.nivelInfestacion)) {
+  if (requiereNivelInfestacion(f.tipoServicio) && vacio(f.nivelInfestacion)) {
     campos['diagnostico.nivelInfestacion'] = 'Seleccione el nivel de infestación.';
   }
 

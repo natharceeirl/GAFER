@@ -35,13 +35,25 @@ export interface CambioEstadoTrabajoRealizado {
   reapertura: boolean;
 }
 
+function validarAreas(areaTotalM2: number | null, areaTratarM2: number | null): void {
+  if (areaTotalM2 !== null && areaTotalM2 <= 0) {
+    throw new Error('El área total debe ser mayor a 0 m²');
+  }
+  if (areaTratarM2 !== null && areaTratarM2 <= 0) {
+    throw new Error('El área a tratar debe ser mayor a 0 m²');
+  }
+  if (areaTotalM2 !== null && areaTratarM2 !== null && areaTratarM2 > areaTotalM2) {
+    throw new Error('El área a tratar no puede superar el área total del establecimiento');
+  }
+}
+
 export interface ServicioContratadoProps {
   id?: string;
   proyectoId: string;
   tipoServicio: TipoServicio;
   frecuencia: FrecuenciaServicio;
-  areaTotalM2: number;
-  areaTratarM2: number;
+  areaTotalM2: number | null;
+  areaTratarM2: number | null;
   insumosAutorizados?: string[];
   equiposAutorizados?: string[];
   dosisReferencial?: Record<string, string>;
@@ -62,8 +74,8 @@ export class ServicioContratado {
   public readonly proyectoId: string;
   public readonly tipoServicio: TipoServicio;
   public frecuencia: FrecuenciaServicio;
-  public areaTotalM2: number;
-  public areaTratarM2: number;
+  public areaTotalM2: number | null;
+  public areaTratarM2: number | null;
   public insumosAutorizados: string[];
   public equiposAutorizados: string[];
   public dosisReferencial: Record<string, string>;
@@ -82,17 +94,7 @@ export class ServicioContratado {
       throw new Error(`Tipo de servicio no válido: ${props.tipoServicio}. Debe ser uno de: ${tiposValidos.join(', ')}`);
     }
 
-    if (props.areaTotalM2 <= 0) {
-      throw new Error('El área total debe ser mayor a 0 m²');
-    }
-
-    if (props.areaTratarM2 <= 0) {
-      throw new Error('El área a tratar debe ser mayor a 0 m²');
-    }
-
-    if (props.areaTratarM2 > props.areaTotalM2) {
-      throw new Error('El área a tratar no puede superar el área total del establecimiento');
-    }
+    validarAreas(props.areaTotalM2, props.areaTratarM2);
 
     if (props.requiereCertificado && (!props.vigenciaDias || props.vigenciaDias <= 0)) {
       throw new Error('Si el servicio requiere certificado ambiental, debe especificarse una vigencia en días mayor a 0');
@@ -128,8 +130,8 @@ export class ServicioContratado {
 
   actualizarDatos(props: {
     frecuencia?: FrecuenciaServicio;
-    areaTotalM2?: number;
-    areaTratarM2?: number;
+    areaTotalM2?: number | null;
+    areaTratarM2?: number | null;
     insumosAutorizados?: string[];
     equiposAutorizados?: string[];
     dosisReferencial?: Record<string, string>;
@@ -147,23 +149,15 @@ export class ServicioContratado {
     const nuevaMoneda =
       props.moneda !== undefined ? props.moneda : props.monto === null ? null : this.moneda;
 
-    if (nuevaAreaTotal <= 0) {
-      throw new Error('El área total debe ser mayor a 0 m²');
-    }
-    if (nuevaAreaTratar <= 0) {
-      throw new Error('El área a tratar debe ser mayor a 0 m²');
-    }
-    if (nuevaAreaTratar > nuevaAreaTotal) {
-      throw new Error('El área a tratar no puede superar el área total del establecimiento');
-    }
+    validarAreas(nuevaAreaTotal, nuevaAreaTratar);
     if (nuevoReqCert && (!nuevaVigencia || nuevaVigencia <= 0)) {
       throw new Error('Si el servicio requiere certificado ambiental, debe especificarse una vigencia en días mayor a 0');
     }
     validarMontoYMoneda(nuevoMonto, nuevaMoneda, 'monto');
 
     if (props.frecuencia !== undefined) this.frecuencia = props.frecuencia;
-    if (props.areaTotalM2 !== undefined) this.areaTotalM2 = props.areaTotalM2;
-    if (props.areaTratarM2 !== undefined) this.areaTratarM2 = props.areaTratarM2;
+    this.areaTotalM2 = nuevaAreaTotal;
+    this.areaTratarM2 = nuevaAreaTratar;
     if (props.insumosAutorizados !== undefined) this.insumosAutorizados = props.insumosAutorizados;
     if (props.equiposAutorizados !== undefined) this.equiposAutorizados = props.equiposAutorizados;
     if (props.dosisReferencial !== undefined) this.dosisReferencial = props.dosisReferencial;

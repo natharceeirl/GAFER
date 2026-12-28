@@ -3,7 +3,8 @@ import { LARGO_MAXIMO_OBSERVACIONES } from '@gafer/contracts';
 import { AltaFormLayout } from '../../cliente-expediente/components/AltaForm';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
-import { TIPOS_EQUIPO } from '../model/catalogos-etiquetas';
+import { useCatalogosPersonalizados } from '../api/use-formulario-configurable';
+import { opcionesCatalogoMantenimiento } from '../model/catalogos-etiquetas';
 import type { DatosEquipo } from '../model/equipo-mapper';
 import { validarEquipo } from '../model/validaciones';
 
@@ -41,6 +42,8 @@ export function NuevoEquipoPage({ inicial, enviando = false, erroresServidor = S
   const edicion = inicial !== undefined;
   const [datos, setDatos] = useState<DatosEquipo>(inicial ?? INICIAL);
   const [intentado, setIntentado] = useState(false);
+  const { data: personalizadas } = useCatalogosPersonalizados();
+  const tipos = opcionesCatalogoMantenimiento('tipos-equipo', personalizadas, datos.tipo);
 
   /** Campos que se tocaron después del último error del servidor: su error ya no aplica. */
   const [corregidos, setCorregidos] = useState<Array<keyof DatosEquipo>>([]);
@@ -78,9 +81,9 @@ export function NuevoEquipoPage({ inicial, enviando = false, erroresServidor = S
       onCancelar={onCancelar}
     >
       <Bloque titulo="Equipo">
-        <Campo id="eq-codigo" label="Código interno" error={visibles.codigoInterno} ayuda="Código único de GAFER (ej. EQ-NEB-01).">
+        <Campo obligatorio id="eq-codigo" label="Código interno" error={visibles.codigoInterno} ayuda="Código único de GAFER (ej. EQ-NEB-01).">
           <input
-            {...ariaError('eq-codigo', visibles.codigoInterno)}
+            required {...ariaError('eq-codigo', visibles.codigoInterno)}
             className="ff-campo__mono"
             type="text"
             value={datos.codigoInterno}
@@ -88,19 +91,19 @@ export function NuevoEquipoPage({ inicial, enviando = false, erroresServidor = S
             placeholder="Ej.: EQ-001"
           />
         </Campo>
-        <Campo id="eq-tipo" label="Tipo de equipo" error={visibles.tipo}>
-          <select {...ariaError('eq-tipo', visibles.tipo)} value={datos.tipo} onChange={(e) => set('tipo', e.target.value as DatosEquipo['tipo'])}>
+        <Campo obligatorio id="eq-tipo" label="Tipo de equipo" error={visibles.tipo}>
+          <select required {...ariaError('eq-tipo', visibles.tipo)} value={datos.tipo} onChange={(e) => set('tipo', e.target.value)}>
             <option value="">Seleccione…</option>
-            {TIPOS_EQUIPO.map((t) => (
+            {tipos.map((t) => (
               <option key={t.codigo} value={t.codigo}>
                 {t.etiqueta}
               </option>
             ))}
           </select>
         </Campo>
-        <Campo id="eq-nombre" label="Nombre del equipo" error={visibles.nombre} ancho="completo">
+        <Campo obligatorio id="eq-nombre" label="Nombre del equipo" error={visibles.nombre} ancho="completo">
           <input
-            {...ariaError('eq-nombre', visibles.nombre)}
+            required {...ariaError('eq-nombre', visibles.nombre)}
             type="text"
             value={datos.nombre}
             onChange={(e) => set('nombre', e.target.value)}

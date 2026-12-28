@@ -78,7 +78,7 @@ function dibujar(doc: Doc, d: DatosInformePdf, c: CertificadoSaneamiento, logo: 
   y = bloque(doc, 'Servicio realizado', y, [
     ['Servicios', c.tiposServicio.map((t) => NOMBRES_TIPO_SERVICIO[t] ?? t).join(', ')],
     ['Fecha del servicio', fecha(c.fechaServicio)],
-    ['Área tratada', `${numero(c.areaTratadaM2)} m²`],
+    ['Área tratada', c.areaTratadaM2 == null ? '—' : `${numero(c.areaTratadaM2)} m²`],
     ['Informe de referencia', `${c.informeCodigo} (inspección ${c.inspeccionCodigo})`],
   ]);
   productos(doc, c, y);

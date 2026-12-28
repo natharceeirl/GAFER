@@ -432,6 +432,7 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     try {
       const repo = new BorradorRepository();
       await repo.marcarBloqueada(servicioId, opciones);
+      if (revisionEstado !== revisionPropia) return true;
       const actual = get().borrador;
       if (!actual || actual.servicioId !== servicioId) {
         set((state) => ({
@@ -454,7 +455,7 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
       }));
       return true;
     } catch (error) {
-      set({ errorPersistencia: describirError(error) });
+      if (revisionEstado === revisionPropia) set({ errorPersistencia: describirError(error) });
       return false;
     }
   },
@@ -662,7 +663,7 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     let cierrePendiente = false;
     try {
       await new BorradorRepository().eliminar(actual.servicioId, actual.usuarioId);
-      cierrePendiente = await new EnviosServicioRepository().solicitarCierreSiHayEnviado(actual.servicioId);
+      cierrePendiente = await new EnviosServicioRepository(undefined, actual.usuarioId).solicitarCierreSiHayEnviado(actual.servicioId);
     } catch (error) {
       set({ errorPersistencia: describirError(error) });
       return false;
@@ -673,6 +674,7 @@ export const useBorradorStore = create<BorradorStore>((set, get) => ({
     try {
       await new ArchivosLocalRepository().descartarFotosDeServicio(actual.servicioId, {
         soloBorrador: cierrePendiente,
+        usuarioId: actual.usuarioId,
       });
     } catch {
       // Sin consecuencias para el servidor: una foto DRAFT nunca se registra ni se sube.

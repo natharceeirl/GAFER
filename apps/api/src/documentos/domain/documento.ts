@@ -380,7 +380,9 @@ export class Documento {
       throw new AnulacionNoPermitidaError('El reporte o certificado observado debe anularse para crear uno nuevo');
     }
     const permitidas = TRANSICIONES_PERMITIDAS[this.estado];
-    if (!permitidas.includes(nuevoEstado)) {
+    const reaprobacion = nuevoEstado === 'APROBADO' && this.estado === 'OBSERVADO'
+      && this.tipo === 'INFORME' && this.tieneNumero() && this.codigo !== null;
+    if (!permitidas.includes(nuevoEstado) && !reaprobacion) {
       throw new Error(`No se puede pasar de ${this.estado} a ${nuevoEstado}`);
     }
     // Observar devuelve el documento (y su inspección) al técnico: sin motivo no sabría qué corregir (GAF-48).

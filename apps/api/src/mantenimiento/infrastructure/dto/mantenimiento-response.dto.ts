@@ -15,7 +15,7 @@ export class ClienteResponseDto {
   @ApiProperty({ example: '20508565434', description: 'RUC exacto de 11 dígitos' })
   ruc!: string;
 
-  @ApiProperty({ example: 'KAPPA', description: 'Código corto alfanumérico GAFER' })
+  @ApiProperty({ example: 'VET-INSTAL', description: 'Código corto de 3 a 20 caracteres con letras mayúsculas, números, guiones y guiones bajos' })
   codigoCorto!: string;
 
   @ApiProperty({ example: 'ACTIVO', enum: ['ACTIVO', 'INACTIVO'] })
@@ -119,11 +119,11 @@ export class ServicioContratadoResponseDto {
   @ApiProperty({ example: 'MENSUAL', enum: ['DIARIA', 'SEMANAL', 'DECADAL', 'QUINCENAL', 'MENSUAL', 'BIMESTRAL', 'TRIMESTRAL', 'SEMESTRAL', 'ANUAL', 'PUNTUAL'] })
   frecuencia!: string;
 
-  @ApiProperty({ example: 5000.5 })
-  areaTotalM2!: number;
+  @ApiProperty({ type: Number, nullable: true, example: 5000.5 })
+  areaTotalM2!: number | null;
 
-  @ApiProperty({ example: 3500.0 })
-  areaTratarM2!: number;
+  @ApiProperty({ type: Number, nullable: true, example: 3500.0 })
+  areaTratarM2!: number | null;
 
   @ApiProperty({ example: ['i1111111-1111-4111-8111-111111111111'], description: 'IDs de insumos autorizados' })
   insumosAutorizados!: string[];

@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { CATALOGOS_TEXTO_DEFECTO, type EdicionContenidoInforme } from '@gafer/contracts';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
+import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { useCorregirContenido } from '../api/use-documentos';
@@ -18,6 +19,7 @@ const AYUDA_LISTA = 'Uno por línea.';
 interface Props {
   documentoId: string;
   edicion: EdicionContenidoInforme;
+  requiereClaveSupervisor: boolean;
   onCancelar: () => void;
   onGuardado: () => void;
 }
@@ -36,10 +38,11 @@ function erroresDelServidor(error: unknown): { campos: Record<string, string>; g
  * envían las secciones cambiadas, con la versión leída: si otra persona guardó antes, el API responde 409 y lo escrito
  * se conserva. Cada campo cambiado queda en la auditoría.
  */
-export function EdicionContenidoFormulario({ documentoId, edicion, onCancelar, onGuardado }: Props) {
+export function EdicionContenidoFormulario({ documentoId, edicion, requiereClaveSupervisor, onCancelar, onGuardado }: Props) {
   const [f, setF] = useState<FormularioContenido>(() => formularioDesde(edicion.valores));
   const [locales, setLocales] = useState<Record<string, string>>({});
   const [nuevoIntegrante, setNuevoIntegrante] = useState('');
+  const [claveConfirmacion, setClaveConfirmacion] = useState('');
   const guardar = useCorregirContenido(documentoId);
   const servidor = erroresDelServidor(guardar.error);
   const errores = { ...locales, ...servidor.campos };
@@ -58,13 +61,24 @@ export function EdicionContenidoFormulario({ documentoId, edicion, onCancelar, o
     evento.preventDefault();
     const cambios = cambiosDelFormulario(f, edicion.valores);
     const validacion = validarFormulario(cambios);
+    if (requiereClaveSupervisor && !claveConfirmacion && Object.keys(cambios).length > 0) {
+      validacion.claveConfirmacion = 'Confirme su contraseña de Supervisor para guardar correcciones.';
+    }
     setLocales(validacion);
     if (Object.keys(validacion).length > 0) return;
     if (Object.keys(cambios).length === 0) {
       onCancelar();
       return;
     }
-    guardar.mutate({ version: edicion.version, cambios }, { onSuccess: onGuardado });
+    guardar.mutate({
+      version: edicion.version,
+      cambios,
+      ...(requiereClaveSupervisor ? { claveConfirmacion } : {}),
+    }, {
+      onSuccess: onGuardado,
+      onError: (error) => toast.error(erroresDelServidor(error).general ?? mensajeDeError(error)),
+    });
+    setClaveConfirmacion('');
   }
 
   // Productos: los autorizados del servicio y los que ya figuran en el informe (aunque ya no estén autorizados).
@@ -244,6 +258,29 @@ export function EdicionContenidoFormulario({ documentoId, edicion, onCancelar, o
           </div>
         ) : null}
       </Bloque>
+
+      {requiereClaveSupervisor ? (
+        <Campo id="ec-clave-confirmacion" label="Confirme su contraseña de Supervisor" error={errores.claveConfirmacion} obligatorio>
+          <input
+            {...ariaError('ec-clave-confirmacion', errores.claveConfirmacion)}
+            type="password"
+            autoComplete="current-password"
+            required
+            disabled={guardar.isPending}
+            value={claveConfirmacion}
+            onChange={(ev) => {
+              setClaveConfirmacion(ev.target.value);
+              setLocales((prev) => {
+                if (!('claveConfirmacion' in prev)) return prev;
+                const next = { ...prev };
+                delete next.claveConfirmacion;
+                return next;
+              });
+              guardar.reset();
+            }}
+          />
+        </Campo>
+      ) : null}
 
       {servidor.general || Object.keys(locales).length > 0 ? (
         <p className="documento-error" role="alert">{servidor.general ?? 'Revise los campos marcados.'}</p>

@@ -24,13 +24,18 @@ import type { AnexoInsumoPdf } from './ports/pdf.ports';
 
 /** Selección guardada. Solo lo que se aparta de lo de siempre. */
 export interface SeleccionPdf {
+  incluirLicenciaSanitaria: boolean;
   /** Por id de insumo, los anexos disponibles que no se adjuntan. */
   anexosExcluidos: Record<string, TipoAnexoInsumo[]>;
   /** Ids de las fotografías, en el orden del PDF; `null` = las primeras 20 por orden de captura. */
   fotos: string[] | null;
 }
 
-export const SELECCION_POR_DEFECTO: SeleccionPdf = Object.freeze({ anexosExcluidos: Object.freeze({}), fotos: null }) as SeleccionPdf;
+export const SELECCION_POR_DEFECTO: SeleccionPdf = Object.freeze({
+  incluirLicenciaSanitaria: true,
+  anexosExcluidos: Object.freeze({}),
+  fotos: null,
+});
 
 /** Una fotografía de la inspección, en orden de captura, con la etiqueta que se muestra ("Foto 3"). */
 export interface FotoSeleccionable {
@@ -121,7 +126,11 @@ export function construirSeleccion(
       throw new SeleccionInvalidaError('La fotografía elegida no pertenece a la inspección de este informe');
     }
   }
-  return { anexosExcluidos, fotos: elegidas ? [...elegidas] : null };
+  return {
+    incluirLicenciaSanitaria: solicitud.incluirLicenciaSanitaria ?? actual.incluirLicenciaSanitaria,
+    anexosExcluidos,
+    fotos: elegidas ? [...elegidas] : null,
+  };
 }
 
 function vistaAnexos(item: AnexoConInsumo, incluidos: TipoAnexoInsumo[]) {
@@ -134,7 +143,7 @@ function vistaFotos(ids: string[], fotos: readonly FotoSeleccionable[]) {
 
 const iguales = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
-/** Lo que cambia en el PDF: un registro por insumo cuyos anexos cambian y uno por la lista de fotografías. */
+/** Lo que cambia en el PDF: licencia sanitaria, anexos por insumo y lista de fotografías. */
 export function diferenciasSeleccion(
   antes: SeleccionPdf,
   despues: SeleccionPdf,
@@ -142,6 +151,14 @@ export function diferenciasSeleccion(
   fotos: readonly FotoSeleccionable[],
 ): DiferenciaContenido[] {
   const cambios: DiferenciaContenido[] = [];
+  if (antes.incluirLicenciaSanitaria !== despues.incluirLicenciaSanitaria) {
+    cambios.push({
+      campo: 'incluirLicenciaSanitaria',
+      anterior: antes.incluirLicenciaSanitaria,
+      nuevo: despues.incluirLicenciaSanitaria,
+      original: SELECCION_POR_DEFECTO.incluirLicenciaSanitaria,
+    });
+  }
   for (const item of anexos) {
     if (!item.insumoId) continue;
     const anterior = incluidosDe(item, antes);

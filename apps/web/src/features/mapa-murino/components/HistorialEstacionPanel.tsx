@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
 import { LEYENDA_ESTADO_VISITA, estadoVisitaDe } from '@gafer/contracts';
 import type { Estacion } from '@gafer/contracts';
 import { Badge } from '../../../shared/ui/atoms/Badge';
@@ -14,6 +16,7 @@ interface HistorialEstacionPanelProps {
   instaladaEnVisita?: boolean;
   /** GAF-102: con la capa del aura activada se muestra su nivel. */
   aura?: boolean;
+  enfocar?: boolean;
   onCerrar: () => void;
 }
 
@@ -58,15 +61,31 @@ export function HistorialEstacionPanel({
   reubicaciones = [],
   instaladaEnVisita = false,
   aura = true,
+  enfocar = false,
   onCerrar,
 }: HistorialEstacionPanelProps) {
   const ultimasTres = historial.slice(-3).reverse();
   const marcador = marcadorDe(estacion);
   const trampa = marcador.tipo !== 'CEBO_RATICIDA';
+  const panel = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (enfocar) panel.current?.focus();
+  }, [enfocar, estacion.id]);
 
   return (
-    <aside className="historial-panel" aria-label={`Estación número ${estacion.numero}`}>
-      <div className="historial-panel__cabecera">
+    <aside
+      ref={panel}
+      className="mapa-inspector historial-panel"
+      aria-label={`Estación número ${estacion.numero}`}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        e.preventDefault();
+        onCerrar();
+      }}
+    >
+      <div className="mapa-inspector__cabecera">
         <div>
           <span className="historial-panel__numero">
             ESTACIÓN N.° {estacion.numero} · {marcador.textoTipo.toUpperCase()}
@@ -87,8 +106,8 @@ export function HistorialEstacionPanel({
             ) : null}
           </div>
         </div>
-        <button type="button" className="historial-panel__cerrar" onClick={onCerrar} aria-label="Cerrar">
-          ✕
+        <button type="button" className="mapa-inspector__cerrar" onClick={onCerrar} aria-label="Cerrar">
+          <X size={18} aria-hidden="true" />
         </button>
       </div>
 

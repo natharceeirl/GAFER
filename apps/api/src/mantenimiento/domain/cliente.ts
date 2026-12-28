@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 
-import type { EstadoActivoInactivo } from '@gafer/contracts';
+import { ClienteSchema, type EstadoActivoInactivo } from '@gafer/contracts';
 
 export type EstadoGeneral = EstadoActivoInactivo;
 
@@ -38,8 +38,8 @@ export class Cliente {
       throw new Error('El RUC debe tener exactamente 11 dígitos numéricos');
     }
 
-    if (!/^[A-Z0-9_]{3,10}$/.test(props.codigoCorto)) {
-      throw new Error('El código corto debe tener entre 3 y 10 caracteres alfanuméricos en mayúsculas (ej. KAPPA, SIGMA_1)');
+    if (!ClienteSchema.shape.codigoCorto.safeParse(props.codigoCorto).success) {
+      throw new Error('El código corto debe tener entre 3 y 20 caracteres con letras mayúsculas, números, guiones o guiones bajos');
     }
 
     if (!props.razonSocial || props.razonSocial.trim().length === 0) {

@@ -33,6 +33,7 @@ function seleccion(parcial: Partial<EdicionSeleccionPdfInforme> = {}): EdicionSe
     version: 4,
     editable: true,
     motivoNoEditable: null,
+    incluirLicenciaSanitaria: true,
     anexos: [{ insumoId: INSUMO, producto: 'Cipermetrina', registroDigesa: 'D-1', disponibles: ['FICHA_TECNICA', 'HOJA_MSDS'], incluidos: ['FICHA_TECNICA', 'HOJA_MSDS'] }],
     fotos: { maximo: 20, personalizada: false, fotosSeleccionadas: [foto(1), foto(2), foto(3)], disponibles },
     cambios: [],
@@ -112,6 +113,24 @@ describe('Anexos y fotografías del PDF del informe (Spec §4, §6.1, §9)', () 
     });
     expect(await screen.findByText('Selección guardada. El PDF la aplicará al aprobar el informe.')).toBeInTheDocument();
     expect(within(await seccion()).getByText('2 fotografías elegidas en la revisión.')).toBeInTheDocument();
+  });
+
+  it('marca la licencia por defecto y conserva la exclusión al volver a editar', async () => {
+    simular(seleccion(), () => json(200, seleccion({ version: 5, incluirLicenciaSanitaria: false })));
+    montar();
+    const s = within(await seccion());
+    const nombre = 'Incluir licencia sanitaria de GAFER';
+    fireEvent.click(s.getByRole('button', { name: 'Elegir anexos y fotografías' }));
+    const licencia = s.getByRole('checkbox', { name: nombre });
+    expect(licencia).toBeChecked();
+    fireEvent.click(licencia);
+    fireEvent.click(s.getByRole('button', { name: 'Guardar selección' }));
+
+    await waitFor(() => expect(llamadasPut()).toHaveLength(1));
+    expect(JSON.parse(String((llamadasPut()[0][1] as RequestInit).body))).toEqual({ version: 4, incluirLicenciaSanitaria: false });
+    expect(await s.findByText('Excluida de la selección')).toBeInTheDocument();
+    fireEvent.click(s.getByRole('button', { name: 'Elegir anexos y fotografías' }));
+    expect(s.getByRole('checkbox', { name: nombre })).not.toBeChecked();
   });
 
   it('si otra persona guardó antes, lo explica y conserva lo elegido', async () => {

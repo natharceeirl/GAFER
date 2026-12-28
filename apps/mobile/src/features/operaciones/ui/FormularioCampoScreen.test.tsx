@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { OperacionSyncSchema, type CatalogoTexto } from '@gafer/contracts';
 import { flushMicrotasks, AlertButtonLike } from '../../../test-utils/rn-test-harness';
-import { abrirListaPasos, irAlPaso, pasoAnterior, siguientePaso } from '../../../test-utils/pasos';
+import { abrirListaPasos, irAPasoCampo, pasoAnterior, siguientePaso } from '../../../test-utils/pasos';
+import { irAPasoCampoDrt } from '../../../test-utils/drt-pasos';
 
 const { testRuntime, rnTools } = await vi.hoisted(async () => {
   const { createReactTestRuntime, createReactNativeMock } = await import(
@@ -56,7 +57,7 @@ const SERVICIO_UUID = 'd1111111-1111-4000-8000-000000000001';
 async function prepararBorrador(opciones?: {
   servicioId?: string;
   servicioTipo?: string;
-  configServicio?: ConfigServicioBorrador;
+  configServicio?: ConfigServicioBorrador & { areaTratada?: string };
   numeroOrden?: string;
 }) {
   await useBorradorStore.getState().iniciarBorrador(opciones?.servicioId ?? SERVICIO_UUID, {
@@ -70,8 +71,8 @@ async function prepararBorrador(opciones?: {
 }
 
 function llenarBloquesMinimosSinCertificado(insumoId: string) {
-  // Paso 3: Insumos y dosis. El insumo autorizado llega sin marcar.
-  irAlPaso(testRuntime, 3);
+  // El insumo autorizado llega sin marcar.
+  irAPasoCampo(testRuntime, 'insumos');
   (testRuntime.getByTestId(`insumo-toggle-aplicado-${insumoId}`).props.onPress as () => void)();
   (testRuntime.getByTestId(`input-lote-${insumoId}`).props.onChangeText as (t: string) => void)(
     'L-2026-99',
@@ -83,18 +84,18 @@ function llenarBloquesMinimosSinCertificado(insumoId: string) {
   (testRuntime.getByTestId(`input-zonas-${insumoId}`).props.onChangeText as (t: string) => void)(
     'Perímetro y nave 1',
   );
-  // Paso 4: Métodos de aplicación; en DSS lleva el Detalle del servicio (insecto objetivo obligatorio)
-  irAlPaso(testRuntime, 4);
+  // En DSS se requiere elegir el insecto objetivo en Detalle del servicio.
   (testRuntime.getByTestId('detalle-insectosObjetivo-Cucarachas').props.onPress as () => void)();
-  // Paso 5: Diagnóstico y hallazgos (las condiciones ambientales son una sección opcional dentro de este paso)
-  irAlPaso(testRuntime, 5);
+  // Las condiciones ambientales se abren desde Diagnóstico.
+  irAPasoCampo(testRuntime, 'diagnostico');
+  tocarCampo('toggle-detalles-diagnostico');
+  (testRuntime.getByTestId('seccion-condiciones-cabecera').props.onPress as () => void)();
   (testRuntime.getByTestId('input-temperatura').props.onChangeText as (t: string) => void)('22');
   (testRuntime.getByTestId('input-humedad').props.onChangeText as (t: string) => void)('65');
   (testRuntime.getByTestId('input-viento').props.onChangeText as (t: string) => void)('10');
   (testRuntime.getByTestId('estado-general-Bueno').props.onPress as () => void)();
   (testRuntime.getByTestId('nivel-infestacion-Bajo').props.onPress as () => void)();
-  // Paso 7: Conformidad y firma (último paso sin certificado)
-  irAlPaso(testRuntime, 7);
+  irAPasoCampo(testRuntime, 'conformidad');
   (testRuntime.getByTestId('toggle-responsable-no-disponible').props.onPress as () => void)();
   firmarComo('tecnico');
 }
@@ -108,6 +109,10 @@ function firmarComo(quien: 'tecnico' | 'supervisor') {
   (lienzo.props.onPanResponderMove as (e: unknown) => void)({ nativeEvent: { locationX: 210, locationY: 95 } });
   (lienzo.props.onPanResponderRelease as () => void)();
   (testRuntime.getByTestId('boton-confirmar-firma').props.onPress as () => void)();
+}
+
+function tocarCampo(testID: string) {
+  (testRuntime.getByTestId(testID).props.onPress as () => void)();
 }
 
 describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
@@ -143,6 +148,37 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     await cerrarBaseDeDatos();
   });
 
+  it.each([
+    { areaTratada: ' Almacén y perímetro ', esperada: 'Almacén y perímetro' },
+    { areaTratada: undefined, esperada: 'PLANTA_CALLAO' },
+  ])('prellena el área atendida con $esperada y conserva la edición del técnico', async ({ areaTratada, esperada }) => {
+    await prepararBorrador({ configServicio: { requiereCertificado: false, areaTratada } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    const campo = 'input-areas-atendidas';
+    expect(testRuntime.getByTestId(campo).props.value).toBe(esperada);
+    (testRuntime.getByTestId(campo).props.onChangeText as (t: string) => void)('Cocina');
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    testRuntime.unmount();
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    expect(testRuntime.getByTestId(campo).props.value).toBe('Cocina');
+  });
+
+  it.each([
+    { areaTratada: undefined, esperada: 'Almacén' },
+    { areaTratada: ' Cocina ', esperada: 'Cocina' },
+  ])('muestra el aviso de última visita y deja el área editable ($esperada)', async ({ areaTratada, esperada }) => {
+    await prepararBorrador({ configServicio: {
+      tipoServicio: 'DSS',
+      areaTratada,
+      ultimaVisita: { fecha: '2026-10-03', areas: 'Almacén', metodos: ['Aspersión'], equipos: [] },
+    } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+    expect(testRuntime.queryByTestId('aviso-prellenado-ultima-visita')).not.toBeNull();
+    expect(testRuntime.getTextContent()).toContain('Sugerido desde visita del 2026-10-03 (editable).');
+    expect(testRuntime.getByTestId('input-areas-atendidas').props).toMatchObject({ value: esperada, editable: true });
+  });
+
   it('precarga insumosAutorizados, dosisReferencial, equipos autorizados fuera de semilla y respeta requiereCertificado: false (F4, F5)', async () => {
     const equipoExterno = {
       id: 'e9999999-9999-4000-8000-000000000099',
@@ -174,20 +210,20 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     // Celular: barra de una fila con el ícono de guardar y "Guardar"; el nombre accesible sigue siendo "Guardar borrador en el teléfono".
     expect(testRuntime.getTextContent()).toContain('Guardar');
     expect(testRuntime.getByTestId('boton-guardar-borrador').props.accessibilityLabel).toBe('Guardar borrador en el teléfono');
-    // F4: servicio combinado DRT muestra los 10 pasos unificados (7 base + 3 DRT) sin certificado
+    // F4: servicio combinado DRT muestra 6 pasos sin certificado
     abrirListaPasos(testRuntime);
-    expect(testRuntime.queryByTestId('paso-fila-10')).not.toBeNull();
-    expect(testRuntime.queryByTestId('paso-fila-11')).toBeNull();
+    expect(testRuntime.queryByTestId('paso-fila-6')).not.toBeNull();
+    expect(testRuntime.queryByTestId('paso-fila-7')).toBeNull();
 
-    // F5: equipo autorizado fuera de la semilla renderizado y seleccionable en el paso 5 (Herramientas y equipos)
-    (testRuntime.getByTestId('paso-fila-5').props.onPress as () => void)();
+    // F5: el paso de Insumos incluye los equipos autorizados fuera de la semilla
+    (testRuntime.getByTestId('paso-fila-3').props.onPress as () => void)();
+    tocarCampo('boton-plegar-equipos');
     expect(testRuntime.queryByTestId(`equipo-toggle-${equipoExterno.id}`)).not.toBeNull();
     const textoEquipos = testRuntime.getTextContent();
     expect(textoEquipos).toContain('Termonebulizador Industrial Pro');
     expect(textoEquipos).toContain('EQ-ESP-999');
 
-    // F5: insumos y dosis referencial personalizada precargados en el paso 6 (Insumos y dosis)
-    irAlPaso(testRuntime, 6);
+    // F5: el mismo paso muestra insumos y su dosis referencial
     const textoInsumos = testRuntime.getTextContent();
     expect(textoInsumos).toContain('DemoRaticida Bloque B');
     expect(textoInsumos).toContain('2 bloques (40 g) por punto crítico');
@@ -203,10 +239,256 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     });
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), onAbrirPlanillaDrt: vi.fn() });
     abrirListaPasos(testRuntime);
-    (testRuntime.getByTestId('paso-fila-5').props.onPress as () => void)();
+    (testRuntime.getByTestId('paso-fila-3').props.onPress as () => void)();
+    tocarCampo('boton-plegar-equipos');
     expect(testRuntime.queryByTestId(`equipo-toggle-${EQUIPOS_CATALOGO_SEMILLA[4].id}`)).not.toBeNull();
     expect(testRuntime.queryByTestId(`equipo-toggle-${EQUIPOS_CATALOGO_SEMILLA[0].id}`)).toBeNull();
     expect(testRuntime.queryByTestId('aviso-sin-equipos')).toBeNull();
+  });
+
+  it('muestra los equipos preasignados marcados y guarda la selección del checklist', async () => {
+    const [primero, segundo] = EQUIPOS_CATALOGO_SEMILLA;
+    await prepararBorrador({ configServicio: { requiereCertificado: false, equiposAutorizados: [primero.id, segundo.id] } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAPasoCampo(testRuntime, 'insumos');
+    expect(testRuntime.getTextContent()).toContain('Todos verificados (2/2) · Ver');
+    expect(testRuntime.queryByTestId(`equipo-toggle-${primero.id}`)).toBeNull();
+    tocarCampo('boton-plegar-equipos');
+    const equipo = (id: string) => testRuntime.getByTestId(`equipo-toggle-${id}`);
+    expect(equipo(primero.id).props.accessibilityRole).toBe('checkbox');
+    expect(equipo(primero.id).props.accessibilityState).toMatchObject({ checked: true });
+    expect(equipo(segundo.id).props.accessibilityState).toMatchObject({ checked: true });
+    (equipo(primero.id).props.onPress as () => void)();
+    expect(equipo(primero.id).props.accessibilityState).toMatchObject({ checked: false });
+    expect(testRuntime.getTextContent()).toContain('1 de 2 equipos marcados');
+    await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
+    testRuntime.unmount();
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAPasoCampo(testRuntime, 'insumos');
+    expect(equipo(primero.id).props.accessibilityState).toMatchObject({ checked: false });
+    (equipo(primero.id).props.onPress as () => void)();
+    expect(equipo(primero.id).props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  it.each(['23:45', 'inválida'])('ofrece atajos de hora de término con hora de inicio %s', async (horaInicio) => {
+    vi.setSystemTime(new Date(2026, 11, 27, 14, 20));
+    const formularioInicial = {
+      ...crearFormularioCampo({
+        cliente: { razonSocial: 'Cliente' },
+        sede: { nombre: 'Sede' },
+        servicio: { id: SERVICIO_UUID, tipo: 'DESINSECTACION' },
+      }),
+      horaInicio,
+    };
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), formularioInicial });
+
+    const valor = () => testRuntime.getTextContent(testRuntime.getByTestId('selector-hora-fin-valor'));
+    tocarCampo('selector-hora-fin-mas-1h');
+    expect(valor()).toBe(horaInicio === '23:45' ? '23:59' : '15:20');
+    tocarCampo('selector-hora-fin-ahora');
+    expect(valor()).toBe('14:20');
+    tocarCampo('selector-hora-fin-abrir');
+    expect(valor()).toBe('00:00');
+  });
+
+  it('completa la hora vacía al ir a Firma y conserva una hora ya registrada', async () => {
+    vi.setSystemTime(new Date(2026, 11, 27, 14, 20));
+    await prepararBorrador();
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+    irAPasoCampo(testRuntime, 'conformidad');
+    irAPasoCampo(testRuntime, 'personal');
+    const valor = () => testRuntime.getTextContent(testRuntime.getByTestId('selector-hora-fin-valor'));
+    expect(valor()).toBe('14:20');
+
+    vi.setSystemTime(new Date(2026, 11, 27, 15, 35));
+    irAPasoCampo(testRuntime, 'conformidad');
+    irAPasoCampo(testRuntime, 'personal');
+    expect(valor()).toBe('14:20');
+  });
+
+  it('completa la hora al intentar finalizar un borrador reabierto directamente en Firma', async () => {
+    vi.setSystemTime(new Date(2026, 11, 27, 14, 20));
+    await prepararBorrador();
+    await useBorradorStore.getState().guardarPasoActual(5, 'conformidad');
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+    tocarCampo('boton-cerrar-inspeccion');
+    irAPasoCampo(testRuntime, 'personal');
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('selector-hora-fin-valor'))).toBe('14:20');
+  });
+
+  it.each([true, false])('persiste el motivo de corrección y ofrece los pasos disponibles (DRT: %s)', async (esDrt) => {
+    const observacionSupervisor = 'Revisar MAPA, lotes, FOTOS, firma y hallazgos.';
+    await useBorradorStore.getState().reabrirParaCorreccion({
+      servicioId: SERVICIO_UUID,
+      usuarioId: TECNICO_UUID,
+      inspeccionId: 'd1111111-1111-4000-8000-000000000002',
+      configServicio: { tipoServicio: esDrt ? 'DRT' : 'DSS', observacionSupervisor },
+    });
+    useBorradorStore.setState({ borrador: null, borradores: [] });
+    await useBorradorStore.getState().restaurarActivoDeUsuario(TECNICO_UUID);
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+
+    const aviso = () => testRuntime.getTextContent(testRuntime.getByTestId('aviso-observacion-supervisor'));
+    expect(aviso()).toContain(observacionSupervisor);
+    for (const [clave, titulo] of [
+      ['fotos', 'Fotos de evidencia'],
+      ['insumos', 'Insumos, equipos y método'],
+      ['diagnostico', esDrt ? 'Resultados y diagnóstico' : 'Diagnóstico y hallazgos'],
+      ['conformidad', 'Conformidad y firma'],
+    ]) {
+      tocarCampo(`observacion-ir-${clave}`);
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos'))).toContain(titulo);
+      expect(aviso()).toContain(observacionSupervisor);
+    }
+    if (esDrt) {
+      tocarCampo('observacion-ir-drt_estaciones');
+      expect(testRuntime.queryByTestId('paso-recorrido')).not.toBeNull();
+    } else {
+      expect(testRuntime.queryByTestId('observacion-ir-drt_estaciones')).toBeNull();
+    }
+    tocarCampo('boton-plegar-observacion');
+    expect(aviso()).not.toContain(observacionSupervisor);
+    expect(testRuntime.queryByTestId('observacion-ir-fotos')).toBeNull();
+    tocarCampo('boton-plegar-observacion');
+    expect(aviso()).toContain(observacionSupervisor);
+  });
+
+  it('permite elegir el estado del insumo y compara la dosis con la referencia visible', async () => {
+    const insumoId = INSUMOS_CATALOGO_SEMILLA[0].id;
+    await prepararBorrador({ configServicio: {
+      requiereCertificado: false, insumosAutorizados: [insumoId], dosisReferencial: { [insumoId]: '2,5 ml/L' },
+    } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAPasoCampo(testRuntime, 'insumos');
+    const aplicado = `insumo-toggle-aplicado-${insumoId}`;
+    const noAplicado = `insumo-toggle-no-aplicado-${insumoId}`;
+    const dosis = `input-dosis-real-${insumoId}`;
+    const referencia = 'Referencia del servicio: 2,5 ml/L';
+    const aviso = 'La dosis ingresada es distinta de la de referencia.';
+    const pulsar = (id: string) => (testRuntime.getByTestId(id).props.onPress as () => void)();
+
+    expect(testRuntime.getByTestId(noAplicado).props.accessibilityState).toMatchObject({ checked: true });
+    expect(testRuntime.getTextContent()).toContain(referencia);
+    pulsar(aplicado);
+    expect(testRuntime.getByTestId(aplicado).props.accessibilityState).toMatchObject({ checked: true });
+    expect(testRuntime.getTextContent()).toContain('Si queda vacío se usará la referencia: 2,5 ml/L');
+    const escribirDosis = (valor: string) => (testRuntime.getByTestId(dosis).props.onChangeText as (t: string) => void)(valor);
+    escribirDosis('3 ml/L');
+    expect(testRuntime.getTextContent()).toContain(aviso);
+    escribirDosis('  2.5ML  / l ');
+    expect(testRuntime.getTextContent()).not.toContain(aviso);
+    pulsar(noAplicado);
+    expect(testRuntime.queryByTestId(dosis)).toBeNull();
+    pulsar(aplicado);
+    expect(testRuntime.getByTestId(dosis).props.value).toBe('  2.5ML  / l ');
+  });
+
+  it('muestra el stock al marcar aplicado y actualiza el vencimiento al elegir un lote', async () => {
+    const insumoId = INSUMOS_CATALOGO_SEMILLA[0].id;
+    await prepararBorrador({ configServicio: {
+      tipoServicio: 'DSS',
+      insumosAutorizados: [{
+        insumoId,
+        lotesDisponibles: [
+          { lote: 'LOTE-A', cantidadDisponible: 12, unidadMedida: 'L', fechaVencimiento: '2027-08-30' },
+          { lote: 'LOTE-B', cantidadDisponible: 3, unidadMedida: 'L' },
+        ],
+      }],
+    } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAPasoCampo(testRuntime, 'insumos');
+
+    const chipA = `lote-chip-${insumoId}-LOTE-A`;
+    const chipB = `lote-chip-${insumoId}-LOTE-B`;
+    const inputLote = `input-lote-${insumoId}`;
+    const inputVencimiento = `input-vencimiento-${insumoId}-valor`;
+    const vencimientoVisible = () => testRuntime.getTextContent(testRuntime.getByTestId(inputVencimiento));
+    expect(testRuntime.queryByTestId(chipA)).toBeNull();
+    tocarCampo(`insumo-toggle-aplicado-${insumoId}`);
+    expect(testRuntime.getTextContent()).toContain('LOTE-A · 12 L');
+    expect(testRuntime.getTextContent()).toContain('LOTE-B · 3 L');
+    expect(testRuntime.getByTestId(chipA).props.accessibilityLabel).toMatch(/LOTE-A.*stock disponible 12 L, vence 2027-08-30/);
+    expect(testRuntime.getByTestId(chipB).props.accessibilityLabel).not.toContain('vence');
+    expect(testRuntime.getByTestId(inputLote).props.value).toBe('');
+    expect(vencimientoVisible()).toBe('Elegir fecha');
+    tocarCampo(chipA);
+    expect(testRuntime.getByTestId(inputLote).props).toMatchObject({ value: 'LOTE-A', editable: true });
+    expect(vencimientoVisible()).toBe('lun 30 ago 2027');
+    tocarCampo(chipB);
+    expect(testRuntime.getByTestId(inputLote).props.value).toBe('LOTE-B');
+    expect(vencimientoVisible()).toBe('Elegir fecha');
+    (testRuntime.getByTestId(inputLote).props.onChangeText as (valor: string) => void)('LOTE-MANUAL');
+    expect(testRuntime.getByTestId(inputLote).props.value).toBe('LOTE-MANUAL');
+  });
+
+  it('al marcar Aplicado sugiere como zonas las áreas atendidas del paso 1', async () => {
+    const insumoId = INSUMOS_CATALOGO_SEMILLA[0].id;
+    await prepararBorrador({ configServicio: { tipoServicio: 'DSS', insumosAutorizados: [insumoId] } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    (testRuntime.getByTestId('input-areas-atendidas').props.onChangeText as (t: string) => void)(' Cocina y almacén ');
+    irAPasoCampo(testRuntime, 'insumos');
+    tocarCampo(`insumo-toggle-aplicado-${insumoId}`);
+    expect(testRuntime.getByTestId(`input-zonas-${insumoId}`).props.value).toBe('Cocina y almacén');
+  });
+
+  it.each(['LRA', 'LTG', 'LTS', 'LAM'] as const)('el paso 3 de %s agrupa el nivel de infestación opcional en los detalles', async (tipoServicio) => {
+    await prepararBorrador({ configServicio: { tipoServicio, requiereCertificado: false } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAPasoCampo(testRuntime, 'diagnostico');
+
+    const control = () => testRuntime.getByTestId('toggle-detalles-diagnostico');
+    const detalles = () => testRuntime.getByTestId('detalles-diagnostico');
+    expect(testRuntime.getTextContent(control())).toBe('Detalles adicionales (opcional)');
+    expect(control().props.accessibilityState).toEqual({ expanded: false });
+    expect(detalles().props.style).toMatchObject({ display: 'none' });
+    expect(testRuntime.getTextContent()).toContain('Estado general del establecimiento (*)');
+    expect(testRuntime.getTextContent()).toContain('Recomendaciones');
+
+    tocarCampo('toggle-detalles-diagnostico');
+    expect(control().props.accessibilityState).toEqual({ expanded: true });
+    expect(detalles().props.style).not.toMatchObject({ display: 'none' });
+    expect(testRuntime.getTextContent(detalles())).toContain('Nivel de infestación');
+    expect(testRuntime.getTextContent(detalles())).not.toContain('Nivel de infestación (*)');
+    tocarCampo('nivel-infestacion-Bajo');
+    expect(testRuntime.getByTestId('nivel-infestacion-Bajo').props.accessibilityState).toEqual({ selected: true });
+    tocarCampo('nivel-infestacion-Bajo');
+    expect(testRuntime.getByTestId('nivel-infestacion-Bajo').props.accessibilityState).toEqual({ selected: false });
+    tocarCampo('toggle-detalles-diagnostico');
+    expect(control().props.accessibilityState).toEqual({ expanded: false });
+    expect(detalles().props.style).toMatchObject({ display: 'none' });
+  });
+
+  it('normaliza equivalencias de dosis y ofrece un chip de un toque para usar la referencia', async () => {
+    const insumoId = '22222222-2222-4000-8000-000000000002';
+    await prepararBorrador({
+      servicioTipo: 'DSS',
+      configServicio: {
+        tipoServicio: 'DSS',
+        requiereCertificado: false,
+        insumosAutorizados: [{
+          insumoId,
+          nombreComercial: 'Cipermax 25 EC',
+          dosisReferencial: '10 ml por litro de agua',
+        }],
+      },
+    });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), onAbrirPlanillaDrt: vi.fn() });
+    irAPasoCampo(testRuntime, 'insumos');
+    tocarCampo(`insumo-toggle-aplicado-${insumoId}`);
+
+    const inputDosis = `input-dosis-real-${insumoId}`;
+    const chipRef = `dosis-ref-chip-${insumoId}`;
+    tocarCampo(chipRef);
+    expect(testRuntime.getByTestId(inputDosis).props.value).toBe('10 ml por litro de agua');
+    expect(testRuntime.getTextContent()).not.toContain('La dosis ingresada es distinta de la de referencia.');
+
+    (testRuntime.getByTestId(inputDosis).props.onChangeText as (v: string) => void)('10 ml/L');
+    expect(testRuntime.getTextContent()).not.toContain('La dosis ingresada es distinta de la de referencia.');
+
+    (testRuntime.getByTestId(inputDosis).props.onChangeText as (v: string) => void)('20 ml/L');
+    expect(testRuntime.getTextContent()).toContain('La dosis ingresada es distinta de la de referencia.');
   });
 
   it('un servicio sin equipos autorizados avisa que se lo diga al supervisor y no ofrece equipos de ejemplo', async () => {
@@ -216,7 +498,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     });
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), onAbrirPlanillaDrt: vi.fn() });
     abrirListaPasos(testRuntime);
-    (testRuntime.getByTestId('paso-fila-5').props.onPress as () => void)();
+    (testRuntime.getByTestId('paso-fila-3').props.onPress as () => void)();
     expect(testRuntime.getTextContent()).toContain('Este servicio no tiene equipos autorizados. Avise a su supervisor.');
     for (const eq of EQUIPOS_CATALOGO_SEMILLA) {
       expect(testRuntime.queryByTestId(`equipo-toggle-${eq.id}`)).toBeNull();
@@ -227,7 +509,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     await prepararBorrador({ configServicio: { requiereCertificado: false } });
 
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
-    irAlPaso(testRuntime, 7);
+    irAPasoCampo(testRuntime, 'conformidad');
 
     // Ingresar datos de contacto del cliente
     (testRuntime.getByTestId('input-firmante-nombre').props.onChangeText as (t: string) => void)(
@@ -290,12 +572,12 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     (testRuntime.getByTestId('selector-hora-inicio-ahora').props.onPress as () => void)();
     expect(testRuntime.getByTestId('selector-fecha-servicio-valor')).toBeDefined();
 
-    // Ir al último paso y cerrar la inspección sin llenarla: salta al paso 3 (Insumos y dosis).
-    irAlPaso(testRuntime, 7);
+    // Al finalizar con datos pendientes, vuelve al paso de insumos.
+    irAPasoCampo(testRuntime, 'conformidad');
     (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
     await flushMicrotasks();
     expect(testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'))).toBe(
-      'Paso 3 de 7 · Insumos y dosis',
+      'Paso 2 de 5 · Insumos, equipos y método',
     );
     expect(testRuntime.queryByTestId('error-bloque-insumos')).not.toBeNull();
     expect(rnTools.alertMock).not.toHaveBeenCalled();
@@ -366,9 +648,10 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     const onVolver = vi.fn();
 
     testRuntime.render(FormularioCampoScreen, { onVolver });
-    irAlPaso(testRuntime, 5);
+    irAPasoCampo(testRuntime, 'diagnostico');
 
     // Editar observación sin esperar los 1500 ms del autoguardado
+    tocarCampo('toggle-detalles-diagnostico');
     (testRuntime.getByTestId('input-observaciones-libre').props.onChangeText as (t: string) => void)(
       'Cambio inmediato antes de salir',
     );
@@ -419,7 +702,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(textoPaso1).toContain('Siguiente');
     expect(textoPaso1).not.toMatch(/§|C15|SQLite|Durable/);
 
-    irAlPaso(testRuntime, 7);
+    irAPasoCampo(testRuntime, 'conformidad');
     // Celular: el título va abreviado para caber en la fila de tres botones; la etiqueta accesible lo dice completo.
     const boton = testRuntime.getByTestId('boton-cerrar-inspeccion');
     expect(testRuntime.getTextContent(boton)).toContain('Finalizar');
@@ -436,17 +719,25 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     });
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
 
-    irAlPaso(testRuntime, 7);
-    (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
-    await flushMicrotasks();
-    // Salta al primer bloque incompleto (paso 3: insumos).
-    expect(testRuntime.queryByTestId('error-bloque-insumos')).not.toBeNull();
-
-    // Paso 5 (Diagnóstico): las condiciones son opcionales; solo se marca lo escrito fuera de rango, en vivo.
-    irAlPaso(testRuntime, 5);
+    // En Diagnóstico se puede plegar el detalle antes de intentar cerrar.
+    irAPasoCampo(testRuntime, 'diagnostico');
     expect(testRuntime.queryByTestId('error-bloque-condiciones')).toBeNull();
     expect(testRuntime.getTextContent()).not.toContain('Falta la temperatura.');
+    tocarCampo('toggle-detalles-diagnostico');
+    (testRuntime.getByTestId('seccion-condiciones-cabecera').props.onPress as () => void)();
     (testRuntime.getByTestId('input-temperatura').props.onChangeText as (t: string) => void)('85');
+    tocarCampo('toggle-detalles-diagnostico');
+    expect(testRuntime.getByTestId('toggle-detalles-diagnostico').props.accessibilityState).toEqual({ expanded: false });
+
+    irAPasoCampo(testRuntime, 'conformidad');
+    tocarCampo('boton-cerrar-inspeccion');
+    await flushMicrotasks();
+    // Salta al primer bloque incompleto (paso 2: insumos).
+    expect(testRuntime.queryByTestId('error-bloque-insumos')).not.toBeNull();
+
+    // Al revisar Diagnóstico, se abren los detalles con una condición fuera de rango.
+    irAPasoCampo(testRuntime, 'diagnostico');
+    expect(testRuntime.getByTestId('toggle-detalles-diagnostico').props.accessibilityState).toEqual({ expanded: true });
     expect(testRuntime.getTextContent()).toContain('Debe estar entre -20 y 60 °C.');
     (testRuntime.getByTestId('input-temperatura').props.onChangeText as (t: string) => void)('22');
     expect(testRuntime.getTextContent()).not.toContain('Debe estar entre -20 y 60 °C.');
@@ -455,11 +746,11 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     const tira = testRuntime.getByTestId('tira-faltantes');
     (tira.props.onPress as () => void)();
     await flushMicrotasks();
-    // Debe saltar a otro paso pendiente (p. ej. paso 3 Insumos): el estado general sigue sin elegirse en el paso 5.
-    expect(testRuntime.getTextContent()).not.toContain('Paso 5 de');
+    // Debe saltar a otro paso pendiente (p. ej. paso 2 Insumos): el estado general sigue sin elegirse en el paso 3.
+    expect(testRuntime.getTextContent()).not.toContain('Paso 3 de');
 
-    // Al volver al paso 3, el error de insumos sigue hasta completar el insumo aplicado.
-    irAlPaso(testRuntime, 3);
+    // Al volver al paso 2, el error de insumos sigue hasta completar el insumo aplicado.
+    irAPasoCampo(testRuntime, 'insumos');
     expect(testRuntime.queryByTestId('error-bloque-insumos')).not.toBeNull();
     const idInsumo = INSUMOS_CATALOGO_SEMILLA[1].id;
     (testRuntime.getByTestId(`insumo-toggle-aplicado-${idInsumo}`).props.onPress as () => void)();
@@ -488,7 +779,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         firma: firmaUri,
       },
     });
-    irAlPaso(testRuntime, 7);
+    irAPasoCampo(testRuntime, 'conformidad');
     const preview = testRuntime.getByTestId('preview-firma-cliente');
     expect((preview.props.source as { uri: string }).uri).toBe(firmaUri);
     expect(testRuntime.queryByTestId('boton-volver-a-firmar')).not.toBeNull();
@@ -511,7 +802,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         firma: 'data:image/png;base64,AAAA',
       },
     });
-    irAlPaso(testRuntime, 7);
+    irAPasoCampo(testRuntime, 'conformidad');
 
     (testRuntime.getByTestId('boton-borrar-firma').props.onPress as () => void)();
     expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
@@ -578,9 +869,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
     // El paso de fotos existe antes de "Conformidad y firma"
     abrirListaPasos(testRuntime);
-    expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-6'))).toContain('Fotos de evidencia');
-    expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-7'))).toContain('Conformidad y firma');
-    (testRuntime.getByTestId('paso-fila-6').props.onPress as () => void)();
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-4'))).toContain('Fotos de evidencia');
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-5'))).toContain('Conformidad y firma');
+    (testRuntime.getByTestId('paso-fila-4').props.onPress as () => void)();
 
     // Capturar desde cámara y galería
     await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
@@ -626,7 +917,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(await archivosRepo.listarPorInspeccion(SERVICIO_UUID, 'PHOTO')).toHaveLength(1);
   });
 
-  it('muestra Cantidad utilizada y Unidad de medida en filas separadas de ancho completo con chips >= 48 dp y gap TOKENS.esp.sm (B3)', async () => {
+  it('muestra unidad fija del catálogo junto a Cantidad utilizada y oculta los 6 chips de unidad (DSS-2)', async () => {
     const insumoId = INSUMOS_CATALOGO_SEMILLA[0].id;
     await prepararBorrador({
       servicioTipo: 'DESINSECTACION',
@@ -637,12 +928,40 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     });
 
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
-    irAlPaso(testRuntime, 3);
+    irAPasoCampo(testRuntime, 'insumos');
 
-    // Marcar insumo como aplicado para mostrar sus campos
     (testRuntime.getByTestId(`insumo-toggle-aplicado-${insumoId}`).props.onPress as () => void)();
 
-    const selectorUnidad = testRuntime.getByTestId(`selector-unidad-${insumoId}`);
+    expect(testRuntime.queryByTestId(`selector-unidad-${insumoId}`)).toBeNull();
+    expect(testRuntime.getTextContent(testRuntime.getByTestId(`unidad-fija-${insumoId}`))).toBe(
+      INSUMOS_CATALOGO_SEMILLA[0].unidadMedida?.toLowerCase(),
+    );
+  });
+
+  it('muestra selector de 6 unidades cuando el insumo no tiene unidad definida en catálogo', async () => {
+    const insumoSinUnidadId = '99999999-9999-4999-8999-999999999999';
+    await prepararBorrador({
+      servicioTipo: 'DESINSECTACION',
+      configServicio: {
+        requiereCertificado: false,
+        insumosAutorizados: [
+          {
+            insumoId: insumoSinUnidadId,
+            nombreComercial: 'Insumo sin unidad',
+            principioActivo: 'Activo',
+            dosisReferencial: '10 ml/L',
+            unidadMedida: '',
+          },
+        ],
+      },
+    });
+
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAPasoCampo(testRuntime, 'insumos');
+
+    (testRuntime.getByTestId(`insumo-toggle-aplicado-${insumoSinUnidadId}`).props.onPress as () => void)();
+
+    const selectorUnidad = testRuntime.getByTestId(`selector-unidad-${insumoSinUnidadId}`);
     const selectorStyle = selectorUnidad.props.style as {
       flexDirection?: string;
       flexWrap?: string;
@@ -652,8 +971,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(selectorStyle.flexWrap).toBe('wrap');
     expect(selectorStyle.gap).toBe(TOKENS.esp.sm);
 
-    // Cada chip de unidad cumple minHeight >= 48 y cambia la unidad seleccionada
-    const chipMl = testRuntime.getByTestId(`unidad-chip-${insumoId}-ml`);
+    const chipMl = testRuntime.getByTestId(`unidad-chip-${insumoSinUnidadId}-ml`);
     const chipStyles = Array.isArray(chipMl.props.style) ? chipMl.props.style : [chipMl.props.style];
     const minHeight = chipStyles.find(
       (s): s is { minHeight: number } => Boolean(s && typeof s === 'object' && 'minHeight' in s),
@@ -661,7 +979,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(minHeight).toBeGreaterThanOrEqual(48);
 
     (chipMl.props.onPress as () => void)();
-    const chipMlActualizado = testRuntime.getByTestId(`unidad-chip-${insumoId}-ml`);
+    const chipMlActualizado = testRuntime.getByTestId(`unidad-chip-${insumoSinUnidadId}-ml`);
     expect(
       (chipMlActualizado.props.accessibilityState as { selected?: boolean })?.selected,
     ).toBe(true);
@@ -687,8 +1005,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(texto).toContain('PLANTA_CALLAO · DESINSECTACION');
     expect(texto).toContain('Borrador');
 
-    // Al marcar el insumo como aplicado en el paso 3, Vencimiento no ofrece el atajo "Hoy"
-    irAlPaso(testRuntime, 3);
+    // Al marcar el insumo como aplicado, Vencimiento no ofrece el atajo "Hoy".
+    irAPasoCampo(testRuntime, 'insumos');
     (testRuntime.getByTestId(`insumo-toggle-aplicado-${insumoId}`).props.onPress as () => void)();
     expect(testRuntime.queryByTestId(`input-vencimiento-${insumoId}-hoy`)).toBeNull();
     expect(testRuntime.queryByTestId(`input-vencimiento-${insumoId}-abrir`)).not.toBeNull();
@@ -701,38 +1019,36 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       await prepararBorrador({ configServicio: { requiereCertificado: false } });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
 
-      expect(textoProgreso()).toBe('Paso 1 de 7 · Datos del servicio');
+      expect(textoProgreso()).toBe('Paso 1 de 5 · Datos del servicio');
       expect(testRuntime.queryByTestId('boton-paso-anterior')).toBeNull();
       expect(testRuntime.queryByTestId('selector-fecha-servicio-valor')).not.toBeNull();
 
       const nombres = [
         'Datos del servicio',
-        'Herramientas y equipos',
-        'Insumos y dosis',
-        'Métodos de aplicación',
+        'Insumos, equipos y método',
         'Diagnóstico y hallazgos',
         'Fotos de evidencia',
         'Conformidad y firma',
       ];
-      for (let n = 2; n <= 7; n++) {
+      for (let n = 2; n <= 5; n++) {
         siguientePaso(testRuntime);
-        expect(textoProgreso()).toBe(`Paso ${n} de 7 · ${nombres[n - 1]}`);
+        expect(textoProgreso()).toBe(`Paso ${n} de 5 · ${nombres[n - 1]}`);
         expect(testRuntime.queryByTestId('boton-paso-anterior')).not.toBeNull();
       }
 
       pasoAnterior(testRuntime);
-      expect(textoProgreso()).toBe('Paso 6 de 7 · Fotos de evidencia');
+      expect(textoProgreso()).toBe('Paso 4 de 5 · Fotos de evidencia');
 
-      // Con certificado siguen siendo 7 pasos: el número lo asigna el servidor (requisito 19), no se escribe en campo.
+      // Con certificado siguen siendo 5 pasos: el número lo asigna el servidor (requisito 19), no se escribe en campo.
       testRuntime.unmount();
       await prepararBorrador({
         servicioId: 'd2222222-2222-4000-8000-000000000002',
         configServicio: { requiereCertificado: true },
       });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
-      expect(textoProgreso()).toBe('Paso 1 de 7 · Datos del servicio');
-      irAlPaso(testRuntime, 7);
-      expect(textoProgreso()).toBe('Paso 7 de 7 · Conformidad y firma');
+      expect(textoProgreso()).toBe('Paso 1 de 5 · Datos del servicio');
+      irAPasoCampo(testRuntime, 'conformidad');
+      expect(textoProgreso()).toBe('Paso 5 de 5 · Conformidad y firma');
       expect(testRuntime.queryByTestId('input-certificado-numero')).toBeNull();
       expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).not.toBeNull();
       expect(testRuntime.queryByTestId('boton-paso-siguiente')).toBeNull();
@@ -744,8 +1060,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         configServicio: { requiereCertificado: true },
       });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
-      irAlPaso(testRuntime, 7);
-      expect(textoProgreso()).toBe('Paso 7 de 7 · Conformidad y firma');
+      irAPasoCampo(testRuntime, 'conformidad');
+      expect(textoProgreso()).toBe('Paso 5 de 5 · Conformidad y firma');
       expect(testRuntime.queryByTestId('certificado-entregado')).not.toBeNull();
       expect(testRuntime.getByTestId('certificado-entregado-si').props.accessibilityState).toEqual({ selected: false });
       expect(testRuntime.getByTestId('certificado-entregado-no').props.accessibilityState).toEqual({ selected: false });
@@ -756,7 +1072,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       testRuntime.unmount();
       await prepararBorrador({ configServicio: { requiereCertificado: false } });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
-      irAlPaso(testRuntime, 7);
+      irAPasoCampo(testRuntime, 'conformidad');
       expect(testRuntime.queryByTestId('certificado-entregado')).toBeNull();
     });
 
@@ -767,7 +1083,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       (testRuntime.getByTestId('input-areas-atendidas').props.onChangeText as (t: string) => void)('Almacén y cocina');
       expect(testRuntime.getByTestId('input-areas-atendidas').props.value).toBe('Almacén y cocina');
 
-      irAlPaso(testRuntime, 7);
+      irAPasoCampo(testRuntime, 'conformidad');
       (testRuntime.getByTestId('input-observaciones-cliente').props.onChangeText as (t: string) => void)('Conforme');
       expect(testRuntime.getByTestId('input-observaciones-cliente').props.value).toBe('Conforme');
     });
@@ -776,11 +1092,11 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       await prepararBorrador({ configServicio: { requiereCertificado: false } });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
 
-      irAlPaso(testRuntime, 6);
+      irAPasoCampo(testRuntime, 'fotos');
       expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).toBeNull();
       expect(testRuntime.queryByTestId('boton-paso-siguiente')).not.toBeNull();
 
-      irAlPaso(testRuntime, 7);
+      irAPasoCampo(testRuntime, 'conformidad');
       expect(testRuntime.queryByTestId('boton-paso-siguiente')).toBeNull();
       expect(testRuntime.queryByTestId('boton-cerrar-inspeccion')).not.toBeNull();
 
@@ -789,6 +1105,19 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       expect(
         testRuntime.getTextContent(testRuntime.getByTestId('confirmacion-borrador-guardado')),
       ).toContain('Borrador guardado');
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(testRuntime.queryByTestId('confirmacion-borrador-guardado')).toBeNull();
+    });
+
+    it('abre Fotos de evidencia desde el atajo del paso de insumos', async () => {
+      await prepararBorrador({ configServicio: { requiereCertificado: false } });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+      irAPasoCampo(testRuntime, 'insumos');
+      const atajo = testRuntime.getByTestId('boton-atajo-foto');
+      expect(testRuntime.getTextContent(atajo)).toBe('+ Foto');
+      (atajo.props.onPress as () => void)();
+      expect(textoProgreso()).toBe('Paso 4 de 5 · Fotos de evidencia');
+      expect(testRuntime.queryByTestId('boton-capturar-camara')).not.toBeNull();
     });
 
     it('al finalizar con datos faltantes salta al paso del primer bloque incompleto y muestra el estado en la lista de pasos', async () => {
@@ -802,54 +1131,57 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
 
-      // Llenar insumos (paso 3), dejar Diagnóstico (paso 5) vacío y saltar al último paso (paso 7).
-      irAlPaso(testRuntime, 3);
+      // Completar insumos y dejar Diagnóstico vacío antes de finalizar.
+      irAPasoCampo(testRuntime, 'insumos');
       (testRuntime.getByTestId(`insumo-toggle-aplicado-${insumoId}`).props.onPress as () => void)();
       (testRuntime.getByTestId(`input-lote-${insumoId}`).props.onChangeText as (t: string) => void)('L-1');
       (testRuntime.getByTestId(`input-vencimiento-${insumoId}-abrir`).props.onPress as () => void)();
       (testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.onChangeText as (t: string) => void)('5');
       (testRuntime.getByTestId(`input-zonas-${insumoId}`).props.onChangeText as (t: string) => void)('Nave 1');
 
-      // Detalle del servicio (DSS, dentro del paso 4): se completa para que el primer faltante sea Diagnóstico.
-      irAlPaso(testRuntime, 4);
+      // Completar el detalle del servicio en el mismo paso.
       (testRuntime.getByTestId('detalle-insectosObjetivo-Cucarachas').props.onPress as () => void)();
 
-      irAlPaso(testRuntime, 7);
+      irAPasoCampo(testRuntime, 'conformidad');
       (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
       await flushMicrotasks();
 
-      expect(textoProgreso()).toBe('Paso 5 de 7 · Diagnóstico y hallazgos');
+      expect(textoProgreso()).toBe('Paso 3 de 5 · Diagnóstico y hallazgos');
       expect(testRuntime.queryByTestId('error-bloque-condiciones')).toBeNull();
       expect(testRuntime.queryByTestId('tira-faltantes')).not.toBeNull();
 
       abrirListaPasos(testRuntime);
-      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-3'))).toContain('Completo');
-      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-5'))).toContain('Falta 1 dato');
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-2'))).toContain('Completo');
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-3'))).toContain('Falta 1 dato');
     });
 
-    it('DSS: el detalle del servicio vive en Métodos, su faltante lleva a ese paso y se completa con chips y listas repetibles', async () => {
+    it('DSS: el detalle del servicio vive junto a Insumos, Equipos y Métodos y se completa con chips y listas repetibles', async () => {
       await prepararBorrador({ configServicio: { requiereCertificado: false } });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
 
-      irAlPaso(testRuntime, 4);
+      irAPasoCampo(testRuntime, 'insumos');
       expect(testRuntime.queryByTestId('seccion-detalle-servicio')).not.toBeNull();
       expect(testRuntime.queryByTestId('detalle-servicio-DSS')).not.toBeNull();
 
-      // Cerrar sin completar: el faltante del detalle se cuenta en el paso 4 (Métodos) y marca el insecto objetivo.
-      irAlPaso(testRuntime, 7);
+      // Cerrar sin completar: el faltante del detalle se cuenta junto al de insumos y marca el insecto objetivo.
+      irAPasoCampo(testRuntime, 'conformidad');
       (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
       await flushMicrotasks();
-      irAlPaso(testRuntime, 4);
-      expect(textoProgreso()).toBe('Paso 4 de 7 · Métodos de aplicación');
+      irAPasoCampo(testRuntime, 'insumos');
+      expect(textoProgreso()).toBe('Paso 2 de 5 · Insumos, equipos y método');
+      // Sin insumos asignados se muestra aviso y no bloquea el cierre: solo falta el insecto objetivo.
+      expect(testRuntime.queryByTestId('aviso-sin-insumos-autorizados')).not.toBeNull();
       abrirListaPasos(testRuntime);
-      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-4'))).toContain('Falta 1 dato');
-      (testRuntime.getByTestId('paso-fila-4').props.onPress as () => void)();
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-2'))).toContain('Falta 1 dato');
+      (testRuntime.getByTestId('paso-fila-2').props.onPress as () => void)();
       expect(testRuntime.getTextContent()).toContain('Elija al menos un insecto objetivo.');
 
       (testRuntime.getByTestId('detalle-insectosObjetivo-Hormigas').props.onPress as () => void)();
       expect(testRuntime.getTextContent()).not.toContain('Elija al menos un insecto objetivo.');
 
-      // Lista repetible de trampas de luz: agrega una, escribe su código y la quita.
+      // Lista repetible de trampas de luz: inicia plegada cuando está vacía; al abrirla permite agregar, editar y quitar.
+      expect(testRuntime.queryByTestId('detalle-trampasLuz-agregar')).toBeNull();
+      (testRuntime.getByTestId('detalle-toggle-dispositivos').props.onPress as () => void)();
       (testRuntime.getByTestId('detalle-trampasLuz-agregar').props.onPress as () => void)();
       (testRuntime.getByTestId('detalle-trampasLuz-codigo-0').props.onChangeText as (t: string) => void)('TL-01');
       (testRuntime.getByTestId('detalle-trampasLuz-estado-0-Instalada').props.onPress as () => void)();
@@ -864,12 +1196,12 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         configServicio: { tipoServicio: 'DRT', requiereCertificado: false },
       });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
-      irAlPaso(testRuntime, 7);
+      irAPasoCampoDrt(testRuntime, 'insumos');
       expect(testRuntime.queryByTestId('seccion-detalle-servicio')).toBeNull();
     });
   });
 
-  describe('flujo unificado DRT (10 pasos, una sola firma y un solo Finalizar servicio)', () => {
+  describe('flujo unificado DRT (6 pasos, una sola firma y un solo Finalizar servicio)', () => {
     const textoProgreso = () =>
       testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'));
 
@@ -888,7 +1220,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         capturador: { capturar: vi.fn() },
       };
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), depsMapa });
-      irAlPaso(testRuntime, 3);
+      irAPasoCampoDrt(testRuntime, 'drt_estaciones');
       expect(testRuntime.queryByTestId('barra-recorrido')).not.toBeNull();
       // El recorrido va en un contenedor de alto fijo (no en el ScrollView del formulario): el plano no compite con
       // el scroll y la barra de pasos y la barra Anterior/Siguiente siguen a la vista.
@@ -898,6 +1230,17 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       expect(dentro(paso as never).some((n) => n.props.testID === 'mapa-visor' || n.props.testID === 'recorrido-estaciones')).toBe(true);
       expect(testRuntime.queryByTestId('progreso-pasos-texto')).not.toBeNull();
       expect(depsMapa.planosLocales.listarPorProyecto).toHaveBeenCalledWith(PROYECTO);
+    });
+
+    it('abre Fotos de evidencia desde insumos (drt_estaciones ya no muestra cabecera con + Foto)', async () => {
+      await prepararBorrador({ servicioTipo: 'DESRATIZACION', configServicio: { tipoServicio: 'DRT', requiereCertificado: false } });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+      irAPasoCampoDrt(testRuntime, 'drt_estaciones');
+      expect(testRuntime.queryByTestId('boton-atajo-foto')).toBeNull();
+      irAPasoCampoDrt(testRuntime, 'insumos');
+      (testRuntime.getByTestId('boton-atajo-foto').props.onPress as () => void)();
+      expect(textoProgreso()).toBe('Paso 5 de 6 · Fotos de evidencia');
+      expect(testRuntime.queryByTestId('boton-capturar-camara')).not.toBeNull();
     });
 
     it('tras una pasada de sincronización relee los planos locales (el aviso "pendiente de subir" se actualiza)', async () => {
@@ -924,36 +1267,33 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       expect(listarPorProyecto.mock.calls.length).toBeGreaterThan(antes);
     });
 
-    it('muestra 10 pasos DRT en el orden de campo y Área tratada en Paso 1 solo para DRT; no-DRT mantiene 7 pasos', async () => {
+    it('muestra 6 pasos en DRT con área tratada y cebo en Datos, y 5 pasos en servicios generales', async () => {
       await prepararBorrador({
         servicioTipo: 'DESRATIZACION',
         configServicio: { requiereCertificado: false },
       });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
 
-      expect(textoProgreso()).toBe('Paso 1 de 10 · Datos del servicio');
+      expect(textoProgreso()).toBe('Paso 1 de 6 · Datos y cebo');
       expect(testRuntime.queryByTestId('input-area-tratada')).not.toBeNull();
       // La Actividad se elige en el paso 1 y el selector "Tipo de visita" ya no existe.
       expect(testRuntime.queryByTestId('chip-actividad-INSTALACION')).not.toBeNull();
+      expect(testRuntime.queryByTestId('input-cebo-visita-lote')).not.toBeNull();
       expect(testRuntime.queryByTestId('chip-primera-visita-true')).toBeNull();
 
       abrirListaPasos(testRuntime);
       const titulos = [
-        'Datos del servicio',
-        'Cebo de la visita',
+        'Datos y cebo',
         'Estaciones',
-        'Resultados DRT',
-        'Herramientas y equipos',
-        'Insumos y dosis',
-        'Métodos de aplicación',
-        'Diagnóstico y hallazgos',
+        'Insumos, equipos y método',
+        'Resultados y diagnóstico',
         'Fotos de evidencia',
         'Conformidad y firma',
       ];
       titulos.forEach((titulo, i) => {
         expect(testRuntime.getTextContent(testRuntime.getByTestId(`paso-fila-${i + 1}`))).toContain(titulo);
       });
-      expect(testRuntime.queryByTestId('paso-fila-11')).toBeNull();
+      expect(testRuntime.queryByTestId('paso-fila-7')).toBeNull();
 
       testRuntime.unmount();
       await prepararBorrador({
@@ -962,12 +1302,12 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         configServicio: { requiereCertificado: false },
       });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
-      expect(textoProgreso()).toBe('Paso 1 de 7 · Datos del servicio');
+      expect(textoProgreso()).toBe('Paso 1 de 5 · Datos del servicio');
       expect(testRuntime.queryByTestId('input-area-tratada')).toBeNull();
       expect(testRuntime.queryByTestId('chip-actividad-INSTALACION')).toBeNull();
       abrirListaPasos(testRuntime);
-      expect(testRuntime.queryByTestId('paso-fila-8')).toBeNull();
-      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-5'))).toContain('Diagnóstico y hallazgos');
+      expect(testRuntime.queryByTestId('paso-fila-6')).toBeNull();
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-3'))).toContain('Diagnóstico y hallazgos');
     });
 
     it('una sola firma y una sola galería de fotos llenan formulario y acta sin duplicar archivos, y Paso 1 espeja los datos generales del acta', async () => {
@@ -1003,12 +1343,12 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         '1250',
       );
 
-      // Paso 9: Una sola foto de evidencia
-      irAlPaso(testRuntime, 9);
+      // Una sola foto de evidencia
+      irAPasoCampoDrt(testRuntime, 'fotos');
       await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
 
-      // Paso 10: Una sola firma del cliente
-      irAlPaso(testRuntime, 10);
+      // Una sola firma del cliente
+      irAPasoCampoDrt(testRuntime, 'conformidad');
       (testRuntime.getByTestId('input-firmante-nombre').props.onChangeText as (t: string) => void)(
         'Rosa Mendoza',
       );
@@ -1110,39 +1450,38 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       const onVolver = vi.fn();
       testRuntime.render(FormularioCampoScreen, { onVolver });
 
-      // Llenar Área tratada en Paso 1, pero dejar Actividad y Cebo de la visita vacíos y pulsar Finalizar en Paso 10
+      // Llenar Área tratada en Paso 1, pero dejar Actividad y Cebo de la visita vacíos y pulsar Finalizar en Conformidad
       (testRuntime.getByTestId('input-area-tratada').props.onChangeText as (t: string) => void)(
         '800',
       );
-      irAlPaso(testRuntime, 10);
+      irAPasoCampoDrt(testRuntime, 'conformidad');
       (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
       await flushMicrotasks();
 
       // Debe saltar al Paso 1 (la Actividad se elige en Datos del servicio) sin abrir Alert ni duplicar aviso superior
-      expect(textoProgreso()).toBe('Paso 1 de 10 · Datos del servicio');
+      expect(textoProgreso()).toBe('Paso 1 de 6 · Datos y cebo');
       expect(testRuntime.queryByTestId('faltantes-paso-personal')).toBeNull();
       expect(testRuntime.queryByTestId('tira-faltantes')).not.toBeNull();
       expect(rnTools.alertMock).not.toHaveBeenCalled();
 
-      // Completar Actividad (1), Cebo de la visita (2), Tipo de trampa (4) y 1 Estación (3)
+      // Completar Actividad. El cebo pendiente vuelve al mismo paso.
       (testRuntime.getByTestId('chip-actividad-MONITOREO').props.onPress as () => void)();
 
-      // Falta la formulación del cebo: el faltante lleva al paso 2
-      irAlPaso(testRuntime, 10);
+      irAPasoCampoDrt(testRuntime, 'conformidad');
       (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
       await flushMicrotasks();
-      expect(textoProgreso()).toBe('Paso 2 de 10 · Cebo de la visita');
+      expect(textoProgreso()).toBe('Paso 1 de 6 · Datos y cebo');
 
       (testRuntime.getByTestId('chip-cebo-BLOQUE_10G').props.onPress as () => void)();
       (testRuntime.getByTestId('input-cebo-visita-gramos').props.onChangeText as (t: string) => void)('20');
       (testRuntime.getByTestId('input-cebo-visita-lote').props.onChangeText as (t: string) => void)('L-VIS-1');
       (testRuntime.getByTestId('selector-cebo-visita-vencimiento-abrir').props.onPress as () => void)();
 
-      // Falta el tipo de trampa (Resultados DRT): el faltante lleva al paso 4
-      irAlPaso(testRuntime, 10);
+      // Con el cebo completo, el primer faltante está en Estaciones.
+      irAPasoCampoDrt(testRuntime, 'conformidad');
       (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
       await flushMicrotasks();
-      expect(textoProgreso()).toBe('Paso 3 de 10 · Estaciones');
+      expect(textoProgreso()).toBe('Paso 2 de 6 · Estaciones');
 
       // La estación nueva hereda el cebo de la visita; solo se pide el estado físico
       (testRuntime.getByTestId('boton-agregar-estacion').props.onPress as () => void)();
@@ -1159,18 +1498,19 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
           .onPress as () => void
       )();
 
-      irAlPaso(testRuntime, 10);
-      (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
-      await flushMicrotasks();
-      expect(textoProgreso()).toBe('Paso 4 de 10 · Resultados DRT');
-      (testRuntime.getByTestId('chip-trampa-NINGUNA').props.onPress as () => void)();
+      // DRT-7 preselecciona tipoTrampa='NINGUNA' desde la estación de cebo: vamos a Paso 4 para verificarlo.
+      irAPasoCampoDrt(testRuntime, 'diagnostico');
+      expect(testRuntime.getByTestId('chip-trampa-NINGUNA').props.accessibilityState).toMatchObject({ selected: true });
 
       // Los totales se calcularon desde la estación: 1 cebo instalado, ninguna trampa
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('resumen-resultados-drt'))).toContain('1');
+      (testRuntime.getByTestId('btn-ajustar-resultados-drt').props.onPress as () => void)();
       expect(testRuntime.getTextContent(testRuntime.getByTestId('origen-cebosInstalados'))).toBe('Calculado');
 
-      // Ahora Finalizar servicio en Paso 10 debe abrir confirmación y encolar en orden
-      irAlPaso(testRuntime, 10);
+      // Ahora Finalizar servicio debe abrir confirmación y encolar en orden
+      irAPasoCampoDrt(testRuntime, 'conformidad');
       (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
+      await flushMicrotasks();
       expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
       const botones = rnTools.alertMock.mock.calls[0][2] as AlertButtonLike[];
       await botones.find((b) => b.text === 'Finalizar servicio')!.onPress!();
@@ -1205,9 +1545,11 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       const escribir = (id: string, t: string) =>
         (testRuntime.getByTestId(id).props.onChangeText as (t: string) => void)(t);
       const tocar = (id: string) => (testRuntime.getByTestId(id).props.onPress as () => void)();
+      const estadoChip = (id: string) => testRuntime.getByTestId(id).props.accessibilityState;
 
       it('la Actividad del paso 1 deriva primeraVisita: Instalación es primera visita; las demás no', async () => {
         await abrirDrt();
+        expect(estadoChip('chip-actividad-MONITOREO')).toMatchObject({ selected: false });
         tocar('chip-actividad-INSTALACION');
         let enDisco = await guardarYLeer();
         expect(enDisco?.datosDrt?.actividad).toBe('INSTALACION');
@@ -1218,18 +1560,111 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         expect(enDisco?.datosDrt?.actividad).toBe('EVALUACION');
         expect(enDisco?.datosDrt?.primeraVisita).toBe(false);
 
-        irAlPaso(testRuntime, 3);
+        irAPasoCampoDrt(testRuntime, 'drt_estaciones');
         expect(testRuntime.queryByTestId('chip-primera-visita-true')).toBeNull();
         expect(testRuntime.queryByTestId('chip-primera-visita-false')).toBeNull();
       });
 
+      it('sugiere Monitoreo cuando hay historial y conserva la actividad elegida por el técnico', async () => {
+        await prepararBorrador({
+          servicioTipo: 'DESRATIZACION',
+          configServicio: {
+            tipoServicio: 'DRT',
+            ultimaVisita: { fecha: '2026-10-03', areas: 'Almacén', metodos: [], equipos: [] },
+          },
+        });
+        testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+        expect(estadoChip('chip-actividad-MONITOREO')).toMatchObject({ selected: true });
+        tocar('chip-actividad-EVALUACION');
+        expect((await guardarYLeer())?.datosDrt?.actividad).toBe('EVALUACION');
+      });
+
+      it('oculta los campos químicos cuando se elige ningún cebo', async () => {
+        await abrirDrt();
+        tocar('chip-cebo-BLOQUE_5G');
+        tocar('boton-agregar-segundo-lote');
+        expect(testRuntime.queryByTestId('input-cebo-visita-lote2')).not.toBeNull();
+
+        tocar('chip-cebo-NINGUNO');
+        expect(testRuntime.getTextContent(testRuntime.getByTestId('nota-cebo-ninguno'))).toBe(
+          'Solo se usarán trampas mecánicas, de goma o captura en esta visita.',
+        );
+        for (const id of [
+          'input-cebo-visita-componente', 'input-cebo-visita-gramos', 'cebo-gramos-chip-5',
+          'input-cebo-visita-lote', 'selector-cebo-visita-vencimiento-abrir',
+          'input-cebo-visita-lote2', 'selector-cebo-visita-vencimiento2-abrir',
+          'boton-agregar-segundo-lote', 'boton-quitar-segundo-lote',
+        ]) {
+          expect(testRuntime.queryByTestId(id)).toBeNull();
+        }
+      });
+
+      it('sugiere los gramos del bloque y permite elegir una cantidad desde los chips', async () => {
+        await abrirDrt();
+        const valorGramos = () => testRuntime.getByTestId('input-cebo-visita-gramos').props.value;
+        tocar('chip-cebo-BLOQUE_10G');
+        expect(valorGramos()).toBe('10');
+        tocar('chip-cebo-BLOQUE_5G');
+        expect(valorGramos()).toBe('5');
+        tocar('chip-cebo-BLOQUE_10G');
+        expect(valorGramos()).toBe('10');
+
+        for (const gramos of [5, 10, 20, 40]) {
+          const id = `cebo-gramos-chip-${gramos}`;
+          tocar(id);
+          expect(valorGramos()).toBe(String(gramos));
+          expect(estadoChip(id)).toMatchObject({ selected: true });
+        }
+
+        tocar('chip-cebo-BLOQUE_5G');
+        expect(valorGramos()).toBe('40');
+      });
+
+      it('sugiere el tipo de trampa de la planilla y conserva el cambio manual', async () => {
+        await prepararBorrador({
+          servicioTipo: 'DESRATIZACION',
+          configServicio: { tipoServicio: 'DRT', requiereCertificado: false },
+        });
+        const fecha = '2026-04-15';
+        const base = crearFormularioCampo({
+          cliente: { razonSocial: 'ALICORP S.A.A.' },
+          sede: { nombre: 'PLANTA_CALLAO' },
+          servicio: { id: SERVICIO_UUID, tipo: 'DESRATIZACION', tipoServicio: 'DRT', requiereCertificado: false },
+          fecha, horaInicio: '08:00', horaFin: '09:30', tecnicoNombre: 'Juan Perez', tecnicoId: TECNICO_UUID,
+        });
+        await useBorradorStore.getState().actualizarUnificado(base, {
+          servicioId: SERVICIO_UUID,
+          clienteRazonSocial: base.clienteRazon,
+          sedeDireccion: 'PLANTA_CALLAO',
+          fecha,
+          horaInicio: base.horaInicio,
+          horaTermino: base.horaFin,
+          roedoresDetectados: [],
+          resultadosRecomendaciones: '',
+          observacionesCliente: '',
+          firmas: {
+            personalResponsableNombre: 'Juan Perez', personalResponsableCargo: 'Técnico',
+            clienteConformidadNombre: '', clienteConformidadCargo: '', fecha,
+            responsableNoDisponible: false,
+          },
+          planillaEstaciones: [{ numero: 1, estado: 'SIN_ACTIVIDAD', tipoDispositivo: 'TRAMPA_GOMA' }],
+          fotos: [],
+        }, { usuarioId: TECNICO_UUID });
+
+        testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+        irAPasoCampoDrt(testRuntime, 'diagnostico');
+        expect(estadoChip('chip-trampa-PEGATINA')).toMatchObject({ selected: true });
+        tocar('chip-trampa-JAULA');
+        expect((await guardarYLeer())?.datosDrt?.tipoTrampa).toBe('JAULA');
+      });
+
       it('el cebo de la visita se copia a las estaciones nuevas y a las existentes sin cebo propio', async () => {
         await abrirDrt();
-        irAlPaso(testRuntime, 3);
+        irAPasoCampoDrt(testRuntime, 'drt_estaciones');
         // Dos estaciones creadas antes de definir el cebo: quedan vacías.
         tocar('boton-agregar-estacion');
         tocar('boton-agregar-estacion');
-        irAlPaso(testRuntime, 2);
+        irAPasoCampoDrt(testRuntime, 'personal');
         tocar('chip-cebo-PELLETS');
         escribir('input-cebo-visita-gramos', '30');
         escribir('input-cebo-visita-lote', 'L-A');
@@ -1241,14 +1676,14 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         ]);
 
         // La estación 2 pasa a tener cebo propio y deja de seguir la visita.
-        irAlPaso(testRuntime, 3);
+        irAPasoCampoDrt(testRuntime, 'drt_estaciones');
         tocar('tile-estacion-2');
         expect(testRuntime.queryByTestId('input-lote-estacion-2')).toBeNull();
         tocar('boton-mas-estacion');
         expect(testRuntime.queryByTestId('input-lote-estacion-2')).toBeNull();
         tocar('boton-cambiar-cebo-2');
         escribir('input-lote-estacion-2', 'L-PROPIO');
-        irAlPaso(testRuntime, 2);
+        irAPasoCampoDrt(testRuntime, 'personal');
         escribir('input-cebo-visita-lote', 'L-B');
         enDisco = await guardarYLeer();
         estaciones = enDisco?.datosDrt?.planillaEstaciones ?? [];
@@ -1257,7 +1692,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         expect(enDisco?.datosCampo?.drtLocal?.ceboVisita.lote).toBe('L-B');
 
         // "Usar el cebo de la visita" devuelve la estación al valor por defecto.
-        irAlPaso(testRuntime, 3);
+        irAPasoCampoDrt(testRuntime, 'drt_estaciones');
         tocar('tile-estacion-2');
         tocar('boton-mas-estacion');
         tocar('boton-usar-cebo-visita-2');
@@ -1269,11 +1704,16 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
       it('Diagnóstico de un DRT no ofrece hallazgos de insectos, y las condiciones ambientales son una sección opcional', async () => {
         await abrirDrt();
-        irAlPaso(testRuntime, 8);
+        irAPasoCampoDrt(testRuntime, 'diagnostico');
         const texto = testRuntime.getTextContent();
         expect(texto).toContain('Actividad de roedores en área perimetral');
         expect(texto).not.toContain('insectos rastreros');
-        expect(texto).toContain('Condiciones ambientales (opcional)');
+        expect(texto).toContain('Nivel de infestación (*)');
+        tocar('toggle-detalles-diagnostico');
+        expect(testRuntime.getTextContent()).toContain('Condiciones ambientales (opcional)');
+        expect(testRuntime.getByTestId('seccion-condiciones-cabecera').props.accessibilityState).toMatchObject({ expanded: false });
+        tocar('seccion-condiciones-cabecera');
+        expect(testRuntime.getByTestId('seccion-condiciones-cabecera').props.accessibilityState).toMatchObject({ expanded: true });
       });
 
       it('Insumos: un insumo sin aplicar muestra qué se pedirá al marcarlo aplicado', async () => {
@@ -1283,17 +1723,57 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
           configServicio: { tipoServicio: 'DRT', requiereCertificado: false, insumosAutorizados: [insumoId] },
         });
         testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
-        irAlPaso(testRuntime, 6);
+        irAPasoCampoDrt(testRuntime, 'insumos');
+        expect(testRuntime.getTextContent(testRuntime.getByTestId('aviso-insumo-drt-calculado'))).toBe(
+          'El consumo del cebo se calcula desde las estaciones. Solo edita o marca otro insumo si aplicaste un producto adicional.',
+        );
         expect(testRuntime.getTextContent(testRuntime.getByTestId(`ayuda-insumo-${insumoId}`))).toContain(
-          'se le pedirá: lote, vencimiento',
+          'Marca «Aplicado» para registrar lote y consumo.',
         );
         tocar(`insumo-toggle-aplicado-${insumoId}`);
         expect(testRuntime.queryByTestId(`ayuda-insumo-${insumoId}`)).toBeNull();
       });
 
+      it('lleva el cebo y los gramos al insumo y conserva la cantidad editada al continuar el borrador', async () => {
+        const insumoId = INSUMOS_CATALOGO_SEMILLA[1].id;
+        await prepararBorrador({
+          servicioTipo: 'DESRATIZACION',
+          configServicio: { tipoServicio: 'DRT', requiereCertificado: false, insumosAutorizados: [insumoId] },
+        });
+        testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+        tocar('chip-actividad-MONITOREO');
+        tocar('chip-cebo-BLOQUE_10G');
+        escribir('input-cebo-visita-lote', 'L-VIS');
+        escribir('input-cebo-visita-gramos', '20');
+        tocar('selector-cebo-visita-vencimiento-mas-1-anio');
+
+        irAPasoCampoDrt(testRuntime, 'drt_estaciones');
+        tocar('boton-agregar-estacion');
+        tocar('chip-estado-estacion-CON_CONSUMO');
+        tocar('chip-porcentaje-estacion-1-50');
+        irAPasoCampoDrt(testRuntime, 'insumos');
+        expect(testRuntime.getByTestId(`input-lote-${insumoId}`).props.value).toBe('L-VIS');
+        expect(testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.value).toBe('10');
+        escribir(`input-cantidad-${insumoId}`, '16');
+        const guardado = await guardarYLeer();
+        expect(guardado?.datosCampo?.insumos[0]).toMatchObject({ aplicado: true, lote: 'L-VIS', cantidad: '16', unidad: 'g' });
+        expect(guardado?.datosCampo?.insumos[0].vencimiento).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(guardado?.datosCampo?.insumos[0].vencimiento).toBe(guardado?.datosCampo?.drtLocal?.ceboVisita.vencimiento);
+
+        testRuntime.unmount();
+        await useBorradorStore.getState().restaurarActivoDeUsuario(TECNICO_UUID);
+        testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+        irAPasoCampoDrt(testRuntime, 'personal');
+        escribir('input-cebo-visita-lote', 'L-NUEVO');
+        escribir('input-cebo-visita-gramos', '40');
+        irAPasoCampoDrt(testRuntime, 'insumos');
+        expect(testRuntime.getByTestId(`input-lote-${insumoId}`).props.value).toBe('L-NUEVO');
+        expect(testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.value).toBe('16');
+      });
+
       it('segundo lote opcional: se agrega y se quita, y se guarda en el borrador local', async () => {
         await abrirDrt();
-        irAlPaso(testRuntime, 2);
+        irAPasoCampoDrt(testRuntime, 'personal');
         expect(testRuntime.queryByTestId('input-cebo-visita-lote2')).toBeNull();
         tocar('boton-agregar-segundo-lote');
         escribir('input-cebo-visita-lote2', 'L-2');
@@ -1304,17 +1784,85 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         expect(enDisco?.datosCampo?.drtLocal?.ceboVisita).toMatchObject({ segundoLote: false, lote2: '' });
       });
 
+      it.each([true, false])('aplica el segundo lote con su vencimiento (también hay lote principal: %s)', async (dosLotes) => {
+        const insumoId = INSUMOS_CATALOGO_SEMILLA[1].id;
+        const otroId = INSUMOS_CATALOGO_SEMILLA[0].id;
+        await prepararBorrador({
+          servicioTipo: 'DESRATIZACION',
+          configServicio: { tipoServicio: 'DRT', insumosAutorizados: [insumoId, otroId] },
+        });
+        testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+        tocar('chip-cebo-BLOQUE_10G');
+        if (dosLotes) {
+          escribir('input-cebo-visita-lote', 'L-1');
+          tocar('selector-cebo-visita-vencimiento-mas-1-anio');
+        }
+        tocar('boton-agregar-segundo-lote');
+        escribir('input-cebo-visita-lote2', 'L-2');
+        tocar('selector-cebo-visita-vencimiento2-abrir');
+
+        irAPasoCampoDrt(testRuntime, 'insumos');
+        const inputLote = `input-lote-${insumoId}`;
+        const aplicado = `insumo-toggle-aplicado-${insumoId}`;
+        if (dosLotes) {
+          escribir(inputLote, '');
+          tocar(`insumo-toggle-no-aplicado-${insumoId}`);
+          tocar(aplicado);
+          expect(testRuntime.getByTestId(inputLote).props.value).toBe('');
+          expect(testRuntime.queryByTestId(`lote-chip-${insumoId}-L-1`)).not.toBeNull();
+          tocar(`lote-chip-${insumoId}-L-2`);
+        } else {
+          tocar(aplicado);
+        }
+        expect(testRuntime.getByTestId(inputLote).props.value).toBe('L-2');
+        const borrador = await guardarYLeer();
+        const aplicadoGuardado = borrador?.datosCampo?.insumos.find((i) => i.insumoId === insumoId);
+        expect(aplicadoGuardado).toMatchObject({ lote: 'L-2', vencimiento: '2027-06-15' });
+        escribir(inputLote, 'MANUAL');
+        expect(testRuntime.getByTestId(inputLote).props.value).toBe('MANUAL');
+        tocar(`insumo-toggle-aplicado-${otroId}`);
+        expect(testRuntime.queryByTestId(`lotes-sugeridos-${otroId}`)).toBeNull();
+      });
+
+      it('muestra chips de lotes de Inventario en Paso 1 DRT (Datos y cebo) y rellena lote y vencimiento', async () => {
+        const insumoId = INSUMOS_CATALOGO_SEMILLA[1].id;
+        await prepararBorrador({
+          servicioTipo: 'DESRATIZACION',
+          configServicio: {
+            tipoServicio: 'DRT',
+            insumosAutorizados: [{
+              insumoId,
+              nombreComercial: 'Bromatox Bloque',
+              principioActivo: 'Brodifacoum',
+              lotesDisponibles: [
+                { lote: 'LT-BROMA-25A', cantidadDisponible: 10, unidadMedida: 'KG', fechaVencimiento: '2027-09-15' },
+                { lote: 'LT-BROMA-26B', cantidadDisponible: 4, unidadMedida: 'KG', fechaVencimiento: null },
+              ],
+            }],
+          },
+        });
+        testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+        expect(testRuntime.queryByTestId('cebo-lote-chip-LT-BROMA-25A')).not.toBeNull();
+        tocar('cebo-lote-chip-LT-BROMA-25A');
+        expect(testRuntime.getByTestId('input-cebo-visita-lote').props.value).toBe('LT-BROMA-25A');
+        expect(testRuntime.getTextContent(testRuntime.getByTestId('selector-cebo-visita-vencimiento-valor'))).toContain('2027');
+        tocar('cebo-lote-chip-LT-BROMA-26B');
+        expect(testRuntime.getByTestId('input-cebo-visita-lote').props.value).toBe('LT-BROMA-26B');
+        expect(testRuntime.getTextContent(testRuntime.getByTestId('selector-cebo-visita-vencimiento-valor'))).toBe('Elegir fecha');
+      });
+
       it('Resultados DRT: se calculan desde las estaciones y cada número se puede corregir y volver al cálculo', async () => {
         await abrirDrt();
-        irAlPaso(testRuntime, 3);
+        irAPasoCampoDrt(testRuntime, 'drt_estaciones');
         tocar('boton-agregar-estacion');
         tocar('boton-agregar-estacion');
         tocar('tile-estacion-2');
         tocar('chip-estado-estacion-CON_CONSUMO');
-        irAlPaso(testRuntime, 4);
+        irAPasoCampoDrt(testRuntime, 'diagnostico');
         expect(testRuntime.getTextContent(testRuntime.getByTestId('resumen-resultados-drt'))).toContain(
           '2 estaciones: 1 sin actividad, 1 con consumo (cebo).',
         );
+        tocar('btn-ajustar-resultados-drt');
         const valor = (id: string) => testRuntime.getByTestId(id).props.value;
         expect(valor('input-cebos-instalados')).toBe('2');
         expect(valor('input-cebos-consumidos')).toBe('1');
@@ -1329,13 +1877,16 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         expect(enDisco?.datosDrt?.cebosConsumidos).toBe(2);
 
         // Un cambio en las estaciones no pisa lo corregido a mano, pero sí actualiza lo calculado.
-        irAlPaso(testRuntime, 3);
+        irAPasoCampoDrt(testRuntime, 'drt_estaciones');
         tocar('boton-agregar-estacion');
-        irAlPaso(testRuntime, 4);
+        irAPasoCampoDrt(testRuntime, 'diagnostico');
         expect(valor('input-cebos-instalados')).toBe('3');
         expect(valor('input-cebos-consumidos')).toBe('2');
 
         tocar('volver-calculo-cebosConsumidos');
+        if (testRuntime.queryByTestId('btn-ajustar-resultados-drt')) {
+          tocar('btn-ajustar-resultados-drt');
+        }
         expect(valor('input-cebos-consumidos')).toBe('1');
         expect(testRuntime.getTextContent(testRuntime.getByTestId('origen-cebosConsumidos'))).toBe('Calculado');
       });
@@ -1395,12 +1946,12 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         );
         testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
 
-        irAlPaso(testRuntime, 2);
+        irAPasoCampoDrt(testRuntime, 'personal');
         expect(testRuntime.getByTestId('input-cebo-visita-lote').props.value).toBe('L-X');
         expect(testRuntime.getByTestId('input-cebo-visita-gramos').props.value).toBe('20');
 
         // Las estaciones con el cebo de la visita lo muestran colapsado; la que tenía otro lote queda como propia.
-        irAlPaso(testRuntime, 3);
+        irAPasoCampoDrt(testRuntime, 'drt_estaciones');
         tocar('tile-estacion-1');
         tocar('boton-mas-estacion');
         expect(testRuntime.queryByTestId('cebo-visita-estacion-1')).not.toBeNull();
@@ -1410,7 +1961,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         expect(testRuntime.getByTestId('input-lote-estacion-3').props.value).toBe('L-OTRO');
 
         // Cambiar el cebo de la visita no pisa la estación con cebo propio.
-        irAlPaso(testRuntime, 2);
+        irAPasoCampoDrt(testRuntime, 'personal');
         escribir('input-cebo-visita-lote', 'L-Y');
         const enDisco = await guardarYLeer();
         expect((enDisco?.datosDrt?.planillaEstaciones ?? []).map((e) => e.lote)).toEqual(['L-Y', 'L-Y', 'L-OTRO']);
@@ -1430,12 +1981,26 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     it('el técnico logueado aparece con su nombre y con el cargo y el DNI de la sesión', async () => {
       await abrir();
       expect(testRuntime.getTextContent(testRuntime.getByTestId('integrante-0'))).toContain('Juan Perez');
+      tocar('integrante-editar-0');
       expect(testRuntime.getByTestId('integrante-0-dni').props.value).toBe('12345678');
       expect(testRuntime.getByTestId('integrante-0-cargo-Técnico').props.accessibilityState).toEqual({ selected: true });
     });
 
+    it.each([
+      ['SUPERVISOR', 'Supervisor'],
+      ['ADMINISTRADOR', 'Administrador'],
+    ] as const)('prellena el cargo de %s desde el primer render', async (cargo, esperado) => {
+      useAuthStore.setState({ usuario: { ...useAuthStore.getState().usuario!, cargo } });
+      await prepararBorrador({ configServicio: { requiereCertificado: false } });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+      tocar('integrante-editar-0');
+      expect(testRuntime.getByTestId('integrante-0-dni').props.value).toBe('12345678');
+      expect(testRuntime.getByTestId('integrante-0-cargo-texto').props.value).toBe(esperado);
+    });
+
     it('el DNI solo admite dígitos y 8 como máximo; el cargo se elige con chips o se escribe en "Otro"', async () => {
       await abrir();
+      tocar('integrante-editar-0');
       expect(testRuntime.getByTestId('integrante-0-dni').props.keyboardType).toBe('number-pad');
       expect(testRuntime.getByTestId('integrante-0-dni').props.maxLength).toBe(8);
       escribir('integrante-0-dni', '45a678-9123456');
@@ -1454,11 +2019,11 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       tocar('boton-agregar-integrante');
       expect(testRuntime.getTextContent(testRuntime.getByTestId('integrante-1'))).toContain('Diana Rivas');
 
-      irAlPaso(testRuntime, 7);
+      irAPasoCampo(testRuntime, 'conformidad');
       tocar('boton-cerrar-inspeccion');
       await flushMicrotasks();
       // Vuelve al paso 1: Diana no tiene cargo ni DNI.
-      expect(testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'))).toContain('Paso 1 de 7');
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'))).toContain('Paso 1 de 5');
       const texto = testRuntime.getTextContent(testRuntime.getByTestId('integrante-1'));
       expect(texto).toContain('Elija o escriba el cargo.');
       expect(texto).toContain('El DNI debe tener 8 dígitos.');
@@ -1467,6 +2032,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     it('recuerda el DNI y el cargo del técnico logueado para el próximo servicio', async () => {
       const repo = new PreferenciasTecnicoRepository();
       await abrir();
+      tocar('integrante-editar-0');
       escribir('integrante-0-dni', '87654321');
       tocar('integrante-0-cargo-Supervisor de campo');
       await flushMicrotasks(40);
@@ -1476,59 +2042,106 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       testRuntime.unmount();
       await useBorradorStore.getState().eliminarBorrador(SERVICIO_UUID);
       await abrir();
+      tocar('integrante-editar-0');
       expect(testRuntime.getByTestId('integrante-0-dni').props.value).toBe('87654321');
       expect(testRuntime.getByTestId('integrante-0-cargo-Supervisor de campo').props.accessibilityState).toEqual({ selected: true });
     });
 
-    it('la firma del técnico es obligatoria, se captura en el pad y se guarda para reutilizarla', async () => {
+    it('la firma del técnico es obligatoria y solo se recuerda si el técnico elige guardarla', async () => {
       const repo = new PreferenciasTecnicoRepository();
       await abrir();
-      irAlPaso(testRuntime, 7);
+      irAPasoCampo(testRuntime, 'conformidad');
       expect(testRuntime.queryByTestId('boton-usar-firma-guardada-tecnico')).toBeNull();
       expect(testRuntime.queryByTestId('firma-supervisor')).toBeNull();
 
       // Sin firma del técnico, al finalizar se marca como faltante.
       tocar('boton-cerrar-inspeccion');
       await flushMicrotasks();
-      irAlPaso(testRuntime, 7);
+      irAPasoCampo(testRuntime, 'conformidad');
       expect(testRuntime.getTextContent(testRuntime.getByTestId('firma-tecnico'))).toContain('Capture la firma del técnico responsable.');
 
       firmarComo('tecnico');
       await flushMicrotasks(40);
       const preview = testRuntime.getByTestId('preview-firma-tecnico');
-      expect(esFirmaDataUriValida((preview.props.source as { uri: string }).uri)).toBe(true);
-      expect((await repo.obtener(TECNICO_UUID)).firmaDataUri).toBeTruthy();
+      const firma = (preview.props.source as { uri: string }).uri;
+      expect(esFirmaDataUriValida(firma)).toBe(true);
+      expect((await repo.obtener(TECNICO_UUID)).firmaDataUri).toBeUndefined();
+      await (testRuntime.getByTestId('boton-guardar-firma-habitual-tecnico').props.onPress as () => Promise<void>)();
+      expect((await repo.obtener(TECNICO_UUID)).firmaDataUri).toBe(firma);
+      expect(testRuntime.queryByTestId('boton-volver-a-firmar-tecnico')).not.toBeNull();
     });
 
-    it('"Usar mi firma guardada" aplica la firma que el técnico ya registró en este teléfono', async () => {
+    it('aplica la firma habitual al abrir, y permite borrarla o volver a usarla', async () => {
       await new PreferenciasTecnicoRepository().guardar(TECNICO_UUID, { firmaDataUri: FIRMA_PNG_PRUEBA });
       await abrir();
-      irAlPaso(testRuntime, 7);
-      tocar('boton-usar-firma-guardada-tecnico');
+      irAPasoCampo(testRuntime, 'conformidad');
       const preview = testRuntime.getByTestId('preview-firma-tecnico');
       expect((preview.props.source as { uri: string }).uri).toBe(FIRMA_PNG_PRUEBA);
       expect(testRuntime.queryByTestId('boton-usar-firma-guardada-tecnico')).toBeNull();
+      tocar('boton-borrar-firma-tecnico');
+      expect(testRuntime.queryByTestId('preview-firma-tecnico')).toBeNull();
+      tocar('boton-usar-firma-guardada-tecnico');
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('confirmacion-firma-guardada'))).toBe('Firma aplicada');
+      expect(testRuntime.queryByTestId('boton-usar-firma-guardada-tecnico')).toBeNull();
+      tocar('boton-volver-a-firmar-tecnico');
+      expect(testRuntime.queryByTestId('lienzo-firma')).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(testRuntime.queryByTestId('confirmacion-firma-guardada')).toBeNull();
+    });
+
+    it('no ofrece la firma habitual del usuario si otra persona figura como técnico responsable', async () => {
+      await new PreferenciasTecnicoRepository().guardarFirmaHabitual(TECNICO_UUID, FIRMA_PNG_PRUEBA);
+      await prepararBorrador({ configServicio: { requiereCertificado: false } });
+      testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+      tocar('integrante-editar-0');
+      tocar('integrante-0-cargo-Ayudante');
+      escribir('input-nuevo-integrante', 'Diana Rivas');
+      tocar('boton-agregar-integrante');
+      tocar('integrante-1-cargo-Técnico');
+      await flushMicrotasks(40);
+      irAPasoCampo(testRuntime, 'conformidad');
+      expect(testRuntime.queryByTestId('boton-usar-firma-guardada-tecnico')).toBeNull();
+      expect(testRuntime.queryByTestId('preview-firma-tecnico')).toBeNull();
+      firmarComo('tecnico');
+      expect(testRuntime.queryByTestId('boton-guardar-firma-habitual-tecnico')).toBeNull();
+    });
+
+    it('retira la firma habitual aplicada cuando cambia el técnico responsable', async () => {
+      await new PreferenciasTecnicoRepository().guardarFirmaHabitual(TECNICO_UUID, FIRMA_PNG_PRUEBA);
+      await abrir();
+      irAPasoCampo(testRuntime, 'conformidad');
+      expect(testRuntime.queryByTestId('preview-firma-tecnico')).not.toBeNull();
+
+      irAPasoCampo(testRuntime, 'personal');
+      escribir('input-nuevo-integrante', 'Diana Rivas');
+      tocar('boton-agregar-integrante');
+      tocar('integrante-1-cargo-Técnico');
+      tocar('integrante-editar-0');
+      tocar('integrante-0-cargo-Ayudante');
+      irAPasoCampo(testRuntime, 'conformidad');
+      expect(testRuntime.queryByTestId('preview-firma-tecnico')).toBeNull();
     });
 
     it('la firma del supervisor solo se ofrece si hay un integrante con cargo Supervisor, y es opcional', async () => {
       await abrir();
       escribir('input-nuevo-integrante', 'Diana Rivas');
       tocar('boton-agregar-integrante');
-      irAlPaso(testRuntime, 7);
+      irAPasoCampo(testRuntime, 'conformidad');
       expect(testRuntime.queryByTestId('firma-supervisor')).toBeNull();
 
-      irAlPaso(testRuntime, 1);
+      irAPasoCampo(testRuntime, 'personal');
       tocar('integrante-1-cargo-Supervisor de campo');
       escribir('integrante-1-dni', '40123456');
-      irAlPaso(testRuntime, 7);
+      irAPasoCampo(testRuntime, 'conformidad');
       expect(testRuntime.getTextContent(testRuntime.getByTestId('firma-supervisor'))).toContain('(opcional)');
       firmarComo('supervisor');
       expect(testRuntime.queryByTestId('preview-firma-supervisor')).not.toBeNull();
 
       // Si ya no hay supervisor entre el personal, su firma deja de ofrecerse y de enviarse.
-      irAlPaso(testRuntime, 1);
+      irAPasoCampo(testRuntime, 'personal');
+      tocar('integrante-editar-1');
       tocar('integrante-1-cargo-Ayudante');
-      irAlPaso(testRuntime, 7);
+      irAPasoCampo(testRuntime, 'conformidad');
       expect(testRuntime.queryByTestId('firma-supervisor')).toBeNull();
       await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
       const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
@@ -1550,7 +2163,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       await prepararBorrador({ configServicio: { requiereCertificado: false } });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn(), catalogosRepo: { obtener: async () => guardados } });
       await flushMicrotasks(40);
-      irAlPaso(testRuntime, 5);
+      irAPasoCampo(testRuntime, 'diagnostico');
     };
 
     it('sin catálogos descargados usa el catálogo escrito en la app, sin "Ver todos" si caben', async () => {
@@ -1592,6 +2205,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       };
       marcar('hallazgos', 'Hallazgo 2');
       marcar('acciones', 'Acción única');
+      tocar('toggle-detalles-diagnostico');
       marcar('observaciones', 'Obs B');
       marcar('recomendaciones', 'Rec A');
       await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
@@ -1642,18 +2256,19 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
     it('métodos, niveles y tipos de infestación salen de los catálogos descargados', async () => {
       await abrir();
-      irAlPaso(testRuntime, 4);
+      irAPasoCampo(testRuntime, 'insumos');
       expect(testRuntime.queryByTestId('metodo-chip-Aspersión dirigida')).not.toBeNull();
-      irAlPaso(testRuntime, 5);
+      irAPasoCampo(testRuntime, 'diagnostico');
       expect(testRuntime.queryByTestId('nivel-infestacion-Severo')).not.toBeNull();
       expect(testRuntime.queryByTestId('nivel-infestacion-Alto')).toBeNull();
+      tocar('toggle-detalles-diagnostico');
       tocar('tipo-infestacion-Roedores');
       expect(testRuntime.getByTestId('tipo-infestacion-Roedores').props.accessibilityState).toEqual({ selected: true });
     });
 
     it('pide la zona de un hallazgo marcado y el campo personalizado en su paso', async () => {
       await abrir();
-      irAlPaso(testRuntime, 5);
+      irAPasoCampo(testRuntime, 'diagnostico');
       expect(testRuntime.queryByTestId('zonas-hallazgos')).toBeNull();
       (testRuntime.findAll((n) => n.props.testID === 'catalogo-hallazgos-chip')[0].props.onPress as () => void)();
       (testRuntime.getByTestId('zona-hallazgo-0').props.onChangeText as (t: string) => void)('Almacén');
@@ -1671,7 +2286,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     it('al salir de la pantalla guarda los cambios recientes (<1.5 s) aunque no se pulse Volver', async () => {
       await prepararBorrador({ configServicio: { requiereCertificado: false } });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
-      irAlPaso(testRuntime, 5);
+      irAPasoCampo(testRuntime, 'diagnostico');
+      tocarCampo('toggle-detalles-diagnostico');
       (testRuntime.getByTestId('input-observaciones-libre').props.onChangeText as (t: string) => void)(
         'Escrito justo antes de salir',
       );
@@ -1686,7 +2302,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     it('si la app pasa a segundo plano guarda enseguida, sin esperar el autoguardado', async () => {
       await prepararBorrador({ configServicio: { requiereCertificado: false } });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
-      irAlPaso(testRuntime, 5);
+      irAPasoCampo(testRuntime, 'diagnostico');
+      tocarCampo('toggle-detalles-diagnostico');
       (testRuntime.getByTestId('input-observaciones-libre').props.onChangeText as (t: string) => void)(
         'Antes de contestar una llamada',
       );
@@ -1714,7 +2331,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         archivosRepo: new ArchivosLocalRepository(undefined, new MemoryFilesystemAdapter()),
         capturadorFotos,
       });
-      irAlPaso(testRuntime, 6);
+      irAPasoCampo(testRuntime, 'fotos');
       await (testRuntime.getByTestId('boton-capturar-camara').props.onPress as () => Promise<void>)();
 
       await vi.advanceTimersByTimeAsync(50);
@@ -1727,7 +2344,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     it('recuerda el paso por su nombre: al reabrir vuelve al mismo paso aunque cambie la numeración', async () => {
       await prepararBorrador({ configServicio: { requiereCertificado: false } });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
-      irAlPaso(testRuntime, 6);
+      irAPasoCampo(testRuntime, 'fotos');
       await flushMicrotasks(40);
 
       const guardado = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);

@@ -26,7 +26,6 @@
   scroll-snap-type: x proximity;
   scroll-padding-inline: 16px;
   scrollbar-width: none;
-  border-bottom: 2px solid var(--gf-ink);
 }
 .dash-pestanas::-webkit-scrollbar {
   display: none;
@@ -274,6 +273,29 @@
 .dash-tabla__cliente {
   max-width: 22rem;
 }
+.dash-resumen-clientes__tabla {
+  min-width: 0;
+}
+.dash-resumen-clientes__tabla .dt__tabla {
+  min-width: 760px;
+}
+.dash-resumen-clientes__tabla .dt__tabla td {
+  vertical-align: top;
+}
+.dash-tabla__abrir-cliente {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.dash-tabla__abrir-cliente strong {
+  text-decoration: underline;
+}
 /* consumos recientes del resumen de clientes: un insumo por línea, recortado */
 .dash-tabla__consumos {
   max-width: 16rem;
@@ -484,7 +506,7 @@
   color: color-mix(in srgb, var(--gf-naranja) 85%, var(--gf-ink));
 }
 
-/* alertas: una tarjeta por categoría con alertas + detalle desplegable; las vacías van en una línea discreta */
+/* Alertas: una tarjeta por categoría y un panel lateral para sus acciones. */
 .alertas {
   display: grid;
   gap: 10px;
@@ -546,35 +568,63 @@
   color: var(--gf-ink-faint);
 }
 
-.alertas__detalle {
+.alertas__drawer {
   --sev: var(--gf-ink-soft);
-  border: 1.5px solid var(--gf-rule-strong);
-  border-top: 3px solid var(--sev);
-  border-radius: var(--gf-radius);
-  background: var(--gf-panel);
+  position: fixed;
+  inset: 0 0 auto auto;
+  box-sizing: border-box;
+  width: min(520px, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  border: 0;
+  border-left: 2px solid var(--gf-ink);
+  background: var(--gf-panel-raised);
+  color: var(--gf-ink);
+  box-shadow: -8px 0 28px rgb(0 0 0 / 18%);
 }
-.alertas__detalle--rojo {
+.alertas__drawer[open] {
+  display: flex;
+}
+.alertas__drawer::backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgb(0 0 0 / 45%);
+}
+.alertas__drawer--rojo {
   --sev: var(--gf-rojo);
 }
-.alertas__detalle--amarillo {
+.alertas__drawer--amarillo {
   --sev: var(--gf-amarillo);
 }
-.alertas__detalle-cabecera {
+.alertas__drawer-cabecera {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 12px;
+  padding: 12px 16px;
+  border-top: 3px solid var(--sev);
   border-bottom: 1px solid var(--gf-rule);
 }
-.alertas__detalle-cabecera h3 {
+.alertas__drawer-cabecera h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
 .alertas__cerrar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
   padding: 4px 10px;
   border: 1.5px solid var(--gf-rule-strong);
   border-radius: var(--gf-radius);
@@ -585,38 +635,47 @@
   font-size: 12px;
   cursor: pointer;
 }
+.alertas__cerrar:hover {
+  background: var(--gf-panel);
+  color: var(--gf-ink);
+}
 .alertas__lista {
+  flex: 1 1 auto;
+  min-height: 0;
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 280px;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 .alertas__lista li + li {
   border-top: 1px solid var(--gf-rule);
 }
 .alertas__fila {
   display: grid;
-  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
-  gap: 12px;
+  gap: 4px 12px;
   width: 100%;
-  padding: 8px 12px;
+  padding: 10px 16px;
   border: none;
   background: transparent;
   color: var(--gf-ink);
   font-family: var(--gf-font-ui);
   font-size: 13.5px;
   text-align: left;
-}
-.alertas__fila--accion {
   cursor: pointer;
 }
-.alertas__fila--accion:hover {
-  background: var(--gf-panel-raised);
+.alertas__fila:hover {
+  background: var(--gf-panel);
+}
+.alertas__fila:focus-visible {
+  outline-offset: -3px;
 }
 .alertas__texto {
+  grid-column: 1 / -1;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 .alertas__detalle-texto {
   font-size: 12.5px;
@@ -635,14 +694,6 @@
 @media (max-width: 900px) {
   .alertas__tarjetas {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .alertas__fila {
-    grid-template-columns: 1fr auto;
-  }
-  .alertas__detalle-texto {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    white-space: normal;
   }
 }
 

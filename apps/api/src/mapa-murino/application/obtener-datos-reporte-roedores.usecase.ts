@@ -3,7 +3,7 @@ import type { ReporteRoedores } from '@gafer/contracts';
 import { versionParaFecha } from '../domain/imagen-plano';
 import { IMAGEN_PLANO_REPOSITORY, ImagenPlanoRepository } from '../domain/ports/imagen-plano.repository';
 import { MAPA_REPOSITORY, MapaRepository } from '../domain/ports/mapa.repository';
-import { ImagenParaReporte, reporteRoedores, ultimaVisitaConRegistro } from '../domain/reporte-roedores';
+import { ImagenParaReporte, indiceVisitaComparativa, reporteRoedores, ultimaVisitaConRegistro } from '../domain/reporte-roedores';
 import { ubicacionesResueltas } from './leer-imagen-plano.usecase';
 
 /**
@@ -37,15 +37,16 @@ export class ObtenerDatosReporteRoedoresUseCase {
     }
 
     const { id, fecha } = visita;
-    // Solo los planos con registro en la visita se dibujan: los demás no necesitan imagen. El mapa comparativo (§10.2)
-    // dibuja además el plano en su visita anterior, con la imagen que aplicaba ese día.
+    // Solo los planos con registro en la visita se dibujan. El mapa comparativo usa la imagen de la visita elegida.
     const imagenes = await Promise.all(
       planos.map(async (plano, i) => {
-        const indice = historiales[i].findIndex((v) => v.id === id);
+        const historial = historiales[i];
+        const indice = historial.findIndex((v) => v.id === id);
         if (indice < 0) return { imagen: null, imagenAnterior: null };
+        const comparativa = historial[indiceVisitaComparativa(historial, indice)];
         const [imagen, imagenAnterior] = await Promise.all([
           this.imagenParaFecha(plano.id, fecha),
-          indice > 0 ? this.imagenParaFecha(plano.id, historiales[i][indice - 1].fecha) : Promise.resolve(null),
+          comparativa ? this.imagenParaFecha(plano.id, comparativa.fecha) : Promise.resolve(null),
         ]);
         return { imagen, imagenAnterior };
       }),

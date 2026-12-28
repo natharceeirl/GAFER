@@ -1,0 +1,67 @@
+.confirm-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  background: rgb(0 0 0 / 50%);
+  color: var(--gf-ink);
+}
+
+.confirm-dialog[open] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+}
+
+.confirm-dialog::backdrop {
+  background: transparent;
+}
+
+.confirm-dialog__panel {
+  box-sizing: border-box;
+  width: min(100%, 28rem);
+  max-height: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 20px;
+  border: 2px solid var(--gf-ink);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 30%);
+}
+
+.confirm-dialog__titulo {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+.confirm-dialog__mensaje {
+  margin: 8px 0 20px;
+  line-height: 1.5;
+}
+
+.confirm-dialog__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.confirm-dialog .confirm-dialog__confirmar--peligro {
+  border-color: var(--gf-rojo);
+  background: var(--gf-rojo);
+  color: var(--gf-rojo-ink);
+}
+
+.confirm-dialog .confirm-dialog__confirmar--peligro:hover:enabled {
+  background: transparent;
+  color: var(--gf-rojo);
+}
