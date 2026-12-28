@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, ScrollView } from 'react-native';
+import { ScrollView } from 'react-native';
+import { avisar } from '../../../../../shared/ui/AvisoBreve';
 import type {
   ActaServicioDrtBorrador,
   ActividadDrt,
@@ -194,14 +195,14 @@ export function useEstacionesDrt({
     // Las trampas no llevan cebo (GAF-102): se replica desde la primera estación de cebo raticida.
     const ref = actual.planillaEstaciones.find((e) => !esTrampa(e));
     if (!ref) {
-      Alert.alert('Sin estaciones de cebo', 'Todas las estaciones son trampas: no llevan formulación de cebo.');
+      avisar('Sin estaciones de cebo: todas son trampas y no llevan formulación de cebo.');
       return;
     }
     const tipoCebo = ref.tipoCebo || actual.tipoCebo;
     if (!tipoCebo || !ref.cantidadGramos || !ref.lote?.trim() || !ref.vencimiento) {
-      Alert.alert(
-        'Complete la primera estación de cebo',
-        `Indique tipo de cebo, gramos, lote y vencimiento de la estación #${ref.numero} antes de replicarlos a las demás.`,
+      avisar(
+        `Complete la primera estación de cebo: indique tipo de cebo, gramos, lote y vencimiento de la estación #${ref.numero} antes de replicarlos a las demás.`,
+        { tipo: 'error' },
       );
       return;
     }
@@ -218,9 +219,8 @@ export function useEstacionesDrt({
       planillaEstaciones: copiarCeboALote(prev.planillaEstaciones, cebo, meta),
     }));
 
-    Alert.alert(
-      'Cebo replicado',
-      `Se aplicó la formulación (${etiquetasCebo(useEtiquetasFormulario.getState().etiquetas)[cebo.tipoCebo as TipoCeboDrt] ?? cebo.tipoCebo}, ${cebo.cantidadGramos} g, lote ${cebo.lote}, venc. ${cebo.vencimiento}) a todas las estaciones de cebo raticida.`,
+    avisar(
+      `Cebo replicado. Se aplicó la formulación (${etiquetasCebo(useEtiquetasFormulario.getState().etiquetas)[cebo.tipoCebo as TipoCeboDrt] ?? cebo.tipoCebo}, ${cebo.cantidadGramos} g, lote ${cebo.lote}, venc. ${cebo.vencimiento}) a todas las estaciones de cebo raticida.`,
     );
   }, [estaBloqueadaRef, metaActualizacionEstacion, setActa]);
 

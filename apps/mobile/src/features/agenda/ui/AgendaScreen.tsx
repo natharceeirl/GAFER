@@ -42,6 +42,7 @@ import { MobileApiClient, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../
 import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
 import { AgendaCacheRepository } from '../model/agenda-cache.repository';
 import { SedesCacheRepository, UltimaVisitaCacheRepository } from '../model/sedes-cache.repository';
+import { avisar } from '../../../shared/ui/AvisoBreve';
 import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
 import { PerfilTecnicoModal } from './PerfilTecnicoModal';
 import { BarraSincronizacion } from '../../operaciones/ui/BarraSincronizacion';
@@ -400,7 +401,7 @@ export const AgendaScreen: React.FC = () => {
     try {
       await useSincronizacionStore.getState().reintentarFallidas({ token, usuarioId: usuario.id }, servicioId);
     } catch {
-      Alert.alert('No se pudo reintentar el envío', 'Inténtelo de nuevo.');
+      avisar('No se pudo reintentar el envío. Inténtelo de nuevo.', { tipo: 'error' });
     }
   };
 
@@ -418,7 +419,7 @@ export const AgendaScreen: React.FC = () => {
           try {
             await useSincronizacionStore.getState().descartarRechazo(servicioId, usuarioId);
           } catch {
-            Alert.alert('No se pudo descartar el envío', 'Inténtelo de nuevo.');
+            avisar('No se pudo descartar el envío. Inténtelo de nuevo.', { tipo: 'error' });
           }
         },
       },

@@ -50,6 +50,9 @@ import { crearFormularioCampo } from '../model/formulario-campo';
 import { PreferenciasTecnicoRepository } from '../model/preferencias-tecnico.repository';
 import { FIRMA_PNG_PRUEBA } from '../../../test-utils/firmas';
 import { FormularioCampoScreen } from './FormularioCampoScreen';
+import { useAvisoBreve } from '../../../shared/ui/AvisoBreve';
+
+const aviso = () => useAvisoBreve.getState().aviso;
 
 const TECNICO_UUID = '33333333-3333-4000-8000-000000000001';
 const SERVICIO_UUID = 'd1111111-1111-4000-8000-000000000001';
@@ -119,6 +122,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
   beforeEach(async () => {
     vi.useFakeTimers();
     rnTools.reset();
+    useAvisoBreve.getState().cerrar();
     await cerrarBaseDeDatos();
     await inicializarBaseDeDatos();
     useBorradorStore.setState({
@@ -705,9 +709,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     await botonConfirmar!.onPress!();
     await flushMicrotasks();
 
-    // Alert de éxito abierto, usuario aún no pulsa Aceptar
-    expect(rnTools.alertMock).toHaveBeenCalledTimes(2);
-    expect(rnTools.alertMock.mock.calls[1][0]).toBe('Servicio finalizado');
+    // El éxito es un aviso breve (0.6) y la pantalla vuelve sola a la agenda.
+    expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
+    expect(aviso()?.mensaje).toMatch(/^Servicio finalizado/);
     expect(useBorradorStore.getState().borrador).toBeNull();
     expect(
       await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID),
@@ -727,7 +731,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     rnTools.triggerHardwareBack();
     await flushMicrotasks();
 
-    expect(onVolver).toHaveBeenCalledTimes(2);
+    expect(onVolver).toHaveBeenCalledTimes(3);
     expect(useBorradorStore.getState().borrador).toBeNull();
     expect(
       await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID),
@@ -781,8 +785,8 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
 
     (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
 
-    expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
-    expect(rnTools.alertMock.mock.calls[0][0]).toBe('Inicie sesión de nuevo');
+    expect(rnTools.alertMock).not.toHaveBeenCalled();
+    expect(aviso()?.mensaje).toMatch(/No se pudo identificar al técnico/);
 
     const outbox = new OutboxQueue();
     await outbox.inicializar();
@@ -996,9 +1000,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(opsArchivo).toHaveLength(0);
     expect(archivosGuardados.map((a) => a.upload_status)).toEqual(['DRAFT', 'DRAFT']);
 
-    // Tras la cámara se ofreció tomar otra; se descarta esa pregunta para revisar la del borrado.
-    expect(rnTools.alertMock.mock.calls[0][0]).toBe('Foto guardada');
-    rnTools.alertMock.mockClear();
+    // Tras la cámara se ofreció tomar otra con un aviso breve, sin modal (0.6).
+    expect(aviso()?.mensaje).toMatch(/^Foto guardada/);
+    expect(rnTools.alertMock).not.toHaveBeenCalled();
 
     // Eliminar la primera foto pide confirmación (Cancelar primero, Eliminar destructivo)
     const primeraFotoId = enDisco!.datosCampo!.fotos[0].id;

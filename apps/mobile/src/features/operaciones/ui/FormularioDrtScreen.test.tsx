@@ -43,6 +43,9 @@ import { ArchivosLocalRepository } from '../model/archivos-local.repository';
 import { BorradorRepository } from '../model/borrador-repository';
 import { useBorradorStore } from '../model/use-borrador-store';
 import { FormularioDrtScreen } from './FormularioDrtScreen';
+import { useAvisoBreve } from '../../../shared/ui/AvisoBreve';
+
+const aviso = () => useAvisoBreve.getState().aviso;
 import { crearFuenteDePrueba } from '../../agenda/model/agenda.fixtures';
 import type { FormularioCampo } from '../model/formulario-campo';
 
@@ -141,6 +144,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
   beforeEach(async () => {
     vi.useFakeTimers();
     rnTools.reset();
+    useAvisoBreve.getState().cerrar();
     fsMock = new MemoryFilesystemAdapter();
     configurarFilesystem(fsMock);
     await cerrarBaseDeDatos();
@@ -204,6 +208,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     for (const [titulo, mensaje] of rnTools.alertMock.mock.calls) {
       expect(`${titulo} ${mensaje ?? ''}`).not.toMatch(/§|\bC1\d\b|SQLite/);
     }
+    expect(aviso()?.mensaje ?? '').not.toMatch(/§|\bC1\d\b|SQLite/);
 
     const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
     expect(enDisco?.datosDrt?.planillaEstaciones[0].consumoGramos).toBe(15);
@@ -233,9 +238,9 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     await botonConfirmar!.onPress!();
     await flushMicrotasks();
 
-    // Confirmar que se mostró el Alert de éxito pero el usuario aún NO pulsó OK
-    expect(rnTools.alertMock).toHaveBeenCalledTimes(2);
-    expect(rnTools.alertMock.mock.calls[1][0]).toBe('Servicio finalizado');
+    // El éxito es un aviso breve (0.6): solo la confirmación fue modal; la pantalla vuelve a la agenda.
+    expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
+    expect(aviso()?.mensaje).toMatch(/^Servicio finalizado/);
     expect(useBorradorStore.getState().borrador).toBeNull();
     expect(
       await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID),
@@ -256,7 +261,8 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     rnTools.triggerHardwareBack();
     await flushMicrotasks();
 
-    expect(onVolver).toHaveBeenCalledTimes(2);
+    // Al finalizar vuelve a la agenda sola (aviso breve, sin «OK»), y luego los dos botones de volver.
+    expect(onVolver).toHaveBeenCalledTimes(3);
     expect(useBorradorStore.getState().borrador).toBeNull();
     expect(
       await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID),
@@ -319,8 +325,8 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     const botonFinalizar = testRuntime.getByTestId('boton-finalizar-drt');
     await (botonFinalizar.props.onPress as () => Promise<void>)();
 
-    expect(rnTools.alertMock).toHaveBeenCalledTimes(1);
-    expect(rnTools.alertMock.mock.calls[0][0]).toBe('Sesión de técnico requerida');
+    expect(rnTools.alertMock).not.toHaveBeenCalled();
+    expect(aviso()?.mensaje).toMatch(/No se pudo identificar al técnico/);
 
     const outbox = new OutboxQueue();
     await outbox.inicializar();
@@ -646,10 +652,11 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
 
     await (testRuntime.getByTestId('boton-finalizar-drt').props.onPress as () => Promise<void>)();
     // Dice cuántos datos faltan y lleva al primero; no una lista de códigos (GAF-117).
-    expect(String(rnTools.alertMock.mock.calls.at(-1)![0])).toMatch(/^Faltan \d+ datos$/);
-    expect(String(rnTools.alertMock.mock.calls.at(-1)![1])).toContain('Hora de inicio');
+    expect(aviso()?.mensaje).toMatch(/^Faltan \d+ datos\. /);
+    expect(aviso()?.mensaje).toContain('Hora de inicio');
     expect(testRuntime.getByTestId('tira-faltantes')).toBeDefined();
-    expect(String(rnTools.alertMock.mock.calls.at(-1)![1])).toMatch(/^Lo llevamos al primero: .+ \(paso 1, Datos generales\)\./);
+    expect(aviso()?.mensaje).toMatch(/Lo llevamos al primero: .+ \(paso 1, Datos generales\)\./);
+    expect(rnTools.alertMock).not.toHaveBeenCalled();
     expect(testRuntime.getTextContent(testRuntime.getByTestId('progreso-pasos-texto'))).toBe('Paso 1 de 9 · Datos generales');
     expect(testRuntime.getByTestId('faltantes-seccion-1')).toBeDefined();
     const outbox = new OutboxQueue();
@@ -750,9 +757,8 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
     (testRuntime.getByTestId('input-lote-estacion-2').props.onChangeText as (t: string) => void)('L-NUEVO');
     (testRuntime.getByTestId('boton-replicar-cebo').props.onPress as () => void)();
 
-    const [titulo, mensaje] = rnTools.alertMock.mock.calls.at(-1)!;
-    expect(titulo).toBe('Cebo replicado');
-    expect(mensaje).toContain('lote L-NUEVO');
+    expect(aviso()?.mensaje).toMatch(/^Cebo replicado/);
+    expect(aviso()?.mensaje).toContain('lote L-NUEVO');
     await (testRuntime.getByTestId('boton-guardar-borrador').props.onPress as () => Promise<void>)();
     const enDisco = await new BorradorRepository().obtenerPorServicioId(SERVICIO_UUID, TECNICO_UUID);
     // La trampa conserva lo que tenía: no recibe la formulación.
@@ -1131,7 +1137,7 @@ describe('FormularioDrtScreen (F2, F3, F4, F5, F6)', () => {
       await (testRuntime.getByTestId('boton-finalizar-drt').props.onPress as () => Promise<void>)();
 
       expect(textoProgreso()).toBe('Paso 4 de 9 · Trampas');
-      expect(String(rnTools.alertMock.mock.calls.at(-1)![1])).toContain('(paso 4, Trampas)');
+      expect(aviso()?.mensaje).toContain('(paso 4, Trampas)');
       expect(testRuntime.getByTestId('faltantes-seccion-4')).toBeDefined();
       expect(testRuntime.getByTestId('segmento-paso-4')).toBeDefined();
 

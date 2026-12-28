@@ -16,6 +16,7 @@ import { FUENTES_APP } from './src/shared/theme/fuentes-assets';
 import { fuente } from './src/shared/theme/tipografia';
 import { log } from './src/shared/log';
 import { ErrorBoundary } from './src/shared/ui/ErrorBoundary';
+import { AvisoBreveHost } from './src/shared/ui/AvisoBreve';
 import { sincronizarAlReconectar } from './src/features/operaciones/model/sincronizar-al-reconectar';
 import { verificarConfiguracionApi } from './src/shared/api/api-client';
 
@@ -184,6 +185,8 @@ export default function App() {
     <SafeAreaProvider>
       <ErrorBoundary nombre="la aplicación">
         {CONFIGURACION_API.ok ? <AppContent /> : <ConfiguracionApiInvalida motivo={CONFIGURACION_API.motivo} />}
+        {/* Aviso breve común (0.6): informa sin bloquear la pantalla. */}
+        <AvisoBreveHost />
       </ErrorBoundary>
     </SafeAreaProvider>
   );

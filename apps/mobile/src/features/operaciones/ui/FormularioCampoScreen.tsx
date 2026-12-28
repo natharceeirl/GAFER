@@ -150,6 +150,7 @@ import {
 import { abrirSelectorSistema } from '../../../shared/ui/selector-sistema';
 import { ajustarHora, dateAHora, esHoraValida, fechaHoy, horaADate, horaAhora } from '../../../shared/ui/tiempo';
 import { avisoLote, buscarLoteInventario, TEXTO_AVISO_LOTE } from '../model/lotes-inventario';
+import { avisar } from '../../../shared/ui/AvisoBreve';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
 
@@ -1112,7 +1113,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       }
     } catch {
       if (montadoRef.current && useAuthStore.getState().usuario?.id === tecnicoId) {
-        Alert.alert('No se pudo guardar la firma habitual', 'La firma de este servicio sigue registrada. Puede volver a intentar.');
+        avisar('No se pudo guardar la firma habitual. La firma de este servicio sigue registrada; puede volver a intentar.', { tipo: 'error' });
       }
     }
   };
@@ -1373,10 +1374,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           setErrorValidacion(
             `La foto ${foto.nombre} supera 1 MB (${Math.round(foto.tamanoBytes / 1024)} KB). Elimínela o tome una más liviana.`,
           );
-          Alert.alert(
-            'Foto demasiado grande',
-            `La foto ${foto.nombre} supera el tamaño máximo de 1 MB.`,
-          );
+          avisar(`La foto ${foto.nombre} supera el tamaño máximo de 1 MB.`, { tipo: 'error' });
           return;
         }
       }
@@ -1385,19 +1383,13 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     // Validar UUID del servicio y sesión del técnico antes de encolar en sync_outbox (F6)
     const agregadoIdCheck = OperacionSyncSchema.shape.agregadoId.safeParse(formActual.servicioId);
     if (!agregadoIdCheck.success) {
-      Alert.alert(
-        'Servicio no válido',
-        'No se reconoce este servicio. Vuelva a iniciar la visita desde la agenda.',
-      );
+      avisar('No se reconoce este servicio. Vuelva a iniciar la visita desde la agenda.', { tipo: 'error' });
       return;
     }
 
     const actorIdCheck = OperacionSyncSchema.shape.actorId.safeParse(usuario?.id);
     if (!actorIdCheck.success) {
-      Alert.alert(
-        'Inicie sesión de nuevo',
-        'No se pudo identificar al técnico. Vuelva a iniciar sesión e inténtelo otra vez.',
-      );
+      avisar('No se pudo identificar al técnico. Vuelva a iniciar sesión e inténtelo otra vez.', { tipo: 'error' });
       return;
     }
     const actorId = actorIdCheck.data;
@@ -1452,11 +1444,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               finalizadoRef.current = true;
               setFinalizado(true);
 
-              Alert.alert(
-                'Servicio finalizado',
-                'Quedó guardado en este celular. Se enviará cuando haya conexión; verá su estado en la agenda.',
-                [{ text: 'Aceptar', onPress: onVolver }],
-              );
+              avisar('Servicio finalizado. Quedó guardado en este celular y se enviará cuando haya conexión; verá su estado en la agenda.', {
+                tipo: 'exito',
+              });
+              onVolver();
             } catch (err: unknown) {
               finalizandoRef.current = false;
               const mensaje =
@@ -1521,10 +1512,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     if (ultimoFormularioRef.current.servicioId.trim()) {
       const ok = await guardarFormulario(ultimoFormularioRef.current);
       if (!ok) {
-        Alert.alert(
-          'No se pudo guardar',
-          'No se guardaron los últimos cambios. Inténtelo de nuevo antes de abrir la planilla DRT.',
-        );
+        avisar('No se guardaron los últimos cambios. Inténtelo de nuevo antes de abrir la planilla DRT.', { tipo: 'error' });
         return;
       }
     }
@@ -1533,10 +1521,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
   const firmarConformidad = () => {
     if (!formulario.firmanteNombre.trim() || !formulario.firmanteCargo.trim()) {
-      Alert.alert(
-        'Faltan datos del contacto',
-        'Escriba el nombre y el cargo del contacto del cliente antes de pedirle la firma.',
-      );
+      avisar('Escriba el nombre y el cargo del contacto del cliente antes de pedirle la firma.', { tipo: 'error' });
       return;
     }
 
@@ -1823,7 +1808,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             onPress={() => {
               const abierto = abrirSelectorSistema('time', horaADate(formulario.horaFin), (d) => cambiarHoraFin(dateAHora(d)));
               if (!abierto) {
-                Alert.alert('No se pudo abrir el selector', 'Intente de nuevo. Si sigue fallando, reinicie la app.');
+                avisar('No se pudo abrir el selector. Intente de nuevo; si sigue fallando, reinicie la app.', { tipo: 'error' });
               }
             }}
             disabled={estaBloqueada}

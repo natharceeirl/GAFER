@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { avisar } from './AvisoBreve';
 import { TOKENS } from '../theme/tokens';
 import { fuente } from '../theme/tipografia';
 import { abrirSelectorSistema } from './selector-sistema';
@@ -80,7 +81,7 @@ export const SelectorFecha: React.FC<SelectorFechaProps> = ({
     };
     const abierto = abrirSelectorSistema('date', fechaADate(valor), (d) => elegir(dateAFecha(d)), limites);
     if (!abierto) {
-      Alert.alert('No se pudo abrir el selector', 'Intente de nuevo. Si sigue fallando, reinicie la app.');
+      avisar('No se pudo abrir el selector. Intente de nuevo; si sigue fallando, reinicie la app.', { tipo: 'error' });
     }
   };
   const id = (sufijo: string) => (testID ? `${testID}-${sufijo}` : undefined);
