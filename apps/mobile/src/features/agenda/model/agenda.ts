@@ -256,6 +256,8 @@ export function construirListaAgendaHoy(
 export interface AtencionServicio {
   visitaId: string | null;
   cierre: EstadoCierreServicio;
+  /** Notice the server returned with the confirmed closing (for example, supplies it does not know). */
+  aviso?: string;
 }
 
 /**
@@ -311,6 +313,23 @@ export function estadosVisitasAgenda(
     }
   }
   return estados;
+}
+
+/**
+ * Whether a service's send result belongs to this visit. The result is stored per service, so when the service has
+ * several visits on the day only the one that was attended shows it; the others are still pending work.
+ */
+export function envioCorrespondeAVisita(
+  visita: ItemAgenda,
+  items: readonly ItemAgenda[],
+  estados: Readonly<Record<string, EstadoVisitaAgenda>>,
+  atenciones: Readonly<Record<string, AtencionServicio>>,
+): boolean {
+  const delServicio = items.filter((v) => v.servicioId === visita.servicioId);
+  if (delServicio.length <= 1) return true;
+  const atendidaId = atenciones[visita.servicioId]?.visitaId;
+  if (delServicio.some((v) => v.id === atendidaId)) return visita.id === atendidaId;
+  return estados[visita.id] === 'EN_CURSO' || estados[visita.id] === 'CERRADA';
 }
 
 /** Servicios con un borrador abierto del técnico (los de otro técnico en el mismo teléfono no cuentan). */
@@ -669,7 +688,13 @@ export const useAgendaStore = create<AgendaState>((set, get) => ({
       // Qué visita se atiende de cada servicio: distingue dos visitas del mismo servicio el mismo día.
       const leidas: Record<string, AtencionServicio> = {};
       for (const envio of await envios.listar()) {
-        if (ids.has(envio.servicioId)) leidas[envio.servicioId] = { visitaId: envio.visitaId, cierre: envio.cierre };
+        if (ids.has(envio.servicioId)) {
+          leidas[envio.servicioId] = {
+            visitaId: envio.visitaId,
+            cierre: envio.cierre,
+            ...(envio.avisoCierre ? { aviso: envio.avisoCierre } : {}),
+          };
+        }
       }
       atenciones = leidas;
       // Cerrados hoy que ya se enviaron: su borrador quedó bloqueado al confirmarlos el servidor.

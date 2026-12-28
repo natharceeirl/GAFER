@@ -124,6 +124,28 @@ describe('AgendaScreen (F1, F3, F6)', () => {
     useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
   });
 
+  it('al reabrir la app, un cierre ya confirmado por el servidor figura enviado y uno sin confirmar sigue en espera', async () => {
+    useSincronizacionStore.setState({ sincronizando: false, resultados: {} });
+    testRuntime.render(AgendaScreen);
+    await vi.waitFor(() => expect(useAgendaStore.getState().items.length).toBeGreaterThan(0));
+    await flushMicrotasks();
+    const visita = useAgendaStore.getState().items[0];
+    const cerrar = (cierre: 'CERRADO' | 'PENDIENTE') =>
+      useAgendaStore.setState({
+        serviciosCerrados: [visita.servicioId],
+        atenciones: { [visita.servicioId]: { visitaId: visita.id, cierre } },
+      });
+
+    cerrar('CERRADO');
+    await flushMicrotasks();
+    expect(testRuntime.getTextContent()).toContain('Servicio cerrado y enviado a revisión.');
+    expect(testRuntime.getTextContent()).not.toContain('Se enviará solo cuando haya conexión');
+
+    cerrar('PENDIENTE');
+    await flushMicrotasks();
+    expect(testRuntime.getTextContent()).toContain('Cerrado en este celular. Se enviará solo cuando haya conexión.');
+  });
+
   it('muestra el motivo guardado aunque el servicio ya no esté en la agenda y permite descartar solo su rechazo', async () => {
     const servicioId = '55555555-5555-4555-8555-555555555560';
     const otroTecnico = '33333333-3333-4000-8000-000000000002';

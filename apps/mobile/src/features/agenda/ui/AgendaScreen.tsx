@@ -23,6 +23,7 @@ import {
   agruparSedesPorCliente,
   extraerTiposServicioSedes,
   construirListaAgendaHoy,
+  envioCorrespondeAVisita,
   estadosVisitasAgenda,
   ItemAgenda,
   SedeActiva,
@@ -529,7 +530,14 @@ export const AgendaScreen: React.FC = () => {
         <Text style={styles.direccionTexto} numberOfLines={2}>{item.sedeDireccion}</Text>
         <Text style={styles.servicioTexto} numberOfLines={2}>{item.servicioTipo}</Text>
         {(() => {
-          const sync = describirSincronizacion(resultadosSync[item.servicioId]);
+          const atencion = atenciones[item.servicioId];
+          // Send results live in memory; after reopening the app the confirmed closing is read from the phone's storage.
+          const confirmado = estaCerrado && atencion?.cierre === 'CERRADO'
+            ? { servicioId: item.servicioId, estado: 'CERRADO' as const, aviso: atencion.aviso }
+            : undefined;
+          const sync = envioCorrespondeAVisita(item, items, estadosVisitas, atenciones)
+            ? describirSincronizacion(resultadosSync[item.servicioId]) ?? describirSincronizacion(confirmado)
+            : null;
           if (!sync && estaCerrado) {
             return (
               <Text testID={`estado-sync-${item.id}`} style={styles.estadoSyncTexto}>

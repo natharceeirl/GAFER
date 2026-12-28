@@ -75,6 +75,19 @@ function mapearAssetAFoto(asset: ExpoImagePickerAssetLike, origen: 'CAMARA' | 'G
   };
 }
 
+/** Opens the native camera or gallery; a native failure becomes a message the technician can act on. */
+export async function abrirSelectorNativo<T>(origen: 'CAMARA' | 'GALERIA', abrir: () => Promise<T>): Promise<T> {
+  try {
+    return await abrir();
+  } catch {
+    throw new Error(
+      origen === 'CAMARA'
+        ? 'La cámara del teléfono no respondió. Intente de nuevo o elija la imagen desde «Galería».'
+        : 'La galería del teléfono no respondió. Intente de nuevo o use «Tomar foto».',
+    );
+  }
+}
+
 /**
  * Implementación nativa de captura de cámara y galería sobre `expo-image-picker`.
  */
@@ -96,12 +109,12 @@ export class ExpoImagePickerCapturador implements CapturadorFotosPort {
       throw new Error('Se requiere permiso de cámara para capturar fotografías de evidencia.');
     }
 
-    const resultado = await picker.launchCameraAsync({
+    const resultado = await abrirSelectorNativo('CAMARA', () => picker.launchCameraAsync({
       mediaTypes: ['images'],
       quality: 0.85,
       allowsEditing: false,
       exif: false,
-    });
+    }));
 
     if (resultado.canceled || !resultado.assets || resultado.assets.length === 0) {
       return null;
@@ -117,12 +130,12 @@ export class ExpoImagePickerCapturador implements CapturadorFotosPort {
       throw new Error('Se requiere permiso de galería para seleccionar fotografías de evidencia.');
     }
 
-    const resultado = await picker.launchImageLibraryAsync({
+    const resultado = await abrirSelectorNativo('GALERIA', () => picker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       quality: 0.85,
       allowsEditing: false,
       exif: true,
-    });
+    }));
 
     if (resultado.canceled || !resultado.assets || resultado.assets.length === 0) {
       return null;
@@ -139,7 +152,7 @@ export class ExpoImagePickerCapturador implements CapturadorFotosPort {
       throw new Error('Se requiere permiso de galería para seleccionar fotografías de evidencia.');
     }
 
-    const resultado = await picker.launchImageLibraryAsync({
+    const resultado = await abrirSelectorNativo('GALERIA', () => picker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       quality: 0.85,
       allowsEditing: false,
@@ -147,7 +160,7 @@ export class ExpoImagePickerCapturador implements CapturadorFotosPort {
       selectionLimit: limite,
       orderedSelection: true,
       exif: true,
-    });
+    }));
 
     if (resultado.canceled || !resultado.assets) return [];
     // `selectionLimit` no se respeta en todas las versiones de Android: el tope se aplica también aquí.
