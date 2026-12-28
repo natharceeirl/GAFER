@@ -154,7 +154,7 @@ describe('Inventario (GAF-78, GAF-79, GAF-80)', () => {
       });
       expect(insumo.status).toBe(201);
       const id = insumo.body.id as string;
-      expect((await http.post('/inventario/entradas', { insumoId: id, lote: 'L-RAT', cantidad: 40, fecha: '2026-12-01', proveedor: 'P' }, admin)).status).toBe(201);
+      expect((await http.post('/inventario/entradas', { insumoId: id, lote: 'L-RAT', cantidad: 40, fecha: '2026-12-01', fechaVencimiento: '2028-12-01', proveedor: 'P' }, admin)).status).toBe(201);
       return id;
     }
     const disponible = async (insumoId: string) =>
