@@ -1,15 +1,17 @@
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import { CODIGOS_RECHAZO_OPERACION } from '@gafer/contracts';
 import { Inspeccion } from '../domain/inspeccion';
+import { rechazoOperacion } from './rechazos-operacion';
 import {
   INSPECCION_REPOSITORY,
   InspeccionRepository,
 } from '../domain/ports/inspeccion.repository';
 
 /** Código del 409 de una visita cuya inspección ya se cerró: la app lo distingue de otros conflictos. */
-export const CODIGO_INSPECCION_CERRADA = 'INSPECCION_CERRADA';
+export const CODIGO_INSPECCION_CERRADA = CODIGOS_RECHAZO_OPERACION.INSPECCION_CERRADA;
 /** Código del 409 cuando el servicio tiene abierta la inspección de una visita que el técnico no puede atender. */
-export const CODIGO_INSPECCION_DE_OTRA_VISITA = 'INSPECCION_DE_OTRA_VISITA';
+export const CODIGO_INSPECCION_DE_OTRA_VISITA = CODIGOS_RECHAZO_OPERACION.INSPECCION_DE_OTRA_VISITA;
 
 export interface OpcionesRegistroInspeccion {
   /**
@@ -30,7 +32,11 @@ export class RegistrarInspeccionUseCase {
 
   async ejecutar(servicioId: string, opciones: OpcionesRegistroInspeccion = {}): Promise<Inspeccion> {
     if (opciones.visitaId && !(await this.repo.visitaEsDelServicio(opciones.visitaId, servicioId))) {
-      throw new BadRequestException(`La visita ${opciones.visitaId} no existe o no pertenece al servicio ${servicioId}`);
+      throw rechazoOperacion(
+        400,
+        CODIGOS_RECHAZO_OPERACION.VISITA_INEXISTENTE,
+        `La visita ${opciones.visitaId} no existe o no pertenece al servicio ${servicioId}`,
+      );
     }
 
     if (opciones.participante) await this.verificarAcceso(servicioId, opciones.participante.id, opciones.visitaId);
@@ -92,7 +98,9 @@ export class RegistrarInspeccionUseCase {
     const abierta = await this.repo.buscarAbiertaPorServicio(servicioId);
     if (!abierta) return null;
     if (abierta.visitaId) {
-      throw new ConflictException(
+      throw rechazoOperacion(
+        409,
+        CODIGOS_RECHAZO_OPERACION.INSPECCION_DE_OTRA_VISITA,
         'El servicio tiene abierta la inspección de otra visita: ciérrela antes de atender esta visita',
       );
     }
@@ -112,7 +120,11 @@ export class RegistrarInspeccionUseCase {
       const deVisita = await this.repo.buscarPorVisita(servicioId, visitaId);
       if (deVisita?.participa(tecnicoId)) return;
       if (!(await this.puedeAtenderVisita(visitaId, tecnicoId))) {
-        throw new ForbiddenException('La visita está asignada a otro técnico: no puede abrir ni sumarse a su inspección');
+        throw rechazoOperacion(
+          403,
+          CODIGOS_RECHAZO_OPERACION.VISITA_DE_OTRO_TECNICO,
+          'La visita está asignada a otro técnico: no puede abrir ni sumarse a su inspección',
+        );
       }
       return;
     }
@@ -128,7 +140,7 @@ export class RegistrarInspeccionUseCase {
       });
     }
     if (!(await this.repo.servicioActivo(servicioId))) {
-      throw new ForbiddenException('El servicio no está activo: no admite atenciones en sede');
+      throw rechazoOperacion(403, CODIGOS_RECHAZO_OPERACION.SERVICIO_INACTIVO, 'El servicio no está activo: no admite atenciones en sede');
     }
   }
 

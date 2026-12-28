@@ -6,6 +6,7 @@ import { TOKENS } from '../../../../../shared/theme/tokens';
 import { fuente } from '../../../../../shared/theme/tipografia';
 import type { CeboVisita } from '../../../model/drt-visita';
 import { CampoDecimal } from '../CampoDecimal';
+import { avisoLote, buscarLoteInventario, TEXTO_AVISO_LOTE } from '../../../model/lotes-inventario';
 import { pasosDrtStyles as styles, useOpcionesCebo } from './constantes';
 
 const GRAMOS_RAPIDOS = [5, 10, 20, 40] as const;
@@ -16,6 +17,8 @@ export interface PasoCeboVisitaDrtProps {
   bloqueada: boolean;
   errorDe: (campo: string) => string | null;
   onCambiar: (cambios: Partial<CeboVisita>) => void;
+  /** Fecha del servicio (AAAA-MM-DD): un vencimiento anterior no se acepta y un lote vencido se avisa. */
+  fechaServicio?: string;
 }
 
 /**
@@ -28,7 +31,26 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({
   bloqueada,
   errorDe,
   onCambiar,
+  fechaServicio,
 }) => {
+  const hoy = fechaServicio ?? new Date().toISOString().slice(0, 10);
+  // D2a-2: el vencimiento de un lote del inventario sale del lote (solo lectura); se avisa si no existe o venció.
+  const delLote = (lote: string, vencimiento: string | undefined) => {
+    const enInventario = buscarLoteInventario(lote, lotesDisponibles);
+    return Boolean(enInventario?.fechaVencimiento && enInventario.fechaVencimiento === vencimiento);
+  };
+  const cambiarLote = (campo: 'lote' | 'lote2', texto: string) => {
+    const fecha = buscarLoteInventario(texto, lotesDisponibles)?.fechaVencimiento;
+    onCambiar(campo === 'lote'
+      ? { lote: texto, ...(fecha ? { vencimiento: fecha } : {}) }
+      : { lote2: texto, ...(fecha ? { vencimiento2: fecha } : {}) });
+  };
+  const renderAviso = (lote: string, vencimiento: string | undefined, testID: string) => {
+    const aviso = avisoLote(lote, vencimiento, lotesDisponibles, hoy);
+    return aviso ? (
+      <Text testID={testID} accessibilityLiveRegion="polite" style={local.aviso}>{TEXTO_AVISO_LOTE[aviso]}</Text>
+    ) : null;
+  };
   const estiloInput = [styles.inputTexto, local.texto16, bloqueada && styles.inputBloqueado];
   const opcionesCebo = useOpcionesCebo();
   const renderChipsLote = (segundo: boolean) => {
@@ -183,16 +205,18 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({
             value={cebo.lote}
             placeholder="Ej. L-2026-01"
             placeholderTextColor={TOKENS.placeholder}
-            onChangeText={(t) => onCambiar({ lote: t })}
+            onChangeText={(t) => cambiarLote('lote', t)}
           />
+          {renderAviso(cebo.lote, cebo.vencimiento, 'aviso-cebo-lote')}
           <SelectorFecha
             testID="selector-cebo-visita-vencimiento"
-            label="Vencimiento"
+            label={delLote(cebo.lote, cebo.vencimiento) ? 'Vencimiento (del lote)' : 'Vencimiento'}
             valor={cebo.vencimiento}
             mostrarHoy={false}
-            deshabilitado={bloqueada}
+            minimo={hoy}
+            deshabilitado={bloqueada || delLote(cebo.lote, cebo.vencimiento)}
             onCambio={(f) => onCambiar({ vencimiento: f })}
-            onQuitar={() => onCambiar({ vencimiento: undefined })}
+            onQuitar={delLote(cebo.lote, cebo.vencimiento) ? undefined : () => onCambiar({ vencimiento: undefined })}
           />
 
           {cebo.segundoLote ? (
@@ -206,16 +230,18 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({
                 value={cebo.lote2}
                 placeholder="Ej. L-2026-02"
                 placeholderTextColor={TOKENS.placeholder}
-                onChangeText={(t) => onCambiar({ lote2: t })}
+                onChangeText={(t) => cambiarLote('lote2', t)}
               />
+              {renderAviso(cebo.lote2, cebo.vencimiento2, 'aviso-cebo-lote2')}
               <SelectorFecha
                 testID="selector-cebo-visita-vencimiento2"
-                label="Vencimiento del segundo lote"
+                label={delLote(cebo.lote2, cebo.vencimiento2) ? 'Vencimiento del segundo lote (del lote)' : 'Vencimiento del segundo lote'}
                 valor={cebo.vencimiento2}
                 mostrarHoy={false}
-                deshabilitado={bloqueada}
+                minimo={hoy}
+                deshabilitado={bloqueada || delLote(cebo.lote2, cebo.vencimiento2)}
                 onCambio={(f) => onCambiar({ vencimiento2: f })}
-                onQuitar={() => onCambiar({ vencimiento2: undefined })}
+                onQuitar={delLote(cebo.lote2, cebo.vencimiento2) ? undefined : () => onCambiar({ vencimiento2: undefined })}
               />
               <TouchableOpacity
                 testID="boton-quitar-segundo-lote"
@@ -250,6 +276,12 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({
 const local = StyleSheet.create({
   texto16: {
     fontSize: 16,
+  },
+  aviso: {
+    ...fuente('700'),
+    color: TOKENS.rojo,
+    fontSize: TOKENS.fs.etiqueta,
+    marginTop: 4,
   },
   filaChipsScroll: {
     flexDirection: 'row',

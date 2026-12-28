@@ -1,5 +1,6 @@
 import type { CerrarInspeccion, EstadoMapaSync } from '@gafer/contracts';
 import { CODIGO_DEMASIADO_GRANDE, CODIGO_RECHAZO_VALIDACION, CODIGO_SIN_PERMISO, PermisoDenegadoError, type OutboxQueue } from '../../../shared/db/outbox';
+import { traducirRechazo } from '../../../shared/api/mensajes-rechazo';
 import type { FilesystemPort } from '../../../shared/storage/filesystem';
 import { ApiError, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
 import type { ArchivosLocalRepository } from './archivos-local.repository';
@@ -89,10 +90,9 @@ export const MENSAJE_CIERRE_DENEGADO =
 export const MENSAJE_SIN_PERMISO =
   'Los datos siguen guardados en el teléfono. Avise a su supervisor y, cuando lo resuelva, toque "Reintentar".';
 
-/** Mensaje visible del 403: el motivo del servidor y qué hacer, sin perder datos. */
+/** Mensaje visible del 403: qué pasó y qué hacer (D1), sin perder datos. */
 export function mensajeSinPermiso(motivo: string): string {
-  const limpio = motivo.replace(/^HTTP 403:\s*/, '').trim();
-  return `${limpio ? `${limpio}. ` : ''}${MENSAJE_SIN_PERMISO}`;
+  return traducirRechazo({ mensaje: motivo });
 }
 
 export const MENSAJE_DATOS_RECHAZADOS = 'Hay datos rechazados por el servidor. Revise y use Reintentar.';
@@ -345,11 +345,14 @@ function usaPlanoSinSubir(deps: DepsSincronizador, servicioId: string, planosSin
 
 function mensaje(error: unknown): string {
   if (error instanceof ApiError) {
-    const detalle = (error.detalles as { message?: unknown } | undefined)?.message;
-    if (Array.isArray(detalle)) {
-      const motivos = detalle.filter((m): m is string => typeof m === 'string' && Boolean(m.trim()));
-      if (motivos.length > 0) return motivos.join('\n');
-    }
+    const detalles = error.detalles as { message?: unknown; codigo?: unknown } | undefined;
+    const detalle = detalles?.message;
+    const texto = Array.isArray(detalle)
+      ? detalle.filter((m): m is string => typeof m === 'string' && Boolean(m.trim())).join('\n') || error.message
+      : error.message;
+    // D1: los rechazos definitivos se muestran con la acción a seguir, sin identificadores ni código HTTP.
+    if ([400, 403, 404, 409, 410, 422].includes(error.statusCode)) return traducirRechazo({ codigo: detalles?.codigo, mensaje: texto });
+    return texto;
   }
   return error instanceof Error ? error.message : String(error);
 }

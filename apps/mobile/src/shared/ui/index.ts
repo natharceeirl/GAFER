@@ -9,3 +9,4 @@ export * from './Field';
 export * from './StatusBadge';
 export * from './ScreenHeader';
 export * from './Icono';
+export * from './AvisoBreve';

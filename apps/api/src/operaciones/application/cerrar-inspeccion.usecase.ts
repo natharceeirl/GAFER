@@ -1,12 +1,11 @@
 import {
   BadRequestException,
-  ConflictException,
   Inject,
   Injectable,
-  NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { congelarEtiquetas, type CerrarInspeccion, type ConsumoInsumo } from '@gafer/contracts';
+import { CODIGOS_RECHAZO_OPERACION, congelarEtiquetas, type CerrarInspeccion, type ConsumoInsumo } from '@gafer/contracts';
+import { rechazoOperacion } from './rechazos-operacion';
 import { Inspeccion } from '../domain/inspeccion';
 import {
   INSPECCION_REPOSITORY,
@@ -71,11 +70,11 @@ export class CerrarInspeccionUseCase {
   async execute(command: CerrarInspeccionCommand): Promise<Inspeccion> {
     const inspeccion = await this.inspeccionRepo.buscarPorId(command.inspeccionId);
     if (!inspeccion) {
-      throw new NotFoundException(`Inspección ${command.inspeccionId} no encontrada`);
+      throw rechazoOperacion(404, CODIGOS_RECHAZO_OPERACION.INSPECCION_INEXISTENTE, `Inspección ${command.inspeccionId} no encontrada`);
     }
 
     if (inspeccion.getEstado() === 'CERRADO') {
-      throw new ConflictException('La inspección ya está cerrada y bloqueada contra ediciones');
+      throw rechazoOperacion(409, CODIGOS_RECHAZO_OPERACION.INSPECCION_CERRADA, 'La inspección ya está cerrada y bloqueada contra ediciones');
     }
 
     // Construir snapshot inmutable de los insumos según Sección 13

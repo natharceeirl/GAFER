@@ -8,13 +8,13 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
-  Alert,
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ResumenServicioTecnico } from '@gafer/contracts';
 import { MobileApiClient } from '../../../shared/api/api-client';
 import { Button, AlertBanner } from '../../../shared/ui';
+import { AvisoBreveHost, avisar } from '../../../shared/ui/AvisoBreve';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
 import {
@@ -93,18 +93,12 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
       setMensajeExito(res.mensaje);
       setMotivo('');
       setMostrarFormularioCorreccion(false);
-      Alert.alert(
-        'Pedido enviado',
-        'Su pedido de corrección llegó a supervisión y quedó registrado.',
-      );
+      avisar('Pedido enviado: su pedido de corrección llegó a supervisión y quedó registrado.', { tipo: 'exito' });
       if (onCorreccionEnviada) {
         onCorreccionEnviada(servicio.id);
       }
     } catch (err: any) {
-      Alert.alert(
-        'No se pudo enviar el pedido',
-        err?.message || 'No se envió la corrección. Revise su conexión e inténtelo de nuevo.',
-      );
+      avisar(`No se pudo enviar el pedido. ${err?.message || 'Revise su conexión e inténtelo de nuevo.'}`, { tipo: 'error' });
     } finally {
       setEnviando(false);
     }
@@ -377,6 +371,8 @@ export const DetalleServicioCerradoModal: React.FC<DetalleServicioCerradoModalPr
           )}
         </ScrollView>
         </KeyboardAvoidingView>
+        {/* El modal tapa la raíz: el aviso breve se muestra también aquí. */}
+        <AvisoBreveHost />
       </SafeAreaView>
     </Modal>
   );

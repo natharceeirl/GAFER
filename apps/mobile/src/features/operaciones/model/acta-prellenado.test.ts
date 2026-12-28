@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ActaServicioDrtBorrador, ItemEstacionPlanilla, LoteDisponibleAgenda } from '@gafer/contracts';
-import { editarInsumoAplicado, lotesSugeridosInsumo, prellenarActaDesdeFormulario, propagarCeboAlInsumo } from './acta-prellenado';
+import { editarInsumoAplicado, lotesSugeridosInsumo, prellenarActaDesdeFormulario, propagarCeboAlInsumo, proponerSinAplicacionDrt } from './acta-prellenado';
 import { crearFormularioCampo } from './formulario-campo';
 import { DRT_LOCAL_VACIO } from './drt-visita';
 
@@ -101,6 +101,14 @@ describe('lotes de Inventario', () => {
     expect(aplicado.insumos[0]).toMatchObject({ aplicado: true, lote: 'LOTE-A', vencimiento: '2027-06-15' });
   });
 
+  it('al escribir un lote del inventario toma su vencimiento (D2a-2); un lote desconocido no lo cambia', () => {
+    const formulario = formularioDss([{ ...loteA, fechaVencimiento: '2027-08-30' }, { ...loteB, fechaVencimiento: '2028-01-31' }]);
+    const conB = editarInsumoAplicado(formulario, 'insecticida', { lote: 'lote-b' });
+    expect(conB.insumos[0]).toMatchObject({ lote: 'lote-b', vencimiento: '2028-01-31' });
+    const libre = editarInsumoAplicado(conB, 'insecticida', { lote: 'L-OTRO' });
+    expect(libre.insumos[0]).toMatchObject({ lote: 'L-OTRO', vencimiento: '2028-01-31' });
+  });
+
   it('al marcar aplicado copia las áreas atendidas y respeta las zonas existentes o explícitas', () => {
     const formulario = { ...formularioDss([loteA]), areas: ' Cocina y almacén ' };
     const aplicado = editarInsumoAplicado(formulario, 'insecticida', { aplicado: true });
@@ -187,6 +195,74 @@ describe('propagarCeboAlInsumo', () => {
     expect(propagarCeboAlInsumo(resultado, visita)).toBe(resultado);
   });
 
+  describe('D2a-5: cebo con stock en BLOQUE', () => {
+    const conUnidad = (unidadMedida: string, dosisReferencial?: string, tipoCebo?: 'BLOQUE_10G') => {
+      const base = crearFormularioCampo({
+        cliente: { razonSocial: 'Cliente Demo' },
+        sede: { nombre: 'Planta Norte' },
+        servicio: {
+          id: acta().servicioId, tipo: 'DESRATIZACION', tipoServicio: 'DRT',
+          insumosAutorizados: [{ insumoId: 'cebo', nombreComercial: 'Cebo', principioActivo: 'Brodifacoum', unidadMedida, ...(dosisReferencial ? { dosisReferencial } : {}) }],
+        },
+        fecha: '2026-11-30',
+      });
+      return { ...base, drtLocal: { ...DRT_LOCAL_VACIO, ceboVisita: { ...DRT_LOCAL_VACIO.ceboVisita, tipoCebo, lote: 'L-1', vencimiento: '2027-06-15' } } };
+    };
+    const visita = acta({ planillaEstaciones: [estacion(1, { cantidadReposicion: 20 }), estacion(2, { cantidadReposicion: 20 })] });
+
+    it('convierte los gramos repuestos a bloques con el peso del bloque del cebo de la visita', () => {
+      const r = propagarCeboAlInsumo(conUnidad('BLOQUE', undefined, 'BLOQUE_10G'), visita);
+      expect(r.insumos[0]).toMatchObject({ aplicado: true, cantidad: '4', unidad: 'bloque' });
+    });
+
+    it('toma el peso del bloque de la dosis de referencia («1 bloque (20 g) por estación»)', () => {
+      const r = propagarCeboAlInsumo(conUnidad('BLOQUE', '1 bloque (20 g) por estación'), visita);
+      expect(r.insumos[0]).toMatchObject({ cantidad: '2', unidad: 'bloque' });
+    });
+
+    it('sin el peso del bloque no envía gramos: deja la cantidad para que el técnico la cuente en bloques', () => {
+      const r = propagarCeboAlInsumo(conUnidad('BLOQUE'), visita);
+      expect(r.insumos[0]).toMatchObject({ aplicado: true, cantidad: '', unidad: 'bloque' });
+    });
+
+    it('con stock en gramos o kilos sigue en gramos (el servidor convierte masa)', () => {
+      expect(propagarCeboAlInsumo(conUnidad('KG'), visita).insumos[0]).toMatchObject({ cantidad: '40', unidad: 'g' });
+    });
+  });
+
+  describe('D2b: monitoreo sin consumo', () => {
+    it('sin reposición el cebo no queda «Aplicado» y se propone «Sin aplicación en esta visita»', () => {
+      const visita = acta({ planillaEstaciones: [estacion(1, { estado: 'SIN_ACTIVIDAD', cantidadReposicion: 0 }), estacion(2, { cantidadReposicion: 0 })] });
+      const r = proponerSinAplicacionDrt(propagarCeboAlInsumo(formularioDrt(), visita), visita);
+      expect(r.insumos[1]).toMatchObject({ aplicado: false, cantidad: '' });
+      expect(r.sinAplicacion).toBe(true);
+    });
+
+    it('con reposición se aplica el cebo y deja de proponerse', () => {
+      const sinConsumo = acta({ planillaEstaciones: [estacion(1, { cantidadReposicion: 0 })] });
+      const propuesto = proponerSinAplicacionDrt(propagarCeboAlInsumo(formularioDrt(), sinConsumo), sinConsumo);
+      const conConsumo = acta({ planillaEstaciones: [estacion(1, { cantidadReposicion: 15 })] });
+      const r = proponerSinAplicacionDrt(propagarCeboAlInsumo(propuesto, conConsumo), conConsumo);
+      expect(r.insumos[1]).toMatchObject({ aplicado: true, cantidad: '15' });
+      expect(r.sinAplicacion).toBe(false);
+    });
+
+    it('lo que el técnico eligió a mano no se cambia solo', () => {
+      const visita = acta({ planillaEstaciones: [estacion(1, { cantidadReposicion: 0 })] });
+      const base = formularioDrt();
+      const manual = { ...base, sinAplicacion: false, drtLocal: { ...base.drtLocal, sinAplicacionManual: true } };
+      expect(proponerSinAplicacionDrt(manual, visita).sinAplicacion).toBe(false);
+      expect(proponerSinAplicacionDrt(manual, visita)).toBe(manual);
+    });
+
+    it('fuera de DRT no se propone', () => {
+      const dss = crearFormularioCampo({
+        cliente: { razonSocial: 'C' }, sede: { nombre: 'S' }, servicio: { id: 's', tipo: 'DSS', tipoServicio: 'DSS' },
+      });
+      expect(proponerSinAplicacionDrt(dss, acta())).toBe(dss);
+    });
+  });
+
   it('actualiza los campos automáticos y conserva correcciones incluso si están vacías', () => {
     const inicial = propagarCeboAlInsumo(formularioDrt(), acta({ planillaEstaciones: [estacion(1, { consumoGramos: 4 })] }));
     const editado = editarInsumoAplicado(inicial, 'cebo', { lote: '', aplicado: false, zonas: 'Patio' });
@@ -198,7 +274,7 @@ describe('propagarCeboAlInsumo', () => {
   });
 
   it('completa las zonas del cebo aplicado incluso si los demás campos ya están sincronizados', () => {
-    const visita = acta();
+    const visita = acta({ planillaEstaciones: [estacion(1, { cantidadReposicion: 10 })] });
     const sincronizado = propagarCeboAlInsumo({ ...formularioDrt(), areas: '' }, visita);
     expect(sincronizado.insumos[1].zonas).toBe('');
 

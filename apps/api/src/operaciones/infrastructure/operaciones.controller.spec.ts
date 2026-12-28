@@ -190,7 +190,10 @@ describe('OperacionesController', () => {
     it('un técnico que no participa recibe 403 y no se cierra nada', async () => {
       mockObtener.ejecutarPorId.mockResolvedValue(abiertaCon([OTRO_TEC_UUID]));
 
-      await expect(controller.cerrar('insp-1', undefined, usuarioTecnico)).rejects.toThrow(ForbiddenException);
+      const error = await controller.cerrar('insp-1', undefined, usuarioTecnico).catch((e) => e);
+      expect(error).toBeInstanceOf(ForbiddenException);
+      // D1: código estable para que la app indique qué hacer.
+      expect((error as ForbiddenException).getResponse()).toMatchObject({ statusCode: 403, codigo: 'NO_PARTICIPA' });
       expect(mockCerrar.execute).not.toHaveBeenCalled();
     });
 

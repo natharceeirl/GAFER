@@ -177,7 +177,8 @@ function dibujar(doc: Doc, d: DatosInformePdf, logo: LogoAbierto | null): void {
   trabajosRealizados(doc, d, r);
 
   seccion(doc, '3. Productos utilizados');
-  if (d.insumos.length === 0) vacio(doc);
+  // D2b: un monitoreo sin consumo (o un servicio sin producto) se cierra sin inventar cantidades: se dice así.
+  if (d.insumos.length === 0) sinAplicacion(doc);
   else tablaProductos(doc, d.insumos);
   camposDelBloque(doc, r, 'INSUMOS');
 
@@ -779,6 +780,12 @@ function vinetas(doc: Doc, textos: string[]): void {
     doc.text(`•  ${t}`, MARGEN + 8, doc.y, { width: ANCHO_UTIL - 8 });
   }
   doc.moveDown(0.2);
+  doc.x = MARGEN;
+}
+
+function sinAplicacion(doc: Doc): void {
+  doc.font('Helvetica').fontSize(9).fillColor(COLOR_SUAVE);
+  doc.text('Sin aplicación de productos en esta visita.', MARGEN, doc.y, { width: ANCHO_UTIL });
   doc.x = MARGEN;
 }
 

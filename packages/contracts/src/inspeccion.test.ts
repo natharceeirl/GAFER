@@ -233,3 +233,18 @@ describe('ObservacionInspeccionSchema (GAF-48: devolución al técnico)', () => 
     expect(ResumenServicioTecnicoSchema.safeParse(resumen).success).toBe(true);
   });
 });
+
+describe('Sin aplicación en esta visita (D2b)', () => {
+  it('se acepta sin consumos; los teléfonos anteriores no la envían', () => {
+    expect(CerrarInspeccionSchema.parse({ sinAplicacion: true, consumos: [] })).toMatchObject({ sinAplicacion: true });
+    expect(CerrarInspeccionSchema.safeParse({ consumos: [] }).success).toBe(true);
+  });
+
+  it('no se puede declarar sin aplicación y a la vez enviar consumos', () => {
+    const r = CerrarInspeccionSchema.safeParse({
+      sinAplicacion: true,
+      consumos: [{ insumoId: '11111111-1111-4111-8111-111111111111', dosisAplicada: '5 ml/L', lote: 'L-1', cantidadUtilizada: 1 }],
+    });
+    expect(r.success).toBe(false);
+  });
+});

@@ -142,6 +142,13 @@ export const CerrarInspeccionSchema = z.object({
     .max(30)
     .optional()
     .describe('Personal registrado en campo (nombre, cargo, DNI y rol); se congela si no se envían personalIds'),
+  sinAplicacion: z
+    .boolean()
+    .optional()
+    .describe('D2b: la visita se cerró sin aplicar productos (p. ej. monitoreo sin consumo); no lleva consumos'),
+}).refine((d) => !(d.sinAplicacion && (d.consumos?.length ?? 0) > 0), {
+  path: ['sinAplicacion'],
+  message: 'Una visita sin aplicación no lleva consumos de insumos',
 });
 export type CerrarInspeccion = z.infer<typeof CerrarInspeccionSchema>;
 

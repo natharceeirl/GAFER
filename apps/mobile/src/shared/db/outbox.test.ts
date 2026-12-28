@@ -495,7 +495,7 @@ describe('OutboxQueue (Móvil Offline-First con sync.v1 - GAP-05)', () => {
       await queue.enviarLote('http://api', insp, fetchMock as any);
 
       expect(queue.obtenerPendientes()).toHaveLength(0);
-      expect(await estadoEnDb(db, op(1).operationId)).toEqual({ status: 'FAILED', error: 'HTTP 422: Unprocessable' });
+      expect(await estadoEnDb(db, op(1).operationId)).toEqual({ status: 'FAILED', error: 'Unprocessable. Avise a su supervisor y toque Reintentar cuando lo resuelva.' });
       expect(await queue.enviarLote('http://api', insp, fetchMock as any)).toBeNull();
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });

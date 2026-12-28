@@ -41,7 +41,8 @@ import {
 import { MobileApiClient, MENSAJE_SESION_VENCIDA, SesionVencidaError } from '../../../shared/api/api-client';
 import { EnviosServicioRepository } from '../../operaciones/model/envios-servicio.repository';
 import { AgendaCacheRepository } from '../model/agenda-cache.repository';
-import { SedesCacheRepository } from '../model/sedes-cache.repository';
+import { SedesCacheRepository, UltimaVisitaCacheRepository } from '../model/sedes-cache.repository';
+import { avisar } from '../../../shared/ui/AvisoBreve';
 import { CerradosCacheRepository } from '../model/cerrados-cache.repository';
 import { PerfilTecnicoModal } from './PerfilTecnicoModal';
 import { BarraSincronizacion } from '../../operaciones/ui/BarraSincronizacion';
@@ -316,7 +317,11 @@ export const AgendaScreen: React.FC = () => {
     if (iniciandoAtencionRef.current) return;
     iniciandoAtencionRef.current = true;
     try {
-      const iniciado = await iniciarAtencionEnSede(sede, servicio);
+      const cliente = new MobileApiClient();
+      const iniciado = await iniciarAtencionEnSede(sede, servicio, {
+        obtener: (servicioId) => cliente.obtenerUltimaVisitaServicio(servicioId, token || undefined),
+        cache: new UltimaVisitaCacheRepository(),
+      });
       if (iniciado) {
         setModoFormularioCampo(true);
       }
@@ -396,7 +401,7 @@ export const AgendaScreen: React.FC = () => {
     try {
       await useSincronizacionStore.getState().reintentarFallidas({ token, usuarioId: usuario.id }, servicioId);
     } catch {
-      Alert.alert('No se pudo reintentar el envío', 'Inténtelo de nuevo.');
+      avisar('No se pudo reintentar el envío. Inténtelo de nuevo.', { tipo: 'error' });
     }
   };
 
@@ -414,7 +419,7 @@ export const AgendaScreen: React.FC = () => {
           try {
             await useSincronizacionStore.getState().descartarRechazo(servicioId, usuarioId);
           } catch {
-            Alert.alert('No se pudo descartar el envío', 'Inténtelo de nuevo.');
+            avisar('No se pudo descartar el envío. Inténtelo de nuevo.', { tipo: 'error' });
           }
         },
       },

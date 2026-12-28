@@ -133,13 +133,15 @@ describe('cargarUltimaVisitaServicios', () => {
       [
         {
           inspeccion_id: 'inspeccion-1',
+          accion: 'REGISTRO_SERVICIO_CAMPO',
           payload_nuevo: { areas: '  Almacén  ', metodos: [' Aspersión', 'Aspersión ', '', null], equipos: [equipo3] },
         },
         {
           inspeccion_id: 'inspeccion-2',
+          accion: 'REGISTRO_SERVICIO_CAMPO',
           payload_nuevo: JSON.stringify({ areas: ' Patio ', metodos: ['Nebulización '], equipos: [equipo3, equipo3, 'invalido'] }),
         },
-        { inspeccion_id: 'inspeccion-3', payload_nuevo: '{json inválido' },
+        { inspeccion_id: 'inspeccion-3', accion: 'REGISTRO_SERVICIO_CAMPO', payload_nuevo: '{json inválido' },
       ],
     );
     const autorizados = new Map([['servicio-1', new Set([equipo1, equipo2])], ['servicio-3', new Set<string>()]]);
@@ -155,9 +157,9 @@ describe('cargarUltimaVisitaServicios', () => {
     expect(consultas[0].sql).toContain('distinct on ("servicio_id")');
     expect(consultas[0].sql).toContain('order by "servicio_id", "fecha_ejecucion" desc, "created_at" desc');
     expect(consultas[0].parameters).toEqual(['servicio-1', 'servicio-2', 'servicio-3', 'CERRADO', 'ENVIADO_A_REVISION', 'OBSERVADO', 'APROBADO']);
-    expect(consultas[1].sql).toContain('distinct on ("inspeccion_id")');
-    expect(consultas[1].sql).toContain('order by "inspeccion_id", "server_received_at" desc, "id" desc');
-    expect(consultas[1].parameters).toEqual(['inspeccion-1', 'inspeccion-2', 'inspeccion-3', 'REGISTRO_SERVICIO_CAMPO']);
+    expect(consultas[1].sql).toContain('distinct on ("inspeccion_id", "accion")');
+    expect(consultas[1].sql).toContain('order by "inspeccion_id", "accion", "server_received_at" desc, "id" desc');
+    expect(consultas[1].parameters).toEqual(['inspeccion-1', 'inspeccion-2', 'inspeccion-3', 'REGISTRO_SERVICIO_CAMPO', 'REGISTRO_SERVICIO_DRT']);
   });
 
   it('conserva detalleServicio estático de DSS sin capturas ni volumen de solución', async () => {
@@ -166,6 +168,7 @@ describe('cargarUltimaVisitaServicios', () => {
       [
         {
           inspeccion_id: 'insp-dss',
+          accion: 'REGISTRO_SERVICIO_CAMPO',
           payload_nuevo: {
             areas: 'Cocina',
             metodos: ['Aspersión'],
@@ -197,5 +200,76 @@ describe('cargarUltimaVisitaServicios', () => {
         estacionesInsectos: [{ codigo: 'EI-01', ubicacion: 'Almacén', estado: 'Con mantenimiento' }],
       },
     });
+  });
+
+  it('precarga contacto, diagnóstico y lotes del formulario, y el cebo del acta DRT (§8.2)', async () => {
+    const insumo = '55555555-5555-4555-8555-555555555555';
+    const { db } = crearKyselyMock(
+      [{ id: 'insp-drt', servicio_id: 'srv-drt', fecha: '2026-11-20', snapshot_catalogos: {} }],
+      [
+        {
+          inspeccion_id: 'insp-drt',
+          accion: 'REGISTRO_SERVICIO_CAMPO',
+          payload_nuevo: {
+            areas: 'Almacén',
+            metodos: ['Cebado'],
+            firmanteNombre: ' Rosa Díaz ',
+            firmanteCargo: 'Jefa de almacén',
+            responsableNoDisponible: false,
+            estadoGeneral: 'Bueno',
+            nivelInfestacion: 'Bajo',
+            hallazgos: ['Fisuras o hendiduras en paredes', 7],
+            hallazgosDetalle: ' Fisura en muro norte ',
+            acciones: ['Sellado preventivo de accesos'],
+            observaciones: [],
+            observacionesLibre: '',
+            recomendaciones: ['Evitar almacenamiento directo en el suelo'],
+            insumos: [
+              { insumoId: insumo, aplicado: true, lote: ' L-01 ', vencimiento: '2027-05-31' },
+              { insumoId: 'no-uuid', aplicado: true, lote: 'X' },
+              { insumoId: '66666666-6666-4666-8666-666666666666', aplicado: false, lote: 'L-99' },
+            ],
+          },
+        },
+        {
+          inspeccion_id: 'insp-drt',
+          accion: 'REGISTRO_SERVICIO_DRT',
+          payload_nuevo: {
+            tipoCebo: 'BLOQUE',
+            componenteActivo: 'Brodifacoum',
+            lotes: [{ lote: 'L-01', vencimiento: '2027-05-31' }],
+            planillaEstaciones: [{ numero: 1, estado: 'ACTIVA' }, { numero: 2, estado: 'ACTIVA', cantidadGramos: 20 }],
+          },
+        },
+      ],
+    );
+
+    const resultado = await cargarUltimaVisitaServicios(db, ['srv-drt']);
+
+    expect(resultado.get('srv-drt')).toEqual({
+      fecha: '2026-11-20',
+      areas: 'Almacén',
+      metodos: ['Cebado'],
+      equipos: [],
+      contacto: { nombre: 'Rosa Díaz', cargo: 'Jefa de almacén' },
+      diagnostico: {
+        estadoGeneral: 'Bueno',
+        hallazgos: ['Fisuras o hendiduras en paredes'],
+        hallazgosDetalle: 'Fisura en muro norte',
+        acciones: ['Sellado preventivo de accesos'],
+        observaciones: [],
+        recomendaciones: ['Evitar almacenamiento directo en el suelo'],
+      },
+      insumos: [{ insumoId: insumo, lote: 'L-01', vencimiento: '2027-05-31' }],
+      cebo: { tipoCebo: 'BLOQUE', componenteActivo: 'Brodifacoum', cantidadGramos: 20, lote: 'L-01', vencimiento: '2027-05-31' },
+    });
+  });
+
+  it('sin firma del cliente no propone contacto', async () => {
+    const { db } = crearKyselyMock(
+      [{ id: 'i', servicio_id: 's', fecha: '2026-11-20', snapshot_catalogos: {} }],
+      [{ inspeccion_id: 'i', accion: 'REGISTRO_SERVICIO_CAMPO', payload_nuevo: { firmanteNombre: 'Ana', firmanteCargo: 'X', responsableNoDisponible: true } }],
+    );
+    expect((await cargarUltimaVisitaServicios(db, ['s'])).get('s')?.contacto).toBeUndefined();
   });
 });

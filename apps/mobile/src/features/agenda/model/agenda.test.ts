@@ -331,6 +331,43 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       expect(useBorradorStore.getState().borrador?.configServicio?.proyectoId).toBe(sede.id);
     });
 
+    it('al abrir un servicio en sede pide su última visita, la guarda y sin señal usa la copia (§8.2)', async () => {
+      const store = useAgendaStore.getState();
+      await store.cargarSedes(crearFuenteSedesDePrueba());
+      const sede = useAgendaStore.getState().sedesActivas[0];
+      const servicio = { ...sede.servicios[0], areaTratarM2: 320 };
+      const ultimaVisita = { fecha: '2026-11-03', metodos: [], equipos: [], contacto: { nombre: 'Rosa', cargo: 'Jefa' } };
+      const copia = new Map<string, unknown>();
+      const cache = {
+        guardar: async (id: string, u: unknown) => void copia.set(id, u),
+        obtener: async (id: string) => (copia.get(id) as typeof ultimaVisita | undefined) ?? null,
+      };
+
+      await store.iniciarAtencionEnSede(sede, servicio, { obtener: async () => ({ ultimaVisita }), cache });
+      expect(useBorradorStore.getState().borrador?.configServicio).toMatchObject({ ultimaVisita, areaTratarM2: 320 });
+      expect(copia.get(servicio.servicioId)).toEqual(ultimaVisita);
+
+      const sinSenal = { obtener: async () => { throw new Error('sin conexión'); }, cache };
+      await obtenerBaseDeDatos().runAsync('DELETE FROM borradores_inspeccion;');
+      await obtenerBaseDeDatos().runAsync('DELETE FROM envios_servicio;');
+      useBorradorStore.setState({ borrador: null });
+      await useAgendaStore.getState().iniciarAtencionEnSede(sede, servicio, sinSenal);
+      expect(useBorradorStore.getState().borrador?.configServicio?.ultimaVisita).toEqual(ultimaVisita);
+    });
+
+    it('la visita de la agenda lleva el área a tratar del contrato al borrador', async () => {
+      const fuente = crearFuenteDePrueba(tecnicoId);
+      const original = fuente.obtener;
+      fuente.obtener = async (fecha: string) => {
+        const agenda = await original(fecha);
+        return { ...agenda, visitas: agenda.visitas.map((v) => ({ ...v, areaTratarM2: 150 })) };
+      };
+      await useAgendaStore.getState().cargarAgenda(tecnicoId, fuente);
+      const visita = useAgendaStore.getState().items[0];
+      await useAgendaStore.getState().iniciarAtencionVisita(visita.id);
+      expect(useBorradorStore.getState().borrador?.configServicio?.areaTratarM2).toBe(150);
+    });
+
     it('el borrador guarda la dirección real de la sede para la cabecera del acta (requisitos 5-7)', async () => {
       const store = useAgendaStore.getState();
       await store.cargarAgenda(tecnicoId, crearFuenteDePrueba(tecnicoId));
@@ -342,6 +379,14 @@ describe('Agenda de Campo (Decisión C12 / Spec §8.1)', () => {
       const sede = useAgendaStore.getState().sedesActivas[0];
       await useAgendaStore.getState().iniciarAtencionEnSede(sede, sede.servicios[0]);
       expect(useBorradorStore.getState().borrador?.configServicio?.sedeDireccion).toBe(sede.direccionSede);
+    });
+
+    it('sin técnico en la sesión no cuenta pendientes: conserva lo ya sabido en vez de informar cero', async () => {
+      useAgendaStore.setState({ tecnicoId: null, serviciosCerrados: ['servicio-x'], atenciones: {} });
+
+      await useAgendaStore.getState().refrescarServiciosCerrados();
+
+      expect(useAgendaStore.getState().serviciosCerrados).toEqual(['servicio-x']);
     });
 
     it('un servicio con el cierre pendiente o ya cerrado en el servidor figura como cerrado en el celular', async () => {

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { EstadoCampoSchema, InsumoAgendaSchema, ServicioAtencionSchema, VisitaAgendaSchema, VisitaProgramadaSchema } from './visita';
+import {
+  EstadoCampoSchema,
+  InsumoAgendaSchema,
+  ServicioAtencionSchema,
+  UltimaVisitaServicioResponseSchema,
+  UltimaVisitaServicioSchema,
+  VisitaAgendaSchema,
+  VisitaProgramadaSchema,
+} from './visita';
 import { esperarFallaEn } from './pruebas';
 
 const visita = {
@@ -130,5 +138,47 @@ describe('Lotes y sugerencias para el trabajo sin conexión', () => {
       esperarFallaEn(esquema, { ...dato, ultimaVisita: { ...ultimaVisita, fecha: '2026-02-30' } }, 'ultimaVisita.fecha');
       esperarFallaEn(esquema, { ...dato, ultimaVisita: { ...ultimaVisita, equipos: ['equipo-1'] } }, 'ultimaVisita.equipos.0');
     });
+  });
+});
+
+describe('Última visita del servicio y área del contrato (§8.2, §7.3)', () => {
+  const servicio = {
+    servicioId: '44444444-4444-4444-4444-444444444444',
+    tipoServicio: 'DRT',
+    requiereCertificado: false,
+    insumosAutorizados: [],
+    dosisReferencial: {},
+    equiposAutorizados: [],
+  };
+
+  it('las sedes y la agenda aceptan el área a tratar y el área total; los teléfonos y servidores anteriores no la envían', () => {
+    expect(ServicioAtencionSchema.parse({ ...servicio, areaTratarM2: 250, areaTotalM2: 400 })).toMatchObject({ areaTratarM2: 250, areaTotalM2: 400 });
+    expect(ServicioAtencionSchema.safeParse(servicio).success).toBe(true);
+    expect(ServicioAtencionSchema.safeParse({ ...servicio, areaTratarM2: null }).success).toBe(true);
+  });
+
+  it('la última visita trae contacto, diagnóstico, lotes y cebo para precargar; todo es opcional', () => {
+    const completa = UltimaVisitaServicioSchema.parse({
+      fecha: '2026-11-03',
+      contacto: { nombre: 'Rosa Díaz', cargo: 'Jefa de almacén' },
+      diagnostico: {
+        estadoGeneral: 'Bueno',
+        hallazgos: ['Fisuras o hendiduras en paredes'],
+        hallazgosDetalle: 'Fisura en muro norte',
+        acciones: ['Sellado preventivo de accesos'],
+        observaciones: [],
+        observacionesLibre: '',
+        recomendaciones: ['Evitar almacenamiento directo en el suelo'],
+      },
+      insumos: [{ insumoId: '55555555-5555-5555-5555-555555555555', lote: 'L-01', vencimiento: '2027-05-31' }],
+      cebo: { tipoCebo: 'BLOQUE', componenteActivo: 'Brodifacoum', cantidadGramos: 20, lote: 'L-01', vencimiento: '2027-05-31' },
+    });
+    expect(completa.cebo?.lote).toBe('L-01');
+    expect(UltimaVisitaServicioSchema.parse({ fecha: '2026-11-03' })).toEqual({ fecha: '2026-11-03', metodos: [], equipos: [] });
+  });
+
+  it('el servicio que el técnico abre recibe su última visita o null', () => {
+    expect(UltimaVisitaServicioResponseSchema.parse({ ultimaVisita: null })).toEqual({ ultimaVisita: null });
+    expect(UltimaVisitaServicioResponseSchema.parse({ ultimaVisita: { fecha: '2026-11-03' } }).ultimaVisita?.fecha).toBe('2026-11-03');
   });
 });

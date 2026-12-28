@@ -13,6 +13,7 @@ import { FotoEvidenciaDrt } from '@gafer/contracts';
 import { TOKENS } from '../../../shared/theme/tokens';
 import { fuente } from '../../../shared/theme/tipografia';
 import { Icono, estiloFilaIcono } from '../../../shared/ui/Icono';
+import { avisar } from '../../../shared/ui/AvisoBreve';
 import { obtenerFilesystem } from '../../../shared/storage/filesystem';
 import { bytesABase64 } from '../../../shared/utils/base64';
 import { ArchivosLocalRepository, type UploadStatusLocal } from '../model/archivos-local.repository';
@@ -259,7 +260,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
   const avisarResultado = (resultado: ResultadoLote, elegidas: number) => {
     if (resultado.fallidas === 0 && resultado.omitidas === 0) return;
     if (elegidas === 1 && resultado.fallidas === 1) {
-      Alert.alert('Error al adjuntar foto', resultado.ultimoError ?? 'No se pudo capturar o procesar la fotografía.');
+      avisar(`No se pudo adjuntar la foto. ${resultado.ultimoError ?? 'No se pudo capturar o procesar la fotografía.'}`, { tipo: 'error' });
       return;
     }
     const partes: string[] = [];
@@ -273,7 +274,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
         `${plural(resultado.omitidas, 'foto no se agregó', 'fotos no se agregaron')}: cada servicio admite hasta ${MAX_FOTOS_POR_SERVICIO} fotos.`,
       );
     }
-    Alert.alert(`Se guardaron ${resultado.guardadas} de ${elegidas} fotos`, partes.join(' '));
+    avisar(`Se guardaron ${resultado.guardadas} de ${elegidas} fotos. ${partes.join(' ')}`, { tipo: resultado.fallidas > 0 ? 'error' : 'info' });
   };
 
   const handleCapturar = async (origen: 'CAMARA' | 'GALERIA'): Promise<void> => {
@@ -282,7 +283,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
     }
     const cupoActual = cupoDeFotos(fotosRef.current.length);
     if (cupoActual === 0) {
-      Alert.alert('Límite de fotos alcanzado', MENSAJE_LIMITE);
+      avisar(`Límite de fotos alcanzado. ${MENSAJE_LIMITE}`);
       return;
     }
     let resultado: ResultadoLote | null = null;
@@ -308,7 +309,7 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
     } catch (err: unknown) {
       const mensaje =
         err instanceof Error ? err.message : 'No se pudo capturar o procesar la fotografía.';
-      Alert.alert('Error al adjuntar foto', mensaje);
+      avisar(`No se pudo adjuntar la foto. ${mensaje}`, { tipo: 'error' });
     } finally {
       setOcupado(false);
       setProgreso(null);
@@ -316,14 +317,11 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
 
     // Fotos seguidas con la cámara sin salir del paso: se ofrece la siguiente apenas se guarda una.
     if (origen === 'CAMARA' && resultado?.guardadas && cupoDeFotos(fotosRef.current.length) > 0) {
-      Alert.alert(
-        'Foto guardada',
-        `Lleva ${fotosRef.current.length} de ${MAX_FOTOS_POR_SERVICIO} fotos. ¿Desea tomar otra?`,
-        [
-          { text: 'Terminar', style: 'cancel' },
-          { text: 'Tomar otra', onPress: () => handleCapturar('CAMARA') },
-        ],
-      );
+      // Aviso breve (no bloquea): ofrece la siguiente foto sin obligar a responder.
+      avisar(`Foto guardada. Lleva ${fotosRef.current.length} de ${MAX_FOTOS_POR_SERVICIO} fotos.`, {
+        tipo: 'exito',
+        accion: { texto: 'Tomar otra', onPress: () => void handleCapturar('CAMARA') },
+      });
     }
   };
 
@@ -334,13 +332,10 @@ export const GaleriaEvidenciasFotos: React.FC<GaleriaEvidenciasFotosProps> = ({
       fotosRef.current = restantes;
       onFotosChangeRef.current(restantes);
       if (resultado === 'EXCLUIDA') {
-        Alert.alert(
-          'Foto quitada del servicio',
-          'Esta foto ya se había enviado al servidor. Si no debe aparecer en el informe, avise a su supervisor.',
-        );
+        avisar('Foto quitada del servicio. Ya se había enviado al servidor: si no debe aparecer en el informe, avise a su supervisor.');
       }
     } catch {
-      Alert.alert('No se pudo eliminar', 'La foto sigue en el registro. Inténtelo de nuevo.');
+      avisar('No se pudo eliminar la foto: sigue en el registro. Inténtelo de nuevo.', { tipo: 'error' });
     }
   };
 

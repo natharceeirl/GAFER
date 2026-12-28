@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { Kysely } from 'kysely';
-import { SedeAtencion } from '@gafer/contracts';
+import { SedeAtencion, UltimaVisitaServicio } from '@gafer/contracts';
 import { GaferDatabase } from '../../../database/types';
 import { SedesAtencionRepository } from '../../domain/ports/sedes-atencion.repository';
-import { cargarCatalogoServicios, cargarUltimaVisitaServicios } from './catalogo-servicio';
+import { cargarCatalogoServicios, cargarUltimaVisitaServicios, superficiesContrato } from './catalogo-servicio';
 
 @Injectable()
 export class KyselySedesAtencionRepository implements SedesAtencionRepository {
@@ -22,6 +22,8 @@ export class KyselySedesAtencionRepository implements SedesAtencionRepository {
         'servicios_contratados.equipos_autorizados',
         'servicios_contratados.dosis_referencial',
         'servicios_contratados.observaciones',
+        'servicios_contratados.area_tratar_m2',
+        'servicios_contratados.area_total_m2',
         'proyectos.id as proyecto_id',
         'proyectos.nombre as sede_nombre',
         'proyectos.direccion_sede',
@@ -40,12 +42,8 @@ export class KyselySedesAtencionRepository implements SedesAtencionRepository {
       .execute();
     if (filas.length === 0) return [];
 
+    // La última visita no viaja con todas las sedes: se pide solo para el servicio que se abre (ultima-visita).
     const catalogoDe = await cargarCatalogoServicios(this.db, filas);
-    const ultimaVisitaPorServicio = await cargarUltimaVisitaServicios(
-      this.db,
-      filas.map((f) => f.servicio_id),
-      new Map(filas.map((f) => [f.servicio_id, new Set(f.equipos_autorizados)])),
-    );
     const sedes = new Map<string, SedeAtencion>();
     for (const f of filas) {
       let sede = sedes.get(f.proyecto_id);
@@ -68,9 +66,20 @@ export class KyselySedesAtencionRepository implements SedesAtencionRepository {
         dosisReferencial: f.dosis_referencial,
         ...catalogoDe(f),
         observaciones: f.observaciones,
-        ultimaVisita: ultimaVisitaPorServicio.get(f.servicio_id) ?? null,
+        ...superficiesContrato(f),
       });
     }
     return [...sedes.values()];
+  }
+
+  async obtenerUltimaVisita(servicioId: string): Promise<UltimaVisitaServicio | null> {
+    const servicio = await this.db
+      .selectFrom('servicios_contratados')
+      .select(['id', 'equipos_autorizados'])
+      .where('id', '=', servicioId)
+      .executeTakeFirst();
+    if (!servicio) return null;
+    const ultimas = await cargarUltimaVisitaServicios(this.db, [servicio.id], new Map([[servicio.id, new Set(servicio.equipos_autorizados)]]));
+    return ultimas.get(servicio.id) ?? null;
   }
 }

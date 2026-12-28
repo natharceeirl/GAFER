@@ -9,10 +9,13 @@ import type {
   EspecieRoedorDrt,
   ItemEstacionPlanilla,
   LoteCeboDrt,
+  LoteDisponibleAgenda,
   TipoCeboDrt,
   TipoTrampaDrt,
+  UltimaVisitaServicio,
 } from '@gafer/contracts';
 import { TipoCeboDrtSchema } from '@gafer/contracts';
+import { loteSugerido } from './lotes-inventario';
 import {
   calcularConsumoGramos,
   claveEstacion,
@@ -53,6 +56,10 @@ export interface DrtLocal {
   ceboPropio: string[];
   /** Totales corregidos a mano; los demás se calculan desde las estaciones. */
   resultadosManual: CampoResultado[];
+  /** D2b: el técnico eligió a mano «Sin aplicación en esta visita» (sí o no): ya no se propone sola. */
+  sinAplicacionManual?: boolean;
+  /** D2a-11: último nivel de infestación propuesto; si el técnico elige otro, ya no se cambia solo. */
+  nivelSugerido?: string;
 }
 
 export const CEBO_VISITA_VACIO: CeboVisita = {
@@ -117,6 +124,8 @@ export function normalizarDrtLocal(crudo: unknown, estaciones: readonly ItemEsta
     resultadosManual: Array.isArray(c.resultadosManual)
       ? c.resultadosManual.filter((k): k is CampoResultado => (CAMPOS_RESULTADO as readonly string[]).includes(k as string))
       : [],
+    ...(c.sinAplicacionManual === true ? { sinAplicacionManual: true } : {}),
+    ...(texto(c.nivelSugerido) ? { nivelSugerido: texto(c.nivelSugerido) } : {}),
   };
 }
 
@@ -355,24 +364,38 @@ function formulacionDe(i: InsumoConfigLeve): TipoCeboDrt | undefined {
 }
 
 /**
- * Cebo de la visita a partir del insumo raticida autorizado del servicio. El catálogo de la agenda hoy solo trae
- * nombre, principio activo y dosis: lote, vencimiento y presentación se usan si algún día llegan; si no, queda vacío.
+ * Cebo de la visita a partir del insumo raticida autorizado del servicio y del cebo de la última visita (§8.2). La
+ * formulación y los gramos salen de la última visita (o de la dosis del catálogo); el lote, del único lote vigente del
+ * inventario o, sin inventario descargado, del de la última visita (D2a-2).
  */
-export function ceboVisitaDesdeInsumos(insumos: ReadonlyArray<string | InsumoConfigLeve> | undefined): CeboVisita {
+export function ceboVisitaDesdeInsumos(
+  insumos: ReadonlyArray<string | InsumoConfigLeve> | undefined,
+  previo?: UltimaVisitaServicio['cebo'],
+  hoy: string = new Date().toISOString().slice(0, 10),
+): CeboVisita {
   const raticida = (insumos ?? [])
     .filter((i): i is InsumoConfigLeve => typeof i === 'object' && i !== null)
     .find(esRaticida);
-  if (!raticida) return CEBO_VISITA_VACIO;
-  const extra = raticida as Record<string, unknown>;
-  const vencimiento = texto(extra.vencimiento);
-  const gramosPorEstacion = /(\d+(?:[.,]\d+)?)\s*g\b(?=\D*estaci)/i.exec(raticida.dosisReferencial ?? '');
+  if (!raticida && !previo) return CEBO_VISITA_VACIO;
+  const extra = (raticida ?? {}) as Record<string, unknown>;
+  const vencimientoCatalogo = texto(extra.vencimiento);
+  const gramosPorEstacion = /(\d+(?:[.,]\d+)?)\s*g\b(?=\D*estaci)/i.exec(raticida?.dosisReferencial ?? '');
+  const tipoPrevio = TipoCeboDrtSchema.safeParse(previo?.tipoCebo);
+  const lotes = Array.isArray(extra.lotesDisponibles) ? (extra.lotesDisponibles as LoteDisponibleAgenda[]) : undefined;
+  const loteCatalogo = texto(extra.lote)
+    ? { lote: texto(extra.lote), ...(/^\d{4}-\d{2}-\d{2}$/.test(vencimientoCatalogo) ? { vencimiento: vencimientoCatalogo } : {}) }
+    : undefined;
+  const lote = loteSugerido(lotes, previo?.lote ? { lote: previo.lote, vencimiento: previo.vencimiento } : loteCatalogo, hoy);
+  const componente = previo?.componenteActivo?.trim() || raticida?.principioActivo?.trim();
+  const tipoCebo = tipoPrevio.success ? tipoPrevio.data : raticida ? formulacionDe(raticida) : undefined;
   return {
     ...CEBO_VISITA_VACIO,
-    ...(raticida.principioActivo?.trim() ? { componenteActivo: raticida.principioActivo.trim() } : {}),
-    tipoCebo: formulacionDe(raticida),
-    cantidadGramos: gramosPorEstacion ? Number(gramosPorEstacion[1].replace(',', '.')) : undefined,
-    lote: texto(extra.lote),
-    vencimiento: /^\d{4}-\d{2}-\d{2}$/.test(vencimiento) ? vencimiento : undefined,
+    ...(componente ? { componenteActivo: componente } : {}),
+    tipoCebo,
+    ...(tipoCebo === 'OTRO' && previo?.tipoCeboOtro ? { tipoCeboOtro: previo.tipoCeboOtro } : {}),
+    cantidadGramos: previo?.cantidadGramos ?? (gramosPorEstacion ? Number(gramosPorEstacion[1].replace(',', '.')) : undefined),
+    lote: lote?.lote ?? '',
+    vencimiento: lote?.vencimiento,
   };
 }
 
@@ -474,4 +497,53 @@ export function alternarEspecieRoedor(acta: ActaServicioDrtBorrador, especie: Es
   }
   const sinEspecie = cambiarCapturaEspecie(acta, especie, 0);
   return { ...sinEspecie, roedoresDetectados: acta.roedoresDetectados.filter((e) => e !== especie) };
+}
+
+const SINONIMOS_NIVEL: Record<'NULO' | 'BAJO' | 'MODERADO' | 'ALTO', readonly string[]> = {
+  NULO: ['nulo', 'ninguno', 'sin infestacion'],
+  BAJO: ['bajo', 'leve'],
+  MODERADO: ['moderado', 'medio'],
+  ALTO: ['alto', 'severo'],
+};
+
+export interface NivelSugerido {
+  nivel: string;
+  /** Estaciones con consumo o captura. */
+  activas: number;
+  /** Estaciones evaluadas (sin contar sin acceso, extraviadas ni retiradas). */
+  evaluadas: number;
+}
+
+/**
+ * D2a-11: nivel de infestación sugerido por la proporción de estaciones con actividad (consumo de cebo o captura):
+ * 0 % nulo, hasta 10 % bajo, hasta 30 % moderado y más alto. Se elige la opción equivalente del catálogo; en la
+ * instalación (no se evalúa consumo) o sin estaciones evaluadas no se sugiere.
+ */
+export function nivelInfestacionSugerido(
+  estaciones: readonly ItemEstacionPlanilla[],
+  opciones: readonly string[],
+  primeraVisita: boolean | undefined,
+): NivelSugerido | undefined {
+  if (primeraVisita) return undefined;
+  const evaluadas = estaciones.filter((e) => !e.retirada && (e.estado === 'SIN_ACTIVIDAD' || e.estado === 'CON_CONSUMO'));
+  if (evaluadas.length === 0) return undefined;
+  const activas = evaluadas.filter((e) => e.estado === 'CON_CONSUMO').length;
+  const proporcion = activas / evaluadas.length;
+  const clave = activas === 0 ? 'NULO' : proporcion <= 0.1 ? 'BAJO' : proporcion <= 0.3 ? 'MODERADO' : 'ALTO';
+  const nivel = opciones.find((o) => SINONIMOS_NIVEL[clave].includes(normalizar(o).toLowerCase().trim()));
+  return nivel ? { nivel, activas, evaluadas: evaluadas.length } : undefined;
+}
+
+/** Propone el nivel sugerido mientras el técnico no haya elegido otro. Devuelve el mismo objeto si no cambia. */
+export function proponerNivelInfestacionDrt<F extends { tipoServicio: string; nivelInfestacion: string; drtLocal?: DrtLocal }>(
+  formulario: F,
+  acta: Pick<ActaServicioDrtBorrador, 'planillaEstaciones' | 'primeraVisita'>,
+  opciones: readonly string[],
+): F {
+  if (formulario.tipoServicio !== 'DRT' || !formulario.drtLocal) return formulario;
+  const actual = formulario.nivelInfestacion.trim();
+  if (actual && actual !== formulario.drtLocal.nivelSugerido) return formulario;
+  const sugerido = nivelInfestacionSugerido(acta.planillaEstaciones, opciones, acta.primeraVisita)?.nivel;
+  if (!sugerido || sugerido === actual) return formulario;
+  return { ...formulario, nivelInfestacion: sugerido, drtLocal: { ...formulario.drtLocal, nivelSugerido: sugerido } };
 }

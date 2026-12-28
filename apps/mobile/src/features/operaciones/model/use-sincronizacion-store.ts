@@ -21,6 +21,8 @@ import {
 import { useBorradorStore } from './use-borrador-store';
 import { BorradorRepository } from './borrador-repository';
 import { log } from '../../../shared/log';
+import { reclamarPendientesSinTecnico } from './pendientes-sin-tecnico';
+import { traducirRechazo } from '../../../shared/api/mensajes-rechazo';
 
 interface EstadoSincronizacion {
   sincronizando: boolean;
@@ -90,7 +92,8 @@ async function leerRechazos(outbox: OutboxQueue, envios: EnviosServicioRepositor
   for (const [rechazos, cierreRechazado] of [[operaciones, false], [cierres, true]] as const) {
     for (const { servicioId, motivo } of rechazos) {
       const aviso: AvisoRechazoServicio = avisos.get(servicioId) ?? { servicioId, motivos: [], cierreRechazado: false };
-      const texto = motivo?.replace(/^HTTP \d+:\s*/, '').trim() || 'El servidor rechazó el envío sin indicar el motivo.';
+      // D1: también los motivos guardados antes de esta versión se muestran con la acción a seguir.
+      const texto = traducirRechazo({ mensaje: motivo });
       if (!aviso.motivos.includes(texto)) aviso.motivos.push(texto);
       aviso.cierreRechazado ||= cierreRechazado;
       avisos.set(servicioId, aviso);
@@ -187,6 +190,14 @@ export const useSincronizacionStore = create<EstadoSincronizacion>((set, get) =>
     descartadosDurantePasada.clear();
     set({ sincronizando: true });
     try {
+      if (usuarioId) {
+        // Lo que la actualización de la app dejó sin técnico lo envía quien usa el teléfono: si no, nadie lo enviaría.
+        const reclamados = await reclamarPendientesSinTecnico(obtenerBaseDeDatos(), usuarioId)
+          .catch(() => ({ envios: 0, archivos: 0 }));
+        if (reclamados.envios + reclamados.archivos > 0) {
+          log.warn(`Pendientes sin técnico asignados a la sesión: ${reclamados.envios} envío(s), ${reclamados.archivos} archivo(s).`);
+        }
+      }
       outbox = deps?.outbox ?? new OutboxQueue(undefined, usuarioId);
       envios = deps?.envios ?? new EnviosServicioRepository(undefined, usuarioId);
       if (reintento) {

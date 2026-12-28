@@ -81,6 +81,7 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // Operaciones
   ['GET /api/operaciones/agenda', 'AST'],
   ['GET /api/operaciones/agenda/sedes-activas', 'AST'],
+  ['GET /api/operaciones/agenda/servicios/:servicioId/ultima-visita', 'AST'],
   // Programación de visitas (GAF-72): la hacen Administración y Supervisión; el Técnico las ve en su agenda
   ['POST /api/operaciones/visitas', 'AS'],
   ['GET /api/operaciones/visitas', 'AS'],
