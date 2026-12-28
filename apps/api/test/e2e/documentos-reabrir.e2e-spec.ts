@@ -217,6 +217,27 @@ describe('Reabrir un documento aprobado para modificarlo (GAF-51)', () => {
     expect((await t.db.query('SELECT count(*)::int AS n FROM documentos WHERE inspeccion_id = $1', [inspeccionId])).rows[0].n).toBe(1);
   });
 
+  it('reaprobar desde la web cierra la inspección observada y deja el cierre en la bitácora de la inspección', async () => {
+    const { documentoId, inspeccionId } = await aprobadoConPdf();
+    expect((await reabrir(documentoId, CUERPO)).status).toBe(201);
+    expect((await t.db.query('SELECT estado FROM inspecciones WHERE id = $1', [inspeccionId])).rows[0].estado).toBe('OBSERVADO');
+
+    expect((await http.post(`/documentos/${documentoId}/transicion`, { nuevoEstado: 'APROBADO' }, supervisor)).status).toBe(201);
+
+    expect((await t.db.query('SELECT estado FROM inspecciones WHERE id = $1', [inspeccionId])).rows[0].estado).toBe('CERRADO');
+    const { rows: [supervisorPersonal] } = await t.db.query(`SELECT id FROM personal WHERE usuario = 'SUP.REA'`);
+    const { rows } = await t.db.query(
+      `SELECT actor_id, payload_anterior, payload_nuevo FROM inspecciones_auditoria
+        WHERE inspeccion_id = $1 AND accion = 'CIERRE' AND payload_nuevo->>'origen' = 'WEB'`,
+      [inspeccionId],
+    );
+    expect(rows).toEqual([{
+      actor_id: supervisorPersonal.id,
+      payload_anterior: { estado: 'OBSERVADO' },
+      payload_nuevo: { estado: 'CERRADO', origen: 'WEB', documentoId, detalle: 'Cerrada al reaprobar el informe desde la web' },
+    }]);
+  });
+
   it('también se reabre un documento ya enviado al cliente', async () => {
     const { documentoId } = await aprobadoConPdf();
     expect((await http.post(`/documentos/${documentoId}/transicion`, { nuevoEstado: 'ENVIADO' }, supervisor)).status).toBe(201);

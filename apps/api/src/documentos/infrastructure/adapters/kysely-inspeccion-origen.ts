@@ -4,6 +4,8 @@ import { KYSELY_DATABASE } from '../../../database/database.module';
 import { GaferDatabase } from '../../../database/types';
 import { ContextoTransaccional } from '../../domain/ports/numerador-correlativo.port';
 import {
+  CierreWeb,
+  DETALLE_CIERRE_WEB,
   InspeccionOrigen,
   InspeccionOrigenPort,
   mensajeInspeccionNoCerrable,
@@ -44,7 +46,7 @@ export class KyselyInspeccionOrigen implements InspeccionOrigenPort {
     }
   }
 
-  async cerrarTrasCorreccionWeb(inspeccionId: string, contexto: ContextoTransaccional): Promise<void> {
+  async cerrarTrasCorreccionWeb(inspeccionId: string, cierre: CierreWeb, contexto: ContextoTransaccional): Promise<void> {
     const ejecutor = contexto as Transaction<GaferDatabase>;
     const resultado = await ejecutor
       .updateTable('inspecciones')
@@ -55,5 +57,25 @@ export class KyselyInspeccionOrigen implements InspeccionOrigenPort {
     if (Number(resultado.numUpdatedRows ?? 0) === 0) {
       throw new ConflictException(mensajeInspeccionNoCerrable(inspeccionId));
     }
+    // La bitácora de la inspección (solo inserción, 030) registra el cierre: sin él, los datos tardíos del técnico se
+    // rechazarían sin rastro de quién cerró la inspección. El actor debe existir en personal (clave foránea).
+    const actorId = cierre.actorId;
+    if (!actorId) return;
+    const payloadAnterior = JSON.stringify({ estado: 'OBSERVADO' });
+    const payloadNuevo = JSON.stringify({ estado: 'CERRADO', origen: 'WEB', documentoId: cierre.documentoId, detalle: DETALLE_CIERRE_WEB });
+    await ejecutor
+      .insertInto('inspecciones_auditoria')
+      .columns(['inspeccion_id', 'actor_id', 'accion', 'payload_anterior', 'payload_nuevo'])
+      .expression((eb) => eb
+        .selectFrom('personal')
+        .select([
+          sql<string>`${inspeccionId}::uuid`.as('inspeccion_id'),
+          'id',
+          sql<string>`'CIERRE'`.as('accion'),
+          sql<string>`${payloadAnterior}::jsonb`.as('payload_anterior'),
+          sql<string>`${payloadNuevo}::jsonb`.as('payload_nuevo'),
+        ])
+        .where('id', '=', actorId))
+      .execute();
   }
 }
