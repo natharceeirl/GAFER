@@ -50,21 +50,24 @@ describe('capa de calor de PlanoConImagen', () => {
     const registro = lienzo.registros.get(capa()!);
     // E1 (roja) en (0.25, 0.5); E2 (sin aura) en (0.5, 0.5).
     const centro = alfaEn(registro, 0.25, 0.5);
-    expect(centro).toBeGreaterThan(150);
-    expect(alfaEn(registro, 0.32, 0.5)).toBeLessThan(centro);
-    expect(alfaEn(registro, 0.32, 0.5)).toBeGreaterThan(0);
-    expect(alfaEn(registro, 0.5, 0.5)).toBeLessThan(alfaEn(registro, 0.32, 0.5));
+    expect(centro).toBeGreaterThan(180);
+    const cerca = alfaEn(registro, 0.36, 0.5);
+    const lejos = alfaEn(registro, 0.42, 0.5);
+    expect(cerca).toBeLessThan(centro);
+    expect(lejos).toBeLessThan(cerca);
+    expect(lejos).toBeGreaterThan(0);
+    expect(alfaEn(registro, 0.5, 0.5)).toBeLessThan(lejos);
     expect(alfaEn(registro, 0.9, 0.5)).toBe(0);
   });
 
   it('dos estaciones próximas con aura colorean también el área entre ellas', () => {
     const dos = [estacionApi({ colorAura: 'NARANJA' }), estacionApi({ id: E2, numero: 2, colorAura: 'NARANJA' })].map((e) => ({ estacion: e.estacion }));
-    const juntas = { ...imagen, ubicaciones: { [E1]: { x: 0.4, y: 0.5 }, [E2]: { x: 0.5, y: 0.5 } } };
+    const juntas = { ...imagen, ubicaciones: { [E1]: { x: 0.3, y: 0.5 }, [E2]: { x: 0.5, y: 0.5 } } };
     render(<PlanoConImagen nombre="Almacen" imagen={juntas} estaciones={dos} seleccionadaId={null} onSeleccionar={vi.fn()} aura />);
-    const conDos = alfaEn(lienzo.registros.get(capa()!), 0.45, 0.5);
+    const conDos = alfaEn(lienzo.registros.get(capa()!), 0.4, 0.5);
     cleanup();
     render(<PlanoConImagen nombre="Almacen" imagen={juntas} estaciones={[dos[0]]} seleccionadaId={null} onSeleccionar={vi.fn()} aura />);
-    expect(conDos).toBeGreaterThan(alfaEn(lienzo.registros.get(capa()!), 0.45, 0.5));
+    expect(conDos).toBeGreaterThan(alfaEn(lienzo.registros.get(capa()!), 0.4, 0.5));
   });
 
   it('sin estaciones con aura la capa queda oculta; con el aura apagada no se monta', () => {

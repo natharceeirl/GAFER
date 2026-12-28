@@ -17,10 +17,10 @@ const alfaEn = (focos: FocoCalor[], radio: number, x: number, y: number) => colo
 
 describe('radioDeCalor', () => {
   it('sigue la separación típica entre estaciones (mediana del vecino más cercano)', () => {
-    const juntas = [0, 100, 200, 300].map((x) => ({ x: 400 + x, y: 500 }));
-    const separadas = [0, 200, 400, 600].map((x) => ({ x: 200 + x, y: 500 }));
-    expect(radioDeCalor(juntas, 1000)).toBeCloseTo(FACTOR_RADIO_CALOR * 100);
-    expect(radioDeCalor(separadas, 1000)).toBeCloseTo(FACTOR_RADIO_CALOR * 200);
+    const juntas = [0, 150, 300, 450].map((x) => ({ x: 200 + x, y: 500 }));
+    const separadas = [0, 220, 440, 660].map((x) => ({ x: 100 + x, y: 500 }));
+    expect(radioDeCalor(juntas, 1000)).toBeCloseTo(FACTOR_RADIO_CALOR * 150);
+    expect(radioDeCalor(separadas, 1000)).toBeCloseTo(FACTOR_RADIO_CALOR * 220);
     expect(radioDeCalor(separadas, 1000)).toBeGreaterThan(radioDeCalor(juntas, 1000));
   });
 
@@ -50,9 +50,11 @@ describe('calorEnPunto y colorDelCalor', () => {
   it('una estación sola: máximo en su centro y se desvanece con la distancia', () => {
     const focos: FocoCalor[] = [{ x: 0, y: 0, colorAura: 'ROJO' }];
     const centro = alfaEn(focos, radio, 0, 0);
-    const cerca = alfaEn(focos, radio, radio, 0);
+    const cerca = alfaEn(focos, radio, 1.5 * radio, 0);
     const lejos = alfaEn(focos, radio, 2 * radio, 0);
-    expect(centro).toBeGreaterThan(0.6);
+    // Una ROJA sola ya llega al tope en su centro: la zona se ve de un vistazo.
+    expect(centro).toBeCloseTo(0.8);
+    expect(alfaEn(focos, radio, 0.8 * radio, 0)).toBeCloseTo(centro);
     expect(cerca).toBeLessThan(centro);
     expect(lejos).toBeLessThan(cerca);
     expect(alfaEn(focos, radio, 5 * radio, 0)).toBe(0);

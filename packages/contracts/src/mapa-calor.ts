@@ -45,30 +45,30 @@ export const PESO_CALOR: Readonly<Record<ColorAura, number>> = {
 
 /** Opacidad máxima del campo según el nivel: ROJO y NARANJA tiñen fuerte; VERDE, apenas. */
 export const OPACIDAD_CALOR: Readonly<Record<NivelCalor, number>> = {
-  VERDE: 0.36,
-  AMARILLO: 0.48,
-  NARANJA: 0.6,
-  ROJO: 0.7,
+  VERDE: 0.4,
+  AMARILLO: 0.55,
+  NARANJA: 0.7,
+  ROJO: 0.8,
 };
 
 const NIVELES: readonly NivelCalor[] = ['VERDE', 'AMARILLO', 'NARANJA', 'ROJO'];
 const ORDEN: Readonly<Record<ColorAura, number>> = { SIN_COLOR: 0, VERDE: 1, AMARILLO: 2, NARANJA: 3, ROJO: 4 };
 
 /** Proporción entre el radio (sigma) de la mancha y la separación típica entre estaciones. */
-export const FACTOR_RADIO_CALOR = 0.33;
+export const FACTOR_RADIO_CALOR = 0.45;
 /** Límites del radio respecto de la escala del plano: ni un punto perdido ni una mancha que tape todo. */
-export const RADIO_CALOR_MIN = 0.03;
-export const RADIO_CALOR_MAX = 0.09;
+export const RADIO_CALOR_MIN = 0.05;
+export const RADIO_CALOR_MAX = 0.12;
 /** Radio con menos de dos estaciones (no hay separación que medir). */
-export const RADIO_CALOR_POR_DEFECTO = 0.06;
+export const RADIO_CALOR_POR_DEFECTO = 0.08;
 /** Más allá de este múltiplo del radio la mancha ya no aporta color visible. */
 const ALCANCE = 3.2;
 /**
- * Curva de la densidad a opacidad: llega al tope con `TOPE_DENSIDAD` (una estación sola casi lo alcanza; varias juntas
+ * Curva de la densidad a opacidad: llega al tope con `TOPE_DENSIDAD` (una estación ROJA sola lo alcanza en su centro; varias juntas
  * lo alcanzan sin pasarse) y el exponente afina la caída, para que la mancha tenga borde y no vele todo el plano.
  */
-const TOPE_DENSIDAD = 0.85;
-const CURVA = 1.2;
+const TOPE_DENSIDAD = 0.5;
+const CURVA = 1.6;
 /** Por debajo de esta opacidad el píxel queda transparente (sin velo en todo el plano). */
 const OPACIDAD_MINIMA = 0.02;
 
