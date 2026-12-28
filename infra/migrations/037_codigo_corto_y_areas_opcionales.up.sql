@@ -1,4 +1,4 @@
--- 036_codigo_corto_y_areas_opcionales
+-- 037_codigo_corto_y_areas_opcionales
 -- El código corto admite hasta 20 caracteres y guiones. Las áreas contratadas se pueden omitir.
 -- Idempotente: el migrador reaplica todas las migraciones en orden.
 

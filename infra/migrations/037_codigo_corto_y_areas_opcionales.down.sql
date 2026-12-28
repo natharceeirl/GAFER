@@ -1,4 +1,4 @@
--- Reversa de 036_codigo_corto_y_areas_opcionales.
+-- Reversa de 037_codigo_corto_y_areas_opcionales.
 -- Falla si quedan áreas nulas o códigos incompatibles con el formato anterior.
 
 ALTER TABLE clientes DROP CONSTRAINT IF EXISTS chk_codigo_corto_format;
