@@ -56,6 +56,8 @@ export interface DrtLocal {
   ceboPropio: string[];
   /** Totales corregidos a mano; los demás se calculan desde las estaciones. */
   resultadosManual: CampoResultado[];
+  /** D2b: el técnico eligió a mano «Sin aplicación en esta visita» (sí o no): ya no se propone sola. */
+  sinAplicacionManual?: boolean;
 }
 
 export const CEBO_VISITA_VACIO: CeboVisita = {
@@ -120,6 +122,7 @@ export function normalizarDrtLocal(crudo: unknown, estaciones: readonly ItemEsta
     resultadosManual: Array.isArray(c.resultadosManual)
       ? c.resultadosManual.filter((k): k is CampoResultado => (CAMPOS_RESULTADO as readonly string[]).includes(k as string))
       : [],
+    ...(c.sinAplicacionManual === true ? { sinAplicacionManual: true } : {}),
   };
 }
 

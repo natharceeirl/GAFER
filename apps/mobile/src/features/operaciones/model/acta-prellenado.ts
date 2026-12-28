@@ -64,7 +64,8 @@ export function propagarCeboAlInsumo(
     ? anterior
     : { id: insumo.insumoId, manuales: camposManualesPrevios(insumo) };
   const automaticos: Pick<InsumoAplicado, CampoInsumoCebo> = {
-    aplicado: ceboVisita.tipoCebo !== 'NINGUNO' && Boolean(lote && vencimiento),
+    // Sin reposición no hay producto aplicado (D2b): se propone «Sin aplicación en esta visita».
+    aplicado: ceboVisita.tipoCebo !== 'NINGUNO' && Boolean(lote && vencimiento) && gramos > 0,
     lote,
     vencimiento,
     ...cantidadEnUnidadDelInsumo(gramos, insumo, ceboVisita.tipoCebo),
@@ -300,4 +301,29 @@ export function sincronizarActaConFormulario(
             }),
     },
   };
+}
+
+/** Gramos de cebo puestos o repuestos en la visita, en todas las estaciones de cebo (cualquier lote). */
+function gramosCeboDeLaVisita(acta: Pick<ActaServicioDrtBorrador, 'planillaEstaciones' | 'primeraVisita'>): number {
+  return acta.planillaEstaciones.reduce((total, est) => {
+    if (est.retirada || esTrampa(est) || est.tipoCebo === 'NINGUNO') return total;
+    const cantidad = (est.esInstalacion ?? acta.primeraVisita)
+      ? est.cantidadGramos
+      : est.cantidadReposicion ?? est.repuestoGramos ?? est.consumoGramos;
+    return total + (cantidad ?? 0);
+  }, 0);
+}
+
+/**
+ * D2b: en DRT, una visita sin reposición de cebo y sin otro insumo aplicado propone «Sin aplicación en esta visita»;
+ * con reposición deja de proponerse. Lo que el técnico eligió a mano no se cambia. Devuelve el mismo objeto si no cambia.
+ */
+export function proponerSinAplicacionDrt<F extends FormularioConInsumoCebo>(
+  formulario: F,
+  acta: Pick<ActaServicioDrtBorrador, 'planillaEstaciones' | 'primeraVisita'>,
+): F {
+  if (formulario.tipoServicio !== 'DRT' || formulario.drtLocal?.sinAplicacionManual) return formulario;
+  const propuesta = gramosCeboDeLaVisita(acta) === 0 && !formulario.insumos.some((i) => i.aplicado);
+  if (Boolean(formulario.sinAplicacion) === propuesta) return formulario;
+  return { ...formulario, sinAplicacion: propuesta };
 }

@@ -174,6 +174,22 @@ describe('Inventario (GAF-78, GAF-79, GAF-80)', () => {
     });
   });
 
+  describe('D2b: monitoreo sin consumo', () => {
+    it('cierra declarando «sin aplicación» sin inventar cantidades y no toca el stock', async () => {
+      await entrada(10);
+      const inspeccionId = await abrirInspeccion();
+      const res = await http.post(`/operaciones/inspecciones/${inspeccionId}/cerrar`, { consumos: [], sinAplicacion: true }, tecnico);
+      expect(res.status).toBe(201);
+      expect((await stockDelInsumo()).cantidadDisponible).toBe(10);
+    });
+
+    it('rechaza (400) declarar sin aplicación y a la vez enviar consumos', async () => {
+      const inspeccionId = await abrirInspeccion();
+      const res = await http.post(`/operaciones/inspecciones/${inspeccionId}/cerrar`, { consumos: [consumo(1)], sinAplicacion: true }, tecnico);
+      expect(res.status).toBe(400);
+    });
+  });
+
   describe('GAF-78: descuento al cerrar el servicio', () => {
     it('cerrar una inspección descuenta una sola vez lo consumido, convertido a la unidad del insumo', async () => {
       await entrada(10);

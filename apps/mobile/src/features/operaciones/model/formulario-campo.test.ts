@@ -12,6 +12,7 @@ import {
   tipoDocumentoDe,
   completarZonasInsumos,
   cambiarAreasAtendidas,
+  marcarSinAplicacion,
   type FormularioCampo,
   type ResumenPaso,
   INSUMOS_CATALOGO_SEMILLA,
@@ -688,6 +689,35 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       const cambiado = cambiarAreasAtendidas(conInsumos, 'Cocina y almacén');
       expect(cambiado.areas).toBe('Cocina y almacén');
       expect(cambiado.insumos.map((i) => i.zonas)).toEqual(['Cocina y almacén', 'Patio', 'Cocina y almacén']);
+    });
+  });
+
+  describe('«Sin aplicación en esta visita» (D2b)', () => {
+    function sinNada(): FormularioCampo {
+      const f = formularioCompleto();
+      return { ...f, insumos: f.insumos.map((i) => ({ ...i, aplicado: false, lote: '', vencimiento: '', cantidad: '' })) };
+    }
+
+    it('sin insumo aplicado el cierre lo exige, salvo que se declare «Sin aplicación»', () => {
+      expect(validarCierre(sinNada()).insumos).toBeDefined();
+      expect(validarCamposCierre(sinNada()).insumos).toBeDefined();
+      const declarado = marcarSinAplicacion(sinNada(), true);
+      expect(validarCierre(declarado)).toEqual({});
+      expect(validarCamposCierre(declarado)).toEqual({});
+    });
+
+    it('marcarla desmarca los insumos aplicados; desmarcarla no inventa nada', () => {
+      const declarado = marcarSinAplicacion(formularioCompleto(), true);
+      expect(declarado.sinAplicacion).toBe(true);
+      expect(declarado.insumos.every((i) => !i.aplicado)).toBe(true);
+      expect(marcarSinAplicacion(declarado, false)).toMatchObject({ sinAplicacion: false });
+    });
+
+    it('el cierre declara sin aplicación y no envía consumos; con un insumo aplicado no se puede cerrar así', () => {
+      expect(aCerrarInspeccionPayload(marcarSinAplicacion(sinNada(), true))).toMatchObject({ consumos: [], sinAplicacion: true });
+      expect(aCerrarInspeccionPayload(formularioCompleto())).not.toHaveProperty('sinAplicacion');
+      const contradictorio = { ...formularioCompleto(), sinAplicacion: true };
+      expect(validarCierre(contradictorio).insumos).toMatch(/Sin aplicación/);
     });
   });
 });

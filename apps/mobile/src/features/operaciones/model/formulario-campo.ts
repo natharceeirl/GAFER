@@ -105,6 +105,11 @@ export interface FormularioCampo {
   /** Catálogo de equipos autorizados del servicio (permite mostrar equipos fuera de la semilla). */
   equiposCatalogo?: EquipoCatalogoItem[];
   insumos: InsumoAplicado[]; // Insumos autorizados con dosis y datos aplicados
+  /**
+   * D2b: la visita se cierra sin aplicar productos (monitoreo sin consumo, DSS/DSF sin producto). Cumple el bloque de
+   * insumos sin inventar cantidades. Ausente en borradores anteriores.
+   */
+  sinAplicacion?: boolean;
   metodos: string[]; // Métodos de aplicación seleccionados
   /** Detalle propio de DSS, DSF, LRA y LTG. Ausente en otros servicios y en borradores anteriores. */
   detalleServicio?: DetalleServicio;
@@ -721,6 +726,15 @@ export function completarZonasInsumos(insumos: InsumoAplicado[], areas: string |
   return insumos.map((i) => (i.aplicado && vacio(i.zonas) ? { ...i, zonas } : i));
 }
 
+/** D2b: «Sin aplicación en esta visita». Al marcarla se desmarcan los insumos (sus datos quedan por si se corrige). */
+export function marcarSinAplicacion<F extends Pick<FormularioCampo, 'insumos' | 'sinAplicacion'>>(f: F, sinAplicacion: boolean): F {
+  return {
+    ...f,
+    sinAplicacion,
+    insumos: sinAplicacion ? f.insumos.map((i) => (i.aplicado ? { ...i, aplicado: false } : i)) : f.insumos,
+  };
+}
+
 /** Cambia las áreas atendidas: las zonas de insumos que repetían las áreas anteriores (o vacías) las siguen. */
 export function cambiarAreasAtendidas<F extends Pick<FormularioCampo, 'areas' | 'insumos'>>(f: F, areas: string): F {
   const anteriores = f.areas?.trim() ?? '';
@@ -792,8 +806,10 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
 
   // Bloque 3: Insumos químicos
   const aplicados = f.insumos.filter((i) => i.aplicado);
-  if (aplicados.length === 0 && !sinInsumosAutorizados(f)) {
-    errores.insumos = 'Marque al menos un insumo aplicado en la inspección.';
+  if (f.sinAplicacion && aplicados.length > 0) {
+    errores.insumos = 'Marcó «Sin aplicación en esta visita» y también un insumo aplicado: deje solo una de las dos.';
+  } else if (aplicados.length === 0 && !sinInsumosAutorizados(f) && !f.sinAplicacion) {
+    errores.insumos = 'Marque al menos un insumo aplicado o «Sin aplicación en esta visita».';
   } else if (aplicados.length > 0) {
     const tieneCamposIncompletos = aplicados.some(
       (i) =>
@@ -898,8 +914,10 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
   }
 
   const aplicados = f.insumos.filter((i) => i.aplicado);
-  if (aplicados.length === 0 && !sinInsumosAutorizados(f)) {
-    campos.insumos = 'Marque al menos un insumo aplicado en el servicio.';
+  if (f.sinAplicacion && aplicados.length > 0) {
+    campos.insumos = 'Deje solo «Sin aplicación en esta visita» o los insumos aplicados.';
+  } else if (aplicados.length === 0 && !sinInsumosAutorizados(f) && !f.sinAplicacion) {
+    campos.insumos = 'Marque al menos un insumo aplicado o «Sin aplicación en esta visita».';
   } else if (aplicados.length > 0) {
     for (const ins of aplicados) {
       if (vacio(ins.lote)) {
@@ -1034,7 +1052,9 @@ export function aCerrarInspeccionPayload(f: FormularioCampo): CerrarInspeccion {
     }));
 
   const personalDetalle = personalDelCierre(f);
+  const sinAplicacion = Boolean(f.sinAplicacion) && consumos.length === 0;
   return {
+    ...(sinAplicacion ? { sinAplicacion: true } : {}),
     consumos,
     equiposIds: f.equipos,
     personalIds: undefined,

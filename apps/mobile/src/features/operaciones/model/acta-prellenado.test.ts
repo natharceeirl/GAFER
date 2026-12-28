@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ActaServicioDrtBorrador, ItemEstacionPlanilla, LoteDisponibleAgenda } from '@gafer/contracts';
-import { editarInsumoAplicado, lotesSugeridosInsumo, prellenarActaDesdeFormulario, propagarCeboAlInsumo } from './acta-prellenado';
+import { editarInsumoAplicado, lotesSugeridosInsumo, prellenarActaDesdeFormulario, propagarCeboAlInsumo, proponerSinAplicacionDrt } from './acta-prellenado';
 import { crearFormularioCampo } from './formulario-campo';
 import { DRT_LOCAL_VACIO } from './drt-visita';
 
@@ -230,6 +230,39 @@ describe('propagarCeboAlInsumo', () => {
     });
   });
 
+  describe('D2b: monitoreo sin consumo', () => {
+    it('sin reposición el cebo no queda «Aplicado» y se propone «Sin aplicación en esta visita»', () => {
+      const visita = acta({ planillaEstaciones: [estacion(1, { estado: 'SIN_ACTIVIDAD', cantidadReposicion: 0 }), estacion(2, { cantidadReposicion: 0 })] });
+      const r = proponerSinAplicacionDrt(propagarCeboAlInsumo(formularioDrt(), visita), visita);
+      expect(r.insumos[1]).toMatchObject({ aplicado: false, cantidad: '' });
+      expect(r.sinAplicacion).toBe(true);
+    });
+
+    it('con reposición se aplica el cebo y deja de proponerse', () => {
+      const sinConsumo = acta({ planillaEstaciones: [estacion(1, { cantidadReposicion: 0 })] });
+      const propuesto = proponerSinAplicacionDrt(propagarCeboAlInsumo(formularioDrt(), sinConsumo), sinConsumo);
+      const conConsumo = acta({ planillaEstaciones: [estacion(1, { cantidadReposicion: 15 })] });
+      const r = proponerSinAplicacionDrt(propagarCeboAlInsumo(propuesto, conConsumo), conConsumo);
+      expect(r.insumos[1]).toMatchObject({ aplicado: true, cantidad: '15' });
+      expect(r.sinAplicacion).toBe(false);
+    });
+
+    it('lo que el técnico eligió a mano no se cambia solo', () => {
+      const visita = acta({ planillaEstaciones: [estacion(1, { cantidadReposicion: 0 })] });
+      const base = formularioDrt();
+      const manual = { ...base, sinAplicacion: false, drtLocal: { ...base.drtLocal, sinAplicacionManual: true } };
+      expect(proponerSinAplicacionDrt(manual, visita).sinAplicacion).toBe(false);
+      expect(proponerSinAplicacionDrt(manual, visita)).toBe(manual);
+    });
+
+    it('fuera de DRT no se propone', () => {
+      const dss = crearFormularioCampo({
+        cliente: { razonSocial: 'C' }, sede: { nombre: 'S' }, servicio: { id: 's', tipo: 'DSS', tipoServicio: 'DSS' },
+      });
+      expect(proponerSinAplicacionDrt(dss, acta())).toBe(dss);
+    });
+  });
+
   it('actualiza los campos automáticos y conserva correcciones incluso si están vacías', () => {
     const inicial = propagarCeboAlInsumo(formularioDrt(), acta({ planillaEstaciones: [estacion(1, { consumoGramos: 4 })] }));
     const editado = editarInsumoAplicado(inicial, 'cebo', { lote: '', aplicado: false, zonas: 'Patio' });
@@ -241,7 +274,7 @@ describe('propagarCeboAlInsumo', () => {
   });
 
   it('completa las zonas del cebo aplicado incluso si los demás campos ya están sincronizados', () => {
-    const visita = acta();
+    const visita = acta({ planillaEstaciones: [estacion(1, { cantidadReposicion: 10 })] });
     const sincronizado = propagarCeboAlInsumo({ ...formularioDrt(), areas: '' }, visita);
     expect(sincronizado.insumos[1].zonas).toBe('');
 

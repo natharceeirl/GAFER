@@ -39,6 +39,7 @@ import {
   MENSAJE_SIN_INSUMOS_AUTORIZADOS,
   completarZonasInsumos,
   cambiarAreasAtendidas,
+  marcarSinAplicacion,
   crearFormularioCampo,
   requiereNivelInfestacion,
   validarCierre,
@@ -51,6 +52,7 @@ import {
   lotesSugeridosInsumo,
   prellenarAreaTratada,
   propagarCeboAlInsumo,
+  proponerSinAplicacionDrt,
   sincronizarActaConFormulario,
   type FormularioConInsumoCebo,
 } from '../model/acta-prellenado';
@@ -493,7 +495,10 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   const { planillaEstaciones, primeraVisita } = acta;
   const formulario = useMemo(() => estaBloqueada
     ? formularioEditado
-    : propagarCeboAlInsumo(formularioEditado, { planillaEstaciones, primeraVisita }),
+    : proponerSinAplicacionDrt(
+      propagarCeboAlInsumo(formularioEditado, { planillaEstaciones, primeraVisita }),
+      { planillaEstaciones, primeraVisita },
+    ),
   [formularioEditado, planillaEstaciones, primeraVisita, estaBloqueada]);
 
   // Catálogos de texto descargados en la última sincronización (sin conexión se usa la copia; sin copia, el catálogo de la app).
@@ -923,7 +928,30 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
   const cambiarInsumo = (insumoId: string, cambio: Partial<InsumoAplicado>) => {
     if (estaBloqueadaRef.current) return;
-    setFormulario((prev) => editarInsumoAplicado(propagarCeboAlInsumo(prev, acta), insumoId, cambio));
+    setFormulario((prev) => {
+      const editado = editarInsumoAplicado(propagarCeboAlInsumo(prev, acta), insumoId, cambio);
+      // Marcar un insumo como aplicado deja sin efecto «Sin aplicación en esta visita» (D2b).
+      return cambio.aplicado === true && editado.sinAplicacion ? { ...editado, sinAplicacion: false } : editado;
+    });
+    setErrorValidacion(null);
+  };
+
+  const cambiarSinAplicacion = (sinAplicacion: boolean) => {
+    if (estaBloqueadaRef.current) return;
+    setFormulario((prev) => {
+      const marcado = marcarSinAplicacion(propagarCeboAlInsumo(prev, acta), sinAplicacion);
+      if (!marcado.drtLocal) return marcado;
+      // En DRT la elección a mano ya no se propone sola; el cebo no vuelve a marcarse «Aplicado» por sí mismo.
+      const vinculo = marcado.drtLocal.insumoCebo;
+      return {
+        ...marcado,
+        drtLocal: {
+          ...marcado.drtLocal,
+          sinAplicacionManual: true,
+          ...(vinculo && sinAplicacion ? { insumoCebo: { ...vinculo, manuales: [...new Set([...vinculo.manuales, 'aplicado' as const])] } } : {}),
+        },
+      };
+    });
     setErrorValidacion(null);
   };
 
@@ -1509,7 +1537,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   // (donde no hay un campo individual debajo con su propio texto inline).
   const mostrarResumenBloqueArriba =
     (pasoActivo.clave === 'personal' && formulario.personal.length === 0) ||
-    (pasoActivo.clave === 'insumos' && !formulario.insumos.some((i) => i.aplicado));
+    (pasoActivo.clave === 'insumos' && !formulario.insumos.some((i) => i.aplicado) && !formulario.sinAplicacion);
 
   const errorPasoActual =
     intentoCierre && mostrarResumenBloqueArriba && pasoActivo.clave in erroresActuales
@@ -1992,6 +2020,32 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             {formulario.insumos.length === 0 ? (
               <Text testID="aviso-sin-insumos-autorizados" style={styles.indicacionBloque}>
                 {MENSAJE_SIN_INSUMOS_AUTORIZADOS}
+              </Text>
+            ) : null}
+
+            {formulario.insumos.length > 0 ? (
+              <TouchableOpacity
+                testID="toggle-sin-aplicacion"
+                onPress={() => cambiarSinAplicacion(!formulario.sinAplicacion)}
+                disabled={estaBloqueada}
+                style={[styles.toggleInsumo, styles.toggleSinAplicacion, formulario.sinAplicacion && styles.toggleInsumoActivo]}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: Boolean(formulario.sinAplicacion), disabled: estaBloqueada }}
+                accessibilityLabel="Sin aplicación en esta visita"
+              >
+                <View style={estiloFilaIcono}>
+                  {formulario.sinAplicacion ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marcaInk} /> : null}
+                  <Text style={[styles.textoToggleInsumo, formulario.sinAplicacion && styles.textoToggleInsumoActivo]}>
+                    Sin aplicación en esta visita
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ) : null}
+            {formulario.sinAplicacion ? (
+              <Text testID="ayuda-sin-aplicacion" style={styles.ayudaInsumo}>
+                {esDrt
+                  ? 'No hubo reposición de cebo: la visita se cierra sin productos y el informe lo indica. Si aplicó algo, márquelo abajo.'
+                  : 'La visita se cierra sin productos y el informe lo indica. Si aplicó algo, márquelo abajo.'}
               </Text>
             ) : null}
 
@@ -3395,6 +3449,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     backgroundColor: TOKENS.panel,
     borderColor: TOKENS.ruleStrong,
+  },
+  toggleSinAplicacion: {
+    flexGrow: 0,
+    marginBottom: 8,
   },
   toggleInsumoActivo: {
     backgroundColor: TOKENS.marca,

@@ -492,6 +492,34 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(testRuntime.getTextContent(testRuntime.getByTestId('aviso-cebo-lote'))).toContain('no figura en el inventario');
   });
 
+  it('D2b: «Sin aplicación en esta visita» desmarca los insumos y cumple el bloque sin inventar cantidades', async () => {
+    const insumoId = INSUMOS_CATALOGO_SEMILLA[0].id;
+    await prepararBorrador({ configServicio: { tipoServicio: 'DSS', insumosAutorizados: [insumoId] } });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAPasoCampo(testRuntime, 'insumos');
+    const toggle = () => testRuntime.getByTestId('toggle-sin-aplicacion');
+    expect(toggle().props.accessibilityState).toMatchObject({ checked: false });
+
+    tocarCampo('toggle-sin-aplicacion');
+    expect(toggle().props.accessibilityState).toMatchObject({ checked: true });
+    expect(testRuntime.getByTestId(`insumo-toggle-no-aplicado-${insumoId}`).props.accessibilityState).toMatchObject({ checked: true });
+
+    // Marcar un insumo como aplicado quita «Sin aplicación».
+    tocarCampo(`insumo-toggle-aplicado-${insumoId}`);
+    expect(toggle().props.accessibilityState).toMatchObject({ checked: false });
+  });
+
+  it('D2b: un monitoreo DRT sin reposición propone «Sin aplicación en esta visita»', async () => {
+    await prepararBorrador({
+      servicioTipo: 'DRT',
+      configServicio: { tipoServicio: 'DRT', requiereCertificado: false, insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id] },
+    });
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAPasoCampoDrt(testRuntime, 'insumos');
+    expect(testRuntime.getByTestId('toggle-sin-aplicacion').props.accessibilityState).toMatchObject({ checked: true });
+    expect(testRuntime.getTextContent(testRuntime.getByTestId('ayuda-sin-aplicacion'))).toContain('No hubo reposición de cebo');
+  });
+
   it('al marcar Aplicado sugiere como zonas las áreas atendidas del paso 1', async () => {
     const insumoId = INSUMOS_CATALOGO_SEMILLA[0].id;
     await prepararBorrador({ configServicio: { tipoServicio: 'DSS', insumosAutorizados: [insumoId] } });
@@ -1877,9 +1905,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         const inputLote = `input-lote-${insumoId}`;
         const aplicado = `insumo-toggle-aplicado-${insumoId}`;
         if (dosLotes) {
-          escribir(inputLote, '');
-          tocar(`insumo-toggle-no-aplicado-${insumoId}`);
+          // Sin reposición el cebo no viene «Aplicado» (D2b): se marca a mano.
           tocar(aplicado);
+          escribir(inputLote, '');
           expect(testRuntime.getByTestId(inputLote).props.value).toBe('');
           expect(testRuntime.queryByTestId(`lote-chip-${insumoId}-L-1`)).not.toBeNull();
           tocar(`lote-chip-${insumoId}-L-2`);
