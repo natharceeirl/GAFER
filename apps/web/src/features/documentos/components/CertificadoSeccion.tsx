@@ -5,6 +5,7 @@ import { Campo } from '../../../shared/ui/molecules/FormFields';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { useEmitirCertificado } from '../api/use-documentos';
 import type { TipoDocumentoApi } from '../model/documento-mapper';
+import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
 
 /** AAAA-MM-DD → dd/mm/aaaa. */
 function fecha(iso: string): string {
@@ -126,10 +127,10 @@ export function FormularioEmisionCertificado({ informeId, sugerencia, onEmitido,
       </p>
       <div className="documento-confirmacion__campos">
         <Campo id={`${id}-emision`} label="Fecha de emisión">
-          <input id={`${id}-emision`} type="date" value={fechaEmision} onChange={(e) => setFechaEmision(e.target.value)} />
+          <CampoFecha id={`${id}-emision`} valor={fechaEmision} atajos={['hoy']} onCambiar={setFechaEmision} />
         </Campo>
         <Campo id={`${id}-vencimiento`} label="Fecha de vencimiento" ayuda="Sugerida: la emisión más la vigencia del servicio.">
-          <input id={`${id}-vencimiento`} type="date" value={vigenteHasta} onChange={(e) => setVigenteHasta(e.target.value)} />
+          <CampoFecha id={`${id}-vencimiento`} valor={vigenteHasta} min={fechaEmision || undefined} atajos={['mas30', 'mas1Anio']} onCambiar={setVigenteHasta} />
         </Campo>
       </div>
       {invalidas ? <p className="documento-error" role="alert">{invalidas}</p> : null}

@@ -16,6 +16,7 @@ import { aEntradaStock, formatearCantidad, puedeGestionarInventario, validarEntr
 import { CeldaUmbral } from '../components/CeldaUmbral';
 import { TablaMovimientos } from '../components/TablaMovimientos';
 import './inventario-page.css';
+import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
 
 interface InventarioPageProps {
   rol: Rol;
@@ -437,22 +438,22 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
                     </div>
                   </Campo>
                   <Campo id="inv-fecha" label="Fecha de ingreso" error={errores.fecha} obligatorio>
-                    <input
+                    <CampoFecha
                       {...ariaError('inv-fecha', errores.fecha)}
-                      type="date"
                       required
-                      value={entrada.fecha}
-                      onChange={(e) => set('fecha', e.target.value)}
+                      valor={entrada.fecha}
+                      atajos={['hoy']}
+                      onCambiar={(fecha) => set('fecha', fecha)}
                       onBlur={() => tocar('fecha')}
                     />
                   </Campo>
                   <Campo id="inv-vencimiento" label="Vencimiento del lote" error={errores.fechaVencimiento} obligatorio>
-                    <input
+                    <CampoFecha
                       {...ariaError('inv-vencimiento', errores.fechaVencimiento)}
-                      type="date"
                       required
-                      value={entrada.fechaVencimiento}
-                      onChange={(e) => set('fechaVencimiento', e.target.value)}
+                      valor={entrada.fechaVencimiento}
+                      atajos={['mas30', 'mas1Anio']}
+                      onCambiar={(fecha) => set('fechaVencimiento', fecha)}
                       onBlur={() => tocar('fechaVencimiento')}
                     />
                   </Campo>

@@ -7,6 +7,7 @@ import { useCatalogosPersonalizados } from '../api/use-formulario-configurable';
 import { opcionesCatalogoMantenimiento } from '../model/catalogos-etiquetas';
 import type { DatosEquipo } from '../model/equipo-mapper';
 import { validarEquipo } from '../model/validaciones';
+import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
 
 interface Props {
   /** Con `inicial` el formulario edita un equipo ya registrado. */
@@ -123,27 +124,27 @@ export function NuevoEquipoPage({ inicial, enviando = false, erroresServidor = S
 
       <Bloque titulo="Fechas">
         <Campo id="eq-adquisicion" label="Fecha de adquisición (opcional)" error={visibles.fechaAdquisicion}>
-          <input
+          <CampoFecha
             {...ariaError('eq-adquisicion', visibles.fechaAdquisicion)}
-            type="date"
-            value={datos.fechaAdquisicion}
-            onChange={(e) => set('fechaAdquisicion', e.target.value)}
+            valor={datos.fechaAdquisicion}
+            atajos={['hoy']}
+            onCambiar={(fecha) => set('fechaAdquisicion', fecha)}
           />
         </Campo>
         <Campo id="eq-ultimo" label="Último mantenimiento (opcional)" error={visibles.ultimoMantenimiento}>
-          <input
+          <CampoFecha
             {...ariaError('eq-ultimo', visibles.ultimoMantenimiento)}
-            type="date"
-            value={datos.ultimoMantenimiento}
-            onChange={(e) => set('ultimoMantenimiento', e.target.value)}
+            valor={datos.ultimoMantenimiento}
+            atajos={['hoy']}
+            onCambiar={(fecha) => set('ultimoMantenimiento', fecha)}
           />
         </Campo>
         <Campo id="eq-proximo" label="Próximo mantenimiento (opcional)" error={visibles.proximoMantenimiento}>
-          <input
+          <CampoFecha
             {...ariaError('eq-proximo', visibles.proximoMantenimiento)}
-            type="date"
-            value={datos.proximoMantenimiento}
-            onChange={(e) => set('proximoMantenimiento', e.target.value)}
+            valor={datos.proximoMantenimiento}
+            atajos={['mas30', 'finMes']}
+            onCambiar={(fecha) => set('proximoMantenimiento', fecha)}
           />
         </Campo>
       </Bloque>

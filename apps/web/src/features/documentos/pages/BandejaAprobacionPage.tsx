@@ -19,6 +19,7 @@ import {
   type FiltrosBandeja,
 } from '../model/filtros-bandeja';
 import './bandeja-aprobacion-page.css';
+import { RangoFechas } from '../../../shared/ui/molecules/CampoFecha';
 
 type FiltroEstado = 'TODOS' | EstadoDocumento;
 
@@ -140,14 +141,13 @@ export function BandejaAprobacionPage({ onAbrirDocumento, filtroInicial = 'TODOS
               ))}
             </select>
           </label>
-          <label className="bandeja-filtro">
-            <span>Desde</span>
-            <input type="date" value={filtros.desde} max={filtros.hasta || undefined} onChange={(e) => cambiar('desde', e.target.value)} />
-          </label>
-          <label className="bandeja-filtro">
-            <span>Hasta</span>
-            <input type="date" value={filtros.hasta} min={filtros.desde || undefined} onChange={(e) => cambiar('hasta', e.target.value)} />
-          </label>
+          <RangoFechas
+            idPrefijo="bandeja"
+            desde={filtros.desde}
+            hasta={filtros.hasta}
+            claseCampo="bandeja-filtro"
+            onCambiar={(rango) => setFiltros((f) => ({ ...f, ...rango }))}
+          />
           {hayFiltrosActivos(filtros) ? (
             <button type="button" className="bandeja-limpiar" onClick={() => setFiltros((f) => ({ ...FILTROS_VACIOS, estado: f.estado }))}>
               Limpiar filtros

@@ -13,6 +13,7 @@ import {
   type FormularioContenido,
   type InsumoFormulario,
 } from '../model/edicion-contenido';
+import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
 
 const AYUDA_LISTA = 'Uno por línea.';
 
@@ -156,7 +157,7 @@ export function EdicionContenidoFormulario({ documentoId, edicion, requiereClave
                 <input type="text" {...ariaError(id('lote'), campo('lote'))} value={insumo.lote} onChange={(e) => cambiarInsumo(i, { lote: e.target.value })} />
               </Campo>
               <Campo id={id('vencimiento')} label="Vencimiento" error={campo('vencimiento')}>
-                <input type="date" {...ariaError(id('vencimiento'), campo('vencimiento'))} value={insumo.vencimiento} onChange={(e) => cambiarInsumo(i, { vencimiento: e.target.value })} />
+                <CampoFecha {...ariaError(id('vencimiento'), campo('vencimiento'))} valor={insumo.vencimiento} atajos={[]} onCambiar={(vencimiento) => cambiarInsumo(i, { vencimiento })} />
               </Campo>
               <Campo id={id('cantidad')} label={insumo.unidad ? `Cantidad (${insumo.unidad})` : 'Cantidad'} error={campo('cantidad')}>
                 <input type="number" inputMode="decimal" min="0" step="any" {...ariaError(id('cantidad'), campo('cantidad'))} value={insumo.cantidad} onChange={(e) => cambiarInsumo(i, { cantidad: e.target.value })} />

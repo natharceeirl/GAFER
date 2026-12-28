@@ -12,6 +12,7 @@ import { etiquetaFrecuencia, etiquetaTipoServicio } from '../../cliente-expedien
 import { useProgramarVisita, useProgramarVisitasPorFrecuencia, useVisitasDelDia, useVisitasDelMes } from '../api/use-programacion';
 import { etiquetaDia, etiquetaMes, fechasPorFrecuencia, primerDiaDelMes, ultimoDiaDelMes } from '../model/calendario';
 import { fechasYaProgramadas, registroDeVisita, serviciosProgramables, validarVisita, type DatosVisita, type PreseleccionVisita } from '../model/programacion';
+import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
 
 const VACIO: Omit<DatosVisita, 'fecha'> = {
   clienteId: '',
@@ -352,14 +353,13 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
           </div>
         )}
         <Campo id="prog-fecha" label={porFrecuencia ? 'Fecha de inicio' : 'Fecha'} error={errores.fecha} obligatorio>
-          <input
+          <CampoFecha
             {...ariaError('prog-fecha', errores.fecha)}
-            type="date"
             min={hoy}
-            value={fecha}
+            valor={fecha}
             disabled={guardando}
-            onChange={(e) => {
-              onCambiarFecha(e.target.value);
+            onCambiar={(valor) => {
+              onCambiarFecha(valor);
               reiniciarVistaPrevia();
               programar.reset();
             }}
