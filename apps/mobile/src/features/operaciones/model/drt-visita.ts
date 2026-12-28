@@ -296,10 +296,9 @@ export function calcularResultadosDrt(estaciones: readonly ItemEstacionPlanilla[
       if (est.estado === 'CON_CONSUMO') r.trampasActivadas++;
     } else {
       r.cebosInstalados++;
-      if (est.estado === 'CON_CONSUMO') {
-        r.cebosConsumidos++;
-        if ((est.cantidadReposicion ?? est.repuestoGramos ?? 0) > 0) r.cebosRepuestos++;
-      }
+      if (est.estado === 'CON_CONSUMO') r.cebosConsumidos++;
+      // También se repone un cebo en mal estado sin consumo.
+      if ((est.cantidadReposicion ?? est.repuestoGramos ?? 0) > 0) r.cebosRepuestos++;
     }
   }
   return r;

@@ -93,6 +93,16 @@ describe('resultados DRT calculados desde las estaciones', () => {
     });
   });
 
+  it('cuenta como repuesto todo cebo con reposición, aunque no tenga consumo (p. ej. en mal estado)', () => {
+    const r = calcularResultadosDrt([
+      estacion(1, { estado: 'CON_CONSUMO', huboConsumo: true, porcentajeConsumo: 50, cantidadReposicion: 10 }),
+      estacion(2, { estado: 'SIN_ACTIVIDAD', estadoFisico: 'MALAS_CONDICIONES', cantidadReposicion: 20 }),
+      estacion(3, { estado: 'SIN_ACTIVIDAD', cantidadReposicion: 0 }),
+      estacion(4, { tipoDispositivo: 'TRAMPA_GOMA' as never, cantidadReposicion: 20 }),
+    ]);
+    expect(r).toMatchObject({ cebosConsumidos: 1, cebosRepuestos: 2 });
+  });
+
   it('sin estaciones todo es 0', () => {
     expect(calcularResultadosDrt([])).toMatchObject({ cebosInstalados: 0, trampasInstaladas: 0, totalEstaciones: 0 });
   });

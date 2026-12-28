@@ -287,6 +287,14 @@ describe('Estaciones DRT (§5.1, GAF-35)', () => {
       expect(actualizarEstadoFisicoEstacion(mala, 'BUENAS_CONDICIONES').causaEstadoFisico).toBeUndefined();
     });
 
+    it('de «Malo» a «Bueno» borra lo repuesto por el mal estado; con consumo lo conserva', () => {
+      const mala = { ...estacionCompleta(1), estadoFisico: 'MALAS_CONDICIONES' as const, repuestoGramos: 20, cantidadReposicion: 20 };
+      expect(actualizarEstadoFisicoEstacion(mala, 'BUENAS_CONDICIONES')).toMatchObject({ repuestoGramos: 0, cantidadReposicion: 0 });
+      expect(actualizarEstadoFisicoEstacion(mala, 'MALAS_CONDICIONES')).toMatchObject({ cantidadReposicion: 20 });
+      const conConsumo = { ...actualizarConsumoEstacion(estacionCompleta(1), true, 50), estadoFisico: 'MALAS_CONDICIONES' as const };
+      expect(actualizarEstadoFisicoEstacion(conConsumo, 'BUENAS_CONDICIONES')).toMatchObject({ cantidadReposicion: 10 });
+    });
+
     it('la causa viaja en el payload solo con malas condiciones', () => {
       const mala = actualizarCausaEstadoFisicoEstacion(actualizarEstadoFisicoEstacion(estacionCompleta(1), 'MALAS_CONDICIONES', 'Húmeda'), 'Agua');
       expect(construirPayloadEstacionSync(mala).causaEstadoFisico).toBe('Agua');
