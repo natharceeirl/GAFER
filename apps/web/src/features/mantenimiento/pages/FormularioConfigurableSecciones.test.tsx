@@ -48,19 +48,19 @@ describe('Vínculos de hallazgos y acciones correctivas (§7.7)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Métodos de aplicación' }));
     expect(llamadasA(fetchMock, 'GET')[0].url).toContain('/mantenimiento/catalogos-texto?todos=true');
     // Un catálogo sin vínculos no ofrece el botón.
-    expect(within(tarjeta('Métodos de aplicación')).queryByRole('button', { name: /Vínculos de/ })).toBeNull();
-    expect(within(tarjeta('Métodos de aplicación')).queryByText(/Usa Vínculos/)).toBeNull();
+    expect(within(tarjeta('Métodos de aplicación')).queryByRole('button', { name: /Servicios donde aparece/ })).toBeNull();
+    expect(within(tarjeta('Métodos de aplicación')).queryByText(/Use «Servicios donde aparece»/)).toBeNull();
   });
 
   it('vincula un hallazgo a tipos de servicio y lo muestra junto al texto', async () => {
     const estado = crearEstadoApi({ catalogos: catalogos() });
     montar(estado, <CatalogosTextoSeccion />);
     await screen.findByRole('heading', { name: 'Tipos de hallazgo' });
-    const vinculos = within(tarjeta('Tipos de hallazgo')).getByRole('button', { name: 'Vínculos de Roedores vivos' });
-    expect(vinculos).toHaveAccessibleDescription('Usa Vínculos para elegir en qué tipos de servicio aparece cada opción.');
+    const vinculos = within(tarjeta('Tipos de hallazgo')).getByRole('button', { name: 'Servicios donde aparece Roedores vivos' });
+    expect(vinculos).toHaveAccessibleDescription(/^Use «Servicios donde aparece» para elegir en qué tipos de servicio se ofrece cada opción\. Solo lo tienen los catálogos que cambian según el servicio/);
     fireEvent.click(vinculos);
     fireEvent.click(screen.getByRole('checkbox', { name: /Desratización/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar vínculos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     expect(await within(tarjeta('Tipos de hallazgo')).findByText('Solo en: DRT')).toBeInTheDocument();
     expect(llamadasA(fetchMock, 'PUT', '/hallazgos/vinculos')[0].cuerpo).toEqual({ vinculos: { 'Roedores vivos': { servicios: ['DRT'] } } });
   });
@@ -68,9 +68,9 @@ describe('Vínculos de hallazgos y acciones correctivas (§7.7)', () => {
   it('una acción correctiva se vincula también a hallazgos', async () => {
     montar(crearEstadoApi({ catalogos: catalogos() }), <CatalogosTextoSeccion />);
     fireEvent.click(await screen.findByRole('button', { name: 'Acciones correctivas' }));
-    fireEvent.click(within(tarjeta('Acciones correctivas')).getByRole('button', { name: 'Vínculos de Refuerzo de cebado' }));
+    fireEvent.click(within(tarjeta('Acciones correctivas')).getByRole('button', { name: 'Servicios donde aparece Refuerzo de cebado' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Roedores vivos' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar vínculos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await within(tarjeta('Acciones correctivas')).findByText('Para: Roedores vivos');
     expect(llamadasA(fetchMock, 'PUT', '/acciones-correctivas/vinculos')[0].cuerpo).toEqual({
       vinculos: { 'Refuerzo de cebado': { hallazgos: ['Roedores vivos'] } },
@@ -80,7 +80,7 @@ describe('Vínculos de hallazgos y acciones correctivas (§7.7)', () => {
   it('alterna entre Vínculos, Quitar y Editar sin mostrar dos paneles', async () => {
     montar(crearEstadoApi({ catalogos: catalogos() }), <CatalogosTextoSeccion />);
     await screen.findByRole('heading', { name: 'Tipos de hallazgo' });
-    const vinculos = screen.getByRole('button', { name: 'Vínculos de Roedores vivos' });
+    const vinculos = screen.getByRole('button', { name: 'Servicios donde aparece Roedores vivos' });
     const quitar = screen.getByRole('button', { name: 'Quitar Roedores vivos' });
     const editar = screen.getByRole('button', { name: 'Editar Roedores vivos' });
 

@@ -3,6 +3,7 @@ import { NOMBRES_TIPO_SERVICIO, TipoServicioSchema, type CatalogoTexto, type Tip
 import { mensajeDeError } from '../../../shared/api/errores';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { useActualizarVinculosCatalogo } from '../api/use-catalogos-texto';
+import { toast } from '../../../shared/lib/toast';
 
 /** Resumen de un vínculo junto al texto: "Solo en: DRT, DSS · Para: Roedores vivos". */
 export function resumenVinculo(v: VinculoItemCatalogo | undefined): string | null {
@@ -41,7 +42,12 @@ export function PanelVinculos({ catalogo, item, hallazgos, onCerrar }: PanelVinc
     };
     const otros = Object.fromEntries(Object.entries(catalogo.vinculos ?? {}).filter(([texto]) => texto !== item));
     const vinculos = Object.keys(vinculo).length ? { ...otros, [item]: vinculo } : otros;
-    guardar.mutate({ id: catalogo.id, vinculos }, { onSuccess: onCerrar });
+    guardar.mutate({ id: catalogo.id, vinculos }, {
+      onSuccess: () => {
+        toast.exito(`Servicios donde aparece «${item}» guardados.`);
+        onCerrar();
+      },
+    });
   }
 
   return (
@@ -78,7 +84,7 @@ export function PanelVinculos({ catalogo, item, hallazgos, onCerrar }: PanelVinc
       ) : null}
       <div className="dialogo-estado__acciones">
         <Button type="button" onClick={enviar} disabled={guardar.isPending}>
-          Guardar vínculos
+          Guardar
         </Button>
         <Button type="button" variant="secondary" onClick={onCerrar} disabled={guardar.isPending}>
           Cancelar

@@ -3,6 +3,8 @@ import { CATALOGOS_CON_VINCULOS, type CatalogoTexto } from '@gafer/contracts';
 import { Link2, Pencil, Trash2 } from 'lucide-react';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { Button } from '../../../shared/ui/atoms/Button';
+import { DataTable } from '../../../shared/ui/molecules/DataTable';
+import { toast } from '../../../shared/lib/toast';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
 import { useActualizarCatalogoTexto, useAgregarItemCatalogo, useCatalogosTexto } from '../api/use-catalogos-texto';
 import { AccionTabla } from '../components/AccionTabla';
@@ -16,12 +18,26 @@ type AccionItem = { item: string; posicion: number } & (
   | { tipo: 'vinculos' | 'quitar' }
 );
 
+/** Ayuda de «Servicios donde aparece»: qué hace y por qué solo algunos catálogos lo tienen. */
+const AYUDA_SERVICIOS =
+  'Use «Servicios donde aparece» para elegir en qué tipos de servicio se ofrece cada opción. Solo lo tienen los catálogos que ' +
+  'cambian según el servicio (hallazgos y acciones correctivas); los demás se ofrecen en todos los servicios.';
+
+/** Catálogos con más opciones que esto muestran el buscador. */
+const LARGO_PARA_BUSCAR = 8;
+
+interface FilaCatalogo {
+  item: string;
+  posicion: number;
+}
+
 /** Un catálogo de texto editable (§7.7): agregar, renombrar y quitar textos sin intervención del desarrollador. */
 function TarjetaCatalogo({ catalogo, hallazgos }: { catalogo: CatalogoTexto; hallazgos: readonly string[] }) {
   const admiteVinculos = (CATALOGOS_CON_VINCULOS as readonly string[]).includes(catalogo.id);
   const agregar = useAgregarItemCatalogo();
   const reemplazar = useActualizarCatalogoTexto();
   const [nuevo, setNuevo] = useState('');
+  const [agregado, setAgregado] = useState<string | null>(null);
   const [accion, setAccion] = useState<AccionItem | null>(null);
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -39,6 +55,8 @@ function TarjetaCatalogo({ catalogo, hallazgos }: { catalogo: CatalogoTexto; hal
 
   const ocupado = agregar.isPending || reemplazar.isPending;
   const error = errorLocal ?? (agregar.error ? mensajeDeError(agregar.error) : reemplazar.error ? mensajeDeError(reemplazar.error) : null);
+  const filas: FilaCatalogo[] = catalogo.items.map((item, posicion) => ({ item, posicion }));
+  const abierta = accion && catalogo.items[accion.posicion] === accion.item ? accion : null;
 
   function limpiarErrores() {
     setErrorLocal(null);
@@ -53,7 +71,14 @@ function TarjetaCatalogo({ catalogo, hallazgos }: { catalogo: CatalogoTexto; hal
       setErrorLocal(problema);
       return;
     }
-    agregar.mutate({ id: catalogo.id, item: nuevo }, { onSuccess: () => setNuevo('') });
+    const texto = nuevo.trim();
+    agregar.mutate({ id: catalogo.id, item: nuevo }, {
+      onSuccess: () => {
+        setNuevo('');
+        setAgregado(texto);
+        toast.exito(`«${texto}» agregado a ${catalogo.titulo}.`);
+      },
+    });
   }
 
   function guardarEdicion() {
@@ -70,7 +95,14 @@ function TarjetaCatalogo({ catalogo, hallazgos }: { catalogo: CatalogoTexto; hal
       setErrorLocal(problema);
       return;
     }
-    reemplazar.mutate({ id: catalogo.id, items: reemplazarItem(catalogo.items, posicion, accion.texto) }, { onSuccess: () => setAccion(null) });
+    const texto = accion.texto.trim();
+    reemplazar.mutate({ id: catalogo.id, items: reemplazarItem(catalogo.items, posicion, accion.texto) }, {
+      onSuccess: () => {
+        setAccion(null);
+        setAgregado(texto);
+        toast.exito(`Texto actualizado: «${texto}».`);
+      },
+    });
   }
 
   function alternarAccion(siguiente: AccionItem) {
@@ -81,101 +113,23 @@ function TarjetaCatalogo({ catalogo, hallazgos }: { catalogo: CatalogoTexto; hal
 
   function quitar(posicion: number) {
     limpiarErrores();
-    reemplazar.mutate({ id: catalogo.id, items: quitarItem(catalogo.items, posicion) }, { onSettled: () => setAccion(null) });
+    const texto = catalogo.items[posicion];
+    reemplazar.mutate({ id: catalogo.id, items: quitarItem(catalogo.items, posicion) }, {
+      onSuccess: () => toast.exito(`«${texto}» se quitó de ${catalogo.titulo}.`),
+      onSettled: () => setAccion(null),
+    });
   }
 
   return (
     <div className="mant-catalogo">
       <h3>{catalogo.titulo}</h3>
-      {admiteVinculos && (
-        <p id={idAyudaVinculos} className="mant-barra__texto mant-catalogo__ayuda">
-          Usa Vínculos para elegir en qué tipos de servicio aparece cada opción.
-          {catalogo.id === 'acciones-correctivas' && ' También puedes indicar a qué hallazgos responde cada acción.'}
-        </p>
-      )}
-      <ul className="mant-catalogo__lista">
-        {catalogo.items.map((item, i) => {
-          const abierta = accion?.posicion === i && accion.item === item ? accion : null;
-          const resumen = admiteVinculos ? resumenVinculo(catalogo.vinculos?.[item]) : null;
-          return (
-            <li key={`${item}-${i}`}>
-              <span>
-                {item}
-                {resumen && <small className="mant-tabla__detalle">{resumen}</small>}
-              </span>
-              <span className="mant-acciones">
-                {admiteVinculos && (
-                  <AccionTabla
-                    icono={Link2}
-                    etiqueta={`Vínculos de ${item}`}
-                    aria-describedby={idAyudaVinculos}
-                    aria-expanded={abierta?.tipo === 'vinculos'}
-                    onClick={() => alternarAccion({ tipo: 'vinculos', item, posicion: i })}
-                    disabled={ocupado}
-                  />
-                )}
-                <AccionTabla icono={Pencil} etiqueta={`Editar ${item}`} aria-expanded={abierta?.tipo === 'editar'} onClick={() => alternarAccion({ tipo: 'editar', item, posicion: i, texto: item })} disabled={ocupado} />
-                <AccionTabla icono={Trash2} etiqueta={`Quitar ${item}`} aria-expanded={abierta?.tipo === 'quitar'} onClick={() => alternarAccion({ tipo: 'quitar', item, posicion: i })} disabled={ocupado} />
-              </span>
-              {abierta && (
-                <div ref={panelRef} className="mant-catalogo__panel">
-                  {abierta.tipo === 'editar' && (
-                    <div className="mant-catalogo__edicion">
-                      <input
-                        ref={edicionRef}
-                        type="text"
-                        aria-label={`Texto de ${item}`}
-                        value={abierta.texto}
-                        onChange={(e) => setAccion({ ...abierta, texto: e.target.value })}
-                        onKeyDown={(e) => e.key === 'Enter' && guardarEdicion()}
-                        disabled={ocupado}
-                      />
-                      <span className="mant-acciones">
-                        <button type="button" className="mant-enlace" onClick={guardarEdicion} disabled={ocupado}>Guardar</button>
-                        <button type="button" className="mant-enlace" onClick={() => setAccion(null)} disabled={ocupado}>Cancelar</button>
-                      </span>
-                    </div>
-                  )}
-                  {abierta.tipo === 'vinculos' && (
-                    <PanelVinculos
-                      catalogo={catalogo}
-                      item={item}
-                      hallazgos={catalogo.id === 'acciones-correctivas' ? hallazgos : null}
-                      onCerrar={() => setAccion((actual) => actual === abierta ? null : actual)}
-                    />
-                  )}
-                  {abierta.tipo === 'quitar' && (
-                    <div className="dialogo-estado" role="dialog" aria-labelledby={`${idConfirmacion}-titulo`}>
-                      <p id={`${idConfirmacion}-titulo`} className="dialogo-estado__titulo">
-                        ¿Quitar «{item}» de {catalogo.titulo}?
-                      </p>
-                      <p className="mant-barra__texto">
-                        Deja de ofrecerse en los formularios desde ahora; los cambios no alteran lo ya registrado en visitas y documentos.
-                      </p>
-                      <div className="dialogo-estado__acciones">
-                        <Button type="button" onClick={() => quitar(i)} disabled={ocupado}>Sí, quitar</Button>
-                        <Button type="button" variant="secondary" onClick={() => setAccion(null)} disabled={ocupado}>Volver</Button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {error ? (
-        <p className="mant-aviso mant-aviso--error" role="alert">
-          {error}
-        </p>
-      ) : null}
       <div className="mant-catalogo__agregar">
         <input
           type="text"
           aria-label={`Nuevo texto en ${catalogo.titulo}`}
           value={nuevo}
           onChange={(e) => setNuevo(e.target.value)}
-          placeholder="Agregar texto al catálogo…"
+          placeholder="Escriba el texto que desea agregar…"
           onKeyDown={(e) => e.key === 'Enter' && agregarTexto()}
           disabled={ocupado}
         />
@@ -183,6 +137,108 @@ function TarjetaCatalogo({ catalogo, hallazgos }: { catalogo: CatalogoTexto; hal
           Agregar
         </Button>
       </div>
+      {error ? (
+        <p className="mant-aviso mant-aviso--error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {admiteVinculos && (
+        <p id={idAyudaVinculos} className="mant-barra__texto mant-catalogo__ayuda">
+          {AYUDA_SERVICIOS}
+          {catalogo.id === 'acciones-correctivas' && ' Aquí también puede indicar a qué hallazgos responde cada acción.'}
+        </p>
+      )}
+      {abierta && (
+        <div ref={panelRef} className="mant-catalogo__panel">
+          {abierta.tipo === 'editar' && (
+            <div className="mant-catalogo__edicion">
+              <input
+                ref={edicionRef}
+                type="text"
+                aria-label={`Texto de ${abierta.item}`}
+                value={abierta.texto}
+                onChange={(e) => setAccion({ ...abierta, texto: e.target.value })}
+                onKeyDown={(e) => e.key === 'Enter' && guardarEdicion()}
+                disabled={ocupado}
+              />
+              <span className="mant-acciones">
+                <button type="button" className="mant-enlace" onClick={guardarEdicion} disabled={ocupado}>Guardar</button>
+                <button type="button" className="mant-enlace" onClick={() => setAccion(null)} disabled={ocupado}>Cancelar</button>
+              </span>
+            </div>
+          )}
+          {abierta.tipo === 'vinculos' && (
+            <PanelVinculos
+              catalogo={catalogo}
+              item={abierta.item}
+              hallazgos={catalogo.id === 'acciones-correctivas' ? hallazgos : null}
+              onCerrar={() => setAccion((actual) => (actual === abierta ? null : actual))}
+            />
+          )}
+          {abierta.tipo === 'quitar' && (
+            <div className="dialogo-estado" role="dialog" aria-labelledby={`${idConfirmacion}-titulo`}>
+              <p id={`${idConfirmacion}-titulo`} className="dialogo-estado__titulo">
+                ¿Quitar «{abierta.item}» de {catalogo.titulo}?
+              </p>
+              <p className="mant-barra__texto">
+                Deja de ofrecerse en los formularios desde ahora; los cambios no alteran lo ya registrado en visitas y documentos.
+              </p>
+              <div className="dialogo-estado__acciones">
+                <Button type="button" onClick={() => quitar(abierta.posicion)} disabled={ocupado}>Sí, quitar</Button>
+                <Button type="button" variant="secondary" onClick={() => setAccion(null)} disabled={ocupado}>Volver</Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      <DataTable
+        filas={filas}
+        clave={(f) => f.item}
+        ariaLabel={catalogo.titulo}
+        resaltarId={agregado}
+        busqueda={catalogo.items.length > LARGO_PARA_BUSCAR ? { placeholder: `Buscar en ${catalogo.titulo.toLowerCase()}…`, textoBusqueda: (f) => f.item } : undefined}
+        mensajeVacio={catalogo.items.length ? 'Ningún texto coincide con la búsqueda.' : 'El catálogo todavía no tiene textos.'}
+        columnas={[
+          {
+            id: 'texto',
+            etiqueta: 'Texto',
+            valorOrden: (f) => f.item,
+            render: ({ item }) => {
+              const resumen = admiteVinculos ? resumenVinculo(catalogo.vinculos?.[item]) : null;
+              return (
+                <span>
+                  {item}
+                  {resumen && <small className="mant-tabla__detalle">{resumen}</small>}
+                </span>
+              );
+            },
+          },
+          {
+            id: 'acciones',
+            etiqueta: 'Acciones',
+            ancho: admiteVinculos ? '9rem' : '6.5rem',
+            render: ({ item, posicion }) => {
+              const activa = abierta?.posicion === posicion ? abierta : null;
+              return (
+                <div className="dt-acciones">
+                  {admiteVinculos && (
+                    <AccionTabla
+                      icono={Link2}
+                      etiqueta={`Servicios donde aparece ${item}`}
+                      aria-describedby={idAyudaVinculos}
+                      aria-expanded={activa?.tipo === 'vinculos'}
+                      onClick={() => alternarAccion({ tipo: 'vinculos', item, posicion })}
+                      disabled={ocupado}
+                    />
+                  )}
+                  <AccionTabla icono={Pencil} etiqueta={`Editar ${item}`} aria-expanded={activa?.tipo === 'editar'} onClick={() => alternarAccion({ tipo: 'editar', item, posicion, texto: item })} disabled={ocupado} />
+                  <AccionTabla icono={Trash2} etiqueta={`Quitar ${item}`} aria-expanded={activa?.tipo === 'quitar'} onClick={() => alternarAccion({ tipo: 'quitar', item, posicion })} disabled={ocupado} />
+                </div>
+              );
+            },
+          },
+        ]}
+      />
     </div>
   );
 }
