@@ -263,7 +263,7 @@ export const PanelEstacion = React.memo(function PanelEstacion({
   // "Más" se abre por estación: al pasar a otra vuelve plegado y el panel se mantiene corto.
   const [masPara, setMasPara] = useState<string | null>(null);
   const masAbierto = est !== null && masPara === claveEstacion(est);
-  const accionDetalles = masAbierto ? 'Ocultar detalles' : 'Mostrar detalles';
+  const accionDetalles = masAbierto ? 'Ocultar detalles' : 'Más detalles';
 
   const errores = useMemo(
     () => (est && mensajes.length > 0 ? erroresPorCampoEstacion(est, esPrimera) : {}),
@@ -451,7 +451,6 @@ export const PanelEstacion = React.memo(function PanelEstacion({
             <Icono nombre="anterior" tamano="lg" />
           </Pressable>
           <View style={estilos.tituloCaja}>
-            <Text style={estilos.subtitulo}>Estación seleccionada</Text>
             <Text style={estilos.titulo} accessibilityRole="header" numberOfLines={2} ellipsizeMode="tail">
               Estación {n} · {tituloTipo}
             </Text>
@@ -696,7 +695,6 @@ export const PanelEstacion = React.memo(function PanelEstacion({
             <Icono nombre={masAbierto ? 'desplegar' : 'siguiente'} />
             <Text style={estilos.botonMasTexto}>{accionDetalles}</Text>
           </View>
-          <Text style={estilos.botonMasPista}>{mostrarEdicion ? 'observaciones, cebo' : 'observaciones, dispositivo, cebo'}</Text>
         </Pressable>
 
         {masAbierto ? (
@@ -812,7 +810,7 @@ const estilos = StyleSheet.create({
   panel: { flex: 1, backgroundColor: TOKENS.panelRaised, borderTopWidth: 2, borderColor: TOKENS.ink },
   franja: { backgroundColor: TOKENS.panelRaised },
   scroll: { flex: 1 },
-  contenido: { padding: TOKENS.esp.md, gap: TOKENS.esp.md },
+  contenido: { padding: TOKENS.esp.sm, gap: TOKENS.esp.sm },
   cuerpoVacio: { flex: 1, padding: TOKENS.esp.lg, justifyContent: 'center' },
   textoVacio: { ...fuente('700'), fontSize: TOKENS.fs.destacado, color: TOKENS.ink, textAlign: 'center' },
   cabecera: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.sm },

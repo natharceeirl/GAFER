@@ -108,6 +108,17 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
         </Text>
       ) : null}
 
+      {ayuda ? (
+        <View pointerEvents="none" style={estilos.ayuda}>
+          <Text
+            testID="mapa-ayuda-editar"
+            style={estilos.ayudaTexto}
+          >
+            {ayuda}
+          </Text>
+        </View>
+      ) : null}
+
       <View style={estilos.lienzo}>
         {/* Un plano distinto es un lienzo nuevo: no hereda el zoom ni el desplazamiento del anterior. */}
         <MapaPlanoCanvas
@@ -126,16 +137,6 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
           onMoverEstacion={onMoverEstacion}
           onPulsacionLarga={onPulsacionLarga}
         />
-        {ayuda ? (
-          <View pointerEvents="none" style={estilos.ayuda}>
-            <Text
-              testID="mapa-ayuda-editar"
-              style={estilos.ayudaTexto}
-            >
-              {ayuda}
-            </Text>
-          </View>
-        ) : null}
         {vacio ? (
           <View pointerEvents="box-none" style={estilos.vacio}>
             <View testID="mapa-vacio" style={estilos.pildora}>
@@ -200,16 +201,15 @@ const estilos = StyleSheet.create({
     color: TOKENS.amarillo,
   },
   nota: { ...fuente("400"), fontSize: TEXTO_CAMPO, color: TOKENS.inkSoft },
-  // La indicación se ajusta al ancho del plano sin interceptar los gestos.
+  // Franja delgada encima del lienzo (no flota ni tapa el plano).
   ayuda: {
-    position: "absolute",
-    top: TOKENS.esp.sm,
-    alignSelf: "center",
-    maxWidth: "94%",
+    marginBottom: TOKENS.esp.xs,
     paddingVertical: 6,
     paddingHorizontal: TOKENS.esp.md,
-    backgroundColor: "rgba(15, 17, 16, 0.85)",
-    borderRadius: 18,
+    backgroundColor: TOKENS.amarilloInk,
+    borderWidth: 1,
+    borderColor: TOKENS.amarillo,
+    borderRadius: TOKENS.radius,
   },
   vacio: {
     position: "absolute",
@@ -238,7 +238,7 @@ const estilos = StyleSheet.create({
     backgroundColor: "#ffd400",
     borderRadius: TOKENS.radius,
   },
-  ayudaTexto: { ...fuente("700"), fontSize: TEXTO_CAMPO, color: "#ffffff", textAlign: "center" },
+  ayudaTexto: { ...fuente("700"), fontSize: TOKENS.fs.etiqueta, color: TOKENS.ink, textAlign: "center" },
   // Zona abajo a la izquierda que deja libre la columna de zoom de la derecha (botones de 48 dp + márgenes): la
   // píldora crece con su contenido hasta ocupar esa zona, nunca la sobrepasa.
   avisoZona: {

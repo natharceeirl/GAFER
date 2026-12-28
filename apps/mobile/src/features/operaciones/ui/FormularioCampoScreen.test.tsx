@@ -1201,10 +1201,12 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       expect(depsMapa.planosLocales.listarPorProyecto).toHaveBeenCalledWith(PROYECTO);
     });
 
-    it.each(['drt_estaciones', 'insumos'] as const)('abre Fotos de evidencia desde %s', async (clave) => {
+    it('abre Fotos de evidencia desde insumos (drt_estaciones ya no muestra cabecera con + Foto)', async () => {
       await prepararBorrador({ servicioTipo: 'DESRATIZACION', configServicio: { tipoServicio: 'DRT', requiereCertificado: false } });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
-      irAPasoCampoDrt(testRuntime, clave);
+      irAPasoCampoDrt(testRuntime, 'drt_estaciones');
+      expect(testRuntime.queryByTestId('boton-atajo-foto')).toBeNull();
+      irAPasoCampoDrt(testRuntime, 'insumos');
       (testRuntime.getByTestId('boton-atajo-foto').props.onPress as () => void)();
       expect(textoProgreso()).toBe('Paso 5 de 6 · Fotos de evidencia');
       expect(testRuntime.queryByTestId('boton-capturar-camara')).not.toBeNull();

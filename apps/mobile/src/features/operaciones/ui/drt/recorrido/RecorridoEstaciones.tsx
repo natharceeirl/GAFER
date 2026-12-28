@@ -696,7 +696,7 @@ export const RecorridoEstaciones: React.FC<RecorridoEstacionesProps> = ({
       ? `Toque para ubicar la estación ${estActiva.numero}`
       : unaSola
         ? `Toque el plano donde va la estación ${numeroNuevo ?? ''}`
-        : 'Toque un marcador para editar su estación. Arrastre para mover o mantenga pulsado para retirar.';
+        : null;
   }
 
   const cuerpoMapa =

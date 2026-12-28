@@ -2044,7 +2044,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                   {ins.aplicado ? (
                     <View style={styles.camposInsumo}>
                       {lotesSugeridos.length > 0 ? (
-                        <View style={styles.filaAtajos} testID={`lotes-sugeridos-${ins.insumoId}`}>
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={styles.filaAtajosScroll}
+                          testID={`lotes-sugeridos-${ins.insumoId}`}
+                        >
                           {lotesSugeridos.map(({ lote, vencimiento, cantidadDisponible, unidadMedida }) => {
                             const stock = cantidadDisponible === undefined
                               ? undefined
@@ -2064,7 +2069,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                               />
                             );
                           })}
-                        </View>
+                        </ScrollView>
                       ) : null}
                       <View style={styles.campoLleno}>
                         <Text style={styles.labelInput}>N° de lote (*)</Text>
@@ -2730,12 +2735,6 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
           ) : null}
 
             </ScrollView>
-            <View style={[styles.cabeceraSeccion, styles.cabeceraRecorrido]}>
-              <Text style={[styles.tituloSeccionDetalle, styles.tituloEnFila]} accessibilityRole="header">
-                Estaciones
-              </Text>
-              {renderAtajoFoto()}
-            </View>
             {renderCuerpoPaso()}
           </View>
         ) : (
@@ -2868,6 +2867,12 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: TOKENS.esp.sm,
+  },
+  filaAtajosScroll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: TOKENS.esp.sm,
+    paddingVertical: 2,
   },
   atajoCampo: {
     minHeight: TOKENS.toque,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Icono, SelectorFecha, estiloFilaIcono } from '../../../../../shared/ui';
 import type { LoteDisponibleAgenda } from '@gafer/contracts';
 import { TOKENS } from '../../../../../shared/theme/tokens';
@@ -35,7 +35,12 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({
     if (!lotesDisponibles?.length) return null;
     const valorActual = segundo ? cebo.lote2 : cebo.lote;
     return (
-      <View style={styles.chipsContenedor} testID={segundo ? 'cebo-lotes2-disponibles' : 'cebo-lotes-disponibles'}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={local.filaChipsScroll}
+        testID={segundo ? 'cebo-lotes2-disponibles' : 'cebo-lotes-disponibles'}
+      >
         {lotesDisponibles.map(({ lote, cantidadDisponible, unidadMedida, fechaVencimiento }) => {
           const seleccionado = valorActual === lote;
           const stock = `${cantidadDisponible}${unidadMedida ? ` ${unidadMedida}` : ''}`;
@@ -63,7 +68,7 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({
             </TouchableOpacity>
           );
         })}
-      </View>
+      </ScrollView>
     );
   };
   return (
@@ -244,6 +249,11 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({
 const local = StyleSheet.create({
   texto16: {
     fontSize: 16,
+  },
+  filaChipsScroll: {
+    flexDirection: 'row',
+    gap: TOKENS.esp.sm,
+    paddingVertical: 2,
   },
   chipGrande: {
     minHeight: TOKENS.toquePrincipal,

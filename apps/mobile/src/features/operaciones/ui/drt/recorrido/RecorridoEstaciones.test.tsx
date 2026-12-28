@@ -335,7 +335,7 @@ describe('Recorrido de estaciones', () => {
       presionar('mapa-empezar-ubicar');
       expect(testRuntime.queryByTestId('barra-editando')).not.toBeNull();
       expect(testRuntime.queryByTestId('mapa-vacio')).toBeNull();
-      expect(testRuntime.queryByTestId('mapa-ayuda-editar')).not.toBeNull();
+      expect(testRuntime.queryByTestId('mapa-ayuda-editar')).toBeNull();
     });
   });
 
@@ -404,7 +404,7 @@ describe('Recorrido de estaciones', () => {
       presionar('boton-editar');
       expect(texto('barra-editando')).toContain('Editando plano · Almacén');
       expect(texto('modo-listo')).toContain('Listo');
-      expect(testRuntime.queryByTestId('mapa-ayuda-editar')).not.toBeNull();
+      expect(testRuntime.queryByTestId('mapa-ayuda-editar')).toBeNull();
       expect(testRuntime.queryByTestId('boton-editar')).toBeNull();
       presionar('modo-listo');
       expect(testRuntime.queryByTestId('barra-editando')).toBeNull();
@@ -431,7 +431,7 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.queryByTestId('recorrido-zona-panel')).toBeNull();
       expect((testRuntime.getByTestId('recorrido-zona-mapa').props.style as { flex: number }).flex).toBe(1);
       expect(texto('titulo-nueva-estacion')).toBe('Tocar el plano crea:');
-      expect(texto('mapa-ayuda-editar')).toContain('Toque un marcador para editar su estación');
+      expect(testRuntime.queryByTestId('mapa-ayuda-editar')).toBeNull();
     });
 
     it('crear estaciones seguidas deja la nueva activa sin abrir el panel y el aviso es una píldora baja a la izquierda', () => {
@@ -1434,7 +1434,7 @@ describe('Recorrido de estaciones', () => {
       expect(testRuntime.queryByTestId('input-observacion-estacion-1')).not.toBeNull();
       expect(testRuntime.queryByTestId('toggle-estacion-retirada-1')).toBeNull();
       expect(testRuntime.queryByTestId(`chip-estacion-plano-1-${PLANO}`)).toBeNull();
-      expect(testRuntime.getTextContent(testRuntime.getByTestId('boton-mas-estacion'))).toContain('observaciones, dispositivo, cebo');
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('boton-mas-estacion'))).toBe('Ocultar detalles');
       expect(testRuntime.getTextContent(testRuntime.getByTestId('boton-mas-estacion'))).not.toContain('retirar');
     });
 
