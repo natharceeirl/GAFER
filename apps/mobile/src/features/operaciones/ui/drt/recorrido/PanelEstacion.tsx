@@ -117,6 +117,8 @@ interface OpcionProps {
   crece?: boolean;
   /** Dos opciones por fila (cuadrícula 2x2 con cuatro): el texto cabe sin partir palabras en celulares angostos. */
   enDosColumnas?: boolean;
+  /** Mantiene la etiqueta en una sola línea (p. ej. porcentajes de consumo). */
+  unaLinea?: boolean;
 }
 
 /** Opción grande de una fila (estado, porcentaje, estado físico): relleno y marca de verificación al elegirla, no solo color. */
@@ -131,6 +133,7 @@ const Opcion: React.FC<OpcionProps> = ({
   accesibilidad,
   crece = true,
   enDosColumnas = false,
+  unaLinea = false,
 }) => (
   <Pressable
     testID={testID}
@@ -151,8 +154,8 @@ const Opcion: React.FC<OpcionProps> = ({
     <View style={estiloFilaIcono}>
       {seleccionada ? <Icono nombre="confirmar" tamano="sm" color={tono === 'SIN_ACCESO' ? TOKENS.ink : TOKENS.sobreColor} /> : null}
       <Text
-        style={[estilos.opcionTexto, seleccionada && tono !== 'SIN_ACCESO' ? estilos.opcionTextoClaro : null]}
-        numberOfLines={2}
+        style={[estilos.opcionTexto, unaLinea ? estilos.opcionTextoUnaLinea : null, seleccionada && tono !== 'SIN_ACCESO' ? estilos.opcionTextoClaro : null]}
+        numberOfLines={unaLinea ? 1 : 2}
         ellipsizeMode="clip"
       >
         {etiqueta}
@@ -617,7 +620,8 @@ export const PanelEstacion = React.memo(function PanelEstacion({
                 <Opcion
                   key={p}
                   testID={`chip-porcentaje-estacion-${n}-${p}`}
-                  etiqueta={`${p} %`}
+                  etiqueta={`${p}%`}
+                  unaLinea
                   seleccionada={est.porcentajeConsumo === p}
                   deshabilitada={bloqueada}
                   onPress={() => elegirPorcentaje(p as PorcentajeConsumo)}
@@ -862,10 +866,11 @@ const estilos = StyleSheet.create({
     borderColor: TOKENS.ink,
   },
   opcionPrincipal: { minHeight: ALTO_PRINCIPAL },
-  opcionCrece: { flexGrow: 1, flexBasis: '22%' },
+  opcionCrece: { flexGrow: 1, flexBasis: '22%', minWidth: 0, paddingHorizontal: 6 },
   opcionDosColumnas: { flexGrow: 1, flexBasis: '45%' },
   opcionLibre: { backgroundColor: TOKENS.panel, borderColor: TOKENS.ruleStrong },
   opcionTexto: { ...fuente('700'), flexShrink: 1, fontSize: TEXTO_CAMPO, textAlign: 'center', color: TOKENS.ink },
+  opcionTextoUnaLinea: { fontSize: TOKENS.fs.cuerpo },
   opcionTextoClaro: { color: TOKENS.sobreColor },
   presionado: { opacity: 0.75 },
   inactivo: { opacity: 0.45 },
