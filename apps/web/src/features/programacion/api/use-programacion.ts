@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { VisitaActualizacion, VisitaRegistro } from '@gafer/contracts';
 import { actualizarVisita, cancelarVisita, listarTecnicosProgramables, listarVisitas, listarVisitasDelDia, programarVisita } from './programacion-api';
+import { estadisticasKeys } from '../../estadisticas/api/use-estadisticas';
 
 export const programacionKeys = {
   visitas: ['programacion', 'dia'] as const,
@@ -28,7 +29,11 @@ export function useTecnicosProgramables(activa = true) {
 /** Toda alta, cambio o cancelación deja obsoletas las agendas ya leídas (la visita puede moverse de fecha). */
 function useInvalidarAgendas() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: programacionKeys.visitas });
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: programacionKeys.visitas }),
+      queryClient.invalidateQueries({ queryKey: estadisticasKeys.alertas }),
+    ]);
 }
 
 export function useProgramarVisita() {

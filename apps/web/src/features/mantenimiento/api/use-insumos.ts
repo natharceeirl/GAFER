@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { inventarioKeys } from '../../inventario/api/use-inventario';
 import type { DatosInsumo } from '../model/insumo-mapper';
 import { actualizarInsumo, cambiarEstadoInsumo, crearInsumo, listarInsumos } from './insumos-api';
+import { estadisticasKeys } from '../../estadisticas/api/use-estadisticas';
 
 export const insumosKeys = {
   todos: ['mantenimiento', 'insumos'] as const,
@@ -26,6 +27,7 @@ function useInvalidarInsumos() {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: insumosKeys.todos, refetchType: 'all' }),
       queryClient.invalidateQueries({ queryKey: inventarioKeys.todo }),
+      queryClient.invalidateQueries({ queryKey: estadisticasKeys.alertas }),
     ]);
 }
 
