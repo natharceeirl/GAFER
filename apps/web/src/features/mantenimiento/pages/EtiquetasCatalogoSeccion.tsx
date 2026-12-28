@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { CatalogoEtiquetas } from '@gafer/contracts';
+import { CatalogoConOpcionesPersonalizadasIdSchema, CodigoCatalogoMantenimientoSchema, type CatalogoEtiquetas } from '@gafer/contracts';
 import { Power, PowerOff, Save } from 'lucide-react';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { Button } from '../../../shared/ui/atoms/Button';
@@ -84,6 +84,7 @@ function OpcionesPersonalizadas({ catalogo, opciones }: { catalogo: CatalogoEtiq
   const [porDesactivar, setPorDesactivar] = useState<string | null>(null);
   const [nueva, setNueva] = useState<string | null>(null);
   const guardar = useGuardarOpcionPersonalizada(catalogo.id);
+  const admiteNuevas = CatalogoConOpcionesPersonalizadasIdSchema.safeParse(catalogo.id).success;
   const textoDe = (o: OpcionPersonalizada) => borradores[o.codigo] ?? o.etiqueta;
 
   function cambiarOpcion(o: OpcionPersonalizada, cambios: { etiqueta: string } | { activo: boolean }, aviso: string) {
@@ -104,8 +105,8 @@ function OpcionesPersonalizadas({ catalogo, opciones }: { catalogo: CatalogoEtiq
     e.preventDefault();
     setErrorLocal(null);
     const normalizado = normalizarCodigoPersonalizado(codigo);
-    if (!/^[A-Z0-9_]{1,60}$/.test(normalizado)) {
-      setErrorLocal('Use hasta 60 letras sin tilde, números o guiones bajos en el código.');
+    if (!CodigoCatalogoMantenimientoSchema.safeParse(normalizado).success) {
+      setErrorLocal('Use de 2 a 40 letras sin tilde, números o guiones bajos en el código.');
       return;
     }
     if (!etiqueta.trim()) {
@@ -131,17 +132,21 @@ function OpcionesPersonalizadas({ catalogo, opciones }: { catalogo: CatalogoEtiq
   return (
     <div className="mant-catalogo__personalizadas">
       <h4>Opciones personalizadas</h4>
-      <form className="mant-catalogo__agregar" aria-label={`Agregar opción a ${catalogo.titulo}`} onSubmit={agregar}>
-        <label>
-          Código
-          <input type="text" maxLength={60} required value={codigo} onChange={(e) => setCodigo(e.target.value)} disabled={guardar.isPending} />
-        </label>
-        <label>
-          Etiqueta
-          <input type="text" maxLength={120} required value={etiqueta} onChange={(e) => setEtiqueta(e.target.value)} disabled={guardar.isPending} />
-        </label>
-        <Button type="submit" variant="secondary" disabled={guardar.isPending}>Agregar opción</Button>
-      </form>
+      {admiteNuevas ? (
+        <form className="mant-catalogo__agregar" aria-label={`Agregar opción a ${catalogo.titulo}`} onSubmit={agregar}>
+          <label>
+            Código
+            <input type="text" maxLength={40} required value={codigo} onChange={(e) => setCodigo(e.target.value)} disabled={guardar.isPending} />
+          </label>
+          <label>
+            Etiqueta
+            <input type="text" maxLength={120} required value={etiqueta} onChange={(e) => setEtiqueta(e.target.value)} disabled={guardar.isPending} />
+          </label>
+          <Button type="submit" variant="secondary" disabled={guardar.isPending}>Agregar opción</Button>
+        </form>
+      ) : (
+        <p className="mant-barra__texto">La app usa una lista fija de tipos de cebo: aquí solo se cambia el texto de cada uno.</p>
+      )}
       {error && <p className="mant-aviso mant-aviso--error" role="alert">{error}</p>}
       {opciones.length > 0 && (
         <DataTable

@@ -476,7 +476,9 @@ También son catálogos de texto las opciones del formulario de campo: **Método
 
 ### 8.6 Etiquetas de códigos
 
-Cambia el texto que se muestra para las **Presentaciones de insumo**, los **Tipos de equipo** y los **Tipos de cebo** (solo el Administrador: son códigos de insumos y equipos, no catálogos de texto). Se edita la etiqueta de cada opción y se hace clic en **Guardar**. Las opciones no se agregan ni se quitan porque el sistema las usa en sus reglas. Los documentos ya cerrados conservan la etiqueta que tenían.
+Cambia el texto que se muestra para las **Presentaciones de insumo**, los **Tipos de equipo** y los **Tipos de cebo** (solo el Administrador: son códigos de insumos y equipos, no catálogos de texto). Se edita la etiqueta de cada opción y se hace clic en **Guardar**. Las opciones de fábrica no se quitan porque el sistema las usa en sus reglas. Los documentos ya cerrados conservan la etiqueta que tenían.
+
+En **Presentaciones de insumo** y **Tipos de equipo** también se pueden agregar **Opciones personalizadas**: escribir un código de 2 a 40 caracteres (letras sin tilde, números o guiones bajos) y su etiqueta, y hacer clic en **Agregar opción**. Luego se pueden renombrar, desactivar o reactivar. En **Tipos de cebo** no se agregan opciones, porque la app usa una lista fija; para otro cebo, el técnico elige **Otro** y lo describe.
 
 ### 8.7 Campos del formulario
 

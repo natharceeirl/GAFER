@@ -117,7 +117,10 @@ export class FormularioConfigurableController {
 
   @Post('catalogos-personalizados/:id')
   @Roles('ADMINISTRADOR')
-  @ApiOperation({ summary: 'Agregar una opción personalizada a un catálogo' })
+  @ApiOperation({
+    summary: 'Agregar una opción personalizada a un catálogo',
+    description: 'Presentaciones de insumo y tipos de equipo; los tipos de cebo son una lista fija. Código de 2 a 40 letras, números o guiones bajos.',
+  })
   agregarOpcionPersonalizada(
     @Param('id') id: string,
     @Body() dto: AgregarOpcionPersonalizadaDto,
