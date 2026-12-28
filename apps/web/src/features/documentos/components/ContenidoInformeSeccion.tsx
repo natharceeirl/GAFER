@@ -226,6 +226,7 @@ export function ContenidoInformeSeccion({
   momento,
   requiereClaveSupervisor,
   editarAlAbrir = false,
+  onGuardado,
 }: {
   id: string;
   hoy: string;
@@ -233,23 +234,23 @@ export function ContenidoInformeSeccion({
   requiereClaveSupervisor: boolean;
   /** Spec §4: abierto desde el reporte de roedores de la visita, entra directo a editar (si el API lo permite). */
   editarAlAbrir?: boolean;
+  /** E1: avisa que se guardó una corrección, para actualizar la vista previa abierta. */
+  onGuardado?: () => void;
 }) {
   const consulta = useContenidoInforme(id);
   const edicion = useEdicionContenido(id);
   const [editando, setEditando] = useState(editarAlAbrir);
-  const [aviso, setAviso] = useState<string | null>(null);
   const datosEdicion = edicion.data?.editable ? edicion.data : null;
   return (
     <section className="documento-seccion contenido-informe" aria-labelledby="contenido-informe-titulo">
       <div className="contenido-informe__cabecera">
         <h2 id="contenido-informe-titulo">Contenido del informe</h2>
         {datosEdicion && !editando ? (
-          <Button type="button" variant="secondary" onClick={() => { setAviso(null); setEditando(true); }}>
+          <Button type="button" variant="secondary" onClick={() => setEditando(true)}>
             Editar contenido
           </Button>
         ) : null}
       </div>
-      {aviso ? <p className="documento-aviso" role="status">{aviso}</p> : null}
       {editando && datosEdicion ? (
         <EdicionContenidoFormulario
           documentoId={id}
@@ -258,8 +259,8 @@ export function ContenidoInformeSeccion({
           onCancelar={() => setEditando(false)}
           onGuardado={() => {
             setEditando(false);
-            setAviso(AVISO_GUARDADO);
             toast.exito(AVISO_GUARDADO);
+            onGuardado?.();
           }}
         />
       ) : (

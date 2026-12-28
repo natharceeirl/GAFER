@@ -5,6 +5,9 @@ import type { ContenidoInforme, EdicionSeleccionPdfInforme } from '@gafer/contra
 import { useSesion } from '../../../shared/api/sesion';
 import { detalleApi, ID_DOC, json } from '../pruebas/api-documentos-simulada';
 import { DocumentoDetailPage } from './DocumentoDetailPage';
+import { esperarToast, limpiarToasts } from '../../../shared/lib/toast-pruebas';
+
+beforeEach(() => limpiarToasts());
 
 const INSUMO = '6f1d7a52-3a4b-4c1d-9e2f-0a1b2c3d4e5f';
 const inspeccionId = 'a1111111-1111-4111-8111-111111111111';
@@ -103,6 +106,9 @@ describe('Anexos y fotografías del PDF del informe (Spec §4, §6.1, §9)', () 
     fireEvent.click(within(formulario).getByRole('checkbox', { name: 'Ficha técnica de Cipermetrina' }));
     fireEvent.click(within(formulario).getByRole('button', { name: 'Quitar Foto 2 del PDF' }));
     fireEvent.click(within(formulario).getByRole('button', { name: 'Subir Foto 3' }));
+    const restablecer = within(formulario).getByRole('button', { name: 'Volver al orden de captura' });
+    expect(restablecer).toHaveAttribute('title', 'Restablece el orden en que el técnico tomó las fotos.');
+    expect(restablecer).toHaveAccessibleDescription('Restablece el orden en que el técnico tomó las fotos.');
     fireEvent.click(within(formulario).getByRole('button', { name: 'Guardar selección' }));
 
     await waitFor(() => expect(llamadasPut()).toHaveLength(1));
@@ -111,7 +117,7 @@ describe('Anexos y fotografías del PDF del informe (Spec §4, §6.1, §9)', () 
       anexos: [{ insumoId: INSUMO, incluidos: ['HOJA_MSDS'] }],
       fotosSeleccionadas: [foto(3), foto(1)],
     });
-    expect(await screen.findByText('Selección guardada. El PDF la aplicará al aprobar el informe.')).toBeInTheDocument();
+    await esperarToast('Selección guardada. El PDF la aplicará al aprobar el informe.');
     expect(within(await seccion()).getByText('2 fotografías elegidas en la revisión.')).toBeInTheDocument();
   });
 

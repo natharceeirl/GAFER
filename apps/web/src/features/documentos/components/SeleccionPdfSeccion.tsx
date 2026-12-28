@@ -18,10 +18,13 @@ import {
 import { CargandoDocumentos, ErrorLecturaDocumentos } from './EstadoConsultaDocumentos';
 import { ImagenInformeMiniatura } from './ImagenInformeMiniatura';
 import './contenido-informe.css';
+import { toast } from '../../../shared/lib/toast';
 
 type Momento = (iso: string) => string;
 
 const AVISO_GUARDADO = 'Selección guardada. El PDF la aplicará al aprobar el informe.';
+/** E3: qué hace «Volver al orden de captura». */
+const AYUDA_ORDEN_CAPTURA = 'Restablece el orden en que el técnico tomó las fotos.';
 
 function nombresAnexos(tipos: readonly string[]): string {
   return tipos.length ? tipos.map((t) => NOMBRES_ANEXO_INSUMO[t as keyof typeof NOMBRES_ANEXO_INSUMO] ?? t).join(', ') : 'ninguno';
@@ -196,7 +199,16 @@ function Formulario({ documentoId, edicion, momento, onCancelar, onGuardado }: F
         ) : null}
         {edicion.fotos.disponibles.length ? (
           <div className="edicion-contenido__acciones-item">
-            <Button type="button" variant="secondary" onClick={() => cambiar(restablecerFotos(f, edicion))}>Volver al orden de captura</Button>
+            <Button
+              type="button"
+              variant="secondary"
+              title={AYUDA_ORDEN_CAPTURA}
+              aria-describedby="seleccion-orden-captura-ayuda"
+              onClick={() => cambiar(restablecerFotos(f, edicion))}
+            >
+              Volver al orden de captura
+            </Button>
+            <span id="seleccion-orden-captura-ayuda" className="ff-campo__ayuda">{AYUDA_ORDEN_CAPTURA}</span>
           </div>
         ) : null}
       </Bloque>
@@ -216,22 +228,20 @@ function Formulario({ documentoId, edicion, momento, onCancelar, onGuardado }: F
  * Antes de aprobar, el Administrador o el Supervisor las elige; sin elegir, el PDF lleva todos los anexos y las
  * primeras fotografías por orden de captura. Cada cambio queda en la auditoría.
  */
-export function SeleccionPdfSeccion({ id, momento }: { id: string; momento: Momento }) {
+export function SeleccionPdfSeccion({ id, momento, onGuardado }: { id: string; momento: Momento; onGuardado?: () => void }) {
   const consulta = useSeleccionPdf(id);
   const [editando, setEditando] = useState(false);
-  const [aviso, setAviso] = useState<string | null>(null);
   const datos = consulta.data;
   return (
     <section className="documento-seccion contenido-informe" aria-labelledby="seleccion-pdf-titulo">
       <div className="contenido-informe__cabecera">
         <h2 id="seleccion-pdf-titulo">Anexos y fotografías del PDF</h2>
         {datos?.editable && !editando ? (
-          <Button type="button" variant="secondary" onClick={() => { setAviso(null); setEditando(true); }}>
+          <Button type="button" variant="secondary" onClick={() => setEditando(true)}>
             Elegir anexos y fotografías
           </Button>
         ) : null}
       </div>
-      {aviso ? <p className="documento-aviso" role="status">{aviso}</p> : null}
       {datos && !datos.editable && datos.motivoNoEditable ? <p className="documento-meta">{datos.motivoNoEditable}</p> : null}
       {consulta.isPending ? <CargandoDocumentos mensaje="Cargando anexos y fotografías…" /> : null}
       {consulta.isError ? (
@@ -243,7 +253,11 @@ export function SeleccionPdfSeccion({ id, momento }: { id: string; momento: Mome
           edicion={datos}
           momento={momento}
           onCancelar={() => setEditando(false)}
-          onGuardado={() => { setEditando(false); setAviso(AVISO_GUARDADO); }}
+          onGuardado={() => {
+            setEditando(false);
+            toast.exito(AVISO_GUARDADO);
+            onGuardado?.();
+          }}
         />
       ) : datos ? <Resumen e={datos} documentoId={id} momento={momento} /> : null}
     </section>

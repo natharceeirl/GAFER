@@ -30,6 +30,8 @@ interface Props {
   vistaPrevia?: boolean;
   /** Spec §4: cambia cada vez que se regenera el reporte; entonces se pide una vista previa nueva. */
   actualizarVistaPrevia?: number;
+  /** E1: cambia al guardar una corrección; la vista previa abierta se vuelve a pedir. */
+  refrescarVistaPrevia?: number;
   /** Da formato a un instante (fecha y hora de Lima). */
   momento: (iso: string) => string;
 }
@@ -39,7 +41,7 @@ interface Props {
  * El API exige el token, así que el visor muestra el archivo descargado como
  * Blob mediante una URL de objeto que se libera al salir. En pantalla ancha se carga solo; en el teléfono, a pedido.
  */
-export function PdfDocumentoSeccion({ id, codigo, pdf, aprobado, puedeGestionar, vistaPrevia = false, actualizarVistaPrevia = 0, momento }: Props) {
+export function PdfDocumentoSeccion({ id, codigo, pdf, aprobado, puedeGestionar, vistaPrevia = false, actualizarVistaPrevia = 0, refrescarVistaPrevia = 0, momento }: Props) {
   const enCurso = pdf.estado === 'PENDIENTE' || pdf.estado === 'GENERANDO';
   const conVisor = aprobado && puedeGestionar && pdf.estado === 'GENERADO';
   const ancho = useCoincideMedia(CONSULTA_DOS_COLUMNAS);
@@ -57,7 +59,7 @@ export function PdfDocumentoSeccion({ id, codigo, pdf, aprobado, puedeGestionar,
 
       {!aprobado ? (
         vistaPrevia && puedeGestionar ? (
-          <VistaPreviaBorrador id={id} codigo={codigo} actualizar={actualizarVistaPrevia} />
+          <VistaPreviaBorrador id={id} codigo={codigo} actualizar={actualizarVistaPrevia} refrescarSiAbierta={refrescarVistaPrevia} />
         ) : (
           <p className="documento-pdf__nota">Se genera cuando el documento está aprobado.</p>
         )

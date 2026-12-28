@@ -4,6 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DocumentoDetailPage } from './DocumentoDetailPage';
 import { useSesion } from '../../../shared/api/sesion';
 import { detalleApi, ID_DOC, json, llamadasApi, simularApiDocumentos } from '../pruebas/api-documentos-simulada';
+import { esperarToast, limpiarToasts } from '../../../shared/lib/toast-pruebas';
+
+beforeEach(() => limpiarToasts());
 
 const fetchMock = vi.fn();
 const onVolver = vi.fn();
@@ -98,7 +101,7 @@ describe('DocumentoDetailPage', () => {
     expect(within(screen.getByRole('list', { name: 'Historial de estados' })).getByText('Datos incorrectos')).toBeInTheDocument();
     fetchMock.mockResolvedValueOnce(json(201, { id: 'nuevo', codigo: 'REPORTE-KAPPA-015-2026' }));
     fireEvent.click(crear);
-    expect(await screen.findByText('Documento REPORTE-KAPPA-015-2026 creado.')).toBeInTheDocument();
+    await esperarToast('Documento REPORTE-KAPPA-015-2026 creado.');
     const [, init] = llamadasApi(fetchMock, 'POST', '/reportes-roedores')[0];
     expect(JSON.parse(String(init.body))).toEqual(origenReporte);
   });
@@ -192,7 +195,7 @@ describe('DocumentoDetailPage', () => {
       fireEvent.change(screen.getByLabelText('Motivo (opcional)'), { target: { value: 'Todo conforme' } });
       fireEvent.click(screen.getByRole('button', { name: 'Confirmar aprobación' }));
 
-      expect(await screen.findByText('Documento aprobado.')).toBeInTheDocument();
+      await esperarToast('Documento aprobado.');
       const [post] = llamadasApi(fetchMock, 'POST', '/transicion');
       expect(JSON.parse(post[1].body)).toEqual({ nuevoEstado: 'APROBADO', motivo: 'Todo conforme' });
       await waitFor(() => expect(screen.queryByRole('button', { name: 'Aprobar documento' })).toBeNull());
@@ -422,7 +425,7 @@ describe('DocumentoDetailPage', () => {
       fireEvent.change(within(dialogo).getByLabelText('Motivo de la observación'), { target: { value: `  ${MOTIVO}  ` } });
       fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar observación' }));
 
-      expect(await screen.findByText('Documento observado: se devolvió al técnico para que lo corrija.')).toBeInTheDocument();
+      await esperarToast('Documento observado: se devolvió al técnico para que lo corrija.');
       const [post] = llamadasApi(fetchMock, 'POST', '/transicion');
       expect(JSON.parse(post[1].body)).toEqual({ nuevoEstado: 'OBSERVADO', motivo: MOTIVO });
       const observacion = (await screen.findByRole('heading', { name: 'Última observación' })).closest('section') as HTMLElement;
@@ -514,7 +517,7 @@ describe('DocumentoDetailPage', () => {
       expect(within(dialogo).getByText(/INFORME-KAPPA-014-2026/)).toBeInTheDocument();
       fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar envío' }));
 
-      expect(await screen.findByText('Documento marcado como enviado al cliente.')).toBeInTheDocument();
+      await esperarToast('Documento marcado como enviado al cliente.');
       const [post] = llamadasApi(fetchMock, 'POST', '/transicion');
       expect(JSON.parse(post[1].body)).toEqual({ nuevoEstado: 'ENVIADO' });
       await waitFor(() => expect(screen.queryByRole('button', { name: 'Marcar como enviado' })).toBeNull());
@@ -630,7 +633,7 @@ describe('DocumentoDetailPage', () => {
       fireEvent.change(within(dialogo).getByLabelText('Detalle (opcional)'), { target: { value: `  ${MOTIVO}  ` } });
       fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar reapertura' }));
 
-      expect(await screen.findByText(/Documento reabierto para modificar/)).toBeInTheDocument();
+      await esperarToast(/Documento reabierto para modificar/);
       const [post] = llamadasApi(fetchMock, 'POST', '/reabrir');
       expect(JSON.parse(post[1].body)).toEqual({ motivoCatalogo: 'Solicitud del cliente', detalle: MOTIVO });
       const versiones = (await screen.findByRole('heading', { name: 'Versiones anteriores del PDF' })).closest('section') as HTMLElement;
@@ -644,7 +647,7 @@ describe('DocumentoDetailPage', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Volver a aprobar' }));
       fireEvent.click(screen.getByRole('button', { name: 'Confirmar aprobación' }));
-      expect(await screen.findByText('Documento aprobado.')).toBeInTheDocument();
+      await esperarToast('Documento aprobado.');
       const [aprobacion] = llamadasApi(fetchMock, 'POST', '/transicion');
       expect(JSON.parse(aprobacion[1].body)).toEqual({ nuevoEstado: 'APROBADO' });
       expect(screen.getByText('INFORME-KAPPA-014-2026')).toBeInTheDocument();

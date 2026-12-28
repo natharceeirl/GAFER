@@ -4,6 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DocumentoDetailPage } from './DocumentoDetailPage';
 import { useSesion } from '../../../shared/api/sesion';
 import { detalleApi, ID_DOC, json, llamadasApi, simularApiDocumentos } from '../pruebas/api-documentos-simulada';
+import { esperarToast, limpiarToasts } from '../../../shared/lib/toast-pruebas';
+
+beforeEach(() => limpiarToasts());
 
 const fetchMock = vi.fn();
 const onAbrirDocumento = vi.fn();
@@ -28,6 +31,28 @@ describe('DocumentoDetailPage: certificado de saneamiento', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it('E4 y E6: un informe aprobado sin certificado explica dónde se configura y cómo se modifica', async () => {
+    simularApiDocumentos(fetchMock, {
+      detalle: detalleApi({ estado: 'APROBADO', certificado: { requerido: false, emitible: false, motivoNoEmitible: null, emitido: null, sugerencia: null } }),
+    });
+    montar();
+    expect(await screen.findByText('Este servicio no requiere certificado (se configura en el servicio del cliente).')).toBeInTheDocument();
+    expect(screen.getByText('Para modificarlo, el Administrador debe reabrirlo.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Emitir certificado' })).toBeNull();
+  });
+
+  it('E6: si el servicio requiere certificado no muestra la nota de «no requiere»', async () => {
+    simularApiDocumentos(fetchMock, {
+      detalle: detalleApi({
+        estado: 'APROBADO',
+        certificado: { requerido: true, emitible: true, motivoNoEmitible: null, emitido: null, sugerencia: { fechaEmision: '2026-11-22', vigenteHasta: '2027-02-18' } },
+      }),
+    });
+    montar();
+    await screen.findAllByRole('button', { name: 'Emitir certificado' });
+    expect(screen.queryByText(/no requiere certificado/)).toBeNull();
   });
 
   it.each([
@@ -58,7 +83,7 @@ describe('DocumentoDetailPage: certificado de saneamiento', () => {
     expect(dialogo.closest('.documento-page__body')).toContainElement(dialogo);
     if (entrada === 'Certificado de saneamiento') expect(seccion).toContainElement(dialogo);
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar emisión' }));
-    expect(await screen.findByText('Certificado CERTIFICADO-007-2026 emitido, vigente hasta el 18/02/2027.')).toBeInTheDocument();
+    await esperarToast('Certificado CERTIFICADO-007-2026 emitido, vigente hasta el 18/02/2027.');
     expect(llamadasApi(fetchMock, 'POST', '/certificado')).toHaveLength(1);
   });
 

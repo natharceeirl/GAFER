@@ -139,10 +139,13 @@ export function DocumentoDetailPage({
   const regenerarReporte = useRegenerarReporte();
   /** Cuenta las regeneraciones: cada una pide una vista previa nueva (la anterior ya no vale). */
   const [regeneraciones, setRegeneraciones] = useState(0);
+  /** E1: cuenta las correcciones guardadas; la vista previa abierta se actualiza sola con cada una. */
+  const [correcciones, setCorrecciones] = useState(0);
+  /** La vista previa del informe, una vez abierta, sigue montada al volver al contenido: conserva su estado. */
+  const [previaMontada, setPreviaMontada] = useState<string | null>(null);
 
   const [accion, setAccion] = useState<Accion | null>(null);
   const [motivo, setMotivo] = useState('');
-  const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorMotivo, setErrorMotivo] = useState<string | undefined>(undefined);
   const [vistaInforme, setVistaInforme] = useState<{ id: string; verPdf: boolean } | null>(null);
@@ -207,8 +210,11 @@ export function DocumentoDetailPage({
         momento={momento}
         requiereClaveSupervisor={rol === 'SUPERVISOR'}
         editarAlAbrir={editarContenidoAlAbrir && esInforme}
+        onGuardado={() => setCorrecciones((n) => n + 1)}
       />
-      {esInforme ? <SeleccionPdfSeccion key={`seleccion-${id}`} id={id} momento={momento} /> : null}
+      {esInforme ? (
+        <SeleccionPdfSeccion key={`seleccion-${id}`} id={id} momento={momento} onGuardado={() => setCorrecciones((n) => n + 1)} />
+      ) : null}
     </>
   ) : null;
   const mostrarPdf = (
@@ -220,6 +226,7 @@ export function DocumentoDetailPage({
       puedeGestionar={gestionaPdf}
       vistaPrevia={conVistaPrevia}
       actualizarVistaPrevia={regeneraciones}
+      refrescarVistaPrevia={correcciones}
       momento={momento}
     />
   );
@@ -232,25 +239,23 @@ export function DocumentoDetailPage({
 
   function cambiarVista(verPdf: boolean) {
     setVistaInforme({ id, verPdf });
+    if (verPdf) setPreviaMontada(id);
     panelInforme.current?.scrollIntoView?.({ block: 'start' });
   }
 
   function confirmarAccion(mensaje: string) {
-    setAviso(mensaje);
     toast.exito(mensaje);
   }
 
+  /** El error queda en línea, junto al motivo o sobre las acciones, hasta que se corrija: no se repite en un toast. */
   function informarError(mensaje: string, campo?: string) {
-    setAviso(null);
     if (campo) setErrorMotivo(campo);
     else setError(mensaje);
-    toast.error(campo ?? mensaje);
   }
 
   async function cambiarEstado(nuevoEstado: EstadoDocumento, mensaje: string, motivoTransicion?: string) {
     setError(null);
     setErrorMotivo(undefined);
-    setAviso(null);
     try {
       await transicionar.mutateAsync({ id, nuevoEstado, motivo: motivoTransicion });
       setAccion(null);
@@ -265,7 +270,6 @@ export function DocumentoDetailPage({
   async function reabrir(motivoReapertura: MotivoReapertura) {
     setError(null);
     setErrorMotivo(undefined);
-    setAviso(null);
     try {
       await reabrirDocumento.mutateAsync({ id, ...motivoReapertura });
       setAccion(null);
@@ -280,11 +284,10 @@ export function DocumentoDetailPage({
 
   async function crearUnoNuevo() {
     setError(null);
-    setAviso(null);
     try {
       const nuevo = origenReporte ? await crearReporte.mutateAsync(origenReporte) : null;
       if (nuevo) {
-        setAviso(nuevo.codigo ? `Documento ${nuevo.codigo} creado.` : 'Documento creado. Recibirá su número al aprobarlo.');
+        toast.exito(nuevo.codigo ? `Documento ${nuevo.codigo} creado.` : 'Documento creado. Recibirá su número al aprobarlo.');
         onAbrirDocumento?.(nuevo.id);
       }
     } catch (e) {
@@ -294,11 +297,10 @@ export function DocumentoDetailPage({
 
   async function regenerar(): Promise<boolean> {
     setError(null);
-    setAviso(null);
     try {
       await regenerarReporte.mutateAsync(id);
       setRegeneraciones((n) => n + 1);
-      setAviso('Reporte regenerado con los datos actuales del mapa murino. La vista previa se actualizó.');
+      toast.exito('Reporte regenerado con los datos actuales del mapa murino. La vista previa se actualizó.');
       return true;
     } catch (e) {
       setError(mensajeDeError(e));
@@ -308,7 +310,6 @@ export function DocumentoDetailPage({
 
   async function descargarVersion(version: number) {
     setError(null);
-    setAviso(null);
     try {
       guardarArchivo(await descargarPdfVersion.mutateAsync({ id, version }), `${nombrePdf(doc)}-v${version}.pdf`);
     } catch (e) {
@@ -318,7 +319,6 @@ export function DocumentoDetailPage({
 
   async function generarPdf() {
     setError(null);
-    setAviso(null);
     try {
       await solicitarPdf.mutateAsync(id);
     } catch (e) {
@@ -328,7 +328,6 @@ export function DocumentoDetailPage({
 
   async function descargar() {
     setError(null);
-    setAviso(null);
     try {
       guardarArchivo(await descargarPdf.mutateAsync(id), `${nombrePdf(doc)}.pdf`);
     } catch (e) {
@@ -360,6 +359,12 @@ export function DocumentoDetailPage({
     />
   ) : null;
   const bloqueoAprobacion = motivoAprobacionBloqueada(evidencias);
+  /** E4 (§8.3): un documento aprobado queda bloqueado; solo el Administrador lo reabre. */
+  const notaAprobado = aprobado ? 'Para modificarlo, el Administrador debe reabrirlo.' : null;
+  /** E6: el botón «Emitir certificado» solo aparece si el servicio lo requiere; si no, se explica por qué falta. */
+  const notaSinCertificado = esInforme && aprobado && certificado?.requerido === false
+    ? 'Este servicio no requiere certificado (se configura en el servicio del cliente).'
+    : null;
   const nota =
     doc.estado === 'BORRADOR' || doc.estado === 'CERRADO'
       ? 'El técnico todavía no lo ha enviado a revisión. Aparecerá para aprobar cuando lo envíe desde la app Android.'
@@ -461,7 +466,7 @@ export function DocumentoDetailPage({
 
       <div className="documento-page__body">
         <div className="documento-info">
-          {accion === null ? (nota || (aprobable && bloqueoAprobacion) || mostrarNotaCertificado) && (
+          {accion === null ? (nota || (aprobable && bloqueoAprobacion) || mostrarNotaCertificado || notaAprobado || notaSinCertificado) && (
             <div className="documento-seccion">
               {aprobable && bloqueoAprobacion ? (
                 <p id="doc-aprobar-bloqueo" className="documento-acciones__nota">
@@ -469,6 +474,8 @@ export function DocumentoDetailPage({
                 </p>
               ) : null}
               {nota ? <p className="documento-acciones__nota">{nota}</p> : null}
+              {notaAprobado ? <p className="documento-acciones__nota">{notaAprobado}</p> : null}
+              {notaSinCertificado ? <p className="documento-acciones__nota">{notaSinCertificado}</p> : null}
               {mostrarNotaCertificado ? (
                 <p className="documento-acciones__nota">
                   Para emitir el certificado, revise los requisitos en la sección Certificado de saneamiento.
@@ -558,11 +565,6 @@ export function DocumentoDetailPage({
             </div>
           ) : null}
 
-          {aviso ? (
-            <p className="documento-aviso" role="status">
-              {aviso}
-            </p>
-          ) : null}
           {error ? (
             <p className="documento-error" role="alert">
               {error}
@@ -677,7 +679,7 @@ export function DocumentoDetailPage({
               </div>
             </div>
             <div id="informe-vista-previa" hidden={!verPdf}>
-              {verPdf ? mostrarPdf : null}
+              {verPdf || previaMontada === id ? mostrarPdf : null}
             </div>
           </div>
         ) : mostrarContenido ? (

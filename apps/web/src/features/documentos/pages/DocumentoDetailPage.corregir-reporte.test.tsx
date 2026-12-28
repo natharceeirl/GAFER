@@ -6,6 +6,9 @@ import { useSesion } from '../../../shared/api/sesion';
 import type { CorreccionReporteApi } from '../model/documento-mapper';
 import { detalleApi, ID_DOC, json, llamadasApi, simularApiDocumentos } from '../pruebas/api-documentos-simulada';
 import { DocumentoDetailPage } from './DocumentoDetailPage';
+import { esperarToast, limpiarToasts } from '../../../shared/lib/toast-pruebas';
+
+beforeEach(() => limpiarToasts());
 
 const fetchMock = vi.fn();
 const onCorregirInforme = vi.fn();
@@ -138,7 +141,7 @@ describe('DocumentoDetailPage: corregir el reporte de roedores antes de aprobarl
     fireEvent.click(within(panel).getByRole('button', { name: 'Regenerar reporte' }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Regenerar el reporte' })).getByRole('button', { name: 'Confirmar regeneración' }));
 
-    expect(await screen.findByText('Reporte regenerado con los datos actuales del mapa murino. La vista previa se actualizó.')).toBeInTheDocument();
+    await esperarToast('Reporte regenerado con los datos actuales del mapa murino. La vista previa se actualizó.');
     expect(llamadasApi(fetchMock, 'POST', `/${ID_DOC}/regenerar-reporte`)).toHaveLength(1);
     const historial = screen.getByRole('list', { name: 'Historial de estados' });
     await waitFor(() => expect(historial).toHaveTextContent('Reporte regenerado con los datos actuales del mapa murino'));
