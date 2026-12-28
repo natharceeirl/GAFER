@@ -366,7 +366,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       const aviso = await screen.findByRole('alert');
       expect(aviso).toBeVisible();
       expect(aviso).toHaveTextContent('Este cliente ya tiene una sede con ese nombre.');
-      expect(aviso).toHaveFocus();
+      await waitFor(() => expect(aviso).toHaveFocus());
       const nombre = screen.getByLabelText('Nombre de la sede o local');
       expect(nombre).toHaveAttribute('aria-invalid', 'true');
       expect(nombre).toHaveAccessibleDescription('Este cliente ya tiene una sede con ese nombre.');
@@ -397,7 +397,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       const aviso = await screen.findByRole('alert');
       expect(aviso).toBeVisible();
       expect(aviso).toHaveTextContent(mensaje);
-      expect(aviso).toHaveFocus();
+      await waitFor(() => expect(aviso).toHaveFocus());
       expect(cuerpoDe(llamadas('POST', '/proyectos')[0])).toMatchObject({ dniPersona: '45891234' });
       expect(screen.getByRole('button', { name: 'Registrar sede' })).toBeEnabled();
     });
