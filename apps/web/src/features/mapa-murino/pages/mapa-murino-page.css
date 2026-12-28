@@ -674,6 +674,12 @@
   gap: 8px;
   max-width: min(100%, 26rem);
 }
+.mapa-reporte__ayuda {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--gf-ink-faint);
+}
 
 .mapa-vacio {
   display: grid;

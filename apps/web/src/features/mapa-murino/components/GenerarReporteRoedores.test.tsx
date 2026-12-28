@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useSesion } from '../../../shared/api/sesion';
 import { json, PROYECTO_ID, VISITA_2 } from '../pruebas/api-mapa-simulada';
 import { GenerarReporteRoedores } from './GenerarReporteRoedores';
+import { esperarToast, limpiarToasts } from '../../../shared/lib/toast-pruebas';
 
 const fetchMock = vi.fn();
 
@@ -27,6 +28,7 @@ const creado = {
 describe('GenerarReporteRoedores (GAF-63)', () => {
   beforeEach(() => {
     fetchMock.mockReset();
+    limpiarToasts();
     vi.stubGlobal('fetch', fetchMock);
     useSesion.setState({ token: 'jwt', usuario: null });
   });
@@ -40,9 +42,8 @@ describe('GenerarReporteRoedores (GAF-63)', () => {
     fetchMock.mockImplementation(async () => json(201, { ...creado, codigo: null, numeroCorrelativo: null }));
     montar('SUPERVISOR');
     fireEvent.click(screen.getByRole('button', { name: 'Generar reporte de roedores' }));
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'Reporte de la visita del 15/10/2026 creado y enviado a revisión. Recibirá su número y su PDF al aprobarlo.',
-    );
+    await esperarToast('Reporte de la visita del 15/10/2026 creado y enviado a revisión. Recibirá su número y su PDF al aprobarlo.');
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('el Administrador y el Supervisor generan el reporte de la sede con su última visita', async () => {
@@ -51,9 +52,7 @@ describe('GenerarReporteRoedores (GAF-63)', () => {
       fetchMock.mockClear();
       montar(rol);
       fireEvent.click(screen.getByRole('button', { name: 'Generar reporte de roedores' }));
-      expect(await screen.findByRole('status')).toHaveTextContent(
-        'Reporte REPORTE-KAPPA-003-2026 (visita del 15/10/2026) creado y enviado a revisión. Su PDF se genera al aprobarlo.',
-      );
+      await esperarToast('Reporte REPORTE-KAPPA-003-2026 (visita del 15/10/2026) creado y enviado a revisión. Su PDF se genera al aprobarlo.');
       const [url, init] = fetchMock.mock.calls[0];
       expect(new URL(String(url)).pathname).toBe('/api/documentos/reportes-roedores');
       expect(init.method).toBe('POST');
@@ -72,7 +71,7 @@ describe('GenerarReporteRoedores (GAF-63)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Generar reporte de roedores (visita del 15/10/2026)' }));
 
-    await screen.findByRole('status');
+    await esperarToast(/creado y enviado a revisión/);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ proyectoId: PROYECTO_ID, visitaId: VISITA_2 });
   });
 
@@ -84,8 +83,13 @@ describe('GenerarReporteRoedores (GAF-63)', () => {
       </QueryClientProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Generar reporte de roedores (sin aura)' }));
-    await screen.findByRole('status');
+    await esperarToast(/creado y enviado a revisión/);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ proyectoId: PROYECTO_ID, incluirAura: false });
+  });
+
+  it('E5: explica bajo el botón qué es el borrador del reporte (§6.2)', () => {
+    montar('SUPERVISOR');
+    expect(screen.getByText('Es el Reporte de Inspección de Roedores de la §6.2. Revíselo con la vista previa; recibe número y PDF al aprobarlo.')).toBeInTheDocument();
   });
 
   it('el Técnico Operador no ve el botón', () => {

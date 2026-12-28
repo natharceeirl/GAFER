@@ -74,6 +74,8 @@ describe('DocumentoDetailPage: corregir el reporte de roedores antes de aprobarl
       expect(within(panel).getByRole('button', { name: 'Corregir observaciones, personal e insumos' })).toBeEnabled();
       expect(within(panel).getByRole('button', { name: 'Corregir estaciones en Mapa Murino' })).toBeEnabled();
       expect(within(panel).getByRole('button', { name: 'Regenerar reporte' })).toBeEnabled();
+      // E5: explica qué es este borrador.
+      expect(screen.getByText(/Es el Reporte de Inspección de Roedores de la §6\.2/)).toBeInTheDocument();
     });
   });
 

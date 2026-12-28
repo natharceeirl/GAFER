@@ -17,6 +17,7 @@ import {
   VISITA_2,
   visitaApi,
 } from '../pruebas/api-mapa-simulada';
+import { esperarToast } from '../../../shared/lib/toast-pruebas';
 
 const fetchMock = vi.fn();
 const CLIENTE_ID = 'f1111111-1111-4111-8111-111111111111';
@@ -208,7 +209,7 @@ describe('MapaMurinoPage', () => {
     expect(within(barra).getByRole('button', { name: '+ Plano' })).toBeInTheDocument();
     fireEvent.click(await within(barra).findByRole('button', { name: 'Generar reporte de roedores (visita del 01/10/2026)' }));
 
-    await screen.findByText(/Reporte REPORTE-DEMO-001-2026/);
+    await esperarToast(/Reporte REPORTE-DEMO-001-2026/);
     const [, init] = llamadasApi(fetchMock, 'POST', '/documentos/reportes-roedores')[0];
     expect(JSON.parse(String(init.body))).toEqual({ proyectoId: PROYECTO_ID, visitaId: VISITA_1 });
   });

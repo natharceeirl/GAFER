@@ -34,6 +34,7 @@ import { CertificadoSeccion, FormularioEmisionCertificado } from '../components/
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
 import { momentoLima } from '../model/momento';
 import {
+  AYUDA_REPORTE_ROEDORES,
   ETIQUETA_TIPO,
   motivoAprobacionBloqueada,
   puedeEmitirCertificado,
@@ -361,6 +362,8 @@ export function DocumentoDetailPage({
   const bloqueoAprobacion = motivoAprobacionBloqueada(evidencias);
   /** E4 (§8.3): un documento aprobado queda bloqueado; solo el Administrador lo reabre. */
   const notaAprobado = aprobado ? 'Para modificarlo, el Administrador debe reabrirlo.' : null;
+  /** E5: qué es el borrador del reporte de roedores mientras se revisa. */
+  const notaReporte = doc.tipo === 'REPORTE' && !aprobado && !anulado ? AYUDA_REPORTE_ROEDORES : null;
   /** E6: el botón «Emitir certificado» solo aparece si el servicio lo requiere; si no, se explica por qué falta. */
   const notaSinCertificado = esInforme && aprobado && certificado?.requerido === false
     ? 'Este servicio no requiere certificado (se configura en el servicio del cliente).'
@@ -466,7 +469,7 @@ export function DocumentoDetailPage({
 
       <div className="documento-page__body">
         <div className="documento-info">
-          {accion === null ? (nota || (aprobable && bloqueoAprobacion) || mostrarNotaCertificado || notaAprobado || notaSinCertificado) && (
+          {accion === null ? (nota || (aprobable && bloqueoAprobacion) || mostrarNotaCertificado || notaAprobado || notaSinCertificado || notaReporte) && (
             <div className="documento-seccion">
               {aprobable && bloqueoAprobacion ? (
                 <p id="doc-aprobar-bloqueo" className="documento-acciones__nota">
@@ -474,6 +477,7 @@ export function DocumentoDetailPage({
                 </p>
               ) : null}
               {nota ? <p className="documento-acciones__nota">{nota}</p> : null}
+              {notaReporte ? <p className="documento-acciones__nota">{notaReporte}</p> : null}
               {notaAprobado ? <p className="documento-acciones__nota">{notaAprobado}</p> : null}
               {notaSinCertificado ? <p className="documento-acciones__nota">{notaSinCertificado}</p> : null}
               {mostrarNotaCertificado ? (
