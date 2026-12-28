@@ -4,6 +4,7 @@ import type { DatosInformePdf as DatosInformePdfApi, FotoPdf, InsumoPdf, Registr
 import { ETIQUETAS_CATEGORIA_TOXICOLOGICA, type CategoriaToxicologica } from '@gafer/contracts';
 import { anexoCertificado, certificadoDeConformidad, certificadoEntregadoTexto } from './anexo-certificado';
 import { abrirLogo, cargarLogoGafer, dibujarLogo, type LogoAbierto } from './logo-gafer';
+import { CEBOS_DRT } from './etiquetas-cebo';
 
 type Doc = InstanceType<typeof PDFDocument>;
 type ServicioPdf = DatosInformePdfApi['servicios'][number];
@@ -77,16 +78,6 @@ const ACTIVIDADES_DRT: Record<string, string> = {
   INSTALACION: 'Instalación',
   MONITOREO: 'Monitoreo',
   EMERGENCIA: 'Emergencia',
-};
-
-const CEBOS_DRT: Record<string, string> = {
-  BLOQUE_5G: 'Bloque de 5 g',
-  BLOQUE_10G: 'Bloque de 10 g',
-  PELLETS: 'Pellets',
-  PASTA: 'Pasta',
-  LIQUIDO: 'Líquido',
-  NINGUNO: 'Ninguno',
-  OTRO: 'Otro',
 };
 
 /** Rol del integrante en el servicio (requisito 17). */

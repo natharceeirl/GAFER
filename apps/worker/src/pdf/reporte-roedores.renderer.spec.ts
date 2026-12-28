@@ -667,6 +667,13 @@ describe('PdfkitReporteRoedoresRenderer · secciones de la spec §6.2 y estadís
     for (const hoja of medidas.slice(2)) expect(hoja.alto).toBeGreaterThan(hoja.ancho);
   });
 
+  it('el cebo se imprime con su nombre, nunca con el código interno', async () => {
+    const conCodigo = JSON.parse(JSON.stringify(datosCompletos()).replaceAll('Bloque parafinado', 'BLOQUE_10G')) as DatosInformePdf;
+    const { texto: t } = await leer(await renderer.renderizar(conCodigo));
+    expect(t).toContain('Bloque de 10 g L-77');
+    expect(t).not.toContain('BLOQUE_10G');
+  });
+
   it('3. insumos: el cebo por lote con su vencimiento y la cantidad total repuesta en la visita', () => {
     expect(seccion('3. Insumos utilizados', '4. Personal')).toContain('Bloque parafinado L-77 01/01/2027 4 20 g');
   });

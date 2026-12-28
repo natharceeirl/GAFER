@@ -34,6 +34,7 @@ import type {
   TipoEstacion,
 } from '@gafer/contracts';
 import { abrirLogo, cargarLogoGafer, dibujarLogo, type LogoAbierto } from './logo-gafer';
+import { CEBOS_DRT } from './etiquetas-cebo';
 import { pngRgba } from './png-rgba';
 import { barraDeProgreso, barrasHorizontales, graficoDeLinea, graficoDeTorta, ALTO_BARRA, type PorcionTorta } from './reporte-roedores-graficos';
 
@@ -228,6 +229,10 @@ function encabezado(doc: Doc, d: DatosInformePdf, r: ReporteRoedores, logo: Logo
   doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO);
   for (const linea of lineas) doc.text(linea, MARGEN, doc.y, { width: ANCHO_UTIL });
   doc.moveDown(0.8);
+}
+
+function ceboTexto(tipo: string | null | undefined): string {
+  return tipo ? (CEBOS_DRT[tipo] ?? tipo) : SIN_DATO;
 }
 
 /** HH:mm de una hora guardada como HH:mm o HH:mm:ss. */
@@ -489,7 +494,7 @@ function insumosUtilizados(doc: Doc, d: DatosInformePdf, r: ReporteRoedores): vo
   const control = d.registro?.controlRoedores;
   if (insumos.length > 0) {
     const filas: Celda[][] = insumos.map((i) => [
-      i.rodenticida,
+      ceboTexto(i.rodenticida),
       i.lote ?? SIN_DATO,
       i.vencimiento ? fecha(i.vencimiento) : SIN_DATO,
       String(i.estaciones),
@@ -525,7 +530,7 @@ function insumosUtilizados(doc: Doc, d: DatosInformePdf, r: ReporteRoedores): vo
         { titulo: 'Cebos repuestos', ancho: 0.24 },
       ],
       control.lotes.map((l, i) => [
-        control.tipoCeboOtro ?? control.tipoCebo ?? SIN_DATO,
+        control.tipoCeboOtro ?? control.tipoCeboEtiqueta ?? ceboTexto(control.tipoCebo),
         l.lote,
         l.vencimiento ? fecha(l.vencimiento) : SIN_DATO,
         i === 0 && control.cebosRepuestos !== null ? String(control.cebosRepuestos) : SIN_DATO,
@@ -726,7 +731,7 @@ function filaResumenEstacion(e: EstacionReporteRoedores, r: ReporteRoedores, ley
   return [
     `E-${e.estacion.numero}`,
     leyenda ? { texto: tipo.texto, color: tipo.color } : tipo.texto,
-    inspeccion?.tipoCebo ?? SIN_DATO,
+    ceboTexto(inspeccion?.tipoCebo),
     gramos(inspeccion?.cantidadGramos),
     consumo,
     estado,
@@ -747,7 +752,7 @@ function filasDeHistorial(e: EstacionReporteRoedores): Celda[][] {
     id,
     fecha(h.fecha),
     // GAF-102: una trampa no lleva cebo; su atrayente, si lo tiene, va en `tipoCebo`.
-    h.tipoCebo ?? SIN_DATO,
+    ceboTexto(h.tipoCebo),
     gramos(h.cantidadGramos),
     h.huboConsumo ? `Sí${h.porcentajeConsumo !== undefined ? ` (${h.porcentajeConsumo}%)` : ''}` : 'No',
     gramos(h.cantidadReposicion ?? h.cantidadRepuesta),
@@ -1444,7 +1449,8 @@ function asegurar(doc: Doc, alto: number): void {
 }
 
 function titulo(doc: Doc, texto: string): void {
-  if (doc.y + 40 > bajoMargen(doc)) doc.addPage({ size: 'A4', layout: 'portrait', margins: MARGENES });
+  // Room for the title plus a subtitle and its first line, so a heading is never left alone at the foot of a page.
+  if (doc.y + 75 > bajoMargen(doc)) doc.addPage({ size: 'A4', layout: 'portrait', margins: MARGENES });
   else doc.y += 10;
   doc.font('Helvetica-Bold').fontSize(11).fillColor(COLOR_TEXTO).text(texto, MARGEN, doc.y, { width: anchoUtil(doc) });
   doc.moveDown(0.3);

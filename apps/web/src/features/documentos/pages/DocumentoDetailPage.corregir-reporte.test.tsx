@@ -70,7 +70,7 @@ describe('DocumentoDetailPage: corregir el reporte de roedores antes de aprobarl
       simularApiDocumentos(fetchMock, { detalle: reporte(estado) });
       montar(rol);
       const panel = await seccion();
-      expect(panel).toHaveTextContent('salen del informe de la visita del');
+      expect(panel).toHaveTextContent(/salen del informe de la visita (del \d|de hoy|de ayer)/);
       expect(within(panel).getByRole('button', { name: 'Corregir observaciones, personal e insumos' })).toBeEnabled();
       expect(within(panel).getByRole('button', { name: 'Corregir estaciones en Mapa Murino' })).toBeEnabled();
       expect(within(panel).getByRole('button', { name: 'Regenerar reporte' })).toBeEnabled();
