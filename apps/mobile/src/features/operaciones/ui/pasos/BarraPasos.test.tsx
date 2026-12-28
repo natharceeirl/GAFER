@@ -129,7 +129,8 @@ describe('BarraPasos en celular: una sola fila de 56 dp', () => {
     const fila = testRuntime.getByTestId('barra-pasos-una-fila');
     expect((fila.props.style as { height: number }).height).toBe(56);
     expect(testRuntime.queryByTestId('boton-paso-anterior')).not.toBeNull();
-    expect(texto('boton-paso-anterior')).toContain('Anterior');
+    expect(texto('boton-paso-anterior')).toContain('Atrás');
+    expect(testRuntime.getByTestId('boton-paso-anterior').props.accessibilityLabel).toBe('Paso anterior');
     expect(texto('boton-guardar-borrador')).toBe('Guardar');
     expect(testRuntime.getIconNames(testRuntime.getByTestId('boton-guardar-borrador'))).toEqual(['Save']);
     expect(testRuntime.getIconNames(testRuntime.getByTestId('boton-paso-anterior'))).toEqual(['ChevronLeft']);

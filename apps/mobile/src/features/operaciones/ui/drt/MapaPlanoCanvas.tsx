@@ -516,11 +516,12 @@ const MapaPlanoCanvasBase: React.FC<MapaPlanoCanvasProps> = ({
             testID={b.id}
             accessibilityRole="button"
             accessibilityLabel={b.etiqueta}
+            hitSlop={llenar ? 5 : undefined}
             style={llenar ? styles.botonIcono : [styles.botonControl, b.centrar ? styles.botonCentrar : null]}
             onPress={b.accion}
           >
             {llenar || b.texto === null ? (
-              <Icono nombre={b.icono} tamano="lg" />
+              <Icono nombre={b.icono} tamano={llenar ? 'md' : 'lg'} />
             ) : (
               <View style={estiloFilaIcono}>
                 <Icono nombre={b.icono} />
@@ -555,14 +556,20 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: TOKENS.bg,
   },
-  controlesFlotantes: { position: 'absolute', right: TOKENS.esp.sm, bottom: TOKENS.esp.sm, gap: TOKENS.esp.sm },
+  controlesFlotantes: {
+    position: 'absolute',
+    flexDirection: 'row',
+    right: TOKENS.esp.xs,
+    bottom: TOKENS.esp.xs,
+    gap: 6,
+  },
   canvas: { flex: 1 },
   botonIcono: {
-    width: 48,
-    height: 48,
+    width: 38,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
     borderWidth: 1.5,
     borderColor: TOKENS.ruleStrong,
     borderRadius: TOKENS.radiusSm,

@@ -178,7 +178,8 @@ const BarraAcciones: React.FC<BarraPasosProps> = ({
     pasoActual > 1 ? (
       <Button
         testID="boton-paso-anterior"
-        titulo="Anterior"
+        titulo={celular ? 'Atrás' : 'Anterior'}
+        accessibilityLabel="Paso anterior"
         icono="anterior"
         onPress={onAnterior}
         variante="secundario"

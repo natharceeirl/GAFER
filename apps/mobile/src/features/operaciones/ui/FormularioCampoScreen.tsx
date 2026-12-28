@@ -199,6 +199,7 @@ function AtajoCampo({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: deshabilitado, selected: seleccionado }}
+      hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
       style={({ pressed }) => [
         styles.atajoCampo,
         seleccionado && styles.atajoCampoSeleccionado,
@@ -2875,10 +2876,10 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   atajoCampo: {
-    minHeight: TOKENS.toque,
+    minHeight: 40,
     justifyContent: 'center',
     paddingHorizontal: TOKENS.esp.md,
-    borderRadius: TOKENS.toque / 2,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: TOKENS.ruleStrong,
     backgroundColor: TOKENS.panelRaised,

@@ -27,7 +27,7 @@ import type { AccionesEstacion, CeboVisitaEnTarjeta } from '../EstacionCard';
 /** Texto mínimo de campo (sp) y alturas táctiles: 48 dp en lo secundario, 56 dp en lo principal. */
 export const TEXTO_CAMPO = 16;
 export const ALTO_TOQUE = TOKENS.toque;
-export const ALTO_PRINCIPAL = 56;
+export const ALTO_PRINCIPAL = 46;
 const CEBO_APLICADO = 'Cebo de la visita aplicado';
 const DURACION_CONFIRMACION_MS = 3000;
 
@@ -442,19 +442,25 @@ export const PanelEstacion = React.memo(function PanelEstacion({
             accessibilityRole="button"
             accessibilityLabel="Estación anterior"
             accessibilityState={{ disabled: vecinas.anterior === null }}
+            hitSlop={6}
             style={({ pressed }) => [
               estilos.flecha,
               pressed ? estilos.presionado : null,
               vecinas.anterior === null ? estilos.inactivo : null,
             ]}
           >
-            <Icono nombre="anterior" tamano="lg" />
+            <Icono nombre="anterior" tamano="md" />
           </Pressable>
           <View style={estilos.tituloCaja}>
             <Text style={estilos.titulo} accessibilityRole="header" numberOfLines={2} ellipsizeMode="tail">
               Estación {n} · {tituloTipo}
             </Text>
-            <Text testID={`estacion-estado-${n}`} style={[estilos.subtitulo, faltantes > 0 ? estilos.subtituloFalta : null]}>
+            <Text
+              testID={`estacion-estado-${n}`}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              style={[estilos.subtitulo, faltantes > 0 ? estilos.subtituloFalta : null]}
+            >
               {faltantes === 0 ? `Completa · ${n} de ${total}` : faltantes === 1 ? `Falta 1 dato · ${n} de ${total}` : `Faltan ${faltantes > 99 ? '99+' : faltantes} datos · ${n} de ${total}`}
             </Text>
           </View>
@@ -465,13 +471,14 @@ export const PanelEstacion = React.memo(function PanelEstacion({
             accessibilityRole="button"
             accessibilityLabel="Estación siguiente"
             accessibilityState={{ disabled: vecinas.siguiente === null }}
+            hitSlop={6}
             style={({ pressed }) => [
               estilos.flecha,
               pressed ? estilos.presionado : null,
               vecinas.siguiente === null ? estilos.inactivo : null,
             ]}
           >
-            <Icono nombre="siguiente" tamano="lg" />
+            <Icono nombre="siguiente" tamano="md" />
           </Pressable>
           {onAlternarAmpliada ? (
             <Pressable
@@ -480,9 +487,10 @@ export const PanelEstacion = React.memo(function PanelEstacion({
               accessibilityRole="button"
               accessibilityLabel={ampliada ? 'Reducir ficha' : 'Ampliar ficha'}
               accessibilityState={{ expanded: ampliada }}
+              hitSlop={6}
               style={({ pressed }) => [estilos.flecha, pressed ? estilos.presionado : null]}
             >
-              <Icono nombre={ampliada ? 'desplegar' : 'plegar'} tamano="lg" />
+              <Icono nombre={ampliada ? 'desplegar' : 'plegar'} tamano="md" />
             </Pressable>
           ) : null}
           {onCerrar ? (
@@ -491,9 +499,10 @@ export const PanelEstacion = React.memo(function PanelEstacion({
               onPress={onCerrar}
               accessibilityRole="button"
               accessibilityLabel="Cerrar ficha"
+              hitSlop={6}
               style={({ pressed }) => [estilos.cerrar, pressed ? estilos.presionado : null]}
             >
-              <Icono nombre="cerrar" tamano="lg" />
+              <Icono nombre="cerrar" tamano="md" />
             </Pressable>
           ) : null}
         </View>
@@ -813,39 +822,39 @@ const estilos = StyleSheet.create({
   contenido: { padding: TOKENS.esp.sm, gap: TOKENS.esp.sm },
   cuerpoVacio: { flex: 1, padding: TOKENS.esp.lg, justifyContent: 'center' },
   textoVacio: { ...fuente('700'), fontSize: TOKENS.fs.destacado, color: TOKENS.ink, textAlign: 'center' },
-  cabecera: { flexDirection: 'row', alignItems: 'center', gap: TOKENS.esp.sm },
+  cabecera: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   flecha: {
-    width: ALTO_PRINCIPAL,
-    height: ALTO_PRINCIPAL,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: TOKENS.ink,
-    borderRadius: TOKENS.radius,
+    borderRadius: TOKENS.radiusMd,
     backgroundColor: TOKENS.panel,
   },
   cerrar: {
-    width: ALTO_TOQUE,
-    height: ALTO_TOQUE,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: TOKENS.ink,
-    borderRadius: TOKENS.radius,
+    borderRadius: TOKENS.radiusMd,
     backgroundColor: TOKENS.panel,
   },
   tituloCaja: { flex: 1, minWidth: 0 },
-  titulo: { ...fuente('700'), fontSize: 19, color: TOKENS.ink },
-  subtitulo: { ...fuente('400'), fontSize: TEXTO_CAMPO, color: TOKENS.inkSoft },
+  titulo: { ...fuente('700'), fontSize: 17, color: TOKENS.ink },
+  subtitulo: { ...fuente('400'), fontSize: 13, color: TOKENS.inkSoft },
   subtituloFalta: { color: TOKENS.rojo, ...fuente('700') },
-  bloque: { gap: TOKENS.esp.sm },
-  fila: { flexDirection: 'row', flexWrap: 'wrap', gap: TOKENS.esp.sm },
+  bloque: { gap: 6 },
+  fila: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   etiqueta: { ...fuente('700'), fontSize: TEXTO_CAMPO, color: TOKENS.ink, marginBottom: TOKENS.esp.xs },
   opcion: {
-    minHeight: TOKENS.toque,
+    minHeight: 42,
     minWidth: 72,
     paddingHorizontal: TOKENS.esp.md,
-    paddingVertical: TOKENS.esp.sm,
+    paddingVertical: 6,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: TOKENS.radius,

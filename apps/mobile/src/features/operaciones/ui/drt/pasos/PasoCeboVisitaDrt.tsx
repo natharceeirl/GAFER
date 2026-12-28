@@ -52,7 +52,8 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({
               accessibilityRole="button"
               accessibilityState={{ selected: seleccionado, disabled: bloqueada }}
               accessibilityLabel={`Usar lote ${lote}, stock disponible ${stock}${fechaVencimiento ? `, vence ${fechaVencimiento}` : ''}`}
-              style={[styles.chip, seleccionado && styles.chipActivo, bloqueada && styles.controlBloqueado]}
+              hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+              style={[local.chipLote, seleccionado && local.chipLoteActivo, bloqueada && styles.controlBloqueado]}
               onPress={() => onCambiar(
                 segundo
                   ? { lote2: lote, vencimiento2: fechaVencimiento || (cebo.lote2 === lote ? cebo.vencimiento2 : undefined) }
@@ -60,8 +61,8 @@ export const PasoCeboVisitaDrt: React.FC<PasoCeboVisitaDrtProps> = ({
               )}
             >
               <View style={estiloFilaIcono}>
-                {seleccionado ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marcaInk} /> : null}
-                <Text style={[styles.chipTexto, seleccionado && styles.chipTextoActivo]}>
+                {seleccionado ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marca} /> : null}
+                <Text style={[local.chipLoteTexto, seleccionado && local.chipLoteTextoActivo]}>
                   {`${lote} · ${stock}`}
                 </Text>
               </View>
@@ -254,6 +255,28 @@ const local = StyleSheet.create({
     flexDirection: 'row',
     gap: TOKENS.esp.sm,
     paddingVertical: 2,
+  },
+  chipLote: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: TOKENS.esp.md,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: TOKENS.ruleStrong,
+    backgroundColor: TOKENS.panelRaised,
+  },
+  chipLoteActivo: {
+    borderColor: TOKENS.marca,
+    borderWidth: 1.5,
+    backgroundColor: TOKENS.verdeInk,
+  },
+  chipLoteTexto: {
+    ...fuente('700'),
+    color: TOKENS.ink,
+    fontSize: TOKENS.fs.cuerpo,
+  },
+  chipLoteTextoActivo: {
+    color: TOKENS.marca,
   },
   chipGrande: {
     minHeight: TOKENS.toquePrincipal,

@@ -323,7 +323,7 @@ describe('Recorrido de estaciones', () => {
         expect(texto(id)).toBe('');
         expect(iconos(id)).toEqual([icono]);
         const e = testRuntime.getByTestId(id).props.style as Record<string, unknown>;
-        expect(e).toMatchObject({ width: 48, height: 48, backgroundColor: 'rgba(255, 255, 255, 0.85)' });
+        expect(e).toMatchObject({ width: 38, height: 38, backgroundColor: 'rgba(255, 255, 255, 0.9)' });
       }
     });
 
@@ -446,11 +446,11 @@ describe('Recorrido de estaciones', () => {
       expect(p.mapa!.onCrearEstacion).toHaveBeenCalledTimes(2);
       for (const llamada of (p.mapa!.onCrearEstacion as ReturnType<typeof vi.fn>).mock.calls) expect(llamada[0].seleccionar).toBe(true);
       expect(testRuntime.queryByTestId('recorrido-zona-panel')).toBeNull();
-      // La zona del aviso va abajo a la izquierda y deja libre la columna de zoom de la derecha.
+      // La zona del aviso va encima de la fila horizontal de controles de zoom (38 dp + margen).
       const zona = testRuntime.getByTestId('mapa-aviso-zona').props.style as Record<string, unknown>;
       expect(zona).toMatchObject({ position: 'absolute' });
       expect(zona.left).toBeDefined();
-      expect(zona.right as number).toBeGreaterThanOrEqual(64);
+      expect(zona.bottom as number).toBeGreaterThanOrEqual(48);
     });
 
     it('el aviso con Deshacer (solo tras "+ N", sin franja) cabe en el ancho: texto de 2 líneas que se encoge y botón de 48 dp dentro de la píldora', () => {
@@ -1998,14 +1998,15 @@ describe('Recorrido de estaciones', () => {
   });
 
   describe('cerrar la ficha (celular)', () => {
-    it('✕ de 48 dp suelta la estación en Plano', () => {
+    it('✕ compacto de 36 dp con hitSlop suelta la estación en Plano', () => {
       rnTools.setWindowDimensions(411, 914);
       const { p } = props({}, [pendiente(1), pendiente(2)]);
       testRuntime.render(RecorridoEstaciones, p);
       const boton = testRuntime.getByTestId('boton-cerrar-ficha');
       expect(boton.props.accessibilityLabel).toBe('Cerrar ficha');
+      expect(boton.props.hitSlop).toBe(6);
       const estilo = [boton.props.style].flat(5) as { width?: number; height?: number }[];
-      expect(estilo.some((x) => x && x.width === 48 && x.height === 48)).toBe(true);
+      expect(estilo.some((x) => x && x.width === 36 && x.height === 36)).toBe(true);
       expect(iconos('boton-cerrar-ficha')).toContain('X');
       presionar('boton-cerrar-ficha');
       expect(p.onDeseleccionarEstacion).toHaveBeenCalledTimes(1);

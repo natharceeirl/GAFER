@@ -193,7 +193,7 @@ export const MapaRecorrido: React.FC<MapaRecorridoProps> = ({
 
 const estilos = StyleSheet.create({
   zona: { flex: 1, padding: TOKENS.esp.xs },
-  lienzo: { flex: 1 },
+  lienzo: { flex: 1, overflow: "hidden" },
   error: { ...fuente("700"), fontSize: TEXTO_CAMPO, color: TOKENS.rojo },
   pendiente: {
     ...fuente("700"),
@@ -239,13 +239,12 @@ const estilos = StyleSheet.create({
     borderRadius: TOKENS.radius,
   },
   ayudaTexto: { ...fuente("700"), fontSize: TOKENS.fs.etiqueta, color: TOKENS.ink, textAlign: "center" },
-  // Zona abajo a la izquierda que deja libre la columna de zoom de la derecha (botones de 48 dp + márgenes): la
-  // píldora crece con su contenido hasta ocupar esa zona, nunca la sobrepasa.
+  // Encima de la fila horizontal de controles de zoom (38 dp + margen) para no taparlos.
   avisoZona: {
     position: "absolute",
     left: TOKENS.esp.sm,
-    right: 72,
-    bottom: TOKENS.esp.sm,
+    right: TOKENS.esp.sm,
+    bottom: 48,
     flexDirection: "row",
     justifyContent: "flex-start",
   },
