@@ -339,7 +339,7 @@ El PDF del reporte tiene estas secciones: datos de la inspección, Mapa Murino D
 
 - El mapa y las estadísticas se calculan al generar el reporte y quedan fijos: lo que se revisa es lo que se emite al aprobar. Si corrige el mapa antes de aprobar, regenere el reporte (sección 4.12).
 - Los técnicos, la hora, las condiciones, las observaciones, las fotos y la firma del técnico salen de la inspección de esa visita, con las correcciones hechas en su informe.
-- **Acciones correctivas pendientes del cliente:** son las recomendaciones de la visita que ya se habían dado en visitas anteriores del mismo servicio. Se listan con la fecha en que se dieron por primera vez.
+- **Acciones correctivas pendientes del cliente:** son las recomendaciones de la visita que ya se habían dado en visitas anteriores del mismo servicio. Se listan con la fecha en que se dieron por primera vez. No aparecen las que ya se marcaron como cumplidas en **Recomendaciones y cumplimiento** del expediente del cliente.
 
 ---
 

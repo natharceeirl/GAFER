@@ -51,6 +51,24 @@ function clave(recomendacion: string): string {
   return recomendacion.normalize('NFC').toLocaleLowerCase('es').replace(/\s+/g, ' ').replace(/[\s.;,:]+$/, '').trim();
 }
 
+/** Igual que `clave`, sin tildes: el expediente guarda el cumplimiento con el texto en minúsculas y sin tildes. */
+function claveSinTildes(recomendacion: string): string {
+  return clave(recomendacion.normalize('NFD').replace(/\p{M}/gu, ''));
+}
+
+/**
+ * Textos marcados como cumplidos en el expediente (`campos_extra.recomendacionesCumplidas` del cliente: texto → marca).
+ * Un acta DRT se marca entera, así que cada una de sus líneas cuenta como cumplida.
+ */
+export function textosCumplidos(marcas: unknown): string[] {
+  if (typeof marcas !== 'object' || marcas === null || Array.isArray(marcas)) return [];
+  return itemsDeRecomendaciones(
+    Object.entries(marcas)
+      .filter(([, marca]) => (marca as { cumplida?: unknown } | null)?.cumplida === true)
+      .map(([texto]) => texto),
+  );
+}
+
 export interface RecomendacionesDeVisita {
   /** AAAA-MM-DD */
   fecha: string;
@@ -68,8 +86,8 @@ export interface AccionCorrectivaPendiente {
 
 /**
  * Acciones correctivas pendientes del cliente (§10.2). La spec pide que las estadísticas no requieran ingreso
- * adicional de datos, y el sistema no registra si el cliente implementó una recomendación. Regla derivada (a confirmar
- * con GAFER): una recomendación de la visita del reporte que ya se había dado en alguna visita anterior del mismo
+ * adicional de datos. Las recomendaciones marcadas como cumplidas en el expediente (`cumplidas`) no se listan. Para el
+ * resto, regla derivada (a confirmar con GAFER): una recomendación de la visita del reporte que ya se había dado en alguna visita anterior del mismo
  * programa sigue pendiente, porque el técnico la vuelve a recomendar. Se lista con la fecha de la primera vez que se dio
  * y cuántas visitas la repiten; la que no se repite en la visita actual se da por atendida. Se comparan sin distinguir
  * mayúsculas, espacios ni la puntuación final.
@@ -77,13 +95,16 @@ export interface AccionCorrectivaPendiente {
 export function accionesCorrectivasPendientes(
   actuales: readonly string[],
   anteriores: readonly RecomendacionesDeVisita[],
+  cumplidas: readonly string[] = [],
 ): AccionCorrectivaPendiente[] {
   const vistas = new Set<string>();
+  const hechas = new Set(cumplidas.map(claveSinTildes));
   const pendientes: AccionCorrectivaPendiente[] = [];
   for (const recomendacion of itemsDeRecomendaciones(actuales)) {
     const k = clave(recomendacion);
     if (vistas.has(k)) continue;
     vistas.add(k);
+    if (hechas.has(claveSinTildes(recomendacion))) continue;
     const fechas = anteriores
       .filter((v) => itemsDeRecomendaciones(v.recomendaciones).some((r) => clave(r) === k))
       .map((v) => v.fecha)

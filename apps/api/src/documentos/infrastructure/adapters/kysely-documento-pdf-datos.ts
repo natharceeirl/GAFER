@@ -22,7 +22,7 @@ import {
 import { codigoAsignado } from '../../domain/documento';
 import { interpretarFirma, esImagenFirma } from '../../domain/firma-imagen';
 import { imagenesAnterioresDelReporteRoedores, imagenesDelReporteRoedores } from '../../domain/imagenes-reporte-roedores';
-import { accionesCorrectivasPendientes, type AccionCorrectivaPendiente } from '../../domain/reporte-roedores-programa';
+import { accionesCorrectivasPendientes, textosCumplidos, type AccionCorrectivaPendiente } from '../../domain/reporte-roedores-programa';
 import { informeDeLaInspeccion, inspeccionDelReporte as inspeccionCongeladaDelReporte } from './kysely-reporte-roedores';
 import {
   ALMACEN_PDF,
@@ -517,7 +517,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
    * Acciones correctivas pendientes del cliente (§10.2): recomendaciones de la visita del reporte que ya se habían
    * dado en inspecciones anteriores del mismo servicio contratado (regla en `accionesCorrectivasPendientes`).
    */
-  private async accionesPendientes(inspeccionId: string, actuales: readonly string[]): Promise<AccionCorrectivaPendiente[]> {
+  private async accionesPendientes(inspeccionId: string, actuales: readonly string[], marcas: unknown): Promise<AccionCorrectivaPendiente[]> {
     const actual = await this.db
       .selectFrom('inspecciones')
       .select(['servicio_id', sql<string>`to_char(fecha_ejecucion, 'YYYY-MM-DD')`.as('fecha')])
@@ -547,7 +547,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
       fecha,
       recomendaciones: contenidoDeRegistros(campo, drt).observaciones.recomendaciones,
     }));
-    return accionesCorrectivasPendientes(actuales, anteriores);
+    return accionesCorrectivasPendientes(actuales, anteriores, textosCumplidos(marcas));
   }
 
   async cargar(documentoId: string): Promise<DatosInformePdf | null> {
@@ -572,6 +572,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
         'c.contacto_nombre',
         'c.contacto_cargo',
         'c.contacto_telefono',
+        sql<unknown>`c.campos_extra -> 'recomendacionesCumplidas'`.as('recomendaciones_cumplidas'),
       ])
       .where('d.id', '=', documentoId)
       .executeTakeFirst();
@@ -651,7 +652,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
     const imagenesPlanos = reporteRoedores && this.lector ? await imagenesDelReporteRoedores(reporteRoedores, this.lector, avisar) : {};
     const imagenesPlanosAnteriores =
       reporteRoedores && this.lector ? await imagenesAnterioresDelReporteRoedores(reporteRoedores, this.lector, avisar, imagenesPlanos) : {};
-    const accionesPendientes = reporteRoedores && inspeccionId ? await this.accionesPendientes(inspeccionId, corregido.observaciones.recomendaciones) : [];
+    const accionesPendientes = reporteRoedores && inspeccionId ? await this.accionesPendientes(inspeccionId, corregido.observaciones.recomendaciones, doc.recomendaciones_cumplidas) : [];
 
     // Certificado de saneamiento: el CERTIFICADO lleva sus datos congelados; el INFORME, el certificado emitido sobre él.
     const certificado = doc.tipo === 'CERTIFICADO' && this.certificados ? await this.certificados.buscar(doc.id) : null;

@@ -1,4 +1,5 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { AuditoriaService } from '../../shared/auditoria/auditoria.service';
 import { fechaHoyLima } from '../../shared/fecha-hoy';
 import {
   CumplimientoRecomendacion,
@@ -51,7 +52,10 @@ function cumplimientoGuardado(valor: unknown): CumplimientoRecomendacion {
 
 @Injectable()
 export class RecomendacionesClienteUseCase {
-  constructor(@Inject(RECOMENDACIONES_CLIENTE_REPOSITORY) private readonly repo: RecomendacionesClienteRepository) {}
+  constructor(
+    @Inject(RECOMENDACIONES_CLIENTE_REPOSITORY) private readonly repo: RecomendacionesClienteRepository,
+    @Optional() private readonly auditoria?: AuditoriaService,
+  ) {}
 
   async listar(clienteId: string): Promise<{ items: RecomendacionCliente[] }> {
     const { cumplimientos } = await this.clienteExistente(clienteId);
@@ -67,9 +71,9 @@ export class RecomendacionesClienteUseCase {
   async actualizarCumplimiento(
     clienteId: string,
     { texto, cumplida }: { texto: string; cumplida: boolean },
-    actor: { usuario: string },
+    actor: { id: string; usuario: string; cargo: string },
   ): Promise<RecomendacionCliente> {
-    await this.clienteExistente(clienteId);
+    const { cumplimientos } = await this.clienteExistente(clienteId);
     const clave = normalizar(texto);
     const recomendacion = agrupar(await this.repo.registros(clienteId)).get(clave);
     if (!recomendacion) throw new NotFoundException('Recomendación no encontrada para el cliente');
@@ -82,6 +86,19 @@ export class RecomendacionesClienteUseCase {
     if (!await this.repo.guardarCumplimiento(clienteId, clave, cumplimiento)) {
       throw new NotFoundException(`Cliente ${clienteId} no encontrado`);
     }
+    // Spec §8.4: quién marcó (o reabrió) la recomendación, con el valor anterior y el nuevo.
+    await this.auditoria?.registrarEvento({
+      actorId: actor.id,
+      actorUsuario: actor.usuario,
+      actorRol: actor.cargo,
+      modulo: 'MANTENIMIENTO',
+      accion: cumplida ? 'MARCAR_RECOMENDACION_CUMPLIDA' : 'REABRIR_RECOMENDACION',
+      entidad: 'cliente',
+      entidadId: clienteId,
+      payloadAnterior: { ...cumplimientoGuardado(Object.hasOwn(cumplimientos, clave) ? cumplimientos[clave] : undefined) },
+      payloadNuevo: cumplimiento,
+      detalles: { recomendacion: recomendacion.texto },
+    });
     return { ...recomendacion, ...cumplimiento };
   }
 

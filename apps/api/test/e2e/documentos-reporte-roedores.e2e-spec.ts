@@ -304,6 +304,16 @@ describe('Reporte de Inspección de Roedores (GAF-63)', () => {
       // §10.2: la recomendación dada el 15/03 se repite el 22/03, así que sigue pendiente.
       expect(pdf?.accionesPendientes).toEqual([{ recomendacion: 'Sellar la puerta del almacén.', desde: '2026-03-15', visitas: 2 }]);
     });
+
+      // Marcada como cumplida en el expediente del cliente, deja de estar pendiente aunque el técnico la haya repetido.
+      const { rows } = await t.db.query('SELECT cliente_id FROM documentos WHERE id = $1', [res.body.id]);
+      const marca = await http.patch(
+        `/estadisticas/clientes/${rows[0].cliente_id}/recomendaciones/cumplimiento`,
+        { texto: 'Sellar la puerta del almacén.', cumplida: true },
+        await autorizacionDePersonal(t.db, 'SUPERVISOR', 'SUP.RECOM'),
+      );
+      expect(marca.status).toBe(200);
+      expect((await t.app.get<DocumentoPdfDatosPort>(DOCUMENTO_PDF_DATOS).cargar(res.body.id))?.accionesPendientes).toEqual([]);
   });
 
   describe('plano con imagen de fondo (GAF-101)', () => {

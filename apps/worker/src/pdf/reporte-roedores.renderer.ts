@@ -895,11 +895,11 @@ function cumplimientoDelPrograma(doc: Doc, e: EstadisticasReporteRoedores): void
 
 /**
  * §10.2 lista: acciones correctivas pendientes del cliente. Regla (a confirmar con GAFER): recomendaciones dadas en
- * visitas anteriores del programa que se vuelven a recomendar en esta visita.
+ * visitas anteriores del programa que se vuelven a recomendar en esta visita y no están marcadas como cumplidas.
  */
 function accionesPendientes(doc: Doc, acciones: readonly AccionCorrectivaPendiente[]): void {
   subtitulo(doc, 'Acciones correctivas pendientes del cliente', 50);
-  nota(doc, 'Recomendaciones dadas en visitas anteriores del programa que se vuelven a recomendar en esta visita.');
+  nota(doc, 'Recomendaciones dadas en visitas anteriores del programa que se vuelven a recomendar en esta visita y no figuran como cumplidas.');
   if (acciones.length === 0) {
     doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO).text('No hay recomendaciones de visitas anteriores pendientes.', MARGEN, doc.y + 2, { width: ANCHO_UTIL });
     return;
