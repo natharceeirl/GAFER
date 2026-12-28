@@ -246,6 +246,8 @@ Reglas:
 3. Escribir el **Motivo de la observación** (mínimo 10 caracteres, máximo 500). El técnico lo verá en la app.
 4. Hacer clic en **Confirmar observación**.
 
+Si el técnico no lo corrige, el Administrador o el Supervisor puede hacerlo: abrir el documento **Observado**, corregir el contenido (sección 6.10) y pulsar **Aprobar documento** (o **Volver a aprobar**, si el informe ya tenía número). El informe recibe su número en ese momento, la inspección queda cerrada y el técnico ya no puede corregirla desde la app. Esto vale solo para informes: un reporte observado se regenera o se anula.
+
 ### 6.6 PDF del informe y descargas
 
 - Mientras el PDF se prepara, se muestra «El PDF se está preparando. Esta pantalla se actualiza sola.».

@@ -468,7 +468,7 @@ describe('DocumentoDetailPage', () => {
       expect(llamadasApi(fetchMock, 'POST', '/transicion')).toHaveLength(0);
     });
 
-    it('un documento observado muestra la última observación con autor y explica que espera al técnico', async () => {
+    it('un documento observado muestra la última observación con autor y explica que espera al técnico o al Supervisor', async () => {
       const base = detalleApi();
       simularApiDocumentos(fetchMock, {
         detalle: {
@@ -490,8 +490,22 @@ describe('DocumentoDetailPage', () => {
       expect(within(observacion).getByText(/SUP\.DOS · Supervisor/)).toBeInTheDocument();
       expect(within(observacion).queryByText('Primera observación')).toBeNull();
       expect(screen.getByText(/Se devolvió al técnico/)).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Aprobar documento' })).toBeNull();
+      // Sin número todavía: es la primera aprobación, no una reaprobación.
       expect(screen.queryByRole('button', { name: 'Volver a aprobar' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Aprobar documento' })).toBeEnabled();
+      expect(screen.getByText(/recibirá su número/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Aprobar documento' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirmar aprobación' }));
+      await esperarToast('Documento aprobado.');
+      const [aprobacion] = llamadasApi(fetchMock, 'POST', '/transicion');
+      expect(JSON.parse(aprobacion[1].body)).toEqual({ nuevoEstado: 'APROBADO' });
+    });
+
+    it('un reporte observado no ofrece aprobar', async () => {
+      simularApiDocumentos(fetchMock, { detalle: detalleApi({ tipo: 'REPORTE', estado: 'OBSERVADO', codigo: null, numeroCorrelativo: null }) });
+      montar();
+      expect(await screen.findByRole('button', { name: 'Anular documento' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /aprobar/i })).toBeNull();
     });
 
     it('sin permiso de gestión no ofrece observar', async () => {

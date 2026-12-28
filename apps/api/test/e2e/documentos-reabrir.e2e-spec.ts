@@ -4,7 +4,7 @@
  * historial y en la auditoría (valor anterior y nuevo); el PDF emitido se conserva como versión anterior con su huella y
  * la nueva aprobación emite otro. Contra la aplicación real y PostgreSQL; cola y almacenamiento en memoria.
  */
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { createTestApp, TestApp } from '../support/app';
 import { autorizacion, autorizacionDePersonal } from '../support/auth';
 import { resetDb } from '../support/db';
@@ -234,8 +234,84 @@ describe('Reabrir un documento aprobado para modificarlo (GAF-51)', () => {
     expect(rows).toEqual([{
       actor_id: supervisorPersonal.id,
       payload_anterior: { estado: 'OBSERVADO' },
-      payload_nuevo: { estado: 'CERRADO', origen: 'WEB', documentoId, detalle: 'Cerrada al reaprobar el informe desde la web' },
+      payload_nuevo: { estado: 'CERRADO', origen: 'WEB', documentoId, detalle: 'Cerrada al aprobar el informe desde la web' },
     }]);
+  });
+
+  describe('informe observado antes de su primera aprobación', () => {
+    async function observadoSinNumero(): Promise<{ inspeccionId: string; documentoId: string }> {
+      const abierta = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, tecnico);
+      const inspeccionId = abierta.body.id as string;
+      expect((await http.post(`/operaciones/inspecciones/${inspeccionId}/cerrar`, {}, tecnico)).status).toBe(201);
+      const { rows } = await t.db.query('SELECT id FROM documentos WHERE inspeccion_id = $1', [inspeccionId]);
+      const documentoId = rows[0].id as string;
+      expect((await transicion(documentoId, { nuevoEstado: 'OBSERVADO', motivo: MOTIVO })).status).toBe(201);
+      return { inspeccionId, documentoId };
+    }
+    const transicion = (id: string, cuerpo: Record<string, unknown>, quien = supervisor) => http.post(`/documentos/${id}/transicion`, cuerpo, quien);
+    const estadoInspeccion = async (id: string) => (await t.db.query('SELECT estado FROM inspecciones WHERE id = $1', [id])).rows[0].estado;
+    const cierresWeb = async (id: string) =>
+      (await t.db.query(
+        `SELECT payload_nuevo FROM inspecciones_auditoria WHERE inspeccion_id = $1 AND accion = 'CIERRE' AND payload_nuevo->>'origen' = 'WEB'`,
+        [id],
+      )).rows;
+
+    it('el Supervisor lo aprueba desde la web: número en la misma transacción, inspección cerrada y con su bitácora', async () => {
+      const { inspeccionId, documentoId } = await observadoSinNumero();
+      expect((await transicion(documentoId, { nuevoEstado: 'APROBADO' }, tecnico)).status).toBe(403);
+
+      expect((await transicion(documentoId, { nuevoEstado: 'APROBADO' })).status).toBe(201);
+
+      const detalle = (await http.get(`/documentos/${documentoId}`, supervisor)).body;
+      expect(detalle).toMatchObject({ estado: 'APROBADO', numeroCorrelativo: 1, codigo: expect.stringMatching(/^INFORME-.+-001-\d{4}$/) });
+      expect(await estadoInspeccion(inspeccionId)).toBe('CERRADO');
+      expect(await cierresWeb(inspeccionId)).toHaveLength(1);
+      await generar.ejecutar(documentoId);
+      expect((await reabrir(documentoId, CUERPO)).status).toBe(201);
+    });
+
+    it('si la aprobación se rechaza (firma pendiente), no consume número y todo sigue observado', async () => {
+      const { inspeccionId, documentoId } = await observadoSinNumero();
+      await t.db.query(
+        `INSERT INTO inspecciones_evidencias (id, inspeccion_id, tipo, storage_key, sha256, size_bytes, mime_type, capturada_en, operation_id)
+         VALUES ($1, $2, 'SIGNATURE', $3, $4, 100, 'image/png', now(), $5)`,
+        [randomUUID(), inspeccionId, `inspections/${inspeccionId}/signatures/${randomUUID()}.png`, 'a'.repeat(64), randomUUID()],
+      );
+      const res = await transicion(documentoId, { nuevoEstado: 'APROBADO' });
+      expect(res.status).toBe(409);
+      const { rows } = await t.db.query('SELECT estado, numero_correlativo FROM documentos WHERE id = $1', [documentoId]);
+      expect(rows).toEqual([{ estado: 'OBSERVADO', numero_correlativo: null }]);
+      expect(await estadoInspeccion(inspeccionId)).toBe('OBSERVADO');
+      const { rows: consumidos } = await t.db.query('SELECT 1 FROM correlativos WHERE cliente_id = $1 AND ultimo_numero > 0', [esc.clienteId]);
+      expect(consumidos).toEqual([]);
+    });
+
+    it('OBSERVADO → ENVIADO_A_REVISION → APROBADO deja la inspección cerrada y después se puede reabrir', async () => {
+      const { inspeccionId, documentoId } = await observadoSinNumero();
+      expect((await transicion(documentoId, { nuevoEstado: 'ENVIADO_A_REVISION' })).status).toBe(201);
+      expect((await transicion(documentoId, { nuevoEstado: 'APROBADO' })).status).toBe(201);
+      expect(await estadoInspeccion(inspeccionId)).toBe('CERRADO');
+      expect(await cierresWeb(inspeccionId)).toHaveLength(1);
+      await generar.ejecutar(documentoId);
+      expect((await reabrir(documentoId, CUERPO)).status).toBe(201);
+      expect(await estadoInspeccion(inspeccionId)).toBe('OBSERVADO');
+    });
+
+    it('el cierre del técnico que llega tarde, tras aprobar en la web, recibe 409 y no cambia el informe aprobado', async () => {
+      const { inspeccionId, documentoId } = await observadoSinNumero();
+      expect((await transicion(documentoId, { nuevoEstado: 'APROBADO' })).status).toBe(201);
+      const antes = (await http.get(`/documentos/${documentoId}`, supervisor)).body;
+
+      const tarde = await http.post(`/operaciones/inspecciones/${inspeccionId}/cerrar`, { equiposIds: [esc.equipoId] }, tecnico);
+
+      expect(tarde.status).toBe(409);
+      expect(tarde.body).toMatchObject({ codigo: 'INSPECCION_CERRADA' });
+      const despues = (await http.get(`/documentos/${documentoId}`, supervisor)).body;
+      expect(despues).toMatchObject({ estado: 'APROBADO', codigo: antes.codigo });
+      expect(despues.transiciones).toEqual(antes.transiciones);
+      const { rows } = await t.db.query('SELECT snapshot_catalogos FROM inspecciones WHERE id = $1', [inspeccionId]);
+      expect(rows[0].snapshot_catalogos.equipos).toEqual([]);
+    });
   });
 
   it('también se reabre un documento ya enviado al cliente', async () => {

@@ -83,7 +83,7 @@ Para ganar espacio en pantalla, pulsar **Ocultar menú** (« ). Para volver a ve
 |---|---|
 | **Borrador** / **Cerrado** | El técnico todavía no lo envía a revisión. |
 | **En revisión** | Espera la decisión del Supervisor o del Administrador. |
-| **Observado** | Se devolvió al técnico para que lo corrija. |
+| **Observado** | Se devolvió al técnico para que lo corrija. Si no lo hace, un informe se puede corregir y aprobar en la web (ver 4.4). |
 | **Aprobado** | Revisado y conforme. Se genera su PDF. |
 | **Enviado** | El PDF ya se entregó al cliente. Es el estado final. |
 
@@ -111,7 +111,7 @@ El detalle muestra:
 
 Para aprobar un documento:
 
-1. Abrir un documento en estado **En revisión**.
+1. Abrir un documento en estado **En revisión** (o un informe **Observado** ya corregido).
 2. Verificar en **Fotos y firmas** que todas las evidencias figuren como **Recibida**.
 3. Pulsar **Aprobar documento**.
 4. Opcionalmente, escribir una nota en **Motivo (opcional)**; queda en el historial.
@@ -131,6 +131,8 @@ Para observar un documento:
 4. Pulsar **Confirmar observación**. Para desistir, pulsar **Volver**.
 
 El documento pasa a **Observado** y el técnico ve el motivo en la app. Cuando el técnico lo corrige y lo cierra de nuevo, el documento vuelve a la bandeja como **En revisión**.
+
+Si el técnico no lo corrige, el Supervisor puede hacerlo: abrir el documento **Observado**, corregir el contenido (sección 4.8) y pulsar **Aprobar documento** (o **Volver a aprobar**, si el informe ya tenía número). El informe recibe su número en ese momento, la inspección queda cerrada y el técnico ya no puede corregirla desde la app. Esto vale solo para informes: un reporte observado se regenera o se anula.
 
 ### 4.5 Marcar como enviado al cliente
 

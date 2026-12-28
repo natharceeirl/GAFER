@@ -80,14 +80,13 @@ describe('TransicionarDocumentoUseCase', () => {
     expect(detalle.transiciones).toHaveLength(1);
   });
 
-  it('un informe observado antes de la primera aprobación debe volver a revisión', async () => {
+  it('un informe observado antes de la primera aprobación puede volver a revisión y aprobarse', async () => {
     const { crear, transicionar, obtener } = montar();
     const doc = await crear.ejecutar('cli-1', 'INFORME', ACTOR);
     await transicionar.ejecutar(doc.id, 'CERRADO', ACTOR);
     await transicionar.ejecutar(doc.id, 'ENVIADO_A_REVISION', ACTOR);
     await transicionar.ejecutar(doc.id, 'OBSERVADO', ACTOR, 'Corregir las observaciones');
 
-    await expect(transicionar.ejecutar(doc.id, 'APROBADO', ACTOR)).rejects.toThrow('No se puede pasar de OBSERVADO a APROBADO');
     expect(await obtener.ejecutar(doc.id)).toMatchObject({ estado: 'OBSERVADO', numeroCorrelativo: null, codigo: null });
 
     await transicionar.ejecutar(doc.id, 'ENVIADO_A_REVISION', ACTOR);

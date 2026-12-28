@@ -337,8 +337,11 @@ export function DocumentoDetailPage({
   }
 
   const enRevision = doc.estado === 'ENVIADO_A_REVISION';
-  const informeReabierto = esInforme && doc.estado === 'OBSERVADO' && numeroCorrelativo != null && doc.codigo !== null;
-  const aprobable = revisa && (enRevision || informeReabierto);
+  /** Un informe observado lo corrige el técnico y, si no lo hace, el Supervisor: puede aprobarlo aquí. */
+  const informeObservado = esInforme && doc.estado === 'OBSERVADO';
+  /** Ya tenía número: el Administrador lo reabrió, así que se vuelve a aprobar. Sin número, es su primera aprobación. */
+  const informeReabierto = informeObservado && numeroCorrelativo != null && doc.codigo !== null;
+  const aprobable = revisa && (enRevision || informeObservado);
   const enviable = revisa && puedeMarcarEnviado(doc.estado, pdf);
   const reabrible = puedeReabrirDocumento(rol, doc.estado, pdf);
   const anulable = !esInforme && revisa && doc.estado === 'OBSERVADO';
@@ -374,6 +377,8 @@ export function DocumentoDetailPage({
       : doc.estado === 'OBSERVADO'
         ? informeReabierto && revisa
           ? 'Puede corregir el informe y volver a aprobarlo aquí con el mismo número.'
+          : informeObservado && revisa
+          ? 'Se devolvió al técnico para que lo corrija y lo cierre de nuevo desde la app. Si no lo hace, puede corregir el informe y aprobarlo aquí: recibirá su número y el técnico ya no podrá corregirlo.'
           : esInforme
           ? 'Se devolvió al técnico para que lo corrija. Volverá a Documentos en revisión cuando lo cierre de nuevo desde la app.'
           : doc.tipo === 'REPORTE' && correccionReporte
