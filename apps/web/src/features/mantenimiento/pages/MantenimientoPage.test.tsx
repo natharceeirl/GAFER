@@ -230,6 +230,10 @@ describe('MantenimientoPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Guardar insumo' }));
 
       await esperarToast('Insumo actualizado.');
+      // El insumo editado vuelve primero y resaltado; la dosis está en su detalle (A4).
+      const fila = (await screen.findByText('Insumo 1')).closest('tr') as HTMLElement;
+      expect(fila).toHaveClass('dt__fila--nueva');
+      fireEvent.click(within(fila).getByRole('button', { name: 'Ver detalle de Insumo 1' }));
       expect(screen.getByText('2 bloques por estación')).toBeInTheDocument();
       const [cambio] = llamadasA(fetchMock, 'PATCH');
       expect(cambio.url).toMatch(/\/insumos\/00000000-0000-4000-8000-000000000001$/);

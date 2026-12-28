@@ -573,3 +573,35 @@
 .mant-etiquetas__input {
   width: 100%;
 }
+
+/* A4: el registro DIGESA lleva su vigencia; los datos secundarios del insumo van en el detalle desplegable. */
+.mant-digesa {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.mant-digesa .mant-tabla__detalle {
+  display: inline;
+  margin: 0;
+}
+.mant-detalle-insumo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 10px 20px;
+  margin: 0;
+  padding: 4px 0;
+}
+.mant-detalle-insumo dt {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--gf-ink-faint);
+}
+.mant-detalle-insumo dd {
+  margin: 2px 0 0;
+}
+.mant-detalle-insumo dd.dt-acciones {
+  display: flex;
+}

@@ -41,6 +41,41 @@ function AvisoVigencia({ insumo, hoy }: { insumo: Insumo; hoy: string }) {
   );
 }
 
+/** A4: datos secundarios del insumo, en un detalle desplegable para que la tabla entre en pantalla. */
+function DetalleInsumo({ insumo: i, abriendo, onAbrir }: { insumo: Insumo; abriendo: boolean; onAbrir: (clave: string) => void }) {
+  const resolucion = i.resolucionKey;
+  return (
+    <dl className="mant-detalle-insumo">
+      <div>
+        <dt>Principio activo</dt>
+        <dd>{i.principioActivo}</dd>
+      </div>
+      <div>
+        <dt>Concentración</dt>
+        <dd>{i.concentracion || '—'}</dd>
+      </div>
+      <div>
+        <dt>Dosis estándar</dt>
+        <dd>{i.dosisEstandar || '—'}</dd>
+      </div>
+      <div>
+        <dt>Presentación</dt>
+        <dd>{etiquetaPresentacion(i.presentacion)}</dd>
+      </div>
+      <div>
+        <dt>Anexos</dt>
+        <dd className="dt-acciones">
+          <AccionTabla icono={FileText} etiqueta={`Ver ficha técnica de ${i.nombreComercial}`} disabled={abriendo} onClick={() => onAbrir(i.fichaTecnicaKey)} />
+          <AccionTabla icono={FileWarning} etiqueta={`Ver hoja MSDS de ${i.nombreComercial}`} disabled={abriendo} onClick={() => onAbrir(i.hojaMsdsKey)} />
+          {resolucion ? (
+            <AccionTabla icono={FileCheck} etiqueta={`Ver autorización DIGESA de ${i.nombreComercial}`} disabled={abriendo} onClick={() => onAbrir(resolucion)} />
+          ) : null}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 /** Catálogo de insumos (§7.5): consulta, alta, edición, activación y acceso a la ficha técnica y la MSDS de cada uno. */
 export function InsumosSeccion({ onNuevo, onEditar, resaltarId = null, hoy = fechaLocal() }: Props) {
   const insumos = useInsumos();
@@ -60,7 +95,6 @@ export function InsumosSeccion({ onNuevo, onEditar, resaltarId = null, hoy = fec
     const mutacion = activo ? desactivar : activar;
     mutacion.mutate(insumo.id, {
       onSuccess: () => toast.exito(activo ? 'Insumo desactivado.' : 'Insumo activado.'),
-      onError: (error) => toast.error(mensajeDeError(error)),
     });
   }
 
@@ -84,54 +118,26 @@ export function InsumosSeccion({ onNuevo, onEditar, resaltarId = null, hoy = fec
         recientes={{ valor: (i) => i.createdAt }}
         filas={insumos.data}
         clave={(i) => i.id}
+        etiquetaFila={(i) => i.nombreComercial}
+        detalle={(i) => <DetalleInsumo insumo={i} abriendo={abrir.isPending} onAbrir={(clave) => abrir.mutate(clave)} />}
         columnas={[
           { id: 'nombre', etiqueta: 'Producto', render: (i) => i.nombreComercial, valorOrden: (i) => i.nombreComercial },
           {
-            id: 'principio',
-            etiqueta: 'Principio activo',
-            render: (i) => (
-              <>
-                {i.principioActivo}
-                {i.concentracion && <small className="mant-tabla__detalle">Conc. {i.concentracion}</small>}
-              </>
-            ),
-            valorOrden: (i) => i.principioActivo,
-          },
-          { id: 'presentacion', etiqueta: 'Presentación', render: (i) => etiquetaPresentacion(i.presentacion), valorOrden: (i) => etiquetaPresentacion(i.presentacion) },
-          {
             id: 'digesa',
-            etiqueta: 'N° DIGESA',
+            etiqueta: 'Registro DIGESA',
             render: (i) => (
-              <span className="mant-tabla__mono">
-                {i.registroDigesa}
+              <span className="mant-digesa">
+                <span className="mant-tabla__mono">{i.registroDigesa}</span>
+                {i.fechaVencimientoRegistro ? <small className="mant-tabla__detalle">Vence el {i.fechaVencimientoRegistro}</small> : null}
                 <AvisoVigencia insumo={i} hoy={hoy} />
+                {!i.resolucionKey ? (
+                  <span className="mant-estado mant-estado--warn" title="Falta la resolución directoral (spec §7.4); adjúntela al editar el insumo.">
+                    Sin autorización DIGESA
+                  </span>
+                ) : null}
               </span>
             ),
             valorOrden: (i) => i.registroDigesa,
-          },
-          { id: 'dosis', etiqueta: 'Dosis', render: (i) => i.dosisEstandar },
-          {
-            id: 'anexos',
-            etiqueta: 'Anexos',
-            render: (i) => {
-              const resolucion = i.resolucionKey;
-              return (
-                <div className="mant-anexos">
-                  <div className="dt-acciones">
-                    <AccionTabla icono={FileText} etiqueta={`Ver ficha técnica de ${i.nombreComercial}`} disabled={abrir.isPending} onClick={() => abrir.mutate(i.fichaTecnicaKey)} />
-                    <AccionTabla icono={FileWarning} etiqueta={`Ver hoja MSDS de ${i.nombreComercial}`} disabled={abrir.isPending} onClick={() => abrir.mutate(i.hojaMsdsKey)} />
-                    {resolucion ? (
-                      <AccionTabla icono={FileCheck} etiqueta={`Ver autorización DIGESA de ${i.nombreComercial}`} disabled={abrir.isPending} onClick={() => abrir.mutate(resolucion)} />
-                    ) : null}
-                  </div>
-                  {!resolucion ? (
-                    <span className="mant-estado mant-estado--warn" title="Falta la resolución directoral (spec §7.4); adjúntela al editar el insumo.">
-                      Sin autorización DIGESA
-                    </span>
-                  ) : null}
-                </div>
-              );
-            },
           },
           {
             id: 'estado',
