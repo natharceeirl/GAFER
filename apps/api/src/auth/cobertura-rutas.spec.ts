@@ -67,7 +67,7 @@ const MATRIZ_ESPERADA: Array<[string, string]> = [
   // cada bloque los define solo el Administrador (§4) y el técnico los descarga.
   ['PUT /api/mantenimiento/catalogos-texto/:id/vinculos', 'AS'],
   ['GET /api/mantenimiento/etiquetas-catalogo', 'AST'],
-  ['PUT /api/mantenimiento/etiquetas-catalogo/:id', 'AS'],
+  ['PUT /api/mantenimiento/etiquetas-catalogo/:id', 'A'],
   ['GET /api/mantenimiento/catalogos-personalizados', 'A'],
   ['POST /api/mantenimiento/catalogos-personalizados/:id', 'A'],
   ['PATCH /api/mantenimiento/catalogos-personalizados/:id/:codigo', 'A'],
@@ -250,7 +250,7 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
     expect(ordenar(actual)).toEqual(ordenar(MATRIZ_ESPERADA));
   });
 
-  it('el Técnico no escribe en Mantenimiento y el Supervisor solo escribe en catálogos de texto y etiquetas', () => {
+  it('el Técnico no escribe en Mantenimiento y el Supervisor solo escribe en catálogos de texto (§12)', () => {
     const escrituras = rutas.filter(
       (r) =>
         r.ruta.startsWith('/api/mantenimiento/') &&
@@ -273,7 +273,7 @@ describe('Cobertura de protección de rutas (GAF-93)', () => {
         supervisor: ruta.roles.includes('SUPERVISOR'),
       }).toEqual({
         ruta: `${ruta.metodo} ${ruta.ruta}`,
-        supervisor: ruta.ruta.includes('/catalogos-texto/') || ruta.ruta.includes('/etiquetas-catalogo/'),
+        supervisor: ruta.ruta.includes('/catalogos-texto/'),
       });
     }
   });

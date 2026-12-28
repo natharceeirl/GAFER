@@ -57,6 +57,24 @@ describe('Formulario de campo configurable (§4, §7.7, §13)', () => {
       expect(res.body.items).toContain('Severo');
     });
 
+    it.each(['hallazgos', 'acciones-correctivas', 'observaciones', 'recomendaciones', 'giros'])(
+      '§7.7: el Supervisor agrega y edita textos de %s',
+      async (id) => {
+        const agregado = await supervisor.post(`/mantenimiento/catalogos-texto/${id}/items`, { item: 'Texto del Supervisor' });
+        expect(agregado.status).toBe(201);
+        const items = [...agregado.body.items.filter((i: string) => i !== 'Texto del Supervisor'), 'Texto editado'];
+        const editado = await supervisor.put(`/mantenimiento/catalogos-texto/${id}`, { items });
+        expect(editado.status).toBe(200);
+        expect(editado.body.items).toEqual(items);
+      },
+    );
+
+    it('§7.7: "Motivos de modificación" lo edita solo el Administrador', async () => {
+      expect((await supervisor.post('/mantenimiento/catalogos-texto/motivos-modificacion/items', { item: 'Otro' })).status).toBe(403);
+      expect((await supervisor.put('/mantenimiento/catalogos-texto/motivos-modificacion', { items: ['Otro'] })).status).toBe(403);
+      expect((await admin.post('/mantenimiento/catalogos-texto/motivos-modificacion/items', { item: 'Otro' })).status).toBe(201);
+    });
+
     it('vincula hallazgos a servicios y acciones a hallazgos; el técnico los recibe', async () => {
       const hallazgos = await supervisor.put('/mantenimiento/catalogos-texto/hallazgos/vinculos', {
         vinculos: { 'Roedores vivos': { servicios: ['DRT'] } },
@@ -101,7 +119,7 @@ describe('Formulario de campo configurable (§4, §7.7, §13)', () => {
       const opciones = cebo.opciones.map((o: { codigo: string; etiqueta: string }) =>
         o.codigo === 'PELLETS' ? { ...o, etiqueta: 'Pellet granulado' } : o,
       );
-      const put = await supervisor.put('/mantenimiento/etiquetas-catalogo/tipos-cebo', { opciones });
+      const put = await admin.put('/mantenimiento/etiquetas-catalogo/tipos-cebo', { opciones });
       expect(put.status).toBe(200);
       const tras = await tecnico.get('/mantenimiento/etiquetas-catalogo');
       expect(tras.body.find((c: { id: string }) => c.id === 'tipos-cebo').opciones).toContainEqual({ codigo: 'PELLETS', etiqueta: 'Pellet granulado' });
@@ -116,6 +134,14 @@ describe('Formulario de campo configurable (§4, §7.7, §13)', () => {
       ).toBe(400);
       expect((await admin.put('/mantenimiento/etiquetas-catalogo/otro', { opciones: equipo.opciones })).status).toBe(404);
       expect((await tecnico.put('/mantenimiento/etiquetas-catalogo/tipos-equipo', { opciones: equipo.opciones })).status).toBe(403);
+    });
+
+    it('son catálogos de códigos, no de texto: el Supervisor los lee pero no los edita (§12)', async () => {
+      const lista = await supervisor.get('/mantenimiento/etiquetas-catalogo');
+      expect(lista.status).toBe(200);
+      const equipo = lista.body.find((c: { id: string }) => c.id === 'tipos-equipo');
+      expect((await supervisor.put('/mantenimiento/etiquetas-catalogo/tipos-equipo', { opciones: equipo.opciones })).status).toBe(403);
+      expect((await supervisor.get('/mantenimiento/catalogos-personalizados')).status).toBe(403);
     });
   });
 

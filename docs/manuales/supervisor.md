@@ -411,11 +411,11 @@ El stock se descuenta automáticamente al cerrar cada servicio en la app. Las en
 
 ## 10. Mantenimiento
 
-El Supervisor ve tres secciones: **Catálogos de texto** (se abre primero), **Etiquetas de códigos** y **Configuración**.
+El Supervisor ve dos secciones: **Catálogos de texto** (se abre primero) y **Configuración**.
 
 ### 10.1 Catálogos de texto
 
-Son las listas de textos que usan los formularios (por ejemplo, observaciones y recomendaciones). Los catálogos reservados al Administrador no aparecen para el Supervisor.
+Son las listas de textos que usan los formularios: **Tipos de hallazgo**, **Acciones correctivas**, **Observaciones técnicas**, **Recomendaciones al cliente** y **Giros de negocio**, entre otras. **Motivos de modificación** está reservado al Administrador y no aparece para el Supervisor.
 
 - **Agregar un texto**: escribirlo en **Agregar texto al catálogo…** y pulsar **Agregar** (o la tecla Enter).
 - **Modificar un texto**: pulsar **Editar**, cambiar el texto y pulsar **Guardar** (o **Cancelar**).
@@ -424,8 +424,6 @@ Son las listas de textos que usan los formularios (por ejemplo, observaciones y 
 Los cambios se aplican a los formularios desde ese momento y no alteran lo ya registrado en visitas y documentos. No se permiten textos vacíos ni repetidos.
 
 Las opciones del formulario de campo (métodos de aplicación, estado general, niveles y tipos de infestación, causas de malas condiciones de una estación) también se editan aquí. En **Tipos de hallazgo** y **Acciones correctivas**, el botón **Vínculos** indica en qué tipos de servicio se ofrece cada texto y, en una acción, a qué hallazgos responde. Sin nada marcado, se ofrece siempre.
-
-**Etiquetas de códigos**: cambia el texto de las presentaciones de insumo, los tipos de equipo y los tipos de cebo. Los documentos ya cerrados no cambian.
 
 ### 10.2 Configuración (solo lectura)
 
@@ -443,7 +441,8 @@ Estas acciones están reservadas al **Administrador**:
 - Registrar **entradas de stock** y definir **umbrales mínimos** en el inventario.
 - Gestionar **Insumos**, **Equipos** y **Personal** en Mantenimiento (usuarios, claves, altas y bajas).
 - Modificar la **Configuración** (firma del Director Técnico y resolución sanitaria).
-- Editar los catálogos de texto reservados al Administrador.
+- Editar el catálogo **Motivos de modificación**.
+- Editar las **Etiquetas de códigos** (presentaciones de insumo, tipos de equipo y tipos de cebo) y sus opciones personalizadas, y los **Campos del formulario**.
 
 Además, nadie puede hacer desde la web lo siguiente:
 

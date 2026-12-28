@@ -458,6 +458,8 @@ Reglas:
 
 Los catálogos de texto alimentan las listas de los formularios (por ejemplo, el **Giro del negocio** del cliente, observaciones y recomendaciones).
 
+El Supervisor también edita los catálogos de texto (tipos de hallazgo, acciones correctivas, observaciones, recomendaciones, giros de negocio y las opciones del formulario de campo). **Motivos de modificación** lo edita solo el Administrador.
+
 - **Agregar un texto:** escribirlo en **Agregar texto al catálogo…** y hacer clic en **Agregar** (o pulsar Enter).
 - **Corregir un texto:** hacer clic en **Editar**, modificarlo y hacer clic en **Guardar** (o **Cancelar**).
 - **Quitar un texto:** hacer clic en **×**.
@@ -470,7 +472,7 @@ También son catálogos de texto las opciones del formulario de campo: **Método
 
 ### 8.6 Etiquetas de códigos
 
-Cambia el texto que se muestra para las **Presentaciones de insumo**, los **Tipos de equipo** y los **Tipos de cebo**. Se edita la etiqueta de cada opción y se hace clic en **Guardar**. Las opciones no se agregan ni se quitan porque el sistema las usa en sus reglas. Los documentos ya cerrados conservan la etiqueta que tenían.
+Cambia el texto que se muestra para las **Presentaciones de insumo**, los **Tipos de equipo** y los **Tipos de cebo** (solo el Administrador: son códigos de insumos y equipos, no catálogos de texto). Se edita la etiqueta de cada opción y se hace clic en **Guardar**. Las opciones no se agregan ni se quitan porque el sistema las usa en sus reglas. Los documentos ya cerrados conservan la etiqueta que tenían.
 
 ### 8.7 Campos del formulario
 
