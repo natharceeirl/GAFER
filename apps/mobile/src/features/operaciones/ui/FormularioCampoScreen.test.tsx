@@ -1871,6 +1871,23 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         expect(testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.value).toBe('16');
       });
 
+      it('D2a-11: el nivel de infestación viene sugerido por el consumo de las estaciones y se puede cambiar', async () => {
+        await prepararBorrador({
+          servicioTipo: 'DESRATIZACION',
+          configServicio: { tipoServicio: 'DRT', requiereCertificado: false, insumosAutorizados: [INSUMOS_CATALOGO_SEMILLA[1].id] },
+        });
+        testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+        tocar('chip-actividad-MONITOREO');
+        irAPasoCampoDrt(testRuntime, 'drt_estaciones');
+        tocar('boton-agregar-estacion');
+        tocar('chip-estado-estacion-CON_CONSUMO');
+        irAPasoCampoDrt(testRuntime, 'diagnostico');
+        expect(testRuntime.getByTestId('nivel-infestacion-Alto').props.accessibilityState).toMatchObject({ selected: true });
+        expect(testRuntime.getTextContent(testRuntime.getByTestId('nivel-infestacion-sugerido'))).toContain('1 de 1 estaciones con actividad');
+        tocar('nivel-infestacion-Bajo');
+        expect(testRuntime.getByTestId('nivel-infestacion-Bajo').props.accessibilityState).toMatchObject({ selected: true });
+      });
+
       it('segundo lote opcional: se agrega y se quita, y se guarda en el borrador local', async () => {
         await abrirDrt();
         irAPasoCampoDrt(testRuntime, 'personal');

@@ -79,6 +79,8 @@ import {
   DRT_LOCAL_VACIO,
   estacionCoincideConCebo,
   inferirTipoTrampaDesdeEstaciones,
+  nivelInfestacionSugerido,
+  proponerNivelInfestacionDrt,
   resumenCebo,
   type CampoResultado,
 } from '../model/drt-visita';
@@ -493,7 +495,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   );
   const estaBloqueada = Boolean(borrador?.bloqueada) || Boolean(acta.cerradaEnRevision) || finalizado;
   const { planillaEstaciones, primeraVisita } = acta;
-  const formulario = useMemo(() => estaBloqueada
+  const formularioSinNivel = useMemo(() => estaBloqueada
     ? formularioEditado
     : proponerSinAplicacionDrt(
       propagarCeboAlInsumo(formularioEditado, { planillaEstaciones, primeraVisita }),
@@ -518,9 +520,17 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
     };
   }, [catalogosRepo]);
   const opcionesCatalogo = useMemo(
-    () => opcionesCatalogoCampo(catalogosTexto, formulario.tipoServicio, formulario.hallazgos),
-    [catalogosTexto, formulario.tipoServicio, formulario.hallazgos],
+    () => opcionesCatalogoCampo(catalogosTexto, formularioSinNivel.tipoServicio, formularioSinNivel.hallazgos),
+    [catalogosTexto, formularioSinNivel.tipoServicio, formularioSinNivel.hallazgos],
   );
+  // D2a-11: en DRT el nivel de infestación viene sugerido por el consumo de las estaciones; el técnico lo puede cambiar.
+  const formulario = useMemo(() => estaBloqueada
+    ? formularioSinNivel
+    : proponerNivelInfestacionDrt(formularioSinNivel, { planillaEstaciones, primeraVisita }, opcionesCatalogo.nivelesInfestacion),
+  [formularioSinNivel, planillaEstaciones, primeraVisita, estaBloqueada, opcionesCatalogo.nivelesInfestacion]);
+  const nivelSugerido = formulario.tipoServicio === 'DRT' && !estaBloqueada
+    ? nivelInfestacionSugerido(planillaEstaciones, opcionesCatalogo.nivelesInfestacion, primeraVisita)
+    : undefined;
   // §5.1: causas de malas condiciones para el panel de estaciones (catálogo editable).
   useEffect(() => {
     useEtiquetasFormulario.getState().establecerCausas(opcionesCatalogo.causasMalasCondiciones);
@@ -2347,6 +2357,11 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             error={errorCampo('diagnostico.nivelInfestacion') ?? undefined}
           />
         );
+        const ayudaNivel = nivelSugerido ? (
+          <Text testID="nivel-infestacion-sugerido" style={styles.ayudaInsumo}>
+            {`Sugerido por el consumo: ${nivelSugerido.nivel} (${nivelSugerido.activas} de ${nivelSugerido.evaluadas} estaciones con actividad). Puede cambiarlo.`}
+          </Text>
+        ) : null;
         return (
           <View style={styles.pasoCuerpo}>
             {esDrt ? renderResultados() : null}
@@ -2359,6 +2374,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
               error={errorCampo('diagnostico.estadoGeneral') ?? undefined}
             />
             {nivelObligatorio ? nivelInfestacion : null}
+            {nivelObligatorio ? ayudaNivel : null}
 
             <SelectorCatalogoTexto
               titulo="Hallazgos observados"

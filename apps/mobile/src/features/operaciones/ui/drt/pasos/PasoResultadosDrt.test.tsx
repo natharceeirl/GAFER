@@ -70,8 +70,12 @@ describe('PasoResultadosDrt', () => {
     };
     verificarControlesVisibles();
 
+    // D2a-6: los totales se ven calculados (solo lectura) y se corrigen a propósito con «Corregir».
+    expect(texto('btn-ajustar-resultados-drt')).toBe('Corregir');
+    expect(testRuntime.getByTestId('btn-ajustar-resultados-drt').props.accessibilityLabel).toBe('Corregir los totales calculados');
     tocar('btn-ajustar-resultados-drt');
     expect(testRuntime.queryByTestId('resumen-resultados-drt')).toBeNull();
+    expect(texto('btn-ocultar-ajuste-resultados-drt')).toBe('Terminar de corregir');
     for (const [campo, , idInput] of filas) {
       expect(testRuntime.getByTestId(idInput).props.value).toBe(String(props.calculados[campo]));
     }

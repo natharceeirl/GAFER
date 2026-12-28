@@ -58,6 +58,8 @@ export interface DrtLocal {
   resultadosManual: CampoResultado[];
   /** D2b: el técnico eligió a mano «Sin aplicación en esta visita» (sí o no): ya no se propone sola. */
   sinAplicacionManual?: boolean;
+  /** D2a-11: último nivel de infestación propuesto; si el técnico elige otro, ya no se cambia solo. */
+  nivelSugerido?: string;
 }
 
 export const CEBO_VISITA_VACIO: CeboVisita = {
@@ -123,6 +125,7 @@ export function normalizarDrtLocal(crudo: unknown, estaciones: readonly ItemEsta
       ? c.resultadosManual.filter((k): k is CampoResultado => (CAMPOS_RESULTADO as readonly string[]).includes(k as string))
       : [],
     ...(c.sinAplicacionManual === true ? { sinAplicacionManual: true } : {}),
+    ...(texto(c.nivelSugerido) ? { nivelSugerido: texto(c.nivelSugerido) } : {}),
   };
 }
 
@@ -494,4 +497,53 @@ export function alternarEspecieRoedor(acta: ActaServicioDrtBorrador, especie: Es
   }
   const sinEspecie = cambiarCapturaEspecie(acta, especie, 0);
   return { ...sinEspecie, roedoresDetectados: acta.roedoresDetectados.filter((e) => e !== especie) };
+}
+
+const SINONIMOS_NIVEL: Record<'NULO' | 'BAJO' | 'MODERADO' | 'ALTO', readonly string[]> = {
+  NULO: ['nulo', 'ninguno', 'sin infestacion'],
+  BAJO: ['bajo', 'leve'],
+  MODERADO: ['moderado', 'medio'],
+  ALTO: ['alto', 'severo'],
+};
+
+export interface NivelSugerido {
+  nivel: string;
+  /** Estaciones con consumo o captura. */
+  activas: number;
+  /** Estaciones evaluadas (sin contar sin acceso, extraviadas ni retiradas). */
+  evaluadas: number;
+}
+
+/**
+ * D2a-11: nivel de infestación sugerido por la proporción de estaciones con actividad (consumo de cebo o captura):
+ * 0 % nulo, hasta 10 % bajo, hasta 30 % moderado y más alto. Se elige la opción equivalente del catálogo; en la
+ * instalación (no se evalúa consumo) o sin estaciones evaluadas no se sugiere.
+ */
+export function nivelInfestacionSugerido(
+  estaciones: readonly ItemEstacionPlanilla[],
+  opciones: readonly string[],
+  primeraVisita: boolean | undefined,
+): NivelSugerido | undefined {
+  if (primeraVisita) return undefined;
+  const evaluadas = estaciones.filter((e) => !e.retirada && (e.estado === 'SIN_ACTIVIDAD' || e.estado === 'CON_CONSUMO'));
+  if (evaluadas.length === 0) return undefined;
+  const activas = evaluadas.filter((e) => e.estado === 'CON_CONSUMO').length;
+  const proporcion = activas / evaluadas.length;
+  const clave = activas === 0 ? 'NULO' : proporcion <= 0.1 ? 'BAJO' : proporcion <= 0.3 ? 'MODERADO' : 'ALTO';
+  const nivel = opciones.find((o) => SINONIMOS_NIVEL[clave].includes(normalizar(o).toLowerCase().trim()));
+  return nivel ? { nivel, activas, evaluadas: evaluadas.length } : undefined;
+}
+
+/** Propone el nivel sugerido mientras el técnico no haya elegido otro. Devuelve el mismo objeto si no cambia. */
+export function proponerNivelInfestacionDrt<F extends { tipoServicio: string; nivelInfestacion: string; drtLocal?: DrtLocal }>(
+  formulario: F,
+  acta: Pick<ActaServicioDrtBorrador, 'planillaEstaciones' | 'primeraVisita'>,
+  opciones: readonly string[],
+): F {
+  if (formulario.tipoServicio !== 'DRT' || !formulario.drtLocal) return formulario;
+  const actual = formulario.nivelInfestacion.trim();
+  if (actual && actual !== formulario.drtLocal.nivelSugerido) return formulario;
+  const sugerido = nivelInfestacionSugerido(acta.planillaEstaciones, opciones, acta.primeraVisita)?.nivel;
+  if (!sugerido || sugerido === actual) return formulario;
+  return { ...formulario, nivelInfestacion: sugerido, drtLocal: { ...formulario.drtLocal, nivelSugerido: sugerido } };
 }

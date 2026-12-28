@@ -3,6 +3,7 @@ import type { ActaServicioDrtBorrador, ItemEstacionPlanilla } from '@gafer/contr
 import { claveEstacion, crearEstacionDrt } from './estaciones-drt';
 import {
   CEBO_VISITA_VACIO,
+  DRT_LOCAL_VACIO,
   aplicarResultadosCalculados,
   calcularResultadosDrt,
   ceboParaEstacion,
@@ -10,6 +11,8 @@ import {
   drtLocalDesdeActa,
   estacionUsaCeboVisita,
   inferirTipoTrampaDesdeEstaciones,
+  nivelInfestacionSugerido,
+  proponerNivelInfestacionDrt,
   normalizarDrtLocal,
   propagarCeboVisita,
   renombrarClaveCeboPropio,
@@ -304,5 +307,44 @@ describe('hallazgos por tipo de servicio', () => {
     expect(hallazgosParaServicio('DRT', ['Presencia de insectos rastreros en trastienda'])).toContain(
       'Presencia de insectos rastreros en trastienda',
     );
+  });
+});
+
+describe('nivel de infestación sugerido por el consumo (D2a-11)', () => {
+  const NIVELES = ['Nulo', 'Bajo', 'Moderado', 'Alto'];
+  const est = (numero: number, estado: ItemEstacionPlanilla['estado'], extra: Partial<ItemEstacionPlanilla> = {}): ItemEstacionPlanilla =>
+    ({ numero, estado, ...extra });
+  const estaciones = (activas: number, total: number) =>
+    Array.from({ length: total }, (_, i) => est(i + 1, i < activas ? 'CON_CONSUMO' : 'SIN_ACTIVIDAD'));
+
+  it.each([
+    [0, 10, 'Nulo'],
+    [1, 10, 'Bajo'],
+    [3, 10, 'Moderado'],
+    [4, 10, 'Alto'],
+  ])('%i de %i estaciones con actividad sugieren «%s»', (activas, total, nivel) => {
+    expect(nivelInfestacionSugerido(estaciones(activas, total), NIVELES, false)).toMatchObject({ nivel, activas, evaluadas: total });
+  });
+
+  it('no cuenta estaciones sin acceso, extraviadas ni retiradas; sin estaciones o en la instalación no sugiere', () => {
+    const lista = [est(1, 'CON_CONSUMO'), est(2, 'SIN_ACCESO'), est(3, 'EXTRAVIADA'), est(4, 'CON_CONSUMO', { retirada: true }), est(5, 'SIN_ACTIVIDAD')];
+    expect(nivelInfestacionSugerido(lista, NIVELES, false)).toMatchObject({ nivel: 'Alto', activas: 1, evaluadas: 2 });
+    expect(nivelInfestacionSugerido([], NIVELES, false)).toBeUndefined();
+    expect(nivelInfestacionSugerido(estaciones(1, 3), NIVELES, true)).toBeUndefined();
+  });
+
+  it('usa las opciones del catálogo («Medio» en lugar de «Moderado»); sin opción equivalente no sugiere', () => {
+    expect(nivelInfestacionSugerido(estaciones(2, 10), ['Nulo', 'Bajo', 'Medio', 'Alto'], false)?.nivel).toBe('Medio');
+    expect(nivelInfestacionSugerido(estaciones(2, 10), ['Leve', 'Grave'], false)).toBeUndefined();
+  });
+
+  it('propone el nivel mientras el técnico no elija otro; su elección no se pisa', () => {
+    const f = { tipoServicio: 'DRT' as const, nivelInfestacion: '', drtLocal: { ...DRT_LOCAL_VACIO } };
+    const propuesto = proponerNivelInfestacionDrt(f, { planillaEstaciones: estaciones(1, 10), primeraVisita: false }, NIVELES);
+    expect(propuesto).toMatchObject({ nivelInfestacion: 'Bajo', drtLocal: { nivelSugerido: 'Bajo' } });
+    const masActividad = proponerNivelInfestacionDrt(propuesto, { planillaEstaciones: estaciones(5, 10), primeraVisita: false }, NIVELES);
+    expect(masActividad.nivelInfestacion).toBe('Alto');
+    const elegido = { ...masActividad, nivelInfestacion: 'Moderado' };
+    expect(proponerNivelInfestacionDrt(elegido, { planillaEstaciones: estaciones(0, 10), primeraVisita: false }, NIVELES)).toBe(elegido);
   });
 });
