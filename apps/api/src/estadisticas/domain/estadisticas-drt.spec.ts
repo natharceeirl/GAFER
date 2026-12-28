@@ -39,6 +39,15 @@ describe('mesesDelPeriodo (GAF-106)', () => {
 describe('calcularEstadisticasDrt (GAF-106)', () => {
   const periodo = { desde: '2026-10-01', hasta: '2026-11-30' };
 
+  it('con dos visitas el mismo día, la última es la de hora posterior y no la de código mayor', () => {
+    const acta = (estado: string) => ({ planillaEstaciones: [estacion(1, estado)] });
+    const instalacion = registro({ codigoInspeccion: 'INSP-fa0e', hora: '10:07:00', servicioId: 's1', acta: acta('SIN_ACTIVIDAD') });
+    const monitoreo = registro({ codigoInspeccion: 'INSP-c55d', hora: '10:19:00', servicioId: 's1', acta: acta('CON_CONSUMO') });
+    const r = calcularEstadisticasDrt([instalacion, monitoreo], PLANOS, periodo);
+    expect(r.situacionActual).toMatchObject({ inspecciones: 1, conConsumo: 1, sinMovimiento: 0 });
+    expect(r.ultimasInspecciones.map((i) => i.codigoInspeccion)).toEqual(['INSP-fa0e', 'INSP-c55d']);
+  });
+
   it('cuenta los puntos de control por estado y suma los gramos de la planilla de cada acta', () => {
     const acta = {
       trampasActivadas: 3,

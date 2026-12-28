@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConsumoMensualInsumo, ServiciosPorTipoResponse } from '@gafer/contracts';
-import { consumoDelInsumo, insumosMasUsados, nombreUnidad, serviciosPorTipoPorMes } from './operacion';
+import { consumoDelInsumo, nombreUnidad, serviciosPorTipoPorMes } from './operacion';
 
 const CEROS = { DSF: 0, DSS: 0, DRT: 0, LRA: 0, LTG: 0, LTS: 0, LAM: 0 };
 
@@ -39,13 +39,6 @@ describe('serviciosPorTipoPorMes: barras apiladas por mes', () => {
 function insumo(nombre: string, inspecciones: number, cambios: Partial<ConsumoMensualInsumo> = {}): ConsumoMensualInsumo {
   return { insumoId: `id-${nombre}`, nombre, unidad: 'L', inspecciones, total: 1, porMes: [], ...cambios };
 }
-
-describe('insumosMasUsados', () => {
-  it('conserva el orden del API (más usados primero) y corta en N', () => {
-    const lista = [insumo('A', 5), insumo('B', 3), insumo('C', 1)];
-    expect(insumosMasUsados(lista, 2).map((i) => i.nombre)).toEqual(['A', 'B']);
-  });
-});
 
 describe('consumoDelInsumo', () => {
   const lista = [

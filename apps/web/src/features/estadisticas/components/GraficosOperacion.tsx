@@ -7,7 +7,7 @@ import { EstadoCargando, EstadoError } from '../../cliente-expediente/components
 import { ALCANCES_PERIODO, periodoDelAlcance, type AlcancePeriodo } from '../model/periodo';
 import { opcionesClientes, opcionesTipoServicio, TODOS } from '../model/filtros';
 import { cantidad, numero } from '../model/formato';
-import { consumoDelInsumo, insumosMasUsados, nombreUnidad, serviciosPorTipoPorMes } from '../model/operacion';
+import { consumoDelInsumo, nombreUnidad, serviciosPorTipoPorMes } from '../model/operacion';
 import { BarrasApiladas, BarrasSeries, etiquetaMes, Filtro, Tarjeta } from './Graficos';
 
 /**
@@ -18,9 +18,6 @@ import { BarrasApiladas, BarrasSeries, etiquetaMes, Filtro, Tarjeta } from './Gr
 interface Props {
   hoy: string;
 }
-
-/** Insumos que ofrece el selector: los más usados del período. */
-const MAX_INSUMOS = 10;
 
 interface EstadoFiltro {
   alcance: AlcancePeriodo;
@@ -127,7 +124,7 @@ export function ConsumoInsumos({ hoy }: Props) {
   const [insumoId, setInsumoId] = useState(TODOS);
   const consulta = useConsumoInsumos(filtro);
   const datos = consulta.data;
-  const opciones = insumosMasUsados(datos?.insumos ?? [], MAX_INSUMOS);
+  const opciones = datos?.insumos ?? [];
   const elegido = consumoDelInsumo(opciones, insumoId);
   const unidad = elegido ? nombreUnidad(elegido.unidad) : '';
   const sinConvertir = datos?.consumosSinConvertir ?? 0;

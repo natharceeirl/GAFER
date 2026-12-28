@@ -59,8 +59,8 @@ export class KyselyExpedienteClienteRepository implements ExpedienteClienteRepos
     `;
     const ordenar =
       orden === 'servicio'
-        ? sql`s.tipo_servicio, i.fecha_ejecucion DESC, i.codigo_inspeccion DESC, i.id`
-        : sql`i.fecha_ejecucion DESC, i.codigo_inspeccion DESC, i.id`;
+        ? sql`s.tipo_servicio, i.fecha_ejecucion DESC, i.hora_inicio DESC NULLS LAST, i.codigo_inspeccion DESC, i.id`
+        : sql`i.fecha_ejecucion DESC, i.hora_inicio DESC NULLS LAST, i.codigo_inspeccion DESC, i.id`;
 
     const [{ rows: conteo }, { rows }] = await Promise.all([
       sql<{ total: number }>`
