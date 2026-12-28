@@ -85,7 +85,10 @@ describe('opcionesCatalogoCampo', () => {
   it('con descarga mandan los del servidor para todos los servicios, aunque estén vacíos', () => {
     const o = opcionesCatalogoCampo(CATALOGOS, 'DRT');
     expect(o).toMatchObject({ hallazgos: ['H1', 'H2'], acciones: ['A1'], observaciones: [], recomendaciones: ['R1', 'R2', 'R3'] });
-    expect(opcionesCatalogoCampo(CATALOGOS, 'DSS')).toEqual(o);
+    expect(opcionesCatalogoCampo(CATALOGOS, 'DSS')).toEqual({
+      ...o,
+      metodos: o.metodos.filter((m) => m !== 'Cebado'),
+    });
   });
 
   it('un catálogo ausente en la descarga cae al de la app', () => {
@@ -96,13 +99,38 @@ describe('opcionesCatalogoCampo', () => {
 });
 
 describe('opcionesCatalogoCampo: catálogos del formulario (§4, §13)', () => {
-  it('sin descarga usa los valores que la app traía escritos', () => {
+  it('sin descarga usa los valores que la app traía escritos y excluye Cebado en DSS', () => {
     const o = opcionesCatalogoCampo(null, 'DSS');
-    expect(o.metodos).toEqual(['Aspersión', 'Nebulización', 'Termonebulización', 'Cebado', 'Fumigación', 'Gel', 'Espolvoreo']);
+    expect(o.metodos).toEqual([
+      'Aspersión',
+      'Nebulización',
+      'Pulverización',
+      'Termonebulización',
+      'Fumigación',
+      'Gel',
+      'Espolvoreo',
+      'Vaporización',
+      'Aspiración',
+    ]);
+    expect(opcionesCatalogoCampo(null, 'DRT').metodos).toContain('Cebado');
     expect(o.estadosGenerales).toEqual(['Bueno', 'Regular', 'Deficiente']);
     expect(o.nivelesInfestacion).toEqual(['Nulo', 'Bajo', 'Moderado', 'Alto']);
     expect(o.causasMalasCondiciones).toEqual(['Agua', 'Polvo', 'Calor']);
     expect(o.tiposInfestacion.length).toBeGreaterThan(0);
+  });
+
+  it('filtra metodos-aplicacion por vínculos de servicio cuando existen', () => {
+    const catalogos: CatalogoTexto[] = [
+      ...CATALOGOS,
+      {
+        id: 'metodos-aplicacion',
+        titulo: 'Métodos',
+        items: ['Aspersión', 'Cebado', 'Vaporización'],
+        vinculos: { Vaporización: { servicios: ['DSS'] }, Cebado: { servicios: ['DRT'] } },
+      },
+    ];
+    expect(opcionesCatalogoCampo(catalogos, 'DSS').metodos).toEqual(['Aspersión', 'Vaporización']);
+    expect(opcionesCatalogoCampo(catalogos, 'DRT').metodos).toEqual(['Aspersión', 'Cebado']);
   });
 
   it('con descarga mandan los editados en Mantenimiento', () => {

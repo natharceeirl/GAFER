@@ -64,6 +64,8 @@ export interface InsumoAplicado {
   vencimiento: string;
   cantidad: string;
   unidad: string;
+  /** `true` cuando la unidad proviene del catálogo del insumo y no debe cambiarse a mano. */
+  unidadFija?: boolean;
   zonas: string;
 }
 
@@ -471,6 +473,68 @@ function ahoraHoraIso(): string {
   return `${h}:${m}`;
 }
 
+function hidratarDispositivosPrevios(raw: unknown, prefijo: string) {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item, idx) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+    const d = item as Record<string, unknown>;
+    const codigo = typeof d.codigo === 'string' ? d.codigo.trim() : '';
+    const ubicacion = typeof d.ubicacion === 'string' ? d.ubicacion.trim() : '';
+    const estado = typeof d.estado === 'string' ? d.estado.trim() : '';
+    if (!codigo && !ubicacion && !estado) return [];
+    return [{
+      id: `${prefijo}-${Date.now().toString(36)}-${idx}`,
+      codigo,
+      ubicacion,
+      estado,
+      capturas: undefined,
+    }];
+  });
+}
+
+function hidratarDetalleDesdeUltimaVisita(
+  tipoServicio: TipoServicio,
+  raw: Record<string, unknown> | undefined,
+): DetalleServicio | undefined {
+  const base = detalleServicioVacio(tipoServicio);
+  if (!base || !raw || raw.tipo !== tipoServicio) return base;
+  const textos = (v: unknown) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim()) : [];
+  switch (base.tipo) {
+    case 'DSS':
+      return {
+        ...base,
+        insectosObjetivo: textos(raw.insectosObjetivo),
+        insectoOtro: typeof raw.insectoOtro === 'string' ? raw.insectoOtro.trim() : '',
+        trampasLuz: hidratarDispositivosPrevios(raw.trampasLuz, 'tl-prev'),
+        estacionesInsectos: hidratarDispositivosPrevios(raw.estacionesInsectos, 'ei-prev'),
+      };
+    case 'DSF':
+      return {
+        ...base,
+        objetivos: textos(raw.objetivos),
+        objetivoOtro: typeof raw.objetivoOtro === 'string' ? raw.objetivoOtro.trim() : '',
+      };
+    case 'LRA':
+      return {
+        ...base,
+        tipoReservorio: typeof raw.tipoReservorio === 'string' ? raw.tipoReservorio.trim() : '',
+        ubicacion: typeof raw.ubicacion === 'string' ? raw.ubicacion.trim() : '',
+        piso: typeof raw.piso === 'string' ? raw.piso.trim() : '',
+        ...(typeof raw.capacidadM3 === 'number' && Number.isFinite(raw.capacidadM3) ? { capacidadM3: raw.capacidadM3 } : {}),
+        epp: textos(raw.epp),
+        herramientas: textos(raw.herramientas),
+      };
+    case 'LTG':
+      return {
+        ...base,
+        ...(typeof raw.capacidadL === 'number' && Number.isFinite(raw.capacidadL) ? { capacidadL: raw.capacidadL } : {}),
+        epp: textos(raw.epp),
+        herramientas: textos(raw.herramientas),
+      };
+  }
+}
+
 /**
  * Pre-carga el formulario de campo por bloques (§4, §8.2) con:
  * - Identificación (Cliente, Sede, Servicio)
@@ -537,6 +601,7 @@ export function crearFormularioCampo({
       vencimiento: '',
       cantidad: '',
       unidad: (catalogoItem?.unidadMedida || unidadConfigurada)?.toLowerCase() || '',
+      unidadFija: Boolean(catalogoItem?.unidadMedida || unidadConfigurada),
       zonas: '',
     });
   }
@@ -579,6 +644,8 @@ export function crearFormularioCampo({
     personalInicial.push(tecnicoNombre || tecnicoId || 'Técnico Operador');
   }
 
+  const detalleInicial = hidratarDetalleDesdeUltimaVisita(tipoServicio, ultimaVisita?.detalleServicio);
+
   return {
     id: `${cliente.id || 'cli'}__${sede.id || 'sede'}__${servicio.id}__${fechaEfectiva}`,
     clienteId: cliente.id,
@@ -606,7 +673,7 @@ export function crearFormularioCampo({
     equiposCatalogo: equiposCatalogo.length > 0 ? equiposCatalogo : undefined,
     insumos: insumosAplicados,
     metodos: metodosPrevios.length ? metodosPrevios : [tipoServicio === 'DRT' ? 'Cebado' : 'Aspersión'],
-    ...(detalleServicioVacio(tipoServicio) ? { detalleServicio: detalleServicioVacio(tipoServicio) } : {}),
+    ...(detalleInicial ? { detalleServicio: detalleInicial } : {}),
     temperatura: '',
     humedad: '',
     viento: '',

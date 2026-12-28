@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import type { TipoServicio } from '@gafer/contracts';
 import { TOKENS } from '../../../../shared/theme/tokens';
 import { fuente } from '../../../../shared/theme/tipografia';
@@ -61,6 +61,7 @@ const Chips: React.FC<ChipsProps> = ({ clave, titulo, opciones, marcados, unica,
             key={op}
             testID={`detalle-${clave}-${op}`}
             onPress={() => onAlternar(op)}
+            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
             style={[estilos.chip, activo && estilos.chipActivo]}
             accessibilityRole={unica ? 'radio' : 'checkbox'}
             accessibilityState={unica ? { selected: activo } : { checked: activo }}
@@ -215,21 +216,51 @@ const ListaDispositivos: React.FC<ListaDispositivosProps> = ({ clave, titulo, si
  * (los pares de campos pasan a una columna en celular y quedan lado a lado en tablet).
  */
 export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServicio, detalle, onCambio, errorCampo }) => {
+  const [dispositivosManualAbiertos, setDispositivosManualAbiertos] = useState(false);
   const d = detalleServicioDe(tipoServicio, detalle);
   if (!d) return null;
 
   switch (d.tipo) {
-    case 'DSS':
+    case 'DSS': {
+      const totalDispositivos = d.trampasLuz.length + d.estacionesInsectos.length;
+      const mostrarDispositivos = dispositivosManualAbiertos || totalDispositivos > 0;
       return (
         <View style={estilos.cuerpo} testID="detalle-servicio-DSS">
-          <CampoConUnidad
-            clave="volumenSolucionL"
-            titulo="Volumen de solución"
-            unidad="L"
-            valor={d.volumenSolucionL}
-            onCambio={(n) => onCambio({ ...d, volumenSolucionL: n })}
-            error={errorCampo('detalle.volumenSolucionL')}
-          />
+          <View style={estilos.bloqueVolumen}>
+            <CampoConUnidad
+              clave="volumenSolucionL"
+              titulo="Volumen de solución preparada (opcional)"
+              unidad="L"
+              valor={d.volumenSolucionL}
+              onCambio={(n) => onCambio({ ...d, volumenSolucionL: n })}
+              error={errorCampo('detalle.volumenSolucionL')}
+            />
+            <Text style={estilos.ayudaCampo}>
+              Mezcla final con agua (ej. 15 L); déjelo vacío si usó gel o polvo.
+            </Text>
+            <View style={estilos.chips}>
+              {([5, 10, 15, 20] as const).map((v) => {
+                const activo = d.volumenSolucionL === v;
+                return (
+                  <TouchableOpacity
+                    key={v}
+                    testID={`detalle-volumen-chip-${v}`}
+                    onPress={() => onCambio({ ...d, volumenSolucionL: activo ? undefined : v })}
+                    hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+                    style={[estilos.chip, activo && estilos.chipActivo]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: activo }}
+                    accessibilityLabel={`Volumen de solución: ${v} litros`}
+                  >
+                    <View style={estiloFilaIcono}>
+                      {activo ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marca} /> : null}
+                      <Text style={[estilos.textoChip, activo && estilos.textoChipActivo]}>{v} L</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
           <Chips
             clave="insectosObjetivo"
             titulo="Insecto objetivo (*)"
@@ -255,24 +286,43 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
               ) : null}
             </View>
           ) : null}
-          <ListaDispositivos
-            clave="trampasLuz"
-            titulo="Trampas de luz"
-            singular="Trampa de luz"
-            items={d.trampasLuz}
-            onCambio={(items) => onCambio({ ...d, trampasLuz: items })}
-            errorCampo={errorCampo}
-          />
-          <ListaDispositivos
-            clave="estacionesInsectos"
-            titulo="Estaciones de control de insectos"
-            singular="Estación de insectos"
-            items={d.estacionesInsectos}
-            onCambio={(items) => onCambio({ ...d, estacionesInsectos: items })}
-            errorCampo={errorCampo}
-          />
+          <Pressable
+            testID="detalle-toggle-dispositivos"
+            onPress={() => setDispositivosManualAbiertos((abierto) => !abierto)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: mostrarDispositivos }}
+            style={({ pressed }) => [estilos.botonPlegable, pressed && estilos.presionado]}
+          >
+            <Text style={estilos.textoPlegable}>
+              {totalDispositivos > 0
+                ? `Trampas de luz y estaciones de insectos (${totalDispositivos})`
+                : 'Trampas de luz y estaciones de insectos (opcional)'}
+            </Text>
+            <Icono nombre={mostrarDispositivos ? 'plegar' : 'desplegar'} color={TOKENS.inkSoft} />
+          </Pressable>
+          {mostrarDispositivos ? (
+            <View style={estilos.cuerpo}>
+              <ListaDispositivos
+                clave="trampasLuz"
+                titulo="Trampas de luz"
+                singular="Trampa de luz"
+                items={d.trampasLuz}
+                onCambio={(items) => onCambio({ ...d, trampasLuz: items })}
+                errorCampo={errorCampo}
+              />
+              <ListaDispositivos
+                clave="estacionesInsectos"
+                titulo="Estaciones de control de insectos"
+                singular="Estación de insectos"
+                items={d.estacionesInsectos}
+                onCambio={(items) => onCambio({ ...d, estacionesInsectos: items })}
+                errorCampo={errorCampo}
+              />
+            </View>
+          ) : null}
         </View>
       );
+    }
     case 'DSF':
       return (
         <View style={estilos.cuerpo} testID="detalle-servicio-DSF">
@@ -404,6 +454,22 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
 
 const estilos = StyleSheet.create({
   cuerpo: { gap: 12 },
+  bloqueVolumen: { gap: 6 },
+  ayudaCampo: { fontSize: TOKENS.fs.etiqueta, ...fuente('400'), color: TOKENS.inkSoft },
+  botonPlegable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    minHeight: TOKENS.toque,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: TOKENS.ruleStrong,
+    borderRadius: TOKENS.radius,
+    backgroundColor: TOKENS.panel,
+  },
+  textoPlegable: { flex: 1, fontSize: TOKENS.fs.cuerpo, ...fuente('700'), color: TOKENS.ink },
+  presionado: { opacity: 0.75 },
   etiqueta: { fontSize: TOKENS.fs.etiqueta, ...fuente('700'), color: TOKENS.inkSoft, marginBottom: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   grupoConError: {
@@ -414,17 +480,17 @@ const estilos = StyleSheet.create({
     backgroundColor: TOKENS.rojoInk,
   },
   chip: {
-    backgroundColor: TOKENS.sobreColor,
+    backgroundColor: TOKENS.panelRaised,
     borderWidth: 1,
     borderColor: TOKENS.ruleStrong,
-    borderRadius: TOKENS.radius,
-    minHeight: TOKENS.toque,
+    borderRadius: 20,
+    minHeight: 40,
     justifyContent: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: TOKENS.esp.md,
   },
-  chipActivo: { backgroundColor: TOKENS.verdeInk, borderColor: TOKENS.marca },
-  textoChip: { fontSize: TOKENS.fs.cuerpo, ...fuente('400'), color: TOKENS.ink },
-  textoChipActivo: { color: TOKENS.marca, ...fuente('700') },
+  chipActivo: { backgroundColor: TOKENS.verdeInk, borderColor: TOKENS.marca, borderWidth: 1.5 },
+  textoChip: { fontSize: TOKENS.fs.cuerpo, ...fuente('700'), color: TOKENS.ink },
+  textoChipActivo: { color: TOKENS.marca },
   input: {
     backgroundColor: TOKENS.sobreColor,
     borderWidth: 1,

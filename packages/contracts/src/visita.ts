@@ -63,6 +63,8 @@ export const UltimaVisitaServicioSchema = z.object({
   areas: z.string().optional(),
   metodos: z.array(z.string()).default([]),
   equipos: z.array(z.string().uuid()).default([]),
+  /** Datos estáticos del detalle previo (DSS/DSF/LRA/LTG), sin capturas ni volumen de solución. */
+  detalleServicio: z.record(z.unknown()).optional(),
 });
 export type UltimaVisitaServicio = z.infer<typeof UltimaVisitaServicioSchema>;
 

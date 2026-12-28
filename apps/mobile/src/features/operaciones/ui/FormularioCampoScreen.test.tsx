@@ -917,7 +917,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(await archivosRepo.listarPorInspeccion(SERVICIO_UUID, 'PHOTO')).toHaveLength(1);
   });
 
-  it('muestra Cantidad utilizada y Unidad de medida en filas separadas de ancho completo con chips >= 48 dp y gap TOKENS.esp.sm (B3)', async () => {
+  it('muestra unidad fija del catálogo junto a Cantidad utilizada y oculta los 6 chips de unidad (DSS-2)', async () => {
     const insumoId = INSUMOS_CATALOGO_SEMILLA[0].id;
     await prepararBorrador({
       servicioTipo: 'DESINSECTACION',
@@ -930,10 +930,38 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
     irAPasoCampo(testRuntime, 'insumos');
 
-    // Marcar insumo como aplicado para mostrar sus campos
     (testRuntime.getByTestId(`insumo-toggle-aplicado-${insumoId}`).props.onPress as () => void)();
 
-    const selectorUnidad = testRuntime.getByTestId(`selector-unidad-${insumoId}`);
+    expect(testRuntime.queryByTestId(`selector-unidad-${insumoId}`)).toBeNull();
+    expect(testRuntime.getTextContent(testRuntime.getByTestId(`unidad-fija-${insumoId}`))).toBe(
+      INSUMOS_CATALOGO_SEMILLA[0].unidadMedida?.toLowerCase(),
+    );
+  });
+
+  it('muestra selector de 6 unidades cuando el insumo no tiene unidad definida en catálogo', async () => {
+    const insumoSinUnidadId = '99999999-9999-4999-8999-999999999999';
+    await prepararBorrador({
+      servicioTipo: 'DESINSECTACION',
+      configServicio: {
+        requiereCertificado: false,
+        insumosAutorizados: [
+          {
+            insumoId: insumoSinUnidadId,
+            nombreComercial: 'Insumo sin unidad',
+            principioActivo: 'Activo',
+            dosisReferencial: '10 ml/L',
+            unidadMedida: '',
+          },
+        ],
+      },
+    });
+
+    testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    irAPasoCampo(testRuntime, 'insumos');
+
+    (testRuntime.getByTestId(`insumo-toggle-aplicado-${insumoSinUnidadId}`).props.onPress as () => void)();
+
+    const selectorUnidad = testRuntime.getByTestId(`selector-unidad-${insumoSinUnidadId}`);
     const selectorStyle = selectorUnidad.props.style as {
       flexDirection?: string;
       flexWrap?: string;
@@ -943,8 +971,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(selectorStyle.flexWrap).toBe('wrap');
     expect(selectorStyle.gap).toBe(TOKENS.esp.sm);
 
-    // Cada chip de unidad cumple minHeight >= 48 y cambia la unidad seleccionada
-    const chipMl = testRuntime.getByTestId(`unidad-chip-${insumoId}-ml`);
+    const chipMl = testRuntime.getByTestId(`unidad-chip-${insumoSinUnidadId}-ml`);
     const chipStyles = Array.isArray(chipMl.props.style) ? chipMl.props.style : [chipMl.props.style];
     const minHeight = chipStyles.find(
       (s): s is { minHeight: number } => Boolean(s && typeof s === 'object' && 'minHeight' in s),
@@ -952,7 +979,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     expect(minHeight).toBeGreaterThanOrEqual(48);
 
     (chipMl.props.onPress as () => void)();
-    const chipMlActualizado = testRuntime.getByTestId(`unidad-chip-${insumoId}-ml`);
+    const chipMlActualizado = testRuntime.getByTestId(`unidad-chip-${insumoSinUnidadId}-ml`);
     expect(
       (chipMlActualizado.props.accessibilityState as { selected?: boolean })?.selected,
     ).toBe(true);
@@ -1150,7 +1177,9 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       (testRuntime.getByTestId('detalle-insectosObjetivo-Hormigas').props.onPress as () => void)();
       expect(testRuntime.getTextContent()).not.toContain('Elija al menos un insecto objetivo.');
 
-      // Lista repetible de trampas de luz: agrega una, escribe su código y la quita.
+      // Lista repetible de trampas de luz: inicia plegada cuando está vacía; al abrirla permite agregar, editar y quitar.
+      expect(testRuntime.queryByTestId('detalle-trampasLuz-agregar')).toBeNull();
+      (testRuntime.getByTestId('detalle-toggle-dispositivos').props.onPress as () => void)();
       (testRuntime.getByTestId('detalle-trampasLuz-agregar').props.onPress as () => void)();
       (testRuntime.getByTestId('detalle-trampasLuz-codigo-0').props.onChangeText as (t: string) => void)('TL-01');
       (testRuntime.getByTestId('detalle-trampasLuz-estado-0-Instalada').props.onPress as () => void)();

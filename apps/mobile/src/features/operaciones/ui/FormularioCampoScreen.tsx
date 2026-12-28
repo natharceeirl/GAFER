@@ -2107,20 +2107,28 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
 
                       <View style={styles.campoLleno}>
                         <Text style={styles.labelInput}>Cantidad utilizada (*)</Text>
-                        <TextInput
-                          testID={`input-cantidad-${ins.insumoId}`}
-                          style={[
-                            styles.inputTexto,
-                            errorCampo(`insumos.${ins.insumoId}.cantidad`) ? styles.inputConError : null,
-                          ]}
-                          value={ins.cantidad}
-                          onChangeText={(t) =>
-                            cambiarInsumo(ins.insumoId, { cantidad: t })
-                          }
-                          placeholder="Ej. 2,5"
-                          keyboardType="numeric"
-                          placeholderTextColor={TOKENS.placeholder}
-                        />
+                        <View style={ins.unidadFija && ins.unidad ? styles.filaCantidadFija : undefined}>
+                          <TextInput
+                            testID={`input-cantidad-${ins.insumoId}`}
+                            style={[
+                              styles.inputTexto,
+                              ins.unidadFija && ins.unidad ? styles.inputCantidadFija : null,
+                              errorCampo(`insumos.${ins.insumoId}.cantidad`) ? styles.inputConError : null,
+                            ]}
+                            value={ins.cantidad}
+                            onChangeText={(t) =>
+                              cambiarInsumo(ins.insumoId, { cantidad: t })
+                            }
+                            placeholder="Ej. 2,5"
+                            keyboardType="numeric"
+                            placeholderTextColor={TOKENS.placeholder}
+                          />
+                          {ins.unidadFija && ins.unidad ? (
+                            <View testID={`unidad-fija-${ins.insumoId}`} style={styles.insigniaUnidadFija}>
+                              <Text style={styles.textoUnidadFija}>{ins.unidad}</Text>
+                            </View>
+                          ) : null}
+                        </View>
                         {errorCampo(`insumos.${ins.insumoId}.cantidad`) ? (
                           <Text style={styles.textoErrorInline}>
                             {errorCampo(`insumos.${ins.insumoId}.cantidad`)}
@@ -2128,6 +2136,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                         ) : null}
                       </View>
 
+                      {ins.unidadFija && ins.unidad ? null : (
                       <View style={styles.campoLleno}>
                         <Text style={styles.labelInput}>Unidad de medida</Text>
                         <View
@@ -2165,6 +2174,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                           })}
                         </View>
                       </View>
+                      )}
 
                       <View style={styles.campoLleno}>
                         <Text style={styles.labelInput}>Dosis aplicada (opcional)</Text>
@@ -3562,6 +3572,30 @@ const styles = StyleSheet.create({
   botonAccion: {
     width: '100%',
     height: TOKENS.toquePrincipal,
+  },
+  filaCantidadFija: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: TOKENS.esp.sm,
+  },
+  inputCantidadFija: {
+    flex: 1,
+  },
+  insigniaUnidadFija: {
+    minHeight: TOKENS.toque,
+    minWidth: TOKENS.toque,
+    paddingHorizontal: TOKENS.esp.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: TOKENS.radius,
+    borderWidth: 1,
+    borderColor: TOKENS.ruleStrong,
+    backgroundColor: TOKENS.panel,
+  },
+  textoUnidadFija: {
+    fontSize: TOKENS.fs.cuerpo,
+    ...fuente('700'),
+    color: TOKENS.inkSoft,
   },
   textoErrorCampo: {
     fontSize: TOKENS.fs.etiqueta,

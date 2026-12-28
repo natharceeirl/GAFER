@@ -213,6 +213,44 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(f.areas).toBeUndefined();
     });
 
+    it('prellena detalleServicio de DSS desde ultimaVisita sin capturas ni volumenSolucionL', () => {
+      const f = crearFormularioCampo({
+        cliente: mockCliente,
+        sede: mockSede,
+        servicio: {
+          ...mockServicio,
+          tipo: 'DESINSECTACION',
+          tipoServicio: 'DSS',
+          ultimaVisita: {
+            fecha: '2026-11-20',
+            areas: 'Cocina',
+            metodos: ['Aspersión'],
+            equipos: [],
+            detalleServicio: {
+              tipo: 'DSS',
+              volumenSolucionL: 15,
+              insectosObjetivo: ['Cucarachas'],
+              insectoOtro: '',
+              trampasLuz: [{ codigo: 'TL-01', ubicacion: 'Ingreso', estado: 'Instalada', capturas: 7 }],
+              estacionesInsectos: [],
+            },
+          },
+        },
+      });
+      expect(f.detalleServicio?.tipo).toBe('DSS');
+      if (f.detalleServicio?.tipo === 'DSS') {
+        expect(f.detalleServicio.volumenSolucionL).toBeUndefined();
+        expect(f.detalleServicio.insectosObjetivo).toEqual(['Cucarachas']);
+        expect(f.detalleServicio.trampasLuz).toHaveLength(1);
+        expect(f.detalleServicio.trampasLuz[0]).toMatchObject({
+          codigo: 'TL-01',
+          ubicacion: 'Ingreso',
+          estado: 'Instalada',
+          capturas: undefined,
+        });
+      }
+    });
+
     it('incluye al técnico en la lista de personal participante', () => {
       const f = formularioBase();
       expect(f.personal).toContain('Marco Ponce');

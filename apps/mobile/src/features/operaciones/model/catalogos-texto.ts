@@ -84,10 +84,21 @@ export function opcionesCatalogoCampo(
   tipo: TipoServicio,
   hallazgosMarcados: readonly string[] = [],
 ): CatalogoCampoOpciones {
+  const filtrarMetodos = (
+    items: string[],
+    catMetodos?: Pick<CatalogoTexto, 'items' | 'vinculos'>,
+  ): string[] => {
+    const porVinculo = catMetodos?.vinculos ? hallazgosParaServicio(catMetodos, tipo) : items;
+    if (tipo === 'DRT') return porVinculo;
+    return porVinculo.filter((item) => {
+      if (item.trim().toLowerCase() !== 'cebado') return true;
+      return Boolean(catMetodos?.vinculos?.[item]?.servicios?.includes(tipo));
+    });
+  };
   const respaldo: CatalogoCampoOpciones = {
     ...CATALOGOS_CAMPO_DEFECTO,
     hallazgos: HALLAZGOS_CATALOGO.filter((h) => !h.servicios || h.servicios.includes(tipo)).map((h) => h.texto),
-    metodos: itemsCatalogoTexto(null, 'metodos-aplicacion'),
+    metodos: filtrarMetodos(itemsCatalogoTexto(null, 'metodos-aplicacion')),
     estadosGenerales: itemsCatalogoTexto(null, 'estados-generales'),
     nivelesInfestacion: itemsCatalogoTexto(null, 'niveles-infestacion'),
     tiposInfestacion: itemsCatalogoTexto(null, 'tipos-infestacion'),
@@ -98,12 +109,13 @@ export function opcionesCatalogoCampo(
   const de = (id: CatalogoTexto['id'], defecto: string[]): string[] => catalogo(id)?.items ?? defecto;
   const hallazgos = catalogo('hallazgos');
   const acciones = catalogo('acciones-correctivas');
+  const metodos = catalogo('metodos-aplicacion');
   return {
     hallazgos: hallazgos ? hallazgosParaServicio(hallazgos, tipo) : respaldo.hallazgos,
     acciones: acciones ? accionesParaServicio(acciones, tipo, hallazgosMarcados) : respaldo.acciones,
     observaciones: de('observaciones', respaldo.observaciones),
     recomendaciones: de('recomendaciones', respaldo.recomendaciones),
-    metodos: itemsCatalogoTexto(catalogos, 'metodos-aplicacion'),
+    metodos: filtrarMetodos(itemsCatalogoTexto(catalogos, 'metodos-aplicacion'), metodos),
     estadosGenerales: itemsCatalogoTexto(catalogos, 'estados-generales'),
     nivelesInfestacion: itemsCatalogoTexto(catalogos, 'niveles-infestacion'),
     tiposInfestacion: itemsCatalogoTexto(catalogos, 'tipos-infestacion'),

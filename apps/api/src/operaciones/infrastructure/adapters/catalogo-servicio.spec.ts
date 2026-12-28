@@ -159,4 +159,43 @@ describe('cargarUltimaVisitaServicios', () => {
     expect(consultas[1].sql).toContain('order by "inspeccion_id", "server_received_at" desc, "id" desc');
     expect(consultas[1].parameters).toEqual(['inspeccion-1', 'inspeccion-2', 'inspeccion-3', 'REGISTRO_SERVICIO_CAMPO']);
   });
+
+  it('conserva detalleServicio estático de DSS sin capturas ni volumen de solución', async () => {
+    const { db } = crearKyselyMock(
+      [{ id: 'insp-dss', servicio_id: 'srv-dss', fecha: '2026-11-20', snapshot_catalogos: {} }],
+      [
+        {
+          inspeccion_id: 'insp-dss',
+          payload_nuevo: {
+            areas: 'Cocina',
+            metodos: ['Aspersión'],
+            detalleServicio: {
+              tipo: 'DSS',
+              volumenSolucionL: 20,
+              insectosObjetivo: ['Cucarachas', 'Otros'],
+              insectoOtro: 'Pulgas',
+              trampasLuz: [{ id: 'tmp-1', codigo: 'TL-01', ubicacion: 'Ingreso', estado: 'Instalada', capturas: 9 }],
+              estacionesInsectos: [{ id: 'tmp-2', codigo: 'EI-01', ubicacion: 'Almacén', estado: 'Con mantenimiento', capturas: 3 }],
+            },
+          },
+        },
+      ],
+    );
+
+    const resultado = await cargarUltimaVisitaServicios(db, ['srv-dss']);
+
+    expect(resultado.get('srv-dss')).toEqual({
+      fecha: '2026-11-20',
+      areas: 'Cocina',
+      metodos: ['Aspersión'],
+      equipos: [],
+      detalleServicio: {
+        tipo: 'DSS',
+        insectosObjetivo: ['Cucarachas', 'Otros'],
+        insectoOtro: 'Pulgas',
+        trampasLuz: [{ codigo: 'TL-01', ubicacion: 'Ingreso', estado: 'Instalada' }],
+        estacionesInsectos: [{ codigo: 'EI-01', ubicacion: 'Almacén', estado: 'Con mantenimiento' }],
+      },
+    });
+  });
 });

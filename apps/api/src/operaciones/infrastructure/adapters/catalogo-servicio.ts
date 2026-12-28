@@ -95,6 +95,66 @@ function esUuid(v: unknown): v is string {
   return typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 }
 
+function listaTextos(v: unknown): string[] {
+  return Array.isArray(v)
+    ? [...new Set(v.filter((item): item is string => typeof item === 'string').map((item) => item.trim()).filter(Boolean))]
+    : [];
+}
+
+function dispositivosSinCapturas(v: unknown): Array<{ codigo: string; ubicacion: string; estado: string }> {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((raw) => {
+    const d = aObjeto(raw);
+    const codigo = typeof d.codigo === 'string' ? d.codigo.trim() : '';
+    const ubicacion = typeof d.ubicacion === 'string' ? d.ubicacion.trim() : '';
+    const estado = typeof d.estado === 'string' ? d.estado.trim() : '';
+    return codigo || ubicacion || estado ? [{ codigo, ubicacion, estado }] : [];
+  });
+}
+
+function detalleServicioDesdePayloadPrevio(raw: unknown): Record<string, unknown> | undefined {
+  const d = aObjeto(raw);
+  const tipo = d.tipo;
+  if (tipo === 'DSS') {
+    const trampasLuz = dispositivosSinCapturas(d.trampasLuz);
+    const estacionesInsectos = dispositivosSinCapturas(d.estacionesInsectos);
+    return {
+      tipo: 'DSS',
+      insectosObjetivo: listaTextos(d.insectosObjetivo),
+      insectoOtro: typeof d.insectoOtro === 'string' ? d.insectoOtro.trim() : '',
+      trampasLuz,
+      estacionesInsectos,
+    };
+  }
+  if (tipo === 'DSF') {
+    return {
+      tipo: 'DSF',
+      objetivos: listaTextos(d.objetivos),
+      objetivoOtro: typeof d.objetivoOtro === 'string' ? d.objetivoOtro.trim() : '',
+    };
+  }
+  if (tipo === 'LRA') {
+    return {
+      tipo: 'LRA',
+      tipoReservorio: typeof d.tipoReservorio === 'string' ? d.tipoReservorio.trim() : '',
+      ubicacion: typeof d.ubicacion === 'string' ? d.ubicacion.trim() : '',
+      piso: typeof d.piso === 'string' ? d.piso.trim() : '',
+      ...(typeof d.capacidadM3 === 'number' && Number.isFinite(d.capacidadM3) ? { capacidadM3: d.capacidadM3 } : {}),
+      epp: listaTextos(d.epp),
+      herramientas: listaTextos(d.herramientas),
+    };
+  }
+  if (tipo === 'LTG') {
+    return {
+      tipo: 'LTG',
+      ...(typeof d.capacidadL === 'number' && Number.isFinite(d.capacidadL) ? { capacidadL: d.capacidadL } : {}),
+      epp: listaTextos(d.epp),
+      herramientas: listaTextos(d.herramientas),
+    };
+  }
+  return undefined;
+}
+
 export async function cargarUltimaVisitaServicios(
   db: Kysely<GaferDatabase>,
   servicioIds: string[],
@@ -152,11 +212,13 @@ export async function cargarUltimaVisitaServicios(
       equipos = payload.equipos.filter(esUuid);
     }
     const autorizados = equiposAutorizadosPorServicio?.get(inspeccion.servicio_id);
+    const detalleServicio = detalleServicioDesdePayloadPrevio(payload.detalleServicio);
     ultimasVisitas.set(inspeccion.servicio_id, {
       fecha: inspeccion.fecha,
       ...(areas ? { areas } : {}),
       metodos,
       equipos: [...new Set(equipos)].filter((id) => !autorizados || autorizados.has(id)),
+      ...(detalleServicio ? { detalleServicio } : {}),
     });
   }
 

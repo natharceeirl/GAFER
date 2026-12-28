@@ -44,11 +44,14 @@ describe('Catálogos de texto del formulario (§4, §13)', () => {
     expect(CATALOGOS_TEXTO_DEFECTO['metodos-aplicacion']).toEqual([
       'Aspersión',
       'Nebulización',
+      'Pulverización',
       'Termonebulización',
       'Cebado',
       'Fumigación',
       'Gel',
       'Espolvoreo',
+      'Vaporización',
+      'Aspiración',
     ]);
     expect(CATALOGOS_TEXTO_DEFECTO['estados-generales']).toEqual(['Bueno', 'Regular', 'Deficiente']);
     expect(CATALOGOS_TEXTO_DEFECTO['niveles-infestacion']).toEqual(['Nulo', 'Bajo', 'Moderado', 'Alto']);
