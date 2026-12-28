@@ -517,6 +517,8 @@ export function ceboVisitaEnActa(
   const otro = cebo.tipoCebo === 'OTRO' ? cebo.tipoCeboOtro?.trim() : undefined;
   return {
     ...resto,
+    // A bait suggested from the previous visit shows as selected without being tapped: the record must carry it too.
+    ...(cebo.tipoCebo ? { tipoCebo: cebo.tipoCebo } : {}),
     ...(lotes.length > 0 ? { lotes } : {}),
     ...(componente ? { componenteActivo: componente } : {}),
     ...(otro ? { tipoCeboOtro: otro } : {}),
