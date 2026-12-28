@@ -48,6 +48,7 @@ import {
 import { calcularFaltantes, claveEstacionDeFaltante } from '../model/acta-faltantes';
 import { conCamposMapa } from '../model/estaciones-drt';
 import {
+  editarCantidadLoteAdicional,
   editarInsumoAplicado,
   lotesSugeridosInsumo,
   prellenarAreaTratada,
@@ -307,7 +308,11 @@ function construirFormularioInicial(
   usuario: UsuarioBasico | null,
   formularioInicial?: FormularioCampo,
 ): FormularioCampo {
-  const base = conDrtLocal(construirFormularioBase(borrador, usuario, formularioInicial), borrador);
+  const conCebo = conDrtLocal(construirFormularioBase(borrador, usuario, formularioInicial), borrador);
+  // Vincula el insumo al cebo con la planilla guardada: así se distingue lo calculado de lo que corrigió el técnico.
+  const base = borrador?.datosDrt && !borrador.bloqueada && !borrador.datosDrt.cerradaEnRevision
+    ? propagarCeboAlInsumo(conCebo, borrador.datosDrt)
+    : conCebo;
   const cfg = borrador?.configServicio;
   const catalogo = new Map<string, EquipoCatalogoItem>(base.equiposCatalogo?.map((equipo) => [equipo.id, equipo]));
   // Conserva las opciones de borradores antiguos aunque el técnico quite su marca.
@@ -944,6 +949,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
       // Marcar un insumo como aplicado deja sin efecto «Sin aplicación en esta visita» (D2b).
       return cambio.aplicado === true && editado.sinAplicacion ? { ...editado, sinAplicacion: false } : editado;
     });
+    setErrorValidacion(null);
+  };
+
+  const cambiarCantidadLote = (insumoId: string, lote: string, cantidad: string) => {
+    if (estaBloqueadaRef.current) return;
+    setFormulario((prev) => editarCantidadLoteAdicional(propagarCeboAlInsumo(prev, acta), insumoId, lote, cantidad));
     setErrorValidacion(null);
   };
 
@@ -2188,7 +2199,9 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                       />
 
                       <View style={styles.campoLleno}>
-                        <Text style={styles.labelInput}>Cantidad utilizada (*)</Text>
+                        <Text style={styles.labelInput}>
+                          {ins.lotesAdicionales?.length ? `Cantidad utilizada del lote ${ins.lote} (*)` : 'Cantidad utilizada (*)'}
+                        </Text>
                         <View style={ins.unidadFija && ins.unidad ? styles.filaCantidadFija : undefined}>
                           <TextInput
                             testID={`input-cantidad-${ins.insumoId}`}
@@ -2217,6 +2230,45 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
                           </Text>
                         ) : null}
                       </View>
+
+                      {ins.lotesAdicionales?.map((l) => {
+                        const claveError = `insumos.${ins.insumoId}.lotes.${l.lote}`;
+                        const avisoAdicional = avisoLote(l.lote, l.vencimiento, ins.lotesDisponibles, formulario.fecha);
+                        return (
+                          <View key={l.lote} testID={`lote-adicional-${ins.insumoId}-${l.lote}`} style={styles.campoLleno}>
+                            <Text style={styles.labelInput}>
+                              {`Cantidad utilizada del lote ${l.lote || 'sin número'} (*)`}
+                            </Text>
+                            <Text style={styles.ayudaInsumo}>
+                              {`Usado en las estaciones${l.vencimiento ? ` · vence ${l.vencimiento}` : ''}. Se descuenta y figura en el informe por separado.`}
+                            </Text>
+                            <View style={styles.filaCantidadFija}>
+                              <TextInput
+                                testID={`input-cantidad-lote-${ins.insumoId}-${l.lote}`}
+                                style={[styles.inputTexto, styles.inputCantidadFija, errorCampo(claveError) ? styles.inputConError : null]}
+                                value={l.cantidad}
+                                editable={!estaBloqueada}
+                                onChangeText={(t) => cambiarCantidadLote(ins.insumoId, l.lote, t)}
+                                accessibilityLabel={`Cantidad utilizada del lote ${l.lote}`}
+                                placeholder="Ej. 2,5"
+                                keyboardType="decimal-pad"
+                                placeholderTextColor={TOKENS.placeholder}
+                              />
+                              {l.unidad ? (
+                                <View style={styles.insigniaUnidadFija}>
+                                  <Text style={styles.textoUnidadFija}>{l.unidad}</Text>
+                                </View>
+                              ) : null}
+                            </View>
+                            {errorCampo(claveError) ? <Text style={styles.textoErrorInline}>{errorCampo(claveError)}</Text> : null}
+                            {avisoAdicional ? (
+                              <Text accessibilityLiveRegion="polite" style={styles.avisoDosisModificada}>
+                                {TEXTO_AVISO_LOTE[avisoAdicional]}
+                              </Text>
+                            ) : null}
+                          </View>
+                        );
+                      })}
 
                       {ins.unidadFija && ins.unidad ? null : (
                       <View style={styles.campoLleno}>

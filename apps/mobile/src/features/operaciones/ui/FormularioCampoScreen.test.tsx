@@ -42,6 +42,7 @@ import { useBorradorStore } from '../model/use-borrador-store';
 import { useSincronizacionStore } from '../model/use-sincronizacion-store';
 import { esFirmaDataUriValida } from '../model/firma-svg';
 import {
+  aCerrarInspeccionPayload,
   INSUMOS_CATALOGO_SEMILLA,
   EQUIPOS_CATALOGO_SEMILLA,
   ConfigServicioBorrador,
@@ -1873,6 +1874,40 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         irAPasoCampoDrt(testRuntime, 'insumos');
         expect(testRuntime.getByTestId(`input-lote-${insumoId}`).props.value).toBe('L-NUEVO');
         expect(testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.value).toBe('16');
+      });
+
+      it('muestra la cantidad de cada lote usado, deja corregirla y la envía en el cierre', async () => {
+        const insumoId = INSUMOS_CATALOGO_SEMILLA[1].id;
+        await prepararBorrador({
+          servicioTipo: 'DESRATIZACION',
+          configServicio: { tipoServicio: 'DRT', requiereCertificado: false, insumosAutorizados: [insumoId] },
+        });
+        testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+        tocar('chip-actividad-MONITOREO');
+        tocar('chip-cebo-BLOQUE_10G');
+        escribir('input-cebo-visita-lote', 'L-A');
+        escribir('input-cebo-visita-gramos', '20');
+        tocar('selector-cebo-visita-vencimiento-mas-1-anio');
+        irAPasoCampoDrt(testRuntime, 'drt_estaciones');
+        for (const n of [1, 2]) {
+          tocar('boton-agregar-estacion');
+          tocar('chip-estado-estacion-CON_CONSUMO');
+          tocar(`chip-porcentaje-estacion-${n}-50`);
+        }
+        tocar('boton-mas-estacion');
+        tocar('boton-cambiar-cebo-2');
+        escribir('input-lote-estacion-2', 'L-B');
+
+        irAPasoCampoDrt(testRuntime, 'insumos');
+        expect(testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.value).toBe('1');
+        expect(testRuntime.getTextContent(testRuntime.getByTestId(`lote-adicional-${insumoId}-L-B`))).toContain('L-B');
+        expect(testRuntime.getByTestId(`input-cantidad-lote-${insumoId}-L-B`).props.value).toBe('1');
+        escribir(`input-cantidad-lote-${insumoId}-L-B`, '1,5');
+        const guardado = await guardarYLeer();
+        expect(aCerrarInspeccionPayload(guardado!.datosCampo!).consumos?.map((c) => [c.lote, c.cantidadUtilizada, c.unidad])).toEqual([
+          ['L-A', 1, 'bloque'],
+          ['L-B', 1.5, 'bloque'],
+        ]);
       });
 
       it('D2a-11: el nivel de infestación viene sugerido por el consumo de las estaciones y se puede cambiar', async () => {

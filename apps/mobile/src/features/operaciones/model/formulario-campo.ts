@@ -17,7 +17,7 @@ import {
   type UltimaVisitaServicio,
 } from '@gafer/contracts';
 import { esFirmaDataUriValida } from './firma-svg';
-import { loteSugerido } from './lotes-inventario';
+import { claveLote, loteSugerido } from './lotes-inventario';
 import { numeroOVacio, textoConPuntoDecimal } from './numeros';
 import { erroresCamposPersonalizados } from './campos-personalizados';
 import type { DrtLocal } from './drt-visita';
@@ -51,6 +51,16 @@ export function estadoAvancePaso({ titulo, estado, faltan }: ResumenPaso): Estad
   return estado === 'completo' ? 'completo' : 'prellenado';
 }
 
+/** Otro lote del mismo insumo usado en la visita: el inventario descuenta cada lote por separado. */
+export interface LoteAdicionalInsumo {
+  lote: string;
+  vencimiento: string;
+  cantidad: string;
+  unidad: string;
+  /** El técnico corrigió la cantidad: ya no sigue a las estaciones. */
+  cantidadManual?: boolean;
+}
+
 export interface InsumoAplicado {
   insumoId: string;
   nombreComercial?: string;
@@ -70,6 +80,8 @@ export interface InsumoAplicado {
   /** `true` cuando la unidad proviene del catálogo del insumo y no debe cambiarse a mano. */
   unidadFija?: boolean;
   zonas: string;
+  /** DRT: los demás lotes del cebo usados en las estaciones (la línea principal lleva uno). */
+  lotesAdicionales?: LoteAdicionalInsumo[];
 }
 
 export type FotoCampo = FotoEvidenciaDrt;
@@ -471,6 +483,14 @@ function cantidadPositiva(v: string): boolean {
   return (numeroOVacio(v) ?? 0) > 0;
 }
 
+/** Qué le falta a un lote adicional para descontarlo; undefined si está completo. */
+function faltaEnLoteAdicional(l: LoteAdicionalInsumo): string | undefined {
+  if (vacio(l.lote)) return 'Falta el número de lote: complételo en la estación.';
+  if (!cantidadPositiva(l.cantidad)) return 'Ingrese una cantidad mayor a 0.';
+  if (!esFechaIsoValida(l.vencimiento)) return 'Falta el vencimiento del lote: complételo en la estación.';
+  return undefined;
+}
+
 function hoyFechaIso(): string {
   const d = new Date();
   const year = d.getFullYear();
@@ -830,6 +850,11 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
     } else if (aplicados.some((i) => !esFechaIsoValida(i.vencimiento))) {
       errores.insumos =
         'La fecha de vencimiento de cada insumo aplicado debe ser una fecha válida. Elija la fecha con el selector.';
+    } else {
+      const incompletos = aplicados.flatMap((i) => (i.lotesAdicionales ?? []).filter(faltaEnLoteAdicional));
+      if (incompletos.length > 0) {
+        errores.insumos = `Complete la cantidad y el vencimiento de cada lote de cebo usado. Revise: ${incompletos.map((l) => l.lote || 'lote sin número').join(', ')}.`;
+      }
     }
   }
 
@@ -940,6 +965,10 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
       if (vacio(ins.zonas)) {
         campos[`insumos.${ins.insumoId}.zonas`] = 'Indique las zonas tratadas.';
       }
+      for (const l of ins.lotesAdicionales ?? []) {
+        const falta = faltaEnLoteAdicional(l);
+        if (falta) campos[`insumos.${ins.insumoId}.lotes.${l.lote}`] = falta;
+      }
     }
   }
 
@@ -1019,7 +1048,13 @@ export function conNumerosNormalizados<F extends Pick<FormularioCampo, 'temperat
     temperatura: textoConPuntoDecimal(f.temperatura),
     humedad: textoConPuntoDecimal(f.humedad),
     viento: textoConPuntoDecimal(f.viento),
-    insumos: f.insumos.map((i) => ({ ...i, cantidad: textoConPuntoDecimal(i.cantidad) })),
+    insumos: f.insumos.map((i) => ({
+      ...i,
+      cantidad: textoConPuntoDecimal(i.cantidad),
+      ...(i.lotesAdicionales
+        ? { lotesAdicionales: i.lotesAdicionales.map((l) => ({ ...l, cantidad: textoConPuntoDecimal(l.cantidad) })) }
+        : {}),
+    })),
   };
 }
 
@@ -1051,22 +1086,38 @@ export function cerrarFormulario(
   };
 }
 
+type LineaConsumo = Pick<InsumoAplicado, 'lote' | 'vencimiento' | 'cantidad' | 'unidad'>;
+
+/** Lotes de un insumo aplicado, uno por línea; el mismo lote en la misma unidad se suma en una sola. */
+function lineasPorLote(insumo: InsumoAplicado): Array<Omit<LineaConsumo, 'cantidad'> & { cantidad: number }> {
+  const lineas = new Map<string, Omit<LineaConsumo, 'cantidad'> & { cantidad: number }>();
+  for (const l of [insumo, ...(insumo.lotesAdicionales ?? [])] as LineaConsumo[]) {
+    if (!cantidadPositiva(l.cantidad)) continue;
+    const cantidad = numeroOVacio(l.cantidad)!;
+    const clave = `${claveLote(l.lote)}|${l.unidad?.trim().toLowerCase() ?? ''}`;
+    const previa = lineas.get(clave);
+    if (previa) previa.cantidad = Number((previa.cantidad + cantidad).toPrecision(12));
+    else lineas.set(clave, { lote: l.lote, vencimiento: l.vencimiento, unidad: l.unidad, cantidad });
+  }
+  return [...lineas.values()];
+}
+
 /**
  * Mapea el formulario de campo al contrato estándar CerrarInspeccion de @gafer/contracts.
  */
 export function aCerrarInspeccionPayload(f: FormularioCampo): CerrarInspeccion {
   const consumos: ConsumoInsumo[] = f.insumos
-    .filter((i) => i.aplicado && cantidadPositiva(i.cantidad))
-    .map((i) => ({
+    .filter((i) => i.aplicado)
+    .flatMap((i) => lineasPorLote(i).map((l) => ({
       insumoId: i.insumoId,
       dosisAplicada: i.dosisReal || i.dosisReferencial || 'Dosis aplicada en campo',
-      lote: i.lote,
-      cantidadUtilizada: numeroOVacio(i.cantidad)!,
+      lote: l.lote,
+      cantidadUtilizada: l.cantidad,
       // Lo registrado en campo que el informe muestra (GAF-108); un campo vacío no se envía.
-      ...(FechaSchema.safeParse(i.vencimiento).success ? { vencimiento: i.vencimiento } : {}),
-      ...(i.unidad?.trim() ? { unidad: i.unidad.trim() } : {}),
+      ...(FechaSchema.safeParse(l.vencimiento).success ? { vencimiento: l.vencimiento } : {}),
+      ...(l.unidad?.trim() ? { unidad: l.unidad.trim() } : {}),
       ...(i.zonas?.trim() ? { zonas: i.zonas.trim() } : {}),
-    }));
+    })));
 
   const personalDetalle = personalDelCierre(f);
   const sinAplicacion = Boolean(f.sinAplicacion) && consumos.length === 0;

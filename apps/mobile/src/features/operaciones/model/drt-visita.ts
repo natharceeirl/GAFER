@@ -15,7 +15,7 @@ import type {
   UltimaVisitaServicio,
 } from '@gafer/contracts';
 import { TipoCeboDrtSchema } from '@gafer/contracts';
-import { loteSugerido } from './lotes-inventario';
+import { claveLote, loteSugerido } from './lotes-inventario';
 import {
   calcularConsumoGramos,
   claveEstacion,
@@ -437,6 +437,55 @@ export function resumenCebo(
   return partes.length > 0 ? partes.join(' · ') : 'sin datos todavía';
 }
 
+/** Cebo puesto o repuesto en la visita con un mismo lote. */
+export interface CeboDeLote {
+  clave: string;
+  lote: string;
+  vencimiento?: string;
+  gramos: number;
+  /** Gramos por formulación: cada una puede tener otro peso por bloque. */
+  porTipo: Map<TipoCeboDrt | string | undefined, number>;
+}
+
+/**
+ * Cebo de la visita agrupado por lote, desde las estaciones. El primero es siempre el lote principal de la visita
+ * (aunque no se haya usado: 0 g); una estación sin lote propio usa ese. El vencimiento de los demás es el declarado como
+ * segundo lote o, si no, el de la estación.
+ */
+export function cebosPorLote(
+  acta: Pick<ActaServicioDrtBorrador, 'planillaEstaciones' | 'primeraVisita'>,
+  cebo: CeboVisita,
+): CeboDeLote[] {
+  const principal: CeboDeLote = {
+    clave: claveLote(cebo.lote),
+    lote: cebo.lote.trim(),
+    vencimiento: cebo.vencimiento,
+    gramos: 0,
+    porTipo: new Map(),
+  };
+  const lotes = new Map([[principal.clave, principal]]);
+  for (const est of acta.planillaEstaciones) {
+    const tipo = est.tipoCebo?.trim() ? est.tipoCebo : cebo.tipoCebo;
+    if (est.retirada || esTrampa(est) || tipo === 'NINGUNO') continue;
+    const gramos = ((est.esInstalacion ?? acta.primeraVisita)
+      ? est.cantidadGramos
+      : est.cantidadReposicion ?? est.repuestoGramos ?? est.consumoGramos) ?? 0;
+    if (!(gramos > 0)) continue;
+    const lote = est.lote?.trim() || principal.lote;
+    const clave = claveLote(lote);
+    const grupo: CeboDeLote = lotes.get(clave) ?? { clave, lote, gramos: 0, porTipo: new Map() };
+    const declarado = cebo.segundoLote && claveLote(cebo.lote2) === clave ? cebo.vencimiento2 : undefined;
+    grupo.vencimiento ||= declarado || est.vencimiento || undefined;
+    grupo.gramos += gramos;
+    grupo.porTipo.set(tipo, (grupo.porTipo.get(tipo) ?? 0) + gramos);
+    lotes.set(clave, grupo);
+  }
+  return [...lotes.values()];
+}
+
+/** El contrato del acta admite hasta 2 lotes. */
+const MAX_LOTES_ACTA = 2;
+
 /** Lotes del cebo de la visita para el acta: el primero y, si se marcó, el segundo (los que tienen número). */
 export function lotesDeCebo(cebo: CeboVisita): LoteCeboDrt[] {
   const lotes: LoteCeboDrt[] = [];
@@ -458,6 +507,12 @@ export function ceboVisitaEnActa(
   if (!cebo) return acta;
   const { lotes: _l, componenteActivo: _c, tipoCeboOtro: _o, ...resto } = acta;
   const lotes = lotesDeCebo(cebo);
+  // Un lote usado solo en alguna estación también se lista.
+  for (const usado of cebosPorLote(acta, cebo)) {
+    if (!(usado.gramos > 0) || !usado.lote || lotes.some((l) => claveLote(l.lote) === usado.clave)) continue;
+    lotes.push({ lote: usado.lote, ...(usado.vencimiento ? { vencimiento: usado.vencimiento } : {}) });
+  }
+  lotes.splice(MAX_LOTES_ACTA);
   const componente = cebo.componenteActivo?.trim();
   const otro = cebo.tipoCebo === 'OTRO' ? cebo.tipoCeboOtro?.trim() : undefined;
   return {

@@ -10,7 +10,8 @@ export interface LoteElegido {
   vencimiento?: string;
 }
 
-function clave(lote: string): string {
+/** Identidad de un lote: el inventario no distingue mayúsculas ni espacios alrededor. */
+export function claveLote(lote: string): string {
   return lote.trim().toLowerCase();
 }
 
@@ -20,7 +21,7 @@ export function buscarLoteInventario(
   lotes: readonly LoteDisponibleAgenda[] | undefined,
 ): LoteDisponibleAgenda | undefined {
   if (!lote?.trim() || !lotes) return undefined;
-  return lotes.find((l) => clave(l.lote) === clave(lote));
+  return lotes.find((l) => claveLote(l.lote) === claveLote(lote));
 }
 
 function vencido(fechaVencimiento: string | null | undefined, hoy: string): boolean {

@@ -406,6 +406,11 @@ function tipoCeboTexto(tipo: string | null, otro: string | undefined, congelada?
   return tipo === 'OTRO' && otro ? `${etiqueta}: ${otro}` : etiqueta;
 }
 
+function sinFichasRepetidas(insumos: InsumoPdf[]): InsumoPdf[] {
+  const clave = (i: InsumoPdf) => JSON.stringify([i.producto, i.registroDigesa, i.categoriaToxicologica, i.antidoto, i.periodoReingreso]);
+  return [...new Map(insumos.map((i) => [clave(i), i])).values()];
+}
+
 function tablaProductos(doc: Doc, insumos: InsumoPdf[]): void {
   // Lo registrado en campo y congelado al cierre (PR #68); lo que no consta se marca con "—".
   tabla(
@@ -443,7 +448,8 @@ function tablaProductos(doc: Doc, insumos: InsumoPdf[]): void {
       { titulo: 'Antídoto', ancho: 0.22 },
       { titulo: 'Período de reingreso', ancho: 0.16 },
     ],
-    insumos.map((i) => [i.producto, oGuion(i.registroDigesa), categoriaDe(i.categoriaToxicologica), oGuion(i.antidoto), oGuion(i.periodoReingreso)]),
+    // Un producto aplicado con varios lotes lleva una sola ficha.
+    sinFichasRepetidas(insumos).map((i) => [i.producto, oGuion(i.registroDigesa), categoriaDe(i.categoriaToxicologica), oGuion(i.antidoto), oGuion(i.periodoReingreso)]),
     7.5,
   );
 }
