@@ -282,12 +282,15 @@
  * 0.4: los botones de acción con ícono muestran su texto al pasar el mouse o al enfocarlos con el teclado. La etiqueta
  * sale a la izquierda del botón: la columna de acciones es la última y así no la corta el borde de la tabla.
  */
-.dt-acciones button[aria-label]:has(> svg:only-child) {
+.dt-acciones button[aria-label]:has(> svg:only-child),
+.expediente-proyecto__acciones button[aria-label]:has(> svg:only-child) {
   position: relative;
 }
 
 .dt-acciones button[aria-label]:has(> svg:only-child):hover::after,
-.dt-acciones button[aria-label]:has(> svg:only-child):focus-visible::after {
+.dt-acciones button[aria-label]:has(> svg:only-child):focus-visible::after,
+.expediente-proyecto__acciones button[aria-label]:has(> svg:only-child):hover::after,
+.expediente-proyecto__acciones button[aria-label]:has(> svg:only-child):focus-visible::after {
   content: attr(aria-label);
   position: absolute;
   top: 50%;
