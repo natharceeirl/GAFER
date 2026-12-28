@@ -8,7 +8,7 @@
 import { randomUUID } from 'crypto';
 import { ContenidoInformeSchema, type CatalogoEtiquetas } from '@gafer/contracts';
 import { createTestApp, TestApp } from '../support/app';
-import { autorizacion, autorizacionDePersonal } from '../support/auth';
+import { autorizacion, autorizacionDePersonal, CLAVE_PRUEBA } from '../support/auth';
 import { resetDb } from '../support/db';
 import { api, Api, crearEscenario, Escenario } from '../support/fixtures';
 import { DOCUMENTO_PDF_DATOS, DocumentoPdfDatosPort } from '../../src/documentos/domain/ports/pdf.ports';
@@ -155,7 +155,11 @@ describe('Editar catálogos no cambia los documentos ya registrados (§13)', () 
     expect(edicion.body.valores.diagnostico).toMatchObject({ tipoInfestacion: 'Roedores' });
 
     const base = { estadoGeneral: 'Bueno', nivelInfestacion: 'Severo', hallazgos: ['Excretas frescas'], detalle: null };
-    const valida = await http.put(`/documentos/${documentoId}/contenido`, { version: 0, cambios: { diagnostico: base } }, supervisor);
+    const valida = await http.put(
+      `/documentos/${documentoId}/contenido`,
+      { version: 0, claveConfirmacion: CLAVE_PRUEBA, cambios: { diagnostico: base } },
+      supervisor,
+    );
     expect(valida.status).toBe(200);
     // El tipo de infestación no enviado y la zona del hallazgo se conservan.
     const contenido = await http.get(`/documentos/${documentoId}/contenido`, supervisor);
@@ -167,7 +171,7 @@ describe('Editar catálogos no cambia los documentos ya registrados (§13)', () 
 
     const invalida = await http.put(
       `/documentos/${documentoId}/contenido`,
-      { version: 1, cambios: { diagnostico: { ...base, nivelInfestacion: 'Inventado' } } },
+      { version: 1, claveConfirmacion: CLAVE_PRUEBA, cambios: { diagnostico: { ...base, nivelInfestacion: 'Inventado' } } },
       supervisor,
     );
     expect(invalida.status).toBe(400);
