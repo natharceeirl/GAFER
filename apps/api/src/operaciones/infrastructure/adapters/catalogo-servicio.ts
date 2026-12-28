@@ -47,7 +47,7 @@ export async function cargarCatalogoServicios(db: Kysely<GaferDatabase>, filas: 
   return (f: FilaServicio): { insumosAutorizados: InsumoAgenda[]; equiposAutorizados: EquipoAgenda[] } => ({
     insumosAutorizados: f.insumos_autorizados.flatMap((id) => {
       const i = insumos.find((x) => x.id === id);
-      const lotes = lotesPorInsumo.get(id);
+      const lotes = lotesPorInsumo.get(id) ?? [];
       return i
         ? [
             {
@@ -59,16 +59,13 @@ export async function cargarCatalogoServicios(db: Kysely<GaferDatabase>, filas: 
               // Para mostrarlos en la tarjeta del insumo sin conexión (requisito 9).
               ...(i.registro_digesa ? { registroDigesa: i.registro_digesa } : {}),
               ...(i.concentracion ? { concentracion: i.concentracion } : {}),
-              ...(lotes
-                ? {
-                    lotesDisponibles: lotes.map((fila) => ({
-                      lote: fila.lote,
-                      cantidadDisponible: Number(fila.saldo),
-                      unidadMedida: i.unidad_medida,
-                      ...(fila.fecha_vencimiento ? { fechaVencimiento: fila.fecha_vencimiento } : {}),
-                    })),
-                  }
-                : {}),
+              // Siempre presente: vacía significa que ningún lote tiene stock.
+              lotesDisponibles: lotes.map((fila) => ({
+                lote: fila.lote,
+                cantidadDisponible: Number(fila.saldo),
+                unidadMedida: i.unidad_medida,
+                ...(fila.fecha_vencimiento ? { fechaVencimiento: fila.fecha_vencimiento } : {}),
+              })),
             },
           ]
         : [];

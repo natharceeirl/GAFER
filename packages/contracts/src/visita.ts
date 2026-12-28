@@ -44,6 +44,7 @@ export const InsumoAgendaSchema = z.object({
   registroDigesa: z.string().optional(),
   /** Concentración del catálogo. Opcional por la misma razón. */
   concentracion: z.string().optional(),
+  /** Lotes con stock; vacía si ninguno tiene. Opcional: agendas guardadas antes no la traen. */
   lotesDisponibles: z.array(LoteDisponibleAgendaSchema).optional(),
 });
 export type InsumoAgenda = z.infer<typeof InsumoAgendaSchema>;
