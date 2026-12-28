@@ -8,6 +8,19 @@ import {
 } from '@nestjs/common';
 import { Response, Request } from 'express';
 
+/** Readable message for each unique index a user can hit; the raw constraint name means nothing to them. */
+const MENSAJES_DUPLICADO: Record<string, string> = {
+  clientes_ruc_key: 'Ya existe un cliente con ese RUC.',
+  clientes_codigo_corto_key: 'Ya existe un cliente con ese código corto.',
+  equipos_codigo_interno_key: 'Ya existe un equipo con ese código interno.',
+  personal_dni_key: 'Ya existe una persona con ese DNI.',
+  personal_usuario_key: 'Ya existe una persona con ese usuario.',
+  uq_cliente_proyecto_nombre: 'Ya existe una sede con ese nombre en este cliente.',
+  uq_proyectos_cliente_dni_persona: 'Ya existe una sede registrada con ese DNI.',
+  uq_plano_proyecto_nombre: 'Ya existe un plano con ese nombre en esta sede.',
+};
+const MENSAJE_DUPLICADO_GENERAL = 'Ya existe un registro con esos datos.';
+
 @Catch()
 export class DomainExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(DomainExceptionFilter.name);
@@ -96,7 +109,7 @@ export class DomainExceptionFilter implements ExceptionFilter {
         return response.status(HttpStatus.CONFLICT).json({
           statusCode: HttpStatus.CONFLICT,
           error: 'Conflict',
-          message: 'Violación de restricción de unicidad en base de datos',
+          message: MENSAJES_DUPLICADO[(exception as any).constraint] ?? MENSAJE_DUPLICADO_GENERAL,
           detail: (exception as any).detail,
           timestamp: new Date().toISOString(),
           path: request.url,
