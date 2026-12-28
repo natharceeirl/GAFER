@@ -570,3 +570,6 @@
   gap: 18px;
   align-content: start;
 }
+.mant-etiquetas__input {
+  width: 100%;
+}

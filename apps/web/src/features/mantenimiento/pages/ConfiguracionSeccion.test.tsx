@@ -5,6 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConfiguracionSeccion } from './ConfiguracionSeccion';
 import { useSesion } from '../../../shared/api/sesion';
 import { configuracionApi, crearEstadoApi, json, llamadasA, simularApiMantenimiento, type EstadoApi } from '../pruebas/api-mantenimiento-simulada';
+import { esperarToast, limpiarToasts } from '../../../shared/lib/toast-pruebas';
+
+beforeEach(() => limpiarToasts());
 
 const fetchMock = vi.fn();
 
@@ -60,7 +63,7 @@ describe('ConfiguracionSeccion', () => {
       expect(llamadasA(fetchMock, 'PATCH')).toHaveLength(0);
       fireEvent.click(screen.getByRole('button', { name: 'Guardar licencia sanitaria' }));
 
-      expect(await screen.findByText('Licencia sanitaria guardada.')).toBeInTheDocument();
+      await esperarToast('Licencia sanitaria guardada.');
       expect(screen.getByText('Archivo actual guardado')).toBeInTheDocument();
       expect(screen.queryByText('Pendiente')).toBeNull();
       expect(estado.subidos).toEqual([expect.stringMatching(/^empresa\/resolucion-sanitaria\/[\da-f-]{36}\.pdf$/)]);
@@ -77,13 +80,13 @@ describe('ConfiguracionSeccion', () => {
       await licencia.findByText('licencia.pdf');
       expect(estado.configuracion.parametros).toMatchObject({ empresa: { resolucionSanitariaKey: claveAnterior } });
       fireEvent.click(licencia.getByRole('button', { name: 'Guardar licencia sanitaria' }));
-      await licencia.findByText('Licencia sanitaria guardada.');
+      await esperarToast('Licencia sanitaria guardada.');
 
       expect(estado.subidos[0]).not.toBe(claveAnterior);
       expect(estado.configuracion.parametros).toEqual({ empresa: { ...empresa, resolucionSanitariaKey: estado.subidos[0] }, plantilla: '2.0' });
       fireEvent.click(licencia.getByRole('button', { name: 'Quitar PDF' }));
       fireEvent.click(licencia.getByRole('button', { name: 'Guardar licencia sanitaria' }));
-      await licencia.findByText('Licencia sanitaria retirada.');
+      await esperarToast('Licencia sanitaria retirada.');
 
       expect(licencia.queryByRole('button', { name: 'Descargar PDF' })).toBeNull();
       expect(estado.configuracion.parametros).toEqual({ empresa: { ...empresa, resolucionSanitariaKey: null }, plantilla: '2.0' });
@@ -159,7 +162,7 @@ describe('ConfiguracionSeccion', () => {
     escribir('N° de CIP', '12345');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
 
-    expect(await screen.findByText(/Configuración actualizada/)).toBeInTheDocument();
+    await esperarToast(/Configuración actualizada/);
     expect(llamadasA(fetchMock, 'PATCH')[0].cuerpo).toEqual({
       director: { nombre: 'Ing. Ana Paz Soto', cip: '12345', firma: null },
       resolucionSanitaria: '0023-2024-DESA/MINSA',

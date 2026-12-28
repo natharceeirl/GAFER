@@ -4,6 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PersonalSeccion } from './PersonalSeccion';
 import { useSesion } from '../../../shared/api/sesion';
 import { crearEstadoApi, json, llamadasA, personalApi, simularApiMantenimiento } from '../pruebas/api-mantenimiento-simulada';
+import { esperarToast, limpiarToasts } from '../../../shared/lib/toast-pruebas';
+
+beforeEach(() => limpiarToasts());
 
 const fetchMock = vi.fn();
 const onNuevo = vi.fn();
@@ -77,7 +80,7 @@ describe('PersonalSeccion', () => {
     fireEvent.change(within(dialogo).getByLabelText('Repita la clave'), { target: { value: 'Clave-Segura-2026' } });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar clave' }));
 
-    expect(await screen.findByText('Clave de Nombre1 Apellido1 actualizada. Ya puede iniciar sesión con ella.')).toBeInTheDocument();
+    await esperarToast('Clave de Nombre1 Apellido1 actualizada. Ya puede iniciar sesión con ella.');
     expect(screen.queryByRole('dialog')).toBeNull();
     const [llamada] = llamadasA(fetchMock, 'PATCH');
     expect(llamada.url).toMatch(/\/personal\/22222222-0000-4000-8000-000000000001\/clave$/);

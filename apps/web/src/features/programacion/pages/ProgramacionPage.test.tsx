@@ -18,6 +18,7 @@ import {
   VISITA_ID,
   visitaApi,
 } from '../pruebas/api-programacion-simulada';
+import { esperarToast } from '../../../shared/lib/toast-pruebas';
 
 const fetchMock = vi.fn();
 const HOY = fechaLocal();
@@ -332,7 +333,7 @@ describe('ProgramacionPage (GAF-72)', () => {
       fireEvent.click(segunda);
       fireEvent.click(programar);
 
-      expect(await screen.findByText('2 visitas programadas.')).toHaveAttribute('role', 'status');
+      await esperarToast('2 visitas programadas.');
       expect(llamadasApi(fetchMock, 'POST', '/operaciones/visitas').map(cuerpoDe)).toEqual(
         [SERVICIO_ID, SERVICIO_DSF_ID].map((servicioId) => ({ servicioId, fecha: HOY, hora: '09:15', tecnicoTitularId: null })),
       );
@@ -359,8 +360,8 @@ describe('ProgramacionPage (GAF-72)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
 
       const mensaje = '2 visitas programadas (1 duplicada omitida).';
-      expect(await screen.findByText(mensaje)).toHaveAttribute('role', 'status');
-      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje }));
+      await esperarToast(mensaje);
+      expect(screen.queryByText(mensaje)).toBeNull();
       expect(llamadasApi(fetchMock, 'POST', '/operaciones/visitas').map(cuerpoDe)).toEqual(
         [SERVICIO_DSF_ID, SERVICIO_DSS_ID].map((servicioId) => ({ servicioId, fecha: MANANA, hora: '08:30', tecnicoTitularId: null })),
       );
@@ -379,7 +380,8 @@ describe('ProgramacionPage (GAF-72)', () => {
 
       const mensaje = 'Ya existen visitas para todos los servicios seleccionados en la fecha y hora elegidas.';
       expect(await screen.findByRole('alert')).toHaveTextContent(mensaje);
-      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje }));
+      // Un solo aviso: el error queda en el formulario, sin toast repetido.
+      expect(useToasts.getState().toasts.filter((t) => t.tipo === 'error')).toEqual([]);
       expect(llamadasApi(fetchMock, 'POST', '/operaciones/visitas')).toHaveLength(0);
     });
 
@@ -398,14 +400,14 @@ describe('ProgramacionPage (GAF-72)', () => {
       fireEvent.click(programar);
 
       expect(await screen.findByRole('alert')).toHaveTextContent(/DSF.*El servicio está cerrado/);
-      expect(screen.getByText('2 visitas programadas.')).toBeInTheDocument();
+      await esperarToast('2 visitas programadas.');
       expect(hora).toHaveValue('08:30');
       const idsEnviados = () => llamadasApi(fetchMock, 'POST', '/operaciones/visitas').map(cuerpoDe);
       expect(idsEnviados()).toEqual([SERVICIO_ID, SERVICIO_DSF_ID, SERVICIO_DSS_ID].map((servicioId) => expect.objectContaining({ servicioId })));
 
       rechazar = false;
       fireEvent.click(programar);
-      expect(await screen.findByText('1 visita programada (2 duplicadas omitidas).')).toBeInTheDocument();
+      await esperarToast('1 visita programada (2 duplicadas omitidas).');
       expect(idsEnviados()).toHaveLength(4);
       expect(idsEnviados().at(-1)).toMatchObject({ servicioId: SERVICIO_DSF_ID });
       expect(hora).toHaveValue('');
@@ -423,14 +425,15 @@ describe('ProgramacionPage (GAF-72)', () => {
 
       const mensaje = 'Ya existe una visita para este servicio en la fecha y hora elegidas.';
       expect(await screen.findByRole('alert')).toHaveTextContent(mensaje);
-      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje }));
+      // Un solo aviso: el error queda en el formulario, sin toast repetido.
+      expect(useToasts.getState().toasts.filter((t) => t.tipo === 'error')).toEqual([]);
       expect(llamadasApi(fetchMock, 'POST', '/operaciones/visitas')).toHaveLength(0);
       expect(screen.getByLabelText('Ver agenda del')).toHaveValue(HOY);
 
       fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '08:45' } });
       expect(screen.queryByRole('alert')).toBeNull();
       fireEvent.click(programar);
-      expect(await screen.findByText(/Visita programada.*08:45/)).toBeInTheDocument();
+      await esperarToast(/Visita programada.*08:45/);
     });
 
     it('preselecciona el único servicio programable y ofrece técnicos activos como titulares', async () => {
@@ -471,7 +474,7 @@ describe('ProgramacionPage (GAF-72)', () => {
       fireEvent.change(screen.getByLabelText(/^Fecha/), { target: { value: MANANA } });
       fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '10:00' } });
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
-      await screen.findByText(`Visita programada: KAPPA · PLANTA_NORTE, ${MANANA} a las 10:00.`);
+      await esperarToast(`Visita programada: KAPPA · PLANTA_NORTE, ${MANANA} a las 10:00.`);
       expect(cuerpoDe(llamadasApi(fetchMock, 'POST', '/operaciones/visitas')[0])).toMatchObject({ servicioId: SERVICIO_ID });
     });
 
@@ -486,7 +489,7 @@ describe('ProgramacionPage (GAF-72)', () => {
       fireEvent.change(screen.getByLabelText('Observaciones previas (opcional)'), { target: { value: '  Traer EPP  ' } });
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
 
-      expect(await screen.findByText(`Visita programada: KAPPA · PLANTA_NORTE, ${MANANA} a las 09:15.`)).toHaveAttribute('role', 'status');
+      await esperarToast(`Visita programada: KAPPA · PLANTA_NORTE, ${MANANA} a las 09:15.`);
       expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'exito', mensaje: expect.stringContaining('Visita programada') }));
       const [alta] = llamadasApi(fetchMock, 'POST', '/operaciones/visitas');
       expect(cuerpoDe(alta)).toEqual({ servicioId: SERVICIO_ID, fecha: MANANA, hora: '09:15', tecnicoTitularId: TECNICO_ID, observaciones: 'Traer EPP' });
@@ -530,7 +533,7 @@ describe('ProgramacionPage (GAF-72)', () => {
       fireEvent.change(screen.getByLabelText(/^Hora/), { target: { value: '07:00' } });
       fireEvent.click(screen.getByRole('button', { name: 'Programar visita' }));
 
-      await screen.findByText(/Visita programada/);
+      await esperarToast(/Visita programada/);
       expect(cuerpoDe(llamadasApi(fetchMock, 'POST', '/operaciones/visitas')[0])).toEqual({
         servicioId: SERVICIO_ID,
         fecha: HOY,
@@ -567,7 +570,8 @@ describe('ProgramacionPage (GAF-72)', () => {
 
       expect(await screen.findByText('El técnico titular está inactivo.')).toBeInTheDocument();
       expect(screen.getByLabelText('Técnico titular (opcional)')).toHaveAttribute('aria-invalid', 'true');
-      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje: 'El técnico titular está inactivo.' }));
+      // Un solo aviso: el error queda en el formulario, sin toast repetido.
+      expect(useToasts.getState().toasts.filter((t) => t.tipo === 'error')).toEqual([]);
     });
 
     it('muestra el mensaje 409 del servidor', async () => {
@@ -697,7 +701,8 @@ describe('ProgramacionPage (GAF-72)', () => {
 
       expect(await screen.findByText(/ya tiene una inspección iniciada/)).toBeInTheDocument();
       expect(screen.getByText('08:30')).toBeInTheDocument();
-      expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje: expect.stringContaining('ya tiene una inspección iniciada') }));
+      // Un solo aviso: el error queda en el formulario, sin toast repetido.
+      expect(useToasts.getState().toasts.filter((t) => t.tipo === 'error')).toEqual([]);
     });
   });
 });

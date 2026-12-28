@@ -4,6 +4,7 @@ import { Button } from '../../../shared/ui/atoms/Button';
 import { Bloque } from '../../../shared/ui/molecules/FormFields';
 import { useActualizarConfiguracion } from '../api/use-configuracion';
 import { CampoPdf } from './CampoPdf';
+import { toast } from '../../../shared/lib/toast';
 
 export function LicenciaSanitaria({ claveGuardada }: { claveGuardada: string }) {
   const [cambio, setCambio] = useState<string>();
@@ -22,7 +23,10 @@ export function LicenciaSanitaria({ claveGuardada }: { claveGuardada: string }) 
     evento.preventDefault();
     if (ocupado || !hayCambios) return;
     guardar.mutate({ parametros: { empresa: { resolucionSanitariaKey: clave || null } } }, {
-      onSuccess: () => setCambio(undefined),
+      onSuccess: () => {
+        toast.exito(clave ? 'Licencia sanitaria guardada.' : 'Licencia sanitaria retirada.');
+        setCambio(undefined);
+      },
     });
   }
 
@@ -47,7 +51,6 @@ export function LicenciaSanitaria({ claveGuardada }: { claveGuardada: string }) 
         )}
       </Bloque>
       {guardar.isError && <p className="mant-aviso mant-aviso--error" role="alert">{mensajeDeError(guardar.error)}</p>}
-      {guardar.isSuccess && <p className="mant-aviso mant-aviso--ok" role="status">{clave ? 'Licencia sanitaria guardada.' : 'Licencia sanitaria retirada.'}</p>}
       <div className="mant-director__acciones">
         {claveGuardada && clave && (
           <Button type="button" variant="secondary" disabled={ocupado} onClick={() => cambiarClave('')}>Quitar PDF</Button>

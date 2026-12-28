@@ -30,7 +30,6 @@ export function ProgramacionPage({ preseleccion }: { preseleccion?: Preseleccion
   const [fechaFormulario, setFechaFormulario] = useState(hoy);
   const [mes, setMes] = useState(() => primerDiaDelMes(hoy));
   const [mensual, setMensual] = useState(false);
-  const [aviso, setAviso] = useState<string | null>(null);
   const enfocarFechaAgenda = useRef(false);
   const visitas = useVisitasDelDia(fechaAgenda, !mensual);
   const visitasMes = useVisitasDelMes(mes, ultimoDiaDelMes(mes), mensual);
@@ -143,11 +142,6 @@ export function ProgramacionPage({ preseleccion }: { preseleccion?: Preseleccion
         </section>
 
         <div className="prog-form">
-          {aviso ? (
-            <p className="prog-aviso" role="status">
-              {aviso}
-            </p>
-          ) : null}
           {tecnicos.isError ? (
             <EstadoError mensaje={`No se pudieron cargar los técnicos. ${mensajeDeError(tecnicos.error)}`} onReintentar={() => void tecnicos.refetch()} />
           ) : null}
@@ -158,8 +152,7 @@ export function ProgramacionPage({ preseleccion }: { preseleccion?: Preseleccion
             tecnicos={tecnicos.data ?? []}
             cargandoTecnicos={tecnicos.isPending}
             preseleccion={preseleccion}
-            onProgramada={(fecha, texto) => {
-              setAviso(texto);
+            onProgramada={(fecha) => {
               setFechaAgenda(fecha);
               setMes(primerDiaDelMes(fecha));
             }}

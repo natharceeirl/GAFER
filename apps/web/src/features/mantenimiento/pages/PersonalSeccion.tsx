@@ -29,7 +29,6 @@ export function PersonalSeccion({ onNuevo, onEditar, resaltarId = null }: Props)
   const asignarClave = useAsignarClavePersonal();
   /** Persona cuya clave se está asignando. */
   const [conClave, setConClave] = useState<{ persona: Personal; disparador: HTMLButtonElement } | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
   const [personaPorDesactivar, setPersonaPorDesactivar] = useState<Personal | null>(null);
 
   if (personal.isPending) return <EstadoCargando mensaje="Cargando personal…" />;
@@ -39,7 +38,6 @@ export function PersonalSeccion({ onNuevo, onEditar, resaltarId = null }: Props)
 
   function abrirClave(persona: Personal, disparador: HTMLButtonElement) {
     asignarClave.reset();
-    setAviso(null);
     setConClave({ persona, disparador });
   }
 
@@ -47,11 +45,9 @@ export function PersonalSeccion({ onNuevo, onEditar, resaltarId = null }: Props)
     try {
       await asignarClave.mutateAsync({ id: persona.id, clave });
       setConClave(null);
-      const mensaje = `Clave de ${nombreCompleto(persona)} actualizada. Ya puede iniciar sesión con ella.`;
-      setAviso(mensaje);
-      toast.exito(mensaje);
-    } catch (error) {
-      toast.error(mensajeDeError(error));
+      toast.exito(`Clave de ${nombreCompleto(persona)} actualizada. Ya puede iniciar sesión con ella.`);
+    } catch {
+      // El error queda en el diálogo de la clave, junto al campo.
     }
   }
 
@@ -133,7 +129,6 @@ export function PersonalSeccion({ onNuevo, onEditar, resaltarId = null }: Props)
         ariaLabel="Personal"
         mensajeVacio={personal.data.length ? 'No hay personal que coincida con la búsqueda.' : 'Todavía no hay personal registrado.'}
       />
-      {aviso ? <p className="mant-aviso" role="status">{aviso}</p> : null}
       {personaPorDesactivar && (
         <ConfirmDialog
           abierto

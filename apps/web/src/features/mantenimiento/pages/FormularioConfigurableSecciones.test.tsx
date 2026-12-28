@@ -9,6 +9,7 @@ import { useSesion } from '../../../shared/api/sesion';
 import { useToasts } from '../../../shared/lib/toast';
 import { etiquetaTipoEquipo } from '../model/catalogos-etiquetas';
 import { catalogoApi, crearEstadoApi, llamadasA, simularApiMantenimiento, type EstadoApi } from '../pruebas/api-mantenimiento-simulada';
+import { esperarToast } from '../../../shared/lib/toast-pruebas';
 
 const fetchMock = vi.fn();
 
@@ -106,6 +107,7 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
     fireEvent.change(within(tipos).getByLabelText('Etiqueta de NEBULIZACION'), { target: { value: 'Nebulización en frío' } });
     fireEvent.click(within(tipos).getByRole('button', { name: 'Guardar Tipos de equipo' }));
     await vi.waitFor(() => expect(etiquetaTipoEquipo('NEBULIZACION')).toBe('Nebulización en frío'));
+    await esperarToast('Etiquetas de Tipos de equipo guardadas.');
     const [put] = llamadasA(fetchMock, 'PUT', '/etiquetas-catalogo/tipos-equipo');
     expect((put.cuerpo as { opciones: Array<{ codigo: string; etiqueta: string }> }).opciones).toContainEqual({ codigo: 'NEBULIZACION', etiqueta: 'Nebulización en frío' });
     expect(screen.getByText(/no cambian los documentos ya cerrados/)).toBeInTheDocument();
@@ -129,10 +131,12 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
     fireEvent.change(within(formulario).getByLabelText('Etiqueta'), { target: { value: ' Dron ' } });
     fireEvent.click(within(formulario).getByRole('button', { name: 'Agregar opción' }));
     const etiqueta = await tipos.findByLabelText('Etiqueta de DRON_1');
-    const fila = within(etiqueta.closest('li') as HTMLElement);
+    const fila = within(etiqueta.closest('tr') as HTMLElement);
     expect(fila.getByText('DRON_1')).toBeInTheDocument();
     expect(fila.getByText('Activa')).toBeInTheDocument();
     expect(llamadasA(fetchMock, 'POST', '/catalogos-personalizados/tipos-equipo')[0].cuerpo).toEqual({ codigo: 'DRON_1', etiqueta: 'Dron' });
+    await esperarToast('Opción DRON_1 agregada a Tipos de equipo.');
+    expect(etiqueta.closest('tr')).toHaveClass('dt__fila--nueva');
 
     fireEvent.change(etiqueta, { target: { value: 'Dron aspersor' } });
     fireEvent.click(tipos.getByRole('button', { name: 'Guardar etiqueta de DRON_1' }));

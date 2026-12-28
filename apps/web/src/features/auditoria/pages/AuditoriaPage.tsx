@@ -12,6 +12,7 @@ import { DetalleEventoDrawer } from '../components/DetalleEventoDrawer';
 import { fechaHoraLima, NOMBRE_MODULO, NOMBRE_ROL_AUDITORIA, nombreDe } from '../model/etiquetas';
 import './auditoria-page.css';
 import { RangoFechas } from '../../../shared/ui/molecules/CampoFecha';
+import { toast } from '../../../shared/lib/toast';
 
 const CAMPOS_TEXTO: Array<{ id: keyof FiltrosAuditoria; etiqueta: string; placeholder: string }> = [
   { id: 'actorUsuario', etiqueta: 'Usuario', placeholder: 'p. ej. SUP.UNO' },
@@ -76,7 +77,12 @@ export function AuditoriaPage({ guardarArchivo = guardarArchivoNavegador }: Prop
   }
 
   function exportarCsv() {
-    exportar.mutate(filtros, { onSuccess: (archivo) => guardarArchivo(archivo, nombreArchivo()) });
+    exportar.mutate(filtros, {
+      onSuccess: (archivo) => {
+        guardarArchivo(archivo, nombreArchivo());
+        toast.exito('Registro de auditoría exportado a CSV.');
+      },
+    });
   }
 
   const pagina = consulta.data;

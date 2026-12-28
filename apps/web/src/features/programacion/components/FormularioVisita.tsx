@@ -158,7 +158,6 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
     if (nuevas.length === 0) {
       const mensaje = duplicadas === 1 ? VISITA_DUPLICADA : 'Ya existen visitas para todos los servicios seleccionados en la fecha y hora elegidas.';
       setErrorLocal({ fecha, mensaje });
-      toast.error(mensaje);
       return;
     }
 
@@ -173,10 +172,8 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
       } catch (error) {
         const { campos, general } = erroresDelServidor(error);
         const detalle = general ?? Object.values(campos).join(' ');
-        if (serviciosSeleccionados.length === 1) {
-          toast.error(detalle);
-          return;
-        }
+        // Con un solo servicio, el error queda en el formulario (junto al campo o en el resumen).
+        if (serviciosSeleccionados.length === 1) return;
         fallos.push(`${etiqueta}. ${detalle}`);
       }
     }
@@ -194,7 +191,6 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
       programar.reset();
       const mensaje = `No se pudieron programar estos servicios. ${fallos.join(' ')}`;
       setErrorLocal({ fecha, mensaje });
-      toast.error(mensaje);
       return;
     }
     setCampos((prev) => ({ ...prev, hora: '', observaciones: '' }));

@@ -169,7 +169,7 @@ describe('MantenimientoPage', () => {
       escribir('Teléfono', '955555555');
       fireEvent.click(guardar);
 
-      expect(await screen.findByText('Datos de la empresa guardados.')).toBeInTheDocument();
+      await esperarToast('Datos de la empresa guardados.');
       expect(llamadasA(fetchMock, 'PATCH', '/configuracion')[0].cuerpo).toEqual({
         parametros: { empresa: { razonSocial: 'Saneamiento Andino S.A.C.', ruc: '20123456786', direccion: 'Av. Unión 123', telefono: '955555555' } },
       });

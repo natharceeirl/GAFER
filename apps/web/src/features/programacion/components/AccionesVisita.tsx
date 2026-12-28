@@ -86,8 +86,8 @@ export function AccionesVisita({ visita, tecnicos, hoy }: Props) {
       await cancelar.mutateAsync(visita.id);
       cerrarCancelacion();
       toast.exito('Visita cancelada.');
-    } catch (error) {
-      toast.error(textoDeError(error));
+    } catch {
+      // El error queda en el diálogo de cancelación.
     }
   }
 

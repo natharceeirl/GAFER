@@ -54,13 +54,11 @@ function FormularioEmpresa({ empresa }: { empresa: unknown }) {
       telefono,
     } } }, {
       onSuccess: () => toast.exito(AVISO_GUARDADO),
-      onError: (error) => toast.error(mensajeDeError(error)),
     });
   }
 
   return (
     <form className="mant-director" onSubmit={enviar} noValidate>
-      {guardar.isSuccess && <p className="mant-aviso mant-aviso--ok" role="status">{AVISO_GUARDADO}</p>}
       {guardar.isError && <p className="mant-aviso mant-aviso--error" role="alert">{mensajeDeError(guardar.error)}</p>}
       <LeyendaObligatorios />
       <Bloque titulo="Datos de la empresa">

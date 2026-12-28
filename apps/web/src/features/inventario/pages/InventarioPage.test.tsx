@@ -298,7 +298,7 @@ describe('InventarioPage (GAF-80, GAF-79)', () => {
 
     expect(await within(dialogo).findByRole('alert')).toHaveTextContent('No tiene permiso para realizar esta acción.');
     expect(dialogo).toHaveAttribute('open');
-    expect(useToasts.getState().toasts).toContainEqual(expect.objectContaining({ tipo: 'error', mensaje: 'No tiene permiso para realizar esta acción.' }));
+    expect(useToasts.getState().toasts.filter((t) => t.tipo === 'error')).toEqual([]);
   });
 
   it('el Administrador fija el umbral mínimo de un insumo', async () => {

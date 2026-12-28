@@ -1,9 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { ConfiguracionSistema } from '@gafer/contracts';
-import { mensajeDeError } from '../../../shared/api/errores';
 import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
-import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
+import { Bloque, Campo, LeyendaObligatorios, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { SelectorArchivo } from '../../../shared/ui/molecules/SelectorArchivo';
 import { EstadoCargando } from '../../cliente-expediente/components/EstadoConsulta';
 import type { Errores } from '../../cliente-expediente/model/validaciones';
@@ -31,7 +30,6 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
   const [intentado, setIntentado] = useState(false);
   const [errorFirma, setErrorFirma] = useState<string | null>(null);
   const [nombreFirma, setNombreFirma] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
 
   /** Campos que se tocaron después del último error del servidor: su error ya no aplica. */
   const [corregidos, setCorregidos] = useState<Array<keyof DatosConfiguracion>>([]);
@@ -48,7 +46,6 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
   function set<K extends keyof DatosConfiguracion>(campo: K, valor: DatosConfiguracion[K]) {
     setDatos((prev) => ({ ...prev, [campo]: valor }));
     setCorregidos((prev) => (prev.includes(campo) ? prev : [...prev, campo]));
-    setAviso(null);
   }
 
   function cargarFirma(archivo: File) {
@@ -72,22 +69,13 @@ function FormularioConfiguracion({ configuracion }: FormularioProps) {
       return;
     }
     guardar.mutate(actualizacionDeConfiguracion(datos), {
-      onSuccess: () => {
-        const mensaje = 'Configuración actualizada. El Director Técnico se estampará en los próximos documentos que se aprueben.';
-        setAviso(mensaje);
-        toast.exito(mensaje);
-      },
-      onError: (error) => toast.error(mensajeDeError(error)),
+      onSuccess: () => toast.exito('Configuración actualizada. El Director Técnico se estampará en los próximos documentos que se aprueben.'),
     });
   }
 
   return (
     <form className="mant-director" onSubmit={enviar} noValidate>
-      {aviso ? (
-        <p className="mant-aviso mant-aviso--ok" role="status">
-          {aviso}
-        </p>
-      ) : null}
+      <LeyendaObligatorios />
       {errorServidor?.general ? (
         <p className="mant-aviso mant-aviso--error" role="alert">
           {errorServidor.general}

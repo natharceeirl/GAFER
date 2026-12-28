@@ -226,9 +226,6 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
         reiniciarEntrada();
         cerrarEntrada();
       },
-      onError: (err) => {
-        toast.error(mensajeDeError(err));
-      },
     });
   }
 
