@@ -187,6 +187,36 @@ describe('Corrección del contenido del informe antes de aprobar (Spec §4)', ()
     expect(edicion).toMatchObject({ version: 0, correcciones: [] });
   });
 
+  it('5 confirmaciones incorrectas del Supervisor bloquean 15 minutos (429), auditan cada fallo y no bloquean su inicio de sesión', async () => {
+    const { documentoId } = await informeEnRevision();
+    const ruta = `/documentos/${documentoId}/contenido`;
+    const incorrecta = { version: 0, cambios: { areas: 'Cocina' }, claveConfirmacion: 'incorrecta' };
+
+    for (let intento = 1; intento <= 4; intento++) expect((await http.put(ruta, incorrecta, supervisor)).status).toBe(403);
+    const bloqueada = await http.put(ruta, incorrecta, supervisor);
+    expect(bloqueada.status).toBe(429);
+    expect(bloqueada.body.message).toContain('Vuelva a intentar en 15 minutos');
+    // Bloqueado, ni la contraseña correcta guarda.
+    expect((await http.put(ruta, { ...incorrecta, claveConfirmacion: CLAVE_PRUEBA }, supervisor)).status).toBe(429);
+    expect(EdicionContenidoInformeSchema.parse((await http.get(`${ruta}/edicion`, supervisor)).body).version).toBe(0);
+
+    const { rows } = await t.db.query(
+      `SELECT accion, actor_usuario, actor_rol FROM auditoria_eventos
+        WHERE entidad_id = $1 AND accion IN ('CONFIRMAR_CLAVE_FALLIDA', 'BLOQUEAR_CONFIRMACION_CLAVE') ORDER BY created_at, id`,
+      [documentoId],
+    );
+    expect(rows.map((r) => r.accion)).toEqual([...Array(5).fill('CONFIRMAR_CLAVE_FALLIDA'), 'BLOQUEAR_CONFIRMACION_CLAVE']);
+    expect(rows[0]).toMatchObject({ actor_usuario: 'SUP.COR', actor_rol: 'SUPERVISOR' });
+
+    // Contador propio: el inicio de sesión del Supervisor sigue disponible.
+    const login = await api(t.baseUrl, null).post('/auth/login', { usuario: 'SUP.COR', clave: CLAVE_PRUEBA, cliente: 'web' });
+    expect(login.status).toBe(200);
+
+    // Vencido el bloqueo, la contraseña correcta guarda.
+    await t.db.query(`UPDATE auth_intentos_login SET bloqueado_hasta = NOW() - INTERVAL '1 second'`);
+    expect((await http.put(ruta, { ...incorrecta, claveConfirmacion: CLAVE_PRUEBA }, supervisor)).status).toBe(200);
+  });
+
   it('tras reabrir el informe aprobado, la corrección registra al Administrador que la autorizó', async () => {
     const { documentoId } = await informeEnRevision();
     const ruta = `/documentos/${documentoId}/contenido`;

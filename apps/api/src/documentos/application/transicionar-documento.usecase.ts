@@ -86,7 +86,7 @@ export class TransicionarDocumentoUseCase {
       // Si la corrección se completó en Web, la inspección vuelve a quedar cerrada sin cambiar el snapshot de campo.
       if (nuevoEstado === 'APROBADO' && documento.tipo === 'INFORME' && documento.tieneNumero()
         && inspeccion?.estado === 'OBSERVADO') {
-        await this.inspecciones?.cerrarTrasCorreccionWeb(inspeccion.id, contexto);
+        await this.inspecciones?.cerrarTrasCorreccionWeb(inspeccion.id, { actorId: actor.id, documentoId: id }, contexto);
       }
       // Spec §2/§9: el número se asigna al aprobar, en la misma transacción que el cambio de estado (si algo falla, el
       // número vuelve al contador). Va después de todas las validaciones: un rechazo no consume correlativo. Un documento

@@ -19,9 +19,20 @@ export interface InspeccionOrigenPort {
    * vuelva a cerrar. Conserva participantes, evidencias y snapshot. Si la inspección no está CERRADO lanza 409.
    */
   devolverParaCorreccion(inspeccionId: string, contexto?: ContextoTransaccional): Promise<void>;
-  /** Cierra una inspección observada al reaprobar su informe desde Web, conservando los datos de campo. */
-  cerrarTrasCorreccionWeb(inspeccionId: string, contexto: ContextoTransaccional): Promise<void>;
+  /**
+   * Cierra una inspección observada al reaprobar su informe desde Web, conservando los datos de campo, y deja el
+   * cierre en la bitácora de la inspección (accion CIERRE, actor = quien reaprobó).
+   */
+  cerrarTrasCorreccionWeb(inspeccionId: string, cierre: CierreWeb, contexto: ContextoTransaccional): Promise<void>;
 }
+
+/** Quién cerró la inspección al reaprobar y desde qué documento. */
+export interface CierreWeb {
+  actorId: string | null;
+  documentoId: string;
+}
+
+export const DETALLE_CIERRE_WEB = 'Cerrada al reaprobar el informe desde la web';
 
 export const INSPECCION_ORIGEN = Symbol('INSPECCION_ORIGEN');
 

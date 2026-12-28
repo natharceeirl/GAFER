@@ -56,6 +56,7 @@ export class CorreccionContenidoController {
   @ApiOkResponse({ description: 'Datos de edición actualizados (misma forma que GET edicion)' })
   @ApiResponse({ status: 400, description: 'Datos inválidos o insumo, equipo o persona no autorizados', type: BadRequestErrorDto })
   @ApiResponse({ status: 403, description: 'Rol sin permiso o contraseña del Supervisor ausente o incorrecta' })
+  @ApiResponse({ status: 429, description: 'Supervisor bloqueado 15 minutos tras 5 confirmaciones de contraseña incorrectas' })
   @ApiResponse({ status: 404, description: 'Documento no encontrado o sin inspección vinculada', type: NotFoundErrorDto })
   @ApiResponse({ status: 409, description: 'Informe aprobado, enviado o que no admite corrección, o versión desactualizada' })
   corregir(

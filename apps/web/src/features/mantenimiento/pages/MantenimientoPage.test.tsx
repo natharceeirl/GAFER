@@ -104,17 +104,18 @@ describe('MantenimientoPage', () => {
       expect(within(nav).getByRole('button', { name: 'Catálogos de texto', current: true })).toBeInTheDocument();
     });
 
-    it('el Supervisor ve solo catálogos de texto y configuración, abre en catálogos y no consulta insumos, equipos ni personal', async () => {
+    it('el Supervisor ve solo catálogos de texto y configuración, abre en catálogos y no consulta insumos, equipos, personal ni etiquetas de códigos', async () => {
       montar('SUPERVISOR', crearEstadoApi({ rol: 'SUPERVISOR', catalogos: [catalogoApi('giros', 'Giros de negocio', ['Energía'])] }));
 
       const nav = screen.getByRole('navigation', { name: 'Secciones de mantenimiento' });
-      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Catálogos de texto', 'Etiquetas de códigos', 'Configuración']);
+      // §12: las etiquetas de códigos (presentaciones, tipos de equipo y de cebo) son del Administrador.
+      expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Catálogos de texto', 'Configuración']);
       expect(await screen.findByRole('heading', { name: 'Giros de negocio' })).toBeInTheDocument();
 
       irA('Configuración');
       expect(await screen.findByText(/Solo el Administrador puede modificarla/)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Guardar configuración' })).toBeNull();
-      expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)).not.toContainEqual(expect.stringMatching(/insumos|equipos|personal/));
+      expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)).not.toContainEqual(expect.stringMatching(/insumos|equipos|personal|catalogos-personalizados/));
     });
 
     it('si el API rechaza al rol (403) la sección lo dice con claridad y la página sigue usable', async () => {

@@ -7,6 +7,7 @@ import { TransaccionMemory } from '../infrastructure/transaccion.memory';
 import { CorreccionContenidoController } from '../infrastructure/correccion-contenido.controller';
 import type { BaseContenidoInforme } from '../domain/correccion-contenido';
 import type { VerificadorClaveSupervisor } from '../domain/ports/verificador-clave-supervisor.port';
+import { LimiteConfirmacionClaveMemory } from '../infrastructure/limite-confirmacion-clave.memory';
 import { CorregirContenidoInformeUseCase, LeerEdicionContenidoUseCase } from './corregir-contenido-informe.usecase';
 
 const SUPERVISOR = { id: '11111111-1111-4111-8111-111111111111', usuario: 'SUP.UNO', rol: 'SUPERVISOR' };
@@ -38,6 +39,7 @@ const insumo = { insumoId: INSUMO, lote: 'L-2', vencimiento: '2027-06-30', canti
 function montar(
   estado: 'ENVIADO_A_REVISION' | 'OBSERVADO' | 'APROBADO' | 'ENVIADO' | 'CERRADO' = 'ENVIADO_A_REVISION',
   verificador?: VerificadorClaveSupervisor,
+  limite?: LimiteConfirmacionClaveMemory,
 ) {
   const memoria = new CorreccionContenidoMemory();
   memoria.documentos.set('doc-1', { id: 'doc-1', tipo: 'INFORME', estado, inspeccionId: 'insp-1' });
@@ -48,7 +50,7 @@ function montar(
     personal: [],
   };
   const lectura = new LeerEdicionContenidoUseCase(memoria, memoria);
-  const corregir = new CorregirContenidoInformeUseCase(memoria, memoria, new TransaccionMemory(), lectura, verificador);
+  const corregir = new CorregirContenidoInformeUseCase(memoria, memoria, new TransaccionMemory(), lectura, verificador, limite);
   return { memoria, lectura, corregir };
 }
 
@@ -96,6 +98,51 @@ describe('Corregir el contenido del informe antes de aprobarlo', () => {
     expect(resultado).toMatchObject({ version: 1, valores: { areas: 'Cocina' } });
     expect(await memoria.correcciones('doc-1')).toEqual({ version: 1, correcciones: { areas: 'Cocina' } });
     expect(memoria.eventos[0].diferencias).toEqual([{ campo: 'areas', anterior: null, nuevo: 'Cocina', original: null }]);
+  });
+
+  it('tras 5 confirmaciones incorrectas responde 429 durante 15 minutos, sin verificar ni guardar, y audita cada fallo', async () => {
+    const verificar = jest.fn().mockResolvedValue(false);
+    let ahora = Date.now();
+    const limite = new LimiteConfirmacionClaveMemory(() => ahora);
+    const { corregir, memoria } = montar('ENVIADO_A_REVISION', { verificar }, limite);
+    const incorrecta = { version: 0, cambios: { areas: 'Cocina' }, claveConfirmacion: 'prueba-incorrecta' };
+
+    for (let intento = 1; intento <= 4; intento++) {
+      await expect(corregir.ejecutar('doc-1', SUPERVISOR, incorrecta)).rejects.toMatchObject({ status: 403 });
+    }
+    await expect(corregir.ejecutar('doc-1', SUPERVISOR, incorrecta)).rejects.toMatchObject({
+      status: 429,
+      message: 'Demasiadas confirmaciones de contraseña incorrectas. Vuelva a intentar en 15 minutos.',
+    });
+    expect(limite.fallos).toEqual(Array.from({ length: 5 }, () => ({ actor: SUPERVISOR, documentoId: 'doc-1' })));
+    expect(limite.bloqueos).toEqual([{ actor: SUPERVISOR, documentoId: 'doc-1' }]);
+
+    // Bloqueado: ni la contraseña correcta se verifica.
+    verificar.mockClear().mockResolvedValue(true);
+    await expect(corregir.ejecutar('doc-1', SUPERVISOR, { ...incorrecta, claveConfirmacion: 'prueba-correcta' }))
+      .rejects.toMatchObject({ status: 429 });
+    expect(verificar).not.toHaveBeenCalled();
+    expect(await memoria.correcciones('doc-1')).toMatchObject({ version: 0 });
+
+    // Vencido el bloqueo, la contraseña correcta guarda y reinicia el contador.
+    ahora += 15 * 60_000;
+    await expect(corregir.ejecutar('doc-1', SUPERVISOR, { ...incorrecta, claveConfirmacion: 'prueba-correcta' }))
+      .resolves.toMatchObject({ version: 1 });
+    expect(await limite.bloqueadoHasta(SUPERVISOR.id)).toBeNull();
+  });
+
+  it('una confirmación correcta reinicia el contador de fallos', async () => {
+    const verificar = jest.fn().mockResolvedValue(false);
+    const limite = new LimiteConfirmacionClaveMemory();
+    const { corregir } = montar('ENVIADO_A_REVISION', { verificar }, limite);
+    const solicitud = (version: number) => ({ version, cambios: { areas: `Cocina ${version}` }, claveConfirmacion: 'x' });
+
+    for (let intento = 1; intento <= 4; intento++) {
+      await expect(corregir.ejecutar('doc-1', SUPERVISOR, solicitud(0))).rejects.toMatchObject({ status: 403 });
+    }
+    verificar.mockResolvedValueOnce(true);
+    await expect(corregir.ejecutar('doc-1', SUPERVISOR, solicitud(0))).resolves.toMatchObject({ version: 1 });
+    await expect(corregir.ejecutar('doc-1', SUPERVISOR, solicitud(1))).rejects.toMatchObject({ status: 403 });
   });
 
   it('permite que el Administrador guarde sin confirmar contraseña', async () => {

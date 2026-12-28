@@ -13,16 +13,19 @@ const INSUMO = '44444444-4444-4444-8444-444444444444';
 const INSPECCION = '55555555-5555-4555-8555-555555555555';
 
 describe('EntradaStockSchema (GAF-80)', () => {
-  const entrada = { insumoId: INSUMO, lote: 'l-2600', cantidad: 10.5, fecha: '2026-12-03', proveedor: '  Distribuidora Demo  ' };
+  const entrada = {
+    insumoId: INSUMO, lote: 'l-2600', cantidad: 10.5, fecha: '2026-12-03', fechaVencimiento: '2027-02-28', proveedor: '  Distribuidora Demo  ',
+  };
 
   it('acepta una entrada completa: el lote se guarda en mayúsculas y el proveedor sin espacios sobrantes', () => {
     expect(EntradaStockSchema.parse(entrada)).toEqual({ ...entrada, lote: 'L-2600', proveedor: 'Distribuidora Demo' });
   });
 
-  it('acepta un vencimiento válido o nulo y rechaza una fecha inexistente', () => {
-    const fechaVencimiento = '2027-02-28';
-    expect(EntradaStockSchema.parse({ ...entrada, fechaVencimiento }).fechaVencimiento).toBe(fechaVencimiento);
-    expect(EntradaStockSchema.parse({ ...entrada, fechaVencimiento: null }).fechaVencimiento).toBeNull();
+  it('exige el vencimiento del lote, como la web, y rechaza una fecha inexistente', () => {
+    expect(EntradaStockSchema.parse(entrada).fechaVencimiento).toBe('2027-02-28');
+    const { fechaVencimiento: _omitida, ...sinVencimiento } = entrada;
+    esperarFallaEn(EntradaStockSchema, sinVencimiento, 'fechaVencimiento');
+    esperarFallaEn(EntradaStockSchema, { ...entrada, fechaVencimiento: null }, 'fechaVencimiento');
     esperarFallaEn(EntradaStockSchema, { ...entrada, fechaVencimiento: '2027-02-30' }, 'fechaVencimiento');
   });
 

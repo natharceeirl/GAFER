@@ -47,8 +47,7 @@ describe('aEntradaStock', () => {
     expect(aEntradaStock(entrada)).toEqual({ insumoId: INSUMO, lote: 'L-2600', cantidad: 10.5, fecha: '2026-12-03', fechaVencimiento: '2028-02-29', proveedor: 'Distribuidora Demo' });
   });
 
-  it('omite el vencimiento en blanco e incluye la fecha sin espacios si se proporciona', () => {
-    expect(aEntradaStock({ ...entrada, fechaVencimiento: '   ' })).not.toHaveProperty('fechaVencimiento');
+  it('envía siempre el vencimiento (obligatorio también en el API), sin espacios', () => {
     expect(aEntradaStock({ ...entrada, fechaVencimiento: ' 2028-02-29 ' }).fechaVencimiento).toBe('2028-02-29');
   });
 });

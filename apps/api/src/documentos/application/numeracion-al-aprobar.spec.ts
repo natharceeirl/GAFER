@@ -37,7 +37,7 @@ function montar() {
     return doc.id;
   }
 
-  return { repo, numerador, evidencias, crear, transicionar, reabrir, enRevision };
+  return { repo, numerador, evidencias, inspecciones, crear, transicionar, reabrir, enRevision };
 }
 
 const ANIO = /\d{4}$/;
@@ -102,6 +102,19 @@ describe('Numeración al aprobar (spec §2: «asignada automáticamente al momen
     expect([reaprobado.numeroCorrelativo, reaprobado.codigo]).toEqual([1, original.codigo]);
     const siguiente = await transicionar.ejecutar(await enRevision('cli-1'), 'APROBADO', SUPERVISOR);
     expect(siguiente.numeroCorrelativo).toBe(2);
+  });
+
+  it('reaprobar desde la web cierra la inspección observada y registra quién la cerró', async () => {
+    const { transicionar, reabrir, enRevision, inspecciones } = montar();
+    const id = await enRevision('cli-1', 'INFORME', INSP);
+    await transicionar.ejecutar(id, 'APROBADO', SUPERVISOR);
+    await reabrir.ejecutar(id, ADMIN, 'El cliente reporta un error en el lote del cebo');
+    expect((await inspecciones.buscar(INSP))?.estado).toBe('OBSERVADO');
+
+    await transicionar.ejecutar(id, 'APROBADO', SUPERVISOR);
+
+    expect((await inspecciones.buscar(INSP))?.estado).toBe('CERRADO');
+    expect(inspecciones.cierresWeb).toEqual([{ inspeccionId: INSP, actorId: SUPERVISOR.id, documentoId: id }]);
   });
 
   it('una aprobación rechazada por evidencia pendiente (409) no consume número', async () => {

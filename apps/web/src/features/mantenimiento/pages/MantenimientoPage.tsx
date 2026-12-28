@@ -37,8 +37,9 @@ type SeccionId = keyof typeof SECCIONES;
  */
 const SECCIONES_POR_ROL: Record<Rol, SeccionId[]> = {
   ADMINISTRADOR: ['insumos', 'equipos', 'personal', 'configuracion', 'empresa', 'catalogos', 'etiquetas', 'campos'],
-  // §7.7: el Supervisor edita catálogos y sus etiquetas; los campos de cada bloque los define el Administrador (§4).
-  SUPERVISOR: ['catalogos', 'etiquetas', 'configuracion'],
+  // §7.7 y §12: el Supervisor edita los catálogos de texto (hallazgos, acciones, observaciones, recomendaciones, giros…).
+  // Las etiquetas de códigos de insumos y equipos y los campos de cada bloque (§4) son del Administrador.
+  SUPERVISOR: ['catalogos', 'configuracion'],
 };
 
 interface MantenimientoPageProps {

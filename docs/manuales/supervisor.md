@@ -166,7 +166,9 @@ Mientras un informe está **Cerrado**, **En revisión** u **Observado** (tambié
 
 1. Abrir el documento y, en **Contenido del informe**, pulsar **Editar contenido**.
 2. Corregir lo necesario: áreas atendidas, diagnóstico (estado general, nivel de infestación, hallazgos y detalle), insumos aplicados (producto autorizado del servicio, lote, vencimiento, cantidad, concentración, dosis y zonas), equipos asignados al servicio, método de aplicación, condiciones ambientales, acciones correctivas, observaciones, recomendaciones y personal (del personal activo). En las listas se escribe un elemento por línea.
-3. Pulsar **Guardar correcciones**. Para desistir, pulsar **Cancelar**.
+3. Pulsar **Guardar correcciones** y confirmar con su contraseña de Supervisor. Para desistir, pulsar **Cancelar**.
+
+Tras 5 contraseñas incorrectas seguidas, la confirmación se bloquea 15 minutos (aparece **Demasiadas confirmaciones de contraseña incorrectas. Vuelva a intentar en N minutos.**). El bloqueo no afecta el inicio de sesión, y cada intento fallido queda en la auditoría.
 
 Se aplican las mismas reglas que en la app (por ejemplo, temperatura entre -20 y 60 °C, lote y zonas obligatorios y cantidad mayor a 0). Las firmas, los datos de conformidad del cliente y las fotos no se corrigen.
 
@@ -409,11 +411,11 @@ El stock se descuenta automáticamente al cerrar cada servicio en la app. Las en
 
 ## 10. Mantenimiento
 
-El Supervisor ve tres secciones: **Catálogos de texto** (se abre primero), **Etiquetas de códigos** y **Configuración**.
+El Supervisor ve dos secciones: **Catálogos de texto** (se abre primero) y **Configuración**.
 
 ### 10.1 Catálogos de texto
 
-Son las listas de textos que usan los formularios (por ejemplo, observaciones y recomendaciones). Los catálogos reservados al Administrador no aparecen para el Supervisor.
+Son las listas de textos que usan los formularios: **Tipos de hallazgo**, **Acciones correctivas**, **Observaciones técnicas**, **Recomendaciones al cliente** y **Giros de negocio**, entre otras. **Motivos de modificación** está reservado al Administrador y no aparece para el Supervisor.
 
 - **Agregar un texto**: escribirlo en **Agregar texto al catálogo…** y pulsar **Agregar** (o la tecla Enter).
 - **Modificar un texto**: pulsar **Editar**, cambiar el texto y pulsar **Guardar** (o **Cancelar**).
@@ -422,8 +424,6 @@ Son las listas de textos que usan los formularios (por ejemplo, observaciones y 
 Los cambios se aplican a los formularios desde ese momento y no alteran lo ya registrado en visitas y documentos. No se permiten textos vacíos ni repetidos.
 
 Las opciones del formulario de campo (métodos de aplicación, estado general, niveles y tipos de infestación, causas de malas condiciones de una estación) también se editan aquí. En **Tipos de hallazgo** y **Acciones correctivas**, el botón **Vínculos** indica en qué tipos de servicio se ofrece cada texto y, en una acción, a qué hallazgos responde. Sin nada marcado, se ofrece siempre.
-
-**Etiquetas de códigos**: cambia el texto de las presentaciones de insumo, los tipos de equipo y los tipos de cebo. Los documentos ya cerrados no cambian.
 
 ### 10.2 Configuración (solo lectura)
 
@@ -441,7 +441,8 @@ Estas acciones están reservadas al **Administrador**:
 - Registrar **entradas de stock** y definir **umbrales mínimos** en el inventario.
 - Gestionar **Insumos**, **Equipos** y **Personal** en Mantenimiento (usuarios, claves, altas y bajas).
 - Modificar la **Configuración** (firma del Director Técnico y resolución sanitaria).
-- Editar los catálogos de texto reservados al Administrador.
+- Editar el catálogo **Motivos de modificación**.
+- Editar las **Etiquetas de códigos** (presentaciones de insumo, tipos de equipo y tipos de cebo) y sus opciones personalizadas, y los **Campos del formulario**.
 
 Además, nadie puede hacer desde la web lo siguiente:
 
