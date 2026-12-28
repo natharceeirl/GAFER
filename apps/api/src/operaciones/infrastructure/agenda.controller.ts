@@ -1,6 +1,6 @@
-import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { AgendaResponse, FechaSchema, SedesActivasResponse } from '@gafer/contracts';
+import { AgendaResponse, FechaSchema, SedesActivasResponse, UltimaVisitaServicioResponse } from '@gafer/contracts';
 import { ListarAgendaUseCase } from '../application/listar-agenda.usecase';
 import { ListarSedesAtencionUseCase } from '../application/listar-sedes-atencion.usecase';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
@@ -39,10 +39,25 @@ export class AgendaController {
     summary: 'Sedes activas con sus servicios atendibles (GAF-113)',
     description:
       'Para la atención en sede sin visita programada (decisión C12): sedes activas de clientes activos con sus servicios activos ' +
-      '(no concluidos ni cancelados), con insumos y equipos autorizados.',
+      '(no concluidos ni cancelados), con insumos, equipos autorizados y superficies del contrato. La última visita de cada ' +
+      'servicio no se incluye: se pide por servicio en `servicios/{servicioId}/ultima-visita`.',
   })
   @ApiResponse({ status: 200, description: 'Sedes y servicios' })
   async sedesActivas(): Promise<SedesActivasResponse> {
     return this.listarSedesAtencion.ejecutar();
+  }
+
+  @Get('servicios/:servicioId/ultima-visita')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR', 'TECNICO_OPERADOR')
+  @ApiOperation({
+    summary: 'Última visita del servicio que se abre (§8.2)',
+    description:
+      'Datos de la última inspección cerrada del servicio para precargar el formulario: áreas, métodos, equipos, detalle, ' +
+      'contacto del cliente, diagnóstico, lotes aplicados y cebo. Solo de ese servicio; null si no hay visitas cerradas.',
+  })
+  @ApiResponse({ status: 200, description: 'Última visita o null' })
+  @ApiResponse({ status: 400, description: 'Identificador de servicio inválido' })
+  async ultimaVisita(@Param('servicioId', new ParseUUIDPipe()) servicioId: string): Promise<UltimaVisitaServicioResponse> {
+    return this.listarSedesAtencion.ultimaVisita(servicioId);
   }
 }

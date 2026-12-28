@@ -4,7 +4,7 @@
  * con el técnico viendo solo las suyas y las abiertas.
  */
 import { randomUUID } from 'crypto';
-import { AgendaResponseSchema, SedesActivasResponseSchema } from '@gafer/contracts';
+import { AgendaResponseSchema, SedesActivasResponseSchema, UltimaVisitaServicioResponseSchema } from '@gafer/contracts';
 import { createTestApp, TestApp } from '../support/app';
 import { autorizacion } from '../support/auth';
 import { resetDb } from '../support/db';
@@ -175,5 +175,74 @@ describe('GAF-113: sedes activas para atender sin visita programada (PostgreSQL 
     expect(segunda.status).toBe(201);
     expect(segunda.body.id).not.toBe(primera.body.id);
     expect(segunda.body.estado).toBe('BORRADOR');
+  });
+
+  describe('última visita y área del contrato (§7.3, §8.2)', () => {
+    async function inspeccionCerradaConFormulario(esc: { servicioId: string; tecnicoId: string }, payload: Record<string, unknown>) {
+      const sesion = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId, usuario: 'JPEREZ' });
+      const insp = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, sesion);
+      expect(insp.status).toBe(201);
+      await t.db.query(
+        `INSERT INTO inspecciones_auditoria (inspeccion_id, actor_id, accion, payload_nuevo) VALUES ($1, $2, 'REGISTRO_SERVICIO_CAMPO', $3::jsonb)`,
+        [insp.body.id, esc.tecnicoId, JSON.stringify(payload)],
+      );
+      expect((await http.post(`/operaciones/inspecciones/${insp.body.id}/cerrar`, {}, sesion)).status).toBe(201);
+    }
+
+    it('sedes-activas ya no envía la última visita de cada servicio, pero sí el área a tratar y el área total', async () => {
+      const esc = await crearEscenario(http);
+      await inspeccionCerradaConFormulario(esc, { areas: 'Almacén', metodos: ['Cebado'], firmanteNombre: 'Rosa', firmanteCargo: 'Jefa' });
+
+      const res = await http.get('/operaciones/agenda/sedes-activas', autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId, usuario: 'JPEREZ' }));
+      expect(res.status).toBe(200);
+      const [servicio] = SedesActivasResponseSchema.parse(res.body).sedes[0].servicios;
+      expect(res.body.sedes[0].servicios[0]).not.toHaveProperty('ultimaVisita');
+      expect(servicio).toMatchObject({ areaTratarM2: 3500, areaTotalM2: 5000 });
+    });
+
+    it('la agenda del técnico envía el área a tratar del servicio', async () => {
+      const esc = await crearEscenario(http);
+      await t.db.query(
+        `INSERT INTO visitas (id, cliente_id, proyecto_id, servicio_id, tecnico_titular_id, fecha, hora) VALUES ($1,$2,$3,$4,$5,'2026-11-30','09:00:00')`,
+        [randomUUID(), esc.clienteId, esc.proyectoId, esc.servicioId, esc.tecnicoId],
+      );
+      const res = await http.get('/operaciones/agenda?fecha=2026-11-30', autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId, usuario: 'JPEREZ' }));
+      expect(AgendaResponseSchema.parse(res.body).visitas[0]).toMatchObject({ areaTratarM2: 3500, areaTotalM2: 5000 });
+    });
+
+    it('la última visita se pide solo para el servicio que se abre, con contacto y diagnóstico para precargar', async () => {
+      const esc = await crearEscenario(http);
+      const otro = await crearEscenario(http);
+      const sesion = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId, usuario: 'JPEREZ' });
+
+      const sinVisitas = await http.get(`/operaciones/agenda/servicios/${esc.servicioId}/ultima-visita`, sesion);
+      expect(sinVisitas.status).toBe(200);
+      expect(UltimaVisitaServicioResponseSchema.parse(sinVisitas.body)).toEqual({ ultimaVisita: null });
+
+      await inspeccionCerradaConFormulario(esc, {
+        areas: 'Almacén',
+        metodos: ['Cebado'],
+        firmanteNombre: 'Rosa Díaz',
+        firmanteCargo: 'Jefa de almacén',
+        estadoGeneral: 'Bueno',
+        recomendaciones: ['Evitar almacenamiento directo en el suelo'],
+      });
+      await inspeccionCerradaConFormulario(otro, { areas: 'Otra sede' });
+
+      const res = await http.get(`/operaciones/agenda/servicios/${esc.servicioId}/ultima-visita`, sesion);
+      expect(res.status).toBe(200);
+      const { ultimaVisita } = UltimaVisitaServicioResponseSchema.parse(res.body);
+      expect(ultimaVisita).toMatchObject({
+        areas: 'Almacén',
+        contacto: { nombre: 'Rosa Díaz', cargo: 'Jefa de almacén' },
+        diagnostico: { estadoGeneral: 'Bueno', recomendaciones: ['Evitar almacenamiento directo en el suelo'] },
+      });
+    });
+
+    it('un identificador de servicio inválido responde 400', async () => {
+      const esc = await crearEscenario(http);
+      const res = await http.get('/operaciones/agenda/servicios/no-es-uuid/ultima-visita', autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId, usuario: 'JPEREZ' }));
+      expect(res.status).toBe(400);
+    });
   });
 });
