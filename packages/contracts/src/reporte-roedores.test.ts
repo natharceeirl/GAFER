@@ -216,6 +216,8 @@ describe('Spec §6.2 / §10.2 · estadísticas e inspección del reporte', () =>
       planos: [{ ...base.planos[0], anterior, estaciones: [{ ...base.planos[0].estaciones[0], tendencia: 'SUBE' }] }],
     });
     expect(datos.estadisticas).toEqual(estadisticas);
+    const consumoPorEstacion = [{ numero: 1, estaciones: 1, peso: 50, porcentajeConsumo: 50 }, { numero: null, estaciones: 2, peso: 26, porcentajeConsumo: null }];
+    expect(ReporteRoedoresSchema.parse({ ...base, estadisticas: { ...estadisticas, consumoPorEstacion } }).estadisticas?.consumoPorEstacion).toEqual(consumoPorEstacion);
     expect(datos.planos[0].estaciones[0].tendencia).toBe('SUBE');
     expect(datos.planos[0].anterior?.fecha).toBe('2026-03-03');
     expect(datos.inspeccionId).toBe('55555555-5555-4555-8555-555555555555');

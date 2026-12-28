@@ -692,9 +692,10 @@ describe('PdfkitReporteRoedoresRenderer · secciones de la spec §6.2 y estadís
     expect(e).toContain('Mapa murino comparativo');
     expect(e).toContain('Visita anterior: 29/03/2026');
     expect(e).toContain('Visita actual: 05/04/2026');
-    expect(e).toContain('Porcentaje de consumo por zona del local');
-    expect(e).toContain('Estación #1: 50% (50)');
-    expect(e).toContain('Estación #4: 50% (50)');
+    expect(e).toContain('Porcentaje de consumo por estación');
+    expect(e).toContain('Estación #1: 50% del total (consumo registrado: 50%)');
+    expect(e).toContain('Estación #4: 50% del total (consumo registrado: 50%)');
+    expect(e).not.toContain('según la zona (plano)');
     expect(e).toContain('Estado actual de todas las estaciones');
     expect(e).toContain('Con actividad (consumo hoy) 2');
     expect(e).toContain('Aura roja 1');
@@ -746,11 +747,59 @@ describe('PdfkitReporteRoedoresRenderer · secciones de la spec §6.2 y estadís
     expect(t).toContain('N° de visita acumulada —');
   });
 
+  /** Sección 7 con esas estadísticas por zona o por estación. */
+  async function seccionConsumo(cambios: Partial<NonNullable<ReporteRoedores['estadisticas']>>): Promise<string> {
+    const base = reporteCompleto();
+    const { consumoPorEstacion: _porEstacion, ...estadisticas } = base.estadisticas!;
+    const { texto: t } = await leer(await renderer.renderizar(datosCompletos({ reporteRoedores: { ...base, estadisticas: { ...estadisticas, ...cambios } } })));
+    return t.slice(t.indexOf('Porcentaje de consumo por'), t.indexOf('Estado actual de todas'));
+  }
+
+  it('por estación: agrupa el resto y no inventa un porcentaje cuando no se registró', async () => {
+    const t = await seccionConsumo({
+      consumoPorEstacion: [
+        { numero: 3, estaciones: 1, peso: 100, porcentajeConsumo: 100 },
+        { numero: 5, estaciones: 1, peso: 1, porcentajeConsumo: null },
+        { numero: null, estaciones: 4, peso: 99, porcentajeConsumo: null },
+      ],
+    });
+    expect(t).toContain('Estación #3: 50% del total (consumo registrado: 100%)');
+    expect(t).toContain('Estación #5: 1% del total (consumo sin porcentaje registrado)');
+    expect(t).toContain('Otras estaciones: 50% del total (4 estaciones)');
+  });
+
+  it('por zona (varios planos): cuenta estaciones y su nota habla de planos', async () => {
+    const t = await seccionConsumo({ porZona: [{ zona: 'Planta baja', estaciones: 4, conConsumo: 3 }, { zona: 'Almacén', estaciones: 2, conConsumo: 1 }] });
+    expect(t).toContain('Porcentaje de consumo por zona del local');
+    expect(t).toContain('según la zona (plano)');
+    expect(t).toContain('Planta baja: 75% (3)');
+  });
+
+  it('un reporte ya congelado con porcentajes en «por zona» se emite como detalle por estación', async () => {
+    const t = await seccionConsumo({
+      porZona: [
+        { zona: 'Estación #3', estaciones: 1, conConsumo: 75 },
+        { zona: 'Estación #1', estaciones: 1, conConsumo: 1 },
+        { zona: 'Otras estaciones', estaciones: 2, conConsumo: 24 },
+      ],
+    });
+    expect(t).toContain('Porcentaje de consumo por estación');
+    expect(t).toContain('Estación #3: 75% del total (consumo registrado: 75%)');
+    expect(t).toContain('Estación #1: 1% del total (consumo sin porcentaje registrado)');
+    expect(t).toContain('Otras estaciones: 24% del total (2 estaciones)');
+    expect(t).not.toContain('según la zona (plano)');
+  });
+
   it('sin consumo en la visita la torta no se dibuja y lo indica', async () => {
     const base = reporteCompleto();
-    const sinActividad = { ...base, estadisticas: { ...base.estadisticas!, porZona: [{ zona: 'Planta baja', estaciones: 4, conConsumo: 0 }] } };
-    const { texto: t } = await leer(await renderer.renderizar(datosCompletos({ reporteRoedores: sinActividad })));
-    expect(t).toContain('Sin actividad en la visita: ninguna zona registra consumo.');
+    for (const consumoPorEstacion of [[], undefined]) {
+      const sinActividad = {
+        ...base,
+        estadisticas: { ...base.estadisticas!, porZona: [{ zona: 'Planta baja', estaciones: 4, conConsumo: 0 }], consumoPorEstacion },
+      };
+      const { texto: t } = await leer(await renderer.renderizar(datosCompletos({ reporteRoedores: sinActividad })));
+      expect(t).toContain('Sin actividad en la visita');
+    }
   });
 });
 

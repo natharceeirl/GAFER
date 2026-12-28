@@ -5,6 +5,7 @@ import {
   EstadoVisitaEstacionSchema,
   LEYENDA_ESTADO_VISITA,
   LEYENDA_TIPO_DISPOSITIVO,
+  PorcentajeConsumoSchema,
   TIPOS_DISPOSITIVO,
   estadoVisitaDeEstacion,
   grillaDeCalor,
@@ -34,7 +35,7 @@ import type {
 } from '@gafer/contracts';
 import { abrirLogo, cargarLogoGafer, dibujarLogo, type LogoAbierto } from './logo-gafer';
 import { pngRgba } from './png-rgba';
-import { barraDeProgreso, barrasHorizontales, graficoDeLinea, graficoDeTorta, ALTO_BARRA } from './reporte-roedores-graficos';
+import { barraDeProgreso, barrasHorizontales, graficoDeLinea, graficoDeTorta, ALTO_BARRA, type PorcionTorta } from './reporte-roedores-graficos';
 
 type Doc = InstanceType<typeof PDFDocument>;
 
@@ -788,7 +789,7 @@ function estadisticasDeLaInspeccion(doc: Doc, d: DatosInformePdf, r: ReporteRoed
   doc.y += alto + 10;
 
   mapaComparativo(doc, r, d, leyenda);
-  consumoPorZona(doc, e);
+  graficoDeConsumo(doc, e, r.planos);
   estadoActual(doc, e, leyenda);
   cumplimientoDelPrograma(doc, e);
   accionesPendientes(doc, d.accionesPendientes ?? []);
@@ -833,19 +834,57 @@ function dibujarEnMarco(doc: Doc, plano: PlanoReporteRoedores, bytes: Buffer | u
   else mapa(doc, plano, marco, leyenda);
 }
 
-/** §10.2 torta: qué porcentaje de las estaciones con consumo de la visita está en cada zona (plano). */
-function consumoPorZona(doc: Doc, e: EstadisticasReporteRoedores): void {
-  subtitulo(doc, 'Porcentaje de consumo por zona del local', 140);
-  nota(doc, 'Estaciones con consumo en la visita según la zona (plano) donde están.');
+type ConsumoPorEstacion = NonNullable<EstadisticasReporteRoedores['consumoPorEstacion']>;
+
+/**
+ * Consumo por estación del reporte, si se calculó así (local de un solo plano). Los reportes congelados antes de
+ * separar el campo traían las estaciones en `porZona`, con el porcentaje de consumo en `conConsumo` (1 = sin porcentaje).
+ */
+function detallePorEstacion(e: EstadisticasReporteRoedores, planos: readonly PlanoReporteRoedores[]): ConsumoPorEstacion | null {
+  if (e.consumoPorEstacion) return e.consumoPorEstacion;
+  if (planos.length !== 1 || !/^Estación #\d+$/.test(e.porZona[0]?.zona ?? '') || e.porZona[0].zona === planos[0].nombre) return null;
+  return e.porZona.map(({ zona, estaciones, conConsumo }) => {
+    const numero = /^Estación #(\d+)$/.exec(zona);
+    const registrado = PorcentajeConsumoSchema.safeParse(conConsumo);
+    return {
+      numero: numero ? Number(numero[1]) : null,
+      estaciones,
+      peso: conConsumo,
+      porcentajeConsumo: numero && registrado.success ? registrado.data : null,
+    };
+  });
+}
+
+function porcionDeEstacion({ numero, estaciones, peso, porcentajeConsumo }: ConsumoPorEstacion[number]): PorcionTorta {
+  if (numero === null) {
+    return { etiqueta: 'Otras estaciones', valor: peso, detalle: ` del total (${estaciones} ${estaciones === 1 ? 'estación' : 'estaciones'})` };
+  }
+  const registrado = porcentajeConsumo === null ? 'consumo sin porcentaje registrado' : `consumo registrado: ${porcentajeConsumo}%`;
+  return { etiqueta: `Estación #${numero}`, valor: peso, detalle: ` del total (${registrado})` };
+}
+
+/**
+ * §10.2 torta: cómo se reparte el consumo de la visita. Con varios planos, estaciones con consumo por zona (plano); con
+ * uno solo, el consumo registrado en cada estación.
+ */
+function graficoDeConsumo(doc: Doc, e: EstadisticasReporteRoedores, planos: readonly PlanoReporteRoedores[]): void {
+  const porEstacion = detallePorEstacion(e, planos);
+  subtitulo(doc, porEstacion ? 'Porcentaje de consumo por estación' : 'Porcentaje de consumo por zona del local', 140);
+  nota(
+    doc,
+    porEstacion
+      ? 'Parte del consumo total de la visita que corresponde a cada estación. Entre paréntesis, el consumo registrado en la estación.'
+      : 'Estaciones con consumo en la visita según la zona (plano) donde están.',
+  );
   const alto = 110;
   asegurar(doc, alto);
   const dibujado = graficoDeTorta(
     doc,
     { x: MARGEN, y: doc.y + 4, ancho: ANCHO_UTIL, alto },
-    e.porZona.map((z) => ({ etiqueta: z.zona, valor: z.conConsumo })),
+    porEstacion ? porEstacion.map(porcionDeEstacion) : e.porZona.map((z) => ({ etiqueta: z.zona, valor: z.conConsumo })),
   );
   if (dibujado) doc.y += alto + 8;
-  else nota(doc, 'Sin actividad en la visita: ninguna zona registra consumo.');
+  else nota(doc, `Sin actividad en la visita: ninguna ${porEstacion ? 'estación' : 'zona'} registra consumo.`);
 }
 
 /** §10.2 barras horizontales: estaciones en verde y en rojo (consumo hoy) y por color del aura. */

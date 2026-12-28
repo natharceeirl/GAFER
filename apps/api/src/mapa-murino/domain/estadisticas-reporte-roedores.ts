@@ -138,32 +138,31 @@ export function insumosDeLaVisita(
 
 const MAX_ESTACIONES_INDIVIDUALES = 6;
 
-/** Porcentaje de consumo de la visita (§10.2 torta), por plano o por estación si se dibuja un solo plano. */
+/**
+ * Consumo de la visita por estación (§10.2 torta) cuando el local tiene un solo plano: por zona sería una única porción.
+ * Las estaciones de mayor consumo van una a una y el resto, junto. `undefined` con varios planos.
+ */
+export function consumoPorEstacion(planos: readonly PlanoReporteRoedores[]): EstadisticasReporteRoedores['consumoPorEstacion'] {
+  if (planos.length !== 1) return undefined;
+  const conConsumo = planos[0].estaciones
+    .filter((e) => e.estacion.colorIcono === 'ROJO')
+    .map(({ estacion, historial }) => {
+      const porcentajeConsumo = historial.at(-1)?.porcentajeConsumo || null;
+      // Las inspecciones que registran actividad sin cuantificarla conservan una porción mínima.
+      return { numero: estacion.numero as number | null, estaciones: 1, peso: porcentajeConsumo ?? 1, porcentajeConsumo };
+    })
+    .sort((a, b) => b.peso - a.peso || a.numero! - b.numero!);
+  const otras = conConsumo.slice(MAX_ESTACIONES_INDIVIDUALES);
+  return [
+    ...conConsumo.slice(0, MAX_ESTACIONES_INDIVIDUALES),
+    ...(otras.length > 0
+      ? [{ numero: null, estaciones: otras.length, peso: otras.reduce((total, { peso }) => total + peso, 0), porcentajeConsumo: null }]
+      : []),
+  ];
+}
+
+/** Actividad de la visita por zona, que es el plano (§10.2 torta): estaciones y estaciones con consumo. */
 export function actividadPorZona(planos: readonly PlanoReporteRoedores[]): EstadisticasReporteRoedores['porZona'] {
-  if (planos.length === 1) {
-    const estacionesConConsumo = planos[0].estaciones
-      .filter((e) => e.estacion.colorIcono === 'ROJO')
-      .map(({ estacion, historial }) => ({
-        numero: estacion.numero,
-        // Las inspecciones que registran actividad sin cuantificarla conservan una porción mínima.
-        consumo: historial.at(-1)?.porcentajeConsumo || 1,
-      }))
-      .sort((a, b) => b.consumo - a.consumo || a.numero - b.numero);
-    const porEstacion = estacionesConConsumo.slice(0, MAX_ESTACIONES_INDIVIDUALES).map(({ numero, consumo }) => ({
-      zona: `Estación #${numero}`,
-      estaciones: 1,
-      conConsumo: consumo,
-    }));
-    const otras = estacionesConConsumo.slice(MAX_ESTACIONES_INDIVIDUALES);
-    if (otras.length > 0) {
-      porEstacion.push({
-        zona: 'Otras estaciones',
-        estaciones: otras.length,
-        conConsumo: otras.reduce((total, { consumo }) => total + consumo, 0),
-      });
-    }
-    return porEstacion;
-  }
   return planos.map((p) => ({
     zona: p.nombre,
     estaciones: p.estaciones.length,

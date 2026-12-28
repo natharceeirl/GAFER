@@ -78,11 +78,18 @@ export function graficoDeLinea(doc: Doc, caja: Caja, puntos: ReadonlyArray<{ eti
 /** Paleta de las porciones de la torta: tonos distinguibles en impresión, del verde de GAFER hacia los cálidos. */
 export const PALETA_TORTA = ['#056138', '#b3501e', '#93701c', '#2f6f9f', '#9c2c21', '#6b4c9a', '#4d7c0f', '#8a8f98'];
 
+/** `detalle`: texto que sigue al porcentaje en la leyenda; sin él va el valor entre paréntesis. */
+export interface PorcionTorta {
+  etiqueta: string;
+  valor: number;
+  detalle?: string;
+}
+
 /**
  * Torta (§10.2 porcentaje por zona) con su leyenda a la derecha: cada porción con su porcentaje del total. Las
  * porciones en 0 solo figuran en la leyenda. Devuelve `false` (sin dibujar) si el total es 0.
  */
-export function graficoDeTorta(doc: Doc, caja: Caja, porciones: ReadonlyArray<{ etiqueta: string; valor: number }>): boolean {
+export function graficoDeTorta(doc: Doc, caja: Caja, porciones: ReadonlyArray<PorcionTorta>): boolean {
   return sinMoverCursor(doc, () => {
     const total = porciones.reduce((s, p) => s + p.valor, 0);
     if (total <= 0) return false;
@@ -121,7 +128,7 @@ export function graficoDeTorta(doc: Doc, caja: Caja, porciones: ReadonlyArray<{ 
       doc.save().rect(xLeyenda, y, 9, 9).fill(PALETA_TORTA[i % PALETA_TORTA.length]).restore();
       const porcentaje = Math.round((p.valor / total) * 100);
       doc.font('Helvetica').fontSize(8).fillColor(TEXTO);
-      doc.text(`${p.etiqueta}: ${porcentaje}% (${p.valor})`, xLeyenda + 14, y + 0.5, { width: anchoLeyenda - 14, lineBreak: false, ellipsis: true });
+      doc.text(`${p.etiqueta}: ${porcentaje}%${p.detalle ?? ` (${p.valor})`}`, xLeyenda + 14, y + 0.5, { width: anchoLeyenda - 14, lineBreak: false, ellipsis: true });
     });
     doc.restore();
     return true;
