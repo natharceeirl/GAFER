@@ -3,6 +3,7 @@ import type { Alerta, CategoriaAlerta } from '@gafer/contracts';
 import { X } from 'lucide-react';
 import { fechaCorta } from '../../../shared/lib/fecha';
 import { agruparAlertas, enlaceDeAlerta, type EnlaceAlerta } from '../model/estadisticas';
+import { DataTable } from '../../../shared/ui/molecules/DataTable';
 
 interface Props {
   alertas: Alerta[];
@@ -115,27 +116,37 @@ export function AlertasResumen({ alertas, hoy, onAbrir }: Props) {
               Cerrar
             </button>
           </div>
-          <ul className="alertas__lista">
-            {grupo.alertas.map((a) => {
-              const enlace = enlaceDeAlerta(a);
-              return (
-                <li key={a.id}>
-                  <button
-                    type="button"
-                    className="alertas__fila"
-                    onClick={() => {
-                      cerrar();
-                      onAbrir(enlace);
-                    }}
-                  >
-                    <span className="alertas__texto">{a.mensaje}</span>
-                    <span className="alertas__detalle-texto tabular">{fechaCorta(a.fecha, hoy)}</span>
-                    <span className="alertas__ir">{DESTINO[enlace.tipo]}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <DataTable
+            filas={grupo.alertas}
+            clave={(a) => a.id}
+            ariaLabel={grupo.titulo}
+            busqueda={grupo.alertas.length > 5 ? { placeholder: 'Buscar en las alertas…', textoBusqueda: (a) => a.mensaje } : undefined}
+            paginacion={{ tamanoInicial: 10 }}
+            columnas={[
+              {
+                id: 'alerta',
+                etiqueta: 'Alerta',
+                valorOrden: (a) => a.mensaje,
+                render: (a) => {
+                  const enlace = enlaceDeAlerta(a);
+                  return (
+                    <button
+                      type="button"
+                      className="alertas__fila"
+                      onClick={() => {
+                        cerrar();
+                        onAbrir(enlace);
+                      }}
+                    >
+                      <span className="alertas__texto">{a.mensaje}</span>
+                      <span className="alertas__ir">{DESTINO[enlace.tipo]}</span>
+                    </button>
+                  );
+                },
+              },
+              { id: 'fecha', etiqueta: 'Fecha', valorOrden: (a) => a.fecha, render: (a) => <span className="tabular">{fechaCorta(a.fecha, hoy)}</span> },
+            ]}
+          />
         </dialog>
       ) : null}
     </div>

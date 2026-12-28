@@ -10,6 +10,7 @@ import { FiltroPeriodo } from './FiltroPeriodo';
 import { Filtro } from './Graficos';
 import { numero } from '../model/formato';
 import { Cumplimiento } from './Cumplimiento';
+import { DataTable } from '../../../shared/ui/molecules/DataTable';
 
 interface Props {
   hoy: string;
@@ -99,34 +100,36 @@ export function ControlActividades({ hoy }: Props) {
       ) : filas.length === 0 ? (
         <p className="dashboard-empty">Sin actividad de técnicos en el período.</p>
       ) : (
-        <div className="dash-tabla-marco dash-tabla-marco--larga">
-          <table className="dash-tabla">
-            <thead>
-              <tr>
-                <th>Técnico</th>
-                <th className="dash-tabla__num">Visitas programadas</th>
-                <th className="dash-tabla__num">Visitas ejecutadas</th>
-                <th className="dash-tabla__num">Cumplimiento</th>
-                <th className="dash-tabla__num">Inspecciones cerradas</th>
-                <th className="dash-tabla__num">Inspecciones abiertas</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filas.map((f) => (
-                <tr key={f.tecnicoId ?? 'sin-titular'}>
-                  <td className="dash-tabla__tecnico" title={f.tecnicoNombre ?? undefined}>
-                    {f.tecnicoNombre ?? <span className="dash-tabla__sub">Sin titular</span>}
-                  </td>
-                  <td className="tabular dash-tabla__num">{numero(f.visitasProgramadas)}</td>
-                  <td className="tabular dash-tabla__num">{numero(f.visitasEjecutadas)}</td>
-                  <td className="tabular dash-tabla__num">{f.cumplimiento === null ? '—' : <Cumplimiento pct={f.cumplimiento} />}</td>
-                  <td className="tabular dash-tabla__num">{numero(f.inspeccionesCerradas)}</td>
-                  <td className="tabular dash-tabla__num">{numero(f.inspeccionesAbiertas)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          filas={filas}
+          clave={(f) => f.tecnicoId ?? 'sin-titular'}
+          ariaLabel="Control de actividades por técnico"
+          busqueda={{ placeholder: 'Buscar técnico…', textoBusqueda: (f) => f.tecnicoNombre ?? 'Sin titular' }}
+          columnas={[
+            {
+              id: 'tecnico',
+              etiqueta: 'Técnico',
+              valorOrden: (f) => f.tecnicoNombre ?? '',
+              render: (f) =>
+                f.tecnicoNombre ? (
+                  <span className="dash-tabla__tecnico" title={f.tecnicoNombre}>{f.tecnicoNombre}</span>
+                ) : (
+                  <span className="dash-tabla__sub">Sin titular</span>
+                ),
+            },
+            { id: 'programadas', etiqueta: 'Visitas programadas', alineacion: 'der', valorOrden: (f) => f.visitasProgramadas, render: (f) => numero(f.visitasProgramadas) },
+            { id: 'ejecutadas', etiqueta: 'Visitas ejecutadas', alineacion: 'der', valorOrden: (f) => f.visitasEjecutadas, render: (f) => numero(f.visitasEjecutadas) },
+            {
+              id: 'cumplimiento',
+              etiqueta: 'Cumplimiento',
+              alineacion: 'der',
+              valorOrden: (f) => f.cumplimiento,
+              render: (f) => (f.cumplimiento === null ? '—' : <Cumplimiento pct={f.cumplimiento} />),
+            },
+            { id: 'cerradas', etiqueta: 'Inspecciones cerradas', alineacion: 'der', valorOrden: (f) => f.inspeccionesCerradas, render: (f) => numero(f.inspeccionesCerradas) },
+            { id: 'abiertas', etiqueta: 'Inspecciones abiertas', alineacion: 'der', valorOrden: (f) => f.inspeccionesAbiertas, render: (f) => numero(f.inspeccionesAbiertas) },
+          ]}
+        />
       )}
     </div>
   );

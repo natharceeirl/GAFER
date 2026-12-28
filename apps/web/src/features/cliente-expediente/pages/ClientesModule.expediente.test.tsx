@@ -293,8 +293,13 @@ describe('expediente del cliente con datos reales del API', () => {
 
     fireEvent.click(await screen.findByRole('tab', { name: 'Historial y documentos' }));
     await screen.findByRole('button', { name: 'Carpeta de PDF (2)' });
-    const rutas = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(rutas).toEqual(expect.arrayContaining(['DEMO / PLANTA_NORTE / DRT / 2026', 'DEMO / PLANTA_NORTE / DSF / 2025']));
+    const tabla = screen.getByRole('table', { name: 'Carpeta de PDF' });
+    const rutas = within(tabla).getAllByRole('row').slice(1).map((fila) => within(fila).getAllByRole('cell')[0].textContent);
+    expect(rutas).toEqual(['DEMO / PLANTA_NORTE / DRT / 2026', 'DEMO / PLANTA_NORTE / DSF / 2025']);
+    // 0.4: la carpeta usa la tabla común, con buscador.
+    fireEvent.change(within(tabla.closest('.dt') as HTMLElement).getByRole('searchbox', { name: 'Buscar en la tabla' }), { target: { value: 'DSF' } });
+    expect(within(tabla).queryByText('INFORME-DEMO-004-2026.pdf')).toBeNull();
+    fireEvent.change(within(tabla.closest('.dt') as HTMLElement).getByRole('searchbox', { name: 'Buscar en la tabla' }), { target: { value: '' } });
     expect(screen.getByText('INFORME-DEMO-004-2026.pdf')).toBeInTheDocument();
     expect(screen.getByText('CERTIFICADO-009-2025.pdf')).toBeInTheDocument();
     expect(screen.queryByText('REPORTE-DEMO-007-2026.pdf')).not.toBeInTheDocument();

@@ -130,7 +130,7 @@ describe('DashboardPage: servicios de hoy desde el API', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Control de actividades' }));
     expect(screen.getByLabelText('Sede')).toBeDisabled();
-    expect(await screen.findByText('Juan Perez Gomez', { selector: 'td' })).toBeInTheDocument();
+    expect(await screen.findByText('Juan Perez Gomez', { selector: 'td span' })).toBeInTheDocument();
     expect(consultasA(fetchMock, '/estadisticas/actividades')[0].get('hasta')).toBe(hoy);
   });
 
@@ -185,8 +185,10 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     fireEvent.click(tarjeta);
     const dialogo = screen.getByRole('dialog', { name: 'Estaciones en aura roja (1)' });
     const fila = within(dialogo).getByRole('button', { name: /la estación 7 del plano Patio.*Ver mapa/ });
-    expect(fila).toHaveTextContent('28 nov 2026');
-    expect(fila).not.toHaveTextContent('2026-11-28');
+    // 0.4: el panel usa la tabla común; la fecha va en su columna.
+    expect(fila.closest('tr')).toHaveTextContent('28 nov 2026');
+    expect(fila.closest('tr')).not.toHaveTextContent('2026-11-28');
+    expect(within(dialogo).getByRole('columnheader', { name: 'Fecha' })).toBeInTheDocument();
     fireEvent.click(fila);
     expect(acciones.mapa).toHaveBeenCalledWith(CLIENTE_ID, PROYECTO_ID);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

@@ -28,6 +28,7 @@ import type { DocumentoFila } from '../../documentos/model/documento-mapper';
 import type { EstadoVisitasHoy, SedeTecnico } from '../model/vista-tecnico';
 import { VistaTecnicoApp } from '../components/VistaTecnicoApp';
 import './cliente-expediente-page.css';
+import { DataTable } from '../../../shared/ui/molecules/DataTable';
 
 interface Props {
   cliente: ClienteFila;
@@ -590,17 +591,29 @@ export function ClienteExpedientePage({
                   estaciones.length === 0 ? (
                     <p className="expediente-vacio">Sin estaciones en rojo. El mapa y el historial por estación están en el Mapa Murino.</p>
                   ) : (
-                    <ul className="expediente-roedores__lista">
-                      {estaciones.map((e) => (
-                        <li key={e.id}>
-                          <Badge color="ROJO">Rojo</Badge>
-                          <span className="expediente-ficha__mono">
-                            {e.proyecto} · {e.plano} · E-{String(e.numero).padStart(2, '0')}
-                          </span>
-                          <span className="expediente-proyecto__frecuencia">en rojo desde la visita del {fechaCorta(e.fecha)}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    <DataTable
+                      filas={estaciones}
+                      clave={(e) => e.id}
+                      ariaLabel="Estaciones en rojo"
+                      busqueda={{ placeholder: 'Buscar sede, plano o estación…', textoBusqueda: (e) => `${e.proyecto} ${e.plano} E-${String(e.numero).padStart(2, '0')}` }}
+                      ordenInicial={{ columnaId: 'desde', direccion: 'asc' }}
+                      columnas={[
+                        {
+                          id: 'estacion',
+                          etiqueta: 'Estación',
+                          valorOrden: (e) => `${e.proyecto} ${e.plano} ${String(e.numero).padStart(4, '0')}`,
+                          render: (e) => (
+                            <span className="expediente-roedores__estacion">
+                              <Badge color="ROJO">Rojo</Badge>
+                              <span className="expediente-ficha__mono">
+                                {e.proyecto} · {e.plano} · E-{String(e.numero).padStart(2, '0')}
+                              </span>
+                            </span>
+                          ),
+                        },
+                        { id: 'desde', etiqueta: 'En rojo desde la visita del', valorOrden: (e) => e.fecha, render: (e) => fechaCorta(e.fecha) },
+                      ]}
+                    />
                   )
                 }
               </SegunConsulta>
@@ -636,28 +649,37 @@ export function ClienteExpedientePage({
                           {errorDescarga}
                         </p>
                       ) : null}
-                      {carpetas.map(({ ruta, pdfs }) => (
-                        <div key={ruta} className="expediente-carpeta">
-                          <h3 className="expediente-carpeta__ruta">{ruta}</h3>
-                          <ul className="expediente-pdfs">
-                            {pdfs.map((f) => (
-                              <li key={f.id} className="expediente-pdf">
-                                <span className="expediente-pdf__nombre">{f.nombre}</span>
-                                <span className="expediente-pdf__ruta">{fechaCorta(f.fecha)}</span>
-                                <button
-                                  type="button"
-                                  className="expediente-proyecto__agregar"
-                                  aria-label={`Descargar ${f.nombre}`}
-                                  disabled={descargandoPdf === f.id}
-                                  onClick={() => onDescargarPdf(f.id, f.nombre)}
-                                >
-                                  {descargandoPdf === f.id ? 'Descargando…' : 'Descargar'}
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      ))}
+                      <DataTable
+                        filas={carpetas.flatMap(({ ruta, pdfs }) => pdfs.map((f, orden) => ({ ...f, ruta, orden })))}
+                        clave={(f) => f.id}
+                        ariaLabel="Carpeta de PDF"
+                        busqueda={{ placeholder: 'Buscar carpeta o documento…', textoBusqueda: (f) => `${f.ruta} ${f.nombre}` }}
+                        columnas={[
+                          {
+                            id: 'carpeta',
+                            etiqueta: 'Carpeta (cliente / sede / servicio / año)',
+                            valorOrden: (f) => f.ruta,
+                            render: (f) => <span className="expediente-carpeta__ruta">{f.ruta}</span>,
+                          },
+                          { id: 'documento', etiqueta: 'Documento', valorOrden: (f) => f.nombre, render: (f) => <span className="expediente-pdf__nombre">{f.nombre}</span> },
+                          { id: 'fecha', etiqueta: 'Fecha', valorOrden: (f) => f.fecha, render: (f) => fechaCorta(f.fecha) },
+                          {
+                            id: 'acciones',
+                            etiqueta: 'Acciones',
+                            render: (f) => (
+                              <button
+                                type="button"
+                                className="expediente-proyecto__agregar"
+                                aria-label={`Descargar ${f.nombre}`}
+                                disabled={descargandoPdf === f.id}
+                                onClick={() => onDescargarPdf(f.id, f.nombre)}
+                              >
+                                {descargandoPdf === f.id ? 'Descargando…' : 'Descargar'}
+                              </button>
+                            ),
+                          },
+                        ]}
+                      />
                     </>
                   )
                 }
