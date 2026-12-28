@@ -35,7 +35,8 @@ export const EntradaStockSchema = z.object({
     'Cantidad que ingresa, en la unidad de medida del insumo',
   ),
   fecha: FechaSchema.describe('Fecha de ingreso (AAAA-MM-DD)'),
-  fechaVencimiento: FechaSchema.nullish().describe('Fecha de vencimiento del lote (AAAA-MM-DD), opcional'),
+  // Obligatoria en las entradas nuevas, como en la web. Los movimientos anteriores (y los consumos) pueden no tenerla.
+  fechaVencimiento: FechaSchema.describe('Fecha de vencimiento del lote (AAAA-MM-DD)'),
   proveedor: z
     .string()
     .trim()

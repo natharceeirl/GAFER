@@ -37,7 +37,9 @@ describe('Inventario (GAF-78, GAF-79, GAF-80)', () => {
   });
 
   const entrada = (cantidad: number, quien = admin, lote = 'l-100') =>
-    http.post('/inventario/entradas', { insumoId: esc.insumoId, lote, cantidad, fecha: '2026-12-01', proveedor: 'Distribuidora Demo' }, quien);
+    http.post('/inventario/entradas', {
+      insumoId: esc.insumoId, lote, cantidad, fecha: '2026-12-01', fechaVencimiento: '2027-12-31', proveedor: 'Distribuidora Demo',
+    }, quien);
 
   async function stockDelInsumo(quien = admin) {
     const res = await http.get('/inventario/stock', quien);
@@ -119,10 +121,20 @@ describe('Inventario (GAF-78, GAF-79, GAF-80)', () => {
       expect((await entrada(0)).status).toBe(400);
       const res = await http.post(
         '/inventario/entradas',
-        { insumoId: '99999999-9999-4999-8999-999999999999', lote: 'X', cantidad: 1, fecha: '2026-12-01', proveedor: 'P' },
+        { insumoId: '99999999-9999-4999-8999-999999999999', lote: 'X', cantidad: 1, fecha: '2026-12-01', fechaVencimiento: '2027-12-31', proveedor: 'P' },
         admin,
       );
       expect(res.status).toBe(404);
+    });
+
+    it('exige el vencimiento del lote en una entrada nueva (400 nombrando el campo) y no registra nada', async () => {
+      const sinVencimiento = { insumoId: esc.insumoId, lote: 'L-SV', cantidad: 3, fecha: '2026-12-01', proveedor: 'P' };
+      for (const cuerpo of [sinVencimiento, { ...sinVencimiento, fechaVencimiento: null }]) {
+        const res = await http.post('/inventario/entradas', cuerpo, admin);
+        expect(res.status).toBe(400);
+        expect(JSON.stringify(res.body.message)).toContain('fechaVencimiento');
+      }
+      expect((await stockDelInsumo()).cantidadDisponible).toBe(0);
     });
   });
 

@@ -38,13 +38,12 @@ export function validarEntrada(d: DatosEntrada): Partial<Record<keyof DatosEntra
 }
 
 export function aEntradaStock(d: DatosEntrada): EntradaStock {
-  const fechaVencimiento = d.fechaVencimiento.trim();
   return {
     insumoId: d.insumoId,
     lote: d.lote.trim().toUpperCase(),
     cantidad: Number(d.cantidad),
     fecha: d.fecha,
-    ...(fechaVencimiento !== '' ? { fechaVencimiento } : {}),
+    fechaVencimiento: d.fechaVencimiento.trim(),
     proveedor: d.proveedor.trim(),
   };
 }
