@@ -36,6 +36,7 @@ import {
   BloqueCierre,
   UNIDADES,
   MENSAJE_SIN_EQUIPOS_AUTORIZADOS,
+  MENSAJE_SIN_INSUMOS_AUTORIZADOS,
   crearFormularioCampo,
   requiereNivelInfestacion,
   validarCierre,
@@ -1970,6 +1971,12 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
             {esDrt ? (
               <Text testID="aviso-insumo-drt-calculado" style={styles.indicacionBloque}>
                 El consumo del cebo se calcula desde las estaciones. Solo edita o marca otro insumo si aplicaste un producto adicional.
+              </Text>
+            ) : null}
+
+            {formulario.insumos.length === 0 ? (
+              <Text testID="aviso-sin-insumos-autorizados" style={styles.indicacionBloque}>
+                {MENSAJE_SIN_INSUMOS_AUTORIZADOS}
               </Text>
             ) : null}
 

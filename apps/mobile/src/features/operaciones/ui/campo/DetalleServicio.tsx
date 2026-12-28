@@ -46,38 +46,69 @@ interface ChipsProps {
   /** `true` = una sola opción; tocarla de nuevo no la quita. */
   unica?: boolean;
   onAlternar: (valor: string) => void;
+  /** Muestra un botón compacto «Marcar todo» / «Limpiar» junto al título. */
+  permitirMarcarTodo?: boolean;
+  onMarcarTodos?: () => void;
+  onLimpiarTodos?: () => void;
   error?: string | null;
 }
 
-/** Opciones cerradas como chips de 48 dp. Con `unica` se comporta como grupo de radio. */
-const Chips: React.FC<ChipsProps> = ({ clave, titulo, opciones, marcados, unica, onAlternar, error }) => (
-  <View testID={`detalle-${clave}`}>
-    <Text style={estilos.etiqueta}>{titulo}</Text>
-    <View style={[estilos.chips, error ? estilos.grupoConError : null]}>
-      {opciones.map((op) => {
-        const activo = marcados.includes(op);
-        return (
-          <TouchableOpacity
-            key={op}
-            testID={`detalle-${clave}-${op}`}
-            onPress={() => onAlternar(op)}
-            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
-            style={[estilos.chip, activo && estilos.chipActivo]}
-            accessibilityRole={unica ? 'radio' : 'checkbox'}
-            accessibilityState={unica ? { selected: activo } : { checked: activo }}
-            accessibilityLabel={`${titulo}: ${op}`}
+/** Opciones cerradas como chips de 40 dp (píldora). Con `unica` se comporta como grupo de radio. */
+const Chips: React.FC<ChipsProps> = ({
+  clave,
+  titulo,
+  opciones,
+  marcados,
+  unica,
+  onAlternar,
+  permitirMarcarTodo,
+  onMarcarTodos,
+  onLimpiarTodos,
+  error,
+}) => {
+  const todosMarcados = opciones.length > 0 && opciones.every((op) => marcados.includes(op));
+  return (
+    <View testID={`detalle-${clave}`}>
+      <View style={permitirMarcarTodo ? estilos.cabeceraChips : undefined}>
+        <Text style={[estilos.etiqueta, permitirMarcarTodo ? estilos.etiquetaFlex : null]}>{titulo}</Text>
+        {permitirMarcarTodo && (onMarcarTodos || onLimpiarTodos) ? (
+          <Pressable
+            testID={`detalle-${clave}-todos`}
+            onPress={todosMarcados ? onLimpiarTodos : onMarcarTodos}
+            accessibilityRole="button"
+            accessibilityLabel={todosMarcados ? `Limpiar ${titulo}` : `Marcar todo en ${titulo}`}
+            style={({ pressed }) => [estilos.accionTodos, pressed && estilos.presionado]}
           >
-            <View style={estiloFilaIcono}>
-              {activo ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marca} /> : null}
-              <Text style={[estilos.textoChip, activo && estilos.textoChipActivo]}>{op}</Text>
-            </View>
-          </TouchableOpacity>
-        );
-      })}
+            <Text style={estilos.textoAccionTodos}>{todosMarcados ? 'Limpiar' : 'Marcar todo'}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <View style={[estilos.chips, error ? estilos.grupoConError : null]}>
+        {opciones.map((op) => {
+          const activo = marcados.includes(op);
+          return (
+            <TouchableOpacity
+              key={op}
+              testID={`detalle-${clave}-${op}`}
+              onPress={() => onAlternar(op)}
+              hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+              style={[estilos.chip, activo && estilos.chipActivo]}
+              accessibilityRole={unica ? 'radio' : 'checkbox'}
+              accessibilityState={unica ? { selected: activo } : { checked: activo }}
+              accessibilityLabel={`${titulo}: ${op}`}
+            >
+              <View style={estiloFilaIcono}>
+                {activo ? <Icono nombre="confirmar" tamano="sm" color={TOKENS.marca} /> : null}
+                <Text style={[estilos.textoChip, activo && estilos.textoChipActivo]}>{op}</Text>
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+      {error ? <Text style={estilos.textoError}>{error}</Text> : null}
     </View>
-    {error ? <Text style={estilos.textoError}>{error}</Text> : null}
-  </View>
-);
+  );
+};
 
 interface CampoConUnidadProps {
   clave: string;
@@ -380,7 +411,15 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
             opciones={TIPOS_RESERVORIO}
             marcados={d.tipoReservorio ? [d.tipoReservorio] : []}
             unica
-            onAlternar={(v) => onCambio({ ...d, tipoReservorio: v })}
+            onAlternar={(v) => {
+              if (v === 'Cisterna subterránea' && (!d.ubicacion || d.ubicacion === 'Elevado')) {
+                onCambio({ ...d, tipoReservorio: v, ubicacion: 'Subterráneo', piso: '' });
+              } else if (v === 'Tanque elevado' && (!d.ubicacion || d.ubicacion === 'Subterráneo')) {
+                onCambio({ ...d, tipoReservorio: v, ubicacion: 'Elevado' });
+              } else {
+                onCambio({ ...d, tipoReservorio: v });
+              }
+            }}
             error={errorCampo('detalle.tipoReservorio')}
           />
           <Chips
@@ -420,6 +459,9 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
             titulo="EPP utilizado"
             opciones={EPP_LRA}
             marcados={d.epp}
+            permitirMarcarTodo
+            onMarcarTodos={() => onCambio({ ...d, epp: [...EPP_LRA] })}
+            onLimpiarTodos={() => onCambio({ ...d, epp: [] })}
             onAlternar={(v) => onCambio({ ...d, epp: alternar(d.epp, v) })}
           />
           <Chips
@@ -427,6 +469,9 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
             titulo="Implementos menores de limpieza"
             opciones={HERRAMIENTAS_LRA}
             marcados={d.herramientas}
+            permitirMarcarTodo
+            onMarcarTodos={() => onCambio({ ...d, herramientas: [...HERRAMIENTAS_LRA] })}
+            onLimpiarTodos={() => onCambio({ ...d, herramientas: [] })}
             onAlternar={(v) => onCambio({ ...d, herramientas: alternar(d.herramientas, v) })}
           />
         </View>
@@ -448,6 +493,9 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
             titulo="EPP utilizado"
             opciones={EPP_LTG}
             marcados={d.epp}
+            permitirMarcarTodo
+            onMarcarTodos={() => onCambio({ ...d, epp: [...EPP_LTG] })}
+            onLimpiarTodos={() => onCambio({ ...d, epp: [] })}
             onAlternar={(v) => onCambio({ ...d, epp: alternar(d.epp, v) })}
           />
           <Chips
@@ -455,6 +503,9 @@ export const DetalleServicioPaso: React.FC<DetalleServicioProps> = ({ tipoServic
             titulo="Implementos menores de limpieza"
             opciones={HERRAMIENTAS_LTG}
             marcados={d.herramientas}
+            permitirMarcarTodo
+            onMarcarTodos={() => onCambio({ ...d, herramientas: [...HERRAMIENTAS_LTG] })}
+            onLimpiarTodos={() => onCambio({ ...d, herramientas: [] })}
             onAlternar={(v) => onCambio({ ...d, herramientas: alternar(d.herramientas, v) })}
           />
         </View>
@@ -481,6 +532,19 @@ const estilos = StyleSheet.create({
   textoPlegable: { flex: 1, fontSize: TOKENS.fs.cuerpo, ...fuente('700'), color: TOKENS.ink },
   presionado: { opacity: 0.75 },
   etiqueta: { fontSize: TOKENS.fs.etiqueta, ...fuente('700'), color: TOKENS.inkSoft, marginBottom: 4 },
+  etiquetaFlex: { flex: 1, marginBottom: 0 },
+  cabeceraChips: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 },
+  accionTodos: {
+    minHeight: 36,
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: TOKENS.radius,
+    borderWidth: 1,
+    borderColor: TOKENS.ruleStrong,
+    backgroundColor: TOKENS.panelRaised,
+  },
+  textoAccionTodos: { fontSize: TOKENS.fs.etiqueta, ...fuente('700'), color: TOKENS.marca },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   grupoConError: {
     borderColor: TOKENS.rojo,

@@ -882,4 +882,24 @@ describe('PdfkitInformeRenderer: requisitos del cliente (sección 8)', () => {
     const t = await texto(datosBase({ registro: registroCampo({ areas: 'Almacén y cocina' }) }));
     expect(seccionDe(t, 'Datos del servicio', '1. Diagnóstico')).toContain('Áreas atendidas Almacén y cocina');
   });
+
+  it('portada, resumen y casillas incluyen el nombre completo en servicios de limpieza (LRA)', async () => {
+    const t = await texto(
+      datosBase({
+        servicios: [
+          {
+            tipoServicio: 'LRA',
+            frecuencia: 'SEMESTRAL',
+            areaTotalM2: 0,
+            areaTratarM2: 0,
+            equipos: [],
+          },
+        ],
+      }),
+    );
+    expect(t).toContain('LIMPIEZA DE RESERVORIOS DE AGUA POTABLE');
+    expect(seccionDe(t, '2. Trabajos realizados', '3. Productos utilizados')).toContain(
+      'Limpieza de reservorios de agua potable ( X )',
+    );
+  });
 });

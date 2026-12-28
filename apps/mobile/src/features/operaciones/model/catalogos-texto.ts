@@ -84,16 +84,35 @@ export function opcionesCatalogoCampo(
   tipo: TipoServicio,
   hallazgosMarcados: readonly string[] = [],
 ): CatalogoCampoOpciones {
+  const SERVICIOS_LIMPIEZA = new Set<TipoServicio>(['LRA', 'LTG', 'LTS', 'LAM']);
   const EXCLUIDOS_DSF = new Set(['cebado', 'gel', 'espolvoreo', 'fumigación', 'fumigacion', 'aspiración', 'aspiracion']);
+  const SOLO_PLAGAS = new Set(['cebado', 'gel', 'espolvoreo', 'fumigación', 'fumigacion', 'termonebulización', 'termonebulizacion']);
+  const SOLO_LIMPIEZA = new Set([
+    'lavado y cepillado',
+    'desinfección por cloración',
+    'desinfeccion por cloracion',
+    'extracción y limpieza manual',
+    'extraccion y limpieza manual',
+    'succión / bombeo',
+    'succion / bombeo',
+    'lavado y desengrase',
+  ]);
   const filtrarMetodos = (
     items: string[],
     catMetodos?: Pick<CatalogoTexto, 'items' | 'vinculos'>,
   ): string[] => {
     const porVinculo = catMetodos?.vinculos ? hallazgosParaServicio(catMetodos, tipo) : items;
-    if (tipo === 'DRT') return porVinculo;
+    if (tipo === 'DRT') {
+      return porVinculo.filter((item) => {
+        if (catMetodos?.vinculos?.[item]?.servicios?.includes(tipo)) return true;
+        return !SOLO_LIMPIEZA.has(item.trim().toLowerCase());
+      });
+    }
     return porVinculo.filter((item) => {
       const clave = item.trim().toLowerCase();
       if (catMetodos?.vinculos?.[item]?.servicios?.includes(tipo)) return true;
+      if (SERVICIOS_LIMPIEZA.has(tipo)) return !SOLO_PLAGAS.has(clave);
+      if (SOLO_LIMPIEZA.has(clave)) return false;
       if (tipo === 'DSF') return !EXCLUIDOS_DSF.has(clave);
       return clave !== 'cebado';
     });

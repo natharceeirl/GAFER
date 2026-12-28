@@ -44,6 +44,15 @@ const SERVICIOS: Array<{ codigo: string; nombre: string }> = [
   { codigo: 'DRT', nombre: 'Desratización' },
 ];
 
+/** Catálogo completo de los 7 tipos de servicio para portada, resumen y tabla de trabajos. */
+const TODOS_LOS_SERVICIOS: Array<{ codigo: string; nombre: string }> = [
+  ...SERVICIOS,
+  { codigo: 'LRA', nombre: 'Limpieza de reservorios de agua potable' },
+  { codigo: 'LTG', nombre: 'Limpieza de trampas de grasa' },
+  { codigo: 'LTS', nombre: 'Limpieza de tanques sépticos' },
+  { codigo: 'LAM', nombre: 'Limpieza de ambientes' },
+];
+
 const FRECUENCIAS: Record<string, string> = {
   DIARIA: 'Diaria',
   PUNTUAL: 'Puntual',
@@ -248,7 +257,7 @@ function camposDelBloque(doc: Doc, r: RegistroServicioPdf | null, ...bloques: Bl
 /* ------------------------------------------------------------------ Portada y datos generales */
 
 function portada(doc: Doc, d: DatosInformePdf): void {
-  const tipos = SERVICIOS.filter((s) => d.servicios.some((x) => x.tipoServicio === s.codigo)).map((s) => s.nombre.toUpperCase());
+  const tipos = TODOS_LOS_SERVICIOS.filter((s) => d.servicios.some((x) => x.tipoServicio === s.codigo)).map((s) => s.nombre.toUpperCase());
   doc.font('Helvetica-Bold').fontSize(16).fillColor(COLOR_ACENTO).text(tituloDe(d), MARGEN, doc.y, { width: ANCHO_UTIL, align: 'center' });
   doc.font('Helvetica').fontSize(9.5).fillColor(COLOR_SUAVE).text('Servicio de saneamiento ambiental', { width: ANCHO_UTIL, align: 'center' });
   if (tipos.length > 0) {
@@ -283,7 +292,7 @@ function datosCliente(doc: Doc, d: DatosInformePdf): void {
 
 function datosServicio(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | null): void {
   seccion(doc, 'Datos del servicio');
-  const tipos = d.servicios.map((s) => SERVICIOS.find((x) => x.codigo === s.tipoServicio)?.nombre ?? s.tipoServicio);
+  const tipos = d.servicios.map((s) => TODOS_LOS_SERVICIOS.find((x) => x.codigo === s.tipoServicio)?.nombre ?? s.tipoServicio);
   const pares: Array<[string, string]> = [
     ['Inspección', d.inspeccion?.codigo ?? 'Sin inspección vinculada'],
     ['Tipo de servicio', tipos.length ? tipos.join(', ') : SIN_DATO],
@@ -344,7 +353,12 @@ function diagnostico(doc: Doc, r: RegistroServicioPdf | null): void {
 function trabajosRealizados(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf | null): void {
   // Casillas del modelo de GAFER: se marcan los servicios incluidos en el documento.
   asegurarEspacio(doc, 20);
-  const casillas = SERVICIOS.map((s) => `${s.nombre} ( ${d.servicios.some((x) => x.tipoServicio === s.codigo) ? 'X' : '  '} )`).join('        ');
+  const extrasLimpieza = TODOS_LOS_SERVICIOS.filter(
+    (s) => !SERVICIOS.some((m) => m.codigo === s.codigo) && d.servicios.some((x) => x.tipoServicio === s.codigo),
+  );
+  const casillas = [...SERVICIOS, ...extrasLimpieza]
+    .map((s) => `${s.nombre} ( ${d.servicios.some((x) => x.tipoServicio === s.codigo) ? 'X' : '  '} )`)
+    .join('        ');
   doc.font('Helvetica').fontSize(9).fillColor(COLOR_TEXTO).text(casillas, MARGEN + 4, doc.y, { width: ANCHO_UTIL - 4 });
   doc.moveDown(0.4);
   doc.x = MARGEN;
@@ -360,7 +374,7 @@ function trabajosRealizados(doc: Doc, d: DatosInformePdf, r: RegistroServicioPdf
         { titulo: 'Área a tratar', ancho: 0.22 },
       ],
       d.servicios.map((s) => [
-        SERVICIOS.find((x) => x.codigo === s.tipoServicio)?.nombre ?? s.tipoServicio,
+        TODOS_LOS_SERVICIOS.find((x) => x.codigo === s.tipoServicio)?.nombre ?? s.tipoServicio,
         FRECUENCIAS[s.frecuencia] ?? s.frecuencia,
         metrosContratados(s.areaTotalM2),
         metrosContratados(s.areaTratarM2),

@@ -128,6 +128,20 @@ describe('opcionesCatalogoCampo: catálogos del formulario (§4, §13)', () => {
     expect(metodosDsf).not.toContain('Espolvoreo');
     expect(metodosDsf).not.toContain('Fumigación');
     expect(metodosDsf).not.toContain('Aspiración');
+    expect(metodosDsf).not.toContain('Lavado y cepillado');
+  });
+
+  it('en servicios de limpieza (LRA/LTG/LTS/LAM) ofrece métodos de limpieza y excluye los de plagas', () => {
+    for (const tipo of ['LRA', 'LTG', 'LTS', 'LAM'] as const) {
+      const metodos = opcionesCatalogoCampo(null, tipo).metodos;
+      expect(metodos).toContain('Lavado y cepillado');
+      expect(metodos).toContain('Extracción y limpieza manual');
+      expect(metodos).not.toContain('Cebado');
+      expect(metodos).not.toContain('Gel');
+      expect(metodos).not.toContain('Termonebulización');
+    }
+    expect(opcionesCatalogoCampo(null, 'DSS').metodos).not.toContain('Lavado y cepillado');
+    expect(opcionesCatalogoCampo(null, 'DRT').metodos).not.toContain('Succión / bombeo');
   });
 
   it('filtra metodos-aplicacion por vínculos de servicio cuando existen', () => {

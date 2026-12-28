@@ -1169,8 +1169,10 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       await flushMicrotasks();
       irAPasoCampo(testRuntime, 'insumos');
       expect(textoProgreso()).toBe('Paso 2 de 5 · Insumos, equipos y método');
+      // Sin insumos asignados se muestra aviso y no bloquea el cierre: solo falta el insecto objetivo.
+      expect(testRuntime.queryByTestId('aviso-sin-insumos-autorizados')).not.toBeNull();
       abrirListaPasos(testRuntime);
-      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-2'))).toContain('Faltan 2 datos');
+      expect(testRuntime.getTextContent(testRuntime.getByTestId('paso-fila-2'))).toContain('Falta 1 dato');
       (testRuntime.getByTestId('paso-fila-2').props.onPress as () => void)();
       expect(testRuntime.getTextContent()).toContain('Elija al menos un insecto objetivo.');
 

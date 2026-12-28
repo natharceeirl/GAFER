@@ -213,6 +213,30 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       expect(f.areas).toBeUndefined();
     });
 
+    it('asigna métodos por defecto coherentes en servicios de limpieza (LRA/LTG/LTS/LAM)', () => {
+      const metodo = (tipoServicio: 'LRA' | 'LTG' | 'LTS' | 'LAM') =>
+        crearFormularioCampo({
+          cliente: mockCliente,
+          sede: mockSede,
+          servicio: { ...mockServicio, tipo: tipoServicio, tipoServicio },
+        }).metodos;
+      expect(metodo('LRA')).toEqual(['Lavado y cepillado']);
+      expect(metodo('LTG')).toEqual(['Extracción y limpieza manual']);
+      expect(metodo('LTS')).toEqual(['Extracción y limpieza manual']);
+      expect(metodo('LAM')).toEqual(['Lavado y cepillado']);
+    });
+
+    it('permite cerrar un servicio de limpieza sin insumos químicos asignados', () => {
+      const f = {
+        ...formularioCompleto(),
+        tipoServicio: 'LTG' as const,
+        detalleServicio: { tipo: 'LTG' as const, capacidadL: 100, epp: [], herramientas: [] },
+        insumos: [],
+      };
+      expect(validarCierre(f)).toEqual({});
+      expect(validarCamposCierre(f)).toEqual({});
+    });
+
     it('prellena detalleServicio de DSS desde ultimaVisita sin capturas ni volumenSolucionL', () => {
       const f = crearFormularioCampo({
         cliente: mockCliente,

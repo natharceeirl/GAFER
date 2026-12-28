@@ -672,7 +672,7 @@ export function crearFormularioCampo({
     equipos: equiposSugeridos.length ? equiposSugeridos : equiposIds,
     equiposCatalogo: equiposCatalogo.length > 0 ? equiposCatalogo : undefined,
     insumos: insumosAplicados,
-    metodos: metodosPrevios.length ? metodosPrevios : [tipoServicio === 'DRT' ? 'Cebado' : 'Aspersión'],
+    metodos: metodosPrevios.length ? metodosPrevios : [metodoPorDefectoParaServicio(tipoServicio)],
     ...(detalleInicial ? { detalleServicio: detalleInicial } : {}),
     temperatura: '',
     humedad: '',
@@ -707,6 +707,30 @@ export function sinEquiposAutorizados(f: Pick<FormularioCampo, 'equipos' | 'equi
   return (f.equiposCatalogo?.length ?? 0) === 0 && f.equipos.length === 0;
 }
 
+/** Aviso en el bloque de insumos cuando el servicio no tiene insumos químicos asignados. */
+export const MENSAJE_SIN_INSUMOS_AUTORIZADOS = 'Este servicio no tiene insumos químicos asignados.';
+
+/** El servicio no trae insumos químicos asignados: se permite cerrar sin exigir un insumo aplicado. */
+export function sinInsumosAutorizados(f: Pick<FormularioCampo, 'insumos'>): boolean {
+  return f.insumos.length === 0;
+}
+
+/** Método inicial coherente para la primera visita de cada tipo de servicio. */
+export function metodoPorDefectoParaServicio(tipo: TipoServicio): string {
+  switch (tipo) {
+    case 'DRT':
+      return 'Cebado';
+    case 'LRA':
+    case 'LAM':
+      return 'Lavado y cepillado';
+    case 'LTG':
+    case 'LTS':
+      return 'Extracción y limpieza manual';
+    default:
+      return 'Aspersión';
+  }
+}
+
 /** Los servicios de limpieza (LRA, LTG, LTS, LAM) no exigen nivel de infestación. */
 export function requiereNivelInfestacion(tipo: TipoServicio): boolean {
   return tipo === 'DRT' || tipo === 'DSS';
@@ -734,9 +758,9 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
 
   // Bloque 3: Insumos químicos
   const aplicados = f.insumos.filter((i) => i.aplicado);
-  if (aplicados.length === 0) {
+  if (aplicados.length === 0 && !sinInsumosAutorizados(f)) {
     errores.insumos = 'Marque al menos un insumo aplicado en la inspección.';
-  } else {
+  } else if (aplicados.length > 0) {
     const tieneCamposIncompletos = aplicados.some(
       (i) =>
         vacio(i.lote) ||
@@ -840,9 +864,9 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
   }
 
   const aplicados = f.insumos.filter((i) => i.aplicado);
-  if (aplicados.length === 0) {
+  if (aplicados.length === 0 && !sinInsumosAutorizados(f)) {
     campos.insumos = 'Marque al menos un insumo aplicado en el servicio.';
-  } else {
+  } else if (aplicados.length > 0) {
     for (const ins of aplicados) {
       if (vacio(ins.lote)) {
         campos[`insumos.${ins.insumoId}.lote`] = 'Falta el número de lote.';
