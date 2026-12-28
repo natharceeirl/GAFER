@@ -1,11 +1,11 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Kysely } from 'kysely';
-import { KyselyIntentosLoginRepository } from '../../../auth/infrastructure/adapters/kysely-intentos-login.repository';
+import { KyselyIntentosLoginRepository, reiniciarIntentosLogin } from '../../../auth/infrastructure/adapters/kysely-intentos-login.repository';
 import { KYSELY_DATABASE } from '../../../database/database.module';
 import type { GaferDatabase } from '../../../database/types';
 import { AuditoriaService } from '../../../shared/auditoria/auditoria.service';
 import type { ActorDocumento } from '../../domain/documento';
-import type { LimiteConfirmacionClave } from '../../domain/ports/limite-confirmacion-clave.port';
+import type { LimiteConfirmacionClave, ReservaConfirmacion } from '../../domain/ports/limite-confirmacion-clave.port';
 
 export const ACCION_CONFIRMACION_FALLIDA = 'CONFIRMAR_CLAVE_FALLIDA';
 export const ACCION_BLOQUEAR_CONFIRMACION = 'BLOQUEAR_CONFIRMACION_CLAVE';
@@ -24,22 +24,31 @@ export class KyselyLimiteConfirmacionClave implements LimiteConfirmacionClave {
   private readonly intentos: KyselyIntentosLoginRepository;
 
   constructor(
-    @Inject(KYSELY_DATABASE) db: Kysely<GaferDatabase>,
+    @Inject(KYSELY_DATABASE) private readonly db: Kysely<GaferDatabase>,
     // El worker arma este módulo sin la auditoría: allí no se corrige contenido.
     @Optional() private readonly auditoria?: AuditoriaService,
   ) {
     this.intentos = new KyselyIntentosLoginRepository(db);
   }
 
-  bloqueadoHasta(usuarioId: string): Promise<Date | null> {
-    return this.intentos.buscarBloqueo(claveContador(usuarioId));
+  async reservar(usuarioId: string): Promise<ReservaConfirmacion> {
+    // El UPSERT de `registrarIntento` bloquea la fila del contador: las reservas simultáneas se cuentan una a una.
+    const { bloqueadoHasta, bloqueoNuevo } = await this.intentos.registrarIntento(claveContador(usuarioId), false);
+    return { permitida: bloqueadoHasta === null || bloqueoNuevo, bloqueadoHasta };
   }
 
-  async registrar(actor: ActorDocumento & { id: string }, correcta: boolean, documentoId: string): Promise<Date | null> {
-    const { bloqueadoHasta, bloqueoNuevo } = await this.intentos.registrarIntento(claveContador(actor.id), correcta);
-    if (!correcta) await this.auditar(ACCION_CONFIRMACION_FALLIDA, actor, documentoId, { bloqueadoHasta });
-    if (bloqueoNuevo) await this.auditar(ACCION_BLOQUEAR_CONFIRMACION, actor, documentoId, { bloqueadoHasta });
-    return bloqueadoHasta;
+  async resolver(
+    actor: ActorDocumento & { id: string },
+    correcta: boolean,
+    documentoId: string,
+    { bloqueadoHasta }: ReservaConfirmacion,
+  ): Promise<void> {
+    if (correcta) {
+      await reiniciarIntentosLogin(this.db, claveContador(actor.id));
+      return;
+    }
+    await this.auditar(ACCION_CONFIRMACION_FALLIDA, actor, documentoId, { bloqueadoHasta });
+    if (bloqueadoHasta) await this.auditar(ACCION_BLOQUEAR_CONFIRMACION, actor, documentoId, { bloqueadoHasta });
   }
 
   private async auditar(accion: string, actor: ActorDocumento, documentoId: string, payloadNuevo: Record<string, unknown>) {

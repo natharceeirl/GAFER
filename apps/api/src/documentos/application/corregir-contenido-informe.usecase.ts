@@ -135,12 +135,13 @@ export class CorregirContenidoInformeUseCase {
     if (!clave) throw new ForbiddenException('Confirme su contraseña de Supervisor para guardar correcciones.');
     const usuarioId = actor.id;
     if (!usuarioId) throw new ForbiddenException('La contraseña de Supervisor es incorrecta.');
-    const bloqueo = minutosDeBloqueo(await this.limite?.bloqueadoHasta(usuarioId) ?? null);
-    if (bloqueo > 0) throw errorDeBloqueo(bloqueo);
+    // El intento se cuenta antes de verificar: con solicitudes simultáneas no se prueban más contraseñas que el límite.
+    const reserva = await this.limite?.reservar(usuarioId);
+    const minutos = minutosDeBloqueo(reserva?.bloqueadoHasta ?? null);
+    if (reserva && !reserva.permitida) throw errorDeBloqueo(minutos);
     const correcta = await this.verificador!.verificar(usuarioId, clave);
-    const hasta = await this.limite?.registrar({ ...actor, id: usuarioId }, correcta, documentoId) ?? null;
+    if (reserva) await this.limite!.resolver({ ...actor, id: usuarioId }, correcta, documentoId, reserva);
     if (correcta) return;
-    const minutos = minutosDeBloqueo(hasta);
     if (minutos > 0) throw errorDeBloqueo(minutos);
     throw new ForbiddenException('La contraseña de Supervisor es incorrecta.');
   }

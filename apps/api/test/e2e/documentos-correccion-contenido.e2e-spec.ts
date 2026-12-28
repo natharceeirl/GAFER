@@ -217,6 +217,24 @@ describe('Corrección del contenido del informe antes de aprobar (Spec §4)', ()
     expect((await http.put(ruta, { ...incorrecta, claveConfirmacion: CLAVE_PRUEBA }, supervisor)).status).toBe(200);
   });
 
+  it('los intentos incorrectos simultáneos no evitan el límite: solo se verifican 5', async () => {
+    const { documentoId } = await informeEnRevision();
+    const ruta = `/documentos/${documentoId}/contenido`;
+    const incorrecta = { version: 0, cambios: { areas: 'Cocina' }, claveConfirmacion: 'incorrecta' };
+
+    const respuestas = await Promise.all(Array.from({ length: 15 }, () => http.put(ruta, incorrecta, supervisor)));
+    const estados = respuestas.map((r) => r.status);
+    expect(estados.filter((s) => s === 403)).toHaveLength(4);
+    expect(estados.filter((s) => s === 429)).toHaveLength(11);
+    const { rows } = await t.db.query(
+      `SELECT accion, count(*)::int AS n FROM auditoria_eventos
+        WHERE entidad_id = $1 AND accion IN ('CONFIRMAR_CLAVE_FALLIDA', 'BLOQUEAR_CONFIRMACION_CLAVE') GROUP BY accion ORDER BY accion`,
+      [documentoId],
+    );
+    expect(rows).toEqual([{ accion: 'BLOQUEAR_CONFIRMACION_CLAVE', n: 1 }, { accion: 'CONFIRMAR_CLAVE_FALLIDA', n: 5 }]);
+    expect((await http.put(ruta, { ...incorrecta, claveConfirmacion: CLAVE_PRUEBA }, supervisor)).status).toBe(429);
+  });
+
   it('tras reabrir el informe aprobado, la corrección registra al Administrador que la autorizó', async () => {
     const { documentoId } = await informeEnRevision();
     const ruta = `/documentos/${documentoId}/contenido`;

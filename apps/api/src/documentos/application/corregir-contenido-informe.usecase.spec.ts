@@ -131,6 +131,37 @@ describe('Corregir el contenido del informe antes de aprobarlo', () => {
     expect(await limite.bloqueadoHasta(SUPERVISOR.id)).toBeNull();
   });
 
+  it('con intentos incorrectos simultáneos verifica a lo sumo 5 contraseñas', async () => {
+    const verificar = jest.fn(async () => {
+      await new Promise((resolver) => setTimeout(resolver, 5));
+      return false;
+    });
+    const limite = new LimiteConfirmacionClaveMemory();
+    const { corregir, memoria } = montar('ENVIADO_A_REVISION', { verificar }, limite);
+    const respuestas = await Promise.allSettled(Array.from({ length: 20 }, (_, i) =>
+      corregir.ejecutar('doc-1', SUPERVISOR, { version: 0, cambios: { areas: 'Cocina' }, claveConfirmacion: `prueba-${i}` })));
+
+    expect(verificar).toHaveBeenCalledTimes(5);
+    const estados = respuestas.map((r) => (r.status === 'rejected' ? r.reason.getStatus() : 200));
+    expect(estados.filter((s) => s === 403)).toHaveLength(4);
+    expect(estados.filter((s) => s === 429)).toHaveLength(16);
+    expect(limite.fallos).toHaveLength(5);
+    expect(limite.bloqueos).toHaveLength(1);
+    expect(await memoria.correcciones('doc-1')).toMatchObject({ version: 0 });
+  });
+
+  it('la contraseña correcta en el quinto intento guarda y no deja bloqueo', async () => {
+    const verificar = jest.fn().mockResolvedValue(false);
+    const limite = new LimiteConfirmacionClaveMemory();
+    const { corregir } = montar('ENVIADO_A_REVISION', { verificar }, limite);
+    const solicitud = { version: 0, cambios: { areas: 'Cocina' }, claveConfirmacion: 'x' };
+    for (let intento = 1; intento <= 4; intento++) await expect(corregir.ejecutar('doc-1', SUPERVISOR, solicitud)).rejects.toMatchObject({ status: 403 });
+    verificar.mockResolvedValue(true);
+    await expect(corregir.ejecutar('doc-1', SUPERVISOR, solicitud)).resolves.toMatchObject({ version: 1 });
+    expect(await limite.bloqueadoHasta(SUPERVISOR.id)).toBeNull();
+    expect(limite.bloqueos).toHaveLength(0);
+  });
+
   it('una confirmación correcta reinicia el contador de fallos', async () => {
     const verificar = jest.fn().mockResolvedValue(false);
     const limite = new LimiteConfirmacionClaveMemory();
