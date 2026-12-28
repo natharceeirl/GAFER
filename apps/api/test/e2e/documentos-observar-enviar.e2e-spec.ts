@@ -204,6 +204,20 @@ describe('Observar, reenviar y enviar documentos (GAF-48, GAF-52)', () => {
       expect((await sincronizar(inspeccionId)).status).toBe(409);
     });
 
+    it('si el documento vuelve a revisión sin que el técnico cierre, se puede observar otra vez', async () => {
+      const { inspeccionId, documentoId } = await inspeccionCerradaConInforme();
+      await observar(documentoId, { motivo: MOTIVO });
+      const reenvio = await http.post(`/documentos/${documentoId}/transicion`, { nuevoEstado: 'ENVIADO_A_REVISION' }, supervisor);
+      expect(reenvio.status).toBe(201);
+
+      const segunda = await observar(documentoId, { motivo: 'Falta la foto de la estación 3' });
+
+      expect(segunda.status).toBe(201);
+      expect(segunda.body.estado).toBe('OBSERVADO');
+      const inspeccion = await http.get(`/operaciones/inspecciones/${inspeccionId}`, tecnico);
+      expect(inspeccion.body).toMatchObject({ estado: 'OBSERVADO', observacion: expect.objectContaining({ motivo: 'Falta la foto de la estación 3' }) });
+    });
+
     it('un tercer cierre (ya reenviada) responde 409 y no toca el documento', async () => {
       const { inspeccionId, documentoId } = await inspeccionCerradaConInforme();
       await observar(documentoId, { motivo: MOTIVO });

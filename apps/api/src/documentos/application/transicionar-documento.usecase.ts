@@ -80,7 +80,8 @@ export class TransicionarDocumentoUseCase {
       }
       // GAF-48: observar el informe de una inspección la devuelve al técnico en la misma transacción. Si la
       // inspección no se puede devolver (409), el documento tampoco queda observado.
-      if (nuevoEstado === 'OBSERVADO' && documento.inspeccionId && this.inspecciones) {
+      // Si ya estaba devuelta (el documento volvió a revisión sin que el técnico cerrara), no hay nada que devolver.
+      if (nuevoEstado === 'OBSERVADO' && documento.inspeccionId && this.inspecciones && inspeccion?.estado !== 'OBSERVADO') {
         await this.inspecciones.devolverParaCorreccion(documento.inspeccionId, contexto);
       }
       // Si la corrección se completó en Web, la inspección vuelve a quedar cerrada sin cambiar el snapshot de campo. Vale
