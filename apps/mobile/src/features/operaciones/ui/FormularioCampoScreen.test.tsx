@@ -74,6 +74,11 @@ async function prepararBorrador(opciones?: {
   });
 }
 
+/** The form takes the opening time as the start; the end must be later than that. */
+function pasarUnaHoraDeServicio() {
+  vi.setSystemTime(new Date(Date.now() + 60 * 60 * 1000));
+}
+
 function llenarBloquesMinimosSinCertificado(insumoId: string) {
   // El insumo autorizado llega sin marcar.
   irAPasoCampo(testRuntime, 'insumos');
@@ -122,6 +127,7 @@ function tocarCampo(testID: string) {
 describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
   beforeEach(async () => {
     vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 27, 9, 0));
     rnTools.reset();
     useAvisoBreve.getState().cerrar();
     await cerrarBaseDeDatos();
@@ -672,6 +678,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     // Nada en rojo hasta intentar cerrar; la fecha y las horas se eligen en el paso 1.
     expect(testRuntime.queryByTestId('error-bloque-personal')).toBeNull();
     (testRuntime.getByTestId('selector-hora-inicio-ahora').props.onPress as () => void)();
+    pasarUnaHoraDeServicio();
     expect(testRuntime.getByTestId('selector-fecha-servicio-valor')).toBeDefined();
 
     // Al finalizar con datos pendientes, vuelve al paso de insumos.
@@ -697,6 +704,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     const onVolver = vi.fn();
 
     testRuntime.render(FormularioCampoScreen, { onVolver });
+    pasarUnaHoraDeServicio();
     llenarBloquesMinimosSinCertificado(INSUMOS_CATALOGO_SEMILLA[1].id);
 
     // Cerrar ANTES de que venza el timer debounced de 1.5s
@@ -779,6 +787,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
     useAuthStore.setState({ usuario: null });
 
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    pasarUnaHoraDeServicio();
     // Sin sesión no hay cargo ni DNI prellenados: se completan a mano en el paso 1.
     (testRuntime.getByTestId('integrante-0-cargo-Técnico').props.onPress as () => void)();
     (testRuntime.getByTestId('integrante-0-dni').props.onChangeText as (t: string) => void)('45678912');
@@ -821,6 +830,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       },
     });
     testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+    pasarUnaHoraDeServicio();
 
     // En Diagnóstico se puede plegar el detalle antes de intentar cerrar.
     irAPasoCampo(testRuntime, 'diagnostico');
@@ -1233,6 +1243,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         },
       });
       testRuntime.render(FormularioCampoScreen, { onVolver: vi.fn() });
+      pasarUnaHoraDeServicio();
 
       // Completar insumos y dejar Diagnóstico vacío antes de finalizar.
       irAPasoCampo(testRuntime, 'insumos');
@@ -1248,7 +1259,7 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
       irAPasoCampo(testRuntime, 'conformidad');
       (testRuntime.getByTestId('boton-cerrar-inspeccion').props.onPress as () => void)();
       await flushMicrotasks();
-
+  
       expect(textoProgreso()).toBe('Paso 3 de 5 · Diagnóstico y hallazgos');
       expect(testRuntime.queryByTestId('error-bloque-condiciones')).toBeNull();
       expect(testRuntime.queryByTestId('tira-faltantes')).not.toBeNull();

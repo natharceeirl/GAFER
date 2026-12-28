@@ -34,6 +34,7 @@ import {
   EquipoCatalogoItem,
   EQUIPOS_CATALOGO_SEMILLA,
   BloqueCierre,
+  errorHorario,
   UNIDADES,
   MENSAJE_SIN_EQUIPOS_AUTORIZADOS,
   MENSAJE_SIN_INSUMOS_AUTORIZADOS,
@@ -1807,7 +1808,7 @@ export const FormularioCampoScreen: React.FC<FormularioCampoScreenProps> = ({
   );
 
   const renderHoraTermino = () => {
-    const error = esDrt ? errorDrtDe('horaTermino') : null;
+    const error = esDrt ? errorDrtDe('horaTermino') : errorHorario(formulario);
     const inicioValido = esHoraValida(formulario.horaInicio);
     const cambiarHoraFin = (hora: string) => cambiar('horaFin', hora);
     return (

@@ -810,6 +810,12 @@ export function requiereNivelInfestacion(tipo: TipoServicio): boolean {
   return tipo === 'DRT' || tipo === 'DSS';
 }
 
+/** Same rule and wording as the DRT record, which validates its own hours (ActaServicioDrtSchema). */
+export function errorHorario(f: Pick<FormularioCampo, 'tipoServicio' | 'horaInicio' | 'horaFin'>): string | null {
+  if (f.tipoServicio === 'DRT' || !f.horaInicio?.trim() || !f.horaFin?.trim()) return null;
+  return f.horaFin <= f.horaInicio ? 'La hora de término debe ser posterior a la de inicio' : null;
+}
+
 /**
  * Valida los bloques obligatorios requeridos para cerrar una inspección (§4, §8.2).
  * El borrador parcial puede guardarse sin validar; el cierre es estricto.
@@ -824,6 +830,8 @@ export function validarCierre(f: FormularioCampo): Partial<Record<BloqueCierre, 
     const problema = problemaDePersonal(integrantesDe(f));
     if (problema) errores.personal = problema;
   }
+  const horario = errorHorario(f);
+  if (horario) errores.personal ??= horario;
 
   // Bloque 2: Herramientas y equipos
   if (f.equipos.length === 0 && !sinEquiposAutorizados(f)) {
@@ -939,6 +947,8 @@ export function validarCamposCierre(f: FormularioCampo): Record<string, string> 
       if (!esDniValido(i.dni)) campos[`personal.${idx}.dni`] = 'El DNI debe tener 8 dígitos.';
     });
   }
+  const horario = errorHorario(f);
+  if (horario) campos.horaFin = horario;
 
   if (f.equipos.length === 0 && !sinEquiposAutorizados(f)) {
     campos.equipos = 'Seleccione al menos un equipo o herramienta.';

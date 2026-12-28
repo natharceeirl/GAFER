@@ -4,6 +4,7 @@ import {
   clasificarTipoServicio,
   estadoAvancePaso,
   validarCierre,
+  errorHorario,
   validarCamposCierre,
   sinEquiposAutorizados,
   cerrarFormulario,
@@ -292,6 +293,17 @@ describe('formulario-campo (Mobile §4, §8.2, §8.3)', () => {
       const cerrado = cerrarFormulario(f, 'Marco Ponce', '2026-04-15T10:00:00.000Z');
       expect('drtLocal' in cerrado).toBe(false);
       expect(cerrado.estado).toBe('ENVIADO_A_REVISION');
+    });
+
+    it.each([['09:30', '10:00'], ['10:00', '10:00']])('no deja cerrar con término %s e inicio %s, salvo en DRT, que valida su propia acta', (horaFin, horaInicio) => {
+      const f = { ...formularioCompleto(), tipoServicio: 'DSS' as const, horaInicio, horaFin };
+      const mensaje = 'La hora de término debe ser posterior a la de inicio';
+      expect(errorHorario(f)).toBe(mensaje);
+      expect(validarCierre(f).personal).toBe(mensaje);
+      expect(validarCamposCierre(f).horaFin).toBe(mensaje);
+      expect(errorHorario({ ...f, horaFin: '10:01' })).toBeNull();
+      expect(errorHorario({ ...f, horaFin: '' })).toBeNull();
+      expect(errorHorario({ ...f, tipoServicio: 'DRT' })).toBeNull();
     });
 
     it('permite cerrar un formulario completo sin errores', () => {
