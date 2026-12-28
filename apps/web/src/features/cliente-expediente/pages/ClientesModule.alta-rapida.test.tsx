@@ -49,7 +49,9 @@ const confirmarSalida = () => screen.getByRole('dialog', { name: '¿Salir del al
 
 function comprobarPaso(numero: number, nombre: string, titulo: string) {
   const indicador = pasoActual();
-  expect(indicador).toHaveTextContent(`Paso ${numero} de 4`);
+  // El plano (paso 4) es opcional y se anuncia desde el inicio; el resumen cierra el alta sin número.
+  expect(indicador).toHaveTextContent(numero === 4 ? 'Resumen del alta' : `Paso ${numero} de 4`);
+  expect(within(indicador).getByText('Plano (opcional, solo desratización)')).toBeInTheDocument();
   expect(within(indicador).getByText(nombre)).toHaveAttribute('aria-current', 'step');
   const encabezado = screen.getByRole('heading', { name: titulo });
   expect(indicador.compareDocumentPosition(encabezado) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -140,7 +142,7 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
     pulsar(await screen.findByRole('button', { name: 'Nuevo cliente' }));
     comprobarPaso(1, 'Cliente', 'Nuevo cliente');
     expect(within(pasoActual()).getAllByRole('listitem').map((paso) => paso.textContent)).toEqual([
-      '1. Cliente', '2. Sede', '3. Servicio', '4. Resumen',
+      '1. Cliente', '2. Sede', '3. Servicio', '4. Plano (opcional, solo desratización)', 'Resumen',
     ]);
     comprobarSalidaUnica();
 
@@ -503,8 +505,8 @@ describe('alta rápida encadenada: cliente → sede → servicio → resumen (GA
       montar(estado);
       await hastaElPasoPlano();
 
-      expect(pasoActual()).toHaveTextContent('Paso opcional');
-      expect(within(pasoActual()).getByText('Plano (opcional)')).toHaveAttribute('aria-current', 'step');
+      expect(pasoActual()).toHaveTextContent('Paso 4 de 4 (opcional, solo desratización)');
+      expect(within(pasoActual()).getByText('Plano (opcional, solo desratización)')).toHaveAttribute('aria-current', 'step');
       expect(within(pasoActual()).getByText('Servicio')).not.toHaveAttribute('aria-current');
       comprobarSalidaUnica();
       expect(screen.getByLabelText('Nombre del plano')).toHaveValue('Planta principal');

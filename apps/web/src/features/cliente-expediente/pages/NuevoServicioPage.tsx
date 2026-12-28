@@ -43,6 +43,9 @@ type Props = {
 const SIN_ERRORES: Errores<keyof DatosServicio> = {};
 const DIA_MS = 24 * 60 * 60 * 1000;
 
+/** B2: de dónde sale la dosis referencial y para qué la usa el técnico. */
+const AYUDA_DOSIS = 'Se toma del catálogo del insumo; ajústela si este servicio usa otra. El técnico la ve como referencia.';
+
 const INICIAL: DatosServicio = {
   tipo: '',
   frecuencia: '',
@@ -315,11 +318,16 @@ export function NuevoServicioPage({
                   </label>
                   {insumo ? <span className="ff-check__detalle">{detalleInsumo(insumo)}</span> : null}
                   <div className="ff-check__dosis">
-                    <Campo id={`ser-dosis-${id}`} label="Dosis referencial para este servicio" obligatorio>
+                    <Campo
+                      id={`ser-dosis-${id}`}
+                      label="Dosis referencial para este servicio"
+                      ayuda={AYUDA_DOSIS}
+                      obligatorio
+                    >
                       <input
                         id={`ser-dosis-${id}`}
                         aria-invalid={Boolean(visibles.dosis && !datos.dosis[id]?.trim()) || undefined}
-                        aria-describedby={visibles.dosis ? 'ser-dosis-error' : undefined}
+                        aria-describedby={visibles.dosis ? 'ser-dosis-error' : `ser-dosis-${id}-ayuda`}
                         type="text"
                         required
                         value={datos.dosis[id] ?? ''}

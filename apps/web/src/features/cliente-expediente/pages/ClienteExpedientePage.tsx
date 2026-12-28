@@ -243,14 +243,14 @@ export function ClienteExpedientePage({
             <button type="button" className="expediente-page__volver" onClick={onVolver}>
               ← Volver a la cartera
             </button>
-            <Button
-              type="button"
-              variant="secondary"
-              title="Previsualizar cómo ve esta cartera el técnico en la app"
-              onClick={() => setVerApp(true)}
-            >
-              Vista del técnico (app)
-            </Button>
+            <span className="expediente-page__vista-app">
+              <Button type="button" variant="secondary" aria-describedby="expediente-vista-app-ayuda" onClick={() => setVerApp(true)}>
+                Previsualizar la app del técnico
+              </Button>
+              <small id="expediente-vista-app-ayuda" className="expediente-page__vista-app-ayuda">
+                Muestra cómo verá el técnico esta cartera en su teléfono; sirve para revisar antes de salir a campo y no cambia datos.
+              </small>
+            </span>
           </div>
         }
         subnav={

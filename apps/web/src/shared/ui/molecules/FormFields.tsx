@@ -54,7 +54,7 @@ export function Campo({ id, label, error, ayuda, ancho, obligatorio, children }:
           {error}
         </span>
       ) : ayuda ? (
-        <span className="ff-campo__ayuda">{ayuda}</span>
+        <span className="ff-campo__ayuda" id={`${id}-ayuda`}>{ayuda}</span>
       ) : null}
     </div>
   );
