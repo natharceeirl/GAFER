@@ -67,8 +67,7 @@ export function propagarCeboAlInsumo(
     aplicado: ceboVisita.tipoCebo !== 'NINGUNO' && Boolean(lote && vencimiento),
     lote,
     vencimiento,
-    cantidad: gramos > 0 ? String(Number(gramos.toPrecision(12))) : '',
-    unidad: gramos > 0 ? 'g' : insumo.unidad,
+    ...cantidadEnUnidadDelInsumo(gramos, insumo, ceboVisita.tipoCebo),
   };
   const cambios = CAMPOS_INSUMO_CEBO.filter((campo) =>
     !vinculacion.manuales.includes(campo) && insumo[campo] !== automaticos[campo],
@@ -86,6 +85,45 @@ export function propagarCeboAlInsumo(
     insumos: hayCambiosInsumo ? formulario.insumos.map((i) => i === insumo ? actualizado : i) : formulario.insumos,
     drtLocal: { ...formulario.drtLocal, insumoCebo: vinculacion },
   };
+}
+
+const UNIDADES_DE_CONTEO = new Set(['bloque', 'sobre', 'unidad']);
+
+/**
+ * Peso en gramos de un bloque (o sobre) del cebo: de la formulación (BLOQUE_5G, BLOQUE_10G) o de la dosis o el nombre
+ * del insumo («1 bloque (20 g) por estación», «Bloque 10 g»). undefined si no se sabe.
+ */
+export function gramosPorUnidadCebo(tipoCebo: string | undefined, insumo: Pick<InsumoAplicado, 'dosisReferencial' | 'nombreComercial'>): number | undefined {
+  const porFormulacion = /^BLOQUE_(\d+)G$/.exec(tipoCebo ?? '');
+  if (porFormulacion) return Number(porFormulacion[1]);
+  const numero = (t: string) => Number(t.replace(',', '.'));
+  for (const texto of [insumo.dosisReferencial ?? '', insumo.nombreComercial ?? '']) {
+    const conCantidad = /(\d+(?:[.,]\d+)?)\s*(?:bloques?|sobres?|unidad(?:es)?)\s*(?:de\s*)?\(?\s*(\d+(?:[.,]\d+)?)\s*g\b/i.exec(texto);
+    if (conCantidad && numero(conCantidad[1]) > 0) return numero(conCantidad[2]) / numero(conCantidad[1]);
+    const simple = /(?:bloques?|sobres?)\s*(?:de\s*)?\(?\s*(\d+(?:[.,]\d+)?)\s*g\b/i.exec(texto);
+    if (simple) return numero(simple[1]);
+  }
+  return undefined;
+}
+
+/**
+ * D2a-5: la reposición de las estaciones se registra en gramos, pero el servidor no convierte gramos a unidades de
+ * conteo (BLOQUE, SOBRE, UNIDAD). Con stock en bloques se envía la cantidad en bloques usando el peso del bloque; si no
+ * se conoce, la cantidad queda vacía para que el técnico cuente los bloques (no se envían gramos que no descuentan).
+ */
+function cantidadEnUnidadDelInsumo(
+  gramos: number,
+  insumo: InsumoAplicado,
+  tipoCebo: string | undefined,
+): Pick<InsumoAplicado, 'cantidad' | 'unidad'> {
+  if (!(gramos > 0)) return { cantidad: '', unidad: insumo.unidad };
+  const unidad = insumo.unidad?.trim().toLowerCase();
+  if (insumo.unidadFija && unidad && UNIDADES_DE_CONTEO.has(unidad)) {
+    const porUnidad = gramosPorUnidadCebo(tipoCebo, insumo);
+    const unidades = porUnidad && porUnidad > 0 ? Math.round((gramos / porUnidad) * 1000) / 1000 : undefined;
+    return { cantidad: unidades ? String(unidades) : '', unidad: insumo.unidad };
+  }
+  return { cantidad: String(Number(gramos.toPrecision(12))), unidad: 'g' };
 }
 
 export interface LoteSugeridoInsumo {

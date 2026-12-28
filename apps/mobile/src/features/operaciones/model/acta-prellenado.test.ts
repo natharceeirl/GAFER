@@ -195,6 +195,41 @@ describe('propagarCeboAlInsumo', () => {
     expect(propagarCeboAlInsumo(resultado, visita)).toBe(resultado);
   });
 
+  describe('D2a-5: cebo con stock en BLOQUE', () => {
+    const conUnidad = (unidadMedida: string, dosisReferencial?: string, tipoCebo?: 'BLOQUE_10G') => {
+      const base = crearFormularioCampo({
+        cliente: { razonSocial: 'Cliente Demo' },
+        sede: { nombre: 'Planta Norte' },
+        servicio: {
+          id: acta().servicioId, tipo: 'DESRATIZACION', tipoServicio: 'DRT',
+          insumosAutorizados: [{ insumoId: 'cebo', nombreComercial: 'Cebo', principioActivo: 'Brodifacoum', unidadMedida, ...(dosisReferencial ? { dosisReferencial } : {}) }],
+        },
+        fecha: '2026-11-30',
+      });
+      return { ...base, drtLocal: { ...DRT_LOCAL_VACIO, ceboVisita: { ...DRT_LOCAL_VACIO.ceboVisita, tipoCebo, lote: 'L-1', vencimiento: '2027-06-15' } } };
+    };
+    const visita = acta({ planillaEstaciones: [estacion(1, { cantidadReposicion: 20 }), estacion(2, { cantidadReposicion: 20 })] });
+
+    it('convierte los gramos repuestos a bloques con el peso del bloque del cebo de la visita', () => {
+      const r = propagarCeboAlInsumo(conUnidad('BLOQUE', undefined, 'BLOQUE_10G'), visita);
+      expect(r.insumos[0]).toMatchObject({ aplicado: true, cantidad: '4', unidad: 'bloque' });
+    });
+
+    it('toma el peso del bloque de la dosis de referencia («1 bloque (20 g) por estación»)', () => {
+      const r = propagarCeboAlInsumo(conUnidad('BLOQUE', '1 bloque (20 g) por estación'), visita);
+      expect(r.insumos[0]).toMatchObject({ cantidad: '2', unidad: 'bloque' });
+    });
+
+    it('sin el peso del bloque no envía gramos: deja la cantidad para que el técnico la cuente en bloques', () => {
+      const r = propagarCeboAlInsumo(conUnidad('BLOQUE'), visita);
+      expect(r.insumos[0]).toMatchObject({ aplicado: true, cantidad: '', unidad: 'bloque' });
+    });
+
+    it('con stock en gramos o kilos sigue en gramos (el servidor convierte masa)', () => {
+      expect(propagarCeboAlInsumo(conUnidad('KG'), visita).insumos[0]).toMatchObject({ cantidad: '40', unidad: 'g' });
+    });
+  });
+
   it('actualiza los campos automáticos y conserva correcciones incluso si están vacías', () => {
     const inicial = propagarCeboAlInsumo(formularioDrt(), acta({ planillaEstaciones: [estacion(1, { consumoGramos: 4 })] }));
     const editado = editarInsumoAplicado(inicial, 'cebo', { lote: '', aplicado: false, zonas: 'Patio' });

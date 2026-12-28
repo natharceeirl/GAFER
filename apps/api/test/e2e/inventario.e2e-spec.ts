@@ -126,6 +126,54 @@ describe('Inventario (GAF-78, GAF-79, GAF-80)', () => {
     });
   });
 
+  describe('D2a-5: raticida en bloques en una visita DRT con reposición', () => {
+    async function raticidaEnBloques(): Promise<string> {
+      const insumo = await http.post('/mantenimiento/insumos', {
+        nombreComercial: 'Raticida Bloque 10 g',
+        principioActivo: 'Brodifacoum',
+        registroDigesa: 'RD-0001-2025/DIGESA/BLOQUE',
+        concentracion: '0,005%',
+        presentacion: 'BLOQUE',
+        unidadMedida: 'BLOQUE',
+        dosisEstandar: '1 bloque (10 g) por estación',
+        fichaTecnicaKey: 'insumos/fichas/raticida.pdf',
+        hojaMsdsKey: 'insumos/msds/raticida.pdf',
+        resolucionKey: 'insumos/resolucion/raticida.pdf',
+      });
+      expect(insumo.status).toBe(201);
+      const id = insumo.body.id as string;
+      expect((await http.post('/inventario/entradas', { insumoId: id, lote: 'L-RAT', cantidad: 40, fecha: '2026-12-01', proveedor: 'P' }, admin)).status).toBe(201);
+      return id;
+    }
+    const disponible = async (insumoId: string) =>
+      (await http.get('/inventario/stock', admin)).body.items.find((s: { insumoId: string }) => s.insumoId === insumoId).cantidadDisponible;
+    const cebo = (insumoId: string, cantidadUtilizada: number, unidad: string) => ({
+      insumoId, dosisAplicada: '1 bloque (10 g) por estación', lote: 'L-RAT', cantidadUtilizada, unidad, zonas: 'Perímetro',
+    });
+
+    it('antes: la reposición enviada en gramos no se puede convertir a BLOQUE y el stock no baja (queda pendiente)', async () => {
+      const raticida = await raticidaEnBloques();
+      const inspeccionId = await abrirInspeccion();
+      expect((await cerrar(inspeccionId, [cebo(raticida, 40, 'g')])).status).toBe(201);
+      expect(await disponible(raticida)).toBe(40);
+      const { rows } = await t.db.query('SELECT unidad_registrada, motivo FROM inventario_consumos_pendientes WHERE inspeccion_id = $1', [inspeccionId]);
+      expect(rows).toEqual([{ unidad_registrada: 'g', motivo: 'La unidad g no se puede convertir a BLOQUE' }]);
+    });
+
+    it('ahora: la app envía la reposición en la unidad del insumo (4 bloques de 10 g) y el stock baja lo repuesto', async () => {
+      const raticida = await raticidaEnBloques();
+      const inspeccionId = await abrirInspeccion();
+      expect((await cerrar(inspeccionId, [cebo(raticida, 4, 'bloque')])).status).toBe(201);
+      expect(await disponible(raticida)).toBe(36);
+      const { rows } = await t.db.query(
+        'SELECT tipo, cantidad::float AS cantidad, unidad FROM inventario_movimientos WHERE inspeccion_id = $1',
+        [inspeccionId],
+      );
+      expect(rows).toEqual([{ tipo: 'CONSUMO', cantidad: -4, unidad: 'BLOQUE' }]);
+      expect((await t.db.query('SELECT 1 FROM inventario_consumos_pendientes WHERE inspeccion_id = $1', [inspeccionId])).rows).toEqual([]);
+    });
+  });
+
   describe('GAF-78: descuento al cerrar el servicio', () => {
     it('cerrar una inspección descuenta una sola vez lo consumido, convertido a la unidad del insumo', async () => {
       await entrada(10);

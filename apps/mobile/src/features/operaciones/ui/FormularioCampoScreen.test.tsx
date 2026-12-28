@@ -1823,10 +1823,12 @@ describe('FormularioCampoScreen (F1, F2, F3, F4, F5, F6, F7, F8)', () => {
         tocar('chip-porcentaje-estacion-1-50');
         irAPasoCampoDrt(testRuntime, 'insumos');
         expect(testRuntime.getByTestId(`input-lote-${insumoId}`).props.value).toBe('L-VIS');
-        expect(testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.value).toBe('10');
+        // D2a-5: el raticida se mide en bloques: 10 g repuestos son 1 bloque de 10 g (el servidor no convierte g a BLOQUE).
+        expect(testRuntime.getByTestId(`input-cantidad-${insumoId}`).props.value).toBe('1');
+        expect(testRuntime.getTextContent(testRuntime.getByTestId(`unidad-fija-${insumoId}`))).toBe('bloque');
         escribir(`input-cantidad-${insumoId}`, '16');
         const guardado = await guardarYLeer();
-        expect(guardado?.datosCampo?.insumos[0]).toMatchObject({ aplicado: true, lote: 'L-VIS', cantidad: '16', unidad: 'g' });
+        expect(guardado?.datosCampo?.insumos[0]).toMatchObject({ aplicado: true, lote: 'L-VIS', cantidad: '16', unidad: 'bloque' });
         expect(guardado?.datosCampo?.insumos[0].vencimiento).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         expect(guardado?.datosCampo?.insumos[0].vencimiento).toBe(guardado?.datosCampo?.drtLocal?.ceboVisita.vencimiento);
 
