@@ -245,4 +245,17 @@ describe('GAF-113: sedes activas para atender sin visita programada (PostgreSQL 
       expect(res.status).toBe(400);
     });
   });
+
+  it('D1: los rechazos de atención llevan un código estable además del mensaje', async () => {
+    const esc = await crearEscenario(http);
+    const sesion = autorizacion('TECNICO_OPERADOR', { id: esc.tecnicoId, usuario: 'JPEREZ' });
+    const res = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId, visitaId: randomUUID() }, sesion);
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ statusCode: 400, codigo: 'VISITA_INEXISTENTE', message: expect.stringContaining('no existe') });
+
+    await t.db.query(`UPDATE servicios_contratados SET estado = 'INACTIVO' WHERE id = $1`, [esc.servicioId]);
+    const inactivo = await http.post('/operaciones/inspecciones', { servicioId: esc.servicioId }, sesion);
+    expect(inactivo.status).toBe(403);
+    expect(inactivo.body).toMatchObject({ codigo: 'SERVICIO_INACTIVO' });
+  });
 });

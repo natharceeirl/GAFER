@@ -66,6 +66,22 @@ describe('SincronizarInspeccionUseCase (GAP-02)', () => {
     );
   });
 
+  it('D1: los rechazos llevan código estable (cerrada, técnico no registrado)', async () => {
+    const respuesta = async (p: Promise<unknown>) => ((await p.catch((e) => e)) as { getResponse(): unknown }).getResponse();
+    const cerrada = new Inspeccion('insp-1', 'srv-1');
+    cerrada.cerrar({});
+    mockInspeccionRepo.buscarPorId.mockResolvedValue(cerrada);
+    expect(await respuesta(useCase.ejecutar('insp-1', [dummyOp]))).toMatchObject({ statusCode: 409, codigo: 'INSPECCION_CERRADA' });
+
+    mockInspeccionRepo.buscarPorId.mockResolvedValue(new Inspeccion('insp-1', 'srv-1'));
+    mockPersonalRepo.buscarPorId.mockResolvedValue(null);
+    expect(await respuesta(useCase.ejecutar('insp-1', [dummyOp], { id: 'tec-x' }))).toMatchObject({ statusCode: 400, codigo: 'TECNICO_NO_REGISTRADO' });
+    expect(await respuesta(useCase.ejecutar('insp-1', [dummyOp]))).toMatchObject({ statusCode: 400, codigo: 'TECNICO_NO_REGISTRADO' });
+
+    mockInspeccionRepo.buscarPorId.mockResolvedValue(null);
+    expect(await respuesta(useCase.ejecutar('insp-1', [dummyOp]))).toMatchObject({ statusCode: 404, codigo: 'INSPECCION_INEXISTENTE' });
+  });
+
   const enEstado = (estado: 'OBSERVADO' | 'APROBADO' | 'ENVIADO_A_REVISION') =>
     new Inspeccion({ id: 'insp-1', servicioId: 'srv-1', codigoInspeccion: 'INSP-1', fechaEjecucion: '2026-12-01', estado });
 

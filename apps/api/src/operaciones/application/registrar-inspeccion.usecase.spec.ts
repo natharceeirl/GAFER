@@ -204,5 +204,20 @@ describe('RegistrarInspeccionUseCase', () => {
       expect(error).toBeInstanceOf(ConflictException);
       expect((error as ConflictException).getResponse()).toMatchObject({ codigo: 'INSPECCION_CERRADA' });
     });
+
+    it('D1: cada rechazo lleva un código estable que la app traduce, además del mensaje de siempre', async () => {
+      const codigo = async (promesa: Promise<unknown>) => ((await promesa.catch((e) => e)) as { getResponse(): unknown }).getResponse();
+
+      expect(await codigo(usecase.ejecutar(SERVICIO, { visitaId: '44444444-4444-4444-8444-444444444449' })))
+        .toMatchObject({ statusCode: 400, codigo: 'VISITA_INEXISTENTE', message: expect.any(String) });
+
+      repo.titulares.set(V1, TECNICO.id);
+      expect(await codigo(usecase.ejecutar(SERVICIO, { visitaId: V1, participante: TERCERO })))
+        .toMatchObject({ statusCode: 403, codigo: 'VISITA_DE_OTRO_TECNICO' });
+
+      repo.serviciosInactivos.add(SERVICIO);
+      expect(await codigo(usecase.ejecutar(SERVICIO, { participante: TECNICO })))
+        .toMatchObject({ statusCode: 403, codigo: 'SERVICIO_INACTIVO' });
+    });
   });
 });

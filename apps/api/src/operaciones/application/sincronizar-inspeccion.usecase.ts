@@ -1,10 +1,7 @@
 import {
-  BadRequestException,
-  ConflictException,
   Inject,
   Injectable,
   Logger,
-  NotFoundException,
   Optional,
 } from '@nestjs/common';
 import { Kysely } from 'kysely';
@@ -20,6 +17,7 @@ import {
 } from '../../mantenimiento/domain/ports/personal.repository';
 import { AuditoriaService } from '../../shared/auditoria/auditoria.service';
 import {
+  CODIGOS_RECHAZO_OPERACION,
   OperacionSync,
   LoteSyncResponse,
   ConflictoSync,
@@ -28,6 +26,7 @@ import {
 import { MAPA_SYNC_PORT, MapaSyncPort, OperacionAceptadaMapa } from '../domain/ports/mapa-sync.port';
 import { EVIDENCIA_REPOSITORY, EvidenciaRepository } from '../domain/ports/evidencia.repository';
 import { evidenciaDesdeOperacion } from '../domain/evidencia';
+import { rechazoOperacion } from './rechazos-operacion';
 import { horarioDesdeRegistro, TIPOS_DATOS_TARDIOS, TIPOS_REGISTRO_SERVICIO } from '../domain/registro-servicio';
 import { INFORME_INSPECCION, InformeInspeccionPort } from '../domain/ports/informe-inspeccion.port';
 import { Inspeccion } from '../domain/inspeccion';
@@ -125,7 +124,7 @@ export class SincronizarInspeccionUseCase {
 
     const inspeccion = await this.inspeccionRepo.buscarPorId(inspeccionId);
     if (!inspeccion) {
-      throw new NotFoundException(`Inspección ${inspeccionId} no encontrada`);
+      throw rechazoOperacion(404, CODIGOS_RECHAZO_OPERACION.INSPECCION_INEXISTENTE, `Inspección ${inspeccionId} no encontrada`);
     }
 
     // Consultamos operaciones ya registradas en inspecciones_auditoria para verificar idempotencia
@@ -149,7 +148,9 @@ export class SincronizarInspeccionUseCase {
     // con solo estaciones o solo fotos sigue recibiendo 409 (§8.2).
     const traeDatosTardios = operaciones.some((op) => TIPOS_REGISTRO_SERVICIO.has(op.tipo));
     if (tardia && !(traeDatosTardios && (await this.admiteDatosTardios(inspeccion, auditoriaPrevia)))) {
-      throw new ConflictException(
+      throw rechazoOperacion(
+        409,
+        CODIGOS_RECHAZO_OPERACION.INSPECCION_CERRADA,
         'La inspección está cerrada y no acepta más sincronizaciones de campo (Sección 8.2)',
       );
     }
@@ -161,7 +162,11 @@ export class SincronizarInspeccionUseCase {
     if (actor && this.personalRepo && !tardia) {
       const persona = await this.personalRepo.buscarPorId(actor.id);
       if (!persona) {
-        throw new BadRequestException(`La persona ${actor.id} de la sesión no existe en el personal`);
+        throw rechazoOperacion(
+          400,
+          CODIGOS_RECHAZO_OPERACION.TECNICO_NO_REGISTRADO,
+          `La persona ${actor.id} de la sesión no existe en el personal`,
+        );
       }
       // El técnico que sincroniza el borrador queda como participante (sin duplicarse): así no se bloquea en su
       // propio trabajo. Administrador y Supervisor no se anotan. El cierre reemplaza la lista con la que declare.
@@ -230,7 +235,9 @@ export class SincronizarInspeccionUseCase {
       if (!actor && this.personalRepo) {
         const declarado = await this.personalRepo.buscarPorId(op.actorId);
         if (!declarado) {
-          throw new BadRequestException(
+          throw rechazoOperacion(
+            400,
+            CODIGOS_RECHAZO_OPERACION.TECNICO_NO_REGISTRADO,
             `El actor con ID ${op.actorId} en la operación ${op.operationId} no existe en el personal`,
           );
         }

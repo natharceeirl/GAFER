@@ -177,7 +177,9 @@ describe('useSincronizacionStore', () => {
 
     iniciarSesion(ACTOR, 'token-anterior');
     await useSincronizacionStore.getState().refrescarFallidas();
-    expect(useSincronizacionStore.getState().rechazos[0]?.motivos).toEqual(['Visita asignada a otro técnico']);
+    expect(useSincronizacionStore.getState().rechazos[0]?.motivos).toEqual([
+      'La visita está asignada a otro técnico. Avise a su supervisor; cuando se la asigne, toque Reintentar.',
+    ]);
     useSincronizacionStore.setState({ resultados: { [SERVICIO]: { servicioId: SERVICIO, estado: 'SIN_PERMISO' } } });
     useAuthStore.setState({ usuario: null, token: null, estado: 'NO_AUTENTICADO' });
     iniciarSesion(OTRO_ACTOR, 'token-actual');
@@ -192,7 +194,9 @@ describe('useSincronizacionStore', () => {
 
     iniciarSesion(ACTOR, 'token-nuevo');
     await useSincronizacionStore.getState().refrescarFallidas();
-    expect(useSincronizacionStore.getState().rechazos[0]?.motivos).toEqual(['Visita asignada a otro técnico']);
+    expect(useSincronizacionStore.getState().rechazos[0]?.motivos).toEqual([
+      'La visita está asignada a otro técnico. Avise a su supervisor; cuando se la asigne, toque Reintentar.',
+    ]);
   });
 
   it('una respuesta anterior al cambio de sesión no vuelve a publicar el rechazo', async () => {

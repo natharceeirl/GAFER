@@ -55,7 +55,9 @@ describe('CerrarInspeccionUseCase: el cierre emite el informe para revisión', (
     await inspeccionAbierta(repo);
     await usecase.execute({ inspeccionId: 'insp-1', actor: ACTOR });
 
-    await expect(usecase.execute({ inspeccionId: 'insp-1', actor: ACTOR })).rejects.toThrow(ConflictException);
+    const error = await usecase.execute({ inspeccionId: 'insp-1', actor: ACTOR }).catch((e) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).getResponse()).toMatchObject({ codigo: 'INSPECCION_CERRADA' });
     expect(informe.emitirParaInspeccionCerrada).toHaveBeenCalledTimes(1);
   });
 });

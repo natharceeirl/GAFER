@@ -13,6 +13,7 @@ import {
 import { SqliteDatabasePort, obtenerBaseDeDatos } from './sqlite';
 import { SesionVencidaError } from '../api/api-client';
 import { log } from '../log';
+import { traducirRechazo } from '../api/mensajes-rechazo';
 
 export interface OutboxStorage {
   getItem(key: string): Promise<string | null>;
@@ -677,14 +678,22 @@ export class OutboxQueue {
 
       if (!response.ok) {
         let detalleError = response.statusText || 'El servidor rechazó el envío';
+        let codigo: unknown;
         try {
-          const jsonError = (await response.json()) as { message?: unknown } | undefined;
+          const jsonError = (await response.json()) as { message?: unknown; codigo?: unknown } | undefined;
           const mensajes = Array.isArray(jsonError?.message) ? jsonError.message : [jsonError?.message];
           detalleError = mensajes.filter((m): m is string => typeof m === 'string' && Boolean(m.trim())).join('\n') || detalleError;
+          codigo = jsonError?.codigo;
         } catch {
           // Fallback a statusText
         }
-        return { tipo: 'rechazo', status: response.status, motivo: `HTTP ${response.status}: ${detalleError}` };
+        // D1: el motivo que ve el técnico dice qué hacer, sin identificadores ni código HTTP.
+        const definitivo = [400, 403, 404, 409, 410, 422].includes(response.status);
+        return {
+          tipo: 'rechazo',
+          status: response.status,
+          motivo: definitivo ? traducirRechazo({ codigo, mensaje: detalleError }) : `HTTP ${response.status}: ${detalleError}`,
+        };
       }
       return { tipo: 'ok', respuesta: LoteSyncResponseSchema.parse(await response.json()) };
     } catch (err) {

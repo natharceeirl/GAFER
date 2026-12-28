@@ -22,6 +22,7 @@ import { useBorradorStore } from './use-borrador-store';
 import { BorradorRepository } from './borrador-repository';
 import { log } from '../../../shared/log';
 import { reclamarPendientesSinTecnico } from './pendientes-sin-tecnico';
+import { traducirRechazo } from '../../../shared/api/mensajes-rechazo';
 
 interface EstadoSincronizacion {
   sincronizando: boolean;
@@ -91,7 +92,8 @@ async function leerRechazos(outbox: OutboxQueue, envios: EnviosServicioRepositor
   for (const [rechazos, cierreRechazado] of [[operaciones, false], [cierres, true]] as const) {
     for (const { servicioId, motivo } of rechazos) {
       const aviso: AvisoRechazoServicio = avisos.get(servicioId) ?? { servicioId, motivos: [], cierreRechazado: false };
-      const texto = motivo?.replace(/^HTTP \d+:\s*/, '').trim() || 'El servidor rechazó el envío sin indicar el motivo.';
+      // D1: también los motivos guardados antes de esta versión se muestran con la acción a seguir.
+      const texto = traducirRechazo({ mensaje: motivo });
       if (!aviso.motivos.includes(texto)) aviso.motivos.push(texto);
       aviso.cierreRechazado ||= cierreRechazado;
       avisos.set(servicioId, aviso);
