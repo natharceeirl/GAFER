@@ -340,6 +340,8 @@ export interface DocumentosSeleccionPdfTable {
   anexos_excluidos: ColumnType<Record<string, string[]>, string, string>;
   /** `null` = las primeras 20 fotografías por orden de captura. */
   fotos: ColumnType<string[] | null, string | null, string | null>;
+  /** 041: false excluye la licencia sanitaria del PDF (antes, clave reservada de `anexos_excluidos`). */
+  incluir_licencia_sanitaria: ColumnType<boolean, boolean | undefined, boolean>;
   version: number;
   actualizado_por_usuario: string;
   updated_at: ColumnType<Date, Date | RawBuilder<Date> | undefined, Date | RawBuilder<Date>>;

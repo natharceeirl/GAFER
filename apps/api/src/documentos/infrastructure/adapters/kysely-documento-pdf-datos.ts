@@ -270,7 +270,7 @@ export class KyselyDocumentoPdfDatos implements DocumentoPdfDatosPort, DatosCont
   private async seleccionDe(documentoId: string): Promise<SeleccionPdf> {
     const fila = await this.db
       .selectFrom('documentos_seleccion_pdf')
-      .select(['anexos_excluidos', 'fotos'])
+      .select(['anexos_excluidos', 'fotos', 'incluir_licencia_sanitaria'])
       .where('documento_id', '=', documentoId)
       .executeTakeFirst();
     return seleccionDeFila(fila);
