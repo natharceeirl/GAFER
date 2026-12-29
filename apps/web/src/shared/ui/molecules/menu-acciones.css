@@ -1,0 +1,47 @@
+.menu-acciones {
+  display: inline-flex;
+}
+
+/* La descripción emergente de las filas repetiría el nombre completo encima de la lista: basta el `title`. */
+.menu-acciones button[aria-label]::after {
+  display: none;
+}
+
+.menu-acciones__lista {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  min-width: 11rem;
+  max-width: calc(100vw - 16px);
+  padding: 4px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 22%);
+}
+
+.menu-acciones__lista button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--gf-radius);
+  background: transparent;
+  color: var(--gf-ink);
+  font: 600 13.5px var(--gf-font-ui);
+  text-align: start;
+  cursor: pointer;
+}
+.menu-acciones__lista button:hover,
+.menu-acciones__lista button:focus-visible {
+  background: var(--gf-panel);
+}
+.menu-acciones__lista button:focus-visible {
+  outline-offset: -2px;
+}
+.menu-acciones__lista button[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

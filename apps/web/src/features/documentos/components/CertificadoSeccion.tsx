@@ -5,13 +5,8 @@ import { Campo } from '../../../shared/ui/molecules/FormFields';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { useEmitirCertificado } from '../api/use-documentos';
 import type { TipoDocumentoApi } from '../model/documento-mapper';
+import { fechaCorta } from '../../../shared/lib/fecha';
 import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
-
-/** AAAA-MM-DD → dd/mm/aaaa. */
-function fecha(iso: string): string {
-  const [a, m, d] = iso.split('-');
-  return `${d}/${m}/${a}`;
-}
 
 interface SeccionProps {
   tipo: TipoDocumentoApi;
@@ -39,8 +34,8 @@ export function CertificadoSeccion({ tipo, certificado, datosCertificado, accion
       {emitido ? (
         <>
           <p>
-            <strong className="tabular">{emitido.codigo}</strong> · emitido el {fecha(emitido.fechaEmision)}, vigente hasta el{' '}
-            {fecha(emitido.vigenteHasta)}
+            <strong className="tabular">{emitido.codigo}</strong> · emitido el {fechaCorta(emitido.fechaEmision)}, vigente hasta el{' '}
+            {fechaCorta(emitido.vigenteHasta)}
           </p>
           {onAbrirDocumento ? (
             <Button variant="secondary" onClick={() => onAbrirDocumento(emitido.id)}>
@@ -110,7 +105,7 @@ export function FormularioEmisionCertificado({ informeId, sugerencia, onEmitido,
     setInvalidas(null);
     try {
       const emitido = await emitir.mutateAsync({ informeId, fechas: { fechaEmision, vigenteHasta } });
-      onEmitido(`Certificado ${emitido.codigo} emitido, vigente hasta el ${fecha(emitido.vigenteHasta)}.`, emitido);
+      onEmitido(`Certificado ${emitido.codigo} emitido, vigente hasta el ${fechaCorta(emitido.vigenteHasta)}.`, emitido);
     } catch (e) {
       onError(mensajeDeError(e));
     }
@@ -157,11 +152,11 @@ function DatosCertificado({ datos, onAbrirDocumento }: { datos: CertificadoSanea
         </div>
         <div>
           <dt>Fecha del servicio</dt>
-          <dd className="tabular">{fecha(datos.fechaServicio)}</dd>
+          <dd className="tabular">{fechaCorta(datos.fechaServicio)}</dd>
         </div>
         <div>
           <dt>Vigente hasta</dt>
-          <dd className="tabular">{fecha(datos.vigenteHasta)}</dd>
+          <dd className="tabular">{fechaCorta(datos.vigenteHasta)}</dd>
         </div>
         <div>
           <dt>Vigencia</dt>

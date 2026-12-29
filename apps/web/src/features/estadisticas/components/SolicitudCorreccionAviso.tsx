@@ -1,4 +1,4 @@
-import { fechaCorta } from '../../../shared/lib/fecha';
+import { fechaCorta, fechasLegibles } from '../../../shared/lib/fecha';
 import { useAlertas } from '../api/use-estadisticas';
 import './solicitud-correccion-aviso.css';
 
@@ -13,7 +13,7 @@ export function SolicitudCorreccionAviso({ documentoId }: { documentoId: string 
 
   return (
     <div className="solicitud-correccion-aviso" role="status">
-      <p>{solicitud.mensaje}</p>
+      <p>{fechasLegibles(solicitud.mensaje)}</p>
       <time dateTime={solicitud.fecha}>{fechaCorta(solicitud.fecha, data.hoy)}</time>
     </div>
   );

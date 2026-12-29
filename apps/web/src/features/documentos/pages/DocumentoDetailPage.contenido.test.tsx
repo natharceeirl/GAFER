@@ -141,8 +141,31 @@ describe('Contenido del informe en el detalle', () => {
     expect(screen.getByText('RD-21')).toBeInTheDocument();
     expect(screen.getByText('0.005 %')).toBeInTheDocument();
     expect(screen.queryByText('Dosis')).not.toBeInTheDocument();
-    expect(within(screen.getByText('Planta baja').closest('li')!).getByText('Ingreso')).toBeInTheDocument();
-    expect(within(screen.getByText('Segundo piso').closest('li')!).queryByText('Zona')).not.toBeInTheDocument();
+    // Una tabla por plano; las columnas que ninguna estación llenó no se muestran.
+    const filas = (plano: string) => within(screen.getByRole('region', { name: `Estaciones de ${plano}` })).getAllByRole('row').map((f) => f.textContent);
+    expect(filas('Planta baja')).toEqual(['EstaciónZona', 'E-1Ingreso']);
+    expect(filas('Segundo piso')).toEqual(['EstaciónZona', 'E-1—']);
+    expect(screen.getByRole('heading', { name: 'Segundo piso' })).toBeInTheDocument();
+  });
+
+  it('la planilla de estaciones muestra todos los datos registrados en una sola tabla si no hay planos', async () => {
+    const base = { plano: null, zona: 'Cocina', tipo: 'CEBO_RATICIDA', estado: 'CON_CONSUMO', consumoGramos: 5, repuestoGramos: 10, observacion: 'Cebo húmedo' };
+    simular({
+      ...contenido,
+      drt: {
+        actividad: null, tipoCebo: null, tipoCeboOtro: null, componenteActivo: null, lotes: [],
+        cebosInstalados: null, cebosConsumidos: null, cebosRepuestos: null, tipoTrampa: null,
+        trampasInstaladas: null, trampasActivadas: null, especies: [], capturas: [],
+        estaciones: [{ ...base, numero: 1 }, { ...base, numero: 2, consumoGramos: 0, repuestoGramos: null, observacion: null }],
+      },
+    });
+    montar();
+    const tabla = within(await screen.findByRole('region', { name: 'Estaciones de control' }));
+    expect(tabla.getAllByRole('row').map((f) => [...f.children].map((c) => c.textContent))).toEqual([
+      ['Estación', 'Zona', 'Tipo', 'Estado', 'Consumo', 'Repuesto', 'Observación'],
+      ['E-1', 'Cocina', 'Cebo raticida', 'Con consumo', '5 g', '10 g', 'Cebo húmedo'],
+      ['E-2', 'Cocina', 'Cebo raticida', 'Con consumo', '0 g', '—', '—'],
+    ]);
   });
 
   it('muestra tipo de infestación, zona de cada hallazgo, campos personalizados y el cebo con su etiqueta congelada (§4.5, §4.12, §13)', async () => {

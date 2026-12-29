@@ -3,7 +3,8 @@ import type { EstadoDocumento } from '@gafer/contracts';
 import { admiteVistaPrevia, codigoDocumentoVisible, sugerenciaFechasCertificado } from '@gafer/contracts';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { Button } from '../../../shared/ui/atoms/Button';
-import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
+import { Pestanas } from '../../../shared/ui/molecules/Pestanas';
+import { fechaCorta, fechaHoraCorta, fechaLocal, fechasLegibles } from '../../../shared/lib/fecha';
 import { toast } from '../../../shared/lib/toast';
 import { ErrorApi, mensajeDeError } from '../../../shared/api/errores';
 import type { Rol } from '../../auth/model/roles';
@@ -33,7 +34,6 @@ import { SeleccionPdfSeccion } from '../components/SeleccionPdfSeccion';
 import { SolicitudCorreccionAviso } from '../../estadisticas/components/SolicitudCorreccionAviso';
 import { CertificadoSeccion, FormularioEmisionCertificado } from '../components/CertificadoSeccion';
 import { guardarArchivo as guardarArchivoNavegador } from '../model/descarga';
-import { momentoLima } from '../model/momento';
 import {
   AYUDA_REPORTE_ROEDORES,
   ETIQUETA_TIPO,
@@ -98,7 +98,12 @@ function useAltoCabecera() {
     const raiz = pagina.current;
     const cabecera = raiz?.querySelector('.ticket-header-wrap');
     if (!raiz || !cabecera || typeof ResizeObserver === 'undefined') return undefined;
-    const medir = () => raiz.style.setProperty('--alto-cabecera', `${Math.ceil(cabecera.getBoundingClientRect().height)}px`);
+    const medir = () => {
+      // En pantallas angostas la cabecera se desplaza con la página: arriba solo queda fija la barra del menú.
+      const estilo = getComputedStyle(cabecera);
+      const alto = estilo.position === 'static' ? parseFloat(estilo.getPropertyValue('--gf-alto-barra')) || 0 : cabecera.getBoundingClientRect().height;
+      raiz.style.setProperty('--alto-cabecera', `${Math.ceil(alto)}px`);
+    };
     medir();
     const observador = new ResizeObserver(medir);
     observador.observe(cabecera);
@@ -150,7 +155,6 @@ export function DocumentoDetailPage({
   const [vistaInforme, setVistaInforme] = useState<{ id: string; verPdf: boolean } | null>(null);
   const pagina = useAltoCabecera();
   const confirmacion = useRef<HTMLDivElement>(null);
-  const panelInforme = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!accion || !confirmacion.current) return;
@@ -159,7 +163,7 @@ export function DocumentoDetailPage({
   }, [accion]);
 
   const hoy = fechaLocal();
-  const momento = (iso: string) => momentoLima(iso, hoy);
+  const momento = (iso: string) => fechaHoraCorta(iso, hoy);
 
   const volver = <Volver onVolver={onVolver} />;
 
@@ -203,13 +207,12 @@ export function DocumentoDetailPage({
   const aprobado = puedeGenerarPdf(doc.estado);
   const pdfOcupado = solicitarPdf.isPending || descargarPdf.isPending;
   const contenido = esReporteRoedores ? (
-    <ContenidoReporteSeccion key={id} id={id} hoy={hoy} momento={momento} />
+    <ContenidoReporteSeccion key={id} id={id} momento={momento} />
   ) : mostrarContenido ? (
     <>
       <ContenidoInformeSeccion
         key={id}
         id={id}
-        hoy={hoy}
         momento={momento}
         requiereClaveSupervisor={rol === 'SUPERVISOR'}
         editarAlAbrir={editarContenidoAlAbrir && esInforme}
@@ -243,7 +246,6 @@ export function DocumentoDetailPage({
   function cambiarVista(verPdf: boolean) {
     setVistaInforme({ id, verPdf });
     if (verPdf) setPreviaMontada(id);
-    panelInforme.current?.scrollIntoView?.({ block: 'start' });
   }
 
   function confirmarAccion(mensaje: string) {
@@ -393,7 +395,7 @@ export function DocumentoDetailPage({
       <TicketHeader
         code={codigoDocumentoVisible(doc.codigo)}
         title={`${doc.cliente} · ${doc.proyecto}`}
-        meta={`${ETIQUETA_TIPO[doc.tipo]} · ${fechaCorta(doc.fecha, hoy)}`}
+        meta={`${ETIQUETA_TIPO[doc.tipo]} · ${fechaCorta(doc.fecha)}`}
         action={volver}
         subnav={(
           <div className="documento-cabecera__controles">
@@ -460,16 +462,6 @@ export function DocumentoDetailPage({
                 </div>
               ) : null}
             </section>
-            {conVistasInforme ? (
-              <div className="documento-vistas-informe" role="group" aria-label={esInforme ? 'Vistas del informe' : 'Vistas del reporte'}>
-                <Button type="button" variant={verPdf ? 'secondary' : 'primary'} aria-pressed={!verPdf} aria-controls="informe-contenido" onClick={() => cambiarVista(false)}>
-                  {esInforme ? 'Contenido y edición' : 'Contenido'}
-                </Button>
-                <Button type="button" variant={verPdf ? 'primary' : 'secondary'} aria-pressed={verPdf} aria-controls="informe-vista-previa" onClick={() => cambiarVista(true)}>
-                  Vista previa PDF (borrador)
-                </Button>
-              </div>
-            ) : null}
           </div>
         )}
       />
@@ -622,7 +614,7 @@ export function DocumentoDetailPage({
               <div>
                 <dt>Fecha</dt>
                 <dd className="tabular">
-                  <time dateTime={doc.fecha}>{fechaCorta(doc.fecha, hoy)}</time>
+                  <time dateTime={doc.fecha}>{fechaCorta(doc.fecha)}</time>
                 </dd>
               </div>
             </dl>
@@ -656,7 +648,7 @@ export function DocumentoDetailPage({
                         {momento(e.fecha)}
                       </time>
                     </span>
-                    {e.motivo ? <span className="documento-motivo">{e.motivo}</span> : null}
+                    {e.motivo ? <span className="documento-motivo">{fechasLegibles(e.motivo)}</span> : null}
                   </li>
                 ))}
               </ol>
@@ -677,14 +669,24 @@ export function DocumentoDetailPage({
         </div>
 
         {conVistasInforme ? (
-          <div className="documento-contenido-columna" ref={panelInforme}>
+          <div className="documento-contenido-columna">
+            <Pestanas
+              etiqueta={esInforme ? 'Vistas del informe' : 'Vistas del reporte'}
+              prefijo="documento"
+              pestanas={[
+                { id: 'contenido', etiqueta: esInforme ? 'Contenido y edición' : 'Contenido' },
+                { id: 'previa', etiqueta: 'Vista previa PDF (borrador)' },
+              ]}
+              activa={verPdf ? 'previa' : 'contenido'}
+              onElegir={(vista) => cambiarVista(vista === 'previa')}
+            />
             {/* El formulario sigue montado al cambiar de vista para conservar los cambios sin guardar. */}
-            <div id="informe-contenido" hidden={verPdf}>
+            <div id="documento-panel-contenido" role="tabpanel" aria-labelledby="documento-tab-contenido" hidden={verPdf}>
               <div className="documento-contenido-columna">
                 {contenido ?? <p className="documento-meta">El informe no tiene contenido editable disponible.</p>}
               </div>
             </div>
-            <div id="informe-vista-previa" hidden={!verPdf}>
+            <div id="documento-panel-previa" role="tabpanel" aria-labelledby="documento-tab-previa" hidden={!verPdf}>
               {verPdf || previaMontada === id ? mostrarPdf : null}
             </div>
           </div>

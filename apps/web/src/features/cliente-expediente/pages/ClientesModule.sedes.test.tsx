@@ -238,7 +238,10 @@ describe('expediente: sedes y servicios conectados al API', () => {
       await abrirExpediente();
 
       expect(await screen.findByText(/Este cliente todavía no tiene sedes/)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Nueva sede' })).toBeInTheDocument();
+      // Va en la línea del título, fuera del botón que pliega el panel.
+      const titulo = screen.getByRole('button', { name: 'Proyectos activos (0)' });
+      expect(titulo.parentElement).toContainElement(screen.getByRole('button', { name: 'Nueva sede' }));
+      expect(titulo).toHaveAttribute('aria-expanded', 'true');
     });
 
     it('lista las sedes con sus servicios usando las etiquetas de pantalla', async () => {
@@ -594,24 +597,27 @@ describe('expediente: sedes y servicios conectados al API', () => {
       expect(cuerpo).toMatchObject({ frecuencia: 'MENSUAL', areaTotalM2: 1200, vigenciaDias: 180 });
       expect(cuerpo).not.toHaveProperty('tipoServicio');
 
-      const desactivar = await screen.findByRole('button', { name: 'Desactivar servicio DRT en PLANTA_NORTE' });
-      expect(desactivar).toHaveAttribute('title', 'Desactivar servicio');
-      fireEvent.click(desactivar);
+      const menu = await screen.findByRole('button', { name: 'Más acciones del servicio DRT en PLANTA_NORTE' });
+      const elegir = (nombre: string) => {
+        fireEvent.click(menu);
+        fireEvent.click(screen.getByRole('menuitem', { name: nombre }));
+      };
+      elegir('Desactivar servicio');
       const dialogo = screen.getByRole('dialog', { name: 'Desactivar servicio' });
       expect(dialogo).toHaveAccessibleDescription(/DRT en «PLANTA_NORTE»/);
       expect(llamadas('PATCH', '/desactivar')).toHaveLength(0);
       fireEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(menu).toHaveFocus();
       expect(llamadas('PATCH', '/desactivar')).toHaveLength(0);
 
-      fireEvent.click(desactivar);
+      elegir('Desactivar servicio');
       fireEvent.click(within(screen.getByRole('dialog', { name: 'Desactivar servicio' })).getByRole('button', { name: 'Desactivar' }));
-      const activar = await screen.findByRole('button', { name: 'Activar servicio DRT en PLANTA_NORTE' });
-      expect(activar).toHaveAttribute('title', 'Activar servicio');
+      await screen.findByText(/· inactivo/);
       expect(estado.servicios[0].estado).toBe('INACTIVO');
-      fireEvent.click(activar);
+      elegir('Activar servicio');
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      await screen.findByRole('button', { name: 'Desactivar servicio DRT en PLANTA_NORTE' });
+      await waitFor(() => expect(screen.queryByText(/· inactivo/)).not.toBeInTheDocument());
       expect(estado.servicios[0].estado).toBe('ACTIVO');
     });
 
@@ -637,7 +643,7 @@ describe('expediente: sedes y servicios conectados al API', () => {
       expect(await screen.findByText('PLANTA_NORTE')).toBeInTheDocument();
       expect(screen.getByText(/DRT — Desratización/)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Nueva sede' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Editar sede|Desactivar sede|\+ Servicio|Editar servicio|Desactivar servicio/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Editar sede|Desactivar sede|\+ Servicio|Editar servicio|Más acciones/ })).not.toBeInTheDocument();
       const rutas = fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname);
       expect(rutas.some((r) => r.endsWith('/insumos') || r.endsWith('/equipos'))).toBe(false);
     });

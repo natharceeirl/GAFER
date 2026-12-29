@@ -33,6 +33,8 @@ export interface MapaRepository {
   contarPlanos(proyectoId: string): Promise<number>;
   buscarPlano(planoId: string): Promise<PlanoMapa | null>;
   listarPlanos(proyectoId: string): Promise<PlanoMapa[]>;
+  /** Primera sede, por razón social del cliente y nombre de la sede, que tiene un plano con estaciones. */
+  primeraSedeConEstaciones(): Promise<{ clienteId: string; proyectoId: string } | null>;
   buscarVisita(visitaId: string): Promise<VisitaProgramadaMapa | null>;
   /** ¿El técnico figura entre los participantes de una inspección vinculada a la visita? */
   participaEnVisita(visitaId: string, tecnicoId: string): Promise<boolean>;

@@ -51,6 +51,28 @@ export class KyselyMapaRepository implements MapaRepository {
     return fila !== undefined;
   }
 
+  async primeraSedeConEstaciones(): Promise<{ clienteId: string; proyectoId: string } | null> {
+    const fila = await this.db
+      .selectFrom('proyectos as pr')
+      .innerJoin('clientes as c', 'c.id', 'pr.cliente_id')
+      .select(['pr.id as proyectoId', 'c.id as clienteId'])
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('planos as p')
+            .innerJoin('mapa_estaciones as e', 'e.plano_id', 'p.id')
+            .select(sql`1`.as('uno'))
+            .whereRef('p.proyecto_id', '=', 'pr.id'),
+        ),
+      )
+      // El mismo orden con que Mantenimiento lista clientes y sedes.
+      .orderBy('c.razon_social', 'asc')
+      .orderBy('pr.nombre', 'asc')
+      .limit(1)
+      .executeTakeFirst();
+    return fila ?? null;
+  }
+
   async contarPlanos(proyectoId: string): Promise<number> {
     const fila = await this.db
       .selectFrom('planos')

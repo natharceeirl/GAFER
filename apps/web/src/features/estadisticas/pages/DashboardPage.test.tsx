@@ -337,13 +337,19 @@ describe('DashboardPage: alertas y pendientes desde el API (GAF-69)', () => {
     expect(screen.getByRole('button', { name: 'Exportar alertas' })).toBeDisabled();
   });
 
-  it('un documento pendiente sin número muestra que se asigna al aprobar (spec §2)', async () => {
-    simularApiEstadisticas(fetchMock, { documentos: [documentoApi({ id: 'doc-revision', codigo: null, numeroCorrelativo: null, fecha: hoy })] });
+  it('un documento pendiente sin número se distingue por su tipo; con número muestra su código', async () => {
+    simularApiEstadisticas(fetchMock, {
+      documentos: [
+        documentoApi({ id: 'a', tipo: 'INFORME', codigo: null, numeroCorrelativo: null, fecha: hoy }),
+        documentoApi({ id: 'b', tipo: 'REPORTE', codigo: null, numeroCorrelativo: null, fecha: hoy }),
+        documentoApi({ id: 'c', tipo: 'REPORTE', codigo: 'REPORTE-KAPPA-003-2026', fecha: hoy }),
+      ],
+    });
     montar();
 
-    const [fila] = await within(seccion(/Documentos pendientes/)).findAllByRole('button');
-    expect(fila).toHaveTextContent('Sin número (se asigna al aprobar)');
-    expect(fila).not.toHaveTextContent('null');
+    const filas = await within(seccion(/Documentos pendientes/)).findAllByRole('button');
+    expect(filas.map((f) => f.querySelector('.dashboard-pendiente__codigo')?.textContent)).toEqual(['Informe', 'Reporte', 'REPORTE-KAPPA-003-2026']);
+    for (const fila of filas) expect(fila).not.toHaveTextContent(/Sin número|null/);
   });
 
   it('lista los documentos en revisión y los observados, y abre cada uno', async () => {

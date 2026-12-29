@@ -233,6 +233,56 @@ describe('Registro de auditoría (GAF-75)', () => {
     });
   });
 
+  describe('nombre de la entidad', () => {
+    it('lo toma del evento o lo busca en la base; si la entidad no existe es null', async () => {
+      const esc = await crearEscenario(http);
+      const insumo = (await t.db.query('SELECT id, nombre_comercial FROM insumos LIMIT 1')).rows[0];
+      const persona = (await t.db.query('SELECT id, nombres, apellidos FROM personal LIMIT 1')).rows[0];
+      const cliente = (await t.db.query('SELECT razon_social FROM clientes WHERE id = $1', [esc.clienteId])).rows[0].razon_social as string;
+      const sede = (await t.db.query('SELECT nombre FROM proyectos WHERE id = $1', [esc.proyectoId])).rows[0].nombre as string;
+      const visita = (
+        await t.db.query(`INSERT INTO visitas (cliente_id, proyecto_id, servicio_id, fecha, hora) VALUES ($1, $2, $3, '2026-05-01', '08:00') RETURNING id`, [
+          esc.clienteId,
+          esc.proyectoId,
+          esc.servicioId,
+        ])
+      ).rows[0].id as string;
+      const documento = (
+        await t.db.query(`INSERT INTO documentos (cliente_id, tipo, fecha) VALUES ($1, 'INFORME', '2026-05-01') RETURNING id`, [esc.clienteId])
+      ).rows[0].id as string;
+      const catalogo = (await t.db.query(`SELECT id, titulo FROM catalogos_texto ORDER BY id LIMIT 1`)).rows[0];
+
+      const casos: Array<[string, string, string | null]> = [
+        ['INSUMO', insumo.id, insumo.nombre_comercial],
+        ['personal', persona.id, `${persona.nombres} ${persona.apellidos}`],
+        ['cliente', esc.clienteId, cliente],
+        ['proyecto', esc.proyectoId, sede],
+        ['visita', visita, `${cliente} · ${sede}`],
+        ['documento', documento, `Informe de ${cliente} (sin número)`],
+        ['catalogo_texto', catalogo.id, catalogo.titulo],
+        ['cliente', '99999999-9999-4999-8999-999999999999', null],
+        ['cliente', 'no-es-uuid', null],
+        ['desconocida', 'x', null],
+      ];
+      for (const [entidad, entidadId] of casos) await insertarEvento(t, { accion: 'PRUEBA_NOMBRE', entidad, entidadId });
+
+      const res = await http.get('/auditoria?accion=PRUEBA_NOMBRE&limit=50', admin);
+      expect(res.status).toBe(200);
+      const nombres = new Map(res.body.items.map((e: { entidad: string; entidadId: string; entidadNombre: string | null }) => [`${e.entidad}:${e.entidadId}`, e.entidadNombre]));
+      for (const [entidad, entidadId, nombre] of casos) expect([entidad, entidadId, nombres.get(`${entidad}:${entidadId}`)]).toEqual([entidad, entidadId, nombre]);
+
+      const servicio = await http.get(`/auditoria?entidad=servicio_contratado&entidadId=${esc.servicioId}`, admin);
+      expect(servicio.body.items[0].entidadNombre).toContain(` · ${cliente} · ${sede}`);
+    });
+
+    it('el filtro de entidad no distingue mayúsculas: Inventario escribe INSUMO y Mantenimiento insumo', async () => {
+      await insertarEvento(t, { accion: 'PRUEBA_CAJA', entidad: 'INSUMO', entidadId: 'i-1' });
+      await insertarEvento(t, { accion: 'PRUEBA_CAJA', entidad: 'insumo', entidadId: 'i-1' });
+      const res = await http.get('/auditoria?accion=PRUEBA_CAJA&entidad=insumo', admin);
+      expect(res.body.total).toBe(2);
+    });
+  });
+
   describe('cobertura: las acciones dejan evento con valor anterior y nuevo', () => {
     it('crear y editar un cliente quedan con el valor anterior y el nuevo (aunque el token no tenga persona en la base)', async () => {
       const { clienteId } = await crearEscenario(http);

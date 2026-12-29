@@ -5,13 +5,25 @@ import { Button } from '../../../shared/ui/atoms/Button';
 import { useActualizarVinculosCatalogo } from '../api/use-catalogos-texto';
 import { toast } from '../../../shared/lib/toast';
 
-/** Resumen de un vínculo junto al texto: "Solo en: DRT, DSS · Para: Roedores vivos". */
-export function resumenVinculo(v: VinculoItemCatalogo | undefined): string | null {
-  const partes = [
-    v?.servicios?.length ? `Solo en: ${v.servicios.join(', ')}` : null,
-    v?.hallazgos?.length ? `Para: ${v.hallazgos.join(', ')}` : null,
-  ].filter(Boolean);
-  return partes.length ? partes.join(' · ') : null;
+const nombresServicios = (v: VinculoItemCatalogo | undefined) => (v?.servicios ?? []).map((t) => NOMBRES_TIPO_SERVICIO[t]);
+
+/** Servicios y hallazgos vinculados a un texto, para poder buscarlos. */
+export const textosVinculo = (v: VinculoItemCatalogo | undefined): string[] => [...nombresServicios(v), ...(v?.hallazgos ?? [])];
+
+/** Dónde se ofrece un texto: sus servicios (o «Todos los servicios») y, en una acción, los hallazgos a los que responde. */
+export function ChipsVinculo({ vinculo, conHallazgos }: { vinculo: VinculoItemCatalogo | undefined; conHallazgos: boolean }) {
+  const servicios = nombresServicios(vinculo);
+  const hallazgos = vinculo?.hallazgos ?? [];
+  return (
+    <div className="mant-chips">
+      {servicios.length ? servicios.map((s) => <span key={s} className="mant-chip">{s}</span>) : <span className="mant-chips__todos">Todos los servicios</span>}
+      {conHallazgos && hallazgos.length > 0 && (
+        <span className="mant-chips__hallazgos">
+          Responde a: {hallazgos.join(', ')}
+        </span>
+      )}
+    </div>
+  );
 }
 
 interface PanelVinculosProps {

@@ -23,7 +23,9 @@ export function TicketHeader({ code, title, meta, action, subnav }: TicketHeader
     const pantalla = el?.parentElement;
     if (!el || !pantalla || typeof ResizeObserver === 'undefined') return undefined;
     const medir = () => {
-      const alto = getComputedStyle(el).position === 'sticky' ? el.offsetHeight : 0;
+      const estilo = getComputedStyle(el);
+      // En pantallas angostas la franja se desplaza con la página: solo queda fija la barra del menú.
+      const alto = estilo.position === 'sticky' ? el.offsetHeight : parseFloat(estilo.getPropertyValue('--gf-alto-barra')) || 0;
       pantalla.style.setProperty('--gf-alto-cabecera', `${alto}px`);
     };
     medir();

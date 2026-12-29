@@ -53,7 +53,7 @@ describe('InsumosSeccion', () => {
     const tabla = await screen.findByRole('table', { name: 'Insumos' });
     expect(within(tabla).getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Detalle', 'Producto', 'Registro DIGESA', 'Estado', 'Acciones']);
     const fila = screen.getByText('Fipromax 5 SC').closest('tr') as HTMLElement;
-    expect(within(fila).getByText('Vence el 2029-06-20')).toBeInTheDocument();
+    expect(within(fila).getByText('Vence el 20 jun 2029')).toBeInTheDocument();
     expect(within(fila).queryByText('Fipronil')).toBeNull();
 
     fireEvent.click(within(fila).getByRole('button', { name: 'Ver detalle de Fipromax 5 SC' }));
@@ -79,9 +79,9 @@ describe('InsumosSeccion', () => {
     montar('2026-11-29');
 
     const fila = async (nombre: string) => (await screen.findByText(nombre)).closest('tr') as HTMLElement;
-    expect(within(await fila('Producto Demo Vencido')).getByText('Registro vencido')).toHaveAttribute('title', 'Venció el 2026-11-01');
-    expect(within(await fila('Producto Demo Por Vencer')).getByText('Registro por vencer')).toHaveAttribute('title', 'Vence el 2027-01-15');
-    expect(within(await fila('Producto Demo Vigente')).getByText('Vigente')).toHaveAttribute('title', 'Vence el 2029-06-20');
+    expect(within(await fila('Producto Demo Vencido')).getByText('Registro vencido')).toHaveAttribute('title', 'Venció el 1 nov 2026');
+    expect(within(await fila('Producto Demo Por Vencer')).getByText('Registro por vencer')).toHaveAttribute('title', 'Vence el 15 ene 2027');
+    expect(within(await fila('Producto Demo Vigente')).getByText('Vigente')).toHaveAttribute('title', 'Vence el 20 jun 2029');
     const sinFecha = await fila('Producto Demo Sin Fecha');
     expect(within(sinFecha).queryByText(/Registro vencido|Registro por vencer|Vigente/)).toBeNull();
   });

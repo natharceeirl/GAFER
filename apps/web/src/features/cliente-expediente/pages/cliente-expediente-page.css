@@ -12,6 +12,9 @@
   color: var(--gf-ink);
 }
 
+.expediente-page {
+  scroll-margin-block-start: var(--gf-alto-barra, 0px);
+}
 .expediente-pestanas {
   display: flex;
   flex-wrap: wrap;
@@ -136,6 +139,10 @@
   min-width: 32px;
   padding: 0;
 }
+.expediente-proyecto__acciones .menu-acciones .boton-icono {
+  width: 32px;
+  height: 32px;
+}
 .expediente-servicio {
   display: flex;
   align-items: baseline;
@@ -160,11 +167,6 @@
   border-radius: var(--gf-radius);
   font-weight: 700;
   font-size: 14px;
-}
-
-.expediente-acciones {
-  display: flex;
-  justify-content: flex-end;
 }
 
 .expediente-vacio {
@@ -443,6 +445,10 @@
   .expediente-proyecto__icono {
     min-width: 44px;
   }
+  .expediente-proyecto__acciones .menu-acciones .boton-icono {
+    width: 44px;
+    height: 44px;
+  }
   .expediente-ficha__datos {
     grid-template-columns: 1fr 1fr;
   }
@@ -460,4 +466,11 @@
 .expediente-proyecto__estado-etiqueta {
   font-size: 12px;
   color: var(--gf-ink-faint);
+}
+
+.expediente-roedores__estacion {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
 }

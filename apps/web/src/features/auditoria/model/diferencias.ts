@@ -52,6 +52,9 @@ export function diferenciasDeEvento(anterior: Valores, nuevo: Valores): FilaDife
   });
 }
 
+/** Cómo se muestra el nombre de cada propiedad de un objeto. */
+type NombrarClave = (clave: string) => string;
+
 const VACIO = '(vacío)';
 
 function esVacio(valor: unknown): boolean {
@@ -61,13 +64,13 @@ function esVacio(valor: unknown): boolean {
 }
 
 /** Un valor en una sola línea: listas separadas por coma y objetos como "clave: valor; clave: valor". */
-function enLinea(valor: unknown): string {
+function enLinea(valor: unknown, clave: NombrarClave): string {
   if (esVacio(valor)) return VACIO;
   if (typeof valor === 'boolean') return valor ? 'Sí' : 'No';
-  if (Array.isArray(valor)) return valor.map(enLinea).join(', ');
+  if (Array.isArray(valor)) return valor.map((v) => enLinea(v, clave)).join(', ');
   if (typeof valor === 'object') {
     return Object.entries(valor as Record<string, unknown>)
-      .map(([k, v]) => `${k}: ${enLinea(v)}`)
+      .map(([k, v]) => `${clave(k)}: ${enLinea(v, clave)}`)
       .join('; ');
   }
   return String(valor);
@@ -77,15 +80,15 @@ function enLinea(valor: unknown): string {
  * Texto legible de un valor del evento: un objeto, una línea "clave: valor" por propiedad; una lista de objetos, un
  * elemento por línea; una lista simple, separada por comas. Se muestra con los saltos de línea respetados.
  */
-export function textoDeValor(valor: unknown): string {
+export function textoDeValor(valor: unknown, clave: NombrarClave = (k) => k): string {
   if (esVacio(valor)) return VACIO;
   if (Array.isArray(valor)) {
-    return valor.some((v) => typeof v === 'object' && v !== null) ? valor.map((v) => `• ${enLinea(v)}`).join('\n') : enLinea(valor);
+    return valor.some((v) => typeof v === 'object' && v !== null) ? valor.map((v) => `• ${enLinea(v, clave)}`).join('\n') : enLinea(valor, clave);
   }
   if (typeof valor === 'object' && valor !== null) {
     return Object.entries(valor as Record<string, unknown>)
-      .map(([k, v]) => `${k}: ${enLinea(v)}`)
+      .map(([k, v]) => `${clave(k)}: ${enLinea(v, clave)}`)
       .join('\n');
   }
-  return enLinea(valor);
+  return enLinea(valor, clave);
 }

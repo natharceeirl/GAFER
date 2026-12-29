@@ -22,6 +22,7 @@ function evento(parcial: Partial<EventoAuditoriaListado> = {}): EventoAuditoriaL
     accion: 'TRANSICION',
     entidad: 'documento',
     entidadId: 'd-1',
+    entidadNombre: 'INFORME-KAPPA-014-2026',
     payloadAnterior: { estado: 'ENVIADO_A_REVISION' },
     payloadNuevo: { estado: 'APROBADO' },
     detalles: {},
@@ -38,6 +39,7 @@ const editarCliente = evento({
   accion: 'ACTUALIZAR_CLIENTE',
   entidad: 'cliente',
   entidadId: 'c-1',
+  entidadNombre: 'Kappa S.A.',
   payloadAnterior: { razonSocial: 'Kappa', estado: 'ACTIVO' },
   payloadNuevo: { razonSocial: 'Kappa S.A.', estado: 'ACTIVO' },
   createdAt: '2026-05-01T13:00:00.000Z',
@@ -88,12 +90,14 @@ describe('AuditoriaPage (GAF-75)', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Cargando eventos…');
     const filas = await screen.findAllByRole('row');
     const primera = filas[1];
-    expect(within(primera).getByText('2026-05-02 10:04:05')).toBeInTheDocument();
+    expect(within(primera).getByText('2 may 2026, 10:04')).toBeInTheDocument();
     expect(within(primera).getByText('SUP.UNO')).toBeInTheDocument();
     expect(within(primera).getByText('Supervisor')).toBeInTheDocument();
     expect(within(primera).getByText('Documentos')).toBeInTheDocument();
-    expect(within(primera).getByText('TRANSICION')).toBeInTheDocument();
-    expect(within(primera).getByText('documento · d-1')).toBeInTheDocument();
+    expect(within(primera).getByRole('button', { name: 'Ver detalle: Cambió el estado de un documento: Aprobado' })).toBeInTheDocument();
+    expect(within(primera).getByRole('cell', { name: 'Documento · INFORME-KAPPA-014-2026' })).toBeInTheDocument();
+    // El código técnico no está en la tabla: queda en el detalle.
+    expect(primera).not.toHaveTextContent('TRANSICION');
     expect(screen.getByText('2 eventos')).toBeInTheDocument();
     expect(urls()[0].search).toBe('?limit=20&offset=0');
   });
@@ -130,7 +134,41 @@ describe('AuditoriaPage (GAF-75)', () => {
     });
   });
 
-  it('ordena por fecha descendente y permite buscar solo en la página cargada', async () => {
+  it('los filtros menos usados están detrás de «Más filtros», con la cuenta de los activos', async () => {
+    simularApi();
+    montar();
+    await screen.findByText('SUP.UNO');
+    for (const visible of ['Desde', 'Hasta', 'Módulo', 'Buscar texto']) expect(screen.getByLabelText(visible)).toBeVisible();
+    const boton = screen.getByRole('button', { name: 'Más filtros' });
+    expect(boton).toHaveAttribute('aria-expanded', 'false');
+    for (const oculto of ['Rol', 'Usuario', 'Acción', 'Entidad', 'ID de la entidad']) expect(screen.getByLabelText(oculto)).not.toBeVisible();
+
+    fireEvent.click(boton);
+    expect(boton).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.change(screen.getByLabelText('Rol'), { target: { value: 'SUPERVISOR' } });
+    fireEvent.change(screen.getByLabelText('Acción'), { target: { value: 'ENTRADA_STOCK' } });
+    expect(within(screen.getByLabelText('Acción')).getByRole('option', { name: 'Registró una entrada de stock' })).toHaveValue('ENTRADA_STOCK');
+    expect(within(screen.getByLabelText('Entidad')).getByRole('option', { name: 'Sede' })).toHaveValue('proyecto');
+
+    // Al plegarlos siguen contando, para que ningún filtro quede oculto sin aviso.
+    fireEvent.click(boton);
+    expect(boton).toHaveAccessibleName('Más filtros (2)');
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar' }));
+    expect(boton).toHaveAccessibleName('Más filtros');
+  });
+
+  it('una acción sin nombre conocido se muestra legible y también se puede filtrar; una entidad que ya no existe lleva un ID corto', async () => {
+    simularApi({
+      consulta: () => json(200, pagina([evento({ accion: 'ACCION_ANTIGUA', entidadId: '9f1c2d3e-0000-4000-8000-000000000001', entidadNombre: null })])),
+    });
+    montar();
+    expect(await screen.findByRole('button', { name: 'Ver detalle: Accion antigua' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Documento · ID 9f1c2d3e…' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Más filtros' }));
+    expect(within(screen.getByLabelText('Acción')).getByRole('option', { name: 'Accion antigua' })).toHaveValue('ACCION_ANTIGUA');
+  });
+
+  it('ordena la página por fecha y tiene un único buscador, el del servidor', async () => {
     simularApi({ consulta: () => json(200, pagina([editarCliente, evento()], 45)) });
     montar();
 
@@ -140,9 +178,8 @@ describe('AuditoriaPage (GAF-75)', () => {
     fireEvent.click(tabla.getByRole('button', { name: 'Fecha (Lima)' }));
     expect(tabla.getAllByRole('row')[1]).toHaveTextContent('ADMIN.UNO');
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la tabla' }), { target: { value: 'c-1' } });
-    expect(tabla.getByRole('cell', { name: 'cliente · c-1' })).toBeInTheDocument();
-    expect(tabla.queryByRole('cell', { name: 'SUP.UNO' })).not.toBeInTheDocument();
+    // Una sola búsqueda: la del servidor, que recorre todo el registro y no solo la página.
+    expect(screen.getAllByRole('searchbox')).toEqual([screen.getByLabelText('Buscar texto')]);
     expect(screen.getByText('Eventos 1–20 de 45')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -182,15 +219,20 @@ describe('AuditoriaPage (GAF-75)', () => {
     simularApi();
     montar();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle de ACTUALIZAR_CLIENTE' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle: Editó un cliente' }));
 
     const detalle = screen.getByRole('dialog', { name: 'Detalle del evento' });
     expect(within(detalle).getByText('ADMIN.UNO')).toBeInTheDocument();
-    const razon = within(detalle).getByText('razonSocial').closest('tr') as HTMLElement;
+    expect(within(detalle).getByRole('heading', { name: 'Editó un cliente' })).toBeInTheDocument();
+    expect(within(detalle).getByText('Cliente · Kappa S.A.')).toBeInTheDocument();
+    // El código técnico y el ID completo se conservan aquí.
+    expect(within(detalle).getByText('ACTUALIZAR_CLIENTE')).toBeInTheDocument();
+    expect(within(detalle).getByText('cliente · c-1')).toBeInTheDocument();
+    const razon = within(detalle).getByText('Razón social').closest('tr') as HTMLElement;
     expect(within(razon).getByText('Kappa')).toBeInTheDocument();
     expect(within(razon).getByText('Kappa S.A.')).toBeInTheDocument();
     expect(razon).toHaveClass('aud-diff__fila--modificado');
-    expect(within(detalle).getByText('estado').closest('tr')).toHaveClass('aud-diff__fila--igual');
+    expect(within(detalle).getByText('Estado').closest('tr')).toHaveClass('aud-diff__fila--igual');
 
     fireEvent.click(within(detalle).getByRole('button', { name: 'Cerrar' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -213,19 +255,19 @@ describe('AuditoriaPage (GAF-75)', () => {
     simularApi({ consulta: () => json(200, pagina([correccion, seleccion])) });
     montar();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle de CORREGIR_CONTENIDO' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle: Corrigió el contenido de un documento' }));
     let detalle = screen.getByRole('dialog', { name: 'Detalle del evento' });
-    const fila = within(within(detalle).getByRole('table')).getByText('conclusiones').closest('tr') as HTMLElement;
+    const fila = within(within(detalle).getByRole('table')).getByText('Conclusiones').closest('tr') as HTMLElement;
     expect(within(fila).getByText('Texto anterior')).toBeInTheDocument();
     expect(within(fila).getByText('Texto corregido')).toBeInTheDocument();
-    expect(within(detalle).queryByText('valor')).not.toBeInTheDocument();
+    expect(within(detalle).queryByText('Valor')).not.toBeInTheDocument();
     fireEvent.click(within(detalle).getByRole('button', { name: 'Cerrar' }));
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle de SELECCIONAR_CONTENIDO_PDF' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalle: Eligió anexos o fotografías del PDF' }));
     detalle = screen.getByRole('dialog', { name: 'Detalle del evento' });
-    const anexos = within(detalle).getByText('anexos').closest('tr') as HTMLElement;
-    expect(within(anexos).getByText(/incluidos: FICHA_TECNICA, HOJA_MSDS/)).toBeInTheDocument();
-    expect(within(anexos).getByText(/incluidos: FICHA_TECNICA$/)).toBeInTheDocument();
+    const anexos = within(detalle).getByText('Anexos').closest('tr') as HTMLElement;
+    expect(within(anexos).getByText(/Incluidos: FICHA_TECNICA, HOJA_MSDS/)).toBeInTheDocument();
+    expect(within(anexos).getByText(/Incluidos: FICHA_TECNICA$/)).toBeInTheDocument();
   });
 
   it('exporta a CSV con los filtros aplicados', async () => {

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpStatus, Param, ParseUUIDPipe, Post, Put, Res, UseFilters } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
-import type { EstadoMapaSync, ImagenDelPlano, MapaVisita, Plano, VisitaDelPlano } from '@gafer/contracts';
+import type { EstadoMapaSync, ImagenDelPlano, MapaVisita, Plano, SedeInicialMapa, VisitaDelPlano } from '@gafer/contracts';
 import type { TokenPayload } from '../../auth/domain/ports/token.service.port';
 import { Roles } from '../../auth/infrastructure/decorators/roles.decorator';
 import { UsuarioActual } from '../../auth/infrastructure/decorators/usuario-actual.decorator';
@@ -12,6 +12,7 @@ import { LeerImagenPlanoUseCase } from '../application/leer-imagen-plano.usecase
 import { ListarVisitasPlanoUseCase } from '../application/listar-visitas-plano.usecase';
 import { ObtenerEstadoMapaSyncUseCase } from '../application/obtener-estado-mapa-sync.usecase';
 import { ObtenerMapaVisitaUseCase } from '../application/obtener-mapa-visita.usecase';
+import { ObtenerSedeInicialUseCase } from '../application/obtener-sede-inicial.usecase';
 import { RegistrarVisitaMapaUseCase } from '../application/registrar-visita-mapa.usecase';
 import { PlanoMapa } from '../domain/ports/mapa.repository';
 import { CrearPlanoDto, RegistrarVisitaMapaDto } from './dto/mapa.dto';
@@ -39,11 +40,23 @@ export class PlanosMapaController {
     private readonly registrarVisita: RegistrarVisitaMapaUseCase,
     private readonly estadoSync: ObtenerEstadoMapaSyncUseCase,
     private readonly imagen: LeerImagenPlanoUseCase,
+    private readonly sedeInicialMapa: ObtenerSedeInicialUseCase,
   ) {}
 
   /** El mapa de la visita con la imagen con que se ve ese día (GAF-101); `null` en un plano de cuadrícula. */
   private async conImagen(mapa: MapaVisita): Promise<MapaVisita> {
     return { ...mapa, imagen: await this.imagen.paraFecha(mapa.planoId, mapa.fecha) };
+  }
+
+  @Get('sede-inicial')
+  @Roles('ADMINISTRADOR', 'SUPERVISOR')
+  @ApiOperation({
+    summary: 'Sede con que se abre el Mapa Murino en la web',
+    description: 'La primera sede, por razón social del cliente y nombre de la sede, que tiene un plano con estaciones. `sede` es null si no hay ninguna.',
+  })
+  @ApiOkResponse({ description: 'Cliente y sede, o null' })
+  async sedeInicial(): Promise<SedeInicialMapa> {
+    return this.sedeInicialMapa.ejecutar();
   }
 
   @Post('proyectos/:proyectoId/planos')

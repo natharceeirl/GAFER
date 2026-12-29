@@ -57,6 +57,12 @@ export class MapaRepositoryMemory implements MapaRepository {
     }));
   }
 
+  async primeraSedeConEstaciones(): Promise<{ clienteId: string; proyectoId: string } | null> {
+    // La memoria no guarda clientes: el orden y el cliente se prueban contra PostgreSQL.
+    const plano = [...this.planos.values()].find((p) => (this.numeros.get(p.id)?.size ?? 0) > 0);
+    return plano ? { clienteId: '', proyectoId: plano.proyectoId } : null;
+  }
+
   async proyectoExiste(proyectoId: string): Promise<boolean> {
     return this.proyectos.has(proyectoId);
   }

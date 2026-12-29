@@ -83,7 +83,7 @@ describe('DocumentoDetailPage: certificado de saneamiento', () => {
     expect(dialogo.closest('.documento-page__body')).toContainElement(dialogo);
     if (entrada === 'Certificado de saneamiento') expect(seccion).toContainElement(dialogo);
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar emisión' }));
-    await esperarToast('Certificado CERTIFICADO-007-2026 emitido, vigente hasta el 18/02/2027.');
+    await esperarToast('Certificado CERTIFICADO-007-2026 emitido, vigente hasta el 18 feb 2027.');
     expect(llamadasApi(fetchMock, 'POST', '/certificado')).toHaveLength(1);
   });
 

@@ -70,6 +70,12 @@ describe('textoDeValor con objetos y listas', () => {
     );
   });
 
+  it('puede nombrar las propiedades en español, también dentro de listas', () => {
+    const nombrar = (clave: string) => clave.toUpperCase();
+    expect(textoDeValor({ a: { b: 1 } }, nombrar)).toBe('A: B: 1');
+    expect(textoDeValor([{ a: 1, c: [2] }], nombrar)).toBe('• A: 1; C: 2');
+  });
+
   it('una lista de objetos se muestra elemento por elemento', () => {
     expect(textoDeValor([{ nombre: 'Ana', rol: 'TECNICO' }, { nombre: 'Luis' }])).toBe('• nombre: Ana; rol: TECNICO\n• nombre: Luis');
   });

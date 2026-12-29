@@ -127,6 +127,36 @@ describe('Mapa Murino por proyecto (GAF-62)', () => {
     });
   });
 
+  describe('sede inicial de la web', () => {
+    const inicial = async () => (await http.get('/mapa-murino/sede-inicial', autorizacion('SUPERVISOR'))).body;
+
+    it('es la primera sede, en el orden de las listas, con un plano que tiene estaciones; null si no hay', async () => {
+      expect(await inicial()).toEqual({ sede: null });
+      const plano = (await crearPlano()).body.id;
+      // Un plano sin estaciones todavía no cuenta.
+      expect(await inicial()).toEqual({ sede: null });
+      await registrar(plano, await crearVisita('2026-05-01'), [instalar(A, 1)]);
+      expect(await inicial()).toEqual({ sede: { clienteId, proyectoId } });
+
+      // Un cliente anterior en el alfabeto, sin planos, no la desplaza.
+      const cliente = await t.db.query(
+        `INSERT INTO clientes (razon_social, ruc, codigo_corto, direccion_fiscal, giro_negocio, contacto_nombre, contacto_cargo, contacto_telefono, contacto_correo)
+         VALUES ('AAA Primero', '20100000001', 'AAA', 'x', 'x', 'x', 'x', '999999999', 'a@a.pe') RETURNING id`,
+      );
+      const sede = await t.db.query(
+        `INSERT INTO proyectos (cliente_id, nombre, direccion_sede, distrito, provincia, departamento, contacto_nombre, contacto_cargo, contacto_telefono)
+         VALUES ($1, 'SEDE', 'x', 'x', 'x', 'x', 'x', 'x', '999999999') RETURNING id`,
+        [cliente.rows[0].id],
+      );
+      expect(await inicial()).toEqual({ sede: { clienteId, proyectoId } });
+
+      // Con estaciones en su plano, pasa a ser la primera.
+      const otro = (await crearPlano('Planta', sede.rows[0].id)).body.id;
+      await t.db.query(`INSERT INTO mapa_estaciones (id, plano_id, numero, tipo_estacion, tipo_dispositivo) SELECT $1, $2, 1, tipo_estacion, tipo_dispositivo FROM mapa_estaciones LIMIT 1`, [B, otro]);
+      expect(await inicial()).toEqual({ sede: { clienteId: cliente.rows[0].id, proyectoId: sede.rows[0].id } });
+    });
+  });
+
   describe('roles', () => {
     it('el Técnico titular de una visita activa crea planos (idempotente por id) y registra lo visto; otro Técnico recibe 403', async () => {
       const plano = (await crearPlano()).body;

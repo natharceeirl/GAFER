@@ -92,7 +92,7 @@ function columnasStock(gestiona: boolean): ColumnaTabla<StockInsumo>[] {
             {s.lotes.map((l) => (
               <li key={l.lote}>
                 <span className="inv-lotes__codigo">{l.lote}</span> · {cantidadConUnidad(l.cantidadDisponible, s.unidadMedida)}
-                {l.fechaVencimiento ? <span className="inv-lotes__vence">vence {l.fechaVencimiento}</span> : null}
+                {l.fechaVencimiento ? <span className="inv-lotes__vence">vence {fechaCorta(l.fechaVencimiento)}</span> : null}
               </li>
             ))}
           </ul>
@@ -104,7 +104,7 @@ function columnasStock(gestiona: boolean): ColumnaTabla<StockInsumo>[] {
       etiqueta: 'Umbral mínimo',
       valorOrden: (s) => s.umbralMinimo,
       render: (s) => gestiona
-        ? <CeldaUmbral key={`${s.insumoId}-${s.umbralMinimo ?? ''}`} stock={s} />
+        ? <CeldaUmbral stock={s} />
         : s.umbralMinimo === null ? 'Sin umbral' : cantidadConUnidad(s.umbralMinimo, s.unidadMedida),
     },
     {
@@ -121,7 +121,7 @@ function columnasStock(gestiona: boolean): ColumnaTabla<StockInsumo>[] {
       id: 'movimiento',
       etiqueta: 'Último movimiento',
       valorOrden: (s) => s.ultimoMovimiento ? Date.parse(s.ultimoMovimiento) : null,
-      render: (s) => s.ultimoMovimiento?.slice(0, 10) ?? '—',
+      render: (s) => s.ultimoMovimiento ? fechaCorta(s.ultimoMovimiento) : '—',
     },
   ];
 }
@@ -390,7 +390,7 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
             columnas={columnasStock(gestiona)}
             busqueda={{
               placeholder: 'Buscar en el stock…',
-              textoBusqueda: (s) => [s.nombreComercial, nombreUnidadMedida(s.unidadMedida), ...(s.lotes ?? []).map((l) => l.lote), estadoStock(s), s.ultimoMovimiento?.slice(0, 10)].join(' '),
+              textoBusqueda: (s) => [s.nombreComercial, nombreUnidadMedida(s.unidadMedida), ...(s.lotes ?? []).map((l) => l.lote), estadoStock(s), s.ultimoMovimiento && fechaCorta(s.ultimoMovimiento), s.ultimoMovimiento?.slice(0, 10)].join(' '),
             }}
             mensajeVacio={filas.length === 0
               ? 'Ningún insumo por debajo de su umbral mínimo ni con stock insuficiente.'
@@ -522,7 +522,7 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
                     <AlertTriangle size={22} aria-hidden="true" />
                     <div>
                       <strong>Vencimiento distinto</strong>
-                      <span>Este lote ya está registrado con vencimiento {fechaCorta(conocido.fechaVencimiento, '')}. Un mismo lote tiene un solo vencimiento: revise el código del lote y la fecha en el envase.</span>
+                      <span>Este lote ya está registrado con vencimiento {fechaCorta(conocido.fechaVencimiento)}. Un mismo lote tiene un solo vencimiento: revise el código del lote y la fecha en el envase.</span>
                     </div>
                   </div>
                 ) : null}
@@ -531,7 +531,7 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
                     <AlertTriangle size={22} aria-hidden="true" />
                     <div>
                       <strong>Lote vencido</strong>
-                      <span>Este lote venció el {fechaCorta(entrada.fechaVencimiento, '')}. Un producto vencido no debe usarse en un servicio. Revise la fecha antes de registrarlo.</span>
+                      <span>Este lote venció el {fechaCorta(entrada.fechaVencimiento)}. Un producto vencido no debe usarse en un servicio. Revise la fecha antes de registrarlo.</span>
                     </div>
                   </div>
                 ) : null}
@@ -550,8 +550,8 @@ export function InventarioPage({ rol, onRegistrarInsumo }: InventarioPageProps) 
         abierto={confirmando}
         titulo={vencido ? `El lote ${entrada.lote.trim()} ya está vencido` : `El lote ${entrada.lote.trim()} tiene otro vencimiento`}
         mensaje={[
-          distinto ? `Ya está registrado con vencimiento ${fechaCorta(vencimientoConocido, '')} y ahora se indica ${fechaCorta(entrada.fechaVencimiento, '')}.` : null,
-          vencido ? `Venció el ${fechaCorta(entrada.fechaVencimiento, '')}.` : null,
+          distinto ? `Ya está registrado con vencimiento ${fechaCorta(vencimientoConocido)} y ahora se indica ${fechaCorta(entrada.fechaVencimiento)}.` : null,
+          vencido ? `Venció el ${fechaCorta(entrada.fechaVencimiento)}.` : null,
           `Si lo registra, sumará ${cantidadConUnidad(Number(entrada.cantidad), elegido?.unidadMedida ?? null)} al stock disponible de ${elegido?.nombreComercial ?? ''}. ¿Desea registrarlo de todos modos?`,
         ].filter(Boolean).join(' ')}
         etiquetaConfirmar="Registrar de todos modos"

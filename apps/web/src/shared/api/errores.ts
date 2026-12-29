@@ -1,3 +1,5 @@
+import { fechasLegibles } from '../lib/fecha';
+
 export type TipoErrorApi = 'validacion' | 'no-autenticado' | 'prohibido' | 'no-encontrado' | 'conflicto' | 'servidor' | 'red';
 
 interface DatosErrorApi {
@@ -83,5 +85,5 @@ export function errorDeRed(): ErrorApi {
 
 /** Texto para mostrar al usuario de cualquier error capturado en una mutación o consulta. */
 export function mensajeDeError(error: unknown): string {
-  return error instanceof ErrorApi ? error.message : MENSAJE_SERVIDOR;
+  return error instanceof ErrorApi ? fechasLegibles(error.message) : MENSAJE_SERVIDOR;
 }

@@ -45,7 +45,7 @@ describe('Vínculos de hallazgos y acciones correctivas (§7.7)', () => {
 
   it('pide todos los catálogos, incluidos los del formulario de campo', async () => {
     montar(crearEstadoApi({ catalogos: catalogos() }), <CatalogosTextoSeccion />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Métodos de aplicación' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Métodos de aplicación/ }));
     expect(llamadasA(fetchMock, 'GET')[0].url).toContain('/mantenimiento/catalogos-texto?todos=true');
     // Un catálogo sin vínculos no ofrece el botón.
     expect(within(tarjeta('Métodos de aplicación')).queryByRole('button', { name: /Servicios donde aparece/ })).toBeNull();
@@ -57,21 +57,25 @@ describe('Vínculos de hallazgos y acciones correctivas (§7.7)', () => {
     montar(estado, <CatalogosTextoSeccion />);
     await screen.findByRole('heading', { name: 'Tipos de hallazgo' });
     const vinculos = within(tarjeta('Tipos de hallazgo')).getByRole('button', { name: 'Servicios donde aparece Roedores vivos' });
-    expect(vinculos).toHaveAccessibleDescription(/^Use «Servicios donde aparece» para elegir en qué tipos de servicio se ofrece cada opción\. Solo lo tienen los catálogos que cambian según el servicio/);
+    expect(vinculos).toHaveAccessibleDescription('Use «Servicios donde aparece» para elegir en qué servicios se ofrece cada texto.');
+    const fila = () => within(tarjeta('Tipos de hallazgo')).getByText('Roedores vivos').closest('tr') as HTMLElement;
+    expect(fila()).toHaveTextContent('Todos los servicios');
     fireEvent.click(vinculos);
     fireEvent.click(screen.getByRole('checkbox', { name: /Desratización/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-    expect(await within(tarjeta('Tipos de hallazgo')).findByText('Solo en: DRT')).toBeInTheDocument();
+    expect(await within(tarjeta('Tipos de hallazgo')).findByText('Desratización')).toHaveClass('mant-chip');
+    expect(fila()).toHaveTextContent('Desratización');
+    expect(fila()).not.toHaveTextContent('Todos los servicios');
     expect(llamadasA(fetchMock, 'PUT', '/hallazgos/vinculos')[0].cuerpo).toEqual({ vinculos: { 'Roedores vivos': { servicios: ['DRT'] } } });
   });
 
   it('una acción correctiva se vincula también a hallazgos', async () => {
     montar(crearEstadoApi({ catalogos: catalogos() }), <CatalogosTextoSeccion />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Acciones correctivas' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Acciones correctivas/ }));
     fireEvent.click(within(tarjeta('Acciones correctivas')).getByRole('button', { name: 'Servicios donde aparece Refuerzo de cebado' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Roedores vivos' }));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-    await within(tarjeta('Acciones correctivas')).findByText('Para: Roedores vivos');
+    await within(tarjeta('Acciones correctivas')).findByText('Responde a: Roedores vivos');
     expect(llamadasA(fetchMock, 'PUT', '/acciones-correctivas/vinculos')[0].cuerpo).toEqual({
       vinculos: { 'Refuerzo de cebado': { hallazgos: ['Roedores vivos'] } },
     });
@@ -100,12 +104,54 @@ describe('Vínculos de hallazgos y acciones correctivas (§7.7)', () => {
 });
 
 describe('EtiquetasCatalogoSeccion (§13)', () => {
+  const lista = () => within(screen.getByRole('navigation', { name: 'Etiquetas de códigos' }));
+  /** Pasa a otra lista del costado: se muestra una a la vez. */
+  async function abrir(titulo: string) {
+    await screen.findByRole('navigation', { name: 'Etiquetas de códigos' });
+    fireEvent.click(lista().getByRole('button', { name: new RegExp(`^${titulo}`) }));
+    return (await screen.findByRole('heading', { name: titulo })).closest('.mant-catalogo') as HTMLElement;
+  }
+
+  it('muestra una lista a la vez y «Guardar cambios» solo se habilita si algo cambió', async () => {
+    montar(crearEstadoApi(), <EtiquetasCatalogoSeccion />);
+    const cebo = await abrir('Tipos de cebo');
+    expect(lista().getByRole('button', { current: true })).toHaveTextContent('Tipos de cebo');
+    expect(screen.queryByRole('heading', { name: 'Tipos de equipo' })).toBeNull();
+    const guardar = within(cebo).getByRole('button', { name: 'Guardar cambios' });
+    const pellets = within(cebo).getByLabelText('Etiqueta de PELLETS');
+    const original = (pellets as HTMLInputElement).value;
+    expect(guardar).toBeDisabled();
+    fireEvent.change(pellets, { target: { value: 'Pellets verdes' } });
+    expect(guardar).toBeEnabled();
+    expect(within(cebo).getByRole('status')).toHaveTextContent('Hay cambios sin guardar');
+    fireEvent.change(pellets, { target: { value: original } });
+    expect(guardar).toBeDisabled();
+  });
+
+  it('avisa antes de perder lo escrito al pasar a otra lista', async () => {
+    montar(crearEstadoApi(), <EtiquetasCatalogoSeccion />);
+    const cebo = await abrir('Tipos de cebo');
+    fireEvent.change(within(cebo).getByLabelText('Etiqueta de PELLETS'), { target: { value: 'Pellets verdes' } });
+
+    fireEvent.click(lista().getByRole('button', { name: /^Tipos de equipo/ }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Hay cambios sin guardar' })).getByRole('button', { name: 'Seguir editando' }));
+    expect(screen.getByLabelText('Etiqueta de PELLETS')).toHaveValue('Pellets verdes');
+
+    fireEvent.click(lista().getByRole('button', { name: /^Tipos de equipo/ }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Descartar cambios' }));
+    expect(await screen.findByRole('heading', { name: 'Tipos de equipo' })).toBeInTheDocument();
+    // Ya no queda nada pendiente: volver no pregunta y muestra lo guardado.
+    await abrir('Tipos de cebo');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByLabelText('Etiqueta de PELLETS')).not.toHaveValue('Pellets verdes');
+    expect(llamadasA(fetchMock, 'PUT')).toHaveLength(0);
+  });
   it('cambia la etiqueta de un código fijo y la usan las demás pantallas', async () => {
     montar(crearEstadoApi(), <EtiquetasCatalogoSeccion />);
-    const tipos = (await screen.findByRole('heading', { name: 'Tipos de equipo' })).closest('.mant-catalogo') as HTMLElement;
+    const tipos = await abrir('Tipos de equipo');
     expect(within(tipos).getByText('NEBULIZACION')).toBeInTheDocument();
     fireEvent.change(within(tipos).getByLabelText('Etiqueta de NEBULIZACION'), { target: { value: 'Nebulización en frío' } });
-    fireEvent.click(within(tipos).getByRole('button', { name: 'Guardar Tipos de equipo' }));
+    fireEvent.click(within(tipos).getByRole('button', { name: 'Guardar cambios' }));
     await vi.waitFor(() => expect(etiquetaTipoEquipo('NEBULIZACION')).toBe('Nebulización en frío'));
     await esperarToast('Etiquetas de Tipos de equipo guardadas.');
     const [put] = llamadasA(fetchMock, 'PUT', '/etiquetas-catalogo/tipos-equipo');
@@ -115,9 +161,9 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
 
   it('no guarda una etiqueta vacía', async () => {
     montar(crearEstadoApi(), <EtiquetasCatalogoSeccion />);
-    const cebo = (await screen.findByRole('heading', { name: 'Tipos de cebo' })).closest('.mant-catalogo') as HTMLElement;
+    const cebo = await abrir('Tipos de cebo');
     fireEvent.change(within(cebo).getByLabelText('Etiqueta de PELLETS'), { target: { value: ' ' } });
-    fireEvent.click(within(cebo).getByRole('button', { name: 'Guardar Tipos de cebo' }));
+    fireEvent.click(within(cebo).getByRole('button', { name: 'Guardar cambios' }));
     expect(await within(cebo).findByRole('alert')).toHaveTextContent('Ninguna etiqueta puede quedar vacía');
     expect(llamadasA(fetchMock, 'PUT')).toHaveLength(0);
   });
@@ -125,6 +171,7 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
   it('agrega, renombra, desactiva y reactiva una opción personalizada sin cambiar las etiquetas fijas', async () => {
     const estado = crearEstadoApi();
     montar(estado, <EtiquetasCatalogoSeccion />);
+    await abrir('Tipos de equipo');
     const formulario = await screen.findByRole('form', { name: 'Agregar opción a Tipos de equipo' });
     const tipos = within(tarjeta('Tipos de equipo'));
     fireEvent.change(within(formulario).getByLabelText('Código'), { target: { value: ' dron_1 ' } });
@@ -139,7 +186,7 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
     expect(etiqueta.closest('tr')).toHaveClass('dt__fila--nueva');
 
     fireEvent.change(etiqueta, { target: { value: 'Dron aspersor' } });
-    fireEvent.click(tipos.getByRole('button', { name: 'Guardar etiqueta de DRON_1' }));
+    fireEvent.click(tipos.getByRole('button', { name: 'Guardar cambios' }));
     await vi.waitFor(() => {
       expect(estado.catalogosPersonalizados['tipos-equipo']?.[0].etiqueta).toBe('Dron aspersor');
       expect(tipos.getByRole('button', { name: 'Desactivar DRON_1' })).toBeEnabled();
@@ -177,6 +224,7 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
       'tipos-equipo': [{ codigo: 'DRON', etiqueta: 'Dron', activo: false }],
     } });
     montar(estado, <EtiquetasCatalogoSeccion />);
+    await abrir('Tipos de equipo');
     const formulario = await screen.findByRole('form', { name: 'Agregar opción a Tipos de equipo' });
     fireEvent.change(within(formulario).getByLabelText('Etiqueta'), { target: { value: 'Nueva etiqueta' } });
     for (const codigo of [' nebulizacion ', ' dron ']) {
@@ -189,6 +237,7 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
 
   it('no acepta códigos de 1 carácter, que los formularios no ofrecerían', async () => {
     montar(crearEstadoApi(), <EtiquetasCatalogoSeccion />);
+    await abrir('Tipos de equipo');
     const formulario = await screen.findByRole('form', { name: 'Agregar opción a Tipos de equipo' });
     expect(within(formulario).getByLabelText('Código')).toHaveAttribute('maxLength', '40');
     fireEvent.change(within(formulario).getByLabelText('Código'), { target: { value: 'a' } });
@@ -202,8 +251,8 @@ describe('EtiquetasCatalogoSeccion (§13)', () => {
     montar(crearEstadoApi({ catalogosPersonalizados: {
       'tipos-cebo': [{ codigo: 'GRANULADO', etiqueta: 'Granulado', activo: true }],
     } }), <EtiquetasCatalogoSeccion />);
-    await screen.findByRole('form', { name: 'Agregar opción a Tipos de equipo' });
-    const cebo = within(tarjeta('Tipos de cebo'));
+    const cebo = within(await abrir('Tipos de cebo'));
+    expect(await cebo.findByRole('button', { name: 'Desactivar GRANULADO' })).toBeInTheDocument();
     expect(cebo.queryByRole('form')).toBeNull();
     expect(cebo.getByText(/lista fija de tipos de cebo/)).toBeInTheDocument();
     expect(cebo.getByRole('button', { name: 'Desactivar GRANULADO' })).toBeInTheDocument();

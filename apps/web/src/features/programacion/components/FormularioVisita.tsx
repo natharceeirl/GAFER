@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { TecnicoProgramable, VisitaProgramacion } from '@gafer/contracts';
+import { fechaCorta } from '../../../shared/lib/fecha';
 import { Bloque, Campo, ariaError } from '../../../shared/ui/molecules/FormFields';
 import { Combobox } from '../../../shared/ui/molecules/Combobox';
 import { Button } from '../../../shared/ui/atoms/Button';
@@ -10,7 +11,7 @@ import { useClientes } from '../../cliente-expediente/api/use-clientes';
 import { useSedes } from '../../cliente-expediente/api/use-sedes';
 import { etiquetaFrecuencia, etiquetaTipoServicio } from '../../cliente-expediente/model/catalogos-servicio';
 import { useProgramarVisita, useProgramarVisitasPorFrecuencia, useVisitasDelDia, useVisitasDelServicio } from '../api/use-programacion';
-import { esFechaValida, etiquetaDia, explicacionFrecuencia, fechasPorFrecuencia, hastaPredeterminado, limiteProgramacion, MAXIMO_FECHAS } from '../model/calendario';
+import { esFechaValida, etiquetaDiaCorta, explicacionFrecuencia, fechasPorFrecuencia, hastaPredeterminado, limiteProgramacion, MAXIMO_FECHAS } from '../model/calendario';
 import { fechasYaProgramadas, registroDeVisita, serviciosProgramables, validarVisita, type DatosVisita, type PreseleccionVisita } from '../model/programacion';
 import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
 
@@ -93,7 +94,7 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
   const esPuntual = servicio?.frecuencia === 'PUNTUAL';
   const hasta = inicioListo && servicio && !esPuntual ? hastaElegido ?? hastaPredeterminado(fecha, servicio.frecuencia) : fecha;
   const errorHasta = inicioListo && servicio && !esPuntual && (!esFechaValida(hasta) || hasta < fecha || hasta > limite)
-    ? `Elija una fecha entre el ${etiquetaDia(fecha)} y el ${etiquetaDia(limite)} (máximo 12 meses).`
+    ? `Elija una fecha entre el ${etiquetaDiaCorta(fecha)} y el ${etiquetaDiaCorta(limite)} (máximo 12 meses).`
     : undefined;
   const { fechas, siguiente, recortada } = inicioListo && servicio && !errorHasta
     ? fechasPorFrecuencia(fecha, servicio.frecuencia, hasta)
@@ -198,7 +199,7 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
       const resumen = total === 1 ? '1 visita programada' : `${total} visitas programadas`;
       const omision = duplicadas === 1 ? ' (1 duplicada omitida)' : ` (${duplicadas} duplicadas omitidas)`;
       const mensaje = serviciosSeleccionados.length === 1
-        ? `Visita programada: ${ultimaVisita.clienteCodigoCorto} · ${ultimaVisita.sedeNombre}, ${ultimaVisita.fecha} a las ${ultimaVisita.hora}.`
+        ? `Visita programada: ${ultimaVisita.clienteCodigoCorto} · ${ultimaVisita.sedeNombre}, ${fechaCorta(ultimaVisita.fecha)} a las ${ultimaVisita.hora}.`
         : `${resumen}${duplicadas ? omision : ''}.`;
       toast.exito(mensaje);
       onProgramada(ultimaVisita.fecha, mensaje);
@@ -439,11 +440,11 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
                   </p>
                   {recortada && siguiente ? (
                     <p className="prog-frecuencia__nota prog-frecuencia__nota--aviso">
-                      Se muestran las primeras {MAXIMO_FECHAS} fechas, el máximo por envío. Para continuar, programe otro tramo desde el {etiquetaDia(siguiente)}.
+                      Se muestran las primeras {MAXIMO_FECHAS} fechas, el máximo por envío. Para continuar, programe otro tramo desde el {etiquetaDiaCorta(siguiente)}.
                     </p>
                   ) : fechas.length === 1 && siguiente ? (
                     <p className="prog-frecuencia__nota prog-frecuencia__nota--aviso">
-                      Hasta esa fecha solo cabe la visita de inicio: la siguiente sería el {etiquetaDia(siguiente)}. Amplíe «Programar hasta» para incluirla.
+                      Hasta esa fecha solo cabe la visita de inicio: la siguiente sería el {etiquetaDiaCorta(siguiente)}. Amplíe «Programar hasta» para incluirla.
                     </p>
                   ) : null}
                   <ul className="prog-frecuencia__fechas">
@@ -464,7 +465,7 @@ export function FormularioVisita({ hoy, fecha, onCambiarFecha, tecnicos, cargand
                                 setExcluidas((prev) => incluir ? prev.filter((f) => f !== dia) : [...prev, dia]);
                               }}
                             />
-                            <span>{etiquetaDia(dia)}{hecha ? <small>No disponible: este servicio ya tiene una visita ese día a las {datos.hora}.</small> : null}</span>
+                            <span>{etiquetaDiaCorta(dia)}{hecha ? <small>No disponible: este servicio ya tiene una visita ese día a las {datos.hora}.</small> : null}</span>
                           </label>
                           {fallo ? <small id={`prog-fallo-${dia}`} className="prog-frecuencia__fallo">{fallo}</small> : null}
                         </li>

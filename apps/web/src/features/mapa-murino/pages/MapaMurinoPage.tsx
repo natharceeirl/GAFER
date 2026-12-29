@@ -3,6 +3,7 @@ import { Combobox } from '../../../shared/ui/molecules/Combobox';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { useClientes } from '../../cliente-expediente/api/use-clientes';
 import { useSedes } from '../../cliente-expediente/api/use-sedes';
+import { useSedeInicial } from '../api/use-mapa';
 import { CargandoMapa, ErrorLecturaMapa } from '../components/EstadoConsultaMapa';
 import { PlanosProyecto } from '../components/PlanosProyecto';
 import './mapa-murino-page.css';
@@ -23,10 +24,15 @@ interface Props {
 export function MapaMurinoPage({ seleccion, onSeleccionar, rol }: Props) {
   const clientes = useClientes();
   const lista = clientes.data ?? [];
-  const cliente = lista.find((c) => c.id === seleccion?.clienteId) ?? lista[0] ?? null;
+  // Una elección de la persona o de otra pantalla manda siempre; sin ella se abre la primera sede con estaciones. Si esa
+  // lectura falla o no hay ninguna, el primer cliente, como antes.
+  const inicial = useSedeInicial(seleccion === null);
+  const buscandoInicial = seleccion === null && inicial.isPending;
+  const elegida: SeleccionMapa | null = seleccion ?? inicial.data ?? null;
+  const cliente = buscandoInicial ? null : lista.find((c) => c.id === elegida?.clienteId) ?? lista[0] ?? null;
   const sedes = useSedes(cliente?.id ?? null);
   const listaSedes = sedes.data ?? [];
-  const sede = listaSedes.find((s) => s.id === seleccion?.proyectoId) ?? listaSedes[0] ?? null;
+  const sede = listaSedes.find((s) => s.id === elegida?.proyectoId) ?? listaSedes[0] ?? null;
   const clienteCampo = useId();
   const sedeCampo = useId();
   /** GAF-102: el aura (tendencia de consumo, §5) es una capa opcional; por defecto se ve. El reporte la sigue. */
@@ -63,7 +69,7 @@ export function MapaMurinoPage({ seleccion, onSeleccionar, rol }: Props) {
   ) : null;
 
   function contenido() {
-    if (clientes.isPending) return <CargandoMapa mensaje="Cargando clientes…" />;
+    if (clientes.isPending || (buscandoInicial && !clientes.isError)) return <CargandoMapa mensaje="Cargando clientes…" />;
     if (clientes.isError) return <ErrorLecturaMapa error={clientes.error} recurso="los clientes" onReintentar={() => clientes.refetch()} />;
     if (!cliente) return <p className="mapa-aviso">Todavía no hay clientes registrados.</p>;
     if (sedes.isPending) return <CargandoMapa mensaje="Cargando sedes…" />;

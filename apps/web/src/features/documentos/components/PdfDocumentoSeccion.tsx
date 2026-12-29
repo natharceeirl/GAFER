@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '../../../shared/ui/atoms/Button';
 import { usePdfParaVer } from '../api/use-documentos';
-import { useCoincideMedia } from '../lib/use-coincide-media';
+import { useCoincideMedia } from '../../../shared/lib/use-coincide-media';
 import { useUrlDeBlob } from '../lib/use-url-de-blob';
 import { etiquetaPdf, type PdfApi } from '../model/documento-mapper';
 import { IconoDocumento, IconoPestana } from './Iconos';

@@ -7,6 +7,7 @@ import { opcionesTipoServicio, TODOS } from '../../estadisticas/model/filtros';
 import { useHistorialServicios } from '../api/use-expediente';
 import { nombreTipoServicio } from '../model/catalogos-servicio';
 import { paginaDelHistorial } from '../model/expediente';
+import { fechaCorta } from '../../../shared/lib/fecha';
 import { EstadoCargando, EstadoError } from './EstadoConsulta';
 import '../../estadisticas/components/graficos.css';
 
@@ -17,13 +18,6 @@ const ORDENES: Array<{ valor: OrdenHistorial; texto: string }> = [
   { valor: 'fecha', texto: 'Fecha de servicio' },
   { valor: 'servicio', texto: 'Servicio realizado' },
 ];
-
-const fechaCorta = (f: string) =>
-  new Date(`${f}T00:00:00`).toLocaleDateString('es-PE', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
 
 interface Props {
   clienteId: string;

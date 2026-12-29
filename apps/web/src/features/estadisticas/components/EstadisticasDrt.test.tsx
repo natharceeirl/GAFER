@@ -55,7 +55,7 @@ describe('EstadisticasDrt: gráficos de las planillas DRT desde el API (GAF-106)
     expect(situacion).toHaveTextContent('Trampas activadas: 1');
 
     expect(within(tarjeta('Últimas 5 inspecciones')).getByRole('img', { name: /Barras por inspección/ })).toBeInTheDocument();
-    expect(tarjeta('Últimas 5 inspecciones')).toHaveTextContent('12/11');
+    expect(tarjeta('Últimas 5 inspecciones')).toHaveTextContent('12 nov');
     expect(within(tarjeta('Resumen mensual')).getByRole('img', { name: /Barras por mes/ })).toBeInTheDocument();
     expect(tarjeta('Consumo mensual de cebo')).toHaveTextContent('Consumido');
     expect(tarjeta('Consumo mensual de cebo')).toHaveTextContent('Total consumido en el período: 100 g');

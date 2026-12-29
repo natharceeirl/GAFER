@@ -49,7 +49,7 @@ describe('CertificadoSeccion (columna de información)', () => {
   it('con el certificado emitido, lo enlaza con su vigencia', () => {
     seccion({ certificado: emitido });
     expect(screen.getByText('CERTIFICADO-007-2026')).toBeInTheDocument();
-    expect(screen.getByText(/vigente hasta el 18\/02\/2027/)).toBeInTheDocument();
+    expect(screen.getByText(/vigente hasta el 18 feb 2027/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Ver certificado' }));
     expect(onAbrirDocumento).toHaveBeenCalledWith(CERTIFICADO);
   });
@@ -74,8 +74,8 @@ describe('CertificadoSeccion (columna de información)', () => {
   it('en un certificado muestra sus datos y enlaza al informe de origen', () => {
     seccion({ tipo: 'CERTIFICADO', certificado: null, datosCertificado: datos });
     expect(screen.getByText('Desratización')).toBeInTheDocument();
-    expect(screen.getByText('20/11/2026')).toBeInTheDocument();
-    expect(screen.getByText('18/02/2027')).toBeInTheDocument();
+    expect(screen.getByText('20 nov 2026')).toBeInTheDocument();
+    expect(screen.getByText('18 feb 2027')).toBeInTheDocument();
     expect(screen.getByText('90 días')).toBeInTheDocument();
     expect(screen.getByText('Cebo demo (RD-DEMO-0001)')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Ver informe INFORME-KAPPA-014-2026' }));
@@ -115,7 +115,7 @@ describe('EmitirCertificadoAccion (barra de acciones)', () => {
     fireEvent.change(screen.getByLabelText('Fecha de vencimiento'), { target: { value: '2027-02-18' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar emisión' }));
 
-    await waitFor(() => expect(onEmitido).toHaveBeenCalledWith('Certificado CERTIFICADO-007-2026 emitido, vigente hasta el 18/02/2027.', expect.objectContaining({ id: CERTIFICADO })));
+    await waitFor(() => expect(onEmitido).toHaveBeenCalledWith('Certificado CERTIFICADO-007-2026 emitido, vigente hasta el 18 feb 2027.', expect.objectContaining({ id: CERTIFICADO })));
     const [url, init] = fetchMock.mock.calls[0];
     expect(new URL(String(url)).pathname).toBe(`/api/documentos/${INFORME}/certificado`);
     expect(init.method).toBe('POST');

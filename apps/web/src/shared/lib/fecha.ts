@@ -32,16 +32,35 @@ function diaAnterior(fecha: string): string {
   return `${previo.getUTCFullYear()}-${dos(previo.getUTCMonth() + 1)}-${dos(previo.getUTCDate())}`;
 }
 
+/** `YYYY-MM-DD` como «28 dic»; cualquier otro texto se devuelve tal cual. */
+export function diaMes(fecha: string): string {
+  const partes = /^\d{4}-(\d{2})-(\d{2})$/.exec(fecha);
+  return partes ? `${Number(partes[2])} ${MESES_CORTOS[Number(partes[1]) - 1]}` : fecha;
+}
+
 /**
- * Fecha de lista en español y corta: «Hoy», «Ayer» o «3 dic 2026». Acepta `YYYY-MM-DD` o un instante ISO (que se lee
- * en la fecha de Lima); cualquier otro texto se devuelve tal cual.
+ * Único formato de fecha en pantalla: «28 dic 2026». Acepta `YYYY-MM-DD` o un instante ISO (que se lee en la fecha de
+ * Lima); cualquier otro texto se devuelve tal cual. Con `hoy` dice «Hoy» o «Ayer» cuando corresponde: solo para listas
+ * y avisos de actividad reciente.
  */
-export function fechaCorta(fecha: string, hoy: string): string {
+export function fechaCorta(fecha: string, hoy?: string): string {
   const instante = fecha.length > 10 ? new Date(fecha) : null;
   const dia = instante && !Number.isNaN(instante.getTime()) ? fechaHoraLima(instante).slice(0, 10) : fecha;
-  const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dia);
-  if (!partes) return fecha;
-  if (dia === hoy) return 'Hoy';
-  if (dia === diaAnterior(hoy)) return 'Ayer';
-  return `${Number(partes[3])} ${MESES_CORTOS[Number(partes[2]) - 1]} ${partes[1]}`;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return fecha;
+  if (hoy && dia === hoy) return 'Hoy';
+  if (hoy && dia === diaAnterior(hoy)) return 'Ayer';
+  return `${diaMes(dia)} ${dia.slice(0, 4)}`;
+}
+
+/** Instante ISO con su hora de Lima: «28 dic 2026, 19:31» («Hoy, 19:31» con `hoy`). Otro texto se devuelve igual. */
+export function fechaHoraCorta(iso: string, hoy?: string): string {
+  const instante = new Date(iso);
+  if (Number.isNaN(instante.getTime())) return iso;
+  const [dia, hora] = fechaHoraLima(instante).split('T');
+  return `${fechaCorta(dia, hoy)}, ${hora}`;
+}
+
+/** Texto que redacta el API con fechas `YYYY-MM-DD` dentro (alertas, historial, errores), con esas fechas en el formato de pantalla. */
+export function fechasLegibles(texto: string): string {
+  return texto.replace(/(?<![\w-])\d{4}-\d{2}-\d{2}(?![\w-])/g, (fecha) => fechaCorta(fecha));
 }

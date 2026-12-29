@@ -42,21 +42,25 @@ describe('CatalogosTextoSeccion', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('Cargando catálogos…');
     expect(await screen.findByRole('heading', { name: 'Giros de negocio' })).toBeInTheDocument();
-    const categorias = within(screen.getByRole('group', { name: 'Catálogos de texto' }));
-    const giros = categorias.getByRole('button', { name: 'Giros de negocio', pressed: true });
-    const motivos = categorias.getByRole('button', { name: 'Motivos de modificación', pressed: false });
+    const categorias = within(screen.getByRole('navigation', { name: 'Catálogos de texto' }));
+    const giros = categorias.getByRole('button', { name: /^Giros de negocio/, current: true });
+    const motivos = categorias.getByRole('button', { name: /^Motivos de modificación/ });
+    expect(motivos).not.toHaveAttribute('aria-current');
+    // Cada nombre lleva su cantidad de textos.
+    expect(giros).toHaveTextContent('Giros de negocio2');
+    expect(motivos).toHaveTextContent('Motivos de modificación1');
     expect(screen.queryByRole('heading', { name: 'Motivos de modificación' })).toBeNull();
     expect(within(tarjeta('Giros de negocio')).getByText('Energía')).toBeInTheDocument();
     const borrador = screen.getByRole('textbox', { name: 'Nuevo texto en Giros de negocio' });
     fireEvent.change(borrador, { target: { value: 'Minería' } });
 
     fireEvent.click(motivos);
-    expect(motivos).toHaveAttribute('aria-pressed', 'true');
+    expect(motivos).toHaveAttribute('aria-current', 'true');
     expect(screen.getByRole('heading', { name: 'Motivos de modificación' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Giros de negocio' })).toBeNull();
 
     fireEvent.click(giros);
-    expect(giros).toHaveAttribute('aria-pressed', 'true');
+    expect(giros).toHaveAttribute('aria-current', 'true');
     expect(screen.getByRole('textbox', { name: 'Nuevo texto en Giros de negocio' })).toHaveValue('Minería');
   });
 
@@ -64,7 +68,7 @@ describe('CatalogosTextoSeccion', () => {
     montar(crearEstadoApi({ catalogos: catalogos(), rol: 'SUPERVISOR' }));
 
     expect(await screen.findByRole('heading', { name: 'Giros de negocio' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Motivos de modificación' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Motivos de modificación/ })).toBeNull();
   });
 
   it('aclara que editar un catálogo no cambia lo ya registrado', async () => {
@@ -86,6 +90,12 @@ describe('CatalogosTextoSeccion', () => {
     expect(within(giros).getByLabelText('Nuevo texto en Giros de negocio')).toHaveValue('');
   });
 
+  it('en pantallas angostas el mismo cambio se hace con un selector', async () => {
+    montar(crearEstadoApi({ catalogos: catalogos() }));
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Catálogo' }), { target: { value: 'motivos-modificacion' } });
+    expect(screen.getByRole('heading', { name: 'Motivos de modificación' })).toBeInTheDocument();
+  });
+
   it('A3: «Agregar» está arriba de la lista; lo agregado se confirma con un toast y se ve primero y resaltado', async () => {
     const giros = ['Agroindustria', 'Alimentos', 'Banca', 'Comercio', 'Construcción', 'Educación', 'Energía', 'Hotelería', 'Minería', 'Pesca', 'Salud', 'Transporte'];
     montar(crearEstadoApi({ catalogos: [catalogoApi('giros', 'Giros de negocio', giros)] }));
@@ -95,7 +105,9 @@ describe('CatalogosTextoSeccion', () => {
     const tabla = within(tarjetaGiros).getByRole('table', { name: 'Giros de negocio' });
     expect(campo.compareDocumentPosition(tabla) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Catálogo largo: tiene buscador.
-    expect(within(tarjetaGiros).getByRole('searchbox', { name: 'Buscar en la tabla' })).toBeInTheDocument();
+    const buscador = within(tarjetaGiros).getByRole('searchbox', { name: 'Buscar en la tabla' });
+    // Buscar y agregar comparten la barra.
+    expect(buscador.closest('.dt__toolbar')).toContainElement(campo);
 
     fireEvent.change(campo, { target: { value: 'Logística fría' } });
     fireEvent.click(within(tarjetaGiros).getByRole('button', { name: 'Agregar' }));

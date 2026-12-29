@@ -3,14 +3,14 @@ import { Badge } from '../../../shared/ui/atoms/Badge';
 import { DataTable, type ColumnaTabla } from '../../../shared/ui/molecules/DataTable';
 import { TicketHeader } from '../../../shared/ui/molecules/TicketHeader';
 import { mensajeDeError } from '../../../shared/api/errores';
-import { fechaLocal } from '../../../shared/lib/fecha';
+import { fechaCorta, fechaLocal } from '../../../shared/lib/fecha';
 import { EstadoCargando, EstadoError } from '../../cliente-expediente/components/EstadoConsulta';
 import { etiquetaTipoServicio } from '../../cliente-expediente/model/catalogos-servicio';
 import { useTecnicosProgramables, useVisitasDelDia, useVisitasDelMes } from '../api/use-programacion';
 import { AccionesVisita } from '../components/AccionesVisita';
 import { CalendarioMensual, NavegacionMes } from '../components/CalendarioMensual';
 import { FormularioVisita } from '../components/FormularioVisita';
-import { primerDiaDelMes, ultimoDiaDelMes } from '../model/calendario';
+import { etiquetaMes, primerDiaDelMes, ultimoDiaDelMes } from '../model/calendario';
 import { ESTADOS_VISITA, type PreseleccionVisita, type VisitaProgramacion } from '../model/programacion';
 import './programacion-page.css';
 import { CampoFecha } from '../../../shared/ui/molecules/CampoFecha';
@@ -78,7 +78,7 @@ export function ProgramacionPage({ preseleccion }: { preseleccion?: Preseleccion
   return (
     <div className="prog-page">
       <TicketHeader
-        code={mensual ? `${visitasMes.data?.length ?? 0} VISITAS · ${mes.slice(0, 7)}` : `${agenda.length} VISITAS · ${fechaAgenda}`}
+        code={mensual ? `${visitasMes.data?.length ?? 0} VISITAS · ${etiquetaMes(mes).toUpperCase()}` : `${agenda.length} VISITAS · ${fechaCorta(fechaAgenda).toUpperCase()}`}
         title="Programación de visitas"
         meta="Un técnico activo solo puede abrir una inspección o sumarse a ella si es el titular de la visita, si ya participa en la inspección, si la visita no tiene titular o si es una atención en sede."
       />

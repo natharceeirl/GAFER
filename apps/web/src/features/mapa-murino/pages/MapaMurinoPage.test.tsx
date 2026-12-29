@@ -46,12 +46,13 @@ const sede = {
 };
 
 /** El mapa se ubica por cliente y sede: se simula también la parte de Mantenimiento que los lista. */
-function simular(inicial: Parameters<typeof simularApiMapa>[1] = {}, { clientes = [cliente], sedes = [sede] } = {}) {
+function simular(inicial: Parameters<typeof simularApiMapa>[1] = {}, { clientes = [cliente], sedes = [sede], inicial: sedeInicial = null as SeleccionMapa | null | Response } = {}) {
   const estado = simularApiMapa(fetchMock, inicial);
   const mapa = fetchMock.getMockImplementation()!;
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
     const ruta = new URL(String(url)).pathname.replace(/^\/api/, '');
     if (ruta === '/mantenimiento/clientes') return json(200, { total: clientes.length, items: clientes });
+    if (ruta === '/mapa-murino/sede-inicial') return sedeInicial instanceof Response ? sedeInicial : json(200, { sede: sedeInicial });
     if (ruta === `/mantenimiento/proyectos/cliente/${CLIENTE_ID}`) return json(200, sedes);
     if (ruta.startsWith('/mantenimiento/servicios-contratados/proyecto/')) return json(200, []);
     return mapa(url, init);
@@ -95,6 +96,41 @@ describe('MapaMurinoPage', () => {
     cleanup();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  describe('sede con que se abre', () => {
+    const anterior = { ...cliente, id: 'f2222222-2222-4222-8222-222222222222', codigoCorto: 'AAA', razonSocial: 'AAA S.A.' };
+    const otraSede = { ...sede, id: 'f3333333-3333-4333-8333-333333333333', nombre: 'Almacén' };
+    const datos = { clientes: [anterior, cliente], sedes: [otraSede, sede], inicial: { clienteId: CLIENTE_ID, proyectoId: PROYECTO_ID } };
+    const consultas = (fin: string) => llamadasApi(fetchMock, 'GET', fin).length;
+
+    it('sin selección abre la primera sede con estaciones, no el primer cliente, y sin consultar cada cliente', async () => {
+      simular({}, datos);
+      montar();
+      const campoCliente = await screen.findByRole('combobox', { name: 'Cliente' });
+      expect(campoCliente).toHaveValue('KAPPA · Kappa Renovación S.A.');
+      await waitFor(() => expect(screen.getByRole('combobox', { name: 'Sede' })).toHaveValue('PLANTA_CHILCA'));
+      expect(consultas('/sede-inicial')).toBe(1);
+      expect(consultas(`/cliente/${anterior.id}`)).toBe(0);
+    });
+
+    it('una selección que llega de otra pantalla o de la persona manda, y no pregunta por la inicial', async () => {
+      simular({}, datos);
+      montar('ADMINISTRADOR', { clienteId: CLIENTE_ID, proyectoId: otraSede.id });
+      await screen.findByRole('combobox', { name: 'Cliente' });
+      await waitFor(() => expect(screen.getByRole('combobox', { name: 'Sede' })).toHaveValue('Almacén'));
+      expect(consultas('/sede-inicial')).toBe(0);
+    });
+
+    it.each([
+      ['ninguna sede tiene estaciones', null],
+      ['la lectura falla', json(500, { message: 'x' })],
+    ])('si %s, abre el primer cliente', async (_caso, inicial) => {
+      simular({}, { ...datos, clientes: [cliente, anterior], inicial });
+      montar();
+      expect(await screen.findByRole('combobox', { name: 'Cliente' })).toHaveValue('KAPPA · Kappa Renovación S.A.');
+      await waitFor(() => expect(screen.getByRole('combobox', { name: 'Sede' })).toHaveValue('Almacén'));
+    });
   });
 
   it('permite buscar cliente y sede en la barra del encabezado', async () => {
@@ -160,7 +196,7 @@ describe('MapaMurinoPage', () => {
     simular({ visitas: { [PLANO_ID]: [visitaApi()] }, mapas: { [VISITA_1]: mapaVisitaApi() } });
     montar();
     const control = await screen.findByRole('region', { name: 'Visitas del plano' });
-    expect(control).toHaveTextContent(/Visita 1 de 1 · 01.*2026/);
+    expect(control).toHaveTextContent(/Visita 1 de 1 · 1 oct 2026/);
     expect(within(control).getByText('Instalación')).toBeInTheDocument();
     expect(within(control).queryByRole('slider')).toBeNull();
     expect(within(control).queryByRole('button')).toBeNull();
@@ -174,11 +210,11 @@ describe('MapaMurinoPage', () => {
     const anterior = within(control).getByRole('button', { name: 'Visita anterior' });
     const siguiente = within(control).getByRole('button', { name: 'Visita siguiente' });
     expect(within(control).queryByRole('slider')).toBeNull();
-    expect(control).toHaveTextContent(/Visita 2 de 2 · 15.*2026/);
+    expect(control).toHaveTextContent(/Visita 2 de 2 · 15 oct 2026/);
     expect(siguiente).toBeDisabled();
     fireEvent.click(anterior);
 
-    expect(control).toHaveTextContent(/Visita 1 de 2 · 01.*2026/);
+    expect(control).toHaveTextContent(/Visita 1 de 2 · 1 oct 2026/);
     expect(within(control).getByText('Instalación')).toBeInTheDocument();
     expect(within(control).queryByText(/reubicada|nueva/)).toBeNull();
     expect(anterior).toBeDisabled();
@@ -207,7 +243,7 @@ describe('MapaMurinoPage', () => {
     await screen.findByText('Visita 1 de 2');
     const barra = screen.getByRole('navigation', { name: 'Planos del proyecto' }).parentElement!;
     expect(within(barra).getByRole('button', { name: '+ Plano' })).toBeInTheDocument();
-    fireEvent.click(await within(barra).findByRole('button', { name: 'Generar reporte de roedores (visita del 01/10/2026)' }));
+    fireEvent.click(await within(barra).findByRole('button', { name: 'Generar reporte de roedores (visita del 1 oct 2026)' }));
 
     await esperarToast(/Reporte REPORTE-DEMO-001-2026/);
     const [, init] = llamadasApi(fetchMock, 'POST', '/documentos/reportes-roedores')[0];

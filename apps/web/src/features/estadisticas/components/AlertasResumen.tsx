@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Alerta, CategoriaAlerta } from '@gafer/contracts';
 import { BadgeCheck, CalendarClock, FileClock, FilePen, PackageMinus, Rat, Scale, UserX, X, type LucideIcon } from 'lucide-react';
-import { fechaCorta } from '../../../shared/lib/fecha';
+import { fechaCorta, fechasLegibles } from '../../../shared/lib/fecha';
 import { agruparAlertas, enlaceDeAlerta, type EnlaceAlerta } from '../model/estadisticas';
 import { DataTable } from '../../../shared/ui/molecules/DataTable';
 
@@ -136,7 +136,7 @@ export function AlertasResumen({ alertas, hoy, onAbrir }: Props) {
             filas={grupo.alertas}
             clave={(a) => a.id}
             ariaLabel={grupo.titulo}
-            busqueda={grupo.alertas.length > 5 ? { placeholder: 'Buscar en las alertas…', textoBusqueda: (a) => a.mensaje } : undefined}
+            busqueda={grupo.alertas.length > 5 ? { placeholder: 'Buscar en las alertas…', textoBusqueda: (a) => `${fechasLegibles(a.mensaje)} ${a.mensaje}` } : undefined}
             paginacion={{ tamanoInicial: 10 }}
             columnas={[
               {
@@ -154,7 +154,7 @@ export function AlertasResumen({ alertas, hoy, onAbrir }: Props) {
                         onAbrir(enlace);
                       }}
                     >
-                      <span className="alertas__texto">{a.mensaje}</span>
+                      <span className="alertas__texto">{fechasLegibles(a.mensaje)}</span>
                       <span className="alertas__ir">{DESTINO[enlace.tipo]}</span>
                     </button>
                   );

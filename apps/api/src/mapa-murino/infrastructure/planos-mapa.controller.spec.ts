@@ -3,6 +3,7 @@ import type { TokenPayload } from '../../auth/domain/ports/token.service.port';
 import { CrearPlanoUseCase } from '../application/crear-plano.usecase';
 import { ListarPlanosUseCase } from '../application/listar-planos.usecase';
 import { ListarVisitasPlanoUseCase } from '../application/listar-visitas-plano.usecase';
+import { ObtenerSedeInicialUseCase } from '../application/obtener-sede-inicial.usecase';
 import { ObtenerMapaVisitaUseCase } from '../application/obtener-mapa-visita.usecase';
 import { ObtenerEstadoMapaSyncUseCase } from '../application/obtener-estado-mapa-sync.usecase';
 import { RegistrarVisitaMapaUseCase } from '../application/registrar-visita-mapa.usecase';
@@ -50,6 +51,7 @@ async function armar(tecnicoTitularId: string | null) {
     new RegistrarVisitaMapaUseCase(repo),
     new ObtenerEstadoMapaSyncUseCase(sync),
     new LeerImagenPlanoUseCase(new ImagenPlanoRepositoryMemory(), new AlmacenImagenPlanoMemory()),
+    new ObtenerSedeInicialUseCase(repo),
   );
   const plano = await controller.crear(PROYECTO, { nombre: 'Planta', puntos: [], cerrado: true }, usuario('SUPERVISOR'));
   const registrar = (actor: TokenPayload) => controller.registrar(plano.id, 'v1', { estaciones: [estacion] }, actor);

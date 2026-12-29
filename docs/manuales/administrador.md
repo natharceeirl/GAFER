@@ -60,6 +60,7 @@ El menú lateral muestra, de arriba hacia abajo:
 Al pie del menú aparecen el nombre de usuario y el rol (**Administrador**).
 
 - Para ganar espacio, hacer clic en **Ocultar menú**. Para volver a verlo, hacer clic en **Mostrar menú**. El sistema recuerda esta preferencia por usuario.
+- En pantallas angostas (celular), el menú es una barra con el nombre de la sección. El botón **Abrir menú** muestra las opciones, la cuenta, el tema y **Cerrar sesión**; se cierra al elegir, con Escape o al tocar fuera.
 
 ---
 
@@ -113,7 +114,7 @@ Reglas:
 
 ### 4.4 Registrar o editar una sede
 
-1. En el expediente, hacer clic en **Nueva sede** (o en **Editar** junto a una sede existente).
+1. En el expediente, en la línea de **Proyectos activos**, hacer clic en **Nueva sede** (o en **Editar** junto a una sede existente).
 2. Completar:
    - **Nombre del proyecto**: de 4 a 20 caracteres en mayúsculas, sin espacios (por ejemplo, PLANTA o ALMACEN). No se puede repetir dentro del mismo cliente. La regla aplica también al cambiar el nombre; una sede antigua con un nombre de otro largo se puede editar sin cambiarlo.
    - **DNI de la persona natural**: solo en las sedes del cliente **VARIOS** (8 dígitos, no se repite dentro de VARIOS).
@@ -141,7 +142,7 @@ Para dar de baja una sede, hacer clic en **Desactivar**. Las sedes inactivas apa
    - **Observaciones del servicio (opcional)**: indicaciones para el técnico; las ve en la app, en la tarjeta de la visita.
 3. Hacer clic en **Registrar servicio** (o **Guardar servicio**).
 
-Para dar de baja un servicio, hacer clic en **Desactivar**; para reactivarlo, en **Activar**.
+Para dar de baja un servicio, abrir el menú **⋯** (**Más acciones**) de su fila y elegir **Desactivar servicio**; para reactivarlo, **Activar servicio**.
 
 ### 4.6 Cambiar el estado de trabajo de un servicio
 
@@ -155,6 +156,7 @@ Los botones disponibles dependen del estado actual:
 | Ejecutado | **Marcar concluido**, **Cancelar** |
 | Concluido o Cancelado | **Reabrir** |
 
+- Las acciones están en el menú **⋯** (**Más acciones**) de la fila del servicio.
 - **Marcar ejecutado** y **Marcar concluido** se aplican de inmediato.
 - **Cancelar** y **Reabrir** piden un **Motivo** de al menos 5 caracteres, que queda en la bitácora de auditoría. Escribirlo y hacer clic en **Confirmar cancelación** o **Confirmar reapertura**; para desistir, **Volver**.
 
@@ -324,7 +326,7 @@ El vencimiento debe ser posterior a la emisión, y la emisión no puede ser ante
 ### 7.1 Elegir cliente, sede y plano
 
 1. Abrir **Mapa Murino**.
-2. Elegir el **Cliente** y la **Sede** en los selectores.
+2. Se abre la primera sede que tiene un plano con estaciones. Para ver otra, elegir el **Cliente** y la **Sede** en los selectores.
 3. Hacer clic en la pestaña del plano que se quiere ver. El contador indica cuántos planos tiene la sede (máximo 20).
 
 ### 7.2 Crear un plano
@@ -370,7 +372,7 @@ Si la sede no tiene visitas con estaciones registradas, el sistema muestra un me
 
 ## 8. Mantenimiento
 
-Al abrir **Mantenimiento**, el menú interno muestra **Insumos**, **Equipos**, **Proveedores**, **Personal**, **Configuración**, **Datos de la empresa**, **Catálogos de texto**, **Etiquetas de códigos** y **Campos del formulario**.
+Al abrir **Mantenimiento**, el menú interno muestra **Insumos**, **Equipos**, **Proveedores**, **Personal**, **Empresa y firma**, **Catálogos de texto**, **Etiquetas de códigos** y **Campos del formulario**.
 
 ### 8.1 Insumos
 
@@ -443,21 +445,27 @@ Si un equipo **Operativo** tiene su **Próximo mantenimiento** dentro de los pr�
 
 > **Claves de acceso:** la clave no se define en esta pantalla. Mientras una persona no tenga clave asignada, no puede iniciar sesión. Ver «Limitaciones conocidas».
 
-### 8.4 Configuración
+### 8.4 Empresa y firma
 
-Esta sección define lo que se estampa en los PDF.
+Esta sección reúne lo que identifica a GAFER en los PDF. Cada bloque se guarda con su propio botón y no guarda los demás.
 
-1. En **Configuración**, completar **Firma estampada en los PDF**:
+**Datos de la empresa:** completar **Razón social**, **RUC**, **Dirección** y **Teléfono**, y hacer clic en **Guardar datos de la empresa**.
+
+**Licencia sanitaria:** elegir el PDF (hasta 10 MB) y hacer clic en **Guardar licencia sanitaria**.
+
+**Firma y resolución:**
+
+1. Completar **Firma estampada en los PDF**:
    - **Nombre completo** del Director Técnico.
    - **N° de CIP** (solo números).
    - **Firma gráfica**: imagen PNG o JPG con fondo claro, de hasta 1 MB. Para cambiarla, cargar otra o usar **Quitar firma**.
 2. Completar **Resolución sanitaria de GAFER**.
-3. Hacer clic en **Guardar configuración**.
+3. Hacer clic en **Guardar firma y resolución**.
 
 Reglas:
 
 - El Director Técnico se estampa solo en los **próximos** documentos que se aprueben. Los PDF ya aprobados no cambian.
-- Solo el Administrador puede modificar la configuración; el Supervisor solo la consulta.
+- Solo el Administrador puede modificar esta sección; el Supervisor solo consulta la firma y la resolución.
 
 ### 8.5 Catálogos de texto
 
@@ -465,21 +473,23 @@ Los catálogos de texto alimentan las listas de los formularios (por ejemplo, el
 
 El Supervisor también edita los catálogos de texto (tipos de hallazgo, acciones correctivas, observaciones, recomendaciones, giros de negocio los distritos y las opciones del formulario de campo). **Motivos de modificación** lo edita solo el Administrador.
 
-- **Agregar un texto:** escribirlo en **Agregar texto al catálogo…** y hacer clic en **Agregar** (o pulsar Enter).
-- **Corregir un texto:** hacer clic en **Editar**, modificarlo y hacer clic en **Guardar** (o **Cancelar**).
-- **Quitar un texto:** hacer clic en **×**.
+Los catálogos aparecen en una lista a la izquierda, con la cantidad de textos de cada uno (en pantallas angostas, en el selector **Catálogo**). Se muestra uno a la vez.
+
+- **Agregar un texto:** escribirlo en el campo junto a **Agregar**, arriba a la derecha de la tabla, y hacer clic en **Agregar** (o pulsar Enter). El campo con la lupa, a la izquierda, es para buscar.
+- **Corregir un texto:** hacer clic en el ícono **Editar**, modificarlo y hacer clic en **Guardar** (o **Cancelar**).
+- **Quitar un texto:** hacer clic en el ícono **Quitar** y confirmar.
 
 Regla: **el texto del catálogo se copia** en cada formulario al momento de usarlo. Los cambios se aplican desde ese momento y **no alteran lo ya registrado** en visitas y documentos anteriores.
 
 También son catálogos de texto las opciones del formulario de campo: **Métodos de aplicación**, **Estado general del área**, **Niveles de infestación**, **Tipos de infestación** y **Causas de malas condiciones de una estación**. La app los descarga al sincronizar y los usa sin señal.
 
-- **Vínculos** (solo en **Tipos de hallazgo** y **Acciones correctivas**): hacer clic en **Vínculos** junto al texto, marcar los tipos de servicio donde se ofrece y, en una acción correctiva, los hallazgos a los que responde. Hacer clic en **Guardar vínculos**. Sin nada marcado, el texto se ofrece en todos los servicios.
+- **Servicios donde aparece** (solo en **Tipos de hallazgo** y **Acciones correctivas**): hacer clic en el ícono de enlace de la fila, marcar los tipos de servicio donde se ofrece y, en una acción correctiva, los hallazgos a los que responde, y hacer clic en **Guardar**. Sin nada marcado, se ofrece en todos los servicios. Cada fila muestra sus servicios (o **Todos los servicios**) y, en las acciones, **Responde a**.
 
 ### 8.6 Etiquetas de códigos
 
-Cambia el texto que se muestra para las **Presentaciones de insumo**, los **Tipos de equipo** y los **Tipos de cebo** (solo el Administrador: son códigos de insumos y equipos, no catálogos de texto). Se edita la etiqueta de cada opción y se hace clic en **Guardar**. Las opciones de fábrica no se quitan porque el sistema las usa en sus reglas. Los documentos ya cerrados conservan la etiqueta que tenían.
+Cambia el texto que se muestra para las **Presentaciones de insumo**, los **Tipos de equipo** y los **Tipos de cebo** (solo el Administrador: son códigos de insumos y equipos, no catálogos de texto). Se elige la lista a la izquierda, se editan las etiquetas y se hace clic en **Guardar cambios**, que se habilita solo si algo cambió. Si pasa a otra lista con cambios sin guardar, el sistema pregunta antes de descartarlos. Las opciones de fábrica no se quitan porque el sistema las usa en sus reglas. Los documentos ya cerrados conservan la etiqueta que tenían.
 
-En **Presentaciones de insumo** y **Tipos de equipo** también se pueden agregar **Opciones personalizadas**: escribir un código de 2 a 40 caracteres (letras sin tilde, números o guiones bajos) y su etiqueta, y hacer clic en **Agregar opción**. Luego se pueden renombrar, desactivar o reactivar. En **Tipos de cebo** no se agregan opciones, porque la app usa una lista fija; para otro cebo, el técnico elige **Otro** y lo describe.
+En **Presentaciones de insumo** y **Tipos de equipo** también se pueden agregar **Opciones personalizadas**: escribir un código de 2 a 40 caracteres (letras sin tilde, números o guiones bajos) y su etiqueta, y hacer clic en **Agregar opción**. Quedan en la misma tabla: se renombran con **Guardar cambios** y se desactivan o reactivan con el ícono de la fila. En **Tipos de cebo** no se agregan opciones, porque la app usa una lista fija; para otro cebo, el técnico elige **Otro** y lo describe.
 
 ### 8.7 Campos del formulario
 
@@ -523,7 +533,7 @@ El Panel de control es la pantalla inicial. En la cabecera ofrece **Nuevo client
 
   Hacer clic en una tarjeta para ver la lista; cada fila lleva a su destino (**Abrir documento →**, **Ver mapa →**, **Ver cliente →**, **Ver inventario →** o **Ver equipos →**). Para cerrar la lista, **Ocultar**.
 - **Servicios de hoy**: visitas del día con hora, cliente, servicio, técnico y estado (**Pendiente**, **En curso** o **Cerrado**).
-- **Documentos pendientes**: documentos en revisión y observados. Hacer clic en uno para abrirlo.
+- **Documentos pendientes**: documentos en revisión y observados. Mientras un documento no tiene número se muestra su tipo (Informe, Reporte o Certificado). Hacer clic en uno para abrirlo.
 
 ### 9.2 Pestaña Estadísticas
 
@@ -563,7 +573,7 @@ Un mismo lote se puede registrar más de una vez (por ejemplo, si el proveedor l
 
 ### 10.2 Fijar el umbral mínimo
 
-1. En la tabla, en la columna **Umbral mínimo** del producto, escribir la cantidad (0 o más, hasta 3 decimales). Dejar el campo vacío quita el umbral.
+1. En la tabla, en la columna **Umbral mínimo** del producto, hacer clic en el lápiz y escribir la cantidad (0 o más, hasta 3 decimales). Dejar el campo vacío quita el umbral. Escape o la **×** cancelan.
 2. Hacer clic en **Guardar** en esa misma fila.
 
 ### 10.3 Revisar alertas
@@ -582,14 +592,16 @@ El Registro de auditoría es solo de lectura: nadie puede modificar ni eliminar 
 ### 11.1 Buscar eventos
 
 1. Abrir **Auditoría**.
-2. Completar los filtros necesarios: **Desde**, **Hasta**, **Rol**, **Módulo**, **Usuario**, **Acción**, **Entidad**, **ID de la entidad** y **Buscar texto**.
+2. Completar los filtros necesarios: **Desde**, **Hasta**, **Módulo** y **Buscar texto**. En **Más filtros** están **Rol**, **Usuario**, **Acción**, **Entidad** e **ID de la entidad**; el botón indica cuántos tienen valor.
 3. Hacer clic en **Buscar**. Para quitar los filtros, **Limpiar**.
 4. Recorrer los resultados con **Anterior** y **Siguiente** (20 eventos por página). Las fechas se muestran en hora de Lima.
+
+Cada fila dice en palabras qué se hizo (por ejemplo, **Registró una entrada de stock**) y sobre qué (por ejemplo, **Insumo · Cipermax 25 EC**). Si el registro ya no existe, se muestra su tipo y un ID corto.
 
 ### 11.2 Ver el detalle de un evento
 
 1. Hacer clic en el texto de la columna **Acción**.
-2. El panel lateral muestra los datos del evento y la tabla **Valor anterior y nuevo** (campo, valor anterior, valor nuevo y tipo de cambio).
+2. El panel lateral muestra los datos del evento, con el código técnico de la acción y el ID completo, y la tabla **Valor anterior y nuevo** (campo, valor anterior, valor nuevo y tipo de cambio).
 
 ### 11.3 Exportar a CSV
 

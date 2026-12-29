@@ -11,7 +11,7 @@ import {
 } from '@gafer/contracts';
 import { fechaCorta } from '../../../shared/lib/fecha';
 import { useContenidoReporte } from '../api/use-documentos';
-import { bloque, BloqueInforme, campos, CARGOS, conUnidad, etiquetaDrt, lista, vientoConUnidad } from './bloques-contenido';
+import { bloque, BloqueInforme, campos, CARGOS, conUnidad, etiquetaDrt, lista, TablaContenido, vientoConUnidad } from './bloques-contenido';
 import { CargandoDocumentos, ErrorLecturaDocumentos } from './EstadoConsultaDocumentos';
 import { ImagenInformeMiniatura } from './ImagenInformeMiniatura';
 import './contenido-informe.css';
@@ -26,23 +26,6 @@ const SIN_DATO = '—';
 const MAXIMO_FOTOS_PDF = 12;
 
 const gramos = (valor: number | undefined) => (valor === undefined ? SIN_DATO : `${valor} g`);
-
-function Tabla({ nombre, columnas, filas }: { nombre: string; columnas: string[]; filas: ReactNode[][] }) {
-  return (
-    <div className="contenido-informe__tabla" role="region" aria-label={nombre} tabIndex={0}>
-      <table>
-        <thead>
-          <tr>{columnas.map((c) => <th key={c} scope="col">{c}</th>)}</tr>
-        </thead>
-        <tbody>
-          {filas.map((fila, i) => (
-            <tr key={i}>{fila.map((celda, j) => (j === 0 ? <th key={j} scope="row">{celda}</th> : <td key={j}>{celda}</td>))}</tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 /** Las frases de «Situación actual» del PDF. */
 function situacionActual(d: ContenidoReporteRoedores): string[] {
@@ -79,10 +62,10 @@ function filaEstacion(e: Estacion, fechaVisita: string, conAura: boolean): React
   ];
 }
 
-function contenido(d: ContenidoReporteRoedores, id: string, hoy: string, momento: (iso: string) => string) {
+function contenido(d: ContenidoReporteRoedores, id: string, momento: (iso: string) => string) {
   const v = d.visita;
   const e = d.estadisticas;
-  const fecha = (valor: string) => fechaCorta(valor, hoy);
+  const fecha = (valor: string) => fechaCorta(valor);
   const conAura = d.presentacion?.aura ?? true;
   const variosPlanos = d.planos.length > 1;
   const hora = [v?.servicio.horaInicio, v?.servicio.horaFin].filter(Boolean).map((h) => h!.slice(0, 5)).join(' a ');
@@ -109,7 +92,7 @@ function contenido(d: ContenidoReporteRoedores, id: string, hoy: string, momento
   const bloques = [
     bloque(
       'Resumen de estaciones',
-      <Tabla
+      <TablaContenido
         nombre="Resumen de estaciones"
         columnas={['Plano', 'Estaciones', ...ESTADOS.map((x) => LEYENDA_ESTADO_VISITA[x].texto)]}
         filas={d.planos.map((p) => [
@@ -124,7 +107,7 @@ function contenido(d: ContenidoReporteRoedores, id: string, hoy: string, momento
     bloque('Estado por estación', d.planos.map((p) => (
       <div key={p.planoId}>
         {variosPlanos ? <h4>{p.nombre}</h4> : null}
-        <Tabla
+        <TablaContenido
           nombre={`Estaciones de ${p.nombre}`}
           columnas={['Estación', 'Tipo', 'Cebo', 'Cantidad', 'Consumo', 'Estado', ...(conAura ? ['Aura'] : []), 'Observaciones']}
           filas={p.estaciones.map((est) => filaEstacion(est, d.fechaVisita, conAura))}
@@ -134,7 +117,7 @@ function contenido(d: ContenidoReporteRoedores, id: string, hoy: string, momento
     bloque(
       'Insumos utilizados',
       e && e.insumos.length > 0 && (
-        <Tabla
+        <TablaContenido
           nombre="Cebo repuesto en las estaciones"
           columnas={['Rodenticida', 'Lote', 'Vencimiento', 'Estaciones', 'Total repuesto']}
           filas={e.insumos.map((i) => [
@@ -145,7 +128,7 @@ function contenido(d: ContenidoReporteRoedores, id: string, hoy: string, momento
       productos.length > 0 && (
         <div>
           <h4>Productos declarados al cierre</h4>
-          <Tabla nombre="Productos declarados al cierre" columnas={['Producto', 'Reg. DIGESA', 'Lote', 'Vencimiento', 'Cantidad']} filas={productos} />
+          <TablaContenido nombre="Productos declarados al cierre" columnas={['Producto', 'Reg. DIGESA', 'Lote', 'Vencimiento', 'Cantidad']} filas={productos} />
         </div>
       ),
     ),
@@ -155,7 +138,7 @@ function contenido(d: ContenidoReporteRoedores, id: string, hoy: string, momento
     bloque('Historial de consumos', historial.length > 0 && (
       <details>
         <summary>Ver las últimas inspecciones de cada estación</summary>
-        <Tabla nombre="Historial de consumos" columnas={['Estación', 'Fecha', 'Cebo', 'Consumo', 'Repuesto', 'Observaciones']} filas={historial} />
+        <TablaContenido nombre="Historial de consumos" columnas={['Estación', 'Fecha', 'Cebo', 'Consumo', 'Repuesto', 'Observaciones']} filas={historial} />
       </details>
     )),
     bloque('Personal', v && lista(v.personal.map(({ nombre, cargo }) => (cargo ? `${nombre} · ${CARGOS[cargo] ?? cargo}` : nombre)))),
@@ -189,7 +172,7 @@ function contenido(d: ContenidoReporteRoedores, id: string, hoy: string, momento
 }
 
 /** Contenido del reporte de roedores, como lo imprimirá su PDF. Es de lectura: los textos se corrigen en el informe de la visita. */
-export function ContenidoReporteSeccion({ id, hoy, momento }: { id: string; hoy: string; momento: (iso: string) => string }) {
+export function ContenidoReporteSeccion({ id, momento }: { id: string; momento: (iso: string) => string }) {
   const consulta = useContenidoReporte(id);
   return (
     <section className="documento-seccion contenido-informe" aria-labelledby="contenido-reporte-titulo">
@@ -198,7 +181,7 @@ export function ContenidoReporteSeccion({ id, hoy, momento }: { id: string; hoy:
       {consulta.isError ? (
         <ErrorLecturaDocumentos error={consulta.error} recurso="el contenido del reporte" onReintentar={() => void consulta.refetch()} />
       ) : null}
-      {consulta.data ? contenido(consulta.data, id, hoy, momento) : null}
+      {consulta.data ? contenido(consulta.data, id, momento) : null}
     </section>
   );
 }

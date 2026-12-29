@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Equipo, EstadoOperativoEquipo } from '@gafer/contracts';
 import { Pencil } from 'lucide-react';
+import { fechaCorta } from '../../../shared/lib/fecha';
 import { mensajeDeError } from '../../../shared/api/errores';
 import { toast } from '../../../shared/lib/toast';
 import { Button } from '../../../shared/ui/atoms/Button';
@@ -63,7 +64,7 @@ export function EquiposSeccion({ onNuevo, onEditar, resaltarId = null }: Props) 
           { id: 'codigo', etiqueta: 'Código', render: (e) => <span className="mant-tabla__mono">{e.codigoInterno}</span>, valorOrden: (e) => e.codigoInterno },
           { id: 'tipo', etiqueta: 'Tipo', render: (e) => etiquetaTipoEquipo(e.tipo), valorOrden: (e) => etiquetaTipoEquipo(e.tipo) },
           { id: 'marca', etiqueta: 'Marca y modelo', render: (e) => e.marcaModelo ?? '—', valorOrden: (e) => e.marcaModelo },
-          { id: 'proximo', etiqueta: 'Próx. mantenimiento', render: (e) => e.proximoMantenimiento ?? '—', valorOrden: (e) => e.proximoMantenimiento },
+          { id: 'proximo', etiqueta: 'Próx. mantenimiento', render: (e) => e.proximoMantenimiento ? fechaCorta(e.proximoMantenimiento) : '—', valorOrden: (e) => e.proximoMantenimiento },
           {
             id: 'estado',
             etiqueta: 'Estado',

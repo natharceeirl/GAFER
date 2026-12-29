@@ -1,4 +1,5 @@
 import type { EventoAuditoriaListado, ExportacionAuditoriaFiltros } from '@gafer/contracts';
+import type { ReferenciaEntidad } from '../nombre-entidad';
 
 export const REGISTRO_AUDITORIA_REPOSITORY = Symbol('REGISTRO_AUDITORIA_REPOSITORY');
 
@@ -12,6 +13,8 @@ export interface RegistroAuditoriaRepository {
     filtros: FiltrosRegistroAuditoria,
     pagina: { limit: number; offset: number },
   ): Promise<{ total: number; items: EventoAuditoriaListado[] }>;
+  /** Nombres actuales de esas entidades, por `claveReferencia`; las que ya no existen no aparecen. Una consulta por tipo. */
+  nombresDe(referencias: ReferenciaEntidad[]): Promise<Map<string, string>>;
   contar(filtros: FiltrosRegistroAuditoria): Promise<number>;
   /** Hasta `limite` eventos que cumplen los filtros, del más reciente al más antiguo. */
   listar(filtros: FiltrosRegistroAuditoria, limite: number): Promise<EventoAuditoriaListado[]>;

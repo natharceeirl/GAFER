@@ -27,7 +27,7 @@ describe('Registro de auditoría: casos de uso (GAF-75)', () => {
   let auditoria: { registrarEvento: jest.Mock };
 
   beforeEach(() => {
-    repo = { buscar: jest.fn(), contar: jest.fn(), listar: jest.fn() };
+    repo = { buscar: jest.fn(), contar: jest.fn(), listar: jest.fn(), nombresDe: jest.fn().mockResolvedValue(new Map()) };
     auditoria = { registrarEvento: jest.fn().mockResolvedValue(null) };
   });
 
@@ -40,7 +40,20 @@ describe('Registro de auditoría: casos de uso (GAF-75)', () => {
       const pagina = await consultar().ejecutar({ modulo: 'DOCUMENTOS', limit: 20, offset: 20 }, ADMIN);
 
       expect(repo.buscar).toHaveBeenCalledWith({ modulo: 'DOCUMENTOS' }, { limit: 20, offset: 20 });
-      expect(pagina).toEqual({ total: 41, limit: 20, offset: 20, items: [evento('TRANSICION')] });
+      expect(pagina).toEqual({ total: 41, limit: 20, offset: 20, items: [{ ...evento('TRANSICION'), entidadNombre: null }] });
+    });
+
+    it('nombra las entidades con lo que trae el evento y busca el resto en una sola llamada', async () => {
+      const cliente = { ...evento('CREAR_CLIENTE'), entidad: 'cliente', entidadId: 'c-1', payloadNuevo: { razonSocial: 'Kappa' } };
+      const entrada = { ...evento('ENTRADA_STOCK'), entidad: 'INSUMO', entidadId: 'i-1', payloadNuevo: { lote: 'L' } };
+      repo.buscar.mockResolvedValue({ total: 3, items: [cliente, entrada, evento('TRANSICION')] });
+      repo.nombresDe.mockResolvedValue(new Map([['insumo:i-1', 'Klerat']]));
+
+      const pagina = await consultar().ejecutar({ limit: 20, offset: 0 }, ADMIN);
+
+      expect(pagina.items.map((e) => e.entidadNombre)).toEqual(['Kappa', 'Klerat', null]);
+      expect(repo.nombresDe).toHaveBeenCalledTimes(1);
+      expect(repo.nombresDe).toHaveBeenCalledWith([{ tipo: 'insumo', id: 'i-1' }, { tipo: 'documento', id: 'd-1' }]);
     });
 
     it.each(['SUPERVISOR', 'TECNICO_OPERADOR'])('rechaza a %s aunque llegue a la aplicación (decisión C6)', async (rol) => {

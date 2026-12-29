@@ -119,7 +119,7 @@ describe('DocumentoDetailPage: corregir el reporte de roedores antes de aprobarl
     simularApiDocumentos(fetchMock, { detalle: reporte('OBSERVADO') });
     montar();
     const panel = await seccion();
-    fireEvent.click(screen.getByRole('button', { name: 'Vista previa PDF (borrador)' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Vista previa PDF (borrador)' }));
     fireEvent.click(within(panel).getByRole('button', { name: 'Actualizar estaciones y mapa' }));
 
     const dialogo = screen.getByRole('dialog', { name: 'Actualizar estaciones y mapa' });
@@ -158,11 +158,11 @@ describe('DocumentoDetailPage: corregir el reporte de roedores antes de aprobarl
     it.each(['ENVIADO_A_REVISION', 'OBSERVADO'] as const)('en %s muestra primero su contenido y deja el borrador del PDF en la otra vista', async (estado) => {
       simularApiDocumentos(fetchMock, { detalle: reporte(estado) });
       montar();
-      const vistas = await screen.findByRole('group', { name: 'Vistas del reporte' });
-      expect(within(vistas).getByRole('button', { name: 'Contenido', pressed: true })).toBeInTheDocument();
+      const vistas = await screen.findByRole('tablist', { name: 'Vistas del reporte' });
+      expect(within(vistas).getByRole('tab', { name: 'Contenido', selected: true })).toBeInTheDocument();
       expect(await screen.findByRole('region', { name: 'Estaciones de Planta baja' })).toBeVisible();
       expect(screen.queryByRole('heading', { name: 'PDF del documento' })).toBeNull();
-      fireEvent.click(within(vistas).getByRole('button', { name: 'Vista previa PDF (borrador)' }));
+      fireEvent.click(within(vistas).getByRole('tab', { name: 'Vista previa PDF (borrador)' }));
       expect(screen.getByRole('heading', { name: 'PDF del documento' })).toBeInTheDocument();
       expect(screen.getByRole('region', { name: 'Estaciones de Planta baja', hidden: true })).not.toBeVisible();
     });

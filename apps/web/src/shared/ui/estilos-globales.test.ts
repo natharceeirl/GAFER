@@ -39,6 +39,17 @@ describe('estilos globales', () => {
     expect(reglaDe('\\.app-shell--barra-oculta \\.app-shell__rail', css)).toMatch(/flex-basis:\s*60px/);
   });
 
+  it('un panel plegable no crea un contenedor de desplazamiento: el encabezado de su tabla caería sobre las filas', () => {
+    const hoja = reglaDe('\\.fold-panel__leaf', leerCss('./molecules/fold-panel.css'));
+    expect(hoja).toMatch(/overflow:\s*clip/);
+    expect(hoja).not.toMatch(/overflow(-[xy])?:\s*(hidden|auto|scroll)/);
+  });
+
+  it('en pantallas angostas la franja de la página no queda fija y lo fijo se mide desde la barra del menú', () => {
+    expect(leerCss('../../app/app-shell.css')).toMatch(/max-width: 720px[\s\S]*--gf-alto-barra:\s*56px/);
+    expect(leerCss('./molecules/ticket-header.css')).toMatch(/max-width: 720px[\s\S]*position:\s*static/);
+  });
+
   it('las tablas no tienen alto máximo ni scroll vertical propio: solo se desplaza la página', () => {
     const css = leerCss('./molecules/data-table.css');
 

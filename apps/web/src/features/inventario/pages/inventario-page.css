@@ -339,25 +339,46 @@
   overflow-wrap: anywhere;
 }
 
+.inv-umbral-lectura {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.inv-umbral-lectura__vacio {
+  color: var(--gf-ink-faint);
+}
+.inv-umbral-lectura__editar.boton-icono {
+  width: 30px;
+  height: 30px;
+  border-color: transparent;
+  color: var(--gf-ink-faint);
+}
+.inv-umbral-lectura__editar.boton-icono:hover {
+  border-color: var(--gf-rule-strong);
+}
+
 .inv-umbral {
   position: relative;
   display: grid;
-  grid-template-columns: 78px max-content;
+  grid-template-columns: 84px max-content max-content;
   align-items: center;
   gap: 6px;
 }
 .inv-umbral input {
   box-sizing: border-box;
-  width: 78px;
+  width: 84px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1.5px solid var(--gf-rule-strong);
+  border-radius: var(--gf-radius);
+  background: var(--gf-panel-raised);
+  color: var(--gf-ink);
+  font: 14px var(--gf-font-ui);
 }
-.inv-umbral .inv-umbral__guardar {
-  width: 30px;
-  min-height: 30px;
-  padding: 0;
-  border-width: 1px;
-}
-.inv-umbral__guardar.btn--secondary {
-  color: var(--gf-ink-faint);
+.inv-umbral .boton-icono {
+  width: 32px;
+  height: 32px;
 }
 .inv-umbral__etiqueta {
   position: absolute;

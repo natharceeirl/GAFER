@@ -1,4 +1,5 @@
 import type { FrecuenciaServicio } from '@gafer/contracts';
+import { fechaCorta } from '../../../shared/lib/fecha';
 
 /** Cada cuánto se repite: en días corridos o en meses calendario. PUNTUAL no se repite. */
 type Intervalo = { dias: number } | { meses: number };
@@ -22,6 +23,7 @@ const MESES_MAXIMOS = 12;
 
 const mesVisible = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const diaVisible = new Intl.DateTimeFormat('es-PE', { dateStyle: 'full', timeZone: 'UTC' });
+const diaSemana = new Intl.DateTimeFormat('es-PE', { weekday: 'long', timeZone: 'UTC' });
 
 function fechaUtc(fecha: string): Date {
   return new Date(`${fecha}T00:00:00Z`);
@@ -47,8 +49,14 @@ export function etiquetaMes(fecha: string): string {
   return mesVisible.format(fechaUtc(fecha));
 }
 
+/** Día completo para lectores de pantalla: «lunes, 28 de diciembre de 2026». */
 export function etiquetaDia(fecha: string): string {
   return diaVisible.format(fechaUtc(fecha));
+}
+
+/** Día en pantalla cuando importa el día de la semana: «lunes, 28 dic 2026». */
+export function etiquetaDiaCorta(fecha: string): string {
+  return `${diaSemana.format(fechaUtc(fecha))}, ${fechaCorta(fecha)}`;
 }
 
 /** Semanas de lunes a domingo, con espacios vacíos fuera del mes. */

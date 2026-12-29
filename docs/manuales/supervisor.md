@@ -66,12 +66,14 @@ El menú lateral muestra las siguientes opciones para el Supervisor:
 | **Clientes** | Consulta de la cartera de clientes y de su expediente. |
 | **Documentos** | Bandeja de aprobación de documentos. |
 | **Mapa Murino** | Planos, estaciones, historial por visita y reporte de roedores. |
-| **Mantenimiento** | Catálogos de texto (edición) y Configuración (solo lectura). |
+| **Mantenimiento** | Catálogos de texto (edición) y Empresa y firma (solo lectura). |
 | **Inventario** | Stock de insumos y alertas (solo consulta). |
 
 La opción **Auditoría** no aparece para el Supervisor: es exclusiva del Administrador.
 
 Para ganar espacio en pantalla, pulsar **Ocultar menú** (« ). Para volver a verlo, pulsar **Mostrar menú** ( »). El sistema recuerda esta preferencia para cada usuario.
+
+En pantallas angostas (celular), el menú es una barra con el nombre de la sección. El botón **Abrir menú** muestra las opciones, la cuenta, el tema y **Cerrar sesión**; se cierra al elegir, con Escape o al tocar fuera.
 
 ---
 
@@ -204,7 +206,7 @@ El vencimiento debe ser posterior a la emisión, y la emisión no puede ser ante
 
 ### 4.11 Contenido y vista previa del reporte de roedores
 
-El reporte se abre en **Contenido**, con los mismos bloques que un informe: datos de la visita, estaciones y estadísticas por plano, insumos, observaciones, personal y fotos. El mapa y los gráficos se ven en **Vista previa PDF (borrador)**.
+El reporte se abre en **Contenido**, con los mismos bloques que un informe: datos de la visita, estaciones y estadísticas por plano, insumos, observaciones, personal y fotos. El mapa y los gráficos se ven en la pestaña **Vista previa PDF (borrador)**, sobre el contenido.
 
 Un **Reporte de Inspección de Roedores** **En revisión** u **Observado** todavía no tiene PDF final. Para revisar el mapa, la tabla de calor y los gráficos antes de aprobarlo:
 
@@ -272,7 +274,7 @@ El Mapa Murino muestra, por sede, los planos del programa de control de roedores
 ### 6.1 Elegir cliente, sede y plano
 
 1. Pulsar **Mapa Murino** en el menú lateral.
-2. Elegir el **Cliente** y la **Sede** en los selectores superiores.
+2. Se abre la primera sede que tiene un plano con estaciones. Para ver otra, elegir el **Cliente** y la **Sede** en los selectores superiores.
 3. Elegir el plano en las pestañas de planos. A la derecha se indica cuántos planos tiene la sede (por ejemplo, **3/20 planos**).
 
 También se llega al Mapa Murino desde una alerta de estación en aura roja del Panel de control (**Ver mapa →**) o con **Abrir Mapa Murino** en el expediente de un cliente.
@@ -364,7 +366,7 @@ El panel tiene cinco pestañas.
 
   Para ver el detalle, pulsar una tarjeta; para cerrarlo, pulsar **Ocultar**. Cada alerta lleva a su destino: **Abrir documento →**, **Ver mapa →**, **Ver cliente →** o **Ver inventario →**.
 - **Servicios de hoy**: visitas del día con hora, cliente, sede, servicio, técnico y estado, y el conteo de completados.
-- **Documentos pendientes**: documentos **En revisión** y **Observado**. Para abrir uno, pulsar su fila.
+- **Documentos pendientes**: documentos **En revisión** y **Observado**. Mientras un documento no tiene número se muestra su tipo (Informe, Reporte o Certificado). Para abrir uno, pulsar su fila.
 
 ### 7.2 Estadísticas
 
@@ -417,21 +419,25 @@ El stock se descuenta automáticamente al cerrar cada servicio en la app. Las en
 
 ## 10. Mantenimiento
 
-El Supervisor ve dos secciones: **Catálogos de texto** (se abre primero) y **Configuración**.
+El Supervisor ve dos secciones: **Catálogos de texto** (se abre primero) y **Empresa y firma**.
 
 ### 10.1 Catálogos de texto
 
 Son las listas de textos que usan los formularios: **Tipos de hallazgo**, **Acciones correctivas**, **Observaciones técnicas**, **Recomendaciones al cliente** y **Giros de negocio**, entre otras. **Motivos de modificación** está reservado al Administrador y no aparece para el Supervisor.
 
-- **Agregar un texto**: escribirlo en **Agregar texto al catálogo…** y pulsar **Agregar** (o la tecla Enter).
-- **Modificar un texto**: pulsar **Editar**, cambiar el texto y pulsar **Guardar** (o **Cancelar**).
-- **Quitar un texto**: pulsar **×** junto al texto. Se quita de inmediato, sin confirmación.
+Los catálogos aparecen en una lista a la izquierda, con la cantidad de textos de cada uno (en pantallas angostas, en el selector **Catálogo**). Se muestra uno a la vez.
+
+- **Agregar un texto**: escribirlo en el campo junto a **Agregar**, arriba a la derecha de la tabla, y pulsar **Agregar** (o la tecla Enter). El campo con la lupa, a la izquierda, es para buscar.
+- **Modificar un texto**: pulsar el ícono **Editar**, cambiar el texto y pulsar **Guardar** (o **Cancelar**).
+- **Quitar un texto**: pulsar el ícono **Quitar** y confirmar.
 
 Los cambios se aplican a los formularios desde ese momento y no alteran lo ya registrado en visitas y documentos. No se permiten textos vacíos ni repetidos.
 
-Las opciones del formulario de campo (métodos de aplicación, estado general, niveles y tipos de infestación, causas de malas condiciones de una estación) también se editan aquí. En **Tipos de hallazgo** y **Acciones correctivas**, el botón **Vínculos** indica en qué tipos de servicio se ofrece cada texto y, en una acción, a qué hallazgos responde. Sin nada marcado, se ofrece siempre.
+Las opciones del formulario de campo (métodos de aplicación, estado general, niveles y tipos de infestación, causas de malas condiciones de una estación) también se editan aquí.
 
-### 10.2 Configuración (solo lectura)
+- **Servicios donde aparece** (solo en **Tipos de hallazgo** y **Acciones correctivas**): pulsar el ícono de enlace de la fila, marcar los tipos de servicio donde se ofrece y, en una acción correctiva, los hallazgos a los que responde, y pulsar **Guardar**. Sin nada marcado, se ofrece en todos los servicios. Cada fila muestra sus servicios (o **Todos los servicios**) y, en las acciones, **Responde a**.
+
+### 10.2 Empresa y firma (solo lectura)
 
 Muestra los datos de la **Firma estampada en los PDF**: nombre completo y N° de CIP del Director Técnico, **Resolución sanitaria de GAFER** y la firma gráfica. Solo el Administrador puede modificarla.
 
@@ -446,7 +452,7 @@ Estas acciones están reservadas al **Administrador**:
 - Crear, editar, activar o desactivar **clientes, sedes y servicios**, y cambiar el estado de trabajo de un servicio.
 - Registrar **entradas de stock** y definir **umbrales mínimos** en el inventario.
 - Gestionar **Insumos**, **Equipos** y **Personal** en Mantenimiento (usuarios, claves, altas y bajas).
-- Modificar la **Configuración** (firma del Director Técnico y resolución sanitaria).
+- Modificar **Empresa y firma** (datos de la empresa, licencia, firma del Director Técnico y resolución sanitaria).
 - Editar el catálogo **Motivos de modificación**.
 - Editar las **Etiquetas de códigos** (presentaciones de insumo, tipos de equipo y tipos de cebo) y sus opciones personalizadas, y los **Campos del formulario**.
 
