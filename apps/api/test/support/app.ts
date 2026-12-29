@@ -23,6 +23,7 @@ import { ARCHIVO_ALMACENADO } from '../../src/shared/ports/archivo-almacenado.po
 import { ALMACEN_IMAGEN_PLANO } from '../../src/mapa-murino/domain/ports/almacen-imagen-plano';
 import { AlmacenImagenPlanoMemory } from '../../src/mapa-murino/infrastructure/almacen-imagen-plano.memory';
 import { TEST_DATABASE_URL } from './config';
+import { CARGOS, IDS_TOKEN_PRUEBA } from './auth';
 
 export interface TestApp {
   app: INestApplication;
@@ -74,6 +75,16 @@ export async function createTestApp(): Promise<TestApp> {
   await app.listen(0, '127.0.0.1');
   const baseUrl = await app.getUrl();
   const db = new Pool({ connectionString: TEST_DATABASE_URL });
+  // SEC-01: AuthGuard verifica el usuario en `personal`. Garantizamos los 3 usuarios de prueba sintéticos (sin clave).
+  for (let i = 0; i < CARGOS.length; i++) {
+    const cargo = CARGOS[i];
+    await db.query(
+      `INSERT INTO personal (id, dni, nombres, apellidos, cargo, telefono, usuario, estado)
+       VALUES ($1, $2, 'Prueba', $3, $4, '999999999', $5, 'ACTIVO')
+       ON CONFLICT (id) DO NOTHING`,
+      [IDS_TOKEN_PRUEBA[cargo], `8888000${i}`, cargo, cargo, `${cargo}.PRUEBA`],
+    );
+  }
 
   return {
     app,

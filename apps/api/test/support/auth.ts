@@ -25,10 +25,16 @@ export interface OpcionesToken {
   usuario?: string;
 }
 
+export const IDS_TOKEN_PRUEBA: Record<CargoPersonal, string> = {
+  ADMINISTRADOR: '00000000-0000-4000-8000-000000000001',
+  SUPERVISOR: '00000000-0000-4000-8000-000000000002',
+  TECNICO_OPERADOR: '00000000-0000-4000-8000-000000000003',
+};
+
 /** Emite un token válido para el cargo indicado, sin pasar por el login. */
 export function emitirToken(cargo: CargoPersonal, opciones: OpcionesToken = {}): string {
   const usuario = new Usuario(
-    opciones.id ?? randomUUID(),
+    opciones.id ?? IDS_TOKEN_PRUEBA[cargo],
     '00000000',
     'Prueba',
     cargo,
