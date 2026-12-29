@@ -5,34 +5,43 @@
   },
   "build": {
     "base": {
-      "pnpm": "11.20.0"
+      "pnpm": "11.20.0",
+      "env": {
+        "EXPO_PUBLIC_LIMPIEZA_LOCAL_DIAS": "0"
+      }
     },
     "development": {
       "extends": "base",
+      "environment": "development",
       "developmentClient": true,
-      "distribution": "internal",
-      "android": {
-        "buildType": "apk"
-      }
-    },
-    "preview": {
-      "extends": "base",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://reemplazar-dominio-api.invalid"
+        "EXPO_PUBLIC_APP_ENV": "development"
+      }
+    },
+    "preview": {
+      "extends": "base",
+      "environment": "preview",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_APP_ENV": "demo"
       }
     },
     "production": {
       "extends": "base",
+      "environment": "production",
       "distribution": "store",
       "android": {
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://reemplazar-dominio-api.invalid"
+        "EXPO_PUBLIC_APP_ENV": "production"
       }
     }
   }

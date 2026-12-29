@@ -20,7 +20,7 @@ export class GenerarVistaPreviaConsumer implements OnModuleDestroy {
   }
 
   /** Empieza a escuchar la cola de Redis (`REDIS_URL`). */
-  iniciar(concurrencia = Number(process.env.WORKER_PDF_CONCURRENCY ?? 2)): void {
+  iniciar(concurrencia = Number(process.env.WORKER_VISTA_PREVIA_CONCURRENCY ?? 1)): void {
     if (this.worker) return;
     this.worker = new Worker<TrabajoVistaPreviaPdf>(COLA_VISTA_PREVIA_PDF, (job: Job<TrabajoVistaPreviaPdf>) => this.procesar(job.data), {
       connection: conexionRedis(),
