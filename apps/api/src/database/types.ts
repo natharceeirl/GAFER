@@ -165,6 +165,8 @@ export interface PersonalTable {
   /** Hash scrypt de la clave; nulo mientras la persona no tenga clave y, por tanto, no pueda iniciar sesión. */
   clave_hash: string | null;
   estado: Generated<EstadoGeneral>;
+  /** Fecha desde la cual son válidas las sesiones JWT (se actualiza al cambiar clave o revocar). */
+  sesion_valida_desde: Generated<Date | null>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }

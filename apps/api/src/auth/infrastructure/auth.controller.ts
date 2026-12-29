@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { LoginResponse } from '@gafer/contracts';
@@ -14,6 +15,7 @@ import { Public } from './decorators/public.decorator';
 import { Roles } from './decorators/roles.decorator';
 import { UsuarioActual } from './decorators/usuario-actual.decorator';
 import { TokenPayload } from '../domain/ports/token.service.port';
+import { LoginIpRateLimitGuard } from './guards/login-ip-rate-limit.guard';
 
 @ApiTags('Autenticación y Roles')
 @Controller('auth')
@@ -21,6 +23,7 @@ export class AuthController {
   constructor(private readonly loginUseCase: LoginUseCase) {}
 
   @Public()
+  @UseGuards(LoginIpRateLimitGuard)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

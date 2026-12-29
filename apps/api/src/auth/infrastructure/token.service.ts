@@ -48,6 +48,7 @@ export class TokenService implements TokenServicePort {
       usuario: usuario.usuario,
       cargo: usuario.cargo,
       nombreCompleto: usuario.nombreCompleto,
+      iat: ahora,
       exp,
     };
 

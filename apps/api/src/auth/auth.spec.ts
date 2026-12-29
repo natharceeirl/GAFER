@@ -358,34 +358,34 @@ describe('Autenticación y Roles (GAF-8 / Spec §12 y Decisión C10)', () => {
       rolesGuard = new RolesGuard(reflector);
     });
 
-    it('AuthGuard valida encabezado Bearer y asigna req.user', () => {
+    it('AuthGuard valida encabezado Bearer y asigna req.user', async () => {
       rutaConMetadatos({ roles: ['ADMINISTRADOR'] });
       const usuario = new Usuario('u1', '1', 'A', 'B', 'ADMINISTRADOR', '1', 'user', null);
       const token = tokenService.generarToken(usuario);
 
       const request: any = { headers: { authorization: `Bearer ${token}` } };
 
-      expect(authGuard.canActivate(contexto(request))).toBe(true);
+      await expect(authGuard.canActivate(contexto(request))).resolves.toBe(true);
       expect(request.user.cargo).toBe('ADMINISTRADOR');
     });
 
-    it('AuthGuard rechaza con 401 si falta encabezado, prefijo Bearer o el token es inválido', () => {
+    it('AuthGuard rechaza con 401 si falta encabezado, prefijo Bearer o el token es inválido', async () => {
       rutaConMetadatos({ roles: ['ADMINISTRADOR'] });
 
-      expect(() => authGuard.canActivate(contexto({ headers: {} }))).toThrow(UnauthorizedException);
-      expect(() => authGuard.canActivate(contexto({ headers: { authorization: 'Basic 12345' } }))).toThrow(
+      await expect(authGuard.canActivate(contexto({ headers: {} }))).rejects.toThrow(UnauthorizedException);
+      await expect(authGuard.canActivate(contexto({ headers: { authorization: 'Basic 12345' } }))).rejects.toThrow(
         UnauthorizedException,
       );
-      expect(() => authGuard.canActivate(contexto({ headers: { authorization: 'Bearer basura.basura.basura' } }))).toThrow(
+      await expect(authGuard.canActivate(contexto({ headers: { authorization: 'Bearer basura.basura.basura' } }))).rejects.toThrow(
         UnauthorizedException,
       );
     });
 
-    it('AuthGuard deja pasar sin token solo las rutas marcadas como públicas', () => {
+    it('AuthGuard deja pasar sin token solo las rutas marcadas como públicas', async () => {
       rutaConMetadatos({ publica: true });
       const request: any = { headers: {} };
 
-      expect(authGuard.canActivate(contexto(request))).toBe(true);
+      await expect(authGuard.canActivate(contexto(request))).resolves.toBe(true);
       expect(request.user).toBeUndefined();
     });
 

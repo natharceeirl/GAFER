@@ -7,6 +7,7 @@ export interface TokenPayload {
   usuario: string;
   cargo: CargoPersonal;
   nombreCompleto: string;
+  iat?: number;
   exp: number;
 }
 
