@@ -40,6 +40,7 @@ export class KyselyPersonalRepository implements PersonalRepository {
       })
       .onConflict((oc) =>
         oc.column('id').doUpdateSet({
+          dni: personal.dni,
           nombres: personal.nombres,
           apellidos: personal.apellidos,
           cargo: personal.cargo,

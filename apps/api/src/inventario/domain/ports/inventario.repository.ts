@@ -32,7 +32,7 @@ export interface NuevoMovimiento {
   unidadRegistrada?: string | null;
   lote?: string | null;
   proveedor?: string | null;
-  /** AAAA-MM-DD; por defecto, la fecha del servidor. */
+  /** AAAA-MM-DD; por defecto, la fecha del servidor (en UTC): envíela siempre que importe el día de Lima. */
   fecha?: string;
   fechaVencimiento?: string | null;
   inspeccionId?: string | null;

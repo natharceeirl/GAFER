@@ -1025,6 +1025,11 @@ describe('Mantenimiento API E2E contra PostgreSQL real (GAF-21, GAF-22 & GAF-23)
       expect(loginRes.body.token).toBeDefined();
       expect(loginRes.body.usuario.cargo).toBe('SUPERVISOR');
 
+      // El DNI corregido queda guardado, no solo en la respuesta.
+      expect((await http.patch(`/mantenimiento/personal/${supervisorId}`, { dni: '70112233' })).status).toBe(200);
+      const { rows: guardado } = await t.db.query('SELECT dni FROM personal WHERE id = $1', [supervisorId]);
+      expect(guardado[0].dni).toBe('70112233');
+
       // 6. Desactivar personal y verificar que login sea rechazado
       const desactRes = await http.patch(`/mantenimiento/personal/${supervisorId}/desactivar`);
       expect(desactRes.status).toBe(200);

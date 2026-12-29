@@ -22,6 +22,10 @@ export class InsumoRepositoryMemory implements InsumoRepository {
     );
   }
 
+  async tieneMovimientos(): Promise<boolean> {
+    return false;
+  }
+
   async listarActivos(): Promise<Insumo[]> {
     return Array.from(this.store.values()).filter(
       (i) => i.getEstado() === 'ACTIVO',

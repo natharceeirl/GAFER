@@ -605,6 +605,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         guardar: jest.fn().mockResolvedValue(undefined),
         buscarPorId: jest.fn().mockResolvedValue(insumo),
         buscarPorDigesa: jest.fn(),
+        tieneMovimientos: jest.fn().mockResolvedValue(false),
         listarActivos: jest.fn(),
         listarTodos: jest.fn(),
       };
@@ -635,6 +636,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         guardar: jest.fn().mockResolvedValue(undefined),
         buscarPorId: jest.fn().mockResolvedValue(insumo),
         buscarPorDigesa: jest.fn().mockResolvedValue(null),
+        tieneMovimientos: jest.fn().mockResolvedValue(false),
         listarActivos: jest.fn(),
         listarTodos: jest.fn(),
       };
@@ -679,6 +681,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         guardar: jest.fn(),
         buscarPorId: jest.fn().mockResolvedValue(insumo1),
         buscarPorDigesa: jest.fn().mockResolvedValue(insumo2),
+        tieneMovimientos: jest.fn().mockResolvedValue(false),
         listarActivos: jest.fn(),
         listarTodos: jest.fn(),
       };
@@ -707,6 +710,7 @@ describe('Mantenimiento Use Cases (T2.2)', () => {
         guardar: jest.fn().mockResolvedValue(undefined),
         buscarPorId: jest.fn().mockResolvedValue(insumo1),
         buscarPorDigesa: jest.fn().mockResolvedValue(insumo1),
+        tieneMovimientos: jest.fn().mockResolvedValue(false),
         listarActivos: jest.fn(),
         listarTodos: jest.fn(),
       };
